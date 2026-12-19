@@ -480,3 +480,40 @@ TEST_CASE("a bypass whose own LSP is inactive is not used") {
     CHECK(r.outcome == Outcome::DeliveredToIp);
     CHECK(b.nd.bypass_switches == 0);
 }
+
+// Finding M16. The emptying POP frees the stack without calling the shim field's writer in the
+// reference, so the field keeps one entry's 32 bits and the packet leaving the penultimate hop is
+// four bytes larger than the datagram that entered the domain. A pop that leaves entries behind
+// rewrites the field as usual and loses exactly one entry's worth.
+TEST_CASE("a pop that empties the stack keeps the shim field's 32 bits", "[forward][m16]") {
+    Bench b;
+    const std::int32_t n = b.add_nhlfe(MPLSC_NULL_LABEL, 1);
+    b.ls().bind_nhlfe_to_label(100, binding(n), {});
+    DgramView dg;
+    dg.ttl = 64;
+    Invocation inv;
+    inv.intf_recvd_index = 0;
+    packet::Packet pk = b.labelled({entry(100, 40)}, 1000);
+    REQUIRE(pk.size_bits() == 1032);
+    ForwardResult r = packet_process(b.nd, b.host, std::move(pk), inv, dg);
+    REQUIRE(r.outcome == Outcome::ForwardedToInterface);
+    REQUIRE(b.host.sent.size() == 1);
+    // The stack is gone -- the next hop must read an unlabelled packet -- but its 32 bits are not.
+    CHECK_FALSE(shim_present(b.host.sent[0].pk));
+    CHECK(shim_depth(b.host.sent[0].pk) == 0);
+    CHECK(b.host.sent[0].pk.size_bits() == 1032);
+
+    // A pop that does not empty the stack is unaffected: the field is rewritten at the new depth.
+    Bench c;
+    const std::int32_t m = c.add_nhlfe(MPLSC_NULL_LABEL, 1);
+    c.ls().bind_nhlfe_to_label(100, binding(m), {});
+    DgramView cdg;
+    cdg.ttl = 64;
+    packet::Packet two = c.labelled({entry(100, 40), entry(200, 40)}, 1000);
+    REQUIRE(two.size_bits() == 1064);
+    ForwardResult cr = packet_process(c.nd, c.host, std::move(two), inv, cdg);
+    REQUIRE(cr.outcome == Outcome::ForwardedToInterface);
+    REQUIRE(c.host.sent.size() == 1);
+    CHECK(shim_depth(c.host.sent[0].pk) == 1);
+    CHECK(c.host.sent[0].pk.size_bits() == 1032);
+}

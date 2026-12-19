@@ -140,7 +140,10 @@ TEST_CASE("a static E-LSP is parsed into the three tables and carries a packet e
     REQUIRE(hb.sent.size() == 1);
     CHECK(hb.sent[0].iface == 1);
     CHECK_FALSE(shim_present(hb.sent[0].pk));
-    CHECK(hb.sent[0].pk.size_bits() == 1000);
+    // Still 1032, not 1000: a POP that empties the stack does not take the field's 32 bits back
+    // with it, because the reference never calls the field's writer on that branch (finding
+    // M16). This assertion read 1000 until that was fixed, so the test asserted the defect.
+    CHECK(hb.sent[0].pk.size_bits() == 1032);
 
     // C has an ILM entry for the null label but the packet arrives unlabelled, so IP forwards it.
     NodeData& c = *sc.router("C").data;
