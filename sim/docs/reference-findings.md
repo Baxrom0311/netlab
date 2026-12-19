@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 137
+    open findings: 136
 
 ## Settled by a reading, and NOT a finding
 
@@ -73,18 +73,38 @@ should not spend it again.
 ### V1 — the first SPF of a run is anchored to absolute zero, not to the seed
 
 - **Module:** cross-module
-- **Status:** open, VERIFIED
-- **Reference:** `ospf_rte_table_v2.ex.c:2711`
-- **Ours:** `sim/modules/ospf/include/netlab/ospf/model.hpp:273`
+- **Status:** closed on this branch, VERIFIED
+- **Reference:** `ospf_rte_table_v2.ex.c:2713` is the assignment (the comment stating the reason is
+  immediately above it at `:2711-2712`); the consumer that the value reaches is
+  `ospf_lsa_v2.ex.c:2644-2673`, where `:2651` forms `elapsed`, `:2661` compares it against the hold
+  time and `:2665` is the branch that anchors the next calculation on `last_calc_time`. The
+  citation stood at `:2711` until 2026-12-20, which named the comment and not the assignment; it
+  was re-read by hand that day, with no `#if 0` anywhere around either site.
+- **Ours:** `sim/modules/ospf/include/netlab/ospf/model.hpp:277` and
+  `sim/modules/ospf/include/netlab/ospf/constants.hpp:65` (the initial value),
+  `sim/modules/ospf/src/lsadb.cpp:189-204` (the consumer, which already matched the reference's
+  arithmetic and was not changed)
 - **What differs:** The reference seeds `last_calc_time` to `-100000` with the comment "If we
   initialize it to 0, we will not schedule any calcs before 10s (hold time)". Ours default-
-  initialises it to 0 and nothing ever assigns a negative value.
+  initialised it to 0 and nothing ever assigned a negative value. Fixed 2026-12-20: the table is
+  now constructed with `kSpfLastCalcTimeInit`, the reference's value, with its provenance marked.
 - **Observable:** With 0, the first calculation sees `elapsed` of about 7 s, so `spf_hold_time` of
   10 exceeds it and the next calculation is placed at `0 + 10` -- a grid anchored at absolute
   zero, giving exactly 30.000000 s in all twenty seeds. With `-100000`, `elapsed` is about 100007,
   the test is false, and the next calculation is `now + spf_delay`, which moves with the seed.
-  **This is the root cause of recorded open item O-V2 in `ospf.md`**, which the document said
-  still needed its own measurement.
+  **This was the root cause of recorded open item O-V2 in `ospf.md`**, which the document said
+  still needed its own measurement. MEASURED both ways on 2026-12-20, GCC 15 Debug build with
+  ASan+UBSan on this machine, over the ten seeds of `ospf-convergence` at r1 and r2: the cycle's
+  closing instant moved from 30.000000 s in all twenty pairs to 23.64 .. 34.81 s, and the duration
+  from a continuous 20.13 .. 24.91 s to exactly 25 s in sixteen pairs and exactly 15 s in four,
+  against the reference's 25 s in nineteen and 15 s in one. The remaining 16/4-against-19/1 split
+  is start-phase, not schedule, and is recorded as the narrowed residual of O-V2. Nothing the case
+  compares moved: `netlab-validate run ospf-convergence` is 8 pass, 0 fail either way and
+  `determinism ospf-convergence` is identical over all seven configurations. Held by
+  `9.6: the first SPF of a run is anchored on the installation, not on absolute zero` and
+  `14.5 and 9.6: the bring-up cycle is a whole number of hold intervals past the delay` in
+  `netlab_ospf_tests`; reverting only the initialiser fails them at 10.0 against 12.0 and at
+  hold-interval counts of 0.863 and 0.65.
 
 ### V2 — the built-in ToS profile classifies on 32*i where the reference uses the raw index
 

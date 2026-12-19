@@ -1,5 +1,6 @@
 // The routing-convergence statistics of spec-ospf.md section 14.5 (convergence.hpp): the
 // idle-timer rule that decides when a convergence cycle is over, and the two series it writes.
+#include <cmath>
 #include <memory>
 
 #include <catch2/catch_approx.hpp>
@@ -165,6 +166,43 @@ TEST_CASE("14.5: bringing the chain up is one convergence cycle per router") {
         CHECK(md->convergence.durations.front() >= 0.0);
         CHECK(md->convergence.durations.front() <= 60.0);
         CHECK(md->convergence.idle());
+    }
+}
+
+// Finding V1, end to end. The test above bounds the bring-up cycle but does not pin its shape, and
+// the shape is what was wrong: with `last_calc_time` starting at zero the bring-up SPF runs sat on
+// the absolute grid 10, 20, 30 ... s, so the cycle closed at a seed-independent instant and its
+// duration came out as "that instant less the first installation" -- a continuous number. Anchored
+// as the reference anchors it (`ospf_rte_table_v2.ex.c:2713`), the first run is at
+// `first installation + Delay` and every later one at `last run + Hold Time`, so the duration is
+// exactly `Delay + k * Hold Time` for a whole number of hold intervals `k`, and the closing instant
+// moves with the process start instead of standing still.
+TEST_CASE("14.5 and 9.6: the bring-up cycle is a whole number of hold intervals past the delay") {
+    for (const double start : {5.0, 6.37, 8.5}) {
+        INFO("process start " << start);
+        Topology topo;
+        build_chain(topo, start);
+        REQUIRE(topo.run(150.0).has_value());
+        for (const char* name : {"R1", "R2", "R3", "R4"}) {
+            OspfModuleData* md = topo.data(name);
+            REQUIRE(md != nullptr);
+            INFO("router " << name);
+            REQUIRE(md->convergence.cycles == 1);
+            const double dur = md->convergence.durations.front();
+            // On the grid: Delay plus a whole number of Hold Times, exactly. The subtraction and
+            // the division are both exact in binary for these values, so this is an equality and
+            // not a tolerance.
+            const double k = (dur - 5.0) / 10.0;
+            INFO("duration " << dur << ", hold intervals " << k);
+            CHECK(k == std::floor(k));
+            CHECK(k >= 0.0);
+            CHECK(k <= 5.0);
+            // And the cycle is anchored on this router's own first installation, not on t = 0:
+            // the closing instant is start + duration and so follows the start draw. Under the
+            // absolute grid every one of these runs closed at 30.0 s whatever `start` was.
+            CHECK(md->convergence.starts.front() >= start);
+            CHECK(md->convergence.starts.front() + dur >= start + 5.0);
+        }
     }
 }
 

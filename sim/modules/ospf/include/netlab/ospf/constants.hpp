@@ -55,6 +55,14 @@ inline constexpr int kOspfInStrm = 0;
 inline constexpr double kSignificantChangeFactor = 10.0;
 // The SPF hold-time comparison slack (spec 9.6); deliberate, and observable at boundaries.
 inline constexpr double kSpfHoldSlack = 0.001;
+// What `last_calc_time` holds before the first SPF run of the process (spec 9.6), in seconds.
+// PROVENANCE: the value and the reason are the reference's, `ospf_rte_table_v2.ex.c:2713` and the
+// comment above it at :2711-2712 -- a routing table is created with a "large negative value" so
+// that the hold time cannot dominate the FIRST calculation. A zero here would put the first run on
+// a grid anchored at absolute t = 0 instead of at the installation that asked for it, because
+// `elapsed` would then be "now" and smaller than the 10 s hold time for the whole bring-up
+// transient. Finding V1.
+inline constexpr double kSpfLastCalcTimeInit = -100000.0;
 
 // The two link-local multicast groups, created at init (spec 1.2).
 inline netaddr::Ipv4Address all_spf_routers() { return netaddr::Ipv4Address{0xE0000005u}; }  // 224.0.0.5

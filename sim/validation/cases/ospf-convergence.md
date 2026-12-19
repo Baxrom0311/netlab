@@ -253,8 +253,9 @@ comparisons, not degrees of freedom, and for this scenario the two differ:
   resolve this cycle to exactly one SPF delay", and the quantity is one the case itself set. It is
   a real statement - a model that scheduled a second SPF run, applied the hold time, or waited a
   dead interval would not produce it, and ours agrees to 2.8e-13 relative - but it is not an
-  independent third and fourth measurement, and the same statistic has an **open disagreement
-  (O-V2)** in the bring-up regime of the very same runs.
+  independent third and fourth measurement, and the same statistic carried a disagreement
+  (**O-V2**) in the bring-up regime of the very same runs until finding V1 was fixed on
+  2026-12-20; what is left of it there is the split between two grid points, not the grid.
 
 So the honest count is: **two independent random quantities** (how many jittered Hellos r1 sends
 in the window, and how many it receives - the sent and received 384-bit counts move
@@ -668,11 +669,15 @@ out because comparing it would mean comparing two different things, not because 
    exactly (above). Making the two numbers comparable needs a reference-side export of the OSPF routing
    table rather than the IP one - the same `OSPF Link State Database`-style channel as item 1.
 3. **DR/BDR election**, because the topology has no shared segment (see "Why this topology").
-4. **The bring-up convergence cycle.** It is outside the window on purpose, and the two sides
-   disagree about it: the reference writes 25 s in nineteen of twenty (router, seed) pairs and
-   15 s in the twentieth, closing the cycle anywhere in 24.35 .. 34.71 s, while ours writes a
-   continuous 20.13 .. 24.91 s and always closes the cycle at exactly t = 30.000000 s. Quantified
-   as issue **O-V2** in `sim/docs/ospf.md`. The
+4. **The bring-up convergence cycle.** It is outside the window on purpose. The reference writes
+   25 s in nineteen of twenty (router, seed) pairs and 15 s in the twentieth, closing the cycle
+   anywhere in 24.35 .. 34.71 s. Until 2026-12-20 ours wrote a continuous 20.13 .. 24.91 s and
+   always closed the cycle at exactly t = 30.000000 s; finding V1 fixed that, and ours now writes
+   exactly 25 s in sixteen of twenty pairs and exactly 15 s in the other four, closing at
+   23.64 .. 34.81 s (re-measured 2026-12-20, GCC 15 Debug with ASan+UBSan on this machine). The
+   quantisation agrees; the 16/4 split against the reference's 19/1 does not, because the two
+   simulators draw their own process start times. Quantified as issue **O-V2** in
+   `sim/docs/ospf.md`. The
    re-convergence cycle, which is what this case compares, agrees exactly at 5.000 s on both
    sides in all ten seeds at both routers.
 5. **The insertion times of the reinstalled routes** (120.000 s adjacent to the failure,
@@ -691,7 +696,7 @@ out because comparing it would mean comparing two different things, not because 
    Hello in the window carries exactly one neighbour on both sides, so the window holds only the
    384-bit form; the 352-bit packets in it are acknowledgements, not empty Hellos (see "The packet
    series"). An empty Hello happens only during the bring-up, which the window excludes on
-   purpose, and the two sides disagree about the bring-up's convergence statistic (O-V2), so
+   purpose, and the bring-up's convergence statistic still carries a narrowed residual (O-V2), so
    moving the window to cover it is a separate case and not a widening of this one. The 32-bit
    neighbour entry stays covered against the specification by the ospf module's own packet tests.
 8. **The whole bring-up phase** - the database exchange packets, their sizes and counts. The
