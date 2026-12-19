@@ -227,6 +227,53 @@ TEST_CASE("acceptance 29: a three-hop RSVP-TE LSP distributes 3 then 16") {
     CHECK(c.sc.router("A").data->lsp_is_active(c.lsp_objid));
 }
 
+// Finding M12. The egress names the session destination as the node a reservation confirmation
+// would be sent to (rsvp.pr.c:4223) and copies it into every Resv it builds (:4295); a transit
+// node stores what arrived (:3315) so its own refreshes keep carrying it. Carrying the object
+// makes a one-sender Resv 100 bytes rather than 92, because RESV_CONFIRM is 8 of them and the
+// size function adds it only when the address is set (rsvp_msg_support.ex.c:493). Nothing in our
+// `src/` set it, so every Resv in this tree was 8 bytes short.
+TEST_CASE("the egress's Resv carries the confirm address and it rides the chain", "[m12]") {
+    Chain c(3);
+    REQUIRE(c.sc.run(sec(60)).has_value());
+
+    const netaddr::Ipv4Address egress = Scenario::addr_of("C", 0);
+
+    // The egress sets it from the session's destination, which is the egress itself.
+    Rsvp* cp = c.sc.rsvp_of("C");
+    REQUIRE(cp != nullptr);
+    REQUIRE(cp->resv_states().size() == 1);
+    REQUIRE(cp->resv_states().front().nd_to_confirm.has_value());
+    CHECK(*cp->resv_states().front().nd_to_confirm == egress);
+
+    // It can only reach B and A by riding the Resv: encoded into the packet at C, decoded at B,
+    // re-encoded there and decoded again at A.
+    Rsvp* bp = c.sc.rsvp_of("B");
+    REQUIRE(bp != nullptr);
+    REQUIRE(bp->resv_states().size() == 1);
+    REQUIRE(bp->resv_states().front().nd_to_confirm.has_value());
+    CHECK(*bp->resv_states().front().nd_to_confirm == egress);
+
+    Rsvp* ap = c.sc.rsvp_of("A");
+    REQUIRE(ap != nullptr);
+    REQUIRE(ap->resv_states().size() == 1);
+    REQUIRE(ap->resv_states().front().nd_to_confirm.has_value());
+    CHECK(*ap->resv_states().front().nd_to_confirm == egress);
+
+    // And the size that follows from it, on the fields the egress actually builds: one sender,
+    // no scope, confirm address set.
+    r::MessageFields f;
+    f.session = cp->resv_states().front().session;
+    r::SenderDescr d;
+    d.traff_spec = cp->resv_states().front().flowspec;
+    d.senders = {cp->resv_states().front().sender};
+    f.sender_descrs = {d};
+    CHECK(r::msg_size_bytes(r::MessageType::RsvpC_Resv, f) == 92);
+    f.nd_to_confirm = *cp->resv_states().front().nd_to_confirm;
+    f.nd_to_confirm_valid = true;
+    CHECK(r::msg_size_bytes(r::MessageType::RsvpC_Resv, f) == 100);
+}
+
 // Acceptance test 27.
 TEST_CASE("acceptance 27: the state lifetimes follow the refresh interval and the multipliers") {
     Chain c(3, 0, 20.0, false);  // unjittered: the refresh interval is exactly 30

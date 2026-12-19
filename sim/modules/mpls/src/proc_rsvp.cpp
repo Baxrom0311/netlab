@@ -808,6 +808,12 @@ void Rsvp::act_send_label() {
     rs.reserved = false;
     rs.flowspec = ps.tspec;
     rs.flowspec.lsp_label = rs.lsp_label;
+    // The egress names itself -- the session's destination -- as the node a reservation
+    // confirmation would go to, and every Resv built from this state carries the object
+    // (rsvp.pr.c:4223 and :4295). It is what makes a one-sender Resv 100 bytes rather than 92:
+    // the RESV_CONFIRM object is 8 of them (rsvp_msg_support.ex.c:493). Ours set it nowhere, so
+    // every Resv in this tree was 8 bytes short (finding M12).
+    rs.nd_to_confirm = ps.session.dest_address;
     rs.exp_time = module().now() + SimTime::from_seconds(refresh_timer_ * lifetime_multiplier_);
     resv_states_.insert(resv_states_.begin(), rs);
 
@@ -816,6 +822,8 @@ void Rsvp::act_send_label() {
     f.hop = ps.previous_hop;
     f.time_values = refresh_timer_;
     f.style = r::Style::RsvpC_Fixed_Filter;
+    f.nd_to_confirm = *rs.nd_to_confirm;
+    f.nd_to_confirm_valid = true;
     r::SenderDescr d;
     d.traff_spec = rs.flowspec;
     d.senders = {ps.sender};
@@ -933,6 +941,7 @@ void Rsvp::act_process_resv_msg() {
         rs.lsp_label = outgoing_label;
         rs.resv_interface = out_iface;
         rs.reserved = reserved;
+        if (fields_.nd_to_confirm_valid) rs.nd_to_confirm = fields_.nd_to_confirm;
         rs.lsp_name = ps.lsp_name;
         rs.lsp_objid = ps.lsp_objid;
         rs.exp_time = module().now() + SimTime::from_seconds(refresh_timer_ * lifetime_multiplier_);
@@ -979,6 +988,9 @@ void Rsvp::act_process_resv_msg() {
         rs.resv_interface = out_iface;
         rs.label_iface = in_iface;
         rs.reserved = reserved;
+        // A transit node stores the confirm address the Resv arrived with, so its own refreshes
+        // keep carrying it (rsvp.pr.c:3315).
+        if (fields_.nd_to_confirm_valid) rs.nd_to_confirm = fields_.nd_to_confirm;
         rs.lsp_name = ps.lsp_name;
         rs.lsp_objid = ps.lsp_objid;
         rs.exp_time = module().now() + SimTime::from_seconds(refresh_timer_ * lifetime_multiplier_);

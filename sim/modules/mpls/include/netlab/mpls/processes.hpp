@@ -520,6 +520,10 @@ struct ResvState {
     rsvp::Sender sender;
     rsvp::Tspec flowspec;
     rsvp::Style style = rsvp::Style::RsvpC_Fixed_Filter;
+    // RESV_CONFIRM: the address a confirmation would be sent to, which the egress sets to the
+    // session's destination and which then rides every Resv up the chain. Unset until a node
+    // either originates it (the egress) or receives it in a Resv (finding M12).
+    std::optional<netaddr::Ipv4Address> nd_to_confirm;
     netaddr::Ipv4Address next_hop{};
     // The interface the Resv message arrived on, which is the interface the bandwidth was
     // reserved on and therefore the interface it has to be released on.

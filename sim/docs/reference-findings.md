@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 143
+    open findings: 142
 
 ## Settled by a reading, and NOT a finding
 
@@ -2211,12 +2211,21 @@ should not spend it again.
 ### M12 — every Resv message is 8 bytes short: the confirm address is never set
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
-- **Reference:** `rsvp.pr.c:4223`, `:4295`; size test at `rsvp_msg_support.ex.c:493`
-- **Ours:** `sim/modules/mpls/src/rsvp.cpp:38`
+- **Status:** closed 2026-12-20, VERIFIED -- the egress sets the confirm address from the
+  session's destination and stamps it on the Resv it builds, and a node that receives one stores
+  it on its own resv state (rsvp.pr.c:3315), so it rides the chain. The regression test is
+  `[m12]` in `sim/modules/mpls/tests/test_rsvp_proc.cpp`: a three-hop chain, and all three
+  routers' resv states carry the egress's address afterwards -- it can only get to the head end
+  by being encoded, sent, decoded and re-encoded twice. Reverting `src/proc_rsvp.cpp` fails the
+  test at its first REQUIRE, the egress's own `nd_to_confirm.has_value()` reading false, 3 of 15
+  assertions having run. The size consequence, 92 against 100 bytes, is asserted in the same test
+  on the fields the egress actually builds. The size function itself was already right; only the
+  writer was missing, so no published figure moves.
+- **Reference:** `rsvp.pr.c:4223`, `:4295`, `:3315`; size test at `rsvp_msg_support.ex.c:493`
+- **Ours:** `sim/modules/mpls/src/rsvp.cpp:38`; `src/proc_rsvp.cpp:816`
 - **What differs:** The reference's egress sets the confirm address to the session destination and
   it rides every Resv up the chain, so a one-sender Resv is 48 + 8 + (32 + 12) = 100 bytes.
-  `nd_to_confirm_valid` is set nowhere in our `src/` -- only in a test -- so ours is 92.
+  `nd_to_confirm_valid` was set nowhere in our `src/` -- only in a test -- so ours was 92.
 - **Observable:** Every Resv is 92 bytes instead of 100: an 8 % under-count in `RSVP.Total RSVP
   Traffic Sent`, in the control-plane byte totals and in the `message_length` header field. The
   exact mirror of the Path-size error corrected in spec 14.4.
