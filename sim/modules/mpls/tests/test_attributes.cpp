@@ -393,6 +393,33 @@ TEST_CASE("every notification message keeps the three-part shape and its cause a
     CHECK(log_shape(rsvp_log_route_not_found(log, "10.0.0.1", "a reason")).causes == 2);
 }
 
+// Finding M35. The invalid-binding message's severity word is chosen per object type: a missing
+// trunk is a warning because a dummy trunk is installed in its place, while a missing FEC or LSP
+// drops the binding and is an error (mpls_notif_log_support.ex.c:98-105).
+TEST_CASE("the invalid-binding message is a WARNING for a trunk and an ERROR for a FEC or an LSP", "[m35]") {
+    MplsLog log;
+    log.open(kMplsConfigLog);
+    log.set_record(true);
+
+    const std::string trunk = invalid_binding_object_log_write(log, "trunk1", ObjectType::MplsC_Trunk);
+    CHECK(trunk.find("WARNING:") != std::string::npos);
+    CHECK(trunk.find("ERROR(S):") == std::string::npos);
+
+    const std::string fec = invalid_binding_object_log_write(log, "fec1", ObjectType::MplsC_FEC);
+    CHECK(fec.find("ERROR(S):") != std::string::npos);
+    CHECK(fec.find("WARNING:") == std::string::npos);
+
+    const std::string lsp = invalid_binding_object_log_write(log, "L1", ObjectType::MplsC_LSP);
+    CHECK(lsp.find("ERROR(S):") != std::string::npos);
+    CHECK(lsp.find("WARNING:") == std::string::npos);
+
+    // The severity word is the only thing that moves: all three keep one cause and two actions.
+    for (const std::string& b : {trunk, fec, lsp}) {
+        CHECK(log_shape(b).causes == 1);
+        CHECK(log_shape(b).actions == 2);
+    }
+}
+
 TEST_CASE("the ODB trace labels are the model's") {
     CHECK(trace::mpls_data == "mpls_data");
     CHECK(trace::mpls_lsp == "mpls_lsp");

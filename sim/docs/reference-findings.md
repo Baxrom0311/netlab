@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 145
+    open findings: 144
 
 ## Settled by a reading, and NOT a finding
 
@@ -2602,11 +2602,16 @@ should not spend it again.
 ### M35 — the invalid-binding log writes ERROR for a trunk where the reference writes WARNING
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
+- **Status:** closed 2026-12-20, VERIFIED -- the severity word is now chosen per object type, and
+  the reason is in the message's own action block: a missing trunk is survivable because a dummy
+  trunk with the default configuration is installed in its place, while a missing FEC or LSP drops
+  the binding. The regression test is `[m35]` in `sim/modules/mpls/tests/test_attributes.cpp`;
+  reverting the one-line severity choice fails 2 of its 12 assertions -- the trunk body's
+  `find("WARNING:")` returns npos and its `find("ERROR(S):")` returns 63.
 - **Reference:** `mpls_notif_log_support.ex.c:98-105`
-- **Ours:** `sim/modules/mpls/src/log.cpp:58-65`
+- **Ours:** `sim/modules/mpls/src/log.cpp:58-70`
 - **What differs:** The reference sets the severity string to `"WARNING:"` for the trunk case and
-  `"ERROR(S):"` for the FEC and LSP cases; ours writes `"ERROR(S)"` for all three.
+  `"ERROR(S):"` for the FEC and LSP cases; ours wrote `"ERROR(S)"` for all three.
 - **Observable:** The severity word in the configuration log, and therefore whether the entry
   reads as a warning or an error in the log viewer.
 

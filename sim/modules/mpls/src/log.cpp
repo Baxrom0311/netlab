@@ -56,9 +56,15 @@ bool MplsLog::write(std::string_view text) {
 }
 
 std::string invalid_binding_object_log_write(MplsLog& log, std::string_view name, ObjectType type) {
-    const char* kind = type == ObjectType::MplsC_FEC ? "FEC" : (type == ObjectType::MplsC_Trunk ? "trunk" : "LSP");
+    const bool trunk = type == ObjectType::MplsC_Trunk;
+    const char* kind = type == ObjectType::MplsC_FEC ? "FEC" : (trunk ? "trunk" : "LSP");
+    // The severity word is per object type, not per message: a missing FEC or LSP kills the
+    // binding and is an error, while a missing trunk is survivable because a dummy trunk with the
+    // default configuration is installed in its place, so it is a warning
+    // (mpls_notif_log_support.ex.c:98-105; finding M35).
+    const char* severity = trunk ? "WARNING" : "ERROR(S)";
     return emit(log, body(std::format("MPLS traffic mapping names a {} that does not exist: {}", kind, name),
-                          "ERROR(S)", {"the name in the traffic-mapping row matches no configured object"},
+                          severity, {"the name in the traffic-mapping row matches no configured object"},
                           {"correct the name, or define the object on the MPLS configuration node",
                            "note that a dummy trunk with the default configuration is installed instead and "
                            "will carry all of this mapping's traffic"}));
