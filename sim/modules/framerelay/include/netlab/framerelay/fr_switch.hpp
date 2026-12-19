@@ -124,6 +124,13 @@ private:
     std::vector<bool> discard_de_;
     std::vector<bool> discard_all_;
     std::vector<bool> serving_;       // per port: a frame is on the line right now
+    // Per port: the frame being serialised right now, held OUTSIDE the subqueue. The reference
+    // removes the head frame when transmission STARTS -- `frms_switch_v2.pr.m` carries exactly two
+    // `op_subq_pk_remove (..., OPC_QPOS_HEAD)` calls, at byte offsets 59019 (first transmission on
+    // an idle port) and 62687 (the next frame, on completion), and the model never calls
+    // `op_subq_pk_access` at all -- so `OPC_QSTAT_BITSIZE` never counts the frame on the wire.
+    // Finding F2.
+    std::vector<std::optional<packet::Packet>> in_flight_;
     SwitchCounters c_{};
     // Our own residual-error-rate pair. The reference keeps one network-wide pair in a global
     // variable; see deviation FR-D3.

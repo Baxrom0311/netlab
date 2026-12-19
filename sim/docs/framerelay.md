@@ -572,6 +572,21 @@ The module adds no `op_*` or `OPC_*` name of its own: every one it uses is alrea
   times are receptions and its last sample is the final ratio. This module writes a sample
   whenever its own destroyed count changes. The formula and the counters are the same; the sample
   stream is not. Open item 4 covers the other half of this (the accumulator being per module).
+* **FR-D10 — the falling-edge congestion update runs on every transmission completion, not only
+  when another frame is waiting.** `frms_switch_subq_congestion_param_update` has exactly **one**
+  call site in `frms_switch_v2.pr.m` -- the name occurs four times and the other three are the
+  forward declaration at byte offset 12610, the definition at 35982 and its own `FIN` macro at
+  36197 -- and that call, at offset 62799, sits inside the completion branch that found another
+  frame waiting. The branch where the subqueue came up empty just sets the port FREE (offset
+  64994) and never re-evaluates the ladder, so **the reference leaves a fully drained port marked
+  congested**: the frames after a burst get FECN and BECN with an empty buffer behind them, until
+  some later burst happens to leave a successor and reaches the call again. We call it on both
+  branches. The reason is not taste: `congestion_param_update` is the only thing in this module
+  that clears `congestion_`, `discard_de_` and `discard_all_`, so reproducing that branch would
+  latch all three until the next multi-frame burst. The *ordering* half of the same finding (F6)
+  is reproduced exactly -- the update reads the buffer with the next frame already removed, which
+  `tests/test_review_fidelity.cpp` pins at the fifth completion of a ten-frame burst, where
+  reading before the removal would see 5000 bits and keep the flag one frame too long.
 * **FR-D9 — `VC Queue Size` 0 means unbounded here.** ~~The reference applies the configured bound
   unconditionally, so a size of 0 there refuses every frame.~~ **Half of this was wrong, corrected
   2026-12-18 (finding F10).** The reference does *not* apply the bound unconditionally:

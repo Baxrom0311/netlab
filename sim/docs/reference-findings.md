@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 157
+    open findings: 155
 
 ## Settled by a reading, and NOT a finding
 
@@ -565,8 +565,10 @@ should not spend it again.
 ### F2 — the switch's discard ladder measures a buffer that still holds the frame on the wire
 
 - **Module:** framerelay
-- **Status:** open, unverified
-- **Reference:** `frms_switch_v2.pr.m:18` at byte offsets 59019, 62687, 28733
+- **Status:** closed 2026-12-19, VERIFIED
+- **Reference:** `frms_switch_v2.pr.m` at byte offsets 59019, 62687, 28733. Machine-checked: the
+  model carries exactly **two** `op_subq_pk_remove` calls and **zero** `op_subq_pk_access` calls,
+  so the reference never peeks at a frame it leaves in the buffer.
 - **Ours:** `sim/modules/framerelay/src/fr_switch.cpp:373`, `:387`, `:254`, `:179-181`
 - **What differs:** The reference removes the head frame at the START of its transmission
   (`op_subq_pk_remove(..., OPC_QPOS_HEAD)`) and then schedules the completion, so
@@ -576,6 +578,19 @@ should not spend it again.
   bits at every threshold comparison. On the module's own ladder case -- 10000-bit buffer,
   1000-bit frames -- that is a constant 0.1-of-capacity upward bias: we cross both discard
   thresholds one frame early and set DE by network action one frame early.
+- **Fixed by holding the frame being serialised outside the subqueue.** `start_service` now removes
+  the head frame and keeps it in a per-port `in_flight_` slot; `handle_service_complete` sends what
+  it finds there. Measured on ten 1000-bit frames offered 1 us apart into a 10 000-bit buffer: with
+  the fix the tenth arrival sees 8000 bits and is queued (0 dropped, 10 out); with the production
+  change reverted it sees 9000 and is refused (1 dropped, 9 out). Pinned by
+  `tests/test_review_fidelity.cpp` "F2 the occupancy the discard ladder reads excludes the frame
+  being serialised".
+- **An existing test asserted the defect.** "the discard decision is taken from the buffer's
+  occupancy and from nothing else" carried a hand-computed trace derived from the inflated
+  occupancy -- `(n - 1) * 1000` for the n-th arrival, three frames refused at 9000, ten delivered.
+  The true trace is `(n - 2) * 1000`, two refused, eleven delivered, and the comment and four
+  assertions were recomputed rather than extended. The count of network-set DE bits is three either
+  way, which is why only four of its assertions moved.
 
 ### F4 — the FRAD polices at transmission start; we police on arrival from the higher layer
 
@@ -611,8 +626,12 @@ should not spend it again.
 ### F6 — the switch's falling-edge congestion update runs only when another frame is already queued
 
 - **Module:** framerelay
-- **Status:** open, unverified
-- **Reference:** `frms_switch_v2.pr.m:18` at byte offsets 62799, 36382-36626, 59019, 64994
+- **Status:** closed 2026-12-19, VERIFIED -- the ordering half is reproduced, the branch half is
+  deliberately not, as deviation FR-D10
+- **Reference:** `frms_switch_v2.pr.m` at byte offsets 62799 (the one call), 12610 (forward
+  declaration), 35982 (definition), 36197 (its own `FIN`), 59019 (first transmission, no call) and
+  64994 (the port-goes-free branch, no call). Machine-checked: the name occurs exactly four times
+  in the model and only one of them is a call.
 - **Ours:** `sim/modules/framerelay/src/fr_switch.cpp:409`, `:293-314`
 - **What differs:** `frms_switch_subq_congestion_param_update` has exactly one call site in the
   whole model: inside the `transmit` state's `if (op_subq_empty(...) == OPC_FALSE)` branch, after
@@ -624,6 +643,22 @@ should not spend it again.
   FECN/BECN with no congestion; ours clears it immediately. And when the update does run the
   reference sees the occupancy with the next frame already removed, so our falling-edge crossings
   all happen one frame late.
+- **The ordering half is fixed.** `congestion_param_update` now runs after `start_service`, so it
+  reads the buffer with the next frame already taken out, as the call at offset 62799 does.
+  Measured on a ten-frame burst with `Disable congestion status` at 0.5 of a 10 000-bit buffer: the
+  n-th completion now reads `(9 - n) * 1000`, so the flag clears at the fifth, where 4000 is the
+  first reading under 5000. With the ordering reverted the fifth completion reads 5000, which is
+  not under 5000, and the port is still marked congested at 85 ms. Pinned by
+  `tests/test_review_fidelity.cpp` "F6 the falling edge is evaluated after the next frame has left
+  for the wire". Note this half was **invisible to the whole suite before that test existed**:
+  reverting the ordering alone left all 117 417 assertions passing.
+- **The branch half is deliberately not reproduced -- deviation FR-D10.** The reference reaches its
+  one call only when another frame was waiting, so a fully drained port keeps its congestion and
+  discard flags and signals FECN/BECN over an empty buffer. Copying that would latch all three
+  flags indefinitely here, because `congestion_param_update` is the only thing in this module that
+  clears them and this module has no `Deviations` struct to make the choice switchable. This is the
+  O6 class: the reference is wrong and we are right, and the entry is closed with the reasoning
+  attached rather than by matching.
 
 ### F7 — Network Congestion Status carries a different quantity, not just a different sample count
 

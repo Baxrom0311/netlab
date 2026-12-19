@@ -226,6 +226,100 @@ TEST_CASE("a zero-CIR PVC writes no residual error rate at all", "[framerelay][p
     CHECK(r.net.stat(r.a, stat_name::kPvcResidualErrorRate, 0).empty());
 }
 
+// ---- the frame on the wire is not in the buffer ------------------------------------------------
+
+TEST_CASE("F2 the occupancy the discard ladder reads excludes the frame being serialised",
+          "[framerelay][congestion][review]") {
+    // `frms_switch_v2.pr.m` removes the head-of-queue frame when transmission STARTS, not when it
+    // finishes: the model holds exactly two `op_subq_pk_remove (..., OPC_QPOS_HEAD)` calls, at byte
+    // offsets 59019 (an idle port taking its first frame) and 62687 (the next frame, on
+    // completion), and it never calls `op_subq_pk_access` at all. So the frame on the wire is
+    // gone from the subqueue and `OPC_QSTAT_BITSIZE` -- which is what the insert-time ladder reads
+    // at byte offset 28733 -- never counts it.
+    //
+    // Ten 1000-bit frames, 1 us apart, into a 10 000-bit buffer draining at DS0 rate, so nothing
+    // leaves during the burst. The first frame goes straight onto the wire and out of the buffer,
+    // so the tenth arrival sees 8000 bits: under `Start discarding all frames` at 9000, and it is
+    // queued. Counting the frame on the wire would put that arrival at 9000 exactly and throw it
+    // away -- the whole ladder shifted one frame early, on every backlogged port.
+    Net net;
+    AccessConfig ca;
+    ca.pvcs = {pvc(16, 1e9, 1e9, 0, 0, "A to B")};
+    ca.default_rate_bps = kRateT1;
+    AccessConfig cb;
+    cb.pvcs = {pvc(100, 0, 0, 0, 0, "B to A")};
+    cb.default_rate_bps = kRateDs0;
+    SwitchConfig cs;
+    cs.port_count = 2;
+    cs.port_rate_bps = {kRateT1, kRateDs0};
+    cs.buffer_capacity_bits = 10'000;
+    cs.table = {{0, 16, 1, 100}, {1, 100, 0, 16}};
+    const ObjId a = net.add_access("a", ca, 1, {SendSpec{0.0, 10, 1e-6, 928, 0}}).fr;
+    const ObjId b = net.add_access("b", cb, 1).fr;
+    const ObjId s = net.add_switch("s", cs);
+    REQUIRE(net.link(a, 0, s, 0, SimTime{}));
+    REQUIRE(net.link(s, 1, b, 0, SimTime{}));
+    REQUIRE(net.run(sec(1.0)));
+
+    const FrSwitch* sw = net.switch_process("s");
+    REQUIRE(sw != nullptr);
+    const SwitchCounters& c = sw->counters();
+    CHECK(c.frames_in == 10);
+    // Every one of the ten is queued. With the frame on the wire counted, the tenth would be the
+    // one refused.
+    CHECK(c.dropped_buffer_full == 0);
+    CHECK(c.dropped_total() == 0);
+    CHECK(c.frames_out == 10);
+    // The ninth arrival is the first to see 7000, so two of the ten are marked, not three.
+    CHECK(c.de_set_by_network == 2);
+    CHECK(net.access("b").hooks->rx.size() == 10);
+}
+
+TEST_CASE("F6 the falling edge is evaluated after the next frame has left for the wire",
+          "[framerelay][congestion][review]") {
+    // The reference's only call to `frms_switch_subq_congestion_param_update` -- the model carries
+    // four occurrences of the name and three of them are the forward declaration, the definition
+    // and its own `FIN` macro -- sits immediately AFTER the `op_subq_pk_remove` at byte offset
+    // 62687. So it reads the buffer with the next frame already taken out for transmission, and a
+    // falling-edge crossing happens one frame earlier than it would if the buffer were read first.
+    //
+    // Same ten-frame burst as above. Nine frames are left queued behind the one on the wire, and
+    // each completion hands the wire the next frame before the ladder is re-read, so the n-th
+    // completion reads (9 - n) * 1000 bits. `Disable congestion status` is 0.5 of the buffer, so
+    // the flag clears at the fifth completion, where 4000 is the first reading under 5000.
+    // Reading the buffer BEFORE the removal would see (10 - n) * 1000 instead -- 5000 at the fifth
+    // completion, which is not under 5000 -- so the flag would survive it and clear at the sixth,
+    // one frame late. The two readings differ at every completion; this is the one where they
+    // fall on opposite sides of a threshold.
+    Net net;
+    AccessConfig ca;
+    ca.pvcs = {pvc(16, 1e9, 1e9, 0, 0, "A to B")};
+    ca.default_rate_bps = kRateT1;
+    AccessConfig cb;
+    cb.pvcs = {pvc(100, 0, 0, 0, 0, "B to A")};
+    cb.default_rate_bps = kRateDs0;
+    SwitchConfig cs;
+    cs.port_count = 2;
+    cs.port_rate_bps = {kRateT1, kRateDs0};
+    cs.buffer_capacity_bits = 10'000;
+    cs.table = {{0, 16, 1, 100}, {1, 100, 0, 16}};
+    const ObjId a = net.add_access("a", ca, 1, {SendSpec{0.0, 10, 1e-6, 928, 0}}).fr;
+    const ObjId b = net.add_access("b", cb, 1).fr;
+    const ObjId s = net.add_switch("s", cs);
+    REQUIRE(net.link(a, 0, s, 0, SimTime{}));
+    REQUIRE(net.link(s, 1, b, 0, SimTime{}));
+
+    // Stop between the fifth completion (78.128 ms) and the sixth (93.753 ms).
+    REQUIRE(net.run(sec(0.085)));
+
+    const FrSwitch* sw = net.switch_process("s");
+    REQUIRE(sw != nullptr);
+    // The ninth arrival took the buffer to `Enable congestion status` (7000), so the flag was set
+    // during the burst; by the fifth completion it is clear again.
+    CHECK_FALSE(sw->congested(1));
+    CHECK(sw->counters().frames_out == 5);
+}
+
 // ---- the discard ladder has no hysteresis ------------------------------------------------------
 
 TEST_CASE("the discard decision is taken from the buffer's occupancy and from nothing else",
@@ -243,14 +337,18 @@ TEST_CASE("the discard decision is taken from the buffer's occupancy and from no
     // seen is the switch's own and no frame ever arrives at the switch already marked.
     //
     // A offers 1000-bit frames 1 us apart, which is faster than the T1 can serialise them
-    // (647 668 ps each) and far faster than the DS0 drains them (15.625 ms each), so the
-    // occupancy the n-th frame sees is exactly (n - 1) * 1000 bits:
-    //   frames 1..7  see 0..6000   -> queued, no DE
-    //   frame  8     sees 7000     -> queued, DE set by the network
-    //   frame  9     sees 8000     -> not marked on arrival, so queued, DE set by the network
-    //   frames 10..12 see 9000     -> discarded, buffer full
-    // The first frame finishes on the DS0 at 15.625647668 ms, which takes the occupancy back to
-    // 8000, and the second at 31.250647668 ms. A thirteenth frame offered at 20 ms therefore
+    // (647 668 ps each) and far faster than the DS0 drains them (15.625 ms each). The frame being
+    // serialised is held OUTSIDE the buffer, as the reference holds it (finding F2), so the very
+    // first frame is taken out again at once and the occupancy the n-th frame sees is
+    // (n - 2) * 1000 bits from the second one on:
+    //   frames 1, 2   see 0          -> queued, no DE
+    //   frames 3..8   see 1000..6000 -> queued, no DE
+    //   frame  9      sees 7000      -> queued, DE set by the network
+    //   frame  10     sees 8000      -> not marked on arrival, so queued, DE set by the network
+    //   frames 11, 12 see 9000       -> discarded, buffer full
+    // The first frame finishes on the DS0 at 15.625647668 ms, which puts the second frame on the
+    // wire and takes the occupancy back to 8000; the second finishes at 31.250647668 ms. A
+    // thirteenth frame offered at 20 ms therefore
     // reaches the switch at 20.000647668 ms with the buffer at 8000 - inside the band between
     // `Start discarding DE frames` and `Start discarding all frames`. Without hysteresis it is
     // queued and marked DE; with hysteresis on the discard-everything state it would be thrown
@@ -279,22 +377,22 @@ TEST_CASE("the discard decision is taken from the buffer's occupancy and from no
     REQUIRE(sw != nullptr);
     const SwitchCounters& c = sw->counters();
     CHECK(c.frames_in == 13);
-    // Exactly the three frames that arrived at 9000 bits were refused.
-    CHECK(c.dropped_buffer_full == 3);
+    // Exactly the two frames that arrived at 9000 bits were refused.
+    CHECK(c.dropped_buffer_full == 2);
     CHECK(c.dropped_de == 0);  // nothing arrived at the switch already marked DE
     CHECK(c.dropped_no_pvc == 0);
-    CHECK(c.dropped_total() == 3);
+    CHECK(c.dropped_total() == 2);
     // The thirteenth frame was accepted, which it could not have been under hysteresis.
-    CHECK(c.frames_out == 10);
-    // Frames 8, 9 and 13 arrived at or above 7000 bits, so the network marked three of them.
+    CHECK(c.frames_out == 11);
+    // Frames 9, 10 and 13 arrived at or above 7000 bits, so the network marked three of them.
     CHECK(c.de_set_by_network == 3);
 
     const AppHooks& at_b = *net.access("b").hooks;
-    REQUIRE(at_b.rx.size() == 10);
+    REQUIRE(at_b.rx.size() == 11);
     CHECK(std::count_if(at_b.rx.begin(), at_b.rx.end(), [](const Rx& x) { return x.de; }) == 3);
     // The last frame to arrive is the thirteenth, and it is one of the marked ones.
     CHECK(at_b.rx.back().de);
-    CHECK(net.stat(b, stat_name::kPvcDeStatus, 0).size() == 10);
+    CHECK(net.stat(b, stat_name::kPvcDeStatus, 0).size() == 11);
     // Port 1's buffer ended empty, so the congested flag - the only pair with memory - cleared.
     CHECK_FALSE(sw->congested(1));
     CHECK_FALSE(sw->congested(0));
