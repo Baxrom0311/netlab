@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 140
+    open findings: 139
 
 ## Settled by a reading, and NOT a finding
 
@@ -266,12 +266,33 @@ should not spend it again.
 ### O7 — the inter-area pass filters MaxAge and LSInfinity where the reference does not
 
 - **Module:** ospf
-- **Status:** open, unverified
-- **Reference:** `ospf_rte_table_v2.ex.c:1008` (`ospf_rte_table_inter_area_rtes_add`), called from `ospf_area_v2.ex.c:686`
+- **Status:** closed 2026-12-20 by refutation, VERIFIED -- the claim is corrected, the
+  deviation is kept, nothing shipped
+- **Reference:** `ospf_rte_table_inter_area_rtes_add` (`ospf_rte_table_v2.ex.c:1008-1757`), called
+  from `ospf_area_v2.ex.c:686`. Read line by line on 2026-12-20: the only occurrences of an age
+  or an infinity in the whole function are `OPC_INT_INFINITY` at `:1172` and `:1240`, both of them
+  the *cost* of an unreachable border router, and there is no `#if 0`. So the entry is right that
+  this pass does not filter. **But the pair of tests is the reference's own, in the sibling pass
+  over the same two LSA lists**: `ospf_rte_table_transit_area_rtes_add` (`:1760-...`) skips a
+  summary LSA at `:1840-1843` when its `network_cost` is `OSPFC_LS_INFINITY` or its age is
+  `OSPFC_MAX_AGE`, and says so in the comment above it. `OSPFC_LS_INFINITY` is -1
+  (`include/ospf_const_v2.h:32`), which is the value our own `kLsInfinity` carries.
 - **Ours:** `sim/modules/ospf/src/spf.cpp:309-310`
-- **What differs:** An addition of ours, not recorded anywhere.
+- **What differs:** ~~An addition of ours, not recorded anywhere.~~ **Corrected 2026-12-20:** it
+  is RFC 2328 §16.2 step 2, and it is the reference's own test from `:1840-1843`, applied in the
+  pass this tree actually has. The reference splits the two tests across 16.2 and 16.3; we have
+  only 16.2 (`ospf.md` §4 records that 16.3 is not implemented), so the test lives there.
 - **Observable:** An inter-area prefix is withdrawn up to one purge interval earlier here than
   there.
+- **Decided: nothing shipped.** Removing the two tests to match the reference's 16.2 exactly would
+  mean (a) serving an inter-area route from a summary LSA that has already been flushed, for as
+  long as the purge takes to remove it -- the reference's 16.3 pass cannot undo that, because it
+  only improves entries that already exist (`:1869-1872` ignores an LSA with no entry) -- and
+  (b), because the model's LSInfinity is -1 rather than 0xFFFFFF, computing `abr_cost + (-1)`
+  for an LSInfinity summary, which is a route one unit *cheaper* than the border router it goes
+  through and which `push_into_ip` would install. Reproducing that was judged not worth having,
+  on the same ground as O6: it adds rows nothing can use. Recorded as deviation 19 in `ospf.md`
+  §3. The register entry's central claim is corrected either way, which is the result here.
 
 ### I1 — LLQ polices at a percentage read as bytes per second, and its bucket defaults to zero
 
