@@ -33,7 +33,15 @@ Sections 8–10 are what is **not** implemented, ending with a numbered list of 
 spend its first stream interrupt entering its initial state and the frame that caused that
 interrupt would never be read out of the stream.
 
-`fr_access` stream layout: stream 0 is the higher layer; port *p* is stream *p* + 1.
+`fr_access` stream layout: **discovered, not assumed** (finding F1, fixed 2026-12-20). What arrived
+is decided by the packet's format -- an `fr_frame` came from the network, anything else came from
+the layer above -- which is what the reference decides it by, and the port an arriving frame
+belongs to is read from the topology at initialisation: every stream reaching the module is paired
+with the stream leaving it towards the same far-end module, a far end in another node is a network
+port and one in this node is the layer above, and ports are numbered by the ascending order of the
+input stream indices that reach them. The builder still wires stream 0 to the higher layer and port
+*p* to stream *p* + 1; a FRAD wired the way `fr4_station_adv` is wired, ports on 0..N-1 and the
+application on N, now works as well.
 `fr_switch` stream layout: port *p* is stream *p*.
 
 ## 2. The frame

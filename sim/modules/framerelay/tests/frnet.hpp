@@ -162,6 +162,38 @@ public:
         return access_[name];
     }
 
+    // A FRAD wired the way the reference's own `fr4_station_adv` node model is wired: its network
+    // ports on streams 0..ports-1 and the application above them, on stream `ports`. `add_access`
+    // wires it the other way round, which is what this module's builder does, and a dispatch that
+    // reads the stream number instead of the packet's format only works for one of the two (F1).
+    AccessNode& add_access_ports_first(const std::string& name, const AccessConfig& cfg,
+                                       std::int32_t ports, std::vector<SendSpec> sends = {},
+                                       std::uint32_t partition = 0) {
+        auto hooks = std::make_shared<AppHooks>();
+        hooks->sends = std::move(sends);
+        const std::string model = std::string(kTestApp) + "_" + name;
+        (void)net_.models().add(model, [hooks] { return std::unique_ptr<Process>(std::make_unique<TestApp>(hooks)); });
+        const ObjId node = net_.add_node(name, partition).value_or(kInvalidObjId);
+        ModuleAttrs attrs;
+        attrs.process_model = std::string(kModelAccess);
+        attrs.subqueues = static_cast<std::uint32_t>(ports < 1 ? 1 : ports);
+        const ObjId fr = net_.add_module(node, "fr_access", ModuleKind::Queue, attrs).value_or(kInvalidObjId);
+        apply_config(net_, fr, cfg);
+        ModuleAttrs app_attrs;
+        app_attrs.process_model = model;
+        const ObjId app = net_.add_module(node, "app", ModuleKind::Processor, app_attrs).value_or(kInvalidObjId);
+        (void)net_.add_stream(app, fr, StreamAttrs{0, ports, SimTime{}, IntrptMethod::Scheduled});
+        (void)net_.add_stream(fr, app, StreamAttrs{ports, 0, SimTime{}, IntrptMethod::Scheduled});
+        access_[name] = AccessNode{node, app, fr, hooks};
+        return access_[name];
+    }
+
+    // A link between two explicit stream indices, for a node this harness wired by hand.
+    bool link_streams(ObjId a, std::int32_t a_strm, ObjId b, std::int32_t b_strm, SimTime delay) {
+        return net_.add_stream(a, b, StreamAttrs{a_strm, b_strm, delay, IntrptMethod::Scheduled}).has_value() &&
+               net_.add_stream(b, a, StreamAttrs{b_strm, a_strm, delay, IntrptMethod::Scheduled}).has_value();
+    }
+
     ObjId add_switch(const std::string& name, const SwitchConfig& cfg, std::uint32_t partition = 0) {
         const ObjId m = b_.add_switch(name, cfg, partition);
         switches_[name] = m;

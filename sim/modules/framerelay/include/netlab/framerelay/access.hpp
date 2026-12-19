@@ -104,15 +104,24 @@ private:
     void init_enter();
     void idle_exit();
 
-    // conditions
+    // conditions. The reference's idle state decides what arrived in its exit executive, which
+    // runs before any transition condition is evaluated, and stores the answer in `frame_type`
+    // (frms_frad_mgr_v2.pr.c:2046-2086); the conditions then test that. `arrived_` is that
+    // variable, and these two report what `idle_exit` already decided (F1).
     bool is_higher_layer_arrival();
     bool is_network_arrival();
     bool is_interval_timer();
     bool is_service_complete();
 
     // work
-    void handle_higher_layer();
-    void handle_network(int port);
+    void handle_higher_layer(packet::Packet payload);
+    void handle_network(int port, packet::Packet frame);
+    // Which local stream index delivers which network port, read off the topology at
+    // initialisation rather than assumed (F1). An index the module has no port for answers -1,
+    // which is what an arrival from the higher layer gets.
+    void stream_ports_init();
+    int port_of_stream(int strm) const;
+    int out_stream_of_port(int port) const;
     void handle_interval(std::size_t pvc);
     void handle_service_complete(std::int32_t port);
     void start_service(std::int32_t port);
@@ -128,9 +137,21 @@ private:
     std::optional<std::size_t> pvc_by_port_dlci(std::int32_t port, std::int32_t dlci) const;
     double rate_of(std::int32_t port) const;
 
+    // What the last stream interrupt turned out to be, decided from the arriving packet's
+    // format. The reference's `frame_type` has two more values, for the interworking-function
+    // paths, and an administrative-frame value this model has no frame for (F1).
+    enum class Arrived : std::uint8_t { None, DataFrame, ApplData };
+
     AccessConfig cfg_{};
     std::vector<PvcState> pvcs_{};
     std::vector<bool> serving_{};
+    // Local stream index -> network port, or -1 where no port is wired, and port -> the output
+    // stream index that reaches the same far-end module. Both discovered in `stream_ports_init`.
+    std::vector<std::int32_t> strm_port_{};
+    std::vector<std::int32_t> port_out_strm_{};
+    // The output stream the layer above is on: the one whose far end is a module in this node.
+    std::int32_t appl_out_strm_ = 0;
+    Arrived arrived_ = Arrived::None;
     std::uint64_t no_pvc_ = 0;
     // Our own residual-error-rate pair for the global series; see deviation FR-D3.
     std::uint64_t rer_sent_ = 0, rer_destroyed_ = 0;

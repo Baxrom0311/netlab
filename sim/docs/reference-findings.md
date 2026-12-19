@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 137
+    open findings: 136
 
 ## Settled by a reading, and NOT a finding
 
@@ -591,8 +591,13 @@ should not spend it again.
 ### F1 — the FRAD reads its stream number where the reference dispatches on the packet's format
 
 - **Module:** framerelay
-- **Status:** open, VERIFIED
-- **Reference:** `frms_frad_mgr_v2.pr.c:2031`, `:2036`, `:2046-2086`, `:405-513`, `:570-603`
+- **Status:** **closed 2026-12-20, VERIFIED and fixed**
+- **Reference:** `frms_frad_mgr_v2.pr.c:2031`, `:2036`, `:2046-2086`, `:405-513`, `:570-603`. All
+  re-read on 2026-12-20 and correct as cited: the index is read once at `:2031` and used only at
+  `:2036` to fetch the packet, the three-way decision at `:2046-2086` is on `op_pk_format` against
+  `FRMSC_FR_FRAME_PKFMT` and `FRMSC_FR_ADMIN_PKFMT` with everything else falling to
+  `APPL_DATA_FRAME`, and `frms_frad_net_strm_info` reads the stream object's own `src stream` /
+  `dest stream` attributes (`:485`, `:510`, and the single-attribute pair at `:586`, `:599`).
 - **Ours:** `sim/modules/framerelay/src/access.cpp:233-240`, `:252-262`, `:526`, `:553`; `src/builder.cpp:46`, `:86`
 - **What differs:** The reference calls `op_intrpt_strm()` once, only to pass it to `op_pk_get`,
   and then decides what arrived by `op_pk_format`: `FRMSC_FR_FRAME_PKFMT` is a data frame,
@@ -608,6 +613,30 @@ should not spend it again.
   faithful change is to dispatch on the arriving packet's format, which we already name as
   `fmt_name::kFrFrame`, and to resolve the port from a discovered stream-to-port map. This
   supersedes the lead recorded in `node-models.md` section 4a, which proposed renumbering.
+- **Closed:** `idle_exit` now fetches the packet with the interrupt's index and dispatches on its
+  format, and `stream_ports_init` discovers the mapping at initialisation the way
+  `frms_frad_net_strm_info` does -- every stream reaching the module is paired with the stream
+  leaving it towards the same far-end module, using those streams' own `dest stream` / `src stream`
+  attributes; a far end in another node is a network port, one in this node is the layer above; and
+  ports are numbered by the ascending order of the input stream indices that reach them. The two
+  remaining baked-in constants went with it: a port's frame now leaves on its discovered output
+  stream instead of `port + 1`, and a decapsulated payload goes up the discovered application
+  stream instead of 0. There is no administrative frame in this model, so the reference's middle
+  branch has no counterpart and is not written. `node-models.md` section 4a is rewritten: the
+  numbering it called load-bearing is not load-bearing any more, and the renumbering it proposed
+  would have moved the breakage to the devices our own builder wires.
+- **Measured, 2026-12-20:** a FRAD wired the way `fr4_station_adv` is -- port on stream 0,
+  application on stream 1 -- carries three packets A to B and two back, each 1000 bits, on DLCI 16
+  one way and 777 the other, with `frames_without_pvc() == 0`.
+- **Falsified:** with the old stream-number rule and the two `+1`s put back, that FRAD delivers
+  **0 of 3** packets to B; the two frames arriving from the network are taken for application data
+  and re-encapsulated, so its own application sees **1144 bits** instead of 1000; its
+  `frames_without_pvc()` is **3** instead of 0, `frames_offered` **2** instead of 3 and
+  `frames_received` **0** instead of 2. Nothing else in the suite moves: the whole 97 other cases
+  pass either way, because the builder's wiring is the one the old rule assumed.
+- **Test:** `tests/test_switching.cpp` "F1 a FRAD wired ports-first dispatches on the frame's
+  format, not the stream number", with `add_access_ports_first` and `link_streams` added to the
+  harness to wire a node the reference's way.
 
 ### F3 — the FRAD's global Residual Error Rate divides by the wrong total, and disagrees with our own switch
 
