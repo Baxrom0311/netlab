@@ -591,7 +591,7 @@ should not spend it again.
 ### F1 — the FRAD reads its stream number where the reference dispatches on the packet's format
 
 - **Module:** framerelay
-- **Status:** **closed 2026-12-20, VERIFIED and fixed**
+- **Status:** closed 2026-12-20, VERIFIED and fixed
 - **Reference:** `frms_frad_mgr_v2.pr.c:2031`, `:2036`, `:2046-2086`, `:405-513`, `:570-603`. All
   re-read on 2026-12-20 and correct as cited: the index is read once at `:2031` and used only at
   `:2036` to fetch the packet, the three-way decision at `:2046-2086` is on `op_pk_format` against
@@ -698,7 +698,7 @@ should not spend it again.
 ### F4 — the FRAD polices at transmission start; we police on arrival from the higher layer
 
 - **Module:** framerelay
-- **Status:** **closed 2026-12-20, VERIFIED and fixed**
+- **Status:** closed 2026-12-20, VERIFIED and fixed
 - **Reference:** `frms_frad_conn_v2.pr.c:819-849`, `:881`, `:959`, `:2641-2688`, all read in full
   on 2026-12-20 and correct as cited. `frms_higher_layer_frame_enqueue` does one thing with a
   frame from above -- tail-insert it on the PVC's transmit list, with the shaping queue-size
@@ -882,7 +882,7 @@ should not spend it again.
 ### F8 — the FRAD has one FIFO per port where the reference has one queue per PVC arbitrating for it
 
 - **Module:** framerelay
-- **Status:** **closed 2026-12-20, VERIFIED and fixed**
+- **Status:** closed 2026-12-20, VERIFIED and fixed
 - **Reference:** `frms_frad_conn_v2.pr.c:819-849`, `:881`, `:1076-1115`, `:2641-2688`, all read in
   full on 2026-12-20. The per-connection list is `frames_to_be_transmitted_lptr`; a PVC that finds
   `currently_transmitting` set puts `my_prohandle` on the tail of `port_info_ptr->pvc_prohandle_ptr`
@@ -931,7 +931,8 @@ should not spend it again.
 ### F9 — our switch adds every arriving frame to the Residual Error Rate denominator; the reference's never does
 
 - **Module:** framerelay
-- **Status:** **REJECTED 2026-12-20** -- the reference side is right, the observable is not. No
+- **Status:** closed 2026-12-20 as REJECTED, VERIFIED on the reference side -- it is right and
+  the observable is not. No
   production change; two measurement cases shipped instead.
 - **Reference:** `frms_switch_v2.pr.m` (three `num_frames_destroyed` sites, no `num_frames_sent`);
   `frms_frad_conn_v2.pr.c:1466`. Both re-checked on 2026-12-20 and both hold: `num_frames_sent`
@@ -942,7 +943,7 @@ should not spend it again.
 - **What differs:** `num_frames_sent` is incremented in exactly one place in the whole suite,
   `frms_send_frame_to_network` in the FRAD. The switch only ever increments
   `num_frames_destroyed`. Ours does `rer_sent_ += 1` for every frame the switch receives.
-- **Observable as recorded:** On a three-hop PVC with no loss the reference records one sent per
+- **Observable:** As recorded: on a three-hop PVC with no loss the reference records one sent per
   frame and ours records four, so any drop ratio we report is diluted by the hop count.
 - **Why that does not follow, measured 2026-12-20.** Two reasons, either of which is enough.
   1. **Nothing is written on a lossless path.** `FrSwitch::write_rer` is called only from
@@ -1782,7 +1783,7 @@ should not spend it again.
 ### E5 — DUAL is completed when a failure-triggered query reaches nobody; the reference leaves it active
 
 - **Module:** eigrp
-- **Status:** **closed 2026-12-20 as NOT A DISAGREEMENT** -- the reference reading is VERIFIED and
+- **Status:** closed 2026-12-20 as NOT A DISAGREEMENT -- the reference reading is VERIFIED and
   the reachability question is answered: the reference cannot reach a zero count on this path, and
   the only thing that reaches it here is a feature the reference does not have. Nothing changed.
 - **Reference:** `eigrp_as.pr.c:4747-4766`, against its twin at `:684-694` whose zero test is at
@@ -1826,7 +1827,7 @@ should not spend it again.
 ### E6 — the updated-destination list is not re-sorted after a link failure
 
 - **Module:** eigrp
-- **Status:** **closed 2026-12-20, VERIFIED and fixed**
+- **Status:** closed 2026-12-20, VERIFIED and fixed
 - **Reference:** `eigrp_as.pr.c:4230`, the last statement of `eigrp_down_link_process`, re-read on
   2026-12-20 and correct as cited: it sorts `updated_routes_lptr` with `eigrp_int_ptr_sort_proc`
   unconditionally, outside the `dual` test above it. Its caller `eigrp_as_link_fail_rec` runs
@@ -1846,9 +1847,10 @@ should not spend it again.
   so two neighbours on the failed interface leave the list in first-touch order across the two
   walks. And the order IS directly expressible under 19.33: the key is the id's current position
   in the table, which is the index the reference sorts on.
-- **Observable, and measured 2026-12-20:** A1 and A2 both on interface 0, A1 the successor for
-  192.168.9.0/24 and A2 for 172.16.5.0/24, C on interface 1 holding a feasible successor for both
-  so they stay passive. Interface 0 fails. The one triggered Update to C carried
+- **Observable:** the route TLVs in the triggered Update after a link failure come out in a
+  different order. Same packet count and size. Measured 2026-12-20: A1 and A2 both on interface 0,
+  A1 the successor for 192.168.9.0/24 and A2 for 172.16.5.0/24, C on interface 1 holding a feasible
+  successor for both so they stay passive. Interface 0 fails. The one triggered Update to C carried
   `192.168.9.0/24, 172.16.5.0/24` before the fix and carries `172.16.5.0/24, 192.168.9.0/24`
   after it, which is table order. Same packet count and size either way.
 - **Falsified:** with the sort deleted and nothing else changed, exactly 2 assertions fail --
@@ -1918,7 +1920,7 @@ should not spend it again.
 ### E9 — the redistribution path asks for a component insert where the component already exists
 
 - **Module:** eigrp
-- **Status:** **closed 2026-12-20 as NOT DEMONSTRABLE** -- the reference reading is VERIFIED, the
+- **Status:** closed 2026-12-20 as NOT DEMONSTRABLE -- the reference reading is VERIFIED, the
   downstream effect was measured on both sides and there is none. No production change.
   This entry was opened by E8's work on `sim/eigrp-redist-summary-path`, which is not on `main`;
   it is recorded here already closed, so the declared count is unchanged by it.
@@ -1939,6 +1941,9 @@ should not spend it again.
   component appends a second component record for the same prefix, and another on every later
   update, so the component list and `route_count` grow without bound while the set of summarised
   prefixes does not. Ours replaces the existing record.
+- **Observable:** none that anything can see, which is the finding's answer rather than its
+  premise -- the component list and `route_count` grow, and nothing reads either in a way a
+  duplicate can change. The measurement below is what establishes that.
 - **Measured, 2026-12-20, which is what closes it.** The reference's behaviour was applied here --
   `summary_dest_update(index, true, ...)` at the existing-destination site -- and measured against
   ours on a manual summary `10.0.0.0/8` with one component, `10.1.2.0/24`, redistributed four times
