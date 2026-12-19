@@ -77,6 +77,10 @@ public:
     bool valid() const { return body_ != nullptr; }
     PacketId id() const;
     PacketId parent_id() const;  // id of the packet this was cloned from, else 0
+    // The root of the copy tree: this packet's own id if it was created rather than copied, and
+    // otherwise the id of the original every copy on the chain descends from. `op_pk_tree_id`.
+    // Finding K9.
+    PacketId tree_id() const;
     SimTime creation_time() const;
     const std::shared_ptr<const Format>& format() const;
 

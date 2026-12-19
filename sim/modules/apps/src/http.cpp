@@ -18,6 +18,15 @@ using process::TransitionDef;
 namespace {
 constexpr const char* kGroup = "Client Http";
 constexpr const char* kGlobal = "HTTP";
+
+// The annotation of one `Client Http.Object Response Time (seconds)` series: the application's
+// own annotation, with the request's object group appended in brackets when the page row named
+// one. `gna_http_cli.pr.c:958-963` builds exactly this string and keys the handle table on it;
+// an unset group is the literal "Not Used" there and an empty string here. Finding P7.
+std::string object_rt_annotation(const NamAppl& a, const std::string& group) {
+    if (group.empty()) return a.annotation();
+    return a.annotation() + " [" + group + "]";
+}
 }  // namespace
 
 // ---- the connection process -------------------------------------------------------------------
@@ -50,7 +59,11 @@ void HttpClient::open_enter() {
     if (!mem_ || !mem_->appl || !mem_->appl->node) return;
     const NamAppl& a = *mem_->appl;
     traffic_ = register_traffic_stats(kGroup, kGlobal, a.stat_dim, a.annotation());
-    object_rt_ = register_stat_pair(kGroup, kGlobal, "Object Response Time (seconds)", a.stat_dim, a.annotation());
+    // GLOBAL half only. The local `Client Http.Object Response Time (seconds)` is one series per
+    // statistic annotation, resolved per response in `arrival()` from the object group the
+    // request carried; `gna_http_cli.pr.c:953-980` looks it up in a module-wide hash table on
+    // every response and registers the handle on first use. Finding P7.
+    object_rt_ = register_stat_pair("", kGlobal, "Object Response Time (seconds)", a.stat_dim, a.annotation());
     // LOCAL only. `gna_http_cli.pr.c:1179-1181` registers it with `OPC_STAT_LOCAL` and it is absent
     // from the global block at `:1188-1197`, which carries the four traffic series and
     // `HTTP.Object Response Time (seconds)` and nothing else. `spec-udp-apps.md:1997` already
@@ -130,7 +143,7 @@ void HttpClient::send_batch() {
         r.response_count = 1;
         r.response_bytes = batch_.object_bytes[i];
         r.http_command = batch_.command;
-        r.http_object_name = batch_.object_group;
+        r.http_object_name = i < batch_.object_groups.size() ? batch_.object_groups[i] : std::string{};
         r.dest_server_name = mem_->server;
         // The CLOSE command rides on the last request of the batch.
         if (close_cmd && i + 1 == batch_.object_bytes.size()) r.command = kCmdClose;
@@ -160,8 +173,15 @@ void HttpClient::arrival() {
     if (!complete) return;
     traffic_.on_received(kp::op_pk_total_size_get(*complete).value_or(0));
     const SimTime stamp = kp::op_pk_stamp_time_get(*complete).value_or(now);
+    // Finding P7: the group comes off the RESPONSE, as `gna_http_cli.pr.c:953` reads it, and not
+    // off the batch -- the server answers by copying the request, so the field survives, and one
+    // batch can carry objects of several groups.
+    auto resp = gna_header(*complete);
+    const std::string group = resp ? resp->http_object_name : std::string{};
     (void)kp::op_pk_destroy(*complete);
-    object_rt_.write((now - stamp).seconds());
+    const double rt = (now - stamp).seconds();
+    a.node->http_object_rt_stat(object_rt_annotation(a, group)).write(rt);
+    object_rt_.write(rt);
     downloaded_objects_.write(1.0);
     if (--outstanding_ > 0) return;
     // the batch is complete: tell the manager
@@ -384,8 +404,8 @@ void HttpMgr::first_page_enter() {
         row_object_size_[0].present() ? row_object_size_[0].nonnegative().value_or(0) : 0;
     HttpBatch batch;
     batch.object_bytes.push_back(header_bytes);
+    batch.object_groups.push_back(row_group_[0]);
     batch.command = version_ == 1 ? kHttpGet : kHttpGetClose;
-    batch.object_group = row_group_[0];
     Conn* c = connection_for(header_server_, version_ == 0);
     if (c) send_to(*c, std::move(batch));
 
@@ -415,9 +435,14 @@ void HttpMgr::inline_enter() {
         const double k = row_object_count_[row].present() ? row_object_count_[row].nonnegative().value_or(0) : 0;
         const int count = static_cast<int>(std::floor(k));
         for (int i = 0; i < count; ++i) {
-            const double size =
+            const double drawn =
                 row_object_size_[row].present() ? row_object_size_[row].nonnegative().value_or(0) : 0;
-            pending_.emplace_back(server, size);
+            // `gna_http_mgr.pr.c:621-625` ("make sure it's greater then 0") puts an explicit
+            // 2-byte floor on every inline object as it builds the client's send list. Our
+            // generic one-byte packet floor (`app_bits_from_bytes`) is a byte short of it.
+            // Finding P11.
+            const double size = drawn > 0.0 ? drawn : kHttpInlineMinBytes;
+            pending_.push_back(PendingObject{server, size, row_group_[row]});
             ++objects_total_;
         }
     }
@@ -433,7 +458,8 @@ void HttpMgr::start_pending() {
     // objects grouped by server, in the order they were queued
     std::vector<std::string> servers;
     for (const auto& item : pending_)
-        if (std::find(servers.begin(), servers.end(), item.first) == servers.end()) servers.push_back(item.first);
+        if (std::find(servers.begin(), servers.end(), item.server) == servers.end())
+            servers.push_back(item.server);
     for (const std::string& server : servers) {
         if (version_ == 1) {
             Conn* c = connection_for(server, false);
@@ -441,18 +467,20 @@ void HttpMgr::start_pending() {
             if (c->busy) continue;
             HttpBatch batch;
             batch.command = kHttpRtrv;
-            std::vector<std::pair<std::string, double>> rest;
+            std::vector<PendingObject> rest;
             // `Number of Pipelined Requests` <= 0 means "All Inlined Objects in a Page": the
             // attribute's own symbol is -1, and 0 is reachable through an explicit value. A
             // literal `0 < 0` test would take no object at all and stall the page for ever.
             const int limit = pipelined_ > 0 ? pipelined_ : std::numeric_limits<int>::max();
             for (const auto& item : pending_) {
                 const bool take =
-                    item.first == server && static_cast<int>(batch.object_bytes.size()) < limit;
-                if (take)
-                    batch.object_bytes.push_back(item.second);
-                else
+                    item.server == server && static_cast<int>(batch.object_bytes.size()) < limit;
+                if (take) {
+                    batch.object_bytes.push_back(item.bytes);
+                    batch.object_groups.push_back(item.group);
+                } else {
                     rest.push_back(item);
+                }
             }
             pending_ = std::move(rest);
             if (batch.object_bytes.empty()) continue;
@@ -461,15 +489,17 @@ void HttpMgr::start_pending() {
             // HTTP 1.0: one object per connection, at most `Max Connections` per server
             while (active_per_server_[server] < max_connections_) {
                 auto it = std::find_if(pending_.begin(), pending_.end(),
-                                       [&server](const auto& p) { return p.first == server; });
+                                       [&server](const PendingObject& p) { return p.server == server; });
                 if (it == pending_.end()) break;
-                const double size = it->second;
+                const double size = it->bytes;
+                const std::string group = it->group;
                 pending_.erase(it);
                 Conn* c = connection_for(server, true);
                 if (!c) break;
                 HttpBatch batch;
                 batch.command = kHttpRtrvClose;
                 batch.object_bytes.push_back(size);
+                batch.object_groups.push_back(group);
                 send_to(*c, std::move(batch));
             }
         }

@@ -392,7 +392,14 @@ KpResult<packet::PacketId> op_pk_id(const packet::Packet& pk) {
 }
 KpResult<packet::PacketId> op_pk_tree_id(const packet::Packet& pk) {
     if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
-    return pk.parent_id() ? pk.parent_id() : pk.id();
+    // Finding K9: the ROOT of the copy tree, not the immediate parent. Settled by
+    // `umts/umts_support.ex.c:4213-4223` with `:4134`: the stored tree id of an earlier packet is
+    // compared against an arriving one to recognise duplicates that "occur when repeaters are in
+    // the network, copying and transmitting downlink packets" (`:4242-4243`). A repeater's copy
+    // is itself a copy of a copy, so under an immediate-parent reading two duplicates that
+    // reached one receiver through different repeaters could never match and the mechanism those
+    // lines exist for would never fire.
+    return pk.tree_id();
 }
 KpResult<std::string> op_pk_id_str_get(const packet::Packet& pk) {
     if (!pk.valid()) return kp_fail(KpError::InvalidArgument);

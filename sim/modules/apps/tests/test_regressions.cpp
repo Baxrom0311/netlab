@@ -576,7 +576,10 @@ TEST_CASE("the shipped symbol rows carry the real attribute values", "[config][r
     http10.kind = AppKind::Http;
     REQUIRE(apply_app_symbol(http10, "HTTP 1.0"));
     CHECK(http10.http.version == 0);
-    CHECK(http10.http.max_idle_period == "None");
+    // REWRITTEN for finding P13: this asserted the literal "None", which is the SYMBOL. The
+    // `Max Idle Period` symbol map pairs it with the VALUE "constant (0.0)", and the reference's
+    // model is handed the value, never the symbol -- so pinning "None" pinned the defect.
+    CHECK(http10.http.max_idle_period == "constant (0.0)");
     CHECK(http10.http.request_size == "constant (350)");
     CHECK(http10.http.max_connections == 4);        // the attribute default
 

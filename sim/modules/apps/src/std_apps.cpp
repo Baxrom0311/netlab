@@ -635,6 +635,11 @@ void TransactionMgr::transaction_enter() {
     const NamAppl& a = *appl_;
     GnaRequest r;
     r.app_name = a.app_name;
+    // `gna_rlogin_mgr.pr.c:480-482` samples the inter-command time BEFORE the command and host
+    // sizes, in that order; `gna_database_mgr.pr.c` and the FTP manager sample theirs after the
+    // sizes, which is why this is scoped to Remote Login. Finding P9.
+    std::optional<double> early_gap;
+    if (kind_ == Kind::RemoteLogin) early_gap = positive_outcome(interarrival_, -1);
     if (kind_ == Kind::Database) {
         const double u = kp::op_dist_uniform(1.0).value_or(0);
         const bool query = u < mix_;  // `Transaction Mix` is the query fraction
@@ -672,7 +677,7 @@ void TransactionMgr::transaction_enter() {
     if (segments)
         for (auto& seg : *segments) (void)tpal::session_send(std::move(seg.pk), a.node->tpal_out_stream, *ici_);
     const SimTime now = kp::op_sim_time().value_or(SimTime{});
-    const double gap = positive_outcome(interarrival_, -1);
+    const double gap = early_gap ? *early_gap : positive_outcome(interarrival_, -1);
     if (gap > 0) {
         const SimTime at = now + SimTime::from_seconds(gap);
         if (kind_ == Kind::RemoteLogin) {
