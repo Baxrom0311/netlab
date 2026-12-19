@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 141
+    open findings: 140
 
 ## Settled by a reading, and NOT a finding
 
@@ -238,13 +238,30 @@ should not spend it again.
 ### O6 — type-4 LSAs are suppressed in a plain Stub area, which the reference does not do
 
 - **Module:** ospf
-- **Status:** open, unverified -- ours may be the better behaviour
-- **Reference:** `ospf_rte_table_v2.ex.c:6003`, `:6184-6190`
+- **Status:** closed 2026-12-20 by decision, VERIFIED -- the deviation is kept, nothing shipped
+- **Reference:** `ospf_rte_table_summary_lsa_generate` (`ospf_rte_table_v2.ex.c:5934-6241`).
+  `:5976-5978` opens the Stub-or-Totally-Stub arm that injects the default summary, and `:6003`
+  is the `continue` that leaves the area -- and it fires for Totally Stub only, so a plain Stub
+  falls through into the per-entry loop. That loop's ASBR-summary branch at `:6183-6205` tests the
+  destination type, that the entry's area is not this one, and that the path is intra- or
+  inter-area; it has no area-type test of any kind. Read by hand on 2026-12-20, no `#if 0` in
+  `:5930-6241`. The entry's `:6184-6190` is the branch's condition and is kept; `:6003` is
+  confirmed as the Totally-Stub-only escape.
 - **Ours:** `sim/modules/ospf/src/spf.cpp:501`
 - **What differs:** Ours tests `area.stubby()` and suppresses; the reference originates them in a
   plain Stub and only Totally Stub escapes.
 - **Observable:** Ours is RFC 2328-correct and the reference is not. Recorded as a **decision to
   make**, not a defect to fix: 1:1 fidelity would mean reproducing the reference's behaviour here.
+- **Decided: the deviation stays and nothing was shipped.** RFC 2328 §12.4.3 says
+  ASBR-summary-LSAs are not originated into stub areas, and §3.6 keeps AS-external-LSAs out of
+  one, so no router inside a stub area holds a type-5 LSA that a type-4 could resolve. Matching
+  the reference would therefore add two things that nothing in this tree consumes: a type-4 LSA in
+  every stub router's database, and -- through `inter_area_rtes_add`, which turns a type-4 into an
+  `Asbr` host entry -- a routing-table row that no external route can ever read, because
+  `push_into_ip` deliberately pushes `Network` entries only (deviation 4 of `ospf.md` §3). That is
+  the shape of change this project has twice declined to ship, and declining it a third time is
+  the result here. Recorded as deviation 18 in `ospf.md` §3 so that it is a stated position
+  rather than an unexplained `stubby()` test.
 
 ### O7 — the inter-area pass filters MaxAge and LSInfinity where the reference does not
 

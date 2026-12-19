@@ -143,7 +143,15 @@ Each one is also listed in spec §20.7.
     the lists and the edge vector are untouched, the indexes are ordered `std::map`/`std::set`
     (never a hash, never iterated), and the LSA index validates every hit against the list, so
     it can only ever be slow, not wrong.
-
+18. **No type-4 LSA is originated into a plain Stub area** (finding O6). The reference
+    originates them there and lets only a Totally Stub area escape
+    (`ospf_rte_table_v2.ex.c:6003` is the Totally-Stub-only `continue`, and the ASBR-summary
+    branch at `:6183-6205` has no area-type test at all). RFC 2328 §12.4.3 forbids it, and §3.6
+    keeps AS-external-LSAs out of a stub area, so nothing inside one holds a type-5 LSA that a
+    type-4 could resolve: reproducing the reference would put an LSA in every stub router's
+    database and, through the inter-area pass, an `Asbr` row in its routing table that deviation 4
+    above guarantees no external route can read. The deviation is kept on that ground, not by
+    oversight.
 ## 4. What is not implemented
 
 * **OSPFv3.** The module is v2 only. `ospf_version` is carried and compared, and the header check
