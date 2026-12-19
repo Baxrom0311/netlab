@@ -884,6 +884,9 @@ bool TcpConn::ack_check(SegFields& f) {
         } else if (seq_gt(snd_max_, snd_una_)) {
             ++dup_ack_cnt_;
             sack_option_process(f, 0, old_una);
+            // Everything from here to the `write_cwnd()` below is the reference's
+            // `tcp_frfr_processing` (`tcp_conn_v3.pr.c:1891-1993`), called only for a pure
+            // duplicate ACK with outstanding data (:1330).
             if (dup_ack_cnt_ == static_cast<std::uint32_t>(p_.dup_ack_threshold) && flavour_ != Flavour::basic) {
                 if (sack_active_) {
                     if (seq_leq(recovery_end_, f.ack)) {
@@ -893,15 +896,19 @@ bool TcpConn::ack_check(SegFields& f) {
                     }
                 } else if (flavour_ == Flavour::new_reno && seq_lt(f.ack, snd_recover_)) {
                     cwnd_ += snd_mss_;
-                    write_cwnd();
                 } else {
                     fast_retransmit();
                 }
             } else if (dup_ack_cnt_ > static_cast<std::uint32_t>(p_.dup_ack_threshold) &&
                        (flavour_ == Flavour::reno || flavour_ == Flavour::new_reno) && !in_sack_recovery()) {
                 cwnd_ += snd_mss_;
-                write_cwnd();
             }
+            // Finding T11: `tcp_cwnd_stat_update()` sits AFTER that if/else-if (:1989), so every
+            // pure duplicate ACK publishes the window - the ones below the threshold that change
+            // nothing included, and on Tahoe every duplicate past the threshold too. The
+            // branches above therefore do not write for themselves; `fast_retransmit` does,
+            // because `tcp_fast_retrans` has its own write (:2968) before returning here.
+            write_cwnd();
         } else {
             return false;
         }

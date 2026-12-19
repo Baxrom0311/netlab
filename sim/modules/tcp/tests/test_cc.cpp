@@ -347,3 +347,39 @@ TEST_CASE("a failed node freezes every TCP timer instead of resetting the connec
     // And the connection is still there afterwards.
     CHECK(s->b->stat_sum(s->client, "TCP.Active Connection Count") == 1);
 }
+
+TEST_CASE("T11: every pure duplicate ACK publishes the congestion window") {
+    // Reference: `tcp_cwnd_stat_update()` sits after the if/else-if at the end of
+    // `tcp_frfr_processing` (`tcp_conn_v3.pr.c:1989`), and that procedure is called for every
+    // pure duplicate ACK that has outstanding data behind it (:1330). So duplicates 1 and 2,
+    // which change nothing, publish the window too, and on Tahoe so does every duplicate past
+    // the threshold - the flavour has no inflation branch to take.
+    auto o = bulk_opts(ms(50), 20, "Tahoe", 8);  // the whole 8-segment window leaves at 0.300 s
+    auto s = make_scenario(o);
+    auto counter = std::make_shared<std::atomic<int>>(0);
+    s->b->ip()->drop = drop_nth_data(s->client_ip, 0, counter);  // the first segment of the window
+    REQUIRE(s->b->run(sec(30)));
+    CHECK(s->b->net().errors().empty());
+
+    // The seven segments that got through all arrive at 0.350 s, the receiver answers each with
+    // a duplicate acknowledgement at that instant and all seven reach the sender at 0.400 s.
+    auto dup_acks = filter(s->trace, [](const SegRecord& r) {
+        return r.time == ms(350) && r.data_len == 0 && (r.flags & flag::ack) != 0;
+    });
+    REQUIRE(dup_acks.size() == 7);
+
+    auto cwnd = s->b->stat(s->client, "TCP Connection.Congestion Window Size (bytes)", 1);
+    std::vector<double> at_400;
+    for (const Sample& smp : cwnd)
+        if (smp.time == ms(400)) at_400.push_back(smp.value);
+    // Eight samples: one per duplicate, plus the extra one that `tcp_fast_retrans` writes for
+    // itself on the third.
+    // Duplicates 1 and 2 republish the window unchanged at 8000 bytes; the third collapses it
+    // to one MSS (Tahoe) and the four after it republish that.
+    REQUIRE(at_400.size() == 8);
+    CHECK(at_400[0] == 8000);
+    CHECK(at_400[1] == 8000);
+    CHECK(at_400[2] == 1000);
+    CHECK(at_400[3] == 1000);
+    CHECK(at_400[7] == 1000);
+}

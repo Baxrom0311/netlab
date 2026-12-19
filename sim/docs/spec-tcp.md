@@ -805,7 +805,7 @@ Global scope (whole network): `TCP.Delay (sec)`, `TCP.Segment Delay (sec)`, `TCP
 | `Received Segment Sequence Number` | segment accepted (seq after SYN strip) | sample |
 | `Received Segment Ack Number` | ACK test | sample |
 | `Sent Segment Sequence Number` / `Sent Segment Ack Number` | every segment sent (seq; RCV.NXT) | sample |
-| `Congestion Window Size (bytes)` | every cwnd change | sample |
+| `Congestion Window Size (bytes)` | every cwnd change, plus every pure duplicate ACK with outstanding data whether the window moved or not (finding T11) | sample |
 | `Segment Round Trip Time (sec)` / `Segment Round Trip Time Deviation` | RTT update | sample mean |
 | `Traffic Received (bytes|packets|bytes/sec|packets/sec)` | delivery | sum / sum_time |
 | `Remote Receive Window Size (bytes)` | window update, SYN | sample |
