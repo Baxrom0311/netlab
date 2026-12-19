@@ -62,8 +62,21 @@ TEST_CASE("every declared default is the value this port's own struct falls back
     CHECK(std::get<std::int64_t>(find_attr(sw, attr::queuing_scheme)->default_value) == 0);
     CHECK(std::get<double>(find_attr(sw, attr::efci_threshold)->default_value) ==
           q.thresholds.efci * 100.0);
+    // EFCI and CLP0PPD are plain percentages of the queue size, so for those two the declared
+    // default is the shipped fraction times a hundred. The other three are the reference's nested
+    // percentages (finding A2): CLP1EPD of CLP0PPD, and CLP0EPD and CLP1PPD of bands between
+    // them. Their declared defaults are the percentages `DiscardPercentages` ships, and composing
+    // those has to land back on the fractions `DiscardThresholds` ships.
     CHECK(std::get<double>(find_attr(sw, attr::clp0_ppd_threshold)->default_value) ==
           q.thresholds.clp0_ppd * 100.0);
+    const DiscardPercentages pct{};
+    CHECK(std::get<double>(find_attr(sw, attr::clp1_epd_threshold)->default_value) == pct.clp1_epd);
+    CHECK(std::get<double>(find_attr(sw, attr::clp0_epd_threshold)->default_value) == pct.clp0_epd);
+    CHECK(std::get<double>(find_attr(sw, attr::clp1_ppd_threshold)->default_value) == pct.clp1_ppd);
+    const DiscardThresholds composed = compose_discard_thresholds(pct);
+    CHECK(composed.clp1_epd == q.thresholds.clp1_epd);
+    CHECK(composed.clp0_epd == q.thresholds.clp0_epd);
+    CHECK(composed.clp1_ppd == q.thresholds.clp1_ppd);
 
     const std::vector<process::AttrDef>& uni = attr::uni_attribute_defs();
     CHECK(std::get<std::int64_t>(find_attr(uni, attr::strict_vc_mapping)->default_value) ==

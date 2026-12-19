@@ -136,14 +136,7 @@ EnqueueResult PortQueues::enqueue(std::int32_t conn_ref, packet::Packet cell, Si
         return drop(EnqueueOutcome::DroppedFull, drop_full_);
     }
 
-    // Mark congestion on the way in, which is where the queue the cell will wait in is known.
-    if (occ >= cfg_.thresholds.efci && cfg_.thresholds.efci < 1.0 && !pt_is_congested(h->pt)) {
-        CellHeader marked = *h;
-        marked.pt = pt_set_efci(marked.pt);
-        (void)write_cell(cell, marked);
-        r.efci_marked = true;
-        ++efci_;
-    }
+    // No EFCI marking here: it happens on departure, in `dequeue` (finding A3).
     if (last) {
         end_of_pdu();
     } else {
@@ -159,6 +152,38 @@ EnqueueResult PortQueues::enqueue(std::int32_t conn_ref, packet::Packet cell, Si
     ++c.cells_in;
     r.outcome = EnqueueOutcome::Queued;
     return r;
+}
+
+// EFCI is marked on DEPARTURE, against the number of cells left behind in THIS VC's queue, with a
+// strict `>`. Finding A3; this port marked on arrival, against the whole port's occupancy
+// fraction, with `>=`.
+//
+// Provenance (sim/CONTRACT.md) -- all three come from the reference, which was read for this:
+//   * the only two callers of its marking routine are inside the switch's transmit path,
+//     `ams_atm_sw_v3.pr.c:2527` and `:3087`, reached from `:5046` and `:5087` -- there is no
+//     marking on the enqueue path at all;
+//   * by the time `:2527` runs the cell is already out of the buffer (`:5013` extracts it, and
+//     the extract handler's own statistic adds one back at `oms_qm.ex.c:3489` precisely because
+//     the count no longer includes it), so the quantity is the cells still waiting behind it;
+//   * the quantity is that queue's absolute cell count, `ams_qm_get_cur_bufsize`
+//     (`ams_qm_support.ex.c:421-432`, "Returns the number of packets in this buffer"), and the
+//     comparison is strictly greater-than (`ams_tm_support.ex.c:1845`).
+//
+// The threshold is still derived from the PORT's cell capacity rather than from a per-queue size,
+// which is the unit half of open item 22 and is deliberately left to it.
+void PortQueues::mark_efci_on_departure(packet::Packet& cell, const Vc& v) {
+    if (cfg_.thresholds.efci >= 1.0) return;  // marking disabled
+    auto h = read_cell(cell);
+    // A management cell (OAM, RM) is never marked: the reference skips signalling cells and
+    // handles RM cells on a separate arm of the same branch.
+    if (!h || !pt_is_user(h->pt) || pt_is_congested(h->pt)) return;
+    const double threshold_cells = cfg_.thresholds.efci * static_cast<double>(cfg_.capacity_cells);
+    if (static_cast<double>(v.cells.size()) > threshold_cells) {
+        CellHeader marked = *h;
+        marked.pt = pt_set_efci(marked.pt);
+        (void)write_cell(cell, marked);
+        ++efci_;
+    }
 }
 
 std::optional<packet::Packet> PortQueues::dequeue(SimTime now) {
@@ -181,6 +206,7 @@ std::optional<packet::Packet> PortQueues::dequeue(SimTime now) {
             v.cells.pop_front();
             --used_;
             ++out_;
+            mark_efci_on_departure(pk, v);
             VcCounters& c = vcs_[vi];
             ++c.cells_out;
             const double wait = (now - queued).seconds();

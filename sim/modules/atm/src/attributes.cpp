@@ -45,9 +45,14 @@ std::optional<bool> changed_toggle(process::ObjId obj, std::string_view name, bo
 }
 
 // The port queue block, which both models publish because both own a `PortQueueConfig`. The
-// thresholds are declared as a percentage of the queue size, which is how the reference states
-// them; the struct holds them as fractions.
+// thresholds are declared as percentages, which is how the reference states them; the struct
+// holds the composed fractions. EFCI and CLP0PPD are plain percentages of the queue size, so for
+// those two the declared default is still the shipped fraction times a hundred; the other three
+// are the nested percentages of `DiscardPercentages`, which `compose_discard_thresholds` turns
+// into the shipped fractions (finding A2, `ams_tm_support.ex.c:1095-1098`). The header's
+// static_asserts keep the two statements of the default in step.
 void push_queue_block(std::vector<AttrDef>& d, const PortQueueConfig& q) {
+    const DiscardPercentages pct{};
     d.push_back(a_int(queue_size, q.capacity_cells, "cells",
                       "the port buffer, in cells, shared by every queue on the port. The "
                       "reference's own default is 10000 cells; this port has always used 1000."));
@@ -60,19 +65,25 @@ void push_queue_block(std::vector<AttrDef>& d, const PortQueueConfig& q) {
                       "occupancy above which a user cell leaving this port has its EFCI bit set; "
                       "100 disables marking. The reference's own default is 50%.",
                       {{"Disabled", 100.0}}));
-    d.push_back(a_dbl(clp0_epd_threshold, q.thresholds.clp0_epd * 100.0, "%Q Size",
-                      "occupancy at which a whole CLP=0 AAL5 PDU is given up from its first cell. "
-                      "The reference states this one against the space below CLP0PPD; here, and "
-                      "in every test this module ships, it is a plain fraction of the buffer."));
-    d.push_back(a_dbl(clp1_epd_threshold, q.thresholds.clp1_epd * 100.0, "%Q Size",
-                      "the same for a CLP=1 PDU, which is given up earlier"));
-    d.push_back(a_dbl(clp0_ppd_threshold, q.thresholds.clp0_ppd * 100.0, "%Q Size",
+    d.push_back(a_dbl(clp0_epd_threshold, pct.clp0_epd, "%(CLP0PPD-CLP1EPD)",
+                      "the point at which a whole CLP=0 AAL5 PDU is given up from its first cell, "
+                      "as a percentage of the band between CLP1EPD and CLP0PPD and measured up "
+                      "from CLP1EPD, which is how the reference nests it. The shipped 90% of the "
+                      "band between 80% and 100% is 98% of the buffer."));
+    d.push_back(a_dbl(clp1_epd_threshold, pct.clp1_epd, "%CLP0PPD",
+                      "the same for a CLP=1 PDU, which is given up earlier. A percentage of "
+                      "CLP0PPD, not of the buffer: the shipped 80% of a CLP0PPD of 100% is 80% of "
+                      "the buffer."));
+    d.push_back(a_dbl(clp0_ppd_threshold, pct.clp0_ppd, "%Q Size",
                       "occupancy at which the rest of a CLP=0 PDU that has already lost a cell is "
                       "dropped, keeping the cell that carries the AUU bit. The shipped 100 means "
                       "only a genuinely full buffer starts partial packet discard; the reference's "
                       "own default is 87.5%."));
-    d.push_back(a_dbl(clp1_ppd_threshold, q.thresholds.clp1_ppd * 100.0, "%Q Size",
-                      "the same for a CLP=1 PDU. The reference's own default is 50%."));
+    d.push_back(a_dbl(clp1_ppd_threshold, pct.clp1_ppd, "%(CLP0EPD-CLP1EPD)",
+                      "the same for a CLP=1 PDU, as a percentage of the band between CLP1EPD and "
+                      "CLP0EPD and measured up from CLP1EPD. The nesting is what keeps it below "
+                      "CLP0EPD, so a damaged CLP=1 PDU's tail always goes before a fresh CLP=0 PDU "
+                      "is given up. The reference's own default is 50%."));
 }
 
 void apply_queue_block(process::ObjId module, PortQueueConfig& q, const PortQueueConfig& decl) {
@@ -83,14 +94,35 @@ void apply_queue_block(process::ObjId module, PortQueueConfig& q, const PortQueu
                              decl.scheme == ServiceScheme::WeightedRoundRobin ? 1 : 0)) {
         q.scheme = *v == 1 ? ServiceScheme::WeightedRoundRobin : ServiceScheme::RoundRobin;
     }
-    const auto pct = [&](std::string_view name, double decl_fraction, double& out) {
-        if (auto v = changed_dbl(module, name, decl_fraction * 100.0)) out = *v / 100.0;
+    // EFCI is a plain percentage of the queue size and keeps its own line.
+    if (auto v = changed_dbl(module, efci_threshold, decl.thresholds.efci * 100.0)) {
+        q.thresholds.efci = *v / 100.0;
+    }
+
+    // The four CLP thresholds are one nested set, not four independent numbers: moving any one of
+    // them moves every threshold below it. So they are read together, against the percentages the
+    // model declared, and composed in a single step -- and only when at least one has actually
+    // been changed, so that the override rule still leaves a programmatically built
+    // `DiscardThresholds` alone. Finding A2, `ams_tm_support.ex.c:1095-1098`.
+    DiscardPercentages p;
+    bool moved = false;
+    const auto leaf = [&](std::string_view name, double& out) {
+        if (auto v = changed_dbl(module, name, out)) {
+            out = *v;
+            moved = true;
+        }
     };
-    pct(efci_threshold, decl.thresholds.efci, q.thresholds.efci);
-    pct(clp0_epd_threshold, decl.thresholds.clp0_epd, q.thresholds.clp0_epd);
-    pct(clp1_epd_threshold, decl.thresholds.clp1_epd, q.thresholds.clp1_epd);
-    pct(clp0_ppd_threshold, decl.thresholds.clp0_ppd, q.thresholds.clp0_ppd);
-    pct(clp1_ppd_threshold, decl.thresholds.clp1_ppd, q.thresholds.clp1_ppd);
+    leaf(clp0_ppd_threshold, p.clp0_ppd);
+    leaf(clp1_epd_threshold, p.clp1_epd);
+    leaf(clp0_epd_threshold, p.clp0_epd);
+    leaf(clp1_ppd_threshold, p.clp1_ppd);
+    if (moved) {
+        const DiscardThresholds t = compose_discard_thresholds(p);
+        q.thresholds.clp0_ppd = t.clp0_ppd;
+        q.thresholds.clp1_epd = t.clp1_epd;
+        q.thresholds.clp0_epd = t.clp0_epd;
+        q.thresholds.clp1_ppd = t.clp1_ppd;
+    }
 }
 
 }  // namespace

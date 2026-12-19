@@ -34,7 +34,6 @@ struct ArrivalResult {
     PortId out_port = kNoPort;
     std::int32_t conn_ref = -1;
     bool tagged = false;        // the policer demoted the cell to CLP=1
-    bool efci_marked = false;   // the queue marked congestion on the way in
     std::optional<packet::Packet> cell;  // set for DeliveredUp
 };
 
