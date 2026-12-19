@@ -102,7 +102,17 @@ AddResult Fib::add(const netaddr::Ipv4Prefix& prefix, const NextHop& hop, RouteP
         // The entry count always grows; only the statistic writes are suppressed for a hidden
         // `Local` route (spec 13.8, correction 20.34).
         ++entries_;
-        if (!e.hidden) {
+        // A backup promotion writes nothing at all, and that is the reference's own arrangement
+        // rather than an omission of ours: its delete path never removes the ptree entry when a
+        // backup exists -- the deletion statistics at ip/ip_cmn_rte_table.ex.c:3557-3559 sit in
+        // the `else` branch opened at :3503, "There is no protocol with an entry in the backup
+        // list for this destination" -- it only poisons the dying entry's distance to
+        // `OPC_INT_INFINITY` (:3309) and calls the backup protocol's install proc. That install
+        // re-enters Entry_Add, which now takes the better-distance branch, not the creation
+        // branch, so no `Entry_Add`, no `Any_Update` and no `Size` is written either. Ours erases
+        // and re-creates, which is an implementation choice, so the statistics have to be
+        // suppressed explicitly. Finding I13 in docs/reference-findings.md.
+        if (!e.hidden && !promoting_) {
             stat(FibStat::RouteAdditions, 1.0);
             stat(FibStat::TotalUpdates, 1.0);
             stat(FibStat::Size, static_cast<double>(entries_));
@@ -127,7 +137,11 @@ AddResult Fib::add(const netaddr::Ipv4Prefix& prefix, const NextHop& hop, RouteP
         } else {
             existing->hops.push_back(h);
         }
-        stat(FibStat::TotalUpdates, 1.0);
+        // No `Total Number of Updates` sample: the reference's case 2 -- the owning protocol
+        // offering another next hop for the same prefix -- adds the hop and sets the last-update
+        // time, and writes no statistic (ip/ip_cmn_rte_table.ex.c:755-786; the only
+        // `IpC_Rte_Table_Any_Update` write in `Inet_Cmn_Rte_Table_Entry_Add_Options` is at :1021,
+        // in the branch that creates an entry). Finding I13.
         touch();
         announce(RedistAction::Update, *existing);
         res.outcome = AddOutcome::HopAdded;
@@ -150,7 +164,10 @@ AddResult Fib::add(const netaddr::Ipv4Prefix& prefix, const NextHop& hop, RouteP
         e.resolves_default = existing->resolves_default;
         e.resolves_static = existing->resolves_static;
         tree_.insert(prefix, e);
-        stat(FibStat::TotalUpdates, 1.0);
+        // Nor here: the reference's case 3 hands the prefix to the better protocol through
+        // `ip_cmn_rte_entry_replace` (:859, defined at :5848) and sets the last-update time
+        // (:873, :877). That function writes no statistic -- there is no `op_stat_write` anywhere
+        // between :3997 and :8066 in the file. Finding I13.
         touch();
         announce(RedistAction::Update, *tree_.find(prefix));
         res.outcome = AddOutcome::Replaced;

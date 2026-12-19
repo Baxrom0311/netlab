@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 141
+    open findings: 140
 
 ## Settled by a reading, and NOT a finding
 
@@ -365,13 +365,37 @@ should not spend it again.
 ### I13 — Total Number of Updates gets samples the reference does not write
 
 - **Module:** ip
-- **Status:** open, unverified -- partly recorded
-- **Reference:** `ip_cmn_rte_table.ex.c:760-947`, `:3290`, `:5848`
-- **Ours:** `sim/modules/ip/src/fib.cpp:130`, `:153`, `:386-404`
-- **What differs:** Ours samples on hop addition, owner replacement and backup promotion.
-  Promotion also re-enters through `add()` and emits an addition sample.
+- **Status:** closed 2026-12-20, VERIFIED -- both sides read by hand; the promotion half of the
+  claim was understated and is restated below
+- **Reference:** `ip_cmn_rte_table.ex.c:1021` (the only `IpC_Rte_Table_Any_Update` write in
+  `Inet_Cmn_Rte_Table_Entry_Add_Options`, in the branch that creates an entry), `:755-786` (case 2,
+  the owning protocol's second next hop: `ip_cmn_rte_next_hop_add` and the last-update time, no
+  statistic), `:841-878` and `:5848` (case 3, `ip_cmn_rte_entry_replace`, likewise -- the file has
+  no `op_stat_write` between `:3997` and `:8066`), `:3303-3309` and `:3503` and `:3557-3559` (the
+  promotion: the dying entry's distance is poisoned to `OPC_INT_INFINITY` and the ptree entry is
+  NOT removed, so the deletion statistics in the no-backup `else` branch are never reached)
+- **Ours:** `sim/modules/ip/src/fib.cpp:105-118`, `:140-145`, `:167-171`
+- **What differs:** Ours sampled on hop addition, owner replacement and backup promotion.
 - **Observable:** `spec-ip-routing-core.md` section 19 already states the reference's behaviour,
-  so this is a drift from our own specification.
+  so this was a drift from our own specification. Measured: a second next hop from the owner and a
+  better protocol's takeover each wrote a second `Total Number of Updates` sample (2 against 1),
+  and a promotion wrote a second update sample, a second `Route Additions` sample and a second
+  `Size` sample of 1.0 (`{1.0, 1.0}` against `{1.0}`). Pinned by `Total Number of Updates is
+  written only where the reference writes it` in `sim/modules/ip/tests/test_fib.cpp`.
+- **Correction to the entry as recorded:** it said "Promotion also re-enters through `add()` and
+  emits an addition sample", implying the re-entry was the defect. The re-entry is what the
+  reference does too -- its comment at `:3307` says the promotion will "be handled in Entry_Add,
+  which will be called by the backup entry protocol's install proc". What the reference does NOT
+  do is write any statistic for it: having left the entry in the tree and poisoned its distance,
+  the re-add lands on the better-distance branch, which writes nothing, and the delete path's own
+  three writes sit in the branch for an empty backup list. So the promotion wrote three samples
+  too many here, not one.
+- **Residual, recorded rather than fixed:** on a promotion the reference also does not call
+  `ip_cmn_rte_table_last_update_time_set` -- its two calls in that function (`:3570`, `:3574`) are
+  in the same no-backup branch -- so it writes no `Time Between Any Update` sample and triggers no
+  convergence event either. Ours still does both, through `touch()` in the re-add. That is the
+  convergence machinery rather than the update counter, and it is left for whoever takes
+  `oms_routing_convergence` on.
 
 ### I14 — a ping demand with an unknown pattern loses its statistic slot
 

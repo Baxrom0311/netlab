@@ -523,3 +523,59 @@ TEST_CASE("a default route is a gateway candidate, not a counted table entry") {
     CHECK(fib.size() == 2);
     CHECK(samples[FibStat::Size] == std::vector<double>{1, 2});
 }
+
+TEST_CASE("Total Number of Updates is written only where the reference writes it") {
+    // Finding I13. In `Inet_Cmn_Rte_Table_Entry_Add_Options` the only `IpC_Rte_Table_Any_Update`
+    // write is at ip/ip_cmn_rte_table.ex.c:1021, in the branch that creates an entry. The owning
+    // protocol offering another next hop (case 2, :755-786) and a better protocol taking the prefix
+    // over (case 3, :841-878 through `ip_cmn_rte_entry_replace`) both only set the last-update time.
+    // A promotion writes nothing at all: the deletion statistics at :3557-3559 are in the branch
+    // taken when the backup list is empty (:3503), and the promoted protocol's re-add lands on the
+    // better-distance branch rather than the creation branch.
+    Fib fib = make_fib();
+    std::map<FibStat, std::vector<double>> samples;
+    fib.set_stat_sink([&samples](FibStat which, double value) { samples[which].push_back(value); });
+    AddOptions opt;
+    opt.indirect_next_hop = true;
+
+    REQUIRE(fib.add(p("10.0.0.0/8"), hop("1.1.1.1", 1), RouteProto::Ospf, 110, 0, opt).outcome ==
+            AddOutcome::Created);
+    // A route's creation does write one, with the addition and the size.
+    CHECK(samples[FibStat::TotalUpdates].size() == 1);
+
+    SECTION("the owning protocol offering a second next hop writes none") {
+        REQUIRE(fib.add(p("10.0.0.0/8"), hop("2.2.2.2", 2), RouteProto::Ospf, 110, 0, opt).outcome ==
+                AddOutcome::HopAdded);
+        CHECK(fib.find(p("10.0.0.0/8"))->hops.size() == 2);
+        CHECK(samples[FibStat::TotalUpdates].size() == 1);
+    }
+
+    SECTION("a better protocol taking the prefix over writes none") {
+        REQUIRE(fib.add(p("10.0.0.0/8"), hop("3.3.3.3", 3), RouteProto::Eigrp, 90, 0, opt).outcome ==
+                AddOutcome::Replaced);
+        CHECK(fib.find(p("10.0.0.0/8"))->proto == RouteProto::Eigrp);
+        CHECK(samples[FibStat::TotalUpdates].size() == 1);
+    }
+
+    SECTION("a backup promotion writes none, and no addition and no size either") {
+        REQUIRE(fib.add(p("10.0.0.0/8"), hop("2.2.2.2", 2), RouteProto::Rip, 120, 0, opt).outcome ==
+                AddOutcome::Backed);
+        CHECK(samples[FibStat::TotalUpdates].size() == 1);
+        fib.register_install_hook(RouteProto::Rip, 0, [&](Ipv4Prefix prefix) {
+            AddOptions o;
+            o.indirect_next_hop = true;
+            return fib.add(prefix, hop("2.2.2.2", 2), RouteProto::Rip, 120, 0, o).outcome !=
+                   AddOutcome::Rejected;
+        });
+        REQUIRE(fib.route_delete(p("10.0.0.0/8"), RouteProto::Ospf, 0));
+        REQUIRE(fib.find(p("10.0.0.0/8")) != nullptr);
+        CHECK(fib.find(p("10.0.0.0/8"))->proto == RouteProto::Rip);
+        // The prefix never left the table, so nothing was added, nothing deleted, and the size
+        // never moved off the one sample the creation wrote.
+        CHECK(samples[FibStat::TotalUpdates].size() == 1);
+        CHECK(samples[FibStat::RouteAdditions].size() == 1);
+        CHECK(samples[FibStat::RouteDeletions].empty());
+        CHECK(samples[FibStat::Size] == std::vector<double>{1});
+        CHECK(fib.size() == 1);
+    }
+}
