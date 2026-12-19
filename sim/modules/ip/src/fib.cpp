@@ -317,7 +317,14 @@ void Fib::run_recheck() {
                 const auto m = tree_.lookup(un.hop.addr);
                 if (m) {
                     ok = true;
-                    p = m->value->hops.empty() ? PortInfo{} : m->value->hops.front().port;
+                    // Finding I15: the resolving route's port info is NOT copied into the static
+                    // entry. `ip_cmn_rte_static_route_add` (`ip_cmn_rte_table.ex.c:2346-2406`)
+                    // uses the lookup only to decide resolved-or-not, then hands
+                    // `Inet_Cmn_Rte_Table_Entry_Add` the port_info the configuration came with
+                    // and flags the resolving route (`ip_cmn_rte_table_entry_static_flag_set`).
+                    // The hop is re-resolved per packet by the recursive lookup, so the static
+                    // route follows the underlying route instead of freezing its first hop.
+                    p = PortInfo{};
                     if (RouteEntry* e = tree_.find(m->prefix)) e->resolves_static = true;
                 }
             }

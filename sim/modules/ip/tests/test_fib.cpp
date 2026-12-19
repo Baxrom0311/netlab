@@ -518,3 +518,51 @@ TEST_CASE("a route whose next hop is not on a local network is inserted and reso
     CHECK(lr.proto == RouteProto::Bgp);
     CHECK(fib.size() == 2);
 }
+
+TEST_CASE("a static route resolved through another route follows it instead of freezing its hop") {
+    // Finding I15. `ip_cmn_rte_static_route_add` (`ip_cmn_rte_table.ex.c:2346-2406`) uses the
+    // lookup only to decide resolved-or-not; on success it hands
+    // `Inet_Cmn_Rte_Table_Entry_Add` the port_info the configuration came with and flags the
+    // resolving route with `ip_cmn_rte_table_entry_static_flag_set`. The resolving route's own
+    // next hop is never copied in, so the recursive lookup re-resolves the static route's hop
+    // per packet.
+    Fib fib;
+    fib.set_usage_threshold(-1);
+    fib.set_load_type(0);
+    fib.set_port_resolver([](Ipv4Address address) {
+        if (Ipv4Prefix::parse("192.168.0.0/24")->contains(address)) return PortInfo{1, 0};
+        if (Ipv4Prefix::parse("192.168.9.0/24")->contains(address)) return PortInfo{2, 0};
+        return PortInfo{};
+    });
+    // The static route parks: its next hop is on no local network and no route covers it yet.
+    CHECK(fib.add(p("10.0.0.0/8"), hop("172.16.5.5", kIfaceInvalid), RouteProto::Static, 1).outcome ==
+          AddOutcome::Rejected);
+    CHECK(fib.unresolved_count() == 1);
+    // The IGP route that releases it, out of interface 1.
+    REQUIRE(fib.add(p("172.16.0.0/16"), hop("192.168.0.1", kIfaceInvalid), RouteProto::Ospf, 110).outcome ==
+            AddOutcome::Created);
+    REQUIRE(fib.find(p("10.0.0.0/8")) != nullptr);
+    CHECK(fib.find(p("172.16.0.0/16"))->resolves_static);
+    // It carries the next hop it was configured with and no port info of its own.
+    CHECK(fib.find(p("10.0.0.0/8"))->hops.front().addr == a("172.16.5.5"));
+    CHECK_FALSE(fib.find(p("10.0.0.0/8"))->hops.front().port.defined());
+
+    SECTION("a more specific route to the next hop moves the static route with it") {
+        REQUIRE(fib.add(p("172.16.5.0/24"), hop("192.168.9.1", kIfaceInvalid), RouteProto::Ospf, 110)
+                    .outcome == AddOutcome::Created);
+        const LookupResult lr = fib.lookup(a("10.1.2.3"), first_hop());
+        REQUIRE(lr.found);
+        CHECK(lr.steps == 2);
+        CHECK(lr.port.iface == 2);
+        CHECK(lr.next_hop == a("192.168.9.1"));
+        CHECK(lr.matched == p("10.0.0.0/8"));
+    }
+
+    SECTION("without a more specific route it resolves through the one that released it") {
+        const LookupResult lr = fib.lookup(a("10.1.2.3"), first_hop());
+        REQUIRE(lr.found);
+        CHECK(lr.steps == 2);
+        CHECK(lr.port.iface == 1);
+        CHECK(lr.next_hop == a("192.168.0.1"));
+    }
+}

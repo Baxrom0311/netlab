@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 133
+    open findings: 132
 
 ## Settled by a reading, and NOT a finding
 
@@ -415,11 +415,23 @@ should not spend it again.
 ### I15 — a static route resolved through another route is pinned to that route's first hop
 
 - **Module:** ip
-- **Status:** open, unverified
-- **Reference:** `ip_cmn_rte_table.ex.c:2360-2403`
-- **Ours:** `sim/modules/ip/src/fib.cpp:305-315`
-- **What differs:** The reference re-resolves per packet.
-- **Observable:** The static route does not follow the underlying route's change.
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `ip_cmn_rte_table.ex.c:2346-2406` (`ip_cmn_rte_static_route_add`: the lookup at
+  `:2369-2372` decides resolved-or-not only, `Inet_Cmn_Rte_Table_Entry_Add` at `:2389-2392` gets
+  the configuration's own `port_info`, and `:2399` flags the resolving route), `:4521-4560`
+  (the per-packet recursive lookup that resolves it)
+- **Ours:** `sim/modules/ip/src/fib.cpp:317-329`
+- **What differs:** The reference re-resolves per packet. Verified: the resolving route's own next
+  hop and port info are never copied into the static entry -- the lookup result is used for the
+  resolved/unresolved decision and for `ip_cmn_rte_table_entry_static_flag_set`, nothing else.
+  Ours copied `hops.front().port` of the resolving route into the static entry, which froze the
+  decision at the instant of resolution.
+- **Observable:** The static route does not follow the underlying route's change. Measured: a
+  static 10.0.0.0/8 via 172.16.5.5, released by an OSPF 172.16.0.0/16 via 192.168.0.1 on
+  interface 1, then covered by a more specific OSPF 172.16.5.0/24 via 192.168.9.1 on interface 2.
+  After the fix a lookup of 10.1.2.3 takes **2** steps to 192.168.9.1 on interface 2; before it
+  took **1** step to 172.16.5.5 on interface 1, and the entry's hop carried a defined port where
+  the reference leaves it unset.
 
 ### I16 — Default Queue is an array index where the reference resolves it by queue number or priority
 
