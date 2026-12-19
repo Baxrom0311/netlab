@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 132
+    open findings: 131
 
 ## Settled by a reading, and NOT a finding
 
@@ -356,11 +356,26 @@ should not spend it again.
 ### I9 — the load-balancing cache is cleared wholesale on every table change
 
 - **Module:** ip
-- **Status:** open, unverified
-- **Reference:** `ip_cmn_rte_table.ex.c:4132-4165`, `:4435`
-- **Ours:** `sim/modules/ip/src/fib.cpp:59`, `:523`
-- **What differs:** The reference re-picks only when the matched entry pointer changed.
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `ip_cmn_rte_table.ex.c:4129-4162` (the lazy re-validation: re-look-up only when
+  `last_update_time > creation_time`, re-pick only when `best_entry_ptr !=
+  dest_src_entry_ptr->route_entry_ptr`, and the stamp refreshed on every validated use),
+  `:4435-4457` (`dest_src_table_entries_remove`, which purges precisely the keys of a next hop
+  that went away)
+- **Ours:** `sim/modules/ip/src/fib.cpp:51-60`, `:536-556`,
+  `include/netlab/ip/fib.hpp:306-321`
+- **What differs:** The reference re-picks only when the matched entry pointer changed. Verified,
+  and the entry's own count of what that costs was right: ours cleared the whole map in `touch()`,
+  so every table update re-randomised every live flow. Our `spec-ip-routing-core.md` section 9.2
+  already wrote the reference's algorithm out correctly, pseudocode and all -- this was a drift
+  from our own specification, not a misreading of the reference. Deviation 24.3.6, which claimed
+  the cache was absent, was withdrawn in the same change.
 - **Observable:** Any unrelated routing update re-randomises every live flow's chosen path.
+  Measured: a flow cached on hop 2 of a two-hop entry, after an unrelated 11.0.0.0/8 insert and
+  with a draw that would pick hop 1, stays on interface **2** and the cache keeps **2** entries;
+  before the fix it moved to interface **1** and the cache held **1**. And a new, more specific
+  entry that carries the same hop re-picks: interface **5** after the fix, **2** before -- that
+  is the entry-pointer comparison, and it is the half the first observable does not reach.
 
 ### I10 — an IS-IS datagram leaves 160 bits too large and its fragment header is 40 bytes
 

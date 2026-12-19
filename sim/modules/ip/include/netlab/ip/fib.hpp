@@ -328,13 +328,22 @@ private:
     std::vector<RoutingProcess> procs_;  // ascending (protocol, source_id)
     RedistDelivery deliver_{};
     std::function<SimTime()> clock_{};
-    // Destination-based load balancing cache: (source, destination) -> the hop that was chosen.
-    // Every table update clears it, so it never holds a stale hop and never grows beyond the
-    // flows seen between two updates; `kHopCacheLimit` flows drop the whole map at once, which
-    // keeps the contents a pure function of the packet order (spec 13.3). An ordered map, so
-    // nothing about the iteration can reach a result.
+    // Destination-based load balancing cache: (source, destination) -> the hop that was chosen
+    // and the prefix it was chosen out of. A table update does NOT clear it; each entry is
+    // re-validated on use against the prefix that matches now, and only an entry whose matched
+    // prefix changed, or whose hop the matched entry no longer has, draws again. That is the
+    // reference's dest-src table: `ip_cmn_rte_table.ex.c:4129-4162` re-looks-up only when
+    // `last_update_time > creation_time` and re-picks only when the matched entry pointer
+    // changed, and `:4435-4457` purges precisely the keys of a next hop that went away
+    // (finding I9). `kHopCacheLimit` flows drop the whole map at once, which keeps the contents
+    // a pure function of the packet order (spec 13.3). An ordered map, so nothing about the
+    // iteration can reach a result.
+    struct CachedHop {
+        NextHop hop{};
+        netaddr::Ipv4Prefix matched{};
+    };
     static constexpr std::size_t kHopCacheLimit = 100000;
-    mutable std::map<std::pair<std::uint32_t, std::uint32_t>, NextHop> hop_cache_;
+    mutable std::map<std::pair<std::uint32_t, std::uint32_t>, CachedHop> hop_cache_;
     std::int32_t threshold_ = 1;
     int load_type_ = 1;
     std::size_t entries_ = 0;

@@ -54,9 +54,11 @@ void Fib::touch() {
     if (have_last_update_) stat(FibStat::TimeBetweenUpdates, (t - last_update_).seconds());
     last_update_ = t;
     have_last_update_ = true;
-    // Every change invalidates the per-flow hop cache: clearing it here is the same condition
-    // the lookup used to test, and it bounds the cache instead of letting stale entries pile up.
-    hop_cache_.clear();
+    // The per-flow hop cache is NOT cleared here (finding I9). The reference keeps its dest-src
+    // entries across a table change and re-validates each one lazily on use
+    // (`ip_cmn_rte_table.ex.c:4129-4162`): it re-looks-up only when the table moved since the
+    // entry was stamped, and re-picks only when the entry the lookup now matches is a different
+    // one. An unrelated routing update therefore leaves every live flow on the path it had.
 }
 
 bool Fib::resolvable_without_default(netaddr::Ipv4Address a) const {
@@ -525,8 +527,12 @@ LookupResult Fib::lookup(netaddr::Ipv4Address dest, const Uniform01& u, bool ign
             bool from_cache = false;
             if (cacheable && step == 0 && e->hops.size() > 1) {
                 const auto it = hop_cache_.find(key);
-                if (it != hop_cache_.end()) {
-                    const auto found = std::find(e->hops.begin(), e->hops.end(), it->second);
+                // Two validations, and they are the reference's two: the entry the lookup
+                // matches now must be the same one the hop was chosen out of, and that entry
+                // must still have the hop (the reference gets the second from the per-next-hop
+                // key purge at `ip_cmn_rte_table.ex.c:4435-4457`).
+                if (it != hop_cache_.end() && it->second.matched == e->prefix) {
+                    const auto found = std::find(e->hops.begin(), e->hops.end(), it->second.hop);
                     if (found != e->hops.end()) {
                         hop = *found;
                         from_cache = true;
@@ -537,7 +543,7 @@ LookupResult Fib::lookup(netaddr::Ipv4Address dest, const Uniform01& u, bool ign
                 choose_hop(e->hops, u, hop);
                 if (cacheable && step == 0 && e->hops.size() > 1) {
                     if (hop_cache_.size() >= kHopCacheLimit) hop_cache_.clear();
-                    hop_cache_[key] = hop;
+                    hop_cache_[key] = CachedHop{hop, e->prefix};
                 }
             }
             // A Null0 route is a terminal decision, not an unresolved next hop.

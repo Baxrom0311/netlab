@@ -353,9 +353,17 @@ TEST_CASE("entries() is ordered by (network, length), never by insertion order")
     CHECK(got == want);
 }
 
-TEST_CASE("destination-based load balancing keeps a flow on one hop until the table changes") {
+TEST_CASE("destination-based load balancing keeps a flow on one hop until ITS entry changes") {
     // Acceptance test 20, last clause. The default `Load Balancing Options` is
     // Destination-Based, so a given (source, destination) pair always takes the same next hop.
+    //
+    // Rewritten for finding I9. This case used to assert that ANY table change moved the flow,
+    // which is what our `touch()` did by clearing the whole cache. The reference does not: its
+    // dest-src entries survive a table change and are re-validated lazily on use
+    // (`ip_cmn_rte_table.ex.c:4129-4162`). It re-looks-up only when `last_update_time` has passed
+    // the entry's stamp, and re-picks only when the entry the lookup now matches is a DIFFERENT
+    // entry; a next hop that goes away purges precisely its own keys (`:4435-4457`). So an
+    // unrelated routing update leaves every live flow on the path it had.
     Fib fib = make_fib(-1);
     fib.set_load_type(1);
     SimTime now_value{};
@@ -377,10 +385,39 @@ TEST_CASE("destination-based load balancing keeps a flow on one hop until the ta
     }
     // Another source is a different flow and draws for itself.
     CHECK(fib.lookup(a("10.1.2.3"), draw, false, a("192.168.0.2")).port.iface == 1);
-    // A table change invalidates the cache.
+    // An UNRELATED table change does not move the flow: the entry it matches is still the same
+    // entry and still has the hop, so no draw is taken.
     now_value = now_value + SimTime::from_seconds(1);
     (void)fib.add(p("11.0.0.0/8"), hop("1.1.1.1", 1), RouteProto::Ospf, 110, 0, opt);
-    CHECK(fib.lookup(a("10.1.2.3"), draw, false, src).port.iface == 1);
+    CHECK(fib.lookup(a("10.1.2.3"), draw, false, src).port.iface == first);
+    CHECK(fib.hop_cache_size() == 2);
+
+    SECTION("a different entry winning the destination does move it") {
+        // A more specific prefix now matches 10.1.2.3, so the matched entry is not the one the
+        // hop was chosen out of and the flow draws again.
+        now_value = now_value + SimTime::from_seconds(1);
+        (void)fib.add(p("10.1.0.0/16"), hop("3.3.3.3", 3), RouteProto::Ospf, 110, 0, opt);
+        (void)fib.add(p("10.1.0.0/16"), hop("4.4.4.4", 4), RouteProto::Ospf, 110, 0, opt);
+        CHECK(fib.lookup(a("10.1.2.3"), draw, false, src).port.iface == 3);
+    }
+
+    SECTION("a different entry that happens to carry the same hop moves it too") {
+        // The reference compares the matched ENTRY (`best_entry_ptr !=
+        // dest_src_entry_ptr->route_entry_ptr`, `ip_cmn_rte_table.ex.c:4140`), not the hop, so a
+        // new entry winning the destination re-picks even when the cached hop is one of its own.
+        // Without that comparison the cached 2.2.2.2 would simply be found again.
+        now_value = now_value + SimTime::from_seconds(1);
+        (void)fib.add(p("10.1.0.0/16"), hop("2.2.2.2", 2), RouteProto::Ospf, 110, 0, opt);
+        (void)fib.add(p("10.1.0.0/16"), hop("5.5.5.5", 5), RouteProto::Ospf, 110, 0, opt);
+        u = 0.9;  // the draw that selects the second hop of the new entry
+        CHECK(fib.lookup(a("10.1.2.3"), draw, false, src).port.iface == 5);
+    }
+
+    SECTION("losing the cached hop from the same entry also moves it") {
+        now_value = now_value + SimTime::from_seconds(1);
+        CHECK(fib.entry_delete(p("10.0.0.0/8"), a("2.2.2.2"), RouteProto::Ospf, 0));
+        CHECK(fib.lookup(a("10.1.2.3"), draw, false, src).port.iface == 1);
+    }
 
     SECTION("packet-based balancing draws for every packet") {
         Fib per_packet = make_fib(-1);
