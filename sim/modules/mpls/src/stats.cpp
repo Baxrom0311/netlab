@@ -24,15 +24,16 @@ LspStatHandles& LspStatTable::ensure(process::ObjId lsp_objid, const Registrar& 
         if (reg) *slot = reg(lsp_objid, name);
         if (std::find(names_.begin(), names_.end(), name) == names_.end()) names_.emplace_back(name);
     }
-    // The LSP manager registers the recovery time, the LDP manager the reroute time.
+    h.registered = true;
+    return h;
+}
+
+void LspStatTable::ensure_recovery_time(process::ObjId lsp_objid, const Registrar& reg) {
+    LspStatHandles& h = m_.try_emplace(lsp_objid).first->second;
+    if (h.recovery_time.valid()) return;
     if (reg) h.recovery_time = reg(lsp_objid, stat::lsp_recovery_time);
     if (std::find(names_.begin(), names_.end(), stat::lsp_recovery_time) == names_.end())
         names_.emplace_back(stat::lsp_recovery_time);
-    if (reg) h.reroute_time = reg(lsp_objid, stat::lsp_reroute_time);
-    if (std::find(names_.begin(), names_.end(), stat::lsp_reroute_time) == names_.end())
-        names_.emplace_back(stat::lsp_reroute_time);
-    h.registered = true;
-    return h;
 }
 
 void LspStatTable::ensure_setup_time(process::ObjId lsp_objid, const Registrar& reg) {

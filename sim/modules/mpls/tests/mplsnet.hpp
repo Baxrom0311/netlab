@@ -7,12 +7,96 @@
 #include <string>
 #include <vector>
 
+#include "netlab/ip/formats.hpp"
 #include "netlab/mpls/processes.hpp"
 #include "netlab/process/module.hpp"
 
 namespace netlab::mpls::testing {
 
 inline SimTime sec(double s) { return SimTime::from_seconds(s); }
+
+// Stands in for `ip_dispatch` where a test needs a packet to reach a node's REAL `mpls_mgr`
+// inside a process event, which is the only way a statistic write can happen: `op_stat_write`
+// needs a current process. At its scheduled time it builds a datagram of the configured size,
+// classifies it into the configured FEC name and invokes the manager synchronously, exactly as
+// IP's forwarding path does. One instance per router that asks for one.
+class MplsIpDriver final : public process::Process {
+public:
+    struct Config {
+        process::ObjId mpls_module = process::kInvalidObjId;
+        std::string fec_name;
+        std::uint64_t bits = 1000;
+        std::int32_t ttl = 64;
+        std::vector<SimTime> at;  // when to inject, in order
+        // Filled by the driver.
+        std::vector<Outcome> outcomes;
+    };
+    static std::map<process::ObjId, Config>& configs() {
+        static std::map<process::ObjId, Config> c;
+        return c;
+    }
+
+    const process::FsmDef& fsm() const override {
+        static const process::FsmDef def = [] {
+            process::FsmDef d;
+            d.model = "mpls_ip_driver";
+            d.initial = "init";
+            d.states = {{"init", true, "init", "", ""}, {"wait", false, "", "wait", ""}};
+            d.transitions = {{"init", "wait", "default", "", "tr_0"}, {"wait", "wait", "", "", "tr_1"}};
+            d.intrpts.begsim = true;
+            return d;
+        }();
+        return def;
+    }
+    void bind(process::Binder& b) override {
+        b.exec("init", &MplsIpDriver::init_enter);
+        b.exec("wait", &MplsIpDriver::wait_exit);
+    }
+
+private:
+    void init_enter() {
+        fmt_ = module().network().formats().find(ip::fmt_name::dgram_v4);
+        Config* c = cfg();
+        if (c == nullptr) return;
+        for (std::size_t i = 0; i < c->at.size(); ++i) {
+            (void)process::kp::op_intrpt_schedule_self(c->at[i], static_cast<int>(i));
+        }
+    }
+    void wait_exit() {
+        Config* c = cfg();
+        const process::Interrupt& in = intrpt();
+        if (in.type == process::IntrptType::Stream) {
+            auto pk = process::kp::op_pk_get(in.strm);
+            if (pk) (void)process::kp::op_pk_destroy(*pk);
+            return;
+        }
+        if (in.type != process::IntrptType::Self || c == nullptr || fmt_ == nullptr) return;
+        packet::Packet pk = packet::Packet::create(module().network().packet_ids(module().partition()),
+                                                   module().now(), fmt_);
+        pk.set_abstract_size(c->bits);
+        PacketArrival arrival;
+        arrival.pkt = &pk;
+        arrival.inv.intf_recvd_index = 0;
+        arrival.inv.instrm = 0;
+        arrival.inv.mpls_fec_name = c->fec_name;
+        arrival.dg.ttl = c->ttl;
+        InvokeInfo info;
+        info.type = InvokeType::MplsC_Invoke_Packet_Arrival;
+        info.arrival = &arrival;
+        process::ProcessorModule* m = module().network().module(c->mpls_module);
+        if (m == nullptr) return;
+        (void)process::kp::op_pro_invoke(m->root(), &info);
+        c->outcomes.push_back(arrival.result.outcome);
+        if (pk.valid()) (void)process::kp::op_pk_destroy(pk);
+    }
+    Config* cfg() {
+        auto& all = configs();
+        auto it = all.find(module().objid());
+        return it == all.end() ? nullptr : &it->second;
+    }
+
+    std::shared_ptr<const packet::Format> fmt_;
+};
 
 struct Router {
     std::string name;
@@ -28,10 +112,16 @@ class Scenario {
 public:
     explicit Scenario(process::NetworkConfig cfg = {}) : net_(cfg) {
         clear_mpls_setups();
+        MplsIpDriver::configs().clear();
         register_models(net_.models());
         register_all_formats(net_.formats());
+        ip::register_formats(net_.formats());
+        (void)net_.models().add<MplsIpDriver>("mpls_ip_driver");
     }
-    ~Scenario() { clear_mpls_setups(); }
+    ~Scenario() {
+        clear_mpls_setups();
+        MplsIpDriver::configs().clear();
+    }
 
     process::Network& net() { return net_; }
     PathList& paths() { return paths_; }
@@ -59,6 +149,29 @@ public:
         routers_.push_back(std::move(r));
         return *routers_.back();
     }
+
+    // Gives `name` an IP stand-in that injects one datagram per entry of `at` into the node's own
+    // `mpls_mgr`. Returns the driver module's objid; its `Config` is where the outcomes land.
+    process::ObjId add_ip_driver(const std::string& name, std::string fec_name, std::vector<SimTime> at,
+                                 std::uint64_t bits = 1000, std::int32_t ttl = 64) {
+        Router& r = router(name);
+        process::ModuleAttrs a;
+        a.process_model = "mpls_ip_driver";
+        const process::ObjId drv = *net_.add_module(r.node, "ip", process::ModuleKind::Processor, a);
+        process::StreamAttrs back;  // MPLS hands a packet back to IP on a stream
+        back.src_index = 0;
+        back.dest_index = 0;
+        (void)net_.add_stream(r.mpls, drv, back);
+        MplsIpDriver::Config c;
+        c.mpls_module = r.mpls;
+        c.fec_name = std::move(fec_name);
+        c.bits = bits;
+        c.ttl = ttl;
+        c.at = std::move(at);
+        MplsIpDriver::configs()[drv] = std::move(c);
+        return drv;
+    }
+    static MplsIpDriver::Config& driver_config(process::ObjId drv) { return MplsIpDriver::configs()[drv]; }
 
     Router& router(const std::string& name) {
         for (auto& r : routers_) {

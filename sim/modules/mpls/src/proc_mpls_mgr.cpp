@@ -117,6 +117,18 @@ void MplsMgr::stats_in(const Nhlfe& n, std::uint64_t bits) {
     // first gets a zero sample so the plotted rate falls to zero between bursts (spec 19.2).
     if (op_stat_valid(h->traffic_in_bits)) (void)op_stat_write(h->traffic_in_bits, static_cast<double>(bits));
     if (op_stat_valid(h->traffic_in_pkts)) (void)op_stat_write(h->traffic_in_pkts, 1.0);
+    // `LSP.Utilization` is written HERE and nowhere else (finding M3). The reference's
+    // `mpls_mgr_packet_in_stats_write` (`mpls/mpls_mgr.pr.c:2282-2292`) guards the sample on the
+    // NHLFE's LSP type being a dynamic E-LSP or L-LSP and on its bandwidth constraint being
+    // positive, and the value is the LABELLED packet's total size as a percentage of that
+    // constraint -- the sum-per-time bucket then turns the sizes into a rate, which is why a size
+    // over a bit rate is a per-cent series and not a dimensionless one. It is ingress-only: the
+    // out path hands `mpls_bg_stats_update` a data rate of 0.0 (`:2419`) and that nils the
+    // utilization handle before writing anything (`:2076-2083`).
+    if ((n.lsp_type == MplsC_Lsp_Type_Dyn_Elsp || n.lsp_type == MplsC_Lsp_Type_Dyn_Llsp) && n.bw > 0.0 &&
+        op_stat_valid(h->utilization)) {
+        (void)op_stat_write(h->utilization, static_cast<double>(bits) * 100.0 / n.bw);
+    }
 }
 
 void MplsMgr::stats_out(const Nhlfe& n, std::uint64_t bits, SimTime delay) {
@@ -247,9 +259,14 @@ void MplsMgr::act_lsp_fail_rec() {
             continue;
         }
         rt.lsp_active = true;
-        LspStatHandles* h = nd_->lsp_stats.find(p->objid);
-        if (h != nullptr && op_stat_valid(h->recovery_time) && rt.failed) {
-            (void)op_stat_write(h->recovery_time, (module().now() - rt.fail_time).seconds());
+        if (rt.failed) {
+            // Registered here rather than with the six, because that is where the reference
+            // registers it: at its own write site, lazily (finding M3).
+            nd_->lsp_stats.ensure_recovery_time(p->objid, LspStatTable::kp_object_registrar());
+            LspStatHandles* h = nd_->lsp_stats.find(p->objid);
+            if (h != nullptr && op_stat_valid(h->recovery_time)) {
+                (void)op_stat_write(h->recovery_time, (module().now() - rt.fail_time).seconds());
+            }
         }
         rt.failed = false;
     }

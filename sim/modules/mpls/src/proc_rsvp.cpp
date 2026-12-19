@@ -910,6 +910,13 @@ void Rsvp::act_process_resv_msg() {
         if (!ps.out_intf_list.empty()) nhlfe.next_hop_address = ps.out_intf_list.front().second;
         LabelSpace& ls = nd_->spaces.handle_get(0);
         const std::int32_t index = ls.nhlfe_add(nhlfe);
+        // The six object statistics a DYNAMIC NHLFE carries are registered when it is
+        // created, which is what `mpls_support_nhlfe_create` does when the LSP objid is
+        // valid (`mpls/mpls_lib_support.ex.c:915-931`). Until finding M3 nothing in `src/`
+        // called this at all, so `LSP.Utilization` had no handle and no write site.
+        if (ps.lsp_objid != process::kInvalidObjId) {
+            nd_->lsp_stats.ensure(ps.lsp_objid, LspStatTable::kp_object_registrar());
+        }
         if (lsp != nullptr) {
             for (std::size_t i = 0; i < lsp->state.bindings.size(); ++i) {
                 const double weight = i < lsp->state.weights.size() ? lsp->state.weights[i] : 1.0;
@@ -958,6 +965,13 @@ void Rsvp::act_process_resv_msg() {
         nhlfe.bw = bandwidth;
         if (!ps.out_intf_list.empty()) nhlfe.next_hop_address = ps.out_intf_list.front().second;
         const std::int32_t index = ls.nhlfe_add(nhlfe);
+        // The six object statistics a DYNAMIC NHLFE carries are registered when it is
+        // created, which is what `mpls_support_nhlfe_create` does when the LSP objid is
+        // valid (`mpls/mpls_lib_support.ex.c:915-931`). Until finding M3 nothing in `src/`
+        // called this at all, so `LSP.Utilization` had no handle and no write site.
+        if (ps.lsp_objid != process::kInvalidObjId) {
+            nd_->lsp_stats.ensure(ps.lsp_objid, LspStatTable::kp_object_registrar());
+        }
         NhlfeInfo binding;
         binding.nhlfe_index = index;
         binding.weight = 1.0;
