@@ -177,16 +177,29 @@ AddResult Fib::add(const netaddr::Ipv4Prefix& prefix, const NextHop& hop, RouteP
     }
 
     // Equal (different protocol) or worse: the new route is only a backup.
-    Backup b{proto, admin_distance, source_id};
-    auto it = std::find_if(existing->backups.begin(), existing->backups.end(),
-                           [&](const Backup& x) { return x.proto == proto && x.source_id == source_id; });
+    //
+    // Adapted from the reference's `ip_cmn_rte_enter_backup`
+    // (ip/ip_cmn_rte_table.ex.c:5672-5754), which decides two things this used to get wrong.
+    //
+    // A protocol that already holds a slot is refused outright (`:5734-5738` returns false), so a
+    // second offer from it does NOT restate the distance the list has stored. Ours overwrote it,
+    // which could reorder the list behind the protocol's back.
+    //
+    // The insert position counts only the entries whose distance is STRICTLY LOWER
+    // (`:5742-5745`), so a new entry whose distance equals an incumbent's is placed BEFORE that
+    // incumbent -- and `:5753` then reports it as the new best backup. Ours appended and sorted
+    // stably, which kept the incumbent in front. Note that the register recorded this the other
+    // way round ("ours overwrites on equal distance; the reference keeps the incumbent"); it is
+    // the reference that promotes the newcomer. Finding I3 in docs/reference-findings.md.
+    const Backup b{proto, admin_distance, source_id};
+    const auto it = std::find_if(existing->backups.begin(), existing->backups.end(),
+                                 [&](const Backup& x) { return x.proto == proto && x.source_id == source_id; });
     if (it == existing->backups.end()) {
-        existing->backups.push_back(b);
-        std::stable_sort(existing->backups.begin(), existing->backups.end(), [](const Backup& a, const Backup& x) {
-            return a.admin_distance < x.admin_distance;
-        });
-    } else {
-        it->admin_distance = admin_distance;
+        std::ptrdiff_t at = 0;
+        for (const Backup& x : existing->backups) {
+            if (x.admin_distance < admin_distance) ++at;
+        }
+        existing->backups.insert(existing->backups.begin() + at, b);
     }
     if (is_connected_proto(existing->proto)) announce(RedistAction::Update, *existing);
     res.outcome = AddOutcome::Backed;

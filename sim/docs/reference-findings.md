@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 140
+    open findings: 139
 
 ## Settled by a reading, and NOT a finding
 
@@ -235,11 +235,31 @@ should not spend it again.
 ### I3 — the backup list tie-breaks the opposite way and a second offer mutates its stored distance
 
 - **Module:** ip
-- **Status:** open, unverified
-- **Reference:** `ip_cmn_rte_table.ex.c:5739-5744`
-- **Ours:** `sim/modules/ip/src/fib.cpp:167-172`
-- **What differs:** Ours overwrites on equal distance; the reference keeps the incumbent.
-- **Observable:** After a withdrawal the prefix is handed to a different protocol than there.
+- **Status:** closed 2026-12-20, VERIFIED -- both sides read by hand; the entry's tie-break claim
+  was stated backwards and is corrected below
+- **Reference:** `ip_cmn_rte_table.ex.c:5672-5754` (`ip_cmn_rte_enter_backup`), of which
+  `:5734-5738` is the refusal of a second offer and `:5742-5745` plus `:5750-5753` are the insert
+  position and what it reports
+- **Ours:** `sim/modules/ip/src/fib.cpp:179-204`
+- **What differs:** Two things, and the first was recorded the wrong way round. The reference
+  counts into the insert position only the entries whose distance is **strictly lower**, so a new
+  entry whose distance **equals** an incumbent's is inserted **in front of** it and `:5753` reports
+  it as the new best backup. Ours appended and stable-sorted, which kept the incumbent in front.
+  Second, a protocol that already holds a slot is refused outright -- the walk returns false at the
+  first entry from the same protocol -- so its second offer does not restate the distance the list
+  has stored; ours overwrote it.
+- **Observable:** After a withdrawal the prefix was handed to a different protocol than there.
+  Measured with a Static owner and two equal-distance backups, OSPF then RIP both at 110: the list
+  read `{Ospf, Rip}` against the reference's `{Rip, Ospf}`, and withdrawing the owner promoted OSPF
+  where the reference promotes RIP. With OSPF re-offering at 50 after being stored at 110, the
+  stored distance read 50 against 110, which then put OSPF in front of a RIP backup at 100 instead
+  of behind it. Pinned by `the backup list puts an equal distance first and ignores a second offer`
+  in `sim/modules/ip/tests/test_fib.cpp`.
+- **Correction to the entry as recorded:** it read "Ours overwrites on equal distance; the reference
+  keeps the incumbent." Both halves of that sentence are wrong about which side does what. It is
+  the reference that promotes the newcomer on an equal distance, and ours that kept the incumbent.
+  The overwrite ours did was of a *stored distance* on a second offer, which is the entry's second
+  claim and is correct as written.
 
 ### I4 — an unroutable datagram is not counted as received and is charged no CPU service
 

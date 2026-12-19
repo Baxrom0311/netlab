@@ -579,3 +579,77 @@ TEST_CASE("Total Number of Updates is written only where the reference writes it
         CHECK(fib.size() == 1);
     }
 }
+
+TEST_CASE("the backup list puts an equal distance first and ignores a second offer") {
+    // Finding I3. `ip_cmn_rte_enter_backup` (ip/ip_cmn_rte_table.ex.c:5672-5754) walks the list
+    // once: it returns false at the first entry from the same protocol (:5734-5738), so a second
+    // offer changes nothing, and it counts into the insert position only the entries whose distance
+    // is STRICTLY lower (:5742-5745), so an equal distance lands in front of the incumbent and
+    // :5753 reports it as the new best backup.
+    AddOptions opt;
+    opt.indirect_next_hop = true;
+
+    SECTION("an equal distance goes in front of the incumbent") {
+        Fib fib = make_fib();
+        REQUIRE(fib.add(p("10.0.0.0/8"), hop("1.1.1.1", 1), RouteProto::Static, 1, 0, opt).outcome ==
+                AddOutcome::Created);
+        REQUIRE(fib.add(p("10.0.0.0/8"), hop("2.2.2.2", 2), RouteProto::Ospf, 110, 0, opt).outcome ==
+                AddOutcome::Backed);
+        REQUIRE(fib.add(p("10.0.0.0/8"), hop("3.3.3.3", 3), RouteProto::Rip, 110, 0, opt).outcome ==
+                AddOutcome::Backed);
+        const RouteEntry* e = fib.find(p("10.0.0.0/8"));
+        REQUIRE(e != nullptr);
+        REQUIRE(e->backups.size() == 2);
+        CHECK(e->backups[0].proto == RouteProto::Rip);
+        CHECK(e->backups[1].proto == RouteProto::Ospf);
+
+        // And so the withdrawal hands the prefix to RIP, not to OSPF.
+        std::vector<RouteProto> promoted;
+        for (RouteProto which : {RouteProto::Ospf, RouteProto::Rip}) {
+            fib.register_install_hook(which, 0, [&fib, &promoted, which](Ipv4Prefix prefix) {
+                promoted.push_back(which);
+                AddOptions o;
+                o.indirect_next_hop = true;
+                return fib.add(prefix, hop("9.9.9.9", 9), which, 110, 0, o).outcome != AddOutcome::Rejected;
+            });
+        }
+        REQUIRE(fib.route_delete(p("10.0.0.0/8"), RouteProto::Static, 0));
+        CHECK(promoted == std::vector<RouteProto>{RouteProto::Rip});
+        CHECK(fib.find(p("10.0.0.0/8"))->proto == RouteProto::Rip);
+    }
+
+    SECTION("a second offer from a protocol that already has a slot changes nothing") {
+        Fib fib = make_fib();
+        REQUIRE(fib.add(p("10.0.0.0/8"), hop("1.1.1.1", 1), RouteProto::Static, 1, 0, opt).outcome ==
+                AddOutcome::Created);
+        REQUIRE(fib.add(p("10.0.0.0/8"), hop("2.2.2.2", 2), RouteProto::Ospf, 110, 0, opt).outcome ==
+                AddOutcome::Backed);
+        // OSPF comes back with a much better distance. The list keeps the 110 it stored.
+        REQUIRE(fib.add(p("10.0.0.0/8"), hop("2.2.2.2", 2), RouteProto::Ospf, 50, 0, opt).outcome ==
+                AddOutcome::Backed);
+        const RouteEntry* e = fib.find(p("10.0.0.0/8"));
+        REQUIRE(e != nullptr);
+        REQUIRE(e->backups.size() == 1);
+        CHECK(e->backups[0].admin_distance == 110);
+
+        // Which decides where the next protocol lands: RIP at 100 beats the stored 110.
+        REQUIRE(fib.add(p("10.0.0.0/8"), hop("3.3.3.3", 3), RouteProto::Rip, 100, 0, opt).outcome ==
+                AddOutcome::Backed);
+        e = fib.find(p("10.0.0.0/8"));
+        REQUIRE(e->backups.size() == 2);
+        CHECK(e->backups[0].proto == RouteProto::Rip);
+        CHECK(e->backups[1].proto == RouteProto::Ospf);
+    }
+
+    SECTION("a strictly better distance still goes in front") {
+        Fib fib = make_fib();
+        REQUIRE(fib.add(p("10.0.0.0/8"), hop("1.1.1.1", 1), RouteProto::Static, 1, 0, opt).outcome ==
+                AddOutcome::Created);
+        (void)fib.add(p("10.0.0.0/8"), hop("2.2.2.2", 2), RouteProto::Rip, 120, 0, opt);
+        (void)fib.add(p("10.0.0.0/8"), hop("3.3.3.3", 3), RouteProto::Ospf, 110, 0, opt);
+        const RouteEntry* e = fib.find(p("10.0.0.0/8"));
+        REQUIRE(e->backups.size() == 2);
+        CHECK(e->backups[0].proto == RouteProto::Ospf);
+        CHECK(e->backups[1].proto == RouteProto::Rip);
+    }
+}
