@@ -460,3 +460,119 @@ TEST_CASE("acceptance 42: in periodic style the period is Hold Time and Delay is
     });
     (void)in_process_at(std::move(script), 70.0);
 }
+
+// O2: two ABRs, one prefix, equal cost. Adds a second point-to-point interface and peer to the
+// fixture so the two ABRs are reached through two different next hops.
+namespace {
+void add_second_abr(SpfFixture& fx, int link_cost) {
+    auto i = std::make_unique<OspfInterface>();
+    i->router = &fx.router;
+    i->parent_area = fx.router.areas.front().get();
+    i->interface_address = a4("10.0.2.1");
+    i->interface_mask = a4("255.255.255.0");
+    i->interface_type = InterfaceType::PtToPt;
+    i->oper_state = InterfaceState::PtToPt;
+    i->cost = link_cost;
+    i->interface_num = 1;
+    OspfInterface* raw = i.get();
+    fx.router.interfaces.push_back(std::move(i));
+    fx.router.areas.front()->interfaces.push_back(raw);
+    auto n = std::make_unique<OspfNeighbor>();
+    n->interface = raw;
+    n->nbr_id = a4("3.3.3.3");
+    n->ip_address = a4("10.0.2.2");
+    n->state = NeighborState::Full;
+    raw->neighbors.push_back(std::move(n));
+
+    auto lsa = std::make_shared<Lsa>();
+    lsa->header = lsa_header_create(LsaType::RouterLinks, a4("3.3.3.3"), a4("3.3.3.3"),
+                                    fx.router.next_lsa_seq());
+    lsa->router.router_options |= router_lsa_flag::kAbr;
+    RouterLink back;
+    back.link_id = a4("1.1.1.1");
+    back.link_data = a4("10.0.2.2");
+    back.link_type = RouterLinkType::PointToPoint;
+    back.link_cost = link_cost;
+    lsa->router.links.push_back(back);
+    lsa_install(fx.area(), lsa);
+}
+}  // namespace
+
+TEST_CASE("O2 two ABRs advertising one prefix at equal cost give two next hops") {
+    auto fx = std::make_shared<SpfFixture>();
+    ScheduledProcess::Script script;
+    script.emplace_back(1.0, [fx] {
+        add_second_abr(*fx, 10);
+        fx->originate_own();
+        fx->install_peer_lsa(true, false, 10);
+        // Installed in this order, so the path the first summary contributes leads the list.
+        fx->install_summary(LsaType::NetworkSummaryLinks, "172.16.0.0", "255.255.0.0", 25);
+        fx->install_summary(LsaType::NetworkSummaryLinks, "172.16.0.0", "255.255.0.0", 25,
+                            "3.3.3.3");
+        routing_table_calc(fx->router);
+        const RteEntry* inter = fx->entry("172.16.0.0", 16);
+        REQUIRE(inter != nullptr);
+        CHECK(inter->cost == 35);
+        CHECK(inter->path_type == PathType::InterArea);
+        // Both ABRs cost 10 and both summaries cost 25, so both are equal-cost and both
+        // next hopss belong in the entry. Dropping the second on `<=` left exactly one.
+        auto carries = [&](const char* nh, std::int32_t idx) {
+            for (const RtePath& p : inter->path_list) {
+                if (p.next_hop == a4(nh) && p.out_intf_index == idx) return true;
+            }
+            return false;
+        };
+        CHECK(inter->path_list.size() == 2);
+        CHECK(carries("10.0.1.2", 0));
+        CHECK(carries("10.0.2.2", 1));
+        // Deterministic order: the summary installed first contributes the leading path.
+        if (inter->path_list.size() == 2) {
+            CHECK(inter->path_list[0].next_hop == a4("10.0.1.2"));
+            CHECK(inter->path_list[1].next_hop == a4("10.0.2.2"));
+        }
+    });
+    (void)in_process_at(std::move(script), 3.0);
+}
+
+TEST_CASE("O2 a cheaper second ABR replaces the entry and a dearer one is ignored") {
+    SECTION("cheaper replaces") {
+        auto fx = std::make_shared<SpfFixture>();
+        ScheduledProcess::Script script;
+        script.emplace_back(1.0, [fx] {
+            // The second ABR's summary costs 15 against the first's 25, so 25 wins outright and
+            // the first ABR's next hop must not survive beside it.
+            add_second_abr(*fx, 10);
+            fx->originate_own();
+            fx->install_peer_lsa(true, false, 10);
+            fx->install_summary(LsaType::NetworkSummaryLinks, "172.16.0.0", "255.255.0.0", 25);
+            fx->install_summary(LsaType::NetworkSummaryLinks, "172.16.0.0", "255.255.0.0", 15,
+                                "3.3.3.3");
+            routing_table_calc(fx->router);
+            const RteEntry* inter = fx->entry("172.16.0.0", 16);
+            REQUIRE(inter != nullptr);
+            CHECK(inter->cost == 25);
+            REQUIRE(inter->path_list.size() == 1);
+            CHECK(inter->path_list[0].next_hop == a4("10.0.2.2"));
+        });
+        (void)in_process_at(std::move(script), 3.0);
+    }
+    SECTION("dearer is ignored") {
+        auto fx = std::make_shared<SpfFixture>();
+        ScheduledProcess::Script script;
+        script.emplace_back(1.0, [fx] {
+            add_second_abr(*fx, 10);
+            fx->originate_own();
+            fx->install_peer_lsa(true, false, 10);
+            fx->install_summary(LsaType::NetworkSummaryLinks, "172.16.0.0", "255.255.0.0", 25);
+            fx->install_summary(LsaType::NetworkSummaryLinks, "172.16.0.0", "255.255.0.0", 40,
+                                "3.3.3.3");
+            routing_table_calc(fx->router);
+            const RteEntry* inter = fx->entry("172.16.0.0", 16);
+            REQUIRE(inter != nullptr);
+            CHECK(inter->cost == 35);
+            REQUIRE(inter->path_list.size() == 1);
+            CHECK(inter->path_list[0].next_hop == a4("10.0.1.2"));
+        });
+        (void)in_process_at(std::move(script), 3.0);
+    }
+}

@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 144
+    open findings: 143
 
 ## Settled by a reading, and NOT a finding
 
@@ -115,13 +115,42 @@ should not spend it again.
 ### O2 — equal-cost inter-area paths through two ABRs are not merged
 
 - **Module:** ospf
-- **Status:** open, unverified
-- **Reference:** `ospf_rte_table_v2.ex.c:1461`, `:4437`
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `ospf_rte_table_v2.ex.c:1461` -- the skip test in
+  `ospf_rte_table_inter_area_rtes_add` (`:1008-1757`), which continues only when the LSA is
+  strictly dearer than the entry already held; `:1468` is the call it falls through to at equal
+  cost. `ospf_rte_paths_incremental_add` (`:4184-4507`) splits on `new_cost < target_cost` at
+  `:4218`: the cheaper arm rewrites the cost and the path set, and the equal arm (`:4435-4502`)
+  keeps every path already there and appends each of the second border router's next hops that
+  is not among them. The entry's citation of `:4437` is the first line of that equal arm's body
+  and is kept; the split at `:4218` is the line the behaviour actually turns on and is added.
+  Read by hand on 2026-12-20; no `#if 0` anywhere in `:1008-1757` or `:4184-4507`.
 - **Ours:** `sim/modules/ospf/src/spf.cpp:329`
 - **What differs:** Ours keeps the first summary LSA and drops the second on `entry.cost <= cost`;
   the reference's test is `>`, so it adds the second as another next hop.
 - **Observable:** Inter-area ECMP is lost, and which of the two ABRs survives depends on list
   order.
+- **Fixed.** `inter_area_rtes_add` now skips only on `cost > entry.cost`, rewrites cost, area,
+  advertising router and path list only on the strictly cheaper arm, and otherwise merges the
+  ABR's paths into the ones already held. `entry_add`'s `created` flag distinguishes a fresh
+  entry from one an earlier summary in the same pass built, which is what the reference's
+  `target_rte_ptr == OPC_NIL` branch does.
+- **The merge is deliberately keyed on (next hop, outgoing interface)**, which is
+  `ospf_path_compare_proc`, the relaxed comparison the reference uses for the forwarding table --
+  not `ospf_nh_br_path_compare_proc`, which also matches on the advertising border router. Two
+  ABRs reached through one next hop therefore still contribute one path and no duplicate row can
+  reach IP. The reference keeps both in its own OSPF path list and collapses them on the way into
+  IP Fwd (`:4463-4480`); keeping one is the same observable with one fewer structure.
+- **Measured.** Two ABRs, 2.2.2.2 through interface 0 and 3.3.3.3 through interface 1, each at
+  cost 10, each originating a type-3 for 172.16.0.0/16 at cost 25: the entry is cost 35 with two
+  next hops, 10.0.1.2 on interface 0 and 10.0.2.2 on interface 1, in summary-list order. A
+  second summary at cost 15 replaces the entry outright (cost 25, one next hop, 10.0.2.2); one at
+  cost 40 is ignored (cost 35, one next hop, 10.0.1.2). With the production change reverted, 2
+  assertions fail: `path_list.size()` 1 against 2, and the 10.0.2.2-on-interface-1 search false.
+  Pinned by `tests/test_spf.cpp` "O2 two ABRs advertising one prefix at equal cost give two next
+  hops" and "O2 a cheaper second ABR replaces the entry and a dearer one is ignored".
+- **Nothing in the suite saw this before.** `netlab_ospf_tests` stood at 2037 assertions in 156
+  cases and is 2053 in 158 with the two new cases; no existing case asserted the defect.
 
 ### O3 — Area Summarization ranges are never aggregated, and the hidden test reads the wrong area
 

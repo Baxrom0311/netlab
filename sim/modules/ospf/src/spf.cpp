@@ -325,13 +325,27 @@ void inter_area_rtes_add(OspfRouter& router, LsaType summary_type) {
             have != nullptr && have->path_type == PathType::IntraArea) {
             continue;
         }
-        RteEntry& entry = entry_add(router.table, prefix, dest_type);
-        if (entry.path_type == PathType::InterArea && entry.cost <= cost && !entry.path_list.empty()) continue;
-        entry.area_id = src->area_id;
-        entry.path_type = PathType::InterArea;
-        entry.cost = cost;
-        entry.adv_router = lsa->header.router_id;
-        entry.path_list.clear();
+        // O2: the reference skips the LSA only when it is strictly more expensive than the entry
+        // it already has (`ospf_rte_table_v2.ex.c:1461`); at equal cost it falls through to
+        // `ospf_rte_paths_incremental_add` (`:4184`), whose equal-cost arm (`:4435-4502`) keeps
+        // the paths already there and appends every next hop the second border router offers
+        // that is not among them. Dropping the second LSA on `<=` threw away inter-area ECMP and
+        // left which of two ABRs survived to the order of the summary list.
+        bool created = false;
+        RteEntry& entry = entry_add(router.table, prefix, dest_type, &created);
+        const bool fresh = created || entry.path_type != PathType::InterArea || entry.path_list.empty();
+        if (!fresh && cost > entry.cost) continue;
+        if (fresh || cost < entry.cost) {
+            entry.area_id = src->area_id;
+            entry.path_type = PathType::InterArea;
+            entry.cost = cost;
+            entry.adv_router = lsa->header.router_id;
+            entry.path_list.clear();
+        }
+        // `path_insert` keys on (next hop, outgoing interface), which is the relaxed comparison
+        // the reference uses for the forwarding table (`ospf_path_compare_proc`), so two ABRs
+        // reached through the same next hop still contribute one entry and no duplicate row
+        // reaches IP.
         for (const RtePath& p : base_paths) path_insert(entry, p);
     }
 }
