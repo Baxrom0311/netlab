@@ -236,8 +236,12 @@ TEST_CASE("acceptance 27: the state lifetimes follow the refresh interval and th
     REQUIRE(a != nullptr);
     CHECK(a->refresh_timer() == 30.0);
     REQUIRE(a->path_states().size() == 1);
-    // A path state created to signal an LSP expires one refresh interval after its creation.
-    CHECK(a->path_states().front().exp_time.seconds() == Approx(20.0 + 30.0));
+    // A path state created to signal an LSP is given one refresh interval and no multiplier
+    // (`rsvp/rsvp.pr.c:5926`) -- but by t = 21 the Resv has already come back, and a Resv at the
+    // head end EXTENDS the path state to the message's own time value times the multiplier
+    // (`:10961`). So 20.004 + 90, not 20 + 30. This assertion read `Approx(20.0 + 30.0)` until
+    // finding M13, i.e. it asserted the missing extension.
+    CHECK(a->path_states().front().exp_time.seconds() == Approx(110.0).margin(0.01));
 
     // A transit node's path state came from a received Path whose time_values was 30, so it
     // lives for time_values * lifetime_multiplier.
@@ -832,4 +836,70 @@ TEST_CASE("a strict configured hop still gets a loose L bit", "[rsvp][m18]") {
     for (const auto& h : hops) CHECK(h.L == r::LOOSE_HOP);
     // Not vacuous: this scenario takes the strict arm, which is the one that used to write 0.
     CHECK(c.sc.router("A").data->cspf_graph.empty());
+}
+
+// Finding M13. A state's lifetime comes from the SENDER's advertised refresh period, which rides
+// in the message, not from the receiver's own. The two are indistinguishable in the `Chain`
+// fixture, where every node is configured with 30 s and jitter is off, so this scenario gives the
+// egress a different refresh interval from the transit hop and reads the transit hop's reservation
+// state back.
+TEST_CASE("a resv state's lifetime is the sender's advertised refresh period", "[rsvp][m13]") {
+    Scenario sc;
+    sc.add_router("A");
+    sc.add_router("B");
+    sc.add_router("C");
+    sc.connect("A", 1, "B", 0);
+    sc.connect("B", 1, "C", 0);
+
+    PathObject lsp;
+    lsp.lsp_name = "L1";
+    lsp.attrs.lsp_name = "L1";
+    lsp.attrs.lsp_type = MplsC_Lsp_Type_Dyn_Elsp;
+    lsp.attrs.start_time = 20.0;
+    lsp.attrs.end_time = -1.0;
+    lsp.attrs.weight = 1.0;
+    lsp.attrs.retry_timer = 45.0;
+    lsp.attrs.max_attempts = 0;
+    lsp.attrs.dest_address = Scenario::addr_of("C", 0);
+    lsp.attrs.source_address = Scenario::addr_of("A", 1);
+    lsp.hops.resize(3);
+    lsp.hops[0].node_name = "A";
+    lsp.hops[0].hop_ip_address = Scenario::addr_of("A", 1);
+    lsp.hops[1].node_name = "B";
+    lsp.hops[1].hop_ip_address = Scenario::addr_of("B", 0);
+    lsp.hops[2].node_name = "C";
+    lsp.hops[2].hop_ip_address = Scenario::addr_of("C", 0);
+    lsp.binding.bound_ifaces = {0};
+    lsp.binding.bound_fecs = {fec_info_create(-1, -1, std::nullopt, std::nullopt, -1, -1, -1)};
+    (void)sc.add_lsp(lsp);
+
+    sc.configure([](Router& rt) {
+        rt.setup.lsp_signaling_protocol = MPLSC_LSP_SIGNALING_PROTOCOL_RSVP;
+        // 12 s at the egress, 30 s everywhere else: the Resv C sends carries 12.
+        rt.setup.rsvp_refresh_interval = rt.name == "C" ? 12.0 : 30.0;
+        rt.setup.rsvp_lifetime_multiplier = 3.0;
+        rt.setup.rsvp_blockade_multiplier = 1.0;
+        rt.setup.rsvp_jitter = false;
+        rt.data->gateway = true;
+    });
+    sc.publish();
+    // Just after the LSP came up and before anybody's first refresh tick.
+    REQUIRE(sc.run(sec(21), false).has_value());
+
+    Rsvp* b = sc.rsvp_of("B");
+    REQUIRE(b != nullptr);
+    CHECK(b->refresh_timer() == 30.0);
+    REQUIRE(b->resv_states().size() == 1);
+    // 12 * 3 past the instant C's Resv arrived, not B's own 30 * 3. The arrival is a few
+    // microseconds after 20 s, so the margin covers the propagation only.
+    CHECK(b->resv_states().front().exp_time.seconds() == Approx(20.0 + 36.0).margin(0.01));
+
+    // The head end's own reservation state is created from B's Resv, which carries B's 30.
+    Rsvp* a = sc.rsvp_of("A");
+    REQUIRE(a != nullptr);
+    REQUIRE(a->resv_states().size() == 1);
+    CHECK(a->resv_states().front().exp_time.seconds() == Approx(20.0 + 90.0).margin(0.01));
+    // And the head end's PATH state is extended by the same arrival, to the same instant.
+    REQUIRE(a->path_states().size() == 1);
+    CHECK(a->path_states().front().exp_time.seconds() == Approx(20.0 + 90.0).margin(0.01));
 }

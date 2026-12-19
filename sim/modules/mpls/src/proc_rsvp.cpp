@@ -850,7 +850,12 @@ void Rsvp::act_process_resv_msg() {
         return same_session(rs.session, *fields_.session) && rs.resv_interface == out_iface;
     });
     if (existing != resv_states_.end()) {
-        existing->exp_time = module().now() + SimTime::from_seconds(refresh_timer_ * lifetime_multiplier_);
+        // The lifetime comes from the SENDER's advertised refresh period, carried in the
+        // message, not from this node's own jittered one (finding M13). Every site that
+        // sets a state's expiry from a RECEIVED Resv uses `packet_fields_ptr->time_values`
+        // times the lifetime multiplier (`rsvp/rsvp.pr.c:3175`, `:3200`, `:3264`, `:10590`);
+        // only the refresh pass and a locally originated setup use `refresh_timer`.
+        existing->exp_time = module().now() + SimTime::from_seconds(fields_.time_values * lifetime_multiplier_);
         if (ps.previous_hop.is_unspecified()) retry_timer_cancel(ps.lsp_objid);
         // A transit node re-sends the label it already handed upstream; the head end has nothing
         // to forward on.
@@ -942,8 +947,18 @@ void Rsvp::act_process_resv_msg() {
         rs.reserved = reserved;
         rs.lsp_name = ps.lsp_name;
         rs.lsp_objid = ps.lsp_objid;
-        rs.exp_time = module().now() + SimTime::from_seconds(refresh_timer_ * lifetime_multiplier_);
+        // The lifetime comes from the SENDER's advertised refresh period, carried in the
+        // message, not from this node's own jittered one (finding M13). Every site that
+        // sets a state's expiry from a RECEIVED Resv uses `packet_fields_ptr->time_values`
+        // times the lifetime multiplier (`rsvp/rsvp.pr.c:3175`, `:3200`, `:3264`, `:10590`);
+        // only the refresh pass and a locally originated setup use `refresh_timer`.
+        rs.exp_time = module().now() + SimTime::from_seconds(fields_.time_values * lifetime_multiplier_);
         resv_states_.insert(resv_states_.begin(), rs);
+        // The head end's PATH state is extended by the same amount, because a Resv has arrived
+        // for it (`rsvp_process_resv_msg_for_lsp_at_dest`, `rsvp.pr.c:10961`). Ours never
+        // extended it, so an established LSP's ingress path state expired a refresh interval
+        // after the last Path went out rather than after the last Resv came back.
+        ps.exp_time = module().now() + SimTime::from_seconds(fields_.time_values * lifetime_multiplier_);
         return;
     }
 
@@ -995,7 +1010,12 @@ void Rsvp::act_process_resv_msg() {
         rs.reserved = reserved;
         rs.lsp_name = ps.lsp_name;
         rs.lsp_objid = ps.lsp_objid;
-        rs.exp_time = module().now() + SimTime::from_seconds(refresh_timer_ * lifetime_multiplier_);
+        // The lifetime comes from the SENDER's advertised refresh period, carried in the
+        // message, not from this node's own jittered one (finding M13). Every site that
+        // sets a state's expiry from a RECEIVED Resv uses `packet_fields_ptr->time_values`
+        // times the lifetime multiplier (`rsvp/rsvp.pr.c:3175`, `:3200`, `:3264`, `:10590`);
+        // only the refresh pass and a locally originated setup use `refresh_timer`.
+        rs.exp_time = module().now() + SimTime::from_seconds(fields_.time_values * lifetime_multiplier_);
         resv_states_.insert(resv_states_.begin(), rs);
         if (lsp != nullptr) nd_->lsp_rt(lsp->objid).lsp_active = true;
         // The label this node handed upstream, in this node's own runtime record. It is NOT
