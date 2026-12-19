@@ -1818,8 +1818,38 @@ should not spend it again.
 ### U1 — op_stat_valid means "this statistic is being probed" there and "the handle parses" here
 
 - **Module:** results
-- **Status:** open, VERIFIED -- the reference side was read on 2026-12-19; BLOCKED on a design
-  decision, see "What this needs before it can be fixed" below
+- **Status:** open, VERIFIED -- the reference side was read on 2026-12-19. **The design decision
+  this was blocked on was taken by the owner on 2026-12-19**; what is left is implementation. See
+  "The decision" below, and "What this needs before it can be fixed" for the question as it was put.
+- **The decision, 2026-12-19.** Both answers were the additive one.
+  1. **The scenario's statistic selection stays additive by default.** A statistic a scenario does
+     not name is still collected, so every existing validation case and module test keeps working
+     and no determinism digest moves on its own. The reference's exhaustive behaviour -- an unnamed
+     statistic is not collected at all -- goes behind a **scenario-level switch**, and
+     `op_stat_valid` may answer false only when that switch is on, or when a statistic is
+     explicitly marked not-collected. *Rejected:* making the list exhaustive outright. That is 1:1
+     with the reference, but it silences every statistic the existing cases do not name until each
+     is rewritten, and needs fresh determinism measurements for all of them.
+  2. **`StatMode::Disabled` / `enabled = false` keeps its present meaning** -- scalar only, no
+     vector -- and "not collected at all" becomes a **new third state** beside it. *Rejected:*
+     widening `Disabled`. One fewer concept, but it changes what an already-written scenario file
+     means and forces a pass over the run dialog's statistic table
+     (`sim/ui/app/run/src/run_dialog.cpp:52-66`).
+- **Two prerequisites, to be fixed BEFORE the semantics change.** Both were found by the call-site
+  census and both are unreachable only because `op_stat_valid` is unconditionally true today.
+  `sim/modules/mpls/src/proc_lsp.cpp:172-175` clears `rt.establishing` INSIDE the
+  `op_stat_valid(h->setup_time)` guard, so a node not collecting `MPLS.LSP Setup Time` would leave
+  an LSP `establishing` for ever and re-measure on every later establishment.
+  `sim/modules/framerelay/src/fr_switch.cpp:202-208` returns before updating
+  `congestion_written_` and `last_congestion_`. The sibling `proc_mpls_mgr.cpp:251-254` already has
+  the right shape, with the state cleared outside the guard; that is what both should look like.
+- **What the mechanism buys, from our own tree.** `EigrpAs::stat_collected`
+  (`sim/modules/eigrp/src/processes.cpp:949-953`) reads
+  `as_->collect_table_size && op_stat_valid(as_->table_size)`. It is the only place in this
+  repository where the answer genuinely gates work -- `engine_core.cpp:58-63` returns before
+  `route_table_size()`, which has twelve callers -- and it had to grow a **private boolean** beside
+  `op_stat_valid` because `op_stat_valid` could not answer the question. That flag is what this
+  missing concept looks like when a module invents it locally.
 - **Reference:** `ip/ip_dispatch.pr.c:11939-11942` (the comment), `:11943-11946`, `:11948-11949`;
   `utilities/oms/oms_dim_stat_support.ex.c:381`, `:395-400`; `tcp/tcp_conn_v3.pr.c:7664`
   (unconditional registration) against `:1230-1233`, `:1544-1546`, `:1553-1557` (the guards)
@@ -2777,6 +2807,10 @@ should not spend it again.
 - **Module:** process
 - **Status:** open, VERIFIED -- the same defect as U1, from the KP side; BLOCKED on the same design
   decision, which U1 states in full
+- **DECIDED 2026-12-19 by the owner**, together with U1: the selection stays additive with the
+  reference's exhaustive behaviour behind a scenario switch, and "not collected" becomes a third
+  state rather than a widened `Disabled`. The design, the rejected alternatives and the two
+  prerequisite defects are written out once, under U1.
 - **Reference:** `ip/ip_dispatch.pr.c:11938-11949`; `tcp/tcp_conn_v3.pr.c:7664` (registration,
   gated on the declared dimension and nothing else) against `:1230-1234`, `:1544-1546`, `:1553-1557`
   (the guards); `utilities/oms/oms_dim_stat_support.ex.c:395-400` ("This statistic is not being
