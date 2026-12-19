@@ -120,6 +120,12 @@ public:
         note(id);
     }
     void pop_front() { erase_at(0); }
+    // Reordering cannot change membership, so the set is left alone. This is what the
+    // reference's `op_prg_list_sort` does to one of its index lists.
+    template <class Cmp>
+    void sort(Cmp cmp) {
+        std::stable_sort(v_.begin(), v_.end(), cmp);
+    }
     void erase_at(std::size_t i) {
         set_.erase(v_[i]);
         v_.erase(v_.begin() + static_cast<std::ptrdiff_t>(i));

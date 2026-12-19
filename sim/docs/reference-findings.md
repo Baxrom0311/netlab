@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 138
+    open findings: 137
 
 ## Settled by a reading, and NOT a finding
 
@@ -1700,17 +1700,36 @@ should not spend it again.
 ### E6 — the updated-destination list is not re-sorted after a link failure
 
 - **Module:** eigrp
-- **Status:** open, unverified -- low impact
-- **Reference:** `eigrp_as.pr.c:4230`
-- **Ours:** `sim/modules/eigrp/src/engine_fail.cpp:106-107`
-- **What differs:** The reference sorts the updated list into ascending topology-table index order
-  as the last statement of `eigrp_down_link_process`. We stop after excluding active destinations.
-  The order matters because the connected network's destination is appended after the per-
-  neighbour walk and lands at the tail.
-- **Observable:** The route TLVs in the triggered Update after a link failure come out in a
-  different order -- connected network last here, in address order there. Same packet count and
-  size. Complicated by deviation 19.33: we key on stable ids, not indices, so "sorted by index" is
-  not directly expressible.
+- **Status:** **closed 2026-12-20, VERIFIED and fixed**
+- **Reference:** `eigrp_as.pr.c:4230`, the last statement of `eigrp_down_link_process`, re-read on
+  2026-12-20 and correct as cited: it sorts `updated_routes_lptr` with `eigrp_int_ptr_sort_proc`
+  unconditionally, outside the `dual` test above it. Its caller `eigrp_as_link_fail_rec` runs
+  `eigrp_summary_update` only afterwards (`:1512-1515`), so the summaries are appended after the
+  sort. Spec 13.3 already carried the line, VERIFIED; only the code was missing it.
+- **Ours:** `sim/modules/eigrp/src/engine_fail.cpp:107` (`updated_table_order_sort`),
+  `include/netlab/eigrp/tables.hpp` (`DestIdList::sort`)
+- **What differs:** the reference sorts the updated list back into ascending topology-table index
+  order as the last statement of `eigrp_down_link_process`; we stopped after excluding active
+  destinations.
+- **Two claims in this entry were wrong and are corrected.** The mechanism is NOT the connected
+  network landing at the tail: when another neighbour exists the connected destination goes into
+  the DUAL list and is queried, not advertised, and the only path that puts it in `updated` is
+  `dual_computation_complete` under `more_neighbours == false` -- where there is nobody left to
+  send the Update to, so it cannot be observed at all. The real mechanism is that the
+  per-neighbour walk restarts at the top of the topology table for every neighbour that went down,
+  so two neighbours on the failed interface leave the list in first-touch order across the two
+  walks. And the order IS directly expressible under 19.33: the key is the id's current position
+  in the table, which is the index the reference sorts on.
+- **Observable, and measured 2026-12-20:** A1 and A2 both on interface 0, A1 the successor for
+  192.168.9.0/24 and A2 for 172.16.5.0/24, C on interface 1 holding a feasible successor for both
+  so they stay passive. Interface 0 fails. The one triggered Update to C carried
+  `192.168.9.0/24, 172.16.5.0/24` before the fix and carries `172.16.5.0/24, 192.168.9.0/24`
+  after it, which is table order. Same packet count and size either way.
+- **Falsified:** with the sort deleted and nothing else changed, exactly 2 assertions fail --
+  `"192.168.9.0" == "172.16.5.0"` and `"172.16.5.0" == "192.168.9.0"` -- and they are the two in
+  the new case; no other test in 135 depended on the unsorted order.
+- **Test:** `tests/test_failure.cpp` "E6 a link failure's triggered update is sorted back into
+  topology-table order".
 
 ### E7 — the known-route scan takes the last matching next hop, not the first
 

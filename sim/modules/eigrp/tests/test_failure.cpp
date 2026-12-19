@@ -469,3 +469,58 @@ TEST_CASE("E5 the failure path's zero-query completion is reachable only through
     const Destination* d = f.dest("172.16.5.0/24");
     CHECK(d == nullptr);
 }
+
+TEST_CASE("E6 a link failure's triggered update is sorted back into topology-table order",
+          "[eigrp][failure]") {
+    // `eigrp_down_link_process` ends with `op_prg_list_sort (updated_routes_lptr,
+    // eigrp_int_ptr_sort_proc)` (eigrp_as.pr.c:4230), under a comment saying the list of updated
+    // routes must still be sorted. It has to be: the per-neighbour walk
+    // (`eigrp_down_neighbor_process` -> `eigrp_down_route_process`) restarts at the top of the
+    // topology table for every neighbour that went down, so with two neighbours on the failed
+    // interface the list ends up in first-touch order across the two walks. Finding E6.
+    //
+    // A1 and A2 are both on interface 0; A1 is the successor for the HIGHER-addressed destination
+    // and A2 for the lower one, so the walk touches them in the wrong order. C, on interface 1,
+    // keeps a feasible successor for both -- they stay passive and so are advertised rather than
+    // queried -- and is the neighbour the triggered Update goes to.
+    AsConfig cfg;
+    cfg.auto_summary = false;
+    Fixture f{{iface(0, "10.0.0.1", 24, 10'000'000.0), iface(1, "10.0.1.1", 24, 10'000'000.0)}, cfg};
+    f.start();
+    f.discover(0, "10.0.0.2");  // A1, walked first
+    f.discover(0, "10.0.0.3");  // A2
+    f.discover(1, "10.0.1.2");  // C
+    f.receive(Opcode::Update, 0, "10.0.0.2",
+              {Fixture::tlv("192.168.9.0", 24, "10.0.0.2", 100000.0, 300.0)});
+    f.receive(Opcode::Update, 0, "10.0.0.3",
+              {Fixture::tlv("172.16.5.0", 24, "10.0.0.3", 100000.0, 300.0)});
+    f.receive(Opcode::Update, 1, "10.0.1.2",
+              {Fixture::tlv("192.168.9.0", 24, "10.0.1.2", 200000.0, 600.0),
+               Fixture::tlv("172.16.5.0", 24, "10.0.1.2", 200000.0, 600.0)});
+
+    // The table is in address order, and A1 owns the second of the two.
+    const TopologyTable& t = f.eng->topology();
+    REQUIRE(t.num_destinations() == 4);
+    REQUIRE(t.at(2).prefix == prefix("172.16.5.0/24"));
+    REQUIRE(t.at(3).prefix == prefix("192.168.9.0/24"));
+    REQUIRE(t.at(3).routes.front().successor_addr == addr("10.0.0.2"));
+    REQUIRE(t.at(2).routes.front().successor_addr == addr("10.0.0.3"));
+    f.host.clear_sent();
+
+    f.eng->link_fail_rec(EventType::LinkFail, 0);
+
+    // One Update to C carrying both destinations, in TABLE order - not in the order the two
+    // neighbour walks touched them, which is 192.168.9.0/24 first.
+    REQUIRE(f.host.count(Opcode::Update) == 1);
+    const OutMessage* up = nullptr;
+    for (const OutMessage& m : f.host.sent) {
+        if (m.opcode == Opcode::Update) up = &m;
+    }
+    REQUIRE(up != nullptr);
+    CHECK(up->out_intf == 1);
+    REQUIRE(up->tlvs.size() == 2);
+    CHECK(up->tlvs[0].destination.to_string() == "172.16.5.0");
+    CHECK(up->tlvs[1].destination.to_string() == "192.168.9.0");
+    // The connected network behind the failed link is active, so it is queried, not advertised.
+    REQUIRE(f.host.count(Opcode::Query) == 1);
+}
