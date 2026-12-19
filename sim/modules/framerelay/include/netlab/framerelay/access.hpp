@@ -84,6 +84,9 @@ private:
         Policer policer{};
         AccessPvcCounters c{};
         std::deque<packet::Packet> shaping_queue;
+        // `frames_to_be_transmitted_lptr`: the frames this PVC has ready for the line. The
+        // reference keeps one per connection, not one per port (F8).
+        std::deque<packet::Packet> tx_queue;
         std::int64_t credit_bytes = 0;     // shaping mode only
         std::int64_t byte_increment = 0;
         std::int64_t traffic_limit = 0;
@@ -124,8 +127,12 @@ private:
     int out_stream_of_port(int port) const;
     void handle_interval(std::size_t pvc);
     void handle_service_complete(std::int32_t port);
-    void start_service(std::int32_t port);
     void offer_to_network(PvcState& p, std::size_t index, packet::Packet frame);
+    // What one call of the reference's `frms_frame_transmit_handler` did (F8).
+    enum class TxResult : std::uint8_t { Empty, Busy, Sent, Discarded };
+    TxResult transmit_attempt(std::size_t index);
+    void transmit_handler(std::size_t index);
+    void free_port_notify(std::int32_t port, std::size_t me);
     void shape(PvcState& p, std::size_t index);
     // The statistics the reference writes inside `frms_send_frame_to_network`, which runs when
     // the frame is handed to the line and not when it was queued (F4).
@@ -151,6 +158,10 @@ private:
     // when transmission starts, so it is not in any queue while it is on the line (F4). The
     // switch holds its own in the same way (F2/F6).
     std::vector<std::optional<packet::Packet>> in_flight_{};
+    // Which PVC owns the frame on the line, and the PVCs that found the port busy and registered
+    // for it, in the order they did: the reference's `pvc_prohandle_ptr` list (F8).
+    std::vector<std::size_t> in_flight_pvc_{};
+    std::vector<std::deque<std::size_t>> waiting_{};
     // Local stream index -> network port, or -1 where no port is wired, and port -> the output
     // stream index that reaches the same far-end module. Both discovered in `stream_ports_init`.
     std::vector<std::int32_t> strm_port_{};

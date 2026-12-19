@@ -129,6 +129,15 @@ second time. Getting that wrong put the interval in progress one T in the *futur
 the run; see deviation FR-D7 for the one place where the two paths still disagree with the
 reference, and `tests/test_review_fidelity.cpp` for the cases that pin it.
 
+**Where the frames wait** (finding F8, fixed 2026-12-20): in a queue per **PVC**, not per port.
+Each reference connection process owns its own `frames_to_be_transmitted_lptr`; the port carries
+only "am I transmitting" and the list of connections that found it busy, and a completion grants
+the port to the head of that list, one frame per grant. A PVC registers once per frame it could not
+send, so for ordinary traffic that produces the same order a single port queue would -- the two
+part company where the port stalls, because the thing that restarts it is a measurement timer that
+belongs to one PVC and sends that PVC's own frame, not the port's oldest. `tests/test_policing.cpp`
+measures a case where the orders differ.
+
 **When the test runs** (finding F4, fixed 2026-12-20): at **transmission start**, not when the
 higher layer hands the packet down. A frame from above is only enqueued for its port; the
 conformance test is run on the frame at the head when the line is free, which is where the
@@ -643,7 +652,9 @@ The module adds no `op_*` or `OPC_*` name of its own: every one it uses is alrea
   true is the rest: ours treats 0 as "no bound", which is what the builder's defaults produce, where
   the reference's `0 < 0` refuses every frame — so a *shaping* PVC configured with queue size 0 is
   the only case that still differs. This also settles the open half of open item 14 in our favour:
-  the reference has no FRAD-side transmit buffer bound, so our unbounded port subqueue is faithful.
+  the reference has no FRAD-side transmit buffer bound, so our unbounded transmit queue is
+  faithful. (Since finding F8 that queue is per PVC and is a plain deque, not a port subqueue --
+  which is what the reference's `frames_to_be_transmitted_lptr` is as well.)
 
 ## 9. What is not implemented
 
@@ -733,10 +744,12 @@ Plainly, so that nobody has to discover it from a failing run:
     is congested". That is the reference's own series and not a gap; what remains a gap is that no
     reader can recover the per-switch or network-wide answer from it. Doing that needs the same
     deterministic cross-partition accumulator as open item 4.
-14. **The FRAD's port subqueues are unbounded, and so is its shaping queue by default.**
-    `Builder::attach_access` sets no `bit_capacity` on an `fr_access` module's subqueues, while
-    `attach_switch` sets the switch's, so a FRAD whose higher layer offers more than the port rate
-    grows its transmit queue without bound and reports no overflow. Separately,
+14. **The FRAD's transmit queues are unbounded, and so is its shaping queue by default.**
+    `Builder::attach_access` sets no `bit_capacity` on an `fr_access` module, and since finding F8
+    the frames waiting for a port sit in a per-PVC deque rather than a subqueue at all, so a FRAD
+    whose higher layer offers more than the port rate grows that queue without bound and reports no
+    overflow. The reference is the same in this respect (FR-D9), so what is open here is the
+    reporting, not the bound. Separately,
     `VC Queue Size` 0 is read as "no limit" (`handle_higher_layer` only enforces the bound when it
     is `> 0`), which is this module's reading of the value and not a fact taken from the reference.
     The reference's own buffer-capacity and discard-threshold attributes are on the SWITCH side

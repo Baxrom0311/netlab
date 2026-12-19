@@ -173,6 +173,8 @@ void FrAccess::init_enter() {
     for (const PvcState& p : pvcs_) ports = std::max(ports, p.cfg.port + 1);
     serving_.assign(static_cast<std::size_t>(ports), false);
     in_flight_.assign(static_cast<std::size_t>(ports), std::nullopt);
+    in_flight_pvc_.assign(static_cast<std::size_t>(ports), 0);
+    waiting_.assign(static_cast<std::size_t>(ports), {});
 
     if (auto h = op_stat_reg(stat_name::kDelay, OPC_STAT_INDEX_NONE, OPC_STAT_GLOBAL)) g_delay_ = *h;
     if (auto h = op_stat_reg(stat_name::kDelayVariance, OPC_STAT_INDEX_NONE, OPC_STAT_GLOBAL)) g_delay_var_ = *h;
@@ -496,21 +498,39 @@ void FrAccess::offer_to_network(PvcState& p, std::size_t index, packet::Packet f
     // charged to the policer here. The conformance test runs in `frms_frame_transmit_handler`
     // (`:881`, `:959`) and only once the port is free, so a frame that arrives while the port is
     // busy waits uncharged and is tested against the measurement interval that is current when
-    // the line is actually given to it. Finding F4; `start_service` is that test.
-    (void)index;
-    const std::int32_t port = p.cfg.port;
-    const std::uint64_t bits = frame.size_bits();
-    const auto ins = op_subq_pk_insert(port, std::move(frame), OPC_QPOS_TAIL);
-    if (!ins || *ins != OPC_QINS_OK) {
-        // The port's buffer refused it and the failed insert consumed the packet. It was never
-        // charged and never sent, so it counts only as destroyed.
-        (void)bits;
-        rer_destroyed_ += 1;
-        write_global_rer();
-        return;
-    }
+    // the line is actually given to it. Finding F4; `transmit_attempt` is that test.
+    // The queue is the PVC's own, not the port's: each reference connection process owns a
+    // `frames_to_be_transmitted_lptr` and the port carries only `currently_transmitting` and the
+    // list of processes waiting for it (F8). The reference calls the transmit handler immediately
+    // after every enqueue (`:2492`, `:2542`), which is what gives an idle port its first frame.
+    p.tx_queue.push_back(std::move(frame));
+    transmit_handler(index);
+}
+
+void FrAccess::transmit_handler(std::size_t index) {
+    if (transmit_attempt(index) != TxResult::Empty) return;
+    // "There is nothing in the queue. Allow other processes waiting for the port resources to
+    // transmit" (frms_frad_conn_v2.pr.c:866-871).
+    if (index < pvcs_.size()) free_port_notify(pvcs_[index].cfg.port, index);
+}
+
+void FrAccess::free_port_notify(std::int32_t port, std::size_t me) {
+    // `frms_frad_conn_free_port_notify` (`:1076-1115`): process handles are taken off the head of
+    // the port's list until one that is not this process is found, and that one is sent a process
+    // interrupt at the current time to start transmitting. We call its handler instead of
+    // scheduling an interrupt -- the same instant, one event fewer -- and the chain a granted PVC
+    // with nothing to send would continue by notifying on in turn is written as this loop, so a
+    // long waiting list cannot deepen the stack.
     const auto k = static_cast<std::size_t>(port);
-    if (k < serving_.size() && !serving_[k]) start_service(port);
+    if (port < 0 || k >= waiting_.size()) return;
+    std::size_t current = me;
+    while (!waiting_[k].empty()) {
+        const std::size_t next = waiting_[k].front();
+        waiting_[k].pop_front();
+        if (next == current) continue;
+        if (transmit_attempt(next) != TxResult::Empty) return;
+        current = next;
+    }
 }
 
 void FrAccess::shape(PvcState& p, std::size_t index) {
@@ -587,79 +607,69 @@ void FrAccess::write_global_load(std::uint64_t bits) {
     }
 }
 
-void FrAccess::start_service(std::int32_t port) {
-    // This is `frms_frame_transmit_handler` for the port being free (frms_frad_conn_v2.pr.c:881
-    // onwards): the frame at the head leaves the queue, and only now is it tested. The
-    // reference's branch order is kept - a zero-CIR PVC is handled before anything looks at
-    // credit or conformance (`:884-897`), a shaping PVC is governed by its credit and is not
-    // conformance-tested (`:901-950`), and everything else goes through
-    // `frms_frad_conn_traf_conf_test` and is either sent or destroyed (`:952-985`). A frame
-    // discarded here has occupied queue space and delayed the frames behind it, which is the
-    // whole point of testing it at this moment rather than on arrival (F4).
+FrAccess::TxResult FrAccess::transmit_attempt(std::size_t index) {
+    // `frms_frame_transmit_handler` (frms_frad_conn_v2.pr.c:854-997) for one PVC. The frame at the
+    // head of THIS PVC's list leaves it, and only now is it tested. The reference's branch order
+    // is kept - a zero-CIR PVC is handled before anything looks at credit or conformance
+    // (`:884-897`), a shaping PVC is governed by its credit and is not conformance-tested
+    // (`:901-950`), and everything else goes through `frms_frad_conn_traf_conf_test` and is either
+    // sent or destroyed (`:952-985`). A frame discarded here has occupied queue space and delayed
+    // the frames behind it, which is the whole point of testing it at this moment rather than on
+    // arrival (F4).
+    if (index >= pvcs_.size()) return TxResult::Empty;
+    PvcState& p = pvcs_[index];
+    const std::int32_t port = p.cfg.port;
     const auto k = static_cast<std::size_t>(port);
-    if (port < 0 || k >= serving_.size()) return;
-    if (k < in_flight_.size() && in_flight_[k].has_value()) return;  // the line is busy
+    if (port < 0 || k >= serving_.size()) return TxResult::Empty;
+    if (p.tx_queue.empty()) return TxResult::Empty;
+    if (in_flight_[k].has_value()) {
+        // The port is busy, so this PVC records its intent to use it by putting itself on the
+        // tail of the port's list (`:987-996`). The reference does that with no test for being
+        // on the list already, so a PVC that is handed two frames while the port is busy is on it
+        // twice; a grant to a PVC with nothing to send simply passes the port on.
+        waiting_[k].push_back(index);
+        return TxResult::Busy;
+    }
     const SimTime now = op_sim_time().value_or(SimTime{});
-    {
-        if (op_subq_empty(port).value_or(true)) {
-            serving_[k] = false;
-            return;
-        }
-        auto taken = op_subq_pk_remove(port, OPC_QPOS_HEAD);
-        if (!taken) {
-            serving_[k] = false;
-            return;
-        }
-        packet::Packet frame = std::move(*taken);
-        const std::uint64_t bits = frame.size_bits();
-        const auto which = pvc_by_port_dlci(port, dlci_of(frame));
-        if (!which) {
-            // Nothing put a frame here that no PVC of this port owns, but if anything ever does
-            // it must not be sent: the policer, the statistics and the counters are all per PVC.
-            no_pvc_ += 1;
+    packet::Packet frame = std::move(p.tx_queue.front());
+    p.tx_queue.pop_front();
+    const std::uint64_t bits = frame.size_bits();
+    // A shaping PVC with a real CIR was governed by its credit in `shape`, which is the
+    // reference's shaping branch; it is not conformance-tested as well.
+    const bool credit_governed = p.cfg.traffic_shaping && p.policer.mode() == RateMode::Policed;
+    if (!credit_governed) {
+        const PolicerVerdict v = p.policer.offer(now, bits);
+        // The reference writes the per-PVC residual error rate once for every frame that went
+        // through the conformance test - not only for the ones it dropped - and the ratio is
+        // over the frames that were tested, so a frame refused earlier (an oversize payload)
+        // is in neither the numerator nor the denominator. A zero-CIR PVC is never tested at
+        // all and its series stays empty.
+        write_pvc_rer(p);
+        if (v == PolicerVerdict::Discard) {
+            p.c.frames_discarded += 1;
             rer_destroyed_ += 1;
             write_global_rer();
             (void)op_pk_destroy(frame);
+            // The reference's handler ends here: the frame is destroyed, the port is left free,
+            // and nothing retries - not even this PVC's own next frame. Whatever is still queued
+            // waits for the next thing that calls the handler: another frame from the layer
+            // above, the measurement interval's timer, or a transmission completing (`:2492`,
+            // `:2542`, `:2612`, `:2666-2687`).
             serving_[k] = false;
-            return;
+            return TxResult::Discarded;
         }
-        PvcState& p = pvcs_[*which];
-        // A shaping PVC with a real CIR was governed by its credit in `shape`, which is the
-        // reference's shaping branch; it is not conformance-tested as well.
-        const bool credit_governed = p.cfg.traffic_shaping && p.policer.mode() == RateMode::Policed;
-        if (!credit_governed) {
-            const PolicerVerdict v = p.policer.offer(now, bits);
-            // The reference writes the per-PVC residual error rate once for every frame that went
-            // through the conformance test - not only for the ones it dropped - and the ratio is
-            // over the frames that were tested, so a frame refused earlier (an oversize payload)
-            // is in neither the numerator nor the denominator. A zero-CIR PVC is never tested at
-            // all and its series stays empty.
-            write_pvc_rer(p);
-            if (v == PolicerVerdict::Discard) {
-                p.c.frames_discarded += 1;
-                rer_destroyed_ += 1;
-                write_global_rer();
-                (void)op_pk_destroy(frame);
-                // The reference's handler ends here: the frame is destroyed, the port is left
-                // free, and nothing retries. Whatever is still queued waits for the next thing
-                // that calls the handler -- another frame from the layer above, the measurement
-                // interval's timer, or a transmission completing (`:2492`, `:2542`, `:2612`,
-                // `:2666-2687`). A backlog is therefore drained one frame per such event, and a
-                // run of non-conforming frames is not discarded all at one instant.
-                serving_[k] = false;
-                return;
-            }
-            if (v == PolicerVerdict::Excess) {
-                set_de(frame, true);
-                p.c.frames_tagged += 1;
-            }
+        if (v == PolicerVerdict::Excess) {
+            set_de(frame, true);
+            p.c.frames_tagged += 1;
         }
-        send_to_network(p, *which, bits);
-        serving_[k] = true;
-        in_flight_[k] = std::move(frame);
-        const SimTime tx = SimTime::from_seconds(static_cast<double>(bits) / rate_of(port));
-        (void)op_intrpt_schedule_self(now + tx, kCodeServiceComplete + port);
     }
+    send_to_network(p, index, bits);
+    serving_[k] = true;
+    in_flight_[k] = std::move(frame);
+    in_flight_pvc_[k] = index;
+    const SimTime tx = SimTime::from_seconds(static_cast<double>(bits) / rate_of(port));
+    (void)op_intrpt_schedule_self(now + tx, kCodeServiceComplete + port);
+    return TxResult::Sent;
 }
 
 void FrAccess::handle_service_complete(std::int32_t port) {
@@ -667,6 +677,7 @@ void FrAccess::handle_service_complete(std::int32_t port) {
     if (port < 0 || k >= serving_.size()) return;
     std::optional<packet::Packet> out = std::nullopt;
     if (k < in_flight_.size()) out = std::exchange(in_flight_[k], std::nullopt);
+    const std::size_t mine = k < in_flight_pvc_.size() ? in_flight_pvc_[k] : 0;
     serving_[k] = false;
     const int out_strm = out_stream_of_port(port);
     if (out && out_strm >= 0) {
@@ -675,7 +686,17 @@ void FrAccess::handle_service_complete(std::int32_t port) {
         // No output stream was discovered for this port: there is nothing wired to send on.
         (void)op_pk_destroy(*out);
     }
-    start_service(port);
+    // The `to_network` state's enter executive (`:2644-2690`): the port is free again, and if any
+    // PVC registered for it the head of that list is granted one frame - unless the head is the
+    // PVC that just finished, which runs its own handler rather than being sent an interrupt. With
+    // nobody registered, the PVC that just finished tries its own next frame.
+    if (k < waiting_.size() && !waiting_[k].empty()) {
+        const std::size_t next = waiting_[k].front();
+        waiting_[k].pop_front();
+        transmit_handler(next);
+        return;
+    }
+    transmit_handler(mine);
 }
 
 void FrAccess::handle_interval(std::size_t which) {
@@ -696,7 +717,7 @@ void FrAccess::handle_interval(std::size_t which) {
     // (frms_frad_conn_v2.pr.c:2612, "Call the transmit handler to send the next packet"), which
     // is what lets a queue that stalled on a non-conforming frame move again once the
     // measurement interval has rolled over (F4).
-    start_service(p.cfg.port);
+    transmit_handler(which);
     const SimTime tc = p.policer.interval();
     if (tc != SimTime::max() && tc.ps() > 0) {
         (void)op_intrpt_schedule_self(now + tc, kIntervalCodeBase + static_cast<int>(which));

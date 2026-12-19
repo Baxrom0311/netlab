@@ -315,3 +315,62 @@ TEST_CASE("F4 a frame is charged to the interval the line is given to it, not th
     CHECK(r.far().rx[8].time.seconds() == Approx(1.102591).epsilon(1e-5));
     CHECK(r.far().rx[6].time - r.far().rx[5].time > sec(0.04));
 }
+
+TEST_CASE("F8 two PVCs on one port arbitrate for it, they do not share one queue",
+          "[framerelay][policing]") {
+    // Each reference connection process owns its own `frames_to_be_transmitted_lptr`; the port
+    // carries `currently_transmitting` and a list of the processes that found it busy
+    // (frms_frad_conn_v2.pr.c:987-996), and a completion grants the port to the head of that list,
+    // one frame per grant (`:2644-2690`). We kept one FIFO per port and served it in frame arrival
+    // order. Finding F8.
+    //
+    // For most traffic the two agree, because a PVC registers once per frame it could not send and
+    // the registrations are therefore in the same order as the frames. They part company where the
+    // port stalls: the reference's handler ends on a discard with the port free and nothing
+    // retrying, and the next thing to call a handler is a measurement timer - which belongs to ONE
+    // PVC and transmits that PVC's own head, not the port's oldest frame.
+    //
+    // Two policed PVCs on one port, Bc 6400 and T 0.1 s each, so six 1000-bit frames fit an
+    // interval and the seventh does not. PVC 1 is handed ten frames at 1.05 s and PVC 0 ten
+    // straight after, so every frame of PVC 0 is behind every frame of PVC 1 in arrival order.
+    AccessConfig ca;
+    ca.pvcs = {pvc(16, 64'000, 6400, 0, 0, "p0"), pvc(17, 64'000, 6400, 0, 0, "p1")};
+    ca.default_rate_bps = kRateT1;
+    AccessConfig cb;
+    cb.pvcs = {pvc(100, 0, 0, 0, 0), pvc(101, 0, 0, 0, 0)};
+    cb.default_rate_bps = kRateT1;
+    SwitchConfig cs;
+    cs.port_count = 2;
+    cs.default_rate_bps = kRateT1;
+    cs.table = {{0, 16, 1, 100}, {0, 17, 1, 101}, {1, 100, 0, 16}, {1, 101, 0, 17}};
+    Net net;
+    const ObjId a = net.add_access("a", ca, 1,
+                                   {SendSpec{1.05, 10, 0, 928, 1}, SendSpec{1.05, 10, 0, 928, 0}}).fr;
+    const ObjId b = net.add_access("b", cb, 1).fr;
+    const ObjId s = net.add_switch("s", cs);
+    REQUIRE(net.link(a, 0, s, 0, SimTime{}));
+    REQUIRE(net.link(s, 1, b, 0, SimTime{}));
+    REQUIRE(net.run(sec(2.0)));
+
+    // Both PVCs get nine frames through and lose one to the policer either way: what differs is
+    // the order on the line.
+    const FrAccess* pa = net.access_process("a");
+    REQUIRE(pa != nullptr);
+    CHECK(pa->counters(0).frames_sent == 9);
+    CHECK(pa->counters(0).frames_discarded == 1);
+    CHECK(pa->counters(1).frames_sent == 9);
+    CHECK(pa->counters(1).frames_discarded == 1);
+
+    const std::vector<Rx>& rx = net.access("b").hooks->rx;
+    REQUIRE(rx.size() == 18);
+    std::string order;
+    for (const Rx& x : rx) order += static_cast<char>('0' + (x.dlci - 100));
+    // Six of PVC 1, then ONE of PVC 0 - the frame the measurement timer let in while three frames
+    // of PVC 1 were still queued ahead of it - then those three, then PVC 0's remaining eight.
+    // Serving one queue in arrival order gives "111111111000000000" instead.
+    CHECK(order == "111111011100000000");
+    CHECK(rx[5].time.seconds() == Approx(1.054534).epsilon(1e-5));   // the last before the stall
+    CHECK(rx[6].dlci == 100);
+    CHECK(rx[6].time.seconds() == Approx(1.101295).epsilon(1e-5));   // the timer's grant
+    CHECK(rx[7].dlci == 101);
+}

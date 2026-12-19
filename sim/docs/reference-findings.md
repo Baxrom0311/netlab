@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 135
+    open findings: 134
 
 ## Settled by a reading, and NOT a finding
 
@@ -882,8 +882,15 @@ should not spend it again.
 ### F8 — the FRAD has one FIFO per port where the reference has one queue per PVC arbitrating for it
 
 - **Module:** framerelay
-- **Status:** open, unverified -- structure CONFIRMED, contended grant order PLAUSIBLE
-- **Reference:** `frms_frad_conn_v2.pr.c:819-849`, `:881`, `:1076-1115`, `:2641-2688`
+- **Status:** **closed 2026-12-20, VERIFIED and fixed**
+- **Reference:** `frms_frad_conn_v2.pr.c:819-849`, `:881`, `:1076-1115`, `:2641-2688`, all read in
+  full on 2026-12-20. The per-connection list is `frames_to_be_transmitted_lptr`; a PVC that finds
+  `currently_transmitting` set puts `my_prohandle` on the tail of `port_info_ptr->pvc_prohandle_ptr`
+  (`:987-996`), with no test for already being on it; `frms_frad_conn_free_port_notify` takes
+  handles off the head until it finds one that is not itself and sends it a process interrupt at the
+  current time (`:1076-1115`); and `to_network`'s enter executive clears `currently_transmitting`,
+  grants the port to the head of the list, and runs its own handler instead of scheduling an
+  interrupt when that head is itself (`:2644-2690`).
 - **Ours:** `sim/modules/framerelay/src/access.cpp:474`, `:504-527`
 - **What differs:** Each reference connection process owns its own transmit list; the shared port
   carries `currently_transmitting` and a registration list of processes that found it busy. On
@@ -893,6 +900,33 @@ should not spend it again.
   interleaving on the line differs, and so do per-PVC delay and arrival order at the far end.
   Invisible to every test this module builds, because all of them are single-PVC-per-port.
   Distinct from open item 7, which is about the switch.
+- **Closed:** each PVC now holds its own `tx_queue`, the port holds `in_flight_` and a `waiting_`
+  list of PVC indices, `transmit_attempt` is the reference's handler for one PVC,
+  `free_port_notify` is the grant, and a completion grants the port to the head of the waiting list
+  or, with nobody waiting, back to the PVC that just finished. Registration is faithful down to the
+  duplicate entries a PVC accumulates when it is handed several frames on a busy port. The grant is
+  a direct call where the reference schedules a process interrupt at the current time -- the same
+  instant, one event fewer -- and the chain a granted PVC with nothing to send would continue is
+  written as a loop, so a long waiting list cannot deepen the stack. The FRAD no longer uses
+  `op_subq_*` at all, which is also what the reference does: its transmit list is an `op_prg_list`.
+- **The grant order was PLAUSIBLE and is now measured, with a surprise.** For ordinary traffic the
+  two structures produce the **same** order, and that is not a defect of the test: a PVC registers
+  once per frame it could not send, so the registrations are in the same order as the frames, and
+  granting one frame per registration reproduces arrival order exactly. The two part company where
+  the port **stalls** -- which only exists because of F4: the reference's handler ends on a discard
+  with the port free and nothing retrying, and the next thing to call a handler is a measurement
+  timer, which belongs to ONE PVC and sends that PVC's own head rather than the port's oldest frame.
+- **Measured, 2026-12-20:** two policed PVCs on one port, Bc 6400 and T 0.1 s each, PVC 1 handed ten
+  1000-bit frames at 1.05 s and PVC 0 ten straight after, so every frame of PVC 0 is behind every
+  frame of PVC 1 in arrival order. Both PVCs get nine frames through and lose one either way. The
+  order at the far end is **111111011100000000**: six of PVC 1, then the one frame of PVC 0 that the
+  measurement timer let in at 1.101295 s while three frames of PVC 1 were still queued ahead of it,
+  then those three, then PVC 0's remaining eight.
+- **Falsified:** with one FIFO per port the order is **111111111000000000** and the seventh frame
+  delivered carries DLCI 101 rather than 100. Those two assertions are the only ones in the suite
+  that move.
+- **Test:** `tests/test_policing.cpp` "F8 two PVCs on one port arbitrate for it, they do not share
+  one queue".
 
 ### F9 — our switch adds every arriving frame to the Residual Error Rate denominator; the reference's never does
 
