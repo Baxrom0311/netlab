@@ -1741,6 +1741,55 @@ should not spend it again.
   19.36 case that asserts the default behaviour, so nothing in the suite exercises redistribution
   together with a summary and an upward re-selection. Measured 2026-12-19.
 
+### E9 — the redistribution path asks for a component insert where the component already exists
+
+- **Module:** eigrp
+- **Status:** **closed 2026-12-20 as NOT DEMONSTRABLE** -- the reference reading is VERIFIED, the
+  downstream effect was measured on both sides and there is none. No production change.
+  This entry was opened by E8's work on `sim/eigrp-redist-summary-path`, which is not on `main`;
+  it is recorded here already closed, so the declared count is unchanged by it.
+- **Reference:** `eigrp_as.pr.c:6660`, `:6781`, `:6827` -- all three pass `OPC_TRUE` for
+  `eigrp_summary_dest_update`'s `new_dest` argument, and `:6781` and `:6827` sit in the branch
+  taken when the destination is ALREADY in the table (`eigrp_new_route_from_redistr_update` has
+  just reported that its best route changed). `eigrp_summary_support.ex.c:596-607` branches on the
+  argument: `OPC_TRUE` reaches `eigrp_summary_dest_route_insert` (`:85`) and `OPC_FALSE` reaches
+  `eigrp_summary_dest_route_replace` (`:377`). The insert appends a fresh summary-route record at
+  the tail and increments `route_count` (`:146-150`) with no test for a prefix that is already a
+  component -- the only thing above the append is the "is this component cheaper than the
+  summary's own route" comparison. Every other caller distinguishes the two cases: `OPC_FALSE` at
+  `:1087` for an existing destination, `OPC_TRUE` at `:2605` for a new one (and at `:4703`).
+  All of that re-read and confirmed on 2026-12-20.
+- **Ours:** `sim/modules/eigrp/src/engine_redist.cpp:123`, `:166`;
+  `sim/modules/eigrp/src/engine_summary.cpp:158-180`, `:254-282`
+- **What differs:** in the reference a redistribution update to a destination that is already a
+  component appends a second component record for the same prefix, and another on every later
+  update, so the component list and `route_count` grow without bound while the set of summarised
+  prefixes does not. Ours replaces the existing record.
+- **Measured, 2026-12-20, which is what closes it.** The reference's behaviour was applied here --
+  `summary_dest_update(index, true, ...)` at the existing-destination site -- and measured against
+  ours on a manual summary `10.0.0.0/8` with one component, `10.1.2.0/24`, redistributed four times
+  with a worse delay each time:
+
+  | | components | `route_count` | summary `best_cost` sequence |
+  |---|---|---|---|
+  | ours (replace) | 1, 1, 1, 1 | 2, 2, 2, 2 | 2585600, 2598400, 2611200, 2624000 |
+  | the reference (insert) | 1, 2, 3, 4 | 2, 3, 4, 5 | 2585600, 2598400, 2611200, 2624000 |
+
+  The advertised metric, the best cost and the selected component are **identical**, and the whole
+  eigrp suite passes unchanged with the reference's behaviour applied (2603 assertions in 132 cases
+  at the time of the experiment). Nothing else can see the duplicate:
+  `summary_component_replace` and `summary_best_reselect` both stop at the first prefix match, so
+  selection is untouched; `route_count` is read in exactly two places, the manual-summary
+  "summarises nothing" guard (`== 1`) and the auto-summary external guard (`< 2`), and BOTH test
+  for zero components, which a duplicate cannot produce because it needs a component to already
+  be there; and `TopologyTable::route_count()` has no caller at all.
+- **So nothing is shipped.** Reproducing it would add unbounded list growth -- a leak in all but
+  name -- for no observable difference, which is the O6 class twice over. What IS shipped is the
+  measurement, as `tests/test_redist.cpp` "E9 a re-redistributed component is replaced, not
+  appended a second time": it asserts one component and the cost sequence across four
+  redistributions, and fails on 6 assertions if anyone switches the call to `new_dest = true`, so
+  the next reader finds the evidence instead of re-deriving it.
+
 ### G1 — the per-interface Multicast Traffic Sent statistics count only PIM control messages
 
 - **Module:** multicast
