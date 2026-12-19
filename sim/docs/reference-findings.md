@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 157
+    open findings: 156
 
 ## Settled by a reading, and NOT a finding
 
@@ -403,14 +403,41 @@ should not spend it again.
 ### A2 — the four CLP discard thresholds are nested percentages, and our defaults invert two of them
 
 - **Module:** atm
-- **Status:** open, unverified -- second highest impact
-- **Reference:** `ams_tm_support.ex.c:1091-1098`, `:1214`
-- **Ours:** `sim/modules/atm/src/attributes.cpp:59-93`, `include/netlab/atm/queueing.hpp:34-41`
+- **Status:** closed 2026-12-19, VERIFIED
+- **Reference:** `ams_tm_support.ex.c:1095-1098` -- the four conversions, in the attribute-reading
+  function `ams_tm_queue_config_create` (`:1008-1009`), reached from `:598` and `:610`; stored into
+  the queue configuration at `:1216-1219`. Read by hand on 2026-12-19, and the function is live:
+  there is no `#if 0` anywhere in `:900-1260`. The entry's earlier citation of `:1091-1098` and
+  `:1214` was off by a few lines -- `:1091-1093` are the attribute reads and `:1214` is the EFCI
+  store -- and is corrected here. The per-CLP wiring was checked at the use sites too:
+  `ams_atm_sw_v3.pr.c:2396-2419` (EPD, gated on `FIRST_CELL`) and `:2449-2471` (PPD).
+- **Ours:** `sim/modules/atm/include/netlab/atm/queueing.hpp:29-102`,
+  `sim/modules/atm/src/attributes.cpp:47-126`
 - **What differs:** Only CLP0PPD is a percentage of the buffer. CLP1EPD is a percentage of
   CLP0PPD, and the remaining two are percentages of bands between them, offset by CLP1EPD. The
   construction guarantees an ordering.
 - **Observable:** Our shipped defaults invert it: we discard CLP=0 PDUs before CLP=1 tails, the
   opposite of the intent. Open item 22 records the units but not the nesting.
+- **Closed:** `DiscardPercentages` now holds the four as the reference declares them and
+  `compose_discard_thresholds` composes them by the reference's arithmetic; `DiscardThresholds`
+  keeps the composed fractions and its defaults are *derived* from the declared percentages rather
+  than written beside them. `apply_queue_block` reads the four together and recomposes when any one
+  of them has been moved off its declared default, so the override rule is unchanged for a port
+  configured through `SwitchSetup`. The declared percentages are untouched (100 / 80 / 90 / 95);
+  composed, the shipped fractions move from 0.90 / 0.80 / 1.00 / 0.95 to 0.980 / 0.800 / 1.000 /
+  0.971, which is the inversion gone. The `units` strings now name the band each percentage is of.
+- **Tests:** two new cases in `sim/modules/atm/tests/test_queueing.cpp` -- one asserting the shipped
+  composition, that it equals `compose_discard_thresholds(DiscardPercentages{})`, and that the
+  ordering holds for four arbitrary percentage sets as well as the shipped one; one driving a port
+  to 92 % and then 97.5 % and asserting that a damaged CLP=1 PDU's tail is dropped while a fresh
+  CLP=0 PDU is still accepted. `test_attributes.cpp` gained the three nested declared defaults.
+  With the composed defaults reverted to the four independent fractions, 9 assertions in 3 cases
+  fail: `clp0_epd` 0.90 against 0.98, `clp1_ppd` 0.95 against 0.971, two composed-equals-shipped
+  checks, the ordering predicate, the two `DroppedEpd`-instead-of-`Queued` outcomes, and two of the
+  same equality checks in `test_attributes.cpp`.
+- **Deliberately out of scope:** the quantity the composed thresholds are compared against -- the
+  port's occupancy fraction at-or-above, where the reference uses the VC's own absolute cell count
+  strictly greater-than. That is the remaining half of open item 22, which is narrowed, not closed.
 
 ### A3 — EFCI is marked on arrival, against the wrong quantity, with the wrong comparison
 

@@ -11,6 +11,7 @@
 using namespace netlab;
 using namespace netlab::atm;
 using netlab::atm::test::Fixture;
+using Catch::Matchers::WithinAbs;
 using Catch::Matchers::WithinRel;
 
 namespace {
@@ -225,6 +226,82 @@ TEST_CASE("early packet discard gives up a whole PDU at its first cell") {
     // Drain below the threshold and the next PDU is admitted again.
     for (int i = 0; i < 3; ++i) (void)q.dequeue(SimTime{});
     CHECK(q.enqueue(1, f.cell(0, 32), SimTime{}).outcome == EnqueueOutcome::Queued);
+}
+
+TEST_CASE("the four CLP thresholds are nested percentages, and the nesting orders them") {
+    // The reference declares the four as nested percentages and composes them once, in its
+    // attribute-reading function (`ams_tm_support.ex.c:1095-1098`, stored at `:1216-1219`): only
+    // CLP0PPD is a percentage of the queue size, CLP1EPD is a percentage of CLP0PPD, and the
+    // other two are percentages of bands between them measured up from CLP1EPD. Finding A2.
+    const DiscardThresholds shipped{};
+    CHECK_THAT(shipped.clp0_ppd, WithinAbs(1.000, 1e-12));
+    CHECK_THAT(shipped.clp1_epd, WithinAbs(0.800, 1e-12));
+    CHECK_THAT(shipped.clp0_epd, WithinAbs(0.980, 1e-12));
+    CHECK_THAT(shipped.clp1_ppd, WithinAbs(0.971, 1e-12));
+
+    // The shipped fractions and the shipped percentages are two statements of one default.
+    const DiscardThresholds composed = compose_discard_thresholds(DiscardPercentages{});
+    CHECK(composed.clp0_ppd == shipped.clp0_ppd);
+    CHECK(composed.clp1_epd == shipped.clp1_epd);
+    CHECK(composed.clp0_epd == shipped.clp0_epd);
+    CHECK(composed.clp1_ppd == shipped.clp1_ppd);
+    CHECK(composed.efci == shipped.efci);
+
+    // What the construction buys: a CLP=1 PDU is given up before a CLP=0 one, and inside each CLP
+    // the whole-PDU discard starts before the mid-PDU one. Read as four independent fractions of
+    // the buffer the same numbers invert the middle pair -- 0.90 for CLP0EPD under 0.95 for
+    // CLP1PPD -- and a fresh CLP=0 PDU was given up while a damaged CLP=1 one's tail was kept.
+    const auto ordered = [](const DiscardThresholds& t) {
+        return t.clp1_epd <= t.clp1_ppd && t.clp1_ppd <= t.clp0_epd && t.clp0_epd <= t.clp0_ppd;
+    };
+    CHECK(ordered(shipped));
+    // And it is a property of the nesting, not of these four numbers: any percentages at all.
+    CHECK(ordered(compose_discard_thresholds(DiscardPercentages{40.0, 95.0, 10.0, 99.0, 50.0})));
+    CHECK(ordered(compose_discard_thresholds(DiscardPercentages{100.0, 0.0, 100.0, 100.0, 0.0})));
+    CHECK(ordered(compose_discard_thresholds(DiscardPercentages{12.5, 100.0, 0.0, 50.0, 100.0})));
+}
+
+TEST_CASE("at the shipped thresholds a damaged CLP=1 tail goes before a fresh CLP=0 PDU") {
+    QFix f;
+    PortQueueConfig cfg;  // the shipped thresholds, deliberately untouched: this IS the claim
+    cfg.capacity_cells = 1000;
+    cfg.thresholds.efci = 1.0;  // marking off; this case is about discard alone
+    PortQueues q(cfg);
+    q.add_vc(1, ServiceCategory::Ubr);  // the filler
+    q.add_vc(2, ServiceCategory::Ubr);  // carries one long CLP=1 PDU
+    q.add_vc(3, ServiceCategory::Ubr);  // a fresh CLP=0 PDU, probed at 92 %
+    q.add_vc(4, ServiceCategory::Ubr);  // another, probed at 97.5 %
+
+    // Single-cell PDUs, which are never EPD-tested (finding A4), so the filler can reach any
+    // occupancy without the thresholds under test getting in its way.
+    const auto fill_to = [&](std::uint32_t n) {
+        while (q.used_cells() < n)
+            REQUIRE(q.enqueue(1, f.cell(0, 32, kPtUserDataLast), SimTime{}).outcome ==
+                    EnqueueOutcome::Queued);
+    };
+
+    // The CLP=1 PDU starts while the port is quiet, so it is mid-PDU from here on and its later
+    // cells are measured against CLP1PPD rather than CLP1EPD.
+    fill_to(700);
+    REQUIRE(q.enqueue(2, f.cell(0, 33, kPtUserData, Clp::Low), SimTime{}).outcome ==
+            EnqueueOutcome::Queued);
+
+    // 92 %: between the un-nested CLP0EPD of 0.90 and the un-nested CLP1PPD of 0.95, which is the
+    // inversion itself. Nested, both are below their own threshold and both cells are kept.
+    fill_to(920);
+    CHECK(q.enqueue(2, f.cell(0, 33, kPtUserData, Clp::Low), SimTime{}).outcome ==
+          EnqueueOutcome::Queued);
+    CHECK(q.enqueue(3, f.cell(0, 34, kPtUserData, Clp::High), SimTime{}).outcome ==
+          EnqueueOutcome::Queued);
+
+    // 97.5 %: above the nested CLP1PPD of 0.971 and below the nested CLP0EPD of 0.98. The damaged
+    // CLP=1 PDU's tail is dropped and the fresh CLP=0 PDU is still accepted, which is the ordering
+    // the nesting exists to guarantee.
+    fill_to(975);
+    CHECK(q.enqueue(2, f.cell(0, 33, kPtUserData, Clp::Low), SimTime{}).outcome ==
+          EnqueueOutcome::DroppedPpd);
+    CHECK(q.enqueue(4, f.cell(0, 35, kPtUserData, Clp::High), SimTime{}).outcome ==
+          EnqueueOutcome::Queued);
 }
 
 TEST_CASE("a CLP=1 cell is given up sooner than a CLP=0 cell") {

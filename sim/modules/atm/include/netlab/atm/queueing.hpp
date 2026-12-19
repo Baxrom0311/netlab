@@ -26,19 +26,80 @@ namespace netlab::atm {
 
 enum class ServiceScheme : std::uint8_t { RoundRobin = 0, WeightedRoundRobin = 1 };
 
-// Buffer-management thresholds, as fractions of the port's cell capacity. Early packet discard
-// drops a whole AAL5 PDU from its first cell; partial packet discard drops the remainder of a
-// PDU once one of its cells has already gone, keeping the cell that carries the AUU bit so the
-// receiver still sees a frame boundary. The reference keeps one threshold per CLP for each of
-// the two (atm.md fact F13).
-struct DiscardThresholds {
-    double clp0_epd = 0.90;
-    double clp1_epd = 0.80;
-    double clp0_ppd = 1.00;  // 1.0 = only a genuinely full buffer starts PPD
-    double clp1_ppd = 0.95;
-    // Occupancy above which a user cell leaving this port gets its EFCI bit set. 1.0 disables it.
-    double efci = 0.80;
+// The four CLP discard thresholds as the reference *declares* them: nested percentages, not four
+// independent percentages of the buffer. Only CLP0PPD is a percentage of the queue size. CLP1EPD
+// is a percentage of CLP0PPD; CLP0EPD is a percentage of the band between CLP1EPD and CLP0PPD,
+// measured up from CLP1EPD; CLP1PPD is a percentage of the band between CLP1EPD and CLP0EPD,
+// measured up from the same floor.
+//
+// Provenance (sim/CONTRACT.md): the arithmetic is the reference's own, from the attribute-reading
+// function `ams_tm_queue_config_create` -- `ams_tm_support.ex.c:1095-1098`, stored into the queue
+// configuration at `:1216-1219`. It is written here against our kernel, not copied.
+//
+// The nesting is not a unit curiosity. It is what *guarantees*, for any four percentages in
+// [0, 100],
+//
+//     CLP1EPD <= CLP1PPD <= CLP0EPD <= CLP0PPD
+//
+// -- a CLP=1 PDU is given up before a CLP=0 one, and inside each CLP the whole-PDU discard starts
+// before the mid-PDU one. Read instead as four independent fractions of the buffer, as this port
+// read them until finding A2 was closed, the shipped numbers invert the middle pair: a new CLP=0
+// PDU was given up at 90 % while a damaged CLP=1 PDU's tail was still accepted until 95 %.
+struct DiscardPercentages {
+    double clp0_ppd = 100.0;  // of the queue size; 100 = only a genuinely full buffer starts PPD
+    double clp1_epd = 80.0;   // of CLP0PPD
+    double clp0_epd = 90.0;   // of (CLP0PPD - CLP1EPD), up from CLP1EPD
+    double clp1_ppd = 95.0;   // of (CLP0EPD - CLP1EPD), up from CLP1EPD
+    double efci = 80.0;       // of the queue size; 100 disables marking
 };
+
+namespace detail {
+// The composition of `DiscardPercentages{}`, so the shipped fractions are *derived* from the
+// shipped percentages rather than written down beside them and left to drift.
+inline constexpr DiscardPercentages kDeclaredPct{};
+inline constexpr double kDefClp0Ppd = kDeclaredPct.clp0_ppd / 100.0;
+inline constexpr double kDefClp1Epd = (kDeclaredPct.clp1_epd / 100.0) * kDefClp0Ppd;
+inline constexpr double kDefClp0Epd =
+    (kDeclaredPct.clp0_epd / 100.0) * (kDefClp0Ppd - kDefClp1Epd) + kDefClp1Epd;
+inline constexpr double kDefClp1Ppd =
+    (kDeclaredPct.clp1_ppd / 100.0) * (kDefClp0Epd - kDefClp1Epd) + kDefClp1Epd;
+inline constexpr double kDefEfci = kDeclaredPct.efci / 100.0;
+}  // namespace detail
+
+// Buffer-management thresholds, as fractions of the port's cell capacity -- what the queue
+// actually compares against. Early packet discard drops a whole AAL5 PDU from its first cell;
+// partial packet discard drops the remainder of a PDU once one of its cells has already gone,
+// keeping the cell that carries the AUU bit so the receiver still sees a frame boundary. The
+// reference keeps one threshold per CLP for each of the two (atm.md fact F13).
+//
+// These are fractions of the WHOLE PORT and are compared at-or-above; the reference's are
+// absolute cell counts on the VC's own queue, compared strictly greater-than. That half of the
+// disagreement is open item 22 and is deliberately untouched here.
+struct DiscardThresholds {
+    double clp0_epd = detail::kDefClp0Epd;  // 0.98
+    double clp1_epd = detail::kDefClp1Epd;  // 0.80
+    double clp0_ppd = detail::kDefClp0Ppd;  // 1.00
+    double clp1_ppd = detail::kDefClp1Ppd;  // 0.971
+    // Occupancy above which a user cell leaving this port gets its EFCI bit set. 1.0 disables it.
+    double efci = detail::kDefEfci;  // 0.80
+};
+
+// Composes four declared percentages into the fractions the queue compares against, by the
+// reference's nesting. Finding A2.
+constexpr DiscardThresholds compose_discard_thresholds(const DiscardPercentages& p) {
+    DiscardThresholds t;
+    t.clp0_ppd = p.clp0_ppd / 100.0;
+    t.clp1_epd = (p.clp1_epd / 100.0) * t.clp0_ppd;
+    t.clp0_epd = (p.clp0_epd / 100.0) * (t.clp0_ppd - t.clp1_epd) + t.clp1_epd;
+    t.clp1_ppd = (p.clp1_ppd / 100.0) * (t.clp0_epd - t.clp1_epd) + t.clp1_epd;
+    t.efci = p.efci / 100.0;
+    return t;
+}
+
+// Two properties hold of what this port ships: `DiscardThresholds{}` is exactly
+// `compose_discard_thresholds(DiscardPercentages{})`, and the four are ordered as above. Both are
+// asserted in `test_queueing.cpp` rather than here, so that a regression in either shows up as a
+// named failing assertion instead of a compile error with no number in it.
 
 struct PortQueueConfig {
     std::uint32_t capacity_cells = 1000;
