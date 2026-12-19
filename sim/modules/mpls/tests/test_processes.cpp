@@ -461,7 +461,12 @@ TEST_CASE("an adjacency whose hellos stop is torn down when its hold time runs o
     CHECK(sc.ldp_of("R2")->adjacencies_torn_down == 1);
 }
 
-TEST_CASE("an LSP with a finite end time releases its label from the head end") {
+// Rewritten for finding M11. It used to stop at "A sent exactly one Label Release downstream and
+// B saw it", with nothing about what B then did -- which is the defect, asserted by omission: a
+// release relayed in by the LDP manager set the transition and sent nothing on, so tearing an
+// n-hop CR-LSP put ONE release on the wire instead of n-1 and every hop past the second kept its
+// label, its ILM entry and its reserved bandwidth for the rest of the run.
+TEST_CASE("an LSP with a finite end time releases its label hop by hop, to the egress", "[m11]") {
     Scenario sc;
     sc.add_router("A");
     sc.add_router("B");
@@ -499,12 +504,27 @@ TEST_CASE("an LSP with a finite end time releases its label from the head end") 
     CHECK(bls.ilm_entry(16) != nullptr);
 
     REQUIRE(sc.run(sec(100)).has_value());
-    // A sent exactly one Label Release downstream and B saw it.
+    // A sends one Label Release downstream and B sees it.
     CHECK(sc.ldp_of("A")->sent_count(LdpMessageType::MplsC_Ldp_Label_Release) == 1);
     CHECK(sc.ldp_of("B")->received_count(LdpMessageType::MplsC_Ldp_Label_Release) == 1);
     // B released its own label, which goes back onto the free list for reuse.
     CHECK(bls.freed_labels().size() == 1);
     CHECK(bls.freed_labels().front() == 16);
+
+    // And B passes one on, because the LSP is still up beyond it and it is not the egress
+    // (mpls/mpls_lsp_mgr.pr.c:370-399). Two releases on the wire for a three-node LSP, which is the
+    // n-1 the register's observable asks for; without the fix B sends 0 and C receives 0.
+    CHECK(sc.ldp_of("B")->sent_count(LdpMessageType::MplsC_Ldp_Label_Release) == 1);
+    CHECK(sc.ldp_of("C")->received_count(LdpMessageType::MplsC_Ldp_Label_Release) == 1);
+    // C is the egress LER, so the chain stops there: `if (lsp_node_type != MplsC_LDP_Egress_LER)`
+    // is the one guard on the further send.
+    CHECK(sc.ldp_of("C")->sent_count(LdpMessageType::MplsC_Ldp_Label_Release) == 0);
+
+    // The ILM entry itself stays, with an empty binding list: `label_free` releases the bindings
+    // and puts the label back on the free list but keeps the dense slot, which is this port's
+    // documented behaviour (`lib.hpp`, section 4.2) and not part of this finding.
+    REQUIRE(bls.ilm_entry(16) != nullptr);
+    CHECK(bls.ilm_entry(16)->nhlfes.empty());
 }
 
 // ---- the attribute interface against the C++ setup path (spec 18) ------------------------------

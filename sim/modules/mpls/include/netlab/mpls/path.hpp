@@ -200,11 +200,18 @@ private:
     std::map<std::string, std::int32_t, std::less<>> m_;
 };
 
-// `cspf_rc_constraint_conformance_check`: the single predicate applied at every hop, and it
-// takes exactly these three masks. An interface conforms when it carries none of the excluded
-// classes and at least one of the included ones; an empty include mask includes everything.
-// `ConstraintInfo::include_all` is configured but read by nothing, exactly as in the reference
-// model, whose exported predicate has no such parameter (spec 16.2, 26).
+// `cspf_rc_constraint_conformance_check`: the exported predicate, which takes exactly these three
+// masks. An interface conforms when it carries none of the excluded classes and at least one of
+// the included ones; an empty include mask includes everything. It is any-of only, because the
+// reference's exported one has no all-of parameter either (spec 16.2, 26).
+//
+// This is NOT where a CSPF constraint is applied, and the claim that used to stand here --
+// "`ConstraintInfo::include_all` is configured but read by nothing, exactly as in the reference
+// model" -- was wrong because of that. The reference's constrained-route edge check is a switch
+// over the constraint TYPE with separate `RC_Include_All` (`ospf/cspf_support.ex.c:469-487`,
+// `(supported & include) == include`) and `RC_Include_Any` (`:489-510`,
+// `(supported & include) != 0`) cases; `include_all` selects between them, and it is read in
+// `CspfGraph::admits` (finding M25).
 bool rc_constraint_conformance_check(std::uint32_t intf_rc, std::uint32_t include_rc, std::uint32_t exclude_rc);
 
 // ---- 6.3 which signalling protocol starts ----------------------------------------------------

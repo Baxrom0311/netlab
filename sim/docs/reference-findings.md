@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 70
+    open findings: 65
 
 ## Settled by a reading, and NOT a finding
 
@@ -3441,8 +3441,26 @@ should not spend it again.
 ### M4 — topology LDP allocates no local label and builds no ILM entry
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
-- **Reference:** `mpls_ldp_topo.pr.c:506`, `:568`, `:574`, `:584`, `:371`, `:374`
+- **Status:** open, VERIFIED -- reference side re-verified 2026-12-20, not fixed. **Blocked on test
+  harness:** nothing in `sim/modules/mpls/tests/` can drive a redistribution. `act_label_refresh`
+  runs off a process interrupt with code `ip::kCodeRedistribute` carrying an `ip_ext_route` ICI, and
+  `tests/mplsnet.hpp`'s `Scenario` builds no `ip` module at all, so no node of an MPLS test has a
+  FIB to announce from. Acceptance test 23 works around it by hand-building the answering node's
+  FTN entry. Closing M4 means giving `Scenario` a real `ip_dispatch` module -- the shape of
+  `sim/modules/eigrp/tests/eigrpnet.hpp` -- and M4, M5 and M20 should then be closed together: see
+  the sequencing note on M20.
+- **Reference:** `mpls/mpls_ldp_topo.pr.c:503`, `:561`, `:566`, `:571`, `:584`, `:306-376`.
+  Re-read 2026-12-20 and the claim holds exactly. `mpls_ldp_redist_dest_add`'s ordinary arm
+  (`:559-585`) calls `mpls_new_fec_allocate` (the FLM entry, `:503`), then
+  `mpls_new_label_allocate` (`:561`, whose documented side effect is the ILM entry), then
+  `mpls_label_to_fec_bind` (`:566`), then `mpls_ldp_nhlfes_for_next_hops_create` (`:584`). That last
+  function, per next hop (`:306-376`), allocates an NHLFE with `next_hop_address`,
+  `outgoing_interface`, `label_operation = Label_Operation_Swap`, `outgoing_label =
+  MPLSC_NULL_LABEL` until the mapping arrives, `lsp_dest_address` from the FEC, `lsp_status` true
+  and `ref_count` 0; inserts it into the label space; binds it into BOTH the ILM
+  (`mpls_nhlfe_to_label_bind`, `:369`) and the FLM (`mpls_nhlfe_to_fec_bind`, `:372`); and only
+  then sends or queues the Label Request (`:392-400`). Two guards precede the NHLFE: a next hop
+  whose route is local is skipped, and so is an interface on which LDP is disabled (`:265-305`).
 - **Ours:** `sim/modules/mpls/src/proc_lsp.cpp:521-576`
 - **What differs:** On an Add or Update redistribution the reference creates the FLM entry,
   allocates this node's own incoming label, binds label to FEC, creates ONE NHLFE PER EQUAL-COST
@@ -3457,13 +3475,26 @@ should not spend it again.
 
 - **Module:** mpls
 - **Status:** open, VERIFIED
-- **Reference:** `mpls_ldp_topo.pr.c:1276`, `:1317-1337`
+- **Reference:** `mpls/mpls_ldp_topo.pr.c:1269`, `:1318-1337`, `:1345`. Re-read 2026-12-20 and the
+  claim holds. `mpls_ldp_topo_label_request_packet_process` starts `reply_label` at
+  `MPLSC_NULL_LABEL`, looks the FEC up with `mpls_binding_from_fec_find`, and only when the binding
+  exists AND its NHLFE list is non-empty does it take `reply_label = binding_ptr->label` -- the
+  label allocated at redistribution time, which is finding M4. The `else` arm is a comment and no
+  code: a FEC is never created because a neighbour asked about one. The reply is sent
+  unconditionally afterwards (`:1345`), so an unknown FEC really is answered with 3 rather than with
+  a No-Route notification.
 - **Ours:** `sim/modules/mpls/src/proc_lsp.cpp:619-625`; `src/lib.cpp:232-241`; `src/proc_lsp.cpp:661`
 - **What differs:** In the reference `binding_ptr->label` is the label allocated at redistribution
   time (finding M4). Here the only FTN entry a topology FEC ever gets comes from
   `label_mapping_packet_process` through `bind_nhlfe_to_fec`, whose `label` parameter defaults to
   `MPLSC_Label_Invalid` (-1), so the reply label is -1. Since -1 is not `MPLSC_NULL_LABEL`, the
   upstream LSR installs a PUSH NHLFE with outgoing label -1.
+  **Our side re-read 2026-12-20 and confirmed:** `LabelSpace::bind_nhlfe_to_fec`'s `label`
+  parameter defaults to `MPLSC_Label_Invalid`, and when it creates the entry it writes that
+  straight into `LabelInfo::label`, which is what `label_request_packet_process` then replies with.
+  **This finding has no production change of its own: it is M4's observable**, because the only
+  reason the entry carries -1 is that nothing allocated a label at redistribution. Closing M4
+  closes it, and its test can only be falsified against M4's revert.
 - **Observable:** Every plain-LDP Label Mapping for a FEC that already has a lazily built entry
   carries -1 on the wire, and the upstream node then labels traffic for that prefix with -1. A FEC
   with no entry at all is correctly answered with 3.
@@ -3537,8 +3568,11 @@ should not spend it again.
 ### M10 — an admission-control failure sends the wrong error code and never asks the ingress to retry
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
-- **Reference:** `rsvp.pr.c:10488-10515`, `:11176`, `:4503-4532`, `:10928`
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `rsvp/rsvp.pr.c:10488-10515`, `:11174-11256`, `:4484-4540`, `:7611-7614`;
+  the two error-code values at `include/rsvp.h:265`, `:270`. **The file is under `rsvp/`, not
+  `mpls/`.** `:11176` and `:10928` were the old citations; the first is inside
+  `rsvp_retry_lsp_setup` and the second did not land on the reject counter, which is at `:10506-:10508`.
 - **Ours:** `sim/modules/mpls/src/proc_rsvp.cpp:815-829`
 - **What differs:** On a reservation failure the reference calls `rsvp_retry_lsp_setup`, which
   stamps `fail_time` and either handles the failure locally or SENDS A ResvTear UPSTREAM; sends
@@ -3550,12 +3584,45 @@ should not spend it again.
   head end, which switches over immediately; ours waits a whole retry timer. The wire error code
   is 1 instead of 7, and because `fail_time` is never set, `LSP.LSP Recovery Time (seconds)` is
   never produced after a bandwidth rejection.
+- **Closed 2026-12-20, VERIFIED.** Every reference claim re-read and all of them hold.
+  `RsvpC_Err_Admis_Cntrl_Fail` is 1 and `RsvpC_Err_LSP_Res_Not_Avail` is 7
+  (`include/rsvp.h:265`, `:270`). `rsvp_mpls_error_msg_send` sets `error_code = err_code`,
+  `node_address = nd_detected_err_addr` -- and the failure arm passes `my_ip_address`, the node
+  that DETECTED the error -- and `in_place_flag = 0` unconditionally (`:4527-4530`); for this error
+  code it also sets the outgoing hop object to the session's destination (`:4503-4506`) and runs
+  the route query on that address (`:4532-4533`). `rsvp_retry_lsp_setup` stamps
+  `lsp_attrs_ptr->fail_time = op_sim_time ()` (`:11192`) before branching on whether the LSP's
+  sender address is local (`:11200`): locally it calls `rsvp_handle_lsp_failure`, otherwise it
+  sends a ResvTear to the previous hop carrying the LSP identifier (`:11248-:11253`). At the head
+  end a ResvTear carrying an LSP identifier is itself the failure notification and calls
+  `rsvp_handle_lsp_failure` (`:7611-7614`), which is why the tear is observable there at all; the
+  `LSP.Traffic Reroute Time` sample alongside it (`:7598-7605`) belongs to M30 and was not taken
+  here.
+  - **One claim of this entry is wrong and is corrected.** It said ours sends the ResvError "to the
+    previous hop". It does not: `msg_send` discards its next-hop argument and resolves the link
+    from the interface index (`src/proc_rsvp.cpp`, `(void)next_hop;`), and the index passed was
+    already `out_iface`, the downstream one. So the message always left by the same interface a
+    route query on the session destination would choose. What named the previous hop was the hop
+    OBJECT and the error object's node address, not the direction of travel.
+  - **Falsified** by `[m10]` in `tests/test_rsvp_proc.cpp`, a 3-chain whose middle node has 5 Mbit/s
+    reservable downstream against a 6 Mbit/s LSP. Reverting only the behaviour in
+    `src/proc_rsvp.cpp` (the two diagnostic accessors are test scaffolding and were kept), eight
+    assertions fail: `error_code 1 == 7`; `in_place_flag true == false`; the error object's node
+    address `"10.2.0.65"` (A's) against `"10.1.0.66"` (B's own); the hop object `"10.2.0.66"`
+    against `"10.1.0.67"` (the session destination); `rt.failed false`; `rt.fail_time > 0` false;
+    `resv_tear_sent() 0 == 1`; and the head end's `switchover_log()` still empty. The run ends at
+    25 s, five seconds after the 20 s start time and well inside the 45 s retry timer, so nothing
+    timer-driven can account for the switchover.
 
 ### M11 — a Label Release is not propagated downstream
 
 - **Module:** mpls
-- **Status:** open, unverified
-- **Reference:** `mpls_lsp_mgr.pr.c:1370-1393`; `mpls_ldp_mgr.pr.c:1443-1450`
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `mpls/mpls_lsp_mgr.pr.c:370-399`; `mpls/mpls_ldp_mgr.pr.c:1438-1448`.
+  **The first citation was a thousand lines off** -- `:1370-1393` lands inside
+  `mpls_lsp_mgr_trace_print`, the trace-message switch, and has nothing to do with releases. The
+  release arm is the `MplsC_LDP_Mgr_Label_Release` case of the `estab` state's exit executive at
+  `:370`.
 - **Ours:** `sim/modules/mpls/src/proc_lsp.cpp:220-223`
 - **What differs:** On a Label Release at a node that is not the last operational one, the
   reference switches the session ICI to the downstream neighbour, frees its resources and sends a
@@ -3564,6 +3631,30 @@ should not spend it again.
 - **Observable:** Tearing an n-hop CR-LSP from the head end produces one Label Release on the wire
   instead of n-1; every hop past the second keeps its label, its ILM entry and its reserved TE
   bandwidth for the rest of the run.
+- **Closed 2026-12-20, VERIFIED.** Both halves re-read at the corrected citations and both hold.
+  The LDP manager, relaying a Label Release, sets `last_operational_node` from the LSP's own
+  `operational_status` -- true when the LSP is already dead beyond this node
+  (`mpls_ldp_mgr.pr.c:1442-1448`). The LSP manager's arm then branches on it
+  (`mpls_lsp_mgr.pr.c:374-399`): false means switch the session ICI to the downstream neighbour,
+  call `mpls_lsp_mgr_resources_free`, and send a FURTHER Label Release unless
+  `lsp_node_type == MplsC_LDP_Egress_LER`, leaving with LDP_RELEASE_TRUE; true means the downstream
+  node is down, so the manager is closed with LDP_INTERNAL_ERROR and nothing is sent.
+  - `LspInfo` gained `operational_status` and `LspManagerInfo` gained `last_operational_node`,
+    which this entry correctly said did not exist.
+  - **An existing test asserted this defect by omission and was rewritten.** "an LSP with a finite
+    end time releases its label from the head end" (`tests/test_processes.cpp`) stopped at "A sent
+    exactly one Label Release downstream and B saw it" and said nothing about what B then did. It
+    is now "...releases its label hop by hop, to the egress", tagged `[m11]`, and asserts the whole
+    chain.
+  - **Falsified** by that case. Reverting only `src/proc_lsp.cpp`, `src/proc_ldp.cpp`,
+    `include/netlab/mpls/ldp.hpp` and `include/netlab/mpls/processes.hpp`, two assertions fail:
+    `B sent_count(Label_Release) 0 == 1` and `C received_count(Label_Release) 0 == 1`. Two releases
+    on the wire for a three-node LSP, which is the n-1 this observable asks for, and the egress
+    sends none.
+  - One thing this does NOT do, recorded rather than left to be discovered: B's ILM slot for the
+    label it handed upstream survives the teardown with an empty binding list, because `label_free`
+    releases the bindings and returns the label but keeps the dense slot. That is this port's
+    documented behaviour (`lib.hpp` section 4.2) and is not part of this finding.
 
 ### M12 — every Resv message is 8 bytes short: the confirm address is never set
 
@@ -3709,8 +3800,12 @@ should not spend it again.
 ### M18 — the ERO is consumed hop-by-hop and the egress is decided by node name
 
 - **Module:** mpls
-- **Status:** open, unverified -- NARROWED 2026-12-18: the L-bit third of this entry is closed
-- **Reference:** `rsvp.pr.c:7950-7958`, `:9832-9849`, `:10195-10204`; L bit at `:4034`
+- **Status:** closed 2026-12-20, VERIFIED. The L-bit third closed 2026-12-18; the two remaining
+  thirds -- the scan and the egress test -- closed together, because the second is only ever
+  equivalent to ours while the first holds.
+- **Reference:** `rsvp/rsvp.pr.c:7950-7958`, `:9832-9849`, `:9809`, `:10195-10204`; L bit at
+  `:4034`. **The file is under `rsvp/`, not `mpls/`** -- there is no `mpls/rsvp.pr.c` in the
+  installation, and every MPLS entry citing `rsvp.pr.c` means the one under `rsvp/`.
 - **Ours:** `sim/modules/mpls/src/proc_rsvp.cpp`, the Resv and label paths
 - **What differs:** The reference never modifies the ERO: each node scans the whole list for an
   entry whose address is local and takes the one after it, and it answers with a label when the
@@ -3719,6 +3814,27 @@ should not spend it again.
 - **Observable:** The ERO on the wire is full length at every hop there and shrinks by one here,
   and an LSP whose configured route does not end at the session destination terminates at a
   different node in the two models.
+- **The scan and the egress test, closed 2026-12-20, VERIFIED.** Both reference claims re-read and
+  both hold. `local_dest_flag` is set at `:7954-7956` from
+  `rsvp_ucast_dest_addr_is_local (ip_module_data_ptr, packet_fields_ptr->session_ptr->dest_address)`
+  -- the session's destination, before the explicit route is touched at all. The next-hop scan at
+  `:9832-9849` walks the whole list and tests two things together, in this order: that the list has
+  an entry past the current index, and that the current entry's address is local; only then does it
+  read index + 1. Nothing is erased anywhere in the function. When the scan finds nothing,
+  `next_dest_address` keeps the `IPC_ADDR_INVALID` it was declared with at `:9809` and the routing
+  query on it fails, so an explicit route whose LAST entry names this node -- a route that stops
+  short of the session's destination -- dies here rather than making this node the egress.
+  - **One deliberate narrowing.** The reference matches an ERO entry on address alone, because
+    `RsvpT_Route_Hop` carries nothing else. Our `RouteHop` also carries a node name, and most
+    configured routes in this tree name a hop without giving it an address, so
+    `explicit_route_next_hop` accepts either. The two cannot disagree: a named hop that also has an
+    address carries this node's address exactly when it carries this node's name.
+  - **Falsified** by the two `[m18]` cases in `tests/test_rsvp_proc.cpp`. Reverting only
+    `src/proc_rsvp.cpp` and `include/netlab/mpls/processes.hpp`, five assertions fail: on a 4-chain
+    the explicit route held at B reads `2 == 3`; and on a route that names A, B, C for a session
+    destined to D, C reads `path_states().empty() == false`, `resv_sent() 1 == 0` and
+    `resv_states().empty() == false`, and the head end A reads `resv_states().empty() == false` --
+    that is, the misconfigured LSP came up one hop short of where it was asked to end.
 - **The L bit, closed 2026-12-18, VERIFIED:** the reference set LOOSE on every entry it built,
   strict configured hops included, and we wrote the configured hop type. The strict arm
   (`:3929-3945`) does not call CSPF -- it builds a one-element path vector holding the configured
@@ -3767,7 +3883,23 @@ should not spend it again.
 
 - **Module:** mpls
 - **Status:** open, VERIFIED
-- **Reference:** `mpls_ldp_topo.pr.c:1395`, `:1399-1402`, `:1337-1343`; `mpls_lib_support.ex.c:451-492`
+- **Reference:** `mpls/mpls_ldp_topo.pr.c:1397`, `:1400-1405`, `:1407-1412`;
+  `mpls/mpls_lib_support.ex.c:451-496`. Re-read 2026-12-20.
+  - The interface match holds exactly. `mpls_nhlfe_from_intf_fec_find` walks the FEC's NHLFE list,
+    breaks on the first whose `outgoing_interface` equals the given index, and -- this is the part
+    that matters -- sets the result back to `OPC_NIL` when the loop ran off the end (`:490-491`).
+    Its own comment says it exists so that LDP, not CR-LDP, can find the right NHLFE for a label
+    mapping that arrived on a particular interface.
+  - **The citation `:1337-1343` was misattributed and is corrected.** Those lines sit in the label
+    REQUEST handler and say that a FEC binding is not created because a neighbour asked about one,
+    which is finding M5's territory rather than this one. The evidence that the MAPPING handler
+    creates no NHLFE is that handler's own shape at `:1400-1405`: the outgoing label is assigned
+    inside an `if (nhlfe_ptr != OPC_NIL)` with no `else` anywhere in the function.
+  - **A reference defect found while reading, recorded so that nobody ports it.** At `:1407-1412`
+    the null-label arm assigns `nhlfe_ptr->label_operation` OUTSIDE the `nhlfe_ptr != OPC_NIL`
+    guard above it, so a mapping carrying the null label for a FEC with no NHLFE on the arrival
+    interface dereferences nil. Our port must keep its own guard: here the reference is the
+    authority on intent and not on code.
 - **Ours:** `sim/modules/mpls/src/proc_lsp.cpp:646-663`
 - **What differs:** The reference picks, among the FEC's NHLFEs, the one whose outgoing interface
   matches the adjacency, and returns nil if none does. Ours takes `nhlfes.back()` irrespective of
@@ -3778,12 +3910,19 @@ should not spend it again.
   downstream label in the NHLFE facing that neighbour; ours stores both in the last-added one, so
   one LSP carries the other's outgoing label. An unsolicited or late mapping for an unknown FEC
   silently materialises an FTN entry here.
+- **Sequencing, recorded 2026-12-20.** This must not be closed before M4. The lazy creation it
+  removes is the only thing that builds an NHLFE for a topology FEC in this tree today, because M4
+  -- the redistribution-time allocation the reference relies on -- is still open. Removing it on
+  its own would leave plain-LDP forwarding with no NHLFE anywhere, ever, which is further from the
+  reference than the defect is. M4, M5 and M20 are one unit of work.
 
 ### M21 — blockade state is created on the wrong condition, duplicated, and the ResvErr is not forwarded
 
 - **Module:** mpls
-- **Status:** open, unverified
-- **Reference:** `rsvp.pr.c:6546-6570`, `:6577-6641`, `:6692`
+- **Status:** closed 2026-12-20 for the forwarding half, VERIFIED; the blockade-creation
+  conditions are **implemented and NOT DEMONSTRABLE** -- see below.
+- **Reference:** `rsvp/rsvp.pr.c:6546-6552`, `:6566-6570`, `:6574-6583`, `:6624-6638`, `:6698`.
+  **The file is under `rsvp/`, not `mpls/`.**
 - **Ours:** `sim/modules/mpls/src/proc_rsvp.cpp:1024-1035`
 - **What differs:** The reference requires a matching path state, the admission-control error code
   AND that the node is not the destination -- the head end makes no blockade state, it gets an
@@ -3794,6 +3933,41 @@ should not spend it again.
 - **Observable:** `RSVP.Number of Blockade States` grows by one per received ResvErr, with
   duplicates accumulating for the whole blockade lifetime, and is produced at the head end too;
   the ResvErr stops at the first node instead of propagating.
+- **Reference side verified 2026-12-20, and two of this entry's claims corrected.**
+  - Correct as written: a matching path state is required, or the reference writes
+    `rsvp_log_msg_not_path_state_found` and stops (`:6546-6552`); the blockade branch needs
+    `RsvpC_Err_Admis_Cntrl_Fail` AND `local_dest_flag == OPC_FALSE` (`:6558`, `:6566`), so the
+    session's destination makes none; `rsvp_bstate_match_rerr_msg_update` finds OR creates and
+    refreshes the expiry with `refresh_timer * blockade_multiplier` (`:6568-6570`); and the ResvErr
+    is forwarded to each matching reservation state on an interface other than the incoming one
+    (`:6574-6583`, `:6624-6628`).
+  - **Wrong: "counting each as a Resv sent".** The reference counts each forwarded message as a
+    ResvErr: `rsvp_stats_sent_update (RsvpC_Resv_Error, 1.0)` at `:6638`.
+  - **Wrong: "writes no statistic".** It was true when this entry was written and is not now.
+    `act_process_err_con_msg` already ends in `write_blockade_state_count()`, added when M23 closed
+    on 2026-12-19, which is the same unconditional trailing write the reference does at `:6698`.
+  - Not reproduced, and recorded rather than guessed at: `rsvp_msg_rerr_rstate_consider` (`:6598`)
+    also skips a reservation state when the failure came from trying to INCREASE an existing
+    reservation -- code Admis_Cntrl_Fail, in_place bit on, and a blockade state whose spec exceeds
+    the state's flowspec. Nothing in this module raises that case, and a Tspec here carries no
+    separate blockade spec.
+- **The forwarding, closed 2026-12-20, VERIFIED.** Falsified by `[m21]` in
+  `tests/test_rsvp_proc.cpp`: a 4-chain whose second node has 5 Mbit/s reservable downstream
+  against a 6 Mbit/s LSP, so the ResvErr comes back to the third node, which holds a reservation
+  state on its other interface and is not the session's destination. Reverting only
+  `src/proc_rsvp.cpp`, two assertions fail: `C resv_err_sent() 0 == 1` and the fourth node's
+  `last_error_spec().has_value() == false` -- the error stopped at the first node past the failure.
+- **The three blockade-creation conditions are NOT DEMONSTRABLE in this module.** They are
+  implemented as the reference has them, and no test can show them, because the branch they guard
+  needs error code `RsvpC_Err_Admis_Cntrl_Fail` (1) on a RECEIVED ResvErr and since M10 closed on
+  2026-12-20 no site in this module produces that code -- the reservation-failure arm sends
+  `RsvpC_Err_LSP_Res_Not_Avail` (7), which is what the reference sends there, and there is no other
+  ResvErr producer and no way for a test to inject one. Reverting them alone breaks nothing. The
+  two gates that also guard the forwarding (the path state and the destination test) are shipped
+  because the forwarding must not run in cases the reference does not forward in; the
+  find-or-refresh is shipped in the same statement block. **This third is open as a test gap, not
+  as a behaviour gap**, and closing it needs a way to inject an arbitrary RSVP message into a node,
+  which this module's test harness does not have.
 
 ### M22 — a per-flow bandwidth limit is enforced that TE admission control does not have
 
@@ -3872,12 +4046,14 @@ should not spend it again.
   wildcard against the fixed-filter update path in the reference's path-expiry branch; and if Path
   refreshes stop, ours deletes the egress resv state while the reference keeps it until a tear.
 
-### M25 — five CSPF arithmetic differences, one permanent, one closed
+### M25 — five CSPF arithmetic differences, one permanent, four closed
 
+- **Status:** closed 2026-12-20, VERIFIED, **except the random pick, which WILL NOT BE CLOSED**.
+  The hop-count constraint closed 2026-12-18; the whole-path delay filter, the second pass on the
+  delay graph and the Include-All semantics closed 2026-12-20, all three in one change to
+  `src/cspf.cpp` because they share the relaxation. No longer latent: M1 closed on 2026-12-18, so
+  CSPF is called and these were live differences rather than unreachable ones.
 - **Module:** mpls
-- **Status:** open for four, **one WILL NOT BE CLOSED**, VERIFIED for the code. No longer latent:
-  M1 closed on 2026-12-18, so CSPF is now called and these are live differences rather than
-  unreachable ones.
 
   **The random path selection will not be reproduced.** `cspf_support.ex.c:355` picks among
   candidate paths with `floor (op_dist_uniform (n - 1) + 0.5)` -- a biased draw giving the end
@@ -3903,6 +4079,35 @@ should not spend it again.
 - **Observable:** Each is a live path-selection difference now that M1 is closed. **The random pick
   is also a determinism hazard**, against `CONTRACT.md`, which is why it is the accepted deviation
   above.
+- **The three remaining differences, closed 2026-12-20, VERIFIED.** All three reference claims were
+  re-read and all three hold.
+  - *Whole-path delay filter.* `cspf_constraint_conformance_check`, the per-edge `consider` proc,
+    has `case CspfC_Resource_Type_Delay: { break; }` at `ospf/cspf_support.ex.c:533-536` -- an
+    empty case, so the per-edge test is deliberately a no-op. The bound is applied by
+    `cspf_delay_constraint_conformance_check` (`:558-632`), which walks the candidate path's edges,
+    accumulates `link_delay` and fails the path when the running total passes the bound
+    (`:615-627`). Ours pruned inside the relaxation on the running delay instead.
+  - *Second pass on the delay graph.* `cspf_rte_compute` weights the graph by `CspfC_Metric_Cost`
+    (`:231`), filters the paths through the whole-path check (`:255-270`), and when the candidate
+    list is empty re-weights the SAME graph by `CspfC_Metric_Delay` (`:281`, `:306`) and filters
+    again (`:322-345`). Ours had one pass.
+  - *Include-All.* The edge check is a switch over the constraint TYPE with two distinct include
+    cases: `RC_Include_All` at `:469-487` requires `(supported & include) == include` and
+    `RC_Include_Any` at `:489-510` requires `(supported & include) != 0`. `include_all` selects
+    between them. The old claim that it is read by nothing was right about the exported MPLS
+    predicate and wrong about this edge check, which is where the constraint is applied.
+  - **Falsified** by `[m25]` in `tests/test_attributes.cpp`, each half on its own. Reverting only
+    `src/cspf.cpp` + `cspf.hpp`: the delay test reads `{"E","D"} == {"C","D"}` and
+    `last_cost() 6.0 == Approx(0.04)` -- the old rule returned the *cheapest branch within the
+    bound* where the reference returns the *lowest-delay* branch, and they differ only when two or
+    more branches satisfy the bound, which is why the pre-existing "a delay bound rules the slow
+    branch out" section passes either way. The Include-All test reads `{"B","D"} == {"C","D"}`
+    three times and `compute(...).empty() == false` once. Six assertions in all.
+  - The comment at `tests/test_attributes.cpp:141-146` asserted this entry's own wrong claim --
+    "`ConstraintInfo::include_all` is configured and read by nothing" -- and was rewritten rather
+    than left to contradict the new case. `path.hpp:201`'s wording is corrected in the same way:
+    the exported three-mask predicate is unchanged and is still Any-only, as the reference's
+    exported one is.
 - **The hop-count constraint, closed 2026-12-18, VERIFIED:** we enforced one and the reference
   enforces none. `CspfC_Resource_Type_Hop_Count` is declared at `include/cspf_defs.h:43` and used
   nowhere: neither switch over `resource_type` has a case for it -- not the per-link admission test

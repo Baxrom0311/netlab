@@ -1374,3 +1374,242 @@ TEST_CASE("configured routes are tried in priority order, not configuration orde
     CHECK(ero[0].node_name == "B");
     CHECK(ero[1].node_name == "C");
 }
+
+// ---- finding M18: the explicit route is read, never consumed ----------------------------------
+// Two separate rules, both in `rsvp_process_path_msg`:
+//
+//  * the next hop is found by scanning the WHOLE explicit route for an entry that names this node
+//    and is not the last one, and taking the entry AFTER it (rsvp/rsvp.pr.c:9832-9849). The list is
+//    not modified, so the object on the wire is full length at every hop. Ours erased the front
+//    entry when its NAME matched, so the route shrank by one per hop;
+//  * whether the Path has arrived is `rsvp_ucast_dest_addr_is_local (ip_module_data_ptr,
+//    session_ptr->dest_address)` (:7954-7956), computed before the route is looked at at all. Ours
+//    treated an empty route as the egress condition, which is only the same test while each hop
+//    erases itself.
+TEST_CASE("the explicit route is full length at every hop of the LSP", "[rsvp][m18]") {
+    Chain c(4);  // A -> B -> C -> D; the ingress skips its own hop, so the object is B, C, D
+    REQUIRE(c.sc.run(sec(25)).has_value());
+
+    // Every node that holds state for the session holds the same three entries, in the same order.
+    // Without the fix B reads 2, C reads 1 and D reads 0 -- D's being empty was the old egress
+    // condition.
+    for (const char* name : {"B", "C", "D"}) {
+        INFO("at " << name);
+        Rsvp* p = c.sc.rsvp_of(name);
+        REQUIRE(p != nullptr);
+        REQUIRE(p->path_states().size() == 1);
+        const auto& er = p->path_states().front().explicit_route;
+        REQUIRE(er.hops.size() == 3);
+        CHECK(er.hops[0].node_name == "B");
+        CHECK(er.hops[1].node_name == "C");
+        CHECK(er.hops[2].node_name == "D");
+    }
+
+    // The LSP still comes up, so reading the route instead of eating it did not change where the
+    // Path goes: D is the egress because the session's destination is D's own address.
+    Rsvp* ap = c.sc.rsvp_of("A");
+    REQUIRE(ap != nullptr);
+    CHECK(ap->resv_states().size() == 1);
+    Rsvp* dp = c.sc.rsvp_of("D");
+    REQUIRE(dp != nullptr);
+    CHECK(dp->resv_states().size() == 1);
+    CHECK(dp->path_sent() == 0);  // the egress forwards nothing onward
+}
+
+TEST_CASE("an explicit route that stops short of the session destination establishes nothing",
+          "[rsvp][m18]") {
+    // A -> B -> C -> D, but the configured route names only A, B and C while the session's
+    // destination is D. The explicit route is therefore B, C, and C is its last entry.
+    //
+    // The reference finds no entry after C's own, leaves `next_dest_address` at IPC_ADDR_INVALID
+    // (:9809), and the routing query on that address fails: the Path dies at C. Ours erased C and
+    // read the resulting empty route as "I am the egress", so C answered with a label and an LSP
+    // that was configured wrong came up anyway, one hop short of where it was asked to end.
+    Scenario sc;
+    for (const char* n : {"A", "B", "C", "D"}) sc.add_router(n);
+    sc.connect("A", 1, "B", 0);
+    sc.connect("B", 1, "C", 0);
+    sc.connect("C", 1, "D", 0);
+
+    PathObject lsp;
+    lsp.lsp_name = "L1";
+    lsp.attrs.lsp_name = "L1";
+    lsp.attrs.lsp_type = MplsC_Lsp_Type_Dyn_Elsp;
+    lsp.attrs.start_time = 20.0;
+    lsp.attrs.end_time = -1.0;
+    lsp.attrs.weight = 1.0;
+    lsp.attrs.retry_timer = 45.0;
+    lsp.attrs.max_attempts = 0;
+    lsp.attrs.dest_address = Scenario::addr_of("D", 0);  // the session ends at D
+    lsp.attrs.source_address = Scenario::addr_of("A", 1);
+    lsp.hops.resize(3);  // but the route stops at C
+    const char* route[3] = {"A", "B", "C"};
+    for (std::size_t i = 0; i < 3; ++i) {
+        lsp.hops[i].node_name = route[i];
+        lsp.hops[i].hop_ip_address = Scenario::addr_of(route[i], i == 0 ? 1 : 0);
+    }
+    lsp.binding.bound_ifaces = {0};
+    lsp.binding.bound_fecs = {fec_info_create(-1, -1, std::nullopt, std::nullopt, -1, -1, -1)};
+    (void)sc.add_lsp(lsp);
+    sc.configure([&](Router& rt) {
+        rt.setup.lsp_signaling_protocol = MPLSC_LSP_SIGNALING_PROTOCOL_RSVP;
+        rt.setup.rsvp_refresh_interval = 30.0;
+        rt.setup.rsvp_lifetime_multiplier = 3.0;
+        rt.setup.rsvp_jitter = false;
+        rt.data->gateway = true;
+    });
+    sc.publish();
+    // Before the first refresh tick, so nothing can be explained by a re-send.
+    REQUIRE(sc.run(sec(25)).has_value());
+
+    // B routed the Path onward normally: C is the entry after B's own.
+    Rsvp* bp = sc.rsvp_of("B");
+    REQUIRE(bp != nullptr);
+    CHECK(bp->path_states().size() == 1);
+    CHECK(bp->path_sent() == 1);
+
+    // C is the last entry of the route and is not the destination, so it keeps nothing, forwards
+    // nothing and answers nothing. Without the fix C holds one path state, sends one Resv and one
+    // reservation state, and D is never reached either way.
+    Rsvp* cp = sc.rsvp_of("C");
+    REQUIRE(cp != nullptr);
+    CHECK(cp->path_states().empty());
+    CHECK(cp->path_sent() == 0);
+    CHECK(cp->resv_sent() == 0);
+    CHECK(cp->resv_states().empty());
+
+    // So no reservation ever reaches the head end: the LSP does not come up.
+    Rsvp* ap = sc.rsvp_of("A");
+    REQUIRE(ap != nullptr);
+    CHECK(ap->resv_states().empty());
+
+    // D, the node the session actually names, was never signalled by either model.
+    Rsvp* dp = sc.rsvp_of("D");
+    REQUIRE(dp != nullptr);
+    CHECK(dp->path_states().empty());
+}
+
+// ---- finding M10: a reservation failure at a transit LSR -------------------------------------
+// The reference's failure arm (rsvp/rsvp.pr.c:10488-10515) calls `rsvp_retry_lsp_setup`, sends
+// `rsvp_mpls_error_msg_send (packet_fields_ptr, my_ip_address, RsvpC_Err_LSP_Res_Not_Avail)` and
+// writes the reject counter. We had only the counter and a ResvErr whose error object differed in
+// every field: code 1 instead of 7 (include/rsvp.h:265, :270), in_place_flag set instead of clear
+// (:4530), the previous hop named as the detecting node instead of this one (:4529), and the hop
+// object left as the address the Resv came from instead of the session's destination (:4503-4506).
+// Nothing stamped `fail_time` and nothing asked the ingress to retry.
+TEST_CASE("a transit LSR that cannot reserve sends error 7 and tears the reservation upstream",
+          "[rsvp][m10]") {
+    Chain c(3, 6e6);  // A -> B -> C, one 6 Mbit/s LSP
+    // 7.5 Mbit/s everywhere, except B's downstream interface, where 5 Mbit/s cannot hold the LSP.
+    // The Resv travels C -> B -> A and each node reserves on the interface it arrived by, so B is
+    // the first node to be asked and the only one to refuse.
+    c.sc.configure([](Router& rt) {
+        for (std::int32_t i : {0, 1}) {
+            TeIfaceInfo te;
+            te.link_bandwidth = 10e6;
+            te.max_reservable = rsvp_max_reservable_bw_get("75%", 10e6, &te.max_reservable_pct);
+            te.rsvp_enabled = true;
+            te.mpls_enabled = true;
+            if (rt.name == "B" && i == 1) te.max_reservable = 5e6;
+            rt.data->te.configure(i, te);
+        }
+    });
+    REQUIRE(c.sc.run(sec(25)).has_value());
+
+    Rsvp* a = c.sc.rsvp_of("A");
+    Rsvp* b = c.sc.rsvp_of("B");
+    Rsvp* cc = c.sc.rsvp_of("C");
+    REQUIRE(a != nullptr);
+    REQUIRE(b != nullptr);
+    REQUIRE(cc != nullptr);
+
+    // B refused once and said so once.
+    CHECK(b->rejected_resv() == 1);
+    CHECK(b->resv_err_sent() == 1);
+
+    // The ResvErr goes downstream, towards the session's destination, so C is what reads it. The
+    // interface was already the downstream one, because `msg_send` resolves the link from the
+    // interface index and ignores its next-hop argument -- so this entry's claim that ours sent
+    // the message "to the previous hop" was wrong. What was wrong is the four fields below.
+    REQUIRE(cc->last_error_spec().has_value());
+    const rsvp::ErrorSpec& e = *cc->last_error_spec();
+    CHECK(static_cast<int>(e.error_code) == 7);                      // was 1
+    CHECK(e.in_place_flag == false);                                 // was true
+    CHECK(e.node_address.to_string() == Scenario::addr_of("B", 0).to_string());  // was A's address
+    CHECK(cc->last_error_hop().to_string() == Scenario::addr_of("C", 0).to_string());
+
+    // `fail_time` is stamped at B, which is what gives LSP.LSP Recovery Time a baseline. Without
+    // it the runtime record reports no failure at all.
+    const LspRuntime& rt = c.sc.router("B").data->lsp_rt(c.lsp_objid);
+    CHECK(rt.failed);
+    CHECK(rt.fail_time > SimTime{});
+
+    // And B tore the reservation upstream, so the head end hears at once instead of waiting out
+    // its 45 s retry timer -- the run stops at 25 s, five seconds after the 20 s start time, so a
+    // timer-driven retry cannot be what moved anything here.
+    CHECK(b->resv_tear_sent() == 1);
+    CHECK_FALSE(a->switchover_log().empty());
+
+    // Nothing came up: no reservation state survives anywhere on the LSP.
+    CHECK(a->resv_states().empty());
+    CHECK(b->resv_states().empty());
+}
+
+// ---- finding M21: a ResvErr is forwarded, and the destination makes no blockade state ---------
+// `rsvp_process_resv_error_msg` (rsvp/rsvp.pr.c:6540-6700) gates its work on three things, not on
+// the error code alone: a matching path state must exist (:6546-6552), the node must not be the
+// session's destination (:6566, :6574), and the blockade state is found-or-refreshed rather than
+// appended (:6568-6570). Past those gates it forwards the ResvErr to every matching reservation
+// state whose interface is not the one the message arrived on (:6577-6638). Ours tested the error
+// code, pushed a blockade state unconditionally and forwarded nothing.
+TEST_CASE("a ResvErr is passed on to the reservation states on this node's other interfaces",
+          "[rsvp][m21]") {
+    Chain c(4, 6e6);  // A -> B -> C -> D
+    // B cannot hold the LSP on its downstream interface, so B is the node that refuses. The Resv
+    // travels D -> C -> B -> A, so C has already reserved on its own interface 1 by the time B's
+    // ResvErr comes back to it on interface 0.
+    c.sc.configure([](Router& rt) {
+        for (std::int32_t i : {0, 1}) {
+            TeIfaceInfo te;
+            te.link_bandwidth = 10e6;
+            te.max_reservable = rsvp_max_reservable_bw_get("75%", 10e6, &te.max_reservable_pct);
+            te.rsvp_enabled = true;
+            te.mpls_enabled = true;
+            if (rt.name == "B" && i == 1) te.max_reservable = 5e6;
+            rt.data->te.configure(i, te);
+        }
+    });
+    REQUIRE(c.sc.run(sec(25)).has_value());
+
+    Rsvp* b = c.sc.rsvp_of("B");
+    Rsvp* cc = c.sc.rsvp_of("C");
+    Rsvp* d = c.sc.rsvp_of("D");
+    REQUIRE(b != nullptr);
+    REQUIRE(cc != nullptr);
+    REQUIRE(d != nullptr);
+
+    // B refused and sent one ResvErr downstream, to C.
+    CHECK(b->rejected_resv() == 1);
+    CHECK(b->resv_err_sent() == 1);
+    REQUIRE(cc->last_error_spec().has_value());
+
+    // C is not the session's destination and holds a reservation state on interface 1, which is
+    // not the interface the message arrived on, so it passes the error on. Without the fix C
+    // sends nothing and the ResvErr stops dead at the first node past the failure.
+    CHECK(cc->resv_err_sent() == 1);
+
+    // D therefore sees it, with the error object unchanged.
+    REQUIRE(d->last_error_spec().has_value());
+    CHECK(static_cast<int>(d->last_error_spec()->error_code) == 7);
+    CHECK(d->last_error_spec()->node_address.to_string() == Scenario::addr_of("B", 0).to_string());
+
+    // D IS the session's destination, so it makes no blockade state and forwards nothing further.
+    CHECK(d->blockade_states().empty());
+    CHECK(d->resv_err_sent() == 0);
+
+    // No node makes a blockade state here: that branch wants error code 1, and the LSP failure arm
+    // sends 7 (finding M10). See the register entry -- the blockade conditions themselves are not
+    // demonstrable in this module for exactly that reason.
+    CHECK(cc->blockade_states().empty());
+    CHECK(b->blockade_states().empty());
+}
