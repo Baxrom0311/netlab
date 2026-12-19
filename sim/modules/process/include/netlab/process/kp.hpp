@@ -507,6 +507,11 @@ KpResult<std::vector<ProHandle>> op_pro_registry_discover(
 // fast_normal(mean,variance). Others -> InvalidArgument.
 KpResult<rng::Distribution> op_dist_load(std::string_view name, double a = 0, double b = 0);
 KpResult<rng::Distribution> op_dist_load_from_string(std::string_view spec);  // "exponential (1.0)"
+// `oms_dist_scaled_load_from_string` (oms_dist_support.ex.c:253-378): the traffic-scaling load.
+// It multiplies the FIRST argument by the factor and reloads the distribution; the second
+// argument is scaled only for `uniform` and `uniform_int`. It does NOT scale the outcome, and for
+// every two-argument form other than those two the two are different things -- finding N5.
+KpResult<rng::Distribution> op_dist_scaled_load_from_string(std::string_view spec, double factor);
 KpResult<double> op_dist_outcome(const rng::Distribution& d);  // drawn from the process stream
 KpResult<double> op_dist_uniform(double limit);      // [0, limit)
 KpResult<double> op_dist_exponential(double mean);

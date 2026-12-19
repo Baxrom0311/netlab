@@ -321,8 +321,9 @@ const std::vector<KpCoverageRow> kRows = {
     {"pro", "op_pro_registry_attr_get", A, false, 0, "our addition (OPNET uses oms_pr_attr_get)"},
     {"pro", "op_pro_registry_discover", A, false, 0, "our addition (OPNET uses oms_pr_process_discover); ordered by handle"},
     // dist
-    {"dist", "op_dist_load", P, true, 45, "OPNET names/argument order; chi_square, extreme, laplace, logistic, power, rayleigh, scripted missing"},
+    {"dist", "op_dist_load", P, true, 45, "OPNET names/argument order; chi_square, extreme, laplace, logistic, power, rayleigh, scripted missing (N9); an unknown name falls back to constant(arg0) (N7)"},
     {"dist", "op_dist_load_from_string", I, false, 0, "our addition: parses \"name (a, b)\""},
+    {"dist", "op_dist_scaled_load_from_string", I, false, 0, "our name (OPNET: oms_dist_scaled_load_from_string); scales arg0, and arg1 for uniform/uniform_int (N5)"},
     {"dist", "op_dist_outcome", I, true, 51, "per-process stream"},
     {"dist", "op_dist_uniform", I, true, 218, ""},
     {"dist", "op_dist_exponential", I, true, 3, ""},

@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 84
+    open findings: 82
 
 ## Settled by a reading, and NOT a finding
 
@@ -2508,67 +2508,77 @@ should not spend it again.
 ### N2 — the Box-Muller angle constant is a truncated two pi in the reference
 
 - **Module:** rng
-- **Status:** open, unverified -- sets the achievable agreement bar
-- **Reference:** `oms_dist_support.ex.c:1148`
+- **Status:** open, PLAUSIBLE -- the constant is read and confirmed; its SCOPE was corrected on
+  2026-12-20 and the inference that is left is stated below. **Do not adopt the constant in
+  `rng::normal`:** see the decision.
+- **Reference:** `oms_dist_support.ex.c:1148`, inside `oms_dist_normal_box_mueller_outcome`
+  (`:1125-1153`); its only two callers in the whole library are `gna_ace_support.ex.c:2532` and
+  `oms_bkg_util.ex.c:452`
 - **Ours:** `sim/modules/rng/src/distributions.cpp:19`
 - **What differs:** `cos (6.2831852 * u2)` against our `cos(2 * pi * u2)`. Absolute difference
-  1.072e-7, relative 1.7e-8.
-- **Observable:** Every normal -- and so every lognormal, and the gamma sampler that calls normal
-  -- differs from the reference in about the eighth significant digit even with an identical
-  uniform stream. **Bit-exact agreement with the reference on any normal-derived number is
-  unattainable; the achievable bar is about 1e-7 relative.** That is a fact for `CONTRACT.md`, not
-  only a defect.
+  1.072e-7, relative 1.7e-8. Verified by reading `:1148` on 2026-12-20.
+- **Observable:** Any value drawn through `oms_dist_normal_box_mueller_outcome` differs from a
+  2-pi Box-Muller in about the eighth significant digit even with an identical uniform stream.
+- **Scope, corrected 2026-12-20.** The entry said "every normal -- and so every lognormal, and the
+  gamma sampler that calls normal", and concluded that "bit-exact agreement with the reference on
+  any normal-derived number is unattainable" and that this was "a fact for `CONTRACT.md`". That
+  does not follow, and the grep that settles it is one line:
+  `grep -rn oms_dist_normal_box_mueller_outcome std/` returns the definition, the header
+  declaration, and **two call sites** -- ACE support and the background-utilisation lognormal path
+  that settled N1. An ordinary `normal (mean, variance)` attribute does not reach it. It is loaded
+  with `op_dist_load` and drawn with `op_dist_outcome`, which is the **kernel's** normal PDF, and
+  the kernel is not in `std/` (`std/include/` holds no PDF implementation; `op_dist_outcome`
+  appears in 14 files, all of them callers). The reference's angle constant on the path that
+  matters is therefore **unknown**, not known to be truncated.
+- **The decision, 2026-12-20: do not change `rng::normal`.** Ours is the `op_dist_load("normal")`
+  path, so copying a constant out of a helper the reference does **not** use for that path would
+  make us less faithful on the common path on the strength of a constant nobody has read. It would
+  also move every normal-, lognormal- and gamma-derived figure in the repository in the eighth
+  digit and invalidate the pinned vector in
+  `sim/modules/rng/tests/test_distributions.cpp` (`normal(r, 0.0, 1.0) == 0.39495542945190132`)
+  for no measured gain. What WOULD close this entry: reading the angle constant out of the
+  kernel's normal PDF in the installed binary, or an oracle run of the reference comparing a
+  normal stream against both constants.
 
 ### N3 — the two Box-Muller uniforms come from different half-open intervals and a different draw count
 
 - **Module:** rng
-- **Status:** open, unverified
-- **Reference:** `oms_dist_support.ex.c:1142-1143`
+- **Status:** open, VERIFIED -- `:1142-1143` was read on 2026-12-20. One claim in it was wrong and
+  is corrected below. **The decision is to keep our behaviour;** see the decision.
+- **Reference:** `oms_dist_support.ex.c:1142-1143`, in the same
+  `oms_dist_normal_box_mueller_outcome` that N2 is about -- so the same two call sites, and the
+  same correction: this is NOT the path an ordinary `normal (mean, variance)` attribute takes.
 - **Ours:** `sim/modules/rng/src/distributions.cpp:17-18`
 - **What differs:** The reference rejects an exact zero on BOTH uniforms with a `while` loop, so
-  each lands in (0,1] and the draw count per normal is variable. Ours draws `uniform_open()` then
-  `uniform01()` -- fixed at two draws, with `u1` shifted up one ulp and `u2` able to be exactly 0.
-  The ORDER agrees (radius then angle) and the sacrificed-sine choice agrees.
+  the draw count per normal is variable. Ours draws `uniform_open()` then `uniform01()` -- fixed
+  at two draws, with `u1` shifted up one ulp and `u2` able to be exactly 0. The ORDER agrees
+  (radius then angle) and the sacrificed-sine choice agrees.
+- **Corrected 2026-12-20:** the entry said each uniform "lands in (0,1]". That is the reference's
+  own code comment ("two uniformly distributed variates in ]0, 1]"), not its behaviour. The draw
+  is `op_dist_uniform (1.0)`, a half-open [0, limit) KP, so rejecting an exact zero leaves
+  **(0,1)**, not (0,1]. Ours is the one with a closed upper end, because `uniform_open()` is
+  (0,1]. The difference is one ulp at each end and is not the finding.
 - **Observable:** No practical difference in the variate, but a long run's stream position cannot
   be aligned with the reference's by counting draws. Our fixed count is the determinism property
   `rng.md` deliberately chose.
-
-### N4 — the positive-outcome loop kills the run in the reference and returns a bad value here
-
-- **Module:** rng
-- **Status:** open, unverified
-- **Reference:** `oms_dist_support.ex.c:735-750`, `:767-782`, `:44-45`, `:716-717`, `:1280-1333`
-- **Ours:** `sim/modules/apps/src/dist.cpp:98-126`
-- **What differs:** On exhaustion the reference writes a Results-category log entry and calls
-  `op_sim_end`; ours emits a warning and returns the last INVALID outcome, which then flows into a
-  schedule time or a packet size. The reference also has an off-by-one: a valid outcome drawn on
-  the 1024th try still terminates the run, because the `num_tries == max_count` test follows the
-  loop.
-- **Observable:** A distribution that almost never yields a positive value ends the reference run
-  at the first exhaustion; here it keeps running with a negative size or time. And a distribution
-  whose 1024th draw is the first positive one aborts there and succeeds here.
-
-### N5 — traffic scaling multiplies the outcome here and the first argument in the reference
-
-- **Module:** rng
-- **Status:** open, unverified
-- **Reference:** `oms_dist_support.ex.c:339-358`; call sites `gna_email_mgr.pr.c:185-186`, `gna_video_calling_mgr.pr.c:828`, `gna_database_mgr.pr.c:774`, `gna_rlogin_mgr.pr.c:660`
-- **Ours:** `sim/modules/apps/src/dist.cpp:77-82`; `sim/modules/apps/src/http.cpp:251-252`; `sim/modules/apps/src/media.cpp:545-546`
-- **What differs:** The reference scales arg0 and reloads the distribution, special-casing
-  `uniform`/`uniform_int` to scale arg1 too. For constant, exponential, poisson, pareto and gamma
-  that is identical to scaling the outcome. It parts for every other two-argument form:
-  `normal(mean, variance)` scales the mean and leaves the variance, so the sd is unscaled;
-  `triangular(min, max)` scales only `min`; `weibull(shape, scale)` scales the SHAPE, changing the
-  distribution's form.
-- **Observable:** Scaling factor 2 with `normal(1, 0.25)`: the reference draws N(mean 0.5, sd 0.5)
-  and we draw N(mean 0.5, sd 0.25) -- same mean, half the spread, so burstiness and every queueing
-  figure downstream differ. With `weibull(2, 1)` the reference's mean RISES while we halve every
-  outcome.
+- **It IS demonstrable, and that is why it stays rejected rather than unprovable.** `Rng::from_state`
+  is public and xoshiro256** from the state {1,2,3,4} emits 11520 then **exactly 0** -- pinned by
+  "xoshiro256** known answers from raw state {1,2,3,4}" in `test_generator.cpp`. So `u2` can be
+  forced to 0.0, where our `cos(0) = 1` takes the maximum-|z| branch and the reference would
+  redraw. The frequency of that is 2^-53 (about 1.1e-16) per normal: a run drawing 10^10 normals
+  has about a 10^-6 chance of ever reaching it.
+- **The decision, 2026-12-20: keep the fixed two draws.** Adopting the rejection loop would buy an
+  outcome difference of probability 2^-53 and cost the fixed-draw-count property that `rng.md`
+  names, and it would shift `u1` by one ulp on EVERY normal in the repository (`uniform_open()`
+  returns `(k+1)*2^-53` where a zero-rejecting `uniform01()` would return `k*2^-53`), moving every
+  normal-derived figure for no measurable gain. Reconsider only together with N2, and only once
+  the kernel's own normal PDF has actually been read.
 
 ### N6 — one distribution handle is shared by every caller asking for the same parameters
 
 - **Module:** rng
-- **Status:** open, PLAUSIBLE -- the stream consequence is kernel-dependent
+- **Status:** open, PLAUSIBLE -- the handle sharing was re-read and confirmed on 2026-12-20; the
+  stream consequence is still kernel-dependent, and the decision below is to keep our streams
 - **Reference:** `oms_dist_support.ex.c:510-548`, `:543`, `:844-870`
 - **Ours:** `sim/modules/process/src/kp.cpp:1636-1692`, `:1717-1722`, `:1735`
 - **What differs:** `known_dist_handle_mapping` is process-global: a second `oms_dist_load` with
@@ -2583,44 +2593,121 @@ should not spend it again.
   construction. The largest structural difference in how stochastic traffic is generated, and
   exactly the property `rng.md` chose. The kernel is not in `std/`, so the stream half cannot be
   confirmed.
+- **Sharpened 2026-12-20.** The sharing itself is not in doubt: `known_dist_handle_mapping` is a
+  file-static `PrgT_Mapping_Handle` (`:67`) created on the first load (`:510-522`) and keyed on
+  the triple (interned name, arg0, arg1) through `oms_dist_mapping_kov` /
+  `oms_dist_mapping_lessthan`; a matching load increments `num_references` and returns the SAME
+  handle (`:530-548`), and `oms_dist_destroy` removes it only at zero (`:844-866`, 7 callers in
+  the library). So the scope of the sharing is the whole **simulation process** -- every module of
+  every node in it -- not a node or a module.
+- **Why this cannot be closed by reading.** The shared object is the `OmsT_Dist_Handle`; whether
+  two users of it also share a draw sequence depends on where the kernel keeps the generator
+  state, and `std/` contains no PDF implementation (`std/include/` has none, and `op_dist_outcome`
+  appears only in caller files). **The decision is to keep per-process streams:** they are what
+  makes results bit-identical across thread counts and partitionings, which `CONTRACT.md` makes
+  binding, and the reference's alternative -- if that is what it is -- is explicitly a
+  partition-dependent one. Adopting it would trade the contract for a conjecture. What WOULD
+  settle it: running the installed reference with two identically configured nodes and checking
+  whether their interarrival sequences interleave or repeat.
 
 ### N7 — an unloadable distribution string is fatal there and silently absent here
 
 - **Module:** rng
-- **Status:** open, unverified
-- **Reference:** `oms_dist_support.ex.c:239-246`, `:600-612`, `:215-222`
-- **Ours:** `sim/modules/apps/src/dist.cpp:51-56`
-- **What differs:** A nil handle ends the run with a named message. An unknown NAME instead falls
-  back to `constant(arg0)` with a message and the run continues. A literal placeholder like "mean"
-  is rejected and fatal. Ours sets `DistSymbol::Absent`, which callers read as "this attribute has
-  no distribution".
-- **Observable:** A typo aborts the reference run; here it silently disables the traffic source
-  and the run completes with zero load. `gauss(0,1)` becomes `constant(0)` there and absent here.
+- **Status:** open, VERIFIED -- all three cited sites were read on 2026-12-20. **Half of this
+  entry was closed that day** (the `constant (arg0)` fallback); what remains is the fatal half,
+  narrowed below, and it needs a change to `DistAttr`'s API first.
+- **Reference:** `oms_dist_support.ex.c:239-246`, `:600-612`, `:215-222`; the placeholder
+  rejection lists are `:325-333` (scaled form, which adds `success_prob`) and `:212-219`
+- **Ours:** `sim/modules/apps/src/dist.cpp:56-70`
+- **What differs:** three behaviours were in this entry, and one of them is now closed.
+  1. **An unknown NAME falls back to `constant (arg0)`** with an `op_sim_message`, and the run
+     continues (`:584-612`). **CLOSED 2026-12-20** in `op_dist_load`; `gauss (7, 1)` now loads as
+     `constant (7)` and says so, where it used to come back absent and silently produce no
+     traffic. The test is "an unknown distribution name becomes constant(arg0) and the run goes
+     on" in `sim/modules/apps/tests/test_dist.cpp`.
+  2. **A nil handle ends the run** with a named message (`:236-246`, `:366-376`). **NOT closed.**
+  3. **A bare name with no parentheses** decomposes to that name with both arguments zero
+     (`:140-230`), so `NONE` is `constant (0)` there and a parse failure here. **NOT closed**, and
+     entangled with 2.
+- **Observable:** for what is left -- a typo in a distribution argument -- `exponential (mean)`,
+  the literal placeholder the attribute's own text offers -- aborts the reference run; here it
+  silently disables the traffic source and the run completes with zero load and no error.
+- **What 2 needs before it can be fixed, found by trying it on 2026-12-20.** `DistAttr::load` is
+  used in **two roles** in this tree and only one of them may end the run. Besides real
+  distribution attributes, it is used to PROBE whether a plain-double attribute was written as a
+  distribution instead -- the server's `Overhead` (`clsvr.cpp:288-290`) reads the double first and
+  overrides it only `if (d.present())`. Making every failed load fatal ended the run in **16
+  otherwise-sound cases** of `netlab_apps_tests` (voice and video CLOSE packets, HTTP pipelining,
+  email receive groups, `Server Performance.Load`, TPAL selection weight, and the server
+  service-time cases). Accepting a bare name to fix 3 instead turned `Overhead`'s own numeric
+  string into `constant (0)`, which is the defect the regression test "the server Overhead
+  survives values below the sixth decimal" exists to catch. **So 2 and 3 are blocked on splitting
+  `DistAttr::load` into a strict form for a distribution attribute and a probing form for a
+  double attribute, and auditing all 36 call sites into one or the other.** That is a change to
+  the apps module's API, not to `rng`, and it should be sized as such.
+- **Do not retry 2 without doing that split first.** It was attempted and withdrawn on
+  2026-12-20; the withdrawal is the evidence that the entry is about the API and not about the
+  message.
 
 ### N8 — the reference's own Erlang moment helpers contradict its own argument names
 
 - **Module:** rng
-- **Status:** open, PLAUSIBLE
+- **Status:** open, VERIFIED -- both helpers and the attribute string were read on 2026-12-20 and
+  the contradiction is exactly as described. It still cannot be SETTLED from `std/`; what is left
+  is stated below.
 - **Reference:** `base/dist_source.pr.m:9` says `erlang (scale, shape)`; `oms_dist_support.ex.c:919-922` and `:989-995` only hold if arg0 is the shape and arg1 the MEAN
 - **Ours:** `sim/modules/process/src/kp.cpp:1662-1664`
 - **What differs:** Two readings of the same pair live in the reference. We follow the attribute
   names: `erlang(0.5, 4)` is shape 4, scale 0.5, mean 2. Under `oms_dist_mean_compute` the same
   string is shape 0.5, mean 4. `weibull`'s helpers DO match its attribute names and match ours, so
   this looks like a genuine reference defect rather than a misread convention.
+- **The arithmetic, checked 2026-12-20.** `oms_dist_mean_compute` returns `arg1` for erlang
+  (`:919-922`) and `oms_dist_variance_compute` returns `arg1 * arg1 / arg0` (`:989-995`). For
+  Erlang with shape k and scale theta the moments are k*theta and k*theta^2, and
+  `(k*theta)^2 / k == k*theta^2` holds **only** when arg0 = k and arg1 = k*theta, i.e. arg0 is the
+  shape and arg1 the mean -- the opposite of the attribute string on both arguments. The same two
+  helpers' weibull branches use arg0 as the shape and arg1 as the scale
+  (`mean = (arg1/arg0) * Gamma(1/arg0)`, which is `scale * Gamma(1 + 1/shape)`), matching
+  `weibull (shape, scale)`. So the inconsistency is erlang's alone.
 - **Observable:** A factor of k or 1/k on every Erlang draw, depending on which reading the
-  kernel's pdf implements. No model in `std/` calls the helper for erlang, so the contradiction is
-  latent there and cannot be settled from `std/`.
+  kernel's pdf implements.
+- **How latent it is, measured 2026-12-20.** `oms_dist_mean_compute` has exactly **one** caller in
+  the whole standard model library -- `servers/server_calibrate.pr.c:474`, on that model's
+  `access_dist` -- and `oms_dist_variance_compute` has **none** outside its own header
+  declaration. No model code in `std/` names `"erlang"` at all: the only two occurrences of the
+  string are these two helper branches. The contradiction is therefore unreachable in the shipped
+  models except through that one calibrate path, and which reading the kernel's pdf implements
+  cannot be read from `std/`. What WOULD settle it: drawing a known-seed `erlang` stream from the
+  installed reference and comparing its mean against k*theta under both readings.
 
 ### N9 — four more OPNET distributions are missing, and `scripted` is not random at all
 
 - **Module:** rng
-- **Status:** open, unverified
+- **Status:** open, VERIFIED -- the whole census was re-counted from the reference on 2026-12-20.
+  **The count in this entry was wrong and is corrected below**; the substance stands.
 - **Reference:** `base/dist_source.pr.m:9`; `oms_dist_support.ex.c:420-484`, `:663-681`, `:588-598`, `:1172-1187`, `:1190-1245`
-- **Ours:** `sim/modules/rng/src/pdf_spec.cpp:39-43`; `sim/docs/cli.md:239-240`
-- **What differs:** The census is eleven missing, not the seven `cli.md` names.
-  `scripted(filename)` reads a csv or gdf into a table and plays it back cyclically -- `outcome =
-  file[idx]; idx = (idx+1) % n` -- consuming NO draw from the generator. `oms_pareto` and
-  `smoothed pareto` are also registered.
+- **Ours:** `sim/modules/rng/src/pdf_spec.cpp:39-43`; `sim/docs/cli.md:239-250`
+- **What differs:** `scripted(filename)` reads a csv or gdf into a table and plays it back
+  cyclically -- `outcome = file[idx]; idx = (idx+1) % n` (`:663-681`) -- consuming NO draw from the
+  generator. `oms_pareto` and `smoothed pareto` are also registered by name in `oms_dist_load`
+  (`:588-598`).
+- **The census, corrected 2026-12-20.** The entry said "eleven missing, not the seven `cli.md`
+  names". Both numbers were describing different tables and neither was eleven. Counted from
+  `strings base/dist_source.pr.m`, the attribute enumerates **23** names: bernoulli, binomial,
+  chi_square, constant, erlang, exponential, extreme, fast_normal, gamma, geometric, laplace,
+  logistic, lognormal, normal, pareto, poisson, power function, rayleigh, scripted, triangular,
+  uniform, uniform_int, weibull. `netlab::rng`'s own table (`pdf_spec.cpp:39-43`) has 15 plus
+  `discrete`, so **8** of those 23 are missing from it -- chi_square, extreme, fast_normal,
+  laplace, logistic, power function, rayleigh, scripted -- and with the two custom names that is
+  **10**, not 11. `cli.md`'s "seven" is right for a different table: the KP `op_dist_load` does
+  accept `fast_normal`, aliasing it to `normal`, so only 7 of the 23 are unreachable through the
+  KP. There is no eleventh name: `oms_dist_smoothed_pareto_first_outcome` (`:1190-1245`) is
+  defined but registered under no name, so it is unreachable in the reference too.
+- **One more thing worth knowing.** `oms_dist_load`'s built-in list is not hard-coded: it comes
+  from `prg_tfile_name_list_get (PrgC_Tfile_Type_Pdf_Sim)` (`:521-523`), i.e. the PDF files present
+  in the installation. `std/` contains no `.pdf` file at all, so the 23-name attribute enumeration
+  is the authority for what the shipped set is, and a census taken from the C alone would miss
+  that the set is installation-dependent.
 - **Observable:** A scenario whose attribute is `scripted(sizes.csv)` cannot be loaded here at
   all; there it replays the file in order and perturbs no other draw. The two pareto variants are
   reachable only by name and no model uses them.

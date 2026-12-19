@@ -522,8 +522,16 @@ void PhaseCli::send_request_packet() {
                                                                   ? packets_per_response_.positive().value_or(1)
                                                                   : 1));
     (void)kp::op_pk_nfd_set_int32(*pk, "packets per response", resp_packets);
-    (void)kp::op_pk_nfd_set_dbl(*pk, "response packet bytes",
-                                std::ceil(response_size_.present() ? response_size_.positive().value_or(1) : 1));
+    // A phase with no response has no response packet size, and must not draw one. The reference
+    // never reaches that draw: the response size is drawn in `gna_phase_cli_pk_create`
+    // (gna_phase_cli.pr.c:1268-1269), once per response packet actually created, and a phase whose
+    // `pk_per_resp_dist_str` is "constant (0)" creates none (:2091-2101, the same no-response test
+    // as the line above). Drawing it here unconditionally also meant calling the positive-outcome
+    // loop on a distribution that can only ever yield zero, which since finding N4 ends the run.
+    (void)kp::op_pk_nfd_set_dbl(
+        *pk, "response packet bytes",
+        resp_packets == 0 ? 0.0
+                          : std::ceil(response_size_.present() ? response_size_.positive().value_or(1) : 1));
     (void)kp::op_pk_nfd_set_dbl(*pk, "request processing time",
                                 processing_time_.present() ? processing_time_.nonnegative().value_or(0) : 0);
     (void)kp::op_pk_nfd_set_dbl(*pk, "interpacket time",

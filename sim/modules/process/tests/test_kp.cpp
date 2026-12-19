@@ -95,11 +95,98 @@ TEST_CASE("op_dist_load maps OPNET names and argument order onto rng distributio
     CHECK(c.mean() == Approx(1024.0));
     auto x = *op_dist_load_from_string("  Exponential(0.25)  ");
     CHECK(x.mean() == Approx(0.25));
-    CHECK(!op_dist_load("chi_square", 1, 0));
+    // REWRITTEN 2026-12-20, finding N7: these two asserted our own divergence. An unrecognised
+    // NAME is not an error in the reference -- `oms_dist_load` falls back to `constant (arg0)`,
+    // says so with `op_sim_message`, and the run continues (oms_dist_support.ex.c:584-612) -- and
+    // a bare name with no parentheses decomposes to that name with both arguments zero
+    // (:140-230), so it becomes `constant (0)` rather than a parse failure.
+    {
+        auto chi = op_dist_load("chi_square", 1, 0);
+        REQUIRE(chi);
+        CHECK(chi->spec().name == "constant");
+        CHECK(chi->spec().params == std::vector<double>{1.0});
+    }
+    // A string with no parentheses at all is still a parse failure here. The reference would
+    // decompose it to that name with both arguments zero and reach the constant fallback, so
+    // "NONE" is `constant (0)` there; matching that turned out to need `DistAttr::load` split
+    // into its two roles first, and is left in the N7 entry.
     CHECK(!op_dist_load_from_string("NONE"));
+    // `unset` is the one name the fallback does not absorb: the reference tests for it before
+    // loading and yields a nil handle, which its callers make fatal (:176-181, :236-246).
+    CHECK(!op_dist_load("unset", 1, 0));
+    CHECK(!op_dist_load_from_string("unset (1)"));
+    // A non-numeric argument still fails, which is how the reference's literal placeholders
+    // (`mean`, `variance`, `shape`, ...) are refused (:325-333).
     CHECK(!op_dist_load_from_string("exponential (abc)"));
+    CHECK(!op_dist_load_from_string("exponential (mean)"));
+    CHECK(!op_dist_load_from_string("normal (mean, variance)"));
     CHECK(!op_dist_load("normal", 0, -1));
     CHECK(!op_dist_load("uniform", 5, 1));
+}
+
+TEST_CASE("op_dist_scaled_load_from_string scales the first argument, not the outcome") {
+    // Finding N5. `oms_dist_scaled_load_from_string` (oms_dist_support.ex.c:336-358) multiplies
+    // arg0 by the factor and reloads; arg1 is multiplied only for `uniform` and `uniform_int`.
+    // Every call site passes 1/scaling_factor on an interarrival attribute, so the factor below
+    // is 0.5, i.e. twice the traffic.
+    //
+    // Where arg0 is a pure scale the reference's result and "multiply the outcome" coincide, and
+    // these are the forms that made the old implementation look right:
+    CHECK(op_dist_scaled_load_from_string("exponential (4)", 0.5)->spec().params ==
+          std::vector<double>{2.0});
+    CHECK(op_dist_scaled_load_from_string("constant (8)", 0.5)->spec().params == std::vector<double>{4.0});
+    CHECK(op_dist_scaled_load_from_string("poisson (6)", 0.5)->spec().params == std::vector<double>{3.0});
+    // gamma and erlang take (scale, shape): arg0 is the scale, so scaling it scales the outcome.
+    CHECK(op_dist_scaled_load_from_string("gamma (4, 3)", 0.5)->spec().params == std::vector<double>{3.0, 2.0});
+    CHECK(op_dist_scaled_load_from_string("erlang (4, 3)", 0.5)->spec().params == std::vector<double>{3.0, 2.0});
+    // pareto takes (location, shape): the location is the scale of the outcome.
+    CHECK(op_dist_scaled_load_from_string("pareto (4, 3)", 0.5)->spec().params == std::vector<double>{3.0, 2.0});
+    // uniform and uniform_int are the special case: BOTH arguments are scaled.
+    CHECK(op_dist_scaled_load_from_string("uniform (10, 100)", 0.5)->spec().params ==
+          std::vector<double>{5.0, 50.0});
+    CHECK(op_dist_scaled_load_from_string("uniform_int (10, 100)", 0.5)->spec().params ==
+          std::vector<double>{5.0, 50.0});
+
+    // ... and these are the forms where the two part, which is the finding.
+    // normal (mean, variance): the mean is halved, the variance is NOT, so the sd stays 0.5.
+    // Multiplying the outcome would have halved the sd to 0.25 as well.
+    {
+        auto d = *op_dist_scaled_load_from_string("normal (1, 0.25)", 0.5);
+        CHECK(d.spec().params == std::vector<double>{0.5, 0.5});
+        CHECK(d.mean() == Approx(0.5));
+        CHECK(d.variance() == Approx(0.25));
+    }
+    // lognormal (mean, variance) of the OUTCOME: the same, after N1's conversion.
+    {
+        auto d = *op_dist_scaled_load_from_string("lognormal (1, 1)", 0.5);
+        CHECK(d.mean() == Approx(0.5));
+        CHECK(d.variance() == Approx(1.0));  // not 0.25: the variance argument is not scaled
+    }
+    // triangular (min, max): only min is scaled, so the mode and the width both move.
+    CHECK(op_dist_scaled_load_from_string("triangular (2, 10)", 0.5)->spec().params ==
+          std::vector<double>{1.0, 5.5, 10.0});
+    // weibull (shape, scale): the SHAPE is scaled, which changes the form of the distribution.
+    // weibull(2, 1) has mean tgamma(1.5) = 0.8862; the reference's scaled load makes it
+    // weibull(1, 1), whose mean is 1 -- the mean RISES. Multiplying the outcome gave 0.4431.
+    {
+        auto d = *op_dist_scaled_load_from_string("weibull (2, 1)", 0.5);
+        CHECK(d.spec().params == std::vector<double>{1.0, 1.0});
+        CHECK(d.mean() == Approx(1.0));
+    }
+    // binomial (num_samples, success_prob): n is scaled, p is not.
+    CHECK(op_dist_scaled_load_from_string("binomial (10, 0.5)", 0.5)->spec().params ==
+          std::vector<double>{5.0, 0.5});
+
+    // A factor of exactly 1 is the identity on every argument, so an unscaled scenario loads
+    // bit-identically to the unscaled path.
+    for (const char* s : {"normal (1, 0.25)", "weibull (2, 1)", "triangular (2, 10)", "uniform (10, 100)",
+                          "exponential (4)"}) {
+        INFO(s);
+        CHECK(op_dist_scaled_load_from_string(s, 1.0)->spec().params == op_dist_load_from_string(s)->spec().params);
+    }
+    CHECK(!op_dist_scaled_load_from_string("NONE", 0.5));
+    CHECK(!op_dist_scaled_load_from_string("unset (1)", 0.5));
+    CHECK(!op_dist_scaled_load_from_string("exponential (mean)", 0.5));
 }
 
 TEST_CASE("op_prg lists, memory and string utilities") {

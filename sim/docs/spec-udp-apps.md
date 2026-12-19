@@ -912,7 +912,19 @@ accumulating normalised selection weights until the sum reaches the draw. `[F: t
 Distribution helpers: `tpal_dist_positive_outcome` redraws until the outcome is > 0 (up to the
 simulation attribute `Distribution Outcome Loop Limit`, default 1024, then aborts with a log);
 `tpal_dist_nonnegative_outcome` requires >= 0. Scaled loading (`oms_dist_scaled_load_from_string(str,
-1/scaling_factor)`) multiplies interarrival outcomes by `1/scaling_factor`. `[F: tpal_app_support.ex.c; gna_ftp_mgr.pr.c]`
+1/scaling_factor)`) multiplies the distribution's FIRST ARGUMENT by `1/scaling_factor` and reloads
+it; the second argument is multiplied only for `uniform` and `uniform_int`.
+`[F: tpal_app_support.ex.c; gna_ftp_mgr.pr.c; oms_dist_support.ex.c:336-358]`
+`[corrected 2026-12-20, finding N5: this said it "multiplies interarrival outcomes by
+1/scaling_factor", and the implementation did exactly that. The two are the same thing only where
+arg0 is a pure scale -- constant, exponential, poisson, gamma(scale,shape), erlang(scale,shape),
+pareto(location,shape) -- and for the two uniform forms, whose second argument the reference scales
+as well. They part for every other two-argument form: normal(mean,variance) and
+lognormal(mean,variance) scale the mean and leave the variance, so the spread does not scale;
+triangular(min,max) scales only min; weibull(shape,scale) scales the SHAPE, so with a factor of 0.5
+weibull(2,1)'s mean RISES from 0.8862 to 1 where multiplying the outcome halved it to 0.4431;
+binomial(num_samples,success_prob) scales n only. Another instance of this project's own records
+carrying the error, after N1's cli.md.]`
 
 Traffic scaling: simulation attributes `Traffic Scaling Mode` (0 = All Traffic, 1 = Background Traffic
 only) and `Traffic Scaling Factor` (double, default 1.0). Only mode All Traffic affects applications.
