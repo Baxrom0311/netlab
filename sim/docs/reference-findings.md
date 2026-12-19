@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 145
+    open findings: 143
 
 ## Settled by a reading, and NOT a finding
 
@@ -1818,9 +1818,12 @@ should not spend it again.
 ### U1 — op_stat_valid means "this statistic is being probed" there and "the handle parses" here
 
 - **Module:** results
-- **Status:** open, VERIFIED -- the reference side was read on 2026-12-19. **The design decision
-  this was blocked on was taken by the owner on 2026-12-19**; what is left is implementation. See
-  "The decision" below, and "What this needs before it can be fixed" for the question as it was put.
+- **Status:** closed 2026-12-19, VERIFIED on both sides; the decision below was taken by the
+  owner the same day and the mechanism it describes is implemented. `Network::statistic_collected`
+  (`sim/modules/process/src/network.cpp`) is what `stat_reg` and `stat_obj_reg` now consult, and a
+  statistic this run does not collect gets the nil handle rather than an error -- which is what the
+  reference hands back. Additive by default, so nothing that was collected before went quiet; see
+  "What shipped, and what did not" below for the two parts that did not survive measurement.
 - **The decision, 2026-12-19.** Both answers were the additive one.
   1. **The scenario's statistic selection stays additive by default.** A statistic a scenario does
      not name is still collected, so every existing validation case and module test keeps working
@@ -1835,14 +1838,30 @@ should not spend it again.
      widening `Disabled`. One fewer concept, but it changes what an already-written scenario file
      means and forces a pass over the run dialog's statistic table
      (`sim/ui/app/run/src/run_dialog.cpp:52-66`).
-- **Two prerequisites, to be fixed BEFORE the semantics change.** Both were found by the call-site
-  census and both are unreachable only because `op_stat_valid` is unconditionally true today.
-  `sim/modules/mpls/src/proc_lsp.cpp:172-175` clears `rt.establishing` INSIDE the
-  `op_stat_valid(h->setup_time)` guard, so a node not collecting `MPLS.LSP Setup Time` would leave
-  an LSP `establishing` for ever and re-measure on every later establishment.
-  `sim/modules/framerelay/src/fr_switch.cpp:202-208` returns before updating
-  `congestion_written_` and `last_congestion_`. The sibling `proc_mpls_mgr.cpp:251-254` already has
-  the right shape, with the state cleared outside the guard; that is what both should look like.
+- **What shipped, and what did not.** The mechanism shipped and is demonstrated: with the switch on
+  a statistic the selection does not name gets the nil handle, the model skips the work behind it,
+  and it is absent from the results; reverting only the two `return Stathandle{}` lines fails **6
+  assertions** across the two new cases in `sim/modules/process/tests/test_kp.cpp`, including
+  `work_done == 0` -- the model doing work it should have skipped. Object statistics are gated on
+  the OBJECT, which is the owner `write_results` prints.
+  - The scenario-file surface shipped too -- `StatMode::NotCollected` and
+    `Scenario::statistics_exhaustive`, both appended so a file written before them reads unchanged,
+    and `netmodel/src/instantiate.cpp` now refuses to read the new state as a *request*, which
+    testing `!= Disabled` alone would have done. But **no `.nlm` scenario reaches a
+    `process::Network`**: measured 2026-12-19, `sim/modules/netmodel/` includes
+    `netlab/process/module.hpp` nowhere, and `validate/src/runner.cpp` is the only file in the tree
+    that holds both -- on separate code paths. So the file field has no consumer at the layer where
+    `op_stat_valid` lives, and wiring one is the remaining step. The switch is set programmatically.
+  - **The framerelay prerequisite was withdrawn.** `fr_switch.cpp:149` already sets
+    `congestion_written_ = true` at registration whichever handle came back, and
+    `last_congestion_` is read nowhere else (the `state_vars` list at `:82-91` is a declaration, not
+    a digest), so moving the edge-detection update outside the guard changes nothing observable.
+    Withdrawn rather than shipped, for the reason finding E1's patch was withdrawn.
+  - **The MPLS prerequisite was not the defect.** Clearing `rt.establishing` outside the guard in
+    `proc_lsp.cpp` is the right shape and is in, but it cannot fire for an LSP whose flag was ever
+    set: `establishing` is set only at `proc_rsvp.cpp:423`, and `proc_lsp.cpp`'s site needs an
+    `LspStatHandles` that only RSVP creates while running on the LDP manager's path. Measuring that
+    exposed a **statistic-independent** defect, recorded as M39 and fixed with this change.
 - **What the mechanism buys, from our own tree.** `EigrpAs::stat_collected`
   (`sim/modules/eigrp/src/processes.cpp:949-953`) reads
   `as_->collect_table_size && op_stat_valid(as_->table_size)`. It is the only place in this
@@ -2650,6 +2669,36 @@ should not spend it again.
   map is absent, else the mapped value; ours returns 0 unconditionally.
 - **Observable:** The timestamp inside the notification log line. The drop-class helper has no
   caller in our `src/`, so it has no observable today.
+### M39 — an established RSVP-TE LSP is never taken out of the "establishing" state
+
+- **Module:** mpls
+- **Status:** closed 2026-12-19, VERIFIED on our side by measurement; found while implementing
+  U1/K5, and statistic-independent, which is why it is its own entry rather than a note under them
+- **Reference:** `mpls/mpls_lsp_mgr.pr.c:1746-1789` (the `estab` state's enter executives, which
+  the reference leaves by transition rather than by clearing a flag), `:1751-1758` (the
+  `transition != LDP_DEFAULT_TRANSITION` guard around the path-info write)
+- **Ours:** `sim/modules/mpls/src/proc_rsvp.cpp:423` sets `rt.establishing`; `:418` reads it;
+  `:925-927` is the only site that could clear it for an RSVP-TE LSP and did not;
+  `sim/modules/mpls/src/proc_lsp.cpp:172-181` is the other write site;
+  `sim/modules/mpls/src/proc_mpls_mgr.cpp:251-254` consumes `fail_time`
+- **What differs:** `establishing` is this port's own bookkeeping -- the reference carries the same
+  fact as an FSM state (`mpls_lsp_mgr.pr.c`, the `estab` state), which it leaves by construction.
+  Here the flag was set on every setup attempt and cleared only in `proc_lsp.cpp`, inside the
+  `op_stat_valid(h->setup_time)` guard. That site needs an `LspStatHandles`, which only the RSVP
+  process creates (`proc_rsvp.cpp:421`), while the site itself runs on the LDP manager's path -- so
+  for an LSP whose flag had been set, nothing ever cleared it.
+- **Observable:** `proc_rsvp.cpp:418` clears `fail_time` and `failed` only `if (!rt.establishing)`,
+  so on an LSP that has come up once the reset never runs and a stale failure is carried into every
+  later setup attempt; `proc_mpls_mgr.cpp:251-254` writes `LSP.Recovery Time (seconds)` from exactly
+  that `fail_time`. Measured on the three-node RSVP-TE chain: after the LSP comes up,
+  `lsp_rt_find(lsp)->establishing` was **true**. Reverting only the clear fails **2 assertions**,
+  `CHECK_FALSE(rt->establishing)` as `!true` in both sections of
+  `test_rsvp_proc.cpp` -- the statistic collected and the statistic suppressed -- which is what
+  shows the defect does not depend on whether the setup time is collected.
+- **Fix:** `rt.establishing = false;` after the write at `proc_rsvp.cpp:925`, outside the guard,
+  because it is protocol state. `proc_lsp.cpp` was given the same shape; only the RSVP site carries
+  a demonstrated claim.
+
 ### K1 — ICI formats declare a per-attribute default value; ours initialises every attribute to zero
 
 - **Module:** process
@@ -2805,8 +2854,8 @@ should not spend it again.
 ### K5 — op_stat_valid must be false for a statistic the user is not collecting
 
 - **Module:** process
-- **Status:** open, VERIFIED -- the same defect as U1, from the KP side; BLOCKED on the same design
-  decision, which U1 states in full
+- **Status:** closed 2026-12-19, VERIFIED -- the same defect as U1, from the KP side, fixed by
+  the same change; what shipped and what was withdrawn is written out once, under U1
 - **DECIDED 2026-12-19 by the owner**, together with U1: the selection stays additive with the
   reference's exhaustive behaviour behind a scenario switch, and "not collected" becomes a third
   state rather than a widened `Disabled`. The design, the rejected alternatives and the two

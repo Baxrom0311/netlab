@@ -548,8 +548,13 @@ Result<Instance> instantiate(const model::Model& m, const ProcessRegistry& proce
     for (const auto& link : m.links)
         if (auto r = build_link(c, link); !r) return std::unexpected(r.error());
     if (sc)
-        for (const auto& sel : sc->statistics)
+        for (const auto& sel : sc->statistics) {
+            // `NotCollected` is the third state (U1/K5): not collected at all. It must NOT reach
+            // `request_vectors` -- it is a stronger refusal than `Disabled`, not a weaker one, and
+            // testing `!= Disabled` alone would have turned the strongest state into a request.
+            if (sel.mode == model::StatMode::NotCollected) continue;
             if (sel.enabled && sel.mode != model::StatMode::Disabled) inst.network->request_vectors(sel.scope, sel.name);
+        }
     return inst;
 }
 

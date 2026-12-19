@@ -55,15 +55,18 @@ const char* mode_name(model::StatMode m) {
         case model::StatMode::Sampled: return "sampled";
         case model::StatMode::Bucketed: return "bucketed";
         case model::StatMode::Disabled: return "disabled";
+        case model::StatMode::NotCollected: return "not collected";
     }
     return "normal";
 }
 
-// The four modes in the format's own order, so the combo's index IS the enumerator and nothing
-// has to map between them.
-constexpr std::array<model::StatMode, 4> kModes{model::StatMode::Normal, model::StatMode::Sampled,
-                                                model::StatMode::Bucketed,
-                                                model::StatMode::Disabled};
+// The modes in the format's own order, so the combo's index IS the enumerator and nothing has to
+// map between them. `NotCollected` (findings U1/K5) is the strongest of the five: `disabled` keeps
+// the scalar and drops the vector, this one collects nothing and is what a model reads back through
+// `op_stat_valid`.
+constexpr std::array<model::StatMode, 5> kModes{model::StatMode::Normal, model::StatMode::Sampled,
+                                                model::StatMode::Bucketed, model::StatMode::Disabled,
+                                                model::StatMode::NotCollected};
 
 QString kind_word(model::TargetKind k) {
     switch (k) {

@@ -34,7 +34,12 @@ enum class LinkKind : std::uint8_t { PointToPoint = 0, Bus, Radio };
 enum class ErrorKind : std::uint8_t { None = 0, BitErrorRate, PacketErrorRate };
 enum class FieldType : std::uint8_t { Integer = 0, Float, Bytes, Packet };
 enum class TargetKind : std::uint8_t { Node = 0, Link, Global };
-enum class StatMode : std::uint8_t { Normal = 0, Sampled, Bucketed, Disabled };
+// `Disabled` means the statistic keeps its scalar and drops its vector; `NotCollected` means it
+// is not collected at all, which is what the reference's probe file expresses by omission and
+// what a model reads back through `op_stat_valid`. Findings U1 and K5: the two were one state
+// here, so the question a model asks had no answer to give. Decided 2026-12-19 to add the
+// third state rather than widen `Disabled`, which would change what a written file means.
+enum class StatMode : std::uint8_t { Normal = 0, Sampled, Bucketed, Disabled, NotCollected };
 
 struct NamedValue;
 
@@ -226,6 +231,11 @@ struct Scenario {
     SimTime duration;
     std::vector<Override> overrides;
     std::vector<StatSelection> statistics;
+    // Additive by default: a statistic `statistics` does not name is still collected. The
+    // reference is exhaustive -- its probe file IS the request list -- so that behaviour lives
+    // here rather than in the default, and only with it on can `op_stat_valid` answer false for
+    // an unnamed statistic. Findings U1 and K5.
+    bool statistics_exhaustive = false;
     bool operator==(const Scenario&) const = default;
 };
 

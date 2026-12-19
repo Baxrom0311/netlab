@@ -922,9 +922,16 @@ void Rsvp::act_process_resv_msg() {
             LspRuntime& rt = nd_->lsp_rt(lsp->objid);
             rt.lsp_active = true;
             LspStatHandles* h = nd_->lsp_stats.find(lsp->objid);
-            if (h != nullptr && op_stat_valid(h->setup_time) && rt.establishing) {
+            if (h != nullptr && op_stat_valid(h->setup_time) && rt.establishing)
                 (void)op_stat_write(h->setup_time, (module().now() - rt.estab_start_time).seconds());
-            }
+            // The LSP is established, so it is no longer establishing -- protocol state, cleared
+            // whether or not the setup time was written or is even collected. `establishing` is set
+            // at `:423` and this is the only site that can clear it for an RSVP-TE LSP: the other
+            // write site, `proc_lsp.cpp`, needs an `LspStatHandles` that only RSVP creates and runs
+            // on the LDP manager's path, so it never ran for an LSP whose flag had been set. Left
+            // set, `:418` never clears `fail_time`/`failed` on a later setup attempt, and
+            // `proc_mpls_mgr.cpp:251-254` writes `LSP.Recovery Time` from that stale `fail_time`.
+            rt.establishing = false;
         }
         ResvState rs;
         rs.session = ps.session;

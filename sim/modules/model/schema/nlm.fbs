@@ -13,7 +13,10 @@ enum LinkKind : ubyte { PointToPoint = 0, Bus, Radio }
 enum ErrorKind : ubyte { None = 0, BitErrorRate, PacketErrorRate }
 enum FieldType : ubyte { Integer = 0, Float, Bytes, Packet }
 enum TargetKind : ubyte { Node = 0, Link, Global }
-enum StatMode : ubyte { Normal = 0, Sampled, Bucketed, Disabled }
+// `NotCollected` is the third selection state (findings U1/K5, decided 2026-12-19): not
+// collected at all, as opposed to `Disabled`, which keeps the scalar and drops the vector.
+// Appended, so a file written before it reads unchanged.
+enum StatMode : ubyte { Normal = 0, Sampled, Bucketed, Disabled, NotCollected }
 
 table Value {
   kind:ValueKind;
@@ -163,6 +166,10 @@ table Scenario {
   duration_ps:long;
   overrides:[Override];
   statistics:[StatSelection];
+  // When true, the statistic selection above is EXHAUSTIVE: a statistic it does not name
+  // is not collected, and a model asking `op_stat_valid` about it is told so. False --
+  // the default and every file written before this field -- keeps the selection additive.
+  statistics_exhaustive:bool = false;
 }
 
 table Model {

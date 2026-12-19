@@ -357,6 +357,7 @@ Model convert(Ctx& c, const fb::Model* root) {
                     s.statistics.push_back(std::move(q));
                 }
             }
+            s.statistics_exhaustive = x->statistics_exhaustive();
             m.scenarios.push_back(std::move(s));
         }
     }

@@ -717,6 +717,10 @@ results::SeriesBounds series_bounds_for(StatScope scope) {
 KpResult<Stathandle> ProcessorModule::stat_obj_reg(ObjId obj, std::string_view name, int index, StatScope scope) {
     if (name.empty()) return kp_fail(KpError::InvalidArgument);
     if (!net_->valid(obj)) return kp_fail(KpError::InvalidObject);
+    // Same gate as `stat_reg`, keyed on the OBJECT -- an object statistic belongs to the object it
+    // names, not to the module that registered it, and that is the owner a selection matches and
+    // the owner the results file prints. Findings U1 and K5.
+    if (!net_->statistic_collected(obj, name, scope)) return Stathandle{};
     for (std::size_t i = 0; i < stats_.size(); ++i)
         if (stats_[i].owner == obj && stats_[i].name == name && stats_[i].dim_index == index &&
             stats_[i].scope == scope)
@@ -740,6 +744,14 @@ const ProcessorModule::StatRec* ProcessorModule::find_obj_stat(ObjId obj, std::s
 
 KpResult<Stathandle> ProcessorModule::stat_reg(std::string_view name, int index, StatScope scope) {
     if (name.empty()) return kp_fail(KpError::InvalidArgument);
+    // A statistic this run does not collect gets the nil handle, not an error -- the reference
+    // registers and hands back a handle that fails `op_stat_valid`
+    // (`oms_dim_stat_support.ex.c:395-400` frees and nulls it, "This statistic is not being
+    // probed"), and a model is expected to test it, not to treat it as a failure. Nothing is
+    // pushed onto `stats_`, so the statistic does not appear in the results either. Additive by
+    // default, so this returns early only under the scenario switch or an explicit suppression.
+    // Findings U1 and K5.
+    if (net_ != nullptr && !net_->statistic_collected(self_, name, scope)) return Stathandle{};
     for (std::size_t i = 0; i < stats_.size(); ++i)
         if (stats_[i].owner == kInvalidObjId && stats_[i].name == name && stats_[i].dim_index == index &&
             stats_[i].scope == scope)

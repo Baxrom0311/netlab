@@ -667,7 +667,7 @@ std::expected<void, Error> validate(const Model& m) {
                 const auto sp = at(p, "statistics", j);
                 if (auto e = check_name(dot(sp, "scope"), st.scope)) return e;
                 if (auto e = check_name(dot(sp, "name"), st.name)) return e;
-                if (static_cast<std::uint8_t>(st.mode) > static_cast<std::uint8_t>(StatMode::Disabled))
+                if (static_cast<std::uint8_t>(st.mode) > static_cast<std::uint8_t>(StatMode::NotCollected))
                     return fail(dot(sp, "mode"), "unknown statistic mode");
                 if (!seen_stat.insert(st.scope + '\0' + st.name).second) return fail(sp, "duplicate statistic selection");
             }
