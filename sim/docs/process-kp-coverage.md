@@ -6,8 +6,8 @@ Status: **implemented** = same name and observable semantics; **adapted** = C++-
 
 | status | count |
 |---|---|
-| implemented | 208 |
-| adapted | 40 |
+| implemented | 207 |
+| adapted | 41 |
 | partial | 4 |
 | unimplemented | 75 |
 | total | 327 |
@@ -175,7 +175,7 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | stat | `op_stat_write_t` | implemented | yes | 137 |  |
 | stat | `op_stat_scalar_write` | implemented | yes | 0 |  |
 | stat | `op_stat_annotate` | implemented | yes | 349 |  |
-| stat | `op_stat_valid` | implemented | yes | 288 |  |
+| stat | `op_stat_valid` | adapted | yes | 288 | true for any handle that parses; "requested" is not a concept here (U1/K5) |
 | stat | `op_stat_local_read` | implemented | yes | 32 | OPC_DBL_INVALID before the first delivery |
 | stat | `op_stat_obj_reg` | implemented | yes | 109 | statistic owned by a topology object, not by the module |
 | stat | `op_stat_dim_size_get` | unimplemented | yes | 111 |  |
