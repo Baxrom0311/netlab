@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 93
+    open findings: 92
 
 ## Settled by a reading, and NOT a finding
 
@@ -2882,8 +2882,12 @@ should not spend it again.
 ### M11 — a Label Release is not propagated downstream
 
 - **Module:** mpls
-- **Status:** open, unverified
-- **Reference:** `mpls_lsp_mgr.pr.c:1370-1393`; `mpls_ldp_mgr.pr.c:1443-1450`
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `mpls/mpls_lsp_mgr.pr.c:370-399`; `mpls/mpls_ldp_mgr.pr.c:1438-1448`.
+  **The first citation was a thousand lines off** -- `:1370-1393` lands inside
+  `mpls_lsp_mgr_trace_print`, the trace-message switch, and has nothing to do with releases. The
+  release arm is the `MplsC_LDP_Mgr_Label_Release` case of the `estab` state's exit executive at
+  `:370`.
 - **Ours:** `sim/modules/mpls/src/proc_lsp.cpp:220-223`
 - **What differs:** On a Label Release at a node that is not the last operational one, the
   reference switches the session ICI to the downstream neighbour, frees its resources and sends a
@@ -2892,6 +2896,30 @@ should not spend it again.
 - **Observable:** Tearing an n-hop CR-LSP from the head end produces one Label Release on the wire
   instead of n-1; every hop past the second keeps its label, its ILM entry and its reserved TE
   bandwidth for the rest of the run.
+- **Closed 2026-12-20, VERIFIED.** Both halves re-read at the corrected citations and both hold.
+  The LDP manager, relaying a Label Release, sets `last_operational_node` from the LSP's own
+  `operational_status` -- true when the LSP is already dead beyond this node
+  (`mpls_ldp_mgr.pr.c:1442-1448`). The LSP manager's arm then branches on it
+  (`mpls_lsp_mgr.pr.c:374-399`): false means switch the session ICI to the downstream neighbour,
+  call `mpls_lsp_mgr_resources_free`, and send a FURTHER Label Release unless
+  `lsp_node_type == MplsC_LDP_Egress_LER`, leaving with LDP_RELEASE_TRUE; true means the downstream
+  node is down, so the manager is closed with LDP_INTERNAL_ERROR and nothing is sent.
+  - `LspInfo` gained `operational_status` and `LspManagerInfo` gained `last_operational_node`,
+    which this entry correctly said did not exist.
+  - **An existing test asserted this defect by omission and was rewritten.** "an LSP with a finite
+    end time releases its label from the head end" (`tests/test_processes.cpp`) stopped at "A sent
+    exactly one Label Release downstream and B saw it" and said nothing about what B then did. It
+    is now "...releases its label hop by hop, to the egress", tagged `[m11]`, and asserts the whole
+    chain.
+  - **Falsified** by that case. Reverting only `src/proc_lsp.cpp`, `src/proc_ldp.cpp`,
+    `include/netlab/mpls/ldp.hpp` and `include/netlab/mpls/processes.hpp`, two assertions fail:
+    `B sent_count(Label_Release) 0 == 1` and `C received_count(Label_Release) 0 == 1`. Two releases
+    on the wire for a three-node LSP, which is the n-1 this observable asks for, and the egress
+    sends none.
+  - One thing this does NOT do, recorded rather than left to be discovered: B's ILM slot for the
+    label it handed upstream survives the teardown with an empty binding list, because `label_free`
+    releases the bindings and returns the label but keeps the dense slot. That is this port's
+    documented behaviour (`lib.hpp` section 4.2) and is not part of this finding.
 
 ### M12 — every Resv message is 8 bytes short: the confirm address is never set
 

@@ -235,6 +235,10 @@ struct LspManagerInfo {
     std::int32_t downstream_iface = kNoOutgoingInterface;
     std::int32_t downstream_label = MPLSC_Label_Invalid;
     LdpMgrCommand command = LdpMgrCommand::MplsC_LDP_Mgr_Internal_Init;
+    // `MplsT_LSP_Mgr_Info::last_operational_node`: set by the LDP manager from the LSP's own
+    // `operational_status` when it relays a Label Release. True means the LSP is already dead
+    // beyond this node, i.e. the downstream node is gone (finding M11).
+    bool last_operational_node = false;
     packet::Packet* incoming = nullptr;
 };
 

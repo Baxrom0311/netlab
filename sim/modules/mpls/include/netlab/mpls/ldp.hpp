@@ -368,6 +368,11 @@ struct LspInfo {
     double weight = 0;
     double end_time = -1.0;
     TlvEr er;
+    // `MplsT_LSP_Info::operational_status`: whether the LSP is still up BEYOND this node. The LDP
+    // manager reads it when it relays a Label Release and hands the answer to the LSP manager as
+    // `last_operational_node` (mpls/mpls_ldp_mgr.pr.c:1442-1448), which is what decides whether the
+    // release is propagated or the manager is closed with an error (finding M11).
+    bool operational_status = true;
 };
 
 // ---- 8.1 the configured values and their clamps ----------------------------------------------
