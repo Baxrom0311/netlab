@@ -1643,8 +1643,12 @@ should not spend it again.
 ### G3 — our log handles are per node; the reference's are image-wide, so the 25-entry cap is network-wide
 
 - **Module:** multicast
-- **Status:** open, unverified
-- **Reference:** `ip/ip_notif_log_support.ex.c:5934-5969`; `ip/ip_igmp_rte_intf.pr.c:38`, `:819-835`
+- **Status:** open, VERIFIED on the reference side 2026-12-20; not reached. Nothing shipped.
+- **Reference:** `ip/ip_notif_log_support.ex.c:5932-5968` (`ip_pim_sm_sim_log_handles_init`);
+  `ip/ip_igmp_rte_intf.pr.c:36-38`, `:822-841` (`ip_igmp_rte_log_handles_init`). Both read by
+  hand: each body is wrapped in a test of a file-static Boolean that it then sets, so the six
+  PIM-SM handles and IGMP's two are created once per simulation image, each with the literal 25 as
+  the handle-creation call's last argument.
 - **Ours:** `sim/modules/multicast/include/netlab/multicast/node.hpp:274-292`, `:310`
 - **What differs:** `ip_pim_sm_sim_log_handles_init` is guarded by a file-static boolean, so the
   six PIM-SM handles are created once per simulation image, each with a 25-entry limit; the same
@@ -1652,6 +1656,13 @@ should not spend it again.
 - **Observable:** In a twenty-router topology where every router logs the same warning the
   reference's log holds twenty entries of that kind and then stops; ours holds up to 500. Any test
   that counts log entries across more than one router diverges.
+- **Scope, for whoever takes it.** `node.cpp` already has the pattern this wants -- a file-static
+  singleton behind the registry mutex, reset by `clear_mcast_setups`, exactly as `shared_rp()` is.
+  The cost is that `McastNode::log` has 46 call sites of the form `node_->log.write(...)` and
+  several tests read one node's entries, so making the log image-wide changes what those tests
+  count; some will be asserting the per-node cap and will have to be rewritten. `LogEntry` carries
+  no node id, so an image-wide log cannot be partitioned back per node without adding one.
+- **Not reached 2026-12-20**, by the agent that verified the reference side.
 
 ### G4 — the no-RP-for-this-group warning goes to the wrong handle and has the wrong shape
 
@@ -1962,9 +1973,15 @@ should not spend it again.
 ### U3 — a model-computed variance divides by n there and by n-1 here
 
 - **Module:** results
-- **Status:** open, unverified
-- **Reference:** `utilities/oms/oms_stat_support.ex.c:152-176`; used at `frelay/frms_frad_conn_v2.pr.c:2371-2373`, `:2381-2383`
-- **Ours:** `sim/modules/results/src/stats.cpp:41-42`; `sim/modules/framerelay/src/access.cpp:26`
+- **Status:** open, VERIFIED on the reference side 2026-12-20; **the `Ours` citation is wrong and
+  the fix is not in this module** -- see "Where this actually lives" below. Nothing shipped.
+- **Reference:** `utilities/oms/oms_stat_support.ex.c:140-176` (`oms_stat_variance_obtain`). Read
+  by hand: the divisor is `sample_count` on both terms, the form is
+  `sample_sq_sum/n - average*average`, and the clamp is `(variance < 0.0) && (variance > -1E-12)`
+  -> `0.0`, with the function's own comment giving round-off as the reason. The entry said
+  `:152-176`; the function begins at `:140`. Used at `frelay/frms_frad_conn_v2.pr.c:2371-2373`,
+  `:2381-2383`.
+- **Ours:** `sim/modules/results/src/stats.cpp:39-42`; `sim/modules/framerelay/src/access.cpp:26`
 - **What differs:** Population variance via `E[X^2] - E[X]^2` with a clamp to 0 in `(-1e-12, 0)`,
   against our unbiased Welford `m2/(n-1)`. The accumulate-then-write order agrees; only the
   divisor and the summation method differ. `results.md` states our convention but not that the
@@ -1972,6 +1989,20 @@ should not spend it again.
 - **Observable:** The reference's value is ours times (n-1)/n: half at n=2, 90 % at n=10, within 1
   % past n=100. Its naive form also loses precision on tightly clustered delays -- hence its own
   clamp -- so the two disagree in the last digits even asymptotically.
+- **Where this actually lives, found 2026-12-20.** `SampleStat::variance()` has **no production
+  caller at all**: a grep over `sim/modules` outside tests finds only `ci.cpp:80` and
+  `reader.cpp:250`, both reaching it through `stddev()`, and both are multi-run RESULTS ANALYSIS
+  -- a confidence interval over N seeds, which `oms_stat_variance_obtain` is not the counterpart
+  of. The model-side variance the reference's FRAD computes has its own local helper on our side,
+  `variance_of` in `framerelay/src/access.cpp:26`, which duplicates Welford and divides by n-1.
+  So changing `results/src/stats.cpp` moves no simulated number, and the change that would is in
+  `framerelay`, outside the results module. Two consequences for whoever takes this next: the
+  entry should cite `framerelay/src/access.cpp:26` as the primary `Ours`, and the same question
+  should be asked of `atm/src/stats.cpp` and `validate/src/stats.cpp`, which also carry local
+  variance helpers.
+- **Not demonstrable from the results module, so nothing was shipped** (2026-12-20). A change to
+  `SampleStat::variance()` alone is a fix whose revert breaks nothing: no model reads it, and
+  turning our analysis-side convention into the population one would be wrong on its own terms.
 
 ### U4 — a dimensioned GLOBAL statistic collapses to one undimensioned series here
 
@@ -2019,8 +2050,15 @@ should not spend it again.
 ### U5 — the dimension ceiling is not enforced, and an unprobed registration still burns a slot there
 
 - **Module:** results
-- **Status:** open, unverified
-- **Reference:** `utilities/oms/oms_dim_stat_support.ex.c:350`, `:377`, `:381`, `:414`, `:196-200`, `:213-217`
+- **Status:** open, VERIFIED on the reference side 2026-12-20; **the second half is blocked on
+  K5/U1, which are NOT yet implemented on `main`** -- see below. Nothing shipped.
+- **Reference:** `utilities/oms/oms_dim_stat_support.ex.c:350`, `:377`, `:381`, `:414`, `:196-200`,
+  `:213-217`. All six re-read in `oms_dim_stat_register` and `Oms_Dim_Stat_Write`, all six
+  correct: the gate is `next_dim_index < max_dim_size` (`:350`); the increment at `:377` stands
+  BEFORE the `op_stat_valid` probe test at `:381`, so an unprobed registration does consume a slot
+  and its handle is then freed and nulled; past the ceiling the `else` arm returns nil (`:414`);
+  and both writers test the handle against nil and otherwise, in their own comments, do nothing
+  (`:196-200`, `:213-217`).
 - **Ours:** `sim/modules/process/src/kp.cpp:970-971`; `sim/modules/process/src/module.cpp:728-744`
 - **What differs:** The reference gates registration on `next_dim_index < max_dim_size`,
   increments the index BEFORE the probe check so an unprobed registration consumes a slot, and
@@ -2030,13 +2068,26 @@ should not spend it again.
   series plus 2 silently lost there and 12 here, so the two extra flows' traffic appears in our
   output and nothing in theirs. Models that read the dimension to size their own tables cannot do
   so here at all.
+- **The two halves are not equally reachable (2026-12-20).** The ceiling half needs a declared
+  `max_dim_size` per (group, name), which nothing in this tree declares -- our only ceiling is
+  open-coded in the apps module, `stat_dim_limit` with `kStatDimFtp` 100 / `kStatDimOther` 32,
+  applied at `apps/src/clsvr.cpp:766`. **That site also carries an exception worth its own look:**
+  `&& app->kind != AppKind::Http` means HTTP is never capped, which the reference's unconditional
+  gate does not do. The "unprobed registration still burns a slot" half cannot be built at all
+  yet: it needs the probe concept, and **no `StatMode::NotCollected` exists in
+  `sim/modules/process` as of f83d38f6** -- a grep for it over `sim/modules` returns nothing, and
+  K5 and U1 are both still `open`, with the design decision taken and the implementation
+  outstanding. Anyone briefed that K5 has closed and given `op_stat_valid` a third state should
+  check that before planning on it.
+- **Not reached 2026-12-20**, by the agent that verified the reference side. Nothing shipped.
 
 ### U6 — the merge order of a global series within one instant is by object id, not write order
 
 - **Module:** results
-- **Status:** open, PLAUSIBLE
+- **Status:** open, PLAUSIBLE -- our side re-read 2026-12-20, and **it collides with the
+  determinism contract**; see below. Nothing shipped, because this is a decision for the owner.
 - **Reference:** `base/sink.pr.c:143-160`; `eigrp/eigrp_as.pr.c:1936-1956`
-- **Ours:** `sim/modules/process/src/network.cpp:534-538`
+- **Ours:** `sim/modules/process/src/network.cpp:540-564` (`Network::global_stat`)
 - **What differs:** Ours stable-sorts on (time, module objid, sequence). The reference's models
   append to a shared global handle as their events fire.
 - **Observable:** When two modules write the same global statistic at the same instant the sample
@@ -2044,6 +2095,20 @@ should not spend it again.
   order of any reduction over it. Values and counts are unaffected. Our side is read; that the
   kernel appends in event order is an inference, since the global-series assembly is not in
   `std/`.
+- **Our side re-read 2026-12-20, and its shape matters.** A global series is not assembled as it
+  is written: each module keeps its own `StatRec::samples`, and `Network::global_stat` merges them
+  at READ time with a `stable_sort` on (time, module objid, sequence). So write order across
+  modules is **not recorded anywhere** -- there is no network-wide write counter to sort by.
+  Matching the reference would mean adding one.
+- **And that is the problem.** Such a counter has to be shared by modules executing on different
+  threads, and two modules in different partitions writing one global statistic at the same
+  simulated instant have no deterministic write order to record in the first place. Ordering the
+  output by write order would therefore make it depend on thread count and partitioning, which
+  `CONTRACT.md` forbids without qualification ("Results are bit-identical across thread counts and
+  partitionings"). The objid sort is what buys that property. So this is a case where our
+  behaviour is deliberate and the reference's is unreachable for us, like O6 -- not a defect to be
+  fixed, and closing it is a decision with reasoning attached rather than a code change. That
+  decision needs the owner, which is why nothing was shipped on 2026-12-20.
 ### M1 — CSPF is never invoked: the constrained path computation has no caller
 
 - **Module:** mpls
@@ -2877,8 +2942,9 @@ should not spend it again.
 ### K7 — numbered fields outside the format are legal; ours rejects any index past the field count
 
 - **Module:** process
-- **Status:** open, VERIFIED
-- **Reference:** `include/ip_dgram_sup.h:35-38` -- "Numbered fields of zero length used for special purposes" -- `VRF_INDEX 1000`, `ROUTE_RECORD 500`, `6PE 501`; `include/oms_rr.h:51`; users `ip/ip_encap_v4.pr.c:509`, `ip/ip_rte_support.ex.c:1563`, `:12202`, `:12214`, `mpls/mpls_mgr.pr.c:4203-4204`, `utilities/oms/oms_rr.ex.c:348`, `:363`
+- **Status:** open, VERIFIED -- reference side re-read 2026-12-20, every citation confirmed; not
+  reached, see the scope note below. Nothing shipped.
+- **Reference:** `include/ip_dgram_sup.h:34-37` -- "Numbered fields of zero length used for special purposes" -- `VRF_INDEX 1000`, `ROUTE_RECORD 500`, `6PE 501`; `include/oms_rr.h:51`; users `ip/ip_encap_v4.pr.c:509`, `ip/ip_rte_support.ex.c:1563`, `:12202`, `:12214`, `mpls/mpls_mgr.pr.c:4203-4204`, `utilities/oms/oms_rr.ex.c:348`, `:363`
 - **Ours:** `sim/modules/process/src/kp.cpp:577-588`, `:627-639` and the rest of the `op_pk_fd_*` family
 - **What differs:** The reference's indexed-field API addresses a SPARSE MAP: a setter creates a
   field at any index with an explicit bit size (0 for a pseudo-field), a strip deletes it, and
@@ -2887,6 +2953,19 @@ should not spend it again.
   our three-argument signature has no slot for -- the same missing concept as K4.
 - **Observable:** The MPLS L3VPN VRF hand-off from `ip_encap` and `mpls_mgr` into the route-table
   choice, the route-record option and the 6PE flag are unportable: every call returns `NotFound`.
+- **Confirmed 2026-12-20.** The three indices are declared as the entry states, with
+  `include/oms_rr.h:52` pinning 500 to the same value and warning in its own comment that the
+  field must not be overwritten. All three cited call sites pass a FOURTH argument our
+  three-argument signature has no slot for -- the bit size, written `0` and commented
+  "pseudo-field, no size" at `ip_encap_v4.pr.c:509` and `mpls_mgr.pr.c:4203-4204`. The header
+  citation is `:34-37`, not `:35-38`.
+- **Scope, for whoever takes it.** This is not a local change: it needs sparse storage beside the
+  declared format fields, a bit-size argument added across the whole `op_pk_fd_*` family (20 entry
+  points at `kp.hpp:249-271`, each currently gated on `index >= pk.format()->fields().size()`),
+  and the same missing size concept as K4. It also shares K10's requirement of a field that holds
+  a value and is charged nothing, which is what K10 is blocked on. The two should be taken
+  together.
+- **Not reached 2026-12-20**, by the agent that verified the reference side.
 
 ### K8 — a procedure interrupt runs with no current process; the reference runs it as the scheduling process
 
