@@ -542,12 +542,23 @@ function acts on the decision [ip_rte_support.ex.c]. Order of operations in **ar
     use the route-map result; invalid -> drop "Dropped by Policy Routing".
 16. PIX outbound filters, source NAT (out of scope); NAT failure drops.
 17. MANET redirects (out of scope).
-18. If resolution failed and no MANET redirect: drop with "Routing Blackhole" (unicast), "Multicast
-    Packet on Broadcast Media" (multicast from below) or "Outgoing Interface Does Not Support
-    Multicast" (multicast from above).
+18. If resolution **returned FAILURE** and no MANET redirect: drop with "Routing Blackhole"
+    (unicast), "Multicast Packet on Broadcast Media" (multicast from below) or "Outgoing Interface
+    Does Not Support Multicast" (multicast from above). **Corrected 2026-12-20 (finding I4):**
+    this step fires on the destination resolver's *return code*, not on its drop decision, and on
+    a node with no MANET routing protocol the only resolver that returns FAILURE is the multicast
+    one (`ip_rte_support.ex.c:7116`). The two failure returns on the unicast path, `:6208` and
+    `:6284`, are both inside `ip_manet_is_enabled` tests. Every unicast drop decision -- "No route
+    to destination" (`:6247`), "No Route to Destination" (`:6863`), "Null0 next hop" (`:6354`),
+    "Invalid Output interface" (`:6397`), "Dropped on a non-routing node" (`:6499`, `:6997`,
+    `:7018`), "Forwarding interface is Loopback" (`:6511`), "No Valid Next hops" (`:6659`) -- sets
+    `destroy_pkt` and returns SUCCESS, so it does NOT drop here. It is carried through step 19,
+    queued for the CPU at step 25 and discarded by `ip_rte_packet_send` (`:2426`) only once its
+    service has completed.
 19. **Received statistics**: only now, and only for lower-layer packets, write
     `IP.Traffic Received (packets/sec)` (and Broadcast/Multicast Traffic Received by `pkt_dest_type`)
-    (17.1). Hence packets dropped by steps 1-18 are not counted as received.
+    (17.1). Hence packets dropped by steps 1-17, and a multicast datagram dropped by step 18, are
+    not counted as received -- but an unroutable unicast datagram is (finding I4).
 20. Fast-address resolution of the destination for unicast non-RSVP packets (global table).
 21. If the chosen output interface is Shutdown: drop "Rejected at Shutdown Interface" (+ log).
 22. Record Route option processing (10.4) when options are set, the output is a single valid

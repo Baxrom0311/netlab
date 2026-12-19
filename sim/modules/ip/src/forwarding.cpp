@@ -445,12 +445,18 @@ ArrivalResult packet_arrival(ModuleData& md, packet::Packet& pk, std::int32_t in
         datagram_dest_get(md, d, rec);
     }
 
-    if (rec.destroy_pkt) {
+    // Finding I4. The reference discards a datagram here -- before the received statistics and
+    // without charging the CPU -- only when the destination lookup returned FAILURE
+    // (`ip_rte_support.ex.c:1893-1927`), and the only site in a non-MANET node that does so is
+    // the multicast one (`:7116`). Every unicast reason sets `destroy_pkt` and returns SUCCESS:
+    // "No route to destination" (`:6247`), "Null0 next hop" (`:6354`), "Invalid Output interface"
+    // (`:6397`), "Dropped on a non-routing node" (`:6499`, `:6997`), "Forwarding interface is
+    // Loopback" (`:6511`), "No Valid Next hops" (`:6659`). Those datagrams are counted as
+    // received (`:1980`), queued for the forwarding CPU (`ip_rte_central_cpu.pr.c:291-310`) and
+    // discarded only once their service completes, by `ip_rte_packet_send` (`:2426`).
+    if (rec.destroy_pkt && rec.dest_type == PktDestType::Multicast) {
         const DropReason reason = rec.drop == DropReason::None ? DropReason::RoutingBlackhole : rec.drop;
         (void)dgram_set(pk, d);
-        if (reason == DropReason::NoRouteToDestination || reason == DropReason::NoRouteToDestinationHost) {
-            (void)icmp_error_send(md, pk, icmp::msg_dest_unreachable, icmp::code_host_unreachable);
-        }
         discard(md, pk, reason);
         return ArrivalResult::Dropped;
     }
@@ -596,6 +602,11 @@ void packet_send(ModuleData& md, packet::Packet pk) {
     }
     if (rec->destroy_pkt) {
         const DropReason reason = rec->drop == DropReason::None ? DropReason::RoutingBlackhole : rec->drop;
+        // The ICMP error belongs to the discard, and since finding I4 the discard of an
+        // unroutable unicast datagram happens here, after the CPU has served it.
+        if (reason == DropReason::NoRouteToDestination || reason == DropReason::NoRouteToDestinationHost) {
+            (void)icmp_error_send(md, pk, icmp::msg_dest_unreachable, icmp::code_host_unreachable);
+        }
         discard(md, pk, reason);
         return;
     }

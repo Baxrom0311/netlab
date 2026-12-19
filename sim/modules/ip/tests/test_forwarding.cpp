@@ -832,3 +832,43 @@ TEST_CASE("a transport that sets only its own attributes still gets the referenc
     CHECK(ici.get_int("out_intf_index").value() != 0);
     CHECK(kIfaceInvalid == -50);
 }
+
+TEST_CASE("an unroutable datagram is counted as received and charged a CPU service") {
+    // Finding I4. In the reference only a destination lookup that RETURNS FAILURE is discarded
+    // before the received statistics and without a CPU charge (`ip_rte_support.ex.c:1893-1927`),
+    // and the only site that returns FAILURE on a node with no MANET protocol is the multicast
+    // one (`:7116`); the two failure returns on the unicast path, `:6208` and `:6284`, are both
+    // inside `ip_manet_is_enabled` tests. "No route to destination" (`:6247`), "Null0 next hop"
+    // (`:6354`) and "Invalid Output interface" (`:6397`) all set `destroy_pkt` and return SUCCESS,
+    // so the datagram is counted at `:1980`, queued for the forwarding CPU
+    // (`ip_rte_central_cpu.pr.c:291-310`) and discarded by `ip_rte_packet_send` (`:2426`) only
+    // once its service has completed.
+    Topology topo;
+    NodeIpConfig a = host({iface("10.0.1.2", "255.255.255.0")}, "10.0.1.1");
+    // 100 packets/s: one service is 10 ms, long enough to separate arrival from discard.
+    NodeIpConfig r = router({iface("10.0.1.1", "255.255.255.0")}, 100.0);
+    r.static_routes = {StaticRouteConfig{"172.16.0.0", "255.255.0.0", "Null0", 1}};
+    topo.add("A", a);
+    topo.add("R", r);
+    topo.connect("A", 0, "R", 0, SimTime::from_ms(1));
+    SendSpec null0;
+    null0.at = 1.0;
+    null0.dest = "172.16.1.1";  // matches the Null0 route
+    SendSpec blackhole;
+    blackhole.at = 2.0;
+    blackhole.dest = "198.51.100.7";  // matches nothing at all
+    topo.node("A").hooks->sends = {null0, blackhole};
+    REQUIRE(topo.run(sec(4)).has_value());
+
+    const ModuleData* rd = topo.data("R");
+    REQUIRE(rd != nullptr);
+    CHECK(rd->drops_by_reason.at(DropReason::Null0NextHop) == 1);
+    CHECK(rd->drops_by_reason.at(DropReason::NoRouteToDestination) == 1);
+    // Both were counted as received and both were charged one CPU service.
+    CHECK(topo.stat_count("R", stat_name::traffic_received) == 2);
+    CHECK(topo.stat("R", stat_name::cpu_delay).size() == 2);
+    // And the discards happened one service time after the arrivals, not at them.
+    const auto dropped = topo.stat("R", stat_name::traffic_dropped);
+    REQUIRE(dropped.size() >= 2);
+    CHECK(dropped[0].time >= SimTime::from_seconds(1.001) + SimTime::from_ms(10));
+}

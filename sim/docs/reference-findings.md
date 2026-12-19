@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 135
+    open findings: 134
 
 ## Settled by a reading, and NOT a finding
 
@@ -274,13 +274,29 @@ should not spend it again.
 ### I4 — an unroutable datagram is not counted as received and is charged no CPU service
 
 - **Module:** ip
-- **Status:** open, unverified
-- **Reference:** `ip_rte_support.ex.c:1980`, `:2423`, `ip_rte_central_cpu.pr.c:292`
-- **Ours:** `sim/modules/ip/src/forwarding.cpp:447-463`
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `ip_rte_support.ex.c:1893-1927` (the early discard, taken only when the resolver
+  returned FAILURE), `:1980` (the received statistic, after it), `:2426` (the late discard),
+  `ip_rte_central_cpu.pr.c:291-310`; and for *which* reasons reach which site: `:6247`, `:6863`
+  ("No route to destination", both `FRET (OPC_COMPCODE_SUCCESS)`), `:6354` ("Null0 next hop"),
+  `:6397` ("Invalid Output interface"), `:6499`, `:6997`, `:7018` ("Dropped on a non-routing
+  node"), `:6511` ("Forwarding interface is Loopback"), `:6659` ("No Valid Next hops"), against
+  `:6208` and `:6284` (the only unicast FAILURE returns, both inside `ip_manet_is_enabled`) and
+  `:7116` (the multicast one).
+- **Ours:** `sim/modules/ip/src/forwarding.cpp:447-462`, `:603-612`
 - **What differs:** The reference writes the received statistic, enqueues the datagram and
-  discards it after its service completes. Ours discards before the write.
+  discards it after its service completes. Ours discards before the write. The entry's reference
+  side is right, and the reason is stronger than the citations said: step 18 of
+  `spec-ip-icmp.md` fires on the resolver's *return code*, not on its drop decision, and on a node
+  with no MANET protocol the only resolver that returns FAILURE is the multicast one. Our own
+  `spec-ip-icmp.md` step 19 ("packets dropped by steps 1-18 are not counted as received") stated
+  the reference wrongly and was corrected in the same change.
 - **Observable:** `IP.Traffic Received` undercounts, the CPU is not charged, and our own discard
-  branch in `packet_send` is unreachable as a result.
+  branch in `packet_send` is unreachable as a result -- all three confirmed. Measured: a router at
+  100 packets/s receiving one datagram matching a Null0 static route and one matching nothing
+  wrote **2** `IP.Traffic Received` samples and **2** `Forwarding Memory Queuing Delay` samples
+  after the fix and **0** and **0** before it, and the first `Traffic Dropped` sample moved from
+  the arrival instant to one 10 ms service later.
 
 ### I6 — DWRR and MDRR serve a newly selected queue without re-checking the deficit
 
