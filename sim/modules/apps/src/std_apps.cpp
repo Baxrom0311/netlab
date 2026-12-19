@@ -99,10 +99,15 @@ void StdClient::open_enter() {
     const NamAppl& a = *mem_->appl;
     traffic_ = register_traffic_stats(mem_->group, mem_->global_group, a.stat_dim, a.annotation(),
                                       mem_->group != kGroupPrint);
-    if (mem_->response_time == ClientMem::ResponseTime::Download || mem_->group == kGroupEmail)
+    // `gna_ftp_cli.pr.c:570-588` registers all four of FTP's own statistics in one unbranched
+    // block, so an FTP client carries both response-time series whichever direction it runs, and a
+    // GET-only scenario ships an `Upload Response Time (sec)` vector that is simply empty. Finding
+    // P12. Email already registered both.
+    const bool both_directions = mem_->group == kGroupEmail || mem_->group == kGroupFtp;
+    if (both_directions || mem_->response_time == ClientMem::ResponseTime::Download)
         rt_download_ = register_stat_pair(mem_->group, mem_->global_group, "Download Response Time (sec)", a.stat_dim,
                                           a.annotation());
-    if (mem_->response_time == ClientMem::ResponseTime::Upload || mem_->group == kGroupEmail)
+    if (both_directions || mem_->response_time == ClientMem::ResponseTime::Upload)
         rt_upload_ = register_stat_pair(mem_->group, mem_->global_group, "Upload Response Time (sec)", a.stat_dim,
                                         a.annotation());
     if (mem_->group == kGroupFtp) {

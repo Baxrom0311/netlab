@@ -1248,7 +1248,11 @@ CLOSED; close has no outgoing transition and destroys the process) `[F: gna_ftp_
   `Traffic Received (bytes/sec)`, `Traffic Received (packets/sec)`, `Download File Size (bytes)`,
   `Download Response Time (sec)`, `Upload File Size (bytes)`, `Upload Response Time (sec)`; global
   `Ftp.Traffic Sent/Received (bytes/sec|packets/sec)`, `Ftp.Download Response Time (sec)`,
-  `Ftp.Upload Response Time (sec)`.
+  `Ftp.Upload Response Time (sec)`. **All four of the FTP-specific names are registered in one
+  unbranched block** (`gna_ftp_cli.pr.c:570-588`), so a client carries both response-time series
+  whichever direction it runs and a GET-only scenario ships an empty `Upload Response Time (sec)`
+  vector rather than none. Until finding P12 was closed on 2026-12-19 this port registered only the
+  direction's own series, so the code was one name short of this list.
 
 ### 9.2 Email
 
