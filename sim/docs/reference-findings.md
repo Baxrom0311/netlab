@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 142
+    open findings: 141
 
 ## Settled by a reading, and NOT a finding
 
@@ -348,11 +348,19 @@ should not spend it again.
 ### I12 — Route Table.Size counts default routes that the reference does not
 
 - **Module:** ip
-- **Status:** open, unverified
-- **Reference:** `ip_cmn_rte_table.ex.c:1102-1265`
-- **Ours:** `sim/modules/ip/src/fib.cpp:194-197`, `:237-240`
+- **Status:** closed 2026-12-20, VERIFIED -- both sides read by hand
+- **Reference:** `ip_cmn_rte_table.ex.c:1216` (`ip_cmn_rte_default_route_add` writes
+  `IpC_Rte_Table_Any_Update` alone), `:1324` (the same in `..._default_route_delete`, and only when
+  the candidate removed was the one in use), `:987` and `:3535` (the only two places in the file
+  that move `num_entries`), `:1160-1181` (an unresolvable next hop returns before any of it)
+- **Ours:** `sim/modules/ip/src/fib.cpp:186-204`, `:241-246`,
+  `include/netlab/ip/fib.hpp:252-256`
 - **What differs:** The reference counts neither 0/0 routes nor unresolved candidates.
-- **Observable:** The statistic is offset by the number of default routes.
+- **Observable:** The statistic was offset by the number of default routes. Measured with one real
+  route and one /0 route: `size()` read 2 against 1, the `Size` samples `{1, 2}` against `{1}`,
+  and `Route Additions` got a second sample the reference does not write; withdrawing the /0 route
+  then wrote a `Route Deletions` sample and a third `Size` sample of 1. Pinned by `a default route
+  is a gateway candidate, not a counted table entry` in `sim/modules/ip/tests/test_fib.cpp`.
 
 ### I13 — Total Number of Updates gets samples the reference does not write
 

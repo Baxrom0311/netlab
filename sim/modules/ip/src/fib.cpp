@@ -191,10 +191,15 @@ AddResult Fib::add_default(const netaddr::Ipv4Prefix& prefix, const NextHop& hop
         c.admin_distance = admin_distance;
         c.hops.push_back(hop);
         defaults_.push_back(c);
-        stat(FibStat::RouteAdditions, 1.0);
+        // A default route is NOT a table entry: it writes `Total Number of Updates` and nothing
+        // else. `ip_cmn_rte_default_route_add` (ip/ip_cmn_rte_table.ex.c:1216) writes
+        // `IpC_Rte_Table_Any_Update` alone -- no `Entry_Add`, no `Size` -- and the table's
+        // `num_entries` is touched in exactly two places in the whole file, the creation of a
+        // real entry (:987) and its deletion (:3535), neither of which a /0 route reaches. Ours
+        // counted the candidate and wrote both other statistics, which offset
+        // `Route Table.Size (number of entries)` by the number of default routes for the rest of
+        // the run. Finding I12 in docs/reference-findings.md.
         stat(FibStat::TotalUpdates, 1.0);
-        ++entries_;
-        stat(FibStat::Size, static_cast<double>(entries_));
     } else {
         // The owner announced another gateway for the same prefix: an equal-cost default route,
         // exactly as a second next hop of any other prefix (multipath, spec 13.2/13.5).
@@ -234,10 +239,10 @@ bool Fib::delete_default(const netaddr::Ipv4Prefix& prefix, RouteProto proto, st
         }
     }
     defaults_.erase(it);
-    if (entries_ > 0) --entries_;
-    stat(FibStat::RouteDeletions, 1.0);
+    // The mirror of the addition above: `ip_cmn_rte_default_route_delete`
+    // (ip/ip_cmn_rte_table.ex.c:1324) writes `Any_Update` alone, and the entry count stays where
+    // it was because the candidate was never in it (finding I12).
     stat(FibStat::TotalUpdates, 1.0);
-    stat(FibStat::Size, static_cast<double>(entries_));
     touch();
     recompute_gateway();
     return true;

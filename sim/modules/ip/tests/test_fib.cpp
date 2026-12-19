@@ -481,3 +481,45 @@ TEST_CASE("a long chain of recursive static routes resolves without recursion") 
     CHECK(fib.unresolved_count() == 0);
     CHECK(fib.entry_count() == kLinks + 1);
 }
+
+TEST_CASE("a default route is a gateway candidate, not a counted table entry") {
+    // Finding I12. `ip_cmn_rte_default_route_add` (ip/ip_cmn_rte_table.ex.c:1216) writes
+    // `IpC_Rte_Table_Any_Update` and nothing else -- no `Entry_Add`, no `Size` -- and the table's
+    // `num_entries` moves in exactly two places in that file, the creation of a real entry (:987)
+    // and its deletion (:3535). A /0 route reaches neither. Ours counted the candidate, which
+    // offset `Route Table.Size (number of entries)` for the rest of the run.
+    Fib fib = make_fib();
+    std::map<FibStat, std::vector<double>> samples;
+    fib.set_stat_sink([&samples](FibStat which, double value) { samples[which].push_back(value); });
+    AddOptions opt;
+    opt.indirect_next_hop = true;
+
+    (void)fib.add(p("10.0.0.0/8"), hop("1.1.1.1", 1), RouteProto::Static, 1, 0, opt);
+    REQUIRE(fib.size() == 1);
+    REQUIRE(samples[FibStat::Size] == std::vector<double>{1});
+    const std::size_t additions = samples[FibStat::RouteAdditions].size();
+    const std::size_t updates = samples[FibStat::TotalUpdates].size();
+
+    // A /0 route: the gateway of last resort moves, the entry count does not.
+    (void)fib.add(p("0.0.0.0/0"), hop("192.168.0.1", 2), RouteProto::Static, 1, 0, opt);
+    REQUIRE(fib.default_candidates().size() == 1);
+    REQUIRE(fib.gateway_of_last_resort().has_value());
+    CHECK(fib.size() == 1);
+    CHECK(samples[FibStat::Size] == std::vector<double>{1});
+    CHECK(samples[FibStat::RouteAdditions].size() == additions);
+    // It is still an update of the table.
+    CHECK(samples[FibStat::TotalUpdates].size() == updates + 1);
+
+    // And withdrawing it writes no deletion and no size either.
+    CHECK(fib.route_delete(p("0.0.0.0/0"), RouteProto::Static, 0));
+    CHECK_FALSE(fib.gateway_of_last_resort().has_value());
+    CHECK(fib.size() == 1);
+    CHECK(samples[FibStat::Size] == std::vector<double>{1});
+    CHECK(samples[FibStat::RouteDeletions].empty());
+    CHECK(samples[FibStat::TotalUpdates].size() == updates + 2);
+
+    // A real route added afterwards still reports the right size: the count never drifted.
+    (void)fib.add(p("11.0.0.0/8"), hop("1.1.1.1", 1), RouteProto::Static, 1, 0, opt);
+    CHECK(fib.size() == 2);
+    CHECK(samples[FibStat::Size] == std::vector<double>{1, 2});
+}
