@@ -254,6 +254,12 @@ void Bgp::install_route(const LocalSystemInfo::IpUpdate& u) {
 void Bgp::create_connection_enter() {
     if (rt_ == nullptr) return;
     LocalSystemInfo& local = rt_->local;
+    // FIRST, before the `network` statements: the routes an IGP redistributed while the speaker
+    // was still in Init_too are ported into the Loc-RIB (bgp.pr.c:5885-5897). The order is the
+    // reference's and it is load-bearing -- `bgp_external_networks_read` runs next and inserts
+    // unconditionally, so a `network` statement overwrites a parked redistributed route for the
+    // same prefix, and the reference says exactly that at :5899-5905. Register B2.
+    (void)unported_routes_port(local);
     (void)external_networks_read(local, rt_->setup.config);
     arm_periodic_scan();
     passive_transport_conn_open();
@@ -968,19 +974,26 @@ void Bgp::fast_fail_notify() {
 
 // ---- the IP route indication --------------------------------------------------------------------
 
-void Bgp::ext_rte_ind_active() {
-    if (rt_ == nullptr) return;
-    ip::RedistInfo* info = ip::RouteApi::redist_info_of_current_interrupt();
-    if (info == nullptr) return;
+// What the `ip_ext_route` ICI's `redist info` payload says, in the module's own terms
+// (bgp.pr.c:3747-3756). Read once, by both halves of the handler, before the state branch.
+static RedistRoute redist_route_of(const ip::RedistInfo& info) {
     RedistRoute r;
-    r.prefix = MpPrefix::of(info->rte_table_entry.prefix);
-    r.metric = info->rte_table_entry.hops.empty() ? 0 : info->rte_table_entry.hops.front().metric;
-    switch (info->redist_type) {
+    r.prefix = MpPrefix::of(info.rte_table_entry.prefix);
+    r.metric = info.rte_table_entry.hops.empty() ? 0 : info.rte_table_entry.hops.front().metric;
+    switch (info.redist_type) {
         case ip::RedistAction::Withdraw: r.action = RedistAction::Withdraw; break;
         case ip::RedistAction::Update:
         case ip::RedistAction::UpdateDirect: r.action = RedistAction::Update; break;
         case ip::RedistAction::Add: r.action = RedistAction::Add; break;
     }
+    return r;
+}
+
+void Bgp::ext_rte_ind_active() {
+    if (rt_ == nullptr) return;
+    ip::RedistInfo* info = ip::RouteApi::redist_info_of_current_interrupt();
+    if (info == nullptr) return;
+    const RedistRoute r = redist_route_of(*info);
     ip::Fib::redist_info_destroy(info);
     // A redistribution withdrawal produces a withdrawn prefix and, when no replacement was
     // found, no new route at all -- so the new-route count alone cannot decide whether anything
@@ -1010,11 +1023,18 @@ void Bgp::ext_rte_ind_active() {
 }
 
 void Bgp::ext_rte_ind_init_too() {
-    // Before the speaker has started, an IGP route indication is absorbed: the payload is freed
-    // and nothing else happens (3.2, state Init_too).
-    ip::RedistInfo* info = ip::RouteApi::redist_info_of_current_interrupt();
-    if (info != nullptr) ip::Fib::redist_info_destroy(info);
+    // Before the speaker has started, an IGP route indication is PARKED, not dropped: the
+    // reference keeps an unported-route list and ports it into the Loc-RIB when the start
+    // interrupt arrives (bgp.pr.c:3910-4078 and :5885-5897). Register B2. The two halves of the
+    // handler differ only in where the route goes; this one touches neither the Loc-RIB nor IP
+    // nor the peers, which is why it is reached by a self transition that propagates nothing.
     if (rt_ != nullptr) rt_->state = SpeakerState::InitToo;
+    ip::RedistInfo* info = ip::RouteApi::redist_info_of_current_interrupt();
+    if (info == nullptr) return;
+    const RedistRoute r = redist_route_of(*info);
+    ip::Fib::redist_info_destroy(info);
+    if (rt_ == nullptr) return;
+    (void)ext_rte_ind_init_too_handle(rt_->local, r);
 }
 
 }  // namespace netlab::bgp

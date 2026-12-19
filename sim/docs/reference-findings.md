@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 142
+    open findings: 141
 
 ## Settled by a reading, and NOT a finding
 
@@ -3330,16 +3330,63 @@ should not spend it again.
 ### B2 — a route redistributed before the BGP start time is dropped instead of parked
 
 - **Module:** bgp
-- **Status:** open, unverified
-- **Reference:** `bgp.pr.c:3909-4070`, `:5885-5893`
-- **Ours:** `sim/modules/bgp/src/bgp_proc.cpp:1003-1009`
-- **What differs:** The reference keeps an unported-route list, inserting, replacing (by running
-  the best-path comparator) or removing entries, and ports them into the Loc-RIB at start, before
-  the `network` statements are read. Ours destroys the redistribution info and returns. There is
-  no unported list in the module.
+- **Status:** closed 2026-12-19, VERIFIED
+- **Reference:** `bgp.pr.c:3910-4078` (the `BgpC_State_Init_Too` block and its `FOUT`, read branch
+  by branch; `#if 0` machine-checked absent from `:3600-6000`), `:311` and `:784` (the list's
+  declaration and its creation), `:3923-3933` (the linear scan by prefix), `:3941-3968` (the
+  same-source replace), `:4007-4029` (the remove when nothing passes the filters), `:4038-4065`
+  (the first park and the drop with nothing parked), `:4070-4071` (the comment "This new route
+  will not be propagated until BGP is started"), `:3366-3376` (`bgp_redist_get_best_route`
+  returning false for `IPC_REDIST_TYPE_WITHDRAW`, which is how a withdraw reaches the remove
+  branch), `:6398` (the Init_too self transition `tr_584` whose action is `EXT_ROUTE_IND_INIT`,
+  defined at `:92`), and for the drain `:5885-5897` in `Create_Connection`'s enter executive,
+  `:5883-5884` (why it writes nothing to IP) and `:5906` (`bgp_external_networks_read`, which runs
+  after it)
+- **Ours:** `sim/modules/bgp/src/bgp_proc.cpp:1012-1018` (as it stood), `src/speaker_core.cpp:301`
+- **What differs:** The reference keeps an unported-route list and parks the route on it, keyed by
+  prefix: a later indication for the same prefix replaces the entry, and one that no longer passes
+  the filters removes it. Ours destroyed the redistribution info and returned; there was no
+  unported list in the module.
 - **Observable:** With a redistribution source that reports before `BGP Start Time`, the reference
-  advertises those prefixes as soon as the session comes up and ours never does unless IP re-
-  notifies. `bgp.md` does not record this.
+  advertises those prefixes as soon as the session comes up and ours never did unless IP reported
+  them a second time. `bgp.md` did not record this.
+- **Who drains the list, and when:** `Create_Connection`'s enter executive, on the `BGP_START`
+  transition out of Init_too (`:6397`), at `bgp.pr.c:5885-5897`: every entry is handed to
+  `bgp_support_rte_entry_insert` and the list is then freed, so the routes are in the Loc-RIB
+  before the first UPDATE and go out with the initial table dump. Two properties of that drain are
+  load-bearing and both are now ours. It runs **before** `bgp_external_networks_read` (`:5906`),
+  which inserts unconditionally, so a `network` statement still overwrites a parked redistributed
+  route for the same prefix. And it writes nothing to IP, for B4's reason, which the reference
+  states in as many words at `:5883-5884`.
+- **Closed:** `LocalSystemInfo::unported_rte_list` is the list; `ext_rte_ind_init_too_handle`
+  maintains it and `unported_routes_port` drains it from `create_connection_enter`, placed above
+  `external_networks_read` to keep the reference's order. The entry-building and route-map half
+  that the reference runs *before* its state branch (`:3880-3906`) is now a shared
+  `redist_rte_entry_build`, so the pre-start and running paths cannot disagree about what a route
+  looks like or about whether it passed the filters.
+- **Two of the reference's branches in that block are unreachable**, and are written out anyway
+  with the reason in a comment. Both turn on comparing the parked entry's source with the arriving
+  route's, and every entry on this list was created at `:3880-3882` with
+  `BGPC_REDIST_ROUTE_PEER_ID`, so the two can never differ: the comparator call at `:3977-4005`
+  and the "not a redistributed route, nothing to withdraw" arm at `:4030-4037` never run. This is
+  the same kind of dead branch B4's correction turned on, so it is recorded rather than quietly
+  dropped.
+- **Tests:** no existing test encoded this one -- `ext_rte_ind_init_too` had no coverage at all,
+  and no test in the module drove a redistribution before a start time. Two new cases in
+  `test_speaker.cpp` ("14.2.3 a route redistributed before the start time is parked, not dropped",
+  covering park, same-source replace, a second prefix, the remove on withdraw, a withdraw for a
+  prefix never parked, the drain, and a second drain as a no-op; and "14.2.3 the drain runs before
+  the network statements, so a network route still wins"), plus one end-to-end case in
+  `test_network.cpp` ("14.2.3 a route redistributed before the start time still reaches the peer")
+  which redistributes at t=10 and t=20 against a start time of 50, withdraws one of the two at
+  t=30, and asserts the survivor reaches the neighbour's Loc-RIB. With the production behaviour
+  reverted both unit cases fail at `REQUIRE(ext_rte_ind_init_too_handle(f.local, r))` expanding to
+  `false` (`test_speaker.cpp:481` and `:557`) and the end-to-end case fails at
+  `l1->unported_rte_list.size() == 1` with `0 == 1` and
+  `l1->loc_rib.find(mp("172.16.0.0/16")) != nullptr` with `0 != nullptr`. With the parking kept
+  and only the drain removed, the two unit cases pass and the end-to-end case alone fails, at
+  `l1->unported_rte_list.empty()` and the same Loc-RIB lookup -- the route is parked and stays
+  parked. `netlab_bgp_tests` is 22116 assertions in 196 cases, from 22059 in 193.
 
 ### B3 — a withdrawn redistributed route is deleted silently, with no replacement and no withdrawal
 

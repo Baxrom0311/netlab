@@ -298,6 +298,46 @@ std::size_t external_networks_read(LocalSystemInfo& local, const BgpConfig& cfg)
 
 // ---- 14.2.3 redistribution ---------------------------------------------------------------------
 
+namespace {
+
+// `bgp_support_rte_entry_create` plus `bgp_redist_get_best_route` (bgp.pr.c:3880-3906): build the
+// candidate entry and run it through the redistribution route map. Both halves of
+// `bgp_ext_rte_ind_handle` share this; the reference does it ONCE, before the
+// `BgpC_State_Init_Too` branch at :3910, so the pre-start path and the running path agree about
+// what a route looks like and about whether it passed the filters. A null return is the
+// reference's `route_passed_filters == OPC_FALSE`, which a withdraw also produces
+// (`bgp_redist_get_best_route` returns false for `IPC_REDIST_TYPE_WITHDRAW` at :3366-3376).
+RteEntryPtr redist_rte_entry_build(LocalSystemInfo& local, const RedistRoute& r) {
+    if (r.action == RedistAction::Withdraw) return nullptr;
+    std::shared_ptr<PathAttrs> attrs;
+    if (r.vrf) {
+        // The VRF branch builds the attributes by hand: ORIGIN Igp, LOCAL_PREF 100, MED 0.
+        attrs = std::make_shared<PathAttrs>(default_path_attrs_create(PathOrigin::Igp));
+        attrs->local_pref = BGPC_DEFAULT_LOCAL_PREF;
+        attrs->multi_exit_disc = BGPC_DEFAULT_MULTI_EXIT_DISC;
+        attrs->originator_id = netaddr::Ipv4Address{};
+    } else {
+        // The ordinary case: ORIGIN Incomplete, which matters for decision step 5.
+        attrs = std::make_shared<PathAttrs>(default_path_attrs_create(PathOrigin::Incomplete));
+        attrs->multi_exit_disc = static_cast<std::int64_t>(r.metric);
+    }
+    // A redistributed route gets the iBGP administrative distance, not the eBGP one.
+    auto rte = rte_entry_create(r.prefix, std::move(attrs), BGPC_REDIST_ROUTE_PEER_ID, local.ibgp_admin_distance);
+    if (!r.route_map.empty() && local.policy_engine != nullptr) {
+        FilterSpec spec;
+        spec.route_map = r.route_map;
+        bool edited = false;
+        if (!rte_filter_policy_apply(rte, spec, /*rte_received=*/true, &edited, ConnType::None,
+                                     local.policy_context())) {
+            if (local.stats != nullptr) local.stats->policy_discard();
+            return nullptr;
+        }
+    }
+    return rte;
+}
+
+}  // namespace
+
 bool ext_rte_ind_handle(LocalSystemInfo& local, const RedistRoute& r,
                         std::vector<MpPrefix>* withdrawn) {
     // WHO TOUCHES IP ON THIS PATH, branch by branch. `bgp_ext_rte_ind_handle`
@@ -342,30 +382,8 @@ bool ext_rte_ind_handle(LocalSystemInfo& local, const RedistRoute& r,
         if (withdrawn != nullptr) withdrawn->push_back(r.prefix);
         return true;
     }
-    std::shared_ptr<PathAttrs> attrs;
-    if (r.vrf) {
-        // The VRF branch builds the attributes by hand: ORIGIN Igp, LOCAL_PREF 100, MED 0.
-        attrs = std::make_shared<PathAttrs>(default_path_attrs_create(PathOrigin::Igp));
-        attrs->local_pref = BGPC_DEFAULT_LOCAL_PREF;
-        attrs->multi_exit_disc = BGPC_DEFAULT_MULTI_EXIT_DISC;
-        attrs->originator_id = netaddr::Ipv4Address{};
-    } else {
-        // The ordinary case: ORIGIN Incomplete, which matters for decision step 5.
-        attrs = std::make_shared<PathAttrs>(default_path_attrs_create(PathOrigin::Incomplete));
-        attrs->multi_exit_disc = static_cast<std::int64_t>(r.metric);
-    }
-    // A redistributed route gets the iBGP administrative distance, not the eBGP one.
-    auto rte = rte_entry_create(r.prefix, std::move(attrs), BGPC_REDIST_ROUTE_PEER_ID, local.ibgp_admin_distance);
-    if (!r.route_map.empty() && local.policy_engine != nullptr) {
-        FilterSpec spec;
-        spec.route_map = r.route_map;
-        bool edited = false;
-        if (!rte_filter_policy_apply(rte, spec, /*rte_received=*/true, &edited, ConnType::None,
-                                     local.policy_context())) {
-            if (local.stats != nullptr) local.stats->policy_discard();
-            return false;
-        }
-    }
+    RteEntryPtr rte = redist_rte_entry_build(local, r);
+    if (rte == nullptr) return false;
     // A `network` statement for the same prefix wins, because it was inserted unconditionally
     // and carries peer id -1 (14.1).
     std::size_t pos = 0;
@@ -395,6 +413,73 @@ bool ext_rte_ind_handle(LocalSystemInfo& local, const RedistRoute& r,
         local.loc_rib.ith_entry_replace(sel.old_pos, rte);
     }
     return true;
+}
+
+bool ext_rte_ind_init_too_handle(LocalSystemInfo& local, const RedistRoute& r) {
+    // The pre-start half of `bgp_ext_rte_ind_handle`: the block the reference guards with
+    // `BgpC_State_Init_Too == state` (bgp.pr.c:3910-4078), reached from the Init_too self
+    // transition tr_584 (:6398, action `EXT_ROUTE_IND_INIT`, defined at :92). It returns at :4078
+    // before any of the running-state code, so nothing here goes near the Loc-RIB, IP, the
+    // new-route list or propagation -- the reference says so in as many words at :4070-4071, "The
+    // BGP process has not yet started. This new route will not be propagated until BGP is
+    // started." Register B2. (Adapted from the reference, provenance marked per CONTRACT.md.)
+    RteEntryPtr rte = redist_rte_entry_build(local, r);
+    const bool passed_filters = rte != nullptr;
+
+    // The list is a plain list, scanned linearly by prefix, not the sorted RIB array
+    // (bgp.pr.c:3923-3933).
+    auto it = std::find_if(local.unported_rte_list.begin(), local.unported_rte_list.end(),
+                           [&r](const RteEntryPtr& e) { return e->dest_prefix == r.prefix; });
+
+    if (it == local.unported_rte_list.end()) {
+        // Nothing parked for this prefix (bgp.pr.c:4038-4065): park it if it passed, otherwise
+        // there is nothing to withdraw and the route is simply dropped.
+        if (!passed_filters) return false;
+        local.unported_rte_list.push_back(std::move(rte));
+        return true;
+    }
+
+    if (!passed_filters) {
+        // Nothing passes the filters any more -- a withdraw, or a route map that now rejects the
+        // route. The parked entry is removed (bgp.pr.c:4007-4029). The reference guards this with
+        // "is the parked entry from the same source", which on this list is always true: every
+        // entry on it was created at :3880-3882 with `BGPC_REDIST_ROUTE_PEER_ID`, so the
+        // "not a redistributed route, nothing to withdraw" arm at :4030-4037 is unreachable. The
+        // test is written out anyway, because it is the reference's and costs nothing.
+        if ((*it)->local_adv_receive_peer_id != BGPC_REDIST_ROUTE_PEER_ID) return false;
+        local.unported_rte_list.erase(it);
+        return true;
+    }
+
+    if ((*it)->local_adv_receive_peer_id == rte->local_adv_receive_peer_id) {
+        // Same source: the parked entry is replaced without comparing, so the newest metric wins
+        // (bgp.pr.c:3941-3968). The reference removes the old entry and appends the new one at
+        // the TAIL, which reorders the list; the order is not observable, because the drain
+        // inserts each entry at its sorted Loc-RIB position, but it is kept for faithfulness.
+        local.unported_rte_list.erase(it);
+        local.unported_rte_list.push_back(std::move(rte));
+        return true;
+    }
+    // Different source: the comparator decides (bgp.pr.c:3977-4005). Unreachable for the same
+    // reason as the branch above; kept because the reference has it.
+    if (best_rte_find(**it, *rte, local.as_number, local.igp, local.deviations) != Better::B) return false;
+    local.unported_rte_list.erase(it);
+    local.unported_rte_list.push_back(std::move(rte));
+    return true;
+}
+
+std::size_t unported_routes_port(LocalSystemInfo& local) {
+    // bgp.pr.c:5885-5897. Every parked route is handed to `bgp_support_rte_entry_insert` and the
+    // list is then freed -- after this the speaker is running and the live path handles the next
+    // indication. Nothing is written to IP, and the reference states why at :5883-5884: "All the
+    // entries in the unported route list are redistributed routes. So there is no need to add
+    // these to the IP common route table." That is B4's rule, on this path.
+    const std::size_t n = local.unported_rte_list.size();
+    for (RteEntryPtr& e : local.unported_rte_list) {
+        (void)local.loc_rib.rte_entry_insert(std::move(e));
+    }
+    local.unported_rte_list.clear();
+    return n;
 }
 
 // ---- 14.3 route files ---------------------------------------------------------------------------
