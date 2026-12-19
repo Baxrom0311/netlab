@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 143
+    open findings: 142
 
 ## Settled by a reading, and NOT a finding
 
@@ -1289,18 +1289,59 @@ should not spend it again.
 ### R3 — the unconnected-interface override is applied on the missing-row path, which the reference never does
 
 - **Module:** rip
-- **Status:** open, unverified
-- **Reference:** `rip/rip_v3.pr.c:3974-4040`, `:4041-4108`, `:4103-4107`
-- **Ours:** `sim/modules/rip/src/rip_v3.cpp:812-822`, `:823-836`, `:839-843`
+- **Status:** closed 2026-12-19, VERIFIED -- both sides read by hand; fixed as spec note 18.14.11,
+  with the regression test named under "Observable".
+- **Reference:** `rip/rip_v3.pr.c:3960` is `rip_intf_table_row_read`; `:3975` opens the
+  missing-row branch (`attr_objid == OPC_OBJID_INVALID`), `:4041` the `else` whose comment is
+  "The row that is desired exists", and the override is `:4103-4107`, inside that else.
+  Machine-checked: in the whole of `rip/` (`rip_v3.pr.c` + `rip_support.ex.c`) the string
+  `intf_status` occurs at exactly **one** line, `:4103`, so there is no second status test
+  anywhere on the missing-row path or downstream of it. The send gate is
+  `rip_rte_message_broadcast`, `:1742`, and it tests nothing but
+  `operational_mode == RipC_Mode_Active`. The caller that forces the passive case is `:3691-3700`:
+  for `passive_rip` it sets `intf_attr_objid = OPC_OBJID_INVALID` for every interface, under the
+  comment "Host nodes do not have a RIP Parameters attribute". None of these sites is inside an
+  `#if 0`: the only preprocessor conditionals in `rip_v3.pr.c` are the `VOSD_NO_FIN`,
+  `OPD_NO_DEBUG`, `__cplusplus` and `OPD_ALLOW_ODB` guards, the nearest of them over 400 lines away
+  (`:4524`).
+  (The register's old citation `:3974-4040` was one line early on the branch boundary.)
+- **Ours:** `sim/modules/rip/src/rip_v3.cpp:803` (`intf_table_row_read`), called from `:634`; the
+  override was at `:842-848`, after both branches, and is now at `:844-851`, inside the
+  row-present branch.
 - **What differs:** The `intf_status == Unconnected` test that forces Disabled and clears
   triggered mode sits inside the else that handles an EXISTING row. An interface that took the
-  missing-row path keeps Active however IP reports its status. Ours runs the override
-  unconditionally. `spec-rip.md:666-669` places it correctly under "Row present"; the
-  implementation is what diverges.
-- **Observable:** A passive-RIP host has no `RIP Parameters` tree, so every interface takes the
-  missing-row path. With IP reporting one interface Unconnected the reference still sends regular
-  updates out of it, counted in `RIP.Traffic Sent`; we send zero. Acceptance test 49 exercises
-  only the row-present case.
+  missing-row path keeps Active however IP reports its status. Ours ran the override
+  unconditionally. `spec-rip.md` §4.8 places it correctly under "Row present"; the implementation
+  was what diverged.
+- **The distinction, which is the whole finding:** a *missing* row and a row that is
+  *present and unconnected* are two different states. A missing row is the model's "this
+  interface was never configured", and the reference answers it with a fixed set of defaults
+  (cost 1, split horizon with poison reverse, **Active**, `SILENT_PROCESS` cleared) and nothing
+  else -- it never asks IP what the interface's status is. A present row is the model's "this
+  interface was configured", and only there does the reference go on to ask, overriding a
+  configured mode to Disabled when IP reports the interface unconnected. Two nodes that differ
+  only by whether one row exists therefore behave in opposite ways on the same unconnected
+  interface, and that is deliberate: the override exists to stop a *configured* interface
+  advertising into nothing, not to discover unconfigured interfaces.
+- **Observable:** (measured on this machine, Debug/ASan+UBSan build) A passive-RIP host has no
+  `RIP Parameters` tree, so every interface takes the missing-row path. With IP reporting one
+  interface Unconnected the reference still sends regular updates out of it, counted in
+  `RIP.Traffic Sent`; we sent zero. Measured over an 80 s run, a passive host with one connected
+  and one unconnected interface: the unconnected interface is now Active and carries **3** regular
+  updates, the same as the connected one; before the fix it was Disabled with **0**. The same
+  holds for a gateway whose `Interface Information` omits the row for its unconnected interface --
+  3 against 3, was 0 against 3 -- and the row-present case of acceptance test 49 is unchanged at
+  Disabled and 0. Test: "spec 4.8: the unconnected override belongs to the row-present path only"
+  in `sim/modules/rip/tests/test_attributes.cpp`, three sections. With the override restored to
+  its unconditional position it fails on **6** assertions: `2 == 1` (Disabled against Active) and
+  `0 > 0` and `0 == 3` in each of the first two sections.
+- **No existing test asserted the defect.** Acceptance 49 (`test_output.cpp`) and acceptance 9
+  (`test_attributes.cpp`) were both checked: 49 configures rows for every interface, so it only
+  ever exercised the row-present path, and 9's passive host has a single, connected interface.
+  Acceptance 4 is a router with no rows at all but every interface connected. Nothing had to be
+  rewritten; the third section of the new test is the row-present contrast, which passed before
+  the fix as well as after. With the production change reverted, 107 of the suite's 108 cases
+  still pass, so nothing else in the module depended on the old behaviour.
 
 ### R4 — a redistributed route's metric is clamped to 16 here and stored raw there
 
