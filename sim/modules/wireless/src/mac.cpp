@@ -44,14 +44,21 @@ PhyType phy_from_string(std::string_view s) {
     return PhyType::DsssLong;
 }
 
-// Duration fields are 16 bits of whole microseconds, as in the standard: round up so the
-// reservation is never short.
-std::uint64_t duration_us(SimTime t) {
-    if (t.ps() <= 0) return 0;
-    const std::int64_t us = (t.ps() + 999'999) / 1'000'000;
-    return static_cast<std::uint64_t>(std::min<std::int64_t>(us, 65535));
+// MEASURED (finding W6): the duration field carries a RAW TIME, not a quantised one. The
+// reference declares it `double duration;` in both header structures
+// (`include/wlan_support.h:344`, `:365`) and never rounds it to whole microseconds and never
+// clamps it at 65535. Its packet format declares the whole header structure as one field, so
+// nothing in it constrains the value to the standard's 16-bit wire width -- which is why a
+// reservation longer than 65535 us is carried there without complaint.
+//
+// So the field carries seconds, and `frames.cpp` declares it a Double of 16 declared bits: the
+// width stays the standard's, the value is a raw time. SimTime::from_seconds rounds to the
+// nearest picosecond and a double holds 1 ps exactly at these magnitudes, so the round trip
+// through the field is lossless. Ours used to round up to whole microseconds and clamp at 65535.
+double duration_field(SimTime t) { return t.ps() <= 0 ? 0.0 : t.seconds(); }
+SimTime duration_from_field(double seconds) {
+    return seconds <= 0.0 ? SimTime{} : SimTime::from_seconds(seconds);
 }
-SimTime from_duration_us(std::uint64_t us) { return SimTime::from_us(static_cast<std::int64_t>(us)); }
 
 [[maybe_unused]] std::uint64_t bytes_of(std::uint64_t bits) { return (bits + 7) / 8; }
 
@@ -502,7 +509,7 @@ void WlanMac::accept_from_phy() {
 void WlanMac::process_control_frame(packet::Packet& pk, FrameType type) {
     const std::int64_t rx_addr = pk.get_int(cfd::kRxAddr).value_or(kUnsetAddr);
     const std::int64_t tx_addr = pk.get_int(cfd::kTxAddr).value_or(kUnsetAddr);
-    const SimTime dur = from_duration_us(pk.get_uint(cfd::kDuration).value_or(0));
+    const SimTime dur = duration_from_field(pk.get_double(cfd::kDuration).value_or(0.0));
     const SimTime now = module().now();
 
     if (rx_addr != my_address_) {
@@ -586,7 +593,7 @@ void WlanMac::process_data_frame(packet::Packet& pk, FrameType type) {
     const bool for_us = a1 == my_address_;
     const bool broadcast = a1 == kBroadcastAddr;
     if (!for_us && !broadcast) {
-        const SimTime until = now + from_duration_us(pk.get_uint(fd::kDuration).value_or(0));
+        const SimTime until = now + duration_from_field(pk.get_double(fd::kDuration).value_or(0.0));
         if (until > nav_) { nav_ = until; ++nav_updates_; }
         op_pk_destroy(pk);
         return;
@@ -1100,7 +1107,7 @@ packet::Packet WlanMac::build_data_frame(const packet::Packet& body, std::int64_
     (void)pk.set_uint(fd::kFromDs, role_ == BssRole::AccessPoint ? 1u : 0u);
     (void)pk.set_uint(fd::kMoreFrag, more_frag ? 1u : 0u);
     (void)pk.set_uint(fd::kRetry, retry ? 1u : 0u);
-    (void)pk.set_uint(fd::kDuration, duration_us(duration));
+    (void)pk.set_double(fd::kDuration, duration_field(duration));
     (void)pk.set_int(fd::kAddress1, dest);
     (void)pk.set_int(fd::kAddress2, my_address_);
     (void)pk.set_int(fd::kAddress3, final_dest);
@@ -1125,7 +1132,7 @@ packet::Packet WlanMac::build_control_frame(FrameType type, std::int64_t rx_addr
                                                module().now(), fmt);
     (void)pk.set_uint(cfd::kPlcp, kPlcpOverheadBits);
     (void)pk.set_uint(cfd::kType, static_cast<std::uint64_t>(type));
-    (void)pk.set_uint(cfd::kDuration, duration_us(duration));
+    (void)pk.set_double(cfd::kDuration, duration_field(duration));
     (void)pk.set_int(cfd::kRxAddr, rx_addr);
     (void)pk.set_int(cfd::kTxAddr, my_address_);
     (void)pk.set_int(cfd::kAccept, 1);

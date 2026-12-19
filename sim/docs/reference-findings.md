@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 136
+    open findings: 135
 
 ## Settled by a reading, and NOT a finding
 
@@ -922,16 +922,40 @@ should not spend it again.
 ### W6 — the duration field is a double in seconds there and 16-bit whole microseconds here
 
 - **Module:** wireless
-- **Status:** open, unverified
-- **Reference:** `/home/user/opnet_std/std/include/wlan_support.h:344`, `:365`; `wlan_mac.pr.m` extracted x4489
-- **Ours:** `sim/modules/wireless/src/mac.cpp:49-54`, `:1103`, `:1128`, `:505`, `:589`
-- **What differs:** The reference declares `double duration;` in both the data and control header
-  structures and uses it as a raw time, never quantising or clamping; the 16-bit field size is
-  air-time bookkeeping only. Ours rounds up to whole microseconds and clamps at 65535.
-- **Observable:** Our own documented case: a CTS for a 2046-octet frame at 11 Mbit/s carries
-  2025000000 ps here against 2024363636 ps there. Every reservation is up to 1 us long,
-  systematically, and the error accumulates across a burst. The reference also admits durations
-  above 65535 us.
+- **Status:** CLOSED by fix, 2026-12-20. Both halves measured.
+- **Reference:** `/home/user/opnet_std/std/include/wlan_support.h:344` (data header) and `:365`
+  (control header), both read and confirmed 2026-12-20: `double duration;`, with the comment
+  "Duration for which the channel is contended for. Network Allocation Vector per the
+  IEEE802.11 standard." `wlan_mac.pr.m` x4489 ~ `strings -n 1` line 4855,
+  `nav_duration = pk_dhstruct.duration + current_time;` -- `current_time` is in seconds, so the
+  field is in seconds, and that settles it from the use site as well as the declaration.
+  `wlan_mac.pk.m` and `wlan_control.pk.m`, read with `strings -n 1`, declare the whole header
+  structure as ONE field (`Wlan Header`), so there is no 16-bit `duration` packet field in the
+  reference at all and nothing there constrains the value.
+- **CORRECTED while verifying:** the reference has a vestigial `if ((pk_dhstruct.duration <
+  32768) && ...)` guard on the NAV update (x4489 ~ line 4852). It reads as a microsecond-era
+  range test and is dead code: the field is seconds, so no reservation a model can build fails
+  it. It is NOT evidence that the reference quantises, and the entry should not be read that way.
+- **Ours (before the fix):** `sim/modules/wireless/src/mac.cpp:49-54`, `:1103`, `:1128`, `:505`,
+  `:589`; `src/frames.cpp:46`, `:78` declared the field `uint, 16`.
+- **What differs:** The reference uses the duration as a raw time, never quantising or clamping.
+  Ours rounded up to whole microseconds and clamped at 65535.
+- **Fix:** the field is declared `Double` with the standard's 16 declared bits in `frames.cpp` --
+  a Double field is not range-checked against its width, which is exactly the reference's own
+  relationship between the two -- and carries seconds. `duration_field`/`duration_from_field`
+  replace `duration_us`/`from_duration_us`; `SimTime::from_seconds` rounds to the nearest
+  picosecond and a double holds 1 ps exactly at these magnitudes, so the round trip is lossless.
+- **An existing test asserted the defect and was REWRITTEN:** `test_hidden_terminal.cpp:279`
+  checked `last_cts_duration().ps() == 2'025'000'000` and explained it as "16 bits of WHOLE
+  MICROSECONDS, so the model rounds up and never under-reserves". That explanation was ours, not
+  the reference's.
+- **Measured (Debug, ASan+UBSan, GCC 15, this machine, 2026-12-20):** a CTS for a 2046-octet
+  frame at 11 Mbit/s with control at 1 Mbit/s carries **2 024 363 636 ps**, against the
+  **2 025 000 000 ps** the old code produced: 636 364 ps too long on every exchange. The clamp:
+  60000-octet MSDUs at 1 Mbit/s need a 480 740 000 000 ps CTS reservation; the clamp produced
+  **65 221 000 000 ps**, 0.42 s short. Tests `a reservation is carried to the picosecond and is
+  never rounded up to a microsecond` and `a reservation longer than 65535 microseconds is carried,
+  not clamped`.
 
 ### W7 — the tie-break that lets a backoff expiring into a reception win is absent
 

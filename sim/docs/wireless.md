@@ -267,9 +267,15 @@ open item 14.
 * A failed RTS, or a failed data frame that did not require RTS, counts against the **short**
   retry limit; only an RTS-protected data frame counts against the **long** one (fact 31).
 
-Duration fields are 16 bits of whole microseconds, as in the standard, and this model rounds a
-reservation **up** so it never under-reserves. A CTS answering an RTS for a 2046-octet frame at
-11 Mbit/s carries 2 025 000 000 ps where the exact figure is 2 024.3636 us.
+Duration fields carry a **raw time**, not a quantised one (finding W6, closed 2026-12-20). The
+reference declares `double duration;` in both header structures (`include/wlan_support.h:344`,
+`:365`) and its packet formats declare the whole header structure as a single field, so nothing
+there rounds the value to the standard's 16-bit microseconds or clamps it at 65535. This model's
+field is declared `Double` with 16 declared bits and carries seconds. A CTS answering an RTS for
+a 2046-octet frame at 11 Mbit/s with control at 1 Mbit/s therefore carries exactly
+2 024 363 636 ps. Until 2026-12-20 it rounded up to 2 025 000 000 ps and clamped at 65535 us,
+which under-reserved by 0.42 s for a 60000-octet MSDU at 1 Mbit/s.
+(Debug build, ASan+UBSan, GCC 15, measured on this machine 2026-12-20.)
 
 ### 4.4 Statistics
 
@@ -696,6 +702,8 @@ whose results looked wrong and going back to check.
     ID. 6 + 186 + 32 = 224, the measured MPDU header. The header's members are protocol_version
     2, toDS 1, fromDS 1, more_frag 1, retry 1, pwr_mgt 1, more_data 1, wep 1, order 1,
     duration 16, address_1 48, address_2 48, address_3 48, sequence_control 16, address_4 0.
+    `duration`'s 16 bits are its WIRE width only: the reference holds it as a `double` in
+    seconds inside that structure and so does this model (section 4.3, finding W6).
 26. Sequence control: sequence number 12 bits, fragment number 4 bits, mask 0x000F, wrap 4096.
 27. The association bit in the capability field is 0x01. The association frame's body encoding
     was NOT established.
