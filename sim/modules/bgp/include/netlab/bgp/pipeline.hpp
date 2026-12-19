@@ -169,6 +169,20 @@ struct RedistRoute {
 bool ext_rte_ind_handle(LocalSystemInfo& local, const RedistRoute& r,
                         std::vector<MpPrefix>* withdrawn = nullptr);
 
+// 14.2.3, the OTHER half of the same handler: the same route change when the speaker has not
+// started yet (`BgpC_State_Init_Too`, bgp.pr.c:3910-4078). It never touches the Loc-RIB, never
+// touches IP and never propagates; it maintains `local.unported_rte_list` instead -- add,
+// replace, or remove when nothing passes the filters any more. Returns true when the list
+// changed. Register B2.
+bool ext_rte_ind_init_too_handle(LocalSystemInfo& local, const RedistRoute& r);
+
+// 14.2.3: the drain, in `Create_Connection`'s enter executive (bgp.pr.c:5885-5897). Every parked
+// route is inserted into the Loc-RIB and the list is emptied. It runs BEFORE
+// `external_networks_read`, so a `network` statement for the same prefix still overwrites a
+// parked redistributed route, and it writes nothing to IP -- these routes came from IP (B4).
+// Returns how many were ported.
+std::size_t unported_routes_port(LocalSystemInfo& local);
+
 // 14.3: one line of an external-AS route file.
 struct RouteFileEntry {
     MpPrefix dest_prefix{};

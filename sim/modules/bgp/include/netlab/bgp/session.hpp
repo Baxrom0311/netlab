@@ -234,6 +234,10 @@ struct LocalSystemInfo {
     RteTable loc_rib{RteTableType::LocRib};
     // The hand-off list of 9.7: entries the speaker has accepted and must propagate onward.
     std::vector<RteEntryPtr> new_rte_list;
+    // 14.2.3: `unported_rte_list_ptr` (bgp.pr.c:311, created at :784). Routes an IGP
+    // redistributed BEFORE the speaker started are parked here, not dropped, and ported into the
+    // Loc-RIB when the start interrupt arrives (bgp.pr.c:5885-5897). Register B2.
+    std::vector<RteEntryPtr> unported_rte_list;
     // 12.4: the `network`-statement routes, so the periodic scan can watch their metrics.
     std::vector<MpPrefix> nlri_routes;
     RouterConfig router;

@@ -936,3 +936,58 @@ TEST_CASE("14.2.3 a redistribution withdrawal reaches the peer, end to end") {
     CHECK(l2->loc_rib.find(mp("172.16.0.0/16")) == nullptr);
     CHECK(net.net().errors().empty());
 }
+
+TEST_CASE("14.2.3 a route redistributed before the start time still reaches the peer") {
+    // Register B2's observable, end to end. The IGP reports at t=10 and t=20, while BGP is still
+    // in Init_too waiting for a start time of 50; the reference parks those routes on
+    // `unported_rte_list_ptr` (bgp.pr.c:3910-4078) and ports them into the Loc-RIB in
+    // `Create_Connection`'s enter executive (:5885-5897), so they are in the table before the
+    // first UPDATE and go out with the initial dump. We freed the payload and returned, and the
+    // prefixes were never advertised at all unless IP happened to report them a second time.
+    BgpNet net;
+    BgpSetup s = speaker_setup(65001);
+    s.config.router.start_time = 50.0;
+    s.config.neighbors.push_back(peer_row("10.0.0.2", 65002));
+    net.add("r1", "10.0.0.1", std::move(s));
+    BgpSetup s2 = speaker_setup(65002);
+    s2.config.router.start_time = 50.0;
+    s2.config.neighbors.push_back(peer_row("10.0.0.1", 65001));
+    net.add("r2", "10.0.0.2", std::move(s2));
+    net.link("r1", "r2", SimTime::from_ms(10));
+    RedistInjector::jobs() = {
+        {10.0, netlab::ip::RedistAction::Add, "172.16.0.0/16", 9},
+        {20.0, netlab::ip::RedistAction::Add, "10.8.0.0/16", 5},
+        // And one the IGP takes away again before BGP ever started: it leaves the parked list and
+        // must never be advertised (bgp.pr.c:4007-4029).
+        {30.0, netlab::ip::RedistAction::Withdraw, "10.8.0.0/16", 5},
+    };
+    net.add_redist_injector("r1");
+    net.wake_all();
+
+    // While BGP is still in Init_too the routes are parked, and nothing else has moved: the
+    // Loc-RIB is empty and no session exists yet.
+    REQUIRE(net.run(40.0, /*final=*/false));
+    SpeakerRuntime* rt1 = net.speaker("r1");
+    REQUIRE(rt1 != nullptr);
+    CHECK(rt1->state == SpeakerState::InitToo);
+    LocalSystemInfo* l1 = net.local("r1");
+    LocalSystemInfo* l2 = net.local("r2");
+    REQUIRE(l1 != nullptr);
+    REQUIRE(l2 != nullptr);
+    CHECK(l1->unported_rte_list.size() == 1);
+    CHECK(l1->loc_rib.empty());
+    CHECK(net.established("r1") == 0);
+
+    REQUIRE(net.run(120.0));
+    // The start interrupt drained the list into the Loc-RIB, as a redistributed route.
+    CHECK(l1->unported_rte_list.empty());
+    REQUIRE(l1->loc_rib.find(mp("172.16.0.0/16")) != nullptr);
+    CHECK(l1->loc_rib.find(mp("172.16.0.0/16"))->local_adv_receive_peer_id == BGPC_REDIST_ROUTE_PEER_ID);
+    // The one the IGP withdrew before the start never got there.
+    CHECK(l1->loc_rib.find(mp("10.8.0.0/16")) == nullptr);
+    // And the peer has it, which is the whole point: before the fix r2's table stayed empty.
+    REQUIRE(net.established("r1") == 1);
+    CHECK(l2->loc_rib.find(mp("172.16.0.0/16")) != nullptr);
+    CHECK(l2->loc_rib.find(mp("10.8.0.0/16")) == nullptr);
+    CHECK(net.net().errors().empty());
+}
