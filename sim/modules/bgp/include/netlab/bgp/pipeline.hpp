@@ -151,6 +151,13 @@ std::size_t external_networks_read(LocalSystemInfo& local, const BgpConfig& cfg)
 
 // 14.2.3: one redistributable route change. `vrf` selects the VRF branch, which gives the route
 // ORIGIN Igp instead of Incomplete.
+//
+// A redistributed route is never pushed into IP: it arrived from IP. The two IP actions this path
+// does take are a delete of the BGP-owned entry a redistributed route displaces, and an add of a
+// peer-learnt replacement when a redistributed route is withdrawn. `withdrawn`, when given,
+// collects the prefixes the caller has to propagate as withdrawals -- a withdrawal produces no
+// new route of its own unless a replacement was found, so the caller cannot infer it from the
+// new-route list.
 enum class RedistAction : std::uint8_t { Add = 0, Withdraw = 1, Update = 2 };
 struct RedistRoute {
     MpPrefix prefix{};
@@ -159,7 +166,8 @@ struct RedistRoute {
     bool vrf = false;
     std::string route_map;
 };
-bool ext_rte_ind_handle(LocalSystemInfo& local, const RedistRoute& r);
+bool ext_rte_ind_handle(LocalSystemInfo& local, const RedistRoute& r,
+                        std::vector<MpPrefix>* withdrawn = nullptr);
 
 // 14.3: one line of an external-AS route file.
 struct RouteFileEntry {

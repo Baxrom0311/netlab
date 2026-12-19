@@ -298,16 +298,48 @@ std::size_t external_networks_read(LocalSystemInfo& local, const BgpConfig& cfg)
 
 // ---- 14.2.3 redistribution ---------------------------------------------------------------------
 
-bool ext_rte_ind_handle(LocalSystemInfo& local, const RedistRoute& r) {
+bool ext_rte_ind_handle(LocalSystemInfo& local, const RedistRoute& r,
+                        std::vector<MpPrefix>* withdrawn) {
+    // WHO TOUCHES IP ON THIS PATH, branch by branch. `bgp_ext_rte_ind_handle`
+    // (bgp.pr.c:3702-4405) has eight live branches and exactly one of them hands a route to
+    // `bgp_update_ip_tables` -- the withdrawal-with-replacement branch at :4233 -- and what it
+    // installs there is the REPLACEMENT, which came out of a peer's Adj-RIB-In, not the
+    // redistributed route. The one other IP action is a bare delete at :4160, of the BGP-owned
+    // entry that a redistributed route displaces. The rule behind both: a redistributed route
+    // arrived FROM IP and is never pushed back into it; BGP's IP entries are only ever routes it
+    // learnt from a peer. See the register's B4. (Adapted from the reference, provenance marked
+    // per CONTRACT.md.)
     if (r.action == RedistAction::Withdraw) {
         std::size_t pos = 0;
         RteEntryPtr old = local.loc_rib.find(r.prefix, &pos);
         if (old == nullptr || old->local_adv_receive_peer_id != BGPC_REDIST_ROUTE_PEER_ID) return false;
-        LocalSystemInfo::IpUpdate up;
-        up.old_rte = old;
-        up.del = true;
-        if (local.install_into_ip) local.install_into_ip(up);
-        (void)local.loc_rib.ith_entry_delete(pos);
+        // Before the Loc-RIB row goes, look for a replacement in every peer's Adj-RIB-In
+        // (bgp.pr.c:4211). This is the same call `unfeasible_routes_process` makes; it was
+        // missing here entirely, which is the register's B3.
+        RteEntryPtr replacement = replacement_route_find(local, *old);
+        if (replacement != nullptr) {
+            // The reference's four actions, in its order (bgp.pr.c:4212-4244).
+            // 1: swap the Loc-RIB row for the replacement.
+            local.loc_rib.ith_entry_replace(pos, replacement);
+            // 3: the replacement goes onto the new-route list, so it is propagated onward.
+            local.new_rte_list.push_back(replacement);
+            // 4: and into IP -- a plain ADD, with no old route and nothing to delete, because
+            // the redistributed route it replaces was never in IP as a BGP route.
+            LocalSystemInfo::IpUpdate up;
+            up.new_rte = replacement;
+            up.add = true;
+            if (local.install_into_ip) local.install_into_ip(up);
+        } else {
+            // No replacement anywhere: the row is deleted and IP is left alone
+            // (bgp.pr.c:4245-4260 touches neither `bgp_update_ip_tables` nor
+            // `Inet_Cmn_Rte_Table_Route_Delete`). We used to push a delete here, which is B4 on
+            // the withdrawal side: there was nothing of ours in IP to delete.
+            (void)local.loc_rib.ith_entry_delete(pos);
+        }
+        // 2, and the no-replacement case alike: either way the prefix is marked withdrawn and
+        // the withdrawal is propagated (`route_withdraw` at bgp.pr.c:4221 and :4259, consumed by
+        // `bgp_new_routes_propagate` at :4370-4372).
+        if (withdrawn != nullptr) withdrawn->push_back(r.prefix);
         return true;
     }
     std::shared_ptr<PathAttrs> attrs;
@@ -339,7 +371,30 @@ bool ext_rte_ind_handle(LocalSystemInfo& local, const RedistRoute& r) {
     std::size_t pos = 0;
     RteEntryPtr old = local.loc_rib.find(r.prefix, &pos);
     if (old != nullptr && old->local_adv_receive_peer_id == BGPC_NETWORK_REACHABILITY_PEER_ID) return false;
-    return reachable_rte_process(local, rte);
+
+    // NOT `reachable_rte_process`. The selection half is the same -- find the incumbent, replace
+    // one from the same peer without comparing, otherwise run the comparator (bgp.pr.c:4092,
+    // :4112, :4137, and the no-incumbent case at :4285) -- but the IP half is not. B4.
+    const RouteSelectResult sel = route_select(local, rte);
+    if (!sel.selected) return false;
+    local.new_rte_list.push_back(rte);
+    if (sel.old_rte != nullptr && sel.old_rte->local_adv_receive_peer_id != BGPC_REDIST_ROUTE_PEER_ID) {
+        // The incumbent is a route BGP learnt from a peer and pushed into IP itself, and a
+        // redistributed route has just beaten it. That IP entry has to go, and nothing takes its
+        // place: IP already holds the redistributing protocol's own row for this prefix. A bare
+        // delete, keyed by the OLD route's administrative distance (bgp.pr.c:4152-4160).
+        LocalSystemInfo::IpUpdate up;
+        up.old_rte = sel.old_rte;
+        up.del = true;
+        if (local.install_into_ip) local.install_into_ip(up);
+    }
+    // Then the Loc-RIB, in the reference's order: IP first, table second.
+    if (sel.old_rte == nullptr) {
+        local.loc_rib.ith_place_insert(sel.old_pos, rte);
+    } else {
+        local.loc_rib.ith_entry_replace(sel.old_pos, rte);
+    }
+    return true;
 }
 
 // ---- 14.3 route files ---------------------------------------------------------------------------

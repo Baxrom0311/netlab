@@ -20,6 +20,7 @@
 
 #include "bgpfix.hpp"
 #include "netlab/bgp/processes.hpp"
+#include "netlab/ip/formats.hpp"
 #include "netlab/process/kp.hpp"
 #include "netlab/process/module.hpp"
 #include "netlab/tcp/formats.hpp"
@@ -193,6 +194,86 @@ private:
     process::FsmDef def_;
 };
 
+// Injects IP redistribution the way the IP root delivers it (spec-ip-routing-core.md 13.6, and
+// `ip/src/dispatch.cpp:342-351`): an `ip_ext_route` ICI whose single `redist info` attribute
+// carries the route-table entry, handed to the node's registered `bgp` process as a process
+// interrupt with code -100. It is how BGP's `ext_rte_ind_active` executive is reached at all in
+// this harness, whose relay is not the real IP module.
+class RedistInjector final : public process::Process {
+public:
+    struct Job {
+        double at = 0;
+        ip::RedistAction action = ip::RedistAction::Add;
+        std::string prefix;
+        double metric = 0;
+    };
+    // One shared script, set by the test before the run. Read only inside the injector's own
+    // events, so a parallel run sees a fixed table.
+    static std::vector<Job>& jobs() {
+        static std::vector<Job> v;
+        return v;
+    }
+
+    RedistInjector() {
+        def_.model = "bgp_test_redist";
+        def_.initial = "init";
+        def_.states = {{"init", true, "redist_init", "", ""}, {"wait", false, "", "redist_fire", ""}};
+        def_.transitions = {{"init", "wait", "default", "", "tr_0"}, {"wait", "wait", "", "", "tr_1"}};
+        def_.intrpts.begsim = true;
+    }
+    const process::FsmDef& fsm() const override { return def_; }
+    void bind(process::Binder& b) override {
+        b.exec("redist_init", &RedistInjector::init_enter);
+        b.exec("redist_fire", &RedistInjector::fire);
+    }
+
+private:
+    void init_enter() {
+        using namespace process::kp;
+        for (std::size_t i = 0; i < jobs().size(); ++i) {
+            (void)op_intrpt_schedule_self(SimTime::from_seconds(jobs()[i].at), static_cast<int>(i));
+        }
+    }
+    void fire() {
+        using namespace process::kp;
+        if (op_intrpt_type().value_or(process::IntrptType::Invalid) != process::IntrptType::Self) return;
+        const int code = op_intrpt_code().value_or(-1);
+        if (code < 0 || static_cast<std::size_t>(code) >= jobs().size()) return;
+        const Job& j = jobs()[static_cast<std::size_t>(code)];
+        const auto prefix = Ipv4Prefix::parse(j.prefix);
+        if (!prefix) return;
+
+        // The target is found exactly as `ip_dispatch` finds it: the node's protocol registry.
+        const auto self_pro = op_pro_self();
+        if (!self_pro) return;
+        const auto mod = op_pro_mod_objid(*self_pro);
+        if (!mod) return;
+        const auto node = op_id_parent(*mod);
+        if (!node) return;
+        const auto found = process::oms::oms_pr_process_discover(
+            *node, "bgp", {{"protocol", process::AttrValue{std::string("bgp")}}});
+        if (!found || found->empty()) return;
+
+        auto info = std::make_unique<ip::RedistInfo>();
+        info->rte_table_entry.prefix = *prefix;
+        info->rte_table_entry.proto = ip::RouteProto::Ospf;
+        ip::NextHop hop;
+        hop.metric = j.metric;
+        info->rte_table_entry.hops.push_back(hop);
+        info->redist_type = j.action;
+
+        auto ici = op_ici_create(ip::fmt_name::ext_route);
+        if (!ici) return;
+        (void)op_ici_attr_set_ptr(*ici, "redist info", info.get());
+        (void)op_ici_install(*ici);
+        const auto ev = op_intrpt_schedule_process(found->front(), op_sim_time().value_or(SimTime{}),
+                                                  ip::kCodeRedistribute);
+        (void)op_ici_install(std::nullopt);
+        if (ev) (void)info.release();  // BGP frees it, as the real delivery requires
+    }
+    process::FsmDef def_;
+};
+
 struct BgpNode {
     std::string name;
     process::ObjId node = process::kInvalidObjId;
@@ -268,6 +349,24 @@ public:
         attrs.process_model = "bgp_test_injector";
         const process::ObjId m = *net_->add_module(n.node, "injector", process::ModuleKind::Processor, attrs);
         (void)net_->add_stream(m, n.bgp, process::StreamAttrs{0, 1, SimTime{}, process::IntrptMethod::Scheduled});
+    }
+
+    // Adds the redistribution injector to a node. It needs no streams: it reaches BGP by process
+    // interrupt, which is how the real IP module reaches it.
+    void add_redist_injector(const std::string& name) {
+        const BgpNode& n = nodes_.at(name);
+        // The one ICI format the delivery needs. Registered here rather than by pulling in the
+        // whole IP set, which this harness does not otherwise use.
+        packet::FormatDef ext_route;
+        ext_route.name = std::string(ip::fmt_name::ext_route);
+        ext_route.fields = {packet::FieldDef::uint_("redist info", 64)};
+        (void)net_->formats().add(std::move(ext_route));
+        (void)net_->models().add("bgp_test_redist", [] {
+            return std::unique_ptr<process::Process>(std::make_unique<RedistInjector>());
+        });
+        process::ModuleAttrs attrs;
+        attrs.process_model = "bgp_test_redist";
+        (void)net_->add_module(n.node, "redist", process::ModuleKind::Processor, attrs);
     }
 
     // A link between two nodes' relays, with `delay` in each direction. Each node allocates its
