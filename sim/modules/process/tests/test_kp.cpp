@@ -799,3 +799,96 @@ TEST_CASE("simple_source statistics, interarrival default and size rounding") {
     CHECK(net.local_stat(src, "Traffic Source.Traffic Sent (packets)") == nullptr);
     CHECK(net.global_stat_names().empty());
 }
+
+// ---- which statistics a run collects (findings U1 and K5) -------------------------------------
+
+TEST_CASE("U1 the statistic selection is additive by default and exhaustive only behind the switch") {
+    // The reference's probe file is an EXHAUSTIVE request list: a statistic it does not name is not
+    // collected, and a model finds that out by registering the statistic and testing the handle it
+    // gets back. `ip_dispatch.pr.c:11939-11942` says so outright -- "Check if this stat has been
+    // requested for this node. The only way to do that is to register the statistic and check the
+    // validity of the returned stathandle" -- and then at `:11948` returns without building its
+    // table at all when neither of its two statistics was asked for.
+    //
+    // Ours answered "is this handle well-formed?", which is true for every handle, so the question
+    // had no answer to give. Decided 2026-12-19: the selection stays ADDITIVE by default, so no
+    // scenario written before this goes quiet, and the reference's behaviour is a switch.
+    SECTION("additive: a statistic nobody named is still collected") {
+        Network net({.seed = 1});
+        auto a = add_scripted(net, "a");
+        const ObjId m = add_proc(net, "n1", "a", "a");
+        a->on_init = [](Process& p) {
+            auto h = *op_stat_reg("G.Nobody asked", OPC_STAT_INDEX_NONE, OPC_STAT_LOCAL);
+            CHECK(op_stat_valid(h));
+            CHECK(op_stat_write(h, 1.0));
+            (void)p;
+        };
+        REQUIRE(net.run_until(sec(1)));
+        CHECK(net.local_stat(m, "G.Nobody asked", OPC_STAT_INDEX_NONE) != nullptr);
+    }
+    SECTION("exhaustive: only what the selection names is collected") {
+        Network net({.seed = 1});
+        net.set_statistics_exhaustive(true);
+        net.request_statistic("n1.a", "G.Wanted");
+        auto a = add_scripted(net, "a");
+        const ObjId m = add_proc(net, "n1", "a", "a");
+        int work_done = 0;
+        a->on_init = [&](Process& p) {
+            auto want = *op_stat_reg("G.Wanted", OPC_STAT_INDEX_NONE, OPC_STAT_LOCAL);
+            auto skip = *op_stat_reg("G.Unwanted", OPC_STAT_INDEX_NONE, OPC_STAT_LOCAL);
+            CHECK(op_stat_valid(want));
+            // The nil handle, which is what the reference hands back for a statistic that is not
+            // being probed (`oms_dim_stat_support.ex.c:395-400` frees and nulls it).
+            CHECK_FALSE(op_stat_valid(skip));
+            // And this is what the answer is FOR: a model skips the work behind an uncollected
+            // statistic instead of computing a number nobody will read.
+            if (op_stat_valid(skip)) ++work_done;
+            CHECK(op_stat_write(want, 1.0));
+            (void)p;
+        };
+        REQUIRE(net.run_until(sec(1)));
+        CHECK(work_done == 0);
+        CHECK(net.local_stat(m, "G.Wanted", OPC_STAT_INDEX_NONE) != nullptr);
+        // Not merely unwritten: never registered, so it is absent from the results too.
+        CHECK(net.local_stat(m, "G.Unwanted", OPC_STAT_INDEX_NONE) == nullptr);
+    }
+    SECTION("the owner a selection matches is the one the results file prints") {
+        // A global statistic belongs to no object, so it is named by `kGlobalOwner` -- the same
+        // string `write_results` opens its vectors under, so a selection reads like the output.
+        Network net({.seed = 1});
+        net.set_statistics_exhaustive(true);
+        net.request_statistic(std::string(Network::kGlobalOwner), "G.Shared");
+        net.request_statistic("n2.a", "G.Mine");
+        auto a = add_scripted(net, "a");
+        const ObjId m1 = add_proc(net, "n1", "a", "a");
+        const ObjId m2 = add_proc(net, "n2", "a", "a");
+        REQUIRE(m1 != m2);
+        a->on_init = [&](Process& p) {
+            CHECK(op_stat_valid(*op_stat_reg("G.Shared", OPC_STAT_INDEX_NONE, OPC_STAT_GLOBAL)));
+            // "n2.a" names one module, so the other one does not get the statistic -- the selection
+            // is per owner, not per name.
+            const bool mine = p.module().objid() == m2;
+            CHECK(op_stat_valid(*op_stat_reg("G.Mine", OPC_STAT_INDEX_NONE, OPC_STAT_LOCAL)) == mine);
+        };
+        REQUIRE(net.run_until(sec(1)));
+    }
+}
+
+TEST_CASE("U1 a suppressed statistic is not collected even when the selection is additive") {
+    // The third selection state. `StatMode::Disabled` keeps the scalar and drops the vector, which
+    // is a weaker thing and had to keep its meaning so that an already-written scenario file still
+    // means what it said; "not collected at all" is this.
+    Network net({.seed = 1});
+    net.suppress_statistic("*", "G.Hidden");  // "*" owner: every module in the run
+    auto a = add_scripted(net, "a");
+    const ObjId m = add_proc(net, "n1", "a", "a");
+    a->on_init = [](Process& p) {
+        CHECK_FALSE(op_stat_valid(*op_stat_reg("G.Hidden", OPC_STAT_INDEX_NONE, OPC_STAT_LOCAL)));
+        // Additive otherwise: suppression names one statistic and says nothing about the rest.
+        CHECK(op_stat_valid(*op_stat_reg("G.Visible", OPC_STAT_INDEX_NONE, OPC_STAT_LOCAL)));
+        (void)p;
+    };
+    REQUIRE(net.run_until(sec(1)));
+    CHECK(net.local_stat(m, "G.Hidden", OPC_STAT_INDEX_NONE) == nullptr);
+    CHECK(net.local_stat(m, "G.Visible", OPC_STAT_INDEX_NONE) != nullptr);
+}

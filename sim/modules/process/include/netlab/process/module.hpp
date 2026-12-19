@@ -415,6 +415,34 @@ public:
     // Post a remote interrupt with a code from outside (between runs).
     KpStatus post_remote(ObjId module, SimTime at, int code);
 
+    // ---- which statistics this run collects (findings U1 and K5) --------------------------------
+    // The reference's probe file IS an exhaustive request list, and a model asks "was I requested?"
+    // by registering a statistic and testing the handle it gets back -- `ip_dispatch.pr.c:11939`
+    // says so in as many words ("The only way to do that is to register the statistic and check the
+    // validity of the returned stathandle"), and `oms_dim_stat_support.ex.c:395-400` frees and nulls
+    // the handle on the else branch, commented "This statistic is not being probed". 288 of the
+    // reference's 2383 registrations are followed by that test, and where it appears it skips real
+    // work rather than guarding a write.
+    //
+    // Here the selection is ADDITIVE by default: a statistic nobody names is still collected, so no
+    // scenario written before this goes quiet. Decided 2026-12-19. The reference's behaviour is
+    // `set_statistics_exhaustive(true)`, and only then -- or for a statistic named by
+    // `suppress_statistic` -- can `stat_reg` hand back the nil handle the reference hands back.
+    void set_statistics_exhaustive(bool on) { stats_exhaustive_ = on; }
+    bool statistics_exhaustive() const { return stats_exhaustive_; }
+    // `owner` is a module's hierarchical name or `kGlobalOwner` for a global statistic -- the same
+    // names the results file uses, so a selection reads the way the output does. "*" matches any.
+    // `name` is matched exactly, or "*" for any; the dimension index is not part of the match,
+    // because the reference probes a statistic, not one of its columns.
+    void request_statistic(std::string owner, std::string name);
+    // The third selection state: not collected at all, whatever the switch above says.
+    void suppress_statistic(std::string owner, std::string name);
+    // What `stat_reg` and `stat_obj_reg` consult. True unless the statistic is suppressed, or the
+    // selection is exhaustive and nothing requested it. `owner` is the object the statistic belongs
+    // to -- the registering module for a plain registration, the named object for an object
+    // statistic -- which is exactly what `write_results` prints as the owner.
+    bool statistic_collected(ObjId owner, std::string_view name, StatScope scope) const;
+
     // run: the first call posts begsim interrupts at the current time; `final` posts endsim at
     // `end` (after every other event of that time) and finishes the run.
     KpStatus run_until(SimTime end, bool final = true);
@@ -525,6 +553,12 @@ private:
     std::map<ObjId, WireRec> wires_;
     std::map<std::pair<kernel::ModuleId, kernel::ModuleId>, SimTime> lookahead_;
     std::vector<packet::PacketIdGenerator> pk_ids_;
+    // Statistic collection policy (findings U1/K5). Two ordered lists rather than a set, because
+    // "*" has to match and because the order a scenario declares them in is the order the results
+    // file shows -- determinism: no hashing, no iteration over an unordered container.
+    bool stats_exhaustive_ = false;
+    std::vector<std::pair<std::string, std::string>> stat_requested_;
+    std::vector<std::pair<std::string, std::string>> stat_suppressed_;
     struct LogEntry {
         SimTime time = SimTime::max();
         ObjId module = kInvalidObjId;

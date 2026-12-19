@@ -169,10 +169,16 @@ void MplsLspMgr::estab_enter() {
                 LspRuntime& rt = s->nd->lsp_rt(p->objid);
                 rt.lsp_active = true;
                 LspStatHandles* h = s->nd->lsp_stats.find(p->objid);
-                if (h != nullptr && op_stat_valid(h->setup_time) && rt.establishing) {
+                // `rt.establishing` is PROTOCOL state, not statistic state, so it is cleared
+                // whether or not the setup time is collected. It used to be cleared inside the
+                // guard, which meant a node not collecting `MPLS.LSP Setup Time` left the LSP
+                // `establishing` for ever and measured every later establishment from the first
+                // attempt's start time. Unreachable while `op_stat_valid` was unconditionally
+                // true; a prerequisite of findings U1/K5, and `proc_mpls_mgr.cpp:254` already had
+                // this shape for `rt.failed`.
+                if (h != nullptr && op_stat_valid(h->setup_time) && rt.establishing)
                     (void)op_stat_write(h->setup_time, (module().now() - rt.estab_start_time).seconds());
-                    rt.establishing = false;
-                }
+                rt.establishing = false;
             }
         }
     }

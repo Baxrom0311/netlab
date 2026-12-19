@@ -314,6 +314,40 @@ KpStatus Network::post_remote(ObjId module_id, SimTime at, int code) {
     return post_type(*m, at, IntrptType::Remote, code, kInvalidObjId, 0);
 }
 
+// ---- which statistics this run collects (findings U1 and K5) ----------------------------------
+
+namespace {
+// "*" matches anything; otherwise the whole string must be equal. Deliberately not a glob: the
+// reference's probe file names a statistic outright, and a half-glob invites a selection whose
+// meaning depends on how the matcher was written.
+bool pattern_match(std::string_view pat, std::string_view s) { return pat == "*" || pat == s; }
+bool listed(const std::vector<std::pair<std::string, std::string>>& v, std::string_view owner,
+            std::string_view name) {
+    for (const auto& [o, n] : v)
+        if (pattern_match(o, owner) && pattern_match(n, name)) return true;
+    return false;
+}
+}  // namespace
+
+void Network::request_statistic(std::string owner, std::string name) {
+    stat_requested_.emplace_back(std::move(owner), std::move(name));
+}
+void Network::suppress_statistic(std::string owner, std::string name) {
+    stat_suppressed_.emplace_back(std::move(owner), std::move(name));
+}
+
+bool Network::statistic_collected(ObjId owner_id, std::string_view name, StatScope scope) const {
+    // The owner a selection matches on is the one the results file prints, so what a user reads in
+    // the output is what they write in the scenario. A global statistic belongs to no object; an
+    // object statistic belongs to the object, not to the module that registered it, which is the
+    // same rule `write_results` follows (network.cpp, the LOCAL loop).
+    const std::string hier = scope == StatScope::Global ? std::string() : hname(owner_id);
+    const std::string_view owner = scope == StatScope::Global ? kGlobalOwner : std::string_view(hier);
+    if (listed(stat_suppressed_, owner, name)) return false;
+    if (!stats_exhaustive_) return true;
+    return listed(stat_requested_, owner, name);
+}
+
 // ---- run -------------------------------------------------------------------------------------
 
 KpStatus Network::run_until(SimTime end, bool final) {

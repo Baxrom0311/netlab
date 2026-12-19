@@ -158,7 +158,8 @@ Off<fb::Scenario> w_scenario(FBB& b, const Scenario& s) {
         st.push_back(fb::CreateStatSelection(b, sc, n, static_cast<fb::StatMode>(x.mode), x.enabled));
     }
     auto st_off = b.CreateVector(st);
-    return fb::CreateScenario(b, name, desc, s.seed, s.duration.ps(), ov_off, st_off);
+    return fb::CreateScenario(b, name, desc, s.seed, s.duration.ps(), ov_off, st_off,
+                              s.statistics_exhaustive);
 }
 
 template <class T, class F>
