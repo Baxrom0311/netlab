@@ -341,7 +341,7 @@ private:
     int load_type_ = 1;
     std::size_t entries_ = 0;
     SimTime last_update_{};
-    bool have_last_update_ = false;
+
     bool promoting_ = false;    // guards against install-hook recursion
     bool rechecking_ = false;   // guards against recheck/add re-entry
 };

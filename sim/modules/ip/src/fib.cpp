@@ -51,9 +51,15 @@ void Fib::unregister_routing_process(RouteProto p, std::int64_t source_id) {
 
 void Fib::touch() {
     const SimTime t = now();
-    if (have_last_update_) stat(FibStat::TimeBetweenUpdates, (t - last_update_).seconds());
+    // The FIRST update writes a sample too. `ip_cmn_rte_table_last_update_time_set`
+    // (ip/ip_cmn_rte_table.ex.c:3996-3998) writes `current_time - last_update_time`
+    // unconditionally, and `last_update_time` is seeded with `op_sim_time()` when the table is
+    // created (:410) rather than left unset -- so the first sample is the interval from the
+    // table's creation to its first change, not a suppressed one. Ours skipped it. `last_update_`
+    // starts at zero here, which is that creation time for a table built at initialisation, as
+    // every standard node's is. Finding I17 in docs/reference-findings.md.
+    stat(FibStat::TimeBetweenUpdates, (t - last_update_).seconds());
     last_update_ = t;
-    have_last_update_ = true;
     // Every change invalidates the per-flow hop cache: clearing it here is the same condition
     // the lookup used to test, and it bounds the cache instead of letting stale entries pile up.
     hop_cache_.clear();
@@ -191,6 +197,16 @@ AddResult Fib::add(const netaddr::Ipv4Prefix& prefix, const NextHop& hop, RouteP
     // stably, which kept the incumbent in front. Note that the register recorded this the other
     // way round ("ours overwrites on equal distance; the reference keeps the incumbent"); it is
     // the reference that promotes the newcomer. Finding I3 in docs/reference-findings.md.
+    // Directly-connected and custom protocols are refused a backup slot outright
+    // (ip/ip_cmn_rte_table.ex.c:5689-5697: `proto_type >= IPC_INITIAL_CUSTOM_RTE_PROTOCOL_ID`, which
+    // is 100 at include/ip_cmn_rte_table.h:154, or `== IpC_Dyn_Rte_Directly_Connected`, which is 0 at
+    // :58). Ours accepted both. `Local` is deliberately NOT in this test: the reference's
+    // `IpC_Dyn_Rte_Local` is 18 (`:76`), the same number our own enum gives it, and 18 satisfies
+    // neither half of that condition. Finding I17.
+    if (proto == RouteProto::DirectlyConnected || proto == RouteProto::Custom) {
+        res.outcome = AddOutcome::Backed;
+        return res;
+    }
     const Backup b{proto, admin_distance, source_id};
     const auto it = std::find_if(existing->backups.begin(), existing->backups.end(),
                                  [&](const Backup& x) { return x.proto == proto && x.source_id == source_id; });

@@ -448,17 +448,43 @@ should not spend it again.
 - **Observable:** Unclassified traffic goes to a different queue than there whenever the numbering
   is not the ordering.
 
-### I17 — three smaller FIB disagreements
+### I17 — a re-announced next hop is de-duplicated here and appended there
 
 - **Module:** ip
-- **Status:** open, unverified
-- **Reference:** `ip_cmn_rte_table.ex.c:3996`, `:5579`, `:5685`
-- **Ours:** `sim/modules/ip/src/fib.cpp:54`, `:125`, `:138`
-- **What differs:** A re-announced hop is de-duplicated here and appended there; directly-
-  connected and custom protocols are refused a backup slot there and accepted here; the first
-  `Time Between Updates` sample is suppressed here.
-- **Observable:** Three separate small divergences in the same file, grouped because each is a
-  line.
+- **Status:** open, VERIFIED -- the reference side read by hand 2026-12-20; kept open deliberately,
+  see below. This entry held three disagreements until that reading; the other two closed the same
+  day and the entry is narrowed to the one that is left.
+- **Reference:** `ip_cmn_rte_table.ex.c:5579-5610` (`ip_cmn_rte_next_hop_add` allocates and appends
+  with no test for a hop that is already there), called from `:764` (case 2, the owning protocol
+  offering a hop for a prefix it already owns)
+- **Ours:** `sim/modules/ip/src/fib.cpp:141-145`
+- **What differs:** The reference appends unconditionally, so a protocol that re-announces the
+  same route grows the hop list each time. Ours matches the hop and updates its metric instead.
+- **Observable:** The number of next hops of a prefix, and with it the multipath split, after a
+  protocol has re-announced an unchanged route.
+- **Why this one is not being reproduced.** Two reasons, both worth the next reader's time.
+  First, the de-duplication is load-bearing for the MPLS data plane here:
+  `sim/docs/spec-mpls.md` 11.7 has `ldp_bind_set` write its marker into the hop's interface field,
+  and `sim/modules/ip/tests/test_mpls_hooks.cpp` (`an IGP refresh of a marked route does not append
+  a duplicate next hop`) pins that an SPF refresh of a marked route does not silently make the
+  prefix multipath with about half its traffic bypassing the LSP. Appending would reinstate exactly
+  that defect. Second, the reference keeps the test one layer up instead: `rip_v3.pr.c:1038` calls
+  `Ip_Cmn_Rte_Table_Entry_Exists` before adding, and `ip_vrf_table.ex.c:532` and
+  `manet_imep.pr.c:1799` do the same, so for a well-behaved protocol the two arrangements agree.
+  Closing this means moving the check into every protocol that calls `add`, which is a wave of its
+  own and buys nothing unless a protocol is found that re-announces without checking.
+- **Closed with this entry on 2026-12-20, both VERIFIED, both pinned by tests:** directly-connected
+  and custom protocols are refused a backup slot (`:5689-5697`: type at or above
+  `IPC_INITIAL_CUSTOM_RTE_PROTOCOL_ID`, 100 at `include/ip_cmn_rte_table.h:154`, or equal to
+  `IpC_Dyn_Rte_Directly_Connected`, 0 at `:58`; `IpC_Dyn_Rte_Local` is 18 at `:76` and is NOT
+  refused) -- ours accepted both, measured as a backup list of size 1 against 0; and the first
+  `Time Between Updates` sample is written rather than suppressed (`:3996-3998` has no first-time
+  guard and `:410` seeds `last_update_time` from `op_sim_time()` at creation) -- ours wrote 0
+  samples where the reference writes one of 2.5 s for a table created at 0 and first changed at
+  2.5 s. `a directly-connected or custom protocol gets no backup slot` and `the first Time Between
+  Updates sample is written, not suppressed` in `sim/modules/ip/tests/test_fib.cpp`. The register's
+  citation for the backup refusal was `:5685`, which is a line of the function's own doc comment,
+  and is corrected above.
 
 ### I18 — Inter-repetition Time and Start Time are constants where the reference redraws distributions
 

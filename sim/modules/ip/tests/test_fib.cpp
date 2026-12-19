@@ -653,3 +653,63 @@ TEST_CASE("the backup list puts an equal distance first and ignores a second off
         CHECK(e->backups[1].proto == RouteProto::Rip);
     }
 }
+
+TEST_CASE("a directly-connected or custom protocol gets no backup slot") {
+    // Finding I17. `ip_cmn_rte_enter_backup` refuses before it allocates anything
+    // (ip/ip_cmn_rte_table.ex.c:5689-5697): a protocol whose type is at or above
+    // `IPC_INITIAL_CUSTOM_RTE_PROTOCOL_ID` (100, include/ip_cmn_rte_table.h:154) or is
+    // `IpC_Dyn_Rte_Directly_Connected` (0, :58) is turned away. `IpC_Dyn_Rte_Local` is 18 (:76) --
+    // the same number our own enum gives it -- and satisfies neither half, so it is not refused.
+    AddOptions opt;
+    opt.indirect_next_hop = true;
+    Fib fib = make_fib();
+    REQUIRE(fib.add(p("10.0.0.0/8"), hop("1.1.1.1", 1), RouteProto::Static, 1, 0, opt).outcome ==
+            AddOutcome::Created);
+
+    SECTION("directly connected") {
+        CHECK(fib.add(p("10.0.0.0/8"), hop("2.2.2.2", 2), RouteProto::DirectlyConnected, 200, 0, opt).outcome ==
+              AddOutcome::Backed);
+        CHECK(fib.find(p("10.0.0.0/8"))->backups.empty());
+    }
+    SECTION("a custom routing protocol") {
+        CHECK(fib.add(p("10.0.0.0/8"), hop("2.2.2.2", 2), RouteProto::Custom, 200, 0, opt).outcome ==
+              AddOutcome::Backed);
+        CHECK(fib.find(p("10.0.0.0/8"))->backups.empty());
+    }
+    SECTION("a standard dynamic protocol still gets one") {
+        CHECK(fib.add(p("10.0.0.0/8"), hop("2.2.2.2", 2), RouteProto::Rip, 200, 0, opt).outcome ==
+              AddOutcome::Backed);
+        REQUIRE(fib.find(p("10.0.0.0/8"))->backups.size() == 1);
+        CHECK(fib.find(p("10.0.0.0/8"))->backups[0].proto == RouteProto::Rip);
+    }
+    SECTION("and so does a Local route, which the reference does not refuse") {
+        CHECK(fib.add(p("10.0.0.0/8"), hop("2.2.2.2", 2), RouteProto::Local, 200, 0, opt).outcome ==
+              AddOutcome::Backed);
+        REQUIRE(fib.find(p("10.0.0.0/8"))->backups.size() == 1);
+        CHECK(fib.find(p("10.0.0.0/8"))->backups[0].proto == RouteProto::Local);
+    }
+}
+
+TEST_CASE("the first Time Between Updates sample is written, not suppressed") {
+    // Finding I17. `ip_cmn_rte_table_last_update_time_set` (ip/ip_cmn_rte_table.ex.c:3996-3998)
+    // writes `current_time - last_update_time` with no first-time guard, and the table is created
+    // with `last_update_time = op_sim_time ()` (:410), so the first sample is the interval from
+    // the table's creation. Ours skipped it.
+    Fib fib = make_fib();
+    std::map<FibStat, std::vector<double>> samples;
+    fib.set_stat_sink([&samples](FibStat which, double value) { samples[which].push_back(value); });
+    SimTime clock{};
+    fib.set_clock([&clock] { return clock; });
+    AddOptions opt;
+    opt.indirect_next_hop = true;
+
+    clock = SimTime::from_seconds(2.5);
+    (void)fib.add(p("10.0.0.0/8"), hop("1.1.1.1", 1), RouteProto::Static, 1, 0, opt);
+    REQUIRE(samples[FibStat::TimeBetweenUpdates].size() == 1);
+    CHECK(samples[FibStat::TimeBetweenUpdates][0] == Catch::Approx(2.5));
+
+    clock = SimTime::from_seconds(4.0);
+    (void)fib.add(p("11.0.0.0/8"), hop("1.1.1.1", 1), RouteProto::Static, 1, 0, opt);
+    REQUIRE(samples[FibStat::TimeBetweenUpdates].size() == 2);
+    CHECK(samples[FibStat::TimeBetweenUpdates][1] == Catch::Approx(1.5));
+}
