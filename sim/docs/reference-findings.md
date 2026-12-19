@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 147
+    open findings: 145
 
 ## Settled by a reading, and NOT a finding
 
@@ -421,25 +421,81 @@ should not spend it again.
 ### A2 — the four CLP discard thresholds are nested percentages, and our defaults invert two of them
 
 - **Module:** atm
-- **Status:** open, unverified -- second highest impact
-- **Reference:** `ams_tm_support.ex.c:1091-1098`, `:1214`
-- **Ours:** `sim/modules/atm/src/attributes.cpp:59-93`, `include/netlab/atm/queueing.hpp:34-41`
+- **Status:** closed 2026-12-19, VERIFIED
+- **Reference:** `ams_tm_support.ex.c:1095-1098` -- the four conversions, in the attribute-reading
+  function `ams_tm_queue_config_create` (`:1008-1009`), reached from `:598` and `:610`; stored into
+  the queue configuration at `:1216-1219`. Read by hand on 2026-12-19, and the function is live:
+  there is no `#if 0` anywhere in `:900-1260`. The entry's earlier citation of `:1091-1098` and
+  `:1214` was off by a few lines -- `:1091-1093` are the attribute reads and `:1214` is the EFCI
+  store -- and is corrected here. The per-CLP wiring was checked at the use sites too:
+  `ams_atm_sw_v3.pr.c:2396-2419` (EPD, gated on `FIRST_CELL`) and `:2449-2471` (PPD).
+- **Ours:** `sim/modules/atm/include/netlab/atm/queueing.hpp:29-102`,
+  `sim/modules/atm/src/attributes.cpp:47-126`
 - **What differs:** Only CLP0PPD is a percentage of the buffer. CLP1EPD is a percentage of
   CLP0PPD, and the remaining two are percentages of bands between them, offset by CLP1EPD. The
   construction guarantees an ordering.
 - **Observable:** Our shipped defaults invert it: we discard CLP=0 PDUs before CLP=1 tails, the
   opposite of the intent. Open item 22 records the units but not the nesting.
+- **Closed:** `DiscardPercentages` now holds the four as the reference declares them and
+  `compose_discard_thresholds` composes them by the reference's arithmetic; `DiscardThresholds`
+  keeps the composed fractions and its defaults are *derived* from the declared percentages rather
+  than written beside them. `apply_queue_block` reads the four together and recomposes when any one
+  of them has been moved off its declared default, so the override rule is unchanged for a port
+  configured through `SwitchSetup`. The declared percentages are untouched (100 / 80 / 90 / 95);
+  composed, the shipped fractions move from 0.90 / 0.80 / 1.00 / 0.95 to 0.980 / 0.800 / 1.000 /
+  0.971, which is the inversion gone. The `units` strings now name the band each percentage is of.
+- **Tests:** two new cases in `sim/modules/atm/tests/test_queueing.cpp` -- one asserting the shipped
+  composition, that it equals `compose_discard_thresholds(DiscardPercentages{})`, and that the
+  ordering holds for four arbitrary percentage sets as well as the shipped one; one driving a port
+  to 92 % and then 97.5 % and asserting that a damaged CLP=1 PDU's tail is dropped while a fresh
+  CLP=0 PDU is still accepted. `test_attributes.cpp` gained the three nested declared defaults.
+  With the composed defaults reverted to the four independent fractions, 9 assertions in 3 cases
+  fail: `clp0_epd` 0.90 against 0.98, `clp1_ppd` 0.95 against 0.971, two composed-equals-shipped
+  checks, the ordering predicate, the two `DroppedEpd`-instead-of-`Queued` outcomes, and two of the
+  same equality checks in `test_attributes.cpp`.
+- **Deliberately out of scope:** the quantity the composed thresholds are compared against -- the
+  port's occupancy fraction at-or-above, where the reference uses the VC's own absolute cell count
+  strictly greater-than. That is the remaining half of open item 22, which is narrowed, not closed.
 
 ### A3 — EFCI is marked on arrival, against the wrong quantity, with the wrong comparison
 
 - **Module:** atm
-- **Status:** open, unverified
-- **Reference:** `ams_atm_sw_v3.pr.c:2505-2528`, `ams_tm_support.ex.c:1845`
-- **Ours:** `sim/modules/atm/src/queueing.cpp:129-136`
+- **Status:** closed 2026-12-19, VERIFIED
+- **Reference:** `ams_tm_support.ex.c:1818-1862` is the marking routine and `:1845` the comparison;
+  `ams_qm_support.ex.c:421-432` is the quantity, whose own comment reads "Returns the number of
+  packets in this buffer"; the threshold is built at `ams_tm_support.ex.c:1094` and stored at
+  `:1214`. Its only two call sites are `ams_atm_sw_v3.pr.c:2527`, inside
+  `ams_atm_sw_transmit_cell` (`:2482-2490`), and `:3087`; the transmit path is reached from
+  `:5046` and `:5087`, and by then the cell has already been taken out of the buffer by
+  `oms_qm_packet_extract_handler` / `Oms_Qm_Packet_Dequeue` -- `oms_qm.ex.c:3422` dequeues it and
+  `:3489` adds one back when writing a statistic, which is what settles the off-by-one. There is
+  no marking anywhere on the enqueue path. All read by hand on 2026-12-19; no `#if 0` on any of it.
+- **Ours:** `sim/modules/atm/src/queueing.cpp:139-187`
 - **What differs:** The reference marks on departure, against that VC queue's absolute cell count,
   with `>`. Ours marks on arrival, against the port's occupancy fraction, with `>=`.
 - **Observable:** `atm.md` section 15 says this "could not be settled from the install at all". It
   is in plain source -- see the correction landed in #117.
+- **Closed:** the marking moved out of `PortQueues::enqueue` into a new
+  `PortQueues::mark_efci_on_departure`, called from `dequeue` once the cell is off `v.cells`, so
+  the quantity is the backlog still behind it on that same VC and the comparison is strict. A
+  management cell is still skipped. `EnqueueResult::efci_marked` and `ArrivalResult::efci_marked`
+  are gone, because nothing is decided on arrival any more; the bit on the cell and
+  `efci_marks()` are what a caller reads.
+- **Tests:** the existing EFCI case asserted the defect -- that the sixth arriving cell comes back
+  with `efci_marked` set once the port is 50 % full -- so it was rewritten rather than extended. It
+  now queues eight cells on one VC of a ten-cell port at a 50 % threshold, checks nothing is marked
+  on the way in, and asserts the first two cells out are marked and the rest are not: the third
+  leaves exactly five behind and a strict `>` does not fire. A new case puts four cells on each of
+  two VCs, 80 % of the port and over the threshold, and asserts nothing is marked at all, because
+  no VC ever has more than four cells behind a departing cell. The OAM case gained a backlog so
+  that the departure test would fire on a user cell in the same position, and asserts it does not
+  fire on the OAM cell and does on the next cell out.
+  With the production change reverted, 9 assertions in 3 cases fail: `efci_marks()` 3 against 0 on
+  the way in, the marked-cell pattern `{f,f,f,f,f,t,t,t}` against `{t,t,f,f,f,f,f,f}`, 3 against 2,
+  three cells congested where none should be and `efci_marks()` 3 against 0 in the two-VC case, and
+  3 against 0 and 3 against 1 in the OAM case.
+- **Deliberately out of scope:** the threshold is still scaled by the PORT's cell capacity rather
+  than by a per-queue size, which is the unit half of open item 22.
 
 ### A4 — a single-cell AAL5 PDU is EPD-tested here and never there
 

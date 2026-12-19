@@ -341,14 +341,29 @@ cells/s), a 1000 cell/s CBR flow and a 16000 cell/s UBR flow sharing it for one 
 A unit test makes the same claim without a simulation: over 300 service slots with a greedy UBR
 source filling the queue, the number of CBR cells that waited more than one slot is **zero**.
 
-Discard: four thresholds (CLP0/CLP1 × EPD/PPD) as the reference has them (F13), but **not in the
-same units and not against the same occupancy**, which matters before anyone compares a loss
-figure. Ours are fractions of the port's whole cell capacity and a cell is discarded when the
-occupancy is at or above the threshold; the reference's are absolute cell counts compared
+Discard: four thresholds (CLP0/CLP1 × EPD/PPD) as the reference has them (F13). They are
+**nested**, which is how the reference declares them and, since finding A2 was closed, how this
+port composes them: only CLP0PPD is a percentage of the queue size, CLP1EPD is a percentage of
+CLP0PPD, and CLP0EPD and CLP1PPD are percentages of the bands between them measured up from
+CLP1EPD (`ams_tm_support.ex.c:1095-1098`, stored at `:1216-1219`). The nesting is not a unit
+curiosity: for *any* four percentages in [0, 100] it guarantees
+
+    CLP1EPD <= CLP1PPD <= CLP0EPD <= CLP0PPD
+
+so a CLP=1 PDU is given up before a CLP=0 one and, inside each CLP, the whole-PDU discard starts
+before the mid-PDU one. Read instead as four independent fractions of the buffer, which is what
+this port did until A2 closed, the shipped numbers invert the middle pair — a fresh CLP=0 PDU was
+given up at 90 % while a damaged CLP=1 PDU's tail was still accepted until 95 %. The declared
+percentages are unchanged (100 / 80 / 90 / 95); composed, they are 1.000, 0.800, 0.980 and 0.971
+of the buffer.
+
+What is still **not** the same as the reference is the quantity the composed thresholds are
+compared against: ours are fractions of the port's whole cell capacity and a cell is discarded
+when the occupancy is at or above the threshold; the reference's are absolute cell counts compared
 *strictly greater than* against the occupancy of **that VC's own queue**. On a port carrying one
 VC the two differ only on the knife edge; on a port carrying ten, the reference lets each VC fill
 its own queue to the threshold while ours gives up as soon as the port as a whole is that full.
-See open item 22. Early packet
+See open item 22, which is now that half alone. Early packet
 discard activates only at the first cell of a PDU and then discards every cell of it including
 the AUU cell; partial packet discard keeps the AUU cell so the receiver still sees where the PDU
 ended. Both states, and the "a PDU is in progress" flag, clear together on the AUU cell —
@@ -356,7 +371,18 @@ getting that wrong turns one congested instant into a permanently broken VC, whi
 the bug the tests caught. A management cell (OAM, RM) is never marked, never subject to a
 threshold and never touches the PDU state; only a full buffer stops it.
 
-EFCI is set on the way in, where the queue the cell will wait in is known.
+EFCI is set on **departure**, not on arrival (finding A3, closed). When a cell is taken off its
+VC's queue for transmission, the number of cells still waiting behind it on that same VC is
+compared with the EFCI threshold in cells, *strictly greater than*; if it is over, the departing
+cell's EFCI bit is set. A management cell is skipped. That is the reference's arrangement on all
+three counts: its only two marking call sites are inside the switch's transmit path
+(`ams_atm_sw_v3.pr.c:2527` and `:3087`, reached from `:5046` and `:5087`), the cell has already
+been taken out of the buffer by then, and the quantity is that queue's absolute cell count
+(`ams_qm_support.ex.c:421-432`) compared with `>` (`ams_tm_support.ex.c:1845`). This port used to
+mark on arrival, against the whole port's occupancy fraction, with `>=`; on a port carrying
+several VCs that marked cells of a VC that was not itself backed up at all. The threshold is
+still derived from the port's cell capacity rather than from a per-queue size, which is the unit
+half of open item 22.
 
 ## 8. The process models
 
@@ -866,8 +892,8 @@ the queue-delay jitter and the EFCI threshold". **That was wrong, and was correc
 `oms_qm.ex.c` at 185 KB with the round-robin queue-select dispatch table in it; and the EFCI
 threshold is not in that library at all, but in `ams_tm_support.ex.c` around line 1845, where it
 is computed as `efci_thres * q_size / 100` and compared with strict `>` against that queue's
-absolute cell count. Both items are settleable from source and are now open findings, not
-unknowns.
+absolute cell count. Both items are settleable from source and were opened as findings rather
+than left as unknowns; the EFCI one is **finding A3, closed 2026-12-19** -- see section 7.
 
 | | Fact | What was found |
 |---|---|---|
@@ -883,7 +909,7 @@ unknowns.
 | F10 | UPC | nine schemes, five configurations, three actions, four parameter sets; tagging sets CLP=1. **Re-read during review: the bucket pairing of all nine is as implemented** |
 | F11 | translation | VP switching rewrites only the VPI; VC switching rewrites both |
 | F12 | scheduling | ~~round robin and weighted round robin only; anything else is a fatal error~~ **WRONG, corrected 2026-12-18**: the fatal error is dead code (`#if 0`, no caller). Round robin is the *default*; Priority Queuing is supported, and orders by Weight, not service category |
-| F13 | discard | four thresholds, CLP0/CLP1 × EPD/PPD, as absolute cell counts compared strictly greater-than against the **VC's own** queue occupancy; EPD takes the whole PDU, PPD keeps the AUU cell |
+| F13 | discard | four thresholds, CLP0/CLP1 × EPD/PPD, declared as **nested** percentages and composed once at configuration time (`ams_tm_support.ex.c:1095-1098`), then held as absolute cell counts compared strictly greater-than against the **VC's own** queue occupancy; EPD takes the whole PDU, PPD keeps the AUU cell. The nesting is closed (A2); the quantity is open item 22 |
 | F14 | switch statistics | eleven names, including `Cell Latency (secs)` with that spelling; ten of them dimensioned per **queue**, and `Cell Latency` is a drawn latency rather than a measured one |
 | F15 | AAL5 statistics | `ATM.AAL5 Delay (sec)`, `ATM.AAL5 Delay Variation`; a "Delay Variation" value is the **variance**, and each name is registered both local and global |
 | F16 | lookup delays | separate VC and VP lookup delays, the VP lookup cheaper, **charged as a real delay** on the way to the switching module |
@@ -939,6 +965,14 @@ Four of the shipped queue defaults differ from the reference's, and each attribu
 names the reference's value: the buffer is 1000 cells rather than 10000, the EFCI threshold 80%
 rather than 50%, CLP0PPD 100% rather than 87.5% and CLP1PPD 95% rather than 50%. The declared
 default is the shipped one, so no existing run moves.
+
+The three nested CLP leaves are declared in the reference's units, not as fractions of the
+buffer, and their `units` strings say which band each is a percentage of (finding A2): CLP1EPD is
+`%CLP0PPD`, CLP0EPD is `%(CLP0PPD-CLP1EPD)` and CLP1PPD is `%(CLP0EPD-CLP1EPD)`. Only `Size`,
+`EFCI Threshold` and `CLP0PPD Threshold` are `%Q Size`. Because the four are one nested set, the
+override rule applies to them *together*: if any one of the four has been moved off its declared
+default, all four composed thresholds are recomputed from the declared percentages and written to
+the port; if none has, the setup struct's own `DiscardThresholds` is left untouched.
 
 ## 16. What is **not** implemented
 
@@ -1050,7 +1084,13 @@ Said as plainly as what is.
     reference compares an absolute cell count, strictly greater-than, against the occupancy of
     the VC's own queue; we compare a fraction, at-or-above, against the whole port's occupancy.
     On a port with one VC the difference is a knife edge; on a port with ten it is a different
-    discard policy. Section 7.
+    discard policy. Section 7. **Narrowed 2026-12-19:** the other half of this item, the units in
+    which the four thresholds are *declared*, is settled -- they are the reference's nested
+    percentages (finding A2, closed). What remains is only the quantity compared and the
+    strictness of the comparison, for the four CLP thresholds. EFCI no longer belongs to this item
+    for the quantity either: finding A3 moved it to the VC's own cell count with a strict `>`, and
+    all that is left there is that the threshold is scaled by the port's capacity rather than by a
+    per-queue size.
 23. **`Policer` fills an unset PCR0 or SCR0 from the aggregate rate; the reference does not.**
     With the CLP=0 rate left at zero the reference computes an increment of `1/0`, which makes
     every CLP=0 cell after the first non-conforming on that bucket. Treating the CLP=0 rate as
