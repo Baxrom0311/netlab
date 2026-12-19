@@ -895,3 +895,44 @@ TEST_CASE("3.8 a message that arrives while the node is down is destroyed and lo
     CHECK(ignored == 1);
     CHECK(net.net().errors().empty());
 }
+
+TEST_CASE("14.2.3 a redistribution withdrawal reaches the peer, end to end") {
+    // Register B3's observable, through the whole stack: the IP redistribution interrupt, the
+    // speaker's `ext_rte_ind_active` executive, the propagation, the child's UPDATE, and the
+    // neighbour's import. Before the fix the ADD arrived and the WITHDRAW vanished inside the
+    // speaker, leaving the prefix advertised with nothing behind it -- the black hole.
+    BgpNet net;
+    BgpSetup s = speaker_setup(65001);
+    s.config.router.start_time = 1.0;
+    s.config.neighbors.push_back(peer_row("10.0.0.2", 65002));
+    net.add("r1", "10.0.0.1", std::move(s));
+    BgpSetup s2 = speaker_setup(65002);
+    s2.config.router.start_time = 1.0;
+    s2.config.neighbors.push_back(peer_row("10.0.0.1", 65001));
+    net.add("r2", "10.0.0.2", std::move(s2));
+    net.link("r1", "r2", SimTime::from_ms(10));
+    RedistInjector::jobs() = {
+        {40.0, netlab::ip::RedistAction::Add, "172.16.0.0/16", 9},
+        {80.0, netlab::ip::RedistAction::Withdraw, "172.16.0.0/16", 9},
+    };
+    net.add_redist_injector("r1");
+    net.wake_all();
+
+    REQUIRE(net.run(60.0, /*final=*/false));
+    LocalSystemInfo* l1 = net.local("r1");
+    LocalSystemInfo* l2 = net.local("r2");
+    REQUIRE(l1 != nullptr);
+    REQUIRE(l2 != nullptr);
+    REQUIRE(net.established("r1") == 1);
+    // The redistributed prefix is in r1's Loc-RIB and has been advertised to r2.
+    REQUIRE(l1->loc_rib.find(mp("172.16.0.0/16")) != nullptr);
+    CHECK(l1->loc_rib.find(mp("172.16.0.0/16"))->local_adv_receive_peer_id == BGPC_REDIST_ROUTE_PEER_ID);
+    REQUIRE(l2->loc_rib.find(mp("172.16.0.0/16")) != nullptr);
+
+    REQUIRE(net.run(120.0));
+    // IP took the route away, so r1 drops it ...
+    CHECK(l1->loc_rib.find(mp("172.16.0.0/16")) == nullptr);
+    // ... and r2 is told, instead of keeping a route to a destination r1 no longer has.
+    CHECK(l2->loc_rib.find(mp("172.16.0.0/16")) == nullptr);
+    CHECK(net.net().errors().empty());
+}

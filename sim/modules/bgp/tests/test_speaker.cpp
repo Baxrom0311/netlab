@@ -313,6 +313,156 @@ TEST_CASE("20.9 tests 58, 59 network beats redistribution, and the redistributed
     CHECK(f.local.loc_rib.find(mp("192.168.0.0/16")) != nullptr);
 }
 
+TEST_CASE("14.2.3 a redistributed route never enters IP, and one it displaces leaves IP") {
+    // Register B4, in its corrected form. Of the eight live branches of
+    // `bgp_ext_rte_ind_handle` (bgp.pr.c:3702-4405) exactly one hands a route to
+    // `bgp_update_ip_tables`, at :4233, and that one installs a peer-learnt REPLACEMENT. No
+    // branch installs the redistributed route. The only other IP action on the path is a bare
+    // delete at :4160.
+    SpeakerFixture f(65001, "1.1.1.1");
+    f.igp.add("10.0.0.0/8", 1);
+    f.refresh_igp();
+    ConnInfo& ext = f.add_peer({.remote_as = 65002, .address = "10.0.0.2"});
+
+    // (a) No incumbent (bgp.pr.c:4285-4302): the Loc-RIB gets a row and IP gets nothing.
+    RedistRoute r;
+    r.prefix = mp("172.16.0.0/16");
+    r.metric = 9;
+    REQUIRE(ext_rte_ind_handle(f.local, r));
+    REQUIRE(f.local.loc_rib.size() == 1);
+    CHECK(f.local.new_rte_list.size() == 1);
+    CHECK(f.ip_updates.empty());
+
+    // (b) A redistributed incumbent from the same source (bgp.pr.c:4111-4128): replaced without
+    // the comparator running at all, and still nothing reaches IP.
+    f.local.new_rte_list.clear();
+    const std::size_t calls_before = f.local.decision_calls;
+    RedistRoute again;
+    again.prefix = mp("172.16.0.0/16");
+    again.metric = 4;
+    REQUIRE(ext_rte_ind_handle(f.local, again));
+    REQUIRE(f.local.loc_rib.size() == 1);
+    CHECK(f.local.loc_rib.at(0)->attrs().multi_exit_disc == 4);
+    CHECK(f.local.decision_calls == calls_before);
+    CHECK(f.ip_updates.empty());
+
+    // (c) A peer-learnt incumbent that the redistributed route beats (bgp.pr.c:4140-4172). That
+    // incumbent IS in IP, because BGP put it there on the import path, so it has to come out --
+    // and nothing takes its place, since IP already holds the redistributing protocol's own row.
+    auto peer_rte = from_peer("192.168.0.0/16", ext.peer_id, 65002, "10.0.0.2", "2.2.2.2", 100);
+    ext.adj_rib_in.rte_entry_insert(peer_rte);
+    REQUIRE(reachable_rte_process(f.local, peer_rte));
+    REQUIRE(f.ip_updates.size() == 1);
+    CHECK(f.ip_updates[0].add);
+    f.ip_updates.clear();
+    f.local.new_rte_list.clear();
+
+    RedistRoute better;
+    better.prefix = mp("192.168.0.0/16");
+    better.metric = 1;
+    REQUIRE(ext_rte_ind_handle(f.local, better));
+    CHECK(f.local.loc_rib.find(mp("192.168.0.0/16"))->local_adv_receive_peer_id ==
+          BGPC_REDIST_ROUTE_PEER_ID);
+    REQUIRE(f.ip_updates.size() == 1);
+    CHECK(f.ip_updates[0].del);
+    CHECK_FALSE(f.ip_updates[0].add);
+    CHECK_FALSE(f.ip_updates[0].update);
+    // Keyed by the OLD route, whose administrative distance is what picks the protocol id IP
+    // holds the entry under (bgp.pr.c:4152-4158).
+    REQUIRE(f.ip_updates[0].old_rte != nullptr);
+    CHECK(f.ip_updates[0].old_rte->admin == 20);
+    CHECK(f.ip_updates[0].new_rte == nullptr);
+}
+
+TEST_CASE("14.2.3 a withdrawn redistributed route is replaced from an Adj-RIB-In") {
+    // Register B3, the replacement half. bgp.pr.c:4211 calls `bgp_replacement_route_find` before
+    // the Loc-RIB row goes, and :4212-4244 is its four actions.
+    SpeakerFixture f(65001, "1.1.1.1");
+    f.igp.add("10.0.0.0/8", 1);
+    f.refresh_igp();
+    ConnInfo& ext = f.add_peer({.remote_as = 65002, .address = "10.0.0.2"});
+
+    // The peer has a route to the prefix, but the redistributed one is the Loc-RIB best.
+    auto backup = from_peer("192.168.0.0/16", ext.peer_id, 65002, "10.0.0.2", "2.2.2.2", 100);
+    ext.adj_rib_in.rte_entry_insert(backup);
+    RedistRoute r;
+    r.prefix = mp("192.168.0.0/16");
+    r.metric = 9;
+    REQUIRE(ext_rte_ind_handle(f.local, r));
+    REQUIRE(f.local.loc_rib.size() == 1);
+    REQUIRE(f.local.loc_rib.at(0)->local_adv_receive_peer_id == BGPC_REDIST_ROUTE_PEER_ID);
+    f.ip_updates.clear();
+    f.local.new_rte_list.clear();
+
+    // IP takes the route away.
+    RedistRoute gone;
+    gone.prefix = mp("192.168.0.0/16");
+    gone.action = RedistAction::Withdraw;
+    std::vector<MpPrefix> withdrawn;
+    REQUIRE(ext_rte_ind_handle(f.local, gone, &withdrawn));
+
+    // Action 2: the prefix is withdrawn, which is what the caller propagates.
+    REQUIRE(withdrawn.size() == 1);
+    CHECK(withdrawn[0] == mp("192.168.0.0/16"));
+    // Action 1: the peer's route took its place instead of the row being deleted.
+    REQUIRE(f.local.loc_rib.size() == 1);
+    CHECK(f.local.loc_rib.at(0)->local_adv_receive_peer_id == ext.peer_id);
+    // Action 3: and it is on the hand-off list, so it gets advertised onward.
+    REQUIRE(f.local.new_rte_list.size() == 1);
+    CHECK(f.local.new_rte_list[0]->local_adv_receive_peer_id == ext.peer_id);
+    // Action 4: IP gets exactly one action, a bare ADD of the replacement -- no old route and
+    // nothing to delete, because the redistributed route it replaces was never in IP.
+    REQUIRE(f.ip_updates.size() == 1);
+    CHECK(f.ip_updates[0].add);
+    CHECK_FALSE(f.ip_updates[0].del);
+    CHECK_FALSE(f.ip_updates[0].update);
+    CHECK(f.ip_updates[0].old_rte == nullptr);
+    REQUIRE(f.ip_updates[0].new_rte != nullptr);
+    CHECK(f.ip_updates[0].new_rte->local_adv_receive_peer_id == ext.peer_id);
+}
+
+TEST_CASE("14.2.3 a withdrawn redistributed route with no replacement is still withdrawn to peers") {
+    // Register B3, the propagation half, and the black hole it describes. The reference reaches
+    // `bgp_new_routes_propagate` at bgp.pr.c:4370-4372 on this path with an empty new-route list
+    // and a one-element withdrawal list.
+    SpeakerFixture f(65001, "1.1.1.1");
+    f.igp.add("10.0.0.0/8", 1);
+    f.refresh_igp();
+    ConnInfo& ext = f.add_peer({.remote_as = 65002, .address = "10.0.0.2"});
+
+    RedistRoute r;
+    r.prefix = mp("172.16.0.0/16");
+    r.metric = 9;
+    REQUIRE(ext_rte_ind_handle(f.local, r));
+    REQUIRE(f.local.new_rte_list.size() == 1);
+    REQUIRE(new_routes_propagate(f.local, nullptr, 1, BGPC_REDIST_ROUTE_PEER_ID) == 1);
+    REQUIRE(ext.adj_rib_out.find(mp("172.16.0.0/16")) != nullptr);
+    f.local.new_rte_list.clear();
+    f.ip_updates.clear();
+    ext.adj_rib_out.new_routes().clear();
+    ext.adj_rib_out.num_new_routes = 0;
+
+    RedistRoute gone;
+    gone.prefix = mp("172.16.0.0/16");
+    gone.action = RedistAction::Withdraw;
+    std::vector<MpPrefix> withdrawn;
+    REQUIRE(ext_rte_ind_handle(f.local, gone, &withdrawn));
+    CHECK(f.local.loc_rib.find(mp("172.16.0.0/16")) == nullptr);
+    // Nothing of BGP's was ever in IP for this prefix, so there is nothing to delete there
+    // (bgp.pr.c:4245-4260 calls neither `bgp_update_ip_tables` nor the IP route delete).
+    CHECK(f.ip_updates.empty());
+    REQUIRE(withdrawn.size() == 1);
+
+    // And the peer is told, with no new route in the batch at all. Without this the prefix stays
+    // in the Adj-RIB-Out and the peer keeps sending traffic to a destination BGP no longer has.
+    CHECK(new_routes_propagate(f.local, &withdrawn, 0, BGPC_REDIST_ROUTE_PEER_ID) == 1);
+    CHECK(ext.unreachable_rte_exists);
+    REQUIRE(ext.unreachable_rte_list.has_value());
+    REQUIRE(ext.unreachable_rte_list->size() == 1);
+    CHECK(ext.unreachable_rte_list->at(0) == mp("172.16.0.0/16"));
+    CHECK(ext.adj_rib_out.find(mp("172.16.0.0/16")) == nullptr);
+}
+
 TEST_CASE("20.9 test 60 at most nine redistribution sources can be registered") {
     // 14.2.1: the eight named protocols plus the attribute-free CUSTOM entry. BGP is skipped by
     // an explicit case and every other IPC_DYN_RTE_* value by the switch's default.
