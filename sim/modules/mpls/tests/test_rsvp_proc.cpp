@@ -427,6 +427,73 @@ TEST_CASE("each record-route entry carries the recording node's own address", "[
           Scenario::addr_of("B", 0).to_string());
 }
 
+// Finding M38, first half. The reference writes the setup-failed notification BEFORE it
+// recomputes `lsp_attrs_ptr->start_time` (rsvp.pr.c:4871-4872 against :4885-4903), so the time
+// that goes into the message is the instant the attempt that just failed was begun at, and the
+// attempts-left figure is likewise the one before the decrement. Ours computed the NEXT attempt's
+// time first and passed that.
+//
+// Note that the reference's message TEXT says "Next attempt at time" and its parameter is named
+// `next_attempt_t`, while the value its caller passes is the previous attempt's -- the two
+// disagree in the reference itself. 1:1 fidelity is to the value, so our wording stays as the
+// reference words it and the number is the one the reference actually passes.
+TEST_CASE("the setup-failed notification carries the failed attempt's time", "[m38]") {
+    // A-B linked, C a router with no link to B: the head end's Path reaches B, goes no further,
+    // and no Resv comes back, so the setup timer fires one retry timer after the attempt began.
+    Scenario sc;
+    sc.add_router("A");
+    sc.add_router("B");
+    sc.add_router("C");
+    sc.connect("A", 1, "B", 0);
+
+    PathObject lsp;
+    lsp.lsp_name = "L1";
+    lsp.attrs.lsp_name = "L1";
+    lsp.attrs.lsp_type = MplsC_Lsp_Type_Dyn_Elsp;
+    lsp.attrs.start_time = 20.0;
+    lsp.attrs.end_time = -1.0;
+    lsp.attrs.weight = 1.0;
+    lsp.attrs.retry_timer = 45.0;
+    lsp.attrs.max_attempts = 2;  // so the message carries a time at all
+    lsp.attrs.dest_address = Scenario::addr_of("C", 0);
+    lsp.attrs.source_address = Scenario::addr_of("A", 1);
+    lsp.hops.resize(3);
+    const char* names[3] = {"A", "B", "C"};
+    for (std::size_t i = 0; i < 3; ++i) {
+        lsp.hops[i].node_name = names[i];
+        lsp.hops[i].hop_ip_address = Scenario::addr_of(names[i], i == 0 ? 1 : 0);
+    }
+    lsp.binding.bound_ifaces = {0};
+    lsp.binding.bound_fecs = {fec_info_create(-1, -1, std::nullopt, std::nullopt, -1, -1, -1)};
+    (void)sc.add_lsp(lsp);
+
+    sc.configure([&](Router& rt) {
+        rt.setup.lsp_signaling_protocol = MPLSC_LSP_SIGNALING_PROTOCOL_RSVP;
+        rt.setup.rsvp_refresh_interval = 30.0;
+        rt.setup.rsvp_jitter = false;
+        rt.data->gateway = true;
+    });
+    sc.publish();
+    // Past 20 + 45 = 65 s, so the first failure has been written, and short of the second.
+    REQUIRE(sc.run(sec(70)).has_value());
+
+    // The head end really did give up once.
+    REQUIRE(sc.rsvp_of("A") != nullptr);
+    CHECK(sc.rsvp_of("A")->switchover_log().size() == 1);
+
+    std::string failed;
+    for (const std::string& line : sc.net().logs()) {
+        if (line.find("could not be set up") != std::string::npos) failed = line;
+    }
+    REQUIRE_FALSE(failed.empty());
+    // 20 is when the attempt that failed began. 65 is when it was abandoned and when the next
+    // attempt is scheduled for, which is what ours used to write.
+    CHECK(failed.find("at 20 s") != std::string::npos);
+    CHECK(failed.find("at 65 s") == std::string::npos);
+    // The retries-remaining figure is the one before the decrement.
+    CHECK(failed.find("2 retries remain") != std::string::npos);
+}
+
 // Acceptance test 27.
 TEST_CASE("acceptance 27: the state lifetimes follow the refresh interval and the multipliers") {
     Chain c(3, 0, 20.0, false);  // unjittered: the refresh interval is exactly 30

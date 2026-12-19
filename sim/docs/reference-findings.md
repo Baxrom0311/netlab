@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 136
+    open findings: 135
 
 ## Settled by a reading, and NOT a finding
 
@@ -2741,8 +2741,26 @@ should not spend it again.
 ### M38 — two small writer-side differences
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
-- **Reference:** `rsvp.pr.c:4871-4872` against `:4885-4903`; `mpls_support.ex.c:430-460`
+- **Status:** closed 2026-12-20, VERIFIED -- both halves fixed and both falsified. The
+  notification now carries the instant the failed attempt began, and the drop-class helper answers
+  3 out of range and 1 in range. **A correction to the entry's framing:** the reference's message
+  text reads "Next attempt at time" and its parameter is named `next_attempt_t`
+  (`mpls_notif_log_support.ex.c:139-147`), while the caller passes `start_time` before the
+  recomputation, i.e. the previous attempt's time. The label and the value disagree in the
+  reference itself, a defect of the same shape as the one M31 records in its PHB `create`. Fidelity
+  is to the value, so our wording stays as the reference words it and the number is the one the
+  reference passes. `spec-mpls.md` 15.9 and its section 20 table said "next attempt time" without
+  that distinction and now say both. Note too that the reference prints the time only when
+  `num_attempts_left > 0`; ours prints it always, which is a further difference this entry does not
+  cover. The regression tests are `[m38]` in `sim/modules/mpls/tests/test_rsvp_proc.cpp` (a setup
+  that fails at 20 + 45 s, asserting the message carries 20 and not 65 and reports the pre-
+  decrement retry count) and `[m38]` in `tests/test_attributes.cpp` (1 for every EXP 0..7, 3 for
+  8, 9 and 255). Reverting both production hunks fails 13 of their 19 assertions: `find("at 20 s")`
+  returns npos while `find("at 65 s")` returns 97, and every valid EXP reads `0 == 1`. The
+  drop-class helper still has no caller in our `src/`, so the second half has no observable in a
+  run; the test exercises the exported function directly.
+- **Reference:** `rsvp.pr.c:4871-4872` against `:4885-4903`; `mpls_support.ex.c:430-460`;
+  `mpls_notif_log_support.ex.c:139-147`
 - **Ours:** `sim/modules/mpls/src/proc_rsvp.cpp:564-569`; `src/exp_phb.cpp:10-13`
 - **What differs:** The setup-failed notification is given the wrong timestamp: the reference
   passes `start_time` BEFORE it is recomputed, i.e. the failed attempt's time, and ours computes

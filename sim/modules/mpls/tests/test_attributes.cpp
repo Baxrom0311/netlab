@@ -12,6 +12,7 @@
 
 #include "netlab/mpls/attributes.hpp"
 #include "netlab/mpls/cspf.hpp"
+#include "netlab/mpls/exp_phb.hpp"
 #include "netlab/mpls/log.hpp"
 #include "netlab/mpls/node.hpp"
 #include "netlab/mpls/processes.hpp"
@@ -418,6 +419,24 @@ TEST_CASE("the invalid-binding message is a WARNING for a trunk and an ERROR for
         CHECK(log_shape(b).causes == 1);
         CHECK(log_shape(b).actions == 2);
     }
+}
+
+// Finding M38, second half. The reference answers 3 for an EXP outside the three-bit range --
+// the drop precedence of AF11 -- then looks up the standard `"EXP to Drop Prec"` data definition,
+// and answers 1 when that definition is absent (mpls_support.ex.c:430-460). It IS absent here:
+// the data-definition file is not in the extracted library at all, so the second arm is what the
+// function returns for every valid EXP. Ours answered 0 for everything.
+TEST_CASE("the standard EXP-to-drop-class helper answers 3 out of range and 1 in range", "[m38]") {
+    for (std::int32_t exp = 0; exp <= 7; ++exp) {
+        INFO("exp " << exp);
+        CHECK(std_drop_class_from_exp_table_get(exp) == 1);
+    }
+    CHECK(std_drop_class_from_exp_table_get(8) == 3);
+    CHECK(std_drop_class_from_exp_table_get(9) == 3);
+    CHECK(std_drop_class_from_exp_table_get(255) == 3);
+    // The out-of-range answer is the drop precedence of AF11, which is the same decision the PHB
+    // converter makes for an out-of-range EXP.
+    CHECK(ExpPhbMap{}.phb_from_exp(8) == kPhbAf11);
 }
 
 TEST_CASE("the ODB trace labels are the model's") {

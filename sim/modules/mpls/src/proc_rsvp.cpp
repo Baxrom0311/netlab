@@ -622,11 +622,15 @@ void Rsvp::start_lsp_switchover(process::ObjId lsp_objid, int reason) {
     // admission control eventually rejects every further request on those interfaces.
     lsp_teardown(lsp_objid);
 
-    const double next_attempt = reason == r::RSVPC_LSP_RETRY_ON_TIMER_EXPIRY || rt.next_attempt_rte != 0
-                                    ? module().now().seconds()
-                                    : module().now().seconds() + attrs.retry_timer;
+    // The time in the notification is the FAILED attempt's, not the next one's. The reference
+    // writes the message before it recomputes `lsp_attrs_ptr->start_time`, so the value that goes
+    // in is the instant the attempt that just failed was begun at (rsvp.pr.c:4871-4872 against the
+    // recomputation at :4885-4903). The attempts-left figure is likewise the one before the
+    // decrement, which ours already was. Ours computed the NEXT attempt's time first and passed
+    // that, and `spec-mpls.md` 15.9 and section 20 described it the same wrong way (finding M38).
+    const double failed_attempt = rt.estab_start_time.seconds();
     if (signaling_log_.would_write()) {
-        (void)lsp_setup_failed(signaling_log_, nd_->node_name, lsp->lsp_name, next_attempt, rt.attempts_left);
+        (void)lsp_setup_failed(signaling_log_, nd_->node_name, lsp->lsp_name, failed_attempt, rt.attempts_left);
     }
     switchover_log_.push_back(std::format("{}@{:.6g}", lsp->lsp_name, module().now().seconds()));
 
