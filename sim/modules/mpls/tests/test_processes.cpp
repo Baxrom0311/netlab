@@ -625,9 +625,14 @@ TEST_CASE("a dynamic LSP with a bandwidth constraint writes LSP.Utilization at i
     CHECK((*util)[1].value == Catch::Approx(0.1032));
     // The in-traffic series is written alongside it, which is what pins the guard rather than the
     // handle: both exist, and only the utilization one needed the type and bandwidth test.
+    // Two packets give FOUR samples here, not two: M2 established that a rate statistic is the
+    // value followed by a zero at the same instant, and `stat_write_rate` writes the pair. The
+    // utilization series above is still one sample per packet, because M3's write goes through
+    // `op_stat_write` directly -- whether it should also carry the trailing zero is a question
+    // neither finding settled, and this asymmetry is deliberate rather than overlooked.
     const auto* in_bits = sc.net().object_stat(a_reg, lsp_id, stat::lsp_traffic_in_bits);
     REQUIRE(in_bits != nullptr);
-    CHECK(in_bits->size() == 2);
+    CHECK(in_bits->size() == 4);
 
     // B, a transit hop, saw no unlabelled packet, so it writes no utilization sample even though
     // its own dynamic NHLFE carries the same bandwidth and has the handle registered.
@@ -688,7 +693,7 @@ TEST_CASE("a dynamic LSP with no bandwidth constraint writes no LSP.Utilization"
 
     const auto* in_bits = sc.net().object_stat(sc.router("A").ldp, lsp_id, stat::lsp_traffic_in_bits);
     REQUIRE(in_bits != nullptr);
-    CHECK(in_bits->size() == 1);  // the packet was carried, so the write site did run
+    CHECK(in_bits->size() == 2);  // one packet, carried: M2's value-then-zero rate pair
     const auto* util = sc.net().object_stat(sc.router("A").ldp, lsp_id, stat::lsp_utilization);
     CHECK((util == nullptr || util->empty()));
 }
