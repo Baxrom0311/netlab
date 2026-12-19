@@ -1427,8 +1427,9 @@ list over seven requested configurations, which is why every determinism gate li
   (`sim/modules/ip/tests/test_ppp_framing.cpp`). This is also what stands between us and the
   loaded operating point on the link.
 * **`ospf-convergence` compares one disturbance, and it is the one whose cause is known.** The
-  bring-up cascade is outside its window and the two sides disagree about it (issue O-V2 in
-  `sim/docs/ospf.md`); no shared segment means no DR/BDR election has been compared; and no
+  bring-up cascade is outside its window and the two sides still differ there in a narrowed way
+  (issue O-V2 in `sim/docs/ospf.md`, the grid now shared and the split not); no shared segment
+  means no DR/BDR election has been compared; and no
   reference-side export of the OSPF *routing table* or *database* has been opened yet, so the
   route count, the cost sum and the router-LSA count stay analytic-only (section 17).
 * The export parsers and the command construction **have** now been run against the real tools
@@ -2906,12 +2907,25 @@ which is now the evidence that nothing compared depends on the literals.
 One thing, and it is outside the compared window by a design decision taken before the numbers
 were read: **the bring-up convergence cycle**. The reference writes a duration of 25 s in nineteen
 of twenty (router, seed) pairs and 15 s in the twentieth - always a whole multiple of the 5 s SPF
-delay - while ours writes a continuous 20.13 to 24.91 s and closes the cycle at exactly
-t = 30.000000 s in every single run. The re-convergence cycle of the same runs agrees exactly, so
-the difference is in how a *cascade* of LSA installations spread over seconds sets the routing
-table's next scheduled SPF time, not in the convergence rule or the timers. Quantified as issue
-**O-V2** in `sim/docs/ospf.md`, with the smallest scenario it is known to reproduce in (this one,
-window moved to [0, 60) s - not minimised further, as the issue says). Nothing was tuned and no band was touched.
+delay. Until 2026-12-20 ours wrote a continuous 20.13 to 24.91 s and closed the cycle at exactly
+t = 30.000000 s in every single run; the re-convergence cycle of the same runs agreed exactly, so
+the difference was in how a *cascade* of LSA installations spread over seconds sets the routing
+table's next scheduled SPF time, not in the convergence rule or the timers.
+
+**That was finding V1 and it is fixed.** Our routing table initialised `last_calc_time` to zero
+instead of to the large negative value the reference uses, so the SPF hold time reached the first
+calculation of the run and pinned the whole bring-up to a grid anchored at absolute zero.
+RE-MEASURED 2026-12-20 over the same ten seeds, GCC 15 Debug build with ASan+UBSan on this machine,
+through `netlab-validate run-stats ospf-convergence` and `results_dump`: ours now writes **exactly
+25 s in sixteen of twenty pairs and exactly 15 s in the other four**, and closes the cycle at
+23.64 to 34.81 s against the reference's 24.35 to 34.71 s. The quantisation agrees; the 16/4 split
+against the reference's 19/1 does not, and is not expected to, because the two simulators draw
+their own process start times and the split is a function of the start phase. Still quantified as
+issue **O-V2** in `sim/docs/ospf.md`, which now carries both columns and names the residual. The
+smallest scenario it is known to reproduce in is unchanged (this one, window moved to
+[0, 60) s - not minimised further, as the issue says). Nothing was tuned and no band was touched:
+`netlab-validate run ospf-convergence` is 8 pass, 0 fail before and after the fix, and
+`netlab-validate determinism ospf-convergence` is identical over all seven configurations.
 
 Two quantities are **not compared** rather than compared loosely, and the case notes list all
 eight such gaps - including two added on review: the Hello's empty form (and with it the size of a

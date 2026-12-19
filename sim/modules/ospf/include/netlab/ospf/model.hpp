@@ -24,6 +24,7 @@
 
 #include "netlab/ip/routing_api.hpp"
 #include "netlab/ospf/config.hpp"
+#include "netlab/ospf/constants.hpp"
 #include "netlab/ospf/convergence.hpp"
 #include "netlab/ospf/formats.hpp"
 #include "netlab/ospf/graph.hpp"
@@ -270,7 +271,10 @@ struct OspfRteTable {
     std::int64_t admin_inter_area = 110;
     std::int64_t admin_external = 110;
     bool dirty_flag = true;
-    SimTime last_calc_time{};
+    // Not zero: see `kSpfLastCalcTimeInit`. A table that has never been calculated must report an
+    // `elapsed` so large that the SPF hold time cannot dominate the first calculation, or the
+    // whole bring-up transient lands on a grid anchored at absolute t = 0 (finding V1).
+    SimTime last_calc_time = SimTime::from_seconds(kSpfLastCalcTimeInit);
     SimTime next_sched_time{};
     std::uint64_t calculations = 0;
 
