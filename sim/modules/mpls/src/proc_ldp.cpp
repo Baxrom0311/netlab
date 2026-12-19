@@ -316,8 +316,13 @@ void MplsLdpMgr::start_lsps() {
         // Each LSP is signalled at its own start time, which defaults to the scenario's
         // `LSP Start Time`; by then LDP discovery has had time to build the adjacencies the
         // label request needs (spec 7.4, 17).
+        // The scenario-wide default applies only to a start time that is NEGATIVE, i.e. one the
+        // user left unspecified: the reference's test is `start_time >= 0`
+        // (mpls_ldp_mgr.pr.c:2935-2940), so a configured 0 is a real instant and the LSP is
+        // signalled at t = 0. Ours tested `<= 0`, and the two disagree at exactly 0, where ours
+        // deferred the LSP to the scenario default instead (finding M33).
         double start = p.attrs.start_time;
-        if (start <= 0 && setup_ != nullptr) start = setup_->lsp_start_time;
+        if (start < 0 && setup_ != nullptr) start = setup_->lsp_start_time;
         const SimTime at = std::max(module().now(), SimTime::from_seconds(start));
         const process::ObjId objid = p.objid;
         (void)op_intrpt_schedule_call(at, MPLSC_LDP_START_LSPS, [this, objid](void*) { start_lsp(objid); },
@@ -334,7 +339,13 @@ void MplsLdpMgr::start_lsp(process::ObjId lsp_objid) {
         LspManagerInfo info;
         info.shared = shared_.get();
         info.lsp_id.router_name = shared_->node_name;
-        info.lsp_id.lsp_id = shared_->local_lsp_id++;
+        // The id comes from `lsp_id_counter`, read BEFORE the increment that every manager start
+        // performs below (mpls_ldp_mgr.pr.c:2304 then :2382). `local_lsp_id` is initialised to 0
+        // and never read again in the whole reference process -- only its debug-variable
+        // accessor touches it -- and ours used to increment that one instead, and only here at
+        // the ingress. So a node that transits another LSP before heading its own gave its own
+        // LSP id 0 where the reference gives it 1 (finding M32).
+        info.lsp_id.lsp_id = shared_->lsp_id_counter;
         info.lsp_id.lsp_name = p.lsp_name;
         info.lsp_id.lsp_objid = p.objid;
         info.ldp_request = MPLSC_NON_EGRESS_ROUTER_REQUEST;
@@ -374,6 +385,7 @@ void MplsLdpMgr::start_lsp(process::ObjId lsp_objid) {
         rec.lsp_mgr_prohandle = *h;
         shared_->lsps[info.lsp_id.key()] = rec;
         ++shared_->lsp_children;
+        ++shared_->lsp_id_counter;  // every manager start advances it (mpls_ldp_mgr.pr.c:2382)
         (void)op_pro_invoke(*h, &info);
     }
 }
@@ -586,6 +598,11 @@ void MplsLdpMgr::label_request_packet_process(packet::Packet& pk, std::int32_t i
     rec.lsp_mgr_prohandle = *h;
     shared_->lsps[key] = rec;
     ++shared_->lsp_children;
+    // A transit or egress manager mints no identifier -- it uses the ingress's, off the wire --
+    // but its start advances the node's counter all the same, because the reference increments it
+    // in the one function that starts every manager (mpls_ldp_mgr.pr.c:2382, reached for a core
+    // LSR through `mpls_ldp_mgr_lsp_start (state_ptr, LSP_Start_From_Core_LSR)` at :1269).
+    ++shared_->lsp_id_counter;
     (void)op_pro_invoke(*h, &info);
 }
 

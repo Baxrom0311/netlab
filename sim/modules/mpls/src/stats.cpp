@@ -6,6 +6,12 @@
 
 namespace netlab::mpls {
 
+void stat_write_rate(process::Stathandle h, double value) {
+    if (!process::kp::op_stat_valid(h)) return;
+    (void)process::kp::op_stat_write(h, value);
+    (void)process::kp::op_stat_write(h, 0.0);
+}
+
 LspStatHandles& LspStatTable::ensure(process::ObjId lsp_objid, const Registrar& reg) {
     auto it = m_.find(lsp_objid);
     if (it != m_.end() && it->second.registered) return it->second;

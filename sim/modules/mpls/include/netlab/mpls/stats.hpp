@@ -75,6 +75,24 @@ inline constexpr std::array<std::string_view, 2> rsvp_global_statistics{rsvp_con
 
 namespace netlab::mpls {
 
+// One sample of a RATE statistic: the value, then a zero at the same instant.
+//
+// Every rate write in the reference model is this pair -- `op_stat_write (h, v);
+// op_stat_write (h, 0);` -- at all four `LSP.Traffic *` handles (mpls_mgr.pr.c:2267-2270,
+// :2276-2279, :2289-2291, :2440-2443), at `LSP.Utilization`, at the six `Flows.*` rate handles,
+// and at the RSVP sent and received counters (rsvp.pr.c:1120-1146, :8550-8604). The zero is what
+// makes a plotted rate fall back to zero between bursts, and it is what a sample-mean or
+// time-average collection over the series is computed against: without it such a collection reads
+// about double the reference's figure and the series carries half the samples it should.
+// Sum/time collection is unaffected either way, which is why the omission was invisible for so
+// long (finding M2).
+//
+// Only rate statistics take the pair. A sample statistic -- `LSP.Delay`, the setup, recovery and
+// reroute times -- and a level statistic -- the three RSVP state counts, the successful and
+// rejected request counts -- are written once, and `delay` sitting beside two rate handles in the
+// same function is exactly where that is easy to get wrong.
+void stat_write_rate(process::Stathandle h, double value);
+
 // The handles of one LSP object. They are registered together under the single guard that the
 // NHLFE belongs to an LSP that has a path object behind it, so an NHLFE with no path object (a
 // bypass NHLFE built on the fly, for instance) carries none of them (spec 19.1).

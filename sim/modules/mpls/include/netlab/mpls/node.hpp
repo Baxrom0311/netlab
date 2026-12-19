@@ -106,6 +106,13 @@ struct NodeData {
     process::ObjId module = process::kInvalidObjId;
     process::ObjId node = process::kInvalidObjId;
     std::string node_name;
+    // The reference's `my_ip_address` RSVP state variable: one address for the whole node, read
+    // from the node object id once at initialisation (rsvp.pr.c `rsvp_initialize_mpls`) and
+    // written into the record-route object at every hop. Ours is a field because this tree has no
+    // node-to-address registry; a scenario that leaves it unset falls back, at the one site that
+    // reads it, to this node's own address on the interface the message arrived by, which is
+    // still this node's address and never the neighbour's (finding M19).
+    netaddr::Ipv4Address my_ip_address{};
     bool gateway = false;
     bool pe_router = false;
 

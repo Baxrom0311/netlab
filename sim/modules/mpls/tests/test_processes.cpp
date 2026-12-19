@@ -211,6 +211,141 @@ TEST_CASE("acceptance 22: a three-hop CR-LDP LSP distributes 3 then 16") {
     CHECK(an->lsp_type == MplsC_Lsp_Type_Dyn_Elsp);  // CR-LDP never makes a dynamic L-LSP
 }
 
+// Finding M33. The reference substitutes the scenario-wide `LSP Start Time` only when the LSP's
+// own start time is negative -- its test is `start_time >= 0` (mpls_ldp_mgr.pr.c:2935-2940) -- so
+// a configured 0 means t = 0. Ours tested `<= 0`, and the two disagree at exactly 0.
+TEST_CASE("an LSP with Start Time exactly 0 is signalled at 0, not at the scenario default", "[m33]") {
+    // Builds the three-router CR-LDP scenario of acceptance 22 with one LSP whose start time is
+    // `start`, runs for one second, and answers how many LSP-manager children the head end made.
+    auto lsp_children_after_one_second = [](double start) {
+        Scenario sc;
+        sc.add_router("A");
+        sc.add_router("B");
+        sc.add_router("C");
+        sc.connect("A", 0, "B", 0);
+        sc.connect("B", 1, "C", 0);
+
+        PathObject lsp;
+        lsp.lsp_name = "L1";
+        lsp.attrs.lsp_name = "L1";
+        lsp.attrs.lsp_type = MplsC_Lsp_Type_Dyn_Elsp;
+        lsp.attrs.start_time = start;
+        lsp.attrs.end_time = -1.0;
+        lsp.attrs.weight = 1.0;
+        lsp.attrs.dest_address = Scenario::addr_of("C", 0);
+        lsp.hops.resize(3);
+        lsp.hops[0].node_name = "A";
+        lsp.hops[0].hop_ip_address = Scenario::addr_of("A", 0);
+        lsp.hops[1].node_name = "B";
+        lsp.hops[1].hop_ip_address = Scenario::addr_of("B", 0);
+        lsp.hops[2].node_name = "C";
+        lsp.hops[2].hop_ip_address = Scenario::addr_of("C", 0);
+        lsp.binding.bound_ifaces = {0};
+        lsp.binding.bound_fecs = {fec_info_create(-1, -1, std::nullopt, std::nullopt, -1, -1, -1)};
+        (void)sc.add_lsp(lsp);
+
+        sc.configure([](Router& r) {
+            r.setup.ldp_discovery_start_time = 1.0;
+            r.setup.ldp_discovery_end_time = 100.0;
+            r.setup.discovery.link_hello_interval = 5.0;
+            r.setup.discovery.link_hello_hold_time = 1000.0;
+            r.setup.lsp_signaling_protocol = MPLSC_LSP_SIGNALING_PROTOCOL_CR_LDP;
+            // The scenario-wide default, well past the end of the run.
+            r.setup.lsp_start_time = 150.0;
+        });
+        sc.publish();
+        REQUIRE(sc.run(sec(1)).has_value());
+        LdpShared* a = sc.ldp_of("A");
+        REQUIRE(a != nullptr);
+        return a->lsp_children;
+    };
+
+    // Start time 0 is a real instant: the head end has already made its LSP manager one second in.
+    CHECK(lsp_children_after_one_second(0.0) == 1);
+    // A negative start time is the unspecified one and takes the scenario default of 150 s, which
+    // the run never reaches.
+    CHECK(lsp_children_after_one_second(-1.0) == 0);
+    // And a positive start time past the end of the run is not brought forward either.
+    CHECK(lsp_children_after_one_second(50.0) == 0);
+}
+
+// Finding M32. The reference's LSP identifier takes its id from `lsp_id_counter`, read just
+// before the increment that EVERY LSP-manager start performs (mpls_ldp_mgr.pr.c:2304 then :2382,
+// both inside `mpls_ldp_mgr_lsp_mgr_start`, which a core LSR reaches through
+// `mpls_ldp_mgr_lsp_start (state_ptr, LSP_Start_From_Core_LSR)` at :1269). The other counter,
+// `local_lsp_id`, is initialised to 0 at :407 and never read again anywhere in the process. Ours
+// incremented that abandoned one, and only at the ingress, so a node that transits somebody
+// else's LSP before heading its own numbered its own LSP 0 instead of 1.
+TEST_CASE("the LSP id counter advances on every manager start, transit ones included", "[m32]") {
+    Scenario sc;
+    sc.add_router("A");
+    sc.add_router("B");
+    sc.add_router("C");
+    sc.connect("A", 0, "B", 0);
+    sc.connect("B", 1, "C", 0);
+
+    // L1 runs A -> B -> C, so B transits it. L2 is headed by B and starts later, so B's transit
+    // manager for L1 is the first manager B starts.
+    auto lsp = [&](const std::string& name, const std::vector<std::string>& nodes, double start) {
+        PathObject p;
+        p.lsp_name = name;
+        p.attrs.lsp_name = name;
+        p.attrs.lsp_type = MplsC_Lsp_Type_Dyn_Elsp;
+        p.attrs.start_time = start;
+        p.attrs.end_time = -1.0;
+        p.attrs.weight = 1.0;
+        p.attrs.dest_address = Scenario::addr_of(nodes.back(), 0);
+        p.hops.resize(nodes.size());
+        for (std::size_t i = 0; i < nodes.size(); ++i) {
+            p.hops[i].node_name = nodes[i];
+            p.hops[i].hop_ip_address = Scenario::addr_of(nodes[i], i == 0 ? 1 : 0);
+        }
+        p.binding.bound_ifaces = {0};
+        p.binding.bound_fecs = {fec_info_create(-1, -1, std::nullopt, std::nullopt, -1, -1, -1)};
+        (void)sc.add_lsp(p);
+    };
+    lsp("L1", {"A", "B", "C"}, 20.0);
+    lsp("L2", {"B", "C"}, 40.0);
+
+    sc.configure([](Router& r) {
+        r.setup.ldp_discovery_start_time = 1.0;
+        r.setup.ldp_discovery_end_time = 100.0;
+        r.setup.discovery.link_hello_interval = 5.0;
+        r.setup.discovery.link_hello_hold_time = 1000.0;
+        r.setup.lsp_signaling_protocol = MPLSC_LSP_SIGNALING_PROTOCOL_CR_LDP;
+    });
+    sc.publish();
+    REQUIRE(sc.run(sec(120)).has_value());
+
+    LdpShared* b = sc.ldp_of("B");
+    REQUIRE(b != nullptr);
+    // B started two managers: the transit one for A's L1, keyed by A's own identifier, and its
+    // own for L2.
+    CHECK(b->lsp_children == 2);
+    CHECK(b->lsps.count("A:0") == 1);
+    // B's own LSP is numbered 1, because the transit manager it started first advanced the
+    // counter. Numbering it 0 is the defect.
+    CHECK(b->lsps.count("B:1") == 1);
+    CHECK(b->lsps.count("B:0") == 0);
+    CHECK(b->lsp_id_counter == 2);
+    // The abandoned counter stays where it was initialised, as in the reference.
+    CHECK(b->local_lsp_id == 0);
+
+    // A heads one LSP and transits none, so its own LSP keeps id 0 -- the counter is per node and
+    // not a global sequence.
+    LdpShared* a = sc.ldp_of("A");
+    REQUIRE(a != nullptr);
+    CHECK(a->lsps.count("A:0") == 1);
+    CHECK(a->lsp_id_counter == 1);
+
+    // C is the egress of both: two manager starts, no identifier of its own minted.
+    LdpShared* cc = sc.ldp_of("C");
+    REQUIRE(cc != nullptr);
+    CHECK(cc->lsp_children == 2);
+    CHECK(cc->lsp_id_counter == 2);
+    CHECK(cc->local_lsp_id == 0);
+}
+
 // Acceptance test 23.
 TEST_CASE("acceptance 23: topology LDP answers a label request with 3, or with the FEC's own label") {
     // A real Label Request has to reach R2 for this to prove anything: the request is queued on
