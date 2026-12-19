@@ -1538,8 +1538,18 @@ void TcpConn::send_syn(bool with_ack) {
     f.set_option(opt::mss);
     f.mss = snd_mss_;
     const bool first_syn_of_active = !with_ack && !passive_;
-    const bool scale_offer = p_.window_scaling == OptStatus::enabled ||
-                             (p_.window_scaling == OptStatus::passive && !first_syn_of_active);
+    // Finding T9: an option goes on a SYN-ACK only if the SYN it answers carried it. The
+    // reference has two independent guards for that. The option test itself is
+    // `attribute == ENABLED && (!(flags & ACK) || <option>_rcvd)` (`tcp_conn_v3.pr.c:3435`
+    // for the window scale, :3467 for SACK-permitted), so a SYN-ACK additionally needs the
+    // receive flag; and the per-connection attribute has by then been rewritten while the
+    // incoming SYN was processed - to ENABLED if the peer offered the option, to DISABLED if it
+    // did not (:9712 / :9731 for timestamps, :9757 / :9792 for SACK), which is what makes the
+    // timestamp test at :3486-3500 (`conn_supports_ts == ENABLED`) a peer-offered test too.
+    const bool answering_offer = !with_ack;
+    const bool scale_offer = (p_.window_scaling == OptStatus::enabled ||
+                              (p_.window_scaling == OptStatus::passive && !first_syn_of_active)) &&
+                             (answering_offer || scale_rcvd_);
     if (scale_offer) {
         std::uint32_t s = 0;
         while (s < kMaxWindowScale && (static_cast<std::uint64_t>(kMaxWindowUnscaled) << s) < rcv_buff_) ++s;
@@ -1549,13 +1559,16 @@ void TcpConn::send_syn(bool with_ack) {
         scale_sent_ = true;
         if (!with_ack) rcv_scale_ = 0;  // becomes effective once the peer's option is seen
     }
-    const bool sack_offer = p_.sack == OptStatus::enabled || (p_.sack == OptStatus::passive && !first_syn_of_active);
+    const bool sack_offer =
+        (p_.sack == OptStatus::enabled || (p_.sack == OptStatus::passive && !first_syn_of_active)) &&
+        (answering_offer || sack_permit_rcvd_);
     if (sack_offer) {
         f.set_option(opt::sack_permitted);
         sack_permit_sent_ = true;
     }
-    const bool ts_offer = p_.timestamp == OptStatus::enabled ||
-                          (p_.timestamp == OptStatus::passive && !first_syn_of_active);
+    const bool ts_offer = (p_.timestamp == OptStatus::enabled ||
+                           (p_.timestamp == OptStatus::passive && !first_syn_of_active)) &&
+                          (answering_offer || ts_rcvd_);
     if (ts_offer) {
         f.set_option(opt::timestamps);
         f.ts_value = static_cast<std::uint32_t>(conn_start_.seconds());

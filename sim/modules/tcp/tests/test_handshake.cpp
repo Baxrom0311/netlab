@@ -404,3 +404,40 @@ TEST_CASE("a pure ACK one past an unacknowledged FIN goes out as that FIN again 
     CHECK(closed[0].time == ms(400));
     CHECK(closed[1].time == ms(400));
 }
+
+TEST_CASE("T9: a SYN-ACK carries only the options the client's SYN offered") {
+    // Reference: the window-scale and SACK-permitted tests on an outgoing SYN are
+    // `attribute == ENABLED && (!(flags & ACK) || <option>_rcvd)`
+    // (`tcp_conn_v3.pr.c:3435`, :3467), so a SYN-ACK needs the receive flag as well as the
+    // attribute; and the per-connection attribute itself was rewritten while the incoming SYN was
+    // processed - to ENABLED if the peer offered the option, to DISABLED if not (:9712 / :9731,
+    // :9757 / :9792) - which is what makes the timestamp test (:3486-3500) a peer-offered test
+    // too. A Full-Featured server answering a Default client therefore replies with a bare
+    // SYN-ACK.
+    ScenarioOpts o;
+    o.delay = ms(50);
+    o.client_actions = {{ms(10), AppAction::Kind::open}};
+    o.server_actions = {{ms(1), AppAction::Kind::listen}};
+    o.client_preset = "Default";
+    o.server_preset = "Full-Featured";
+    auto s = make_scenario(o);
+    REQUIRE(s->b->run(sec(3)));
+    CHECK(s->b->net().errors().empty());
+    REQUIRE(s->trace.size() >= 2);
+    // The Default client's SYN carries the MSS option only: 20 + 4 = 24 bytes.
+    CHECK(has_flags(s->trace[0], flag::syn));
+    CHECK_FALSE(has_flags(s->trace[0], flag::ack));
+    CHECK(s->trace[0].bytes == 24);
+    // The SYN-ACK answers with the MSS option only, not with window scaling (+4),
+    // SACK-permitted (+4) and timestamps (+12), which would make it 44 bytes.
+    CHECK(has_flags(s->trace[1], flag::syn | flag::ack));
+    CHECK(s->trace[1].bytes == 24);
+    // A client that does offer them gets them back: the same server, Full-Featured on both ends.
+    ScenarioOpts o2 = o;
+    o2.client_preset = "Full-Featured";
+    auto s2 = make_scenario(o2);
+    REQUIRE(s2->b->run(sec(3)));
+    REQUIRE(s2->trace.size() >= 2);
+    CHECK(s2->trace[0].bytes == 44);
+    CHECK(s2->trace[1].bytes == 44);
+}
