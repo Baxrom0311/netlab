@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <format>
 #include <string>
 #include <utility>
 
@@ -18,16 +19,26 @@ SimTime now_time() { return op_sim_time().value_or(SimTime{}); }
 double now_sec() { return op_sim_time_sec().value_or(0.0); }
 constexpr int kProcedureCode = -50;  // OPC_INT_UNDEF, the code a procedure interrupt carries
 
+// A name longer than `width` keeps its TAIL behind an ellipsis, which is what `oms_string_shorten`
+// does to a hierarchical name (`utilities/oms/oms_string_support.ex.c:102`).
+std::string shorten(std::string_view text, std::size_t width) {
+    std::string s{text};
+    if (s.size() > width) s = "..." + s.substr(s.size() - (width - 3));
+    return s;
+}
+
+// One left-aligned column of a log table, padded to `width` and never truncated -- `%-<width>s`.
+std::string column(std::string_view text, std::size_t width) {
+    std::string s{text};
+    if (s.size() < width) s.append(width - s.size(), ' ');
+    return s;
+}
+
 // One row of the accumulated no-RP table: the node name in a 30-character column, two spaces,
-// then the group address. A name longer than 30 keeps its TAIL behind an ellipsis, which is what
-// `oms_string_shorten` does to a hierarchical name (`utilities/oms/oms_string_support.ex.c:102`),
-// and the column width is the reference's `%-30s  %-20s` (`ip/ip_notif_log_support.ex.c:5674`).
+// then the group address -- the reference's `%-30s  %-20s`
+// (`ip/ip_notif_log_support.ex.c:5674`).
 std::string table_row(std::string_view node_name, std::string_view value) {
-    constexpr std::size_t kNameWidth = 30;
-    std::string name{node_name};
-    if (name.size() > kNameWidth) name = "..." + name.substr(name.size() - (kNameWidth - 3));
-    name.resize(kNameWidth, ' ');
-    return name + "  " + std::string(value);
+    return column(shorten(node_name, 30), 30) + "  " + std::string(value);
 }
 
 Stathandle reg_local(std::string_view name) {
@@ -258,8 +269,7 @@ void PimSm::sv_init() {
     // The static RP configuration is read here; the auto-RP and bootstrap lists are merged at
     // start time, because every router must have published its candidacies first (spec 15.3).
     const RpReadResult statics = read_static_rp(node_->setup.pim.static_rp);
-    for (const RpConfigError e : statics.errors)
-        node_->log.accumulate(LogKind::PimConfigWarning, std::string(to_string(e)));
+    for (const RpConfigErrorRow& e : statics.errors) log_invalid_rp_conf(e);
     rp_.add_all(statics.entries);
 }
 
@@ -533,7 +543,52 @@ void PimSm::log_rp_unknown(netaddr::Ipv4Address grp) {
     // The table is still this node's: the reference's is image-wide, which is finding G3 and needs
     // the log handles themselves to move out of `McastNode` before it can be matched.
     node_->log.accumulate_row(LogKind::PimConfigError, std::string(log_text::kNoRpForGroup),
+                              grp.to_string() + " " + node_->setup.node_name,
                               table_row(node_->setup.node_name, grp.to_string()));
+}
+
+void PimSm::log_no_ucast_route(netaddr::Ipv4Address dest) {
+    // Finding G6. Adapted from `ipnl_protwarn_mcast_no_ucast_route_log_add`
+    // (`ip/ip_notif_log_support.ex.c:5800-5848`) and `..._log_write` (`:5852-5930`), reached from
+    // the same end-of-simulation call as the no-RP table (`:5790`, scheduled at
+    // `ip/ip_pim_sm.pr.c:9206`). Three things there are not what a per-destination protocol
+    // warning does:
+    //  * the handle is `ip_pim_sm_packet_drop_loghndl` (`:5889`) -- Results / `Packet Drop`,
+    //    created at `:5965` -- and not the Protocol / `Model_Internals_Warning` one ours used;
+    //  * each (destination, node) pair is recorded ONCE, keyed in a string hash (`:5823-5845`),
+    //    and carries no occurrence count;
+    //  * the row is stamped with the time and the event of the FIRST occurrence, in the
+    //    reference's `%-10.2f  %-10s  %-20s  %-20s` columns (`:5841`), and end of simulation
+    //    writes ONE entry holding the whole table.
+    // The table is still this node's, where the reference's is image-wide: finding G3.
+    const auto ev = op_ev_current();
+    const std::string ev_str = ev ? op_ev_id_str_get(*ev).value_or(std::string{}) : std::string{};
+    const std::string addr = dest.to_string();
+    node_->log.accumulate_row(LogKind::PimPacketDrop, std::string(log_text::kNoUcastRoute),
+                              addr + " " + node_->setup.node_name,
+                              column(std::format("{:.2f}", now_sec()), 10) + "  " + column(ev_str, 10) + "  " +
+                                  column(shorten(node_->setup.node_name, 20), 20) + "  " + addr);
+}
+
+void PimSm::log_invalid_rp_conf(const RpConfigErrorRow& e) {
+    // Finding G7. Adapted from `ipnl_protwarn_mcast_pim_invalid_rp_conf_log_add`
+    // (`ip/ip_notif_log_support.ex.c:5330-5383`) and `..._log_write` (`:5387-5533`), the first of
+    // the four warnings `ipnl_protwarn_mcast_endsim_log_write` drives (`:5784`). It is the one
+    // that does NOT de-duplicate: the rows go into two plain `List`s and one row is kept per
+    // occurrence, so ours must not collapse repeats into a count the way `accumulate` does.
+    //  * the handle is `ip_pim_sm_config_error_loghndl` (`:5419`, `:5489`) -- Configuration /
+    //    `Model_Configuration_Error`, created at `:5950` -- not the Configuration /
+    //    `Model_Configuration_Warning` one ours used;
+    //  * there are TWO entries, refused addresses and refused ACL names, each capped at 250 rows
+    //    (`:5403`, `:5473`) and written only when its list is not empty;
+    //  * a row names the node, the numeric attribute code and the value that was refused, in the
+    //    reference's `%-35s  %-9d<tab>%s` columns, with the value shortened to 15 in the address
+    //    entry and to 10 in the ACL one (`:5362`, `:5372`).
+    const bool acl = is_acl_reason(e.reason);
+    node_->log.accumulate_list_row(
+        LogKind::PimConfigError, std::string(acl ? log_text::kInvalidRpAcls : log_text::kInvalidRpAddresses),
+        column(shorten(node_->setup.node_name, 35), 35) + "  " + column(std::to_string(e.code), 9) + "\t" +
+            shorten(e.value, acl ? 10 : 15));
 }
 
 void PimSm::discard(packet::Packet& pk, DiscardReason reason) {
@@ -991,7 +1046,7 @@ void PimSm::rpf_intf_calc(RteEntry& e, bool set_iif_info, netaddr::Ipv4Address d
     if (e.src_addr != dest || set_iif_info) {
         const auto nh = node_->unicast_next_hop(dest);
         if (!nh) {
-            node_->log.accumulate(LogKind::PimProtocolWarning, "no unicast route to " + dest.to_string());
+            log_no_ucast_route(dest);
             next_hop = netaddr::Ipv4Address{};
             next_hop_intf = kIfaceUndef;
         } else {
@@ -1490,7 +1545,7 @@ void PimSm::send_register_msg(netaddr::Ipv4Address rp, const packet::Packet& dat
     packet::Packet payload = data;
     const auto nh = node_->unicast_next_hop(rp);
     if (!nh) {
-        node_->log.accumulate(LogKind::PimProtocolWarning, "no unicast route to the RP " + rp.to_string());
+        log_no_ucast_route(rp);
         (void)op_pk_destroy(payload);
         return;
     }
