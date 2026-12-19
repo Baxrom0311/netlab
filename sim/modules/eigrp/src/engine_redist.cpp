@@ -140,7 +140,15 @@ void AsEngine::redistribute(const RedistRoute& r) {
             } else if (route.cost <= d.best_cost * cfg_.variance) {
                 ++d.successor_count;
             }
-            add_unique(updated, d.id);
+            const DestId added_id = d.id;
+            add_unique(updated, added_id);
+            // The reference updates the summary from the redistribution handler itself
+            // (`eigrp_as.pr.c:6827`), not from the `eigrp_summary_update` wrapper, so the 19.36
+            // switch reaches this path too.
+            if (const auto index = topo_.index_of(added_id)) {
+                merge_unique(updated,
+                             summary_dest_update(*index, false, !dev_.opnet_summary_replace_no_upward));
+            }
         } else {
             const double old = d.routes[*ri].cost;
             d.routes[*ri] = route;
@@ -163,7 +171,14 @@ void AsEngine::redistribute(const RedistRoute& r) {
             }
         }
     }
-    summary_update(updated, deleted);
+    // No `summary_update` here. The reference's redistribution handler merges
+    // `eigrp_summary_dest_update`'s result directly at `eigrp_as.pr.c:6660`, `:6781` and `:6827`
+    // and never calls the `eigrp_summary_update` wrapper, whose own header comment
+    // (`eigrp_as.pr.c:5493-5497`) names the only five states that do: Query, Reply,
+    // Neighbor_Down, Link_Failure_Recovery, Node_Failure_Recovery. Calling it here reached
+    // `eigrp_summary_dest_route_update_entry_updated`'s upward re-selection and so defeated
+    // deviation 19.36's switch on the very destination the calls above had just honoured it for
+    // (finding E8). `deleted` is never filled on this path, so nothing else is lost with it.
     // Unbounded: the redistribution path never excludes an interface (spec 11.1).
     if (!updated.empty()) {
         (void)messages_to_neighbors_send(kInvalidIntfIndex, updated, Opcode::Update, nullptr);
