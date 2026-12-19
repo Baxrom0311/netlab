@@ -18,6 +18,7 @@
 #include <deque>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -94,6 +95,13 @@ public:
     // The reservation the last RTS this station sent carried, before the duration field's
     // rounding to whole microseconds.
     SimTime last_rts_duration() const { return rts_duration_; }
+    // The reservation the last ACK this station sent carried (finding W5): zero for an
+    // unfragmented frame, the remainder of the burst during a fragment burst.
+    SimTime last_ack_duration() const { return ack_duration_; }
+    // The largest reservation any ACK of this station carried. The LAST fragment of a burst is
+    // answered with a zero, so the last ACK is not the interesting one.
+    SimTime max_ack_duration() const { return max_ack_duration_; }
+    const std::set<std::int64_t>& ack_durations_seen() const { return ack_durations_seen_; }
     std::uint64_t backoff_arms() const { return backoff_arms_; }
     // MSDUs this station took off the air and put back on it for another member of its BSS.
     std::uint64_t relayed() const { return relayed_; }
@@ -288,6 +296,9 @@ private:
     std::uint64_t backoff_completions_ = 0;
     SimTime cts_duration_{};                // the reservation a CTS we owe must carry
     SimTime rts_duration_{};                // the reservation the last RTS carried (finding W4)
+    SimTime ack_duration_{};                // the reservation the last ACK carried (finding W5)
+    SimTime max_ack_duration_{};            // the largest any ACK carried (finding W5)
+    std::set<std::int64_t> ack_durations_seen_;
     // Per-source reassembly. A buffer belongs to exactly one MSDU: it is thrown away when a
     // fragment number 0 arrives (a new MSDU has started, so whatever is held can never be
     // completed), when the sequence number changes, and when it has been held longer than

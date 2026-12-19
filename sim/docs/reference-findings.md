@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 140
+    open findings: 139
 
 ## Settled by a reading, and NOT a finding
 
@@ -855,15 +855,25 @@ should not spend it again.
 ### W5 — our ACK always carries duration 0; the reference's carries the remainder of the NAV
 
 - **Module:** wireless
-- **Status:** open, unverified
-- **Reference:** `wlan_mac.pr.m` extracted x2973-2977
+- **Status:** closed 2026-12-20, VERIFIED. Both halves of the mechanism implemented -- the NAV is
+  now advanced by a data frame addressed to this station too, and the ACK's duration is the
+  remainder of it. Falsified by `W5: an ACK carries the remainder of the NAV, not always zero`:
+  with either half reverted the four-fragment burst's ACKs carried the single value {0} against
+  the measured {148 462, 722 000 000, 723 000 000} ps
+- **Reference:** `wlan_mac.pr.m` extracted x2973-2977 (line 3186 of `strings -n 1 wlan_mac.pr.m`
+  for the ACK's duration; 4852-4863 for the NAV update that feeds it)
 - **Ours:** `sim/modules/wireless/src/mac.cpp:911-927`
 - **What differs:** The reference derives the ACK's duration from its own NAV, just set from the
   data frame's duration field: `nav - (now + T_ACK)`. For an unfragmented frame that is 0, which
   is what we always send; with `more_frag` it is `2*SIFS + T_ACK + T_next_fragment`.
 - **Observable:** During a fragment burst a third station that hears the ACK but not the data
   sender gets no NAV from it here. On 11b at a 1024-octet threshold the reference's ACK carries
-  about 1281 us and ours carries 0.
+  about 1281 us and ours carries 0. MEASURED at a 256-octet threshold while closing: the ACKs of a
+  four-fragment MSDU carry 723 us, 723 us, 722 us and 148 462 ps, against 0 for all four before.
+  The last of those is not zero because the duration FIELD is whole microseconds rounded up
+  (finding W6, still open) and the NAV keeps whichever horizon is later, so the burst's last ACK
+  carries the rounding slack the previous fragment's reservation had over its own. With exact
+  durations it would be zero; it is W6's cost showing up in another statistic.
 
 ### W6 — the duration field is a double in seconds there and 16-bit whole microseconds here
 

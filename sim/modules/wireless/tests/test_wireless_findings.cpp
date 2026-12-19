@@ -7,6 +7,7 @@
 // written out in the test that uses it, so a reader can check the arithmetic rather than trust it.
 #include <algorithm>
 #include <cmath>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -102,6 +103,76 @@ TEST_CASE("W14 refuted: the first frame of a run waits a DIFS on the NAV, not on
     // One DIFS = SIFS + 2 * slot = 10 + 40 = 50 us, and not a picosecond more: no backoff is
     // drawn for a first attempt whose deference completed.
     CHECK(air.front().first.ps() == 50'000'000);
+}
+
+// ---- W5: what an ACK reserves -----------------------------------------------------------------
+
+TEST_CASE("W5: an ACK carries the remainder of the NAV, not always zero",
+          "[wireless][findings][W5]") {
+    // The reference derives an ACK's duration from the NAV it has just set from the data frame's
+    // own duration field: what is left of the reservation once the ACK itself has been sent
+    // (wlan_mac.pr.m, the ACK build). For an unfragmented frame that comes out at exactly zero,
+    // which is what ours always sent. During a fragment burst it is two SIFS, an ACK and the next
+    // fragment - the part of the burst still to come - and a station that hears the ACK but not
+    // the data sender takes its NAV from it.
+    //
+    // Closing this needed the other half of the same mechanism: the reference advances its NAV
+    // from a data frame addressed to ITSELF as well, and ours only did so for frames addressed to
+    // somebody else, so there was no NAV for an ACK's duration to be the remainder of.
+
+    SECTION("an unfragmented frame is answered with a zero, as the reference computes") {
+        Scenario s;
+        StationOptions o = station(0.0, 1, 2);
+        o.interarrival = "constant (0.02)";
+        (void)s.b().add_station("a", o);
+        auto b = s.b().add_station("b", silent(5.0, 2, 1));
+        REQUIRE(s.n().run_until(SimTime::from_seconds(0.5)).has_value());
+        WlanMac* mb = s.mac_of(b);
+        REQUIRE(mb != nullptr);
+        REQUIRE(mb->acks_sent() > 10);
+        // The data frame reserved a SIFS and the ACK; once the ACK is sent nothing is left.
+        CHECK(mb->max_ack_duration().ps() == 0);
+        CHECK(mb->last_ack_duration().ps() == 0);
+    }
+
+    SECTION("a fragment burst is answered with the rest of the burst") {
+        // 1023 octets at a 256-octet threshold: four fragments of 2048, 2048, 2048 and 2040 bits.
+        // The data frame carrying a fragment that is not the last reserves three SIFS, two ACKs
+        // and the next fragment; the ACK answering it carries that less a SIFS and an ACK, which
+        // is two SIFS (20 us), one ACK (304 us) and the next fragment.
+        //
+        // The arithmetic is done on the DURATION FIELD, which is whole microseconds rounded up
+        // (finding W6, still open), not on exact times - so the figures below are the rounded
+        // ones and that is what the model must produce:
+        //   next fragment 2048 bits -> frame 2272 bits -> 1037 us reserved -> 1037 - 314 = 723 us
+        //   next fragment 2040 bits -> frame 2264 bits -> 1036 us reserved -> 1036 - 314 = 722 us
+        // and the burst's LAST fragment reserves only a SIFS and an ACK, 314 us, which the ACK
+        // consumes entirely - leaving the 148 462 ps of rounding slack the earlier fragment's
+        // reservation had over this one, because the NAV keeps whichever horizon is later. With
+        // exact durations that leftover would be zero; it is W6's cost, measured.
+        const std::int64_t t_next_fragment = 192'000'000 + 206'545'455;
+        CHECK(20'000'000 + 304'000'000 + t_next_fragment == 722'545'455);  // the exact value
+        CHECK(1'037'000'000 - 314'000'000 == 723'000'000);                 // the rounded one
+
+        Scenario s;
+        StationOptions o = station(0.0, 1, 2);
+        o.frag_threshold_octets = 256;
+        o.interarrival = "constant (0.02)";
+        auto a = s.b().add_station("a", o);
+        auto b = s.b().add_station("b", silent(5.0, 2, 1));
+        REQUIRE(s.n().run_until(SimTime::from_seconds(0.5)).has_value());
+
+        WlanMac* ma = s.mac_of(a);
+        WlanMac* mb = s.mac_of(b);
+        REQUIRE(mb != nullptr);
+        REQUIRE(mb->acks_sent() > 40);
+        CHECK(ma->fragments_sent() >= mb->msdus_delivered() * 4);
+
+        // Before the fix every ACK of the run carried zero and this set held one value.
+        const std::set<std::int64_t> expected{148'462, 722'000'000, 723'000'000};
+        CHECK(mb->ack_durations_seen() == expected);
+        CHECK(mb->max_ack_duration().ps() == 723'000'000);
+    }
 }
 
 // ---- W4: what an RTS reserves -----------------------------------------------------------------

@@ -644,9 +644,22 @@ void WlanMac::process_data_frame(packet::Packet& pk, FrameType type) {
 
     const bool for_us = a1 == my_address_;
     const bool broadcast = a1 == kBroadcastAddr;
-    if (!for_us && !broadcast) {
+    // MEASURED (finding W5): the reference advances its NAV from a data frame's duration field
+    // whatever the frame's destination, this station included, and only then builds the ACK
+    // (`wlan_mac.pr.m`, the NAV update in the data-frame receive path, extracted lines 4852-4863
+    // of `strings -n 1`). It is that NAV the ACK's own duration is derived from, so a receiver
+    // that never set it could only ever send a zero. The `else if` keeps the NAV from naming a
+    // time already past, which is what makes the subtraction below safe.
+    {
         const SimTime until = now + from_duration_us(pk.get_uint(fd::kDuration).value_or(0));
-        if (until > nav_) { nav_ = until; ++nav_updates_; }
+        if (until > nav_) {
+            nav_ = until;
+            if (!for_us && !broadcast) ++nav_updates_;
+        } else if (nav_ < now) {
+            nav_ = now;
+        }
+    }
+    if (!for_us && !broadcast) {
         op_pk_destroy(pk);
         return;
     }
@@ -984,6 +997,18 @@ void WlanMac::transmit_enter() {
             dur = cts_duration_;
             ++cts_sent_;
         } else {
+            // MEASURED (finding W5): the ACK's duration is what is LEFT of this station's NAV once
+            // the ACK itself has been sent - `nav - (now + T_ACK)` (`wlan_mac.pr.m`, the ACK
+            // build, extracted line 3186 of `strings -n 1`). For an unfragmented frame that is
+            // exactly zero, which is what this always sent; during a fragment burst it is
+            // `2*SIFS + T_ACK + T_next_fragment`, and a station that hears the ACK but not the
+            // data sender gets its NAV from it. Ours sent zero there too, so such a station was
+            // free to transmit into the rest of the burst.
+            const SimTime after_ack = now + air_time(phy_, kAckBits, control_rate_, true);
+            dur = nav_ > after_ack ? nav_ - after_ack : SimTime{};
+            ack_duration_ = dur;
+            if (dur > max_ack_duration_) max_ack_duration_ = dur;
+            ack_durations_seen_.insert(dur.ps());
             ++acks_sent_;
         }
         packet::Packet pk = build_control_frame(t, response_to_, dur);
