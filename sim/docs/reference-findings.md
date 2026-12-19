@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 145
+    open findings: 144
 
 ## Settled by a reading, and NOT a finding
 
@@ -947,7 +947,11 @@ should not spend it again.
 ### W12 — there is an eighth global statistic, Wireless LAN.Network Load (bits/sec)
 
 - **Module:** wireless
-- **Status:** open, VERIFIED
+- **Status:** closed 2026-12-20, VERIFIED. The eighth global is registered, dimensioned on the BSS
+  id, and written on every enqueue including an access point's relay enqueue. Falsified by
+  `W12: Wireless LAN.Network Load is registered per BSS and written on every enqueue`: with the
+  registration removed the BSS-7 series does not exist (0 samples against 182, 91 of them MSDU
+  sizes summing to 744 744 bits). `wireless.md` fact 21 and section 4.4 now say eight
 - **Reference:** `wlan_mac.pr.m` -- `Oms_Dim_Stat_Reg (my_objid, "Wireless LAN", "Network Load (bits/sec)", stat_info, OPC_STAT_GLOBAL)`, confirmed by `strings`
 - **Ours:** `sim/modules/wireless/include/netlab/wireless/constants.hpp:182-188`
 - **What differs:** The reference registers a dimensioned global keyed on BSS id and writes the

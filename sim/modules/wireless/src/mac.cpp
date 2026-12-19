@@ -247,6 +247,14 @@ void WlanMac::register_statistics() {
     if (auto h = global(stat::kGlobalRetransmissionAttempts)) g_retrans_ = *h;
     if (auto h = global(stat::kGlobalDroppedRetryBits)) g_drop_retry_ = *h;
     if (auto h = global(stat::kGlobalDroppedOverflowBits)) g_drop_of_ = *h;
+    // MEASURED (finding W12): the eighth global is DIMENSIONED on the BSS id, so two BSSs produce
+    // two series under one name rather than one merged series. The reference keys the dimension
+    // with the BSS id printed into the dimension name; our kernel's dimension key is an int, so
+    // the BSS id is the index. An ad-hoc station's -1 is `kStatIndexNone`'s value, which costs
+    // nothing here because this name is never registered WITHOUT a dimension, so the two meanings
+    // can never collide on it.
+    if (auto h = op_stat_reg(stat::kGlobalNetworkLoad, static_cast<int>(bss_id_), StatScope::Global))
+        g_network_load_ = *h;
     if (queue_size_.valid()) op_stat_write(queue_size_, 0.0);
     if (ap_conn_.valid()) op_stat_write(ap_conn_, role_ == BssRole::AccessPoint ? 1.0 : 0.0);
 }
@@ -432,6 +440,15 @@ void WlanMac::accept_from_higher() {
     m.origin = my_address_;
     hld_.push_back(std::move(m));
     if (queue_size_.valid()) op_stat_write(queue_size_, static_cast<double>(hld_.size()));
+    write_network_load(bits);
+}
+
+// MEASURED (finding W12): the per-BSS offered load, written as the MSDU size followed by zero -
+// the same impulse shape the seven undimensioned globals use.
+void WlanMac::write_network_load(std::uint64_t bits) {
+    if (!g_network_load_.valid()) return;
+    op_stat_write(g_network_load_, static_cast<double>(bits));
+    op_stat_write(g_network_load_, 0.0);
 }
 
 void WlanMac::write_load(std::uint64_t bits) {
@@ -725,6 +742,10 @@ void WlanMac::enqueue_relay(packet::Packet body, std::int64_t final_dest, SimTim
     hld_.push_back(std::move(q));
     ++relayed_;
     if (queue_size_.valid()) op_stat_write(queue_size_, static_cast<double>(hld_.size()));
+    // MEASURED (finding W12): the relay path reaches the reference's enqueue function through the
+    // same call as a higher-layer arrival does, so the relayed MSDU is recorded under Network Load
+    // too - an AP's BSS is charged twice for a frame it relays, once for each air hop's enqueue.
+    write_network_load(n);
 }
 
 void WlanMac::deliver_to_higher(packet::Packet body, SimTime arrival, std::uint64_t bits,

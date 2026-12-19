@@ -184,6 +184,7 @@ private:
     bool medium_idle_now() const;
     SimTime deference_target() const;
     void write_load(std::uint64_t bits);
+    void write_network_load(std::uint64_t bits);
     void note_sent(FrameType t, std::uint64_t bits);
     void note_rcvd(FrameType t, std::uint64_t bits);
     void log(std::string line) const;
@@ -318,6 +319,8 @@ private:
     Stathandle mgmt_sent_bits_, mgmt_sent_pk_, mgmt_rcvd_bits_, mgmt_rcvd_pk_;
     Stathandle drop_retry_bits_, drop_retry_pk_, drop_of_bits_, drop_of_pk_, ap_conn_;
     Stathandle g_throughput_, g_delay_, g_load_, g_mac_delay_, g_retrans_, g_drop_retry_, g_drop_of_;
+    // The eighth global (finding W12), dimensioned on the BSS id.
+    Stathandle g_network_load_;
 };
 
 void register_mac_model(process::ProcessModelRegistry& reg);
