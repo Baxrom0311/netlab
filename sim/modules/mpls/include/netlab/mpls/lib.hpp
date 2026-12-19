@@ -145,6 +145,8 @@ public:
     std::vector<Nhlfe>& nhlfes() { return nhlfes_; }
     const std::vector<Nhlfe>& nhlfes() const { return nhlfes_; }
 
+    // `nhlfe_add` reuses the lowest-indexed hole a release left in the table before it appends;
+    // see its definition and finding M36.
     // Binds an NHLFE to an ILM entry (creating the entry when the label was reused) or to an FTN
     // entry. Both append at the tail of the entry's NHLFE list, which is what makes
     // `simple_selection_function` return the most recently added one, and both renormalise the
@@ -196,7 +198,6 @@ private:
     std::vector<std::optional<LabelInfo>> ilm_;          // dense, indexed by label value
     std::vector<Nhlfe> nhlfes_;
     std::deque<std::int32_t> freed_;
-    std::deque<std::int32_t> freed_nhlfes_;  // FIFO, like the label free list
     std::map<std::string, std::int32_t, std::less<>> bypass_;
     // lsp_name -> the FEC names of the FTN entries that carry one of its NHLFEs, sorted.
     std::map<std::string, std::vector<std::string>, std::less<>> lsp_fecs_;
@@ -237,6 +238,8 @@ struct TeBinding {
 };
 
 // `mpls_support_ftn_build`: writes the FTN entries of one binding onto one NHLFE, once per bound
+// interface -- UNLESS the binding names a traffic trunk that resolved to nothing, in which case it
+// installs nothing at all (finding M15; see the comment on the guard in `lib.cpp`).
 // interface. The label space is the global one when the node uses global allocation and the
 // bound interface's own otherwise, but the FEC *name* always carries the bound interface in its
 // seventh field, because that is the name the forwarding path computes for a packet arriving

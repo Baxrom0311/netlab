@@ -248,9 +248,11 @@ public:
     const std::vector<DefaultCandidate>& default_candidates() const { return defaults_; }
 
     // ---- bookkeeping ----------------------------------------------------------------------
-    // Entries that `Route Table.Size (number of entries)` reports: every tree entry (hidden
-    // `Local` /32 routes included) plus every default candidate. Adding a `Local` route writes
-    // no statistic sample, but it does raise this count (correction 20.34).
+    // Entries that `Route Table.Size (number of entries)` reports: every tree entry, hidden
+    // `Local` /32 routes included. Adding a `Local` route writes no statistic sample, but it does
+    // raise this count (correction 20.34). Default routes are NOT counted -- they are candidates
+    // for the gateway of last resort, not table entries, and the reference's `num_entries` never
+    // sees one (finding I12).
     std::size_t size() const { return entries_; }
     std::size_t entry_count() const { return tree_.size(); }
     SimTime last_update() const { return last_update_; }
@@ -339,7 +341,7 @@ private:
     int load_type_ = 1;
     std::size_t entries_ = 0;
     SimTime last_update_{};
-    bool have_last_update_ = false;
+
     bool promoting_ = false;    // guards against install-hook recursion
     bool rechecking_ = false;   // guards against recheck/add re-entry
 };

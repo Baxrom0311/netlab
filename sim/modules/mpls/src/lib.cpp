@@ -102,13 +102,19 @@ const std::vector<std::int32_t>* LabelSpace::nhlfes_of_lsp(std::string_view lsp_
 }
 
 std::int32_t LabelSpace::nhlfe_add(Nhlfe n) {
-    if (!freed_nhlfes_.empty()) {
-        const std::int32_t index = freed_nhlfes_.front();  // FIFO, like the label free list
-        freed_nhlfes_.pop_front();
+    // The reference scans the NHLFE table from index 0 for the first hole left by a release and
+    // reuses that, appending only when the table has none
+    // (mpls_lib_support.ex.c `mpls_nhlfe_into_label_space_insert`, 356-390; the simple
+    // append-only version it replaced is still in the file under `#if 0`). So the order freed
+    // indices come back in is the table's own, not the order they were freed in: free 5 then 2
+    // and the next allocation is 2. Ours kept a FIFO free list and returned 5 (finding M36).
+    for (std::size_t i = 0; i < nhlfes_.size(); ++i) {
+        if (nhlfes_[i].in_use) continue;
+        const auto index = static_cast<std::int32_t>(i);
         n.nhlfe_table_index = index;
         n.in_use = true;
         index_lsp_nhlfe(n.lsp_name, index);
-        nhlfes_[static_cast<std::size_t>(index)] = std::move(n);
+        nhlfes_[i] = std::move(n);
         return index;
     }
     const auto index = static_cast<std::int32_t>(nhlfes_.size());
@@ -202,7 +208,6 @@ std::size_t LabelSpace::ftn_entry_release(std::string_view fec) {
         *n = Nhlfe{};
         n->nhlfe_table_index = b.nhlfe_index;
         n->in_use = false;
-        freed_nhlfes_.push_back(b.nhlfe_index);
         ++released;
     }
     return released;
@@ -317,6 +322,21 @@ const LabelSpace* LabelSpaceTable::find(std::int32_t in_iface) const {
 void ftn_build(LabelSpaceTable& spaces, const TeBinding& binding, std::int32_t nhlfe_index, double weight,
                process::ObjId lsp_objid, std::string_view lsp_name, const std::optional<TrafficTrunk>& trunk,
                SimTime now) {
+    // A binding that NAMES a trunk which resolved to nothing installs NOTHING: no NHLFE mapping,
+    // no FEC, neither bind. In the reference the whole body of `mpls_support_ftn_build` --
+    // `mpls/mpls_lib_support.ex.c:980-1046` -- sits inside the `else` of the nil test on the trunk
+    // it looked up at `:971-973`, and the `if` arm does nothing but write a log entry (`:978`).
+    // Ours bound every FEC regardless and merely skipped the trunk instance (finding M15).
+    //
+    // The empty-name case is a DELIBERATE deviation and is recorded in sim/docs/mpls.md: there,
+    // `oms_data_def_entry_access` on an empty name also answers nil, so an unnamed trunk would
+    // install nothing either -- but the static parse path reaches this function only after
+    // inserting a default trunk under whatever name the row carried, empty included
+    // (`mpls/mpls_mgr.pr.c:2822-2839`), so the case never arises there. This tree does not model
+    // that insertion, so treating an unnamed trunk as "install nothing" would silently stop every
+    // scenario that configures no trunk at all from forwarding.
+    if (!binding.bound_trunk_name.empty() && !trunk.has_value()) return;
+
     NhlfeInfo info;
     info.nhlfe_index = nhlfe_index;
     info.weight = weight;

@@ -438,7 +438,10 @@ forward(state):
             write the egress ("out") statistics with pkt_delay (section 19)
         if n == 0:                                # stack is now empty
             if temp_ttl > -1: ipf.ttl = temp_ttl  # TTL comes back out of the label
-            free the stack and remove the shim header field from the packet
+            free the stack; the shim header field is NOT removed and NOT resized, so the
+            packet keeps one entry's 32 bits for the rest of its life (finding M16, closed
+            2026-12-20; this line read "remove the shim header field from the packet" until
+            then, which the reference's code does not do)
             if nhlfe.outgoing_interface == -1:
                 deliver the packet back to IP; forward_to_iface = false
             else:
@@ -2945,7 +2948,11 @@ start_lsp_switchover(lsp, code):
     attrs = the LSP's path attributes
     rsvp_pstate_tear_for_lsp (lsp)                 # remove local state and PathTear downstream
     if this node is a PE: mark the LSP's VRF entries inactive
-    write the "LSP setup failed" log message (node, lsp, next attempt time, attempts left)
+    write the "LSP setup failed" log message (node, lsp, the FAILED attempt's time, attempts
+    left before the decrement). The reference's parameter is named `next_attempt_t` and its
+    message text reads "Next attempt at time", but the caller passes `start_time` before it is
+    recomputed, so the value is the previous attempt's -- the label and the value disagree in the
+    reference itself, and the value is what fidelity is measured against (finding M38)
     if attrs.retry_evhandle is valid and pending: cancel it
     if attrs.max_attempts > 0:
         if attrs.next_attempt_rte != 0  OR  code == RSVPC_LSP_RETRY_ON_TIMER_EXPIRY:
@@ -3454,7 +3461,7 @@ three-part shape and the same cause/remedy counts, which are recorded here per m
 |---|---|---|
 | `mpls_invalid_binding_object_log_write (name, type)` | a FEC, trunk or LSP named in a binding does not exist | configuration; the headline says the named object of that type could not be located; 1 cause, 2 actions (one of which notes that a dummy trunk with default configuration will be installed and will carry all the traffic) |
 | `mpls_no_route_found (node, dest, lsp)` | CSPF found no route from `node` to `dest` for `lsp` | signalling; 4 causes (destination unreachable through failures; the outgoing link has no resources left, which only CSPF can see; CSPF selected but neither OSPF nor IS-IS enabled on this router; loopback interfaces along the path not running OSPF or IS-IS) |
-| `mpls_lsp_setup_failed (node, lsp, next_attempt_t, attempts_left)` | an LSP setup attempt failed | signalling; states the next attempt time and how many retries remain |
+| `mpls_lsp_setup_failed (node, lsp, next_attempt_t, attempts_left)` | an LSP setup attempt failed | signalling; worded as the next attempt time, but the value the caller passes is the FAILED attempt's time, and `attempts_left` is the count before the decrement (finding M38) |
 | `mpls_discovery_not_configured ()` | LDP is needed but discovery is not configured | configuration |
 | `mpls_remote_next_hop_not_supported_log_write (addr)` | an explicit route names a next hop that is not directly attached | configuration; the body states that this LDP implementation does not support adjacencies to next hops that are not directly connected, and names the address |
 | `mpls_per_iface_label_space_not_supported_log_write ()` | topology LDP on a node with an interface-specific label space (section 11.4) | configuration; action: configure global label space allocation |

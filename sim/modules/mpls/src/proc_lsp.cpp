@@ -292,6 +292,13 @@ void MplsLspMgr::ldp_mapping_send() {
         nhlfe.bw = info_.bandwidth;
         nhlfe.next_hop_address = info_.lsp_id.next_hop_addr;
         const std::int32_t index = ls.nhlfe_add(nhlfe);
+        // The six object statistics a DYNAMIC NHLFE carries are registered when it is
+        // created, which is what `mpls_support_nhlfe_create` does when the LSP objid is
+        // valid (`mpls/mpls_lib_support.ex.c:915-931`). Until finding M3 nothing in `src/`
+        // called this at all, so `LSP.Utilization` had no handle and no write site.
+        if (info_.lsp_id.lsp_objid != process::kInvalidObjId) {
+            nd.lsp_stats.ensure(info_.lsp_id.lsp_objid, LspStatTable::kp_object_registrar());
+        }
         NhlfeInfo binding;
         binding.nhlfe_index = index;
         binding.weight = info_.weight;
@@ -319,10 +326,20 @@ void MplsLspMgr::ldp_mapping_send() {
         }
         LabelSpace& out_ls = nd.spaces.handle_get(0);
         const std::int32_t index = out_ls.nhlfe_add(nhlfe);
+        // The six object statistics a DYNAMIC NHLFE carries are registered when it is
+        // created, which is what `mpls_support_nhlfe_create` does when the LSP objid is
+        // valid (`mpls/mpls_lib_support.ex.c:915-931`). Until finding M3 nothing in `src/`
+        // called this at all, so `LSP.Utilization` had no handle and no write site.
+        if (info_.lsp_id.lsp_objid != process::kInvalidObjId) {
+            nd.lsp_stats.ensure(info_.lsp_id.lsp_objid, LspStatTable::kp_object_registrar());
+        }
         if (nd.paths != nullptr) {
             if (const PathObject* p = nd.paths->by_name(info_.lsp_id.lsp_name)) {
+                // The trunk the binding names; see finding M14.
+                const TrafficTrunk* trunk = nd.bound_trunk(p->binding);
                 ftn_build(nd.spaces, p->binding, index, nd.lsp_weight(p->objid, p->attrs.weight), p->objid,
-                          p->lsp_name);
+                          p->lsp_name, trunk != nullptr ? std::optional<TrafficTrunk>(*trunk) : std::nullopt,
+                          module().now());
             }
         }
         return;

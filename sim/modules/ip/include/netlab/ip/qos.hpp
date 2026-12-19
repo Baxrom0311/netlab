@@ -71,10 +71,13 @@ struct MatchRule {
 struct RedParams {
     std::uint32_t exponential_weight = 9;  // n, w = 2^-n
     // One row per match value (precedence, DSCP or discard class).
+    // The defaults are the ones the reference's allocator writes into every RED class before the
+    // configured attributes overwrite them (ip/ip_qos_support.ex.c:1581-1584): Best Effort, 32,
+    // 64, 10. Ours said 20 and 40 (finding I8).
     struct Row {
         std::int64_t match_value = 0;
-        double min_threshold = 20;
-        double max_threshold = 40;
+        double min_threshold = 32;
+        double max_threshold = 64;
         double mark_probability_denominator = 10;
     };
     std::vector<Row> rows;
@@ -144,6 +147,16 @@ public:
     // read-only and derived in configure(); nothing outside the policer uses them.
     double llq_rate_bytes_for(std::size_t i) const { return queues_.at(i).llq_rate_bytes; }
     std::uint64_t llq_burst_bytes_for(std::size_t i) const { return queues_.at(i).llq_burst_bytes; }
+
+    // The scheduling weight and the deficit quantum as configure() derived them -- the stored
+    // profile still holds the numbers as configured, and the Absolute and Remaining conversions
+    // rewrite only these. Read-only, for the tests that pin those conversions.
+    double weight_for(std::size_t i) const { return queues_.at(i).cfg.weight; }
+    double quantum_for(std::size_t i) const { return queues_.at(i).quantum; }
+    double total_weight() const { return total_weight_; }
+    // The deficit counter of a round-robin scheme, for the tests that pin what a served packet is
+    // charged. Read-only.
+    double deficit_for(std::size_t i) const { return queues_.at(i).deficit; }
 
     // The queue a packet is classified into (spec 14.2).
     std::int32_t classify(const PacketInfo& p) const;

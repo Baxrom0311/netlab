@@ -347,3 +347,155 @@ TEST_CASE("a failed node freezes every TCP timer instead of resetting the connec
     // And the connection is still there afterwards.
     CHECK(s->b->stat_sum(s->client, "TCP.Active Connection Count") == 1);
 }
+
+TEST_CASE("T11: every pure duplicate ACK publishes the congestion window") {
+    // Reference: `tcp_cwnd_stat_update()` sits after the if/else-if at the end of
+    // `tcp_frfr_processing` (`tcp_conn_v3.pr.c:1989`), and that procedure is called for every
+    // pure duplicate ACK that has outstanding data behind it (:1330). So duplicates 1 and 2,
+    // which change nothing, publish the window too, and on Tahoe so does every duplicate past
+    // the threshold - the flavour has no inflation branch to take.
+    auto o = bulk_opts(ms(50), 20, "Tahoe", 8);  // the whole 8-segment window leaves at 0.300 s
+    auto s = make_scenario(o);
+    auto counter = std::make_shared<std::atomic<int>>(0);
+    s->b->ip()->drop = drop_nth_data(s->client_ip, 0, counter);  // the first segment of the window
+    REQUIRE(s->b->run(sec(30)));
+    CHECK(s->b->net().errors().empty());
+
+    // The seven segments that got through all arrive at 0.350 s, the receiver answers each with
+    // a duplicate acknowledgement at that instant and all seven reach the sender at 0.400 s.
+    auto dup_acks = filter(s->trace, [](const SegRecord& r) {
+        return r.time == ms(350) && r.data_len == 0 && (r.flags & flag::ack) != 0;
+    });
+    REQUIRE(dup_acks.size() == 7);
+
+    auto cwnd = s->b->stat(s->client, "TCP Connection.Congestion Window Size (bytes)", 1);
+    std::vector<double> at_400;
+    for (const Sample& smp : cwnd)
+        if (smp.time == ms(400)) at_400.push_back(smp.value);
+    // Eight samples: one per duplicate, plus the extra one that `tcp_fast_retrans` writes for
+    // itself on the third.
+    // Duplicates 1 and 2 republish the window unchanged at 8000 bytes; the third collapses it
+    // to one MSS (Tahoe) and the four after it republish that.
+    REQUIRE(at_400.size() == 8);
+    CHECK(at_400[0] == 8000);
+    CHECK(at_400[1] == 8000);
+    CHECK(at_400[2] == 1000);
+    CHECK(at_400[3] == 1000);
+    CHECK(at_400[7] == 1000);
+}
+
+TEST_CASE("T1: an ECN-marked SYN-ACK is treated as a congestion indication at setup") {
+    // Reference: `tcp_ack_of_syn_check` (`tcp_conn_v3.pr.c:1224`) advances SND.UNA to `iss+1`
+    // before `tcp_ecn_processing` (:1240) runs, and `snd_recover` is seeded to `iss` (:962), so
+    // the once-per-window test `snd_una > snd_recover` (:1830) is already true on the first
+    // segment of the connection. The ECE that RFC 3168 puts on a SYN-ACK purely as a negotiation
+    // marker is therefore reacted to as congestion: `cwnd = max(cwnd/2, MSS)`,
+    // `ssthresh = max(flight/2, 2*MSS)` - and flight is 0 at that moment - and CWR queued for the
+    // next outgoing data segment. `tcp_ecn_processing` has no is-ECN-negotiated guard either.
+    ScenarioOpts o;
+    o.delay = ms(50);
+    o.client_actions = {{ms(10), AppAction::Kind::open}, {ms(300), AppAction::Kind::send, 1460, 0, 40}};
+    o.server_actions = {{ms(1), AppAction::Kind::listen}};
+    o.client_preset = "Full-Featured";
+    o.server_preset = "Full-Featured";
+    o.client_attrs = {{"TCP Parameters.Maximum Segment Size", AttrValue{std::int64_t{1460}}},
+                      {"TCP Parameters.Receive Buffer", AttrValue{std::int64_t{65535}}}};
+    o.server_attrs = {{"TCP Parameters.Maximum Segment Size", AttrValue{std::int64_t{1460}}},
+                      {"TCP Parameters.Receive Buffer", AttrValue{std::int64_t{65535}}},
+                      {"TCP Parameters.Maximum ACK Delay", AttrValue{0.0}}};
+    auto s = make_scenario(o);
+    REQUIRE(s->b->run(sec(20)));
+    CHECK(s->b->net().errors().empty());
+
+    // The connection is established at 0.110 s. RFC 2414 makes the initial window 4380 for
+    // MSS 1460; the SYN-ACK's ECE halves it in the same event, so the window the connection
+    // enters ESTABLISHED with is 2190. (The 4380 sample before it is the establishment write of
+    // sim/docs/tcp.md issue 14, which this finding does not touch.)
+    auto cwnd = s->b->stat(s->client, "TCP Connection.Congestion Window Size (bytes)", 1);
+    REQUIRE(cwnd.size() > 4);
+    std::vector<double> at_estab;
+    for (const Sample& smp : cwnd)
+        if (smp.time == ms(110)) at_estab.push_back(smp.value);
+    REQUIRE(at_estab.size() == 2);
+    CHECK(at_estab[0] == 4380);
+    CHECK(at_estab[1] == 2190);
+
+    // CWR rides on the first data segment.
+    auto data = data_segs_from(*s, true);
+    REQUIRE(!data.empty());
+    CHECK(data[0].time == ms(300));
+    CHECK(has_flags(data[0], flag::cwr));
+
+    // ssthresh is not a published statistic, so it is read off the trajectory. It was set to
+    // 2*MSS = 2920 at setup, so the window leaves slow start almost immediately and from then on
+    // grows by the congestion-avoidance increment MSS^2/cwnd. The first increment smaller than an
+    // MSS is the signature of that, and it happens while the window is still below the initial
+    // 4380: at 0.700 s the window goes from 2920 to 2920 + 1460*1460/2920 = 3650. Without the
+    // reaction ssthresh stays at its initialised 1073725440 and this transfer never leaves slow
+    // start at all, so no such increment exists anywhere in the series.
+    std::size_t first_ca = cwnd.size();
+    for (std::size_t i = 1; i < cwnd.size(); ++i) {
+        const double d = cwnd[i].value - cwnd[i - 1].value;
+        if (d > 0 && d < 1460) {
+            first_ca = i;
+            break;
+        }
+    }
+    REQUIRE(first_ca < cwnd.size());
+    CHECK(cwnd[first_ca].time == ms(700));
+    CHECK(cwnd[first_ca - 1].value == 2920);
+    CHECK(cwnd[first_ca].value == 2920 + 1460 * 1460 / 2920);
+    CHECK(s->rx_bytes.load() == 40 * 1460);
+}
+
+TEST_CASE("T14: a zero-window update restarts the persist timer") {
+    // Reference: the accepted-window-update branch cancels a pending persistence timer without
+    // looking at the new window (`tcp_conn_v3.pr.c:1439-1442`), and the block after it
+    // (:1444-1453) re-arms it from now when the window is still zero with nothing outstanding.
+    // An acknowledgement that re-advertises a zero window therefore pushes the next probe out by
+    // a whole persistence timeout instead of leaving it on its original schedule.
+    const auto build = []() {
+        ScenarioOpts o;
+        o.delay = ms(50);
+        o.client_actions = {{ms(10), AppAction::Kind::open}, {ms(300), AppAction::Kind::send, 1000, 0, 12}};
+        // The server never grants a RECEIVE credit, so its window closes and stays closed, and it
+        // sends packets of its own, each of which is an accepted window update carrying a zero
+        // window.
+        o.server_actions = {{ms(1), AppAction::Kind::listen},
+                            {sec(3), AppAction::Kind::send, 50, 0, 1},
+                            {sec(5), AppAction::Kind::send, 50, 0, 1},
+                            {sec(7), AppAction::Kind::send, 50, 0, 1},
+                            {sec(9), AppAction::Kind::send, 50, 0, 1}};
+        o.server_auto_receive = false;
+        o.client_attrs = {{"TCP Parameters.Maximum Segment Size", AttrValue{std::int64_t{1000}}},
+                          {"TCP Parameters.Slow-Start Initial Count", AttrValue{std::int64_t{4}}},
+                          {"TCP Parameters.Persistence Timeout", AttrValue{1.0}}};
+        o.server_attrs = {{"TCP Parameters.Maximum Segment Size", AttrValue{std::int64_t{1000}}},
+                          {"TCP Parameters.Receive Buffer", AttrValue{std::int64_t{4000}}},
+                          {"TCP Parameters.Receive Buffer Usage Threshold", AttrValue{1.0}},
+                          {"TCP Parameters.Maximum ACK Delay", AttrValue{0.0}}};
+        return o;
+    };
+    auto s = make_scenario(build());
+    REQUIRE(s->b->run(sec(12)));
+    CHECK(s->b->net().errors().empty());
+
+    // The receiver's window did close, and the sender did probe it.
+    bool zero_window = false;
+    for (const SegRecord& r : pure_acks_from(*s, false))
+        if (r.win == 0) zero_window = true;
+    CHECK(zero_window);
+    std::vector<SimTime> probes;
+    for (const SegRecord& r : data_segs_from(*s, true))
+        if (r.data_len == 1) probes.push_back(r.time);
+    REQUIRE(!probes.empty());
+    // The probe series itself is the observable. Persistence 1.0 s on the 0.5 s slow-timer grid
+    // puts probes 1.5 s apart. The server's segments at 5, 7 and 9 s each arrive while a persist
+    // timer is pending and re-advertise a zero window, so each cancels that timer and re-arms it
+    // from its own arrival: the spacing after 4.5 s becomes 2.0 s and the twelve-second run holds
+    // seven probes instead of eight. (Its 3 s segment coincides with a probe and changes
+    // nothing.)
+    const std::vector<double> expect{1.5, 3.0, 4.5, 6.5, 8.5, 10.5, 12.0};
+    REQUIRE(probes.size() == expect.size());
+    for (std::size_t i = 0; i < expect.size(); ++i) CHECK_THAT(probes[i].seconds(), WithinAbs(expect[i], 1e-9));
+}

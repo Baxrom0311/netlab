@@ -17,6 +17,7 @@
 
 #include "netlab/core/time.hpp"
 #include "netlab/process/types.hpp"
+#include "netlab/mpls/types.hpp"
 
 namespace netlab::mpls::stat {
 
@@ -75,6 +76,24 @@ inline constexpr std::array<std::string_view, 2> rsvp_global_statistics{rsvp_con
 
 namespace netlab::mpls {
 
+// One sample of a RATE statistic: the value, then a zero at the same instant.
+//
+// Every rate write in the reference model is this pair -- `op_stat_write (h, v);
+// op_stat_write (h, 0);` -- at all four `LSP.Traffic *` handles (mpls_mgr.pr.c:2267-2270,
+// :2276-2279, :2289-2291, :2440-2443), at `LSP.Utilization`, at the six `Flows.*` rate handles,
+// and at the RSVP sent and received counters (rsvp.pr.c:1120-1146, :8550-8604). The zero is what
+// makes a plotted rate fall back to zero between bursts, and it is what a sample-mean or
+// time-average collection over the series is computed against: without it such a collection reads
+// about double the reference's figure and the series carries half the samples it should.
+// Sum/time collection is unaffected either way, which is why the omission was invisible for so
+// long (finding M2).
+//
+// Only rate statistics take the pair. A sample statistic -- `LSP.Delay`, the setup, recovery and
+// reroute times -- and a level statistic -- the three RSVP state counts, the successful and
+// rejected request counts -- are written once, and `delay` sitting beside two rate handles in the
+// same function is exactly where that is easy to get wrong.
+void stat_write_rate(process::Stathandle h, double value);
+
 // The handles of one LSP object. They are registered together under the single guard that the
 // NHLFE belongs to an LSP that has a path object behind it, so an NHLFE with no path object (a
 // bypass NHLFE built on the fly, for instance) carries none of them (spec 19.1).
@@ -90,13 +109,32 @@ struct LspStatHandles {
 // iteration order is the path list's creation order and never a pointer's.
 class LspStatTable {
 public:
-    // Registers the six `[lib.c]` handles for `lsp_objid`, once. `reg` is the registrar the
-    // caller supplies (the KP layer's object-statistic registration, or a test's recorder);
-    // it is called once per name and must return a handle.
+    // Registers, once, the six handles `mpls_support_nhlfe_create` registers when it allocates a
+    // DYNAMIC NHLFE whose LSP objid is valid (`mpls/mpls_lib_support.ex.c:915-931`): Traffic In in
+    // bits and packets, Utilization, Traffic Out in bits and packets, and Delay. Recovery Time and
+    // Reroute Time are NOT among them -- the reference registers each of those at its own write
+    // site, lazily (`mpls_lsp_mgr.pr.c:1251`, `mpls_ldp_mgr.pr.c:1523`, `rsvp.pr.c:5442`, `:5691`,
+    // `:7602`, `:10937`) -- and they were here until finding M3. `reg` is the registrar the caller
+    // supplies (the KP layer's object-statistic registration, or a test's recorder); it is called
+    // once per name and must return a handle.
     using Registrar = std::function<process::Stathandle(process::ObjId obj, std::string_view name)>;
     LspStatHandles& ensure(process::ObjId lsp_objid, const Registrar& reg);
+    // What a STATIC LSP gets, which is not the six and depends on this node's role in it
+    // (finding M17). `mpls_mgr_nhlfe_from_lsp_construct` (`mpls/mpls_mgr.pr.c:568-766`) switches
+    // on the node type and registers: at the ingress `LSP.Traffic In` in bits and packets
+    // (`:642`, `:645`); at a transit hop NOTHING, because its whole block is guarded on
+    // `directionality == Dual` (`:711`) and `directionality` is initialised to one-directional at
+    // `:577` and never reassigned in that function, so the arm is dead; at the egress
+    // `LSP.Traffic Out` in bits and packets plus `LSP.Delay` (`:714`, `:718`, `:721`). The
+    // ingress's own dual arm (`:651`) is dead for the same reason. Utilization, Setup Time,
+    // Recovery Time and Reroute Time are not registered for a static LSP anywhere in the
+    // installation.
+    LspStatHandles& ensure_static(process::ObjId lsp_objid, NodeType role, const Registrar& reg);
     // Registers `LSP.Setup Time (seconds)`, which only the RSVP process owns.
     void ensure_setup_time(process::ObjId lsp_objid, const Registrar& reg);
+    // Registers `LSP.LSP Recovery Time (seconds)` at the moment of its first write, which is
+    // where the reference registers it.
+    void ensure_recovery_time(process::ObjId lsp_objid, const Registrar& reg);
     LspStatHandles* find(process::ObjId lsp_objid);
     const std::map<process::ObjId, LspStatHandles>& all() const { return m_; }
     std::vector<std::string> registered_names() const;

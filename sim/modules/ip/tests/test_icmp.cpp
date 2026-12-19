@@ -238,3 +238,37 @@ TEST_CASE("two echo requests delivered in the same instant are both answered") {
     CHECK(topo.stat("H1", stat_name::ping_replies_received, 0).size() == 5);
     CHECK(topo.stat("H3", stat_name::ping_replies_received, 0).size() == 5);
 }
+
+TEST_CASE("an unknown ping pattern keeps its row, so later demands keep their dimension") {
+    // Finding I14. The reference parses the ping demands into a fixed array and an unparseable one
+    // only clears `spec_valid` (ip/ip_icmp.pr.c:448-457); the array index is the statistic's
+    // dimension and also the interrupt code the first request is scheduled with (:663, guarded by
+    // :658). Ours dropped the row, which pulled every later demand's dimension down by one.
+    NodeIpConfig h1 = host({iface("10.0.1.2", "255.255.255.0")}, "10.0.1.1");
+    PingDemandConfig bad;
+    bad.pattern = "Nonexistent";
+    bad.start_time = 1.0;
+    bad.destination = "10.0.2.2";
+    bad.destination_node = "H2";
+    bad.max_repetitions = 1;
+    PingDemandConfig good = bad;
+    good.pattern = "Default";
+    h1.ping_demands = {bad, good};
+    h1.ping_patterns = {PingPatternConfig{}};
+    NodeIpConfig r = router({iface("10.0.1.1", "255.255.255.0"), iface("10.0.2.1", "255.255.255.0")});
+    NodeIpConfig h2 = host({iface("10.0.2.2", "255.255.255.0")}, "10.0.2.1");
+    Topology topo;
+    topo.add("H1", h1);
+    topo.add("R", r);
+    topo.add("H2", h2);
+    topo.connect("H1", 0, "R", 0, SimTime::from_ms(1));
+    topo.connect("R", 1, "H2", 0, SimTime::from_ms(2));
+    REQUIRE(topo.run(sec(10)).has_value());
+
+    // Row 0 is the invalid demand: it keeps its slot and registers nothing.
+    CHECK(topo.stat("H1", stat_name::ping_requests_sent, 0).empty());
+    CHECK(topo.stat("H1", stat_name::ping_replies_received, 0).empty());
+    // Row 1 is the valid one, and it is still row 1.
+    CHECK(topo.stat("H1", stat_name::ping_requests_sent, 1).size() == 5);
+    CHECK(topo.stat("H1", stat_name::ping_replies_received, 1).size() == 5);
+}

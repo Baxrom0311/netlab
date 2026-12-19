@@ -186,6 +186,13 @@ inline constexpr std::string_view kGlobalMediaAccessDelay = "Wireless LAN.Media 
 inline constexpr std::string_view kGlobalRetransmissionAttempts = "Wireless LAN.Retransmission Attempts (packets)";
 inline constexpr std::string_view kGlobalDroppedRetryBits = "Wireless LAN.Data Dropped (Retry Threshold Exceeded) (bits/sec)";
 inline constexpr std::string_view kGlobalDroppedOverflowBits = "Wireless LAN.Data Dropped (Buffer Overflow) (bits/sec)";
+// MEASURED (finding W12): the reference registers an EIGHTH global, and unlike the seven above it
+// is DIMENSIONED - keyed on the BSS id, so each BSS gets its own series. The seven above go
+// through `op_stat_reg`; this one goes through the `oms_dim_stat_support` package
+// (`wireless_lan/wlan_mac.pr.m`, the `Oms_Dim_Stat_Reg` call in the statistic-registration block,
+// extracted line 1317 of `strings -n 1`). It is written on every enqueue into the higher-layer
+// queue, the access point's relay enqueue included, with the MSDU size and then zero.
+inline constexpr std::string_view kGlobalNetworkLoad = "Wireless LAN.Network Load (bits/sec)";
 
 // The radio transceiver statistics. netmodel already fixed these names for its own radio
 // pipeline; this module's transmitter and receiver register the same ones, so a MAC written

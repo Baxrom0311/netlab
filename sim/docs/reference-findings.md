@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 136
+    open findings: 97
 
 ## Settled by a reading, and NOT a finding
 
@@ -265,11 +265,31 @@ should not spend it again.
 ### I3 — the backup list tie-breaks the opposite way and a second offer mutates its stored distance
 
 - **Module:** ip
-- **Status:** open, unverified
-- **Reference:** `ip_cmn_rte_table.ex.c:5739-5744`
-- **Ours:** `sim/modules/ip/src/fib.cpp:167-172`
-- **What differs:** Ours overwrites on equal distance; the reference keeps the incumbent.
-- **Observable:** After a withdrawal the prefix is handed to a different protocol than there.
+- **Status:** closed 2026-12-20, VERIFIED -- both sides read by hand; the entry's tie-break claim
+  was stated backwards and is corrected below
+- **Reference:** `ip_cmn_rte_table.ex.c:5672-5754` (`ip_cmn_rte_enter_backup`), of which
+  `:5734-5738` is the refusal of a second offer and `:5742-5745` plus `:5750-5753` are the insert
+  position and what it reports
+- **Ours:** `sim/modules/ip/src/fib.cpp:179-204`
+- **What differs:** Two things, and the first was recorded the wrong way round. The reference
+  counts into the insert position only the entries whose distance is **strictly lower**, so a new
+  entry whose distance **equals** an incumbent's is inserted **in front of** it and `:5753` reports
+  it as the new best backup. Ours appended and stable-sorted, which kept the incumbent in front.
+  Second, a protocol that already holds a slot is refused outright -- the walk returns false at the
+  first entry from the same protocol -- so its second offer does not restate the distance the list
+  has stored; ours overwrote it.
+- **Observable:** After a withdrawal the prefix was handed to a different protocol than there.
+  Measured with a Static owner and two equal-distance backups, OSPF then RIP both at 110: the list
+  read `{Ospf, Rip}` against the reference's `{Rip, Ospf}`, and withdrawing the owner promoted OSPF
+  where the reference promotes RIP. With OSPF re-offering at 50 after being stored at 110, the
+  stored distance read 50 against 110, which then put OSPF in front of a RIP backup at 100 instead
+  of behind it. Pinned by `the backup list puts an equal distance first and ignores a second offer`
+  in `sim/modules/ip/tests/test_fib.cpp`.
+- **Correction to the entry as recorded:** it read "Ours overwrites on equal distance; the reference
+  keeps the incumbent." Both halves of that sentence are wrong about which side does what. It is
+  the reference that promotes the newcomer on an equal distance, and ours that kept the incumbent.
+  The overwrite ours did was of a *stored distance* on a second offer, which is the entry's second
+  claim and is correct as written.
 
 ### I4 — an unroutable datagram is not counted as received and is charged no CPU service
 
@@ -285,13 +305,29 @@ should not spend it again.
 ### I6 — DWRR and MDRR serve a newly selected queue without re-checking the deficit
 
 - **Module:** ip
-- **Status:** open, unverified
-- **Reference:** `oms_qm.ex.c:2519`, `:2637-2694`
-- **Ours:** `sim/modules/ip/src/qos.cpp:489-497`, `:514`, `:528`
-- **What differs:** The reference re-tests the deficit after selection and decrements by
-  `ceil(bits/8)`; ours serves and decrements by `bits/8`.
-- **Observable:** A packet larger than its quantum is served in the first round here and waits
-  several rounds there.
+- **Status:** closed 2026-12-20, VERIFIED -- both sides read by hand; one residual recorded below
+- **Reference:** `oms_qm.ex.c:2519-2537` (`Oms_Qm_XXRR_Vars_Update_Deq`), `:2638-2701`
+  (the round-robin walk of `Oms_Qm_XXRR_Queue_Select`), `:2590-2633` (its stay-put test and the
+  reset of an emptied queue), `include/oms_qm.h:546-550`
+- **Ours:** `sim/modules/ip/src/qos.cpp:545-610`, `:626`, `:638-645`
+- **What differs:** The reference re-tested the deficit after selection and charges
+  `ceil(bits/8)`; ours served the first non-empty queue it found and charged `bits/8`. Three
+  smaller parts of the same arithmetic went with it: MWRR divides the charge by 53 in integer
+  arithmetic, DWRR charges a packet only when the deficit already covers it, and the admission
+  test divides the head packet's size by 8 truncating where the charge rounds up.
+- **Observable:** A packet larger than its quantum was served in the first round here and waits
+  several rounds there. Measured with three DWRR queues at a 612-byte quantum, a 2000-byte packet
+  in queue 1 and a 100-byte one in queue 2: service order was `{2000, 100}` against the
+  reference's `{100, 2000}`. The charge: MDRR left 512.0 where the reference leaves 511.0 for an
+  801-bit packet, MWRR left -36.7358... where the reference leaves -36.0, and DWRR drove the
+  counter to -1.0 where the reference leaves it at 100.0. Pinned by `a deficit scheme re-tests the
+  deficit of the queue it lands on before serving it` in `sim/modules/ip/tests/test_qos.cpp`.
+- **Residual, recorded rather than fixed:** the reference's `deficit_counter` is an
+  `OpT_Packet_Size`, an INTEGER (`include/oms_qm.h:549`), so every top-up by the fractional
+  quantum `mtu + 512 * weight` truncates there and does not here. `OpT_Packet_Size` itself is a
+  kernel typedef and is not in the extraction at `~/opnet_std/std/`, so neither its width nor its
+  signedness could be read; the surrounding `<= 0` tests imply signed. Ours keeps a `double`. This
+  only bites a configuration whose weight has a fractional part that `512 *` does not clear.
 
 ### I7 — RED's idle decay is measured per queue, not per interface
 
@@ -306,13 +342,23 @@ should not spend it again.
 ### I8 — RED with no configured rows never drops
 
 - **Module:** ip
-- **Status:** open, unverified
-- **Reference:** `ip_qos_support.ex.c:1581`, `:4659-4673`
-- **Ours:** `sim/modules/ip/src/qos.cpp:272-281`, `src/config.cpp:173`, `include/netlab/ip/qos.hpp:76`
-- **What differs:** The reference always synthesises a Best-Effort class at 32/64/10. Ours drops
-  nothing when the profile is empty, and its struct defaults are 20/40 against the reference's
-  32/64.
-- **Observable:** A RED profile with no rows behaves as tail-drop-never here and as RED there.
+- **Status:** closed 2026-12-20, VERIFIED -- both sides read by hand
+- **Reference:** `ip_qos_support.ex.c:1581-1584` (`ip_qos_red_class_params_mem_alloc`, where the
+  32 / 64 / 10 are written), `:4631-4633` (the flag that records whether a configured row matched
+  Best Effort), `:4666-4677` (the append; the register previously cited `:4659-4673`, which starts
+  inside the preceding loop's own list insert)
+- **Ours:** `sim/modules/ip/src/qos.cpp:155-165`, `:349-357`,
+  `include/netlab/ip/qos.hpp:74-82`
+- **What differs:** The reference always synthesises a Best-Effort class at 32/64/10, when no
+  configured row matched Best Effort or there were no rows at all. Ours dropped nothing when the
+  profile had no matching row, and its struct defaults were 20/40 against the reference's 32/64.
+- **Observable:** A RED profile with no rows behaved as tail-drop-never here and as RED there.
+  Measured with one RED queue at exponential weight 0, so the average queue size is the queue
+  size: with no rows, and with a row that does not match the packet's precedence, the first drop
+  never came (arrival 0 of 200) against the reference's arrival 65, which is where the average
+  reaches the synthesised maximum of 64. `RedParams::Row{}` read 20.0 / 40.0 against 32.0 / 64.0.
+  Pinned by `a RED profile with no matching class still drops, on a synthesised Best-Effort class`
+  in `sim/modules/ip/tests/test_qos.cpp`.
 
 ### I9 — the load-balancing cache is cleared wholesale on every table change
 
@@ -336,42 +382,91 @@ should not spend it again.
 ### I11 — the 1 % bandwidth floor is applied per queue instead of to the pool
 
 - **Module:** ip
-- **Status:** open, unverified
-- **Reference:** `ip_qos_support.ex.c:3826-3840`
-- **Ours:** `sim/modules/ip/src/qos.cpp:164`
-- **What differs:** The reference floors the pool total; ours floors each queue.
+- **Status:** closed 2026-12-20, VERIFIED -- both sides read by hand
+- **Reference:** `ip_qos_support.ex.c:3830-3839` (`ip_qos_queuing_weights_recalculate`; the register
+  previously cited `:3826-3840`, whose first line is the WFQ early exit and whose last is blank --
+  the arithmetic is the three lines `100.0 - total_weight`, the `<= 0.0` clamp to `1.0` and the
+  division by the number of sharing queues)
+- **Ours:** `sim/modules/ip/src/qos.cpp:220-222`
+- **What differs:** The reference floors the pool total; ours floored each queue.
 - **Observable:** `total_weight` differs, and with it every queue's WFQ finish time and DWRR
-  quantum.
+  quantum. Measured with two sharing queues and 99.5 % configured elsewhere: each share was 1.0
+  against the reference's 0.25, `total_weight` 101.5 against 100.0, and the DWRR quantum 2012.0
+  bytes against 1628.0. Pinned by `the Remaining-bandwidth floor is a floor on the pool, not on
+  each queue's share` in `sim/modules/ip/tests/test_qos.cpp`.
 
 ### I12 — Route Table.Size counts default routes that the reference does not
 
 - **Module:** ip
-- **Status:** open, unverified
-- **Reference:** `ip_cmn_rte_table.ex.c:1102-1265`
-- **Ours:** `sim/modules/ip/src/fib.cpp:194-197`, `:237-240`
+- **Status:** closed 2026-12-20, VERIFIED -- both sides read by hand
+- **Reference:** `ip_cmn_rte_table.ex.c:1216` (`ip_cmn_rte_default_route_add` writes
+  `IpC_Rte_Table_Any_Update` alone), `:1324` (the same in `..._default_route_delete`, and only when
+  the candidate removed was the one in use), `:987` and `:3535` (the only two places in the file
+  that move `num_entries`), `:1160-1181` (an unresolvable next hop returns before any of it)
+- **Ours:** `sim/modules/ip/src/fib.cpp:186-204`, `:241-246`,
+  `include/netlab/ip/fib.hpp:252-256`
 - **What differs:** The reference counts neither 0/0 routes nor unresolved candidates.
-- **Observable:** The statistic is offset by the number of default routes.
+- **Observable:** The statistic was offset by the number of default routes. Measured with one real
+  route and one /0 route: `size()` read 2 against 1, the `Size` samples `{1, 2}` against `{1}`,
+  and `Route Additions` got a second sample the reference does not write; withdrawing the /0 route
+  then wrote a `Route Deletions` sample and a third `Size` sample of 1. Pinned by `a default route
+  is a gateway candidate, not a counted table entry` in `sim/modules/ip/tests/test_fib.cpp`.
 
 ### I13 — Total Number of Updates gets samples the reference does not write
 
 - **Module:** ip
-- **Status:** open, unverified -- partly recorded
-- **Reference:** `ip_cmn_rte_table.ex.c:760-947`, `:3290`, `:5848`
-- **Ours:** `sim/modules/ip/src/fib.cpp:130`, `:153`, `:386-404`
-- **What differs:** Ours samples on hop addition, owner replacement and backup promotion.
-  Promotion also re-enters through `add()` and emits an addition sample.
+- **Status:** closed 2026-12-20, VERIFIED -- both sides read by hand; the promotion half of the
+  claim was understated and is restated below
+- **Reference:** `ip_cmn_rte_table.ex.c:1021` (the only `IpC_Rte_Table_Any_Update` write in
+  `Inet_Cmn_Rte_Table_Entry_Add_Options`, in the branch that creates an entry), `:755-786` (case 2,
+  the owning protocol's second next hop: `ip_cmn_rte_next_hop_add` and the last-update time, no
+  statistic), `:841-878` and `:5848` (case 3, `ip_cmn_rte_entry_replace`, likewise -- the file has
+  no `op_stat_write` between `:3997` and `:8066`), `:3303-3309` and `:3503` and `:3557-3559` (the
+  promotion: the dying entry's distance is poisoned to `OPC_INT_INFINITY` and the ptree entry is
+  NOT removed, so the deletion statistics in the no-backup `else` branch are never reached)
+- **Ours:** `sim/modules/ip/src/fib.cpp:105-118`, `:140-145`, `:167-171`
+- **What differs:** Ours sampled on hop addition, owner replacement and backup promotion.
 - **Observable:** `spec-ip-routing-core.md` section 19 already states the reference's behaviour,
-  so this is a drift from our own specification.
+  so this was a drift from our own specification. Measured: a second next hop from the owner and a
+  better protocol's takeover each wrote a second `Total Number of Updates` sample (2 against 1),
+  and a promotion wrote a second update sample, a second `Route Additions` sample and a second
+  `Size` sample of 1.0 (`{1.0, 1.0}` against `{1.0}`). Pinned by `Total Number of Updates is
+  written only where the reference writes it` in `sim/modules/ip/tests/test_fib.cpp`.
+- **Correction to the entry as recorded:** it said "Promotion also re-enters through `add()` and
+  emits an addition sample", implying the re-entry was the defect. The re-entry is what the
+  reference does too -- its comment at `:3307` says the promotion will "be handled in Entry_Add,
+  which will be called by the backup entry protocol's install proc". What the reference does NOT
+  do is write any statistic for it: having left the entry in the tree and poisoned its distance,
+  the re-add lands on the better-distance branch, which writes nothing, and the delete path's own
+  three writes sit in the branch for an empty backup list. So the promotion wrote three samples
+  too many here, not one.
+- **Residual, recorded rather than fixed:** on a promotion the reference also does not call
+  `ip_cmn_rte_table_last_update_time_set` -- its two calls in that function (`:3570`, `:3574`) are
+  in the same no-backup branch -- so it writes no `Time Between Any Update` sample and triggers no
+  convergence event either. Ours still does both, through `touch()` in the re-add. That is the
+  convergence machinery rather than the update counter, and it is left for whoever takes
+  `oms_routing_convergence` on.
 
 ### I14 — a ping demand with an unknown pattern loses its statistic slot
 
 - **Module:** ip
-- **Status:** open, unverified
-- **Reference:** `ip_icmp.pr.c:329`, `:423`, `:655`
-- **Ours:** `sim/modules/ip/src/icmp.cpp:80-101`
-- **What differs:** The reference marks the slot invalid and keeps the row number; ours removes
+- **Status:** closed 2026-12-20, VERIFIED -- both sides read by hand
+- **Reference:** `ip_icmp.pr.c:448-457` (an unknown pattern name clears `spec_valid` and
+  `continue`s, keeping the array slot; the same at `:479` and `:512` for an unsupported IP version
+  and an invalid address), `:655-670` (the array index is the interrupt code the first request is
+  scheduled with, and the schedule is guarded by `spec_valid`), `:107` (the flag's declaration).
+  The register previously cited `:329`, `:423` and `:655`; the first two are the list generator and
+  the parse loop's own `for` statement, neither of which is where the decision is taken.
+- **Ours:** `sim/modules/ip/src/icmp.cpp:80-95`,
+  `include/netlab/ip/processes.hpp:152-157`
+- **What differs:** The reference marks the slot invalid and keeps the row number; ours removed
   the row.
-- **Observable:** Every later demand's statistic dimension and `identifier` shift by one.
+- **Observable:** Every later demand's statistic dimension and `identifier` shifted by one.
+  Measured with two demands on one node, the first naming a pattern the node does not define and
+  the second the `Default` pattern: `IP.Ping Requests Sent` and `IP.Ping Replies Received` carried
+  5 samples each at dimension 0 and none at dimension 1, against the reference's none at 0 and 5
+  at 1. Pinned by `an unknown ping pattern keeps its row, so later demands keep their dimension`
+  in `sim/modules/ip/tests/test_icmp.cpp`.
 
 ### I15 — a static route resolved through another route is pinned to that route's first hop
 
@@ -385,26 +480,67 @@ should not spend it again.
 ### I16 — Default Queue is an array index where the reference resolves it by queue number or priority
 
 - **Module:** ip
-- **Status:** open, unverified
-- **Reference:** `ip_qos_support.ex.c:2196`, `:5106`, `:6449`, `oms_qm.ex.c:1446`
-- **Ours:** `sim/modules/ip/src/config.cpp:480`, `src/qos.cpp:177-211`
+- **Status:** open, VERIFIED -- the reference side read by hand 2026-12-20 and found correct in
+  substance; the citations were loose and are replaced below, and a fourth part the entry never
+  mentioned is added. Not fixed: closing it needs a `Queue Number` of its own on `QueueConfig`,
+  which the configuration format does not carry today, so it is a config-format change rather than
+  a QoS one.
+- **Reference:** `ip_qos_support.ex.c:1004` (`attribs_ptr->default_queue = 0`, the initialisation
+  every reader starts from), `:5106-5113` (the CQ reader matches the configured `Default Queue`
+  against each queue's `Queue Number` and stores the matching queue's ARRAY INDEX), `:6448-6456`
+  (the PQ reader does the same against `Queue Priority`), `:2190-2210`
+  (`ip_qos_pq_priority_mapping_obtain`, whose `priority_label[j] >= max` at `:2196` means the
+  LAST index wins a tie), `oms_qm.ex.c:1443-1455` (`Oms_Qm_Next_Pq_Queue_Select` walks that
+  mapping from the high-priority end)
+- **Ours:** `sim/modules/ip/src/config.cpp:480`, `src/qos.cpp:252-257`, `:285-289`
 - **What differs:** The reference resolves the attribute against Queue Number under CQ or Queue
-  Priority under PQ and ignores it entirely for WFQ/MWRR/MDRR/DWRR. Under PQ, equal priorities
-  break to the highest index there and the lowest here.
+  Priority under PQ, storing the matching queue's array index, and ignores it entirely for
+  WFQ/MWRR/MDRR/DWRR -- those readers never assign `default_queue`, so it keeps the 0 it was
+  initialised with and unclassified traffic goes to array index 0 whatever the attribute says.
+  Ours reads the attribute as an array index under every scheme. Under PQ, equal priorities break
+  to the highest index there and the lowest here (ours is a `stable_sort` on descending priority,
+  which keeps the lowest index of each equal group first).
 - **Observable:** Unclassified traffic goes to a different queue than there whenever the numbering
-  is not the ordering.
+  is not the ordering, and under PQ a tie in `Queue Priority` is served from the other end of the
+  array.
 
-### I17 — three smaller FIB disagreements
+### I17 — a re-announced next hop is de-duplicated here and appended there
 
 - **Module:** ip
-- **Status:** open, unverified
-- **Reference:** `ip_cmn_rte_table.ex.c:3996`, `:5579`, `:5685`
-- **Ours:** `sim/modules/ip/src/fib.cpp:54`, `:125`, `:138`
-- **What differs:** A re-announced hop is de-duplicated here and appended there; directly-
-  connected and custom protocols are refused a backup slot there and accepted here; the first
-  `Time Between Updates` sample is suppressed here.
-- **Observable:** Three separate small divergences in the same file, grouped because each is a
-  line.
+- **Status:** open, VERIFIED -- the reference side read by hand 2026-12-20; kept open deliberately,
+  see below. This entry held three disagreements until that reading; the other two closed the same
+  day and the entry is narrowed to the one that is left.
+- **Reference:** `ip_cmn_rte_table.ex.c:5579-5610` (`ip_cmn_rte_next_hop_add` allocates and appends
+  with no test for a hop that is already there), called from `:764` (case 2, the owning protocol
+  offering a hop for a prefix it already owns)
+- **Ours:** `sim/modules/ip/src/fib.cpp:141-145`
+- **What differs:** The reference appends unconditionally, so a protocol that re-announces the
+  same route grows the hop list each time. Ours matches the hop and updates its metric instead.
+- **Observable:** The number of next hops of a prefix, and with it the multipath split, after a
+  protocol has re-announced an unchanged route.
+- **Why this one is not being reproduced.** Two reasons, both worth the next reader's time.
+  First, the de-duplication is load-bearing for the MPLS data plane here:
+  `sim/docs/spec-mpls.md` 11.7 has `ldp_bind_set` write its marker into the hop's interface field,
+  and `sim/modules/ip/tests/test_mpls_hooks.cpp` (`an IGP refresh of a marked route does not append
+  a duplicate next hop`) pins that an SPF refresh of a marked route does not silently make the
+  prefix multipath with about half its traffic bypassing the LSP. Appending would reinstate exactly
+  that defect. Second, the reference keeps the test one layer up instead: `rip_v3.pr.c:1038` calls
+  `Ip_Cmn_Rte_Table_Entry_Exists` before adding, and `ip_vrf_table.ex.c:532` and
+  `manet_imep.pr.c:1799` do the same, so for a well-behaved protocol the two arrangements agree.
+  Closing this means moving the check into every protocol that calls `add`, which is a wave of its
+  own and buys nothing unless a protocol is found that re-announces without checking.
+- **Closed with this entry on 2026-12-20, both VERIFIED, both pinned by tests:** directly-connected
+  and custom protocols are refused a backup slot (`:5689-5697`: type at or above
+  `IPC_INITIAL_CUSTOM_RTE_PROTOCOL_ID`, 100 at `include/ip_cmn_rte_table.h:154`, or equal to
+  `IpC_Dyn_Rte_Directly_Connected`, 0 at `:58`; `IpC_Dyn_Rte_Local` is 18 at `:76` and is NOT
+  refused) -- ours accepted both, measured as a backup list of size 1 against 0; and the first
+  `Time Between Updates` sample is written rather than suppressed (`:3996-3998` has no first-time
+  guard and `:410` seeds `last_update_time` from `op_sim_time()` at creation) -- ours wrote 0
+  samples where the reference writes one of 2.5 s for a table created at 0 and first changed at
+  2.5 s. `a directly-connected or custom protocol gets no backup slot` and `the first Time Between
+  Updates sample is written, not suppressed` in `sim/modules/ip/tests/test_fib.cpp`. The register's
+  citation for the backup refusal was `:5685`, which is a line of the function's own doc comment,
+  and is corrected above.
 
 ### I18 — Inter-repetition Time and Start Time are constants where the reference redraws distributions
 
@@ -896,12 +1032,17 @@ should not spend it again.
 ### W4 — the RTS reserves the next fragment as well, which the reference never does
 
 - **Module:** wireless
-- **Status:** open, unverified
-- **Reference:** `wlan_mac.pr.m` extracted x3065-3066
+- **Status:** closed 2026-12-20, VERIFIED. Falsified by `W4: an RTS reserves one fragment and its
+  answer, never the fragment after it`: with the old formula restored the RTS of a four-fragment
+  MSDU carried 1 759 090 910 ps against the reference's 1 036 545 455 ps, 722 545 455 ps too much
+- **Reference:** `wlan_mac.pr.m` extracted x3065-3066 (lines 3285-3286 of
+  `strings -n 1 wlan_mac.pr.m`)
 - **Ours:** `sim/modules/wireless/src/mac.cpp:1327-1331`, called at `:963`
 - **What differs:** The reference's RTS duration is exactly `T_CTS + T_ACK + T_data(first
   fragment) + 3*SIFS`, whatever the fragment count. Ours calls `data_duration(more_frag, ...)`,
-  which adds another SIFS, the next fragment and another ACK.
+  which adds another SIFS, the next fragment and another ACK. CORRECTED while closing: it adds
+  TWO further SIFS, not one -- `data_duration` contributes `SIFS + T_next + SIFS + T_ACK` on top
+  of the term the reference has.
 - **Observable:** At a 1024-octet threshold and 11 Mbit/s our RTS reserves about 1281 us more, so
   every station hearing it sets its NAV 1.28 ms further out. The determinism suite's RTS/CTS-with-
   fragmentation scenario exercises exactly this.
@@ -909,15 +1050,25 @@ should not spend it again.
 ### W5 — our ACK always carries duration 0; the reference's carries the remainder of the NAV
 
 - **Module:** wireless
-- **Status:** open, unverified
-- **Reference:** `wlan_mac.pr.m` extracted x2973-2977
+- **Status:** closed 2026-12-20, VERIFIED. Both halves of the mechanism implemented -- the NAV is
+  now advanced by a data frame addressed to this station too, and the ACK's duration is the
+  remainder of it. Falsified by `W5: an ACK carries the remainder of the NAV, not always zero`:
+  with either half reverted the four-fragment burst's ACKs carried the single value {0} against
+  the measured {148 462, 722 000 000, 723 000 000} ps
+- **Reference:** `wlan_mac.pr.m` extracted x2973-2977 (line 3186 of `strings -n 1 wlan_mac.pr.m`
+  for the ACK's duration; 4852-4863 for the NAV update that feeds it)
 - **Ours:** `sim/modules/wireless/src/mac.cpp:911-927`
 - **What differs:** The reference derives the ACK's duration from its own NAV, just set from the
   data frame's duration field: `nav - (now + T_ACK)`. For an unfragmented frame that is 0, which
   is what we always send; with `more_frag` it is `2*SIFS + T_ACK + T_next_fragment`.
 - **Observable:** During a fragment burst a third station that hears the ACK but not the data
   sender gets no NAV from it here. On 11b at a 1024-octet threshold the reference's ACK carries
-  about 1281 us and ours carries 0.
+  about 1281 us and ours carries 0. MEASURED at a 256-octet threshold while closing: the ACKs of a
+  four-fragment MSDU carry 723 us, 723 us, 722 us and 148 462 ps, against 0 for all four before.
+  The last of those is not zero because the duration FIELD is whole microseconds rounded up
+  (finding W6, still open) and the NAV keeps whichever horizon is later, so the burst's last ACK
+  carries the rounding slack the previous fragment's reservation had over its own. With exact
+  durations it would be zero; it is W6's cost showing up in another statistic.
 
 ### W6 — the duration field is a double in seconds there and 16-bit whole microseconds here
 
@@ -952,8 +1103,15 @@ should not spend it again.
 ### W8 — Queue Size (packets) counts a different thing
 
 - **Module:** wireless
-- **Status:** open, unverified
+- **Status:** closed 2026-12-20, VERIFIED. The counter now includes the MSDU in service and is
+  written again when it completes. Falsified by `W8: Queue Size counts the MSDU in service and is
+  written again when it completes`: with the old writes restored, the single-MSDU run's falling
+  edge moved from 101 270 396 992 ps (the ACK's arrival) to 100 000 000 000 ps (the instant the
+  MSDU entered service), so the statistic read zero for the whole 1 270 396 992 ps the station was
+  busy with an MSDU it still held
 - **Reference:** `wlan_mac.pr.m` extracted x1666, x1780, x2740-2742, x4865-4867, x5655-5657
+  (lines 1750 and 1870 of `strings -n 1 wlan_mac.pr.m` for arrival, and 2928, 4757, 4782, 5265,
+  5285, 6113 and 6194 for the completion sites)
 - **Ours:** `sim/modules/wireless/src/mac.cpp:434`, `:1014`
 - **What differs:** The reference's `total_hlpk_num` counts MSDUs that have arrived and not yet
   completed -- the one in service is still counted, and the statistic is written again when it
@@ -978,8 +1136,14 @@ should not spend it again.
 ### W10 — reassembly: the lifetime runs from the wrong fragment, and a mid-burst fragment starts a new MSDU
 
 - **Module:** wireless
-- **Status:** open, unverified
-- **Reference:** `wlan_mac.pr.m` extracted x5177, x5249, x5209-5214
+- **Status:** closed 2026-12-20, VERIFIED. Both halves fixed and falsified separately. Falsified
+  by `W10: Max Receive Lifetime bounds the gap between fragments, not the whole burst` (with the
+  stamp taken from the first fragment: 0 MSDUs delivered against 17, 234 reassembly discards
+  against 0) and `W10: a fragment that is not fragment 0 cannot start a reassembly` (with the
+  orphan branch removed: 18 corrupt MSDUs delivered against 0, 147 312 declared bits and 156 384
+  body bits against 0 and 0 -- the two disagreeing is the corruption itself)
+- **Reference:** `wlan_mac.pr.m` extracted x5177, x5249, x5209-5214 (lines 5601, 5671 and
+  5636-5640 of `strings -n 1 wlan_mac.pr.m`)
 - **Ours:** `sim/modules/wireless/src/mac.cpp:638-659`
 - **What differs:** The reference expires on `now - time_rcvd >= lifetime` with `time_rcvd` reset
   on EVERY inserted fragment; ours measures from the first fragment with a strict `>`. And when no
@@ -992,21 +1156,37 @@ should not spend it again.
 ### W11 — an oversized or zero-length MSDU from the higher layer is accepted here
 
 - **Module:** wireless
-- **Status:** open, unverified
-- **Reference:** `wlan_mac.pr.m` extracted x1644-1649, x1736-1741
+- **Status:** closed 2026-12-20, VERIFIED. All four admission tests implemented. Falsified by
+  `W11: an oversized or zero-length MSDU is refused and counted as a buffer overflow`: with the
+  three size tests removed and the buffer test left, a station offered 3000-octet MSDUs refused
+  0 of 41 instead of all 41, put 41 fragments on the air instead of none, and its peer delivered
+  40 oversized MSDUs instead of none; the buffer-overflow series held 0 samples instead of 82
+  (41 pairs summing to 984 000 bits). The same numbers for the zero-length case
+- **Reference:** `wlan_mac.pr.m` extracted x1644-1649, x1736-1741 (lines 1713-1731 of
+  `strings -n 1 wlan_mac.pr.m`, one compound condition, and the drop function at 1760)
 - **Ours:** `sim/modules/wireless/src/mac.cpp:382-420`; `include/netlab/wireless/constants.hpp:21`, `:222`
 - **What differs:** The reference refuses an MSDU over 18432 bits unless `Large Packet Processing`
   is enabled, refuses any MSDU whose fragment size would exceed 18432 bits regardless of that
   attribute, and always refuses a zero-length MSDU -- all three counted as `Data Dropped (Buffer
   Overflow)`. Ours applies only the buffer-size test; `kMaxMsduBits` and
-  `attr::kLargePacketProcessing` are declared and read by nothing.
+  `attr::kLargePacketProcessing` are declared and read by nothing. CORRECTED while closing: the
+  second test is not redundant with the first and `Large Packet Processing` alone does not let an
+  oversized MSDU through. The fragment size is the threshold when the MSDU exceeds it and the
+  MSDU's OWN size otherwise, so with no fragmentation threshold the fragment size *is* the MSDU
+  size and the second test refuses the MSDU however the attribute is set. An oversized MSDU is
+  carried only when `Large Packet Processing` is enabled AND a fragmentation threshold at or below
+  2304 octets cuts it into legal fragments.
 - **Observable:** A 3000-octet MSDU is carried here and dropped there with a 24000-bit buffer-
   overflow sample. A zero-bit MSDU is queued and transmitted here.
 
 ### W12 — there is an eighth global statistic, Wireless LAN.Network Load (bits/sec)
 
 - **Module:** wireless
-- **Status:** open, VERIFIED
+- **Status:** closed 2026-12-20, VERIFIED. The eighth global is registered, dimensioned on the BSS
+  id, and written on every enqueue including an access point's relay enqueue. Falsified by
+  `W12: Wireless LAN.Network Load is registered per BSS and written on every enqueue`: with the
+  registration removed the BSS-7 series does not exist (0 samples against 182, 91 of them MSDU
+  sizes summing to 744 744 bits). `wireless.md` fact 21 and section 4.4 now say eight
 - **Reference:** `wlan_mac.pr.m` -- `Oms_Dim_Stat_Reg (my_objid, "Wireless LAN", "Network Load (bits/sec)", stat_info, OPC_STAT_GLOBAL)`, confirmed by `strings`
 - **Ours:** `sim/modules/wireless/include/netlab/wireless/constants.hpp:182-188`
 - **What differs:** The reference registers a dimensioned global keyed on BSS id and writes the
@@ -1032,13 +1212,23 @@ should not spend it again.
 ### W14 — rcv_idle_time starts at zero here and at minus two DIFS there
 
 - **Module:** wireless
-- **Status:** open, unverified -- narrow
-- **Reference:** `wlan_mac.pr.m` extracted x1298
+- **Status:** closed 2026-12-20 by REFUTATION, VERIFIED. The code difference is real; the stated
+  observable is false and there is nothing to fix. Nothing was shipped for it.
+- **Reference:** `wlan_mac.pr.m` extracted x1298 (line 1342 of `strings -n 1 wlan_mac.pr.m`);
+  the NAV initialisation two lines earlier (1338) and the two idle terms of the `MEDIUM_IS_IDLE`
+  macro (691-692) are what refute it
 - **Ours:** `sim/modules/wireless/src/mac.cpp:168`
 - **What differs:** `rcv_idle_time = -2.0 * difs_time` so the medium is already idle at t = 0.
-  Ours initialises it to the current time.
-- **Observable:** An MSDU offered in the first DIFS of a run (50 us on 11b) goes straight out
-  there and waits here. Same shape as V1.
+  Ours initialises it to the current time. That much is as recorded.
+- **Observable:** NONE, and the entry's claim that "an MSDU offered in the first DIFS of a run
+  goes straight out there and waits here" is wrong. The reference's deference condition requires a
+  DIFS of idleness measured from the receiver-idle clock AND from the NAV, and the same init block
+  sets the NAV to zero -- the later of the two values, so the NAV term is strictly tighter and the
+  idle clock's initial value cannot bind. After the first reception both models set the idle clock
+  to the current time, so the initial value never matters again. MEASURED: applying
+  `rcv_idle_time_ = now - 2 * DIFS` and running a station whose first MSDU is offered at t = 0
+  moved the first frame's first bit not at all -- 50 000 000 ps before and after. Pinned by
+  `W14 refuted: the first frame of a run waits a DIFS on the NAV, not on the idle clock`.
 
 ### W15 — the backoff freeze omits the precision-recovery epsilon
 
@@ -1084,7 +1274,7 @@ should not spend it again.
 ### T1 — an ECN-marked SYN-ACK makes the reference halve cwnd and drop ssthresh to two MSS at setup
 
 - **Module:** tcp
-- **Status:** open, unverified -- highest impact in tcp
+- **Status:** closed 2026-12-20, VERIFIED -- fixed and falsified
 - **Reference:** `tcp_conn_v3.pr.c:1224`, `:1240`, `:1830`, `:1843-1861`, `:962`, `:10584`
 - **Ours:** `sim/modules/tcp/src/conn.cpp:862`, `:867`, `:1957`
 - **What differs:** The reference advances `snd_una` to `iss+1` BEFORE calling
@@ -1097,6 +1287,24 @@ should not spend it again.
   `ssthresh = 2920` and CWR on its first data segment, so it runs congestion avoidance for the
   whole transfer; ours starts at 4380 with `ssthresh = 1073725440` and stays in slow start. On a 1
   Mbit/s 25 ms link that is a transfer that ramps in ten RTTs against one that never ramps.
+
+  **Closed 2026-12-20.** Reference side re-read and confirmed: `tcp_ack_of_syn_check` at
+  `tcp_conn_v3.pr.c:1224` runs before `tcp_ecn_processing` at `:1240`, `snd_recover` is seeded to
+  `iss` at `:962`, the once-per-window test is at `:1830`, and `tcp_ecn_processing`
+  (`:1805-1888`) has no is-ECN-negotiated guard of any kind. Our `ecn_ack_process` now runs after
+  the ACK-of-SYN advance and without the guard. Measured (Debug, ASan+UBSan, this machine),
+  Full-Featured both ends, MSS 1460: establishment at 0.110 s publishes 4380 then **2190**, the
+  first data segment carries **CWR**, and the first sub-MSS cwnd increment is 2920 ->
+  2920 + 1460*1460/2920 = 3650 at 0.700 s, which fixes ssthresh at 2920. With the production
+  change reverted: no 2190 sample, no CWR, and no sub-MSS increment anywhere in the 42-sample
+  series (ssthresh stays at 1073725440 and the transfer never leaves slow start). Test
+  `T1: an ECN-marked SYN-ACK is treated as a congestion indication at setup`
+  (`sim/modules/tcp/tests/test_cc.cpp`). The existing case `a CWR stops the ECE echo for the rest
+  of the connection` asserted the defect (one CWR; there are two) and was rewritten. **It also
+  refuted a documented claim**: `spec-tcp.md` section 5.9 and that test's comment both said the
+  reference's *toggle* of `Send_ECE` on a CWR, rather than a clear, is unreachable in this model.
+  It is reachable - the CWR this finding puts on the first data segment arrives at a receiver
+  whose `Send_ECE` is clear. Both places corrected.
 
 ### T2 — the reference arms a fresh RTT measurement after every retransmission out of the unacknowledged buffer
 
@@ -1145,7 +1353,7 @@ should not spend it again.
 ### T5 — Nagle Per-Send is a live test here and a pre-loop snapshot in the reference
 
 - **Module:** tcp
-- **Status:** open, unverified -- no shipped preset selects it
+- **Status:** closed 2026-12-20, VERIFIED -- fixed and falsified
 - **Reference:** `tcp_conn_v3.pr.c:4371`, `:5287-5290`
 - **Ours:** `sim/modules/tcp/src/conn.cpp:1325-1326`
 - **What differs:** The reference captures `unacked_data_exist_before_send_started` once per
@@ -1155,10 +1363,20 @@ should not spend it again.
   small segments, ours emits one and holds the rest, so Per-Send behaves like Enabled_RFC. Segment
   count and `Send Delay (Nagle's)` differ.
 
+  **Closed 2026-12-20.** Confirmed: `unacked_data_exist_before_send_started` is taken once at
+  `tcp_conn_v3.pr.c:4370`, after the fast-retransmit early return at `:4366`, and the Per-Send
+  branch of the small-segment test reads that snapshot (`:5287-5294`) while `Enabled_RFC` reads
+  the live condition. Ours also used SND.MAX where the reference uses SND.NXT. `spec-tcp.md`
+  section 5.3 already described the attribute correctly; the code did not implement it. Measured:
+  with 1000 + 100 bytes queued during the handshake, both segments leave in the pass at 0.110 s;
+  with the change reverted the 100-byte tail waits until 0.210 s, i.e. Per-Send behaves as
+  Enabled_RFC. Test `T5: Per-Send Nagle tests a snapshot taken before the send pass`
+  (`test_segments.cpp`), which also pins that `Enabled` does hold the tail to 0.210 s.
+
 ### T6 — PSH is set on every MSS-sized retransmission once the send buffer has drained
 
 - **Module:** tcp
-- **Status:** open, unverified
+- **Status:** closed 2026-12-20, VERIFIED -- fixed and falsified
 - **Reference:** `tcp_conn_v3.pr.c:2628-2645`
 - **Ours:** `sim/modules/tcp/src/conn.cpp:1858`
 - **What differs:** The reference sets PSH if the segment is under an MSS, else only when it is
@@ -1167,6 +1385,20 @@ should not spend it again.
 - **Observable:** In a bulk transfer whose send buffer has drained -- the common file-transfer
   case -- the reference pushes only the last retransmission and we push all of them. Since the
   receiver uses PSH to mark an application-packet boundary, this can change reassembly boundaries.
+
+  **Closed 2026-12-20.** Confirmed, and the reference has **two** rules, not one: the timeout
+  path (`tcp_conn_v3.pr.c:2628-2645`) pushes a short segment, or an MSS-sized one only when
+  exactly one MSS is unacknowledged and the unsent buffer is empty; the retransmission-buffer
+  path `tcp_una_buf_process` (`:4715-4718`), which is how `tcp_fast_retrans` (`:2797`) and
+  `tcp_new_reno_retransmit` (`:7917`) send, pushes only a short segment and has no MSS-sized
+  clause at all. Both of our sites used `len < MSS || unsent == 0`. Measured, MSS 1000, first
+  segment dropped: a timeout resend of 1000 bytes with 4000 unacknowledged is **not** pushed
+  (reverted: pushed), a fast retransmit of 1000 bytes with nothing unsent is **not** pushed
+  (reverted: pushed), and the timeout resend of the last outstanding MSS still is. Test
+  `T6: PUSH on a retransmission follows the reference's two rules` (`test_segments.cpp`).
+  **Left open as a separate defect, the mirror image of this one:** our `newreno_partial_ack`
+  sets no PSH at all, while the reference's New Reno retransmit goes through
+  `tcp_una_buf_process` and so pushes a sub-MSS segment.
 
 ### T7 — the CWND and RCV-WND send-delay stopwatches are armed on events where nothing was sent
 
@@ -1184,7 +1416,7 @@ should not spend it again.
 ### T8 — the delayed-ACK segment counter is reset by every ACK-bearing segment here
 
 - **Module:** tcp
-- **Status:** open, unverified
+- **Status:** open, reference side VERIFIED 2026-12-20 -- not fixed
 - **Reference:** `tcp_conn_v3.pr.c:3384-3386`, `:3325`, `:3007`, `:5659`
 - **Ours:** `sim/modules/tcp/src/conn.cpp:1435-1438`
 - **What differs:** The reference resets the counter only inside the data-bearing branch; a pure
@@ -1195,10 +1427,23 @@ should not spend it again.
   ours restarts at 0 and delays that ACK to the next 200 ms tick. ACK timing during recovery
   differs by up to one maximum ACK delay.
 
+  **Reference side verified 2026-12-20, no fix shipped.** The counter is
+  `tcp_segments_rcvd_without_sending_ack` (state variable at `tcp_conn_v3.pr.c:540`). It is reset
+  in exactly three places: `tcp_timeout_delay_ack` (`:3001-3008`, and only when the scheme is
+  `Segment_And_Timer_Based`), the **data-bearing** branch of `tcp_seg_send_ext` (`:3384-3386`,
+  where the timer is cancelled alongside it), and `tcp_seg_and_timer_based_ack_schedule` itself
+  when it sends the dataless ACK (`:5659`). The dataless branch of `tcp_seg_send_ext` resets
+  nothing, so the entry's claim is right: a pure ACK built by any other path leaves the counter
+  standing, while our `send_segment` resets it for any segment carrying the ACK flag. Not fixed
+  because the entry's stated observable - what an out-of-order arrival does to the counter -
+  depends on how the reference acknowledges out-of-order data, which was not traced through
+  `tcp_seg_receive`, and shipping the one-line change without that would be asserting the
+  observable rather than measuring it.
+
 ### T9 — a passive side offers options the client's SYN never carried
 
 - **Module:** tcp
-- **Status:** open, unverified
+- **Status:** closed 2026-12-20, VERIFIED -- fixed, falsified, and the entry's reference claim corrected
 - **Reference:** `tcp_conn_v3.pr.c:3436`, `:3467`, `:3486-3500`, `:6298`, `:9790`, `:9730`
 - **Ours:** `sim/modules/tcp/src/conn.cpp:1529-1550`
 - **What differs:** The reference rewrites its per-connection option state to DISABLED while
@@ -1209,10 +1454,24 @@ should not spend it again.
   a Full-Featured server answering a Default client -- and advertises options the peer never
   offered. Acceptance test T-01 does not cover the asymmetric case.
 
+  **Closed 2026-12-20.** The two guards are confirmed: the emission test is
+  `attribute == ENABLED && (!(flags & ACK) || <option>_rcvd)` (`tcp_conn_v3.pr.c:3435` window
+  scale, `:3467` SACK-permitted), and the per-connection attribute is resolved while the incoming
+  SYN is processed, which is what makes the timestamp test at `:3486-3500` a peer-offered test.
+  **The entry's description of that second guard was wrong and is corrected here.** The rewrite
+  is two-way, not "to DISABLED": a Passive attribute becomes ENABLED when the peer offered the
+  option (`:9712` timestamps, `:9757` SACK) and DISABLED when it did not (`:9731`, `:9792`). The
+  one-way downgrade is a different site - `tcp_conn_attr_set_passive_as_disabled`
+  (`:8138-8190`), called at `:3266` in the branch that builds the *first SYN of an active open*,
+  never on a passive side. The entry's byte figures were exactly right. Measured: Default client
+  to Full-Featured server, the SYN-ACK is **24** bytes (reverted: **44**); Full-Featured both
+  ends, both segments are 44. Test `T9: a SYN-ACK carries only the options the client's SYN
+  offered` (`test_handshake.cpp`).
+
 ### T10 — Retransmission Timeout is written on every measurement in the reference and only on change here
 
 - **Module:** tcp
-- **Status:** open, unverified
+- **Status:** closed 2026-12-20, VERIFIED -- fixed, falsified, and the entry's wording corrected
 - **Reference:** `tcp_conn_v3.pr.c:1534-1546`, `:7840-7845`, `:2690`
 - **Ours:** `sim/modules/tcp/src/conn.cpp:1919-1922`, `:1717`
 - **What differs:** Two of the reference's three write points are unconditional -- every RTT
@@ -1223,10 +1482,26 @@ should not spend it again.
   `count`, `mean` and `sum` disagree on every run; `max`, `min` and `last` agree. Cheap to confirm
   against the existing capture.
 
+  **Closed 2026-12-20.** **The entry's claim that two write points are "unconditional -- every
+  RTT measurement" is too strong and is corrected.** The measurement site
+  (`tcp_conn_v3.pr.c:1531-1547`) sits *inside* Karn's gate, exactly as ours does; what the
+  reference does not have is the "only when the value changed" test. The arming site
+  (`tcp_retrans_timeout_check_and_schedule`, `:7814-7852`, called from `:4771`, `:4810`, `:4968`)
+  is unconditional, and the reference's other arming paths - `tcp_retrans_timer_reset` (`:2042`)
+  and `tcp_conn_retrans_timeout_schedule` (`:2715`) - write nothing, which ours now matches. The
+  `op_stat_valid` guards are not evidence here for finding K5's reason: every handle in
+  `tcp_connection_statistics_register` (`:7650-7760`) is registered inside
+  `if (conn_id < <stat>_dim_size)`. Measured: Initial RTO 0.5 s against the 1.0 s minimum, 150 x
+  1460 B, all 26 measurements compute 1.0 s and all 26 are published (reverted: **1**); a
+  send/idle/send run publishes at 0.400, 0.600 and 0.700 s (reverted: 2 samples, the 0.600 arming
+  one absent). Test `T10: the Retransmission Timeout statistic is written on every measurement and
+  arming` (`test_rtt.cpp`). The existing case `T-11` asserted the defect by indexing the series
+  positionally and was rewritten to read the trajectory off the measurement instants.
+
 ### T11 — the congestion-window statistic is written on every duplicate ACK in the reference
 
 - **Module:** tcp
-- **Status:** open, unverified
+- **Status:** closed 2026-12-20, VERIFIED -- fixed and falsified
 - **Reference:** `tcp_conn_v3.pr.c:1989`
 - **Ours:** `sim/modules/tcp/src/conn.cpp:883-905`
 - **What differs:** `tcp_cwnd_stat_update()` sits after the if/else-if at the end of
@@ -1236,10 +1511,22 @@ should not spend it again.
   there, plus all post-threshold duplicates on Tahoe. Adds to recorded issue 14 with the opposite
   sign and only under loss, which that operating point never produced.
 
+  **Closed 2026-12-20.** Confirmed: `tcp_cwnd_stat_update()` at `tcp_conn_v3.pr.c:1989` sits
+  after the whole if/else-if of `tcp_frfr_processing` (`:1891-1993`), which is called from one
+  place only (`:1330`) - a pure duplicate ACK with outstanding data. `tcp_fast_retrans` writes
+  once for itself at `:2968` and then returns into that trailing write. Measured, Tahoe, MSS
+  1000, an eight-segment window with its first segment lost: **eight** samples at 0.400 s -
+  8000, 8000, then 1000 six times (the fast retransmit's own write, the trailing write, and one
+  per post-threshold duplicate). With the change reverted: **1**. Test `T11: every pure duplicate
+  ACK publishes the congestion window` (`test_cc.cpp`). **This refutes a generalisation published
+  in `tcp.md` issue 14**, "the reference writes it only when the window CHANGES": true of that
+  issue's own site, false as a rule. Its figures are unaffected (that operating point had no
+  loss); the entry now says so.
+
 ### T12 — Selectively ACKed Data gets a zero sample on every timeout there, SACK or not
 
 - **Module:** tcp
-- **Status:** open, unverified
+- **Status:** closed 2026-12-20, VERIFIED -- fixed and falsified
 - **Reference:** `tcp_conn_v3.pr.c:2528-2538`, `:7740-7744`, `:6005`
 - **Ours:** `sim/modules/tcp/src/conn.cpp:1813-1816`, `:2089`
 - **What differs:** The reference's `op_stat_write(sacked_data, 0.0)` sits OUTSIDE the `if
@@ -1249,10 +1536,20 @@ should not spend it again.
   there and an empty vector here. Because it is a max-value square wave, the presence of the
   series itself is the difference.
 
+  **Closed 2026-12-20.** Confirmed: the write sits outside the `if (SACK_PERMITTED)` in
+  `tcp_timeout_retrans` (`tcp_conn_v3.pr.c:2527-2538`) and again in the SYN-ACK resend path
+  (`:5995-6007`); `tcp_scoreboard_clear` (`:6430-6470`) writes nothing itself, so a timeout
+  contributes exactly one zero sample either way; and the handle is registered for every
+  connection, gated only on `conn_id < sacked_data_stat_dim_size` (`:7740-7744`) - as with K5 the
+  `op_stat_valid` call reports the dimension, not whether SACK is on. Measured, SACK and fast
+  retransmit disabled, one timeout: the client's series holds **1** sample of value 0 (reverted:
+  **0** samples, an empty vector). Test `T12: a timeout writes a zero Selectively ACKed Data
+  sample with SACK off` (`test_sack.cpp`).
+
 ### T13 — the urgent pointer carries an absolute sequence number there and an offset here
 
 - **Module:** tcp
-- **Status:** open, unverified -- flag boundary PLAUSIBLE
+- **Status:** open, reference side VERIFIED 2026-12-20 -- not fixed
 - **Reference:** `tcp_conn_v3.pr.c:3407-3410`, `:3251`, `:4717`
 - **Ours:** `sim/modules/tcp/src/conn.cpp:1456`, `:1861`
 - **What differs:** The reference writes the raw `snd_up` state variable; ours writes the distance
@@ -1262,10 +1559,26 @@ should not spend it again.
 - **Observable:** Both models are internally consistent, so delivery is unaffected, but the field
   value in a packet dump or a 1:1 trace differs by SEG.SEQ.
 
+  **Reference side verified 2026-12-20, no fix shipped.** Both ends of the reference are
+  absolute: the sender assigns the raw state variable (`tcp_conn_v3.pr.c:3409`, whose declaration
+  at `:483` calls it "sequence number of last byte of urgent data", set at `:3179` to
+  `snd_nxt + unsent - 1`), and the receiver takes the field as a sequence number and compares it
+  with `tcp_seq_gt (seg_up, rcv_up)` (`:3827-3831`). The URG flag tests are `snd_up_valid &&
+  snd_up >= <base>` with base SND.MAX (`:3066`), SND.UNA (`:2653`, `:6112`), `data_snd_una`
+  (`:4721`) or SND.NXT (`:4859`), which is equivalent to our `snd_up_ > base` because our
+  `snd_up_` is the reference's plus one - so the entry's "PLAUSIBLE" note on the flag boundary is
+  settled: the boundary agrees and only the field value differs. **Worth recording for whoever
+  fixes it:** the reference's packet format documents this field as "a positive offset from the
+  sequence number in this segment" and its code does the opposite; the code wins, and the format
+  carries the whole header as one 160-bit structure with the pointer as an `info` field, so an
+  absolute value is never truncated to 16 bits on its wire. Ours masks the field to 16 bits
+  (`formats.cpp:140`, `:193`), so the fix needs a packet-format width change, which is why it was
+  not taken on under this batch.
+
 ### T14 — the persist timer is not restarted by a window update that leaves the window at zero
 
 - **Module:** tcp
-- **Status:** open, unverified
+- **Status:** closed 2026-12-20, VERIFIED -- fixed and falsified
 - **Reference:** `tcp_conn_v3.pr.c:1427-1437`, `:1441-1452`
 - **Ours:** `sim/modules/tcp/src/conn.cpp:944`, `:946`
 - **What differs:** The reference cancels a pending persist timer unconditionally on an accepted
@@ -1274,6 +1587,15 @@ should not spend it again.
 - **Observable:** A receiver advertising a zero window while still sending data pushes the
   reference's probe out by one persistence timeout per such ACK; ours fires on the original
   schedule. The probe byte appears at a different time in the sent-sequence series.
+
+  **Closed 2026-12-20.** Confirmed: the cancel at `tcp_conn_v3.pr.c:1439-1442` is inside the
+  accepted-window-update branch and tests nothing about the new window ("this may be set again
+  below"), and the re-arm at `:1444-1453` then starts a fresh interval from now. Ours cancelled
+  only for a positive window. Measured, persistence 1.0 s on the 0.5 s grid, a receiver that never
+  consumes and sends its own segments at 3, 5, 7 and 9 s: probes at **1.5, 3.0, 4.5, 6.5, 8.5,
+  10.5, 12.0 s** (seven). With the change reverted: **1.5, 3.0, 4.5, 6.0, 7.5, 9.0, 10.5, 12.0 s**
+  (eight, an unbroken 1.5 s spacing). Test `T14: a zero-window update restarts the persist timer`
+  (`test_cc.cpp`).
 
 ### T15 — New Reno's partial-window deflation is guarded against unsigned underflow here and not there
 
@@ -2358,13 +2680,31 @@ should not spend it again.
 ### M2 — every rate statistic is written as value-then-zero in the reference; ours writes only the value
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
+- **Status:** closed 2026-12-20, VERIFIED -- a shared `stat_write_rate` helper in
+  `sim/modules/mpls/src/stats.cpp` writes the value and then a zero at the same instant, and every
+  rate site in the module goes through it: both `LSP.Traffic In` handles, both `LSP.Traffic Out`
+  handles, the five RSVP sent handles and the four received ones. `LSP.Delay`, the setup, recovery
+  and reroute times and the three state counters are deliberately NOT paired -- a sample or level
+  statistic takes one write -- and `delay` sitting beside two rate handles in the same function is
+  exactly where that was easy to get wrong, so the helper's comment says which is which. Our own
+  comment that described the paired write without doing it is gone. The regression test is `[m2]`
+  in `sim/modules/mpls/tests/test_rsvp_proc.cpp`: for six of the nine series, the length is even,
+  every odd-indexed sample is 0, each zero shares its predecessor's instant, and the length is
+  twice the message count the process reports; plus one check that a level statistic is not
+  paired. Reverting the zero inside the helper fails 10 of its 21 assertions, reading
+  `1.0 == 0.0` for the second sample of `RSVP.Path Messages Sent (packets/sec)` and `1 >= 2` for
+  the egress's Resv series. **No published figure moves:** there is no `mpls` directory under
+  `sim/validation/reference/`, and the collections the case document pins are sum-per-time and
+  `last`, both invariant to an added zero sample -- that is reasoning, not a measurement, because
+  the validation suite was not re-run. **The LSP traffic handles share the helper but are
+  exercised only through it**, not end to end: no test in this module drives the manager's
+  `stats_in`/`stats_out` with registered LSP statistics.
 - **Reference:** `mpls_mgr.pr.c:2267-2270`, `:2440-2443`, `:2276-2279`, `:2289-2291`; `rsvp.pr.c:1120-1146`, `:8550-8604`
 - **Ours:** `sim/modules/mpls/src/proc_mpls_mgr.cpp:118-119`, `:126-127`; `src/proc_rsvp.cpp:609-638`, `:259-266`
 - **What differs:** The reference pairs every rate write for all four `LSP.Traffic *` handles,
   `LSP.Utilization`, all six `Flows.*` rate handles, the five RSVP sent handles, the global sent
   handle and the four RSVP received handles. **Our own comment at `proc_mpls_mgr.cpp:117-118`
-  describes the paired write; the code does not do it**, and `process/src/models.cpp:121-124`
+  described the paired write; the code did not do it**, and `process/src/models.cpp:121-124`
   shows the codebase does it elsewhere.
 - **Observable:** About twenty series carry half the sample count they should. Sum/time collection
   is unaffected; any time-average, sample-mean or as-is collection over `LSP.Traffic In/Out` or
@@ -2374,7 +2714,15 @@ should not spend it again.
 ### M3 — LSP.Utilization has a precise sampling rule in the reference and is never written here
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
+- **Status:** closed 2026-12-20, VERIFIED -- the six handles are registered where the reference
+  registers them (at dynamic NHLFE creation, `mpls_lib_support.ex.c:915-931`), Recovery Time moves
+  to its own write site, and `MplsMgr::stats_in` writes the sample under the reference's two
+  guards. **The entry understated the defect:** `ensure` had no caller in `src/` at all, so the
+  handle did not exist on the dynamic path either -- the write site alone would have been dead. The
+  regression tests are `[stats][m3]` in `sim/modules/mpls/tests/test_processes.cpp`; the head end's
+  series reads two samples of 0.1032 and with the write site reverted reads `0 == 2`, with the
+  registrations reverted `nullptr != nullptr`. `test_attributes.cpp`'s acceptance 35 asserted the
+  eight-handle registration and is rewritten to 6.
 - **Reference:** `mpls_lib_support.ex.c:923`; `mpls_mgr.pr.c:2283-2291`, `:2418`, `:2075-2079`
 - **Ours:** `sim/modules/mpls/src/proc_mpls_mgr.cpp:112-120`; `include/netlab/mpls/stats.hpp:29`
 - **What differs:** The rule `mpls.md` says spec 26.14 could not establish: in
@@ -2516,12 +2864,21 @@ should not spend it again.
 ### M12 — every Resv message is 8 bytes short: the confirm address is never set
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
-- **Reference:** `rsvp.pr.c:4223`, `:4295`; size test at `rsvp_msg_support.ex.c:493`
-- **Ours:** `sim/modules/mpls/src/rsvp.cpp:38`
+- **Status:** closed 2026-12-20, VERIFIED -- the egress sets the confirm address from the
+  session's destination and stamps it on the Resv it builds, and a node that receives one stores
+  it on its own resv state (rsvp.pr.c:3315), so it rides the chain. The regression test is
+  `[m12]` in `sim/modules/mpls/tests/test_rsvp_proc.cpp`: a three-hop chain, and all three
+  routers' resv states carry the egress's address afterwards -- it can only get to the head end
+  by being encoded, sent, decoded and re-encoded twice. Reverting `src/proc_rsvp.cpp` fails the
+  test at its first REQUIRE, the egress's own `nd_to_confirm.has_value()` reading false, 3 of 15
+  assertions having run. The size consequence, 92 against 100 bytes, is asserted in the same test
+  on the fields the egress actually builds. The size function itself was already right; only the
+  writer was missing, so no published figure moves.
+- **Reference:** `rsvp.pr.c:4223`, `:4295`, `:3315`; size test at `rsvp_msg_support.ex.c:493`
+- **Ours:** `sim/modules/mpls/src/rsvp.cpp:38`; `src/proc_rsvp.cpp:816`
 - **What differs:** The reference's egress sets the confirm address to the session destination and
   it rides every Resv up the chain, so a one-sender Resv is 48 + 8 + (32 + 12) = 100 bytes.
-  `nd_to_confirm_valid` is set nowhere in our `src/` -- only in a test -- so ours is 92.
+  `nd_to_confirm_valid` was set nowhere in our `src/` -- only in a test -- so ours was 92.
 - **Observable:** Every Resv is 92 bytes instead of 100: an 8 % under-count in `RSVP.Total RSVP
   Traffic Sent`, in the control-plane byte totals and in the `message_length` header field. The
   exact mirror of the Path-size error corrected in spec 14.4.
@@ -2529,7 +2886,18 @@ should not spend it again.
 ### M13 — state lifetimes use the local refresh timer instead of the message's own time value
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
+- **Status:** closed 2026-12-20, VERIFIED -- the three receive-driven sites take
+  `fields_.time_values * lifetime_multiplier_`, and the head end's path state is extended when a
+  Resv arrives (`rsvp.pr.c:10961`). **Two of this entry's claims were wrong.** It says all three of
+  our sites used the local timer: in fact the path state built from a RECEIVED Path already read
+  the message's value, matching `:7999`, so one of the three was not a defect; and the EGRESS's
+  resv state, built from a received Path rather than a Resv, is not an M13 site at all -- the
+  reference gives it `OPC_DBL_INFINITY` (`:4183-4186`), which is M24. The split in the reference is
+  by site, not global: `:3175`, `:3200`, `:3264`, `:7999`, `:10590`, `:10961` use the message's
+  value and `:3543`, `:5926`, `:7007`, `:7211` use `refresh_timer`. The regression test is
+  `[rsvp][m13]` in `tests/test_rsvp_proc.cpp`, which needed a bespoke scenario because the `Chain`
+  fixture gives every node the same 30 s; without the fix it reads `110.003 == Approx(56.0)`.
+  Acceptance 27 asserted the missing path-state extension and is rewritten.
 - **Reference:** `rsvp.pr.c:10590`, `:10955`
 - **Ours:** `sim/modules/mpls/src/proc_rsvp.cpp:792`, `:877`, `:923`
 - **What differs:** The reference takes the lifetime from the sender's advertised refresh period
@@ -2543,7 +2911,16 @@ should not spend it again.
 ### M14 — traffic trunks are never bound, so the dual token bucket is unreachable
 
 - **Module:** mpls
-- **Status:** open, VERIFIED for the binding; the bucket init rests on zero-fill
+- **Status:** open -- **(b) closed 2026-12-20, VERIFIED**, (a) NOT DEMONSTRABLE. (b): `NodeData`
+  gains a by-name trunk table standing in for the `"MPLS Traffic Trunks"` data definition and all
+  three `ftn_build` call sites pass what it resolves, so `traffic_conformance_check` is reachable.
+  The regression test is `[fec][m14]` in `tests/test_protection.cpp`; without the fix the FTN entry
+  carries no trunk and both datagrams are pushed (`trunk_drops` `0 == 1`, `pushed` `2 == 1`).
+  (a) stays open and is reported as not demonstrable: the missing initialisation IS verified -- the
+  comment at `mpls_support.ex.c:229` is followed by no code -- but the consequence rests entirely on
+  `op_prg_mem_alloc` returning zeroed memory, which cannot be checked from the extracted library,
+  and shipping it would mean rewriting three existing unit tests that assert a full bucket on the
+  strength of that assumption.
 - **Reference:** `mpls_support.ex.c:214-234`, `:237-328`, `:2004-2020`
 - **Ours:** `sim/modules/mpls/src/fec.cpp:69-78`; `src/lib.cpp:338-341`
 - **What differs:** Two things. (a) `mpls_support_traffic_trunk_activate`'s comment "Initialize
@@ -2560,7 +2937,16 @@ should not spend it again.
 ### M15 — the FTN is not built at all when a dynamic LSP's trunk name cannot be resolved
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
+- **Status:** closed 2026-12-20, VERIFIED -- one guard at the top of `ftn_build`: a binding whose
+  trunk name is non-empty and did not resolve installs nothing. **One deliberate deviation:** in
+  the reference an EMPTY name also answers nil and so also installs nothing, but the case never
+  arises there because the static parse inserts a default trunk under whatever name the row carried
+  before `ftn_build` is reached (`mpls_mgr.pr.c:2822-2839`); this tree does not model that
+  insertion, so the guard fires only on a configured name that did not resolve. The regression test
+  is `[fec][m15]` in `tests/test_protection.cpp` and pins the deviation as well; without the fix
+  `ftn_size()` reads `1 == 0` and the datagram is forwarded instead of discarded. Still missing:
+  the reference writes an invalid-binding log entry from inside `ftn_build`, which is a free
+  function here with no log handle.
 - **Reference:** `mpls_lib_support.ex.c:975-985`; callers `rsvp.pr.c:10781`, `mpls_lsp_mgr.pr.c:899`
 - **Ours:** `sim/modules/mpls/src/lib.cpp:317-344`
 - **What differs:** The whole body of `mpls_support_ftn_build` -- NHLFE insert, FEC install, both
@@ -2574,7 +2960,14 @@ should not spend it again.
 ### M16 — an emptying pop never clears the shim-header field, so the packet keeps 32 bits and the labelled flag
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
+- **Status:** closed 2026-12-20, VERIFIED for the size; the flag half is a DELIBERATE deviation --
+  the emptying pop calls `shim_pop_to_empty` instead of `shim_remove`, so the field's 32 bits stay
+  and a packet leaving the penultimate hop is four bytes larger. The flag half is not reproduced:
+  in the reference the field also stays SET, so the next node's `op_pk_nfd_is_set` test (`:912`)
+  sends the packet into the labelled branch, where `op_pk_nfd_get` (`:1291`) dereferences the list
+  that `:1721-1724` has just freed. That is a use-after-free, not a behaviour. The regression test
+  is `[forward][m16]` in `tests/test_forward.cpp`; without the fix it reads `1000 == 1032`.
+  `test_protection.cpp`'s penultimate-hop case asserted the defect (`== 1000`) and is rewritten.
 - **Reference:** `mpls_mgr.pr.c:1703-1723`, `:4337`
 - **Ours:** `sim/modules/mpls/src/forward.cpp:109`; `src/shim.cpp:78-84`
 - **What differs:** The reference's `stack_size == 0` branch frees the list and never calls the
@@ -2589,7 +2982,14 @@ should not spend it again.
 ### M17 — static-LSP statistics are registered per role and partially; ours registers all eight everywhere
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
+- **Status:** closed 2026-12-20, VERIFIED -- `LspStatTable::ensure_static(objid, role, reg)`
+  registers two handles at the ingress, none at a transit hop and three at the egress, and
+  `parse_static_lsps` calls it with the role it already computes. `directionality` is initialised
+  to one-directional at `mpls_mgr.pr.c:577` and never reassigned in that function, so both dual
+  arms (`:651`, `:711`) are dead, which is checked rather than assumed. The regression test is
+  `[stats][m17]` in `tests/test_protection.cpp`; without the fix every node's registered-name list
+  reads the same eight names and A's `traffic_out_bits`, `delay`, `utilization`, `recovery_time`
+  and `reroute_time` all read valid. No test touched statistic registration before it.
 - **Reference:** `mpls_mgr.pr.c:577`, `:636-663`, `:700-760`
 - **Ours:** `sim/modules/mpls/src/proc_mpls_mgr.cpp:321`, `:392-399`; `src/stats.cpp:9-36`
 - **What differs:** For a STATIC LSP the reference registers, guarded on the LSP type: at the
@@ -2631,12 +3031,29 @@ should not spend it again.
 ### M19 — the record-route object records the upstream neighbour's address, not this node's
 
 - **Module:** mpls
-- **Status:** open, unverified
+- **Status:** closed 2026-12-20, VERIFIED -- both halves of the reference side were re-read and
+  both hold. The append is inside `rsvp_process_matching_path_state_not_found`, so it runs only
+  when no matching state was found, and the address passed is `my_ip_address`; the helper that
+  does the append (`rsvp_support.ex.c:1063-1087`) stores whatever address it is given at the tail,
+  with no duplicate check. Ours now records this node's own address and appends only on the
+  branch that creates a state. `NodeData` gains `my_ip_address`, the reference's own state
+  variable, because this tree has no node-to-address registry; where a scenario leaves it unset
+  the one reader falls back to this node's address on the arrival interface, which is still this
+  node's and never the neighbour's. The regression test is `[m19]` in
+  `sim/modules/mpls/tests/test_rsvp_proc.cpp`, a four-hop chain. Reverting the address to
+  `fields_.hop` fails 7 of its 20 assertions, each off by exactly one hop: `"10.2.0.65" ==
+  "10.1.0.66"` for B's entry, `"10.2.0.66" == "10.1.0.67"` for C's, `"10.2.0.67" == "10.1.0.68"`
+  for D's, and the three complementary checks that no entry carries the previous node's address.
+  **The once-per-state placement is correct now but is not independently demonstrable here**, and
+  the entry's claim that duplicates grow with every refresh does not hold of this port: a refresh
+  Path carries no record-route object at all, and the refresh branch overwrites the state
+  wholesale, so past the first refresh tick there is no object left to duplicate. That is a
+  separate gap, not this finding, and it is why the test stops at 25 s.
 - **Reference:** `rsvp.pr.c:9641`, `:9636-9642`; `rsvp_support.ex.c:1063-1087`
 - **Ours:** `sim/modules/mpls/src/proc_rsvp.cpp:677-682`
-- **What differs:** The reference writes `my_ip_address`; ours writes the address the Path came
-  from, so each RRO entry pairs this node's name with the PREVIOUS node's address. The reference
-  also appends only on the first Path for a state; ours appends on every Path including refreshes.
+- **What differs:** The reference writes `my_ip_address`; ours wrote the address the Path came
+  from, so each RRO entry paired this node's name with the PREVIOUS node's address. The reference
+  also appends only on the first Path for a state; ours appended on every Path.
 - **Observable:** The RRO carried in the Path and echoed in the Resv. The reference reads
   `record_routes[size-2]->hop_address` as the egress's next hop and walks the same list for local
   protection -- both would be one hop off. Latent today, since we read the RRO for neither, but a
@@ -2707,7 +3124,19 @@ should not spend it again.
 ### M23 — the three RSVP state-count statistics are sampled only at the refresh tick
 
 - **Module:** mpls
-- **Status:** open, unverified
+- **Status:** closed 2026-12-20, VERIFIED -- and **this entry's reference side was incomplete**.
+  `grep -n 'op_stat_write (locl_[pbr]state_num_hndl' rsvp/rsvp.pr.c` returns thirteen sites in eight
+  functions, each writing only what its handler can have changed: `rsvp_sv_init` `:711`-`:712` (path
+  and resv, to 0, NOT blockade), `rsvp_sender_start_session` `:6835` (path),
+  `rsvp_process_resv_error_message` `:6701` (blockade), `rsvp_send_refresh_msg` `:7226`-`:7232` (all
+  three, the only such site), `rsvp_process_path_tear_message` `:7434`/`:7437`,
+  `rsvp_process_resv_tear_message` `:7820` (resv), `rsvp_process_path_msg` `:8105` (path),
+  `rsvp_process_resv_msg` `:8367`/`:8368` (resv and blockade). The entry named four of the eight and
+  missed the sender-start, resv-tear and resv-message sites. The regression test is `[rsvp][m23]` in
+  `tests/test_rsvp_proc.cpp`, whose window closes at t = 21 s so the refresh tick at 30 s cannot
+  supply the samples; without the fix the counters do not move at all and the blockade series does
+  not exist. One deviation: our tear handler serves both tears, so it writes both counters on
+  either.
 - **Reference:** `rsvp.pr.c:8101`, `:7428-7432`, `:6692`, `:7225-7234`
 - **Ours:** `sim/modules/mpls/src/proc_rsvp.cpp:1013-1021`
 - **What differs:** The reference samples at the end of the refresh pass AND on every Path
@@ -2720,12 +3149,21 @@ should not spend it again.
 ### M24 — the egress's reservation state: lifetime and reservation style
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
-- **Reference:** `rsvp.pr.c:4183-4186`, `:4289`
+- **Status:** closed 2026-12-20, VERIFIED -- the egress's resv state is given `SimTime::max()`
+  and the refresh pass no longer shortens an infinite lifetime back to one interval; every Resv
+  the egress builds carries style 0. A reservation state now also records the style the Resv
+  arrived with, which is what the reference's states carry (rsvp.pr.c:3212) and what its ResvTear
+  match compares (:3471), so our ResvTear carries it too instead of the unassigned default. The
+  regression test is `[m24]` in `sim/modules/mpls/tests/test_rsvp_proc.cpp`: a three-hop chain run
+  to 200 s, past several refresh ticks. Reverting the three lines in `src/proc_rsvp.cpp` fails 5
+  of its 14 assertions -- the egress's `exp_time` is no longer `SimTime::max()`, and the style at
+  the egress, at the transit hop and at the head end all read `2 == 0`. No published figure moves;
+  `spec-mpls.md:2397` only tabulates the enumeration.
+- **Reference:** `rsvp.pr.c:4183-4186`, `:4289`, `:3212`, `:3471`
 - **Ours:** `sim/modules/mpls/src/proc_rsvp.cpp:750`, `:757`
 - **What differs:** The reference's egress resv state is given `OPC_DBL_INFINITY` and never
-  expires, and every Resv it builds carries style `RsvpC_Style_Undef` (0). Ours gives the state a
-  finite lifetime and stamps Fixed Filter (2).
+  expires, and every Resv it builds carries style `RsvpC_Style_Undef` (0). Ours gave the state a
+  finite lifetime and stamped Fixed Filter (2).
 - **Observable:** The style field on every Resv on the wire, 0 against 2 -- which also selects the
   wildcard against the fixed-filter update path in the reference's path-expiry branch; and if Path
   refreshes stop, ours deletes the egress resv state while the reference keeps it until a tear.
@@ -2794,7 +3232,17 @@ should not spend it again.
 ### M27 — the configured-route walk ignores priority and never checks hop validity, in both protocols
 
 - **Module:** mpls
-- **Status:** open, unverified
+- **Status:** open -- **the priority third closed 2026-12-20, VERIFIED.** `PathList::add` holds the
+  routes in priority order with a stable sort, which is what makes the index walk a priority walk,
+  and the scan that computed the best priority and discarded it with `(void)best;` is gone. Neither
+  reference walk reads `priority`: the parser sorts at insertion
+  (`mpls_path_support.ex.c:1353`, comparator `:1943-1967`). The regression test is `[rsvp][m27]` in
+  `tests/test_rsvp_proc.cpp`; without the fix the first attempt takes the priority-5 route, builds a
+  one-entry ERO and sends no Path (`path_sent` `0 == 1`). **Two thirds remain open.** The
+  hop-validity skip needs an `ip_rtab_addr_exists` equivalent, and this module has NO route-table
+  hook at all, so it is a design change rather than a fix. Advance-at-selection is sequenced after
+  it, because with no validity test the two differ only in which attempt a route is skipped on and
+  acceptance 30's attempt counts would move for the wrong reason.
 - **Reference:** `rsvp.pr.c:11579-11644`; `mpls_ldp_mgr.pr.c:3121-3182`; pre-sorted by `mpls_path_support.ex.c:1951-1963`
 - **Ours:** `sim/modules/mpls/src/proc_rsvp.cpp:320-333`, `:575-577`; `src/proc_ldp.cpp:349-351`
 - **What differs:** The reference scans from the current index to the end of the PRIORITY-SORTED
@@ -2809,14 +3257,29 @@ should not spend it again.
 ### M28 — a received Path that cannot be routed leaves its path state behind
 
 - **Module:** mpls
-- **Status:** open, unverified
+- **Status:** closed 2026-12-20, VERIFIED -- the reference side was re-read: the removal is
+  guarded on `route_query_status == OPC_COMPCODE_FAILURE && new_path_flag == OPC_TRUE`, and
+  `new_path_flag` is set only where no matching state was found, so a state that already existed
+  survives and a fresh one does not. Our received-Path branch now erases the state it just
+  inserted; the locally originated branch 300 lines above is untouched. The regression test is
+  `[m28]` in `sim/modules/mpls/tests/test_rsvp_proc.cpp`: A-B linked, C unlinked, strict hops
+  A, B, C, run to 25 s. Reverting the one erase in `src/proc_rsvp.cpp` fails 1 of its 9
+  assertions, `bp->path_states().empty()` reading false.
+  **The stated observable was wrong and is corrected below.** The dead state does NOT join the
+  refresh pass's Path re-send -- the pass skips any state with an empty outgoing-interface list,
+  which is exactly what a failed route query leaves -- and it does NOT go away at the next refresh
+  tick: the pass extends the expiry of every state that holds a label request, so it survives for
+  the rest of the run, until the head end's own teardown PathTear clears it. That is why the test
+  has to stop at 25 s: measured here, at 200 s the state is gone with or without the fix.
 - **Reference:** `rsvp.pr.c:8085-8092`
 - **Ours:** `sim/modules/mpls/src/proc_rsvp.cpp:695`, `:710-715`
 - **What differs:** Spec 15.2 correctly records that a LOCALLY ORIGINATED setup leaves its state
   behind on a route-query failure. The RECEIVED-Path path is the opposite: a freshly created state
-  is removed and deallocated. Ours uses the leave-behind rule in both places.
-- **Observable:** At a transit LSR that cannot resolve the next ERO hop, ours reports one extra
-  path state until the next refresh tick, and that state joins the refresh pass's Path re-send.
+  is removed and deallocated. Ours used the leave-behind rule in both places.
+- **Observable:** At a transit LSR that cannot resolve the next ERO hop, ours reported one extra
+  path state -- counted in `RSVP.Number of Path States` -- for the whole run, because the refresh
+  pass extends any state holding a label request instead of letting it expire. It is never
+  re-sent, because the same pass skips a state with no outgoing interface.
 
 ### M29 — CR-LDP's setup-time sample goes into LSP.Traffic In in the reference; ours writes nothing
 
@@ -2850,7 +3313,17 @@ should not spend it again.
 ### M31 — the PHB encoding differs
 
 - **Module:** mpls
-- **Status:** open, VERIFIED for the encoding; PLAUSIBLE for the numeric observable
+- **Status:** closed 2026-12-20 for the encoding, VERIFIED; the numeric observable at the output
+  interface stays PLAUSIBLE and unmeasurable. The three helpers are the reference's six-bit DSCP
+  arithmetic -- `(psc << 5) | (drop << 4)`, `(phb & 0xE0) >> 5`, `(phb & 0x18) >> 3` -- and
+  `std_exp_from_phb_get` is a forward scan of the eight standard slots rather than `phb & 0x7`.
+  **The reference's constructor disagrees with its own two projections and the disagreement is
+  kept:** `create` shifts the drop class by four (`:482`) while the projection reads bits 3-4
+  (`:532`, `:536`), so `create(1, 1)` is 48 and projects back as 2, and 40 -- its own AF11, the one
+  value consistent with both projections -- is unreachable from `create`. Its comment at `:472`
+  agrees with neither. Fidelity is to the value. The regression test is `[phb][m31]` in
+  `tests/test_fec.cpp`; 10 of its 11 assertions fail on the revert. The eight standard slot VALUES
+  are still ours: the `"EXP to PHB"` data definition is not in the extracted library.
 - **Reference:** `mpls_support.ex.c:489-517`, `:519-540`, `:466-487`, `:359-379`
 - **Ours:** `sim/modules/mpls/include/netlab/mpls/exp_phb.hpp:18-24`
 - **What differs:** The reference's PHB is a 6-bit DSCP with the PSC at bits 5-7 (`(phb & 0xE0) >>
@@ -2866,12 +3339,25 @@ should not spend it again.
 ### M32 — the LSP identifier's id comes from the wrong counter
 
 - **Module:** mpls
-- **Status:** open, unverified
-- **Reference:** `mpls_ldp_mgr.pr.c:2304`, `:2382`, `:407`
+- **Status:** closed 2026-12-20, VERIFIED -- the reference side was re-read and every step of it
+  holds. The identifier reads `lsp_id_counter` at `:2304` and the increment is at `:2382`, both
+  inside `mpls_ldp_mgr_lsp_mgr_start`, so the id is the value BEFORE the increment; that function
+  is reached for a core LSR through `mpls_ldp_mgr_lsp_start (state_ptr, LSP_Start_From_Core_LSR)`
+  at `:1269`, which is what makes the counter advance for a transit manager that mints no
+  identifier at all; and `local_lsp_id` is set to 0 at `:407` and read nowhere in the process
+  except its debug-variable accessor at `:3886`. Ours now reads `lsp_id_counter` for the
+  identifier and advances it at both manager-start sites, and keeps `local_lsp_id` at 0, unread,
+  as the reference does. The regression test is `[m32]` in
+  `sim/modules/mpls/tests/test_processes.cpp`: A-B-C with L1 running A to C and L2 headed by B
+  twenty seconds later, so B's first manager is the transit one for L1. Reverting both hunks in
+  `src/proc_ldp.cpp` fails 6 of its 15 assertions -- B's own LSP is keyed `B:0` instead of `B:1`
+  (`0 == 1` and `1 == 0`), B's and the egress's counters read `0 == 2`, the head end's `0 == 1`,
+  and the abandoned counter reads `1 == 0`.
+- **Reference:** `mpls_ldp_mgr.pr.c:2304`, `:2382`, `:407`, `:1269`, `:3886`
 - **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:337`, `:155`
 - **What differs:** The reference's `lsp_id_counter` is incremented in the LSP-manager start,
   which runs for EVERY manager on the node -- ingress, transit and egress alike -- while
-  `local_lsp_id` is set to 0 and never read again. Ours increments the counter the reference
+  `local_lsp_id` is set to 0 and never read again. Ours incremented the counter the reference
   abandoned, and only at the ingress.
 - **Observable:** On a node that heads one LSP and transits another, the reference's own LSP gets
   id 1 if the transit request arrived first and ours gets 0. The LSP hash key and the identifier
@@ -2880,10 +3366,18 @@ should not spend it again.
 ### M33 — an LSP with Start Time exactly 0 starts at the scenario default instead of at 0
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
+- **Status:** closed 2026-12-20, VERIFIED -- the scenario-wide default now applies only to a
+  NEGATIVE start time, so a configured 0 is a real instant. The regression test is `[m33]` in
+  `sim/modules/mpls/tests/test_processes.cpp`: the acceptance-22 three-router CR-LDP scenario with
+  the scenario default at 150 s, run for one second, answering how many LSP-manager children the
+  head end made. With start time 0 it is 1; with -1 and with 50 it is 0, which pins that the
+  default and a later configured time are both still honoured. Reverting the comparison in
+  `src/proc_ldp.cpp` fails 1 of its 9 assertions, reading `0 == 1`. The RSVP process schedules
+  from `attrs.start_time` directly and applies no scenario default at all, which is a separate
+  difference and not this one.
 - **Reference:** `mpls_ldp_mgr.pr.c:2935-2940`
 - **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:319-321`
-- **What differs:** `>= 0` against our `<= 0`; they disagree at exactly 0.
+- **What differs:** `>= 0` against our `<= 0`; they disagreed at exactly 0.
 - **Observable:** An LSP configured with `Start Time = 0` is signalled at t = 0 there and at the
   scenario-wide LSP start time here, shifting the whole setup sequence and that LSP's setup-time
   sample.
@@ -2907,22 +3401,34 @@ should not spend it again.
 ### M35 — the invalid-binding log writes ERROR for a trunk where the reference writes WARNING
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
+- **Status:** closed 2026-12-20, VERIFIED -- the severity word is now chosen per object type, and
+  the reason is in the message's own action block: a missing trunk is survivable because a dummy
+  trunk with the default configuration is installed in its place, while a missing FEC or LSP drops
+  the binding. The regression test is `[m35]` in `sim/modules/mpls/tests/test_attributes.cpp`;
+  reverting the one-line severity choice fails 2 of its 12 assertions -- the trunk body's
+  `find("WARNING:")` returns npos and its `find("ERROR(S):")` returns 63.
 - **Reference:** `mpls_notif_log_support.ex.c:98-105`
-- **Ours:** `sim/modules/mpls/src/log.cpp:58-65`
+- **Ours:** `sim/modules/mpls/src/log.cpp:58-70`
 - **What differs:** The reference sets the severity string to `"WARNING:"` for the trunk case and
-  `"ERROR(S):"` for the FEC and LSP cases; ours writes `"ERROR(S)"` for all three.
+  `"ERROR(S):"` for the FEC and LSP cases; ours wrote `"ERROR(S)"` for all three.
 - **Observable:** The severity word in the configuration log, and therefore whether the entry
   reads as a warning or an error in the log viewer.
 
 ### M36 — freed NHLFE indices come back in lowest-index order there and FIFO order here
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
+- **Status:** closed 2026-12-20, VERIFIED -- `nhlfe_add` now scans the table from index 0 for the
+  first record a release left unused and reuses that, appending only when there is none; the FIFO
+  free list is gone. The regression test is `[m36]` in `sim/modules/mpls/tests/test_lib.cpp`.
+  Reverting `src/lib.cpp` and `include/netlab/mpls/lib.hpp` to the free list fails 4 of its 16
+  assertions: with index 5 freed before index 2 the next two allocations read `5 == 2` and
+  `2 == 5`, and with 7, 4, 1 freed in that order the first and third read `7 == 1` and `1 == 7`.
+  The live reference function is the hole-reusing one; the append-only version it replaced is
+  still in the file under `#if 0` and was checked not to be the live one.
 - **Reference:** `mpls_lib_support.ex.c:356-390`
 - **Ours:** `sim/modules/mpls/src/lib.cpp:104-120`
 - **What differs:** `mpls_nhlfe_into_label_space_insert` scans for the first nil hole and reuses
-  it, appending only when there is none; our `freed_nhlfes_` is a FIFO deque.
+  it, appending only when there is none; our `freed_nhlfes_` was a FIFO deque.
 - **Observable:** Free index 5 then index 2: the reference's next allocation returns 2 and ours
   returns 5. NHLFE table indices, and so the order of any dump of the table. Forwarding itself is
   unaffected, since the selectors read the binding list rather than the index.
@@ -2930,8 +3436,24 @@ should not spend it again.
 ### M37 — the openrec state leaves to operational unconditionally in the reference
 
 - **Module:** mpls
-- **Status:** open, unverified
-- **Reference:** `mpls_session_mgr.pr.c:465`, `:35`, `:718-751`
+- **Status:** open, VERIFIED (2026-12-20) -- the reference side was read by hand and every step of
+  it holds. `rcvd_keepalive_message` is declared among the temporary variables and initialised
+  `OPC_TRUE` at `:465`, re-initialised on every activation as a temp var is; `RCV_KEEPALIVE` at
+  `:36` tests it against `OPC_TRUE`; the openrec block's `FSM_INIT_COND (RCV_KEEPALIVE)` at `:691`
+  is evaluated before `FSM_TEST_COND (ERROR)` at `:692`, and the transit switch takes the first
+  true case (`:697` to operational, `:698` to nonexist), so the error arc out of openrec is
+  unreachable even when the exit executive took its else branch and set `error_transition`. The
+  symmetric opensent case initialises `accept_init_message = OPC_FALSE` at `:464`, so that arc is
+  genuinely conditional -- the asymmetry the entry describes is real and is in the initialisers.
+  Our transition order already matches (`src/proc_ldp.cpp:804-805`).
+  **NOT CLOSED, and nothing is shipped for it: the fix is not falsifiable with the current test
+  harness.** Reaching the openrec exit with a non-KeepAlive needs a malformed or reordered
+  exchange, and the peer sends its Initialization and its KeepAlive back to back in one executive
+  over one link, so there is no instant at which a third message can be delivered between them.
+  Making it demonstrable needs either asymmetric per-direction link delays or a way to drive the
+  session FSM outside a run, neither of which `sim/modules/mpls/tests/mplsnet.hpp` offers. A
+  change here would pass its own revert, which is the project's standard for withdrawing it.
+- **Reference:** `mpls_session_mgr.pr.c:465`, `:36`, `:464`, `:691-698`, `:718-751`
 - **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:927-939`, `:956`
 - **What differs:** The reference's `rcvd_keepalive_message` is a TEMP VAR INITIALISED TRUE, so
   the openrec-to-operational arc is effectively unconditional even when the exit executive saw a
@@ -2945,8 +3467,26 @@ should not spend it again.
 ### M38 — two small writer-side differences
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
-- **Reference:** `rsvp.pr.c:4871-4872` against `:4885-4903`; `mpls_support.ex.c:430-460`
+- **Status:** closed 2026-12-20, VERIFIED -- both halves fixed and both falsified. The
+  notification now carries the instant the failed attempt began, and the drop-class helper answers
+  3 out of range and 1 in range. **A correction to the entry's framing:** the reference's message
+  text reads "Next attempt at time" and its parameter is named `next_attempt_t`
+  (`mpls_notif_log_support.ex.c:139-147`), while the caller passes `start_time` before the
+  recomputation, i.e. the previous attempt's time. The label and the value disagree in the
+  reference itself, a defect of the same shape as the one M31 records in its PHB `create`. Fidelity
+  is to the value, so our wording stays as the reference words it and the number is the one the
+  reference passes. `spec-mpls.md` 15.9 and its section 20 table said "next attempt time" without
+  that distinction and now say both. Note too that the reference prints the time only when
+  `num_attempts_left > 0`; ours prints it always, which is a further difference this entry does not
+  cover. The regression tests are `[m38]` in `sim/modules/mpls/tests/test_rsvp_proc.cpp` (a setup
+  that fails at 20 + 45 s, asserting the message carries 20 and not 65 and reports the pre-
+  decrement retry count) and `[m38]` in `tests/test_attributes.cpp` (1 for every EXP 0..7, 3 for
+  8, 9 and 255). Reverting both production hunks fails 13 of their 19 assertions: `find("at 20 s")`
+  returns npos while `find("at 65 s")` returns 97, and every valid EXP reads `0 == 1`. The
+  drop-class helper still has no caller in our `src/`, so the second half has no observable in a
+  run; the test exercises the exported function directly.
+- **Reference:** `rsvp.pr.c:4871-4872` against `:4885-4903`; `mpls_support.ex.c:430-460`;
+  `mpls_notif_log_support.ex.c:139-147`
 - **Ours:** `sim/modules/mpls/src/proc_rsvp.cpp:564-569`; `src/exp_phb.cpp:10-13`
 - **What differs:** The setup-failed notification is given the wrong timestamp: the reference
   passes `start_time` BEFORE it is recomputed, i.e. the failed attempt's time, and ours computes

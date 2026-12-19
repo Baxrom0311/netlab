@@ -12,6 +12,7 @@
 
 #include "netlab/mpls/attributes.hpp"
 #include "netlab/mpls/cspf.hpp"
+#include "netlab/mpls/exp_phb.hpp"
 #include "netlab/mpls/log.hpp"
 #include "netlab/mpls/node.hpp"
 #include "netlab/mpls/processes.hpp"
@@ -293,14 +294,24 @@ TEST_CASE("acceptance 35: the statistic name sets are exactly the specification'
         return process::Stathandle{0, 0, 1};
     };
     table.ensure(7, reg);
-    CHECK(registered.size() == 8);  // the six of the library layer plus recovery and reroute time
+    // Six, not eight. `mpls_support_nhlfe_create` registers Traffic In in bits and packets,
+    // Utilization, Traffic Out in bits and packets, and Delay, and nothing else; Recovery Time and
+    // Reroute Time each go in at their own write site. This assertion read 8 until finding M3, so
+    // it asserted the defect.
+    CHECK(registered.size() == 6);
+    CHECK(std::find(registered.begin(), registered.end(), stat::lsp_utilization) != registered.end());
+    CHECK(std::find(registered.begin(), registered.end(), stat::lsp_recovery_time) == registered.end());
+    CHECK(std::find(registered.begin(), registered.end(), stat::lsp_reroute_time) == registered.end());
     CHECK(std::find(registered.begin(), registered.end(), stat::lsp_setup_time) == registered.end());
     table.ensure_setup_time(7, reg);
     CHECK(std::find(registered.begin(), registered.end(), stat::lsp_setup_time) != registered.end());
+    table.ensure_recovery_time(7, reg);
+    CHECK(std::find(registered.begin(), registered.end(), stat::lsp_recovery_time) != registered.end());
     // Registering twice does not register twice.
     const std::size_t count = registered.size();
     table.ensure(7, reg);
     table.ensure_setup_time(7, reg);
+    table.ensure_recovery_time(7, reg);
     CHECK(registered.size() == count);
 }
 
@@ -391,6 +402,51 @@ TEST_CASE("every notification message keeps the three-part shape and its cause a
     CHECK(!rsvp_log_route_not_found(log, "10.0.0.1", "resource class mismatch").empty());
     CHECK(log_shape(rsvp_log_route_not_found(log, "10.0.0.1", "")).causes == 1);
     CHECK(log_shape(rsvp_log_route_not_found(log, "10.0.0.1", "a reason")).causes == 2);
+}
+
+// Finding M35. The invalid-binding message's severity word is chosen per object type: a missing
+// trunk is a warning because a dummy trunk is installed in its place, while a missing FEC or LSP
+// drops the binding and is an error (mpls_notif_log_support.ex.c:98-105).
+TEST_CASE("the invalid-binding message is a WARNING for a trunk and an ERROR for a FEC or an LSP", "[m35]") {
+    MplsLog log;
+    log.open(kMplsConfigLog);
+    log.set_record(true);
+
+    const std::string trunk = invalid_binding_object_log_write(log, "trunk1", ObjectType::MplsC_Trunk);
+    CHECK(trunk.find("WARNING:") != std::string::npos);
+    CHECK(trunk.find("ERROR(S):") == std::string::npos);
+
+    const std::string fec = invalid_binding_object_log_write(log, "fec1", ObjectType::MplsC_FEC);
+    CHECK(fec.find("ERROR(S):") != std::string::npos);
+    CHECK(fec.find("WARNING:") == std::string::npos);
+
+    const std::string lsp = invalid_binding_object_log_write(log, "L1", ObjectType::MplsC_LSP);
+    CHECK(lsp.find("ERROR(S):") != std::string::npos);
+    CHECK(lsp.find("WARNING:") == std::string::npos);
+
+    // The severity word is the only thing that moves: all three keep one cause and two actions.
+    for (const std::string& b : {trunk, fec, lsp}) {
+        CHECK(log_shape(b).causes == 1);
+        CHECK(log_shape(b).actions == 2);
+    }
+}
+
+// Finding M38, second half. The reference answers 3 for an EXP outside the three-bit range --
+// the drop precedence of AF11 -- then looks up the standard `"EXP to Drop Prec"` data definition,
+// and answers 1 when that definition is absent (mpls_support.ex.c:430-460). It IS absent here:
+// the data-definition file is not in the extracted library at all, so the second arm is what the
+// function returns for every valid EXP. Ours answered 0 for everything.
+TEST_CASE("the standard EXP-to-drop-class helper answers 3 out of range and 1 in range", "[m38]") {
+    for (std::int32_t exp = 0; exp <= 7; ++exp) {
+        INFO("exp " << exp);
+        CHECK(std_drop_class_from_exp_table_get(exp) == 1);
+    }
+    CHECK(std_drop_class_from_exp_table_get(8) == 3);
+    CHECK(std_drop_class_from_exp_table_get(9) == 3);
+    CHECK(std_drop_class_from_exp_table_get(255) == 3);
+    // The out-of-range answer is the drop precedence of AF11, which is the same decision the PHB
+    // converter makes for an out-of-range EXP.
+    CHECK(ExpPhbMap{}.phb_from_exp(8) == kPhbAf11);
 }
 
 TEST_CASE("the ODB trace labels are the model's") {

@@ -481,3 +481,235 @@ TEST_CASE("a long chain of recursive static routes resolves without recursion") 
     CHECK(fib.unresolved_count() == 0);
     CHECK(fib.entry_count() == kLinks + 1);
 }
+
+TEST_CASE("a default route is a gateway candidate, not a counted table entry") {
+    // Finding I12. `ip_cmn_rte_default_route_add` (ip/ip_cmn_rte_table.ex.c:1216) writes
+    // `IpC_Rte_Table_Any_Update` and nothing else -- no `Entry_Add`, no `Size` -- and the table's
+    // `num_entries` moves in exactly two places in that file, the creation of a real entry (:987)
+    // and its deletion (:3535). A /0 route reaches neither. Ours counted the candidate, which
+    // offset `Route Table.Size (number of entries)` for the rest of the run.
+    Fib fib = make_fib();
+    std::map<FibStat, std::vector<double>> samples;
+    fib.set_stat_sink([&samples](FibStat which, double value) { samples[which].push_back(value); });
+    AddOptions opt;
+    opt.indirect_next_hop = true;
+
+    (void)fib.add(p("10.0.0.0/8"), hop("1.1.1.1", 1), RouteProto::Static, 1, 0, opt);
+    REQUIRE(fib.size() == 1);
+    REQUIRE(samples[FibStat::Size] == std::vector<double>{1});
+    const std::size_t additions = samples[FibStat::RouteAdditions].size();
+    const std::size_t updates = samples[FibStat::TotalUpdates].size();
+
+    // A /0 route: the gateway of last resort moves, the entry count does not.
+    (void)fib.add(p("0.0.0.0/0"), hop("192.168.0.1", 2), RouteProto::Static, 1, 0, opt);
+    REQUIRE(fib.default_candidates().size() == 1);
+    REQUIRE(fib.gateway_of_last_resort().has_value());
+    CHECK(fib.size() == 1);
+    CHECK(samples[FibStat::Size] == std::vector<double>{1});
+    CHECK(samples[FibStat::RouteAdditions].size() == additions);
+    // It is still an update of the table.
+    CHECK(samples[FibStat::TotalUpdates].size() == updates + 1);
+
+    // And withdrawing it writes no deletion and no size either.
+    CHECK(fib.route_delete(p("0.0.0.0/0"), RouteProto::Static, 0));
+    CHECK_FALSE(fib.gateway_of_last_resort().has_value());
+    CHECK(fib.size() == 1);
+    CHECK(samples[FibStat::Size] == std::vector<double>{1});
+    CHECK(samples[FibStat::RouteDeletions].empty());
+    CHECK(samples[FibStat::TotalUpdates].size() == updates + 2);
+
+    // A real route added afterwards still reports the right size: the count never drifted.
+    (void)fib.add(p("11.0.0.0/8"), hop("1.1.1.1", 1), RouteProto::Static, 1, 0, opt);
+    CHECK(fib.size() == 2);
+    CHECK(samples[FibStat::Size] == std::vector<double>{1, 2});
+}
+
+TEST_CASE("Total Number of Updates is written only where the reference writes it") {
+    // Finding I13. In `Inet_Cmn_Rte_Table_Entry_Add_Options` the only `IpC_Rte_Table_Any_Update`
+    // write is at ip/ip_cmn_rte_table.ex.c:1021, in the branch that creates an entry. The owning
+    // protocol offering another next hop (case 2, :755-786) and a better protocol taking the prefix
+    // over (case 3, :841-878 through `ip_cmn_rte_entry_replace`) both only set the last-update time.
+    // A promotion writes nothing at all: the deletion statistics at :3557-3559 are in the branch
+    // taken when the backup list is empty (:3503), and the promoted protocol's re-add lands on the
+    // better-distance branch rather than the creation branch.
+    Fib fib = make_fib();
+    std::map<FibStat, std::vector<double>> samples;
+    fib.set_stat_sink([&samples](FibStat which, double value) { samples[which].push_back(value); });
+    AddOptions opt;
+    opt.indirect_next_hop = true;
+
+    REQUIRE(fib.add(p("10.0.0.0/8"), hop("1.1.1.1", 1), RouteProto::Ospf, 110, 0, opt).outcome ==
+            AddOutcome::Created);
+    // A route's creation does write one, with the addition and the size.
+    CHECK(samples[FibStat::TotalUpdates].size() == 1);
+
+    SECTION("the owning protocol offering a second next hop writes none") {
+        REQUIRE(fib.add(p("10.0.0.0/8"), hop("2.2.2.2", 2), RouteProto::Ospf, 110, 0, opt).outcome ==
+                AddOutcome::HopAdded);
+        CHECK(fib.find(p("10.0.0.0/8"))->hops.size() == 2);
+        CHECK(samples[FibStat::TotalUpdates].size() == 1);
+    }
+
+    SECTION("a better protocol taking the prefix over writes none") {
+        REQUIRE(fib.add(p("10.0.0.0/8"), hop("3.3.3.3", 3), RouteProto::Eigrp, 90, 0, opt).outcome ==
+                AddOutcome::Replaced);
+        CHECK(fib.find(p("10.0.0.0/8"))->proto == RouteProto::Eigrp);
+        CHECK(samples[FibStat::TotalUpdates].size() == 1);
+    }
+
+    SECTION("a backup promotion writes none, and no addition and no size either") {
+        REQUIRE(fib.add(p("10.0.0.0/8"), hop("2.2.2.2", 2), RouteProto::Rip, 120, 0, opt).outcome ==
+                AddOutcome::Backed);
+        CHECK(samples[FibStat::TotalUpdates].size() == 1);
+        fib.register_install_hook(RouteProto::Rip, 0, [&](Ipv4Prefix prefix) {
+            AddOptions o;
+            o.indirect_next_hop = true;
+            return fib.add(prefix, hop("2.2.2.2", 2), RouteProto::Rip, 120, 0, o).outcome !=
+                   AddOutcome::Rejected;
+        });
+        REQUIRE(fib.route_delete(p("10.0.0.0/8"), RouteProto::Ospf, 0));
+        REQUIRE(fib.find(p("10.0.0.0/8")) != nullptr);
+        CHECK(fib.find(p("10.0.0.0/8"))->proto == RouteProto::Rip);
+        // The prefix never left the table, so nothing was added, nothing deleted, and the size
+        // never moved off the one sample the creation wrote.
+        CHECK(samples[FibStat::TotalUpdates].size() == 1);
+        CHECK(samples[FibStat::RouteAdditions].size() == 1);
+        CHECK(samples[FibStat::RouteDeletions].empty());
+        CHECK(samples[FibStat::Size] == std::vector<double>{1});
+        CHECK(fib.size() == 1);
+    }
+}
+
+TEST_CASE("the backup list puts an equal distance first and ignores a second offer") {
+    // Finding I3. `ip_cmn_rte_enter_backup` (ip/ip_cmn_rte_table.ex.c:5672-5754) walks the list
+    // once: it returns false at the first entry from the same protocol (:5734-5738), so a second
+    // offer changes nothing, and it counts into the insert position only the entries whose distance
+    // is STRICTLY lower (:5742-5745), so an equal distance lands in front of the incumbent and
+    // :5753 reports it as the new best backup.
+    AddOptions opt;
+    opt.indirect_next_hop = true;
+
+    SECTION("an equal distance goes in front of the incumbent") {
+        Fib fib = make_fib();
+        REQUIRE(fib.add(p("10.0.0.0/8"), hop("1.1.1.1", 1), RouteProto::Static, 1, 0, opt).outcome ==
+                AddOutcome::Created);
+        REQUIRE(fib.add(p("10.0.0.0/8"), hop("2.2.2.2", 2), RouteProto::Ospf, 110, 0, opt).outcome ==
+                AddOutcome::Backed);
+        REQUIRE(fib.add(p("10.0.0.0/8"), hop("3.3.3.3", 3), RouteProto::Rip, 110, 0, opt).outcome ==
+                AddOutcome::Backed);
+        const RouteEntry* e = fib.find(p("10.0.0.0/8"));
+        REQUIRE(e != nullptr);
+        REQUIRE(e->backups.size() == 2);
+        CHECK(e->backups[0].proto == RouteProto::Rip);
+        CHECK(e->backups[1].proto == RouteProto::Ospf);
+
+        // And so the withdrawal hands the prefix to RIP, not to OSPF.
+        std::vector<RouteProto> promoted;
+        for (RouteProto which : {RouteProto::Ospf, RouteProto::Rip}) {
+            fib.register_install_hook(which, 0, [&fib, &promoted, which](Ipv4Prefix prefix) {
+                promoted.push_back(which);
+                AddOptions o;
+                o.indirect_next_hop = true;
+                return fib.add(prefix, hop("9.9.9.9", 9), which, 110, 0, o).outcome != AddOutcome::Rejected;
+            });
+        }
+        REQUIRE(fib.route_delete(p("10.0.0.0/8"), RouteProto::Static, 0));
+        CHECK(promoted == std::vector<RouteProto>{RouteProto::Rip});
+        CHECK(fib.find(p("10.0.0.0/8"))->proto == RouteProto::Rip);
+    }
+
+    SECTION("a second offer from a protocol that already has a slot changes nothing") {
+        Fib fib = make_fib();
+        REQUIRE(fib.add(p("10.0.0.0/8"), hop("1.1.1.1", 1), RouteProto::Static, 1, 0, opt).outcome ==
+                AddOutcome::Created);
+        REQUIRE(fib.add(p("10.0.0.0/8"), hop("2.2.2.2", 2), RouteProto::Ospf, 110, 0, opt).outcome ==
+                AddOutcome::Backed);
+        // OSPF comes back with a much better distance. The list keeps the 110 it stored.
+        REQUIRE(fib.add(p("10.0.0.0/8"), hop("2.2.2.2", 2), RouteProto::Ospf, 50, 0, opt).outcome ==
+                AddOutcome::Backed);
+        const RouteEntry* e = fib.find(p("10.0.0.0/8"));
+        REQUIRE(e != nullptr);
+        REQUIRE(e->backups.size() == 1);
+        CHECK(e->backups[0].admin_distance == 110);
+
+        // Which decides where the next protocol lands: RIP at 100 beats the stored 110.
+        REQUIRE(fib.add(p("10.0.0.0/8"), hop("3.3.3.3", 3), RouteProto::Rip, 100, 0, opt).outcome ==
+                AddOutcome::Backed);
+        e = fib.find(p("10.0.0.0/8"));
+        REQUIRE(e->backups.size() == 2);
+        CHECK(e->backups[0].proto == RouteProto::Rip);
+        CHECK(e->backups[1].proto == RouteProto::Ospf);
+    }
+
+    SECTION("a strictly better distance still goes in front") {
+        Fib fib = make_fib();
+        REQUIRE(fib.add(p("10.0.0.0/8"), hop("1.1.1.1", 1), RouteProto::Static, 1, 0, opt).outcome ==
+                AddOutcome::Created);
+        (void)fib.add(p("10.0.0.0/8"), hop("2.2.2.2", 2), RouteProto::Rip, 120, 0, opt);
+        (void)fib.add(p("10.0.0.0/8"), hop("3.3.3.3", 3), RouteProto::Ospf, 110, 0, opt);
+        const RouteEntry* e = fib.find(p("10.0.0.0/8"));
+        REQUIRE(e->backups.size() == 2);
+        CHECK(e->backups[0].proto == RouteProto::Ospf);
+        CHECK(e->backups[1].proto == RouteProto::Rip);
+    }
+}
+
+TEST_CASE("a directly-connected or custom protocol gets no backup slot") {
+    // Finding I17. `ip_cmn_rte_enter_backup` refuses before it allocates anything
+    // (ip/ip_cmn_rte_table.ex.c:5689-5697): a protocol whose type is at or above
+    // `IPC_INITIAL_CUSTOM_RTE_PROTOCOL_ID` (100, include/ip_cmn_rte_table.h:154) or is
+    // `IpC_Dyn_Rte_Directly_Connected` (0, :58) is turned away. `IpC_Dyn_Rte_Local` is 18 (:76) --
+    // the same number our own enum gives it -- and satisfies neither half, so it is not refused.
+    AddOptions opt;
+    opt.indirect_next_hop = true;
+    Fib fib = make_fib();
+    REQUIRE(fib.add(p("10.0.0.0/8"), hop("1.1.1.1", 1), RouteProto::Static, 1, 0, opt).outcome ==
+            AddOutcome::Created);
+
+    SECTION("directly connected") {
+        CHECK(fib.add(p("10.0.0.0/8"), hop("2.2.2.2", 2), RouteProto::DirectlyConnected, 200, 0, opt).outcome ==
+              AddOutcome::Backed);
+        CHECK(fib.find(p("10.0.0.0/8"))->backups.empty());
+    }
+    SECTION("a custom routing protocol") {
+        CHECK(fib.add(p("10.0.0.0/8"), hop("2.2.2.2", 2), RouteProto::Custom, 200, 0, opt).outcome ==
+              AddOutcome::Backed);
+        CHECK(fib.find(p("10.0.0.0/8"))->backups.empty());
+    }
+    SECTION("a standard dynamic protocol still gets one") {
+        CHECK(fib.add(p("10.0.0.0/8"), hop("2.2.2.2", 2), RouteProto::Rip, 200, 0, opt).outcome ==
+              AddOutcome::Backed);
+        REQUIRE(fib.find(p("10.0.0.0/8"))->backups.size() == 1);
+        CHECK(fib.find(p("10.0.0.0/8"))->backups[0].proto == RouteProto::Rip);
+    }
+    SECTION("and so does a Local route, which the reference does not refuse") {
+        CHECK(fib.add(p("10.0.0.0/8"), hop("2.2.2.2", 2), RouteProto::Local, 200, 0, opt).outcome ==
+              AddOutcome::Backed);
+        REQUIRE(fib.find(p("10.0.0.0/8"))->backups.size() == 1);
+        CHECK(fib.find(p("10.0.0.0/8"))->backups[0].proto == RouteProto::Local);
+    }
+}
+
+TEST_CASE("the first Time Between Updates sample is written, not suppressed") {
+    // Finding I17. `ip_cmn_rte_table_last_update_time_set` (ip/ip_cmn_rte_table.ex.c:3996-3998)
+    // writes `current_time - last_update_time` with no first-time guard, and the table is created
+    // with `last_update_time = op_sim_time ()` (:410), so the first sample is the interval from
+    // the table's creation. Ours skipped it.
+    Fib fib = make_fib();
+    std::map<FibStat, std::vector<double>> samples;
+    fib.set_stat_sink([&samples](FibStat which, double value) { samples[which].push_back(value); });
+    SimTime clock{};
+    fib.set_clock([&clock] { return clock; });
+    AddOptions opt;
+    opt.indirect_next_hop = true;
+
+    clock = SimTime::from_seconds(2.5);
+    (void)fib.add(p("10.0.0.0/8"), hop("1.1.1.1", 1), RouteProto::Static, 1, 0, opt);
+    REQUIRE(samples[FibStat::TimeBetweenUpdates].size() == 1);
+    CHECK(samples[FibStat::TimeBetweenUpdates][0] == Catch::Approx(2.5));
+
+    clock = SimTime::from_seconds(4.0);
+    (void)fib.add(p("11.0.0.0/8"), hop("1.1.1.1", 1), RouteProto::Static, 1, 0, opt);
+    REQUIRE(samples[FibStat::TimeBetweenUpdates].size() == 2);
+    CHECK(samples[FibStat::TimeBetweenUpdates][1] == Catch::Approx(1.5));
+}

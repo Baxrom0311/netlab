@@ -113,18 +113,31 @@ void MplsMgr::stats_in(const Nhlfe& n, std::uint64_t bits) {
     if (nd_ == nullptr) return;
     LspStatHandles* h = nd_->lsp_stats.find(n.lsp_objid);
     if (h == nullptr) return;
-    // A rate statistic is the value followed by a zero at the same time, and a stale rate bucket
-    // first gets a zero sample so the plotted rate falls to zero between bursts (spec 19.2).
-    if (op_stat_valid(h->traffic_in_bits)) (void)op_stat_write(h->traffic_in_bits, static_cast<double>(bits));
-    if (op_stat_valid(h->traffic_in_pkts)) (void)op_stat_write(h->traffic_in_pkts, 1.0);
+    // A rate statistic is the value followed by a zero at the same instant, and until 2026-12-20
+    // this comment said so while the code below wrote only the value (finding M2).
+    stat_write_rate(h->traffic_in_bits, static_cast<double>(bits));
+    stat_write_rate(h->traffic_in_pkts, 1.0);
+    // `LSP.Utilization` is written HERE and nowhere else (finding M3). The reference's
+    // `mpls_mgr_packet_in_stats_write` (`mpls/mpls_mgr.pr.c:2282-2292`) guards the sample on the
+    // NHLFE's LSP type being a dynamic E-LSP or L-LSP and on its bandwidth constraint being
+    // positive, and the value is the LABELLED packet's total size as a percentage of that
+    // constraint -- the sum-per-time bucket then turns the sizes into a rate, which is why a size
+    // over a bit rate is a per-cent series and not a dimensionless one. It is ingress-only: the
+    // out path hands `mpls_bg_stats_update` a data rate of 0.0 (`:2419`) and that nils the
+    // utilization handle before writing anything (`:2076-2083`).
+    if ((n.lsp_type == MplsC_Lsp_Type_Dyn_Elsp || n.lsp_type == MplsC_Lsp_Type_Dyn_Llsp) && n.bw > 0.0 &&
+        op_stat_valid(h->utilization)) {
+        (void)op_stat_write(h->utilization, static_cast<double>(bits) * 100.0 / n.bw);
+    }
 }
 
 void MplsMgr::stats_out(const Nhlfe& n, std::uint64_t bits, SimTime delay) {
     if (nd_ == nullptr) return;
     LspStatHandles* h = nd_->lsp_stats.find(n.lsp_objid);
     if (h == nullptr) return;
-    if (op_stat_valid(h->traffic_out_bits)) (void)op_stat_write(h->traffic_out_bits, static_cast<double>(bits));
-    if (op_stat_valid(h->traffic_out_pkts)) (void)op_stat_write(h->traffic_out_pkts, 1.0);
+    stat_write_rate(h->traffic_out_bits, static_cast<double>(bits));
+    stat_write_rate(h->traffic_out_pkts, 1.0);
+    // `LSP.Delay` is a SAMPLE statistic, not a rate: one write, no zero.
     if (op_stat_valid(h->delay)) (void)op_stat_write(h->delay, delay.seconds());
 }
 
@@ -247,9 +260,14 @@ void MplsMgr::act_lsp_fail_rec() {
             continue;
         }
         rt.lsp_active = true;
-        LspStatHandles* h = nd_->lsp_stats.find(p->objid);
-        if (h != nullptr && op_stat_valid(h->recovery_time) && rt.failed) {
-            (void)op_stat_write(h->recovery_time, (module().now() - rt.fail_time).seconds());
+        if (rt.failed) {
+            // Registered here rather than with the six, because that is where the reference
+            // registers it: at its own write site, lazily (finding M3).
+            nd_->lsp_stats.ensure_recovery_time(p->objid, LspStatTable::kp_object_registrar());
+            LspStatHandles* h = nd_->lsp_stats.find(p->objid);
+            if (h != nullptr && op_stat_valid(h->recovery_time)) {
+                (void)op_stat_write(h->recovery_time, (module().now() - rt.fail_time).seconds());
+            }
         }
         rt.failed = false;
     }
@@ -317,7 +335,7 @@ bool MplsMgr::parse_static_lsps() {
                     break;
             }
             const std::int32_t index = ls.nhlfe_add(nhlfe);
-            register_lsp_statistics(path->objid);
+            register_static_lsp_statistics(path->objid, role);
             NhlfeInfo binding;
             binding.nhlfe_index = index;
             binding.weight = path->attrs.weight;
@@ -330,7 +348,15 @@ bool MplsMgr::parse_static_lsps() {
                 // record: the path object is shared by every node of the scenario.
                 nd_->lsp_rt(path->objid).lsp_active = true;
                 // The FTN entries come from the LSP's traffic mapping.
-                ftn_build(nd_->spaces, path->binding, index, path->attrs.weight, path->objid, path->lsp_name);
+                // The trunk the binding names, resolved out of the node's trunk table: the
+                // reference makes exactly this lookup inside `mpls_support_ftn_build`
+                // (`mpls/mpls_lib_support.ex.c:971-973`) and binds the activated instance to
+                // every FEC it installs (`:1037-1042`). Defaulted at all three call sites until
+                // finding M14, so `LabelInfo::trunk` was never set and no packet was ever policed
+                // by an MPLS traffic trunk in this port.
+                const TrafficTrunk* trunk = nd_->bound_trunk(path->binding);
+                ftn_build(nd_->spaces, path->binding, index, path->attrs.weight, path->objid, path->lsp_name,
+                          trunk != nullptr ? std::optional<TrafficTrunk>(*trunk) : std::nullopt, module().now());
                 nd_->registered_lsps.create(path->lsp_name, path->binding);
             } else {
                 // A transit or egress hop builds the ILM entry for its incoming label. The
@@ -389,13 +415,12 @@ void MplsMgr::parse_te_lsps() {
     (void)op_ici_install(std::nullopt);
 }
 
-void MplsMgr::register_lsp_statistics(process::ObjId lsp_objid) {
+void MplsMgr::register_static_lsp_statistics(process::ObjId lsp_objid, NodeType role) {
     if (nd_ == nullptr) return;
-    // The six handles are registered together under the single guard that the LSP has a path
-    // object behind it, i.e. that its objid names a real topology object (spec 19.1).
-    const process::ObjId module_id = module().objid();
-    (void)module_id;
-    nd_->lsp_stats.ensure(lsp_objid, LspStatTable::kp_object_registrar());
+    // A STATIC LSP's handles depend on this node's role in it and are a strict subset of the six
+    // (finding M17): two at the ingress, none at a transit hop, three at the egress, and no
+    // Utilization, Setup Time, Recovery Time or Reroute Time at all. See `LspStatTable`.
+    nd_->lsp_stats.ensure_static(lsp_objid, role, LspStatTable::kp_object_registrar());
 }
 
 }  // namespace netlab::mpls

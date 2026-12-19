@@ -165,3 +165,29 @@ TEST_CASE("a configured map wins over the standard table for the rows it holds")
     // An empty map IS "standard mappings", so it still answers from the standard tables.
     CHECK(ExpPhbMap{}.exp_from_phb(phb_from_psc_and_drop_class(7, 0)) == 7);
 }
+
+// Finding M31. The three PHB helpers are the reference's six-bit DSCP arithmetic, not our own
+// byte packing, and `std_exp_from_phb_get` is a scan of the eight-slot standard table rather than
+// a mask. Without the fix every number below reads the old packing: 32 reads 1, 48 reads 257, the
+// two AF11 projections read 40 and 0, 64 reads 2 and the reverse lookup of 64 reads 0.
+TEST_CASE("the PHB encoding is the reference's six-bit DSCP", "[phb][m31]") {
+    // PSC in bits 5-7.
+    CHECK(phb_from_psc_and_drop_class(1, 0) == 32);
+    CHECK(phb_from_psc_and_drop_class(5, 0) == 160);
+    // `create` shifts the drop class by four, which is the reference's own off-by-one against
+    // its drop-precedence projection; the value is what we are faithful to, so 48, not 40.
+    CHECK(phb_from_psc_and_drop_class(1, 1) == 48);
+    CHECK(phb_to_drop_precedence_convert(phb_from_psc_and_drop_class(1, 1)) == 2);
+    // AF11 = 40 is consistent with both projections and unreachable from `create`.
+    CHECK(phb_to_psc_convert(kPhbAf11) == 1);
+    CHECK(phb_to_drop_precedence_convert(kPhbAf11) == 1);
+    // The standard table is the class selector, so the PHB of EXP 2 is 64 and nothing else maps
+    // back to EXP 2.
+    CHECK(std_phb_from_exp_table_get(2) == 64);
+    CHECK(std_exp_from_phb_get(64) == 2);
+    // Out of range is answered before the table is indexed at all.
+    CHECK(std_phb_from_exp_table_get(8) == kPhbAf11);
+    // A PHB no standard slot holds answers 0, including one with a drop precedence.
+    CHECK(std_exp_from_phb_get(kPhbAf11) == 0);
+    CHECK(std_exp_from_phb_get(65) == 0);
+}

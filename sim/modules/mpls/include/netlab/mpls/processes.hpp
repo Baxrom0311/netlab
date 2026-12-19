@@ -153,7 +153,13 @@ struct LdpShared {
     std::shared_ptr<const packet::Format> pdu_fmt;
     AdjacencyTable adjacencies;
     std::map<std::string, LspInfo, std::less<>> lsps;  // keyed "<router>:<lsp_id>"
+    // Initialised to 0 and never read again, exactly as in the reference process, where only the
+    // debug-variable accessor touches it. Kept so that the two counters of the reference's state
+    // are both present and the abandoned one is visibly abandoned (finding M32).
     std::int32_t local_lsp_id = 0;
+    // The id the next LSP identifier this node mints will carry. Advanced by EVERY LSP-manager
+    // start on the node -- ingress, transit and egress alike -- not only by the ones that mint an
+    // identifier.
     std::int32_t lsp_id_counter = 0;
     // The node's own `Message Id` sequence, shared by every LDP child of this manager. It is a
     // per-run counter, not the packet id, whose high bits are the partition number (spec 12.1).
@@ -290,7 +296,7 @@ private:
     // `mpls_lsps_from_file_parse` (spec 6.2) and the traffic-engineering parse of step 3.
     bool parse_static_lsps();
     void parse_te_lsps();
-    void register_lsp_statistics(process::ObjId lsp_objid);
+    void register_static_lsp_statistics(process::ObjId lsp_objid, NodeType role);
 
     MplsSetup* setup_ = nullptr;
     NodeData* nd_ = nullptr;
@@ -520,6 +526,10 @@ struct ResvState {
     rsvp::Sender sender;
     rsvp::Tspec flowspec;
     rsvp::Style style = rsvp::Style::RsvpC_Fixed_Filter;
+    // RESV_CONFIRM: the address a confirmation would be sent to, which the egress sets to the
+    // session's destination and which then rides every Resv up the chain. Unset until a node
+    // either originates it (the egress) or receives it in a Resv (finding M12).
+    std::optional<netaddr::Ipv4Address> nd_to_confirm;
     netaddr::Ipv4Address next_hop{};
     // The interface the Resv message arrived on, which is the interface the bandwidth was
     // reserved on and therefore the interface it has to be released on.
@@ -586,6 +596,14 @@ private:
     bool cond_tear();
     void act_process_path_msg();
     void act_process_resv_msg();
+    // The bodies of the four handlers above and below that end in a state-count sample. The
+    // reference writes the counters once, at the end of the handler, after every early return
+    // (`rsvp/rsvp.pr.c:8105`, `:8367-8368`, `:7434-7437`, `:7820`, `:6701`); splitting the body out
+    // is how a handler with several `return`s gets the same single trailing write. Finding M23.
+    void process_path_msg_body();
+    void process_resv_msg_body();
+    void process_err_con_msg_body();
+    void process_tear_msg_body();
     void act_send_label();
     void act_lsp_fail_rec();
     void act_send_refresh_msg();
@@ -604,6 +622,11 @@ private:
     // This node's own configured link on one interface, i.e. where its own address comes from.
     const LdpLink* link_of_iface(std::int32_t iface) const;
     void write_state_counters();
+    // One counter at a time: each handler writes only the ones the reference writes there.
+    void write_state_counter(std::string_view name, double v);
+    void write_path_state_count();
+    void write_resv_state_count();
+    void write_blockade_state_count();
     // `rsvp_pstate_tear_for_lsp` and the two tear handlers all unwind the same way: drop the
     // local state, pass the tear on, and give back what the reservation took.
     // Sends a PathTear for `ps` on every interface of its outgoing list.

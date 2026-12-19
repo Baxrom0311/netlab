@@ -4,6 +4,8 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
+
 #include "mplsnet.hpp"
 
 using namespace netlab;
@@ -227,6 +229,271 @@ TEST_CASE("acceptance 29: a three-hop RSVP-TE LSP distributes 3 then 16") {
     CHECK(c.sc.router("A").data->lsp_is_active(c.lsp_objid));
 }
 
+// Finding M12. The egress names the session destination as the node a reservation confirmation
+// would be sent to (rsvp.pr.c:4223) and copies it into every Resv it builds (:4295); a transit
+// node stores what arrived (:3315) so its own refreshes keep carrying it. Carrying the object
+// makes a one-sender Resv 100 bytes rather than 92, because RESV_CONFIRM is 8 of them and the
+// size function adds it only when the address is set (rsvp_msg_support.ex.c:493). Nothing in our
+// `src/` set it, so every Resv in this tree was 8 bytes short.
+TEST_CASE("the egress's Resv carries the confirm address and it rides the chain", "[m12]") {
+    Chain c(3);
+    REQUIRE(c.sc.run(sec(60)).has_value());
+
+    const netaddr::Ipv4Address egress = Scenario::addr_of("C", 0);
+
+    // The egress sets it from the session's destination, which is the egress itself.
+    Rsvp* cp = c.sc.rsvp_of("C");
+    REQUIRE(cp != nullptr);
+    REQUIRE(cp->resv_states().size() == 1);
+    REQUIRE(cp->resv_states().front().nd_to_confirm.has_value());
+    CHECK(*cp->resv_states().front().nd_to_confirm == egress);
+
+    // It can only reach B and A by riding the Resv: encoded into the packet at C, decoded at B,
+    // re-encoded there and decoded again at A.
+    Rsvp* bp = c.sc.rsvp_of("B");
+    REQUIRE(bp != nullptr);
+    REQUIRE(bp->resv_states().size() == 1);
+    REQUIRE(bp->resv_states().front().nd_to_confirm.has_value());
+    CHECK(*bp->resv_states().front().nd_to_confirm == egress);
+
+    Rsvp* ap = c.sc.rsvp_of("A");
+    REQUIRE(ap != nullptr);
+    REQUIRE(ap->resv_states().size() == 1);
+    REQUIRE(ap->resv_states().front().nd_to_confirm.has_value());
+    CHECK(*ap->resv_states().front().nd_to_confirm == egress);
+
+    // And the size that follows from it, on the fields the egress actually builds: one sender,
+    // no scope, confirm address set.
+    r::MessageFields f;
+    f.session = cp->resv_states().front().session;
+    r::SenderDescr d;
+    d.traff_spec = cp->resv_states().front().flowspec;
+    d.senders = {cp->resv_states().front().sender};
+    f.sender_descrs = {d};
+    CHECK(r::msg_size_bytes(r::MessageType::RsvpC_Resv, f) == 92);
+    f.nd_to_confirm = *cp->resv_states().front().nd_to_confirm;
+    f.nd_to_confirm_valid = true;
+    CHECK(r::msg_size_bytes(r::MessageType::RsvpC_Resv, f) == 100);
+}
+
+// Finding M24. The egress's reservation state is given OPC_DBL_INFINITY, because it goes away
+// only when the connection is torn down (rsvp.pr.c:4183-4186), and the Resv builder stamps
+// RsvpC_Style_Undef (0) on every message unconditionally (:4289). Ours gave the state one
+// lifetime like any other and stamped Fixed Filter (2).
+TEST_CASE("the egress's reservation state never expires and its Resv style is undefined", "[m24]") {
+    Chain c(3);
+    // Well past three refresh intervals, so the refresh pass has run several times.
+    REQUIRE(c.sc.run(sec(200)).has_value());
+
+    Rsvp* cp = c.sc.rsvp_of("C");
+    REQUIRE(cp != nullptr);
+    REQUIRE(cp->resv_states().size() == 1);
+    const ResvState& egress = cp->resv_states().front();
+    // Infinity, and the refresh pass has not shortened it back to one interval.
+    CHECK(egress.exp_time == SimTime::max());
+    CHECK(egress.style == r::Style::RsvpC_Style_Undef);
+
+    // The style on the wire: B and A can only know it from the Resv they received, and the
+    // reference's own ResvTear match compares the field, so it is not merely a wire byte.
+    Rsvp* bp = c.sc.rsvp_of("B");
+    REQUIRE(bp != nullptr);
+    REQUIRE(bp->resv_states().size() == 1);
+    CHECK(bp->resv_states().front().style == r::Style::RsvpC_Style_Undef);
+    CHECK(static_cast<int>(bp->resv_states().front().style) == 0);
+    Rsvp* ap = c.sc.rsvp_of("A");
+    REQUIRE(ap != nullptr);
+    REQUIRE(ap->resv_states().size() == 1);
+    CHECK(ap->resv_states().front().style == r::Style::RsvpC_Style_Undef);
+
+    // A transit hop's own state keeps an ordinary finite lifetime: only the egress is permanent.
+    CHECK(bp->resv_states().front().exp_time != SimTime::max());
+    CHECK(ap->resv_states().front().exp_time != SimTime::max());
+}
+
+// Finding M28. On a route-query failure the reference removes and deallocates a path state it
+// has just created from a RECEIVED Path (rsvp.pr.c:8085-8092, guarded on its own
+// `new_path_flag`), while a LOCALLY originated setup leaves its state behind -- spec 15.2 records
+// the second rule correctly and ours applied it in both places.
+//
+// The topology: A-B are linked, C is a router with no link to B, and the LSP's strict hops are
+// A, B, C. A forwards the Path to B; B strips itself from the ERO, finds no link towards C, logs
+// "route not found" -- and must not keep the state.
+//
+// The run stops at 25 s, five seconds after the LSP's start time. Later than that the head end
+// abandons the setup and tears it down, and the PathTear clears B's state whether or not this
+// finding is fixed, which hides the difference entirely.
+TEST_CASE("a received Path that cannot be routed leaves no path state behind", "[m28]") {
+    Scenario sc;
+    sc.add_router("A");
+    sc.add_router("B");
+    sc.add_router("C");
+    sc.connect("A", 1, "B", 0);  // and deliberately no B-C link
+
+    PathObject lsp;
+    lsp.lsp_name = "L1";
+    lsp.attrs.lsp_name = "L1";
+    lsp.attrs.lsp_type = MplsC_Lsp_Type_Dyn_Elsp;
+    lsp.attrs.start_time = 20.0;
+    lsp.attrs.end_time = -1.0;
+    lsp.attrs.weight = 1.0;
+    lsp.attrs.retry_timer = 45.0;
+    lsp.attrs.max_attempts = 0;
+    lsp.attrs.dest_address = Scenario::addr_of("C", 0);
+    lsp.attrs.source_address = Scenario::addr_of("A", 1);
+    lsp.hops.resize(3);
+    const char* names[3] = {"A", "B", "C"};
+    for (std::size_t i = 0; i < 3; ++i) {
+        lsp.hops[i].node_name = names[i];
+        lsp.hops[i].hop_ip_address = Scenario::addr_of(names[i], i == 0 ? 1 : 0);
+    }
+    lsp.binding.bound_ifaces = {0};
+    lsp.binding.bound_fecs = {fec_info_create(-1, -1, std::nullopt, std::nullopt, -1, -1, -1)};
+    (void)sc.add_lsp(lsp);
+
+    sc.configure([&](Router& rt) {
+        rt.setup.lsp_signaling_protocol = MPLSC_LSP_SIGNALING_PROTOCOL_RSVP;
+        rt.setup.rsvp_refresh_interval = 30.0;
+        rt.setup.rsvp_lifetime_multiplier = 3.0;
+        rt.setup.rsvp_jitter = false;
+        rt.data->gateway = true;
+    });
+    sc.publish();
+    REQUIRE(sc.run(sec(25)).has_value());
+
+    // A sent the Path, so B really did receive one and really did fail to route it. A's own
+    // state stays, which is the other rule and the one spec 15.2 already had right.
+    Rsvp* ap = sc.rsvp_of("A");
+    REQUIRE(ap != nullptr);
+    CHECK(ap->path_sent() >= 1);
+    CHECK(ap->path_states().size() == 1);
+
+    // B keeps nothing.
+    Rsvp* bp = sc.rsvp_of("B");
+    REQUIRE(bp != nullptr);
+    CHECK(bp->path_states().empty());
+    // And B forwarded nothing onward and reserved nothing, so no other mechanism removed it.
+    CHECK(bp->path_sent() == 0);
+    CHECK(bp->resv_sent() == 0);
+    CHECK(bp->resv_states().empty());
+}
+
+// Finding M19. Each hop puts its OWN address in the record-route object -- the reference passes
+// its `my_ip_address` state variable (rsvp.pr.c:9641) -- and it does so only when no matching
+// path state was found, because the append sits inside
+// `rsvp_process_matching_path_state_not_found` (:9636-9642). Ours wrote `fields_.hop`, the
+// address the Path arrived from, so every entry paired one node's name with the PREVIOUS node's
+// address.
+TEST_CASE("each record-route entry carries the recording node's own address", "[m19]") {
+    Chain c(4);
+    // Stop five seconds after the LSP's start time, before the first refresh tick. A refresh
+    // Path carries no record-route object in this port, and the refresh branch overwrites the
+    // state wholesale, so past the first tick there is no object left to inspect at all -- a
+    // separate gap from this finding, recorded in the register entry.
+    REQUIRE(c.sc.run(sec(25)).has_value());
+
+    // The ingress builds an empty record-route object; B, C and D each add themselves as the
+    // Path passes, so the egress holds three entries.
+    Rsvp* dp = c.sc.rsvp_of("D");
+    REQUIRE(dp != nullptr);
+    REQUIRE(dp->path_states().size() == 1);
+    const auto& rro = dp->path_states().front().record_route;
+    REQUIRE(rro.has_value());
+    REQUIRE(rro->hops.size() == 3);
+
+    // Name and address agree on every entry. Without the fix each address would be the previous
+    // router's: B's entry would carry A's, C's would carry B's, D's would carry C's.
+    // Compared as strings so that a failure prints the two addresses rather than "{?}".
+    CHECK(rro->hops[0].node_name == "B");
+    CHECK(rro->hops[0].hop_address.to_string() == Scenario::addr_of("B", 0).to_string());
+    CHECK(rro->hops[1].node_name == "C");
+    CHECK(rro->hops[1].hop_address.to_string() == Scenario::addr_of("C", 0).to_string());
+    CHECK(rro->hops[2].node_name == "D");
+    CHECK(rro->hops[2].hop_address.to_string() == Scenario::addr_of("D", 0).to_string());
+
+    // No entry carries the address of the node before it, which is the exact shape of the defect.
+    CHECK(rro->hops[0].hop_address.to_string() != Scenario::addr_of("A", 1).to_string());
+    CHECK(rro->hops[1].hop_address.to_string() != Scenario::addr_of("B", 1).to_string());
+    CHECK(rro->hops[2].hop_address.to_string() != Scenario::addr_of("C", 1).to_string());
+
+    // The egress's Resv echoes the same object, so the wire content agrees too.
+    REQUIRE(dp->resv_states().size() == 1);
+    // And the transit hop holds its own prefix of the list: B alone, C with B and itself.
+    Rsvp* bp = c.sc.rsvp_of("B");
+    REQUIRE(bp != nullptr);
+    REQUIRE(bp->path_states().size() == 1);
+    REQUIRE(bp->path_states().front().record_route.has_value());
+    REQUIRE(bp->path_states().front().record_route->hops.size() == 1);
+    CHECK(bp->path_states().front().record_route->hops[0].hop_address.to_string() ==
+          Scenario::addr_of("B", 0).to_string());
+}
+
+// Finding M38, first half. The reference writes the setup-failed notification BEFORE it
+// recomputes `lsp_attrs_ptr->start_time` (rsvp.pr.c:4871-4872 against :4885-4903), so the time
+// that goes into the message is the instant the attempt that just failed was begun at, and the
+// attempts-left figure is likewise the one before the decrement. Ours computed the NEXT attempt's
+// time first and passed that.
+//
+// Note that the reference's message TEXT says "Next attempt at time" and its parameter is named
+// `next_attempt_t`, while the value its caller passes is the previous attempt's -- the two
+// disagree in the reference itself. 1:1 fidelity is to the value, so our wording stays as the
+// reference words it and the number is the one the reference actually passes.
+TEST_CASE("the setup-failed notification carries the failed attempt's time", "[m38]") {
+    // A-B linked, C a router with no link to B: the head end's Path reaches B, goes no further,
+    // and no Resv comes back, so the setup timer fires one retry timer after the attempt began.
+    Scenario sc;
+    sc.add_router("A");
+    sc.add_router("B");
+    sc.add_router("C");
+    sc.connect("A", 1, "B", 0);
+
+    PathObject lsp;
+    lsp.lsp_name = "L1";
+    lsp.attrs.lsp_name = "L1";
+    lsp.attrs.lsp_type = MplsC_Lsp_Type_Dyn_Elsp;
+    lsp.attrs.start_time = 20.0;
+    lsp.attrs.end_time = -1.0;
+    lsp.attrs.weight = 1.0;
+    lsp.attrs.retry_timer = 45.0;
+    lsp.attrs.max_attempts = 2;  // so the message carries a time at all
+    lsp.attrs.dest_address = Scenario::addr_of("C", 0);
+    lsp.attrs.source_address = Scenario::addr_of("A", 1);
+    lsp.hops.resize(3);
+    const char* names[3] = {"A", "B", "C"};
+    for (std::size_t i = 0; i < 3; ++i) {
+        lsp.hops[i].node_name = names[i];
+        lsp.hops[i].hop_ip_address = Scenario::addr_of(names[i], i == 0 ? 1 : 0);
+    }
+    lsp.binding.bound_ifaces = {0};
+    lsp.binding.bound_fecs = {fec_info_create(-1, -1, std::nullopt, std::nullopt, -1, -1, -1)};
+    (void)sc.add_lsp(lsp);
+
+    sc.configure([&](Router& rt) {
+        rt.setup.lsp_signaling_protocol = MPLSC_LSP_SIGNALING_PROTOCOL_RSVP;
+        rt.setup.rsvp_refresh_interval = 30.0;
+        rt.setup.rsvp_jitter = false;
+        rt.data->gateway = true;
+    });
+    sc.publish();
+    // Past 20 + 45 = 65 s, so the first failure has been written, and short of the second.
+    REQUIRE(sc.run(sec(70)).has_value());
+
+    // The head end really did give up once.
+    REQUIRE(sc.rsvp_of("A") != nullptr);
+    CHECK(sc.rsvp_of("A")->switchover_log().size() == 1);
+
+    std::string failed;
+    for (const std::string& line : sc.net().logs()) {
+        if (line.find("could not be set up") != std::string::npos) failed = line;
+    }
+    REQUIRE_FALSE(failed.empty());
+    // 20 is when the attempt that failed began. 65 is when it was abandoned and when the next
+    // attempt is scheduled for, which is what ours used to write.
+    CHECK(failed.find("at 20 s") != std::string::npos);
+    CHECK(failed.find("at 65 s") == std::string::npos);
+    // The retries-remaining figure is the one before the decrement.
+    CHECK(failed.find("2 retries remain") != std::string::npos);
+}
+
 // Acceptance test 27.
 TEST_CASE("acceptance 27: the state lifetimes follow the refresh interval and the multipliers") {
     Chain c(3, 0, 20.0, false);  // unjittered: the refresh interval is exactly 30
@@ -236,8 +503,12 @@ TEST_CASE("acceptance 27: the state lifetimes follow the refresh interval and th
     REQUIRE(a != nullptr);
     CHECK(a->refresh_timer() == 30.0);
     REQUIRE(a->path_states().size() == 1);
-    // A path state created to signal an LSP expires one refresh interval after its creation.
-    CHECK(a->path_states().front().exp_time.seconds() == Approx(20.0 + 30.0));
+    // A path state created to signal an LSP is given one refresh interval and no multiplier
+    // (`rsvp/rsvp.pr.c:5926`) -- but by t = 21 the Resv has already come back, and a Resv at the
+    // head end EXTENDS the path state to the message's own time value times the multiplier
+    // (`:10961`). So 20.004 + 90, not 20 + 30. This assertion read `Approx(20.0 + 30.0)` until
+    // finding M13, i.e. it asserted the missing extension.
+    CHECK(a->path_states().front().exp_time.seconds() == Approx(110.0).margin(0.01));
 
     // A transit node's path state came from a received Path whose time_values was 30, so it
     // lives for time_values * lifetime_multiplier.
@@ -670,6 +941,63 @@ TEST_CASE("a Path whose session names no LSP is counted and dropped, not folded 
     CHECK(b->path_states().front().session.lsp_id.has_value());
 }
 
+// Finding M2. Every RATE write in the reference is a pair, the value then a zero at the same
+// instant (rsvp.pr.c:1120-1146, :8550-8604 for the RSVP counters; mpls_mgr.pr.c:2267-2270 and
+// :2440-2443 for the LSP traffic handles). Ours wrote only the value, so about twenty series
+// carried half the sample count they should and any sample-mean or time-average collection over
+// them read about double the reference's figure.
+TEST_CASE("every RSVP rate series is written as value-then-zero", "[m2]") {
+    Chain c(3);
+    REQUIRE(c.sc.run(sec(60)).has_value());
+
+    // Each of the nine rate handles the RSVP process writes: the value sample and a zero beside
+    // it, so the series length is even and every odd-indexed sample is 0.
+    const std::array<std::pair<process::ObjId, std::string_view>, 6> sent{{
+        {c.sc.router("A").rsvp, stat::rsvp_path_sent},
+        {c.sc.router("A").rsvp, stat::rsvp_total_sent},
+        {c.sc.router("B").rsvp, stat::rsvp_path_sent},
+        {c.sc.router("B").rsvp, stat::rsvp_resv_sent},
+        {c.sc.router("C").rsvp, stat::rsvp_resv_sent},
+        {c.sc.router("C").rsvp, stat::rsvp_total_received},
+    }};
+    for (const auto& [mod, name] : sent) {
+        INFO("series " << name);
+        const std::vector<process::Sample>* ss = c.sc.net().local_stat(mod, name);
+        REQUIRE(ss != nullptr);
+        REQUIRE(ss->size() >= 2);
+        CHECK(ss->size() % 2 == 0);
+        for (std::size_t i = 0; i + 1 < ss->size(); i += 2) {
+            CHECK(ss->at(i).value == 1.0);
+            CHECK(ss->at(i + 1).value == 0.0);
+            // The zero shares the instant of the value it follows.
+            CHECK(ss->at(i + 1).time == ss->at(i).time);
+        }
+    }
+
+    // Tied to the message counts the process reports, so the series length is a real figure and
+    // not just an even number: C sends exactly one Resv and its series holds two samples.
+    CHECK(c.sc.rsvp_of("C")->resv_sent() == 1);
+    const std::vector<process::Sample>* c_resv =
+        c.sc.net().local_stat(c.sc.router("C").rsvp, stat::rsvp_resv_sent);
+    REQUIRE(c_resv != nullptr);
+    CHECK(c_resv->size() == 2);
+    const std::vector<process::Sample>* b_path =
+        c.sc.net().local_stat(c.sc.router("B").rsvp, stat::rsvp_path_sent);
+    REQUIRE(b_path != nullptr);
+    CHECK(b_path->size() == 2 * c.sc.rsvp_of("B")->path_sent());
+
+    // A level statistic is NOT paired: the state counters keep one sample per write, which is
+    // what makes the sample count of a rate series meaningful at all.
+    const std::vector<process::Sample>* states =
+        c.sc.net().local_stat(c.sc.router("A").rsvp, stat::rsvp_path_states);
+    REQUIRE(states != nullptr);
+    REQUIRE(!states->empty());
+    CHECK(states->front().value == 0.0);  // the initialisation write
+    bool any_nonzero = false;
+    for (const process::Sample& x : *states) any_nonzero = any_nonzero || x.value != 0.0;
+    CHECK(any_nonzero);  // not a value-then-zero series
+}
+
 TEST_CASE("the RSVP process registers exactly the fifteen statistic names") {
     Chain c(2);
     REQUIRE(c.sc.run(sec(60)).has_value());
@@ -867,4 +1195,182 @@ TEST_CASE("a strict configured hop still gets a loose L bit", "[rsvp][m18]") {
     for (const auto& h : hops) CHECK(h.L == r::LOOSE_HOP);
     // Not vacuous: this scenario takes the strict arm, which is the one that used to write 0.
     CHECK(c.sc.router("A").data->cspf_graph.empty());
+}
+
+// Finding M13. A state's lifetime comes from the SENDER's advertised refresh period, which rides
+// in the message, not from the receiver's own. The two are indistinguishable in the `Chain`
+// fixture, where every node is configured with 30 s and jitter is off, so this scenario gives the
+// egress a different refresh interval from the transit hop and reads the transit hop's reservation
+// state back.
+TEST_CASE("a resv state's lifetime is the sender's advertised refresh period", "[rsvp][m13]") {
+    Scenario sc;
+    sc.add_router("A");
+    sc.add_router("B");
+    sc.add_router("C");
+    sc.connect("A", 1, "B", 0);
+    sc.connect("B", 1, "C", 0);
+
+    PathObject lsp;
+    lsp.lsp_name = "L1";
+    lsp.attrs.lsp_name = "L1";
+    lsp.attrs.lsp_type = MplsC_Lsp_Type_Dyn_Elsp;
+    lsp.attrs.start_time = 20.0;
+    lsp.attrs.end_time = -1.0;
+    lsp.attrs.weight = 1.0;
+    lsp.attrs.retry_timer = 45.0;
+    lsp.attrs.max_attempts = 0;
+    lsp.attrs.dest_address = Scenario::addr_of("C", 0);
+    lsp.attrs.source_address = Scenario::addr_of("A", 1);
+    lsp.hops.resize(3);
+    lsp.hops[0].node_name = "A";
+    lsp.hops[0].hop_ip_address = Scenario::addr_of("A", 1);
+    lsp.hops[1].node_name = "B";
+    lsp.hops[1].hop_ip_address = Scenario::addr_of("B", 0);
+    lsp.hops[2].node_name = "C";
+    lsp.hops[2].hop_ip_address = Scenario::addr_of("C", 0);
+    lsp.binding.bound_ifaces = {0};
+    lsp.binding.bound_fecs = {fec_info_create(-1, -1, std::nullopt, std::nullopt, -1, -1, -1)};
+    (void)sc.add_lsp(lsp);
+
+    sc.configure([](Router& rt) {
+        rt.setup.lsp_signaling_protocol = MPLSC_LSP_SIGNALING_PROTOCOL_RSVP;
+        // 12 s at the egress, 30 s everywhere else: the Resv C sends carries 12.
+        rt.setup.rsvp_refresh_interval = rt.name == "C" ? 12.0 : 30.0;
+        rt.setup.rsvp_lifetime_multiplier = 3.0;
+        rt.setup.rsvp_blockade_multiplier = 1.0;
+        rt.setup.rsvp_jitter = false;
+        rt.data->gateway = true;
+    });
+    sc.publish();
+    // Just after the LSP came up and before anybody's first refresh tick.
+    REQUIRE(sc.run(sec(21), false).has_value());
+
+    Rsvp* b = sc.rsvp_of("B");
+    REQUIRE(b != nullptr);
+    CHECK(b->refresh_timer() == 30.0);
+    REQUIRE(b->resv_states().size() == 1);
+    // 12 * 3 past the instant C's Resv arrived, not B's own 30 * 3. The arrival is a few
+    // microseconds after 20 s, so the margin covers the propagation only.
+    CHECK(b->resv_states().front().exp_time.seconds() == Approx(20.0 + 36.0).margin(0.01));
+
+    // The head end's own reservation state is created from B's Resv, which carries B's 30.
+    Rsvp* a = sc.rsvp_of("A");
+    REQUIRE(a != nullptr);
+    REQUIRE(a->resv_states().size() == 1);
+    CHECK(a->resv_states().front().exp_time.seconds() == Approx(20.0 + 90.0).margin(0.01));
+    // And the head end's PATH state is extended by the same arrival, to the same instant.
+    REQUIRE(a->path_states().size() == 1);
+    CHECK(a->path_states().front().exp_time.seconds() == Approx(20.0 + 90.0).margin(0.01));
+}
+
+// Finding M23. The three state counters are sampled at every handler that changes a list, not
+// only at the refresh tick: a Path arrival writes the path count, a Resv arrival writes the resv
+// and blockade counts, a tear writes the path and resv counts and a ResvErr writes the blockade
+// count. The window below closes at t = 21 s, after the LSP has come up and BEFORE the first
+// refresh tick at t = 30 s, so the refresh pass cannot supply the samples: with the fix the
+// counters move inside the window and without it they do not move at all.
+TEST_CASE("the state counters are sampled on arrivals, not only at the refresh tick", "[rsvp][m23]") {
+    Chain c(3, 0, 20.0, false);
+    REQUIRE(c.sc.run(sec(21), false).has_value());
+    const process::ObjId b = c.sc.router("B").rsvp;
+    const auto* paths = c.sc.net().local_stat(b, stat::rsvp_path_states);
+    const auto* resvs = c.sc.net().local_stat(b, stat::rsvp_resv_states);
+    const auto* blocks = c.sc.net().local_stat(b, stat::rsvp_blockade_states);
+    REQUIRE(paths != nullptr);
+    REQUIRE(resvs != nullptr);
+    REQUIRE(blocks != nullptr);
+    // The initialisation sample of 0 for the path and resv counters, and none for blockade
+    // (`rsvp/rsvp.pr.c:711-712` writes two, not three).
+    CHECK(paths->front().value == 0.0);
+    CHECK(resvs->front().value == 0.0);
+    // Then the Path arrival and the Resv arrival, each inside the window.
+    CHECK(paths->size() == 2);
+    CHECK(paths->back().value == 1.0);
+    CHECK(resvs->size() == 2);
+    CHECK(resvs->back().value == 1.0);
+    // The Resv arrival writes the blockade count too, even though no blockade state exists.
+    CHECK(blocks->size() == 1);
+    CHECK(blocks->front().value == 0.0);
+    // No refresh tick has happened yet, so every sample above came from an arrival.
+    CHECK(c.sc.rsvp_of("B")->refresh_timer() == 30.0);
+}
+
+// Finding M27, the priority half. The configured routes are held in priority order, which is what
+// makes the index walk in both protocols' `get_valid_route` a priority walk -- neither of them
+// looks at `priority` at all. Ours left the rows in configuration order and computed the
+// highest-priority one only to discard the answer with `(void)best;`, so a route list written out
+// of priority order was tried in configuration order.
+TEST_CASE("configured routes are tried in priority order, not configuration order", "[rsvp][m27]") {
+    Scenario sc;
+    sc.add_router("A");
+    sc.add_router("B");
+    sc.add_router("C");
+    sc.connect("A", 1, "B", 0);
+    sc.connect("B", 1, "C", 0);
+
+    PathObject lsp;
+    lsp.lsp_name = "L1";
+    lsp.attrs.lsp_name = "L1";
+    lsp.attrs.lsp_type = MplsC_Lsp_Type_Dyn_Elsp;
+    lsp.attrs.start_time = 10.0;
+    lsp.attrs.end_time = -1.0;
+    lsp.attrs.retry_timer = 45.0;
+    lsp.attrs.max_attempts = 1;
+    lsp.attrs.dest_address = Scenario::addr_of("C", 0);
+    lsp.attrs.source_address = Scenario::addr_of("A", 1);
+    lsp.hops.resize(3);
+    lsp.hops[0].node_name = "A";
+    lsp.hops[1].node_name = "B";
+    lsp.hops[2].node_name = "C";
+
+    // Written out of priority order on purpose: the LOWER priority number is the better route,
+    // and here it is the second row.
+    RouteInfo bad;  // names C directly, which is not a neighbour of A
+    bad.route_name = "bad";
+    bad.priority = 5;
+    bad.path_details.resize(2);
+    bad.path_details[0].node_name = "A";
+    bad.path_details[0].hop_ip_address = Scenario::addr_of("A", 1);
+    bad.path_details[1].node_name = "C";
+    bad.path_details[1].hop_ip_address = Scenario::addr_of("C", 0);
+    RouteInfo good;
+    good.route_name = "good";
+    good.priority = 1;
+    good.path_details.resize(3);
+    good.path_details[0].node_name = "A";
+    good.path_details[0].hop_ip_address = Scenario::addr_of("A", 1);
+    good.path_details[1].node_name = "B";
+    good.path_details[1].hop_ip_address = Scenario::addr_of("B", 0);
+    good.path_details[2].node_name = "C";
+    good.path_details[2].hop_ip_address = Scenario::addr_of("C", 0);
+    lsp.routes = {bad, good};
+    sc.add_lsp(lsp);
+    sc.configure([](Router& rt) {
+        rt.setup.lsp_signaling_protocol = MPLSC_LSP_SIGNALING_PROTOCOL_RSVP;
+        rt.setup.rsvp_jitter = false;
+    });
+    sc.publish();
+
+    // The list itself is in priority order the moment it is added, before anything runs.
+    const PathObject* stored = sc.paths().by_name("L1");
+    REQUIRE(stored != nullptr);
+    REQUIRE(stored->routes.size() == 2);
+    CHECK(stored->routes[0].route_name == "good");
+    CHECK(stored->routes[0].priority == 1);
+    CHECK(stored->routes[1].route_name == "bad");
+
+    // Stops before the first refresh tick at t = 30, so the Path count is the setup's alone.
+    REQUIRE(sc.run(sec(25)).has_value());
+    Rsvp* a = sc.rsvp_of("A");
+    REQUIRE(a != nullptr);
+    // So the FIRST attempt takes the priority-1 route, whose next hop is a neighbour, and the
+    // Path goes out. On the configuration-order walk the first attempt took the priority-5 route,
+    // whose only hop is not reachable, and no Path was ever sent.
+    CHECK(a->setup_attempts() == 1);
+    CHECK(a->path_sent() == 1);
+    REQUIRE(a->path_states().size() == 1);
+    const auto& ero = a->path_states().front().explicit_route.hops;
+    REQUIRE(ero.size() == 2);
+    CHECK(ero[0].node_name == "B");
+    CHECK(ero[1].node_name == "C");
 }
