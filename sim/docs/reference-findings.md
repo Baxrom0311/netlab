@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 140
+    open findings: 139
 
 ## Settled by a reading, and NOT a finding
 
@@ -1686,11 +1686,27 @@ should not spend it again.
 ### E7 — the known-route scan takes the last matching next hop, not the first
 
 - **Module:** eigrp
-- **Status:** open, PLAUSIBLE
-- **Reference:** `eigrp_as.pr.c:1028-1044` (guarded by `new_route == OPC_TRUE`, so it stops at the first match), `:573-592` (explicit break)
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `eigrp_as.pr.c:1028-1044` (guarded by `new_route == OPC_TRUE`, so it stops at the
+  first match), `:573-592` (explicit break). Both re-read on 2026-12-20: the update-side loop
+  carries the flag in its own condition and has no break, the query-side one has both.
 - **Ours:** `sim/modules/eigrp/src/engine_dual.cpp:428-431`, `:539-542`
 - **What differs:** Both of our loops assign the index on every match with no break, so they end
   at the LAST match.
+- **Closed:** both loops break at the first match. **The reachability is no longer an inference**:
+  a Reply is stored with no duplicate check on either side (`one_reply_process` here,
+  `eigrp_reply_process` there), so two Replies from one neighbour leave two records with the same
+  successor address. Measured on the three-neighbour fixture: A is the only source for
+  172.16.5.0/24, A's link fails with no feasible successor, B and C are queried, and B replies
+  twice -- 200000 and 300000 -- leaving the destination passive with two B routes costing
+  **460800** (advertised 200000) and **588800** (advertised 300000). B then advertises 1000.
+  Updating the FIRST record leaves the 588800/300000 one behind, whose advertised 300000 is not
+  feasible against the new FD of 286720, so it is dropped and the destination keeps **one** route
+  at 286720. Updating the LAST record -- the behaviour before the fix -- leaves the 460800/200000
+  one, which IS feasible against 286720, so the destination keeps **two** routes and offers a
+  second path at 460800. With the production change reverted the new test fails on exactly that:
+  `routes.size()` is 2 where it should be 1. Pinned by `tests/test_dual.cpp` "E7 the known-route
+  scan takes the first matching next hop".
 - **Observable:** Only when one destination holds two routes with the same successor address. That
   is creatable: the active-state old-successor insert adds a second route with route 0's next hop,
   and `eigrp_reply_process` stores a Reply from the same neighbour with no duplicate check. With a
