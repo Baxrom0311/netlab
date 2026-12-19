@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 140
+    open findings: 139
 
 ## Settled by a reading, and NOT a finding
 
@@ -1784,23 +1784,52 @@ should not spend it again.
 ### G7 — the invalid-RP-configuration warning is a configuration ERROR there and a warning here, and ours de-duplicates it
 
 - **Module:** multicast
-- **Status:** open, VERIFIED on the reference side (read 2026-12-19); the effect on our log is
-  read off our own code, not measured
-- **Reference:** `ip/ip_notif_log_support.ex.c:5330-5383`, `:5387-5533`, `:5419`, `:5489`,
-  `:5403`, `:5473`
-- **Ours:** `sim/modules/multicast/src/pim.cpp:227`, `:262`
-- **What differs:** `ipnl_protwarn_mcast_pim_invalid_rp_conf_log_add` splits its six reason codes
+- **Status:** closed 2026-12-20, VERIFIED on both sides, with one part left open and named below.
+  The reference side was re-read independently of the reading that opened this entry and agreed
+  with it.
+- **Reference:** `ip/ip_notif_log_support.ex.c:5330-5383` (the accumulator), `:5340-5351` (the two
+  plain `List`s, split on `attr_code <= IpC_Mcast_RP_Invalid_Bootstrap_Group_Addr`), `:5362` and
+  `:5372` (the rows: `%-35s  %-9d<tab>%s`, value shortened to 15 in the address list and to 10 in
+  the ACL list), `:5369` and `:5379` (inserted at `OPC_LISTPOS_HEAD`), `:5375` (the ACL code
+  printed after subtracting the base), `:5387-5533` (the writer), `:5403` and `:5473` (the 250
+  caps), `:5412` and `:5482` (removed from the head, so newest first), `:5417` and `:5487`
+  (written only when the list is not empty), `:5419` and `:5489` (both on
+  `ip_pim_sm_config_error_loghndl`), `:5950` (that handle: Configuration /
+  `Model_Configuration_Error`, 25 entries), `include/ip_notif_log_support.h:57-66` (the codes);
+  reached from `:5784`. Call sites `ip/ip_pim_sm.pr.c:4765`, `:4835`, `:4912`, `:5176`, `:5248`,
+  `:5252`. Not inside `#if 0`.
+- **Ours:** `sim/modules/multicast/src/pim.cpp:573-592` (`log_invalid_rp_conf`), call site `:272`;
+  `sim/modules/multicast/src/rp.cpp:19-21`, `:48-70`, `:85`, `:105-133`;
+  `sim/modules/multicast/include/netlab/multicast/rp.hpp:79-103`;
+  `sim/modules/multicast/src/node.cpp:58-60`
+- **What differs:** `ipnl_protwarn_mcast_pim_invalid_rp_conf_log_add` splits its nine reason codes
   into two plain `List`s -- addresses at or below `IpC_Mcast_RP_Invalid_Bootstrap_Group_Addr`, ACLs
   above it -- with **no** de-duplication, so one row is kept per occurrence, each row carrying the
   node name shortened to 35, the numeric reason code and the offending value. End of simulation
-  emits TWO entries, both on `ip_pim_sm_config_error_loghndl` (Configuration /
-  `Model_Configuration_Error`), capped at 250 rows each. Ours accumulates one sentence per distinct
-  reason on `LogKind::PimConfigWarning` (Configuration / `Model_Configuration_Warning`), collapses
-  repeats into an occurrence count, and never names the row or the value that was rejected.
-- **Observable:** Two static RP rows with the same malformed address: two rows in one
-  configuration-ERROR entry there, one configuration-WARNING entry saying "(2 occurrences)" here.
-  This is the one accumulated multicast warning that is not hash-de-duplicated, so our generic
-  `accumulate` is wrong for it in the opposite direction from G4's.
+  emits TWO entries, both `Model_Configuration_Error`, capped at 250 rows each. Ours accumulated
+  one sentence per distinct reason on `LogKind::PimConfigWarning` (Configuration /
+  `Model_Configuration_Warning`), collapsed repeats into an occurrence count, and never named the
+  row or the value that was rejected.
+- **Observable:** Two static RP rows with the same refused address, plus one naming a group filter
+  ACL: two identical rows in a configuration-ERROR entry and a second entry for the ACL there,
+  against one configuration-WARNING entry reading "(2 occurrences)" here. Measured on the Debug
+  ASan+UBSan build of 2026-12-20 by reverting only the call site at `:272`:
+  `count(PimConfigError)` 0 against 2, `count(PimConfigWarning)` 2 against 0,
+  `count_text("occurrence")` 1 against 0, the first entry's kind `PimConfigWarning` against
+  `PimConfigError`, and the address entry one line long against three. Test "every invalid RP row
+  is its own line of a configuration-error entry" in
+  `sim/modules/multicast/tests/test_pim_state.cpp`; the row's code and refused value are asserted
+  in `tests/test_rp.cpp`. This is the one accumulated multicast warning that is not
+  hash-de-duplicated, so the generic `accumulate` was wrong for it in the opposite direction from
+  G4's, and the fix is a third `McastLog` shape, `accumulate_list_row`, rather than a reuse of
+  G4's. Its printed order is the reference's exactly -- newest row first, the 250 newest kept --
+  because a list has no hash order to be defeated by, so 26.4p does not extend to it.
+- **Still open, carried by this entry:** `shared_rp_config`
+  (`sim/modules/multicast/src/node.cpp:169-172`) discards the errors `read_candidate_rp` returns,
+  so a refused auto-RP or bootstrap candidate row -- reference codes 3 to 6 and ACL codes 2 and 3,
+  logged at `ip_pim_sm.pr.c:5176`, `:5248`, `:5252` -- is logged by nothing here. The rows now
+  carry the right code and value for those cases, so what is missing is only the per-node pass
+  that **G3** would bring; until then the two entries hold the static rows only.
 
 ### G5 — static Membership Groups when no Interface Information row matches the IGMP interface name
 

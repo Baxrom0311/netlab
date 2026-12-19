@@ -55,6 +55,10 @@ void McastLog::accumulate_row(LogKind k, std::string header, std::string key, st
     tables_[{static_cast<int>(k), std::move(header)}].try_emplace(std::move(key), std::move(row));
 }
 
+void McastLog::accumulate_list_row(LogKind k, std::string header, std::string row) {
+    lists_[{static_cast<int>(k), std::move(header)}].push_back(std::move(row));
+}
+
 void McastLog::flush(SimTime at) {
     for (const auto& [key, count] : pending_) {
         std::string text = key.second;
@@ -83,6 +87,20 @@ void McastLog::flush(SimTime at) {
         write(static_cast<LogKind>(key.first), at, std::move(text));
     }
     tables_.clear();
+    // One entry per list, newest row first and the 250 newest kept, because the reference builds
+    // the list by head insertion and the writer removes from the head (`:5369`, `:5379`,
+    // `:5403-5415`).
+    for (const auto& [key, rows] : lists_) {
+        if (rows.empty()) continue;
+        std::string text = key.second;
+        std::size_t n = 0;
+        for (auto it = rows.rbegin(); it != rows.rend(); ++it) {
+            if (n++ >= kMaxRowsPerTable) break;
+            text += "\n" + *it;
+        }
+        write(static_cast<LogKind>(key.first), at, std::move(text));
+    }
+    lists_.clear();
 }
 
 std::size_t McastLog::count(LogKind k) const {

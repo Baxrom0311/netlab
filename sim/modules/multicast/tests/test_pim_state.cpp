@@ -503,3 +503,45 @@ TEST_CASE("a destination with no unicast route is one Packet Drop table and no p
     CHECK(lines[2].substr(24) == "R" + std::string(19, ' ') + "  10.0.8.8");
 }
 
+TEST_CASE("every invalid RP row is its own line of a configuration-error entry") {
+    // Finding G7. Two static RP rows with the SAME refused address and one more naming a group
+    // filter ACL. The reference accumulates these in two plain `List`s with no de-duplication
+    // (`ip_notif_log_support.ex.c:5330-5383`) and writes TWO entries, both on the Configuration /
+    // `Model_Configuration_Error` handle (`:5419`, `:5489`) -- so a repeat is a second ROW, never
+    // an occurrence count, and a refused ACL is a separate entry from a refused address.
+    McastSetup r = router_setup({{"10.0.0.1", 24}});
+    r.pim_sim_efficiency = false;
+    StaticRpRow bad1;
+    bad1.address = "Not Configured";
+    StaticRpRow bad2;
+    bad2.address = "Not Configured";
+    StaticRpRow acl_row;
+    acl_row.address = std::string(kRp);
+    acl_row.filter.acl = "mcast-acl";
+    r.pim.static_rp = {bad1, bad2, acl_row};
+    Net net;
+    net.add_node("R", r);
+    net.run(5.0);
+    const McastLog& log = net.data("R")->log;
+    // Two entries, both configuration ERRORS, and nothing on the configuration-WARNING handle.
+    CHECK(log.count(LogKind::PimConfigError) == 2);
+    CHECK(log.count(LogKind::PimConfigWarning) == 0);
+    REQUIRE(log.entries().size() == 2);
+    CHECK(log.count_text("occurrence") == 0);
+    // The address entry: the two refused rows are two identical lines, not one line with a count.
+    const std::vector<std::string> addrs = split_lines(log.entries()[0].text);
+    CHECK(log.entries()[0].kind == LogKind::PimConfigError);
+    REQUIRE(addrs.size() == 3);
+    CHECK(addrs[0] == std::string(log_text::kInvalidRpAddresses));
+    // `%-35s  %-9d<tab>%s`: the node, attribute code 1 (`Static RP Configuration -> Address`) and
+    // the value that was refused.
+    const std::string row = "R" + std::string(34, ' ') + "  1" + std::string(8, ' ') + "\tNot Configured";
+    CHECK(addrs[1] == row);
+    CHECK(addrs[2] == row);
+    // The ACL entry is the second one, with the ACL list's own code 1.
+    const std::vector<std::string> acls = split_lines(log.entries()[1].text);
+    CHECK(log.entries()[1].kind == LogKind::PimConfigError);
+    REQUIRE(acls.size() == 2);
+    CHECK(acls[0] == std::string(log_text::kInvalidRpAcls));
+    CHECK(acls[1] == "R" + std::string(34, ' ') + "  1" + std::string(8, ' ') + "\tmcast-acl");
+}

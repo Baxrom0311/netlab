@@ -269,8 +269,7 @@ void PimSm::sv_init() {
     // The static RP configuration is read here; the auto-RP and bootstrap lists are merged at
     // start time, because every router must have published its candidacies first (spec 15.3).
     const RpReadResult statics = read_static_rp(node_->setup.pim.static_rp);
-    for (const RpConfigError e : statics.errors)
-        node_->log.accumulate(LogKind::PimConfigWarning, std::string(to_string(e)));
+    for (const RpConfigErrorRow& e : statics.errors) log_invalid_rp_conf(e);
     rp_.add_all(statics.entries);
 }
 
@@ -569,6 +568,27 @@ void PimSm::log_no_ucast_route(netaddr::Ipv4Address dest) {
                               addr + " " + node_->setup.node_name,
                               column(std::format("{:.2f}", now_sec()), 10) + "  " + column(ev_str, 10) + "  " +
                                   column(shorten(node_->setup.node_name, 20), 20) + "  " + addr);
+}
+
+void PimSm::log_invalid_rp_conf(const RpConfigErrorRow& e) {
+    // Finding G7. Adapted from `ipnl_protwarn_mcast_pim_invalid_rp_conf_log_add`
+    // (`ip/ip_notif_log_support.ex.c:5330-5383`) and `..._log_write` (`:5387-5533`), the first of
+    // the four warnings `ipnl_protwarn_mcast_endsim_log_write` drives (`:5784`). It is the one
+    // that does NOT de-duplicate: the rows go into two plain `List`s and one row is kept per
+    // occurrence, so ours must not collapse repeats into a count the way `accumulate` does.
+    //  * the handle is `ip_pim_sm_config_error_loghndl` (`:5419`, `:5489`) -- Configuration /
+    //    `Model_Configuration_Error`, created at `:5950` -- not the Configuration /
+    //    `Model_Configuration_Warning` one ours used;
+    //  * there are TWO entries, refused addresses and refused ACL names, each capped at 250 rows
+    //    (`:5403`, `:5473`) and written only when its list is not empty;
+    //  * a row names the node, the numeric attribute code and the value that was refused, in the
+    //    reference's `%-35s  %-9d<tab>%s` columns, with the value shortened to 15 in the address
+    //    entry and to 10 in the ACL one (`:5362`, `:5372`).
+    const bool acl = is_acl_reason(e.reason);
+    node_->log.accumulate_list_row(
+        LogKind::PimConfigError, std::string(acl ? log_text::kInvalidRpAcls : log_text::kInvalidRpAddresses),
+        column(shorten(node_->setup.node_name, 35), 35) + "  " + column(std::to_string(e.code), 9) + "\t" +
+            shorten(e.value, acl ? 10 : 15));
 }
 
 void PimSm::discard(packet::Packet& pk, DiscardReason reason) {

@@ -208,7 +208,7 @@ handles do, and implements the accumulate-then-emit split: the "no RP for this g
 route", "SPT set up" and "invalid RP configuration" warnings are collected during the run and
 written at end of simulation.
 
-The reference has **two** accumulate-then-emit shapes, and `McastLog` now has both:
+The reference has **three** accumulate-then-emit shapes, and `McastLog` now has all three:
 
 * `accumulate(kind, text)` — one entry per distinct text with its occurrence count.
 * `accumulate_row(kind, header, key, row)` — one entry per `header`, holding the rows as a table,
@@ -219,16 +219,32 @@ The reference has **two** accumulate-then-emit shapes, and `McastLog` now has bo
   `:5800-5848` and `:5852-5930` for "no unicast route", `:6018-6068` and `:6072-6138` for
   "SPT set up"; the 250 cap is `:5705`, `:5872`, `:6092`). The key is not what is printed: the
   no-unicast-route row carries the time and the event of the first occurrence, so "first write
-  wins" only means the same thing on both sides if the two are kept apart. "Invalid RP
-  configuration" is the odd one out: it accumulates into a plain list with no de-duplication
-  (`:5330-5383`) and emits two entries (`:5419`, `:5489`), capped at 250 rows each (`:5403`,
-  `:5473`).
+  wins" only means the same thing on both sides if the two are kept apart.
+* `accumulate_list_row(kind, header, row)` — the same table shape with **no** de-duplication at
+  all, because "invalid RP configuration" accumulates into two plain lists (`:5330-5383`) and
+  emits two entries (`:5419`, `:5489`), capped at 250 rows each (`:5403`, `:5473`). The reference
+  inserts at the list head and the writer reads from the head, so the printed order is newest
+  first and the cap keeps the 250 newest rows; a list has no hash to depend on, so that order is
+  reproduced exactly rather than sorted.
 
-"No RP for this group" goes to the **Configuration** handle, `Model_Configuration_Error`
-(`:5721`), and "no unicast route" to `Packet Drop` (`:5889`) — findings G4 and G6, fixed
-2026-12-19 and 2026-12-20; neither is on the protocol handle ours used. The third sibling is still
-on the wrong handle here and is finding G7. Every table is per node rather than network-wide, which
-is finding G3 and cannot be fixed until the handles themselves leave `McastNode`.
+Three of the four reach the Configuration handle `Model_Configuration_Error` (`:5419`, `:5489`,
+`:5721`) and one reaches `Packet Drop` (`:5889`); none reaches the Protocol handle
+`Model_Internals_Warning`, which is where ours put three of them until findings G4, G6 and G7 were
+closed (2026-12-19 and 2026-12-20). "SPT set up" writes `Results` (`:6109`) and ours already does.
+Every table is still per node rather than network-wide, which is finding G3 and cannot be fixed
+until the handles themselves leave `McastNode`.
+
+The `Attribute Code` column of the two invalid-RP entries is the reference's own numbering, from
+`IpT_Mcast_RP_Invalid_Conf` (`include/ip_notif_log_support.h:57-66`): 1 to 6 for refused addresses
+(static RP address, static group prefix, auto-RP address, auto group prefix, bootstrap RP address,
+bootstrap group prefix) and 1 to 3 for refused ACL names (static, auto, bootstrap), which is why
+the reference subtracts the base code before printing the second list (`:5375`). `RpConfigErrorRow`
+carries that code and the refused value out of `read_static_rp` / `read_candidate_rp`.
+
+**Still open here:** `shared_rp_config` discards the errors `read_candidate_rp` returns, so a
+refused auto-RP or bootstrap candidate row is logged by the reference (`ip_pim_sm.pr.c:5176`,
+`:5248`, `:5252`) and by nothing here. Attributing those to a node needs the per-node pass that
+finding G3 would bring, and they are recorded under G7.
 
 ## 10. Determinism
 

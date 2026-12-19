@@ -76,8 +76,8 @@ struct BootstrapConfig {
     std::string bsr_local_interface = std::string(kNotConfigured);
 };
 
-// Why a configuration row was rejected; OPNET accumulates these and writes one consolidated log
-// entry at end of simulation (spec 20.5).
+// Why a configuration row was rejected; OPNET accumulates these and writes them as two
+// consolidated log entries at end of simulation (spec 20.5, finding G7).
 enum class RpConfigError : std::uint8_t {
     InvalidStaticRpAddress,
     InvalidStaticGroupPrefix,
@@ -87,6 +87,20 @@ enum class RpConfigError : std::uint8_t {
     CandidateGroupAclUnsupported,
 };
 std::string_view to_string(RpConfigError e);
+// The reference splits these over two lists and two log entries: a rejected ACL name goes in the
+// second, everything else in the first (`ip/ip_notif_log_support.ex.c:5340-5351`, the test against
+// `IpC_Mcast_RP_Invalid_Bootstrap_Group_Addr`).
+bool is_acl_reason(RpConfigError e);
+
+// One rejected row, as the reference's log tables print it: the reason, the numeric `Attribute
+// Code` of its own list -- 1 to 6 for the address list and 1 to 3 for the ACL list, which is why
+// the reference subtracts the base before printing (`:5375`) -- and the value that was refused.
+// `IpT_Mcast_RP_Invalid_Conf` (`include/ip_notif_log_support.h:57-66`) is the code's authority.
+struct RpConfigErrorRow {
+    RpConfigError reason = RpConfigError::InvalidStaticRpAddress;
+    std::int32_t code = 0;
+    std::string value;
+};
 
 // `Destination Address/Mask`: `a.b.c.d[/len]` with a missing length meaning /32, or the symbolic
 // `All` meaning 224.0.0.0/4 (spec 22.3).
@@ -98,7 +112,7 @@ using IfaceAddressLookup = std::function<std::optional<netaddr::Ipv4Address>(std
 
 struct RpReadResult {
     std::vector<RpInfo> entries;
-    std::vector<RpConfigError> errors;  // in the order the rows were read
+    std::vector<RpConfigErrorRow> errors;  // in the order the rows were read
 };
 
 // `PIM Parameters -> Static RP Configuration` (spec 17.3).

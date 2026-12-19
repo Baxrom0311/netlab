@@ -80,7 +80,12 @@ TEST_CASE("an invalid static RP address skips the row with a reason") {
     const RpReadResult r = read_static_rp({row});
     CHECK(r.entries.empty());
     REQUIRE(r.errors.size() == 1);
-    CHECK(r.errors[0] == RpConfigError::InvalidStaticRpAddress);
+    // The row carries the reference's attribute code and the value that was refused, because the
+    // log table prints both (finding G7, `ip_notif_log_support.ex.c:5362`).
+    CHECK(r.errors[0].reason == RpConfigError::InvalidStaticRpAddress);
+    CHECK(r.errors[0].code == 1);
+    CHECK(r.errors[0].value == "Not Configured");
+    CHECK_FALSE(is_acl_reason(r.errors[0].reason));
 }
 
 TEST_CASE("an invalid group prefix skips that group row only") {
@@ -90,7 +95,9 @@ TEST_CASE("an invalid group prefix skips that group row only") {
     const RpReadResult r = read_static_rp({row});
     REQUIRE(r.entries.size() == 1);
     REQUIRE(r.errors.size() == 1);
-    CHECK(r.errors[0] == RpConfigError::InvalidStaticGroupPrefix);
+    CHECK(r.errors[0].reason == RpConfigError::InvalidStaticGroupPrefix);
+    CHECK(r.errors[0].code == 2);
+    CHECK(r.errors[0].value == "oops");
 }
 
 TEST_CASE("a group-filter ACL is recorded, never applied, and never selected") {
@@ -102,7 +109,10 @@ TEST_CASE("a group-filter ACL is recorded, never applied, and never selected") {
     CHECK_FALSE(r.entries[0].has_prefix);
     CHECK(r.entries[0].acl_name == "mcast-acl");
     REQUIRE(r.errors.size() == 1);
-    CHECK(r.errors[0] == RpConfigError::StaticGroupAclUnsupported);
+    CHECK(r.errors[0].reason == RpConfigError::StaticGroupAclUnsupported);
+    CHECK(r.errors[0].code == 1);  // code 1 OF THE ACL LIST, which the reference numbers separately
+    CHECK(r.errors[0].value == "mcast-acl");
+    CHECK(is_acl_reason(r.errors[0].reason));
     RpTable t;
     t.add_all(r.entries);
     CHECK(t.rp_for(a4("225.1.1.1")).is_unspecified());
@@ -147,7 +157,9 @@ TEST_CASE("an unresolvable candidate RP address is skipped with a reason") {
         read_candidate_rp({row}, false, [](std::string_view) -> std::optional<Ipv4Address> { return std::nullopt; });
     CHECK(r.entries.empty());
     REQUIRE(r.errors.size() == 1);
-    CHECK(r.errors[0] == RpConfigError::InvalidCandidateRpAddress);
+    CHECK(r.errors[0].reason == RpConfigError::InvalidCandidateRpAddress);
+    CHECK(r.errors[0].code == 3);  // auto-RP; a bootstrap candidate is code 5
+    CHECK(r.errors[0].value == "IF9");
 }
 
 TEST_CASE("selection: a longer prefix wins") {
