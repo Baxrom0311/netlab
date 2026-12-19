@@ -117,7 +117,8 @@ enum class EnqueueOutcome : std::uint8_t {
 
 struct EnqueueResult {
     EnqueueOutcome outcome = EnqueueOutcome::Queued;
-    bool efci_marked = false;  // the cell was marked on the way in
+    // There is no `efci_marked` here: EFCI is marked on departure, not on arrival (finding A3).
+    // `dequeue` returns the cell with its bit already set, and `efci_marks()` counts them.
 };
 
 // One output port's queue set.
@@ -188,6 +189,10 @@ private:
         bool ppd_active = false;
         bool mid_pdu = false;  // a PDU has started and its AUU cell has not been seen yet
     };
+
+    // Sets the EFCI bit of a cell that is on its way out, if the VC it came from is still backed
+    // up behind it. Called once the cell has been taken off `v.cells`. Finding A3.
+    void mark_efci_on_departure(packet::Packet& cell, const Vc& v);
 
     PortQueueConfig cfg_{};
     std::vector<Vc> q_;

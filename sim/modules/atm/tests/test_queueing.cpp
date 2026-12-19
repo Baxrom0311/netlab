@@ -1,6 +1,7 @@
 // Per-VC queueing: the service order between categories, round-robin inside one, the discard
 // thresholds and EFCI marking - all on the queue set alone, with no kernel in the way.
 #include <string>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -361,11 +362,16 @@ TEST_CASE("a single-cell PDU is enqueued above the EPD threshold, where a multi-
     CHECK(q.dropped_epd() == 1);
 }
 
-TEST_CASE("EFCI is set on the way in once the queue passes its threshold") {
+TEST_CASE("EFCI is set on departure, on the cells left behind in that VC's own queue") {
+    // The reference marks inside its transmit path (`ams_atm_sw_v3.pr.c:2527`, reached from
+    // `:5046`/`:5087`), after the cell has already left the buffer, comparing that queue's
+    // absolute cell count (`ams_qm_support.ex.c:421-432`) with a strict `>` against the threshold
+    // (`ams_tm_support.ex.c:1845`). Finding A3: this port marked on arrival, against the whole
+    // port's occupancy fraction, with `>=`.
     QFix f;
     PortQueueConfig cfg;
     cfg.capacity_cells = 10;
-    cfg.thresholds.efci = 0.5;
+    cfg.thresholds.efci = 0.5;  // 5 cells
     cfg.thresholds.clp0_epd = 1.1;
     cfg.thresholds.clp1_epd = 1.1;
     cfg.thresholds.clp0_ppd = 1.1;
@@ -373,26 +379,49 @@ TEST_CASE("EFCI is set on the way in once the queue passes its threshold") {
     PortQueues q(cfg);
     q.add_vc(1, ServiceCategory::Abr);
 
-    for (int i = 0; i < 5; ++i) {
-        const EnqueueResult r = q.enqueue(1, f.cell(0, 32), SimTime{});
-        REQUIRE(r.outcome == EnqueueOutcome::Queued);
-        CHECK_FALSE(r.efci_marked);
-    }
-    // The buffer is at 50 %: from here on every user cell is marked.
-    const EnqueueResult marked = q.enqueue(1, f.cell(0, 32), SimTime{});
-    REQUIRE(marked.outcome == EnqueueOutcome::Queued);
-    CHECK(marked.efci_marked);
-    CHECK(q.efci_marks() == 1);
+    // Nothing is decided on the way in, however full the port gets.
+    for (int i = 0; i < 8; ++i)
+        REQUIRE(q.enqueue(1, f.cell(0, 32), SimTime{}).outcome == EnqueueOutcome::Queued);
+    REQUIRE(q.used_cells() == 8);
+    CHECK(q.efci_marks() == 0);
 
-    // The marks are on the cells themselves: the first five come out clean, the sixth congested.
-    for (int i = 0; i < 5; ++i) {
+    // On the way out: the cell is gone from the queue first, so the quantity is the backlog still
+    // behind it -- 7, 6, 5, ... The first two clear the threshold of 5; the third leaves exactly 5
+    // behind and the comparison is strict, so it does not.
+    std::vector<bool> congested;
+    for (int i = 0; i < 8; ++i) {
         auto pk = q.dequeue(SimTime{});
         REQUIRE(pk.has_value());
-        CHECK_FALSE(pt_is_congested(read_cell(*pk)->pt));
+        congested.push_back(pt_is_congested(read_cell(*pk)->pt));
     }
-    auto pk = q.dequeue(SimTime{});
-    REQUIRE(pk.has_value());
-    CHECK(pt_is_congested(read_cell(*pk)->pt));
+    CHECK(congested == std::vector<bool>{true, true, false, false, false, false, false, false});
+    CHECK(q.efci_marks() == 2);
+}
+
+TEST_CASE("EFCI measures one VC's backlog, not how full the port is") {
+    // Two VCs of four cells each fill 80 % of the port, which is well over a threshold of 50 %,
+    // but neither VC ever has more than four cells behind a departing one. The reference's
+    // quantity is per queue, so nothing is marked at all. Finding A3.
+    QFix f;
+    PortQueueConfig cfg;
+    cfg.capacity_cells = 10;
+    cfg.thresholds.efci = 0.5;  // 5 cells
+    cfg.thresholds.clp0_epd = 1.1;
+    cfg.thresholds.clp1_epd = 1.1;
+    cfg.thresholds.clp0_ppd = 1.1;
+    cfg.thresholds.clp1_ppd = 1.1;
+    PortQueues q(cfg);
+    q.add_vc(1, ServiceCategory::Abr);
+    q.add_vc(2, ServiceCategory::Abr);
+
+    for (int i = 0; i < 4; ++i) {
+        REQUIRE(q.enqueue(1, f.cell(0, 32), SimTime{}).outcome == EnqueueOutcome::Queued);
+        REQUIRE(q.enqueue(2, f.cell(0, 33), SimTime{}).outcome == EnqueueOutcome::Queued);
+    }
+    REQUIRE(q.used_cells() == 8);
+    REQUIRE(q.occupancy() > cfg.thresholds.efci);
+    while (auto pk = q.dequeue(SimTime{})) CHECK_FALSE(pt_is_congested(read_cell(*pk)->pt));
+    CHECK(q.efci_marks() == 0);
 }
 
 TEST_CASE("an OAM cell is never marked and never fed to the discard rules") {
@@ -405,10 +434,22 @@ TEST_CASE("an OAM cell is never marked and never fed to the discard rules") {
     q.add_vc(1, ServiceCategory::Cbr);
     const EnqueueResult r = q.enqueue(1, f.cell(0, 32, kPtOamEndToEnd), SimTime{});
     CHECK(r.outcome == EnqueueOutcome::Queued);
-    CHECK_FALSE(r.efci_marked);
+    // A backlog behind it on the same VC, so that the departure test would fire on a user cell in
+    // this very position. Single-cell PDUs, which the EPD rule never sees (finding A4).
+    for (int i = 0; i < 3; ++i)
+        REQUIRE(q.enqueue(1, f.cell(0, 32, kPtUserDataLast), SimTime{}).outcome ==
+                EnqueueOutcome::Queued);
+
     auto pk = q.dequeue(SimTime{});
     REQUIRE(pk.has_value());
-    CHECK(read_cell(*pk)->pt == kPtOamEndToEnd);
+    CHECK(read_cell(*pk)->pt == kPtOamEndToEnd);  // untouched: not even the EFCI bit
+    CHECK(q.efci_marks() == 0);
+    // The next cell out of the same queue, at a smaller backlog, is marked -- so the OAM cell was
+    // skipped because it is management traffic, not because the threshold was not met.
+    auto next = q.dequeue(SimTime{});
+    REQUIRE(next.has_value());
+    CHECK(pt_is_congested(read_cell(*next)->pt));
+    CHECK(q.efci_marks() == 1);
 }
 
 TEST_CASE("queueing delay statistics are the waits the cells really had") {

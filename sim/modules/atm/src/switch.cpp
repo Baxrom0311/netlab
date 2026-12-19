@@ -141,7 +141,6 @@ ArrivalResult AtmSwitch::arrive(PortId in_port, packet::Packet cell, SimTime now
 
     Port& op = ports_[static_cast<std::size_t>(out)];
     const EnqueueResult q = op.q.enqueue(e.conn_ref, std::move(cell), now);
-    r.efci_marked = q.efci_marked;
     switch (q.outcome) {
         case EnqueueOutcome::Queued:
             r.action = CellAction::Queued;

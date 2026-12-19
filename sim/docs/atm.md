@@ -371,7 +371,18 @@ getting that wrong turns one congested instant into a permanently broken VC, whi
 the bug the tests caught. A management cell (OAM, RM) is never marked, never subject to a
 threshold and never touches the PDU state; only a full buffer stops it.
 
-EFCI is set on the way in, where the queue the cell will wait in is known.
+EFCI is set on **departure**, not on arrival (finding A3, closed). When a cell is taken off its
+VC's queue for transmission, the number of cells still waiting behind it on that same VC is
+compared with the EFCI threshold in cells, *strictly greater than*; if it is over, the departing
+cell's EFCI bit is set. A management cell is skipped. That is the reference's arrangement on all
+three counts: its only two marking call sites are inside the switch's transmit path
+(`ams_atm_sw_v3.pr.c:2527` and `:3087`, reached from `:5046` and `:5087`), the cell has already
+been taken out of the buffer by then, and the quantity is that queue's absolute cell count
+(`ams_qm_support.ex.c:421-432`) compared with `>` (`ams_tm_support.ex.c:1845`). This port used to
+mark on arrival, against the whole port's occupancy fraction, with `>=`; on a port carrying
+several VCs that marked cells of a VC that was not itself backed up at all. The threshold is
+still derived from the port's cell capacity rather than from a per-queue size, which is the unit
+half of open item 22.
 
 ## 8. The process models
 
@@ -881,8 +892,8 @@ the queue-delay jitter and the EFCI threshold". **That was wrong, and was correc
 `oms_qm.ex.c` at 185 KB with the round-robin queue-select dispatch table in it; and the EFCI
 threshold is not in that library at all, but in `ams_tm_support.ex.c` around line 1845, where it
 is computed as `efci_thres * q_size / 100` and compared with strict `>` against that queue's
-absolute cell count. Both items are settleable from source and are now open findings, not
-unknowns.
+absolute cell count. Both items are settleable from source and were opened as findings rather
+than left as unknowns; the EFCI one is **finding A3, closed 2026-12-19** -- see section 7.
 
 | | Fact | What was found |
 |---|---|---|
@@ -1076,7 +1087,10 @@ Said as plainly as what is.
     discard policy. Section 7. **Narrowed 2026-12-19:** the other half of this item, the units in
     which the four thresholds are *declared*, is settled -- they are the reference's nested
     percentages (finding A2, closed). What remains is only the quantity compared and the
-    strictness of the comparison.
+    strictness of the comparison, for the four CLP thresholds. EFCI no longer belongs to this item
+    for the quantity either: finding A3 moved it to the VC's own cell count with a strict `>`, and
+    all that is left there is that the threshold is scaled by the port's capacity rather than by a
+    per-queue size.
 23. **`Policer` fills an unset PCR0 or SCR0 from the aggregate rate; the reference does not.**
     With the CLP=0 rate left at zero the reference computes an increment of `1/0`, which makes
     every CLP=0 cell after the first non-conforming on that bucket. Treating the CLP=0 rate as

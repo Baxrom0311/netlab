@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 156
+    open findings: 155
 
 ## Settled by a reading, and NOT a finding
 
@@ -442,13 +442,42 @@ should not spend it again.
 ### A3 — EFCI is marked on arrival, against the wrong quantity, with the wrong comparison
 
 - **Module:** atm
-- **Status:** open, unverified
-- **Reference:** `ams_atm_sw_v3.pr.c:2505-2528`, `ams_tm_support.ex.c:1845`
-- **Ours:** `sim/modules/atm/src/queueing.cpp:129-136`
+- **Status:** closed 2026-12-19, VERIFIED
+- **Reference:** `ams_tm_support.ex.c:1818-1862` is the marking routine and `:1845` the comparison;
+  `ams_qm_support.ex.c:421-432` is the quantity, whose own comment reads "Returns the number of
+  packets in this buffer"; the threshold is built at `ams_tm_support.ex.c:1094` and stored at
+  `:1214`. Its only two call sites are `ams_atm_sw_v3.pr.c:2527`, inside
+  `ams_atm_sw_transmit_cell` (`:2482-2490`), and `:3087`; the transmit path is reached from
+  `:5046` and `:5087`, and by then the cell has already been taken out of the buffer by
+  `oms_qm_packet_extract_handler` / `Oms_Qm_Packet_Dequeue` -- `oms_qm.ex.c:3422` dequeues it and
+  `:3489` adds one back when writing a statistic, which is what settles the off-by-one. There is
+  no marking anywhere on the enqueue path. All read by hand on 2026-12-19; no `#if 0` on any of it.
+- **Ours:** `sim/modules/atm/src/queueing.cpp:139-187`
 - **What differs:** The reference marks on departure, against that VC queue's absolute cell count,
   with `>`. Ours marks on arrival, against the port's occupancy fraction, with `>=`.
 - **Observable:** `atm.md` section 15 says this "could not be settled from the install at all". It
   is in plain source -- see the correction landed in #117.
+- **Closed:** the marking moved out of `PortQueues::enqueue` into a new
+  `PortQueues::mark_efci_on_departure`, called from `dequeue` once the cell is off `v.cells`, so
+  the quantity is the backlog still behind it on that same VC and the comparison is strict. A
+  management cell is still skipped. `EnqueueResult::efci_marked` and `ArrivalResult::efci_marked`
+  are gone, because nothing is decided on arrival any more; the bit on the cell and
+  `efci_marks()` are what a caller reads.
+- **Tests:** the existing EFCI case asserted the defect -- that the sixth arriving cell comes back
+  with `efci_marked` set once the port is 50 % full -- so it was rewritten rather than extended. It
+  now queues eight cells on one VC of a ten-cell port at a 50 % threshold, checks nothing is marked
+  on the way in, and asserts the first two cells out are marked and the rest are not: the third
+  leaves exactly five behind and a strict `>` does not fire. A new case puts four cells on each of
+  two VCs, 80 % of the port and over the threshold, and asserts nothing is marked at all, because
+  no VC ever has more than four cells behind a departing cell. The OAM case gained a backlog so
+  that the departure test would fire on a user cell in the same position, and asserts it does not
+  fire on the OAM cell and does on the next cell out.
+  With the production change reverted, 9 assertions in 3 cases fail: `efci_marks()` 3 against 0 on
+  the way in, the marked-cell pattern `{f,f,f,f,f,t,t,t}` against `{t,t,f,f,f,f,f,f}`, 3 against 2,
+  three cells congested where none should be and `efci_marks()` 3 against 0 in the two-VC case, and
+  3 against 0 and 3 against 1 in the OAM case.
+- **Deliberately out of scope:** the threshold is still scaled by the PORT's cell capacity rather
+  than by a per-queue size, which is the unit half of open item 22.
 
 ### A4 — a single-cell AAL5 PDU is EPD-tested here and never there
 
