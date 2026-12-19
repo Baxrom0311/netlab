@@ -85,7 +85,12 @@ only under load, and the operating point of section 4 is chosen so that none of 
 * **item 22, the early- and partial-packet-discard thresholds.** Ours are fractions of the whole
   port, compared at-or-above; the reference's are absolute cell counts, compared strictly
   greater-than, against the VC's own queue. A congested multi-VC port discards differently on the
-  two sides. *Unreachable here: one VC per port and no congestion.*
+  two sides. *Unreachable here: one VC per port and no congestion.* **Narrowed 2026-12-19:** the
+  units the four thresholds are *declared* in are settled -- the reference's nested percentages
+  (finding A2) -- and EFCI's marking point, quantity and comparison are settled too (finding A3),
+  so what this operating point keeps out of reach is now just the quantity and the strictness for
+  the four CLP thresholds. The case's conclusion is unchanged: with one VC per port and no
+  congestion none of it fires either way.
 * **item 23, an unset peak or sustained cell rate for the CLP=0 flow.** Ours fills it from the
   aggregate; the reference divides by zero and makes every CLP=0 cell non-conforming. *Unreachable
   here: the rate is set explicitly, and the case says so as a parameter rather than relying on a
