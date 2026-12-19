@@ -1335,7 +1335,7 @@ std::uint32_t TcpConn::next_seg_size() const {
             size = snd_mss_;
         } else {
             const bool nagle_block = (p_.nagle == NagleMode::enabled_rfc && seq_gt(snd_nxt_, snd_una_)) ||
-                                     (p_.nagle == NagleMode::per_send && seq_gt(snd_max_, snd_una_));
+                                     (p_.nagle == NagleMode::per_send && unacked_before_send_);
             if (nagle_block) return 0;
             size = std::min(avail, buf);
         }
@@ -1621,6 +1621,11 @@ void TcpConn::process_send_buffers() {
         send_delay_stats(unsent_bytes() > 0);
         return;
     }
+    // Finding T5: the reference takes this once per event, in `tcp_snd_data_process`
+    // (`tcp_conn_v3.pr.c:4370`) after the same fast-retransmit early return, and hands it down
+    // to the send loop as `unacked_data_exist`. The `Per-Send` Nagle mode tests that snapshot
+    // (:5287-5294) while `Enabled_RFC` tests the live `snd_nxt > snd_una`.
+    unacked_before_send_ = seq_lt(snd_una_, snd_nxt_);
     const std::uint32_t before = unsent_bytes();
     bool sent = false;
     if (sack_active_ && in_sack_recovery()) {

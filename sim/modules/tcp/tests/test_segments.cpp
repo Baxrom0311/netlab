@@ -580,3 +580,51 @@ TEST_CASE("T6: PUSH on a retransmission follows the reference's two rules") {
         CHECK(s->rx_bytes.load() == 8000);
     }
 }
+
+TEST_CASE("T5: Per-Send Nagle tests a snapshot taken before the send pass") {
+    // Reference: `tcp_snd_data_process` (`tcp_conn_v3.pr.c:4370`) computes
+    // `unacked_data_exist_before_send_started` once per event, before the send loop, and the
+    // `Per-Send` ("Enabled_Optimized") branch of the small-segment test (:5287-5294) reads that
+    // snapshot; only `Enabled_RFC` tests the live `snd_nxt > snd_una`. Evaluating it per segment
+    // makes Per-Send behave like Enabled_RFC, because the burst's own first segment makes the
+    // live condition true for its successors.
+    //
+    // The application queues 1100 bytes while the handshake is still in flight, so the send pass
+    // that runs on entry to ESTABLISHED has one full MSS and a 100-byte tail to place and the
+    // connection is idle when it starts.
+    const auto run = [](const char* nagle) {
+        ScenarioOpts o;
+        o.delay = ms(50);
+        o.client_actions = {{ms(10), AppAction::Kind::open},
+                            {ms(50), AppAction::Kind::send, 1000, 0, 1},
+                            {ms(60), AppAction::Kind::send, 100, 0, 1}};
+        o.server_actions = {{ms(1), AppAction::Kind::listen}};
+        o.client_attrs = {{"TCP Parameters.Maximum Segment Size", AttrValue{std::int64_t{1000}}},
+                          {"TCP Parameters.Nagle Algorithm", AttrValue{std::string(nagle)}}};
+        o.server_attrs = {{"TCP Parameters.Maximum Segment Size", AttrValue{std::int64_t{1000}}},
+                          {"TCP Parameters.Maximum ACK Delay", AttrValue{0.0}}};
+        auto s = make_scenario(o);
+        REQUIRE(s->b->run(sec(3)));
+        CHECK(s->b->net().errors().empty());
+        return s;
+    };
+
+    auto per_send = run("Per-Send");
+    auto data = data_segs_from(*per_send, true);
+    // Both segments leave in the same pass at 0.110 s: the snapshot says the connection was idle.
+    REQUIRE(data.size() == 2);
+    CHECK(data[0].data_len == 1000);
+    CHECK(data[0].time == ms(110));
+    CHECK(data[1].data_len == 100);
+    CHECK(data[1].time.seconds() == 0.110);
+    CHECK(per_send->rx_bytes.load() == 1100);
+
+    // `Enabled` (the RFC form) does hold the tail back, which is what Per-Send must not do - the
+    // two modes have to differ here or the attribute means nothing.
+    auto rfc = run("Enabled");
+    auto rfc_data = data_segs_from(*rfc, true);
+    REQUIRE(rfc_data.size() == 2);
+    CHECK(rfc_data[0].time == ms(110));
+    CHECK(rfc_data[1].data_len == 100);
+    CHECK(rfc_data[1].time.seconds() == 0.210);
+}

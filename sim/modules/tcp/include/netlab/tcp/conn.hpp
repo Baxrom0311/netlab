@@ -274,6 +274,10 @@ private:
     // The segment being processed, for the statistics the classification tests write.
     const packet::Packet* seq_pk_ = nullptr;
     bool unsent_shrank_ = false;
+    // The reference's `unacked_data_exist_before_send_started`: whether SND.UNA was behind
+    // SND.NXT when this event's send pass started. The `Per-Send` Nagle mode tests this
+    // snapshot, not the live condition (finding T5).
+    bool unacked_before_send_ = false;
 };
 
 }  // namespace netlab::tcp
