@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 155
+    open findings: 154
 
 ## Settled by a reading, and NOT a finding
 
@@ -2806,7 +2806,7 @@ should not spend it again.
 ### P5 — each extra response of a multi-response request is charged the PREVIOUS response's service time
 
 - **Module:** apps
-- **Status:** open, VERIFIED
+- **Status:** closed 2026-12-19, VERIFIED
 - **Reference:** `gna_clsvr_mgr.pr.c:7232`, `:7239`, `:7252`, `:7276`
 - **Ours:** `sim/modules/apps/src/clsvr.cpp:677`
 - **What differs:** The reference computes the delay before the NEXT response from the size of the
@@ -2817,6 +2817,21 @@ should not spend it again.
   Remote Login command's host-traffic response arrives `echo_size/speed` after the echo there and
   `host_size/speed` here. Changes `Client Email.Download Response Time` and `Client Remote
   Login.Response Time` whenever terminal and host sizes differ.
+- **Fixed** at `sim/modules/apps/src/clsvr.cpp:683`, which now divides the size of the response
+  being sent -- the `size_bits` the packet was just set to -- rather than `next.response_bytes`.
+  The reference's own comment at `:7231` is explicit: "Fetch the response size from the packet
+  serviced. Use this response size for subsequent response packets also", and `:7276` divides that
+  value even though `:7252` has already resized the queued copy from `list of sizes`.
+- **Measured** on the acceptance-19 Remote Login scenario -- terminal traffic 60 bytes, host
+  traffic 25, the default 1 MB/s server. The echo and its host answer leave the server back to back
+  on one path, so the gap between their arrivals IS the second response's service time: **60 us**
+  with the fix, **25.00000000794 us** with the production change reverted. Exactly the 35 us shift
+  this entry predicted, on every host response in the run. Pinned by
+  `tests/test_std_apps.cpp` "P5 the wait before the host response is charged from the echo, not
+  from the host".
+- No existing test asserted the defect: the acceptance-19 case checks received sizes and
+  response-time sample counts, never a gap, which is why a 35 us error in every Remote Login
+  exchange had been invisible.
 
 ### P6 — a request scheduled exactly at the end of the application is lost; the reference re-orders the kill interrupt
 

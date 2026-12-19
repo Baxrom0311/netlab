@@ -674,7 +674,14 @@ void ClsvrMgr::svc_compl_enter() {
         auto copy = kp::op_pk_copy(resp);
         if (copy) {
             next.response = std::move(*copy);
-            const double st = next.response_bytes / svc.speed;
+            // The service time before the NEXT response is charged from the size of the response
+            // being sent NOW, not from the next one's. `gna_clsvr_mgr.pr.c:7232` reads
+            // `response_size = op_pk_total_size_get (pk_ptr)` off the packet it has just serviced,
+            // under the comment "Use this response size for subsequent response packets also", and
+            // `:7276` divides that same `response_size` by `processing_speed * 8.0` -- after
+            // `:7252` has already resized the copy from `list of sizes`. Finding P5. With no list
+            // the sizes are equal and this makes no difference.
+            const double st = static_cast<double>(size_bits) / 8.0 / svc.speed;
             const int next_id = next.id;
             jobs_[next_id] = std::move(next);
             (void)kp::op_intrpt_schedule_self(
