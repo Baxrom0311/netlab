@@ -1223,3 +1223,52 @@ TEST_CASE("the deferred-send slab is bounded and fully returned") {
         CHECK_FALSE(held.dgram.valid());
     }
 }
+
+// Finding G2. `perform_dr_election` (`ip_pim_sm.pr.c:6734-6736`) assigns the DR timeout handle
+// with no preceding cancel; the only three sites that cancel it are the hello-refresh path
+// (`:2540`) and the two teardown paths (`:8635`, `:8868`). We cancelled a pending timeout before
+// scheduling the new one, so a displaced DR's timeout vanished instead of firing. The elected DR
+// is unaffected -- it is always the highest address either way -- but the timeout that should
+// have fired runs the lazy neighbour sweep early, which decides how long a stale neighbour
+// record survives.
+TEST_CASE("a displaced DR's timeout stays queued and sweeps the stale record early", "[pim][g2]") {
+    Net net;
+    McastSetup r = router_setup({{"10.0.0.1", 24}, {"10.0.1.1", 24}});
+    add_static_rp(r, "10.0.9.9");
+    add_route(r, "10.0.9.0", 24, "10.0.0.2", 0);
+    net.add_node("R", r);
+    // One peer on IF1 speaking for two neighbours, both above R's own 10.0.1.1.
+    PeerConfig c;
+    c.address = a4("10.0.1.2");
+    PeerSend h1;
+    h1.at = 10.0;
+    h1.type = PimType::Hello;
+    h1.hello_holdtime = 105.0;
+    h1.src = a4("10.0.1.2");
+    PeerSend h2 = h1;
+    h2.at = 20.0;
+    h2.src = a4("10.0.1.3");  // higher: it displaces 10.0.1.2 as DR
+    c.sends = {h1, h2};
+    (void)net.add_peer("P", "R", 1, c);
+
+    net.run_to(25.0);
+    PimSm* p = net.pim("R");
+    REQUIRE(p != nullptr);
+    REQUIRE(p->drs().at(1) != nullptr);
+    CHECK_FALSE(p->drs().at(1)->i_am_dr_flag);
+    CHECK(p->drs().at(1)->dr_ip_addr == a4("10.0.1.3"));
+    CHECK(p->neighbours().size() == 2);
+    // 10.0.1.2's timeout -- queued at t = 10 for t = 115 -- is still pending. It fires there,
+    // re-elects 10.0.1.3 and sweeps the record that has just expired.
+    net.run_to(114.0);
+    CHECK(p->neighbours().size() == 2);
+    net.run_to(120.0);
+    CHECK(p->neighbours().size() == 1);  // 2 with the cancel: nothing fires at t = 115
+    CHECK(p->drs().at(1)->dr_ip_addr == a4("10.0.1.3"));
+    CHECK_FALSE(p->drs().at(1)->i_am_dr_flag);
+    // 10.0.1.3 expires at t = 125 and R takes the role.
+    net.run_to(130.0);
+    CHECK(p->neighbours().size() == 0);
+    CHECK(p->drs().at(1)->i_am_dr_flag);
+    net.run(135.0);
+}

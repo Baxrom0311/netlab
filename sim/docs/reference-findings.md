@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 142
+    open findings: 141
 
 ## Settled by a reading, and NOT a finding
 
@@ -1610,9 +1610,13 @@ should not spend it again.
 ### G2 — we cancel the displaced DR's pending timeout; the reference leaves it pending
 
 - **Module:** multicast
-- **Status:** open, unverified -- downstream effect PLAUSIBLE
-- **Reference:** `ip/ip_pim_sm.pr.c:6734-6736`; the only cancels are `:2540`, `:8635`, `:8868`
-- **Ours:** `sim/modules/multicast/src/pim.cpp:181-187`; `src/pim_nbr.cpp:139`
+- **Status:** closed 2026-12-20, VERIFIED (was unverified; both sides read by hand on 2026-12-20)
+- **Reference:** `ip/ip_pim_sm.pr.c:6734-6736`; the only cancels are `:2540`, `:8635`, `:8868`.
+  Both claims checked: the election's assignment at `:6734-6736` is guarded only by the finite-
+  holdtime test, with nothing before it, and `grep -n op_ev_cancel ip_pim_sm.pr.c` returns ten
+  sites of which exactly three name `dr_entry_ptr->timeout_evhandle` -- the hello-refresh path at
+  `:2540`, which we already mirror, and the two teardown paths.
+- **Ours:** `sim/modules/multicast/src/pim.cpp:181-192`; `src/pim_nbr.cpp:139`
 - **What differs:** `perform_dr_election` assigns the timeout handle with no preceding cancel. Our
   `schedule_dr_timeout` cancels any pending one first.
 - **Observable:** When a higher-addressed neighbour displaces the DR the reference keeps the old
@@ -1621,6 +1625,20 @@ should not spend it again.
   running the lazy neighbour sweep early. The elected DR does not differ, because it is always the
   highest address. The sweep timing can change a stale record's lifetime, which decides whether a
   later Hello is a refresh or a new neighbour.
+- **Fixed.** The `schedule_dr_timeout` hook no longer cancels. `cancel_dr_timeout` is kept: it is
+  how the teardown paths would reach the handle, and `pim_nbr.cpp` never calls it, so nothing
+  else changes.
+- **Measured.** `[g2]` in `tests/test_pim.cpp`: one router (10.0.1.1 on IF1) and one test peer
+  speaking for two neighbours on that link -- a Hello from 10.0.1.2 at t = 10 s and one from
+  10.0.1.3 at t = 20 s, both with a 105 s holdtime, so 10.0.1.3 displaces 10.0.1.2 as DR. The
+  DR is 10.0.1.3 from t = 20 either way. With the fix the displaced neighbour's timeout fires at
+  t = 115 s and its own sweep removes the record, so `neighbours().size()` is 2 at t = 114 and 1
+  at t = 120; with the cancel restored nothing fires at 115 and the stale record lives to t = 125,
+  so the assertion fails as `2 == 1`. Both runs end with R the DR and no neighbours after
+  t = 125. Debug build, ASan+UBSan, GCC 15.
+- **The downstream effect in the entry is confirmed as far as the sweep**: the early sweep is
+  what the test measures. The "momentarily sets `dr_address` to self" step is internal to one
+  executive and is not separately observable here.
 
 ### G3 — our log handles are per node; the reference's are image-wide, so the 25-entry cap is network-wide
 
