@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 141
+    open findings: 140
 
 ## Settled by a reading, and NOT a finding
 
@@ -3254,8 +3254,11 @@ should not spend it again.
 ### P13 — the Max Idle Period symbol None means constant (0.0), not "no distribution"
 
 - **Module:** apps
-- **Status:** open, VERIFIED
-- **Reference:** `application_config.pr.m`, the `Max Idle Period` symbol map near `@69575`
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `application_config.pr.m`, the `Max Idle Period` symbol map near `@69575`. The
+  record reads: attribute name, units (`seconds`), default (`constant (10)`), then symbol/value
+  PAIRS, ending `None` / `constant (0.0)`. The HTTP 1.0 symbol row that sets it is in the same
+  file's `HTTP Specification` symbol block.
 - **Ours:** `sim/modules/apps/src/config.cpp:266`; `src/dist.cpp:19-21`; `src/http.cpp:501-502`
 - **What differs:** The reference's symbol carries a real distribution whose outcome is 0. We
   write the literal `"None"`, `DistAttr::load` classifies it as absent, and `page_over` turns that
@@ -3264,6 +3267,25 @@ should not spend it again.
   immediately after each page there and keeps it open for the whole application here. Not
   reachable from the shipped symbols, since only the HTTP 1.0 symbol sets `None` and the idle
   timer is 1.1-only in both, so it needs a hand-written definition to show.
+- **The reading recipe was validated before the value was trusted**, as P10 requires. The same
+  file's `Outgoing Stream Interarrival Time` map pairs its own `None` with `constant (No Stream)`,
+  and BOTH of those strings are already in `dist.cpp`'s absent-symbol list -- held independently
+  of this reading, from before the finding was opened. A map read the other way round would pair
+  the symbols' names rather than name with value, and would have made that one `None` / `None`.
+- **Fixed.** `config.cpp` resolves the symbol where the reference's kernel does, at the attribute
+  read: `resolve_max_idle_symbol` turns a `Max Idle Period` of `None` into `constant (0.0)`, and
+  the shipped HTTP 1.0 symbol row now writes the mapped value directly. `dist.cpp`'s
+  absent-symbol list is deliberately NOT changed: `None` really is absent for the video
+  interarrival attributes, whose own map pairs it with `constant (No Stream)`. Resolving per
+  attribute is what the reference does and what keeps those two apart.
+- **Measured.** `[p13]` in `tests/test_http.cpp`, two sections differing only in the attribute:
+  HTTP 1.1, one page row, page interarrival `constant (2)`, run to t = 101 s -- the first page is
+  long over and the second starts at t = 102, so the client's open TPAL session count there is the
+  idle period's doing alone. With `None` and the fix the count is 0; with `constant (10)` it is 1.
+  With the production change alone reverted the first section fails as
+  `CHECK( open_sessions(sc) == 0 )` expanding to `1 == 0`. Debug build, ASan+UBSan, GCC 15.
+- **`spec-udp-apps.md:1705` said only "Max Idle Period None"** for the HTTP 1.0 symbol row, which
+  is the symbol and not its value; it now records the mapped value and what it means.
 ### S1 — the reference's ECMP duplicate check never fires for a router next hop
 
 - **Module:** isis

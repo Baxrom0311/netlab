@@ -263,7 +263,8 @@ bool apply_app_symbol(AppDefinition& def, std::string_view sym) {
             }
             if (sym == "HTTP 1.0") {
                 h.version = 0;
-                h.max_idle_period = "None";
+                // The symbol row sets the symbol "None", whose mapped value is this. Finding P13.
+                h.max_idle_period = "constant (0.0)";
                 h.request_size = "constant (350)";
                 return true;
             }
@@ -619,6 +620,19 @@ std::string rstr(const Network& net, ObjId o, std::string_view n, std::string de
         if (auto s = process::attr_as_string(*v)) return *s;
     return def;
 }
+
+// `Max Idle Period` carries a symbol map whose "None" entry is paired with the VALUE
+// "constant (0.0)", so `op_ima_obj_attr_get` never hands the model the string "None": it hands
+// it a real distribution whose only outcome is zero. Finding P13.
+//
+// The reading recipe for that map was validated before this value was trusted: the same file's
+// `Outgoing Stream Interarrival Time` map pairs its own "None" with "constant (No Stream)", and
+// that value is one this repository already held independently -- `dist.cpp`'s absent-symbol list
+// has carried both "No Stream" and "constant (No Stream)" since before this finding was opened.
+// A map read the other way round would have paired the two symbols' names, not their values.
+std::string resolve_max_idle_symbol(std::string s) {
+    return s == "None" ? std::string("constant (0.0)") : s;
+}
 double rdbl(const Network& net, ObjId o, std::string_view n, double def) {
     if (auto v = net.attr(o, n))
         if (auto d = process::attr_as_double(*v)) return *d;
@@ -716,7 +730,7 @@ AppDefinition parse_application_row(const Network& net, ObjId row) {
             HttpDef& x = d.http;
             x.version = rint(net, row, "HTTP Version", x.version);
             x.max_connections = rint(net, row, "Max Connections", x.max_connections);
-            x.max_idle_period = rstr(net, row, "Max Idle Period", x.max_idle_period);
+            x.max_idle_period = resolve_max_idle_symbol(rstr(net, row, "Max Idle Period", x.max_idle_period));
             x.pipelined_requests = rint(net, row, "Number of Pipelined Requests", x.pipelined_requests);
             x.request_size = rstr(net, row, "Request Size", x.request_size);
             x.page_interarrival = rstr(net, row, "Page Interarrival Time", x.page_interarrival);

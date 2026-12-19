@@ -265,3 +265,37 @@ TEST_CASE("Client Http.Object Response Time is one series per object group", "[h
     // The global series is undimensioned in the reference too and still carries all three.
     CHECK(sc.global("HTTP.Object Response Time (seconds)").size() == 3);
 }
+
+TEST_CASE("Max Idle Period = None expires the persistent connection at once", "[http][p13]") {
+    // Finding P13. The `Max Idle Period` symbol map in `application_config.pr.m` pairs the symbol
+    // "None" with the VALUE "constant (0.0)", so the reference's model is handed a real
+    // distribution whose outcome is zero and the HTTP 1.1 connection expires the instant the page
+    // is over. We wrote the literal "None", `DistAttr::load` classified it as absent and
+    // `page_over` read that as "never expire" -- the opposite. Only the HTTP 1.0 symbol sets it,
+    // and the idle timer is 1.1-only in both, so this needs a hand-written definition to show.
+    //
+    // The run stops at t = 101: the first page is long over and the second starts at t = 102, so
+    // what is on the wire in between is exactly the idle period's doing. (`AppScenario::run`
+    // finalises the network, so a test gets one observation point, not two.)
+    const auto open_sessions = [](AppScenario& sc) {
+        tpal::TpalRoot* t = sc.tpal_root(sc.client);
+        return t == nullptr ? std::size_t{0} : t->sessions().size();
+    };
+    AppDefinition app = http_app("web", 1, "constant (2)", {page_row("constant (500)", "constant (1)")});
+    SECTION("None closes the connection between pages") {
+        app.http.max_idle_period = "None";
+        AppScenario sc(http_options(app, 5));
+        sc.run(101.0);
+        CHECK(sc.net().errors().empty());
+        REQUIRE(sc.values(sc.client.app, "Client Http.Downloaded Pages", 0).size() == 1);
+        CHECK(open_sessions(sc) == 0);  // 1 without the fix: the connection was kept for ever
+    }
+    SECTION("a finite idle period keeps it open, which is the contrast") {
+        app.http.max_idle_period = "constant (10)";
+        AppScenario sc(http_options(app, 5));
+        sc.run(101.0);
+        CHECK(sc.net().errors().empty());
+        REQUIRE(sc.values(sc.client.app, "Client Http.Downloaded Pages", 0).size() == 1);
+        CHECK(open_sessions(sc) == 1);
+    }
+}
