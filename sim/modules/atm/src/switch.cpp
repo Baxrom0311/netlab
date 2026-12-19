@@ -93,8 +93,21 @@ ArrivalResult AtmSwitch::arrive(PortId in_port, packet::Packet cell, SimTime now
     clr_.offered(e.category);
 
     // Policing comes before switching: a cell the contract does not allow never reaches a queue.
-    // Signalling, OAM and RM cells are exempt, the way the reference exempts them.
-    if (pt_is_user(h->pt)) {
+    //
+    // It applies ONLY on the forwarding path. Adapted from the reference
+    // (`ams_atm_trans_v3.pr.c:1087-1089`, finding A8): the whole UPC block there -- EPD/PPD
+    // discard, the per-category policer selection and the single `ams_atm_upc` call at `:1144` --
+    // sits behind one `else if` that requires the VP to be VP-switched or the VC's forward flag
+    // to be set, AND the payload type to be data. A cell whose connection terminates at this node
+    // falls to the final `else` of `ams_atm_trans_cell_forward` (`:516-529`), which hands it to
+    // the ATM Layer module with no conformance test at all. `ams_atm_upc` has exactly one
+    // caller, so there is no second place the reference could police it from.
+    //
+    // `!e.terminates()` is our analogue of that guard: our table holds one entry per
+    // cross-connect with `vp_switched` saying which level it switches at, so an entry that does
+    // not forward is precisely the reference's "neither VP-switched nor forward-flagged". The
+    // payload-type half is `pt_is_user`, which keeps signalling, OAM and RM cells exempt.
+    if (pt_is_user(h->pt) && !e.terminates()) {
         auto pit = policers_.find(e.conn_ref);
         if (pit != policers_.end() && pit->second.enabled()) {
             switch (pit->second.assess(now, h->clp)) {

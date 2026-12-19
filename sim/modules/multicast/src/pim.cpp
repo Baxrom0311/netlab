@@ -18,6 +18,18 @@ SimTime now_time() { return op_sim_time().value_or(SimTime{}); }
 double now_sec() { return op_sim_time_sec().value_or(0.0); }
 constexpr int kProcedureCode = -50;  // OPC_INT_UNDEF, the code a procedure interrupt carries
 
+// One row of the accumulated no-RP table: the node name in a 30-character column, two spaces,
+// then the group address. A name longer than 30 keeps its TAIL behind an ellipsis, which is what
+// `oms_string_shorten` does to a hierarchical name (`utilities/oms/oms_string_support.ex.c:102`),
+// and the column width is the reference's `%-30s  %-20s` (`ip/ip_notif_log_support.ex.c:5674`).
+std::string table_row(std::string_view node_name, std::string_view value) {
+    constexpr std::size_t kNameWidth = 30;
+    std::string name{node_name};
+    if (name.size() > kNameWidth) name = "..." + name.substr(name.size() - (kNameWidth - 3));
+    name.resize(kNameWidth, ' ');
+    return name + "  " + std::string(value);
+}
+
 Stathandle reg_local(std::string_view name) {
     return op_stat_reg(name, OPC_STAT_INDEX_NONE, OPC_STAT_LOCAL).value_or(Stathandle{});
 }
@@ -508,7 +520,20 @@ netaddr::Ipv4Address PimSm::rp_for(netaddr::Ipv4Address grp) {
 }
 
 void PimSm::log_rp_unknown(netaddr::Ipv4Address grp) {
-    node_->log.accumulate(LogKind::PimProtocolWarning, "no rendezvous point is known for group " + grp.to_string());
+    // Adapted from `ipnl_protwarn_mcast_rp_unknown_log_add` (`ip/ip_notif_log_support.ex.c:5639`)
+    // and `..._log_write` (`:5685`), which the PIM-SM `START` exit schedules for end of simulation
+    // (`ip/ip_pim_sm.pr.c:9205`). Three things there are not what a per-occurrence warning does:
+    //  * the handle is the **Configuration** one, `Model_Configuration_Error` (`:5721`, created at
+    //    `:5950`) -- this is a configuration mistake, not a protocol event;
+    //  * each (group, node) pair is recorded ONCE in a string-keyed table (`:5662`, `:5665-5677`)
+    //    and carries no occurrence count;
+    //  * end of simulation writes ONE entry holding the whole table, not one entry per pair.
+    // The row layout is the reference's `%-30s  %-20s` with the node name shortened to 30 from the
+    // right (`:5674`, `oms_string_support.ex.c:102-139`); the wording around it is our own.
+    // The table is still this node's: the reference's is image-wide, which is finding G3 and needs
+    // the log handles themselves to move out of `McastNode` before it can be matched.
+    node_->log.accumulate_row(LogKind::PimConfigError, std::string(log_text::kNoRpForGroup),
+                              table_row(node_->setup.node_name, grp.to_string()));
 }
 
 void PimSm::discard(packet::Packet& pk, DiscardReason reason) {

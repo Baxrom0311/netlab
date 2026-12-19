@@ -561,12 +561,41 @@ should not spend it again.
 ### A8 — we police a cell whose connection terminates at this node
 
 - **Module:** atm
-- **Status:** open, unverified
-- **Reference:** `ams_atm_trans_v3.pr.c:492`, `:1086-1090`
-- **Ours:** `sim/modules/atm/src/switch.cpp:95-129`
-- **What differs:** The reference runs UPC only on the forwarding path.
+- **Status:** closed 2026-12-19, VERIFIED
+- **Reference:** `ams_atm_trans_v3.pr.c:1087-1089` (the guard), `:1144` (the only call to the
+  conformance function), `:496-529` (the terminating branch of `ams_atm_trans_cell_forward`),
+  `:538` (the same guard reused for the throughput statistics);
+  `ams_atm_support_v3.ex.c:6589` (that function's definition)
+- **Ours:** `sim/modules/atm/src/switch.cpp:95-131`, the guard at `:110`;
+  `sim/modules/atm/include/netlab/atm/conntable.hpp:47`
+- **What differs:** The reference runs UPC only on the forwarding path. Re-read in full: the
+  data-cell state's whole UPC block -- EPD discard, PPD discard, the selection of the CBR / VBR /
+  ABR / UBR policer by service category and the single conformance call -- sits behind one
+  `else if` at `:1087-1089`, whose condition requires the VP descriptor's VP-switched flag or the
+  VC descriptor's forward flag to be set, **and** the payload type to pass the data mask
+  `AMSC_ATM_PAYLOAD_TYPE_DATA_MASK` (`ams_atm_interfaces_v3.h:84`). A cell that neither
+  VP-switches nor forwards falls past it, reaches `ams_atm_trans_cell_forward` and takes the
+  final `else` at `:516-529`, which sets the output stream to the ATM Layer module and sends with
+  no conformance test. `ams_atm_upc` has exactly **one** caller in the whole reference tree, so
+  there is no second place a terminating cell could be policed from. No `#if 0` anywhere in the
+  file; the only conditionals are `VOSD_NO_FIN`, `__cplusplus` and `OPD_ALLOW_ODB`.
 - **Observable:** Locally terminating traffic is subject to a GCRA that the reference never
   applies to it.
+- **Closed:** `AtmSwitch::arrive` now reads `if (pt_is_user(h->pt) && !e.terminates())`. Ours
+  already had the payload half of the reference's guard as `pt_is_user`; the forwarding half was
+  missing, and `e.terminates()` (`out_port == kNoPort`) is its analogue, because our table holds
+  one entry per cross-connect with `vp_switched` saying only which level it switches at. Two new
+  cases in `test_switching.cpp` carry the same CBR contract -- PCR 1000 cells/s, CDVT 1 ms,
+  twelve cells offered at 2000 cells/s -- over a terminating entry and a forwarding one, so they
+  differ in the presence of an output port and nothing else. **With the fix reverted** the
+  terminating case fails on seven assertions with exactly the forwarding case's numbers: the
+  fate string is `UUDUDUDUDUDU` instead of `UUUUUUUUUUUU`, `upc_discards` 5 instead of 0,
+  `cells_dropped` 5 instead of 0, the CBR discarded count 5 instead of 0, the CBR cell loss ratio
+  0.41666666666666669 instead of 0, and the connection's `cells_out` 7 instead of 12. The
+  forwarding case is unaffected either way, which is what shows the guard and not the fixture is
+  doing the discriminating. `atm.md` section 8.1 restated its published order of operations: it
+  said "police it if it is a user cell" without qualification, which was an accurate description
+  of the defect. `netlab_atm_tests` is 4884 assertions in 111 cases, up from 4863 in 109.
 
 ### A10 — a non-octet SDU is carried there and dropped as oversized here
 
@@ -1679,20 +1708,78 @@ should not spend it again.
 ### G4 — the no-RP-for-this-group warning goes to the wrong handle and has the wrong shape
 
 - **Module:** multicast
-- **Status:** open, unverified -- generalisation PLAUSIBLE
-- **Reference:** `ip/ip_notif_log_support.ex.c:5639-5681`, `:5685-5760`, `:5705-5706`, `:5787`
-- **Ours:** `sim/modules/multicast/src/pim.cpp:504-512`
-- **What differs:** The reference inserts into a network-wide string hash keyed on "group address,
-  node name", so each pair is recorded once with no count, and at end of simulation emits ONE
-  entry -- to the Configuration / `Model_Configuration_Error` handle -- holding a node/group table
-  capped at 250 pairs. Ours accumulates per node and emits one entry per node per group, with a
-  count, on the Protocol / `Model_Internals_Warning` handle; `LogKind::PimConfigError` already
-  exists in our enum.
-- **Observable:** Three routers each lacking an RP for one group: one configuration-error entry
-  listing three rows there, three internal-warning entries here. `spec-ip-multicast.md:3680`
-  records that the warning is accumulated and written at end of simulation, but not the handle or
-  the network-wide, deduplicated, 250-capped shape. The same mechanism serves three other
-  accumulated warnings that were not individually checked.
+- **Status:** closed 2026-12-19, VERIFIED on both sides. The handle, the de-duplication, the
+  one-entry-per-table shape and the 250-row cap now match; the remaining difference is that our
+  table is per node rather than image-wide, which is **G3** and cannot be fixed until the handles
+  themselves leave `McastNode`. **The generalisation in the old entry was wrong and is withdrawn**:
+  the other accumulated multicast warnings do NOT share this one's handle. Re-read 2026-12-19,
+  `ipnl_protwarn_mcast_endsim_log_write` writes four of them to three different handles --
+  "invalid RP configuration" to `Model_Configuration_Error` (`:5419`, `:5489`), "no RP for this
+  group" to `Model_Configuration_Error` (`:5721`), "no unicast route" to `Packet Drop` (`:5889`)
+  and "SPT set up" to `Results` (`:6109`); none of the four is on the Protocol handle
+  `Model_Internals_Warning`, which is where ours put two of them. What DOES generalise is the
+  mechanism: all four cap the printed rows at 250 (`:5403`, `:5473`, `:5705`, `:5872`, `:6092`),
+  and three of the four de-duplicate through a string hash -- "invalid RP configuration" is the
+  exception, accumulating into a plain `List` with no de-duplication (`:5330-5383`) and emitting
+  two entries rather than one. The two sibling handle mismatches this turned up are now **G6** and
+  **G7**. The table is in `spec-ip-multicast.md` section 13.2; the rows-sorted-not-hash-ordered
+  difference is deviation 26.4p.
+- **Reference:** `ip/ip_notif_log_support.ex.c:5639-5681`, `:5685-5773`, `:5705`, `:5721`,
+  `:5777-5796`, `:5950`; scheduled at `ip/ip_pim_sm.pr.c:9205`
+- **Ours:** `sim/modules/multicast/src/pim.cpp:522-536`; `sim/modules/multicast/src/node.cpp:50-52`, `:54-75`; `sim/modules/multicast/include/netlab/multicast/node.hpp:269-277`, `:288-296`
+- **What differs:** The reference inserts into a string hash keyed on "group address, node name",
+  so each pair is recorded once with no count, and at end of simulation emits ONE entry -- to the
+  Configuration / `Model_Configuration_Error` handle -- holding a node/group table capped at 250
+  pairs. Ours accumulated per node and emitted one entry per group, with a count, on the Protocol /
+  `Model_Internals_Warning` handle.
+- **Observable:** A router lacking an RP for three groups: one `Model_Configuration_Error` entry
+  holding three rows there and here (after the fix); before it, zero configuration-error entries
+  and three `Model_Internals_Warning` entries. Measured on the Debug ASan+UBSan build of
+  2026-12-19 by reverting only `log_rp_unknown`: `count(PimConfigError)` 0 against 1,
+  `count(PimProtocolWarning)` 3 against 0, `entries().size()` 3 against 1. Tests
+  "a join for a group with no RP is logged once and builds no state" and "every group without an
+  RP is one row of a single consolidated log entry" in
+  `sim/modules/multicast/tests/test_pim_state.cpp`.
+
+### G6 — the no-unicast-route warning goes to the Protocol handle; the reference's goes to Packet Drop
+
+- **Module:** multicast
+- **Status:** open, VERIFIED on the reference side (read 2026-12-19); the effect on our log is
+  read off our own code, not measured
+- **Reference:** `ip/ip_notif_log_support.ex.c:5800-5848`, `:5852-5930`, `:5889`, `:5965`
+- **Ours:** `sim/modules/multicast/src/pim.cpp:994`, `:1493`
+- **What differs:** `ipnl_protwarn_mcast_no_ucast_route_log_add` records each "destination
+  address, node name" pair once in a string hash and `..._log_write` emits ONE entry on
+  `ip_pim_sm_packet_drop_loghndl` -- Results / `Packet Drop`, created at `:5965` -- holding a
+  time/event/node/address table capped at 250 rows, each row stamped with `op_sim_time()` at the
+  moment the pair was first seen. Ours accumulates a sentence per destination on
+  `LogKind::PimProtocolWarning` (Protocol / `Model_Internals_Warning`) and emits one entry per
+  destination with an occurrence count, no timestamp column.
+- **Observable:** A router that cannot route to its RP and to one source: one `Packet Drop` entry
+  with two timestamped rows there, two `Model_Internals_Warning` entries here and nothing at all
+  on the `Packet Drop` handle. `McastLog::accumulate_row` (landed with G4) is the facility this
+  needs; what is missing is the kind, the per-row timestamp and the event column.
+
+### G7 — the invalid-RP-configuration warning is a configuration ERROR there and a warning here, and ours de-duplicates it
+
+- **Module:** multicast
+- **Status:** open, VERIFIED on the reference side (read 2026-12-19); the effect on our log is
+  read off our own code, not measured
+- **Reference:** `ip/ip_notif_log_support.ex.c:5330-5383`, `:5387-5533`, `:5419`, `:5489`,
+  `:5403`, `:5473`
+- **Ours:** `sim/modules/multicast/src/pim.cpp:227`, `:262`
+- **What differs:** `ipnl_protwarn_mcast_pim_invalid_rp_conf_log_add` splits its six reason codes
+  into two plain `List`s -- addresses at or below `IpC_Mcast_RP_Invalid_Bootstrap_Group_Addr`, ACLs
+  above it -- with **no** de-duplication, so one row is kept per occurrence, each row carrying the
+  node name shortened to 35, the numeric reason code and the offending value. End of simulation
+  emits TWO entries, both on `ip_pim_sm_config_error_loghndl` (Configuration /
+  `Model_Configuration_Error`), capped at 250 rows each. Ours accumulates one sentence per distinct
+  reason on `LogKind::PimConfigWarning` (Configuration / `Model_Configuration_Warning`), collapses
+  repeats into an occurrence count, and never names the row or the value that was rejected.
+- **Observable:** Two static RP rows with the same malformed address: two rows in one
+  configuration-ERROR entry there, one configuration-WARNING entry saying "(2 occurrences)" here.
+  This is the one accumulated multicast warning that is not hash-de-duplicated, so our generic
+  `accumulate` is wrong for it in the opposite direction from G4's.
 
 ### G5 — static Membership Groups when no Interface Information row matches the IGMP interface name
 

@@ -404,6 +404,46 @@ TEST_CASE("a join for a group with no RP is logged once and builds no state") {
     CHECK(p->sent_join_prunes().empty());
     CHECK(p->rp_table().scans() >= 1);
     CHECK_FALSE(p->rp_table().known(a4("226.1.1.1")));
-    // One consolidated log entry at end of simulation, however many lookups happened.
-    CHECK(net.data("R")->log.count_text("no rendezvous point") == 1);
+    // One consolidated log entry at end of simulation, however many lookups happened -- and it is
+    // a CONFIGURATION error, not a protocol warning (finding G4; `ip_notif_log_support.ex.c:5721`
+    // writes to the handle created at `:5950` as `Configuration`/`Model_Configuration_Error`).
+    const McastLog& log = net.data("R")->log;
+    CHECK(log.count_text("no rendezvous point") == 1);
+    CHECK(log.count(LogKind::PimConfigError) == 1);
+    CHECK(log.count(LogKind::PimProtocolWarning) == 0);
+    // The entry is a node/group table: the header, then one row per pair, with no occurrence
+    // count even though the group was looked up twice.
+    REQUIRE(log.entries().size() == 1);
+    const std::string& text = log.entries()[0].text;
+    CHECK(text == std::string(log_text::kNoRpForGroup) + "\nR" + std::string(29, ' ') + "  226.1.1.1");
+    CHECK(text.find("occurrence") == std::string::npos);
+}
+
+TEST_CASE("every group without an RP is one row of a single consolidated log entry") {
+    // Three groups outside the only static RP's group filter. The reference records each
+    // (group, node) pair once in a string-keyed table (`ip_notif_log_support.ex.c:5662-5677`) and
+    // writes ONE entry holding the whole table at end of simulation (`:5685-5760`).
+    McastSetup r = router_setup({{"10.0.0.1", 24}, {"10.0.1.1", 24}});
+    r.pim_sim_efficiency = false;
+    StaticRpRow row;
+    row.address = std::string(kRp);
+    row.filter.groups = {"225.1.0.0/16"};
+    r.pim.static_rp.push_back(row);
+    add_route(r, "10.0.9.0", 24, "10.0.0.2", 0);
+    Net net;
+    net.add_node("R", r);
+    PeerConfig c;
+    c.address = a4("10.0.1.2");
+    c.sends = {jp(10.0, "10.0.1.1", wc_join("226.1.1.3", kRp)), jp(11.0, "10.0.1.1", wc_join("226.1.1.1", kRp)),
+               jp(12.0, "10.0.1.1", wc_join("226.1.1.2", kRp)), jp(13.0, "10.0.1.1", wc_join("226.1.1.3", kRp))};
+    (void)net.add_peer("P", "R", 1, std::move(c));
+    net.run(20.0);
+    const McastLog& log = net.data("R")->log;
+    REQUIRE(log.count(LogKind::PimConfigError) == 1);
+    REQUIRE(log.entries().size() == 1);
+    // Three rows, sorted (the reference's own order is its hash table's; deviation 26.4p), and
+    // 226.1.1.3 appears once although it was joined twice.
+    const std::string pad(29, ' ');
+    CHECK(log.entries()[0].text == std::string(log_text::kNoRpForGroup) + "\nR" + pad + "  226.1.1.1\nR" + pad +
+                                       "  226.1.1.2\nR" + pad + "  226.1.1.3");
 }

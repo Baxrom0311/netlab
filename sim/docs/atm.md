@@ -404,8 +404,20 @@ is 428.905 µs, exactly 18 µs more, which is the delay once per hop and nothing
 
 `arrive` does, in order: bounds and format check; count received, 424 bits; resolve the
 connection (unknown or released → drop, no CLR change); count the cell as offered to its class;
-police it if it is a user cell; translate; and then either hand it up, if the connection
-terminates here, or enqueue it on the output port.
+police it if it is a user cell **and the connection forwards**; translate; and then either hand
+it up, if the connection terminates here, or enqueue it on the output port.
+
+**Policing is on the forwarding path only (finding A8, closed 2026-12-19).** The reference's
+transport process guards its whole UPC block — EPD/PPD discard, the choice of policer by service
+category, and its single call to the conformance function — behind one condition requiring the
+VP to be VP-switched or the VC's forward flag to be set, *and* the payload type to be data
+(`ams_atm_trans_v3.pr.c:1087-1089`, the call at `:1144`). A cell whose connection ends at this
+node takes the other branch of the forwarding helper (`:516-529`) and is handed to the ATM Layer
+module with no conformance test at all; the conformance function has exactly one caller, so
+there is nowhere else it could be policed from. Until this was fixed, the sentence above read
+"police it if it is a user cell" without qualification, and it was accurate: we assessed a
+terminating connection's cells against its contract and discarded or tagged them. The payload
+half of the reference's guard was already in place as `pt_is_user`; the forwarding half was not.
 
 ### 8.2 `atm_uni`
 
