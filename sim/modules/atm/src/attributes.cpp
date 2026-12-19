@@ -138,6 +138,11 @@ const std::vector<AttrDef>& switch_attribute_defs() {
         d.push_back(a_dbl(vc_lookup_delay, s.delays.vc_lookup.seconds(), "sec",
                           "the same for a cell switched on its virtual channel, which the "
                           "reference charges separately because it is the costlier lookup"));
+        d.push_back(a_dbl(switching_speed, kSwitchingSpeedUnspecified, "cells/sec",
+                          "how many cells the fabric can move per second. Every cell is held for "
+                          "the reciprocal of this, on top of its lookup delay. The declared "
+                          "default is -1, the reference's \"unspecified\", which means no fabric "
+                          "delay at all."));
         // The port block is the default for every port of this switch; a scenario that wants one
         // port configured differently from the rest still has to say so through `SwitchSetup`.
         push_queue_block(d, PortQueueConfig{});
@@ -174,6 +179,12 @@ void apply_switch_overrides(process::ObjId module, SwitchSetup& setup) {
     }
     if (auto v = changed_dbl(module, vc_lookup_delay, decl.delays.vc_lookup.seconds())) {
         setup.delays.vc_lookup = SimTime::from_seconds(*v);
+    }
+    // A7: the attribute is a rate and the state variable is a delay, so the conversion happens
+    // here, exactly where `ams_atm_sw_configure` does it. A speed at or below zero is the
+    // reference's unspecified and leaves the delay at zero rather than dividing by it.
+    if (auto v = changed_dbl(module, switching_speed, kSwitchingSpeedUnspecified)) {
+        setup.delays.fabric = *v > 0.0 ? SimTime::from_seconds(1.0 / *v) : SimTime{};
     }
     // The declared port block is the default for every port, so an attribute moved off its
     // default is applied to each of them; one left alone leaves every port's own setting intact.

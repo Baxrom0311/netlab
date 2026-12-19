@@ -102,7 +102,11 @@ TEST_CASE("VP-level switching rewrites only the VPI and passes every VCI inside 
     }
 }
 
-TEST_CASE("a VC entry wins over the VP entry on the same port and VPI") {
+TEST_CASE("A5 the VP entry wins over a VC entry on the same port and VPI") {
+    // Rewritten: this case asserted the opposite until 2026-12-20, which was finding A5. The
+    // reference forwards on the VP descriptor before it looks at the VC's forwarding flag
+    // (`ams_atm_trans_v3.pr.c:431` ahead of `:463`), so a VC cross-connect inside a switched VP
+    // is shadowed rather than honoured.
     SwFix f;
     AtmSwitch sw;
     const PortId p0 = sw.add_port(SwFix::port("P0"));
@@ -111,11 +115,54 @@ TEST_CASE("a VC entry wins over the VP entry on the same port and VPI") {
     ConnEntry vp = vc_entry(1, p0, 4, 0, p1, 11, 0);
     vp.vp_switched = true;
     REQUIRE(sw.add_connection(vp, SimTime{}));
-    // One channel of that path is pulled out and sent elsewhere.
+    // A VC entry that tries to pull one channel of that path out and send it elsewhere.
     REQUIRE(sw.add_connection(vc_entry(2, p0, 4, 50, p2, 12, 60), SimTime{}));
 
-    CHECK(sw.arrive(p0, f.cell(4, 50), SimTime{}).out_port == p2);
+    // Both channels follow the path, and the cell that the VC entry claims keeps its VCI because
+    // a VP cross-connect rewrites only the VPI.
+    auto r = sw.arrive(p0, f.cell(4, 50), SimTime{});
+    CHECK(r.out_port == p1);
+    CHECK(r.conn_ref == 1);
+    auto pk = sw.dequeue(p1, SimTime{});
+    REQUIRE(pk.has_value());
+    auto h = read_cell(*pk);
+    REQUIRE(h.has_value());
+    CHECK(h->vpi == 11);
+    CHECK(h->vci == 50);
     CHECK(sw.arrive(p0, f.cell(4, 51), SimTime{}).out_port == p1);
+}
+
+TEST_CASE("A5 the control channel is the one VC entry a switched VP does not shadow") {
+    // VPI 0 with VCI 5 or 6 is the reference's whole control plane, and it is recognised by hand
+    // before either descriptor is read (`include/ams_atm_interfaces_v3.h:71-73`), so a signalling
+    // channel can still be terminated on a port whose VP 0 is cross-connected.
+    SwFix f;
+    AtmSwitch sw;
+    const PortId p0 = sw.add_port(SwFix::port("P0"));
+    const PortId p1 = sw.add_port(SwFix::port("P1"));
+    const PortId p2 = sw.add_port(SwFix::port("P2"));
+    ConnEntry vp = vc_entry(1, p0, kVpiSignalling, 0, p1, 11, 0);
+    vp.vp_switched = true;
+    REQUIRE(sw.add_connection(vp, SimTime{}));
+    REQUIRE(sw.add_connection(vc_entry(2, p0, kVpiSignalling, kVciSignalling, p2, 0, kVciSignalling),
+                              SimTime{}, 1, true));
+    REQUIRE(sw.add_connection(vc_entry(3, p0, kVpiSignalling, kVciRouting, p2, 0, kVciRouting),
+                              SimTime{}, 1, true));
+
+    CHECK(sw.arrive(p0, f.cell(kVpiSignalling, kVciSignalling), SimTime{}).out_port == p2);
+    CHECK(sw.arrive(p0, f.cell(kVpiSignalling, kVciRouting), SimTime{}).out_port == p2);
+    // Every other VCI inside VP 0, reserved ones included, still follows the path.
+    CHECK(sw.arrive(p0, f.cell(kVpiSignalling, 4), SimTime{}).out_port == p1);
+    CHECK(sw.arrive(p0, f.cell(kVpiSignalling, 7), SimTime{}).out_port == p1);
+    CHECK(sw.arrive(p0, f.cell(kVpiSignalling, kVciIlmi), SimTime{}).out_port == p1);
+    CHECK(sw.arrive(p0, f.cell(kVpiSignalling, 100), SimTime{}).out_port == p1);
+    // And the exception is VPI 0 only: VCI 5 inside any other switched VP is shadowed.
+    ConnEntry vp2 = vc_entry(4, p0, 4, 0, p1, 12, 0);
+    vp2.vp_switched = true;
+    REQUIRE(sw.add_connection(vp2, SimTime{}));
+    REQUIRE(sw.add_connection(vc_entry(5, p0, 4, kVciSignalling, p2, 0, kVciSignalling), SimTime{}, 1,
+                              true));
+    CHECK(sw.arrive(p0, f.cell(4, kVciSignalling), SimTime{}).out_port == p1);
 }
 
 TEST_CASE("a multi-hop PVC carries a cell through three switches, translating at every hop") {
@@ -304,6 +351,47 @@ TEST_CASE("the lookup delay charged depends on whether the hop is VP- or VC-swit
     CHECK(sw.lookup_delay(p0, 4, 77) == SimTime::from_us(2));
     // A lookup that fails cost the VC lookup, because that is the lookup that was done.
     CHECK(sw.lookup_delay(p0, 9, 9) == SimTime::from_us(6));
+    // A7: with no switching speed configured there is no fabric delay, so the whole time a cell
+    // is held is its lookup delay and a default switch is unchanged.
+    CHECK(sw.switch_delay(p0, 1, 100) == SimTime::from_us(6));
+    CHECK(sw.switch_delay(p0, 4, 77) == SimTime::from_us(2));
+}
+
+TEST_CASE("A7 the fabric delay is charged to every cell on top of its lookup delay") {
+    AtmSwitch sw;
+    const PortId p0 = sw.add_port(SwFix::port("P0"));
+    const PortId p1 = sw.add_port(SwFix::port("P1"));
+    SwitchDelays d;
+    d.vc_lookup = SimTime::from_us(6);
+    d.vp_lookup = SimTime::from_us(2);
+    // 250 000 cells/sec, so 4 us a cell.
+    d.fabric = SimTime::from_seconds(1.0 / 250000.0);
+    sw.set_delays(d);
+    REQUIRE(sw.add_connection(vc_entry(1, p0, 1, 100, p1, 2, 200), SimTime{}));
+    ConnEntry vp = vc_entry(2, p0, 4, 0, p1, 5, 0);
+    vp.vp_switched = true;
+    REQUIRE(sw.add_connection(vp, SimTime{}));
+
+    // Compared in whole microseconds so that a failure names the two numbers.
+    auto us = [](SimTime t) { return t.seconds() * 1e6; };
+    CHECK(us(sw.switch_delay(p0, 1, 100)) == 10.0);  // 6 + 4
+    CHECK(us(sw.switch_delay(p0, 4, 77)) == 6.0);    // 2 + 4
+    CHECK(us(sw.switch_delay(p0, 9, 9)) == 10.0);    // the failed lookup, plus 4
+    // The lookup delays themselves are untouched: the fabric delay is a separate charge.
+    CHECK(sw.lookup_delay(p0, 1, 100) == SimTime::from_us(6));
+    CHECK(sw.lookup_delay(p0, 4, 77) == SimTime::from_us(2));
+
+    SECTION("a fabric delay with no lookup delay at all is still charged") {
+        AtmSwitch bare;
+        const PortId b0 = bare.add_port(SwFix::port("B0"));
+        const PortId b1 = bare.add_port(SwFix::port("B1"));
+        SwitchDelays only_fabric;
+        only_fabric.fabric = SimTime::from_us(4);
+        bare.set_delays(only_fabric);
+        REQUIRE(bare.add_connection(vc_entry(1, b0, 1, 100, b1, 2, 200), SimTime{}));
+        CHECK(bare.lookup_delay(b0, 1, 100) == SimTime{});
+        CHECK(bare.switch_delay(b0, 1, 100).seconds() * 1e6 == 4.0);
+    }
 }
 
 TEST_CASE("the cell transmission time comes from the port rate and the 53-octet cell") {

@@ -55,7 +55,12 @@ packet::Packet aal5_build_pdu(packet::PacketIdGenerator& ids, SimTime now,
                               const Aal5SendOptions& opt, Aal5Sizing* sizing_out) {
     if (!sdu.valid() || pdu_fmt == nullptr) return {};
     const std::uint64_t sdu_bits = sdu.size_bits();
-    if (sdu_bits % 8 != 0) return {};
+    // A10: the reference converts the SDU's bit size to octets with an integer division and
+    // carries on -- `ams_aal5_conn_v3.pr.c:195` is the only place the conversion happens and
+    // there is no test against the remainder anywhere in `ams_aal5_conn_cpcs_pdu_create`
+    // (:160-215). A bit length that is not a whole number of octets therefore loses its last
+    // partial octet and is carried; it is not a reason to refuse the SDU. The Length field, the
+    // padding and the cell count all follow from the truncated octet count.
     const std::uint64_t sdu_octets = sdu_bits / 8;
     if (sdu_octets > kAal5MaxSduOctets) return {};
 

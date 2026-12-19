@@ -41,8 +41,9 @@ struct Aal5SendOptions {
 
 // Builds the CPCS-PDU that carries `sdu`. The PDU's own size is the padded total, so its total
 // size is exactly `cells * 424` bits once it is split into cells, and the `length` field holds
-// the SDU's octet count. Returns an invalid packet when the SDU is larger than 65535 octets or
-// its size is not a whole number of octets.
+// the SDU's octet count. Returns an invalid packet only when the SDU is larger than 65535
+// octets: a bit length that is not a whole number of octets is truncated to octets and carried,
+// which is what the reference does (A10).
 packet::Packet aal5_build_pdu(packet::PacketIdGenerator& ids, SimTime now,
                               const std::shared_ptr<const packet::Format>& pdu_fmt, packet::Packet sdu,
                               const Aal5SendOptions& opt, Aal5Sizing* sizing_out = nullptr);

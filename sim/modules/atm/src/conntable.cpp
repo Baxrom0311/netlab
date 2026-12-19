@@ -29,9 +29,25 @@ bool ConnTable::add(ConnEntry e, bool allow_reserved_vci) {
     return true;
 }
 
+// A5: the reference reaches the VP descriptor first and forwards on it before it ever looks at
+// the VC's own forwarding flag -- `ams_atm_trans_cell_forward`
+// (`ams_atm_trans_v3.pr.c:393-500`) tests `vp_ptr->vp_switched` at `:431` and only reaches the
+// VC arm at `:463` when that is false. The reserved-VCI case our VC-first rule was written for is
+// handled there by a hard-coded test instead: `AMSC_CONTROL_CHANNEL_DATA`
+// (`include/ams_atm_interfaces_v3.h:71-73`) is VPI 0 with VCI 5 or 6, and the FSM diverts such a
+// cell to its control-cell state before the VP and VC descriptors are read at all.
 const ConnEntry* ConnTable::find(PortId port, std::uint32_t vpi, std::uint32_t vci) const {
+    const bool control_channel =
+        vpi == kVpiSignalling && (vci == kVciSignalling || vci == kVciRouting);
+    if (!control_channel) {
+        if (auto it = vp_.find(VpKey{port, vpi}); it != vp_.end()) return &entries_[it->second];
+    }
     if (auto it = vc_.find(VcKey{port, vpi, vci}); it != vc_.end()) return &entries_[it->second];
-    if (auto it = vp_.find(VpKey{port, vpi}); it != vp_.end()) return &entries_[it->second];
+    // A control cell with no VC entry of its own still belongs to whatever covers its path; the
+    // reference's control state falls back to the same descriptors.
+    if (control_channel) {
+        if (auto it = vp_.find(VpKey{port, vpi}); it != vp_.end()) return &entries_[it->second];
+    }
     return nullptr;
 }
 

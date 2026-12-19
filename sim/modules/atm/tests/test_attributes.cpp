@@ -131,6 +131,63 @@ TEST_CASE("a lookup delay set through the attribute interface charges the same a
                WithinAbs(want, 1e-12));
 }
 
+TEST_CASE("A7 a configured Switching Speed holds every cell for its reciprocal, at every hop") {
+    // The reference charges 1 / Switching Speed per cell on top of the lookup delay
+    // (`ams_atm_sw_v3.pr.c:1286-1310` reads the attribute, `:5877-5886` charges it), and its
+    // shipped value is AMSC_UNSPECIFIED, which that function turns into no delay at all. We had
+    // no such attribute: a default switch agreed and a configured one could not be expressed.
+    ScenarioConfig base;
+    base.horizon = 0.3;
+    base.switches = 3;
+    Flow f;
+    f.name = "l";
+    f.interarrival = 0.01;
+    f.sdu_bits = 320;  // one cell per SDU, so no cell waits behind its own PDU
+    f.stop = 0.2;
+    base.flows = {f};
+
+    ScenarioConfig via_struct = base;
+    via_struct.delays.fabric = SimTime::from_us(4);
+
+    ScenarioConfig via_attr = base;
+    // 250 000 cells/sec is 4 us a cell.
+    via_attr.switch_attrs = {{std::string(attr::switching_speed), process::AttrValue{250000.0}}};
+
+    const ScenarioResult none_r = run_scenario(base);
+    const ScenarioResult struct_r = run_scenario(via_struct);
+    const ScenarioResult attr_r = run_scenario(via_attr);
+    REQUIRE(none_r.errors == 0);
+    REQUIRE(struct_r.errors == 0);
+    REQUIRE(attr_r.errors == 0);
+    const std::vector<double> none_d = values(none_r.flows.front().cell_delays);
+    const std::vector<double> struct_d = values(struct_r.flows.front().cell_delays);
+    const std::vector<double> attr_d = values(attr_r.flows.front().cell_delays);
+    REQUIRE(none_d.size() > 10);
+    REQUIRE(struct_d.size() == none_d.size());
+    REQUIRE(attr_d.size() == none_d.size());
+    // The attribute and the C++ field end in the same `SwitchSetup`, so bit-identical.
+    CHECK(attr_d == struct_d);
+    // Three switches, 4 us each, charged to every cell whatever its lookup cost -- and the
+    // lookup delays are zero here, so the fabric delay is the whole of the difference.
+    CHECK_THAT(*std::min_element(attr_d.begin(), attr_d.end()) -
+                   *std::min_element(none_d.begin(), none_d.end()),
+               WithinAbs(3 * SimTime::from_us(4).seconds(), 1e-12));
+
+    SECTION("the declared default is the reference's unspecified and charges nothing") {
+        const std::vector<process::AttrDef>& sw = attr::switch_attribute_defs();
+        REQUIRE(find_attr(sw, attr::switching_speed) != nullptr);
+        CHECK(std::get<double>(find_attr(sw, attr::switching_speed)->default_value) ==
+              attr::kSwitchingSpeedUnspecified);
+        CHECK(SwitchSetup{}.delays.fabric == SimTime{});
+        ScenarioConfig unspecified = base;
+        unspecified.switch_attrs = {
+            {std::string(attr::switching_speed), process::AttrValue{attr::kSwitchingSpeedUnspecified}}};
+        const ScenarioResult r = run_scenario(unspecified);
+        REQUIRE(r.errors == 0);
+        CHECK(values(r.flows.front().cell_delays) == none_d);
+    }
+}
+
 TEST_CASE("an attribute left at its declared default leaves the C++ setup in charge") {
     // `SwitchOptions` configures a 6 us lookup; writing the attribute's own declared default of
     // zero over it must NOT undo that, which is the whole point of the override rule.

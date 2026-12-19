@@ -143,6 +143,23 @@ Each one is also listed in spec §20.7.
     the lists and the edge vector are untouched, the indexes are ordered `std::map`/`std::set`
     (never a hash, never iterated), and the LSA index validates every hit against the list, so
     it can only ever be slow, not wrong.
+18. **No type-4 LSA is originated into a plain Stub area** (finding O6). The reference
+    originates them there and lets only a Totally Stub area escape
+    (`ospf_rte_table_v2.ex.c:6003` is the Totally-Stub-only `continue`, and the ASBR-summary
+    branch at `:6183-6205` has no area-type test at all). RFC 2328 §12.4.3 forbids it, and §3.6
+    keeps AS-external-LSAs out of a stub area, so nothing inside one holds a type-5 LSA that a
+    type-4 could resolve: reproducing the reference would put an LSA in every stub router's
+    database and, through the inter-area pass, an `Asbr` row in its routing table that deviation 4
+    above guarantees no external route can read. The deviation is kept on that ground, not by
+    oversight.
+19. **The inter-area pass ignores a MaxAge summary LSA and one whose cost is LSInfinity**
+    (finding O7, refuted as written). The reference's own 16.2 pass
+    (`ospf_rte_table_v2.ex.c:1008-1757`) does not test either, but its 16.3 transit-area pass does
+    -- `:1840-1843` skips exactly those two over the same LSA lists -- and RFC 2328 §16.2 step 2
+    asks for both. Since §4 below records that the 16.3 pass is not implemented here, the test
+    lives in the only pass there is. The cost of matching the reference instead would be a route
+    served from a flushed summary until the purge runs, and, because `OSPFC_LS_INFINITY` is -1,
+    a route one unit cheaper than the ABR it goes through; neither was judged worth reproducing.
 
 ## 4. What is not implemented
 

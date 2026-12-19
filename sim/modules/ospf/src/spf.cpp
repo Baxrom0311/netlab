@@ -146,6 +146,44 @@ NextHopResult next_hop_of(OspfRouter& router, const AreaGraph& ag, std::size_t e
     // transit-area pass of RFC 2328 16.3 then gets a chance to repair the entry; that pass is
     // not implemented here (sim/docs/ospf.md section 4), so the entry is erased instead.
     if (intf == nullptr) return out;
+    // O5: a transit network is turned into router-to-router edges during the graph build, and for
+    // those the reference does NOT read the neighbour table -- it derives the hop from the
+    // database (`ospf_rte_table_v2.ex.c:789-880`, whose own comment calls the neighbour lookup
+    // "deprecated" because "on a transit network with NBMA configuration, it is not necessary for
+    // all routers to exchange hellos"). Four steps, each a refusal: the DR's own network LSA must
+    // exist, it must list both this vertex's router and the far router, and the far router's
+    // router-LSA must carry a transit link to that same DR, whose Link Data is the next hop.
+    if (link.link_type == RouterLinkType::TransitNet) {
+        const Ipv4Address dr_intf_address = link.link_id;
+        // Step 1 and 2: the network LSA the DR issued for this transit network.
+        auto net_v = ag.g.find_vertex(VertexKey{NodeType::TransitNet, dr_intf_address});
+        if (!net_v) return out;
+        const Graph::Vertex& nv = ag.g.vertex(*net_v);
+        if (nv.client < 0 || static_cast<std::size_t>(nv.client) >= ag.vertex_lsa.size()) return out;
+        const LsaRef net_lsa = ag.vertex_lsa[static_cast<std::size_t>(nv.client)];
+        if (!net_lsa) return out;
+        // Step 3: both ends must be attached to that network as the DR sees it.
+        const Graph::Vertex& near = ag.g.vertex(e.from);
+        bool found_self = false, found_next_hop = false;
+        for (const Ipv4Address& attached : net_lsa->network.router_list) {
+            if (attached == near.key.link_state_id) found_self = true;
+            if (attached == far.key.link_state_id) found_next_hop = true;
+        }
+        if (!found_self || !found_next_hop) return out;
+        // Step 4: the far router's own transit link to that DR carries the address to send to.
+        if (far.client < 0 || static_cast<std::size_t>(far.client) >= ag.vertex_lsa.size()) return out;
+        const LsaRef far_lsa = ag.vertex_lsa[static_cast<std::size_t>(far.client)];
+        if (!far_lsa) return out;
+        for (const RouterLink& fl : far_lsa->router.links) {
+            if (fl.link_type != RouterLinkType::TransitNet) continue;
+            if (!(fl.link_id == dr_intf_address)) continue;
+            out.next_hop = fl.link_data;
+            out.out_iface = intf->interface_num;
+            out.valid = true;
+            return out;
+        }
+        return out;
+    }
     const OspfNeighbor* nbr = intf->find_neighbor_by_router_id(far.key.link_state_id);
     if (nbr == nullptr) return out;
     out.next_hop = nbr->ip_address;
@@ -325,13 +363,27 @@ void inter_area_rtes_add(OspfRouter& router, LsaType summary_type) {
             have != nullptr && have->path_type == PathType::IntraArea) {
             continue;
         }
-        RteEntry& entry = entry_add(router.table, prefix, dest_type);
-        if (entry.path_type == PathType::InterArea && entry.cost <= cost && !entry.path_list.empty()) continue;
-        entry.area_id = src->area_id;
-        entry.path_type = PathType::InterArea;
-        entry.cost = cost;
-        entry.adv_router = lsa->header.router_id;
-        entry.path_list.clear();
+        // O2: the reference skips the LSA only when it is strictly more expensive than the entry
+        // it already has (`ospf_rte_table_v2.ex.c:1461`); at equal cost it falls through to
+        // `ospf_rte_paths_incremental_add` (`:4184`), whose equal-cost arm (`:4435-4502`) keeps
+        // the paths already there and appends every next hop the second border router offers
+        // that is not among them. Dropping the second LSA on `<=` threw away inter-area ECMP and
+        // left which of two ABRs survived to the order of the summary list.
+        bool created = false;
+        RteEntry& entry = entry_add(router.table, prefix, dest_type, &created);
+        const bool fresh = created || entry.path_type != PathType::InterArea || entry.path_list.empty();
+        if (!fresh && cost > entry.cost) continue;
+        if (fresh || cost < entry.cost) {
+            entry.area_id = src->area_id;
+            entry.path_type = PathType::InterArea;
+            entry.cost = cost;
+            entry.adv_router = lsa->header.router_id;
+            entry.path_list.clear();
+        }
+        // `path_insert` keys on (next hop, outgoing interface), which is the relaxed comparison
+        // the reference uses for the forwarding table (`ospf_path_compare_proc`), so two ABRs
+        // reached through the same next hop still contribute one entry and no duplicate row
+        // reaches IP.
         for (const RtePath& p : base_paths) path_insert(entry, p);
     }
 }
