@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 141
+    open findings: 140
 
 ## Settled by a reading, and NOT a finding
 
@@ -837,12 +837,17 @@ should not spend it again.
 ### W4 — the RTS reserves the next fragment as well, which the reference never does
 
 - **Module:** wireless
-- **Status:** open, unverified
-- **Reference:** `wlan_mac.pr.m` extracted x3065-3066
+- **Status:** closed 2026-12-20, VERIFIED. Falsified by `W4: an RTS reserves one fragment and its
+  answer, never the fragment after it`: with the old formula restored the RTS of a four-fragment
+  MSDU carried 1 759 090 910 ps against the reference's 1 036 545 455 ps, 722 545 455 ps too much
+- **Reference:** `wlan_mac.pr.m` extracted x3065-3066 (lines 3285-3286 of
+  `strings -n 1 wlan_mac.pr.m`)
 - **Ours:** `sim/modules/wireless/src/mac.cpp:1327-1331`, called at `:963`
 - **What differs:** The reference's RTS duration is exactly `T_CTS + T_ACK + T_data(first
   fragment) + 3*SIFS`, whatever the fragment count. Ours calls `data_duration(more_frag, ...)`,
-  which adds another SIFS, the next fragment and another ACK.
+  which adds another SIFS, the next fragment and another ACK. CORRECTED while closing: it adds
+  TWO further SIFS, not one -- `data_duration` contributes `SIFS + T_next + SIFS + T_ACK` on top
+  of the term the reference has.
 - **Observable:** At a 1024-octet threshold and 11 Mbit/s our RTS reserves about 1281 us more, so
   every station hearing it sets its NAV 1.28 ms further out. The determinism suite's RTS/CTS-with-
   fragmentation scenario exercises exactly this.

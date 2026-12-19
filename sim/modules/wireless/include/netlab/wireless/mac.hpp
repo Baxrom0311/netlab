@@ -91,6 +91,9 @@ public:
     std::uint64_t nav_updates_from_others() const { return nav_updates_; }
     // The reservation the last CTS this station sent carried.
     SimTime last_cts_duration() const { return cts_duration_; }
+    // The reservation the last RTS this station sent carried, before the duration field's
+    // rounding to whole microseconds.
+    SimTime last_rts_duration() const { return rts_duration_; }
     std::uint64_t backoff_arms() const { return backoff_arms_; }
     // MSDUs this station took off the air and put back on it for another member of its BSS.
     std::uint64_t relayed() const { return relayed_; }
@@ -179,8 +182,7 @@ private:
     SimTime ack_timeout() const;
     SimTime cts_timeout() const;
     SimTime data_duration(bool more_frag, std::uint64_t next_frag_mac_bits) const;
-    SimTime rts_duration(std::uint64_t data_mac_bits, bool more_frag,
-                         std::uint64_t next_frag_mac_bits) const;
+    SimTime rts_duration(std::uint64_t data_mac_bits) const;
     bool medium_idle_now() const;
     SimTime deference_target() const;
     void write_load(std::uint64_t bits);
@@ -285,6 +287,7 @@ private:
     std::uint64_t backoff_freezes_ = 0;
     std::uint64_t backoff_completions_ = 0;
     SimTime cts_duration_{};                // the reservation a CTS we owe must carry
+    SimTime rts_duration_{};                // the reservation the last RTS carried (finding W4)
     // Per-source reassembly. A buffer belongs to exactly one MSDU: it is thrown away when a
     // fragment number 0 arrives (a new MSDU has started, so whatever is held can never be
     // completed), when the sequence number changes, and when it has been held longer than

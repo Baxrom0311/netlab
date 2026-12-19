@@ -104,6 +104,61 @@ TEST_CASE("W14 refuted: the first frame of a run waits a DIFS on the NAV, not on
     CHECK(air.front().first.ps() == 50'000'000);
 }
 
+// ---- W4: what an RTS reserves -----------------------------------------------------------------
+
+TEST_CASE("W4: an RTS reserves one fragment and its answer, never the fragment after it",
+          "[wireless][findings][W4]") {
+    // The reference builds the RTS duration from exactly four terms - a CTS, an ACK, the data
+    // frame about to be sent, and three SIFS - whatever the fragment count (wlan_mac.pr.m, the two
+    // lines that build the RTS duration). The fragment AFTER this one is covered by the data
+    // frame's own duration field and by the ACK's, not by the RTS's. Ours reached for
+    // `data_duration(more_frag, ...)`, which added a further SIFS, the next fragment's air time,
+    // another SIFS and another ACK.
+    //
+    // A 1023-octet MSDU with a 256-octet fragmentation threshold is four fragments of 2048, 2048,
+    // 2048 and 2040 bits. The first fragment's MAC frame is 224 + 2048 = 2272 bits, 206.545 us at
+    // 11 Mbit/s behind a 192 us preamble. A CTS and an ACK are both 112 bits at the 1 Mbit/s
+    // minimum mandatory rate behind the same preamble: 304 us each. Three SIFS are 30 us.
+    // 2272 / 11e6 s is 206.545454... us, which the transmission-delay helper rounds to the
+    // nearest picosecond: 206 545 455 ps.
+    const std::int64_t t_first_fragment = 192'000'000 + 206'545'455;
+    const std::int64_t t_control = 192'000'000 + 112'000'000;
+    CHECK(t_first_fragment == 398'545'455);
+    CHECK(t_control == 304'000'000);
+    const std::int64_t expected = 30'000'000 + t_control + t_control + t_first_fragment;
+    CHECK(expected == 1'036'545'455);
+
+    Scenario s;
+    StationOptions o = station(0.0, 1, 2);
+    o.frag_threshold_octets = 256;        // four fragments
+    o.rts_threshold_octets = 100;         // every MSDU is RTS-protected
+    o.interarrival = "constant (0.02)";
+    auto a = s.b().add_station("a", o);
+    (void)s.b().add_station("b", silent(5.0, 2, 1));
+    // A third station in earshot of both, sending nothing: all it does is hear the RTS and set
+    // its NAV from it, which is the behaviour the reservation length actually governs.
+    auto c = s.b().add_station("c", silent(10.0, 3, 1));
+    REQUIRE(s.n().run_until(SimTime::from_seconds(0.5)).has_value());
+
+    WlanMac* ma = s.mac_of(a);
+    WlanMac* mc = s.mac_of(c);
+    REQUIRE(ma != nullptr);
+    REQUIRE(mc != nullptr);
+    REQUIRE(ma->rts_sent() > 10);
+
+    // The reservation itself, to the picosecond. Before the fix this read 1 759 090 910 ps: a
+    // further SIFS (10 us), the next fragment (398.545 us), another SIFS and another ACK
+    // (304 us) - 722.545 us too much, so every station in earshot stayed silent that much longer
+    // after every RTS of a fragmented MSDU.
+    CHECK(ma->last_rts_duration().ps() == expected);
+    CHECK(ma->last_rts_duration().ps() != 1'759'090'910);
+
+    // And the third station really is being silenced by it: it hears the RTS, which is addressed
+    // to somebody else, and advances its NAV on every one.
+    CHECK(mc->nav_updates_from_others() > 10);
+    CHECK(mc->frames_sent() == 0);
+}
+
 // ---- W11: what the higher layer may offer -----------------------------------------------------
 
 TEST_CASE("W11: an oversized or zero-length MSDU is refused and counted as a buffer overflow",

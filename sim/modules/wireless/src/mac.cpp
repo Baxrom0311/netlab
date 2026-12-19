@@ -1028,7 +1028,8 @@ void WlanMac::transmit_enter() {
     // MSDU is never protected because there is nobody to send the CTS.
     const bool want_rts = rts_required_ && !cts_received_;
     if (want_rts && !rts_in_flight_) {
-        const SimTime dur = rts_duration(mac_bits, more_frag, next_bits);
+        const SimTime dur = rts_duration(mac_bits);
+        rts_duration_ = dur;
         packet::Packet pk = build_control_frame(FrameType::Rts, current_->dest, dur);
         rts_in_flight_ = true;
         expected_ = FrameType::Cts;
@@ -1392,10 +1393,17 @@ SimTime WlanMac::data_duration(bool more_frag, std::uint64_t next_frag_mac_bits)
     return d;
 }
 
-SimTime WlanMac::rts_duration(std::uint64_t data_mac_bits, bool more_frag,
-                              std::uint64_t next_frag_mac_bits) const {
+// MEASURED (finding W4): the reference reserves exactly one data frame and its answer, whatever
+// the fragment count - CTS + ACK + this fragment + three SIFS, and nothing for the fragment after
+// it (`wlan_mac.pr.m`, the two lines that build the RTS duration, extracted 3285-3286 of
+// `strings -n 1`). The next fragment is covered by the DATA frame's own duration field and by the
+// ACK's, not by the RTS's. Ours called `data_duration(more_frag, ...)`, which added a further
+// SIFS, the next fragment's air time, another SIFS and another ACK, so every station hearing the
+// RTS of a fragmented MSDU stayed silent about a millisecond too long.
+SimTime WlanMac::rts_duration(std::uint64_t data_mac_bits) const {
     return phy_.sifs + air_time(phy_, kCtsBits, control_rate_, true) + phy_.sifs +
-           air_time(phy_, data_mac_bits, data_rate_, false) + data_duration(more_frag, next_frag_mac_bits);
+           air_time(phy_, data_mac_bits, data_rate_, false) + phy_.sifs +
+           air_time(phy_, kAckBits, control_rate_, true);
 }
 
 // ---- conditions ------------------------------------------------------------------------------
