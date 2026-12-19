@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 136
+    open findings: 135
 
 ## Settled by a reading, and NOT a finding
 
@@ -296,12 +296,24 @@ should not spend it again.
 ### I7 — RED's idle decay is measured per queue, not per interface
 
 - **Module:** ip
-- **Status:** open, unverified
-- **Reference:** `oms_qm.ex.c:2754`, `:3334`, `:3858`
-- **Ours:** `sim/modules/ip/src/qos.cpp:245`, `:537`
-- **What differs:** The reference measures time since the whole interface last went idle.
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `oms_qm.ex.c:2749-2756` (the decay), `:3333-3334` (the only writer of
+  `start_idle_time`), `:3858-3860` (which calls it for every queue of the pool),
+  `:1211-1227` (the dequeue path reaches that only once every queue is empty and the processor is
+  marked idle), `include/oms_qm.h:526-530`
+- **Ours:** `sim/modules/ip/src/qos.cpp:296`, `:587`, `:621`
+- **What differs:** The reference measures time since the whole interface last went idle. The
+  stamp is a per-queue field (`oms_qm.h:529`, inside the "Per-Q run-time vars for RED" struct),
+  but the only site that writes it is `oms_qm_red_variables_update`, reached solely through
+  `oms_qm_initialize_all_pools`, which loops over every queue of the pool with one
+  `current_time` -- so draining one queue while the interface keeps serving another leaves that
+  queue's stamp alone. Ours re-stamped the queue inside `dequeue()` the moment it emptied.
 - **Observable:** Our average has decayed less, so we drop more. Identical for single-queue FIFO,
-  which is why the unit tests pass.
+  which is why the unit tests pass. Measured: a queue whose average stands at 4.03125 when it
+  drains at t = 1 ms, re-entered at t = 3 ms while the interface never went idle, decays to
+  **0.50390625** (three whole 1 ms steps from t = 0) where ours gave **1.0078125** (two steps from
+  the drain). With thresholds 0.75/8.0 and denominator 1 that is the difference between an
+  arrival no draw can select and one a draw of 0.03 drops.
 
 ### I8 — RED with no configured rows never drops
 
