@@ -3611,3 +3611,66 @@ should not spend it again.
   `f.ip_updates.empty()` for the no-incumbent branch, again for the same-source branch, and at
   `f.ip_updates.size() == 1` with 3 for the displacement branch.
 
+### B5 — a `network` incumbent refuses a redistributed route outright; the reference compares them
+
+- **Module:** bgp
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `include/bgp.h:81-82` (the two sentinels: `BGPC_NETWORK_REACHABILITY_PEER_ID` −1,
+  `BGPC_REDIST_ROUTE_PEER_ID` −2), `bgp.pr.c:4112` (the test, an EQUALITY of the two peer ids),
+  `:3881-3883` (the new route on this path always carries −2), `:4130-4139` (the else the test
+  falls into, and the comparator call), `:4140-4171` (what a verdict of 2 does), `:4163` (the bare
+  IP delete it issues), `bgp_support.ex.c:1576-1682` (the comparator's steps 0-6),
+  `bgp.pr.c:3442` (`Ip_Rte_Policy_Apply` on the redistribution path, with the new BGP route entry
+  as the object it edits), `:1229-1246` (the `network` entry: ORIGIN Igp, admin 0, MED from the IP
+  route's least cost), `:3871` (the non-VRF redistributed entry: ORIGIN Incomplete)
+- **Ours:** `sim/modules/bgp/src/speaker_core.cpp:369-373` (before the fix)
+- **What differs:** Ours returned false the moment the Loc-RIB held an entry with peer id −1,
+  before any comparison. The reference's test at `:4112` is an equality, not a check for a
+  `network` incumbent: −1 against −2 fails it, so the handler falls into the else at `:4130` and
+  runs `bgp_support_best_rte_find` at `:4138`. **The flagged reading's line number was off by one
+  step** — `:4129` is the closing brace of the replace branch, the else is at `:4130` and the
+  comparator call at `:4138` — but its substance is right. The two readings agree on the ordinary
+  input, which is why this went unnoticed: with no route map the redistributed route loses the
+  comparison anyway, at step 5, because `network` carries ORIGIN Igp and a non-VRF redistributed
+  route ORIGIN Incomplete, and steps 0-4 all tie (both get weight 32768 and degree of preference
+  100 from `bgp_support_rte_entry_create`, both get LOCAL_PREF 100 — `BGPC_IGP_LOCAL_PREF` and
+  `BGPC_DEFAULT_LOCAL_PREF` are both 100 — both have NEXT_HOP 0.0.0.0, and both have AS path
+  length 0). They part company once the redistribution route map has run, which `:3442` has done
+  before the comparison: a map that sets WEIGHT, LOCAL_PREF or ORIGIN moves the contest to step 0,
+  2 or 6, where the redistributed route can win. The reference's own remark at `:1250-1254` —
+  that network routes may safely overwrite redistributed ones — is explicitly conditioned on route
+  maps not being supported, and on this path they are.
+- **Reachable:** yes, and by ordinary configuration, not a corner. A `network` statement for a
+  prefix plus `redistribute <igp> route-map <m>` with `set local-preference`, `set weight` or
+  `set origin igp` in `m`, where the redistribution arrives after the BGP start time so it takes
+  the running-state half of the handler. Pre-start redistribution is a different branch and is not
+  affected: it is drained at `:5885-5897` before `bgp_external_networks_read` at `:5906`, so there
+  a `network` statement really does overwrite a parked redistributed route, with no comparison.
+- **Observable:** a redistributed route that should have displaced the `network` route was
+  discarded: the prefix stayed advertised with ORIGIN Igp and the `network` route's MED and
+  LOCAL_PREF instead of the redistributed route's, the operator's `set` clauses had no effect for
+  that prefix, and nothing went onto the new-route list, so no peer was told.
+- **Closed:** the refusal is deleted and the path falls through to `route_select`, which already
+  held the reference's selection logic: the same-peer short-circuit covers the −2-against-−2 case
+  (`:4112` holding) and the comparator covers the rest, with the incumbent as the first argument so
+  a tie keeps it. The IP half needed no change — the existing guard, "the incumbent is not itself a
+  redistributed route", already matches `:4163`, which the reference issues for any
+  non-redistributed incumbent, a `network` one included. For a displaced `network` entry (admin 0)
+  that delete is a no-op at the FIB, because a `network` route never entered IP, and the admin
+  distance still selects the eBGP protocol id. No change to `route_select`, the comparator, or the
+  withdrawal half.
+- **Tests:** `test_speaker.cpp`, "14.2.3 a redistributed route beats a `network` incumbent when its
+  route map says so", five sections: a permit-only map still loses at step 5; `set local-preference
+  200` wins at step 2 and is checked all the way through to the propagated route and the one IP
+  delete keyed by the displaced −1 entry; `set weight 40000` wins at step 0; `set origin igp` ties
+  step 5 and wins on MED; and a redistributed incumbent is still replaced with no comparator call
+  and no IP write. The pre-existing case, "20.9 tests 58, 59", **asserted the refusal and is
+  rewritten rather than edited**, the sixth such rewrite in this register: its assertions are
+  unchanged and still pass, because on that input the comparator reaches the same verdict, but the
+  mechanism it documented was wrong, and it now also asserts `decision_calls == 1` to pin that the
+  comparator was consulted at all. With only the production refusal restored, both cases fail: 14
+  assertions across 2 cases, at `decision_calls == 1` with 0 in each of the two no-change sections,
+  then `ext_rte_ind_handle` returning false where true is expected, `local_adv_receive_peer_id`
+  −1 where −2 is expected, `local_pref` 100 against 200, `admin` 0 against 200,
+  `new_rte_list.size()` 0 against 1, `weight` 32768 against 40000, and `multi_exit_disc` 25
+  against 4. `netlab_bgp_tests` is 22101 assertions in 194 cases, from 22059 in 193.

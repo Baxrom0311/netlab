@@ -266,13 +266,22 @@ TEST_CASE("20.9 tests 58, 59 network beats redistribution, and the redistributed
     cfg.families.push_back(af);
     CHECK(external_networks_read(f.local, cfg) == 1);
 
-    // Test 58: the same prefix offered by redistribution is refused.
+    // Test 58: the same prefix offered by redistribution is refused. REWRITTEN for B5, with the
+    // reasoning stated: the assertions are unchanged and still hold, but the MECHANISM this case
+    // used to document was wrong. It is not that a `network` incumbent is refused outright --
+    // bgp.pr.c:4112 compares the two peer ids for EQUALITY, -1 against -2 fails, and the handler
+    // runs the comparator at :4138. The redistributed route loses that comparison here because
+    // decision step 5 prefers the `network` route's ORIGIN Igp over its own Incomplete. The two
+    // readings agree on this input and part company as soon as a route map is involved, which is
+    // the case below.
     RedistRoute r;
     r.prefix = mp("192.168.0.0/16");
     r.metric = 4;
     CHECK_FALSE(ext_rte_ind_handle(f.local, r));
     REQUIRE(f.local.loc_rib.size() == 1);
     CHECK(f.local.loc_rib.at(0)->local_adv_receive_peer_id == -1);
+    // ... and it lost at step 5, not to a blanket refusal: the comparator was actually consulted.
+    CHECK(f.local.decision_calls == 1);
 
     // Test 59: a non-VRF redistributed route has ORIGIN Incomplete, peer id -2 and the iBGP
     // administrative distance.
@@ -311,6 +320,138 @@ TEST_CASE("20.9 tests 58, 59 network beats redistribution, and the redistributed
     net_gone.action = RedistAction::Withdraw;
     CHECK_FALSE(ext_rte_ind_handle(f.local, net_gone));
     CHECK(f.local.loc_rib.find(mp("192.168.0.0/16")) != nullptr);
+}
+
+// Register B5. A `network` incumbent carries peer id -1 and a redistributed route -2, so the
+// reference's equality test at bgp.pr.c:4112 FAILS and the handler falls into the else at :4130,
+// which runs the comparator at :4138 -- it does not refuse the redistributed route. The
+// redistribution route map has already run by then (`Ip_Rte_Policy_Apply` at bgp.pr.c:3442, with
+// the new BGP route entry as the object it edits), so a map that raises WEIGHT, LOCAL_PREF or
+// ORIGIN lifts the redistributed route above the step at which it would otherwise lose.
+TEST_CASE("14.2.3 a redistributed route beats a `network` incumbent when its route map says so") {
+    const auto one_term_map = [](SpeakerFixture& f, const std::string& label,
+                                 std::vector<rtesupport::SetInfo> sets) {
+        rtesupport::RouteMapEntry e;
+        e.label = label;
+        rtesupport::RouteMapTerm t;
+        t.term_name = "1";
+        t.match_info.push_back(rtesupport::MatchInfo{rtesupport::MatchProperty::None,
+                                                     rtesupport::MatchCondition::Equals, 0, "", {}, {}});
+        t.set_info = std::move(sets);
+        t.action = rtesupport::TermAction::Permit;
+        e.term_array.push_back(std::move(t));
+        f.engine.maps().add(std::move(e));
+    };
+    const auto with_network = [](SpeakerFixture& f) {
+        BgpConfig cfg;
+        AddrFamilyConfig af;
+        af.family = AddrFamily::Ipv4;
+        af.network_statements.push_back(NetworkStatement{a4("192.168.0.0"), 16});
+        cfg.families.push_back(af);
+        REQUIRE(external_networks_read(f.local, cfg) == 1);
+        REQUIRE(f.local.loc_rib.at(0)->local_adv_receive_peer_id == -1);
+    };
+
+    SECTION("a permit-only map changes nothing, so step 5 still keeps the `network` route") {
+        SpeakerFixture f(65001, "1.1.1.1");
+        with_network(f);
+        one_term_map(f, "plain", {});
+        RedistRoute r;
+        r.prefix = mp("192.168.0.0/16");
+        r.metric = 4;
+        r.route_map = "plain";
+        CHECK_FALSE(ext_rte_ind_handle(f.local, r));
+        CHECK(f.local.loc_rib.at(0)->local_adv_receive_peer_id == -1);
+        CHECK(f.local.decision_calls == 1);
+        CHECK(f.local.new_rte_list.empty());
+        CHECK(f.ip_updates.empty());
+    }
+
+    SECTION("`set local-preference 200` wins at step 2, before ORIGIN is ever read") {
+        SpeakerFixture f(65001, "1.1.1.1");
+        with_network(f);
+        one_term_map(f, "boost",
+                     {rtesupport::SetInfo{rtesupport::SetAttr::LocalPreference,
+                                          rtesupport::SetOper::SetAs, 200, "", {}, {}}});
+        RedistRoute r;
+        r.prefix = mp("192.168.0.0/16");
+        r.metric = 4;
+        r.route_map = "boost";
+        CHECK(ext_rte_ind_handle(f.local, r));
+        // The Loc-RIB row is now the redistributed route, in the incumbent's place.
+        REQUIRE(f.local.loc_rib.size() == 1);
+        const RteEntryPtr e = f.local.loc_rib.at(0);
+        CHECK(e->local_adv_receive_peer_id == -2);
+        CHECK(e->attrs().local_pref == 200);
+        CHECK(e->attrs().origin == PathOrigin::Incomplete);
+        CHECK(e->admin == 200);
+        // It is propagated onward (bgp.pr.c:4171).
+        REQUIRE(f.local.new_rte_list.size() == 1);
+        CHECK(f.local.new_rte_list.at(0)->local_adv_receive_peer_id == -2);
+        // And the bare IP delete of bgp.pr.c:4163 fires, keyed by the DISPLACED route: the
+        // reference issues it for any non-redistributed incumbent, a `network` one included.
+        REQUIRE(f.ip_updates.size() == 1);
+        CHECK(f.ip_updates.at(0).del);
+        CHECK_FALSE(f.ip_updates.at(0).add);
+        REQUIRE(f.ip_updates.at(0).old_rte != nullptr);
+        CHECK(f.ip_updates.at(0).old_rte->local_adv_receive_peer_id == -1);
+        CHECK(f.ip_updates.at(0).old_rte->admin == 0);
+    }
+
+    SECTION("`set weight 40000` wins at step 0") {
+        SpeakerFixture f(65001, "1.1.1.1");
+        with_network(f);
+        one_term_map(f, "heavy",
+                     {rtesupport::SetInfo{rtesupport::SetAttr::Weight, rtesupport::SetOper::SetAs,
+                                          40000, "", {}, {}}});
+        RedistRoute r;
+        r.prefix = mp("192.168.0.0/16");
+        r.metric = 4;
+        r.route_map = "heavy";
+        CHECK(ext_rte_ind_handle(f.local, r));
+        REQUIRE(f.local.loc_rib.size() == 1);
+        CHECK(f.local.loc_rib.at(0)->local_adv_receive_peer_id == -2);
+        CHECK(f.local.loc_rib.at(0)->weight == 40000);
+    }
+
+    SECTION("`set origin igp` ties step 5 and then wins on MED") {
+        // The `network` route's MED is the IGP metric of the matching IP route (14.1), so give it
+        // one worse than the redistributed route's metric of 4.
+        SpeakerFixture f(65001, "1.1.1.1");
+        f.igp.add("192.168.0.0/16", 25);
+        f.refresh_igp();
+        with_network(f);
+        REQUIRE(f.local.loc_rib.at(0)->attrs().multi_exit_disc == 25);
+        one_term_map(f, "igp",
+                     {rtesupport::SetInfo{rtesupport::SetAttr::Origin, rtesupport::SetOper::SetAs,
+                                          static_cast<std::int64_t>(PathOrigin::Igp), "", {}, {}}});
+        RedistRoute r;
+        r.prefix = mp("192.168.0.0/16");
+        r.metric = 4;
+        r.route_map = "igp";
+        CHECK(ext_rte_ind_handle(f.local, r));
+        REQUIRE(f.local.loc_rib.size() == 1);
+        CHECK(f.local.loc_rib.at(0)->local_adv_receive_peer_id == -2);
+        CHECK(f.local.loc_rib.at(0)->attrs().multi_exit_disc == 4);
+    }
+
+    SECTION("a redistributed incumbent is still replaced without any comparison (9.10)") {
+        // The equality at bgp.pr.c:4112 holds for -2 against -2, so this branch is unchanged: no
+        // comparator call, and no IP write (bgp.pr.c:4111-4128).
+        SpeakerFixture f(65001, "1.1.1.1");
+        RedistRoute first;
+        first.prefix = mp("192.168.0.0/16");
+        first.metric = 4;
+        REQUIRE(ext_rte_ind_handle(f.local, first));
+        const std::size_t calls = f.local.decision_calls;
+        RedistRoute worse;
+        worse.prefix = mp("192.168.0.0/16");
+        worse.metric = 900;
+        CHECK(ext_rte_ind_handle(f.local, worse));
+        CHECK(f.local.decision_calls == calls);
+        CHECK(f.local.loc_rib.at(0)->attrs().multi_exit_disc == 900);
+        CHECK(f.ip_updates.empty());
+    }
 }
 
 TEST_CASE("14.2.3 a redistributed route never enters IP, and one it displaces leaves IP") {
