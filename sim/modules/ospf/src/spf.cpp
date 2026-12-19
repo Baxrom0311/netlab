@@ -146,6 +146,44 @@ NextHopResult next_hop_of(OspfRouter& router, const AreaGraph& ag, std::size_t e
     // transit-area pass of RFC 2328 16.3 then gets a chance to repair the entry; that pass is
     // not implemented here (sim/docs/ospf.md section 4), so the entry is erased instead.
     if (intf == nullptr) return out;
+    // O5: a transit network is turned into router-to-router edges during the graph build, and for
+    // those the reference does NOT read the neighbour table -- it derives the hop from the
+    // database (`ospf_rte_table_v2.ex.c:789-880`, whose own comment calls the neighbour lookup
+    // "deprecated" because "on a transit network with NBMA configuration, it is not necessary for
+    // all routers to exchange hellos"). Four steps, each a refusal: the DR's own network LSA must
+    // exist, it must list both this vertex's router and the far router, and the far router's
+    // router-LSA must carry a transit link to that same DR, whose Link Data is the next hop.
+    if (link.link_type == RouterLinkType::TransitNet) {
+        const Ipv4Address dr_intf_address = link.link_id;
+        // Step 1 and 2: the network LSA the DR issued for this transit network.
+        auto net_v = ag.g.find_vertex(VertexKey{NodeType::TransitNet, dr_intf_address});
+        if (!net_v) return out;
+        const Graph::Vertex& nv = ag.g.vertex(*net_v);
+        if (nv.client < 0 || static_cast<std::size_t>(nv.client) >= ag.vertex_lsa.size()) return out;
+        const LsaRef net_lsa = ag.vertex_lsa[static_cast<std::size_t>(nv.client)];
+        if (!net_lsa) return out;
+        // Step 3: both ends must be attached to that network as the DR sees it.
+        const Graph::Vertex& near = ag.g.vertex(e.from);
+        bool found_self = false, found_next_hop = false;
+        for (const Ipv4Address& attached : net_lsa->network.router_list) {
+            if (attached == near.key.link_state_id) found_self = true;
+            if (attached == far.key.link_state_id) found_next_hop = true;
+        }
+        if (!found_self || !found_next_hop) return out;
+        // Step 4: the far router's own transit link to that DR carries the address to send to.
+        if (far.client < 0 || static_cast<std::size_t>(far.client) >= ag.vertex_lsa.size()) return out;
+        const LsaRef far_lsa = ag.vertex_lsa[static_cast<std::size_t>(far.client)];
+        if (!far_lsa) return out;
+        for (const RouterLink& fl : far_lsa->router.links) {
+            if (fl.link_type != RouterLinkType::TransitNet) continue;
+            if (!(fl.link_id == dr_intf_address)) continue;
+            out.next_hop = fl.link_data;
+            out.out_iface = intf->interface_num;
+            out.valid = true;
+            return out;
+        }
+        return out;
+    }
     const OspfNeighbor* nbr = intf->find_neighbor_by_router_id(far.key.link_state_id);
     if (nbr == nullptr) return out;
     out.next_hop = nbr->ip_address;

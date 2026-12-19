@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 143
+    open findings: 142
 
 ## Settled by a reading, and NOT a finding
 
@@ -196,13 +196,44 @@ should not spend it again.
 ### O5 — the transit-network next hop comes from the neighbour table, not the LSDB
 
 - **Module:** ospf
-- **Status:** open, unverified
-- **Reference:** `ospf_rte_table_v2.ex.c:782-880`
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `ospf_rte_table_v2.ex.c:765-885`. The point-to-point arm (`:782-788`) does read
+  the neighbour table, by router id; the transit-network arm (`:789-880`) does not, and says so --
+  the neighbour lookup is left in the file commented out at `:797-798` under a comment calling
+  "the above logic ... deprecated", because "on a transit network with NBMA configuration, it is
+  not necessary for all routers to exchange hellos". Its four numbered steps are the DR's network
+  LSA (`:812-826`), both ends in that LSA's attached-router list (`:836-855`), the far router's
+  own transit link to the same DR (`:862-876`), and that link's Link Data as the hop. Read by
+  hand on 2026-12-20; the commented-out lines are the only dead code in the arm and there is no
+  `#if 0`. The entry's range `:782-880` is widened to `:765-885` so that the point-to-point arm,
+  which agrees with us, is inside the citation.
 - **Ours:** `sim/modules/ospf/src/spf.cpp:143-152`
 - **What differs:** The reference derives the hop from the network LSA with three guards; ours
   reads the neighbour table.
 - **Observable:** Routes are missed on NBMA segments where no adjacency is listed, and hops are
   installed during a DR change that the reference refuses.
+- **Corrected: two of the three guards were already ours, structurally.** The reference's
+  attached-router test and its transit-link-to-the-DR test are both implied here by the graph
+  build, which turns a transit network into a mesh over that same attached-router list
+  (`spf.cpp:74-92`) and then needs the edge in both directions before the walk will extend
+  through it. A router missing from the DR's list, or one with no transit link back to that DR,
+  is unreachable before any next hop is asked for. Both were driven against the reverted build
+  and neither distinguishes it, so neither is pinned as a test; what was actually wrong was only
+  the source of the address.
+- **Fixed.** `next_hop_of` now branches on the first-hop link's type: a `TransitNet` link walks
+  the reference's four steps and takes the far router's advertised Link Data, and every other
+  link type still reads the neighbour table, which is what the reference's point-to-point arm
+  does. The local-interface lookup is unchanged and still gates both, as it does at `:775-779`.
+- **Measured.** A transit network 10.0.3.0/24 whose DR is 3.3.3.3 at 10.0.3.3, with 4.4.4.4
+  attached and advertising Link Data 10.0.3.4, and a stub 10.0.9.0/24 behind it at cost 10:
+  the route is cost 20 with next hop 10.0.3.4 on interface 1. With the production change
+  reverted, 2 assertions fail: with no adjacency to 4.4.4.4 the entry is absent (`nullptr !=
+  nullptr`), and with a Full adjacency that records 10.0.3.9 the hop is `"10.0.3.9" ==
+  "10.0.3.4"`. Pinned by `tests/test_spf.cpp` "O5 a transit-network hop to a router with no
+  adjacency comes from the database" and "O5 the database wins over an adjacency that records a
+  different address".
+- **Nothing in the suite saw this before.** `netlab_ospf_tests` 2053 assertions in 158 cases ->
+  2063 in 160; no existing case asserted the defect.
 
 ### O6 — type-4 LSAs are suppressed in a plain Stub area, which the reference does not do
 
