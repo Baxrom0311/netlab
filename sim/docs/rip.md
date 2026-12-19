@@ -186,13 +186,13 @@ Three further divergences are ours, not fixes of a defect:
 
 ## Tests
 
-`netlab_rip_tests`, 103 cases. The acceptance tests of spec 20 are named after their numbers.
+`netlab_rip_tests`, 108 cases, 1505 assertions (Debug/ASan+UBSan, 2026-12-19). The acceptance tests of spec 20 are named after their numbers.
 
 | File | Covers |
 |---|---|
 | `test_formats.cpp` | the packet format, the codec and the sizes (10, 11, 12, 14) |
 | `test_table.cpp` | every pure decision rule (29-31, 40-44, 54's preference order) |
-| `test_attributes.cpp` | the attributes and the initialisation paths (0-6, 9, 68, 69) |
+| `test_attributes.cpp` | the attributes and the initialisation paths (0-6, 9, 68, 69) and the missing-row/unconnected distinction of note 18.14.11 |
 | `test_timers.cpp` | the four timers (15-21, 64, 65) |
 | `test_output.cpp` | output processing (12, 13, 29-38, 47-51 including 49, the unconnected interface) |
 | `test_input.cpp` | input processing (25-28, 39, 44-46) |

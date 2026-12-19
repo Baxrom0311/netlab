@@ -648,6 +648,12 @@ Two paths.
 | `triggered_mode` | false |
 | `filter_ptr` | the router-wide filters |
 
+There is **no `intf_status` test on this path**: the unconnected override below belongs to the
+row-present branch, and `intf_status` is read in exactly one place in the whole of the reference's
+`rip/` (`rip_v3.pr.c:4103`, inside the else that opens at `:4041`). An interface with no row stays
+Active however IP reports its status, and keeps sending regular updates out of it. **VERIFIED**
+`[v3.c]`; this port applied the override unconditionally until note 18.14.11.
+
 **VERIFIED** `[v3.c]`. The consequence is important and easy to miss: a **passive-RIP host sends
 updates**. Every one of its interfaces takes the missing-row path, which marks the interface
 Active and clears `SILENT_PROCESS`; only the log messages are suppressed. **VERIFIED** `[v3.c]`
@@ -2283,7 +2289,8 @@ Overrides RIP applies on top of the row:
   all, so its `cost`, `advertise_mode`, `send_version`, `triggered_mode` and `filter_ptr` keep the
   zeroes the allocation left — in particular `send_version` is `RipC_None` and `cost` is 0;
 - an interface IP reports as **unconnected** is forced to `RipC_Mode_Disabled` with its triggered
-  mode cleared;
+  mode cleared — but **only when a row was read**: the test sits inside the row-present branch of
+  `rip_intf_table_row_read` (§4.8), so an interface with no row is not overridden;
 - an interface whose IP `Routing Protocol(s)` does not include RIP is forced to
   `RipC_Mode_Disabled`.
 
@@ -2677,6 +2684,7 @@ does now, and each one has a regression test.
 | 18.14.8 | a connected route restored by **node or link recovery** was added with `permanent = false`. Both recovery sites of the reference pass the interface's `Triggered Extension` flag as that argument; only the initial load of `rip_init_rte_table` passes false (§13.2, §13.4) | `add_connected_route` takes the flag, and the two recovery sites pass `rec.triggered_mode` |
 | 18.14.9 | `RipRouteTable::entries()` re-searched the prefix tree once per entry and allocated a second vector, on the path the advertisement loop runs once per interface per update; `RipHooks`/`RipState::record_history` defaulted to true, so a production node retained a copy of every message it sent; and the two per-event Timeouts log sites formatted their message before the limit test | one traversal, shared across the whole broadcast; the histories are opt-in from the test harness; the call sites test `log_full` first. No behaviour change in any of the three |
 | 18.14.10 | `ExtRoute` clamped every redistributed candidate's metric to `RIPC_MAX_METRIC`, and treated *every* negative row metric as "not configured". Neither is the reference's: it stores the matrix value raw (§12.2, and `RIPC_MAX_METRIC` is reached from nowhere but a route-map `set metric`, §12.1), and only -1 means "use the `Default Metric`". The other negatives are the metric sentinels: -2 and -3 are replaced by the IP route's own metric *before* the candidate is built, -7 rejects the candidate, and -4, -5 and -6 reach a protocol only from a configuration path that has already disabled the row | store the metric raw, and interpret the sentinels in the reference's order: the -1 fallback first, then -2/-3 from the IP next hop's metric, then reject anything still negative. Above infinity the entry stops being a *redistributed* one (§8.5 tests `metric < 16`), which is the reference's classification too, so the withdrawal takes the internal-route arm and the prefix is never poisoned |
+| 18.14.11 | the Unconnected → `RipC_Mode_Disabled` override of §14.3 ran after both branches of `intf_table_row_read`, so it also hit interfaces that took the **missing-row** path. The reference's test is inside the row-present else alone (§4.8), and it reads `intf_status` nowhere else in `rip/`. The visible case is a passive-RIP host, which has no `RIP Parameters` tree and so takes the missing-row path for every interface: there the reference keeps an unconnected interface Active and goes on sending regular updates out of it, while this port silenced it. A gateway whose `Interface Information` simply omits the row behaves the same way | the override moved inside the row-present branch; nothing else changed, and a row that *is* present still disables the interface exactly as acceptance 49 asserts |
 
 ---
 

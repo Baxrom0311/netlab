@@ -248,6 +248,70 @@ TEST_CASE("acceptance 9: a passive-RIP host keeps its connected routes and does 
     CHECK(t.route("H1", "10.0.2.0/24") != nullptr);
 }
 
+TEST_CASE("spec 4.8: the unconnected override belongs to the row-present path only") {
+    // `rip_intf_table_row_read` applies the Unconnected -> Disabled override inside the branch
+    // that reads an existing row (reference `rip/rip_v3.pr.c:4103-4107`, inside the else that
+    // opens at `:4041`); the missing-row branch at `:3975-4039` sets Active and never looks at
+    // `intf_status`, which is the only place in the whole of `rip/` that reads it. An interface
+    // with no row therefore stays Active however IP reports it, and keeps sending (finding R3).
+    SECTION("a passive-RIP host sends regular updates out of an unconnected interface") {
+        Topology t;
+        disable_sim_efficiency(t.net());
+        t.add("R1", rip_router({"10.0.1.1/24"}), rip_cfg(1));
+        ip::NodeIpConfig h = plain_host({"10.0.1.2/24", "10.0.9.1/24"});
+        h.passive_rip = true;  // no RIP Parameters tree at all, so both rows are missing
+        t.add("H1", h, RipConfig{}, 0, RipHooks{});
+        t.connect("R1", 0, "H1", 0, SimTime{});  // H1 IF1 is left with no link: Unconnected
+        REQUIRE(t.run(sec(80)).has_value());
+        RipState* s = t.state("H1");
+        REQUIRE(s != nullptr);
+        REQUIRE(s->passive_rip);
+        REQUIRE(s->ifaces.size() >= 2);
+        CHECK(s->ifaces[1].operational_mode == OperationalMode::Active);
+        CHECK(s->ifaces[0].operational_mode == OperationalMode::Active);
+        CHECK(regular_sent(*s, 1) > 0);
+        // The two interfaces are treated alike, because neither has a row.
+        CHECK(regular_sent(*s, 1) == regular_sent(*s, 0));
+    }
+    SECTION("a gateway whose table omits the row keeps the unconnected interface Active") {
+        Topology t;
+        disable_sim_efficiency(t.net());
+        // R1 has a RIP Parameters tree, but its Interface Information has a row for IF1 only.
+        // IF0 has no link, so IP reports it Unconnected and it takes the missing-row path.
+        RipConfig c = rip_cfg(2);
+        c.interfaces.erase(c.interfaces.begin());
+        REQUIRE(c.interfaces.size() == 1);
+        REQUIRE(c.interfaces.front().name == "IF1");
+        t.add("R1", rip_router({"10.0.1.1/24", "10.0.2.1/24"}), c);
+        t.add_host("H2", plain_host({"10.0.2.2/24"}));
+        t.connect("R1", 1, "H2", 0, SimTime{});
+        REQUIRE(t.run(sec(80)).has_value());
+        RipState* s = t.state("R1");
+        REQUIRE(s != nullptr);
+        CHECK(s->ifaces[0].operational_mode == OperationalMode::Active);
+        CHECK(regular_sent(*s, 0) > 0);
+        CHECK(regular_sent(*s, 0) == regular_sent(*s, 1));
+        // The missing row is still reported once, as on any non-passive node (spec 4.8).
+        CHECK(s->count_logs(LogSite::AttributeSettings) == 1);
+    }
+    SECTION("the same interface with a row present is Disabled") {
+        Topology t;
+        disable_sim_efficiency(t.net());
+        // Identical to the section above but for the row for IF0 being there. That one row is
+        // the whole difference between Active-and-sending and Disabled-and-silent.
+        t.add("R1", rip_router({"10.0.1.1/24", "10.0.2.1/24"}), rip_cfg(2));
+        t.add_host("H2", plain_host({"10.0.2.2/24"}));
+        t.connect("R1", 1, "H2", 0, SimTime{});
+        REQUIRE(t.run(sec(80)).has_value());
+        RipState* s = t.state("R1");
+        REQUIRE(s != nullptr);
+        CHECK(s->ifaces[0].operational_mode == OperationalMode::Disabled);
+        CHECK_FALSE(s->ifaces[0].triggered_mode);
+        CHECK(regular_sent(*s, 0) == 0);
+        CHECK(regular_sent(*s, 1) > 0);
+    }
+}
+
 TEST_CASE("acceptance 68: the FSM table has 12 states and 21 transitions in the spec's order") {
     const process::FsmDef& d = RipV3::table();
     REQUIRE(d.states.size() == 12);

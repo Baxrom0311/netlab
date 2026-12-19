@@ -825,6 +825,9 @@ void RipV3::intf_table_row_read(std::int32_t index, const IfaceRowConfig* row, b
         rec.rec_version = router == VersionMode::RIPv1 ? VersionMode::RIPv1_2 : VersionMode::RIPv2;
         rec.triggered_mode = false;
         (void)passive;
+        // No `intf_status` test on this path. The reference reads the status in exactly one place
+        // in the whole of `rip/` -- `rip_v3.pr.c:4103`, inside the row-present else -- so an
+        // interface with no row stays Active however IP reports it (finding R3).
     } else {
         rec.cost = row->cost;
         rec.advertise_mode = static_cast<AdvertiseMode>(row->advertisement_mode);
@@ -838,13 +841,14 @@ void RipV3::intf_table_row_read(std::int32_t index, const IfaceRowConfig* row, b
             rec.operational_mode = OperationalMode::Active;
             p.silent_process = false;
         }
-    }
-    // An interface IP reports as unconnected is forced Disabled with its triggered mode cleared -
-    // the model's "passive interface" (spec 4.8).
-    const ip::Iface* f = iface_at(index);
-    if (f != nullptr && f->status == ip::IfaceStatus::Unconnected) {
-        rec.operational_mode = OperationalMode::Disabled;
-        rec.triggered_mode = false;
+        // An interface IP reports as unconnected is forced Disabled with its triggered mode
+        // cleared - the model's "passive interface" (spec 4.8). This belongs to the row-present
+        // path: it ran unconditionally here until finding R3.
+        const ip::Iface* f = iface_at(index);
+        if (f != nullptr && f->status == ip::IfaceStatus::Unconnected) {
+            rec.operational_mode = OperationalMode::Disabled;
+            rec.triggered_mode = false;
+        }
     }
 }
 
