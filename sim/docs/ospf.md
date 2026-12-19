@@ -347,25 +347,62 @@ here because the smallest scenario that reproduces it is one link with an odd ra
 the fix is one truncation in one place once it is decided which side is right for our product.
 No compared number disagrees today.
 
-**O-V2. The bring-up convergence cycle's duration is quantised to a multiple of the SPF delay on
-the reference side and continuous on ours.** MEASURED 2026-12-10 over the ten seeds of
-`ospf-convergence` on both sides (`sim/validation/cases/ospf-convergence.md`), on the
-`OSPF.Router Convergence Duration` series of r1 and r2 - so twenty (router, seed) pairs each side:
+**O-V2. The bring-up convergence cycle's duration was quantised to a multiple of the SPF delay on
+the reference side and continuous on ours. FIXED 2026-12-20; what is left is which grid point each
+run lands on.** The cause was finding V1 in `sim/docs/reference-findings.md`: our routing table
+default-initialised `last_calc_time` to zero, so during the whole bring-up transient `elapsed` was
+just "now", the 10 s SPF Hold Time exceeded it, and every bring-up SPF run was placed at
+`0 + k * hold` - a grid anchored at absolute zero rather than at the installation that asked for
+the run. The reference creates its table with a large negative `last_calc_time` precisely so that
+the hold time cannot reach the first calculation (`ospf_rte_table_v2.ex.c:2713`); ours now does the
+same (`kSpfLastCalcTimeInit`).
 
-| | reference | ours |
-|---|---|---|
-| the cycle's closing instant | 24.35 .. 34.71 s, a different value in every run | **exactly 30.000000 s in all twenty** |
-| the duration it writes | **25 s in nineteen of twenty**, 15 s in the twentieth (seed 9001, r2) | 20.13 .. 24.91 s, a different value in every run |
+MEASURED 2026-12-10 over the ten seeds of `ospf-convergence` on both sides
+(`sim/validation/cases/ospf-convergence.md`), on the `OSPF.Router Convergence Duration` series of
+r1 and r2 - so twenty (router, seed) pairs each side; our column re-measured 2026-12-20 after the
+fix, GCC 15 Debug build with ASan+UBSan, through `netlab-validate run-stats ospf-convergence` and
+`results_dump` on this machine:
+
+| | reference | ours, before the fix | ours, after the fix |
+|---|---|---|---|
+| the cycle's closing instant | 24.35 .. 34.71 s, a different value in every run | **exactly 30.000000 s in all twenty** | 23.64 .. 34.81 s, a different value in every run |
+| the duration it writes | **25 s in nineteen of twenty**, 15 s in the twentieth (seed 9001, r2) | 20.13 .. 24.91 s, a different value in every run | **exactly 25 s in sixteen of twenty, exactly 15 s in the other four** |
+
+So the disagreement this issue was opened on - theirs on a grid, ours continuous - is gone: both
+sides now write `SPF delay + k * Hold Time` exactly, both close the cycle at a seed-dependent
+instant, and the two ranges of closing instants agree to within half a second at each end. The four
+pairs that write 15 s rather than 25 s on our side are seeds 33001 r2, 41001 r1, 65001 r1 and
+73001 r2.
+
+**The residual, stated honestly.** Our split is 16/4 where the reference's is 19/1, and that is NOT
+expected to match, because the two simulators do not draw the same process start times: the case
+notes record the reference's r1 start as affine in the seed (5.8548 + 3.6034e-05 x seed) and ours
+is its own stream - over these ten seeds ours runs 5.49 .. 9.84 s at r1 and 5.09 .. 9.87 s at r2.
+Which grid point a run lands on is decided by whether the cascade of installations is still going
+when the first SPF run fires at `start + 5 s`, so a different start phase must give a different
+split. What the fix makes comparable is the grid; the split is a function of start phases that are
+not paired across the two sides. Pairing them would need the reference's own start draws fed into
+our run, which the harness cannot do today, and that is the remaining open part of this issue.
+
+Also fixed by the same change and worth recording, because it is what the issue originally asked
+for: the bring-up cycle starts are **bit-identical before and after** (r1 seed 1 opens at
+7.2232205 s either way). The change moves the SPF schedule and nothing in the random streams.
 
 (The closing instants, per (router, seed) pair, are r1: 33.9656, 31.1625, 31.4486, 31.7348,
 32.0209, 32.3070, 32.5932, 32.8793, 33.1655, 33.4516 and r2: 31.3358, 24.3498, 32.0289, 34.7080,
 32.3872, 30.0663, 32.7454, 30.4245, 33.1036, 30.7827. An earlier version of this table said
 "30.07 .. 34.71 s", which **excluded the one pair the finding turns on**: the minimum, 24.3498 s,
 is seed 9001 at r2, i.e. exactly the pair whose duration is 15 s and not 25 s. It is also the
-earliest-closing pair and the one with the earliest cycle start, 9.3498 s - a clue to the
-scheduling rule this issue says is still to be measured. Note also that r1's closing instants are
-themselves affine in the seed, for the reason recorded in `sim/docs/validation.md` §12: the
-reference's start draw is.)
+earliest-closing pair and the one with the earliest cycle start, 9.3498 s - which was the clue the
+fix came from, and it reads correctly in hindsight: the latest start is the one whose cascade
+finishes before the first SPF run fires, so it is the one that lands a grid point lower. Note also
+that r1's closing instants are themselves affine in the seed, for the reason recorded in
+`sim/docs/validation.md` §12: the reference's start draw is.)
+
+(Ours after the fix, same order - r1: 32.2232, 34.8117, 31.1752, 32.1136, 33.7385, 24.3480,
+33.4162, 30.9507, 24.8385, 30.4876 and r2: 30.6750, 34.5587, 32.8009, 31.9274, 24.8679, 30.0936,
+32.8366, 32.1308, 34.1057, 23.6359. Ours are not affine in the seed and are not expected to be;
+our start draw is its own stream.)
 
 The quantity is the first OSPF process start-up after t = 0: every router draws its start from
 `uniform (5, 10)` s, brings two or three adjacencies up, and installs the area's four router-LSAs
@@ -378,9 +415,13 @@ next SPF time during a cascade of installations:
   the only value other than 25 s is 15 s, which is 25 s less two slots. That is what a schedule
   anchored on the *first* installation of the cascade and spaced by the SPF Hold Time of 10 s
   produces - once a calculation is pending, a later installation does not move it.
-* ours closes the cycle at a seed-**independent** instant, which means our last activity time is
-  exactly 25.000 s whatever the seed, while the opening instant follows the random process start.
-  So our duration is `30 - first installation` and varies continuously.
+* ours, before the fix, closed the cycle at a seed-**independent** instant: the last activity time
+  was a point on the absolute grid 10, 20, 30 ... s, 30.000 s in all twenty pairs, while the
+  opening instant followed the random process start. So our duration was `30 - first installation`
+  and varied continuously.
+* ours, after the fix, lands on the same grid theirs does, for the same reason: the first run of
+  the cascade is at `first installation + Delay` because `elapsed` is now large enough that the
+  hold time cannot reach it, and every run after that is at `last run + Hold Time`.
 
 **What this is not.** It is not the SPF delay, the hold time or the idle timer, and it is not the
 closing rule: the *re-convergence* cycle of the same runs - one link failure, a flooded LS Update,
@@ -389,17 +430,30 @@ bit the two arithmetics allow, and that is the number `ospf-convergence` compare
 is confined to a cascade in which several installations are spread over seconds, which is what a
 cold start is and what a single link failure is not.
 
-**Why it is recorded and not fixed.** Deciding it needs the reference's SPF *scheduling* rule
-rather than its convergence rule - which installation anchors the grid, and what the hold time does
-to the next scheduled time - and that is a separate measurement against the `ospf` module's SPF
-timer, not against this case. The smallest scenario it is known to reproduce in is this one with
-the window moved to [0, 60) s; it has **not** been minimised further (a two-router, one-link
-scenario would decide whether a cascade of more than one installation is needed at all, and that
-measurement has not been made). Nothing in our model was changed to make the compared number
-agree. The
-bring-up is deliberately outside the case's window, which is why the case passes while this
-stands, and leaving the window where it is was a decision taken before these numbers were read:
-the case exists to compare one convergence cycle whose cause is known.
+**How it was fixed, and what the fix was held to.** The issue used to say that deciding it needed
+the reference's SPF *scheduling* rule rather than its convergence rule - which installation anchors
+the grid, and what the hold time does to the next scheduled time. That is exactly what it needed,
+and reading the reference settled it: the schedule is anchored on the installation because the
+table starts with an unreachable `last_calc_time`, not because the scheduler is written differently
+from ours. Our scheduler (`lsa_spf_calc_schedule`, `lsadb.cpp`) already matched the reference's
+arithmetic line for line; only the table's initial value did not.
+
+The fix is one default member initialiser and is covered by two tests in `netlab_ospf_tests`:
+`9.6: the first SPF of a run is anchored on the installation, not on absolute zero` (the unit
+observable - an installation at 7 s schedules at 12 s, not at the absolute grid point 10 s) and
+`14.5 and 9.6: the bring-up cycle is a whole number of hold intervals past the delay` (the
+end-to-end observable, over three process-start phases). Reverting only the initialiser fails them
+at 10.0 against 12.0 and at non-integer hold-interval counts of 0.863 and 0.65.
+
+It changed nothing the case compares: `netlab-validate run ospf-convergence` is 8 pass, 0 fail
+before and after, the re-convergence duration is 5.000 s at both routers in all ten seeds either
+way, and `netlab-validate determinism ospf-convergence` reports identical numbers over all seven
+partition/thread configurations. The bring-up is still deliberately outside the case's window,
+which is why the case passed while this stood; leaving the window where it is was a decision taken
+before these numbers were read, and the case still exists to compare one convergence cycle whose
+cause is known. The scenario has still **not** been minimised below this one with the window moved
+to [0, 60) s - a two-router, one-link scenario would decide whether a cascade of more than one
+installation is needed at all, and that measurement has still not been made.
 
 ### `state_vars` describes our own state (2026-12-17)
 

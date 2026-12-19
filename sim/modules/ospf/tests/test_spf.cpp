@@ -439,6 +439,43 @@ TEST_CASE("acceptance 41: the LSA-driven SPF schedule obeys Delay and Hold Time"
     (void)in_process_at(std::move(script), 200.0);
 }
 
+// Finding V1. The table that `acceptance 41` drives has had `last_calc_time` written by hand at
+// every step, so it says nothing about the value a table carries before its FIRST calculation --
+// and that value is the whole question, because the first calculation of a run happens inside the
+// hold interval measured from t = 0. The reference creates the table with a large negative
+// `last_calc_time` for exactly this reason (`ospf_rte_table_v2.ex.c:2713`, and the comment above
+// it): with a zero there, `elapsed` during the bring-up IS "now", the hold time of 10 s exceeds it,
+// and the branch at `ospf_lsa_v2.ex.c:2665` puts the first run at `0 + hold` -- a grid anchored at
+// absolute zero rather than at the installation that asked for the calculation.
+TEST_CASE("9.6: the first SPF of a run is anchored on the installation, not on absolute zero") {
+    auto fx = std::make_shared<SpfFixture>();
+    ScheduledProcess::Script script;
+    script.emplace_back(1.0, [fx] {
+        auto h = kp::op_pro_create("ospf_test_scheduled", nullptr);
+        REQUIRE(h.has_value());
+        fx->router.proc_handle = *h;
+        // Untouched since construction: this is the state a real process starts in.
+        CHECK(fx->router.table.last_calc_time.seconds() == kSpfLastCalcTimeInit);
+        CHECK(fx->router.table.next_sched_time == netlab::SimTime{});
+    });
+    script.emplace_back(7.0, [fx] {
+        // An installation at 7 s, which is inside the 10 s hold interval measured from t = 0 and
+        // is where a bring-up actually lands (the process start is a uniform (5, 10) s draw).
+        lsa_spf_calc_schedule(fx->router);
+        // now + Delay. NOT 10.0, which is what a zero anchor gives.
+        CHECK(fx->router.table.next_sched_time.seconds() == 12.0);
+    });
+    script.emplace_back(12.5, [fx] {
+        // The run happened, so the anchor is now real and the hold time governs from here: the
+        // next installation is held to last_calc + Hold, not to another absolute grid point.
+        fx->router.table.last_calc_time = netlab::SimTime::from_seconds(12.0);
+        fx->router.table.next_sched_time = netlab::SimTime{};
+        lsa_spf_calc_schedule(fx->router);
+        CHECK(fx->router.table.next_sched_time.seconds() == 22.0);
+    });
+    (void)in_process_at(std::move(script), 30.0);
+}
+
 TEST_CASE("acceptance 42: in periodic style the period is Hold Time and Delay is ignored") {
     auto fx = std::make_shared<SpfFixture>();
     ScheduledProcess::Script script;
