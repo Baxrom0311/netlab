@@ -216,6 +216,9 @@ void WlanMac::read_attributes() {
     const double dbm = attr_dbl(self_, attr::kRxPowerThreshold, kDefaultRxPowerThresholdDbm);
     rx_power_threshold_w_ = std::pow(10.0, dbm / 10.0) / 1000.0;
     buffer_bits_ = static_cast<std::uint64_t>(std::max<std::int64_t>(0, attr_int(self_, attr::kBufferSize, 0)));
+    // MEASURED (finding W11): this attribute was declared and read by nothing. It is what decides
+    // whether an MSDU over the 2304-octet maximum is carried or refused.
+    large_packet_processing_ = attr_int(self_, attr::kLargePacketProcessing, 0) != 0;
     const double bi = attr_dbl(self_, attr::kApBeaconInterval, kDefaultBeaconInterval.seconds());
     beacon_interval_ = SimTime::from_seconds(bi);
     max_receive_lifetime_ =
@@ -415,26 +418,34 @@ void WlanMac::accept_from_higher() {
         if (auto v = op_ici_attr_get_int64(*in.ici, "protocol_type")) protocol = static_cast<int>(*v);
     }
 
-    if (buffer_bits_ != 0) {
+    // MEASURED (finding W11): the reference applies FOUR admission tests to an MSDU arriving from
+    // the higher layer, not one, and all four are counted as Data Dropped (Buffer Overflow)
+    // (`wlan_mac.pr.m`, the single compound condition in the higher-layer arrival handler,
+    // extracted lines 1713-1731 of `strings -n 1`, and the drop function it calls):
+    //   - the MSDU is over the 2304-octet maximum and `Large Packet Processing` is disabled;
+    //   - the size of the FRAGMENT this MSDU would be cut into is over that maximum, whatever
+    //     `Large Packet Processing` says - so a fragmentation threshold above the maximum cannot
+    //     be used to smuggle an oversized fragment onto the air;
+    //   - the MSDU is zero bits long;
+    //   - the higher-layer queue would exceed `Buffer Size`.
+    // Ours applied only the last, so an oversized MSDU was carried and a zero-length one queued.
+    // The fragment size is the threshold when the MSDU is above it and the MSDU's own size
+    // otherwise, exactly as the reference computes it one line before the test.
+    const std::uint64_t frag_size =
+        (frag_threshold_octets_ > 0 &&
+         bits > static_cast<std::uint64_t>(frag_threshold_octets_) * 8)
+            ? static_cast<std::uint64_t>(frag_threshold_octets_) * 8
+            : bits;
+    bool refuse = (bits > kMaxMsduBits && !large_packet_processing_) || frag_size > kMaxMsduBits ||
+                  bits == 0;
+    if (!refuse && buffer_bits_ != 0) {
         std::uint64_t queued = 0;
         for (const Msdu& m : hld_) queued += m.bits;
-        if (queued + bits > buffer_bits_) {
-            ++dropped_overflow_;
-            if (drop_of_bits_.valid()) {
-                op_stat_write(drop_of_bits_, static_cast<double>(bits));
-                op_stat_write(drop_of_bits_, 0.0);
-            }
-            if (drop_of_pk_.valid()) {
-                op_stat_write(drop_of_pk_, 1.0);
-                op_stat_write(drop_of_pk_, 0.0);
-            }
-            if (g_drop_of_.valid()) {
-                op_stat_write(g_drop_of_, static_cast<double>(bits));
-                op_stat_write(g_drop_of_, 0.0);
-            }
-            op_pk_destroy(body);
-            return;
-        }
+        refuse = queued + bits > buffer_bits_;
+    }
+    if (refuse) {
+        drop_from_higher(body, bits);
+        return;
     }
 
     Msdu m;
@@ -451,6 +462,27 @@ void WlanMac::accept_from_higher() {
     hld_.push_back(std::move(m));
     if (queue_size_.valid()) op_stat_write(queue_size_, static_cast<double>(hld_.size()));
     write_network_load(bits);
+}
+
+// An MSDU refused at the higher-layer boundary. MEASURED (finding W11): the reference counts
+// every one of its four refusal reasons under Data Dropped (Buffer Overflow), including the two
+// size refusals, which is why an oversized MSDU shows up there and not under a size statistic of
+// its own.
+void WlanMac::drop_from_higher(packet::Packet& body, std::uint64_t bits) {
+    ++dropped_overflow_;
+    if (drop_of_bits_.valid()) {
+        op_stat_write(drop_of_bits_, static_cast<double>(bits));
+        op_stat_write(drop_of_bits_, 0.0);
+    }
+    if (drop_of_pk_.valid()) {
+        op_stat_write(drop_of_pk_, 1.0);
+        op_stat_write(drop_of_pk_, 0.0);
+    }
+    if (g_drop_of_.valid()) {
+        op_stat_write(g_drop_of_, static_cast<double>(bits));
+        op_stat_write(g_drop_of_, 0.0);
+    }
+    op_pk_destroy(body);
 }
 
 // MEASURED (finding W12): the per-BSS offered load, written as the MSDU size followed by zero -
@@ -738,16 +770,7 @@ void WlanMac::enqueue_relay(packet::Packet body, std::int64_t final_dest, SimTim
         std::uint64_t queued = 0;
         for (const Msdu& q : hld_) queued += q.bits;
         if (queued + n > buffer_bits_) {
-            ++dropped_overflow_;
-            if (drop_of_bits_.valid()) {
-                op_stat_write(drop_of_bits_, static_cast<double>(n));
-                op_stat_write(drop_of_bits_, 0.0);
-            }
-            if (drop_of_pk_.valid()) {
-                op_stat_write(drop_of_pk_, 1.0);
-                op_stat_write(drop_of_pk_, 0.0);
-            }
-            op_pk_destroy(body);
+            drop_from_higher(body, n);
             return;
         }
     }

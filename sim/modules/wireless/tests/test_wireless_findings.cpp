@@ -104,6 +104,106 @@ TEST_CASE("W14 refuted: the first frame of a run waits a DIFS on the NAV, not on
     CHECK(air.front().first.ps() == 50'000'000);
 }
 
+// ---- W11: what the higher layer may offer -----------------------------------------------------
+
+TEST_CASE("W11: an oversized or zero-length MSDU is refused and counted as a buffer overflow",
+          "[wireless][findings][W11]") {
+    // The reference applies four admission tests to an MSDU arriving from the higher layer, in one
+    // compound condition, and counts all four under Data Dropped (Buffer Overflow)
+    // (wlan_mac.pr.m, the higher-layer arrival handler and the drop function it calls). Ours
+    // applied only the buffer test, so `kMaxMsduBits` and `Large Packet Processing` were declared
+    // and read by nothing.
+    //
+    // The maximum MSDU is 2304 octets = 18432 bits.
+    CHECK(kMaxMsduBits == 18432);
+
+    SECTION("over the maximum, with Large Packet Processing disabled: refused") {
+        Scenario s;
+        StationOptions o = station(0.0, 1, 2);
+        o.packet_size = "constant (24000)";   // 3000 octets, well over the 2304-octet maximum
+        o.interarrival = "constant (0.01)";
+        o.large_packet_processing = false;
+        auto a = s.b().add_station("a", o);
+        auto b = s.b().add_station("b", silent(5.0, 2, 1));
+        REQUIRE(s.n().run_until(SimTime::from_seconds(0.5)).has_value());
+
+        WlanMac* ma = s.mac_of(a);
+        WlanMac* mb = s.mac_of(b);
+        REQUIRE(ma != nullptr);
+        // Every MSDU offered is refused, nothing reaches the air, and nothing is delivered.
+        CHECK(ma->dropped_overflow() == 41);
+        CHECK(ma->fragments_sent() == 0);
+        CHECK(mb->msdus_delivered() == 0);
+        // And each refusal is a 24000-bit sample under the buffer-overflow statistic, which is
+        // where the reference puts a size refusal - not under a statistic of its own.
+        const auto drops = s.stat_values(a.mac, stat::kDroppedOverflowBits);
+        REQUIRE(drops.size() == 82);          // one value and one zero per refusal
+        double sum = 0.0;
+        for (const double v : drops) sum += v;
+        CHECK(sum == 41.0 * 24000.0);
+    }
+
+    SECTION("over the maximum, with Large Packet Processing enabled and a legal fragment: carried") {
+        // Large Packet Processing alone is NOT enough, and that is the reference's arithmetic
+        // rather than an accident: with no fragmentation threshold the fragment size IS the MSDU
+        // size, so the second test still refuses a 24000-bit MSDU. A 1024-octet threshold makes
+        // the fragment 8192 bits, under the maximum, and then the MSDU is carried.
+        Scenario s;
+        StationOptions o = station(0.0, 1, 2);
+        o.packet_size = "constant (24000)";
+        o.frag_threshold_octets = 1024;
+        o.interarrival = "constant (0.01)";
+        o.large_packet_processing = true;
+        auto a = s.b().add_station("a", o);
+        auto b = s.b().add_station("b", silent(5.0, 2, 1));
+        REQUIRE(s.n().run_until(SimTime::from_seconds(0.5)).has_value());
+
+        WlanMac* ma = s.mac_of(a);
+        WlanMac* mb = s.mac_of(b);
+        CHECK(ma->dropped_overflow() == 0);
+        CHECK(ma->fragments_sent() > 10);
+        CHECK(mb->msdus_delivered() > 10);
+    }
+
+    SECTION("a zero-length MSDU is always refused") {
+        Scenario s;
+        StationOptions o = station(0.0, 1, 2);
+        o.packet_size = "constant (0)";
+        o.interarrival = "constant (0.01)";
+        o.large_packet_processing = true;     // makes no difference: zero is refused regardless
+        auto a = s.b().add_station("a", o);
+        auto b = s.b().add_station("b", silent(5.0, 2, 1));
+        REQUIRE(s.n().run_until(SimTime::from_seconds(0.5)).has_value());
+
+        WlanMac* ma = s.mac_of(a);
+        WlanMac* mb = s.mac_of(b);
+        CHECK(ma->dropped_overflow() == 41);
+        CHECK(ma->fragments_sent() == 0);
+        CHECK(mb->msdus_delivered() == 0);
+    }
+
+    SECTION("a fragment over the maximum is refused whatever Large Packet Processing says") {
+        // Large Packet Processing lets the MSDU in, but a 3000-octet fragmentation threshold would
+        // then put a 24000-bit fragment on the air. The reference refuses that on the second of
+        // its four tests, which Large Packet Processing does not gate.
+        Scenario s;
+        StationOptions o = station(0.0, 1, 2);
+        o.packet_size = "constant (48000)";   // 6000 octets
+        o.frag_threshold_octets = 3000;       // over the 2304-octet maximum
+        o.interarrival = "constant (0.01)";
+        o.large_packet_processing = true;
+        auto a = s.b().add_station("a", o);
+        auto b = s.b().add_station("b", silent(5.0, 2, 1));
+        REQUIRE(s.n().run_until(SimTime::from_seconds(0.5)).has_value());
+
+        WlanMac* ma = s.mac_of(a);
+        WlanMac* mb = s.mac_of(b);
+        CHECK(ma->dropped_overflow() == 41);
+        CHECK(ma->fragments_sent() == 0);
+        CHECK(mb->msdus_delivered() == 0);
+    }
+}
+
 // ---- W10: reassembly --------------------------------------------------------------------------
 
 TEST_CASE("W10: Max Receive Lifetime bounds the gap between fragments, not the whole burst",

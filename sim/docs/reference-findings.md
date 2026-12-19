@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 142
+    open findings: 141
 
 ## Settled by a reading, and NOT a finding
 
@@ -939,14 +939,26 @@ should not spend it again.
 ### W11 — an oversized or zero-length MSDU from the higher layer is accepted here
 
 - **Module:** wireless
-- **Status:** open, unverified
-- **Reference:** `wlan_mac.pr.m` extracted x1644-1649, x1736-1741
+- **Status:** closed 2026-12-20, VERIFIED. All four admission tests implemented. Falsified by
+  `W11: an oversized or zero-length MSDU is refused and counted as a buffer overflow`: with the
+  three size tests removed and the buffer test left, a station offered 3000-octet MSDUs refused
+  0 of 41 instead of all 41, put 41 fragments on the air instead of none, and its peer delivered
+  40 oversized MSDUs instead of none; the buffer-overflow series held 0 samples instead of 82
+  (41 pairs summing to 984 000 bits). The same numbers for the zero-length case
+- **Reference:** `wlan_mac.pr.m` extracted x1644-1649, x1736-1741 (lines 1713-1731 of
+  `strings -n 1 wlan_mac.pr.m`, one compound condition, and the drop function at 1760)
 - **Ours:** `sim/modules/wireless/src/mac.cpp:382-420`; `include/netlab/wireless/constants.hpp:21`, `:222`
 - **What differs:** The reference refuses an MSDU over 18432 bits unless `Large Packet Processing`
   is enabled, refuses any MSDU whose fragment size would exceed 18432 bits regardless of that
   attribute, and always refuses a zero-length MSDU -- all three counted as `Data Dropped (Buffer
   Overflow)`. Ours applies only the buffer-size test; `kMaxMsduBits` and
-  `attr::kLargePacketProcessing` are declared and read by nothing.
+  `attr::kLargePacketProcessing` are declared and read by nothing. CORRECTED while closing: the
+  second test is not redundant with the first and `Large Packet Processing` alone does not let an
+  oversized MSDU through. The fragment size is the threshold when the MSDU exceeds it and the
+  MSDU's OWN size otherwise, so with no fragmentation threshold the fragment size *is* the MSDU
+  size and the second test refuses the MSDU however the attribute is set. An oversized MSDU is
+  carried only when `Large Packet Processing` is enabled AND a fragmentation threshold at or below
+  2304 octets cuts it into legal fragments.
 - **Observable:** A 3000-octet MSDU is carried here and dropped there with a 24000-bit buffer-
   overflow sample. A zero-bit MSDU is queued and transmitted here.
 

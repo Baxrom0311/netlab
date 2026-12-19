@@ -185,6 +185,7 @@ private:
     SimTime deference_target() const;
     void write_load(std::uint64_t bits);
     void write_network_load(std::uint64_t bits);
+    void drop_from_higher(packet::Packet& body, std::uint64_t bits);
     void note_sent(FrameType t, std::uint64_t bits);
     void note_rcvd(FrameType t, std::uint64_t bits);
     void log(std::string line) const;
@@ -206,6 +207,7 @@ private:
     int long_retry_limit_ = kDefaultLongRetryLimit;
     double rx_power_threshold_w_ = 0.0;
     std::uint64_t buffer_bits_ = 0;         // 0 = unlimited
+    bool large_packet_processing_ = false;  // accept an MSDU over kMaxMsduBits (finding W11)
     SimTime beacon_interval_ = kDefaultBeaconInterval;
     SimTime max_receive_lifetime_ = kDefaultMaxReceiveLifetime;
 
