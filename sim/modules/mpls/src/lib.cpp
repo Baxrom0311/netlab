@@ -102,13 +102,19 @@ const std::vector<std::int32_t>* LabelSpace::nhlfes_of_lsp(std::string_view lsp_
 }
 
 std::int32_t LabelSpace::nhlfe_add(Nhlfe n) {
-    if (!freed_nhlfes_.empty()) {
-        const std::int32_t index = freed_nhlfes_.front();  // FIFO, like the label free list
-        freed_nhlfes_.pop_front();
+    // The reference scans the NHLFE table from index 0 for the first hole left by a release and
+    // reuses that, appending only when the table has none
+    // (mpls_lib_support.ex.c `mpls_nhlfe_into_label_space_insert`, 356-390; the simple
+    // append-only version it replaced is still in the file under `#if 0`). So the order freed
+    // indices come back in is the table's own, not the order they were freed in: free 5 then 2
+    // and the next allocation is 2. Ours kept a FIFO free list and returned 5 (finding M36).
+    for (std::size_t i = 0; i < nhlfes_.size(); ++i) {
+        if (nhlfes_[i].in_use) continue;
+        const auto index = static_cast<std::int32_t>(i);
         n.nhlfe_table_index = index;
         n.in_use = true;
         index_lsp_nhlfe(n.lsp_name, index);
-        nhlfes_[static_cast<std::size_t>(index)] = std::move(n);
+        nhlfes_[i] = std::move(n);
         return index;
     }
     const auto index = static_cast<std::int32_t>(nhlfes_.size());
@@ -202,7 +208,6 @@ std::size_t LabelSpace::ftn_entry_release(std::string_view fec) {
         *n = Nhlfe{};
         n->nhlfe_table_index = b.nhlfe_index;
         n->in_use = false;
-        freed_nhlfes_.push_back(b.nhlfe_index);
         ++released;
     }
     return released;

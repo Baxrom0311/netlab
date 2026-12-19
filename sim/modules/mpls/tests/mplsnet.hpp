@@ -42,6 +42,9 @@ public:
         r->node = *net_.add_node(name, part);
         r->data = std::make_unique<NodeData>();
         r->data->node_name = name;
+        // The node's own address, the reference's `my_ip_address`. Interface 0's address stands
+        // in for the primary one, which is what the reference reads from the node object id.
+        r->data->my_ip_address = addr_of(name, 0);
         r->data->gateway = true;
         r->data->paths = &paths_;
         r->data->spaces.set_global(true);

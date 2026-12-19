@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 129
+    open findings: 119
 
 ## Settled by a reading, and NOT a finding
 
@@ -2494,13 +2494,31 @@ should not spend it again.
 ### M2 — every rate statistic is written as value-then-zero in the reference; ours writes only the value
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
+- **Status:** closed 2026-12-20, VERIFIED -- a shared `stat_write_rate` helper in
+  `sim/modules/mpls/src/stats.cpp` writes the value and then a zero at the same instant, and every
+  rate site in the module goes through it: both `LSP.Traffic In` handles, both `LSP.Traffic Out`
+  handles, the five RSVP sent handles and the four received ones. `LSP.Delay`, the setup, recovery
+  and reroute times and the three state counters are deliberately NOT paired -- a sample or level
+  statistic takes one write -- and `delay` sitting beside two rate handles in the same function is
+  exactly where that was easy to get wrong, so the helper's comment says which is which. Our own
+  comment that described the paired write without doing it is gone. The regression test is `[m2]`
+  in `sim/modules/mpls/tests/test_rsvp_proc.cpp`: for six of the nine series, the length is even,
+  every odd-indexed sample is 0, each zero shares its predecessor's instant, and the length is
+  twice the message count the process reports; plus one check that a level statistic is not
+  paired. Reverting the zero inside the helper fails 10 of its 21 assertions, reading
+  `1.0 == 0.0` for the second sample of `RSVP.Path Messages Sent (packets/sec)` and `1 >= 2` for
+  the egress's Resv series. **No published figure moves:** there is no `mpls` directory under
+  `sim/validation/reference/`, and the collections the case document pins are sum-per-time and
+  `last`, both invariant to an added zero sample -- that is reasoning, not a measurement, because
+  the validation suite was not re-run. **The LSP traffic handles share the helper but are
+  exercised only through it**, not end to end: no test in this module drives the manager's
+  `stats_in`/`stats_out` with registered LSP statistics.
 - **Reference:** `mpls_mgr.pr.c:2267-2270`, `:2440-2443`, `:2276-2279`, `:2289-2291`; `rsvp.pr.c:1120-1146`, `:8550-8604`
 - **Ours:** `sim/modules/mpls/src/proc_mpls_mgr.cpp:118-119`, `:126-127`; `src/proc_rsvp.cpp:609-638`, `:259-266`
 - **What differs:** The reference pairs every rate write for all four `LSP.Traffic *` handles,
   `LSP.Utilization`, all six `Flows.*` rate handles, the five RSVP sent handles, the global sent
   handle and the four RSVP received handles. **Our own comment at `proc_mpls_mgr.cpp:117-118`
-  describes the paired write; the code does not do it**, and `process/src/models.cpp:121-124`
+  described the paired write; the code did not do it**, and `process/src/models.cpp:121-124`
   shows the codebase does it elsewhere.
 - **Observable:** About twenty series carry half the sample count they should. Sum/time collection
   is unaffected; any time-average, sample-mean or as-is collection over `LSP.Traffic In/Out` or
@@ -2652,12 +2670,21 @@ should not spend it again.
 ### M12 — every Resv message is 8 bytes short: the confirm address is never set
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
-- **Reference:** `rsvp.pr.c:4223`, `:4295`; size test at `rsvp_msg_support.ex.c:493`
-- **Ours:** `sim/modules/mpls/src/rsvp.cpp:38`
+- **Status:** closed 2026-12-20, VERIFIED -- the egress sets the confirm address from the
+  session's destination and stamps it on the Resv it builds, and a node that receives one stores
+  it on its own resv state (rsvp.pr.c:3315), so it rides the chain. The regression test is
+  `[m12]` in `sim/modules/mpls/tests/test_rsvp_proc.cpp`: a three-hop chain, and all three
+  routers' resv states carry the egress's address afterwards -- it can only get to the head end
+  by being encoded, sent, decoded and re-encoded twice. Reverting `src/proc_rsvp.cpp` fails the
+  test at its first REQUIRE, the egress's own `nd_to_confirm.has_value()` reading false, 3 of 15
+  assertions having run. The size consequence, 92 against 100 bytes, is asserted in the same test
+  on the fields the egress actually builds. The size function itself was already right; only the
+  writer was missing, so no published figure moves.
+- **Reference:** `rsvp.pr.c:4223`, `:4295`, `:3315`; size test at `rsvp_msg_support.ex.c:493`
+- **Ours:** `sim/modules/mpls/src/rsvp.cpp:38`; `src/proc_rsvp.cpp:816`
 - **What differs:** The reference's egress sets the confirm address to the session destination and
   it rides every Resv up the chain, so a one-sender Resv is 48 + 8 + (32 + 12) = 100 bytes.
-  `nd_to_confirm_valid` is set nowhere in our `src/` -- only in a test -- so ours is 92.
+  `nd_to_confirm_valid` was set nowhere in our `src/` -- only in a test -- so ours was 92.
 - **Observable:** Every Resv is 92 bytes instead of 100: an 8 % under-count in `RSVP.Total RSVP
   Traffic Sent`, in the control-plane byte totals and in the `message_length` header field. The
   exact mirror of the Path-size error corrected in spec 14.4.
@@ -2767,12 +2794,29 @@ should not spend it again.
 ### M19 — the record-route object records the upstream neighbour's address, not this node's
 
 - **Module:** mpls
-- **Status:** open, unverified
+- **Status:** closed 2026-12-20, VERIFIED -- both halves of the reference side were re-read and
+  both hold. The append is inside `rsvp_process_matching_path_state_not_found`, so it runs only
+  when no matching state was found, and the address passed is `my_ip_address`; the helper that
+  does the append (`rsvp_support.ex.c:1063-1087`) stores whatever address it is given at the tail,
+  with no duplicate check. Ours now records this node's own address and appends only on the
+  branch that creates a state. `NodeData` gains `my_ip_address`, the reference's own state
+  variable, because this tree has no node-to-address registry; where a scenario leaves it unset
+  the one reader falls back to this node's address on the arrival interface, which is still this
+  node's and never the neighbour's. The regression test is `[m19]` in
+  `sim/modules/mpls/tests/test_rsvp_proc.cpp`, a four-hop chain. Reverting the address to
+  `fields_.hop` fails 7 of its 20 assertions, each off by exactly one hop: `"10.2.0.65" ==
+  "10.1.0.66"` for B's entry, `"10.2.0.66" == "10.1.0.67"` for C's, `"10.2.0.67" == "10.1.0.68"`
+  for D's, and the three complementary checks that no entry carries the previous node's address.
+  **The once-per-state placement is correct now but is not independently demonstrable here**, and
+  the entry's claim that duplicates grow with every refresh does not hold of this port: a refresh
+  Path carries no record-route object at all, and the refresh branch overwrites the state
+  wholesale, so past the first refresh tick there is no object left to duplicate. That is a
+  separate gap, not this finding, and it is why the test stops at 25 s.
 - **Reference:** `rsvp.pr.c:9641`, `:9636-9642`; `rsvp_support.ex.c:1063-1087`
 - **Ours:** `sim/modules/mpls/src/proc_rsvp.cpp:677-682`
-- **What differs:** The reference writes `my_ip_address`; ours writes the address the Path came
-  from, so each RRO entry pairs this node's name with the PREVIOUS node's address. The reference
-  also appends only on the first Path for a state; ours appends on every Path including refreshes.
+- **What differs:** The reference writes `my_ip_address`; ours wrote the address the Path came
+  from, so each RRO entry paired this node's name with the PREVIOUS node's address. The reference
+  also appends only on the first Path for a state; ours appended on every Path.
 - **Observable:** The RRO carried in the Path and echoed in the Resv. The reference reads
   `record_routes[size-2]->hop_address` as the egress's next hop and walks the same list for local
   protection -- both would be one hop off. Latent today, since we read the RRO for neither, but a
@@ -2856,12 +2900,21 @@ should not spend it again.
 ### M24 — the egress's reservation state: lifetime and reservation style
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
-- **Reference:** `rsvp.pr.c:4183-4186`, `:4289`
+- **Status:** closed 2026-12-20, VERIFIED -- the egress's resv state is given `SimTime::max()`
+  and the refresh pass no longer shortens an infinite lifetime back to one interval; every Resv
+  the egress builds carries style 0. A reservation state now also records the style the Resv
+  arrived with, which is what the reference's states carry (rsvp.pr.c:3212) and what its ResvTear
+  match compares (:3471), so our ResvTear carries it too instead of the unassigned default. The
+  regression test is `[m24]` in `sim/modules/mpls/tests/test_rsvp_proc.cpp`: a three-hop chain run
+  to 200 s, past several refresh ticks. Reverting the three lines in `src/proc_rsvp.cpp` fails 5
+  of its 14 assertions -- the egress's `exp_time` is no longer `SimTime::max()`, and the style at
+  the egress, at the transit hop and at the head end all read `2 == 0`. No published figure moves;
+  `spec-mpls.md:2397` only tabulates the enumeration.
+- **Reference:** `rsvp.pr.c:4183-4186`, `:4289`, `:3212`, `:3471`
 - **Ours:** `sim/modules/mpls/src/proc_rsvp.cpp:750`, `:757`
 - **What differs:** The reference's egress resv state is given `OPC_DBL_INFINITY` and never
-  expires, and every Resv it builds carries style `RsvpC_Style_Undef` (0). Ours gives the state a
-  finite lifetime and stamps Fixed Filter (2).
+  expires, and every Resv it builds carries style `RsvpC_Style_Undef` (0). Ours gave the state a
+  finite lifetime and stamped Fixed Filter (2).
 - **Observable:** The style field on every Resv on the wire, 0 against 2 -- which also selects the
   wildcard against the fixed-filter update path in the reference's path-expiry branch; and if Path
   refreshes stop, ours deletes the egress resv state while the reference keeps it until a tear.
@@ -2945,14 +2998,29 @@ should not spend it again.
 ### M28 — a received Path that cannot be routed leaves its path state behind
 
 - **Module:** mpls
-- **Status:** open, unverified
+- **Status:** closed 2026-12-20, VERIFIED -- the reference side was re-read: the removal is
+  guarded on `route_query_status == OPC_COMPCODE_FAILURE && new_path_flag == OPC_TRUE`, and
+  `new_path_flag` is set only where no matching state was found, so a state that already existed
+  survives and a fresh one does not. Our received-Path branch now erases the state it just
+  inserted; the locally originated branch 300 lines above is untouched. The regression test is
+  `[m28]` in `sim/modules/mpls/tests/test_rsvp_proc.cpp`: A-B linked, C unlinked, strict hops
+  A, B, C, run to 25 s. Reverting the one erase in `src/proc_rsvp.cpp` fails 1 of its 9
+  assertions, `bp->path_states().empty()` reading false.
+  **The stated observable was wrong and is corrected below.** The dead state does NOT join the
+  refresh pass's Path re-send -- the pass skips any state with an empty outgoing-interface list,
+  which is exactly what a failed route query leaves -- and it does NOT go away at the next refresh
+  tick: the pass extends the expiry of every state that holds a label request, so it survives for
+  the rest of the run, until the head end's own teardown PathTear clears it. That is why the test
+  has to stop at 25 s: measured here, at 200 s the state is gone with or without the fix.
 - **Reference:** `rsvp.pr.c:8085-8092`
 - **Ours:** `sim/modules/mpls/src/proc_rsvp.cpp:695`, `:710-715`
 - **What differs:** Spec 15.2 correctly records that a LOCALLY ORIGINATED setup leaves its state
   behind on a route-query failure. The RECEIVED-Path path is the opposite: a freshly created state
-  is removed and deallocated. Ours uses the leave-behind rule in both places.
-- **Observable:** At a transit LSR that cannot resolve the next ERO hop, ours reports one extra
-  path state until the next refresh tick, and that state joins the refresh pass's Path re-send.
+  is removed and deallocated. Ours used the leave-behind rule in both places.
+- **Observable:** At a transit LSR that cannot resolve the next ERO hop, ours reported one extra
+  path state -- counted in `RSVP.Number of Path States` -- for the whole run, because the refresh
+  pass extends any state holding a label request instead of letting it expire. It is never
+  re-sent, because the same pass skips a state with no outgoing interface.
 
 ### M29 — CR-LDP's setup-time sample goes into LSP.Traffic In in the reference; ours writes nothing
 
@@ -3002,12 +3070,25 @@ should not spend it again.
 ### M32 — the LSP identifier's id comes from the wrong counter
 
 - **Module:** mpls
-- **Status:** open, unverified
-- **Reference:** `mpls_ldp_mgr.pr.c:2304`, `:2382`, `:407`
+- **Status:** closed 2026-12-20, VERIFIED -- the reference side was re-read and every step of it
+  holds. The identifier reads `lsp_id_counter` at `:2304` and the increment is at `:2382`, both
+  inside `mpls_ldp_mgr_lsp_mgr_start`, so the id is the value BEFORE the increment; that function
+  is reached for a core LSR through `mpls_ldp_mgr_lsp_start (state_ptr, LSP_Start_From_Core_LSR)`
+  at `:1269`, which is what makes the counter advance for a transit manager that mints no
+  identifier at all; and `local_lsp_id` is set to 0 at `:407` and read nowhere in the process
+  except its debug-variable accessor at `:3886`. Ours now reads `lsp_id_counter` for the
+  identifier and advances it at both manager-start sites, and keeps `local_lsp_id` at 0, unread,
+  as the reference does. The regression test is `[m32]` in
+  `sim/modules/mpls/tests/test_processes.cpp`: A-B-C with L1 running A to C and L2 headed by B
+  twenty seconds later, so B's first manager is the transit one for L1. Reverting both hunks in
+  `src/proc_ldp.cpp` fails 6 of its 15 assertions -- B's own LSP is keyed `B:0` instead of `B:1`
+  (`0 == 1` and `1 == 0`), B's and the egress's counters read `0 == 2`, the head end's `0 == 1`,
+  and the abandoned counter reads `1 == 0`.
+- **Reference:** `mpls_ldp_mgr.pr.c:2304`, `:2382`, `:407`, `:1269`, `:3886`
 - **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:337`, `:155`
 - **What differs:** The reference's `lsp_id_counter` is incremented in the LSP-manager start,
   which runs for EVERY manager on the node -- ingress, transit and egress alike -- while
-  `local_lsp_id` is set to 0 and never read again. Ours increments the counter the reference
+  `local_lsp_id` is set to 0 and never read again. Ours incremented the counter the reference
   abandoned, and only at the ingress.
 - **Observable:** On a node that heads one LSP and transits another, the reference's own LSP gets
   id 1 if the transit request arrived first and ours gets 0. The LSP hash key and the identifier
@@ -3016,10 +3097,18 @@ should not spend it again.
 ### M33 — an LSP with Start Time exactly 0 starts at the scenario default instead of at 0
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
+- **Status:** closed 2026-12-20, VERIFIED -- the scenario-wide default now applies only to a
+  NEGATIVE start time, so a configured 0 is a real instant. The regression test is `[m33]` in
+  `sim/modules/mpls/tests/test_processes.cpp`: the acceptance-22 three-router CR-LDP scenario with
+  the scenario default at 150 s, run for one second, answering how many LSP-manager children the
+  head end made. With start time 0 it is 1; with -1 and with 50 it is 0, which pins that the
+  default and a later configured time are both still honoured. Reverting the comparison in
+  `src/proc_ldp.cpp` fails 1 of its 9 assertions, reading `0 == 1`. The RSVP process schedules
+  from `attrs.start_time` directly and applies no scenario default at all, which is a separate
+  difference and not this one.
 - **Reference:** `mpls_ldp_mgr.pr.c:2935-2940`
 - **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:319-321`
-- **What differs:** `>= 0` against our `<= 0`; they disagree at exactly 0.
+- **What differs:** `>= 0` against our `<= 0`; they disagreed at exactly 0.
 - **Observable:** An LSP configured with `Start Time = 0` is signalled at t = 0 there and at the
   scenario-wide LSP start time here, shifting the whole setup sequence and that LSP's setup-time
   sample.
@@ -3043,22 +3132,34 @@ should not spend it again.
 ### M35 — the invalid-binding log writes ERROR for a trunk where the reference writes WARNING
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
+- **Status:** closed 2026-12-20, VERIFIED -- the severity word is now chosen per object type, and
+  the reason is in the message's own action block: a missing trunk is survivable because a dummy
+  trunk with the default configuration is installed in its place, while a missing FEC or LSP drops
+  the binding. The regression test is `[m35]` in `sim/modules/mpls/tests/test_attributes.cpp`;
+  reverting the one-line severity choice fails 2 of its 12 assertions -- the trunk body's
+  `find("WARNING:")` returns npos and its `find("ERROR(S):")` returns 63.
 - **Reference:** `mpls_notif_log_support.ex.c:98-105`
-- **Ours:** `sim/modules/mpls/src/log.cpp:58-65`
+- **Ours:** `sim/modules/mpls/src/log.cpp:58-70`
 - **What differs:** The reference sets the severity string to `"WARNING:"` for the trunk case and
-  `"ERROR(S):"` for the FEC and LSP cases; ours writes `"ERROR(S)"` for all three.
+  `"ERROR(S):"` for the FEC and LSP cases; ours wrote `"ERROR(S)"` for all three.
 - **Observable:** The severity word in the configuration log, and therefore whether the entry
   reads as a warning or an error in the log viewer.
 
 ### M36 — freed NHLFE indices come back in lowest-index order there and FIFO order here
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
+- **Status:** closed 2026-12-20, VERIFIED -- `nhlfe_add` now scans the table from index 0 for the
+  first record a release left unused and reuses that, appending only when there is none; the FIFO
+  free list is gone. The regression test is `[m36]` in `sim/modules/mpls/tests/test_lib.cpp`.
+  Reverting `src/lib.cpp` and `include/netlab/mpls/lib.hpp` to the free list fails 4 of its 16
+  assertions: with index 5 freed before index 2 the next two allocations read `5 == 2` and
+  `2 == 5`, and with 7, 4, 1 freed in that order the first and third read `7 == 1` and `1 == 7`.
+  The live reference function is the hole-reusing one; the append-only version it replaced is
+  still in the file under `#if 0` and was checked not to be the live one.
 - **Reference:** `mpls_lib_support.ex.c:356-390`
 - **Ours:** `sim/modules/mpls/src/lib.cpp:104-120`
 - **What differs:** `mpls_nhlfe_into_label_space_insert` scans for the first nil hole and reuses
-  it, appending only when there is none; our `freed_nhlfes_` is a FIFO deque.
+  it, appending only when there is none; our `freed_nhlfes_` was a FIFO deque.
 - **Observable:** Free index 5 then index 2: the reference's next allocation returns 2 and ours
   returns 5. NHLFE table indices, and so the order of any dump of the table. Forwarding itself is
   unaffected, since the selectors read the binding list rather than the index.
@@ -3066,8 +3167,24 @@ should not spend it again.
 ### M37 — the openrec state leaves to operational unconditionally in the reference
 
 - **Module:** mpls
-- **Status:** open, unverified
-- **Reference:** `mpls_session_mgr.pr.c:465`, `:35`, `:718-751`
+- **Status:** open, VERIFIED (2026-12-20) -- the reference side was read by hand and every step of
+  it holds. `rcvd_keepalive_message` is declared among the temporary variables and initialised
+  `OPC_TRUE` at `:465`, re-initialised on every activation as a temp var is; `RCV_KEEPALIVE` at
+  `:36` tests it against `OPC_TRUE`; the openrec block's `FSM_INIT_COND (RCV_KEEPALIVE)` at `:691`
+  is evaluated before `FSM_TEST_COND (ERROR)` at `:692`, and the transit switch takes the first
+  true case (`:697` to operational, `:698` to nonexist), so the error arc out of openrec is
+  unreachable even when the exit executive took its else branch and set `error_transition`. The
+  symmetric opensent case initialises `accept_init_message = OPC_FALSE` at `:464`, so that arc is
+  genuinely conditional -- the asymmetry the entry describes is real and is in the initialisers.
+  Our transition order already matches (`src/proc_ldp.cpp:804-805`).
+  **NOT CLOSED, and nothing is shipped for it: the fix is not falsifiable with the current test
+  harness.** Reaching the openrec exit with a non-KeepAlive needs a malformed or reordered
+  exchange, and the peer sends its Initialization and its KeepAlive back to back in one executive
+  over one link, so there is no instant at which a third message can be delivered between them.
+  Making it demonstrable needs either asymmetric per-direction link delays or a way to drive the
+  session FSM outside a run, neither of which `sim/modules/mpls/tests/mplsnet.hpp` offers. A
+  change here would pass its own revert, which is the project's standard for withdrawing it.
+- **Reference:** `mpls_session_mgr.pr.c:465`, `:36`, `:464`, `:691-698`, `:718-751`
 - **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:927-939`, `:956`
 - **What differs:** The reference's `rcvd_keepalive_message` is a TEMP VAR INITIALISED TRUE, so
   the openrec-to-operational arc is effectively unconditional even when the exit executive saw a
@@ -3081,8 +3198,26 @@ should not spend it again.
 ### M38 — two small writer-side differences
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
-- **Reference:** `rsvp.pr.c:4871-4872` against `:4885-4903`; `mpls_support.ex.c:430-460`
+- **Status:** closed 2026-12-20, VERIFIED -- both halves fixed and both falsified. The
+  notification now carries the instant the failed attempt began, and the drop-class helper answers
+  3 out of range and 1 in range. **A correction to the entry's framing:** the reference's message
+  text reads "Next attempt at time" and its parameter is named `next_attempt_t`
+  (`mpls_notif_log_support.ex.c:139-147`), while the caller passes `start_time` before the
+  recomputation, i.e. the previous attempt's time. The label and the value disagree in the
+  reference itself, a defect of the same shape as the one M31 records in its PHB `create`. Fidelity
+  is to the value, so our wording stays as the reference words it and the number is the one the
+  reference passes. `spec-mpls.md` 15.9 and its section 20 table said "next attempt time" without
+  that distinction and now say both. Note too that the reference prints the time only when
+  `num_attempts_left > 0`; ours prints it always, which is a further difference this entry does not
+  cover. The regression tests are `[m38]` in `sim/modules/mpls/tests/test_rsvp_proc.cpp` (a setup
+  that fails at 20 + 45 s, asserting the message carries 20 and not 65 and reports the pre-
+  decrement retry count) and `[m38]` in `tests/test_attributes.cpp` (1 for every EXP 0..7, 3 for
+  8, 9 and 255). Reverting both production hunks fails 13 of their 19 assertions: `find("at 20 s")`
+  returns npos while `find("at 65 s")` returns 97, and every valid EXP reads `0 == 1`. The
+  drop-class helper still has no caller in our `src/`, so the second half has no observable in a
+  run; the test exercises the exported function directly.
+- **Reference:** `rsvp.pr.c:4871-4872` against `:4885-4903`; `mpls_support.ex.c:430-460`;
+  `mpls_notif_log_support.ex.c:139-147`
 - **Ours:** `sim/modules/mpls/src/proc_rsvp.cpp:564-569`; `src/exp_phb.cpp:10-13`
 - **What differs:** The setup-failed notification is given the wrong timestamp: the reference
   passes `start_time` BEFORE it is recomputed, i.e. the failed attempt's time, and ours computes
