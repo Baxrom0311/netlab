@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 145
+    open findings: 144
 
 ## Settled by a reading, and NOT a finding
 
@@ -571,11 +571,31 @@ should not spend it again.
 ### A10 — a non-octet SDU is carried there and dropped as oversized here
 
 - **Module:** atm
-- **Status:** open, unverified
-- **Reference:** `ams_aal5_conn_v3.pr.c:197`
-- **Ours:** `sim/modules/atm/src/aal5.cpp:58`, `src/proc_uni.cpp:231`
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `ams_aal5_conn_v3.pr.c:195` -- `sdu_bytes = sdu_size / 8`, the single conversion
+  in `ams_aal5_conn_cpcs_pdu_create` (`:160-215`), read by hand on 2026-12-20. The entry's
+  earlier citation of `:197` was two lines low: `:197` is the comment above the trailer
+  arithmetic and `:199` is `pdu_data_bytes = sdu_bytes + 8`. There is no test against the
+  remainder anywhere in the function, and no `#if 0` in `:150-230`; the padded total at `:205-207`
+  and the size set at `:213` both follow from the truncated octet count.
+- **Ours:** `sim/modules/atm/src/aal5.cpp:58`, `sim/modules/atm/src/proc_uni.cpp:231`
 - **What differs:** The reference divides by 8 and carries on.
 - **Observable:** An SDU whose bit length is not a multiple of 8 is refused here.
+- **Fixed.** `aal5_build_pdu` no longer tests `sdu_bits % 8`; the truncating division that was
+  already there is now the whole conversion. The 65535-octet ceiling is applied to the truncated
+  octet count, as it is in the reference, so a bit length of `65535*8 + 7` is carried and
+  `65536*8` is still refused. `proc_uni.cpp`'s `sdus_oversized_` counter is unchanged and now
+  only ever counts the ceiling, which is what its comment already claimed.
+- **Measured.** A 404-bit SDU (50 octets and 4 bits) now builds a PDU of 96 octets in 2 cells
+  with a Length field of 50; a 1-bit SDU builds a 48-octet PDU in 1 cell with Length 0. With the
+  production change reverted, 7 assertions in the new case fail: `pdu.valid()` false,
+  `z.sdu_octets` 0 against 50, `z.pdu_octets` 0 against 96, `z.cells` 0 against 2,
+  `pdu1.valid()` false, `z1.cells` 0 against 1, and the `65535*8 + 7` build invalid. Pinned by
+  `tests/test_aal5.cpp` "A10 an SDU whose bit length is not a whole number of octets is carried,
+  not refused".
+- **No existing test asserted the defect.** The one case that looked adjacent, "an SDU larger
+  than the 16-bit length field is refused", drives the ceiling with whole-octet sizes only.
+  `netlab_atm_tests` goes from 4863 assertions in 109 cases to 4876 in 110.
 
 ### A11 — UPC configuration is per connection where the reference's is per node
 
