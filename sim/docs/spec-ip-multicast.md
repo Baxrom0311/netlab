@@ -3695,6 +3695,22 @@ and a single consolidated entry is written at end of simulation through the `END
 scheduled in the `START` exit (section 15.3). Our `results`/logging layer needs the same
 accumulate-then-emit facility to produce comparable log files.
 
+**Which handle each accumulated warning lands on** [V re-read 2026-12-19 for finding G4; the four
+`*_write` helpers are called in this order from `ipnl_protwarn_mcast_endsim_log_write`,
+`ip_notif_log_support.ex.c:5777-5796`, scheduled at `ip_pim_sm.pr.c:9205`]:
+
+| Accumulated warning | Accumulator | Handle written | De-duplicated? | Entries emitted |
+|---|---|---|---|---|
+| invalid RP configuration | plain `List`, `:5330-5383` | `Model_Configuration_Error` (`:5419`, `:5489`) | no | two, one for addresses and one for ACLs |
+| no RP for this group | string hash keyed `"<group> <node>"`, `:5639-5681` | `Model_Configuration_Error` (`:5721`) | yes | one, a node/group table |
+| no unicast route | string hash keyed `"<dest> <node>"`, `:5800-5848` | `Packet Drop` (`:5889`) | yes | one, a time/event/node/address table |
+| SPT set up | string hash keyed `"<group> <node>"`, `:6018-6068` | `Results` (`:6109`) | yes | one, a time/event/node/group/source table |
+
+All four cap the printed rows at 250 (`:5403`, `:5473`, `:5705`, `:5872`, `:6092`). So the shape
+generalises across the three hash-based ones and the cap generalises across all four, but the
+handle does **not** generalise: three different handles are in play, and `Model_Internals_Warning`
+(the Protocol handle) is not one of them.
+
 ODB trace tags [V the `LTRACE_PIM_SM*` macros]:
 
 | Tag | Covers |
@@ -4302,6 +4318,7 @@ Against RFC 2236 (IGMPv2), RFC 2362 (PIM-SM v2) and RFC 3376 (IGMPv3):
 | 26.4m | `ip_igmp_rte_grp` ends the whole simulation on a group-specific query or a leave received in `CHECKING MEMBERS` (section 12.1) | ignore the message and write a log entry |
 | 26.4n | the IGMP-to-PIM notification for a static membership uses interface marker −5, which `rte_minus` would index an array with (18.2) | a distinct `LocalGroup` interface kind, not a negative index |
 | 26.4o | on a non-gateway node with `Multicast Routing` Enabled, `intf_init` sets `pim_sm_status` from `Multicast Mode` but never writes `hello_period`, so the periodic Hello can reschedule itself with a zero delay (16.0) | initialise the period and holdtime from the router-level defaults, reject a zero period, and treat a host node as "PIM-SM not configured" |
+| 26.4p | the rows of an accumulated table warning are printed in the order `prg_string_hash_table_values_get` returns them, i.e. the string hash's own order (13.2) | print the rows sorted |
 
 Every item in 26.4 is a case where OPNET's behaviour is either undefined (uninitialised memory,
 out-of-bounds, use-after-free) or cannot be made deterministic. Reproducing undefined behaviour is
