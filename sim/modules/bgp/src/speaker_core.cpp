@@ -382,40 +382,8 @@ bool ext_rte_ind_handle(LocalSystemInfo& local, const RedistRoute& r,
         if (withdrawn != nullptr) withdrawn->push_back(r.prefix);
         return true;
     }
-<<<<<<< HEAD
     RteEntryPtr rte = redist_rte_entry_build(local, r);
     if (rte == nullptr) return false;
-    // A `network` statement for the same prefix wins, because it was inserted unconditionally
-    // and carries peer id -1 (14.1).
-    std::size_t pos = 0;
-    RteEntryPtr old = local.loc_rib.find(r.prefix, &pos);
-    if (old != nullptr && old->local_adv_receive_peer_id == BGPC_NETWORK_REACHABILITY_PEER_ID) return false;
-
-=======
-    std::shared_ptr<PathAttrs> attrs;
-    if (r.vrf) {
-        // The VRF branch builds the attributes by hand: ORIGIN Igp, LOCAL_PREF 100, MED 0.
-        attrs = std::make_shared<PathAttrs>(default_path_attrs_create(PathOrigin::Igp));
-        attrs->local_pref = BGPC_DEFAULT_LOCAL_PREF;
-        attrs->multi_exit_disc = BGPC_DEFAULT_MULTI_EXIT_DISC;
-        attrs->originator_id = netaddr::Ipv4Address{};
-    } else {
-        // The ordinary case: ORIGIN Incomplete, which matters for decision step 5.
-        attrs = std::make_shared<PathAttrs>(default_path_attrs_create(PathOrigin::Incomplete));
-        attrs->multi_exit_disc = static_cast<std::int64_t>(r.metric);
-    }
-    // A redistributed route gets the iBGP administrative distance, not the eBGP one.
-    auto rte = rte_entry_create(r.prefix, std::move(attrs), BGPC_REDIST_ROUTE_PEER_ID, local.ibgp_admin_distance);
-    if (!r.route_map.empty() && local.policy_engine != nullptr) {
-        FilterSpec spec;
-        spec.route_map = r.route_map;
-        bool edited = false;
-        if (!rte_filter_policy_apply(rte, spec, /*rte_received=*/true, &edited, ConnType::None,
-                                     local.policy_context())) {
-            if (local.stats != nullptr) local.stats->policy_discard();
-            return false;
-        }
-    }
     // A `network` incumbent (peer id -1) is NOT refused here. The reference's test at
     // bgp.pr.c:4112 is an equality between the incumbent's peer id and the new route's, and the
     // new route on this path always carries -2 (:3881-3883), so -1 against -2 FAILS and the
@@ -426,7 +394,6 @@ bool ext_rte_ind_handle(LocalSystemInfo& local, const RedistRoute& r,
     // route's WEIGHT or LOCAL_PREF, which steps 0 and 2 read first, or its ORIGIN, which ties
     // step 5 and moves the contest to the MED at step 6. B5.
     //
->>>>>>> worktree-agent-adbe5bd60de50e317
     // NOT `reachable_rte_process`. The selection half is the same -- find the incumbent, replace
     // one from the same peer without comparing, otherwise run the comparator (bgp.pr.c:4092,
     // :4112, :4137, and the no-incumbent case at :4285) -- but the IP half is not. B4.
