@@ -150,6 +150,10 @@ public:
 
 private:
     struct Spec {
+        // False when the demand named a ping pattern this node does not define. The slot stays in
+        // the array so that every later demand keeps its row number; nothing is registered for it
+        // and nothing is ever scheduled to it (finding I14).
+        bool valid = true;
         PingDemand demand{};
         PingPattern pattern{};
         std::uint32_t sent = 0;

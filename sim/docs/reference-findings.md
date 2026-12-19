@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 136
+    open findings: 129
 
 ## Settled by a reading, and NOT a finding
 
@@ -265,11 +265,31 @@ should not spend it again.
 ### I3 — the backup list tie-breaks the opposite way and a second offer mutates its stored distance
 
 - **Module:** ip
-- **Status:** open, unverified
-- **Reference:** `ip_cmn_rte_table.ex.c:5739-5744`
-- **Ours:** `sim/modules/ip/src/fib.cpp:167-172`
-- **What differs:** Ours overwrites on equal distance; the reference keeps the incumbent.
-- **Observable:** After a withdrawal the prefix is handed to a different protocol than there.
+- **Status:** closed 2026-12-20, VERIFIED -- both sides read by hand; the entry's tie-break claim
+  was stated backwards and is corrected below
+- **Reference:** `ip_cmn_rte_table.ex.c:5672-5754` (`ip_cmn_rte_enter_backup`), of which
+  `:5734-5738` is the refusal of a second offer and `:5742-5745` plus `:5750-5753` are the insert
+  position and what it reports
+- **Ours:** `sim/modules/ip/src/fib.cpp:179-204`
+- **What differs:** Two things, and the first was recorded the wrong way round. The reference
+  counts into the insert position only the entries whose distance is **strictly lower**, so a new
+  entry whose distance **equals** an incumbent's is inserted **in front of** it and `:5753` reports
+  it as the new best backup. Ours appended and stable-sorted, which kept the incumbent in front.
+  Second, a protocol that already holds a slot is refused outright -- the walk returns false at the
+  first entry from the same protocol -- so its second offer does not restate the distance the list
+  has stored; ours overwrote it.
+- **Observable:** After a withdrawal the prefix was handed to a different protocol than there.
+  Measured with a Static owner and two equal-distance backups, OSPF then RIP both at 110: the list
+  read `{Ospf, Rip}` against the reference's `{Rip, Ospf}`, and withdrawing the owner promoted OSPF
+  where the reference promotes RIP. With OSPF re-offering at 50 after being stored at 110, the
+  stored distance read 50 against 110, which then put OSPF in front of a RIP backup at 100 instead
+  of behind it. Pinned by `the backup list puts an equal distance first and ignores a second offer`
+  in `sim/modules/ip/tests/test_fib.cpp`.
+- **Correction to the entry as recorded:** it read "Ours overwrites on equal distance; the reference
+  keeps the incumbent." Both halves of that sentence are wrong about which side does what. It is
+  the reference that promotes the newcomer on an equal distance, and ours that kept the incumbent.
+  The overwrite ours did was of a *stored distance* on a second offer, which is the entry's second
+  claim and is correct as written.
 
 ### I4 — an unroutable datagram is not counted as received and is charged no CPU service
 
@@ -285,13 +305,29 @@ should not spend it again.
 ### I6 — DWRR and MDRR serve a newly selected queue without re-checking the deficit
 
 - **Module:** ip
-- **Status:** open, unverified
-- **Reference:** `oms_qm.ex.c:2519`, `:2637-2694`
-- **Ours:** `sim/modules/ip/src/qos.cpp:489-497`, `:514`, `:528`
-- **What differs:** The reference re-tests the deficit after selection and decrements by
-  `ceil(bits/8)`; ours serves and decrements by `bits/8`.
-- **Observable:** A packet larger than its quantum is served in the first round here and waits
-  several rounds there.
+- **Status:** closed 2026-12-20, VERIFIED -- both sides read by hand; one residual recorded below
+- **Reference:** `oms_qm.ex.c:2519-2537` (`Oms_Qm_XXRR_Vars_Update_Deq`), `:2638-2701`
+  (the round-robin walk of `Oms_Qm_XXRR_Queue_Select`), `:2590-2633` (its stay-put test and the
+  reset of an emptied queue), `include/oms_qm.h:546-550`
+- **Ours:** `sim/modules/ip/src/qos.cpp:545-610`, `:626`, `:638-645`
+- **What differs:** The reference re-tested the deficit after selection and charges
+  `ceil(bits/8)`; ours served the first non-empty queue it found and charged `bits/8`. Three
+  smaller parts of the same arithmetic went with it: MWRR divides the charge by 53 in integer
+  arithmetic, DWRR charges a packet only when the deficit already covers it, and the admission
+  test divides the head packet's size by 8 truncating where the charge rounds up.
+- **Observable:** A packet larger than its quantum was served in the first round here and waits
+  several rounds there. Measured with three DWRR queues at a 612-byte quantum, a 2000-byte packet
+  in queue 1 and a 100-byte one in queue 2: service order was `{2000, 100}` against the
+  reference's `{100, 2000}`. The charge: MDRR left 512.0 where the reference leaves 511.0 for an
+  801-bit packet, MWRR left -36.7358... where the reference leaves -36.0, and DWRR drove the
+  counter to -1.0 where the reference leaves it at 100.0. Pinned by `a deficit scheme re-tests the
+  deficit of the queue it lands on before serving it` in `sim/modules/ip/tests/test_qos.cpp`.
+- **Residual, recorded rather than fixed:** the reference's `deficit_counter` is an
+  `OpT_Packet_Size`, an INTEGER (`include/oms_qm.h:549`), so every top-up by the fractional
+  quantum `mtu + 512 * weight` truncates there and does not here. `OpT_Packet_Size` itself is a
+  kernel typedef and is not in the extraction at `~/opnet_std/std/`, so neither its width nor its
+  signedness could be read; the surrounding `<= 0` tests imply signed. Ours keeps a `double`. This
+  only bites a configuration whose weight has a fractional part that `512 *` does not clear.
 
 ### I7 — RED's idle decay is measured per queue, not per interface
 
@@ -306,13 +342,23 @@ should not spend it again.
 ### I8 — RED with no configured rows never drops
 
 - **Module:** ip
-- **Status:** open, unverified
-- **Reference:** `ip_qos_support.ex.c:1581`, `:4659-4673`
-- **Ours:** `sim/modules/ip/src/qos.cpp:272-281`, `src/config.cpp:173`, `include/netlab/ip/qos.hpp:76`
-- **What differs:** The reference always synthesises a Best-Effort class at 32/64/10. Ours drops
-  nothing when the profile is empty, and its struct defaults are 20/40 against the reference's
-  32/64.
-- **Observable:** A RED profile with no rows behaves as tail-drop-never here and as RED there.
+- **Status:** closed 2026-12-20, VERIFIED -- both sides read by hand
+- **Reference:** `ip_qos_support.ex.c:1581-1584` (`ip_qos_red_class_params_mem_alloc`, where the
+  32 / 64 / 10 are written), `:4631-4633` (the flag that records whether a configured row matched
+  Best Effort), `:4666-4677` (the append; the register previously cited `:4659-4673`, which starts
+  inside the preceding loop's own list insert)
+- **Ours:** `sim/modules/ip/src/qos.cpp:155-165`, `:349-357`,
+  `include/netlab/ip/qos.hpp:74-82`
+- **What differs:** The reference always synthesises a Best-Effort class at 32/64/10, when no
+  configured row matched Best Effort or there were no rows at all. Ours dropped nothing when the
+  profile had no matching row, and its struct defaults were 20/40 against the reference's 32/64.
+- **Observable:** A RED profile with no rows behaved as tail-drop-never here and as RED there.
+  Measured with one RED queue at exponential weight 0, so the average queue size is the queue
+  size: with no rows, and with a row that does not match the packet's precedence, the first drop
+  never came (arrival 0 of 200) against the reference's arrival 65, which is where the average
+  reaches the synthesised maximum of 64. `RedParams::Row{}` read 20.0 / 40.0 against 32.0 / 64.0.
+  Pinned by `a RED profile with no matching class still drops, on a synthesised Best-Effort class`
+  in `sim/modules/ip/tests/test_qos.cpp`.
 
 ### I9 — the load-balancing cache is cleared wholesale on every table change
 
@@ -336,42 +382,91 @@ should not spend it again.
 ### I11 — the 1 % bandwidth floor is applied per queue instead of to the pool
 
 - **Module:** ip
-- **Status:** open, unverified
-- **Reference:** `ip_qos_support.ex.c:3826-3840`
-- **Ours:** `sim/modules/ip/src/qos.cpp:164`
-- **What differs:** The reference floors the pool total; ours floors each queue.
+- **Status:** closed 2026-12-20, VERIFIED -- both sides read by hand
+- **Reference:** `ip_qos_support.ex.c:3830-3839` (`ip_qos_queuing_weights_recalculate`; the register
+  previously cited `:3826-3840`, whose first line is the WFQ early exit and whose last is blank --
+  the arithmetic is the three lines `100.0 - total_weight`, the `<= 0.0` clamp to `1.0` and the
+  division by the number of sharing queues)
+- **Ours:** `sim/modules/ip/src/qos.cpp:220-222`
+- **What differs:** The reference floors the pool total; ours floored each queue.
 - **Observable:** `total_weight` differs, and with it every queue's WFQ finish time and DWRR
-  quantum.
+  quantum. Measured with two sharing queues and 99.5 % configured elsewhere: each share was 1.0
+  against the reference's 0.25, `total_weight` 101.5 against 100.0, and the DWRR quantum 2012.0
+  bytes against 1628.0. Pinned by `the Remaining-bandwidth floor is a floor on the pool, not on
+  each queue's share` in `sim/modules/ip/tests/test_qos.cpp`.
 
 ### I12 — Route Table.Size counts default routes that the reference does not
 
 - **Module:** ip
-- **Status:** open, unverified
-- **Reference:** `ip_cmn_rte_table.ex.c:1102-1265`
-- **Ours:** `sim/modules/ip/src/fib.cpp:194-197`, `:237-240`
+- **Status:** closed 2026-12-20, VERIFIED -- both sides read by hand
+- **Reference:** `ip_cmn_rte_table.ex.c:1216` (`ip_cmn_rte_default_route_add` writes
+  `IpC_Rte_Table_Any_Update` alone), `:1324` (the same in `..._default_route_delete`, and only when
+  the candidate removed was the one in use), `:987` and `:3535` (the only two places in the file
+  that move `num_entries`), `:1160-1181` (an unresolvable next hop returns before any of it)
+- **Ours:** `sim/modules/ip/src/fib.cpp:186-204`, `:241-246`,
+  `include/netlab/ip/fib.hpp:252-256`
 - **What differs:** The reference counts neither 0/0 routes nor unresolved candidates.
-- **Observable:** The statistic is offset by the number of default routes.
+- **Observable:** The statistic was offset by the number of default routes. Measured with one real
+  route and one /0 route: `size()` read 2 against 1, the `Size` samples `{1, 2}` against `{1}`,
+  and `Route Additions` got a second sample the reference does not write; withdrawing the /0 route
+  then wrote a `Route Deletions` sample and a third `Size` sample of 1. Pinned by `a default route
+  is a gateway candidate, not a counted table entry` in `sim/modules/ip/tests/test_fib.cpp`.
 
 ### I13 — Total Number of Updates gets samples the reference does not write
 
 - **Module:** ip
-- **Status:** open, unverified -- partly recorded
-- **Reference:** `ip_cmn_rte_table.ex.c:760-947`, `:3290`, `:5848`
-- **Ours:** `sim/modules/ip/src/fib.cpp:130`, `:153`, `:386-404`
-- **What differs:** Ours samples on hop addition, owner replacement and backup promotion.
-  Promotion also re-enters through `add()` and emits an addition sample.
+- **Status:** closed 2026-12-20, VERIFIED -- both sides read by hand; the promotion half of the
+  claim was understated and is restated below
+- **Reference:** `ip_cmn_rte_table.ex.c:1021` (the only `IpC_Rte_Table_Any_Update` write in
+  `Inet_Cmn_Rte_Table_Entry_Add_Options`, in the branch that creates an entry), `:755-786` (case 2,
+  the owning protocol's second next hop: `ip_cmn_rte_next_hop_add` and the last-update time, no
+  statistic), `:841-878` and `:5848` (case 3, `ip_cmn_rte_entry_replace`, likewise -- the file has
+  no `op_stat_write` between `:3997` and `:8066`), `:3303-3309` and `:3503` and `:3557-3559` (the
+  promotion: the dying entry's distance is poisoned to `OPC_INT_INFINITY` and the ptree entry is
+  NOT removed, so the deletion statistics in the no-backup `else` branch are never reached)
+- **Ours:** `sim/modules/ip/src/fib.cpp:105-118`, `:140-145`, `:167-171`
+- **What differs:** Ours sampled on hop addition, owner replacement and backup promotion.
 - **Observable:** `spec-ip-routing-core.md` section 19 already states the reference's behaviour,
-  so this is a drift from our own specification.
+  so this was a drift from our own specification. Measured: a second next hop from the owner and a
+  better protocol's takeover each wrote a second `Total Number of Updates` sample (2 against 1),
+  and a promotion wrote a second update sample, a second `Route Additions` sample and a second
+  `Size` sample of 1.0 (`{1.0, 1.0}` against `{1.0}`). Pinned by `Total Number of Updates is
+  written only where the reference writes it` in `sim/modules/ip/tests/test_fib.cpp`.
+- **Correction to the entry as recorded:** it said "Promotion also re-enters through `add()` and
+  emits an addition sample", implying the re-entry was the defect. The re-entry is what the
+  reference does too -- its comment at `:3307` says the promotion will "be handled in Entry_Add,
+  which will be called by the backup entry protocol's install proc". What the reference does NOT
+  do is write any statistic for it: having left the entry in the tree and poisoned its distance,
+  the re-add lands on the better-distance branch, which writes nothing, and the delete path's own
+  three writes sit in the branch for an empty backup list. So the promotion wrote three samples
+  too many here, not one.
+- **Residual, recorded rather than fixed:** on a promotion the reference also does not call
+  `ip_cmn_rte_table_last_update_time_set` -- its two calls in that function (`:3570`, `:3574`) are
+  in the same no-backup branch -- so it writes no `Time Between Any Update` sample and triggers no
+  convergence event either. Ours still does both, through `touch()` in the re-add. That is the
+  convergence machinery rather than the update counter, and it is left for whoever takes
+  `oms_routing_convergence` on.
 
 ### I14 — a ping demand with an unknown pattern loses its statistic slot
 
 - **Module:** ip
-- **Status:** open, unverified
-- **Reference:** `ip_icmp.pr.c:329`, `:423`, `:655`
-- **Ours:** `sim/modules/ip/src/icmp.cpp:80-101`
-- **What differs:** The reference marks the slot invalid and keeps the row number; ours removes
+- **Status:** closed 2026-12-20, VERIFIED -- both sides read by hand
+- **Reference:** `ip_icmp.pr.c:448-457` (an unknown pattern name clears `spec_valid` and
+  `continue`s, keeping the array slot; the same at `:479` and `:512` for an unsupported IP version
+  and an invalid address), `:655-670` (the array index is the interrupt code the first request is
+  scheduled with, and the schedule is guarded by `spec_valid`), `:107` (the flag's declaration).
+  The register previously cited `:329`, `:423` and `:655`; the first two are the list generator and
+  the parse loop's own `for` statement, neither of which is where the decision is taken.
+- **Ours:** `sim/modules/ip/src/icmp.cpp:80-95`,
+  `include/netlab/ip/processes.hpp:152-157`
+- **What differs:** The reference marks the slot invalid and keeps the row number; ours removed
   the row.
-- **Observable:** Every later demand's statistic dimension and `identifier` shift by one.
+- **Observable:** Every later demand's statistic dimension and `identifier` shifted by one.
+  Measured with two demands on one node, the first naming a pattern the node does not define and
+  the second the `Default` pattern: `IP.Ping Requests Sent` and `IP.Ping Replies Received` carried
+  5 samples each at dimension 0 and none at dimension 1, against the reference's none at 0 and 5
+  at 1. Pinned by `an unknown ping pattern keeps its row, so later demands keep their dimension`
+  in `sim/modules/ip/tests/test_icmp.cpp`.
 
 ### I15 — a static route resolved through another route is pinned to that route's first hop
 
@@ -385,26 +480,67 @@ should not spend it again.
 ### I16 — Default Queue is an array index where the reference resolves it by queue number or priority
 
 - **Module:** ip
-- **Status:** open, unverified
-- **Reference:** `ip_qos_support.ex.c:2196`, `:5106`, `:6449`, `oms_qm.ex.c:1446`
-- **Ours:** `sim/modules/ip/src/config.cpp:480`, `src/qos.cpp:177-211`
+- **Status:** open, VERIFIED -- the reference side read by hand 2026-12-20 and found correct in
+  substance; the citations were loose and are replaced below, and a fourth part the entry never
+  mentioned is added. Not fixed: closing it needs a `Queue Number` of its own on `QueueConfig`,
+  which the configuration format does not carry today, so it is a config-format change rather than
+  a QoS one.
+- **Reference:** `ip_qos_support.ex.c:1004` (`attribs_ptr->default_queue = 0`, the initialisation
+  every reader starts from), `:5106-5113` (the CQ reader matches the configured `Default Queue`
+  against each queue's `Queue Number` and stores the matching queue's ARRAY INDEX), `:6448-6456`
+  (the PQ reader does the same against `Queue Priority`), `:2190-2210`
+  (`ip_qos_pq_priority_mapping_obtain`, whose `priority_label[j] >= max` at `:2196` means the
+  LAST index wins a tie), `oms_qm.ex.c:1443-1455` (`Oms_Qm_Next_Pq_Queue_Select` walks that
+  mapping from the high-priority end)
+- **Ours:** `sim/modules/ip/src/config.cpp:480`, `src/qos.cpp:252-257`, `:285-289`
 - **What differs:** The reference resolves the attribute against Queue Number under CQ or Queue
-  Priority under PQ and ignores it entirely for WFQ/MWRR/MDRR/DWRR. Under PQ, equal priorities
-  break to the highest index there and the lowest here.
+  Priority under PQ, storing the matching queue's array index, and ignores it entirely for
+  WFQ/MWRR/MDRR/DWRR -- those readers never assign `default_queue`, so it keeps the 0 it was
+  initialised with and unclassified traffic goes to array index 0 whatever the attribute says.
+  Ours reads the attribute as an array index under every scheme. Under PQ, equal priorities break
+  to the highest index there and the lowest here (ours is a `stable_sort` on descending priority,
+  which keeps the lowest index of each equal group first).
 - **Observable:** Unclassified traffic goes to a different queue than there whenever the numbering
-  is not the ordering.
+  is not the ordering, and under PQ a tie in `Queue Priority` is served from the other end of the
+  array.
 
-### I17 — three smaller FIB disagreements
+### I17 — a re-announced next hop is de-duplicated here and appended there
 
 - **Module:** ip
-- **Status:** open, unverified
-- **Reference:** `ip_cmn_rte_table.ex.c:3996`, `:5579`, `:5685`
-- **Ours:** `sim/modules/ip/src/fib.cpp:54`, `:125`, `:138`
-- **What differs:** A re-announced hop is de-duplicated here and appended there; directly-
-  connected and custom protocols are refused a backup slot there and accepted here; the first
-  `Time Between Updates` sample is suppressed here.
-- **Observable:** Three separate small divergences in the same file, grouped because each is a
-  line.
+- **Status:** open, VERIFIED -- the reference side read by hand 2026-12-20; kept open deliberately,
+  see below. This entry held three disagreements until that reading; the other two closed the same
+  day and the entry is narrowed to the one that is left.
+- **Reference:** `ip_cmn_rte_table.ex.c:5579-5610` (`ip_cmn_rte_next_hop_add` allocates and appends
+  with no test for a hop that is already there), called from `:764` (case 2, the owning protocol
+  offering a hop for a prefix it already owns)
+- **Ours:** `sim/modules/ip/src/fib.cpp:141-145`
+- **What differs:** The reference appends unconditionally, so a protocol that re-announces the
+  same route grows the hop list each time. Ours matches the hop and updates its metric instead.
+- **Observable:** The number of next hops of a prefix, and with it the multipath split, after a
+  protocol has re-announced an unchanged route.
+- **Why this one is not being reproduced.** Two reasons, both worth the next reader's time.
+  First, the de-duplication is load-bearing for the MPLS data plane here:
+  `sim/docs/spec-mpls.md` 11.7 has `ldp_bind_set` write its marker into the hop's interface field,
+  and `sim/modules/ip/tests/test_mpls_hooks.cpp` (`an IGP refresh of a marked route does not append
+  a duplicate next hop`) pins that an SPF refresh of a marked route does not silently make the
+  prefix multipath with about half its traffic bypassing the LSP. Appending would reinstate exactly
+  that defect. Second, the reference keeps the test one layer up instead: `rip_v3.pr.c:1038` calls
+  `Ip_Cmn_Rte_Table_Entry_Exists` before adding, and `ip_vrf_table.ex.c:532` and
+  `manet_imep.pr.c:1799` do the same, so for a well-behaved protocol the two arrangements agree.
+  Closing this means moving the check into every protocol that calls `add`, which is a wave of its
+  own and buys nothing unless a protocol is found that re-announces without checking.
+- **Closed with this entry on 2026-12-20, both VERIFIED, both pinned by tests:** directly-connected
+  and custom protocols are refused a backup slot (`:5689-5697`: type at or above
+  `IPC_INITIAL_CUSTOM_RTE_PROTOCOL_ID`, 100 at `include/ip_cmn_rte_table.h:154`, or equal to
+  `IpC_Dyn_Rte_Directly_Connected`, 0 at `:58`; `IpC_Dyn_Rte_Local` is 18 at `:76` and is NOT
+  refused) -- ours accepted both, measured as a backup list of size 1 against 0; and the first
+  `Time Between Updates` sample is written rather than suppressed (`:3996-3998` has no first-time
+  guard and `:410` seeds `last_update_time` from `op_sim_time()` at creation) -- ours wrote 0
+  samples where the reference writes one of 2.5 s for a table created at 0 and first changed at
+  2.5 s. `a directly-connected or custom protocol gets no backup slot` and `the first Time Between
+  Updates sample is written, not suppressed` in `sim/modules/ip/tests/test_fib.cpp`. The register's
+  citation for the backup refusal was `:5685`, which is a line of the function's own doc comment,
+  and is corrected above.
 
 ### I18 — Inter-repetition Time and Start Time are constants where the reference redraws distributions
 

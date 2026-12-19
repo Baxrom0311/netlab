@@ -51,9 +51,15 @@ void Fib::unregister_routing_process(RouteProto p, std::int64_t source_id) {
 
 void Fib::touch() {
     const SimTime t = now();
-    if (have_last_update_) stat(FibStat::TimeBetweenUpdates, (t - last_update_).seconds());
+    // The FIRST update writes a sample too. `ip_cmn_rte_table_last_update_time_set`
+    // (ip/ip_cmn_rte_table.ex.c:3996-3998) writes `current_time - last_update_time`
+    // unconditionally, and `last_update_time` is seeded with `op_sim_time()` when the table is
+    // created (:410) rather than left unset -- so the first sample is the interval from the
+    // table's creation to its first change, not a suppressed one. Ours skipped it. `last_update_`
+    // starts at zero here, which is that creation time for a table built at initialisation, as
+    // every standard node's is. Finding I17 in docs/reference-findings.md.
+    stat(FibStat::TimeBetweenUpdates, (t - last_update_).seconds());
     last_update_ = t;
-    have_last_update_ = true;
     // Every change invalidates the per-flow hop cache: clearing it here is the same condition
     // the lookup used to test, and it bounds the cache instead of letting stale entries pile up.
     hop_cache_.clear();
@@ -102,7 +108,17 @@ AddResult Fib::add(const netaddr::Ipv4Prefix& prefix, const NextHop& hop, RouteP
         // The entry count always grows; only the statistic writes are suppressed for a hidden
         // `Local` route (spec 13.8, correction 20.34).
         ++entries_;
-        if (!e.hidden) {
+        // A backup promotion writes nothing at all, and that is the reference's own arrangement
+        // rather than an omission of ours: its delete path never removes the ptree entry when a
+        // backup exists -- the deletion statistics at ip/ip_cmn_rte_table.ex.c:3557-3559 sit in
+        // the `else` branch opened at :3503, "There is no protocol with an entry in the backup
+        // list for this destination" -- it only poisons the dying entry's distance to
+        // `OPC_INT_INFINITY` (:3309) and calls the backup protocol's install proc. That install
+        // re-enters Entry_Add, which now takes the better-distance branch, not the creation
+        // branch, so no `Entry_Add`, no `Any_Update` and no `Size` is written either. Ours erases
+        // and re-creates, which is an implementation choice, so the statistics have to be
+        // suppressed explicitly. Finding I13 in docs/reference-findings.md.
+        if (!e.hidden && !promoting_) {
             stat(FibStat::RouteAdditions, 1.0);
             stat(FibStat::TotalUpdates, 1.0);
             stat(FibStat::Size, static_cast<double>(entries_));
@@ -127,7 +143,11 @@ AddResult Fib::add(const netaddr::Ipv4Prefix& prefix, const NextHop& hop, RouteP
         } else {
             existing->hops.push_back(h);
         }
-        stat(FibStat::TotalUpdates, 1.0);
+        // No `Total Number of Updates` sample: the reference's case 2 -- the owning protocol
+        // offering another next hop for the same prefix -- adds the hop and sets the last-update
+        // time, and writes no statistic (ip/ip_cmn_rte_table.ex.c:755-786; the only
+        // `IpC_Rte_Table_Any_Update` write in `Inet_Cmn_Rte_Table_Entry_Add_Options` is at :1021,
+        // in the branch that creates an entry). Finding I13.
         touch();
         announce(RedistAction::Update, *existing);
         res.outcome = AddOutcome::HopAdded;
@@ -150,7 +170,10 @@ AddResult Fib::add(const netaddr::Ipv4Prefix& prefix, const NextHop& hop, RouteP
         e.resolves_default = existing->resolves_default;
         e.resolves_static = existing->resolves_static;
         tree_.insert(prefix, e);
-        stat(FibStat::TotalUpdates, 1.0);
+        // Nor here: the reference's case 3 hands the prefix to the better protocol through
+        // `ip_cmn_rte_entry_replace` (:859, defined at :5848) and sets the last-update time
+        // (:873, :877). That function writes no statistic -- there is no `op_stat_write` anywhere
+        // between :3997 and :8066 in the file. Finding I13.
         touch();
         announce(RedistAction::Update, *tree_.find(prefix));
         res.outcome = AddOutcome::Replaced;
@@ -160,16 +183,39 @@ AddResult Fib::add(const netaddr::Ipv4Prefix& prefix, const NextHop& hop, RouteP
     }
 
     // Equal (different protocol) or worse: the new route is only a backup.
-    Backup b{proto, admin_distance, source_id};
-    auto it = std::find_if(existing->backups.begin(), existing->backups.end(),
-                           [&](const Backup& x) { return x.proto == proto && x.source_id == source_id; });
+    //
+    // Adapted from the reference's `ip_cmn_rte_enter_backup`
+    // (ip/ip_cmn_rte_table.ex.c:5672-5754), which decides two things this used to get wrong.
+    //
+    // A protocol that already holds a slot is refused outright (`:5734-5738` returns false), so a
+    // second offer from it does NOT restate the distance the list has stored. Ours overwrote it,
+    // which could reorder the list behind the protocol's back.
+    //
+    // The insert position counts only the entries whose distance is STRICTLY LOWER
+    // (`:5742-5745`), so a new entry whose distance equals an incumbent's is placed BEFORE that
+    // incumbent -- and `:5753` then reports it as the new best backup. Ours appended and sorted
+    // stably, which kept the incumbent in front. Note that the register recorded this the other
+    // way round ("ours overwrites on equal distance; the reference keeps the incumbent"); it is
+    // the reference that promotes the newcomer. Finding I3 in docs/reference-findings.md.
+    // Directly-connected and custom protocols are refused a backup slot outright
+    // (ip/ip_cmn_rte_table.ex.c:5689-5697: `proto_type >= IPC_INITIAL_CUSTOM_RTE_PROTOCOL_ID`, which
+    // is 100 at include/ip_cmn_rte_table.h:154, or `== IpC_Dyn_Rte_Directly_Connected`, which is 0 at
+    // :58). Ours accepted both. `Local` is deliberately NOT in this test: the reference's
+    // `IpC_Dyn_Rte_Local` is 18 (`:76`), the same number our own enum gives it, and 18 satisfies
+    // neither half of that condition. Finding I17.
+    if (proto == RouteProto::DirectlyConnected || proto == RouteProto::Custom) {
+        res.outcome = AddOutcome::Backed;
+        return res;
+    }
+    const Backup b{proto, admin_distance, source_id};
+    const auto it = std::find_if(existing->backups.begin(), existing->backups.end(),
+                                 [&](const Backup& x) { return x.proto == proto && x.source_id == source_id; });
     if (it == existing->backups.end()) {
-        existing->backups.push_back(b);
-        std::stable_sort(existing->backups.begin(), existing->backups.end(), [](const Backup& a, const Backup& x) {
-            return a.admin_distance < x.admin_distance;
-        });
-    } else {
-        it->admin_distance = admin_distance;
+        std::ptrdiff_t at = 0;
+        for (const Backup& x : existing->backups) {
+            if (x.admin_distance < admin_distance) ++at;
+        }
+        existing->backups.insert(existing->backups.begin() + at, b);
     }
     if (is_connected_proto(existing->proto)) announce(RedistAction::Update, *existing);
     res.outcome = AddOutcome::Backed;
@@ -191,10 +237,15 @@ AddResult Fib::add_default(const netaddr::Ipv4Prefix& prefix, const NextHop& hop
         c.admin_distance = admin_distance;
         c.hops.push_back(hop);
         defaults_.push_back(c);
-        stat(FibStat::RouteAdditions, 1.0);
+        // A default route is NOT a table entry: it writes `Total Number of Updates` and nothing
+        // else. `ip_cmn_rte_default_route_add` (ip/ip_cmn_rte_table.ex.c:1216) writes
+        // `IpC_Rte_Table_Any_Update` alone -- no `Entry_Add`, no `Size` -- and the table's
+        // `num_entries` is touched in exactly two places in the whole file, the creation of a
+        // real entry (:987) and its deletion (:3535), neither of which a /0 route reaches. Ours
+        // counted the candidate and wrote both other statistics, which offset
+        // `Route Table.Size (number of entries)` by the number of default routes for the rest of
+        // the run. Finding I12 in docs/reference-findings.md.
         stat(FibStat::TotalUpdates, 1.0);
-        ++entries_;
-        stat(FibStat::Size, static_cast<double>(entries_));
     } else {
         // The owner announced another gateway for the same prefix: an equal-cost default route,
         // exactly as a second next hop of any other prefix (multipath, spec 13.2/13.5).
@@ -234,10 +285,10 @@ bool Fib::delete_default(const netaddr::Ipv4Prefix& prefix, RouteProto proto, st
         }
     }
     defaults_.erase(it);
-    if (entries_ > 0) --entries_;
-    stat(FibStat::RouteDeletions, 1.0);
+    // The mirror of the addition above: `ip_cmn_rte_default_route_delete`
+    // (ip/ip_cmn_rte_table.ex.c:1324) writes `Any_Update` alone, and the entry count stays where
+    // it was because the candidate was never in it (finding I12).
     stat(FibStat::TotalUpdates, 1.0);
-    stat(FibStat::Size, static_cast<double>(entries_));
     touch();
     recompute_gateway();
     return true;
