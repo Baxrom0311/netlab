@@ -54,6 +54,11 @@ DistAttr DistAttr::load(std::string_view text, double scaling_factor) {
     auto loaded = d.scale_ == 1.0 ? kp::op_dist_load_from_string(spec)
                                   : kp::op_dist_scaled_load_from_string(spec, d.scale_);
     if (!loaded) {
+        // NOT made fatal, though the reference is: see the N7 entry in
+        // sim/docs/reference-findings.md. `DistAttr::load` is used in two roles in this tree --
+        // for a real distribution attribute, and to probe whether a plain-double attribute was
+        // written as a distribution instead (the server's `Overhead`, clsvr.cpp:288-290) -- and
+        // only the first may end the run. Splitting the two is what the rest of N7 needs.
         d.symbol_ = DistSymbol::Absent;
         d.error_ = true;
         return d;

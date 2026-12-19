@@ -240,3 +240,71 @@ TEST_CASE("a scaled outcome is drawn from the scaled distribution, not rescaled 
     // Same stream, same parameters after scaling: every draw is bit-identical.
     for (std::size_t i = 0; i < scaled.size(); ++i) CHECK(scaled[i] == unscaled[i]);
 }
+
+// ---- N7: a distribution string that will not load ---------------------------------------------
+
+TEST_CASE("an unknown distribution name becomes constant(arg0) and the run goes on", "[dist][n7]") {
+    // `oms_dist_load` falls back to `constant (arg0)` for an unrecognised name, writes an
+    // `op_sim_message` saying so, and the run continues (oms_dist_support.ex.c:584-612). Until
+    // 2026-12-20 the load failed and the attribute came back Absent, which every caller reads as
+    // "no distribution": the traffic source was silently disabled and the run finished with zero
+    // load and no error at all.
+    double drawn = -1;
+    const Run r = in_process([&] {
+        const DistAttr d = DistAttr::load("gauss (7, 1)");
+        REQUIRE(d.present());
+        CHECK(d.distribution()->spec().name == "constant");
+        CHECK(d.distribution()->spec().params == std::vector<double>{7.0});
+        drawn = d.outcome().value_or(-1);
+    });
+    CHECK_THAT(drawn, WithinAbs(7.0, 1e-12));
+    CHECK_FALSE(r.sim_ended);
+    CHECK(r.errors == 0);
+    // and it says so rather than passing in silence
+    bool said = false;
+    for (const std::string& l : r.logs)
+        if (l.find("unable to load distribution") != std::string::npos) said = true;
+    CHECK(said);
+}
+
+TEST_CASE("a distribution string that will not load stays absent, for now", "[dist][n7]") {
+    // The reference ENDS THE RUN here (oms_dist_support.ex.c:236-246, :366-376) and we do not.
+    // That half of N7 is not shipped and the entry stays open for it: `DistAttr::load` is also
+    // used to probe whether a plain-double attribute was written as a distribution instead
+    // (clsvr.cpp:288-290), and making every failed load fatal ended the run in 16 apps cases that
+    // have nothing wrong with them. This case pins the behaviour that IS shipped, so the day the
+    // roles are split it fails and says so.
+    for (const char* bad : {"unset (1)", "exponential (mean)", "normal (mean, variance)",
+                            "uniform (min, max)", "weibull (shape, scale)"}) {
+        INFO(bad);
+        const Run r = in_process([&] {
+            const DistAttr d = DistAttr::load(bad);
+            CHECK_FALSE(d.present());
+            CHECK(d.error());
+        });
+        CHECK_FALSE(r.sim_ended);
+    }
+}
+
+TEST_CASE("the symbolic no-distribution values stay absent and benign", "[dist][n7]") {
+    // These are not distribution strings at all: the reference's managers test for them before
+    // calling `oms_dist_load_from_string`, so they must NOT become fatal now that a failed load
+    // is. `Never` keeps its own symbol.
+    for (const char* sym : {"None", "Unlimited", "End of Profile", "End of Simulation", "No Stream",
+                            "constant (No Stream)", "Not Used", "Not Applicable", ""}) {
+        INFO(sym);
+        const Run r = in_process([&] {
+            const DistAttr d = DistAttr::load(sym);
+            CHECK_FALSE(d.present());
+            CHECK(d.symbol() == DistSymbol::Absent);
+            CHECK_FALSE(d.error());
+        });
+        CHECK_FALSE(r.sim_ended);
+    }
+    const Run r = in_process([&] {
+        const DistAttr d = DistAttr::load("Never");
+        CHECK(d.never());
+        CHECK_FALSE(d.error());
+    });
+    CHECK_FALSE(r.sim_ended);
+}

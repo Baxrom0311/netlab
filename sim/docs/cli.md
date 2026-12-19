@@ -249,7 +249,9 @@ OPNET's triangular is the symmetrical two-argument `(min, max)`. `weibull(shape,
 `bernoulli` agree. Seven of OPNET's predefined distributions have no netlab equivalent at all:
 `chi_square`, `extreme` (Gumbel), `laplace`, `logistic`, `power function`, `rayleigh` and
 `fast_normal`. A distribution string copied out of an OPNET model therefore has to be converted,
-not pasted: it would otherwise sample a different distribution without any error. Each divergent
+not pasted: a name this table does not carry is loaded as `constant (arg0)` with a message, the
+way `oms_dist_load` does it (finding N7, closed 2026-12-20), and one that IS carried but with the
+other argument convention samples a different distribution without any error at all. Each divergent
 row says so in its `opnet` column, so `netlab info` warns on the spot and not only here. Whether
 `rng` should switch to OPNET's argument order is an open question for the `rng` module, not for
 the driver that prints its table.

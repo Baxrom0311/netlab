@@ -95,9 +95,31 @@ TEST_CASE("op_dist_load maps OPNET names and argument order onto rng distributio
     CHECK(c.mean() == Approx(1024.0));
     auto x = *op_dist_load_from_string("  Exponential(0.25)  ");
     CHECK(x.mean() == Approx(0.25));
-    CHECK(!op_dist_load("chi_square", 1, 0));
+    // REWRITTEN 2026-12-20, finding N7: these two asserted our own divergence. An unrecognised
+    // NAME is not an error in the reference -- `oms_dist_load` falls back to `constant (arg0)`,
+    // says so with `op_sim_message`, and the run continues (oms_dist_support.ex.c:584-612) -- and
+    // a bare name with no parentheses decomposes to that name with both arguments zero
+    // (:140-230), so it becomes `constant (0)` rather than a parse failure.
+    {
+        auto chi = op_dist_load("chi_square", 1, 0);
+        REQUIRE(chi);
+        CHECK(chi->spec().name == "constant");
+        CHECK(chi->spec().params == std::vector<double>{1.0});
+    }
+    // A string with no parentheses at all is still a parse failure here. The reference would
+    // decompose it to that name with both arguments zero and reach the constant fallback, so
+    // "NONE" is `constant (0)` there; matching that turned out to need `DistAttr::load` split
+    // into its two roles first, and is left in the N7 entry.
     CHECK(!op_dist_load_from_string("NONE"));
+    // `unset` is the one name the fallback does not absorb: the reference tests for it before
+    // loading and yields a nil handle, which its callers make fatal (:176-181, :236-246).
+    CHECK(!op_dist_load("unset", 1, 0));
+    CHECK(!op_dist_load_from_string("unset (1)"));
+    // A non-numeric argument still fails, which is how the reference's literal placeholders
+    // (`mean`, `variance`, `shape`, ...) are refused (:325-333).
     CHECK(!op_dist_load_from_string("exponential (abc)"));
+    CHECK(!op_dist_load_from_string("exponential (mean)"));
+    CHECK(!op_dist_load_from_string("normal (mean, variance)"));
     CHECK(!op_dist_load("normal", 0, -1));
     CHECK(!op_dist_load("uniform", 5, 1));
 }
@@ -163,6 +185,8 @@ TEST_CASE("op_dist_scaled_load_from_string scales the first argument, not the ou
         CHECK(op_dist_scaled_load_from_string(s, 1.0)->spec().params == op_dist_load_from_string(s)->spec().params);
     }
     CHECK(!op_dist_scaled_load_from_string("NONE", 0.5));
+    CHECK(!op_dist_scaled_load_from_string("unset (1)", 0.5));
+    CHECK(!op_dist_scaled_load_from_string("exponential (mean)", 0.5));
 }
 
 TEST_CASE("op_prg lists, memory and string utilities") {

@@ -1742,8 +1742,26 @@ KpResult<rng::Distribution> op_dist_load(std::string_view name, double a, double
     } else if (n == "geometric") {
         spec.name = "geometric";
         spec.params = {a};
-    } else {
+    } else if (n == "unset") {
+        // The reference tests for "unset" before loading anything and yields a nil handle, which
+        // its callers turn into `op_sim_end` (oms_dist_support.ex.c:176-181, :236-246). It is the
+        // one name that is NOT absorbed by the constant fallback below.
         return kp_fail(KpError::InvalidArgument);
+    } else {
+        // An unrecognised NAME is not an error in the reference: `oms_dist_load` falls back to
+        // `constant (arg0)`, says so with `op_sim_message`, and the run continues
+        // (oms_dist_support.ex.c:584-612). Finding N7. Until 2026-12-20 this returned
+        // InvalidArgument, which `DistAttr::load` then turned into "this attribute has no
+        // distribution" -- so `gauss(0,1)` or `chi_square(5)` silently produced no traffic at all
+        // instead of a constant stream, and the run completed looking healthy.
+        //
+        // No draw is consumed by the fallback, and `constant` consumes none when sampled either,
+        // so a scenario that reaches it keeps every other stream where it was.
+        if (op_kp_in_context())
+            (void)op_sim_message("unable to load distribution \"" + std::string(trim(name)) + "\"",
+                                 "loading constant (" + std::to_string(a) + ") instead");
+        spec.name = "constant";
+        spec.params = {a};
     }
     auto d = rng::Distribution::create(spec);
     if (!d) return kp_fail(KpError::InvalidArgument);

@@ -1803,15 +1803,41 @@ should not spend it again.
 ### N7 — an unloadable distribution string is fatal there and silently absent here
 
 - **Module:** rng
-- **Status:** open, unverified
-- **Reference:** `oms_dist_support.ex.c:239-246`, `:600-612`, `:215-222`
-- **Ours:** `sim/modules/apps/src/dist.cpp:51-56`
-- **What differs:** A nil handle ends the run with a named message. An unknown NAME instead falls
-  back to `constant(arg0)` with a message and the run continues. A literal placeholder like "mean"
-  is rejected and fatal. Ours sets `DistSymbol::Absent`, which callers read as "this attribute has
-  no distribution".
-- **Observable:** A typo aborts the reference run; here it silently disables the traffic source
-  and the run completes with zero load. `gauss(0,1)` becomes `constant(0)` there and absent here.
+- **Status:** open, VERIFIED -- all three cited sites were read on 2026-12-20. **Half of this
+  entry was closed that day** (the `constant (arg0)` fallback); what remains is the fatal half,
+  narrowed below, and it needs a change to `DistAttr`'s API first.
+- **Reference:** `oms_dist_support.ex.c:239-246`, `:600-612`, `:215-222`; the placeholder
+  rejection lists are `:325-333` (scaled form, which adds `success_prob`) and `:212-219`
+- **Ours:** `sim/modules/apps/src/dist.cpp:56-70`
+- **What differs:** three behaviours were in this entry, and one of them is now closed.
+  1. **An unknown NAME falls back to `constant (arg0)`** with an `op_sim_message`, and the run
+     continues (`:584-612`). **CLOSED 2026-12-20** in `op_dist_load`; `gauss (7, 1)` now loads as
+     `constant (7)` and says so, where it used to come back absent and silently produce no
+     traffic. The test is "an unknown distribution name becomes constant(arg0) and the run goes
+     on" in `sim/modules/apps/tests/test_dist.cpp`.
+  2. **A nil handle ends the run** with a named message (`:236-246`, `:366-376`). **NOT closed.**
+  3. **A bare name with no parentheses** decomposes to that name with both arguments zero
+     (`:140-230`), so `NONE` is `constant (0)` there and a parse failure here. **NOT closed**, and
+     entangled with 2.
+- **Observable:** for what is left -- a typo in a distribution argument -- `exponential (mean)`,
+  the literal placeholder the attribute's own text offers -- aborts the reference run; here it
+  silently disables the traffic source and the run completes with zero load and no error.
+- **What 2 needs before it can be fixed, found by trying it on 2026-12-20.** `DistAttr::load` is
+  used in **two roles** in this tree and only one of them may end the run. Besides real
+  distribution attributes, it is used to PROBE whether a plain-double attribute was written as a
+  distribution instead -- the server's `Overhead` (`clsvr.cpp:288-290`) reads the double first and
+  overrides it only `if (d.present())`. Making every failed load fatal ended the run in **16
+  otherwise-sound cases** of `netlab_apps_tests` (voice and video CLOSE packets, HTTP pipelining,
+  email receive groups, `Server Performance.Load`, TPAL selection weight, and the server
+  service-time cases). Accepting a bare name to fix 3 instead turned `Overhead`'s own numeric
+  string into `constant (0)`, which is the defect the regression test "the server Overhead
+  survives values below the sixth decimal" exists to catch. **So 2 and 3 are blocked on splitting
+  `DistAttr::load` into a strict form for a distribution attribute and a probing form for a
+  double attribute, and auditing all 36 call sites into one or the other.** That is a change to
+  the apps module's API, not to `rng`, and it should be sized as such.
+- **Do not retry 2 without doing that split first.** It was attempted and withdrawn on
+  2026-12-20; the withdrawal is the evidence that the entry is about the API and not about the
+  message.
 
 ### N8 — the reference's own Erlang moment helpers contradict its own argument names
 
