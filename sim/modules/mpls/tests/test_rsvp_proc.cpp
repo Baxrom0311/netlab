@@ -4,6 +4,8 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
+
 #include "mplsnet.hpp"
 
 using namespace netlab;
@@ -866,6 +868,63 @@ TEST_CASE("a Path whose session names no LSP is counted and dropped, not folded 
     REQUIRE(b->path_states().size() == 1);  // the LSP's own state, untouched
     CHECK(b->path_states().front().lsp_name == lsp_before);
     CHECK(b->path_states().front().session.lsp_id.has_value());
+}
+
+// Finding M2. Every RATE write in the reference is a pair, the value then a zero at the same
+// instant (rsvp.pr.c:1120-1146, :8550-8604 for the RSVP counters; mpls_mgr.pr.c:2267-2270 and
+// :2440-2443 for the LSP traffic handles). Ours wrote only the value, so about twenty series
+// carried half the sample count they should and any sample-mean or time-average collection over
+// them read about double the reference's figure.
+TEST_CASE("every RSVP rate series is written as value-then-zero", "[m2]") {
+    Chain c(3);
+    REQUIRE(c.sc.run(sec(60)).has_value());
+
+    // Each of the nine rate handles the RSVP process writes: the value sample and a zero beside
+    // it, so the series length is even and every odd-indexed sample is 0.
+    const std::array<std::pair<process::ObjId, std::string_view>, 6> sent{{
+        {c.sc.router("A").rsvp, stat::rsvp_path_sent},
+        {c.sc.router("A").rsvp, stat::rsvp_total_sent},
+        {c.sc.router("B").rsvp, stat::rsvp_path_sent},
+        {c.sc.router("B").rsvp, stat::rsvp_resv_sent},
+        {c.sc.router("C").rsvp, stat::rsvp_resv_sent},
+        {c.sc.router("C").rsvp, stat::rsvp_total_received},
+    }};
+    for (const auto& [mod, name] : sent) {
+        INFO("series " << name);
+        const std::vector<process::Sample>* ss = c.sc.net().local_stat(mod, name);
+        REQUIRE(ss != nullptr);
+        REQUIRE(ss->size() >= 2);
+        CHECK(ss->size() % 2 == 0);
+        for (std::size_t i = 0; i + 1 < ss->size(); i += 2) {
+            CHECK(ss->at(i).value == 1.0);
+            CHECK(ss->at(i + 1).value == 0.0);
+            // The zero shares the instant of the value it follows.
+            CHECK(ss->at(i + 1).time == ss->at(i).time);
+        }
+    }
+
+    // Tied to the message counts the process reports, so the series length is a real figure and
+    // not just an even number: C sends exactly one Resv and its series holds two samples.
+    CHECK(c.sc.rsvp_of("C")->resv_sent() == 1);
+    const std::vector<process::Sample>* c_resv =
+        c.sc.net().local_stat(c.sc.router("C").rsvp, stat::rsvp_resv_sent);
+    REQUIRE(c_resv != nullptr);
+    CHECK(c_resv->size() == 2);
+    const std::vector<process::Sample>* b_path =
+        c.sc.net().local_stat(c.sc.router("B").rsvp, stat::rsvp_path_sent);
+    REQUIRE(b_path != nullptr);
+    CHECK(b_path->size() == 2 * c.sc.rsvp_of("B")->path_sent());
+
+    // A level statistic is NOT paired: the state counters keep one sample per write, which is
+    // what makes the sample count of a rate series meaningful at all.
+    const std::vector<process::Sample>* states =
+        c.sc.net().local_stat(c.sc.router("A").rsvp, stat::rsvp_path_states);
+    REQUIRE(states != nullptr);
+    REQUIRE(!states->empty());
+    CHECK(states->front().value == 0.0);  // the initialisation write
+    bool any_nonzero = false;
+    for (const process::Sample& x : *states) any_nonzero = any_nonzero || x.value != 0.0;
+    CHECK(any_nonzero);  // not a value-then-zero series
 }
 
 TEST_CASE("the RSVP process registers exactly the fifteen statistic names") {

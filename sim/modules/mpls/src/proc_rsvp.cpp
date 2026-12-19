@@ -258,7 +258,7 @@ void Rsvp::idle_exit() {
             (void)op_pk_destroy(*pk);
             auto bump = [this](std::string_view name) {
                 auto it = stats_.find(name);
-                if (it != stats_.end()) (void)op_stat_write(it->second, 1.0);
+                if (it != stats_.end()) stat_write_rate(it->second, 1.0);
             };
             bump(stat::rsvp_total_received);
             bump(stat::rsvp_control_received);
@@ -667,9 +667,10 @@ void Rsvp::msg_send(r::MessageType type, const r::MessageFields& f, std::int32_t
     packet::Packet pk =
         r::msg_packet_create(module().network().packet_ids(module().partition()), module().now(), fmt_, type, f);
     if (!op_pk_send(std::move(pk), link->out_strm)) return;
+    // Each of these is a rate handle, so each write is the value then a zero (finding M2).
     auto bump = [this](std::string_view name, double v) {
         auto it = stats_.find(name);
-        if (it != stats_.end()) (void)op_stat_write(it->second, v);
+        if (it != stats_.end()) stat_write_rate(it->second, v);
     };
     bump(stat::rsvp_total_sent, 1.0);
     bump(stat::rsvp_control_sent, 1.0);

@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 138
+    open findings: 137
 
 ## Settled by a reading, and NOT a finding
 
@@ -2053,13 +2053,31 @@ should not spend it again.
 ### M2 — every rate statistic is written as value-then-zero in the reference; ours writes only the value
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
+- **Status:** closed 2026-12-20, VERIFIED -- a shared `stat_write_rate` helper in
+  `sim/modules/mpls/src/stats.cpp` writes the value and then a zero at the same instant, and every
+  rate site in the module goes through it: both `LSP.Traffic In` handles, both `LSP.Traffic Out`
+  handles, the five RSVP sent handles and the four received ones. `LSP.Delay`, the setup, recovery
+  and reroute times and the three state counters are deliberately NOT paired -- a sample or level
+  statistic takes one write -- and `delay` sitting beside two rate handles in the same function is
+  exactly where that was easy to get wrong, so the helper's comment says which is which. Our own
+  comment that described the paired write without doing it is gone. The regression test is `[m2]`
+  in `sim/modules/mpls/tests/test_rsvp_proc.cpp`: for six of the nine series, the length is even,
+  every odd-indexed sample is 0, each zero shares its predecessor's instant, and the length is
+  twice the message count the process reports; plus one check that a level statistic is not
+  paired. Reverting the zero inside the helper fails 10 of its 21 assertions, reading
+  `1.0 == 0.0` for the second sample of `RSVP.Path Messages Sent (packets/sec)` and `1 >= 2` for
+  the egress's Resv series. **No published figure moves:** there is no `mpls` directory under
+  `sim/validation/reference/`, and the collections the case document pins are sum-per-time and
+  `last`, both invariant to an added zero sample -- that is reasoning, not a measurement, because
+  the validation suite was not re-run. **The LSP traffic handles share the helper but are
+  exercised only through it**, not end to end: no test in this module drives the manager's
+  `stats_in`/`stats_out` with registered LSP statistics.
 - **Reference:** `mpls_mgr.pr.c:2267-2270`, `:2440-2443`, `:2276-2279`, `:2289-2291`; `rsvp.pr.c:1120-1146`, `:8550-8604`
 - **Ours:** `sim/modules/mpls/src/proc_mpls_mgr.cpp:118-119`, `:126-127`; `src/proc_rsvp.cpp:609-638`, `:259-266`
 - **What differs:** The reference pairs every rate write for all four `LSP.Traffic *` handles,
   `LSP.Utilization`, all six `Flows.*` rate handles, the five RSVP sent handles, the global sent
   handle and the four RSVP received handles. **Our own comment at `proc_mpls_mgr.cpp:117-118`
-  describes the paired write; the code does not do it**, and `process/src/models.cpp:121-124`
+  described the paired write; the code did not do it**, and `process/src/models.cpp:121-124`
   shows the codebase does it elsewhere.
 - **Observable:** About twenty series carry half the sample count they should. Sum/time collection
   is unaffected; any time-average, sample-mean or as-is collection over `LSP.Traffic In/Out` or

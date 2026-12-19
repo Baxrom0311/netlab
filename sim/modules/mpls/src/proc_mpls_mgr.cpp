@@ -113,18 +113,19 @@ void MplsMgr::stats_in(const Nhlfe& n, std::uint64_t bits) {
     if (nd_ == nullptr) return;
     LspStatHandles* h = nd_->lsp_stats.find(n.lsp_objid);
     if (h == nullptr) return;
-    // A rate statistic is the value followed by a zero at the same time, and a stale rate bucket
-    // first gets a zero sample so the plotted rate falls to zero between bursts (spec 19.2).
-    if (op_stat_valid(h->traffic_in_bits)) (void)op_stat_write(h->traffic_in_bits, static_cast<double>(bits));
-    if (op_stat_valid(h->traffic_in_pkts)) (void)op_stat_write(h->traffic_in_pkts, 1.0);
+    // A rate statistic is the value followed by a zero at the same instant, and until 2026-12-20
+    // this comment said so while the code below wrote only the value (finding M2).
+    stat_write_rate(h->traffic_in_bits, static_cast<double>(bits));
+    stat_write_rate(h->traffic_in_pkts, 1.0);
 }
 
 void MplsMgr::stats_out(const Nhlfe& n, std::uint64_t bits, SimTime delay) {
     if (nd_ == nullptr) return;
     LspStatHandles* h = nd_->lsp_stats.find(n.lsp_objid);
     if (h == nullptr) return;
-    if (op_stat_valid(h->traffic_out_bits)) (void)op_stat_write(h->traffic_out_bits, static_cast<double>(bits));
-    if (op_stat_valid(h->traffic_out_pkts)) (void)op_stat_write(h->traffic_out_pkts, 1.0);
+    stat_write_rate(h->traffic_out_bits, static_cast<double>(bits));
+    stat_write_rate(h->traffic_out_pkts, 1.0);
+    // `LSP.Delay` is a SAMPLE statistic, not a rate: one write, no zero.
     if (op_stat_valid(h->delay)) (void)op_stat_write(h->delay, delay.seconds());
 }
 
