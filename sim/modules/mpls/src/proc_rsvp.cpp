@@ -1329,18 +1329,77 @@ void Rsvp::act_process_err_con_msg() {
     write_blockade_state_count();
 }
 
+// `rsvp_process_resv_error_msg` (rsvp/rsvp.pr.c:6540-6700). Three conditions gate the blockade
+// state, not one, and a ResvErr that gets past them is forwarded onward (finding M21).
 void Rsvp::process_err_con_msg_body() {
-    if (!fields_.error_spec) return;
+    if (!fields_.error_spec || !fields_.session) return;
     last_error_spec_ = fields_.error_spec;
     last_error_hop_ = fields_.hop;
+
+    // 1. A matching path state for the session is required. Without one the reference writes
+    //    `rsvp_log_msg_not_path_state_found` and does nothing else (`:6546-6552`); ours did not
+    //    look.
+    const bool have_path_state = std::any_of(path_states_.begin(), path_states_.end(),
+                                             [&](const PathState& ps) {
+                                                 return same_session(ps.session, *fields_.session);
+                                             });
+    if (!have_path_state) return;
+
+    // 2. `local_dest_flag == OPC_FALSE` (`:6566`): the node that is the session's destination
+    //    makes NO blockade state -- it gets an application upcall instead -- and it forwards
+    //    nothing either (`:6574`). Ours made one everywhere, head end included.
+    if (addr_is_local(fields_.session->dest_address)) return;
+
+    r::Sender msg_sender;
+    if (!fields_.sender_descrs.empty() && !fields_.sender_descrs[0].senders.empty()) {
+        msg_sender = fields_.sender_descrs[0].senders[0];
+    }
+
+    // 3. Find OR create, refreshing the expiry of a state that already matches
+    //    (`rsvp_bstate_match_rerr_msg_update`, `:6568-6570`). Ours pushed unconditionally, so one
+    //    blockade state accumulated per received ResvErr and `RSVP.Number of Blockade States` grew
+    //    without bound for the whole blockade lifetime.
     if (fields_.error_spec->error_code == r::ErrorCode::RsvpC_Err_Admis_Cntrl_Fail) {
-        BlockadeState bs;
-        if (fields_.session) bs.session = *fields_.session;
-        if (!fields_.sender_descrs.empty() && !fields_.sender_descrs[0].senders.empty()) {
-            bs.sender = fields_.sender_descrs[0].senders[0];
+        const SimTime expiry = module().now() + SimTime::from_seconds(refresh_timer_ * blockade_multiplier_);
+        auto it = std::find_if(blockade_states_.begin(), blockade_states_.end(), [&](const BlockadeState& bs) {
+            return same_session(bs.session, *fields_.session) && bs.sender.sender_addr == msg_sender.sender_addr;
+        });
+        if (it != blockade_states_.end()) {
+            it->exp_time = expiry;
+        } else {
+            BlockadeState bs;
+            bs.session = *fields_.session;
+            bs.sender = msg_sender;
+            bs.exp_time = expiry;
+            blockade_states_.push_back(bs);
         }
-        bs.exp_time = module().now() + SimTime::from_seconds(refresh_timer_ * blockade_multiplier_);
-        blockade_states_.push_back(bs);
+    }
+
+    // 4. Forward the ResvErr to every matching reservation state whose interface is NOT the one
+    //    the message arrived on (`rsvp_rstate_match_rerr_msg_find`, `:6577-6583`), carrying the
+    //    same error object unchanged, and count each as a ResvErr SENT
+    //    (`rsvp_stats_sent_update (RsvpC_Resv_Error, 1.0)`, `:6638`). This entry said "counting
+    //    each as a Resv sent"; the reference counts a ResvErr. Ours forwarded nothing, so the
+    //    message stopped at the first node.
+    //
+    //    Not reproduced: `rsvp_msg_rerr_rstate_consider` (`:6598`), which also skips a state when
+    //    the failure came from trying to INCREASE an existing reservation -- error code
+    //    Admis_Cntrl_Fail with the in_place bit on and a blockade state whose spec exceeds the
+    //    state's flowspec. Nothing in this module raises that case: the only in-place ResvErr it
+    //    ever sent was the one finding M10 corrected to clear the flag, and a Tspec carries no
+    //    separate blockade spec here. Recorded in the register rather than guessed at.
+    for (const ResvState& rs : resv_states_) {
+        if (!same_session(rs.session, *fields_.session)) continue;
+        if (rs.resv_interface == in_interface_) continue;
+        if (!msg_sender.sender_addr.is_unspecified() && !rs.sender.sender_addr.is_unspecified() &&
+            rs.sender.sender_addr != msg_sender.sender_addr) {
+            continue;
+        }
+        r::MessageFields f = fields_;
+        const LdpLink* out = link_of_iface(rs.resv_interface);
+        f.hop = out != nullptr ? out->local_addr : rs.next_hop;
+        f.style = rs.style;
+        msg_send(r::MessageType::RsvpC_Resv_Error, f, rs.resv_interface, rs.next_hop);
     }
 }
 

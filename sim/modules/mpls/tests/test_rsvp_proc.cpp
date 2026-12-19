@@ -1554,3 +1554,62 @@ TEST_CASE("a transit LSR that cannot reserve sends error 7 and tears the reserva
     CHECK(a->resv_states().empty());
     CHECK(b->resv_states().empty());
 }
+
+// ---- finding M21: a ResvErr is forwarded, and the destination makes no blockade state ---------
+// `rsvp_process_resv_error_msg` (rsvp/rsvp.pr.c:6540-6700) gates its work on three things, not on
+// the error code alone: a matching path state must exist (:6546-6552), the node must not be the
+// session's destination (:6566, :6574), and the blockade state is found-or-refreshed rather than
+// appended (:6568-6570). Past those gates it forwards the ResvErr to every matching reservation
+// state whose interface is not the one the message arrived on (:6577-6638). Ours tested the error
+// code, pushed a blockade state unconditionally and forwarded nothing.
+TEST_CASE("a ResvErr is passed on to the reservation states on this node's other interfaces",
+          "[rsvp][m21]") {
+    Chain c(4, 6e6);  // A -> B -> C -> D
+    // B cannot hold the LSP on its downstream interface, so B is the node that refuses. The Resv
+    // travels D -> C -> B -> A, so C has already reserved on its own interface 1 by the time B's
+    // ResvErr comes back to it on interface 0.
+    c.sc.configure([](Router& rt) {
+        for (std::int32_t i : {0, 1}) {
+            TeIfaceInfo te;
+            te.link_bandwidth = 10e6;
+            te.max_reservable = rsvp_max_reservable_bw_get("75%", 10e6, &te.max_reservable_pct);
+            te.rsvp_enabled = true;
+            te.mpls_enabled = true;
+            if (rt.name == "B" && i == 1) te.max_reservable = 5e6;
+            rt.data->te.configure(i, te);
+        }
+    });
+    REQUIRE(c.sc.run(sec(25)).has_value());
+
+    Rsvp* b = c.sc.rsvp_of("B");
+    Rsvp* cc = c.sc.rsvp_of("C");
+    Rsvp* d = c.sc.rsvp_of("D");
+    REQUIRE(b != nullptr);
+    REQUIRE(cc != nullptr);
+    REQUIRE(d != nullptr);
+
+    // B refused and sent one ResvErr downstream, to C.
+    CHECK(b->rejected_resv() == 1);
+    CHECK(b->resv_err_sent() == 1);
+    REQUIRE(cc->last_error_spec().has_value());
+
+    // C is not the session's destination and holds a reservation state on interface 1, which is
+    // not the interface the message arrived on, so it passes the error on. Without the fix C
+    // sends nothing and the ResvErr stops dead at the first node past the failure.
+    CHECK(cc->resv_err_sent() == 1);
+
+    // D therefore sees it, with the error object unchanged.
+    REQUIRE(d->last_error_spec().has_value());
+    CHECK(static_cast<int>(d->last_error_spec()->error_code) == 7);
+    CHECK(d->last_error_spec()->node_address.to_string() == Scenario::addr_of("B", 0).to_string());
+
+    // D IS the session's destination, so it makes no blockade state and forwards nothing further.
+    CHECK(d->blockade_states().empty());
+    CHECK(d->resv_err_sent() == 0);
+
+    // No node makes a blockade state here: that branch wants error code 1, and the LSP failure arm
+    // sends 7 (finding M10). See the register entry -- the blockade conditions themselves are not
+    // demonstrable in this module for exactly that reason.
+    CHECK(cc->blockade_states().empty());
+    CHECK(b->blockade_states().empty());
+}

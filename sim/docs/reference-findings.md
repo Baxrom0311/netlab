@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 94
+    open findings: 93
 
 ## Settled by a reading, and NOT a finding
 
@@ -3135,8 +3135,10 @@ should not spend it again.
 ### M21 — blockade state is created on the wrong condition, duplicated, and the ResvErr is not forwarded
 
 - **Module:** mpls
-- **Status:** open, unverified
-- **Reference:** `rsvp.pr.c:6546-6570`, `:6577-6641`, `:6692`
+- **Status:** closed 2026-12-20 for the forwarding half, VERIFIED; the blockade-creation
+  conditions are **implemented and NOT DEMONSTRABLE** -- see below.
+- **Reference:** `rsvp/rsvp.pr.c:6546-6552`, `:6566-6570`, `:6574-6583`, `:6624-6638`, `:6698`.
+  **The file is under `rsvp/`, not `mpls/`.**
 - **Ours:** `sim/modules/mpls/src/proc_rsvp.cpp:1024-1035`
 - **What differs:** The reference requires a matching path state, the admission-control error code
   AND that the node is not the destination -- the head end makes no blockade state, it gets an
@@ -3147,6 +3149,41 @@ should not spend it again.
 - **Observable:** `RSVP.Number of Blockade States` grows by one per received ResvErr, with
   duplicates accumulating for the whole blockade lifetime, and is produced at the head end too;
   the ResvErr stops at the first node instead of propagating.
+- **Reference side verified 2026-12-20, and two of this entry's claims corrected.**
+  - Correct as written: a matching path state is required, or the reference writes
+    `rsvp_log_msg_not_path_state_found` and stops (`:6546-6552`); the blockade branch needs
+    `RsvpC_Err_Admis_Cntrl_Fail` AND `local_dest_flag == OPC_FALSE` (`:6558`, `:6566`), so the
+    session's destination makes none; `rsvp_bstate_match_rerr_msg_update` finds OR creates and
+    refreshes the expiry with `refresh_timer * blockade_multiplier` (`:6568-6570`); and the ResvErr
+    is forwarded to each matching reservation state on an interface other than the incoming one
+    (`:6574-6583`, `:6624-6628`).
+  - **Wrong: "counting each as a Resv sent".** The reference counts each forwarded message as a
+    ResvErr: `rsvp_stats_sent_update (RsvpC_Resv_Error, 1.0)` at `:6638`.
+  - **Wrong: "writes no statistic".** It was true when this entry was written and is not now.
+    `act_process_err_con_msg` already ends in `write_blockade_state_count()`, added when M23 closed
+    on 2026-12-19, which is the same unconditional trailing write the reference does at `:6698`.
+  - Not reproduced, and recorded rather than guessed at: `rsvp_msg_rerr_rstate_consider` (`:6598`)
+    also skips a reservation state when the failure came from trying to INCREASE an existing
+    reservation -- code Admis_Cntrl_Fail, in_place bit on, and a blockade state whose spec exceeds
+    the state's flowspec. Nothing in this module raises that case, and a Tspec here carries no
+    separate blockade spec.
+- **The forwarding, closed 2026-12-20, VERIFIED.** Falsified by `[m21]` in
+  `tests/test_rsvp_proc.cpp`: a 4-chain whose second node has 5 Mbit/s reservable downstream
+  against a 6 Mbit/s LSP, so the ResvErr comes back to the third node, which holds a reservation
+  state on its other interface and is not the session's destination. Reverting only
+  `src/proc_rsvp.cpp`, two assertions fail: `C resv_err_sent() 0 == 1` and the fourth node's
+  `last_error_spec().has_value() == false` -- the error stopped at the first node past the failure.
+- **The three blockade-creation conditions are NOT DEMONSTRABLE in this module.** They are
+  implemented as the reference has them, and no test can show them, because the branch they guard
+  needs error code `RsvpC_Err_Admis_Cntrl_Fail` (1) on a RECEIVED ResvErr and since M10 closed on
+  2026-12-20 no site in this module produces that code -- the reservation-failure arm sends
+  `RsvpC_Err_LSP_Res_Not_Avail` (7), which is what the reference sends there, and there is no other
+  ResvErr producer and no way for a test to inject one. Reverting them alone breaks nothing. The
+  two gates that also guard the forwarding (the path state and the destination test) are shipped
+  because the forwarding must not run in cases the reference does not forward in; the
+  find-or-refresh is shipped in the same statement block. **This third is open as a test gap, not
+  as a behaviour gap**, and closing it needs a way to inject an arbitrary RSVP message into a node,
+  which this module's test harness does not have.
 
 ### M22 — a per-flow bandwidth limit is enforced that TE admission control does not have
 
