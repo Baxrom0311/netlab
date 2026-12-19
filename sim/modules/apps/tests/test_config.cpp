@@ -97,7 +97,10 @@ TEST_CASE("the shipped voice encoder table and MOS tables", "[config]") {
     const VoiceEncoder* g711s = find("G.711 (silence)");
     REQUIRE(g711s);
     CHECK(g711s->silence_suppression);
-    CHECK(g711s->bpl == 25.1);
+    // Rewritten with finding P10. This used to assert `g711s->bpl == 25.1`, which pinned the
+    // defect: 25.1 is `G.711 App.I`'s default and `G.711 (silence)` carries the symbol
+    // `default` (-1 here). See the Bpl case below for the whole column.
+    CHECK(g711s->bpl == -1);
     const VoiceEncoder* g729 = find("G.729 A");
     REQUIRE(g729);
     CHECK(g729->frame_size == 0.010);
@@ -133,6 +136,42 @@ TEST_CASE("the shipped voice encoder table and MOS tables", "[config]") {
     CHECK(adv[1].second == 5);
     CHECK(adv[2].second == 10);
     CHECK(adv[3].second == 20);
+}
+
+// Finding P10. Exactly two rows of the shipped table carry a numeric
+// `Packet Loss Robustness Factor (Bpl)`: `G.711` (4.3) and `G.711 App.I` (25.1). 25.1 used to be
+// attached to `G.711 (silence)`, which in the reference carries the symbol `default`. The Bpl is
+// round-tripped through the attribute table but never read by the MOS model, so the observable is
+// the table as parsed back out of Application Config - not a simulated figure.
+TEST_CASE("only G.711 and G.711 App.I carry a numeric Packet Loss Robustness Factor", "[config]") {
+    const auto enc = all_encoder_schemes();
+    REQUIRE(enc.size() == 30);
+    std::vector<std::pair<std::string, double>> numeric;
+    for (const auto& e : enc)
+        if (e.bpl != -1) numeric.push_back({e.name, e.bpl});
+    REQUIRE(numeric.size() == 2);
+    CHECK(numeric[0].first == "G.711");
+    CHECK(numeric[0].second == 4.3);
+    CHECK(numeric[1].first == "G.711 App.I");
+    CHECK(numeric[1].second == 25.1);
+
+    // and the same through the Application Config attribute table, which is where a user sees it
+    testing::Scenario sc;
+    const ObjId appcfg = add_application_config(sc.net());
+    REQUIRE(appcfg != kInvalidObjId);
+    write_voice_tables(sc.net(), appcfg, all_encoder_schemes(), all_conversation_environments(),
+                       default_advantage_factors());
+    REQUIRE(sc.net().run_until(SimTime::from_seconds(1)));
+    CHECK(sc.net().errors().empty());
+    auto bpl_of = [&](const char* name) {
+        auto e = sc.env().encoder(name);
+        REQUIRE(e);
+        return e->bpl;
+    };
+    CHECK(bpl_of("G.711") == 4.3);
+    CHECK(bpl_of("G.711 App.I") == 25.1);
+    CHECK(bpl_of("G.711 (silence)") == -1);
+    CHECK(bpl_of("G.711 App.I (silence)") == -1);
 }
 
 TEST_CASE("Application Config, Profile Config and Task Config parse their attribute tables",

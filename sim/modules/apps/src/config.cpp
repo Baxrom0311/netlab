@@ -556,8 +556,17 @@ std::vector<VoiceEncoder> all_encoder_schemes() {
         e.lookahead = look;
         e.coding_rate = rate;
         e.silence_suppression = silence;
+        // The only two rows of the shipped table that carry a numeric
+        // `Packet Loss Robustness Factor (Bpl)` for a PCM scheme. Every other row's default is
+        // the symbol `default`, which this struct spells -1. Finding P10: 25.1 used to sit on
+        // `G.711 (silence)` here; it belongs to `G.711 App.I`, and `G.711 (silence)` carries no
+        // numeric default at all.
+        // [from the reference: application_config.pr.m, `Voice Encoder Schemes` / `All Schemes`.
+        //  Flat 30-row copy - Bpl doubles at byte 162586 (`G.711`, 4.3) and 163554
+        //  (`G.711 App.I`, 25.1); `G.711 (silence)`'s Bpl at 163036 is the symbol `default`.
+        //  The grouped 16-row copy agrees: 4.3 at 154259, 25.1 at 154770.]
         if (e.name == "G.711") e.bpl = 4.3;
-        if (e.name == "G.711 (silence)") e.bpl = 25.1;
+        if (e.name == "G.711 App.I") e.bpl = 25.1;
         v.push_back(std::move(e));
     };
     auto pair = [&](const std::string& name, const std::string& codec, double frame, double look, double rate) {
