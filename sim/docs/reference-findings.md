@@ -1534,6 +1534,28 @@ should not spend it again.
   leaves only its `deleted` loop to append anything. A fix, a switch and a test were written and
   then **withdrawn**, because shipping a behaviour switch whose effect cannot be demonstrated is
   the defect this register exists to prevent. What is needed next is a scenario, not a patch.
+- **2026-12-20, one claim above is wrong, and the observable is still not reachable.** The list
+  handed to `summary_update` on the link-failure path is **not** empty: `down_route_process` adds
+  the destination's id to it whenever the route that went was route 0
+  (`engine_fail.cpp:230`, under `if (*j == 0)`), so a failure that costs several destinations their
+  best route hands over a full list. The "empty scratch list" reasoning above holds for the
+  hold-timer path the 2026-12-19 attempts used, not for a link failure. Re-measured with a
+  scenario built for it: two neighbours A1 and A2 on the failing interface, each the successor for
+  one component of the automatic summary 10.0.0.0/8, and C on an interface in another major
+  network (172.16.1.0/24) holding a feasible successor for both. Both components go into the list,
+  `summary_update` walks it, and the summary does reach `updated`. **Nothing is still sent**, for a
+  reason nobody had reached before: across the same failure the summary's own advertising-interface
+  list goes from `{1}` to **empty**, so the entry that the merge delivered to the send has nowhere
+  to go. One Query for the connected network is all that leaves the node.
+- **A separate thing to look at, NOT counted as a finding here because its reference side has not
+  been read:** that emptying. `summary_auto_ifaces_list_set` runs only when the summary is
+  inserted (`engine_summary.cpp:105`), and the only code that removes an interface from a summary
+  afterwards is the component-interface follow in `summary_component_replace` (`:227-232`), which
+  erases the component's old interface and pushes its new one -- it cannot leave the list empty on
+  its own, so the measured `{1}` -> `{}` is not explained by reading. Whatever does it also
+  silences the summary on the *reference's* behaviour, so it is not what E1 is about, but a
+  summary that loses every interface during a failure is worth its own entry once someone reads
+  what the reference does to `intf_list` there.
 - **Also established, and not previously recorded:** `engine_msg.cpp:420-421` is in
   `rtp_retransmit` and has **no reference counterpart at all** -- the reference has no RTP
   (deviation 19.22; `retrans`, `rtp`, `Acknowl` and `Sequence Number` return zero hits across
