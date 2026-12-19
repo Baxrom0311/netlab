@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 145
+    open findings: 144
 
 ## Settled by a reading, and NOT a finding
 
@@ -306,12 +306,18 @@ should not spend it again.
 ### I11 — the 1 % bandwidth floor is applied per queue instead of to the pool
 
 - **Module:** ip
-- **Status:** open, unverified
-- **Reference:** `ip_qos_support.ex.c:3826-3840`
-- **Ours:** `sim/modules/ip/src/qos.cpp:164`
-- **What differs:** The reference floors the pool total; ours floors each queue.
+- **Status:** closed 2026-12-20, VERIFIED -- both sides read by hand
+- **Reference:** `ip_qos_support.ex.c:3830-3839` (`ip_qos_queuing_weights_recalculate`; the register
+  previously cited `:3826-3840`, whose first line is the WFQ early exit and whose last is blank --
+  the arithmetic is the three lines `100.0 - total_weight`, the `<= 0.0` clamp to `1.0` and the
+  division by the number of sharing queues)
+- **Ours:** `sim/modules/ip/src/qos.cpp:220-222`
+- **What differs:** The reference floors the pool total; ours floored each queue.
 - **Observable:** `total_weight` differs, and with it every queue's WFQ finish time and DWRR
-  quantum.
+  quantum. Measured with two sharing queues and 99.5 % configured elsewhere: each share was 1.0
+  against the reference's 0.25, `total_weight` 101.5 against 100.0, and the DWRR quantum 2012.0
+  bytes against 1628.0. Pinned by `the Remaining-bandwidth floor is a floor on the pool, not on
+  each queue's share` in `sim/modules/ip/tests/test_qos.cpp`.
 
 ### I12 — Route Table.Size counts default routes that the reference does not
 

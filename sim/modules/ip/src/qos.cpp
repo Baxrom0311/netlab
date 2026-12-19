@@ -198,7 +198,18 @@ void QueueManager::configure(QueueProfile profile, double service_rate_bps, std:
         q.quantum = static_cast<double>(mtu_) + 512.0 * q.cfg.weight;
         queues_.push_back(std::move(q));
     }
-    // "Remaining" queues share what the others leave, at least 1 percent each.
+    // "Remaining" queues share what the others leave. The 1 percent floor is a floor on the POOL,
+    // applied before the pool is divided, not a floor on each queue's share.
+    //
+    // Adapted from the reference's `ip_qos_queuing_weights_recalculate`
+    // (ip/ip_qos_support.ex.c:3830-3839): it computes the pool as `100 - total_weight`, calls the
+    // clamp a "Sanity check" and raises the POOL to 1.0 when it is not positive, and only then
+    // divides by the number of sharing queues -- "Split the remaining bandwidth accross all the
+    // sharing queues equally". Ours clamped the per-queue share instead, which differs whenever the
+    // pool is under one percent per queue: with two sharing queues and 99.5 percent configured
+    // elsewhere the reference gives each 0.25 and ours gave each 1.0, and `total_weight` and with it
+    // every WFQ finish time and DWRR quantum moved with it. Finding I11 in
+    // docs/reference-findings.md.
     double remaining_total = 0;
     std::size_t remaining_count = 0;
     for (const Queue& q : queues_) {
@@ -206,7 +217,9 @@ void QueueManager::configure(QueueProfile profile, double service_rate_bps, std:
         else remaining_total += q.cfg.weight;
     }
     if (remaining_count > 0) {
-        const double share = std::max(1.0, (100.0 - remaining_total) / static_cast<double>(remaining_count));
+        double remaining_pool = 100.0 - remaining_total;
+        if (remaining_pool <= 0.0) remaining_pool = 1.0;
+        const double share = remaining_pool / static_cast<double>(remaining_count);
         total_weight_ = remaining_total;
         for (Queue& q : queues_) {
             if (q.cfg.bandwidth_type == BandwidthType::Remaining) {

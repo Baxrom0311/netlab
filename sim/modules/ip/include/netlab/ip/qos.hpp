@@ -145,6 +145,13 @@ public:
     double llq_rate_bytes_for(std::size_t i) const { return queues_.at(i).llq_rate_bytes; }
     std::uint64_t llq_burst_bytes_for(std::size_t i) const { return queues_.at(i).llq_burst_bytes; }
 
+    // The scheduling weight and the deficit quantum as configure() derived them -- the stored
+    // profile still holds the numbers as configured, and the Absolute and Remaining conversions
+    // rewrite only these. Read-only, for the tests that pin those conversions.
+    double weight_for(std::size_t i) const { return queues_.at(i).cfg.weight; }
+    double quantum_for(std::size_t i) const { return queues_.at(i).quantum; }
+    double total_weight() const { return total_weight_; }
+
     // The queue a packet is classified into (spec 14.2).
     std::int32_t classify(const PacketInfo& p) const;
 

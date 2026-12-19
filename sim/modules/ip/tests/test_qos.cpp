@@ -703,3 +703,56 @@ TEST_CASE("the LLQ policer passes a conforming class and drops an excessive one"
         }
     }
 }
+
+TEST_CASE("the Remaining-bandwidth floor is a floor on the pool, not on each queue's share") {
+    // Finding I11. `ip_qos_queuing_weights_recalculate` (ip/ip_qos_support.ex.c:3830-3839) computes
+    // the pool as `100 - total_weight`, raises THE POOL to 1.0 when it is not positive, and only
+    // then divides it by the number of sharing queues. Ours clamped the per-queue share, which is
+    // the same number only while the pool is at least one percent per sharing queue.
+    auto profile = [](double w0, double w1) {
+        QueueProfile p;
+        p.name = "remaining";
+        p.scheme = QueueScheme::Wfq;
+        p.aggregate_limit = 100000;
+        QueueConfig fixed;
+        fixed.queue_limit = 100000;
+        fixed.bandwidth_type = BandwidthType::Relative;
+        fixed.weight = w0;
+        QueueConfig second = fixed;
+        second.weight = w1;
+        QueueConfig rem;
+        rem.queue_limit = 100000;
+        rem.bandwidth_type = BandwidthType::Remaining;
+        rem.weight = 0;
+        p.queues = {fixed, second, rem, rem};
+        return p;
+    };
+
+    SECTION("a pool under one percent per queue is split, not rounded up to one percent each") {
+        QueueManager qm;
+        qm.configure(profile(50.0, 49.5), 1e6, 1u << 20, 1500);
+        // pool = 100 - 99.5 = 0.5, shared by two queues: 0.25 each, NOT 1.0 each.
+        CHECK(qm.weight_for(2) == Approx(0.25));
+        CHECK(qm.weight_for(3) == Approx(0.25));
+        CHECK(qm.total_weight() == Approx(100.0));
+        // The quantum follows the weight: mtu + 512 * weight.
+        CHECK(qm.quantum_for(2) == Approx(1500.0 + 512.0 * 0.25));
+    }
+
+    SECTION("an oversubscribed pool is raised to one percent in total and then split") {
+        QueueManager qm;
+        qm.configure(profile(60.0, 41.0), 1e6, 1u << 20, 1500);
+        // pool = 100 - 101 = -1 -> the sanity check raises THE POOL to 1.0 -> 0.5 each.
+        CHECK(qm.weight_for(2) == Approx(0.5));
+        CHECK(qm.weight_for(3) == Approx(0.5));
+        CHECK(qm.total_weight() == Approx(102.0));
+    }
+
+    SECTION("a pool with room to spare is unaffected by either reading") {
+        QueueManager qm;
+        qm.configure(profile(30.0, 20.0), 1e6, 1u << 20, 1500);
+        CHECK(qm.weight_for(2) == Approx(25.0));
+        CHECK(qm.weight_for(3) == Approx(25.0));
+        CHECK(qm.total_weight() == Approx(100.0));
+    }
+}
