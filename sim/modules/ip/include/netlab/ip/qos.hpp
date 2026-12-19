@@ -71,10 +71,13 @@ struct MatchRule {
 struct RedParams {
     std::uint32_t exponential_weight = 9;  // n, w = 2^-n
     // One row per match value (precedence, DSCP or discard class).
+    // The defaults are the ones the reference's allocator writes into every RED class before the
+    // configured attributes overwrite them (ip/ip_qos_support.ex.c:1581-1584): Best Effort, 32,
+    // 64, 10. Ours said 20 and 40 (finding I8).
     struct Row {
         std::int64_t match_value = 0;
-        double min_threshold = 20;
-        double max_threshold = 40;
+        double min_threshold = 32;
+        double max_threshold = 64;
         double mark_probability_denominator = 10;
     };
     std::vector<Row> rows;

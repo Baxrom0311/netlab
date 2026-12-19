@@ -144,6 +144,25 @@ void QueueManager::configure(QueueProfile profile, double service_rate_bps, std:
     for (const QueueConfig& c : profile_.queues) {
         Queue q;
         q.cfg = c;
+        // A RED queue ALWAYS has a Best-Effort class, configured or synthesised.
+        //
+        // Adapted from the reference's RED profile reader (ip/ip_qos_support.ex.c:4666-4677): it
+        // tracks whether any configured row matched `OmsC_Qm_Best_Effort` (= 0,
+        // include/oms_qm.h:154) and appends a default class when none did or when the profile had
+        // no rows at all -- "We will create a default Best Effort class if one does not exist"
+        // (:4631). That class comes from `ip_qos_red_class_params_mem_alloc`
+        // (ip_qos_support.ex.c:1581-1584), which is where the 32 / 64 / 10 come from: match value
+        // Best Effort, minimum threshold 32, maximum 64, mark probability denominator 10.
+        //
+        // Ours dropped nothing at all when the profile had no matching row, so a RED profile with
+        // no rows behaved as "never drop" here and as RED there. Finding I8 in
+        // docs/reference-findings.md.
+        if (q.cfg.red != RedMode::None) {
+            const auto& rows = q.cfg.red_params.rows;
+            const bool best_effort_defined =
+                std::any_of(rows.begin(), rows.end(), [](const RedParams::Row& r) { return r.match_value == 0; });
+            if (!best_effort_defined) q.cfg.red_params.rows.push_back(RedParams::Row{0, 32, 64, 10});
+        }
         // The LLQ policer's rate, in bytes per second, from the weight AS CONFIGURED -- before the
         // scheduler normalisation below rewrites it.
         //

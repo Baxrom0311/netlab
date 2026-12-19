@@ -839,3 +839,64 @@ TEST_CASE("a deficit scheme re-tests the deficit of the queue it lands on before
         CHECK(qm.deficit_for(0) == Approx(100.0));
     }
 }
+
+TEST_CASE("a RED profile with no matching class still drops, on a synthesised Best-Effort class") {
+    // Finding I8. The reference's RED profile reader appends a default Best-Effort class whenever
+    // no configured row matched Best Effort, or there were no rows at all
+    // (ip/ip_qos_support.ex.c:4666-4677), and the allocator that builds it writes 32 / 64 / 10
+    // (:1581-1584). Ours dropped nothing when no row matched, so an empty RED profile behaved as
+    // tail-drop-never.
+    auto red_queue = [](std::vector<RedParams::Row> rows) {
+        QueueProfile p;
+        p.name = "red";
+        p.scheme = QueueScheme::Fifo;
+        p.aggregate_limit = 1000000;
+        QueueConfig q;
+        q.queue_limit = 1000000;
+        q.weight = 1;
+        q.red = RedMode::Red;
+        // w = 2^-0 = 1, so the average queue size IS the queue size and the thresholds are
+        // reached at a packet count that can be named exactly.
+        q.red_params.exponential_weight = 0;
+        q.red_params.match_property = MatchKind::Precedence;
+        q.red_params.rows = std::move(rows);
+        p.queues = {q};
+        return p;
+    };
+    // Feeds 1-byte packets and returns the 1-based arrival number of the first drop, or 0.
+    auto first_drop = [](QueueManager& qm) {
+        for (int k = 1; k <= 200; ++k) {
+            if (qm.enqueue(pkt(8), info(1), SimTime{}, true, never_drop()) == EnqueueVerdict::Drop) return k;
+        }
+        return 0;
+    };
+
+    SECTION("no rows at all") {
+        QueueManager qm;
+        qm.configure(red_queue({}), 1e6, 1u << 30, 1500);
+        // The synthesised class drops unconditionally once the average reaches its maximum of 64.
+        CHECK(first_drop(qm) == 65);
+    }
+
+    SECTION("rows that do not match this packet's precedence") {
+        QueueManager qm;
+        qm.configure(red_queue({RedParams::Row{3, 5, 10, 1}}), 1e6, 1u << 30, 1500);
+        // Precedence 0 falls through to the synthesised Best-Effort class, not to "never drop"
+        // and not to the precedence-3 row.
+        CHECK(first_drop(qm) == 65);
+    }
+
+    SECTION("a configured Best-Effort row is not replaced") {
+        QueueManager qm;
+        qm.configure(red_queue({RedParams::Row{0, 5, 10, 1}}), 1e6, 1u << 30, 1500);
+        CHECK(first_drop(qm) == 11);
+    }
+
+    SECTION("the row's own defaults are the reference's 32 / 64 / 10") {
+        const RedParams::Row r{};
+        CHECK(r.match_value == 0);
+        CHECK(r.min_threshold == 32.0);
+        CHECK(r.max_threshold == 64.0);
+        CHECK(r.mark_probability_denominator == 10.0);
+    }
+}

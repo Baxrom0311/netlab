@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 143
+    open findings: 142
 
 ## Settled by a reading, and NOT a finding
 
@@ -292,13 +292,23 @@ should not spend it again.
 ### I8 — RED with no configured rows never drops
 
 - **Module:** ip
-- **Status:** open, unverified
-- **Reference:** `ip_qos_support.ex.c:1581`, `:4659-4673`
-- **Ours:** `sim/modules/ip/src/qos.cpp:272-281`, `src/config.cpp:173`, `include/netlab/ip/qos.hpp:76`
-- **What differs:** The reference always synthesises a Best-Effort class at 32/64/10. Ours drops
-  nothing when the profile is empty, and its struct defaults are 20/40 against the reference's
-  32/64.
-- **Observable:** A RED profile with no rows behaves as tail-drop-never here and as RED there.
+- **Status:** closed 2026-12-20, VERIFIED -- both sides read by hand
+- **Reference:** `ip_qos_support.ex.c:1581-1584` (`ip_qos_red_class_params_mem_alloc`, where the
+  32 / 64 / 10 are written), `:4631-4633` (the flag that records whether a configured row matched
+  Best Effort), `:4666-4677` (the append; the register previously cited `:4659-4673`, which starts
+  inside the preceding loop's own list insert)
+- **Ours:** `sim/modules/ip/src/qos.cpp:155-165`, `:349-357`,
+  `include/netlab/ip/qos.hpp:74-82`
+- **What differs:** The reference always synthesises a Best-Effort class at 32/64/10, when no
+  configured row matched Best Effort or there were no rows at all. Ours dropped nothing when the
+  profile had no matching row, and its struct defaults were 20/40 against the reference's 32/64.
+- **Observable:** A RED profile with no rows behaved as tail-drop-never here and as RED there.
+  Measured with one RED queue at exponential weight 0, so the average queue size is the queue
+  size: with no rows, and with a row that does not match the packet's precedence, the first drop
+  never came (arrival 0 of 200) against the reference's arrival 65, which is where the average
+  reaches the synthesised maximum of 64. `RedParams::Row{}` read 20.0 / 40.0 against 32.0 / 64.0.
+  Pinned by `a RED profile with no matching class still drops, on a synthesised Best-Effort class`
+  in `sim/modules/ip/tests/test_qos.cpp`.
 
 ### I9 — the load-balancing cache is cleared wholesale on every table change
 
