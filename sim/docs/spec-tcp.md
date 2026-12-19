@@ -501,7 +501,7 @@ segment; and the Karn RTO-skip above is **unreachable** in this model, which mak
 segment, *or* when Karn is enabled), and the measurement a go-back-N retransmission restarts is
 timed from `SND.NXT` *after* the resent segment, i.e. from `max_retrans_seq + 1`. The attribute's
 only observable role is therefore the unconditional stop, which the `rtt_seq ≥ SND.UNA` test
-already performs. Statistics: `Retransmission Timeout (seconds)` (when `current_rto` changes), `Segment Round Trip Time (sec)` = `srtt`, `Segment Round Trip Time Deviation` = `rttvar`.
+already performs. Statistics: `Retransmission Timeout (seconds)` (on every measurement Karn's gate lets through, whether or not the value changed - finding T10, reference `tcp_conn_v3.pr.c:1531-1547`), `Segment Round Trip Time (sec)` = `srtt`, `Segment Round Trip Time Deviation` = `rttvar`.
 
 Timestamps (RFC 1323 with the Stevens vol. 2 fix): `ts_recent` is updated from a data segment whose timestamp ≥ `ts_recent` and whose SEG.SEQ ≤ last ACK sent; RTT measured from the echoed value: `start = echo · (ClockTick/1000) + conn_start_time`; our timestamp value = `floor((now − conn_start_time) / (ClockTick/1000))`; every ACK is RTT-measured (no Karn skip, and `rtt_active` is not cleared by a measurement). The initial SYN carries timestamp value `(unsigned) conn_start_time` and echo 0.
 There is exactly **one** measurement function, and it quantises every sample: the timestamp
@@ -809,7 +809,7 @@ Global scope (whole network): `TCP.Delay (sec)`, `TCP.Segment Delay (sec)`, `TCP
 | `Segment Round Trip Time (sec)` / `Segment Round Trip Time Deviation` | RTT update | sample mean |
 | `Traffic Received (bytes|packets|bytes/sec|packets/sec)` | delivery | sum / sum_time |
 | `Remote Receive Window Size (bytes)` | window update, SYN | sample |
-| `Retransmission Timeout (seconds)` | RTO changes (RTT update, timeout backoff, timer arming) | sample |
+| `Retransmission Timeout (seconds)` | every RTT update that Karn's gate passes, timeout backoff, and every arming of the timer after a segment went out with none pending | sample |
 | `Flight Size (bytes)` | ACK processing, data sent, retransmission (= SND.MAX − SND.UNA) | sample, square-wave |
 | `Selectively ACKed Data (bytes)` | SACK/ACK processing, 0 on timeout | max value, square-wave |
 | `Send Delay (Nagle's) (sec)` / `(RCV-WND)` / `(CWND)` | when data blocked by that limit is finally sent | max value |

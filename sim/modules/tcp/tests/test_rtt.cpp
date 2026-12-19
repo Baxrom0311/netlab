@@ -45,6 +45,13 @@ TEST_CASE("T-11: the RTO estimator follows srtt/rttvar with the attribute defaul
     REQUIRE(srtt.size() >= 3);
     REQUIRE(dev.size() >= 3);
     REQUIRE(rto.size() >= 3);
+    // The RTO series carries more than one sample per measurement (finding T10: the timer's
+    // arming republishes the value in use), so the estimator's trajectory is read off the
+    // samples taken at the three measurement instants, 0.4, 0.7 and 1.0 s.
+    std::vector<Sample> rto_measured;
+    for (const Sample& smp : rto)
+        if (smp.time == ms(400) || smp.time == ms(700) || smp.time == ms(1000)) rto_measured.push_back(smp);
+    REQUIRE(rto_measured.size() == 3);
     // Seeds: srtt = RTO0/2 = 1.5, rttvar = 0, rto = 3. Every sample measures 0.1 s.
     double e_srtt = 1.5, e_var = 0.0;
     for (std::size_t i = 0; i < 3; ++i) {
@@ -54,7 +61,7 @@ TEST_CASE("T-11: the RTO estimator follows srtt/rttvar with the attribute defaul
         const double e_rto = std::clamp(e_srtt + 4.0 * e_var, 1.0, 64.0);
         CHECK_THAT(srtt[i].value, WithinAbs(e_srtt, 1e-9));
         CHECK_THAT(dev[i].value, WithinAbs(e_var, 1e-9));
-        CHECK_THAT(rto[i].value, WithinAbs(e_rto, 1e-9));
+        CHECK_THAT(rto_measured[i].value, WithinAbs(e_rto, 1e-9));
     }
     // First sample explicitly: srtt = 1.5 + (0.1 - 1.5)/8 = 1.325, rttvar = 1.4/4 = 0.35,
     // rto = 1.325 + 4*0.35 = 2.725.
@@ -180,4 +187,51 @@ TEST_CASE("RTO back-off doubles up to the maximum and resets on a new acknowledg
     auto aborted = events_of(*s, "aborted");
     REQUIRE(aborted.size() == 1);
     CHECK(aborted[0].module == "client.app");
+}
+
+TEST_CASE("T10: the Retransmission Timeout statistic is written on every measurement and arming") {
+    // Reference: `tcp_rtt_measurements_update` (`tcp_conn_v3.pr.c:1531-1547`) assigns and
+    // publishes the RTO on every measurement that Karn's gate lets through, with no "only when
+    // it changed" test, and `tcp_retrans_timeout_check_and_schedule` (:7814-7852) publishes it
+    // again every time it arms the timer after a segment went out while none was pending.
+    SECTION("every measurement writes, even when the value is pinned to the minimum") {
+        // Initial RTO 0.5 s with the default 1.0 s minimum: the estimator's own value
+        // (srtt + 4*rttvar, starting from srtt = 0.25) never leaves the floor, so every one of
+        // the transfer's round-trip measurements computes exactly the same 1.0 s.
+        auto o = rtt_opts(ms(50), {{ms(10), AppAction::Kind::open},
+                                   {ms(300), AppAction::Kind::send, 1460, 0, 150}});
+        o.client_attrs.push_back({"TCP Parameters.Initial RTO", AttrValue{0.5}});
+        auto s = make_scenario(o);
+        REQUIRE(s->b->run(sec(20)));
+        CHECK(s->b->net().errors().empty());
+        auto rto = s->b->stat(s->client, "TCP Connection.Retransmission Timeout (seconds)", 1);
+        auto srtt = s->b->stat(s->client, "TCP Connection.Segment Round Trip Time (sec)", 1);
+        REQUIRE(srtt.size() >= 20);
+        std::size_t clamped = 0;
+        for (const Sample& smp : rto)
+            if (std::abs(smp.value - 1.0) < 1e-12) ++clamped;
+        // One per measurement; the estimator never moved off the floor, so suppressing
+        // unchanged values would leave exactly one.
+        CHECK(clamped == srtt.size());
+        CHECK(clamped >= 20);
+    }
+    SECTION("arming the timer for a fresh send writes the RTO in use") {
+        // Send, let the acknowledgement cancel the retransmission timer, then send again: the
+        // second send arms the timer with nothing pending, which is the reference's
+        // check-and-schedule write point.
+        auto s = make_scenario(rtt_opts(ms(50), {{ms(10), AppAction::Kind::open},
+                                                 {ms(300), AppAction::Kind::send, 100, 0, 1},
+                                                 {ms(600), AppAction::Kind::send, 100, 0, 1}}));
+        REQUIRE(s->b->run(sec(3)));
+        CHECK(s->b->net().errors().empty());
+        auto rto = s->b->stat(s->client, "TCP Connection.Retransmission Timeout (seconds)", 1);
+        REQUIRE(rto.size() == 3);
+        // 0.400 s: the measurement of the first segment. 0.600 s: the arming of the second
+        // send, republishing that same value. 0.700 s: the second measurement.
+        CHECK(rto[0].time == ms(400));
+        CHECK(rto[1].time == ms(600));
+        CHECK(rto[2].time == ms(700));
+        CHECK_THAT(rto[1].value, WithinAbs(rto[0].value, 1e-12));
+        CHECK_THAT(rto[0].value, WithinAbs(2.725, 1e-9));
+    }
 }

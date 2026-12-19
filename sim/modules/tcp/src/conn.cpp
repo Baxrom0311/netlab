@@ -1642,8 +1642,15 @@ void TcpConn::process_send_buffers() {
         }
     }
     if (sent && !op_ev_pending(retrans_evh_).value_or(false) &&
-        !op_ev_pending(max_retrans_evh_).value_or(false) && seq_lt(snd_una_, snd_max_))
+        !op_ev_pending(max_retrans_evh_).value_or(false) && seq_lt(snd_una_, snd_max_)) {
+        // Finding T10: the reference's `tcp_retrans_timeout_check_and_schedule`
+        // (`tcp_conn_v3.pr.c:7814-7852`) publishes the RTO in use every time it arms the timer
+        // after a segment went out, whatever the value is. Its other arming paths
+        // (`tcp_retrans_timer_reset` :2042, `tcp_conn_retrans_timeout_schedule` :2715) do not,
+        // so this is the only arming site that writes.
+        if (cs()) stat_write(cs()->rto, current_rto_);
         arm_retrans_timer();
+    }
     unsent_shrank_ = unsent_bytes() < before;
     send_delay_stats(unsent_bytes() > 0);
 }
@@ -1916,7 +1923,12 @@ void TcpConn::rtt_update(const SegFields& f) {
     double rto = srtt_ + p_.deviation_coefficient * rttvar_;
     rto = std::clamp(rto, p_.rto_min, p_.rto_max);
     const bool karn_skip = p_.karn && !ts_active_ && seq_leq(rtt_seq_, max_retrans_seq_);
-    if (!karn_skip && rto != current_rto_) {
+    // Finding T10: once Karn's gate lets the measurement through, the reference assigns the new
+    // RTO and publishes it on every measurement (`tcp_rtt_measurements_update`,
+    // `tcp_conn_v3.pr.c:1531-1547`) - there is no "only when it changed" test there. At an
+    // operating point whose computed RTO is clamped to `rto_min` on every sample, that is one
+    // sample per measurement against one in total.
+    if (!karn_skip) {
         current_rto_ = rto;
         if (cs()) stat_write(cs()->rto, current_rto_);
     }
