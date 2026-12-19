@@ -539,6 +539,39 @@ void Rsvp::resv_tear_send(const ResvState& rs, std::int32_t iface, netaddr::Ipv4
     msg_send(r::MessageType::RsvpC_Resv_Tear, f, iface, next_hop);
 }
 
+// `rsvp_retry_lsp_setup` (rsvp/rsvp.pr.c:11174-11256). Stamp the failure time, then either deal
+// with the failure here -- when this node is the one that originated the LSP -- or send a ResvTear
+// UPSTREAM carrying the LSP identifier, so the head end learns at once instead of waiting out a
+// retry timer. Nothing of this existed here (finding M10).
+void Rsvp::retry_lsp_setup(const PathState& ps) {
+    if (nd_ == nullptr) return;
+    // `lsp_attrs_ptr->fail_time = op_sim_time ()` (:11192), before the branch, so it is stamped
+    // whichever way the failure is handled. Without it `LSP.LSP Recovery Time (seconds)` has no
+    // baseline and is never produced after a bandwidth rejection.
+    LspRuntime& rt = nd_->lsp_rt(ps.lsp_objid);
+    rt.fail_time = module().now();
+    rt.failed = true;
+    // `rsvp_ucast_dest_addr_is_local (ip_module_data_ptr, path_state_ptr->sender_ptr->sender_addr)`
+    // (:11200): is this node the LSP's own head end?
+    if (addr_is_local(ps.sender.sender_addr)) {
+        start_lsp_switchover(ps.lsp_objid, r::RSVPC_LSP_RETRY_BEFORE_TIMER_EXPIRY);
+        return;
+    }
+    if (ps.previous_hop.is_unspecified()) return;
+    // The tear goes back to the previous hop on the interface the Path arrived on (:11252-11253),
+    // and it carries the session with this LSP's identifier so that the head end can recognise it.
+    r::MessageFields f;
+    f.session = ps.session;
+    r::SenderDescr d;
+    d.senders = {ps.sender};
+    d.traff_spec = ps.tspec;
+    f.sender_descrs = {d};
+    f.sender_nd_objid = module().node();
+    const LdpLink* in = link_of_iface(ps.in_intf);
+    f.hop = in != nullptr ? in->local_addr : ps.previous_hop;
+    msg_send(r::MessageType::RsvpC_Resv_Tear, f, ps.in_intf, ps.previous_hop);
+}
+
 void Rsvp::release_reservation(const ResvState& rs) {
     if (nd_ == nullptr) return;
     // 1. The bandwidth, on the interface the Resv arrived on -- which is where it was taken.
@@ -993,13 +1026,39 @@ void Rsvp::process_resv_msg_body() {
         if (!nd_->te.reserve(out_iface, bandwidth)) {
             ++number_reject_resv_;
             bump(stat::rsvp_rejected, static_cast<double>(number_reject_resv_));
+            // The reference's reservation-failure arm (rsvp/rsvp.pr.c:10488-10515) does three
+            // things, in this order: it calls `rsvp_retry_lsp_setup`, it sends
+            // `rsvp_mpls_error_msg_send (packet_fields_ptr, my_ip_address,
+            // RsvpC_Err_LSP_Res_Not_Avail)`, and it writes the reject counter. We had the counter
+            // and a ResvErr that differed from the reference's in four fields, and nothing at all
+            // for the retry (finding M10).
             r::MessageFields err = fields_;
             r::ErrorSpec spec;
-            spec.node_address = ps.previous_hop;
-            spec.error_code = r::ErrorCode::RsvpC_Err_Admis_Cntrl_Fail;
-            spec.in_place_flag = true;
+            // `error_spec_ptr->node_address = nd_detected_err_addr` (:4529), and the caller passes
+            // `my_ip_address` -- the node that DETECTED the error, which is this one. Ours named
+            // the previous hop.
+            spec.node_address = nd_ != nullptr ? nd_->my_ip_address : netaddr::Ipv4Address{};
+            if (spec.node_address.is_unspecified()) {
+                if (const LdpLink* in = link_of_iface(ps.in_intf)) spec.node_address = in->local_addr;
+            }
+            // Code 7, not code 1. `RsvpC_Err_Admis_Cntrl_Fail` is 1 and
+            // `RsvpC_Err_LSP_Res_Not_Avail` is 7 (include/rsvp.h:265, :270); the LSP arm sends the
+            // latter.
+            spec.error_code = r::ErrorCode::RsvpC_Err_LSP_Res_Not_Avail;
+            // `error_spec_ptr->in_place_flag = 0` (:4530), unconditionally. Ours set it true.
+            spec.in_place_flag = false;
             err.error_spec = spec;
-            msg_send(r::MessageType::RsvpC_Resv_Error, err, out_iface, ps.previous_hop);
+            // For this error code the outgoing hop object is the SESSION'S DESTINATION
+            // (:4503-4506), and the route query that picks the outgoing interface is run on that
+            // address (:4532-4533) -- so the ResvErr travels downstream, towards the destination,
+            // not back the way the Resv came. Ours left `hop` as the address the Resv arrived
+            // from. The interface was already the downstream one: `msg_send` ignores its next-hop
+            // argument and resolves the link from the interface index, so this entry's claim that
+            // ours sends the ResvErr "to the previous hop" was wrong -- only the hop OBJECT named
+            // the previous hop.
+            err.hop = ps.session.dest_address;
+            msg_send(r::MessageType::RsvpC_Resv_Error, err, out_iface, ps.session.dest_address);
+            retry_lsp_setup(ps);
             return;
         }
         reserved = true;
@@ -1272,6 +1331,8 @@ void Rsvp::act_process_err_con_msg() {
 
 void Rsvp::process_err_con_msg_body() {
     if (!fields_.error_spec) return;
+    last_error_spec_ = fields_.error_spec;
+    last_error_hop_ = fields_.hop;
     if (fields_.error_spec->error_code == r::ErrorCode::RsvpC_Err_Admis_Cntrl_Fail) {
         BlockadeState bs;
         if (fields_.session) bs.session = *fields_.session;
@@ -1317,6 +1378,20 @@ void Rsvp::process_tear_msg_body() {
         (void)resv_states_release(name);
         retry_timer_cancel(objid);
         return;
+    }
+    // At the head end a ResvTear that carries an LSP identifier IS the failure notification: the
+    // reference calls `rsvp_handle_lsp_failure` on it (rsvp/rsvp.pr.c:7611-7614, guarded on the
+    // same `local_dest_flag`), so the ingress switches over the moment the tear arrives rather
+    // than when its own retry timer next fires. This is the half of finding M10 that makes the
+    // upstream ResvTear observable; without it the tear reaches a head end that has no
+    // reservation state yet and nothing happens.
+    if (fields_.session->lsp_id != std::nullopt) {
+        for (const PathState& ps : path_states_) {
+            if (!same_session(ps.session, *fields_.session)) continue;
+            if (!ps.previous_hop.is_unspecified()) continue;  // not the head end
+            start_lsp_switchover(ps.lsp_objid, r::RSVPC_LSP_RETRY_BEFORE_TIMER_EXPIRY);
+            break;
+        }
     }
     // A ResvTear travels the other way: release here, then pass it upstream towards the sender.
     for (const ResvState& rs : resv_states_) {

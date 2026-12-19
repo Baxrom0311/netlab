@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 95
+    open findings: 94
 
 ## Settled by a reading, and NOT a finding
 
@@ -2833,8 +2833,11 @@ should not spend it again.
 ### M10 — an admission-control failure sends the wrong error code and never asks the ingress to retry
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
-- **Reference:** `rsvp.pr.c:10488-10515`, `:11176`, `:4503-4532`, `:10928`
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `rsvp/rsvp.pr.c:10488-10515`, `:11174-11256`, `:4484-4540`, `:7611-7614`;
+  the two error-code values at `include/rsvp.h:265`, `:270`. **The file is under `rsvp/`, not
+  `mpls/`.** `:11176` and `:10928` were the old citations; the first is inside
+  `rsvp_retry_lsp_setup` and the second did not land on the reject counter, which is at `:10506-:10508`.
 - **Ours:** `sim/modules/mpls/src/proc_rsvp.cpp:815-829`
 - **What differs:** On a reservation failure the reference calls `rsvp_retry_lsp_setup`, which
   stamps `fail_time` and either handles the failure locally or SENDS A ResvTear UPSTREAM; sends
@@ -2846,6 +2849,35 @@ should not spend it again.
   head end, which switches over immediately; ours waits a whole retry timer. The wire error code
   is 1 instead of 7, and because `fail_time` is never set, `LSP.LSP Recovery Time (seconds)` is
   never produced after a bandwidth rejection.
+- **Closed 2026-12-20, VERIFIED.** Every reference claim re-read and all of them hold.
+  `RsvpC_Err_Admis_Cntrl_Fail` is 1 and `RsvpC_Err_LSP_Res_Not_Avail` is 7
+  (`include/rsvp.h:265`, `:270`). `rsvp_mpls_error_msg_send` sets `error_code = err_code`,
+  `node_address = nd_detected_err_addr` -- and the failure arm passes `my_ip_address`, the node
+  that DETECTED the error -- and `in_place_flag = 0` unconditionally (`:4527-4530`); for this error
+  code it also sets the outgoing hop object to the session's destination (`:4503-4506`) and runs
+  the route query on that address (`:4532-4533`). `rsvp_retry_lsp_setup` stamps
+  `lsp_attrs_ptr->fail_time = op_sim_time ()` (`:11192`) before branching on whether the LSP's
+  sender address is local (`:11200`): locally it calls `rsvp_handle_lsp_failure`, otherwise it
+  sends a ResvTear to the previous hop carrying the LSP identifier (`:11248-:11253`). At the head
+  end a ResvTear carrying an LSP identifier is itself the failure notification and calls
+  `rsvp_handle_lsp_failure` (`:7611-7614`), which is why the tear is observable there at all; the
+  `LSP.Traffic Reroute Time` sample alongside it (`:7598-7605`) belongs to M30 and was not taken
+  here.
+  - **One claim of this entry is wrong and is corrected.** It said ours sends the ResvError "to the
+    previous hop". It does not: `msg_send` discards its next-hop argument and resolves the link
+    from the interface index (`src/proc_rsvp.cpp`, `(void)next_hop;`), and the index passed was
+    already `out_iface`, the downstream one. So the message always left by the same interface a
+    route query on the session destination would choose. What named the previous hop was the hop
+    OBJECT and the error object's node address, not the direction of travel.
+  - **Falsified** by `[m10]` in `tests/test_rsvp_proc.cpp`, a 3-chain whose middle node has 5 Mbit/s
+    reservable downstream against a 6 Mbit/s LSP. Reverting only the behaviour in
+    `src/proc_rsvp.cpp` (the two diagnostic accessors are test scaffolding and were kept), eight
+    assertions fail: `error_code 1 == 7`; `in_place_flag true == false`; the error object's node
+    address `"10.2.0.65"` (A's) against `"10.1.0.66"` (B's own); the hop object `"10.2.0.66"`
+    against `"10.1.0.67"` (the session destination); `rt.failed false`; `rt.fail_time > 0` false;
+    `resv_tear_sent() 0 == 1`; and the head end's `switchover_log()` still empty. The run ends at
+    25 s, five seconds after the 20 s start time and well inside the 45 s retry timer, so nothing
+    timer-driven can account for the switchover.
 
 ### M11 — a Label Release is not propagated downstream
 

@@ -579,6 +579,11 @@ public:
     // Path messages dropped because the session named no LSP; see `act_process_path_msg`.
     std::uint64_t non_te_sessions_ignored() const { return non_te_sessions_ignored_; }
     const std::vector<std::string>& switchover_log() const { return switchover_log_; }
+    // The error object of the last ResvErr this node received, and the hop object it carried.
+    // A ResvErr's contents are not kept in any state block, so there is nothing else to read them
+    // from (finding M10).
+    const std::optional<rsvp::ErrorSpec>& last_error_spec() const { return last_error_spec_; }
+    netaddr::Ipv4Address last_error_hop() const { return last_error_hop_; }
 
 private:
     void init1_enter();
@@ -617,6 +622,9 @@ private:
     void send_label_request(process::ObjId lsp_objid, rsvp::IntrptCode code);
     void start_lsp_switchover(process::ObjId lsp_objid, int reason);
     bool path_state_build(PathState& ps, const PathObject& lsp);
+    // `rsvp_retry_lsp_setup`: stamp the LSP's failure time and either handle the failure locally,
+    // at its head end, or send a ResvTear upstream so the head end learns at once (finding M10).
+    void retry_lsp_setup(const PathState& ps);
     void msg_send(rsvp::MessageType type, const rsvp::MessageFields& f, std::int32_t iface,
                   netaddr::Ipv4Address next_hop);
     // This node's own configured link on one interface, i.e. where its own address comes from.
@@ -677,6 +685,8 @@ private:
     // out and cancelled when the Resv comes back: an established LSP must not be torn down and
     // re-signalled one retry timer after it came up (spec 15.9).
     std::map<process::ObjId, process::Evhandle> retry_events_;
+    std::optional<rsvp::ErrorSpec> last_error_spec_;
+    netaddr::Ipv4Address last_error_hop_{};
     std::vector<PathState> path_states_;
     std::vector<ResvState> resv_states_;
     std::vector<BlockadeState> blockade_states_;

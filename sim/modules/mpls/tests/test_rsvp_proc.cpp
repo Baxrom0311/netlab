@@ -1488,3 +1488,69 @@ TEST_CASE("an explicit route that stops short of the session destination establi
     REQUIRE(dp != nullptr);
     CHECK(dp->path_states().empty());
 }
+
+// ---- finding M10: a reservation failure at a transit LSR -------------------------------------
+// The reference's failure arm (rsvp/rsvp.pr.c:10488-10515) calls `rsvp_retry_lsp_setup`, sends
+// `rsvp_mpls_error_msg_send (packet_fields_ptr, my_ip_address, RsvpC_Err_LSP_Res_Not_Avail)` and
+// writes the reject counter. We had only the counter and a ResvErr whose error object differed in
+// every field: code 1 instead of 7 (include/rsvp.h:265, :270), in_place_flag set instead of clear
+// (:4530), the previous hop named as the detecting node instead of this one (:4529), and the hop
+// object left as the address the Resv came from instead of the session's destination (:4503-4506).
+// Nothing stamped `fail_time` and nothing asked the ingress to retry.
+TEST_CASE("a transit LSR that cannot reserve sends error 7 and tears the reservation upstream",
+          "[rsvp][m10]") {
+    Chain c(3, 6e6);  // A -> B -> C, one 6 Mbit/s LSP
+    // 7.5 Mbit/s everywhere, except B's downstream interface, where 5 Mbit/s cannot hold the LSP.
+    // The Resv travels C -> B -> A and each node reserves on the interface it arrived by, so B is
+    // the first node to be asked and the only one to refuse.
+    c.sc.configure([](Router& rt) {
+        for (std::int32_t i : {0, 1}) {
+            TeIfaceInfo te;
+            te.link_bandwidth = 10e6;
+            te.max_reservable = rsvp_max_reservable_bw_get("75%", 10e6, &te.max_reservable_pct);
+            te.rsvp_enabled = true;
+            te.mpls_enabled = true;
+            if (rt.name == "B" && i == 1) te.max_reservable = 5e6;
+            rt.data->te.configure(i, te);
+        }
+    });
+    REQUIRE(c.sc.run(sec(25)).has_value());
+
+    Rsvp* a = c.sc.rsvp_of("A");
+    Rsvp* b = c.sc.rsvp_of("B");
+    Rsvp* cc = c.sc.rsvp_of("C");
+    REQUIRE(a != nullptr);
+    REQUIRE(b != nullptr);
+    REQUIRE(cc != nullptr);
+
+    // B refused once and said so once.
+    CHECK(b->rejected_resv() == 1);
+    CHECK(b->resv_err_sent() == 1);
+
+    // The ResvErr goes downstream, towards the session's destination, so C is what reads it. The
+    // interface was already the downstream one, because `msg_send` resolves the link from the
+    // interface index and ignores its next-hop argument -- so this entry's claim that ours sent
+    // the message "to the previous hop" was wrong. What was wrong is the four fields below.
+    REQUIRE(cc->last_error_spec().has_value());
+    const rsvp::ErrorSpec& e = *cc->last_error_spec();
+    CHECK(static_cast<int>(e.error_code) == 7);                      // was 1
+    CHECK(e.in_place_flag == false);                                 // was true
+    CHECK(e.node_address.to_string() == Scenario::addr_of("B", 0).to_string());  // was A's address
+    CHECK(cc->last_error_hop().to_string() == Scenario::addr_of("C", 0).to_string());
+
+    // `fail_time` is stamped at B, which is what gives LSP.LSP Recovery Time a baseline. Without
+    // it the runtime record reports no failure at all.
+    const LspRuntime& rt = c.sc.router("B").data->lsp_rt(c.lsp_objid);
+    CHECK(rt.failed);
+    CHECK(rt.fail_time > SimTime{});
+
+    // And B tore the reservation upstream, so the head end hears at once instead of waiting out
+    // its 45 s retry timer -- the run stops at 25 s, five seconds after the 20 s start time, so a
+    // timer-driven retry cannot be what moved anything here.
+    CHECK(b->resv_tear_sent() == 1);
+    CHECK_FALSE(a->switchover_log().empty());
+
+    // Nothing came up: no reservation state survives anywhere on the LSP.
+    CHECK(a->resv_states().empty());
+    CHECK(b->resv_states().empty());
+}
