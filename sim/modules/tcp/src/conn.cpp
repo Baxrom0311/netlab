@@ -1825,9 +1825,18 @@ void TcpConn::on_retrans_timeout() {
     last_snd_time_ = now();
     dup_ack_cnt_ = 0;
     if (sack_active_) {
-        scoreboard_clear();
+        scoreboard_clear(false);
         pipe_ = 0;
     }
+    // Finding T12: the reference's `op_stat_write (sacked_data, 0.0)` sits OUTSIDE the
+    // `if (SACK_PERMITTED)` that clears the scoreboard - `tcp_timeout_retrans`
+    // (`tcp_conn_v3.pr.c:2527-2538`) and the SYN-ACK resend (:5995-6007) both write it on every
+    // timeout, SACK or not. `tcp_scoreboard_clear` (:6430-6470) writes nothing itself, so this
+    // is the single sample either way. The handle is registered for every connection
+    // (:7740-7744, gated only on `conn_id < sacked_data_stat_dim_size`), so a Reno or Tahoe
+    // connection carries the series too; because the series reduces to a max-value square wave,
+    // its mere presence is the difference.
+    if (cs()) stat_write(cs()->sacked, 0.0);
     if (shared_) {
         stat_write(shared_->stats.retrans, 1);
         stat_write(shared_->stats.g_retrans, 1);
@@ -2105,12 +2114,12 @@ void TcpConn::write_sacked_stat() {
 }
 
 // Everything the scoreboard holds, plus the two recovery marks, goes back to SND.UNA.
-void TcpConn::scoreboard_clear() {
+void TcpConn::scoreboard_clear(bool write_stat) {
     board_.clear();
     recovery_end_ = snd_una_;
     last_retran_end_ = snd_una_;
     more_retran_ = false;
-    write_sacked_stat();
+    if (write_stat) write_sacked_stat();
 }
 
 void TcpConn::sack_option_process(const SegFields& f, std::uint32_t acked, Seq old_una) {

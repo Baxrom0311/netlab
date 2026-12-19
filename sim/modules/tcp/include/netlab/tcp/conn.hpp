@@ -160,7 +160,9 @@ private:
     void sack_mark_retransmitted(Seq from, std::uint32_t len);
     void sack_list_add(Seq start, Seq end);
     void sack_list_trim();
-    void scoreboard_clear();
+    // `write_stat` false leaves the `Selectively ACKed Data` statistic alone: the
+    // retransmission-timeout path publishes its own zero sample instead (finding T12).
+    void scoreboard_clear(bool write_stat = true);
     std::uint32_t sacked_bytes() const;
     void write_sacked_stat();
 

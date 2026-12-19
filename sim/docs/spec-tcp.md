@@ -538,7 +538,7 @@ If the surrounding node has failed (`node_failed`), every timer expiry is a no-o
 
 ### 5.7 Retransmission timeout and congestion window
 
-On retransmission-timer expiry (if the node is up): `last_snd_time = now`, `dup_ack_cnt = 0`; if SACK is active the scoreboard is cleared (RFC 2018) and `Selectively ACKed Data` written as 0; log and write `Retransmission Count` (global, node, per-connection) +1; `attempts++`; on the first attempt `transmission_start_time = now − current_rto`; unless New Reno, `snd_recover = SND.MAX`; `ssthresh = max((SND.MAX − SND.UNA)/2, 2·MSS)`, `cwnd = MSS`; take up to one MSS from the head of the unacknowledged buffer (none if empty: SYN or FIN retransmission), stop any RTT measurement if Karn is on or the timed byte is in the resent range; SYN flag if still unacknowledged (len+1); PSH if shorter than MSS or if it is the last MSS-sized segment with an empty unsent buffer; URG if in urgent data; ECT not requested; send at `SND.UNA` and set `SND.NXT = SND.UNA + len`; `max_retrans_seq = SND.NXT − 1`; backoff ×2; `current_rto = min(2·current_rto, RTO_max)`; write `Retransmission Timeout`; compute the next timeout with the slow-timer rule and apply the attempt/interval limit (table above); write send-delay statistics.
+On retransmission-timer expiry (if the node is up): `last_snd_time = now`, `dup_ack_cnt = 0`; if SACK is active the scoreboard is cleared (RFC 2018), and `Selectively ACKed Data` is written as 0 whether or not SACK is active (finding T12: the reference's write sits outside that guard, `tcp_conn_v3.pr.c:2527-2538`); log and write `Retransmission Count` (global, node, per-connection) +1; `attempts++`; on the first attempt `transmission_start_time = now − current_rto`; unless New Reno, `snd_recover = SND.MAX`; `ssthresh = max((SND.MAX − SND.UNA)/2, 2·MSS)`, `cwnd = MSS`; take up to one MSS from the head of the unacknowledged buffer (none if empty: SYN or FIN retransmission), stop any RTT measurement if Karn is on or the timed byte is in the resent range; SYN flag if still unacknowledged (len+1); PSH if shorter than MSS or if it is the last MSS-sized segment with an empty unsent buffer; URG if in urgent data; ECT not requested; send at `SND.UNA` and set `SND.NXT = SND.UNA + len`; `max_retrans_seq = SND.NXT − 1`; backoff ×2; `current_rto = min(2·current_rto, RTO_max)`; write `Retransmission Timeout`; compute the next timeout with the slow-timer rule and apply the attempt/interval limit (table above); write send-delay statistics.
 
 Congestion window update on an ACK that advances SND.UNA (`acked` bytes):
 
@@ -811,7 +811,7 @@ Global scope (whole network): `TCP.Delay (sec)`, `TCP.Segment Delay (sec)`, `TCP
 | `Remote Receive Window Size (bytes)` | window update, SYN | sample |
 | `Retransmission Timeout (seconds)` | every RTT update that Karn's gate passes, timeout backoff, and every arming of the timer after a segment went out with none pending | sample |
 | `Flight Size (bytes)` | ACK processing, data sent, retransmission (= SND.MAX − SND.UNA) | sample, square-wave |
-| `Selectively ACKed Data (bytes)` | SACK/ACK processing, 0 on timeout | max value, square-wave |
+| `Selectively ACKed Data (bytes)` | SACK/ACK processing, 0 on every timeout whether SACK is active or not | max value, square-wave |
 | `Send Delay (Nagle's) (sec)` / `(RCV-WND)` / `(CWND)` | when data blocked by that limit is finally sent | max value |
 | `Retransmission Count` | as node-level | sum |
 
