@@ -117,6 +117,11 @@ TEST_CASE("FTP get: request and response sizes, segmentation and response time",
     CHECK(rt[0].value < 0.06);
     CHECK(sc.global("Ftp.Download Response Time (sec)").size() == 2);
     CHECK(sc.stat(sc.client.app, "Client Ftp.Upload Response Time (sec)", 0).empty());
+    // P12: empty, but REGISTERED. `gna_ftp_cli.pr.c:570-588` registers all four of FTP's own
+    // statistics in one unbranched block, so a GET-only scenario ships an `Upload Response Time`
+    // vector with no samples in it rather than no vector at all -- which is what a user opening the
+    // results sees. `.empty()` above cannot tell those two apart; `local_stat` can.
+    CHECK(sc.net().local_stat(sc.client.app, "Client Ftp.Upload Response Time (sec)", 0) != nullptr);
 }
 
 TEST_CASE("FTP with a single segment and with Command Mix 0 (put only)", "[apps][ftp]") {

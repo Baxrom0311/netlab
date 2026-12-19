@@ -51,7 +51,12 @@ void HttpClient::open_enter() {
     const NamAppl& a = *mem_->appl;
     traffic_ = register_traffic_stats(kGroup, kGlobal, a.stat_dim, a.annotation());
     object_rt_ = register_stat_pair(kGroup, kGlobal, "Object Response Time (seconds)", a.stat_dim, a.annotation());
-    downloaded_objects_ = register_stat_pair(kGroup, kGlobal, "Downloaded Objects", a.stat_dim, a.annotation());
+    // LOCAL only. `gna_http_cli.pr.c:1179-1181` registers it with `OPC_STAT_LOCAL` and it is absent
+    // from the global block at `:1188-1197`, which carries the four traffic series and
+    // `HTTP.Object Response Time (seconds)` and nothing else. `spec-udp-apps.md:1997` already
+    // listed the global set without it, so the code disagreed with our own specification.
+    // Finding P12.
+    downloaded_objects_ = register_stat_pair(kGroup, "", "Downloaded Objects", a.stat_dim, a.annotation());
     request_size_ = DistAttr::load(a.def ? a.def->http.request_size : "constant (350)");
 
     app_id_ = a.node->root->attach_client(self());

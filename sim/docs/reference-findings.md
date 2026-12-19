@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 148
+    open findings: 147
 
 ## Settled by a reading, and NOT a finding
 
@@ -3054,8 +3054,11 @@ should not spend it again.
 ### P12 — two statistic-registration differences a user sees in the results file
 
 - **Module:** apps
-- **Status:** open, VERIFIED
-- **Reference:** `gna_ftp_cli.pr.c:573-588`; `gna_http_cli.pr.c:1179-1197`
+- **Status:** closed 2026-12-19, VERIFIED
+- **Reference:** `gna_ftp_cli.pr.c:570-588` (one unbranched block, all four
+  `Oms_Dim_Stat_Reg (..., OPC_STAT_LOCAL)`); `gna_http_cli.pr.c:1179-1181` (`Downloaded Objects`,
+  `OPC_STAT_LOCAL`) against the global block at `:1188-1197`, which carries the four traffic series
+  and `HTTP.Object Response Time (seconds)` and nothing else
 - **Ours:** `sim/modules/apps/src/std_apps.cpp:102-111`; `src/http.cpp:54`
 - **What differs:** All four FTP statistics are registered in EVERY FTP client, GET or PUT; we
   register only the response-time statistic matching the request direction. And `Downloaded
@@ -3064,6 +3067,22 @@ should not spend it again.
 - **Observable:** An FTP-GET-only scenario shows an empty `Client Ftp.Upload Response Time (sec)`
   series there and no such series here; and we publish a global statistic that does not exist in
   the reference at all.
+- **Fixed.** FTP now registers both response-time series whichever direction it runs, which is what
+  the unbranched reference block does; `Downloaded Objects` is registered local only.
+- **Both halves disagreed with our OWN specification, not only with the reference.**
+  `spec-udp-apps.md:1247-1251` already listed all eight `Client Ftp` names, and `:1997` already
+  listed the HTTP global set without `Downloaded Objects`. The code was one name short of the first
+  and one name over the second.
+- **Measured.** With the production change reverted,
+  `local_stat(client, "Client Ftp.Upload Response Time (sec)", 0)` is `nullptr` on a GET-only run,
+  and `global_stat_keys()` contains `HTTP.Downloaded Objects`. Both assertions pass with it.
+  Pinned in `tests/test_std_apps.cpp` and `tests/test_http.cpp`.
+- **The existing tests could not have caught either half.** They assert
+  `stat(...).empty()`, and `AppScenario::stat` returns an empty vector both for a registered
+  statistic with no samples and for one that was never registered, so the two cases it is the whole
+  point of this finding to distinguish were indistinguishable. `local_stat` returning a pointer is
+  what separates them, and the global half needs `global_stat_keys()`, which only exists since
+  finding U4 was closed earlier the same day.
 
 ### P13 — the Max Idle Period symbol None means constant (0.0), not "no distribution"
 

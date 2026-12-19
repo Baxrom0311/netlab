@@ -1,5 +1,7 @@
 // HTTP: the page model, connection reuse, pipelining, the HTTP 1.0 connection limit, page
 // abandonment and server repeats - acceptance tests 22 to 25 of spec 19.
+#include <algorithm>
+
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <vector>
@@ -82,6 +84,18 @@ TEST_CASE("HTTP 1.1 light browsing: header plus one inline object on one connect
     CHECK(object == 1);
 
     CHECK(sc.values(sc.client.app, "Client Http.Downloaded Objects", 0).size() == 2);
+    // P12: and it is LOCAL only. `gna_http_cli.pr.c:1179-1181` registers it `OPC_STAT_LOCAL`, and
+    // the global block at `:1188-1197` carries the four traffic series plus
+    // `HTTP.Object Response Time (seconds)` and nothing else.
+    {
+        const auto keys = sc.net().global_stat_keys();
+        const auto named = [&keys](std::string_view n) {
+            return std::any_of(keys.begin(), keys.end(),
+                               [n](const auto& k) { return k.first == n; });
+        };
+        CHECK_FALSE(named("HTTP.Downloaded Objects"));
+        CHECK(named("HTTP.Object Response Time (seconds)"));
+    }
     const auto pages = sc.values(sc.client.app, "Client Http.Downloaded Pages", 0);
     REQUIRE(pages.size() == 1);
     CHECK(pages[0] == 1);
