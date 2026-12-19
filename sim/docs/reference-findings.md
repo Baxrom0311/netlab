@@ -1,10 +1,20 @@
 # Reference disagreement register
 
 Where this simulator and the reference disagree, by name, with both sides cited. One entry per
-disagreement. **The list can only shrink**: `netlab_reference_findings_tests` parses this file and
-fails if an entry is added without updating its count, if an entry loses a citation, or if the
-declared count and the entries disagree. Closing a finding means deleting its entry, lowering the
-count, and landing the test that makes the behaviour agree -- in one change.
+disagreement. `netlab_reference_findings_tests` parses this file and fails if an entry is added
+without updating its count, if an entry loses a citation, or if the declared count and the entries
+disagree.
+
+**Closing a finding means setting its status to `closed <date or PR>`, lowering the declared count,
+and landing the test that makes the behaviour agree -- in one change. The entry STAYS.** Until
+2026-12-20 this paragraph said closing meant *deleting* the entry, and no one ever did: all 50
+closed entries sit here in full, starting with V3's `closed by #117`. Four agents asked about the
+contradiction in two days and one nearly deleted an entry to obey it, so the text now follows the
+practice rather than the other way round. The practice is the right one -- a closed entry carries
+the reference citation, the measurement and the falsification numbers that justify the fix, and
+deleting it would throw away the only record of why the code looks the way it does. The declared
+count counts OPEN entries only, which is what the test checks, so keeping them costs the count
+nothing.
 
 ## Where it came from
 
