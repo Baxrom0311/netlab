@@ -505,3 +505,72 @@ TEST_CASE("the trunk a binding names is bound to the FTN entry and polices traff
     // The conforming packet carried the TRUNK's traffic class, not the datagram's ToS.
     if (ftn->trunk.has_value()) CHECK(ftn->trunk->pkt_traffic_class == 46);
 }
+
+// Finding M15. A binding that names a trunk which resolves to nothing installs NOTHING -- no
+// NHLFE mapping, no FEC, neither bind -- so the LSP comes up and carries no traffic at its
+// ingress. Ours bound every FEC regardless and merely skipped the trunk instance, so such an LSP
+// carried traffic normally.
+TEST_CASE("an LSP naming an undefined trunk installs no FTN entry at all", "[fec][m15]") {
+    Scenario sc;
+    sc.add_router("A", 0, false);
+    sc.add_router("B", 0, false);
+    sc.connect("A", 1, "B", 0);
+
+    PathObject lsp;
+    lsp.lsp_name = "S1";
+    lsp.attrs.lsp_name = "S1";
+    lsp.attrs.lsp_type = MplsC_Lsp_Type_Elsp;
+    lsp.hops.resize(2);
+    lsp.hops[0].node_name = "A";
+    lsp.hops[0].intf_in = 0;
+    lsp.hops[0].intf_out = 1;
+    lsp.hops[0].label_in = MPLSC_Label_Invalid;
+    lsp.hops[0].label_out = 100;
+    lsp.hops[0].hop_ip_address = Scenario::addr_of("A", 1);
+    lsp.hops[1].node_name = "B";
+    lsp.hops[1].intf_in = 0;
+    lsp.hops[1].intf_out = kNoOutgoingInterface;
+    lsp.hops[1].label_in = 100;
+    lsp.hops[1].label_out = MPLSC_NULL_LABEL;
+    lsp.hops[1].hop_ip_address = Scenario::addr_of("B", 0);
+    FecInfo fec = fec_info_create(-1, 6, std::nullopt, std::nullopt, -1, 80, -1);
+    lsp.binding.bound_ifaces = {0};
+    lsp.binding.bound_fecs = {fec};
+    lsp.binding.bound_trunk_name = "no-such-trunk";  // nothing defines it
+    (void)sc.add_lsp(lsp);
+    fec.in_iface = 0;
+    const std::string key = fec_compute(fec);
+
+    const process::ObjId drv = sc.add_ip_driver("A", key, {sec(2.0)}, 1000);
+    sc.publish();
+    REQUIRE(sc.run(sec(5)).has_value());
+
+    NodeData& a = *sc.router("A").data;
+    // The ingress has the NHLFE -- the LSP is up -- and no FEC mapping onto it.
+    CHECK(a.spaces.find(0)->ftn_size() == 0);
+    CHECK(a.spaces.find(0)->ftn_entry(key) == nullptr);
+
+    // So the datagram enters the FEC branch, finds no FTN entry and is discarded; it is NOT
+    // handed to IP, which is the branch an interface with no label space at all would take.
+    const MplsIpDriver::Config& dc = Scenario::driver_config(drv);
+    REQUIRE(dc.outcomes.size() == 1);
+    CHECK(dc.outcomes[0] == Outcome::Dropped);
+    CHECK(a.no_nhlfe_drops == 1);
+    CHECK(a.pushed == 0);
+
+    // A binding that names NO trunk is unaffected: that case is our deliberate deviation, because
+    // this tree does not model the reference's default-trunk insertion. Same scenario, no name.
+    Scenario sc2;
+    sc2.add_router("A", 0, false);
+    sc2.add_router("B", 0, false);
+    sc2.connect("A", 1, "B", 0);
+    PathObject plain = lsp;
+    plain.binding.bound_trunk_name.clear();
+    (void)sc2.add_lsp(plain);
+    const process::ObjId drv2 = sc2.add_ip_driver("A", key, {sec(2.0)}, 1000);
+    sc2.publish();
+    REQUIRE(sc2.run(sec(5)).has_value());
+    CHECK(sc2.router("A").data->spaces.find(0)->ftn_size() == 1);
+    REQUIRE(Scenario::driver_config(drv2).outcomes.size() == 1);
+    CHECK(Scenario::driver_config(drv2).outcomes[0] == Outcome::ForwardedToInterface);
+}
