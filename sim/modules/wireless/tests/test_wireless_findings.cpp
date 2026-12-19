@@ -47,6 +47,63 @@ StationOptions silent(double x, std::int64_t address, std::int64_t dest) {
 
 }  // namespace
 
+namespace {
+
+// The rising and falling edges of a transmitter's `busy` statistic, i.e. every frame it put on
+// the air, as (first bit, last bit).
+std::vector<std::pair<SimTime, SimTime>> air_of(Scenario& s, ObjId tx) {
+    std::vector<std::pair<SimTime, SimTime>> out;
+    const auto* sm = s.n().local_stat(tx, stat::kRadioTxBusy);
+    if (sm == nullptr) return out;
+    SimTime up{};
+    bool on = false;
+    for (const auto& x : *sm) {
+        if (x.value > 0.0 && !on) {
+            up = x.time;
+            on = true;
+        } else if (x.value == 0.0 && on) {
+            out.emplace_back(up, x.time);
+            on = false;
+        }
+    }
+    return out;
+}
+
+}  // namespace
+
+// ---- W14: the receiver-idle clock's initial value (REFUTED) -----------------------------------
+
+TEST_CASE("W14 refuted: the first frame of a run waits a DIFS on the NAV, not on the idle clock",
+          "[wireless][findings][W14]") {
+    // Finding W14 recorded that the reference starts its receiver-idle clock two DIFS before time
+    // zero while ours starts it at the current time, and claimed the observable was that "an MSDU
+    // offered in the first DIFS of a run goes straight out there and waits here".
+    //
+    // The observable is false, and this test is what shows it. The reference's deference condition
+    // has TWO idle terms - the medium must have been idle for a DIFS measured from the
+    // receiver-idle clock AND from the NAV - and the same init block that puts the idle clock two
+    // DIFS in the past puts the NAV at zero. Zero is the later of the two, so the NAV term is
+    // strictly the tighter one and the idle clock's initial value cannot decide anything before
+    // the first reception; after a reception both models set the idle clock to the current time.
+    // Starting it two DIFS early was tried here and moved nothing at all.
+    //
+    // So the behaviour to pin is the one both models have: an MSDU offered at t = 0 reaches the
+    // air at exactly one DIFS, held by the NAV term.
+    Scenario s;
+    StationOptions o = station(0.0, 1, 2);
+    o.start_time = 0.0;                   // the first MSDU is offered at t = 0 exactly
+    o.interarrival = "constant (0.01)";
+    auto a = s.b().add_station("a", o);
+    (void)s.b().add_station("b", silent(5.0, 2, 1));
+    REQUIRE(s.n().run_until(SimTime::from_seconds(0.05)).has_value());
+
+    const auto air = air_of(s, a.tx);
+    REQUIRE(!air.empty());
+    // One DIFS = SIFS + 2 * slot = 10 + 40 = 50 us, and not a picosecond more: no backoff is
+    // drawn for a first attempt whose deference completed.
+    CHECK(air.front().first.ps() == 50'000'000);
+}
+
 // ---- W12: the eighth global statistic ---------------------------------------------------------
 
 TEST_CASE("W12: Wireless LAN.Network Load is registered per BSS and written on every enqueue",

@@ -165,6 +165,16 @@ void WlanMac::init_enter() {
     read_attributes();
     register_statistics();
     reset_cw();
+    // The reference starts this clock two DIFS in the PAST rather than at the current time
+    // (`wlan_mac.pr.m`, init block, extracted line 1342 of `strings -n 1`). Finding W14 recorded
+    // that as a defect on our side; it is a real difference in the written value and NO difference
+    // in behaviour, because the same init sets the NAV to zero (line 1338) and the deference
+    // condition requires the medium to have been idle for a DIFS by BOTH clocks (the two terms of
+    // its MEDIUM_IS_IDLE macro, lines 691-692). Zero is the later of the two, so the NAV term is
+    // strictly the tighter one and the receiver-idle clock's initial value cannot bind before the
+    // first reception - after which both models set it to the current time anyway. Starting it at
+    // `now` is therefore exactly equivalent, and it is left here so that the clock never holds a
+    // time this run has not reached.
     rcv_idle_time_ = module().now();
 }
 

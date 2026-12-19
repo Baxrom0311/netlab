@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 144
+    open findings: 143
 
 ## Settled by a reading, and NOT a finding
 
@@ -977,13 +977,23 @@ should not spend it again.
 ### W14 — rcv_idle_time starts at zero here and at minus two DIFS there
 
 - **Module:** wireless
-- **Status:** open, unverified -- narrow
-- **Reference:** `wlan_mac.pr.m` extracted x1298
+- **Status:** closed 2026-12-20 by REFUTATION, VERIFIED. The code difference is real; the stated
+  observable is false and there is nothing to fix. Nothing was shipped for it.
+- **Reference:** `wlan_mac.pr.m` extracted x1298 (line 1342 of `strings -n 1 wlan_mac.pr.m`);
+  the NAV initialisation two lines earlier (1338) and the two idle terms of the `MEDIUM_IS_IDLE`
+  macro (691-692) are what refute it
 - **Ours:** `sim/modules/wireless/src/mac.cpp:168`
 - **What differs:** `rcv_idle_time = -2.0 * difs_time` so the medium is already idle at t = 0.
-  Ours initialises it to the current time.
-- **Observable:** An MSDU offered in the first DIFS of a run (50 us on 11b) goes straight out
-  there and waits here. Same shape as V1.
+  Ours initialises it to the current time. That much is as recorded.
+- **Observable:** NONE, and the entry's claim that "an MSDU offered in the first DIFS of a run
+  goes straight out there and waits here" is wrong. The reference's deference condition requires a
+  DIFS of idleness measured from the receiver-idle clock AND from the NAV, and the same init block
+  sets the NAV to zero -- the later of the two values, so the NAV term is strictly tighter and the
+  idle clock's initial value cannot bind. After the first reception both models set the idle clock
+  to the current time, so the initial value never matters again. MEASURED: applying
+  `rcv_idle_time_ = now - 2 * DIFS` and running a station whose first MSDU is offered at t = 0
+  moved the first frame's first bit not at all -- 50 000 000 ps before and after. Pinned by
+  `W14 refuted: the first frame of a run waits a DIFS on the NAV, not on the idle clock`.
 
 ### W15 — the backoff freeze omits the precision-recovery epsilon
 
