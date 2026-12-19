@@ -463,6 +463,113 @@ TEST_CASE("14.2.3 a withdrawn redistributed route with no replacement is still w
     CHECK(ext.adj_rib_out.find(mp("172.16.0.0/16")) == nullptr);
 }
 
+TEST_CASE("14.2.3 a route redistributed before the start time is parked, not dropped") {
+    // Register B2. The reference's pre-start half of `bgp_ext_rte_ind_handle`
+    // (bgp.pr.c:3910-4078) maintains an unported-route list and returns; it is the Loc-RIB that
+    // it stays out of, not the module. We dropped the route and freed the payload.
+    SpeakerFixture f(65001, "1.1.1.1");
+    f.igp.add("172.16.0.0/16", 1);
+    f.igp.add("10.8.0.0/16", 1);
+    f.refresh_igp();
+    ConnInfo& ext = f.add_peer({.remote_as = 65002, .address = "10.0.0.2"});
+
+    // (a) Nothing parked yet for the prefix: it is parked (bgp.pr.c:4038-4065), and nothing else
+    // in the module moves -- not the Loc-RIB, not IP, not the hand-off list, not the peer.
+    RedistRoute r;
+    r.prefix = mp("172.16.0.0/16");
+    r.metric = 9;
+    REQUIRE(ext_rte_ind_init_too_handle(f.local, r));
+    REQUIRE(f.local.unported_rte_list.size() == 1);
+    CHECK(f.local.unported_rte_list[0]->dest_prefix == mp("172.16.0.0/16"));
+    CHECK(f.local.unported_rte_list[0]->local_adv_receive_peer_id == BGPC_REDIST_ROUTE_PEER_ID);
+    CHECK(f.local.unported_rte_list[0]->admin == 200);
+    CHECK(f.local.unported_rte_list[0]->attrs().origin == PathOrigin::Incomplete);
+    CHECK(f.local.unported_rte_list[0]->attrs().multi_exit_disc == 9);
+    CHECK(f.local.loc_rib.empty());
+    CHECK(f.ip_updates.empty());
+    CHECK(f.local.new_rte_list.empty());
+    CHECK(ext.adj_rib_out.empty());
+    CHECK(f.convergence_events == 0);
+
+    // (b) The same prefix again from the same source: the parked entry is replaced without the
+    // comparator, so the newest metric is what gets ported (bgp.pr.c:3941-3968).
+    RedistRoute again;
+    again.prefix = mp("172.16.0.0/16");
+    again.metric = 3;
+    REQUIRE(ext_rte_ind_init_too_handle(f.local, again));
+    REQUIRE(f.local.unported_rte_list.size() == 1);
+    CHECK(f.local.unported_rte_list[0]->attrs().multi_exit_disc == 3);
+
+    // (c) A second prefix is parked alongside the first.
+    RedistRoute other;
+    other.prefix = mp("10.8.0.0/16");
+    other.metric = 5;
+    REQUIRE(ext_rte_ind_init_too_handle(f.local, other));
+    REQUIRE(f.local.unported_rte_list.size() == 2);
+
+    // (d) IP takes the second one away again before BGP ever started. Nothing passed the filters,
+    // so the parked entry is removed (bgp.pr.c:4007-4029) -- and because it never reached the
+    // Loc-RIB or a peer, there is nothing to withdraw and nothing to propagate.
+    RedistRoute gone;
+    gone.prefix = mp("10.8.0.0/16");
+    gone.action = RedistAction::Withdraw;
+    REQUIRE(ext_rte_ind_init_too_handle(f.local, gone));
+    REQUIRE(f.local.unported_rte_list.size() == 1);
+    CHECK(f.local.unported_rte_list[0]->dest_prefix == mp("172.16.0.0/16"));
+    CHECK(f.local.loc_rib.empty());
+    CHECK(f.ip_updates.empty());
+
+    // (e) A withdrawal for a prefix that was never parked changes nothing (bgp.pr.c:4062-4064).
+    RedistRoute never;
+    never.prefix = mp("192.168.0.0/16");
+    never.action = RedistAction::Withdraw;
+    CHECK_FALSE(ext_rte_ind_init_too_handle(f.local, never));
+    CHECK(f.local.unported_rte_list.size() == 1);
+
+    // (f) The start interrupt arrives: the list is ported into the Loc-RIB and emptied
+    // (bgp.pr.c:5885-5897). It is a Loc-RIB insert and nothing more -- IP is not written, because
+    // these routes came from IP (B4's rule, stated at :5883-5884).
+    CHECK(unported_routes_port(f.local) == 1);
+    CHECK(f.local.unported_rte_list.empty());
+    REQUIRE(f.local.loc_rib.size() == 1);
+    CHECK(f.local.loc_rib.at(0)->dest_prefix == mp("172.16.0.0/16"));
+    CHECK(f.local.loc_rib.at(0)->local_adv_receive_peer_id == BGPC_REDIST_ROUTE_PEER_ID);
+    CHECK(f.local.loc_rib.at(0)->attrs().multi_exit_disc == 3);
+    CHECK(f.ip_updates.empty());
+
+    // A second drain is a no-op: the reference frees the list and never looks at it again.
+    CHECK(unported_routes_port(f.local) == 0);
+    CHECK(f.local.loc_rib.size() == 1);
+}
+
+TEST_CASE("14.2.3 the drain runs before the network statements, so a network route still wins") {
+    // bgp.pr.c:5885-5897 then :5906. The order is the reference's and it decides the outcome:
+    // `bgp_external_networks_read` inserts unconditionally, so for a prefix that is both parked
+    // and configured as `network` the `network` route is the one left standing. The reference
+    // says so at :5899-5905.
+    SpeakerFixture f(65001, "1.1.1.1");
+    f.igp.add("192.168.0.0/16", 7);
+    f.refresh_igp();
+
+    RedistRoute r;
+    r.prefix = mp("192.168.0.0/16");
+    r.metric = 9;
+    REQUIRE(ext_rte_ind_init_too_handle(f.local, r));
+
+    CHECK(unported_routes_port(f.local) == 1);
+    REQUIRE(f.local.loc_rib.size() == 1);
+    REQUIRE(f.local.loc_rib.at(0)->local_adv_receive_peer_id == BGPC_REDIST_ROUTE_PEER_ID);
+
+    BgpConfig cfg;
+    AddrFamilyConfig af;
+    af.family = AddrFamily::Ipv4;
+    af.network_statements.push_back(NetworkStatement{a4("192.168.0.0"), 16});
+    cfg.families.push_back(af);
+    CHECK(external_networks_read(f.local, cfg) == 1);
+    REQUIRE(f.local.loc_rib.size() == 1);
+    CHECK(f.local.loc_rib.at(0)->local_adv_receive_peer_id == BGPC_NETWORK_REACHABILITY_PEER_ID);
+}
+
 TEST_CASE("20.9 test 60 at most nine redistribution sources can be registered") {
     // 14.2.1: the eight named protocols plus the attribute-free CUSTOM entry. BGP is skipped by
     // an explicit case and every other IPC_DYN_RTE_* value by the switch's default.

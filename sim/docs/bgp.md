@@ -333,6 +333,30 @@ interrupt instead of invoking them inside the recovery-wait event.
   for a redistributed route that has just gone away. The path's only other IP action is a bare
   delete at `:4160`, of the BGP-owned entry a redistributed route displaces. This was findings B3
   and B4; both are closed, and the rule is restated at the head of `ext_rte_ind_handle`.
+
+  **A route redistributed before `BGP Start Time` is parked, not dropped.** The same handler has
+  two halves, and the reference picks between them on the FSM state it is passed: with
+  `BgpC_State_Init_Too` it maintains an unported-route list and returns at `bgp.pr.c:4078`,
+  touching neither the Loc-RIB, nor IP, nor the peers — "This new route will not be propagated
+  until BGP is started" (`:4070-4071`). The list is `unported_rte_list_ptr` (`:311`, created at
+  `:784`), it is keyed by prefix and scanned linearly, and a later indication for the same prefix
+  replaces its entry, while one that no longer passes the filters — a withdraw included, since
+  `bgp_redist_get_best_route` returns false for `IPC_REDIST_TYPE_WITHDRAW` at `:3366-3376` —
+  removes it. `Create_Connection`'s enter executive drains it: every entry goes into the Loc-RIB
+  through `bgp_support_rte_entry_insert` and the list is freed (`:5885-5897`). Two details of that
+  drain are load-bearing. It runs *before* `bgp_external_networks_read` (`:5906`), which inserts
+  unconditionally, so a `network` statement still overwrites a parked redistributed route for the
+  same prefix; and it writes nothing to IP, for B4's reason, which the reference states at
+  `:5883-5884`. Our `ext_rte_ind_init_too` used to free the payload and return, so a prefix the
+  IGP reported before the start time was never advertised unless IP happened to report it again.
+  This was finding B2, now closed; `local.unported_rte_list` holds the list, and
+  `ext_rte_ind_init_too_handle` and `unported_routes_port` are the two halves.
+
+  Two of the reference's branches in that block are unreachable and are written out anyway. Both
+  turn on comparing the parked entry's source with the arriving route's, and every entry on this
+  list was created at `:3880-3882` with `BGPC_REDIST_ROUTE_PEER_ID`, so the two can never differ:
+  the comparator call at `:3977-4005` and the "not a redistributed route, nothing to withdraw" arm
+  at `:4030-4037` never run.
 * **BGP/MPLS VPNs (VPNv4), 6PE and VRFs are structural only** (spec 21.5). The AFI/SAFI handling,
   the MP_REACH/MP_UNREACH translation and the prefix sizes are implemented and tested; the VPN
   behaviour itself — route distinguishers, route targets, the PE-CE conversions, the LSP
