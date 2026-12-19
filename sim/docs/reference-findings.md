@@ -2726,8 +2726,24 @@ should not spend it again.
 ### M37 — the openrec state leaves to operational unconditionally in the reference
 
 - **Module:** mpls
-- **Status:** open, unverified
-- **Reference:** `mpls_session_mgr.pr.c:465`, `:35`, `:718-751`
+- **Status:** open, VERIFIED (2026-12-20) -- the reference side was read by hand and every step of
+  it holds. `rcvd_keepalive_message` is declared among the temporary variables and initialised
+  `OPC_TRUE` at `:465`, re-initialised on every activation as a temp var is; `RCV_KEEPALIVE` at
+  `:36` tests it against `OPC_TRUE`; the openrec block's `FSM_INIT_COND (RCV_KEEPALIVE)` at `:691`
+  is evaluated before `FSM_TEST_COND (ERROR)` at `:692`, and the transit switch takes the first
+  true case (`:697` to operational, `:698` to nonexist), so the error arc out of openrec is
+  unreachable even when the exit executive took its else branch and set `error_transition`. The
+  symmetric opensent case initialises `accept_init_message = OPC_FALSE` at `:464`, so that arc is
+  genuinely conditional -- the asymmetry the entry describes is real and is in the initialisers.
+  Our transition order already matches (`src/proc_ldp.cpp:804-805`).
+  **NOT CLOSED, and nothing is shipped for it: the fix is not falsifiable with the current test
+  harness.** Reaching the openrec exit with a non-KeepAlive needs a malformed or reordered
+  exchange, and the peer sends its Initialization and its KeepAlive back to back in one executive
+  over one link, so there is no instant at which a third message can be delivered between them.
+  Making it demonstrable needs either asymmetric per-direction link delays or a way to drive the
+  session FSM outside a run, neither of which `sim/modules/mpls/tests/mplsnet.hpp` offers. A
+  change here would pass its own revert, which is the project's standard for withdrawing it.
+- **Reference:** `mpls_session_mgr.pr.c:465`, `:36`, `:464`, `:691-698`, `:718-751`
 - **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:927-939`, `:956`
 - **What differs:** The reference's `rcvd_keepalive_message` is a TEMP VAR INITIALISED TRUE, so
   the openrec-to-operational arc is effectively unconditional even when the exit executive saw a
