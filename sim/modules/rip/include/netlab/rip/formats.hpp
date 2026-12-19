@@ -26,9 +26,12 @@
 //     advertisement") where the reference's structure holds IPC_ADDR_INVALID. The codec
 //     translates in both directions, so `RteUpdate::next_hop` keeps the reference's sentinel
 //     everywhere inside the model and the round trip is exact.
-//   * Metric is range-checked on decode: 0..16, dropping an entry outside it. A real RIP
-//     advertises 1..16, and the reference additionally advertises 0 for a directly connected
-//     route, so 0 is accepted too.
+//   * Metric is bounded on decode to 0..16 by saturation: an encoding above 16 is read as 16 and
+//     the entry is still delivered. A real RIP advertises 1..16, and the reference additionally
+//     advertises 0 for a directly connected route, so 0 is accepted too. It saturates rather
+//     than dropping the entry because the reference's receive path bounds the metric with a MIN
+//     and has no range check, so an entry above infinity must still reach the response loop
+//     (spec 6.2, note 18.12n as re-decided by finding R6).
 #include <cstdint>
 #include <vector>
 

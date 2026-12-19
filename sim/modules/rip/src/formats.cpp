@@ -57,14 +57,21 @@ RteUpdateSet decode_updates(const packet::Bytes& blob, std::size_t count, int ve
         u.dest_net_smask = netaddr::Ipv4Address{get_u32(blob, at + 8)};
         const std::uint32_t hop = get_u32(blob, at + 12);
         u.next_hop = hop == 0 ? ipc_addr_invalid() : netaddr::Ipv4Address{hop};
-        // The metric is range-checked here, where the wire enters the model: a RIP metric is
-        // 0..16 (the reference advertises 0 for a connected route, so 0 is accepted even though
-        // RFC 2453 section 3.9.2 floors a received metric at 1). Anything else is not a RIP
-        // metric and the entry is dropped, which is what keeps the arithmetic downstream inside
-        // the protocol's range (spec 6.2, 18.12n).
+        // The metric is bounded here, where the wire enters the model, by SATURATION rather than
+        // by dropping the entry (spec 6.2, note 18.12n as re-decided by finding R6). The
+        // reference has no wire format, and its receive path bounds the metric with
+        // `MIN (advertised + cost, RIPC_METRIC_INFINITY)` and no range check at all
+        // (`rip/rip_v3.pr.c:5571`), so a metric above infinity still reaches the response loop
+        // and is read there as infinity: an unknown prefix is not installed (`:5590`) and a
+        // prefix the receiver already holds enters the deletion process (`:5703`). Dropping the
+        // entry lost the second of those. Saturating keeps everything note 18.12n was for - no
+        // value outside 0..16 reaches the arithmetic of spec 8.2, and nothing off the wire can
+        // ever be treated as reachable - because every out-of-range encoding, including the ones
+        // that would decode as a negative int, saturates to infinity.
         const std::uint32_t raw_metric = get_u32(blob, at + 16);
-        if (raw_metric > static_cast<std::uint32_t>(RIPC_METRIC_INFINITY)) continue;
-        u.metric = static_cast<int>(raw_metric);
+        u.metric = raw_metric > static_cast<std::uint32_t>(RIPC_METRIC_INFINITY)
+                       ? RIPC_METRIC_INFINITY
+                       : static_cast<int>(raw_metric);
         u.update_version = version;
         out.push_back(u);
     }

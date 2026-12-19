@@ -1021,10 +1021,16 @@ reference has no wire format to be faithful to (§18.12n):
   perfectly ordinary unicast address on the wire). The codec translates in both directions, so the
   sentinel stays `IPC_ADDR_INVALID` everywhere inside the model, the round trip is exact, and the
   blob is decodable by something that is not this simulator;
-- **Metric** is range-checked on decode to 0..16, and an entry outside it is dropped. RFC 2453
-  §3.9.2 floors a received metric at 1; the reference advertises 0 for a directly connected route,
-  so 0 is accepted as well. This is the check that keeps the metric arithmetic of §8.2 inside the
-  protocol's range whatever a neighbour sends.
+- **Metric** is bounded on decode to 0..16 by **saturation**: an encoding above 16 — including
+  0xFFFFFFFF and the rest of the range that would decode as a negative `int` — is read as 16, and
+  the entry is still delivered to the response loop. RFC 2453 §3.9.2 floors a received metric at 1;
+  the reference advertises 0 for a directly connected route, so 0 is accepted as well. This is what
+  keeps the metric arithmetic of §8.2 inside the protocol's range whatever a neighbour sends. It
+  saturates rather than dropping the entry because the reference's receive path bounds the metric
+  with `MIN (advertised + cost, RIPC_METRIC_INFINITY)` and performs no range check at all
+  (`rip/rip_v3.pr.c:5571`): the entry must reach the loop so that a prefix the receiver already
+  holds can enter the deletion process (`:5703`). See §18.12n, which records that this was first
+  written as a drop and re-decided on 2026-12-19 (finding R6).
 
 ### 6.3 `udp_dgram_v2`
 
@@ -1142,8 +1148,10 @@ Our port's two additions, both §18.12:
 
 - the addition is done in 64 bits and saturated at both ends (§18.12n). The reference adds two
   plain `int`s and clamps afterwards, which is undefined behaviour for an advertised metric near
-  `INT_MAX`; the decoded metric is additionally range-checked to 0..16 as it leaves the wire
-  (§6.2), so nothing outside the protocol's range reaches the arithmetic at all;
+  `INT_MAX`; the decoded metric is additionally saturated at infinity as it leaves the wire
+  (§6.2), so nothing outside the protocol's range reaches the arithmetic at all. An advertised
+  metric **above** infinity therefore behaves exactly as the reference's `MIN` makes it behave —
+  it is infinity, and the response loop acts on it (§11.4) rather than ignoring the entry;
 - the metric of a route **learned from a neighbour** is floored at 1 (§18.12o). A route reached
   through a neighbour is at least one hop away, so it must not become a metric-0 entry, which is
   what `rip_rte_entry_is_directly_connected` (§8.4) tests for. The floor only bites on an
@@ -2653,7 +2661,7 @@ All **VERIFIED** `[v3.c]` / `[log.c]` as cited earlier.
 | k | the `wait` and `idle` exit executives hand a packet whose UDP source port is 521 to the RIPng child **without** testing `ripng_child_process_created`, although the failure/recovery branch right beside them does test it | test the flag on both paths and destroy the packet when there is no child |
 | l | the per-entry mask of the response loop is destroyed only on the heuristic branch, where for a RIPv2 update it aliases the received update set's own address object (§11.4 note 9) | own the mask explicitly: copy for RIPv2, free on every path |
 | m | the four log-limit simulation attributes are read with `op_ima_sim_attr_exists` guards but are not declared by `rip_v3`'s attribute interface at all, so in a scenario that does not define them the code defaults are the only values (§14.4) | declare all four, with the code defaults as their defaults |
-| n | the received metric is added to the interface `Cost` as two plain `int`s and clamped afterwards (§8.2), so an advertised metric near `INT_MAX` is signed-integer overflow — undefined behaviour on the ordinary receive path, and the wrapped negative result then wins every comparison of the response loop | range-check the decoded metric to 0..16 as it leaves the wire (§6.2) and saturate the addition in 64 bits; no switch, because the two agree for every metric the protocol can carry. **Narrowed by note 18.14.10**: a redistribution row with `Metric > 16` makes this port emit a metric above infinity, and for a prefix the receiver already holds the reference then saturates to infinity and starts the deletion process where we discard the entry. Finding R6 |
+| n | the received metric is added to the interface `Cost` as two plain `int`s and clamped afterwards (§8.2), so an advertised metric near `INT_MAX` is signed-integer overflow — undefined behaviour on the ordinary receive path, and the wrapped negative result then wins every comparison of the response loop | saturate the decoded metric at infinity as it leaves the wire (§6.2) and saturate the addition in 64 bits; no switch, because the two agree for every metric the protocol can carry. **Re-decided 2026-12-19, finding R6.** As first written this note *dropped* the entry whose decoded metric was outside 0..16, justified on the ground that "the two agree for every metric the protocol can carry". Note 18.14.10 made that ground false: a redistribution row with `Metric > 16` lets this port emit a metric above infinity, and for a prefix the receiver already holds the reference saturates to infinity (`rip/rip_v3.pr.c:5571`, a `MIN` with no range check) and starts the deletion process (`:5703`), where dropping the entry left the route in place until its own route-invalid timer expired. The bound is therefore kept but applied by **saturation**, which both restores the reference's behaviour and keeps everything the note was for: nothing outside 0..16 reaches the arithmetic of §8.2, and every out-of-range encoding — including the two that would decode as a negative `int` — becomes infinity, so nothing off the wire can be treated as reachable. The hardening against the reference's own overflow is unchanged and lives entirely in the 64-bit saturating addition |
 | o | a route learned from a neighbour can end up with **metric 0** — an advertised 0 (which is what a connected route is advertised with) on an interface whose `Cost` is 0, the one in-range value of §14.3 that allows it. `rip_rte_entry_is_directly_connected` then treats someone else's subnet as directly connected, `rip_rte_new_entry_add` gives it no timer at all, and the node re-advertises it at metric 0 | floor a learned metric at 1 (§8.2); the classification predicate itself stays the reference's |
 | p | the once-per-simulation small-flush log entry (§16.2) is guarded by a function-level static flag, so which process writes it — and therefore whose module name the entry carries — is "whoever reaches the check first". In a single-threaded reference that is at least reproducible; in a partitioned run it is a cross-partition read-modify-write and the attribution, and with an interleaving the count, depend on the thread schedule | accumulate the offenders under a lock during initialisation and write the single entry at end-of-simulation from the lowest-numbered offending module, listing every offender; deterministic for any partitioning and any thread count |
 | q | `Update Interval` is taken verbatim and its documented minimum of 0 schedules every regular update at the instant the previous one fired, which livelocks the run (§14.2) | replace a non-positive value by 30.0 with an Attribute Settings log entry, mirroring the `Start Time` rule |

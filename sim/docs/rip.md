@@ -121,7 +121,7 @@ or validation errors. Spec 18.14 has the list.
 
 | Fix | Spec | What it was |
 |---|---|---|
-| saturating metric arithmetic + the 0..16 range check on decode | 18.12n | signed-integer overflow on the ordinary receive path, and a negative metric that won every comparison |
+| saturating metric arithmetic + the 0..16 saturation on decode | 18.12n | signed-integer overflow on the ordinary receive path, and a negative metric that won every comparison. The decode bound was a *drop* until 2026-12-19, when finding R6 re-decided it as a saturation: note 18.14.10 had made this port able to emit a metric above infinity, and dropping the entry stopped a held prefix entering the deletion process |
 | a learned metric floored at 1 | 18.12o | `Cost` 0 made someone else's subnet a metric-0 "connected" route with no timer |
 | the small-flush entry accumulated under a lock and written at end-of-simulation | 18.12p | a cross-partition data race, run-to-run attribution and 1 or 2 entries |
 | a non-positive `Update Interval` replaced by 30.0 | 18.12q | the documented minimum of 0 livelocked the run |
@@ -178,7 +178,8 @@ Three further divergences are ours, not fixes of a defect:
 * **The entry blob follows the RFC where the reference has no wire format.** The Next Hop slot
   carries RFC 2453's 0.0.0.0 sentinel instead of `IPC_ADDR_INVALID` (the codec translates both
   ways, so the sentinel is what the model sees and the round trip is exact), and the metric is
-  range-checked to 0..16 on decode. Spec 6.2 records both.
+  bounded to 0..16 on decode by saturation, not by dropping the entry (finding R6). Spec 6.2
+  records both.
 * **`RipState::logs` and `RipState::sent` are off by default.** They are read by nothing but the
   tests, and a node of a real scenario would retain a copy of every message it ever sent, so
   `RipHooks::record_history` defaults to false and the test harness sets it. Nothing else about
