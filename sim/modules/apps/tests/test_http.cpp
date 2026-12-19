@@ -232,3 +232,36 @@ TEST_CASE("an inline object whose drawn size is zero is requested as two bytes",
     CHECK(sizes[0] == 500.0);
     CHECK(sizes[1] == 2.0);  // 1.0 without the floor
 }
+
+TEST_CASE("Client Http.Object Response Time is one series per object group", "[http][p7]") {
+    // Finding P7. `gna_http_cli.pr.c:953-980` reads the responded object's group name out of the
+    // packet, builds "<profile> / <application> [<group>]" when it is not "Not Used", and looks
+    // that annotation up in a hash table kept in the APPLICATION MODULE's memory, registering a
+    // fresh `Client Http` / `Object Response Time (seconds)` handle the first time it sees one.
+    // We registered a single handle per application and merged every group into it.
+    AppDefinition app = http_app("web", 1, "constant (100)",
+                                 {page_row("constant (500)", "constant (1)"),
+                                  page_row("constant (300)", "constant (2)")});
+    app.http.pages[1].object_group_name = "images";
+    AppScenario sc(http_options(app, 50));
+    sc.run(300);
+    CHECK(sc.net().errors().empty());
+    process::ProcessorModule* m = sc.net().module(sc.client.app);
+    REQUIRE(m != nullptr);
+    const auto* ungrouped =
+        m->find_stat("Client Http.Object Response Time (seconds)", 0, process::StatScope::Local);
+    const auto* images =
+        m->find_stat("Client Http.Object Response Time (seconds)", 1, process::StatScope::Local);
+    // The header row's group is Not Used, so its series keeps the plain annotation; the inline
+    // row's two objects go to a second series of their own.
+    REQUIRE(ungrouped != nullptr);
+    CHECK(images != nullptr);  // nullptr without the fix: dimension 1 was never registered
+    CHECK(ungrouped->annotation == "P / web");
+    CHECK(ungrouped->samples.size() == 1);  // 3 without the fix, all merged into dimension 0
+    if (images != nullptr) {
+        CHECK(images->annotation == "P / web [images]");
+        CHECK(images->samples.size() == 2);
+    }
+    // The global series is undimensioned in the reference too and still carries all three.
+    CHECK(sc.global("HTTP.Object Response Time (seconds)").size() == 3);
+}

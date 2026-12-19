@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 143
+    open findings: 142
 
 ## Settled by a reading, and NOT a finding
 
@@ -3077,9 +3077,13 @@ should not spend it again.
 ### P7 — Client Http.Object Response Time is not dimensioned by object group
 
 - **Module:** apps
-- **Status:** open, VERIFIED
-- **Reference:** `gna_http_cli.pr.c:953-980`, `:970`, `:974`
-- **Ours:** `sim/modules/apps/src/http.cpp:53`
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `gna_http_cli.pr.c:953-980`, `:970`, `:974`. All three re-read: `:953` reads the
+  group out of the arriving packet, `:958-963` builds the annotation, `:965-968` creates the hash
+  table in the application module's memory on first use, `:971` looks the handle up, `:974-980`
+  registers and inserts it. The base annotation `"<profile> / <application>"` is built at `:1160`.
+- **Ours:** `sim/modules/apps/src/http.cpp:22-29`, `:57`, `:177-183`;
+  `include/netlab/apps/instance.hpp:112-125`; `src/clsvr.cpp:54-61`
 - **What differs:** The reference's annotation is `"<profile> / <application> [<object group
   name>]"` when the page row's group is not "Not Used", with the handle looked up per annotation
   in a per-module hash table. We register one handle per profile and application, ignoring the
@@ -3087,6 +3091,32 @@ should not spend it again.
 - **Observable:** A page configured with `Object Group Name = images` on one row yields two
   separate series there and a single merged one here. The per-group response time a user reads is
   simply absent.
+- **The entry understated it: the group never reached the request at all.** `HttpBatch` carried
+  ONE `object_group`, set only in `first_page_enter` from the header row, and `start_pending`
+  never set it -- so every inline request left with an empty `http obj name` whatever the page
+  row said. The register's "we do carry it in the packet" was true of the header request and of
+  nothing else. `HttpBatch` now carries `object_groups` parallel to `object_bytes`, the way the
+  reference's queued-object descriptor carries one group per object (`gna_http_mgr.pr.c:627-628`),
+  because one batch can mix page rows.
+- **Fixed.** The per-annotation handles live in `NodeInfo` -- the application MODULE's memory,
+  shared by every HTTP client process of the node, which is where the reference keeps its hash
+  table -- and `NodeInfo::http_object_rt_stat` registers on first use. The dimension index comes
+  from a counter of its own rather than from `NamAppl::stat_dim`, which is what
+  `Oms_Dim_Stat_Reg` does (`next_http_obj_stat_index`): with one group per application the two
+  agree, and with more than one only the counter is right. The client reads the group off the
+  RESPONSE, as `:953` does, not off its own batch -- the generic server answers by copying the
+  request, so the field survives. The global `HTTP.Object Response Time (seconds)` stays one
+  undimensioned series, which is what `:984` writes.
+- **This disagreed with our OWN specification too.** `spec-udp-apps.md:1400-1401` already said
+  "dimensioned statistic keyed by \"profile / app [group]\", created on first use". No published
+  figure moves.
+- **Measured.** `[p7]` in `tests/test_http.cpp`: a header row with no group and an inline row of
+  two objects with `Object Group Name = images`. With the fix, dimension 0 of
+  `Client Http.Object Response Time (seconds)` is annotated "P / web" and holds 1 sample,
+  dimension 1 is annotated "P / web [images]" and holds 2, and the global series holds 3. With
+  the production change alone reverted, `CHECK( images != nullptr )` expands to
+  `nullptr != nullptr` -- dimension 1 was never registered -- and
+  `CHECK( ungrouped->samples.size() == 1 )` expands to `3 == 1`. Debug build, ASan+UBSan, GCC 15.
 
 ### P8 — the HTTP 1.1 idle timer is armed on every idle connection, not on the page's own
 
