@@ -116,17 +116,26 @@ TEST_CASE("the first interval of a run has the full allowance", "[framerelay][po
 
 TEST_CASE("the measurement interval is a hard boundary, not a sliding window",
           "[framerelay][policing]") {
-    // Bc = 6400, Be = 0, T = 0.1 s. Seven frames of 1000 bits at 0.099 s and seven at 0.101 s:
-    // each burst is its own interval, so each gives 6 through and 1 dropped - 12 through in
-    // all. A sliding window of 0.1 s would have dropped most of the second burst.
+    // Bc = 6400, Be = 0, T = 0.1 s. Seven frames of 1000 bits at 0.099 s and seven at 0.101 s.
+    // A sliding window of 0.1 s would drop most of the second burst; a hard boundary does not.
+    //
+    // **Rewritten on 2026-12-20 for finding F4.** This case used to assert 12 conforming and 2
+    // discarded, which is what comes out when each frame is charged the moment it is handed down:
+    // seven at 0.099 against one interval and seven at 0.101 against the next. The reference
+    // charges a frame when the line is given to it, not when it arrives, and the line is a T1, so
+    // the fourteen frames are tested 647.7 us apart and fall where that puts them - two in the
+    // interval ending at 0.1, six in the next (the seventh of those is the one dropped, which
+    // leaves the port free and stalls the queue until the timer at 0.2), and the remaining five
+    // in the one after. The hard boundary is still what this case is about: a sliding window
+    // would not have let the frames after the stall through either.
     const AccessPvc p = pvc(16, 64'000, 6400, 0);
     Rig r(p, {SendSpec{0.099, 7, 0, 928, 0}, SendSpec{0.101, 7, 0, 928, 0}});
     REQUIRE(r.net.run(sec(1.0)));
     const PolicerCounters& pc = r.acc()->policer_counters(0);
     CHECK(pc.frames_offered == 14);
-    CHECK(pc.frames_conforming == 12);
+    CHECK(pc.frames_conforming == 13);
     CHECK(pc.frames_tagged == 0);
-    CHECK(pc.frames_discarded == 2);
+    CHECK(pc.frames_discarded == 1);
 }
 
 TEST_CASE("a dropped frame's bits are not refunded inside the interval", "[framerelay][policing]") {
@@ -270,4 +279,39 @@ TEST_CASE("the per-PVC residual error rate is this PVC's own drop ratio", "[fram
     CHECK(rer.front().value == 0.0);
     CHECK(rer.back().value == 11.0 / 20.0);
     for (std::size_t k = 1; k < rer.size(); ++k) CHECK(rer[k].value >= rer[k - 1].value);
+}
+
+TEST_CASE("F4 a frame is charged to the interval the line is given to it, not the one it arrived in",
+          "[framerelay][policing]") {
+    // `frms_higher_layer_frame_enqueue` (frms_frad_conn_v2.pr.c:819-849) only enqueues; the
+    // conformance test is in `frms_frame_transmit_handler` and runs only when the port is free
+    // (`:881`, `:959`). A frame that arrives while the port is busy therefore waits uncharged and
+    // is tested against whichever measurement interval is current when the line is actually given
+    // to it. We charged the policer the moment the higher layer handed the packet down. Finding F4.
+    //
+    // Bc = 6400, Be = 0, T = 0.1 s, frames of 1000 bits, and ten of them handed down at the same
+    // instant, 1.05 s, half way through an interval. The line is a T1, so each frame holds it for
+    // 647.7 us and the ten cannot all be tested at 1.05.
+    const AccessPvc p = pvc(16, 64'000, 6400, 0, 0, "policed");
+    Rig r(p, {SendSpec{1.05, 10, 0, 928, 0}});
+    REQUIRE(r.net.run(sec(2.0)));
+    const PolicerCounters& pc = r.acc()->policer_counters(0);
+    CHECK(pc.frames_offered == 10);
+    // Six fit the interval that was current at 1.05 (6000 <= 6400) and the seventh does not. The
+    // other three are not charged to it at all: they are still queued when it closes, and the
+    // interval that opens at 1.1 has the full allowance for them.
+    CHECK(pc.frames_conforming == 9);
+    CHECK(pc.frames_tagged == 0);
+    CHECK(pc.frames_discarded == 1);
+    REQUIRE(r.far().rx.size() == 9);
+
+    // And the shape of it on the line: six frames back to back from 1.05, then nothing until the
+    // interval rolls over, because the reference's handler ends at the discard -- the port is left
+    // free and the queue waits for the next thing that calls it, which here is the measurement
+    // timer (`:2612`).
+    CHECK(r.far().rx[0].time.seconds() == Approx(1.051295).epsilon(1e-5));
+    CHECK(r.far().rx[5].time.seconds() == Approx(1.054534).epsilon(1e-5));
+    CHECK(r.far().rx[6].time.seconds() == Approx(1.101295).epsilon(1e-5));
+    CHECK(r.far().rx[8].time.seconds() == Approx(1.102591).epsilon(1e-5));
+    CHECK(r.far().rx[6].time - r.far().rx[5].time > sec(0.04));
 }

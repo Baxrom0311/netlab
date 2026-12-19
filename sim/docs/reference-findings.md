@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 136
+    open findings: 135
 
 ## Settled by a reading, and NOT a finding
 
@@ -698,9 +698,23 @@ should not spend it again.
 ### F4 — the FRAD polices at transmission start; we police on arrival from the higher layer
 
 - **Module:** framerelay
-- **Status:** open, unverified
-- **Reference:** `frms_frad_conn_v2.pr.c:819-849`, `:881`, `:959`, `:2641-2688`
-- **Ours:** `sim/modules/framerelay/src/access.cpp:358-370`, `:388-410`, `:474`
+- **Status:** **closed 2026-12-20, VERIFIED and fixed**
+- **Reference:** `frms_frad_conn_v2.pr.c:819-849`, `:881`, `:959`, `:2641-2688`, all read in full
+  on 2026-12-20 and correct as cited. `frms_higher_layer_frame_enqueue` does one thing with a
+  frame from above -- tail-insert it on the PVC's transmit list, with the shaping queue-size
+  threshold deciding admission when shaping is on. `frms_frame_transmit_handler` tests
+  `port_info_ptr->currently_transmitting` and, when the port is free, takes the head and branches:
+  zero-CIR sets DE and sends (`:884-897`), shaping tests credit and on a shortfall calls
+  `frms_frad_conn_free_port_notify` and waits (`:901-950`), and everything else runs
+  `frms_frad_conn_traf_conf_test` and either sends or calls `frms_frame_discard` (`:952-985`).
+  Two further facts the entry did not have, and both of them matter: `frms_frame_discard` only
+  destroys the frame and bumps the destroyed counter -- it schedules nothing -- so the handler
+  ends there with the port free and the rest of the list still queued; and the handler is called
+  from exactly four places, after a higher-layer enqueue (`:2492`, `:2542`), from the
+  `timer_reset` state (`:2612`), and from `to_network` on a completion or a grant
+  (`:2666-2687`). A backlog therefore advances one frame per such event.
+- **Ours:** `sim/modules/framerelay/src/access.cpp` (`offer_to_network`, `start_service`,
+  `handle_service_complete`, `send_to_network`, `handle_interval`)
 - **What differs:** The reference encapsulates and only enqueues onto the PVC's own transmit list,
   then tests `currently_transmitting` and runs the conformance test only when the port is free. A
   frame on a busy port waits uncharged and is tested later. Ours charges the policer the moment
@@ -711,6 +725,33 @@ should not spend it again.
   where the loss appears: the reference can hold a frame in the queue and discard it later as non-
   conforming, so it occupies queue space and delays the frames behind it, while ours never lets it
   in.
+- **Closed:** `offer_to_network` now only enqueues for the port. `start_service` is the transmit
+  handler: it takes the head out of the queue, keeps the reference's branch order (zero-CIR first,
+  then a shaping PVC's credit, then the conformance test), sends or destroys, and on a destroy
+  leaves the port free and returns -- one frame per pump, as the reference does, with the
+  measurement-interval timer added as a pump (`handle_interval` calls it, which is `:2612`). The
+  frame on the line is held in `in_flight_`, out of every queue, the way the switch has held its
+  own since F2/F6, and `send_to_network` shrank to the statistics the reference writes inside
+  `frms_send_frame_to_network` -- which it writes at transmission start, so Load, Outbound
+  Utilization and the global series moved there with the test.
+- **Measured, 2026-12-20:** Bc 6400, Be 0, T 0.1 s, ten 1000-bit frames handed down together at
+  1.05 s on a T1. Six are tested in the interval that was current at 1.05 and conform, the seventh
+  is discarded and stalls the queue, and the remaining three are tested against the interval that
+  opens at 1.1 and all conform: **9 conforming, 1 discarded**, nine delivered, the sixth arriving
+  at 1.054534 s and the seventh at 1.101295 s.
+- **Falsified:** charging the policer on arrival again gives **6 conforming and 4 discarded** with
+  six delivered, all within 6.5 ms of 1.05.
+- **Two existing cases asserted the defect and were rewritten, which the commit says.**
+  `tests/test_policing.cpp` "the measurement interval is a hard boundary, not a sliding window"
+  asserted 12 conforming and 2 discarded, which is what arrival-time charging gives for seven
+  frames at 0.099 s and seven at 0.101 s; the reference's timing gives **13 and 1**, because the
+  fourteen frames are tested 647.7 us apart and fall into three intervals.
+  `tests/test_ip_over_fr.cpp` "the PVC's CIR policing acts on IP traffic too" asserted 2
+  conforming and 4 discarded with two datagrams reaching the far IP layer; it gives **4, 2 and
+  four** for the same reason. Both keep what they were about and say in their own text what
+  changed and why.
+- **Test:** `tests/test_policing.cpp` "F4 a frame is charged to the interval the line is given to
+  it, not the one it arrived in".
 
 ### F5 — receive-side throughput and utilization count the frame, not the decapsulated packet
 

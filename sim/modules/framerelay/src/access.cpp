@@ -172,6 +172,7 @@ void FrAccess::init_enter() {
     std::int32_t ports = 1;
     for (const PvcState& p : pvcs_) ports = std::max(ports, p.cfg.port + 1);
     serving_.assign(static_cast<std::size_t>(ports), false);
+    in_flight_.assign(static_cast<std::size_t>(ports), std::nullopt);
 
     if (auto h = op_stat_reg(stat_name::kDelay, OPC_STAT_INDEX_NONE, OPC_STAT_GLOBAL)) g_delay_ = *h;
     if (auto h = op_stat_reg(stat_name::kDelayVariance, OPC_STAT_INDEX_NONE, OPC_STAT_GLOBAL)) g_delay_var_ = *h;
@@ -490,27 +491,26 @@ void FrAccess::write_global_rer() {
 }
 
 void FrAccess::offer_to_network(PvcState& p, std::size_t index, packet::Packet frame) {
-    const SimTime now = op_sim_time().value_or(SimTime{});
+    // `frms_higher_layer_frame_enqueue` (frms_frad_conn_v2.pr.c:819-849) does exactly one thing
+    // with a frame from the layer above: it puts it on the PVC's transmit list. Nothing is
+    // charged to the policer here. The conformance test runs in `frms_frame_transmit_handler`
+    // (`:881`, `:959`) and only once the port is free, so a frame that arrives while the port is
+    // busy waits uncharged and is tested against the measurement interval that is current when
+    // the line is actually given to it. Finding F4; `start_service` is that test.
+    (void)index;
+    const std::int32_t port = p.cfg.port;
     const std::uint64_t bits = frame.size_bits();
-    const PolicerVerdict v = p.policer.offer(now, bits);
-    // The reference writes the per-PVC residual error rate once for every frame that went
-    // through the conformance test - not only for the ones it dropped - and the ratio is over
-    // the frames that were tested, so a frame refused earlier (an oversize payload) is in
-    // neither the numerator nor the denominator. A zero-CIR PVC is never tested at all and its
-    // series stays empty.
-    write_pvc_rer(p);
-    if (v == PolicerVerdict::Discard) {
-        p.c.frames_discarded += 1;
+    const auto ins = op_subq_pk_insert(port, std::move(frame), OPC_QPOS_TAIL);
+    if (!ins || *ins != OPC_QINS_OK) {
+        // The port's buffer refused it and the failed insert consumed the packet. It was never
+        // charged and never sent, so it counts only as destroyed.
+        (void)bits;
         rer_destroyed_ += 1;
         write_global_rer();
-        (void)op_pk_destroy(frame);
         return;
     }
-    if (v == PolicerVerdict::Excess) {
-        set_de(frame, true);
-        p.c.frames_tagged += 1;
-    }
-    send_to_network(p, index, std::move(frame));
+    const auto k = static_cast<std::size_t>(port);
+    if (k < serving_.size() && !serving_[k]) start_service(port);
 }
 
 void FrAccess::shape(PvcState& p, std::size_t index) {
@@ -536,14 +536,13 @@ void FrAccess::shape(PvcState& p, std::size_t index) {
         packet::Packet frame = std::move(p.shaping_queue.front());
         p.shaping_queue.pop_front();
         p.credit_bytes -= need;
-        send_to_network(p, index, std::move(frame));
+        offer_to_network(p, index, std::move(frame));
     }
 }
 
-void FrAccess::send_to_network(PvcState& p, std::size_t index, packet::Packet frame) {
+void FrAccess::send_to_network(PvcState& p, std::size_t index, std::uint64_t bits) {
     (void)index;
     const SimTime now = op_sim_time().value_or(SimTime{});
-    const std::uint64_t bits = frame.size_bits();
     p.c.frames_sent += 1;
     p.c.bits_sent += bits;
     rer_sent_ += 1;
@@ -573,23 +572,6 @@ void FrAccess::send_to_network(PvcState& p, std::size_t index, packet::Packet fr
         (void)op_stat_write_t(p.out_util, 0.0, tx_end);
     }
     write_global_load(bits);
-
-    const std::int32_t port = p.cfg.port;
-    const auto ins = op_subq_pk_insert(port, std::move(frame), OPC_QPOS_TAIL);
-    if (!ins || *ins != OPC_QINS_OK) {
-        // The port's buffer refused it and the failed insert consumed the packet. It never
-        // reached the line, so take back the "sent" accounting this function did above -
-        // otherwise the frame would be counted as both sent and destroyed, and the residual
-        // error rate would have a frame in its denominator that nothing ever carried.
-        p.c.frames_sent -= 1;
-        p.c.bits_sent -= bits;
-        rer_sent_ -= 1;
-        rer_destroyed_ += 1;
-        write_global_rer();
-        return;
-    }
-    const auto k = static_cast<std::size_t>(port);
-    if (k < serving_.size() && !serving_[k]) start_service(port);
 }
 
 void FrAccess::write_global_load(std::uint64_t bits) {
@@ -606,26 +588,85 @@ void FrAccess::write_global_load(std::uint64_t bits) {
 }
 
 void FrAccess::start_service(std::int32_t port) {
+    // This is `frms_frame_transmit_handler` for the port being free (frms_frad_conn_v2.pr.c:881
+    // onwards): the frame at the head leaves the queue, and only now is it tested. The
+    // reference's branch order is kept - a zero-CIR PVC is handled before anything looks at
+    // credit or conformance (`:884-897`), a shaping PVC is governed by its credit and is not
+    // conformance-tested (`:901-950`), and everything else goes through
+    // `frms_frad_conn_traf_conf_test` and is either sent or destroyed (`:952-985`). A frame
+    // discarded here has occupied queue space and delayed the frames behind it, which is the
+    // whole point of testing it at this moment rather than on arrival (F4).
     const auto k = static_cast<std::size_t>(port);
     if (port < 0 || k >= serving_.size()) return;
-    if (op_subq_empty(port).value_or(true)) {
-        serving_[k] = false;
-        return;
+    if (k < in_flight_.size() && in_flight_[k].has_value()) return;  // the line is busy
+    const SimTime now = op_sim_time().value_or(SimTime{});
+    {
+        if (op_subq_empty(port).value_or(true)) {
+            serving_[k] = false;
+            return;
+        }
+        auto taken = op_subq_pk_remove(port, OPC_QPOS_HEAD);
+        if (!taken) {
+            serving_[k] = false;
+            return;
+        }
+        packet::Packet frame = std::move(*taken);
+        const std::uint64_t bits = frame.size_bits();
+        const auto which = pvc_by_port_dlci(port, dlci_of(frame));
+        if (!which) {
+            // Nothing put a frame here that no PVC of this port owns, but if anything ever does
+            // it must not be sent: the policer, the statistics and the counters are all per PVC.
+            no_pvc_ += 1;
+            rer_destroyed_ += 1;
+            write_global_rer();
+            (void)op_pk_destroy(frame);
+            serving_[k] = false;
+            return;
+        }
+        PvcState& p = pvcs_[*which];
+        // A shaping PVC with a real CIR was governed by its credit in `shape`, which is the
+        // reference's shaping branch; it is not conformance-tested as well.
+        const bool credit_governed = p.cfg.traffic_shaping && p.policer.mode() == RateMode::Policed;
+        if (!credit_governed) {
+            const PolicerVerdict v = p.policer.offer(now, bits);
+            // The reference writes the per-PVC residual error rate once for every frame that went
+            // through the conformance test - not only for the ones it dropped - and the ratio is
+            // over the frames that were tested, so a frame refused earlier (an oversize payload)
+            // is in neither the numerator nor the denominator. A zero-CIR PVC is never tested at
+            // all and its series stays empty.
+            write_pvc_rer(p);
+            if (v == PolicerVerdict::Discard) {
+                p.c.frames_discarded += 1;
+                rer_destroyed_ += 1;
+                write_global_rer();
+                (void)op_pk_destroy(frame);
+                // The reference's handler ends here: the frame is destroyed, the port is left
+                // free, and nothing retries. Whatever is still queued waits for the next thing
+                // that calls the handler -- another frame from the layer above, the measurement
+                // interval's timer, or a transmission completing (`:2492`, `:2542`, `:2612`,
+                // `:2666-2687`). A backlog is therefore drained one frame per such event, and a
+                // run of non-conforming frames is not discarded all at one instant.
+                serving_[k] = false;
+                return;
+            }
+            if (v == PolicerVerdict::Excess) {
+                set_de(frame, true);
+                p.c.frames_tagged += 1;
+            }
+        }
+        send_to_network(p, *which, bits);
+        serving_[k] = true;
+        in_flight_[k] = std::move(frame);
+        const SimTime tx = SimTime::from_seconds(static_cast<double>(bits) / rate_of(port));
+        (void)op_intrpt_schedule_self(now + tx, kCodeServiceComplete + port);
     }
-    const auto head = op_subq_pk_access(port, OPC_QPOS_HEAD);
-    if (!head || *head == nullptr) {
-        serving_[k] = false;
-        return;
-    }
-    serving_[k] = true;
-    const SimTime tx = SimTime::from_seconds(static_cast<double>((*head)->size_bits()) / rate_of(port));
-    (void)op_intrpt_schedule_self(op_sim_time().value_or(SimTime{}) + tx, kCodeServiceComplete + port);
 }
 
 void FrAccess::handle_service_complete(std::int32_t port) {
     const auto k = static_cast<std::size_t>(port);
     if (port < 0 || k >= serving_.size()) return;
-    auto out = op_subq_pk_remove(port, OPC_QPOS_HEAD);
+    std::optional<packet::Packet> out = std::nullopt;
+    if (k < in_flight_.size()) out = std::exchange(in_flight_[k], std::nullopt);
     serving_[k] = false;
     const int out_strm = out_stream_of_port(port);
     if (out && out_strm >= 0) {
@@ -651,6 +692,11 @@ void FrAccess::handle_interval(std::size_t which) {
         if (p.credit_bytes > p.traffic_limit) p.credit_bytes = p.traffic_limit;
         shape(p, which);
     }
+    // The reference calls the transmit handler from its `timer_reset` state as well
+    // (frms_frad_conn_v2.pr.c:2612, "Call the transmit handler to send the next packet"), which
+    // is what lets a queue that stalled on a non-conforming frame move again once the
+    // measurement interval has rolled over (F4).
+    start_service(p.cfg.port);
     const SimTime tc = p.policer.interval();
     if (tc != SimTime::max() && tc.ps() > 0) {
         (void)op_intrpt_schedule_self(now + tc, kIntervalCodeBase + static_cast<int>(which));

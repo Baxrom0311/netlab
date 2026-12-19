@@ -129,6 +129,20 @@ second time. Getting that wrong put the interval in progress one T in the *futur
 the run; see deviation FR-D7 for the one place where the two paths still disagree with the
 reference, and `tests/test_review_fidelity.cpp` for the cases that pin it.
 
+**When the test runs** (finding F4, fixed 2026-12-20): at **transmission start**, not when the
+higher layer hands the packet down. A frame from above is only enqueued for its port; the
+conformance test is run on the frame at the head when the line is free, which is where the
+reference runs it (`frms_frame_transmit_handler`, after `frms_higher_layer_frame_enqueue` has done
+nothing but enqueue). Three things follow, and all three are asserted in
+`tests/test_policing.cpp`. A frame that arrives while the port is busy is charged to whichever
+interval is current when the line is given to it, which for a burst on a slow line is a later one
+than it arrived in. A frame that is going to be discarded still occupies queue space and still
+delays the frames behind it. And the discard itself ends the reference's handler, leaving the port
+free and the queue stalled, so a backlog moves again only on the next thing that calls the handler:
+another frame from above, a transmission completing, or the measurement interval's own timer. The
+frame on the line is held in `in_flight_`, out of every queue, in the same way the switch holds
+its own.
+
 Parameter classification (`classify()`), matching fact F4:
 
 | Parameters | Mode | T |
@@ -890,11 +904,12 @@ when they are free to diverge. Treating that 0 as proof of lockstep would be wro
    `frames_sent + frames_discarded + frames_oversize + frames_queue_full + frames_bad_dlci ==
    frames_offered` holds.
 
-**Two smaller things recorded and not changed.** `fr_switch::write_rer` computes
+**Two smaller things recorded, one of them since overtaken.** `fr_switch::write_rer` computes
 `1 - ((sent - destroyed) / sent)` where `destroyed / sent` is the same quantity with less
-rounding; and `fr_access::send_to_network` increments `frames_sent` before the subqueue insert, so
-a refused insert (impossible today, because the FRAD's subqueues are unbounded — open item 14)
-would count a frame that never left.
+rounding. The second was that `fr_access::send_to_network` incremented `frames_sent` before the
+subqueue insert, so a refused insert would count a frame that never left; finding F4's fix
+separated the two, and the insert now happens in `offer_to_network` before anything is counted,
+with a refusal counted only as destroyed.
 
 **Two reference facts checked read-only, for the review's own lens.** First, **no Frame Relay
 process model in the reference sets an interrupt priority** (a search of its Frame Relay models

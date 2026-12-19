@@ -127,7 +127,9 @@ private:
     void start_service(std::int32_t port);
     void offer_to_network(PvcState& p, std::size_t index, packet::Packet frame);
     void shape(PvcState& p, std::size_t index);
-    void send_to_network(PvcState& p, std::size_t index, packet::Packet frame);
+    // The statistics the reference writes inside `frms_send_frame_to_network`, which runs when
+    // the frame is handed to the line and not when it was queued (F4).
+    void send_to_network(PvcState& p, std::size_t index, std::uint64_t bits);
     void write_global_load(std::uint64_t bits);
     void write_pvc_rer(PvcState& p);
     void write_global_rer();
@@ -145,6 +147,10 @@ private:
     AccessConfig cfg_{};
     std::vector<PvcState> pvcs_{};
     std::vector<bool> serving_{};
+    // The frame a port is transmitting: the reference removes it from the PVC's transmit list
+    // when transmission starts, so it is not in any queue while it is on the line (F4). The
+    // switch holds its own in the same way (F2/F6).
+    std::vector<std::optional<packet::Packet>> in_flight_{};
     // Local stream index -> network port, or -1 where no port is wired, and port -> the output
     // stream index that reaches the same far-end module. Both discovered in `stream_ports_init`.
     std::vector<std::int32_t> strm_port_{};
