@@ -1642,18 +1642,71 @@ should not spend it again.
 ### U1 — op_stat_valid means "this statistic is being probed" there and "the handle parses" here
 
 - **Module:** results
-- **Status:** open, unverified
-- **Reference:** `ip/ip_dispatch.pr.c:11939-11946`, `:11948-11949`; `utilities/oms/oms_dim_stat_support.ex.c:381-400`
-- **Ours:** `sim/modules/process/src/module.cpp:746-748`; `sim/modules/process/src/kp.cpp:941-947`
+- **Status:** open, VERIFIED -- the reference side was read on 2026-12-19; BLOCKED on a design
+  decision, see "What this needs before it can be fixed" below
+- **Reference:** `ip/ip_dispatch.pr.c:11939-11942` (the comment), `:11943-11946`, `:11948-11949`;
+  `utilities/oms/oms_dim_stat_support.ex.c:381`, `:395-400`; `tcp/tcp_conn_v3.pr.c:7664`
+  (unconditional registration) against `:1230-1233`, `:1544-1546`, `:1553-1557` (the guards)
+- **Ours:** `sim/modules/process/src/module.cpp:741-757` (`stat_reg`), `:759-761` (`stat_valid`);
+  `sim/modules/process/src/kp.cpp:975-980`
 - **What differs:** The reference registers a statistic purely to test whether it was requested,
   and returns nil when it was not -- its own comment says "The only way to do that is to register
   the statistic and check the validity of the returned stathandle". Every successful registration
   here yields a handle for which `op_stat_valid` is unconditionally true.
 - **Observable:** Three consequences. Every registered statistic produces a series here where only
-  probed ones do there, so a run's result file holds a different set. Models that GATE WORK on the
-  probe diverge structurally -- `ip_dispatch_ete_stats_init` returns early and never builds the
-  per-conversation table, while we always build it. And the roughly 130 `op_stat_valid` guards our
-  models carry are dead branches.
+  probed ones do there, so a run's result file holds a different set -- `Network::write_results`
+  (`sim/modules/process/src/network.cpp:596-650`) opens a vector for every local registration whose
+  bounds write an opening row, requested or not. Models that GATE WORK on the probe diverge
+  structurally -- `ip_dispatch_ete_stats_init` returns early and never builds the per-conversation
+  table, while `sim/modules/ip/src/forwarding.cpp:940-975` always builds it. And the
+  `op_stat_valid` guards our models carry are dead branches: **84 call sites** across eleven files,
+  machine-counted 2026-12-19 (`framerelay/src/access.cpp` 29, `atm/src/proc_switch.cpp` 13,
+  `atm/src/proc_uni.cpp` 12, `framerelay/src/fr_switch.cpp` 8, `isis/src/stats.cpp` 7,
+  `mpls/src/proc_mpls_mgr.cpp` 6, `eigrp/src/processes.cpp` 2, `ip/src/forwarding.cpp` 2, and one
+  each in `ip/src/output_iface.cpp`, `mpls/src/proc_lsp.cpp`, `mpls/src/proc_rsvp.cpp`,
+  `ospf/src/stats.cpp`). The register's earlier figure of "roughly 130" counted the KP layer, the
+  tests and the coverage table with them.
+- **The reference's counts are reproducible.** 288 `op_stat_valid` call sites (62 in `.ex.c`, 110
+  in `.pr.c`, 116 in `.pr.m`) against 2383 `op_stat_reg` (140 / 764 / 1479), counted over
+  `~/opnet_std/std/` on 2026-12-19, which is exactly what K5 records. Neither cited site is behind
+  `#if 0`: the only `#if 0` in `ip_dispatch.pr.c` is `:10514-10566`.
+- **What this needs before it can be fixed, and why it was not fixed on 2026-12-19.** Honest
+  semantics needs a *requested set* for process-module statistics, and this tree has no such thing
+  at that layer. It has a neighbour that is not the same concept:
+  `model::StatSelection {scope, name, mode, enabled}` (`sim/modules/model/include/netlab/model/model.hpp:214-219`)
+  reaches `Network::request_vectors` through `sim/modules/netmodel/src/instantiate.cpp:550-552`, and
+  from there `StatRegistry::enable_vectors`. That decides whether a **netmodel** `Statistic` keeps
+  its sample *series*; every netmodel statistic is collected regardless and always contributes a
+  scalar. `ProcessorModule::stats_` -- the pool `op_stat_reg`/`op_stat_valid`/`op_stat_write`
+  actually operate on -- is a separate pool that no selection ever reaches. So the two differ in
+  meaning (keep the vector / collect at all) and, worse, in **default polarity**: an empty
+  selection list means "all scalars, no vectors" here and "record nothing at all" in the reference
+  (measured, and already written down at
+  `sim/modules/validate/include/netlab/validate/case.hpp:124-138` -- a reference run with neither a
+  probe file nor `-record_gstats TRUE` produces an empty result container). Two decisions have to
+  be made by the owner before any code moves, and either answer moves every statistic in the tree:
+  1. **Is a positive selection list exhaustive?** The reference's is: a statistic absent from the
+     probe file is not collected. Ours is additive. Making it exhaustive silences every statistic a
+     scenario does not name; keeping it additive means `op_stat_valid` stays true by default and
+     the 84 guards stay dead, which closes nothing.
+  2. **Does `StatMode::Disabled` / `enabled = false` start to mean "not collected at all"?** Today
+     it means "scalar only, no vector" and that meaning is baked into the scenario file format and
+     into the run dialog's statistic table
+     (`sim/ui/core/include/netlab/ui/scenario_commands.hpp:135-168`,
+     `sim/ui/app/run/src/run_dialog.cpp:52-66`). Widening it is a file-format change.
+- **Two prerequisite defects the census turned up**, which have to be fixed *before* the semantics
+  change, not after -- today they are unreachable because `op_stat_valid` is always true:
+  - `sim/modules/mpls/src/proc_lsp.cpp:172-175` clears `rt.establishing` **inside** the
+    `op_stat_valid(h->setup_time)` guard. With honest semantics, an LSP on a node not collecting
+    `MPLS.LSP Setup Time` would stay `establishing` forever and re-measure on every later
+    establishment. `proc_mpls_mgr.cpp:251-254` has the same shape but clears `rt.failed` outside
+    the guard, so it is already correct; `proc_rsvp.cpp:925-927` writes nothing but the statistic.
+  - `sim/modules/framerelay/src/fr_switch.cpp:202-208` returns before updating
+    `congestion_written_` and `last_congestion_`, so the change-detection state would stop tracking
+    the signal. Harmless today because that state feeds nothing but the series, but it is the same
+    pattern.
+- **Related:** U5 is the other half of the same reference mechanism (the dimension ceiling, and an
+  unprobed registration still consuming a slot), and K5 is this finding from the KP side.
 
 ### U2 — the per-flow delay-variation sample uses the mean before the sample; the reference includes it
 
@@ -2546,9 +2599,14 @@ should not spend it again.
 ### K5 — op_stat_valid must be false for a statistic the user is not collecting
 
 - **Module:** process
-- **Status:** open, VERIFIED -- the same defect as U1, from the KP side
-- **Reference:** `ip/ip_dispatch.pr.c:11938-11949`; `tcp/tcp_conn_v3.pr.c:1230-1234`, `:1544-1546`, `:1553-1557`
-- **Ours:** `sim/modules/process/src/module.cpp:728-748`
+- **Status:** open, VERIFIED -- the same defect as U1, from the KP side; BLOCKED on the same design
+  decision, which U1 states in full
+- **Reference:** `ip/ip_dispatch.pr.c:11938-11949`; `tcp/tcp_conn_v3.pr.c:7664` (registration,
+  gated on the declared dimension and nothing else) against `:1230-1234`, `:1544-1546`, `:1553-1557`
+  (the guards); `utilities/oms/oms_dim_stat_support.ex.c:395-400` ("This statistic is not being
+  probed" -- the handle is freed and nulled)
+- **Ours:** `sim/modules/process/src/module.cpp:741-757` (`stat_reg`), `:759-761` (`stat_valid`);
+  `sim/modules/process/src/kp.cpp:975-980` (`op_stat_valid`)
 - **What differs:** Registering and testing the returned handle is, in the reference's own words,
   "the only way" a model can ask whether the user wants a statistic. We have no notion of
   "requested", so the answer is always yes. Recorded twice because it is both a KP contract and an
@@ -2556,7 +2614,18 @@ should not spend it again.
 - **Observable:** The "register, test, then decide whether to build the collection machinery"
   idiom collapses to "always build it" -- for `ip_dispatch` a per-conversation delay table and
   per-packet bookkeeping the reference skips. 288 `op_stat_valid` call sites against 2383
-  `op_stat_reg` sites.
+  `op_stat_reg` sites (re-counted 2026-12-19 and reproduced exactly: 62/110/116 and 140/764/1479
+  over `.ex.c` / `.pr.c` / `.pr.m`). On our side, 84 model call sites and one real gate on work,
+  `AsEngine::write_table_size` (`sim/modules/eigrp/src/engine_core.cpp:58-63`, twelve callers),
+  which already routes through `EigrpAs::stat_collected`
+  (`sim/modules/eigrp/src/processes.cpp:949-953`) and is the only place in the tree shaped the way
+  the reference's models are.
+- **The TCP guards are weaker evidence than `ip_dispatch`, and the entry should not lean on them.**
+  `tcp_conn_v3` registers each per-connection handle only while `conn_id < <stat>_dim_size`
+  (`:7642-7672`), so a handle past the ceiling was never written at all; `op_stat_valid` there does
+  double duty as "within the declared dimension" and "being probed". `ip_dispatch_ete_stats_init`
+  and `oms_dim_stat_support` are the clean cases, and `oms_dim_stat_support` names the semantics in
+  its own comment.
 
 ### K6 — pointer and structure fields carry a copy and a destroy procedure; ours stores a bare pointer
 
