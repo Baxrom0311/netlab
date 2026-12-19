@@ -503,3 +503,128 @@ TEST_CASE("Send FIN with Data lets the FIN ride on the last data segment") {
     CHECK(plain_fins[0].data_len == 1);  // the FIN alone
     CHECK(without->rx_bytes.load() == 300);
 }
+
+TEST_CASE("T6: PUSH on a retransmission follows the reference's two rules") {
+    // Reference: the timeout path (`tcp_conn_v3.pr.c:2628-2645`) pushes a short segment, and an
+    // MSS-sized one only when exactly one MSS is unacknowledged and the unsent buffer is empty.
+    // The retransmission-buffer path used by fast retransmit and New Reno
+    // (`tcp_una_buf_process`, :4715-4718) pushes only a short segment, with no MSS-sized clause.
+    const auto loss_opts = [](int packets, std::int64_t window, bool fast_retransmit) {
+        ScenarioOpts o;
+        o.delay = ms(50);
+        o.client_actions = {{ms(10), AppAction::Kind::open}, {ms(300), AppAction::Kind::send, 1000, 0, packets}};
+        o.server_actions = {{ms(1), AppAction::Kind::listen}};
+        o.client_attrs = {{"TCP Parameters.Maximum Segment Size", AttrValue{std::int64_t{1000}}},
+                          {"TCP Parameters.Receive Buffer", AttrValue{std::int64_t{65535}}},
+                          {"TCP Parameters.Slow-Start Initial Count", AttrValue{window}},
+                          {"TCP Parameters.Fast Retransmit",
+                           AttrValue{std::string(fast_retransmit ? "Enabled" : "Disabled")}},
+                          {"TCP Parameters.Fast Recovery",
+                           AttrValue{std::string(fast_retransmit ? "Reno" : "Disabled")}}};
+        o.server_attrs = {{"TCP Parameters.Maximum Segment Size", AttrValue{std::int64_t{1000}}},
+                          {"TCP Parameters.Receive Buffer", AttrValue{std::int64_t{65535}}},
+                          {"TCP Parameters.Maximum ACK Delay", AttrValue{0.0}}};
+        return o;
+    };
+    const auto drop_first_data = [](std::shared_ptr<std::atomic<int>> seen, ObjId client_ip) {
+        return [seen, client_ip](ObjId from, const SegFields& f) {
+            if (from != client_ip || f.data_len == 0 || (f.flags & flag::syn) != 0) return false;
+            return seen->fetch_add(1, std::memory_order_relaxed) == 0;
+        };
+    };
+
+    SECTION("a timeout retransmission with more than one MSS outstanding is not pushed") {
+        // Four segments leave at 0.300 s, so the unsent buffer is empty and 4000 bytes are
+        // unacknowledged when the timeout resends the first MSS.
+        auto s = make_scenario(loss_opts(4, 4, false));
+        auto seen = std::make_shared<std::atomic<int>>(0);
+        s->b->ip()->drop = drop_first_data(seen, s->client_ip);
+        REQUIRE(s->b->run(sec(30)));
+        CHECK(s->b->net().errors().empty());
+        auto data = data_segs_from(*s, true);
+        REQUIRE(data.size() >= 5);
+        const Seq lost = data[0].seq;
+        auto resends = filter(data, [lost](const SegRecord& r) { return r.seq == lost && r.time > ms(300); });
+        REQUIRE(resends.size() == 1);
+        CHECK(resends[0].data_len == 1000);
+        CHECK_FALSE(has_flags(resends[0], flag::psh));
+        CHECK(s->rx_bytes.load() == 4000);
+    }
+    SECTION("a timeout retransmission of the last outstanding MSS is pushed") {
+        auto s = make_scenario(loss_opts(1, 4, false));
+        auto seen = std::make_shared<std::atomic<int>>(0);
+        s->b->ip()->drop = drop_first_data(seen, s->client_ip);
+        REQUIRE(s->b->run(sec(30)));
+        CHECK(s->b->net().errors().empty());
+        auto data = data_segs_from(*s, true);
+        REQUIRE(data.size() == 2);
+        CHECK(data[1].data_len == 1000);
+        CHECK(has_flags(data[1], flag::psh));  // exactly one MSS unacknowledged, nothing unsent
+        CHECK(s->rx_bytes.load() == 1000);
+    }
+    SECTION("a fast retransmission is never pushed at MSS size") {
+        // Eight segments leave at 0.300 s and the application has nothing left to send, so the
+        // old `len < MSS || unsent == 0` rule would have pushed this one.
+        auto s = make_scenario(loss_opts(8, 8, true));
+        auto seen = std::make_shared<std::atomic<int>>(0);
+        s->b->ip()->drop = drop_first_data(seen, s->client_ip);
+        REQUIRE(s->b->run(sec(30)));
+        CHECK(s->b->net().errors().empty());
+        auto data = data_segs_from(*s, true);
+        REQUIRE(data.size() >= 9);
+        const Seq lost = data[0].seq;
+        auto resends = filter(data, [lost](const SegRecord& r) { return r.seq == lost && r.time == ms(400); });
+        REQUIRE(resends.size() == 1);  // the third duplicate ACK retransmits one round trip later
+        CHECK(resends[0].data_len == 1000);
+        CHECK_FALSE(has_flags(resends[0], flag::psh));
+        CHECK(s->rx_bytes.load() == 8000);
+    }
+}
+
+TEST_CASE("T5: Per-Send Nagle tests a snapshot taken before the send pass") {
+    // Reference: `tcp_snd_data_process` (`tcp_conn_v3.pr.c:4370`) computes
+    // `unacked_data_exist_before_send_started` once per event, before the send loop, and the
+    // `Per-Send` ("Enabled_Optimized") branch of the small-segment test (:5287-5294) reads that
+    // snapshot; only `Enabled_RFC` tests the live `snd_nxt > snd_una`. Evaluating it per segment
+    // makes Per-Send behave like Enabled_RFC, because the burst's own first segment makes the
+    // live condition true for its successors.
+    //
+    // The application queues 1100 bytes while the handshake is still in flight, so the send pass
+    // that runs on entry to ESTABLISHED has one full MSS and a 100-byte tail to place and the
+    // connection is idle when it starts.
+    const auto run = [](const char* nagle) {
+        ScenarioOpts o;
+        o.delay = ms(50);
+        o.client_actions = {{ms(10), AppAction::Kind::open},
+                            {ms(50), AppAction::Kind::send, 1000, 0, 1},
+                            {ms(60), AppAction::Kind::send, 100, 0, 1}};
+        o.server_actions = {{ms(1), AppAction::Kind::listen}};
+        o.client_attrs = {{"TCP Parameters.Maximum Segment Size", AttrValue{std::int64_t{1000}}},
+                          {"TCP Parameters.Nagle Algorithm", AttrValue{std::string(nagle)}}};
+        o.server_attrs = {{"TCP Parameters.Maximum Segment Size", AttrValue{std::int64_t{1000}}},
+                          {"TCP Parameters.Maximum ACK Delay", AttrValue{0.0}}};
+        auto s = make_scenario(o);
+        REQUIRE(s->b->run(sec(3)));
+        CHECK(s->b->net().errors().empty());
+        return s;
+    };
+
+    auto per_send = run("Per-Send");
+    auto data = data_segs_from(*per_send, true);
+    // Both segments leave in the same pass at 0.110 s: the snapshot says the connection was idle.
+    REQUIRE(data.size() == 2);
+    CHECK(data[0].data_len == 1000);
+    CHECK(data[0].time == ms(110));
+    CHECK(data[1].data_len == 100);
+    CHECK(data[1].time.seconds() == 0.110);
+    CHECK(per_send->rx_bytes.load() == 1100);
+
+    // `Enabled` (the RFC form) does hold the tail back, which is what Per-Send must not do - the
+    // two modes have to differ here or the attribute means nothing.
+    auto rfc = run("Enabled");
+    auto rfc_data = data_segs_from(*rfc, true);
+    REQUIRE(rfc_data.size() == 2);
+    CHECK(rfc_data[0].time == ms(110));
+    CHECK(rfc_data[1].data_len == 100);
+    CHECK(rfc_data[1].time.seconds() == 0.210);
+}

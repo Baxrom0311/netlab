@@ -859,7 +859,6 @@ bool TcpConn::syn_check(SegFields& f) {
 bool TcpConn::ack_check(SegFields& f) {
     if (!f.has(flag::ack)) return false;
     if (cs()) stat_write(cs()->rcv_ack, static_cast<double>(f.ack));
-    ecn_ack_process(f);
     const Seq old_una = snd_una_;
     const std::uint32_t snd_wnd_new = f.rcv_win << snd_scale_;
 
@@ -869,6 +868,12 @@ bool TcpConn::ack_check(SegFields& f) {
         syn_acked_ = true;
         if (ev_.event == ev::SEG_ARRIVAL) ev_.event = ev::RCV_ACK_OF_SYN;
     }
+    // Finding T1: the reference calls `tcp_ack_of_syn_check` (`tcp_conn_v3.pr.c:1224`), which
+    // advances SND.UNA to `iss+1`, BEFORE `tcp_ecn_processing` (:1240). With `snd_recover`
+    // seeded to `iss` (:962), the once-per-window test `snd_una > snd_recover` (:1830) is
+    // therefore true on the very first segment of the connection, so the ECE bit that RFC 3168
+    // puts on a SYN-ACK purely as a negotiation marker is treated as a congestion indication.
+    ecn_ack_process(f);
 
     // `data_len` is the sequence-space length (payload plus the FIN; the SYN has already been
     // stripped), so a FIN-only segment counts as carrying something.
@@ -884,6 +889,9 @@ bool TcpConn::ack_check(SegFields& f) {
         } else if (seq_gt(snd_max_, snd_una_)) {
             ++dup_ack_cnt_;
             sack_option_process(f, 0, old_una);
+            // Everything from here to the `write_cwnd()` below is the reference's
+            // `tcp_frfr_processing` (`tcp_conn_v3.pr.c:1891-1993`), called only for a pure
+            // duplicate ACK with outstanding data (:1330).
             if (dup_ack_cnt_ == static_cast<std::uint32_t>(p_.dup_ack_threshold) && flavour_ != Flavour::basic) {
                 if (sack_active_) {
                     if (seq_leq(recovery_end_, f.ack)) {
@@ -893,15 +901,19 @@ bool TcpConn::ack_check(SegFields& f) {
                     }
                 } else if (flavour_ == Flavour::new_reno && seq_lt(f.ack, snd_recover_)) {
                     cwnd_ += snd_mss_;
-                    write_cwnd();
                 } else {
                     fast_retransmit();
                 }
             } else if (dup_ack_cnt_ > static_cast<std::uint32_t>(p_.dup_ack_threshold) &&
                        (flavour_ == Flavour::reno || flavour_ == Flavour::new_reno) && !in_sack_recovery()) {
                 cwnd_ += snd_mss_;
-                write_cwnd();
             }
+            // Finding T11: `tcp_cwnd_stat_update()` sits AFTER that if/else-if (:1989), so every
+            // pure duplicate ACK publishes the window - the ones below the threshold that change
+            // nothing included, and on Tahoe every duplicate past the threshold too. The
+            // branches above therefore do not write for themselves; `fast_retransmit` does,
+            // because `tcp_fast_retrans` has its own write (:2968) before returning here.
+            write_cwnd();
         } else {
             return false;
         }
@@ -941,7 +953,13 @@ bool TcpConn::ack_check(SegFields& f) {
         snd_wl1_ = f.seq;
         snd_wl2_ = f.ack;
         if (cs()) stat_write(cs()->rem_win, static_cast<double>(snd_wnd_));
-        if (snd_wnd_ > 0) (void)op_ev_cancel_if_pending(persist_evh_);
+        // Finding T14: the reference cancels a pending persistence timer here without looking at
+        // the new window (`tcp_conn_v3.pr.c:1439-1442`, inside this same accepted-window-update
+        // branch, comment "this may be set again below"), and the block that follows
+        // (:1444-1453) re-arms it from NOW when the window is still zero with nothing
+        // outstanding. An ACK that re-advertises a zero window therefore pushes the next probe
+        // out by a whole persistence timeout.
+        (void)op_ev_cancel_if_pending(persist_evh_);
     }
     if (snd_una_ == snd_max_ && snd_wnd_ == 0 && !op_ev_pending(persist_evh_).value_or(false)) start_persist_timer();
     return true;
@@ -1323,7 +1341,7 @@ std::uint32_t TcpConn::next_seg_size() const {
             size = snd_mss_;
         } else {
             const bool nagle_block = (p_.nagle == NagleMode::enabled_rfc && seq_gt(snd_nxt_, snd_una_)) ||
-                                     (p_.nagle == NagleMode::per_send && seq_gt(snd_max_, snd_una_));
+                                     (p_.nagle == NagleMode::per_send && unacked_before_send_);
             if (nagle_block) return 0;
             size = std::min(avail, buf);
         }
@@ -1526,8 +1544,18 @@ void TcpConn::send_syn(bool with_ack) {
     f.set_option(opt::mss);
     f.mss = snd_mss_;
     const bool first_syn_of_active = !with_ack && !passive_;
-    const bool scale_offer = p_.window_scaling == OptStatus::enabled ||
-                             (p_.window_scaling == OptStatus::passive && !first_syn_of_active);
+    // Finding T9: an option goes on a SYN-ACK only if the SYN it answers carried it. The
+    // reference has two independent guards for that. The option test itself is
+    // `attribute == ENABLED && (!(flags & ACK) || <option>_rcvd)` (`tcp_conn_v3.pr.c:3435`
+    // for the window scale, :3467 for SACK-permitted), so a SYN-ACK additionally needs the
+    // receive flag; and the per-connection attribute has by then been rewritten while the
+    // incoming SYN was processed - to ENABLED if the peer offered the option, to DISABLED if it
+    // did not (:9712 / :9731 for timestamps, :9757 / :9792 for SACK), which is what makes the
+    // timestamp test at :3486-3500 (`conn_supports_ts == ENABLED`) a peer-offered test too.
+    const bool answering_offer = !with_ack;
+    const bool scale_offer = (p_.window_scaling == OptStatus::enabled ||
+                              (p_.window_scaling == OptStatus::passive && !first_syn_of_active)) &&
+                             (answering_offer || scale_rcvd_);
     if (scale_offer) {
         std::uint32_t s = 0;
         while (s < kMaxWindowScale && (static_cast<std::uint64_t>(kMaxWindowUnscaled) << s) < rcv_buff_) ++s;
@@ -1537,13 +1565,16 @@ void TcpConn::send_syn(bool with_ack) {
         scale_sent_ = true;
         if (!with_ack) rcv_scale_ = 0;  // becomes effective once the peer's option is seen
     }
-    const bool sack_offer = p_.sack == OptStatus::enabled || (p_.sack == OptStatus::passive && !first_syn_of_active);
+    const bool sack_offer =
+        (p_.sack == OptStatus::enabled || (p_.sack == OptStatus::passive && !first_syn_of_active)) &&
+        (answering_offer || sack_permit_rcvd_);
     if (sack_offer) {
         f.set_option(opt::sack_permitted);
         sack_permit_sent_ = true;
     }
-    const bool ts_offer = p_.timestamp == OptStatus::enabled ||
-                          (p_.timestamp == OptStatus::passive && !first_syn_of_active);
+    const bool ts_offer = (p_.timestamp == OptStatus::enabled ||
+                           (p_.timestamp == OptStatus::passive && !first_syn_of_active)) &&
+                          (answering_offer || ts_rcvd_);
     if (ts_offer) {
         f.set_option(opt::timestamps);
         f.ts_value = static_cast<std::uint32_t>(conn_start_.seconds());
@@ -1609,6 +1640,11 @@ void TcpConn::process_send_buffers() {
         send_delay_stats(unsent_bytes() > 0);
         return;
     }
+    // Finding T5: the reference takes this once per event, in `tcp_snd_data_process`
+    // (`tcp_conn_v3.pr.c:4370`) after the same fast-retransmit early return, and hands it down
+    // to the send loop as `unacked_data_exist`. The `Per-Send` Nagle mode tests that snapshot
+    // (:5287-5294) while `Enabled_RFC` tests the live `snd_nxt > snd_una`.
+    unacked_before_send_ = seq_lt(snd_una_, snd_nxt_);
     const std::uint32_t before = unsent_bytes();
     bool sent = false;
     if (sack_active_ && in_sack_recovery()) {
@@ -1642,8 +1678,15 @@ void TcpConn::process_send_buffers() {
         }
     }
     if (sent && !op_ev_pending(retrans_evh_).value_or(false) &&
-        !op_ev_pending(max_retrans_evh_).value_or(false) && seq_lt(snd_una_, snd_max_))
+        !op_ev_pending(max_retrans_evh_).value_or(false) && seq_lt(snd_una_, snd_max_)) {
+        // Finding T10: the reference's `tcp_retrans_timeout_check_and_schedule`
+        // (`tcp_conn_v3.pr.c:7814-7852`) publishes the RTO in use every time it arms the timer
+        // after a segment went out, whatever the value is. Its other arming paths
+        // (`tcp_retrans_timer_reset` :2042, `tcp_conn_retrans_timeout_schedule` :2715) do not,
+        // so this is the only arming site that writes.
+        if (cs()) stat_write(cs()->rto, current_rto_);
         arm_retrans_timer();
+    }
     unsent_shrank_ = unsent_bytes() < before;
     send_delay_stats(unsent_bytes() > 0);
 }
@@ -1811,9 +1854,18 @@ void TcpConn::on_retrans_timeout() {
     last_snd_time_ = now();
     dup_ack_cnt_ = 0;
     if (sack_active_) {
-        scoreboard_clear();
+        scoreboard_clear(false);
         pipe_ = 0;
     }
+    // Finding T12: the reference's `op_stat_write (sacked_data, 0.0)` sits OUTSIDE the
+    // `if (SACK_PERMITTED)` that clears the scoreboard - `tcp_timeout_retrans`
+    // (`tcp_conn_v3.pr.c:2527-2538`) and the SYN-ACK resend (:5995-6007) both write it on every
+    // timeout, SACK or not. `tcp_scoreboard_clear` (:6430-6470) writes nothing itself, so this
+    // is the single sample either way. The handle is registered for every connection
+    // (:7740-7744, gated only on `conn_id < sacked_data_stat_dim_size`), so a Reno or Tahoe
+    // connection carries the series too; because the series reduces to a max-value square wave,
+    // its mere presence is the difference.
+    if (cs()) stat_write(cs()->sacked, 0.0);
     if (shared_) {
         stat_write(shared_->stats.retrans, 1);
         stat_write(shared_->stats.g_retrans, 1);
@@ -1855,7 +1907,14 @@ void TcpConn::on_retrans_timeout() {
         fin_sent_ = true;
     } else {
         f.data_len = len;
-        if (len < snd_mss_ || unsent_bytes() == 0) f.flags |= flag::psh;
+        // Finding T6: the reference's timeout path (`tcp_conn_v3.pr.c:2628-2645`) pushes a
+        // short segment, and an MSS-sized one only when the retransmission buffer holds
+        // exactly one MSS (`una_buf_size == snd_mss*8`) AND the unsent buffer is empty
+        // (`op_sar_buf_size (snd_buf) == 0.0`). In a bulk transfer whose send buffer has
+        // drained that is the LAST retransmission only, not all of them.
+        const std::uint32_t una_data = fin_sent_ ? seq_len(snd_fin_seq_, snd_una_) : unack_bytes();
+        if (len < snd_mss_ || (len == snd_mss_ && una_data == snd_mss_ && unsent_bytes() == 0))
+            f.flags |= flag::psh;
         if (seq_gt(snd_up_, snd_una_)) {
             f.flags |= flag::urg;
             f.urgent_pointer = seq_len(seq_min(snd_up_, snd_una_ + len), snd_una_);
@@ -1916,7 +1975,12 @@ void TcpConn::rtt_update(const SegFields& f) {
     double rto = srtt_ + p_.deviation_coefficient * rttvar_;
     rto = std::clamp(rto, p_.rto_min, p_.rto_max);
     const bool karn_skip = p_.karn && !ts_active_ && seq_leq(rtt_seq_, max_retrans_seq_);
-    if (!karn_skip && rto != current_rto_) {
+    // Finding T10: once Karn's gate lets the measurement through, the reference assigns the new
+    // RTO and publishes it on every measurement (`tcp_rtt_measurements_update`,
+    // `tcp_conn_v3.pr.c:1531-1547`) - there is no "only when it changed" test there. At an
+    // operating point whose computed RTO is clamped to `rto_min` on every sample, that is one
+    // sample per measurement against one in total.
+    if (!karn_skip) {
         current_rto_ = rto;
         if (cs()) stat_write(cs()->rto, current_rto_);
     }
@@ -1954,7 +2018,9 @@ void TcpConn::cwnd_update(std::uint32_t acked, bool ece, Seq ack) {
 
 void TcpConn::ecn_ack_process(const SegFields& f) {
     if (!tcb_) return;
-    if ((tcb_->ecn_status & ecn::supported) == 0) return;
+    // Finding T1: `tcp_ecn_processing` (`tcp_conn_v3.pr.c:1805-1888`) has no is-ECN-negotiated
+    // guard of any kind - it reacts to the flags of whatever arrives. We returned early unless
+    // the connection had negotiated ECN.
     if (f.has(flag::ece)) {
         tcb_->ecn_status |= ecn::ece_rcvd;
         if (seq_gt(snd_una_, snd_recover_)) {
@@ -2017,7 +2083,12 @@ void TcpConn::fast_retransmit() {
         f.seq = snd_una_;
         f.flags = flag::ack;
         f.data_len = len;
-        if (len < snd_mss_ || unsent_bytes() == 0) f.flags |= flag::psh;
+        // Finding T6: a fast retransmission comes out of the reference's retransmission-buffer
+        // procedure `tcp_una_buf_process` (:4715-4718), whose PSH rule is only
+        // `segment_size < snd_mss` - it has no MSS-sized clause at all, not even the timeout
+        // path's. `tcp_fast_retrans` (:2797-2982) and `tcp_new_reno_retransmit` (:7917) both
+        // send through it.
+        if (len < snd_mss_) f.flags |= flag::psh;
         std::vector<DataPiece> data;
         collect_data(snd_una_, len, data);
         snd_nxt_ = snd_una_ + len;
@@ -2086,12 +2157,12 @@ void TcpConn::write_sacked_stat() {
 }
 
 // Everything the scoreboard holds, plus the two recovery marks, goes back to SND.UNA.
-void TcpConn::scoreboard_clear() {
+void TcpConn::scoreboard_clear(bool write_stat) {
     board_.clear();
     recovery_end_ = snd_una_;
     last_retran_end_ = snd_una_;
     more_retran_ = false;
-    write_sacked_stat();
+    if (write_stat) write_sacked_stat();
 }
 
 void TcpConn::sack_option_process(const SegFields& f, std::uint32_t acked, Seq old_una) {

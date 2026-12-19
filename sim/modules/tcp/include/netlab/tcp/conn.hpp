@@ -160,7 +160,9 @@ private:
     void sack_mark_retransmitted(Seq from, std::uint32_t len);
     void sack_list_add(Seq start, Seq end);
     void sack_list_trim();
-    void scoreboard_clear();
+    // `write_stat` false leaves the `Selectively ACKed Data` statistic alone: the
+    // retransmission-timeout path publishes its own zero sample instead (finding T12).
+    void scoreboard_clear(bool write_stat = true);
     std::uint32_t sacked_bytes() const;
     void write_sacked_stat();
 
@@ -272,6 +274,10 @@ private:
     // The segment being processed, for the statistics the classification tests write.
     const packet::Packet* seq_pk_ = nullptr;
     bool unsent_shrank_ = false;
+    // The reference's `unacked_data_exist_before_send_started`: whether SND.UNA was behind
+    // SND.NXT when this event's send pass started. The `Per-Send` Nagle mode tests this
+    // snapshot, not the live condition (finding T5).
+    bool unacked_before_send_ = false;
 };
 
 }  // namespace netlab::tcp

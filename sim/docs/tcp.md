@@ -142,7 +142,16 @@ heading is an item a reader of the list never sees, which is how 15 went unnotic
    61285.918269230766, and so does our reduction of their staged series.) It is left
    unfixed on purpose: writing a statistic at a state transition is a defensible reading of the
    same model and the fix is one line, but it is a change to the `tcp` module's observable output
-   and belongs with its own test rather than in a validation branch. The smallest reproducing
+   and belongs with its own test rather than in a validation branch.
+
+   **Correction, 2026-12-20 (finding T11).** "The reference writes it only when the window
+   CHANGES" is too strong, and reading it as a general rule would be wrong. The reference has
+   write points that fire whatever the value is: `tcp_cwnd_stat_update()` at the end of
+   `tcp_frfr_processing` (`tcp_conn_v3.pr.c:1989`) runs on every pure duplicate ACK, including
+   the ones below the fast-retransmit threshold, which change nothing. That does not change the
+   figures in the table above - the `tcp-transfer` operating point produced no loss and so no
+   duplicate ACK - but the claim holds only for this issue's own site, the ESTABLISHED
+   transition, and not as a description of the reference's statistic. The smallest reproducing
    scenario is the case itself with `file_bytes` cut to one segment: open a connection, send
    1460 bytes, and count the samples of that statistic on the sender - 2 here, 1 there.
 
