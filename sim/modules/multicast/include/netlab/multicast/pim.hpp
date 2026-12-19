@@ -219,6 +219,8 @@ private:
     bool i_am_rp(netaddr::Ipv4Address rp) const;
     netaddr::Ipv4Address rp_for(netaddr::Ipv4Address grp);
     void log_rp_unknown(netaddr::Ipv4Address grp);
+    void log_no_ucast_route(netaddr::Ipv4Address dest);
+    void log_invalid_rp_conf(const RpConfigErrorRow& e);
     void send_pkt(packet::Packet pim_pk, std::uint64_t bits, std::int32_t ttl, netaddr::Ipv4Address dest,
                   std::int32_t out_intf, std::uint32_t tos, bool register_message);
     void discard(packet::Packet& pk, DiscardReason reason);

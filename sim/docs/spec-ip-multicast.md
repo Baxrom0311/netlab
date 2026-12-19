@@ -3711,6 +3711,29 @@ generalises across the three hash-based ones and the cap generalises across all 
 handle does **not** generalise: three different handles are in play, and `Model_Internals_Warning`
 (the Protocol handle) is not one of them.
 
+Their row layouts, re-read 2026-12-20 for findings G6 and G7 [V]:
+
+| Accumulated warning | Row columns | Node name shortened to |
+|---|---|---|
+| invalid RP configuration, addresses | node, attribute code, refused address — `%-35s  %-9d<tab>%s` (`:5362`) | 35, value to 15 |
+| invalid RP configuration, ACLs | node, attribute code, refused ACL name (`:5372`) | 35, value to 10 |
+| no RP for this group | node, group address — `%-30s  %-20s` (`:5674`) | 30 |
+| no unicast route | time, event, node, unreachable address — `%-10.2f  %-10s  %-20s  %-20s` (`:5841`) | 20 |
+
+Two consequences the C makes explicit. The hash-keyed accumulators test the key and insert only
+when nothing is there (`:5665-5678`, `:5828-5845`), so a row holds the time and the event of the
+**first** occurrence of its key, not the last. And the invalid-RP lists are built by head insertion
+(`:5369`, `:5379`) and read from the head (`:5412`, `:5482`), so their rows print newest first and
+the 250 cap keeps the 250 newest.
+
+The `Attribute Code` column is `IpT_Mcast_RP_Invalid_Conf` (`include/ip_notif_log_support.h:57-66`)
+— 1 static RP address, 2 static group prefix, 3 auto-RP address, 4 auto group prefix, 5 bootstrap
+RP address, 6 bootstrap group prefix, then the three ACL codes, which `:5375` prints after
+subtracting `IpC_Mcast_RP_Invalid_Bootstrap_Group_Addr` so that the ACL entry numbers its own rows
+1 to 3. The same test (`:5340`, `:5347`) is what sorts a row into one list or the other. None of
+the four helpers is inside `#if 0`, and all four are reached only through the single ENDSIM call
+registered once per image (`ip_pim_sm.pr.c:9201-9209`).
+
 ODB trace tags [V the `LTRACE_PIM_SM*` macros]:
 
 | Tag | Covers |

@@ -16,6 +16,10 @@ std::string_view to_string(RpConfigError e) {
     return "invalid RP configuration";
 }
 
+bool is_acl_reason(RpConfigError e) {
+    return e == RpConfigError::StaticGroupAclUnsupported || e == RpConfigError::CandidateGroupAclUnsupported;
+}
+
 std::optional<netaddr::Ipv4Prefix> parse_group_prefix(std::string_view text) {
     if (text == kAllGroupsSymbol) return kAllGroups;
     const std::size_t slash = text.find('/');
@@ -41,7 +45,7 @@ namespace {
 
 // The `Group Filter Configuration` handling shared by every RP source (spec 17.3).
 void emit_filtered(const GroupFilterConfig& filter, const RpInfo& proto, RpReadResult& out, RpConfigError acl_error,
-                   RpConfigError prefix_error) {
+                   std::int32_t acl_code, RpConfigError prefix_error, std::int32_t prefix_code) {
     if (filter.acl != kNotConfigured) {
         // Group-filter ACLs are an alternative to the group list and are not modelled; the entry
         // is recorded with `has_prefix == false` so it is never selected, and the reason is
@@ -50,7 +54,7 @@ void emit_filtered(const GroupFilterConfig& filter, const RpInfo& proto, RpReadR
         e.has_prefix = false;
         e.acl_name = filter.acl;
         out.entries.push_back(std::move(e));
-        out.errors.push_back(acl_error);
+        out.errors.push_back(RpConfigErrorRow{acl_error, acl_code, filter.acl});
         return;
     }
     if (filter.groups.empty()) {
@@ -62,7 +66,7 @@ void emit_filtered(const GroupFilterConfig& filter, const RpInfo& proto, RpReadR
     for (const std::string& text : filter.groups) {
         const auto prefix = parse_group_prefix(text);
         if (!prefix) {
-            out.errors.push_back(prefix_error);
+            out.errors.push_back(RpConfigErrorRow{prefix_error, prefix_code, text});
             continue;
         }
         RpInfo e = proto;
@@ -78,7 +82,7 @@ RpReadResult read_static_rp(const std::vector<StaticRpRow>& rows) {
     for (const StaticRpRow& row : rows) {
         const auto addr = netaddr::Ipv4Address::parse(row.address);
         if (!addr) {
-            out.errors.push_back(RpConfigError::InvalidStaticRpAddress);
+            out.errors.push_back(RpConfigErrorRow{RpConfigError::InvalidStaticRpAddress, 1, row.address});
             continue;
         }
         RpInfo proto;
@@ -86,8 +90,11 @@ RpReadResult read_static_rp(const std::vector<StaticRpRow>& rows) {
         proto.source = RpSource::Static;
         proto.overwrite = row.override_flag;
         proto.priority = 0;
-        emit_filtered(row.filter, proto, out, RpConfigError::StaticGroupAclUnsupported,
-                      RpConfigError::InvalidStaticGroupPrefix);
+        // Attribute codes 1 (`Static RP Configuration -> Address`) and 2 (its group filter's
+        // `Destination Address\Mask`) of the address list, and code 1 of the ACL list
+        // (`include/ip_notif_log_support.h:58-67`).
+        emit_filtered(row.filter, proto, out, RpConfigError::StaticGroupAclUnsupported, 1,
+                      RpConfigError::InvalidStaticGroupPrefix, 2);
     }
     return out;
 }
@@ -95,6 +102,11 @@ RpReadResult read_static_rp(const std::vector<StaticRpRow>& rows) {
 RpReadResult read_candidate_rp(const std::vector<CandidateRpRow>& rows, bool bootstrap,
                               const IfaceAddressLookup& iface_addr) {
     RpReadResult out;
+    // Auto-RP is attribute codes 3 and 4 of the address list and code 2 of the ACL list; bootstrap
+    // is 5, 6 and 3 (`include/ip_notif_log_support.h:58-67`).
+    const std::int32_t rp_code = bootstrap ? 5 : 3;
+    const std::int32_t prefix_code = bootstrap ? 6 : 4;
+    const std::int32_t acl_code = bootstrap ? 3 : 2;
     for (const CandidateRpRow& row : rows) {
         if (!row.status) continue;
         netaddr::Ipv4Address rp{};
@@ -103,12 +115,14 @@ RpReadResult read_candidate_rp(const std::vector<CandidateRpRow>& rows, bool boo
         } else if (iface_addr) {
             const auto own = iface_addr(row.address_or_interface);
             if (!own) {
-                out.errors.push_back(RpConfigError::InvalidCandidateRpAddress);
+                out.errors.push_back(
+                    RpConfigErrorRow{RpConfigError::InvalidCandidateRpAddress, rp_code, row.address_or_interface});
                 continue;
             }
             rp = *own;
         } else {
-            out.errors.push_back(RpConfigError::InvalidCandidateRpAddress);
+            out.errors.push_back(
+                RpConfigErrorRow{RpConfigError::InvalidCandidateRpAddress, rp_code, row.address_or_interface});
             continue;
         }
         RpInfo proto;
@@ -116,8 +130,8 @@ RpReadResult read_candidate_rp(const std::vector<CandidateRpRow>& rows, bool boo
         proto.source = bootstrap ? RpSource::Bootstrap : RpSource::AutoRp;
         proto.overwrite = false;
         proto.priority = bootstrap ? row.priority : 0;
-        emit_filtered(row.filter, proto, out, RpConfigError::CandidateGroupAclUnsupported,
-                      RpConfigError::InvalidCandidateGroupPrefix);
+        emit_filtered(row.filter, proto, out, RpConfigError::CandidateGroupAclUnsupported, acl_code,
+                      RpConfigError::InvalidCandidateGroupPrefix, prefix_code);
     }
     return out;
 }

@@ -273,6 +273,20 @@ std::string_view to_string(LogKind k);
 namespace log_text {
 inline constexpr std::string_view kNoRpForGroup =
     "no rendezvous point is defined for the following nodes and multicast groups";
+// Finding G6: `ipnl_protwarn_mcast_no_ucast_route_log_add` (`ip/ip_notif_log_support.ex.c:5800`)
+// keys a string hash on "destination address, node name" and `..._log_write` (`:5852-5930`)
+// writes ONE Packet Drop entry (`:5889`) holding a time / event / node / address table.
+inline constexpr std::string_view kNoUcastRoute =
+    "no unicast route was found; the following times, nodes and unreachable addresses were seen";
+// Finding G7: `ipnl_protwarn_mcast_pim_invalid_rp_conf_log_add` (`:5330-5383`) keeps two plain
+// lists, one for refused addresses and one for refused ACL names, and writes one entry for each
+// (`:5419`, `:5489`). These two headers are those two entries.
+inline constexpr std::string_view kInvalidRpAddresses =
+    "a rendezvous point configuration was ignored: the following nodes gave an address this model "
+    "does not accept";
+inline constexpr std::string_view kInvalidRpAcls =
+    "a rendezvous point configuration was ignored: the following nodes named a group filter ACL "
+    "that does not exist";
 }  // namespace log_text
 
 struct LogEntry {
@@ -288,13 +302,27 @@ public:
     void accumulate(LogKind k, std::string text);
     // Accumulates one ROW of a table-shaped warning. The reference has two accumulate-then-emit
     // shapes, and this is the second of them (`ip_notif_log_support.ex.c:5639-5681`, adapted):
-    // each distinct `row` is recorded once in a string-keyed table and end of simulation writes
-    // ONE entry per `header`, introduced by that header and holding the rows -- never a count,
-    // and never one entry per row. `header` identifies the table, so one log handle can carry
-    // several of them. At most `kMaxRowsPerTable` rows are printed (`:5705`).
-    void accumulate_row(LogKind k, std::string header, std::string row);
+    // the first row offered for a `key` is recorded in a string-keyed table, a later one for the
+    // same key is dropped, and end of simulation writes ONE entry per `header`, introduced by
+    // that header and holding the rows -- never a count, and never one entry per row. `header`
+    // identifies the table, so one log handle can carry several of them. At most
+    // `kMaxRowsPerTable` rows are printed (`:5705`).
+    //
+    // `key` is the reference's hash key and is NOT what is printed: `row` is. They differ
+    // wherever the row carries something the key does not, such as the timestamp of the first
+    // occurrence (finding G6, `:5841`), and keeping them apart is what makes "first write wins"
+    // mean the same thing on both sides.
+    void accumulate_row(LogKind k, std::string header, std::string key, std::string row);
+    // Accumulates one row of the OTHER table-shaped shape: the reference's plain `List`, with no
+    // de-duplication at all, so one row is kept per occurrence
+    // (`ipnl_protwarn_mcast_pim_invalid_rp_conf_log_add`, `:5330-5383`; finding G7). It inserts
+    // at the list HEAD and the writer takes rows from the head, so the printed order is newest
+    // first and the 250 cap keeps the 250 NEWEST rows (`:5403-5415`, `:5473-5485`). Unlike the
+    // hash shape this order is the reference's own and is reproduced exactly: a list has no hash
+    // to depend on.
+    void accumulate_list_row(LogKind k, std::string header, std::string row);
     // Emits one entry per accumulated (kind, text) with its occurrence count, then one entry per
-    // accumulated table.
+    // accumulated table, then one entry per accumulated list.
     void flush(SimTime at);
     const std::vector<LogEntry>& entries() const { return entries_; }
     std::size_t count(LogKind k) const;
@@ -309,10 +337,14 @@ private:
     std::map<LogKind, std::size_t> written_;
     // (kind, text) -> occurrences, ordered so the consolidated output never depends on hashing.
     std::map<std::pair<int, std::string>, std::size_t> pending_;
-    // (kind, header) -> the distinct rows of one table warning. The reference's rows come out of
-    // a string hash table in its own order; ours are sorted, because an output that depends on a
-    // hash order is not allowed here (deviation 26.4p).
-    std::map<std::pair<int, std::string>, std::set<std::string>> tables_;
+    // (kind, header) -> hash key -> the row printed for it. The reference's rows come out of a
+    // string hash table in its own order; ours are sorted by the printed row, because an output
+    // that depends on a hash order is not allowed here (deviation 26.4p).
+    std::map<std::pair<int, std::string>, std::map<std::string, std::string>> tables_;
+    // (kind, header) -> the rows of one list-shaped warning, in the order they were offered. The
+    // reference's list is built by head insertion and read from the head, so `flush` prints these
+    // reversed; see `accumulate_list_row`.
+    std::map<std::pair<int, std::string>, std::vector<std::string>> lists_;
 };
 
 // ---- the module data -------------------------------------------------------------------------
