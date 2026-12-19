@@ -104,6 +104,88 @@ TEST_CASE("W14 refuted: the first frame of a run waits a DIFS on the NAV, not on
     CHECK(air.front().first.ps() == 50'000'000);
 }
 
+// ---- W10: reassembly --------------------------------------------------------------------------
+
+TEST_CASE("W10: Max Receive Lifetime bounds the gap between fragments, not the whole burst",
+          "[wireless][findings][W10]") {
+    // The reference stamps its defragmentation buffer with the arrival time of the LAST fragment
+    // inserted and expires it when that stamp is a whole Max Receive Lifetime old
+    // (wlan_mac.pr.m: the expiry test in the defragmentation-list walk, and the stamp rewritten
+    // just before every insert). The attribute therefore bounds the GAP between consecutive
+    // fragments. Ours measured from the FIRST fragment, so a burst longer than the lifetime was
+    // thrown away however promptly its fragments arrived.
+    //
+    // A 1023-octet MSDU with a 64-octet fragmentation threshold is 16 fragments: 8184 / 512 = 15
+    // full fragments and a 504-bit remainder. Each fragment is 224 + 512 = 736 bits at 11 Mbit/s
+    // behind a 192 us preamble (258.9 us), then SIFS + a 304 us ACK + SIFS, so they arrive about
+    // 0.58 ms apart and the burst runs about 9.3 ms. A 2 ms lifetime sits between the two.
+    CHECK(8184 / 512 == 15);
+    CHECK(8184 - 15 * 512 == 504);
+
+    Scenario s;
+    StationOptions o = station(0.0, 1, 2);
+    o.frag_threshold_octets = 64;
+    o.interarrival = "constant (0.05)";
+    auto a = s.b().add_station("a", o);
+    StationOptions b_opt = silent(5.0, 2, 1);
+    b_opt.max_receive_lifetime = SimTime::from_us(2000);
+    auto b = s.b().add_station("b", b_opt);
+    REQUIRE(s.n().run_until(SimTime::from_seconds(1.0)).has_value());
+
+    WlanMac* ma = s.mac_of(a);
+    WlanMac* mb = s.mac_of(b);
+    REQUIRE(ma != nullptr);
+    REQUIRE(mb != nullptr);
+
+    // Every MSDU the sender finished is delivered whole, and nothing was ever discarded: the gaps
+    // are all well under the 2 ms lifetime. Before the fix the buffer expired about four
+    // fragments into each burst and not one MSDU of the run arrived.
+    CHECK(ma->fragments_sent() >= mb->msdus_delivered() * 16);
+    CHECK(mb->msdus_delivered() >= 17);
+    CHECK(mb->reassembly_discards() == 0);
+    // Reassembly is exact: the bits handed up are the bits the sender declared.
+    CHECK(mb->bits_delivered() == mb->msdus_delivered() * 8184);
+    CHECK(mb->body_bits_delivered() == mb->bits_delivered());
+}
+
+TEST_CASE("W10: a fragment that is not fragment 0 cannot start a reassembly",
+          "[wireless][findings][W10]") {
+    // With no buffer for this source, the reference destroys a fragment whose number is not zero
+    // instead of starting a buffer from it (wlan_mac.pr.m, the branch taken when the source has no
+    // defragmentation entry). Ours started a fresh buffer from whatever arrived, and when the
+    // burst's LAST fragment arrived with no buffer at all it went straight up to the higher layer
+    // as a whole MSDU - a packet built from the wrong fragment, stamped with the MSDU's declared
+    // size so that nothing downstream could tell.
+    //
+    // A lifetime SHORTER than the gap between fragments makes that happen on every burst: each
+    // fragment finds the previous buffer expired, so fragment 0 opens a buffer that fragment 1
+    // expires, and so on to the last fragment, which arrives orphaned.
+    Scenario s;
+    StationOptions o = station(0.0, 1, 2);
+    o.frag_threshold_octets = 64;          // 16 fragments, about 0.58 ms apart
+    o.interarrival = "constant (0.05)";
+    auto a = s.b().add_station("a", o);
+    StationOptions b_opt = silent(5.0, 2, 1);
+    b_opt.max_receive_lifetime = SimTime::from_us(100);   // shorter than the inter-fragment gap
+    auto b = s.b().add_station("b", b_opt);
+    REQUIRE(s.n().run_until(SimTime::from_seconds(1.0)).has_value());
+
+    WlanMac* ma = s.mac_of(a);
+    WlanMac* mb = s.mac_of(b);
+    REQUIRE(ma != nullptr);
+    REQUIRE(mb != nullptr);
+    CHECK(ma->fragments_sent() > 100);     // the sender is working normally
+
+    // Nothing is delivered, because no MSDU can be reassembled - and nothing CORRUPT is delivered,
+    // which is the point. Before the fix every burst's last fragment was handed up as a whole
+    // MSDU: msdus_delivered() counted them and bits_delivered() believed their declared size.
+    CHECK(mb->msdus_delivered() == 0);
+    CHECK(mb->bits_delivered() == 0);
+    CHECK(mb->body_bits_delivered() == 0);
+    // And the loss is counted rather than silent.
+    CHECK(mb->reassembly_discards() > 100);
+}
+
 // ---- W12: the eighth global statistic ---------------------------------------------------------
 
 TEST_CASE("W12: Wireless LAN.Network Load is registered per BSS and written on every enqueue",

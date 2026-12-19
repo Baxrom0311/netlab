@@ -291,7 +291,11 @@ private:
         std::vector<packet::Packet> frags;
         std::uint32_t seq = 0;
         std::uint32_t next_frag = 0;
-        SimTime first_seen;
+        // MEASURED (finding W10): the reference records the arrival time of the LAST fragment
+        // inserted, not the first, and expires the buffer when that time is a whole
+        // `Max Receive Lifetime` old. The lifetime therefore bounds the GAP between consecutive
+        // fragments and not the length of the whole burst.
+        SimTime last_frag;
     };
     std::map<std::int64_t, Reassembly> reassembly_;  // per source
     bool sending_response_ = false;

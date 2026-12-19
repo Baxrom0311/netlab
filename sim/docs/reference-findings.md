@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 143
+    open findings: 142
 
 ## Settled by a reading, and NOT a finding
 
@@ -919,8 +919,14 @@ should not spend it again.
 ### W10 — reassembly: the lifetime runs from the wrong fragment, and a mid-burst fragment starts a new MSDU
 
 - **Module:** wireless
-- **Status:** open, unverified
-- **Reference:** `wlan_mac.pr.m` extracted x5177, x5249, x5209-5214
+- **Status:** closed 2026-12-20, VERIFIED. Both halves fixed and falsified separately. Falsified
+  by `W10: Max Receive Lifetime bounds the gap between fragments, not the whole burst` (with the
+  stamp taken from the first fragment: 0 MSDUs delivered against 17, 234 reassembly discards
+  against 0) and `W10: a fragment that is not fragment 0 cannot start a reassembly` (with the
+  orphan branch removed: 18 corrupt MSDUs delivered against 0, 147 312 declared bits and 156 384
+  body bits against 0 and 0 -- the two disagreeing is the corruption itself)
+- **Reference:** `wlan_mac.pr.m` extracted x5177, x5249, x5209-5214 (lines 5601, 5671 and
+  5636-5640 of `strings -n 1 wlan_mac.pr.m`)
 - **Ours:** `sim/modules/wireless/src/mac.cpp:638-659`
 - **What differs:** The reference expires on `now - time_rcvd >= lifetime` with `time_rcvd` reset
   on EVERY inserted fragment; ours measures from the first fragment with a strict `>`. And when no

@@ -133,6 +133,9 @@ StationNode WlanBuilder::add_station(const std::string& name, const StationOptio
     net_->set_attr(st.mac, attr::kRxPowerThreshold, AttrValue{opt.rx_power_threshold_dbm});
     net_->set_attr(st.mac, attr::kBufferSize, AttrValue{static_cast<std::int64_t>(opt.buffer_bits)});
     net_->set_attr(st.mac, attr::kApBeaconInterval, AttrValue{opt.beacon_interval.seconds()});
+    net_->set_attr(st.mac, attr::kMaxReceiveLifetime, AttrValue{opt.max_receive_lifetime.seconds()});
+    net_->set_attr(st.mac, attr::kLargePacketProcessing,
+                   AttrValue{static_cast<std::int64_t>(opt.large_packet_processing ? 1 : 0)});
 
     // ---- the radio transceivers ---------------------------------------------------------------
     ModuleAttrs tx_attrs;

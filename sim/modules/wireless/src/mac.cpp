@@ -665,8 +665,15 @@ void WlanMac::process_data_frame(packet::Packet& pk, FrameType type) {
         auto it = reassembly_.find(a2);
         if (it != reassembly_.end()) {
             Reassembly& r = it->second;
+            // MEASURED (finding W10): the reference's expiry test is `now - time_rcvd >=
+            // lifetime` where `time_rcvd` is rewritten on EVERY fragment it inserts
+            // (`wlan_mac.pr.m`, the defragmentation-list walk and the insert that follows it,
+            // extracted lines 5601 and 5671 of `strings -n 1`). So the attribute bounds the gap
+            // between consecutive fragments, not the length of the whole burst, and the
+            // comparison includes the boundary. Measuring from the FIRST fragment, as this did,
+            // threw away a long burst that the reference completes.
             const bool expired =
-                max_receive_lifetime_.ps() > 0 && now - r.first_seen > max_receive_lifetime_;
+                max_receive_lifetime_.ps() > 0 && now - r.last_frag >= max_receive_lifetime_;
             if (r.frags.empty() || frag_num == 0 || r.seq != seq_num || frag_num != r.next_frag ||
                 expired) {
                 for (packet::Packet& f : r.frags) op_pk_destroy(f);
@@ -676,12 +683,19 @@ void WlanMac::process_data_frame(packet::Packet& pk, FrameType type) {
             }
         }
         const bool continuing = it != reassembly_.end();
-        if (more_frag || continuing) {
+        // MEASURED (finding W10): with no buffer for this source, a fragment that is NOT
+        // fragment 0 cannot begin one - the reference destroys it and acknowledges it as the
+        // protocol requires (`wlan_mac.pr.m`, extracted lines 5636-5640). Starting a fresh buffer
+        // from a mid-burst fragment, as this did, eventually handed the higher layer a packet
+        // built from the wrong fragment with the MSDU's declared size stamped on it, and the
+        // discard counter never saw the loss.
+        if (!continuing && frag_num > 0) {
+            ++reassembly_discards_;
+            op_pk_destroy(*body);
+        } else if (more_frag || continuing) {
             Reassembly& r = reassembly_[a2];
-            if (r.frags.empty()) {
-                r.seq = seq_num;
-                r.first_seen = now;
-            }
+            if (r.frags.empty()) r.seq = seq_num;
+            r.last_frag = now;
             r.next_frag = frag_num + 1;
             r.frags.push_back(std::move(*body));
             if (!more_frag) {
