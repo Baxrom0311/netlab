@@ -1,5 +1,6 @@
 #include "netlab/mpls/path.hpp"
 
+#include <algorithm>
 #include <format>
 
 namespace netlab::mpls {
@@ -14,6 +15,22 @@ std::optional<std::size_t> PathObject::hop_index_of(std::string_view node) const
 process::ObjId PathList::add(PathObject p) {
     const auto id = static_cast<process::ObjId>(paths_.size());
     p.objid = id;
+    // The configured routes are held in PRIORITY ORDER, lowest number first, because that is what
+    // makes the index walk in `rsvp_mpls_get_valid_route_for_lsp` and `mpls_ldp_mgr_get_valid_route`
+    // a priority walk: both scan the list from the stored index to its end and take the first
+    // usable entry, and neither looks at `priority` at all. The reference sorts at parse time
+    // instead, inserting each row with a comparator that keeps a lower priority number closer to
+    // the head (`mpls/mpls_path_support.ex.c:1353`, comparator at `:1943-1967`; the walks are
+    // `rsvp/rsvp.pr.c:11578-11643` and `mpls/mpls_ldp_mgr.pr.c:3120-3187`). Ours left the rows in
+    // configuration order and computed the highest-priority one only to throw the answer away
+    // with `(void)best;` -- finding M27.
+    //
+    // Stable, so rows of equal priority keep their configuration order: the reference's comparator
+    // answers 0 for a tie and the resulting position is then an artefact of its list package's
+    // insertion rule, which is not a behaviour worth guessing at, and CONTRACT.md requires the
+    // order to be fixed rather than merely consistent.
+    std::stable_sort(p.routes.begin(), p.routes.end(),
+                     [](const RouteInfo& a, const RouteInfo& b) { return a.priority < b.priority; });
     by_name_[p.lsp_name] = paths_.size();
     paths_.push_back(std::move(p));
     return id;

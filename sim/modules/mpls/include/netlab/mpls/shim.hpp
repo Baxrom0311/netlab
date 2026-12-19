@@ -39,6 +39,18 @@ LabelStack shim_get(const packet::Packet& pk);
 bool shim_set(packet::Packet& pk, const LabelStack& stack);
 // Removes the field and the 32 bits per entry it accounted for.
 bool shim_remove(packet::Packet& pk);
+// What a POP that empties the stack does instead, which is NOT a removal (finding M16). The
+// reference frees the stack list in place and never calls the field's only writer
+// (`mpls_mgr.pr.c:1701-1737`; writer at `:4336-4358`), so the field is left set at the size the
+// last write gave it -- 32 bits, because the write before the emptying pop saw a depth of one.
+// The packet that leaves the penultimate hop is therefore four bytes larger than the datagram
+// that entered the domain, and that size rides with it for the rest of its life.
+//
+// Ours clears the stack so the next hop reads an unlabelled packet, and keeps the 32 bits. The
+// reference's `op_pk_nfd_is_set` would ALSO read true at the next hop, which sends it into the
+// labelled branch to dereference a freed list; that half is deliberately not reproduced, see the
+// commit for M16.
+bool shim_pop_to_empty(packet::Packet& pk);
 // Number of entries the field currently holds.
 std::size_t shim_depth(const packet::Packet& pk);
 

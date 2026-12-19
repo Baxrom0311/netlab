@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 104
+    open findings: 97
 
 ## Settled by a reading, and NOT a finding
 
@@ -2714,7 +2714,15 @@ should not spend it again.
 ### M3 — LSP.Utilization has a precise sampling rule in the reference and is never written here
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
+- **Status:** closed 2026-12-20, VERIFIED -- the six handles are registered where the reference
+  registers them (at dynamic NHLFE creation, `mpls_lib_support.ex.c:915-931`), Recovery Time moves
+  to its own write site, and `MplsMgr::stats_in` writes the sample under the reference's two
+  guards. **The entry understated the defect:** `ensure` had no caller in `src/` at all, so the
+  handle did not exist on the dynamic path either -- the write site alone would have been dead. The
+  regression tests are `[stats][m3]` in `sim/modules/mpls/tests/test_processes.cpp`; the head end's
+  series reads two samples of 0.1032 and with the write site reverted reads `0 == 2`, with the
+  registrations reverted `nullptr != nullptr`. `test_attributes.cpp`'s acceptance 35 asserted the
+  eight-handle registration and is rewritten to 6.
 - **Reference:** `mpls_lib_support.ex.c:923`; `mpls_mgr.pr.c:2283-2291`, `:2418`, `:2075-2079`
 - **Ours:** `sim/modules/mpls/src/proc_mpls_mgr.cpp:112-120`; `include/netlab/mpls/stats.hpp:29`
 - **What differs:** The rule `mpls.md` says spec 26.14 could not establish: in
@@ -2878,7 +2886,18 @@ should not spend it again.
 ### M13 — state lifetimes use the local refresh timer instead of the message's own time value
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
+- **Status:** closed 2026-12-20, VERIFIED -- the three receive-driven sites take
+  `fields_.time_values * lifetime_multiplier_`, and the head end's path state is extended when a
+  Resv arrives (`rsvp.pr.c:10961`). **Two of this entry's claims were wrong.** It says all three of
+  our sites used the local timer: in fact the path state built from a RECEIVED Path already read
+  the message's value, matching `:7999`, so one of the three was not a defect; and the EGRESS's
+  resv state, built from a received Path rather than a Resv, is not an M13 site at all -- the
+  reference gives it `OPC_DBL_INFINITY` (`:4183-4186`), which is M24. The split in the reference is
+  by site, not global: `:3175`, `:3200`, `:3264`, `:7999`, `:10590`, `:10961` use the message's
+  value and `:3543`, `:5926`, `:7007`, `:7211` use `refresh_timer`. The regression test is
+  `[rsvp][m13]` in `tests/test_rsvp_proc.cpp`, which needed a bespoke scenario because the `Chain`
+  fixture gives every node the same 30 s; without the fix it reads `110.003 == Approx(56.0)`.
+  Acceptance 27 asserted the missing path-state extension and is rewritten.
 - **Reference:** `rsvp.pr.c:10590`, `:10955`
 - **Ours:** `sim/modules/mpls/src/proc_rsvp.cpp:792`, `:877`, `:923`
 - **What differs:** The reference takes the lifetime from the sender's advertised refresh period
@@ -2892,7 +2911,16 @@ should not spend it again.
 ### M14 — traffic trunks are never bound, so the dual token bucket is unreachable
 
 - **Module:** mpls
-- **Status:** open, VERIFIED for the binding; the bucket init rests on zero-fill
+- **Status:** open -- **(b) closed 2026-12-20, VERIFIED**, (a) NOT DEMONSTRABLE. (b): `NodeData`
+  gains a by-name trunk table standing in for the `"MPLS Traffic Trunks"` data definition and all
+  three `ftn_build` call sites pass what it resolves, so `traffic_conformance_check` is reachable.
+  The regression test is `[fec][m14]` in `tests/test_protection.cpp`; without the fix the FTN entry
+  carries no trunk and both datagrams are pushed (`trunk_drops` `0 == 1`, `pushed` `2 == 1`).
+  (a) stays open and is reported as not demonstrable: the missing initialisation IS verified -- the
+  comment at `mpls_support.ex.c:229` is followed by no code -- but the consequence rests entirely on
+  `op_prg_mem_alloc` returning zeroed memory, which cannot be checked from the extracted library,
+  and shipping it would mean rewriting three existing unit tests that assert a full bucket on the
+  strength of that assumption.
 - **Reference:** `mpls_support.ex.c:214-234`, `:237-328`, `:2004-2020`
 - **Ours:** `sim/modules/mpls/src/fec.cpp:69-78`; `src/lib.cpp:338-341`
 - **What differs:** Two things. (a) `mpls_support_traffic_trunk_activate`'s comment "Initialize
@@ -2909,7 +2937,16 @@ should not spend it again.
 ### M15 — the FTN is not built at all when a dynamic LSP's trunk name cannot be resolved
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
+- **Status:** closed 2026-12-20, VERIFIED -- one guard at the top of `ftn_build`: a binding whose
+  trunk name is non-empty and did not resolve installs nothing. **One deliberate deviation:** in
+  the reference an EMPTY name also answers nil and so also installs nothing, but the case never
+  arises there because the static parse inserts a default trunk under whatever name the row carried
+  before `ftn_build` is reached (`mpls_mgr.pr.c:2822-2839`); this tree does not model that
+  insertion, so the guard fires only on a configured name that did not resolve. The regression test
+  is `[fec][m15]` in `tests/test_protection.cpp` and pins the deviation as well; without the fix
+  `ftn_size()` reads `1 == 0` and the datagram is forwarded instead of discarded. Still missing:
+  the reference writes an invalid-binding log entry from inside `ftn_build`, which is a free
+  function here with no log handle.
 - **Reference:** `mpls_lib_support.ex.c:975-985`; callers `rsvp.pr.c:10781`, `mpls_lsp_mgr.pr.c:899`
 - **Ours:** `sim/modules/mpls/src/lib.cpp:317-344`
 - **What differs:** The whole body of `mpls_support_ftn_build` -- NHLFE insert, FEC install, both
@@ -2923,7 +2960,14 @@ should not spend it again.
 ### M16 — an emptying pop never clears the shim-header field, so the packet keeps 32 bits and the labelled flag
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
+- **Status:** closed 2026-12-20, VERIFIED for the size; the flag half is a DELIBERATE deviation --
+  the emptying pop calls `shim_pop_to_empty` instead of `shim_remove`, so the field's 32 bits stay
+  and a packet leaving the penultimate hop is four bytes larger. The flag half is not reproduced:
+  in the reference the field also stays SET, so the next node's `op_pk_nfd_is_set` test (`:912`)
+  sends the packet into the labelled branch, where `op_pk_nfd_get` (`:1291`) dereferences the list
+  that `:1721-1724` has just freed. That is a use-after-free, not a behaviour. The regression test
+  is `[forward][m16]` in `tests/test_forward.cpp`; without the fix it reads `1000 == 1032`.
+  `test_protection.cpp`'s penultimate-hop case asserted the defect (`== 1000`) and is rewritten.
 - **Reference:** `mpls_mgr.pr.c:1703-1723`, `:4337`
 - **Ours:** `sim/modules/mpls/src/forward.cpp:109`; `src/shim.cpp:78-84`
 - **What differs:** The reference's `stack_size == 0` branch frees the list and never calls the
@@ -2938,7 +2982,14 @@ should not spend it again.
 ### M17 — static-LSP statistics are registered per role and partially; ours registers all eight everywhere
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
+- **Status:** closed 2026-12-20, VERIFIED -- `LspStatTable::ensure_static(objid, role, reg)`
+  registers two handles at the ingress, none at a transit hop and three at the egress, and
+  `parse_static_lsps` calls it with the role it already computes. `directionality` is initialised
+  to one-directional at `mpls_mgr.pr.c:577` and never reassigned in that function, so both dual
+  arms (`:651`, `:711`) are dead, which is checked rather than assumed. The regression test is
+  `[stats][m17]` in `tests/test_protection.cpp`; without the fix every node's registered-name list
+  reads the same eight names and A's `traffic_out_bits`, `delay`, `utilization`, `recovery_time`
+  and `reroute_time` all read valid. No test touched statistic registration before it.
 - **Reference:** `mpls_mgr.pr.c:577`, `:636-663`, `:700-760`
 - **Ours:** `sim/modules/mpls/src/proc_mpls_mgr.cpp:321`, `:392-399`; `src/stats.cpp:9-36`
 - **What differs:** For a STATIC LSP the reference registers, guarded on the LSP type: at the
@@ -3073,7 +3124,19 @@ should not spend it again.
 ### M23 — the three RSVP state-count statistics are sampled only at the refresh tick
 
 - **Module:** mpls
-- **Status:** open, unverified
+- **Status:** closed 2026-12-20, VERIFIED -- and **this entry's reference side was incomplete**.
+  `grep -n 'op_stat_write (locl_[pbr]state_num_hndl' rsvp/rsvp.pr.c` returns thirteen sites in eight
+  functions, each writing only what its handler can have changed: `rsvp_sv_init` `:711`-`:712` (path
+  and resv, to 0, NOT blockade), `rsvp_sender_start_session` `:6835` (path),
+  `rsvp_process_resv_error_message` `:6701` (blockade), `rsvp_send_refresh_msg` `:7226`-`:7232` (all
+  three, the only such site), `rsvp_process_path_tear_message` `:7434`/`:7437`,
+  `rsvp_process_resv_tear_message` `:7820` (resv), `rsvp_process_path_msg` `:8105` (path),
+  `rsvp_process_resv_msg` `:8367`/`:8368` (resv and blockade). The entry named four of the eight and
+  missed the sender-start, resv-tear and resv-message sites. The regression test is `[rsvp][m23]` in
+  `tests/test_rsvp_proc.cpp`, whose window closes at t = 21 s so the refresh tick at 30 s cannot
+  supply the samples; without the fix the counters do not move at all and the blockade series does
+  not exist. One deviation: our tear handler serves both tears, so it writes both counters on
+  either.
 - **Reference:** `rsvp.pr.c:8101`, `:7428-7432`, `:6692`, `:7225-7234`
 - **Ours:** `sim/modules/mpls/src/proc_rsvp.cpp:1013-1021`
 - **What differs:** The reference samples at the end of the refresh pass AND on every Path
@@ -3169,7 +3232,17 @@ should not spend it again.
 ### M27 — the configured-route walk ignores priority and never checks hop validity, in both protocols
 
 - **Module:** mpls
-- **Status:** open, unverified
+- **Status:** open -- **the priority third closed 2026-12-20, VERIFIED.** `PathList::add` holds the
+  routes in priority order with a stable sort, which is what makes the index walk a priority walk,
+  and the scan that computed the best priority and discarded it with `(void)best;` is gone. Neither
+  reference walk reads `priority`: the parser sorts at insertion
+  (`mpls_path_support.ex.c:1353`, comparator `:1943-1967`). The regression test is `[rsvp][m27]` in
+  `tests/test_rsvp_proc.cpp`; without the fix the first attempt takes the priority-5 route, builds a
+  one-entry ERO and sends no Path (`path_sent` `0 == 1`). **Two thirds remain open.** The
+  hop-validity skip needs an `ip_rtab_addr_exists` equivalent, and this module has NO route-table
+  hook at all, so it is a design change rather than a fix. Advance-at-selection is sequenced after
+  it, because with no validity test the two differ only in which attempt a route is skipped on and
+  acceptance 30's attempt counts would move for the wrong reason.
 - **Reference:** `rsvp.pr.c:11579-11644`; `mpls_ldp_mgr.pr.c:3121-3182`; pre-sorted by `mpls_path_support.ex.c:1951-1963`
 - **Ours:** `sim/modules/mpls/src/proc_rsvp.cpp:320-333`, `:575-577`; `src/proc_ldp.cpp:349-351`
 - **What differs:** The reference scans from the current index to the end of the PRIORITY-SORTED
@@ -3240,7 +3313,17 @@ should not spend it again.
 ### M31 — the PHB encoding differs
 
 - **Module:** mpls
-- **Status:** open, VERIFIED for the encoding; PLAUSIBLE for the numeric observable
+- **Status:** closed 2026-12-20 for the encoding, VERIFIED; the numeric observable at the output
+  interface stays PLAUSIBLE and unmeasurable. The three helpers are the reference's six-bit DSCP
+  arithmetic -- `(psc << 5) | (drop << 4)`, `(phb & 0xE0) >> 5`, `(phb & 0x18) >> 3` -- and
+  `std_exp_from_phb_get` is a forward scan of the eight standard slots rather than `phb & 0x7`.
+  **The reference's constructor disagrees with its own two projections and the disagreement is
+  kept:** `create` shifts the drop class by four (`:482`) while the projection reads bits 3-4
+  (`:532`, `:536`), so `create(1, 1)` is 48 and projects back as 2, and 40 -- its own AF11, the one
+  value consistent with both projections -- is unreachable from `create`. Its comment at `:472`
+  agrees with neither. Fidelity is to the value. The regression test is `[phb][m31]` in
+  `tests/test_fec.cpp`; 10 of its 11 assertions fail on the revert. The eight standard slot VALUES
+  are still ours: the `"EXP to PHB"` data definition is not in the extracted library.
 - **Reference:** `mpls_support.ex.c:489-517`, `:519-540`, `:466-487`, `:359-379`
 - **Ours:** `sim/modules/mpls/include/netlab/mpls/exp_phb.hpp:18-24`
 - **What differs:** The reference's PHB is a 6-bit DSCP with the PSC at bits 5-7 (`(phb & 0xE0) >>

@@ -238,6 +238,8 @@ struct TeBinding {
 };
 
 // `mpls_support_ftn_build`: writes the FTN entries of one binding onto one NHLFE, once per bound
+// interface -- UNLESS the binding names a traffic trunk that resolved to nothing, in which case it
+// installs nothing at all (finding M15; see the comment on the guard in `lib.cpp`).
 // interface. The label space is the global one when the node uses global allocation and the
 // bound interface's own otherwise, but the FEC *name* always carries the bound interface in its
 // seventh field, because that is the name the forwarding path computes for a packet arriving
