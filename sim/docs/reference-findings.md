@@ -1733,16 +1733,36 @@ should not spend it again.
 ### N3 — the two Box-Muller uniforms come from different half-open intervals and a different draw count
 
 - **Module:** rng
-- **Status:** open, unverified
-- **Reference:** `oms_dist_support.ex.c:1142-1143`
+- **Status:** open, VERIFIED -- `:1142-1143` was read on 2026-12-20. One claim in it was wrong and
+  is corrected below. **The decision is to keep our behaviour;** see the decision.
+- **Reference:** `oms_dist_support.ex.c:1142-1143`, in the same
+  `oms_dist_normal_box_mueller_outcome` that N2 is about -- so the same two call sites, and the
+  same correction: this is NOT the path an ordinary `normal (mean, variance)` attribute takes.
 - **Ours:** `sim/modules/rng/src/distributions.cpp:17-18`
 - **What differs:** The reference rejects an exact zero on BOTH uniforms with a `while` loop, so
-  each lands in (0,1] and the draw count per normal is variable. Ours draws `uniform_open()` then
-  `uniform01()` -- fixed at two draws, with `u1` shifted up one ulp and `u2` able to be exactly 0.
-  The ORDER agrees (radius then angle) and the sacrificed-sine choice agrees.
+  the draw count per normal is variable. Ours draws `uniform_open()` then `uniform01()` -- fixed
+  at two draws, with `u1` shifted up one ulp and `u2` able to be exactly 0. The ORDER agrees
+  (radius then angle) and the sacrificed-sine choice agrees.
+- **Corrected 2026-12-20:** the entry said each uniform "lands in (0,1]". That is the reference's
+  own code comment ("two uniformly distributed variates in ]0, 1]"), not its behaviour. The draw
+  is `op_dist_uniform (1.0)`, a half-open [0, limit) KP, so rejecting an exact zero leaves
+  **(0,1)**, not (0,1]. Ours is the one with a closed upper end, because `uniform_open()` is
+  (0,1]. The difference is one ulp at each end and is not the finding.
 - **Observable:** No practical difference in the variate, but a long run's stream position cannot
   be aligned with the reference's by counting draws. Our fixed count is the determinism property
   `rng.md` deliberately chose.
+- **It IS demonstrable, and that is why it stays rejected rather than unprovable.** `Rng::from_state`
+  is public and xoshiro256** from the state {1,2,3,4} emits 11520 then **exactly 0** -- pinned by
+  "xoshiro256** known answers from raw state {1,2,3,4}" in `test_generator.cpp`. So `u2` can be
+  forced to 0.0, where our `cos(0) = 1` takes the maximum-|z| branch and the reference would
+  redraw. The frequency of that is 2^-53 (about 1.1e-16) per normal: a run drawing 10^10 normals
+  has about a 10^-6 chance of ever reaching it.
+- **The decision, 2026-12-20: keep the fixed two draws.** Adopting the rejection loop would buy an
+  outcome difference of probability 2^-53 and cost the fixed-draw-count property that `rng.md`
+  names, and it would shift `u1` by one ulp on EVERY normal in the repository (`uniform_open()`
+  returns `(k+1)*2^-53` where a zero-rejecting `uniform01()` would return `k*2^-53`), moving every
+  normal-derived figure for no measurable gain. Reconsider only together with N2, and only once
+  the kernel's own normal PDF has actually been read.
 
 ### N6 — one distribution handle is shared by every caller asking for the same parameters
 
