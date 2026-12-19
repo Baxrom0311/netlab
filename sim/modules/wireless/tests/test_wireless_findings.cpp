@@ -105,6 +105,58 @@ TEST_CASE("W14 refuted: the first frame of a run waits a DIFS on the NAV, not on
     CHECK(air.front().first.ps() == 50'000'000);
 }
 
+// ---- W8: what Queue Size counts ---------------------------------------------------------------
+
+TEST_CASE("W8: Queue Size counts the MSDU in service and is written again when it completes",
+          "[wireless][findings][W8]") {
+    // The reference's queue counter is the number of MSDUs that have ARRIVED and not yet
+    // COMPLETED: the one being transmitted is still counted, and the statistic is written again
+    // when it finishes (wlan_mac.pr.m: incremented on arrival and written after the insert,
+    // decremented and written again at each completion site). Ours wrote the QUEUE's own length
+    // after popping the MSDU into service - exactly one lower for the whole service time - and
+    // wrote nothing at all when the MSDU finished.
+    //
+    // One MSDU, offered once, makes the difference plain: the value falls to zero when the MSDU
+    // COMPLETES, not when it enters service, and those two instants are a whole service time apart.
+    Scenario s;
+    StationOptions o = station(0.0, 1, 2);
+    o.interarrival = "constant (1000.0)";   // exactly one MSDU in the run
+    o.start_time = 0.1;
+    auto a = s.b().add_station("a", o);
+    (void)s.b().add_station("b", silent(5.0, 2, 1));
+    REQUIRE(s.n().run_until(SimTime::from_seconds(0.2)).has_value());
+
+    WlanMac* ma = s.mac_of(a);
+    REQUIRE(ma != nullptr);
+    REQUIRE(ma->msdus_delivered() == 0);    // a sends; b is the one that delivers
+    REQUIRE(ma->fragments_sent() == 1);
+
+    const auto* series = s.n().local_stat(a.mac, stat::kQueueSize);
+    REQUIRE(series != nullptr);
+    std::vector<std::pair<std::int64_t, double>> samples;
+    for (const auto& sm : *series) samples.emplace_back(sm.time.ps(), sm.value);
+    REQUIRE(samples.size() == 3);
+
+    // Registration writes a zero; the MSDU arrives at 0.1 s and the count goes to one.
+    CHECK(samples[0].first == 0);
+    CHECK(samples[0].second == 0.0);
+    CHECK(samples[1].first == 100'000'000'000);
+    CHECK(samples[1].second == 1.0);
+
+    // The count returns to zero when the MSDU COMPLETES - when its ACK arrives - and not when it
+    // enters service. The medium has been idle since the run began and the NAV is long expired by
+    // 0.1 s, so the frame goes out at the instant the MSDU arrives: 8408 bits at 11 Mbit/s behind
+    // a 192 us preamble is 956.3636 us on the air, b is 5 m away so each crossing takes 16 678 ps,
+    // and the 304 us ACK follows a SIFS after the last bit reaches b.
+    //   0.1 s + 956 363 636 + 16 678 + 10 000 000 + 304 000 000 + 16 678 ps
+    CHECK(samples[2].second == 0.0);
+    CHECK(samples[2].first == 101'270'396'992);
+    // The old code wrote that zero at the instant the MSDU went INTO service, which here is the
+    // instant it arrived - so the statistic read zero for the whole 1 270 396 992 ps the station
+    // was busy with an MSDU it still held.
+    CHECK(samples[2].first - samples[1].first == 1'270'396'992);
+}
+
 // ---- W5: what an ACK reserves -----------------------------------------------------------------
 
 TEST_CASE("W5: an ACK carries the remainder of the NAV, not always zero",

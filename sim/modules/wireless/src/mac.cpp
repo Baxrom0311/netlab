@@ -460,8 +460,20 @@ void WlanMac::accept_from_higher() {
     m.protocol = static_cast<std::int32_t>(protocol);
     m.origin = my_address_;
     hld_.push_back(std::move(m));
-    if (queue_size_.valid()) op_stat_write(queue_size_, static_cast<double>(hld_.size()));
+    write_queue_size();
     write_network_load(bits);
+}
+
+// MEASURED (finding W8): the reference's queue counter is the number of MSDUs that have ARRIVED
+// and not yet COMPLETED, so the one in service is still counted, and it writes the statistic again
+// when an MSDU completes (`wlan_mac.pr.m`: incremented on arrival and written after the insert,
+// extracted lines 1750 and 1870 of `strings -n 1`; decremented and written again at each of the
+// completion sites, 2928, 4757, 4782, 5265, 5285, 6113 and 6194). Ours wrote the queue's own
+// length after popping the MSDU into service, which is exactly one lower for the whole service
+// time, and wrote nothing at all when the MSDU finished.
+void WlanMac::write_queue_size() {
+    if (!queue_size_.valid()) return;
+    op_stat_write(queue_size_, static_cast<double>(hld_.size() + (current_ ? 1u : 0u)));
 }
 
 // An MSDU refused at the higher-layer boundary. MEASURED (finding W11): the reference counts
@@ -801,7 +813,7 @@ void WlanMac::enqueue_relay(packet::Packet body, std::int64_t final_dest, SimTim
     q.protocol = protocol;
     hld_.push_back(std::move(q));
     ++relayed_;
-    if (queue_size_.valid()) op_stat_write(queue_size_, static_cast<double>(hld_.size()));
+    write_queue_size();
     // MEASURED (finding W12): the relay path reaches the reference's enqueue function through the
     // same call as a higher-layer arrival does, so the relayed MSDU is recorded under Network Load
     // too - an AP's BSS is charged twice for a frame it relays, once for each air hop's enqueue.
@@ -1105,7 +1117,9 @@ void WlanMac::prepare_next_frame() {
     if (hld_.empty()) return;
     current_ = std::move(hld_.front());
     hld_.pop_front();
-    if (queue_size_.valid()) op_stat_write(queue_size_, static_cast<double>(hld_.size()));
+    // MEASURED (finding W8): taking an MSDU into service does not change the reference's count -
+    // it still holds the MSDU - so there is nothing to write here. The write happens when the
+    // MSDU COMPLETES, in on_success() and drop_current().
     current_seq_ = seq_counter_;
     seq_counter_ = (seq_counter_ + 1) % kSeqNumWrap;
     short_retry_count_ = 0;
@@ -1338,6 +1352,7 @@ void WlanMac::on_success() {
     frag_bits_.clear();
     frag_index_ = 0;
     current_.reset();
+    write_queue_size();
     short_retry_count_ = 0;
     long_retry_count_ = 0;
     expected_ = FrameType::None;
@@ -1389,6 +1404,7 @@ void WlanMac::drop_current(bool retry_limit) {
     frag_bits_.clear();
     frag_index_ = 0;
     current_.reset();
+    write_queue_size();
     short_retry_count_ = 0;
     long_retry_count_ = 0;
     expected_ = FrameType::None;

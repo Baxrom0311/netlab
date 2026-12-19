@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 139
+    open findings: 138
 
 ## Settled by a reading, and NOT a finding
 
@@ -908,8 +908,15 @@ should not spend it again.
 ### W8 — Queue Size (packets) counts a different thing
 
 - **Module:** wireless
-- **Status:** open, unverified
+- **Status:** closed 2026-12-20, VERIFIED. The counter now includes the MSDU in service and is
+  written again when it completes. Falsified by `W8: Queue Size counts the MSDU in service and is
+  written again when it completes`: with the old writes restored, the single-MSDU run's falling
+  edge moved from 101 270 396 992 ps (the ACK's arrival) to 100 000 000 000 ps (the instant the
+  MSDU entered service), so the statistic read zero for the whole 1 270 396 992 ps the station was
+  busy with an MSDU it still held
 - **Reference:** `wlan_mac.pr.m` extracted x1666, x1780, x2740-2742, x4865-4867, x5655-5657
+  (lines 1750 and 1870 of `strings -n 1 wlan_mac.pr.m` for arrival, and 2928, 4757, 4782, 5265,
+  5285, 6113 and 6194 for the completion sites)
 - **Ours:** `sim/modules/wireless/src/mac.cpp:434`, `:1014`
 - **What differs:** The reference's `total_hlpk_num` counts MSDUs that have arrived and not yet
   completed -- the one in service is still counted, and the statistic is written again when it
