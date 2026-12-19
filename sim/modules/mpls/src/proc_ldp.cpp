@@ -316,8 +316,13 @@ void MplsLdpMgr::start_lsps() {
         // Each LSP is signalled at its own start time, which defaults to the scenario's
         // `LSP Start Time`; by then LDP discovery has had time to build the adjacencies the
         // label request needs (spec 7.4, 17).
+        // The scenario-wide default applies only to a start time that is NEGATIVE, i.e. one the
+        // user left unspecified: the reference's test is `start_time >= 0`
+        // (mpls_ldp_mgr.pr.c:2935-2940), so a configured 0 is a real instant and the LSP is
+        // signalled at t = 0. Ours tested `<= 0`, and the two disagree at exactly 0, where ours
+        // deferred the LSP to the scenario default instead (finding M33).
         double start = p.attrs.start_time;
-        if (start <= 0 && setup_ != nullptr) start = setup_->lsp_start_time;
+        if (start < 0 && setup_ != nullptr) start = setup_->lsp_start_time;
         const SimTime at = std::max(module().now(), SimTime::from_seconds(start));
         const process::ObjId objid = p.objid;
         (void)op_intrpt_schedule_call(at, MPLSC_LDP_START_LSPS, [this, objid](void*) { start_lsp(objid); },

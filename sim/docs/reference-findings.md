@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 139
+    open findings: 138
 
 ## Settled by a reading, and NOT a finding
 
@@ -2625,10 +2625,18 @@ should not spend it again.
 ### M33 — an LSP with Start Time exactly 0 starts at the scenario default instead of at 0
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
+- **Status:** closed 2026-12-20, VERIFIED -- the scenario-wide default now applies only to a
+  NEGATIVE start time, so a configured 0 is a real instant. The regression test is `[m33]` in
+  `sim/modules/mpls/tests/test_processes.cpp`: the acceptance-22 three-router CR-LDP scenario with
+  the scenario default at 150 s, run for one second, answering how many LSP-manager children the
+  head end made. With start time 0 it is 1; with -1 and with 50 it is 0, which pins that the
+  default and a later configured time are both still honoured. Reverting the comparison in
+  `src/proc_ldp.cpp` fails 1 of its 9 assertions, reading `0 == 1`. The RSVP process schedules
+  from `attrs.start_time` directly and applies no scenario default at all, which is a separate
+  difference and not this one.
 - **Reference:** `mpls_ldp_mgr.pr.c:2935-2940`
 - **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:319-321`
-- **What differs:** `>= 0` against our `<= 0`; they disagree at exactly 0.
+- **What differs:** `>= 0` against our `<= 0`; they disagreed at exactly 0.
 - **Observable:** An LSP configured with `Start Time = 0` is signalled at t = 0 there and at the
   scenario-wide LSP start time here, shifting the whole setup sequence and that LSP's setup-time
   sample.
