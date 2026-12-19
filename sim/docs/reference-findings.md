@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 144
+    open findings: 143
 
 ## Settled by a reading, and NOT a finding
 
@@ -2618,11 +2618,18 @@ should not spend it again.
 ### M36 — freed NHLFE indices come back in lowest-index order there and FIFO order here
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
+- **Status:** closed 2026-12-20, VERIFIED -- `nhlfe_add` now scans the table from index 0 for the
+  first record a release left unused and reuses that, appending only when there is none; the FIFO
+  free list is gone. The regression test is `[m36]` in `sim/modules/mpls/tests/test_lib.cpp`.
+  Reverting `src/lib.cpp` and `include/netlab/mpls/lib.hpp` to the free list fails 4 of its 16
+  assertions: with index 5 freed before index 2 the next two allocations read `5 == 2` and
+  `2 == 5`, and with 7, 4, 1 freed in that order the first and third read `7 == 1` and `1 == 7`.
+  The live reference function is the hole-reusing one; the append-only version it replaced is
+  still in the file under `#if 0` and was checked not to be the live one.
 - **Reference:** `mpls_lib_support.ex.c:356-390`
 - **Ours:** `sim/modules/mpls/src/lib.cpp:104-120`
 - **What differs:** `mpls_nhlfe_into_label_space_insert` scans for the first nil hole and reuses
-  it, appending only when there is none; our `freed_nhlfes_` is a FIFO deque.
+  it, appending only when there is none; our `freed_nhlfes_` was a FIFO deque.
 - **Observable:** Free index 5 then index 2: the reference's next allocation returns 2 and ours
   returns 5. NHLFE table indices, and so the order of any dump of the table. Forwarding itself is
   unaffected, since the selectors read the binding list rather than the index.

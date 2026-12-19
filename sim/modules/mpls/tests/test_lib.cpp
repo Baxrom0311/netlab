@@ -307,6 +307,45 @@ TEST_CASE("releasing a FEC's binding gives its label and its NHLFE record back")
     CHECK(ls.nhlfe_count() == 1);
 }
 
+// Finding M36. The reference's NHLFE insert scans the table from index 0 for the first hole a
+// release left and reuses that one, appending only when the table has none
+// (mpls_lib_support.ex.c:356-390). Ours kept a FIFO free list, so two releases came back in the
+// order they were freed rather than in table order.
+TEST_CASE("a freed NHLFE slot comes back in table order, not in the order it was freed", "[m36]") {
+    LabelSpace ls;
+    // Eight records, so index 2 and index 5 are both interior holes.
+    std::vector<std::int32_t> idx;
+    for (int i = 0; i < 8; ++i) {
+        const std::string fec = "10.0." + std::to_string(i) + ".0";
+        const std::int32_t n = add_nhlfe(ls, 40 + i, "L" + std::to_string(i));
+        idx.push_back(n);
+        ls.bind_nhlfe_to_fec(fec, info(n, 1.0, "L" + std::to_string(i)), ls.allocate_new_label());
+    }
+    REQUIRE(idx == std::vector<std::int32_t>{0, 1, 2, 3, 4, 5, 6, 7});
+    REQUIRE(ls.nhlfe_count() == 8);
+
+    // Free index 5 first, then index 2.
+    REQUIRE(ls.ftn_entry_release("10.0.5.0") == 1);
+    REQUIRE(ls.ftn_entry_release("10.0.2.0") == 1);
+    REQUIRE(ls.nhlfe_count() == 8);  // the holes stay in place
+
+    // The next allocation takes the LOWEST hole, 2, and the one after it takes 5.
+    CHECK(add_nhlfe(ls, 60, "LX") == 2);
+    CHECK(add_nhlfe(ls, 61, "LY") == 5);
+    CHECK(ls.nhlfe_count() == 8);  // still no growth
+    // And only then does the table grow.
+    CHECK(add_nhlfe(ls, 62, "LZ") == 8);
+    CHECK(ls.nhlfe_count() == 9);
+
+    // Three holes freed high-to-low come back low-to-high, which is the whole of the difference.
+    REQUIRE(ls.ftn_entry_release("10.0.7.0") == 1);
+    REQUIRE(ls.ftn_entry_release("10.0.4.0") == 1);
+    REQUIRE(ls.ftn_entry_release("10.0.1.0") == 1);
+    CHECK(add_nhlfe(ls, 70, "LA") == 1);
+    CHECK(add_nhlfe(ls, 71, "LB") == 4);
+    CHECK(add_nhlfe(ls, 72, "LC") == 7);
+}
+
 TEST_CASE("a label space finds one LSP's rows without walking the tables") {
     // The index a network-wide failure notification uses: every node of the scenario runs the
     // reset for every failure anywhere, so it must touch only the failed LSP's rows (spec 22.4).
