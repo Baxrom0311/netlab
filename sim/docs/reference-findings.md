@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 139
+    open findings: 138
 
 ## Settled by a reading, and NOT a finding
 
@@ -420,12 +420,23 @@ should not spend it again.
 ### I14 — a ping demand with an unknown pattern loses its statistic slot
 
 - **Module:** ip
-- **Status:** open, unverified
-- **Reference:** `ip_icmp.pr.c:329`, `:423`, `:655`
-- **Ours:** `sim/modules/ip/src/icmp.cpp:80-101`
-- **What differs:** The reference marks the slot invalid and keeps the row number; ours removes
+- **Status:** closed 2026-12-20, VERIFIED -- both sides read by hand
+- **Reference:** `ip_icmp.pr.c:448-457` (an unknown pattern name clears `spec_valid` and
+  `continue`s, keeping the array slot; the same at `:479` and `:512` for an unsupported IP version
+  and an invalid address), `:655-670` (the array index is the interrupt code the first request is
+  scheduled with, and the schedule is guarded by `spec_valid`), `:107` (the flag's declaration).
+  The register previously cited `:329`, `:423` and `:655`; the first two are the list generator and
+  the parse loop's own `for` statement, neither of which is where the decision is taken.
+- **Ours:** `sim/modules/ip/src/icmp.cpp:80-95`,
+  `include/netlab/ip/processes.hpp:152-157`
+- **What differs:** The reference marks the slot invalid and keeps the row number; ours removed
   the row.
-- **Observable:** Every later demand's statistic dimension and `identifier` shift by one.
+- **Observable:** Every later demand's statistic dimension and `identifier` shifted by one.
+  Measured with two demands on one node, the first naming a pattern the node does not define and
+  the second the `Default` pattern: `IP.Ping Requests Sent` and `IP.Ping Replies Received` carried
+  5 samples each at dimension 0 and none at dimension 1, against the reference's none at 0 and 5
+  at 1. Pinned by `an unknown ping pattern keeps its row, so later demands keep their dimension`
+  in `sim/modules/ip/tests/test_icmp.cpp`.
 
 ### I15 — a static route resolved through another route is pinned to that route's first hop
 

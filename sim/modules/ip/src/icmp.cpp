@@ -78,10 +78,22 @@ void IpIcmp::init_exit() {
             }
         }
         if (pattern == nullptr) {
+            // The slot is KEPT, flagged invalid. The reference parses the demands into a fixed
+            // array and an unparseable one only clears `spec_valid`
+            // (ip/ip_icmp.pr.c:448-457, the same at :479 and :512); the array index is the row
+            // number, and it is also the interrupt code the request is scheduled with
+            // (`op_intrpt_schedule_self (start_time, i_th_spec)`, :663, guarded by
+            // `spec_valid == OPC_TRUE` at :658). Dropping the row here shifted every later
+            // demand's statistic dimension and `identifier` by one. Finding I14 in
+            // docs/reference-findings.md.
             (void)op_sim_error(OPC_SIM_ERROR_WARNING,
                                std::format("{}: ping pattern \"{}\" is unknown; the demand is ignored",
                                            md_->node_name, demand.pattern),
                                "");
+            Spec invalid;
+            invalid.valid = false;
+            invalid.demand = demand;
+            specs_.push_back(std::move(invalid));
             continue;
         }
         Spec s;
