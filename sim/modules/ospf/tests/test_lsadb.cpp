@@ -507,6 +507,71 @@ TEST_CASE("acceptance 9: the delayed-ack timer batches the list into MTU-sized p
     (void)in_process_at(std::move(script), 3.0);
 }
 
+TEST_CASE("O4 installing a summary in one area leaves another area's retransmissions alone") {
+    // `ospf_lsa_neighbor_rxmt_list_purge` (`ospf_lsa_v2.ex.c:1095-1130`) purges the neighbours of
+    // ONE area's interfaces and reaches the router's other areas only for an AS-external LSA --
+    // "AS external LSAs are shared by all areas". An ABR originates the same type-3 summary into
+    // every area it serves, so one identity triple names a DIFFERENT instance in each area's
+    // database. Purging router-wide therefore cancels a retransmission of an LSA that was never
+    // replaced.
+    auto fx = std::make_shared<LsaFixture>("1.1.1.1");
+    ScheduledProcess::Script script;
+    script.emplace_back(1.0, [fx] {
+        OspfInterface& i0 = fx->add_iface("10.0.0.1", "255.255.255.0", InterfaceState::DrOther);
+        OspfNeighbor& n0 = fx->add_neighbor(i0, "2.2.2.2", "10.0.0.2", NeighborState::Full);
+
+        // A second area with its own interface and neighbour, which makes this router an ABR.
+        OspfArea* second = fx->router.ensure_area(a4("0.0.0.1"), AreaType::Normal, 1);
+        auto extra = std::make_unique<OspfInterface>();
+        extra->router = &fx->router;
+        extra->parent_area = second;
+        extra->interface_address = a4("10.0.1.1");
+        extra->interface_mask = a4("255.255.255.0");
+        extra->oper_state = InterfaceState::DrOther;
+        extra->interface_num = 1;
+        OspfInterface* i1 = extra.get();
+        second->interfaces.push_back(i1);
+        fx->router.interfaces.push_back(std::move(extra));
+        auto nbr = std::make_unique<OspfNeighbor>();
+        nbr->interface = i1;
+        nbr->nbr_id = a4("3.3.3.3");
+        nbr->ip_address = a4("10.0.1.2");
+        nbr->state = NeighborState::Full;
+        OspfNeighbor* n1 = nbr.get();
+        i1->neighbors.push_back(std::move(nbr));
+
+        // One summary for 172.16.0.0 originated into BOTH areas: one identity triple, two
+        // instances, the same sequence number.
+        const auto seq = fx->router.next_lsa_seq();
+        auto in_a0 = std::make_shared<Lsa>();
+        in_a0->header =
+            lsa_header_create(LsaType::NetworkSummaryLinks, a4("1.1.1.1"), a4("172.16.0.0"), seq);
+        lsa_install(fx->area(), in_a0);
+        auto in_a1 = std::make_shared<Lsa>();
+        in_a1->header =
+            lsa_header_create(LsaType::NetworkSummaryLinks, a4("1.1.1.1"), a4("172.16.0.0"), seq);
+        lsa_install(*second, in_a1);
+        REQUIRE(fx->area().summary_lsas.size() == 1);
+        REQUIRE(second->summary_lsas.size() == 1);
+
+        // Each area's neighbour is waiting to retransmit its own area's copy.
+        n0.ls_transmit_list.push_back(in_a0);
+        n1->ls_transmit_list.push_back(in_a1);
+
+        // A newer instance arrives, for area 0 only.
+        auto newer = std::make_shared<Lsa>();
+        newer->header = lsa_header_create(LsaType::NetworkSummaryLinks, a4("1.1.1.1"),
+                                          a4("172.16.0.0"), fx->router.next_lsa_seq());
+        lsa_install(fx->area(), newer);
+
+        // Area 0's pending retransmission really was replaced, so it goes.
+        CHECK(n0.ls_transmit_list.empty());
+        // Area 0.0.0.1's was not. It only shares the triple.
+        CHECK(n1->ls_transmit_list.size() == 1);
+    });
+    (void)in_process_at(std::move(script), 3.0);
+}
+
 TEST_CASE("the MaxAge purge walks exactly three lists") {
     auto fx = std::make_shared<LsaFixture>("1.1.1.1");
     ScheduledProcess::Script script;
