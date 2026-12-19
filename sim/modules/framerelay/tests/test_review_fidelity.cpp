@@ -320,6 +320,65 @@ TEST_CASE("F6 the falling edge is evaluated after the next frame has left for th
     CHECK(sw->counters().frames_out == 5);
 }
 
+TEST_CASE("F7 the congestion status carries the evaluated buffer's band, not the latched flag",
+          "[framerelay][congestion][review]") {
+    // Every write of `Frame Relay.Network Congestion Status` in the reference's switch model
+    // passes a literal for the subqueue in hand: TRUE in each congested band of
+    // `frms_switch_subq_insert_status` (byte offsets 29289, 30964, 32267, 34431), TRUE on each
+    // branch of `frms_switch_subq_congestion_param_update` that stays above
+    // `Disable congestion status` (37716, 38764, 39642), TRUE when an ECN bit is set (40792,
+    // 41935), FALSE at registration (19872), FALSE under `Disable congestion status` (36751), and
+    // FALSE in the band under `Enable congestion status` (35638/35761). That last one is reached
+    // while `congestion_status[subq_num]` is still TRUE, so the statistic and the flag that drives
+    // FECN and BECN deliberately disagree. Finding F7.
+    //
+    // The same topology as F2 and F6: A --T1-- S --DS0-- B, buffer 10 000 bits, so the bands are
+    // 7000 (congested), 8000 (discard DE), 9000 (discard all) going up and 7000 / 6000 / 5000
+    // coming down. Ten 1000-bit frames 1 us apart fill it to 9000 (one on the wire, nine queued,
+    // finding F2), which sets the flag; the DS0 then drains one frame every 15.625 ms. A single
+    // extra frame is offered at 50 ms, by which time three have completed and the buffer holds
+    // 6000 bits - under `Enable congestion status`, over `Disable congestion status`, flag still
+    // set. The reference reports that arrival as UNCONGESTED and still puts FECN on it.
+    Net net;
+    AccessConfig ca;
+    ca.pvcs = {pvc(16, 1e9, 1e9, 0, 0, "A to B")};
+    ca.default_rate_bps = kRateT1;
+    AccessConfig cb;
+    cb.pvcs = {pvc(100, 0, 0, 0, 0, "B to A")};
+    cb.default_rate_bps = kRateDs0;
+    SwitchConfig cs;
+    cs.port_count = 2;
+    cs.port_rate_bps = {kRateT1, kRateDs0};
+    cs.buffer_capacity_bits = 10'000;
+    cs.table = {{0, 16, 1, 100}, {1, 100, 0, 16}};
+    const ObjId a =
+        net.add_access("a", ca, 1, {SendSpec{0.0, 10, 1e-6, 928, 0}, SendSpec{0.050, 1, 0.0, 928, 0}}).fr;
+    const ObjId b = net.add_access("b", cb, 1).fr;
+    const ObjId s = net.add_switch("s", cs);
+    REQUIRE(net.link(a, 0, s, 0, SimTime{}));
+    REQUIRE(net.link(s, 1, b, 0, SimTime{}));
+    // Stop after the 50 ms arrival and before the fourth completion at 62.503 ms.
+    REQUIRE(net.run(sec(0.055)));
+
+    const FrSwitch* sw = net.switch_process("s");
+    REQUIRE(sw != nullptr);
+    // The flag is still set: three completions have read 6000, 7000 and 8000 bits, all of them
+    // over `Disable congestion status`, so nothing has cleared it.
+    CHECK(sw->congested(1));
+    // And the frame offered at 50 ms was given FECN by that still-set flag, in the same arrival
+    // in which the statistic reported the band as uncongested. Two frames in all carry it: the
+    // tenth of the burst, which arrived just after the ninth had crossed 7000, and this one.
+    CHECK(sw->counters().fecn_set == 2);
+
+    const auto samples = net.network().global_stat(stat_name::kNetworkCongestionStatus);
+    REQUIRE(samples.size() == 3);
+    CHECK(samples[0].value == 0.0);  // registration
+    CHECK(samples[0].time == SimTime{});
+    CHECK(samples[1].value == 1.0);  // the burst crossing `Enable congestion status`
+    CHECK(samples[2].value == 0.0);  // the 50 ms arrival, in the band under it, flag still set
+    CHECK(samples[2].time == sec(0.050) + SimTime::from_seconds(1000.0 / kRateT1));
+}
+
 // ---- the discard ladder has no hysteresis ------------------------------------------------------
 
 TEST_CASE("the discard decision is taken from the buffer's occupancy and from nothing else",

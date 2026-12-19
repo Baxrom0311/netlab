@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 143
+    open findings: 142
 
 ## Settled by a reading, and NOT a finding
 
@@ -764,8 +764,16 @@ should not spend it again.
 ### F7 — Network Congestion Status carries a different quantity, not just a different sample count
 
 - **Module:** framerelay
-- **Status:** open, unverified
-- **Reference:** `frms_switch_v2.pr.m:18` at byte offsets 35638, 28733, 36626, 40488
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `frms_switch_v2.pr.m` at byte offsets 35638, 28733, 36626, 40488. Machine-checked
+  on 2026-12-20: the model carries **twelve** `op_stat_write (frms_congestion_gshandle, ...)`
+  sites and every one passes a literal -- FALSE at registration (19872), TRUE in each congested
+  band of `frms_switch_subq_insert_status` (29289 at capacity, 30964 at
+  `start_discarding_all_frames`, 32267 at `start_discarding_DE_frames`, 34431 at
+  `enable_congestion_status`), FALSE in the band under `enable_congestion_status`
+  (35638/35761), FALSE under `disable_congestion_status` (36751), TRUE on the three remaining
+  branches of `frms_switch_subq_congestion_param_update` (37716, 38764, 39642) and TRUE when
+  either ECN bit is set (40792, 41935). None of them reads a flag.
 - **Ours:** `sim/modules/framerelay/src/fr_switch.cpp:194-207`, `:289`
 - **What differs:** Every reference write is the occupancy band of the ONE subqueue being
   evaluated -- true in each congested band, false in the band below `enable_congestion_status`.
@@ -776,6 +784,30 @@ should not spend it again.
   reference writes 1 then 0 (still above the disable threshold, flag still set, FECN still
   applied); we write 1 then nothing, and our bottom band reports true where the reference reports
   false. FR-D5 records only the sample count and open item 13 only the per-switch scope.
+- **Closed:** `write_congestion` takes the band as an argument and every call site passes the
+  literal its reference counterpart passes, with the byte offset in a comment. The latched flags
+  are untouched: they are still what `congested()` and the ECN logic read, and the only thing that
+  moved is the value written to the statistic. The on-change filter stays, which is FR-D5 and is a
+  count difference.
+  Measured on the F2/F6 topology -- A --T1-- S --DS0-- B, 10 000-bit buffer, a ten-frame burst
+  filling it to 9000 and one more frame offered at 50 ms, when three completions have left 6000
+  bits in it: with the fix the series is **three** samples, 0 at registration, 1 on the burst's
+  crossing and **0 at 50.647668 ms** for the arrival in the band under `Enable congestion status`
+  -- taken while `congested(1)` is still true and in the same arrival that put FECN on that frame.
+  With the production change reverted the series is **two** samples and the third never happens.
+  Pinned by `tests/test_review_fidelity.cpp` "F7 the congestion status carries the evaluated
+  buffer's band, not the latched flag".
+- **An existing test asserted the defect**, and it was written to assert it.
+  `test_review_determinism.cpp` "the congestion status stays set while another port of the switch
+  is still congested" required `samples.size() <= 4` on a three-port switch with one flooded DS0
+  and one quiet T1, on the ground that a correct "any port congested" series rises once and falls
+  once. The reference's series flaps once per frame there: 289 samples on that scenario, 3 before.
+  The case is rewritten -- renamed to "the congestion status reports the evaluated port's band
+  while another port stays congested", asserting the flapping, the alternation and that the flags,
+  the FECN marking and the drops are NOT affected by a zero written for another port. FR-D5's
+  claim that a comparison against the reference "will differ in sample count, not in value" was
+  false and is corrected; open item 13 is re-stated. `netlab_framerelay_tests` is 118 026
+  assertions in 95 cases.
 
 ### F8 — the FRAD has one FIFO per port where the reference has one queue per PVC arbitrating for it
 

@@ -105,9 +105,12 @@ private:
     std::optional<SwitchDrop> insert_status(packet::Packet& frame, std::int32_t out_port);
     void congestion_param_update(std::int32_t port);
     void set_ecn_bits(packet::Packet& frame, std::int32_t in_port, std::int32_t out_port);
-    // Writes `Frame Relay.Network Congestion Status` from the per-port state: 1 while any of this
-    // switch's output buffers is congested. Call it after changing `congestion_`.
-    void write_congestion();
+    // Writes `Frame Relay.Network Congestion Status`. The value is the occupancy BAND of the one
+    // port just evaluated, not the OR of the switch's latched flags: every write site in the
+    // reference's switch model passes a literal, and the site below `Enable congestion status`
+    // passes FALSE while `congestion_status[]` - the flag that drives FECN and BECN - stays set.
+    // Finding F7.
+    void write_congestion(bool band);
     void write_rer();
     double buffer_bits(std::int32_t port) const;
     double rate_of(std::int32_t port) const;

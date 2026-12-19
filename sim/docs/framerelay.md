@@ -378,7 +378,7 @@ Every figure here came out of a run of this branch's tests; nothing is estimated
 | Policing of IP traffic, CIR 64 kbit/s, Bc 8464, Be 0, six 4232-bit datagrams in one interval | 2 conforming, 4 discarded; 2 delivered to the far IP layer | as above |
 | Determinism | bit-identical digest of every statistic sample, scalar, global series and log line for (partitions, threads) ∈ {1,2,4} × {1,4}, on a 4-FRAD / 3-switch network with a DS0 bottleneck, a policed PVC above CIR, a zero-CIR PVC and a shaped PVC | `tests/test_determinism.cpp` |
 | Determinism with the kernel's run-ahead open | the same, over (partitions, threads) ∈ {1,2,4,8} × {1,2,4,8} and `max_run_ahead` ∈ {0, one link delay, unbounded}, on a 14-node / 8-PVC / two-bottleneck network, with the build order of the two halves reversed and with each half run alone; 1040 windows pinned vs 418 with the cap lifted, so the regimes really differ | `tests/test_review_determinism.cpp` |
-| Module test suite | 94 cases, 117 434 assertions, all passing - the builder's, plus both reviews' own suites, measured on this branch, Debug + ASan/UBSan | `netlab_framerelay_tests` |
+| Module test suite | 95 cases, 118 026 assertions, all passing - the builder's, plus both reviews' own suites, measured on this branch, Debug + ASan/UBSan | `netlab_framerelay_tests` |
 
 ### 7.1 Cost
 
@@ -565,9 +565,15 @@ The module adds no `op_*` or `OPC_*` name of its own: every one it uses is alrea
   there. `Maximum Frame Size` now defaults to the reference's own 4032 octets, so the limit is
   32 184 payload bits before anything is refused. Open item 11.
 * **FR-D5 — `Frame Relay.Network Congestion Status` is written only on change.** The reference
-  writes it per arriving frame. Writing it on change keeps the series meaningful at high load and
-  is what `tests/test_congestion.cpp` asserts; a validation comparison against the reference's
-  sample stream for this one statistic will differ in sample count, not in value.
+  writes it on every evaluation — per arriving frame in `frms_switch_subq_insert_status`, again in
+  `frms_switch_subq_congestion_param_update`, and again when an ECN bit is set. Writing it on
+  change keeps the series meaningful at high load and is what `tests/test_congestion.cpp` asserts;
+  a validation comparison against the reference's sample stream for this one statistic differs in
+  sample count, not in value. **The "not in value" half was false until 2026-12-20** (finding F7):
+  the value written was the OR of this switch's latched per-port flags, where every one of the
+  reference's twelve write sites passes the occupancy band of the ONE buffer just evaluated — and
+  the site under `Enable congestion status` passes FALSE while the flag that drives FECN and BECN
+  stays TRUE, so the statistic and the flag disagree there on purpose. The value is now that band.
 * **FR-D6 — there is no destination-to-DLCI resolution.** See open item 2.
 * **FR-D7 — a frame offered at exactly a Tc boundary lands in the interval that is opening, not
   the one that is closing.** The reference runs either a Tc timer *or* the lazy
@@ -690,11 +696,14 @@ Plainly, so that nobody has to discover it from a failing run:
     resolves `(port, DLCI)` through an ordered `std::map`. It is a quarter of the per-frame cost at
     the module's ceiling of 1024 PVCs and immeasurable below a hundred, so it is recorded rather
     than fixed; an `fr_access` that is ever given hundreds of PVCs wants the same ordered map.
-13. **`Frame Relay.Network Congestion Status` is per switch, not per network.** Each `fr_switch`
-    writes its own 0/1 series into the shared global statistic, so the merged series interleaves
-    one step function per switch and a reader cannot tell "some switch is congested" from "this
-    switch is congested". Making it genuinely network-wide needs the same deterministic
-    cross-partition accumulator as open item 4.
+13. **`Frame Relay.Network Congestion Status` is per switch, not per network** — and, since
+    finding F7 was fixed on 2026-12-20, per evaluated buffer within a switch, which is what the
+    reference writes. Each `fr_switch` writes into the shared global statistic the band of the one
+    output buffer it has just looked at, so the merged series interleaves the bands of every
+    buffer of every switch and a reader cannot tell "some buffer is congested" from "this buffer
+    is congested". That is the reference's own series and not a gap; what remains a gap is that no
+    reader can recover the per-switch or network-wide answer from it. Doing that needs the same
+    deterministic cross-partition accumulator as open item 4.
 14. **The FRAD's port subqueues are unbounded, and so is its shaping queue by default.**
     `Builder::attach_access` sets no `bit_capacity` on an `fr_access` module's subqueues, while
     `attach_switch` sets the switch's, so a FRAD whose higher layer offers more than the port rate
