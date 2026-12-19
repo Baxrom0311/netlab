@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 145
+    open findings: 144
 
 ## Settled by a reading, and NOT a finding
 
@@ -3120,16 +3120,53 @@ should not spend it again.
 ### P10 — the Packet Loss Robustness Factor 25.1 is attached to the wrong encoder scheme
 
 - **Module:** apps
-- **Status:** open, VERIFIED
-- **Reference:** `application_config.pr.m:@153742` (the `All Schemes` symbol): `G.711` Bpl 4.3 at `@154258`, `G.711 App.I` Bpl 25.1 at `@154770`, `G.711 (silence)` default
-- **Ours:** `sim/modules/apps/src/config.cpp:499-500`, pinned by `tests/test_config.cpp:94-98`
-- **What differs:** We give 25.1 to `G.711 (silence)` and leave `G.711 App.I` at the default. The
-  reference's scheme ORDER also differs -- grouped by codec rather than paired -- which only
-  affects listing order, since lookup is by name.
+- **Status:** closed 2026-12-19, VERIFIED
+- **Reference:** `application_config.pr.m`, attribute `Voice Encoder Schemes` (name record at byte
+  153685, type `0x0e`), symbol `All Schemes`. The symbol's value is stored **twice**: a 16-row copy
+  grouped into codec families (`count` 4 at byte 153831, marker at 153742) and a flat 30-row copy
+  (`count` 30 at byte 162057, marker at 162005). Both agree on the two PCM factors:
+  `G.711` Bpl **4.3** at byte 162586 (flat) / 154259 (grouped), `G.711 App.I` Bpl **25.1** at byte
+  163554 (flat) / 154770 (grouped). `G.711 (silence)`'s own Bpl record, at byte 163036 (flat) /
+  155220 (grouped), holds the symbol `default`, not a number.
+- **Ours:** `sim/modules/apps/src/config.cpp:568-569`, was pinned by `tests/test_config.cpp:96-100`;
+  now pinned by `tests/test_config.cpp:103` and the case at `:146`
+- **What differs:** We gave 25.1 to `G.711 (silence)` and left `G.711 App.I` at the default.
 - **Observable:** Only in the configuration table as parsed, written back and displayed: `bpl` is
-  round-tripped but never read by the MOS model, so no simulated number changes today. It will the
-  moment flow analysis or MOS uses it. **Our own test pins the wrong value**, so the test must
-  change with the code.
+  round-tripped (`parse_voice_tables` / `write_voice_tables`) but never read by the MOS model, so
+  **no simulated number changes** -- this is a declared default, not a computed figure. It becomes
+  one the moment flow analysis or MOS uses it. **Our own test pinned the wrong value**, so the test
+  changed with the code.
+- **Fixed.** 25.1 now sits on `G.711 App.I`; `G.711 (silence)` carries no numeric default (-1, which
+  is how this struct spells the symbol `default`).
+- **The register's earlier claim about scheme ORDER was wrong and is withdrawn.** It said the
+  reference groups by codec "rather than paired". The *flat* copy -- the one this project's table
+  and `spec-udp-apps.md` §14 were written from -- is paired exactly as ours is; what differs is only
+  the sequence of codec families (reference: G.711, G.711 App.I, G.723.1, GSM, G.726, G.728,
+  G.729 A, IS-641; ours puts G.729 A third). The grouped-by-codec shape belongs to the *other*,
+  16-row copy. Either way lookup is by name, so nothing observable turns on it.
+- **How the row layout was read, since this is a table value.** The P2/P4 `.pr.m` recipe is for a
+  *top-level* attribute declaration and does not describe these nested rows. A row is a run of
+  field records `<u32 namelen><name> <u32 type> <u32 0> <u32 0x0a> <value>`, with `Codec Type`
+  stored *first* and `Name` second; `type 1` (double) stores an 8-byte big-endian double followed by
+  `ffffffff` when the default is numeric, or a zero double followed by `<u32 len><symbol>` when it
+  is symbolic; `type 4` stores the string directly at `+12`; `types 0` and `2` store a `u32` then a
+  display string. Validated inside the same records against independently-known values before the
+  Bpl was trusted: all 30 rows' `Frame Size`, `Lookahead Size`, `DSP Processing Ratio`,
+  `Coding Rate` and `Speech Activity Detection` come out matching our table, and every
+  `Codec Type` comes out matching the ITU/ETSI codec (PCM, ACELP for G.723.1 5.3K, MP-MLQ for
+  6.3K, RPE-LTP for GSM FR, VSELP for GSM HR, LD-CELP for G.728, CS-ACELP for G.729 A). It was that
+  `Codec Type` check that caught the field-order trap: grouping fields after `Name` instead of
+  before it shifts the codec one row and makes G.723.1 5.3K read as MP-MLQ.
+- **Measured.** With the production change reverted and the test kept,
+  `all_encoder_schemes()` returns 25.1 for `G.711 (silence)` and -1 for `G.711 App.I`, and the same
+  two values come back out of the Application Config attribute table. Four assertions fail:
+  `g711s->bpl == -1` as `25.10000000000000142 == -1`, the numeric-row pair, and
+  `bpl_of("G.711 App.I") == 25.1` as `-1.0 == 25.10000000000000142`.
+- **Not fixed here, and not settled:** three further rows carry a numeric Bpl that our table lacks
+  entirely -- `G.729 A (silence)` **19.0** (byte 175928 flat / 156821 grouped), `GSM EFR` **10.0**
+  (167552 / 159564), and **16.1** on a G.723.1 silence row the two copies disagree about
+  (`6.3K (silence)` at 166062 in the flat copy, `5.3K(silence)` at 158491 in the grouped one).
+  Recorded in `spec-udp-apps.md` §14; a separate finding if anyone wants the whole column right.
 
 ### P11 — an inline object whose drawn size is zero or less is requested as 2 bytes there and 1 byte here
 
