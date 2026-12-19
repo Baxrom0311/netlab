@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 71
+    open findings: 70
 
 ## Settled by a reading, and NOT a finding
 
@@ -2564,39 +2564,12 @@ should not spend it again.
 ### E9 — the redistribution path asks for a component insert where the component already exists
 
 - **Module:** eigrp
-- **Status:** open, VERIFIED on the code reading; the downstream effect is PLAUSIBLE
-- **Reference:** `eigrp_as.pr.c:6660`, `:6781`, `:6827` -- all three pass `OPC_TRUE` for
-  `eigrp_summary_dest_update`'s `new_dest` argument, including the two that run for a destination
-  that is already in the table. `eigrp_summary_support.ex.c:596-607` branches on it, so those two
-  reach `eigrp_summary_dest_route_insert` (`:85`) rather than `eigrp_summary_dest_route_replace`
-  (`:377`), and the insert appends a fresh summary-route record at the tail and increments
-  `route_count` (`:146-150`). Every other caller distinguishes the two cases:
-  `eigrp_as_update_process` passes `OPC_FALSE` at `:1087` for an existing destination and
-  `eigrp_new_destination_from_tlv_add` passes `OPC_TRUE` at `:2605` for a new one.
-- **Ours:** `sim/modules/eigrp/src/engine_redist.cpp:148-151`, `:168-171` (both `new_dest = false`,
-  so `summary_component_replace`); `sim/modules/eigrp/src/engine_summary.cpp:158-180`
-- **What differs:** in the reference a redistribution update to a destination that is already a
-  component of a summary appends a second component record for the same prefix, and another on
-  every later update, so the summary's component list and `route_count` grow without bound while
-  the set of summarised prefixes does not. Ours replaces the existing record.
-- **Observable:** `route_count` is read as a count of summarised prefixes in three places --
-  `eigrp_summary_dest_advertise`'s manual-summary "summarises nothing" test
-  (`eigrp_summary_support.ex.c:469-471`), the auto-summary external-route guard `route_count < 2`
-  (`:576`), and the component scans in `_replace` and `_entry_updated`, which both iterate
-  `1 .. route_count` and stop at the first prefix match. So the duplicates do not change which
-  prefix is selected, and the first-match scans keep working; what changes is that a manual
-  summary that summarises nothing but one repeatedly-redistributed route stops looking empty, and
-  the per-update work grows linearly in the number of updates. **The code reading is verified; no
-  scenario has been run on either side to confirm an externally visible difference**, which is why
-  this was recorded rather than fixed when E8 was closed on 2026-12-20.
-
-### E9 — the redistribution path asks for a component insert where the component already exists
-
-- **Module:** eigrp
 - **Status:** closed 2026-12-20 as NOT DEMONSTRABLE -- the reference reading is VERIFIED, the
   downstream effect was measured on both sides and there is none. No production change.
-  This entry was opened by E8's work on `sim/eigrp-redist-summary-path`, which is not on `main`;
-  it is recorded here already closed, so the declared count is unchanged by it.
+  Opened by E8's work (merged as #166, which carried the open `PLAUSIBLE` form of this entry) and
+  closed here by the measurement below. That open form was removed in this change rather than left
+  beside this one -- two entries for one id is what the register's own duplicate-id check exists to
+  catch, and it caught it.
 - **Reference:** `eigrp_as.pr.c:6660`, `:6781`, `:6827` -- all three pass `OPC_TRUE` for
   `eigrp_summary_dest_update`'s `new_dest` argument, and `:6781` and `:6827` sit in the branch
   taken when the destination is ALREADY in the table (`eigrp_new_route_from_redistr_update` has
