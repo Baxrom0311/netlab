@@ -735,13 +735,6 @@ void Rsvp::act_process_path_msg() {
         ps.explicit_route.hops.front().node_name == nd_->node_name) {
         ps.explicit_route.hops.erase(ps.explicit_route.hops.begin());
     }
-    if (ps.record_route) {
-        r::RouteHop me;
-        me.node_name = nd_ != nullptr ? nd_->node_name : std::string{};
-        me.hop_address = fields_.hop;
-        ps.record_route->hops.push_back(me);
-    }
-
     // A Path for a session this node already has state for REFRESHES that state; only a new one
     // is forwarded on at once, because the node's own refresh pass is what re-sends it
     // afterwards (spec 15.7). Without that rule a chain would multiply every refresh.
@@ -753,6 +746,28 @@ void Rsvp::act_process_path_msg() {
         *existing = ps;
         return;
     }
+
+    // This hop goes into the record-route object, and only here: the reference appends it inside
+    // the branch that runs when no matching path state was found
+    // (`rsvp_process_matching_path_state_not_found`, rsvp.pr.c:9636-9642), so a refresh for an
+    // existing state adds nothing. Ours appended on every Path, so an RRO grew one duplicate
+    // entry per refresh interval per hop.
+    //
+    // The address recorded is THIS node's, not the address the Path came from: the reference
+    // passes its own `my_ip_address` (:9641). Ours wrote `fields_.hop`, so every RRO entry paired
+    // this node's name with the PREVIOUS node's address -- one hop off for anything that reads
+    // the list, which in the reference is the egress's next hop at `record_routes[size-2]` and the
+    // local-protection walk (finding M19).
+    if (ps.record_route) {
+        r::RouteHop me;
+        me.node_name = nd_ != nullptr ? nd_->node_name : std::string{};
+        me.hop_address = nd_ != nullptr ? nd_->my_ip_address : netaddr::Ipv4Address{};
+        if (me.hop_address.is_unspecified()) {
+            if (const LdpLink* in = link_of_iface(ps.in_intf)) me.hop_address = in->local_addr;
+        }
+        ps.record_route->hops.push_back(me);
+    }
+
     path_states_.insert(path_states_.begin(), ps);
 
     if (ps.explicit_route.hops.empty()) {

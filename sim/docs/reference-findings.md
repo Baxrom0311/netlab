@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 140
+    open findings: 139
 
 ## Settled by a reading, and NOT a finding
 
@@ -2335,12 +2335,29 @@ should not spend it again.
 ### M19 — the record-route object records the upstream neighbour's address, not this node's
 
 - **Module:** mpls
-- **Status:** open, unverified
+- **Status:** closed 2026-12-20, VERIFIED -- both halves of the reference side were re-read and
+  both hold. The append is inside `rsvp_process_matching_path_state_not_found`, so it runs only
+  when no matching state was found, and the address passed is `my_ip_address`; the helper that
+  does the append (`rsvp_support.ex.c:1063-1087`) stores whatever address it is given at the tail,
+  with no duplicate check. Ours now records this node's own address and appends only on the
+  branch that creates a state. `NodeData` gains `my_ip_address`, the reference's own state
+  variable, because this tree has no node-to-address registry; where a scenario leaves it unset
+  the one reader falls back to this node's address on the arrival interface, which is still this
+  node's and never the neighbour's. The regression test is `[m19]` in
+  `sim/modules/mpls/tests/test_rsvp_proc.cpp`, a four-hop chain. Reverting the address to
+  `fields_.hop` fails 7 of its 20 assertions, each off by exactly one hop: `"10.2.0.65" ==
+  "10.1.0.66"` for B's entry, `"10.2.0.66" == "10.1.0.67"` for C's, `"10.2.0.67" == "10.1.0.68"`
+  for D's, and the three complementary checks that no entry carries the previous node's address.
+  **The once-per-state placement is correct now but is not independently demonstrable here**, and
+  the entry's claim that duplicates grow with every refresh does not hold of this port: a refresh
+  Path carries no record-route object at all, and the refresh branch overwrites the state
+  wholesale, so past the first refresh tick there is no object left to duplicate. That is a
+  separate gap, not this finding, and it is why the test stops at 25 s.
 - **Reference:** `rsvp.pr.c:9641`, `:9636-9642`; `rsvp_support.ex.c:1063-1087`
 - **Ours:** `sim/modules/mpls/src/proc_rsvp.cpp:677-682`
-- **What differs:** The reference writes `my_ip_address`; ours writes the address the Path came
-  from, so each RRO entry pairs this node's name with the PREVIOUS node's address. The reference
-  also appends only on the first Path for a state; ours appends on every Path including refreshes.
+- **What differs:** The reference writes `my_ip_address`; ours wrote the address the Path came
+  from, so each RRO entry paired this node's name with the PREVIOUS node's address. The reference
+  also appends only on the first Path for a state; ours appended on every Path.
 - **Observable:** The RRO carried in the Path and echoed in the Resv. The reference reads
   `record_routes[size-2]->hop_address` as the egress's next hop and walks the same list for local
   protection -- both would be one hop off. Latent today, since we read the RRO for neither, but a

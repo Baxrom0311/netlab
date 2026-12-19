@@ -375,6 +375,56 @@ TEST_CASE("a received Path that cannot be routed leaves no path state behind", "
     CHECK(bp->resv_states().empty());
 }
 
+// Finding M19. Each hop puts its OWN address in the record-route object -- the reference passes
+// its `my_ip_address` state variable (rsvp.pr.c:9641) -- and it does so only when no matching
+// path state was found, because the append sits inside
+// `rsvp_process_matching_path_state_not_found` (:9636-9642). Ours wrote `fields_.hop`, the
+// address the Path arrived from, so every entry paired one node's name with the PREVIOUS node's
+// address.
+TEST_CASE("each record-route entry carries the recording node's own address", "[m19]") {
+    Chain c(4);
+    // Stop five seconds after the LSP's start time, before the first refresh tick. A refresh
+    // Path carries no record-route object in this port, and the refresh branch overwrites the
+    // state wholesale, so past the first tick there is no object left to inspect at all -- a
+    // separate gap from this finding, recorded in the register entry.
+    REQUIRE(c.sc.run(sec(25)).has_value());
+
+    // The ingress builds an empty record-route object; B, C and D each add themselves as the
+    // Path passes, so the egress holds three entries.
+    Rsvp* dp = c.sc.rsvp_of("D");
+    REQUIRE(dp != nullptr);
+    REQUIRE(dp->path_states().size() == 1);
+    const auto& rro = dp->path_states().front().record_route;
+    REQUIRE(rro.has_value());
+    REQUIRE(rro->hops.size() == 3);
+
+    // Name and address agree on every entry. Without the fix each address would be the previous
+    // router's: B's entry would carry A's, C's would carry B's, D's would carry C's.
+    // Compared as strings so that a failure prints the two addresses rather than "{?}".
+    CHECK(rro->hops[0].node_name == "B");
+    CHECK(rro->hops[0].hop_address.to_string() == Scenario::addr_of("B", 0).to_string());
+    CHECK(rro->hops[1].node_name == "C");
+    CHECK(rro->hops[1].hop_address.to_string() == Scenario::addr_of("C", 0).to_string());
+    CHECK(rro->hops[2].node_name == "D");
+    CHECK(rro->hops[2].hop_address.to_string() == Scenario::addr_of("D", 0).to_string());
+
+    // No entry carries the address of the node before it, which is the exact shape of the defect.
+    CHECK(rro->hops[0].hop_address.to_string() != Scenario::addr_of("A", 1).to_string());
+    CHECK(rro->hops[1].hop_address.to_string() != Scenario::addr_of("B", 1).to_string());
+    CHECK(rro->hops[2].hop_address.to_string() != Scenario::addr_of("C", 1).to_string());
+
+    // The egress's Resv echoes the same object, so the wire content agrees too.
+    REQUIRE(dp->resv_states().size() == 1);
+    // And the transit hop holds its own prefix of the list: B alone, C with B and itself.
+    Rsvp* bp = c.sc.rsvp_of("B");
+    REQUIRE(bp != nullptr);
+    REQUIRE(bp->path_states().size() == 1);
+    REQUIRE(bp->path_states().front().record_route.has_value());
+    REQUIRE(bp->path_states().front().record_route->hops.size() == 1);
+    CHECK(bp->path_states().front().record_route->hops[0].hop_address.to_string() ==
+          Scenario::addr_of("B", 0).to_string());
+}
+
 // Acceptance test 27.
 TEST_CASE("acceptance 27: the state lifetimes follow the refresh interval and the multipliers") {
     Chain c(3, 0, 20.0, false);  // unjittered: the refresh interval is exactly 30
