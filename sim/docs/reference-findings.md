@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 157
+    open findings: 156
 
 ## Settled by a reading, and NOT a finding
 
@@ -1196,29 +1196,96 @@ should not spend it again.
 ### R4 — a redistributed route's metric is clamped to 16 here and stored raw there
 
 - **Module:** rip
-- **Status:** open, unverified
-- **Reference:** `rip/rip_v3.pr.c:3163`, `:5137-5146`; the only clamp is `rip/rip_support.ex.c:57-61`, for a route-map `set metric`
-- **Ours:** `sim/modules/rip/src/rip_io.cpp:517`
+- **Status:** closed 2026-12-19, VERIFIED -- both sides read by hand; fixed as spec note 18.14.10,
+  with the regression tests named under "Observable".
+- **Reference:** `rip/rip_v3.pr.c:3163`, `:3245`, `:3326` (the matrix value, read raw into the
+  candidate in each of the three arms), `:5137-5146` (stored raw); machine-checked: in the whole
+  of `rip/`, `RIPC_MAX_METRIC` occurs at exactly two lines, `rip/rip_support.ex.c:60-61`, inside
+  `rip_support_rte_entry_alter`'s route-map `set metric` arm. `rip_rte_entry_is_redistributed`
+  is `rip/rip_v3.pr.c:4279-4292` and tests `metric < RIPC_METRIC_INFINITY`.
+- **Ours:** `sim/modules/rip/src/rip_io.cpp:544` (was `cand.metric = std::min(metric, RIPC_MAX_METRIC)`);
+  the classification it feeds is `sim/modules/rip/src/table.cpp:49`
 - **What differs:** The reference stores whatever the redistribution row said, unbounded;
-  `RIPC_MAX_METRIC` applies only when a route map rewrites the metric. We clamp every
+  `RIPC_MAX_METRIC` applies only when a route map rewrites the metric. We clamped every
   redistributed candidate to 16.
-- **Observable:** With `Metric = 20` the reference holds the prefix at 20 and advertises 20. That
-  also changes its CLASSIFICATION: `rip_rte_entry_is_redistributed` requires `metric < infinity`,
-  so at 20 the entry is not redistributed, a later withdrawal takes the internal-route arm and the
-  prefix is never poisoned. At 16 ours is still redistributed and the withdrawal poisons it.
+- **Observable:** (measured on this machine, Debug/ASan+UBSan build) With `Metric = 20` the prefix is now held at 20 and advertised 20 on
+  both Active interfaces; before the fix both numbers were 16. Tests, in
+  `sim/modules/rip/tests/test_redist.cpp`: "note 18.14.10: a redistribution Metric above infinity
+  is stored and advertised raw" and "note 18.14.10: a metric at or above infinity is not poisoned
+  when the row is withdrawn". With the clamp restored they fail on 9 assertions, every one of them
+  `16 == 20`.
+- **Correction to this entry.** Its last sentence was wrong: "At 16 ours is still redistributed and
+  the withdrawal poisons it". `rte_entry_is_redistributed` (`sim/modules/rip/src/table.cpp:50`)
+  tests `metric < RIPC_METRIC_INFINITY`, and `16 < 16` is false, so the clamped entry was *already*
+  not a redistributed one. Measured: with the clamp restored, the withdrawal test fails only on the
+  metric (`16 == 20`) while `CHECK_FALSE(garbage_collection_started)` and the
+  convergence-event count still pass. The classification and withdrawal arm therefore do **not**
+  separate the two behaviours; the stored and advertised number is the whole observable. The
+  classification claim remains true for a metric strictly between 0 and 16 against one above it.
 
 ### R5 — the redistribution-metric sentinels -2, -3 and -7 are not interpreted
 
 - **Module:** rip
-- **Status:** open, unverified -- low impact
-- **Reference:** `rip/rip_v3.pr.c:3167-3168`, `:3249-3250`, `:3330-3331`, `:3197`; `include/ip_rte_support.h:581-586`
-- **Ours:** `sim/modules/rip/src/rip_io.cpp:506-520`
+- **Status:** closed 2026-12-19, VERIFIED -- both sides read by hand; fixed as spec note 18.14.10,
+  with the regression tests named under "Observable".
+- **Reference:** `rip/rip_v3.pr.c:3167-3168`, `:3249-3250`, `:3330-3331` (the -2/-3 replacement,
+  three identical arms), `:3197`, `:3279`, `:3360` (the -7 rejection in each arm, taken *after* the
+  route map, so a map's `set metric` can still rescue it), `:3011-3016` and `:3064-3071` (the
+  configuration side: only -1 falls back to `Default Metric`, and -7 skips the row unless a route
+  map sets a metric); `include/ip_rte_support.h:579-587`, `IpT_Default_Metric_Code`. None of these
+  sites is inside an `#if 0`: the only preprocessor conditionals in `rip_v3.pr.c` are the
+  `VOSD_NO_FIN`, `__cplusplus` and `OPD_ALLOW_ODB` guards, all far from this function.
+- **What each sentinel means** (read off the enum, not inferred): -7 `IpC_Invalid_Metric`,
+  -6 `IpC_No_Default_Metric`, -5 `IpC_Use_Interface_Info_Metric`, -4 `IpC_Use_Native_Metric`,
+  -3 `IpC_Use_Redist_Protocol_Metric`, -2 `IpC_Use_Igp_Metric`. RIP acts on three of them: -2 and
+  -3 are both replaced by the IP route's first next hop's own metric (`route_metric`, an `int`,
+  `include/ip_cmn_rte_table.h:437`); -7 rejects the candidate. -4, -5 and -6 are produced only by
+  `ip_rte_support_default_metric_interpret` (`ip/ip_rte_support.ex.c:11944-11974`), whose RIP arm
+  answers every one of them with `redist_enable = FALSE`, so they cannot reach a live row. That arm
+  also maps "use IGP"/"use the redistributed protocol" to -3 (**not** -2) for RIP, which is why a
+  -2 in practice can only be hand-configured. `rtesupport`'s `RteMetricCode` already holds the
+  same six values.
+- **Ours:** `sim/modules/rip/src/rip_io.cpp:518-534` (was `if (metric < 0) metric = default_metric`);
+  the three sentinel constants are `sim/modules/rip/include/netlab/rip/constants.hpp:39-41`
 - **What differs:** The reference replaces a stored metric of -2 or -3 with the IP route's OWN
-  metric at redistribution time and rejects -7 outright. Ours treats every negative as "not
-  configured" and falls back to `Default Metric`.
-- **Observable:** A row configured with `Metric = -2` redistributes at the source protocol's
-  metric there and not at all here. The main route into those values is the vendor matrix `rip.md`
-  already records as empty here, so in practice only a hand-configured -2 or -3 reaches it.
+  metric at redistribution time and rejects -7 outright. Ours treated every negative as "not
+  configured" and fell back to `Default Metric`.
+- **Observable:** (measured on this machine, Debug/ASan+UBSan build) With `Default Metric = 5` and a row `Metric` of -2 against a static
+  route IP holds at metric 7, the prefix is now redistributed at 7 (and advertised at 7); before
+  the fix it was 5. The same for -3 against an IP metric of 9: 9, was 5. With `Metric = -7` the row
+  now redistributes nothing; before the fix it installed the prefix at 5. The main route into those
+  values is the vendor matrix `rip.md` records as empty here, so in practice only a hand-configured
+  -2, -3 or -7 reaches it -- it is implemented because the attribute accepts those values. Test:
+  "note 18.14.10: the redistribution-metric sentinels" in
+  `sim/modules/rip/tests/test_redist.cpp`, six sections. With the interpretation reverted it fails
+  on 15 assertions: `5 == 7`, `5 == 9`, `5 == 20`, and the -7/-4/-5/-6 sections finding a route
+  where there must be none.
+
+### R6 — a received metric above infinity is dropped here and clamped to infinity there
+
+- **Module:** rip
+- **Status:** open, VERIFIED on the reference side -- found by the downstream check of R4/R5, and
+  **newly reachable because of them**: before note 18.14.10 nothing in this port could emit a
+  metric above 16, so the two behaviours could not be told apart.
+- **Reference:** `rip/rip_v3.pr.c:5571` clamps `advertised + interface cost` to
+  `RIPC_METRIC_INFINITY` with `MIN` and does no range check at all; `:5590` then refuses to add an
+  unknown prefix whose clamped metric is infinity, and `:5703` starts the deletion process for a
+  prefix it already holds. Nothing on that path discards the entry.
+- **Ours:** `sim/modules/rip/src/formats.cpp:66` drops any entry whose decoded metric exceeds 16
+  as it leaves the wire (spec 6.2, note 18.12n).
+- **What differs:** For a metric above 16 the reference saturates to infinity and acts on it; we
+  discard the entry before the response loop ever sees it.
+- **Observable:** The two agree for an unknown prefix -- neither installs a route. They disagree
+  for a prefix the receiver already holds from the same gateway: the reference reads infinity and
+  starts the deletion process, poisoning and then flushing it, while we ignore the entry and leave
+  the route in place until its own route-invalid timer expires. Reaching it needs a sender that
+  advertises above 16, which in this port means a redistribution row with `Metric > 16` (note
+  18.14.10) or an interface `Cost` that carries a stored metric past 16.
+- **Why it was not fixed with R4/R5:** note 18.12n chose the range check deliberately, on the
+  stated ground that "the two agree for every metric the protocol can carry". That ground is now
+  narrower than when it was written, so the choice should be re-decided rather than quietly
+  reversed -- and the safe direction is already safe: a metric of 300 is never treated as
+  reachable here.
 
 ### E1 — updated summary entries are advertised on the failure paths; the reference throws them away
 

@@ -133,6 +133,7 @@ or validation errors. Spec 18.14 has the list.
 | one convergence event per redistribution withdrawal | 18.14.4 | site 4 of spec 15.3 was counted twice |
 | the global convergence duration is unwritten | 18.14.5 | it was N copies of N per-node windows |
 | `link_recover` reports a status change for a Disabled interface | 18.14.6 | the triggered update was suppressed |
+| the redistribution metric is stored raw and its sentinels interpreted | 18.14.10 | every candidate was clamped to 16, and -2, -3 and -7 were read as "not configured" |
 | the RIPv1 compatibility copy writes `IPC_ADDR_INVALID` | 18.14.7 | it wrote 0.0.0.0, against spec 10.5 |
 | the two recovery sites pass the Triggered Extension flag | 18.14.8 | a restored connected route was never `permanent` |
 
@@ -261,7 +262,10 @@ Two minimal changes, each in its own commit with its own test:
   declared with their defaults and read by nothing — which is exactly what spec 14.2/14.3 say the
   reference does with them.
 * **The vendor/OS default-metric matrix is empty** (as in `rtesupport`), so a redistribution row
-  with neither its own `Metric` nor a `Default Metric` is skipped.
+  with neither its own `Metric` nor a `Default Metric` is skipped. That matrix is the reference's
+  main source of the metric *sentinels*, so in this port only a hand-configured `Metric` of -2,
+  -3 or -7 reaches the interpretation of note 18.14.10 — which is implemented all the same,
+  because the attribute accepts those values and the reference acts on them.
 * **The far-end node test of link recovery is a hook.** Spec 13.4 refuses a link recovery while a
   node at the far end of the link is down. Our process engine has no link objects and no way to
   ask whether another node is enabled, so `RipHooks::peer_up` decides; the default accepts.

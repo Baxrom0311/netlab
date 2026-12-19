@@ -2,6 +2,7 @@
 // (spec 11), redistribution (spec 12) and failure and recovery (spec 13).
 #include <algorithm>
 #include <format>
+#include <limits>
 #include <span>
 #include <vector>
 
@@ -19,6 +20,17 @@ using netaddr::Ipv4Prefix;
 namespace {
 std::int32_t addr_to_int(Ipv4Address a) { return static_cast<std::int32_t>(a.value()); }
 Ipv4Address int_to_addr(std::int64_t v) { return Ipv4Address{static_cast<std::uint32_t>(v)}; }
+
+// An IP next hop's metric as a RIP metric (spec 12.2). The reference's own next-hop metric is an
+// `int` and is assigned straight across; ours is a double, so the conversion is range-checked
+// rather than left to undefined behaviour, and anything that is not a usable metric comes back as
+// the "invalid metric" sentinel, which rejects the candidate.
+int ip_metric_to_rip(double ip_metric) {
+    if (!(ip_metric >= 0.0) || ip_metric > static_cast<double>(std::numeric_limits<int>::max())) {
+        return kRteMetricInvalid;
+    }
+    return static_cast<int>(ip_metric);
+}
 }  // namespace
 
 // ---- the event demultiplexer (spec 4.11) -------------------------------------------------------
@@ -499,17 +511,37 @@ void RipV3::extroute_enter() {
             }
         }
         if (row != nullptr) {
+            // The metric the redistribution matrix holds for (RIP, source protocol). Only the
+            // row's own "not configured" (-1) falls back to `Default Metric`: the other negative
+            // values are the sentinels of spec 12.1 and are interpreted below, not treated as
+            // "unset" (note 18.14.10).
             int metric = row->metric;
-            if (metric < 0) metric = p.redist.default_metric;
-            // Still not configured: the reference asks IP's support package for a vendor default,
-            // whose matrix is empty in our port (sim/docs/rtesupport.md), so the row is skipped.
+            // If `Default Metric` is not configured either, the metric stays -1: the reference
+            // asks IP's support package for a vendor default, whose matrix is empty in our port
+            // (sim/docs/rtesupport.md), so the row is skipped by the `metric >= 0` test below.
+            if (metric == RIPC_REDIST_METRIC_NOT_CONFIGURED) metric = p.redist.default_metric;
+
+            // Spec 12.2: "use the IGP metric" and "use the redistributed protocol's metric" are
+            // replaced by the IP route's own metric, taken from its first next hop. The
+            // replacement happens before the metric is stored, so it is the IP metric that the
+            // entry carries, unbounded (note 18.14.10).
+            if (metric == kRteMetricUseIgp || metric == kRteMetricUseRedistProto) {
+                metric = ip_route.hops.empty() ? kRteMetricInvalid : ip_metric_to_rip(ip_route.hops.front().metric);
+            }
+            // "Invalid metric" (-7) rejects the candidate outright, as do the three codes the
+            // configuration side only ever produces together with "redistribution disabled"
+            // (-4, -5, -6): none of them can name a metric, so the row redistributes nothing.
             if (metric >= 0) {
                 RteEntry cand;
                 cand.intf_rcvd = -1;  // so split horizon can never suppress a redistributed route
                 cand.dest_net_addr = dest;
                 cand.dest_net_smask = mask;
                 cand.next_addr = ipc_addr_invalid();
-                cand.metric = std::min(metric, RIPC_MAX_METRIC);
+                // No clamp: `RIPC_MAX_METRIC` belongs to a route-map `set metric` and to nothing
+                // else, so a configured metric above infinity is stored and advertised raw
+                // (note 18.14.10). It also stops the entry being a *redistributed* one (spec 8.5
+                // tests `metric < 16`), which is what the reference's classification does too.
+                cand.metric = metric;
                 cand.route_tag = RIPC_VAL_TAG;
                 best = cand;
             }
