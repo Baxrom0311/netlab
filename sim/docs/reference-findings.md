@@ -1847,13 +1847,31 @@ should not spend it again.
 ### N9 — four more OPNET distributions are missing, and `scripted` is not random at all
 
 - **Module:** rng
-- **Status:** open, unverified
+- **Status:** open, VERIFIED -- the whole census was re-counted from the reference on 2026-12-20.
+  **The count in this entry was wrong and is corrected below**; the substance stands.
 - **Reference:** `base/dist_source.pr.m:9`; `oms_dist_support.ex.c:420-484`, `:663-681`, `:588-598`, `:1172-1187`, `:1190-1245`
-- **Ours:** `sim/modules/rng/src/pdf_spec.cpp:39-43`; `sim/docs/cli.md:239-240`
-- **What differs:** The census is eleven missing, not the seven `cli.md` names.
-  `scripted(filename)` reads a csv or gdf into a table and plays it back cyclically -- `outcome =
-  file[idx]; idx = (idx+1) % n` -- consuming NO draw from the generator. `oms_pareto` and
-  `smoothed pareto` are also registered.
+- **Ours:** `sim/modules/rng/src/pdf_spec.cpp:39-43`; `sim/docs/cli.md:239-250`
+- **What differs:** `scripted(filename)` reads a csv or gdf into a table and plays it back
+  cyclically -- `outcome = file[idx]; idx = (idx+1) % n` (`:663-681`) -- consuming NO draw from the
+  generator. `oms_pareto` and `smoothed pareto` are also registered by name in `oms_dist_load`
+  (`:588-598`).
+- **The census, corrected 2026-12-20.** The entry said "eleven missing, not the seven `cli.md`
+  names". Both numbers were describing different tables and neither was eleven. Counted from
+  `strings base/dist_source.pr.m`, the attribute enumerates **23** names: bernoulli, binomial,
+  chi_square, constant, erlang, exponential, extreme, fast_normal, gamma, geometric, laplace,
+  logistic, lognormal, normal, pareto, poisson, power function, rayleigh, scripted, triangular,
+  uniform, uniform_int, weibull. `netlab::rng`'s own table (`pdf_spec.cpp:39-43`) has 15 plus
+  `discrete`, so **8** of those 23 are missing from it -- chi_square, extreme, fast_normal,
+  laplace, logistic, power function, rayleigh, scripted -- and with the two custom names that is
+  **10**, not 11. `cli.md`'s "seven" is right for a different table: the KP `op_dist_load` does
+  accept `fast_normal`, aliasing it to `normal`, so only 7 of the 23 are unreachable through the
+  KP. There is no eleventh name: `oms_dist_smoothed_pareto_first_outcome` (`:1190-1245`) is
+  defined but registered under no name, so it is unreachable in the reference too.
+- **One more thing worth knowing.** `oms_dist_load`'s built-in list is not hard-coded: it comes
+  from `prg_tfile_name_list_get (PrgC_Tfile_Type_Pdf_Sim)` (`:521-523`), i.e. the PDF files present
+  in the installation. `std/` contains no `.pdf` file at all, so the 23-name attribute enumeration
+  is the authority for what the shipped set is, and a census taken from the C alone would miss
+  that the set is installation-dependent.
 - **Observable:** A scenario whose attribute is `scripted(sizes.csv)` cannot be loaded here at
   all; there it replays the file in order and perturbs no other draw. The two pareto variants are
   reachable only by name and no model uses them.
