@@ -1816,16 +1816,33 @@ should not spend it again.
 ### N8 — the reference's own Erlang moment helpers contradict its own argument names
 
 - **Module:** rng
-- **Status:** open, PLAUSIBLE
+- **Status:** open, VERIFIED -- both helpers and the attribute string were read on 2026-12-20 and
+  the contradiction is exactly as described. It still cannot be SETTLED from `std/`; what is left
+  is stated below.
 - **Reference:** `base/dist_source.pr.m:9` says `erlang (scale, shape)`; `oms_dist_support.ex.c:919-922` and `:989-995` only hold if arg0 is the shape and arg1 the MEAN
 - **Ours:** `sim/modules/process/src/kp.cpp:1662-1664`
 - **What differs:** Two readings of the same pair live in the reference. We follow the attribute
   names: `erlang(0.5, 4)` is shape 4, scale 0.5, mean 2. Under `oms_dist_mean_compute` the same
   string is shape 0.5, mean 4. `weibull`'s helpers DO match its attribute names and match ours, so
   this looks like a genuine reference defect rather than a misread convention.
+- **The arithmetic, checked 2026-12-20.** `oms_dist_mean_compute` returns `arg1` for erlang
+  (`:919-922`) and `oms_dist_variance_compute` returns `arg1 * arg1 / arg0` (`:989-995`). For
+  Erlang with shape k and scale theta the moments are k*theta and k*theta^2, and
+  `(k*theta)^2 / k == k*theta^2` holds **only** when arg0 = k and arg1 = k*theta, i.e. arg0 is the
+  shape and arg1 the mean -- the opposite of the attribute string on both arguments. The same two
+  helpers' weibull branches use arg0 as the shape and arg1 as the scale
+  (`mean = (arg1/arg0) * Gamma(1/arg0)`, which is `scale * Gamma(1 + 1/shape)`), matching
+  `weibull (shape, scale)`. So the inconsistency is erlang's alone.
 - **Observable:** A factor of k or 1/k on every Erlang draw, depending on which reading the
-  kernel's pdf implements. No model in `std/` calls the helper for erlang, so the contradiction is
-  latent there and cannot be settled from `std/`.
+  kernel's pdf implements.
+- **How latent it is, measured 2026-12-20.** `oms_dist_mean_compute` has exactly **one** caller in
+  the whole standard model library -- `servers/server_calibrate.pr.c:474`, on that model's
+  `access_dist` -- and `oms_dist_variance_compute` has **none** outside its own header
+  declaration. No model code in `std/` names `"erlang"` at all: the only two occurrences of the
+  string are these two helper branches. The contradiction is therefore unreachable in the shipped
+  models except through that one calibrate path, and which reading the kernel's pdf implements
+  cannot be read from `std/`. What WOULD settle it: drawing a known-seed `erlang` stream from the
+  installed reference and comparing its mean against k*theta under both readings.
 
 ### N9 — four more OPNET distributions are missing, and `scripted` is not random at all
 
