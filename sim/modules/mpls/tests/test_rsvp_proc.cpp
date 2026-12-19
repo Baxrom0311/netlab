@@ -935,3 +935,83 @@ TEST_CASE("the state counters are sampled on arrivals, not only at the refresh t
     // No refresh tick has happened yet, so every sample above came from an arrival.
     CHECK(c.sc.rsvp_of("B")->refresh_timer() == 30.0);
 }
+
+// Finding M27, the priority half. The configured routes are held in priority order, which is what
+// makes the index walk in both protocols' `get_valid_route` a priority walk -- neither of them
+// looks at `priority` at all. Ours left the rows in configuration order and computed the
+// highest-priority one only to discard the answer with `(void)best;`, so a route list written out
+// of priority order was tried in configuration order.
+TEST_CASE("configured routes are tried in priority order, not configuration order", "[rsvp][m27]") {
+    Scenario sc;
+    sc.add_router("A");
+    sc.add_router("B");
+    sc.add_router("C");
+    sc.connect("A", 1, "B", 0);
+    sc.connect("B", 1, "C", 0);
+
+    PathObject lsp;
+    lsp.lsp_name = "L1";
+    lsp.attrs.lsp_name = "L1";
+    lsp.attrs.lsp_type = MplsC_Lsp_Type_Dyn_Elsp;
+    lsp.attrs.start_time = 10.0;
+    lsp.attrs.end_time = -1.0;
+    lsp.attrs.retry_timer = 45.0;
+    lsp.attrs.max_attempts = 1;
+    lsp.attrs.dest_address = Scenario::addr_of("C", 0);
+    lsp.attrs.source_address = Scenario::addr_of("A", 1);
+    lsp.hops.resize(3);
+    lsp.hops[0].node_name = "A";
+    lsp.hops[1].node_name = "B";
+    lsp.hops[2].node_name = "C";
+
+    // Written out of priority order on purpose: the LOWER priority number is the better route,
+    // and here it is the second row.
+    RouteInfo bad;  // names C directly, which is not a neighbour of A
+    bad.route_name = "bad";
+    bad.priority = 5;
+    bad.path_details.resize(2);
+    bad.path_details[0].node_name = "A";
+    bad.path_details[0].hop_ip_address = Scenario::addr_of("A", 1);
+    bad.path_details[1].node_name = "C";
+    bad.path_details[1].hop_ip_address = Scenario::addr_of("C", 0);
+    RouteInfo good;
+    good.route_name = "good";
+    good.priority = 1;
+    good.path_details.resize(3);
+    good.path_details[0].node_name = "A";
+    good.path_details[0].hop_ip_address = Scenario::addr_of("A", 1);
+    good.path_details[1].node_name = "B";
+    good.path_details[1].hop_ip_address = Scenario::addr_of("B", 0);
+    good.path_details[2].node_name = "C";
+    good.path_details[2].hop_ip_address = Scenario::addr_of("C", 0);
+    lsp.routes = {bad, good};
+    sc.add_lsp(lsp);
+    sc.configure([](Router& rt) {
+        rt.setup.lsp_signaling_protocol = MPLSC_LSP_SIGNALING_PROTOCOL_RSVP;
+        rt.setup.rsvp_jitter = false;
+    });
+    sc.publish();
+
+    // The list itself is in priority order the moment it is added, before anything runs.
+    const PathObject* stored = sc.paths().by_name("L1");
+    REQUIRE(stored != nullptr);
+    REQUIRE(stored->routes.size() == 2);
+    CHECK(stored->routes[0].route_name == "good");
+    CHECK(stored->routes[0].priority == 1);
+    CHECK(stored->routes[1].route_name == "bad");
+
+    // Stops before the first refresh tick at t = 30, so the Path count is the setup's alone.
+    REQUIRE(sc.run(sec(25)).has_value());
+    Rsvp* a = sc.rsvp_of("A");
+    REQUIRE(a != nullptr);
+    // So the FIRST attempt takes the priority-1 route, whose next hop is a neighbour, and the
+    // Path goes out. On the configuration-order walk the first attempt took the priority-5 route,
+    // whose only hop is not reachable, and no Path was ever sent.
+    CHECK(a->setup_attempts() == 1);
+    CHECK(a->path_sent() == 1);
+    REQUIRE(a->path_states().size() == 1);
+    const auto& ero = a->path_states().front().explicit_route.hops;
+    REQUIRE(ero.size() == 2);
+    CHECK(ero[0].node_name == "B");
+    CHECK(ero[1].node_name == "C");
+}

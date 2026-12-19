@@ -319,14 +319,13 @@ bool Rsvp::path_state_build(PathState& ps, const PathObject& lsp) {
     // this node's own hops dropped. A strict hop is taken as given and never run through CSPF.
     const std::vector<StaticHopInfo>* hops = nullptr;
     if (!lsp.routes.empty()) {
-        std::size_t best = 0;
-        for (std::size_t i = 1; i < lsp.routes.size(); ++i) {
-            if (lsp.routes[i].priority < lsp.routes[best].priority) best = i;
-        }
+        // `PathList::add` holds the routes in priority order, so the index IS the priority walk
+        // and no scan for the best priority is needed -- which is what the reference's two
+        // `get_valid_route` functions rely on (finding M27). The scan that used to stand here
+        // computed the highest-priority route and discarded it with `(void)best;`.
         const std::size_t configured_rte = nd_ != nullptr ? nd_->lsp_next_rte(lsp.objid, lsp.attrs.next_attempt_rte)
                                                           : lsp.attrs.next_attempt_rte;
         const std::size_t pick = std::min(configured_rte, lsp.routes.size() - 1);
-        (void)best;
         hops = &lsp.routes[pick].path_details;
     } else {
         hops = &lsp.hops;
