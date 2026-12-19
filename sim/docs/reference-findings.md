@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 144
+    open findings: 143
 
 ## Settled by a reading, and NOT a finding
 
@@ -3106,9 +3106,11 @@ should not spend it again.
 ### P9 — Remote Login and Video draw their interarrival after the sizes; the reference draws it first
 
 - **Module:** apps
-- **Status:** open, VERIFIED
-- **Reference:** `gna_rlogin_mgr.pr.c:480-482`; `gna_video_calling_mgr.pr.c:1252` then `:1260`
-- **Ours:** `sim/modules/apps/src/std_apps.cpp:618-619`, `:638`; `src/media.cpp:641`, `:658`
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `gna_rlogin_mgr.pr.c:480-482` (inter-command time, then terminal size, then host
+  size, three consecutive statements in the one send executive); `gna_video_calling_mgr.pr.c:1252`
+  then `:1260`. Both citations re-read and correct.
+- **Ours:** `sim/modules/apps/src/std_apps.cpp:634-644`, `:680`; `src/media.cpp:640-644`, `:661`
 - **What differs:** The order in which the distributions are sampled inside the same process is
   reversed. FTP and Database draw in the same order we do, so this is specific to these two
   models.
@@ -3116,6 +3118,23 @@ should not spend it again.
   its interarrival and the other way round, so no individual sample matches even when the
   distributions do. Statistically neutral; it matters only for sample-by-sample correspondence,
   and our RNG is per-process by design (see N6).
+- **Fixed.** `TransactionMgr::transaction_enter` draws the inter-command time into `early_gap`
+  before the two sizes, for `Kind::RemoteLogin` only -- the Database arm keeps drawing after its
+  sizes, which is what `gna_database_mgr.pr.c` does. `VideoMgr::send_enter` draws the frame
+  interarrival into `drawn_next` before the frame size. Neither draws twice: the later use reads
+  the value drawn earlier, so the number of outcomes consumed per iteration is unchanged and only
+  their assignment moves.
+- **Measured.** Debug build, ASan+UBSan, GCC 15, seed 1.
+  `[p9]` in `tests/test_std_apps.cpp` -- Remote Login with inter-command `uniform (1, 3)`,
+  terminal `uniform (100, 200)`, host `uniform (1000, 2000)`. With the fix the first two commands
+  are 171 and 122 bytes and the second leaves at t = 102.751950815965003. With the production
+  change alone reverted: 188 bytes, 194 bytes and t = 102.591716519508992.
+  `[p9]` in `tests/test_media.cpp` -- video with interarrival `uniform (0.05, 0.15)` and frame
+  size `uniform (1000, 2000)`. With the fix the first two frames are 1708 and 1931 bytes at
+  t = 100.139597540797993 and t = 100.269183366772992; reverted, 1876 and 1796 bytes at
+  t = 100.122727259962005 and t = 100.265783048904993.
+- **No existing test asserted the defect**, and none could have: every shipped Remote Login and
+  Video test configures constant distributions, under which the two orders are indistinguishable.
 
 ### P10 — the Packet Loss Robustness Factor 25.1 is attached to the wrong encoder scheme
 

@@ -638,6 +638,9 @@ void VideoMgr::send_enter() {
     const NamAppl& a = *appl_;
     if (closing_) return;  // see VoiceMgr::send_enter
     const SimTime now = kp::op_sim_time().value_or(SimTime{});
+    // `gna_video_calling_mgr.pr.c:1252` samples the frame interarrival time and only then, at
+    // `:1260`, the frame size. Finding P9.
+    const double drawn_next = interarrival_.present() ? interarrival_.positive().value_or(-1) : -1;
     const double bytes = std::ceil(frame_size_.present() ? frame_size_.nonnegative().value_or(0) : 0);
     GnaRequest r;
     r.type = AppType::Video;
@@ -655,7 +658,7 @@ void VideoMgr::send_enter() {
     (void)kp::op_pk_destroy(*pk);
     if (segments)
         for (auto& seg : *segments) (void)tpal::session_send(std::move(seg.pk), a.node->tpal_out_stream, *ici_);
-    double next = interarrival_.present() ? interarrival_.positive().value_or(-1) : -1;
+    double next = drawn_next;
     if (next <= 0) return;
     if (background_ > 0) {
         if (background_ >= 100) return;

@@ -311,3 +311,28 @@ TEST_CASE("the offered load of a silence-suppressed G.711 call is the duty cycle
     CHECK_THAT(rate, WithinRel(37.0 / 1.01, 0.01));
     CHECK_THAT(rate * 80 * 8, WithinRel(37.0 * 640.0 / 1.01, 0.01));
 }
+
+TEST_CASE("video conferencing draws the frame interarrival before the frame size", "[media][video][p9]") {
+    // Finding P9. `gna_video_calling_mgr.pr.c` samples the outgoing frame interarrival time at
+    // `:1252` and only then the frame size at `:1260`. We sampled the size first, so for a given
+    // seed each draw landed on the wrong quantity. Two distinct distributions over the manager's
+    // own stream make the swap visible in the frame schedule and in the frame lengths.
+    AppDefinition app = video_app("vconf", "uniform (0.05, 0.15)", "uniform (1000, 2000)");
+    AppScenario sc(media_options(app, 1.0));
+    sc.run(300);
+    CHECK(sc.net().errors().empty());
+    const auto t = sc.times(sc.client.app, "Video Calling Party.Traffic Sent (bytes/sec)", 0);
+    const auto v = sc.values(sc.client.app, "Video Calling Party.Traffic Sent (bytes/sec)", 0);
+    std::vector<double> ft, fv;
+    for (std::size_t i = 0; i < v.size(); ++i)
+        if (v[i] > 0) {
+            ft.push_back(t[i]);
+            fv.push_back(v[i]);
+        }
+    // ft[0]/fv[0] is the 8-byte SETUP packet (see acceptance test 29); the frames follow.
+    REQUIRE(ft.size() >= 4);
+    CHECK_THAT(fv[1], WithinAbs(1708.0, 1e-9));
+    CHECK_THAT(ft[2], WithinAbs(100.139597540797993, 1e-9));
+    CHECK_THAT(fv[2], WithinAbs(1931.0, 1e-9));
+    CHECK_THAT(ft[3], WithinAbs(100.269183366772992, 1e-9));
+}

@@ -510,3 +510,36 @@ TEST_CASE("two applications on the same port share one standing passive session"
         CHECK(r.port == kPortHttp);
     }
 }
+
+TEST_CASE("Remote login draws the inter-command time before the two sizes", "[apps][rlogin][p9]") {
+    // Finding P9. `gna_rlogin_mgr.pr.c:480-482` samples, in this order, the inter-command time,
+    // the terminal (command) size and the host (response) size. We sampled the two sizes first
+    // and the gap last, so for a given seed each draw landed on the wrong quantity. Three
+    // distinct distributions over one per-process stream make the swap visible: the gap's
+    // outcome shows in the schedule, the sizes' in the packet lengths.
+    AppDefinition d;
+    d.name = "telnet";
+    d.kind = AppKind::RemoteLogin;
+    d.symbolic_server = default_symbolic_server(AppKind::RemoteLogin);
+    d.rlogin.inter_command = "uniform (1, 3)";
+    d.rlogin.terminal_traffic = "uniform (100, 200)";
+    d.rlogin.host_traffic = "uniform (1000, 2000)";
+    AppScenario sc(options({d}, {profile_for("telnet", 25)}, {"P"}));
+    sc.run(200);
+    CHECK(sc.net().errors().empty());
+    const auto t = sc.times(sc.client.app, "Client Remote Login.Traffic Sent (bytes/sec)", 0);
+    const auto v = sc.values(sc.client.app, "Client Remote Login.Traffic Sent (bytes/sec)", 0);
+    std::vector<double> cmd_times, cmd_sizes;
+    for (std::size_t i = 0; i < v.size(); ++i)
+        if (v[i] > 0) {
+            cmd_times.push_back(t[i]);
+            cmd_sizes.push_back(v[i]);
+        }
+    REQUIRE(cmd_times.size() >= 3);
+    // The first command leaves at the application's start time either way; what the order
+    // decides is which outcome became its size and which became the gap to the next command.
+    CHECK_THAT(cmd_times[0], WithinAbs(100.0, 1e-9));
+    CHECK_THAT(cmd_sizes[0], WithinAbs(171.0, 1e-9));
+    CHECK_THAT(cmd_times[1], WithinAbs(102.751950815965003, 1e-9));
+    CHECK_THAT(cmd_sizes[1], WithinAbs(122.0, 1e-9));
+}
