@@ -337,3 +337,75 @@ TEST_CASE("a connection that terminates on the switch hands the cell up instead 
     CHECK(h->vci == 32);
     CHECK(h->input_port == p0);
 }
+
+// Finding A8. The reference guards its entire UPC block with "this cell is being forwarded"
+// (`ams_atm_trans_v3.pr.c:1087-1089`), so a connection that ends at this node is never assessed
+// against a traffic contract, however badly its source misbehaves. We policed it.
+//
+// The contract and the source below are exactly the ones the forwarding CBR case above uses --
+// PCR 1000 cells/s, CDVT 1 ms, twelve cells offered at 2000 cells/s - so the two cases differ in
+// one thing only: whether the entry has an output port.
+TEST_CASE("a cell whose connection terminates at this node is not policed") {
+    SwFix f;
+    AtmSwitch sw;
+    const PortId p0 = sw.add_port(SwFix::port("P0"));
+    ConnEntry e = vc_entry(1, p0, 2, 100, kNoPort, 0, 0, ServiceCategory::Cbr);
+    e.out_port = kNoPort;
+    e.contract.pcr = 1000.0;
+    e.contract.pcr0 = 1000.0;
+    e.contract.cdvt = 0.001;
+    REQUIRE(e.terminates());
+    REQUIRE(sw.add_connection(e, SimTime{}));
+    // The policer exists and is armed: the CBR scheme with a discard action is what the forwarding
+    // case drops five cells with. Nothing about this connection disables it -- the guard is the
+    // absence of an output port, not an absence of a contract.
+    CHECK(e.policy.scheme == UpcScheme::Cbr);
+
+    std::string fate;
+    for (int i = 1; i <= 12; ++i) {
+        auto r = sw.arrive(p0, f.cell(2, 100), SimTime::from_us(500 * i));
+        fate += r.action == CellAction::DeliveredUp ? 'U' : (r.action == CellAction::DroppedUpc ? 'D' : '?');
+    }
+    // Every one of the twelve goes up. With the guard removed this reads "UUDUDUDUDUDU": the
+    // six odd-numbered arrivals after the first conform and the five even ones do not.
+    CHECK(fate == "UUUUUUUUUUUU");
+    CHECK(sw.counters(p0).upc_discards == 0);
+    CHECK(sw.counters(p0).upc_tags == 0);
+    CHECK(sw.counters(p0).cells_dropped == 0);
+    CHECK(sw.counters(p0).cells_rcvd == 12);
+    // ... and none of it is charged to CBR as loss. Unpoliced means the ratio is 0/12, not 5/12.
+    CHECK(sw.clr().offered_count(ServiceCategory::Cbr) == 12);
+    CHECK(sw.clr().discarded_count(ServiceCategory::Cbr) == 0);
+    CHECK(sw.clr().ratio(ServiceCategory::Cbr) == 0.0);
+    // The connection delivered all twelve upward; nothing was counted against it.
+    REQUIRE(sw.conn_counters().size() == 1);
+    CHECK(sw.conn_counters()[0].cells_in == 12);
+    CHECK(sw.conn_counters()[0].cells_out == 12);
+    CHECK(sw.conn_counters()[0].cells_dropped == 0);
+    CHECK(sw.conn_counters()[0].cells_tagged == 0);
+}
+
+// The same twelve cells on the same contract, with an output port added and nothing else changed,
+// are policed - so the guard above is doing the discriminating and not some side effect of the
+// fixture. This is the forwarding half of the A8 pair.
+TEST_CASE("the same contract on a forwarding connection still polices, so A8's guard is the port") {
+    SwFix f;
+    AtmSwitch sw;
+    const PortId p0 = sw.add_port(SwFix::port("P0"));
+    const PortId p1 = sw.add_port(SwFix::port("P1"));
+    ConnEntry e = vc_entry(1, p0, 2, 100, p1, 7, 200, ServiceCategory::Cbr);
+    e.contract.pcr = 1000.0;
+    e.contract.pcr0 = 1000.0;
+    e.contract.cdvt = 0.001;
+    REQUIRE_FALSE(e.terminates());
+    REQUIRE(sw.add_connection(e, SimTime{}));
+
+    std::string fate;
+    for (int i = 1; i <= 12; ++i) {
+        auto r = sw.arrive(p0, f.cell(2, 100), SimTime::from_us(500 * i));
+        fate += r.action == CellAction::Queued ? 'A' : (r.action == CellAction::DroppedUpc ? 'D' : '?');
+    }
+    CHECK(fate == "AADADADADADA");
+    CHECK(sw.counters(p0).upc_discards == 5);
+    CHECK(sw.clr().discarded_count(ServiceCategory::Cbr) == 5);
+}
