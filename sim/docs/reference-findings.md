@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 151
+    open findings: 150
 
 ## Settled by a reading, and NOT a finding
 
@@ -138,13 +138,31 @@ should not spend it again.
 ### O4 — the retransmission purge on LSA install is router-wide, not area-scoped
 
 - **Module:** ospf
-- **Status:** open, unverified
-- **Reference:** `ospf_lsa_v2.ex.c:1095-1130`, `ospf_area_v2.ex.c:578`
+- **Status:** closed 2026-12-19, VERIFIED
+- **Reference:** `ospf_lsa_v2.ex.c:1095-1130` (the area/AS-external split),
+  `ospf_lsa_v2.ex.c:1055-1093` (`ospf_lsa_area_nbr_rxmt_list_purge`, which walks
+  `area_ptr->interface_list_ptr`), `ospf_lsa_v2.ex.c:995-1039` (`ospf_lsa_list_purge`, matching the
+  identity triple and removing any instance the given one is newer than or equal to),
+  `ospf_area_v2.ex.c:570-579` (the guarded call, keyed on `inst_lsa_ptr`)
 - **Ours:** `sim/modules/ospf/src/lsadb.cpp:65`, `:100`
 - **What differs:** The reference purges within the area and keys on the instance that was
   removed, only when one was. Ours purges every area.
 - **Observable:** An ABR holds one instance of a type-3 LSA per area under the same identity
   triple, so installing one cancels another area's pending retransmissions.
+- **Fixed.** `lsa_neighbor_rxmt_list_purge` now takes the area rather than the router, walks that
+  area's interfaces, and reaches the other areas only for an AS-external LSA -- the reference's own
+  reason is in its comment, "AS external LSAs are shared by all areas". `lsa_install` captures the
+  instance it replaces and calls the purge only when there was one, with that instance, which is
+  what `ospf_area_v2.ex.c:570-579` does inside `if (inst_lsa_ptr != OPC_NIL)`.
+- **Measured.** An ABR with areas 0.0.0.0 and 0.0.0.1, one type-3 summary for 172.16.0.0
+  originated into both -- one identity triple, two instances -- and each area's neighbour waiting
+  to retransmit its own area's copy. A newer instance installed into area 0 leaves area 0.0.0.1's
+  pending retransmission alone; with the production change reverted that list is emptied, `0 == 1`.
+  Pinned by `tests/test_lsadb.cpp` "O4 installing a summary in one area leaves another area's
+  retransmissions alone".
+- **Nothing in the suite saw this before.** `netlab_ospf_tests` stood at 2033 assertions in 155
+  cases both before and after the production change, so the whole fix was invisible until that test
+  existed; it is 2037 in 156 with it.
 
 ### O5 — the transit-network next hop comes from the neighbour table, not the LSDB
 

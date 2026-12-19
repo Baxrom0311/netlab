@@ -398,7 +398,7 @@ void lsa_flush(OspfArea& area, const LsaRef& lsa);
 // network-summary lists of every area -- exactly those three lists (spec 8.14).
 void lsa_max_age_purge(OspfRouter& router);
 // Purges equal-or-older copies of `lsa` from every neighbour's retransmission list.
-void lsa_neighbor_rxmt_list_purge(OspfRouter& router, const Lsa& lsa);
+void lsa_neighbor_rxmt_list_purge(OspfArea& area, const Lsa& lsa);
 // Schedules the SPF calculation (spec 9.6).
 void lsa_spf_calc_schedule(OspfRouter& router);
 

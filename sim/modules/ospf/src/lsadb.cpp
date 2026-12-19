@@ -62,8 +62,14 @@ LsaRef lsa_lookup(const OspfRouter& router, const OspfArea* area, LsaType type, 
     return lsa_lookup(const_cast<OspfArea&>(*area), type, link_state_id, adv_router);
 }
 
-void lsa_neighbor_rxmt_list_purge(OspfRouter& router, const Lsa& lsa) {
-    for (const auto& intf : router.interfaces) {
+namespace {
+
+// `ospf_lsa_area_nbr_rxmt_list_purge` (`ospf_lsa_v2.ex.c:1055-1093`): the neighbours of ONE area's
+// interfaces, matched on the identity triple, removing any instance the given one is newer than or
+// equal to (`ospf_lsa_list_purge:1026-1039`).
+void rxmt_list_purge_in_area(OspfArea& area, const Lsa& lsa) {
+    for (OspfInterface* intf : area.interfaces) {
+        if (intf == nullptr) continue;
         for (const auto& nbr : intf->neighbors) {
             for (std::size_t i = nbr->ls_transmit_list.size(); i > 0; --i) {
                 const LsaRef& e = nbr->ls_transmit_list[i - 1];
@@ -78,6 +84,22 @@ void lsa_neighbor_rxmt_list_purge(OspfRouter& router, const Lsa& lsa) {
     }
 }
 
+}  // namespace
+
+void lsa_neighbor_rxmt_list_purge(OspfArea& area, const Lsa& lsa) {
+    // `ospf_lsa_neighbor_rxmt_list_purge` (`ospf_lsa_v2.ex.c:1095-1130`) purges the area it is
+    // given, and reaches the router's OTHER areas only for an AS-external LSA, because -- its own
+    // comment -- "AS external LSAs are shared by all areas". Every other type is per-area, and an
+    // ABR holds one instance of a type-3 summary per area under ONE identity triple, so purging
+    // router-wide cancels another area's pending retransmissions of a different LSA. Finding O4.
+    rxmt_list_purge_in_area(area, lsa);
+    if (lsa.header.type != LsaType::AsExternalLinks) return;
+    OspfRouter* router = area.router;
+    if (router == nullptr) return;
+    for (const auto& other : router->areas)
+        if (other && other.get() != &area) rxmt_list_purge_in_area(*other, lsa);
+}
+
 void lsa_install(OspfArea& area, LsaRef lsa) {
     if (!lsa) return;
     OspfRouter& router = *area.router;
@@ -87,8 +109,10 @@ void lsa_install(OspfArea& area, LsaRef lsa) {
     lsa->timestamp = op_sim_time().value_or(SimTime{});
     if (lsa->header.type == LsaType::AsExternalLinks) lsa->external.area_id = area.area_id;
     bool replaced = false;
+    LsaRef old_instance;
     for (LsaRef& e : *list) {
         if (e && e->header.same_lsa(lsa->header)) {
+            old_instance = e;
             e = lsa;
             replaced = true;
             break;
@@ -97,7 +121,12 @@ void lsa_install(OspfArea& area, LsaRef lsa) {
     if (!replaced) list->push_back(lsa);
     ++router.lsas_installed;
     if (area.area_index < kMaxAreaStat) write_rate(md.stats.lsa_installation[area.area_index], 1.0);
-    lsa_neighbor_rxmt_list_purge(router, *lsa);
+    // `ospf_area_v2.ex.c:570-579` purges only when an old instance was actually found, and keys on
+    // THAT instance -- `ospf_lsa_neighbor_rxmt_list_purge (area_ptr, inst_lsa_ptr)` -- not on the
+    // one being installed. A first installation has nothing of its identity queued anywhere, so
+    // the unconditional call was work with no object; keying on the replaced instance also leaves
+    // a queued copy that is newer than it, which the new LSA's own flood will carry. Finding O4.
+    if (old_instance) lsa_neighbor_rxmt_list_purge(area, *old_instance);
     // Spec 8.17: only a router-LSA or a network-LSA changes the shortest-path tree, and only
     // those two arms of the installation dirty the routing table and re-arm the SPF timer. The
     // reference model answers a summary or AS-external installation with a single-LSA
