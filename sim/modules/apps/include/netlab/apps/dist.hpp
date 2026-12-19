@@ -21,16 +21,19 @@ enum class DistSymbol : std::uint8_t {
     Never,                 // "Never"
 };
 
-// A distribution attribute: its text, the parsed distribution (when there is one) and a scaling
-// factor that multiplies every outcome (`oms_dist_scaled_load_from_string (str, 1/factor)`).
+// A distribution attribute: its text, the parsed distribution (when there is one) and the traffic
+// scaling factor it was loaded with (`oms_dist_scaled_load_from_string (str, 1/factor)`). The
+// factor multiplies the distribution's FIRST ARGUMENT, not its outcome -- finding N5; see
+// `op_dist_scaled_load_from_string` for the forms where that is not the same thing.
 class DistAttr {
 public:
     DistAttr() = default;
-    // Parses `text`. Unparsable text yields an absent distribution and sets `error`.
-    static DistAttr load(std::string_view text, double outcome_scale = 1.0);
+    // Parses `text`, scaling it by `scaling_factor` as `oms_dist_scaled_load_from_string` does.
+    // Unparsable text yields an absent distribution and sets `error`.
+    static DistAttr load(std::string_view text, double scaling_factor = 1.0);
     // A distribution built numerically, with no string round trip: `op_dist_load (name, a, b)`.
     // `normal (mean, variance)` is OPNET's argument order, as the string grammar uses it.
-    static DistAttr make(std::string_view name, double a, double b = 0, double outcome_scale = 1.0);
+    static DistAttr make(std::string_view name, double a, double b = 0, double scaling_factor = 1.0);
     static DistAttr make_normal(double mean, double variance) { return make("normal", mean, variance); }
 
     bool present() const { return dist_.has_value(); }
@@ -41,7 +44,7 @@ public:
     double scale() const { return scale_; }
     const std::optional<rng::Distribution>& distribution() const { return dist_; }
 
-    // One outcome, scaled. Requires a process context (it draws from the process RNG stream).
+    // One outcome. Requires a process context (it draws from the process RNG stream).
     process::KpResult<double> outcome() const;
     // Redraws until the outcome is > 0 resp. >= 0, at most `loop_limit()` times (the simulation
     // attribute `Distribution Outcome Loop Limit`, default 1024). On exhaustion the run is ended
@@ -51,7 +54,7 @@ public:
     process::KpResult<double> positive() const;
     process::KpResult<double> nonnegative() const;
 
-    // Analytic mean of the scaled distribution (for tests and sanity checks).
+    // Analytic mean of the loaded (already scaled) distribution, for tests and sanity checks.
     double mean() const;
 
 private:

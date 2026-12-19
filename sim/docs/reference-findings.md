@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 144
+    open findings: 143
 
 ## Settled by a reading, and NOT a finding
 
@@ -1722,23 +1722,6 @@ should not spend it again.
 - **Observable:** No practical difference in the variate, but a long run's stream position cannot
   be aligned with the reference's by counting draws. Our fixed count is the determinism property
   `rng.md` deliberately chose.
-
-### N5 — traffic scaling multiplies the outcome here and the first argument in the reference
-
-- **Module:** rng
-- **Status:** open, unverified
-- **Reference:** `oms_dist_support.ex.c:339-358`; call sites `gna_email_mgr.pr.c:185-186`, `gna_video_calling_mgr.pr.c:828`, `gna_database_mgr.pr.c:774`, `gna_rlogin_mgr.pr.c:660`
-- **Ours:** `sim/modules/apps/src/dist.cpp:77-82`; `sim/modules/apps/src/http.cpp:251-252`; `sim/modules/apps/src/media.cpp:545-546`
-- **What differs:** The reference scales arg0 and reloads the distribution, special-casing
-  `uniform`/`uniform_int` to scale arg1 too. For constant, exponential, poisson, pareto and gamma
-  that is identical to scaling the outcome. It parts for every other two-argument form:
-  `normal(mean, variance)` scales the mean and leaves the variance, so the sd is unscaled;
-  `triangular(min, max)` scales only `min`; `weibull(shape, scale)` scales the SHAPE, changing the
-  distribution's form.
-- **Observable:** Scaling factor 2 with `normal(1, 0.25)`: the reference draws N(mean 0.5, sd 0.5)
-  and we draw N(mean 0.5, sd 0.25) -- same mean, half the spread, so burstiness and every queueing
-  figure downstream differ. With `weibull(2, 1)` the reference's mean RISES while we halve every
-  outcome.
 
 ### N6 — one distribution handle is shared by every caller asking for the same parameters
 

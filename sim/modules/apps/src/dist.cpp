@@ -22,11 +22,11 @@ bool absent_symbol(std::string_view s) {
 }
 }  // namespace
 
-DistAttr DistAttr::load(std::string_view text, double outcome_scale) {
+DistAttr DistAttr::load(std::string_view text, double scaling_factor) {
     DistAttr d;
     const std::string_view s = trim(text);
     d.text_ = std::string(s);
-    d.scale_ = outcome_scale;
+    d.scale_ = scaling_factor;
     if (s == "Never") {
         d.symbol_ = DistSymbol::Never;
         return d;
@@ -48,7 +48,11 @@ DistAttr DistAttr::load(std::string_view text, double outcome_scale) {
         owned = "constant (0)";
         spec = owned;
     }
-    auto loaded = kp::op_dist_load_from_string(spec);
+    // Traffic scaling multiplies the distribution's FIRST ARGUMENT and reloads it; it does not
+    // multiply the outcome (finding N5, and `op_dist_scaled_load_from_string`'s comment for the
+    // forms where the two differ). A factor of 1 is the identity.
+    auto loaded = d.scale_ == 1.0 ? kp::op_dist_load_from_string(spec)
+                                  : kp::op_dist_scaled_load_from_string(spec, d.scale_);
     if (!loaded) {
         d.symbol_ = DistSymbol::Absent;
         d.error_ = true;
@@ -59,10 +63,20 @@ DistAttr DistAttr::load(std::string_view text, double outcome_scale) {
     return d;
 }
 
-DistAttr DistAttr::make(std::string_view name, double a, double b, double outcome_scale) {
+DistAttr DistAttr::make(std::string_view name, double a, double b, double scaling_factor) {
     DistAttr d;
-    d.scale_ = outcome_scale;
-    auto loaded = kp::op_dist_load(name, a, b);
+    d.scale_ = scaling_factor;
+    // `oms_dist_load` is reached directly here, so the scaling is applied to the arguments the
+    // same way `oms_dist_scaled_load_from_string` applies it: arg0 always, arg1 only for the two
+    // uniform forms (finding N5).
+    const std::string lname = [&] {
+        std::string o;
+        for (char c : name) o += static_cast<char>((c >= 'A' && c <= 'Z') ? c - 'A' + 'a' : c);
+        return o;
+    }();
+    const double sa = a * d.scale_;
+    const double sb = (lname == "uniform" || lname == "uniform_int") ? b * d.scale_ : b;
+    auto loaded = kp::op_dist_load(name, sa, sb);
     if (!loaded) {
         d.symbol_ = DistSymbol::Absent;
         d.error_ = true;
@@ -74,11 +88,11 @@ DistAttr DistAttr::make(std::string_view name, double a, double b, double outcom
     return d;
 }
 
+// The scaling is already in the loaded distribution's arguments (finding N5), so an outcome is
+// returned as drawn.
 KpResult<double> DistAttr::outcome() const {
     if (!dist_) return kp_fail(KpError::NotFound);
-    auto v = kp::op_dist_outcome(*dist_);
-    if (!v) return kp_fail(v.error());
-    return *v * scale_;
+    return kp::op_dist_outcome(*dist_);
 }
 
 int dist_loop_limit() {
@@ -139,6 +153,6 @@ KpResult<double> DistAttr::positive() const { return try_outcome(false); }
 
 KpResult<double> DistAttr::nonnegative() const { return try_outcome(true); }
 
-double DistAttr::mean() const { return dist_ ? dist_->mean() * scale_ : 0.0; }
+double DistAttr::mean() const { return dist_ ? dist_->mean() : 0.0; }
 
 }  // namespace netlab::apps

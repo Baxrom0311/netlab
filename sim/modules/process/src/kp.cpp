@@ -1750,27 +1750,78 @@ KpResult<rng::Distribution> op_dist_load(std::string_view name, double a, double
     return *d;
 }
 
-KpResult<rng::Distribution> op_dist_load_from_string(std::string_view text) {
+namespace {
+// The common half of `oms_dist_load_from_string` and `oms_dist_scaled_load_from_string`
+// (oms_dist_support.ex.c:120-250 and :253-378): split "name (arg0, arg1)" into a name and up to
+// two numbers. `count` reports how many arguments the string actually carried, which the scaled
+// form needs -- the reference scales arg1 of a `uniform` only when there IS an arg1.
+struct DistString {
+    std::string_view name;
+    double arg[2] = {0, 0};
+    int count = 0;
+};
+
+KpResult<DistString> split_dist_string(std::string_view text) {
     const std::string_view s = trim(text);
     const auto lp = s.find('(');
     const auto rp = s.rfind(')');
-    if (lp == std::string_view::npos || rp == std::string_view::npos || rp < lp) return kp_fail(KpError::InvalidArgument);
-    const std::string_view name = trim(s.substr(0, lp));
+    if (lp == std::string_view::npos || rp == std::string_view::npos || rp < lp)
+        return kp_fail(KpError::InvalidArgument);
+    DistString out;
+    out.name = trim(s.substr(0, lp));
     std::string_view args = s.substr(lp + 1, rp - lp - 1);
-    double vals[2] = {0, 0};
-    int n = 0;
-    while (!args.empty() && n < 2) {
+    while (!args.empty() && out.count < 2) {
         const auto comma = args.find(',');
         std::string_view tok = trim(comma == std::string_view::npos ? args : args.substr(0, comma));
         if (tok.empty()) return kp_fail(KpError::InvalidArgument);
         double v = 0;
         auto r = std::from_chars(tok.data(), tok.data() + tok.size(), v);
         if (r.ec != std::errc{} || r.ptr != tok.data() + tok.size()) return kp_fail(KpError::InvalidArgument);
-        vals[n++] = v;
+        out.arg[out.count++] = v;
         if (comma == std::string_view::npos) break;
         args.remove_prefix(comma + 1);
     }
-    return op_dist_load(name, vals[0], vals[1]);
+    return out;
+}
+}  // namespace
+
+KpResult<rng::Distribution> op_dist_load_from_string(std::string_view text) {
+    auto p = split_dist_string(text);
+    if (!p) return kp_fail(p.error());
+    return op_dist_load(p->name, p->arg[0], p->arg[1]);
+}
+
+// Traffic scaling, as `oms_dist_scaled_load_from_string` does it (oms_dist_support.ex.c:336-358):
+// the FIRST argument is multiplied by the factor and the distribution is RELOADED with it. The
+// second argument is multiplied too, but only for `uniform` and `uniform_int`, and only when the
+// string carried one.
+//
+// That is not the same as multiplying the outcome, which is what this tree did until 2026-12-20
+// (finding N5). The two agree for every form whose arg0 is a pure scale -- constant, exponential,
+// poisson, gamma(scale,shape), erlang(scale,shape), pareto(location,shape) -- and for uniform and
+// uniform_int, whose second argument the reference scales as well. They part for every other
+// two-argument form:
+//   normal(mean,variance)     the mean scales, the variance does not, so the sd is unscaled
+//   lognormal(mean,variance)  the same, on the moments of the outcome
+//   triangular(min,max)       only min scales, so the mode and the width move
+//   weibull(shape,scale)      the SHAPE scales, which changes the shape of the distribution
+//   binomial(n,p)             n scales, p does not
+// The factor passed by every call site in the reference is 1/scaling_factor
+// (gna_email_mgr.pr.c:185-186, gna_ftp_mgr.pr.c:195, gna_print_mgr.pr.c:193,
+// gna_http_mgr.pr.c:1408, gna_rlogin_mgr.pr.c:660, gna_database_mgr.pr.c:774,
+// gna_video_calling_mgr.pr.c:828, gna_video_called_mgr.pr.c:1120), always on an interarrival
+// attribute.
+//
+// Draw count and order are untouched: the distribution kind is the same, so the sampler consumes
+// the same draws. Only the parameters it consumes them with change. A factor of exactly 1 is the
+// identity on every argument, so an unscaled scenario is bit-identical.
+KpResult<rng::Distribution> op_dist_scaled_load_from_string(std::string_view text, double factor) {
+    auto p = split_dist_string(text);
+    if (!p) return kp_fail(p.error());
+    const std::string n = lower(trim(p->name));
+    const double a0 = p->arg[0] * factor;
+    const double a1 = ((n == "uniform" || n == "uniform_int") && p->count >= 2) ? p->arg[1] * factor : p->arg[1];
+    return op_dist_load(p->name, a0, a1);
 }
 
 KpResult<double> op_dist_outcome(const rng::Distribution& d) {

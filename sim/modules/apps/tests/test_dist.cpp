@@ -177,3 +177,66 @@ TEST_CASE("the retry loop consumes exactly the draws the reference's does", "[di
     CHECK(via_loop[1] == via_raw[1]);  // the stream is in the same place afterwards
 }
 
+// ---- N5: traffic scaling ----------------------------------------------------------------------
+
+TEST_CASE("DistAttr::load scales the distribution's first argument, not its outcome", "[dist][n5]") {
+    // The application managers load an interarrival attribute with `1 / scaling_factor`, so a
+    // scaling factor of 2 is the factor 0.5 below (std_apps.cpp, http.cpp, media.cpp). Until
+    // 2026-12-20 the factor multiplied every outcome instead -- finding N5.
+    const DistAttr n = DistAttr::load("normal (1, 0.25)", 0.5);
+    REQUIRE(n.present());
+    // mean halved, variance untouched: sd stays 0.5. Outcome scaling gave mean 0.5, sd 0.25.
+    CHECK(n.distribution()->spec().params == std::vector<double>{0.5, 0.5});
+    CHECK_THAT(n.mean(), WithinRel(0.5, 1e-12));
+    CHECK_THAT(n.distribution()->variance(), WithinRel(0.25, 1e-12));
+
+    // weibull (shape, scale): the shape is scaled, and the mean RISES from tgamma(1.5) = 0.8862
+    // to 1. Outcome scaling halved it to 0.4431.
+    const DistAttr w = DistAttr::load("weibull (2, 1)", 0.5);
+    REQUIRE(w.present());
+    CHECK(w.distribution()->spec().params == std::vector<double>{1.0, 1.0});
+    CHECK_THAT(w.mean(), WithinRel(1.0, 1e-12));
+
+    // triangular (min, max): only min scales.
+    const DistAttr t = DistAttr::load("triangular (2, 10)", 0.5);
+    REQUIRE(t.present());
+    CHECK(t.distribution()->spec().params == std::vector<double>{1.0, 5.5, 10.0});
+    CHECK_THAT(t.mean(), WithinRel(5.5, 1e-12));
+
+    // The forms where arg0 is a pure scale are unchanged by the fix, and uniform scales both.
+    CHECK(DistAttr::load("exponential (4)", 0.5).distribution()->spec().params == std::vector<double>{2.0});
+    CHECK(DistAttr::load("uniform (10, 100)", 0.5).distribution()->spec().params ==
+          std::vector<double>{5.0, 50.0});
+}
+
+TEST_CASE("an unscaled DistAttr loads exactly as the unscaled path does", "[dist][n5]") {
+    // Determinism guard: scaling_factor 1 must change nothing, so no existing scenario moves.
+    for (const char* s : {"normal (1, 0.25)", "weibull (2, 1)", "triangular (2, 10)", "exponential (4)",
+                          "uniform (10, 100)", "lognormal (1, 1)", "constant (512)"}) {
+        INFO(s);
+        const DistAttr a = DistAttr::load(s);
+        const DistAttr b = DistAttr::load(s, 1.0);
+        REQUIRE(a.present());
+        REQUIRE(b.present());
+        CHECK(a.distribution()->spec().params == b.distribution()->spec().params);
+        CHECK(a.mean() == b.mean());
+    }
+}
+
+TEST_CASE("a scaled outcome is drawn from the scaled distribution, not rescaled after", "[dist][n5]") {
+    // The outcome must come back as drawn: the scaling is already in the parameters. A scaled
+    // `normal` therefore has the SAME spread as the unscaled one, which is the visible half of
+    // the finding, and the old code's outcome multiplication is what this rules out.
+    std::vector<double> scaled, unscaled;
+    (void)in_process([&] {
+        const DistAttr d = DistAttr::load("normal (1, 0.25)", 0.5);
+        for (int i = 0; i < 400; ++i) scaled.push_back(d.outcome().value_or(0));
+    }, 11);
+    (void)in_process([&] {
+        const DistAttr d = DistAttr::load("normal (0.5, 0.25)");
+        for (int i = 0; i < 400; ++i) unscaled.push_back(d.outcome().value_or(0));
+    }, 11);
+    REQUIRE(scaled.size() == unscaled.size());
+    // Same stream, same parameters after scaling: every draw is bit-identical.
+    for (std::size_t i = 0; i < scaled.size(); ++i) CHECK(scaled[i] == unscaled[i]);
+}

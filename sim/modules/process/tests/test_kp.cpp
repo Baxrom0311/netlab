@@ -102,6 +102,69 @@ TEST_CASE("op_dist_load maps OPNET names and argument order onto rng distributio
     CHECK(!op_dist_load("uniform", 5, 1));
 }
 
+TEST_CASE("op_dist_scaled_load_from_string scales the first argument, not the outcome") {
+    // Finding N5. `oms_dist_scaled_load_from_string` (oms_dist_support.ex.c:336-358) multiplies
+    // arg0 by the factor and reloads; arg1 is multiplied only for `uniform` and `uniform_int`.
+    // Every call site passes 1/scaling_factor on an interarrival attribute, so the factor below
+    // is 0.5, i.e. twice the traffic.
+    //
+    // Where arg0 is a pure scale the reference's result and "multiply the outcome" coincide, and
+    // these are the forms that made the old implementation look right:
+    CHECK(op_dist_scaled_load_from_string("exponential (4)", 0.5)->spec().params ==
+          std::vector<double>{2.0});
+    CHECK(op_dist_scaled_load_from_string("constant (8)", 0.5)->spec().params == std::vector<double>{4.0});
+    CHECK(op_dist_scaled_load_from_string("poisson (6)", 0.5)->spec().params == std::vector<double>{3.0});
+    // gamma and erlang take (scale, shape): arg0 is the scale, so scaling it scales the outcome.
+    CHECK(op_dist_scaled_load_from_string("gamma (4, 3)", 0.5)->spec().params == std::vector<double>{3.0, 2.0});
+    CHECK(op_dist_scaled_load_from_string("erlang (4, 3)", 0.5)->spec().params == std::vector<double>{3.0, 2.0});
+    // pareto takes (location, shape): the location is the scale of the outcome.
+    CHECK(op_dist_scaled_load_from_string("pareto (4, 3)", 0.5)->spec().params == std::vector<double>{3.0, 2.0});
+    // uniform and uniform_int are the special case: BOTH arguments are scaled.
+    CHECK(op_dist_scaled_load_from_string("uniform (10, 100)", 0.5)->spec().params ==
+          std::vector<double>{5.0, 50.0});
+    CHECK(op_dist_scaled_load_from_string("uniform_int (10, 100)", 0.5)->spec().params ==
+          std::vector<double>{5.0, 50.0});
+
+    // ... and these are the forms where the two part, which is the finding.
+    // normal (mean, variance): the mean is halved, the variance is NOT, so the sd stays 0.5.
+    // Multiplying the outcome would have halved the sd to 0.25 as well.
+    {
+        auto d = *op_dist_scaled_load_from_string("normal (1, 0.25)", 0.5);
+        CHECK(d.spec().params == std::vector<double>{0.5, 0.5});
+        CHECK(d.mean() == Approx(0.5));
+        CHECK(d.variance() == Approx(0.25));
+    }
+    // lognormal (mean, variance) of the OUTCOME: the same, after N1's conversion.
+    {
+        auto d = *op_dist_scaled_load_from_string("lognormal (1, 1)", 0.5);
+        CHECK(d.mean() == Approx(0.5));
+        CHECK(d.variance() == Approx(1.0));  // not 0.25: the variance argument is not scaled
+    }
+    // triangular (min, max): only min is scaled, so the mode and the width both move.
+    CHECK(op_dist_scaled_load_from_string("triangular (2, 10)", 0.5)->spec().params ==
+          std::vector<double>{1.0, 5.5, 10.0});
+    // weibull (shape, scale): the SHAPE is scaled, which changes the form of the distribution.
+    // weibull(2, 1) has mean tgamma(1.5) = 0.8862; the reference's scaled load makes it
+    // weibull(1, 1), whose mean is 1 -- the mean RISES. Multiplying the outcome gave 0.4431.
+    {
+        auto d = *op_dist_scaled_load_from_string("weibull (2, 1)", 0.5);
+        CHECK(d.spec().params == std::vector<double>{1.0, 1.0});
+        CHECK(d.mean() == Approx(1.0));
+    }
+    // binomial (num_samples, success_prob): n is scaled, p is not.
+    CHECK(op_dist_scaled_load_from_string("binomial (10, 0.5)", 0.5)->spec().params ==
+          std::vector<double>{5.0, 0.5});
+
+    // A factor of exactly 1 is the identity on every argument, so an unscaled scenario loads
+    // bit-identically to the unscaled path.
+    for (const char* s : {"normal (1, 0.25)", "weibull (2, 1)", "triangular (2, 10)", "uniform (10, 100)",
+                          "exponential (4)"}) {
+        INFO(s);
+        CHECK(op_dist_scaled_load_from_string(s, 1.0)->spec().params == op_dist_load_from_string(s)->spec().params);
+    }
+    CHECK(!op_dist_scaled_load_from_string("NONE", 0.5));
+}
+
 TEST_CASE("op_prg lists, memory and string utilities") {
     auto l = op_prg_list_create();
     int a = 1, b = 2, c = 3, d = 4;
