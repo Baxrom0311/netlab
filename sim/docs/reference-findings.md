@@ -48,10 +48,14 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 ## Declared count
 
 <<<<<<< HEAD
-    open findings: 141
+<<<<<<< HEAD
+    open findings: 140
 =======
-    open findings: 141
+    open findings: 140
 >>>>>>> worktree-agent-a928b0b9c73b0e549
+=======
+    open findings: 140
+>>>>>>> worktree-agent-a02e9a33bfed634cd
 
 ## Settled by a reading, and NOT a finding
 
@@ -565,12 +569,41 @@ should not spend it again.
 ### A8 — we police a cell whose connection terminates at this node
 
 - **Module:** atm
-- **Status:** open, unverified
-- **Reference:** `ams_atm_trans_v3.pr.c:492`, `:1086-1090`
-- **Ours:** `sim/modules/atm/src/switch.cpp:95-129`
-- **What differs:** The reference runs UPC only on the forwarding path.
+- **Status:** closed 2026-12-19, VERIFIED
+- **Reference:** `ams_atm_trans_v3.pr.c:1087-1089` (the guard), `:1144` (the only call to the
+  conformance function), `:496-529` (the terminating branch of `ams_atm_trans_cell_forward`),
+  `:538` (the same guard reused for the throughput statistics);
+  `ams_atm_support_v3.ex.c:6589` (that function's definition)
+- **Ours:** `sim/modules/atm/src/switch.cpp:95-131`, the guard at `:110`;
+  `sim/modules/atm/include/netlab/atm/conntable.hpp:47`
+- **What differs:** The reference runs UPC only on the forwarding path. Re-read in full: the
+  data-cell state's whole UPC block -- EPD discard, PPD discard, the selection of the CBR / VBR /
+  ABR / UBR policer by service category and the single conformance call -- sits behind one
+  `else if` at `:1087-1089`, whose condition requires the VP descriptor's VP-switched flag or the
+  VC descriptor's forward flag to be set, **and** the payload type to pass the data mask
+  `AMSC_ATM_PAYLOAD_TYPE_DATA_MASK` (`ams_atm_interfaces_v3.h:84`). A cell that neither
+  VP-switches nor forwards falls past it, reaches `ams_atm_trans_cell_forward` and takes the
+  final `else` at `:516-529`, which sets the output stream to the ATM Layer module and sends with
+  no conformance test. `ams_atm_upc` has exactly **one** caller in the whole reference tree, so
+  there is no second place a terminating cell could be policed from. No `#if 0` anywhere in the
+  file; the only conditionals are `VOSD_NO_FIN`, `__cplusplus` and `OPD_ALLOW_ODB`.
 - **Observable:** Locally terminating traffic is subject to a GCRA that the reference never
   applies to it.
+- **Closed:** `AtmSwitch::arrive` now reads `if (pt_is_user(h->pt) && !e.terminates())`. Ours
+  already had the payload half of the reference's guard as `pt_is_user`; the forwarding half was
+  missing, and `e.terminates()` (`out_port == kNoPort`) is its analogue, because our table holds
+  one entry per cross-connect with `vp_switched` saying only which level it switches at. Two new
+  cases in `test_switching.cpp` carry the same CBR contract -- PCR 1000 cells/s, CDVT 1 ms,
+  twelve cells offered at 2000 cells/s -- over a terminating entry and a forwarding one, so they
+  differ in the presence of an output port and nothing else. **With the fix reverted** the
+  terminating case fails on seven assertions with exactly the forwarding case's numbers: the
+  fate string is `UUDUDUDUDUDU` instead of `UUUUUUUUUUUU`, `upc_discards` 5 instead of 0,
+  `cells_dropped` 5 instead of 0, the CBR discarded count 5 instead of 0, the CBR cell loss ratio
+  0.41666666666666669 instead of 0, and the connection's `cells_out` 7 instead of 12. The
+  forwarding case is unaffected either way, which is what shows the guard and not the fixture is
+  doing the discriminating. `atm.md` section 8.1 restated its published order of operations: it
+  said "police it if it is a user cell" without qualification, which was an accurate description
+  of the defect. `netlab_atm_tests` is 4884 assertions in 111 cases, up from 4863 in 109.
 
 ### A10 — a non-octet SDU is carried there and dropped as oversized here
 
