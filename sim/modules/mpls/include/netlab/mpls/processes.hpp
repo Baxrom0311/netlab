@@ -290,7 +290,7 @@ private:
     // `mpls_lsps_from_file_parse` (spec 6.2) and the traffic-engineering parse of step 3.
     bool parse_static_lsps();
     void parse_te_lsps();
-    void register_lsp_statistics(process::ObjId lsp_objid);
+    void register_static_lsp_statistics(process::ObjId lsp_objid, NodeType role);
 
     MplsSetup* setup_ = nullptr;
     NodeData* nd_ = nullptr;

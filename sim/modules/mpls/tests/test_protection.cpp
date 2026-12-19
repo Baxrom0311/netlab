@@ -361,3 +361,75 @@ TEST_CASE("the reverse order would drop traffic, which is why make before break 
     CHECK(r.drop_reason == kDropNoNhlfe);
     CHECK(b.nd.no_nhlfe_drops == 1);
 }
+
+// Finding M17. A static LSP's object statistics are registered per role and are a strict subset
+// of the six: two at the ingress, NONE at a transit hop, three at the egress, and never
+// Utilization, Setup Time, Recovery Time or Reroute Time. Ours registered eight handles at every
+// role, so a static run produced eight series per LSP per node -- including an empty Traffic Out
+// and Delay at the ingress and a full set at every transit hop -- where the reference produces
+// two, none and three.
+TEST_CASE("a static LSP registers statistics per role, not all eight everywhere", "[stats][m17]") {
+    Scenario sc;
+    sc.add_router("A", 0, false);
+    sc.add_router("B", 0, false);
+    sc.add_router("C", 0, false);
+    sc.connect("A", 1, "B", 0);
+    sc.connect("B", 1, "C", 0);
+
+    PathObject lsp;
+    lsp.lsp_name = "S1";
+    lsp.attrs.lsp_name = "S1";
+    lsp.attrs.lsp_type = MplsC_Lsp_Type_Elsp;
+    lsp.attrs.constraints.bandwidth = 1000000.0;  // a bandwidth does NOT buy a Utilization handle
+    lsp.hops.resize(3);
+    lsp.hops[0].node_name = "A";
+    lsp.hops[0].intf_in = 0;
+    lsp.hops[0].intf_out = 1;
+    lsp.hops[0].label_in = MPLSC_Label_Invalid;
+    lsp.hops[0].label_out = 100;
+    lsp.hops[0].hop_ip_address = Scenario::addr_of("A", 1);
+    lsp.hops[1].node_name = "B";
+    lsp.hops[1].intf_in = 0;
+    lsp.hops[1].intf_out = 1;
+    lsp.hops[1].label_in = 100;
+    lsp.hops[1].label_out = 200;
+    lsp.hops[1].hop_ip_address = Scenario::addr_of("B", 0);
+    lsp.hops[2].node_name = "C";
+    lsp.hops[2].intf_in = 0;
+    lsp.hops[2].intf_out = kNoOutgoingInterface;
+    lsp.hops[2].label_in = 200;
+    lsp.hops[2].label_out = MPLSC_NULL_LABEL;
+    lsp.hops[2].hop_ip_address = Scenario::addr_of("C", 0);
+    lsp.binding.bound_ifaces = {0};
+    lsp.binding.bound_fecs = {fec_info_create(-1, 6, std::nullopt, std::nullopt, -1, 80, -1)};
+    const process::ObjId lsp_id = sc.add_lsp(lsp);
+    sc.publish();
+    REQUIRE(sc.run(sec(5)).has_value());
+
+    const std::vector<std::string> ingress = sc.router("A").data->lsp_stats.registered_names();
+    CHECK(ingress == std::vector<std::string>{std::string(stat::lsp_traffic_in_bits),
+                                              std::string(stat::lsp_traffic_in_pkts)});
+    const std::vector<std::string> transit = sc.router("B").data->lsp_stats.registered_names();
+    CHECK(transit.empty());
+    const std::vector<std::string> egress = sc.router("C").data->lsp_stats.registered_names();
+    CHECK(egress == std::vector<std::string>{std::string(stat::lsp_traffic_out_bits),
+                                             std::string(stat::lsp_traffic_out_pkts),
+                                             std::string(stat::lsp_delay)});
+
+    // Per handle, so the test fails on the ingress's extra Traffic Out as well as on the count.
+    LspStatHandles* ha = sc.router("A").data->lsp_stats.find(lsp_id);
+    REQUIRE(ha != nullptr);
+    CHECK(ha->traffic_in_bits.valid());
+    CHECK_FALSE(ha->traffic_out_bits.valid());
+    CHECK_FALSE(ha->delay.valid());
+    CHECK_FALSE(ha->utilization.valid());
+    CHECK_FALSE(ha->recovery_time.valid());
+    CHECK_FALSE(ha->reroute_time.valid());
+    CHECK_FALSE(ha->setup_time.valid());
+    LspStatHandles* hc = sc.router("C").data->lsp_stats.find(lsp_id);
+    REQUIRE(hc != nullptr);
+    CHECK(hc->traffic_out_bits.valid());
+    CHECK(hc->delay.valid());
+    CHECK_FALSE(hc->traffic_in_bits.valid());
+    CHECK_FALSE(hc->utilization.valid());
+}

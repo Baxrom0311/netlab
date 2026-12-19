@@ -317,7 +317,7 @@ bool MplsMgr::parse_static_lsps() {
                     break;
             }
             const std::int32_t index = ls.nhlfe_add(nhlfe);
-            register_lsp_statistics(path->objid);
+            register_static_lsp_statistics(path->objid, role);
             NhlfeInfo binding;
             binding.nhlfe_index = index;
             binding.weight = path->attrs.weight;
@@ -389,13 +389,12 @@ void MplsMgr::parse_te_lsps() {
     (void)op_ici_install(std::nullopt);
 }
 
-void MplsMgr::register_lsp_statistics(process::ObjId lsp_objid) {
+void MplsMgr::register_static_lsp_statistics(process::ObjId lsp_objid, NodeType role) {
     if (nd_ == nullptr) return;
-    // The six handles are registered together under the single guard that the LSP has a path
-    // object behind it, i.e. that its objid names a real topology object (spec 19.1).
-    const process::ObjId module_id = module().objid();
-    (void)module_id;
-    nd_->lsp_stats.ensure(lsp_objid, LspStatTable::kp_object_registrar());
+    // A STATIC LSP's handles depend on this node's role in it and are a strict subset of the six
+    // (finding M17): two at the ingress, none at a transit hop, three at the egress, and no
+    // Utilization, Setup Time, Recovery Time or Reroute Time at all. See `LspStatTable`.
+    nd_->lsp_stats.ensure_static(lsp_objid, role, LspStatTable::kp_object_registrar());
 }
 
 }  // namespace netlab::mpls

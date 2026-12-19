@@ -17,6 +17,7 @@
 
 #include "netlab/core/time.hpp"
 #include "netlab/process/types.hpp"
+#include "netlab/mpls/types.hpp"
 
 namespace netlab::mpls::stat {
 
@@ -95,6 +96,17 @@ public:
     // it is called once per name and must return a handle.
     using Registrar = std::function<process::Stathandle(process::ObjId obj, std::string_view name)>;
     LspStatHandles& ensure(process::ObjId lsp_objid, const Registrar& reg);
+    // What a STATIC LSP gets, which is not the six and depends on this node's role in it
+    // (finding M17). `mpls_mgr_nhlfe_from_lsp_construct` (`mpls/mpls_mgr.pr.c:568-766`) switches
+    // on the node type and registers: at the ingress `LSP.Traffic In` in bits and packets
+    // (`:642`, `:645`); at a transit hop NOTHING, because its whole block is guarded on
+    // `directionality == Dual` (`:711`) and `directionality` is initialised to one-directional at
+    // `:577` and never reassigned in that function, so the arm is dead; at the egress
+    // `LSP.Traffic Out` in bits and packets plus `LSP.Delay` (`:714`, `:718`, `:721`). The
+    // ingress's own dual arm (`:651`) is dead for the same reason. Utilization, Setup Time,
+    // Recovery Time and Reroute Time are not registered for a static LSP anywhere in the
+    // installation.
+    LspStatHandles& ensure_static(process::ObjId lsp_objid, NodeType role, const Registrar& reg);
     // Registers `LSP.Setup Time (seconds)`, which only the RSVP process owns.
     void ensure_setup_time(process::ObjId lsp_objid, const Registrar& reg);
     LspStatHandles* find(process::ObjId lsp_objid);
