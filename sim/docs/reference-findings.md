@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 139
+    open findings: 138
 
 ## Settled by a reading, and NOT a finding
 
@@ -1656,8 +1656,16 @@ should not spend it again.
 ### E5 — DUAL is completed when a failure-triggered query reaches nobody; the reference leaves it active
 
 - **Module:** eigrp
-- **Status:** open, unverified -- reachability PLAUSIBLE
-- **Reference:** `eigrp_as.pr.c:4747-4766`, against its twin at `:684-694` which does have the zero test
+- **Status:** **closed 2026-12-20 as NOT A DISAGREEMENT** -- the reference reading is VERIFIED and
+  the reachability question is answered: the reference cannot reach a zero count on this path, and
+  the only thing that reaches it here is a feature the reference does not have. Nothing changed.
+- **Reference:** `eigrp_as.pr.c:4747-4766`, against its twin at `:684-694` whose zero test is at
+  `:702-705`. Both re-read on 2026-12-20, and so was the third piece the entry asked for:
+  `eigrp_down_route_process` branches on `dest_ptr->route_count == 1 && neighbor_exists == OPC_TRUE`
+  (`:3819`) and on `... && neighbor_exists == OPC_FALSE` (`:3868`), and the second branch calls
+  `eigrp_dual_computation_complete` itself, under a comment saying there is no reason to run DUAL
+  because there will be no neighbours to query. `neighbor_exists` comes from
+  `eigrp_support_more_neighbors_exist` (`:1382`).
 - **Ours:** `sim/modules/eigrp/src/engine_msg.cpp:186-187`
 - **What differs:** We add `if (q == 0) dual_computation_complete(...)` on the failure-triggered
   path. The reference has that check only in `eigrp_as_query_process`, and there is no SIA timer
@@ -1667,6 +1675,27 @@ should not spend it again.
   nothing is advertised. Here it resolves at once. But `eigrp_down_route_process` sends the only-
   neighbour case straight to completion via its own branch, which may make a zero count
   unreachable there; worth a test before acting.
+- **Answered, 2026-12-20.** The zero count **is** unreachable on the reference's failure path. A
+  destination joins the DUAL list only through the `neighbor_exists == OPC_TRUE` branch (or the
+  multi-route path, which equally needs a neighbour), and the reference then queries and counts
+  every neighbour that exists -- it has no EIGRP stub at all (19.25), so nothing can skip one. Our
+  `down_route_process` has the same two branches, so the same holds here, with one exception that
+  is ours alone: `messages_to_neighbors_send` skips a stub neighbour **without counting it**
+  (`engine_msg.cpp:100`), and `stub_suppresses_query` is live only under the `stub_routing`
+  deviation. So `q == 0` is reachable here exactly when every remaining neighbour is a stub, which
+  is a configuration the reference cannot express.
+- **Measured both ways.** With `stub_routing` on, a successor A on one interface and a stub S on
+  another, A's link failing drives the destination active (S keeps `more_neighbours` true) and
+  then **no Query is sent**. With the zero-query completion in place the destination is resolved
+  and removed; with it deleted -- the "match the reference" edit -- the destination is left
+  **Active with an infinite-cost route for the rest of the run**, and no reply can ever arrive
+  because there is no SIA timer (19.10). Deleting it changes **exactly one** assertion in the whole
+  suite, the one in the new case: nothing else in 134 cases reaches a zero count.
+- **So the line stays, and this is not a defect.** Matching the reference here would mean
+  reproducing an absence that only exists because the reference has no stub routing, and the cost
+  would be a permanently stuck destination in the one configuration that reaches the line. Pinned
+  by `tests/test_failure.cpp` "E5 the failure path's zero-query completion is reachable only
+  through stub routing", which also documents why the code may not simply be deleted.
 
 ### E6 — the updated-destination list is not re-sorted after a link failure
 

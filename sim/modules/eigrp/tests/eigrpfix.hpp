@@ -253,7 +253,9 @@ struct Fixture {
     }
 
     // A neighbour discovered on `intf` at `address`, with the Hello exchange it triggers.
-    void discover(std::int32_t intf, std::string_view address, double hold = kDefaultHoldTime) {
+    // `stub` makes the Hello carry a Stub TLV, which only `stub_routing` mode reads (19.25).
+    void discover(std::int32_t intf, std::string_view address, double hold = kDefaultHoldTime,
+                  bool stub = false) {
         RxMessage rx;
         rx.opcode = Opcode::Hello;
         rx.src_addr = addr(address);
@@ -261,6 +263,7 @@ struct Fixture {
         rx.total_bits = kPacketHeaderSize + kParametersTlvSize;
         ParametersTlv p;
         p.value = hold;
+        p.has_stub = stub;
         rx.params = p;
         host.ports[rx.src_addr.value()] = intf;
         const RxPrepared r = eng->prepare_receive(rx);

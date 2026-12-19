@@ -428,3 +428,44 @@ TEST_CASE("17.2 the routing-table-size statistic skips summaries and unreachable
     REQUIRE(down->routes.front().cost == kInfiniteMetric);
     CHECK(f.eng->route_table_size() == 4);
 }
+
+TEST_CASE("E5 the failure path's zero-query completion is reachable only through stub routing",
+          "[eigrp][failure]") {
+    // The reference tests `query_count == 0` in `eigrp_as_query_process` (eigrp_as.pr.c:702-705)
+    // and NOT on the failure-triggered path (:4747-4766), and finding E5 records our extra test
+    // there as a disagreement. The reference cannot reach a zero count on that path: a
+    // destination joins the DUAL list only through
+    // `dest_ptr->route_count == 1 && neighbor_exists == OPC_TRUE` (:3819) or the multi-route path,
+    // and the `neighbor_exists == OPC_FALSE` case completes DUAL in its own branch (:3868), which
+    // is exactly what `down_route_process` does here. Every neighbour that exists is then queried
+    // and counted -- the reference has no EIGRP stub (19.25), so nothing can skip one.
+    //
+    // Ours CAN reach it, through a feature the reference does not have: with `stub_routing` on, a
+    // stub neighbour is never queried and is not counted. This case is the measurement. A is the
+    // successor; S is a stub on another interface, so it keeps `more_neighbours` true and the
+    // destination goes active, and then nothing is sent.
+    Deviations dev;
+    dev.stub_routing = true;
+    AsConfig cfg;
+    cfg.auto_summary = false;
+    Fixture f{{iface(0, "10.0.0.1", 24, 10'000'000.0), iface(1, "10.0.1.1", 24, 10'000'000.0)},
+              cfg, dev};
+    f.start();
+    f.discover(0, "10.0.0.2");                              // A, an ordinary neighbour
+    f.discover(1, "10.0.1.2", kDefaultHoldTime, true);      // S, a stub
+    f.receive(Opcode::Update, 0, "10.0.0.2", {Fixture::tlv("172.16.5.0", 24, "10.0.0.2", 100000.0, 300.0)});
+    REQUIRE(f.dest("172.16.5.0/24") != nullptr);
+    REQUIRE(f.dest("172.16.5.0/24")->routes.size() == 1);
+    f.host.clear_sent();
+
+    // A's link fails. S exists, so the destination is driven active rather than completed in
+    // `down_route_process`'s no-neighbour branch - and then no Query is sent, because the only
+    // neighbour left is a stub.
+    f.eng->link_fail_rec(EventType::LinkFail, 0);
+    CHECK(f.host.count(Opcode::Query) == 0);
+    // The zero-query completion ran, so the destination did not survive as a permanently active
+    // one. Without it the destination is left Active with an infinite-cost route and no reply can
+    // ever arrive, because there is no SIA timer (19.10).
+    const Destination* d = f.dest("172.16.5.0/24");
+    CHECK(d == nullptr);
+}
