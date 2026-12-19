@@ -146,7 +146,11 @@ TEST_CASE("the frame charges exactly 72 bits over the IP datagram", "[framerelay
     const auto* tput = n.topo.net().local_stat(n.fr2, stat_name::kPvcThroughputBits, 0);
     REQUIRE(tput != nullptr);
     REQUIRE(tput->size() == 1);
-    CHECK((*tput)[0].value == frame_bits);  // nothing was added or removed in the cloud
+    // The receive side counts the DATAGRAM, the send side the frame: 72 bits apart, which is
+    // finding F5 and the reference's own asymmetry (`frms_frad_conn_v2.pr.c:2376` passes
+    // `appl_pkptr`, `:1390` passes the frame). This assertion read `== frame_bits` until F5 was
+    // fixed; the value is recomputed, not extended.
+    CHECK((*tput)[0].value == frame_bits - 72);  // nothing was added or removed in the cloud
 
     // Whatever IP's header costs, the frame is exactly 72 bits more than the datagram, and the
     // delivered payload is the transport PDU again.

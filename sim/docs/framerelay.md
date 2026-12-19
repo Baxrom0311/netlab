@@ -302,9 +302,9 @@ Per-PVC, local, dimensioned by PVC index (17):
 | `Frame Relay PVC.Delay (sec)` | per received frame |
 | `Frame Relay PVC.Delay Variance` | per received frame (Welford) |
 | `Frame Relay PVC.Load (bits)`, `.Load (bits/sec)`, `.Load (packets)`, `.Load (packets/sec)` | on handing a frame **to** the network |
-| `Frame Relay PVC.Throughput (bits)`, `.Throughput (bits/sec)`, `.Throughput (packets)`, `.Throughput (packets/sec)` | on receiving a frame **from** the network |
+| `Frame Relay PVC.Throughput (bits)`, `.Throughput (bits/sec)`, `.Throughput (packets)`, `.Throughput (packets/sec)` | on receiving a frame **from** the network; the bit forms carry the **decapsulated packet**, not the frame (F5) |
 | `Frame Relay PVC.Outbound Utilization` | paired with Load; `100 * bits / CIR` (line rate if zero-CIR) |
-| `Frame Relay PVC.Inbound Utilization` | paired with Throughput; same formula |
+| `Frame Relay PVC.Inbound Utilization` | paired with Throughput; same formula, over the decapsulated packet's bits (F5) |
 | `Frame Relay PVC.BECN Status`, `.FECN Status`, `.DE Status` | 0/1 per received frame |
 | `Frame Relay PVC.Residual Error Rate` | this PVC's dropped/tested, once per frame the policer tested (fact F15); empty for a zero-CIR PVC |
 | `Frame Relay PVC.Bit Usage Counter` | the value the closing interval reached |
@@ -325,10 +325,21 @@ the instant its first bit arrived and a zero now. The **global** rate forms are 
 spikes instead — a value and a zero at the same instant — which is also what the reference does
 with them, deliberately, so that a sample never lands in a closed collection bucket.
 
-`Outbound Utilization` and `Inbound Utilization` carry `100 * frame bits / drate`, a
-**percentage**, where `drate` is the PVC's CIR when it is policed and the port's line rate when it
-is zero-CIR. `tests/test_policing.cpp` and `tests/test_review_fidelity.cpp` assert both shapes and
-the percentage directly.
+`Outbound Utilization` and `Inbound Utilization` carry `100 * bits / drate`, a **percentage**,
+where `drate` is the PVC's CIR when it is policed and the port's line rate when it is zero-CIR.
+`tests/test_policing.cpp` and `tests/test_review_fidelity.cpp` assert both shapes and the
+percentage directly.
+
+**The two directions do not measure the same bits** (finding F5, fixed 2026-12-20). Outbound - Load
+and `Outbound Utilization` - is the FRAME: `frms_send_frame_to_network` calls
+`frms_frad_conn_load_stat_update` with it (`frms_frad_conn_v2.pr.c:1390`, size taken at `:1545`).
+Inbound - Throughput and `Inbound Utilization` - is the PACKET taken out of the `information`
+field: the receive path calls `frms_frad_conn_thruput_stat_update` with `appl_pkptr` (`:2376`,
+size at `:1588`). The 72 bits of frame overhead are therefore in one direction and not the other,
+in the global `Frame Relay.Throughput` series as well as the per-PVC one, and the receive-side
+square wave is the payload's serialisation time rather than the frame's (`:1692`). The only
+receive-side call that passes the frame is the background-utilization tracer at `:2259`, which
+has put the tracer back into the `information` field first.
 
 **Because the reference has no drop, tag or notification counts, the counts the tests assert are
 module counters, not statistics**: `PolicerCounters`, `AccessPvcCounters` and `SwitchCounters`,
@@ -362,12 +373,12 @@ Every figure here came out of a run of this branch's tests; nothing is estimated
 | Zero-CIR PVC with traffic shaping configured | 20 offered, 20 sent, all DE, none queued for ever | `tests/test_review_fidelity.cpp` |
 | PVC delay with the source 4 ms above its FRAD | 4 ms + two 1000-bit T1 serialisations, exact to the picosecond | `tests/test_review_fidelity.cpp` |
 | `Outbound Utilization` of a 1000-bit frame on a 64 kbit/s CIR | 1.5625 %, as a wave 647 668 ps wide | `tests/test_policing.cpp` |
-| `Inbound Utilization` of a 1000-bit frame arriving on a T1 | 100 * 1000 / 1 544 000 %, on the span the frame occupied | `tests/test_review_fidelity.cpp` |
+| `Inbound Utilization` of a 928-bit packet in a 1000-bit frame arriving on a T1 | 100 * 928 / 1 544 000 % = 0.060104 %, on the span the payload occupied; the same frame's `Outbound Utilization` at its sender is 100 * 1000 / 1 544 000 % = 0.064767 % (F5) | `tests/test_review_fidelity.cpp` |
 | IP over FR delay | two T1 serialisations of 4232 bits + two 1 ms propagations, exact to the picosecond | as above |
 | Policing of IP traffic, CIR 64 kbit/s, Bc 8464, Be 0, six 4232-bit datagrams in one interval | 2 conforming, 4 discarded; 2 delivered to the far IP layer | as above |
 | Determinism | bit-identical digest of every statistic sample, scalar, global series and log line for (partitions, threads) ∈ {1,2,4} × {1,4}, on a 4-FRAD / 3-switch network with a DS0 bottleneck, a policed PVC above CIR, a zero-CIR PVC and a shaped PVC | `tests/test_determinism.cpp` |
 | Determinism with the kernel's run-ahead open | the same, over (partitions, threads) ∈ {1,2,4,8} × {1,2,4,8} and `max_run_ahead` ∈ {0, one link delay, unbounded}, on a 14-node / 8-PVC / two-bottleneck network, with the build order of the two halves reversed and with each half run alone; 1040 windows pinned vs 418 with the cap lifted, so the regimes really differ | `tests/test_review_determinism.cpp` |
-| Module test suite | 92 cases, 117 404 assertions, all passing - the builder's, plus both reviews' own suites, measured on the merged tree | `netlab_framerelay_tests` |
+| Module test suite | 94 cases, 117 434 assertions, all passing - the builder's, plus both reviews' own suites, measured on this branch, Debug + ASan/UBSan | `netlab_framerelay_tests` |
 
 ### 7.1 Cost
 

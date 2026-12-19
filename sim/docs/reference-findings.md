@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 144
+    open findings: 143
 
 ## Settled by a reading, and NOT a finding
 
@@ -686,8 +686,16 @@ should not spend it again.
 ### F5 — receive-side throughput and utilization count the frame, not the decapsulated packet
 
 - **Module:** framerelay
-- **Status:** open, unverified
-- **Reference:** `frms_frad_conn_v2.pr.c:2376`, `:1588`, `:1694`, `:1704-1713`; contrast `:1390`, `:1545`
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `frms_frad_conn_v2.pr.c:2376`, `:1588`, `:1692`, `:1700-1713`; contrast `:1390`,
+  `:1545`. Machine-checked on 2026-12-20: `frms_frad_conn_thruput_stat_update` has exactly two
+  call sites, `:2376` (the normal receive path, `appl_pkptr`) and `:2259` (the
+  background-utilization tracer, which re-sets the `information` field first and then passes the
+  frame); `frms_frad_conn_load_stat_update` has exactly one, `:1390`, and is passed the frame.
+  Both take `pk_size` from `op_pk_total_size_get` of what they were given (`:1545`, `:1588`) and
+  hand it to the one `frms_frad_conn_pk_stats_update`, which writes the local AND the global
+  series from it. The register's `:1694` and `:1704-1713` were one and six lines out; the lines
+  are `:1692` (the `tx_start_time` subtraction) and `:1700-1713`.
 - **Ours:** `sim/modules/framerelay/src/access.cpp:557`, `:593-608`, `:616`
 - **What differs:** On receive the reference passes the packet taken out of the `information`
   field, so `pk_size` excludes the 72-bit frame overhead for `Throughput (bits)`, `(bits/sec)`,
@@ -696,6 +704,25 @@ should not spend it again.
 - **Observable:** Every receive-side bit statistic reads 72 bits per frame high -- 1.73 % on the
   module's own IP-over-FR case, 3.4 % on a 262-octet frame -- and the receive-side square wave is
   72/rate seconds too wide. The same excess reaches the global `Frame Relay.Throughput` series.
+- **Closed:** `handle_network` now takes the receive-side bit quantity from the packet in the
+  `information` field (the same pointer it already took the delay's creation time from) and uses
+  it for `Throughput (bits)`, `(bits/sec)`, `Inbound Utilization`, the wave width and
+  `write_global_throughput`. The packet count, the status series and the delay are untouched, and
+  the send side keeps the frame. Measured with the production change reverted and the tests kept,
+  16 assertions fail: on the module's own IP-over-FR case the far FRAD's `Throughput (bits)` reads
+  **8232** where the datagram is **8160**; on the 928-bit-payload fidelity case `Inbound
+  Utilization` reads **0.064767 %** where the payload is **0.060104 %**, `Throughput (bits/sec)`
+  reads **1000** where it should read **928**, and the wave is 1000/T1 wide instead of 928/T1.
+- **Two existing tests asserted the defect**, which is the third time in this module.
+  `test_ip_over_fr.cpp` "the frame charges exactly 72 bits over the IP datagram" asserted
+  `Throughput (bits) == frame_bits`, and `test_review_fidelity.cpp` "Inbound Utilization is a
+  percentage of the PVC's rate, over the frame's time on the line" asserted 1000 bits and a
+  1000-bit wave on the RECEIVE side of a 928-bit payload. Both are rewritten with the recomputed
+  numbers rather than extended, and the second now also asserts the send side of the same run --
+  Load 1000 bits, `Outbound Utilization` 0.064767 % -- so the 72-bit asymmetry between the two
+  directions is pinned in one place. `framerelay.md`'s statistic table, its utilization paragraph
+  and its measured-figures row are re-measured. `netlab_framerelay_tests` is 117 434 assertions in
+  94 cases.
 
 ### F6 — the switch's falling-edge congestion update runs only when another frame is already queued
 

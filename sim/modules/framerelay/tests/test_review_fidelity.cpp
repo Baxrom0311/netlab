@@ -455,8 +455,15 @@ TEST_CASE("Inbound Utilization is a percentage of the PVC's rate, over the frame
     // percentage and it is per frame - not a fraction, and not bits accumulated over however
     // long it has been since the last sample.
     //
-    // B's PVC is zero-CIR, so the rate it is measured against is its line rate; A's frames are
-    // 1000 bits and B's port is a T1, so each arrival is 100 * 1000 / 1544000 % of it.
+    // B's PVC is zero-CIR, so the rate it is measured against is its line rate; A's payloads are
+    // 928 bits, so its frames are 1000 bits on the wire and B's port is a T1.
+    //
+    // The quantity is the PAYLOAD's size, not the frame's: the reference's receive side calls
+    // `frms_frad_conn_thruput_stat_update` with the packet taken out of the `information` field
+    // (`frms_frad_conn_v2.pr.c:2376`) where its send side passes the frame (`:1390`). So each
+    // arrival is 100 * 928 / 1544000 % and the wave is 928/rate wide, not 1000. This test read
+    // 1000 in both places until finding F5 was fixed; the numbers below are recomputed, not
+    // extended.
     Net net;
     AccessConfig ca;
     ca.pvcs = {pvc(16, 0, 0, 0, 0, "A to B")};
@@ -475,11 +482,11 @@ TEST_CASE("Inbound Utilization is a percentage of the PVC's rate, over the frame
     REQUIRE(net.link(s, 1, b, 0, SimTime{}));
     REQUIRE(net.run(sec(1.0)));
 
-    const SimTime tx = SimTime::from_seconds(1000.0 / kRateT1);
+    const SimTime tx = SimTime::from_seconds(928.0 / kRateT1);
     const auto in_util = net.stat(b, stat_name::kPvcInboundUtilization, 0);
     REQUIRE(in_util.size() == 6);
     for (std::size_t k = 0; k + 1 < in_util.size(); k += 2) {
-        CHECK(in_util[k].value == 100.0 * 1000.0 / kRateT1);
+        CHECK(in_util[k].value == 100.0 * 928.0 / kRateT1);
         CHECK(in_util[k + 1].value == 0.0);
         // The wave ends when the last bit arrived and began one serialisation earlier.
         CHECK(in_util[k + 1].time == in_util[k].time + tx);
@@ -488,13 +495,26 @@ TEST_CASE("Inbound Utilization is a percentage of the PVC's rate, over the frame
     const auto tput_sec = net.stat(b, stat_name::kPvcThroughputBitsSec, 0);
     REQUIRE(tput_sec.size() == 6);
     for (std::size_t k = 0; k + 1 < tput_sec.size(); k += 2) {
-        CHECK(tput_sec[k].value == 1000.0);
+        CHECK(tput_sec[k].value == 928.0);
         CHECK(tput_sec[k + 1].value == 0.0);
         CHECK(tput_sec[k + 1].time == tput_sec[k].time + tx);
     }
-    CHECK(net.stat(b, stat_name::kPvcThroughputBits, 0).size() == 3);
+    const auto tput_bits = net.stat(b, stat_name::kPvcThroughputBits, 0);
+    REQUIRE(tput_bits.size() == 3);
+    for (const Sample& sm : tput_bits) CHECK(sm.value == 928.0);
     // A saw no inbound traffic at all, so its inbound series stayed empty.
     CHECK(net.stat(a, stat_name::kPvcInboundUtilization, 0).empty());
+
+    // F5: the send side is the other quantity, on the same run. A's Load and `Outbound
+    // Utilization` carry the 1000-bit FRAME, because `frms_send_frame_to_network` calls
+    // `frms_frad_conn_load_stat_update` with the frame (`frms_frad_conn_v2.pr.c:1390`, the size
+    // taken at `:1545`). The 72-bit gap between the two directions is the whole finding.
+    const auto load_bits = net.stat(a, stat_name::kPvcLoadBits, 0);
+    REQUIRE(load_bits.size() == 3);
+    for (const Sample& sm : load_bits) CHECK(sm.value == 1000.0);
+    const auto out_util = net.stat(a, stat_name::kPvcOutboundUtilization, 0);
+    REQUIRE(out_util.size() == 6);
+    for (std::size_t k = 0; k + 1 < out_util.size(); k += 2) CHECK(out_util[k].value == 100.0 * 1000.0 / kRateT1);
 }
 
 // ---- edges the rest of the suite does not reach ------------------------------------------------

@@ -602,14 +602,27 @@ void FrAccess::handle_network(int port) {
     p.c.received_with_becn += becn ? 1 : 0;
     p.c.received_with_de += de ? 1 : 0;
 
+    // Every receive-side BIT statistic is the size of the packet taken out of the `information`
+    // field, not of the frame that carried it (finding F5). `frms_frad_conn_thruput_stat_update`
+    // is called with `appl_pkptr` on the normal receive path (`frms_frad_conn_v2.pr.c:2376`) and
+    // takes its `pk_size` from that (`:1588`), while the send side is called with the frame
+    // (`:1390`, `:1545`) -- so Load and `Outbound Utilization` DO include the 72-bit frame
+    // overhead and Throughput and `Inbound Utilization` do not. The only receive-side call that
+    // passes the frame is the background-utilization tracer at `:2259`, which has re-set the
+    // `information` field first.
+    //
+    // The wave width follows the same quantity: the reference starts it at
+    // `curr_time - pk_size/next_link_data_rate` (`:1692`), so it is the payload's serialisation
+    // time, not the frame's.
+    const std::uint64_t tput_bits = inner != nullptr ? inner->size_bits() : bits;
     // The receive side is the same square wave, placed where the frame actually was on the
     // line: it starts when the first bit arrived and ends now, when the last one did.
-    const SimTime rx_span = SimTime::from_seconds(static_cast<double>(bits) / rate_of(port));
+    const SimTime rx_span = SimTime::from_seconds(static_cast<double>(tput_bits) / rate_of(port));
     const SimTime rx_start = now > rx_span ? now - rx_span : SimTime{};
-    if (op_stat_valid(p.tput_bits_h)) (void)op_stat_write(p.tput_bits_h, static_cast<double>(bits));
+    if (op_stat_valid(p.tput_bits_h)) (void)op_stat_write(p.tput_bits_h, static_cast<double>(tput_bits));
     if (op_stat_valid(p.tput_pkts)) (void)op_stat_write(p.tput_pkts, 1.0);
     if (op_stat_valid(p.tput_bits_sec)) {
-        (void)op_stat_write_t(p.tput_bits_sec, static_cast<double>(bits), rx_start);
+        (void)op_stat_write_t(p.tput_bits_sec, static_cast<double>(tput_bits), rx_start);
         (void)op_stat_write(p.tput_bits_sec, 0.0);
     }
     if (op_stat_valid(p.tput_pkts_sec)) {
@@ -617,7 +630,7 @@ void FrAccess::handle_network(int port) {
         (void)op_stat_write(p.tput_pkts_sec, 0.0);
     }
     if (op_stat_valid(p.in_util) && p.drate_for_util > 0) {
-        (void)op_stat_write_t(p.in_util, 100.0 * static_cast<double>(bits) / p.drate_for_util, rx_start);
+        (void)op_stat_write_t(p.in_util, 100.0 * static_cast<double>(tput_bits) / p.drate_for_util, rx_start);
         (void)op_stat_write(p.in_util, 0.0);
     }
     if (op_stat_valid(p.delay)) (void)op_stat_write(p.delay, delay);
@@ -627,7 +640,10 @@ void FrAccess::handle_network(int port) {
     if (op_stat_valid(p.fecn)) (void)op_stat_write(p.fecn, fecn ? 1.0 : 0.0);
     if (op_stat_valid(p.becn)) (void)op_stat_write(p.becn, becn ? 1.0 : 0.0);
     if (op_stat_valid(p.de)) (void)op_stat_write(p.de, de ? 1.0 : 0.0);
-    write_global_throughput(bits, delay);
+    // The global series are written from the same `pk_size` inside
+    // `frms_frad_conn_pk_stats_update` (`:1569-1574` for load, the throughput branch at
+    // `:1700-1706`), so the receive-side global Throughput is the payload's size too.
+    write_global_throughput(tput_bits, delay);
 
     auto payload = frame.decapsulate();
     const std::int64_t nlpid = static_cast<std::int64_t>(frame.get_uint(fr_fd::kNlpid).value_or(kNlpidIpv4));
