@@ -142,3 +142,37 @@ TEST_CASE("T-17: a timeout clears the scoreboard") {
     CHECK(zeroed);
     CHECK(s->rx_bytes.load() == 20000);
 }
+
+TEST_CASE("T12: a timeout writes a zero Selectively ACKed Data sample with SACK off") {
+    // Reference: `op_stat_write (sacked_data, 0.0)` in `tcp_timeout_retrans`
+    // (`tcp_conn_v3.pr.c:2527-2538`) sits outside the `if (SACK_PERMITTED)` that clears the
+    // scoreboard, and the handle is registered for every connection (:7740-7744). A Reno
+    // connection that times out therefore carries the series; it is a max-value square wave, so
+    // the presence of the series itself is the observable.
+    ScenarioOpts o;
+    o.delay = ms(50);
+    o.client_actions = {{ms(10), AppAction::Kind::open}, {ms(300), AppAction::Kind::send, 1000, 0, 4}};
+    o.server_actions = {{ms(1), AppAction::Kind::listen}};
+    o.client_attrs = {{"TCP Parameters.Maximum Segment Size", AttrValue{std::int64_t{1000}}},
+                      {"TCP Parameters.Selective ACK (SACK)", AttrValue{std::string("Disabled")}},
+                      {"TCP Parameters.Fast Retransmit", AttrValue{std::string("Disabled")}},
+                      {"TCP Parameters.Fast Recovery", AttrValue{std::string("Disabled")}}};
+    o.server_attrs = {{"TCP Parameters.Maximum Segment Size", AttrValue{std::int64_t{1000}}},
+                      {"TCP Parameters.Selective ACK (SACK)", AttrValue{std::string("Disabled")}},
+                      {"TCP Parameters.Maximum ACK Delay", AttrValue{0.0}}};
+    auto s = make_scenario(o);
+    auto seen = std::make_shared<std::atomic<int>>(0);
+    const ObjId client_ip = s->client_ip;
+    s->b->ip()->drop = [seen, client_ip](ObjId from, const SegFields& f) {
+        if (from != client_ip || f.data_len == 0 || (f.flags & flag::syn) != 0) return false;
+        return seen->fetch_add(1, std::memory_order_relaxed) == 0;  // the first data segment
+    };
+    REQUIRE(s->b->run(sec(30)));
+    CHECK(s->b->net().errors().empty());
+    // Fast retransmit is off, so the loss is recovered by one retransmission timeout.
+    REQUIRE(s->b->stat_sum(s->client, "TCP.Retransmission Count") == 1);
+    auto sacked = s->b->stat(s->client, "TCP Connection.Selectively ACKed Data (bytes)", 1);
+    REQUIRE(sacked.size() == 1);
+    CHECK(sacked[0].value == 0.0);
+    CHECK(s->rx_bytes.load() == 4000);
+}

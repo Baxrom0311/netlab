@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 119
+    open findings: 111
 
 ## Settled by a reading, and NOT a finding
 
@@ -1220,7 +1220,7 @@ should not spend it again.
 ### T1 — an ECN-marked SYN-ACK makes the reference halve cwnd and drop ssthresh to two MSS at setup
 
 - **Module:** tcp
-- **Status:** open, unverified -- highest impact in tcp
+- **Status:** closed 2026-12-20, VERIFIED -- fixed and falsified
 - **Reference:** `tcp_conn_v3.pr.c:1224`, `:1240`, `:1830`, `:1843-1861`, `:962`, `:10584`
 - **Ours:** `sim/modules/tcp/src/conn.cpp:862`, `:867`, `:1957`
 - **What differs:** The reference advances `snd_una` to `iss+1` BEFORE calling
@@ -1233,6 +1233,24 @@ should not spend it again.
   `ssthresh = 2920` and CWR on its first data segment, so it runs congestion avoidance for the
   whole transfer; ours starts at 4380 with `ssthresh = 1073725440` and stays in slow start. On a 1
   Mbit/s 25 ms link that is a transfer that ramps in ten RTTs against one that never ramps.
+
+  **Closed 2026-12-20.** Reference side re-read and confirmed: `tcp_ack_of_syn_check` at
+  `tcp_conn_v3.pr.c:1224` runs before `tcp_ecn_processing` at `:1240`, `snd_recover` is seeded to
+  `iss` at `:962`, the once-per-window test is at `:1830`, and `tcp_ecn_processing`
+  (`:1805-1888`) has no is-ECN-negotiated guard of any kind. Our `ecn_ack_process` now runs after
+  the ACK-of-SYN advance and without the guard. Measured (Debug, ASan+UBSan, this machine),
+  Full-Featured both ends, MSS 1460: establishment at 0.110 s publishes 4380 then **2190**, the
+  first data segment carries **CWR**, and the first sub-MSS cwnd increment is 2920 ->
+  2920 + 1460*1460/2920 = 3650 at 0.700 s, which fixes ssthresh at 2920. With the production
+  change reverted: no 2190 sample, no CWR, and no sub-MSS increment anywhere in the 42-sample
+  series (ssthresh stays at 1073725440 and the transfer never leaves slow start). Test
+  `T1: an ECN-marked SYN-ACK is treated as a congestion indication at setup`
+  (`sim/modules/tcp/tests/test_cc.cpp`). The existing case `a CWR stops the ECE echo for the rest
+  of the connection` asserted the defect (one CWR; there are two) and was rewritten. **It also
+  refuted a documented claim**: `spec-tcp.md` section 5.9 and that test's comment both said the
+  reference's *toggle* of `Send_ECE` on a CWR, rather than a clear, is unreachable in this model.
+  It is reachable - the CWR this finding puts on the first data segment arrives at a receiver
+  whose `Send_ECE` is clear. Both places corrected.
 
 ### T2 — the reference arms a fresh RTT measurement after every retransmission out of the unacknowledged buffer
 
@@ -1281,7 +1299,7 @@ should not spend it again.
 ### T5 — Nagle Per-Send is a live test here and a pre-loop snapshot in the reference
 
 - **Module:** tcp
-- **Status:** open, unverified -- no shipped preset selects it
+- **Status:** closed 2026-12-20, VERIFIED -- fixed and falsified
 - **Reference:** `tcp_conn_v3.pr.c:4371`, `:5287-5290`
 - **Ours:** `sim/modules/tcp/src/conn.cpp:1325-1326`
 - **What differs:** The reference captures `unacked_data_exist_before_send_started` once per
@@ -1291,10 +1309,20 @@ should not spend it again.
   small segments, ours emits one and holds the rest, so Per-Send behaves like Enabled_RFC. Segment
   count and `Send Delay (Nagle's)` differ.
 
+  **Closed 2026-12-20.** Confirmed: `unacked_data_exist_before_send_started` is taken once at
+  `tcp_conn_v3.pr.c:4370`, after the fast-retransmit early return at `:4366`, and the Per-Send
+  branch of the small-segment test reads that snapshot (`:5287-5294`) while `Enabled_RFC` reads
+  the live condition. Ours also used SND.MAX where the reference uses SND.NXT. `spec-tcp.md`
+  section 5.3 already described the attribute correctly; the code did not implement it. Measured:
+  with 1000 + 100 bytes queued during the handshake, both segments leave in the pass at 0.110 s;
+  with the change reverted the 100-byte tail waits until 0.210 s, i.e. Per-Send behaves as
+  Enabled_RFC. Test `T5: Per-Send Nagle tests a snapshot taken before the send pass`
+  (`test_segments.cpp`), which also pins that `Enabled` does hold the tail to 0.210 s.
+
 ### T6 — PSH is set on every MSS-sized retransmission once the send buffer has drained
 
 - **Module:** tcp
-- **Status:** open, unverified
+- **Status:** closed 2026-12-20, VERIFIED -- fixed and falsified
 - **Reference:** `tcp_conn_v3.pr.c:2628-2645`
 - **Ours:** `sim/modules/tcp/src/conn.cpp:1858`
 - **What differs:** The reference sets PSH if the segment is under an MSS, else only when it is
@@ -1303,6 +1331,20 @@ should not spend it again.
 - **Observable:** In a bulk transfer whose send buffer has drained -- the common file-transfer
   case -- the reference pushes only the last retransmission and we push all of them. Since the
   receiver uses PSH to mark an application-packet boundary, this can change reassembly boundaries.
+
+  **Closed 2026-12-20.** Confirmed, and the reference has **two** rules, not one: the timeout
+  path (`tcp_conn_v3.pr.c:2628-2645`) pushes a short segment, or an MSS-sized one only when
+  exactly one MSS is unacknowledged and the unsent buffer is empty; the retransmission-buffer
+  path `tcp_una_buf_process` (`:4715-4718`), which is how `tcp_fast_retrans` (`:2797`) and
+  `tcp_new_reno_retransmit` (`:7917`) send, pushes only a short segment and has no MSS-sized
+  clause at all. Both of our sites used `len < MSS || unsent == 0`. Measured, MSS 1000, first
+  segment dropped: a timeout resend of 1000 bytes with 4000 unacknowledged is **not** pushed
+  (reverted: pushed), a fast retransmit of 1000 bytes with nothing unsent is **not** pushed
+  (reverted: pushed), and the timeout resend of the last outstanding MSS still is. Test
+  `T6: PUSH on a retransmission follows the reference's two rules` (`test_segments.cpp`).
+  **Left open as a separate defect, the mirror image of this one:** our `newreno_partial_ack`
+  sets no PSH at all, while the reference's New Reno retransmit goes through
+  `tcp_una_buf_process` and so pushes a sub-MSS segment.
 
 ### T7 — the CWND and RCV-WND send-delay stopwatches are armed on events where nothing was sent
 
@@ -1320,7 +1362,7 @@ should not spend it again.
 ### T8 — the delayed-ACK segment counter is reset by every ACK-bearing segment here
 
 - **Module:** tcp
-- **Status:** open, unverified
+- **Status:** open, reference side VERIFIED 2026-12-20 -- not fixed
 - **Reference:** `tcp_conn_v3.pr.c:3384-3386`, `:3325`, `:3007`, `:5659`
 - **Ours:** `sim/modules/tcp/src/conn.cpp:1435-1438`
 - **What differs:** The reference resets the counter only inside the data-bearing branch; a pure
@@ -1331,10 +1373,23 @@ should not spend it again.
   ours restarts at 0 and delays that ACK to the next 200 ms tick. ACK timing during recovery
   differs by up to one maximum ACK delay.
 
+  **Reference side verified 2026-12-20, no fix shipped.** The counter is
+  `tcp_segments_rcvd_without_sending_ack` (state variable at `tcp_conn_v3.pr.c:540`). It is reset
+  in exactly three places: `tcp_timeout_delay_ack` (`:3001-3008`, and only when the scheme is
+  `Segment_And_Timer_Based`), the **data-bearing** branch of `tcp_seg_send_ext` (`:3384-3386`,
+  where the timer is cancelled alongside it), and `tcp_seg_and_timer_based_ack_schedule` itself
+  when it sends the dataless ACK (`:5659`). The dataless branch of `tcp_seg_send_ext` resets
+  nothing, so the entry's claim is right: a pure ACK built by any other path leaves the counter
+  standing, while our `send_segment` resets it for any segment carrying the ACK flag. Not fixed
+  because the entry's stated observable - what an out-of-order arrival does to the counter -
+  depends on how the reference acknowledges out-of-order data, which was not traced through
+  `tcp_seg_receive`, and shipping the one-line change without that would be asserting the
+  observable rather than measuring it.
+
 ### T9 — a passive side offers options the client's SYN never carried
 
 - **Module:** tcp
-- **Status:** open, unverified
+- **Status:** closed 2026-12-20, VERIFIED -- fixed, falsified, and the entry's reference claim corrected
 - **Reference:** `tcp_conn_v3.pr.c:3436`, `:3467`, `:3486-3500`, `:6298`, `:9790`, `:9730`
 - **Ours:** `sim/modules/tcp/src/conn.cpp:1529-1550`
 - **What differs:** The reference rewrites its per-connection option state to DISABLED while
@@ -1345,10 +1400,24 @@ should not spend it again.
   a Full-Featured server answering a Default client -- and advertises options the peer never
   offered. Acceptance test T-01 does not cover the asymmetric case.
 
+  **Closed 2026-12-20.** The two guards are confirmed: the emission test is
+  `attribute == ENABLED && (!(flags & ACK) || <option>_rcvd)` (`tcp_conn_v3.pr.c:3435` window
+  scale, `:3467` SACK-permitted), and the per-connection attribute is resolved while the incoming
+  SYN is processed, which is what makes the timestamp test at `:3486-3500` a peer-offered test.
+  **The entry's description of that second guard was wrong and is corrected here.** The rewrite
+  is two-way, not "to DISABLED": a Passive attribute becomes ENABLED when the peer offered the
+  option (`:9712` timestamps, `:9757` SACK) and DISABLED when it did not (`:9731`, `:9792`). The
+  one-way downgrade is a different site - `tcp_conn_attr_set_passive_as_disabled`
+  (`:8138-8190`), called at `:3266` in the branch that builds the *first SYN of an active open*,
+  never on a passive side. The entry's byte figures were exactly right. Measured: Default client
+  to Full-Featured server, the SYN-ACK is **24** bytes (reverted: **44**); Full-Featured both
+  ends, both segments are 44. Test `T9: a SYN-ACK carries only the options the client's SYN
+  offered` (`test_handshake.cpp`).
+
 ### T10 — Retransmission Timeout is written on every measurement in the reference and only on change here
 
 - **Module:** tcp
-- **Status:** open, unverified
+- **Status:** closed 2026-12-20, VERIFIED -- fixed, falsified, and the entry's wording corrected
 - **Reference:** `tcp_conn_v3.pr.c:1534-1546`, `:7840-7845`, `:2690`
 - **Ours:** `sim/modules/tcp/src/conn.cpp:1919-1922`, `:1717`
 - **What differs:** Two of the reference's three write points are unconditional -- every RTT
@@ -1359,10 +1428,26 @@ should not spend it again.
   `count`, `mean` and `sum` disagree on every run; `max`, `min` and `last` agree. Cheap to confirm
   against the existing capture.
 
+  **Closed 2026-12-20.** **The entry's claim that two write points are "unconditional -- every
+  RTT measurement" is too strong and is corrected.** The measurement site
+  (`tcp_conn_v3.pr.c:1531-1547`) sits *inside* Karn's gate, exactly as ours does; what the
+  reference does not have is the "only when the value changed" test. The arming site
+  (`tcp_retrans_timeout_check_and_schedule`, `:7814-7852`, called from `:4771`, `:4810`, `:4968`)
+  is unconditional, and the reference's other arming paths - `tcp_retrans_timer_reset` (`:2042`)
+  and `tcp_conn_retrans_timeout_schedule` (`:2715`) - write nothing, which ours now matches. The
+  `op_stat_valid` guards are not evidence here for finding K5's reason: every handle in
+  `tcp_connection_statistics_register` (`:7650-7760`) is registered inside
+  `if (conn_id < <stat>_dim_size)`. Measured: Initial RTO 0.5 s against the 1.0 s minimum, 150 x
+  1460 B, all 26 measurements compute 1.0 s and all 26 are published (reverted: **1**); a
+  send/idle/send run publishes at 0.400, 0.600 and 0.700 s (reverted: 2 samples, the 0.600 arming
+  one absent). Test `T10: the Retransmission Timeout statistic is written on every measurement and
+  arming` (`test_rtt.cpp`). The existing case `T-11` asserted the defect by indexing the series
+  positionally and was rewritten to read the trajectory off the measurement instants.
+
 ### T11 — the congestion-window statistic is written on every duplicate ACK in the reference
 
 - **Module:** tcp
-- **Status:** open, unverified
+- **Status:** closed 2026-12-20, VERIFIED -- fixed and falsified
 - **Reference:** `tcp_conn_v3.pr.c:1989`
 - **Ours:** `sim/modules/tcp/src/conn.cpp:883-905`
 - **What differs:** `tcp_cwnd_stat_update()` sits after the if/else-if at the end of
@@ -1372,10 +1457,22 @@ should not spend it again.
   there, plus all post-threshold duplicates on Tahoe. Adds to recorded issue 14 with the opposite
   sign and only under loss, which that operating point never produced.
 
+  **Closed 2026-12-20.** Confirmed: `tcp_cwnd_stat_update()` at `tcp_conn_v3.pr.c:1989` sits
+  after the whole if/else-if of `tcp_frfr_processing` (`:1891-1993`), which is called from one
+  place only (`:1330`) - a pure duplicate ACK with outstanding data. `tcp_fast_retrans` writes
+  once for itself at `:2968` and then returns into that trailing write. Measured, Tahoe, MSS
+  1000, an eight-segment window with its first segment lost: **eight** samples at 0.400 s -
+  8000, 8000, then 1000 six times (the fast retransmit's own write, the trailing write, and one
+  per post-threshold duplicate). With the change reverted: **1**. Test `T11: every pure duplicate
+  ACK publishes the congestion window` (`test_cc.cpp`). **This refutes a generalisation published
+  in `tcp.md` issue 14**, "the reference writes it only when the window CHANGES": true of that
+  issue's own site, false as a rule. Its figures are unaffected (that operating point had no
+  loss); the entry now says so.
+
 ### T12 — Selectively ACKed Data gets a zero sample on every timeout there, SACK or not
 
 - **Module:** tcp
-- **Status:** open, unverified
+- **Status:** closed 2026-12-20, VERIFIED -- fixed and falsified
 - **Reference:** `tcp_conn_v3.pr.c:2528-2538`, `:7740-7744`, `:6005`
 - **Ours:** `sim/modules/tcp/src/conn.cpp:1813-1816`, `:2089`
 - **What differs:** The reference's `op_stat_write(sacked_data, 0.0)` sits OUTSIDE the `if
@@ -1385,10 +1482,20 @@ should not spend it again.
   there and an empty vector here. Because it is a max-value square wave, the presence of the
   series itself is the difference.
 
+  **Closed 2026-12-20.** Confirmed: the write sits outside the `if (SACK_PERMITTED)` in
+  `tcp_timeout_retrans` (`tcp_conn_v3.pr.c:2527-2538`) and again in the SYN-ACK resend path
+  (`:5995-6007`); `tcp_scoreboard_clear` (`:6430-6470`) writes nothing itself, so a timeout
+  contributes exactly one zero sample either way; and the handle is registered for every
+  connection, gated only on `conn_id < sacked_data_stat_dim_size` (`:7740-7744`) - as with K5 the
+  `op_stat_valid` call reports the dimension, not whether SACK is on. Measured, SACK and fast
+  retransmit disabled, one timeout: the client's series holds **1** sample of value 0 (reverted:
+  **0** samples, an empty vector). Test `T12: a timeout writes a zero Selectively ACKed Data
+  sample with SACK off` (`test_sack.cpp`).
+
 ### T13 — the urgent pointer carries an absolute sequence number there and an offset here
 
 - **Module:** tcp
-- **Status:** open, unverified -- flag boundary PLAUSIBLE
+- **Status:** open, reference side VERIFIED 2026-12-20 -- not fixed
 - **Reference:** `tcp_conn_v3.pr.c:3407-3410`, `:3251`, `:4717`
 - **Ours:** `sim/modules/tcp/src/conn.cpp:1456`, `:1861`
 - **What differs:** The reference writes the raw `snd_up` state variable; ours writes the distance
@@ -1398,10 +1505,26 @@ should not spend it again.
 - **Observable:** Both models are internally consistent, so delivery is unaffected, but the field
   value in a packet dump or a 1:1 trace differs by SEG.SEQ.
 
+  **Reference side verified 2026-12-20, no fix shipped.** Both ends of the reference are
+  absolute: the sender assigns the raw state variable (`tcp_conn_v3.pr.c:3409`, whose declaration
+  at `:483` calls it "sequence number of last byte of urgent data", set at `:3179` to
+  `snd_nxt + unsent - 1`), and the receiver takes the field as a sequence number and compares it
+  with `tcp_seq_gt (seg_up, rcv_up)` (`:3827-3831`). The URG flag tests are `snd_up_valid &&
+  snd_up >= <base>` with base SND.MAX (`:3066`), SND.UNA (`:2653`, `:6112`), `data_snd_una`
+  (`:4721`) or SND.NXT (`:4859`), which is equivalent to our `snd_up_ > base` because our
+  `snd_up_` is the reference's plus one - so the entry's "PLAUSIBLE" note on the flag boundary is
+  settled: the boundary agrees and only the field value differs. **Worth recording for whoever
+  fixes it:** the reference's packet format documents this field as "a positive offset from the
+  sequence number in this segment" and its code does the opposite; the code wins, and the format
+  carries the whole header as one 160-bit structure with the pointer as an `info` field, so an
+  absolute value is never truncated to 16 bits on its wire. Ours masks the field to 16 bits
+  (`formats.cpp:140`, `:193`), so the fix needs a packet-format width change, which is why it was
+  not taken on under this batch.
+
 ### T14 — the persist timer is not restarted by a window update that leaves the window at zero
 
 - **Module:** tcp
-- **Status:** open, unverified
+- **Status:** closed 2026-12-20, VERIFIED -- fixed and falsified
 - **Reference:** `tcp_conn_v3.pr.c:1427-1437`, `:1441-1452`
 - **Ours:** `sim/modules/tcp/src/conn.cpp:944`, `:946`
 - **What differs:** The reference cancels a pending persist timer unconditionally on an accepted
@@ -1410,6 +1533,15 @@ should not spend it again.
 - **Observable:** A receiver advertising a zero window while still sending data pushes the
   reference's probe out by one persistence timeout per such ACK; ours fires on the original
   schedule. The probe byte appears at a different time in the sent-sequence series.
+
+  **Closed 2026-12-20.** Confirmed: the cancel at `tcp_conn_v3.pr.c:1439-1442` is inside the
+  accepted-window-update branch and tests nothing about the new window ("this may be set again
+  below"), and the re-arm at `:1444-1453` then starts a fresh interval from now. Ours cancelled
+  only for a positive window. Measured, persistence 1.0 s on the 0.5 s grid, a receiver that never
+  consumes and sends its own segments at 3, 5, 7 and 9 s: probes at **1.5, 3.0, 4.5, 6.5, 8.5,
+  10.5, 12.0 s** (seven). With the change reverted: **1.5, 3.0, 4.5, 6.0, 7.5, 9.0, 10.5, 12.0 s**
+  (eight, an unbroken 1.5 s spacing). Test `T14: a zero-window update restarts the persist timer`
+  (`test_cc.cpp`).
 
 ### T15 — New Reno's partial-window deflation is guarded against unsigned underflow here and not there
 
