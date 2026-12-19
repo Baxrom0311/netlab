@@ -1878,7 +1878,14 @@ void TcpConn::on_retrans_timeout() {
         fin_sent_ = true;
     } else {
         f.data_len = len;
-        if (len < snd_mss_ || unsent_bytes() == 0) f.flags |= flag::psh;
+        // Finding T6: the reference's timeout path (`tcp_conn_v3.pr.c:2628-2645`) pushes a
+        // short segment, and an MSS-sized one only when the retransmission buffer holds
+        // exactly one MSS (`una_buf_size == snd_mss*8`) AND the unsent buffer is empty
+        // (`op_sar_buf_size (snd_buf) == 0.0`). In a bulk transfer whose send buffer has
+        // drained that is the LAST retransmission only, not all of them.
+        const std::uint32_t una_data = fin_sent_ ? seq_len(snd_fin_seq_, snd_una_) : unack_bytes();
+        if (len < snd_mss_ || (len == snd_mss_ && una_data == snd_mss_ && unsent_bytes() == 0))
+            f.flags |= flag::psh;
         if (seq_gt(snd_up_, snd_una_)) {
             f.flags |= flag::urg;
             f.urgent_pointer = seq_len(seq_min(snd_up_, snd_una_ + len), snd_una_);
@@ -2045,7 +2052,12 @@ void TcpConn::fast_retransmit() {
         f.seq = snd_una_;
         f.flags = flag::ack;
         f.data_len = len;
-        if (len < snd_mss_ || unsent_bytes() == 0) f.flags |= flag::psh;
+        // Finding T6: a fast retransmission comes out of the reference's retransmission-buffer
+        // procedure `tcp_una_buf_process` (:4715-4718), whose PSH rule is only
+        // `segment_size < snd_mss` - it has no MSS-sized clause at all, not even the timeout
+        // path's. `tcp_fast_retrans` (:2797-2982) and `tcp_new_reno_retransmit` (:7917) both
+        // send through it.
+        if (len < snd_mss_) f.flags |= flag::psh;
         std::vector<DataPiece> data;
         collect_data(snd_una_, len, data);
         snd_nxt_ = snd_una_ + len;
