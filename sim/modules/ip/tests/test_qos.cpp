@@ -703,3 +703,200 @@ TEST_CASE("the LLQ policer passes a conforming class and drops an excessive one"
         }
     }
 }
+
+TEST_CASE("the Remaining-bandwidth floor is a floor on the pool, not on each queue's share") {
+    // Finding I11. `ip_qos_queuing_weights_recalculate` (ip/ip_qos_support.ex.c:3830-3839) computes
+    // the pool as `100 - total_weight`, raises THE POOL to 1.0 when it is not positive, and only
+    // then divides it by the number of sharing queues. Ours clamped the per-queue share, which is
+    // the same number only while the pool is at least one percent per sharing queue.
+    auto profile = [](double w0, double w1) {
+        QueueProfile p;
+        p.name = "remaining";
+        p.scheme = QueueScheme::Wfq;
+        p.aggregate_limit = 100000;
+        QueueConfig fixed;
+        fixed.queue_limit = 100000;
+        fixed.bandwidth_type = BandwidthType::Relative;
+        fixed.weight = w0;
+        QueueConfig second = fixed;
+        second.weight = w1;
+        QueueConfig rem;
+        rem.queue_limit = 100000;
+        rem.bandwidth_type = BandwidthType::Remaining;
+        rem.weight = 0;
+        p.queues = {fixed, second, rem, rem};
+        return p;
+    };
+
+    SECTION("a pool under one percent per queue is split, not rounded up to one percent each") {
+        QueueManager qm;
+        qm.configure(profile(50.0, 49.5), 1e6, 1u << 20, 1500);
+        // pool = 100 - 99.5 = 0.5, shared by two queues: 0.25 each, NOT 1.0 each.
+        CHECK(qm.weight_for(2) == Approx(0.25));
+        CHECK(qm.weight_for(3) == Approx(0.25));
+        CHECK(qm.total_weight() == Approx(100.0));
+        // The quantum follows the weight: mtu + 512 * weight.
+        CHECK(qm.quantum_for(2) == Approx(1500.0 + 512.0 * 0.25));
+    }
+
+    SECTION("an oversubscribed pool is raised to one percent in total and then split") {
+        QueueManager qm;
+        qm.configure(profile(60.0, 41.0), 1e6, 1u << 20, 1500);
+        // pool = 100 - 101 = -1 -> the sanity check raises THE POOL to 1.0 -> 0.5 each.
+        CHECK(qm.weight_for(2) == Approx(0.5));
+        CHECK(qm.weight_for(3) == Approx(0.5));
+        CHECK(qm.total_weight() == Approx(102.0));
+    }
+
+    SECTION("a pool with room to spare is unaffected by either reading") {
+        QueueManager qm;
+        qm.configure(profile(30.0, 20.0), 1e6, 1u << 20, 1500);
+        CHECK(qm.weight_for(2) == Approx(25.0));
+        CHECK(qm.weight_for(3) == Approx(25.0));
+        CHECK(qm.total_weight() == Approx(100.0));
+    }
+}
+
+TEST_CASE("a deficit scheme re-tests the deficit of the queue it lands on before serving it") {
+    // Finding I6. `Oms_Qm_XXRR_Queue_Select` (utilities/oms/oms_qm.ex.c:2638-2701) walks the queues
+    // round robin, tops up the deficit of each one it lands on, re-tests it, and keeps walking
+    // while the test fails. Ours topped up the first non-empty queue it found and served it
+    // whatever its deficit then was.
+    auto three = [](QueueScheme scheme) {
+        QueueProfile p;
+        p.name = "deficit";
+        p.scheme = scheme;
+        p.aggregate_limit = 100000;
+        QueueConfig q;
+        q.queue_limit = 100000;
+        q.weight = 1;
+        p.queues = {q, q, q};
+        // One queue per precedence, so a packet can be steered.
+        for (std::int32_t k = 0; k < 3; ++k) {
+            p.queues[static_cast<std::size_t>(k)].label = k;
+            p.queues[static_cast<std::size_t>(k)].match = {MatchRule{MatchKind::Precedence, k, {}}};
+        }
+        return p;
+    };
+    auto prec = [](std::uint64_t bytes, std::uint32_t precedence) {
+        PacketInfo p = info(bytes);
+        p.tos = precedence << 5;
+        return p;
+    };
+
+    SECTION("a packet larger than one quantum waits while a queue behind it is served") {
+        QueueManager qm;
+        // mtu 100 and weight 1 give a quantum of 100 + 512 = 612 bytes.
+        qm.configure(three(QueueScheme::Dwrr), 1e6, 1u << 20, 100);
+        REQUIRE(qm.quantum_for(1) == Approx(612.0));
+        // Queue 0 stays empty, queue 1 holds a 2000-byte packet (more than three quanta), queue 2
+        // holds a 100-byte one. The walk starts at queue 0.
+        REQUIRE(qm.enqueue(pkt(16000), prec(2000, 1), SimTime{}, false, never_drop()) == EnqueueVerdict::Accept);
+        REQUIRE(qm.enqueue(pkt(800), prec(100, 2), SimTime{}, false, never_drop()) == EnqueueVerdict::Accept);
+
+        std::vector<std::uint64_t> order;
+        while (auto out = qm.dequeue(SimTime{})) {
+            order.push_back(out->info.size_bytes);
+            qm.service_complete();
+        }
+        // The small packet goes first: queue 1's deficit reaches 1224 and cannot cover 2000, so the
+        // walk moves on instead of serving it. It takes three more top-ups (2448 > 2000) to go out.
+        CHECK(order == std::vector<std::uint64_t>{100, 2000});
+    }
+
+    SECTION("MDRR charges the deficit the byte count rounded up") {
+        QueueManager qm;
+        qm.configure(three(QueueScheme::Mdrr), 1e6, 1u << 20, 100);
+        // 801 bits is 100 bytes truncated and 101 rounded up.
+        REQUIRE(qm.enqueue(pkt(801), prec(0, 0), SimTime{}, false, never_drop()) == EnqueueVerdict::Accept);
+        REQUIRE(qm.enqueue(pkt(801), prec(0, 0), SimTime{}, false, never_drop()) == EnqueueVerdict::Accept);
+        REQUIRE(qm.dequeue(SimTime{}).has_value());
+        CHECK(qm.deficit_for(0) == Approx(612.0 - 101.0));
+    }
+
+    SECTION("MWRR divides the charge by 53 in integer arithmetic") {
+        QueueManager qm;
+        qm.configure(three(QueueScheme::Mwrr), 1e6, 1u << 20, 100);
+        // MWRR counts in the raw weight, not the quantum, so start it from a weight large enough
+        // to stay positive: 2000 / 53 is 37 whole cells, 37.7358... as a real quotient.
+        REQUIRE(qm.enqueue(pkt(16000), prec(2000, 0), SimTime{}, false, never_drop()) == EnqueueVerdict::Accept);
+        REQUIRE(qm.enqueue(pkt(16000), prec(2000, 0), SimTime{}, false, never_drop()) == EnqueueVerdict::Accept);
+        REQUIRE(qm.dequeue(SimTime{}).has_value());
+        CHECK(qm.deficit_for(0) == Approx(1.0 - 37.0));
+    }
+
+    SECTION("DWRR does not charge a packet its deficit cannot cover") {
+        QueueProfile p = three(QueueScheme::Dwrr);
+        for (QueueConfig& q : p.queues) q.weight = 0;  // quantum = mtu
+        QueueManager qm;
+        qm.configure(std::move(p), 1e6, 1u << 20, 100);
+        REQUIRE(qm.quantum_for(0) == Approx(100.0));
+        // The admission test uses the truncated byte count (100) and passes on equality; the charge
+        // is the rounded-up one (101), which the deficit cannot cover, so it is not taken.
+        REQUIRE(qm.enqueue(pkt(801), prec(0, 0), SimTime{}, false, never_drop()) == EnqueueVerdict::Accept);
+        REQUIRE(qm.enqueue(pkt(801), prec(0, 0), SimTime{}, false, never_drop()) == EnqueueVerdict::Accept);
+        REQUIRE(qm.dequeue(SimTime{}).has_value());
+        CHECK(qm.deficit_for(0) == Approx(100.0));
+    }
+}
+
+TEST_CASE("a RED profile with no matching class still drops, on a synthesised Best-Effort class") {
+    // Finding I8. The reference's RED profile reader appends a default Best-Effort class whenever
+    // no configured row matched Best Effort, or there were no rows at all
+    // (ip/ip_qos_support.ex.c:4666-4677), and the allocator that builds it writes 32 / 64 / 10
+    // (:1581-1584). Ours dropped nothing when no row matched, so an empty RED profile behaved as
+    // tail-drop-never.
+    auto red_queue = [](std::vector<RedParams::Row> rows) {
+        QueueProfile p;
+        p.name = "red";
+        p.scheme = QueueScheme::Fifo;
+        p.aggregate_limit = 1000000;
+        QueueConfig q;
+        q.queue_limit = 1000000;
+        q.weight = 1;
+        q.red = RedMode::Red;
+        // w = 2^-0 = 1, so the average queue size IS the queue size and the thresholds are
+        // reached at a packet count that can be named exactly.
+        q.red_params.exponential_weight = 0;
+        q.red_params.match_property = MatchKind::Precedence;
+        q.red_params.rows = std::move(rows);
+        p.queues = {q};
+        return p;
+    };
+    // Feeds 1-byte packets and returns the 1-based arrival number of the first drop, or 0.
+    auto first_drop = [](QueueManager& qm) {
+        for (int k = 1; k <= 200; ++k) {
+            if (qm.enqueue(pkt(8), info(1), SimTime{}, true, never_drop()) == EnqueueVerdict::Drop) return k;
+        }
+        return 0;
+    };
+
+    SECTION("no rows at all") {
+        QueueManager qm;
+        qm.configure(red_queue({}), 1e6, 1u << 30, 1500);
+        // The synthesised class drops unconditionally once the average reaches its maximum of 64.
+        CHECK(first_drop(qm) == 65);
+    }
+
+    SECTION("rows that do not match this packet's precedence") {
+        QueueManager qm;
+        qm.configure(red_queue({RedParams::Row{3, 5, 10, 1}}), 1e6, 1u << 30, 1500);
+        // Precedence 0 falls through to the synthesised Best-Effort class, not to "never drop"
+        // and not to the precedence-3 row.
+        CHECK(first_drop(qm) == 65);
+    }
+
+    SECTION("a configured Best-Effort row is not replaced") {
+        QueueManager qm;
+        qm.configure(red_queue({RedParams::Row{0, 5, 10, 1}}), 1e6, 1u << 30, 1500);
+        CHECK(first_drop(qm) == 11);
+    }
+
+    SECTION("the row's own defaults are the reference's 32 / 64 / 10") {
+        const RedParams::Row r{};
+        CHECK(r.match_value == 0);
+        CHECK(r.min_threshold == 32.0);
+        CHECK(r.max_threshold == 64.0);
+        CHECK(r.mark_probability_denominator == 10.0);
+    }
+}
