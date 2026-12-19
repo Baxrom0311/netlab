@@ -140,6 +140,7 @@ void FrSwitch::init_enter() {
     discard_de_.assign(n, false);
     discard_all_.assign(n, false);
     serving_.assign(n, false);
+    in_flight_.assign(n, std::nullopt);
 
     if (auto h = op_stat_reg(stat_name::kNetworkCongestionStatus, OPC_STAT_INDEX_NONE, OPC_STAT_GLOBAL)) {
         congestion_sh_ = *h;
@@ -370,12 +371,15 @@ void FrSwitch::start_service(std::int32_t port) {
         serving_[k] = false;
         return;
     }
-    const auto head = op_subq_pk_access(port, OPC_QPOS_HEAD);
-    if (!head || *head == nullptr) {
+    // Take the frame OUT of the buffer now, as the reference does when transmission starts, so
+    // that every later `OPC_QSTAT_BITSIZE` reading excludes the frame on the wire. Finding F2.
+    auto head = op_subq_pk_remove(port, OPC_QPOS_HEAD);
+    if (!head) {
         serving_[k] = false;
         return;
     }
-    const std::uint64_t bits = (*head)->size_bits();
+    const std::uint64_t bits = head->size_bits();
+    in_flight_[k] = std::move(*head);
     serving_[k] = true;
     const SimTime tx = SimTime::from_seconds(static_cast<double>(bits) / rate_of(port));
     (void)op_intrpt_schedule_self(op_sim_time().value_or(SimTime{}) + tx, kCodeServiceComplete + port);
@@ -384,7 +388,8 @@ void FrSwitch::start_service(std::int32_t port) {
 void FrSwitch::handle_service_complete(int port) {
     const auto k = static_cast<std::size_t>(port);
     if (port < 0 || k >= serving_.size()) return;
-    auto out = op_subq_pk_remove(port, OPC_QPOS_HEAD);
+    auto out = std::move(in_flight_[k]);
+    in_flight_[k] = std::nullopt;
     serving_[k] = false;
     if (out) {
         const std::uint64_t bits = out->size_bits();
@@ -405,9 +410,21 @@ void FrSwitch::handle_service_complete(int port) {
         }
         (void)op_pk_send(std::move(*out), port);
     }
-    // The buffer has just become shorter: the falling edge of the hysteresis ladder.
-    congestion_param_update(port);
+    // The falling edge of the hysteresis ladder, evaluated AFTER the next frame has been taken
+    // out for transmission. The reference's only call to
+    // `frms_switch_subq_congestion_param_update` sits immediately after the `op_subq_pk_remove`
+    // at byte offset 62687, so it reads the buffer with that frame already gone; evaluating
+    // before `start_service` would put every falling-edge crossing one frame late. Finding F6.
+    //
+    // The reference reaches that call ONLY on the branch where another frame was waiting: the
+    // branch that finds the subqueue empty just sets the port FREE (byte offset 64994) and never
+    // re-evaluates, so its flags stay set over an empty buffer and the frames after a burst get
+    // FECN/BECN with no congestion behind them. We call it either way, which is deviation FR-D10,
+    // because `congestion_param_update` is the only thing in this module that clears
+    // `congestion_`, `discard_de_` and `discard_all_` -- reproducing that branch would leave a
+    // fully drained port marked congested until some later burst happened to leave a successor.
     start_service(port);
+    congestion_param_update(port);
 }
 
 }  // namespace netlab::framerelay
