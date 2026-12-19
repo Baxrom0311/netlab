@@ -447,3 +447,55 @@ TEST_CASE("T1: an ECN-marked SYN-ACK is treated as a congestion indication at se
     CHECK(cwnd[first_ca].value == 2920 + 1460 * 1460 / 2920);
     CHECK(s->rx_bytes.load() == 40 * 1460);
 }
+
+TEST_CASE("T14: a zero-window update restarts the persist timer") {
+    // Reference: the accepted-window-update branch cancels a pending persistence timer without
+    // looking at the new window (`tcp_conn_v3.pr.c:1439-1442`), and the block after it
+    // (:1444-1453) re-arms it from now when the window is still zero with nothing outstanding.
+    // An acknowledgement that re-advertises a zero window therefore pushes the next probe out by
+    // a whole persistence timeout instead of leaving it on its original schedule.
+    const auto build = []() {
+        ScenarioOpts o;
+        o.delay = ms(50);
+        o.client_actions = {{ms(10), AppAction::Kind::open}, {ms(300), AppAction::Kind::send, 1000, 0, 12}};
+        // The server never grants a RECEIVE credit, so its window closes and stays closed, and it
+        // sends packets of its own, each of which is an accepted window update carrying a zero
+        // window.
+        o.server_actions = {{ms(1), AppAction::Kind::listen},
+                            {sec(3), AppAction::Kind::send, 50, 0, 1},
+                            {sec(5), AppAction::Kind::send, 50, 0, 1},
+                            {sec(7), AppAction::Kind::send, 50, 0, 1},
+                            {sec(9), AppAction::Kind::send, 50, 0, 1}};
+        o.server_auto_receive = false;
+        o.client_attrs = {{"TCP Parameters.Maximum Segment Size", AttrValue{std::int64_t{1000}}},
+                          {"TCP Parameters.Slow-Start Initial Count", AttrValue{std::int64_t{4}}},
+                          {"TCP Parameters.Persistence Timeout", AttrValue{1.0}}};
+        o.server_attrs = {{"TCP Parameters.Maximum Segment Size", AttrValue{std::int64_t{1000}}},
+                          {"TCP Parameters.Receive Buffer", AttrValue{std::int64_t{4000}}},
+                          {"TCP Parameters.Receive Buffer Usage Threshold", AttrValue{1.0}},
+                          {"TCP Parameters.Maximum ACK Delay", AttrValue{0.0}}};
+        return o;
+    };
+    auto s = make_scenario(build());
+    REQUIRE(s->b->run(sec(12)));
+    CHECK(s->b->net().errors().empty());
+
+    // The receiver's window did close, and the sender did probe it.
+    bool zero_window = false;
+    for (const SegRecord& r : pure_acks_from(*s, false))
+        if (r.win == 0) zero_window = true;
+    CHECK(zero_window);
+    std::vector<SimTime> probes;
+    for (const SegRecord& r : data_segs_from(*s, true))
+        if (r.data_len == 1) probes.push_back(r.time);
+    REQUIRE(!probes.empty());
+    // The probe series itself is the observable. Persistence 1.0 s on the 0.5 s slow-timer grid
+    // puts probes 1.5 s apart. The server's segments at 5, 7 and 9 s each arrive while a persist
+    // timer is pending and re-advertise a zero window, so each cancels that timer and re-arms it
+    // from its own arrival: the spacing after 4.5 s becomes 2.0 s and the twelve-second run holds
+    // seven probes instead of eight. (Its 3 s segment coincides with a probe and changes
+    // nothing.)
+    const std::vector<double> expect{1.5, 3.0, 4.5, 6.5, 8.5, 10.5, 12.0};
+    REQUIRE(probes.size() == expect.size());
+    for (std::size_t i = 0; i < expect.size(); ++i) CHECK_THAT(probes[i].seconds(), WithinAbs(expect[i], 1e-9));
+}

@@ -953,7 +953,13 @@ bool TcpConn::ack_check(SegFields& f) {
         snd_wl1_ = f.seq;
         snd_wl2_ = f.ack;
         if (cs()) stat_write(cs()->rem_win, static_cast<double>(snd_wnd_));
-        if (snd_wnd_ > 0) (void)op_ev_cancel_if_pending(persist_evh_);
+        // Finding T14: the reference cancels a pending persistence timer here without looking at
+        // the new window (`tcp_conn_v3.pr.c:1439-1442`, inside this same accepted-window-update
+        // branch, comment "this may be set again below"), and the block that follows
+        // (:1444-1453) re-arms it from NOW when the window is still zero with nothing
+        // outstanding. An ACK that re-advertises a zero window therefore pushes the next probe
+        // out by a whole persistence timeout.
+        (void)op_ev_cancel_if_pending(persist_evh_);
     }
     if (snd_una_ == snd_max_ && snd_wnd_ == 0 && !op_ev_pending(persist_evh_).value_or(false)) start_persist_timer();
     return true;
