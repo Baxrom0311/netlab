@@ -415,8 +415,13 @@ void HttpMgr::inline_enter() {
         const double k = row_object_count_[row].present() ? row_object_count_[row].nonnegative().value_or(0) : 0;
         const int count = static_cast<int>(std::floor(k));
         for (int i = 0; i < count; ++i) {
-            const double size =
+            const double drawn =
                 row_object_size_[row].present() ? row_object_size_[row].nonnegative().value_or(0) : 0;
+            // `gna_http_mgr.pr.c:621-625` ("make sure it's greater then 0") puts an explicit
+            // 2-byte floor on every inline object as it builds the client's send list. Our
+            // generic one-byte packet floor (`app_bits_from_bytes`) is a byte short of it.
+            // Finding P11.
+            const double size = drawn > 0.0 ? drawn : kHttpInlineMinBytes;
             pending_.emplace_back(server, size);
             ++objects_total_;
         }

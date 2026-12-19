@@ -211,3 +211,24 @@ TEST_CASE("HTTP 1.1 pipelining requests only N objects at a time", "[http]") {
     }
     CHECK(groups == std::vector<int>{1, 2, 2, 1});  // header, then 2 + 2 + 1
 }
+
+TEST_CASE("an inline object whose drawn size is zero is requested as two bytes", "[http][p11]") {
+    // Finding P11. `gna_http_mgr.pr.c:621-625` floors every entry of the inline send list at
+    // 2.0 bytes ("make sure it's greater then 0"); our generic packet floor is one byte, so a
+    // zero-sized object came back one byte short. The header row (row 0) has no such floor in
+    // the reference, so it is left at its drawn size here too.
+    AppDefinition app = http_app("web", 1, "constant (100)",
+                                 {page_row("constant (500)", "constant (1)"),
+                                  page_row("constant (0)", "constant (1)")});
+    AppScenario sc(http_options(app, 50));
+    sc.run(300);
+    CHECK(sc.net().errors().empty());
+    // header (500 bytes) plus the one zero-sized inline object
+    const auto got = sc.values(sc.client.app, "Client Http.Traffic Received (bytes/sec)", 0);
+    std::vector<double> sizes;
+    for (double v : got)
+        if (v > 0) sizes.push_back(v);
+    REQUIRE(sizes.size() == 2);
+    CHECK(sizes[0] == 500.0);
+    CHECK(sizes[1] == 2.0);  // 1.0 without the floor
+}

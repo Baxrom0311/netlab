@@ -26,6 +26,10 @@ inline constexpr std::int32_t kHttpClose = 4;
 inline constexpr std::int32_t kHttpGetClose = 5;
 inline constexpr std::int32_t kHttpRtrvClose = 6;
 
+// The floor the manager puts on an inline object whose drawn `Object Size` is zero or less,
+// `gna_http_mgr.pr.c:621-625`. Finding P11.
+inline constexpr double kHttpInlineMinBytes = 2.0;
+
 // One batch of objects a manager asks a connection to request.
 struct HttpBatch {
     std::vector<double> object_bytes;

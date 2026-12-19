@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 145
+    open findings: 144
 
 ## Settled by a reading, and NOT a finding
 
@@ -3134,12 +3134,22 @@ should not spend it again.
 ### P11 — an inline object whose drawn size is zero or less is requested as 2 bytes there and 1 byte here
 
 - **Module:** apps
-- **Status:** open, VERIFIED -- low impact
-- **Reference:** `gna_http_mgr.pr.c:622-625`
-- **Ours:** `sim/modules/apps/src/http.cpp:413-415`; `src/common.cpp:173`
+- **Status:** closed 2026-12-20, VERIFIED -- low impact
+- **Reference:** `gna_http_mgr.pr.c:621-625` (the inline send-list loop: "Set object size, make
+  sure it's greater then 0", then the 2.0 assignment on the else branch). The entry said
+  `:622-625`; the comment that states the intent is on `:621`, and the loop that builds the list
+  is `:613-635`.
+- **Ours:** `sim/modules/apps/src/http.cpp:413-421`; `src/common.cpp:173`
 - **What differs:** An explicit 2-byte floor against our generic 1-byte packet floor.
 - **Observable:** One byte per zero-sized object, reachable only with an `Object Size`
   distribution that can return 0.
+- **Fixed.** `HttpMgr::inline_enter` floors each drawn inline object size at
+  `kHttpInlineMinBytes` (2.0). The floor is on the INLINE send list only: the header row is built
+  in `first_page_enter`, and the reference has no floor there.
+- **Measured.** `[p11]` in `tests/test_http.cpp`: one header row of `constant (500)` and one
+  inline row of `constant (0)`. With the fix the client's two `Traffic Received (bytes/sec)`
+  samples are 500 and 2; with the production change alone reverted the second is `1.0 == 2.0`
+  FAILED. Debug build, ASan+UBSan, GCC 15.
 
 ### P12 — two statistic-registration differences a user sees in the results file
 
