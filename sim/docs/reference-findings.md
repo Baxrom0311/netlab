@@ -1698,16 +1698,37 @@ should not spend it again.
 ### N2 — the Box-Muller angle constant is a truncated two pi in the reference
 
 - **Module:** rng
-- **Status:** open, unverified -- sets the achievable agreement bar
-- **Reference:** `oms_dist_support.ex.c:1148`
+- **Status:** open, PLAUSIBLE -- the constant is read and confirmed; its SCOPE was corrected on
+  2026-12-20 and the inference that is left is stated below. **Do not adopt the constant in
+  `rng::normal`:** see the decision.
+- **Reference:** `oms_dist_support.ex.c:1148`, inside `oms_dist_normal_box_mueller_outcome`
+  (`:1125-1153`); its only two callers in the whole library are `gna_ace_support.ex.c:2532` and
+  `oms_bkg_util.ex.c:452`
 - **Ours:** `sim/modules/rng/src/distributions.cpp:19`
 - **What differs:** `cos (6.2831852 * u2)` against our `cos(2 * pi * u2)`. Absolute difference
-  1.072e-7, relative 1.7e-8.
-- **Observable:** Every normal -- and so every lognormal, and the gamma sampler that calls normal
-  -- differs from the reference in about the eighth significant digit even with an identical
-  uniform stream. **Bit-exact agreement with the reference on any normal-derived number is
-  unattainable; the achievable bar is about 1e-7 relative.** That is a fact for `CONTRACT.md`, not
-  only a defect.
+  1.072e-7, relative 1.7e-8. Verified by reading `:1148` on 2026-12-20.
+- **Observable:** Any value drawn through `oms_dist_normal_box_mueller_outcome` differs from a
+  2-pi Box-Muller in about the eighth significant digit even with an identical uniform stream.
+- **Scope, corrected 2026-12-20.** The entry said "every normal -- and so every lognormal, and the
+  gamma sampler that calls normal", and concluded that "bit-exact agreement with the reference on
+  any normal-derived number is unattainable" and that this was "a fact for `CONTRACT.md`". That
+  does not follow, and the grep that settles it is one line:
+  `grep -rn oms_dist_normal_box_mueller_outcome std/` returns the definition, the header
+  declaration, and **two call sites** -- ACE support and the background-utilisation lognormal path
+  that settled N1. An ordinary `normal (mean, variance)` attribute does not reach it. It is loaded
+  with `op_dist_load` and drawn with `op_dist_outcome`, which is the **kernel's** normal PDF, and
+  the kernel is not in `std/` (`std/include/` holds no PDF implementation; `op_dist_outcome`
+  appears in 14 files, all of them callers). The reference's angle constant on the path that
+  matters is therefore **unknown**, not known to be truncated.
+- **The decision, 2026-12-20: do not change `rng::normal`.** Ours is the `op_dist_load("normal")`
+  path, so copying a constant out of a helper the reference does **not** use for that path would
+  make us less faithful on the common path on the strength of a constant nobody has read. It would
+  also move every normal-, lognormal- and gamma-derived figure in the repository in the eighth
+  digit and invalidate the pinned vector in
+  `sim/modules/rng/tests/test_distributions.cpp` (`normal(r, 0.0, 1.0) == 0.39495542945190132`)
+  for no measured gain. What WOULD close this entry: reading the angle constant out of the
+  kernel's normal PDF in the installed binary, or an oracle run of the reference comparing a
+  normal stream against both constants.
 
 ### N3 — the two Box-Muller uniforms come from different half-open intervals and a different draw count
 
