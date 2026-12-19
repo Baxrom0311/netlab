@@ -308,6 +308,73 @@ TEST_CASE("the egress's reservation state never expires and its Resv style is un
     CHECK(ap->resv_states().front().exp_time != SimTime::max());
 }
 
+// Finding M28. On a route-query failure the reference removes and deallocates a path state it
+// has just created from a RECEIVED Path (rsvp.pr.c:8085-8092, guarded on its own
+// `new_path_flag`), while a LOCALLY originated setup leaves its state behind -- spec 15.2 records
+// the second rule correctly and ours applied it in both places.
+//
+// The topology: A-B are linked, C is a router with no link to B, and the LSP's strict hops are
+// A, B, C. A forwards the Path to B; B strips itself from the ERO, finds no link towards C, logs
+// "route not found" -- and must not keep the state.
+//
+// The run stops at 25 s, five seconds after the LSP's start time. Later than that the head end
+// abandons the setup and tears it down, and the PathTear clears B's state whether or not this
+// finding is fixed, which hides the difference entirely.
+TEST_CASE("a received Path that cannot be routed leaves no path state behind", "[m28]") {
+    Scenario sc;
+    sc.add_router("A");
+    sc.add_router("B");
+    sc.add_router("C");
+    sc.connect("A", 1, "B", 0);  // and deliberately no B-C link
+
+    PathObject lsp;
+    lsp.lsp_name = "L1";
+    lsp.attrs.lsp_name = "L1";
+    lsp.attrs.lsp_type = MplsC_Lsp_Type_Dyn_Elsp;
+    lsp.attrs.start_time = 20.0;
+    lsp.attrs.end_time = -1.0;
+    lsp.attrs.weight = 1.0;
+    lsp.attrs.retry_timer = 45.0;
+    lsp.attrs.max_attempts = 0;
+    lsp.attrs.dest_address = Scenario::addr_of("C", 0);
+    lsp.attrs.source_address = Scenario::addr_of("A", 1);
+    lsp.hops.resize(3);
+    const char* names[3] = {"A", "B", "C"};
+    for (std::size_t i = 0; i < 3; ++i) {
+        lsp.hops[i].node_name = names[i];
+        lsp.hops[i].hop_ip_address = Scenario::addr_of(names[i], i == 0 ? 1 : 0);
+    }
+    lsp.binding.bound_ifaces = {0};
+    lsp.binding.bound_fecs = {fec_info_create(-1, -1, std::nullopt, std::nullopt, -1, -1, -1)};
+    (void)sc.add_lsp(lsp);
+
+    sc.configure([&](Router& rt) {
+        rt.setup.lsp_signaling_protocol = MPLSC_LSP_SIGNALING_PROTOCOL_RSVP;
+        rt.setup.rsvp_refresh_interval = 30.0;
+        rt.setup.rsvp_lifetime_multiplier = 3.0;
+        rt.setup.rsvp_jitter = false;
+        rt.data->gateway = true;
+    });
+    sc.publish();
+    REQUIRE(sc.run(sec(25)).has_value());
+
+    // A sent the Path, so B really did receive one and really did fail to route it. A's own
+    // state stays, which is the other rule and the one spec 15.2 already had right.
+    Rsvp* ap = sc.rsvp_of("A");
+    REQUIRE(ap != nullptr);
+    CHECK(ap->path_sent() >= 1);
+    CHECK(ap->path_states().size() == 1);
+
+    // B keeps nothing.
+    Rsvp* bp = sc.rsvp_of("B");
+    REQUIRE(bp != nullptr);
+    CHECK(bp->path_states().empty());
+    // And B forwarded nothing onward and reserved nothing, so no other mechanism removed it.
+    CHECK(bp->path_sent() == 0);
+    CHECK(bp->resv_sent() == 0);
+    CHECK(bp->resv_states().empty());
+}
+
 // Acceptance test 27.
 TEST_CASE("acceptance 27: the state lifetimes follow the refresh interval and the multipliers") {
     Chain c(3, 0, 20.0, false);  // unjittered: the refresh interval is exactly 30

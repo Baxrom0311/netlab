@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 141
+    open findings: 140
 
 ## Settled by a reading, and NOT a finding
 
@@ -2522,14 +2522,29 @@ should not spend it again.
 ### M28 — a received Path that cannot be routed leaves its path state behind
 
 - **Module:** mpls
-- **Status:** open, unverified
+- **Status:** closed 2026-12-20, VERIFIED -- the reference side was re-read: the removal is
+  guarded on `route_query_status == OPC_COMPCODE_FAILURE && new_path_flag == OPC_TRUE`, and
+  `new_path_flag` is set only where no matching state was found, so a state that already existed
+  survives and a fresh one does not. Our received-Path branch now erases the state it just
+  inserted; the locally originated branch 300 lines above is untouched. The regression test is
+  `[m28]` in `sim/modules/mpls/tests/test_rsvp_proc.cpp`: A-B linked, C unlinked, strict hops
+  A, B, C, run to 25 s. Reverting the one erase in `src/proc_rsvp.cpp` fails 1 of its 9
+  assertions, `bp->path_states().empty()` reading false.
+  **The stated observable was wrong and is corrected below.** The dead state does NOT join the
+  refresh pass's Path re-send -- the pass skips any state with an empty outgoing-interface list,
+  which is exactly what a failed route query leaves -- and it does NOT go away at the next refresh
+  tick: the pass extends the expiry of every state that holds a label request, so it survives for
+  the rest of the run, until the head end's own teardown PathTear clears it. That is why the test
+  has to stop at 25 s: measured here, at 200 s the state is gone with or without the fix.
 - **Reference:** `rsvp.pr.c:8085-8092`
 - **Ours:** `sim/modules/mpls/src/proc_rsvp.cpp:695`, `:710-715`
 - **What differs:** Spec 15.2 correctly records that a LOCALLY ORIGINATED setup leaves its state
   behind on a route-query failure. The RECEIVED-Path path is the opposite: a freshly created state
-  is removed and deallocated. Ours uses the leave-behind rule in both places.
-- **Observable:** At a transit LSR that cannot resolve the next ERO hop, ours reports one extra
-  path state until the next refresh tick, and that state joins the refresh pass's Path re-send.
+  is removed and deallocated. Ours used the leave-behind rule in both places.
+- **Observable:** At a transit LSR that cannot resolve the next ERO hop, ours reported one extra
+  path state -- counted in `RSVP.Number of Path States` -- for the whole run, because the refresh
+  pass extends any state holding a label request instead of letting it expire. It is never
+  re-sent, because the same pass skips a state with no outgoing interface.
 
 ### M29 — CR-LDP's setup-time sample goes into LSP.Traffic In in the reference; ours writes nothing
 

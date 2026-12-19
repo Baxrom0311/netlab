@@ -772,6 +772,17 @@ void Rsvp::act_process_path_msg() {
         if (signaling_log_.would_write()) {
             (void)rsvp_log_route_not_found(signaling_log_, hop.hop_address.to_string(), "");
         }
+        // The state this Path just created goes away again. Spec 15.2 is right that a LOCALLY
+        // originated setup leaves its state behind when the route query fails -- that is the
+        // branch 300 lines above -- but the received-Path path is the opposite: a freshly created
+        // state is removed from the list and deallocated, and only a state that already existed
+        // survives (rsvp.pr.c:8085-8092, guarded on the reference's own `new_path_flag`).
+        // Reaching here means the state is fresh, because a Path matching an existing state
+        // returned above. Ours used the leave-behind rule in both places, so a transit LSR that
+        // could not resolve the next ERO hop carried a dead path state -- counted in
+        // `RSVP.Number of Path States` -- for the whole run, since the refresh pass extends any
+        // state holding a label request rather than letting it expire (finding M28).
+        path_states_.erase(path_states_.begin());
         return;
     }
     path_states_.front().out_intf_list = {{link->iface, link->peer_addr}};
