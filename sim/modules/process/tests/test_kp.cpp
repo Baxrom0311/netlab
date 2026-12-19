@@ -799,3 +799,46 @@ TEST_CASE("simple_source statistics, interarrival default and size rounding") {
     CHECK(net.local_stat(src, "Traffic Source.Traffic Sent (packets)") == nullptr);
     CHECK(net.global_stat_names().empty());
 }
+
+TEST_CASE("op_pk_tree_id names the root of the copy tree at every depth") {
+    // Finding K9. Ours agreed for an original and for one copy and diverged from the second copy
+    // on, because it answered with the immediate parent's id. What settles it is
+    // `umts/umts_support.ex.c:4213-4223` together with `:4134`: a tree id stored from an earlier
+    // packet is compared against an arriving one to recognise duplicates that, in that file's own
+    // words at `:4242-4243`, "occur when repeaters are in the network, copying and transmitting
+    // downlink packets". A repeater's copy is itself a copy, so under an immediate-parent reading
+    // two duplicates that reached one receiver through different repeaters could never match and
+    // the mechanism those lines exist for would never fire.
+    Network net({.seed = 1});
+    auto a = add_scripted(net, "a");
+    (void)add_proc(net, "n", "a", "a");
+    packet::PacketId root = 0, t1 = 0, t2 = 0, t3 = 0, sibling_tree = 0, fresh_tree = 0, fresh_id = 0;
+    a->on_init = [&](Process&) {
+        auto p0 = *op_pk_create(8);
+        root = p0.id();
+        auto p1 = *op_pk_copy(p0);
+        auto p2 = *op_pk_copy(p1);
+        auto p3 = *op_pk_copy(p2);
+        auto sib = *op_pk_copy(p1);  // a second child of the first copy
+        t1 = *op_pk_tree_id(p1);
+        t2 = *op_pk_tree_id(p2);
+        t3 = *op_pk_tree_id(p3);
+        sibling_tree = *op_pk_tree_id(sib);
+        auto fresh = *op_pk_create(8);
+        fresh_id = fresh.id();
+        fresh_tree = *op_pk_tree_id(fresh);
+        // the immediate parent is still available and still the immediate parent
+        CHECK(p2.parent_id() == p1.id());
+        CHECK(p1.parent_id() == root);
+        for (auto* q : {&p0, &p1, &p2, &p3, &sib, &fresh}) (void)op_pk_destroy(*q);
+    };
+    REQUIRE(net.run_until(SimTime::from_seconds(1)));
+    CHECK(t1 == root);
+    CHECK(t2 == root);  // the first copy's id without the fix
+    CHECK(t3 == root);  // the second copy's id without the fix
+    // Two packets several copies apart, through different branches, still match -- which is the
+    // whole point of the UMTS duplicate test.
+    CHECK(sibling_tree == t3);
+    // A packet that was never copied is its own root.
+    CHECK(fresh_tree == fresh_id);
+}

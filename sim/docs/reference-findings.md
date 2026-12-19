@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 140
+    open findings: 139
 
 ## Settled by a reading, and NOT a finding
 
@@ -2919,15 +2919,40 @@ should not spend it again.
 ### K9 — op_pk_tree_id returns the immediate parent's id, not the root of the copy tree
 
 - **Module:** process
-- **Status:** open, PLAUSIBLE
-- **Reference:** `umts/umts_support.ex.c:4244-4262`, `:4218-4225`, `:4134`; a real two-level chain at `ip/ip_rte_support.ex.c:3197` then `:5057`
-- **Ours:** `sim/modules/packet/src/packet.cpp:65-71`
+- **Status:** closed 2026-12-20, VERIFIED (was PLAUSIBLE; what the entry asked for was found)
+- **Reference:** `umts/umts_support.ex.c:4237-4256` (`umts_support_duplicate_packets_check`),
+  `:4213-4223` with `:4134`; a real two-level chain at `ip/ip_rte_support.ex.c:3197` then `:5057`
+- **Ours:** `sim/modules/process/src/kp.cpp:393-396` (`op_pk_tree_id`);
+  `sim/modules/packet/src/packet.cpp:69-79` (`clone`)
 - **What differs:** Ours agrees for an original and for one copy, and diverges from the second
   copy on. The name, the UMTS comments and the always-paired id logging all point one way, but no
   call site forces it; the coverage table already marks this *adapted*.
 - **Observable:** Duplicate detection by tree id -- UMTS repeaters, wireless pipeline duplicates
   -- fails to match packets more than one copy from the original. What would settle it: one
   reference site comparing the tree ids of two packets known to be copies at different depths.
+- **What settled it, and it is NOT the site the entry expected.**
+  `umts_support_duplicate_packets_check` compares the tree ids of two packets its own comment
+  says are "known to be at the same place at the same time" -- SIBLINGS, equal under either
+  reading, so that function alone decides nothing. The deciding pair is `:4134` and `:4213-4223`:
+  a tree id stored from an earlier packet is compared against an arriving one to recognise
+  duplicates that, at `:4242-4243`, "occur when repeaters are in the network, copying and
+  transmitting downlink packets". A repeater's copy is itself a copy of a copy, so under an
+  immediate-parent reading two duplicates that reached one receiver through different repeaters
+  could never match, and the mechanism those lines exist for would never fire. The root reading
+  is the only one under which that code does anything.
+- **The entry's "Ours" citation was wrong.** `packet.cpp:65-71` is `clone`, which records the
+  immediate parent and is right to; the immediate-parent-as-tree-id mapping was in the KP, at
+  `process/src/kp.cpp:393-396`.
+- **Fixed.** `Packet::Body` carries a `tree` id: a packet created rather than copied is its own
+  root, and `clone` INHERITS the value rather than recomputing it, so depth does not matter.
+  `parent_id()` is unchanged and still the immediate parent. `op_pk_tree_id` returns `tree_id()`.
+- **Measured.** "op_pk_tree_id names the root of the copy tree at every depth" in
+  `process/tests/test_kp.cpp`: a chain p0 -> p1 -> p2 -> p3 plus a second child of p1. With the
+  fix every tree id is p0's. With the production change alone reverted, `CHECK( t2 == root )`
+  fails at 281474976710658 (p1's id), `CHECK( t3 == root )` at 281474976710659 (p2's id), and
+  `CHECK( sibling_tree == t3 )` fails too -- the two branches no longer match, which is exactly
+  the UMTS case. The depth-1 assertion already in "packet field KPs, encapsulation, priority and
+  stamps" passes either way, which is why it never caught this. Debug build, ASan+UBSan, GCC 15.
 ### P1 — the Light Browsing page's inline row requests 5 objects, not 1
 
 - **Module:** apps
