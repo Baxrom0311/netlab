@@ -903,3 +903,35 @@ TEST_CASE("a resv state's lifetime is the sender's advertised refresh period", "
     REQUIRE(a->path_states().size() == 1);
     CHECK(a->path_states().front().exp_time.seconds() == Approx(20.0 + 90.0).margin(0.01));
 }
+
+// Finding M23. The three state counters are sampled at every handler that changes a list, not
+// only at the refresh tick: a Path arrival writes the path count, a Resv arrival writes the resv
+// and blockade counts, a tear writes the path and resv counts and a ResvErr writes the blockade
+// count. The window below closes at t = 21 s, after the LSP has come up and BEFORE the first
+// refresh tick at t = 30 s, so the refresh pass cannot supply the samples: with the fix the
+// counters move inside the window and without it they do not move at all.
+TEST_CASE("the state counters are sampled on arrivals, not only at the refresh tick", "[rsvp][m23]") {
+    Chain c(3, 0, 20.0, false);
+    REQUIRE(c.sc.run(sec(21), false).has_value());
+    const process::ObjId b = c.sc.router("B").rsvp;
+    const auto* paths = c.sc.net().local_stat(b, stat::rsvp_path_states);
+    const auto* resvs = c.sc.net().local_stat(b, stat::rsvp_resv_states);
+    const auto* blocks = c.sc.net().local_stat(b, stat::rsvp_blockade_states);
+    REQUIRE(paths != nullptr);
+    REQUIRE(resvs != nullptr);
+    REQUIRE(blocks != nullptr);
+    // The initialisation sample of 0 for the path and resv counters, and none for blockade
+    // (`rsvp/rsvp.pr.c:711-712` writes two, not three).
+    CHECK(paths->front().value == 0.0);
+    CHECK(resvs->front().value == 0.0);
+    // Then the Path arrival and the Resv arrival, each inside the window.
+    CHECK(paths->size() == 2);
+    CHECK(paths->back().value == 1.0);
+    CHECK(resvs->size() == 2);
+    CHECK(resvs->back().value == 1.0);
+    // The Resv arrival writes the blockade count too, even though no blockade state exists.
+    CHECK(blocks->size() == 1);
+    CHECK(blocks->front().value == 0.0);
+    // No refresh tick has happened yet, so every sample above came from an arrival.
+    CHECK(c.sc.rsvp_of("B")->refresh_timer() == 30.0);
+}

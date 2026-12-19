@@ -700,7 +700,16 @@ void Rsvp::msg_send(r::MessageType type, const r::MessageFields& f, std::int32_t
 }
 
 // ---- 15.3 / the transit and egress path handling ----------------------------------------------
+// The three state counters are sampled at every site that changes a list, not only at the refresh
+// tick (finding M23). `rsvp_process_path_msg` ends in a Number of Path States sample
+// (`rsvp/rsvp.pr.c:8105`), so a state created and deleted inside one refresh interval is visible
+// there and was invisible here.
 void Rsvp::act_process_path_msg() {
+    process_path_msg_body();
+    write_path_state_count();
+}
+
+void Rsvp::process_path_msg_body() {
     if (!fields_.session) return;
     // Only RSVP-TE sessions are modelled: a session without an LSP identifier would be a plain
     // RSVP reservation driven by an application, and nothing in this module can start one (the
@@ -827,7 +836,15 @@ void Rsvp::act_send_label() {
 }
 
 // ---- 15.5 / 15.6 the transit and ingress label handling ---------------------------------------
+// `rsvp_process_resv_msg` ends in a Number of Resv States AND a Number of Blockade States sample
+// (`rsvp/rsvp.pr.c:8367-8368`), and no Path States one.
 void Rsvp::act_process_resv_msg() {
+    process_resv_msg_body();
+    write_resv_state_count();
+    write_blockade_state_count();
+}
+
+void Rsvp::process_resv_msg_body() {
     if (!fields_.session || fields_.sender_descrs.empty()) return;
     const r::SenderDescr& d = fields_.sender_descrs.front();
     const std::uint32_t outgoing_label = d.traff_spec ? d.traff_spec->lsp_label : 0;
@@ -1111,18 +1128,37 @@ void Rsvp::act_send_refresh_msg() {
     write_state_counters();
 }
 
+void Rsvp::write_state_counter(std::string_view name, double v) {
+    auto it = stats_.find(name);
+    if (it != stats_.end()) (void)op_stat_write(it->second, v);
+}
+
+void Rsvp::write_path_state_count() {
+    write_state_counter(stat::rsvp_path_states, static_cast<double>(path_states_.size()));
+}
+void Rsvp::write_resv_state_count() {
+    write_state_counter(stat::rsvp_resv_states, static_cast<double>(resv_states_.size()));
+}
+void Rsvp::write_blockade_state_count() {
+    write_state_counter(stat::rsvp_blockade_states, static_cast<double>(blockade_states_.size()));
+}
+
+// The refresh pass is the only site that writes all three (`rsvp/rsvp.pr.c:7226-7232`).
 void Rsvp::write_state_counters() {
-    auto write = [this](std::string_view name, double v) {
-        auto it = stats_.find(name);
-        if (it != stats_.end()) (void)op_stat_write(it->second, v);
-    };
-    write(stat::rsvp_path_states, static_cast<double>(path_states_.size()));
-    write(stat::rsvp_resv_states, static_cast<double>(resv_states_.size()));
-    write(stat::rsvp_blockade_states, static_cast<double>(blockade_states_.size()));
+    write_path_state_count();
+    write_resv_state_count();
+    write_blockade_state_count();
 }
 
 // ---- 15.8 tear and error messages -------------------------------------------------------------
+// `rsvp_process_resv_error_message` ends in a Number of Blockade States sample
+// (`rsvp/rsvp.pr.c:6701`) and nothing else.
 void Rsvp::act_process_err_con_msg() {
+    process_err_con_msg_body();
+    write_blockade_state_count();
+}
+
+void Rsvp::process_err_con_msg_body() {
     if (!fields_.error_spec) return;
     if (fields_.error_spec->error_code == r::ErrorCode::RsvpC_Err_Admis_Cntrl_Fail) {
         BlockadeState bs;
@@ -1135,7 +1171,17 @@ void Rsvp::act_process_err_con_msg() {
     }
 }
 
+// A PathTear ends in BOTH a Path States and a Resv States sample
+// (`rsvp/rsvp.pr.c:7434-7437`); a ResvTear ends in a Resv States one (`:7820`). Writing both on
+// either tear costs one redundant sample of an unchanged path count on a ResvTear, which the
+// reference does not take -- recorded rather than papered over.
 void Rsvp::act_process_tear_msg() {
+    process_tear_msg_body();
+    write_path_state_count();
+    write_resv_state_count();
+}
+
+void Rsvp::process_tear_msg_body() {
     if (!fields_.session || !fields_.session->lsp_id) return;
     const std::string name = fields_.session->lsp_id->lsp_name;
     if (message_type_ == r::MessageType::RsvpC_Path_Tear ||
@@ -1174,7 +1220,8 @@ void Rsvp::act_process_tear_msg() {
     (void)resv_states_release(name);
 }
 
-void Rsvp::act_sender_start_session() {}
+// `rsvp_sender_start_session` ends in a Number of Path States sample (`rsvp/rsvp.pr.c:6835`).
+void Rsvp::act_sender_start_session() { write_path_state_count(); }
 
 void Rsvp::act_lsp_fail_rec() {
     if (nd_ == nullptr) return;

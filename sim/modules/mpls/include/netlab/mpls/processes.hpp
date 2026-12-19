@@ -586,6 +586,14 @@ private:
     bool cond_tear();
     void act_process_path_msg();
     void act_process_resv_msg();
+    // The bodies of the four handlers above and below that end in a state-count sample. The
+    // reference writes the counters once, at the end of the handler, after every early return
+    // (`rsvp/rsvp.pr.c:8105`, `:8367-8368`, `:7434-7437`, `:7820`, `:6701`); splitting the body out
+    // is how a handler with several `return`s gets the same single trailing write. Finding M23.
+    void process_path_msg_body();
+    void process_resv_msg_body();
+    void process_err_con_msg_body();
+    void process_tear_msg_body();
     void act_send_label();
     void act_lsp_fail_rec();
     void act_send_refresh_msg();
@@ -604,6 +612,11 @@ private:
     // This node's own configured link on one interface, i.e. where its own address comes from.
     const LdpLink* link_of_iface(std::int32_t iface) const;
     void write_state_counters();
+    // One counter at a time: each handler writes only the ones the reference writes there.
+    void write_state_counter(std::string_view name, double v);
+    void write_path_state_count();
+    void write_resv_state_count();
+    void write_blockade_state_count();
     // `rsvp_pstate_tear_for_lsp` and the two tear handlers all unwind the same way: drop the
     // local state, pass the tear on, and give back what the reservation took.
     // Sends a PathTear for `ps` on every interface of its outgoing list.
