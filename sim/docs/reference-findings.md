@@ -47,19 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
     open findings: 141
-=======
-    open findings: 141
->>>>>>> worktree-agent-a928b0b9c73b0e549
-=======
-    open findings: 141
->>>>>>> worktree-agent-a02e9a33bfed634cd
-=======
-    open findings: 141
->>>>>>> worktree-agent-aec9d795677eec3cd
 
 ## Settled by a reading, and NOT a finding
 
