@@ -814,14 +814,24 @@ void Rsvp::act_send_label() {
     // the RESV_CONFIRM object is 8 of them (rsvp_msg_support.ex.c:493). Ours set it nowhere, so
     // every Resv in this tree was 8 bytes short (finding M12).
     rs.nd_to_confirm = ps.session.dest_address;
-    rs.exp_time = module().now() + SimTime::from_seconds(refresh_timer_ * lifetime_multiplier_);
+    rs.style = r::Style::RsvpC_Style_Undef;
+    // The egress's reservation state never expires: the reference gives it OPC_DBL_INFINITY
+    // because the state goes away only when the connection is torn down (rsvp.pr.c:4183-4186).
+    // Ours gave it one lifetime like any other, so if Path refreshes stopped -- a failed upstream
+    // hop, a head end that gave up -- the egress swept its own state while the reference keeps it
+    // until a tear arrives (finding M24).
+    rs.exp_time = SimTime::max();
     resv_states_.insert(resv_states_.begin(), rs);
 
     r::MessageFields f;
     f.session = ps.session;
     f.hop = ps.previous_hop;
     f.time_values = refresh_timer_;
-    f.style = r::Style::RsvpC_Fixed_Filter;
+    // The reservation style on the wire is RsvpC_Style_Undef (0), not Fixed Filter: the Resv
+    // builder stamps it unconditionally (rsvp.pr.c:4289). The reference's own path-expiry branch
+    // switches on this field to pick the wildcard against the fixed-filter update path, so the
+    // value is load-bearing there and not only a wire byte (finding M24).
+    f.style = r::Style::RsvpC_Style_Undef;
     f.nd_to_confirm = *rs.nd_to_confirm;
     f.nd_to_confirm_valid = true;
     r::SenderDescr d;
@@ -942,6 +952,9 @@ void Rsvp::act_process_resv_msg() {
         rs.resv_interface = out_iface;
         rs.reserved = reserved;
         if (fields_.nd_to_confirm_valid) rs.nd_to_confirm = fields_.nd_to_confirm;
+        // The style the Resv arrived with. The reference's resv states carry it
+        // (rsvp.pr.c:3212) and its ResvTear match compares it (:3471).
+        rs.style = fields_.style;
         rs.lsp_name = ps.lsp_name;
         rs.lsp_objid = ps.lsp_objid;
         rs.exp_time = module().now() + SimTime::from_seconds(refresh_timer_ * lifetime_multiplier_);
@@ -991,6 +1004,7 @@ void Rsvp::act_process_resv_msg() {
         // A transit node stores the confirm address the Resv arrived with, so its own refreshes
         // keep carrying it (rsvp.pr.c:3315).
         if (fields_.nd_to_confirm_valid) rs.nd_to_confirm = fields_.nd_to_confirm;
+        rs.style = fields_.style;
         rs.lsp_name = ps.lsp_name;
         rs.lsp_objid = ps.lsp_objid;
         rs.exp_time = module().now() + SimTime::from_seconds(refresh_timer_ * lifetime_multiplier_);
@@ -1075,6 +1089,9 @@ void Rsvp::act_send_refresh_msg() {
         if (ps.label_request.has_value()) signalling[ps.lsp_objid] = true;
     }
     for (ResvState& rs : resv_states_) {
+        // An egress state's infinite lifetime is not shortened back to one interval by the
+        // refresh pass; see `act_send_label` and finding M24.
+        if (rs.exp_time == SimTime::max()) continue;
         if (signalling.find(rs.lsp_objid) != signalling.end()) rs.exp_time = now + lifetime;
     }
 

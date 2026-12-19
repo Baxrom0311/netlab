@@ -274,6 +274,40 @@ TEST_CASE("the egress's Resv carries the confirm address and it rides the chain"
     CHECK(r::msg_size_bytes(r::MessageType::RsvpC_Resv, f) == 100);
 }
 
+// Finding M24. The egress's reservation state is given OPC_DBL_INFINITY, because it goes away
+// only when the connection is torn down (rsvp.pr.c:4183-4186), and the Resv builder stamps
+// RsvpC_Style_Undef (0) on every message unconditionally (:4289). Ours gave the state one
+// lifetime like any other and stamped Fixed Filter (2).
+TEST_CASE("the egress's reservation state never expires and its Resv style is undefined", "[m24]") {
+    Chain c(3);
+    // Well past three refresh intervals, so the refresh pass has run several times.
+    REQUIRE(c.sc.run(sec(200)).has_value());
+
+    Rsvp* cp = c.sc.rsvp_of("C");
+    REQUIRE(cp != nullptr);
+    REQUIRE(cp->resv_states().size() == 1);
+    const ResvState& egress = cp->resv_states().front();
+    // Infinity, and the refresh pass has not shortened it back to one interval.
+    CHECK(egress.exp_time == SimTime::max());
+    CHECK(egress.style == r::Style::RsvpC_Style_Undef);
+
+    // The style on the wire: B and A can only know it from the Resv they received, and the
+    // reference's own ResvTear match compares the field, so it is not merely a wire byte.
+    Rsvp* bp = c.sc.rsvp_of("B");
+    REQUIRE(bp != nullptr);
+    REQUIRE(bp->resv_states().size() == 1);
+    CHECK(bp->resv_states().front().style == r::Style::RsvpC_Style_Undef);
+    CHECK(static_cast<int>(bp->resv_states().front().style) == 0);
+    Rsvp* ap = c.sc.rsvp_of("A");
+    REQUIRE(ap != nullptr);
+    REQUIRE(ap->resv_states().size() == 1);
+    CHECK(ap->resv_states().front().style == r::Style::RsvpC_Style_Undef);
+
+    // A transit hop's own state keeps an ordinary finite lifetime: only the egress is permanent.
+    CHECK(bp->resv_states().front().exp_time != SimTime::max());
+    CHECK(ap->resv_states().front().exp_time != SimTime::max());
+}
+
 // Acceptance test 27.
 TEST_CASE("acceptance 27: the state lifetimes follow the refresh interval and the multipliers") {
     Chain c(3, 0, 20.0, false);  // unjittered: the refresh interval is exactly 30

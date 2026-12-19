@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 142
+    open findings: 141
 
 ## Settled by a reading, and NOT a finding
 
@@ -2424,12 +2424,21 @@ should not spend it again.
 ### M24 — the egress's reservation state: lifetime and reservation style
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
-- **Reference:** `rsvp.pr.c:4183-4186`, `:4289`
+- **Status:** closed 2026-12-20, VERIFIED -- the egress's resv state is given `SimTime::max()`
+  and the refresh pass no longer shortens an infinite lifetime back to one interval; every Resv
+  the egress builds carries style 0. A reservation state now also records the style the Resv
+  arrived with, which is what the reference's states carry (rsvp.pr.c:3212) and what its ResvTear
+  match compares (:3471), so our ResvTear carries it too instead of the unassigned default. The
+  regression test is `[m24]` in `sim/modules/mpls/tests/test_rsvp_proc.cpp`: a three-hop chain run
+  to 200 s, past several refresh ticks. Reverting the three lines in `src/proc_rsvp.cpp` fails 5
+  of its 14 assertions -- the egress's `exp_time` is no longer `SimTime::max()`, and the style at
+  the egress, at the transit hop and at the head end all read `2 == 0`. No published figure moves;
+  `spec-mpls.md:2397` only tabulates the enumeration.
+- **Reference:** `rsvp.pr.c:4183-4186`, `:4289`, `:3212`, `:3471`
 - **Ours:** `sim/modules/mpls/src/proc_rsvp.cpp:750`, `:757`
 - **What differs:** The reference's egress resv state is given `OPC_DBL_INFINITY` and never
-  expires, and every Resv it builds carries style `RsvpC_Style_Undef` (0). Ours gives the state a
-  finite lifetime and stamps Fixed Filter (2).
+  expires, and every Resv it builds carries style `RsvpC_Style_Undef` (0). Ours gave the state a
+  finite lifetime and stamped Fixed Filter (2).
 - **Observable:** The style field on every Resv on the wire, 0 against 2 -- which also selects the
   wildcard against the fixed-filter update path in the reference's path-expiry branch; and if Path
   refreshes stop, ours deletes the egress resv state while the reference keeps it until a tear.
