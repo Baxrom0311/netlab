@@ -329,8 +329,11 @@ void MplsLspMgr::ldp_mapping_send() {
         }
         if (nd.paths != nullptr) {
             if (const PathObject* p = nd.paths->by_name(info_.lsp_id.lsp_name)) {
+                // The trunk the binding names; see finding M14.
+                const TrafficTrunk* trunk = nd.bound_trunk(p->binding);
                 ftn_build(nd.spaces, p->binding, index, nd.lsp_weight(p->objid, p->attrs.weight), p->objid,
-                          p->lsp_name);
+                          p->lsp_name, trunk != nullptr ? std::optional<TrafficTrunk>(*trunk) : std::nullopt,
+                          module().now());
             }
         }
         return;

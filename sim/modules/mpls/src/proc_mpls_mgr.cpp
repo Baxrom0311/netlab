@@ -347,7 +347,15 @@ bool MplsMgr::parse_static_lsps() {
                 // record: the path object is shared by every node of the scenario.
                 nd_->lsp_rt(path->objid).lsp_active = true;
                 // The FTN entries come from the LSP's traffic mapping.
-                ftn_build(nd_->spaces, path->binding, index, path->attrs.weight, path->objid, path->lsp_name);
+                // The trunk the binding names, resolved out of the node's trunk table: the
+                // reference makes exactly this lookup inside `mpls_support_ftn_build`
+                // (`mpls/mpls_lib_support.ex.c:971-973`) and binds the activated instance to
+                // every FEC it installs (`:1037-1042`). Defaulted at all three call sites until
+                // finding M14, so `LabelInfo::trunk` was never set and no packet was ever policed
+                // by an MPLS traffic trunk in this port.
+                const TrafficTrunk* trunk = nd_->bound_trunk(path->binding);
+                ftn_build(nd_->spaces, path->binding, index, path->attrs.weight, path->objid, path->lsp_name,
+                          trunk != nullptr ? std::optional<TrafficTrunk>(*trunk) : std::nullopt, module().now());
                 nd_->registered_lsps.create(path->lsp_name, path->binding);
             } else {
                 // A transit or egress hop builds the ILM entry for its incoming label. The

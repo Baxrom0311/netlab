@@ -923,13 +923,19 @@ void Rsvp::act_process_resv_msg() {
             nd_->lsp_stats.ensure(ps.lsp_objid, LspStatTable::kp_object_registrar());
         }
         if (lsp != nullptr) {
+            // The trunk each binding names, resolved out of the node's trunk table; see finding
+            // M14 and the note at the static call site.
             for (std::size_t i = 0; i < lsp->state.bindings.size(); ++i) {
                 const double weight = i < lsp->state.weights.size() ? lsp->state.weights[i] : 1.0;
-                ftn_build(nd_->spaces, lsp->state.bindings[i], index, weight, lsp->objid, lsp->lsp_name);
+                const TrafficTrunk* trunk = nd_->bound_trunk(lsp->state.bindings[i]);
+                ftn_build(nd_->spaces, lsp->state.bindings[i], index, weight, lsp->objid, lsp->lsp_name,
+                          trunk != nullptr ? std::optional<TrafficTrunk>(*trunk) : std::nullopt, module().now());
             }
             if (lsp->state.bindings.empty()) {
+                const TrafficTrunk* trunk = nd_->bound_trunk(lsp->binding);
                 ftn_build(nd_->spaces, lsp->binding, index, nd_->lsp_weight(lsp->objid, lsp->attrs.weight),
-                          lsp->objid, lsp->lsp_name);
+                          lsp->objid, lsp->lsp_name,
+                          trunk != nullptr ? std::optional<TrafficTrunk>(*trunk) : std::nullopt, module().now());
             }
             LspRuntime& rt = nd_->lsp_rt(lsp->objid);
             rt.lsp_active = true;

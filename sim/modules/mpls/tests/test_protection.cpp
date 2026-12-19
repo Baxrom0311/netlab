@@ -433,3 +433,75 @@ TEST_CASE("a static LSP registers statistics per role, not all eight everywhere"
     CHECK_FALSE(hc->traffic_in_bits.valid());
     CHECK_FALSE(hc->utilization.valid());
 }
+
+// Finding M14(b). The trunk a binding names is resolved and the activated instance is bound to
+// every FEC the FTN build installs. The `trunk` parameter was defaulted at all three `ftn_build`
+// call sites in `src/`, so `LabelInfo::trunk` was never set, `traffic_conformance_check` was dead
+// code and NO packet was ever policed by an MPLS traffic trunk in this port, whatever the
+// configured rates.
+TEST_CASE("the trunk a binding names is bound to the FTN entry and polices traffic", "[fec][m14]") {
+    Scenario sc;
+    sc.add_router("A", 0, false);
+    sc.add_router("B", 0, false);
+    sc.add_router("C", 0, false);
+    sc.connect("A", 1, "B", 0);
+    sc.connect("B", 1, "C", 0);
+
+    PathObject lsp;
+    lsp.lsp_name = "S1";
+    lsp.attrs.lsp_name = "S1";
+    lsp.attrs.lsp_type = MplsC_Lsp_Type_Elsp;
+    lsp.hops.resize(3);
+    lsp.hops[0].node_name = "A";
+    lsp.hops[0].intf_in = 0;
+    lsp.hops[0].intf_out = 1;
+    lsp.hops[0].label_in = MPLSC_Label_Invalid;
+    lsp.hops[0].label_out = 100;
+    lsp.hops[0].hop_ip_address = Scenario::addr_of("A", 1);
+    lsp.hops[1].node_name = "B";
+    lsp.hops[1].intf_in = 0;
+    lsp.hops[1].intf_out = 1;
+    lsp.hops[1].label_in = 100;
+    lsp.hops[1].label_out = MPLSC_NULL_LABEL;
+    lsp.hops[1].hop_ip_address = Scenario::addr_of("B", 0);
+    lsp.hops[2].node_name = "C";
+    lsp.hops[2].intf_in = 0;
+    lsp.hops[2].intf_out = kNoOutgoingInterface;
+    lsp.hops[2].label_in = MPLSC_NULL_LABEL;
+    lsp.hops[2].label_out = MPLSC_NULL_LABEL;
+    lsp.hops[2].hop_ip_address = Scenario::addr_of("C", 0);
+    FecInfo fec = fec_info_create(-1, 6, std::nullopt, std::nullopt, -1, 80, -1);
+    lsp.binding.bound_ifaces = {0};
+    lsp.binding.bound_fecs = {fec};
+    lsp.binding.bound_trunk_name = "tt1";
+    (void)sc.add_lsp(lsp);
+    fec.in_iface = 0;
+    const std::string key = fec_compute(fec);
+
+    // 1500 bits in each bucket and 2 kbit/s of refill, so two 1000-bit datagrams one millisecond
+    // apart cannot both conform, and the out-of-profile verdict is a discard.
+    sc.configure([](Router& r) {
+        TrafficTrunk t = traffic_trunk_info_create("tt1", 46, 2000.0, 2000.0, 1500.0,
+                                                   TcAction::MplsC_TC_Action_Discard);
+        t.profile.peak_burst_size = 1500.0;
+        r.data->traffic_trunks.emplace("tt1", t);
+    });
+    const process::ObjId drv = sc.add_ip_driver("A", key, {sec(2.0), sec(2.001)}, 1000);
+    sc.publish();
+    REQUIRE(sc.run(sec(5)).has_value());
+
+    NodeData& a = *sc.router("A").data;
+    const LabelInfo* ftn = a.spaces.find(0)->ftn_entry(key);
+    REQUIRE(ftn != nullptr);
+    CHECK(ftn->trunk.has_value());  // a CHECK, so the packet-level consequences below also run
+    if (ftn->trunk.has_value()) CHECK(ftn->trunk->trunk.trunk_name == "tt1");
+
+    const MplsIpDriver::Config& dc = Scenario::driver_config(drv);
+    REQUIRE(dc.outcomes.size() == 2);
+    CHECK(dc.outcomes[0] == Outcome::ForwardedToInterface);
+    CHECK(dc.outcomes[1] == Outcome::Dropped);  // out of profile, and the trunk says discard
+    CHECK(a.trunk_drops == 1);
+    CHECK(a.pushed == 1);
+    // The conforming packet carried the TRUNK's traffic class, not the datagram's ToS.
+    if (ftn->trunk.has_value()) CHECK(ftn->trunk->pkt_traffic_class == 46);
+}

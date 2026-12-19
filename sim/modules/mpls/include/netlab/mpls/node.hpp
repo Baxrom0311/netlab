@@ -136,6 +136,19 @@ struct NodeData {
     std::int32_t lsp_signaling_protocol = MPLSC_LSP_SIGNALING_PROTOCOL_CR_LDP;
     bool ldp_topo_enabled = false;
 
+    // The network-wide traffic-trunk profiles, by name. The reference keeps these in the central
+    // data definition under `"MPLS Traffic Trunks"` and reads them with
+    // `oms_data_def_entry_access` (`mpls/mpls_lib_support.ex.c:971-973`,
+    // `mpls/mpls_mgr.pr.c:2760-2762`); they come from the `MPLS_Config` node's `Traffic Trunk
+    // Profiles` attribute, which is network-wide, and we hold a per-node copy for the same reason
+    // `exp_to_phb` is held here. Until finding M14 nothing resolved a trunk by name at all, so
+    // `LabelInfo::trunk` was never set and the dual token bucket was unreachable.
+    std::map<std::string, TrafficTrunk, std::less<>> traffic_trunks;
+    const TrafficTrunk* trunk_by_name(std::string_view name) const {
+        auto it = traffic_trunks.find(name);
+        return it == traffic_trunks.end() ? nullptr : &it->second;
+    }
+
     // Statistics, one set per LSP object (spec 19.1).
     LspStatTable lsp_stats;
 
@@ -169,6 +182,12 @@ struct NodeData {
     std::uint64_t ttl_drops = 0, no_nhlfe_drops = 0, null0_drops = 0, trunk_drops = 0;
     std::uint64_t unknown_labels_popped = 0;
     std::uint64_t bypass_switches = 0;
+
+    // The trunk `binding` names, or nullptr when it names none or names one this node does not
+    // hold. `mpls_support_ftn_build` makes exactly this lookup before it installs anything.
+    const TrafficTrunk* bound_trunk(const TeBinding& binding) const {
+        return binding.bound_trunk_name.empty() ? nullptr : trunk_by_name(binding.bound_trunk_name);
+    }
 
     bool mpls_enabled_on(std::int32_t iface) const;
     bool ldp_enabled_on(std::int32_t iface) const;
