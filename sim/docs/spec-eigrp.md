@@ -3438,6 +3438,14 @@ function, so neither path re-selected. *Port:* re-select upward in both places b
 there). **VERIFIED** `[sum.c]` (the two functions and their distinct callers), `[as.c]`
 (`eigrp_summary_update`).
 
+The wrapper's five states are the whole of its reach, and the **redistribution path is not one of
+them**: `eigrp_as_redistribute` merges `eigrp_summary_dest_update`'s result itself at three places
+and never calls `eigrp_summary_update`, whose own header comment lists Query, Reply,
+Neighbor_Down, Link_Failure_Recovery and Node_Failure_Recovery. §12's handler therefore carries
+the switch like §8.3's update handler does, and must not be given the wrapper's unconditional
+re-selection (finding E8, closed 2026-12-20). **VERIFIED** `[as.c]` (the three redistribution call
+sites, the wrapper's four call sites and its header comment).
+
 **19.37 A Query resolves to a summary entry and then runs DUAL on it.** §9.3's lookup is
 `Dest_Type_Any`, which deliberately returns the **summary** entry when one exists for the key, and
 the handler has none of the "summaries are never updated from the wire" guard that §8.3's update

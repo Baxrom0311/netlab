@@ -1557,29 +1557,73 @@ should not spend it again.
 ### E8 — the redistribution path defeats deviation 19.36's switch two lines after honouring it
 
 - **Module:** eigrp
-- **Status:** open, VERIFIED by reading both sides; **no test covers it**, see Observable
-- **Reference:** `eigrp_as.pr.c:6660-6666`, `:6781-6787`, `:6827-6833` -- the redistribution
-  handler merges `eigrp_summary_dest_update`'s result directly and **never calls**
-  `eigrp_summary_update`. Machine-checked: that wrapper has exactly four call sites and none is in
-  `eigrp_as_redistribute`.
-- **Ours:** `sim/modules/eigrp/src/engine_redist.cpp:162`, `:166`;
+- **Status:** closed 2026-12-20, VERIFIED -- both sides re-read against the reference's source
+- **Reference:** `eigrp_as.pr.c:6660`, `:6781`, `:6827` -- the three summary calls in
+  `eigrp_as_redistribute` (`:6450-6858`), each merging `eigrp_summary_dest_update`'s result
+  directly. `eigrp_summary_update` is defined at `:5484` and has exactly four call sites,
+  `:418`, `:727`, `:1416` and `:1515`, none of them in `eigrp_as_redistribute`; its own header
+  comment at `:5493-5497` names the only states that call it -- "Query, Reply, Neighbor_Down,
+  Link_Failure_Recovery, Node_Failure_Recovery". The upward re-selection lives only in
+  `eigrp_summary_dest_route_update_entry_updated` (`eigrp_summary_support.ex.c:730-761`), which
+  only that wrapper reaches (`eigrp_as.pr.c:5551`). The two functions the redistribution path can
+  reach are `eigrp_summary_dest_route_insert` (`eigrp_summary_support.ex.c:126`) and
+  `eigrp_summary_dest_route_replace` (`:399`), and both update the aggregate's own route under a
+  strictly *downward* test. Neither file contains an `#if 0`.
+- **Ours:** `sim/modules/eigrp/src/engine_redist.cpp:143-151`, `:167-171`, `:174-181`;
   `sim/modules/eigrp/src/engine_summary.cpp:289-298`
-- **What differs:** `engine_redist.cpp:162` passes `!dev_.opnet_summary_replace_no_upward` to
-  `summary_dest_update`, which is exactly right for deviation 19.36. Four lines later `:166` calls
-  `summary_update(updated, deleted)`, which walks its first argument -- and `:159` has already put
-  the redistributed destination's id into `updated` -- and recomputes it through
-  `summary_dest_update(*index, false, true)` with `follow_upward` hard-coded `true`
-  (`engine_summary.cpp:297`). So the summary re-selects upward anyway and the switch does nothing
-  on this path. The hard-coded `true` in the wrapper is itself deliberate and tested
-  (`test_summary.cpp:439`, "the summary_update wrapper re-selects upward even for the reference");
-  the defect is that the redistribution path goes through the wrapper at all, which the reference
-  does not.
+- **What differs:** the entry's reading held. `engine_redist.cpp`'s own `summary_dest_update`
+  calls pass `!dev_.opnet_summary_replace_no_upward`, which is right for 19.36, and the
+  `summary_update(updated, deleted)` that followed them walked the same `updated` list and
+  recomputed every destination in it through `summary_dest_update(*index, false, true)`, with
+  `follow_upward` hard-coded (`engine_summary.cpp:297`). The hard-coded `true` is correct -- it is
+  `eigrp_summary_dest_route_update_entry_updated`, and `test_summary.cpp:439` asserts it on the
+  neighbour-down path, which is one of the five states that really do call the wrapper. The defect
+  was that the redistribution path called the wrapper at all.
 - **Observable:** with `opnet_summary_replace_no_upward` set, a redistributed component that
-  becomes more expensive should leave the aggregate advertising its stale metric, as the reference
-  does. Ours re-selects. **Not demonstrated by a test, and that is the open work here**: forcing
-  the flag on as the default and running the whole eigrp suite produces exactly one failure, the
-  19.36 case that asserts the default behaviour, so nothing in the suite exercises redistribution
-  together with a summary and an upward re-selection. Measured 2026-12-19.
+  becomes more expensive left the aggregate re-selecting upward where the reference leaves it
+  advertising its stale metric. Measured on the new case: a static route redistributed into an
+  auto-summarised 10.0.0.0/8 at cost 256, then re-redistributed at 2 585 600, moved the aggregate
+  to the connected component at **281 600** instead of keeping **256**.
+- **Closed:** `summary_update` is gone from the redistribution add/update path, and the one branch
+  that had no `summary_dest_update` call of its own -- a redistributed route arriving beside an
+  EIGRP-learned one -- got the call the reference makes at `:6827`. `deleted` is never filled on
+  that path, so the wrapper's second half lost nothing. The default is unchanged in both branches,
+  because the surviving calls pass `follow_upward = true` when the flag is off. Three cases in
+  `test_redist.cpp` cover it, and reverting each half of the change fails them: the flag-on case
+  reports 281 600 against 256 on `best_cost`, `fd` and `routes.front().cost`, and the
+  added-beside-an-EIGRP-route case reports the same pair on `best_cost`. Not fixed, and recorded
+  as E9: the reference passes `new_dest = OPC_TRUE` at all three of those sites, so it reaches
+  `eigrp_summary_dest_route_insert` for a destination that is already a component and appends a
+  duplicate component record each time.
+
+### E9 — the redistribution path asks for a component insert where the component already exists
+
+- **Module:** eigrp
+- **Status:** open, VERIFIED on the code reading; the downstream effect is PLAUSIBLE
+- **Reference:** `eigrp_as.pr.c:6660`, `:6781`, `:6827` -- all three pass `OPC_TRUE` for
+  `eigrp_summary_dest_update`'s `new_dest` argument, including the two that run for a destination
+  that is already in the table. `eigrp_summary_support.ex.c:596-607` branches on it, so those two
+  reach `eigrp_summary_dest_route_insert` (`:85`) rather than `eigrp_summary_dest_route_replace`
+  (`:377`), and the insert appends a fresh summary-route record at the tail and increments
+  `route_count` (`:146-150`). Every other caller distinguishes the two cases:
+  `eigrp_as_update_process` passes `OPC_FALSE` at `:1087` for an existing destination and
+  `eigrp_new_destination_from_tlv_add` passes `OPC_TRUE` at `:2605` for a new one.
+- **Ours:** `sim/modules/eigrp/src/engine_redist.cpp:148-151`, `:168-171` (both `new_dest = false`,
+  so `summary_component_replace`); `sim/modules/eigrp/src/engine_summary.cpp:158-180`
+- **What differs:** in the reference a redistribution update to a destination that is already a
+  component of a summary appends a second component record for the same prefix, and another on
+  every later update, so the summary's component list and `route_count` grow without bound while
+  the set of summarised prefixes does not. Ours replaces the existing record.
+- **Observable:** `route_count` is read as a count of summarised prefixes in three places --
+  `eigrp_summary_dest_advertise`'s manual-summary "summarises nothing" test
+  (`eigrp_summary_support.ex.c:469-471`), the auto-summary external-route guard `route_count < 2`
+  (`:576`), and the component scans in `_replace` and `_entry_updated`, which both iterate
+  `1 .. route_count` and stop at the first prefix match. So the duplicates do not change which
+  prefix is selected, and the first-match scans keep working; what changes is that a manual
+  summary that summarises nothing but one repeatedly-redistributed route stops looking empty, and
+  the per-update work grows linearly in the number of updates. **The code reading is verified; no
+  scenario has been run on either side to confirm an externally visible difference**, which is why
+  this was recorded rather than fixed when E8 was closed on 2026-12-20.
 
 ### G1 — the per-interface Multicast Traffic Sent statistics count only PIM control messages
 

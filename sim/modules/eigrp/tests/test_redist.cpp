@@ -332,6 +332,116 @@ TEST_CASE("19.13 the reference inserts a redistributed destination at the head",
     CHECK(g.eng->topology().at(1).prefix == prefix("192.168.7.0/24"));
 }
 
+// ---- E8: 19.36's switch on the redistribution path --------------------------------------------
+// The reference's redistribution handler merges `eigrp_summary_dest_update`'s result itself
+// (`eigrp_as.pr.c:6660`, `:6781`, `:6827`) and never calls the `eigrp_summary_update` wrapper,
+// whose own header comment (`:5493-5497`) lists the only five states that do. The wrapper reaches
+// the upward re-selection in `eigrp_summary_dest_route_update_entry_updated`
+// (`eigrp_summary_support.ex.c:728-760`); the redistribution path reaches only the strictly
+// downward test in `eigrp_summary_dest_route_insert` (`:126`). Ours used to call the wrapper here,
+// which re-selected upward even with the 19.36 flag set, two lines after honouring it.
+namespace {
+
+AsConfig with_summarised_redistribution() {
+    AsConfig cfg = with_static_redistribution();
+    cfg.auto_summary = true;
+    return cfg;
+}
+
+// A redistributed route whose cost comes from the formula rather than from the five-256 static
+// shortcut, so a second redistribution of the same prefix can be made more expensive.
+RedistRoute costed_route(std::string_view p, double bandwidth_kbps, double delay) {
+    RedistRoute r = static_route(p);
+    r.configured = MetricComponents{delay, bandwidth_kbps, kMaxReliability, 0.0, 1500.0};
+    return r;
+}
+
+// 10 Mbit/s connected: inverse bandwidth 1000, the delay table's 100.
+constexpr double kConnCost = (1000.0 + 100.0) * 256.0;
+// 1 Mbit/s redistributed: inverse bandwidth 10000, delay 100.
+constexpr double kDearCost = (10000.0 + 100.0) * 256.0;
+
+}  // namespace
+
+TEST_CASE("19.36/E8 the redistribution path honours the no-upward switch", "[eigrp][redist]") {
+    Deviations dev;
+    dev.opnet_summary_replace_no_upward = true;
+    Fixture f{{iface(0, "10.1.1.1", 24, 10'000'000.0), iface(1, "172.16.1.1", 24, 100'000'000.0)},
+              with_summarised_redistribution(), dev};
+    f.start();
+    // The auto summary starts with the connected component only.
+    const Destination* s0 = f.summary("10.0.0.0/8");
+    REQUIRE(s0 != nullptr);
+    REQUIRE(s0->components.size() == 1);
+    REQUIRE(f.dest("10.1.1.0/24")->best_cost == kConnCost);
+
+    // A redistributed static route inside the summary, cheaper than the connected component, so
+    // the aggregate advertises it.
+    f.eng->redistribute(static_route("10.9.9.0/24", 0));
+    const Destination* s1 = f.summary("10.0.0.0/8");
+    REQUIRE(s1 != nullptr);
+    REQUIRE(s1->components.size() == 2);
+    REQUIRE(s1->summary_best.prefix == prefix("10.9.9.0/24"));
+    REQUIRE(s1->best_cost == kStaticRedistMetric);
+
+    // The same prefix is redistributed again, far more expensively: the component the aggregate
+    // advertises is no longer the cheapest one.
+    f.eng->redistribute(costed_route("10.9.9.0/24", 1'000.0, 100.0));
+    REQUIRE(f.dest("10.9.9.0/24")->best_cost == kDearCost);
+    const Destination* s2 = f.summary("10.0.0.0/8");
+    REQUIRE(s2 != nullptr);
+    // With the switch set the reference leaves the aggregate on its stale, too-good metric.
+    CHECK(s2->summary_best.prefix == prefix("10.9.9.0/24"));
+    CHECK(s2->best_cost == kStaticRedistMetric);
+    CHECK(s2->fd == kStaticRedistMetric);
+    CHECK(s2->routes.front().cost == kStaticRedistMetric);
+}
+
+TEST_CASE("19.36/E8 by default the redistribution path re-selects the aggregate upward",
+          "[eigrp][redist]") {
+    // The same sequence with the switch at its default: the aggregate follows its component
+    // upward, which is what `engine_redist.cpp`'s own `summary_dest_update` call asks for.
+    Fixture f{{iface(0, "10.1.1.1", 24, 10'000'000.0), iface(1, "172.16.1.1", 24, 100'000'000.0)},
+              with_summarised_redistribution()};
+    f.start();
+    f.eng->redistribute(static_route("10.9.9.0/24", 0));
+    REQUIRE(f.summary("10.0.0.0/8")->best_cost == kStaticRedistMetric);
+    f.eng->redistribute(costed_route("10.9.9.0/24", 1'000.0, 100.0));
+    const Destination* s = f.summary("10.0.0.0/8");
+    REQUIRE(s != nullptr);
+    CHECK(s->summary_best.prefix == prefix("10.1.1.0/24"));
+    CHECK(s->best_cost == kConnCost);
+    CHECK(s->fd == kConnCost);
+}
+
+TEST_CASE("19.36/E8 a redistributed route added beside an EIGRP route still updates the summary",
+          "[eigrp][redist]") {
+    // The branch that had no `summary_dest_update` call of its own and depended entirely on the
+    // wrapper: a redistributed route arriving at a destination that already carries an
+    // EIGRP-learned one. The reference updates the summary from the handler (`:6827`).
+    Fixture f{{iface(0, "10.1.1.1", 24, 10'000'000.0), iface(1, "172.16.1.1", 24, 100'000'000.0)},
+              with_summarised_redistribution()};
+    f.rows[1].split_horizon = false;
+    f.start();
+    f.discover(1, "172.16.1.2");
+    // An EIGRP-learned component inside the summary, more expensive than the connected one.
+    f.receive(Opcode::Update, 1, "172.16.1.2",
+              {Fixture::tlv("10.9.9.0", 24, "172.16.1.2", 1000.0, 1'000'000.0)});
+    const Destination* learned = f.dest("10.9.9.0/24");
+    REQUIRE(learned != nullptr);
+    REQUIRE(learned->best_cost > kConnCost);
+    REQUIRE(f.summary("10.0.0.0/8")->summary_best.prefix == prefix("10.1.1.0/24"));
+
+    // A redistributed route to the same destination, cheaper than everything: the aggregate has
+    // to follow it down.
+    f.eng->redistribute(static_route("10.9.9.0/24", 0));
+    REQUIRE(f.dest("10.9.9.0/24")->best_cost == kStaticRedistMetric);
+    const Destination* s = f.summary("10.0.0.0/8");
+    REQUIRE(s != nullptr);
+    CHECK(s->summary_best.prefix == prefix("10.9.9.0/24"));
+    CHECK(s->best_cost == kStaticRedistMetric);
+}
+
 TEST_CASE("10.3 a per-prefix administrative weight covers the prefixes inside its row",
           "[eigrp][config]") {
     // The row applies to every prefix inside it and the rows are taken in configured order, so a
