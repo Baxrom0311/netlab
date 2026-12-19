@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 134
+    open findings: 133
 
 ## Settled by a reading, and NOT a finding
 
@@ -254,13 +254,24 @@ should not spend it again.
 ### I2 — a route whose next hop is not on a local network is rejected outright
 
 - **Module:** ip
-- **Status:** open, unverified
-- **Reference:** `ip_cmn_rte_table.ex.c:469-575`, `:4522`
-- **Ours:** `sim/modules/ip/src/fib.cpp:82-88`, `include/netlab/ip/routing_api.hpp:43`
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `ip_cmn_rte_table.ex.c:469-575` (the verifier: `void`, no refusal path),
+  `:658-664` (its one caller, which ignores it and inserts), `:4521-4560`
+  (`inet_cmn_rte_table_recursive_lookup_cache`), `:2346-2406`
+  (`ip_cmn_rte_static_route_add`, the only kind the reference holds back)
+- **Ours:** `sim/modules/ip/src/fib.cpp:80-96`, `include/netlab/ip/routing_api.hpp:43`
 - **What differs:** The reference inserts such a route and resolves it recursively per packet.
-  Ours refuses it at insert.
+  Ours refuses it at insert. Verified: `ip_cmn_rte_table_port_info_verify` writes a log entry and,
+  when the next hop turns out to be directly connected after all, corrects the port info through
+  `inet_rte_addr_local_network`, but it returns `void`, so the caller cannot refuse on it and
+  does not. Static routes are the one exception, and the reference keeps them in their own
+  unresolved list rather than rejecting them -- which our `unresolved_` already reproduced.
 - **Observable:** The ordinary BGP case -- a next hop reached through the IGP -- is simply absent
-  from our table.
+  from our table. Measured: an eBGP route 10.0.0.0/8 via 203.0.113.5, offered with no
+  `indirect_next_hop` option while only 192.168.0.0/24 is a local network, now inserts as
+  `Created` with an undefined port and a lookup of 10.1.2.3 resolves in **2** steps to
+  192.168.0.2 on interface 1. Before the fix the add returned `Rejected`, `changed_forwarding`
+  was false and `find()` returned nullptr.
 
 ### I3 — the backup list tie-breaks the opposite way and a second offer mutates its stored distance
 

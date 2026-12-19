@@ -481,3 +481,40 @@ TEST_CASE("a long chain of recursive static routes resolves without recursion") 
     CHECK(fib.unresolved_count() == 0);
     CHECK(fib.entry_count() == kLinks + 1);
 }
+
+TEST_CASE("a route whose next hop is not on a local network is inserted and resolved per packet") {
+    // Finding I2. `ip_cmn_rte_table_port_info_verify` (`ip_cmn_rte_table.ex.c:469-575`) writes a
+    // log entry and, when the next hop turns out to be directly connected after all, corrects the
+    // port info. It returns void, it has no refusal path, and its one caller (`:658-664`) ignores
+    // it and inserts the route; the per-packet recursive lookup
+    // (`inet_cmn_rte_table_recursive_lookup_cache`, `:4521-4560`) resolves the next hop. Only
+    // static routes are held back, in their own unresolved list (`:2346-2406`).
+    Fib fib;
+    fib.set_usage_threshold(-1);
+    fib.set_load_type(0);
+    // One local network: 192.168.0.0/24 on interface 1. Nothing else is directly connected.
+    fib.set_port_resolver([](Ipv4Address address) {
+        if (Ipv4Prefix::parse("192.168.0.0/24")->contains(address)) return PortInfo{1, 0};
+        return PortInfo{};
+    });
+    // The IGP route that covers the BGP next hop, itself reached over the local network.
+    REQUIRE(fib.add(p("203.0.113.0/24"), hop("192.168.0.2", kIfaceInvalid), RouteProto::Ospf, 110).outcome ==
+            AddOutcome::Created);
+    // The ordinary eBGP case: a next hop inside that prefix, not on any local network, offered
+    // without the `indirect_next_hop` option -- which is what a routing protocol does.
+    const AddResult r = fib.add(p("10.0.0.0/8"), hop("203.0.113.5", kIfaceInvalid), RouteProto::Bgp, 20);
+    CHECK(r.outcome == AddOutcome::Created);
+    CHECK(r.changed_forwarding);
+    REQUIRE(fib.find(p("10.0.0.0/8")) != nullptr);
+    // It keeps the port info it came with: undefined, to be resolved per packet.
+    CHECK_FALSE(fib.find(p("10.0.0.0/8"))->hops.front().port.defined());
+
+    const LookupResult lr = fib.lookup(a("10.1.2.3"), first_hop());
+    REQUIRE(lr.found);
+    CHECK(lr.steps == 2);
+    CHECK(lr.port.iface == 1);
+    CHECK(lr.next_hop == a("192.168.0.2"));
+    CHECK(lr.matched == p("10.0.0.0/8"));
+    CHECK(lr.proto == RouteProto::Bgp);
+    CHECK(fib.size() == 2);
+}

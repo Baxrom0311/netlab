@@ -79,11 +79,20 @@ AddResult Fib::add(const netaddr::Ipv4Prefix& prefix, const NextHop& hop, RouteP
     }
     if (!opt.indirect_next_hop && !h.port.defined() && !h.addr.is_unspecified()) {
         // Keep it for later: a static route whose next hop is not yet resolvable (spec 13.4).
+        // Static routes are the only kind the reference holds back: `ip_cmn_rte_static_route_add`
+        // keeps its own resolved / unresolved lists (`ip_cmn_rte_table.ex.c:2346-2406`).
         if (proto == RouteProto::Static) {
             unresolved_.emplace(hop.addr.value(),
                                 Unresolved{prefix, hop, proto, admin_distance, source_id, opt});
+            return res;
         }
-        return res;
+        // Finding I2. Every other protocol's route goes in with the port info it came with.
+        // `ip_cmn_rte_table_port_info_verify` (`ip_cmn_rte_table.ex.c:469-575`) writes a log
+        // entry and, when the next hop turns out to be directly connected after all, corrects
+        // the port info -- but it returns void and has no refusal path, and its one caller
+        // (`:658-664`) ignores it and inserts the route. The ordinary BGP case, a next hop
+        // reached through the IGP, is exactly this; `inet_cmn_rte_table_recursive_lookup_cache`
+        // (`:4521-4560`) resolves it per packet, which `lookup()` below already does.
     }
 
     if (prefix.is_default()) return add_default(prefix, h, proto, admin_distance, source_id);
