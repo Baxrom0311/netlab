@@ -319,6 +319,40 @@ TEST_CASE("Remote login: every command is echoed and then answered", "[apps][rlo
     CHECK(sc.global("Remote Login.Response Time (sec)").size() == 6);
 }
 
+TEST_CASE("P5 the wait before the host response is charged from the echo, not from the host",
+          "[apps][rlogin]") {
+    // `gna_clsvr_mgr.pr.c:7232` takes `response_size` off the packet it has just serviced -- "Use
+    // this response size for subsequent response packets also" -- and `:7276` divides that same
+    // value by `processing_speed * 8.0`, AFTER `:7252` has resized the queued copy from
+    // `list of sizes`. So a Remote Login command's host answer waits the ECHO's service time, not
+    // its own. With terminal traffic at 60 bytes, host traffic at 25 and the default 1 MB/s server
+    // that is 60 us rather than 25 us: a 35 us shift of every host response in the run.
+    AppDefinition d;
+    d.name = "telnet";
+    d.kind = AppKind::RemoteLogin;
+    d.symbolic_server = default_symbolic_server(AppKind::RemoteLogin);
+    d.rlogin.inter_command = "constant (10)";
+    d.rlogin.terminal_traffic = "constant (60)";
+    d.rlogin.host_traffic = "constant (25)";
+    AppScenario sc(options({d}, {profile_for("telnet", 25)}, {"P"}));
+    sc.run(200);
+    REQUIRE(sc.net().errors().empty());
+    const auto t = sc.times(sc.client.app, "Client Remote Login.Traffic Received (bytes/sec)", 0);
+    const auto v = sc.values(sc.client.app, "Client Remote Login.Traffic Received (bytes/sec)", 0);
+    REQUIRE(t.size() == v.size());
+    std::size_t e = v.size(), h = v.size();
+    for (std::size_t i = 0; i < v.size(); ++i) {
+        if (e == v.size() && v[i] == 60.0) { e = i; continue; }
+        if (e != v.size() && v[i] == 25.0) { h = i; break; }
+    }
+    REQUIRE(e < v.size());
+    REQUIRE(h < v.size());
+    // The echo and its host answer leave the server back to back on the same path, so the gap
+    // between their arrivals IS the service time charged for the second response: 60 bytes over a
+    // 1 MB/s server, the echo's own size. Charging the host's 25 bytes gives 25 us.
+    CHECK_THAT(t[h] - t[e], WithinAbs(60e-6, 1e-12));
+}
+
 TEST_CASE("Print: one file, no response, no client response time", "[apps][print]") {
     // acceptance test 20
     AppDefinition d;
