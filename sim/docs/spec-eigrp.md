@@ -2936,8 +2936,21 @@ log entry is written -- and the `hello_period >= hold_time` comparison is made *
 fallbacks, so a fallback value that violates it is reported too. `AS(es)` is a different attribute
 (which ASes send updates on this interface, used for `eigrp_used`) and takes no part in resolving
 these three. *Port:* `IfaceConfig` carries the three tables as `(AS number, value)` lists, each
-resolved on its own in `resolve_iface`; an empty list means the row's single value applies to every
-AS of the interface.
+resolved on its own in `resolve_iface`; an empty table means the row's single value is used.
+
+**`AS(es)` itself is not a wildcard, and its declared default is `1`** (added 2026-12-20, finding
+E4). `eigrp_intf_as_is_supported` (`eigrp_support.ex.c:382-416`) decomposes the string on commas
+and answers true only if the AS id literally appears, falling through to false — the empty string
+included. Its caller's gate is
+`intf_attr_objid == OPC_OBJID_INVALID || eigrp_intf_as_is_supported (as_id, intf_attr_objid)`
+(`eigrp.pr.c:1514-1516`), so an interface with **no row at all** is run by this AS with default
+settings, and one whose row names other ASes — or no AS — is skipped **whole**: no
+`eigrp_intf_info_read`, no `Ip_Address_Multicast_Register`, no `eigrp_intf_init`, hence no
+connected destination and no Hello. `eigrp.pr.m` carries the attribute's default as the string
+`1`, which matches the default `Process ID`. *Port:* `IfaceConfig::ases` defaults to `{1}` and an
+empty list means no AS; the filler row our interface-index re-keying writes for an interface with
+no row of its own names the current AS, because that filler stands for
+`intf_attr_objid == OPC_OBJID_INVALID`.
 
 Interface **delay** is not an EIGRP attribute at all: it is read from the IP interface's
 `user_metrics->delay`, and when that is `-1.0` ("Default") it comes from the delay table of §7.5.

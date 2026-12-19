@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 141
+    open findings: 140
 
 ## Settled by a reading, and NOT a finding
 
@@ -1605,8 +1605,14 @@ should not spend it again.
 ### E4 — an empty AS(es) list excludes the interface in the reference and includes it here
 
 - **Module:** eigrp
-- **Status:** open, PLAUSIBLE -- cheapest check on the list, verify first
-- **Reference:** `eigrp_support.ex.c:383-417`, gating `eigrp.pr.c:1514-1516`
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `eigrp_support.ex.c:382-416` (the function begins at `:382`, not `:383`), gating
+  `eigrp.pr.c:1514-1516`. Both re-read on 2026-12-20. The gate is
+  `intf_attr_objid == OPC_OBJID_INVALID || eigrp_intf_as_is_supported (...)` and the commented
+  reason for its first half is a loopback with no EIGRP row, which is to be run with defaults.
+  **The attribute's declared default is the string `1`**, read out of `eigrp.pr.m`: the `AS(es)`
+  record carries a length-1 default of "1" where the same model's double-valued `Hello Interval`
+  carries "5.0". That matches the default `Process ID`.
 - **Ours:** `sim/modules/eigrp/src/engine_core.cpp:106-109`; `src/attributes.cpp:617`
 - **What differs:** `eigrp_intf_as_is_supported` decomposes the `AS(es)` string on commas and
   returns true only if the id literally appears, falling through to false otherwise -- the empty
@@ -1619,6 +1625,33 @@ should not spend it again.
   row written without an explicit `ases` runs EIGRP here and is invisible to EIGRP there -- no
   Hello, no connected network advertised, the prefix never reaching any peer. A different route
   count on every router.
+- **Closed:** the gate in `interfaces_init` is now `row == nullptr || the list names this AS`, the
+  declared attribute default is `1` and `IfaceConfig::ases` defaults to `{1}`. Three things had to
+  come with it:
+  1. the filler row that the interface-index re-keying writes for an interface with no row of its
+     own now names the current AS, because that filler IS the reference's
+     `intf_attr_objid == OPC_OBJID_INVALID` case and a nameless row is matched by position on the
+     recovery path (13.4);
+  2. `interfaces_init` takes its rows **by value**, because `node_recover` passes `rows_` itself
+     and the function reassigns `rows_` underneath it -- a latent self-aliasing defect that was
+     invisible only because a default-constructed row used to mean "every AS";
+  3. `resolve_iface` no longer consults `AS(es)` a second time when falling back to a row's single
+     value. The reference reads those three attributes for whatever interface the gate let
+     through; testing the list again would have dropped the fallback for every row that names an
+     AS explicitly.
+  Measured on A--B and A--C, where A's row towards B carries an empty `AS(es)` and its row towards
+  C names AS 100: with the production change reverted, **6 assertions fail** -- A keeps a
+  neighbour on the excluded interface, A's own topology table holds 10.0.0.0/24, B gets an
+  adjacency and learns 10.0.1.0/24, and C learns 10.0.0.0/24. With the fix A has no neighbour and
+  no destination there, B has neither, and C sees only 10.0.1.0/24. Pinned by
+  `tests/test_processes.cpp` "E4 an interface whose AS(es) names no AS is invisible to EIGRP".
+- **No test asserted the defect, but five relied on the permissive default.** Both harnesses
+  (`eigrpfix.hpp`'s `row()`, `eigrpnet.hpp`'s row builder) now write the node's AS into a row that
+  does not say, which is what the reference's default of "1" does for the default process id, and
+  five explicitly built rows in `test_processes.cpp` and `test_modes.cpp` name their AS. The
+  network harness gained a `no_as` flag so a test can still ask for an empty list.
+  `spec-eigrp.md` §16.2 and `eigrp.md` record the default and the gate. `netlab_eigrp_tests` is
+  2586 assertions in 131 cases.
 
 ### E5 — DUAL is completed when a failure-triggered query reaches nobody; the reference leaves it active
 

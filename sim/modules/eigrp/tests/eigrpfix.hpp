@@ -210,10 +210,14 @@ inline IfaceInit loopback(std::int32_t index, std::string_view address) {
     return f;
 }
 
-inline IfaceConfig row(std::string_view name) {
+// `as` has to be named because `AS(es)` is not a wildcard: an interface row names the ASes that
+// send updates on it, and the reference's declared default is the single AS 1 (finding E4). The
+// fixture runs AS 100, so its rows say 100.
+inline IfaceConfig row(std::string_view name, std::int32_t as = 100) {
     IfaceConfig c;
     c.name = std::string(name);
     c.runs_eigrp = true;
+    c.ases = {as};
     return c;
 }
 

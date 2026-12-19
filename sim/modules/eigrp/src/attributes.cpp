@@ -621,7 +621,10 @@ const std::vector<AttrDef>& attribute_defs() {
         d.push_back(a_str(attr::mode, "None", "", "no simulation effect; `MD5` is the only other value"));
         d.push_back(a_str(attr::key_chain, "None", "", "no simulation effect"));
         d.push_back(a_int(attr::next_hop_self, 1, "", "no simulation effect", toggle_symbols()));
-        d.push_back(a_str(attr::ases, "", "", "which ASes send updates on this interface"));
+        // The reference's own default is the single AS 1 (`eigrp.pr.m` carries the string "1" for
+        // this attribute, where a double-valued attribute of the same model carries "5.0"), and an
+        // empty value means NO AS rather than every AS. Finding E4.
+        d.push_back(a_str(attr::ases, "1", "", "which ASes send updates on this interface; empty means none"));
         d.push_back(a_dbl(attr::delay, -1.0, "tens of microseconds",
                           "interface delay; -1 takes it from the data-rate table of spec 7.5",
                           {{"Default", -1.0}}));

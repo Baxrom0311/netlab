@@ -174,7 +174,9 @@ a per-AS sub-table (`Hello Interval`, `Hold Time`, `Split Horizon`, `Bandwidth P
 of the interface row rather than a nested compound — the column holds either one value for every AS
 of the interface or a string of `<as>:<value>` rows, and each of the three is resolved by its own
 row lookup with its own fallback and its own log entry, as the reference resolves them (§16.2);
-`AS(es)` says which ASes send updates on the interface and is not part of that lookup — and the
+`AS(es)` says which ASes send updates on the interface and is not part of that lookup (it gates the
+whole interface instead, and its declared default is the single AS 1, not "every AS" — finding E4,
+closed 2026-12-20) — and the
 metric inputs an
 interface contributes are columns of the row instead of being read out of IP's user-metric record,
 which a process cannot reach. Every attribute §16.1 lists is stored, including the inert ones, so a
