@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 145
+    open findings: 144
 
 ## Settled by a reading, and NOT a finding
 
@@ -1373,28 +1373,62 @@ should not spend it again.
 ### R6 — a received metric above infinity is dropped here and clamped to infinity there
 
 - **Module:** rip
-- **Status:** open, VERIFIED on the reference side -- found by the downstream check of R4/R5, and
-  **newly reachable because of them**: before note 18.14.10 nothing in this port could emit a
-  metric above 16, so the two behaviours could not be told apart.
-- **Reference:** `rip/rip_v3.pr.c:5571` clamps `advertised + interface cost` to
-  `RIPC_METRIC_INFINITY` with `MIN` and does no range check at all; `:5590` then refuses to add an
-  unknown prefix whose clamped metric is infinity, and `:5703` starts the deletion process for a
-  prefix it already holds. Nothing on that path discards the entry.
-- **Ours:** `sim/modules/rip/src/formats.cpp:66` drops any entry whose decoded metric exceeds 16
-  as it leaves the wire (spec 6.2, note 18.12n).
-- **What differs:** For a metric above 16 the reference saturates to infinity and acts on it; we
-  discard the entry before the response loop ever sees it.
-- **Observable:** The two agree for an unknown prefix -- neither installs a route. They disagree
-  for a prefix the receiver already holds from the same gateway: the reference reads infinity and
-  starts the deletion process, poisoning and then flushing it, while we ignore the entry and leave
-  the route in place until its own route-invalid timer expires. Reaching it needs a sender that
-  advertises above 16, which in this port means a redistribution row with `Metric > 16` (note
-  18.14.10) or an interface `Cost` that carries a stored metric past 16.
-- **Why it was not fixed with R4/R5:** note 18.12n chose the range check deliberately, on the
-  stated ground that "the two agree for every metric the protocol can carry". That ground is now
-  narrower than when it was written, so the choice should be re-decided rather than quietly
-  reversed -- and the safe direction is already safe: a metric of 300 is never treated as
-  reachable here.
+- **Status:** closed 2026-12-19, VERIFIED -- the reference side re-read by hand on the closing
+  branch, the decode bound changed from a drop to a saturation, with the regression tests named
+  under "Observable". Found by the downstream check of R4/R5 and **newly reachable because of
+  them**: before note 18.14.10 nothing in this port could emit a metric above 16, so the two
+  behaviours could not be told apart.
+- **Reference:** `rip/rip_v3.pr.c:5571` bounds `advertised metric + rip_intf_cost_get(...)` with
+  `MIN (..., RIPC_METRIC_INFINITY)` and does no range check at all; the clamp is taken **before**
+  the table lookup at `:5584`, so every arm below it sees a metric of at most 16. `:5590` then
+  refuses to add an unknown prefix whose clamped metric is infinity (`if (metric !=
+  RIPC_METRIC_INFINITY)` guarding the `rip_rte_new_entry_add`), and for a prefix already held from
+  the same gateway `:5703` starts the deletion process. Nothing on that path discards the entry.
+  `RIPC_METRIC_INFINITY` is `16` (`include/ip_with_rip_v3.h:32`); `rip_rte_deletion_process_start`
+  is `rip/rip_v3.pr.c:1810-1867` and does four things -- cancels the route-invalid timer, schedules
+  the garbage-collection timer for `GAR_COLL_VAL` and sets `garbage_collection_started`, sets the
+  entry's metric to infinity and updates IP's entry to infinity with an invalid next hop, and
+  triggers a convergence event plus `route_change_flag` -- after which the caller sets
+  `trigger_update_signal`, so the poisoning is also advertised. Machine-checked: in `rip_v3.pr.c`
+  `RIPC_METRIC_INFINITY` occurs at exactly twelve lines and `rip_rte_deletion_process_start` has
+  two call sites, `:4875` and `:5704`. None of this is inside a preprocessor conditional -- the
+  only ones in the file are `VOSD_NO_FIN`, `OPD_NO_DEBUG`, `__cplusplus` and `OPD_ALLOW_ODB`.
+- **Ours:** `sim/modules/rip/src/formats.cpp:65-69` (was `if (raw_metric > RIPC_METRIC_INFINITY)
+  continue;`, now a saturation to `RIPC_METRIC_INFINITY`); the arithmetic it feeds is
+  `sim/modules/rip/src/table.cpp:32-41` and the response loop is
+  `sim/modules/rip/src/rip_io.cpp:392-461`.
+- **What differs:** For a metric above 16 the reference saturated to infinity and acted on it; we
+  discarded the entry before the response loop ever saw it.
+- **Observable:** (measured on this machine, Debug/ASan+UBSan build) A peer advertises
+  172.17.0.0/16 at metric 2 and, from the same gateway, re-advertises it above infinity. The
+  prefix is now poisoned on receipt -- metric 16, `garbage_collection_started` true, and the
+  prefix goes out at 16 in the triggered update -- where before the fix it stayed at 3 with no
+  garbage collection until its own 180 s route-invalid timer expired. The two sides already agreed
+  for an **unknown** prefix: neither installs a route, before or after. Tests, in
+  `sim/modules/rip/tests/test_hardening.cpp`: "R6: a received metric above infinity poisons a held
+  route" (three sections, 17/20/300) and "R6: an unknown prefix advertised above infinity is still
+  not installed". With the drop restored the first fails on 9 assertions -- three per section:
+  `3 == 16` for the metric, and `garbage_collection_started` and the on-the-wire poisoning both
+  `false`. The second passes either way, by design: it pins the half the two sides agree on.
+- **Two existing tests asserted the defect and were rewritten**, not deleted.
+  `18.12n: a decoded metric outside 0..16 drops the entry` asserted `decode_updates(...).empty()`
+  for 17, 0x7FFFFFFF, -1 and `INT_MIN`; it is now
+  `18.12n/R6: a decoded metric above 0..16 saturates to infinity, not dropped` and asserts that
+  each of those arrives as one entry carrying 16 (with the drop restored it fails at the first
+  value on `REQUIRE(back.size() == 1)`, `0 == 1`). `18.12n: a hostile metric off the wire installs
+  no route and no negative metric` still passes unchanged -- the route is absent either way -- but
+  its comment claimed the codec had dropped the entry, which is no longer the reason; the comment
+  is corrected and the invariant on what the node sends, which is what the case was for, is kept.
+- **Note 18.12n was re-decided, not deleted.** The note chose the range check deliberately, on the
+  stated ground that "the two agree for every metric the protocol can carry", and note 18.14.10
+  made that ground false. The re-decision keeps the bound and changes only how it is applied: a
+  decoded metric above infinity **saturates** instead of being dropped. That restores the
+  reference's behaviour and costs nothing the note was protecting -- nothing outside 0..16 reaches
+  the metric arithmetic, and every out-of-range encoding, including the whole of the range that
+  would decode as a negative `int`, becomes infinity, so nothing off the wire can be read as
+  reachable. The hardening against the reference's own `int` overflow was never in the range check:
+  it is the 64-bit saturating addition of `rip_metric_add`, which is untouched. The note, spec 6.2
+  and spec 8.2 now record both the original choice and the re-decision.
 
 ### E1 — updated summary entries are advertised on the failure paths; the reference throws them away
 

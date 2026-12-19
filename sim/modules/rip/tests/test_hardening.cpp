@@ -78,7 +78,10 @@ TEST_CASE("18.12n: rip_metric_add saturates instead of overflowing") {
     CHECK(rip_metric_add(16, 1) == RIPC_METRIC_INFINITY);
 }
 
-TEST_CASE("18.12n: a decoded metric outside 0..16 drops the entry") {
+// Rewritten on 2026-12-19 for finding R6. It used to assert that a metric outside 0..16 DROPS
+// the entry; the reference's receive path has no range check and bounds the metric with a MIN
+// (`rip/rip_v3.pr.c:5571`), so the entry must arrive carrying infinity instead.
+TEST_CASE("18.12n/R6: a decoded metric above 0..16 saturates to infinity, not dropped") {
     const auto encoded_with = [](std::int64_t metric) {
         RteUpdate u;
         u.dest_net_addr = a4("172.17.0.0");
@@ -87,14 +90,19 @@ TEST_CASE("18.12n: a decoded metric outside 0..16 drops the entry") {
         u.update_version = 2;
         return encode_updates({u});
     };
-    // 0x7FFFFFFF, 0xFFFFFFFF (-1) and 17 are not RIP metrics: the entry never reaches the model.
-    for (const std::int64_t bad : {std::int64_t{2147483647}, std::int64_t{-1}, std::int64_t{17},
+    // 17, 0x7FFFFFFF, and the two encodings that would decode as a negative int are all read as
+    // infinity: the entry reaches the model, and no out-of-range value does.
+    for (const std::int64_t bad : {std::int64_t{17}, std::int64_t{20}, std::int64_t{300},
+                                   std::int64_t{2147483647}, std::int64_t{-1},
                                    std::int64_t{std::numeric_limits<int>::min()}}) {
         const packet::Bytes blob = encoded_with(bad);
         REQUIRE(blob.size() == 20);
-        CHECK(decode_updates(blob, 1, 2).empty());
+        const RteUpdateSet back = decode_updates(blob, 1, 2);
+        REQUIRE(back.size() == 1);
+        CHECK(back.front().metric == RIPC_METRIC_INFINITY);
+        CHECK(back.front().dest_net_addr == a4("172.17.0.0"));
     }
-    // 0 and 16 are both carried: the reference advertises 0 for a connected route.
+    // 0 and 16 are both carried unchanged: the reference advertises 0 for a connected route.
     for (const std::int64_t good : {std::int64_t{0}, std::int64_t{1}, std::int64_t{16}}) {
         const RteUpdateSet back = decode_updates(encoded_with(good), 1, 2);
         REQUIRE(back.size() == 1);
@@ -102,6 +110,9 @@ TEST_CASE("18.12n: a decoded metric outside 0..16 drops the entry") {
     }
 }
 
+// Rewritten on 2026-12-19 for finding R6: the route is still absent, but because an UNKNOWN
+// prefix carrying infinity installs nothing (`rip/rip_v3.pr.c:5590`), not because the codec threw
+// the entry away. The invariant on what R1 sends is what the case was really for and is kept.
 TEST_CASE("18.12n: a hostile metric off the wire installs no route and no negative metric") {
     for (const int bad : {2147483647, -1, 17}) {
         PeerFixture f;
@@ -109,7 +120,7 @@ TEST_CASE("18.12n: a hostile metric off the wire installs no route and no negati
         f.finish();
         REQUIRE(f.t.run(sec(60)).has_value());
         const RteEntry* e = f.t.route("R1", "172.17.0.0/16");
-        CHECK(e == nullptr);  // the entry was dropped in the codec
+        CHECK(e == nullptr);  // read as infinity, and an unknown prefix at infinity is not added
         // and nothing R1 ever sent carries a metric outside the protocol's range
         const RipState* s = f.t.state("R1");
         REQUIRE(s != nullptr);
@@ -120,6 +131,63 @@ TEST_CASE("18.12n: a hostile metric off the wire installs no route and no negati
             }
         }
     }
+}
+
+// ---- finding R6: a received metric above infinity starts the deletion process -----------------
+
+// The observable the range check hid. The peer advertises 172.17.0.0/16 at metric 2, then
+// re-advertises it from the same gateway at a metric above infinity. The reference saturates to
+// infinity (`rip/rip_v3.pr.c:5571`), sees a changed metric from the current next hop, updates the
+// entry and starts the deletion process (`:5703`), which poisons the route and schedules the
+// flush. Before the fix the entry was discarded in the codec and the route stayed at metric 2
+// until its own route-invalid timer expired.
+TEST_CASE("R6: a received metric above infinity poisons a held route") {
+    for (const int above : {17, 20, 300}) {
+        PeerFixture f;
+        f.advertise(10.0, "172.17.0.0", "255.255.0.0", 2);
+        f.advertise(20.0, "172.17.0.0", "255.255.0.0", above);
+        f.finish();
+
+        // Before the second advertisement the route is held at 2 + Cost 1 = 3.
+        REQUIRE(f.t.run(sec(15), false).has_value());
+        const RteEntry* e = f.t.route("R1", "172.17.0.0/16");
+        REQUIRE(e != nullptr);
+        CHECK(e->metric == 3);
+        CHECK_FALSE(e->garbage_collection_started);
+
+        // After it the route is poisoned and the garbage-collection timer is running: the
+        // route-invalid timer (180 s by default) has not come anywhere near expiring.
+        REQUIRE(f.t.run(sec(25), false).has_value());
+        const RteEntry* after = f.t.route("R1", "172.17.0.0/16");
+        REQUIRE(after != nullptr);
+        CHECK(after->metric == RIPC_METRIC_INFINITY);
+        CHECK(after->garbage_collection_started);
+
+        // And the poisoning went out: a triggered update carries the prefix at infinity. (The
+        // entry's own `route_change_flag` is cleared by that send, so it is not the observable.)
+        const RipState* s = f.t.state("R1");
+        REQUIRE(s != nullptr);
+        bool poisoned_on_the_wire = false;
+        for (const SentRecord& r : s->sent) {
+            if (r.time < sec(20)) continue;
+            for (const RteUpdate& u : r.updates) {
+                if (u.dest_net_addr == a4("172.17.0.0") && u.metric == RIPC_METRIC_INFINITY) {
+                    poisoned_on_the_wire = true;
+                }
+            }
+        }
+        CHECK(poisoned_on_the_wire);
+    }
+}
+
+// The half of the finding the two sides already agreed on, pinned so that the saturation cannot
+// start installing routes: an UNKNOWN prefix advertised above infinity is still not added.
+TEST_CASE("R6: an unknown prefix advertised above infinity is still not installed") {
+    PeerFixture f;
+    f.advertise(20.0, "172.18.0.0", "255.255.0.0", 20);
+    f.finish();
+    REQUIRE(f.t.run(sec(60)).has_value());
+    CHECK(f.t.route("R1", "172.18.0.0/16") == nullptr);
 }
 
 // ---- note 18.12o: a learned route is never a connected one ------------------------------------
