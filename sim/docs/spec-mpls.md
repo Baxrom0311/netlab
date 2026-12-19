@@ -438,7 +438,10 @@ forward(state):
             write the egress ("out") statistics with pkt_delay (section 19)
         if n == 0:                                # stack is now empty
             if temp_ttl > -1: ipf.ttl = temp_ttl  # TTL comes back out of the label
-            free the stack and remove the shim header field from the packet
+            free the stack; the shim header field is NOT removed and NOT resized, so the
+            packet keeps one entry's 32 bits for the rest of its life (finding M16, closed
+            2026-12-20; this line read "remove the shim header field from the packet" until
+            then, which the reference's code does not do)
             if nhlfe.outgoing_interface == -1:
                 deliver the packet back to IP; forward_to_iface = false
             else:
