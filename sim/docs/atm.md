@@ -213,7 +213,14 @@ self-interrupt per connection would fix it and was left out of this branch. Open
 ## 5. Switching
 
 `ConnTable` holds VP and VC cross-connects in two maps over an insertion-ordered vector, so
-iteration is deterministic. A VC entry wins over a VP entry on the same port and VPI.
+iteration is deterministic. **A VP entry wins over a VC entry on the same port and VPI**, which is
+the order the reference forwards in: `ams_atm_trans_cell_forward` tests the VP descriptor's
+`vp_switched` flag at `ams_atm_trans_v3.pr.c:431` and reaches the VC arm at `:463` only when that
+is false. The one exception is the control channel, VPI 0 with VCI 5 or 6, where a VC entry wins,
+because the reference recognises exactly those two by hand (`include/ams_atm_interfaces_v3.h:71-73`)
+and diverts the cell to its control-cell state before either descriptor is read. This document
+recorded the opposite rule, VC over VP, as deliberate until 2026-12-20; the reason it gave was not
+the reference's and the rule was finding A5.
 
 Translation (F11):
 

@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 142
+    open findings: 141
 
 ## Settled by a reading, and NOT a finding
 
@@ -587,14 +587,38 @@ should not spend it again.
 ### A5 — VP switching wins over VC switching in the reference; a VC entry wins in our table
 
 - **Module:** atm
-- **Status:** open, unverified
-- **Reference:** `ams_atm_trans_v3.pr.c:29`, `:431-463`
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `ams_atm_trans_cell_forward` (`ams_atm_trans_v3.pr.c:393-500`) tests
+  `vp_ptr->vp_switched` at `:431` and reaches the VC arm, keyed on the VC's own `forward_flag`,
+  only at `:463` when that is false; the terminate arm follows at `:492`. The descriptors it is
+  given are fetched by its one caller at `:988-996`, VP by VPI index and VC by VCI index inside
+  it. The control-plane test the entry mentions is `AMSC_CONTROL_CHANNEL_DATA`
+  (`include/ams_atm_interfaces_v3.h:71-73`), VPI 0 with VCI 5 or 6 -- the constants are at
+  `:61-63` -- and it is the FSM transition condition at `:925`, so such a cell is diverted before
+  either descriptor is read. Read by hand on 2026-12-20; no `#if 0` in `:380-500` or `:850-1030`.
+  The entry's `:29` is the macro's use site in the condition table and is kept.
 - **Ours:** `sim/modules/atm/src/conntable.cpp:32-36`
 - **What differs:** The reference tries the VP table first. The reserved-VCI case our precedence
   rule exists to serve is handled there by a hard-coded VPI 0 / VCI 5-6 test.
 - **Observable:** A cell on a VC that a VP cross-connect also covers takes a different path.
   `atm.md` section 5 records our rule as deliberate; the reason given for it is not the
   reference's.
+- **Fixed.** `ConnTable::find` consults the VP map first and the VC map second, except for the
+  control channel -- VPI 0 with VCI 5 or 6, now named `kVpiSignalling` and `kVciRouting` beside
+  the `kVciSignalling` that was already there -- where the VC entry still wins, which is the
+  reference's hard-coded exception. A control cell with no VC entry of its own still falls back to
+  whatever VP covers it. `atm.md` section 5 is corrected and says which rule it used to record.
+- **An existing test asserted the defect and was rewritten.** `test_switching.cpp`'s "a VC entry
+  wins over the VP entry on the same port and VPI" drove exactly this precedence and passed
+  because of it; it is now "A5 the VP entry wins over a VC entry on the same port and VPI" and
+  asserts that the cell follows the path with its VCI untouched, as a VP cross-connect requires.
+  A second case covers the exception.
+- **Measured.** A switched VP 4 to port 1 with a VC entry for 4/50 to port 2: the cell on 4/50
+  now leaves port 1 as 11/50 under connection 1. In VP 0, cells on VCI 5 and 6 reach port 2 while
+  VCI 4, 7, 16 and 100 follow the path, and VCI 5 inside VP 4 is shadowed like any other channel.
+  With the production change reverted, 4 assertions fail: `out_port` 2 against 1, `conn_ref` 2
+  against 1, the dequeue on port 1 empty, and the VP-4 VCI-5 case `out_port` 2 against 1.
+  `netlab_atm_tests` 4876 assertions in 110 cases -> 4893 in 111.
 
 ### A6 — AAL5 hands the whole PDU to the port where the reference paces cells at 1/PCR
 
