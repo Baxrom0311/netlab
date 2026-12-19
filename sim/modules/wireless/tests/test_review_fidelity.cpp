@@ -276,6 +276,14 @@ TEST_CASE("a partial reassembly is never delivered as a whole MSDU",
     StationOptions jammer = station(500.0, 2, kBroadcastAddr);
     jammer.packet_size = "constant (1024)";
     jammer.interarrival = "constant (0.0031)";  // not commensurate with the sender's burst
+    // Deaf as well as hidden. Since finding W5 was closed, a mid-burst ACK carries the rest of the
+    // burst in its duration field, so a jammer that can DECODE the receiver's ACKs is silenced by
+    // them for most of every burst and the bursts then complete - which is correct behaviour and
+    // left this scenario exercising nothing. Raising the jammer's own reception-power threshold
+    // to -60 dBm puts every frame at 500 m below what it will decode, so it neither senses the
+    // medium nor takes a NAV from anyone: a hidden terminal in both directions, which is what this
+    // test always meant by "hidden".
+    jammer.rx_power_threshold_dbm = -60.0;
     jammer.start_time = 1.0007;
     (void)s.b().add_station("jammer", jammer);
 
