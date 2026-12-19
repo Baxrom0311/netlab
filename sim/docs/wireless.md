@@ -273,7 +273,7 @@ reservation **up** so it never under-reserves. A CTS answering an RTS for a 2046
 
 ### 4.4 Statistics
 
-Local statistics are under `"Wireless Lan."` and the seven globals under `"Wireless LAN."`; the
+Local statistics are under `"Wireless Lan."` and the eight globals under `"Wireless LAN."`; the
 capitalisation genuinely differs and is measured (fact 21). Load is an impulse-then-zero written
 when the MSDU arrives from the higher layer; Throughput is the same at the receiver on delivery
 (fact 12). Delay is `now - the stamp the sending MAC put on the packet` (fact 13). Media Access
@@ -674,12 +674,18 @@ whose results looked wrong and going back to check.
     1 Mbit/s, and a non-overlapping channel step of `ceil(bandwidth / spacing)` = 5. For 11a:
     20 MHz bandwidth and spacing, first channel 5170 MHz, 12 channels.
 20. The 802.11g signal extension applies above 5.5 Mbit/s but NOT at 11 Mbit/s.
-21. Statistic names: local under `"Wireless Lan."`, the seven globals under `"Wireless LAN."` -
+21. Statistic names: local under `"Wireless Lan."`, the eight globals under `"Wireless LAN."` -
     the capitalisation genuinely differs, confirmed by which registrations carry the global
-    scope flag. The globals are
+    scope flag. Seven are undimensioned:
     Throughput (bits/sec), Delay (sec), Load (bits/sec), Media Access Delay (sec),
     Retransmission Attempts (packets), Data Dropped (Retry Threshold Exceeded) (bits/sec) and
     Data Dropped (Buffer Overflow) (bits/sec).
+    The eighth, **Network Load (bits/sec)**, is DIMENSIONED on the BSS id and goes through the
+    reference's dimensioned-statistic package rather than the plain registration call; it is
+    written with the MSDU size and then zero on every enqueue onto the higher-layer queue, an
+    access point's relay enqueue included, so an AP's BSS is charged once per air hop. This
+    document said "the seven globals" until finding W12 was closed on 2026-12-20; there are
+    eight.
 22. The attribute names the MAC reads, including `"Rts Threshold"` with exactly that spelling.
     The full list is in `attr::`.
 23. FSM state names in the MAC process model: IDLE, DEFER, BKOFF_NEEDED, TRANSMIT, BACKOFF, FRM_END,

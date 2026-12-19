@@ -165,6 +165,16 @@ void WlanMac::init_enter() {
     read_attributes();
     register_statistics();
     reset_cw();
+    // The reference starts this clock two DIFS in the PAST rather than at the current time
+    // (`wlan_mac.pr.m`, init block, extracted line 1342 of `strings -n 1`). Finding W14 recorded
+    // that as a defect on our side; it is a real difference in the written value and NO difference
+    // in behaviour, because the same init sets the NAV to zero (line 1338) and the deference
+    // condition requires the medium to have been idle for a DIFS by BOTH clocks (the two terms of
+    // its MEDIUM_IS_IDLE macro, lines 691-692). Zero is the later of the two, so the NAV term is
+    // strictly the tighter one and the receiver-idle clock's initial value cannot bind before the
+    // first reception - after which both models set it to the current time anyway. Starting it at
+    // `now` is therefore exactly equivalent, and it is left here so that the clock never holds a
+    // time this run has not reached.
     rcv_idle_time_ = module().now();
 }
 
@@ -206,6 +216,9 @@ void WlanMac::read_attributes() {
     const double dbm = attr_dbl(self_, attr::kRxPowerThreshold, kDefaultRxPowerThresholdDbm);
     rx_power_threshold_w_ = std::pow(10.0, dbm / 10.0) / 1000.0;
     buffer_bits_ = static_cast<std::uint64_t>(std::max<std::int64_t>(0, attr_int(self_, attr::kBufferSize, 0)));
+    // MEASURED (finding W11): this attribute was declared and read by nothing. It is what decides
+    // whether an MSDU over the 2304-octet maximum is carried or refused.
+    large_packet_processing_ = attr_int(self_, attr::kLargePacketProcessing, 0) != 0;
     const double bi = attr_dbl(self_, attr::kApBeaconInterval, kDefaultBeaconInterval.seconds());
     beacon_interval_ = SimTime::from_seconds(bi);
     max_receive_lifetime_ =
@@ -247,6 +260,14 @@ void WlanMac::register_statistics() {
     if (auto h = global(stat::kGlobalRetransmissionAttempts)) g_retrans_ = *h;
     if (auto h = global(stat::kGlobalDroppedRetryBits)) g_drop_retry_ = *h;
     if (auto h = global(stat::kGlobalDroppedOverflowBits)) g_drop_of_ = *h;
+    // MEASURED (finding W12): the eighth global is DIMENSIONED on the BSS id, so two BSSs produce
+    // two series under one name rather than one merged series. The reference keys the dimension
+    // with the BSS id printed into the dimension name; our kernel's dimension key is an int, so
+    // the BSS id is the index. An ad-hoc station's -1 is `kStatIndexNone`'s value, which costs
+    // nothing here because this name is never registered WITHOUT a dimension, so the two meanings
+    // can never collide on it.
+    if (auto h = op_stat_reg(stat::kGlobalNetworkLoad, static_cast<int>(bss_id_), StatScope::Global))
+        g_network_load_ = *h;
     if (queue_size_.valid()) op_stat_write(queue_size_, 0.0);
     if (ap_conn_.valid()) op_stat_write(ap_conn_, role_ == BssRole::AccessPoint ? 1.0 : 0.0);
 }
@@ -397,26 +418,34 @@ void WlanMac::accept_from_higher() {
         if (auto v = op_ici_attr_get_int64(*in.ici, "protocol_type")) protocol = static_cast<int>(*v);
     }
 
-    if (buffer_bits_ != 0) {
+    // MEASURED (finding W11): the reference applies FOUR admission tests to an MSDU arriving from
+    // the higher layer, not one, and all four are counted as Data Dropped (Buffer Overflow)
+    // (`wlan_mac.pr.m`, the single compound condition in the higher-layer arrival handler,
+    // extracted lines 1713-1731 of `strings -n 1`, and the drop function it calls):
+    //   - the MSDU is over the 2304-octet maximum and `Large Packet Processing` is disabled;
+    //   - the size of the FRAGMENT this MSDU would be cut into is over that maximum, whatever
+    //     `Large Packet Processing` says - so a fragmentation threshold above the maximum cannot
+    //     be used to smuggle an oversized fragment onto the air;
+    //   - the MSDU is zero bits long;
+    //   - the higher-layer queue would exceed `Buffer Size`.
+    // Ours applied only the last, so an oversized MSDU was carried and a zero-length one queued.
+    // The fragment size is the threshold when the MSDU is above it and the MSDU's own size
+    // otherwise, exactly as the reference computes it one line before the test.
+    const std::uint64_t frag_size =
+        (frag_threshold_octets_ > 0 &&
+         bits > static_cast<std::uint64_t>(frag_threshold_octets_) * 8)
+            ? static_cast<std::uint64_t>(frag_threshold_octets_) * 8
+            : bits;
+    bool refuse = (bits > kMaxMsduBits && !large_packet_processing_) || frag_size > kMaxMsduBits ||
+                  bits == 0;
+    if (!refuse && buffer_bits_ != 0) {
         std::uint64_t queued = 0;
         for (const Msdu& m : hld_) queued += m.bits;
-        if (queued + bits > buffer_bits_) {
-            ++dropped_overflow_;
-            if (drop_of_bits_.valid()) {
-                op_stat_write(drop_of_bits_, static_cast<double>(bits));
-                op_stat_write(drop_of_bits_, 0.0);
-            }
-            if (drop_of_pk_.valid()) {
-                op_stat_write(drop_of_pk_, 1.0);
-                op_stat_write(drop_of_pk_, 0.0);
-            }
-            if (g_drop_of_.valid()) {
-                op_stat_write(g_drop_of_, static_cast<double>(bits));
-                op_stat_write(g_drop_of_, 0.0);
-            }
-            op_pk_destroy(body);
-            return;
-        }
+        refuse = queued + bits > buffer_bits_;
+    }
+    if (refuse) {
+        drop_from_higher(body, bits);
+        return;
     }
 
     Msdu m;
@@ -431,7 +460,49 @@ void WlanMac::accept_from_higher() {
     m.protocol = static_cast<std::int32_t>(protocol);
     m.origin = my_address_;
     hld_.push_back(std::move(m));
-    if (queue_size_.valid()) op_stat_write(queue_size_, static_cast<double>(hld_.size()));
+    write_queue_size();
+    write_network_load(bits);
+}
+
+// MEASURED (finding W8): the reference's queue counter is the number of MSDUs that have ARRIVED
+// and not yet COMPLETED, so the one in service is still counted, and it writes the statistic again
+// when an MSDU completes (`wlan_mac.pr.m`: incremented on arrival and written after the insert,
+// extracted lines 1750 and 1870 of `strings -n 1`; decremented and written again at each of the
+// completion sites, 2928, 4757, 4782, 5265, 5285, 6113 and 6194). Ours wrote the queue's own
+// length after popping the MSDU into service, which is exactly one lower for the whole service
+// time, and wrote nothing at all when the MSDU finished.
+void WlanMac::write_queue_size() {
+    if (!queue_size_.valid()) return;
+    op_stat_write(queue_size_, static_cast<double>(hld_.size() + (current_ ? 1u : 0u)));
+}
+
+// An MSDU refused at the higher-layer boundary. MEASURED (finding W11): the reference counts
+// every one of its four refusal reasons under Data Dropped (Buffer Overflow), including the two
+// size refusals, which is why an oversized MSDU shows up there and not under a size statistic of
+// its own.
+void WlanMac::drop_from_higher(packet::Packet& body, std::uint64_t bits) {
+    ++dropped_overflow_;
+    if (drop_of_bits_.valid()) {
+        op_stat_write(drop_of_bits_, static_cast<double>(bits));
+        op_stat_write(drop_of_bits_, 0.0);
+    }
+    if (drop_of_pk_.valid()) {
+        op_stat_write(drop_of_pk_, 1.0);
+        op_stat_write(drop_of_pk_, 0.0);
+    }
+    if (g_drop_of_.valid()) {
+        op_stat_write(g_drop_of_, static_cast<double>(bits));
+        op_stat_write(g_drop_of_, 0.0);
+    }
+    op_pk_destroy(body);
+}
+
+// MEASURED (finding W12): the per-BSS offered load, written as the MSDU size followed by zero -
+// the same impulse shape the seven undimensioned globals use.
+void WlanMac::write_network_load(std::uint64_t bits) {
+    if (!g_network_load_.valid()) return;
+    op_stat_write(g_network_load_, static_cast<double>(bits));
+    op_stat_write(g_network_load_, 0.0);
 }
 
 void WlanMac::write_load(std::uint64_t bits) {
@@ -585,9 +656,22 @@ void WlanMac::process_data_frame(packet::Packet& pk, FrameType type) {
 
     const bool for_us = a1 == my_address_;
     const bool broadcast = a1 == kBroadcastAddr;
-    if (!for_us && !broadcast) {
+    // MEASURED (finding W5): the reference advances its NAV from a data frame's duration field
+    // whatever the frame's destination, this station included, and only then builds the ACK
+    // (`wlan_mac.pr.m`, the NAV update in the data-frame receive path, extracted lines 4852-4863
+    // of `strings -n 1`). It is that NAV the ACK's own duration is derived from, so a receiver
+    // that never set it could only ever send a zero. The `else if` keeps the NAV from naming a
+    // time already past, which is what makes the subtraction below safe.
+    {
         const SimTime until = now + from_duration_us(pk.get_uint(fd::kDuration).value_or(0));
-        if (until > nav_) { nav_ = until; ++nav_updates_; }
+        if (until > nav_) {
+            nav_ = until;
+            if (!for_us && !broadcast) ++nav_updates_;
+        } else if (nav_ < now) {
+            nav_ = now;
+        }
+    }
+    if (!for_us && !broadcast) {
         op_pk_destroy(pk);
         return;
     }
@@ -638,8 +722,15 @@ void WlanMac::process_data_frame(packet::Packet& pk, FrameType type) {
         auto it = reassembly_.find(a2);
         if (it != reassembly_.end()) {
             Reassembly& r = it->second;
+            // MEASURED (finding W10): the reference's expiry test is `now - time_rcvd >=
+            // lifetime` where `time_rcvd` is rewritten on EVERY fragment it inserts
+            // (`wlan_mac.pr.m`, the defragmentation-list walk and the insert that follows it,
+            // extracted lines 5601 and 5671 of `strings -n 1`). So the attribute bounds the gap
+            // between consecutive fragments, not the length of the whole burst, and the
+            // comparison includes the boundary. Measuring from the FIRST fragment, as this did,
+            // threw away a long burst that the reference completes.
             const bool expired =
-                max_receive_lifetime_.ps() > 0 && now - r.first_seen > max_receive_lifetime_;
+                max_receive_lifetime_.ps() > 0 && now - r.last_frag >= max_receive_lifetime_;
             if (r.frags.empty() || frag_num == 0 || r.seq != seq_num || frag_num != r.next_frag ||
                 expired) {
                 for (packet::Packet& f : r.frags) op_pk_destroy(f);
@@ -649,12 +740,19 @@ void WlanMac::process_data_frame(packet::Packet& pk, FrameType type) {
             }
         }
         const bool continuing = it != reassembly_.end();
-        if (more_frag || continuing) {
+        // MEASURED (finding W10): with no buffer for this source, a fragment that is NOT
+        // fragment 0 cannot begin one - the reference destroys it and acknowledges it as the
+        // protocol requires (`wlan_mac.pr.m`, extracted lines 5636-5640). Starting a fresh buffer
+        // from a mid-burst fragment, as this did, eventually handed the higher layer a packet
+        // built from the wrong fragment with the MSDU's declared size stamped on it, and the
+        // discard counter never saw the loss.
+        if (!continuing && frag_num > 0) {
+            ++reassembly_discards_;
+            op_pk_destroy(*body);
+        } else if (more_frag || continuing) {
             Reassembly& r = reassembly_[a2];
-            if (r.frags.empty()) {
-                r.seq = seq_num;
-                r.first_seen = now;
-            }
+            if (r.frags.empty()) r.seq = seq_num;
+            r.last_frag = now;
             r.next_frag = frag_num + 1;
             r.frags.push_back(std::move(*body));
             if (!more_frag) {
@@ -697,16 +795,7 @@ void WlanMac::enqueue_relay(packet::Packet body, std::int64_t final_dest, SimTim
         std::uint64_t queued = 0;
         for (const Msdu& q : hld_) queued += q.bits;
         if (queued + n > buffer_bits_) {
-            ++dropped_overflow_;
-            if (drop_of_bits_.valid()) {
-                op_stat_write(drop_of_bits_, static_cast<double>(n));
-                op_stat_write(drop_of_bits_, 0.0);
-            }
-            if (drop_of_pk_.valid()) {
-                op_stat_write(drop_of_pk_, 1.0);
-                op_stat_write(drop_of_pk_, 0.0);
-            }
-            op_pk_destroy(body);
+            drop_from_higher(body, n);
             return;
         }
     }
@@ -724,7 +813,11 @@ void WlanMac::enqueue_relay(packet::Packet body, std::int64_t final_dest, SimTim
     q.protocol = protocol;
     hld_.push_back(std::move(q));
     ++relayed_;
-    if (queue_size_.valid()) op_stat_write(queue_size_, static_cast<double>(hld_.size()));
+    write_queue_size();
+    // MEASURED (finding W12): the relay path reaches the reference's enqueue function through the
+    // same call as a higher-layer arrival does, so the relayed MSDU is recorded under Network Load
+    // too - an AP's BSS is charged twice for a frame it relays, once for each air hop's enqueue.
+    write_network_load(n);
 }
 
 void WlanMac::deliver_to_higher(packet::Packet body, SimTime arrival, std::uint64_t bits,
@@ -916,6 +1009,18 @@ void WlanMac::transmit_enter() {
             dur = cts_duration_;
             ++cts_sent_;
         } else {
+            // MEASURED (finding W5): the ACK's duration is what is LEFT of this station's NAV once
+            // the ACK itself has been sent - `nav - (now + T_ACK)` (`wlan_mac.pr.m`, the ACK
+            // build, extracted line 3186 of `strings -n 1`). For an unfragmented frame that is
+            // exactly zero, which is what this always sent; during a fragment burst it is
+            // `2*SIFS + T_ACK + T_next_fragment`, and a station that hears the ACK but not the
+            // data sender gets its NAV from it. Ours sent zero there too, so such a station was
+            // free to transmit into the rest of the burst.
+            const SimTime after_ack = now + air_time(phy_, kAckBits, control_rate_, true);
+            dur = nav_ > after_ack ? nav_ - after_ack : SimTime{};
+            ack_duration_ = dur;
+            if (dur > max_ack_duration_) max_ack_duration_ = dur;
+            ack_durations_seen_.insert(dur.ps());
             ++acks_sent_;
         }
         packet::Packet pk = build_control_frame(t, response_to_, dur);
@@ -960,7 +1065,8 @@ void WlanMac::transmit_enter() {
     // MSDU is never protected because there is nobody to send the CTS.
     const bool want_rts = rts_required_ && !cts_received_;
     if (want_rts && !rts_in_flight_) {
-        const SimTime dur = rts_duration(mac_bits, more_frag, next_bits);
+        const SimTime dur = rts_duration(mac_bits);
+        rts_duration_ = dur;
         packet::Packet pk = build_control_frame(FrameType::Rts, current_->dest, dur);
         rts_in_flight_ = true;
         expected_ = FrameType::Cts;
@@ -1011,7 +1117,9 @@ void WlanMac::prepare_next_frame() {
     if (hld_.empty()) return;
     current_ = std::move(hld_.front());
     hld_.pop_front();
-    if (queue_size_.valid()) op_stat_write(queue_size_, static_cast<double>(hld_.size()));
+    // MEASURED (finding W8): taking an MSDU into service does not change the reference's count -
+    // it still holds the MSDU - so there is nothing to write here. The write happens when the
+    // MSDU COMPLETES, in on_success() and drop_current().
     current_seq_ = seq_counter_;
     seq_counter_ = (seq_counter_ + 1) % kSeqNumWrap;
     short_retry_count_ = 0;
@@ -1244,6 +1352,7 @@ void WlanMac::on_success() {
     frag_bits_.clear();
     frag_index_ = 0;
     current_.reset();
+    write_queue_size();
     short_retry_count_ = 0;
     long_retry_count_ = 0;
     expected_ = FrameType::None;
@@ -1295,6 +1404,7 @@ void WlanMac::drop_current(bool retry_limit) {
     frag_bits_.clear();
     frag_index_ = 0;
     current_.reset();
+    write_queue_size();
     short_retry_count_ = 0;
     long_retry_count_ = 0;
     expected_ = FrameType::None;
@@ -1324,10 +1434,17 @@ SimTime WlanMac::data_duration(bool more_frag, std::uint64_t next_frag_mac_bits)
     return d;
 }
 
-SimTime WlanMac::rts_duration(std::uint64_t data_mac_bits, bool more_frag,
-                              std::uint64_t next_frag_mac_bits) const {
+// MEASURED (finding W4): the reference reserves exactly one data frame and its answer, whatever
+// the fragment count - CTS + ACK + this fragment + three SIFS, and nothing for the fragment after
+// it (`wlan_mac.pr.m`, the two lines that build the RTS duration, extracted 3285-3286 of
+// `strings -n 1`). The next fragment is covered by the DATA frame's own duration field and by the
+// ACK's, not by the RTS's. Ours called `data_duration(more_frag, ...)`, which added a further
+// SIFS, the next fragment's air time, another SIFS and another ACK, so every station hearing the
+// RTS of a fragmented MSDU stayed silent about a millisecond too long.
+SimTime WlanMac::rts_duration(std::uint64_t data_mac_bits) const {
     return phy_.sifs + air_time(phy_, kCtsBits, control_rate_, true) + phy_.sifs +
-           air_time(phy_, data_mac_bits, data_rate_, false) + data_duration(more_frag, next_frag_mac_bits);
+           air_time(phy_, data_mac_bits, data_rate_, false) + phy_.sifs +
+           air_time(phy_, kAckBits, control_rate_, true);
 }
 
 // ---- conditions ------------------------------------------------------------------------------
