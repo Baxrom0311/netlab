@@ -658,6 +658,40 @@ const LdpLink* Rsvp::link_of_iface(std::int32_t iface) const {
     return nullptr;
 }
 
+// `rsvp_ucast_dest_addr_is_local` (rsvp/rsvp.pr.c:7955): the reference asks IP whether the address
+// belongs to one of this node's own interfaces. Ours has no interface table of its own, so the
+// node's primary address and every configured link's near-side address stand in for it.
+bool Rsvp::addr_is_local(netaddr::Ipv4Address a) const {
+    if (a.is_unspecified()) return false;
+    if (nd_ != nullptr && nd_->my_ip_address == a) return true;
+    if (setup_ != nullptr) {
+        for (const LdpLink& l : setup_->ldp_links) {
+            if (l.local_addr == a) return true;
+        }
+    }
+    return false;
+}
+
+const r::RouteHop* Rsvp::explicit_route_next_hop(const r::ExplicitRoute& er) const {
+    // The reference's own loop (rsvp/rsvp.pr.c:9832-9849): walk the WHOLE list, and on the first
+    // entry that both names this node and is not the last one, take the entry after it. Nothing is
+    // erased, and an entry naming this node in last position yields no next hop -- the two
+    // conditions are tested together there, in that order.
+    //
+    // The reference compares addresses, because `RsvpT_Route_Hop` carries nothing else. Ours also
+    // carries the node's name, and most configured routes in this tree name a hop without giving
+    // it an address, so either match identifies the entry; they cannot disagree, because a named
+    // hop that also has an address has this node's own address exactly when it has this node's
+    // own name.
+    for (std::size_t i = 0; i + 1 < er.hops.size(); ++i) {
+        const r::RouteHop& h = er.hops[i];
+        const bool is_me = (nd_ != nullptr && !h.node_name.empty() && h.node_name == nd_->node_name) ||
+                           addr_is_local(h.hop_address);
+        if (is_me) return &er.hops[i + 1];
+    }
+    return nullptr;
+}
+
 void Rsvp::msg_send(r::MessageType type, const r::MessageFields& f, std::int32_t iface,
                     netaddr::Ipv4Address next_hop) {
     (void)next_hop;
@@ -742,12 +776,14 @@ void Rsvp::process_path_msg_body() {
     // A path state created from a received Path lives for time_values * lifetime_multiplier.
     ps.exp_time = module().now() + SimTime::from_seconds(fields_.time_values * lifetime_multiplier_);
 
-    // Each hop removes itself from the head of the explicit route before forwarding, so the last
-    // router receives an empty list and knows it is the egress.
-    if (!ps.explicit_route.hops.empty() && nd_ != nullptr &&
-        ps.explicit_route.hops.front().node_name == nd_->node_name) {
-        ps.explicit_route.hops.erase(ps.explicit_route.hops.begin());
-    }
+    // Whether the Path has reached its destination is decided HERE, before anything is done with
+    // the explicit route, and it is decided on the session's own destination address:
+    // `local_dest_flag = rsvp_ucast_dest_addr_is_local (ip_module_data_ptr,
+    // packet_fields_ptr->session_ptr->dest_address)` (rsvp/rsvp.pr.c:7954-7956). The explicit
+    // route plays no part in it. Ours treated an EMPTY explicit route as the egress condition,
+    // which is a different test, and it was only ever equivalent because each hop also erased
+    // itself from the route on the way through (finding M18).
+    const bool local_dest = addr_is_local(ps.session.dest_address);
     // A Path for a session this node already has state for REFRESHES that state; only a new one
     // is forwarded on at once, because the node's own refresh pass is what re-sends it
     // afterwards (spec 15.7). Without that rule a chain would multiply every refresh.
@@ -783,22 +819,32 @@ void Rsvp::process_path_msg_body() {
 
     path_states_.insert(path_states_.begin(), ps);
 
-    if (ps.explicit_route.hops.empty()) {
+    if (local_dest) {
         // We are the egress: answer with a label on the next event.
         (void)op_intrpt_schedule_self(module().now(), static_cast<int>(r::IntrptCode::RsvpC_Send_Label));
         return;
     }
-    // A transit LSR forwards the Path towards the next hop of the explicit route.
-    const r::RouteHop& hop = ps.explicit_route.hops.front();
+    // A transit LSR forwards the Path towards the entry of the explicit route that FOLLOWS the
+    // one naming this node. The reference scans the whole list for that entry and reads the one
+    // after it (rsvp/rsvp.pr.c:9832-9849); it never removes anything, so the object on the wire is
+    // full length at every hop. Ours erased the front entry, so the route shrank by one per hop
+    // and a comparison of the Path's contents against the reference would differ at every hop but
+    // the first (finding M18).
+    const r::RouteHop* next = explicit_route_next_hop(ps.explicit_route);
     const LdpLink* link = nullptr;
-    if (setup_ != nullptr) {
+    if (next != nullptr && setup_ != nullptr) {
         for (const LdpLink& l : setup_->ldp_links) {
-            if (l.peer_name == hop.node_name || l.peer_addr == hop.hop_address) link = &l;
+            if (l.peer_name == next->node_name || l.peer_addr == next->hop_address) link = &l;
         }
     }
     if (link == nullptr) {
+        // No usable next hop. When the scan found no entry after this node's own, the reference
+        // leaves `next_dest_address` at IPC_ADDR_INVALID (:9809) and hands that to
+        // `rsvp_unicast_route_query`, which fails -- so an explicit route that ENDS at a node that
+        // is not the session's destination dies there instead of making that node the egress.
         if (signaling_log_.would_write()) {
-            (void)rsvp_log_route_not_found(signaling_log_, hop.hop_address.to_string(), "");
+            (void)rsvp_log_route_not_found(
+                signaling_log_, next != nullptr ? next->hop_address.to_string() : std::string{}, "");
         }
         // The state this Path just created goes away again. Spec 15.2 is right that a LOCALLY
         // originated setup leaves its state behind when the route query fails -- that is the

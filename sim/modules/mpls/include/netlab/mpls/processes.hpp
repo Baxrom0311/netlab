@@ -621,6 +621,14 @@ private:
                   netaddr::Ipv4Address next_hop);
     // This node's own configured link on one interface, i.e. where its own address comes from.
     const LdpLink* link_of_iface(std::int32_t iface) const;
+    // `rsvp_ucast_dest_addr_is_local`: true when `a` is one of this node's own addresses, which
+    // is how the reference decides that a Path has reached its session's destination
+    // (rsvp/rsvp.pr.c:7955) and which entry of an explicit route names this node (:9839).
+    bool addr_is_local(netaddr::Ipv4Address a) const;
+    // The explicit route's entry AFTER the one that names this node, or nullptr when there is
+    // none -- which is the case both when the route does not mention this node and when it
+    // mentions it last. The route itself is never modified (finding M18).
+    const rsvp::RouteHop* explicit_route_next_hop(const rsvp::ExplicitRoute& er) const;
     void write_state_counters();
     // One counter at a time: each handler writes only the ones the reference writes there.
     void write_state_counter(std::string_view name, double v);

@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 96
+    open findings: 95
 
 ## Settled by a reading, and NOT a finding
 
@@ -3005,8 +3005,12 @@ should not spend it again.
 ### M18 — the ERO is consumed hop-by-hop and the egress is decided by node name
 
 - **Module:** mpls
-- **Status:** open, unverified -- NARROWED 2026-12-18: the L-bit third of this entry is closed
-- **Reference:** `rsvp.pr.c:7950-7958`, `:9832-9849`, `:10195-10204`; L bit at `:4034`
+- **Status:** closed 2026-12-20, VERIFIED. The L-bit third closed 2026-12-18; the two remaining
+  thirds -- the scan and the egress test -- closed together, because the second is only ever
+  equivalent to ours while the first holds.
+- **Reference:** `rsvp/rsvp.pr.c:7950-7958`, `:9832-9849`, `:9809`, `:10195-10204`; L bit at
+  `:4034`. **The file is under `rsvp/`, not `mpls/`** -- there is no `mpls/rsvp.pr.c` in the
+  installation, and every MPLS entry citing `rsvp.pr.c` means the one under `rsvp/`.
 - **Ours:** `sim/modules/mpls/src/proc_rsvp.cpp`, the Resv and label paths
 - **What differs:** The reference never modifies the ERO: each node scans the whole list for an
   entry whose address is local and takes the one after it, and it answers with a label when the
@@ -3015,6 +3019,27 @@ should not spend it again.
 - **Observable:** The ERO on the wire is full length at every hop there and shrinks by one here,
   and an LSP whose configured route does not end at the session destination terminates at a
   different node in the two models.
+- **The scan and the egress test, closed 2026-12-20, VERIFIED.** Both reference claims re-read and
+  both hold. `local_dest_flag` is set at `:7954-7956` from
+  `rsvp_ucast_dest_addr_is_local (ip_module_data_ptr, packet_fields_ptr->session_ptr->dest_address)`
+  -- the session's destination, before the explicit route is touched at all. The next-hop scan at
+  `:9832-9849` walks the whole list and tests two things together, in this order: that the list has
+  an entry past the current index, and that the current entry's address is local; only then does it
+  read index + 1. Nothing is erased anywhere in the function. When the scan finds nothing,
+  `next_dest_address` keeps the `IPC_ADDR_INVALID` it was declared with at `:9809` and the routing
+  query on it fails, so an explicit route whose LAST entry names this node -- a route that stops
+  short of the session's destination -- dies here rather than making this node the egress.
+  - **One deliberate narrowing.** The reference matches an ERO entry on address alone, because
+    `RsvpT_Route_Hop` carries nothing else. Our `RouteHop` also carries a node name, and most
+    configured routes in this tree name a hop without giving it an address, so
+    `explicit_route_next_hop` accepts either. The two cannot disagree: a named hop that also has an
+    address carries this node's address exactly when it carries this node's name.
+  - **Falsified** by the two `[m18]` cases in `tests/test_rsvp_proc.cpp`. Reverting only
+    `src/proc_rsvp.cpp` and `include/netlab/mpls/processes.hpp`, five assertions fail: on a 4-chain
+    the explicit route held at B reads `2 == 3`; and on a route that names A, B, C for a session
+    destined to D, C reads `path_states().empty() == false`, `resv_sent() 1 == 0` and
+    `resv_states().empty() == false`, and the head end A reads `resv_states().empty() == false` --
+    that is, the misconfigured LSP came up one hop short of where it was asked to end.
 - **The L bit, closed 2026-12-18, VERIFIED:** the reference set LOOSE on every entry it built,
   strict configured hops included, and we wrote the configured hop type. The strict arm
   (`:3929-3945`) does not call CSPF -- it builds a one-element path vector holding the configured
