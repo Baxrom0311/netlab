@@ -27,6 +27,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -265,6 +266,15 @@ enum class LogKind : std::uint8_t {
 };
 std::string_view to_string(LogKind k);
 
+// The introductory line of each table-shaped accumulated warning (`McastLog::accumulate_row`):
+// one entry is written per header at end of simulation, with the table's rows under it. The
+// wording is ours -- the reference's own message text is deliberately not reproduced here -- but
+// the one-entry-per-header shape is the reference's.
+namespace log_text {
+inline constexpr std::string_view kNoRpForGroup =
+    "no rendezvous point is defined for the following nodes and multicast groups";
+}  // namespace log_text
+
 struct LogEntry {
     LogKind kind = LogKind::IpNotification;
     SimTime time{};
@@ -276,19 +286,33 @@ public:
     void write(LogKind k, SimTime at, std::string text);
     // Accumulates a warning that is emitted once, consolidated, at end of simulation.
     void accumulate(LogKind k, std::string text);
-    // Emits one entry per accumulated (kind, text) with its occurrence count.
+    // Accumulates one ROW of a table-shaped warning. The reference has two accumulate-then-emit
+    // shapes, and this is the second of them (`ip_notif_log_support.ex.c:5639-5681`, adapted):
+    // each distinct `row` is recorded once in a string-keyed table and end of simulation writes
+    // ONE entry per `header`, introduced by that header and holding the rows -- never a count,
+    // and never one entry per row. `header` identifies the table, so one log handle can carry
+    // several of them. At most `kMaxRowsPerTable` rows are printed (`:5705`).
+    void accumulate_row(LogKind k, std::string header, std::string row);
+    // Emits one entry per accumulated (kind, text) with its occurrence count, then one entry per
+    // accumulated table.
     void flush(SimTime at);
     const std::vector<LogEntry>& entries() const { return entries_; }
     std::size_t count(LogKind k) const;
     std::size_t count_text(std::string_view needle) const;
     // Entries are capped the way the model's log handles are (`max entries` 25 per handle).
     static constexpr std::size_t kMaxEntriesPerKind = 25;
+    // The reference prints at most 250 rows of an accumulated table, whatever the table holds.
+    static constexpr std::size_t kMaxRowsPerTable = 250;
 
 private:
     std::vector<LogEntry> entries_;
     std::map<LogKind, std::size_t> written_;
     // (kind, text) -> occurrences, ordered so the consolidated output never depends on hashing.
     std::map<std::pair<int, std::string>, std::size_t> pending_;
+    // (kind, header) -> the distinct rows of one table warning. The reference's rows come out of
+    // a string hash table in its own order; ours are sorted, because an output that depends on a
+    // hash order is not allowed here (deviation 26.4p).
+    std::map<std::pair<int, std::string>, std::set<std::string>> tables_;
 };
 
 // ---- the module data -------------------------------------------------------------------------

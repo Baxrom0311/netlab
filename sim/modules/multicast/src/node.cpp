@@ -47,6 +47,10 @@ void McastLog::write(LogKind k, SimTime at, std::string text) {
 
 void McastLog::accumulate(LogKind k, std::string text) { ++pending_[{static_cast<int>(k), std::move(text)}]; }
 
+void McastLog::accumulate_row(LogKind k, std::string header, std::string row) {
+    tables_[{static_cast<int>(k), std::move(header)}].insert(std::move(row));
+}
+
 void McastLog::flush(SimTime at) {
     for (const auto& [key, count] : pending_) {
         std::string text = key.second;
@@ -54,6 +58,19 @@ void McastLog::flush(SimTime at) {
         write(static_cast<LogKind>(key.first), at, std::move(text));
     }
     pending_.clear();
+    // One entry per table, holding at most 250 rows and no count at all
+    // (`ip_notif_log_support.ex.c:5699-5721`, adapted).
+    for (const auto& [key, rows] : tables_) {
+        if (rows.empty()) continue;
+        std::string text = key.second;
+        std::size_t n = 0;
+        for (const std::string& row : rows) {
+            if (n++ >= kMaxRowsPerTable) break;
+            text += "\n" + row;
+        }
+        write(static_cast<LogKind>(key.first), at, std::move(text));
+    }
+    tables_.clear();
 }
 
 std::size_t McastLog::count(LogKind k) const {

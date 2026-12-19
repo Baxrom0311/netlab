@@ -206,7 +206,26 @@ rename.
 `McastLog` holds the eleven handles of spec 13.2 and 20.5, caps each at 25 entries as the real
 handles do, and implements the accumulate-then-emit split: the "no RP for this group", "no unicast
 route", "SPT set up" and "invalid RP configuration" warnings are collected during the run and
-written as one consolidated entry per (kind, text) with its occurrence count at end of simulation.
+written at end of simulation.
+
+The reference has **two** accumulate-then-emit shapes, and `McastLog` now has both:
+
+* `accumulate(kind, text)` — one entry per distinct text with its occurrence count.
+* `accumulate_row(kind, header, row)` — one entry per `header`, holding the distinct rows as a
+  table, with no occurrence count and at most 250 rows. This is what the reference's three
+  string-hash accumulators do: a (key -> row) hash collects each pair once and end of simulation
+  prints one entry with the table under a fixed heading
+  (`ip/ip_notif_log_support.ex.c:5639-5681` and `:5685-5773` for "no RP for this group",
+  `:5800-5848` and `:5852-5930` for "no unicast route", `:6018-6068` and `:6072-6138` for
+  "SPT set up"; the 250 cap is `:5705`, `:5872`, `:6092`). "Invalid RP configuration" is the odd
+  one out: it accumulates into a plain list with no de-duplication (`:5330-5383`) and emits two
+  entries (`:5419`, `:5489`), capped at 250 rows each (`:5403`, `:5473`).
+
+"No RP for this group" goes to the **Configuration** handle, `Model_Configuration_Error`
+(`:5721`), not to the protocol handle — finding G4, fixed 2026-12-19. Two of its siblings are
+still on the wrong handle here and are findings G6 and G7. The table is per node rather than
+network-wide, which is finding G3 and cannot be fixed until the handles themselves leave
+`McastNode`.
 
 ## 10. Determinism
 
