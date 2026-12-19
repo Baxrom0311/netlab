@@ -76,6 +76,11 @@ public:
 
     // `cspf_rte_compute`: the constrained shortest path from `src` to `dst`, as a list of node
     // names *excluding* the source. Empty when no path satisfies the constraints.
+    //
+    // Two passes, as the reference has (ospf/cspf_support.ex.c:231 and :281-345): the first
+    // weights the graph by `metric`, the second by delay, and a pass's path is kept only when its
+    // own summed delay is within `ConstraintInfo::delay`. The delay bound is a whole-path filter,
+    // never a per-edge pruning rule (finding M25).
     std::vector<std::string> compute(std::string_view src, std::string_view dst, const ConstraintInfo& c,
                                      CspfMetric metric = CspfMetric::CspfC_Metric_Cost) const;
     // The cost the computation found, or infinity.
@@ -88,6 +93,10 @@ public:
 
 private:
     bool admits(const TeLink& l, const ConstraintInfo& c) const;
+    // One weighted relaxation, without any delay filtering. `cost_out` is the total of `metric`
+    // along the path it returns, `delay_out` the total of the link delays.
+    std::vector<std::string> relax(std::string_view src, std::string_view dst, const ConstraintInfo& c,
+                                   CspfMetric metric, double& cost_out, double& delay_out) const;
     std::vector<TeLink> links_;
     std::map<std::string, std::vector<std::size_t>, std::less<>> out_;  // node -> link indices
     mutable double last_cost_ = 0;

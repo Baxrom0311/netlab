@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 97
+    open findings: 96
 
 ## Settled by a reading, and NOT a finding
 
@@ -3168,12 +3168,14 @@ should not spend it again.
   wildcard against the fixed-filter update path in the reference's path-expiry branch; and if Path
   refreshes stop, ours deletes the egress resv state while the reference keeps it until a tear.
 
-### M25 — five CSPF arithmetic differences, one permanent, one closed
+### M25 — five CSPF arithmetic differences, one permanent, four closed
 
+- **Status:** closed 2026-12-20, VERIFIED, **except the random pick, which WILL NOT BE CLOSED**.
+  The hop-count constraint closed 2026-12-18; the whole-path delay filter, the second pass on the
+  delay graph and the Include-All semantics closed 2026-12-20, all three in one change to
+  `src/cspf.cpp` because they share the relaxation. No longer latent: M1 closed on 2026-12-18, so
+  CSPF is called and these were live differences rather than unreachable ones.
 - **Module:** mpls
-- **Status:** open for four, **one WILL NOT BE CLOSED**, VERIFIED for the code. No longer latent:
-  M1 closed on 2026-12-18, so CSPF is now called and these are live differences rather than
-  unreachable ones.
 
   **The random path selection will not be reproduced.** `cspf_support.ex.c:355` picks among
   candidate paths with `floor (op_dist_uniform (n - 1) + 0.5)` -- a biased draw giving the end
@@ -3199,6 +3201,35 @@ should not spend it again.
 - **Observable:** Each is a live path-selection difference now that M1 is closed. **The random pick
   is also a determinism hazard**, against `CONTRACT.md`, which is why it is the accepted deviation
   above.
+- **The three remaining differences, closed 2026-12-20, VERIFIED.** All three reference claims were
+  re-read and all three hold.
+  - *Whole-path delay filter.* `cspf_constraint_conformance_check`, the per-edge `consider` proc,
+    has `case CspfC_Resource_Type_Delay: { break; }` at `ospf/cspf_support.ex.c:533-536` -- an
+    empty case, so the per-edge test is deliberately a no-op. The bound is applied by
+    `cspf_delay_constraint_conformance_check` (`:558-632`), which walks the candidate path's edges,
+    accumulates `link_delay` and fails the path when the running total passes the bound
+    (`:615-627`). Ours pruned inside the relaxation on the running delay instead.
+  - *Second pass on the delay graph.* `cspf_rte_compute` weights the graph by `CspfC_Metric_Cost`
+    (`:231`), filters the paths through the whole-path check (`:255-270`), and when the candidate
+    list is empty re-weights the SAME graph by `CspfC_Metric_Delay` (`:281`, `:306`) and filters
+    again (`:322-345`). Ours had one pass.
+  - *Include-All.* The edge check is a switch over the constraint TYPE with two distinct include
+    cases: `RC_Include_All` at `:469-487` requires `(supported & include) == include` and
+    `RC_Include_Any` at `:489-510` requires `(supported & include) != 0`. `include_all` selects
+    between them. The old claim that it is read by nothing was right about the exported MPLS
+    predicate and wrong about this edge check, which is where the constraint is applied.
+  - **Falsified** by `[m25]` in `tests/test_attributes.cpp`, each half on its own. Reverting only
+    `src/cspf.cpp` + `cspf.hpp`: the delay test reads `{"E","D"} == {"C","D"}` and
+    `last_cost() 6.0 == Approx(0.04)` -- the old rule returned the *cheapest branch within the
+    bound* where the reference returns the *lowest-delay* branch, and they differ only when two or
+    more branches satisfy the bound, which is why the pre-existing "a delay bound rules the slow
+    branch out" section passes either way. The Include-All test reads `{"B","D"} == {"C","D"}`
+    three times and `compute(...).empty() == false` once. Six assertions in all.
+  - The comment at `tests/test_attributes.cpp:141-146` asserted this entry's own wrong claim --
+    "`ConstraintInfo::include_all` is configured and read by nothing" -- and was rewritten rather
+    than left to contradict the new case. `path.hpp:201`'s wording is corrected in the same way:
+    the exported three-mask predicate is unchanged and is still Any-only, as the reference's
+    exported one is.
 - **The hop-count constraint, closed 2026-12-18, VERIFIED:** we enforced one and the reference
   enforces none. `CspfC_Resource_Type_Hop_Count` is declared at `include/cspf_defs.h:43` and used
   nowhere: neither switch over `resource_type` has a case for it -- not the per-link admission test
