@@ -599,9 +599,13 @@ TEST_CASE("the eigrp model publishes its attribute interface, and eigrp_as publi
     CHECK(attr_s(*find_attr(root, attr::router_id)) == "Auto Assigned");
     CHECK(attr_s(*find_attr(root, attr::start_time)) == "constant (5)");
     CHECK(attr_i(*find_attr(root, attr::autonomous_system)) == kAsIdSameAsProcessId);
-    CHECK(attr_d(*find_attr(root, attr::k1)) == 1);
-    CHECK(attr_d(*find_attr(root, attr::k2)) == 0);
-    CHECK(attr_d(*find_attr(root, attr::k5)) == 0);
+    // K1..K5 are declared INTEGER, not double: the reference holds them in `int` fields
+    // (`include/eigrp.h:604`..`:616`) and `eigrp.pr.m` carries K1's default as the integer 1
+    // where the same model's double-valued `Hello Interval` carries the string "5.0". These
+    // three assertions read `attr_d` until finding E2 was fixed.
+    CHECK(attr_i(*find_attr(root, attr::k1)) == 1);
+    CHECK(attr_i(*find_attr(root, attr::k2)) == 0);
+    CHECK(attr_i(*find_attr(root, attr::k5)) == 0);
     // The simulation attributes of 16.3, and the one default that changes every statistic.
     CHECK(attr_d(*find_attr(root, sim_attr::stop_time)) == kDefaultStopTime);
     CHECK(attr_i(*find_attr(root, sim_attr::sim_efficiency)) == 1);

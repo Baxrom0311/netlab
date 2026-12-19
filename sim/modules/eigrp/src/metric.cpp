@@ -9,8 +9,18 @@ namespace netlab::eigrp {
 
 KValues reduce_mod_256(KValues k) {
     // spec 3.2 step 6: Cisco accepts 0..65535 and stores the value modulo 256; the reference
-    // reproduces that with K - 256*floor(K/256), which is what this is.
-    auto fold = [](double v) { return v - 256.0 * std::floor(v / 256.0); };
+    // reproduces that with K - 256*floor(K/256) (`eigrp.pr.c:687-691`).
+    //
+    // Two things about that expression are integer arithmetic and were floating point here
+    // (finding E2). The reference's K is an `int` (`include/eigrp.h:604`..`:616`), so:
+    //   - a configured 1.5 is already 1 by the time the fold sees it, and
+    //   - `K/256` inside the cast to double is C integer division, which truncates TOWARDS ZERO,
+    //     so `floor` of it changes nothing and a negative K is left alone instead of being
+    //     wrapped up into 0..255. -1 stays -1 there; folding in doubles made it 255 here.
+    auto fold = [](double v) {
+        const double whole = std::trunc(v);                      // the assignment to `int K`
+        return whole - 256.0 * std::trunc(whole / 256.0);        // `K - 256*floor((double)(K/256))`
+    };
     k.k1 = fold(k.k1);
     k.k2 = fold(k.k2);
     k.k3 = fold(k.k3);

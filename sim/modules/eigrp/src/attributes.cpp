@@ -389,11 +389,15 @@ NodeConfig read_config(ObjId eigrp_module) {
             static_cast<std::uint32_t>(get_int(row, attr::admin_weight_internal, kDefaultAdminInternal));
         as.admin_external =
             static_cast<std::uint32_t>(get_int(row, attr::admin_weight_external, kDefaultAdminExternal));
-        as.k.k1 = get_dbl(row, attr::k1, 1);
-        as.k.k2 = get_dbl(row, attr::k2, 0);
-        as.k.k3 = get_dbl(row, attr::k3, 1);
-        as.k.k4 = get_dbl(row, attr::k4, 0);
-        as.k.k5 = get_dbl(row, attr::k5, 0);
+        // Whole numbers: the reference reads each K into an `int` field (`include/eigrp.h:604`,
+        // `:607`, `:610`, `:613`, `:616`) at `eigrp.pr.c:684-688`, so a row carrying 1.5 is 1
+        // before the modulo-256 fold ever sees it. Reading these as doubles made every composite
+        // metric computed from a fractional K 50 % wrong (finding E2).
+        as.k.k1 = static_cast<double>(get_int(row, attr::k1, 1));
+        as.k.k2 = static_cast<double>(get_int(row, attr::k2, 0));
+        as.k.k3 = static_cast<double>(get_int(row, attr::k3, 1));
+        as.k.k4 = static_cast<double>(get_int(row, attr::k4, 0));
+        as.k.k5 = static_cast<double>(get_int(row, attr::k5, 0));
         as.offsets = offsets_parse(get_str(row, attr::offset_lists));
         const std::string filters = get_str(row, attr::route_filters);
         if (const std::size_t slash = filters.find('/'); slash != std::string::npos) {
@@ -576,11 +580,14 @@ const std::vector<AttrDef>& attribute_defs() {
         d.push_back(a_str(attr::holddown, "Disabled", "seconds", "no simulation effect"));
         d.push_back(a_str(attr::maximum_hops, "", "", "no simulation effect"));
         d.push_back(a_str(attr::type_of_service, "", "", "no simulation effect; Cisco requires 0"));
-        d.push_back(a_dbl(attr::k1, 1, "", "weight of bandwidth in the composite metric"));
-        d.push_back(a_dbl(attr::k2, 0, "", "weight of load in the composite metric"));
-        d.push_back(a_dbl(attr::k3, 1, "", "weight of delay in the composite metric"));
-        d.push_back(a_dbl(attr::k4, 0, "", "weight of reliability in the composite metric"));
-        d.push_back(a_dbl(attr::k5, 0, "", "reliability divisor of the composite metric; 0 removes the term"));
+        // Integers, not doubles: the reference's AS-parameters structure declares all five as
+        // `int` and `eigrp.pr.m` carries K1's default as the integer 1 where a double-valued
+        // attribute of the same model carries a string ("5.0" for `Hello Interval`). Finding E2.
+        d.push_back(a_int(attr::k1, 1, "", "weight of bandwidth in the composite metric"));
+        d.push_back(a_int(attr::k2, 0, "", "weight of load in the composite metric"));
+        d.push_back(a_int(attr::k3, 1, "", "weight of delay in the composite metric"));
+        d.push_back(a_int(attr::k4, 0, "", "weight of reliability in the composite metric"));
+        d.push_back(a_int(attr::k5, 0, "", "reliability divisor of the composite metric; 0 removes the term"));
         d.push_back(a_str(attr::neighbors, "None", "", "no simulation effect"));
         d.push_back(a_int(attr::stub, 0, "",
                           "no simulation effect unless the `stub routing` deviation is set", toggle_symbols()));

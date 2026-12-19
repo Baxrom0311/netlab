@@ -321,6 +321,12 @@ name as "forced state". **VERIFIED** `[root.c]` (`FSM_STATE_ENTER_UNFORCED` for 
    `Metric Parameters`' first child, `Route Filters`, `Offset Lists`, `Auto Summary`.
 6. **K1..K5 are reduced modulo 256** — the model states Cisco accepts 0…65535 but stores the values
    modulo 256, and reproduces that with `K = K − 256·floor(K/256)`. **VERIFIED** `[root.c]`.
+   **The arithmetic is integer arithmetic** (added 2026-12-20, finding E2): all five are `int`
+   fields of the AS-parameters structure (`include/eigrp.h:604`, `:607`, `:610`, `:613`, `:616`),
+   so the attribute read at `eigrp.pr.c:684-688` truncates a fractional value, and the `K/256`
+   inside the cast to double at `:687-691` is C integer division — truncation towards zero, so
+   `floor` of it changes nothing and a NEGATIVE K is left as it stands rather than wrapped up into
+   0…255. −1 stays −1; a fold in floating point would make it 255.
 7. If the node is a gateway: build the unique route-process ids
    `IP_CMN_RTE_TABLE_UNIQUE_ROUTE_PROTO_ID(IPC_DYN_RTE_EIGRP, as_id)` and the same with
    `IPC_DYN_RTE_EXT_EIGRP` for external routes; create the three tables; parse per-prefix

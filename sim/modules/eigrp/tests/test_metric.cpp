@@ -112,6 +112,49 @@ TEST_CASE("21.34 K values are stored modulo 256", "[eigrp][metric][acceptance]")
     REQUIRE(f.dest("10.1.1.0/24")->routes.front().cost == 281600.0);
 }
 
+TEST_CASE("E2 the K values are whole numbers and fold the way an int folds", "[eigrp][metric][acceptance]") {
+    // The reference holds K1..K5 in `int` fields (`include/eigrp.h:604`, `:607`, `:610`, `:613`,
+    // `:616`), reads the attribute into them at `eigrp.pr.c:684-688` and folds with
+    // `K - 256*floor((double)(K/256))` at `:687-691`, where `K/256` is integer division.
+    SECTION("a fractional K is truncated before the fold") {
+        KValues k;
+        k.k1 = 1.5;
+        k.k3 = 2.9;
+        const KValues r = reduce_mod_256(k);
+        CHECK(r.k1 == 1.0);
+        CHECK(r.k3 == 2.0);
+    }
+    SECTION("a negative K is left alone, because integer division truncates towards zero") {
+        // Folding in floating point sent -1 to 255 and flipped the sign and the magnitude of
+        // whichever term it weighted.
+        KValues k;
+        k.k3 = -1;
+        k.k2 = -300;
+        const KValues r = reduce_mod_256(k);
+        CHECK(r.k3 == -1.0);
+        CHECK(r.k2 == -44.0);
+    }
+    SECTION("the route cost of a 10 Mbit/s interface under a fractional K1") {
+        // Inverse bandwidth 1000, delay 100: (K1*1000 + K3*100) * 256.
+        AsConfig cfg;
+        cfg.k.k1 = 1.5;
+        Fixture f{{iface(0, "10.1.1.1", 24, 10'000'000.0)}, cfg};
+        f.start();
+        CHECK(f.eng->config().k.k1 == 1.0);
+        // 1.5 computed as 1.5 gives (1500 + 100) * 256 = 409600.
+        CHECK(f.dest("10.1.1.0/24")->routes.front().cost == 281600.0);
+    }
+    SECTION("the route cost of a 10 Mbit/s interface under K3 = -1") {
+        AsConfig cfg;
+        cfg.k.k3 = -1;
+        Fixture f{{iface(0, "10.1.1.1", 24, 10'000'000.0)}, cfg};
+        f.start();
+        CHECK(f.eng->config().k.k3 == -1.0);
+        // Folding -1 to 255 gives (1000 + 25500) * 256 = 6784000.
+        CHECK(f.dest("10.1.1.0/24")->routes.front().cost == 230400.0);
+    }
+}
+
 TEST_CASE("21.35 the all-zero-K special case", "[eigrp][metric][acceptance]") {
     const MetricComponents c = comps(100, 1000);
     KValues zero{0, 0, 0, 0, 0};

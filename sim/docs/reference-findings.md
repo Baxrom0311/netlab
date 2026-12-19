@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 145
+    open findings: 144
 
 ## Settled by a reading, and NOT a finding
 
@@ -1452,8 +1452,11 @@ should not spend it again.
 ### E2 — K1 to K5 are integers in the reference and doubles here
 
 - **Module:** eigrp
-- **Status:** open, unverified
-- **Reference:** `include/eigrp.h:604`, `:607`, `:610`, `:613`, `:616`; the fold at `eigrp.pr.c:687-691`
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `include/eigrp.h:604`, `:607`, `:610`, `:613`, `:616`; the attribute read at
+  `eigrp.pr.c:684-688`; the fold at `:687-691`. All five re-read on 2026-12-20: the fields are
+  `int`, the five `op_ima_obj_attr_get` calls take their addresses, and each fold line is
+  `K - 256 * floor ((double) ((K)/256))` with the division inside the cast.
 - **Ours:** `sim/modules/eigrp/include/netlab/eigrp/metric.hpp:19-23`; `src/metric.cpp:13-18`; `src/attributes.cpp:579-583`, `:392-396`
 - **What differs:** The reference stores each K as `int`, so the attribute read truncates and the
   fold `K - 256*floor((double)(K/256))` does C integer division inside the cast. Ours keeps
@@ -1462,6 +1465,22 @@ should not spend it again.
   metric here is 50 % larger and every comparison, variance decision and advertised distance
   differs. `K3 = -1`: the reference keeps -1 and we fold it to 255, flipping the sign and
   magnitude of the delay term.
+- **Closed:** `reduce_mod_256` now truncates towards zero before folding and divides with
+  `std::trunc` rather than `std::floor`, which is what C integer division does to a negative
+  value; `read_config` reads all five with `get_int`, which is where the reference's assignment to
+  an `int` field truncates; and the five attribute declarations are `a_int` rather than `a_dbl`.
+  The declared type was checked against the model file as well as the struct: `eigrp.pr.m` carries
+  K1's default as the integer 1, where the same model's double-valued `Hello Interval` carries the
+  string "5.0". Measured on a 10 Mbit/s interface, whose connected destination costs
+  `(K1*1000 + K3*100) * 256`: with the fix reverted `K1 = 1.5` is stored as 1.5 and the route
+  costs **409600** instead of 281600, `K3 = -1` is stored as **255** and the route costs
+  **6784000** instead of 230400, and `K2 = -300` folds to **212** instead of -44. Pinned by
+  `tests/test_metric.cpp` "E2 the K values are whole numbers and fold the way an int folds",
+  eight assertions, all eight failing on the revert.
+- **An existing test asserted the declared type.** `test_processes.cpp:602-604` read K1, K2 and K5
+  with `attr_d`; those three assertions are now `attr_i` with the evidence in a comment, rather
+  than extended. `spec-eigrp.md` section 3.2 step 6 now records that the fold is integer
+  arithmetic. `netlab_eigrp_tests` is 2571 assertions in 130 cases.
 
 ### E3 — a configured Hold Time of 0 becomes three hello periods there and stays 0 here
 
