@@ -333,6 +333,24 @@ interrupt instead of invoking them inside the recovery-wait event.
   for a redistributed route that has just gone away. The path's only other IP action is a bare
   delete at `:4160`, of the BGP-owned entry a redistributed route displaces. This was findings B3
   and B4; both are closed, and the rule is restated at the head of `ext_rte_ind_handle`.
+
+  **A `network` statement does not refuse a redistributed route for the same prefix.** It usually
+  beats one, but it beats it *through the decision process*, not by being skipped over: the
+  reference's test at `bgp.pr.c:4112` asks whether the incumbent's peer id EQUALS the new route's,
+  and a `network` incumbent (−1) against a redistributed newcomer (−2) fails that test, so the
+  handler runs the comparator at `:4138`. Without a route map the redistributed route loses there
+  at decision step 5, because `network` carries ORIGIN Igp (`bgp.pr.c:1229-1246`) and a non-VRF
+  redistributed route ORIGIN Incomplete (`:3871`) — which is why the two readings agree on the
+  ordinary case. They part company once the redistribution route map has run, which it has by then
+  (`Ip_Rte_Policy_Apply`, `bgp.pr.c:3442`, with the new BGP route entry as the object it edits): a
+  map that sets WEIGHT, LOCAL_PREF or ORIGIN moves the contest to step 0, 2 or 6 and the
+  redistributed route can win. The reference's own remark at `bgp.pr.c:1250-1254`, that network
+  routes can safely overwrite redistributed ones, is explicitly conditioned on route maps not being
+  supported, and on the redistribution path they are. Finding B5, closed.
+
+  Pre-start redistribution is a separate question and is unaffected: the parked list is drained at
+  `bgp.pr.c:5885-5897` *before* `bgp_external_networks_read` at `:5906`, so there a `network`
+  statement does overwrite a parked redistributed route, with no comparison at all.
 * **BGP/MPLS VPNs (VPNv4), 6PE and VRFs are structural only** (spec 21.5). The AFI/SAFI handling,
   the MP_REACH/MP_UNREACH translation and the prefix sizes are implemented and tested; the VPN
   behaviour itself — route distinguishers, route targets, the PE-CE conversions, the LSP
