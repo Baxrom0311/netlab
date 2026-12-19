@@ -200,19 +200,50 @@ TEST_CASE("Number Of Used Tasks limits how many tasks of a random order run", "[
     CHECK(run.sc().values(run.sc().client.app, "Custom Application.Application Response Time (seconds)", 0).size() == 1);
 }
 
+// Rewritten with finding P2. This case used to assert the three request/response phases named
+// `client hello` / `server hello` / `key exchange` that this repository had invented; the
+// reference's `Example Tasks` symbol carries eight one-way phases for `ssl_handshake` and eleven
+// for `ssl_client_authenticate`, with `Dest->Source Traffic = No Response`, chained by
+// `Previous Phase Ends`.
 TEST_CASE("the example tasks of the Task Config object round-trip and run", "[custom]") {
     const auto tasks = example_tasks();
     REQUIRE(tasks.size() == 2);
+    REQUIRE(tasks[0].phases.size() == 8);
+    REQUIRE(tasks[1].phases.size() == 11);
+    // only the first phase of each task starts with the application; the rest chain
+    for (const TaskDef& t : tasks) {
+        CHECK(t.phases[0].start_after == "Application Starts");
+        for (std::size_t i = 1; i < t.phases.size(); ++i) CHECK(t.phases[i].start_after == "Previous Phase Ends");
+    }
     AppDefinition app = custom_app("custom", {"ssl_handshake"});
     Run run(tasks, app);
     run.sc().run(300);
     CHECK(run.sc().net().errors().empty());
-    // the three 4-byte phases of the handshake each produced one request
-    for (const char* phase_name : {"client hello.Request Size (bytes)", "server hello.Request Size (bytes)",
-                                   "key exchange.Request Size (bytes)"}) {
-        const auto v = run.sc().values(run.sc().client.app, phase_name, 0);
-        REQUIRE(v.size() == 1);
-        CHECK(v[0] == 4);
+    // Eight one-way 4-byte requests. `change_cipher_spec` and `finished` each name two phases of
+    // the handshake, so their statistic group carries two values.
+    const std::vector<std::pair<const char*, std::size_t>> expected = {{"server_hello", 1},
+                                                                      {"certificate", 1},
+                                                                      {"server_hello_done", 1},
+                                                                      {"change_cipher_spec", 2},
+                                                                      {"client_key_exchange", 1},
+                                                                      {"finished", 2}};
+    std::size_t requests = 0;
+    for (const auto& [phase_name, count] : expected) {
+        const auto v = run.sc().values(run.sc().client.app, std::string(phase_name) + ".Request Size (bytes)", 0);
+        INFO("phase " << phase_name);
+        REQUIRE(v.size() == count);
+        for (double b : v) CHECK(b == 4);
+        requests += v.size();
+    }
+    CHECK(requests == 8);
+    // `No Response`: nothing comes back, so no round trip is ever measured
+    for (const auto& [phase_name, count] : expected) {
+        (void)count;
+        INFO("phase " << phase_name);
+        CHECK(run.sc()
+                  .values(run.sc().client.app,
+                          std::string(phase_name) + ".Request Response Round Trip Time (seconds)", 0)
+                  .empty());
     }
     CHECK(run.sc().values(run.sc().client.app, "ssl_handshake.Task Response Time (seconds)", 0).size() == 1);
 }

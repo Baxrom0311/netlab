@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 157
+    open findings: 156
 
 ## Settled by a reading, and NOT a finding
 
@@ -2653,9 +2653,9 @@ should not spend it again.
 ### P2 — the shipped Example Tasks custom-application table bears almost no relation to the reference's
 
 - **Module:** apps
-- **Status:** open, VERIFIED
+- **Status:** closed 2026-12-19, VERIFIED
 - **Reference:** `task_config.pr.m:@771`, `@898`, `@1066`, `@1632`, `@8444`
-- **Ours:** `sim/modules/apps/src/config.cpp:464-487`
+- **Ours:** `sim/modules/apps/src/config.cpp:491-549`
 - **What differs:** The reference's `ssl_handshake` has EIGHT phases and `ssl_client_authenticate`
   ELEVEN, each sourced from the literal tier names `server`/`client`, `Start Phase After =
   Application Starts` on the first and `Previous Phase Ends` on all the rest, `Dest->Source
@@ -2668,6 +2668,21 @@ should not spend it again.
   all our phases carry `Application Starts`, `TaskMgr::init_enter` launches them concurrently
   (`src/custom.cpp:256-259`). Packet count, direction, phase count, task response time and `Custom
   Application.Application Response Time` all differ.
+- **Closed:** `example_tasks()` now builds the reference's 8 + 11 phase rows, verbatim from the
+  bytes. The table was re-read for the close: the row records override only `Phase Name`,
+  `Start Phase After`, `Source`, `Destination`, `Source->Dest Traffic` {`Initialization Time`
+  constant (0), `Request Count` constant (1), `Request Packet Size` constant (4), `Packets Per
+  Request` constant (1)}, `Dest->Source Traffic` = `No Response`, `REQ/RESP Pattern` = Concurrent
+  and `End Phase When` = `Final Request Arrives at Destination`; `Interrequest Time` and
+  `Interpacket Time` are left to the attribute defaults. `No Response` is written as the zero
+  size / zero packets the spec already records. Two tests asserted the old table and were
+  rewritten, not added to: `test_config.cpp`'s parse case (which pinned `3` phases and the invented
+  name `client hello`) and `test_custom.cpp`'s round-trip-and-run case (which pinned the three
+  statistic groups `client hello` / `server hello` / `key exchange`). One quirk of the shipped file
+  is recorded in `src/config.cpp` and in the spec rather than copied: the FIRST phase row of each
+  task stores `Request Packet Size` with a length prefix of 11 and the text `constant (4`, the
+  closing parenthesis missing (`@1502`, `@9058`), where the other sixteen rows carry the
+  well-formed 12-byte `constant (4)`.
 
 ### P3 — the Searching page's inline object size is a Medium Image draw, not a constant
 

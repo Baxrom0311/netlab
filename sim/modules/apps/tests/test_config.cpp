@@ -190,13 +190,33 @@ TEST_CASE("Application Config, Profile Config and Task Config parse their attrib
     CHECK(eng->repetitions == "constant (0)");
     CHECK(sc.env().profile_names().size() == 5);
 
-    // tasks
+    // tasks. Rewritten with finding P2: the three-phase request/response table this used to pin
+    // was not the reference's. `task_config.pr.m` ships eight phases for `ssl_handshake` and
+    // eleven for `ssl_client_authenticate`, one-way (`No Response`), chained by
+    // `Previous Phase Ends`, sourced from the literal tier names.
     auto ssl = sc.env().task("ssl_handshake");
     REQUIRE(ssl);
-    REQUIRE(ssl->phases.size() == 3);
-    CHECK(ssl->phases[0].name == "client hello");
+    REQUIRE(ssl->phases.size() == 8);
+    CHECK(ssl->phases[0].name == "server_hello");
+    CHECK(ssl->phases[0].start_after == "Application Starts");
+    CHECK(ssl->phases[0].source == "server");
+    CHECK(ssl->phases[0].destination == "client");
+    CHECK(ssl->phases[0].src_dest.initialization_time == "constant (0)");
     CHECK(ssl->phases[0].src_dest.packet_size == "constant (4)");
-    CHECK(ssl->phases[0].end_when == PhaseEnd::FinalResponseArrivesAtSource);
+    // not overridden by the row: the attribute defaults survive the round trip
+    CHECK(ssl->phases[0].src_dest.interrequest_time == "exponential (1.0)");
+    CHECK(ssl->phases[0].src_dest.interpacket_time == "constant (0)");
+    CHECK(ssl->phases[0].dest_src.packets_per == "constant (0)");
+    CHECK(ssl->phases[0].pattern == ReqRespPattern::Concurrent);
+    CHECK(ssl->phases[0].end_when == PhaseEnd::FinalRequestArrivesAtDestination);
+    CHECK(ssl->phases[7].name == "finished");
+    CHECK(ssl->phases[7].start_after == "Previous Phase Ends");
+    auto sslauth = sc.env().task("ssl_client_authenticate");
+    REQUIRE(sslauth);
+    REQUIRE(sslauth->phases.size() == 11);
+    CHECK(sslauth->phases[2].name == "certificate_request");
+    CHECK(sslauth->phases[4].source == "client");
+    CHECK(sslauth->phases[4].destination == "server");
 
     // voice tables
     auto enc = sc.env().encoder("G.729 A (silence)");
