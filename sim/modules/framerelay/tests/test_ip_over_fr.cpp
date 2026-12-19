@@ -146,7 +146,11 @@ TEST_CASE("the frame charges exactly 72 bits over the IP datagram", "[framerelay
     const auto* tput = n.topo.net().local_stat(n.fr2, stat_name::kPvcThroughputBits, 0);
     REQUIRE(tput != nullptr);
     REQUIRE(tput->size() == 1);
-    CHECK((*tput)[0].value == frame_bits);  // nothing was added or removed in the cloud
+    // The receive side counts the DATAGRAM, the send side the frame: 72 bits apart, which is
+    // finding F5 and the reference's own asymmetry (`frms_frad_conn_v2.pr.c:2376` passes
+    // `appl_pkptr`, `:1390` passes the frame). This assertion read `== frame_bits` until F5 was
+    // fixed; the value is recomputed, not extended.
+    CHECK((*tput)[0].value == frame_bits - 72);  // nothing was added or removed in the cloud
 
     // Whatever IP's header costs, the frame is exactly 72 bits more than the datagram, and the
     // delivered payload is the transport PDU again.
@@ -181,7 +185,16 @@ TEST_CASE("traffic flows both ways over the same PVC", "[framerelay][ip]") {
 TEST_CASE("the PVC's CIR policing acts on IP traffic too", "[framerelay][ip]") {
     // CIR = 64 kbit/s, Bc = 8232 bits, Be = 0, so T = 0.128625 s and an interval holds exactly
     // two 4232-bit frames (4000 payload + 160 of IP + 72 of frame); the third does not fit.
-    // Six datagrams 1 ms apart all land in the first interval.
+    // Six datagrams 1 ms apart.
+    //
+    // **Rewritten on 2026-12-20 for finding F4.** This case used to assert 2 conforming and 4
+    // discarded, which is what comes out when a frame is charged on arrival: all six land in one
+    // interval. The reference charges a frame when the line is given to it, and a 4232-bit frame
+    // holds a T1 for 2.74 ms, which is longer than the 1 ms spacing - so the six are tested in
+    // sequence, two conform, the third is dropped and leaves the queue stalled, and the three that
+    // are still queued are tested against the next interval, where two more conform and one is
+    // dropped. What this case is about is unchanged: policing acts on IP traffic, and only the
+    // frames that got through reach the far IP layer.
     IpOverFr n({ipt::SendSpec{1.0, "10.0.0.2", "", 4000, 0, netlab::ip::kTtlUnset, false,
                               netlab::ip::kIfaceInvalid, -1, 1024, 80, 6, 0.001}},
                {}, 64'000, 8464, 0);
@@ -190,12 +203,12 @@ TEST_CASE("the PVC's CIR policing acts on IP traffic too", "[framerelay][ip]") {
     REQUIRE(a1 != nullptr);
     const PolicerCounters& pc = a1->policer_counters(0);
     CHECK(pc.frames_offered == 6);
-    CHECK(pc.frames_conforming == 2);
+    CHECK(pc.frames_conforming == 4);
     CHECK(pc.frames_tagged == 0);
-    CHECK(pc.frames_discarded == 4);
-    // Only the conforming two were delivered to the far IP layer: the Frame Relay layer dropped
+    CHECK(pc.frames_discarded == 2);
+    // Only the conforming four were delivered to the far IP layer: the Frame Relay layer dropped
     // the rest, and IP never saw them again.
-    CHECK(n.topo.node("r2").hooks->rx.size() == 2);
+    CHECK(n.topo.node("r2").hooks->rx.size() == 4);
 }
 
 TEST_CASE("the access module tells the higher layer which PVC a datagram came from",

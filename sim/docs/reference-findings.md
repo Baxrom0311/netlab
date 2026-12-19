@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 82
+    open findings: 71
 
 ## Settled by a reading, and NOT a finding
 
@@ -959,8 +959,13 @@ should not spend it again.
 ### F1 — the FRAD reads its stream number where the reference dispatches on the packet's format
 
 - **Module:** framerelay
-- **Status:** open, VERIFIED
-- **Reference:** `frms_frad_mgr_v2.pr.c:2031`, `:2036`, `:2046-2086`, `:405-513`, `:570-603`
+- **Status:** closed 2026-12-20, VERIFIED and fixed
+- **Reference:** `frms_frad_mgr_v2.pr.c:2031`, `:2036`, `:2046-2086`, `:405-513`, `:570-603`. All
+  re-read on 2026-12-20 and correct as cited: the index is read once at `:2031` and used only at
+  `:2036` to fetch the packet, the three-way decision at `:2046-2086` is on `op_pk_format` against
+  `FRMSC_FR_FRAME_PKFMT` and `FRMSC_FR_ADMIN_PKFMT` with everything else falling to
+  `APPL_DATA_FRAME`, and `frms_frad_net_strm_info` reads the stream object's own `src stream` /
+  `dest stream` attributes (`:485`, `:510`, and the single-attribute pair at `:586`, `:599`).
 - **Ours:** `sim/modules/framerelay/src/access.cpp:233-240`, `:252-262`, `:526`, `:553`; `src/builder.cpp:46`, `:86`
 - **What differs:** The reference calls `op_intrpt_strm()` once, only to pass it to `op_pk_get`,
   and then decides what arrived by `op_pk_format`: `FRMSC_FR_FRAME_PKFMT` is a data frame,
@@ -976,6 +981,30 @@ should not spend it again.
   faithful change is to dispatch on the arriving packet's format, which we already name as
   `fmt_name::kFrFrame`, and to resolve the port from a discovered stream-to-port map. This
   supersedes the lead recorded in `node-models.md` section 4a, which proposed renumbering.
+- **Closed:** `idle_exit` now fetches the packet with the interrupt's index and dispatches on its
+  format, and `stream_ports_init` discovers the mapping at initialisation the way
+  `frms_frad_net_strm_info` does -- every stream reaching the module is paired with the stream
+  leaving it towards the same far-end module, using those streams' own `dest stream` / `src stream`
+  attributes; a far end in another node is a network port, one in this node is the layer above; and
+  ports are numbered by the ascending order of the input stream indices that reach them. The two
+  remaining baked-in constants went with it: a port's frame now leaves on its discovered output
+  stream instead of `port + 1`, and a decapsulated payload goes up the discovered application
+  stream instead of 0. There is no administrative frame in this model, so the reference's middle
+  branch has no counterpart and is not written. `node-models.md` section 4a is rewritten: the
+  numbering it called load-bearing is not load-bearing any more, and the renumbering it proposed
+  would have moved the breakage to the devices our own builder wires.
+- **Measured, 2026-12-20:** a FRAD wired the way `fr4_station_adv` is -- port on stream 0,
+  application on stream 1 -- carries three packets A to B and two back, each 1000 bits, on DLCI 16
+  one way and 777 the other, with `frames_without_pvc() == 0`.
+- **Falsified:** with the old stream-number rule and the two `+1`s put back, that FRAD delivers
+  **0 of 3** packets to B; the two frames arriving from the network are taken for application data
+  and re-encapsulated, so its own application sees **1144 bits** instead of 1000; its
+  `frames_without_pvc()` is **3** instead of 0, `frames_offered` **2** instead of 3 and
+  `frames_received` **0** instead of 2. Nothing else in the suite moves: the whole 97 other cases
+  pass either way, because the builder's wiring is the one the old rule assumed.
+- **Test:** `tests/test_switching.cpp` "F1 a FRAD wired ports-first dispatches on the frame's
+  format, not the stream number", with `add_access_ports_first` and `link_streams` added to the
+  harness to wire a node the reference's way.
 
 ### F3 — the FRAD's global Residual Error Rate divides by the wrong total, and disagrees with our own switch
 
@@ -1037,9 +1066,23 @@ should not spend it again.
 ### F4 — the FRAD polices at transmission start; we police on arrival from the higher layer
 
 - **Module:** framerelay
-- **Status:** open, unverified
-- **Reference:** `frms_frad_conn_v2.pr.c:819-849`, `:881`, `:959`, `:2641-2688`
-- **Ours:** `sim/modules/framerelay/src/access.cpp:358-370`, `:388-410`, `:474`
+- **Status:** closed 2026-12-20, VERIFIED and fixed
+- **Reference:** `frms_frad_conn_v2.pr.c:819-849`, `:881`, `:959`, `:2641-2688`, all read in full
+  on 2026-12-20 and correct as cited. `frms_higher_layer_frame_enqueue` does one thing with a
+  frame from above -- tail-insert it on the PVC's transmit list, with the shaping queue-size
+  threshold deciding admission when shaping is on. `frms_frame_transmit_handler` tests
+  `port_info_ptr->currently_transmitting` and, when the port is free, takes the head and branches:
+  zero-CIR sets DE and sends (`:884-897`), shaping tests credit and on a shortfall calls
+  `frms_frad_conn_free_port_notify` and waits (`:901-950`), and everything else runs
+  `frms_frad_conn_traf_conf_test` and either sends or calls `frms_frame_discard` (`:952-985`).
+  Two further facts the entry did not have, and both of them matter: `frms_frame_discard` only
+  destroys the frame and bumps the destroyed counter -- it schedules nothing -- so the handler
+  ends there with the port free and the rest of the list still queued; and the handler is called
+  from exactly four places, after a higher-layer enqueue (`:2492`, `:2542`), from the
+  `timer_reset` state (`:2612`), and from `to_network` on a completion or a grant
+  (`:2666-2687`). A backlog therefore advances one frame per such event.
+- **Ours:** `sim/modules/framerelay/src/access.cpp` (`offer_to_network`, `start_service`,
+  `handle_service_complete`, `send_to_network`, `handle_interval`)
 - **What differs:** The reference encapsulates and only enqueues onto the PVC's own transmit list,
   then tests `currently_transmitting` and runs the conformance test only when the port is free. A
   frame on a busy port waits uncharged and is tested later. Ours charges the policer the moment
@@ -1050,12 +1093,47 @@ should not spend it again.
   where the loss appears: the reference can hold a frame in the queue and discard it later as non-
   conforming, so it occupies queue space and delays the frames behind it, while ours never lets it
   in.
+- **Closed:** `offer_to_network` now only enqueues for the port. `start_service` is the transmit
+  handler: it takes the head out of the queue, keeps the reference's branch order (zero-CIR first,
+  then a shaping PVC's credit, then the conformance test), sends or destroys, and on a destroy
+  leaves the port free and returns -- one frame per pump, as the reference does, with the
+  measurement-interval timer added as a pump (`handle_interval` calls it, which is `:2612`). The
+  frame on the line is held in `in_flight_`, out of every queue, the way the switch has held its
+  own since F2/F6, and `send_to_network` shrank to the statistics the reference writes inside
+  `frms_send_frame_to_network` -- which it writes at transmission start, so Load, Outbound
+  Utilization and the global series moved there with the test.
+- **Measured, 2026-12-20:** Bc 6400, Be 0, T 0.1 s, ten 1000-bit frames handed down together at
+  1.05 s on a T1. Six are tested in the interval that was current at 1.05 and conform, the seventh
+  is discarded and stalls the queue, and the remaining three are tested against the interval that
+  opens at 1.1 and all conform: **9 conforming, 1 discarded**, nine delivered, the sixth arriving
+  at 1.054534 s and the seventh at 1.101295 s.
+- **Falsified:** charging the policer on arrival again gives **6 conforming and 4 discarded** with
+  six delivered, all within 6.5 ms of 1.05.
+- **Two existing cases asserted the defect and were rewritten, which the commit says.**
+  `tests/test_policing.cpp` "the measurement interval is a hard boundary, not a sliding window"
+  asserted 12 conforming and 2 discarded, which is what arrival-time charging gives for seven
+  frames at 0.099 s and seven at 0.101 s; the reference's timing gives **13 and 1**, because the
+  fourteen frames are tested 647.7 us apart and fall into three intervals.
+  `tests/test_ip_over_fr.cpp` "the PVC's CIR policing acts on IP traffic too" asserted 2
+  conforming and 4 discarded with two datagrams reaching the far IP layer; it gives **4, 2 and
+  four** for the same reason. Both keep what they were about and say in their own text what
+  changed and why.
+- **Test:** `tests/test_policing.cpp` "F4 a frame is charged to the interval the line is given to
+  it, not the one it arrived in".
 
 ### F5 — receive-side throughput and utilization count the frame, not the decapsulated packet
 
 - **Module:** framerelay
-- **Status:** open, unverified
-- **Reference:** `frms_frad_conn_v2.pr.c:2376`, `:1588`, `:1694`, `:1704-1713`; contrast `:1390`, `:1545`
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `frms_frad_conn_v2.pr.c:2376`, `:1588`, `:1692`, `:1700-1713`; contrast `:1390`,
+  `:1545`. Machine-checked on 2026-12-20: `frms_frad_conn_thruput_stat_update` has exactly two
+  call sites, `:2376` (the normal receive path, `appl_pkptr`) and `:2259` (the
+  background-utilization tracer, which re-sets the `information` field first and then passes the
+  frame); `frms_frad_conn_load_stat_update` has exactly one, `:1390`, and is passed the frame.
+  Both take `pk_size` from `op_pk_total_size_get` of what they were given (`:1545`, `:1588`) and
+  hand it to the one `frms_frad_conn_pk_stats_update`, which writes the local AND the global
+  series from it. The register's `:1694` and `:1704-1713` were one and six lines out; the lines
+  are `:1692` (the `tx_start_time` subtraction) and `:1700-1713`.
 - **Ours:** `sim/modules/framerelay/src/access.cpp:557`, `:593-608`, `:616`
 - **What differs:** On receive the reference passes the packet taken out of the `information`
   field, so `pk_size` excludes the 72-bit frame overhead for `Throughput (bits)`, `(bits/sec)`,
@@ -1064,6 +1142,25 @@ should not spend it again.
 - **Observable:** Every receive-side bit statistic reads 72 bits per frame high -- 1.73 % on the
   module's own IP-over-FR case, 3.4 % on a 262-octet frame -- and the receive-side square wave is
   72/rate seconds too wide. The same excess reaches the global `Frame Relay.Throughput` series.
+- **Closed:** `handle_network` now takes the receive-side bit quantity from the packet in the
+  `information` field (the same pointer it already took the delay's creation time from) and uses
+  it for `Throughput (bits)`, `(bits/sec)`, `Inbound Utilization`, the wave width and
+  `write_global_throughput`. The packet count, the status series and the delay are untouched, and
+  the send side keeps the frame. Measured with the production change reverted and the tests kept,
+  16 assertions fail: on the module's own IP-over-FR case the far FRAD's `Throughput (bits)` reads
+  **8232** where the datagram is **8160**; on the 928-bit-payload fidelity case `Inbound
+  Utilization` reads **0.064767 %** where the payload is **0.060104 %**, `Throughput (bits/sec)`
+  reads **1000** where it should read **928**, and the wave is 1000/T1 wide instead of 928/T1.
+- **Two existing tests asserted the defect**, which is the third time in this module.
+  `test_ip_over_fr.cpp` "the frame charges exactly 72 bits over the IP datagram" asserted
+  `Throughput (bits) == frame_bits`, and `test_review_fidelity.cpp` "Inbound Utilization is a
+  percentage of the PVC's rate, over the frame's time on the line" asserted 1000 bits and a
+  1000-bit wave on the RECEIVE side of a 928-bit payload. Both are rewritten with the recomputed
+  numbers rather than extended, and the second now also asserts the send side of the same run --
+  Load 1000 bits, `Outbound Utilization` 0.064767 % -- so the 72-bit asymmetry between the two
+  directions is pinned in one place. `framerelay.md`'s statistic table, its utilization paragraph
+  and its measured-figures row are re-measured. `netlab_framerelay_tests` is 117 434 assertions in
+  94 cases.
 
 ### F6 — the switch's falling-edge congestion update runs only when another frame is already queued
 
@@ -1105,8 +1202,16 @@ should not spend it again.
 ### F7 — Network Congestion Status carries a different quantity, not just a different sample count
 
 - **Module:** framerelay
-- **Status:** open, unverified
-- **Reference:** `frms_switch_v2.pr.m:18` at byte offsets 35638, 28733, 36626, 40488
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `frms_switch_v2.pr.m` at byte offsets 35638, 28733, 36626, 40488. Machine-checked
+  on 2026-12-20: the model carries **twelve** `op_stat_write (frms_congestion_gshandle, ...)`
+  sites and every one passes a literal -- FALSE at registration (19872), TRUE in each congested
+  band of `frms_switch_subq_insert_status` (29289 at capacity, 30964 at
+  `start_discarding_all_frames`, 32267 at `start_discarding_DE_frames`, 34431 at
+  `enable_congestion_status`), FALSE in the band under `enable_congestion_status`
+  (35638/35761), FALSE under `disable_congestion_status` (36751), TRUE on the three remaining
+  branches of `frms_switch_subq_congestion_param_update` (37716, 38764, 39642) and TRUE when
+  either ECN bit is set (40792, 41935). None of them reads a flag.
 - **Ours:** `sim/modules/framerelay/src/fr_switch.cpp:194-207`, `:289`
 - **What differs:** Every reference write is the occupancy band of the ONE subqueue being
   evaluated -- true in each congested band, false in the band below `enable_congestion_status`.
@@ -1117,12 +1222,43 @@ should not spend it again.
   reference writes 1 then 0 (still above the disable threshold, flag still set, FECN still
   applied); we write 1 then nothing, and our bottom band reports true where the reference reports
   false. FR-D5 records only the sample count and open item 13 only the per-switch scope.
+- **Closed:** `write_congestion` takes the band as an argument and every call site passes the
+  literal its reference counterpart passes, with the byte offset in a comment. The latched flags
+  are untouched: they are still what `congested()` and the ECN logic read, and the only thing that
+  moved is the value written to the statistic. The on-change filter stays, which is FR-D5 and is a
+  count difference.
+  Measured on the F2/F6 topology -- A --T1-- S --DS0-- B, 10 000-bit buffer, a ten-frame burst
+  filling it to 9000 and one more frame offered at 50 ms, when three completions have left 6000
+  bits in it: with the fix the series is **three** samples, 0 at registration, 1 on the burst's
+  crossing and **0 at 50.647668 ms** for the arrival in the band under `Enable congestion status`
+  -- taken while `congested(1)` is still true and in the same arrival that put FECN on that frame.
+  With the production change reverted the series is **two** samples and the third never happens.
+  Pinned by `tests/test_review_fidelity.cpp` "F7 the congestion status carries the evaluated
+  buffer's band, not the latched flag".
+- **An existing test asserted the defect**, and it was written to assert it.
+  `test_review_determinism.cpp` "the congestion status stays set while another port of the switch
+  is still congested" required `samples.size() <= 4` on a three-port switch with one flooded DS0
+  and one quiet T1, on the ground that a correct "any port congested" series rises once and falls
+  once. The reference's series flaps once per frame there: 289 samples on that scenario, 3 before.
+  The case is rewritten -- renamed to "the congestion status reports the evaluated port's band
+  while another port stays congested", asserting the flapping, the alternation and that the flags,
+  the FECN marking and the drops are NOT affected by a zero written for another port. FR-D5's
+  claim that a comparison against the reference "will differ in sample count, not in value" was
+  false and is corrected; open item 13 is re-stated. `netlab_framerelay_tests` is 118 026
+  assertions in 95 cases.
 
 ### F8 — the FRAD has one FIFO per port where the reference has one queue per PVC arbitrating for it
 
 - **Module:** framerelay
-- **Status:** open, unverified -- structure CONFIRMED, contended grant order PLAUSIBLE
-- **Reference:** `frms_frad_conn_v2.pr.c:819-849`, `:881`, `:1076-1115`, `:2641-2688`
+- **Status:** closed 2026-12-20, VERIFIED and fixed
+- **Reference:** `frms_frad_conn_v2.pr.c:819-849`, `:881`, `:1076-1115`, `:2641-2688`, all read in
+  full on 2026-12-20. The per-connection list is `frames_to_be_transmitted_lptr`; a PVC that finds
+  `currently_transmitting` set puts `my_prohandle` on the tail of `port_info_ptr->pvc_prohandle_ptr`
+  (`:987-996`), with no test for already being on it; `frms_frad_conn_free_port_notify` takes
+  handles off the head until it finds one that is not itself and sends it a process interrupt at the
+  current time (`:1076-1115`); and `to_network`'s enter executive clears `currently_transmitting`,
+  grants the port to the head of the list, and runs its own handler instead of scheduling an
+  interrupt when that head is itself (`:2644-2690`).
 - **Ours:** `sim/modules/framerelay/src/access.cpp:474`, `:504-527`
 - **What differs:** Each reference connection process owns its own transmit list; the shared port
   carries `currently_transmitting` and a registration list of processes that found it busy. On
@@ -1132,20 +1268,81 @@ should not spend it again.
   interleaving on the line differs, and so do per-PVC delay and arrival order at the far end.
   Invisible to every test this module builds, because all of them are single-PVC-per-port.
   Distinct from open item 7, which is about the switch.
+- **Closed:** each PVC now holds its own `tx_queue`, the port holds `in_flight_` and a `waiting_`
+  list of PVC indices, `transmit_attempt` is the reference's handler for one PVC,
+  `free_port_notify` is the grant, and a completion grants the port to the head of the waiting list
+  or, with nobody waiting, back to the PVC that just finished. Registration is faithful down to the
+  duplicate entries a PVC accumulates when it is handed several frames on a busy port. The grant is
+  a direct call where the reference schedules a process interrupt at the current time -- the same
+  instant, one event fewer -- and the chain a granted PVC with nothing to send would continue is
+  written as a loop, so a long waiting list cannot deepen the stack. The FRAD no longer uses
+  `op_subq_*` at all, which is also what the reference does: its transmit list is an `op_prg_list`.
+- **The grant order was PLAUSIBLE and is now measured, with a surprise.** For ordinary traffic the
+  two structures produce the **same** order, and that is not a defect of the test: a PVC registers
+  once per frame it could not send, so the registrations are in the same order as the frames, and
+  granting one frame per registration reproduces arrival order exactly. The two part company where
+  the port **stalls** -- which only exists because of F4: the reference's handler ends on a discard
+  with the port free and nothing retrying, and the next thing to call a handler is a measurement
+  timer, which belongs to ONE PVC and sends that PVC's own head rather than the port's oldest frame.
+- **Measured, 2026-12-20:** two policed PVCs on one port, Bc 6400 and T 0.1 s each, PVC 1 handed ten
+  1000-bit frames at 1.05 s and PVC 0 ten straight after, so every frame of PVC 0 is behind every
+  frame of PVC 1 in arrival order. Both PVCs get nine frames through and lose one either way. The
+  order at the far end is **111111011100000000**: six of PVC 1, then the one frame of PVC 0 that the
+  measurement timer let in at 1.101295 s while three frames of PVC 1 were still queued ahead of it,
+  then those three, then PVC 0's remaining eight.
+- **Falsified:** with one FIFO per port the order is **111111111000000000** and the seventh frame
+  delivered carries DLCI 101 rather than 100. Those two assertions are the only ones in the suite
+  that move.
+- **Test:** `tests/test_policing.cpp` "F8 two PVCs on one port arbitrate for it, they do not share
+  one queue".
 
 ### F9 — our switch adds every arriving frame to the Residual Error Rate denominator; the reference's never does
 
 - **Module:** framerelay
-- **Status:** open, unverified
-- **Reference:** `frms_switch_v2.pr.m:18` (three `num_frames_destroyed` sites, no `num_frames_sent`); `frms_frad_conn_v2.pr.c:1466`
+- **Status:** closed 2026-12-20 as REJECTED, VERIFIED on the reference side -- it is right and
+  the observable is not. No
+  production change; two measurement cases shipped instead.
+- **Reference:** `frms_switch_v2.pr.m` (three `num_frames_destroyed` sites, no `num_frames_sent`);
+  `frms_frad_conn_v2.pr.c:1466`. Both re-checked on 2026-12-20 and both hold: `num_frames_sent`
+  occurs twice in the FRAD's C (one declaration-side use and the single `num_frames_sent++`) and
+  **zero** times in the switch model, which carries three `num_frames_destroyed++` sites.
+  `frms_stat_rer_value_obtain` (`frms_support_v2.ex.c:189`) divides by it with no zero guard.
 - **Ours:** `sim/modules/framerelay/src/fr_switch.cpp:324`
 - **What differs:** `num_frames_sent` is incremented in exactly one place in the whole suite,
   `frms_send_frame_to_network` in the FRAD. The switch only ever increments
   `num_frames_destroyed`. Ours does `rer_sent_ += 1` for every frame the switch receives.
-- **Observable:** On a three-hop PVC with no loss the reference records one sent per frame and
-  ours records four, so any drop ratio we report is diluted by the hop count. FR-D3 covers the
-  accumulator being per module but not this extra counting. Because `FrSwitch::write_rer` already
-  uses the reference's formula, fixing this alone makes the switch's series correct.
+- **Observable:** As recorded: on a three-hop PVC with no loss the reference records one sent per
+  frame and ours records four, so any drop ratio we report is diluted by the hop count.
+- **Why that does not follow, measured 2026-12-20.** Two reasons, either of which is enough.
+  1. **Nothing is written on a lossless path.** `FrSwitch::write_rer` is called only from
+     `FrSwitch::drop`, and the reference writes the series only at its three
+     `num_frames_destroyed` sites. Measured on A --T1-- S1 --T1-- S2 --T1-- B carrying 20 frames
+     with no loss: **zero** samples in `Frame Relay.Residual Error Rate` on our side, and the
+     reference writes none either. The scenario the Observable describes produces no number at
+     all to be diluted.
+  2. **The accumulators are per object, so they never add up.** `rer_sent_`/`rer_destroyed_` are
+     members of each `FrSwitch` (and of each `FrAccess`), not one network-wide pair, so a frame
+     crossing four objects is counted once in each of four separate denominators and no single
+     quotient ever sees the hop count. Measured on A --T1-- S1 --DS0-- S2 --T1-- B with a
+     40-frame burst, where S1's 10 000-bit buffer discards and S2 drains faster than the DS0
+     fills it: the FRAD sent 40 and destroyed 0, S1 destroyed **29** and forwarded 11, S2
+     destroyed 0, the series carries exactly **29** samples and its last value is **29/40 =
+     0.725** -- which is destroyed over the frames the FRAD sent, i.e. the reference's own
+     quantity, not 29/80 or 29/160.
+- **What removing the increment would do:** silence the switch's series entirely. The reference's
+  switch writes RER because `num_frames_sent` is in a *shared* structure that the FRAD fills in;
+  take our switch's own count away and `write_rer`'s `rer_sent_ == 0` guard returns on every
+  drop, so a switch-side discard would stop being reported at all. The proposed fix is strictly
+  worse than what is here.
+- **The residual difference is FR-D3's, already declared.** Where two objects on one path both
+  destroy frames, the reference's single accumulator reports `(d1 + d2) / N` and ours reports
+  `d1 / N` and `d2 / (N - d1)` as separate samples in the same series. That is the per-object
+  accumulator FR-D3 records, not an extra count; closing it needs the deterministic
+  cross-partition accumulator of open item 4, not an edit to this line. This half follows from
+  the code on both sides and no scenario was run for it.
+- **Pinned by** `tests/test_review_fidelity.cpp` "F9 the switch's residual-error-rate denominator
+  is its own arrivals" and "F9 a lossless multi-hop PVC writes no residual-error-rate sample at
+  all" -- 27 assertions, so that the next reader does not re-derive this.
 
 ### F10 — FR-D9 stated the reference applies the shaping queue bound unconditionally; it does not
 
@@ -2071,6 +2268,28 @@ should not spend it again.
   leaves only its `deleted` loop to append anything. A fix, a switch and a test were written and
   then **withdrawn**, because shipping a behaviour switch whose effect cannot be demonstrated is
   the defect this register exists to prevent. What is needed next is a scenario, not a patch.
+- **2026-12-20, one claim above is wrong, and the observable is still not reachable.** The list
+  handed to `summary_update` on the link-failure path is **not** empty: `down_route_process` adds
+  the destination's id to it whenever the route that went was route 0
+  (`engine_fail.cpp:230`, under `if (*j == 0)`), so a failure that costs several destinations their
+  best route hands over a full list. The "empty scratch list" reasoning above holds for the
+  hold-timer path the 2026-12-19 attempts used, not for a link failure. Re-measured with a
+  scenario built for it: two neighbours A1 and A2 on the failing interface, each the successor for
+  one component of the automatic summary 10.0.0.0/8, and C on an interface in another major
+  network (172.16.1.0/24) holding a feasible successor for both. Both components go into the list,
+  `summary_update` walks it, and the summary does reach `updated`. **Nothing is still sent**, for a
+  reason nobody had reached before: across the same failure the summary's own advertising-interface
+  list goes from `{1}` to **empty**, so the entry that the merge delivered to the send has nowhere
+  to go. One Query for the connected network is all that leaves the node.
+- **A separate thing to look at, NOT counted as a finding here because its reference side has not
+  been read:** that emptying. `summary_auto_ifaces_list_set` runs only when the summary is
+  inserted (`engine_summary.cpp:105`), and the only code that removes an interface from a summary
+  afterwards is the component-interface follow in `summary_component_replace` (`:227-232`), which
+  erases the component's old interface and pushes its new one -- it cannot leave the list empty on
+  its own, so the measured `{1}` -> `{}` is not explained by reading. Whatever does it also
+  silences the summary on the *reference's* behaviour, so it is not what E1 is about, but a
+  summary that loses every interface during a failure is worth its own entry once someone reads
+  what the reference does to `intf_list` there.
 - **Also established, and not previously recorded:** `engine_msg.cpp:420-421` is in
   `rtp_retransmit` and has **no reference counterpart at all** -- the reference has no RTP
   (deviation 19.22; `retrans`, `rtp`, `Acknowl` and `Sequence Number` return zero hits across
@@ -2081,8 +2300,11 @@ should not spend it again.
 ### E2 — K1 to K5 are integers in the reference and doubles here
 
 - **Module:** eigrp
-- **Status:** open, unverified
-- **Reference:** `include/eigrp.h:604`, `:607`, `:610`, `:613`, `:616`; the fold at `eigrp.pr.c:687-691`
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `include/eigrp.h:604`, `:607`, `:610`, `:613`, `:616`; the attribute read at
+  `eigrp.pr.c:684-688`; the fold at `:687-691`. All five re-read on 2026-12-20: the fields are
+  `int`, the five `op_ima_obj_attr_get` calls take their addresses, and each fold line is
+  `K - 256 * floor ((double) ((K)/256))` with the division inside the cast.
 - **Ours:** `sim/modules/eigrp/include/netlab/eigrp/metric.hpp:19-23`; `src/metric.cpp:13-18`; `src/attributes.cpp:579-583`, `:392-396`
 - **What differs:** The reference stores each K as `int`, so the attribute read truncates and the
   fold `K - 256*floor((double)(K/256))` does C integer division inside the cast. Ours keeps
@@ -2091,6 +2313,22 @@ should not spend it again.
   metric here is 50 % larger and every comparison, variance decision and advertised distance
   differs. `K3 = -1`: the reference keeps -1 and we fold it to 255, flipping the sign and
   magnitude of the delay term.
+- **Closed:** `reduce_mod_256` now truncates towards zero before folding and divides with
+  `std::trunc` rather than `std::floor`, which is what C integer division does to a negative
+  value; `read_config` reads all five with `get_int`, which is where the reference's assignment to
+  an `int` field truncates; and the five attribute declarations are `a_int` rather than `a_dbl`.
+  The declared type was checked against the model file as well as the struct: `eigrp.pr.m` carries
+  K1's default as the integer 1, where the same model's double-valued `Hello Interval` carries the
+  string "5.0". Measured on a 10 Mbit/s interface, whose connected destination costs
+  `(K1*1000 + K3*100) * 256`: with the fix reverted `K1 = 1.5` is stored as 1.5 and the route
+  costs **409600** instead of 281600, `K3 = -1` is stored as **255** and the route costs
+  **6784000** instead of 230400, and `K2 = -300` folds to **212** instead of -44. Pinned by
+  `tests/test_metric.cpp` "E2 the K values are whole numbers and fold the way an int folds",
+  eight assertions, all eight failing on the revert.
+- **An existing test asserted the declared type.** `test_processes.cpp:602-604` read K1, K2 and K5
+  with `attr_d`; those three assertions are now `attr_i` with the evidence in a comment, rather
+  than extended. `spec-eigrp.md` section 3.2 step 6 now records that the fold is integer
+  arithmetic. `netlab_eigrp_tests` is 2571 assertions in 130 cases.
 
 ### E3 — a configured Hold Time of 0 becomes three hello periods there and stays 0 here
 
@@ -2123,8 +2361,14 @@ should not spend it again.
 ### E4 — an empty AS(es) list excludes the interface in the reference and includes it here
 
 - **Module:** eigrp
-- **Status:** open, PLAUSIBLE -- cheapest check on the list, verify first
-- **Reference:** `eigrp_support.ex.c:383-417`, gating `eigrp.pr.c:1514-1516`
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `eigrp_support.ex.c:382-416` (the function begins at `:382`, not `:383`), gating
+  `eigrp.pr.c:1514-1516`. Both re-read on 2026-12-20. The gate is
+  `intf_attr_objid == OPC_OBJID_INVALID || eigrp_intf_as_is_supported (...)` and the commented
+  reason for its first half is a loopback with no EIGRP row, which is to be run with defaults.
+  **The attribute's declared default is the string `1`**, read out of `eigrp.pr.m`: the `AS(es)`
+  record carries a length-1 default of "1" where the same model's double-valued `Hello Interval`
+  carries "5.0". That matches the default `Process ID`.
 - **Ours:** `sim/modules/eigrp/src/engine_core.cpp:106-109`; `src/attributes.cpp:617`
 - **What differs:** `eigrp_intf_as_is_supported` decomposes the `AS(es)` string on commas and
   returns true only if the id literally appears, falling through to false otherwise -- the empty
@@ -2137,12 +2381,47 @@ should not spend it again.
   row written without an explicit `ases` runs EIGRP here and is invisible to EIGRP there -- no
   Hello, no connected network advertised, the prefix never reaching any peer. A different route
   count on every router.
+- **Closed:** the gate in `interfaces_init` is now `row == nullptr || the list names this AS`, the
+  declared attribute default is `1` and `IfaceConfig::ases` defaults to `{1}`. Three things had to
+  come with it:
+  1. the filler row that the interface-index re-keying writes for an interface with no row of its
+     own now names the current AS, because that filler IS the reference's
+     `intf_attr_objid == OPC_OBJID_INVALID` case and a nameless row is matched by position on the
+     recovery path (13.4);
+  2. `interfaces_init` takes its rows **by value**, because `node_recover` passes `rows_` itself
+     and the function reassigns `rows_` underneath it -- a latent self-aliasing defect that was
+     invisible only because a default-constructed row used to mean "every AS";
+  3. `resolve_iface` no longer consults `AS(es)` a second time when falling back to a row's single
+     value. The reference reads those three attributes for whatever interface the gate let
+     through; testing the list again would have dropped the fallback for every row that names an
+     AS explicitly.
+  Measured on A--B and A--C, where A's row towards B carries an empty `AS(es)` and its row towards
+  C names AS 100: with the production change reverted, **6 assertions fail** -- A keeps a
+  neighbour on the excluded interface, A's own topology table holds 10.0.0.0/24, B gets an
+  adjacency and learns 10.0.1.0/24, and C learns 10.0.0.0/24. With the fix A has no neighbour and
+  no destination there, B has neither, and C sees only 10.0.1.0/24. Pinned by
+  `tests/test_processes.cpp` "E4 an interface whose AS(es) names no AS is invisible to EIGRP".
+- **No test asserted the defect, but five relied on the permissive default.** Both harnesses
+  (`eigrpfix.hpp`'s `row()`, `eigrpnet.hpp`'s row builder) now write the node's AS into a row that
+  does not say, which is what the reference's default of "1" does for the default process id, and
+  five explicitly built rows in `test_processes.cpp` and `test_modes.cpp` name their AS. The
+  network harness gained a `no_as` flag so a test can still ask for an empty list.
+  `spec-eigrp.md` §16.2 and `eigrp.md` record the default and the gate. `netlab_eigrp_tests` is
+  2586 assertions in 131 cases.
 
 ### E5 — DUAL is completed when a failure-triggered query reaches nobody; the reference leaves it active
 
 - **Module:** eigrp
-- **Status:** open, unverified -- reachability PLAUSIBLE
-- **Reference:** `eigrp_as.pr.c:4747-4766`, against its twin at `:684-694` which does have the zero test
+- **Status:** closed 2026-12-20 as NOT A DISAGREEMENT -- the reference reading is VERIFIED and
+  the reachability question is answered: the reference cannot reach a zero count on this path, and
+  the only thing that reaches it here is a feature the reference does not have. Nothing changed.
+- **Reference:** `eigrp_as.pr.c:4747-4766`, against its twin at `:684-694` whose zero test is at
+  `:702-705`. Both re-read on 2026-12-20, and so was the third piece the entry asked for:
+  `eigrp_down_route_process` branches on `dest_ptr->route_count == 1 && neighbor_exists == OPC_TRUE`
+  (`:3819`) and on `... && neighbor_exists == OPC_FALSE` (`:3868`), and the second branch calls
+  `eigrp_dual_computation_complete` itself, under a comment saying there is no reason to run DUAL
+  because there will be no neighbours to query. `neighbor_exists` comes from
+  `eigrp_support_more_neighbors_exist` (`:1382`).
 - **Ours:** `sim/modules/eigrp/src/engine_msg.cpp:186-187`
 - **What differs:** We add `if (q == 0) dual_computation_complete(...)` on the failure-triggered
   path. The reference has that check only in `eigrp_as_query_process`, and there is no SIA timer
@@ -2152,30 +2431,87 @@ should not spend it again.
   nothing is advertised. Here it resolves at once. But `eigrp_down_route_process` sends the only-
   neighbour case straight to completion via its own branch, which may make a zero count
   unreachable there; worth a test before acting.
+- **Answered, 2026-12-20.** The zero count **is** unreachable on the reference's failure path. A
+  destination joins the DUAL list only through the `neighbor_exists == OPC_TRUE` branch (or the
+  multi-route path, which equally needs a neighbour), and the reference then queries and counts
+  every neighbour that exists -- it has no EIGRP stub at all (19.25), so nothing can skip one. Our
+  `down_route_process` has the same two branches, so the same holds here, with one exception that
+  is ours alone: `messages_to_neighbors_send` skips a stub neighbour **without counting it**
+  (`engine_msg.cpp:100`), and `stub_suppresses_query` is live only under the `stub_routing`
+  deviation. So `q == 0` is reachable here exactly when every remaining neighbour is a stub, which
+  is a configuration the reference cannot express.
+- **Measured both ways.** With `stub_routing` on, a successor A on one interface and a stub S on
+  another, A's link failing drives the destination active (S keeps `more_neighbours` true) and
+  then **no Query is sent**. With the zero-query completion in place the destination is resolved
+  and removed; with it deleted -- the "match the reference" edit -- the destination is left
+  **Active with an infinite-cost route for the rest of the run**, and no reply can ever arrive
+  because there is no SIA timer (19.10). Deleting it changes **exactly one** assertion in the whole
+  suite, the one in the new case: nothing else in 134 cases reaches a zero count.
+- **So the line stays, and this is not a defect.** Matching the reference here would mean
+  reproducing an absence that only exists because the reference has no stub routing, and the cost
+  would be a permanently stuck destination in the one configuration that reaches the line. Pinned
+  by `tests/test_failure.cpp` "E5 the failure path's zero-query completion is reachable only
+  through stub routing", which also documents why the code may not simply be deleted.
 
 ### E6 — the updated-destination list is not re-sorted after a link failure
 
 - **Module:** eigrp
-- **Status:** open, unverified -- low impact
-- **Reference:** `eigrp_as.pr.c:4230`
-- **Ours:** `sim/modules/eigrp/src/engine_fail.cpp:106-107`
-- **What differs:** The reference sorts the updated list into ascending topology-table index order
-  as the last statement of `eigrp_down_link_process`. We stop after excluding active destinations.
-  The order matters because the connected network's destination is appended after the per-
-  neighbour walk and lands at the tail.
-- **Observable:** The route TLVs in the triggered Update after a link failure come out in a
-  different order -- connected network last here, in address order there. Same packet count and
-  size. Complicated by deviation 19.33: we key on stable ids, not indices, so "sorted by index" is
-  not directly expressible.
+- **Status:** closed 2026-12-20, VERIFIED and fixed
+- **Reference:** `eigrp_as.pr.c:4230`, the last statement of `eigrp_down_link_process`, re-read on
+  2026-12-20 and correct as cited: it sorts `updated_routes_lptr` with `eigrp_int_ptr_sort_proc`
+  unconditionally, outside the `dual` test above it. Its caller `eigrp_as_link_fail_rec` runs
+  `eigrp_summary_update` only afterwards (`:1512-1515`), so the summaries are appended after the
+  sort. Spec 13.3 already carried the line, VERIFIED; only the code was missing it.
+- **Ours:** `sim/modules/eigrp/src/engine_fail.cpp:107` (`updated_table_order_sort`),
+  `include/netlab/eigrp/tables.hpp` (`DestIdList::sort`)
+- **What differs:** the reference sorts the updated list back into ascending topology-table index
+  order as the last statement of `eigrp_down_link_process`; we stopped after excluding active
+  destinations.
+- **Two claims in this entry were wrong and are corrected.** The mechanism is NOT the connected
+  network landing at the tail: when another neighbour exists the connected destination goes into
+  the DUAL list and is queried, not advertised, and the only path that puts it in `updated` is
+  `dual_computation_complete` under `more_neighbours == false` -- where there is nobody left to
+  send the Update to, so it cannot be observed at all. The real mechanism is that the
+  per-neighbour walk restarts at the top of the topology table for every neighbour that went down,
+  so two neighbours on the failed interface leave the list in first-touch order across the two
+  walks. And the order IS directly expressible under 19.33: the key is the id's current position
+  in the table, which is the index the reference sorts on.
+- **Observable:** the route TLVs in the triggered Update after a link failure come out in a
+  different order. Same packet count and size. Measured 2026-12-20: A1 and A2 both on interface 0,
+  A1 the successor for 192.168.9.0/24 and A2 for 172.16.5.0/24, C on interface 1 holding a feasible
+  successor for both so they stay passive. Interface 0 fails. The one triggered Update to C carried
+  `192.168.9.0/24, 172.16.5.0/24` before the fix and carries `172.16.5.0/24, 192.168.9.0/24`
+  after it, which is table order. Same packet count and size either way.
+- **Falsified:** with the sort deleted and nothing else changed, exactly 2 assertions fail --
+  `"192.168.9.0" == "172.16.5.0"` and `"172.16.5.0" == "192.168.9.0"` -- and they are the two in
+  the new case; no other test in 135 depended on the unsorted order.
+- **Test:** `tests/test_failure.cpp` "E6 a link failure's triggered update is sorted back into
+  topology-table order".
 
 ### E7 — the known-route scan takes the last matching next hop, not the first
 
 - **Module:** eigrp
-- **Status:** open, PLAUSIBLE
-- **Reference:** `eigrp_as.pr.c:1028-1044` (guarded by `new_route == OPC_TRUE`, so it stops at the first match), `:573-592` (explicit break)
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `eigrp_as.pr.c:1028-1044` (guarded by `new_route == OPC_TRUE`, so it stops at the
+  first match), `:573-592` (explicit break). Both re-read on 2026-12-20: the update-side loop
+  carries the flag in its own condition and has no break, the query-side one has both.
 - **Ours:** `sim/modules/eigrp/src/engine_dual.cpp:428-431`, `:539-542`
 - **What differs:** Both of our loops assign the index on every match with no break, so they end
   at the LAST match.
+- **Closed:** both loops break at the first match. **The reachability is no longer an inference**:
+  a Reply is stored with no duplicate check on either side (`one_reply_process` here,
+  `eigrp_reply_process` there), so two Replies from one neighbour leave two records with the same
+  successor address. Measured on the three-neighbour fixture: A is the only source for
+  172.16.5.0/24, A's link fails with no feasible successor, B and C are queried, and B replies
+  twice -- 200000 and 300000 -- leaving the destination passive with two B routes costing
+  **460800** (advertised 200000) and **588800** (advertised 300000). B then advertises 1000.
+  Updating the FIRST record leaves the 588800/300000 one behind, whose advertised 300000 is not
+  feasible against the new FD of 286720, so it is dropped and the destination keeps **one** route
+  at 286720. Updating the LAST record -- the behaviour before the fix -- leaves the 460800/200000
+  one, which IS feasible against 286720, so the destination keeps **two** routes and offers a
+  second path at 460800. With the production change reverted the new test fails on exactly that:
+  `routes.size()` is 2 where it should be 1. Pinned by `tests/test_dual.cpp` "E7 the known-route
+  scan takes the first matching next hop".
 - **Observable:** Only when one destination holds two routes with the same successor address. That
   is creatable: the active-state old-successor insert adds a second route with route 0's next hop,
   and `eigrp_reply_process` stores a Reply from the same neighbour with no duplicate check. With a
@@ -2253,6 +2589,58 @@ should not spend it again.
   the per-update work grows linearly in the number of updates. **The code reading is verified; no
   scenario has been run on either side to confirm an externally visible difference**, which is why
   this was recorded rather than fixed when E8 was closed on 2026-12-20.
+
+### E9 — the redistribution path asks for a component insert where the component already exists
+
+- **Module:** eigrp
+- **Status:** closed 2026-12-20 as NOT DEMONSTRABLE -- the reference reading is VERIFIED, the
+  downstream effect was measured on both sides and there is none. No production change.
+  This entry was opened by E8's work on `sim/eigrp-redist-summary-path`, which is not on `main`;
+  it is recorded here already closed, so the declared count is unchanged by it.
+- **Reference:** `eigrp_as.pr.c:6660`, `:6781`, `:6827` -- all three pass `OPC_TRUE` for
+  `eigrp_summary_dest_update`'s `new_dest` argument, and `:6781` and `:6827` sit in the branch
+  taken when the destination is ALREADY in the table (`eigrp_new_route_from_redistr_update` has
+  just reported that its best route changed). `eigrp_summary_support.ex.c:596-607` branches on the
+  argument: `OPC_TRUE` reaches `eigrp_summary_dest_route_insert` (`:85`) and `OPC_FALSE` reaches
+  `eigrp_summary_dest_route_replace` (`:377`). The insert appends a fresh summary-route record at
+  the tail and increments `route_count` (`:146-150`) with no test for a prefix that is already a
+  component -- the only thing above the append is the "is this component cheaper than the
+  summary's own route" comparison. Every other caller distinguishes the two cases: `OPC_FALSE` at
+  `:1087` for an existing destination, `OPC_TRUE` at `:2605` for a new one (and at `:4703`).
+  All of that re-read and confirmed on 2026-12-20.
+- **Ours:** `sim/modules/eigrp/src/engine_redist.cpp:123`, `:166`;
+  `sim/modules/eigrp/src/engine_summary.cpp:158-180`, `:254-282`
+- **What differs:** in the reference a redistribution update to a destination that is already a
+  component appends a second component record for the same prefix, and another on every later
+  update, so the component list and `route_count` grow without bound while the set of summarised
+  prefixes does not. Ours replaces the existing record.
+- **Observable:** none that anything can see, which is the finding's answer rather than its
+  premise -- the component list and `route_count` grow, and nothing reads either in a way a
+  duplicate can change. The measurement below is what establishes that.
+- **Measured, 2026-12-20, which is what closes it.** The reference's behaviour was applied here --
+  `summary_dest_update(index, true, ...)` at the existing-destination site -- and measured against
+  ours on a manual summary `10.0.0.0/8` with one component, `10.1.2.0/24`, redistributed four times
+  with a worse delay each time:
+
+  | | components | `route_count` | summary `best_cost` sequence |
+  |---|---|---|---|
+  | ours (replace) | 1, 1, 1, 1 | 2, 2, 2, 2 | 2585600, 2598400, 2611200, 2624000 |
+  | the reference (insert) | 1, 2, 3, 4 | 2, 3, 4, 5 | 2585600, 2598400, 2611200, 2624000 |
+
+  The advertised metric, the best cost and the selected component are **identical**, and the whole
+  eigrp suite passes unchanged with the reference's behaviour applied (2603 assertions in 132 cases
+  at the time of the experiment). Nothing else can see the duplicate:
+  `summary_component_replace` and `summary_best_reselect` both stop at the first prefix match, so
+  selection is untouched; `route_count` is read in exactly two places, the manual-summary
+  "summarises nothing" guard (`== 1`) and the auto-summary external guard (`< 2`), and BOTH test
+  for zero components, which a duplicate cannot produce because it needs a component to already
+  be there; and `TopologyTable::route_count()` has no caller at all.
+- **So nothing is shipped.** Reproducing it would add unbounded list growth -- a leak in all but
+  name -- for no observable difference, which is the O6 class twice over. What IS shipped is the
+  measurement, as `tests/test_redist.cpp` "E9 a re-redistributed component is replaced, not
+  appended a second time": it asserts one component and the cost sequence across four
+  redistributions, and fails on 6 assertions if anyone switches the call to `new_dest = true`, so
+  the next reader finds the evidence instead of re-deriving it.
 
 ### G1 — the per-interface Multicast Traffic Sent statistics count only PIM control messages
 

@@ -59,13 +59,14 @@ ResolvedIface resolve_iface(const IfaceConfig* row, std::int32_t as_id, bool loo
         log.emplace_back(ConfigLog::IntfTableAttr, AttrKind::HelloInt);
         return out;
     }
-    const bool for_this_as = row->ases.empty() ||
-                             std::find(row->ases.begin(), row->ases.end(), as_id) != row->ases.end();
     // spec 16.2: `Hello Interval`, `Hold Time` and `Split Horizon` are three separate tables
     // indexed by AS number, each resolved by its own row lookup with its own fallback and its own
     // log entry. `AS(es)` is a different attribute -- which ASes send updates on this interface --
-    // and is used for `eigrp_used`, not as a substitute for the three lookups. A row list left
-    // empty means the row's single value applies to every AS of this interface. The reference
+    // and is not consulted here at all: it gates the whole interface block in the caller
+    // (`eigrp.pr.c:1514-1516`), and the reference's `eigrp_intf_info_read` reads these three for
+    // whatever interface that gate let through. This used to test `AS(es)` a second time, as
+    // "the row's single value applies to every AS it serves", which with E4's empty-means-none
+    // reading would have silently dropped the single-value fallback. The reference
     // passes `EigrpC_Attr_Hello_Int` for the hold-time entry too, which is a copy-paste defect
     // (19.30); we name the right attribute.
     bool hello_found = false;
@@ -77,7 +78,7 @@ ResolvedIface resolve_iface(const IfaceConfig* row, std::int32_t as_id, bool loo
             hello_found = true;
             break;
         }
-    } else if (for_this_as) {
+    } else {
         out.hello_period = row->hello_interval;
         hello_found = true;
     }
@@ -92,7 +93,7 @@ ResolvedIface resolve_iface(const IfaceConfig* row, std::int32_t as_id, bool loo
             hold_found = true;
             break;
         }
-    } else if (for_this_as) {
+    } else {
         hold_raw = row->hold_time;
         hold_found = true;
     }
@@ -112,7 +113,7 @@ ResolvedIface resolve_iface(const IfaceConfig* row, std::int32_t as_id, bool loo
             split_found = true;
             break;
         }
-    } else if (for_this_as) {
+    } else {
         out.split_horizon = row->split_horizon;
         split_found = true;
     }

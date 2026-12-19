@@ -192,20 +192,30 @@ bool FrSwitch::congested(std::int32_t port) const {
     return port >= 0 && k < congestion_.size() && congestion_[k];
 }
 
-void FrSwitch::write_congestion() {
-    // A 0/1 status series describing THIS SWITCH: 1 while any of its output buffers is congested,
-    // which is what the statistic is registered as. Taking the just-evaluated port's verdict
-    // instead would make a frame bound for a quiet port clear the series while another port was
-    // still over its threshold, turning a step function into a per-frame alternation.
+void FrSwitch::write_congestion(bool band) {
+    // The quantity is the occupancy BAND of the one output buffer just evaluated (finding F7).
+    // Every one of the twelve `op_stat_write (frms_congestion_gshandle, ...)` sites in
+    // `frms_switch_v2.pr.m` passes a literal OPC_TRUE or OPC_FALSE for the subqueue in hand:
+    // TRUE in each congested band of `frms_switch_subq_insert_status` (offsets 29289, 30964,
+    // 32267, 34431), TRUE on each branch of `frms_switch_subq_congestion_param_update` that stays
+    // above `Disable congestion status` (37716, 38764, 39642), TRUE when an ECN bit is set
+    // (40792, 41935), FALSE at registration (19872), FALSE below `Disable congestion status`
+    // (36751) and -- the one that matters -- FALSE in the band below `Enable congestion status`
+    // (35638/35761), which is reached while `congestion_status[subq_num]` is still TRUE and FECN
+    // is still being applied. The statistic and the flag say different things there on purpose.
     //
-    // Only a change is written, so the series stays a step function; the reference writes one
-    // sample per evaluation, which makes the sample count depend on the traffic (deviation FR-D5).
+    // This used to write the OR of `congestion_`, so our bottom band reported 1 where the
+    // reference reports 0, and a value difference -- not just the sample-count difference of
+    // FR-D5 -- reached the series. The flags themselves are unchanged: they are still what
+    // `congested()` and the ECN logic read.
+    //
+    // Only a change is written, which is FR-D5 and is a count difference, not a value one: the
+    // reference writes one sample per evaluation.
     if (!op_stat_valid(congestion_sh_)) return;
-    const bool congested_now = std::any_of(congestion_.begin(), congestion_.end(), [](bool b) { return b; });
-    if (congestion_written_ && last_congestion_ == congested_now) return;
-    (void)op_stat_write(congestion_sh_, congested_now ? 1.0 : 0.0);
+    if (congestion_written_ && last_congestion_ == band) return;
+    (void)op_stat_write(congestion_sh_, band ? 1.0 : 0.0);
     congestion_written_ = true;
-    last_congestion_ = congested_now;
+    last_congestion_ = band;
 }
 
 void FrSwitch::write_rer() {
@@ -237,14 +247,14 @@ void FrSwitch::set_ecn_bits(packet::Packet& frame, std::int32_t in_port, std::in
     if (congested(out_port) && !fecn_of(frame)) {
         set_fecn(frame, true);
         c_.fecn_set += 1;
-        write_congestion();
+        write_congestion(true);  // offset 40792
     }
     // Congestion in the direction the frame came from: tell the sender, by riding on a frame
     // that is already travelling that way (BECN). Nothing is generated for this.
     if (congested(in_port) && !becn_of(frame)) {
         set_becn(frame, true);
         c_.becn_set += 1;
-        write_congestion();
+        write_congestion(true);  // offset 41935
     }
 }
 
@@ -261,13 +271,13 @@ std::optional<SwitchDrop> FrSwitch::insert_status(packet::Packet& frame, std::in
         discard_all_[k] = true;
         discard_de_[k] = true;
         congestion_[k] = true;
-        write_congestion();
+        write_congestion(true);  // offsets 29289 (at capacity) and 30964
         return SwitchDrop::BufferFull;
     }
     if (used >= start_de) {
         discard_de_[k] = true;
         congestion_[k] = true;
-        write_congestion();
+        write_congestion(true);  // offset 32267
         if (de_of(frame)) return SwitchDrop::DeEligible;
         if (cfg_.network_action_on_de) {
             set_de(frame, true);
@@ -277,7 +287,7 @@ std::optional<SwitchDrop> FrSwitch::insert_status(packet::Packet& frame, std::in
     }
     if (used >= enable) {
         congestion_[k] = true;
-        write_congestion();
+        write_congestion(true);  // offset 34431
         if (cfg_.network_action_on_de) {
             set_de(frame, true);
             c_.de_set_by_network += 1;
@@ -286,8 +296,10 @@ std::optional<SwitchDrop> FrSwitch::insert_status(packet::Packet& frame, std::in
     }
     // Below `Enable congestion status` on the way UP. It is not an exit from the congested state:
     // the ladder's exit is `Disable congestion status`, which only the falling edge in
-    // `congestion_param_update` tests, so `congestion_[k]` is left as it stands.
-    write_congestion();
+    // `congestion_param_update` tests, so `congestion_[k]` is left as it stands. The STATISTIC,
+    // though, reports this band as uncongested even when the flag stays set - offset 35638/35761,
+    // finding F7.
+    write_congestion(false);
     return std::nullopt;
 }
 
@@ -300,13 +312,15 @@ void FrSwitch::congestion_param_update(std::int32_t port) {
         congestion_[k] = false;
         discard_de_[k] = false;
         discard_all_[k] = false;
-        write_congestion();
+        write_congestion(false);  // offset 36751
         return;
     }
     // Still above `Disable congestion status`: the hysteresis ladder only lowers the discard
     // states. `congestion_[k]` is left as it stands - a buffer that never rose past `Enable
-    // congestion status` is not congested just because it is above the exit threshold.
-    write_congestion();
+    // congestion status` is not congested just because it is above the exit threshold. The
+    // reference writes TRUE on all three of this function's remaining branches (offsets 37716,
+    // 38764, 39642), which is this band, not the flag.
+    write_congestion(true);
     if (used < cfg_.thresholds.stop_discarding_de * cap) {
         discard_de_[k] = false;
         discard_all_[k] = false;

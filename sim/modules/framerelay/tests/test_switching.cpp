@@ -226,3 +226,63 @@ TEST_CASE("the switch serves a port at its own line rate", "[framerelay][switchi
     const SimTime expect = sec(1.0) + SimTime::from_seconds(bits / kRateT1) + SimTime::from_seconds(bits / kRateDs0);
     CHECK(rx.rx[0].time == expect);
 }
+
+TEST_CASE("F1 a FRAD wired ports-first dispatches on the frame's format, not the stream number",
+          "[framerelay][switching]") {
+    // The reference reads the arriving interrupt's stream index for one purpose - to fetch the
+    // packet with it - and then decides what arrived from `op_pk_format`:
+    // `FRMSC_FR_FRAME_PKFMT` is a frame from the network, `FRMSC_FR_ADMIN_PKFMT` an
+    // administrative frame, anything else is data from the layer above
+    // (frms_frad_mgr_v2.pr.c:2031, :2036, :2046-2086). Where it needs an index it discovers one:
+    // `frms_frad_net_strm_info` walks the link to its transceiver to the stream object and reads
+    // that object's own `src stream` / `dest stream` attributes (`:405-513`, `:570-603`). We
+    // compared the index to 0 for the higher layer and used `strm - 1` for the port, which is true
+    // only of a FRAD wired the way this module's builder wires one. Finding F1.
+    //
+    // This node is wired the way `fr4_station_adv` is: its port on stream 0 and its application
+    // above it, on stream 1. Under the old dispatch every packet from the application arrived on
+    // stream 1 and was taken for a frame from port 0, and every frame from the network arrived on
+    // stream 0 and was taken for application data to encapsulate.
+    AccessConfig ca;
+    ca.pvcs = {pvc(16, kRateT1, kRateT1, 0, 0, "A to B")};
+    ca.default_rate_bps = kRateT1;
+    AccessConfig cb;
+    cb.pvcs = {pvc(777, kRateT1, kRateT1, 0, 0, "B to A")};
+    cb.default_rate_bps = kRateT1;
+    SwitchConfig cs;
+    cs.port_count = 2;
+    cs.default_rate_bps = kRateT1;
+    cs.table = {{0, 16, 1, 777}, {1, 777, 0, 16}};
+
+    Net net;
+    // Three packets up from A's application, and two back from B's, so both directions cross a
+    // FRAD whose streams are numbered the other way round.
+    AccessNode& a = net.add_access_ports_first("a", ca, 1, {SendSpec{0.01, 3, 0.01, 1000, 0}});
+    AccessNode& b = net.add_access("b", cb, 1, {SendSpec{0.2, 2, 0.01, 1000, 0}});
+    const ObjId s = net.add_switch("s", cs);
+    // A's port is stream 0 on A and stream 0 on the switch; B is wired by the builder.
+    REQUIRE(net.link_streams(a.fr, 0, s, 0, sec(0.001)));
+    REQUIRE(net.link(s, 1, b.fr, 0, sec(0.001)));
+    REQUIRE(net.run(sec(1.0)) == KpStatus{});
+
+    // Every packet arrived, on the right DLCI and PVC, and nothing was lost to a missing PVC.
+    CHECK(a.hooks->sent == 3);
+    CHECK(b.hooks->sent == 2);
+    REQUIRE(b.hooks->rx.size() == 3);
+    REQUIRE(a.hooks->rx.size() == 2);
+    for (const Rx& r : b.hooks->rx) {
+        CHECK(r.dlci == 777);
+        CHECK(r.pvc_index == 0);
+        CHECK(r.bits == 1000);
+    }
+    for (const Rx& r : a.hooks->rx) {
+        CHECK(r.dlci == 16);
+        CHECK(r.pvc_index == 0);
+        CHECK(r.bits == 1000);
+    }
+    const FrAccess* pa = net.access_process("a");
+    REQUIRE(pa != nullptr);
+    CHECK(pa->frames_without_pvc() == 0);
+    CHECK(pa->counters(0).frames_offered == 3);
+    CHECK(pa->counters(0).frames_received == 2);
+}

@@ -2,6 +2,7 @@
 // as it was first written and passes against the fixes beside it, or pins behaviour that the
 // module document used to describe wrongly so that nobody "corrects" the code away from the
 // reference.
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -10,6 +11,7 @@
 #include "netlab/framerelay/policer.hpp"
 
 using namespace netlab::framerelay;
+using Catch::Approx;
 using namespace netlab::framerelay::testing;
 
 namespace {
@@ -320,6 +322,65 @@ TEST_CASE("F6 the falling edge is evaluated after the next frame has left for th
     CHECK(sw->counters().frames_out == 5);
 }
 
+TEST_CASE("F7 the congestion status carries the evaluated buffer's band, not the latched flag",
+          "[framerelay][congestion][review]") {
+    // Every write of `Frame Relay.Network Congestion Status` in the reference's switch model
+    // passes a literal for the subqueue in hand: TRUE in each congested band of
+    // `frms_switch_subq_insert_status` (byte offsets 29289, 30964, 32267, 34431), TRUE on each
+    // branch of `frms_switch_subq_congestion_param_update` that stays above
+    // `Disable congestion status` (37716, 38764, 39642), TRUE when an ECN bit is set (40792,
+    // 41935), FALSE at registration (19872), FALSE under `Disable congestion status` (36751), and
+    // FALSE in the band under `Enable congestion status` (35638/35761). That last one is reached
+    // while `congestion_status[subq_num]` is still TRUE, so the statistic and the flag that drives
+    // FECN and BECN deliberately disagree. Finding F7.
+    //
+    // The same topology as F2 and F6: A --T1-- S --DS0-- B, buffer 10 000 bits, so the bands are
+    // 7000 (congested), 8000 (discard DE), 9000 (discard all) going up and 7000 / 6000 / 5000
+    // coming down. Ten 1000-bit frames 1 us apart fill it to 9000 (one on the wire, nine queued,
+    // finding F2), which sets the flag; the DS0 then drains one frame every 15.625 ms. A single
+    // extra frame is offered at 50 ms, by which time three have completed and the buffer holds
+    // 6000 bits - under `Enable congestion status`, over `Disable congestion status`, flag still
+    // set. The reference reports that arrival as UNCONGESTED and still puts FECN on it.
+    Net net;
+    AccessConfig ca;
+    ca.pvcs = {pvc(16, 1e9, 1e9, 0, 0, "A to B")};
+    ca.default_rate_bps = kRateT1;
+    AccessConfig cb;
+    cb.pvcs = {pvc(100, 0, 0, 0, 0, "B to A")};
+    cb.default_rate_bps = kRateDs0;
+    SwitchConfig cs;
+    cs.port_count = 2;
+    cs.port_rate_bps = {kRateT1, kRateDs0};
+    cs.buffer_capacity_bits = 10'000;
+    cs.table = {{0, 16, 1, 100}, {1, 100, 0, 16}};
+    const ObjId a =
+        net.add_access("a", ca, 1, {SendSpec{0.0, 10, 1e-6, 928, 0}, SendSpec{0.050, 1, 0.0, 928, 0}}).fr;
+    const ObjId b = net.add_access("b", cb, 1).fr;
+    const ObjId s = net.add_switch("s", cs);
+    REQUIRE(net.link(a, 0, s, 0, SimTime{}));
+    REQUIRE(net.link(s, 1, b, 0, SimTime{}));
+    // Stop after the 50 ms arrival and before the fourth completion at 62.503 ms.
+    REQUIRE(net.run(sec(0.055)));
+
+    const FrSwitch* sw = net.switch_process("s");
+    REQUIRE(sw != nullptr);
+    // The flag is still set: three completions have read 6000, 7000 and 8000 bits, all of them
+    // over `Disable congestion status`, so nothing has cleared it.
+    CHECK(sw->congested(1));
+    // And the frame offered at 50 ms was given FECN by that still-set flag, in the same arrival
+    // in which the statistic reported the band as uncongested. Two frames in all carry it: the
+    // tenth of the burst, which arrived just after the ninth had crossed 7000, and this one.
+    CHECK(sw->counters().fecn_set == 2);
+
+    const auto samples = net.network().global_stat(stat_name::kNetworkCongestionStatus);
+    REQUIRE(samples.size() == 3);
+    CHECK(samples[0].value == 0.0);  // registration
+    CHECK(samples[0].time == SimTime{});
+    CHECK(samples[1].value == 1.0);  // the burst crossing `Enable congestion status`
+    CHECK(samples[2].value == 0.0);  // the 50 ms arrival, in the band under it, flag still set
+    CHECK(samples[2].time == sec(0.050) + SimTime::from_seconds(1000.0 / kRateT1));
+}
+
 // ---- the discard ladder has no hysteresis ------------------------------------------------------
 
 TEST_CASE("the discard decision is taken from the buffer's occupancy and from nothing else",
@@ -455,8 +516,15 @@ TEST_CASE("Inbound Utilization is a percentage of the PVC's rate, over the frame
     // percentage and it is per frame - not a fraction, and not bits accumulated over however
     // long it has been since the last sample.
     //
-    // B's PVC is zero-CIR, so the rate it is measured against is its line rate; A's frames are
-    // 1000 bits and B's port is a T1, so each arrival is 100 * 1000 / 1544000 % of it.
+    // B's PVC is zero-CIR, so the rate it is measured against is its line rate; A's payloads are
+    // 928 bits, so its frames are 1000 bits on the wire and B's port is a T1.
+    //
+    // The quantity is the PAYLOAD's size, not the frame's: the reference's receive side calls
+    // `frms_frad_conn_thruput_stat_update` with the packet taken out of the `information` field
+    // (`frms_frad_conn_v2.pr.c:2376`) where its send side passes the frame (`:1390`). So each
+    // arrival is 100 * 928 / 1544000 % and the wave is 928/rate wide, not 1000. This test read
+    // 1000 in both places until finding F5 was fixed; the numbers below are recomputed, not
+    // extended.
     Net net;
     AccessConfig ca;
     ca.pvcs = {pvc(16, 0, 0, 0, 0, "A to B")};
@@ -475,11 +543,11 @@ TEST_CASE("Inbound Utilization is a percentage of the PVC's rate, over the frame
     REQUIRE(net.link(s, 1, b, 0, SimTime{}));
     REQUIRE(net.run(sec(1.0)));
 
-    const SimTime tx = SimTime::from_seconds(1000.0 / kRateT1);
+    const SimTime tx = SimTime::from_seconds(928.0 / kRateT1);
     const auto in_util = net.stat(b, stat_name::kPvcInboundUtilization, 0);
     REQUIRE(in_util.size() == 6);
     for (std::size_t k = 0; k + 1 < in_util.size(); k += 2) {
-        CHECK(in_util[k].value == 100.0 * 1000.0 / kRateT1);
+        CHECK(in_util[k].value == 100.0 * 928.0 / kRateT1);
         CHECK(in_util[k + 1].value == 0.0);
         // The wave ends when the last bit arrived and began one serialisation earlier.
         CHECK(in_util[k + 1].time == in_util[k].time + tx);
@@ -488,13 +556,26 @@ TEST_CASE("Inbound Utilization is a percentage of the PVC's rate, over the frame
     const auto tput_sec = net.stat(b, stat_name::kPvcThroughputBitsSec, 0);
     REQUIRE(tput_sec.size() == 6);
     for (std::size_t k = 0; k + 1 < tput_sec.size(); k += 2) {
-        CHECK(tput_sec[k].value == 1000.0);
+        CHECK(tput_sec[k].value == 928.0);
         CHECK(tput_sec[k + 1].value == 0.0);
         CHECK(tput_sec[k + 1].time == tput_sec[k].time + tx);
     }
-    CHECK(net.stat(b, stat_name::kPvcThroughputBits, 0).size() == 3);
+    const auto tput_bits = net.stat(b, stat_name::kPvcThroughputBits, 0);
+    REQUIRE(tput_bits.size() == 3);
+    for (const Sample& sm : tput_bits) CHECK(sm.value == 928.0);
     // A saw no inbound traffic at all, so its inbound series stayed empty.
     CHECK(net.stat(a, stat_name::kPvcInboundUtilization, 0).empty());
+
+    // F5: the send side is the other quantity, on the same run. A's Load and `Outbound
+    // Utilization` carry the 1000-bit FRAME, because `frms_send_frame_to_network` calls
+    // `frms_frad_conn_load_stat_update` with the frame (`frms_frad_conn_v2.pr.c:1390`, the size
+    // taken at `:1545`). The 72-bit gap between the two directions is the whole finding.
+    const auto load_bits = net.stat(a, stat_name::kPvcLoadBits, 0);
+    REQUIRE(load_bits.size() == 3);
+    for (const Sample& sm : load_bits) CHECK(sm.value == 1000.0);
+    const auto out_util = net.stat(a, stat_name::kPvcOutboundUtilization, 0);
+    REQUIRE(out_util.size() == 6);
+    for (std::size_t k = 0; k + 1 < out_util.size(); k += 2) CHECK(out_util[k].value == 100.0 * 1000.0 / kRateT1);
 }
 
 // ---- edges the rest of the suite does not reach ------------------------------------------------
@@ -622,4 +703,119 @@ TEST_CASE("a frame for a PVC index the module does not have is destroyed, not se
     CHECK(acc->counters(0).frames_offered == 0);
     CHECK(acc->counters(0).frames_sent == 0);
     CHECK(net.stat(a, stat_name::kPvcLoadPackets, 0).empty());
+}
+
+// ---- F9: the residual-error-rate denominator is per object, not per network --------------------
+
+TEST_CASE("F9 the switch's residual-error-rate denominator is its own arrivals",
+          "[framerelay][review]") {
+    // Finding F9 reads the reference right: `num_frames_sent` is incremented in exactly one place
+    // in the whole suite, `frms_send_frame_to_network` in the FRAD (`frms_frad_conn_v2.pr.c`, one
+    // `num_frames_sent++`), and `frms_switch_v2.pr.m` carries three `num_frames_destroyed` sites
+    // and ZERO `num_frames_sent` sites. The entry's observable does not follow from it, and this
+    // case is the measurement that says so.
+    //
+    // A --T1-- S1 --DS0-- S2 --T1-- B. S1's buffer is 10 000 bits and its outgoing port is a DS0,
+    // so it discards; S2's outgoing port is a T1 and drains faster than the DS0 fills it, so S2
+    // discards nothing while still seeing every frame that got through S1.
+    Net net;
+    AccessConfig ca;
+    ca.pvcs = {pvc(16, 1e9, 1e9, 0, 0, "A to B")};  // so much headroom that A's policer never acts
+    ca.default_rate_bps = kRateT1;
+    AccessConfig cb;
+    cb.pvcs = {pvc(200, 0, 0, 0, 0, "B to A")};
+    cb.default_rate_bps = kRateT1;
+    SwitchConfig c1;
+    c1.port_count = 2;
+    c1.port_rate_bps = {kRateT1, kRateDs0};
+    c1.buffer_capacity_bits = 10'000;
+    c1.table = {{0, 16, 1, 100}, {1, 100, 0, 16}};
+    SwitchConfig c2;
+    c2.port_count = 2;
+    c2.port_rate_bps = {kRateDs0, kRateT1};
+    c2.buffer_capacity_bits = 10'000;
+    c2.table = {{0, 100, 1, 200}, {1, 200, 0, 100}};
+    const ObjId a = net.add_access("a", ca, 1, {SendSpec{0.0, 40, 1e-6, 928, 0}}).fr;
+    const ObjId b = net.add_access("b", cb, 1).fr;
+    const ObjId s1 = net.add_switch("s1", c1);
+    const ObjId s2 = net.add_switch("s2", c2);
+    (void)a;
+    (void)b;
+    (void)s1;
+    (void)s2;
+    REQUIRE(net.link(a, 0, s1, 0, SimTime{}));
+    REQUIRE(net.link(s1, 1, s2, 0, SimTime{}));
+    REQUIRE(net.link(s2, 1, b, 0, SimTime{}));
+    REQUIRE(net.run(sec(5.0)));
+
+    const FrSwitch* sw1 = net.switch_process("s1");
+    const FrSwitch* sw2 = net.switch_process("s2");
+    const FrAccess* acc = net.access_process("a");
+    REQUIRE(sw1 != nullptr);
+    REQUIRE(sw2 != nullptr);
+    REQUIRE(acc != nullptr);
+
+    // The FRAD sent every frame it was given and destroyed none of them, so every sample in the
+    // global series was written by a switch.
+    CHECK(acc->counters(0).frames_sent == 40);
+    CHECK(acc->counters(0).frames_discarded == 0);
+    // Only the first switch discarded, and the second saw every frame that survived.
+    CHECK(sw1->counters().dropped_total() > 0);
+    CHECK(sw2->counters().dropped_total() == 0);
+    CHECK(sw2->counters().frames_in == sw1->counters().frames_out);
+
+    const auto rer = net.network().global_stat(stat_name::kResidualErrorRate);
+    // One sample per destroyed frame, all of them S1's.
+    REQUIRE(rer.size() == sw1->counters().dropped_total());
+    // And the value is S1's own destroyed over S1's own arrivals. Because every frame the FRAD
+    // sent reached S1, that denominator IS the reference's `num_frames_sent`, so the number
+    // agrees with the reference's here even though S2 counted the same frames into ITS
+    // denominator: the two accumulators never meet (deviation FR-D3). Nothing is "diluted by the
+    // hop count".
+    const double expect = static_cast<double>(sw1->counters().dropped_total()) /
+                          static_cast<double>(sw1->counters().frames_in);
+    CHECK(rer.back().value == Approx(expect));
+    CHECK(rer.back().value == Approx(static_cast<double>(sw1->counters().dropped_total()) / 40.0));
+}
+
+TEST_CASE("F9 a lossless multi-hop PVC writes no residual-error-rate sample at all",
+          "[framerelay][review]") {
+    // The other half of the refutation: the series is written only where a frame is destroyed -
+    // ours in `FrSwitch::drop`, the reference's at its three `num_frames_destroyed` sites. On a
+    // path with no loss NEITHER side writes anything, so the entry's "three-hop PVC with no loss"
+    // cannot produce the four-to-one denominator it describes. Same topology, a trickle instead
+    // of a burst.
+    Net net;
+    AccessConfig ca;
+    ca.pvcs = {pvc(16, 1e9, 1e9, 0, 0, "A to B")};
+    ca.default_rate_bps = kRateT1;
+    AccessConfig cb;
+    cb.pvcs = {pvc(200, 0, 0, 0, 0, "B to A")};
+    cb.default_rate_bps = kRateT1;
+    SwitchConfig c1;
+    c1.port_count = 2;
+    c1.port_rate_bps = {kRateT1, kRateT1};
+    c1.buffer_capacity_bits = 80'000;
+    c1.table = {{0, 16, 1, 100}, {1, 100, 0, 16}};
+    SwitchConfig c2 = c1;
+    c2.table = {{0, 100, 1, 200}, {1, 200, 0, 100}};
+    const ObjId a = net.add_access("a", ca, 1, {SendSpec{0.0, 20, 0.01, 928, 0}}).fr;
+    const ObjId b = net.add_access("b", cb, 1).fr;
+    const ObjId s1 = net.add_switch("s1", c1);
+    const ObjId s2 = net.add_switch("s2", c2);
+    REQUIRE(net.link(a, 0, s1, 0, SimTime{}));
+    REQUIRE(net.link(s1, 1, s2, 0, SimTime{}));
+    REQUIRE(net.link(s2, 1, b, 0, SimTime{}));
+    REQUIRE(net.run(sec(2.0)));
+
+    const FrSwitch* sw1 = net.switch_process("s1");
+    const FrSwitch* sw2 = net.switch_process("s2");
+    REQUIRE(sw1 != nullptr);
+    REQUIRE(sw2 != nullptr);
+    CHECK(sw1->counters().frames_out == 20);
+    CHECK(sw2->counters().frames_out == 20);
+    CHECK(sw1->counters().dropped_total() == 0);
+    CHECK(sw2->counters().dropped_total() == 0);
+    CHECK(net.access("b").hooks->rx.size() == 20);
+    CHECK(net.network().global_stat(stat_name::kResidualErrorRate).empty());
 }

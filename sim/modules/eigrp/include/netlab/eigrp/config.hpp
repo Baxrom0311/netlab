@@ -155,7 +155,13 @@ struct IfaceConfig {
     std::string send_filter;     // `Route Filters`.`Send Filter`
     std::string receive_filter;  // `Route Filters`.`Receive Filter`
     OffsetTable offsets;
-    std::vector<std::int32_t> ases;  // `AS(es)`: which ASes send updates on this interface
+    // `AS(es)`: which ASes send updates on this interface. The declared default is the single
+    // AS 1, which is the reference's own default - `eigrp.pr.m` carries the string "1" for this
+    // attribute - and matches the default `Process ID`. An EMPTY list means NO AS, not every AS:
+    // `eigrp_intf_as_is_supported` (`eigrp_support.ex.c:382-416`) decomposes the string on commas
+    // and falls through to false, and `eigrp.pr.c:1514-1516` skips the whole interface block when
+    // that is false and a row exists. Finding E4.
+    std::vector<std::int32_t> ases{kDefaultProcessId};
     // Interface metric inputs. A value of -1 means "Default", which sends the delay to the
     // table of spec 7.5 and the bandwidth to the interface's data rate.
     double user_delay = -1.0;        // units of 10 us

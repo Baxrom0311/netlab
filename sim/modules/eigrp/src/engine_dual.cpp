@@ -429,9 +429,18 @@ void AsEngine::update_process(std::vector<RouteTlv> tlvs, std::int32_t intf_inde
         }
         const DestId id = topo_.at(*di).id;
         if (!topo_.at(*di).active()) {
+            // The FIRST route whose next hop matches, not the last: the reference's scan carries
+            // `new_route == OPC_TRUE` in its own loop condition (`eigrp_as.pr.c:1028`) and so stops
+            // at the first match. It matters only when one destination holds two routes with the
+            // same successor address, which is reachable - two Replies from one neighbour are both
+            // stored, here and there, with no duplicate check - and then the two implementations
+            // update different records. Finding E7.
             std::optional<std::size_t> ri;
             for (std::size_t i = 0; i < topo_.at(*di).routes.size(); ++i) {
-                if (topo_.at(*di).routes[i].successor_addr == tlv.next_hop) ri = i;
+                if (topo_.at(*di).routes[i].successor_addr == tlv.next_hop) {
+                    ri = i;
+                    break;
+                }
             }
             bool changed = false;
             bool went_active = false;
@@ -536,9 +545,14 @@ void AsEngine::query_process(std::vector<RouteTlv> tlvs, std::int32_t intf_index
         bool changed = false;
         bool went_active = false;
         if (!topo_.at(*di).active()) {
+            // The first match again, as `eigrp_as.pr.c:573-592` has it - that one breaks out of
+            // the loop explicitly as well as guarding it. Finding E7.
             std::optional<std::size_t> ri;
             for (std::size_t i = 0; i < topo_.at(*di).routes.size(); ++i) {
-                if (topo_.at(*di).routes[i].successor_addr == tlv.next_hop) ri = i;
+                if (topo_.at(*di).routes[i].successor_addr == tlv.next_hop) {
+                    ri = i;
+                    break;
+                }
             }
             if (ri.has_value()) {
                 changed = route_from_tlv_update(*di, *ri, tlv, intf_index, &went_active);

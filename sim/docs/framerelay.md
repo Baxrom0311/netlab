@@ -33,7 +33,15 @@ Sections 8–10 are what is **not** implemented, ending with a numbered list of 
 spend its first stream interrupt entering its initial state and the frame that caused that
 interrupt would never be read out of the stream.
 
-`fr_access` stream layout: stream 0 is the higher layer; port *p* is stream *p* + 1.
+`fr_access` stream layout: **discovered, not assumed** (finding F1, fixed 2026-12-20). What arrived
+is decided by the packet's format -- an `fr_frame` came from the network, anything else came from
+the layer above -- which is what the reference decides it by, and the port an arriving frame
+belongs to is read from the topology at initialisation: every stream reaching the module is paired
+with the stream leaving it towards the same far-end module, a far end in another node is a network
+port and one in this node is the layer above, and ports are numbered by the ascending order of the
+input stream indices that reach them. The builder still wires stream 0 to the higher layer and port
+*p* to stream *p* + 1; a FRAD wired the way `fr4_station_adv` is wired, ports on 0..N-1 and the
+application on N, now works as well.
 `fr_switch` stream layout: port *p* is stream *p*.
 
 ## 2. The frame
@@ -120,6 +128,29 @@ leaves the boundary frame's bits in the interval they belong to and does not mov
 second time. Getting that wrong put the interval in progress one T in the *future* for the rest of
 the run; see deviation FR-D7 for the one place where the two paths still disagree with the
 reference, and `tests/test_review_fidelity.cpp` for the cases that pin it.
+
+**Where the frames wait** (finding F8, fixed 2026-12-20): in a queue per **PVC**, not per port.
+Each reference connection process owns its own `frames_to_be_transmitted_lptr`; the port carries
+only "am I transmitting" and the list of connections that found it busy, and a completion grants
+the port to the head of that list, one frame per grant. A PVC registers once per frame it could not
+send, so for ordinary traffic that produces the same order a single port queue would -- the two
+part company where the port stalls, because the thing that restarts it is a measurement timer that
+belongs to one PVC and sends that PVC's own frame, not the port's oldest. `tests/test_policing.cpp`
+measures a case where the orders differ.
+
+**When the test runs** (finding F4, fixed 2026-12-20): at **transmission start**, not when the
+higher layer hands the packet down. A frame from above is only enqueued for its port; the
+conformance test is run on the frame at the head when the line is free, which is where the
+reference runs it (`frms_frame_transmit_handler`, after `frms_higher_layer_frame_enqueue` has done
+nothing but enqueue). Three things follow, and all three are asserted in
+`tests/test_policing.cpp`. A frame that arrives while the port is busy is charged to whichever
+interval is current when the line is given to it, which for a burst on a slow line is a later one
+than it arrived in. A frame that is going to be discarded still occupies queue space and still
+delays the frames behind it. And the discard itself ends the reference's handler, leaving the port
+free and the queue stalled, so a backlog moves again only on the next thing that calls the handler:
+another frame from above, a transmission completing, or the measurement interval's own timer. The
+frame on the line is held in `in_flight_`, out of every queue, in the same way the switch holds
+its own.
 
 Parameter classification (`classify()`), matching fact F4:
 
@@ -302,9 +333,9 @@ Per-PVC, local, dimensioned by PVC index (17):
 | `Frame Relay PVC.Delay (sec)` | per received frame |
 | `Frame Relay PVC.Delay Variance` | per received frame (Welford) |
 | `Frame Relay PVC.Load (bits)`, `.Load (bits/sec)`, `.Load (packets)`, `.Load (packets/sec)` | on handing a frame **to** the network |
-| `Frame Relay PVC.Throughput (bits)`, `.Throughput (bits/sec)`, `.Throughput (packets)`, `.Throughput (packets/sec)` | on receiving a frame **from** the network |
+| `Frame Relay PVC.Throughput (bits)`, `.Throughput (bits/sec)`, `.Throughput (packets)`, `.Throughput (packets/sec)` | on receiving a frame **from** the network; the bit forms carry the **decapsulated packet**, not the frame (F5) |
 | `Frame Relay PVC.Outbound Utilization` | paired with Load; `100 * bits / CIR` (line rate if zero-CIR) |
-| `Frame Relay PVC.Inbound Utilization` | paired with Throughput; same formula |
+| `Frame Relay PVC.Inbound Utilization` | paired with Throughput; same formula, over the decapsulated packet's bits (F5) |
 | `Frame Relay PVC.BECN Status`, `.FECN Status`, `.DE Status` | 0/1 per received frame |
 | `Frame Relay PVC.Residual Error Rate` | this PVC's dropped/tested, once per frame the policer tested (fact F15); empty for a zero-CIR PVC |
 | `Frame Relay PVC.Bit Usage Counter` | the value the closing interval reached |
@@ -325,10 +356,21 @@ the instant its first bit arrived and a zero now. The **global** rate forms are 
 spikes instead — a value and a zero at the same instant — which is also what the reference does
 with them, deliberately, so that a sample never lands in a closed collection bucket.
 
-`Outbound Utilization` and `Inbound Utilization` carry `100 * frame bits / drate`, a
-**percentage**, where `drate` is the PVC's CIR when it is policed and the port's line rate when it
-is zero-CIR. `tests/test_policing.cpp` and `tests/test_review_fidelity.cpp` assert both shapes and
-the percentage directly.
+`Outbound Utilization` and `Inbound Utilization` carry `100 * bits / drate`, a **percentage**,
+where `drate` is the PVC's CIR when it is policed and the port's line rate when it is zero-CIR.
+`tests/test_policing.cpp` and `tests/test_review_fidelity.cpp` assert both shapes and the
+percentage directly.
+
+**The two directions do not measure the same bits** (finding F5, fixed 2026-12-20). Outbound - Load
+and `Outbound Utilization` - is the FRAME: `frms_send_frame_to_network` calls
+`frms_frad_conn_load_stat_update` with it (`frms_frad_conn_v2.pr.c:1390`, size taken at `:1545`).
+Inbound - Throughput and `Inbound Utilization` - is the PACKET taken out of the `information`
+field: the receive path calls `frms_frad_conn_thruput_stat_update` with `appl_pkptr` (`:2376`,
+size at `:1588`). The 72 bits of frame overhead are therefore in one direction and not the other,
+in the global `Frame Relay.Throughput` series as well as the per-PVC one, and the receive-side
+square wave is the payload's serialisation time rather than the frame's (`:1692`). The only
+receive-side call that passes the frame is the background-utilization tracer at `:2259`, which
+has put the tracer back into the `information` field first.
 
 **Because the reference has no drop, tag or notification counts, the counts the tests assert are
 module counters, not statistics**: `PolicerCounters`, `AccessPvcCounters` and `SwitchCounters`,
@@ -362,12 +404,12 @@ Every figure here came out of a run of this branch's tests; nothing is estimated
 | Zero-CIR PVC with traffic shaping configured | 20 offered, 20 sent, all DE, none queued for ever | `tests/test_review_fidelity.cpp` |
 | PVC delay with the source 4 ms above its FRAD | 4 ms + two 1000-bit T1 serialisations, exact to the picosecond | `tests/test_review_fidelity.cpp` |
 | `Outbound Utilization` of a 1000-bit frame on a 64 kbit/s CIR | 1.5625 %, as a wave 647 668 ps wide | `tests/test_policing.cpp` |
-| `Inbound Utilization` of a 1000-bit frame arriving on a T1 | 100 * 1000 / 1 544 000 %, on the span the frame occupied | `tests/test_review_fidelity.cpp` |
+| `Inbound Utilization` of a 928-bit packet in a 1000-bit frame arriving on a T1 | 100 * 928 / 1 544 000 % = 0.060104 %, on the span the payload occupied; the same frame's `Outbound Utilization` at its sender is 100 * 1000 / 1 544 000 % = 0.064767 % (F5) | `tests/test_review_fidelity.cpp` |
 | IP over FR delay | two T1 serialisations of 4232 bits + two 1 ms propagations, exact to the picosecond | as above |
 | Policing of IP traffic, CIR 64 kbit/s, Bc 8464, Be 0, six 4232-bit datagrams in one interval | 2 conforming, 4 discarded; 2 delivered to the far IP layer | as above |
 | Determinism | bit-identical digest of every statistic sample, scalar, global series and log line for (partitions, threads) ∈ {1,2,4} × {1,4}, on a 4-FRAD / 3-switch network with a DS0 bottleneck, a policed PVC above CIR, a zero-CIR PVC and a shaped PVC | `tests/test_determinism.cpp` |
 | Determinism with the kernel's run-ahead open | the same, over (partitions, threads) ∈ {1,2,4,8} × {1,2,4,8} and `max_run_ahead` ∈ {0, one link delay, unbounded}, on a 14-node / 8-PVC / two-bottleneck network, with the build order of the two halves reversed and with each half run alone; 1040 windows pinned vs 418 with the cap lifted, so the regimes really differ | `tests/test_review_determinism.cpp` |
-| Module test suite | 92 cases, 117 404 assertions, all passing - the builder's, plus both reviews' own suites, measured on the merged tree | `netlab_framerelay_tests` |
+| Module test suite | 97 cases, 118 053 assertions, all passing - the builder's, plus both reviews' own suites, measured on this branch, Debug + ASan/UBSan | `netlab_framerelay_tests` |
 
 ### 7.1 Cost
 
@@ -543,6 +585,13 @@ The module adds no `op_*` or `OPC_*` name of its own: every one it uses is alrea
   only `FrSwitch::write_rer` used that form; `FrAccess::write_global_rer` divided by
   `sent + destroyed`, so the two writers of this one statistic disagreed with each other and this
   paragraph was true of one of them.
+  **The switch's own `rer_sent_` is not an extra count on top of this** (finding F9, rejected
+  2026-12-20). The reference's switch increments only `num_frames_destroyed` and relies on the
+  FRAD to fill in the shared `num_frames_sent`; ours has no shared pair, so each switch counts
+  its own arrivals and divides by them. Measured: on a two-switch chain where only the first
+  discards, the value written is destroyed over the frames the FRAD sent -- the reference's own
+  number -- and on a lossless chain neither side writes a sample at all. Taking the increment
+  away would silence the switch's series, because `write_rer` returns on a zero denominator.
 * **FR-D4 — no segmentation.** A payload that will not fit in `Maximum Frame Size` is refused and
   counted (`frames_oversize`), not fragmented. **The reference does fragment** — it holds a
   segmentation buffer per connection, cuts an oversize packet into maximum-payload pieces and
@@ -554,9 +603,15 @@ The module adds no `op_*` or `OPC_*` name of its own: every one it uses is alrea
   there. `Maximum Frame Size` now defaults to the reference's own 4032 octets, so the limit is
   32 184 payload bits before anything is refused. Open item 11.
 * **FR-D5 — `Frame Relay.Network Congestion Status` is written only on change.** The reference
-  writes it per arriving frame. Writing it on change keeps the series meaningful at high load and
-  is what `tests/test_congestion.cpp` asserts; a validation comparison against the reference's
-  sample stream for this one statistic will differ in sample count, not in value.
+  writes it on every evaluation — per arriving frame in `frms_switch_subq_insert_status`, again in
+  `frms_switch_subq_congestion_param_update`, and again when an ECN bit is set. Writing it on
+  change keeps the series meaningful at high load and is what `tests/test_congestion.cpp` asserts;
+  a validation comparison against the reference's sample stream for this one statistic differs in
+  sample count, not in value. **The "not in value" half was false until 2026-12-20** (finding F7):
+  the value written was the OR of this switch's latched per-port flags, where every one of the
+  reference's twelve write sites passes the occupancy band of the ONE buffer just evaluated — and
+  the site under `Enable congestion status` passes FALSE while the flag that drives FECN and BECN
+  stays TRUE, so the statistic and the flag disagree there on purpose. The value is now that band.
 * **FR-D6 — there is no destination-to-DLCI resolution.** See open item 2.
 * **FR-D7 — a frame offered at exactly a Tc boundary lands in the interval that is opening, not
   the one that is closing.** The reference runs either a Tc timer *or* the lazy
@@ -597,7 +652,9 @@ The module adds no `op_*` or `OPC_*` name of its own: every one it uses is alrea
   true is the rest: ours treats 0 as "no bound", which is what the builder's defaults produce, where
   the reference's `0 < 0` refuses every frame — so a *shaping* PVC configured with queue size 0 is
   the only case that still differs. This also settles the open half of open item 14 in our favour:
-  the reference has no FRAD-side transmit buffer bound, so our unbounded port subqueue is faithful.
+  the reference has no FRAD-side transmit buffer bound, so our unbounded transmit queue is
+  faithful. (Since finding F8 that queue is per PVC and is a plain deque, not a port subqueue --
+  which is what the reference's `frames_to_be_transmitted_lptr` is as well.)
 
 ## 9. What is not implemented
 
@@ -679,15 +736,20 @@ Plainly, so that nobody has to discover it from a failing run:
     resolves `(port, DLCI)` through an ordered `std::map`. It is a quarter of the per-frame cost at
     the module's ceiling of 1024 PVCs and immeasurable below a hundred, so it is recorded rather
     than fixed; an `fr_access` that is ever given hundreds of PVCs wants the same ordered map.
-13. **`Frame Relay.Network Congestion Status` is per switch, not per network.** Each `fr_switch`
-    writes its own 0/1 series into the shared global statistic, so the merged series interleaves
-    one step function per switch and a reader cannot tell "some switch is congested" from "this
-    switch is congested". Making it genuinely network-wide needs the same deterministic
-    cross-partition accumulator as open item 4.
-14. **The FRAD's port subqueues are unbounded, and so is its shaping queue by default.**
-    `Builder::attach_access` sets no `bit_capacity` on an `fr_access` module's subqueues, while
-    `attach_switch` sets the switch's, so a FRAD whose higher layer offers more than the port rate
-    grows its transmit queue without bound and reports no overflow. Separately,
+13. **`Frame Relay.Network Congestion Status` is per switch, not per network** — and, since
+    finding F7 was fixed on 2026-12-20, per evaluated buffer within a switch, which is what the
+    reference writes. Each `fr_switch` writes into the shared global statistic the band of the one
+    output buffer it has just looked at, so the merged series interleaves the bands of every
+    buffer of every switch and a reader cannot tell "some buffer is congested" from "this buffer
+    is congested". That is the reference's own series and not a gap; what remains a gap is that no
+    reader can recover the per-switch or network-wide answer from it. Doing that needs the same
+    deterministic cross-partition accumulator as open item 4.
+14. **The FRAD's transmit queues are unbounded, and so is its shaping queue by default.**
+    `Builder::attach_access` sets no `bit_capacity` on an `fr_access` module, and since finding F8
+    the frames waiting for a port sit in a per-PVC deque rather than a subqueue at all, so a FRAD
+    whose higher layer offers more than the port rate grows that queue without bound and reports no
+    overflow. The reference is the same in this respect (FR-D9), so what is open here is the
+    reporting, not the bound. Separately,
     `VC Queue Size` 0 is read as "no limit" (`handle_higher_layer` only enforces the bound when it
     is `> 0`), which is this module's reading of the value and not a fact taken from the reference.
     The reference's own buffer-capacity and discard-threshold attributes are on the SWITCH side
@@ -855,11 +917,12 @@ when they are free to diverge. Treating that 0 as proof of lockstep would be wro
    `frames_sent + frames_discarded + frames_oversize + frames_queue_full + frames_bad_dlci ==
    frames_offered` holds.
 
-**Two smaller things recorded and not changed.** `fr_switch::write_rer` computes
+**Two smaller things recorded, one of them since overtaken.** `fr_switch::write_rer` computes
 `1 - ((sent - destroyed) / sent)` where `destroyed / sent` is the same quantity with less
-rounding; and `fr_access::send_to_network` increments `frames_sent` before the subqueue insert, so
-a refused insert (impossible today, because the FRAD's subqueues are unbounded — open item 14)
-would count a frame that never left.
+rounding. The second was that `fr_access::send_to_network` incremented `frames_sent` before the
+subqueue insert, so a refused insert would count a frame that never left; finding F4's fix
+separated the two, and the insert now happens in `offer_to_network` before anything is counted,
+with a refusal counted only as destroyed.
 
 **Two reference facts checked read-only, for the review's own lens.** First, **no Frame Relay
 process model in the reference sets an interrupt priority** (a search of its Frame Relay models

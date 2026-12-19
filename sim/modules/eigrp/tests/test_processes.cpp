@@ -326,12 +326,14 @@ TEST_CASE("an interface takes its configuration row by name, not by position",
     IfaceConfig r1;
     r1.name = "IF1";
     r1.runs_eigrp = true;
+    r1.ases = {100};  // `AS(es)` names the AS; its default is 1, not "every AS" (E4)
     r1.hello_interval = 1.0;
     r1.hold_time = 4.0;
     r1.user_delay = 77.0;
     IfaceConfig r0;
     r0.name = "IF0";
     r0.runs_eigrp = true;
+    r0.ases = {100};
     r0.hello_interval = 3.0;
     r0.hold_time = 9.0;
     r0.user_delay = 11.0;
@@ -377,6 +379,7 @@ TEST_CASE("a Hold Time of 0 is three hello periods, so the adjacency survives",
     IfaceConfig row;
     row.name = "IF0";
     row.runs_eigrp = true;
+    row.ases = {100};
     row.hold_time = 0.0;  // NOT kHoldTimeThreeHelloTimes: the other encoding of the same symbol
     cfg.interfaces.push_back(row);
     topo.add("A", {nif("10.0.0.1")}, 100, cfg);
@@ -426,6 +429,7 @@ TEST_CASE("the configuration log entries of 16.2 and 18.2 are written", "[eigrp]
     IfaceConfig row;
     row.name = "IF0";
     row.runs_eigrp = true;
+    row.ases = {100};
     row.hello_interval = 20.0;
     row.hold_time = 15.0;
     cfg.interfaces.push_back(row);
@@ -535,6 +539,7 @@ TEST_CASE("16.2 the per-AS interface tables round-trip through the attribute tre
     IfaceConfig row;
     row.name = "IF0";
     row.runs_eigrp = true;
+    row.ases = {100};
     row.hello_interval_rows = {{100, 5.0}, {200, 20.0}};
     row.hold_time_rows = {{100, 15.0}};
     row.split_horizon_rows = {{100, true}, {200, false}};
@@ -599,9 +604,13 @@ TEST_CASE("the eigrp model publishes its attribute interface, and eigrp_as publi
     CHECK(attr_s(*find_attr(root, attr::router_id)) == "Auto Assigned");
     CHECK(attr_s(*find_attr(root, attr::start_time)) == "constant (5)");
     CHECK(attr_i(*find_attr(root, attr::autonomous_system)) == kAsIdSameAsProcessId);
-    CHECK(attr_d(*find_attr(root, attr::k1)) == 1);
-    CHECK(attr_d(*find_attr(root, attr::k2)) == 0);
-    CHECK(attr_d(*find_attr(root, attr::k5)) == 0);
+    // K1..K5 are declared INTEGER, not double: the reference holds them in `int` fields
+    // (`include/eigrp.h:604`..`:616`) and `eigrp.pr.m` carries K1's default as the integer 1
+    // where the same model's double-valued `Hello Interval` carries the string "5.0". These
+    // three assertions read `attr_d` until finding E2 was fixed.
+    CHECK(attr_i(*find_attr(root, attr::k1)) == 1);
+    CHECK(attr_i(*find_attr(root, attr::k2)) == 0);
+    CHECK(attr_i(*find_attr(root, attr::k5)) == 0);
     // The simulation attributes of 16.3, and the one default that changes every statistic.
     CHECK(attr_d(*find_attr(root, sim_attr::stop_time)) == kDefaultStopTime);
     CHECK(attr_i(*find_attr(root, sim_attr::sim_efficiency)) == 1);
@@ -643,4 +652,54 @@ TEST_CASE("a module built from the eigrp model is seeded with the declared defau
     CHECK(seeded.deviations.sort_after_update);
     CHECK_FALSE(seeded.deviations.reliable_transport);
     CHECK(seeded.deviations.active_time == Deviations{}.active_time);
+}
+
+TEST_CASE("E4 an interface whose AS(es) names no AS is invisible to EIGRP", "[eigrp][config]") {
+    // `eigrp_intf_as_is_supported` (eigrp_support.ex.c:382-416) splits `AS(es)` on commas and
+    // answers true only if this AS id literally appears, falling through to false - the empty
+    // string included. The gate at eigrp.pr.c:1514-1516 is
+    // `intf_attr_objid == OPC_OBJID_INVALID || eigrp_intf_as_is_supported (...)`, so an interface
+    // with no row runs this AS with default settings and one whose row does not name this AS is
+    // skipped whole: no interface read, no multicast registration, no `eigrp_intf_init`, so no
+    // connected destination and no Hello. An empty list used to mean "every AS" here. Finding E4.
+    //
+    // A has two interfaces: IF0 towards B with an empty `AS(es)`, IF1 towards C naming AS 100.
+    // So C learns A's networks and B hears nothing at all.
+    Topology topo;
+    NetIface to_b = nif("10.0.0.1");
+    to_b.no_as = true;
+    NetIface to_c = nif("10.0.1.1");
+    to_c.ases = {100};
+    topo.add("A", {to_b, to_c}, 100, no_sim_efficiency());
+    topo.add("B", {nif("10.0.0.2")}, 100, no_sim_efficiency());
+    topo.add("C", {nif("10.0.1.2")}, 100, no_sim_efficiency());
+    topo.connect("A", 0, "B", 0, SimTime::from_ms(1));
+    topo.connect("A", 1, "C", 0, SimTime::from_ms(1));
+    REQUIRE(topo.run(sec(60)).has_value());
+
+    AsEngine* a = topo.engine("A");
+    AsEngine* b = topo.engine("B");
+    AsEngine* c = topo.engine("C");
+    REQUIRE(a != nullptr);
+    REQUIRE(b != nullptr);
+    REQUIRE(c != nullptr);
+
+    // The excluded interface runs no EIGRP and has no neighbour; the one that names the AS does.
+    CHECK_FALSE(a->interfaces().at(0).eigrp_used);
+    CHECK(a->interfaces().at(1).eigrp_used);
+    CHECK(a->interfaces().at(0).neighbours.empty());
+    CHECK(a->interfaces().at(1).neighbours.size() == 1);
+    // And no connected destination for 10.0.0.0/24 was ever created, so the prefix is not in A's
+    // own topology table either - the whole interface block was skipped, not just the Hello.
+    CHECK_FALSE(a->topology().find(Ipv4Prefix::parse("10.0.0.0/24").value(), DestType::Explicit).has_value());
+    CHECK(a->topology().find(Ipv4Prefix::parse("10.0.1.0/24").value(), DestType::Explicit).has_value());
+
+    // B saw nothing: no Hello arrived, so it has no neighbour and never learnt 10.0.1.0/24.
+    CHECK(b->interfaces().at(0).neighbours.empty());
+    CHECK_FALSE(b->topology().find(Ipv4Prefix::parse("10.0.1.0/24").value(), DestType::Explicit).has_value());
+    // C saw the other side of the same router.
+    CHECK(c->interfaces().at(0).neighbours.size() == 1);
+    CHECK(c->topology().find(Ipv4Prefix::parse("10.0.1.0/24").value(), DestType::Explicit).has_value());
+    // And C never learnt 10.0.0.0/24, because A never had it to advertise.
+    CHECK_FALSE(c->topology().find(Ipv4Prefix::parse("10.0.0.0/24").value(), DestType::Explicit).has_value());
 }
