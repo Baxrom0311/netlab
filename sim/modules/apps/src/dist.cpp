@@ -95,35 +95,49 @@ double traffic_scaling_factor() {
     return 1.0;
 }
 
-KpResult<double> DistAttr::positive() const {
+// The retry loop of `oms_dist_try_positive_outcome_max_count_times` and
+// `oms_dist_try_nonnegative_outcome_max_count_times` (oms_dist_support.ex.c:723-752 and
+// :754-783), adapted to our kernel. Behaviour taken from the reference, including its
+// off-by-one; the wording of the messages is our own.
+//
+// Two properties of that loop are deliberate here, and both were finding N4:
+//
+//  * On exhaustion the reference writes a Results-category simulation-log entry under the
+//    category "Distributions" and calls `op_sim_end` (:1281-1333). It does NOT carry on. Until
+//    2026-12-20 this emitted `op_sim_error(Warning)` and returned the last, still-invalid
+//    outcome, which then flowed on into a packet size or a schedule time -- a negative one.
+//  * The `num_tries == max_count` test sits AFTER the do/while, so an outcome that is valid but
+//    was drawn on the max_count-th try ends the run all the same. That is a reference defect and
+//    it is reproduced, not corrected: it is what the reference does, and a model that depends on
+//    the 1024th draw is exactly the case this register exists to pin down.
+//
+// The loop draws the same number of outcomes as the reference's for every input: both stop at the
+// first valid one, both stop at max_count. Only the terminal action differs.
+KpResult<double> DistAttr::try_outcome(bool allow_zero) const {
     if (!dist_) return kp_fail(KpError::NotFound);
     const int limit = dist_loop_limit();
     double v = 0;
-    for (int i = 0; i < limit; ++i) {
+    int tries = 0;
+    do {
+        ++tries;
         auto o = outcome();
         if (!o) return kp_fail(o.error());
         v = *o;
-        if (v > 0) return v;
+    } while ((allow_zero ? v < 0 : v <= 0) && tries < limit);
+    if (tries == limit) {
+        (void)kp::op_sim_end(
+            std::string("distribution outcome loop limit (") + std::to_string(limit) +
+                ") reached drawing a " + (allow_zero ? "non-negative" : "positive") + " outcome",
+            "distribution: " + text_,
+            "either the distribution cannot produce such an outcome, or the simulation attribute "
+            "\"Distribution Outcome Loop Limit\" is too low");
     }
-    (void)kp::op_sim_error(process::SimErrorKind::Warning,
-                           "distribution outcome loop limit reached for a positive outcome", text_);
     return v;
 }
 
-KpResult<double> DistAttr::nonnegative() const {
-    if (!dist_) return kp_fail(KpError::NotFound);
-    const int limit = dist_loop_limit();
-    double v = 0;
-    for (int i = 0; i < limit; ++i) {
-        auto o = outcome();
-        if (!o) return kp_fail(o.error());
-        v = *o;
-        if (v >= 0) return v;
-    }
-    (void)kp::op_sim_error(process::SimErrorKind::Warning,
-                           "distribution outcome loop limit reached for a non-negative outcome", text_);
-    return v;
-}
+KpResult<double> DistAttr::positive() const { return try_outcome(false); }
+
+KpResult<double> DistAttr::nonnegative() const { return try_outcome(true); }
 
 double DistAttr::mean() const { return dist_ ? dist_->mean() * scale_ : 0.0; }
 

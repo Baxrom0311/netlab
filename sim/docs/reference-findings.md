@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 145
+    open findings: 144
 
 ## Settled by a reading, and NOT a finding
 
@@ -1722,21 +1722,6 @@ should not spend it again.
 - **Observable:** No practical difference in the variate, but a long run's stream position cannot
   be aligned with the reference's by counting draws. Our fixed count is the determinism property
   `rng.md` deliberately chose.
-
-### N4 — the positive-outcome loop kills the run in the reference and returns a bad value here
-
-- **Module:** rng
-- **Status:** open, unverified
-- **Reference:** `oms_dist_support.ex.c:735-750`, `:767-782`, `:44-45`, `:716-717`, `:1280-1333`
-- **Ours:** `sim/modules/apps/src/dist.cpp:98-126`
-- **What differs:** On exhaustion the reference writes a Results-category log entry and calls
-  `op_sim_end`; ours emits a warning and returns the last INVALID outcome, which then flows into a
-  schedule time or a packet size. The reference also has an off-by-one: a valid outcome drawn on
-  the 1024th try still terminates the run, because the `num_tries == max_count` test follows the
-  loop.
-- **Observable:** A distribution that almost never yields a positive value ends the reference run
-  at the first exhaustion; here it keeps running with a negative size or time. And a distribution
-  whose 1024th draw is the first positive one aborts there and succeeds here.
 
 ### N5 — traffic scaling multiplies the outcome here and the first argument in the reference
 

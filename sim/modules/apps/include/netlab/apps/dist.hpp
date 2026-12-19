@@ -44,8 +44,10 @@ public:
     // One outcome, scaled. Requires a process context (it draws from the process RNG stream).
     process::KpResult<double> outcome() const;
     // Redraws until the outcome is > 0 resp. >= 0, at most `loop_limit()` times (the simulation
-    // attribute `Distribution Outcome Loop Limit`, default 1024); then it gives up and returns
-    // the last outcome after writing a log entry.
+    // attribute `Distribution Outcome Loop Limit`, default 1024). On exhaustion the run is ended
+    // with `op_sim_end`, as the reference does; the last outcome is still returned to this one
+    // caller. The reference's off-by-one is reproduced: an outcome that is valid but was drawn on
+    // the limit-th try also ends the run (finding N4).
     process::KpResult<double> positive() const;
     process::KpResult<double> nonnegative() const;
 
@@ -53,6 +55,10 @@ public:
     double mean() const;
 
 private:
+    // The reference's retry loop: `allow_zero` selects the non-negative form (>= 0) over the
+    // positive one (> 0). See the definition for what it reproduces.
+    process::KpResult<double> try_outcome(bool allow_zero) const;
+
     std::optional<rng::Distribution> dist_;
     std::string text_;
     double scale_ = 1.0;
