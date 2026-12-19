@@ -378,7 +378,7 @@ Every figure here came out of a run of this branch's tests; nothing is estimated
 | Policing of IP traffic, CIR 64 kbit/s, Bc 8464, Be 0, six 4232-bit datagrams in one interval | 2 conforming, 4 discarded; 2 delivered to the far IP layer | as above |
 | Determinism | bit-identical digest of every statistic sample, scalar, global series and log line for (partitions, threads) ∈ {1,2,4} × {1,4}, on a 4-FRAD / 3-switch network with a DS0 bottleneck, a policed PVC above CIR, a zero-CIR PVC and a shaped PVC | `tests/test_determinism.cpp` |
 | Determinism with the kernel's run-ahead open | the same, over (partitions, threads) ∈ {1,2,4,8} × {1,2,4,8} and `max_run_ahead` ∈ {0, one link delay, unbounded}, on a 14-node / 8-PVC / two-bottleneck network, with the build order of the two halves reversed and with each half run alone; 1040 windows pinned vs 418 with the cap lifted, so the regimes really differ | `tests/test_review_determinism.cpp` |
-| Module test suite | 95 cases, 118 026 assertions, all passing - the builder's, plus both reviews' own suites, measured on this branch, Debug + ASan/UBSan | `netlab_framerelay_tests` |
+| Module test suite | 97 cases, 118 053 assertions, all passing - the builder's, plus both reviews' own suites, measured on this branch, Debug + ASan/UBSan | `netlab_framerelay_tests` |
 
 ### 7.1 Cost
 
@@ -554,6 +554,13 @@ The module adds no `op_*` or `OPC_*` name of its own: every one it uses is alrea
   only `FrSwitch::write_rer` used that form; `FrAccess::write_global_rer` divided by
   `sent + destroyed`, so the two writers of this one statistic disagreed with each other and this
   paragraph was true of one of them.
+  **The switch's own `rer_sent_` is not an extra count on top of this** (finding F9, rejected
+  2026-12-20). The reference's switch increments only `num_frames_destroyed` and relies on the
+  FRAD to fill in the shared `num_frames_sent`; ours has no shared pair, so each switch counts
+  its own arrivals and divides by them. Measured: on a two-switch chain where only the first
+  discards, the value written is destroyed over the frames the FRAD sent -- the reference's own
+  number -- and on a lossless chain neither side writes a sample at all. Taking the increment
+  away would silence the switch's series, because `write_rer` returns on a zero denominator.
 * **FR-D4 — no segmentation.** A payload that will not fit in `Maximum Frame Size` is refused and
   counted (`frames_oversize`), not fragmented. **The reference does fragment** — it holds a
   segmentation buffer per connection, cuts an oversize packet into maximum-payload pieces and

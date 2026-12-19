@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 142
+    open findings: 141
 
 ## Settled by a reading, and NOT a finding
 
@@ -827,16 +827,49 @@ should not spend it again.
 ### F9 — our switch adds every arriving frame to the Residual Error Rate denominator; the reference's never does
 
 - **Module:** framerelay
-- **Status:** open, unverified
-- **Reference:** `frms_switch_v2.pr.m:18` (three `num_frames_destroyed` sites, no `num_frames_sent`); `frms_frad_conn_v2.pr.c:1466`
+- **Status:** **REJECTED 2026-12-20** -- the reference side is right, the observable is not. No
+  production change; two measurement cases shipped instead.
+- **Reference:** `frms_switch_v2.pr.m` (three `num_frames_destroyed` sites, no `num_frames_sent`);
+  `frms_frad_conn_v2.pr.c:1466`. Both re-checked on 2026-12-20 and both hold: `num_frames_sent`
+  occurs twice in the FRAD's C (one declaration-side use and the single `num_frames_sent++`) and
+  **zero** times in the switch model, which carries three `num_frames_destroyed++` sites.
+  `frms_stat_rer_value_obtain` (`frms_support_v2.ex.c:189`) divides by it with no zero guard.
 - **Ours:** `sim/modules/framerelay/src/fr_switch.cpp:324`
 - **What differs:** `num_frames_sent` is incremented in exactly one place in the whole suite,
   `frms_send_frame_to_network` in the FRAD. The switch only ever increments
   `num_frames_destroyed`. Ours does `rer_sent_ += 1` for every frame the switch receives.
-- **Observable:** On a three-hop PVC with no loss the reference records one sent per frame and
-  ours records four, so any drop ratio we report is diluted by the hop count. FR-D3 covers the
-  accumulator being per module but not this extra counting. Because `FrSwitch::write_rer` already
-  uses the reference's formula, fixing this alone makes the switch's series correct.
+- **Observable as recorded:** On a three-hop PVC with no loss the reference records one sent per
+  frame and ours records four, so any drop ratio we report is diluted by the hop count.
+- **Why that does not follow, measured 2026-12-20.** Two reasons, either of which is enough.
+  1. **Nothing is written on a lossless path.** `FrSwitch::write_rer` is called only from
+     `FrSwitch::drop`, and the reference writes the series only at its three
+     `num_frames_destroyed` sites. Measured on A --T1-- S1 --T1-- S2 --T1-- B carrying 20 frames
+     with no loss: **zero** samples in `Frame Relay.Residual Error Rate` on our side, and the
+     reference writes none either. The scenario the Observable describes produces no number at
+     all to be diluted.
+  2. **The accumulators are per object, so they never add up.** `rer_sent_`/`rer_destroyed_` are
+     members of each `FrSwitch` (and of each `FrAccess`), not one network-wide pair, so a frame
+     crossing four objects is counted once in each of four separate denominators and no single
+     quotient ever sees the hop count. Measured on A --T1-- S1 --DS0-- S2 --T1-- B with a
+     40-frame burst, where S1's 10 000-bit buffer discards and S2 drains faster than the DS0
+     fills it: the FRAD sent 40 and destroyed 0, S1 destroyed **29** and forwarded 11, S2
+     destroyed 0, the series carries exactly **29** samples and its last value is **29/40 =
+     0.725** -- which is destroyed over the frames the FRAD sent, i.e. the reference's own
+     quantity, not 29/80 or 29/160.
+- **What removing the increment would do:** silence the switch's series entirely. The reference's
+  switch writes RER because `num_frames_sent` is in a *shared* structure that the FRAD fills in;
+  take our switch's own count away and `write_rer`'s `rer_sent_ == 0` guard returns on every
+  drop, so a switch-side discard would stop being reported at all. The proposed fix is strictly
+  worse than what is here.
+- **The residual difference is FR-D3's, already declared.** Where two objects on one path both
+  destroy frames, the reference's single accumulator reports `(d1 + d2) / N` and ours reports
+  `d1 / N` and `d2 / (N - d1)` as separate samples in the same series. That is the per-object
+  accumulator FR-D3 records, not an extra count; closing it needs the deterministic
+  cross-partition accumulator of open item 4, not an edit to this line. This half follows from
+  the code on both sides and no scenario was run for it.
+- **Pinned by** `tests/test_review_fidelity.cpp` "F9 the switch's residual-error-rate denominator
+  is its own arrivals" and "F9 a lossless multi-hop PVC writes no residual-error-rate sample at
+  all" -- 27 assertions, so that the next reader does not re-derive this.
 
 ### F10 — FR-D9 stated the reference applies the shaping queue bound unconditionally; it does not
 

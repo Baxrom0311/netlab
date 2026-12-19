@@ -2,6 +2,7 @@
 // as it was first written and passes against the fixes beside it, or pins behaviour that the
 // module document used to describe wrongly so that nobody "corrects" the code away from the
 // reference.
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -10,6 +11,7 @@
 #include "netlab/framerelay/policer.hpp"
 
 using namespace netlab::framerelay;
+using Catch::Approx;
 using namespace netlab::framerelay::testing;
 
 namespace {
@@ -701,4 +703,119 @@ TEST_CASE("a frame for a PVC index the module does not have is destroyed, not se
     CHECK(acc->counters(0).frames_offered == 0);
     CHECK(acc->counters(0).frames_sent == 0);
     CHECK(net.stat(a, stat_name::kPvcLoadPackets, 0).empty());
+}
+
+// ---- F9: the residual-error-rate denominator is per object, not per network --------------------
+
+TEST_CASE("F9 the switch's residual-error-rate denominator is its own arrivals",
+          "[framerelay][review]") {
+    // Finding F9 reads the reference right: `num_frames_sent` is incremented in exactly one place
+    // in the whole suite, `frms_send_frame_to_network` in the FRAD (`frms_frad_conn_v2.pr.c`, one
+    // `num_frames_sent++`), and `frms_switch_v2.pr.m` carries three `num_frames_destroyed` sites
+    // and ZERO `num_frames_sent` sites. The entry's observable does not follow from it, and this
+    // case is the measurement that says so.
+    //
+    // A --T1-- S1 --DS0-- S2 --T1-- B. S1's buffer is 10 000 bits and its outgoing port is a DS0,
+    // so it discards; S2's outgoing port is a T1 and drains faster than the DS0 fills it, so S2
+    // discards nothing while still seeing every frame that got through S1.
+    Net net;
+    AccessConfig ca;
+    ca.pvcs = {pvc(16, 1e9, 1e9, 0, 0, "A to B")};  // so much headroom that A's policer never acts
+    ca.default_rate_bps = kRateT1;
+    AccessConfig cb;
+    cb.pvcs = {pvc(200, 0, 0, 0, 0, "B to A")};
+    cb.default_rate_bps = kRateT1;
+    SwitchConfig c1;
+    c1.port_count = 2;
+    c1.port_rate_bps = {kRateT1, kRateDs0};
+    c1.buffer_capacity_bits = 10'000;
+    c1.table = {{0, 16, 1, 100}, {1, 100, 0, 16}};
+    SwitchConfig c2;
+    c2.port_count = 2;
+    c2.port_rate_bps = {kRateDs0, kRateT1};
+    c2.buffer_capacity_bits = 10'000;
+    c2.table = {{0, 100, 1, 200}, {1, 200, 0, 100}};
+    const ObjId a = net.add_access("a", ca, 1, {SendSpec{0.0, 40, 1e-6, 928, 0}}).fr;
+    const ObjId b = net.add_access("b", cb, 1).fr;
+    const ObjId s1 = net.add_switch("s1", c1);
+    const ObjId s2 = net.add_switch("s2", c2);
+    (void)a;
+    (void)b;
+    (void)s1;
+    (void)s2;
+    REQUIRE(net.link(a, 0, s1, 0, SimTime{}));
+    REQUIRE(net.link(s1, 1, s2, 0, SimTime{}));
+    REQUIRE(net.link(s2, 1, b, 0, SimTime{}));
+    REQUIRE(net.run(sec(5.0)));
+
+    const FrSwitch* sw1 = net.switch_process("s1");
+    const FrSwitch* sw2 = net.switch_process("s2");
+    const FrAccess* acc = net.access_process("a");
+    REQUIRE(sw1 != nullptr);
+    REQUIRE(sw2 != nullptr);
+    REQUIRE(acc != nullptr);
+
+    // The FRAD sent every frame it was given and destroyed none of them, so every sample in the
+    // global series was written by a switch.
+    CHECK(acc->counters(0).frames_sent == 40);
+    CHECK(acc->counters(0).frames_discarded == 0);
+    // Only the first switch discarded, and the second saw every frame that survived.
+    CHECK(sw1->counters().dropped_total() > 0);
+    CHECK(sw2->counters().dropped_total() == 0);
+    CHECK(sw2->counters().frames_in == sw1->counters().frames_out);
+
+    const auto rer = net.network().global_stat(stat_name::kResidualErrorRate);
+    // One sample per destroyed frame, all of them S1's.
+    REQUIRE(rer.size() == sw1->counters().dropped_total());
+    // And the value is S1's own destroyed over S1's own arrivals. Because every frame the FRAD
+    // sent reached S1, that denominator IS the reference's `num_frames_sent`, so the number
+    // agrees with the reference's here even though S2 counted the same frames into ITS
+    // denominator: the two accumulators never meet (deviation FR-D3). Nothing is "diluted by the
+    // hop count".
+    const double expect = static_cast<double>(sw1->counters().dropped_total()) /
+                          static_cast<double>(sw1->counters().frames_in);
+    CHECK(rer.back().value == Approx(expect));
+    CHECK(rer.back().value == Approx(static_cast<double>(sw1->counters().dropped_total()) / 40.0));
+}
+
+TEST_CASE("F9 a lossless multi-hop PVC writes no residual-error-rate sample at all",
+          "[framerelay][review]") {
+    // The other half of the refutation: the series is written only where a frame is destroyed -
+    // ours in `FrSwitch::drop`, the reference's at its three `num_frames_destroyed` sites. On a
+    // path with no loss NEITHER side writes anything, so the entry's "three-hop PVC with no loss"
+    // cannot produce the four-to-one denominator it describes. Same topology, a trickle instead
+    // of a burst.
+    Net net;
+    AccessConfig ca;
+    ca.pvcs = {pvc(16, 1e9, 1e9, 0, 0, "A to B")};
+    ca.default_rate_bps = kRateT1;
+    AccessConfig cb;
+    cb.pvcs = {pvc(200, 0, 0, 0, 0, "B to A")};
+    cb.default_rate_bps = kRateT1;
+    SwitchConfig c1;
+    c1.port_count = 2;
+    c1.port_rate_bps = {kRateT1, kRateT1};
+    c1.buffer_capacity_bits = 80'000;
+    c1.table = {{0, 16, 1, 100}, {1, 100, 0, 16}};
+    SwitchConfig c2 = c1;
+    c2.table = {{0, 100, 1, 200}, {1, 200, 0, 100}};
+    const ObjId a = net.add_access("a", ca, 1, {SendSpec{0.0, 20, 0.01, 928, 0}}).fr;
+    const ObjId b = net.add_access("b", cb, 1).fr;
+    const ObjId s1 = net.add_switch("s1", c1);
+    const ObjId s2 = net.add_switch("s2", c2);
+    REQUIRE(net.link(a, 0, s1, 0, SimTime{}));
+    REQUIRE(net.link(s1, 1, s2, 0, SimTime{}));
+    REQUIRE(net.link(s2, 1, b, 0, SimTime{}));
+    REQUIRE(net.run(sec(2.0)));
+
+    const FrSwitch* sw1 = net.switch_process("s1");
+    const FrSwitch* sw2 = net.switch_process("s2");
+    REQUIRE(sw1 != nullptr);
+    REQUIRE(sw2 != nullptr);
+    CHECK(sw1->counters().frames_out == 20);
+    CHECK(sw2->counters().frames_out == 20);
+    CHECK(sw1->counters().dropped_total() == 0);
+    CHECK(sw2->counters().dropped_total() == 0);
+    CHECK(net.access("b").hooks->rx.size() == 20);
+    CHECK(net.network().global_stat(stat_name::kResidualErrorRate).empty());
 }
