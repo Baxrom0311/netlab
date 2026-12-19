@@ -190,13 +190,33 @@ TEST_CASE("Application Config, Profile Config and Task Config parse their attrib
     CHECK(eng->repetitions == "constant (0)");
     CHECK(sc.env().profile_names().size() == 5);
 
-    // tasks
+    // tasks. Rewritten with finding P2: the three-phase request/response table this used to pin
+    // was not the reference's. `task_config.pr.m` ships eight phases for `ssl_handshake` and
+    // eleven for `ssl_client_authenticate`, one-way (`No Response`), chained by
+    // `Previous Phase Ends`, sourced from the literal tier names.
     auto ssl = sc.env().task("ssl_handshake");
     REQUIRE(ssl);
-    REQUIRE(ssl->phases.size() == 3);
-    CHECK(ssl->phases[0].name == "client hello");
+    REQUIRE(ssl->phases.size() == 8);
+    CHECK(ssl->phases[0].name == "server_hello");
+    CHECK(ssl->phases[0].start_after == "Application Starts");
+    CHECK(ssl->phases[0].source == "server");
+    CHECK(ssl->phases[0].destination == "client");
+    CHECK(ssl->phases[0].src_dest.initialization_time == "constant (0)");
     CHECK(ssl->phases[0].src_dest.packet_size == "constant (4)");
-    CHECK(ssl->phases[0].end_when == PhaseEnd::FinalResponseArrivesAtSource);
+    // not overridden by the row: the attribute defaults survive the round trip
+    CHECK(ssl->phases[0].src_dest.interrequest_time == "exponential (1.0)");
+    CHECK(ssl->phases[0].src_dest.interpacket_time == "constant (0)");
+    CHECK(ssl->phases[0].dest_src.packets_per == "constant (0)");
+    CHECK(ssl->phases[0].pattern == ReqRespPattern::Concurrent);
+    CHECK(ssl->phases[0].end_when == PhaseEnd::FinalRequestArrivesAtDestination);
+    CHECK(ssl->phases[7].name == "finished");
+    CHECK(ssl->phases[7].start_after == "Previous Phase Ends");
+    auto sslauth = sc.env().task("ssl_client_authenticate");
+    REQUIRE(sslauth);
+    REQUIRE(sslauth->phases.size() == 11);
+    CHECK(sslauth->phases[2].name == "certificate_request");
+    CHECK(sslauth->phases[4].source == "client");
+    CHECK(sslauth->phases[4].destination == "server");
 
     // voice tables
     auto enc = sc.env().encoder("G.729 A (silence)");
@@ -209,6 +229,47 @@ TEST_CASE("Application Config, Profile Config and Task Config parse their attrib
     CHECK(sc.env().advantage_factor("Mobility across geographical area") == 10);
     CHECK(sc.env().advantage_factor("Hard-to-reach locations") == 20);
     CHECK(sc.env().advantage_factor("not in the table") == 0);
+}
+
+// Finding P4. `task_config.pr.m` declares the two traffic directions as two separate compound
+// attributes, each with its own element declarations, and exactly one element's declared default
+// differs between them: `Interpacket Time` is `constant (0)` under `Source->Dest Traffic`
+// (`:@36477`, default record `@36528`) and `exponential (1.0)` under `Dest->Source Traffic`
+// (`:@45989`, default record `@46040`). The other seven elements agree, and all of them are pinned
+// here so a future edit cannot quietly move one of the two sets.
+TEST_CASE("the two traffic directions carry the element defaults their own declarations give",
+          "[config]") {
+    const PhaseDef p;
+    CHECK(p.src_dest.initialization_time == "constant (1)");
+    CHECK(p.src_dest.request_count == "constant (1)");
+    CHECK(p.src_dest.interrequest_time == "exponential (1.0)");
+    CHECK(p.src_dest.packet_size == "constant (1024)");
+    CHECK(p.src_dest.packets_per == "constant (1)");
+    CHECK(p.src_dest.interpacket_time == "constant (0)");
+    CHECK(p.dest_src.processing_time == "constant (0)");
+    CHECK(p.dest_src.packet_size == "constant (1024)");
+    CHECK(p.dest_src.packets_per == "constant (1)");
+    // the one that differs
+    CHECK(p.dest_src.interpacket_time == "exponential (1.0)");
+    CHECK(dest_src_traffic_defaults().interpacket_time == "exponential (1.0)");
+
+    // and it survives a write/read round trip through the Task Config attribute table
+    testing::Scenario sc;
+    const ObjId taskcfg = add_task_config(sc.net());
+    TaskDef t;
+    t.name = "t";
+    PhaseDef ph = p;
+    ph.name = "ph";
+    ph.destination = "Custom Server";
+    t.phases = {ph};
+    write_tasks(sc.net(), taskcfg, {t});
+    REQUIRE(sc.net().run_until(SimTime::from_seconds(1)));
+    CHECK(sc.net().errors().empty());
+    auto read = sc.env().task("t");
+    REQUIRE(read);
+    REQUIRE(read->phases.size() == 1);
+    CHECK(read->phases[0].src_dest.interpacket_time == "constant (0)");
+    CHECK(read->phases[0].dest_src.interpacket_time == "exponential (1.0)");
 }
 
 // ---- the published attribute interface ---------------------------------------------------------

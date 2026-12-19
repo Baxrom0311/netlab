@@ -469,28 +469,80 @@ std::vector<ProfileDef> sample_profiles() {
             prof("Multimedia User", {"Voice over IP Call (PCM Quality)", "Video Conferencing (Light)"})};
 }
 
+// The `Dest->Source Traffic` element defaults. Read from the bytes of `task_config.pr.m`: the two
+// traffic directions are two separate compound attributes, each with its own element declarations,
+// and `Interpacket Time` is the one element whose declared default differs between them --
+// `constant (0)` at `@36477` (Source->Dest, default record at `@36528`) against
+// `exponential (1.0)` at `@45989` (Dest->Source, default record at `@46040`). The reference paces
+// the packets of a multi-packet response a mean of one second apart unless a phase says otherwise.
+PhaseTraffic dest_src_traffic_defaults() {
+    PhaseTraffic t;
+    t.interpacket_time = "exponential (1.0)";
+    return t;
+}
+
+// Provenance: the phase rows below are transcribed from the reference's own `Example Tasks`
+// symbol value, read out of the bytes of `task_config.pr.m` (table `Example Tasks` @771,
+// `ssl_handshake` @898, its first phase row @1066, that row's `Dest->Source Traffic` @1632,
+// `ssl_client_authenticate` @8444). Every phase row of both tasks overrides exactly these
+// attributes, and nothing else: `Phase Name`, `Start Phase After`, `Source`, `Destination`,
+// `Source->Dest Traffic` {`Initialization Time` constant (0), `Request Count` constant (1),
+// `Request Packet Size` constant (4), `Packets Per Request` constant (1)},
+// `Dest->Source Traffic` = `No Response`, `REQ/RESP Pattern` = Concurrent and `End Phase When`
+// = `Final Request Arrives at Destination`. `Interrequest Time` and `Interpacket Time` are NOT
+// overridden, so they keep their attribute defaults (`exponential (1.0)` and `constant (0)`).
+// The sources and destinations are the literal tier names `server` and `client`, not the
+// `Originating Source` / `Previous Destination` symbols.
+//
+// One quirk of the shipped file, recorded because it is visible in the bytes: the FIRST phase row
+// of each task stores `Request Packet Size` with a length prefix of 11 and the text
+// `constant (4` -- the closing parenthesis is missing (@1502 and @9058; every one of the other
+// sixteen rows carries the well-formed 12-byte `constant (4)`). We transcribe `constant (4)`
+// throughout, since a malformed distribution string is a defect in the shipped data rather than a
+// declared value.
 std::vector<TaskDef> example_tasks() {
-    auto phase = [](std::string name, std::string src, std::string dst) {
+    auto phase = [](std::string name, bool first, std::string src, std::string dst) {
         PhaseDef p;
         p.name = std::move(name);
+        p.start_after = first ? "Application Starts" : "Previous Phase Ends";
         p.source = std::move(src);
         p.destination = std::move(dst);
         p.src_dest.initialization_time = "constant (0)";
+        p.src_dest.request_count = "constant (1)";
         p.src_dest.packet_size = "constant (4)";
-        p.dest_src.packet_size = "constant (4)";
-        p.src_dest.interpacket_time = "constant (0)";
-        p.dest_src.interpacket_time = "constant (0)";
+        p.src_dest.packets_per = "constant (1)";
+        // `No Response`: zero bytes in zero packets back (spec 12.3).
+        p.dest_src.packet_size = "constant (0)";
+        p.dest_src.packets_per = "constant (0)";
+        p.pattern = ReqRespPattern::Concurrent;
+        p.end_when = PhaseEnd::FinalRequestArrivesAtDestination;
         return p;
     };
+    const std::string server = "server";
+    const std::string client = "client";
     TaskDef h;
     h.name = "ssl_handshake";
-    h.phases = {phase("client hello", "Originating Source", "Server"),
-                phase("server hello", "Previous Destination", "Previous Source"),
-                phase("key exchange", "Previous Destination", "Previous Source")};
+    h.phases = {phase("server_hello", true, server, client),
+                phase("certificate", false, server, client),
+                phase("server_hello_done", false, server, client),
+                phase("change_cipher_spec", false, client, server),
+                phase("client_key_exchange", false, client, server),
+                phase("finished", false, client, server),
+                phase("change_cipher_spec", false, server, client),
+                phase("finished", false, server, client)};
     TaskDef a;
     a.name = "ssl_client_authenticate";
-    a.phases = {phase("certificate request", "Originating Source", "Server"),
-                phase("certificate", "Previous Destination", "Previous Source")};
+    a.phases = {phase("server_hello", true, server, client),
+                phase("certificate", false, server, client),
+                phase("certificate_request", false, server, client),
+                phase("server_hello_done", false, server, client),
+                phase("change_cipher_spec", false, client, server),
+                phase("certificate", false, client, server),
+                phase("certificate_verify", false, client, server),
+                phase("client_key_exchange", false, client, server),
+                phase("finished", false, client, server),
+                phase("change_cipher_spec", false, server, client),
+                phase("finished", false, server, client)};
     return {h, a};
 }
 

@@ -193,6 +193,12 @@ enum class PhaseEnd : std::uint8_t {
     FinalResponseArrivesAtSource = 3,
 };
 
+// The defaults below are the Source->Dest direction's. The reference declares the two directions
+// as two separate compound attributes with their own element defaults, and ONE of the elements
+// disagrees between them: `Interpacket Time` is `constant (0)` under `Source->Dest Traffic`
+// (`task_config.pr.m:@36477`) and `exponential (1.0)` under `Dest->Source Traffic` (`:@45989`).
+// `dest_src_traffic_defaults()` below is that direction's set; use it for a Dest->Source
+// `PhaseTraffic`, and `PhaseDef::dest_src` already does.
 struct PhaseTraffic {
     std::string initialization_time = "constant (1)";  // source->dest only
     std::string request_count = "constant (1)";        // source->dest only
@@ -204,13 +210,19 @@ struct PhaseTraffic {
     std::string server_job_name;
 };
 
+// The declared defaults of the `Dest->Source Traffic` elements: `Request Processing Time`
+// constant (0) (`:@39857`), `Response Packet Size` constant (1024) (`:@42102`), `Packets Per
+// Response` constant (1) (`:@44185`) and `Interpacket Time` exponential (1.0) (`:@45989`). Only
+// the last of the four differs from the Source->Dest side.
+PhaseTraffic dest_src_traffic_defaults();
+
 struct PhaseDef {
     std::string name = "Unset";
     std::string start_after = "Application Starts";
     std::string source = "Unset";
     std::string destination = "Not Applicable";
     PhaseTraffic src_dest;
-    PhaseTraffic dest_src;
+    PhaseTraffic dest_src = dest_src_traffic_defaults();
     ReqRespPattern pattern = ReqRespPattern::Serial;
     PhaseEnd end_when = PhaseEnd::FinalResponseArrivesAtSource;
     double max_duration = -1;  // `Timeout Properties`: -1 = Not Used

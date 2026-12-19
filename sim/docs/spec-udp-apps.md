@@ -1803,8 +1803,24 @@ Attribute `Task Specification` rows {`Task Name`, `Manual Configuration` (phase 
 | `Transport Connection` | `Default` | `Policy` (`As Specified per Connection` / `New Connection per Request`), `Connections` rows {`Tag` Default, `Transport Protocol` Default, `Transport Port` Default, `Policy` `Refresh After Phase`/`Reuse Across Phases`} |
 | task-level `Connection Policy` | `Refresh After Task` | or `Reuse Across Tasks` |
 
-Example tasks `ssl_handshake` and `ssl_client_authenticate` (4-byte single-packet phases alternating
-server->client and client->server) ship as symbol `Example Tasks`.
+Example tasks `ssl_handshake` (8 phases) and `ssl_client_authenticate` (11 phases) ship as symbol
+`Example Tasks` `[F: task_config.pr.m @771, @898, @1066, @8444]`. Every phase row of both overrides
+exactly `Phase Name`, `Start Phase After`, `Source`, `Destination`, `Source->Dest Traffic`
+{`Initialization Time` constant (0), `Request Count` constant (1), `Request Packet Size`
+constant (4), `Packets Per Request` constant (1)}, `Dest->Source Traffic` = `No Response`,
+`REQ/RESP Pattern` = Concurrent and `End Phase When` = `Final Request Arrives at Destination`;
+`Interrequest Time` and `Interpacket Time` keep their attribute defaults. `Start Phase After` is
+`Application Starts` on the first phase only and `Previous Phase Ends` on every other, so the
+phases run in sequence, and the `Source`/`Destination` values are the literal tier names `server`
+and `client`, not the `Originating Source` / `Previous Destination` symbols. The phases are, in
+order: `ssl_handshake` server->client `server_hello`, `certificate`, `server_hello_done`, then
+client->server `change_cipher_spec`, `client_key_exchange`, `finished`, then server->client
+`change_cipher_spec`, `finished`; `ssl_client_authenticate` server->client `server_hello`,
+`certificate`, `certificate_request`, `server_hello_done`, then client->server
+`change_cipher_spec`, `certificate`, `certificate_verify`, `client_key_exchange`, `finished`, then
+server->client `change_cipher_spec`, `finished`. The first phase row of each task stores
+`Request Packet Size` as the malformed 11-byte `constant (4` (@1502, @9058) where the other sixteen
+rows carry `constant (4)`; we transcribe `constant (4)` throughout.
 
 ## 13. Node-level application attributes (workstation/server)
 
