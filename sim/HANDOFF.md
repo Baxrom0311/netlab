@@ -30,7 +30,7 @@ Everything is decided; do not re-open design questions. Decisions (all confirmed
 ## Where things are
 - Branch `sim/foundation` = current integration branch (base `main` 6108372). `sim/` holds
   CMake project; modules core, kernel, rng, results, model, packet (wave 1, merged, reviewed).
-- `sim/CONTRACT.md` = rules for every agent (clean-room, determinism, layout, how to study
+- `sim/CONTRACT.md` = rules for every agent (using the reference, determinism, layout, how to study
   the real OPNET). Give it to every agent.
 - Real OPNET: Windows 7 VM in docker `opnet_win` on the server. Standard models extracted
   read-only at `~/opnet_std/std/`. `~/bin/winrun '<cmd>' [timeout]` runs cmd.exe commands in

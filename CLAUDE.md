@@ -24,14 +24,18 @@ moved off `main` on 2026-12-12. Do not re-add it here.
 
 ## The rules that are not negotiable
 
-- **The reference's source may be used (changed 2026-12-18).** The clean-room rule that stood here
-  is lifted: the owner states Riverbed/OPNET has permitted this project to use OPNET Modeler's
-  code. Read it without restriction, copy it in, adapt it. Two conditions, both in
-  `sim/CONTRACT.md`: **mark the provenance** of anything taken from it, and remember that the
-  reference's C is written against the reference's kernel, so it is the authority on *what* the
-  model does, not code to paste. `sim/tools/opnet/cleanroom_scan.py` is now an inventory of what
-  overlaps, not a gate that must report zero. The third-party copyleft rule is untouched: Riverbed
-  can permit Riverbed's code and nothing else.
+- **The reference's source may be used in full (changed 2026-12-18, restated 2026-12-20).** The
+  clean-room rule that stood here is lifted: the owner states Riverbed/OPNET has permitted this
+  project to use OPNET Modeler's code, and that the permission is to be exercised without
+  reservation. Read it, copy it in verbatim, adapt it, build around it. There is no step at which
+  something must be re-expressed before it may be used. **One condition, in `sim/CONTRACT.md`:
+  mark the provenance** of anything taken from it, so that which parts of this product are our own
+  work stays answerable. Pasted reference C does not compile against our kernel as it stands - that
+  is an engineering fact to plan around, not a limit on what may be taken, and ported code is held
+  to the same measurement and determinism tests as ours.
+  `sim/tools/opnet/cleanroom_scan.py` is now an inventory of what overlaps, not a gate that must
+  report zero. The third-party copyleft rule is untouched: Riverbed can permit Riverbed's code and
+  nothing else.
 - **Third party.** Never copy from ns-3, OMNeT++, INET, FRR or Linux — they are copyleft. Permissive
   (BSD/ISC/Apache) code only as an isolated `sim/third_party/<name>/`. RFC facts and published test
   vectors are free. Running another simulator as an oracle is encouraged.

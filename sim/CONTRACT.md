@@ -39,13 +39,25 @@ assumed, so that a later reader knows exactly what the basis is.
   must report zero, it is an **inventory**. Run it to see what overlaps the reference and to check
   that the overlap is declared, not to prove there is none.
 
-**Porting note, because "copy the code" does not mean "paste the code".** The reference's C is
-written against the reference's kernel - its KPs, its `Objid`, `Packet*` and `List*`, its memory
-model and its FSM macros. Pasted into this tree it does not compile, and if it were made to
-compile it would silently carry a different kernel's semantics with it. Use it as the authority on
-*what* the model does - the arithmetic, the orderings, the thresholds, the defaults - and write
-that into our kernel, with the provenance marked. The 43-entry disagreement register produced by
-the first reading (2026-12-18) is the worked example of the difference.
+**The reference's code may be used in full (restated 2026-12-20).** The owner has said twice that
+the permission is to be exercised without reservation, and this paragraph used to read as a
+restriction on it. It is not one. Taking a reference function or file into this tree verbatim and
+then editing it is allowed, and so is building a module around reference code rather than around
+ours. There is no step at which something must be "re-expressed" before it may be used.
+
+What follows is an engineering fact about doing that, not a permission boundary. The reference's C
+is written against the reference's kernel - its KPs, its `Objid`, `Packet*` and `List*`, its memory
+model and its FSM macros - so a pasted file does not compile here as it stands, and making it
+compile means supplying or adapting those. Whoever brings reference code in therefore decides where
+the seam goes: adapt the code to our kernel, or bring enough of the kernel's shape with it. Both are
+allowed; the second is more work and more of it is then reference-derived, which is exactly what the
+provenance marks are for.
+
+The only hard constraint on ported code is the one every other line of this project is under:
+`sim/docs/validation.md`'s measurement rule and bit-identical determinism across thread counts and
+partitionings. Reference code is not exempt, and much of it will not pass unchanged, because the
+reference's kernel makes guarantees ours does not and ours makes guarantees the reference's does
+not. A port that fails those tests is unfinished, not excused.
 
 Two decisions made under the old rule are NOT reverted by this one:
 - `FsmDef::state_vars` and `temp_vars` describe what OUR class holds, in our names and our types
@@ -61,8 +73,12 @@ never copy from them.**
 - **Never** take code, model code or documentation text from ns-3 (GPLv2), OMNeT++ (Academic
   Public License, commercial use needs OMNEST), INET (LGPL), FRR/BIRD/Quagga, the Linux kernel or
   any other copyleft project. Copying would force this product to be released under their licence
-  or make it unlicensable. Reading them for understanding carries the same clean-room discipline
-  as OPNET: facts yes, expression no.
+  or make it unlicensable. Reading them for understanding carries a clean-room discipline of its
+  own - facts yes, expression no - and that discipline is now UNIQUE to them. It used to be
+  described here as "the same as OPNET"; since 2026-12-18 there is no OPNET clean-room to be the
+  same as, so the rule stands on its own terms and must not be read as having been relaxed
+  alongside the other one. The permission the owner obtained covers Riverbed's code. It cannot
+  cover anyone else's, whatever the repository it sits in and whoever can read it.
 - Permissively licensed sources (BSD, ISC, MIT, Apache-2: FreeBSD's stack, lwIP, OpenBGPD,
   Open vSwitch) may be used ONLY as isolated files under `sim/third_party/<name>/` with the
   upstream licence text kept verbatim, listed in the module's docs, and never merged into our own
