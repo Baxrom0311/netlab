@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 156
+    open findings: 155
 
 ## Settled by a reading, and NOT a finding
 
@@ -2704,15 +2704,34 @@ should not spend it again.
 ### P4 — a phase's Dest->Source interpacket time defaults to exponential (1.0), not constant (0)
 
 - **Module:** apps
-- **Status:** open, VERIFIED
+- **Status:** closed 2026-12-19, VERIFIED
 - **Reference:** `task_config.pr.m:@45989` (inside the `Dest->Source Traffic` definition at `@39027`); the `Source->Dest` one at `:@36477` is `constant (0)`
-- **Ours:** `sim/modules/apps/include/netlab/apps/config.hpp:202`; `src/config.cpp:862-863`
+- **Ours:** `sim/modules/apps/include/netlab/apps/config.hpp:217`, `:225`; `sim/modules/apps/src/config.cpp:478-481`
 - **What differs:** The reference declares the two directions' interpacket time with DIFFERENT
   defaults; we have one `PhaseTraffic` type and give both `constant (0)`.
 - **Observable:** Any phase with more than one packet per response and no explicit interpacket
   time: the reference paces the response packets a mean of 1 s apart and ours emits them at the
   same instant. A 5-packet response takes about 4 s there and 0 s here, which also moves the
   phase, task and application response times and the burstiness the transport sees.
+- **Closed:** `PhaseTraffic` keeps the Source->Dest defaults and `PhaseDef::dest_src` is now
+  initialised from `dest_src_traffic_defaults()`, which differs in that one element. The byte
+  layout was re-derived before the change and cross-checked against twelve defaults this
+  repository already held independently -- `Phase Name` Unset (`@20759`), `Start Phase After`
+  Application Starts (`@21757`), `Source` Unset (`@22829`), `Destination` Not Applicable
+  (`@24040`), `Initialization Time` constant (1) (`@25629`), `Request Count` constant (1)
+  (`@28376`), `Interrequest Time` exponential (1.0) (`@30310`), `Request Packet Size`
+  constant (1024) (`@32593`), `Packets Per Request` constant (1) (`@34668`), `Request Processing
+  Time` constant (0) (`@39857`), `Response Packet Size` constant (1024) (`@42102`), `Packets Per
+  Response` constant (1) (`@44185`). `Interpacket Time` is the only one of the eight elements
+  whose declared default differs between the two directions. Nothing in `sim/validation/` or
+  `sim/docs/` carries a measured figure that depends on it, and `sim/docs/spec-udp-apps.md`
+  section 12.3 already stated the reference's two values correctly -- it was our code that
+  disagreed with our own spec.
+- **Noted, not fixed, and not part of this finding:** our `PhaseCli::send_request_packet` draws the
+  Dest->Source interpacket time ONCE per request packet and stamps it into the packet, so every gap
+  of one response reuses that single draw rather than drawing per gap. Visible only now that the
+  default is a distribution rather than a constant, and it is a separate question from which
+  default is declared.
 
 ### P5 — each extra response of a multi-response request is charged the PREVIOUS response's service time
 

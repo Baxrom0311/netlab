@@ -469,6 +469,18 @@ std::vector<ProfileDef> sample_profiles() {
             prof("Multimedia User", {"Voice over IP Call (PCM Quality)", "Video Conferencing (Light)"})};
 }
 
+// The `Dest->Source Traffic` element defaults. Read from the bytes of `task_config.pr.m`: the two
+// traffic directions are two separate compound attributes, each with its own element declarations,
+// and `Interpacket Time` is the one element whose declared default differs between them --
+// `constant (0)` at `@36477` (Source->Dest, default record at `@36528`) against
+// `exponential (1.0)` at `@45989` (Dest->Source, default record at `@46040`). The reference paces
+// the packets of a multi-packet response a mean of one second apart unless a phase says otherwise.
+PhaseTraffic dest_src_traffic_defaults() {
+    PhaseTraffic t;
+    t.interpacket_time = "exponential (1.0)";
+    return t;
+}
+
 // Provenance: the phase rows below are transcribed from the reference's own `Example Tasks`
 // symbol value, read out of the bytes of `task_config.pr.m` (table `Example Tasks` @771,
 // `ssl_handshake` @898, its first phase row @1066, that row's `Dest->Source Traffic` @1632,

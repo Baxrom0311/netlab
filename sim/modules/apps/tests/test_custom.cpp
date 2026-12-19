@@ -121,6 +121,49 @@ TEST_CASE("the REQ->REQ->...RESP pattern does not wait for the response", "[cust
     CHECK_THAT(req[2].time.seconds() - req[1].time.seconds(), WithinAbs(1.0, 1e-9));
 }
 
+// Finding P4. The reference declares `Interpacket Time` twice, once per traffic direction, and the
+// two declarations carry DIFFERENT defaults: `constant (0)` under `Source->Dest Traffic`
+// (`task_config.pr.m:@36477`) and `exponential (1.0)` under `Dest->Source Traffic` (`:@45989`). We
+// had one `PhaseTraffic` type with `constant (0)` on both, so a multi-packet response left the
+// destination all at once instead of being paced a mean of one second apart.
+TEST_CASE("a response of many packets is paced by the Dest->Source interpacket default", "[custom]") {
+    TaskDef t;
+    t.name = "task1";
+    PhaseDef p;
+    p.name = "p1";
+    p.source = "Originating Source";
+    p.destination = "Custom Server";
+    p.src_dest.initialization_time = "constant (0)";
+    // 60 two-packet responses, each paced by its own draw of the default distribution
+    p.src_dest.request_count = "constant (60)";
+    p.src_dest.interrequest_time = "constant (0.5)";
+    p.src_dest.packet_size = "constant (100)";
+    p.src_dest.packets_per = "constant (1)";
+    p.src_dest.interpacket_time = "constant (0)";
+    p.dest_src.packet_size = "constant (100)";
+    p.dest_src.packets_per = "constant (2)";
+    p.dest_src.processing_time = "constant (0)";
+    // `Dest->Source Interpacket Time` is deliberately NOT set: the default is what is under test.
+    // A CHECK and not a REQUIRE, so that reverting the default still exercises the paced-response
+    // assertions below rather than stopping at the string.
+    CHECK(p.dest_src.interpacket_time == "exponential (1.0)");
+    t.phases = {p};
+    Run run({t}, custom_app("custom", {"task1"}));
+    run.sc().run(400);
+    CHECK(run.sc().net().errors().empty());
+    const auto rtt = run.sc().values(run.sc().client.app, "p1.Request Response Round Trip Time (seconds)", 0);
+    REQUIRE(rtt.size() == 60);
+    // Each round trip is 1 ms out + one interpacket gap + 1 ms back. With `constant (0)` both
+    // response packets left at the same instant and every round trip was exactly 0.002 s.
+    double sum = 0;
+    for (double v : rtt) {
+        CHECK(v > 0.002);
+        sum += v - 0.002;
+    }
+    // 60 draws of exponential (1.0): the sample mean is 1.0, standard error 1/sqrt(60) = 0.13
+    CHECK_THAT(sum / 60.0, WithinAbs(1.0, 0.4));
+}
+
 TEST_CASE("a phase with no destination is processing only", "[custom]") {
     TaskDef t;
     t.name = "task1";
