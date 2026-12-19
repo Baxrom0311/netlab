@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 144
+    open findings: 143
 
 ## Settled by a reading, and NOT a finding
 
@@ -255,13 +255,29 @@ should not spend it again.
 ### I6 — DWRR and MDRR serve a newly selected queue without re-checking the deficit
 
 - **Module:** ip
-- **Status:** open, unverified
-- **Reference:** `oms_qm.ex.c:2519`, `:2637-2694`
-- **Ours:** `sim/modules/ip/src/qos.cpp:489-497`, `:514`, `:528`
-- **What differs:** The reference re-tests the deficit after selection and decrements by
-  `ceil(bits/8)`; ours serves and decrements by `bits/8`.
-- **Observable:** A packet larger than its quantum is served in the first round here and waits
-  several rounds there.
+- **Status:** closed 2026-12-20, VERIFIED -- both sides read by hand; one residual recorded below
+- **Reference:** `oms_qm.ex.c:2519-2537` (`Oms_Qm_XXRR_Vars_Update_Deq`), `:2638-2701`
+  (the round-robin walk of `Oms_Qm_XXRR_Queue_Select`), `:2590-2633` (its stay-put test and the
+  reset of an emptied queue), `include/oms_qm.h:546-550`
+- **Ours:** `sim/modules/ip/src/qos.cpp:545-610`, `:626`, `:638-645`
+- **What differs:** The reference re-tested the deficit after selection and charges
+  `ceil(bits/8)`; ours served the first non-empty queue it found and charged `bits/8`. Three
+  smaller parts of the same arithmetic went with it: MWRR divides the charge by 53 in integer
+  arithmetic, DWRR charges a packet only when the deficit already covers it, and the admission
+  test divides the head packet's size by 8 truncating where the charge rounds up.
+- **Observable:** A packet larger than its quantum was served in the first round here and waits
+  several rounds there. Measured with three DWRR queues at a 612-byte quantum, a 2000-byte packet
+  in queue 1 and a 100-byte one in queue 2: service order was `{2000, 100}` against the
+  reference's `{100, 2000}`. The charge: MDRR left 512.0 where the reference leaves 511.0 for an
+  801-bit packet, MWRR left -36.7358... where the reference leaves -36.0, and DWRR drove the
+  counter to -1.0 where the reference leaves it at 100.0. Pinned by `a deficit scheme re-tests the
+  deficit of the queue it lands on before serving it` in `sim/modules/ip/tests/test_qos.cpp`.
+- **Residual, recorded rather than fixed:** the reference's `deficit_counter` is an
+  `OpT_Packet_Size`, an INTEGER (`include/oms_qm.h:549`), so every top-up by the fractional
+  quantum `mtu + 512 * weight` truncates there and does not here. `OpT_Packet_Size` itself is a
+  kernel typedef and is not in the extraction at `~/opnet_std/std/`, so neither its width nor its
+  signedness could be read; the surrounding `<= 0` tests imply signed. Ours keeps a `double`. This
+  only bites a configuration whose weight has a fractional part that `512 *` does not clear.
 
 ### I7 — RED's idle decay is measured per queue, not per interface
 

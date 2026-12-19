@@ -756,3 +756,86 @@ TEST_CASE("the Remaining-bandwidth floor is a floor on the pool, not on each que
         CHECK(qm.total_weight() == Approx(100.0));
     }
 }
+
+TEST_CASE("a deficit scheme re-tests the deficit of the queue it lands on before serving it") {
+    // Finding I6. `Oms_Qm_XXRR_Queue_Select` (utilities/oms/oms_qm.ex.c:2638-2701) walks the queues
+    // round robin, tops up the deficit of each one it lands on, re-tests it, and keeps walking
+    // while the test fails. Ours topped up the first non-empty queue it found and served it
+    // whatever its deficit then was.
+    auto three = [](QueueScheme scheme) {
+        QueueProfile p;
+        p.name = "deficit";
+        p.scheme = scheme;
+        p.aggregate_limit = 100000;
+        QueueConfig q;
+        q.queue_limit = 100000;
+        q.weight = 1;
+        p.queues = {q, q, q};
+        // One queue per precedence, so a packet can be steered.
+        for (std::int32_t k = 0; k < 3; ++k) {
+            p.queues[static_cast<std::size_t>(k)].label = k;
+            p.queues[static_cast<std::size_t>(k)].match = {MatchRule{MatchKind::Precedence, k, {}}};
+        }
+        return p;
+    };
+    auto prec = [](std::uint64_t bytes, std::uint32_t precedence) {
+        PacketInfo p = info(bytes);
+        p.tos = precedence << 5;
+        return p;
+    };
+
+    SECTION("a packet larger than one quantum waits while a queue behind it is served") {
+        QueueManager qm;
+        // mtu 100 and weight 1 give a quantum of 100 + 512 = 612 bytes.
+        qm.configure(three(QueueScheme::Dwrr), 1e6, 1u << 20, 100);
+        REQUIRE(qm.quantum_for(1) == Approx(612.0));
+        // Queue 0 stays empty, queue 1 holds a 2000-byte packet (more than three quanta), queue 2
+        // holds a 100-byte one. The walk starts at queue 0.
+        REQUIRE(qm.enqueue(pkt(16000), prec(2000, 1), SimTime{}, false, never_drop()) == EnqueueVerdict::Accept);
+        REQUIRE(qm.enqueue(pkt(800), prec(100, 2), SimTime{}, false, never_drop()) == EnqueueVerdict::Accept);
+
+        std::vector<std::uint64_t> order;
+        while (auto out = qm.dequeue(SimTime{})) {
+            order.push_back(out->info.size_bytes);
+            qm.service_complete();
+        }
+        // The small packet goes first: queue 1's deficit reaches 1224 and cannot cover 2000, so the
+        // walk moves on instead of serving it. It takes three more top-ups (2448 > 2000) to go out.
+        CHECK(order == std::vector<std::uint64_t>{100, 2000});
+    }
+
+    SECTION("MDRR charges the deficit the byte count rounded up") {
+        QueueManager qm;
+        qm.configure(three(QueueScheme::Mdrr), 1e6, 1u << 20, 100);
+        // 801 bits is 100 bytes truncated and 101 rounded up.
+        REQUIRE(qm.enqueue(pkt(801), prec(0, 0), SimTime{}, false, never_drop()) == EnqueueVerdict::Accept);
+        REQUIRE(qm.enqueue(pkt(801), prec(0, 0), SimTime{}, false, never_drop()) == EnqueueVerdict::Accept);
+        REQUIRE(qm.dequeue(SimTime{}).has_value());
+        CHECK(qm.deficit_for(0) == Approx(612.0 - 101.0));
+    }
+
+    SECTION("MWRR divides the charge by 53 in integer arithmetic") {
+        QueueManager qm;
+        qm.configure(three(QueueScheme::Mwrr), 1e6, 1u << 20, 100);
+        // MWRR counts in the raw weight, not the quantum, so start it from a weight large enough
+        // to stay positive: 2000 / 53 is 37 whole cells, 37.7358... as a real quotient.
+        REQUIRE(qm.enqueue(pkt(16000), prec(2000, 0), SimTime{}, false, never_drop()) == EnqueueVerdict::Accept);
+        REQUIRE(qm.enqueue(pkt(16000), prec(2000, 0), SimTime{}, false, never_drop()) == EnqueueVerdict::Accept);
+        REQUIRE(qm.dequeue(SimTime{}).has_value());
+        CHECK(qm.deficit_for(0) == Approx(1.0 - 37.0));
+    }
+
+    SECTION("DWRR does not charge a packet its deficit cannot cover") {
+        QueueProfile p = three(QueueScheme::Dwrr);
+        for (QueueConfig& q : p.queues) q.weight = 0;  // quantum = mtu
+        QueueManager qm;
+        qm.configure(std::move(p), 1e6, 1u << 20, 100);
+        REQUIRE(qm.quantum_for(0) == Approx(100.0));
+        // The admission test uses the truncated byte count (100) and passes on equality; the charge
+        // is the rounded-up one (101), which the deficit cannot cover, so it is not taken.
+        REQUIRE(qm.enqueue(pkt(801), prec(0, 0), SimTime{}, false, never_drop()) == EnqueueVerdict::Accept);
+        REQUIRE(qm.enqueue(pkt(801), prec(0, 0), SimTime{}, false, never_drop()) == EnqueueVerdict::Accept);
+        REQUIRE(qm.dequeue(SimTime{}).has_value());
+        CHECK(qm.deficit_for(0) == Approx(100.0));
+    }
+}

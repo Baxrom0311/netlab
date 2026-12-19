@@ -151,6 +151,9 @@ public:
     double weight_for(std::size_t i) const { return queues_.at(i).cfg.weight; }
     double quantum_for(std::size_t i) const { return queues_.at(i).quantum; }
     double total_weight() const { return total_weight_; }
+    // The deficit counter of a round-robin scheme, for the tests that pin what a served packet is
+    // charged. Read-only.
+    double deficit_for(std::size_t i) const { return queues_.at(i).deficit; }
 
     // The queue a packet is classified into (spec 14.2).
     std::int32_t classify(const PacketInfo& p) const;

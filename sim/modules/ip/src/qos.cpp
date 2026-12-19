@@ -542,22 +542,70 @@ std::int32_t QueueManager::select_queue() {
         case QueueScheme::Mwrr:
         case QueueScheme::Mdrr:
         case QueueScheme::Dwrr: {
+            // Adapted from the reference's `Oms_Qm_XXRR_Queue_Select`
+            // (utilities/oms/oms_qm.ex.c:2553-2705). The shape that matters is that the round-robin
+            // walk RE-TESTS the deficit of each queue it lands on, after topping it up, and keeps
+            // walking while the test fails -- "Select the next non-empty queue which is not in
+            // deficit, in a round-robin fashion". Ours topped up the first non-empty queue it found
+            // and served it whatever its deficit then was, so a packet larger than one quantum went
+            // out in the round it arrived in instead of waiting for the deficit to reach its size.
+            // Finding I6 in docs/reference-findings.md.
+            //
+            // The head packet's size is divided by 8 in integer arithmetic here
+            // (oms_qm.ex.c:2609, :2683); the rounding UP is in the decrement, not in this test.
+            auto head_bytes = [](const Queue& q) {
+                return static_cast<double>(q.pk.front().pk.size_bits() / 8);
+            };
             Queue& cur = queues_[static_cast<std::size_t>(current_)];
             if (!cur.pk.empty()) {
-                const double bytes = static_cast<double>(cur.pk.front().pk.size_bits()) / 8.0;
-                const bool stay = profile_.scheme == QueueScheme::Dwrr ? cur.deficit >= bytes : cur.deficit > 0;
+                const bool stay =
+                    profile_.scheme == QueueScheme::Dwrr ? cur.deficit >= head_bytes(cur) : cur.deficit > 0;
                 if (stay) return current_;
+            } else {
+                // An emptied queue starts its next turn with a full quantum (oms_qm.ex.c:2630-2633).
+                cur.deficit = profile_.scheme == QueueScheme::Mwrr ? cur.cfg.weight : cur.quantum;
             }
-            for (std::int32_t step = 1; step <= n; ++step) {
-                const std::int32_t k = (current_ + step) % n;
+            std::int32_t k = current_;
+            std::int32_t visited = 0;
+            bool progress = false;
+            for (;;) {
+                k = (k + 1) % n;
                 Queue& q = queues_[static_cast<std::size_t>(k)];
-                if (q.pk.empty()) continue;
-                const double add = profile_.scheme == QueueScheme::Mwrr ? q.cfg.weight : q.quantum;
-                q.deficit += add;
-                current_ = k;
-                return k;
+                bool ok = true;
+                if (profile_.scheme == QueueScheme::Dwrr) {
+                    // DWRR tops up on every visit and then compares against the head packet
+                    // (oms_qm.ex.c:2674-2693). Note the asymmetry with the stay-put test above:
+                    // there a deficit EQUAL to the packet serves it, here it does not.
+                    if (q.pk.empty()) {
+                        ok = false;
+                    } else {
+                        q.deficit += q.quantum;
+                        if (q.quantum > 0) progress = true;
+                        if (q.deficit <= head_bytes(q)) ok = false;
+                    }
+                } else {
+                    // MWRR and MDRR top up only a queue that is actually in deficit
+                    // (oms_qm.ex.c:2656-2672), emptiness notwithstanding: the emptiness test is in
+                    // the loop condition, not in the arithmetic.
+                    const double add = profile_.scheme == QueueScheme::Mwrr ? q.cfg.weight : q.quantum;
+                    if (q.deficit <= 0) {
+                        q.deficit += add;
+                        if (add > 0) progress = true;
+                        if (q.deficit <= 0) ok = false;
+                    }
+                }
+                if (ok && !q.pk.empty()) {
+                    current_ = k;
+                    return k;
+                }
+                if (++visited % n == 0) {
+                    // The reference's do-while has no bound: a configuration whose top-up cannot
+                    // move any deficit forward spins there forever. A full pass that moved nothing
+                    // cannot be followed by a different one, so it ends here instead.
+                    if (!progress) return -1;
+                    progress = false;
+                }
             }
-            return -1;
         }
     }
     return -1;
@@ -574,6 +622,8 @@ std::optional<QueuedPacket> QueueManager::dequeue(SimTime now) {
     --packets_;
     const std::uint64_t bits = out.pk.size_bits();
     const std::uint64_t bytes = bits / 8;
+    // What a deficit scheme charges the counter: the byte count rounded UP (oms_qm.ex.c:2519).
+    const std::uint64_t charged_bytes = (bits + 7) / 8;
     bytes_ = bytes_ >= out.info.size_bytes ? bytes_ - out.info.size_bytes : 0;
     pool_->bytes = pool_->bytes >= out.info.size_bytes ? pool_->bytes - out.info.size_bytes : 0;
     if (pool_->packets > 0) --pool_->packets;
@@ -585,9 +635,16 @@ std::optional<QueuedPacket> QueueManager::dequeue(SimTime now) {
     switch (profile_.scheme) {
         case QueueScheme::CustomQueuing: q.bytes_served += bytes; break;
         case QueueScheme::Wrr: q.counter -= 1; break;
-        case QueueScheme::Mwrr: q.deficit -= static_cast<double>(bytes) / 53.0; break;
-        case QueueScheme::Mdrr:
-        case QueueScheme::Dwrr: q.deficit -= static_cast<double>(bytes); break;
+        // Adapted from the reference's `Oms_Qm_XXRR_Vars_Update_Deq` (oms_qm.ex.c:2519-2537). What
+        // the deficit is charged is `ceil(bits / 8.0)`, not the truncated byte count the admission
+        // test above uses; MWRR divides that by 53 in integer arithmetic; and DWRR charges the
+        // packet only when the deficit covers it, so a packet served by some other path never
+        // drives the counter negative. Finding I6 in docs/reference-findings.md.
+        case QueueScheme::Mwrr: q.deficit -= static_cast<double>(charged_bytes / 53); break;
+        case QueueScheme::Mdrr: q.deficit -= static_cast<double>(charged_bytes); break;
+        case QueueScheme::Dwrr:
+            if (q.deficit >= static_cast<double>(charged_bytes)) q.deficit -= static_cast<double>(charged_bytes);
+            break;
         case QueueScheme::Wfq:
             // Only the per-queue state moves here; the pool's virtual clock is raised on the
             // SERVICE COMPLETION of this packet, in service_complete() (spec 14.4).
