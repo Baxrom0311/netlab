@@ -287,10 +287,17 @@ void AtmSwitchProcess::arrival_enter() {
     // the cell header and finding the connection, and `arrive` is about to do both: on the
     // default configuration, where neither delay is set, that work would be pure overhead on
     // every cell.
+    //
+    // A7: the fabric delay is charged on top of whichever lookup delay applies, to every cell,
+    // which is what `ams_atm_sw_v3.pr.c:5877-5886` does with its own END_FABRIC_DELAY interrupt
+    // after the lookup state has already run. It needs no header read of its own, so a switch
+    // with a fabric delay and no lookup delay still pays nothing for finding the connection
+    // twice.
     const SwitchDelays& ld = sw_.delays();
     if (ld.vc_lookup > SimTime{} || ld.vp_lookup > SimTime{}) {
         if (auto h = read_cell(pk)) wait = sw_.lookup_delay(in_port, h->vpi, h->vci);
     }
+    wait = wait + ld.fabric;
     if (wait <= SimTime{}) {
         process_cell(std::move(pk), in_port, now, now);
         return;

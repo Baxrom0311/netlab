@@ -45,10 +45,16 @@ struct SwitchPortConfig {
 
 // The delay a cell spends inside the switch before it reaches the output queue. The reference
 // charges a separate lookup delay for VP and for VC switching, because a VP lookup is the
-// cheaper of the two (atm.md fact F16).
+// cheaper of the two (atm.md fact F16), and on top of whichever applies it charges the fabric
+// delay, which is the reciprocal of the switch's "Switching Speed" in cells per second
+// (`ams_atm_sw_configure`, `ams_atm_sw_v3.pr.c:1286-1310`, charged per cell at `:5877-5886`).
+// The reference's attribute default is AMSC_UNSPECIFIED, which that function turns into a delay
+// of zero, so a default switch charges nothing and agrees with one that has no such attribute at
+// all (A7).
 struct SwitchDelays {
     SimTime vc_lookup{};  // "VC Lookup Delay"
     SimTime vp_lookup{};  // "VP Lookup Delay"
+    SimTime fabric{};     // 1 / "Switching Speed", zero when the speed is unspecified
 };
 
 class AtmSwitch {
@@ -74,6 +80,9 @@ public:
     // VC-switched. An unknown VC costs the VC lookup delay, because that is the lookup that
     // failed.
     SimTime lookup_delay(PortId in_port, std::uint32_t vpi, std::uint32_t vci) const;
+    // The whole time a cell is held inside the switch: its lookup delay plus the fabric delay,
+    // which the reference charges to every cell whatever the lookup cost (A7).
+    SimTime switch_delay(PortId in_port, std::uint32_t vpi, std::uint32_t vci) const;
 
     // Time to clock one cell out of `p`.
     SimTime cell_transmit_time(PortId p) const;

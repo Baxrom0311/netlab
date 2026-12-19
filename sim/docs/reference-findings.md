@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 139
+    open findings: 138
 
 ## Settled by a reading, and NOT a finding
 
@@ -673,12 +673,43 @@ should not spend it again.
 ### A7 — there is no switch fabric delay attribute
 
 - **Module:** atm
-- **Status:** open, unverified -- a default switch still agrees
-- **Reference:** `ams_atm_sw_v3.pr.c:1286-1310`, `:5877`
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `ams_atm_sw_configure` (`ams_atm_sw_v3.pr.c:1286-1310`) reads `Switching Speed`
+  out of the switch's `Processing Parameters` child and sets `fabric_delay` to `1/switching_speed`,
+  or to 0.0 when the attribute is `AMSC_UNSPECIFIED`, which is -1
+  (`include/ams_interfaces_v2.h:164`); a negative delay is a fatal error at `:1305-1309`. The
+  charge is at `:5877-5886`: a cell is parked on a list and an END_FABRIC_DELAY self-interrupt is
+  scheduled at `curr_sim_time + fabric_delay`, guarded by the `ZERO_FABRIC_DELAY` macro
+  (`:76`), so a zero delay creates no event at all and the FSM arc at `:5907-5914` is the same
+  test. Read by hand on 2026-12-20; no `#if 0` on any of it.
 - **Ours:** `sim/modules/atm/include/netlab/atm/switch.hpp:46-53`
 - **What differs:** The reference charges `1/Switching Speed` per cell on top of the lookup delay.
 - **Observable:** The default is unspecified, which is 0, so a default switch matches. A
   configured one does not.
+- **Fixed.** `SwitchDelays` gained `fabric`, `AtmSwitch::switch_delay` is the whole time a cell is
+  held -- lookup plus fabric -- and `atm_switch` publishes a `Switching Speed` attribute in cells
+  per second whose declared default is `kSwitchingSpeedUnspecified` (-1), the reference's own
+  sentinel. `apply_switch_overrides` does the rate-to-delay conversion where
+  `ams_atm_sw_configure` does it, and a speed at or below zero leaves the delay at zero rather
+  than dividing by it. `proc_switch` adds the fabric delay to whatever the lookup cost, with no
+  header read of its own, so a switch with a fabric delay and no lookup delay does not pay to find
+  the connection twice. A default switch is bit-identical to before.
+- **Measured.** With a 6 µs VC and 2 µs VP lookup and a speed of 250 000 cells/s (4 µs a cell),
+  `switch_delay` is 10 µs on a VC entry, 6 µs on a VP entry and 10 µs on a failed lookup, while
+  `lookup_delay` still answers 6 and 2. End to end over the same three-switch scenario the §8.1
+  lookup-delay figures come from, with no lookup delay at all, the cell-delay floor rises by
+  exactly 1.2e-5 s, which is 3 × 4 µs; configuring it through the attribute and through
+  `SwitchDelays` give bit-identical delay vectors, and the declared default charges nothing. With
+  the production change reverted -- the addition in `switch_delay`, the charge in `proc_switch` and
+  the attribute's declaration and override -- 7 assertions fail: `switch_delay` 6.0 against 10.0,
+  2.0 against 6.0 and 6.0 against 10.0 microseconds, 0.0 against 4.0 for a fabric-only switch, the
+  end-to-end difference 0.0 against 1.2e-5 s (twice, once per section), and
+  `find_attr(switching_speed)` null. Pinned by `tests/test_switching.cpp` "A7 the fabric delay is
+  charged to every cell on top of its lookup delay" and `tests/test_attributes.cpp` "A7 a
+  configured Switching Speed holds every cell for its reciprocal, at every hop".
+- **Nothing in the suite saw this before.** `netlab_atm_tests` 4893 assertions in 111 cases ->
+  4919 in 113; no existing case asserted the absence. `atm.md` §8.1, fact F16 and the attribute
+  list in §9 are updated, and the 12 µs figure says which build it came from.
 
 ### A8 — we police a cell whose connection terminates at this node
 

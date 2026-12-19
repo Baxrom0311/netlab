@@ -45,6 +45,10 @@ SimTime AtmSwitch::lookup_delay(PortId in_port, std::uint32_t vpi, std::uint32_t
     return delays_.vc_lookup;
 }
 
+SimTime AtmSwitch::switch_delay(PortId in_port, std::uint32_t vpi, std::uint32_t vci) const {
+    return lookup_delay(in_port, vpi, vci) + delays_.fabric;
+}
+
 SimTime AtmSwitch::cell_transmit_time(PortId p) const {
     const double rate = ports_[static_cast<std::size_t>(p)].cfg.rate_bps;
     if (rate <= 0) return {};

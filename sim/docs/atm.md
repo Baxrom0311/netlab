@@ -409,6 +409,17 @@ and the maximum is exactly one more cell time, the second cell of each two-cell 
 behind the first. Measured again over the same three switches with `vc_lookup` at 6 µs: the floor
 is 428.905 µs, exactly 18 µs more, which is the delay once per hop and nothing else.
 
+**The fabric delay (A7).** On top of whichever lookup delay applies, the reference charges every
+cell `1 / Switching Speed` seconds, the switching speed being an attribute in cells per second
+whose shipped value is the reference's `AMSC_UNSPECIFIED` (-1), which it turns into a delay of
+zero (`ams_atm_sw_configure`, `ams_atm_sw_v3.pr.c:1286-1310`; charged per cell at `:5877-5886`,
+where a zero fabric delay skips the extra event entirely). So a default switch charges nothing
+and agreed with ours before the attribute existed; a configured one did not. `SwitchDelays` now
+carries it and `switch_delay()` is the whole time a cell is held. Measured on the same
+three-switch scenario the lookup-delay figures above come from, with `Switching Speed` at
+250 000 cells/s and no lookup delay at all: the floor rises by exactly 12 µs, which is 3 × 4 µs,
+the delay once per switch and nothing else (Debug build, ASan+UBSan, GCC 15, 2026-12-20).
+
 `arrive` does, in order: bounds and format check; count received, 424 bits; resolve the
 connection (unknown or released → drop, no CLR change); count the cell as offered to its class;
 police it if it is a user cell; translate; and then either hand it up, if the connection
@@ -919,7 +930,7 @@ than left as unknowns; the EFCI one is **finding A3, closed 2026-12-19** -- see 
 | F13 | discard | four thresholds, CLP0/CLP1 × EPD/PPD, declared as **nested** percentages and composed once at configuration time (`ams_tm_support.ex.c:1095-1098`), then held as absolute cell counts compared strictly greater-than against the **VC's own** queue occupancy; EPD takes the whole PDU, PPD keeps the AUU cell. The nesting is closed (A2); the quantity is open item 22 |
 | F14 | switch statistics | eleven names, including `Cell Latency (secs)` with that spelling; ten of them dimensioned per **queue**, and `Cell Latency` is a drawn latency rather than a measured one |
 | F15 | AAL5 statistics | `ATM.AAL5 Delay (sec)`, `ATM.AAL5 Delay Variation`; a "Delay Variation" value is the **variance**, and each name is registered both local and global |
-| F16 | lookup delays | separate VC and VP lookup delays, the VP lookup cheaper, **charged as a real delay** on the way to the switching module |
+| F16 | lookup delays | separate VC and VP lookup delays, the VP lookup cheaper, **charged as a real delay** on the way to the switching module, and on top of either a **fabric delay** of `1 / Switching Speed` charged to every cell, zero at the shipped "unspecified" (A7) |
 | F17 | cell loss ratio | discarded over **offered**, where "offered" is counted once per cell by the node that injects it, in counters global to the whole simulation |
 | F18 | IP over ATM | IP-interface-over-AAL5 with configured PVC/SVC/PVX; ATMARP is an example model with a static table; LANE is a separate suite; CDVT defaults to 1.0 s |
 
@@ -952,7 +963,8 @@ has a `.pr.m` counterpart whose attribute list could be matched row for row -- w
 shipped with an empty list for so long. The individual leaves do exist, on the reference's ATM
 layer model, and both models now publish the scalars of their setup struct:
 
-* `atm_switch`: `VP Lookup Delay` and `VC Lookup Delay` (§5), and the port queue block --
+* `atm_switch`: `VP Lookup Delay`, `VC Lookup Delay` and `Switching Speed` (§5 and §8.1), and
+  the port queue block --
   `Size`, `Queuing Scheme`, `EFCI Threshold` and the four CLP discard thresholds (§7).
 * `atm_uni`: the same port queue block, plus `strict vc mapping`, `reassembly timeout`,
   `aal5 cpcs uu` and `aal5 cpi`.

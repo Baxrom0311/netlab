@@ -351,6 +351,47 @@ TEST_CASE("the lookup delay charged depends on whether the hop is VP- or VC-swit
     CHECK(sw.lookup_delay(p0, 4, 77) == SimTime::from_us(2));
     // A lookup that fails cost the VC lookup, because that is the lookup that was done.
     CHECK(sw.lookup_delay(p0, 9, 9) == SimTime::from_us(6));
+    // A7: with no switching speed configured there is no fabric delay, so the whole time a cell
+    // is held is its lookup delay and a default switch is unchanged.
+    CHECK(sw.switch_delay(p0, 1, 100) == SimTime::from_us(6));
+    CHECK(sw.switch_delay(p0, 4, 77) == SimTime::from_us(2));
+}
+
+TEST_CASE("A7 the fabric delay is charged to every cell on top of its lookup delay") {
+    AtmSwitch sw;
+    const PortId p0 = sw.add_port(SwFix::port("P0"));
+    const PortId p1 = sw.add_port(SwFix::port("P1"));
+    SwitchDelays d;
+    d.vc_lookup = SimTime::from_us(6);
+    d.vp_lookup = SimTime::from_us(2);
+    // 250 000 cells/sec, so 4 us a cell.
+    d.fabric = SimTime::from_seconds(1.0 / 250000.0);
+    sw.set_delays(d);
+    REQUIRE(sw.add_connection(vc_entry(1, p0, 1, 100, p1, 2, 200), SimTime{}));
+    ConnEntry vp = vc_entry(2, p0, 4, 0, p1, 5, 0);
+    vp.vp_switched = true;
+    REQUIRE(sw.add_connection(vp, SimTime{}));
+
+    // Compared in whole microseconds so that a failure names the two numbers.
+    auto us = [](SimTime t) { return t.seconds() * 1e6; };
+    CHECK(us(sw.switch_delay(p0, 1, 100)) == 10.0);  // 6 + 4
+    CHECK(us(sw.switch_delay(p0, 4, 77)) == 6.0);    // 2 + 4
+    CHECK(us(sw.switch_delay(p0, 9, 9)) == 10.0);    // the failed lookup, plus 4
+    // The lookup delays themselves are untouched: the fabric delay is a separate charge.
+    CHECK(sw.lookup_delay(p0, 1, 100) == SimTime::from_us(6));
+    CHECK(sw.lookup_delay(p0, 4, 77) == SimTime::from_us(2));
+
+    SECTION("a fabric delay with no lookup delay at all is still charged") {
+        AtmSwitch bare;
+        const PortId b0 = bare.add_port(SwFix::port("B0"));
+        const PortId b1 = bare.add_port(SwFix::port("B1"));
+        SwitchDelays only_fabric;
+        only_fabric.fabric = SimTime::from_us(4);
+        bare.set_delays(only_fabric);
+        REQUIRE(bare.add_connection(vc_entry(1, b0, 1, 100, b1, 2, 200), SimTime{}));
+        CHECK(bare.lookup_delay(b0, 1, 100) == SimTime{});
+        CHECK(bare.switch_delay(b0, 1, 100).seconds() * 1e6 == 4.0);
+    }
 }
 
 TEST_CASE("the cell transmission time comes from the port rate and the 53-octet cell") {
