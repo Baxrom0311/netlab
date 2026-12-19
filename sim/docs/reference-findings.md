@@ -1767,7 +1767,8 @@ should not spend it again.
 ### N6 — one distribution handle is shared by every caller asking for the same parameters
 
 - **Module:** rng
-- **Status:** open, PLAUSIBLE -- the stream consequence is kernel-dependent
+- **Status:** open, PLAUSIBLE -- the handle sharing was re-read and confirmed on 2026-12-20; the
+  stream consequence is still kernel-dependent, and the decision below is to keep our streams
 - **Reference:** `oms_dist_support.ex.c:510-548`, `:543`, `:844-870`
 - **Ours:** `sim/modules/process/src/kp.cpp:1636-1692`, `:1717-1722`, `:1735`
 - **What differs:** `known_dist_handle_mapping` is process-global: a second `oms_dist_load` with
@@ -1782,6 +1783,22 @@ should not spend it again.
   construction. The largest structural difference in how stochastic traffic is generated, and
   exactly the property `rng.md` chose. The kernel is not in `std/`, so the stream half cannot be
   confirmed.
+- **Sharpened 2026-12-20.** The sharing itself is not in doubt: `known_dist_handle_mapping` is a
+  file-static `PrgT_Mapping_Handle` (`:67`) created on the first load (`:510-522`) and keyed on
+  the triple (interned name, arg0, arg1) through `oms_dist_mapping_kov` /
+  `oms_dist_mapping_lessthan`; a matching load increments `num_references` and returns the SAME
+  handle (`:530-548`), and `oms_dist_destroy` removes it only at zero (`:844-866`, 7 callers in
+  the library). So the scope of the sharing is the whole **simulation process** -- every module of
+  every node in it -- not a node or a module.
+- **Why this cannot be closed by reading.** The shared object is the `OmsT_Dist_Handle`; whether
+  two users of it also share a draw sequence depends on where the kernel keeps the generator
+  state, and `std/` contains no PDF implementation (`std/include/` has none, and `op_dist_outcome`
+  appears only in caller files). **The decision is to keep per-process streams:** they are what
+  makes results bit-identical across thread counts and partitionings, which `CONTRACT.md` makes
+  binding, and the reference's alternative -- if that is what it is -- is explicitly a
+  partition-dependent one. Adopting it would trade the contract for a conjecture. What WOULD
+  settle it: running the installed reference with two identically configured nodes and checking
+  whether their interarrival sequences interleave or repeat.
 
 ### N7 — an unloadable distribution string is fatal there and silently absent here
 
