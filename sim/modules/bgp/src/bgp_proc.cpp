@@ -982,13 +982,22 @@ void Bgp::ext_rte_ind_active() {
         case ip::RedistAction::Add: r.action = RedistAction::Add; break;
     }
     ip::Fib::redist_info_destroy(info);
-    if (ext_rte_ind_handle(rt_->local, r)) {
+    // A redistribution withdrawal produces a withdrawn prefix and, when no replacement was
+    // found, no new route at all -- so the new-route count alone cannot decide whether anything
+    // has to be propagated. The reference calls `bgp_new_routes_propagate` on every path that
+    // reaches bgp.pr.c:4370-4372, withdrawal list and new-route count both, and that is the only
+    // thing that tells a peer the prefix is gone (register B3).
+    std::vector<MpPrefix> withdrawn;
+    if (ext_rte_ind_handle(rt_->local, r, &withdrawn)) {
         const std::size_t n = rt_->local.new_rte_list.size();
-        if (n > 0) {
-            (void)new_routes_propagate(rt_->local, nullptr, n, BGPC_REDIST_ROUTE_PEER_ID);
+        if (n > 0 || !withdrawn.empty()) {
+            (void)new_routes_propagate(rt_->local, withdrawn.empty() ? nullptr : &withdrawn, n,
+                                       BGPC_REDIST_ROUTE_PEER_ID);
             for (const ConnInfoPtr& c : rt_->local.conn_list) {
                 if (c->bgp_connection_state != ConnState::Established) continue;
-                if (c->adj_rib_out.num_new_routes == 0) continue;
+                // `!unreachable_rte_exists` as well, as `child_report` already has it: a peer
+                // with only a withdrawal to send has no new routes queued.
+                if (c->adj_rib_out.num_new_routes == 0 && !c->unreachable_rte_exists) continue;
                 if (!c->bgp_connection_prohandle.valid()) continue;
                 (void)op_pro_invoke(c->bgp_connection_prohandle, nullptr);
                 c->unreachable_rte_list.reset();

@@ -325,6 +325,14 @@ interrupt instead of invoking them inside the recovery-wait event.
   network test runs with the relay, so only the unit tests over the recorded `IpUpdate` sink cover
   it. The two additions spec 19.3 asks of `ip` — an owner query and a non-recursive least-cost
   query — are not needed by the default `Deviations`, which skips the dead recursion anyway.
+
+  **What goes into IP is narrower than "every best route".** BGP installs only routes it learnt
+  from a peer. A redistributed route arrived *from* IP and is never pushed back: of the eight live
+  branches of `bgp_ext_rte_ind_handle` (`bgp.pr.c:3702-4405`) exactly one calls
+  `bgp_update_ip_tables`, at `:4233`, and what it installs there is the peer-learnt *replacement*
+  for a redistributed route that has just gone away. The path's only other IP action is a bare
+  delete at `:4160`, of the BGP-owned entry a redistributed route displaces. This was findings B3
+  and B4; both are closed, and the rule is restated at the head of `ext_rte_ind_handle`.
 * **BGP/MPLS VPNs (VPNv4), 6PE and VRFs are structural only** (spec 21.5). The AFI/SAFI handling,
   the MP_REACH/MP_UNREACH translation and the prefix sizes are implemented and tested; the VPN
   behaviour itself — route distinguishers, route targets, the PE-CE conversions, the LSP

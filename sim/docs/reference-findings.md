@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 154
+    open findings: 152
 
 ## Settled by a reading, and NOT a finding
 
@@ -3026,28 +3026,65 @@ should not spend it again.
 ### B3 — a withdrawn redistributed route is deleted silently, with no replacement and no withdrawal
 
 - **Module:** bgp
-- **Status:** open, unverified
-- **Reference:** `bgp.pr.c:4194-4262`, `:4370-4372`
-- **Ours:** `sim/modules/bgp/src/speaker_core.cpp:288-298`, `src/bgp_proc.cpp:985-1000`
+- **Status:** closed 2026-12-19, VERIFIED
+- **Reference:** `bgp.pr.c:4185-4261` (the "nothing passed the filters" branch), `:4211` (the
+  replacement search), `:4212-4244` (its four numbered actions), `:4245-4260` (the plain delete,
+  which touches IP not at all), `:4370-4372` (the propagate call both halves reach)
+- **Ours:** `sim/modules/bgp/src/speaker_core.cpp:301-345`, `src/bgp_proc.cpp:971-1010`
 - **What differs:** The reference calls `bgp_replacement_route_find` and, if one is found,
   replaces the Loc-RIB entry, marks the prefix withdrawn, puts the replacement on the new-route
-  list and updates IP; with none it deletes and still marks withdrawn. Either way the withdrawal
-  is propagated. Ours deletes the row and propagates only when there are new routes, which a
-  withdrawal does not produce.
-- **Observable:** The prefix stays advertised to every peer after the route is gone -- a black
-  hole -- and a good replacement sitting in another peer's Adj-RIB-In is never promoted.
+  list and adds it to IP; with none it deletes the row and still marks withdrawn. Either way
+  `bgp_new_routes_propagate` runs with that one-element withdrawal list. Ours deleted the row and
+  propagated only when there were new routes, which a withdrawal does not produce.
+- **Observable:** The prefix stayed advertised to every peer after the route was gone -- a black
+  hole -- and a good replacement sitting in another peer's Adj-RIB-In was never promoted.
+- **Closed:** `ext_rte_ind_handle` now runs the replacement search before the row goes and reports
+  the withdrawn prefix through an out-parameter, and `Bgp::ext_rte_ind_active` propagates on
+  `n > 0 || !withdrawn.empty()` instead of `n > 0`, invoking any child that has only a withdrawal
+  queued -- the `!c->unreachable_rte_exists` term `child_report` already carried. Landed with B4,
+  which governs the IP side of the same branch and could not be separated from it: the
+  withdrawal-with-replacement branch is the one place on this path that writes to IP, so a fix to
+  either one alone would have left that branch wrong.
+- **Tests:** no existing test encoded this one -- `ext_rte_ind_active` had no coverage at all, and
+  the one existing withdrawal assertion (`test_speaker.cpp`, "20.9 tests 58, 59") ran in a fixture
+  with no peers, where deleting the row is the right answer. Three new cases in `test_speaker.cpp`
+  and one end-to-end case in `test_network.cpp`; the last drives the real redistribution interrupt
+  into the FSM through a new `RedistInjector` harness process that finds BGP through the node's
+  protocol registry, as `ip_dispatch` does. With the whole production change reverted all four
+  fail, on seven assertions; with the speaker fix kept and only the `n > 0` guard restored, the
+  end-to-end case alone fails, at `l2->loc_rib.find(mp("172.16.0.0/16")) == nullptr`, with the
+  neighbour still holding the route. `netlab_bgp_tests` is 22059 assertions in 193 cases.
 
-### B4 — we install redistributed routes back into IP and the reference never does on that path
+### B4 — we install redistributed routes back into IP; the reference installs only a replacement
 
 - **Module:** bgp
-- **Status:** open, unverified
-- **Reference:** `bgp.pr.c:4111-4128`, `:4140-4172`, `:4287-4302`
-- **Ours:** `sim/modules/bgp/src/speaker_core.cpp:58-73`, `:328`, `src/bgp_proc.cpp:229-250`
-- **What differs:** None of the reference's redistribution branches calls `bgp_update_ip_tables`;
-  the comparator-wins branch only *deletes* the old IP entry. The route came from IP, so it is not
-  pushed back. Ours always builds an `IpUpdate` and installs.
-- **Observable:** With `BgpSetup::use_route_api` on, every redistributed prefix gets an extra FIB
+- **Status:** closed 2026-12-19, VERIFIED
+- **Reference:** `bgp.pr.c:3702-4405` (the whole handler, read branch by branch; no `#if 0`
+  anywhere in the range), `:4233` (the ONE call to `bgp_update_ip_tables`, which installs the
+  peer-learnt replacement), `:4152-4160` (the one bare IP delete), and the branches that touch IP
+  not at all: `:4111-4128`, `:4172-4183`, `:4245-4260`, `:4262-4275`, `:4285-4302`, `:4303-4316`
+- **Ours:** `sim/modules/bgp/src/speaker_core.cpp:301-398`, `src/bgp_proc.cpp:229-250`
+- **What differs:** **The categorical form of this entry was wrong and is corrected here.** It
+  read "none of the reference's redistribution branches calls `bgp_update_ip_tables`"; `:4233`
+  does. The true statement is narrower and the rule behind it is the interesting part: BGP's IP
+  entries are only ever routes it learnt from a peer. A redistributed route arrived *from* IP and
+  is never pushed back, so of the eight live branches exactly one writes to IP, and what it writes
+  is the *replacement* out of a peer's Adj-RIB-In (an add, with no old route and nothing to
+  delete) when a redistributed route is withdrawn. The path's only other IP action is a bare
+  delete at `:4160`, of the BGP-owned entry that an arriving redistributed route displaces -- keyed
+  by the OLD route's administrative distance, which picks the protocol id IP holds it under. Ours
+  routed the whole add path through `reachable_rte_process`, which always builds an `IpUpdate` and
+  installs, and pushed a delete on the withdrawal path where the reference pushes nothing.
+- **Observable:** With `BgpSetup::use_route_api` on, every redistributed prefix got an extra FIB
   row owned by BGP with next hop 0.0.0.0 and admin distance 200, competing with the IGP's own
-  entry. `bgp.md` records that installation is "written but not exercised end to end"; it does not
-  record that this path should not install at all.
+  entry, and the row BGP really did own for a prefix a redistributed route displaced was left
+  behind instead of being deleted.
+- **Closed:** the redistribution add path no longer calls `reachable_rte_process`. It keeps that
+  function's selection half -- `route_select`, so the same-peer short-circuit and the comparator
+  are unchanged -- and replaces its IP half with the two actions above. `sim/docs/bgp.md` now
+  states the rule, which it did not.
+- **Tests:** `test_speaker.cpp`, "14.2.3 a redistributed route never enters IP, and one it
+  displaces leaves IP", covering all three add branches. Reverted, it fails at
+  `f.ip_updates.empty()` for the no-incumbent branch, again for the same-source branch, and at
+  `f.ip_updates.size() == 1` with 3 for the displacement branch.
 
