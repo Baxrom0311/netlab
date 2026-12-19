@@ -31,6 +31,14 @@ inline constexpr int RIPC_VAL_TAG = 1;    // route_tag written for a RIPv2-sourc
 inline constexpr double RIPC_TIMER_INFINITY = 1e100;
 inline constexpr int CONNECTION_CLASS_1 = 1;  // the connection class RIP asks UDP for
 inline constexpr int RIPC_REDIST_METRIC_NOT_CONFIGURED = -1;
+// The redistribution-metric sentinels a matrix cell may carry instead of a metric (spec 12.1,
+// 12.2). These are IP's codes, not RIP's: the same six values are declared in `rtesupport` as
+// `RteMetricCode`, which `rip` does not link, so the three RIP interprets are restated here. -2
+// and -3 mean "use the source route's own metric"; -7 means "no valid metric" and rejects the
+// candidate. -4, -5 and -6 reach RIP only from a configuration path that disables the row.
+inline constexpr int kRteMetricUseIgp = -2;
+inline constexpr int kRteMetricUseRedistProto = -3;
+inline constexpr int kRteMetricInvalid = -7;
 // The timer kinds a Timeouts log entry names (spec 16.2).
 inline constexpr int RIPC_TIMEOUT_TIMER = 0;
 inline constexpr int RIPC_GARBAGE_COLL_TIMER = 1;
