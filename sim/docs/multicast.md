@@ -211,21 +211,24 @@ written at end of simulation.
 The reference has **two** accumulate-then-emit shapes, and `McastLog` now has both:
 
 * `accumulate(kind, text)` — one entry per distinct text with its occurrence count.
-* `accumulate_row(kind, header, row)` — one entry per `header`, holding the distinct rows as a
-  table, with no occurrence count and at most 250 rows. This is what the reference's three
-  string-hash accumulators do: a (key -> row) hash collects each pair once and end of simulation
+* `accumulate_row(kind, header, key, row)` — one entry per `header`, holding the rows as a table,
+  with no occurrence count and at most 250 rows. This is what the reference's three string-hash
+  accumulators do: a (key -> row) hash keeps the FIRST row offered for a key and end of simulation
   prints one entry with the table under a fixed heading
   (`ip/ip_notif_log_support.ex.c:5639-5681` and `:5685-5773` for "no RP for this group",
   `:5800-5848` and `:5852-5930` for "no unicast route", `:6018-6068` and `:6072-6138` for
-  "SPT set up"; the 250 cap is `:5705`, `:5872`, `:6092`). "Invalid RP configuration" is the odd
-  one out: it accumulates into a plain list with no de-duplication (`:5330-5383`) and emits two
-  entries (`:5419`, `:5489`), capped at 250 rows each (`:5403`, `:5473`).
+  "SPT set up"; the 250 cap is `:5705`, `:5872`, `:6092`). The key is not what is printed: the
+  no-unicast-route row carries the time and the event of the first occurrence, so "first write
+  wins" only means the same thing on both sides if the two are kept apart. "Invalid RP
+  configuration" is the odd one out: it accumulates into a plain list with no de-duplication
+  (`:5330-5383`) and emits two entries (`:5419`, `:5489`), capped at 250 rows each (`:5403`,
+  `:5473`).
 
 "No RP for this group" goes to the **Configuration** handle, `Model_Configuration_Error`
-(`:5721`), not to the protocol handle — finding G4, fixed 2026-12-19. Two of its siblings are
-still on the wrong handle here and are findings G6 and G7. The table is per node rather than
-network-wide, which is finding G3 and cannot be fixed until the handles themselves leave
-`McastNode`.
+(`:5721`), and "no unicast route" to `Packet Drop` (`:5889`) — findings G4 and G6, fixed
+2026-12-19 and 2026-12-20; neither is on the protocol handle ours used. The third sibling is still
+on the wrong handle here and is finding G7. Every table is per node rather than network-wide, which
+is finding G3 and cannot be fixed until the handles themselves leave `McastNode`.
 
 ## 10. Determinism
 

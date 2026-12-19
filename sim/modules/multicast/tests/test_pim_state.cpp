@@ -82,6 +82,19 @@ JoinPruneGroup sg_rpt_prune(std::string_view group, std::string_view src) {
     return g;
 }
 
+// The lines of a consolidated log entry: the header first, then one row per table row.
+std::vector<std::string> split_lines(const std::string& text) {
+    std::vector<std::string> out;
+    std::size_t at = 0;
+    while (at <= text.size()) {
+        const std::size_t nl = text.find('\n', at);
+        out.push_back(text.substr(at, nl == std::string::npos ? std::string::npos : nl - at));
+        if (nl == std::string::npos) break;
+        at = nl + 1;
+    }
+    return out;
+}
+
 }  // namespace
 
 TEST_CASE("a (*,G) join creates the shared tree entry, an oif and one join upstream") {
@@ -447,3 +460,46 @@ TEST_CASE("every group without an RP is one row of a single consolidated log ent
     CHECK(log.entries()[0].text == std::string(log_text::kNoRpForGroup) + "\nR" + pad + "  226.1.1.1\nR" + pad +
                                        "  226.1.1.2\nR" + pad + "  226.1.1.3");
 }
+
+TEST_CASE("a destination with no unicast route is one Packet Drop table and no protocol warning") {
+    // Finding G6. The RP and the source are both unreachable: no route covers either. The
+    // reference keys a string hash on "destination address, node name"
+    // (`ip_notif_log_support.ex.c:5823-5845`), so each destination is one row stamped with the
+    // time and the event of its FIRST occurrence, and end of simulation writes ONE entry on the
+    // Results / `Packet Drop` handle (`:5889`, created at `:5965`).
+    McastSetup r = router_setup({{"10.0.0.1", 24}, {"10.0.1.1", 24}});
+    r.pim_sim_efficiency = false;
+    add_static_rp(r, kRp);
+    Net net;
+    net.add_node("R", r);
+    PeerConfig c;
+    c.address = a4("10.0.1.2");
+    c.sends = {jp(10.0, "10.0.1.1", wc_join(kG, kRp)), jp(11.0, "10.0.1.1", sg_join(kG, kSrc)),
+               jp(12.0, "10.0.1.1", wc_join(kG, kRp))};
+    (void)net.add_peer("P", "R", 1, std::move(c));
+    net.run(20.0);
+    const McastLog& log = net.data("R")->log;
+    // ONE entry, and it is on the Results / `Packet Drop` handle rather than the Protocol one.
+    CHECK(log.count(LogKind::PimPacketDrop) == 1);
+    CHECK(log.count(LogKind::PimProtocolWarning) == 0);
+    REQUIRE(log.entries().size() == 1);
+    CHECK(log.entries()[0].kind == LogKind::PimPacketDrop);
+    const std::string& text = log.entries()[0].text;
+    const std::vector<std::string> lines = split_lines(text);
+    // The header and one row per unreachable destination -- two of them, although the RP was
+    // looked up for the join at 10 s and again for the one at 12 s -- with no occurrence count.
+    REQUIRE(lines.size() == 3);
+    CHECK(lines[0] == std::string(log_text::kNoUcastRoute));
+    CHECK(text.find("occurrence") == std::string::npos);
+    // The reference's `%-10.2f  %-10s  %-20s  %-20s` columns: the time of the FIRST occurrence,
+    // the event it happened in, the node name shortened to 20, the unreachable address. The time
+    // is 10.00 and not 12.00, which is what "the first row for a key wins" means here; the event
+    // column's own text is ours (`op_ev_id_str_get`), so only its presence is asserted.
+    CHECK(lines[1].substr(0, 12) == "10.00       ");
+    CHECK(lines[1].substr(12, 2) == "ev");
+    CHECK(lines[1].substr(24) == "R" + std::string(19, ' ') + "  10.0.9.9");
+    CHECK(lines[2].substr(0, 12) == "11.00       ");
+    CHECK(lines[2].substr(12, 2) == "ev");
+    CHECK(lines[2].substr(24) == "R" + std::string(19, ' ') + "  10.0.8.8");
+}
+

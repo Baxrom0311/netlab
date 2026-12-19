@@ -47,8 +47,12 @@ void McastLog::write(LogKind k, SimTime at, std::string text) {
 
 void McastLog::accumulate(LogKind k, std::string text) { ++pending_[{static_cast<int>(k), std::move(text)}]; }
 
-void McastLog::accumulate_row(LogKind k, std::string header, std::string row) {
-    tables_[{static_cast<int>(k), std::move(header)}].insert(std::move(row));
+void McastLog::accumulate_row(LogKind k, std::string header, std::string key, std::string row) {
+    // The reference tests the hash for the key and inserts only when nothing is there
+    // (`ip_notif_log_support.ex.c:5662-5678`, `:5828-5845`), so the FIRST row offered for a key is
+    // the one kept -- which is how the no-unicast-route table comes to carry the time of the
+    // first occurrence rather than of the last.
+    tables_[{static_cast<int>(k), std::move(header)}].try_emplace(std::move(key), std::move(row));
 }
 
 void McastLog::flush(SimTime at) {
@@ -59,12 +63,20 @@ void McastLog::flush(SimTime at) {
     }
     pending_.clear();
     // One entry per table, holding at most 250 rows and no count at all
-    // (`ip_notif_log_support.ex.c:5699-5721`, adapted).
+    // (`ip_notif_log_support.ex.c:5699-5721`, adapted). The rows are sorted by what is printed,
+    // which is deviation 26.4p; the reference walks its hash table's own order.
     for (const auto& [key, rows] : tables_) {
         if (rows.empty()) continue;
+        std::vector<std::string> sorted;
+        sorted.reserve(rows.size());
+        for (const auto& [row_key, row] : rows) {
+            (void)row_key;
+            sorted.push_back(row);
+        }
+        std::sort(sorted.begin(), sorted.end());
         std::string text = key.second;
         std::size_t n = 0;
-        for (const std::string& row : rows) {
+        for (const std::string& row : sorted) {
             if (n++ >= kMaxRowsPerTable) break;
             text += "\n" + row;
         }

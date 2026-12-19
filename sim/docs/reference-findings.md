@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 141
+    open findings: 140
 
 ## Settled by a reading, and NOT a finding
 
@@ -1744,21 +1744,42 @@ should not spend it again.
 ### G6 — the no-unicast-route warning goes to the Protocol handle; the reference's goes to Packet Drop
 
 - **Module:** multicast
-- **Status:** open, VERIFIED on the reference side (read 2026-12-19); the effect on our log is
-  read off our own code, not measured
-- **Reference:** `ip/ip_notif_log_support.ex.c:5800-5848`, `:5852-5930`, `:5889`, `:5965`
-- **Ours:** `sim/modules/multicast/src/pim.cpp:994`, `:1493`
+- **Status:** closed 2026-12-20, VERIFIED on both sides. The reference side was re-read
+  independently of the 2026-12-19 reading that opened this entry and agreed with it on every
+  point; the effect on our log is now measured, not inferred. The remaining difference is that our
+  table is per node rather than image-wide, which is **G3**.
+- **Reference:** `ip/ip_notif_log_support.ex.c:5800-5848` (the accumulator), `:5812-5817` (the
+  hash, created 50/50), `:5823` (the key, `"<dest address> <node name>"`), `:5828-5845` (insert
+  only when the key is absent), `:5841` (the row: `%-10.2f  %-10s  %-20s  %-20s`, the time from
+  `op_sim_time()` and the event from `op_ev_current()`/`op_ev_id_str_get`), `:5852-5930` (the
+  writer), `:5872-5873` (the 250 cap), `:5885` (written only when the table is not empty), `:5889`
+  (`ip_pim_sm_packet_drop_loghndl`), `:5965` (that handle: Results / `Packet Drop`, 25 entries);
+  reached from `:5790` inside `ipnl_protwarn_mcast_endsim_log_write`, registered once per image at
+  `ip/ip_pim_sm.pr.c:9201-9209`. Call sites `ip_pim_sm.pr.c:890`, `:1868`, `:6964`. None of it is
+  inside `#if 0`.
+- **Ours:** `sim/modules/multicast/src/pim.cpp:551-571` (`log_no_ucast_route`), call sites `:1029`
+  and `:1528`; `sim/modules/multicast/src/node.cpp:50-56`;
+  `sim/modules/multicast/include/netlab/multicast/node.hpp:294-306`
 - **What differs:** `ipnl_protwarn_mcast_no_ucast_route_log_add` records each "destination
   address, node name" pair once in a string hash and `..._log_write` emits ONE entry on
-  `ip_pim_sm_packet_drop_loghndl` -- Results / `Packet Drop`, created at `:5965` -- holding a
-  time/event/node/address table capped at 250 rows, each row stamped with `op_sim_time()` at the
-  moment the pair was first seen. Ours accumulates a sentence per destination on
-  `LogKind::PimProtocolWarning` (Protocol / `Model_Internals_Warning`) and emits one entry per
-  destination with an occurrence count, no timestamp column.
-- **Observable:** A router that cannot route to its RP and to one source: one `Packet Drop` entry
-  with two timestamped rows there, two `Model_Internals_Warning` entries here and nothing at all
-  on the `Packet Drop` handle. `McastLog::accumulate_row` (landed with G4) is the facility this
-  needs; what is missing is the kind, the per-row timestamp and the event column.
+  `ip_pim_sm_packet_drop_loghndl` -- Results / `Packet Drop` -- holding a time/event/node/address
+  table capped at 250 rows, each row stamped with the time and the event at which the pair was
+  FIRST seen. Ours accumulated a sentence per destination on `LogKind::PimProtocolWarning`
+  (Protocol / `Model_Internals_Warning`) and emitted one entry per destination with an occurrence
+  count and no timestamp column.
+- **Observable:** A router that can route to neither its RP (10.0.9.9) nor one source (10.0.8.8),
+  joined at 10 s, 11 s and again at 12 s: one `Packet Drop` entry whose two rows are stamped 10.00
+  and 11.00 -- 10.00 and not 12.00 is what the first-write-wins hash means -- against two
+  `Model_Internals_Warning` entries and nothing at all on `Packet Drop`. Measured on the Debug
+  ASan+UBSan build of 2026-12-20 by reverting only the two call sites: `count(PimPacketDrop)` 0
+  against 1, `count(PimProtocolWarning)` 2 against 0, `entries().size()` 2 against 1. Test "a
+  destination with no unicast route is one Packet Drop table and no protocol warning" in
+  `sim/modules/multicast/tests/test_pim_state.cpp`.
+- **Correction to this entry as filed:** the facility G4 landed was not enough on its own.
+  `accumulate_row` de-duplicated on the printed row, and a row that carries the time of its own
+  first occurrence is never equal to the next one, so a repeat would have become a second row.
+  The hash KEY and the printed row are separate arguments now, which is what the reference's
+  `prg_string_hash_table_item_insert` has always had (`:5844`).
 
 ### G7 — the invalid-RP-configuration warning is a configuration ERROR there and a warning here, and ours de-duplicates it
 
