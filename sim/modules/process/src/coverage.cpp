@@ -189,7 +189,11 @@ const std::vector<KpCoverageRow> kRows = {
     {"stat", "op_stat_write_t", I, true, 137, ""},
     {"stat", "op_stat_scalar_write", I, true, 0, ""},
     {"stat", "op_stat_annotate", I, true, 349, ""},
-    {"stat", "op_stat_valid", I, true, 288, ""},
+    // NOT `implemented`: ours answers "the handle parses", the reference's answers "the user asked
+    // for this statistic" and is the only way a model can ask (ip_dispatch.pr.c:11939-11946,
+    // oms_dim_stat_support.ex.c:381-400). Findings U1 and K5, both VERIFIED and both blocked on a
+    // design decision the register states in full.
+    {"stat", "op_stat_valid", A, true, 288, "true for any handle that parses; \"requested\" is not a concept here (U1/K5)"},
     {"stat", "op_stat_local_read", I, true, 32, "OPC_DBL_INVALID before the first delivery"},
     {"stat", "op_stat_obj_reg", I, true, 109, "statistic owned by a topology object, not by the module"},
     {"stat", "op_stat_dim_size_get", U, true, 111, ""},
