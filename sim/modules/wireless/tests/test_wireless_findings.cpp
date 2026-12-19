@@ -1,0 +1,519 @@
+// The disagreements with the reference recorded in sim/docs/reference-findings.md as findings
+// W1 to W17, each closed here by a test that fails on the behaviour the finding describes.
+//
+// Every expected number in this file is derived from the measured 802.11b constants
+// (SIFS 10 us, slot 20 us, DIFS 50 us, long PLCP preamble 192 us, ACK and CTS 112 bits, RTS
+// 160 bits, MPDU header 224 bits, control frames at the 1 Mbit/s minimum mandatory rate) and is
+// written out in the test that uses it, so a reader can check the arithmetic rather than trust it.
+#include <algorithm>
+#include <cmath>
+#include <set>
+#include <string>
+#include <vector>
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include "test_helpers.hpp"
+
+using Catch::Approx;
+using namespace netlab;
+using namespace netlab::wireless;
+using namespace netlab::wireless::test;
+
+namespace {
+
+StationOptions station(double x, std::int64_t address, std::int64_t dest, double rate = 11'000'000.0) {
+    StationOptions o;
+    o.address = address;
+    o.bss_id = kBssidNotUsed;
+    o.position = Position{x, 0, 0};
+    o.data_rate_bps = rate;
+    o.transmit_power_w = 0.005;
+    o.rx_power_threshold_dbm = -95.0;
+    o.traffic_destination = dest;
+    o.packet_size = "constant (8184)";  // 1023 octets
+    o.interarrival = "constant (0.0005)";
+    o.start_time = 0.1;
+    o.buffer_bits = 10'000'000;
+    return o;
+}
+
+StationOptions silent(double x, std::int64_t address, std::int64_t dest) {
+    StationOptions o = station(x, address, dest);
+    o.start_time = -1.0;
+    o.interarrival = "constant (1000.0)";
+    return o;
+}
+
+}  // namespace
+
+namespace {
+
+// The rising and falling edges of a transmitter's `busy` statistic, i.e. every frame it put on
+// the air, as (first bit, last bit).
+std::vector<std::pair<SimTime, SimTime>> air_of(Scenario& s, ObjId tx) {
+    std::vector<std::pair<SimTime, SimTime>> out;
+    const auto* sm = s.n().local_stat(tx, stat::kRadioTxBusy);
+    if (sm == nullptr) return out;
+    SimTime up{};
+    bool on = false;
+    for (const auto& x : *sm) {
+        if (x.value > 0.0 && !on) {
+            up = x.time;
+            on = true;
+        } else if (x.value == 0.0 && on) {
+            out.emplace_back(up, x.time);
+            on = false;
+        }
+    }
+    return out;
+}
+
+}  // namespace
+
+// ---- W14: the receiver-idle clock's initial value (REFUTED) -----------------------------------
+
+TEST_CASE("W14 refuted: the first frame of a run waits a DIFS on the NAV, not on the idle clock",
+          "[wireless][findings][W14]") {
+    // Finding W14 recorded that the reference starts its receiver-idle clock two DIFS before time
+    // zero while ours starts it at the current time, and claimed the observable was that "an MSDU
+    // offered in the first DIFS of a run goes straight out there and waits here".
+    //
+    // The observable is false, and this test is what shows it. The reference's deference condition
+    // has TWO idle terms - the medium must have been idle for a DIFS measured from the
+    // receiver-idle clock AND from the NAV - and the same init block that puts the idle clock two
+    // DIFS in the past puts the NAV at zero. Zero is the later of the two, so the NAV term is
+    // strictly the tighter one and the idle clock's initial value cannot decide anything before
+    // the first reception; after a reception both models set the idle clock to the current time.
+    // Starting it two DIFS early was tried here and moved nothing at all.
+    //
+    // So the behaviour to pin is the one both models have: an MSDU offered at t = 0 reaches the
+    // air at exactly one DIFS, held by the NAV term.
+    Scenario s;
+    StationOptions o = station(0.0, 1, 2);
+    o.start_time = 0.0;                   // the first MSDU is offered at t = 0 exactly
+    o.interarrival = "constant (0.01)";
+    auto a = s.b().add_station("a", o);
+    (void)s.b().add_station("b", silent(5.0, 2, 1));
+    REQUIRE(s.n().run_until(SimTime::from_seconds(0.05)).has_value());
+
+    const auto air = air_of(s, a.tx);
+    REQUIRE(!air.empty());
+    // One DIFS = SIFS + 2 * slot = 10 + 40 = 50 us, and not a picosecond more: no backoff is
+    // drawn for a first attempt whose deference completed.
+    CHECK(air.front().first.ps() == 50'000'000);
+}
+
+// ---- W8: what Queue Size counts ---------------------------------------------------------------
+
+TEST_CASE("W8: Queue Size counts the MSDU in service and is written again when it completes",
+          "[wireless][findings][W8]") {
+    // The reference's queue counter is the number of MSDUs that have ARRIVED and not yet
+    // COMPLETED: the one being transmitted is still counted, and the statistic is written again
+    // when it finishes (wlan_mac.pr.m: incremented on arrival and written after the insert,
+    // decremented and written again at each completion site). Ours wrote the QUEUE's own length
+    // after popping the MSDU into service - exactly one lower for the whole service time - and
+    // wrote nothing at all when the MSDU finished.
+    //
+    // One MSDU, offered once, makes the difference plain: the value falls to zero when the MSDU
+    // COMPLETES, not when it enters service, and those two instants are a whole service time apart.
+    Scenario s;
+    StationOptions o = station(0.0, 1, 2);
+    o.interarrival = "constant (1000.0)";   // exactly one MSDU in the run
+    o.start_time = 0.1;
+    auto a = s.b().add_station("a", o);
+    (void)s.b().add_station("b", silent(5.0, 2, 1));
+    REQUIRE(s.n().run_until(SimTime::from_seconds(0.2)).has_value());
+
+    WlanMac* ma = s.mac_of(a);
+    REQUIRE(ma != nullptr);
+    REQUIRE(ma->msdus_delivered() == 0);    // a sends; b is the one that delivers
+    REQUIRE(ma->fragments_sent() == 1);
+
+    const auto* series = s.n().local_stat(a.mac, stat::kQueueSize);
+    REQUIRE(series != nullptr);
+    std::vector<std::pair<std::int64_t, double>> samples;
+    for (const auto& sm : *series) samples.emplace_back(sm.time.ps(), sm.value);
+    REQUIRE(samples.size() == 3);
+
+    // Registration writes a zero; the MSDU arrives at 0.1 s and the count goes to one.
+    CHECK(samples[0].first == 0);
+    CHECK(samples[0].second == 0.0);
+    CHECK(samples[1].first == 100'000'000'000);
+    CHECK(samples[1].second == 1.0);
+
+    // The count returns to zero when the MSDU COMPLETES - when its ACK arrives - and not when it
+    // enters service. The medium has been idle since the run began and the NAV is long expired by
+    // 0.1 s, so the frame goes out at the instant the MSDU arrives: 8408 bits at 11 Mbit/s behind
+    // a 192 us preamble is 956.3636 us on the air, b is 5 m away so each crossing takes 16 678 ps,
+    // and the 304 us ACK follows a SIFS after the last bit reaches b.
+    //   0.1 s + 956 363 636 + 16 678 + 10 000 000 + 304 000 000 + 16 678 ps
+    CHECK(samples[2].second == 0.0);
+    CHECK(samples[2].first == 101'270'396'992);
+    // The old code wrote that zero at the instant the MSDU went INTO service, which here is the
+    // instant it arrived - so the statistic read zero for the whole 1 270 396 992 ps the station
+    // was busy with an MSDU it still held.
+    CHECK(samples[2].first - samples[1].first == 1'270'396'992);
+}
+
+// ---- W5: what an ACK reserves -----------------------------------------------------------------
+
+TEST_CASE("W5: an ACK carries the remainder of the NAV, not always zero",
+          "[wireless][findings][W5]") {
+    // The reference derives an ACK's duration from the NAV it has just set from the data frame's
+    // own duration field: what is left of the reservation once the ACK itself has been sent
+    // (wlan_mac.pr.m, the ACK build). For an unfragmented frame that comes out at exactly zero,
+    // which is what ours always sent. During a fragment burst it is two SIFS, an ACK and the next
+    // fragment - the part of the burst still to come - and a station that hears the ACK but not
+    // the data sender takes its NAV from it.
+    //
+    // Closing this needed the other half of the same mechanism: the reference advances its NAV
+    // from a data frame addressed to ITSELF as well, and ours only did so for frames addressed to
+    // somebody else, so there was no NAV for an ACK's duration to be the remainder of.
+
+    SECTION("an unfragmented frame is answered with a zero, as the reference computes") {
+        Scenario s;
+        StationOptions o = station(0.0, 1, 2);
+        o.interarrival = "constant (0.02)";
+        (void)s.b().add_station("a", o);
+        auto b = s.b().add_station("b", silent(5.0, 2, 1));
+        REQUIRE(s.n().run_until(SimTime::from_seconds(0.5)).has_value());
+        WlanMac* mb = s.mac_of(b);
+        REQUIRE(mb != nullptr);
+        REQUIRE(mb->acks_sent() > 10);
+        // The data frame reserved a SIFS and the ACK; once the ACK is sent nothing is left.
+        CHECK(mb->max_ack_duration().ps() == 0);
+        CHECK(mb->last_ack_duration().ps() == 0);
+    }
+
+    SECTION("a fragment burst is answered with the rest of the burst") {
+        // 1023 octets at a 256-octet threshold: four fragments of 2048, 2048, 2048 and 2040 bits.
+        // The data frame carrying a fragment that is not the last reserves three SIFS, two ACKs
+        // and the next fragment; the ACK answering it carries that less a SIFS and an ACK, which
+        // is two SIFS (20 us), one ACK (304 us) and the next fragment.
+        //
+        // The arithmetic is done on the DURATION FIELD, which is whole microseconds rounded up
+        // (finding W6, still open), not on exact times - so the figures below are the rounded
+        // ones and that is what the model must produce:
+        //   next fragment 2048 bits -> frame 2272 bits -> 1037 us reserved -> 1037 - 314 = 723 us
+        //   next fragment 2040 bits -> frame 2264 bits -> 1036 us reserved -> 1036 - 314 = 722 us
+        // and the burst's LAST fragment reserves only a SIFS and an ACK, 314 us, which the ACK
+        // consumes entirely - leaving the 148 462 ps of rounding slack the earlier fragment's
+        // reservation had over this one, because the NAV keeps whichever horizon is later. With
+        // exact durations that leftover would be zero; it is W6's cost, measured.
+        const std::int64_t t_next_fragment = 192'000'000 + 206'545'455;
+        CHECK(20'000'000 + 304'000'000 + t_next_fragment == 722'545'455);  // the exact value
+        CHECK(1'037'000'000 - 314'000'000 == 723'000'000);                 // the rounded one
+
+        Scenario s;
+        StationOptions o = station(0.0, 1, 2);
+        o.frag_threshold_octets = 256;
+        o.interarrival = "constant (0.02)";
+        auto a = s.b().add_station("a", o);
+        auto b = s.b().add_station("b", silent(5.0, 2, 1));
+        REQUIRE(s.n().run_until(SimTime::from_seconds(0.5)).has_value());
+
+        WlanMac* ma = s.mac_of(a);
+        WlanMac* mb = s.mac_of(b);
+        REQUIRE(mb != nullptr);
+        REQUIRE(mb->acks_sent() > 40);
+        CHECK(ma->fragments_sent() >= mb->msdus_delivered() * 4);
+
+        // Before the fix every ACK of the run carried zero and this set held one value.
+        const std::set<std::int64_t> expected{148'462, 722'000'000, 723'000'000};
+        CHECK(mb->ack_durations_seen() == expected);
+        CHECK(mb->max_ack_duration().ps() == 723'000'000);
+    }
+}
+
+// ---- W4: what an RTS reserves -----------------------------------------------------------------
+
+TEST_CASE("W4: an RTS reserves one fragment and its answer, never the fragment after it",
+          "[wireless][findings][W4]") {
+    // The reference builds the RTS duration from exactly four terms - a CTS, an ACK, the data
+    // frame about to be sent, and three SIFS - whatever the fragment count (wlan_mac.pr.m, the two
+    // lines that build the RTS duration). The fragment AFTER this one is covered by the data
+    // frame's own duration field and by the ACK's, not by the RTS's. Ours reached for
+    // `data_duration(more_frag, ...)`, which added a further SIFS, the next fragment's air time,
+    // another SIFS and another ACK.
+    //
+    // A 1023-octet MSDU with a 256-octet fragmentation threshold is four fragments of 2048, 2048,
+    // 2048 and 2040 bits. The first fragment's MAC frame is 224 + 2048 = 2272 bits, 206.545 us at
+    // 11 Mbit/s behind a 192 us preamble. A CTS and an ACK are both 112 bits at the 1 Mbit/s
+    // minimum mandatory rate behind the same preamble: 304 us each. Three SIFS are 30 us.
+    // 2272 / 11e6 s is 206.545454... us, which the transmission-delay helper rounds to the
+    // nearest picosecond: 206 545 455 ps.
+    const std::int64_t t_first_fragment = 192'000'000 + 206'545'455;
+    const std::int64_t t_control = 192'000'000 + 112'000'000;
+    CHECK(t_first_fragment == 398'545'455);
+    CHECK(t_control == 304'000'000);
+    const std::int64_t expected = 30'000'000 + t_control + t_control + t_first_fragment;
+    CHECK(expected == 1'036'545'455);
+
+    Scenario s;
+    StationOptions o = station(0.0, 1, 2);
+    o.frag_threshold_octets = 256;        // four fragments
+    o.rts_threshold_octets = 100;         // every MSDU is RTS-protected
+    o.interarrival = "constant (0.02)";
+    auto a = s.b().add_station("a", o);
+    (void)s.b().add_station("b", silent(5.0, 2, 1));
+    // A third station in earshot of both, sending nothing: all it does is hear the RTS and set
+    // its NAV from it, which is the behaviour the reservation length actually governs.
+    auto c = s.b().add_station("c", silent(10.0, 3, 1));
+    REQUIRE(s.n().run_until(SimTime::from_seconds(0.5)).has_value());
+
+    WlanMac* ma = s.mac_of(a);
+    WlanMac* mc = s.mac_of(c);
+    REQUIRE(ma != nullptr);
+    REQUIRE(mc != nullptr);
+    REQUIRE(ma->rts_sent() > 10);
+
+    // The reservation itself, to the picosecond. Before the fix this read 1 759 090 910 ps: a
+    // further SIFS (10 us), the next fragment (398.545 us), another SIFS and another ACK
+    // (304 us) - 722.545 us too much, so every station in earshot stayed silent that much longer
+    // after every RTS of a fragmented MSDU.
+    CHECK(ma->last_rts_duration().ps() == expected);
+    CHECK(ma->last_rts_duration().ps() != 1'759'090'910);
+
+    // And the third station really is being silenced by it: it hears the RTS, which is addressed
+    // to somebody else, and advances its NAV on every one.
+    CHECK(mc->nav_updates_from_others() > 10);
+    CHECK(mc->frames_sent() == 0);
+}
+
+// ---- W11: what the higher layer may offer -----------------------------------------------------
+
+TEST_CASE("W11: an oversized or zero-length MSDU is refused and counted as a buffer overflow",
+          "[wireless][findings][W11]") {
+    // The reference applies four admission tests to an MSDU arriving from the higher layer, in one
+    // compound condition, and counts all four under Data Dropped (Buffer Overflow)
+    // (wlan_mac.pr.m, the higher-layer arrival handler and the drop function it calls). Ours
+    // applied only the buffer test, so `kMaxMsduBits` and `Large Packet Processing` were declared
+    // and read by nothing.
+    //
+    // The maximum MSDU is 2304 octets = 18432 bits.
+    CHECK(kMaxMsduBits == 18432);
+
+    SECTION("over the maximum, with Large Packet Processing disabled: refused") {
+        Scenario s;
+        StationOptions o = station(0.0, 1, 2);
+        o.packet_size = "constant (24000)";   // 3000 octets, well over the 2304-octet maximum
+        o.interarrival = "constant (0.01)";
+        o.large_packet_processing = false;
+        auto a = s.b().add_station("a", o);
+        auto b = s.b().add_station("b", silent(5.0, 2, 1));
+        REQUIRE(s.n().run_until(SimTime::from_seconds(0.5)).has_value());
+
+        WlanMac* ma = s.mac_of(a);
+        WlanMac* mb = s.mac_of(b);
+        REQUIRE(ma != nullptr);
+        // Every MSDU offered is refused, nothing reaches the air, and nothing is delivered.
+        CHECK(ma->dropped_overflow() == 41);
+        CHECK(ma->fragments_sent() == 0);
+        CHECK(mb->msdus_delivered() == 0);
+        // And each refusal is a 24000-bit sample under the buffer-overflow statistic, which is
+        // where the reference puts a size refusal - not under a statistic of its own.
+        const auto drops = s.stat_values(a.mac, stat::kDroppedOverflowBits);
+        REQUIRE(drops.size() == 82);          // one value and one zero per refusal
+        double sum = 0.0;
+        for (const double v : drops) sum += v;
+        CHECK(sum == 41.0 * 24000.0);
+    }
+
+    SECTION("over the maximum, with Large Packet Processing enabled and a legal fragment: carried") {
+        // Large Packet Processing alone is NOT enough, and that is the reference's arithmetic
+        // rather than an accident: with no fragmentation threshold the fragment size IS the MSDU
+        // size, so the second test still refuses a 24000-bit MSDU. A 1024-octet threshold makes
+        // the fragment 8192 bits, under the maximum, and then the MSDU is carried.
+        Scenario s;
+        StationOptions o = station(0.0, 1, 2);
+        o.packet_size = "constant (24000)";
+        o.frag_threshold_octets = 1024;
+        o.interarrival = "constant (0.01)";
+        o.large_packet_processing = true;
+        auto a = s.b().add_station("a", o);
+        auto b = s.b().add_station("b", silent(5.0, 2, 1));
+        REQUIRE(s.n().run_until(SimTime::from_seconds(0.5)).has_value());
+
+        WlanMac* ma = s.mac_of(a);
+        WlanMac* mb = s.mac_of(b);
+        CHECK(ma->dropped_overflow() == 0);
+        CHECK(ma->fragments_sent() > 10);
+        CHECK(mb->msdus_delivered() > 10);
+    }
+
+    SECTION("a zero-length MSDU is always refused") {
+        Scenario s;
+        StationOptions o = station(0.0, 1, 2);
+        o.packet_size = "constant (0)";
+        o.interarrival = "constant (0.01)";
+        o.large_packet_processing = true;     // makes no difference: zero is refused regardless
+        auto a = s.b().add_station("a", o);
+        auto b = s.b().add_station("b", silent(5.0, 2, 1));
+        REQUIRE(s.n().run_until(SimTime::from_seconds(0.5)).has_value());
+
+        WlanMac* ma = s.mac_of(a);
+        WlanMac* mb = s.mac_of(b);
+        CHECK(ma->dropped_overflow() == 41);
+        CHECK(ma->fragments_sent() == 0);
+        CHECK(mb->msdus_delivered() == 0);
+    }
+
+    SECTION("a fragment over the maximum is refused whatever Large Packet Processing says") {
+        // Large Packet Processing lets the MSDU in, but a 3000-octet fragmentation threshold would
+        // then put a 24000-bit fragment on the air. The reference refuses that on the second of
+        // its four tests, which Large Packet Processing does not gate.
+        Scenario s;
+        StationOptions o = station(0.0, 1, 2);
+        o.packet_size = "constant (48000)";   // 6000 octets
+        o.frag_threshold_octets = 3000;       // over the 2304-octet maximum
+        o.interarrival = "constant (0.01)";
+        o.large_packet_processing = true;
+        auto a = s.b().add_station("a", o);
+        auto b = s.b().add_station("b", silent(5.0, 2, 1));
+        REQUIRE(s.n().run_until(SimTime::from_seconds(0.5)).has_value());
+
+        WlanMac* ma = s.mac_of(a);
+        WlanMac* mb = s.mac_of(b);
+        CHECK(ma->dropped_overflow() == 41);
+        CHECK(ma->fragments_sent() == 0);
+        CHECK(mb->msdus_delivered() == 0);
+    }
+}
+
+// ---- W10: reassembly --------------------------------------------------------------------------
+
+TEST_CASE("W10: Max Receive Lifetime bounds the gap between fragments, not the whole burst",
+          "[wireless][findings][W10]") {
+    // The reference stamps its defragmentation buffer with the arrival time of the LAST fragment
+    // inserted and expires it when that stamp is a whole Max Receive Lifetime old
+    // (wlan_mac.pr.m: the expiry test in the defragmentation-list walk, and the stamp rewritten
+    // just before every insert). The attribute therefore bounds the GAP between consecutive
+    // fragments. Ours measured from the FIRST fragment, so a burst longer than the lifetime was
+    // thrown away however promptly its fragments arrived.
+    //
+    // A 1023-octet MSDU with a 64-octet fragmentation threshold is 16 fragments: 8184 / 512 = 15
+    // full fragments and a 504-bit remainder. Each fragment is 224 + 512 = 736 bits at 11 Mbit/s
+    // behind a 192 us preamble (258.9 us), then SIFS + a 304 us ACK + SIFS, so they arrive about
+    // 0.58 ms apart and the burst runs about 9.3 ms. A 2 ms lifetime sits between the two.
+    CHECK(8184 / 512 == 15);
+    CHECK(8184 - 15 * 512 == 504);
+
+    Scenario s;
+    StationOptions o = station(0.0, 1, 2);
+    o.frag_threshold_octets = 64;
+    o.interarrival = "constant (0.05)";
+    auto a = s.b().add_station("a", o);
+    StationOptions b_opt = silent(5.0, 2, 1);
+    b_opt.max_receive_lifetime = SimTime::from_us(2000);
+    auto b = s.b().add_station("b", b_opt);
+    REQUIRE(s.n().run_until(SimTime::from_seconds(1.0)).has_value());
+
+    WlanMac* ma = s.mac_of(a);
+    WlanMac* mb = s.mac_of(b);
+    REQUIRE(ma != nullptr);
+    REQUIRE(mb != nullptr);
+
+    // Every MSDU the sender finished is delivered whole, and nothing was ever discarded: the gaps
+    // are all well under the 2 ms lifetime. Before the fix the buffer expired about four
+    // fragments into each burst and not one MSDU of the run arrived.
+    CHECK(ma->fragments_sent() >= mb->msdus_delivered() * 16);
+    CHECK(mb->msdus_delivered() >= 17);
+    CHECK(mb->reassembly_discards() == 0);
+    // Reassembly is exact: the bits handed up are the bits the sender declared.
+    CHECK(mb->bits_delivered() == mb->msdus_delivered() * 8184);
+    CHECK(mb->body_bits_delivered() == mb->bits_delivered());
+}
+
+TEST_CASE("W10: a fragment that is not fragment 0 cannot start a reassembly",
+          "[wireless][findings][W10]") {
+    // With no buffer for this source, the reference destroys a fragment whose number is not zero
+    // instead of starting a buffer from it (wlan_mac.pr.m, the branch taken when the source has no
+    // defragmentation entry). Ours started a fresh buffer from whatever arrived, and when the
+    // burst's LAST fragment arrived with no buffer at all it went straight up to the higher layer
+    // as a whole MSDU - a packet built from the wrong fragment, stamped with the MSDU's declared
+    // size so that nothing downstream could tell.
+    //
+    // A lifetime SHORTER than the gap between fragments makes that happen on every burst: each
+    // fragment finds the previous buffer expired, so fragment 0 opens a buffer that fragment 1
+    // expires, and so on to the last fragment, which arrives orphaned.
+    Scenario s;
+    StationOptions o = station(0.0, 1, 2);
+    o.frag_threshold_octets = 64;          // 16 fragments, about 0.58 ms apart
+    o.interarrival = "constant (0.05)";
+    auto a = s.b().add_station("a", o);
+    StationOptions b_opt = silent(5.0, 2, 1);
+    b_opt.max_receive_lifetime = SimTime::from_us(100);   // shorter than the inter-fragment gap
+    auto b = s.b().add_station("b", b_opt);
+    REQUIRE(s.n().run_until(SimTime::from_seconds(1.0)).has_value());
+
+    WlanMac* ma = s.mac_of(a);
+    WlanMac* mb = s.mac_of(b);
+    REQUIRE(ma != nullptr);
+    REQUIRE(mb != nullptr);
+    CHECK(ma->fragments_sent() > 100);     // the sender is working normally
+
+    // Nothing is delivered, because no MSDU can be reassembled - and nothing CORRUPT is delivered,
+    // which is the point. Before the fix every burst's last fragment was handed up as a whole
+    // MSDU: msdus_delivered() counted them and bits_delivered() believed their declared size.
+    CHECK(mb->msdus_delivered() == 0);
+    CHECK(mb->bits_delivered() == 0);
+    CHECK(mb->body_bits_delivered() == 0);
+    // And the loss is counted rather than silent.
+    CHECK(mb->reassembly_discards() > 100);
+}
+
+// ---- W12: the eighth global statistic ---------------------------------------------------------
+
+TEST_CASE("W12: Wireless LAN.Network Load is registered per BSS and written on every enqueue",
+          "[wireless][findings][W12]") {
+    // The reference registers EIGHT global statistics, not the seven this module declared. The
+    // eighth, "Wireless LAN.Network Load (bits/sec)", is dimensioned on the BSS id, and it is
+    // written with the MSDU's size and then zero inside the function that puts an MSDU on the
+    // higher-layer queue - so one sample pair per accepted MSDU, per BSS.
+    // (wireless_lan/wlan_mac.pr.m, the Oms_Dim_Stat_Reg call among the statistic registrations
+    // and the pair of Oms_Dim_Stat_Write calls at the end of the enqueue function.)
+    Scenario s;
+    StationOptions a_opt = station(0.0, 1, 2);
+    a_opt.bss_id = 7;
+    a_opt.interarrival = "constant (0.01)";
+    StationOptions b_opt = silent(5.0, 2, 1);
+    b_opt.bss_id = 7;
+    auto a = s.b().add_station("a", a_opt);
+    (void)s.b().add_station("b", b_opt);
+    REQUIRE(s.n().run_until(SimTime::from_seconds(1.0)).has_value());
+
+    WlanMac* ma = s.mac_of(a);
+    REQUIRE(ma != nullptr);
+
+    // The series exists at all, under the BSS id as its dimension key.
+    const auto per_bss = s.n().global_stat(stat::kGlobalNetworkLoad, 7);
+    REQUIRE(!per_bss.empty());
+    // One value/zero pair per MSDU the station accepted, and every non-zero sample is an MSDU
+    // size. The undimensioned Load statistic is written for the SAME MSDUs, so the two agree.
+    const auto load = s.n().global_stat(stat::kGlobalLoad);
+    REQUIRE(!load.empty());
+    CHECK(per_bss.size() == load.size());
+    double net_sum = 0.0;
+    std::size_t nonzero = 0;
+    for (const auto& sm : per_bss) {
+        if (sm.value == 0.0) continue;
+        ++nonzero;
+        CHECK(sm.value == 8184.0);
+        net_sum += sm.value;
+    }
+    CHECK(nonzero == per_bss.size() / 2);
+    double load_sum = 0.0;
+    for (const auto& sm : load) load_sum += sm.value;
+    CHECK(net_sum == load_sum);
+
+    // And it really is keyed on the BSS: nothing was written under another BSS's key.
+    CHECK(s.n().global_stat(stat::kGlobalNetworkLoad, 9).empty());
+    // The run is deterministic, so the counts are exact: 91 MSDUs offered in the 0.9 s the
+    // source is running, 182 samples, 91 * 8184 = 744 744 bits. Before the fix the series did
+    // not exist at all and every one of these read zero.
+    CHECK(nonzero == 91);
+    CHECK(per_bss.size() == 182);
+    CHECK(net_sum == 744'744.0);
+}

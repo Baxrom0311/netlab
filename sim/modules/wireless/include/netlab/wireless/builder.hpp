@@ -61,6 +61,10 @@ struct StationOptions {
     int long_retry_limit = kDefaultLongRetryLimit;
     std::uint64_t buffer_bits = 0;             // 0 = unlimited
     SimTime beacon_interval = kDefaultBeaconInterval;
+    // How long a partial reassembly may be held before it is thrown away (finding W10).
+    SimTime max_receive_lifetime = kDefaultMaxReceiveLifetime;
+    // When set, MSDUs above the 2304-octet maximum are accepted instead of dropped (finding W11).
+    bool large_packet_processing = false;
 
     Position position{};
     Trajectory trajectory{};

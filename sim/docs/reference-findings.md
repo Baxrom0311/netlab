@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 111
+    open findings: 104
 
 ## Settled by a reading, and NOT a finding
 
@@ -1032,12 +1032,17 @@ should not spend it again.
 ### W4 — the RTS reserves the next fragment as well, which the reference never does
 
 - **Module:** wireless
-- **Status:** open, unverified
-- **Reference:** `wlan_mac.pr.m` extracted x3065-3066
+- **Status:** closed 2026-12-20, VERIFIED. Falsified by `W4: an RTS reserves one fragment and its
+  answer, never the fragment after it`: with the old formula restored the RTS of a four-fragment
+  MSDU carried 1 759 090 910 ps against the reference's 1 036 545 455 ps, 722 545 455 ps too much
+- **Reference:** `wlan_mac.pr.m` extracted x3065-3066 (lines 3285-3286 of
+  `strings -n 1 wlan_mac.pr.m`)
 - **Ours:** `sim/modules/wireless/src/mac.cpp:1327-1331`, called at `:963`
 - **What differs:** The reference's RTS duration is exactly `T_CTS + T_ACK + T_data(first
   fragment) + 3*SIFS`, whatever the fragment count. Ours calls `data_duration(more_frag, ...)`,
-  which adds another SIFS, the next fragment and another ACK.
+  which adds another SIFS, the next fragment and another ACK. CORRECTED while closing: it adds
+  TWO further SIFS, not one -- `data_duration` contributes `SIFS + T_next + SIFS + T_ACK` on top
+  of the term the reference has.
 - **Observable:** At a 1024-octet threshold and 11 Mbit/s our RTS reserves about 1281 us more, so
   every station hearing it sets its NAV 1.28 ms further out. The determinism suite's RTS/CTS-with-
   fragmentation scenario exercises exactly this.
@@ -1045,15 +1050,25 @@ should not spend it again.
 ### W5 — our ACK always carries duration 0; the reference's carries the remainder of the NAV
 
 - **Module:** wireless
-- **Status:** open, unverified
-- **Reference:** `wlan_mac.pr.m` extracted x2973-2977
+- **Status:** closed 2026-12-20, VERIFIED. Both halves of the mechanism implemented -- the NAV is
+  now advanced by a data frame addressed to this station too, and the ACK's duration is the
+  remainder of it. Falsified by `W5: an ACK carries the remainder of the NAV, not always zero`:
+  with either half reverted the four-fragment burst's ACKs carried the single value {0} against
+  the measured {148 462, 722 000 000, 723 000 000} ps
+- **Reference:** `wlan_mac.pr.m` extracted x2973-2977 (line 3186 of `strings -n 1 wlan_mac.pr.m`
+  for the ACK's duration; 4852-4863 for the NAV update that feeds it)
 - **Ours:** `sim/modules/wireless/src/mac.cpp:911-927`
 - **What differs:** The reference derives the ACK's duration from its own NAV, just set from the
   data frame's duration field: `nav - (now + T_ACK)`. For an unfragmented frame that is 0, which
   is what we always send; with `more_frag` it is `2*SIFS + T_ACK + T_next_fragment`.
 - **Observable:** During a fragment burst a third station that hears the ACK but not the data
   sender gets no NAV from it here. On 11b at a 1024-octet threshold the reference's ACK carries
-  about 1281 us and ours carries 0.
+  about 1281 us and ours carries 0. MEASURED at a 256-octet threshold while closing: the ACKs of a
+  four-fragment MSDU carry 723 us, 723 us, 722 us and 148 462 ps, against 0 for all four before.
+  The last of those is not zero because the duration FIELD is whole microseconds rounded up
+  (finding W6, still open) and the NAV keeps whichever horizon is later, so the burst's last ACK
+  carries the rounding slack the previous fragment's reservation had over its own. With exact
+  durations it would be zero; it is W6's cost showing up in another statistic.
 
 ### W6 — the duration field is a double in seconds there and 16-bit whole microseconds here
 
@@ -1088,8 +1103,15 @@ should not spend it again.
 ### W8 — Queue Size (packets) counts a different thing
 
 - **Module:** wireless
-- **Status:** open, unverified
+- **Status:** closed 2026-12-20, VERIFIED. The counter now includes the MSDU in service and is
+  written again when it completes. Falsified by `W8: Queue Size counts the MSDU in service and is
+  written again when it completes`: with the old writes restored, the single-MSDU run's falling
+  edge moved from 101 270 396 992 ps (the ACK's arrival) to 100 000 000 000 ps (the instant the
+  MSDU entered service), so the statistic read zero for the whole 1 270 396 992 ps the station was
+  busy with an MSDU it still held
 - **Reference:** `wlan_mac.pr.m` extracted x1666, x1780, x2740-2742, x4865-4867, x5655-5657
+  (lines 1750 and 1870 of `strings -n 1 wlan_mac.pr.m` for arrival, and 2928, 4757, 4782, 5265,
+  5285, 6113 and 6194 for the completion sites)
 - **Ours:** `sim/modules/wireless/src/mac.cpp:434`, `:1014`
 - **What differs:** The reference's `total_hlpk_num` counts MSDUs that have arrived and not yet
   completed -- the one in service is still counted, and the statistic is written again when it
@@ -1114,8 +1136,14 @@ should not spend it again.
 ### W10 — reassembly: the lifetime runs from the wrong fragment, and a mid-burst fragment starts a new MSDU
 
 - **Module:** wireless
-- **Status:** open, unverified
-- **Reference:** `wlan_mac.pr.m` extracted x5177, x5249, x5209-5214
+- **Status:** closed 2026-12-20, VERIFIED. Both halves fixed and falsified separately. Falsified
+  by `W10: Max Receive Lifetime bounds the gap between fragments, not the whole burst` (with the
+  stamp taken from the first fragment: 0 MSDUs delivered against 17, 234 reassembly discards
+  against 0) and `W10: a fragment that is not fragment 0 cannot start a reassembly` (with the
+  orphan branch removed: 18 corrupt MSDUs delivered against 0, 147 312 declared bits and 156 384
+  body bits against 0 and 0 -- the two disagreeing is the corruption itself)
+- **Reference:** `wlan_mac.pr.m` extracted x5177, x5249, x5209-5214 (lines 5601, 5671 and
+  5636-5640 of `strings -n 1 wlan_mac.pr.m`)
 - **Ours:** `sim/modules/wireless/src/mac.cpp:638-659`
 - **What differs:** The reference expires on `now - time_rcvd >= lifetime` with `time_rcvd` reset
   on EVERY inserted fragment; ours measures from the first fragment with a strict `>`. And when no
@@ -1128,21 +1156,37 @@ should not spend it again.
 ### W11 — an oversized or zero-length MSDU from the higher layer is accepted here
 
 - **Module:** wireless
-- **Status:** open, unverified
-- **Reference:** `wlan_mac.pr.m` extracted x1644-1649, x1736-1741
+- **Status:** closed 2026-12-20, VERIFIED. All four admission tests implemented. Falsified by
+  `W11: an oversized or zero-length MSDU is refused and counted as a buffer overflow`: with the
+  three size tests removed and the buffer test left, a station offered 3000-octet MSDUs refused
+  0 of 41 instead of all 41, put 41 fragments on the air instead of none, and its peer delivered
+  40 oversized MSDUs instead of none; the buffer-overflow series held 0 samples instead of 82
+  (41 pairs summing to 984 000 bits). The same numbers for the zero-length case
+- **Reference:** `wlan_mac.pr.m` extracted x1644-1649, x1736-1741 (lines 1713-1731 of
+  `strings -n 1 wlan_mac.pr.m`, one compound condition, and the drop function at 1760)
 - **Ours:** `sim/modules/wireless/src/mac.cpp:382-420`; `include/netlab/wireless/constants.hpp:21`, `:222`
 - **What differs:** The reference refuses an MSDU over 18432 bits unless `Large Packet Processing`
   is enabled, refuses any MSDU whose fragment size would exceed 18432 bits regardless of that
   attribute, and always refuses a zero-length MSDU -- all three counted as `Data Dropped (Buffer
   Overflow)`. Ours applies only the buffer-size test; `kMaxMsduBits` and
-  `attr::kLargePacketProcessing` are declared and read by nothing.
+  `attr::kLargePacketProcessing` are declared and read by nothing. CORRECTED while closing: the
+  second test is not redundant with the first and `Large Packet Processing` alone does not let an
+  oversized MSDU through. The fragment size is the threshold when the MSDU exceeds it and the
+  MSDU's OWN size otherwise, so with no fragmentation threshold the fragment size *is* the MSDU
+  size and the second test refuses the MSDU however the attribute is set. An oversized MSDU is
+  carried only when `Large Packet Processing` is enabled AND a fragmentation threshold at or below
+  2304 octets cuts it into legal fragments.
 - **Observable:** A 3000-octet MSDU is carried here and dropped there with a 24000-bit buffer-
   overflow sample. A zero-bit MSDU is queued and transmitted here.
 
 ### W12 — there is an eighth global statistic, Wireless LAN.Network Load (bits/sec)
 
 - **Module:** wireless
-- **Status:** open, VERIFIED
+- **Status:** closed 2026-12-20, VERIFIED. The eighth global is registered, dimensioned on the BSS
+  id, and written on every enqueue including an access point's relay enqueue. Falsified by
+  `W12: Wireless LAN.Network Load is registered per BSS and written on every enqueue`: with the
+  registration removed the BSS-7 series does not exist (0 samples against 182, 91 of them MSDU
+  sizes summing to 744 744 bits). `wireless.md` fact 21 and section 4.4 now say eight
 - **Reference:** `wlan_mac.pr.m` -- `Oms_Dim_Stat_Reg (my_objid, "Wireless LAN", "Network Load (bits/sec)", stat_info, OPC_STAT_GLOBAL)`, confirmed by `strings`
 - **Ours:** `sim/modules/wireless/include/netlab/wireless/constants.hpp:182-188`
 - **What differs:** The reference registers a dimensioned global keyed on BSS id and writes the
@@ -1168,13 +1212,23 @@ should not spend it again.
 ### W14 — rcv_idle_time starts at zero here and at minus two DIFS there
 
 - **Module:** wireless
-- **Status:** open, unverified -- narrow
-- **Reference:** `wlan_mac.pr.m` extracted x1298
+- **Status:** closed 2026-12-20 by REFUTATION, VERIFIED. The code difference is real; the stated
+  observable is false and there is nothing to fix. Nothing was shipped for it.
+- **Reference:** `wlan_mac.pr.m` extracted x1298 (line 1342 of `strings -n 1 wlan_mac.pr.m`);
+  the NAV initialisation two lines earlier (1338) and the two idle terms of the `MEDIUM_IS_IDLE`
+  macro (691-692) are what refute it
 - **Ours:** `sim/modules/wireless/src/mac.cpp:168`
 - **What differs:** `rcv_idle_time = -2.0 * difs_time` so the medium is already idle at t = 0.
-  Ours initialises it to the current time.
-- **Observable:** An MSDU offered in the first DIFS of a run (50 us on 11b) goes straight out
-  there and waits here. Same shape as V1.
+  Ours initialises it to the current time. That much is as recorded.
+- **Observable:** NONE, and the entry's claim that "an MSDU offered in the first DIFS of a run
+  goes straight out there and waits here" is wrong. The reference's deference condition requires a
+  DIFS of idleness measured from the receiver-idle clock AND from the NAV, and the same init block
+  sets the NAV to zero -- the later of the two values, so the NAV term is strictly tighter and the
+  idle clock's initial value cannot bind. After the first reception both models set the idle clock
+  to the current time, so the initial value never matters again. MEASURED: applying
+  `rcv_idle_time_ = now - 2 * DIFS` and running a station whose first MSDU is offered at t = 0
+  moved the first frame's first bit not at all -- 50 000 000 ps before and after. Pinned by
+  `W14 refuted: the first frame of a run waits a DIFS on the NAV, not on the idle clock`.
 
 ### W15 — the backoff freeze omits the precision-recovery epsilon
 

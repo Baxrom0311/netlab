@@ -18,6 +18,7 @@
 #include <deque>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -91,6 +92,16 @@ public:
     std::uint64_t nav_updates_from_others() const { return nav_updates_; }
     // The reservation the last CTS this station sent carried.
     SimTime last_cts_duration() const { return cts_duration_; }
+    // The reservation the last RTS this station sent carried, before the duration field's
+    // rounding to whole microseconds.
+    SimTime last_rts_duration() const { return rts_duration_; }
+    // The reservation the last ACK this station sent carried (finding W5): zero for an
+    // unfragmented frame, the remainder of the burst during a fragment burst.
+    SimTime last_ack_duration() const { return ack_duration_; }
+    // The largest reservation any ACK of this station carried. The LAST fragment of a burst is
+    // answered with a zero, so the last ACK is not the interesting one.
+    SimTime max_ack_duration() const { return max_ack_duration_; }
+    const std::set<std::int64_t>& ack_durations_seen() const { return ack_durations_seen_; }
     std::uint64_t backoff_arms() const { return backoff_arms_; }
     // MSDUs this station took off the air and put back on it for another member of its BSS.
     std::uint64_t relayed() const { return relayed_; }
@@ -179,11 +190,13 @@ private:
     SimTime ack_timeout() const;
     SimTime cts_timeout() const;
     SimTime data_duration(bool more_frag, std::uint64_t next_frag_mac_bits) const;
-    SimTime rts_duration(std::uint64_t data_mac_bits, bool more_frag,
-                         std::uint64_t next_frag_mac_bits) const;
+    SimTime rts_duration(std::uint64_t data_mac_bits) const;
     bool medium_idle_now() const;
     SimTime deference_target() const;
     void write_load(std::uint64_t bits);
+    void write_network_load(std::uint64_t bits);
+    void drop_from_higher(packet::Packet& body, std::uint64_t bits);
+    void write_queue_size();
     void note_sent(FrameType t, std::uint64_t bits);
     void note_rcvd(FrameType t, std::uint64_t bits);
     void log(std::string line) const;
@@ -205,6 +218,7 @@ private:
     int long_retry_limit_ = kDefaultLongRetryLimit;
     double rx_power_threshold_w_ = 0.0;
     std::uint64_t buffer_bits_ = 0;         // 0 = unlimited
+    bool large_packet_processing_ = false;  // accept an MSDU over kMaxMsduBits (finding W11)
     SimTime beacon_interval_ = kDefaultBeaconInterval;
     SimTime max_receive_lifetime_ = kDefaultMaxReceiveLifetime;
 
@@ -282,6 +296,10 @@ private:
     std::uint64_t backoff_freezes_ = 0;
     std::uint64_t backoff_completions_ = 0;
     SimTime cts_duration_{};                // the reservation a CTS we owe must carry
+    SimTime rts_duration_{};                // the reservation the last RTS carried (finding W4)
+    SimTime ack_duration_{};                // the reservation the last ACK carried (finding W5)
+    SimTime max_ack_duration_{};            // the largest any ACK carried (finding W5)
+    std::set<std::int64_t> ack_durations_seen_;
     // Per-source reassembly. A buffer belongs to exactly one MSDU: it is thrown away when a
     // fragment number 0 arrives (a new MSDU has started, so whatever is held can never be
     // completed), when the sequence number changes, and when it has been held longer than
@@ -290,7 +308,11 @@ private:
         std::vector<packet::Packet> frags;
         std::uint32_t seq = 0;
         std::uint32_t next_frag = 0;
-        SimTime first_seen;
+        // MEASURED (finding W10): the reference records the arrival time of the LAST fragment
+        // inserted, not the first, and expires the buffer when that time is a whole
+        // `Max Receive Lifetime` old. The lifetime therefore bounds the GAP between consecutive
+        // fragments and not the length of the whole burst.
+        SimTime last_frag;
     };
     std::map<std::int64_t, Reassembly> reassembly_;  // per source
     bool sending_response_ = false;
@@ -318,6 +340,8 @@ private:
     Stathandle mgmt_sent_bits_, mgmt_sent_pk_, mgmt_rcvd_bits_, mgmt_rcvd_pk_;
     Stathandle drop_retry_bits_, drop_retry_pk_, drop_of_bits_, drop_of_pk_, ap_conn_;
     Stathandle g_throughput_, g_delay_, g_load_, g_mac_delay_, g_retrans_, g_drop_retry_, g_drop_of_;
+    // The eighth global (finding W12), dimensioned on the BSS id.
+    Stathandle g_network_load_;
 };
 
 void register_mac_model(process::ProcessModelRegistry& reg);
