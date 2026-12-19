@@ -354,15 +354,19 @@ TEST_CASE("a non-positive threshold that is not the sentinel is refused, not div
     CHECK(ma->fragments_sent() == ma->frames_sent() - ma->acks_sent());
 }
 
-TEST_CASE("a zero-bit, a one-bit and a maximum-size MSDU each go out as one frame",
+TEST_CASE("a one-bit and a maximum-size MSDU each go out as one frame, a zero-bit one is refused",
           "[wireless][review][thresholds]") {
     // The edges of the fragmentation arithmetic. A single-bit MSDU is under any threshold; the
     // 18432-bit maximum MSDU at a 2304-octet threshold is exactly the threshold, and `>` means
     // exactly the threshold is NOT fragmented.
-    // "constant (0)" is in the list on purpose: a zero-bit MSDU is a legal thing for a traffic
-    // source to produce, it must not fragment, and reassembly must not try to restore a size it
-    // does not have.
-    for (const char* size : {"constant (0)", "constant (1)", "constant (18432)"}) {
+    //
+    // REWRITTEN while closing finding W11. "constant (0)" used to be in the list below with the
+    // comment that "a zero-bit MSDU is a legal thing for a traffic source to produce", and this
+    // test asserted that it went out as one frame and was delivered. That asserted the defect:
+    // the reference ALWAYS refuses a zero-length MSDU from the higher layer and counts it as
+    // Data Dropped (Buffer Overflow). A zero-bit MSDU is indeed a legal thing for a source to
+    // produce - and the MAC's answer to it is to refuse it, which the last section here now pins.
+    for (const char* size : {"constant (1)", "constant (18432)"}) {
         Scenario s;
         StationOptions a = station(0.0, 1, 2);
         a.frag_threshold_octets = 2304;  // 18432 bits
@@ -382,6 +386,28 @@ TEST_CASE("a zero-bit, a one-bit and a maximum-size MSDU each go out as one fram
         CHECK(ma->frames_sent() == ma->fragments_sent() + ma->acks_sent());
         CHECK(mb->msdus_delivered() > 0);
         CHECK(mb->body_bits_delivered() == mb->bits_delivered());
+        CHECK(s.n().errors().empty());
+    }
+
+    // And the zero-bit MSDU, which is refused rather than carried (finding W11).
+    {
+        Scenario s;
+        StationOptions a = station(0.0, 1, 2);
+        a.frag_threshold_octets = 2304;
+        a.packet_size = "constant (0)";
+        a.interarrival = "constant (0.01)";
+        auto an = s.b().add_station("a", a);
+        StationOptions bo = silent(40.0, 2, 1);
+        auto b = s.b().add_station("b", bo);
+
+        REQUIRE(s.n().run_until(SimTime::from_seconds(0.5)).has_value());
+        WlanMac* ma = s.mac_of(an);
+        WlanMac* mb = s.mac_of(b);
+        REQUIRE(ma != nullptr);
+        REQUIRE(mb != nullptr);
+        CHECK(ma->fragments_sent() == 0);
+        CHECK(ma->dropped_overflow() > 0);
+        CHECK(mb->msdus_delivered() == 0);
         CHECK(s.n().errors().empty());
     }
 }
