@@ -383,3 +383,67 @@ TEST_CASE("T11: every pure duplicate ACK publishes the congestion window") {
     CHECK(at_400[3] == 1000);
     CHECK(at_400[7] == 1000);
 }
+
+TEST_CASE("T1: an ECN-marked SYN-ACK is treated as a congestion indication at setup") {
+    // Reference: `tcp_ack_of_syn_check` (`tcp_conn_v3.pr.c:1224`) advances SND.UNA to `iss+1`
+    // before `tcp_ecn_processing` (:1240) runs, and `snd_recover` is seeded to `iss` (:962), so
+    // the once-per-window test `snd_una > snd_recover` (:1830) is already true on the first
+    // segment of the connection. The ECE that RFC 3168 puts on a SYN-ACK purely as a negotiation
+    // marker is therefore reacted to as congestion: `cwnd = max(cwnd/2, MSS)`,
+    // `ssthresh = max(flight/2, 2*MSS)` - and flight is 0 at that moment - and CWR queued for the
+    // next outgoing data segment. `tcp_ecn_processing` has no is-ECN-negotiated guard either.
+    ScenarioOpts o;
+    o.delay = ms(50);
+    o.client_actions = {{ms(10), AppAction::Kind::open}, {ms(300), AppAction::Kind::send, 1460, 0, 40}};
+    o.server_actions = {{ms(1), AppAction::Kind::listen}};
+    o.client_preset = "Full-Featured";
+    o.server_preset = "Full-Featured";
+    o.client_attrs = {{"TCP Parameters.Maximum Segment Size", AttrValue{std::int64_t{1460}}},
+                      {"TCP Parameters.Receive Buffer", AttrValue{std::int64_t{65535}}}};
+    o.server_attrs = {{"TCP Parameters.Maximum Segment Size", AttrValue{std::int64_t{1460}}},
+                      {"TCP Parameters.Receive Buffer", AttrValue{std::int64_t{65535}}},
+                      {"TCP Parameters.Maximum ACK Delay", AttrValue{0.0}}};
+    auto s = make_scenario(o);
+    REQUIRE(s->b->run(sec(20)));
+    CHECK(s->b->net().errors().empty());
+
+    // The connection is established at 0.110 s. RFC 2414 makes the initial window 4380 for
+    // MSS 1460; the SYN-ACK's ECE halves it in the same event, so the window the connection
+    // enters ESTABLISHED with is 2190. (The 4380 sample before it is the establishment write of
+    // sim/docs/tcp.md issue 14, which this finding does not touch.)
+    auto cwnd = s->b->stat(s->client, "TCP Connection.Congestion Window Size (bytes)", 1);
+    REQUIRE(cwnd.size() > 4);
+    std::vector<double> at_estab;
+    for (const Sample& smp : cwnd)
+        if (smp.time == ms(110)) at_estab.push_back(smp.value);
+    REQUIRE(at_estab.size() == 2);
+    CHECK(at_estab[0] == 4380);
+    CHECK(at_estab[1] == 2190);
+
+    // CWR rides on the first data segment.
+    auto data = data_segs_from(*s, true);
+    REQUIRE(!data.empty());
+    CHECK(data[0].time == ms(300));
+    CHECK(has_flags(data[0], flag::cwr));
+
+    // ssthresh is not a published statistic, so it is read off the trajectory. It was set to
+    // 2*MSS = 2920 at setup, so the window leaves slow start almost immediately and from then on
+    // grows by the congestion-avoidance increment MSS^2/cwnd. The first increment smaller than an
+    // MSS is the signature of that, and it happens while the window is still below the initial
+    // 4380: at 0.700 s the window goes from 2920 to 2920 + 1460*1460/2920 = 3650. Without the
+    // reaction ssthresh stays at its initialised 1073725440 and this transfer never leaves slow
+    // start at all, so no such increment exists anywhere in the series.
+    std::size_t first_ca = cwnd.size();
+    for (std::size_t i = 1; i < cwnd.size(); ++i) {
+        const double d = cwnd[i].value - cwnd[i - 1].value;
+        if (d > 0 && d < 1460) {
+            first_ca = i;
+            break;
+        }
+    }
+    REQUIRE(first_ca < cwnd.size());
+    CHECK(cwnd[first_ca].time == ms(700));
+    CHECK(cwnd[first_ca - 1].value == 2920);
+    CHECK(cwnd[first_ca].value == 2920 + 1460 * 1460 / 2920);
+    CHECK(s->rx_bytes.load() == 40 * 1460);
+}

@@ -438,11 +438,13 @@ TEST_CASE("a reordered old acknowledgement leaves the sender probing a closed wi
 // ---- ECN: what a CWR does to Send_ECE -----------------------------------------------------------
 
 // The reference model *toggles* the "send ECE" bit when a CWR arrives rather than clearing it;
-// the port keeps that verbatim (spec section 5.9). The difference between the two is unreachable
-// in this model - a segment carrying CWR that does not pass the sequence test never reaches the
-// ECN processing, so a CWR can only ever arrive while the bit is set - and what is observable is
-// the common half: the first CWR stops the receiver echoing ECE, and it stays stopped for the
-// rest of the connection.
+// the port keeps that verbatim (spec section 5.9). This comment used to claim the difference
+// between a toggle and a clear is unreachable in this model, on the argument that a segment
+// carrying a redundant CWR never passes the sequence test. Finding T1 refutes that: the sender
+// reacts to the ECE on the SYN-ACK and so puts CWR on its very first data segment, at a receiver
+// whose "send ECE" bit is still clear, which the toggle turns on. What this case pins is the
+// other half, which both readings share: once the receiver IS echoing ECE, the CWR that answers
+// it stops the echo for the rest of the connection.
 TEST_CASE("a CWR stops the ECE echo for the rest of the connection") {
     ScenarioOpts o;
     o.delay = ms(50);
@@ -474,13 +476,18 @@ TEST_CASE("a CWR stops the ECE echo for the rest of the connection") {
     const auto cwr = filter(s->trace, [&](const SegRecord& r) {
         return r.from == s->client_ip && has_flags(r, flag::cwr) && !has_flags(r, flag::syn);
     });
-    REQUIRE(cwr.size() == 1);
+    // Two: the first data segment carries one because the SYN-ACK's ECE was itself treated as a
+    // congestion indication (finding T1 - the reference advances SND.UNA past the SYN before
+    // running its ECN processing, so the once-per-window test is already true at setup), and the
+    // second answers the marked segment. The echo-stop assertion below is about the second.
+    REQUIRE(cwr.size() == 2);
+    CHECK(cwr[0].time == ms(300));
     // Before the CWR reaches the receiver it echoes ECE; afterwards it never does again.
     int ece_before = 0, acks_after = 0, ece_after = 0;
     for (const SegRecord& r : pure_acks_from(*s, false)) {
-        if (r.time < cwr[0].time) {
+        if (r.time < cwr[1].time) {
             if (has_flags(r, flag::ece)) ++ece_before;
-        } else if (r.time > cwr[0].time + ms(120)) {
+        } else if (r.time > cwr[1].time + ms(120)) {
             ++acks_after;
             if (has_flags(r, flag::ece)) ++ece_after;
         }

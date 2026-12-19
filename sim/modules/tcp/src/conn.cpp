@@ -859,7 +859,6 @@ bool TcpConn::syn_check(SegFields& f) {
 bool TcpConn::ack_check(SegFields& f) {
     if (!f.has(flag::ack)) return false;
     if (cs()) stat_write(cs()->rcv_ack, static_cast<double>(f.ack));
-    ecn_ack_process(f);
     const Seq old_una = snd_una_;
     const std::uint32_t snd_wnd_new = f.rcv_win << snd_scale_;
 
@@ -869,6 +868,12 @@ bool TcpConn::ack_check(SegFields& f) {
         syn_acked_ = true;
         if (ev_.event == ev::SEG_ARRIVAL) ev_.event = ev::RCV_ACK_OF_SYN;
     }
+    // Finding T1: the reference calls `tcp_ack_of_syn_check` (`tcp_conn_v3.pr.c:1224`), which
+    // advances SND.UNA to `iss+1`, BEFORE `tcp_ecn_processing` (:1240). With `snd_recover`
+    // seeded to `iss` (:962), the once-per-window test `snd_una > snd_recover` (:1830) is
+    // therefore true on the very first segment of the connection, so the ECE bit that RFC 3168
+    // puts on a SYN-ACK purely as a negotiation marker is treated as a congestion indication.
+    ecn_ack_process(f);
 
     // `data_len` is the sequence-space length (payload plus the FIN; the SYN has already been
     // stripped), so a FIN-only segment counts as carrying something.
@@ -1989,7 +1994,9 @@ void TcpConn::cwnd_update(std::uint32_t acked, bool ece, Seq ack) {
 
 void TcpConn::ecn_ack_process(const SegFields& f) {
     if (!tcb_) return;
-    if ((tcb_->ecn_status & ecn::supported) == 0) return;
+    // Finding T1: `tcp_ecn_processing` (`tcp_conn_v3.pr.c:1805-1888`) has no is-ECN-negotiated
+    // guard of any kind - it reacts to the flags of whatever arrives. We returned early unless
+    // the connection had negotiated ECN.
     if (f.has(flag::ece)) {
         tcb_->ecn_status |= ecn::ece_rcvd;
         if (seq_gt(snd_una_, snd_recover_)) {
