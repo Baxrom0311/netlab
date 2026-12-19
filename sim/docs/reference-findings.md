@@ -47,7 +47,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 137
+    open findings: 136
 
 ## Settled by a reading, and NOT a finding
 
@@ -2629,12 +2629,25 @@ should not spend it again.
 ### M32 — the LSP identifier's id comes from the wrong counter
 
 - **Module:** mpls
-- **Status:** open, unverified
-- **Reference:** `mpls_ldp_mgr.pr.c:2304`, `:2382`, `:407`
+- **Status:** closed 2026-12-20, VERIFIED -- the reference side was re-read and every step of it
+  holds. The identifier reads `lsp_id_counter` at `:2304` and the increment is at `:2382`, both
+  inside `mpls_ldp_mgr_lsp_mgr_start`, so the id is the value BEFORE the increment; that function
+  is reached for a core LSR through `mpls_ldp_mgr_lsp_start (state_ptr, LSP_Start_From_Core_LSR)`
+  at `:1269`, which is what makes the counter advance for a transit manager that mints no
+  identifier at all; and `local_lsp_id` is set to 0 at `:407` and read nowhere in the process
+  except its debug-variable accessor at `:3886`. Ours now reads `lsp_id_counter` for the
+  identifier and advances it at both manager-start sites, and keeps `local_lsp_id` at 0, unread,
+  as the reference does. The regression test is `[m32]` in
+  `sim/modules/mpls/tests/test_processes.cpp`: A-B-C with L1 running A to C and L2 headed by B
+  twenty seconds later, so B's first manager is the transit one for L1. Reverting both hunks in
+  `src/proc_ldp.cpp` fails 6 of its 15 assertions -- B's own LSP is keyed `B:0` instead of `B:1`
+  (`0 == 1` and `1 == 0`), B's and the egress's counters read `0 == 2`, the head end's `0 == 1`,
+  and the abandoned counter reads `1 == 0`.
+- **Reference:** `mpls_ldp_mgr.pr.c:2304`, `:2382`, `:407`, `:1269`, `:3886`
 - **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:337`, `:155`
 - **What differs:** The reference's `lsp_id_counter` is incremented in the LSP-manager start,
   which runs for EVERY manager on the node -- ingress, transit and egress alike -- while
-  `local_lsp_id` is set to 0 and never read again. Ours increments the counter the reference
+  `local_lsp_id` is set to 0 and never read again. Ours incremented the counter the reference
   abandoned, and only at the ingress.
 - **Observable:** On a node that heads one LSP and transits another, the reference's own LSP gets
   id 1 if the transit request arrived first and ours gets 0. The LSP hash key and the identifier

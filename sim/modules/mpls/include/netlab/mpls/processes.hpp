@@ -153,7 +153,13 @@ struct LdpShared {
     std::shared_ptr<const packet::Format> pdu_fmt;
     AdjacencyTable adjacencies;
     std::map<std::string, LspInfo, std::less<>> lsps;  // keyed "<router>:<lsp_id>"
+    // Initialised to 0 and never read again, exactly as in the reference process, where only the
+    // debug-variable accessor touches it. Kept so that the two counters of the reference's state
+    // are both present and the abandoned one is visibly abandoned (finding M32).
     std::int32_t local_lsp_id = 0;
+    // The id the next LSP identifier this node mints will carry. Advanced by EVERY LSP-manager
+    // start on the node -- ingress, transit and egress alike -- not only by the ones that mint an
+    // identifier.
     std::int32_t lsp_id_counter = 0;
     // The node's own `Message Id` sequence, shared by every LDP child of this manager. It is a
     // per-run counter, not the packet id, whose high bits are the partition number (spec 12.1).
