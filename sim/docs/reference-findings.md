@@ -450,14 +450,29 @@ should not spend it again.
 ### I16 — Default Queue is an array index where the reference resolves it by queue number or priority
 
 - **Module:** ip
-- **Status:** open, unverified
-- **Reference:** `ip_qos_support.ex.c:2196`, `:5106`, `:6449`, `oms_qm.ex.c:1446`
-- **Ours:** `sim/modules/ip/src/config.cpp:480`, `src/qos.cpp:177-211`
+- **Status:** open, VERIFIED -- the reference side read by hand 2026-12-20 and found correct in
+  substance; the citations were loose and are replaced below, and a fourth part the entry never
+  mentioned is added. Not fixed: closing it needs a `Queue Number` of its own on `QueueConfig`,
+  which the configuration format does not carry today, so it is a config-format change rather than
+  a QoS one.
+- **Reference:** `ip_qos_support.ex.c:1004` (`attribs_ptr->default_queue = 0`, the initialisation
+  every reader starts from), `:5106-5113` (the CQ reader matches the configured `Default Queue`
+  against each queue's `Queue Number` and stores the matching queue's ARRAY INDEX), `:6448-6456`
+  (the PQ reader does the same against `Queue Priority`), `:2190-2210`
+  (`ip_qos_pq_priority_mapping_obtain`, whose `priority_label[j] >= max` at `:2196` means the
+  LAST index wins a tie), `oms_qm.ex.c:1443-1455` (`Oms_Qm_Next_Pq_Queue_Select` walks that
+  mapping from the high-priority end)
+- **Ours:** `sim/modules/ip/src/config.cpp:480`, `src/qos.cpp:252-257`, `:285-289`
 - **What differs:** The reference resolves the attribute against Queue Number under CQ or Queue
-  Priority under PQ and ignores it entirely for WFQ/MWRR/MDRR/DWRR. Under PQ, equal priorities
-  break to the highest index there and the lowest here.
+  Priority under PQ, storing the matching queue's array index, and ignores it entirely for
+  WFQ/MWRR/MDRR/DWRR -- those readers never assign `default_queue`, so it keeps the 0 it was
+  initialised with and unclassified traffic goes to array index 0 whatever the attribute says.
+  Ours reads the attribute as an array index under every scheme. Under PQ, equal priorities break
+  to the highest index there and the lowest here (ours is a `stable_sort` on descending priority,
+  which keeps the lowest index of each equal group first).
 - **Observable:** Unclassified traffic goes to a different queue than there whenever the numbering
-  is not the ordering.
+  is not the ordering, and under PQ a tie in `Queue Priority` is served from the other end of the
+  array.
 
 ### I17 — a re-announced next hop is de-duplicated here and appended there
 
