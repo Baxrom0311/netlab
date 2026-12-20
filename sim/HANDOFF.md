@@ -44,6 +44,100 @@ Everything is decided; do not re-open design questions. Decisions (all confirmed
   `sim/netmodel`, `sim/netaddr`, `sim/kernel-hardening`. They will be merged into
   `sim/foundation` and transferred here (bundle → `git fetch`).
 
+## The reference-findings wave (2026-12-20)
+
+One day's work took the register of known disagreements with the reference from **145 open
+findings to 54**. It is written up here because what it found out about the register is worth
+more than the fixes.
+
+**Ninety-one findings closed.** Sixty-eight by a fix; the rest without changing a line of
+production code:
+
+- **Nine closed by refutation** -- the finding's own claim did not survive verification. B4's
+  categorical claim (`bgp.pr.c:4233` *does* call `bgp_update_ip_tables`), G4's generalisation
+  (four accumulated warnings go to three different handles), W14 (the NAV is zeroed in the same
+  block and is the tighter idle term, so the negative idle clock can never bind -- the "fix"
+  moves the first frame by zero picoseconds), N2, N3, N6, O7, E5 and F9.
+- **Six measured and found to have no observable** -- the reference's behaviour was applied here
+  and compared. E9 is the model: components go 1 -> 4 and `route_count` 2 -> 5 with an
+  **identical** cost sequence, because the component scans stop at the first match. Also M14(a),
+  M21's blockade conditions, T15, W15 and U3.
+- **Eight declined on contract or regression grounds.** O6 would add FIB rows `push_into_ip`
+  guarantees nothing reads; U6 and R2 need a counter shared across partition threads, which would
+  make output depend on thread count; M20 removed alone would leave plain LDP with no NHLFE
+  anywhere, ever; M34 needs a simulation-ending error on the hot forwarding path; M37, I17 and
+  T13 each have their own reason, recorded in the entry.
+
+**Twenty-five register claims were corrected**, and two of them would have damaged the module if
+applied verbatim:
+
+- **I3 named the wrong side on both halves.** `ip_cmn_rte_table.ex.c:5742-5745` counts only
+  strictly lower distances into the insert position, so the reference puts the **newcomer first**;
+  ours kept the incumbent. The entry said the opposite.
+- **W1 named two of the reference's three parts.** The missing third -- cancel the frame-timeout
+  the moment the receiver goes busy -- is what makes the other two work. Applied as written,
+  hidden-terminal success falls from 0.9+ to **0.1436** and RTS/CTS delivers nothing at all,
+  because `SIFS + T(ACK)` is the round trip at **zero** propagation: at 400 m the ACK is 2.67 us
+  late and every exchange fails. The reference never reaches that, because the ACK's reception
+  begins ~12.7 us after the data frame ends and kills the timer there.
+
+Two citations were off by a thousand lines or more (**M11** lands inside
+`mpls_lsp_mgr_trace_print`), four cited files without a directory, and one entry
+(**M20**) turned up a genuine defect **in the reference**: the null-label arm assigns
+`label_operation` outside the `!= OPC_NIL` guard, so our port must keep its own guard. That is the
+one case so far where fidelity means *not* reproducing the reference.
+
+**Nineteen existing tests asserted the defect and were rewritten.** That is the number that says
+most: our own suite had pinned the wrong behaviour as correct nineteen times, so a green module
+suite was never evidence of fidelity -- only of agreement with what we believed about our code.
+
+Our documents were wrong in both directions. `spec-ip-icmp.md` step 19 stated the reference
+backwards and deviation 24.3.6 claimed an absent cache; but **eight times a specification was
+right while the code was wrong**, and twice a specification caught a *fix* that was wrong --
+`spec-ip-icmp.md` 10.2 held I19's IGRP gate and refused an agent's first, unconditional version.
+
+**One published figure does not reproduce and the cause predates this wave.** `validation.md` S30
+and `wireless.md` S6.1 record the DCF curve as 0.859557 / 0.841732 / 0.808063; measured at four
+points on this machine it is **0.859557 / 0.839751 / 0.804101**, with the ten-station start count
+256 -> 273. Re-measured on the merged tree it is bit-identical, so it is from neither wireless
+batch. Both documents now carry the re-measurement, the build, and that fact. A warning goes with
+it: at ten stations the model sits **0.039899** below the analysis against the test's **0.040**
+margin, so the next change that makes a collision costlier breaks that test, and the band must not
+be widened.
+
+### What the wave cost, and the two operational lessons
+
+**Batching.** One pull request per module, one commit per finding. It is roughly four times
+cheaper than a branch per finding and it keeps each falsification separate -- which mattered: in
+the IP batch the DWRR charge guard was **masked by another fix in the same branch** and only a
+per-finding revert exposed it.
+
+**A merged tree is still the only evidence.** Three merges this wave failed on the merged tree
+while both branches passed, bringing the running count to eight across three waves. The IP one was
+a real semantic conflict in one function -- I17 removing a first-sample suppression against I9
+removing a cache clear -- and keeping only one side would have silently undone the other. The
+resolution was confirmed by **exact additivity**: ip 16735 + 150 = 16885 and 125 + 7 = 132, so
+neither side's tests were swallowed. That arithmetic is now the check to run after any merge of
+two batches that touch one module.
+
+**Parallelism has a measurable cost.** Two suite runs reported `Subprocess terminated`, both
+`SIGTERM` with 76 of 77 and 47 of 48 cases already passed, both while three agent builds ran
+concurrently; a userspace OOM supervisor sends `SIGTERM` and leaves no `dmesg` entry. Each re-ran
+clean alone (161.75 s and 412.83 s). Do not schedule a full suite against three concurrent builds,
+and do not read such a log as a defect without re-running the test alone.
+
+**Five times an agent was handed a baseline that was true of the stack and not of its own tree**,
+because worktrees branch from `main` and the stack had moved. Every one of the five checked and
+corrected it rather than trusting the brief. State the base commit, not the expected numbers.
+
+### What the register looks like now
+
+Of the 54 still open, **27 are VERIFIED** (reference side confirmed, fix pending or declined),
+**5 PLAUSIBLE**, and the rest unverified. The largest clusters are mpls 11, ip 4 and wireless 7.
+The remaining MPLS work is no longer finding-by-finding: M4, M5 and M20 are **one unit of work**
+blocked on `mplsnet.hpp`'s `Scenario` building no `ip` module at all, so no MPLS test node has a
+FIB to announce from.
+
 ## How waves are run
 Claude Code `Workflow` tool (orchestrator): per module one builder agent in an isolated
 worktree (`isolation: 'worktree'`, must `git reset --hard sim/foundation` if `sim/` missing,
