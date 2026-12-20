@@ -95,6 +95,7 @@ ScenarioResult run_scenario(const ScenarioConfig& cfg) {
     HostOptions ho;
     ho.rate_bps = cfg.link_rate;
     ho.buffer_cells = 10000;  // the host is never the bottleneck in these scenarios
+    ho.segmentation_rate = cfg.segmentation_rate;
     ho.thresholds.efci = 1.0;
     ho.thresholds.clp0_epd = 1.1;
     ho.thresholds.clp1_epd = 1.1;

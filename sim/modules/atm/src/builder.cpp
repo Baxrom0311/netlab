@@ -67,6 +67,7 @@ HostNode AtmBuilder::attach_host(process::ObjId node, const HostOptions& opt) {
     setup.port.queues.class_weights = opt.class_weights;
     setup.port.queues.thresholds = opt.thresholds;
     setup.reassembly_timeout = opt.reassembly_timeout;
+    setup.segmentation_rate = opt.segmentation_rate;
     // Stream 0 is the higher layer in both directions; stream 1 is the line.
     setup.higher_in_strm = 0;
     setup.line_in_strm = 1;

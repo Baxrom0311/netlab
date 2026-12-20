@@ -461,10 +461,45 @@ half of the reference's guard was already in place as `pt_is_user`; the forwardi
 
 ### 8.2 `atm_uni`
 
-States `init`, `idle`, `segment`, `reassemble`, `transmit`. Downwards it builds the CPCS-PDU,
-segments it and queues the cells; upwards it measures the cell transfer delay from the cell's
-creation time, finds the reassembly context for the VC, and on delivery measures the AAL5 delay
-from the SDU's creation time and sends the SDU up.
+States `init`, `idle`, `segment`, `reassemble`, `transmit`, `send_segment`. Downwards it builds
+the CPCS-PDU and segments it; upwards it measures the cell transfer delay from the cell's creation
+time, finds the reassembly context for the VC, and on delivery measures the AAL5 delay from the
+SDU's creation time and sends the SDU up.
+
+**The SAR paces the cells — finding A6, closed 2026-12-20.** The segments of a PDU do not reach
+the port together. One is released every `seg_delay` seconds, and the clock they are released
+against is carried across PDU boundaries and clamped up to the current time on every touch, so a
+source offering faster than the contract rate queues up inside the AAL instead of bursting at line
+rate. `seg_delay` is `1 / Segmentation Rate` when that attribute is positive and `1 / PCR`
+otherwise, which is `ams_aal5_conn_v3.pr.c:687-718`; the release itself is
+`ams_aal5_conn_cpcs_pdu_send` (`:234-237`, `:295`, `:307`, `:311`) and
+`ams_aal5_conn_send_atm_payload` (`:401-433`), which hands over exactly **one** segment per
+interrupt and re-arms while its list is not empty. The timer is per connection -- the reference has
+one AAL connection process per VC, each with its own `segmentation_time`, and we have one module
+per host, so the connection index rides in the interrupt code (`kSegmentReady + index`, at most
+256 connections on one host).
+
+*One deviation, deliberate.* The reference floors a non-positive PCR at `AMSC_AAL5_PCR_MINIMUM`,
+100 segments per second (`:40`, `:709-710`). It can only reach that floor with a traffic contract
+whose PCR is unset, because a *missing* contract is a fatal error there (`:675-679`) — so the
+floor is a guard on a declared rate, not a default for an undeclared one. This module has no
+signalling and a connection may legitimately carry `TrafficDescriptor{}`, which is the state the
+reference cannot represent; such a connection is **not paced at all** rather than throttled to 100
+cells/s. Any connection that declares a PCR is paced by it.
+
+*And one inconsistency in the reference, resolved towards its arithmetic.* Its comment at
+`:685-686` says the PCR is in bits/s and the SAR rate in segments per second. `1 / pcr` is a time
+per segment only if `pcr` is in segments per second, and a floor of 100 is far too small for a bit
+rate. The arithmetic is what is reproduced.
+
+*What this costs a scenario that wants to exercise UPC:* with the SAR paced by the connection's own
+PCR, a source cannot violate its own traffic contract, so the network-side policer never fires.
+`Segmentation Rate` is the reference's own knob for taking the rate limit off, and a scenario
+driving a policing violation sets it. The module's determinism case does exactly that, and says so.
+
+Measured: a CBR flow offering 2000 cells/s for one second on a connection declaring a PCR of 500
+puts **500** cells on the line instead of 2000, and with `Segmentation Rate` at 1000 it puts 1000.
+Debug build, ASan+UBSan, GCC 15.
 
 **The host does not police its own output.** UPC belongs to the network side of the UNI. A host
 that policed itself would make a non-conforming source impossible to simulate.
@@ -1000,8 +1035,8 @@ layer model, and both models now publish the scalars of their setup struct:
 * `atm_switch`: `VP Lookup Delay`, `VC Lookup Delay` and `Switching Speed` (§5 and §8.1), and
   the port queue block --
   `Size`, `Queuing Scheme`, `EFCI Threshold` and the four CLP discard thresholds (§7).
-* `atm_uni`: the same port queue block, plus `strict vc mapping`, `reassembly timeout`,
-  `aal5 cpcs uu` and `aal5 cpi`.
+* `atm_uni`: the same port queue block, plus `Segmentation Rate` (§8.2), `strict vc mapping`,
+  `reassembly timeout`, `aal5 cpcs uu` and `aal5 cpi`.
 
 Every name the reference also uses is spelled exactly as the reference spells it; the four the
 reference has no counterpart for are spelled in this port's own lower-case style, as `write isis

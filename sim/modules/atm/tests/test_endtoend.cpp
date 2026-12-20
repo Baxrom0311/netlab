@@ -366,6 +366,13 @@ TEST_CASE("the same scenario is bit-identical under 1, 2 and 4 partitions and 1 
     base.switches = 3;
     base.switch_rate = 8.0e6;  // loaded enough that queues form and cells are lost
     base.switch_buffer_cells = 400;
+    // Finding A6: the sources must be UNPACED for this scenario's preconditions to hold. With the
+    // SAR paced by each connection's own PCR -- the reference's default -- a source cannot violate
+    // its own traffic contract at all, so the network-side policer never discards and the switch
+    // queues never fill. `Segmentation Rate` is the reference's own knob for taking the SAR's rate
+    // limit off (`ams_aal_disp_v3.pr.c:484`, `ams_aal5_conn_v3.pr.c:687`), and a scenario that
+    // wants to exercise UPC is exactly what it is for.
+    base.segmentation_rate = 1.0e12;
     Flow a;
     a.name = "a";
     a.category = ServiceCategory::Cbr;
@@ -453,4 +460,83 @@ TEST_CASE("a different seed changes nothing, because nothing in the ATM module i
     const std::string b = run_scenario(cfg).signature();
     CHECK(a == b);
     CHECK(a.size() > 1000);
+}
+
+// ---- finding A6: the SAR paces cells at 1/PCR --------------------------------------------------
+
+namespace {
+
+// One CBR flow from one host, across one switch, for one second, offering `cells_per_s` cells a
+// second on a connection whose contract declares `pcr`.
+ScenarioConfig paced_flow(double pcr, double seg_rate) {
+    ScenarioConfig cfg;
+    cfg.horizon = 1.0;
+    cfg.switches = 1;
+    cfg.link_rate = kRateOc3;
+    cfg.switch_rate = kRateOc3;
+    cfg.switch_buffer_cells = 20000;
+    cfg.thresholds.efci = 1.0;
+    cfg.thresholds.clp0_epd = 1.1;
+    cfg.thresholds.clp1_epd = 1.1;
+    cfg.thresholds.clp0_ppd = 1.1;
+    cfg.thresholds.clp1_ppd = 1.1;
+    cfg.segmentation_rate = seg_rate;
+    Flow f;
+    f.name = "cbr";
+    f.category = ServiceCategory::Cbr;
+    f.interarrival = 0.001;  // 1000 SDUs/s
+    f.sdu_bits = 376;        // 2 cells each -> 2000 cells/s offered
+    f.vpi = 1;
+    f.vci = 40;
+    f.stop = 1.0;
+    f.contract.pcr = pcr;
+    f.contract.pcr0 = pcr;
+    // Tolerance enough that the host's own pacing is never read as a violation by the switch.
+    f.contract.cdvt = 1.0;
+    cfg.flows = {f};
+    return cfg;
+}
+
+}  // namespace
+
+TEST_CASE("A6 the SAR releases one cell every 1/PCR seconds, not the whole PDU at line rate") {
+    // 2000 cells/s offered on a connection whose contract declares a PCR of 500 cells/s. The
+    // reference's AAL releases one segment every 1/PCR seconds and carries `segmentation_time`
+    // across PDU boundaries, so what reaches the line is 500 cells a second and the rest waits
+    // inside the AAL.
+    const ScenarioResult r = run_scenario(paced_flow(500.0, 0.0));
+    REQUIRE(r.errors == 0);
+    REQUIRE(r.flows.size() == 1);
+    const FlowResult& f = r.flows.front();
+    // 1000 SDUs were offered, so 2000 cells; one second at 500 cells/s releases 500 of them, and
+    // the first is released one whole interval in rather than at t = 0, so 499 can have reached
+    // the line by the end of the run with one still being clocked out.
+    CHECK(f.sdus_sent == 1000);
+    CHECK(f.cells_sent >= 499);
+    CHECK(f.cells_sent <= 500);
+
+    // Unpaced, the same offered load reaches the line in full: the port serialiser at OC-3 clocks
+    // a cell in 2.73 us and 2000 cells need 5.5 ms of a 1 s run.
+    const ScenarioResult u = run_scenario(paced_flow(500.0, 1.0e12));
+    REQUIRE(u.errors == 0);
+    CHECK(u.flows.front().sdus_sent == 1000);
+    CHECK(u.flows.front().cells_sent == 2000);
+    CHECK(u.flows.front().cells_sent > 3 * f.cells_sent);
+}
+
+TEST_CASE("A6 Segmentation Rate overrides the connection's PCR, and no PCR means no pacing") {
+    // `seg_rate > 0` wins over the contract (`ams_aal5_conn_v3.pr.c:687`, `:718`): a PCR of 500
+    // with a Segmentation Rate of 1000 releases 1000 cells in the second, not 500.
+    const ScenarioResult over = run_scenario(paced_flow(500.0, 1000.0));
+    REQUIRE(over.errors == 0);
+    CHECK(over.flows.front().cells_sent >= 999);
+    CHECK(over.flows.front().cells_sent <= 1000);
+
+    // A connection that declares no PCR at all is not paced. This is the one deliberate deviation
+    // from the reference, which floors a non-positive PCR at 100 segments/s -- a state it can only
+    // reach with a contract whose PCR is unset, because a missing contract is fatal there
+    // (`:675-679`). See sim/docs/atm.md section 8.2.
+    const ScenarioResult none = run_scenario(paced_flow(0.0, 0.0));
+    REQUIRE(none.errors == 0);
+    CHECK(none.flows.front().cells_sent == 2000);
 }

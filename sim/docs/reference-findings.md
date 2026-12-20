@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 50
+    open findings: 49
 
 ## Settled by a reading, and NOT a finding
 
@@ -1022,14 +1022,60 @@ should not spend it again.
 ### A6 — AAL5 hands the whole PDU to the port where the reference paces cells at 1/PCR
 
 - **Module:** atm
-- **Status:** open, unverified
-- **Reference:** `ams_aal5_conn_v3.pr.c:229-235`, `:706-718`
+- **Status:** closed 2026-12-20, VERIFIED and fixed
+- **Reference:** `ams_aal5_conn_v3.pr.c:234-237` -- the clamp `if (curr_sim_time >
+  segmentation_time) segmentation_time = curr_sim_time;` at the top of
+  `ams_aal5_conn_cpcs_pdu_send`; the entry cited `:229-235`, which starts five lines early at the
+  `op_sim_time` cache and stops two short, and is corrected. The release sites the entry did not
+  name are added: `:295` inserts each segment into `cpcs_pdu_list_ptr`, `:307` and `:311` advance
+  `segmentation_time` by `seg_delay` and schedule ONE self-interrupt, and
+  `ams_aal5_conn_send_atm_payload` (`:401-433`) releases exactly one segment per interrupt and
+  re-arms while the list is not empty. `:706-718` is correct as cited: `:710` floors a
+  non-positive PCR at `AMSC_AAL5_PCR_MINIMUM` (100.0, `:40`), `:714` is `seg_delay = 1.0 / pcr`
+  and `:718` the `1.0 / seg_rate` alternative, whose attribute is `Segmentation Rate`
+  (`ams_aal_disp_v3.pr.c:484`). Read by hand on 2026-12-20; no `#if 0` on any of it.
 - **Ours:** `sim/modules/atm/src/proc_uni.cpp:239-245`
 - **What differs:** The reference emits one cell every `1/PCR` seconds, in cells per second with a
   floor of 100, carried across PDU boundaries.
 - **Observable:** `AAL5 Delay` is systematically smaller here, and our source offers cells back to
   back at line rate rather than at the contract rate -- which is the regime `atm.md` section 6.3
-  analyses.
+  analyses. Measured: a CBR flow offering 2000 cells/s for one second on a connection declaring a
+  PCR of 500 put **2000** cells on the line before the fix and puts **500** after it, the rest
+  waiting inside the AAL; with `Segmentation Rate` at 1000 it puts 1000.
+- **Fixed.** `AtmUniProcess` gained a `send_segment` state and a per-connection pacer (`Sar`:
+  `pending`, the reference's `cpcs_pdu_list_ptr`, and `next_at`, its `segmentation_time`).
+  `from_higher_enter` segments the PDU into `pending` instead of the port queue and arms the
+  connection's timer; `segment_send_enter` releases one cell and re-arms. The timer is per
+  connection because the reference has one AAL connection process per VC, so the connection index
+  rides in the interrupt code (`kSegmentReady + index`, 256 to a host, with a logged warning past
+  that). `HostSetup` gained `segmentation_rate` and `atm_uni` publishes it as `Segmentation Rate`
+  in segments/sec with the reference's own "use the PCR" sentinel at zero.
+- **One deviation, deliberate.** A connection that declares **no** PCR is not paced at all, rather
+  than throttled to the reference's 100-segments-per-second floor. The reference reaches that
+  floor only with a traffic contract whose PCR is unset, because a *missing* contract is fatal
+  there (`:675-679`), so the floor is a guard on a declared rate and not a default for an
+  undeclared one -- and this module, having no signalling, can hold a connection with
+  `TrafficDescriptor{}`, which is the state the reference cannot represent. Recorded in
+  `atm.md` §8.2.
+- **One inconsistency in the reference, resolved towards its arithmetic.** Its comment at
+  `:685-686` says the PCR is in bits/s and the SAR rate in segments per second. `1 / pcr` is a time
+  per segment only if `pcr` is in segments per second, and a floor of 100 is far too small for a
+  bit rate.
+- **Falsified.** With the pacer bypassed -- `seg_delay_for` forced to zero so every connection
+  takes the unpaced arm -- 3 assertions fail: `cells_sent <= 500` reads 2000, the
+  paced-against-unpaced comparison reads 2000 > 6000, and the `Segmentation Rate` override's
+  `cells_sent <= 1000` reads 2000. (The two lower bounds of the same bands still hold, because
+  2000 is above them; the bands are written as bands so that an off-by-one in the last release
+  before the horizon is not a failure.)
+- **An existing test's preconditions had to be restored, and the reason is the finding itself.**
+  `test_endtoend.cpp`'s determinism case requires the reference run to drop cells, discard by UPC
+  and tag by UPC. With the SAR paced by each connection's own PCR a source cannot violate its own
+  contract, so `upc_discards` went to 0 and the switch queues stopped filling. The case now sets
+  `Segmentation Rate` to take the SAR's limit off, which is the reference's own knob for exactly
+  that, and says why in a comment. No expectation was weakened: the same three preconditions are
+  still asserted.
+- `netlab_atm_tests` 5027 assertions in 118 cases -> 5042 in 120. Whole suite, Debug/ASan+UBSan,
+  GCC 15. `atm.md` §8.2 is rewritten and the §9 attribute list gains the new name.
 
 ### A7 — there is no switch fabric delay attribute
 

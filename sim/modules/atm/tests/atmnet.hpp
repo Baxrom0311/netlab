@@ -45,6 +45,9 @@ struct ScenarioConfig {
     ServiceScheme scheme = ServiceScheme::RoundRobin;
     std::array<std::int32_t, kServiceCategoryCount> class_weights = PortQueueConfig{}.class_weights;
     DiscardThresholds thresholds{};
+    // Finding A6: `Segmentation Rate` on every host, in segments/s. At or below zero each
+    // connection's SAR is paced by its own PCR.
+    double segmentation_rate = 0.0;
     SimTime link_delay = SimTime::from_us(100);
     // Per-switch connection-lookup times. Zero by default, as the module's default is.
     SwitchDelays delays{};

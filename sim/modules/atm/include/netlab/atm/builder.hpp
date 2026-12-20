@@ -66,6 +66,9 @@ struct HostOptions {
     std::array<std::int32_t, kServiceCategoryCount> class_weights = PortQueueConfig{}.class_weights;
     DiscardThresholds thresholds{};
     SimTime reassembly_timeout = SimTime::from_seconds(600.0);
+    // Finding A6: segments per second out of the SAR; at or below zero every connection is paced
+    // by its own PCR.
+    double segmentation_rate = 0.0;
 };
 
 // One hop of a permanent virtual circuit: the switch it crosses and the VPI/VCI on each side.

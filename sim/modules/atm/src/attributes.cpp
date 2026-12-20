@@ -176,6 +176,12 @@ const std::vector<AttrDef>& uni_attribute_defs() {
         d.push_back(a_int(aal5_cpcs_uu, s.aal5.cpcs_uu, "",
                           "the CPCS user-to-user octet this host puts in the AAL5 trailer"));
         d.push_back(a_int(aal5_cpi, s.aal5.cpi, "", "the common part indicator octet of the trailer"));
+        d.push_back(a_dbl(segmentation_rate, s.segmentation_rate, "segments/sec",
+                          "how fast the SAR releases cells to the port. At or below zero each "
+                          "connection is paced by its own PCR instead, which is what the "
+                          "reference does (finding A6); a connection that declares no PCR either "
+                          "is not paced at all.",
+                          {{"Use PCR", 0.0}}));
         return d;
     }();
     return defs;
@@ -214,6 +220,9 @@ void apply_uni_overrides(process::ObjId module, HostSetup& setup) {
     }
     if (auto v = changed_int(module, aal5_cpi, static_cast<std::int32_t>(decl.aal5.cpi))) {
         setup.aal5.cpi = static_cast<std::uint32_t>(*v);
+    }
+    if (auto v = changed_dbl(module, segmentation_rate, decl.segmentation_rate)) {
+        setup.segmentation_rate = *v;
     }
 }
 
