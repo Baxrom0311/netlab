@@ -207,6 +207,7 @@ void TestIp::event_exit() {
             r.flags = f.flags;
             r.data_len = f.data_len;
             r.win = f.rcv_win;
+            r.urgent_pointer = f.urgent_pointer;
             r.bytes = (pk->size_bits() + 7) / 8;
             r.dropped = drop;
             if (in.ici) r.ecn_request = static_cast<int>(in.ici->get_int("ECN").value_or(-1));

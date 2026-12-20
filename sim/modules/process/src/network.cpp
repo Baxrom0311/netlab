@@ -348,6 +348,24 @@ bool Network::statistic_collected(ObjId owner_id, std::string_view name, StatSco
     return listed(stat_requested_, owner, name);
 }
 
+// ---- declared statistic dimensions (finding U5) ------------------------------------------------
+
+void Network::declare_statistic(StatDef d) { stat_decls_.push_back(std::move(d)); }
+
+std::optional<int> Network::declared_stat_dim(ObjId module_id, std::string_view full_name, StatScope scope) const {
+    if (const ProcessorModule* m = module(module_id))
+        if (auto d = m->declared_stat_dim(full_name, scope)) return d;
+    for (const StatDef& d : stat_decls_)
+        if (d.scope == scope && d.full_name() == full_name) return d.dimension;
+    // A GLOBAL statistic is one network-wide name (`oms_dim_stat_support.ex.c:118-121`), so a
+    // dimension any model declares for it answers for every module. Module creation order, so the
+    // answer does not depend on which module asked or on the partitioning.
+    if (scope == StatScope::Global)
+        for (const auto& m : mods_)
+            if (auto d = m->declared_stat_dim(full_name, scope)) return d;
+    return std::nullopt;
+}
+
 // ---- run -------------------------------------------------------------------------------------
 
 KpStatus Network::run_until(SimTime end, bool final) {

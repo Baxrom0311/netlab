@@ -11,6 +11,7 @@ add_library(netlab_process
   src/module.cpp
   src/network.cpp
   src/kp.cpp
+  src/dim_stat.cpp
   src/coverage.cpp
   src/models.cpp)
 target_include_directories(netlab_process PUBLIC include)
@@ -59,6 +60,7 @@ add_executable(netlab_process_tests
   tests/test_processes.cpp
   tests/test_kp.cpp
   tests/test_kp_more.cpp
+  tests/test_dim_stat.cpp
   tests/test_mm1.cpp
   tests/test_determinism.cpp
   tests/test_series_bounds.cpp

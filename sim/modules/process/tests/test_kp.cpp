@@ -645,7 +645,7 @@ TEST_CASE("subqueue KPs on a queue module, priority insertion by packet priority
         check(op_subq_flush(0).has_value() && *op_subq_empty(0) && *op_q_empty());
         check(op_q_flush().has_value());
         check(*op_q_stat(OPC_QSTAT_PKSIZE) == 0.0);
-        check(op_stat_obj_dim_size_get().error() == KpError::Unimplemented);
+        check(op_tbl_pat_gain().error() == KpError::Unimplemented);
     };
 #undef check
     REQUIRE(net.run_until(sec(1)));

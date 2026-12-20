@@ -383,8 +383,20 @@ KpResult<double> op_stat_read(const Stathandle& h);    // last value written to 
 // against the calling module: the results carry it under that object's hierarchical name. The
 // MPLS/RSVP LSP and flow statistics are all of this kind.
 KpResult<Stathandle> op_stat_obj_reg(ObjId obj, std::string_view name, int index, StatScope scope);
-KpStatus op_stat_dim_size_get();   // Unimplemented
-KpStatus op_stat_obj_dim_size_get();  // Unimplemented
+// The DECLARED dimension of a statistic: how many indices `op_stat_reg` may use for the name, as
+// the process model declares it (`FsmDef::statistics`, netlab/process/fsm.hpp). 0 means the
+// statistic is undimensioned or that nothing in reach declares it, and 0 is also what the
+// dimensioned-statistic layer compares its index against, so 0 admits no dimensioned registration
+// at all. The reference writes the answer through an `int*` and returns a status; ours returns the
+// number, like every other reading KP here.
+//
+// `op_stat_dim_size_get` takes the SCOPE and resolves against the calling module's declarations,
+// then the network's, then -- for a global statistic -- every module's. `op_stat_obj_dim_size_get`
+// takes an OBJECT instead and resolves only local declarations, which is why
+// `oms_dim_stat_support.ex.c:139-142` says it "returns a 0 dim size for global statistics" and
+// calls that a workaround. Finding U5.
+KpResult<int> op_stat_dim_size_get(std::string_view name, StatScope scope);
+KpResult<int> op_stat_obj_dim_size_get(std::string_view name, ObjId module_id);
 // Gives a registered statistic a display name. The registration name stays the series key, so a
 // statistic that has already been written is never orphaned; BGP registers two names with four
 // indices each and renames the per-message-type indices (sim/docs/spec-bgp.md 16.1).

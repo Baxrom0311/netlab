@@ -7,9 +7,9 @@ Status: **implemented** = same name and observable semantics; **adapted** = C++-
 | status | count |
 |---|---|
 | implemented | 244 |
-| adapted | 57 |
+| adapted | 59 |
 | partial | 5 |
-| unimplemented | 24 |
+| unimplemented | 22 |
 | total | 330 |
 
 Provenance (so that name fidelity is not taken on trust): `kernel name` is yes when the simulation kernel of the studied installation exports that name (704 of them); `model uses` counts the call sites in the shipped model library. A procedure that is not a kernel name is ours, and its note says so.
@@ -94,7 +94,7 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | pk | `op_pk_nfd_exists` | implemented | yes | 11 |  |
 | pk | `op_pk_nfd_strip` | implemented | yes | 2 | resets to the default value |
 | pk | `op_pk_nfd_size` | implemented | yes | 16 |  |
-| pk | `op_pk_nfd_size_set` | unimplemented | yes | 29 | field widths are fixed by the format |
+| pk | `op_pk_nfd_size_set` | unimplemented | yes | 29 | needs a per-packet width for a declared field, which lives in packet::Record; FieldSizing resolves how a width is derived, not a runtime override |
 | pk | `op_pk_nfd_name_to_index` | implemented | yes | 71 |  |
 | pk | `op_pk_nfd_type` | implemented | yes | 6 |  |
 | pk | `op_pk_fd_set` | implemented | yes | 155 | four-argument form creates numbered fields outside the format (K7) |
@@ -144,7 +144,7 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | pk | `op_pk_fd_get_pkt` | implemented | yes | 13 | removes the nested packet |
 | pk | `op_pk_fd_access_ptr` | implemented | yes | 31 |  |
 | pk | `op_pk_fd_access_read_only_ptr` | implemented | yes | 34 | no const enforcement beyond the signature |
-| pk | `op_pk_bcast_unique` | unimplemented | yes | 4 | bus/radio broadcast marking |
+| pk | `op_pk_bcast_unique` | unimplemented | yes | 4 | names one destination node for a broadcast the whole bus or cell receives (jammers/comm_station.pr.m, docsis_cm.pr.m); the kernel honours it in the transmission itself, which is netmodel's |
 | strm | `op_strm_empty` | implemented | yes | 8 |  |
 | strm | `op_strm_flush` | implemented | yes | 11 |  |
 | strm | `op_strm_access` | implemented | yes | 0 | access interrupt at the source, nested |
@@ -168,7 +168,7 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | ici | `op_ici_attr_exists` | implemented | yes | 92 |  |
 | ici | `op_ici_format` | implemented | yes | 21 |  |
 | ici | `op_ici_print` | adapted | yes | 21 | one line into the network log |
-| ici | `op_ici_id` | unimplemented | yes | 1 |  |
+| ici | `op_ici_id` | unimplemented | yes | 1 | packet::Ici carries no identity slot; adding one is a packet-module change for one call site |
 | ici | `op_ici_format_print_proc_set` | implemented | yes | 22 | per (format, attribute); op_ici_print renders through it |
 | stat | `op_stat_reg` | implemented | yes | 2383 | local / global; dimensioned by index |
 | stat | `op_stat_write` | implemented | yes | 4030 | drives statistic wires |
@@ -178,8 +178,8 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | stat | `op_stat_valid` | adapted | yes | 288 | true for any handle that parses; "requested" is not a concept here (U1/K5) |
 | stat | `op_stat_local_read` | implemented | yes | 32 | OPC_DBL_INVALID before the first delivery |
 | stat | `op_stat_obj_reg` | implemented | yes | 109 | statistic owned by a topology object, not by the module |
-| stat | `op_stat_dim_size_get` | unimplemented | yes | 111 |  |
-| stat | `op_stat_obj_dim_size_get` | unimplemented | yes | 3 |  |
+| stat | `op_stat_dim_size_get` | adapted | yes | 111 | declared dimension of a statistic; returns the number instead of writing through an int* (U5) |
+| stat | `op_stat_obj_dim_size_get` | adapted | yes | 3 | the same for one object, local declarations only, as the reference's does (U5) |
 | stat | `op_stat_rename` | implemented | yes | 82 | sets a display name; the registration name stays the series key |
 | stat | `op_stat_read` | implemented | no | 1 | our addition: last value written to our own statistic |
 | sim | `op_sim_time` | implemented | yes | 3636 | SimTime (picoseconds) |
@@ -230,7 +230,7 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | prg | `op_prg_cmo_define` | adapted | yes | 6 | a named category over our allocator |
 | prg | `op_prg_cmo_alloc` | adapted | yes | 133 | the category travels in a header before the block |
 | prg | `op_prg_cmo_dealloc` | implemented | yes | 50 | takes the block, not the handle |
-| prg | `op_prg_gdf_read` | unimplemented | yes | 20 |  |
+| prg | `op_prg_gdf_read` | unimplemented | yes | 20 | the scripted distribution's file form, with rng |
 | prg | `op_prg_insert_sorted` | implemented | no | 1 | our name (OPNET: op_prg_list_insert_sorted), which it forwards to |
 | prg | `op_prg_mt_global_lock` | implemented | yes | 4 | recursive |
 | prg | `op_prg_mt_global_unlock` | implemented | yes | 4 |  |
@@ -254,9 +254,9 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | ima | `op_ima_sim_attr_exists` | implemented | yes | 209 |  |
 | ima | `op_ima_obj_hname_get` | implemented | yes | 16 | node.module |
 | ima | `op_ima_obj_pos_get` | adapted | yes | 66 | from the position attributes of the object or an ancestor; x/y/z are metres, no geocentric transform |
-| ima | `op_ima_obj_pos_notification_register` | unimplemented | yes | 2 |  |
-| ima | `op_ima_obj_command` | unimplemented | yes | 3 |  |
-| ima | `op_ima_obj_event_notify` | unimplemented | yes | 7 |  |
+| ima | `op_ima_obj_pos_notification_register` | unimplemented | yes | 2 | nothing moves a process-module object, so no callback could ever fire |
+| ima | `op_ima_obj_command` | unimplemented | yes | 3 | commands a transceiver channel ("abort"); those objects live in netmodel |
+| ima | `op_ima_obj_event_notify` | unimplemented | yes | 7 | as op_ima_obj_command |
 | ima | `op_ima_obj_state_get` | implemented | yes | 25 | one opaque pointer per topology object, not owned |
 | ima | `op_ima_obj_state_set` | implemented | yes | 24 |  |
 | ima | `op_ima_obj_svar_get` | adapted | yes | 30 | the model exposes its own state variables (Process::svar); the reference resolves them from its symbol table |
@@ -306,9 +306,9 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | dist | `op_dist_uniform` | implemented | yes | 218 |  |
 | dist | `op_dist_exponential` | implemented | yes | 3 |  |
 | dist | `op_dist_unload` | adapted | yes | 3 | no-op |
-| dist | `op_dist_qwait_est` | unimplemented | no | 20 | our name (OPNET: op_dist_qwait_estimate) |
-| dist | `op_dist_qwait_estimate` | unimplemented | yes | 2 |  |
-| dist | `op_dist_qwait_gg1_handle_create` | unimplemented | yes | 6 |  |
+| dist | `op_dist_qwait_est` | unimplemented | no | 20 | our name (OPNET: op_dist_qwait_estimate); see it |
+| dist | `op_dist_qwait_estimate` | unimplemented | yes | 2 | a G/G/1 minisim over four model callbacks and a kernel-owned Qwhandle; the readable twin oms_bgutil_qwait_estimate is bgutil-specific |
+| dist | `op_dist_qwait_gg1_handle_create` | unimplemented | yes | 6 | the Qwhandle of op_dist_qwait_estimate |
 | subq | `op_subq_pk_insert` | implemented | yes | 48 | HEAD/TAIL/PRIO/index; capacities; returns OPC_QINS_FAIL |
 | subq | `op_subq_pk_remove` | implemented | yes | 78 |  |
 | subq | `op_subq_pk_access` | implemented | yes | 50 |  |
@@ -335,14 +335,14 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | sar | `op_sar_rsmbuf_pk_remove` | implemented | yes | 82 | completion order |
 | sar | `op_sar_rsmbuf_pk_count` | implemented | yes | 80 |  |
 | sar | `op_sar_rsmbuf_pk_flush` | implemented | yes | 10 | drops the incomplete SDUs at least that old; 0 drops all |
-| anim | `op_anim_macro_create` | unimplemented | yes | 9 |  |
-| anim | `op_anim_macro_close` | unimplemented | yes | 9 |  |
-| apptrack | `op_apptrack_create` | unimplemented | yes | 1 |  |
-| apptrack | `op_apptrack_destroy` | unimplemented | yes | 1 |  |
-| radio | `op_radio_txch_rxgroup_get` | unimplemented | yes | 2 |  |
-| radio | `op_radio_txch_rxgroup_set` | unimplemented | yes | 2 |  |
-| rte | `op_rte_topo_print` | unimplemented | yes | 1 |  |
-| tbl | `op_tbl_modulation_get` | unimplemented | yes | 10 |  |
-| tbl | `op_tbl_pat_gain` | unimplemented | yes | 8 |  |
-| td | `op_td_get_dbl` | unimplemented | yes | 3 |  |
-| td | `op_td_get_int` | unimplemented | yes | 12 |  |
+| anim | `op_anim_macro_create` | unimplemented | yes | 9 | there is no animation subsystem to write to |
+| anim | `op_anim_macro_close` | unimplemented | yes | 9 | as op_anim_macro_create |
+| apptrack | `op_apptrack_create` | unimplemented | yes | 1 | the ACE application-tracking layer (include/apptrack.h), which this product has no part of |
+| apptrack | `op_apptrack_destroy` | unimplemented | yes | 1 | as op_apptrack_create |
+| radio | `op_radio_txch_rxgroup_get` | unimplemented | yes | 2 | radio channels and their receiver groups are netmodel's, which process may not depend on |
+| radio | `op_radio_txch_rxgroup_set` | unimplemented | yes | 2 | as op_radio_txch_rxgroup_get |
+| rte | `op_rte_topo_print` | unimplemented | yes | 1 | prints a routing topology map object, which this module has no type for |
+| tbl | `op_tbl_modulation_get` | unimplemented | yes | 10 | modulation curves belong to netmodel |
+| tbl | `op_tbl_pat_gain` | unimplemented | yes | 8 | antenna pattern gain belongs to netmodel |
+| td | `op_td_get_dbl` | unimplemented | yes | 3 | reads a transmission data attribute a pipeline stage wrote; packet::Packet carries no TDA array |
+| td | `op_td_get_int` | unimplemented | yes | 12 | as op_td_get_dbl |
