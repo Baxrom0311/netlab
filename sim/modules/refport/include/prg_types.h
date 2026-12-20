@@ -95,6 +95,18 @@ typedef PrgT_Compcode   Prg_Compcode;
  * PrgT_List_Cell a type of its own, where the reference has model code hold cells as VosT_Ll_Cell*
  * directly, which is what nine sources failed on.
  * ---------------------------------------------------------------------------------------- */
+/* In C++ <vos.h> is not included -- vos.h:1771 declares operator new with a dynamic exception
+ * specification, removed in C++17, behind a guard that cannot be switched off -- so the two names
+ * are declared here INCOMPLETE and nothing more. That is deliberate rather than a shortfall: no
+ * C++ translation unit may embed either by value, because the layout then would be ours and could
+ * silently drift from the reference's. A C++ caller holds them only through a pointer, which is
+ * all the reference's own declarations need (ip_addr_v4.h takes PrgT_List*). Anything in C++ that
+ * needs the layout goes through the C shim, where <vos.h> is the single authority. */
+#if defined(__cplusplus)
+typedef struct VosT_Ll_Cell VosT_Ll_Cell;
+typedef struct VosT_Ll_Desc VosT_Ll_Desc;
+#endif
+
 typedef VosT_Ll_Cell    PrgT_List_Cell;
 typedef VosT_Ll_Desc    PrgT_List;
 
