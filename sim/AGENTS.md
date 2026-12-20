@@ -123,8 +123,15 @@ ninja -C <your-own-dir> && ctest --test-dir <your-own-dir>
 - **Work in your own worktree.** Two agents in one checkout destroyed each other's work once.
 - **Never push, never open a PR, never touch `main`** (`CONTRACT.md:127`). Commit on your branch and
   report; the coordinator pushes.
-- Full bar everywhere: `-Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror`, ASan+UBSan, **no
-  per-file relaxation**. Clang must pass too.
+- Full bar on every line we write: `-Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror`,
+  ASan+UBSan, no exception, GCC **and** Clang. **One named exception exists and it is the only one**:
+  verbatim reference C under `sim/modules/refport/ref/` may switch off three classes that are
+  mechanical consequences of 2008 C and cannot be fixed without editing code whose provenance
+  `CONTRACT.md` requires us to keep answerable -- non-prototype declarations, the conversion family,
+  and the unused family. It is spelled out, measured and made reversible in one block in
+  `sim/modules/refport/CMakeLists.txt`; widening it, or relaxing anything for our own code, needs
+  the owner. The sanitizers are never relaxed, which is why a ported file still has to be exercised
+  by a test.
 - Long gates: `netlab_validate_suite` ~800 s, `netlab_validate_case_eth_coax_collisions` ~1200 s.
   Skip with `-E "collisions|validate_suite"` while iterating; run them before merging anything that
   touches a module or reference file.

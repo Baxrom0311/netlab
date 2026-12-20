@@ -7800,3 +7800,46 @@ should not spend it again.
   −1 where −2 is expected, `local_pref` 100 against 200, `admin` 0 against 200,
   `new_rte_list.size()` 0 against 1, `weight` 32768 against 40000, and `multi_exit_disc` 25
   against 4. `netlab_bgp_tests` is 22101 assertions in 194 cases, from 22059 in 193.
+
+### K12 — OPC_OBJID_INVALID and OPC_OBJID_UNIVERSAL were the same value here; the reference has four distinct ones
+
+- **Module:** process
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `p_objid_const.h:23-26` (the four constants: `OPC_OBJID_INVALID`
+  `(-VOS_INT_INFINITY)`, `OPC_OBJID_UNIVERSAL` `(-1)`, `OPC_OBJID_KERNEL` `(-2)`,
+  `OPC_OBJID_NULL` `(-3)`), `vos.h:265` (`VOSC_NA_INT_INFINITY 0x7FFFFFFF`, which makes
+  `OPC_OBJID_INVALID` −2147483647, bit pattern `0x80000001`), `p_objid_type.h:30-31`
+  (`Objid` is `int`), `atm/ams_support_v2.ex.c:985-987` (the switch whose two labels collapse)
+- **Ours:** `sim/modules/process/include/netlab/process/types.hpp:19`,
+  `sim/modules/refport/include/opnet.h:333`, `sim/modules/refport/src/opnet_c_shim.cpp:57`
+- **What differs:** `netlab::process::kInvalidObjId` was `0xFFFFFFFF` and `opnet.h` defined
+  `OPC_OBJID_INVALID` to match it. `OPC_OBJID_UNIVERSAL` is `((Objid) -1)`, which in 32 bits is
+  **also `0xFFFFFFFF`** — so two of the reference's four distinct constants were one value in this
+  tree. It is the same collapse the module already recorded one constant over, where
+  `OPC_OBJID_INVALID` equal to `OPC_OBJID_NULL` turned `case OPC_OBJID_NULL: case
+  OPC_OBJID_INVALID:` into a duplicate case value and stopped `ams_support_v2.ex.c` compiling.
+  Severity was measured rather than assumed: `OPC_OBJID_UNIVERSAL` has **zero occurrences across
+  all 555 reference sources**, against 944 for `OPC_OBJID_INVALID`.
+- **Observable:** nothing today, and that is the finding — it was latent. No reference source names
+  `OPC_OBJID_UNIVERSAL`, so no ported file could tell the two apart. It would have gone live the
+  moment wildcard statistic registration was wired, where a model registering against the universal
+  object and a model testing for an invalid one would have taken the same branch, and a statistic
+  would have been registered against every object or against none with no diagnostic either way.
+- **Closed:** `kInvalidObjId` is `static_cast<ObjId>(-2147483647)` and `OPC_OBJID_INVALID` is the
+  reference's own value; `Objid` is `int`, as `p_objid_type.h:30-31` has it. All four constants are
+  now the reference's and all four are distinct. `opnet_c_shim.cpp`'s
+  `static_assert(OPC_OBJID_INVALID == np::kInvalidObjId)` was kept and sharpened rather than
+  deleted: it asserts the match on the bit patterns, which is what a ported model comparing an id
+  actually sees, and three further asserts pin the separation from `UNIVERSAL`, `KERNEL` and
+  `NULL`, which is the thing the value exists for. `op_pk_nfd_get_objid` and `op_pk_fd_get_objid`
+  used `kInvalidObjId` as an exclusive upper bound on a valid id, which stopped being true when it
+  moved off the top of the range; they now bound by the type and exclude the sentinel separately.
+- **Tests:** the three `static_assert`s in `sim/modules/refport/src/opnet_c_shim.cpp` are the test,
+  and they are compile-time, so the collapse cannot return silently. Measured: signed `Objid` plus
+  the reference's constant takes `refport` `syntax` from 419 to **421** of 555 — both
+  `pnni/pnni_rte_support.ex.c` and `pnni/pnni_sig_support.ex.c`, which were blocked on exactly this
+  — and the warning bar from 122 to **130**, losing nothing in either pass. With the collapse
+  restored the separation asserts fail at compile time, which is the falsification. The signedness
+  change also made every `Objid` crossing in the shim a signedness conversion that Clang rejects
+  and GCC does not: all 49 are now spelled with a named `oid`/`cid` conversion, 54 Clang
+  diagnostics to 0.
