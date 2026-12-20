@@ -1980,14 +1980,56 @@ should not spend it again.
 ### W9 — the duplicate test ignores the Retry bit and compares the whole sequence-control field
 
 - **Module:** wireless
-- **Status:** open, unverified
-- **Reference:** `wlan_mac.pr.m` extracted x5069-5070, x4319
-- **Ours:** `sim/modules/wireless/src/mac.cpp:603-610`
+- **Status:** open, VERIFIED 2026-12-20 (reference side read for the first time); judged NOT
+  DEMONSTRABLE against this module's own transmitter and nothing shipped.
+- **Reference:** `wlan_mac.pr.m` `wlan_tuple_find`, lines 5466-5546 of `strings -n 1`, read
+  2026-12-20. The entry's citations `x5069-5070, x4319` do not land on it and are replaced by
+  these, which were read character by character.
+  - The test itself, twice -- lines 5485-5486 for a peer out of `peer_info_hash_tbl` and
+  5507-5508 for the AP record a non-AP station in an infrastructure BSS keeps instead:
+  `if (retry == OPC_TRUE && src_sta_info_ptr->seq_cntl >> WLANC_FRAG_NUM_SIZE == seq_cntl >>
+  WLANC_FRAG_NUM_SIZE && src_sta_info_ptr->seq_cntl >= seq_cntl) duplicate_entry = OPC_TRUE;`
+  `WLANC_FRAG_NUM_SIZE` is 4 (`include/wlan_support.h:65`), so the shift compares the 12-bit
+  sequence number. The stored value is rewritten ONLY in the else branch, i.e. never on a
+  duplicate (lines 5494, 5516), and starts at `0xFFFF` (lines 4210, 6506, 7712, 7751;
+  `WLANC_SEQ_CNTL_INIT_VALUE`, `wlan_support.h:67`).
+  - The key is `address2`, the same as ours (`remote_sta_addr = pk_dhstruct.address2`, line 4566),
+  and the call site is line 4673, which destroys the MSDU when the answer is true (line 4695).
+  - `duplicate_entry` is also what the ACK's own Retry bit carries (line 3182,
+  `pk_chstruct_ptr->retry = duplicate_entry;`). Ours never sets `cfd::kRetry` on an ACK; nothing
+  reads it on either side, so there is no observable in that.
+- **Ours:** `sim/modules/wireless/src/mac.cpp:729-736` (the entry said `:603-610`, which is inside
+  `process_control_frame`)
 - **What differs:** The reference declares a duplicate only when the Retry bit is SET, the 12-bit
-  sequence number matches, and the stored sequence-control is `>=` the new one. Ours tests the
-  whole 16-bit field for equality with no Retry-bit test.
-- **Observable:** A re-received earlier fragment of the same MSDU is a duplicate there and not
-  here; a frame with the Retry bit clear is never a duplicate there and can be one here.
+  sequence number matches, and the stored sequence-control is `>=` the new one, and it does not
+  update the stored value when it declares one. Ours tests the whole 16-bit field for equality
+  with no Retry-bit test and updates unconditionally.
+- **Observable:** Two cases, both correct statements about the reference and **neither producible
+  by this module's transmitter**, which is why nothing was shipped. (1) "A re-received earlier
+  fragment of the same MSDU is a duplicate there and not here" needs a fragment to be sent again
+  after a higher-numbered fragment of the same MSDU was received; `on_success` advances
+  `frag_index_` only on an ACK and `drop_current` abandons the MSDU, so no fragment is ever
+  re-sent after its successor. (2) "A frame with the Retry bit clear is never a duplicate there
+  and can be one here" needs two frames with the same 16-bit sequence-control and the bit clear;
+  `mac.cpp:1143` sets the bit from `short_retry_count_ + long_retry_count_ > 0` and `on_timeout`
+  increments one of those BEFORE every retransmission, so every repeat of a sequence-control
+  value carries the bit, and `prepare_next_frame` advances `seq_counter_` once per MSDU taken
+  into service so two distinct MSDUs cannot share a value short of the 4096 wrap. With equality as
+  the test, the unconditional store writes back the value it just matched, so that third
+  difference has no observable either. Inside the overlap both models agree frame for frame.
+- **Found while reading it, not filed as W9 and not fixed.** `wlan_tuple_find`'s fall-through
+  (lines 5528-5543) returns OPC_TRUE -- "like we received a duplicate message, so that the caller
+  function destroys the packet" -- for any frame whose transmitter is not in the peer table, and
+  calls `wlan_error_print` instead if it was addressed to us. A non-AP station in an
+  infrastructure BSS keeps a record for its AP alone, so the reference drops a broadcast that
+  came from anywhere but its own AP. Ours has no peer table and delivers it. The case is narrower
+  than it looks, because the reference's own addressing keeps it from arising inside one BSS: a
+  non-AP station puts `address1 = ap_mac_address` on EVERY frame including a broadcast (line
+  2861) and the AP relays the broadcast within the BSS (lines 5701-5715), where ours sends a
+  broadcast straight out with `address1` broadcast (`mac.cpp:1137`) and relays none
+  (`a3 != kBroadcastAddr`). So what is left for the peer-table test to catch is a broadcast from
+  ANOTHER BSS on the same channel. Settling it means settling the broadcast path first; neither
+  is W9 and neither was touched.
 
 ### W10 — reassembly: the lifetime runs from the wrong fragment, and a mid-burst fragment starts a new MSDU
 
