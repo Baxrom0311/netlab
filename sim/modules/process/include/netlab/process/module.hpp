@@ -21,6 +21,7 @@
 #include "netlab/packet/format.hpp"
 #include "netlab/packet/packet.hpp"
 #include "netlab/process/attributes.hpp"
+#include "netlab/process/dim_stat.hpp"
 #include "netlab/process/process.hpp"
 #include "netlab/process/subqueue.hpp"
 #include "netlab/process/types.hpp"
@@ -296,6 +297,28 @@ public:
     void scalar_write(std::string_view name, double v);
     const std::vector<ScalarRecord>& scalars() const { return scalars_; }
 
+    // ---- declared statistic dimensions (finding U5) ---------------------------------------------
+    // The reference's dimensioned-statistic support reads a DECLARED ceiling before it registers
+    // anything: `oms_dim_stat_support.ex.c:144` calls `op_stat_obj_dim_size_get (name, module_id,
+    // &max_dim_size)` for a local statistic and `:146` `op_stat_dim_size_get` for a global one, and
+    // `:350` then refuses a registration once `next_dim_index` has reached that number. The
+    // declaration itself lives in the process model (`FsmDef::statistics`), which is where the
+    // reference keeps it too.
+    //
+    // A declaration added here instead of in a model is the node model's statistic promotion: a
+    // module may be given a ceiling its process model does not state. Searched FIRST, so a scenario
+    // can override what a compiled-in model declares.
+    void declare_statistic(StatDef d);
+    const std::vector<StatDef>& stat_declarations() const { return stat_decls_; }
+    // The dimensioned-statistic tables of this module (`oms_dim_stat_support.ex.c`'s two
+    // file-static hash tables, scoped to the module -- see netlab/process/dim_stat.hpp).
+    oms::DimStatTable& dim_stats() { return dim_stats_; }
+    const oms::DimStatTable& dim_stats() const { return dim_stats_; }
+    // The declared dimension of `full_name` ("Group.Name") for this module: its own declarations,
+    // then the declarations of its live process models in slot order. nullopt when nothing declares
+    // it, which the KP layer reports as a dimension of 0.
+    std::optional<int> declared_stat_dim(std::string_view full_name, StatScope scope) const;
+
     // subqueues
     std::vector<Subqueue>& subqueues() { return subq_; }
     const std::vector<Subqueue>& subqueues() const { return subq_; }
@@ -346,6 +369,8 @@ private:
     std::vector<InStatwire> instat_;
     std::vector<Subqueue> subq_;
     std::vector<ScalarRecord> scalars_;
+    std::vector<StatDef> stat_decls_;
+    oms::DimStatTable dim_stats_;
     std::set<std::pair<int, int>> disabled_intrpts_;
 
     // execution state
@@ -442,6 +467,23 @@ public:
     // to -- the registering module for a plain registration, the named object for an object
     // statistic -- which is exactly what `write_results` prints as the owner.
     bool statistic_collected(ObjId owner, std::string_view name, StatScope scope) const;
+
+    // ---- declared statistic dimensions (finding U5) ---------------------------------------------
+    // A network-wide statistic declaration, searched after the module's own and after the module's
+    // process models. This is where a GLOBAL statistic's dimension belongs: the reference's global
+    // statistics are one namespace across the whole network -- `oms_dim_stat_support.ex.c:118-121`
+    // keys a global descriptor on the group and name alone "as they have significance across all
+    // modules" -- so a ceiling for one is not a property of any single module.
+    void declare_statistic(StatDef d);
+    const std::vector<StatDef>& stat_declarations() const { return stat_decls_; }
+    // What `op_stat_dim_size_get` and `op_stat_obj_dim_size_get` answer. `module` is the module
+    // whose declarations are searched first (kInvalidObjId for none); then this network's own
+    // declarations; then, for a GLOBAL statistic only, every module in creation order, because a
+    // global declared by one model is visible to every other. nullopt when nothing declares it; the
+    // KP layer turns that into 0, which is the answer the reference's own
+    // `op_stat_obj_dim_size_get` gives for a statistic it cannot resolve as a local one
+    // (`oms_dim_stat_support.ex.c:139-142`).
+    std::optional<int> declared_stat_dim(ObjId module, std::string_view full_name, StatScope scope) const;
 
     // run: the first call posts begsim interrupts at the current time; `final` posts endsim at
     // `end` (after every other event of that time) and finishes the run.
@@ -541,6 +583,7 @@ private:
     NetworkConfig cfg_;
     std::unique_ptr<kernel::Simulation> sim_;
     ProcessModelRegistry models_;
+    std::vector<StatDef> stat_decls_;
     packet::FormatRegistry formats_;
     ProcessRegistry registry_;
     std::shared_ptr<AttrStore> attrs_;

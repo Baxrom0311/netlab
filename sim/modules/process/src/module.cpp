@@ -872,4 +872,24 @@ void ProcessorModule::scalar_write(std::string_view name, double v) {
     scalars_.push_back(ScalarRecord{hname_, std::string(name), v});
 }
 
+// ---- declared statistic dimensions (finding U5) -------------------------------------------------
+
+void ProcessorModule::declare_statistic(StatDef d) { stat_decls_.push_back(std::move(d)); }
+
+std::optional<int> ProcessorModule::declared_stat_dim(std::string_view full_name, StatScope scope) const {
+    // The module's own declarations first: a ceiling given to this module overrides what its
+    // process model states, which is the node model's statistic promotion.
+    for (const StatDef& d : stat_decls_)
+        if (d.scope == scope && d.full_name() == full_name) return d.dimension;
+    // Then the models running in it, in slot order. A module usually runs one model; a model with
+    // children declares the statistics its children write, the way `ip_dispatch` declares the ones
+    // `ip_rte_support` writes on its behalf.
+    for (const Slot& sl : slots_) {
+        if (!sl.alive || !sl.proc) continue;
+        for (const StatDef& d : sl.proc->fsm().statistics)
+            if (d.scope == scope && d.full_name() == full_name) return d.dimension;
+    }
+    return std::nullopt;
+}
+
 }  // namespace netlab::process

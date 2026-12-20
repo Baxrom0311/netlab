@@ -27,6 +27,34 @@ struct AttrDef {
     std::vector<std::pair<std::string, double>> symbols;
 };
 
+// A statistic a process model DECLARES, which is not the same thing as one a model registers.
+// The declaration carries the DIMENSION: how many indices `op_stat_reg` may use for the name, and
+// what `op_stat_dim_size_get` hands a model that wants to size its own table from it.
+//
+// Provenance: taken from the reference's process model. A `.pr.m` statistic record was decoded on
+// 2026-12-20 and reads
+//     <name:len32+bytes> <max_dim_size:int32> <unknown:int32> <description strings> <group>
+//     <capture mode> <draw style>
+// so `ip/ip_dispatch.pr.m` declares "End-to-end Delay (sec)" in group "IP" with 101 and
+// "Number of Hops -->" with 0, `tcp/tcp_conn_v3.pr.m` declares every "TCP Connection.*" with 32,
+// `applications/gna_ftp_cli.pr.m` 100 and `applications/gna_clsvr_mgr.pr.m` 200. That int32 is
+// the number `utilities/oms/oms_dim_stat_support.ex.c:144` and `:146` read into
+// `OmsT_Dim_Stat_Desc::max_dim_size` through `op_stat_obj_dim_size_get` / `op_stat_dim_size_get`.
+struct StatDef {
+    std::string group;  // the part before the dot: "IP", "TCP Connection", "Server Jobs"
+    std::string name;   // the part after it: "End-to-end Delay (sec)"
+    StatScope scope = StatScope::Local;
+    // 0 is the reference's undimensioned statistic, and 0 is also what `oms_dim_stat_register`
+    // compares `next_dim_index` against at `oms_dim_stat_support.ex.c:350`, so an undimensioned
+    // or undeclared statistic admits NO dimensioned registration at all through that layer.
+    int dimension = 0;
+    std::string doc;
+    // What `op_stat_reg` is called with and what the results file keys on: "Group.Name", or the
+    // bare name when the model declares no group. `oms_dim_stat_support.ex.c:135` and `:354`
+    // build exactly this string with the same sprintf.
+    std::string full_name() const { return group.empty() ? name : group + "." + name; }
+};
+
 struct StateDef {
     std::string name;
     bool forced = false;
@@ -99,6 +127,12 @@ struct FsmDef {
     std::vector<StateDef> states;
     std::vector<TransitionDef> transitions;  // declaration order == evaluation order
     std::vector<AttrDef> attributes;
+    // The statistics this model declares, with their dimensions. Empty on a model that declares
+    // none, which is every model this build compiles in except the ones whose tests need a
+    // ceiling; a statistic absent from the list is undimensioned as far as `op_stat_dim_size_get`
+    // is concerned. It is a DECLARATION list, like `attributes` above and unlike `state_vars`:
+    // nothing here is generated into code.
+    std::vector<StatDef> statistics;
     // Declarations, one per entry, in the form a C++ declaration takes ("int server_busy").
     // They were documentation when nothing could be generated from them; they are now what the
     // generator emits as the members that live for one process (`state_vars`) and the ones that

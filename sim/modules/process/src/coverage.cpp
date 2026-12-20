@@ -196,8 +196,8 @@ const std::vector<KpCoverageRow> kRows = {
     {"stat", "op_stat_valid", A, true, 288, "true for any handle that parses; \"requested\" is not a concept here (U1/K5)"},
     {"stat", "op_stat_local_read", I, true, 32, "OPC_DBL_INVALID before the first delivery"},
     {"stat", "op_stat_obj_reg", I, true, 109, "statistic owned by a topology object, not by the module"},
-    {"stat", "op_stat_dim_size_get", U, true, 111, ""},
-    {"stat", "op_stat_obj_dim_size_get", U, true, 3, ""},
+    {"stat", "op_stat_dim_size_get", A, true, 111, "declared dimension of a statistic; returns the number instead of writing through an int* (U5)"},
+    {"stat", "op_stat_obj_dim_size_get", A, true, 3, "the same for one object, local declarations only, as the reference's does (U5)"},
     {"stat", "op_stat_rename", I, true, 82, "sets a display name; the registration name stays the series key"},
     {"stat", "op_stat_read", I, false, 1, "our addition: last value written to our own statistic"},
     // sim
