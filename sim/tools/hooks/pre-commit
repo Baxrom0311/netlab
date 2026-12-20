@@ -1,0 +1,23 @@
+#!/bin/sh
+# Refuse a commit that carries build output.
+#
+# Why this exists: on 2026-12-21 a `git add -A` in a worktree whose build directory was named
+# `bm` staged 1305 files of CMake output -- 40511 lines -- because .gitignore names the
+# `build*` convention and nothing else, and an agent's build directory is named whatever that
+# agent chose. It was caught by reading `git show --stat`, which is not a check that runs by
+# itself. This one does, it runs in every worktree (hooks live in the common git dir), and it
+# can fail -- which is the whole point: a check that cannot fail is not a check.
+#
+# Override, if a path below is ever genuinely wanted:  git commit --no-verify
+bad=$(git diff --cached --name-only --diff-filter=AM | grep -E '(^|/)(CMakeCache\.txt|CMakeFiles/|_deps/|\.ninja_(deps|log)$|build\.ninja$|compile_commands\.json$)')
+if [ -n "$bad" ]; then
+    n=$(printf '%s\n' "$bad" | wc -l)
+    echo "pre-commit: refusing $n staged path(s) of build output." >&2
+    printf '%s\n' "$bad" | head -5 >&2
+    [ "$n" -gt 5 ] && echo "  ... and $((n - 5)) more" >&2
+    echo "" >&2
+    echo "A build directory was staged. Unstage it (git rm -r --cached <dir>) and name build" >&2
+    echo "directories build* so .gitignore covers them. Deliberate? git commit --no-verify" >&2
+    exit 1
+fi
+exit 0
