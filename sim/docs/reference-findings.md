@@ -5074,8 +5074,12 @@ should not spend it again.
 - **Ours:** `sim/modules/process/src/kp.cpp`, `op_pk_total_size_set`
 - **What differs:** The reference installs a total size by adjusting the unstructured bulk and
   leaving every declared field size alone, so a total smaller than the structure already occupies
-  cannot be expressed and the call FAILS -- which is why two of its call sites test the return
-  value. Ours solves for this layer's structural override and clears the bulk, so it fails only
+  cannot be expressed and the call FAILS -- which is why **five of its six cited call sites test
+  the return value** (`ethernet_mac_v2.pr.c:1391`, `ip_rte_support.ex.c:5077` and `:5139`, both
+  calling `error_proc` with "Unable to set size of fragment.", and
+  `tpal_app_support.ex.c:307` and `:459`); only `rsvp_msg_support.ex.c:332` ignores it. The entry
+  said "two of its call sites", **corrected 2026-12-20** after all six were opened and confirmed
+  exact. Ours solves for this layer's structural override and clears the bulk, so it fails only
   when the requested total is below the encapsulated payload.
 - **Observable:** Two consequences. A model that sets the total and then writes a variable-width
   field sees the total move in the reference and stay put here. And a model that asks for a total
@@ -5086,6 +5090,15 @@ should not spend it again.
   packet's strings. Closing K10 means first making those formats declare pseudo fields the way the
   reference's do, which needs a string field that holds a value and is charged nothing -- a third
   state our `FieldDef` cannot yet express.
+- **Not reached 2026-12-20.** The reference side is now fully verified -- all six citations exact,
+  and the return-value count corrected -- so nothing about the reference remains to establish. The
+  entry's own blocker stands unchanged and is the reason: the charged-nothing field is the same
+  concept **K7** needs for its zero-length numbered pseudo-fields, so the two are one change to
+  `FieldDef` and should be taken in one wave. Taking K10 alone would mean either changing
+  `op_pk_total_size_set` to fail where our own `gna_pk_create` and `apps/src/custom.cpp` currently
+  succeed -- breaking the apps module against a `FieldDef` that cannot yet express what would make
+  them right -- or declaring the fix done while the failure half of it is missing. Neither is
+  shippable, so nothing shipped.
 
 ### K5 — op_stat_valid must be false for a statistic the user is not collecting
 
