@@ -6,13 +6,10 @@
 #   ref/             the reference's own sources, byte-for-byte, each with a provenance header
 #                    naming the file it came from.
 #
-# ref/include/ now also holds ten of the reference's own kernel-side headers, atc.h and oma_ot.h
-# among them, copied from the reference VM's sys\include. No translation unit here includes them
-# yet, and one of them cannot be included alongside our own headers as they stand: the reference's
-# vos.h types VosT_Obtype as VosT_Poolmem_Class_Desc* where include/opnet.h types it as void*, and
-# its osys_random.h types PrgT_Random_Gen where include/prg_types.h declares it opaque. Reaching
-# them means retyping those two declarations, not adding an include. Measured figures for both
-# states are in the pull request that added the headers.
+# ref/include/ also holds the reference's own kernel-side headers -- atc.h, oma_ot.h, vos.h and
+# their closure -- copied from the reference VM's sys\include. include/opnet.h now includes vos.h
+# from there in place of nine hand-written lines, so every translation unit in this module reaches
+# it, and vos.h:31 is an #error without a host macro.
 #
 # The root CMakeLists declares LANGUAGES CXX only, because until now nothing in this tree was C.
 # Reference model code is plain C and must be compiled as C: compiling it as C++ would change
@@ -33,6 +30,10 @@ add_library(netlab_refport
   ref/src/sink.pr.c)
 
 target_include_directories(netlab_refport PUBLIC include ref/include)
+# vos.h:31 is `#error ** Missing host type definition **` unless one host macro is set; of the
+# ones it accepts this is the one that matches this machine. Without it 255 of the 555 reference
+# sources stop at the preprocessor.
+target_compile_definitions(netlab_refport PUBLIC HOST_PC_INTEL_LINUX)
 target_link_libraries(netlab_refport PUBLIC netlab_process netlab_packet netlab_rng netlab_core)
 
 # Warnings and sanitizers: reference C is held to exactly what the rest of the product is held
