@@ -34,7 +34,10 @@ namespace netlab::process {
 enum class SarBufType : std::uint8_t { Segment, Reassembly, Resegment };
 
 // Buffer options, a bitmask. PK_BNDRY and SEG_PAD are passed to op_sar_buf_create, FLUSH_TIMED and
-// FLUSH_AUTO to op_sar_buf_options_set, which is how the library uses them.
+// FLUSH_AUTO to op_sar_buf_options_set, which is how the library uses them: SEG_PAD by the two AAL
+// layers (`ams_aal5_conn_v3.pr.c:625`, `ams_aal34_conn_v3.pr.c:1339`), PK_BNDRY by the application
+// managers, whose segments must not span two application messages (`gna_ftp_cli.pr.c` and its
+// siblings), and DEFAULT by TCP's three buffers (`tcp_conn_v3.pr.c:9214-9216`).
 inline constexpr unsigned OPC_SAR_BUF_OPT_DEFAULT = 0u;
 inline constexpr unsigned OPC_SAR_BUF_OPT_PK_BNDRY = 1u << 0;    // a segment never spans two SDUs
 inline constexpr unsigned OPC_SAR_BUF_OPT_SEG_PAD = 1u << 1;     // a short segment is padded out
@@ -43,6 +46,10 @@ inline constexpr unsigned OPC_SAR_BUF_OPT_FLUSH_AUTO = 1u << 3;   // the expiry 
 
 class SarBuffer {
 public:
+    // Field 0 of this format is the segment's own bit count, which nothing reads back: AAL5 writes
+    // the cell's payload type over it (`ams_aal5_conn_v3.pr.c:292`,
+    // `op_pk_fd_set (seg_pkptr, 0, OPC_FIELD_TYPE_INTEGER, payload_type, 0)`), so field 0 of a
+    // segment belongs to the model and reassembly reads only `sar pieces`.
     static constexpr std::string_view kSegmentFormat = "netlab_sar_segment";
     // Numbered field carrying the SDU of the i-th piece of a segment. Outside any format, so it is
     // charged nothing and rides a copy (finding K7).
