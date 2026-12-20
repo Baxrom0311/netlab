@@ -104,6 +104,11 @@ struct Object {
     std::string name;
     ObjId parent = kInvalidObjId;
     std::vector<ObjId> children;
+    // op_ima_obj_state_set / op_ima_obj_state_get: one opaque pointer a model may hang off any
+    // topology object, which is how the reference's pipeline stages keep per-channel state
+    // (`utilities/oms/oms_bgutil.ex.c:775`) and how a receiver's state is found from its objid
+    // (`wimax/wimax_phy_support.ex.c:562`). Not owned here: the model that sets it frees it.
+    void* state = nullptr;
 };
 
 struct RunError {
@@ -259,6 +264,9 @@ public:
     KpResult<Evhandle> schedule_call(SimTime at, int code, std::function<void(void*)> fn, void* arg);
     KpStatus force_remote(int code, ObjId module);
     bool ev_pending(const Evhandle& h) const;
+    // The envelope of a still-pending event of this module's own counter, or nullptr. What
+    // op_ev_state / op_ev_src_id / op_ev_ici read.
+    const Envelope* ev_envelope(const Evhandle& h) const;
     KpStatus ev_cancel(const Evhandle& h);
     void mark_delivered(std::uint64_t id) { pending_.erase(id); }
     // op_intrpt_clear_self: cancels every pending self interrupt of `p` (all of them for an
@@ -266,6 +274,15 @@ public:
     std::size_t clear_self_intrpts(ProHandle p);
     int max_in_stream() const;   // highest connected input stream index, -1 if none
     int max_out_stream() const;
+
+    // Interrupt routing (op_intrpt_port_register / op_intrpt_type_register): which process an
+    // interrupt that names no target is delivered to. A port registration beats a type one, and
+    // both lose to an interrupt that names its own target (a self or process interrupt). A route
+    // to a process that no longer exists falls back to the root.
+    KpStatus port_register(PortType t, int index, ProHandle p);
+    KpStatus port_deregister(PortType t, int index);
+    KpStatus type_register(IntrptType t, ProHandle p);
+    ProHandle route_for(const Interrupt& in) const;  // invalid when nothing is registered
 
     // interrupt enabling (op_intrpt_disable/enable): index -1 = every index of that type
     void set_intrpt_enabled(IntrptType t, int index, bool on);
@@ -383,6 +400,10 @@ private:
     std::vector<StatDef> stat_decls_;
     oms::DimStatTable dim_stats_;
     std::set<std::pair<int, int>> disabled_intrpts_;
+    // Ordered, never hashed: the routing tables are walked by route_for on every interrupt that
+    // names no target, and iteration order must be a property of the data (CONTRACT.md).
+    std::map<std::pair<int, int>, ProHandle> port_routes_;
+    std::map<IntrptType, ProHandle> type_routes_;
 
     // execution state
     kernel::Context* kctx_ = nullptr;
@@ -395,6 +416,10 @@ private:
         kernel::EventHandle handle{};
         IntrptType type = IntrptType::Invalid;
         ProHandle target{};
+        // The envelope the kernel is carrying, shared with the message rather than copied, so that
+        // op_ev_state / op_ev_src_id / op_ev_ici can answer for an event that has not fired yet.
+        // Erased with the entry when the event is delivered or cancelled, so nothing outlives it.
+        std::shared_ptr<const Envelope> env;
     };
     std::map<std::uint64_t, Pending> pending_;  // Evhandle ids still pending (ordered: scan order)
     std::uint64_t ev_ids_ = 0;
@@ -508,6 +533,25 @@ public:
     KpStatus diagnose(ObjId module_id);
     void diagnose_all();  // module creation order, then slot order
 
+    // op_pk_format_print_proc_set / op_ici_format_print_proc_set: how one field of a format is
+    // rendered when a packet or an ICI of it is printed. The reference registers a C print
+    // procedure per (format, field) -- `rip/udp_dgram_sup.ex.c:45` registers one for the
+    // `udp_dgram_v2` format's `fields` pointer -- so that a field holding a pointer prints as the
+    // structure behind it instead of as a number. Registration is network-wide, as the
+    // reference's is, and replacing one replaces it for every module.
+    using FieldPrintProc = std::function<std::string(const packet::Value&)>;
+    void set_field_print_proc(std::string format, std::string field, FieldPrintProc proc);
+    // A copy of the registered procedure, or an empty std::function. Copied out rather than
+    // called under the lock: a print procedure may itself log.
+    FieldPrintProc field_print_proc(std::string_view format, std::string_view field) const;
+
+    // op_prg_odb_command_register: the debugger commands models have offered, by command name.
+    // The reference's interactive debugger calls them; nothing in a run does.
+    using OdbCommand = std::function<int(std::string_view, void*)>;
+    void register_odb_command(std::string label, std::string command, std::string help, OdbCommand proc, void* state);
+    KpResult<int> run_odb_command(std::string_view command, std::string_view arg);
+    std::vector<std::string> odb_commands() const;  // registered command names, sorted
+
     // errors / messages
     std::vector<RunError> errors() const;  // sorted by (time, module, order)
     // op_sim_end: the simulation ends at the simulation time of the earliest call (ties by module
@@ -543,6 +587,9 @@ public:
     bool valid(ObjId id) const { return id < objects_.size(); }
     std::size_t object_count() const { return objects_.size(); }
     std::string hname(ObjId id) const;
+    // The opaque per-object state pointer (op_ima_obj_state_get / _set). Non-owning.
+    void* object_state(ObjId id) const;
+    KpStatus set_object_state(ObjId id, void* state);
     std::optional<ObjId> find_child(ObjId parent, ObjType type, std::string_view name) const;
     std::vector<ObjId> objects_of(ObjType type) const;  // creation order
     ProcessorModule* module(ObjId id);
@@ -630,7 +677,14 @@ private:
         std::string handle;
         int limit = 0;
     };
-    mutable std::mutex mu_;  // guards errors_, log_, end_message_ (written from any partition)
+    mutable std::mutex mu_;  // guards errors_, log_, end_message_, print_procs_ (any partition)
+    std::map<std::pair<std::string, std::string>, FieldPrintProc, std::less<>> print_procs_;
+    struct OdbEntry {
+        std::string label, help;
+        OdbCommand proc;
+        void* state = nullptr;
+    };
+    std::map<std::string, OdbEntry, std::less<>> odb_cmds_;  // guarded by mu_; ordered, never hashed
     std::vector<RunError> errors_;
     std::vector<LogEntry> log_;
     mutable std::size_t logs_capped_ = 0;

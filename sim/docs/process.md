@@ -544,10 +544,15 @@ than the lookahead being refused deterministically while the event still fires.
 
 ## 13. Known limits
 
-* 73 declared KPs return `KpError::Unimplemented` (`op_sar_*`, `op_anim_*`, `op_apptrack_*`,
-  radio/route/table/traffic-demand families, colours, mutexes, position and state attributes,
-  memory objects); see `process-kp-coverage.md`. Dimensioned statistics left this list on
-  2026-12-20 (section 7.1).
+* 22 declared KPs return `KpError::Unimplemented`: `op_anim_*`, `op_apptrack_*`, `op_radio_*`,
+  `op_tbl_*`, `op_td_*`, `op_rte_topo_print`, the three `op_dist_qwait_*`, `op_pk_nfd_size_set`,
+  `op_pk_bcast_unique`, `op_ici_id`, `op_prg_gdf_read` and four `op_ima_obj_*`. Each row of
+  `process-kp-coverage.md` carries its own reason; most want a subsystem this module may not
+  depend on (netmodel's radios and tables, a packet's transmission data attributes, the ACE
+  application tracker) or a slot in `packet::Record` / `packet::Ici` that only the packet module
+  can add. Dimensioned statistics left this list on 2026-12-20 (section 7.1), and `op_sar_*`,
+  `op_prg_*`, interrupt routing, the event record, encapsulation flags, format print procedures,
+  subqueue reordering and the object state / state-variable lookups on 2026-12-21.
 * `op_dist_load` has no `chi_square`, `extreme`, `laplace`, `logistic`, `power function`,
   `rayleigh` or `scripted` (missing in the `rng` module).
 * A cross-partition `Evhandle` is cancellable (`op_ev_cancel` hands the kernel an anti-message),

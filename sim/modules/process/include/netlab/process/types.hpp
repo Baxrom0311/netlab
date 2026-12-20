@@ -82,6 +82,11 @@ enum class IntrptType : std::uint8_t {
 };
 std::string_view to_string(IntrptType t);
 
+// The kind of port an interrupt arrives on (op_intrpt_port_register). Only OPC_PORT_TYPE_STRM is
+// evidenced in the studied installation (31 call sites, every one of them a stream index), so
+// nothing else of the reference's OPC_PORT_TYPE_* list is named here.
+enum class PortType : std::uint8_t { Stream = 0 };
+
 // How a process was entered: a scheduled interrupt (indirect) or op_pro_invoke (direct).
 enum class InvokeMode : std::uint8_t { Indirect = 0, Direct = 1, Error = 2 };
 

@@ -421,6 +421,56 @@ void Network::diagnose_all() {
     for (auto& m : mods_) (void)m->diagnose();
 }
 
+void Network::set_field_print_proc(std::string format, std::string field, FieldPrintProc proc) {
+    std::lock_guard lk(mu_);
+    if (proc)
+        print_procs_[{std::move(format), std::move(field)}] = std::move(proc);
+    else
+        print_procs_.erase({std::move(format), std::move(field)});
+}
+
+Network::FieldPrintProc Network::field_print_proc(std::string_view format, std::string_view field) const {
+    std::lock_guard lk(mu_);
+    auto it = print_procs_.find(std::pair{std::string(format), std::string(field)});
+    return it == print_procs_.end() ? FieldPrintProc{} : it->second;
+}
+
+void Network::register_odb_command(std::string label, std::string command, std::string help, OdbCommand proc,
+                                   void* state) {
+    std::lock_guard lk(mu_);
+    odb_cmds_[std::move(command)] = OdbEntry{std::move(label), std::move(help), std::move(proc), state};
+}
+
+KpResult<int> Network::run_odb_command(std::string_view command, std::string_view arg) {
+    OdbCommand proc;
+    void* state = nullptr;
+    {
+        std::lock_guard lk(mu_);
+        auto it = odb_cmds_.find(command);
+        if (it == odb_cmds_.end()) return kp_fail(KpError::NotFound);
+        proc = it->second.proc;
+        state = it->second.state;
+    }
+    if (!proc) return kp_fail(KpError::InvalidArgument);
+    return proc(arg, state);
+}
+
+std::vector<std::string> Network::odb_commands() const {
+    std::lock_guard lk(mu_);
+    std::vector<std::string> out;
+    out.reserve(odb_cmds_.size());
+    for (const auto& [name, e] : odb_cmds_) out.push_back(name);
+    return out;
+}
+
+void* Network::object_state(ObjId id) const { return valid(id) ? objects_[id].state : nullptr; }
+
+KpStatus Network::set_object_state(ObjId id, void* state) {
+    if (!valid(id)) return kp_fail(KpError::InvalidObject);
+    objects_[id].state = state;
+    return {};
+}
+
 // ---- errors / messages ------------------------------------------------------------------------
 
 std::vector<RunError> Network::errors() const {
