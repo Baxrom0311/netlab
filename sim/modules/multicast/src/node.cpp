@@ -276,7 +276,6 @@ SharedRpConfig shared_rp_config() {
     // file-static lists in process-initialisation order instead, which is not reproducible
     // across partitions (deviation 26.7).
     for (const auto& [module, setup] : setups()) {
-        (void)module;
         const auto iface_addr = [&setup](std::string_view name) -> std::optional<netaddr::Ipv4Address> {
             for (const ip::Iface& f : setup.ifaces.all()) {
                 if (f.name == name && f.has_address) return f.primary.addr;
@@ -288,6 +287,28 @@ SharedRpConfig shared_rp_config() {
         cfg.auto_rp.insert(cfg.auto_rp.end(), a.entries.begin(), a.entries.end());
         const RpReadResult b = read_candidate_rp(setup.pim.bootstrap.candidates, true, iface_addr);
         cfg.bootstrap.insert(cfg.bootstrap.end(), b.entries.begin(), b.entries.end());
+        // G7's residual, closed 2026-12-20. These two results' `errors` were DISCARDED here, so a
+        // refused auto-RP or bootstrap candidate row -- the reference's codes 3 to 6 and ACL codes
+        // 2 and 3, logged from `ip/ip_pim_sm.pr.c:5176`, `:5248` and `:5252` -- was logged by
+        // nothing on our side, and the two invalid-RP entries held the static rows only. What was
+        // missing was somewhere to put them: this pass runs ONCE for the whole network and is
+        // cached, so writing them to a per-node log would have duplicated them on every node that
+        // read the cache or attributed them to whichever node happened to read it first. With the
+        // log image-wide (finding G3) they go straight to it, keyed on the module whose
+        // configuration they came from, which is what `setups()` is ordered by. `at` is left at
+        // zero rather than `op_sim_time()`: the rows are a property of the configuration, this
+        // pass can run at any node's start time, and the entry they go into is a list whose order
+        // must not depend on which node asked for the cache first.
+        for (const RpConfigErrorRow& e : a.errors)
+            mcast_log().accumulate_list_row(
+                module, LogKind::PimConfigError, SimTime{},
+                std::string(is_acl_reason(e.reason) ? log_text::kInvalidRpAcls : log_text::kInvalidRpAddresses),
+                invalid_rp_log_row(setup.node_name, e));
+        for (const RpConfigErrorRow& e : b.errors)
+            mcast_log().accumulate_list_row(
+                module, LogKind::PimConfigError, SimTime{},
+                std::string(is_acl_reason(e.reason) ? log_text::kInvalidRpAcls : log_text::kInvalidRpAddresses),
+                invalid_rp_log_row(setup.node_name, e));
 
         // The candidate-BSR configuration: a priority of 0 together with an unconfigured local
         // interface means "not a BSR candidate" (spec 17.3).

@@ -588,12 +588,12 @@ void PimSm::log_invalid_rp_conf(const RpConfigErrorRow& e) {
     //  * a row names the node, the numeric attribute code and the value that was refused, in the
     //    reference's `%-35s  %-9d<tab>%s` columns, with the value shortened to 15 in the address
     //    entry and to 10 in the ACL one (`:5362`, `:5372`).
-    const bool acl = is_acl_reason(e.reason);
+    // The row itself is `invalid_rp_log_row` (rp.cpp), shared with `shared_rp_config`'s pass over
+    // the auto-RP and bootstrap candidates -- see the note there.
     node_->log.accumulate_list_row(
         LogKind::PimConfigError, now_time(),
-        std::string(acl ? log_text::kInvalidRpAcls : log_text::kInvalidRpAddresses),
-        column(shorten(node_->setup.node_name, 35), 35) + "  " + column(std::to_string(e.code), 9) + "\t" +
-            shorten(e.value, acl ? 10 : 15));
+        std::string(is_acl_reason(e.reason) ? log_text::kInvalidRpAcls : log_text::kInvalidRpAddresses),
+        invalid_rp_log_row(node_->setup.node_name, e));
 }
 
 void PimSm::discard(packet::Packet& pk, DiscardReason reason) {

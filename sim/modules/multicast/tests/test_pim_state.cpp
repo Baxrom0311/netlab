@@ -646,3 +646,43 @@ TEST_CASE("a list-shaped warning prints newest first across nodes by merge order
     CHECK(build(false) == build(true));
     CHECK(build(false) == std::string(log_text::kInvalidRpAddresses) + "\nrow from 9\nrow from 4");
 }
+
+TEST_CASE("a refused auto-RP or bootstrap candidate row reaches the invalid-RP entries") {
+    // G7's residual, which finding G3 unblocked. `shared_rp_config` discarded the errors
+    // `read_candidate_rp` returns, so a refused auto-RP or bootstrap candidate row -- the
+    // reference's address codes 3 to 6 and ACL codes 2 and 3, logged from `ip/ip_pim_sm.pr.c:5176`,
+    // `:5248`, `:5252` -- was logged by nothing here and the two invalid-RP entries held the
+    // static rows only. What was missing was somewhere to put them: that pass runs once for the
+    // whole network and is cached, so a per-node log would have duplicated them or attributed
+    // them to whichever node read the cache first.
+    McastSetup r = router_setup({{"10.0.0.1", 24}});
+    r.pim_sim_efficiency = false;
+    CandidateRpRow auto_bad;
+    auto_bad.status = true;
+    auto_bad.address_or_interface = "IF9";  // no such interface on this router
+    r.pim.auto_rp.candidates = {auto_bad};
+    r.pim.auto_rp.map_agent_status = true;
+    CandidateRpRow boot_bad;
+    boot_bad.status = true;
+    boot_bad.address_or_interface = "10.0.9.9";
+    boot_bad.filter.acl = "bsr-acl";  // a group filter ACL, which the model does not support
+    r.pim.bootstrap.candidates = {boot_bad};
+    r.pim.bootstrap.bsr_priority = 1;
+    Net net;
+    net.add_node("R", r);
+    net.run(10.0);
+    const McastLogRef log = net.data("R")->log;
+    // Two configuration-error entries: one address list and one ACL list, as finding G7 settled.
+    CHECK(log.count(LogKind::PimConfigError) == 2);
+    const std::vector<LogEntry> entries = log.entries();
+    REQUIRE(entries.size() >= 2);
+    const std::string all = entries[0].text + "\n" + entries[1].text;
+    // The auto-RP address row carries the reference's address-list code 3 and the refused value.
+    CHECK(all.find("R" + std::string(34, ' ') + "  3" + std::string(8, ' ') + "\tIF9") != std::string::npos);
+    // The bootstrap ACL row carries the ACL list's own code 3 and the ACL name.
+    CHECK(all.find("R" + std::string(34, ' ') + "  3" + std::string(8, ' ') + "\tbsr-acl") != std::string::npos);
+    CHECK(all.find(std::string(log_text::kInvalidRpAddresses)) != std::string::npos);
+    CHECK(all.find(std::string(log_text::kInvalidRpAcls)) != std::string::npos);
+    // Logged ONCE, however many nodes read the cached pass.
+    CHECK(log.count_text("IF9") == 1);
+}

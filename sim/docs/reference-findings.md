@@ -3229,12 +3229,26 @@ should not spend it again.
   G4's, and the fix is a third `McastLog` shape, `accumulate_list_row`, rather than a reuse of
   G4's. Its printed order is the reference's exactly -- newest row first, the 250 newest kept --
   because a list has no hash order to be defeated by, so 26.4p does not extend to it.
-- **Still open, carried by this entry:** `shared_rp_config`
-  (`sim/modules/multicast/src/node.cpp:169-172`) discards the errors `read_candidate_rp` returns,
-  so a refused auto-RP or bootstrap candidate row -- reference codes 3 to 6 and ACL codes 2 and 3,
-  logged at `ip_pim_sm.pr.c:5176`, `:5248`, `:5252` -- is logged by nothing here. The rows now
-  carry the right code and value for those cases, so what is missing is only the per-node pass
-  that **G3** would bring; until then the two entries hold the static rows only.
+- **The part left open on 2026-12-20 is now closed, same day, in its own commit.**
+  `shared_rp_config` (`sim/modules/multicast/src/node.cpp`) discarded the errors
+  `read_candidate_rp` returns, so a refused auto-RP or bootstrap candidate row -- reference codes
+  3 to 6 and ACL codes 2 and 3, logged at `ip_pim_sm.pr.c:5176`, `:5248`, `:5252` -- was logged by
+  nothing here, and the two entries held the static rows only. What this entry recorded as the
+  blocker -- "the per-node pass that G3 would bring" -- turned out to be the wrong description of
+  it. That pass already exists: `shared_rp_config` walks every configured node's setup in (module
+  objid, row index) order. What was missing was somewhere to put the rows. The pass runs ONCE for
+  the whole network and caches its result, so a per-node log would either have duplicated the rows
+  on every node that read the cache or attributed them all to whichever node read it first. The
+  image-wide log G3 brought is what made them placeable, keyed on the module whose configuration
+  they came from. Their `Origin` time is left at zero rather than `op_sim_time()`, because the
+  rows are a property of the configuration and the pass can run at any node's start time.
+  The row layout is now one shared function, `invalid_rp_log_row` in
+  `sim/modules/multicast/src/rp.cpp`, called by both writers: two spellings of
+  `%-35s  %-9d<tab>%s` would have split one entry's table down the middle. Measured by reverting
+  only the two loops that log them: `count(PimConfigError)` 0 against 2 and `entries().size()` 0
+  against 2 for a router with one unresolvable auto-RP interface name and one bootstrap candidate
+  naming a group-filter ACL. Test "a refused auto-RP or bootstrap candidate row reaches the
+  invalid-RP entries" in `sim/modules/multicast/tests/test_pim_state.cpp`.
 
 ### G5 — static Membership Groups when no Interface Information row matches the IGMP interface name
 
