@@ -302,9 +302,18 @@ yet (see `sim/HANDOFF.md`); they are listed as open items below.
     validity check that could never be true. The RSVP process now registers it where it stamps
     `estab_start_time` — on the node that begins the setup, which is the node that will later time
     it. That placement is the reference's: spec-mpls.md 19.1 records that `[rsvp.c]` is the only
-    file that registers this name, so a CR-LDP-only run produces no sample, and the write site in
-    the LSP process stays correctly unreachable unless RSVP registered the handle for that LSP on
-    that node. Verified by `netlab_mpls_tests`: a three-hop RSVP-TE LSP yields exactly one sample
+    file that registers this name — confirmed by grep over the whole extraction, `rsvp.pr.c:4603` —
+    so a CR-LDP-only run produces no sample *under this name*. **What such a run does produce was
+    corrected on 2026-12-20, finding M29:** the CR-LDP ingress LSP manager writes its setup figure
+    as well, but into a handle `mpls_lsp_mgr_path_info_write` registers under
+    `"LSP.Traffic In (bits/sec)"` while still calling the variable `setup_time_lsh`
+    (`mpls_lsp_mgr.pr.c:1240-1243`), so a CR-LDP LSP's traffic series carries one leading sample
+    whose value is a duration in seconds. The write site in the LSP process is therefore NOT
+    unreachable: it aims at the traffic handle, which a dynamic NHLFE's creation has already
+    registered, and it fires at every CR-LDP head end. Measured in `netlab_mpls_tests` on this
+    machine, Debug build (unoptimised, ASan + UBSan): a three-hop CR-LDP LSP starting at 20 s over
+    four 1 ms links establishes at 20.004 s and the series carries exactly that 0.004 at that
+    instant. Verified by `netlab_mpls_tests`: a three-hop RSVP-TE LSP yields exactly one sample
     at the head end, between 0 and the run length, with the LSP active; the transit hop has no
     registration against the LSP at all. Checked by removing the call again — the test failed at
     the registration.

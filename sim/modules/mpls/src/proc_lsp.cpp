@@ -169,15 +169,31 @@ void MplsLspMgr::estab_enter() {
                 LspRuntime& rt = s->nd->lsp_rt(p->objid);
                 rt.lsp_active = true;
                 LspStatHandles* h = s->nd->lsp_stats.find(p->objid);
+                // The setup-time sample goes into `LSP.Traffic In (bits/sec)`, not into
+                // `LSP.Setup Time (seconds)` (finding M29). `mpls_lsp_mgr_path_info_write`
+                // (mpls/mpls_lsp_mgr.pr.c:1239-1243) registers its handle -- the variable is still
+                // called `setup_time_lsh` -- under the TRAFFIC statistic's name and writes
+                // `op_sim_time () - lsp_setup_start_time` into it, so the series of a CR-LDP LSP
+                // carries one sample whose value is a duration in seconds. `LSP.Setup Time` is
+                // registered in the whole installation only by RSVP (rsvp.pr.c:4603), which is why
+                // `op_stat_valid(h->setup_time)` was false here and a CR-LDP-only run wrote no
+                // sample at all. The write is a SINGLE `op_stat_write`, not the value-then-zero
+                // pair `stat_write_rate` uses for a real rate sample: the reference writes it once.
+                //
                 // `rt.establishing` is PROTOCOL state, not statistic state, so it is cleared
-                // whether or not the setup time is collected. It used to be cleared inside the
-                // guard, which meant a node not collecting `MPLS.LSP Setup Time` left the LSP
+                // whether or not the sample is collected. It used to be cleared inside the
+                // guard, which meant a node not collecting the series left the LSP
                 // `establishing` for ever and measured every later establishment from the first
                 // attempt's start time. Unreachable while `op_stat_valid` was unconditionally
                 // true; a prerequisite of findings U1/K5, and `proc_mpls_mgr.cpp:254` already had
-                // this shape for `rt.failed`.
-                if (h != nullptr && op_stat_valid(h->setup_time) && rt.establishing)
-                    (void)op_stat_write(h->setup_time, (module().now() - rt.estab_start_time).seconds());
+                // this shape for `rt.failed`. The reference guards the write on nothing but
+                // `lsp_node_type == MplsC_LDP_Ingress_LER`; ours keeps `establishing` as well,
+                // and `init_enter` sets it on every ingress manager, so the two agree in practice.
+                if (h != nullptr && !info_.from_core_lsr && op_stat_valid(h->traffic_in_bits) &&
+                    rt.establishing) {
+                    (void)op_stat_write(h->traffic_in_bits,
+                                        (module().now() - rt.estab_start_time).seconds());
+                }
                 rt.establishing = false;
             }
         }

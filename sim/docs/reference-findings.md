@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 53
+    open findings: 52
 
 ## Settled by a reading, and NOT a finding
 
@@ -4523,7 +4523,21 @@ should not spend it again.
 ### M29 — CR-LDP's setup-time sample goes into LSP.Traffic In in the reference; ours writes nothing
 
 - **Module:** mpls
-- **Status:** open, unverified
+- **Status:** closed 2026-12-20, VERIFIED. Both citations check out exactly as filed:
+  `mpls_lsp_mgr.pr.c:1240` registers `setup_time_lsh` under `"LSP.Traffic In (bits/sec)"` and
+  `:1243` writes `op_sim_time () - lsp_setup_start_time` into it, inside
+  `if (lsp_node_type == MplsC_LDP_Ingress_LER)`, and `grep` over the whole extraction finds
+  `"LSP.Setup Time (seconds)"` at exactly one site, `rsvp.pr.c:4603`. `estab_enter` now writes the
+  sample into `traffic_in_bits` at a CR-LDP ingress -- one `op_stat_write`, not `stat_write_rate`'s
+  value-then-zero pair, because the reference writes it once. The regression test is `[stats][m29]`
+  in `tests/test_processes.cpp`: a three-hop CR-LDP LSP starting at 20 s over four 1 ms links is
+  established at 20.004 s, and the series carries exactly that one sample of 0.004 at that instant;
+  without the fix it reads `0 == 1`. **Two existing tests counted samples on that series and are
+  corrected**, both in `tests/test_processes.cpp` -- the `[stats][m3]` utilization pair, which now
+  sees 5 samples where it asserted 4 and 3 where it asserted 2, because M2's rate writes are the
+  value-then-zero pair and this single setup write precedes them.
+  `sim/docs/mpls.md`'s claim that "the write site in the LSP process stays correctly unreachable"
+  was true of the old target and is corrected with it.
 - **Reference:** `mpls_lsp_mgr.pr.c:1239-1243`; `LSP.Setup Time` is registered only at `rsvp.pr.c:4603`
 - **Ours:** `sim/modules/mpls/src/proc_lsp.cpp:166-177`; `sim/docs/mpls.md:277-284`
 - **What differs:** The reference DOES write a setup-time sample on every CR-LDP ingress, but into

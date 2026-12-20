@@ -650,9 +650,16 @@ TEST_CASE("a dynamic LSP with a bandwidth constraint writes LSP.Utilization at i
     // utilization series above is still one sample per packet, because M3's write goes through
     // `op_stat_write` directly -- whether it should also carry the trailing zero is a question
     // neither finding settled, and this asymmetry is deliberate rather than overlooked.
+    //
+    // FIVE, not four, since finding M29: the first sample of the series is the CR-LDP ingress's
+    // SETUP TIME, which the reference writes into this handle rather than into `LSP.Setup Time`
+    // (mpls/mpls_lsp_mgr.pr.c:1239-1243). It arrives at establishment, a single write with no
+    // trailing zero, well before either datagram.
     const auto* in_bits = sc.net().object_stat(a_reg, lsp_id, stat::lsp_traffic_in_bits);
     REQUIRE(in_bits != nullptr);
-    CHECK(in_bits->size() == 4);
+    REQUIRE(in_bits->size() == 5);
+    CHECK((*in_bits)[0].time == sec(20.004));
+    CHECK((*in_bits)[0].value == Catch::Approx(0.004));
 
     // B, a transit hop, saw no unlabelled packet, so it writes no utilization sample even though
     // its own dynamic NHLFE carries the same bandwidth and has the handle registered.
@@ -713,7 +720,73 @@ TEST_CASE("a dynamic LSP with no bandwidth constraint writes no LSP.Utilization"
 
     const auto* in_bits = sc.net().object_stat(sc.router("A").ldp, lsp_id, stat::lsp_traffic_in_bits);
     REQUIRE(in_bits != nullptr);
-    CHECK(in_bits->size() == 2);  // one packet, carried: M2's value-then-zero rate pair
+    // Three samples: the CR-LDP ingress's setup time at establishment (finding M29, one write) and
+    // then M2's value-then-zero rate pair for the one carried packet.
+    CHECK(in_bits->size() == 3);
     const auto* util = sc.net().object_stat(sc.router("A").ldp, lsp_id, stat::lsp_utilization);
     CHECK((util == nullptr || util->empty()));
+}
+
+// Finding M29. `mpls_lsp_mgr_path_info_write` (mpls/mpls_lsp_mgr.pr.c:1239-1243) registers a
+// handle it calls `setup_time_lsh` -- but it registers it under "LSP.Traffic In (bits/sec)", not
+// under "LSP.Setup Time (seconds)" -- and writes `op_sim_time () - lsp_setup_start_time` into it.
+// `LSP.Setup Time` is registered in the whole installation only by RSVP (rsvp.pr.c:4603), so a
+// CR-LDP ingress's setup figure lands in the traffic series as one sample whose value is a
+// duration in seconds. Ours wrote it to `LSP.Setup Time`, which on this path has no handle, so
+// the sample was dropped and `mpls.md`'s "a CR-LDP-only run produces no sample" was true of this
+// port and false of the reference.
+TEST_CASE("a CR-LDP ingress writes its setup time into LSP.Traffic In", "[stats][m29]") {
+    Scenario sc;
+    sc.add_router("A");
+    sc.add_router("B");
+    sc.add_router("C");
+    sc.connect("A", 0, "B", 0);
+    sc.connect("B", 1, "C", 0);
+
+    PathObject lsp;
+    lsp.lsp_name = "L1";
+    lsp.attrs.lsp_name = "L1";
+    lsp.attrs.lsp_type = MplsC_Lsp_Type_Dyn_Elsp;
+    lsp.attrs.start_time = 20.0;
+    lsp.attrs.end_time = -1.0;
+    lsp.attrs.weight = 1.0;
+    lsp.attrs.dest_address = Scenario::addr_of("C", 0);
+    lsp.hops.resize(3);
+    lsp.hops[0].node_name = "A";
+    lsp.hops[0].hop_ip_address = Scenario::addr_of("A", 0);
+    lsp.hops[1].node_name = "B";
+    lsp.hops[1].hop_ip_address = Scenario::addr_of("B", 0);
+    lsp.hops[2].node_name = "C";
+    lsp.hops[2].hop_ip_address = Scenario::addr_of("C", 0);
+    lsp.binding.bound_ifaces = {0};
+    lsp.binding.bound_fecs = {fec_info_create(-1, -1, std::nullopt, std::nullopt, -1, -1, -1)};
+    const process::ObjId lsp_id = sc.add_lsp(lsp);
+
+    sc.configure([](Router& r) {
+        r.setup.ldp_discovery_start_time = 1.0;
+        r.setup.ldp_discovery_end_time = 100.0;
+        r.setup.discovery.link_hello_interval = 5.0;
+        r.setup.discovery.link_hello_hold_time = 1000.0;
+        r.setup.lsp_signaling_protocol = MPLSC_LSP_SIGNALING_PROTOCOL_CR_LDP;
+    });
+    sc.publish();
+    REQUIRE(sc.run(sec(120)).has_value());
+
+    // No traffic at all in this scenario, so every sample in the series is a setup figure.
+    // The head end stamps `estab_start_time` at 20 s, the Label Request crosses A->B->C and the
+    // Mapping comes back C->B->A over four 1 ms links, so the LSP is established at 20.004 s and
+    // the single sample is that 0.004 s, written at that instant.
+    const auto* in_bits = sc.net().object_stat(sc.router("A").ldp, lsp_id, stat::lsp_traffic_in_bits);
+    REQUIRE(in_bits != nullptr);
+    REQUIRE(in_bits->size() == 1);
+    CHECK((*in_bits)[0].value == Catch::Approx(0.004));
+    CHECK((*in_bits)[0].time == sec(20.004));
+
+    // And nothing at all in `LSP.Setup Time`, which CR-LDP never registers.
+    const auto* setup = sc.net().object_stat(sc.router("A").ldp, lsp_id, stat::lsp_setup_time);
+    CHECK((setup == nullptr || setup->empty()));
+
+    // A transit hop writes no setup sample: the figure belongs to the node that began the setup.
+    const auto* b_in = sc.net().object_stat(sc.router("B").ldp, lsp_id, stat::lsp_traffic_in_bits);
+    CHECK((b_in == nullptr || b_in->empty()));
 }
