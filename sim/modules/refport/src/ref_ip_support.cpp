@@ -92,48 +92,23 @@ std::string_view sv(const char* s) { return s == nullptr ? std::string_view{} : 
 extern "C" {
 
 // ---- ip_addr_v4.h -------------------------------------------------------------------------
-// INETC_ADDRESS_INVALID. The reference's own spelling of "no address": family Invalid over the
-// 254.254.254.254 that ip_addr_v4.h:41 declares as IPC_ADDR_INVALID.
-::InetT_Address InetI_Invalid_Addr = {InetC_Addr_Family_Invalid, {IPC_ADDR_INVALID}};
-
-::InetT_Address inet_address_from_ipv4_address_create(::IpT_Address ipv4_address) {
-    ::InetT_Address a;
-    a.addr_family = InetC_Addr_Family_v4;
-    a.address.ipv4_addr = ipv4_address;
-    return a;
+// Nothing here. The whole of this header's implementation is the reference's own
+// ref/src/ip_addr_v4.ex.c: 115 procedures and the globals InetI_Invalid_Addr,
+// InetI_Broadcast_v4_Addr, InetI_Default_v4_Addr, InetI_Invalid_v4_Addr, InetI_Addr_Range_Invalid
+// and the five standard IPv6 multicast addresses. The six procedures this file used to write for
+// itself -- inet_address_from_ipv4_address_create, inet_address_mem_alloc,
+// inet_address_ptr_is_multicast, inet_address_ptr_print, inet_ipv6_address_ptr_copy and
+// inet_address_ici_field_print, two of them `unimplemented` aborts -- are the reference's now.
+//
+// The package has an initialiser, ip_address_pkg_init, which fills those globals and defines the
+// four pool-memory handles and the one categorised handle it allocates from. The reference calls
+// it from ip_dispatch.pr.c, which this product does not port, so it is called here on first use of
+// anything in this file that reads one of those globals. Once per process is what the reference
+// gets too: the handles and the globals are file-scope in ip_addr_v4.ex.c.
+static void ip_addr_pkg_ready(void) {
+    static std::once_flag once;
+    std::call_once(once, [] { ::ip_address_pkg_init(); });
 }
-
-::InetT_Address* inet_address_mem_alloc(void) {
-    auto* a = static_cast<::InetT_Address*>(kp::op_prg_mem_alloc(sizeof(::InetT_Address)));
-    if (a != nullptr) *a = InetI_Invalid_Addr;
-    return a;
-}
-
-::PrgT_Boolean inet_address_ptr_is_multicast(const ::InetT_Address* addr_ptr) {
-    if (addr_ptr == nullptr || addr_ptr->addr_family != InetC_Addr_Family_v4) return OPC_FALSE;
-    // 224.0.0.0/4, RFC 5771.
-    return (addr_ptr->address.ipv4_addr & 0xF0000000U) == 0xE0000000U ? OPC_TRUE : OPC_FALSE;
-}
-
-char* inet_address_ptr_print(char* addr_str, const ::InetT_Address* addr_ptr) {
-    if (addr_str == nullptr) return addr_str;
-    if (addr_ptr == nullptr || addr_ptr->addr_family != InetC_Addr_Family_v4) {
-        std::snprintf(addr_str, INETC_ADDR_STR_LEN, "invalid");
-        return addr_str;
-    }
-    const unsigned a = addr_ptr->address.ipv4_addr;
-    std::snprintf(addr_str, INETC_ADDR_STR_LEN, "%u.%u.%u.%u", (a >> 24) & 0xFFU, (a >> 16) & 0xFFU,
-                  (a >> 8) & 0xFFU, a & 0xFFU);
-    return addr_str;
-}
-
-// IPv6 addresses travel by pointer to a heap Ipv6T_Address and this product models IPv4 only.
-::InetT_Address inet_ipv6_address_ptr_copy(const ::InetT_Address*) {
-    unimplemented("inet_ipv6_address_ptr_copy");
-}
-// A debugger print procedure for an ICI structure attribute. Registered by ip_encap_v4's INIT
-// state and reached only from ODB, which this product has no analogue for.
-void inet_address_ici_field_print(void*, ::PrgT_List*) { unimplemented("inet_address_ici_field_print"); }
 
 // ---- ip_dgram_sup.h -----------------------------------------------------------------------
 // The reference's ip_dgram_v4 charges its `fields` structure 160 bits; ours expands that
@@ -151,6 +126,7 @@ void inet_address_ici_field_print(void*, ::PrgT_List*) { unimplemented("inet_add
 }
 
 ::IpT_Dgram_Fields* ip_dgram_fdstruct_create() {
+    ip_addr_pkg_ready();
     auto* f = static_cast<::IpT_Dgram_Fields*>(kp::op_prg_mem_alloc(sizeof(::IpT_Dgram_Fields)));
     if (f == nullptr) return OPC_NIL;
     std::memset(f, 0, sizeof(*f));
@@ -225,6 +201,7 @@ int ip_higher_layer_proto_id_find(const char* protocol_label_ptr, ::Boolean* ine
 
 // ---- ip_notif_log_support.h -----------------------------------------------------------------
 void ipnl_protwarn_mcast_no_major_port_specified(::Packet*, ::InetT_Address dest_addr) {
+    ip_addr_pkg_ready();
     char addr[INETC_ADDR_STR_LEN];
     (void)inet_address_ptr_print(addr, &dest_addr);
     (void)kp::op_sim_message(std::string("ip_encap: no multicast major port specified for ") + addr);

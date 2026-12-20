@@ -49,8 +49,18 @@ using namespace netlab::process;
 // suppression names the reference procedure and nothing else, so our own allocations in the same
 // binary are still checked; the alternative -- a kernel-side pool that frees at teardown -- is a
 // change to netlab::process::kp::op_prg_mem_alloc and a decision for the owner.
+//
+// The second template is ip_address_pkg_init, and it is a different kind of leak: the package's
+// initialiser allocates the standard IPv6 multicast addresses one prg_mem_alloc at a time
+// (ip_addr_v4.ex.c:300-301 and the fifteen like it) and stores each in a file-scope InetT_Address,
+// for the life of the process. 272 bytes in 17 allocations, once, measured on this machine
+// 2026-12-20. The reference never frees them either, and there is nothing to free them from:
+// ip_addr_v4.ex.c has no teardown procedure at all.
 extern "C" const char* __lsan_default_suppressions();
-extern "C" const char* __lsan_default_suppressions() { return "leak:ip_encap_v4\n"; }
+extern "C" const char* __lsan_default_suppressions() {
+    return "leak:ip_encap_v4\n"
+           "leak:ip_address_pkg_init\n";
+}
 
 namespace {
 
