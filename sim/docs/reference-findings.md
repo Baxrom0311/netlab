@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 54
+    open findings: 53
 
 ## Settled by a reading, and NOT a finding
 
@@ -1057,13 +1057,43 @@ should not spend it again.
 ### A11 — UPC configuration is per connection where the reference's is per node
 
 - **Module:** atm
-- **Status:** open, unverified -- reachable either way
-- **Reference:** `ams_atm_trans_v3.pr.c:225-258`
-- **Ours:** `sim/modules/atm/include/netlab/atm/conntable.hpp:40`
-- **What differs:** The reference has one block per node with four entries, one per service
-  category, overridable per connection.
-- **Observable:** Identical results are reachable, but the per-node default has no counterpart
-  here.
+- **Status:** closed 2026-12-20, VERIFIED for the per-node block; the per-connection override is
+  **refuted** and nothing is shipped
+- **Reference:** `ams_atm_trans_v3.pr.c:225-256` -- `ams_atm_trans_attrs_parse` reads `Policing
+  Parameters` off the node's own ATM-parameters child (`:226`) and then its four class children
+  `CBR traffic`, `VBR traffic`, `ABR traffic`, `UBR traffic` (`:231-234`) plus the node-wide
+  `UPC function` boolean (`:235`); each class block is parsed into one `AtmT_UPC_Config` by
+  `ams_atm_trans_upc_params_parse` (`:262-273`), which reads `UPC Configuration`, `UPC Scheme`,
+  `UPC Action Bucket 1` and `UPC Action Bucket 2`. The entry's `:225-258` was two lines short at
+  the top and three past the end of the block and is corrected. Read by hand on 2026-12-20.
+- **Ours:** `sim/modules/atm/include/netlab/atm/conntable.hpp:40` (`UpcPolicy policy` per entry),
+  `sim/modules/atm/src/gcra.cpp:38-66` (`UpcPolicy::for_category`),
+  `sim/modules/atm/src/builder.cpp:116`, `:144`
+- **What differs:** The reference has one block per node with four entries, selected at policing
+  time by the connection's service class (`:1121-1136`): CBR, ABR and UBR take one block each and
+  **RT-VBR and NRT-VBR share the VBR block** (`:1127-1128`), so there are four blocks for five
+  categories, not "one per service category". Ours carries the policy on the connection-table
+  entry instead.
+- **Refuted: there is no per-connection override.** `upc_ptr` at the one policing site is always
+  one of the four state-variable blocks, and `ams_atm_upc` (`ams_atm_support_v3.ex.c:6590`,
+  `:6608`) reads `upc_scheme` out of the block it is handed and nothing out of the VC. `UPC`
+  occurs in exactly three files of the reference's `atm/` tree -- `ams_atm_trans_v3.pr.c`,
+  `ams_atm_support_v3.ex.c` and `ams_atm_notif_log_support_v2.ex.c` -- and `UPC Scheme`,
+  `UPC Configuration`, `UPC Action Bucket 1/2` and `Policing Parameters` occur, across the whole
+  of `~/opnet_std/std/`, only in `ams_atm_trans_v3.pr.c` and the `.pr.m` it is generated from.
+  There is nowhere a per-connection value could be read from.
+- **Observable:** None, measured. The per-class *defaults* the entry says have no counterpart here
+  do have one: `UpcPolicy::for_category` is exactly that table, and `builder.cpp:116` applies it to
+  every connection given no explicit policy, with RT-VBR and NRT-VBR mapped to the same policy the
+  way `:1127-1128` maps them. What has no counterpart is the node-wide `UPC function` boolean
+  (`:235`, tested at `:1121`), which turns policing off for a whole node and which the reference
+  forces off when compound-cell mode is enabled (`:313-329`). Both halves of that are unreachable
+  here: a scenario reaches the same result by giving its connections `UpcConfig::AllOff`, and this
+  module has no compound-cell mode at all (`sim/docs/atm.md` deviation 6). `netlab_atm_tests` is
+  4940 assertions in 115 cases before and after, because nothing was changed.
+- **Not shipped**, and deliberately: making the four blocks node-level attributes would move where
+  the same four values are written without changing any cell's fate, and the only behaviour the
+  reference has and we do not -- the master switch -- is already reachable per connection.
 
 ### F1 — the FRAD reads its stream number where the reference dispatches on the packet's format
 
