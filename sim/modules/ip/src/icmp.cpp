@@ -9,6 +9,20 @@ namespace netlab::ip {
 using namespace netlab::process;
 using namespace netlab::process::kp;
 
+namespace {
+
+// `oms_dist_load_from_string (spec)` followed by one `oms_dist_outcome` -- the reference's own
+// two lines for a demand's `Start Time` (`ip/ip_icmp.pr.c:433-434`), where the handle is a local
+// and is thrown away after the single draw. A specification that does not load leaves the value
+// at `fallback` and draws nothing. Finding I18.
+double draw_once(std::string_view spec, double fallback) {
+    auto d = op_dist_load_from_string(spec);
+    if (!d) return fallback;
+    return op_dist_outcome(*d).value_or(fallback);
+}
+
+}  // namespace
+
 const FsmDef& IpIcmp::table() {
     static const FsmDef def = [] {
         FsmDef d;
@@ -69,7 +83,18 @@ void IpIcmp::init_exit() {
     md_ = static_cast<ModuleData*>(parmem());
     if (md_ == nullptr) return;
     const ObjId self_module = op_id_self().value_or(kInvalidObjId);
-    for (const PingDemand& demand : md_->ping_demands) {
+    // Two passes, as the reference has them. `ip_icmp_ping_specs_parse` walks the demands
+    // DESCENDING -- `for (i_th_spec = num_ping_specs - 1; i_th_spec >= 0; i_th_spec--)` with
+    // `op_prg_list_remove (..., OPC_LISTPOS_TAIL)` off a list built head-to-tail in discovery
+    // order (`ip/ip_icmp.pr.c:363-386`, `:423-426`), so spec index i is discovery index i but
+    // the parse of the LAST demand runs first. `ip_icmp_initial_ping_requests_schedule` is a
+    // second, ASCENDING loop (`:655-670`). The order matters because the parse is where the
+    // `Start Time` distribution is drawn (`:434`), so the draws come off the process stream
+    // last-demand-first. Finding I18.
+    specs_.assign(md_->ping_demands.size(), Spec{});
+    for (std::size_t rev = 0; rev < md_->ping_demands.size(); ++rev) {
+        const auto index = static_cast<std::int32_t>(md_->ping_demands.size() - 1 - rev);
+        const PingDemand& demand = md_->ping_demands[static_cast<std::size_t>(index)];
         const PingPattern* pattern = nullptr;
         for (const PingPattern& p : md_->ping_patterns) {
             if (p.name == demand.pattern) {
@@ -77,6 +102,11 @@ void IpIcmp::init_exit() {
                 break;
             }
         }
+        // `Start Time` is a distribution specification and its outcome is drawn HERE, before the
+        // pattern is even looked up (`ip/ip_icmp.pr.c:432-434`), so an invalid demand still
+        // consumes its draw. Finding I18.
+        Spec s;
+        s.start_time = draw_once(demand.start_time, 1.0);
         if (pattern == nullptr) {
             // The slot is KEPT, flagged invalid. The reference parses the demands into a fixed
             // array and an unparseable one only clears `spec_valid`
@@ -90,16 +120,17 @@ void IpIcmp::init_exit() {
                                std::format("{}: ping pattern \"{}\" is unknown; the demand is ignored",
                                            md_->node_name, demand.pattern),
                                "");
-            Spec invalid;
-            invalid.valid = false;
-            invalid.demand = demand;
-            specs_.push_back(std::move(invalid));
+            s.valid = false;
+            s.demand = demand;
+            specs_[static_cast<std::size_t>(index)] = std::move(s);
             continue;
         }
-        Spec s;
         s.demand = demand;
         s.pattern = *pattern;
-        const auto index = static_cast<std::int32_t>(specs_.size());
+        // `Inter-repetition Time` is a distribution too, and its HANDLE is kept: the reference
+        // loads it once here (`ip/ip_icmp.pr.c:585-587`) and draws a fresh outcome for every
+        // repetition of the session (`:733`). Finding I18.
+        if (auto d = op_dist_load_from_string(demand.inter_repetition_time)) s.repeat_dist = std::move(*d);
         if (index < kIcmpMaxDimension) {
             s.response = op_stat_reg(stat_name::ping_response_time, index, OPC_STAT_LOCAL).value_or(Stathandle{});
             s.requests = op_stat_reg(stat_name::ping_requests_sent, index, OPC_STAT_LOCAL).value_or(Stathandle{});
@@ -110,8 +141,15 @@ void IpIcmp::init_exit() {
             (void)op_stat_annotate(s.replies,
                                    std::format("{} <-- {} Ping Replies Received (packets)", md_->node_name, dest));
         }
-        specs_.push_back(std::move(s));
-        (void)op_intrpt_schedule_self(SimTime::from_seconds(demand.start_time), kCodeIcmpRequest + index);
+        specs_[static_cast<std::size_t>(index)] = std::move(s);
+    }
+    // Second pass, ascending, exactly as `ip_icmp_initial_ping_requests_schedule` does it
+    // (`ip/ip_icmp.pr.c:655-670`): the first request of every valid specification is scheduled
+    // at that specification's drawn start time, with its row number as the interrupt code.
+    for (std::size_t i = 0; i < specs_.size(); ++i) {
+        if (!specs_[i].valid) continue;
+        (void)op_intrpt_schedule_self(SimTime::from_seconds(specs_[i].start_time),
+                                      kCodeIcmpRequest + static_cast<std::int32_t>(i));
     }
     (void)self_module;
 }
@@ -231,8 +269,11 @@ void IpIcmp::request_gen_enter() {
     } else if (s.demand.max_repetitions < 0 || s.sessions < s.demand.max_repetitions) {
         ++s.sessions;
         s.sent = 0;
-        (void)op_intrpt_schedule_self(now + SimTime::from_seconds(s.demand.inter_repetition_time),
-                                      kCodeIcmpRequest + current_);
+        // A FRESH outcome of the `Inter-repetition Time` distribution per repetition:
+        // `next_ping_session_time = op_sim_time () + oms_dist_outcome (ping_specs_ptr
+        // [req_index].repeat_dsptr)` (`ip/ip_icmp.pr.c:733`). Finding I18.
+        const double gap = s.repeat_dist ? op_dist_outcome(*s.repeat_dist).value_or(0.0) : 0.0;
+        (void)op_intrpt_schedule_self(now + SimTime::from_seconds(gap), kCodeIcmpRequest + current_);
     }
     inject(std::move(*dgram));
 }
