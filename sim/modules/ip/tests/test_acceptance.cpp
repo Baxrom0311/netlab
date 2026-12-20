@@ -1114,3 +1114,39 @@ TEST_CASE("ip_rte_req_v4 carries mcast_type beside the other multicast attribute
     CHECK(ici.set_int("mcast_type", 0).has_value());
     CHECK(ici.get_int("mcast_type").value_or(-1) == 0);
 }
+
+TEST_CASE("BGP is woken on every router, whether or not an interface names it") {
+    // Finding I20. The last statement of `ip_dispatch_routing_options_add` is
+    // `module_data.routing_protos |= IPC_RTE_PROTO_BGP` (`ip_dispatch.pr.c:4012-4013`), under the
+    // comment "Set BGP to always receive the intrpt from IP". It is unconditional and it is on
+    // the NODE's own bit set, not on an interface row -- BGP is configured on the node, which is
+    // why no interface row can carry its bit, and the three MANET protocols handled in the same
+    // switch (`:3990-3992`) deliberately set no bit of their own. Ours ORed interface rows only,
+    // so a router with no BGP named on any interface never scheduled the wake-up interrupt.
+    Topology topo;
+    NodeIpConfig r = router({iface("10.0.1.1", "255.255.255.0")});
+    r.interfaces[0].routing_protocols = rte_proto_bit::ospf;  // no BGP bit anywhere
+    topo.add("R", r);
+    auto ospf = add_routing_stub(topo, "R", "ospf");
+    auto bgp = add_routing_stub(topo, "R", "bgp");
+    REQUIRE(topo.run(sec(2)).has_value());
+    CHECK(ospf->wakes == 1);
+    CHECK(bgp->wakes == 1);
+    CHECK(bgp->code == kCodeRoutingWakeOperate);
+    CHECK(bgp->at == SimTime{});
+    const ModuleData* rd = topo.data("R");
+    REQUIRE(rd != nullptr);
+    // BGP sits above OSPF in the bit order of spec 6.5, so it is woken first.
+    CHECK(rd->woken_routing_protocols == std::vector<std::string>{"bgp", "ospf"});
+    CHECK((rd->node_routing_protocols & rte_proto_bit::bgp) != 0);
+
+    SECTION("a host still wakes nothing") {
+        Topology plain;
+        NodeIpConfig h = host({iface("10.0.2.2", "255.255.255.0")}, "10.0.2.1");
+        plain.add("H", h);
+        auto host_bgp = add_routing_stub(plain, "H", "bgp");
+        REQUIRE(plain.run(sec(2)).has_value());
+        CHECK(host_bgp->wakes == 0);
+        CHECK(plain.data("H")->woken_routing_protocols.empty());
+    }
+}

@@ -505,6 +505,13 @@ void IpDispatch::wake_routing_protocols() {
     if (!md.gateway && !md.passive_rip) return;
     std::uint32_t protos = 0;
     for (const Iface& f : md.ifaces.all()) protos |= f.routing_protocols;
+    // Finding I20. The reference forces the BGP bit on once the interface rows have been walked,
+    // on the NODE's own `routing_protos` and with no condition at all -- "Set BGP to always
+    // receive the intrpt from IP" (`ip_dispatch.pr.c:4012-4013`, the last statement of
+    // `ip_dispatch_routing_options_add`). It is not per interface: BGP is configured on the node,
+    // which is why no interface row can carry its bit, and the three MANET protocols in the same
+    // switch (`:3990-3992`) deliberately set no bit of their own.
+    protos |= rte_proto_bit::bgp;
     md.node_routing_protocols = protos;
     // RIPng lives in the RIP module, so enabling it wakes RIP.
     if ((protos & rte_proto_bit::ripng) != 0) protos |= rte_proto_bit::rip;

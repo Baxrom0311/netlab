@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 130
+    open findings: 129
 
 ## Settled by a reading, and NOT a finding
 
@@ -511,12 +511,25 @@ should not spend it again.
 ### I20 — the BGP bit is not forced on for every non-MANET interface
 
 - **Module:** ip
-- **Status:** open, unverified -- low impact
-- **Reference:** `ip_dispatch.pr.c:4013`
-- **Ours:** `sim/modules/ip/src/dispatch.cpp:507`
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `ip_dispatch.pr.c:4012-4013` (the forced OR, the last statement of
+  `ip_dispatch_routing_options_add`), `:3990-3992` (the three MANET protocols in the same switch,
+  which set no bit of their own)
+- **Ours:** `sim/modules/ip/src/dispatch.cpp:506-515`,
+  `include/netlab/ip/module_data.hpp:270-273`
 - **What differs:** The reference comments "Set BGP to always receive the intrpt from IP" and ORs
-  the bit unconditionally; ours ORs interface rows only.
-- **Observable:** Small in practice, because our BGP self-starts.
+  the bit unconditionally; ours ORed interface rows only. **The title is wrong and stays only
+  because the id must not move:** the OR is not per interface at all, and it is not conditioned on
+  MANET. It is one statement on the NODE's own `module_data.routing_protos`, after the interface
+  walk, with no condition. "Non-MANET" presumably came from the MANET cases a few lines above,
+  which `break` without setting any bit -- that is a property of those protocols, not a condition
+  on this OR. BGP is configured on the node rather than on an interface, which is why no interface
+  row can carry its bit and why forcing it is the only way BGP ever receives the interrupt.
+- **Observable:** Small in practice, because our BGP self-starts. Measured on a router with OSPF
+  named on its one interface and BGP named nowhere: the BGP process is now woken **1** time, with
+  code `kCodeRoutingWakeOperate` at t = 0, and `woken_routing_protocols` is `{"bgp", "ospf"}`;
+  before the fix it was woken **0** times, its code stayed -1 and the list was `{"ospf"}`. A host
+  still wakes nothing, because the whole function returns early for one.
 
 ### A1 — queue service is strict priority by service category where the reference's default is round robin
 
