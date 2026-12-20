@@ -507,6 +507,9 @@ void summary_lsa_flush(OspfRouter& router) {
 // Spec 10.4: the summary LSAs an ABR originates at the end of every calculation.
 void summary_lsa_generate(OspfRouter& router) {
     if (!router.is_abr()) return;
+    // `address_active` is recomputed from scratch every run -- a range is active when this run
+    // found a component of it in the table -- and once, not once per area being summarised into.
+    for (const auto& up : router.areas) up->address_active.assign(up->address_list.size(), false);
     for (const auto& area_up : router.areas) {
         OspfArea& area = *area_up;
         std::vector<LsaRef> flood;
@@ -525,18 +528,82 @@ void summary_lsa_generate(OspfRouter& router) {
                 continue;  // nothing else is summarised into a totally stub area
             }
         }
+        // Finding O3. One LSA per configured Area Summarization range, built before the table
+        // walk and left at cost 0; the walk raises each one to the dearest component it finds,
+        // and only the ones that found a component are installed and flooded, at the end.
+        //
+        // Provenance (sim/CONTRACT.md): this is `ospf_area_summary_lsa_generate`
+        // (`ospf_area_v2.ex.c:1010-1066`), which walks every area *except* the one being
+        // summarised into and creates one Network-Summary LSA per entry of that area's
+        // `address_list_ptr`, with "the cost initially to 0, but update it as we find the
+        // component networks in this range"; the second pass is
+        // `ospf_rte_table_v2.ex.c:6215-6236`, gated on `network_cost > 0`.
+        std::vector<LsaRef> range_lsas;
+        for (const auto& other_up : router.areas) {
+            OspfArea& other = *other_up;
+            if (other.area_id == area.area_id) continue;
+            for (const netaddr::Ipv4Prefix& r : other.address_list) {
+                auto lsa = std::make_shared<Lsa>();
+                lsa->header = lsa_header_create(LsaType::NetworkSummaryLinks, router.router_id,
+                                                r.network(), router.next_lsa_seq());
+                lsa->summary.network_mask =
+                    Ipv4Address{r.length() == 0 ? 0u
+                                                : static_cast<std::uint32_t>(0xFFFFFFFFull << (32u - r.length()))};
+                lsa->summary.network_cost = 0;
+                range_lsas.push_back(lsa);
+            }
+        }
         for (const RteEntry& e : router.table.next) {
             if (e.route_dest_type == RouteDestType::Network) {
                 if (e.area_id == area.area_id) continue;  // never summarise an area into itself
                 if (e.path_type == PathType::Type1External || e.path_type == PathType::Type2External) continue;
                 if (e.cost == kIntInfinity) continue;
-                // An intra-area destination is summarised according to the area's ranges; a
-                // hidden range advertises nothing.
-                bool hidden = false;
-                for (const netaddr::Ipv4Prefix& r : area.hidden_addr_list) {
-                    if (r.contains(e.dest_prefix)) hidden = true;
+                // Only an INTRA-area destination is summarised according to the ranges, and the
+                // ranges that decide it are those of the destination's own area -- the area whose
+                // networks the range was configured to cover -- not those of the area the LSA is
+                // going into (`ospf_rte_table_v2.ex.c:6109`, `check_area_ptr` is looked up by
+                // `entry_ptr->area_id`). An inter-area path is advertised per prefix whatever the
+                // ranges say (`:6077-6097`).
+                if (e.path_type == PathType::IntraArea) {
+                    OspfArea* check = nullptr;
+                    for (const auto& other_up : router.areas) {
+                        if (other_up->area_id == e.area_id) check = other_up.get();
+                    }
+                    if (check != nullptr) {
+                        // A hidden range advertises nothing at all (`:6114-6131`).
+                        bool hidden = false;
+                        for (const netaddr::Ipv4Prefix& r : check->hidden_addr_list) {
+                            if (r.contains(e.dest_prefix)) hidden = true;
+                        }
+                        if (hidden) continue;
+                        // An advertised range swallows the component and takes its cost when that
+                        // cost is the dearest so far, or when the range has not been costed yet
+                        // (`:6134-6159`). The reference stops at the first range that matches.
+                        bool aggregated = false;
+                        for (std::size_t ri = 0; ri < check->address_list.size(); ++ri) {
+                            if (!check->address_list[ri].contains(e.dest_prefix)) continue;
+                            aggregated = true;
+                            check->address_active[ri] = true;
+                            bool raised = false;
+                            for (const LsaRef& cand : range_lsas) {
+                                // `ospf_lsa_lookup` is keyed on (range address, router id, type)
+                                // and returns the first match, so two areas configuring the same
+                                // range address share one candidate -- as they do there.
+                                if (cand->header.link_state_id != check->address_list[ri].network()) continue;
+                                if (e.cost > cand->summary.network_cost || cand->summary.network_cost == 0) {
+                                    cand->summary.network_cost = e.cost;
+                                    raised = true;
+                                }
+                                break;
+                            }
+                            // The reference's `break` sits INSIDE the cost test (`:6153`), so a
+                            // destination inside two overlapping ranges goes on to the next range
+                            // when the first one's cost did not move.
+                            if (raised) break;
+                        }
+                        if (aggregated) continue;
+                    }
                 }
-                if (hidden) continue;
                 auto lsa = std::make_shared<Lsa>();
                 lsa->header = lsa_header_create(LsaType::NetworkSummaryLinks, router.router_id,
                                                 e.dest_prefix.network(), router.next_lsa_seq());
@@ -561,10 +628,24 @@ void summary_lsa_generate(OspfRouter& router) {
                 flood.push_back(lsa);
             }
         }
-        if (flood.empty()) continue;
-        FloodContext ctx;
-        ctx.self_orig = true;
-        area_flood(area, std::move(flood), ctx);
+        if (!flood.empty()) {
+            FloodContext ctx;
+            ctx.self_orig = true;
+            area_flood(area, std::move(flood), ctx);
+        }
+        // The second pass: "Only send the advertisements if their cost is non-zero, indicating
+        // that the routing table contains a component of the range denoted by the advertisement."
+        std::vector<LsaRef> range_flood;
+        for (const LsaRef& lsa : range_lsas) {
+            if (lsa->summary.network_cost <= 0) continue;
+            lsa_install(area, lsa);
+            range_flood.push_back(lsa);
+        }
+        if (!range_flood.empty()) {
+            FloodContext ctx;
+            ctx.self_orig = true;
+            area_flood(area, std::move(range_flood), ctx);
+        }
     }
 }
 

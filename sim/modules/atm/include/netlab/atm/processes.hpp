@@ -40,8 +40,12 @@ inline constexpr std::string_view atm_uni = "atm_uni";
 // Self-interrupt codes. They are module-local, so they only have to be distinct from each other.
 namespace intrpt_code {
 inline constexpr int kPortTransmitDone = 0x41'00;  // + port index
+// A6: one segmentation timer per connection, `kSegmentReady + connection index`. The reference
+// has one AAL connection process per VC and one `segmentation_time` inside each; we have one
+// module per host, so the connection index has to be in the code.
 inline constexpr int kSegmentReady = 0x42'00;
 inline constexpr int kReassemblyTimer = 0x43'00;
+inline constexpr std::size_t kMaxHostConnections = static_cast<std::size_t>(kReassemblyTimer - kSegmentReady);
 inline constexpr int kLookupDone = 0x44'00;
 // `kPortTransmitDone + port` must stay below `kLookupDone`, or a high-numbered port's
 // transmit-done interrupt would be read as a finished connection lookup. `atm_switch` checks it
@@ -101,6 +105,10 @@ struct HostSetup {
     int line_out_strm = 1;    // cells leave here
     SimTime reassembly_timeout = SimTime::from_seconds(600.0);
     Aal5SendOptions aal5{};
+    // A6, the reference's `Segmentation Rate` (`ams_aal_disp_v3.pr.c:484`, handed to every AAL
+    // connection as `seg_rate`): segments per second out of the SAR. At or below zero the
+    // connection's own PCR is used instead, which is what `ams_aal5_conn_v3.pr.c:687` does.
+    double segmentation_rate = 0.0;
 };
 
 // ---- atm_switch -------------------------------------------------------------------------------
@@ -200,6 +208,12 @@ private:
 
     void start_if_idle();
     const HostConnection* connection_for(const packet::Packet& sdu) const;
+    void segment_send_enter();
+    bool cond_segment_send();
+    // A6: the interval between two segments of `c`, zero when this connection is not paced.
+    SimTime seg_delay_for(const HostConnection& c) const;
+    // Arms the connection's segmentation timer when it is not already armed and cells wait.
+    void sar_arm(std::size_t index, SimTime now);
 
     std::shared_ptr<const HostSetup> setup_;
     PortQueues q_;
@@ -208,6 +222,15 @@ private:
     std::map<std::pair<std::uint32_t, std::uint32_t>, Aal5Reassembler> rsm_;
     std::shared_ptr<const packet::Format> cell_fmt_, pdu_fmt_;
     std::optional<packet::Packet> in_flight_;
+    // A6: the segmentation pacer, one entry per entry of `setup_->connections`. `pending` is the
+    // reference's `cpcs_pdu_list_ptr` and `next_at` its `segmentation_time`, which is carried
+    // across PDU boundaries and clamped up to the current time on every touch.
+    struct Sar {
+        std::deque<packet::Packet> pending;
+        SimTime next_at{};
+        bool armed = false;
+    };
+    std::vector<Sar> sar_;
     bool busy_ = false;
     int intrpt_strm_ = -1;
     int intrpt_code_ = 0;

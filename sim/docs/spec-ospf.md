@@ -2734,7 +2734,29 @@ for each area of the router (area-list order):
         inter-area entries are always summarised;
         intra-area entries are summarised according to the area's configured address ranges
     ... and type-4 (ASBR-Summary) LSAs for entries whose dest type is ASBR
+    for each candidate whose network_cost > 0:              # it found a component
+        install it, flood it into the area
 ```
+
+**The ranges that decide an intra-area entry are those of the ENTRY's own area**, not of the area
+the LSA is going into: `check_area_ptr = ospf_area_lookup (area_list_ptr, entry_ptr->area_id)`
+(`[rte.ex]` 6109), and both the hidden list (`:6114`) and the advertised list (`:6134`) are read
+off it. `ospf_area_summary_lsa_generate` (`[area.ex]` 1010-1066) likewise builds one candidate LSA
+per advertised range of **every area except the target**, at cost 0; the walk raises each to the
+**dearest** component it finds (`:6149-6153`, `entry.cost > network_cost || network_cost == 0`) and
+suppresses the per-prefix LSA for every component it swallows. A component of a hidden range is
+skipped outright and no aggregate is created for it either. **VERIFIED** `[rte.ex]` 6011,
+6098-6179, 6215-6236 and `[area.ex]` 1010-1066, read by hand on 2026-12-20.
+
+*Port:* finding O3, closed 2026-12-20. `summary_lsa_generate` built no aggregates at all and read
+the **target** area's hidden list, which by construction never contains the destination -- a
+configured hidden range suppressed nothing. It now builds the candidates, costs them and floods
+them in the second pass, and `OspfArea::address_list` / `address_active`, which were written and
+never read, are both live. Two details of the reference are reproduced rather than
+tidied: its `break` after raising a range's cost sits **inside** the cost test (`:6153`), so a
+destination inside two overlapping ranges goes on to the next range when the first one's cost did
+not move; and `ospf_lsa_lookup` is keyed on (range address, router id, type) with no area in the
+key, so two areas configuring the same range address share one candidate LSA.
 
 `ospf_rte_table_summary_lsa_flush(router, version)` runs **before** the generation pass and
 MaxAge-flushes summary LSAs this router originated whose destination is no longer reachable.

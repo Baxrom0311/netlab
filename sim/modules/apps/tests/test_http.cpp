@@ -299,3 +299,43 @@ TEST_CASE("Max Idle Period = None expires the persistent connection at once", "[
         CHECK(open_sessions(sc) == 1);
     }
 }
+
+TEST_CASE("P8 the idle timer is armed on the page's own connections, not on every idle one",
+          "[http][p8]") {
+    // Finding P8. The reference arms the HTTP 1.1 idle expiry on at most TWO sessions -- the one
+    // that just finished the page and, if different, the one the header page came down
+    // (`gna_http_mgr.pr.c:1843-1876`, whose second arm is guarded by
+    // `header_page_session_ptr != session_ptr`) -- and the abort it schedules goes to that
+    // session's own process, so it can close no other (`:992`, `:1851`, `:1873`). `page_over`
+    // looped over every open non-busy connection and armed one for each, and the expiry then
+    // closed every idle connection it could find.
+    //
+    // Three symbolic servers are the smallest page that shows it: with two, the finishing
+    // connection and the header's are the only two there are, and the two behaviours coincide.
+    // That is why the four shipped HTTP symbols, all single-server, see nothing.
+    const auto open_sessions = [](AppScenario& sc) {
+        tpal::TpalRoot* t = sc.tpal_root(sc.client);
+        return t == nullptr ? std::size_t{0} : t->sessions().size();
+    };
+    AppDefinition app = http_app("web", 1, "constant (2)",
+                                 {page_row("constant (500)", "constant (1)", "HTTP Server"),
+                                  page_row("constant (500)", "constant (1)", "HTTP Server B"),
+                                  page_row("constant (500)", "constant (1)", "HTTP Server C")});
+    app.http.max_idle_period = "constant (1)";
+    Options o = http_options(app, 5);
+    o.server_weights = {1, 1, 1};
+    AppScenario sc(o);
+    // The two secondary symbolic names; the primary one is written by the fixture.
+    write_destination_preference(sc.net(), sc.client.app, "HTTP Server B", app.name, {{"server2", 1.0}});
+    write_destination_preference(sc.net(), sc.client.app, "HTTP Server C", app.name, {{"server3", 1.0}});
+    // The first page starts at t = 100 and the second at t = 102; stopping at t = 101.5 leaves
+    // exactly one idle period after the first page and nothing else on the wire.
+    sc.run(101.5);
+    CHECK(sc.net().errors().empty());
+    REQUIRE(sc.values(sc.client.app, "Client Http.Downloaded Pages", 0).size() == 1);
+    CHECK(sc.values(sc.client.app, "Client Http.Downloaded Objects", 0).size() == 3);
+    // Three connections were opened, one per symbolic server. Two of them carried the page's end
+    // -- the finishing one and the header's -- and expired one idle period later; the third was
+    // never armed and is still open. Before the fix all three were armed and all three are gone.
+    CHECK(open_sessions(sc) == 1);
+}

@@ -460,3 +460,114 @@ TEST_CASE("19.36 the summary_update wrapper re-selects upward even for the refer
     CHECK(s->summary_best.prefix == prefix("10.1.1.0/24"));
     CHECK(s->best_cost == conn);
 }
+
+TEST_CASE("E1 a failure-path summary reaches the wire here and would not in the reference",
+          "[eigrp][summary][e1]") {
+    // The register's E1: `eigrp_summary_update` appends every summary it touches to its first
+    // argument, and the two failure callers (`eigrp_as.pr.c:1416` and `:1515`) hand it a scratch
+    // list they free at `:1436` / `:1553` instead of `updated_routes_lptr`, so the summary's new
+    // metric never reaches a TLV there. We merge it in, and this is the scenario that shows the
+    // difference -- which two earlier attempts could not find, because in both the summary either
+    // got nothing appended or had no advertising interface left.
+    //
+    // The shape that works: the component that goes is the summary's OWN best, the surviving
+    // route is on the same interface (so `summary_component_replace` does not move the summary's
+    // advertising-interface list), and the summary's one advertising interface still has a
+    // neighbour on it after the loss.
+    Fixture f{{iface(0, "10.1.1.1", 24, 64'000.0), iface(1, "172.16.1.1", 24, 100'000'000.0)}};
+    f.start();
+    f.discover(1, "172.16.1.2");
+    f.receive(Opcode::Update, 1, "172.16.1.2",
+              {Fixture::tlv("10.9.9.0", 24, "172.16.1.2", 1000.0, 0.0)});
+    // A second apart, so that firing the first neighbour's hold timer does not also take the
+    // second one's: `neighbor_down_process` collects every neighbour whose timer is no longer
+    // pending, and two timers armed in the same instant expire in the same instant.
+    f.host.advance(1.0);
+    f.discover(1, "172.16.1.3");
+    f.receive(Opcode::Update, 1, "172.16.1.3",
+              {Fixture::tlv("10.9.9.0", 24, "172.16.1.3", 1000.0, 100'000.0)});
+    const Destination* d = f.dest("10.9.9.0/24");
+    REQUIRE(d != nullptr);
+    REQUIRE(d->routes.size() == 2);  // N2 is a feasible successor, so route 0 is not the last one
+    const Destination* s0 = f.summary("10.0.0.0/8");
+    REQUIRE(s0 != nullptr);
+    // The connected 10.1.1.0/24 sits on a 64 kbit/s link, so the learned component is the cheaper
+    // one and the aggregate advertises it.
+    REQUIRE(s0->summary_best.prefix == prefix("10.9.9.0/24"));
+    const double before = s0->best_cost;
+    REQUIRE(s0->out_ifaces == std::vector<std::int32_t>{1});
+
+    f.host.sent.clear();
+    f.expire_neighbour(1, "172.16.1.2");
+
+    // Local state follows the loss whether or not the merge happens: the aggregate re-selects.
+    const Destination* s1 = f.summary("10.0.0.0/8");
+    REQUIRE(s1 != nullptr);
+    CHECK(s1->summary_best.prefix == prefix("10.9.9.0/24"));
+    CHECK(s1->best_cost > before);
+    CHECK(s1->out_ifaces == std::vector<std::int32_t>{1});
+    // The component itself is blacklisted on interface 1, because that is where its summary is
+    // advertised, so it is the aggregate or nothing.
+    CHECK_FALSE(advertised_on(f.host, prefix("10.9.9.0/24")));
+    // What the merge buys: one Update out of interface 1 carrying the aggregate at its new cost.
+    CHECK(advertised_out(f.host, prefix("10.0.0.0/8"), 1));
+    int updates = 0;
+    double tlv_cost = 0;
+    for (const OutMessage& m : f.host.sent) {
+        if (m.opcode != Opcode::Update) continue;
+        ++updates;
+        for (const RouteTlv& t : m.tlvs) {
+            if (t.prefix() == prefix("10.0.0.0/8")) tlv_cost = t.cost;
+        }
+    }
+    CHECK(updates == 1);
+    CHECK(tlv_cost == s1->best_cost);
+}
+
+TEST_CASE("E1 the link-failure path reaches the wire too, when the survivor is on another port",
+          "[eigrp][summary][e1]") {
+    // The second of the reference's two scratch-list callers is `eigrp_as_link_fail_rec`
+    // (`eigrp_as.pr.c:1515`, freed at `:1553`). It was recorded on 2026-12-20 as unreachable
+    // because the aggregate lost every advertising interface across the failure; that is a
+    // property of the scenario that was tried, not of the path. Here the surviving route is on a
+    // third interface, so `summary_component_replace` swaps one advertising interface for
+    // another instead of leaving none.
+    Fixture f{{iface(0, "10.1.1.1", 24, 64'000.0), iface(1, "172.16.1.1", 24, 100'000'000.0),
+               iface(2, "192.168.1.1", 24, 100'000'000.0)}};
+    f.start();
+    f.discover(1, "172.16.1.2");
+    f.receive(Opcode::Update, 1, "172.16.1.2",
+              {Fixture::tlv("10.9.9.0", 24, "172.16.1.2", 1000.0, 0.0)});
+    f.discover(2, "192.168.1.2");
+    f.receive(Opcode::Update, 2, "192.168.1.2",
+              {Fixture::tlv("10.9.9.0", 24, "192.168.1.2", 1000.0, 100'000.0)});
+    const Destination* d = f.dest("10.9.9.0/24");
+    REQUIRE(d != nullptr);
+    REQUIRE(d->routes.size() == 2);
+    REQUIRE(d->routes.front().intf_index == 1);
+    const Destination* s0 = f.summary("10.0.0.0/8");
+    REQUIRE(s0 != nullptr);
+    REQUIRE(s0->summary_best.prefix == prefix("10.9.9.0/24"));
+    const double before = s0->best_cost;
+
+    f.host.sent.clear();
+    f.eng->link_fail_rec(EventType::LinkFail, 1);
+
+    const Destination* s1 = f.summary("10.0.0.0/8");
+    REQUIRE(s1 != nullptr);
+    CHECK(s1->summary_best.prefix == prefix("10.9.9.0/24"));
+    CHECK(s1->best_cost > before);
+    // The aggregate's advertising list followed the component off the dead interface rather than
+    // emptying: interface 1 is gone from it and interface 2 is in it.
+    CHECK(std::find(s1->out_ifaces.begin(), s1->out_ifaces.end(), 2) != s1->out_ifaces.end());
+    CHECK(std::find(s1->out_ifaces.begin(), s1->out_ifaces.end(), 1) == s1->out_ifaces.end());
+    CHECK(advertised_out(f.host, prefix("10.0.0.0/8"), 2));
+    double tlv_cost = 0;
+    for (const OutMessage& m : f.host.sent) {
+        if (m.opcode != Opcode::Update || m.out_intf != 2) continue;
+        for (const RouteTlv& t : m.tlvs) {
+            if (t.prefix() == prefix("10.0.0.0/8")) tlv_cost = t.cost;
+        }
+    }
+    CHECK(tlv_cost == s1->best_cost);
+}

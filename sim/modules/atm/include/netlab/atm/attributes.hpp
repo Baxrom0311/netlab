@@ -55,10 +55,14 @@ inline constexpr std::string_view clp0_epd_threshold = "CLP0EPD Threshold";
 inline constexpr std::string_view clp1_epd_threshold = "CLP1EPD Threshold";
 inline constexpr std::string_view clp0_ppd_threshold = "CLP0PPD Threshold";
 inline constexpr std::string_view clp1_ppd_threshold = "CLP1PPD Threshold";
-// The symbols of `Queuing Scheme`. `Priority Queuing` is the reference's third setting and this
-// port does not implement it, so it is not declared.
+// The symbols of `Queuing Scheme`, all three of the reference's (finding A1).
 inline constexpr std::string_view scheme_round_robin = "Round Robin";
 inline constexpr std::string_view scheme_weighted_round_robin = "Weighted Round Robin";
+inline constexpr std::string_view scheme_priority_queuing = "Priority Queuing";
+// `atm_uni` only: the reference's `Segmentation Rate`, which its AAL dispatcher reads out of
+// `Processing Parameters` and hands to every connection as `seg_rate`
+// (`ams_aal_disp_v3.pr.c:484`). Finding A6.
+inline constexpr std::string_view segmentation_rate = "Segmentation Rate";
 // This port's own, for settings the reference has no attribute for.
 inline constexpr std::string_view strict_vc_mapping = "strict vc mapping";
 inline constexpr std::string_view reassembly_timeout = "reassembly timeout";

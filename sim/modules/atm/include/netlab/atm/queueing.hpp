@@ -2,15 +2,27 @@
 // Per-VC output queueing and the service scheme of an ATM switch port
 // (sim/docs/atm.md section 7).
 //
-// Cells are queued per virtual channel and served by service category: the categories are
-// scanned in the fixed order CBR, rt-VBR, nrt-VBR, ABR, UBR and the VCs inside one category are
-// served round-robin or weighted round-robin. The reference's switch refuses any buffer
-// priority scheme other than round-robin and offers exactly those two service schemes
-// (atm.md fact F12).
+// Cells are queued per virtual channel. The VCs inside one service category are served
+// round-robin or weighted round-robin, and the categories themselves are served by the port's
+// `Queuing Scheme`:
 //
-// The consequence the tests check: a CBR VC's queueing delay is bounded by the cells of its own
-// category that are ahead of it plus at most one cell in service, whatever a UBR VC does, so
-// UBR absorbs all the slack and CBR's cell delay variation stays small.
+//   * Round Robin (the default) and Weighted Round Robin rotate across the categories, so a
+//     backlogged category does not starve the ones below it;
+//   * Priority Queuing serves them strictly, ordered by configured class weight.
+//
+// This is the reference's own arrangement and its own default. Provenance (sim/CONTRACT.md): the
+// reference builds one queue per class under a port's mother pool and sets
+// `processing_scheme = OmsC_Qm_RR_Queuing` when the port has no configuration entry
+// (`ams_tm_support.ex.c:449`), overridden by the port's `Queuing Scheme` attribute (`:496`); a
+// priority ordering is built only under `OmsC_Qm_Priority_Queuing` (`:720-728`) and is by the
+// queue's configured `Weight` (`ams_qm_support.ex.c:199-220`), not by service category. Finding
+// A1; the fatal error that was once read as "round robin is the only scheme" is dead code (V3).
+//
+// Two pieces of the reference's arrangement have no counterpart here and are not written: its
+// signalling queue, queue 0, always serviced and given the top priority under PQ
+// (`ams_qm_support.ex.c:243`, `:496-504`) -- this module has no signalling at all; and its
+// low-latency queue, which makes the pool hierarchical (`ams_tm_support.ex.c:698-760`).
+#include <array>
 #include <cstdint>
 #include <deque>
 #include <map>
@@ -24,7 +36,10 @@
 
 namespace netlab::atm {
 
-enum class ServiceScheme : std::uint8_t { RoundRobin = 0, WeightedRoundRobin = 1 };
+// The reference's three `OmsT_Qm_Queuing_Scheme` settings that an ATM port can carry. The first
+// two decide how the VCs inside a category are served AND rotate the categories; the third serves
+// the categories strictly, by class weight.
+enum class ServiceScheme : std::uint8_t { RoundRobin = 0, WeightedRoundRobin = 1, PriorityQueuing = 2 };
 
 // The four CLP discard thresholds as the reference *declares* them: nested percentages, not four
 // independent percentages of the buffer. Only CLP0PPD is a percentage of the queue size. CLP1EPD
@@ -105,6 +120,13 @@ struct PortQueueConfig {
     std::uint32_t capacity_cells = 1000;
     ServiceScheme scheme = ServiceScheme::RoundRobin;
     DiscardThresholds thresholds{};
+    // Read only under `PriorityQueuing`, where it is the reference's per-queue `Weight`: the
+    // category with the highest weight is served first. The reference's shipped weights live in a
+    // binary `.nd.m` this project has not decoded, so these default to equal -- and equal weights
+    // land on the reference's own tie-break, `>=` scanning upward, which leaves the LAST category
+    // holding the maximum (`ams_qm_support.ex.c:262-268`). A port that selects Priority Queuing
+    // and wants an order therefore has to say what it is.
+    std::array<std::int32_t, kServiceCategoryCount> class_weights{{1, 1, 1, 1, 1}};
 };
 
 enum class EnqueueOutcome : std::uint8_t {
@@ -203,6 +225,12 @@ private:
     // build a two-element vector holding {5, 0} instead of five zeroes.
     std::vector<std::vector<std::size_t>> cat_ = std::vector<std::vector<std::size_t>>(kServiceCategoryCount);
     std::vector<std::size_t> cursor_ = std::vector<std::size_t>(kServiceCategoryCount, 0);
+    // Which category the next round starts at, under the two round-robin schemes. It advances
+    // only when a cell is actually taken, so an empty category costs no turn.
+    std::size_t cat_cursor_ = 0;
+
+    // The order the categories are visited in for one dequeue.
+    std::array<std::size_t, kServiceCategoryCount> category_order() const;
 
     std::uint32_t used_ = 0, peak_ = 0;
     std::uint64_t in_ = 0, out_ = 0, drop_full_ = 0, drop_epd_ = 0, drop_ppd_ = 0, efci_ = 0;

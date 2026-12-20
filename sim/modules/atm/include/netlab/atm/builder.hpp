@@ -6,6 +6,7 @@
 // The transmission delay is NOT the stream's - it is charged by the sending port, which is a
 // server clocking one 53-octet cell at a time at the port's data rate. That is the same split
 // the Ethernet module uses, and it is what lets a port's queue build up.
+#include <array>
 #include <cstdint>
 #include <map>
 #include <string>
@@ -52,6 +53,8 @@ struct SwitchOptions {
     double rate_bps = kRateOc3;
     std::uint32_t buffer_cells = 1000;
     ServiceScheme scheme = ServiceScheme::RoundRobin;
+    // Read only under `PriorityQueuing` (finding A1); see `PortQueueConfig::class_weights`.
+    std::array<std::int32_t, kServiceCategoryCount> class_weights = PortQueueConfig{}.class_weights;
     DiscardThresholds thresholds{};
     SwitchDelays delays{};
 };
@@ -60,8 +63,12 @@ struct HostOptions {
     double rate_bps = kRateOc3;
     std::uint32_t buffer_cells = 1000;
     ServiceScheme scheme = ServiceScheme::RoundRobin;
+    std::array<std::int32_t, kServiceCategoryCount> class_weights = PortQueueConfig{}.class_weights;
     DiscardThresholds thresholds{};
     SimTime reassembly_timeout = SimTime::from_seconds(600.0);
+    // Finding A6: segments per second out of the SAR; at or below zero every connection is paced
+    // by its own PCR.
+    double segmentation_rate = 0.0;
 };
 
 // One hop of a permanent virtual circuit: the switch it crosses and the VPI/VCI on each side.

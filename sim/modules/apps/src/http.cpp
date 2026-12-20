@@ -304,6 +304,7 @@ void HttpMgr::init_enter() {
 void HttpMgr::dispatch() {
     ev_ = Ev::None;
     ev_key_ = 0;
+    ev_expiry_ = false;
     const auto type = kp::op_intrpt_type().value_or(IntrptType::Invalid);
     const int code = kp::op_intrpt_code().value_or(0);
     if (auto ici = kp::op_intrpt_ici(); ici && *ici)
@@ -313,8 +314,15 @@ void HttpMgr::dispatch() {
             ev_ = Ev::FirstPage;
         else if (code == kCodeEnd)
             ev_ = Ev::End;
-        else if (code == kCodeExpiry)
-            ev_ = Ev::ClientClosed;  // an idle connection expired: close it
+        else if (code <= kCodeExpiry) {
+            // Finding P8: one timer per connection, so the expiry says WHICH connection expired.
+            // The reference schedules its abort at the session's own process
+            // (`gna_http_mgr.pr.c:992`, `:1851`, `:1873`), which is the same thing; we have one
+            // manager process, so the key rides in the interrupt code.
+            ev_ = Ev::ClientClosed;
+            ev_expiry_ = true;
+            ev_key_ = kCodeExpiry - code;
+        }
         return;
     }
     if (type == IntrptType::Process) {
@@ -407,6 +415,7 @@ void HttpMgr::first_page_enter() {
     batch.object_groups.push_back(row_group_[0]);
     batch.command = version_ == 1 ? kHttpGet : kHttpGetClose;
     Conn* c = connection_for(header_server_, version_ == 0);
+    header_key_ = c != nullptr ? c->key : 0;
     if (c) send_to(*c, std::move(batch));
 
     const double gap = page_interarrival_.present() ? page_interarrival_.positive().value_or(-1) : -1;
@@ -427,7 +436,7 @@ void HttpMgr::inline_enter() {
     if (!mine) return;  // the header of an abandoned page
     header_done_ = true;
     if (row_object_size_.size() <= 1) {
-        page_over();
+        page_over(ev_key_);
         return;
     }
     for (std::size_t row = 1; row < row_object_size_.size(); ++row) {
@@ -447,7 +456,7 @@ void HttpMgr::inline_enter() {
         }
     }
     if (objects_total_ == 0) {
-        page_over();
+        page_over(ev_key_);
         return;
     }
     start_pending();
@@ -522,23 +531,47 @@ void HttpMgr::retrieved_enter() {
         start_pending();
         return;
     }
-    if (objects_done_ >= objects_total_ && header_done_) page_over();
+    if (objects_done_ >= objects_total_ && header_done_) page_over(ev_key_);
 }
 
-void HttpMgr::page_over() {
+HttpMgr::Conn* HttpMgr::conn_by_key(int key) {
+    for (Conn& c : conns_)
+        if (c.key == key) return &c;
+    return nullptr;
+}
+
+// Finding P8. Arms one connection's idle expiry, cancelling whatever was pending on it first --
+// `gna_http_mgr.pr.c:1845-1851`, which tests `op_ev_valid && op_ev_pending` and cancels before it
+// schedules, so a connection never carries two aborts.
+void HttpMgr::arm_idle_expiry(Conn* c, SimTime now, double idle) {
+    if (c == nullptr || !c->open || c->busy) return;
+    (void)kp::op_ev_cancel_if_pending(c->expiry);
+    c->expiry = Evhandle{};
+    if (auto h = kp::op_intrpt_schedule_self(now + SimTime::from_seconds(idle), kCodeExpiry - c->key)) {
+        c->expiry = *h;
+    }
+}
+
+void HttpMgr::page_over(int current_key) {
     if (!page_active_) return;
     page_active_ = false;
     const SimTime now = kp::op_sim_time().value_or(SimTime{});
     page_rt_.write((now - page_start_).seconds());
     downloaded_pages_.write(1.0);
     // HTTP 1.1: the connections stay open until the idle period expires (spec 9.6).
+    //
+    // Finding P8: at most TWO sessions are touched, the one that just finished the page and, if
+    // it is a different one, the session the header page came down
+    // (`gna_http_mgr.pr.c:1843-1876`, whose second arm is guarded by
+    // `header_page_session_ptr != session_ptr`). This used to arm an expiry on every open idle
+    // connection, which closed a page's secondary-server connections one idle period after each
+    // page and re-opened them for the next.
     if (version_ == 1) {
         const double idle = max_idle_.present() ? max_idle_.nonnegative().value_or(-1) : -1;
-        if (idle >= 0)
-            for (Conn& c : conns_)
-                if (c.open && !c.busy)
-                    if (auto h = kp::op_intrpt_schedule_self(now + SimTime::from_seconds(idle), kCodeExpiry))
-                        c.expiry = *h;
+        if (idle >= 0) {
+            arm_idle_expiry(conn_by_key(current_key), now, idle);
+            if (header_key_ != current_key) arm_idle_expiry(conn_by_key(header_key_), now, idle);
+        }
     }
 }
 
@@ -556,15 +589,18 @@ void HttpMgr::abandon_page() {
 
 void HttpMgr::client_closed_enter() {
     const SimTime now = kp::op_sim_time().value_or(SimTime{});
-    if (ev_key_ == 0) {
-        // an idle-period expiry: close every idle connection
-        for (Conn& c : conns_)
-            if (c.open && !c.busy) {
-                (void)kp::op_intrpt_schedule_process(c.client, now, HttpClient::kCodeClose);
-                c.open = false;
-            }
+    if (ev_expiry_) {
+        // Finding P8: an idle-period expiry closes the ONE connection it was armed on. The
+        // reference's abort is scheduled at that session's own process, so it can reach no other
+        // (`gna_http_mgr.pr.c:992`); this used to close every idle connection on the manager.
+        if (Conn* c = conn_by_key(ev_key_); c != nullptr && c->open && !c->busy) {
+            (void)kp::op_intrpt_schedule_process(c->client, now, HttpClient::kCodeClose);
+            c->open = false;
+            c->expiry = Evhandle{};
+        }
         return;
     }
+    if (ev_key_ == 0) return;
     for (Conn& c : conns_)
         if (c.key == ev_key_ && c.open) {
             c.open = false;

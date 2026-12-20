@@ -7,6 +7,7 @@
 //
 // Everything about the run is a function of the configuration and the seed, so the same
 // configuration must give bit-identical results for any partition count and any thread count.
+#include <array>
 #include <cstdio>
 #include <string>
 #include <utility>
@@ -42,7 +43,11 @@ struct ScenarioConfig {
     double switch_rate = kRateOc3;
     std::uint32_t switch_buffer_cells = 500;
     ServiceScheme scheme = ServiceScheme::RoundRobin;
+    std::array<std::int32_t, kServiceCategoryCount> class_weights = PortQueueConfig{}.class_weights;
     DiscardThresholds thresholds{};
+    // Finding A6: `Segmentation Rate` on every host, in segments/s. At or below zero each
+    // connection's SAR is paced by its own PCR.
+    double segmentation_rate = 0.0;
     SimTime link_delay = SimTime::from_us(100);
     // Per-switch connection-lookup times. Zero by default, as the module's default is.
     SwitchDelays delays{};

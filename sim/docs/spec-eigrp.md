@@ -2085,6 +2085,13 @@ again, is the clearest sign the reference's author knew that list grows with sum
 **VERIFIED** `[as.c]` -- all four call sites, both frees and the dead store read by hand on
 2026-12-19.
 
+*Port:* we merge on both failure paths and keep the deviation deliberately -- the wrapper exists to
+make summaries advertised and two of its four callers defeat that (finding E1, closed 2026-12-20).
+The difference is observable and measured: on both the hold-timeout and the link-failure path an
+aggregate whose own best component loses its best route leaves one Update carrying the aggregate's
+new metric, where the reference leaves none. `tests/test_summary.cpp` `[e1]` holds the two
+scenarios and the numbers.
+
 The model's stated intent is that a summary is always advertised **as an internal EIGRP route**,
 even when every component it summarises is external — and that is what the comment in
 `eigrp_internal_route_tlv_create` says. The code does **not** do that. The condition it actually

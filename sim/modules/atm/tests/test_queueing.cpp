@@ -1,5 +1,7 @@
 // Per-VC queueing: the service order between categories, round-robin inside one, the discard
 // thresholds and EFCI marking - all on the queue set alone, with no kernel in the way.
+#include <algorithm>
+#include <array>
 #include <string>
 #include <vector>
 
@@ -472,4 +474,87 @@ TEST_CASE("a cell for an unknown VC is refused rather than silently queued") {
     q.add_vc(1, ServiceCategory::Ubr);
     CHECK(q.enqueue(99, f.cell(0, 32), SimTime{}).outcome == EnqueueOutcome::NoSuchVc);
     CHECK(q.used_cells() == 0);
+}
+
+namespace {
+
+// Drains `n` cells and returns their VCIs, which is how each category is identified below.
+std::vector<std::uint32_t> drain(PortQueues& q, int n) {
+    std::vector<std::uint32_t> out;
+    for (int i = 0; i < n; ++i) {
+        auto pk = q.dequeue(SimTime{});
+        if (!pk.has_value()) break;
+        out.push_back(read_cell(*pk)->vci);
+    }
+    return out;
+}
+
+// A port with one greedy CBR VC (VCI 33) and one greedy UBR VC (VCI 32), `depth` cells each.
+PortQueues two_greedy(QFix& f, ServiceScheme scheme, std::array<std::int32_t, 5> weights, int depth) {
+    PortQueueConfig cfg;
+    cfg.capacity_cells = 1000;
+    cfg.thresholds.efci = 1.0;  // marking off: the test sees only the service order
+    cfg.scheme = scheme;
+    cfg.class_weights = weights;
+    PortQueues q(cfg);
+    q.add_vc(10, ServiceCategory::Ubr);
+    q.add_vc(20, ServiceCategory::Cbr);
+    for (int i = 0; i < depth; ++i) {
+        REQUIRE(q.enqueue(10, f.cell(0, 32), SimTime{}).outcome == EnqueueOutcome::Queued);
+        REQUIRE(q.enqueue(20, f.cell(0, 33), SimTime{}).outcome == EnqueueOutcome::Queued);
+    }
+    return q;
+}
+
+}  // namespace
+
+TEST_CASE("A1 the default rotates across the service categories instead of starving the lower ones") {
+    QFix f;
+    // Two backlogged categories. Round Robin is the reference's default
+    // (`ams_tm_support.ex.c:449`), so the two take turns and neither waits for the other to
+    // drain. Under strict priority by category -- what this port did until A1 closed -- the ten
+    // CBR cells would all precede the ten UBR ones.
+    PortQueues q = two_greedy(f, ServiceScheme::RoundRobin, {{1, 1, 1, 1, 1}}, 10);
+    const std::vector<std::uint32_t> got = drain(q, 20);
+    REQUIRE(got.size() == 20);
+    const std::vector<std::uint32_t> alternating = {33, 32, 33, 32, 33, 32, 33, 32, 33, 32,
+                                                    33, 32, 33, 32, 33, 32, 33, 32, 33, 32};
+    CHECK(got == alternating);
+    // The half-way point is the whole claim: five of each, not ten of one.
+    CHECK(std::count(got.begin(), got.begin() + 10, 33u) == 5);
+    CHECK(std::count(got.begin(), got.begin() + 10, 32u) == 5);
+}
+
+TEST_CASE("A1 Priority Queuing serves the categories strictly, by configured class weight") {
+    QFix f;
+    // The reference builds a priority array only under Priority Queuing, ordered by the queue's
+    // own `Weight` (`ams_qm_support.ex.c:212-218`). With CBR carrying the highest weight it
+    // drains before UBR gets a cell.
+    PortQueues q = two_greedy(f, ServiceScheme::PriorityQueuing, {{5, 4, 3, 2, 1}}, 10);
+    const std::vector<std::uint32_t> got = drain(q, 20);
+    REQUIRE(got.size() == 20);
+    CHECK(std::count(got.begin(), got.begin() + 10, 33u) == 10);
+    CHECK(std::count(got.begin() + 10, got.end(), 32u) == 10);
+
+    // Reverse the weights and the order reverses with them: the priority is the weight, not the
+    // service category.
+    QFix g;
+    PortQueues r = two_greedy(g, ServiceScheme::PriorityQueuing, {{1, 2, 3, 4, 5}}, 10);
+    const std::vector<std::uint32_t> rev = drain(r, 20);
+    REQUIRE(rev.size() == 20);
+    CHECK(std::count(rev.begin(), rev.begin() + 10, 32u) == 10);
+    CHECK(std::count(rev.begin() + 10, rev.end(), 33u) == 10);
+}
+
+TEST_CASE("A1 equal class weights land on the reference's own tie-break") {
+    QFix f;
+    // `ams_qm_pq_priority_mapping_obtain` picks the maximum with `>=` while scanning upward
+    // (`ams_qm_support.ex.c:262-268`), so with every weight the same the LAST queue wins -- here
+    // UBR, the highest `ServiceCategory`. That is why the shipped weights are equal and a port
+    // selecting Priority Queuing has to say what order it wants.
+    PortQueues q = two_greedy(f, ServiceScheme::PriorityQueuing, {{1, 1, 1, 1, 1}}, 4);
+    const std::vector<std::uint32_t> got = drain(q, 8);
+    REQUIRE(got.size() == 8);
+    CHECK(std::count(got.begin(), got.begin() + 4, 32u) == 4);
+    CHECK(std::count(got.begin() + 4, got.end(), 33u) == 4);
 }

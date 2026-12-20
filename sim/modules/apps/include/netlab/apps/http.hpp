@@ -126,7 +126,11 @@ private:
     Conn* connection_for(const std::string& server, bool force_new);
     void send_to(Conn& c, HttpBatch batch);
     void start_pending();
-    void page_over();
+    // `current_key` is the connection whose last object completed the page -- the reference's
+    // `session_ptr`. Finding P8.
+    void page_over(int current_key);
+    void arm_idle_expiry(Conn* c, SimTime now, double idle);
+    Conn* conn_by_key(int key);
     void abandon_page();
     void release_conn(int key);
     void end_manager();
@@ -144,6 +148,11 @@ private:
     int next_key_ = 1;
     int page_gen_ = 0;
     std::string header_server_;
+    // The connection the current page's header object went to: the reference's
+    // `header_page_session_ptr` (finding P8).
+    int header_key_ = 0;
+    // The pending interrupt was an idle-period expiry rather than a client's own close report.
+    bool ev_expiry_ = false;
     int repeats_left_ = 0;
     std::vector<Conn> conns_;
     // the objects not requested yet, in the order the page queued them
