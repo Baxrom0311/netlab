@@ -21,12 +21,15 @@ struct PingNet {
     Topology topo;
     static constexpr double kRoundTrip = 0.006;
 
+    // `start_time` and `inter_repetition` are DISTRIBUTION SPECIFICATIONS, not constants
+    // (finding I18): the reference reads both as strings and draws their outcomes at run time.
     PingNet(const std::string& dest, PingPatternConfig pattern = {}, std::int32_t repetitions = 1,
-            double inter_repetition = 0, bool register_pattern = true, bool strict = false) {
+            const std::string& inter_repetition = "constant (0.0)", bool register_pattern = true,
+            bool strict = false) {
         NodeIpConfig h1 = host({iface("10.0.1.2", "255.255.255.0")}, "10.0.1.1");
         PingDemandConfig demand;
         demand.pattern = pattern.name;
-        demand.start_time = 1.0;
+        demand.start_time = "constant (1.0)";
         demand.destination = dest;
         demand.max_repetitions = repetitions;
         demand.inter_repetition_time = inter_repetition;
@@ -118,7 +121,7 @@ TEST_CASE("an unreachable destination logs one timeout for the first request onl
 TEST_CASE("repetition sessions start after the inter-repetition time") {
     // Acceptance test 30: two sessions, 10 s apart, measured from the fifth request.
     PingPatternConfig pattern;  // Default: 1 s, 64 bytes, count 5, timeout 20 s
-    PingNet net("10.0.2.2", pattern, /*repetitions=*/2, /*inter_repetition=*/10.0);
+    PingNet net("10.0.2.2", pattern, /*repetitions=*/2, /*inter_repetition=*/"constant (10.0)");
     REQUIRE(net.topo.run(sec(30)).has_value());
     const auto requests = net.topo.stat("H1", stat_name::ping_requests_sent, 0);
     REQUIRE(requests.size() == 10);
@@ -146,13 +149,13 @@ TEST_CASE("a pattern with a different interval, size and count is honoured") {
 TEST_CASE("the fallback Default pattern works without a configuration node, strict mode ignores it") {
     // Acceptance test 36 and spec 20.20.
     SECTION("default mode uses the fallback pattern") {
-        PingNet net("10.0.2.2", PingPatternConfig{}, 1, 0, /*register_pattern=*/false, /*strict=*/false);
+        PingNet net("10.0.2.2", PingPatternConfig{}, 1, "constant (0.0)", /*register_pattern=*/false, /*strict=*/false);
         REQUIRE(net.topo.run(sec(10)).has_value());
         CHECK(net.topo.stat("H1", stat_name::ping_requests_sent, 0).size() == 5);
         CHECK(net.topo.stat("H1", stat_name::ping_replies_received, 0).size() == 5);
     }
     SECTION("strict compatibility mode ignores the demand with one log entry") {
-        PingNet net("10.0.2.2", PingPatternConfig{}, 1, 0, /*register_pattern=*/false, /*strict=*/true);
+        PingNet net("10.0.2.2", PingPatternConfig{}, 1, "constant (0.0)", /*register_pattern=*/false, /*strict=*/true);
         REQUIRE(net.topo.run(sec(10)).has_value());
         CHECK(net.topo.stat("H1", stat_name::ping_requests_sent, 0).empty());
         const auto logs = net.topo.net().logs();
@@ -165,7 +168,7 @@ TEST_CASE("the fallback Default pattern works without a configuration node, stri
     SECTION("a pattern that exists nowhere is always ignored") {
         PingPatternConfig pattern;
         pattern.name = "Nonexistent";
-        PingNet net("10.0.2.2", pattern, 1, 0, /*register_pattern=*/false, /*strict=*/false);
+        PingNet net("10.0.2.2", pattern, 1, "constant (0.0)", /*register_pattern=*/false, /*strict=*/false);
         REQUIRE(net.topo.run(sec(10)).has_value());
         CHECK(net.topo.stat("H1", stat_name::ping_requests_sent, 0).empty());
     }
@@ -212,7 +215,7 @@ TEST_CASE("two echo requests delivered in the same instant are both answered") {
         NodeIpConfig h = host({iface(addr, "255.255.255.0")}, gw);
         PingDemandConfig demand;
         demand.pattern = pattern.name;
-        demand.start_time = 1.0;
+        demand.start_time = "constant (1.0)";
         demand.destination = "10.0.9.9";
         demand.max_repetitions = 1;
         demand.destination_node = "H2";
@@ -247,7 +250,7 @@ TEST_CASE("an unknown ping pattern keeps its row, so later demands keep their di
     NodeIpConfig h1 = host({iface("10.0.1.2", "255.255.255.0")}, "10.0.1.1");
     PingDemandConfig bad;
     bad.pattern = "Nonexistent";
-    bad.start_time = 1.0;
+    bad.start_time = "constant (1.0)";
     bad.destination = "10.0.2.2";
     bad.destination_node = "H2";
     bad.max_repetitions = 1;
@@ -271,4 +274,99 @@ TEST_CASE("an unknown ping pattern keeps its row, so later demands keep their di
     // Row 1 is the valid one, and it is still row 1.
     CHECK(topo.stat("H1", stat_name::ping_requests_sent, 1).size() == 5);
     CHECK(topo.stat("H1", stat_name::ping_replies_received, 1).size() == 5);
+}
+
+// ---- finding I18: the two times are distributions, drawn at run time ---------------------------
+
+namespace {
+
+// H1 --- R --- H2 with `demands` ping rows on H1, all using the Default pattern.
+void build_ping_topo(Topology& topo, std::vector<PingDemandConfig> demands) {
+    NodeIpConfig h1 = host({iface("10.0.1.2", "255.255.255.0")}, "10.0.1.1");
+    for (PingDemandConfig& d : demands) {
+        d.pattern = "Default";
+        d.destination = "10.0.2.2";
+        d.destination_node = "H2";
+    }
+    h1.ping_demands = std::move(demands);
+    h1.ping_patterns = {PingPatternConfig{}};  // 1 s interval, count 5
+    NodeIpConfig r = router({iface("10.0.1.1", "255.255.255.0"), iface("10.0.2.1", "255.255.255.0")});
+    NodeIpConfig h2 = host({iface("10.0.2.2", "255.255.255.0")}, "10.0.2.1");
+    topo.add("H1", h1);
+    topo.add("R", r);
+    topo.add("H2", h2);
+    topo.connect("H1", 0, "R", 0, SimTime::from_ms(1));
+    topo.connect("R", 1, "H2", 0, SimTime::from_ms(2));
+}
+
+PingDemandConfig demand_with(const std::string& start, const std::string& gap, std::int32_t reps) {
+    PingDemandConfig d;
+    d.start_time = start;
+    d.inter_repetition_time = gap;
+    d.max_repetitions = reps;
+    return d;
+}
+
+}  // namespace
+
+TEST_CASE("a ping demand's Start Time is a distribution drawn at run time") {
+    // Finding I18. `op_ima_obj_attr_get (i_th_spec_objid, "Start Time", start_time)` followed by
+    // `oms_dist_load_from_string` and one `oms_dist_outcome` -- ip/ip_icmp.pr.c:432-434. Ours
+    // read the attribute as a double, so a demand configured `uniform (3.0, 4.0)` started at 0.
+    Topology topo;
+    build_ping_topo(topo, {demand_with("uniform (3.0, 4.0)", "constant (0.0)", 1)});
+    REQUIRE(topo.run(sec(20)).has_value());
+    const auto requests = topo.stat("H1", stat_name::ping_requests_sent, 0);
+    REQUIRE(requests.size() == 5);
+    // The outcome is inside the support and is not either endpoint, so it cannot have come from
+    // a constant read of the attribute string nor from the 1.0 default.
+    const double start = requests[0].time.seconds();
+    CHECK(start > 3.0);
+    CHECK(start < 4.0);
+    // The pattern's own 1 s interval still paces the rest of the session from there.
+    CHECK(requests[4].time - requests[0].time == sec(4.0));
+}
+
+TEST_CASE("the Start Time draws run last demand first, as the reference's parse does") {
+    // `ip_icmp_ping_specs_parse` counts DOWN -- `for (i_th_spec = num_ping_specs - 1; i_th_spec >=
+    // 0; i_th_spec--)` over a list removed from the TAIL (ip/ip_icmp.pr.c:423-426) -- and the
+    // Start Time outcome is drawn inside that loop (:434), while the scheduling is a separate
+    // ascending loop (:655-670). So with two demands sharing one distribution the LAST row gets
+    // the stream's first draw. Asserted against a one-demand control rather than a hard-coded
+    // outcome, so it pins the order and not the generator.
+    Topology one;
+    build_ping_topo(one, {demand_with("exponential (5.0)", "constant (0.0)", 1)});
+    REQUIRE(one.run(sec(60)).has_value());
+    const auto control = one.stat("H1", stat_name::ping_requests_sent, 0);
+    REQUIRE_FALSE(control.empty());
+    const double first_draw = control[0].time.seconds();
+
+    Topology two;
+    build_ping_topo(two, {demand_with("exponential (5.0)", "constant (0.0)", 1),
+                          demand_with("exponential (5.0)", "constant (0.0)", 1)});
+    REQUIRE(two.run(sec(60)).has_value());
+    const auto row0 = two.stat("H1", stat_name::ping_requests_sent, 0);
+    const auto row1 = two.stat("H1", stat_name::ping_requests_sent, 1);
+    REQUIRE_FALSE(row0.empty());
+    REQUIRE_FALSE(row1.empty());
+    // Row 1, the last demand, consumed the first draw; row 0 got the second.
+    CHECK(row1[0].time.seconds() == Approx(first_draw));
+    CHECK(row0[0].time.seconds() != Approx(first_draw));
+}
+
+TEST_CASE("Inter-repetition Time is redrawn for every repetition") {
+    // `next_ping_session_time = op_sim_time () + oms_dist_outcome (ping_specs_ptr
+    // [req_index].repeat_dsptr)` -- ip/ip_icmp.pr.c:733, a fresh outcome per session off a handle
+    // loaded once at :587. Ours added the same constant every time, so the gaps were identical.
+    Topology topo;
+    build_ping_topo(topo, {demand_with("constant (1.0)", "exponential (10.0)", 3)});
+    REQUIRE(topo.run(sec(300)).has_value());
+    const auto requests = topo.stat("H1", stat_name::ping_requests_sent, 0);
+    REQUIRE(requests.size() == 15);  // three sessions of five
+    const double gap1 = (requests[5].time - requests[4].time).seconds();
+    const double gap2 = (requests[10].time - requests[9].time).seconds();
+    CHECK(gap1 > 0.0);
+    CHECK(gap2 > 0.0);
+    // Two independent exponential outcomes; a constant would make these equal to the bit.
+    CHECK(gap1 != Approx(gap2));
 }

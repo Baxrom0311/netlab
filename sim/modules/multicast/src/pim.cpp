@@ -545,9 +545,8 @@ void PimSm::log_rp_unknown(netaddr::Ipv4Address grp) {
     //  * end of simulation writes ONE entry holding the whole table, not one entry per pair.
     // The row layout is the reference's `%-30s  %-20s` with the node name shortened to 30 from the
     // right (`:5674`, `oms_string_support.ex.c:102-139`); the wording around it is our own.
-    // The table is still this node's: the reference's is image-wide, which is finding G3 and needs
-    // the log handles themselves to move out of `McastNode` before it can be matched.
-    node_->log.accumulate_row(LogKind::PimConfigError, std::string(log_text::kNoRpForGroup),
+    // The table is image-wide since finding G3 closed: one entry holds every node's rows.
+    node_->log.accumulate_row(LogKind::PimConfigError, now_time(), std::string(log_text::kNoRpForGroup),
                               grp.to_string() + " " + node_->setup.node_name,
                               table_row(node_->setup.node_name, grp.to_string()));
 }
@@ -565,11 +564,11 @@ void PimSm::log_no_ucast_route(netaddr::Ipv4Address dest) {
     //  * the row is stamped with the time and the event of the FIRST occurrence, in the
     //    reference's `%-10.2f  %-10s  %-20s  %-20s` columns (`:5841`), and end of simulation
     //    writes ONE entry holding the whole table.
-    // The table is still this node's, where the reference's is image-wide: finding G3.
+    // The table is image-wide since finding G3 closed.
     const auto ev = op_ev_current();
     const std::string ev_str = ev ? op_ev_id_str_get(*ev).value_or(std::string{}) : std::string{};
     const std::string addr = dest.to_string();
-    node_->log.accumulate_row(LogKind::PimPacketDrop, std::string(log_text::kNoUcastRoute),
+    node_->log.accumulate_row(LogKind::PimPacketDrop, now_time(), std::string(log_text::kNoUcastRoute),
                               addr + " " + node_->setup.node_name,
                               column(std::format("{:.2f}", now_sec()), 10) + "  " + column(ev_str, 10) + "  " +
                                   column(shorten(node_->setup.node_name, 20), 20) + "  " + addr);
@@ -589,11 +588,12 @@ void PimSm::log_invalid_rp_conf(const RpConfigErrorRow& e) {
     //  * a row names the node, the numeric attribute code and the value that was refused, in the
     //    reference's `%-35s  %-9d<tab>%s` columns, with the value shortened to 15 in the address
     //    entry and to 10 in the ACL one (`:5362`, `:5372`).
-    const bool acl = is_acl_reason(e.reason);
+    // The row itself is `invalid_rp_log_row` (rp.cpp), shared with `shared_rp_config`'s pass over
+    // the auto-RP and bootstrap candidates -- see the note there.
     node_->log.accumulate_list_row(
-        LogKind::PimConfigError, std::string(acl ? log_text::kInvalidRpAcls : log_text::kInvalidRpAddresses),
-        column(shorten(node_->setup.node_name, 35), 35) + "  " + column(std::to_string(e.code), 9) + "\t" +
-            shorten(e.value, acl ? 10 : 15));
+        LogKind::PimConfigError, now_time(),
+        std::string(is_acl_reason(e.reason) ? log_text::kInvalidRpAcls : log_text::kInvalidRpAddresses),
+        invalid_rp_log_row(node_->setup.node_name, e));
 }
 
 void PimSm::discard(packet::Packet& pk, DiscardReason reason) {

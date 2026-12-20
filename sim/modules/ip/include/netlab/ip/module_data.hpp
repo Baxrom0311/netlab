@@ -165,12 +165,15 @@ struct PingPattern {
 
 struct PingDemand {
     std::string pattern = "Default";
-    double start_time = 1.0;
+    // Distribution specifications, drawn at run time -- see PingDemandConfig and finding I18.
+    // `Start Time` is drawn once while the demands are parsed; `Inter-repetition Time` is
+    // redrawn for every repetition of the session.
+    std::string start_time = "constant (1.0)";
     std::uint32_t tos = 0;
     netaddr::Ipv4Address dest{};           // 0.0.0.0 = resolve at send time (unsupported here)
     netaddr::Ipv4Address src{};            // 0.0.0.0 = let IP choose
     std::int32_t max_repetitions = 1;      // -1 = unlimited
-    double inter_repetition_time = 0;
+    std::string inter_repetition_time = "constant (0.0)";
     std::string dest_node_name;
     std::string source_node_name;
 };

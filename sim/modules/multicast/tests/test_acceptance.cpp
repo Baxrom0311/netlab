@@ -49,6 +49,12 @@ std::string digest(Net& net) {
             for (const auto& [at, group] : rec->received) out += "  a " + netlab::to_string(at) + " " + group.to_string() + "\n";
         }
     }
+    // The log, once -- it is image-wide since finding G3 closed, so it belongs here and not under
+    // a node. It is the module's only structure that every partition's threads write to, and its
+    // physical arrival order is deliberately NOT thread-independent; what has to be is the merge
+    // `entries()` performs over it. Printing it here is what tests that.
+    for (const LogEntry& e : mcast_log().entries())
+        out += "log " + netlab::to_string(e.time) + " " + std::string(to_string(e.kind)) + " " + e.text + "\n";
     return out;
 }
 
@@ -538,4 +544,63 @@ TEST_CASE("acceptance 53: a chain converges to the hand-computed shared trees") 
         }
     }
     net.run(60.0);
+}
+
+TEST_CASE("acceptance 51b: the image-wide log is bit-identical across partitions and threads") {
+    // Finding G3 moved the log out of `McastNode` into one object per simulation image, which
+    // makes it the only structure in this module that every partition's threads write to. Its
+    // arrival order is deliberately not thread-independent -- a mutex buys memory integrity and
+    // nothing else -- so what has to be tested is the merge `McastLog::entries()` performs over
+    // it: a stable sort on (time, writing node's object id, that node's own sequence), with the
+    // 25-entry budget and the 250-row table cap spent on that order rather than on arrival.
+    //
+    // Eight routers, each with two refused static RP rows and one refused group-filter ACL, so
+    // every one of them offers three list rows and one direct configuration error. Nothing links
+    // them: the point is the shared log, not the protocol.
+    const auto build = [](NetworkConfig cfg) {
+        auto net = std::make_unique<Net>(cfg);
+        for (int i = 0; i < 8; ++i) {
+            McastSetup r = router_setup({{"10.0." + std::to_string(i) + ".1", 24}});
+            r.pim_sim_efficiency = false;
+            StaticRpRow bad;
+            bad.address = "Not Configured";
+            StaticRpRow acl_row;
+            acl_row.address = "10.0.9.9";
+            acl_row.filter.acl = "acl-" + std::to_string(i);
+            r.pim.static_rp = {bad, bad, acl_row};
+            net->add_node("R" + std::to_string(i), r,
+                          static_cast<netlab::kernel::PartitionId>(static_cast<std::uint32_t>(i) % cfg.partitions));
+        }
+        return net;
+    };
+
+    std::string reference;
+    for (const std::uint32_t partitions : {1u, 2u, 4u}) {
+        for (const std::uint32_t threads : {1u, 2u, 4u, 8u}) {
+            NetworkConfig cfg;
+            cfg.seed = 54321;
+            cfg.partitions = partitions;
+            cfg.threads = threads;
+            auto net = build(cfg);
+            net->run(5.0);
+            CHECK(net->net->errors().empty());
+            std::string d;
+            for (const LogEntry& e : mcast_log().entries())
+                d += netlab::to_string(e.time) + " " + std::string(to_string(e.kind)) + " " + e.text + "\n";
+            CHECK_FALSE(d.empty());
+            if (reference.empty()) {
+                reference = d;
+            } else {
+                CHECK(d == reference);
+            }
+        }
+    }
+    // The run really did log, and it logged ONE entry per header holding all eight nodes' rows
+    // rather than one entry per node: 8 x 2 refused addresses = 16 rows under one header and 8
+    // refused ACLs under another. Two entries, 26 lines. A per-node log would have given
+    // sixteen entries of 3 and 2 lines, 40 lines in all.
+    const std::size_t lines = static_cast<std::size_t>(std::count(reference.begin(), reference.end(), '\n'));
+    CHECK(reference.find(std::string(log_text::kInvalidRpAddresses)) != std::string::npos);
+    CHECK(reference.find(std::string(log_text::kInvalidRpAcls)) != std::string::npos);
+    CHECK(lines == 1 + 16 + 1 + 8);
 }

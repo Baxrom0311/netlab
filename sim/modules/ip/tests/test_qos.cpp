@@ -83,7 +83,12 @@ TEST_CASE("the classification list is scanned from the last entry to the first")
     CHECK(qm.classify(info(100, 0, proto::udp)) == 0);
 }
 
-TEST_CASE("the ToS Based default profile puts each precedence in its own queue") {
+TEST_CASE("the ToS Based default profile classifies on the raw queue index, not the ToS constant") {
+    // Finding V2. This test used to assert `classify(tos = 32 * k) == k` -- that each precedence
+    // got its own queue -- which is what a profile called "ToS Based" ought to do and is not what
+    // the reference ships. `ip/ip_qos_attr_def_support.ex.c:131` passes `(OmsT_Qm_Tos) queue`,
+    // the raw index 0..7, and `ip/ip_qos_support.ex.c:6699` compares it against the datagram's
+    // whole ToS byte (`:7084`), whose real values are 0/32/.../224 (`include/oms_qm.h:151-162`).
     const QueueProfile p = default_profile_tos_based(QueueScheme::Wfq);
     REQUIRE(p.queues.size() == 8);
     CHECK(p.aggregate_limit == 500);
@@ -91,8 +96,14 @@ TEST_CASE("the ToS Based default profile puts each precedence in its own queue")
     CHECK(p.queues[3].byte_count == 8000);
     QueueManager qm;
     qm.configure(p, 1e6, 1000000, 1500);
+    // A ToS byte of 0..7 reaches the queue of that number.
     for (std::int32_t k = 0; k < 8; ++k) {
-        CHECK(qm.classify(info(100, static_cast<std::uint32_t>(32 * k))) == k);
+        CHECK(qm.classify(info(100, static_cast<std::uint32_t>(k))) == k);
+    }
+    // A real ToS constant reaches NONE of them except Best Effort (0, which is also queue 0's
+    // match value and the default queue), so every marked datagram shares one queue.
+    for (std::int32_t k = 1; k < 8; ++k) {
+        CHECK(qm.classify(info(100, static_cast<std::uint32_t>(32 * k))) == p.default_queue);
     }
 }
 

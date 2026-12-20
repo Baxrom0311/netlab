@@ -329,13 +329,13 @@ void apply_config(Network& net, ObjId ip_module, const NodeIpConfig& cfg) {
         for (const PingDemandConfig& p : cfg.ping_demands) {
             if (auto row = net.add_row(*pt)) {
                 net.set_attr(*row, "Ping Pattern", AttrValue{p.pattern});
-                net.set_attr(*row, "Start Time", AttrValue{p.start_time});
+                net.set_attr(*row, "Start Time", AttrValue{p.start_time});  // a distribution spec (I18)
                 net.set_attr(*row, "Type of Service", AttrValue{static_cast<std::int64_t>(p.tos)});
                 net.set_attr(*row, "Destination IP Address", AttrValue{p.destination});
                 net.set_attr(*row, "Source IP Address", AttrValue{p.source});
                 net.set_attr(*row, "Maximum Repetition Count",
                              AttrValue{static_cast<std::int64_t>(p.max_repetitions)});
-                net.set_attr(*row, "Inter-repetition Time", AttrValue{p.inter_repetition_time});
+                net.set_attr(*row, "Inter-repetition Time", AttrValue{p.inter_repetition_time});  // I18
                 net.set_attr(*row, "Destination Node", AttrValue{p.destination_node});
             }
         }
@@ -453,12 +453,12 @@ NodeIpConfig read_config(ObjId ip_module) {
     for (ObjId row : rows_of(ip_module, "Ping Traffic")) {
         PingDemandConfig p;
         p.pattern = get_str(row, "Ping Pattern", "Default");
-        p.start_time = get_dbl(row, "Start Time", 1.0);
+        p.start_time = get_str(row, "Start Time", "constant (1.0)");
         p.tos = static_cast<std::uint32_t>(get_int(row, "Type of Service", 0));
         p.destination = get_str(row, "Destination IP Address");
         p.source = get_str(row, "Source IP Address");
         p.max_repetitions = static_cast<std::int32_t>(get_int(row, "Maximum Repetition Count", 1));
-        p.inter_repetition_time = get_dbl(row, "Inter-repetition Time", 0);
+        p.inter_repetition_time = get_str(row, "Inter-repetition Time", "constant (0.0)");
         p.destination_node = get_str(row, "Destination Node");
         cfg.ping_demands.push_back(p);
     }

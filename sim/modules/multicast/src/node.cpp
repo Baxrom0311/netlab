@@ -38,32 +38,65 @@ std::string_view to_string(LogKind k) {
     return "IP/Notification";
 }
 
-void McastLog::write(LogKind k, SimTime at, std::string text) {
-    std::size_t& n = written_[k];
-    if (n >= kMaxEntriesPerKind) return;
-    ++n;
-    entries_.push_back(LogEntry{k, at, std::move(text)});
+McastLog::Origin McastLog::next_origin(ObjId node, SimTime at) {
+    Origin o;
+    o.time = at;
+    o.node = node;
+    o.seq = seq_[node]++;
+    return o;
 }
 
-void McastLog::accumulate(LogKind k, std::string text) { ++pending_[{static_cast<int>(k), std::move(text)}]; }
+void McastLog::record(ObjId node, LogKind k, SimTime at, std::string text) {
+    // Each node is bounded at `kMaxEntriesPerKind` of a kind, which is the whole image's budget
+    // and therefore an upper bound on what a node can contribute to it; the budget itself is
+    // spent in `entries()`, on the merged order. See the note on the class.
+    std::size_t& n = written_[{static_cast<int>(k), node}];
+    if (n >= kMaxEntriesPerKind) return;
+    ++n;
+    records_.push_back(Record{k, next_origin(node, at), std::move(text)});
+}
 
-void McastLog::accumulate_row(LogKind k, std::string header, std::string key, std::string row) {
+void McastLog::write(ObjId node, LogKind k, SimTime at, std::string text) {
+    const std::lock_guard<std::mutex> lk(mutex_);
+    record(node, k, at, std::move(text));
+}
+
+void McastLog::accumulate(LogKind k, std::string text) {
+    const std::lock_guard<std::mutex> lk(mutex_);
+    ++pending_[{static_cast<int>(k), std::move(text)}];
+}
+
+void McastLog::accumulate_row(ObjId node, LogKind k, SimTime at, std::string header, std::string key,
+                              std::string row) {
     // The reference tests the hash for the key and inserts only when nothing is there
     // (`ip_notif_log_support.ex.c:5662-5678`, `:5828-5845`), so the FIRST row offered for a key is
     // the one kept -- which is how the no-unicast-route table comes to carry the time of the
-    // first occurrence rather than of the last.
-    tables_[{static_cast<int>(k), std::move(header)}].try_emplace(std::move(key), std::move(row));
+    // first occurrence rather than of the last. With the table shared by every node, "first" has
+    // to mean earliest by (time, node, sequence) and not earliest to arrive, or the surviving row
+    // would depend on which thread got there first.
+    const std::lock_guard<std::mutex> lk(mutex_);
+    Row candidate{next_origin(node, at), std::move(row)};
+    auto& table = tables_[{static_cast<int>(k), std::move(header)}];
+    const auto [it, inserted] = table.try_emplace(std::move(key), candidate);
+    if (!inserted && candidate.origin < it->second.origin) it->second = std::move(candidate);
 }
 
-void McastLog::accumulate_list_row(LogKind k, std::string header, std::string row) {
-    lists_[{static_cast<int>(k), std::move(header)}].push_back(std::move(row));
+void McastLog::accumulate_list_row(ObjId node, LogKind k, SimTime at, std::string header, std::string row) {
+    const std::lock_guard<std::mutex> lk(mutex_);
+    lists_[{static_cast<int>(k), std::move(header)}].push_back(Row{next_origin(node, at), std::move(row)});
 }
 
 void McastLog::flush(SimTime at) {
+    // Once per image. Every module's end-of-simulation interrupt fires at the same simulated
+    // time and the accumulators are already complete by then, so whichever module arrives first
+    // produces the same entries.
+    const std::lock_guard<std::mutex> lk(mutex_);
+    if (flushed_) return;
+    flushed_ = true;
     for (const auto& [key, count] : pending_) {
         std::string text = key.second;
         if (count > 1) text += " (" + std::to_string(count) + " occurrences)";
-        write(static_cast<LogKind>(key.first), at, std::move(text));
+        record(kInvalidObjId, static_cast<LogKind>(key.first), at, std::move(text));
     }
     pending_.clear();
     // One entry per table, holding at most 250 rows and no count at all
@@ -75,7 +108,7 @@ void McastLog::flush(SimTime at) {
         sorted.reserve(rows.size());
         for (const auto& [row_key, row] : rows) {
             (void)row_key;
-            sorted.push_back(row);
+            sorted.push_back(row.text);
         }
         std::sort(sorted.begin(), sorted.end());
         std::string text = key.second;
@@ -84,35 +117,77 @@ void McastLog::flush(SimTime at) {
             if (n++ >= kMaxRowsPerTable) break;
             text += "\n" + row;
         }
-        write(static_cast<LogKind>(key.first), at, std::move(text));
+        record(kInvalidObjId, static_cast<LogKind>(key.first), at, std::move(text));
     }
     tables_.clear();
     // One entry per list, newest row first and the 250 newest kept, because the reference builds
     // the list by head insertion and the writer removes from the head (`:5369`, `:5379`,
-    // `:5403-5415`).
-    for (const auto& [key, rows] : lists_) {
+    // `:5403-5415`). "Newest" is by (time, node, sequence) so that the order does not depend on
+    // which partition's thread offered a row first.
+    for (auto& [key, rows] : lists_) {
         if (rows.empty()) continue;
+        std::stable_sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return b.origin < a.origin; });
         std::string text = key.second;
         std::size_t n = 0;
-        for (auto it = rows.rbegin(); it != rows.rend(); ++it) {
+        for (const Row& row : rows) {
             if (n++ >= kMaxRowsPerTable) break;
-            text += "\n" + *it;
+            text += "\n" + row.text;
         }
-        write(static_cast<LogKind>(key.first), at, std::move(text));
+        record(kInvalidObjId, static_cast<LogKind>(key.first), at, std::move(text));
     }
     lists_.clear();
 }
 
+std::vector<LogEntry> McastLog::entries() const {
+    const std::lock_guard<std::mutex> lk(mutex_);
+    return merged();
+}
+
+std::vector<LogEntry> McastLog::merged() const {
+    // The merge: every node's records in (time, node objid, that node's sequence) order, then the
+    // image's 25-per-kind budget spent on that order. `records_` is appended to in whatever order
+    // the threads reached the lock in, so nothing downstream of this sort may depend on it.
+    std::vector<const Record*> ordered;
+    ordered.reserve(records_.size());
+    for (const Record& r : records_) ordered.push_back(&r);
+    std::stable_sort(ordered.begin(), ordered.end(),
+                     [](const Record* a, const Record* b) { return a->origin < b->origin; });
+    std::vector<LogEntry> out;
+    out.reserve(ordered.size());
+    std::map<int, std::size_t> budget;
+    for (const Record* r : ordered) {
+        std::size_t& n = budget[static_cast<int>(r->kind)];
+        if (n >= kMaxEntriesPerKind) continue;
+        ++n;
+        out.push_back(LogEntry{r->kind, r->origin.time, r->text});
+    }
+    return out;
+}
+
 std::size_t McastLog::count(LogKind k) const {
-    return static_cast<std::size_t>(std::count_if(entries_.begin(), entries_.end(),
-                                                  [k](const LogEntry& e) { return e.kind == k; }));
+    const std::lock_guard<std::mutex> lk(mutex_);
+    const std::vector<LogEntry> all = merged();
+    return static_cast<std::size_t>(
+        std::count_if(all.begin(), all.end(), [k](const LogEntry& e) { return e.kind == k; }));
 }
 
 std::size_t McastLog::count_text(std::string_view needle) const {
+    const std::lock_guard<std::mutex> lk(mutex_);
     std::size_t n = 0;
-    for (const LogEntry& e : entries_)
+    for (const LogEntry& e : merged())
         if (e.text.find(needle) != std::string::npos) ++n;
     return n;
+}
+
+void McastLog::clear() {
+    const std::lock_guard<std::mutex> lk(mutex_);
+    records_.clear();
+    written_.clear();
+    seq_.clear();
+    pending_.clear();
+    tables_.clear();
+    lists_.clear();
+    flushed_ = false;
 }
 
 // ---- McastNode -------------------------------------------------------------------------------
@@ -141,6 +216,18 @@ std::optional<SharedRpConfig>& shared_rp() {
 
 }  // namespace
 
+// The image-wide log (finding G3), the same shape as `shared_rp()` above: one object per
+// simulation image, emptied by `clear_mcast_setups`. It is NOT guarded by `registry_mutex()`,
+// because every write touches only the writing node's own records and sequence counter, and the
+// read side sorts rather than trusting arrival order -- see the note on `McastLog`.
+McastLog& mcast_log() {
+    static McastLog log;
+    return log;
+}
+
+}  // namespace netlab::multicast
+namespace netlab::multicast {
+
 void set_mcast_setup(ObjId module, McastSetup setup) {
     const std::lock_guard<std::mutex> lk(registry_mutex());
     setups()[module] = std::move(setup);
@@ -152,6 +239,7 @@ void clear_mcast_setups() {
     setups().clear();
     nodes().clear();
     shared_rp().reset();
+    mcast_log().clear();
     PimBodyStore::instance().clear();
 }
 
@@ -188,7 +276,6 @@ SharedRpConfig shared_rp_config() {
     // file-static lists in process-initialisation order instead, which is not reproducible
     // across partitions (deviation 26.7).
     for (const auto& [module, setup] : setups()) {
-        (void)module;
         const auto iface_addr = [&setup](std::string_view name) -> std::optional<netaddr::Ipv4Address> {
             for (const ip::Iface& f : setup.ifaces.all()) {
                 if (f.name == name && f.has_address) return f.primary.addr;
@@ -200,6 +287,28 @@ SharedRpConfig shared_rp_config() {
         cfg.auto_rp.insert(cfg.auto_rp.end(), a.entries.begin(), a.entries.end());
         const RpReadResult b = read_candidate_rp(setup.pim.bootstrap.candidates, true, iface_addr);
         cfg.bootstrap.insert(cfg.bootstrap.end(), b.entries.begin(), b.entries.end());
+        // G7's residual, closed 2026-12-20. These two results' `errors` were DISCARDED here, so a
+        // refused auto-RP or bootstrap candidate row -- the reference's codes 3 to 6 and ACL codes
+        // 2 and 3, logged from `ip/ip_pim_sm.pr.c:5176`, `:5248` and `:5252` -- was logged by
+        // nothing on our side, and the two invalid-RP entries held the static rows only. What was
+        // missing was somewhere to put them: this pass runs ONCE for the whole network and is
+        // cached, so writing them to a per-node log would have duplicated them on every node that
+        // read the cache or attributed them to whichever node happened to read it first. With the
+        // log image-wide (finding G3) they go straight to it, keyed on the module whose
+        // configuration they came from, which is what `setups()` is ordered by. `at` is left at
+        // zero rather than `op_sim_time()`: the rows are a property of the configuration, this
+        // pass can run at any node's start time, and the entry they go into is a list whose order
+        // must not depend on which node asked for the cache first.
+        for (const RpConfigErrorRow& e : a.errors)
+            mcast_log().accumulate_list_row(
+                module, LogKind::PimConfigError, SimTime{},
+                std::string(is_acl_reason(e.reason) ? log_text::kInvalidRpAcls : log_text::kInvalidRpAddresses),
+                invalid_rp_log_row(setup.node_name, e));
+        for (const RpConfigErrorRow& e : b.errors)
+            mcast_log().accumulate_list_row(
+                module, LogKind::PimConfigError, SimTime{},
+                std::string(is_acl_reason(e.reason) ? log_text::kInvalidRpAcls : log_text::kInvalidRpAddresses),
+                invalid_rp_log_row(setup.node_name, e));
 
         // The candidate-BSR configuration: a priority of 0 together with an unconfigured local
         // interface means "not a BSR candidate" (spec 17.3).
@@ -510,6 +619,9 @@ void McastDispatch::init_enter() {
     node_ = std::make_unique<McastNode>();
     node_->module = module;
     node_->node = op_id_parent(module).value_or(kInvalidObjId);
+    // The log is image-wide (finding G3); this binds the node's own writes to its object id,
+    // which is what the merge orders on.
+    node_->log.bind(node_->node);
     if (const McastSetup* s = mcast_setup_of(module); s != nullptr) node_->setup = *s;
     // The attribute interface the two children publish (spec 9.2, 9.3, 15.5) is read here, once,
     // before anything in the setup has been used: an attribute set away from its declared default

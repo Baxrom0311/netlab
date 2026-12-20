@@ -102,7 +102,7 @@ std::string run_case(std::uint64_t seed, std::uint32_t partitions, std::uint32_t
     // A pings D, which adds the ICMP path and its timers.
     PingDemandConfig ping;
     ping.pattern = "Default";
-    ping.start_time = 2.0;
+    ping.start_time = "constant (2.0)";
     ping.destination = "10.0.4.2";
     ping.destination_node = "D";
     a.ping_demands = {ping};

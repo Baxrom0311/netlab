@@ -220,7 +220,7 @@ The reference has **three** accumulate-then-emit shapes, and `McastLog` now has 
   "SPT set up"; the 250 cap is `:5705`, `:5872`, `:6092`). The key is not what is printed: the
   no-unicast-route row carries the time and the event of the first occurrence, so "first write
   wins" only means the same thing on both sides if the two are kept apart.
-* `accumulate_list_row(kind, header, row)` — the same table shape with **no** de-duplication at
+* `accumulate_list_row(kind, at, header, row)` — the same table shape with **no** de-duplication at
   all, because "invalid RP configuration" accumulates into two plain lists (`:5330-5383`) and
   emits two entries (`:5419`, `:5489`), capped at 250 rows each (`:5403`, `:5473`). The reference
   inserts at the list head and the writer reads from the head, so the printed order is newest
@@ -231,8 +231,17 @@ Three of the four reach the Configuration handle `Model_Configuration_Error` (`:
 `:5721`) and one reaches `Packet Drop` (`:5889`); none reaches the Protocol handle
 `Model_Internals_Warning`, which is where ours put three of them until findings G4, G6 and G7 were
 closed (2026-12-19 and 2026-12-20). "SPT set up" writes `Results` (`:6109`) and ours already does.
-Every table is still per node rather than network-wide, which is finding G3 and cannot be fixed
-until the handles themselves leave `McastNode`.
+
+**The log is image-wide** (finding G3, closed 2026-12-20). Every handle, every 25-entry budget and
+every accumulator is created once per simulation image in the reference, behind a file-static
+Boolean: the handles at `ip_notif_log_support.ex.c:5933-5968` and `:91-99` and
+`ip_igmp_rte_intf.pr.c:818-840`, the accumulators as the file statics
+`ip_pim_invalid_addr_lptr`, `ip_pim_invalid_acl_lptr`, `no_rp_hash_table_ptr`,
+`no_ucast_route_hash_table_ptr` and `spt_table_hash_table_ptr` at `:82-88`. So a warning twenty
+routers raise is one entry of twenty rows, not twenty entries, and the 25-entry budget is a
+network-wide one. `McastLog` is now a single object reached through `mcast_log()`, emptied by
+`clear_mcast_setups` exactly as `shared_rp()` is, and `McastNode::log` is a `McastLogRef` that
+carries the node's object id into it. How that stays deterministic is in section 10.
 
 The `Attribute Code` column of the two invalid-RP entries is the reference's own numbering, from
 `IpT_Mcast_RP_Invalid_Conf` (`include/ip_notif_log_support.h:57-66`): 1 to 6 for refused addresses
@@ -241,10 +250,11 @@ bootstrap group prefix) and 1 to 3 for refused ACL names (static, auto, bootstra
 the reference subtracts the base code before printing the second list (`:5375`). `RpConfigErrorRow`
 carries that code and the refused value out of `read_static_rp` / `read_candidate_rp`.
 
-**Still open here:** `shared_rp_config` discards the errors `read_candidate_rp` returns, so a
-refused auto-RP or bootstrap candidate row is logged by the reference (`ip_pim_sm.pr.c:5176`,
-`:5248`, `:5252`) and by nothing here. Attributing those to a node needs the per-node pass that
-finding G3 would bring, and they are recorded under G7.
+**Closed here 2026-12-20** (G7's residual, which G3 unblocked): `shared_rp_config` used to
+discard the errors `read_candidate_rp` returns, so a refused auto-RP or bootstrap candidate row
+was logged by the reference (`ip_pim_sm.pr.c:5176`, `:5248`, `:5252`) and by nothing here. That
+pass already walks every configured node in (module objid, row index) order; with the log
+image-wide its errors have somewhere to go that does not duplicate them once per node.
 
 ## 10. Determinism
 
@@ -261,8 +271,21 @@ finding G3 would bring, and they are recorded under G7.
 * The convergence dimension index is assigned per node in first-seen order.
 * The module's registries are mutex-guarded, because a node registers its module data while a
   parallel run is initialising; nothing is ever iterated for a result.
+* **The image-wide log** (finding G3) is the one structure every partition's threads write to, and
+  it keeps two mechanisms apart on purpose. Its mutex buys memory integrity and nothing else: the
+  arrival order of `records_` is whatever the interleaving produced and nothing may depend on it.
+  Determinism comes from the read side — every record carries an `Origin` of (time, writing node's
+  object id, that node's own running sequence), `entries()` stable-sorts on it, and the 25-entry
+  budget and the 250-row caps are spent on that order rather than on arrival. Each node's sequence
+  is its own, so there is no shared counter to race for. `accumulate_row`'s "the first row offered
+  for a key wins" and `accumulate_list_row`'s newest-first order are both resolved by that key.
+  Where two nodes write in the same simulated instant our order is by object id and the
+  reference's is by write order: the residual finding U6 records, and the one 26.4p below already
+  declares for the table rows.
 * Acceptance test 51 compares a digest of every send, route table and delivery across 1, 2 and 4
-  partitions crossed with 1, 2, 4 and 8 threads.
+  partitions crossed with 1, 2, 4 and 8 threads, and now includes the image-wide log. Acceptance
+  test 51b sweeps the same grid over eight routers that all log, because 51's topology logs
+  nothing and so never exercised the shared store.
 
 ## 10a. The attribute interface
 

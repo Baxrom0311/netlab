@@ -88,17 +88,22 @@ TEST_CASE("an output buffer that cannot hold the third datagram drops it") {
 }
 
 TEST_CASE("a priority-queuing interface serves the high-priority datagram first") {
-    // Acceptance test 25 in a live network: the ToS Based profile maps precedence to queues.
+    // Acceptance test 25 in a live network. The shipped "ToS Based" profile classifies on the
+    // RAW queue index 0..7, not on the ToS constant for that precedence
+    // (`ip/ip_qos_attr_def_support.ex.c:131`, finding V2), so the datagram that reaches queue 7
+    // is the one whose whole ToS byte is 7. Until that finding closed this test marked the
+    // urgent datagram `7 * 32` and asserted it was served second, which only passed because our
+    // profile matched on `32 * i`.
     Topology topo;
     build_queued(topo, QueueScheme::PriorityQueuing, "ToS Based", 1e6);
     SendSpec low;
     low.at = 1.0;
     low.dest = "10.0.2.2";
     low.payload_bits = (1000 - 20) * 8;
-    low.tos = 0;  // precedence 0 -> queue 0
+    low.tos = 0;  // ToS byte 0 -> queue 0
     low.count = 3;
     SendSpec high = low;
-    high.tos = 7 * 32;  // precedence 7 -> queue 7, the highest priority
+    high.tos = 7;  // ToS byte 7 -> queue 7, the highest priority
     high.count = 1;
     topo.node("A").hooks->sends = {low, high};
     REQUIRE(topo.run(sec(3)).has_value());
@@ -107,9 +112,36 @@ TEST_CASE("a priority-queuing interface serves the high-priority datagram first"
     // The first departure is the one already in service when the high-priority packet arrived;
     // the high-priority packet is served next, ahead of the two remaining low ones.
     CHECK(rx.rx[0].tos == 0);
-    CHECK(rx.rx[1].tos == 7 * 32);
+    CHECK(rx.rx[1].tos == 7);
     CHECK(rx.rx[2].tos == 0);
     CHECK(rx.rx[3].tos == 0);
+}
+
+TEST_CASE("the shipped ToS Based profile does not prioritise a real ToS constant") {
+    // Finding V2's observable, in a live network: `Interactive Voice` is ToS byte 192, which the
+    // reference's own default profile has no rule for, so it falls to the default queue alongside
+    // Best Effort and is NOT served ahead of it. Before the fix our profile matched `32 * i` and
+    // 192 reached queue 6.
+    Topology topo;
+    build_queued(topo, QueueScheme::PriorityQueuing, "ToS Based", 1e6);
+    SendSpec low;
+    low.at = 1.0;
+    low.dest = "10.0.2.2";
+    low.payload_bits = (1000 - 20) * 8;
+    low.tos = 0;
+    low.count = 3;
+    SendSpec voice = low;
+    voice.tos = 6 * 32;  // OmsC_Qm_Interactive_Voice = 192
+    voice.count = 1;
+    topo.node("A").hooks->sends = {low, voice};
+    REQUIRE(topo.run(sec(3)).has_value());
+    const AppHooks& rx = *topo.node("B").hooks;
+    REQUIRE(rx.rx.size() == 4);
+    // Same queue, so FIFO order within it: the voice datagram leaves last, not second.
+    CHECK(rx.rx[0].tos == 0);
+    CHECK(rx.rx[1].tos == 0);
+    CHECK(rx.rx[2].tos == 0);
+    CHECK(rx.rx[3].tos == 6 * 32);
 }
 
 TEST_CASE("link failure removes the connected routes inside the failure event and recovery restores them") {
