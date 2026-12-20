@@ -164,6 +164,18 @@ void TcpConn::write_flight() {
     const double flight = static_cast<double>(unack_bytes());
     if (cs()) stat_write(cs()->flight, flight);
 }
+// Finding T17. `tcp_conn_retrans_stat_write` (tcp_conn_v3.pr.c:8414-8431) writes all three
+// handles, and the reference calls it from inside `tcp_una_buf_process`'s resend loop (`:4737`),
+// so every segment that loop sends is counted whoever called it -- including go-back-N, which
+// reaches it from `tcp_snd_data_process:4390-4404`.
+void TcpConn::retrans_stat_write() {
+    if (shared_) {
+        stat_write(shared_->stats.retrans, 1);
+        stat_write(shared_->stats.g_retrans, 1);
+    }
+    if (cs()) stat_write(cs()->retrans, 1);
+}
+
 void TcpConn::write_cwnd() {
     if (cs()) stat_write(cs()->cwnd, static_cast<double>(cwnd_));
 }
@@ -450,12 +462,9 @@ void TcpConn::arc_rsnd_syn_ack() {
     write_cwnd();
     // A measurement covering the resent range is abandoned (always, with Karn's algorithm).
     if ((rtt_active_ && seq_geq(rtt_seq_, snd_una_)) || p_.karn) rtt_active_ = false;
-    if (shared_) {
-        stat_write(shared_->stats.retrans, 1);
-        stat_write(shared_->stats.g_retrans, 1);
-    }
-    if (cs()) stat_write(cs()->retrans, 1);
+    retrans_stat_write();
     send_syn(syn_rcvd_flag_);
+    send_delay_stat_record();  // T18
     max_retrans_seq_ = snd_nxt_ - 1;
 }
 
@@ -1744,6 +1753,7 @@ void TcpConn::process_send_buffers() {
             len = std::min<std::uint32_t>(len, seq_len(snd_max_, snd_nxt_));
             if (len == 0) break;
             send_data(snd_nxt_, len, SendKind::resend);
+            retrans_stat_write();  // T17: the reference counts inside the resend loop
             sent = true;
         }
     }
@@ -1773,6 +1783,29 @@ void TcpConn::process_send_buffers() {
     }
     unsent_shrank_ = unsent_bytes() < before;
     send_delay_stats(unsent_bytes() > 0);
+}
+
+// Finding T18. The reference has TWO publishers. `tcp_seg_send_delay_stat_record`
+// (tcp_conn_v3.pr.c:7774-7810) is the retransmission paths' (`:2708` timeout, `:2978` fast,
+// `:6147` SYN resend, `:7974` New Reno): flight size, then each of the three stopwatches written
+// and reset if it is running, with no test on whether the send buffer shrank and no arming.
+void TcpConn::send_delay_stat_record() {
+    ConnStats* s = cs();
+    if (!s) return;
+    stat_write(s->flight, static_cast<double>(unack_bytes()));
+    const SimTime t = now();
+    if (nagle_watch_ != SimTime::max()) {
+        stat_write(s->delay_nagle, (t - nagle_watch_).seconds());
+        nagle_watch_ = SimTime::max();
+    }
+    if (rcvwnd_watch_ != SimTime::max()) {
+        stat_write(s->delay_rcvwnd, (t - rcvwnd_watch_).seconds());
+        rcvwnd_watch_ = SimTime::max();
+    }
+    if (cwnd_watch_ != SimTime::max()) {
+        stat_write(s->delay_cwnd, (t - cwnd_watch_).seconds());
+        cwnd_watch_ = SimTime::max();
+    }
 }
 
 void TcpConn::send_delay_stats(bool data_left) {
@@ -1954,11 +1987,7 @@ void TcpConn::on_retrans_timeout() {
     // connection carries the series too; because the series reduces to a max-value square wave,
     // its mere presence is the difference.
     if (cs()) stat_write(cs()->sacked, 0.0);
-    if (shared_) {
-        stat_write(shared_->stats.retrans, 1);
-        stat_write(shared_->stats.g_retrans, 1);
-    }
-    if (cs()) stat_write(cs()->retrans, 1);
+    retrans_stat_write();
     ++attempts_;
     if (attempts_ == 1) trans_start_ = now() - SimTime::from_seconds(current_rto_);
     if (flavour_ != Flavour::new_reno) snd_recover_ = snd_max_;
@@ -2013,12 +2042,11 @@ void TcpConn::on_retrans_timeout() {
     snd_nxt_ = snd_una_ + (fin ? 1u : len);
     max_retrans_seq_ = snd_nxt_ - 1;
     send_segment(f, std::move(data), true);
-    write_flight();
     backoff_ *= 2;
     current_rto_ = std::min(2 * current_rto_, p_.rto_max);
     if (cs()) stat_write(cs()->rto, current_rto_);
     arm_retrans_timer();
-    send_delay_stats(unsent_bytes() > 0);
+    send_delay_stat_record();  // T18; it writes the flight size itself
 }
 
 // ---- RTT and congestion control -------------------------------------------------------------------
@@ -2138,11 +2166,7 @@ void TcpConn::ecn_ack_process(const SegFields& f) {
 void TcpConn::fast_retransmit() {
     fast_retrans_this_event_ = true;
     if (flavour_ == Flavour::new_reno) snd_recover_ = snd_max_;
-    if (shared_) {
-        stat_write(shared_->stats.retrans, 1);
-        stat_write(shared_->stats.g_retrans, 1);
-    }
-    if (cs()) stat_write(cs()->retrans, 1);
+    retrans_stat_write();
     // Finding T2: `tcp_fast_retrans` stops the measurement UNCONDITIONALLY (`:2837`,
     // "If RTT measurements are currently being taken, reset the timer") and the
     // `tcp_una_buf_process` it then calls arms a fresh one on the retransmission. The guarded
@@ -2220,8 +2244,7 @@ void TcpConn::fast_retransmit() {
     write_cwnd();
     (void)op_ev_cancel_if_pending(retrans_evh_);
     arm_retrans_timer();
-    write_flight();
-    send_delay_stats(unsent_bytes() > 0);
+    send_delay_stat_record();  // T18; it writes the flight size itself
 }
 
 void TcpConn::newreno_partial_ack() {
@@ -2243,11 +2266,7 @@ void TcpConn::newreno_partial_ack() {
     std::vector<DataPiece> data;
     collect_data(snd_una_, len, data);
     send_segment(f, std::move(data), true);
-    if (shared_) {
-        stat_write(shared_->stats.retrans, 1);
-        stat_write(shared_->stats.g_retrans, 1);
-    }
-    if (cs()) stat_write(cs()->retrans, 1);
+    retrans_stat_write();
     // Finding T2: the resend goes through `tcp_una_buf_process`, which sets the last-send time
     // and arms a fresh measurement on the byte past the resent segment (`:4767`, `:4774-4779`).
     last_snd_time_ = now();
@@ -2256,6 +2275,7 @@ void TcpConn::newreno_partial_ack() {
     snd_nxt_ = seq_max(saved_nxt, snd_una_ + len);
     cwnd_ = saved_cwnd;
     dup_ack_cnt_ = 0;
+    send_delay_stat_record();  // T18
     // Finding T4, the mirror image: `tcp_new_reno_retransmit` (`:7916-7979`) never touches
     // `fast_retransmit_occurring`, and the flag was cleared for this segment at `:1003`, so the
     // partial ACK's event goes on to send whatever the deflated window now allows. Setting it
@@ -2407,11 +2427,7 @@ void TcpConn::sack_retransmit_loop() {
                     // its own send having just written `start_of_block + seg_len` into it.
                     last_snd_time_ = now();
                     rtt_start_if_idle(from + len);
-                    if (shared_) {
-                        stat_write(shared_->stats.retrans, 1);
-                        stat_write(shared_->stats.g_retrans, 1);
-                    }
-                    if (cs()) stat_write(cs()->retrans, 1);
+                    retrans_stat_write();
                     e.retran_end = from + len;
                     last_retran_end_ = from + len;
                     pipe_ += len;

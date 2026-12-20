@@ -556,4 +556,10 @@ TEST_CASE("SACK recovery retransmits one segment per hole") {
     // One retransmission per hole; a single extra one per recovery episode is the most the
     // recovery boundaries can add.
     CHECK(resends <= 1.5 * drops);
+    // T17, 2026-12-20: the statistic now agrees with the trace, so the assertion the comment above
+    // describes as removed is back. `tcp_conn_retrans_stat_write` is called from inside
+    // `tcp_una_buf_process`'s resend loop (tcp_conn_v3.pr.c:4737), which go-back-N reaches from
+    // `tcp_snd_data_process:4390-4404`, so the reference counts every segment that loop sends.
+    CHECK(s->b->stat_sum(s->client, "TCP.Retransmission Count") == resends);
+    CHECK(s->b->stat_sum(s->client, "TCP Connection.Retransmission Count", 1) == resends);
 }
