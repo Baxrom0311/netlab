@@ -243,10 +243,13 @@ summarisation has its own tests.
 * **`op_stat_rename` is unimplemented in `process`,** so the per-AS statistics keep their
   registration names (`EIGRP AS.Traffic Sent (bits/sec)` with the AS index) instead of being renamed
   to `Traffic Sent (bits/sec) [AS 100]` (§17.2). `as_stat_display_name` computes the display name and
-  a test pins it, but nothing renames the handle. Likewise `op_stat_dim_size_get` is unimplemented,
-  so a per-AS statistic is never silently absent for an AS index beyond the declared dimension; the
-  "only if collected" behaviour of `EIGRP AS.Routing Table Size` is driven by a configuration flag
-  instead.
+  a test pins it, but nothing renames the handle. **`op_stat_dim_size_get` is implemented since
+  2026-12-20** (finding U5, `sim/docs/process.md` section 7.1), but this module does not yet declare
+  its per-AS statistics' dimensions, so a per-AS statistic is still never silently absent for an AS
+  index beyond the declared dimension; the "only if collected" behaviour of
+  `EIGRP AS.Routing Table Size` is driven by a configuration flag instead. The reference declares
+  every `EIGRP AS.*` statistic in `eigrp/eigrp.pr.m`; declaring them in `EigrpAs`'s model table and
+  gating registration on the answer is what remains.
 * **The metric component file is not read from disk.** `MetricComponentTable::parse` is the GDF
   parser spec 20.5 asks for and `MetricComponentTable::shipped()` is the shipped file's seven rows
   as a built-in default, with a test for each; what is missing is the step that opens the file the

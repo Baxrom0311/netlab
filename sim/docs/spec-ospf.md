@@ -3571,7 +3571,7 @@ From `sim/docs/process-kp-coverage.md`. "Blocking" means OSPF cannot be written 
 | KP | current status | why OSPF needs it |
 |---|---|---|
 | `op_pk_nfd_size_set` | **unimplemented** ("field widths are fixed by the format") | **blocking.** Every OSPF packet overrides a structure field's width at runtime: `LSA_header_list` → `n*96` (LS Request), `n*160` (DD, LS Ack), `LSA_list` → the running LSA total, and the v3 `header info`/`fields` resizes. Without it no OSPF packet has the right size and every MTU-fit test is wrong. §6.7, §7, §8.15, §8.16 |
-| `op_stat_dim_size_get` | unimplemented | **blocking** for the per-process statistics: OPNET registers them only while `process_index < dim_size` (§14.2) |
+| `op_stat_dim_size_get` | **implemented 2026-12-20** (finding U5) | was **blocking** for the per-process statistics: OPNET registers them only while `process_index < dim_size` (§14.2). The KP is in; the two `OSPF Process.*` dimensions still have to be declared in `Ospf`'s model table |
 | `op_stat_rename` | unimplemented | needed for the `"<base> [Process (<tag>)]"` names of §14.2 |
 | `op_prg_pmo_define`, `op_prg_pmo_alloc` | unimplemented | OSPF pool-allocates LSA headers, LSA bodies, router-link entries, invoke-info structures and the MANET TLVs. A C++ port can use ordinary allocation, but then the KP names stay unimplemented and that must be stated in the coverage note rather than silently skipped |
 | `op_prg_cmo_define`, `op_prg_cmo_alloc`, `op_prg_cmo_dealloc` | unimplemented | MANET interface internals only (§19) |

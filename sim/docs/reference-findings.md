@@ -4608,64 +4608,102 @@ should not spend it again.
 ### U5 — the dimension ceiling is not enforced, and an unprobed registration still burns a slot there
 
 - **Module:** results
-- **Status:** open, VERIFIED on the reference side 2026-12-20, all six citations re-checked and
-  exact; the blocker is a missing dimensioned-statistic layer, NOT K5/U1 -- see the corrected note
-  below. Nothing shipped.
+- **Status:** closed 2026-12-20, VERIFIED on both sides. The layer this entry said was missing is
+  built: `sim/modules/process/include/netlab/process/dim_stat.hpp` and `src/dim_stat.cpp` are a
+  marked port of `oms_dim_stat_support.ex.c`, `max_dim_size` is declared where the reference
+  declares it (`FsmDef::statistics`, read from the `.pr.m` statistic record), both dimension KPs are
+  implemented, and the IP module's per-conversation end-to-end table is now held to the declared
+  ceiling instead of an invented one. **Two parts stay open and are named below**, one of them
+  filed separately as U7.
 - **Reference:** `utilities/oms/oms_dim_stat_support.ex.c:350`, `:377`, `:381`, `:414`, `:196-200`,
   `:213-217`. All six re-read in `oms_dim_stat_register` and `Oms_Dim_Stat_Write`, all six
   correct: the gate is `next_dim_index < max_dim_size` (`:350`); the increment at `:377` stands
   BEFORE the `op_stat_valid` probe test at `:381`, so an unprobed registration does consume a slot
   and its handle is then freed and nulled; past the ceiling the `else` arm returns nil (`:414`);
   and both writers test the handle against nil and otherwise, in their own comments, do nothing
-  (`:196-200`, `:213-217`).
-- **Ours:** `sim/modules/process/src/kp.cpp:1011` (`op_stat_dim_size_get`), `:1012`
-  (`op_stat_obj_dim_size_get`); `sim/modules/process/src/module.cpp:745-770` (`stat_reg`);
-  `sim/modules/apps/src/clsvr.cpp:774`; `sim/modules/apps/src/common.cpp:127`
-  (the kp.cpp:970-971 citation this entry carried was stale as of c8e67d0a; corrected 2026-12-20)
+  (`:196-200`, `:213-217`). Six more read while porting it, all exact: `:110-122` (the two key
+  strings), `:135` and `:354` (the `"<group>.<stat>"` sprintf), `:144` and `:146` (where
+  `max_dim_size` comes from), `:156-165` (a fresh descriptor is inserted only if its first
+  registration produced a handle), `:363-366` (the LOCAL/GLOBAL split, finding U4). The IP adopter
+  is `ip/ip_dispatch.pr.c:11932-11933` (reads the dimension once), `:11972-11977` (index 0 is the
+  probe, so "if the dimension is 100, we will be able to record only 99 conversations") and
+  `:12080` (`FOUT` before either write for a conversation past the ceiling).
+- **Ours:** `sim/modules/process/src/dim_stat.cpp` (the whole layer),
+  `sim/modules/process/src/kp.cpp:1013-1026` (`op_stat_dim_size_get`, `op_stat_obj_dim_size_get`),
+  `sim/modules/process/include/netlab/process/fsm.hpp` (`StatDef`, `FsmDef::statistics`),
+  `sim/modules/process/src/network.cpp` (`Network::declared_stat_dim`),
+  `sim/modules/ip/src/forwarding.cpp:975-1003`, `sim/modules/ip/src/stats.cpp:40`,
+  `sim/modules/ip/src/dispatch.cpp:84-96`; the apps module's own ceiling is
+  `sim/modules/apps/src/clsvr.cpp:774` and is U7, not this entry.
+  (this entry's earlier `Ours` named lines 970 and 971 of the process module's kp.cpp, which at
+  c8e67d0a were `op_ici_attr_get_int32`; corrected 2026-12-20)
 - **What differs:** The reference gates registration on `next_dim_index < max_dim_size`,
   increments the index BEFORE the probe check so an unprobed registration consumes a slot, and
-  past the ceiling returns nil and silently discards every write. Our `op_stat_dim_size_get` fails
-  as Unimplemented and we append a record for any index with no ceiling at all.
+  past the ceiling returns nil and silently discards every write. Before this change
+  `op_stat_dim_size_get` failed as Unimplemented, no statistic anywhere declared a dimension, and
+  every index a model asked for was appended with no ceiling at all.
 - **Observable:** A statistic declared with dimension 10 that a model registers 12 of yields 10
   series plus 2 silently lost there and 12 here, so the two extra flows' traffic appears in our
-  output and nothing in theirs. Models that read the dimension to size their own tables cannot do
-  so here at all.
-- **The two halves are not equally reachable (2026-12-20).** The ceiling half needs a declared
-  `max_dim_size` per (group, name), which nothing in this tree declares -- our only ceiling is
-  open-coded in the apps module, `stat_dim_limit` with `kStatDimFtp` 100 / `kStatDimOther` 32
-  (`sim/modules/apps/include/netlab/apps/common.hpp:130-131`, defined
-  `sim/modules/apps/src/common.cpp:127`), applied at `sim/modules/apps/src/clsvr.cpp:774`.
-  **That site also carries an exception worth its own look:** `&& app->kind != AppKind::Http`
-  means HTTP is never capped, which the reference's unconditional gate does not do.
-- **The blocker this entry recorded for the second half is WRONG, corrected 2026-12-20 by
-  re-reading the tree at c8e67d0a.** It said "no `StatMode::NotCollected` exists in
-  `sim/modules/process`", that a grep over `sim/modules` returns nothing, and that "K5 and U1 are
-  both still `open`". All three are false now and two of them were already false when the note was
-  written against f83d38f6, which is not this trunk: **K5 and U1 are both `closed 2026-12-19`** in
-  this same register, `StatMode::NotCollected` is declared at
-  `sim/modules/model/include/netlab/model/model.hpp:42` and in `sim/modules/model/schema/nlm.fbs`
-  and is read at `sim/modules/netmodel/src/instantiate.cpp:555` and
-  `sim/modules/model/src/validate.cpp:670`, and `ProcessorModule::stat_reg`
-  (`sim/modules/process/src/module.cpp:745-770`) **already returns the nil handle** for an
-  uncollected statistic, via `Network::statistic_collected`, with findings U1 and K5 cited in its
-  own comment. The probe concept this entry says cannot be built is built. The note's own closing
-  advice -- "anyone briefed that K5 has closed should check that before planning on it" -- had it
-  exactly backwards.
-- **What actually blocks U5, both halves: there is no `Oms_Dim_Stat_*` layer in this tree at all.**
-  The reference's ceiling and its slot accounting are both properties of one descriptor --
-  `next_dim_index` beside `max_dim_size` in the structure `oms_dim_stat_register` walks -- and we
-  have no such descriptor and no `max_dim_size` anywhere to walk. `op_stat_dim_size_get` and
-  `op_stat_obj_dim_size_get` are both `kp_fail(KpError::Unimplemented)`
-  (`sim/modules/process/src/kp.cpp:1011-1012`), so a model cannot even read the dimension, which is
-  the second half of this entry's own Observable. That is a new support layer plus a declared
-  dimension on every statistic in `nlm.fbs`, not a change to `stat_reg`.
-- **U5 does NOT need U6's network-wide write counter, checked 2026-12-20.** Both the gate and the
-  increment are per (group, name, module) inside one `oms_dim_stat_register` call -- `:350` reads
-  one descriptor's `next_dim_index` and `:377` increments that same one. Nothing crosses modules,
-  so nothing crosses partition threads, and the determinism objection that keeps U6 deliberately
-  open does not apply here. U5 is open for want of a layer, not for want of a safe design.
-- **Not reached 2026-12-20**, by two agents now: the one that verified the reference side, and
-  the one that corrected the blocker. Nothing shipped.
+  output and nothing in theirs; and a model that reads the dimension to size its own table could
+  not do so here at all. **Measured** (Debug, `-Werror`, ASan+UBSan, 2026-12-20): on three
+  conversations against a declared dimension of 3, which admits two because index 0 is the probe,
+  the fix gives `flows.size() == 2`, one sample each at indices 1 and 2, no series at index 3 and
+  an EMPTY dimension-0 probe; reverting the ceiling read alone gives `max_dim == 1024` and three
+  flows, and restoring the probe fallback alone puts the third conversation's delay and variation
+  into the probe series. All three datagrams are delivered either way -- the reference's early
+  return leaves the statistics function, not the delivery path.
+- **What shipped.** Three pieces, in one commit each:
+  1. **The layer** (`sim/modules/process`). `DimStatTable::reg` is `Oms_Dim_Stat_Reg` with
+     `oms_dim_stat_register` folded in; `dim_stat_write`/`_write_t`/`_rename`/`_annotate` are the
+     four nil-tested writers; the descriptor is `OmsT_Dim_Stat_Desc`. Provenance is marked per
+     CONTRACT.md: the header carries the note and the name mapping, and every branch of the .cpp
+     cites the reference line it came from. Eleven new cases in
+     `sim/modules/process/tests/test_dim_stat.cpp`.
+  2. **The declaration.** `FsmDef::statistics` is a `std::vector<StatDef>` beside `attributes`,
+     with a module-level and a network-level list for the node model's statistic promotion and for
+     a global name no model declares; `Network::declared_stat_dim` resolves module, then network,
+     then every module in creation order for a global statistic. The numbers come from the `.pr.m`
+     statistic record, decoded for this change -- after the marker `d4 b2 49 ad 25 94 c3 7d` it is
+     `<name> <max_dim_size:int32> <int32> <descriptions> <group> <capture mode> <draw style>`, and
+     the layout plus the measured census is in `sim/docs/process.md` section 1. `strings` alone
+     misses the number, which is why five earlier readings of these files did not find it.
+  3. **The first adopter** (`sim/modules/ip`). `IP.End-to-end Delay (sec)` and its Variation are
+     declared with the reference's **101**; `FlowStats::max_dim` is read once through
+     `op_stat_dim_size_get` where `ip_dispatch.pr.c:11932` reads it; and a conversation past the
+     ceiling is recorded nowhere. `kFlowMaxDimension = 1024` and `FlowStats::overflow` are gone.
+- **Still open, part 1: the GLOBAL descriptor's key, and it is a determinism question.** `:110-122`
+  keys a LOCAL descriptor on (module id, group, name) and a GLOBAL one on (group, name) alone, "as
+  they have significance across all modules", so two modules writing one global dimensioned
+  statistic share a descriptor and take indices from one counter in the order they reach it. Ours
+  keeps the module id in both arms. Our `Stathandle` names the module that registered it, so one
+  handle cannot be shared the way the reference shares it; and a descriptor reachable from two
+  partition threads would assign indices in an order that depends on the thread count and the
+  partitioning, which CONTRACT.md forbids without qualification. Measured: index assignment and
+  every sample are identical across 1/2 partitions x 1/2/4 threads with the per-module key. Every
+  `Oms_Dim_Stat_Reg` call site in the reference passes `OPC_STAT_LOCAL` except
+  `bridges/bridge_mac_relay_entity_v2.pr.c:932`, so the deviation is confined to the VLAN
+  statistics; closing it needs the same owner decision U6 needs and is deliberately not taken here.
+- **Still open, part 2: the apps module's HTTP exemption, filed as U7.** `clsvr.cpp:774` reads
+  `if (a.stat_dim >= stat_dim_limit(app->kind) && app->kind != AppKind::Http)`, so HTTP is never
+  capped. Checked against the reference: `gna_http_cli.pr.c:1163-1185` registers through
+  `Oms_Dim_Stat_Reg` exactly like FTP and the gate at `:350` has no exemption, and the declarations
+  give `Client Http.*` **32** with `Client Http.Object Response Time (seconds)` alone at **150**.
+  So the reference has no exemption and does have a second, larger ceiling for one statistic. Filed
+  as its own entry rather than fixed inside this one, because it changes which series an HTTP node
+  produces.
+- **The "unprobed registration burns a slot" half is reproduced and has NO observable, and that is
+  a result.** `:377` before `:381` is in, and so is `:156-165`: a brand-new descriptor whose first
+  registration finds the statistic unprobed is freed and never inserted, so the slot it just
+  consumed goes with it. Probing is per statistic NAME and not per index, both in the reference
+  (the probe file names a statistic) and here (`Network::statistic_collected` takes a name, which
+  `module.hpp` says is deliberate -- "the reference probes a statistic, not one of its columns").
+  A statistic the run does not collect therefore fails its FIRST registration every time and never
+  accumulates a burnt slot. The state in which the burn is visible -- an existing descriptor into
+  which a later registration is unprobed -- is unreachable from a probe file, so the test that pins
+  the order has to suppress the statistic between two registrations and says so.
+- **Related:** U1 and K5 are the probe concept this entry needed and both closed 2026-12-19; U4 is
+  the LOCAL/GLOBAL split at `:363-366`; U6 is the other global-ordering question and stays open;
+  U7 is the HTTP exemption this work turned up.
 
 ### U6 — the merge order of a global series within one instant is by object id, not write order
 
@@ -4695,6 +4733,55 @@ should not spend it again.
   behaviour is deliberate and the reference's is unreachable for us, like O6 -- not a defect to be
   fixed, and closing it is a decision with reasoning attached rather than a code change. That
   decision needs the owner, which is why nothing was shipped on 2026-12-20.
+### U7 — the per-application statistic-dimension ceiling exempts HTTP; the reference's gate has no exemption
+
+- **Module:** apps
+- **Status:** open, VERIFIED on the reference side 2026-12-20. Found while building U5's
+  dimensioned-statistic layer and filed rather than fixed inside that work, because fixing it
+  changes which series an HTTP node produces. A previous agent had already checked that it is
+  unrelated to P8.
+- **Reference:** `utilities/oms/oms_dim_stat_support.ex.c:350` -- the gate
+  `next_dim_index < max_dim_size`, with no exemption for any group or any application type.
+  `applications/gna_http_cli.pr.c:1163-1185` registers `Client Http.Traffic Sent (bytes/sec)`,
+  `... (packets/sec)`, the two received ones, `Downloaded Objects` and `User Cancelled Connections`
+  through `Oms_Dim_Stat_Reg` exactly as `applications/gna_ftp_cli.pr.c:557-587` registers the
+  `Client Ftp` set, so both pass through that same gate. `gna_http_cli.pr.c:975-976` registers
+  `Client Http.Object Response Time (seconds)` the same way, from its own annotation hash table and
+  its own `next_http_obj_stat_index`.
+- **Ours:** `sim/modules/apps/src/clsvr.cpp:774`, `sim/modules/apps/src/common.cpp:127`,
+  `sim/modules/apps/include/netlab/apps/common.hpp:130-132`,
+  `sim/modules/apps/include/netlab/apps/instance.hpp:120` (`http_object_rt_next_dim`),
+  `sim/modules/apps/src/clsvr.cpp:54-58` (`NodeInfo::http_object_rt_stat`)
+- **What differs:** Two things, and the second is the reason the first looks deliberate.
+  1. `clsvr.cpp:774` is
+     `if (a.stat_dim >= stat_dim_limit(app->kind) && app->kind != AppKind::Http) a.stat_dim = kNoLocalStat;`
+     -- HTTP is never capped, so its dimension index keeps climbing past the limit. The reference
+     caps it like everything else.
+  2. `stat_dim_limit` is one number per application kind, and HTTP needs two. The declared
+     dimensions, decoded from the `.pr.m` statistic records on 2026-12-20 (the layout and the
+     census are in `sim/docs/process.md` section 1), are: `Client Ftp.*` **100**,
+     `Client Email.*` **32**, `Client Print.*` **32**, `Client Http.*` **32** -- and
+     `Client Http.Object Response Time (seconds)` alone **150**. Our `kStatDimFtp` 100 and
+     `kStatDimOther` 32 are therefore right for every kind including HTTP's ordinary statistics;
+     what is missing is the one statistic with a larger declaration, and exempting the whole kind
+     is not that.
+- **Observable:** A node carrying more than 32 HTTP applications. The 33rd produces a complete set
+  of `Client Http.*` local series here, dimension index 32 and up, and none at all in the
+  reference, where `Oms_Dim_Stat_Reg` hands back the nil handle and every write through it is
+  discarded. Separately, `Client Http.Object Response Time (seconds)` has no ceiling here at all:
+  `http_object_rt_next_dim` counts annotations without bound, so a node with 200 distinct object
+  groups opens 200 series where the reference opens 150 and loses the rest. Not measured: both
+  need a scenario with more applications than any case in this tree builds, and no validation case
+  compares an HTTP node of that size.
+- **What fixing it needs.** The layer U5 shipped is the right shape for it -- declare the
+  `Client Http`, `Client Ftp`, `Client Email` and `Client Print` statistics in the application
+  models' `FsmDef::statistics` with the measured dimensions and let
+  `ProcessorModule::dim_stats().reg` be the gate, which replaces `stat_dim_limit`, the per-kind
+  counter in `clsvr.cpp` and `http_object_rt_next_dim` with one mechanism that already matches the
+  reference's. That is an apps-module change on top of a process-module layer that has landed, not
+  a one-line edit to the condition above: deleting `&& app->kind != AppKind::Http` alone would cap
+  `Object Response Time` at 32 instead of 150 and would be wrong in the other direction.
+
 ### M1 — CSPF is never invoked: the constrained path computation has no caller
 
 - **Module:** mpls
