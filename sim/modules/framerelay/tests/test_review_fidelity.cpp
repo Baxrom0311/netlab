@@ -819,3 +819,74 @@ TEST_CASE("F9 a lossless multi-hop PVC writes no residual-error-rate sample at a
     CHECK(net.access("b").hooks->rx.size() == 20);
     CHECK(net.network().global_stat(stat_name::kResidualErrorRate).empty());
 }
+
+// ---- the delay-variance series divides by n ----------------------------------------------------
+
+TEST_CASE("the PVC delay variance is the population variance, divided by n",
+          "[framerelay][review]") {
+    // `Frame Relay PVC.Delay Variance` and `Frame Relay.Delay Variance` are what the reference's
+    // FRAD writes from `oms_stat_variance_obtain` (frms_frad_conn_v2.pr.c:2371-2373, :2381-2383),
+    // and that function divides by `sample_count` on both terms, not by n-1. Measured inside a
+    // reference run rather than read: fed 1..6 it returns 0, 0.25, 0.66666666666666696, 1.25, 2,
+    // 2.9166666666666661, which is the population variance; the unbiased form would give 0.5, 1,
+    // 1.667, 2.5, 3.5. See reference-findings U3.
+    //
+    // Three frames of different sizes, half a second apart so nothing queues behind anything, give
+    // three distinct delays. The expected variance is computed from the delay series this run
+    // writes, so the case is about the divisor and not about the delay arithmetic.
+    Net net;
+    AccessConfig ca;
+    ca.pvcs = {pvc(16, 0, 0, 0, 0, "A to B")};
+    ca.default_rate_bps = kRateT1;
+    AccessConfig cb;
+    cb.pvcs = {pvc(100, 0, 0, 0, 0, "B to A")};
+    cb.default_rate_bps = kRateT1;
+    SwitchConfig cs;
+    cs.port_count = 2;
+    cs.default_rate_bps = kRateT1;
+    cs.table = {{0, 16, 1, 100}, {1, 100, 0, 16}};
+    const ObjId a = net.add_access("a", ca, 1,
+                                   {SendSpec{0.0, 1, 0, 928, 0}, SendSpec{0.5, 1, 0, 1928, 0},
+                                    SendSpec{1.0, 1, 0, 2928, 0}},
+                                   0, SimTime{})
+                        .fr;
+    const ObjId b = net.add_access("b", cb, 1).fr;
+    const ObjId s = net.add_switch("s", cs);
+    REQUIRE(net.link(a, 0, s, 0, SimTime{}));
+    REQUIRE(net.link(s, 1, b, 0, SimTime{}));
+    REQUIRE(net.run(sec(2.0)));
+
+    const auto delay = net.stat(b, stat_name::kPvcDelay, 0);
+    const auto var = net.stat(b, stat_name::kPvcDelayVariance, 0);
+    REQUIRE(delay.size() == 3);
+    REQUIRE(var.size() == 3);
+    // Three distinct delays, or the case proves nothing.
+    REQUIRE(delay[0].value < delay[1].value);
+    REQUIRE(delay[1].value < delay[2].value);
+
+    double sum = 0;
+    for (std::size_t k = 0; k < 3; ++k) {
+        sum += delay[k].value;
+        const auto n = static_cast<double>(k + 1);
+        const double mean = sum / n;
+        double ss = 0;
+        for (std::size_t j = 0; j <= k; ++j) ss += (delay[j].value - mean) * (delay[j].value - mean);
+        const double population = ss / n;
+        CHECK(var[k].value == Catch::Approx(population).epsilon(1e-12));
+        // And what the unbiased convention would have written instead - a factor n/(n-1) larger,
+        // which is 2x at the second sample and 1.5x at the third.
+        if (k > 0) {
+            const double unbiased = ss / (n - 1.0);
+            CHECK(var[k].value < unbiased);
+            CHECK(unbiased == Catch::Approx(var[k].value * n / (n - 1.0)).epsilon(1e-12));
+        }
+    }
+    // The first sample is 0 either way: one sample has no spread, and the reference returns 0
+    // there too (it computes sample_sq_sum/1 - average^2, which is exactly 0).
+    CHECK(var[0].value == 0.0);
+
+    // The network-wide series carries the same three values.
+    const auto g = net.network().global_stat(stat_name::kDelayVariance);
+    REQUIRE(g.size() == 3);
+    for (std::size_t k = 0; k < 3; ++k) CHECK(g[k].value == var[k].value);
+}

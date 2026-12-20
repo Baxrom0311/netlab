@@ -24,7 +24,17 @@ void accumulate(std::uint64_t& n, double& mean, double& m2, double x) {
     mean += d / static_cast<double>(n);
     m2 += d * (x - mean);
 }
-double variance_of(std::uint64_t n, double m2) { return n >= 2 ? m2 / static_cast<double>(n - 1) : 0.0; }
+// Divided by n, not by n-1: `oms_stat_variance_obtain` (utilities/oms/oms_stat_support.ex.c:140-176)
+// is what the reference's FRAD writes into this series (frms_frad_conn_v2.pr.c:2371-2373, :2381-2383)
+// and it divides by `sample_count` on both terms. Measured, not read: fed 1..6 inside a reference
+// run it returns 0, 0.25, 0.66666666666666696, 1.25, 2, 2.9166666666666661 - the population
+// variance - where the unbiased form would give 0.5, 1, 1.667, 2.5, 3.5. See reference-findings
+// U3; the probe is NLRNGmk.em.c mode 5. The summation stays Welford's rather than the reference's
+// `sample_sq_sum/n - average*average`, which is the one place we do not copy it: fed
+// 1000.0 + 1e-6*i for i = 0..3 the reference returns -1.1641532182693481e-10, a NEGATIVE variance
+// two orders of magnitude outside the `(variance > -1E-12)` window its own comment says is there
+// to catch exactly that. We match its value and not its round-off.
+double variance_of(std::uint64_t n, double m2) { return n >= 1 ? m2 / static_cast<double>(n) : 0.0; }
 
 const AccessPvcCounters kNoCounters{};
 const PolicerCounters kNoPolicerCounters{};

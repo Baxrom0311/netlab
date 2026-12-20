@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 23
+    open findings: 22
 
 ## Settled by a reading, and NOT a finding
 
@@ -4228,37 +4228,61 @@ should not spend it again.
 
 ### U3 — a model-computed variance divides by n there and by n-1 here
 
-- **Module:** results
-- **Status:** open, VERIFIED on the reference side 2026-12-20; **the `Ours` citation is wrong and
-  the fix is not in this module** -- see "Where this actually lives" below. Nothing shipped.
-- **Reference:** `utilities/oms/oms_stat_support.ex.c:140-176` (`oms_stat_variance_obtain`). Read
-  by hand: the divisor is `sample_count` on both terms, the form is
-  `sample_sq_sum/n - average*average`, and the clamp is `(variance < 0.0) && (variance > -1E-12)`
-  -> `0.0`, with the function's own comment giving round-off as the reason. The entry said
-  `:152-176`; the function begins at `:140`. Used at `frelay/frms_frad_conn_v2.pr.c:2371-2373`,
-  `:2381-2383`.
-- **Ours:** `sim/modules/results/src/stats.cpp:39-42`; `sim/modules/framerelay/src/access.cpp:26`
+- **Module:** framerelay (filed under results; the `Ours` citation was wrong and is corrected
+  below)
+- **Status:** closed 2026-12-20, VERIFIED -- **measured by running the reference's own
+  `oms_stat_variance_obtain` inside a simulation**, not only by reading it, and **shipped in
+  `framerelay`**. `results` is untouched and should be: `SampleStat::variance()` has no production
+  caller.
+- **Reference:** `utilities/oms/oms_stat_support.ex.c:140-176` (`oms_stat_variance_obtain`). The
+  divisor is `sample_count` on both terms, the form is `sample_sq_sum/n - average*average`, and
+  the clamp is `(variance < 0.0) && (variance > -1E-12)` -> `0.0`, with the function's own comment
+  giving round-off as the reason. The entry said `:152-176`; the function begins at `:140`. Used
+  at `frelay/frms_frad_conn_v2.pr.c:2371-2373`, `:2381-2383`.
+- **Ours:** `sim/modules/framerelay/src/access.cpp:26-37` is the primary one -- it is the model-side
+  variance the reference's FRAD computes. `sim/modules/results/src/stats.cpp:39-42` is the
+  analysis-side one and is NOT the counterpart of anything here.
 - **What differs:** Population variance via `E[X^2] - E[X]^2` with a clamp to 0 in `(-1e-12, 0)`,
   against our unbiased Welford `m2/(n-1)`. The accumulate-then-write order agrees; only the
-  divisor and the summation method differ. `results.md` states our convention but not that the
-  reference uses the other.
+  divisor and the summation method differ.
 - **Observable:** The reference's value is ours times (n-1)/n: half at n=2, 90 % at n=10, within 1
-  % past n=100. Its naive form also loses precision on tightly clustered delays -- hence its own
-  clamp -- so the two disagree in the last digits even asymptotically.
-- **Where this actually lives, found 2026-12-20.** `SampleStat::variance()` has **no production
-  caller at all**: a grep over `sim/modules` outside tests finds only `ci.cpp:80` and
-  `reader.cpp:250`, both reaching it through `stddev()`, and both are multi-run RESULTS ANALYSIS
-  -- a confidence interval over N seeds, which `oms_stat_variance_obtain` is not the counterpart
-  of. The model-side variance the reference's FRAD computes has its own local helper on our side,
-  `variance_of` in `framerelay/src/access.cpp:26`, which duplicates Welford and divides by n-1.
-  So changing `results/src/stats.cpp` moves no simulated number, and the change that would is in
-  `framerelay`, outside the results module. Two consequences for whoever takes this next: the
-  entry should cite `framerelay/src/access.cpp:26` as the primary `Ours`, and the same question
-  should be asked of `atm/src/stats.cpp` and `validate/src/stats.cpp`, which also carry local
-  variance helpers.
-- **Not demonstrable from the results module, so nothing was shipped** (2026-12-20). A change to
-  `SampleStat::variance()` alone is a fix whose revert breaks nothing: no model reads it, and
-  turning our analysis-side convention into the population one would be wrong on its own terms.
+  % past n=100. **Measured 2026-12-20 by calling the installed function inside a running
+  reference simulation** (probe `NLRNGmk.em.c` mode 5, `op_runsim -net_name NLRG5 -duration 1
+  -seed 11`, development kernel; vector in
+  `~/netlab-oracles/opnet/ema/refroot/u3-variance/sim-mode5-oms-stat-variance.txt`): fed 1..6 it
+  returns **0, 0.25, 0.66666666666666696, 1.25, 2, 2.9166666666666661** -- the population variance
+  -- where the unbiased form would give 0.5, 1, 1.667, 2.5, 3.5. n=1 returns 0, not an error. The
+  reading and the running agree, which is what makes this safe to ship.
+- **And the clamp does not work, which is why the summation is NOT copied.** The same probe fed
+  `1000.0 + 1e-6*i` for i = 0..3 and the reference returned **-1.1641532182693481e-10**: a
+  negative variance, two orders of magnitude outside the `(variance > -1E-12)` window its own
+  comment says is there to catch exactly this, against a true variance of 1.25e-12. So the naive
+  form writes a negative delay-variance sample into `Frame Relay.Delay Variance` on tightly
+  clustered delays. We take the divisor and keep Welford's summation: same value, no round-off
+  defect. That is the N8 rule applied to a disagreement between the reference's comment and its
+  code -- the comment states the intent and the code fails to meet it.
+- **Closed, in `framerelay`.** `variance_of` in `sim/modules/framerelay/src/access.cpp` now divides
+  by n, for both `Frame Relay PVC.Delay Variance` and `Frame Relay.Delay Variance`. The test is
+  "the PVC delay variance is the population variance, divided by n" in
+  `sim/modules/framerelay/tests/test_review_fidelity.cpp`: three frames of different sizes half a
+  second apart, expected variance computed from the delay series the run itself writes, so the
+  case is about the divisor and not about the delay arithmetic. **Falsified**: with
+  `m2/(n-1)` restored, exactly that case fails and nothing else -- 8.3894869717e-7 against the
+  expected 4.1947434859e-7 at n=2 (the 2x) and 1.67789739176e-6 against 1.11859826117e-6 at n=3
+  (the 1.5x), 4 assertions of 118125. With the divisor in place the whole module suite is 118125
+  assertions in 101 cases, all passing. No validation case moves:
+  `framerelay-pvc-cir-policing.md` row 10 asserts `Delay Variance | mean == 0` on a constant-delay
+  scenario, which is 0 under either divisor.
+- **Where this actually lives, found 2026-12-20, and kept because it is why `results` is not
+  touched.** `SampleStat::variance()` has **no production caller at all**: a grep over
+  `sim/modules` outside tests finds only `ci.cpp:80` and `reader.cpp:250`, both reaching it through
+  `stddev()`, and both are multi-run RESULTS ANALYSIS -- a confidence interval over N seeds, which
+  `oms_stat_variance_obtain` is not the counterpart of. Turning that into the population
+  convention would be wrong on its own terms. `sim/modules/atm/src/stats.cpp:32-39`
+  (`DelayAccumulator::variation`) was checked at the same time and already divides by n and clamps
+  a negative to 0, so framerelay was the only model-side variance out of step.
+  `sim/modules/validate/src/stats.cpp` has no variance helper -- the entry's third suspect does
+  not exist.
 
 ### U4 — a dimensioned GLOBAL statistic collapses to one undimensioned series here
 
