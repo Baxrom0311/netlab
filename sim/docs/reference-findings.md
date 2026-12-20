@@ -905,6 +905,48 @@ should not spend it again.
   before the fix it was woken **0** times, its code stayed -1 and the list was `{"ospf"}`. A host
   still wakes nothing, because the whole function returns early for one.
 
+### I22 — a static route is parked without looking its next hop up at add time
+
+- **Module:** ip
+- **Status:** closed 2026-12-20, VERIFIED on both sides. Found while re-examining I15 and I17;
+  it is the add-TIME half of the mechanism I15 describes.
+- **Reference:** `ip/ip_cmn_rte_table.ex.c:2308-2420` (`ip_cmn_rte_static_route_add`). It decides
+  resolved-or-not before it files the route anywhere. `:2347-2355` lets a Null0, invalid or
+  unnumbered next hop through unconditionally; otherwise `:2367-2369` is
+  `if ((OPC_COMPCODE_FAILURE == inet_cmn_rte_table_lookup (route_table, next_hop, OPC_NIL, OPC_NIL,
+  OPC_NIL, &route_to_next_hop)) || (ip_cmn_rte_table_entry_is_default (route_to_next_hop)))`,
+  whose comment is "We must ensure that the next hop is reachable. Also the next hop must not be
+  reachable by a default route but by a more specific route". The true arm sets
+  `add_route = OPC_FALSE` and the route is parked on
+  `static_route_table->unresolved_static_route_lists[addr_family]` (`:2403`); the false arm sets
+  `add_route = flag_route = OPC_TRUE`, calls `Inet_Cmn_Rte_Table_Entry_Add` at once (`:2396`) and
+  flags the resolving route with `ip_cmn_rte_table_entry_static_flag_set` (`:2399`). An IPv4
+  default route skips the test entirely and goes straight to `Entry_Add` (`:2336-2345`). The
+  deferred re-check, `ip_cmn_rte_table_unresolved_static_routes_check` (`:2500`), runs only when a
+  later insert reaches `:2482-2484` -- it is the SECOND chance, not the first.
+- **Ours:** `sim/modules/ip/src/fib.cpp`, the `proto == RouteProto::Static` branch of `Fib::add`
+- **What differs:** Ours parked every static route whose next hop was not on a directly connected
+  network -- `resolve_port_` answers that question and nothing else -- and never consulted the
+  routing table at add time, so a static route offered AFTER the route that resolves its next hop
+  stayed unresolved. It also returned without calling `queue_recheck`, so nothing re-examined it
+  until some unrelated insert or delete happened to trigger a re-check pass.
+- **Observable:** (measured on this machine, Debug ASan+UBSan build of 2026-12-20) With
+  172.16.0.0/16 via a connected next hop already in the table and 10.0.0.0/8 via 172.16.5.5
+  offered second: the add now answers `Created`, the unresolved list holds **0** entries, the
+  prefix is in the table and a lookup for 10.1.2.3 is `found`, and 172.16.0.0/16 carries
+  `resolves_static`. Before the fix the add answered `Rejected`, the unresolved list held **1**,
+  and the prefix was absent -- the same configuration the existing test
+  "a static route stays unresolved until a non-default route to its next hop appears" resolves
+  correctly, differing only in which of the two routes arrives first. A default route still does
+  not resolve one, on the add-time path as on the deferred one. Test:
+  "I22: a static route offered after its resolving route is added at once" in
+  `sim/modules/ip/tests/test_fib.cpp`; with only the production change reverted it fails on **3**
+  assertions and then stops at the `REQUIRE`: `0 == 1` (`Rejected` against `Created`), `1 == 0`
+  (the unresolved count) and `nullptr != nullptr` (the prefix is not in the table).
+- **No existing test asserted the defect**, and the reason is that every static-route test in the
+  file offers the static route first and the resolving route second, which is the order the
+  deferred re-check already handled.
+
 ### A1 — queue service is strict priority by service category where the reference's default is round robin
 
 - **Module:** atm
