@@ -201,8 +201,8 @@ void MplsLspMgr::estab_enter() {
                 // guard, which meant a node not collecting the series left the LSP
                 // `establishing` for ever and measured every later establishment from the first
                 // attempt's start time. Unreachable while `op_stat_valid` was unconditionally
-                // true; a prerequisite of findings U1/K5, and `proc_mpls_mgr.cpp:254` already had
-                // this shape for `rt.failed`. The reference guards the write on nothing but
+                // true; a prerequisite of findings U1/K5, and `proc_mpls_mgr` already had this
+                // shape for `rt.failed`. The reference guards the write on nothing but
                 // `lsp_node_type == MplsC_LDP_Ingress_LER`; ours keeps `establishing` as well,
                 // and `init_enter` sets it on every ingress manager, so the two agree in practice.
                 if (h != nullptr && !info_.from_core_lsr && op_stat_valid(h->traffic_in_bits) &&

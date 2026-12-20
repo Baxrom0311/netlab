@@ -1128,8 +1128,9 @@ void Rsvp::process_resv_msg_body() {
             // at `:423` and this is the only site that can clear it for an RSVP-TE LSP: the other
             // write site, `proc_lsp.cpp`, needs an `LspStatHandles` that only RSVP creates and runs
             // on the LDP manager's path, so it never ran for an LSP whose flag had been set. Left
-            // set, `:418` never clears `fail_time`/`failed` on a later setup attempt, and
-            // `proc_mpls_mgr.cpp:251-254` writes `LSP.Recovery Time` from that stale `fail_time`.
+            // set, `:418` never clears `fail_time`/`failed` on a later setup attempt, and the
+            // recovery-time write a few lines above reads exactly that stale `fail_time`. (Until
+            // finding M30 that write lived in `proc_mpls_mgr`, and the hazard was the same one.)
             rt.establishing = false;
         }
         ResvState rs;

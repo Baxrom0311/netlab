@@ -4561,7 +4561,10 @@ should not spend it again.
   record stays in use, the FTN entry keeps its binding, and the head end's manager is gone. The
   FTN entry itself stays in the table, which is also the reference: `ftn_reinit` removes list
   members and nothing in the end path erases the hash entry, so the lookup finds an empty list and
-  the traffic falls back rather than the row disappearing.
+  the traffic falls back rather than the row disappearing. One scope fact worth recording:
+  `mpls_lib_support_end_lsp` has exactly ONE caller in the whole extraction, this one, and it sits
+  in the dynamic-LSP arm of the binding loop -- so a STATIC LSP's End Time ends nothing in the
+  reference either, and neither does an RSVP-TE one through this path. Ours now matches on both.
 - **Reference:** `mpls_ldp_mgr.pr.c:2955-2959`, `:2977-3005`; `mpls_lib_support.ex.c:1249-1312`; `mpls_lsp_mgr.pr.c:1781-1786`
 - **Ours:** `sim/modules/mpls/src/lib.cpp:216-262`, `:451-472`; `src/proc_ldp.cpp:460-486`;
   `src/proc_lsp.cpp:249-266`

@@ -507,8 +507,9 @@ void MplsLdpMgr::start_lsp_retry(process::ObjId lsp_objid, bool switchover, cons
     }
     // "If any more explicit routes are present, that have not been tried yet, then we must retry
     // at this time." The index is advanced by the route SELECTION, i.e. by
-    // `mpls_ldp_mgr_get_valid_route`, which this tree does not have -- it is the remaining third
-    // of finding M27 and needs an `ip_rtab_addr_exists` equivalent this module has no hook for.
+    // `mpls_ldp_mgr_get_valid_route`, which this tree does not have -- it is the remaining two
+    // thirds of finding M27 (the hop-validity skip and the advance itself) and needs an
+    // `ip_rtab_addr_exists` equivalent this module has no hook for.
     // Until it lands the index never leaves 0 here, so `retry_immediately` is always false and the
     // number of attempts is governed by `Maximum Attempts` alone. That is a real restriction on
     // this fix and is recorded in the register rather than papered over.
@@ -531,10 +532,10 @@ void MplsLdpMgr::start_lsp_retry(process::ObjId lsp_objid, bool switchover, cons
     // a route still waiting to be tried, and only after the log has been written.
     if (!retry_immediately) --rt.attempts_left;
     rt.next_attempt_time = next;
-    const std::string old_key = old_lsp_key;
+    // The key is captured BY VALUE: the attempt runs later, and the record it names may be gone.
     (void)op_intrpt_schedule_call(next, MPLSC_LDP_START_LSPS,
-                                  [this, lsp_objid, switchover, old_key](void*) {
-                                      start_lsp(lsp_objid, switchover, old_key);
+                                  [this, lsp_objid, switchover, key = old_lsp_key](void*) {
+                                      start_lsp(lsp_objid, switchover, key);
                                   },
                                   nullptr);
 }
@@ -603,7 +604,11 @@ void MplsLdpMgr::start_lsp(process::ObjId lsp_objid, bool switchover, const std:
                 if (signaling_log_.would_write()) {
                     (void)no_route_found(signaling_log_, shared_->node_name, next_hop, p.lsp_name);
                 }
-                start_lsp_retry(lsp_objid, true, info.lsp_id.key());
+                // A switchover start code, but no handle to hand over: at this site
+                // `copied_state_ptr->switchover_prohandle` is still nil, because the manager this
+                // attempt would have handed over from does not exist. Only the two notification
+                // arms and the destroy walk set one (`:1545-1551`, `:2620-2628`).
+                start_lsp_retry(lsp_objid, true, {});
             }
         }
         LspInfo rec;
