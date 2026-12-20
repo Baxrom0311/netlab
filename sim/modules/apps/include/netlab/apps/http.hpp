@@ -26,11 +26,18 @@ inline constexpr std::int32_t kHttpClose = 4;
 inline constexpr std::int32_t kHttpGetClose = 5;
 inline constexpr std::int32_t kHttpRtrvClose = 6;
 
-// One batch of objects a manager asks a connection to request.
+// The floor the manager puts on an inline object whose drawn `Object Size` is zero or less,
+// `gna_http_mgr.pr.c:621-625`. Finding P11.
+inline constexpr double kHttpInlineMinBytes = 2.0;
+
+// One batch of objects a manager asks a connection to request. `object_groups` is parallel to
+// `object_bytes`: the reference's queued-object descriptor carries the page row's
+// `Object Group Name` per object and copies it into each request (`gna_http_mgr.pr.c:627-628`),
+// because one batch can mix rows with different groups. Empty = "Not Used". Finding P7.
 struct HttpBatch {
     std::vector<double> object_bytes;
+    std::vector<std::string> object_groups;
     std::int32_t command = kHttpRtrv;
-    std::string object_group;  // `Object Group Name`, empty = not used for statistics
 };
 
 // What a manager hands to one connection process.
@@ -139,8 +146,13 @@ private:
     std::string header_server_;
     int repeats_left_ = 0;
     std::vector<Conn> conns_;
-    // (server name, object size) of the objects not requested yet
-    std::vector<std::pair<std::string, double>> pending_;
+    // the objects not requested yet, in the order the page queued them
+    struct PendingObject {
+        std::string server;
+        double bytes = 0;
+        std::string group;  // the page row's `Object Group Name`
+    };
+    std::vector<PendingObject> pending_;
     std::map<std::string, int> active_per_server_;
     std::map<std::size_t, std::vector<tpal::ActualServer>> row_servers_;
     std::vector<DistAttr> row_object_size_, row_object_count_;

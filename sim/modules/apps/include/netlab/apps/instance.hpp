@@ -106,6 +106,21 @@ struct NodeInfo {
     std::map<std::string, std::vector<tpal::ActualServer>, std::less<>> destinations;
     InstanceStore<PhaseMem> phase_instances;
     InstanceStore<TaskMem> task_instances;
+
+    // `Client Http.Object Response Time (seconds)`, one series per statistic ANNOTATION
+    // (`gna_http_cli.pr.c:965-980`). The reference keeps the handles in a string hash table in
+    // the application MODULE's memory, shared by every HTTP client process of the node, and
+    // `Oms_Dim_Stat_Reg` hands each annotation it has not seen the next free dimension index of
+    // that (group, name) pair -- `next_http_obj_stat_index` at `:968`, `:980`. Finding P7.
+    //
+    // The index therefore comes from this counter and not from `NamAppl::stat_dim`: with one
+    // object group per application the two agree (both count application instances in creation
+    // order), and with more than one group only this one is right.
+    std::map<std::string, StatPair, std::less<>> http_object_rt;
+    int http_object_rt_next_dim = 0;
+    // Registers on first use. Must be called from an executive of the HTTP client process, since
+    // `op_stat_reg` registers against the current module.
+    const StatPair& http_object_rt_stat(const std::string& annotation);
 };
 
 // One application row of a profile, resolved for this node (`GnaT_Nam_Appl`).

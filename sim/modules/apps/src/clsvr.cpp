@@ -51,6 +51,14 @@ StatPair register_stat_pair(std::string_view group, std::string_view global_grou
     return p;
 }
 
+// Finding P7. See the declaration for why the index comes from this counter.
+const StatPair& NodeInfo::http_object_rt_stat(const std::string& annotation) {
+    if (const auto it = http_object_rt.find(annotation); it != http_object_rt.end()) return it->second;
+    const int dim = http_object_rt_next_dim++;
+    StatPair p = register_stat_pair("Client Http", "", "Object Response Time (seconds)", dim, annotation);
+    return http_object_rt.emplace(annotation, p).first->second;
+}
+
 TrafficStats register_traffic_stats(std::string_view group, std::string_view global_group, int dim,
                                     std::string_view annotation, bool with_received, bool with_sent) {
     TrafficStats t;

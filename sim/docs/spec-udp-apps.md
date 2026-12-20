@@ -1702,7 +1702,10 @@ Medium = 50%, exponential (720), constant (5000); High = 50%, exponential (360),
 Http: `HTTP Specification` `[corrected]` - each symbol row sets only the attributes listed, everything
 else keeps the attribute default (Max Connections 4, Number of Pipelined Requests `All Inlined Objects
 in a Page`, Request Size constant (350)): symbol `HTTP 1.1`: Max Connections 2, Max Idle Period constant
-(10); symbol `HTTP 1.0`: Version 1.0, Max Idle Period None, Request Size constant (350);
+(10); symbol `HTTP 1.0`: Version 1.0, Max Idle Period `None`, Request Size constant (350);
+**`None` is a symbol of the `Max Idle Period` attribute and its mapped VALUE is `constant (0.0)`** --
+a real distribution whose outcome is zero, not the absence of one, so an HTTP 1.1 client configured
+with it expires the connection the instant the page is over (finding P13);
 `Microsoft Internet Explorer 5.0`: Max Connections 2, Pipelined 1; `Netscape Communicator 4.0`: Version
 1.0, Pipelined 1 `[F: application_config.pr.m decoded symbol rows]`),
 `Page Interarrival Time` (s), `Page Properties` rows {`Object Size` (bytes, default symbol `Medium

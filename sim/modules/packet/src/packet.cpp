@@ -13,6 +13,10 @@ struct Packet::Body {
 
     PacketId id;
     PacketId parent = 0;
+    // The ROOT of the copy tree: a fresh packet is its own root and every copy inherits the
+    // value unchanged, so two packets several copies apart still agree. Set in `create` and in
+    // `decode`, never in `clone`. Finding K9.
+    PacketId tree = 0;
     SimTime ctime;
     Record rec;
     std::optional<std::uint64_t> abstract;
@@ -53,6 +57,7 @@ void Packet::detach() {
 
 PacketId Packet::id() const { return body_->id; }
 PacketId Packet::parent_id() const { return body_->parent; }
+PacketId Packet::tree_id() const { return body_->tree ? body_->tree : body_->id; }
 SimTime Packet::creation_time() const { return body_->ctime; }
 const std::shared_ptr<const Format>& Packet::format() const { return body_->rec.format(); }
 const Record& Packet::rec() const { return body_->rec; }
@@ -70,6 +75,9 @@ Packet Packet::clone(PacketIdGenerator& ids) const {
     Packet c = *this;
     c.detach();  // private body; field values and payload stay COW-shared where possible
     c.body_->parent = body_->id;
+    // Finding K9: the copy tree's ROOT, inherited rather than recomputed, so a copy of a copy
+    // still names the original and not its immediate parent.
+    c.body_->tree = tree_id();
     c.body_->id = ids.next();
     return c;
 }

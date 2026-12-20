@@ -201,10 +201,15 @@ void PimSm::sv_init() {
 
     PimNbrHooks nh;
     nh.clock = [] { return now_time(); };
+    // NO cancel of a pending timeout before this one is scheduled. The election at
+    // `ip_pim_sm.pr.c:6734-6736` assigns `timeout_evhandle` with nothing preceding it; the only
+    // three sites that cancel that handle are the hello-refresh path at `:2540` -- which we
+    // mirror in `hello_recv` -- and the two teardown paths at `:8635` and `:8868`. So when a
+    // higher-addressed neighbour displaces the DR, the displaced DR's timeout stays queued and
+    // fires at the old holdtime, running the lazy neighbour sweep early. Finding G2.
     nh.schedule_dr_timeout = [this](std::int32_t iface, const NbrEntry& n) {
         DrEntry* dr = drs_.at(iface);
         if (dr == nullptr) return;
-        if (dr->timeout.valid()) (void)op_ev_cancel_if_pending(dr->timeout);
         const auto ev = op_intrpt_schedule_self(n.expire_time(), dr_timeout_code(iface));
         if (ev) dr->timeout = *ev;
     };

@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 90
+    open findings: 84
 
 ## Settled by a reading, and NOT a finding
 
@@ -2283,9 +2283,13 @@ should not spend it again.
 ### G2 — we cancel the displaced DR's pending timeout; the reference leaves it pending
 
 - **Module:** multicast
-- **Status:** open, unverified -- downstream effect PLAUSIBLE
-- **Reference:** `ip/ip_pim_sm.pr.c:6734-6736`; the only cancels are `:2540`, `:8635`, `:8868`
-- **Ours:** `sim/modules/multicast/src/pim.cpp:181-187`; `src/pim_nbr.cpp:139`
+- **Status:** closed 2026-12-20, VERIFIED (was unverified; both sides read by hand on 2026-12-20)
+- **Reference:** `ip/ip_pim_sm.pr.c:6734-6736`; the only cancels are `:2540`, `:8635`, `:8868`.
+  Both claims checked: the election's assignment at `:6734-6736` is guarded only by the finite-
+  holdtime test, with nothing before it, and `grep -n op_ev_cancel ip_pim_sm.pr.c` returns ten
+  sites of which exactly three name `dr_entry_ptr->timeout_evhandle` -- the hello-refresh path at
+  `:2540`, which we already mirror, and the two teardown paths.
+- **Ours:** `sim/modules/multicast/src/pim.cpp:181-192`; `src/pim_nbr.cpp:139`
 - **What differs:** `perform_dr_election` assigns the timeout handle with no preceding cancel. Our
   `schedule_dr_timeout` cancels any pending one first.
 - **Observable:** When a higher-addressed neighbour displaces the DR the reference keeps the old
@@ -2294,12 +2298,30 @@ should not spend it again.
   running the lazy neighbour sweep early. The elected DR does not differ, because it is always the
   highest address. The sweep timing can change a stale record's lifetime, which decides whether a
   later Hello is a refresh or a new neighbour.
+- **Fixed.** The `schedule_dr_timeout` hook no longer cancels. `cancel_dr_timeout` is kept: it is
+  how the teardown paths would reach the handle, and `pim_nbr.cpp` never calls it, so nothing
+  else changes.
+- **Measured.** `[g2]` in `tests/test_pim.cpp`: one router (10.0.1.1 on IF1) and one test peer
+  speaking for two neighbours on that link -- a Hello from 10.0.1.2 at t = 10 s and one from
+  10.0.1.3 at t = 20 s, both with a 105 s holdtime, so 10.0.1.3 displaces 10.0.1.2 as DR. The
+  DR is 10.0.1.3 from t = 20 either way. With the fix the displaced neighbour's timeout fires at
+  t = 115 s and its own sweep removes the record, so `neighbours().size()` is 2 at t = 114 and 1
+  at t = 120; with the cancel restored nothing fires at 115 and the stale record lives to t = 125,
+  so the assertion fails as `2 == 1`. Both runs end with R the DR and no neighbours after
+  t = 125. Debug build, ASan+UBSan, GCC 15.
+- **The downstream effect in the entry is confirmed as far as the sweep**: the early sweep is
+  what the test measures. The "momentarily sets `dr_address` to self" step is internal to one
+  executive and is not separately observable here.
 
 ### G3 — our log handles are per node; the reference's are image-wide, so the 25-entry cap is network-wide
 
 - **Module:** multicast
-- **Status:** open, unverified
-- **Reference:** `ip/ip_notif_log_support.ex.c:5934-5969`; `ip/ip_igmp_rte_intf.pr.c:38`, `:819-835`
+- **Status:** open, VERIFIED on the reference side 2026-12-20; not reached. Nothing shipped.
+- **Reference:** `ip/ip_notif_log_support.ex.c:5932-5968` (`ip_pim_sm_sim_log_handles_init`);
+  `ip/ip_igmp_rte_intf.pr.c:36-38`, `:822-841` (`ip_igmp_rte_log_handles_init`). Both read by
+  hand: each body is wrapped in a test of a file-static Boolean that it then sets, so the six
+  PIM-SM handles and IGMP's two are created once per simulation image, each with the literal 25 as
+  the handle-creation call's last argument.
 - **Ours:** `sim/modules/multicast/include/netlab/multicast/node.hpp:274-292`, `:310`
 - **What differs:** `ip_pim_sm_sim_log_handles_init` is guarded by a file-static boolean, so the
   six PIM-SM handles are created once per simulation image, each with a 25-entry limit; the same
@@ -2307,6 +2329,13 @@ should not spend it again.
 - **Observable:** In a twenty-router topology where every router logs the same warning the
   reference's log holds twenty entries of that kind and then stops; ours holds up to 500. Any test
   that counts log entries across more than one router diverges.
+- **Scope, for whoever takes it.** `node.cpp` already has the pattern this wants -- a file-static
+  singleton behind the registry mutex, reset by `clear_mcast_setups`, exactly as `shared_rp()` is.
+  The cost is that `McastNode::log` has 46 call sites of the form `node_->log.write(...)` and
+  several tests read one node's entries, so making the log image-wide changes what those tests
+  count; some will be asserting the per-node cap and will have to be rewritten. `LogEntry` carries
+  no node id, so an image-wide log cannot be partitioned back per node without adding one.
+- **Not reached 2026-12-20**, by the agent that verified the reference side.
 
 ### G4 — the no-RP-for-this-group warning goes to the wrong handle and has the wrong shape
 
@@ -2744,9 +2773,15 @@ should not spend it again.
 ### U3 — a model-computed variance divides by n there and by n-1 here
 
 - **Module:** results
-- **Status:** open, unverified
-- **Reference:** `utilities/oms/oms_stat_support.ex.c:152-176`; used at `frelay/frms_frad_conn_v2.pr.c:2371-2373`, `:2381-2383`
-- **Ours:** `sim/modules/results/src/stats.cpp:41-42`; `sim/modules/framerelay/src/access.cpp:26`
+- **Status:** open, VERIFIED on the reference side 2026-12-20; **the `Ours` citation is wrong and
+  the fix is not in this module** -- see "Where this actually lives" below. Nothing shipped.
+- **Reference:** `utilities/oms/oms_stat_support.ex.c:140-176` (`oms_stat_variance_obtain`). Read
+  by hand: the divisor is `sample_count` on both terms, the form is
+  `sample_sq_sum/n - average*average`, and the clamp is `(variance < 0.0) && (variance > -1E-12)`
+  -> `0.0`, with the function's own comment giving round-off as the reason. The entry said
+  `:152-176`; the function begins at `:140`. Used at `frelay/frms_frad_conn_v2.pr.c:2371-2373`,
+  `:2381-2383`.
+- **Ours:** `sim/modules/results/src/stats.cpp:39-42`; `sim/modules/framerelay/src/access.cpp:26`
 - **What differs:** Population variance via `E[X^2] - E[X]^2` with a clamp to 0 in `(-1e-12, 0)`,
   against our unbiased Welford `m2/(n-1)`. The accumulate-then-write order agrees; only the
   divisor and the summation method differ. `results.md` states our convention but not that the
@@ -2754,6 +2789,20 @@ should not spend it again.
 - **Observable:** The reference's value is ours times (n-1)/n: half at n=2, 90 % at n=10, within 1
   % past n=100. Its naive form also loses precision on tightly clustered delays -- hence its own
   clamp -- so the two disagree in the last digits even asymptotically.
+- **Where this actually lives, found 2026-12-20.** `SampleStat::variance()` has **no production
+  caller at all**: a grep over `sim/modules` outside tests finds only `ci.cpp:80` and
+  `reader.cpp:250`, both reaching it through `stddev()`, and both are multi-run RESULTS ANALYSIS
+  -- a confidence interval over N seeds, which `oms_stat_variance_obtain` is not the counterpart
+  of. The model-side variance the reference's FRAD computes has its own local helper on our side,
+  `variance_of` in `framerelay/src/access.cpp:26`, which duplicates Welford and divides by n-1.
+  So changing `results/src/stats.cpp` moves no simulated number, and the change that would is in
+  `framerelay`, outside the results module. Two consequences for whoever takes this next: the
+  entry should cite `framerelay/src/access.cpp:26` as the primary `Ours`, and the same question
+  should be asked of `atm/src/stats.cpp` and `validate/src/stats.cpp`, which also carry local
+  variance helpers.
+- **Not demonstrable from the results module, so nothing was shipped** (2026-12-20). A change to
+  `SampleStat::variance()` alone is a fix whose revert breaks nothing: no model reads it, and
+  turning our analysis-side convention into the population one would be wrong on its own terms.
 
 ### U4 — a dimensioned GLOBAL statistic collapses to one undimensioned series here
 
@@ -2801,8 +2850,15 @@ should not spend it again.
 ### U5 — the dimension ceiling is not enforced, and an unprobed registration still burns a slot there
 
 - **Module:** results
-- **Status:** open, unverified
-- **Reference:** `utilities/oms/oms_dim_stat_support.ex.c:350`, `:377`, `:381`, `:414`, `:196-200`, `:213-217`
+- **Status:** open, VERIFIED on the reference side 2026-12-20; **the second half is blocked on
+  K5/U1, which are NOT yet implemented on `main`** -- see below. Nothing shipped.
+- **Reference:** `utilities/oms/oms_dim_stat_support.ex.c:350`, `:377`, `:381`, `:414`, `:196-200`,
+  `:213-217`. All six re-read in `oms_dim_stat_register` and `Oms_Dim_Stat_Write`, all six
+  correct: the gate is `next_dim_index < max_dim_size` (`:350`); the increment at `:377` stands
+  BEFORE the `op_stat_valid` probe test at `:381`, so an unprobed registration does consume a slot
+  and its handle is then freed and nulled; past the ceiling the `else` arm returns nil (`:414`);
+  and both writers test the handle against nil and otherwise, in their own comments, do nothing
+  (`:196-200`, `:213-217`).
 - **Ours:** `sim/modules/process/src/kp.cpp:970-971`; `sim/modules/process/src/module.cpp:728-744`
 - **What differs:** The reference gates registration on `next_dim_index < max_dim_size`,
   increments the index BEFORE the probe check so an unprobed registration consumes a slot, and
@@ -2812,13 +2868,26 @@ should not spend it again.
   series plus 2 silently lost there and 12 here, so the two extra flows' traffic appears in our
   output and nothing in theirs. Models that read the dimension to size their own tables cannot do
   so here at all.
+- **The two halves are not equally reachable (2026-12-20).** The ceiling half needs a declared
+  `max_dim_size` per (group, name), which nothing in this tree declares -- our only ceiling is
+  open-coded in the apps module, `stat_dim_limit` with `kStatDimFtp` 100 / `kStatDimOther` 32,
+  applied at `apps/src/clsvr.cpp:766`. **That site also carries an exception worth its own look:**
+  `&& app->kind != AppKind::Http` means HTTP is never capped, which the reference's unconditional
+  gate does not do. The "unprobed registration still burns a slot" half cannot be built at all
+  yet: it needs the probe concept, and **no `StatMode::NotCollected` exists in
+  `sim/modules/process` as of f83d38f6** -- a grep for it over `sim/modules` returns nothing, and
+  K5 and U1 are both still `open`, with the design decision taken and the implementation
+  outstanding. Anyone briefed that K5 has closed and given `op_stat_valid` a third state should
+  check that before planning on it.
+- **Not reached 2026-12-20**, by the agent that verified the reference side. Nothing shipped.
 
 ### U6 — the merge order of a global series within one instant is by object id, not write order
 
 - **Module:** results
-- **Status:** open, PLAUSIBLE
+- **Status:** open, PLAUSIBLE -- our side re-read 2026-12-20, and **it collides with the
+  determinism contract**; see below. Nothing shipped, because this is a decision for the owner.
 - **Reference:** `base/sink.pr.c:143-160`; `eigrp/eigrp_as.pr.c:1936-1956`
-- **Ours:** `sim/modules/process/src/network.cpp:534-538`
+- **Ours:** `sim/modules/process/src/network.cpp:540-564` (`Network::global_stat`)
 - **What differs:** Ours stable-sorts on (time, module objid, sequence). The reference's models
   append to a shared global handle as their events fire.
 - **Observable:** When two modules write the same global statistic at the same instant the sample
@@ -2826,6 +2895,20 @@ should not spend it again.
   order of any reduction over it. Values and counts are unaffected. Our side is read; that the
   kernel appends in event order is an inference, since the global-series assembly is not in
   `std/`.
+- **Our side re-read 2026-12-20, and its shape matters.** A global series is not assembled as it
+  is written: each module keeps its own `StatRec::samples`, and `Network::global_stat` merges them
+  at READ time with a `stable_sort` on (time, module objid, sequence). So write order across
+  modules is **not recorded anywhere** -- there is no network-wide write counter to sort by.
+  Matching the reference would mean adding one.
+- **And that is the problem.** Such a counter has to be shared by modules executing on different
+  threads, and two modules in different partitions writing one global statistic at the same
+  simulated instant have no deterministic write order to record in the first place. Ordering the
+  output by write order would therefore make it depend on thread count and partitioning, which
+  `CONTRACT.md` forbids without qualification ("Results are bit-identical across thread counts and
+  partitionings"). The objid sort is what buys that property. So this is a case where our
+  behaviour is deliberate and the reference's is unreachable for us, like O6 -- not a defect to be
+  fixed, and closing it is a decision with reasoning attached rather than a code change. That
+  decision needs the owner, which is why nothing was shipped on 2026-12-20.
 ### M1 — CSPF is never invoked: the constrained path computation has no caller
 
 - **Module:** mpls
@@ -3907,8 +3990,9 @@ should not spend it again.
 ### K7 — numbered fields outside the format are legal; ours rejects any index past the field count
 
 - **Module:** process
-- **Status:** open, VERIFIED
-- **Reference:** `include/ip_dgram_sup.h:35-38` -- "Numbered fields of zero length used for special purposes" -- `VRF_INDEX 1000`, `ROUTE_RECORD 500`, `6PE 501`; `include/oms_rr.h:51`; users `ip/ip_encap_v4.pr.c:509`, `ip/ip_rte_support.ex.c:1563`, `:12202`, `:12214`, `mpls/mpls_mgr.pr.c:4203-4204`, `utilities/oms/oms_rr.ex.c:348`, `:363`
+- **Status:** open, VERIFIED -- reference side re-read 2026-12-20, every citation confirmed; not
+  reached, see the scope note below. Nothing shipped.
+- **Reference:** `include/ip_dgram_sup.h:34-37` -- "Numbered fields of zero length used for special purposes" -- `VRF_INDEX 1000`, `ROUTE_RECORD 500`, `6PE 501`; `include/oms_rr.h:51`; users `ip/ip_encap_v4.pr.c:509`, `ip/ip_rte_support.ex.c:1563`, `:12202`, `:12214`, `mpls/mpls_mgr.pr.c:4203-4204`, `utilities/oms/oms_rr.ex.c:348`, `:363`
 - **Ours:** `sim/modules/process/src/kp.cpp:577-588`, `:627-639` and the rest of the `op_pk_fd_*` family
 - **What differs:** The reference's indexed-field API addresses a SPARSE MAP: a setter creates a
   field at any index with an explicit bit size (0 for a pseudo-field), a strip deletes it, and
@@ -3917,6 +4001,19 @@ should not spend it again.
   our three-argument signature has no slot for -- the same missing concept as K4.
 - **Observable:** The MPLS L3VPN VRF hand-off from `ip_encap` and `mpls_mgr` into the route-table
   choice, the route-record option and the 6PE flag are unportable: every call returns `NotFound`.
+- **Confirmed 2026-12-20.** The three indices are declared as the entry states, with
+  `include/oms_rr.h:52` pinning 500 to the same value and warning in its own comment that the
+  field must not be overwritten. All three cited call sites pass a FOURTH argument our
+  three-argument signature has no slot for -- the bit size, written `0` and commented
+  "pseudo-field, no size" at `ip_encap_v4.pr.c:509` and `mpls_mgr.pr.c:4203-4204`. The header
+  citation is `:34-37`, not `:35-38`.
+- **Scope, for whoever takes it.** This is not a local change: it needs sparse storage beside the
+  declared format fields, a bit-size argument added across the whole `op_pk_fd_*` family (20 entry
+  points at `kp.hpp:249-271`, each currently gated on `index >= pk.format()->fields().size()`),
+  and the same missing size concept as K4. It also shares K10's requirement of a field that holds
+  a value and is charged nothing, which is what K10 is blocked on. The two should be taken
+  together.
+- **Not reached 2026-12-20**, by the agent that verified the reference side.
 
 ### K8 — a procedure interrupt runs with no current process; the reference runs it as the scheduling process
 
@@ -3949,15 +4046,40 @@ should not spend it again.
 ### K9 — op_pk_tree_id returns the immediate parent's id, not the root of the copy tree
 
 - **Module:** process
-- **Status:** open, PLAUSIBLE
-- **Reference:** `umts/umts_support.ex.c:4244-4262`, `:4218-4225`, `:4134`; a real two-level chain at `ip/ip_rte_support.ex.c:3197` then `:5057`
-- **Ours:** `sim/modules/packet/src/packet.cpp:65-71`
+- **Status:** closed 2026-12-20, VERIFIED (was PLAUSIBLE; what the entry asked for was found)
+- **Reference:** `umts/umts_support.ex.c:4237-4256` (`umts_support_duplicate_packets_check`),
+  `:4213-4223` with `:4134`; a real two-level chain at `ip/ip_rte_support.ex.c:3197` then `:5057`
+- **Ours:** `sim/modules/process/src/kp.cpp:393-396` (`op_pk_tree_id`);
+  `sim/modules/packet/src/packet.cpp:69-79` (`clone`)
 - **What differs:** Ours agrees for an original and for one copy, and diverges from the second
   copy on. The name, the UMTS comments and the always-paired id logging all point one way, but no
   call site forces it; the coverage table already marks this *adapted*.
 - **Observable:** Duplicate detection by tree id -- UMTS repeaters, wireless pipeline duplicates
   -- fails to match packets more than one copy from the original. What would settle it: one
   reference site comparing the tree ids of two packets known to be copies at different depths.
+- **What settled it, and it is NOT the site the entry expected.**
+  `umts_support_duplicate_packets_check` compares the tree ids of two packets its own comment
+  says are "known to be at the same place at the same time" -- SIBLINGS, equal under either
+  reading, so that function alone decides nothing. The deciding pair is `:4134` and `:4213-4223`:
+  a tree id stored from an earlier packet is compared against an arriving one to recognise
+  duplicates that, at `:4242-4243`, "occur when repeaters are in the network, copying and
+  transmitting downlink packets". A repeater's copy is itself a copy of a copy, so under an
+  immediate-parent reading two duplicates that reached one receiver through different repeaters
+  could never match, and the mechanism those lines exist for would never fire. The root reading
+  is the only one under which that code does anything.
+- **The entry's "Ours" citation was wrong.** `packet.cpp:65-71` is `clone`, which records the
+  immediate parent and is right to; the immediate-parent-as-tree-id mapping was in the KP, at
+  `process/src/kp.cpp:393-396`.
+- **Fixed.** `Packet::Body` carries a `tree` id: a packet created rather than copied is its own
+  root, and `clone` INHERITS the value rather than recomputing it, so depth does not matter.
+  `parent_id()` is unchanged and still the immediate parent. `op_pk_tree_id` returns `tree_id()`.
+- **Measured.** "op_pk_tree_id names the root of the copy tree at every depth" in
+  `process/tests/test_kp.cpp`: a chain p0 -> p1 -> p2 -> p3 plus a second child of p1. With the
+  fix every tree id is p0's. With the production change alone reverted, `CHECK( t2 == root )`
+  fails at 281474976710658 (p1's id), `CHECK( t3 == root )` at 281474976710659 (p2's id), and
+  `CHECK( sibling_tree == t3 )` fails too -- the two branches no longer match, which is exactly
+  the UMTS case. The depth-1 assertion already in "packet field KPs, encapsulation, priority and
+  stamps" passes either way, which is why it never caught this. Debug build, ASan+UBSan, GCC 15.
 ### P1 — the Light Browsing page's inline row requests 5 objects, not 1
 
 - **Module:** apps
@@ -4125,9 +4247,13 @@ should not spend it again.
 ### P7 — Client Http.Object Response Time is not dimensioned by object group
 
 - **Module:** apps
-- **Status:** open, VERIFIED
-- **Reference:** `gna_http_cli.pr.c:953-980`, `:970`, `:974`
-- **Ours:** `sim/modules/apps/src/http.cpp:53`
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `gna_http_cli.pr.c:953-980`, `:970`, `:974`. All three re-read: `:953` reads the
+  group out of the arriving packet, `:958-963` builds the annotation, `:965-968` creates the hash
+  table in the application module's memory on first use, `:971` looks the handle up, `:974-980`
+  registers and inserts it. The base annotation `"<profile> / <application>"` is built at `:1160`.
+- **Ours:** `sim/modules/apps/src/http.cpp:22-29`, `:57`, `:177-183`;
+  `include/netlab/apps/instance.hpp:112-125`; `src/clsvr.cpp:54-61`
 - **What differs:** The reference's annotation is `"<profile> / <application> [<object group
   name>]"` when the page row's group is not "Not Used", with the handle looked up per annotation
   in a per-module hash table. We register one handle per profile and application, ignoring the
@@ -4135,6 +4261,32 @@ should not spend it again.
 - **Observable:** A page configured with `Object Group Name = images` on one row yields two
   separate series there and a single merged one here. The per-group response time a user reads is
   simply absent.
+- **The entry understated it: the group never reached the request at all.** `HttpBatch` carried
+  ONE `object_group`, set only in `first_page_enter` from the header row, and `start_pending`
+  never set it -- so every inline request left with an empty `http obj name` whatever the page
+  row said. The register's "we do carry it in the packet" was true of the header request and of
+  nothing else. `HttpBatch` now carries `object_groups` parallel to `object_bytes`, the way the
+  reference's queued-object descriptor carries one group per object (`gna_http_mgr.pr.c:627-628`),
+  because one batch can mix page rows.
+- **Fixed.** The per-annotation handles live in `NodeInfo` -- the application MODULE's memory,
+  shared by every HTTP client process of the node, which is where the reference keeps its hash
+  table -- and `NodeInfo::http_object_rt_stat` registers on first use. The dimension index comes
+  from a counter of its own rather than from `NamAppl::stat_dim`, which is what
+  `Oms_Dim_Stat_Reg` does (`next_http_obj_stat_index`): with one group per application the two
+  agree, and with more than one only the counter is right. The client reads the group off the
+  RESPONSE, as `:953` does, not off its own batch -- the generic server answers by copying the
+  request, so the field survives. The global `HTTP.Object Response Time (seconds)` stays one
+  undimensioned series, which is what `:984` writes.
+- **This disagreed with our OWN specification too.** `spec-udp-apps.md:1400-1401` already said
+  "dimensioned statistic keyed by \"profile / app [group]\", created on first use". No published
+  figure moves.
+- **Measured.** `[p7]` in `tests/test_http.cpp`: a header row with no group and an inline row of
+  two objects with `Object Group Name = images`. With the fix, dimension 0 of
+  `Client Http.Object Response Time (seconds)` is annotated "P / web" and holds 1 sample,
+  dimension 1 is annotated "P / web [images]" and holds 2, and the global series holds 3. With
+  the production change alone reverted, `CHECK( images != nullptr )` expands to
+  `nullptr != nullptr` -- dimension 1 was never registered -- and
+  `CHECK( ungrouped->samples.size() == 1 )` expands to `3 == 1`. Debug build, ASan+UBSan, GCC 15.
 
 ### P8 — the HTTP 1.1 idle timer is armed on every idle connection, not on the page's own
 
@@ -4154,9 +4306,11 @@ should not spend it again.
 ### P9 — Remote Login and Video draw their interarrival after the sizes; the reference draws it first
 
 - **Module:** apps
-- **Status:** open, VERIFIED
-- **Reference:** `gna_rlogin_mgr.pr.c:480-482`; `gna_video_calling_mgr.pr.c:1252` then `:1260`
-- **Ours:** `sim/modules/apps/src/std_apps.cpp:618-619`, `:638`; `src/media.cpp:641`, `:658`
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `gna_rlogin_mgr.pr.c:480-482` (inter-command time, then terminal size, then host
+  size, three consecutive statements in the one send executive); `gna_video_calling_mgr.pr.c:1252`
+  then `:1260`. Both citations re-read and correct.
+- **Ours:** `sim/modules/apps/src/std_apps.cpp:634-644`, `:680`; `src/media.cpp:640-644`, `:661`
 - **What differs:** The order in which the distributions are sampled inside the same process is
   reversed. FTP and Database draw in the same order we do, so this is specific to these two
   models.
@@ -4164,6 +4318,23 @@ should not spend it again.
   its interarrival and the other way round, so no individual sample matches even when the
   distributions do. Statistically neutral; it matters only for sample-by-sample correspondence,
   and our RNG is per-process by design (see N6).
+- **Fixed.** `TransactionMgr::transaction_enter` draws the inter-command time into `early_gap`
+  before the two sizes, for `Kind::RemoteLogin` only -- the Database arm keeps drawing after its
+  sizes, which is what `gna_database_mgr.pr.c` does. `VideoMgr::send_enter` draws the frame
+  interarrival into `drawn_next` before the frame size. Neither draws twice: the later use reads
+  the value drawn earlier, so the number of outcomes consumed per iteration is unchanged and only
+  their assignment moves.
+- **Measured.** Debug build, ASan+UBSan, GCC 15, seed 1.
+  `[p9]` in `tests/test_std_apps.cpp` -- Remote Login with inter-command `uniform (1, 3)`,
+  terminal `uniform (100, 200)`, host `uniform (1000, 2000)`. With the fix the first two commands
+  are 171 and 122 bytes and the second leaves at t = 102.751950815965003. With the production
+  change alone reverted: 188 bytes, 194 bytes and t = 102.591716519508992.
+  `[p9]` in `tests/test_media.cpp` -- video with interarrival `uniform (0.05, 0.15)` and frame
+  size `uniform (1000, 2000)`. With the fix the first two frames are 1708 and 1931 bytes at
+  t = 100.139597540797993 and t = 100.269183366772992; reverted, 1876 and 1796 bytes at
+  t = 100.122727259962005 and t = 100.265783048904993.
+- **No existing test asserted the defect**, and none could have: every shipped Remote Login and
+  Video test configures constant distributions, under which the two orders are indistinguishable.
 
 ### P10 — the Packet Loss Robustness Factor 25.1 is attached to the wrong encoder scheme
 
@@ -4219,12 +4390,22 @@ should not spend it again.
 ### P11 — an inline object whose drawn size is zero or less is requested as 2 bytes there and 1 byte here
 
 - **Module:** apps
-- **Status:** open, VERIFIED -- low impact
-- **Reference:** `gna_http_mgr.pr.c:622-625`
-- **Ours:** `sim/modules/apps/src/http.cpp:413-415`; `src/common.cpp:173`
+- **Status:** closed 2026-12-20, VERIFIED -- low impact
+- **Reference:** `gna_http_mgr.pr.c:621-625` (the inline send-list loop: "Set object size, make
+  sure it's greater then 0", then the 2.0 assignment on the else branch). The entry said
+  `:622-625`; the comment that states the intent is on `:621`, and the loop that builds the list
+  is `:613-635`.
+- **Ours:** `sim/modules/apps/src/http.cpp:413-421`; `src/common.cpp:173`
 - **What differs:** An explicit 2-byte floor against our generic 1-byte packet floor.
 - **Observable:** One byte per zero-sized object, reachable only with an `Object Size`
   distribution that can return 0.
+- **Fixed.** `HttpMgr::inline_enter` floors each drawn inline object size at
+  `kHttpInlineMinBytes` (2.0). The floor is on the INLINE send list only: the header row is built
+  in `first_page_enter`, and the reference has no floor there.
+- **Measured.** `[p11]` in `tests/test_http.cpp`: one header row of `constant (500)` and one
+  inline row of `constant (0)`. With the fix the client's two `Traffic Received (bytes/sec)`
+  samples are 500 and 2; with the production change alone reverted the second is `1.0 == 2.0`
+  FAILED. Debug build, ASan+UBSan, GCC 15.
 
 ### P12 — two statistic-registration differences a user sees in the results file
 
@@ -4262,8 +4443,11 @@ should not spend it again.
 ### P13 — the Max Idle Period symbol None means constant (0.0), not "no distribution"
 
 - **Module:** apps
-- **Status:** open, VERIFIED
-- **Reference:** `application_config.pr.m`, the `Max Idle Period` symbol map near `@69575`
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `application_config.pr.m`, the `Max Idle Period` symbol map near `@69575`. The
+  record reads: attribute name, units (`seconds`), default (`constant (10)`), then symbol/value
+  PAIRS, ending `None` / `constant (0.0)`. The HTTP 1.0 symbol row that sets it is in the same
+  file's `HTTP Specification` symbol block.
 - **Ours:** `sim/modules/apps/src/config.cpp:266`; `src/dist.cpp:19-21`; `src/http.cpp:501-502`
 - **What differs:** The reference's symbol carries a real distribution whose outcome is 0. We
   write the literal `"None"`, `DistAttr::load` classifies it as absent, and `page_over` turns that
@@ -4272,6 +4456,25 @@ should not spend it again.
   immediately after each page there and keeps it open for the whole application here. Not
   reachable from the shipped symbols, since only the HTTP 1.0 symbol sets `None` and the idle
   timer is 1.1-only in both, so it needs a hand-written definition to show.
+- **The reading recipe was validated before the value was trusted**, as P10 requires. The same
+  file's `Outgoing Stream Interarrival Time` map pairs its own `None` with `constant (No Stream)`,
+  and BOTH of those strings are already in `dist.cpp`'s absent-symbol list -- held independently
+  of this reading, from before the finding was opened. A map read the other way round would pair
+  the symbols' names rather than name with value, and would have made that one `None` / `None`.
+- **Fixed.** `config.cpp` resolves the symbol where the reference's kernel does, at the attribute
+  read: `resolve_max_idle_symbol` turns a `Max Idle Period` of `None` into `constant (0.0)`, and
+  the shipped HTTP 1.0 symbol row now writes the mapped value directly. `dist.cpp`'s
+  absent-symbol list is deliberately NOT changed: `None` really is absent for the video
+  interarrival attributes, whose own map pairs it with `constant (No Stream)`. Resolving per
+  attribute is what the reference does and what keeps those two apart.
+- **Measured.** `[p13]` in `tests/test_http.cpp`, two sections differing only in the attribute:
+  HTTP 1.1, one page row, page interarrival `constant (2)`, run to t = 101 s -- the first page is
+  long over and the second starts at t = 102, so the client's open TPAL session count there is the
+  idle period's doing alone. With `None` and the fix the count is 0; with `constant (10)` it is 1.
+  With the production change alone reverted the first section fails as
+  `CHECK( open_sessions(sc) == 0 )` expanding to `1 == 0`. Debug build, ASan+UBSan, GCC 15.
+- **`spec-udp-apps.md:1705` said only "Max Idle Period None"** for the HTTP 1.0 symbol row, which
+  is the symbol and not its value; it now records the mapped value and what it means.
 ### S1 — the reference's ECMP duplicate check never fires for a router next hop
 
 - **Module:** isis
