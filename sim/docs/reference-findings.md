@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 24
+    open findings: 22
 
 ## Settled by a reading, and NOT a finding
 
@@ -4544,7 +4544,8 @@ should not spend it again.
 ### M7 — CR-LDP has no retry and no switchover path at all
 
 - **Module:** mpls
-- **Status:** open -- **the retry and switchover scheduling closed 2026-12-20, VERIFIED.**
+- **Status:** closed 2026-12-20, VERIFIED -- the retry and switchover scheduling, and then the
+  dependency on M27 that was the whole of the remainder.
   `MplsLdpMgr::start_lsp_retry` is the reference's two functions, which are one body written
   twice: it seeds this node's retry walk from the LSP's attributes at the first failure, computes
   `retry_immediately`, schedules the next attempt at now or at now plus the retry timer, writes
@@ -4572,7 +4573,19 @@ should not spend it again.
   leaves 0, so `retry_immediately` is always false here and the attempt count is governed by
   `Maximum Attempts` alone; the code reads the index all the same, so closing M27 needs no change
   here. The test covers `Maximum Attempts` 2 and the shipped 0 and says which is which.
-- **Reference:** `mpls_ldp_mgr.pr.c:2394-2450`, `:3056-3117`, `:3121-3182`, `:2214-2224`
+  **The remainder is now closed, and that claim was confirmed rather than trusted (2026-12-20).**
+  M27's advance-at-selection landed the same day and `MplsLdpMgr::start_lsp_retry` was not touched
+  by it -- `const bool retry_immediately = rt.next_attempt_rte != 0;` is the same line, and only
+  its comment changed -- so the agent that closed the scheduling was right that reading the index
+  was enough. With the advance in place the LDP retry walk reaches the reference's own attempt
+  count for a multi-route LSP: `[ldp][m27]` in `tests/test_processes.cpp` measures **nine**
+  attempts for three configured routes and `Maximum Attempts` 2, which is the figure this entry
+  derives, where the tree without the advance makes three. `[ldp][m7]`'s own counts are unchanged
+  (3 and 1), because its LSP configures `hops` and no `routes`, so its index stays at 0 by
+  configuration rather than by defect. Nothing of M7 is left open: the one part this entry still
+  named -- `get_valid_route` -- is M27's code, not this finding's, and its last third (the
+  hop-validity skip) decides which route is selected and touches nothing this finding owns.
+- **Reference:** `mpls_ldp_mgr.pr.c:2394-2450`, `:3056-3117`, `:3120-3188`, `:2214-2224`
 - **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:463-513`, `:515-600`
 - **What differs:** The reference computes `retry_immediately`, schedules the next attempt at now
   or now plus the retry timer, decrements `max_attempts` only when not immediate, writes
@@ -5298,27 +5311,57 @@ should not spend it again.
 ### M27 — the configured-route walk ignores priority and never checks hop validity, in both protocols
 
 - **Module:** mpls
-- **Status:** open -- **the priority third closed 2026-12-20, VERIFIED.** `PathList::add` holds the
-  routes in priority order with a stable sort, which is what makes the index walk a priority walk,
-  and the scan that computed the best priority and discarded it with `(void)best;` is gone. Neither
-  reference walk reads `priority`: the parser sorts at insertion
-  (`mpls_path_support.ex.c:1353`, comparator `:1943-1967`). The regression test is `[rsvp][m27]` in
-  `tests/test_rsvp_proc.cpp`; without the fix the first attempt takes the priority-5 route, builds a
-  one-entry ERO and sends no Path (`path_sent` `0 == 1`). **Two thirds remain open.** The
-  hop-validity skip needs an `ip_rtab_addr_exists` equivalent, and this module has NO route-table
-  hook at all, so it is a design change rather than a fix. Advance-at-selection is sequenced after
-  it, because with no validity test the two differ only in which attempt a route is skipped on and
-  acceptance 30's attempt counts would move for the wrong reason.
-- **Reference:** `rsvp.pr.c:11579-11644`; `mpls_ldp_mgr.pr.c:3121-3182`; pre-sorted by `mpls_path_support.ex.c:1951-1963`
-- **Ours:** `sim/modules/mpls/src/proc_rsvp.cpp:320-333`, `:575-577`; `src/proc_ldp.cpp:349-351`
+- **Status:** open, VERIFIED -- **two of three thirds closed 2026-12-20, one left.** (1)
+  *Priority.* `PathList::add` holds the routes in priority order with a stable sort, which is what
+  makes the index walk a priority walk, and the scan that computed the best priority and discarded
+  it with `(void)best;` is gone. Neither reference walk reads `priority`: the parser sorts at
+  insertion (`mpls_path_support.ex.c:1353`, comparator `:1943-1967`). The regression test is
+  `[rsvp][m27]` in `tests/test_rsvp_proc.cpp`; without the fix the first attempt takes the
+  priority-5 route, builds a one-entry ERO and sends no Path (`path_sent` `0 == 1`).
+  (2) *Advance at selection.* `get_valid_route` in `src/node.cpp` is the reference's two functions,
+  which are one body written twice: it scans from the stored index to the END of the list without
+  wrapping, returns the route and writes `route_index + 1` back, wrapping that to 0, AT SELECTION.
+  Both call sites now go through it, so the index is advanced by the pick and not by the failure.
+  The regression test is `[ldp][m27]` in `tests/test_processes.cpp`: three configured routes over a
+  chain that always fails, `Maximum Attempts` 2, giving **nine** attempts where the unfixed tree
+  gives **three** -- 4 assertions fail on a revert of the two-line advance, `lsp_children` and both
+  message counts reading `3 == 9` and the last scheduled attempt landing elsewhere than 40.032 s.
+  On the RSVP side the change is behaviour-preserving in the common case and deliberately so:
+  advancing at failure and advancing at selection agree for as long as every attempt selects a
+  route and then fails, which is why acceptance 30 still reads seven.
+  (3) **Still open: the hop-validity skip.** **Correction to this entry (rule 1).** It said the
+  skip "needs an `ip_rtab_addr_exists` equivalent, and this module has NO route-table hook at all".
+  `ip_rtab_addr_exists` is not a route-table lookup at all: `include/ip_rte_v4.h:787` defines it as
+  `inet_rtab_addr_exists`, which is
+  `nato_table_inet_address_to_index (ip_table_handle, &addr, 0) != NATOC_INDEX_INVALID`
+  (`ip/ip_rtab_sup_v4.ex.c:127-144`) over the GLOBAL address table, commented "Returns OPC_TRUE if
+  the given IP address is assigned to any IP interface **in the network**". What is missing is
+  therefore a network-wide address inventory, not a FIB hook, and `rtesupport/registry.hpp` already
+  names the registry attribute (`reg_attr::ip_table_handle`) that the reference publishes it under
+  while nothing in this tree writes or reads it. Two ways to supply it were measured and neither is
+  an MPLS change: (a) `ip::IpDispatch::publish_registry` publishes each node's interface addresses,
+  which is the reference's own shape and belongs to the `ip` module; (b) MPLS walks
+  `op_topo_object(Node, i)` and calls `ip::RouteApi::attach(node).interfaces().by_address()` on
+  each, which works and is deterministic but reads another node's module data across a partition
+  boundary and is a layering inversion. Both also need an answer for a scenario with no `ip` module
+  at all -- 175 of the 178 cases in `netlab_mpls_tests` build none, so a strict test would reject
+  every configured hop and abandon every explicit LSP -- which means a documented "inventory
+  unavailable" state parallel to this module's empty-`cspf_graph` arm. Deferred to whichever wave
+  does (a); the shipped `get_valid_route` has the skip's place marked and its absence noted at both
+  sites.
+- **Reference:** `rsvp.pr.c:11578-11645`; `mpls_ldp_mgr.pr.c:3120-3188`, call site `:2135`; pre-sorted by `mpls_path_support.ex.c:1943-1967`
+- **Ours:** `sim/modules/mpls/src/node.cpp` `get_valid_route`, called from `src/proc_rsvp.cpp:319-336` and `src/proc_ldp.cpp:569-586`
 - **What differs:** The reference scans from the current index to the end of the PRIORITY-SORTED
   list, skips any route with a hop failing `ip_rtab_addr_exists`, returns the first fully valid
-  one and advances the index AT SELECTION, wrapping. Ours clamps the index, checks no hop, and
-  advances AT FAILURE. Our priority scan is computed and then discarded with `(void)best;`, and
-  nothing in `src/` sorts the routes.
-- **Observable:** Routes configured out of priority order are tried in configuration order; a
-  route naming a non-existent hop is tried and fails per-hop instead of being skipped, costing one
-  extra setup attempt per such route. The total attempt count before exhaustion is unchanged.
+  one and advances the index AT SELECTION, wrapping. Ours used to clamp the index, check no hop,
+  and advance AT FAILURE on the RSVP side and never at all on the LDP side; the priority order and
+  the advance are now the reference's, the hop check is still missing.
+- **Observable:** Routes configured out of priority order are tried in configuration order. A
+  CR-LDP LSP with three configured routes and `Maximum Attempts` 2 is attempted three times instead
+  of nine, because `retry_immediately` in `mpls_ldp_mgr_start_retry` reads an index that never
+  moves. A route naming an address assigned to no interface in the network is tried and fails per
+  hop instead of being skipped, costing one extra setup attempt per such route; the total attempt
+  count before exhaustion is unchanged by that part.
 
 ### M28 — a received Path that cannot be routed leaves its path state behind
 
@@ -5628,8 +5671,36 @@ should not spend it again.
 ### M40 — only one LDP peer can ever open a session passively, because the re-arm condition is hardwired false
 
 - **Module:** mpls
-- **Status:** open, reference side VERIFIED 2026-12-20, not fixed -- found as a side effect while
-  building the `ip` module into the MPLS test harness for M4/M5/M20, and outside those three
+- **Status:** closed 2026-12-20, VERIFIED -- found as a side effect while building the `ip` module
+  into the MPLS test harness for M4/M5/M20, and fixed the same day. **What stands in for the TPAL
+  open indication was the whole question, and the answer is: the event, not the layer.** Modelling
+  TPAL is not an MPLS change -- it is a transport-adaptation layer with service registration,
+  per-session client dispatch through an "Application ID" ICI and its own UDP and TCP session
+  objects, used by every application module of the reference -- and it is not needed, because the
+  indication's entire information content is the protocol of the session that was accepted:
+  `mpls_ldp_mgr_passive_open` reads `session_ptr->protocol` and nothing else (`:1711-1740`), and
+  this port has exactly one session transport, the LDP PDU stream. So `cond_open_ind` is now true
+  for exactly the one activation in which the dispatcher handed the spare passive listener an
+  Initialization, which is what an accepted passive open IS here, and `act_open_passive` -- which
+  was already written and already correct -- re-arms. The flag is set in
+  `incoming_packet_process` and cleared at the top of every `wait_exit`, so it lives one
+  activation, which is the reference's own shape: there too the indication is a separate
+  activation from the data, and the re-arm is unconditional on what the LDP message turns out to
+  say, because the open was accepted before the message was read. The reference's UDP arm needs no
+  analogue: it re-opens the passive DISCOVERY session with no session manager, and here hellos
+  arrive on the stream with no listener object to consume. **Correction to this entry (rule 1):**
+  it said `:1734` and `:3590` are the two listener-creating calls "at init and on the same
+  transition" -- the roles are the other way round. `:3590` is the `init2` exit executive's call
+  and `:1734` is the one inside `mpls_ldp_mgr_passive_open`, i.e. on the transition, and that one
+  is reached only on the function's `"tcp"` branch. The other five citations hold exactly as
+  written. The regression test is `M40: a node passive towards two peers establishes both
+  sessions` in `tests/test_redist.cpp`; with `cond_open_ind` put back to `return false;` it fails
+  7 assertions -- `session_up` false on both adjacencies, `operational_sessions` `0 == 2`,
+  `session_children` `1 == 3` and the hub's Label Requests still queued in `pending_requests` --
+  and the M4 and M20 tests fail 4 more between them, because **the workaround is gone**: both now
+  name their hub `R0` so that it sorts first and is the passive side of both sessions, which is
+  the natural hub-and-spoke and was unbuildable before this. Whole `netlab_mpls_tests`, Debug with
+  ASan and UBSan: 202346 assertions in 179 cases, against 202327 in 178 before.
 - **Reference:** `mpls/mpls_ldp_mgr.pr.c:55` defines `OPEN_IND` as
   `(intrpt_type == OPC_INTRPT_REMOTE && intrpt_code == TPALC_EV_IND_OPEN)`, a real condition on
   TPAL's open indication; `:62` defines `OPEN_PASSIVE` as
@@ -5656,11 +5727,10 @@ should not spend it again.
   Label Requests sit in `pending_requests` for the remainder of the run -- no label binding is ever
   exchanged in either direction. Any topology where a node is the passive side to more than one
   neighbour is affected, which includes every hub-and-spoke whose hub sorts lowest.
-- **Not a blocker for M4/M5/M20.** Their tests name hubs so that the hub is the active side, which
-  avoids this entirely; the workaround is recorded in the test rather than hidden.
-- **What a fix needs:** TPAL open indications have no analogue in this port at all, so this is not
-  a one-line change -- either the indication is modelled, or the re-arm is driven from whatever
-  event here stands in for an accepted passive open. Decide which before writing a test.
+- **The M4/M20 workaround is dropped.** Those tests named their hub so that it was the ACTIVE side
+  of both sessions. Both now name it `R0`, the passive side of both, and both fail without this
+  fix -- M4 on its two Label-Request counts and M20 on both neighbours' labels -- so they exercise
+  it rather than avoid it.
 
 ### K1 — ICI formats declare a per-attribute default value; ours initialises every attribute to zero
 

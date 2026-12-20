@@ -87,6 +87,31 @@ bool NodeData::ldp_enabled_on(std::int32_t iface) const {
     return it != ifaces.end() && it->second.ldp_status;
 }
 
+// See the declaration in node.hpp: adapted from `rsvp_mpls_get_valid_route_for_lsp`
+// (rsvp/rsvp.pr.c:11578-11643) and `mpls_ldp_mgr_get_valid_route`
+// (mpls/mpls_ldp_mgr.pr.c:3120-3188).
+const RouteInfo* get_valid_route(const PathObject& lsp, LspRuntime& rt) {
+    if (lsp.routes.empty()) return nullptr;
+    // The retry walk is seeded here, at the first SELECTION, because that is where the index is
+    // first read; both retry functions seed it again and find it already set.
+    if (!rt.retry_state_set) {
+        rt.next_attempt_rte = lsp.attrs.next_attempt_rte;
+        rt.attempts_left = lsp.attrs.max_attempts;
+        rt.retry_state_set = true;
+    }
+    const std::size_t size = lsp.routes.size();
+    // `for (route_index = *next_attempt_rte_ptr; route_index < routes_list_size; route_index++)`:
+    // the SCAN does not wrap -- only the stored index does -- so an index past the end returns
+    // nil, which is the reference's "this LSP cannot be routed per configuration". Ours used to
+    // clamp the index to the last route instead.
+    for (std::size_t route_index = rt.next_attempt_rte; route_index < size; ++route_index) {
+        // The hop-validity test goes here; see the declaration.
+        rt.next_attempt_rte = route_index + 1 == size ? 0 : route_index + 1;
+        return &lsp.routes[route_index];
+    }
+    return nullptr;
+}
+
 bool NodeData::any_ldp_iface() const {
     for (const auto& [index, info] : ifaces) {
         (void)index;
