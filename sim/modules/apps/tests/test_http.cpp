@@ -339,3 +339,82 @@ TEST_CASE("P8 the idle timer is armed on the page's own connections, not on ever
     // never armed and is still open. Before the fix all three were armed and all three are gone.
     CHECK(open_sessions(sc) == 1);
 }
+
+// Finding U7, first half. `oms_dim_stat_support.ex.c:350` gates every dimensioned registration on
+// `next_dim_index < max_dim_size`, with no exemption for any group or application type, and
+// `gna_http_cli.pr.m` declares every `Client Http.*` but one with 32. Ours exempted HTTP from the
+// per-kind ceiling entirely, so the 33rd HTTP application on a node opened a complete set of local
+// series that the reference does not open.
+TEST_CASE("u7: the 33rd HTTP application on a node gets no local Client Http series", "[http][u7]") {
+    Options o;
+    ProfileDef p;
+    p.name = "P";
+    p.start_time = "constant (100)";
+    p.mode = OperationMode::Simultaneous;
+    // One more application than the declared dimension, all of them HTTP on the one client node.
+    for (int i = 0; i < kStatDimOther + 1; ++i) {
+        const std::string name = "web" + std::to_string(i);
+        // `constant (1000)` for the page interarrival: each client fetches its first page and then
+        // idles, which is all that is needed for the registration to have happened.
+        AppDefinition app = http_app(name, 1, "constant (1000)", {page_row("constant (500)", "constant (1)")});
+        o.apps.push_back(app);
+        ProfileAppRow r;
+        r.name = name;
+        r.start_offset = "constant (0)";
+        r.repetitions = "constant (0)";
+        r.duration = "constant (50)";
+        p.apps.push_back(r);
+    }
+    o.profiles = {p};
+    o.client_profiles = {"P"};
+    o.services = {ServiceRow{"All Services", true, 1000000, 0.0}};
+    o.segment_bits = 1e7;
+    AppScenario sc(o);
+    sc.run(300);
+    CHECK(sc.net().errors().empty());
+    process::ProcessorModule* m = sc.net().module(sc.client.app);
+    REQUIRE(m != nullptr);
+    // Dimension 31 is the 32nd application and is the last one the declaration allows.
+    CHECK(m->find_stat("Client Http.Traffic Sent (bytes/sec)", kStatDimOther - 1, process::StatScope::Local) !=
+          nullptr);
+    // Dimension 32 is the 33rd. The reference's `Oms_Dim_Stat_Reg` hands back the nil handle here
+    // and every write through it is discarded.
+    CHECK(m->find_stat("Client Http.Traffic Sent (bytes/sec)", kStatDimOther, process::StatScope::Local) ==
+          nullptr);
+    CHECK(m->find_stat("Client Http.Traffic Received (bytes/sec)", kStatDimOther, process::StatScope::Local) ==
+          nullptr);
+    CHECK(m->find_stat("Client Http.Downloaded Objects", kStatDimOther, process::StatScope::Local) == nullptr);
+    CHECK(m->find_stat("Client Http.Page Response Time (seconds)", kStatDimOther, process::StatScope::Local) ==
+          nullptr);
+    // FTP's own declaration is 100, so the same node's FTP applications are not affected by this
+    // number at all; the per-kind counter is what keeps them apart.
+    CHECK(stat_dim_limit(AppKind::Ftp) == kStatDimFtp);
+    CHECK(stat_dim_limit(AppKind::Http) == kStatDimOther);
+}
+
+// Finding U7, second half. `Client Http.Object Response Time (seconds)` is the one statistic of
+// that group whose record declares 150 rather than 32, and the reference keeps one descriptor --
+// and so one ceiling -- per statistic NAME, so this series has a ceiling of its own. Ours counted
+// annotations without any bound at all.
+TEST_CASE("u7: Client Http.Object Response Time stops at 150 object groups", "[http][u7]") {
+    // 150 inline rows with distinct group names, plus the page's own row whose group is Not Used:
+    // 151 distinct annotations through one descriptor whose declaration is 150.
+    std::vector<HttpPageRow> rows{page_row("constant (500)", "constant (1)")};
+    for (int i = 0; i < kStatDimHttpObjectRt; ++i) {
+        HttpPageRow r = page_row("constant (100)", "constant (1)");
+        r.object_group_name = "g" + std::to_string(i);
+        rows.push_back(r);
+    }
+    AppDefinition app = http_app("web", 1, "constant (1000)", std::move(rows));
+    AppScenario sc(http_options(app, 50));
+    sc.run(300);
+    CHECK(sc.net().errors().empty());
+    process::ProcessorModule* m = sc.net().module(sc.client.app);
+    REQUIRE(m != nullptr);
+    const char* name = "Client Http.Object Response Time (seconds)";
+    CHECK(m->find_stat(name, kStatDimHttpObjectRt - 1, process::StatScope::Local) != nullptr);
+    CHECK(m->find_stat(name, kStatDimHttpObjectRt, process::StatScope::Local) == nullptr);
+    // Every object still answers, and the undimensioned global series carries all 151 samples:
+    // the ceiling costs the 151st group its own series, not its measurements.
+    CHECK(sc.global("HTTP.Object Response Time (seconds)").size() == kStatDimHttpObjectRt + 1);
+}

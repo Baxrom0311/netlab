@@ -181,6 +181,16 @@ one for each reassembled packet it receives, the server does the same on arrival
 server's response path counts packets per segment. The segments themselves are visible one layer
 down, in the TPAL session send and receive rates.
 
+**The dimension ceilings are the models' own declarations** (finding U7, 2026-12-20), decoded from
+the `.pr.m` statistic records and enforced by `oms_dim_stat_register`, which refuses once a
+statistic's `next_dim_index` reaches its declared `max_dim_size` and does not advance the index on a
+refusal: `Client Ftp.*` **100**, `Client Email.*` **32**, `Client Print.*` **32**, `Client Http.*`
+**32**, and `Client Http.Object Response Time (seconds)` alone **150**. Every global copy is
+undimensioned. HTTP therefore needs two numbers where `stat_dim_limit` returns one, which is why the
+`Object Response Time` ceiling lives in `NodeInfo::http_object_rt_stat` rather than in that function.
+Past the ceiling the local series is simply not opened -- the 33rd HTTP application on a node gets no
+`Client Http.*` local series at all -- while the global series keeps every sample.
+
 ## The attribute interface
 
 `FsmDef::attributes` is the list a model *declares*: the names, types, defaults, units, doc
