@@ -132,6 +132,14 @@ TEST_CASE("the distribution table matches what netlab::rng accepts") {
         {"bernoulli", "bernoulli(0.5)"},
         {"discrete", "discrete(1,2,3)"},
         {"empirical", "empirical(1:0.5,2:0.5)"},
+        // Finding N9, 2026-12-20.
+        {"chi_square", "chi_square(4)"},
+        {"extreme", "extreme(0,1)"},
+        {"laplace", "laplace(0,1)"},
+        {"logistic", "logistic(0,1)"},
+        {"power_function", "power_function(2,10)"},
+        {"rayleigh", "rayleigh(1.5)"},
+        {"scripted", "scripted(1,2,3)"},
     };
     std::vector<std::string> listed;
     for (const auto* d : cli::Registry::global().distributions()) listed.push_back(d->name);
@@ -150,7 +158,8 @@ TEST_CASE("the distribution table matches what netlab::rng accepts") {
     // table says so in its row, so `netlab info` warns on the spot instead of letting a parameter
     // order copied out of an OPNET model sample a different distribution silently.
     static const std::vector<std::string> kDiverging{"erlang", "gamma", "lognormal", "normal", "pareto",
-                                                     "triangular"};
+                                                     "triangular", "power_function", "rayleigh",
+                                                     "scripted"};
     for (const auto* d : cli::Registry::global().distributions()) {
         CAPTURE(d->name);
         const bool diverges = std::find(kDiverging.begin(), kDiverging.end(), d->name) != kDiverging.end();

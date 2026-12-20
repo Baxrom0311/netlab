@@ -81,8 +81,17 @@ TEST_CASE("op_dist_load maps OPNET names and argument order onto rng distributio
         CHECK(sum / kDraws == Approx(1.0).epsilon(0.05));
     }
 
+    // Finding N8, MEASURED 2026-12-20 against the reference's own generator: arg0 is the SCALE
+    // and arg1 the SHAPE, exactly as `base/dist_source.pr.m` says, and the two moment helpers
+    // (oms_dist_support.ex.c:919-922, :989-995) that imply (shape, mean) are WRONG. The decision
+    // taken earlier the same day followed those helpers and was reverted by the measurement; the
+    // numbers are in the N8 entry and are pinned by the test case below.
     auto e = *op_dist_load("erlang", 0.5, 3.0);  // scale 0.5, shape 3 -> mean 1.5
     CHECK(e.mean() == Approx(1.5));
+    CHECK(e.spec().params == std::vector<double>{3.0, 0.5});
+    // arg0 may be fractional -- it is a scale. arg1 may not: it is the number of stages.
+    CHECK(op_dist_load("erlang", 0.25, 2.0));
+    CHECK(!op_dist_load("erlang", 2.0, 2.5));
     auto g = *op_dist_load("gamma", 2.0, 5.0);  // scale 2, shape 5 -> mean 10
     CHECK(g.mean() == Approx(10.0));
     auto p = *op_dist_load("pareto", 1.0, 3.0);  // location 1, shape 3 -> mean 1.5
@@ -100,11 +109,55 @@ TEST_CASE("op_dist_load maps OPNET names and argument order onto rng distributio
     // says so with `op_sim_message`, and the run continues (oms_dist_support.ex.c:584-612) -- and
     // a bare name with no parentheses decomposes to that name with both arguments zero
     // (:140-230), so it becomes `constant (0)` rather than a parse failure.
+    // REWRITTEN AGAIN 2026-12-20, finding N9: the example used to be `chi_square`, which is one
+    // of OPNET's own 23 predefined names and is now implemented. The fallback still exists and
+    // still needs a probe, so the probe is now a name OPNET does not have either, plus the two
+    // custom names `oms_dist_load:588-598` registers by hand (`oms_pareto`, `smoothed pareto`),
+    // which this tree does not carry.
+    for (const char* unknown : {"gauss", "oms_pareto", "smoothed pareto"}) {
+        INFO(unknown);
+        auto fb = op_dist_load(unknown, 1, 0);
+        REQUIRE(fb);
+        CHECK(fb->spec().name == "constant");
+        CHECK(fb->spec().params == std::vector<double>{1.0});
+    }
+    // Finding N9: the six names that were missing until 2026-12-20 now load, with OPNET's own
+    // arguments, and their analytic means are the moments of the distribution OPNET's attribute
+    // string names.
     {
-        auto chi = op_dist_load("chi_square", 1, 0);
+        const double pi = std::acos(-1.0);
+        auto chi = op_dist_load("chi_square", 7, 0);  // `chi_square (mean)`; mean == dof
         REQUIRE(chi);
-        CHECK(chi->spec().name == "constant");
-        CHECK(chi->spec().params == std::vector<double>{1.0});
+        CHECK(chi->spec().name == "chi_square");
+        CHECK(chi->mean() == Approx(7.0));
+        CHECK(chi->variance() == Approx(14.0));
+        auto ex = op_dist_load("extreme", 2, 3);  // (location, scale)
+        REQUIRE(ex);
+        CHECK(ex->mean() == Approx(2 + 3 * 0.57721566490153286));
+        auto lp = op_dist_load("laplace", -1, 2);  // (mean, scale)
+        REQUIRE(lp);
+        CHECK(lp->mean() == Approx(-1.0));
+        CHECK(lp->variance() == Approx(8.0));
+        auto lg = op_dist_load("logistic", 4, 0.5);  // (mean, scale)
+        REQUIRE(lg);
+        CHECK(lg->mean() == Approx(4.0));
+        auto pf = op_dist_load_from_string("power function (2.5, 10)");  // OPNET's two-word name
+        REQUIRE(pf);
+        CHECK(pf->spec().name == "power_function");
+        CHECK(pf->mean() == Approx(10 * 2.5 / 3.5));
+        // `rayleigh (mean)`: OPNET's one argument is the MEAN, so our sigma is mean*sqrt(2/pi)
+        // and the loaded distribution's mean comes back out as the argument.
+        auto ry = op_dist_load("rayleigh", 5, 0);
+        REQUIRE(ry);
+        CHECK(ry->spec().params.at(0) == Approx(5 * std::sqrt(2 / pi)));
+        CHECK(ry->mean() == Approx(5.0));
+        CHECK(!op_dist_load("rayleigh", 0, 0));
+        CHECK(!op_dist_load("chi_square", 0, 0));
+        CHECK(!op_dist_load("extreme", 0, 0));
+        // `scripted (filename)` is refused rather than absorbed by the constant fallback: the
+        // playback is in netlab::rng, the file read is not (op_prg_gdf_read is unimplemented).
+        CHECK(!op_dist_load("scripted", 0, 0));
+        CHECK(!op_dist_load_from_string("scripted (sizes.csv)"));
     }
     // A string with no parentheses at all is still a parse failure here. The reference would
     // decompose it to that name with both arguments zero and reach the constant fallback, so
@@ -122,6 +175,70 @@ TEST_CASE("op_dist_load maps OPNET names and argument order onto rng distributio
     CHECK(!op_dist_load_from_string("normal (mean, variance)"));
     CHECK(!op_dist_load("normal", 0, -1));
     CHECK(!op_dist_load("uniform", 5, 1));
+}
+
+TEST_CASE("N8: erlang's argument order against the reference's own generator") {
+    // Finding N8, settled by MEASUREMENT on 2026-12-20 rather than by the code-over-documentation
+    // precedent, which pointed the other way and was wrong here.
+    //
+    // The reference says erlang's arguments twice and contradicts itself:
+    // `base/dist_source.pr.m` enumerates `erlang (scale, shape)`, while
+    // `oms_dist_support.ex.c:919-922` returns arg1 as the mean and `:989-995` returns
+    // arg1*arg1/arg0 as the variance, an identity that holds only for (shape, mean).
+    //
+    // Measured in the reference simulator (OPNET Modeler 14.5, optimized kernel, one
+    // `simple_source` whose `Packet Interarrival Time` carries the string below, duration 100000
+    // s, seed 7182; the observable is that model's own
+    // `Generator.Packet Interarrival Time (secs)` statistic, which records the OUTCOME of the
+    // loaded distribution, exported with op_cvov -vector_data). The reference-side driver is
+    // outside this repository, at ~/netlab-oracles/opnet/ema/src/NLN8mk.em.c.
+    //
+    //   attribute string   n       sample mean    sample variance
+    //   exponential (7)    14452      6.920839          49.540309   <- control: expect 7 and 49
+    //   erlang (4, 3)       8269     12.093035          47.810791
+    //   erlang (2, 10)      4992     20.035053          39.696239
+    //   erlang (1, 5)      20052      4.987184           4.987176
+    //
+    // The control fixes the whole chain (attribute -> oms_dist_load_from_string -> op_dist_load ->
+    // op_dist_outcome -> statistic -> export -> parser) to 1.4 standard errors. `erlang (1, 5)` is
+    // the decisive one: the two readings predict the SAME mean of 5, and the measured variance of
+    // 4.9872 is the (scale 1, shape 5) value of 5, not the (shape 1, mean 5) value of 25.
+    //
+    // This test asserts that our loaded distribution's ANALYTIC moments agree with those measured
+    // samples, so a future change that follows the helpers again fails here.
+    struct Case { double arg0, arg1; int n; double mean, var; };
+    const Case kMeasured[] = {
+        {4.0, 3.0, 8269, 12.093035, 47.810791},
+        {2.0, 10.0, 4992, 20.035053, 39.696239},
+        {1.0, 5.0, 20052, 4.987184, 4.987176},
+    };
+    for (const Case& c : kMeasured) {
+        INFO("erlang (" << c.arg0 << ", " << c.arg1 << ")");
+        auto d = op_dist_load("erlang", c.arg0, c.arg1);
+        REQUIRE(d.has_value());
+        // Ours is erlang(k, scale) with k = arg1 and scale = arg0.
+        CHECK(d->spec().params == std::vector<double>{c.arg1, c.arg0});
+        // The reference's sample mean is within 4 standard errors of our analytic mean, and its
+        // sample variance within 10 % of our analytic variance. Both bounds come from the sample
+        // size, not from the gap being tested: the rejected reading is off by a factor of 4 on the
+        // mean or of 5 on the variance, which is hundreds of standard errors away.
+        const double se = std::sqrt(d->variance() / c.n);
+        CHECK(std::fabs(c.mean - d->mean()) < 4 * se);
+        CHECK(std::fabs(c.var - d->variance()) < 0.10 * d->variance());
+        // ... and the helpers' reading is refuted by the same numbers, on one moment or the other.
+        const double helper_mean = c.arg1;
+        const double helper_var = c.arg1 * c.arg1 / c.arg0;
+        const bool mean_separates = std::fabs(c.mean - helper_mean) > 20 * se;
+        const bool var_separates = std::fabs(c.var - helper_var) > 0.5 * helper_var;
+        CHECK((mean_separates || var_separates));
+    }
+    // The control, against the one distribution whose single argument nobody disputes.
+    {
+        auto x = op_dist_load("exponential", 7.0, 0.0);
+        REQUIRE(x.has_value());
+        CHECK(std::fabs(6.920839 - x->mean()) < 4 * std::sqrt(x->variance() / 14452));
+        CHECK(std::fabs(49.540309 - x->variance()) < 0.10 * x->variance());
+    }
 }
 
 TEST_CASE("op_dist_scaled_load_from_string scales the first argument, not the outcome") {
@@ -407,10 +524,13 @@ TEST_CASE("packet field KPs, encapsulation, priority and stamps") {
         check(op_pk_encap(outer, std::move(taken)).has_value());
         check(*op_pk_total_size_get(outer) == 140);
         check((*op_pk_encap_pk_access(outer))->id() == inner_id);
-        // K4/K10: the bulk size is now its own slot, and op_pk_total_size_set solves for the
-        // structural override and clears the bulk, so the total is 150 and the bulk is 0.
+        // K4/K10: the bulk size is its own slot, and op_pk_total_size_set solves for THE BULK,
+        // leaving the declared field sizes alone as the reference's does. This packet is
+        // formatless and carries a 100-bit payload, so a requested total of 150 leaves a bulk of
+        // 50. Rewritten 2026-12-20: it asserted `bulk == 0`, which was the defect K10 names --
+        // ours solved for the structural override and cleared the bulk instead.
         check(op_pk_total_size_set(outer, 150).has_value() && *op_pk_total_size_get(outer) == 150);
-        check(*op_pk_bulk_size_get(outer) == 0);
+        check(*op_pk_bulk_size_get(outer) == 50);
         // The same call on a formatted packet ADDS bulk to the fields rather than replacing them.
         auto bulky = *op_pk_create(0);
         check(op_pk_bulk_size_set(bulky, 320).has_value() && *op_pk_bulk_size_get(bulky) == 320 &&
@@ -1021,4 +1141,189 @@ TEST_CASE("op_pk_tree_id names the root of the copy tree at every depth") {
     CHECK(sibling_tree == t3);
     // A packet that was never copied is its own root.
     CHECK(fresh_tree == fresh_id);
+}
+
+TEST_CASE("K7 numbered fields outside the format: the three reference idioms, end to end") {
+    // Finding K7. The reference's indexed-field API addresses a sparse map, not the format's array.
+    // `include/ip_dgram_sup.h:35-38` reserves three indices under the comment "Numbered fields of
+    // zero length used for special purposes" -- `IPC_DGRAM_FD_INDEX_VRF_INDEX 1000`,
+    // `IPC_DGRAM_FD_INDEX_ROUTE_RECORD 500`, `IPC_DGRAM_FD_INDEX_6PE 501` -- and
+    // `include/oms_rr.h:51` pins 500 again for the route recorder, warning at `:48-50` that "care
+    // must be taken to ensure that this field is not overwritten with other information".
+    // Ours was a dense array bounded by the registered format, so all three were unportable.
+    constexpr std::size_t kVrfIndex = 1000;
+    constexpr std::size_t kRouteRecord = 500;
+    constexpr std::size_t k6Pe = 501;
+
+    Network net({.seed = 1});
+    auto a = add_scripted(net, "a");
+    packet::FormatDef fd;
+    fd.name = "ip_dgram_v4_k7";
+    // Two fields, as `ip/ip_dgram_v4.pk.m` reduced to the idiom: a 160-bit header and a
+    // zero-charged `data`. Every index from 2 up is therefore outside the format.
+    fd.fields = {packet::FieldDef::bytes("fields", 160), packet::FieldDef::packet_sized("data", 0)};
+    REQUIRE(net.formats().add(fd));
+    (void)add_proc(net, "n", "a", "a");
+
+    bool set_ok = false, read_back = false, size_unmoved = false, is_set_before = true, is_set_after = false;
+    bool strip_ok = false, gone_after_strip = true, strip_twice = true, three_at_once = false;
+    bool max_index_is_vrf = false, ptr_round_trip = false, three_arg_still_refused = false;
+    std::uint64_t size_with_fields = 0;
+
+    a->on_init = [&](Process&) {
+        auto pk = *op_pk_create_fmt("ip_dgram_v4_k7");
+        const std::uint64_t base = op_pk_total_size_get(pk).value_or(0);
+
+        // `ip/ip_rte_support.ex.c:12202` asks before reading, on a packet that may carry none.
+        is_set_before = op_pk_fd_is_set(pk, kVrfIndex).value_or(false);
+
+        // `ip/ip_encap_v4.pr.c:509` and `mpls/mpls_mgr.pr.c:4203-4204`:
+        //   op_pk_fd_set_int32 (pkptr, IPC_DGRAM_FD_INDEX_VRF_INDEX, v, 0 /* pseudo-field, no size */)
+        set_ok = op_pk_fd_set_int32(pk, kVrfIndex, 7, 0).has_value();
+        is_set_after = op_pk_fd_is_set(pk, kVrfIndex).value_or(false);
+        // value_or rather than a bare dereference: this test has to stay well defined when the
+        // production change is reverted for the falsification run, where every read fails.
+        read_back = op_pk_fd_get_int32(pk, kVrfIndex).value_or(0) == 7;
+        // "Of zero length": the datagram's size does not move.
+        size_unmoved = op_pk_total_size_get(pk).value_or(0) == base;
+
+        // `ip/ip_rte_support.ex.c:12214`: once the table is chosen the field is stripped, so the
+        // next node does not read a locally significant value.
+        strip_ok = op_pk_fd_strip(pk, kVrfIndex).has_value();
+        gone_after_strip = op_pk_fd_is_set(pk, kVrfIndex).value_or(false);
+        strip_twice = op_pk_fd_strip(pk, kVrfIndex).has_value();
+
+        // All three reserved indices at once, plus the route record's pointer field:
+        // `utilities/oms/oms_rr.ex.c:348` sets index 500 with op_pk_fd_set_ptr and size 0, and
+        // `:363` reads it straight back with op_pk_fd_access_ptr.
+        int rr_info = 11;
+        three_at_once = op_pk_fd_set_int32(pk, kVrfIndex, 3, 0).has_value() &&
+                        op_pk_fd_set_ptr(pk, kRouteRecord, &rr_info, 0).has_value() &&
+                        op_pk_fd_set_int32(pk, k6Pe, 1, 0).has_value();
+        ptr_round_trip = op_pk_fd_access_ptr(pk, kRouteRecord).value_or(nullptr) == &rr_info &&
+                         op_pk_fd_access_read_only_ptr(pk, kRouteRecord).value_or(nullptr) == &rr_info;
+        size_with_fields = op_pk_total_size_get(pk).value_or(0);
+        // The largest index the packet carries is now the VRF index, not the format's last field.
+        max_index_is_vrf = op_pk_fd_max_index(pk).value_or(0) == kVrfIndex;
+
+        // The three-argument form is OURS, not the reference's, and still refuses an index past
+        // the format: creating a field without saying its size would turn a model's off-by-one
+        // into a silent new field.
+        const auto three_arg = op_pk_fd_set_int32(pk, kVrfIndex, 1);
+        three_arg_still_refused = !three_arg.has_value() && three_arg.error() == KpError::NotFound;
+
+        (void)op_pk_destroy(pk);
+    };
+    REQUIRE(net.run_until(SimTime::from_seconds(1)));
+
+    CHECK_FALSE(is_set_before);
+    CHECK(set_ok);
+    CHECK(is_set_after);
+    CHECK(read_back);
+    CHECK(size_unmoved);
+    CHECK(strip_ok);
+    CHECK_FALSE(gone_after_strip);
+    CHECK_FALSE(strip_twice);  // nothing left to strip
+    CHECK(three_at_once);
+    CHECK(ptr_round_trip);
+    CHECK(size_with_fields == 160);  // three numbered fields, all of zero length
+    CHECK(max_index_is_vrf);
+    CHECK(three_arg_still_refused);
+}
+
+TEST_CASE("K7 a numbered field of a declared size is charged it, and rides a copy") {
+    Network net({.seed = 1});
+    auto a = add_scripted(net, "a");
+    (void)add_proc(net, "n", "a", "a");
+    std::uint64_t sized = 0, after_strip = 0, on_copy = 0;
+    bool copy_has_it = false, original_kept_it = false;
+    a->on_init = [&](Process&) {
+        auto pk = *op_pk_create(80);  // formatless: every index is a numbered field
+        // `rsvp/rsvp_msg_support.ex.c:331-332` is this shape, a structure field with an explicit
+        // width; the size argument is the field's contribution.
+        (void)op_pk_fd_set_int64(pk, 0, 5, 48);
+        sized = op_pk_total_size_get(pk).value_or(0);
+        auto cp = *op_pk_copy(pk);
+        on_copy = op_pk_total_size_get(cp).value_or(0);
+        copy_has_it = op_pk_fd_is_set(cp, 0).value_or(false);
+        (void)op_pk_fd_strip(cp, 0);
+        original_kept_it = op_pk_fd_is_set(pk, 0).value_or(false);
+        (void)op_pk_fd_strip(pk, 0);
+        after_strip = op_pk_total_size_get(pk).value_or(0);
+        (void)op_pk_destroy(pk);
+        (void)op_pk_destroy(cp);
+    };
+    REQUIRE(net.run_until(SimTime::from_seconds(1)));
+    CHECK(sized == 80 + 48);  // the bulk of a formatless packet plus the numbered field
+    CHECK(on_copy == 80 + 48);
+    CHECK(copy_has_it);
+    CHECK(original_kept_it);  // stripping the copy left the original alone
+    CHECK(after_strip == 80);
+}
+
+
+TEST_CASE("K10 op_pk_total_size_set solves for the bulk and refuses a total below the structure") {
+    // Finding K10. The reference installs a total by adjusting the unstructured bulk and leaving
+    // every declared field size alone, so a total smaller than the structure already occupies
+    // cannot be expressed and the call FAILS. Five of its six cited call sites test the return
+    // value for exactly that: `ethernet/ethernet_mac_v2.pr.c:1391` warns ("Unable to set total
+    // size of outgoing frame"), `ip/ip_rte_support.ex.c:5077` and `:5139` call `error_proc`
+    // ("Unable to set size of fragment." / "... of final fragment."),
+    // `applications/tpal_app_support.ex.c:307` prints and `:459` calls `op_sim_end`; only
+    // `rsvp/rsvp_msg_support.ex.c:332` ignores it. Ours solved for this layer's structural
+    // override and cleared the bulk, so it failed only when the total was below the payload.
+    Network net({.seed = 1});
+    auto a = add_scripted(net, "a");
+    packet::FormatDef fd;
+    fd.name = "k10_hdr";
+    // 160 declared bits plus a pseudo string -- the shape of `applications/gna.pk.m`'s
+    // `app name`: it holds a value and the packet is charged nothing for it.
+    fd.fields = {packet::FieldDef::bytes("header", 160), packet::FieldDef::string_pseudo("app name")};
+    REQUIRE(net.formats().add(fd));
+    (void)add_proc(net, "n", "a", "a");
+
+    bool set_ok = false, below_structure_refused = false, at_structure_ok = false;
+    bool write_does_not_move_total = false, payload_counted = false, with_payload_refused = false;
+    std::uint64_t total = 0, bulk = 0, after_write = 0;
+
+    a->on_init = [&](Process&) {
+        auto pk = *op_pk_create_fmt("k10_hdr");
+        // The structural size is the 160 declared bits; the pseudo field adds nothing.
+        set_ok = op_pk_total_size_set(pk, 800).has_value();
+        total = op_pk_total_size_get(pk).value_or(0);
+        // Solved for the bulk, not for the structural size: the 160 declared bits still count.
+        bulk = op_pk_bulk_size_get(pk).value_or(0);
+
+        // A later write to the value-carrying field does not move the total, which is the whole
+        // point of the reference declaring it with size 0.
+        (void)op_pk_nfd_set(pk, "app name", packet::Value{std::string(400, 'x')});
+        after_write = op_pk_total_size_get(pk).value_or(0);
+        write_does_not_move_total = after_write == total;
+
+        // Below the structure: refused, where ours used to obey.
+        below_structure_refused = !op_pk_total_size_set(pk, 159).has_value();
+        // Exactly the structure: accepted, with no bulk left.
+        at_structure_ok = op_pk_total_size_set(pk, 160).has_value() &&
+                          op_pk_bulk_size_get(pk).value_or(1) == 0 &&
+                          op_pk_total_size_get(pk).value_or(0) == 160;
+
+        // The encapsulated payload counts towards what the total must cover, as it always did.
+        auto inner = *op_pk_create(240);
+        (void)op_pk_encap(pk, std::move(inner));
+        payload_counted = op_pk_total_size_set(pk, 160 + 240 + 8).has_value() &&
+                          op_pk_bulk_size_get(pk).value_or(0) == 8;
+        with_payload_refused = !op_pk_total_size_set(pk, 160 + 239).has_value();
+        (void)op_pk_destroy(pk);
+    };
+    REQUIRE(net.run_until(SimTime::from_seconds(1)));
+
+    CHECK(set_ok);
+    CHECK(total == 800);
+    CHECK(bulk == 640);  // 800 - 160: the declared fields are kept, not replaced
+    CHECK(after_write == 800);
+    CHECK(write_does_not_move_total);
+    CHECK(below_structure_refused);
+    CHECK(at_structure_ok);
+    CHECK(payload_counted);
+    CHECK(with_payload_refused);
 }

@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 30
+    open findings: 23
 
 ## Settled by a reading, and NOT a finding
 
@@ -3710,8 +3710,9 @@ should not spend it again.
 ### G8 — an unroutable multicast datagram gets one drop reason where the reference has two
 
 - **Module:** ip (multicast forwarding)
-- **Status:** open, VERIFIED on the reference side -- the citation below was read on 2026-12-20
-- **Reference:** `ip/ip_rte_support.ex.c:1903-1922`
+- **Status:** closed 2026-12-20, VERIFIED on both sides -- the citation below was read on
+  2026-12-20 when the entry was filed and re-read on 2026-12-20 before the fix.
+- **Reference:** `ip/ip_rte_support.ex.c:1904-1923`
   The discard reason of an unroutable datagram is chosen on two tests, not one. Multicast first,
   then where the datagram came from:
 
@@ -3730,31 +3731,57 @@ should not spend it again.
           }
       else
           {
-          ip_rte_dgram_discard (..., "Routing Blackhole");                            /* :1921 */
+          ip_rte_dgram_discard (..., "Routing Blackhole");                            /* :1922 */
           }
 
   So `"Routing Blackhole"` is reserved for UNICAST there, and neither multicast string is ever
-  used for a unicast datagram.
-- **Ours:** `sim/modules/ip/src/forwarding.cpp:293` -- `datagram_dest_get` sets
+  used for a unicast datagram. **Citation correction, 2026-12-20:** the filing numbered the
+  `"Routing Blackhole"` call `:1921`; it is `:1922`. `:1911` and `:1916` were right, and
+  `grep -rn` over the whole of `std/` finds the two multicast strings at those two lines and
+  nowhere else, so the reference uses each of them from exactly one site.
+- **Ours:** `sim/modules/ip/src/forwarding.cpp:293` -- `datagram_dest_get` set
   `rec.drop = DropReason::RoutingBlackhole;` for every unroutable multicast datagram, from below
   or from above alike, and `sim/modules/ip/src/types.cpp:16` prints it as `"Routing Blackhole"`.
-  `DropReason` (`sim/modules/ip/include/netlab/ip/types.hpp:164-188`) has no equivalent of either
-  multicast string.
-- **What differs:** One reason where the reference has two, and the one we use is the reference's
-  unicast reason. The two tests the reference makes we already have in hand at that line:
-  `rec.from_higher_layer` is the exact complement of `packet_from_lower_layer`.
+  `DropReason` (`sim/modules/ip/include/netlab/ip/types.hpp`) had no equivalent of either
+  multicast string. Fixed: two values, `DropReason::MulticastOnBroadcastMedia` and
+  `DropReason::OutgoingInterfaceNoMulticast`, two `to_string` arms, and the reference's inner test
+  written as `rec.from_higher_layer ? OutgoingInterfaceNoMulticast : MulticastOnBroadcastMedia`
+  (`rec.from_higher_layer` is the exact complement of `packet_from_lower_layer`).
+- **What differs:** One reason where the reference has two, and the one we used is the reference's
+  unicast reason.
 - **Observable:** The `IP.Traffic Dropped` breakdown and the IP notification log of a run with an
-  unroutable group name the wrong cause, and a run whose multicast drops are all from the
-  application is indistinguishable from one whose drops are all from the wire. No count changes;
-  the reason string does.
-- **Found 2026-12-20** while verifying G3 and G5, and filed rather than fixed because it is in
-  neither of their scopes -- it is unicast-path code in the ip module, not multicast-module code.
-  The two strings already exist in this tree, unused, as
-  `DiscardReason::MulticastOnBroadcastMedia` and `DiscardReason::OutgoingInterfaceNoMulticast`
+  unroutable group named the wrong cause, and a run whose multicast drops are all from the
+  application was indistinguishable from one whose drops are all from the wire. No count changes;
+  the reason string does. **Measured 2026-12-20** (Debug + ASan/UBSan, `netlab_ip_tests`): with
+  the production `if` reverted to the single `RoutingBlackhole` and the tests left in place, 8
+  assertions over 2 test cases fail -- the three `drops_by_reason.at(MulticastOnBroadcastMedia)`
+  and `at(OutgoingInterfaceNoMulticast)` lookups throw `map::at`, and the five
+  `find(RoutingBlackhole) == end()` checks fail, in the from-the-wire case, the
+  from-the-application case and the pre-existing link-local group test. Drop *counts* are
+  identical either way (1 in each case), which is what makes this reason-only.
+- **Three existing tests asserted the defect** and were rewritten (rule 3 of the wave brief):
+  `sim/modules/ip/tests/test_forwarding.cpp` in "link-local multicast reaches the higher layer
+  only on an interface that joined" asserted
+  `drops_by_reason.at(DropReason::RoutingBlackhole) == 1` in two sections and the absence of that
+  key in the third. All three were about a datagram arriving **off the wire**, so they now name
+  `MulticastOnBroadcastMedia` and additionally assert that `RoutingBlackhole` is absent.
+- **The from-the-application branch was reachable all along**, which the filing did not establish:
+  a higher-layer datagram whose `ip_rte_req_v4` ICI names no `out_intf_index` runs the lookup
+  (`forwarding.cpp:423`, `forced_out_iface != kIfaceInvalid` bypasses it) and so reaches
+  `datagram_dest_get` with `from_higher_layer` true. Covered by a new section of
+  "the discard reason of an unroutable multicast datagram names where it came from".
+- **One claim in the filing was wrong.** It said the two strings "already exist in this tree,
+  unused". They exist -- `DiscardReason::MulticastOnBroadcastMedia` and
+  `DiscardReason::OutgoingInterfaceNoMulticast`
   (`sim/modules/multicast/include/netlab/multicast/types.hpp:139-140`, printed at
-  `sim/modules/multicast/src/formats.cpp:98-99`), so the shape of the fix is settled: two
-  `DropReason` values, two `to_string` arms and one `if` at `forwarding.cpp:293`. It is left open
-  only because it was not in the wave's scope, not because anything about it is unresolved.
+  `sim/modules/multicast/src/formats.cpp:98-99`) -- but they are **not** unused: six sites in
+  `sim/modules/multicast/src/node.cpp` count discards with them. They are also the *multicast*
+  module's enum, and `ip` must not depend on `multicast`'s headers (CONTRACT.md, Layout), so the
+  fix adds the two values to `ip`'s own `DropReason` rather than reusing them. The filing's
+  estimate of the shape -- two enum values, two `to_string` arms and one `if` -- was otherwise
+  exact.
+- **Found 2026-12-20** while verifying G3 and G5, filed rather than fixed because it was in
+  neither of their scopes, and closed the same day.
 
 ### N1 — the lognormal conversion is the wrong transform entirely
 
@@ -3928,66 +3955,206 @@ should not spend it again.
 
 ### N8 — the reference's own Erlang moment helpers contradict its own argument names
 
-- **Module:** rng
-- **Status:** open, VERIFIED -- both helpers and the attribute string were read on 2026-12-20 and
-  the contradiction is exactly as described. It still cannot be SETTLED from `std/`; what is left
-  is stated below.
-- **Reference:** `base/dist_source.pr.m:9` says `erlang (scale, shape)`; `oms_dist_support.ex.c:919-922` and `:989-995` only hold if arg0 is the shape and arg1 the MEAN
-- **Ours:** `sim/modules/process/src/kp.cpp:1662-1664`
-- **What differs:** Two readings of the same pair live in the reference. We follow the attribute
-  names: `erlang(0.5, 4)` is shape 4, scale 0.5, mean 2. Under `oms_dist_mean_compute` the same
-  string is shape 0.5, mean 4. `weibull`'s helpers DO match its attribute names and match ours, so
-  this looks like a genuine reference defect rather than a misread convention.
+- **Module:** rng (the `op_dist_load` mapping, which lives in process)
+- **Status:** closed 2026-12-20, VERIFIED on both sides and **settled by measurement**. The
+  contradiction is real; the measurement says the ATTRIBUTE STRING is right and the two moment
+  helpers are a reference defect. Our mapping was already correct, so nothing shipped except the
+  measurement, a regression test that pins it and the corrections below.
+- **Reference:** `base/dist_source.pr.m` says `erlang (scale, shape)`; `utilities/oms/oms_dist_support.ex.c:919-922` and `:989-995` only hold if arg0 is the shape and arg1 the MEAN
+- **Ours:** `sim/modules/process/src/kp.cpp` -- `op_dist_load("erlang", a, b)` builds
+  `rng::erlang(k = b, scale = a)`, which is the attribute string's reading and the one the
+  measurement confirms. `sim/modules/process/tests/test_kp.cpp` pins the reference's own measured
+  moments against it ("N8: erlang's argument order against the reference's own generator").
+- **What differs:** Two readings of the same pair live in the reference, disagreeing on BOTH
+  arguments. `weibull`'s helpers DO match its attribute names and match ours, so the inconsistency
+  is erlang's alone -- and it is the helpers that are wrong, not the attribute string.
 - **The arithmetic, checked 2026-12-20.** `oms_dist_mean_compute` returns `arg1` for erlang
   (`:919-922`) and `oms_dist_variance_compute` returns `arg1 * arg1 / arg0` (`:989-995`). For
   Erlang with shape k and scale theta the moments are k*theta and k*theta^2, and
-  `(k*theta)^2 / k == k*theta^2` holds **only** when arg0 = k and arg1 = k*theta, i.e. arg0 is the
-  shape and arg1 the mean -- the opposite of the attribute string on both arguments. The same two
-  helpers' weibull branches use arg0 as the shape and arg1 as the scale
-  (`mean = (arg1/arg0) * Gamma(1/arg0)`, which is `scale * Gamma(1 + 1/shape)`), matching
-  `weibull (shape, scale)`. So the inconsistency is erlang's alone.
-- **Observable:** A factor of k or 1/k on every Erlang draw, depending on which reading the
-  kernel's pdf implements.
+  `(k*theta)^2 / k == k*theta^2` holds **only** when arg0 = k and arg1 = k*theta. The variance
+  branch's own comment, `/* Variance [n/a^2] is computed as [n/a]^2 * [1/n] */`, says the same.
+  That reading is what the code states and it is not what the generator does.
+- **The measurement, 2026-12-20.** Taken in the reference simulator itself (OPNET Modeler 14.5,
+  optimized kernel), not inferred. One `simple_source` whose `Packet Interarrival Time` attribute
+  carries the string under test, duration 100000 s, seed 7182; the observable is that model's own
+  `Generator.Packet Interarrival Time (secs)` statistic, which records the OUTCOME of the loaded
+  distribution rather than a realised gap, exported with `op_cvov -vector_data`. The attribute
+  string reaches `op_dist_load (name, arg0, arg1)` through `oms_dist_load_from_string`, which
+  splits on `" (,)"` and passes the two numbers in order (`:286-324`), so the probe measures
+  `op_dist_load("erlang", arg0, arg1)` directly.
+
+  | attribute string | n | sample mean | sample variance |
+  |---|---|---|---|
+  | `exponential (7)` | 14452 | 6.920839 | 49.540309 |
+  | `erlang (4, 3)` | 8269 | 12.093035 | 47.810791 |
+  | `erlang (2, 10)` | 4992 | 20.035053 | 39.696239 |
+  | `erlang (1, 5)` | 20052 | 4.987184 | 4.987176 |
+
+  `exponential (7)` is the control: its single argument is undisputed, and 6.920839 against 7 is
+  1.4 standard errors, with the variance 1.1 % high. It fixes the whole chain -- attribute ->
+  `oms_dist_load_from_string` -> `op_dist_load` -> `op_dist_outcome` -> statistic -> export ->
+  parser -- so a factor error in the plumbing cannot be mistaken for a factor error in erlang.
+
+  Against the two readings of `erlang (a, b)`:
+
+  | string | attribute string: k=b, theta=a | the helpers: k=a, theta=b/a | measured |
+  |---|---|---|---|
+  | `erlang (4, 3)` | mean 12, var 48 | mean 3, var 2.25 | **12.093, 47.81** |
+  | `erlang (2, 10)` | mean 20, var 40 | mean 10, var 50 | **20.035, 39.70** |
+  | `erlang (1, 5)` | mean 5, var 5 | mean 5, var 25 | **4.987, 4.987** |
+
+  `erlang (1, 5)` is the decisive case: the two readings predict the SAME mean of 5, so the
+  variance alone separates them, and 4.987176 over 20052 draws is the attribute string's 5 and not
+  the helpers' 25. On `erlang (4, 3)` the helpers' reading is 551 standard errors from the measured
+  mean. A third reading nobody proposed, arg0 = shape and arg1 = scale, is refuted too: it shares
+  the attribute string's mean on all three cases, so only the variance separates it, and its
+  predicted variance over the measured one is 0.753, 5.038 and 5.013 (36/47.81, 200/39.70,
+  25/4.987) where the attribute string's is 1.004, 1.008 and 1.003.
+- **The decision this replaces.** Earlier on 2026-12-20 this entry was closed the other way, by
+  the code-over-documentation precedent set by A6 (PCR units) and N3 (a wrong comment) -- the
+  attribute string was treated as documentation and the two helpers as the code, and
+  `op_dist_load` was changed to `erlang(k = a, scale = b/a)`. That was shipped for the length of
+  one commit and the measurement overturned it. The precedent is not withdrawn, but it is a
+  tie-breaker for when nothing can be measured, and it is weakest exactly where this case sits:
+  the "code" was two helpers with one caller between them (below), not the generator, while the
+  attribute string is what every model and every user actually writes. Where the reference can be
+  RUN, running it outranks both.
+- **Observable:** A factor of k or 1/k on every Erlang draw, depending on which reading is
+  implemented. **Measured, as above.** Our own analytic moments agree with the reference's samples
+  to within 4 standard errors on the mean and 10 % on the variance for all three erlang cases and
+  the control; with the helpers' mapping restored, 9 assertions of the new test case fail --
+  `erlang (4, 3)`'s mean is out by 9.093 against a bound of 0.066 and its variance by 45.56 against
+  0.225, and `erlang (1, 5)` fails on the variance alone (out by 20.01 against a bound of 2.5)
+  while its mean still passes, which is the discrimination the case was chosen for.
+- **No test had to be rewritten for the final state.** The two that were rewritten for the reverted
+  decision are back as they were, with the measurement cited instead of the attribute string
+  assumed: `op_dist_load("erlang", 0.5, 3.0)` is scale 0.5 / shape 3 / mean 1.5 again, and `erlang`
+  is back among the forms whose arg0 is a pure scale in the N5 traffic-scaling case -- halving arg0
+  halves the outcome, because arg0 IS the scale. Two new assertions record the asymmetry the
+  measurement implies: arg0 may be fractional and arg1 may not, because arg1 is the number of
+  stages.
 - **How latent it is, measured 2026-12-20.** `oms_dist_mean_compute` has exactly **one** caller in
   the whole standard model library -- `servers/server_calibrate.pr.c:474`, on that model's
   `access_dist` -- and `oms_dist_variance_compute` has **none** outside its own header
-  declaration. No model code in `std/` names `"erlang"` at all: the only two occurrences of the
-  string are these two helper branches. The contradiction is therefore unreachable in the shipped
-  models except through that one calibrate path, and which reading the kernel's pdf implements
-  cannot be read from `std/`. What WOULD settle it: drawing a known-seed `erlang` stream from the
-  installed reference and comparing its mean against k*theta under both readings.
+  declaration. No model code in `std/` names `"erlang"` in C at all: the only two occurrences of
+  the string in a `.c` file are these two helper branches, and every other hit
+  (`grep -ral erlang std/`, 24 binary model files including `ip/ip_traf_gen.pr.m` and
+  `traf_gen/bursty_source.pr.m`) is the same inherited `Distribution Parameters` enumeration. So
+  the defect is unreachable in the shipped models except through that one calibrate path, which is
+  also why it survived: nothing in the product exercises it.
+- **Not probed, and not claimed.** Whether the reference accepts a FRACTIONAL arg1 -- a
+  non-integral number of stages -- was not measured; all four runs used whole-number shapes. Ours
+  refuses one, through `Distribution::create`.
+- **The reference-side driver** is `~/netlab-oracles/opnet/ema/src/NLN8mk.em.c`, outside this
+  repository with the rest of the reference tooling. It is `nlmm1.em.c` with the interarrival
+  distribution string passed through verbatim instead of built from a number.
 
 ### N9 — four more OPNET distributions are missing, and `scripted` is not random at all
 
 - **Module:** rng
-- **Status:** open, VERIFIED -- the whole census was re-counted from the reference on 2026-12-20.
-  **The count in this entry was wrong and is corrected below**; the substance stands.
-- **Reference:** `base/dist_source.pr.m:9`; `oms_dist_support.ex.c:420-484`, `:663-681`, `:588-598`, `:1172-1187`, `:1190-1245`
-- **Ours:** `sim/modules/rng/src/pdf_spec.cpp:39-43`; `sim/docs/cli.md:239-250`
+- **Status:** closed 2026-12-20, VERIFIED -- the whole census was re-counted from the reference on
+  2026-12-20 and six of the eight names plus `scripted`'s playback are now implemented. The two
+  pieces deliberately left out are named below, so "closed" here means "the gap is as small as this
+  entry says", not "nothing is missing".
+- **Reference:** `base/dist_source.pr.m`; `utilities/oms/oms_dist_support.ex.c:420-484`, `:588-598`, `:664-681`, `:1172-1188`, `:1190-1243`
+- **Ours:** `sim/modules/rng/src/pdf_spec.cpp`, `sim/modules/rng/src/distributions.cpp`,
+  `sim/modules/process/src/kp.cpp` (the `op_dist_load` names) and
+  `sim/modules/cli/src/builtins.cpp` (the printed table).
 - **What differs:** `scripted(filename)` reads a csv or gdf into a table and plays it back
-  cyclically -- `outcome = file[idx]; idx = (idx+1) % n` (`:663-681`) -- consuming NO draw from the
+  cyclically -- `outcome = file[idx]; idx = (idx+1) % n` (`:664-681`) -- consuming NO draw from the
   generator. `oms_pareto` and `smoothed pareto` are also registered by name in `oms_dist_load`
   (`:588-598`).
-- **The census, corrected 2026-12-20.** The entry said "eleven missing, not the seven `cli.md`
-  names". Both numbers were describing different tables and neither was eleven. Counted from
+- **The title's "four" is wrong and the census under it is right.** Counted from
   `strings base/dist_source.pr.m`, the attribute enumerates **23** names: bernoulli, binomial,
   chi_square, constant, erlang, exponential, extreme, fast_normal, gamma, geometric, laplace,
   logistic, lognormal, normal, pareto, poisson, power function, rayleigh, scripted, triangular,
-  uniform, uniform_int, weibull. `netlab::rng`'s own table (`pdf_spec.cpp:39-43`) has 15 plus
-  `discrete`, so **8** of those 23 are missing from it -- chi_square, extreme, fast_normal,
-  laplace, logistic, power function, rayleigh, scripted -- and with the two custom names that is
-  **10**, not 11. `cli.md`'s "seven" is right for a different table: the KP `op_dist_load` does
-  accept `fast_normal`, aliasing it to `normal`, so only 7 of the 23 are unreachable through the
-  KP. There is no eleventh name: `oms_dist_smoothed_pareto_first_outcome` (`:1190-1245`) is
-  defined but registered under no name, so it is unreachable in the reference too.
+  uniform, uniform_int, weibull. `netlab::rng`'s own table had 15 plus `discrete`, so **8** of
+  those 23 were missing from it -- chi_square, extreme, fast_normal, laplace, logistic,
+  power function, rayleigh, scripted -- and with the two custom names that is **10**, not 11 and
+  not four. `cli.md`'s "seven" was right for a different table: the KP `op_dist_load` does accept
+  `fast_normal`, aliasing it to `normal`, so only 7 of the 23 were unreachable through the KP.
+  There is no eleventh name: `oms_dist_smoothed_pareto_first_outcome` (`:1219-1243`) is defined but
+  registered under no name, so it is unreachable in the reference too.
+- **What was delivered, 2026-12-20.** Six new shapes in `netlab::rng`, each from the standard
+  closed form of the distribution the OPNET attribute names, in this module's own natural
+  parameters with `op_dist_load` converting OPNET's: `chi_square(dof)` (= Gamma(dof/2, 2), so it
+  reuses the gamma sampler), `extreme(location, scale)` (Gumbel, type-I extreme value of a
+  maximum), `laplace(location, scale)`, `logistic(location, scale)`,
+  `power_function(shape, scale)` (pareto's inverse) and `rayleigh(sigma)`. Plus `scripted`, as
+  `scripted(v0,v1,...)`: `netlab::rng` holds the table and the cyclic playback, and the file name
+  stays one layer up, which keeps the rng module free of file access and keeps a spec
+  round-trippable through text. A name's internal blanks fold to `_` in `PdfSpec::parse`, so
+  OPNET's two-word `power function (shape, scale)` parses to `power_function`; no other name in
+  either table contains a blank. `op_dist_load` converts OPNET's arguments for exactly one of them,
+  `rayleigh (mean)`, whose single argument is the mean and not sigma (mean = sigma*sqrt(pi/2)),
+  the way `normal`'s second argument is a variance and not a standard deviation.
+- **What is still missing, and why.** (1) `fast_normal`, deliberately: `op_dist_load` aliases it to
+  `normal` and the reference's own moment helpers treat the two identically
+  (`:914-917` and `:984-987` return the same thing as the `normal` branches), so a distinct shape
+  would be a duplicate of `normal` under another name. (2) The FILE form of `scripted`:
+  `scripted (sizes.csv)` still cannot be loaded, because reading the file needs `op_prg_gdf_read`,
+  which is `Unimplemented` in `sim/modules/process/src/coverage.cpp:251`. `op_dist_load` now
+  **refuses** the name `scripted` rather than letting the N7 `constant (arg0)` fallback read a file
+  name as a number and silently produce a constant stream of zeroes. (3) `smoothed pareto`, whose
+  transform is a genuinely different two-branch inverse (`:1190-1216`): with t = exp(-shape),
+  `u >= t` gives `-log(u) * location / shape` and `u < t` gives
+  `location * exp(-1) * u^(-1/shape)`. Its analytic mean is
+  `(L/s)(1 - t - s*t) + L*t*s/(s-1)` for shape > 1 and infinite below, derived 2026-12-20 but not
+  implemented; no model in `std/` uses the name.
+- **`oms_pareto` needs nothing, which the entry did not establish.** `oms_dist_pareto_outcome`
+  (`:1172-1188`) is `location * pow(u, -1.0/shape)` with a `while ((u = op_dist_uniform (1.0)) ==
+  0.0) {}` guard, which is exactly `rng::pareto(shape, scale = location)` -- and our
+  `uniform_open` cannot return an exact zero, so the guard has nothing to reject. A model asking
+  for `oms_pareto` gets the right numbers from the `pareto` this tree already had. Asserted draw
+  for draw in `netlab_rng_tests` ("N9: oms_pareto is the pareto this module already had").
 - **One more thing worth knowing.** `oms_dist_load`'s built-in list is not hard-coded: it comes
   from `prg_tfile_name_list_get (PrgC_Tfile_Type_Pdf_Sim)` (`:521-523`), i.e. the PDF files present
   in the installation. `std/` contains no `.pdf` file at all, so the 23-name attribute enumeration
   is the authority for what the shipped set is, and a census taken from the C alone would miss
   that the set is installation-dependent.
-- **Observable:** A scenario whose attribute is `scripted(sizes.csv)` cannot be loaded here at
+- **Observable:** A scenario whose attribute is `scripted(sizes.csv)` could not be loaded here at
   all; there it replays the file in order and perturbs no other draw. The two pareto variants are
-  reachable only by name and no model uses them.
+  reachable only by name and no model uses them. **Measured 2026-12-20** (Debug + ASan/UBSan):
+  the whole `netlab_rng_tests` goes from 31 test cases / 2651413 assertions to 39 / 2662566, and
+  `netlab_process_tests` from 103 / 4271 to 103 / 4299. With each new sampler perturbed to a
+  plausible wrong variant at once -- extreme's sign flipped, laplace's factor of two dropped,
+  logistic's `u` and `1-u` swapped, `power_function`'s exponent un-inverted, rayleigh's `-2 log u`
+  read as `-log u`, `chi_square` built as `gamma(dof, 2)` instead of `gamma(dof/2, 2)`,
+  `scripted`'s cursor not advanced and `rayleigh`'s KP argument read as sigma -- 5 rng test cases
+  and 1 process test case fail: KS D rises to 0.3034 against an acceptance bound of 0.01378, the
+  chi-square 0.95 quantile is crossed by 51.78 % of samples instead of 95 %, a sample mean misses
+  its analytic value by 4.0036 against a bound of 0.0224, the scripted cursor stays at 0, the
+  closed-form vector check misses, and `op_dist_load("rayleigh", 5, 0)` reports sigma 5.0 instead
+  of 3.98942 and a mean of 6.26657 instead of 5.0.
+- **Determinism, tested explicitly rather than assumed.** The rng is on the parallel path, so a
+  new sampler whose draw count depends on its arguments would break bit-identical replay once two
+  distributions share a stream. "N9: the added samplers consume a fixed number of draws" asserts
+  against the raw generator state that each of the five inverse-CDF samplers advances the stream by
+  exactly one `next_u64` over 500 samples at ten different parameter sets, that `scripted` leaves
+  the state untouched over 100 samples, and that `chi_square` -- which inherits `gamma`'s rejection
+  loop and therefore does NOT have a fixed count, as `gamma` and `normal` already did not -- is
+  nonetheless reproducible from the same stream coordinates. `extreme`, `laplace` and `logistic`
+  are the first samplers in this module whose transform diverges at BOTH ends of the unit interval;
+  they draw from an open (0,1) built by reading the one draw in 2^53 that `uniform_open` puts
+  exactly on 1 as the adjacent grid point, rather than by redrawing, precisely because redrawing
+  would make the draw count depend on the draw.
+- **Known-answer vectors.** Three kinds, none of them fitted to what the code produces: the sampler
+  is applied to the very uniform the stream yields and required to equal the closed-form inverse
+  CDF computed by hand to 1e-12 (all five, both laplace branches, and `chi_square == gamma(dof/2,
+  2)` draw for draw); published chi-square quantiles (3.841459 / 5.991465 / 11.070498 / 18.307038
+  at alpha 0.05 for dof 1, 2, 5, 10, and 6.634897 / 15.086272 / 23.209251 at 0.01, plus 3.940299
+  at 0.95) are checked against the CDF the KS test uses and then reproduced empirically to 4 sigma;
+  and published closed-form constants -- the Gumbel median `mu - beta*ln(ln 2)`, the Rayleigh
+  median `sigma*sqrt(2 ln 2)`, `P(|Laplace - mu| <= b) = 1 - 1/e`, `F_logistic(mu + s) = 1/(1+1/e)`
+  and the power-function median `scale * 2^(-1/shape)` -- are each hit within 4 sigma over 200000
+  samples. CONTRACT.md: published test vectors are free to use.
+- **One existing test asserted the gap** and was rewritten (rule 3 of the wave brief):
+  `sim/modules/process/tests/test_kp.cpp` used `op_dist_load("chi_square", 1, 0)` as its probe for
+  N7's `constant (arg0)` fallback. `chi_square` is one of OPNET's own 23 names and now loads, so
+  the probe is a name OPNET does not have either (`gauss`) plus the two custom names
+  `oms_dist_load` registers by hand. The register, `sim/docs/rng.md`, `sim/docs/process.md`,
+  `sim/docs/cli.md` and the comment above `register_distributions` all said the six names were
+  absent and were corrected.
 
 ### U1 — op_stat_valid means "this statistic is being probed" there and "the handle parses" here
 
@@ -4514,7 +4681,8 @@ should not spend it again.
 ### M7 — CR-LDP has no retry and no switchover path at all
 
 - **Module:** mpls
-- **Status:** open -- **the retry and switchover scheduling closed 2026-12-20, VERIFIED.**
+- **Status:** closed 2026-12-20, VERIFIED -- the retry and switchover scheduling, and then the
+  dependency on M27 that was the whole of the remainder.
   `MplsLdpMgr::start_lsp_retry` is the reference's two functions, which are one body written
   twice: it seeds this node's retry walk from the LSP's attributes at the first failure, computes
   `retry_immediately`, schedules the next attempt at now or at now plus the retry timer, writes
@@ -4542,7 +4710,19 @@ should not spend it again.
   leaves 0, so `retry_immediately` is always false here and the attempt count is governed by
   `Maximum Attempts` alone; the code reads the index all the same, so closing M27 needs no change
   here. The test covers `Maximum Attempts` 2 and the shipped 0 and says which is which.
-- **Reference:** `mpls_ldp_mgr.pr.c:2394-2450`, `:3056-3117`, `:3121-3182`, `:2214-2224`
+  **The remainder is now closed, and that claim was confirmed rather than trusted (2026-12-20).**
+  M27's advance-at-selection landed the same day and `MplsLdpMgr::start_lsp_retry` was not touched
+  by it -- `const bool retry_immediately = rt.next_attempt_rte != 0;` is the same line, and only
+  its comment changed -- so the agent that closed the scheduling was right that reading the index
+  was enough. With the advance in place the LDP retry walk reaches the reference's own attempt
+  count for a multi-route LSP: `[ldp][m27]` in `tests/test_processes.cpp` measures **nine**
+  attempts for three configured routes and `Maximum Attempts` 2, which is the figure this entry
+  derives, where the tree without the advance makes three. `[ldp][m7]`'s own counts are unchanged
+  (3 and 1), because its LSP configures `hops` and no `routes`, so its index stays at 0 by
+  configuration rather than by defect. Nothing of M7 is left open: the one part this entry still
+  named -- `get_valid_route` -- is M27's code, not this finding's, and its last third (the
+  hop-validity skip) decides which route is selected and touches nothing this finding owns.
+- **Reference:** `mpls_ldp_mgr.pr.c:2394-2450`, `:3056-3117`, `:3120-3188`, `:2214-2224`
 - **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:463-513`, `:515-600`
 - **What differs:** The reference computes `retry_immediately`, schedules the next attempt at now
   or now plus the retry timer, decrements `max_attempts` only when not immediate, writes
@@ -5268,27 +5448,57 @@ should not spend it again.
 ### M27 — the configured-route walk ignores priority and never checks hop validity, in both protocols
 
 - **Module:** mpls
-- **Status:** open -- **the priority third closed 2026-12-20, VERIFIED.** `PathList::add` holds the
-  routes in priority order with a stable sort, which is what makes the index walk a priority walk,
-  and the scan that computed the best priority and discarded it with `(void)best;` is gone. Neither
-  reference walk reads `priority`: the parser sorts at insertion
-  (`mpls_path_support.ex.c:1353`, comparator `:1943-1967`). The regression test is `[rsvp][m27]` in
-  `tests/test_rsvp_proc.cpp`; without the fix the first attempt takes the priority-5 route, builds a
-  one-entry ERO and sends no Path (`path_sent` `0 == 1`). **Two thirds remain open.** The
-  hop-validity skip needs an `ip_rtab_addr_exists` equivalent, and this module has NO route-table
-  hook at all, so it is a design change rather than a fix. Advance-at-selection is sequenced after
-  it, because with no validity test the two differ only in which attempt a route is skipped on and
-  acceptance 30's attempt counts would move for the wrong reason.
-- **Reference:** `rsvp.pr.c:11579-11644`; `mpls_ldp_mgr.pr.c:3121-3182`; pre-sorted by `mpls_path_support.ex.c:1951-1963`
-- **Ours:** `sim/modules/mpls/src/proc_rsvp.cpp:320-333`, `:575-577`; `src/proc_ldp.cpp:349-351`
+- **Status:** open, VERIFIED -- **two of three thirds closed 2026-12-20, one left.** (1)
+  *Priority.* `PathList::add` holds the routes in priority order with a stable sort, which is what
+  makes the index walk a priority walk, and the scan that computed the best priority and discarded
+  it with `(void)best;` is gone. Neither reference walk reads `priority`: the parser sorts at
+  insertion (`mpls_path_support.ex.c:1353`, comparator `:1943-1967`). The regression test is
+  `[rsvp][m27]` in `tests/test_rsvp_proc.cpp`; without the fix the first attempt takes the
+  priority-5 route, builds a one-entry ERO and sends no Path (`path_sent` `0 == 1`).
+  (2) *Advance at selection.* `get_valid_route` in `src/node.cpp` is the reference's two functions,
+  which are one body written twice: it scans from the stored index to the END of the list without
+  wrapping, returns the route and writes `route_index + 1` back, wrapping that to 0, AT SELECTION.
+  Both call sites now go through it, so the index is advanced by the pick and not by the failure.
+  The regression test is `[ldp][m27]` in `tests/test_processes.cpp`: three configured routes over a
+  chain that always fails, `Maximum Attempts` 2, giving **nine** attempts where the unfixed tree
+  gives **three** -- 4 assertions fail on a revert of the two-line advance, `lsp_children` and both
+  message counts reading `3 == 9` and the last scheduled attempt landing elsewhere than 40.032 s.
+  On the RSVP side the change is behaviour-preserving in the common case and deliberately so:
+  advancing at failure and advancing at selection agree for as long as every attempt selects a
+  route and then fails, which is why acceptance 30 still reads seven.
+  (3) **Still open: the hop-validity skip.** **Correction to this entry (rule 1).** It said the
+  skip "needs an `ip_rtab_addr_exists` equivalent, and this module has NO route-table hook at all".
+  `ip_rtab_addr_exists` is not a route-table lookup at all: `include/ip_rte_v4.h:787` defines it as
+  `inet_rtab_addr_exists`, which is
+  `nato_table_inet_address_to_index (ip_table_handle, &addr, 0) != NATOC_INDEX_INVALID`
+  (`ip/ip_rtab_sup_v4.ex.c:127-144`) over the GLOBAL address table, commented "Returns OPC_TRUE if
+  the given IP address is assigned to any IP interface **in the network**". What is missing is
+  therefore a network-wide address inventory, not a FIB hook, and `rtesupport/registry.hpp` already
+  names the registry attribute (`reg_attr::ip_table_handle`) that the reference publishes it under
+  while nothing in this tree writes or reads it. Two ways to supply it were measured and neither is
+  an MPLS change: (a) `ip::IpDispatch::publish_registry` publishes each node's interface addresses,
+  which is the reference's own shape and belongs to the `ip` module; (b) MPLS walks
+  `op_topo_object(Node, i)` and calls `ip::RouteApi::attach(node).interfaces().by_address()` on
+  each, which works and is deterministic but reads another node's module data across a partition
+  boundary and is a layering inversion. Both also need an answer for a scenario with no `ip` module
+  at all -- 175 of the 178 cases in `netlab_mpls_tests` build none, so a strict test would reject
+  every configured hop and abandon every explicit LSP -- which means a documented "inventory
+  unavailable" state parallel to this module's empty-`cspf_graph` arm. Deferred to whichever wave
+  does (a); the shipped `get_valid_route` has the skip's place marked and its absence noted at both
+  sites.
+- **Reference:** `rsvp.pr.c:11578-11645`; `mpls_ldp_mgr.pr.c:3120-3188`, call site `:2135`; pre-sorted by `mpls_path_support.ex.c:1943-1967`
+- **Ours:** `sim/modules/mpls/src/node.cpp` `get_valid_route`, called from `src/proc_rsvp.cpp:319-336` and `src/proc_ldp.cpp:569-586`
 - **What differs:** The reference scans from the current index to the end of the PRIORITY-SORTED
   list, skips any route with a hop failing `ip_rtab_addr_exists`, returns the first fully valid
-  one and advances the index AT SELECTION, wrapping. Ours clamps the index, checks no hop, and
-  advances AT FAILURE. Our priority scan is computed and then discarded with `(void)best;`, and
-  nothing in `src/` sorts the routes.
-- **Observable:** Routes configured out of priority order are tried in configuration order; a
-  route naming a non-existent hop is tried and fails per-hop instead of being skipped, costing one
-  extra setup attempt per such route. The total attempt count before exhaustion is unchanged.
+  one and advances the index AT SELECTION, wrapping. Ours used to clamp the index, check no hop,
+  and advance AT FAILURE on the RSVP side and never at all on the LDP side; the priority order and
+  the advance are now the reference's, the hop check is still missing.
+- **Observable:** Routes configured out of priority order are tried in configuration order. A
+  CR-LDP LSP with three configured routes and `Maximum Attempts` 2 is attempted three times instead
+  of nine, because `retry_immediately` in `mpls_ldp_mgr_start_retry` reads an index that never
+  moves. A route naming an address assigned to no interface in the network is tried and fails per
+  hop instead of being skipped, costing one extra setup attempt per such route; the total attempt
+  count before exhaustion is unchanged by that part.
 
 ### M28 — a received Path that cannot be routed leaves its path state behind
 
@@ -5598,8 +5808,36 @@ should not spend it again.
 ### M40 — only one LDP peer can ever open a session passively, because the re-arm condition is hardwired false
 
 - **Module:** mpls
-- **Status:** open, reference side VERIFIED 2026-12-20, not fixed -- found as a side effect while
-  building the `ip` module into the MPLS test harness for M4/M5/M20, and outside those three
+- **Status:** closed 2026-12-20, VERIFIED -- found as a side effect while building the `ip` module
+  into the MPLS test harness for M4/M5/M20, and fixed the same day. **What stands in for the TPAL
+  open indication was the whole question, and the answer is: the event, not the layer.** Modelling
+  TPAL is not an MPLS change -- it is a transport-adaptation layer with service registration,
+  per-session client dispatch through an "Application ID" ICI and its own UDP and TCP session
+  objects, used by every application module of the reference -- and it is not needed, because the
+  indication's entire information content is the protocol of the session that was accepted:
+  `mpls_ldp_mgr_passive_open` reads `session_ptr->protocol` and nothing else (`:1711-1740`), and
+  this port has exactly one session transport, the LDP PDU stream. So `cond_open_ind` is now true
+  for exactly the one activation in which the dispatcher handed the spare passive listener an
+  Initialization, which is what an accepted passive open IS here, and `act_open_passive` -- which
+  was already written and already correct -- re-arms. The flag is set in
+  `incoming_packet_process` and cleared at the top of every `wait_exit`, so it lives one
+  activation, which is the reference's own shape: there too the indication is a separate
+  activation from the data, and the re-arm is unconditional on what the LDP message turns out to
+  say, because the open was accepted before the message was read. The reference's UDP arm needs no
+  analogue: it re-opens the passive DISCOVERY session with no session manager, and here hellos
+  arrive on the stream with no listener object to consume. **Correction to this entry (rule 1):**
+  it said `:1734` and `:3590` are the two listener-creating calls "at init and on the same
+  transition" -- the roles are the other way round. `:3590` is the `init2` exit executive's call
+  and `:1734` is the one inside `mpls_ldp_mgr_passive_open`, i.e. on the transition, and that one
+  is reached only on the function's `"tcp"` branch. The other five citations hold exactly as
+  written. The regression test is `M40: a node passive towards two peers establishes both
+  sessions` in `tests/test_redist.cpp`; with `cond_open_ind` put back to `return false;` it fails
+  7 assertions -- `session_up` false on both adjacencies, `operational_sessions` `0 == 2`,
+  `session_children` `1 == 3` and the hub's Label Requests still queued in `pending_requests` --
+  and the M4 and M20 tests fail 4 more between them, because **the workaround is gone**: both now
+  name their hub `R0` so that it sorts first and is the passive side of both sessions, which is
+  the natural hub-and-spoke and was unbuildable before this. Whole `netlab_mpls_tests`, Debug with
+  ASan and UBSan: 202346 assertions in 179 cases, against 202327 in 178 before.
 - **Reference:** `mpls/mpls_ldp_mgr.pr.c:55` defines `OPEN_IND` as
   `(intrpt_type == OPC_INTRPT_REMOTE && intrpt_code == TPALC_EV_IND_OPEN)`, a real condition on
   TPAL's open indication; `:62` defines `OPEN_PASSIVE` as
@@ -5626,11 +5864,10 @@ should not spend it again.
   Label Requests sit in `pending_requests` for the remainder of the run -- no label binding is ever
   exchanged in either direction. Any topology where a node is the passive side to more than one
   neighbour is affected, which includes every hub-and-spoke whose hub sorts lowest.
-- **Not a blocker for M4/M5/M20.** Their tests name hubs so that the hub is the active side, which
-  avoids this entirely; the workaround is recorded in the test rather than hidden.
-- **What a fix needs:** TPAL open indications have no analogue in this port at all, so this is not
-  a one-line change -- either the indication is modelled, or the re-arm is driven from whatever
-  event here stands in for an accepted passive open. Decide which before writing a test.
+- **The M4/M20 workaround is dropped.** Those tests named their hub so that it was the ACTIVE side
+  of both sessions. Both now name it `R0`, the passive side of both, and both fail without this
+  fix -- M4 on its two Label-Request counts and M20 on both neighbours' labels -- so they exercise
+  it rather than avoid it.
 
 ### K1 — ICI formats declare a per-attribute default value; ours initialises every attribute to zero
 
@@ -5766,36 +6003,70 @@ should not spend it again.
 ### K10 — op_pk_total_size_set solves for the bulk size in the reference and for the structural size here
 
 - **Module:** process
-- **Status:** open, VERIFIED
+- **Status:** closed 2026-12-20, VERIFIED -- all six citations re-read on this machine before the
+  fix and exact; what shipped is falsified below
 - **Reference:** `ethernet/ethernet_mac_v2.pr.c:1391`; `ip/ip_rte_support.ex.c:5077`, `:5139`; `rsvp/rsvp_msg_support.ex.c:332`; `applications/tpal_app_support.ex.c:307`, `:459`
-- **Ours:** `sim/modules/process/src/kp.cpp`, `op_pk_total_size_set`
-- **What differs:** The reference installs a total size by adjusting the unstructured bulk and
-  leaving every declared field size alone, so a total smaller than the structure already occupies
-  cannot be expressed and the call FAILS -- which is why **five of its six cited call sites test
-  the return value** (`ethernet_mac_v2.pr.c:1391`, `ip_rte_support.ex.c:5077` and `:5139`, both
-  calling `error_proc` with "Unable to set size of fragment.", and
-  `tpal_app_support.ex.c:307` and `:459`); only `rsvp_msg_support.ex.c:332` ignores it. The entry
-  said "two of its call sites", **corrected 2026-12-20** after all six were opened and confirmed
-  exact. Ours solves for this layer's structural override and clears the bulk, so it fails only
-  when the requested total is below the encapsulated payload.
-- **Observable:** Two consequences. A model that sets the total and then writes a variable-width
-  field sees the total move in the reference and stay put here. And a model that asks for a total
-  below its own field sum is refused there and obeyed here. The second is why this is still open
-  rather than fixed with K4: our application formats declare real field widths where the
-  reference's declare pseudo fields of size zero, and several of our models
-  (`apps/src/common.cpp` `gna_pk_create`, `apps/src/custom.cpp`) set the total before writing the
-  packet's strings. Closing K10 means first making those formats declare pseudo fields the way the
-  reference's do, which needs a string field that holds a value and is charged nothing -- a third
-  state our `FieldDef` cannot yet express.
-- **Not reached 2026-12-20.** The reference side is now fully verified -- all six citations exact,
-  and the return-value count corrected -- so nothing about the reference remains to establish. The
-  entry's own blocker stands unchanged and is the reason: the charged-nothing field is the same
-  concept **K7** needs for its zero-length numbered pseudo-fields, so the two are one change to
-  `FieldDef` and should be taken in one wave. Taking K10 alone would mean either changing
-  `op_pk_total_size_set` to fail where our own `gna_pk_create` and `apps/src/custom.cpp` currently
-  succeed -- breaking the apps module against a `FieldDef` that cannot yet express what would make
-  them right -- or declaring the fix done while the failure half of it is missing. Neither is
-  shippable, so nothing shipped.
+- **Ours:** `sim/modules/process/src/kp.cpp:430` (`op_pk_total_size_set`); the formats that relied
+  on the old behaviour, now declared the way the reference's are --
+  `sim/modules/apps/src/common.cpp:151`, `sim/modules/bgp/src/formats.cpp:89`,
+  `sim/modules/eigrp/src/message.cpp:98`, `sim/modules/isis/src/formats.cpp:39`
+- **What differs:** The reference installs a total by adjusting the unstructured bulk and leaving
+  every declared field size alone, so a total smaller than the structure already occupies cannot be
+  expressed and the call FAILS -- which is why **five of its six cited call sites test the return
+  value**: `ethernet_mac_v2.pr.c:1391` warns "Unable to set total size of outgoing frame";
+  `ip_rte_support.ex.c:5077` and `:5139` call `error_proc` with "Unable to set size of fragment."
+  and "Unable to set size of final fragment."; `tpal_app_support.ex.c:307` calls
+  `op_prg_odb_print_major` and `:459` calls `op_sim_end`; only `rsvp_msg_support.ex.c:332` ignores
+  it. The entry said "two of its call sites" until 2026-12-20; all six were opened and the count
+  corrected. Ours solved for this layer's structural override and cleared the bulk, so it failed
+  only when the requested total was below the encapsulated payload.
+- **Observable:** Two consequences, both now measured. A model that sets the total and then writes
+  a variable-width field saw the total move in the reference and stay put here -- measured after
+  the fix on a 160-bit format with a pseudo string: `op_pk_total_size_set(pk, 800)` leaves a bulk
+  of 640 with the 160 declared bits kept, and a later 400-character write to the pseudo field
+  leaves the total at 800. And a model that asks for a total below its own field sum is refused
+  there and was obeyed here: 159 bits against a 160-bit structure is now refused, 160 is accepted
+  with no bulk left, and with a 240-bit payload encapsulated 399 is refused while 408 leaves a
+  bulk of 8.
+- **Confirmed 2026-12-20, second reading.** All six citations exact, including the two messages
+  quoted above; `rsvp_msg_support.ex.c:332` is `op_pk_total_size_set (packet_ptr, packet_size * 8);`
+  with its return value discarded, immediately after two `op_pk_fd_set` calls that give indices 0
+  and 1 of the declared `rsvp` format explicit widths.
+- **Closed, and what it cost.** The change to `op_pk_total_size_set` is five lines. What blocked it
+  was our side: our formats declared real field widths where the reference's declare pseudo fields
+  of size zero, so solving for the bulk double-counted whatever those fields held. `FieldSizing`
+  (commit "packet: FieldSizing", `sim/docs/packet.md`) makes "holds a value, charged nothing"
+  sayable for every kind, and the four formats that relied on the override now declare it.
+  **Measured, not assumed:** with the `kp.cpp` change alone, `ctest -E
+  "collisions|validate_suite"` failed exactly 5 of 33 suites -- `apps`, `process`, `isis`, `bgp`,
+  `eigrp` -- and nothing else, so the blast radius was the four format owners plus `process`'s own
+  test. Every failure was a packet measuring MORE than its asserted size (eigrp 328 against 256;
+  isis 448 against 64, 736 against 288, 1720 against 1016; bgp across `test_formats`,
+  `test_session` and `test_network`), which is the double count. `applications/gna.pk.m` settles
+  the apps side outright: `strings -n 1` on it renders ten `pk_field` records and **every one
+  declares size 0**, `app name` (structure, unset) and `response size` (floating point) among them.
+  With the formats declared, all 33 suites pass.
+- **Two existing tests asserted the defect and were rewritten**, each saying so in place.
+  `sim/modules/process/tests/test_kp.cpp` asserted `op_pk_bulk_size_get(outer) == 0` after a total
+  was installed, under a comment that spelled the defect out ("solves for the structural override
+  and clears the bulk"); it is now 50, the bulk a 150-bit total leaves over a 100-bit payload.
+  `sim/modules/bgp/tests/test_formats.cpp` asserted that the UPDATE format is not fixed-width
+  "because the payload field is variable"; the field that carries the encoded `UpdatePayload`
+  costs no modelled bits -- `bgp/src/formats.cpp`'s own comment said so while declaring it
+  variable-length -- so declared as a pseudo field the UPDATE's charged size is a fixed 184 bits,
+  `kUpdateFixedBits`, and the test now asserts that and that the format is still not serializable.
+- **Falsified 2026-12-20.** Reverting only the `op_pk_total_size_set` body to solving for the
+  structural override, with the four format declarations left in place, makes
+  `netlab_process_tests "K10*"` fail 4 of its 11 assertions: `bulk == 640` reads 0, and
+  `below_structure_refused`, `payload_counted` and `with_payload_refused` all read false -- the
+  revert accepts 159 bits against a 160-bit structure, reports no bulk after a total that should
+  leave 8 bits over a 240-bit payload, and accepts 399. Restored, and every suite is green again.
+- **Not reached, and recorded rather than guessed.** `op_pk_nfd_size_set` is still unimplemented
+  (29 reference call sites), so a model cannot re-declare a declared field's width at runtime the
+  way `rsvp_msg_support.ex.c:331-332` does. `sim/modules/process/src/models.cpp:120` and
+  `sim/modules/apps/src/traf_gen.cpp:132` install a total on a user-named format, which will now
+  fail for any format whose declared fields exceed the generated size -- correctly, and the way the
+  reference would, but no case in this tree exercises it.
 
 ### K5 — op_stat_valid must be false for a statistic the user is not collecting
 
@@ -5877,40 +6148,62 @@ should not spend it again.
 ### K7 — numbered fields outside the format are legal; ours rejects any index past the field count
 
 - **Module:** process
-- **Status:** open, VERIFIED -- reference side re-read 2026-12-20, every citation confirmed; not
-  reached, see the scope note below. Nothing shipped.
+- **Status:** closed 2026-12-20, VERIFIED -- every citation re-read on this machine before the fix
+  and exact; what shipped is falsified below
 - **Reference:** `include/ip_dgram_sup.h:35-38` -- "Numbered fields of zero length used for special purposes" -- `VRF_INDEX 1000`, `ROUTE_RECORD 500`, `6PE 501`; `include/oms_rr.h:51`; users `ip/ip_encap_v4.pr.c:509`, `ip/ip_rte_support.ex.c:1563`, `:12202`, `:12214`, `mpls/mpls_mgr.pr.c:4203-4204`, `utilities/oms/oms_rr.ex.c:348`, `:363`
-- **Ours:** `sim/modules/process/src/kp.cpp:577-588`, `:627-639` and the rest of the `op_pk_fd_*` family
+- **Ours:** `sim/modules/packet/include/netlab/packet/record.hpp:37` (`SparseField`), `:104`
+  (`set_sparse`), `:107` (`find_sparse`), `:110` (`strip_sparse`), `:113` (`sparse`), `:132`
+  (the storage); `sim/modules/packet/src/record.cpp:131` (`sparse_pos`), `:143` (`set_sparse`);
+  `sim/modules/packet/src/packet.cpp:172`;
+  `sim/modules/process/src/kp.cpp:596` (`fd_in_format`), `:615`, `:622`, `:629`, `:645`, `:660`;
+  `sim/modules/process/include/netlab/process/kp.hpp:260`
 - **What differs:** The reference's indexed-field API addresses a SPARSE MAP: a setter creates a
   field at any index with an explicit bit size (0 for a pseudo-field), a strip deletes it, and
-  `is_set` reports presence. Ours is a dense array bounded by the registered format, every entry
-  guarded by `index >= fields().size()`. The reference's setter also carries a bit-size argument
-  our three-argument signature has no slot for -- the same missing concept as K4.
+  `is_set` reports presence. Ours was a dense array bounded by the registered format, every entry
+  guarded by `index >= fields().size()`, and its three-argument setters had no slot for the bit
+  size the reference's carry -- which was the same missing concept as K4 and K10.
 - **Observable:** The MPLS L3VPN VRF hand-off from `ip_encap` and `mpls_mgr` into the route-table
-  choice, the route-record option and the 6PE flag are unportable: every call returns `NotFound`.
-- **Confirmed 2026-12-20.** The three indices are declared as the entry states, and every one of
-  the cited call sites was opened and matches. All three pass a FOURTH argument our three-argument
-  signature has no slot for -- the bit size, written `0` and commented "pseudo-field, no size" at
-  `ip_encap_v4.pr.c:509` and `mpls_mgr.pr.c:4203-4204`.
-- **That confirmation note was itself wrong twice, corrected 2026-12-20 on re-reading.**
-  (a) It said "the header citation is `:34-37`, not `:35-38`", and moved the `Reference:` line to
-  `:34-37`. The original `:35-38` was RIGHT and is restored above: `:34` is a blank line, `:35` is
-  the comment "Numbered fields of zero length used for special purposes.", and `:36`, `:37`, `:38`
-  are `VRF_INDEX 1000`, `ROUTE_RECORD 500` and `6PE 501`. `:33` is
-  `IPV6C_DGRAM_FRAG_HEADER_LEN_BITS`, which belongs to the block above. So the "correction" dropped
-  the last of the three defines the entry is about and picked up an unrelated one.
-  (b) It said `include/oms_rr.h:52` pins 500 "and warns in its own comment". The define is at
-  `:51` -- which the `Reference:` line had right all along -- and the warning is the comment at
-  `:48-50` ("Care must be taken to ensure that this field is not overwritten with other
-  information."); `:52` is blank. A citation that a later note "corrects" into a wrong one is the
-  failure mode this register's path test cannot catch, since both lines exist.
-- **Scope, for whoever takes it.** This is not a local change: it needs sparse storage beside the
-  declared format fields, a bit-size argument added across the whole `op_pk_fd_*` family (20 entry
-  points at `kp.hpp:249-271`, each currently gated on `index >= pk.format()->fields().size()`),
-  and the same missing size concept as K4. It also shares K10's requirement of a field that holds
-  a value and is charged nothing, which is what K10 is blocked on. The two should be taken
-  together.
-- **Not reached 2026-12-20**, by the agent that verified the reference side.
+  choice, the route-record option and the 6PE flag were unportable: every call returned `NotFound`.
+  Measured after the fix, Debug/GCC/ASan+UBSan: a two-field `ip_dgram_v4` datagram of 160 bits
+  carrying all three reserved indices at once -- 1000 set with `op_pk_fd_set_int32(..., 0)`, 500
+  with `op_pk_fd_set_ptr(..., 0)`, 501 with `op_pk_fd_set_int32(..., 0)` -- still measures 160
+  bits, and `op_pk_fd_max_index` reports 1000.
+- **Confirmed 2026-12-20, third reading, and the Reference line above is right as it stands.**
+  `ip_dgram_sup.h:34` is blank, `:35` is the comment, and `:36`, `:37`, `:38` are
+  `IPC_DGRAM_FD_INDEX_VRF_INDEX 1000`, `IPC_DGRAM_FD_INDEX_ROUTE_RECORD 500` (commented "must be
+  same as OMSC_RR_FD_INDEX") and `IPC_DGRAM_FD_INDEX_6PE 501`; `:33` is
+  `IPV6C_DGRAM_FRAG_HEADER_LEN_BITS`, which belongs to the block above. `oms_rr.h:51` is
+  `#define OMSC_RR_FD_INDEX 500` with the warning at `:48-50` ("Care must be taken to ensure that
+  this field is not overwritten with other information."); `:52` is blank. A note of
+  2026-12-20 had "corrected" the first to `:34-37`, which drops 6PE and picks up an unrelated
+  define, and the second to `:52`; both "corrections" were wrong and are not repeated here. The
+  seven call sites are exact, including the two that pass `0 /* pseudo-field, no size */` in those
+  words (`ip_encap_v4.pr.c:509`, `mpls_mgr.pr.c:4203-4204`). The entry used to say "all eight of
+  its citations"; there are **nine** cited lines across six files, counted above.
+- **Closed by two changes, in two commits.** First the `FieldDef` one this was blocked on, shared
+  with K10: `FieldSizing` makes "holds a value, charged nothing" sayable for every kind rather than
+  only for integers and nested packets (`sim/docs/packet.md`, Field sizing). Then the sparse
+  storage: `Record` carries an index-keyed vector of numbered fields beside the format's own, each
+  with a `FieldDef` the setter synthesises from the kind written and the bit size passed, and every
+  `op_pk_fd_*` setter gains the reference's four-argument form. An index the format declares is
+  refused as a numbered field and keeps going through `set_at`, so there is one home per index and
+  no shadowing; a strip deletes a numbered field outright, which is what
+  `ip_rte_support.ex.c:12214` needs ("prevent other nodes from accidentally looking at this
+  locally significant field"); `is_set` on one is its presence, which is the test at `:12202`.
+- **Deliberately not done, and not claimed.** The reference also lets the size argument RE-DECLARE
+  the width of a field the format already declares -- `rsvp/rsvp_msg_support.ex.c:331-332` sets
+  indices 0 and 1 of the `rsvp` format to `RSVP_MSG_HEADER_SIZE * 8` and
+  `(packet_size - RSVP_MSG_HEADER_SIZE) * 8`. Ours ignores the size for a declared index and the
+  declaration wins. That is the separately recorded `op_pk_nfd_size_set` gap (unimplemented, 29
+  reference call sites, `sim/docs/process-kp-coverage.md`), not part of this finding, and it is not
+  filed again here. The three-argument setters are ours, not the reference's, and still refuse an
+  index past the format: creating a field without stating its size would turn a model's off-by-one
+  into a silent new field.
+- **Falsified 2026-12-20.** With `Record::set_sparse` stubbed back to the old "field index out of
+  range" and nothing else changed, `netlab_packet_tests "[k7]"` fails 6 cases / 7 assertions and
+  `netlab_process_tests "K7*"` fails 2 cases / 11 assertions, on exactly the expected assertions:
+  the set fails, `is_set` stays false, the strip reports nothing to strip, and the numbered field
+  of a declared 48-bit size measures 80 instead of 128. Restored, both suites are green.
 
 ### K8 — a procedure interrupt runs with no current process; the reference runs it as the scheduling process
 
