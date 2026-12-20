@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 22
+    open findings: 23
 
 ## Settled by a reading, and NOT a finding
 
@@ -1980,14 +1980,56 @@ should not spend it again.
 ### W9 — the duplicate test ignores the Retry bit and compares the whole sequence-control field
 
 - **Module:** wireless
-- **Status:** open, unverified
-- **Reference:** `wlan_mac.pr.m` extracted x5069-5070, x4319
-- **Ours:** `sim/modules/wireless/src/mac.cpp:603-610`
+- **Status:** open, VERIFIED 2026-12-20 (reference side read for the first time); judged NOT
+  DEMONSTRABLE against this module's own transmitter and nothing shipped.
+- **Reference:** `wlan_mac.pr.m` `wlan_tuple_find`, lines 5466-5546 of `strings -n 1`, read
+  2026-12-20. The entry's citations `x5069-5070, x4319` do not land on it and are replaced by
+  these, which were read character by character.
+  - The test itself, twice -- lines 5485-5486 for a peer out of `peer_info_hash_tbl` and
+  5507-5508 for the AP record a non-AP station in an infrastructure BSS keeps instead:
+  `if (retry == OPC_TRUE && src_sta_info_ptr->seq_cntl >> WLANC_FRAG_NUM_SIZE == seq_cntl >>
+  WLANC_FRAG_NUM_SIZE && src_sta_info_ptr->seq_cntl >= seq_cntl) duplicate_entry = OPC_TRUE;`
+  `WLANC_FRAG_NUM_SIZE` is 4 (`include/wlan_support.h:65`), so the shift compares the 12-bit
+  sequence number. The stored value is rewritten ONLY in the else branch, i.e. never on a
+  duplicate (lines 5494, 5516), and starts at `0xFFFF` (lines 4210, 6506, 7712, 7751;
+  `WLANC_SEQ_CNTL_INIT_VALUE`, `wlan_support.h:67`).
+  - The key is `address2`, the same as ours (`remote_sta_addr = pk_dhstruct.address2`, line 4566),
+  and the call site is line 4673, which destroys the MSDU when the answer is true (line 4695).
+  - `duplicate_entry` is also what the ACK's own Retry bit carries (line 3182,
+  `pk_chstruct_ptr->retry = duplicate_entry;`). Ours never sets `cfd::kRetry` on an ACK; nothing
+  reads it on either side, so there is no observable in that.
+- **Ours:** `sim/modules/wireless/src/mac.cpp:729-736` (the entry said `:603-610`, which is inside
+  `process_control_frame`)
 - **What differs:** The reference declares a duplicate only when the Retry bit is SET, the 12-bit
-  sequence number matches, and the stored sequence-control is `>=` the new one. Ours tests the
-  whole 16-bit field for equality with no Retry-bit test.
-- **Observable:** A re-received earlier fragment of the same MSDU is a duplicate there and not
-  here; a frame with the Retry bit clear is never a duplicate there and can be one here.
+  sequence number matches, and the stored sequence-control is `>=` the new one, and it does not
+  update the stored value when it declares one. Ours tests the whole 16-bit field for equality
+  with no Retry-bit test and updates unconditionally.
+- **Observable:** Two cases, both correct statements about the reference and **neither producible
+  by this module's transmitter**, which is why nothing was shipped. (1) "A re-received earlier
+  fragment of the same MSDU is a duplicate there and not here" needs a fragment to be sent again
+  after a higher-numbered fragment of the same MSDU was received; `on_success` advances
+  `frag_index_` only on an ACK and `drop_current` abandons the MSDU, so no fragment is ever
+  re-sent after its successor. (2) "A frame with the Retry bit clear is never a duplicate there
+  and can be one here" needs two frames with the same 16-bit sequence-control and the bit clear;
+  `mac.cpp:1143` sets the bit from `short_retry_count_ + long_retry_count_ > 0` and `on_timeout`
+  increments one of those BEFORE every retransmission, so every repeat of a sequence-control
+  value carries the bit, and `prepare_next_frame` advances `seq_counter_` once per MSDU taken
+  into service so two distinct MSDUs cannot share a value short of the 4096 wrap. With equality as
+  the test, the unconditional store writes back the value it just matched, so that third
+  difference has no observable either. Inside the overlap both models agree frame for frame.
+- **Found while reading it, not filed as W9 and not fixed.** `wlan_tuple_find`'s fall-through
+  (lines 5528-5543) returns OPC_TRUE -- "like we received a duplicate message, so that the caller
+  function destroys the packet" -- for any frame whose transmitter is not in the peer table, and
+  calls `wlan_error_print` instead if it was addressed to us. A non-AP station in an
+  infrastructure BSS keeps a record for its AP alone, so the reference drops a broadcast that
+  came from anywhere but its own AP. Ours has no peer table and delivers it. The case is narrower
+  than it looks, because the reference's own addressing keeps it from arising inside one BSS: a
+  non-AP station puts `address1 = ap_mac_address` on EVERY frame including a broadcast (line
+  2861) and the AP relays the broadcast within the BSS (lines 5701-5715), where ours sends a
+  broadcast straight out with `address1` broadcast (`mac.cpp:1137`) and relays none
+  (`a3 != kBroadcastAddr`). So what is left for the peer-table test to catch is a broadcast from
+  ANOTHER BSS on the same channel. Settling it means settling the broadcast path first; neither
+  is W9 and neither was touched.
 
 ### W10 — reassembly: the lifetime runs from the wrong fragment, and a mid-burst fragment starts a new MSDU
 
@@ -2128,27 +2170,46 @@ should not spend it again.
 ### W15 — the backoff freeze omits the precision-recovery epsilon
 
 - **Module:** wireless
-- **Status:** open, reference side VERIFIED 2026-12-20; judged NOT DEMONSTRABLE and nothing
-  shipped.
-- **Reference:** `wlan_mac.pr.m` extracted x535 ~ `strings -n 1` line 540,
-  `#define PRECISION_RECOVERY 0.000000000001`, and x6832 ~ line 7357,
+- **Status:** open, VERIFIED 2026-12-20; judged NOT DEMONSTRABLE and nothing shipped. Re-examined
+  2026-12-20 for a seam, none found that a scenario reaches; verdict unchanged and the reasoning
+  below replaces the earlier two sentences.
+- **Reference:** `wlan_mac.pr.m`, `strings -n 1` line 540,
+  `#define PRECISION_RECOVERY 0.000000000001`, and line 7357,
   `backoff_slots = ceil ((intrpt_time - current_time - PRECISION_RECOVERY) / slot_time);`. Both
-  read and confirmed. The same epsilon also appears in the deference macros at lines 691-695,
-  where this module already carries it (`kPrecisionRecovery`).
-- **Why nothing was shipped (2026-12-20).** 1e-12 s is exactly 1 ps and our SimTime is integer
-  picoseconds, so the two formulas differ on exactly one input: a remainder of exactly 1 ps, for
-  which the reference computes 0 slots and we compute 1. Producing that input needs a reception
-  to begin exactly 1 ps before a backoff target, and the target is `arm_time + k * 20 us` where
-  `arm_time` is itself the product of the whole run -- there is no test seam that sets it. A
-  change whose revert breaks nothing is not shippable, so the one-line change was written,
-  found to be unfalsifiable, and discarded.
-- **Ours:** `sim/modules/wireless/src/mac.cpp:881-888`
+  re-read on 2026-12-20 and confirmed character for character. The same epsilon has eight other
+  uses, all of them absorbing float error at a boundary that should be met exactly: the
+  `MEDIUM_IS_IDLE` deference macro (lines 691-695, where this module already carries it as
+  `kPrecisionRecovery`), the beacon-period divisions (3541, 3948, 4115) and the reception-end
+  comparisons (4056, 6280).
+- **Ours:** `sim/modules/wireless/src/mac.cpp:1038-1053` `freeze_backoff` (the entry said
+  `:881-888`); the epsilon itself is `sim/modules/wireless/src/mac.cpp:21`, declared as
+  `SimTime::from_ps(0)`.
 - **What differs:** `ceil((intrpt_time - now - PRECISION_RECOVERY)/slot_time)` against our
   `ceil((target - now)/slot_time)`. `wireless.md` fact 14 states the reference's formula WITH the
   epsilon; our code and section 4.2 omit it.
-- **Observable:** Our SimTime is integer picoseconds, so it matters only when the remainder is
-  exactly 1 ps: 0 slots there, 1 here, one extra 20 us slot. Effectively unreachable; recorded for
-  completeness.
+- **Observable:** None that this module can produce, and the earlier wording of why was loose.
+  1e-12 s is exactly 1 ps and SimTime is integer picoseconds, so with integer `rem` and `slot`,
+  `ceil(rem/slot)` and `ceil((rem-1)/slot)` disagree exactly on the residue class
+  `rem == 1 (mod slot)` -- a class, not "exactly one input" as this entry used to say, though at a
+  20 us slot it is one picosecond value in 20 000 000. Three measured reasons it stays out of
+  reach. (1) `backoff_target_ = arm_time + slots * slot_time` (`mac.cpp:1040`), so
+  `rem mod slot == (arm_time - now) mod slot`: the drawn slot count cannot affect it, only the
+  offset between the arming and the freeze. (2) In the ordinary two-station case the arming and
+  the freeze are both triggered by the same remote transmitter -- the arming one DIFS after its
+  frame's last bit arrived, the freeze when its next frame's first bit arrives -- so the same
+  propagation delay appears in both and cancels, leaving a difference built only from interframe
+  spaces and air times, all whole picoseconds with no 1 ps term in them. (3) Making the residue
+  land on 1 therefore needs the arming and the freeze to come from DIFFERENT stations at
+  different distances, and even then `prop_delay = round(d/c)` contributes at most 334 ps per
+  100 m of separation against a 20 000 000 ps modulus, so geometry can tune the residue only
+  inside a window a part in 60 000 of a slot wide; the rest of the timeline moves in steps of
+  about 727 273 ps (one octet of MSDU at 11 Mbit/s) and would have to have landed inside that
+  window first. Reaching the class is a search over geometry and packet size, not a seam, and a
+  test built on one would keep passing vacuously the moment any air-time arithmetic moved.
+  Against that, the change buys one picosecond of slot accounting in that class, and it would
+  make this the only place where an epsilon the reference uses to absorb float error is given a
+  non-zero value in arithmetic that has none. The one-line change was written, found
+  unfalsifiable, and discarded.
 
 ### W16 — the WLAN MAC prunes its own receiver group by frequency overlap
 
@@ -2185,29 +2246,105 @@ should not spend it again.
 ### W17 — 802.11g never raises its slot time or CWmin for non-ERP peers
 
 - **Module:** wireless
-- **Status:** open, reference side VERIFIED 2026-12-20; CONFIRMED unreachable in this module,
-  nothing shipped.
-- **Reference:** read with `strings -n 1 wlan_mac.pr.m` on 2026-12-20. x1082-1096 ~ lines
-  1105-1125: the 11g branch sets `slot_time = 9E-06` and `cw_min = 15` with the comments "We will
-  increase it to 20 usec (long) if we detect that we operate in an IBSS or in a BSS that also has
-  non-ERP STAs associated" and "Initially we pick the lower CWmin and increase it to 31".
-  `wlan_slot_time_set` (lines 3995-4007) is the recompute: `slot_time = new_slot_time;` then
-  DIFS, PIFS and EIFS derived again. x6034-6066 ~ lines 6518-6540: on joining a BSS, `cw_min` is
-  15 or 31 by the AP's `is_erp`, and for a non-ERP AP `operational_speed` is lowered to 11 Mbit/s
-  or 5.5 Mbit/s. The `non_erp_present` flag is maintained from the AP's own station count
-  (lines 3575-3591, 6543-6560) and carried in the beacon (line 3612).
-- **CONFIRMED unreachable here (2026-12-20).** The builder can put an 11b and an 11g station in
-  one BSS, but nothing would drive the change: this MAC has no `non_erp_present` state, its
-  beacon format carries no non-ERP bit (only timestamp, interval, DS parameter set and supported
-  rates), and an access point does not count non-ERP associates. W17 is a feature gap, not a
-  defect a test in this module could falsify, and nothing was shipped for it.
-- **Ours:** `sim/modules/wireless/src/constants.cpp:72-82`
-- **What differs:** The reference treats 11g slot time and CWmin as mutable state driven by the
-  presence of non-ERP stations -- 9 us / 15 initially, raised to 20 us / 31 with a DIFS and PIFS
-  recompute -- and also lowers `operational_speed` to an 11b rate for a non-ERP destination. Ours
-  fixes them at construction.
-- **Observable:** Only in a mixed 11b/11g BSS, which this module cannot build. Recorded so an 11g
-  interop wave does not assume the constants are static.
+- **Status:** open, VERIFIED 2026-12-20. The IBSS half is fixed and falsified; the
+  `non_erp_present` half stays open with its scope written out below.
+- **Reference:** `wlan_mac.pr.m`, read with `strings -n 1` on 2026-12-20. Lines 1105-1125: the
+  11g branch sets `slot_time = 9E-06` (line 1109) and `cw_min = 15` (line 1123) with the comments
+  "We will increase it to 20 usec (long) if we detect that we operate in an IBSS or in a BSS that
+  also has non-ERP STAs associated" and "Initially we pick the lower CWmin and increase it to 31".
+  `wlan_slot_time_set` (lines 3994-4009) is the recompute: `slot_time = new_slot_time;` then
+  DIFS, PIFS and EIFS derived again. Lines 6518-6540: on joining a BSS, `cw_min` is 15 or 31 by
+  the AP's `is_erp`, and for a non-ERP AP `operational_speed` is lowered to 11 Mbit/s or
+  5.5 Mbit/s. The `non_erp_present` flag is maintained from the AP's own station count (lines
+  3575-3595, 6543-6564) and carried in the beacon (line 3612).
+  - **The entry's "CONFIRMED unreachable" was WRONG, and this is the correction (2026-12-20).**
+  The decisive block was never read: lines 7809-7845, at the end of the same init, after the
+  network has been walked. `if (phy_type == WlanC_11g_PHY) { if (bss_flag == OPC_FALSE ||
+  wlan_flags->non_erp_present == OPC_TRUE) wlan_slot_time_set (20E-06); ... }`. The two disjuncts
+  are INDEPENDENT. `bss_flag` is false exactly when no BSS identifier was assigned, so an
+  **all-ERP ad-hoc 11g network uses the 20 us slot with no non-ERP station anywhere in it** --
+  an IBSS has no access point to advertise ERP protection -- and the comment at line 1106 names
+  that case first. Nothing about it needs a non-ERP input, so the half the old status called
+  undrivable was drivable all along. Lines 7691-7695 also settle where `non_erp_present` first
+  comes from: the init's own walk over the BSS members sets it when an 11g MAC shares a BSS with a
+  `WlanC_Direct_Sequence` one, before any beacon exists.
+- **Ours:** `sim/modules/wireless/src/mac.cpp` `read_attributes`;
+  `sim/modules/wireless/src/constants.cpp` `phy_params`
+- **What differs:** The reference treats 11g slot time and CWmin as mutable state -- 9 us / 15
+  initially, raised to 20 us / 31 with a DIFS, PIFS and EIFS recompute -- driven by the IBSS test
+  and by the presence of non-ERP stations, and also drops the control rate to 1 Mbit/s and caps
+  `operational_speed` at an 11b rate when a non-ERP peer is present. Ours fixed both at
+  construction. `wireless.md` fact 5 called 9 us and CWmin 15 the 11g constants; it now says they
+  are the initial values and points at new fact 35.
+- **Observable:** An ad-hoc 11g station's first frame waits one DIFS, and the DIFS is
+  SIFS + 2 slots. MEASURED at e29bc9cd + this change, one 11g station offered an MSDU at t = 0:
+  the first bit is at **50 000 000 ps** with the raise and **28 000 000 ps** without it, i.e.
+  10 + 2 * 20 us against 10 + 2 * 9 us. An 11g station with a BSS identifier stays at
+  28 000 000 ps either way, so an all-ERP infrastructure BSS does not move. Pinned by
+  `W17: an 802.11g MAC outside an infrastructure BSS uses the 20 us slot`.
+- **Still open, and what it would take.** The `non_erp_present` half is not shipped: the same
+  raise *inside* a BSS, CWmin 31, `control_data_rate` at the 11b minimum mandatory rate, and
+  `operational_speed` capped at 11 or 5.5 Mbit/s against a non-ERP AP. Driving it needs three
+  things this module does not have, in this order: (1) the PHY type and BSS identifier of each
+  radio in `RadioRegistration`, so a MAC can discover a `Direct Sequence` peer in its own BSS the
+  way the reference's init walk does at lines 7691-7695 -- the MAC has no access to
+  `WirelessShared` at all today; (2) a non-ERP bit in the beacon body, which currently carries
+  only timestamp, interval, DS parameter set and supported rates, and the station-side response
+  at lines 4946-4975; (3) a non-ERP associate count at the access point (lines 3575-3595), which
+  is what makes the bit change during a run. Only (1) is needed for a static mixed BSS.
+
+### W18 — a reception that overlaps our own transmission is spoiled at the MAC there, at the PHY here
+
+- **Module:** wireless
+- **Status:** open, PLAUSIBLE. The reference side is read in full and quoted below; what our
+  medium already reproduces of it is settled, what it does not is named, and the part that cannot
+  be settled from this extraction is said so rather than guessed.
+- **Reference:** `wlan_mac.pr.m`, read with `strings -n 1` on 2026-12-20. `rcvd_bad_packet`
+  (declared line 571, "Flag to indicate that the received packet is bad") is set at three sites,
+  two of which -- 7247 and 7291 -- were noted in an earlier wave and never investigated.
+  - **7247**, the TRANSMIT state's exit executive, on a statistic interrupt: a receiver channel's
+  power rose above `rx_power_threshold` while this station was transmitting, it is not a jammer,
+  and `bad_packet_dropped == OPC_FALSE || receiver_busy == OPC_FALSE` -- so at most one reception
+  is marked per transmission, the guard being armed in `wlan_frame_transmit` at lines 1902-1906.
+  - **7291**, the same exit executive, on a stream interrupt that is not from the MAC interface:
+  a frame arrived from the PHY while this station was transmitting.
+  - **7215**, the TRANSMIT state's enter executive, under `forced_bk_end`: the backoff elapsed at
+  the exact instant a reception began, so the station transmits and marks that reception bad.
+  Each of the three also sets `rcvd_bad_cts` when the frame in the air is this station's own
+  CTS-to-self.
+  - The consumption is line 4360, `if ((wlan_flags->rcvd_bad_packet == OPC_TRUE) || (accept ==
+  OPC_FALSE))`: destroy the frame unprocessed, and within it (a) arm the EIFS and push the NAV to
+  `rcv_idle_time + eifs_time - difs_time` when `accept == OPC_FALSE` OR the flag is set AND
+  `expected_frame_type == WlanC_None` AND the transmitter is no longer busy -- so a station
+  awaiting an ACK or a CTS does NOT arm the EIFS for a reception its own transmission spoiled;
+  (b) count a retry and discard if the response timeout has already fired; (c) set
+  `bad_packet_dropped` when the transmitter is still busy (line 4454); (d) reset the flag. And at
+  lines 4285-4313 an ERP-OFDM reception marked bad sets `disable_signal_extension`, so
+  `rcv_idle_time` is rolled back to `current_time - WLANC_11g_SIGNAL_EXTENSION` instead of being
+  set to `current_time`: a frame that could not be decoded cannot have carried the 6 us extension.
+- **Ours:** `sim/modules/wireless/src/pipeline.cpp` `stages::chanmatch`;
+  `sim/modules/wireless/src/medium.cpp` `RadioReceiver::refresh_noise`;
+  `sim/modules/wireless/src/mac.cpp` `note_bad_frame`
+- **What differs:** This module has no such flag. Our medium folds the node's own transmitter into
+  the interference of a concurrent reception instead -- `chanmatch` demotes a same-node
+  transmission to `MatchStatus::Noise` so its power still reaches the noise accumulator -- and the
+  reception is therefore rejected by the ecc stage, handed up with `Accept` 0, and turned into
+  `note_bad_frame()`. The outcome "the frame is discarded" is reproduced, by a different
+  mechanism. Three parts of the reference's handling are not: the EIFS is armed here whatever
+  `expected_` holds, where the reference suppresses it while a response is awaited; at most one
+  reception per transmission is marked there and every overlapping one is spoiled here; and the
+  11g signal-extension rollback at line 4308 has no counterpart at all, so our `rcv_idle_time`
+  after an undecodable ERP-OFDM frame is 6 us later than the reference's.
+- **Observable:** Derived, not yet measured. The EIFS gating is worth `eifs - difs` of NAV, which
+  at 802.11b is `(50 + 10 + 192 + 112/1e6 s) - 50 = 314 us` -- a station whose DATA frame collided
+  with a reception while it waited for the ACK retransmits 314 us later here than there. The
+  signal-extension rollback is worth 6 us of deference on 11g. Measuring either needs the
+  reference's own radio pipeline stages, and **they are not in this extraction**: there is no
+  `.ps.c` anywhere under `/home/user/opnet_std/std/` and `wireless/` holds only mobility, HARQ and
+  the receiver-group configuration model. Until they are found it is not decidable whether the
+  reference's ecc stage ALSO sets `accept` false for a self-overlapped reception, which is exactly
+  what would make its first disjunct true and collapse the EIFS difference to nothing. That is why
+  this is PLAUSIBLE and not VERIFIED.
 
 ### T1 — an ECN-marked SYN-ACK makes the reference halve cwnd and drop ssthresh to two MSS at setup
 

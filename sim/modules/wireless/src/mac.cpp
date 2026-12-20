@@ -34,16 +34,6 @@ std::string attr_str(ObjId obj, std::string_view name, std::string fallback) {
     return fallback;
 }
 
-PhyType phy_from_string(std::string_view s) {
-    if (s == "Frequency Hopping" || s == "fhss") return PhyType::Fhss;
-    if (s == "Direct Sequence" || s == "dsss" || s == "11b") return PhyType::DsssLong;
-    if (s == "Direct Sequence Short" || s == "dsss-short") return PhyType::DsssShort;
-    if (s == "Infrared" || s == "infra-red") return PhyType::InfraRed;
-    if (s == "OFDM (802.11a)" || s == "11a") return PhyType::Ofdm11a;
-    if (s == "Extended Rate PHY (802.11g)" || s == "11g" || s == "erp-ofdm") return PhyType::ErpOfdm11g;
-    return PhyType::DsssLong;
-}
-
 // MEASURED (finding W6): the duration field carries a RAW TIME, not a quantised one. The
 // reference declares it `double duration;` in both header structures
 // (`include/wlan_support.h:344`, `:365`) and never rounds it to whole microseconds and never
@@ -194,6 +184,37 @@ void WlanMac::read_attributes() {
     data_rate_ = attr_dbl(self_, attr::kDataRate, 1'000'000.0);
     phy_ = phy_params(phy_from_string(attr_str(self_, attr::kPhysicalCharacteristics, "Direct Sequence")),
                       data_rate_);
+    // ADAPTED FROM THE REFERENCE (finding W17), the 11g block at the end of `wlan_mac.pr.m`'s
+    // init, `strings -n 1` lines 7809-7817:
+    //
+    //      if (phy_type == WlanC_11g_PHY)
+    //          {
+    //          /* If we are operating in an ad-hoc WLAN or in a BSS with non-ERP STAs
+    //             then increase our slot time to 20 usec and recompute the frame
+    //             spacing parameters, which depend on slot time and SIFS. */
+    //          if (bss_flag == OPC_FALSE || wlan_flags->non_erp_present == OPC_TRUE)
+    //              {
+    //              wlan_slot_time_set (20E-06);
+    //              }
+    //
+    // `wlan_slot_time_set` (lines 3994-4009) assigns the slot time and then recomputes DIFS,
+    // PIFS and EIFS from it; here all three are derived from `slot_time` on demand, so assigning
+    // it is the whole of that function.
+    //
+    // The two disjuncts are independent, and only the FIRST is driven by something this module
+    // knows. `bss_flag` is false exactly when no BSS identifier was assigned - an independent
+    // (ad-hoc) BSS - and the reference's own comment where the short slot is set (line 1106)
+    // gives both cases: "We will increase it to 20 usec (long) if we detect that we operate in
+    // an IBSS or in a BSS that also has non-ERP STAs associated". So an all-ERP ad-hoc 11g
+    // network uses the LONG slot with no non-ERP station anywhere in it, because an IBSS has no
+    // access point to advertise ERP protection. The `non_erp_present` disjunct, and the CWmin,
+    // control-rate and operational-speed responses that go with it, still need a non-ERP
+    // presence input this module does not have; finding W17 records what that would take.
+    //
+    // 9 us stays in `phy_params`: that is the reference's own initial value (line 1109), set
+    // before the network is known, and this is the reference's own second step.
+    if (phy_.phy == PhyType::ErpOfdm11g && bss_id_ == kBssidNotUsed)
+        phy_.slot_time = kErpLongSlotTime;
     // MEASURED (finding W13): the control-frame rate is the HIGHEST mandatory rate at or below
     // the configured data rate on 11a and 11g, and the lowest only on 11b and the two legacy
     // PHYs (`wlan_mac.pr.m` extracted lines 1141-1181). `min_mandatory_rate_bps` stays what it
