@@ -17,7 +17,10 @@
 
 /* The reference's opnet.h pulls the C library in for its callers: 7 of the files that otherwise
  * compile here use sprintf, and 2 declare a FILE*, without including <stdio.h> themselves. That
- * is evidence about the real header, so these are not a convenience. */
+ * is evidence about the real header, so these are not a convenience. <limits.h> is here for the
+ * same reason and was found the same way: ip/ip_addr_v4.ex.c:494 compares against UINT_MAX and
+ * includes stdlib, ctype, string and math but not limits. */
+#include <limits.h>
 #include <stdarg.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -76,10 +79,15 @@ typedef int             OpT_Sar_Size;
 #define OPC_PACKET_SIZE_FMT     "%g"
 #define OPC_SAR_SIZE_FMT        "%d"
 
-/* Virtual-OS layer: only the two spellings the model sources use appear here. */
+/* Virtual-OS layer: only the spellings the model sources use appear here. */
 typedef void*           VosT_Address;
 typedef void*           VosT_Obtype;
 typedef void*           VosT_Fun;
+#define VOSC_NIL                        ((void*) 0)
+#define VOSC_NA_PI                      3.14159265358979323846
+#define VOSC_NA_DEG_TO_RAD              (VOSC_NA_PI / 180.0)
+#define VOSC_NA_RAD_TO_DEG              (180.0 / VOSC_NA_PI)
+#define VOSC_EARTH_RADIUS_METERS        6378137.0
 
 /* Segmentation-and-reassembly buffer handle: what op_sar_buf_create returns, held by value in
  * state variables (79 occurrences, e.g. ethernet/ethernet_mac_v2.pr.c:231). */
@@ -108,9 +116,31 @@ typedef enum {
  * the op_* calls below and never dereferenced by reference C. */
 typedef struct Packet           Packet;
 typedef struct Ici              Ici;
-typedef struct List             List;
 typedef struct Distribution     Distribution;
 typedef struct Subqueue         Subqueue;
+
+/* ------------------------------------------------------------------------------------------
+ * List is NOT opaque, and it is NOT the kernel's own type: it is the prg library's PrgT_List.
+ *
+ * Both halves of that are measured. It cannot be opaque because reference model structs embed a
+ * List BY VALUE -- include/ip_qos_support.h declares ten such members, include/oms_bgutil.h five,
+ * include/oms_qm.h and include/ams_interfaces_v2.h one each -- and with an incomplete type the
+ * corpus produces 7104 "field has incomplete type" diagnostics across about 380 of the 555
+ * sources, which was the single largest remaining obstacle once the prg headers existed.
+ *
+ * It is the same type as PrgT_List because reference code passes one list to BOTH families
+ * without a cast. ip/ip_acl_support.ex.c:2793-2816 is the whole argument in four lines: it
+ * declares `List* key_lptr`, assigns it from prg_string_hash_table_keys_get, measures it with
+ * op_prg_list_size, sorts it with prg_list_sort and empties it with op_prg_list_remove. A
+ * reference .pr.c does the same the other way round (manet/aodv_rte.pr.c:2993-3050: a `List*`
+ * filled by a model procedure, sized with op_prg_list_size, cleared with prg_list_clear).
+ *
+ * prg_types.h is included for the layout rather than the layout being restated here, and it is
+ * included at the TOP because it depends on nothing: unlike the rest of the prg library it needs
+ * no kernel type, which is also why the rest of it comes in at the bottom of this file instead.
+ * ---------------------------------------------------------------------------------------- */
+#include <prg_types.h>
+typedef PrgT_List               List;
 
 /* Kernel handles the model code holds BY VALUE, as state variables and struct members. Their
  * layouts mirror the C++ ones one-for-one and the shim static_asserts that; see
@@ -139,16 +169,81 @@ typedef struct {
     } _opaque;
 } Evhandle;
 
-/* Log_Handle and Pmohandle are value types in reference code too, but ours own std::strings, so
- * the C side carries an id into a registry the shim keeps. ADAPTED. */
+/* Log_Handle, Pmohandle and Cmohandle are value types in reference code too, but ours own
+ * std::strings, so the C side carries an id into a registry the shim keeps. ADAPTED.
+ *
+ * Cmohandle was missing until the prg library was written. It is a kernel type, not a prg one:
+ * ip/ip_addr_v4.ex.c:211 assigns prg_cmo_define's result to one and the same file's :159-162
+ * assign prg_pmo_define's results to `Pmohandle`, so the two memory families share their handle
+ * types with the kernel across the prg boundary. 57 occurrences in the reference. */
 typedef struct { unsigned int id; } Log_Handle;
-typedef struct { unsigned int id; } Pmohandle;
+
+/* Pmohandle and Cmohandle are POINTER types, which is forced by usage and not chosen. Across the
+ * corpus a Pmohandle is initialised from five different spellings of a null pointer -- 32 sites
+ * use OPC_PMO_INVALID, 15 OPC_NIL, 6 PRGC_NIL, 5 NULL, 2 VOSC_NIL -- and compared back against
+ * OPC_PMO_INVALID with == (servers/server_support.ex.c:1632). All five are interchangeable only
+ * if the type is a pointer and OPC_PMO_INVALID is a null pointer constant, which it therefore is;
+ * it was (-1) here until the corpus was compiled and 12 reference sources failed with "invalid
+ * initializer". */
+typedef void*   Pmohandle;
+typedef void*   Cmohandle;
+
+/* ------------------------------------------------------------------------------------------
+ * Names the first cut of this header missed, each found by compiling the corpus against it and
+ * counting what was still undeclared. The occurrence figure after each is how many of the 555
+ * reference sources could not compile without it.
+ * ---------------------------------------------------------------------------------------- */
+
+/* The simulation kernel's own spelling of a packet id, and its printf conversion. It is the same
+ * type as OpT_Packet_Id: include/ip_notif_log_support.h:88 declares
+ * `ipnl_protwarn_pkformat (SimT_Pk_Id, SimT_Pk_Id, const char*)` and its callers pass
+ * op_pk_id's result straight in. 2091 diagnostics, from that one header. */
+typedef OpT_Packet_Id   SimT_Pk_Id;
+#define SIMC_PK_ID_FMT          OPC_PACKET_ID_FMT
+
+/* OpT_Boolean is Boolean under the OpT_ naming the widened types use; 609 diagnostics. */
+typedef Boolean         OpT_Boolean;
+typedef int             Anvid;                                  /* animation value id */
+typedef int             Vartype;                                /* ODB variable kind */
+typedef int             SimT_Stat_Scope;
+typedef int             OpT_Sim_Selfdesc_Characteristic_Type;
+typedef void            (*SimT_Intrpt_Callback) (void* state_ptr);
+
+/* Opaque kernel objects the model code only holds by pointer. `Topology` is the routing-topology
+ * map pnni/pnni_rte_support.ex.c:39 keeps a `static Topology*` of; VosT_Ll_Desc is the virtual
+ * OS's linked-list descriptor. */
+typedef struct Topology         Topology;
+typedef struct VosT_Ll_Desc     VosT_Ll_Desc;
+
+/* The G/G/1 queue-wait estimator's state. It is a STRUCT and not a handle, which is forced by
+ * usage: utilities/oms/oms_bgutil.ex.c:1193 reads `qwait_handle.est_start_time` through a value
+ * member and :9423 writes `qwait_handle_ptr->residual_work_in_q`. Nine members are named by the
+ * reference's own accesses and those nine are all of them; their types follow from what each is
+ * compared with or multiplied by. The three procedures that use it are abort stubs in the shim,
+ * so this layout is for compiling, not for computing. 382 diagnostics. */
+typedef double  (*OpT_Qwait_Work_Proc) (void* state_ptr, double rate, double arg);
+typedef struct Qwhandle {
+    double                  est_start_time;
+    double                  prev_est_end_time;
+    double                  residual_work_in_q;
+    int                     status;
+    int                     long_interval_ia_num;
+    int                     long_interval_single_job_num;
+    OpT_Qwait_Work_Proc     est_job_work_proc;
+    OpT_Qwait_Work_Proc     est_job_inter_arrvl_proc;
+    OpT_Qwait_Work_Proc     long_interval_work_proc;
+} Qwhandle;
+#define SIMC_DIST_QWAIT_HANDLE_NEW      0
+#define SIMC_DIST_QWAIT_HANDLE_IN_USE   1
 
 /* Callback shapes used by the field setters that take copy/destroy procedures. */
 typedef void*   (*OpT_Field_Copy_Proc)    (void* field_ptr, unsigned size);
 typedef void    (*OpT_Field_Destroy_Proc) (void* field_ptr);
 typedef void    (*OpT_Field_Print_Proc)   (void* field_ptr);
-typedef void    (*OpT_Sched_Call_Proc)    (void* state_ptr);
+/* Two parameters, not one: every reference procedure passed to op_intrpt_schedule_call is a
+ * `void (*) (void*, int)` -- the state pointer and the interrupt code
+ * (utilities/oms/oms_qm.ex.c:744, oms_log_support.ex.c:100, oms_failrec_support.ex.c:284). */
+typedef void    (*OpT_Sched_Call_Proc)    (void* state_ptr, int code);
 typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
 
 /* ------------------------------------------------------------------------------------------
@@ -369,7 +464,8 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
 /* Application-track handles. */
 #define OPC_APPTRACK_APP_INSTANCE_INVALID   (-1)
 #define OPC_APPTRACK_APP_TYPE_INVALID       (-1)
-#define OPC_PMO_INVALID                     (-1)
+#define OPC_PMO_INVALID                     OPC_NIL
+#define OPC_CMO_INVALID                     OPC_NIL
 #define OPC_PRO_HANDLE_INVALID              (-1)
 
 /* ------------------------------------------------------------------------------------------
@@ -588,6 +684,12 @@ extern Compcode     op_pk_total_size_set (Packet* pkptr, OpT_Packet_Size size_bi
 extern OpT_Packet_Size op_pk_bulk_size_get (const Packet* pkptr);
 extern Compcode     op_pk_bulk_size_set (Packet* pkptr, OpT_Packet_Size size_bits);
 extern Compcode     op_pk_format (const Packet* pkptr, char* format_name);
+/* The print procedure a structured field registers. Both sites cast to it rather than declaring
+ * the procedure with this type (ip/ip_icmp_pk_support.ex.c:514,
+ * applications/gna_support.ex.c:287), and ip_icmp_pk_support.ex.c:79 declares the procedure it
+ * casts as `void (const void*, PrgT_List*)` -- it appends one list element per line of output,
+ * which ip_icmp_pk_support.ex.c:204-209 then walks and prints. */
+typedef void (*Pk_Fd_Struct_Print_Proc) (const void* field_ptr, PrgT_List* dest_lptr);
 extern Compcode     op_pk_format_print_proc_set (const char* format_name, const char* field_name,
                                                  void* print_proc);
 extern void         op_pk_print (const Packet* pkptr);
@@ -627,7 +729,7 @@ extern Compcode     op_pk_nfd_access_read_only_ptr (const Packet* pkptr, const c
 extern Boolean      op_pk_nfd_is_set (const Packet* pkptr, const char* field_name);
 extern Boolean      op_pk_nfd_exists (const Packet* pkptr, const char* field_name);
 extern Compcode     op_pk_nfd_strip (Packet* pkptr, const char* field_name);
-extern Compcode     op_pk_nfd_size (const Packet* pkptr, const char* field_name, int* size_ptr);
+extern int          op_pk_nfd_size (const Packet* pkptr, const char* field_name);
 extern Compcode     op_pk_nfd_size_set (Packet* pkptr, const char* field_name, int size_bits);
 extern int          op_pk_nfd_name_to_index (const Packet* pkptr, const char* field_name);
 extern int          op_pk_nfd_type (const Packet* pkptr, const char* field_name);
@@ -654,7 +756,7 @@ extern Compcode     op_pk_fd_access_ptr (const Packet* pkptr, int index, void** 
 extern Compcode     op_pk_fd_access_read_only_ptr (const Packet* pkptr, int index, void** value_ptr);
 extern Boolean      op_pk_fd_is_set (const Packet* pkptr, int index);
 extern int          op_pk_fd_max_index (const Packet* pkptr);
-extern Compcode     op_pk_fd_size (const Packet* pkptr, int index, int* size_ptr);
+extern int          op_pk_fd_size (const Packet* pkptr, int index);
 extern Compcode     op_pk_fd_strip (Packet* pkptr, int index);
 extern Compcode     op_pk_bcast_unique (Packet* pkptr);
 /* Encapsulation. */
@@ -750,7 +852,11 @@ extern void*        op_prg_list_remove (List* list_ptr, int position);
 extern void         op_prg_list_free (List* list_ptr);
 extern Compcode     op_prg_list_insert_sorted (List* list_ptr, void* element, OpT_Compare_Proc cmp);
 extern Compcode     op_prg_list_sort (List* list_ptr, OpT_Compare_Proc cmp);
-extern int          op_prg_list_elem_find (const List* list_ptr, const void* element);
+/* Five arguments, like its prg spelling, and the same procedure: a comparison, a key, and two
+ * out positions bracketing the run of matches. It was declared here as a two-argument identity
+ * search, which no reference site uses -- all 54 pass five. */
+extern void*        op_prg_list_elem_find (const List* list_ptr, OpT_Compare_Proc compare_proc,
+                                           const void* key, int* low_pos_ptr, int* high_pos_ptr);
 extern Compcode     op_prg_list_elems_copy (const List* from, List* to);
 extern Compcode     op_prg_list_map (List* list_ptr, void* proc, void* arg);
 extern void*        op_prg_mem_alloc (size_t size);
@@ -768,7 +874,9 @@ extern Log_Handle   op_prg_log_handle_create (Log_Category category, const char*
 extern void         op_prg_log_entry_write (Log_Handle handle, const char* format, ...);
 extern void         op_prg_log_entry_write_t (Log_Handle handle, double time, const char* text);
 extern void         op_prg_log_entry_write_options (Log_Handle handle, int options, const char* text, ...);
-extern void         op_prg_log_handle_severity_set (Log_Handle handle, int severity);
+/* By address, unlike the rest of the family: utilities/oms/oms_log_support.ex.c:325 passes
+ * `&(oms_loghandle->loghandle)` while op_prg_log_entry_write takes the handle by value. */
+extern void         op_prg_log_handle_severity_set (Log_Handle* handle_ptr, int severity);
 extern void         op_prg_log_handle_destroy (Log_Handle handle);
 /* A NIL-terminated list of lines: 2427 of the 2455 op_prg_odb_print_major calls end in OPC_NIL,
  * and the arity runs from 1 to 8. */
@@ -778,13 +886,21 @@ extern Boolean      op_prg_odb_ltrace_active (const char* label);
 extern Boolean      op_prg_odb_trace_active (void);
 extern Boolean      op_prg_odb_pktrace_active (const Packet* pkptr);
 extern void         op_prg_odb_bkpt (const char* label);
-extern Compcode     op_prg_odb_command_register (const char* name, const char* help, void* proc);
+/* Eight arguments, not three: both reference call sites pass eight. */
+extern Compcode     op_prg_odb_command_register (const char* name, const char* help, void* proc,
+                                                 void* a4, void* a5, void* a6, void* a7, void* a8);
 extern Pmohandle    op_prg_pmo_define (const char* name, unsigned size, int capacity);
 extern void*        op_prg_pmo_alloc (Pmohandle handle);
-extern void         op_prg_pmo_dealloc (Pmohandle handle, void* ptr);
-extern Pmohandle    op_prg_cmo_define (const char* name, unsigned size, int capacity);
-extern void*        op_prg_cmo_alloc (Pmohandle handle);
-extern void         op_prg_cmo_dealloc (Pmohandle handle, void* ptr);
+extern void         op_prg_pmo_dealloc (void* ptr);
+/* The chunked-memory family's arities were wrong here until the whole corpus was counted, and
+ * they are not the pooled family's. Measured over the 555 sources: op_prg_cmo_define takes ONE
+ * argument (4 sites), op_prg_cmo_alloc TWO -- handle and size, because unlike the pooled kind the
+ * element size is given at the allocation (80 sites) -- and op_prg_cmo_dealloc ONE, the pointer
+ * (26 sites). op_prg_pmo_dealloc has no call site in the reference at all; it is given the
+ * pointer-only shape its prg counterpart is observed to have. */
+extern Cmohandle    op_prg_cmo_define (const char* name);
+extern void*        op_prg_cmo_alloc (Cmohandle handle, size_t size);
+extern void         op_prg_cmo_dealloc (void* ptr);
 extern List*        op_prg_gdf_read (const char* file_name);
 extern Compcode     op_prg_insert_sorted (List* list_ptr, void* element, OpT_Compare_Proc cmp);
 extern void         op_prg_mt_global_lock (void);
@@ -793,10 +909,13 @@ extern void*        op_prg_mt_mutex_create (void);
 extern void         op_prg_mt_mutex_lock (void* mutex);
 extern void         op_prg_mt_mutex_unlock (void* mutex);
 extern void*        op_prg_random_gen_create (OpT_Int32 seed);
-extern OpT_Int32    op_prg_random_integer_gen (void* gen, OpT_Int32 limit);
+/* One argument: the single reference call site passes the generator alone. */
+extern OpT_Int32    op_prg_random_integer_gen (void* gen);
 extern double       op_prg_random_double_gen (void* gen);
 extern char*        op_prg_string_copy (const char* string);
-extern Boolean      op_prg_tfile_name_list_get (int type, const char* pattern, List* list_ptr);
+/* One argument and a list result; declared with three and a Boolean until the corpus was
+ * compiled (utilities/oms/oms_dist_support.ex.c:521). */
+extern List*        op_prg_tfile_name_list_get (int tfile_type);
 
 /* ---- op_ima_* ---- */
 extern Compcode     op_ima_obj_attr_get (Objid objid, const char* attr_name, void* value_ptr);
@@ -814,18 +933,22 @@ extern Boolean      op_ima_obj_attr_exists (Objid objid, const char* attr_name);
 extern Compcode     op_ima_sim_attr_get (int value_type, const char* attr_name, void* value_ptr);
 extern Compcode     op_ima_sim_attr_get_dbl (const char* attr_name, double* value_ptr);
 extern Compcode     op_ima_sim_attr_get_int32 (const char* attr_name, OpT_Int32* value_ptr);
-extern Compcode     op_ima_sim_attr_get_str (const char* attr_name, char* value);
+extern Compcode     op_ima_sim_attr_get_str (const char* attr_name, size_t size, char* value);
 extern Boolean      op_ima_sim_attr_exists (const char* attr_name);
 extern Compcode     op_ima_obj_hname_get (Objid objid, char* name, int size);
 extern Compcode     op_ima_obj_attr_get_color (Objid objid, int* color_ptr);
-extern Compcode     op_ima_obj_pos_get (Objid objid, double* x_ptr, double* y_ptr, double* z_ptr);
+extern Compcode     op_ima_obj_pos_get (Objid objid, double* lat_ptr, double* long_ptr,
+                                        double* alt_ptr, double* x_ptr, double* y_ptr, double* z_ptr);
 extern Compcode     op_ima_obj_pos_notification_register (Objid objid, int options, void* proc, void* state);
 extern Compcode     op_ima_obj_command (Objid objid, const char* command, void* arg);
-extern Compcode     op_ima_obj_event_notify (Objid objid, int event_type, void* proc, void* state);
-extern Compcode     op_ima_obj_state_get (Objid objid, int* state_ptr);
+extern Compcode     op_ima_obj_event_notify (Objid objid, int event_type, double begin_time,
+                                             double end_time, double size, double load);
+extern int          op_ima_obj_state_get (Objid objid);
 extern Compcode     op_ima_obj_state_set (Objid objid, int state);
-extern Compcode     op_ima_obj_svar_get (Objid objid, const char* name, void** value_ptr);
-extern Compcode     op_ima_obj_selfdesc_characteristic_get (Objid objid, int characteristic, void* value_ptr);
+extern void*        op_ima_obj_svar_get (Objid objid, const char* name);
+extern Compcode     op_ima_obj_selfdesc_characteristic_get (Objid objid, int characteristic,
+                                                            size_t size, char* value,
+                                                            OpT_Sim_Selfdesc_Characteristic_Type* type_ptr);
 
 /* ---- op_id_* / op_topo_* ---- */
 extern Objid        op_id_self (void);
@@ -838,8 +961,8 @@ extern Objid        op_topo_child (Objid parent_objid, int objtype, int index);
 extern int          op_topo_child_count (Objid parent_objid, int objtype);
 extern Objid        op_topo_assoc (Objid objid, int assoc, int objtype, int index);
 extern int          op_topo_assoc_count (Objid objid, int assoc, int objtype);
-extern Objid        op_topo_connect (Objid objid, Objid module_objid);
-extern int          op_topo_connect_count (Objid objid);
+extern Objid        op_topo_connect (Objid objid, Objid module_objid, int objtype, int index);
+extern int          op_topo_connect_count (Objid objid, Objid module_objid, int objtype);
 extern Objid        op_topo_object (int objtype, int index);
 extern int          op_topo_object_count (int objtype);
 
@@ -854,14 +977,14 @@ extern Prohandle    op_pro_parent (Prohandle prohandle);
 extern Prohandle    op_pro_root (Prohandle prohandle);
 extern Boolean      op_pro_valid (Prohandle prohandle);
 extern Boolean      op_pro_equal (Prohandle a, Prohandle b);
-extern Prohandle    op_pro_invoker (int* mode_ptr);
+extern Prohandle    op_pro_invoker (Prohandle prohandle, int* mode_ptr);
 extern void*        op_pro_argmem_access (void);
 extern void*        op_pro_parmem_access (void);
 extern Compcode     op_pro_modmem_install (void* mem);
 extern void*        op_pro_modmem_access (void);
 extern Objid        op_pro_mod_objid (Prohandle prohandle);
 extern Compcode     op_pro_tag_set (Prohandle prohandle, const char* tag);
-extern Compcode     op_pro_svar_get (Prohandle prohandle, const char* name, void** value_ptr);
+extern void*        op_pro_svar_get (Prohandle prohandle, const char* name);
 
 /* ---- op_dist_* ---- */
 extern Distribution* op_dist_load (const char* name, double arg0, double arg1);
@@ -869,9 +992,21 @@ extern double       op_dist_outcome (Distribution* dist_ptr);
 extern double       op_dist_uniform (double limit);
 extern double       op_dist_exponential (double mean);
 extern void         op_dist_unload (Distribution* dist_ptr);
-extern double       op_dist_qwait_est (double arrival_rate, double service_rate);
-extern double       op_dist_qwait_estimate (double arrival_rate, double service_rate);
-extern void*        op_dist_qwait_gg1_handle_create (void);
+/* The queue-wait estimator. Its three arities were 2, 2 and 0 here and are 5, 7 and 7 in the
+ * corpus; the handle it fills is the Qwhandle struct declared above, taken by address. */
+extern double       op_dist_qwait_est (double until_time, double arrival_rate, void* work_proc_state,
+                                       double service_time, Qwhandle* qwhandle_ptr);
+extern double       op_dist_qwait_estimate (double until_time, double arrival_rate,
+                                            void* work_proc_state, double service_time,
+                                            Boolean removal, double processed_work,
+                                            Qwhandle* qwhandle_ptr);
+extern Compcode     op_dist_qwait_gg1_handle_create (double start_time,
+                                                     OpT_Qwait_Work_Proc single_job_work_proc,
+                                                     OpT_Qwait_Work_Proc interarrival_proc,
+                                                     OpT_Qwait_Work_Proc long_interval_work_proc,
+                                                     int long_interval_ia_num,
+                                                     int long_interval_single_job_num,
+                                                     Qwhandle* qwhandle_ptr);
 
 /* ---- op_subq_* / op_q_* ---- */
 extern int          op_subq_pk_insert (int subq_index, Packet* pkptr, int position);
@@ -894,25 +1029,36 @@ extern double       op_q_wait_time (const Packet* pkptr);
  * Signatures are the observed arities; argument types are the best reading of the call sites. */
 extern Sbhandle     op_sar_buf_create (int buf_type, int options);
 extern void         op_sar_buf_destroy (Sbhandle buf);
-extern Compcode     op_sar_buf_options_set (Sbhandle buf, int options);
+extern Compcode     op_sar_buf_options_set (Sbhandle buf, int options, double flush_interval);
 extern OpT_Sar_Size op_sar_buf_size (Sbhandle buf);
 extern Boolean      op_sar_pk_is_segment (const Packet* pkptr);
 extern Compcode     op_sar_segbuf_pk_insert (Sbhandle buf, Packet* pkptr, int size);
 extern Packet*      op_sar_srcbuf_seg_remove (Sbhandle buf, int size);
 extern Packet*      op_sar_srcbuf_seg_access (Sbhandle buf, int size);
-extern Compcode     op_sar_srcbuf_bits_flush (Sbhandle buf, int bits);
+extern Compcode     op_sar_srcbuf_bits_flush (Sbhandle buf, double from_bit, double to_bit);
 extern Compcode     op_sar_rsmbuf_seg_insert (Sbhandle buf, Packet* pkptr);
 extern Packet*      op_sar_rsmbuf_pk_remove (Sbhandle buf);
 extern int          op_sar_rsmbuf_pk_count (Sbhandle buf);
-extern Compcode     op_sar_rsmbuf_pk_flush (Sbhandle buf);
+extern Compcode     op_sar_rsmbuf_pk_flush (Sbhandle buf, double age);
 extern int          op_anim_macro_create (const char* name);
+extern Anvid        op_anim_lprobe_anvid (const char* label);
 extern void         op_anim_macro_close (int macro_id);
 extern void*        op_apptrack_create (const char* dir, const char* base_name);
 extern void         op_apptrack_destroy (void* handle);
-extern Objid        op_radio_txch_rxgroup_get (Objid txch_objid, int index);
-extern Compcode     op_radio_txch_rxgroup_set (Objid txch_objid, List* rxgroup);
-extern void         op_rte_topo_print (void);
-extern Compcode     op_tbl_modulation_get (const char* name, void* table);
+extern Compcode     op_radio_txch_rxgroup_get (Objid txch_objid, int* count_ptr, Objid** objid_arr_ptr);
+extern Compcode     op_radio_txch_rxgroup_set (Objid txch_objid, int count, Objid* objid_arr);
+extern void         op_rte_topo_print (Topology* topology_ptr);
+/* pnni/pnni_rte_support.ex.c:39,84 assigns the result to a `static Topology*` initialised to
+ * OPC_NIL, and passes a protocol name and a state mask. */
+extern Topology*    op_rte_topo_from_objids_mask (const char* protocol_name, const char* mask);
+extern void         op_sar_buf_print (Sbhandle buf);
+/* The virtual OS's object allocator. Every one of the 61 reference sources that calls it is a
+ * .pr.c -- it is how a generated process model allocates its state block -- so this declaration
+ * is here for the .pr.c form's sake and the shim aborts on all three. */
+extern VosT_Obtype  Vos_Define_Object_Prstate (const char* name, unsigned size);
+extern void*        Vos_Alloc_Object (VosT_Obtype obtype);
+extern void         Vos_Poolmem_Dealloc (void* ptr);
+extern void*        op_tbl_modulation_get (const char* name);
 extern double       op_tbl_pat_gain (void* pattern, double phi, double theta);
 extern double       op_td_get_dbl (const Packet* pkptr, int index);
 extern int          op_td_get_int (const Packet* pkptr, int index);
@@ -922,5 +1068,22 @@ extern void         op_td_set_int (Packet* pkptr, int index, int value);
 #if defined(__cplusplus)
 }   /* extern "C" */
 #endif
+
+/* ------------------------------------------------------------------------------------------
+ * The kernel header pulls the prg (program support) library in for its callers, exactly as it
+ * pulls <stdio.h> in at the top. This was NOT assumed; it is what the corpus says. Two reference
+ * headers settle it on their own: include/oms_dt.h includes `<opnet.h>` and nothing else, and
+ * declares a `PrgT_List` member at line 55; include/oms_dim_stat_support.h includes "opnet.h" and
+ * nothing else, and declares a `PrgT_String_Hash_Table*` at line 49. Neither can see a prg header
+ * by any other route, so opnet.h is the route.
+ *
+ * It has to be LAST. Three prg headers need the kernel's own types -- prg_mem_funcs.h takes
+ * Pmohandle and Cmohandle, prg_string_funcs.h takes OpT_Int64 -- and they include <opnet.h> to
+ * get them. Placed here, both include orders work: a file that reaches opnet.h first has the
+ * types declared before prg.h is read, and a file that reaches a prg header first re-enters
+ * opnet.h, runs it to this line, finds prg.h's guard already set, and returns with the types in
+ * hand.
+ * ---------------------------------------------------------------------------------------- */
+#include <prg.h>
 
 #endif /* NETLAB_OPNET_H_INCL_ */

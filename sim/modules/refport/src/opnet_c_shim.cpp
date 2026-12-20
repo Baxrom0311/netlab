@@ -30,9 +30,11 @@
 #include <vector>
 
 #include "netlab/process/kp.hpp"
+#include "netlab/refport/unimplemented.hpp"
 
 extern "C" {
 #include "opnet.h"
+#include "prg.h"
 }
 
 namespace kp = netlab::process::kp;
@@ -58,14 +60,8 @@ static_assert(OPC_DBL_INVALID == np::kDisabledDouble);
 
 namespace {
 
-[[noreturn]] void unimplemented(const char* name) {
-    std::fprintf(stderr,
-                 "netlab: reference code called %s, which this product has no analogue for.\n"
-                 "        The declaration exists in opnet.h so that reference sources compile;\n"
-                 "        there is no implementation behind it. Aborting rather than pretending.\n",
-                 name);
-    std::abort();
-}
+// One definition, shared with the prg shim; see netlab/refport/unimplemented.hpp.
+using netlab::refport::unimplemented;
 
 // Handle conversions. The C side sees opaque structs; the C++ objects live on the heap and the
 // pointer is the handle.
@@ -74,8 +70,6 @@ const npk::Packet* pk(const ::Packet* p) { return reinterpret_cast<const npk::Pa
 ::Packet* cpk(npk::Packet* p) { return reinterpret_cast<::Packet*>(p); }
 npk::Ici* ici(::Ici* p) { return reinterpret_cast<npk::Ici*>(p); }
 const npk::Ici* ici(const ::Ici* p) { return reinterpret_cast<const npk::Ici*>(p); }
-kp::List* lst(::List* p) { return reinterpret_cast<kp::List*>(p); }
-const kp::List* lst(const ::List* p) { return reinterpret_cast<const kp::List*>(p); }
 
 // Field by field rather than by memcpy: the layouts are asserted above, but naming the members
 // is what makes a later change to either side a compile error instead of silent garbage.
@@ -168,54 +162,35 @@ char* op_prg_string_copy(const char* string) {
 }
 
 // ---- op_prg_list_* ----------------------------------------------------------------------------
-::List* op_prg_list_create(void) { return reinterpret_cast<::List*>(kp::op_prg_list_create().release()); }
-void op_prg_list_init(::List* l) { if (l) kp::op_prg_list_init(*lst(l)); }
-int op_prg_list_size(const ::List* l) { return l ? kp::op_prg_list_size(*lst(l)) : 0; }
+// These forward to the prg list in src/prg_c_shim.cpp rather than to netlab::process::kp, because
+// opnet.h's List IS PrgT_List -- see the note on that typedef for the reference code that proves
+// it. kp::List stays as it is and stays reachable from C++; it is simply not what a C `List*`
+// points at, and casting one to the other (which this file used to do) would now be wrong.
+::List* op_prg_list_create(void) { return prg_list_create(); }
+void op_prg_list_init(::List* l) { prg_list_init(l); }
+int op_prg_list_size(const ::List* l) { return prg_list_size(l); }
 ::Compcode op_prg_list_insert(::List* l, void* element, int position) {
-    if (!l) return OPC_COMPCODE_FAILURE;
-    return ok_fail(kp::op_prg_list_insert(*lst(l), element, position).has_value());
+    return ok_fail(prg_list_insert(l, element, position) == PrgC_Compcode_Success);
 }
-void* op_prg_list_access(const ::List* l, int position) {
-    if (!l) return nullptr;
-    auto r = kp::op_prg_list_access(*lst(l), position);
-    return r ? *r : nullptr;
-}
-void* op_prg_list_remove(::List* l, int position) {
-    if (!l) return nullptr;
-    auto r = kp::op_prg_list_remove(*lst(l), position);
-    return r ? *r : nullptr;
-}
-void op_prg_list_free(::List* l) { if (l) kp::op_prg_list_free(*lst(l)); }
+void* op_prg_list_access(const ::List* l, int position) { return prg_list_access(l, position); }
+void* op_prg_list_remove(::List* l, int position) { return prg_list_remove(l, position); }
+void op_prg_list_free(::List* l) { prg_list_free(l); }
 ::Compcode op_prg_list_insert_sorted(::List* l, void* element, OpT_Compare_Proc cmp) {
-    if (!l || !cmp) return OPC_COMPCODE_FAILURE;
-    return ok_fail(kp::op_prg_list_insert_sorted(*lst(l), element, cmp).has_value());
+    return ok_fail(prg_list_insert_sorted(l, element, cmp) == PrgC_Compcode_Success);
 }
 ::Compcode op_prg_list_sort(::List* l, OpT_Compare_Proc cmp) {
-    if (!l || !cmp) return OPC_COMPCODE_FAILURE;
-    return ok_fail(kp::op_prg_list_sort(*lst(l), cmp).has_value());
+    return ok_fail(prg_list_sort(l, cmp) == PrgC_Compcode_Success);
 }
-int op_prg_list_elem_find(const ::List* l, const void* element) {
-    if (!l) return OPC_INT_INVALID;
-    auto r = kp::op_prg_list_elem_find(*lst(l), element);
-    return r ? *r : OPC_INT_INVALID;
+void* op_prg_list_elem_find(const ::List* l, OpT_Compare_Proc cmp, const void* key, int* low_pos,
+                            int* high_pos) {
+    return prg_list_elem_find(l, cmp, key, low_pos, high_pos);
 }
 ::Compcode op_prg_list_elems_copy(const ::List* from, ::List* to) {
-    if (!from || !to) return OPC_COMPCODE_FAILURE;
-    return ok_fail(kp::op_prg_list_elems_copy(*lst(from), *lst(to)).has_value());
+    return ok_fail(prg_list_elems_copy(from, to) == PrgC_Compcode_Success);
 }
 
 ::List* op_prg_str_decomp(const char* string, const char* delimiters) {
-    // The reference hands back a list of freshly allocated strings; the caller frees them with
-    // op_prg_mem_free, so they are allocated the same way here.
-    auto parts = kp::op_prg_str_decomp(sv(string), delimiters ? delimiters : " \t\r\n");
-    auto out = kp::op_prg_list_create();
-    for (const auto& s : parts) {
-        char* copy = static_cast<char*>(kp::op_prg_mem_alloc(s.size() + 1));
-        if (!copy) break;
-        std::memcpy(copy, s.c_str(), s.size() + 1);
-        (void) kp::op_prg_list_insert(*out, copy, OPC_LISTPOS_TAIL);
-    }
-    return reinterpret_cast<::List*>(out.release());
+    return prg_str_decomp(string, delimiters);
 }
 
 // ---- op_prg_odb_* / logging ---------------------------------------------------------------------
@@ -339,10 +314,19 @@ int op_topo_assoc_count(::Objid objid, int assoc, int objtype) {
     return kp::op_topo_assoc_count(objid, static_cast<np::TopoAssoc>(assoc), static_cast<np::ObjType>(objtype))
         .value_or(0);
 }
-::Objid op_topo_connect(::Objid objid, ::Objid module_objid) {
+// The objtype and index arguments were missing from the declaration of both of these; the KP
+// layer takes neither, so they are accepted and ignored, which is what the reference's own
+// behaviour reduces to when every call site passes OPC_OBJTYPE_STRM.
+::Objid op_topo_connect(::Objid objid, ::Objid module_objid, int objtype, int index) {
+    (void) objtype;
+    (void) index;
     return kp::op_topo_connect(objid, module_objid).value_or(OPC_OBJID_INVALID);
 }
-int op_topo_connect_count(::Objid objid) { return kp::op_topo_connect_count(objid).value_or(0); }
+int op_topo_connect_count(::Objid objid, ::Objid module_objid, int objtype) {
+    (void) module_objid;
+    (void) objtype;
+    return kp::op_topo_connect_count(objid).value_or(0);
+}
 ::Objid op_topo_object(int objtype, int index) {
     return kp::op_topo_object(static_cast<np::ObjType>(objtype), index).value_or(OPC_OBJID_INVALID);
 }
@@ -397,10 +381,11 @@ int op_topo_object_count(int objtype) {
 ::Compcode op_ima_sim_attr_get_int32(const char* attr_name, OpT_Int32* value_ptr) {
     return store(kp::op_ima_sim_attr_get_int32(sv(attr_name)), value_ptr);
 }
-::Compcode op_ima_sim_attr_get_str(const char* attr_name, char* value) {
+::Compcode op_ima_sim_attr_get_str(const char* attr_name, size_t size, char* value) {
     auto r = kp::op_ima_sim_attr_get_str(sv(attr_name));
-    if (!r || !value) return OPC_COMPCODE_FAILURE;
-    std::memcpy(value, r->c_str(), r->size() + 1);  // reference convention: caller's buffer is big enough
+    if (!r || !value || size == 0) return OPC_COMPCODE_FAILURE;
+    if (r->size() + 1 > size) return OPC_COMPCODE_FAILURE;
+    std::memcpy(value, r->c_str(), r->size() + 1);
     return OPC_COMPCODE_SUCCESS;
 }
 ::Boolean op_ima_sim_attr_exists(const char* attr_name) {
@@ -446,7 +431,9 @@ void* op_intrpt_state_ptr_get(void) { return kp::op_intrpt_state_ptr_get().value
     return r ? out_ev(*r) : out_ev(np::Evhandle{});
 }
 ::Evhandle op_intrpt_schedule_call(double time, int code, OpT_Sched_Call_Proc proc, void* state_ptr) {
-    auto r = kp::op_intrpt_schedule_call(time, code, [proc](void* a) { if (proc) proc(a); }, state_ptr);
+    auto r = kp::op_intrpt_schedule_call(time, code,
+                                         [proc, code](void* a) { if (proc) proc(a, code); },
+                                         state_ptr);
     return r ? out_ev(*r) : out_ev(np::Evhandle{});
 }
 ::Compcode op_intrpt_force_remote(int code, ::Objid module_objid) {
@@ -686,12 +673,11 @@ void op_pk_print(const ::Packet* pkptr) { if (pkptr) (void) kp::op_pk_print(*pk(
 ::Compcode op_pk_nfd_strip(::Packet* p, const char* f) {
     return p ? ok_fail(kp::op_pk_nfd_strip(*pk(p), sv(f)).has_value()) : OPC_COMPCODE_FAILURE;
 }
-::Compcode op_pk_nfd_size(const ::Packet* p, const char* f, int* out) {
-    if (!p) return OPC_COMPCODE_FAILURE;
+// Returns the size, not a completion code: all 12 reference call sites use the value.
+int op_pk_nfd_size(const ::Packet* p, const char* f) {
+    if (!p) return OPC_FIELD_SIZE_INVALID;
     auto r = kp::op_pk_nfd_size(*pk(p), sv(f));
-    if (!r) return OPC_COMPCODE_FAILURE;
-    if (out) *out = static_cast<int>(*r);
-    return OPC_COMPCODE_SUCCESS;
+    return r ? static_cast<int>(*r) : OPC_FIELD_SIZE_INVALID;
 }
 int op_pk_nfd_name_to_index(const ::Packet* p, const char* f) {
     if (!p) return OPC_FIELD_INDEX_INVALID;
@@ -788,12 +774,10 @@ int op_pk_fd_max_index(const ::Packet* p) {
     auto r = kp::op_pk_fd_max_index(*pk(p));
     return r ? static_cast<int>(*r) : OPC_FIELD_INDEX_INVALID;
 }
-::Compcode op_pk_fd_size(const ::Packet* p, int i, int* out) {
-    if (!p || i < 0) return OPC_COMPCODE_FAILURE;
+int op_pk_fd_size(const ::Packet* p, int i) {
+    if (!p || i < 0) return OPC_FIELD_SIZE_INVALID;
     auto r = kp::op_pk_fd_size(*pk(p), static_cast<size_t>(i));
-    if (!r) return OPC_COMPCODE_FAILURE;
-    if (out) *out = static_cast<int>(*r);
-    return OPC_COMPCODE_SUCCESS;
+    return r ? static_cast<int>(*r) : OPC_FIELD_SIZE_INVALID;
 }
 ::Compcode op_pk_fd_strip(::Packet* p, int i) {
     return (p && i >= 0) ? ok_fail(kp::op_pk_fd_strip(*pk(p), static_cast<size_t>(i)).has_value())
@@ -973,10 +957,11 @@ OpT_Pro_Id op_pro_id(::Prohandle h) { return kp::op_pro_id(in_ph(h)).value_or(np
 }
 ::Boolean op_pro_valid(::Prohandle h) { return kp::op_pro_valid(in_ph(h)); }
 ::Boolean op_pro_equal(::Prohandle a, ::Prohandle b) { return kp::op_pro_equal(in_ph(a), in_ph(b)); }
-::Prohandle op_pro_invoker(int* mode_ptr) {
+// Takes the process whose invoker is wanted, which the declaration was missing; the KP layer
+// already took one and the shim was substituting op_pro_self for it.
+::Prohandle op_pro_invoker(::Prohandle prohandle, int* mode_ptr) {
     np::InvokeMode mode = np::InvokeMode::Indirect;
-    auto self = kp::op_pro_self();
-    auto r = self ? kp::op_pro_invoker(*self, &mode) : np::KpResult<np::ProHandle>(np::kp_fail(np::KpError::NoContext));
+    auto r = kp::op_pro_invoker(in_ph(prohandle), &mode);
     if (mode_ptr) *mode_ptr = static_cast<int>(mode);
     return r ? out_ph(*r) : out_ph(np::ProHandle{});
 }
@@ -1362,15 +1347,12 @@ NETLAB_NO_ANALOGUE(::Compcode, op_sim_info_get, (int, int, void*))
 NETLAB_NO_ANALOGUE(::Compcode, op_prg_list_map, (::List*, void*, void*))
 NETLAB_NO_ANALOGUE(void, op_prg_log_entry_write_t, (::Log_Handle, double, const char*))
 NETLAB_NO_ANALOGUE(void, op_prg_log_entry_write_options, (::Log_Handle, int, const char*, ...))
-NETLAB_NO_ANALOGUE(void, op_prg_log_handle_severity_set, (::Log_Handle, int))
+NETLAB_NO_ANALOGUE(void, op_prg_log_handle_severity_set, (::Log_Handle*, int))
 NETLAB_NO_ANALOGUE(void, op_prg_log_handle_destroy, (::Log_Handle))
-NETLAB_NO_ANALOGUE(::Compcode, op_prg_odb_command_register, (const char*, const char*, void*))
-NETLAB_NO_ANALOGUE(::Pmohandle, op_prg_pmo_define, (const char*, unsigned, int))
-NETLAB_NO_ANALOGUE(void*, op_prg_pmo_alloc, (::Pmohandle))
-NETLAB_NO_ANALOGUE(void, op_prg_pmo_dealloc, (::Pmohandle, void*))
-NETLAB_NO_ANALOGUE(::Pmohandle, op_prg_cmo_define, (const char*, unsigned, int))
-NETLAB_NO_ANALOGUE(void*, op_prg_cmo_alloc, (::Pmohandle))
-NETLAB_NO_ANALOGUE(void, op_prg_cmo_dealloc, (::Pmohandle, void*))
+NETLAB_NO_ANALOGUE(::Compcode, op_prg_odb_command_register,
+                  (const char*, const char*, void*, void*, void*, void*, void*, void*))
+NETLAB_NO_ANALOGUE(void, op_prg_pmo_dealloc, (void*))
+NETLAB_NO_ANALOGUE(void, op_prg_cmo_dealloc, (void*))
 NETLAB_NO_ANALOGUE(::List*, op_prg_gdf_read, (const char*))
 NETLAB_NO_ANALOGUE(::Compcode, op_prg_insert_sorted, (::List*, void*, OpT_Compare_Proc))
 NETLAB_NO_ANALOGUE(void, op_prg_mt_global_lock, (void))
@@ -1379,45 +1361,56 @@ NETLAB_NO_ANALOGUE(void*, op_prg_mt_mutex_create, (void))
 NETLAB_NO_ANALOGUE(void, op_prg_mt_mutex_lock, (void*))
 NETLAB_NO_ANALOGUE(void, op_prg_mt_mutex_unlock, (void*))
 NETLAB_NO_ANALOGUE(void*, op_prg_random_gen_create, (OpT_Int32))
-NETLAB_NO_ANALOGUE(OpT_Int32, op_prg_random_integer_gen, (void*, OpT_Int32))
+NETLAB_NO_ANALOGUE(OpT_Int32, op_prg_random_integer_gen, (void*))
 NETLAB_NO_ANALOGUE(double, op_prg_random_double_gen, (void*))
-NETLAB_NO_ANALOGUE(::Boolean, op_prg_tfile_name_list_get, (int, const char*, ::List*))
+NETLAB_NO_ANALOGUE(::List*, op_prg_tfile_name_list_get, (int))
 NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_attr_get_color, (::Objid, int*))
-NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_pos_get, (::Objid, double*, double*, double*))
+NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_pos_get,
+                  (::Objid, double*, double*, double*, double*, double*, double*))
 NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_pos_notification_register, (::Objid, int, void*, void*))
 NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_command, (::Objid, const char*, void*))
-NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_event_notify, (::Objid, int, void*, void*))
-NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_state_get, (::Objid, int*))
+NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_event_notify, (::Objid, int, double, double, double, double))
+NETLAB_NO_ANALOGUE(int, op_ima_obj_state_get, (::Objid))
 NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_state_set, (::Objid, int))
-NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_svar_get, (::Objid, const char*, void**))
-NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_selfdesc_characteristic_get, (::Objid, int, void*))
-NETLAB_NO_ANALOGUE(::Compcode, op_pro_svar_get, (::Prohandle, const char*, void**))
-NETLAB_NO_ANALOGUE(double, op_dist_qwait_est, (double, double))
-NETLAB_NO_ANALOGUE(double, op_dist_qwait_estimate, (double, double))
-NETLAB_NO_ANALOGUE(void*, op_dist_qwait_gg1_handle_create, (void))
+NETLAB_NO_ANALOGUE(void*, op_ima_obj_svar_get, (::Objid, const char*))
+NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_selfdesc_characteristic_get,
+                  (::Objid, int, size_t, char*, OpT_Sim_Selfdesc_Characteristic_Type*))
+NETLAB_NO_ANALOGUE(void*, op_pro_svar_get, (::Prohandle, const char*))
+NETLAB_NO_ANALOGUE(double, op_dist_qwait_est, (double, double, void*, double, ::Qwhandle*))
+NETLAB_NO_ANALOGUE(double, op_dist_qwait_estimate,
+                  (double, double, void*, double, ::Boolean, double, ::Qwhandle*))
+NETLAB_NO_ANALOGUE(::Compcode, op_dist_qwait_gg1_handle_create,
+                  (double, OpT_Qwait_Work_Proc, OpT_Qwait_Work_Proc, OpT_Qwait_Work_Proc, int, int,
+                   ::Qwhandle*))
 NETLAB_NO_ANALOGUE(::Compcode, op_subq_priority_set, (int, double))
 NETLAB_NO_ANALOGUE(::Compcode, op_subq_sort, (int, OpT_Compare_Proc))
 NETLAB_NO_ANALOGUE(::Sbhandle, op_sar_buf_create, (int, int))
 NETLAB_NO_ANALOGUE(void, op_sar_buf_destroy, (::Sbhandle))
-NETLAB_NO_ANALOGUE(::Compcode, op_sar_buf_options_set, (::Sbhandle, int))
+NETLAB_NO_ANALOGUE(::Compcode, op_sar_buf_options_set, (::Sbhandle, int, double))
 NETLAB_NO_ANALOGUE(OpT_Sar_Size, op_sar_buf_size, (::Sbhandle))
 NETLAB_NO_ANALOGUE(::Boolean, op_sar_pk_is_segment, (const ::Packet*))
 NETLAB_NO_ANALOGUE(::Compcode, op_sar_segbuf_pk_insert, (::Sbhandle, ::Packet*, int))
 NETLAB_NO_ANALOGUE(::Packet*, op_sar_srcbuf_seg_remove, (::Sbhandle, int))
 NETLAB_NO_ANALOGUE(::Packet*, op_sar_srcbuf_seg_access, (::Sbhandle, int))
-NETLAB_NO_ANALOGUE(::Compcode, op_sar_srcbuf_bits_flush, (::Sbhandle, int))
+NETLAB_NO_ANALOGUE(::Compcode, op_sar_srcbuf_bits_flush, (::Sbhandle, double, double))
 NETLAB_NO_ANALOGUE(::Compcode, op_sar_rsmbuf_seg_insert, (::Sbhandle, ::Packet*))
 NETLAB_NO_ANALOGUE(::Packet*, op_sar_rsmbuf_pk_remove, (::Sbhandle))
 NETLAB_NO_ANALOGUE(int, op_sar_rsmbuf_pk_count, (::Sbhandle))
-NETLAB_NO_ANALOGUE(::Compcode, op_sar_rsmbuf_pk_flush, (::Sbhandle))
+NETLAB_NO_ANALOGUE(::Compcode, op_sar_rsmbuf_pk_flush, (::Sbhandle, double))
 NETLAB_NO_ANALOGUE(int, op_anim_macro_create, (const char*))
+NETLAB_NO_ANALOGUE(::Anvid, op_anim_lprobe_anvid, (const char*))
 NETLAB_NO_ANALOGUE(void, op_anim_macro_close, (int))
 NETLAB_NO_ANALOGUE(void*, op_apptrack_create, (const char*, const char*))
 NETLAB_NO_ANALOGUE(void, op_apptrack_destroy, (void*))
-NETLAB_NO_ANALOGUE(::Objid, op_radio_txch_rxgroup_get, (::Objid, int))
-NETLAB_NO_ANALOGUE(::Compcode, op_radio_txch_rxgroup_set, (::Objid, ::List*))
-NETLAB_NO_ANALOGUE(void, op_rte_topo_print, (void))
-NETLAB_NO_ANALOGUE(::Compcode, op_tbl_modulation_get, (const char*, void*))
+NETLAB_NO_ANALOGUE(::Compcode, op_radio_txch_rxgroup_get, (::Objid, int*, ::Objid**))
+NETLAB_NO_ANALOGUE(::Compcode, op_radio_txch_rxgroup_set, (::Objid, int, ::Objid*))
+NETLAB_NO_ANALOGUE(void, op_rte_topo_print, (::Topology*))
+NETLAB_NO_ANALOGUE(::Topology*, op_rte_topo_from_objids_mask, (const char*, const char*))
+NETLAB_NO_ANALOGUE(void, op_sar_buf_print, (::Sbhandle))
+NETLAB_NO_ANALOGUE(VosT_Obtype, Vos_Define_Object_Prstate, (const char*, unsigned))
+NETLAB_NO_ANALOGUE(void*, Vos_Alloc_Object, (VosT_Obtype))
+NETLAB_NO_ANALOGUE(void, Vos_Poolmem_Dealloc, (void*))
+NETLAB_NO_ANALOGUE(void*, op_tbl_modulation_get, (const char*))
 NETLAB_NO_ANALOGUE(double, op_tbl_pat_gain, (void*, double, double))
 NETLAB_NO_ANALOGUE(double, op_td_get_dbl, (const ::Packet*, int))
 NETLAB_NO_ANALOGUE(int, op_td_get_int, (const ::Packet*, int))
