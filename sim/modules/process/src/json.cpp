@@ -164,6 +164,17 @@ std::string fsm_to_json(const FsmDef& def) {
         w.end_object();
     }
     w.end_array();
+    w.key("statistics").begin_array();
+    for (const auto& st : def.statistics) {
+        w.begin_object();
+        w.kv("group", st.group);
+        w.kv("name", st.name);
+        w.kv("scope", std::string(st.scope == StatScope::Global ? "global" : "local"));
+        w.kv("dimension", static_cast<std::int64_t>(st.dimension));
+        w.kv("doc", st.doc);
+        w.end_object();
+    }
+    w.end_array();
     w.key("state_vars").begin_array();
     for (const auto& s : def.state_vars) w.value(s);
     w.end_array();

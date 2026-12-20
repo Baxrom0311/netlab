@@ -50,6 +50,18 @@ TEST_CASE("the measured PHY constants are what the table holds", "[wireless][phy
 
     CHECK(to_string(PhyType::DsssLong) == "dsss-long");
     CHECK(to_string(PhyType::ErpOfdm11g) == "erp-ofdm-11g");
+
+    // `WlanBuilder` writes the PHY attribute with `to_string` and the MAC reads it back with
+    // `phy_from_string`, whose unknown-name answer is 802.11b. Three of the six names did not
+    // round-trip, so every 802.11a and 802.11g station the builder produced was an 802.11b
+    // station; nothing noticed, because 11b is also the default. The round trip is the contract.
+    for (const PhyType p : {PhyType::Fhss, PhyType::DsssLong, PhyType::DsssShort,
+                            PhyType::InfraRed, PhyType::Ofdm11a, PhyType::ErpOfdm11g})
+        CHECK(phy_from_string(to_string(p)) == p);
+    // The reference's own attribute spellings still parse.
+    CHECK(phy_from_string("Direct Sequence") == PhyType::DsssLong);
+    CHECK(phy_from_string("Extended Rate PHY (802.11g)") == PhyType::ErpOfdm11g);
+    CHECK(phy_from_string("OFDM (802.11a)") == PhyType::Ofdm11a);
 }
 
 TEST_CASE("DIFS, PIFS and EIFS are derived, not stored", "[wireless][phy]") {
