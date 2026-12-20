@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -27,9 +28,11 @@ TEST_CASE("KPs outside an invocation report NoContext; unimplemented ones say so
     CHECK(op_pro_self().error() == KpError::NoContext);
     CHECK(op_apptrack_create().error() == KpError::Unimplemented);
     CHECK(op_stat_obj_reg(0, "A.B", OPC_STAT_INDEX_NONE, OPC_STAT_LOCAL).error() == KpError::NoContext);
-    CHECK(op_prg_gdf_read().error() == KpError::Unimplemented);
     CHECK(op_ima_obj_command().error() == KpError::Unimplemented);
-    CHECK(op_dist_qwait_est().error() == KpError::Unimplemented);
+    // op_prg_gdf_read and the op_dist_qwait_* family are no longer unimplemented, and neither
+    // needs a KP context: the kernel's prim_dist_qwait_estimate takes no OP_SIM_CONTEXT argument
+    // (dist_prim_prototypes.h:44-51) and the gdf read is a file read. They are exercised below.
+    CHECK(op_prg_gdf_read("/nonexistent/no.gdf").error() == KpError::NotFound);
     CHECK(!op_sim_debug());
 }
 
@@ -1411,4 +1414,289 @@ TEST_CASE("K10 op_pk_total_size_set solves for the bulk and refuses a total belo
     CHECK(at_structure_ok);
     CHECK(payload_counted);
     CHECK(with_payload_refused);
+}
+
+// ---- op_prg_gdf_read and the scripted distribution ---------------------------------------------
+
+namespace {
+std::filesystem::path write_gdf(const std::string& name, const std::string& body) {
+    const auto p = std::filesystem::temp_directory_path() / name;
+    std::ofstream(p) << body;
+    return p;
+}
+}  // namespace
+
+TEST_CASE("op_prg_gdf_read drops comment and blank lines and keeps records verbatim") {
+    // The body is the shape of the one .gdf the installation ships,
+    // models/std/eigrp/eigrp_metric_compute_support.gdf: a '#' header, then records separated by
+    // blank lines, with the fields run together by tabs.
+    const auto f = write_gdf("netlab_kp_gdf_a.gdf",
+                             "# eigrp_metric_compute_support.gdf\n"
+                             "#\n"
+                             "# Data Rate\t\t\tDelay\n"
+                             "\n"
+                             "100000000,\t\t\t\t10\n"
+                             "\n"
+                             "  # an indented comment is still a comment\n"
+                             "16000000,\t\t\t\t63\n"
+                             "   \t \n"
+                             "10000000,\t\t\t\t100\n");
+    auto lines = op_prg_gdf_read(f.string());
+    REQUIRE(lines.has_value());
+    REQUIRE(lines->size() == 3);
+    CHECK((*lines)[0] == "100000000,\t\t\t\t10");
+    CHECK((*lines)[1] == "16000000,\t\t\t\t63");
+    CHECK((*lines)[2] == "10000000,\t\t\t\t100");
+    // eigrp_metric_component_table_create:199 tokenises each element with " ,/\t" and reads
+    // fields 0 and 1 as numbers; that is what the verbatim line is for.
+    const auto f0 = op_prg_str_decomp((*lines)[0], " ,/\t");
+    REQUIRE(f0.size() == 2);
+    CHECK(f0[0] == "100000000");
+    CHECK(f0[1] == "10");
+    std::filesystem::remove(f);
+}
+
+TEST_CASE("op_prg_gdf_read: a file of only comments is an empty list, a missing file is NotFound") {
+    const auto f = write_gdf("netlab_kp_gdf_b.gdf", "# nothing but a header\n\n#\n");
+    auto lines = op_prg_gdf_read(f.string());
+    REQUIRE(lines.has_value());
+    CHECK(lines->empty());  // the reference's callers test op_prg_list_size == 0, not nil
+    CHECK(op_prg_gdf_read(f.string() + ".absent").error() == KpError::NotFound);
+    // A file with no trailing newline still yields its last record.
+    const auto g = write_gdf("netlab_kp_gdf_c.gdf", "#h\n1.5");
+    auto l2 = op_prg_gdf_read(g.string());
+    REQUIRE(l2.has_value());
+    REQUIRE(l2->size() == 1);
+    CHECK((*l2)[0] == "1.5");
+    std::filesystem::remove(f);
+    std::filesystem::remove(g);
+}
+
+TEST_CASE("scripted (file) loads the table through op_prg_gdf_read and plays it back cyclically") {
+    const auto f = write_gdf("netlab_kp_gdf_d.gdf", "# outcomes\n0.25\n\n0.5\n1.25\n");
+    auto d = op_dist_load_from_string("scripted (" + f.string() + ")");
+    REQUIRE(d.has_value());
+    CHECK(d->spec().name == "scripted");
+    CHECK(d->spec().params == std::vector<double>{0.25, 0.5, 1.25});
+    // oms_dist_scripted_file_outcome:664-681 -- cyclic, and consuming no draw from the stream.
+    rng::Rng r(1);
+    const auto before = r.state();
+    CHECK(d->sample(r) == Approx(0.25));
+    CHECK(d->sample(r) == Approx(0.5));
+    CHECK(d->sample(r) == Approx(1.25));
+    CHECK(d->sample(r) == Approx(0.25));
+    CHECK(r.state() == before);
+    // oms_dist_scaled_load_from_string:308 routes `scripted` to the same file read with NO
+    // factor, so a traffic-scaling factor does not touch it.
+    auto s = op_dist_scaled_load_from_string("scripted (" + f.string() + ")", 0.5);
+    REQUIRE(s.has_value());
+    CHECK(s->spec().params == std::vector<double>{0.25, 0.5, 1.25});
+    // A name with two arguments is not the file form; it falls through to op_dist_load, whose
+    // `scripted` arm refuses it rather than building a one-entry table.
+    CHECK(op_dist_load_from_string("scripted (1, 2)").error() == KpError::Unimplemented);
+    CHECK(op_dist_load_from_string("scripted (" + f.string() + ".absent)").error() ==
+          KpError::NotFound);
+    std::filesystem::remove(f);
+}
+
+// ---- op_dist_qwait_* ---------------------------------------------------------------------------
+
+namespace {
+struct QwState {
+    double job_work = 0;      // every job is this much work (oms_bkg_util_return_constant)
+    double interarrival = 0;  // a deterministic G/G/1 arrival process
+    int work_calls = 0;
+    int ia_calls = 0;
+    int long_calls = 0;
+    double long_work = 0;
+};
+double qw_work(void* st, double) {
+    auto* s = static_cast<QwState*>(st);
+    ++s->work_calls;
+    return s->job_work;
+}
+double qw_ia(void* st, double rate, double) {
+    auto* s = static_cast<QwState*>(st);
+    ++s->ia_calls;
+    return s->interarrival > 0 ? s->interarrival : 1.0 / rate;
+}
+double qw_long(void* st, double, double, double) {
+    auto* s = static_cast<QwState*>(st);
+    ++s->long_calls;
+    return s->long_work;
+}
+}  // namespace
+
+TEST_CASE("op_dist_qwait_gg1_handle_create refuses a handle the mini-sim could not run") {
+    CHECK(op_dist_qwait_gg1_handle_create(0.0, nullptr, qw_ia, qw_long, 0.0, 10, 2).error() ==
+          KpError::InvalidArgument);
+    CHECK(op_dist_qwait_gg1_handle_create(0.0, qw_work, nullptr, qw_long, 0.0, 10, 2).error() ==
+          KpError::InvalidArgument);
+    CHECK(op_dist_qwait_gg1_handle_create(0.0, qw_work, qw_ia, nullptr, 0.0, 10, 2).error() ==
+          KpError::InvalidArgument);
+    CHECK(op_dist_qwait_gg1_handle_create(0.0, qw_work, qw_ia, qw_long, -1.0, 10, 2).error() ==
+          KpError::InvalidArgument);
+    // p_dist_type.h:48-49: INVALID is the status that says the handle was not created properly,
+    // and a default-constructed one is refused by the estimator.
+    Qwhandle bad;
+    CHECK(bad.status == QwaitStatus::Invalid);
+    QwState st;
+    CHECK(op_dist_qwait_estimate(1.0, 1.0, &st, 0.0, true, 0.0, bad).error() ==
+          KpError::InvalidArgument);
+    CHECK(st.work_calls == 0);
+
+    auto h = op_dist_qwait_gg1_handle_create(2.5, qw_work, qw_ia, qw_long, 0.75, 10, 2);
+    REQUIRE(h.has_value());
+    CHECK(h->status == QwaitStatus::New);
+    CHECK(h->est_start_time == 2.5);
+    CHECK(h->prev_est_end_time == 2.5);
+    CHECK(h->residual_work_in_q == 0.75);
+    CHECK(h->long_interval_ia_num == 10);
+    CHECK(h->long_interval_single_job_num == 2);
+}
+
+TEST_CASE("op_dist_qwait_estimate runs the reference's mini-sim") {
+    QwState st{.job_work = 0.1, .interarrival = 0.25};
+    auto hr = op_dist_qwait_gg1_handle_create(0.0, qw_work, qw_ia, qw_long, 0.0, 1000, 2);
+    REQUIRE(hr.has_value());
+    Qwhandle h = *hr;
+
+    // Arrivals every 0.25 s, each bringing 0.1 s of work, serviced at 1 s per second: the queue
+    // drains faster than it fills, so at most one job is ever in it. The mini-sim walks
+    // [est_start_time, 0.8): the handle is New, so the first arrival is generated at 0 + 0.25, and
+    // jobs arrive at 0.25, 0.5 and 0.75 before the fourth at 1.0 ends the loop. The final
+    // SERVICE_Q over [0.75, 0.8) leaves 0.1 - 0.05 of the last job, which is the whole estimate
+    // because there is no residual work to subtract.
+    auto e = op_dist_qwait_estimate(0.8, 4.0, &st, 0.0, true, 0.0, h);
+    REQUIRE(e.has_value());
+    CHECK(*e == Approx(0.05));
+    CHECK(st.work_calls == 3);          // 0.25, 0.5, 0.75
+    CHECK(st.ia_calls == 4);            // the first arrival, then one per job
+    CHECK(st.long_calls == 0);          // long_interval_ia_num 1000 * 0.25 > 0.8
+    CHECK(h.status == QwaitStatus::Used);
+    CHECK(h.prev_est_end_time == Approx(0.8));
+    CHECK(h.est_start_time == Approx(1.0));  // the arrival that ended the mini-sim
+
+    // The handle carries state: a second interval continues from the arrival that ended the first,
+    // so the mini-sim resumes at 1.0 rather than regenerating a first arrival. Here est_end_time
+    // falls exactly on an arrival, so the last job is serviced away completely and nothing is
+    // waiting at 2.0.
+    const int calls_before = st.work_calls;
+    auto e2 = op_dist_qwait_estimate(2.0, 4.0, &st, 0.0, true, 0.0, h);
+    REQUIRE(e2.has_value());
+    CHECK(*e2 == 0.0);
+    CHECK(st.work_calls == calls_before + 4);  // 1.0, 1.25, 1.5, 1.75
+    CHECK(st.ia_calls == 8);                   // no new first arrival: the handle was Used
+    CHECK(h.prev_est_end_time == Approx(2.0));
+
+    // A saturated queue builds: 0.5 s of work every 0.25 s is twice the service rate, so the
+    // backlog grows by 0.25 s per arrival and the estimate is no longer the single job's work.
+    QwState sat{.job_work = 0.5, .interarrival = 0.25};
+    auto h2 = op_dist_qwait_gg1_handle_create(0.0, qw_work, qw_ia, qw_long, 0.0, 1000, 2);
+    REQUIRE(h2.has_value());
+    auto es = op_dist_qwait_estimate(1.0, 4.0, &sat, 0.0, true, 0.0, *h2);
+    REQUIRE(es.has_value());
+    CHECK(*es > 0.5);
+}
+
+TEST_CASE("op_dist_qwait_estimate: rate 0, the no-arrival-in-interval arm, and the long interval") {
+    QwState st{.job_work = 0.1, .interarrival = 0.25};
+    auto hr = op_dist_qwait_gg1_handle_create(0.0, qw_work, qw_ia, qw_long, 2.0, 1000, 2);
+    REQUIRE(hr.has_value());
+    Qwhandle h = *hr;
+
+    // Rate 0 adds no estimation jobs at all: it services the residual work for the interval,
+    // absorbs the new external work, and resets the handle so the next non-zero call generates a
+    // fresh first arrival (oms_bgutil.ex.c:9428-9456).
+    auto e = op_dist_qwait_estimate(0.5, 0.0, &st, 0.25, true, 0.0, h);
+    REQUIRE(e.has_value());
+    CHECK(*e == 0.0);
+    CHECK(st.work_calls == 0);
+    CHECK(st.ia_calls == 0);
+    CHECK(h.residual_work_in_q == Approx(2.0 - 0.5 + 0.25));
+    CHECK(h.status == QwaitStatus::New);
+    CHECK(h.est_start_time == Approx(0.5));
+
+    // `processed_work` is removed from the pending amount before anything else, and never takes
+    // it below zero (oms_bgutil.ex.c:9422-9426).
+    auto e0 = op_dist_qwait_estimate(0.5, 0.0, &st, 0.0, true, 1000.0, h);
+    REQUIRE(e0.has_value());
+    CHECK(h.residual_work_in_q == 0.0);
+
+    // An interval shorter than the first interarrival takes the no-mini-sim arm: one ia call to
+    // generate the arrival, no work call, and the estimate is the long-interval work (0 here).
+    auto h2 = op_dist_qwait_gg1_handle_create(0.0, qw_work, qw_ia, qw_long, 0.0, 1000, 2);
+    REQUIRE(h2.has_value());
+    QwState sh{.job_work = 0.1, .interarrival = 5.0};
+    auto e2 = op_dist_qwait_estimate(1.0, 4.0, &sh, 0.0, true, 0.0, *h2);
+    REQUIRE(e2.has_value());
+    CHECK(*e2 == 0.0);
+    CHECK(sh.ia_calls == 1);
+    CHECK(sh.work_calls == 0);
+    CHECK(h2->est_start_time == Approx(5.0));
+
+    // The long-interval callback fires when the interval is longer than long_interval_ia_num
+    // mean interarrivals, and its return is estimation work that is NOT serviced away.
+    QwState li{.job_work = 0.0, .interarrival = 0.25, .long_work = 0.4};
+    auto h3 = op_dist_qwait_gg1_handle_create(0.0, qw_work, qw_ia, qw_long, 0.0, 2, 2);
+    REQUIRE(h3.has_value());
+    auto e3 = op_dist_qwait_estimate(10.0, 4.0, &li, 0.0, true, 0.0, *h3);
+    REQUIRE(e3.has_value());
+    CHECK(li.long_calls == 1);
+    CHECK(*e3 > 0.0);
+}
+
+TEST_CASE("op_dist_qwait_est is op_dist_qwait_estimate with the kernel macro's two defaults") {
+    // op_kp_cover.h:312-315 -- outgoing_traffic = OPC_TRUE, processed_work = 0.0.
+    QwState a{.job_work = 0.1, .interarrival = 0.25};
+    QwState b{.job_work = 0.1, .interarrival = 0.25};
+    auto ha = op_dist_qwait_gg1_handle_create(0.0, qw_work, qw_ia, qw_long, 1.0, 1000, 2);
+    auto hb = op_dist_qwait_gg1_handle_create(0.0, qw_work, qw_ia, qw_long, 1.0, 1000, 2);
+    REQUIRE(ha.has_value());
+    REQUIRE(hb.has_value());
+    auto ea = op_dist_qwait_est(1.0, 4.0, &a, 0.3, *ha);
+    auto eb = op_dist_qwait_estimate(1.0, 4.0, &b, 0.3, true, 0.0, *hb);
+    REQUIRE(ea.has_value());
+    REQUIRE(eb.has_value());
+    CHECK(*ea == *eb);
+    CHECK(ha->residual_work_in_q == hb->residual_work_in_q);
+    CHECK(ha->est_start_time == hb->est_start_time);
+    CHECK(a.work_calls == b.work_calls);
+
+    // outgoing_traffic = false stops the queue being serviced at all, so the backlog only grows.
+    QwState c{.job_work = 0.1, .interarrival = 0.25};
+    auto hc = op_dist_qwait_gg1_handle_create(0.0, qw_work, qw_ia, qw_long, 1.0, 1000, 2);
+    REQUIRE(hc.has_value());
+    auto ec = op_dist_qwait_estimate(1.0, 4.0, &c, 0.0, false, 0.0, *hc);
+    REQUIRE(ec.has_value());
+    CHECK(*ec > *ea);
+}
+
+TEST_CASE("op_dist_qwait_estimate refuses a non-advancing mini-sim instead of spinning") {
+    // DEVIATION, stated in kp.cpp: the reference's loop has no guard, so an inter-arrival
+    // procedure returning 0 spins forever inside the kernel.
+    QwState st{.job_work = 0.1, .interarrival = 0.0};
+    struct Zero {
+        static double ia(void*, double, double) { return 0.0; }
+    };
+    auto h = op_dist_qwait_gg1_handle_create(0.0, qw_work, &Zero::ia, qw_long, 0.0, 1000, 2);
+    REQUIRE(h.has_value());
+    CHECK(op_dist_qwait_estimate(1.0, 4.0, &st, 0.0, true, 0.0, *h).error() ==
+          KpError::InvalidArgument);
+    // A callback returning a non-finite work or interarrival is refused the same way.
+    struct Nan {
+        static double work(void*, double) { return std::nan(""); }
+    };
+    auto h2 = op_dist_qwait_gg1_handle_create(0.0, &Nan::work, qw_ia, qw_long, 0.0, 1000, 2);
+    REQUIRE(h2.has_value());
+    QwState st2{.job_work = 0.1, .interarrival = 0.25};
+    CHECK(op_dist_qwait_estimate(1.0, 4.0, &st2, 0.0, true, 0.0, *h2).error() ==
+          KpError::InvalidArgument);
+    // And so is a negative arrival rate or a non-finite end time.
+    auto h3 = op_dist_qwait_gg1_handle_create(0.0, qw_work, qw_ia, qw_long, 0.0, 1000, 2);
+    REQUIRE(h3.has_value());
+    CHECK(op_dist_qwait_estimate(1.0, -1.0, &st2, 0.0, true, 0.0, *h3).error() ==
+          KpError::InvalidArgument);
+    CHECK(op_dist_qwait_estimate(std::nan(""), 1.0, &st2, 0.0, true, 0.0, *h3).error() ==
+          KpError::InvalidArgument);
 }

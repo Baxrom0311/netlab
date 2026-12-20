@@ -79,8 +79,9 @@ public:
     // `peek` leaves the buffer untouched (op_sar_srcbuf_seg_access).
     KpResult<packet::Packet> seg_take(std::uint64_t bits, bool peek, const std::shared_ptr<const packet::Format>& fmt,
                                       packet::PacketIdGenerator& ids, SimTime now);
-    // Discards bits [start, end) counted from the head. The library only ever passes start 0.
-    KpStatus bits_flush(std::uint64_t start, std::uint64_t end);
+    // Discards `num_bits` from the head, starting at `first_bit`. A non-zero first_bit is
+    // refused; see sar.cpp.
+    KpStatus bits_flush(std::uint64_t first_bit, std::uint64_t num_bits);
 
     // ---- reassembly side -----------------------------------------------------------------
     KpStatus seg_insert(const packet::Packet& seg, SimTime now);

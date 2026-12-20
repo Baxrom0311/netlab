@@ -505,7 +505,25 @@ void op_prg_cmo_dealloc(void* p);
 // imply and for the tests.
 std::size_t op_prg_pmo_live(PmoHandle h);
 std::size_t op_prg_cmo_live(CmoHandle h);
-KpStatus op_prg_gdf_read();              // Unimplemented
+// `prim_prg_gdf_read (const char* file_name)` (kernel `prg_prim_prototypes.h:45`,
+// `prg_file_funcs.h:39`), which returns a `PrgT_List*` of `char*` -- ONE STRING PER RECORD LINE.
+// The element type is settled by every caller in the reference library: each element is handed
+// straight to `op_prg_str_decomp` (eigrp_metric_support.ex.c:199, atm_spvx_conf.pr.c:962) or to
+// `oms_string_to_double_unlocalize` (oms_dist_support.ex.c:470), and the list size is the row
+// count. What the kernel strips was measured against the one such file the installation ships,
+// `models/std/eigrp/eigrp_metric_compute_support.gdf`: it opens with 29 `#` comment lines and
+// separates its records with blank lines, and `eigrp_metric_component_table_create` reads field 0
+// of every element with `atoi` and divides by it -- so comment and blank lines cannot be in the
+// list. Nothing in the whole library tests for '#' itself.
+//
+// Two deviations, both stated rather than hidden:
+//  * the reference resolves `file_name` against the model directory search path (`mod_dirs`; its
+//    own failure message says so, oms_dist_support.ex.c:447-450). This product has no mod_dirs,
+//    so the name is used as given.
+//  * a line is kept verbatim, including its trailing tabs and spaces, because that is what the
+//    `" ,/\t"` delimiter sets of the callers expect to do the stripping.
+// An unreadable file is `NotFound`, which is the reference's OPC_NIL that every caller tests.
+KpResult<std::vector<std::string>> op_prg_gdf_read(std::string_view file_name);
 KpStatus op_prg_insert_sorted(List& l, void* elem, const std::function<int(const void*, const void*)>& cmp);
 // The reference's global lock, taken around the one-time setup of state shared by every copy of a
 // model (`ospf/ospf_pkt_sup.ex.c:44-75` defines its pooled memory objects and registers its print
@@ -632,8 +650,10 @@ KpResult<std::vector<ProHandle>> op_pro_registry_discover(
 // fast_normal(mean,variance), and since finding N9 chi_square(mean = dof),
 // extreme(location,scale), laplace(mean,scale), logistic(mean,scale),
 // `power function`(shape,scale) and rayleigh(mean) -- whose argument is the MEAN, not sigma.
-// `scripted (filename)` is refused as Unimplemented: the playback exists in netlab::rng but the
-// file read needs op_prg_gdf_read. An unrecognised name is NOT an error -- it loads
+// `scripted (filename)` does not arrive here at all: `op_dist_load_from_string` and
+// `op_dist_scaled_load_from_string` intercept the name and read the file, as
+// `oms_dist_load_from_string:298-310` routes it to `oms_dist_load_from_file`.
+// An unrecognised name is NOT an error -- it loads
 // `constant (arg0)` with a message, as oms_dist_load does (finding N7).
 KpResult<rng::Distribution> op_dist_load(std::string_view name, double a = 0, double b = 0);
 KpResult<rng::Distribution> op_dist_load_from_string(std::string_view spec);  // "exponential (1.0)"
@@ -646,9 +666,46 @@ KpResult<double> op_dist_outcome(const rng::Distribution& d);  // drawn from the
 KpResult<double> op_dist_uniform(double limit);      // [0, limit)
 KpResult<double> op_dist_exponential(double mean);
 void op_dist_unload(rng::Distribution& d);           // no-op
-KpStatus op_dist_qwait_est();                        // Unimplemented
-KpStatus op_dist_qwait_estimate();                   // Unimplemented
-KpStatus op_dist_qwait_gg1_handle_create();          // Unimplemented
+// The qwait estimator. The three callback types, the handle's member order and the status
+// values are the reference's own, from the kernel's `p_dist_type.h:31-71`; the procedure
+// signatures are from `dist_prim_prototypes.h:44-68`. `prim_dist_qwait_estimate` is the one
+// `dist` entry point that takes no OP_SIM_CONTEXT argument, because it reads no simulation
+// state: the estimate is a function of its arguments and of the handle's three callbacks. It
+// therefore needs no KP context here either, and draws nothing from any rng stream -- the
+// reference's own callbacks are where the draws happen (`oms_bgutil_job_interarrival_compute`).
+using QwaitJobWorkProc = double (*)(void* state, double start_service_time);
+using QwaitJobInterArrvlProc = double (*)(void* state, double est_job_arrival_rate,
+                                          double last_job_arrival_time);
+using QwaitLongIntervalWorkProc = double (*)(void* state, double start_time, double end_time,
+                                             double work_in_q);
+enum class QwaitStatus { Invalid = 77777, New = 88888, Used = 99999 };  // p_dist_type.h:52-54
+struct Qwhandle {
+    double est_start_time = 0;
+    double residual_work_in_q = 0;
+    double prev_est_end_time = 0;
+    QwaitJobWorkProc est_job_work_proc = nullptr;
+    QwaitJobInterArrvlProc est_job_inter_arrvl_proc = nullptr;
+    QwaitLongIntervalWorkProc long_interval_work_proc = nullptr;
+    int long_interval_ia_num = 0;
+    int long_interval_single_job_num = 0;
+    QwaitStatus status = QwaitStatus::Invalid;
+};
+KpResult<Qwhandle> op_dist_qwait_gg1_handle_create(double est_start_time,
+                                                   QwaitJobWorkProc est_job_work_proc,
+                                                   QwaitJobInterArrvlProc est_job_inter_arrvl_proc,
+                                                   QwaitLongIntervalWorkProc long_interval_work_proc,
+                                                   double pre_existing_work, int long_interval_ia_num,
+                                                   int long_interval_single_job_num);
+// Returns the ESTIMATION work in the queue at `est_end_time` -- the time a job inserted then would
+// wait before starting service -- and advances the handle for the next call.
+KpResult<double> op_dist_qwait_estimate(double est_end_time, double est_job_arrival_rate,
+                                        void* est_job_work_proc_state, double new_work,
+                                        bool outgoing_traffic, double processed_work, Qwhandle& h);
+// `op_dist_qwait_est` is OPNET's own name too, not ours: the kernel's `op_kp_cover.h:312-315`
+// defines it as `op_dist_qwait_estimate (..., OPC_TRUE, 0.0, handle)`, and `:319` makes
+// `op_dist_qwait_mg1_est` an alias of it. This is that macro, with those two defaults.
+KpResult<double> op_dist_qwait_est(double est_end_time, double est_job_arrival_rate,
+                                   void* est_job_work_proc_state, double new_work, Qwhandle& h);
 
 // ---- op_subq_* / op_q_* ----------------------------------------------------------------------
 KpResult<QIns> op_subq_pk_insert(int subq, packet::Packet pk, std::int32_t pos);
@@ -711,7 +768,11 @@ bool op_sar_pk_is_segment(const packet::Packet& pk);
 KpStatus op_sar_segbuf_pk_insert(const Sbhandle& h, packet::Packet pk, packet::PacketId id = 0);
 KpResult<packet::Packet> op_sar_srcbuf_seg_remove(const Sbhandle& h, std::uint64_t bits);
 KpResult<packet::Packet> op_sar_srcbuf_seg_access(const Sbhandle& h, std::uint64_t bits);  // peek
-KpStatus op_sar_srcbuf_bits_flush(const Sbhandle& h, std::uint64_t start, std::uint64_t end);
+// `(sb_hndl, first_bit, num_bits)`, the kernel's own parameters (sar_prim_prototypes.h:117-118).
+// A non-zero first_bit is refused: no call site in the library passes one, and a hole in a
+// contiguous source stream has no representation here.
+KpStatus op_sar_srcbuf_bits_flush(const Sbhandle& h, std::uint64_t first_bit,
+                                  std::uint64_t num_bits);
 KpStatus op_sar_rsmbuf_seg_insert(const Sbhandle& h, const packet::Packet& seg);
 KpResult<packet::Packet> op_sar_rsmbuf_pk_remove(const Sbhandle& h);
 KpResult<std::size_t> op_sar_rsmbuf_pk_count(const Sbhandle& h);

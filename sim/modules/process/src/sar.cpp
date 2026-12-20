@@ -136,13 +136,20 @@ KpResult<packet::Packet> SarBuffer::seg_take(std::uint64_t bits, bool peek,
     return seg;
 }
 
-KpStatus SarBuffer::bits_flush(std::uint64_t start, std::uint64_t end) {
+KpStatus SarBuffer::bits_flush(std::uint64_t first_bit, std::uint64_t num_bits) {
     if (destroyed_) return kp_fail(KpError::InvalidHandle);
-    // [start, end): `tcp/tcp_conn_v3.pr.c:1593` flushes 8 * (acked_bytes - 1) when one of the
-    // acknowledged sequence numbers is the FIN, which occupies no buffer bit, and `:1619` flushes
-    // 8 * acked_bytes otherwise -- so the argument is a count from the head, not an index.
-    if (start != 0 || end < start) return kp_fail(KpError::InvalidArgument);
-    std::uint64_t n = end - start;
+    // `prim_sar_srcbuf_bits_flush (sb_hndl, SimT_Sar_Size first_bit, SimT_Sar_Size num_bits)` --
+    // the kernel's `sar_prim_prototypes.h:117-118` and `op_kp_cover.h:1864-1866` name the second
+    // argument a COUNT, and every one of the library's 20 call sites passes first_bit 0 with a
+    // count (`8 * acked_bytes` at tcp_conn_v3.pr.c:1619, `bytes_to_flush * 8` at :4654,
+    // `op_sar_buf_size (...) - 1` at wimax_mobility_support.ex.c:4674). This signature said
+    // `[start, end)` until the kernel headers settled it; the two agree for first_bit 0, which is
+    // all the library passes, so no call changes.
+    //
+    // A non-zero first_bit is refused rather than approximated: a source buffer is a contiguous
+    // byte stream with a head, and a hole punched in its middle has no representation here.
+    if (first_bit != 0) return kp_fail(KpError::InvalidArgument);
+    std::uint64_t n = num_bits;
     if (n == 0) return {};
     std::uint64_t held = 0;
     for (const Sdu& s : src_) held += s.total - s.consumed;
