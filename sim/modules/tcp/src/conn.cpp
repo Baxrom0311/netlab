@@ -935,12 +935,20 @@ bool TcpConn::ack_check(SegFields& f) {
         if (snd_una_ == snd_max_) snd_nxt_ = snd_max_;
         if (seq_geq(snd_una_, snd_up_)) snd_up_ = snd_una_;
         write_flight();
-        const bool newreno_partial = flavour_ == Flavour::new_reno && seq_lt(snd_una_, snd_recover_);
+        // MEASURED (finding T3): the reference's order on an ACK that advances SND.UNA is
+        // `tcp_acked_bytes_processing` (`tcp_conn_v3.pr.c:1372-1373`), THEN
+        // `tcp_new_reno_retransmit` (`:1375-1381`), THEN `tcp_rtt_measurements_update`
+        // (`:1385-1390`), then the SACK processing, then `tcp_cwnd_update` (`:1418`). The
+        // retransmit kills `rtt_active` (`:7939`) and arms a new measurement on the byte past the
+        // segment it resends, so the RTT update that follows finds `rtt_seq` at or beyond
+        // `seg_ack` and does nothing: `if (rtt_active && tcp_seq_lt (rtt_seq, seg_ack))`
+        // (`:1476`). Measuring FIRST, as this did, took one extra sample per lost segment of a
+        // New Reno window and let SRTT and RTO move through a recovery the reference freezes.
+        if (flavour_ == Flavour::new_reno && seq_lt(snd_una_, snd_recover_)) newreno_partial_ack();
         rtt_update(f);
         sack_option_process(f, acked, old_una);
         sack_cumulative_ack(f.ack, acked, old_una);
         cwnd_update(acked, f.has(flag::ece), f.ack);
-        if (newreno_partial) newreno_partial_ack();
         dup_ack_cnt_ = 0;
         reset_retrans_on_ack();
     }
