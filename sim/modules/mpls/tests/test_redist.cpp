@@ -167,3 +167,52 @@ TEST_CASE("M4: ECMP over LDP gets one NHLFE per equal-cost next hop, not one in 
     CHECK(sc.ldp_of("R2")->received_count(LdpMessageType::MplsC_Ldp_Label_Request) == 1);
     CHECK(sc.net().errors().empty());
 }
+
+// ---- finding M5 -------------------------------------------------------------------------------
+TEST_CASE("M5: a Label Request is answered with the FEC's own label, not with -1") {
+    // `mpls_ldp_topo_label_request_packet_process` (`mpls/mpls_ldp_topo.pr.c:1270`) starts
+    // `reply_label` at `MPLSC_NULL_LABEL` and takes `binding_ptr->label` only when the binding
+    // exists AND its NHLFE list is non-empty (`:1318-1337`). That label is the one allocated at
+    // redistribution time, which is finding M4; with M4 open the only FTN entry a topology FEC
+    // ever got here came from the Label Mapping handler's lazy creation, whose `label` parameter
+    // defaults to `MPLSC_Label_Invalid`, so the reply carried -1 and the upstream LSR installed a
+    // PUSH NHLFE with outgoing label -1.
+    //
+    // R1 -- R2 -- R3. R2 learns the prefix from the IGP first, which is what gives it a FEC with
+    // a label of its own; R1 learns it five seconds later and asks R2 for a label.
+    Chain c({"R1", "R2", "R3"});
+    c.sc.add_route("R2", sec(20), "10.9.9.0/24", {Hop{Scenario::addr_of("R3", 2), 2}});
+    c.sc.add_route("R1", sec(25), "10.9.9.0/24", {Hop{Scenario::addr_of("R2", 1), 1}});
+    c.sc.publish();
+    REQUIRE(c.sc.run(sec(60)).has_value());
+
+    // R2's own binding: the first dynamic label of its label space.
+    LabelSpace* r2 = c.sc.router("R2").data->spaces.find(0);
+    REQUIRE(r2 != nullptr);
+    const LabelInfo* r2ftn = r2->ftn_entry("10.9.9.0");
+    REQUIRE(r2ftn != nullptr);
+    CHECK(r2ftn->label == 16);
+
+    // And that is what came back on the wire: R1 pushes 16 towards R2, not -1.
+    LabelSpace* r1 = c.sc.router("R1").data->spaces.find(0);
+    REQUIRE(r1 != nullptr);
+    const LabelInfo* r1ftn = r1->ftn_entry("10.9.9.0");
+    REQUIRE(r1ftn != nullptr);
+    REQUIRE(r1ftn->nhlfes.size() == 1);
+    const Nhlfe* n = r1->nhlfe(r1ftn->nhlfes.front().nhlfe_index);
+    REQUIRE(n != nullptr);
+    CHECK(n->outgoing_label == 16);
+    CHECK(n->label_operation == LabelOperation::Label_Operation_Push);
+    CHECK(n->outgoing_interface == 1);
+
+    // The hand-off to the data plane followed, which it cannot when the label is -1 or null: the
+    // IP next hop facing R2 is now marked as carried by an LSP and knows its FEC.
+    const ip::Fib* fib = c.sc.fib_of("R1");
+    REQUIRE(fib != nullptr);
+    const ip::RouteEntry* e = fib->find(*netaddr::Ipv4Prefix::parse("10.9.9.0/24"));
+    REQUIRE(e != nullptr);
+    REQUIRE(e->hops.size() == 1);
+    CHECK(e->hops.front().is_ldp_bound());
+    CHECK(e->hops.front().ldp_fec_name == "10.9.9.0");
+    CHECK(c.sc.net().errors().empty());
+}

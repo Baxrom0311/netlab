@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 53
+    open findings: 52
 
 ## Settled by a reading, and NOT a finding
 
@@ -3812,30 +3812,36 @@ should not spend it again.
 ### M5 — topology LDP answers a Label Request with label -1
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
-- **Reference:** `mpls/mpls_ldp_topo.pr.c:1269`, `:1318-1337`, `:1345`. Re-read 2026-12-20 and the
-  claim holds. `mpls_ldp_topo_label_request_packet_process` starts `reply_label` at
-  `MPLSC_NULL_LABEL`, looks the FEC up with `mpls_binding_from_fec_find`, and only when the binding
-  exists AND its NHLFE list is non-empty does it take `reply_label = binding_ptr->label` -- the
-  label allocated at redistribution time, which is finding M4. The `else` arm is a comment and no
-  code: a FEC is never created because a neighbour asked about one. The reply is sent
-  unconditionally afterwards (`:1345`), so an unknown FEC really is answered with 3 rather than with
-  a No-Route notification.
-- **Ours:** `sim/modules/mpls/src/proc_lsp.cpp:619-625`; `src/lib.cpp:232-241`; `src/proc_lsp.cpp:661`
-- **What differs:** In the reference `binding_ptr->label` is the label allocated at redistribution
-  time (finding M4). Here the only FTN entry a topology FEC ever gets comes from
-  `label_mapping_packet_process` through `bind_nhlfe_to_fec`, whose `label` parameter defaults to
-  `MPLSC_Label_Invalid` (-1), so the reply label is -1. Since -1 is not `MPLSC_NULL_LABEL`, the
-  upstream LSR installs a PUSH NHLFE with outgoing label -1.
-  **Our side re-read 2026-12-20 and confirmed:** `LabelSpace::bind_nhlfe_to_fec`'s `label`
-  parameter defaults to `MPLSC_Label_Invalid`, and when it creates the entry it writes that
-  straight into `LabelInfo::label`, which is what `label_request_packet_process` then replies with.
-  **This finding has no production change of its own: it is M4's observable**, because the only
-  reason the entry carries -1 is that nothing allocated a label at redistribution. Closing M4
-  closes it, and its test can only be falsified against M4's revert.
-- **Observable:** Every plain-LDP Label Mapping for a FEC that already has a lazily built entry
-  carries -1 on the wire, and the upstream node then labels traffic for that prefix with -1. A FEC
-  with no entry at all is correctly answered with 3.
+- **Status:** closed 2026-12-20, VERIFIED. It has **no production change of its own**: it is M4's
+  observable, and closing M4 closed it. Demonstrated by its own test and falsified against M4's
+  revert, which is the only revert that can falsify it.
+- **Reference:** `mpls/mpls_ldp_topo.pr.c:1270`, `:1276`, `:1318-1337`, `:1348`. Re-read
+  2026-12-20 and the claim holds; two of the four citations were off by one and three and are
+  corrected (`:1269` names the `static void` line rather than the function, and the reply is sent
+  at **`:1348`**, not `:1345`). `mpls_ldp_topo_label_request_packet_process` starts `reply_label`
+  at `MPLSC_NULL_LABEL` (`:1276`), looks the FEC up with `mpls_binding_from_fec_find` (`:1318`),
+  and only when the binding exists AND its NHLFE list is non-empty does it take
+  `reply_label = binding_ptr->label` (`:1335`) -- the label allocated at redistribution time,
+  which is finding M4. The `else` arm (`:1338-1344`) is a comment and no code: a FEC is never
+  created because a neighbour asked about one. The reply is sent unconditionally afterwards
+  (`:1348`), so an unknown FEC really is answered with 3 rather than with a No-Route notification.
+- **Ours:** `sim/modules/mpls/src/proc_lsp.cpp` -- `label_request_packet_process` was already
+  correct line for line; what it read was wrong. `LabelSpace::bind_nhlfe_to_fec`'s `label`
+  parameter defaults to `MPLSC_Label_Invalid` (`sim/modules/mpls/src/lib.cpp:237-253`), and with
+  M4 open the only FTN entry a topology FEC ever got came from `label_mapping_packet_process`'s
+  lazy creation, which passed no label at all, so the entry carried -1 and that is what the reply
+  carried. M4's `redist_dest_add` now writes the node's own allocated label into the entry.
+- **What differs:** Nothing differs any more. In the reference `binding_ptr->label` is the label
+  allocated at redistribution time; here it is now too.
+- **Observable:** Every plain-LDP Label Mapping for a FEC that already had a lazily built entry
+  carried -1 on the wire, and the upstream node then labelled traffic for that prefix with -1. A
+  FEC with no entry at all was, and still is, correctly answered with 3.
+  **Measured with `tests/test_redist.cpp` (Debug, ASan+UBSan, 2026-12-20):** on R1--R2--R3 with
+  the prefix redistributed into R2 and then into R1, R2's FTN entry carries label **16** and R1
+  installs a PUSH NHLFE with outgoing label **16** and marks the IP next hop as LSP-carried; with
+  M4's two production files reverted, R2's entry carries **-1** and R1 pushes **-1**. The
+  data-plane hand-off assertions pass either way, which is the point: a -1 label is pushed onto
+  real traffic.
 
 ### M6 — a hello hold-timer expiry tears down only the adjacency: no LSP notification, no switchover
 
