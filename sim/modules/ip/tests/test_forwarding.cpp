@@ -872,3 +872,71 @@ TEST_CASE("an unroutable datagram is counted as received and charged a CPU servi
     REQUIRE(dropped.size() >= 2);
     CHECK(dropped[0].time >= SimTime::from_seconds(1.001) + SimTime::from_ms(10));
 }
+
+TEST_CASE("the outgoing interface load is accumulated and divided by the elapsed time") {
+    // Finding I19. `ip_inface_statistic_update` adds the packet's bits to the interface's load
+    // total (`ip_rte_support.ex.c:4733`) and then sets the per-second figure to that total
+    // divided by the elapsed simulation time (`:4788`) -- a run-long average, not a windowed
+    // rate. The field's one consumer in the reference's whole tree is IGRP's load term,
+    // `(load_bps / link_bandwidth) * 255` (`igrp.pr.c:1359`); in this tree it is the
+    // `iface_load` attribute of the `ip_encap_ind_v4` ICI. Nothing assigned it until now, so
+    // every reader saw a permanent zero.
+    //
+    // The update is gated on the node running IGRP, which is the reference's own condition and
+    // not an optimisation: `ip_rte_frag_send` calls the updater only when
+    // `iprmd_ptr->routing_protos` carries `IPC_RTE_PROTO_IGRP` (`:5216-5219`), and
+    // `spec-ip-icmp.md` 10.2 already recorded it. The bit is the node-wide union of the
+    // interfaces' `Routing Protocol(s)`, so it is set here on one interface only.
+    Topology topo;
+    NodeIpConfig h = host({iface("192.168.0.2", "255.255.255.0")}, "192.168.0.1");
+    NodeIpConfig r = router({iface("192.168.0.1", "255.255.255.0"), iface("10.0.0.1", "255.255.255.0")});
+    r.interfaces[0].routing_protocols = rte_proto_bit::igrp;
+    NodeIpConfig x = host({iface("10.0.0.2", "255.255.255.0")}, "10.0.0.1");
+    topo.add("H", h);
+    topo.add("R", r);
+    topo.add("X", x);
+    topo.connect("H", 0, "R", 0, SimTime::from_ms(1));
+    topo.connect("X", 0, "R", 1, SimTime::from_ms(1));
+    // Four 1000-byte datagrams forwarded out of R's interface 1, the last at t = 4 s.
+    std::vector<SendSpec> sends;
+    for (int k = 1; k <= 4; ++k) {
+        SendSpec s;
+        s.at = static_cast<double>(k);
+        s.dest = "10.0.0.2";
+        s.payload_bits = 8000;
+        sends.push_back(s);
+    }
+    topo.node("H").hooks->sends = sends;
+    REQUIRE(topo.run(sec(6)).has_value());
+
+    const ModuleData* rd = topo.data("R");
+    REQUIRE(rd != nullptr);
+    // 8000 payload bits + a 160-bit IPv4 header, four times, all out of interface 1.
+    CHECK(rd->ifaces.at(1).load_bits == Approx(4 * 8160.0));
+    // The last packet left at t = 4.001 s (1 ms of link delay from H), so the per-second figure
+    // is 32640 / 4.001.
+    CHECK(rd->ifaces.at(1).load_bps == Approx(4 * 8160.0 / 4.001).epsilon(1e-6));
+    // The interface H's traffic arrived on carried nothing outbound except the ICMP-free path.
+    CHECK(rd->ifaces.at(0).load_bits == Approx(0.0));
+    CHECK((rd->node_routing_protocols & rte_proto_bit::igrp) != 0);
+
+    SECTION("a node that does not run IGRP accumulates nothing") {
+        Topology plain;
+        NodeIpConfig h2 = host({iface("192.168.0.2", "255.255.255.0")}, "192.168.0.1");
+        NodeIpConfig r2 =
+            router({iface("192.168.0.1", "255.255.255.0"), iface("10.0.0.1", "255.255.255.0")});
+        NodeIpConfig x2 = host({iface("10.0.0.2", "255.255.255.0")}, "10.0.0.1");
+        plain.add("H", h2);
+        plain.add("R", r2);
+        plain.add("X", x2);
+        plain.connect("H", 0, "R", 0, SimTime::from_ms(1));
+        plain.connect("X", 0, "R", 1, SimTime::from_ms(1));
+        plain.node("H").hooks->sends = sends;
+        REQUIRE(plain.run(sec(6)).has_value());
+        const ModuleData* pd = plain.data("R");
+        REQUIRE(pd != nullptr);
+        CHECK(pd->forwarded_packets == 4);
+        CHECK(pd->ifaces.at(1).load_bits == Approx(0.0));
+        CHECK(pd->ifaces.at(1).load_bps == Approx(0.0));
+    }
+}

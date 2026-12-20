@@ -505,6 +505,7 @@ void IpDispatch::wake_routing_protocols() {
     if (!md.gateway && !md.passive_rip) return;
     std::uint32_t protos = 0;
     for (const Iface& f : md.ifaces.all()) protos |= f.routing_protocols;
+    md.node_routing_protocols = protos;
     // RIPng lives in the RIP module, so enabling it wakes RIP.
     if ((protos & rte_proto_bit::ripng) != 0) protos |= rte_proto_bit::rip;
     const int code = cfg_.import_routing_table ? kCodeRoutingWakeImport : kCodeRoutingWakeOperate;

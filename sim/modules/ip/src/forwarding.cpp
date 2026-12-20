@@ -663,6 +663,23 @@ void frag_send(ModuleData& md, packet::Packet pk) {
     const Iface* f = md.ifaces.valid(rec->out_iface) ? &md.ifaces.at(rec->out_iface) : nullptr;
     // `IP.Traffic Sent` counts every fragment handed down (spec 10.2).
     write_rate(md.stats.traffic_sent, 1.0);
+    // Outgoing interface load (finding I19). `ip_inface_statistic_update` accumulates the
+    // packet's bits into the interface's load total (`ip_rte_support.ex.c:4733`) and then sets
+    // the per-second figure to that total divided by the elapsed simulation time (`:4788`) -- a
+    // run-long average, not a windowed rate. Until now nothing in this tree assigned `load_bps`,
+    // so every reader -- the `iface_load` attribute of the `ip_encap_ind_v4` ICI below, and
+    // through it any IGRP-style metric -- saw a permanent zero.
+    //
+    // The gate is the reference's own and is NOT an optimisation we may drop: `ip_rte_frag_send`
+    // calls the updater only when the node runs IGRP (`:5216-5219`, "for simulation efficiency
+    // purposes, we will call it only if IGRP is enabled"), and the bit is the node-wide union,
+    // not this interface's. `spec-ip-icmp.md` 10.2 already recorded that condition.
+    if (f != nullptr && (md.node_routing_protocols & rte_proto_bit::igrp) != 0) {
+        Iface& out = md.ifaces.at(rec->out_iface);
+        out.load_bits += static_cast<double>(pk.size_bits());
+        const double elapsed = now_time().seconds();
+        if (elapsed > 0) out.load_bps = out.load_bits / elapsed;
+    }
     const bool queued = f != nullptr && f->qos.scheme != QueueScheme::None &&
                         md.output_ifaces.count(rec->out_iface) != 0;
     if (!queued) {

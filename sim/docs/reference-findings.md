@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 131
+    open findings: 130
 
 ## Settled by a reading, and NOT a finding
 
@@ -484,12 +484,29 @@ should not spend it again.
 ### I19 — load_bps is read and never assigned
 
 - **Module:** ip
-- **Status:** open, unverified -- low impact today
-- **Reference:** `ip_rte_support.ex.c:4733`, `:4788`
-- **Ours:** `sim/modules/ip/include/netlab/ip/iface.hpp:60`, `src/forwarding.cpp:394`
-- **What differs:** The field exists and is read in `ip_encap_ind_v4`; nothing writes it.
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `ip_rte_support.ex.c:4733` (the accumulation), `:4788` (the division by elapsed
+  simulation time), `:5216-5219` (`ip_rte_frag_send`'s IGRP gate on the node-wide
+  `routing_protos`), `igrp.pr.c:1359` (the field's only consumer in the whole reference tree:
+  `(load_bps / link_bandwidth) * 255`)
+- **Ours:** `sim/modules/ip/include/netlab/ip/iface.hpp:60-65`, `src/forwarding.cpp:663-679`,
+  `src/dispatch.cpp:508`, `include/netlab/ip/module_data.hpp:270-273`
+- **What differs:** The field exists and is read in `ip_encap_ind_v4`; nothing writes it. Two
+  corrections to this entry. The reference's figure is a **run-long average**, total bits divided
+  by `op_sim_time()`, not a windowed rate. And the update is **gated on the node running IGRP** --
+  the reference calls the updater only when `iprmd_ptr->routing_protos` carries
+  `IPC_RTE_PROTO_IGRP`, with the comment that this is "for simulation efficiency purposes". That
+  gate is not an optimisation we may drop, and our own `spec-ip-icmp.md` 10.2 already recorded it,
+  so the first attempt at this fix -- accumulating unconditionally -- was wrong and the
+  specification caught it. The node-wide union was computed in `wake_routing_protocols` and
+  thrown away; it is now kept on `ModuleData`.
 - **Observable:** Interface load is always 0, and EIGRP's load term with it. Harmless until an
-  IGRP module exists.
+  IGRP module exists -- confirmed, since nothing in this tree sets the IGRP bit outside a test.
+  Measured: a router whose interface 0 carries the IGRP bit, forwarding four 1000-byte datagrams
+  at t = 1..4 s, ends with `load_bits` = **32640** (4 x (8000 + 160)) and `load_bps` =
+  **8157.96050987** (32640 / 4.001, the last datagram arriving 1 ms after it was sent); both were
+  **0** before. Dropping the IGRP gate instead gives the same 32640 and 8157.96 on a router that
+  runs no IGRP at all, where the reference gives 0.
 
 ### I20 — the BGP bit is not forced on for every non-MANET interface
 
