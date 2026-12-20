@@ -120,34 +120,63 @@ Four passes, each answering a different question, and they are not the same ques
 | `arity` | how many arguments does the reference pass to a named `op_*`? | — |
 
 **A file is ported when it is compiled into the product and a test exercises it**, not when it
-clears a pass here. One file is (`sim/modules/refport/ref/src/oms_stat_support.ex.c`). The shim
+clears a pass here. Four files are, all under `sim/modules/refport/ref/src/`:
+`oms_stat_support.ex.c`, `oms_gw.ex.c`, `isakmp_support.ex.c` and `sink.pr.c`. The shim
 defines every procedure with no analogue in this product as an abort that names itself, exactly so
 that a file which clears `syntax` and then calls one stops loudly rather than returning a
 plausible zero. A count from this tool is an upper bound on work done, never a claim about it.
 
 ### Baseline, measured 2026-12-20 on this machine
 
-GCC 15.2.0, `-std=gnu11 -w`, against `sim/modules/refport/include/opnet.h` as committed on branch
-`sim/refport-warnings`:
+GCC 15.2.0, `-std=gnu11 -w`, against `sim/modules/refport/include/` as committed on branch
+`sim/refport-warnings` (which is `opnet.h`, `opnet_fsm.h` and the `prg_*` headers together):
 
 | pass | result | was, on `sim/opnet-h-compat` |
 |---|---|---|
 | `cpp` | **227** of 555 clear (166 `.ex.c`, 61 `.pr.c`) | 59 |
-| `syntax` | **159** of 555 clear — 159 of 383 `.ex.c`, **0 of 172 `.pr.c`** | 25 |
-| clear the project's full warning set as well | **78** of those 159 | — |
-| compiled into the product **and exercised by a test** | **3** | 1 |
+| `syntax` | **212** of 555 clear — 159 of 383 `.ex.c`, 53 of 172 `.pr.c` | 25, none of them `.pr.c` |
+| clear the project's full warning set as well | **80** of those 212 (78 `.ex.c`, 2 `.pr.c`) | — |
+| compiled into the product **and exercised by a test** | **4** | 1 |
 
 All 328 `cpp` failures are an absent header from another part of the installation (`atc.h` 229,
-`oma_ot.h` 48, `ets_api.h` 26, `m3_language.h` 19, five others). Of the 68 that preprocess and do
-not compile, 61 are `.pr.c` blocked on the `FSM_*` macro set. The other 7 are what is left of the
-13 one-off failures this branch started from: 6 were our header disagreeing with a named line of
-the reference's own kernel headers and are fixed; 4 are our `prg_*` headers disagreeing with the
-real `prg_graph.h`, `prg_djk.h`, `prg_file_funcs.h` and `prg_mt.h` and are recorded rather than
-fixed, because those headers are another branch's; 2 (`pnni/pnni_rte_support.ex.c`,
-`pnni/pnni_sig_support.ex.c`) are blocked only by `Objid` being unsigned here and `int` in the
-reference, which is a deliberate deviation; and 1 (`docsis/docsis_msg_support.ex.c`) is the
-reference passing a typed `T**` to the `void**` third parameter `pk_prim_prototypes.h:135`
-really declares.
+`oma_ot.h` 48, `ets_api.h` 26, `m3_language.h` 19, five others).
+
+Of the 15 sources that preprocess and do not compile, 8 are `.pr.c` and the other 7 are what is
+left of the 13 one-off `.ex.c` failures. Those 13 were settled one at a time, and what they turned
+out to be is the useful part:
+
+* **6 were this module's own headers disagreeing with the reference's**, and are fixed:
+  `OPC_NIL` (`gna_custom_attr_support`), `OPC_OBJID_NULL` (`ams_support_v2`),
+  `SimT_Intrpt_Callback` (`oms_resource_support`), `op_pk_fd_access_read_only_ptr`'s `const void**`
+  (`wlan_support`), the missing `op_anim_ime_nobj_update` (`oms_failrec_support`) and the whole
+  qwait family (`oms_bkg_util`). Each cites the kernel header and line it was taken from.
+* **4 are the `prg_*` headers disagreeing with the real ones**, recorded here rather than fixed
+  because those headers belong to another branch. `prg_graph_edge_exists` returns
+  `PrgT_Graph_Edge*`, not `PrgT_Boolean` (`prg_graph.h:108`); `prg_graph_state_handler_register`'s
+  third and fourth parameters are `PrgT_Graph_Destroy_Proc` and `PrgT_Graph_Copy_Proc`, both of
+  `(void*, PrgT_Graph_Element_Type)` (`:58-59, :202`); `PrgT_Djk_Consider_Proc` takes six arguments,
+  not two (`prg_djk.h:87-89`); `prg_tfile_name_list_get` returns `PrgT_List*`, not `PrgT_Boolean`
+  (`prg_file_funcs.h:35`). Those three fix `fc/fc_switch_supp.ex.c` and
+  `utilities/oms/oms_dist_support.ex.c`. The fourth is `prg_mt.h:77-80`:
+  `prg_mt_spinlock_acquire`/`_release` are **macros that expand to nothing** in a sequential build,
+  not functions, which is the whole answer to `oms_topo_table_spinlock` and `tpal_info_hash_lock`
+  being "declared nowhere" — they are declared under `#if defined (OPD_PARALLEL)`
+  (`oms_topo_table.ex.c:37-40`, `tpal_api.ex.c:426-428`) and their unguarded *uses* are fine
+  because the sequential macro never evaluates its argument. Our `prg.h:49-50` declares them as
+  real functions instead, so the argument is evaluated and the global is undeclared.
+* **2 are blocked only by `Objid`**, which is `unsigned int` here and `int` in the reference
+  (`p_objid_type.h:30-31`). `pnni/pnni_rte_support.ex.c:395` and `pnni/pnni_sig_support.ex.c:3756`
+  each define a procedure whose parameter list has `int` and `Objid` in a different order from the
+  declaration in the installation's own `pnni_rte_ptypes.h`. With `Objid` as `int` the two spellings
+  are the same type and the reference's compiler cannot see the inconsistency; with `Objid`
+  unsigned they conflict. Measured: making `Objid` signed clears both files and nothing else
+  breaks — `syntax` 212 → 214, warning set 80 → 86, 57 fewer `-Wsign-conversion` diagnostics — but
+  it changes the base type `netlab::process::ObjId` is checked against in the shim's
+  `static_assert`, so it is the owner's call, not a header tweak.
+* **1 is the reference's own non-conforming C.** `docsis/docsis_msg_support.ex.c:771` passes a
+  typed `T**` to `op_pk_fd_access_ptr`'s third parameter, which `pk_prim_prototypes.h:135` really
+  does declare `void**`. The reference's own build warned about this; GCC 14 and later make it an
+  error. #198 was right to leave the declaration alone.
 
 ### The reference's own kernel include tree is readable (found 2026-12-20)
 
