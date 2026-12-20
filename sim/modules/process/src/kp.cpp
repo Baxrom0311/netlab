@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <numbers>
 
 #include "envelope.hpp"
 #include "netlab/rng/distributions.hpp"
@@ -1726,8 +1727,35 @@ KpResult<rng::Distribution> op_dist_load(std::string_view name, double a, double
         spec.name = "gamma";
         spec.params = {b, a};  // OPNET (scale, shape) -> ours (shape, scale)
     } else if (n == "erlang") {
+        // Finding N8, decided 2026-12-20. The reference states erlang's two arguments twice and
+        // the two statements disagree on BOTH of them:
+        //
+        //   base/dist_source.pr.m (the Distribution Parameters enumeration, and the same string
+        //       in every model that inherits it) says `erlang (scale, shape)`;
+        //   oms_dist_support.ex.c:919-922 returns `arg1` as the mean and :989-995 returns
+        //       `arg1 * arg1 / arg0` as the variance, with the comment
+        //       `/* Variance [n/a^2] is computed as [n/a]^2 * [1/n] */`.
+        //
+        // For Erlang with shape k and scale theta the moments are k*theta and k*theta^2, and
+        // (k*theta)^2 / k == k*theta^2 holds ONLY when arg0 = k and arg1 = k*theta: arg0 is the
+        // SHAPE and arg1 the MEAN. The comment's own algebra says the same -- `n` is arg0 and
+        // `n/a` is arg1, so arg0 is the order and arg1 the mean of an n-stage rate-a Erlang.
+        // The same two helpers' weibull branches use arg0 as the shape and arg1 as the scale,
+        // matching `weibull (shape, scale)`, so the inconsistency is erlang's alone.
+        //
+        // This project follows the reference's CODE when its code and its own documentation
+        // disagree (the precedent set by A6's PCR units and by N3's wrong comment), so arg0 is
+        // the shape and arg1 the mean, and our scale is arg1/arg0. Until 2026-12-20 this line
+        // read `{b, a}` and followed the attribute string instead, which put a factor of k or
+        // 1/k on every Erlang outcome relative to this reading.
+        //
+        // A non-integer arg0 is now a refused load rather than a scale: `rng::erlang` takes an
+        // integer number of stages, and nothing in `std/` says what the reference's pdf does with
+        // a fractional order. Refusing is what `Distribution::create` would do anyway; the guard
+        // is here so that the error does not depend on an intermediate inf or NaN from `b / a`.
+        if (!(a >= 1) || a != std::floor(a)) return kp_fail(KpError::InvalidArgument);
         spec.name = "erlang";
-        spec.params = {b, a};  // OPNET (scale, shape) -> ours (k, scale)
+        spec.params = {a, b / a};  // OPNET (shape, mean) -> ours (k, scale)
     } else if (n == "weibull") {
         spec.name = "weibull";
         spec.params = {a, b};
@@ -1749,6 +1777,44 @@ KpResult<rng::Distribution> op_dist_load(std::string_view name, double a, double
     } else if (n == "geometric") {
         spec.name = "geometric";
         spec.params = {a};
+    } else if (n == "chi_square") {
+        // Finding N9. `base/dist_source.pr.m` names it `chi_square (mean)`, and
+        // `oms_dist_mean_compute:883-886` / `oms_dist_variance_compute:950-953` return `arg0` and
+        // `2 * arg0` -- the moments of a chi-square with `arg0` degrees of freedom. So the single
+        // argument is the number of degrees of freedom, which is also the mean, and no conversion
+        // is needed.
+        spec.name = "chi_square";
+        spec.params = {a};
+    } else if (n == "extreme") {
+        spec.name = "extreme";
+        spec.params = {a, b};  // `extreme (location, scale)`, our order
+    } else if (n == "laplace") {
+        spec.name = "laplace";
+        spec.params = {a, b};  // `laplace (mean, scale)`; the mean IS the location
+    } else if (n == "logistic") {
+        spec.name = "logistic";
+        spec.params = {a, b};  // `logistic (mean, scale)`; the mean IS the location
+    } else if (n == "power function" || n == "power_function") {
+        spec.name = "power_function";
+        spec.params = {a, b};  // `power function (shape, scale)`, our order
+    } else if (n == "rayleigh") {
+        // `rayleigh (mean)`. The Rayleigh has one parameter, sigma, and its mean is
+        // sigma*sqrt(pi/2), so OPNET's argument is not the parameter -- it is the mean, the way
+        // `normal`'s second argument is the variance rather than the standard deviation. Our
+        // `rayleigh(sigma)` therefore takes mean*sqrt(2/pi).
+        if (!(a > 0)) return kp_fail(KpError::InvalidArgument);
+        spec.name = "rayleigh";
+        spec.params = {a * std::sqrt(2.0 / std::numbers::pi)};
+    } else if (n == "scripted") {
+        // `scripted (filename)` cannot arrive through this entry point at all: its argument is a
+        // file name, and the reference intercepts the name in `oms_dist_load_from_string` /
+        // `oms_dist_scaled_load_from_string` (oms_dist_support.ex.c:297-309) and routes it to
+        // `oms_dist_load_from_file`, which never reaches `oms_dist_load`. `netlab::rng` has the
+        // playback itself (`scripted(v0,v1,...)`, finding N9); what is still missing here is the
+        // file read, which needs `op_prg_gdf_read` -- unimplemented (see kp.hpp). Refusing is
+        // closer than silently constructing a one-entry table out of a file name read as a
+        // number, which is what the `constant` fallback below would otherwise do.
+        return kp_fail(KpError::Unimplemented);
     } else if (n == "unset") {
         // The reference tests for "unset" before loading anything and yields a nil handle, which
         // its callers turn into `op_sim_end` (oms_dist_support.ex.c:176-181, :236-246). It is the
@@ -1760,7 +1826,11 @@ KpResult<rng::Distribution> op_dist_load(std::string_view name, double a, double
         // (oms_dist_support.ex.c:584-612). Finding N7. Until 2026-12-20 this returned
         // InvalidArgument, which `DistAttr::load` then turned into "this attribute has no
         // distribution" -- so `gauss(0,1)` or `chi_square(5)` silently produced no traffic at all
-        // instead of a constant stream, and the run completed looking healthy.
+        // instead of a constant stream, and the run completed looking healthy. (`chi_square` is
+        // no longer an example of that: finding N9 added it and the five other missing OPNET
+        // names above. What still reaches this arm is a name OPNET does not have either, and
+        // `smoothed pareto` / `oms_pareto`, which are custom names registered by
+        // `oms_dist_load:588-598` rather than predefined distributions.)
         //
         // No draw is consumed by the fallback, and `constant` consumes none when sampled either,
         // so a scenario that reaches it keeps every other stream where it was.
@@ -1823,9 +1893,11 @@ KpResult<rng::Distribution> op_dist_load_from_string(std::string_view text) {
 //
 // That is not the same as multiplying the outcome, which is what this tree did until 2026-12-20
 // (finding N5). The two agree for every form whose arg0 is a pure scale -- constant, exponential,
-// poisson, gamma(scale,shape), erlang(scale,shape), pareto(location,shape) -- and for uniform and
+// poisson, gamma(scale,shape), pareto(location,shape) -- and for uniform and
 // uniform_int, whose second argument the reference scales as well. They part for every other
 // two-argument form:
+//   erlang(shape,mean)        the SHAPE scales (finding N8 settled arg0 as the order, not the
+//                             scale), so the number of stages moves and the mean does not
 //   normal(mean,variance)     the mean scales, the variance does not, so the sd is unscaled
 //   lognormal(mean,variance)  the same, on the moments of the outcome
 //   triangular(min,max)       only min scales, so the mode and the width move

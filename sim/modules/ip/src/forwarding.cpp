@@ -290,7 +290,14 @@ void datagram_dest_get(ModuleData& md, const Dgram& d, RteInfo& rec) {
             return;
         }
         rec.destroy_pkt = true;
-        rec.drop = DropReason::RoutingBlackhole;
+        // The reason an unroutable datagram is discarded with is chosen on TWO tests in the
+        // reference, not one (ip/ip_rte_support.ex.c:1904-1923, finding G8): multicast first, then
+        // where the datagram came from. `"Routing Blackhole"` -- what this line used to set for
+        // every unroutable multicast datagram -- is the reference's reason for the UNICAST branch
+        // alone (:1922) and is never used for a multicast one. `rec.from_higher_layer` is the exact
+        // complement of the reference's `packet_from_lower_layer`.
+        rec.drop = rec.from_higher_layer ? DropReason::OutgoingInterfaceNoMulticast
+                                         : DropReason::MulticastOnBroadcastMedia;
         return;
     }
     if (d.dest.is_limited_broadcast()) rec.dest_type = PktDestType::Broadcast;

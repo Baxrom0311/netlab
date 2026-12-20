@@ -66,6 +66,54 @@ double pareto(Rng& r, double shape, double scale) noexcept {
     return scale * std::pow(r.uniform_open(), -1.0 / shape);
 }
 
+// ---- the six OPNET names added for finding N9 ------------------------------------------------
+namespace {
+
+// A uniform in the OPEN interval (0,1). `uniform_open` gives (0,1]: its 53-bit grid is
+// { k * 2^-53 : k = 1 .. 2^53 }, so it excludes 0 and includes 1. `extreme`, `laplace` and
+// `logistic` invert a CDF that diverges at BOTH endpoints, so the one draw in 2^53 that lands
+// exactly on 1 is read as the adjacent grid point, the largest double below 1. That point is then
+// drawn with probability 2^-52 instead of 2^-53; the alternative -- redrawing -- would make the
+// number of draws per sample depend on the draw itself, which is exactly the determinism hazard
+// this module refuses (sim/docs/rng.md). `exponential`, `weibull`, `pareto` and `rayleigh` need
+// only (0,1] because their transform is finite at 1.
+double uniform_unit_open(Rng& r) noexcept {
+    const double u = r.uniform_open();
+    return u < 1.0 ? u : 1.0 - 0x1p-53;
+}
+
+}  // namespace
+
+double chi_square(Rng& r, double dof) noexcept { return gamma(r, 0.5 * dof, 2.0); }
+
+double extreme(Rng& r, double location, double scale) noexcept {
+    // F(x) = exp(-exp(-(x-mu)/b))  =>  x = mu - b * ln(-ln u).
+    return location - scale * std::log(-std::log(uniform_unit_open(r)));
+}
+
+double laplace(Rng& r, double location, double scale) noexcept {
+    // F(x) = 0.5*exp((x-mu)/b) below mu and 1 - 0.5*exp(-(x-mu)/b) above it.
+    const double u = uniform_unit_open(r);
+    return u < 0.5 ? location + scale * std::log(2.0 * u) : location - scale * std::log(2.0 * (1.0 - u));
+}
+
+double logistic(Rng& r, double location, double scale) noexcept {
+    const double u = uniform_unit_open(r);
+    return location + scale * std::log(u / (1.0 - u));
+}
+
+double power_function(Rng& r, double shape, double scale) noexcept {
+    // F(x) = (x/scale)^shape on [0, scale)  =>  x = scale * u^(1/shape). `uniform01`'s [0,1)
+    // keeps the support half-open at the top, the way `uniform_real` does.
+    return scale * std::pow(r.uniform01(), 1.0 / shape);
+}
+
+double rayleigh(Rng& r, double sigma) noexcept {
+    // F(x) = 1 - exp(-x^2/(2 sigma^2))  =>  x = sigma * sqrt(-2 ln u). u == 1 gives 0, which is
+    // in the support, so (0,1] is enough.
+    return sigma * std::sqrt(-2.0 * std::log(r.uniform_open()));
+}
+
 double triangular(Rng& r, double lo, double mode, double hi) noexcept {
     if (hi <= lo) return lo;
     const double u = r.uniform01();

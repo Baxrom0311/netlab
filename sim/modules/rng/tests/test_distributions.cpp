@@ -3,8 +3,10 @@
 // with probability 0.1% over random seeds. If a test fails, investigate -- do not just
 // change the seed.
 #include <algorithm>
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
+#include <cstdint>
 #include <functional>
 #include <string>
 #include <vector>
@@ -13,6 +15,7 @@
 #include "netlab/rng/pdf_spec.hpp"
 
 using namespace netlab::rng;
+using Catch::Approx;
 
 namespace {
 
@@ -130,6 +133,26 @@ TEST_CASE("KS: continuous distributions fit their CDFs") {
     ks("erlang(40,1)", [](double x) { return gamma_p(40, x); }, 9);    // multi-block product path
     ks("weibull(1.5,3)", [](double x) { return 1 - std::exp(-std::pow(x / 3, 1.5)); }, 10);
     ks("pareto(2.5,4)", [](double x) { return x < 4 ? 0.0 : 1 - std::pow(4 / x, 2.5); }, 11);
+    // ---- finding N9: the six OPNET names added 2026-12-20 ------------------------------------
+    // Each CDF below is the standard closed form of the distribution the OPNET attribute names,
+    // written out here rather than taken from the sampler, so the test checks the sampler against
+    // the definition and not against itself.
+    ks("chi_square(1)", [](double x) { return gamma_p(0.5, x / 2); }, 13);    // gamma shape < 1 path
+    ks("chi_square(7)", [](double x) { return gamma_p(3.5, x / 2); }, 14);
+    ks("extreme(2,3)", [](double x) { return std::exp(-std::exp(-(x - 2) / 3)); }, 15);
+    ks("laplace(-1,2)", [](double x) {
+        const double z = (x + 1) / 2;
+        return z < 0 ? 0.5 * std::exp(z) : 1 - 0.5 * std::exp(-z);
+    }, 16);
+    ks("logistic(4,0.5)", [](double x) { return 1 / (1 + std::exp(-(x - 4) / 0.5)); }, 17);
+    ks("power_function(2.5,10)", [](double x) {
+        return x <= 0 ? 0.0 : (x >= 10 ? 1.0 : std::pow(x / 10, 2.5));
+    }, 18);
+    ks("power_function(0.4,3)", [](double x) {   // shape < 1: the density blows up at 0
+        return x <= 0 ? 0.0 : (x >= 3 ? 1.0 : std::pow(x / 3, 0.4));
+    }, 19);
+    ks("rayleigh(2)", [](double x) { return x <= 0 ? 0.0 : 1 - std::exp(-x * x / 8); }, 20);
+
     ks("triangular(1,2,5)", [](double x) {
         if (x <= 1) return 0.0;
         if (x <= 2) return (x - 1) * (x - 1) / (4.0 * 1.0);
@@ -205,6 +228,176 @@ TEST_CASE("sample mean and variance agree with analytic moments") {
     moments("geometric(0.3)", 76);
     moments("bernoulli(0.15)", 77);
     moments("discrete(1:3,4:1,9:6)", 78);
+    // Finding N9. `extreme` and `logistic` have heavy-ish fourth moments, so their sample variance
+    // converges more slowly than the default 5 % bound allows at n = 400000.
+    moments("chi_square(4)", 81);
+    moments("chi_square(0.5)", 82);
+    moments("extreme(1,2)", 83, 0.08);
+    moments("laplace(3,1.5)", 84, 0.08);
+    moments("logistic(-2,0.75)", 85, 0.08);
+    moments("power_function(3,5)", 86);
+    moments("power_function(0.5,2)", 87);
+    moments("rayleigh(1.5)", 88);
+    moments("scripted(1,2,3,4,5,6,7,8,9,10)", 89);   // consumes no draw; mean 5.5, variance 8.25
+}
+
+TEST_CASE("N9: the added distributions match their published constants") {
+    // Known answers taken from the definitions and from standard tables, not from this tree.
+    // CONTRACT.md: published test vectors are free to use.
+
+    // Chi-square upper quantiles, standard tables (alpha = 0.05 and 0.01). These check `gamma_p`
+    // -- the CDF the KS test above compares the sampler against -- against published values.
+    struct Q { double dof, x, p; };
+    for (const Q& q : {Q{1, 3.841459, 0.95}, Q{2, 5.991465, 0.95}, Q{5, 11.070498, 0.95},
+                       Q{10, 18.307038, 0.95}, Q{1, 6.634897, 0.99}, Q{5, 15.086272, 0.99},
+                       Q{10, 23.209251, 0.99}, Q{10, 3.940299, 0.05}}) {
+        INFO("chi-square dof=" << q.dof << " x=" << q.x);
+        REQUIRE(std::fabs(gamma_p(q.dof / 2, q.x / 2) - q.p) < 1e-6);
+    }
+
+    // And the sampler reproduces those quantiles empirically.
+    {
+        const auto d = make("chi_square(10)");
+        Rng r(91, 400);
+        constexpr int n = 200000;
+        int below95 = 0, below05 = 0;
+        for (int i = 0; i < n; ++i) {
+            const double v = d.sample(r);
+            if (v <= 18.307038) ++below95;
+            if (v <= 3.940299) ++below05;
+        }
+        // 4 sigma on a binomial proportion.
+        REQUIRE(std::fabs(below95 / double(n) - 0.95) < 4 * std::sqrt(0.95 * 0.05 / n));
+        REQUIRE(std::fabs(below05 / double(n) - 0.05) < 4 * std::sqrt(0.05 * 0.95 / n));
+    }
+
+    // Closed-form medians and probabilities, each a constant of the distribution:
+    //   Gumbel   median = mu - beta*ln(ln 2)        = mu + 0.3665129205... * beta
+    //   Rayleigh median = sigma*sqrt(2 ln 2)        = 1.1774100226... * sigma
+    //   Laplace  P(|X-mu| <= b) = 1 - 1/e           = 0.6321205588...
+    //   Logistic F(mu + s) = 1/(1 + 1/e)            = 0.7310585786...
+    //   Power    F(scale * 2^(-1/shape)) = 1/2      (the median by construction)
+    struct Frac { const char* spec; std::function<bool(double)> hit; double p; std::uint64_t seed; };
+    const std::vector<Frac> kFracs{
+        {"extreme(2,3)", [](double x) { return x <= 2 - 3 * std::log(std::log(2.0)); }, 0.5, 92},
+        {"rayleigh(2)", [](double x) { return x <= 2 * std::sqrt(2 * std::log(2.0)); }, 0.5, 93},
+        {"laplace(-1,2)", [](double x) { return std::fabs(x + 1) <= 2; }, 1 - std::exp(-1.0), 94},
+        {"logistic(4,0.5)", [](double x) { return x <= 4.5; }, 1 / (1 + std::exp(-1.0)), 95},
+        {"power_function(2.5,10)", [](double x) { return x <= 10 * std::pow(0.5, 1 / 2.5); }, 0.5, 96},
+    };
+    for (const Frac& f : kFracs) {
+        INFO(f.spec);
+        const auto d = make(f.spec);
+        Rng r(f.seed, 500);
+        constexpr int n = 200000;
+        int hits = 0;
+        for (int i = 0; i < n; ++i)
+            if (f.hit(d.sample(r))) ++hits;
+        REQUIRE(std::fabs(hits / double(n) - f.p) < 4 * std::sqrt(f.p * (1 - f.p) / n));
+    }
+}
+
+TEST_CASE("N9: the added samplers consume a fixed number of draws") {
+    // The determinism contract (CONTRACT.md, sim/docs/rng.md): a stream's position after a sample
+    // must depend only on the distribution, never on the value drawn. Five of the six are single
+    // inverse-CDF transforms and must advance the generator by exactly one `next_u64` whatever
+    // their parameters; `scripted` must advance it by none at all. This is checked against the raw
+    // generator state, so it would catch a rejection loop or a second draw added later.
+    for (const char* spec : {"extreme(0,1)", "extreme(100,0.001)", "laplace(0,1)", "laplace(-5,1000)",
+                             "logistic(0,1)", "logistic(7,0.01)", "power_function(0.25,1)",
+                             "power_function(40,1e6)", "rayleigh(1)", "rayleigh(1e-9)"}) {
+        INFO(spec);
+        const auto d = make(spec);
+        Rng a(7, 9), b(7, 9);
+        for (int i = 0; i < 500; ++i) {
+            const double v = d.sample(a);
+            REQUIRE(std::isfinite(v));
+            (void)b.next_u64();
+            REQUIRE(a.state() == b.state());
+        }
+    }
+    // `scripted` consumes nothing: the generator is where it started after a whole table and more.
+    {
+        auto d = make("scripted(3,1,4,1,5,9,2,6)");
+        Rng a(7, 9);
+        const auto before = a.state();
+        for (int i = 0; i < 100; ++i) (void)d.sample(a);
+        REQUIRE(a.state() == before);
+    }
+    // `chi_square` inherits `gamma`'s rejection loop, so its draw count is NOT fixed -- which is
+    // allowed, and already true of `gamma` and `normal`. What must hold is that the position after
+    // n samples is reproducible from the same stream coordinates.
+    {
+        const auto d = make("chi_square(3)");
+        Rng a(11, 13), b(11, 13);
+        for (int i = 0; i < 500; ++i) REQUIRE(d.sample(a) == d.sample(b));
+        REQUIRE(a.state() == b.state());
+        Rng c(11, 13), c2(11, 13);
+        for (int i = 0; i < 50; ++i) (void)d.sample(c);
+        (void)c2.next_u64();
+        REQUIRE_FALSE(c.state() == c2.state());   // it really does draw a variable number
+    }
+}
+
+TEST_CASE("N9: oms_pareto is the pareto this module already had") {
+    // The other half of N9's census: `oms_dist_load:588-598` registers two names by hand that are
+    // not among the 23 predefined ones. `oms_dist_pareto_outcome` (oms_dist_support.ex.c:1172-1188)
+    // is
+    //     while ((uniform_outcome = op_dist_uniform (1.0)) == 0.0) {}
+    //     pareto_outcome = location_parameter * pow (uniform_outcome, (-1.0 / shape_parameter));
+    // which is exactly `rng::pareto(shape, scale = location)` -- the loop only rejects an exact
+    // zero, which `uniform_open` cannot produce in the first place. So `oms_pareto` needs no new
+    // shape here; a model asking for it gets the right numbers from `pareto(shape, location)`.
+    // `smoothed pareto` (:1190-1216) is a genuinely different two-branch transform and is NOT
+    // implemented -- see the N9 entry.
+    Rng a(4242, 31), b(4242, 31);
+    for (int i = 0; i < 200; ++i) {
+        const double u = b.uniform_open();
+        REQUIRE(u > 0.0);
+        REQUIRE(pareto(a, 2.5, 4.0) == 4.0 * std::pow(u, -1.0 / 2.5));
+    }
+}
+
+TEST_CASE("N9: scripted plays the table back cyclically and nothing else") {
+    // oms_dist_scripted_file_outcome (oms_dist_support.ex.c:664-681):
+    //     outcome = file_outcome_ptr [*current_index];
+    //     *current_index = (*current_index + 1) % num_outcomes;
+    const std::vector<double> table{2.5, -1.0, 0.0, 7.25};
+    auto d = make("scripted(2.5,-1,0,7.25)");
+    REQUIRE(d.spec().params == table);
+    Rng r(1, 1);
+    for (int cycle = 0; cycle < 3; ++cycle)
+        for (std::size_t i = 0; i < table.size(); ++i) {
+            REQUIRE(d.cursor() == i);
+            REQUIRE(d.sample(r) == table[i]);
+        }
+    REQUIRE(d.cursor() == 0);
+
+    // A fresh handle starts at the front, so two owners of the same attribute string agree.
+    const auto e = make("scripted(2.5,-1,0,7.25)");
+    REQUIRE(e.sample(r) == 2.5);
+
+    // A copy carries the position, which is what makes a DistAttr copy replay identically.
+    d.restart();
+    (void)d.sample(r);
+    (void)d.sample(r);
+    const auto copy = d;
+    REQUIRE(copy.cursor() == 2);
+    REQUIRE(copy.sample(r) == 0.0);
+
+    // A single-entry table is a constant.
+    const auto one = make("scripted(42)");
+    for (int i = 0; i < 5; ++i) REQUIRE(one.sample(r) == 42.0);
+
+    // Moments are the table's own, exactly: mean 8.75/4 = 2.1875, and the population variance
+    // (0.3125^2 + 3.1875^2 + 2.1875^2 + 5.0625^2) / 4 = 40.671875 / 4 = 10.16796875.
+    REQUIRE(d.mean() == Approx(2.1875));
+    REQUIRE(d.variance() == Approx(10.16796875));
+    double m = 0, v = 0;
+    for (double x : table) m += x / 4;
+    for (double x : table) v += (x - m) * (x - m) / 4;
+    REQUIRE(d.mean() == Approx(m));
+    REQUIRE(d.variance() == Approx(v));
 }
 
 TEST_CASE("edge cases are well-defined") {
@@ -235,4 +428,75 @@ TEST_CASE("distribution draws are pinned (regression guard)") {
     // Real-valued draws agree to libm precision.
     REQUIRE(std::fabs(exponential(r, 2.0) - 5.0257333961734405) < 1e-12);
     REQUIRE(std::fabs(normal(r, 0.0, 1.0) - 0.39495542945190132) < 1e-12);
+}
+
+TEST_CASE("N9: the added samplers invert their CDFs on the draw the generator actually made") {
+    // The strongest vector available for an inverse-CDF sampler: take the very uniform the stream
+    // yields, apply the closed-form inverse by hand, and require the sampler to return it to the
+    // last ulp of libm. A sampler that used the wrong transform, the wrong parameter order or the
+    // wrong interval would miss by far more than 1e-12.
+    constexpr std::uint64_t kSeed = 20261220, kStream = 77;
+    auto u_open = [&](int n) {   // the n-th (0-based) draw of `uniform_open` on that stream
+        Rng r(kSeed, kStream);
+        double u = 0;
+        for (int i = 0; i <= n; ++i) u = r.uniform_open();
+        return u;
+    };
+    auto u_01 = [&](int n) {
+        Rng r(kSeed, kStream);
+        double u = 0;
+        for (int i = 0; i <= n; ++i) u = r.uniform01();
+        return u;
+    };
+    auto close = [](double a, double b) { return std::fabs(a - b) <= 1e-12 * std::max(1.0, std::fabs(b)); };
+
+    {   // extreme(location, scale): x = mu - b * ln(-ln u)
+        Rng r(kSeed, kStream);
+        for (int i = 0; i < 8; ++i) {
+            const double want = 2.0 - 3.0 * std::log(-std::log(u_open(i)));
+            REQUIRE(close(extreme(r, 2.0, 3.0), want));
+        }
+    }
+    {   // laplace(location, scale), both branches
+        Rng r(kSeed, kStream);
+        for (int i = 0; i < 8; ++i) {
+            const double u = u_open(i);
+            const double want = u < 0.5 ? -1.0 + 2.0 * std::log(2 * u) : -1.0 - 2.0 * std::log(2 * (1 - u));
+            REQUIRE(close(laplace(r, -1.0, 2.0), want));
+        }
+    }
+    {   // logistic(location, scale): x = mu + s * ln(u / (1-u))
+        Rng r(kSeed, kStream);
+        for (int i = 0; i < 8; ++i) {
+            const double u = u_open(i);
+            REQUIRE(close(logistic(r, 4.0, 0.5), 4.0 + 0.5 * std::log(u / (1 - u))));
+        }
+    }
+    {   // power_function(shape, scale): x = scale * u^(1/shape), drawn from [0,1)
+        Rng r(kSeed, kStream);
+        for (int i = 0; i < 8; ++i)
+            REQUIRE(close(power_function(r, 2.5, 10.0), 10.0 * std::pow(u_01(i), 1 / 2.5)));
+    }
+    {   // rayleigh(sigma): x = sigma * sqrt(-2 ln u)
+        Rng r(kSeed, kStream);
+        for (int i = 0; i < 8; ++i)
+            REQUIRE(close(rayleigh(r, 2.0), 2.0 * std::sqrt(-2 * std::log(u_open(i)))));
+    }
+    {   // chi_square(dof) IS gamma(dof/2, 2), so it must agree draw for draw with it.
+        Rng a(kSeed, kStream), b(kSeed, kStream);
+        for (int i = 0; i < 8; ++i) REQUIRE(chi_square(a, 7.0) == gamma(b, 3.5, 2.0));
+    }
+
+    // Pinned regression guard: the first draw of each sampler on that stream, as measured on
+    // 2026-12-20 (Debug + ASan/UBSan, GCC 15, this machine) AFTER the closed-form checks above had
+    // established that the samplers are correct. These values are a behaviour fence, not a
+    // derivation -- what derives them is the block above. See sim/docs/rng.md on libm ulps.
+    Rng r(kSeed, kStream);
+    REQUIRE(std::fabs(extreme(r, 0.0, 1.0) - 0.40705252907564576) < 1e-12);
+    REQUIRE(std::fabs(laplace(r, 0.0, 1.0) - 0.48995579382796167) < 1e-12);
+    REQUIRE(std::fabs(logistic(r, 0.0, 1.0) - -1.1482872240077984) < 1e-12);
+    REQUIRE(std::fabs(power_function(r, 2.0, 1.0) - 0.67031999737163805) < 1e-12);
+    REQUIRE(std::fabs(rayleigh(r, 1.0) - 0.74045846147829097) < 1e-12);
+    Rng q(kSeed, kStream);
+    REQUIRE(std::fabs(chi_square(q, 7.0) - 5.014132592125633) < 1e-12);
 }

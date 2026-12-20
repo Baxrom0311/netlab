@@ -37,6 +37,33 @@ namespace netlab::rng {
 [[nodiscard]] std::int64_t geometric(Rng& r, double p) noexcept;
 [[nodiscard]] bool bernoulli(Rng& r, double p) noexcept;
 
+// ---- the six OPNET names this table was missing (finding N9) ----------------------------------
+// Parameterised the way the rest of this header is: in the distribution's own natural parameters,
+// with `op_dist_load` converting OPNET's arguments (`rayleigh` is the only one whose OPNET
+// argument is not a natural parameter -- it is the mean). Each of the five inverse-CDF samplers
+// consumes EXACTLY ONE draw whatever its parameters, which is what keeps a stream replayable when
+// several distributions share it; `chi_square` inherits `gamma`'s rejection loop and so consumes a
+// variable number, as `gamma` and `erlang` already do.
+//
+// `extreme`, `laplace` and `logistic` are the first samplers here whose transform diverges at
+// BOTH ends of the unit interval, so they draw from the open interval (see `uniform_unit_open` in
+// the .cpp) rather than from `uniform_open`'s (0,1].
+
+// Chi-square with `dof` degrees of freedom; Gamma(dof/2, 2). Mean dof, variance 2*dof.
+[[nodiscard]] double chi_square(Rng& r, double dof) noexcept;
+// Gumbel, the type-I extreme-value distribution of a maximum:
+// F(x) = exp(-exp(-(x - location) / scale)). Mean location + scale*egamma.
+[[nodiscard]] double extreme(Rng& r, double location, double scale) noexcept;
+// Laplace (double exponential): f(x) = exp(-|x - location| / scale) / (2*scale).
+[[nodiscard]] double laplace(Rng& r, double location, double scale) noexcept;
+// Logistic: F(x) = 1 / (1 + exp(-(x - location) / scale)). Variance (scale*pi)^2 / 3.
+[[nodiscard]] double logistic(Rng& r, double location, double scale) noexcept;
+// Power function: F(x) = (x/scale)^shape on [0, scale) -- pareto's inverse. Mean
+// scale*shape/(shape+1).
+[[nodiscard]] double power_function(Rng& r, double shape, double scale) noexcept;
+// Rayleigh: F(x) = 1 - exp(-x^2 / (2*sigma^2)), support [0, inf). Mean sigma*sqrt(pi/2).
+[[nodiscard]] double rayleigh(Rng& r, double sigma) noexcept;
+
 // Walker/Vose alias table: O(1) sampling of an index from non-negative weights.
 class AliasTable {
 public:

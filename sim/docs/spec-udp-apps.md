@@ -917,7 +917,7 @@ it; the second argument is multiplied only for `uniform` and `uniform_int`.
 `[F: tpal_app_support.ex.c; gna_ftp_mgr.pr.c; oms_dist_support.ex.c:336-358]`
 `[corrected 2026-12-20, finding N5: this said it "multiplies interarrival outcomes by
 1/scaling_factor", and the implementation did exactly that. The two are the same thing only where
-arg0 is a pure scale -- constant, exponential, poisson, gamma(scale,shape), erlang(scale,shape),
+arg0 is a pure scale -- constant, exponential, poisson, gamma(scale,shape),
 pareto(location,shape) -- and for the two uniform forms, whose second argument the reference scales
 as well. They part for every other two-argument form: normal(mean,variance) and
 lognormal(mean,variance) scale the mean and leave the variance, so the spread does not scale;

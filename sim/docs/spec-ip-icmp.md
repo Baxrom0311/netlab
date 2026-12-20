@@ -1770,8 +1770,9 @@ the buffer package on enqueue/dequeue; not recorded in Efficiency Mode.
 31. **Out of scope in this implementation**: the Slot Based processing scheme
     (`ip_rte_distrib_cpu` / `ip_rte_slot`, 12.2), the IP cloud (`ip_rte_cloud`, 12.3), multicast,
     MPLS, VRF, NAT, firewall and ACL/policy routing, compression delays, IPv6, tunnels and
-    background traffic. A multicast datagram is dropped with "Routing Blackhole"; the other
-    features are simply absent. Acceptance tests 18, 19 and the multicast clauses of 10 and 14
+    background traffic. A multicast datagram is dropped with the two reasons step 18 names
+    ("Multicast Packet on Broadcast Media" from below, "Outgoing Interface Does Not Support
+    Multicast" from above -- finding G8, closed 2026-12-20); the other features are simply absent. Acceptance tests 18, 19 and the multicast clauses of 10 and 14
     are not reproduced.
 32. **Attribute-layout and engine mappings** (our build): the QoS columns live in the
     `Interface Information` rows rather than a separate `ip qos parameters` compound (both are per

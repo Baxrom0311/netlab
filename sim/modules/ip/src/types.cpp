@@ -14,6 +14,8 @@ std::string_view to_string(DropReason r) {
         case DropReason::DroppedByPacketFilter: return "Dropped by Packet Filter";
         case DropReason::CarPolicyViolation: return "Rejected on CAR policy violation";
         case DropReason::RoutingBlackhole: return "Routing Blackhole";
+        case DropReason::MulticastOnBroadcastMedia: return "Multicast Packet on Broadcast Media";
+        case DropReason::OutgoingInterfaceNoMulticast: return "Outgoing Interface Does Not Support Multicast";
         case DropReason::NoRouteToDestination: return "No route to destination";
         case DropReason::NoRouteToDestinationHost: return "No Route to Destination";
         case DropReason::DroppedOnNonRoutingNode: return "Dropped on a non-routing node";

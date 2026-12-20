@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 29
+    open findings: 26
 
 ## Settled by a reading, and NOT a finding
 
@@ -3573,8 +3573,9 @@ should not spend it again.
 ### G8 — an unroutable multicast datagram gets one drop reason where the reference has two
 
 - **Module:** ip (multicast forwarding)
-- **Status:** open, VERIFIED on the reference side -- the citation below was read on 2026-12-20
-- **Reference:** `ip/ip_rte_support.ex.c:1903-1922`
+- **Status:** closed 2026-12-20, VERIFIED on both sides -- the citation below was read on
+  2026-12-20 when the entry was filed and re-read on 2026-12-20 before the fix.
+- **Reference:** `ip/ip_rte_support.ex.c:1904-1923`
   The discard reason of an unroutable datagram is chosen on two tests, not one. Multicast first,
   then where the datagram came from:
 
@@ -3593,31 +3594,57 @@ should not spend it again.
           }
       else
           {
-          ip_rte_dgram_discard (..., "Routing Blackhole");                            /* :1921 */
+          ip_rte_dgram_discard (..., "Routing Blackhole");                            /* :1922 */
           }
 
   So `"Routing Blackhole"` is reserved for UNICAST there, and neither multicast string is ever
-  used for a unicast datagram.
-- **Ours:** `sim/modules/ip/src/forwarding.cpp:293` -- `datagram_dest_get` sets
+  used for a unicast datagram. **Citation correction, 2026-12-20:** the filing numbered the
+  `"Routing Blackhole"` call `:1921`; it is `:1922`. `:1911` and `:1916` were right, and
+  `grep -rn` over the whole of `std/` finds the two multicast strings at those two lines and
+  nowhere else, so the reference uses each of them from exactly one site.
+- **Ours:** `sim/modules/ip/src/forwarding.cpp:293` -- `datagram_dest_get` set
   `rec.drop = DropReason::RoutingBlackhole;` for every unroutable multicast datagram, from below
   or from above alike, and `sim/modules/ip/src/types.cpp:16` prints it as `"Routing Blackhole"`.
-  `DropReason` (`sim/modules/ip/include/netlab/ip/types.hpp:164-188`) has no equivalent of either
-  multicast string.
-- **What differs:** One reason where the reference has two, and the one we use is the reference's
-  unicast reason. The two tests the reference makes we already have in hand at that line:
-  `rec.from_higher_layer` is the exact complement of `packet_from_lower_layer`.
+  `DropReason` (`sim/modules/ip/include/netlab/ip/types.hpp`) had no equivalent of either
+  multicast string. Fixed: two values, `DropReason::MulticastOnBroadcastMedia` and
+  `DropReason::OutgoingInterfaceNoMulticast`, two `to_string` arms, and the reference's inner test
+  written as `rec.from_higher_layer ? OutgoingInterfaceNoMulticast : MulticastOnBroadcastMedia`
+  (`rec.from_higher_layer` is the exact complement of `packet_from_lower_layer`).
+- **What differs:** One reason where the reference has two, and the one we used is the reference's
+  unicast reason.
 - **Observable:** The `IP.Traffic Dropped` breakdown and the IP notification log of a run with an
-  unroutable group name the wrong cause, and a run whose multicast drops are all from the
-  application is indistinguishable from one whose drops are all from the wire. No count changes;
-  the reason string does.
-- **Found 2026-12-20** while verifying G3 and G5, and filed rather than fixed because it is in
-  neither of their scopes -- it is unicast-path code in the ip module, not multicast-module code.
-  The two strings already exist in this tree, unused, as
-  `DiscardReason::MulticastOnBroadcastMedia` and `DiscardReason::OutgoingInterfaceNoMulticast`
+  unroutable group named the wrong cause, and a run whose multicast drops are all from the
+  application was indistinguishable from one whose drops are all from the wire. No count changes;
+  the reason string does. **Measured 2026-12-20** (Debug + ASan/UBSan, `netlab_ip_tests`): with
+  the production `if` reverted to the single `RoutingBlackhole` and the tests left in place, 8
+  assertions over 2 test cases fail -- the three `drops_by_reason.at(MulticastOnBroadcastMedia)`
+  and `at(OutgoingInterfaceNoMulticast)` lookups throw `map::at`, and the five
+  `find(RoutingBlackhole) == end()` checks fail, in the from-the-wire case, the
+  from-the-application case and the pre-existing link-local group test. Drop *counts* are
+  identical either way (1 in each case), which is what makes this reason-only.
+- **Three existing tests asserted the defect** and were rewritten (rule 3 of the wave brief):
+  `sim/modules/ip/tests/test_forwarding.cpp` in "link-local multicast reaches the higher layer
+  only on an interface that joined" asserted
+  `drops_by_reason.at(DropReason::RoutingBlackhole) == 1` in two sections and the absence of that
+  key in the third. All three were about a datagram arriving **off the wire**, so they now name
+  `MulticastOnBroadcastMedia` and additionally assert that `RoutingBlackhole` is absent.
+- **The from-the-application branch was reachable all along**, which the filing did not establish:
+  a higher-layer datagram whose `ip_rte_req_v4` ICI names no `out_intf_index` runs the lookup
+  (`forwarding.cpp:423`, `forced_out_iface != kIfaceInvalid` bypasses it) and so reaches
+  `datagram_dest_get` with `from_higher_layer` true. Covered by a new section of
+  "the discard reason of an unroutable multicast datagram names where it came from".
+- **One claim in the filing was wrong.** It said the two strings "already exist in this tree,
+  unused". They exist -- `DiscardReason::MulticastOnBroadcastMedia` and
+  `DiscardReason::OutgoingInterfaceNoMulticast`
   (`sim/modules/multicast/include/netlab/multicast/types.hpp:139-140`, printed at
-  `sim/modules/multicast/src/formats.cpp:98-99`), so the shape of the fix is settled: two
-  `DropReason` values, two `to_string` arms and one `if` at `forwarding.cpp:293`. It is left open
-  only because it was not in the wave's scope, not because anything about it is unresolved.
+  `sim/modules/multicast/src/formats.cpp:98-99`) -- but they are **not** unused: six sites in
+  `sim/modules/multicast/src/node.cpp` count discards with them. They are also the *multicast*
+  module's enum, and `ip` must not depend on `multicast`'s headers (CONTRACT.md, Layout), so the
+  fix adds the two values to `ip`'s own `DropReason` rather than reusing them. The filing's
+  estimate of the shape -- two enum values, two `to_string` arms and one `if` -- was otherwise
+  exact.
+- **Found 2026-12-20** while verifying G3 and G5, filed rather than fixed because it was in
+  neither of their scopes, and closed the same day.
 
 ### N1 — the lognormal conversion is the wrong transform entirely
 
@@ -3791,66 +3818,174 @@ should not spend it again.
 
 ### N8 — the reference's own Erlang moment helpers contradict its own argument names
 
-- **Module:** rng
-- **Status:** open, VERIFIED -- both helpers and the attribute string were read on 2026-12-20 and
-  the contradiction is exactly as described. It still cannot be SETTLED from `std/`; what is left
-  is stated below.
-- **Reference:** `base/dist_source.pr.m:9` says `erlang (scale, shape)`; `oms_dist_support.ex.c:919-922` and `:989-995` only hold if arg0 is the shape and arg1 the MEAN
-- **Ours:** `sim/modules/process/src/kp.cpp:1662-1664`
-- **What differs:** Two readings of the same pair live in the reference. We follow the attribute
-  names: `erlang(0.5, 4)` is shape 4, scale 0.5, mean 2. Under `oms_dist_mean_compute` the same
-  string is shape 0.5, mean 4. `weibull`'s helpers DO match its attribute names and match ours, so
-  this looks like a genuine reference defect rather than a misread convention.
+- **Module:** rng (the `op_dist_load` mapping, which lives in process)
+- **Status:** closed 2026-12-20, VERIFIED -- both helpers and the attribute string were read on
+  2026-12-20 and the contradiction is exactly as described. It is still not SETTLED from `std/`;
+  what is decided instead, and on what precedent, is below.
+- **Reference:** `base/dist_source.pr.m` says `erlang (scale, shape)`; `utilities/oms/oms_dist_support.ex.c:919-922` and `:989-995` only hold if arg0 is the shape and arg1 the MEAN
+- **Ours:** `sim/modules/process/src/kp.cpp:1728-1757` -- `op_dist_load("erlang", a, b)` built
+  `rng::erlang(k = b, scale = a)`, following the attribute string. It now builds
+  `rng::erlang(k = a, scale = b / a)`, following the helpers, and refuses a non-integer `a`.
+- **What differs:** Two readings of the same pair live in the reference, disagreeing on BOTH
+  arguments. `weibull`'s helpers DO match its attribute names and match ours, so this is a genuine
+  reference defect rather than a misread convention.
 - **The arithmetic, checked 2026-12-20.** `oms_dist_mean_compute` returns `arg1` for erlang
   (`:919-922`) and `oms_dist_variance_compute` returns `arg1 * arg1 / arg0` (`:989-995`). For
   Erlang with shape k and scale theta the moments are k*theta and k*theta^2, and
   `(k*theta)^2 / k == k*theta^2` holds **only** when arg0 = k and arg1 = k*theta, i.e. arg0 is the
-  shape and arg1 the mean -- the opposite of the attribute string on both arguments. The same two
-  helpers' weibull branches use arg0 as the shape and arg1 as the scale
-  (`mean = (arg1/arg0) * Gamma(1/arg0)`, which is `scale * Gamma(1 + 1/shape)`), matching
-  `weibull (shape, scale)`. So the inconsistency is erlang's alone.
+  shape and arg1 the mean -- the opposite of the attribute string on both arguments. The variance
+  branch's own comment, `/* Variance [n/a^2] is computed as [n/a]^2 * [1/n] */`, says the same in
+  the reference's own words: `n` is arg0 and `n/a` is arg1, so arg0 is the order and arg1 the mean
+  of an n-stage rate-a Erlang. The same two helpers' weibull branches use arg0 as the shape and
+  arg1 as the scale (`mean = (arg1/arg0) * Gamma(1/arg0)`, which is `scale * Gamma(1 + 1/shape)`),
+  matching `weibull (shape, scale)`. So the inconsistency is erlang's alone.
+- **Decision, 2026-12-20: follow the code.** When the reference's code and its own documentation
+  disagree this project follows the code and records that it did -- the precedent set twice on
+  2026-12-19/20 by A6 (PCR units) and N3 (a wrong comment about the Box-Muller interval). The
+  attribute string is the documentation here: it is the template the GUI shows and the user
+  overwrites, and `oms_dist_scaled_load_from_string:325-333` rejects its literal words
+  (`"shape"`, `"scale"`, `"mean"`, ...) rather than reading them, so nothing in the reference
+  consumes it as a specification. The two moment helpers are the only code that states what the
+  arguments mean. One consequence is accepted rather than worked around: a non-integer first
+  argument is now a refused load, because `rng::erlang` takes a whole number of stages and nothing
+  in `std/` says what the reference's pdf does with a fractional order.
+- **The settlement that was attempted and failed.** The entry said what would settle it: draw a
+  known-seed `erlang` stream from the installed reference. The OPNET VM (`~/bin/winrun`) is up but
+  its in-VM agent is not consuming jobs -- a probe submitted 2026-12-20 produced no output in 180 s
+  and the newest reply in `~/windows_share/agent/out` is from 2026-12-17 -- so no reference draw
+  could be taken. This stays recorded as the measurement that would supersede the decision.
 - **Observable:** A factor of k or 1/k on every Erlang draw, depending on which reading the
-  kernel's pdf implements.
+  kernel's pdf implements. **Measured 2026-12-20** (Debug + ASan/UBSan, `netlab_process_tests`):
+  with only the mapping reverted to `{b, a}`, 5 assertions over 2 test cases fail. The two figures
+  that move are `op_dist_load("erlang", 3.0, 1.5)`, which is a refused load under the old reading
+  and shape 3 / scale 0.5 / mean 1.5 under the new; and `erlang (4, 3)` loaded with a traffic
+  scaling factor of 0.5, whose parameters go from `{3, 2}` (mean **6.0**) to `{2, 1.5}` (mean
+  **3.0**). No published figure in `sim/docs/` quotes an Erlang measurement -- `grep -rn erlang
+  sim/docs` finds only argument-order prose and the `cli.md` name list -- so nothing had to be
+  re-measured, and no tolerance was touched.
+- **Two existing tests asserted the old reading** and were rewritten (rule 3 of the wave brief),
+  both in `sim/modules/process/tests/test_kp.cpp`: the `op_dist_load` mapping case asserted
+  `op_dist_load("erlang", 0.5, 3.0)` loads with mean 1.5, and the N5 traffic-scaling case listed
+  `erlang` among the forms "where arg0 is a pure scale, so scaling it scales the outcome" and
+  asserted `{3, 2}`. The second is the more interesting rewrite: under this reading `erlang` leaves
+  the pure-scale group and joins `weibull` in the group where scaling arg0 changes the SHAPE, and
+  its mean *rises* relative to the old implementation under a factor below 1 instead of falling.
 - **How latent it is, measured 2026-12-20.** `oms_dist_mean_compute` has exactly **one** caller in
   the whole standard model library -- `servers/server_calibrate.pr.c:474`, on that model's
   `access_dist` -- and `oms_dist_variance_compute` has **none** outside its own header
-  declaration. No model code in `std/` names `"erlang"` at all: the only two occurrences of the
-  string are these two helper branches. The contradiction is therefore unreachable in the shipped
-  models except through that one calibrate path, and which reading the kernel's pdf implements
-  cannot be read from `std/`. What WOULD settle it: drawing a known-seed `erlang` stream from the
-  installed reference and comparing its mean against k*theta under both readings.
+  declaration. No model code in `std/` names `"erlang"` in C at all: the only two occurrences of
+  the string in a `.c` file are these two helper branches, and every other hit
+  (`grep -ral erlang std/`, 24 binary model files including `ip/ip_traf_gen.pr.m` and
+  `traf_gen/bursty_source.pr.m`) is the same inherited `Distribution Parameters` enumeration. The
+  contradiction is therefore unreachable in the shipped models except through that one calibrate
+  path.
 
 ### N9 — four more OPNET distributions are missing, and `scripted` is not random at all
 
 - **Module:** rng
-- **Status:** open, VERIFIED -- the whole census was re-counted from the reference on 2026-12-20.
-  **The count in this entry was wrong and is corrected below**; the substance stands.
-- **Reference:** `base/dist_source.pr.m:9`; `oms_dist_support.ex.c:420-484`, `:663-681`, `:588-598`, `:1172-1187`, `:1190-1245`
-- **Ours:** `sim/modules/rng/src/pdf_spec.cpp:39-43`; `sim/docs/cli.md:239-250`
+- **Status:** closed 2026-12-20, VERIFIED -- the whole census was re-counted from the reference on
+  2026-12-20 and six of the eight names plus `scripted`'s playback are now implemented. The two
+  pieces deliberately left out are named below, so "closed" here means "the gap is as small as this
+  entry says", not "nothing is missing".
+- **Reference:** `base/dist_source.pr.m`; `utilities/oms/oms_dist_support.ex.c:420-484`, `:588-598`, `:664-681`, `:1172-1188`, `:1190-1243`
+- **Ours:** `sim/modules/rng/src/pdf_spec.cpp`, `sim/modules/rng/src/distributions.cpp`,
+  `sim/modules/process/src/kp.cpp` (the `op_dist_load` names) and
+  `sim/modules/cli/src/builtins.cpp` (the printed table).
 - **What differs:** `scripted(filename)` reads a csv or gdf into a table and plays it back
-  cyclically -- `outcome = file[idx]; idx = (idx+1) % n` (`:663-681`) -- consuming NO draw from the
+  cyclically -- `outcome = file[idx]; idx = (idx+1) % n` (`:664-681`) -- consuming NO draw from the
   generator. `oms_pareto` and `smoothed pareto` are also registered by name in `oms_dist_load`
   (`:588-598`).
-- **The census, corrected 2026-12-20.** The entry said "eleven missing, not the seven `cli.md`
-  names". Both numbers were describing different tables and neither was eleven. Counted from
+- **The title's "four" is wrong and the census under it is right.** Counted from
   `strings base/dist_source.pr.m`, the attribute enumerates **23** names: bernoulli, binomial,
   chi_square, constant, erlang, exponential, extreme, fast_normal, gamma, geometric, laplace,
   logistic, lognormal, normal, pareto, poisson, power function, rayleigh, scripted, triangular,
-  uniform, uniform_int, weibull. `netlab::rng`'s own table (`pdf_spec.cpp:39-43`) has 15 plus
-  `discrete`, so **8** of those 23 are missing from it -- chi_square, extreme, fast_normal,
-  laplace, logistic, power function, rayleigh, scripted -- and with the two custom names that is
-  **10**, not 11. `cli.md`'s "seven" is right for a different table: the KP `op_dist_load` does
-  accept `fast_normal`, aliasing it to `normal`, so only 7 of the 23 are unreachable through the
-  KP. There is no eleventh name: `oms_dist_smoothed_pareto_first_outcome` (`:1190-1245`) is
-  defined but registered under no name, so it is unreachable in the reference too.
+  uniform, uniform_int, weibull. `netlab::rng`'s own table had 15 plus `discrete`, so **8** of
+  those 23 were missing from it -- chi_square, extreme, fast_normal, laplace, logistic,
+  power function, rayleigh, scripted -- and with the two custom names that is **10**, not 11 and
+  not four. `cli.md`'s "seven" was right for a different table: the KP `op_dist_load` does accept
+  `fast_normal`, aliasing it to `normal`, so only 7 of the 23 were unreachable through the KP.
+  There is no eleventh name: `oms_dist_smoothed_pareto_first_outcome` (`:1219-1243`) is defined but
+  registered under no name, so it is unreachable in the reference too.
+- **What was delivered, 2026-12-20.** Six new shapes in `netlab::rng`, each from the standard
+  closed form of the distribution the OPNET attribute names, in this module's own natural
+  parameters with `op_dist_load` converting OPNET's: `chi_square(dof)` (= Gamma(dof/2, 2), so it
+  reuses the gamma sampler), `extreme(location, scale)` (Gumbel, type-I extreme value of a
+  maximum), `laplace(location, scale)`, `logistic(location, scale)`,
+  `power_function(shape, scale)` (pareto's inverse) and `rayleigh(sigma)`. Plus `scripted`, as
+  `scripted(v0,v1,...)`: `netlab::rng` holds the table and the cyclic playback, and the file name
+  stays one layer up, which keeps the rng module free of file access and keeps a spec
+  round-trippable through text. A name's internal blanks fold to `_` in `PdfSpec::parse`, so
+  OPNET's two-word `power function (shape, scale)` parses to `power_function`; no other name in
+  either table contains a blank. `op_dist_load` converts OPNET's arguments for exactly one of them,
+  `rayleigh (mean)`, whose single argument is the mean and not sigma (mean = sigma*sqrt(pi/2)),
+  the way `normal`'s second argument is a variance and not a standard deviation.
+- **What is still missing, and why.** (1) `fast_normal`, deliberately: `op_dist_load` aliases it to
+  `normal` and the reference's own moment helpers treat the two identically
+  (`:914-917` and `:984-987` return the same thing as the `normal` branches), so a distinct shape
+  would be a duplicate of `normal` under another name. (2) The FILE form of `scripted`:
+  `scripted (sizes.csv)` still cannot be loaded, because reading the file needs `op_prg_gdf_read`,
+  which is `Unimplemented` in `sim/modules/process/src/coverage.cpp:251`. `op_dist_load` now
+  **refuses** the name `scripted` rather than letting the N7 `constant (arg0)` fallback read a file
+  name as a number and silently produce a constant stream of zeroes. (3) `smoothed pareto`, whose
+  transform is a genuinely different two-branch inverse (`:1190-1216`): with t = exp(-shape),
+  `u >= t` gives `-log(u) * location / shape` and `u < t` gives
+  `location * exp(-1) * u^(-1/shape)`. Its analytic mean is
+  `(L/s)(1 - t - s*t) + L*t*s/(s-1)` for shape > 1 and infinite below, derived 2026-12-20 but not
+  implemented; no model in `std/` uses the name.
+- **`oms_pareto` needs nothing, which the entry did not establish.** `oms_dist_pareto_outcome`
+  (`:1172-1188`) is `location * pow(u, -1.0/shape)` with a `while ((u = op_dist_uniform (1.0)) ==
+  0.0) {}` guard, which is exactly `rng::pareto(shape, scale = location)` -- and our
+  `uniform_open` cannot return an exact zero, so the guard has nothing to reject. A model asking
+  for `oms_pareto` gets the right numbers from the `pareto` this tree already had. Asserted draw
+  for draw in `netlab_rng_tests` ("N9: oms_pareto is the pareto this module already had").
 - **One more thing worth knowing.** `oms_dist_load`'s built-in list is not hard-coded: it comes
   from `prg_tfile_name_list_get (PrgC_Tfile_Type_Pdf_Sim)` (`:521-523`), i.e. the PDF files present
   in the installation. `std/` contains no `.pdf` file at all, so the 23-name attribute enumeration
   is the authority for what the shipped set is, and a census taken from the C alone would miss
   that the set is installation-dependent.
-- **Observable:** A scenario whose attribute is `scripted(sizes.csv)` cannot be loaded here at
+- **Observable:** A scenario whose attribute is `scripted(sizes.csv)` could not be loaded here at
   all; there it replays the file in order and perturbs no other draw. The two pareto variants are
-  reachable only by name and no model uses them.
+  reachable only by name and no model uses them. **Measured 2026-12-20** (Debug + ASan/UBSan):
+  the whole `netlab_rng_tests` goes from 31 test cases / 2651413 assertions to 39 / 2662566, and
+  `netlab_process_tests` from 103 / 4271 to 103 / 4299. With each new sampler perturbed to a
+  plausible wrong variant at once -- extreme's sign flipped, laplace's factor of two dropped,
+  logistic's `u` and `1-u` swapped, `power_function`'s exponent un-inverted, rayleigh's `-2 log u`
+  read as `-log u`, `chi_square` built as `gamma(dof, 2)` instead of `gamma(dof/2, 2)`,
+  `scripted`'s cursor not advanced and `rayleigh`'s KP argument read as sigma -- 5 rng test cases
+  and 1 process test case fail: KS D rises to 0.3034 against an acceptance bound of 0.01378, the
+  chi-square 0.95 quantile is crossed by 51.78 % of samples instead of 95 %, a sample mean misses
+  its analytic value by 4.0036 against a bound of 0.0224, the scripted cursor stays at 0, the
+  closed-form vector check misses, and `op_dist_load("rayleigh", 5, 0)` reports sigma 5.0 instead
+  of 3.98942 and a mean of 6.26657 instead of 5.0.
+- **Determinism, tested explicitly rather than assumed.** The rng is on the parallel path, so a
+  new sampler whose draw count depends on its arguments would break bit-identical replay once two
+  distributions share a stream. "N9: the added samplers consume a fixed number of draws" asserts
+  against the raw generator state that each of the five inverse-CDF samplers advances the stream by
+  exactly one `next_u64` over 500 samples at ten different parameter sets, that `scripted` leaves
+  the state untouched over 100 samples, and that `chi_square` -- which inherits `gamma`'s rejection
+  loop and therefore does NOT have a fixed count, as `gamma` and `normal` already did not -- is
+  nonetheless reproducible from the same stream coordinates. `extreme`, `laplace` and `logistic`
+  are the first samplers in this module whose transform diverges at BOTH ends of the unit interval;
+  they draw from an open (0,1) built by reading the one draw in 2^53 that `uniform_open` puts
+  exactly on 1 as the adjacent grid point, rather than by redrawing, precisely because redrawing
+  would make the draw count depend on the draw.
+- **Known-answer vectors.** Three kinds, none of them fitted to what the code produces: the sampler
+  is applied to the very uniform the stream yields and required to equal the closed-form inverse
+  CDF computed by hand to 1e-12 (all five, both laplace branches, and `chi_square == gamma(dof/2,
+  2)` draw for draw); published chi-square quantiles (3.841459 / 5.991465 / 11.070498 / 18.307038
+  at alpha 0.05 for dof 1, 2, 5, 10, and 6.634897 / 15.086272 / 23.209251 at 0.01, plus 3.940299
+  at 0.95) are checked against the CDF the KS test uses and then reproduced empirically to 4 sigma;
+  and published closed-form constants -- the Gumbel median `mu - beta*ln(ln 2)`, the Rayleigh
+  median `sigma*sqrt(2 ln 2)`, `P(|Laplace - mu| <= b) = 1 - 1/e`, `F_logistic(mu + s) = 1/(1+1/e)`
+  and the power-function median `scale * 2^(-1/shape)` -- are each hit within 4 sigma over 200000
+  samples. CONTRACT.md: published test vectors are free to use.
+- **One existing test asserted the gap** and was rewritten (rule 3 of the wave brief):
+  `sim/modules/process/tests/test_kp.cpp` used `op_dist_load("chi_square", 1, 0)` as its probe for
+  N7's `constant (arg0)` fallback. `chi_square` is one of OPNET's own 23 names and now loads, so
+  the probe is a name OPNET does not have either (`gauss`) plus the two custom names
+  `oms_dist_load` registers by hand. The register, `sim/docs/rng.md`, `sim/docs/process.md`,
+  `sim/docs/cli.md` and the comment above `register_distributions` all said the six names were
+  absent and were corrected.
 
 ### U1 — op_stat_valid means "this statistic is being probed" there and "the handle parses" here
 

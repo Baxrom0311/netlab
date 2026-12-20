@@ -741,7 +741,11 @@ TEST_CASE("link-local multicast reaches the higher layer only on an interface th
         const ModuleData* bd = topo.data("B");
         REQUIRE(bd != nullptr);
         CHECK(topo.node("B").hooks->rx.empty());
-        CHECK(bd->drops_by_reason.at(DropReason::RoutingBlackhole) == 1);
+        // Finding G8: the datagram came off the wire, so the reference's reason is "Multicast
+        // Packet on Broadcast Media" (ip_rte_support.ex.c:1911), not the unicast
+        // "Routing Blackhole". This assertion named the latter until 2026-12-20.
+        CHECK(bd->drops_by_reason.at(DropReason::MulticastOnBroadcastMedia) == 1);
+        CHECK(bd->drops_by_reason.find(DropReason::RoutingBlackhole) == bd->drops_by_reason.end());
     }
 
     SECTION("after the join the datagram is delivered up") {
@@ -765,6 +769,7 @@ TEST_CASE("link-local multicast reaches the higher layer only on an interface th
         REQUIRE(topo.node("B").hooks->rx.size() == 1);
         CHECK(topo.node("B").hooks->rx.front().dest == all_spf);
         CHECK(topo.node("B").hooks->rx.front().incoming_iface == 0);
+        CHECK(bd->drops_by_reason.find(DropReason::MulticastOnBroadcastMedia) == bd->drops_by_reason.end());
         CHECK(bd->drops_by_reason.find(DropReason::RoutingBlackhole) == bd->drops_by_reason.end());
         // Leaving the group restores the refusal.
         api.multicast_leave(0, all_spf);
@@ -785,7 +790,91 @@ TEST_CASE("link-local multicast reaches the higher layer only on an interface th
         RouteApi(bd).multicast_join(0, all_spf);  // joined the OTHER group
         REQUIRE(topo.run(sec(3)).has_value());
         CHECK(topo.node("B").hooks->rx.empty());
-        CHECK(bd->drops_by_reason.at(DropReason::RoutingBlackhole) == 1);
+        CHECK(bd->drops_by_reason.at(DropReason::MulticastOnBroadcastMedia) == 1);
+        CHECK(bd->drops_by_reason.find(DropReason::RoutingBlackhole) == bd->drops_by_reason.end());
+    }
+}
+
+TEST_CASE("the discard reason of an unroutable multicast datagram names where it came from") {
+    // Finding G8. `ip_rte_support.ex.c:1904-1923` chooses between three reasons, on two tests:
+    //
+    //     if (inet_address_is_multicast (dest_addr))
+    //         if (packet_from_lower_layer == OPC_TRUE)  "Multicast Packet on Broadcast Media"
+    //         else                                      "Outgoing Interface Does Not Support Multicast"
+    //     else                                          "Routing Blackhole"
+    //
+    // so "Routing Blackhole" is the UNICAST reason and neither multicast string is ever used for a
+    // unicast datagram. Both multicast branches are reachable here: a datagram that arrives off the
+    // wire for a group nobody joined, and one handed down by the higher layer with no
+    // `out_intf_index` naming the interface it must leave by (with one, the lookup is bypassed and
+    // the datagram is sent, which is the case the test above covers).
+    const NodeIpConfig a = router({iface("10.0.1.1", "255.255.255.0")});
+    const NodeIpConfig b = router({iface("10.0.1.2", "255.255.255.0")});
+
+    SECTION("from the wire: Multicast Packet on Broadcast Media") {
+        Topology topo;
+        topo.add("A", a, 0, "ospf");
+        topo.add("B", b, 0, "ospf");
+        topo.connect("A", 0, "B", 0, SimTime::from_ms(1));
+        SendSpec s;
+        s.at = 1.0;
+        s.dest = "224.0.0.5";
+        s.out_intf = 0;  // A sends it out the named interface; B has not joined the group
+        s.payload_bits = 352;
+        topo.node("A").hooks->sends = {s};
+        REQUIRE(topo.run(sec(3)).has_value());
+        const ModuleData* bd = topo.data("B");
+        REQUIRE(bd != nullptr);
+        CHECK(bd->drops_by_reason.at(DropReason::MulticastOnBroadcastMedia) == 1);
+        CHECK(bd->drops_by_reason.find(DropReason::OutgoingInterfaceNoMulticast) ==
+              bd->drops_by_reason.end());
+        CHECK(bd->drops_by_reason.find(DropReason::RoutingBlackhole) == bd->drops_by_reason.end());
+        CHECK(to_string(DropReason::MulticastOnBroadcastMedia) == "Multicast Packet on Broadcast Media");
+    }
+
+    SECTION("from the application: Outgoing Interface Does Not Support Multicast") {
+        Topology topo;
+        topo.add("A", a, 0, "ospf");
+        topo.add("B", b, 0, "ospf");
+        topo.connect("A", 0, "B", 0, SimTime::from_ms(1));
+        SendSpec s;
+        s.at = 1.0;
+        s.dest = "225.1.2.3";  // a group, and no interface is named, so the lookup runs and fails
+        s.payload_bits = 352;
+        topo.node("A").hooks->sends = {s};
+        REQUIRE(topo.run(sec(3)).has_value());
+        const ModuleData* ad = topo.data("A");
+        REQUIRE(ad != nullptr);
+        CHECK(topo.node("B").hooks->rx.empty());
+        CHECK(ad->drops_by_reason.at(DropReason::OutgoingInterfaceNoMulticast) == 1);
+        CHECK(ad->drops_by_reason.find(DropReason::MulticastOnBroadcastMedia) ==
+              ad->drops_by_reason.end());
+        CHECK(ad->drops_by_reason.find(DropReason::RoutingBlackhole) == ad->drops_by_reason.end());
+        CHECK(to_string(DropReason::OutgoingInterfaceNoMulticast) ==
+              "Outgoing Interface Does Not Support Multicast");
+    }
+
+    SECTION("a unicast datagram with no route keeps the unicast reasons") {
+        // The complement: nothing on the unicast path acquires a multicast reason.
+        Topology topo;
+        topo.add("A", a, 0, "ospf");
+        topo.add("B", b, 0, "ospf");
+        topo.connect("A", 0, "B", 0, SimTime::from_ms(1));
+        SendSpec s;
+        s.at = 1.0;
+        s.dest = "10.9.9.9";  // no route anywhere
+        s.payload_bits = 352;
+        topo.node("A").hooks->sends = {s};
+        REQUIRE(topo.run(sec(3)).has_value());
+        const ModuleData* ad = topo.data("A");
+        REQUIRE(ad != nullptr);
+        CHECK(ad->drops_by_reason.find(DropReason::MulticastOnBroadcastMedia) ==
+              ad->drops_by_reason.end());
+        CHECK(ad->drops_by_reason.find(DropReason::OutgoingInterfaceNoMulticast) ==
+              ad->drops_by_reason.end());
+        std::uint64_t unicast_drops = 0;
+        for (const auto& [reason, n] : ad->drops_by_reason) unicast_drops += n;
+        CHECK(unicast_drops == 1);
     }
 }
 
