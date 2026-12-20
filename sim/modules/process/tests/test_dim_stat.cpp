@@ -187,7 +187,9 @@ TEST_CASE("U5 the same annotation key returns the same handle and consumes no se
         found_by_get = t.handle_get(m, "Flow", "Delay (sec)", "a --> b", OPC_STAT_LOCAL) == h1;
         unknown_key_is_nil =
             !oms::dim_stat_handle_is_valid(t.handle_get(m, "Flow", "Delay (sec)", "c --> d", OPC_STAT_LOCAL));
-        used = t.desc(m, "Flow", "Delay (sec)", OPC_STAT_LOCAL)->next_dim_index;
+        const oms::DimStatDesc* d = t.desc(m, "Flow", "Delay (sec)", OPC_STAT_LOCAL);
+        REQUIRE(d != nullptr);
+        used = d->next_dim_index;
     };
     REQUIRE(net.run_until(sec(1)));
     CHECK(same_handle);
