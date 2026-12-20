@@ -83,6 +83,21 @@ Rate statistics are written as a sample followed by a zero at the same time, whi
 convention the collector expects. `IP.Number of Hops -->` is registered but never written; see
 deviation 20.26 for why a partition-independent run cannot write it.
 
+**The per-conversation end-to-end series are DIMENSIONED, and the ceiling is the model's own
+declaration (finding U5, 2026-12-20).** `IpDispatch::table()` declares
+`IP.End-to-end Delay (sec)` and `IP.End-to-end Delay Variation (sec)` with **101**, the number
+`ip/ip_dispatch.pr.m`'s statistic record carries, and `register_statistics` reads it back through
+`op_stat_dim_size_get` into `FlowStats::max_dim` where `ip_dispatch.pr.c:11932` reads it. Index 0 is
+the presence probe, so **100 conversations fit**: indices 1 to max-1, which is exactly what the
+reference's own comment at `:11972-11977` says ("if the dimension is 100, we will be able to record
+only 99 conversations"). A conversation past the
+ceiling is **recorded nowhere**: `ip_dispatch.pr.c:12080` leaves the statistics function before
+either write. Until 2026-12-20 this module carried an invented ceiling of 1024 and folded the
+overflow into the dimension-0 probe, so the extra conversations' delays appeared in our output and
+nothing in the reference's. The datagram itself is unaffected either way -- the reference's early
+return is out of the statistics function, not out of the delivery path, and a test asserts that all
+three datagrams of the ceiling case are still delivered.
+
 ## What the wave-4 routing protocols use
 
 `routing_api.hpp`. A protocol lives in its own processor module of the same node and:

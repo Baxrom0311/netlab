@@ -974,23 +974,30 @@ void deliver_to_higher_layer(ModuleData& md, packet::Packet pk) {
 
     // End-to-end delay and jitter, per flow, for unicast deliveries only (spec 17.1).
     const bool measurable = rec != nullptr && rec->dest_type == PktDestType::Unicast && !rec->broadcast;
-    if (measurable) {
+    // Dimension 0 is the probe, so the first flow is dimension 1 and a declared dimension of N
+    // admits N-1 conversations. `ip_dispatch.pr.c:11972-11977` says so in as many words: "We have
+    // used up one statistic to check if this stat has been selected ... So, if the dimension is
+    // 100, we will be able to record only 99 conversations."
+    const bool known = measurable && md.flows.index_of(d.src, d.dest) >= 0;
+    const auto dimension = static_cast<std::int32_t>(md.flows.flows.size()) + 1;
+    // `:12080`: a flow past the ceiling is not recorded AT ALL. The reference leaves
+    // `ip_dispatch_ete_stat_update` through `FOUT` before it writes either statistic, so the
+    // datagram contributes to no series -- not even to the dimension-0 probe, which it fell back
+    // to here until 2026-12-20. That put the overflow traffic into a series the reference leaves
+    // holding nothing but its opening row. Finding U5. The datagram itself is unaffected: the
+    // reference's early return is out of the statistics function, not out of the delivery path.
+    const bool recordable = measurable && (known || dimension < md.flows.max_dim);
+    if (recordable) {
         const double delay = (op_sim_time().value_or(SimTime{}) - full.creation_time()).seconds();
         FlowStats::Flow fresh;
         fresh.src = d.src;
         fresh.dest = d.dest;
-        if (md.flows.index_of(d.src, d.dest) < 0 && md.flows.flows.size() < kFlowMaxDimension) {
-            // Dimension 0 is the probe, so the first flow is dimension 1.
-            const auto dimension = static_cast<std::int32_t>(md.flows.flows.size()) + 1;
+        if (!known) {
             fresh.delay = op_stat_reg(stat_name::ete_delay, dimension, OPC_STAT_LOCAL).value_or(Stathandle{});
             fresh.variation =
                 op_stat_reg(stat_name::ete_variation, dimension, OPC_STAT_LOCAL).value_or(Stathandle{});
             (void)op_stat_annotate(fresh.delay,
                                    std::format("{} --> {}", d.src.to_string(), d.dest.to_string()));
-        } else if (md.flows.overflow.count == 0) {
-            // Past the ceiling every further flow shares the dimension-0 probe.
-            md.flows.overflow.delay = md.stats.ete_probe;
-            md.flows.overflow.variation = md.stats.ete_var_probe;
         }
         FlowStats::Flow& flow = md.flows.row_for(d.src, d.dest, fresh);
         (void)op_stat_write(flow.delay, delay);

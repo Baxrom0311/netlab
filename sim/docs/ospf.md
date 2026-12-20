@@ -317,8 +317,11 @@ neighbour schedules on reaching Full). All three are in spec §20.
    back up. §19.4 item 14 says the exact set of LSAs the reference model re-originates there was
    never verified.
 6. **The per-process statistic registration is not gated on a dimension size.** §14.2 says the
-   reference model registers them only while `process_index < op_stat_dim_size_get(...)`, and
-   `op_stat_dim_size_get` is unimplemented in our KP layer; we register for every process.
+   reference model registers them only while `process_index < op_stat_dim_size_get(...)`.
+   `op_stat_dim_size_get` is implemented since 2026-12-20 (finding U5, `sim/docs/process.md`
+   section 7.1), but this module does not declare the dimension of
+   `OSPF Process.Traffic Sent (bits/sec)` or `... Received`, so we still register for every
+   process. Declaring the two in `Ospf`'s model table is what remains.
 7. **The OSPF routing table is still scanned linearly.** `OspfRteTable::find_next` /
    `find_next_mut` and `entry_add` walk `table.next`, and `push_into_ip` walks `table.current`
    once per entry of `table.next`, so building an N-entry table costs O(N^2). Measured on a
