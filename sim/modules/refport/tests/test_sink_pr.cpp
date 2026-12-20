@@ -375,4 +375,11 @@ TEST_CASE("register_ref_models publishes the model, and says so when the name is
     const auto status = netlab::refport::register_ref_models(taken);
     REQUIRE_FALSE(status.has_value());
     CHECK(status.error() == process::KpError::Duplicate);
+
+    // ...and the refusal of ONE model must not hide the rest. register_ref_models used to return
+    // on the first failure, so with register_std_models called first -- which every module that
+    // builds a network does, through its own register_models -- add("sink") refused, the function
+    // returned, and "ip_encap_v4" was never reached. The 213 devices that name it stayed blocked
+    // while the registry looked as though it held the model. This is the assertion that pins it.
+    CHECK(taken.find("ip_encap_v4") != nullptr);
 }
