@@ -1019,8 +1019,19 @@ should not spend it again.
 ### W7 — the tie-break that lets a backoff expiring into a reception win is absent
 
 - **Module:** wireless
-- **Status:** open, VERIFIED
-- **Reference:** `wlan_mac.pr.m` extracted x6832-6856, x707-713 (the `forced_bk_end` term of BACKOFF_COMPLETED)
+- **Status:** open, VERIFIED (re-verified 2026-12-20), not fixed.
+- **Reference:** `wlan_mac.pr.m` extracted x6832-6856 ~ `strings -n 1` lines 7357-7383,
+  x707-713 ~ lines 715-720. Re-read 2026-12-20 and confirmed: the conditional cancel
+  `if (op_ev_valid (backoff_elapsed_evh) == OPC_TRUE && (backoff_slots > 0.0 ||
+  !RECEIVER_BUSY_HIGH))`, and `if (backoff_slots == 0.0 && intrpt_type == OPC_INTRPT_STAT)
+  wlan_flags->forced_bk_end = OPC_TRUE;`, with the comment this entry quotes.
+- **ADDED while verifying:** the entry stops at the flag being set. It is CONSUMED at lines
+  7204-7215, and consuming it does one more thing the entry does not mention: it sets
+  `wlan_flags->rcvd_bad_packet = OPC_TRUE`, "mark the currently being received packet as a bad
+  packet". So the reference does not merely transmit through the reception -- it also destroys
+  that reception on this station, which is the other half of what a fix has to reproduce. The
+  flag is cleared again at 6972 and initialised false at 1196 and 6600.
+- **Not reached in the 2026-12-20 wireless wave.** No fix and no test.
 - **Ours:** `sim/modules/wireless/src/mac.cpp:874-889`, `:1354-1367`
 - **What differs:** The reference cancels the backoff interrupt only `if (op_ev_valid(...) &&
   (backoff_slots > 0.0 || !RECEIVER_BUSY_HIGH))`, and on a zero remainder sets `forced_bk_end`,
