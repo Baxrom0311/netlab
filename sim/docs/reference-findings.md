@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 29
+    open findings: 30
 
 ## Settled by a reading, and NOT a finding
 
@@ -2292,6 +2292,59 @@ should not spend it again.
   only timestamp, interval, DS parameter set and supported rates, and the station-side response
   at lines 4946-4975; (3) a non-ERP associate count at the access point (lines 3575-3595), which
   is what makes the bit change during a run. Only (1) is needed for a static mixed BSS.
+
+### W18 — a reception that overlaps our own transmission is spoiled at the MAC there, at the PHY here
+
+- **Module:** wireless
+- **Status:** open, PLAUSIBLE. The reference side is read in full and quoted below; what our
+  medium already reproduces of it is settled, what it does not is named, and the part that cannot
+  be settled from this extraction is said so rather than guessed.
+- **Reference:** `wlan_mac.pr.m`, read with `strings -n 1` on 2026-12-20. `rcvd_bad_packet`
+  (declared line 571, "Flag to indicate that the received packet is bad") is set at three sites,
+  two of which -- 7247 and 7291 -- were noted in an earlier wave and never investigated.
+  - **7247**, the TRANSMIT state's exit executive, on a statistic interrupt: a receiver channel's
+  power rose above `rx_power_threshold` while this station was transmitting, it is not a jammer,
+  and `bad_packet_dropped == OPC_FALSE || receiver_busy == OPC_FALSE` -- so at most one reception
+  is marked per transmission, the guard being armed in `wlan_frame_transmit` at lines 1902-1906.
+  - **7291**, the same exit executive, on a stream interrupt that is not from the MAC interface:
+  a frame arrived from the PHY while this station was transmitting.
+  - **7215**, the TRANSMIT state's enter executive, under `forced_bk_end`: the backoff elapsed at
+  the exact instant a reception began, so the station transmits and marks that reception bad.
+  Each of the three also sets `rcvd_bad_cts` when the frame in the air is this station's own
+  CTS-to-self.
+  - The consumption is line 4360, `if ((wlan_flags->rcvd_bad_packet == OPC_TRUE) || (accept ==
+  OPC_FALSE))`: destroy the frame unprocessed, and within it (a) arm the EIFS and push the NAV to
+  `rcv_idle_time + eifs_time - difs_time` when `accept == OPC_FALSE` OR the flag is set AND
+  `expected_frame_type == WlanC_None` AND the transmitter is no longer busy -- so a station
+  awaiting an ACK or a CTS does NOT arm the EIFS for a reception its own transmission spoiled;
+  (b) count a retry and discard if the response timeout has already fired; (c) set
+  `bad_packet_dropped` when the transmitter is still busy (line 4454); (d) reset the flag. And at
+  lines 4285-4313 an ERP-OFDM reception marked bad sets `disable_signal_extension`, so
+  `rcv_idle_time` is rolled back to `current_time - WLANC_11g_SIGNAL_EXTENSION` instead of being
+  set to `current_time`: a frame that could not be decoded cannot have carried the 6 us extension.
+- **Ours:** `sim/modules/wireless/src/pipeline.cpp` `stages::chanmatch`;
+  `sim/modules/wireless/src/medium.cpp` `RadioReceiver::refresh_noise`;
+  `sim/modules/wireless/src/mac.cpp` `note_bad_frame`
+- **What differs:** This module has no such flag. Our medium folds the node's own transmitter into
+  the interference of a concurrent reception instead -- `chanmatch` demotes a same-node
+  transmission to `MatchStatus::Noise` so its power still reaches the noise accumulator -- and the
+  reception is therefore rejected by the ecc stage, handed up with `Accept` 0, and turned into
+  `note_bad_frame()`. The outcome "the frame is discarded" is reproduced, by a different
+  mechanism. Three parts of the reference's handling are not: the EIFS is armed here whatever
+  `expected_` holds, where the reference suppresses it while a response is awaited; at most one
+  reception per transmission is marked there and every overlapping one is spoiled here; and the
+  11g signal-extension rollback at line 4308 has no counterpart at all, so our `rcv_idle_time`
+  after an undecodable ERP-OFDM frame is 6 us later than the reference's.
+- **Observable:** Derived, not yet measured. The EIFS gating is worth `eifs - difs` of NAV, which
+  at 802.11b is `(50 + 10 + 192 + 112/1e6 s) - 50 = 314 us` -- a station whose DATA frame collided
+  with a reception while it waited for the ACK retransmits 314 us later here than there. The
+  signal-extension rollback is worth 6 us of deference on 11g. Measuring either needs the
+  reference's own radio pipeline stages, and **they are not in this extraction**: there is no
+  `.ps.c` anywhere under `/home/user/opnet_std/std/` and `wireless/` holds only mobility, HARQ and
+  the receiver-group configuration model. Until they are found it is not decidable whether the
+  reference's ecc stage ALSO sets `accept` false for a self-overlapped reception, which is exactly
+  what would make its first disjunct true and collapse the EIFS difference to nothing. That is why
+  this is PLAUSIBLE and not VERIFIED.
 
 ### T1 — an ECN-marked SYN-ACK makes the reference halve cwnd and drop ssthresh to two MSS at setup
 
