@@ -268,7 +268,10 @@ is recorded here as a limit on the IP validation rather than as an IP defect.
 
 Listed as deviation 20.31 in the spec: the Slot Based processing scheme, the IP cloud, multicast,
 MPLS, VRF, NAT, firewall and ACL/policy routing, compression delays, IPv6, tunnels and background
-traffic. A multicast datagram is dropped with "Routing Blackhole"; the rest is absent.
+traffic. A multicast datagram with no accepting interface is dropped with "Multicast Packet on
+Broadcast Media" when it arrived from below and "Outgoing Interface Does Not Support Multicast"
+when it came from the higher layer (finding G8, closed 2026-12-20; until then both were the
+reference's unicast "Routing Blackhole"); the rest is absent.
 
 IGMP and PIM-SM live in `sim/modules/multicast` (see `sim/docs/multicast.md`), under their own
 root process rather than under `ip_dispatch`, so this module's forwarding core still has no

@@ -246,20 +246,39 @@ KpResult<std::size_t> op_pk_name_to_index(std::string_view format, std::string_v
 // indexed fields. OPNET's untyped op_pk_fd_set/get carry a field-type argument; ours take a
 // packet::Value, which is the same information in C++ form (status "adapted"). The typed
 // op_pk_fd_*_<type> family below is the one the standard models use.
+//
+// An index addresses one of two things, and exactly one: a field the packet's format declares, or
+// a NUMBERED FIELD outside it. The reference's indexed-field API is a sparse map, not the format's
+// array -- `include/ip_dgram_sup.h:35-38` reserves indices 1000, 500 and 501 as "Numbered fields of
+// zero length used for special purposes", `include/oms_rr.h:51` pins 500 again for the route
+// recorder -- so a setter creates a field at any index, a strip deletes it, and `is_set` reports
+// presence. Every setter below therefore has a second form carrying the field's SIZE IN BITS, which
+// is the reference's own signature; `0` is its "pseudo-field, no size", a field the packet carries
+// and is charged nothing for. For an index the format declares, the declaration wins and the size
+// argument is ignored (see `op_pk_nfd_size_set`, still unimplemented). Finding K7.
 KpStatus op_pk_fd_set(packet::Packet& pk, std::size_t index, packet::Value v);
+KpStatus op_pk_fd_set(packet::Packet& pk, std::size_t index, packet::Value v, unsigned bits);
 KpResult<packet::Value> op_pk_fd_get(const packet::Packet& pk, std::size_t index);
 KpResult<std::size_t> op_pk_fd_max_index(const packet::Packet& pk);
 KpResult<std::uint64_t> op_pk_fd_size(const packet::Packet& pk, std::size_t index);
 KpStatus op_pk_fd_strip(packet::Packet& pk, std::size_t index);
 KpResult<bool> op_pk_fd_is_set(const packet::Packet& pk, std::size_t index);
 KpStatus op_pk_fd_set_int32(packet::Packet& pk, std::size_t index, std::int32_t v);
+KpStatus op_pk_fd_set_int32(packet::Packet& pk, std::size_t index, std::int32_t v, unsigned bits);
 KpStatus op_pk_fd_set_int64(packet::Packet& pk, std::size_t index, std::int64_t v);
+KpStatus op_pk_fd_set_int64(packet::Packet& pk, std::size_t index, std::int64_t v, unsigned bits);
 KpStatus op_pk_fd_set_dbl(packet::Packet& pk, std::size_t index, double v);
+KpStatus op_pk_fd_set_dbl(packet::Packet& pk, std::size_t index, double v, unsigned bits);
 KpStatus op_pk_fd_set_objid(packet::Packet& pk, std::size_t index, ObjId v);
+KpStatus op_pk_fd_set_objid(packet::Packet& pk, std::size_t index, ObjId v, unsigned bits);
 KpStatus op_pk_fd_set_pkid(packet::Packet& pk, std::size_t index, packet::PacketId v);
+KpStatus op_pk_fd_set_pkid(packet::Packet& pk, std::size_t index, packet::PacketId v, unsigned bits);
 KpStatus op_pk_fd_set_ptr(packet::Packet& pk, std::size_t index, void* p);   // stored as a uint
+KpStatus op_pk_fd_set_ptr(packet::Packet& pk, std::size_t index, void* p, unsigned bits);
 KpStatus op_pk_fd_set_info(packet::Packet& pk, std::size_t index, void* p);  // same, OPNET's name
+KpStatus op_pk_fd_set_info(packet::Packet& pk, std::size_t index, void* p, unsigned bits);
 KpStatus op_pk_fd_set_pkt(packet::Packet& pk, std::size_t index, packet::Packet inner);
+KpStatus op_pk_fd_set_pkt(packet::Packet& pk, std::size_t index, packet::Packet inner, unsigned bits);
 KpResult<std::int32_t> op_pk_fd_get_int32(const packet::Packet& pk, std::size_t index);
 KpResult<std::int64_t> op_pk_fd_get_int64(const packet::Packet& pk, std::size_t index);
 KpResult<double> op_pk_fd_get_dbl(const packet::Packet& pk, std::size_t index);
@@ -514,9 +533,16 @@ KpResult<std::vector<ProHandle>> op_pro_registry_discover(
 // uniform_int(min,max), exponential(mean), normal(mean,variance),
 // lognormal(mean,variance) -- both OF THE OUTCOME, converted here to the underlying
 // normal's parameters the way oms_dist_support.ex.c:1087-1103 does (finding N1) --
-// gamma(scale,shape), erlang(scale,shape), weibull(shape,scale), pareto(location,shape),
+// gamma(scale,shape), erlang(scale,shape) -- the attribute string, which the reference's
+// own moment helpers contradict and MEASUREMENT confirms against them (finding N8) --
+// weibull(shape,scale), pareto(location,shape),
 // triangular(min,max), poisson(mean), binomial(n,p), bernoulli(p), geometric(p),
-// fast_normal(mean,variance). Others -> InvalidArgument.
+// fast_normal(mean,variance), and since finding N9 chi_square(mean = dof),
+// extreme(location,scale), laplace(mean,scale), logistic(mean,scale),
+// `power function`(shape,scale) and rayleigh(mean) -- whose argument is the MEAN, not sigma.
+// `scripted (filename)` is refused as Unimplemented: the playback exists in netlab::rng but the
+// file read needs op_prg_gdf_read. An unrecognised name is NOT an error -- it loads
+// `constant (arg0)` with a message, as oms_dist_load does (finding N7).
 KpResult<rng::Distribution> op_dist_load(std::string_view name, double a = 0, double b = 0);
 KpResult<rng::Distribution> op_dist_load_from_string(std::string_view spec);  // "exponential (1.0)"
 // `oms_dist_scaled_load_from_string` (oms_dist_support.ex.c:253-378): the traffic-scaling load.

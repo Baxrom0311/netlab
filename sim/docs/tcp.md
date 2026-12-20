@@ -103,7 +103,13 @@ heading is an item a reader of the list never sees, which is how 15 went unnotic
    (RFC 6298 §5.7), which is also why `Karn's Algorithm` has no observable effect here - its
    RTO-skip branch is unreachable, since every retransmission path abandons the running
    measurement and the next one is timed from the first byte the retransmission did not cover
-   (spec §5.5, test T-13).
+   (spec §5.5, test T-13). Since finding T2 closed (2026-12-20) that next measurement is armed by
+   the retransmission ITSELF, immediately, rather than waiting for the next new-data send:
+   `tcp_una_buf_process` (`tcp_conn_v3.pr.c:4767-4780`) arms it BELOW its send, so `rtt_seq` is the
+   byte past the resent segment, where `tcp_snd_buf_process` arms ABOVE its send (`:4890-4894`
+   against `:4909`) and so times new data on its FIRST byte. That asymmetry is the reference's and
+   is now ours; it is also why Karn cannot suppress the sample, `ignore_rto_update` being
+   `tcp_seq_le (rtt_seq, max_retrans_seq)` at `:1496`.
 12. Receiving CWR toggles the "send ECE" bit, as the reference does, rather than clearing it. The
    two only differ for a CWR that arrives while the bit is already clear, which cannot happen:
    the ECN processing sits inside the ACK test, so a redundant CWR segment is rejected by the
@@ -304,6 +310,18 @@ heading is an item a reader of the list never sees, which is how 15 went unnotic
    is unreachable in every scenario the module's tests and the validation case produce, and it is
    recorded here rather than guessed at: the honest next step is the lossy case, where the close
    overlaps retransmission.
+
+17. **Three orderings inside the advancing-ACK path, settled by reading the reference on
+   2026-12-20.** `tcp_new_reno_retransmit` runs BEFORE `tcp_rtt_measurements_update`
+   (`tcp_conn_v3.pr.c:1381` against `:1390`) and clears `rtt_active` at `:7939`, so a New Reno
+   partial ACK takes no round-trip sample of its own - the retransmission it sends arms the next
+   one instead (finding T3). `tcp_cwnd_update` runs after both, at `:1418`. And
+   `fast_retransmit_occurring`, set at `:1936` and `:1952` and read as an early return by
+   `tcp_data_send` at `:4367`, is set on EVERY duplicate-acknowledgement event that reaches the
+   non-SACK branch - including the New Reno in-recovery case at `:1954-1960`, which only inflates
+   the window and sends nothing - and is NOT set by `tcp_new_reno_retransmit`, which sends a
+   partial-ACK retransmission and then lets new data follow it (finding T4). Ours had both the
+   other way round. The second half of T4 has no observable of its own and is parity only.
 
 ## Determinism
 

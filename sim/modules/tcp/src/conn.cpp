@@ -899,10 +899,19 @@ bool TcpConn::ack_check(SegFields& f) {
                         last_retran_end_ = snd_una_;
                         fast_retransmit();
                     }
-                } else if (flavour_ == Flavour::new_reno && seq_lt(f.ack, snd_recover_)) {
-                    cwnd_ += snd_mss_;
                 } else {
-                    fast_retransmit();
+                    // MEASURED (finding T4): the reference sets its
+                    // `fast_retransmit_occurring` flag at the TOP of the non-SACK branch
+                    // (`tcp_conn_v3.pr.c:1952`), BEFORE the "New Reno is already in recovery"
+                    // test that follows at `:1954-1960` and only inflates the window. So an
+                    // event that merely inflates still sends nothing more: `tcp_snd_data_process`
+                    // returns at `:4367-4368` on the flag. Leaving the flag false there, as this
+                    // did, let the whole send loop run on the strength of the inflation.
+                    fast_retrans_this_event_ = true;
+                    if (flavour_ == Flavour::new_reno && seq_lt(f.ack, snd_recover_))
+                        cwnd_ += snd_mss_;
+                    else
+                        fast_retransmit();
                 }
             } else if (dup_ack_cnt_ > static_cast<std::uint32_t>(p_.dup_ack_threshold) &&
                        (flavour_ == Flavour::reno || flavour_ == Flavour::new_reno) && !in_sack_recovery()) {
@@ -935,12 +944,20 @@ bool TcpConn::ack_check(SegFields& f) {
         if (snd_una_ == snd_max_) snd_nxt_ = snd_max_;
         if (seq_geq(snd_una_, snd_up_)) snd_up_ = snd_una_;
         write_flight();
-        const bool newreno_partial = flavour_ == Flavour::new_reno && seq_lt(snd_una_, snd_recover_);
+        // MEASURED (finding T3): the reference's order on an ACK that advances SND.UNA is
+        // `tcp_acked_bytes_processing` (`tcp_conn_v3.pr.c:1372-1373`), THEN
+        // `tcp_new_reno_retransmit` (`:1375-1381`), THEN `tcp_rtt_measurements_update`
+        // (`:1385-1390`), then the SACK processing, then `tcp_cwnd_update` (`:1418`). The
+        // retransmit kills `rtt_active` (`:7939`) and arms a new measurement on the byte past the
+        // segment it resends, so the RTT update that follows finds `rtt_seq` at or beyond
+        // `seg_ack` and does nothing: `if (rtt_active && tcp_seq_lt (rtt_seq, seg_ack))`
+        // (`:1476`). Measuring FIRST, as this did, took one extra sample per lost segment of a
+        // New Reno window and let SRTT and RTO move through a recovery the reference freezes.
+        if (flavour_ == Flavour::new_reno && seq_lt(snd_una_, snd_recover_)) newreno_partial_ack();
         rtt_update(f);
         sack_option_process(f, acked, old_una);
         sack_cumulative_ack(f.ack, acked, old_una);
         cwnd_update(acked, f.has(flag::ece), f.ack);
-        if (newreno_partial) newreno_partial_ack();
         dup_ack_cnt_ = 0;
         reset_retrans_on_ack();
     }
@@ -1475,9 +1492,16 @@ std::uint32_t TcpConn::send_data(Seq start, std::uint32_t len, SendKind kind, bo
     }
     std::vector<DataPiece> data;
     collect_data(start, len, data);
-    // The timed byte is the first byte of this segment (the reference starts the measurement
-    // before it advances the send sequence variables).
-    rtt_start_if_idle(start);
+    // MEASURED (finding T2): the two send paths arm the RTT measurement on DIFFERENT bytes,
+    // because the arm sits on a different side of the send in each. `tcp_snd_buf_process` arms it
+    // at `:4890-4894`, ABOVE its `tcp_seg_send_ext (data_pkt_ptr, snd_nxt, flags, &snd_nxt)` at
+    // `:4909`, so new data is timed on the segment's FIRST byte. `tcp_una_buf_process` arms it at
+    // `:4774-4779`, BELOW its send at `:4734`, and `tcp_seg_send_ext` writes
+    // `*next_seq = seq + seg_len`, so a retransmission out of the unacknowledged buffer is timed
+    // on the byte PAST it. This module armed both on the first byte, which makes a resent
+    // segment's own acknowledgement complete the measurement - one ACK early, and a sample
+    // shorter than the reference's by a whole segment's worth of the path.
+    if (new_data) rtt_start_if_idle(start);
     if (new_data) {
         // Idle restart (RFC 2581 section 4.1).
         if (snd_nxt_ == snd_una_ && last_snd_time_.ps() != 0 &&
@@ -1492,6 +1516,10 @@ std::uint32_t TcpConn::send_data(Seq start, std::uint32_t len, SendKind kind, bo
         if (sack_active_ && in_sack_recovery()) pipe_ += len;
     } else {
         snd_nxt_ = seq_max(snd_nxt_, start + len);
+        // Finding T2: the reference's `rtt_seq = snd_nxt` is the byte past the resent segment,
+        // because its own send has just written `snd_nxt = seq + seg_len`; ours keeps the larger
+        // of the two, so the byte is named directly.
+        rtt_start_if_idle(start + len);
     }
     last_snd_time_ = now();
     send_segment(f, std::move(data), !new_data);
@@ -2055,8 +2083,12 @@ void TcpConn::fast_retransmit() {
         stat_write(shared_->stats.g_retrans, 1);
     }
     if (cs()) stat_write(cs()->retrans, 1);
-    // Stop timing a segment in the resent range; Karn's algorithm stops timing always.
-    if ((rtt_active_ && seq_geq(rtt_seq_, snd_una_)) || p_.karn) rtt_active_ = false;
+    // Finding T2: `tcp_fast_retrans` stops the measurement UNCONDITIONALLY (`:2837`,
+    // "If RTT measurements are currently being taken, reset the timer") and the
+    // `tcp_una_buf_process` it then calls arms a fresh one on the retransmission. The guarded
+    // form that stood here is the TIMEOUT path's (`:2617`), and it let a measurement on an
+    // earlier segment survive, so no fresh one was ever armed in recovery.
+    rtt_active_ = false;
     std::uint32_t ssthresh = std::max<std::uint32_t>(unack_bytes() / 2, 2 * snd_mss_);
     if (p_.segment_send_threshold == SendThreshold::mss_boundary && snd_mss_ > 0)
         ssthresh = std::max<std::uint32_t>((ssthresh / snd_mss_) * snd_mss_, 2 * snd_mss_);
@@ -2105,6 +2137,13 @@ void TcpConn::fast_retransmit() {
         snd_nxt_ = snd_una_ + len;
         max_retrans_seq_ = snd_nxt_ - 1;
         send_segment(f, std::move(data), true);
+        // Finding T2: `tcp_una_buf_process` updates the last-send time and arms the measurement
+        // at `rtt_seq = snd_nxt` after every resend (`:4767`, `:4774-4779`). Karn's algorithm
+        // does not suppress the sample that follows, because `ignore_rto_update` is
+        // `tcp_seq_le (rtt_seq, max_retrans_seq)` (`:1496`) and this `rtt_seq` is exactly
+        // `max_retrans_seq + 1`. So SRTT and RTO move during recovery; here they did not.
+        last_snd_time_ = now();
+        rtt_start_if_idle(snd_nxt_);
         if (sack_active_ && in_sack_recovery()) {
             pipe_ += len;
             last_retran_end_ = snd_una_ + len;
@@ -2126,6 +2165,10 @@ void TcpConn::fast_retransmit() {
 }
 
 void TcpConn::newreno_partial_ack() {
+    // Finding T2: `tcp_new_reno_retransmit` kills the measurement FIRST (`:7939`), before the
+    // resend, so that the `tcp_una_buf_process` it calls arms a new one. Killing it afterwards,
+    // as this did, left the connection with no measurement at all for the rest of recovery.
+    rtt_active_ = false;
     const std::uint32_t pending = fin_sent_ ? seq_len(snd_fin_seq_, snd_una_) : unack_bytes();
     const std::uint32_t len = std::min<std::uint32_t>(pending, snd_mss_);
     if (len == 0) return;
@@ -2145,12 +2188,18 @@ void TcpConn::newreno_partial_ack() {
         stat_write(shared_->stats.g_retrans, 1);
     }
     if (cs()) stat_write(cs()->retrans, 1);
+    // Finding T2: the resend goes through `tcp_una_buf_process`, which sets the last-send time
+    // and arms a fresh measurement on the byte past the resent segment (`:4767`, `:4774-4779`).
+    last_snd_time_ = now();
+    rtt_start_if_idle(snd_una_ + len);
     max_retrans_seq_ = snd_una_ + len - 1;
     snd_nxt_ = seq_max(saved_nxt, snd_una_ + len);
     cwnd_ = saved_cwnd;
     dup_ack_cnt_ = 0;
-    rtt_active_ = false;
-    fast_retrans_this_event_ = true;
+    // Finding T4, the mirror image: `tcp_new_reno_retransmit` (`:7916-7979`) never touches
+    // `fast_retransmit_occurring`, and the flag was cleared for this segment at `:1003`, so the
+    // partial ACK's event goes on to send whatever the deflated window now allows. Setting it
+    // here stopped the event dead after the single resend.
 }
 
 // ---- SACK ----------------------------------------------------------------------------------------
@@ -2291,6 +2340,13 @@ void TcpConn::sack_retransmit_loop() {
                     std::vector<DataPiece> data;
                     collect_data(from, len, data);
                     send_segment(f, std::move(data), true);
+                    // Finding T2: a SACK hole is resent through `tcp_una_buf_process` too
+                    // (`:4387`, with `start_of_block = resend_block_ptr->start` at `:4708`), so
+                    // it updates the last-send time and arms the measurement on the byte past
+                    // the hole segment - which is what the reference's `snd_nxt` holds there,
+                    // its own send having just written `start_of_block + seg_len` into it.
+                    last_snd_time_ = now();
+                    rtt_start_if_idle(from + len);
                     if (shared_) {
                         stat_write(shared_->stats.retrans, 1);
                         stat_write(shared_->stats.g_retrans, 1);

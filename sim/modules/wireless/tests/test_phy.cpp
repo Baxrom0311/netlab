@@ -106,14 +106,25 @@ TEST_CASE("air time is the PLCP preamble plus the bits at the frame's own rate",
 
     // 802.11g adds its 6 us signal extension above 5.5 Mbit/s but NOT at 11 Mbit/s, which is a
     // DSSS rate an ERP station keeps. MEASURED (fact 20).
+    //
+    // REWRITTEN for finding W13: until that finding closed, these three assertions required a
+    // FLAT 20 us OFDM preamble at every 802.11g rate, which is the defect the finding describes.
+    // The reference computes the preamble per frame (`wlan_non_11b_plcp_overhead_compute`), so a
+    // DSSS rate on an ERP PHY gets a DSSS preamble and an OFDM rate gets 20 us plus the SERVICE,
+    // Tail and Pad bits at the frame's own rate.
     const PhyParams g = phy_params(PhyType::ErpOfdm11g);
     const SimTime at54 = air_time(g, 1000, 54'000'000.0, false);
     const SimTime at11 = air_time(g, 1000, 11'000'000.0, false);
     const SimTime at2 = air_time(g, 1000, 2'000'000.0, false);
-    // 1000 bits at 54 Mbit/s is 18.518518... us, behind a 20 us OFDM preamble, plus 6 us.
-    CHECK(at54.ps() == 20'000'000 + 18'518'519 + 6'000'000);
-    CHECK(at11.ps() == 20'000'000 + 90'909'091);   // no extension at 11 Mbit/s
-    CHECK(at2.ps() == 20'000'000 + 500'000'000);   // none at or below 5.5 Mbit/s either
+    // 54 Mbit/s is an OFDM rate: N_dbps = 54 * 4 = 216, the 1000-bit frame plus 22 SERVICE and
+    // Tail bits is 1022, rounded up to 5 symbols = 1080, so the padding is 58 bits. The preamble
+    // is 20 us + (22 + 58)/54 Mbit/s and the frame itself 1000/54 Mbit/s, which together are
+    // 1080/54 Mbit/s = exactly 20 us, plus the 6 us signal extension: 46 us on the nose.
+    CHECK(at54.ps() == 46'000'000);
+    // 11 and 2 Mbit/s are DSSS rates an ERP station keeps, so they take the SHORT DSSS preamble
+    // (96 us - neither is 1 Mbit/s and `non_erp_present` is false) and no signal extension.
+    CHECK(at11.ps() == 96'000'000 + 90'909'091);
+    CHECK(at2.ps() == 96'000'000 + 500'000'000);
 
     // The short preamble halves the data preamble but keeps the long one for control frames, so
     // a long-preamble peer can still decode them.

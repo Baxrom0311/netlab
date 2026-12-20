@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <numbers>
 
 #include "envelope.hpp"
 #include "netlab/rng/distributions.hpp"
@@ -128,18 +129,11 @@ KpResult<double> value_to_double(const packet::Value& v) {
 }
 
 
+// What a field contributes to its packet's size. One definition, in the packet module
+// (`packet::field_bits`), because this arithmetic lived here as well until 2026-12-20 and the two
+// copies already disagreed in shape; see `netlab/packet/record.hpp`.
 std::uint64_t value_bits(const packet::FieldDef& fd, const packet::Value& v) {
-    // A nested-packet field of a declared size is charged that size whatever it holds, zero
-    // included, so this has to be asked before the "zero means variable" rule (finding K4).
-    if (fd.kind == packet::FieldKind::Packet && fd.packet_size == packet::PacketFieldSize::Declared)
-        return fd.bits;
-    if (fd.bits != 0) return fd.bits;
-    switch (v.index()) {
-        case 3: return std::get<3>(v).size() * 8;
-        case 4: return std::get<4>(v).size() * 8;
-        case 5: return std::get<5>(v) ? std::get<5>(v)->size_bits() : 0;
-        default: return 0;
-    }
+    return packet::field_bits(fd, v);
 }
 
 KpResult<ProcessorModule*> module_same_partition(ProcessorModule* m, ObjId id) {
@@ -419,21 +413,29 @@ KpResult<std::uint64_t> op_pk_total_size_get(const packet::Packet& pk) {
     if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
     return pk.size_bits();
 }
-// Installs the total by solving for this layer's STRUCTURAL size and clearing the bulk. The
-// reference solves for the bulk instead and keeps the declared field sizes
-// (`ethernet/ethernet_mac_v2.pr.c:1391` and `ip/ip_rte_support.ex.c:5077` test the return value
-// because that can fail when the structure already occupies more than the requested total). It
-// can afford to, because its application formats declare their fields as pseudo fields of size
-// zero; ours declare real widths, and several of our models set the total BEFORE writing a
-// variable-width field, so solving for the bulk would let that write push the total past the
-// size the model asked for. The total is the same either way; what differs is whether a later
-// field write moves it, and what `op_pk_bulk_size_get` then reports. Recorded as finding K10.
+// Installs the total by solving for the unstructured BULK, leaving every declared field size
+// alone, exactly as the reference does. A total smaller than the structure already occupies
+// therefore cannot be expressed and the call FAILS, which is why five of its six cited call sites
+// test the return value: `ethernet/ethernet_mac_v2.pr.c:1391` warns, `ip/ip_rte_support.ex.c:5077`
+// and `:5139` call `error_proc` with "Unable to set size of fragment." and "... of final
+// fragment.", and `applications/tpal_app_support.ex.c:307` and `:459` print and `op_sim_end`
+// respectively; only `rsvp/rsvp_msg_support.ex.c:332` ignores it. Finding K10.
+//
+// Until 2026-12-20 this solved for this layer's structural override and cleared the bulk, which
+// reaches the same TOTAL but differs in two observable ways: a later write to a variable-width
+// field moved the total here and does not there, and a total below the field sum was obeyed here
+// and refused there. What stopped the change was that our application formats declared real field
+// widths where the reference's declare pseudo fields of size zero; `FieldSizing` makes those
+// sayable (see sim/docs/packet.md), and the formats that relied on the override are declared that
+// way in this commit.
 KpStatus op_pk_total_size_set(packet::Packet& pk, std::uint64_t bits) {
     if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
-    const std::uint64_t payload = pk.payload() ? pk.payload()->size_bits() : 0;
-    if (bits < payload) return kp_fail(KpError::InvalidArgument);
-    pk.set_bulk_size(0);
-    pk.set_abstract_size(bits - payload);
+    // Everything the requested total has to cover whatever happens: this layer's structural size
+    // (its declared fields, or an abstract override if a model installed one) plus the
+    // encapsulated payload. Only the bulk is free to move.
+    const std::uint64_t fixed = pk.structural_size_bits() + (pk.payload() ? pk.payload()->size_bits() : 0);
+    if (bits < fixed) return kp_fail(KpError::InvalidArgument);
+    pk.set_bulk_size(bits - fixed);
     return {};
 }
 KpResult<std::uint64_t> op_pk_bulk_size_get(const packet::Packet& pk) {
@@ -588,6 +590,23 @@ KpResult<packet::FieldKind> op_pk_nfd_type(const packet::Packet& pk, std::string
     return pk.format()->fields()[*i].kind;
 }
 
+// ---- indexed fields: the format's own, and numbered fields outside it (finding K7) -----------
+// The reference's indexed-field API addresses a SPARSE MAP. `include/ip_dgram_sup.h:35-38`
+// reserves three indices under the comment "Numbered fields of zero length used for special
+// purposes" -- `IPC_DGRAM_FD_INDEX_VRF_INDEX 1000`, `IPC_DGRAM_FD_INDEX_ROUTE_RECORD 500` and
+// `IPC_DGRAM_FD_INDEX_6PE 501` -- and `include/oms_rr.h:51` pins 500 again for the route recorder.
+// A setter creates the field at any index with an explicit bit size, a strip deletes it, and
+// `is_set` reports presence. Ours used to be a dense array bounded by the registered format, every
+// entry gated on `index >= fields().size()`, so every one of those calls returned NotFound.
+namespace {
+// True when `index` is one of the format's own declared fields. Everything else is a numbered
+// field, held by the record's sparse side; a packet with no format has only numbered fields, which
+// is what `op_pk_create(size)` plus `op_pk_fd_set` gives in the reference.
+bool fd_in_format(const packet::Packet& pk, std::size_t index) {
+    return pk.format() != nullptr && index < pk.format()->fields().size();
+}
+}  // namespace
+
 KpStatus op_pk_fd_set(packet::Packet& pk, std::size_t index, packet::Value v) {
     if (!pk.valid() || !pk.format()) return kp_fail(KpError::InvalidFormat);
     if (index >= pk.format()->fields().size()) return kp_fail(KpError::NotFound);
@@ -595,24 +614,52 @@ KpStatus op_pk_fd_set(packet::Packet& pk, std::size_t index, packet::Value v) {
     if (!s) return kp_fail(map_err(s.error().code));
     return {};
 }
-KpResult<packet::Value> op_pk_fd_get(const packet::Packet& pk, std::size_t index) {
-    if (!pk.valid() || !pk.format()) return kp_fail(KpError::InvalidFormat);
-    if (index >= pk.format()->fields().size()) return kp_fail(KpError::NotFound);
-    return pk.rec().at(index);
+// The reference's form, with the field's size in bits. For an index the format declares, the
+// declaration still wins and `bits` is ignored -- the reference also lets the argument re-declare a
+// declared field's width (`rsvp/rsvp_msg_support.ex.c:331-332` sets indices 0 and 1 of the `rsvp`
+// format to explicit widths), which remains the separately recorded `op_pk_nfd_size_set` gap, 29
+// reference call sites, see sim/docs/process-kp-coverage.md. For an index past it, this CREATES the
+// numbered field, charged exactly `bits`: `0` is the reference's "pseudo-field, no size"
+// (`ip/ip_encap_v4.pr.c:509`, `mpls/mpls_mgr.pr.c:4203-4204`, both commented so).
+KpStatus op_pk_fd_set(packet::Packet& pk, std::size_t index, packet::Value v, unsigned bits) {
+    if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
+    if (fd_in_format(pk, index)) return op_pk_fd_set(pk, index, std::move(v));
+    auto s = pk.rec_mut().set_sparse(index, std::move(v), bits);
+    if (!s) return kp_fail(map_err(s.error().code));
+    return {};
 }
+KpResult<packet::Value> op_pk_fd_get(const packet::Packet& pk, std::size_t index) {
+    if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
+    if (fd_in_format(pk, index)) return pk.rec().at(index);
+    if (const auto* s = pk.rec().find_sparse(index)) return s->value;
+    return kp_fail(KpError::NotFound);
+}
+// The largest index the packet carries, over the format's fields and its numbered fields alike.
 KpResult<std::size_t> op_pk_fd_max_index(const packet::Packet& pk) {
-    if (!pk.valid() || !pk.format()) return kp_fail(KpError::InvalidFormat);
-    if (pk.format()->fields().empty()) return kp_fail(KpError::NotFound);
-    return pk.format()->fields().size() - 1;
+    if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
+    const auto& sp = pk.rec().sparse();
+    const std::size_t declared = pk.format() ? pk.format()->fields().size() : 0;
+    if (declared == 0 && sp.empty()) return kp_fail(KpError::NotFound);
+    // sparse() is sorted ascending, so the last entry is the largest index.
+    const std::size_t highest_sparse = sp.empty() ? 0 : sp.back().index;
+    if (declared == 0) return highest_sparse;
+    return sp.empty() ? declared - 1 : std::max(declared - 1, highest_sparse);
 }
 KpResult<std::uint64_t> op_pk_fd_size(const packet::Packet& pk, std::size_t index) {
-    if (!pk.valid() || !pk.format()) return kp_fail(KpError::InvalidFormat);
-    if (index >= pk.format()->fields().size()) return kp_fail(KpError::NotFound);
-    return value_bits(pk.format()->fields()[index], pk.rec().at(index));
+    if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
+    if (fd_in_format(pk, index)) return value_bits(pk.format()->fields()[index], pk.rec().at(index));
+    if (const auto* s = pk.rec().find_sparse(index)) return value_bits(s->def, s->value);
+    return kp_fail(KpError::NotFound);
 }
 KpStatus op_pk_fd_strip(packet::Packet& pk, std::size_t index) {
-    if (!pk.valid() || !pk.format()) return kp_fail(KpError::InvalidFormat);
-    if (index >= pk.format()->fields().size()) return kp_fail(KpError::NotFound);
+    if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
+    if (!fd_in_format(pk, index)) {
+        // A numbered field is DELETED, not put back to a default -- the format declares none for
+        // it. `ip/ip_rte_support.ex.c:12214` strips the VRF index once the table has been chosen
+        // "to prevent other nodes from accidentally looking at this locally significant field".
+        if (!pk.rec_mut().strip_sparse(index)) return kp_fail(KpError::NotFound);
+        return {};
+    }
     auto s = pk.rec_mut().set_at(index, packet::initial_value(pk.format()->fields()[index]));
     if (!s) return kp_fail(map_err(s.error().code));
     // See op_pk_nfd_strip: the declared default (K1) and unset (K3).
@@ -622,7 +669,10 @@ KpStatus op_pk_fd_strip(packet::Packet& pk, std::size_t index) {
 KpResult<bool> op_pk_fd_is_set(const packet::Packet& pk, std::size_t index) {
     // See op_pk_nfd_is_set: the flag, not the value (finding K3).
     if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
-    if (pk.format() == nullptr || index >= pk.format()->fields().size()) return kp_fail(KpError::NotFound);
+    // For a numbered field the flag IS its presence -- which is the test
+    // `ip/ip_rte_support.ex.c:12202` makes before reading the VRF index, on a packet that may
+    // never have carried one.
+    if (!fd_in_format(pk, index)) return pk.rec().find_sparse(index) != nullptr;
     return pk.rec().is_set(index);
 }
 
@@ -642,13 +692,28 @@ KpStatus fd_set_number(packet::Packet& pk, std::size_t index, std::int64_t v) {
         default: return kp_fail(KpError::TypeMismatch);
     }
 }
+// The same for the reference's four-argument form: a declared index keeps the three-argument
+// behaviour, and anything past it becomes a numbered field of the stated size. A numbered integer
+// field is signed, which is what every reference call site writes into one (a VRF index, a route
+// record flag); there is no declaration to convert towards. Finding K7.
+KpStatus fd_set_number(packet::Packet& pk, std::size_t index, std::int64_t v, unsigned bits) {
+    if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
+    if (fd_in_format(pk, index)) return fd_set_number(pk, index, v);
+    return op_pk_fd_set(pk, index, packet::Value{v}, bits);
+}
 }  // namespace
 
 KpStatus op_pk_fd_set_int32(packet::Packet& pk, std::size_t index, std::int32_t v) {
     return fd_set_number(pk, index, v);
 }
+KpStatus op_pk_fd_set_int32(packet::Packet& pk, std::size_t index, std::int32_t v, unsigned bits) {
+    return fd_set_number(pk, index, v, bits);
+}
 KpStatus op_pk_fd_set_int64(packet::Packet& pk, std::size_t index, std::int64_t v) {
     return fd_set_number(pk, index, v);
+}
+KpStatus op_pk_fd_set_int64(packet::Packet& pk, std::size_t index, std::int64_t v, unsigned bits) {
+    return fd_set_number(pk, index, v, bits);
 }
 KpStatus op_pk_fd_set_dbl(packet::Packet& pk, std::size_t index, double v) {
     if (!pk.valid() || !pk.format()) return kp_fail(KpError::InvalidFormat);
@@ -656,12 +721,24 @@ KpStatus op_pk_fd_set_dbl(packet::Packet& pk, std::size_t index, double v) {
     if (pk.format()->fields()[index].kind != packet::FieldKind::Double) return fd_set_number(pk, index, static_cast<std::int64_t>(v));
     return op_pk_fd_set(pk, index, packet::Value{v});
 }
+KpStatus op_pk_fd_set_dbl(packet::Packet& pk, std::size_t index, double v, unsigned bits) {
+    if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
+    if (fd_in_format(pk, index)) return op_pk_fd_set_dbl(pk, index, v);
+    return op_pk_fd_set(pk, index, packet::Value{v}, bits);
+}
 KpStatus op_pk_fd_set_objid(packet::Packet& pk, std::size_t index, ObjId v) {
     return fd_set_number(pk, index, static_cast<std::int64_t>(v));
+}
+KpStatus op_pk_fd_set_objid(packet::Packet& pk, std::size_t index, ObjId v, unsigned bits) {
+    return fd_set_number(pk, index, static_cast<std::int64_t>(v), bits);
 }
 KpStatus op_pk_fd_set_pkid(packet::Packet& pk, std::size_t index, packet::PacketId v) {
     if (v > static_cast<packet::PacketId>(std::numeric_limits<std::int64_t>::max())) return kp_fail(KpError::InvalidArgument);
     return fd_set_number(pk, index, static_cast<std::int64_t>(v));
+}
+KpStatus op_pk_fd_set_pkid(packet::Packet& pk, std::size_t index, packet::PacketId v, unsigned bits) {
+    if (v > static_cast<packet::PacketId>(std::numeric_limits<std::int64_t>::max())) return kp_fail(KpError::InvalidArgument);
+    return fd_set_number(pk, index, static_cast<std::int64_t>(v), bits);
 }
 KpStatus op_pk_fd_set_ptr(packet::Packet& pk, std::size_t index, void* p) {
     if (!pk.valid() || !pk.format()) return kp_fail(KpError::InvalidFormat);
@@ -669,12 +746,29 @@ KpStatus op_pk_fd_set_ptr(packet::Packet& pk, std::size_t index, void* p) {
     if (pk.format()->fields()[index].kind != packet::FieldKind::UInt) return kp_fail(KpError::TypeMismatch);
     return op_pk_fd_set(pk, index, packet::Value{static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(p))});
 }
+// `utilities/oms/oms_rr.ex.c:348` is this call: `op_pk_fd_set_ptr (pkptr, OMSC_RR_FD_INDEX, ...,
+// 0, ...)` on index 500, a field no format declares. The pointer is still stored as an unsigned
+// value with no copy or free procedure -- that part is finding K6 and is untouched here.
+KpStatus op_pk_fd_set_ptr(packet::Packet& pk, std::size_t index, void* p, unsigned bits) {
+    if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
+    if (fd_in_format(pk, index)) return op_pk_fd_set_ptr(pk, index, p);
+    return op_pk_fd_set(pk, index, packet::Value{static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(p))},
+                        bits);
+}
 KpStatus op_pk_fd_set_info(packet::Packet& pk, std::size_t index, void* p) { return op_pk_fd_set_ptr(pk, index, p); }
+KpStatus op_pk_fd_set_info(packet::Packet& pk, std::size_t index, void* p, unsigned bits) {
+    return op_pk_fd_set_ptr(pk, index, p, bits);
+}
 KpStatus op_pk_fd_set_pkt(packet::Packet& pk, std::size_t index, packet::Packet inner) {
     if (!pk.valid() || !pk.format()) return kp_fail(KpError::InvalidFormat);
     if (index >= pk.format()->fields().size()) return kp_fail(KpError::NotFound);
     if (pk.format()->fields()[index].kind != packet::FieldKind::Packet) return kp_fail(KpError::TypeMismatch);
     return op_pk_fd_set(pk, index, packet::Value{packet::nested(std::move(inner))});
+}
+KpStatus op_pk_fd_set_pkt(packet::Packet& pk, std::size_t index, packet::Packet inner, unsigned bits) {
+    if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
+    if (fd_in_format(pk, index)) return op_pk_fd_set_pkt(pk, index, std::move(inner));
+    return op_pk_fd_set(pk, index, packet::Value{packet::nested(std::move(inner))}, bits);
 }
 KpResult<std::int32_t> op_pk_fd_get_int32(const packet::Packet& pk, std::size_t index) {
     auto i = op_pk_fd_get_int64(pk, index);
@@ -712,8 +806,17 @@ KpResult<void*> op_pk_fd_get_ptr(const packet::Packet& pk, std::size_t index) {
     return reinterpret_cast<void*>(static_cast<std::uintptr_t>(std::get<0>(*v)));
 }
 KpResult<packet::Packet> op_pk_fd_get_pkt(packet::Packet& pk, std::size_t index) {
-    if (!pk.valid() || !pk.format()) return kp_fail(KpError::InvalidFormat);
-    if (index >= pk.format()->fields().size()) return kp_fail(KpError::NotFound);
+    if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
+    if (!fd_in_format(pk, index)) {
+        const auto* s = pk.rec().find_sparse(index);
+        if (s == nullptr || s->value.index() != 5) return kp_fail(KpError::NotFound);
+        const auto& nested = std::get<5>(s->value);
+        if (!nested || !nested->valid()) return kp_fail(KpError::NotFound);
+        packet::Packet inner = *nested;
+        // Destructive, and for a numbered field that means the field goes away entirely (K7).
+        (void)pk.rec_mut().strip_sparse(index);
+        return inner;
+    }
     auto v = pk.rec().at(index);
     if (v.index() != 5 || !std::get<5>(v) || !std::get<5>(v)->valid()) return kp_fail(KpError::NotFound);
     packet::Packet inner = *std::get<5>(v);
@@ -1740,6 +1843,27 @@ KpResult<rng::Distribution> op_dist_load(std::string_view name, double a, double
         spec.name = "gamma";
         spec.params = {b, a};  // OPNET (scale, shape) -> ours (shape, scale)
     } else if (n == "erlang") {
+        // Finding N8, MEASURED against the reference 2026-12-20 after being decided the wrong way
+        // on the same day. The reference states erlang's two arguments twice and the two
+        // statements disagree on BOTH of them:
+        //
+        //   base/dist_source.pr.m (the Distribution Parameters enumeration, and the same string
+        //       in every model that inherits it) says `erlang (scale, shape)`;
+        //   oms_dist_support.ex.c:919-922 returns `arg1` as the mean and :989-995 returns
+        //       `arg1 * arg1 / arg0` as the variance, which hold only if arg0 is the shape and
+        //       arg1 the mean.
+        //
+        // The two helpers are WRONG. `op_dist_outcome` on a handle loaded from the string
+        // `erlang (4, 3)` has a measured mean of 12.093 and variance of 47.81 over 8269 draws,
+        // against 12 and 48 for shape 3 / scale 4 -- the attribute string's reading -- and 3 and
+        // 2.25 for the helpers'. `erlang (1, 5)` settles it on the variance alone, where the two
+        // readings share a mean of 5: measured 4.9872 over 20052 draws, against 5 for shape 5 /
+        // scale 1 and 25 for shape 1 / mean 5. See the N8 entry in sim/docs/reference-findings.md
+        // for the fourth case and the `exponential (7)` control.
+        //
+        // So arg0 is the SCALE and arg1 the SHAPE, and this mapping is the one that stood here
+        // before 2026-12-20. The shape is the one that must be a whole number of stages, and
+        // `Distribution::create` is what rejects a fractional one; arg0 may be fractional.
         spec.name = "erlang";
         spec.params = {b, a};  // OPNET (scale, shape) -> ours (k, scale)
     } else if (n == "weibull") {
@@ -1763,6 +1887,44 @@ KpResult<rng::Distribution> op_dist_load(std::string_view name, double a, double
     } else if (n == "geometric") {
         spec.name = "geometric";
         spec.params = {a};
+    } else if (n == "chi_square") {
+        // Finding N9. `base/dist_source.pr.m` names it `chi_square (mean)`, and
+        // `oms_dist_mean_compute:883-886` / `oms_dist_variance_compute:950-953` return `arg0` and
+        // `2 * arg0` -- the moments of a chi-square with `arg0` degrees of freedom. So the single
+        // argument is the number of degrees of freedom, which is also the mean, and no conversion
+        // is needed.
+        spec.name = "chi_square";
+        spec.params = {a};
+    } else if (n == "extreme") {
+        spec.name = "extreme";
+        spec.params = {a, b};  // `extreme (location, scale)`, our order
+    } else if (n == "laplace") {
+        spec.name = "laplace";
+        spec.params = {a, b};  // `laplace (mean, scale)`; the mean IS the location
+    } else if (n == "logistic") {
+        spec.name = "logistic";
+        spec.params = {a, b};  // `logistic (mean, scale)`; the mean IS the location
+    } else if (n == "power function" || n == "power_function") {
+        spec.name = "power_function";
+        spec.params = {a, b};  // `power function (shape, scale)`, our order
+    } else if (n == "rayleigh") {
+        // `rayleigh (mean)`. The Rayleigh has one parameter, sigma, and its mean is
+        // sigma*sqrt(pi/2), so OPNET's argument is not the parameter -- it is the mean, the way
+        // `normal`'s second argument is the variance rather than the standard deviation. Our
+        // `rayleigh(sigma)` therefore takes mean*sqrt(2/pi).
+        if (!(a > 0)) return kp_fail(KpError::InvalidArgument);
+        spec.name = "rayleigh";
+        spec.params = {a * std::sqrt(2.0 / std::numbers::pi)};
+    } else if (n == "scripted") {
+        // `scripted (filename)` cannot arrive through this entry point at all: its argument is a
+        // file name, and the reference intercepts the name in `oms_dist_load_from_string` /
+        // `oms_dist_scaled_load_from_string` (oms_dist_support.ex.c:297-309) and routes it to
+        // `oms_dist_load_from_file`, which never reaches `oms_dist_load`. `netlab::rng` has the
+        // playback itself (`scripted(v0,v1,...)`, finding N9); what is still missing here is the
+        // file read, which needs `op_prg_gdf_read` -- unimplemented (see kp.hpp). Refusing is
+        // closer than silently constructing a one-entry table out of a file name read as a
+        // number, which is what the `constant` fallback below would otherwise do.
+        return kp_fail(KpError::Unimplemented);
     } else if (n == "unset") {
         // The reference tests for "unset" before loading anything and yields a nil handle, which
         // its callers turn into `op_sim_end` (oms_dist_support.ex.c:176-181, :236-246). It is the
@@ -1774,7 +1936,11 @@ KpResult<rng::Distribution> op_dist_load(std::string_view name, double a, double
         // (oms_dist_support.ex.c:584-612). Finding N7. Until 2026-12-20 this returned
         // InvalidArgument, which `DistAttr::load` then turned into "this attribute has no
         // distribution" -- so `gauss(0,1)` or `chi_square(5)` silently produced no traffic at all
-        // instead of a constant stream, and the run completed looking healthy.
+        // instead of a constant stream, and the run completed looking healthy. (`chi_square` is
+        // no longer an example of that: finding N9 added it and the five other missing OPNET
+        // names above. What still reaches this arm is a name OPNET does not have either, and
+        // `smoothed pareto` / `oms_pareto`, which are custom names registered by
+        // `oms_dist_load:588-598` rather than predefined distributions.)
         //
         // No draw is consumed by the fallback, and `constant` consumes none when sampled either,
         // so a scenario that reaches it keeps every other stream where it was.
