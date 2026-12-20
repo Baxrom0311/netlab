@@ -25,8 +25,12 @@ AttrDef a_dbl(std::string_view name, double v, std::string_view units, std::stri
 }
 Symbols toggle_symbols() { return {{"Disabled", 0.0}, {"Enabled", 1.0}}; }
 Symbols scheme_symbols() {
-    return {{std::string(scheme_round_robin), 0.0}, {std::string(scheme_weighted_round_robin), 1.0}};
+    return {{std::string(scheme_round_robin), 0.0},
+            {std::string(scheme_weighted_round_robin), 1.0},
+            {std::string(scheme_priority_queuing), 2.0}};
 }
+// The declared value of `Queuing Scheme`, which is the enumerator's own position.
+std::int32_t scheme_code(ServiceScheme s) { return static_cast<std::int32_t>(s); }
 
 std::optional<double> changed_dbl(process::ObjId obj, std::string_view name, double decl) {
     auto v = process::kp::op_ima_obj_attr_get_dbl(obj, name);
@@ -56,10 +60,12 @@ void push_queue_block(std::vector<AttrDef>& d, const PortQueueConfig& q) {
     d.push_back(a_int(queue_size, q.capacity_cells, "cells",
                       "the port buffer, in cells, shared by every queue on the port. The "
                       "reference's own default is 10000 cells; this port has always used 1000."));
-    d.push_back(a_int(queuing_scheme, q.scheme == ServiceScheme::WeightedRoundRobin ? 1 : 0, "",
-                      "how the VCs of one service category are served. The reference offers a "
-                      "third setting, `Priority Queuing`, which this port does not implement and "
-                      "therefore does not declare.",
+    d.push_back(a_int(queuing_scheme, scheme_code(q.scheme), "",
+                      "how this port's queues are served. Round Robin, the reference's own "
+                      "default, and Weighted Round Robin rotate across the service categories and "
+                      "differ only in how the VCs inside one category take turns. Priority "
+                      "Queuing serves the categories strictly, highest class weight first "
+                      "(finding A1).",
                       scheme_symbols()));
     d.push_back(a_dbl(efci_threshold, q.thresholds.efci * 100.0, "%Q Size",
                       "occupancy above which a user cell leaving this port has its EFCI bit set; "
@@ -90,9 +96,12 @@ void apply_queue_block(process::ObjId module, PortQueueConfig& q, const PortQueu
     if (auto v = changed_int(module, queue_size, static_cast<std::int32_t>(decl.capacity_cells))) {
         if (*v > 0) q.capacity_cells = static_cast<std::uint32_t>(*v);
     }
-    if (auto v = changed_int(module, queuing_scheme,
-                             decl.scheme == ServiceScheme::WeightedRoundRobin ? 1 : 0)) {
-        q.scheme = *v == 1 ? ServiceScheme::WeightedRoundRobin : ServiceScheme::RoundRobin;
+    if (auto v = changed_int(module, queuing_scheme, scheme_code(decl.scheme))) {
+        switch (*v) {
+            case 1: q.scheme = ServiceScheme::WeightedRoundRobin; break;
+            case 2: q.scheme = ServiceScheme::PriorityQueuing; break;
+            default: q.scheme = ServiceScheme::RoundRobin; break;
+        }
     }
     // EFCI is a plain percentage of the queue size and keeps its own line.
     if (auto v = changed_dbl(module, efci_threshold, decl.thresholds.efci * 100.0)) {

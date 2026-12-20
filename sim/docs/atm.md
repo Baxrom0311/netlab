@@ -320,33 +320,55 @@ any cell time.
 
 ## 7. Queueing
 
-One queue per VC on each port. `dequeue` walks the five categories in the fixed order of
-`ServiceCategory` — CBR, rt-VBR, nrt-VBR, ABR, UBR — and round-robins within a category, or
-weighted round-robins when the port is configured for it. The reference's switch accepts only
-round robin and weighted round robin and errors out on anything else (F12). **F12 is wrong --
-corrected 2026-12-18**: the fatal-error function `ams_atm_sw_port_buffer_priority_error` is inside
-`#if 0 ... #endif` in `ams_atm_sw_v3.pr.c:958-976`, its prototype is commented out at line 192 and
-it has no live caller, so Priority Queuing is a supported scheme. The reference's own *default* is
-round robin (`ams_tm_support.ex.c:448`), overridden by the port's `Queuing Scheme` attribute, and
-a priority ordering is built only under PQ and is by configured Weight, not by service category.
-Our strict priority between service categories is therefore not what the reference does by
-default; this is an open finding, and open item 31's premise rests on F12 and falls with it.
+One queue per VC on each port. The VCs inside one service category are served round robin, or
+weighted round robin when the port is configured for it, and the five categories themselves are
+served by the port's `Queuing Scheme` — **finding A1, closed 2026-12-20**:
 
-Strict priority between categories is what gives a CBR VC a bounded cell delay variation while
-UBR absorbs the slack. Measured, in the end-to-end test: with a 4 Mbit/s egress port (9434
-cells/s), a 1000 cell/s CBR flow and a 16000 cell/s UBR flow sharing it for one second,
+* `Round Robin`, the declared default, and `Weighted Round Robin` **rotate** across the
+  categories, so a backlogged category does not starve the ones below it;
+* `Priority Queuing` serves them strictly, ordered by configured class weight, highest first.
 
-* the CBR class loses **nothing** — cell loss ratio exactly 0 — while the UBR class loses more
-  than 30% of its cells;
-* the worst CBR cell delay is **412 µs**, against a floor of 309 µs: one cell already in the
-  server plus the other cell of the CBR PDU, and not a cell more;
-* the worst UBR cell delay is **237 ms**, 575 times the CBR worst case — about what a 2000-cell
-  buffer draining at 106 µs a cell should cost, 212 ms, plus the wait on the host's own line;
+This is the reference's own arrangement and its own default: it builds one queue per class under
+the port's mother pool and sets `processing_scheme = OmsC_Qm_RR_Queuing` when the port has no
+configuration entry (`ams_tm_support.ex.c:449`), overridden by the port's `Queuing Scheme`
+attribute (`:496`); a priority array is built only under `OmsC_Qm_Priority_Queuing` (`:720-728`)
+and is ordered by the queue's configured `Weight` (`ams_qm_support.ex.c:212-218`), not by service
+category. **F12 is wrong — corrected 2026-12-18**: the fatal-error function
+`ams_atm_sw_port_buffer_priority_error` is inside `#if 0 ... #endif` in
+`ams_atm_sw_v3.pr.c:958-976`, its prototype is commented out at line 192 and it has no live
+caller, so Priority Queuing is a supported scheme. Until A1 closed, this port applied strict
+priority by service category *unconditionally*, which is neither the reference's default nor its
+PQ; open item 31's premise rested on F12 and fell with it.
+
+The shipped class weights are all equal, because the reference's own are in a binary `.nd.m` this
+project has not decoded. Equal weights land on the reference's own tie-break — `>=` scanning
+upward, so the **last** queue holding the maximum wins (`ams_qm_support.ex.c:262-268`) — which
+here is UBR. A port that selects Priority Queuing and wants an order therefore has to say what it
+is.
+
+What the default costs a CBR VC, measured in the end-to-end test: with a 4 Mbit/s egress port
+(9434 cells/s), a 1000 cell/s CBR flow and a 16000 cell/s UBR flow sharing it for one second,
+
+* the CBR class still loses **nothing** — cell loss ratio exactly 0 — while the UBR class loses
+  more than 30% of its cells. A CBR flow offering far less than its share of a turn gets a turn
+  whenever it has a cell;
+* the worst CBR cell delay is **626.7 µs**, against a floor of 308.7 µs: three slow slots over the
+  floor, which are the cell already in the server, the UBR cell that takes the turn between the
+  PDU's two cells, and the PDU's own first cell. Under Priority Queuing with CBR given the top
+  class weight, the same scenario gives **520.7 µs** — two slow slots, the bound this port used to
+  have unconditionally;
+* the worst UBR cell delay is **237.6 ms**, more than 100 times the CBR worst case — about what a
+  2000-cell buffer draining at 106 µs a cell should cost, 212 ms, plus the wait on the host's own
+  line;
 * the CBR delay deviation is under two cell times; the UBR deviation is more than fifty times
   larger.
 
-A unit test makes the same claim without a simulation: over 300 service slots with a greedy UBR
-source filling the queue, the number of CBR cells that waited more than one slot is **zero**.
+Three unit tests make the ordering claim without a simulation: with two backlogged categories the
+default alternates exactly (five of each in the first ten cells, not ten of one), Priority Queuing
+drains the top-weighted category first and reverses when the weights reverse, and equal weights
+land on the reference's tie-break.
+
+All figures: Debug build, ASan+UBSan, GCC 15, `netlab_atm_tests` at c8e67d0a plus this change.
 
 Discard: four thresholds (CLP0/CLP1 × EPD/PPD) as the reference has them (F13). They are
 **nested**, which is how the reference declares them and, since finding A2 was closed, how this
@@ -938,7 +960,7 @@ than left as unknowns; the EFCI one is **finding A3, closed 2026-12-19** -- see 
 | F9 | GCRA | strict `<` against the limit; the SCR limit is **BT alone**, not BT + CDVT; and a conforming CLP=0 cell writes one `X_1` into both of its buckets |
 | F10 | UPC | nine schemes, five configurations, three actions, four parameter sets; tagging sets CLP=1. **Re-read during review: the bucket pairing of all nine is as implemented** |
 | F11 | translation | VP switching rewrites only the VPI; VC switching rewrites both |
-| F12 | scheduling | ~~round robin and weighted round robin only; anything else is a fatal error~~ **WRONG, corrected 2026-12-18**: the fatal error is dead code (`#if 0`, no caller). Round robin is the *default*; Priority Queuing is supported, and orders by Weight, not service category |
+| F12 | scheduling | ~~round robin and weighted round robin only; anything else is a fatal error~~ **WRONG, corrected 2026-12-18**: the fatal error is dead code (`#if 0`, no caller). Round robin is the *default* and rotates across the class queues; Priority Queuing is supported, and orders by Weight, not service category. Implemented as such since A1 closed, 2026-12-20 (§7) |
 | F13 | discard | four thresholds, CLP0/CLP1 × EPD/PPD, declared as **nested** percentages and composed once at configuration time (`ams_tm_support.ex.c:1095-1098`), then held as absolute cell counts compared strictly greater-than against the **VC's own** queue occupancy; EPD takes the whole PDU, PPD keeps the AUU cell. The nesting is closed (A2); the quantity is open item 22 |
 | F14 | switch statistics | eleven names, including `Cell Latency (secs)` with that spelling; ten of them dimensioned per **queue**, and `Cell Latency` is a drawn latency rather than a measured one |
 | F15 | AAL5 statistics | `ATM.AAL5 Delay (sec)`, `ATM.AAL5 Delay Variation`; a "Delay Variation" value is the **variance**, and each name is registered both local and global |
@@ -983,8 +1005,9 @@ layer model, and both models now publish the scalars of their setup struct:
 
 Every name the reference also uses is spelled exactly as the reference spells it; the four the
 reference has no counterpart for are spelled in this port's own lower-case style, as `write isis
-traffic stats` and `rsvp jitter` are elsewhere. The reference's third `Queuing Scheme` setting,
-`Priority Queuing`, is not declared because this port does not implement it.
+traffic stats` and `rsvp jitter` are elsewhere. `Queuing Scheme` now declares all three of the
+reference's settings: `Round Robin` (0, the declared default), `Weighted Round Robin` (1) and
+`Priority Queuing` (2), which finding A1 added.
 
 What is **not** published: the tables -- ports, connections, terminations, per-connection
 weights -- and the stream indices, which are module wiring rather than user configuration. A

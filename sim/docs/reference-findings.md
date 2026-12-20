@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 51
+    open findings: 50
 
 ## Settled by a reading, and NOT a finding
 
@@ -819,15 +819,63 @@ should not spend it again.
 ### A1 — queue service is strict priority by service category where the reference's default is round robin
 
 - **Module:** atm
-- **Status:** open, unverified -- supersedes the premise of open item 31
-- **Reference:** `ams_tm_support.ex.c:448`, `:496`, `:719-728`, `ams_qm_support.ex.c:199-250`
+- **Status:** closed 2026-12-20, VERIFIED and fixed -- supersedes the premise of open item 31
+- **Reference:** `ams_tm_support.ex.c:449` -- `processing_scheme = OmsC_Qm_RR_Queuing`, under the
+  comment "Set the default processing scheme to be round-robin", on the arm taken when the port
+  has no configuration entry; the entry cited `:448`, which is that comment, and is corrected.
+  `:496` reads the port's `Queuing Scheme` over it. `:719-728` builds a priority array **only**
+  under `OmsC_Qm_Priority_Queuing`, and `ams_qm_support.ex.c:199-220`
+  (`ams_qm_prio_array_create`) fills it from each queue's `Weight` -- "Queue with the highest
+  weight will have the highest priority" -- while `:256-277`
+  (`ams_qm_pq_priority_mapping_obtain`) inverts the labels, taking the maximum with `>=` scanning
+  upward so that among equal weights the LAST queue wins. Read by hand on 2026-12-20; no `#if 0`
+  on any of it. The signalling claim is corrected: queue 0 is given the top priority under PQ
+  (`:243`), its weight is forced to 1 under round robin so it is always serviced (`:496-504`) and
+  it is an `OMSC_NON_DATA_QUEUE` (`:511-515`) -- but it is not never-lossy, its `max_bufsize` is
+  100 cells (`ams_tm_support.ex.c:1055`).
 - **Ours:** `sim/modules/atm/src/queueing.cpp:156-193`
 - **What differs:** The reference's default scheme is round robin across class queues, overridden
   by the port's `Queuing Scheme` attribute; a priority ordering exists only under PQ and is by
-  configured Weight, not by service category. Signalling gets its own never-lossy queue there.
+  configured Weight, not by service category. Signalling gets its own queue there.
 - **Observable:** `atm.md` section 7's headline measurement -- that CBR loses nothing under
   congestion -- is a property of our scheduler, not of the reference's default. See V3: the fact
-  that justified ours is dead code.
+  that justified ours is dead code. Measured: on the §7 scenario the worst CBR cell delay moves
+  from **520.7 µs** to **626.7 µs** against a floor of 308.7 µs -- from two slow slots over the
+  floor to three, the extra one being the UBR cell that now takes the turn between the two cells
+  of a CBR PDU. The CBR cell loss ratio stays exactly 0 and UBR's stays above 0.3, because a CBR
+  flow offering 1000 cells/s into a port that serves 9434 gets a turn whenever it has a cell. On
+  two *backlogged* categories the difference is total: the first ten cells out were ten CBR and
+  then ten UBR, and are now five of each.
+- **Fixed.** `ServiceScheme` gained `PriorityQueuing`, `PortQueueConfig` gained `class_weights`
+  (read only under PQ), and `dequeue` now takes its category order from `category_order()`:
+  under either round-robin scheme the categories rotate from `cat_cursor_`, which advances only
+  when a cell is actually taken so an empty category costs no turn; under PQ they are ordered by
+  descending class weight with the reference's own `>=` tie-break. The per-VC round robin inside
+  a category is untouched. `Queuing Scheme` now declares all three of the reference's symbols and
+  `apply_queue_block` maps value 2 to PQ, and `SwitchOptions` / `HostOptions` / the test
+  scenario's config carry the weights.
+- **The shipped class weights are all equal**, because the reference's own live in a binary
+  `.nd.m` this project has not decoded. Equal weights land on the reference's tie-break, which
+  makes UBR the top priority -- so a port that selects Priority Queuing and wants an order has to
+  say what it is. That is recorded in `atm.md` §7 rather than papered over with invented numbers.
+- **Falsified.** With `category_order`'s round-robin arm alone reverted to the old fixed index
+  order -- the PQ arm, the attribute and the weights left in place -- 5 assertions fail: the
+  drained sequence is ten 33s then ten 32s against the alternating one, the two half-way counts
+  are 10 against 5 and 0 against 5, and the end-to-end worst CBR delay is 520.726 µs against the
+  derived 626.726 µs, with `pq_worst < worst_cbr` reading 520.726 < 520.726. The three PQ cases
+  still pass, which is what makes the revert a revert of this finding and not of the scheme.
+- **An existing test asserted the defect and was rewritten.** `test_endtoend.cpp`'s "CBR is
+  protected from UBR when the switch port is the bottleneck" asserted `worst_cbr <= floor + 2 *
+  tx_slow`, which is the bound of the unconditional strict priority. Its bound is now derived for
+  round robin -- `floor + 3 * tx_slow`, asserted as an equality and not only as a ceiling -- and
+  the case gained a second run of the same scenario and seed under Priority Queuing with CBR at
+  the top weight, which gets the two-slot bound back. The two unit cases that looked adjacent,
+  "CBR is served before UBR whatever the UBR backlog" and "a CBR cell's queueing delay is bounded
+  by its own category", pass unchanged: in both, only one category is ever backlogged, and round
+  robin and strict priority agree there.
+- `netlab_atm_tests` 4940 assertions in 115 cases -> 5027 in 118. Whole suite, Debug/ASan+UBSan,
+  GCC 15, at c8e67d0a. `atm.md` §7, fact F12 and the attribute list in §9 are updated and every
+  figure in §7 says which build it came from.
 
 ### A2 — the four CLP discard thresholds are nested percentages, and our defaults invert two of them
 

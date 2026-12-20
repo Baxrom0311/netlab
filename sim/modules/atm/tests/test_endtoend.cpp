@@ -183,8 +183,10 @@ TEST_CASE("CBR is protected from UBR when the switch port is the bottleneck") {
     CHECK(r.switch_ports[0][0].cells_dropped == 0);
     CHECK(r.switch_ports[0][1].cells_dropped == 0);
 
-    // The CBR class lost nothing; the UBR class absorbed the whole shortfall. This is the
-    // claim: strict category order means the slack comes out of UBR, not out of CBR.
+    // The CBR class lost nothing; the UBR class absorbed the whole shortfall. Under the
+    // reference's default, Round Robin, that is still true for a CBR flow whose offered rate is
+    // well under the port's share of a turn: 1000 cells/s against 9434, so CBR gets a turn
+    // whenever it has a cell and never queues more than its own PDU.
     CHECK(r.clr[static_cast<std::size_t>(ServiceCategory::Cbr)] == 0.0);
     CHECK(r.clr[static_cast<std::size_t>(ServiceCategory::Ubr)] > 0.3);
 
@@ -202,9 +204,14 @@ TEST_CASE("CBR is protected from UBR when the switch port is the bottleneck") {
     INFO("CBR worst " << worst_cbr << " floor " << floor_delay << " one slow slot " << tx_slow
                       << "; CBR spread " << spread(cbr_cd) << " UBR spread " << spread(ubr_cd)
                       << " UBR worst " << worst_ubr);
-    // A CBR cell waits at most for the cell already in the server plus the other CBR cell of
-    // its own PDU: two slow slots over the floor, and not a cell more.
-    CHECK(worst_cbr <= floor_delay + 2 * tx_slow + 1e-9);
+    // **Rewritten for finding A1.** This case used to assert `floor + 2 * tx_slow`, which is the
+    // bound of the strict category priority this port used to apply unconditionally, and it
+    // therefore asserted the defect. Under the reference's default the categories take turns, so
+    // the second cell of a CBR PDU waits for three slow slots and not two: the cell already in
+    // the server, the UBR cell that takes the turn between the PDU's two cells, and the PDU's
+    // own first cell. Derived, not fitted -- and it is an equality, not just a ceiling.
+    CHECK(worst_cbr <= floor_delay + 3 * tx_slow + 1e-9);
+    CHECK_THAT(worst_cbr, WithinAbs(floor_delay + 3 * tx_slow, 5e-9));
     // The UBR flow, by contrast, ends up waiting behind a nearly full buffer.
     CHECK(worst_ubr > 0.9 * cfg.switch_buffer_cells * tx_slow);
     CHECK(worst_ubr > 100 * worst_cbr);
@@ -215,6 +222,22 @@ TEST_CASE("CBR is protected from UBR when the switch port is the bottleneck") {
     // Both sources offered what they were asked to, counted in whole PDUs.
     CHECK(cbr_r.cells_sent == cbr_r.sdus_sent * 2);
     CHECK(ubr_r.cells_sent == ubr_r.sdus_sent * 8);
+
+    // A1: the strict order is still available, as the reference's `Priority Queuing`, and it is
+    // what buys back the two-slot bound. Same scenario, same seed, scheme changed and CBR given
+    // the highest class weight.
+    ScenarioConfig pq = cfg;
+    pq.scheme = ServiceScheme::PriorityQueuing;
+    pq.class_weights = {{5, 4, 3, 2, 1}};
+    const ScenarioResult p = run_scenario(pq);
+    REQUIRE(p.errors == 0);
+    const std::vector<double> pq_cbr = values(p.class_cell_delay[static_cast<std::size_t>(ServiceCategory::Cbr)]);
+    REQUIRE(pq_cbr.size() > 800);
+    const double pq_worst = *std::max_element(pq_cbr.begin(), pq_cbr.end());
+    INFO("PQ CBR worst " << pq_worst << " RR CBR worst " << worst_cbr);
+    CHECK_THAT(pq_worst, WithinAbs(floor_delay + 2 * tx_slow, 5e-9));
+    CHECK(pq_worst < worst_cbr);
+    CHECK(p.clr[static_cast<std::size_t>(ServiceCategory::Cbr)] == 0.0);
 }
 
 TEST_CASE("the per-class cell delay variation statistic is the running variance of the class") {

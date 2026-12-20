@@ -25,6 +25,7 @@ SwitchNode AtmBuilder::add_switch(const std::string& name, int ports, const Swit
         c.name = std::format("P{}", p);
         c.queues.capacity_cells = opt.buffer_cells;
         c.queues.scheme = opt.scheme;
+        c.queues.class_weights = opt.class_weights;
         c.queues.thresholds = opt.thresholds;
         setup.ports.push_back(std::move(c));
         setup.in_strm.push_back(p);
@@ -63,6 +64,7 @@ HostNode AtmBuilder::attach_host(process::ObjId node, const HostOptions& opt) {
     setup.port.name = "P0";
     setup.port.queues.capacity_cells = opt.buffer_cells;
     setup.port.queues.scheme = opt.scheme;
+    setup.port.queues.class_weights = opt.class_weights;
     setup.port.queues.thresholds = opt.thresholds;
     setup.reassembly_timeout = opt.reassembly_timeout;
     // Stream 0 is the higher layer in both directions; stream 1 is the line.

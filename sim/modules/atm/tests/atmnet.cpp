@@ -75,6 +75,7 @@ ScenarioResult run_scenario(const ScenarioConfig& cfg) {
     so.rate_bps = cfg.switch_rate;
     so.buffer_cells = cfg.switch_buffer_cells;
     so.scheme = cfg.scheme;
+    so.class_weights = cfg.class_weights;
     so.thresholds = cfg.thresholds;
     so.delays = cfg.delays;
 
