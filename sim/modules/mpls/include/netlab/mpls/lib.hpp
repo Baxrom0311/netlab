@@ -163,7 +163,14 @@ public:
     // label goes back on the free list and the NHLFE records are marked unused, so a prefix that
     // flaps does not grow the NHLFE table without bound. Returns the number of NHLFE records
     // released (spec 11.8).
-    std::size_t ftn_entry_release(std::string_view fec);
+    //
+    // `recycle_label` false keeps the FEC's own incoming label OUT of the free list while still
+    // clearing the ILM entry's binding list. That is what a topology-LDP UPDATE needs: the
+    // reference frees each NHLFE and the FLM binding's NHLFE list but keeps the binding and its
+    // label, and rebuilds under the same label (`mpls_ldp_redist_dest_update`,
+    // `mpls/mpls_ldp_topo.pr.c:683-712`). Recycling it would hand the same label to the next FEC
+    // that asks for one while this FEC is still using it.
+    std::size_t ftn_entry_release(std::string_view fec, bool recycle_label = true);
 
     // The FEC names whose FTN entry holds an NHLFE of `lsp_name`, in FEC-name order. Maintained
     // by the two bind methods, so a failure notification touches only the rows of the LSP that

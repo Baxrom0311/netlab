@@ -3807,7 +3807,11 @@ should not spend it again.
   space -- an ILM entry at 16 bound to the same NHLFE, and `nhlfe_from_label_find(16)` resolves;
   with the two production files reverted the FTN entry carries **-1**, `ilm_entry(16)` is
   **nullptr**, and the two-equal-cost-next-hop route builds **1** NHLFE instead of **2**.
-  `netlab_mpls_tests` 163 cases / 202132 assertions pass with the fix.
+  An UPDATE rebuilds under the SAME label and that label stays OUT of the free list, so a second
+  prefix redistributed afterwards gets **17** and not **16**, and the first FEC's ILM entry keeps
+  its one binding; a WITHDRAW still does recycle it, so a prefix added after a withdrawal gets
+  **16** back (`LabelSpace::ftn_entry_release`'s `recycle_label`, spec 11.8).
+  `netlab_mpls_tests` 169 cases / 202190 assertions pass with the fix.
 
 ### M5 — topology LDP answers a Label Request with label -1
 

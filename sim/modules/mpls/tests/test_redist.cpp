@@ -330,3 +330,58 @@ TEST_CASE("M20: a null-label mapping for a FEC with no matching NHLFE does not d
     CHECK(r1->ftn_size() == 0);
     CHECK(c.sc.net().errors().empty());
 }
+
+TEST_CASE("M4: an Update rebuilds under the same label and does not recycle it") {
+    // The reference's `mpls_ldp_redist_dest_update` frees each NHLFE and the FLM binding's NHLFE
+    // list but KEEPS the binding and its label, and rebuilds under the same one
+    // (`mpls/mpls_ldp_topo.pr.c:683-712`). Releasing the label as well would hand it to the next
+    // FEC that asks: two FECs with one incoming label, and the second allocation would clear the
+    // first's ILM bindings on its reuse path.
+    Chain c({"R1", "R2"});
+    // One prefix added then updated with a second hop -- the UPDATE arm -- and then a second,
+    // unrelated prefix, which must get the NEXT label and not the first one's.
+    c.sc.add_route("R1", sec(20), "10.9.9.0/24", {Hop{Scenario::addr_of("R2", 1), 1}});
+    c.sc.add_route("R1", sec(25), "10.9.9.0/24", {Hop{Scenario::addr_of("R2", 1), 1}});
+    c.sc.add_route("R1", sec(30), "10.8.8.0/24", {Hop{Scenario::addr_of("R2", 1), 1}});
+    c.sc.publish();
+    REQUIRE(c.sc.run(sec(60)).has_value());
+
+    LabelSpace* ls = c.sc.router("R1").data->spaces.find(0);
+    REQUIRE(ls != nullptr);
+    const LabelInfo* first = ls->ftn_entry("10.9.9.0");
+    const LabelInfo* second = ls->ftn_entry("10.8.8.0");
+    REQUIRE(first != nullptr);
+    REQUIRE(second != nullptr);
+    CHECK(first->label == 16);
+    CHECK(second->label == 17);
+    CHECK(ls->freed_labels().empty());
+    // The first FEC's ILM entry survived the update with exactly one binding in it, which is what
+    // a recycled label would have cleared.
+    const LabelInfo* ilm = ls->ilm_entry(16);
+    REQUIRE(ilm != nullptr);
+    CHECK(ilm->nhlfes.size() == 1);
+    REQUIRE(first->nhlfes.size() == 1);
+    CHECK(c.sc.net().errors().empty());
+}
+
+TEST_CASE("M4: a Withdraw does recycle the label, and a later prefix reuses it") {
+    // The other half of `ftn_entry_release`'s `recycle_label`: a WITHDRAW really does put the
+    // FEC's own label back on the free list, which is spec 11.8 and was already true before M4.
+    // Keeping that working is the point of the flag being a flag.
+    Chain c({"R1", "R2"});
+    c.sc.add_route("R1", sec(20), "10.9.9.0/24", {Hop{Scenario::addr_of("R2", 1), 1}});
+    c.sc.add_route("R1", sec(30), "10.9.9.0/24", {}, 1.0, ip::RedistAction::Withdraw);
+    c.sc.add_route("R1", sec(40), "10.8.8.0/24", {Hop{Scenario::addr_of("R2", 1), 1}});
+    c.sc.publish();
+    REQUIRE(c.sc.run(sec(60)).has_value());
+
+    LabelSpace* ls = c.sc.router("R1").data->spaces.find(0);
+    REQUIRE(ls != nullptr);
+    CHECK(ls->ftn_entry("10.9.9.0") == nullptr);
+    const LabelInfo* second = ls->ftn_entry("10.8.8.0");
+    REQUIRE(second != nullptr);
+    // 16 came back off the free list, so the second prefix gets it rather than 17.
+    CHECK(second->label == 16);
+    CHECK(ls->freed_labels().empty());
+    CHECK(c.sc.net().errors().empty());
+}

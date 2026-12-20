@@ -176,7 +176,7 @@ bool LabelSpace::nhlfe_is_bound(std::int32_t index) const {
     return false;
 }
 
-std::size_t LabelSpace::ftn_entry_release(std::string_view fec) {
+std::size_t LabelSpace::ftn_entry_release(std::string_view fec, bool recycle_label) {
     auto it = flm_.find(fec);
     if (it == flm_.end()) return 0;
     const std::vector<NhlfeInfo> bindings = it->second.nhlfes;
@@ -192,7 +192,17 @@ std::size_t LabelSpace::ftn_entry_release(std::string_view fec) {
         if (fi->second.empty()) lsp_fecs_.erase(fi);
     }
     flm_.erase(it);
-    if (own_label > MPLSC_MAX_RESERVED_LABEL) label_free(own_label);
+    if (own_label > MPLSC_MAX_RESERVED_LABEL) {
+        if (recycle_label) {
+            label_free(own_label);
+        } else if (LabelInfo* ilm = ilm_entry(own_label)) {
+            // The ILM entry's binding list goes, exactly as `label_free` clears it -- otherwise
+            // `nhlfe_is_bound` below still sees the old records as bound and none is released --
+            // but the label stays out of the free list, because the caller is about to re-bind
+            // this very FEC under it.
+            ilm->nhlfes.clear();
+        }
+    }
 
     std::size_t released = 0;
     for (const NhlfeInfo& b : bindings) {

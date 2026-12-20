@@ -654,10 +654,11 @@ void MplsLdpTopo::redist_dest_update(LabelSpace& ls, const std::string& fec, con
             });
         }
     }
-    // `ftn_entry_release` frees the FEC's own label too, which an update must not do, so the
-    // label is taken above and re-bound by the fresh NHLFEs. The ILM entry it leaves behind is
-    // re-created by `allocate_new_label`'s reuse path or by `bind_nhlfe_to_label`.
-    (void)ls.ftn_entry_release(fec);
+    // The NHLFE records go and so does the ILM entry's binding list, but the FEC's own incoming
+    // label does NOT go back on the free list: the reference keeps the FLM binding and its label
+    // across an update (`:683-712`) and rebuilds under the same one, and recycling it would hand
+    // the same label to the next FEC that asks while this FEC is still using it.
+    (void)ls.ftn_entry_release(fec, /*recycle_label=*/false);
     LabelInfo& fresh = ls.ftn()[fec];
     fresh.label = in_label;
     fresh.fec = fec;
