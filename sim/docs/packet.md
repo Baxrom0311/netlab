@@ -39,6 +39,13 @@ Depends only on `core` (SimTime). Behaviour requirements only were taken from th
   the 160-bit header field still counts. An unformatted packet has no fields, so its whole size is
   its bulk size. Finding K4.
 
+  `op_pk_total_size_set` installs a total by solving for the bulk, leaving every declared field
+  size alone, so a total below the structure plus the payload cannot be expressed and the call
+  fails -- which five of its six reference call sites test for. That needed the pseudo fields
+  below first, because our application, BGP, EIGRP and IS-IS formats declared real widths where the
+  reference's declare size zero, and solving for the bulk then double-counted what those fields
+  held. Finding K10.
+
 - **Field sizing.** What a field contributes to its packet's size is a property of the field,
   `FieldDef::sizing`, and not something inferred from its kind:
 

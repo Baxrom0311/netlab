@@ -76,7 +76,7 @@ const std::vector<KpCoverageRow> kRows = {
     {"pk", "op_pk_creation_time_get", I, true, 68, ""},
     {"pk", "op_pk_creation_mod_get", I, true, 9, ""},
     {"pk", "op_pk_total_size_get", I, true, 936, ""},
-    {"pk", "op_pk_total_size_set", I, true, 119, "solves for the structural size, not the bulk (K10)"},
+    {"pk", "op_pk_total_size_set", I, true, 119, "solves for the bulk; fails below the structural size"},
     {"pk", "op_pk_bulk_size_get", I, true, 5, ""},
     {"pk", "op_pk_bulk_size_set", I, true, 116, "added to the field sizes, not replacing them (K4)"},
     {"pk", "op_pk_format", I, true, 158, "empty string for unformatted"},

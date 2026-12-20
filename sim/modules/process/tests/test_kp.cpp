@@ -407,10 +407,13 @@ TEST_CASE("packet field KPs, encapsulation, priority and stamps") {
         check(op_pk_encap(outer, std::move(taken)).has_value());
         check(*op_pk_total_size_get(outer) == 140);
         check((*op_pk_encap_pk_access(outer))->id() == inner_id);
-        // K4/K10: the bulk size is now its own slot, and op_pk_total_size_set solves for the
-        // structural override and clears the bulk, so the total is 150 and the bulk is 0.
+        // K4/K10: the bulk size is its own slot, and op_pk_total_size_set solves for THE BULK,
+        // leaving the declared field sizes alone as the reference's does. This packet is
+        // formatless and carries a 100-bit payload, so a requested total of 150 leaves a bulk of
+        // 50. Rewritten 2026-12-20: it asserted `bulk == 0`, which was the defect K10 names --
+        // ours solved for the structural override and cleared the bulk instead.
         check(op_pk_total_size_set(outer, 150).has_value() && *op_pk_total_size_get(outer) == 150);
-        check(*op_pk_bulk_size_get(outer) == 0);
+        check(*op_pk_bulk_size_get(outer) == 50);
         // The same call on a formatted packet ADDS bulk to the fields rather than replacing them.
         auto bulky = *op_pk_create(0);
         check(op_pk_bulk_size_set(bulky, 320).has_value() && *op_pk_bulk_size_get(bulky) == 320 &&
@@ -1139,4 +1142,71 @@ TEST_CASE("K7 a numbered field of a declared size is charged it, and rides a cop
     CHECK(copy_has_it);
     CHECK(original_kept_it);  // stripping the copy left the original alone
     CHECK(after_strip == 80);
+}
+
+
+TEST_CASE("K10 op_pk_total_size_set solves for the bulk and refuses a total below the structure") {
+    // Finding K10. The reference installs a total by adjusting the unstructured bulk and leaving
+    // every declared field size alone, so a total smaller than the structure already occupies
+    // cannot be expressed and the call FAILS. Five of its six cited call sites test the return
+    // value for exactly that: `ethernet/ethernet_mac_v2.pr.c:1391` warns ("Unable to set total
+    // size of outgoing frame"), `ip/ip_rte_support.ex.c:5077` and `:5139` call `error_proc`
+    // ("Unable to set size of fragment." / "... of final fragment."),
+    // `applications/tpal_app_support.ex.c:307` prints and `:459` calls `op_sim_end`; only
+    // `rsvp/rsvp_msg_support.ex.c:332` ignores it. Ours solved for this layer's structural
+    // override and cleared the bulk, so it failed only when the total was below the payload.
+    Network net({.seed = 1});
+    auto a = add_scripted(net, "a");
+    packet::FormatDef fd;
+    fd.name = "k10_hdr";
+    // 160 declared bits plus a pseudo string -- the shape of `applications/gna.pk.m`'s
+    // `app name`: it holds a value and the packet is charged nothing for it.
+    fd.fields = {packet::FieldDef::bytes("header", 160), packet::FieldDef::string_pseudo("app name")};
+    REQUIRE(net.formats().add(fd));
+    (void)add_proc(net, "n", "a", "a");
+
+    bool set_ok = false, below_structure_refused = false, at_structure_ok = false;
+    bool write_does_not_move_total = false, payload_counted = false, with_payload_refused = false;
+    std::uint64_t total = 0, bulk = 0, after_write = 0;
+
+    a->on_init = [&](Process&) {
+        auto pk = *op_pk_create_fmt("k10_hdr");
+        // The structural size is the 160 declared bits; the pseudo field adds nothing.
+        set_ok = op_pk_total_size_set(pk, 800).has_value();
+        total = op_pk_total_size_get(pk).value_or(0);
+        // Solved for the bulk, not for the structural size: the 160 declared bits still count.
+        bulk = op_pk_bulk_size_get(pk).value_or(0);
+
+        // A later write to the value-carrying field does not move the total, which is the whole
+        // point of the reference declaring it with size 0.
+        (void)op_pk_nfd_set(pk, "app name", packet::Value{std::string(400, 'x')});
+        after_write = op_pk_total_size_get(pk).value_or(0);
+        write_does_not_move_total = after_write == total;
+
+        // Below the structure: refused, where ours used to obey.
+        below_structure_refused = !op_pk_total_size_set(pk, 159).has_value();
+        // Exactly the structure: accepted, with no bulk left.
+        at_structure_ok = op_pk_total_size_set(pk, 160).has_value() &&
+                          op_pk_bulk_size_get(pk).value_or(1) == 0 &&
+                          op_pk_total_size_get(pk).value_or(0) == 160;
+
+        // The encapsulated payload counts towards what the total must cover, as it always did.
+        auto inner = *op_pk_create(240);
+        (void)op_pk_encap(pk, std::move(inner));
+        payload_counted = op_pk_total_size_set(pk, 160 + 240 + 8).has_value() &&
+                          op_pk_bulk_size_get(pk).value_or(0) == 8;
+        with_payload_refused = !op_pk_total_size_set(pk, 160 + 239).has_value();
+        (void)op_pk_destroy(pk);
+    };
+    REQUIRE(net.run_until(SimTime::from_seconds(1)));
+
+    CHECK(set_ok);
+    CHECK(total == 800);
+    CHECK(bulk == 640);  // 800 - 160: the declared fields are kept, not replaced
+    CHECK(after_write == 800);
+    CHECK(write_does_not_move_total);
+    CHECK(below_structure_refused);
+    CHECK(at_structure_ok);
+    CHECK(payload_counted);
+    CHECK(with_payload_refused);
 }

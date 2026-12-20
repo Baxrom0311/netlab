@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 28
+    open findings: 27
 
 ## Settled by a reading, and NOT a finding
 
@@ -5629,36 +5629,70 @@ should not spend it again.
 ### K10 — op_pk_total_size_set solves for the bulk size in the reference and for the structural size here
 
 - **Module:** process
-- **Status:** open, VERIFIED
+- **Status:** closed 2026-12-20, VERIFIED -- all six citations re-read on this machine before the
+  fix and exact; what shipped is falsified below
 - **Reference:** `ethernet/ethernet_mac_v2.pr.c:1391`; `ip/ip_rte_support.ex.c:5077`, `:5139`; `rsvp/rsvp_msg_support.ex.c:332`; `applications/tpal_app_support.ex.c:307`, `:459`
-- **Ours:** `sim/modules/process/src/kp.cpp`, `op_pk_total_size_set`
-- **What differs:** The reference installs a total size by adjusting the unstructured bulk and
-  leaving every declared field size alone, so a total smaller than the structure already occupies
-  cannot be expressed and the call FAILS -- which is why **five of its six cited call sites test
-  the return value** (`ethernet_mac_v2.pr.c:1391`, `ip_rte_support.ex.c:5077` and `:5139`, both
-  calling `error_proc` with "Unable to set size of fragment.", and
-  `tpal_app_support.ex.c:307` and `:459`); only `rsvp_msg_support.ex.c:332` ignores it. The entry
-  said "two of its call sites", **corrected 2026-12-20** after all six were opened and confirmed
-  exact. Ours solves for this layer's structural override and clears the bulk, so it fails only
-  when the requested total is below the encapsulated payload.
-- **Observable:** Two consequences. A model that sets the total and then writes a variable-width
-  field sees the total move in the reference and stay put here. And a model that asks for a total
-  below its own field sum is refused there and obeyed here. The second is why this is still open
-  rather than fixed with K4: our application formats declare real field widths where the
-  reference's declare pseudo fields of size zero, and several of our models
-  (`apps/src/common.cpp` `gna_pk_create`, `apps/src/custom.cpp`) set the total before writing the
-  packet's strings. Closing K10 means first making those formats declare pseudo fields the way the
-  reference's do, which needs a string field that holds a value and is charged nothing -- a third
-  state our `FieldDef` cannot yet express.
-- **Not reached 2026-12-20.** The reference side is now fully verified -- all six citations exact,
-  and the return-value count corrected -- so nothing about the reference remains to establish. The
-  entry's own blocker stands unchanged and is the reason: the charged-nothing field is the same
-  concept **K7** needs for its zero-length numbered pseudo-fields, so the two are one change to
-  `FieldDef` and should be taken in one wave. Taking K10 alone would mean either changing
-  `op_pk_total_size_set` to fail where our own `gna_pk_create` and `apps/src/custom.cpp` currently
-  succeed -- breaking the apps module against a `FieldDef` that cannot yet express what would make
-  them right -- or declaring the fix done while the failure half of it is missing. Neither is
-  shippable, so nothing shipped.
+- **Ours:** `sim/modules/process/src/kp.cpp:430` (`op_pk_total_size_set`); the formats that relied
+  on the old behaviour, now declared the way the reference's are --
+  `sim/modules/apps/src/common.cpp:151`, `sim/modules/bgp/src/formats.cpp:89`,
+  `sim/modules/eigrp/src/message.cpp:98`, `sim/modules/isis/src/formats.cpp:39`
+- **What differs:** The reference installs a total by adjusting the unstructured bulk and leaving
+  every declared field size alone, so a total smaller than the structure already occupies cannot be
+  expressed and the call FAILS -- which is why **five of its six cited call sites test the return
+  value**: `ethernet_mac_v2.pr.c:1391` warns "Unable to set total size of outgoing frame";
+  `ip_rte_support.ex.c:5077` and `:5139` call `error_proc` with "Unable to set size of fragment."
+  and "Unable to set size of final fragment."; `tpal_app_support.ex.c:307` calls
+  `op_prg_odb_print_major` and `:459` calls `op_sim_end`; only `rsvp_msg_support.ex.c:332` ignores
+  it. The entry said "two of its call sites" until 2026-12-20; all six were opened and the count
+  corrected. Ours solved for this layer's structural override and cleared the bulk, so it failed
+  only when the requested total was below the encapsulated payload.
+- **Observable:** Two consequences, both now measured. A model that sets the total and then writes
+  a variable-width field saw the total move in the reference and stay put here -- measured after
+  the fix on a 160-bit format with a pseudo string: `op_pk_total_size_set(pk, 800)` leaves a bulk
+  of 640 with the 160 declared bits kept, and a later 400-character write to the pseudo field
+  leaves the total at 800. And a model that asks for a total below its own field sum is refused
+  there and was obeyed here: 159 bits against a 160-bit structure is now refused, 160 is accepted
+  with no bulk left, and with a 240-bit payload encapsulated 399 is refused while 408 leaves a
+  bulk of 8.
+- **Confirmed 2026-12-20, second reading.** All six citations exact, including the two messages
+  quoted above; `rsvp_msg_support.ex.c:332` is `op_pk_total_size_set (packet_ptr, packet_size * 8);`
+  with its return value discarded, immediately after two `op_pk_fd_set` calls that give indices 0
+  and 1 of the declared `rsvp` format explicit widths.
+- **Closed, and what it cost.** The change to `op_pk_total_size_set` is five lines. What blocked it
+  was our side: our formats declared real field widths where the reference's declare pseudo fields
+  of size zero, so solving for the bulk double-counted whatever those fields held. `FieldSizing`
+  (commit "packet: FieldSizing", `sim/docs/packet.md`) makes "holds a value, charged nothing"
+  sayable for every kind, and the four formats that relied on the override now declare it.
+  **Measured, not assumed:** with the `kp.cpp` change alone, `ctest -E
+  "collisions|validate_suite"` failed exactly 5 of 33 suites -- `apps`, `process`, `isis`, `bgp`,
+  `eigrp` -- and nothing else, so the blast radius was the four format owners plus `process`'s own
+  test. Every failure was a packet measuring MORE than its asserted size (eigrp 328 against 256;
+  isis 448 against 64, 736 against 288, 1720 against 1016; bgp across `test_formats`,
+  `test_session` and `test_network`), which is the double count. `applications/gna.pk.m` settles
+  the apps side outright: `strings -n 1` on it renders ten `pk_field` records and **every one
+  declares size 0**, `app name` (structure, unset) and `response size` (floating point) among them.
+  With the formats declared, all 33 suites pass.
+- **Two existing tests asserted the defect and were rewritten**, each saying so in place.
+  `sim/modules/process/tests/test_kp.cpp` asserted `op_pk_bulk_size_get(outer) == 0` after a total
+  was installed, under a comment that spelled the defect out ("solves for the structural override
+  and clears the bulk"); it is now 50, the bulk a 150-bit total leaves over a 100-bit payload.
+  `sim/modules/bgp/tests/test_formats.cpp` asserted that the UPDATE format is not fixed-width
+  "because the payload field is variable"; the field that carries the encoded `UpdatePayload`
+  costs no modelled bits -- `bgp/src/formats.cpp`'s own comment said so while declaring it
+  variable-length -- so declared as a pseudo field the UPDATE's charged size is a fixed 184 bits,
+  `kUpdateFixedBits`, and the test now asserts that and that the format is still not serializable.
+- **Falsified 2026-12-20.** Reverting only the `op_pk_total_size_set` body to solving for the
+  structural override, with the four format declarations left in place, makes
+  `netlab_process_tests "K10*"` fail 4 of its 11 assertions: `bulk == 640` reads 0, and
+  `below_structure_refused`, `payload_counted` and `with_payload_refused` all read false -- the
+  revert accepts 159 bits against a 160-bit structure, reports no bulk after a total that should
+  leave 8 bits over a 240-bit payload, and accepts 399. Restored, and every suite is green again.
+- **Not reached, and recorded rather than guessed.** `op_pk_nfd_size_set` is still unimplemented
+  (29 reference call sites), so a model cannot re-declare a declared field's width at runtime the
+  way `rsvp_msg_support.ex.c:331-332` does. `sim/modules/process/src/models.cpp:120` and
+  `sim/modules/apps/src/traf_gen.cpp:132` install a total on a user-named format, which will now
+  fail for any format whose declared fields exceed the generated size -- correctly, and the way the
+  reference would, but no case in this tree exercises it.
 
 ### K5 — op_stat_valid must be false for a statistic the user is not collecting
 

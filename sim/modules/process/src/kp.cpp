@@ -412,21 +412,29 @@ KpResult<std::uint64_t> op_pk_total_size_get(const packet::Packet& pk) {
     if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
     return pk.size_bits();
 }
-// Installs the total by solving for this layer's STRUCTURAL size and clearing the bulk. The
-// reference solves for the bulk instead and keeps the declared field sizes
-// (`ethernet/ethernet_mac_v2.pr.c:1391` and `ip/ip_rte_support.ex.c:5077` test the return value
-// because that can fail when the structure already occupies more than the requested total). It
-// can afford to, because its application formats declare their fields as pseudo fields of size
-// zero; ours declare real widths, and several of our models set the total BEFORE writing a
-// variable-width field, so solving for the bulk would let that write push the total past the
-// size the model asked for. The total is the same either way; what differs is whether a later
-// field write moves it, and what `op_pk_bulk_size_get` then reports. Recorded as finding K10.
+// Installs the total by solving for the unstructured BULK, leaving every declared field size
+// alone, exactly as the reference does. A total smaller than the structure already occupies
+// therefore cannot be expressed and the call FAILS, which is why five of its six cited call sites
+// test the return value: `ethernet/ethernet_mac_v2.pr.c:1391` warns, `ip/ip_rte_support.ex.c:5077`
+// and `:5139` call `error_proc` with "Unable to set size of fragment." and "... of final
+// fragment.", and `applications/tpal_app_support.ex.c:307` and `:459` print and `op_sim_end`
+// respectively; only `rsvp/rsvp_msg_support.ex.c:332` ignores it. Finding K10.
+//
+// Until 2026-12-20 this solved for this layer's structural override and cleared the bulk, which
+// reaches the same TOTAL but differs in two observable ways: a later write to a variable-width
+// field moved the total here and does not there, and a total below the field sum was obeyed here
+// and refused there. What stopped the change was that our application formats declared real field
+// widths where the reference's declare pseudo fields of size zero; `FieldSizing` makes those
+// sayable (see sim/docs/packet.md), and the formats that relied on the override are declared that
+// way in this commit.
 KpStatus op_pk_total_size_set(packet::Packet& pk, std::uint64_t bits) {
     if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
-    const std::uint64_t payload = pk.payload() ? pk.payload()->size_bits() : 0;
-    if (bits < payload) return kp_fail(KpError::InvalidArgument);
-    pk.set_bulk_size(0);
-    pk.set_abstract_size(bits - payload);
+    // Everything the requested total has to cover whatever happens: this layer's structural size
+    // (its declared fields, or an abstract override if a model installed one) plus the
+    // encapsulated payload. Only the bulk is free to move.
+    const std::uint64_t fixed = pk.structural_size_bits() + (pk.payload() ? pk.payload()->size_bits() : 0);
+    if (bits < fixed) return kp_fail(KpError::InvalidArgument);
+    pk.set_bulk_size(bits - fixed);
     return {};
 }
 KpResult<std::uint64_t> op_pk_bulk_size_get(const packet::Packet& pk) {
