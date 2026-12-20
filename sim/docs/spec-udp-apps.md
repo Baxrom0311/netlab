@@ -918,7 +918,7 @@ it; the second argument is multiplied only for `uniform` and `uniform_int`.
 `[corrected 2026-12-20, finding N5: this said it "multiplies interarrival outcomes by
 1/scaling_factor", and the implementation did exactly that. The two are the same thing only where
 arg0 is a pure scale -- constant, exponential, poisson, gamma(scale,shape),
-pareto(location,shape) -- and for the two uniform forms, whose second argument the reference scales
+erlang(scale,shape), pareto(location,shape) -- and for the two uniform forms, whose second argument the reference scales
 as well. They part for every other two-argument form: normal(mean,variance) and
 lognormal(mean,variance) scale the mean and leave the variance, so the spread does not scale;
 triangular(min,max) scales only min; weibull(shape,scale) scales the SHAPE, so with a factor of 0.5

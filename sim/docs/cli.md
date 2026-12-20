@@ -230,7 +230,7 @@ is visible instead of silently losing a model.
 The distribution table is `netlab::rng`'s own (documented in `sim/docs/rng.md`), and its
 parameterisation deliberately differs from the reference tool's `op_dist_load` table in nine
 places `[count corrected 2026-12-20, finding N9: six before rayleigh, power_function's spelling
-and scripted's file name were added to the table]`: `normal(mean,stddev)` takes a standard deviation where OPNET's second argument is the
+and scripted's file name were added to the table; erlang stayed in the six, see finding N8]`: `normal(mean,stddev)` takes a standard deviation where OPNET's second argument is the
 **variance**; `lognormal(mu,sigma)` takes the **underlying normal's** mean and standard deviation,
 where OPNET's two arguments are the mean and variance **of the outcome**
 `[corrected 2026-12-18, finding N1: this said lognormal differed from OPNET only by
@@ -241,15 +241,16 @@ oms_bkg_util.ex.c:447-449 passing (mean, stddev * stddev) of the outcome is what
 convention. The KP implemented THIS DOCUMENT's version rather than the reference's, so
 lognormal(1, 1) had an outcome mean of 4.48169 instead of 1 and lognormal(0.01, 0.0001) was off by
 a factor of 101. sim/modules/cli/src/builtins.cpp:122-123 had it right all along --
-"op_dist_load takes (mean outcome, outcome variance)".]`; `gamma(shape,scale)` and
+"op_dist_load takes (mean outcome, outcome variance)".]`; `gamma(shape,scale)`,
+`erlang(k,scale)` and
 `pareto(shape,scale)` have their two arguments in the opposite order (OPNET: `(scale, shape)`,
-`(location, shape)`); `erlang(k,scale)` differs by more than an order -- OPNET's two arguments are
-the **shape and the mean**, so `k = arg0` and `scale = arg1/arg0`
-`[corrected 2026-12-20, finding N8: this said erlang was the same "opposite order" case as gamma,
-on the strength of the reference's `erlang (scale, shape)` attribute string. The reference's own
-oms_dist_mean_compute:919-922 and oms_dist_variance_compute:989-995 contradict that string on both
-arguments and only hold for (shape, mean), and this project follows the code. A non-integer first
-argument is a refused load.]`; and `triangular(lo,mode,hi)` takes three arguments where
+`(scale, shape)`, `(location, shape)`)
+`[erlang checked 2026-12-20, finding N8: the reference's own oms_dist_mean_compute:919-922 and
+oms_dist_variance_compute:989-995 contradict the `erlang (scale, shape)` attribute string on both
+arguments, and following that code -- which this project's precedent says to do -- was briefly
+shipped and then overturned by a measurement of the reference's own generator. The attribute string
+is right, the two helpers are a reference defect, and this row is unchanged.]`; and
+`triangular(lo,mode,hi)` takes three arguments where
 OPNET's triangular is the symmetrical two-argument `(min, max)`. `weibull(shape,scale)`,
 `uniform`, `uniform_int`, `exponential`, `constant`, `poisson`, `binomial`, `geometric` and
 `bernoulli` agree. `chi_square(dof)`, `extreme(location,scale)`, `laplace(location,scale)` and

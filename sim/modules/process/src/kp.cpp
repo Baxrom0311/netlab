@@ -1727,35 +1727,29 @@ KpResult<rng::Distribution> op_dist_load(std::string_view name, double a, double
         spec.name = "gamma";
         spec.params = {b, a};  // OPNET (scale, shape) -> ours (shape, scale)
     } else if (n == "erlang") {
-        // Finding N8, decided 2026-12-20. The reference states erlang's two arguments twice and
-        // the two statements disagree on BOTH of them:
+        // Finding N8, MEASURED against the reference 2026-12-20 after being decided the wrong way
+        // on the same day. The reference states erlang's two arguments twice and the two
+        // statements disagree on BOTH of them:
         //
         //   base/dist_source.pr.m (the Distribution Parameters enumeration, and the same string
         //       in every model that inherits it) says `erlang (scale, shape)`;
         //   oms_dist_support.ex.c:919-922 returns `arg1` as the mean and :989-995 returns
-        //       `arg1 * arg1 / arg0` as the variance, with the comment
-        //       `/* Variance [n/a^2] is computed as [n/a]^2 * [1/n] */`.
+        //       `arg1 * arg1 / arg0` as the variance, which hold only if arg0 is the shape and
+        //       arg1 the mean.
         //
-        // For Erlang with shape k and scale theta the moments are k*theta and k*theta^2, and
-        // (k*theta)^2 / k == k*theta^2 holds ONLY when arg0 = k and arg1 = k*theta: arg0 is the
-        // SHAPE and arg1 the MEAN. The comment's own algebra says the same -- `n` is arg0 and
-        // `n/a` is arg1, so arg0 is the order and arg1 the mean of an n-stage rate-a Erlang.
-        // The same two helpers' weibull branches use arg0 as the shape and arg1 as the scale,
-        // matching `weibull (shape, scale)`, so the inconsistency is erlang's alone.
+        // The two helpers are WRONG. `op_dist_outcome` on a handle loaded from the string
+        // `erlang (4, 3)` has a measured mean of 12.093 and variance of 47.81 over 8269 draws,
+        // against 12 and 48 for shape 3 / scale 4 -- the attribute string's reading -- and 3 and
+        // 2.25 for the helpers'. `erlang (1, 5)` settles it on the variance alone, where the two
+        // readings share a mean of 5: measured 4.9872 over 20052 draws, against 5 for shape 5 /
+        // scale 1 and 25 for shape 1 / mean 5. See the N8 entry in sim/docs/reference-findings.md
+        // for the fourth case and the `exponential (7)` control.
         //
-        // This project follows the reference's CODE when its code and its own documentation
-        // disagree (the precedent set by A6's PCR units and by N3's wrong comment), so arg0 is
-        // the shape and arg1 the mean, and our scale is arg1/arg0. Until 2026-12-20 this line
-        // read `{b, a}` and followed the attribute string instead, which put a factor of k or
-        // 1/k on every Erlang outcome relative to this reading.
-        //
-        // A non-integer arg0 is now a refused load rather than a scale: `rng::erlang` takes an
-        // integer number of stages, and nothing in `std/` says what the reference's pdf does with
-        // a fractional order. Refusing is what `Distribution::create` would do anyway; the guard
-        // is here so that the error does not depend on an intermediate inf or NaN from `b / a`.
-        if (!(a >= 1) || a != std::floor(a)) return kp_fail(KpError::InvalidArgument);
+        // So arg0 is the SCALE and arg1 the SHAPE, and this mapping is the one that stood here
+        // before 2026-12-20. The shape is the one that must be a whole number of stages, and
+        // `Distribution::create` is what rejects a fractional one; arg0 may be fractional.
         spec.name = "erlang";
-        spec.params = {a, b / a};  // OPNET (shape, mean) -> ours (k, scale)
+        spec.params = {b, a};  // OPNET (scale, shape) -> ours (k, scale)
     } else if (n == "weibull") {
         spec.name = "weibull";
         spec.params = {a, b};
@@ -1893,11 +1887,9 @@ KpResult<rng::Distribution> op_dist_load_from_string(std::string_view text) {
 //
 // That is not the same as multiplying the outcome, which is what this tree did until 2026-12-20
 // (finding N5). The two agree for every form whose arg0 is a pure scale -- constant, exponential,
-// poisson, gamma(scale,shape), pareto(location,shape) -- and for uniform and
+// poisson, gamma(scale,shape), erlang(scale,shape), pareto(location,shape) -- and for uniform and
 // uniform_int, whose second argument the reference scales as well. They part for every other
 // two-argument form:
-//   erlang(shape,mean)        the SHAPE scales (finding N8 settled arg0 as the order, not the
-//                             scale), so the number of stages moves and the mean does not
 //   normal(mean,variance)     the mean scales, the variance does not, so the sd is unscaled
 //   lognormal(mean,variance)  the same, on the moments of the outcome
 //   triangular(min,max)       only min scales, so the mode and the width move

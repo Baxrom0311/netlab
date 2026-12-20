@@ -81,25 +81,17 @@ TEST_CASE("op_dist_load maps OPNET names and argument order onto rng distributio
         CHECK(sum / kDraws == Approx(1.0).epsilon(0.05));
     }
 
-    // REWRITTEN 2026-12-20, finding N8: this asserted the attribute string's reading,
-    // `op_dist_load("erlang", 0.5, 3.0)` == scale 0.5 / shape 3 / mean 1.5. The reference's own
-    // moment helpers (oms_dist_support.ex.c:919-922, :989-995) make arg0 the SHAPE and arg1 the
-    // MEAN, and this project follows the code. `erlang(0.5, 3)` is therefore not loadable at all
-    // -- a shape of 0.5 is not a whole number of stages -- and the mean of a loadable one is
-    // exactly its second argument, whatever the shape.
-    CHECK_FALSE(op_dist_load("erlang", 0.5, 3.0));
-    auto e_exp = op_dist_load("erlang", 3.0, 1.5);  // shape 3, mean 1.5 -> scale 0.5
-    REQUIRE(e_exp.has_value());
-    CHECK(e_exp->mean() == Approx(1.5));
-    CHECK(e_exp->spec().params == std::vector<double>{3.0, 0.5});
-    // The mean is arg1 for every order, which is the identity the reference's helpers assert.
-    for (double k : {1.0, 2.0, 4.0, 40.0}) {
-        auto ek = op_dist_load("erlang", k, 8.0);
-        REQUIRE(ek.has_value());
-        CHECK(ek->mean() == Approx(8.0));
-        // ... and the variance is arg1^2 / arg0, the other helper's formula.
-        CHECK(ek->variance() == Approx(64.0 / k));
-    }
+    // Finding N8, MEASURED 2026-12-20 against the reference's own generator: arg0 is the SCALE
+    // and arg1 the SHAPE, exactly as `base/dist_source.pr.m` says, and the two moment helpers
+    // (oms_dist_support.ex.c:919-922, :989-995) that imply (shape, mean) are WRONG. The decision
+    // taken earlier the same day followed those helpers and was reverted by the measurement; the
+    // numbers are in the N8 entry and are pinned by the test case below.
+    auto e = *op_dist_load("erlang", 0.5, 3.0);  // scale 0.5, shape 3 -> mean 1.5
+    CHECK(e.mean() == Approx(1.5));
+    CHECK(e.spec().params == std::vector<double>{3.0, 0.5});
+    // arg0 may be fractional -- it is a scale. arg1 may not: it is the number of stages.
+    CHECK(op_dist_load("erlang", 0.25, 2.0));
+    CHECK(!op_dist_load("erlang", 2.0, 2.5));
     auto g = *op_dist_load("gamma", 2.0, 5.0);  // scale 2, shape 5 -> mean 10
     CHECK(g.mean() == Approx(10.0));
     auto p = *op_dist_load("pareto", 1.0, 3.0);  // location 1, shape 3 -> mean 1.5
@@ -185,6 +177,70 @@ TEST_CASE("op_dist_load maps OPNET names and argument order onto rng distributio
     CHECK(!op_dist_load("uniform", 5, 1));
 }
 
+TEST_CASE("N8: erlang's argument order against the reference's own generator") {
+    // Finding N8, settled by MEASUREMENT on 2026-12-20 rather than by the code-over-documentation
+    // precedent, which pointed the other way and was wrong here.
+    //
+    // The reference says erlang's arguments twice and contradicts itself:
+    // `base/dist_source.pr.m` enumerates `erlang (scale, shape)`, while
+    // `oms_dist_support.ex.c:919-922` returns arg1 as the mean and `:989-995` returns
+    // arg1*arg1/arg0 as the variance, an identity that holds only for (shape, mean).
+    //
+    // Measured in the reference simulator (OPNET Modeler 14.5, optimized kernel, one
+    // `simple_source` whose `Packet Interarrival Time` carries the string below, duration 100000
+    // s, seed 7182; the observable is that model's own
+    // `Generator.Packet Interarrival Time (secs)` statistic, which records the OUTCOME of the
+    // loaded distribution, exported with op_cvov -vector_data). The reference-side driver is
+    // outside this repository, at ~/netlab-oracles/opnet/ema/src/NLN8mk.em.c.
+    //
+    //   attribute string   n       sample mean    sample variance
+    //   exponential (7)    14452      6.920839          49.540309   <- control: expect 7 and 49
+    //   erlang (4, 3)       8269     12.093035          47.810791
+    //   erlang (2, 10)      4992     20.035053          39.696239
+    //   erlang (1, 5)      20052      4.987184           4.987176
+    //
+    // The control fixes the whole chain (attribute -> oms_dist_load_from_string -> op_dist_load ->
+    // op_dist_outcome -> statistic -> export -> parser) to 1.4 standard errors. `erlang (1, 5)` is
+    // the decisive one: the two readings predict the SAME mean of 5, and the measured variance of
+    // 4.9872 is the (scale 1, shape 5) value of 5, not the (shape 1, mean 5) value of 25.
+    //
+    // This test asserts that our loaded distribution's ANALYTIC moments agree with those measured
+    // samples, so a future change that follows the helpers again fails here.
+    struct Case { double arg0, arg1; int n; double mean, var; };
+    const Case kMeasured[] = {
+        {4.0, 3.0, 8269, 12.093035, 47.810791},
+        {2.0, 10.0, 4992, 20.035053, 39.696239},
+        {1.0, 5.0, 20052, 4.987184, 4.987176},
+    };
+    for (const Case& c : kMeasured) {
+        INFO("erlang (" << c.arg0 << ", " << c.arg1 << ")");
+        auto d = op_dist_load("erlang", c.arg0, c.arg1);
+        REQUIRE(d.has_value());
+        // Ours is erlang(k, scale) with k = arg1 and scale = arg0.
+        CHECK(d->spec().params == std::vector<double>{c.arg1, c.arg0});
+        // The reference's sample mean is within 4 standard errors of our analytic mean, and its
+        // sample variance within 10 % of our analytic variance. Both bounds come from the sample
+        // size, not from the gap being tested: the rejected reading is off by a factor of 4 on the
+        // mean or of 5 on the variance, which is hundreds of standard errors away.
+        const double se = std::sqrt(d->variance() / c.n);
+        CHECK(std::fabs(c.mean - d->mean()) < 4 * se);
+        CHECK(std::fabs(c.var - d->variance()) < 0.10 * d->variance());
+        // ... and the helpers' reading is refuted by the same numbers, on one moment or the other.
+        const double helper_mean = c.arg1;
+        const double helper_var = c.arg1 * c.arg1 / c.arg0;
+        const bool mean_separates = std::fabs(c.mean - helper_mean) > 20 * se;
+        const bool var_separates = std::fabs(c.var - helper_var) > 0.5 * helper_var;
+        CHECK((mean_separates || var_separates));
+    }
+    // The control, against the one distribution whose single argument nobody disputes.
+    {
+        auto x = op_dist_load("exponential", 7.0, 0.0);
+        REQUIRE(x.has_value());
+        CHECK(std::fabs(6.920839 - x->mean()) < 4 * std::sqrt(x->variance() / 14452));
+        CHECK(std::fabs(49.540309 - x->variance()) < 0.10 * x->variance());
+    }
+}
+
 TEST_CASE("op_dist_scaled_load_from_string scales the first argument, not the outcome") {
     // Finding N5. `oms_dist_scaled_load_from_string` (oms_dist_support.ex.c:336-358) multiplies
     // arg0 by the factor and reloads; arg1 is multiplied only for `uniform` and `uniform_int`.
@@ -197,8 +253,9 @@ TEST_CASE("op_dist_scaled_load_from_string scales the first argument, not the ou
           std::vector<double>{2.0});
     CHECK(op_dist_scaled_load_from_string("constant (8)", 0.5)->spec().params == std::vector<double>{4.0});
     CHECK(op_dist_scaled_load_from_string("poisson (6)", 0.5)->spec().params == std::vector<double>{3.0});
-    // gamma takes (scale, shape): arg0 is the scale, so scaling it scales the outcome.
+    // gamma and erlang take (scale, shape): arg0 is the scale, so scaling it scales the outcome.
     CHECK(op_dist_scaled_load_from_string("gamma (4, 3)", 0.5)->spec().params == std::vector<double>{3.0, 2.0});
+    CHECK(op_dist_scaled_load_from_string("erlang (4, 3)", 0.5)->spec().params == std::vector<double>{3.0, 2.0});
     // pareto takes (location, shape): the location is the scale of the outcome.
     CHECK(op_dist_scaled_load_from_string("pareto (4, 3)", 0.5)->spec().params == std::vector<double>{3.0, 2.0});
     // uniform and uniform_int are the special case: BOTH arguments are scaled.
@@ -208,19 +265,6 @@ TEST_CASE("op_dist_scaled_load_from_string scales the first argument, not the ou
           std::vector<double>{5.0, 50.0});
 
     // ... and these are the forms where the two part, which is the finding.
-    // erlang (shape, mean): REWRITTEN 2026-12-20, finding N8. This sat among the pure-scale forms
-    // above, on the attribute string's reading that arg0 is the scale. arg0 is the ORDER, so
-    // halving it halves the number of stages and leaves the mean alone: `erlang (4, 3)` with a
-    // factor of 0.5 is shape 2 / mean 3 / scale 1.5, where multiplying the outcome would have
-    // given mean 1.5. The mean RISES relative to the old implementation, it does not fall.
-    {
-        auto se = op_dist_scaled_load_from_string("erlang (4, 3)", 0.5);
-        REQUIRE(se.has_value());
-        CHECK(se->spec().params == std::vector<double>{2.0, 1.5});
-        CHECK(se->mean() == Approx(3.0));
-    }
-    // A factor that makes the order fractional is a refused load, the same as `op_dist_load`.
-    CHECK_FALSE(op_dist_scaled_load_from_string("erlang (3, 3)", 0.5));
     // normal (mean, variance): the mean is halved, the variance is NOT, so the sd stays 0.5.
     // Multiplying the outcome would have halved the sd to 0.25 as well.
     {

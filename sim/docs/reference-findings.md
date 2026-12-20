@@ -3819,66 +3819,98 @@ should not spend it again.
 ### N8 — the reference's own Erlang moment helpers contradict its own argument names
 
 - **Module:** rng (the `op_dist_load` mapping, which lives in process)
-- **Status:** closed 2026-12-20, VERIFIED -- both helpers and the attribute string were read on
-  2026-12-20 and the contradiction is exactly as described. It is still not SETTLED from `std/`;
-  what is decided instead, and on what precedent, is below.
+- **Status:** closed 2026-12-20, VERIFIED on both sides and **settled by measurement**. The
+  contradiction is real; the measurement says the ATTRIBUTE STRING is right and the two moment
+  helpers are a reference defect. Our mapping was already correct, so nothing shipped except the
+  measurement, a regression test that pins it and the corrections below.
 - **Reference:** `base/dist_source.pr.m` says `erlang (scale, shape)`; `utilities/oms/oms_dist_support.ex.c:919-922` and `:989-995` only hold if arg0 is the shape and arg1 the MEAN
-- **Ours:** `sim/modules/process/src/kp.cpp:1728-1757` -- `op_dist_load("erlang", a, b)` built
-  `rng::erlang(k = b, scale = a)`, following the attribute string. It now builds
-  `rng::erlang(k = a, scale = b / a)`, following the helpers, and refuses a non-integer `a`.
+- **Ours:** `sim/modules/process/src/kp.cpp` -- `op_dist_load("erlang", a, b)` builds
+  `rng::erlang(k = b, scale = a)`, which is the attribute string's reading and the one the
+  measurement confirms. `sim/modules/process/tests/test_kp.cpp` pins the reference's own measured
+  moments against it ("N8: erlang's argument order against the reference's own generator").
 - **What differs:** Two readings of the same pair live in the reference, disagreeing on BOTH
-  arguments. `weibull`'s helpers DO match its attribute names and match ours, so this is a genuine
-  reference defect rather than a misread convention.
+  arguments. `weibull`'s helpers DO match its attribute names and match ours, so the inconsistency
+  is erlang's alone -- and it is the helpers that are wrong, not the attribute string.
 - **The arithmetic, checked 2026-12-20.** `oms_dist_mean_compute` returns `arg1` for erlang
   (`:919-922`) and `oms_dist_variance_compute` returns `arg1 * arg1 / arg0` (`:989-995`). For
   Erlang with shape k and scale theta the moments are k*theta and k*theta^2, and
-  `(k*theta)^2 / k == k*theta^2` holds **only** when arg0 = k and arg1 = k*theta, i.e. arg0 is the
-  shape and arg1 the mean -- the opposite of the attribute string on both arguments. The variance
-  branch's own comment, `/* Variance [n/a^2] is computed as [n/a]^2 * [1/n] */`, says the same in
-  the reference's own words: `n` is arg0 and `n/a` is arg1, so arg0 is the order and arg1 the mean
-  of an n-stage rate-a Erlang. The same two helpers' weibull branches use arg0 as the shape and
-  arg1 as the scale (`mean = (arg1/arg0) * Gamma(1/arg0)`, which is `scale * Gamma(1 + 1/shape)`),
-  matching `weibull (shape, scale)`. So the inconsistency is erlang's alone.
-- **Decision, 2026-12-20: follow the code.** When the reference's code and its own documentation
-  disagree this project follows the code and records that it did -- the precedent set twice on
-  2026-12-19/20 by A6 (PCR units) and N3 (a wrong comment about the Box-Muller interval). The
-  attribute string is the documentation here: it is the template the GUI shows and the user
-  overwrites, and `oms_dist_scaled_load_from_string:325-333` rejects its literal words
-  (`"shape"`, `"scale"`, `"mean"`, ...) rather than reading them, so nothing in the reference
-  consumes it as a specification. The two moment helpers are the only code that states what the
-  arguments mean. One consequence is accepted rather than worked around: a non-integer first
-  argument is now a refused load, because `rng::erlang` takes a whole number of stages and nothing
-  in `std/` says what the reference's pdf does with a fractional order.
-- **The settlement that was attempted and failed.** The entry said what would settle it: draw a
-  known-seed `erlang` stream from the installed reference. The OPNET VM (`~/bin/winrun`) is up but
-  its in-VM agent is not consuming jobs -- a probe submitted 2026-12-20 produced no output in 180 s
-  and the newest reply in `~/windows_share/agent/out` is from 2026-12-17 -- so no reference draw
-  could be taken. This stays recorded as the measurement that would supersede the decision.
-- **Observable:** A factor of k or 1/k on every Erlang draw, depending on which reading the
-  kernel's pdf implements. **Measured 2026-12-20** (Debug + ASan/UBSan, `netlab_process_tests`):
-  with only the mapping reverted to `{b, a}`, 5 assertions over 2 test cases fail. The two figures
-  that move are `op_dist_load("erlang", 3.0, 1.5)`, which is a refused load under the old reading
-  and shape 3 / scale 0.5 / mean 1.5 under the new; and `erlang (4, 3)` loaded with a traffic
-  scaling factor of 0.5, whose parameters go from `{3, 2}` (mean **6.0**) to `{2, 1.5}` (mean
-  **3.0**). No published figure in `sim/docs/` quotes an Erlang measurement -- `grep -rn erlang
-  sim/docs` finds only argument-order prose and the `cli.md` name list -- so nothing had to be
-  re-measured, and no tolerance was touched.
-- **Two existing tests asserted the old reading** and were rewritten (rule 3 of the wave brief),
-  both in `sim/modules/process/tests/test_kp.cpp`: the `op_dist_load` mapping case asserted
-  `op_dist_load("erlang", 0.5, 3.0)` loads with mean 1.5, and the N5 traffic-scaling case listed
-  `erlang` among the forms "where arg0 is a pure scale, so scaling it scales the outcome" and
-  asserted `{3, 2}`. The second is the more interesting rewrite: under this reading `erlang` leaves
-  the pure-scale group and joins `weibull` in the group where scaling arg0 changes the SHAPE, and
-  its mean *rises* relative to the old implementation under a factor below 1 instead of falling.
+  `(k*theta)^2 / k == k*theta^2` holds **only** when arg0 = k and arg1 = k*theta. The variance
+  branch's own comment, `/* Variance [n/a^2] is computed as [n/a]^2 * [1/n] */`, says the same.
+  That reading is what the code states and it is not what the generator does.
+- **The measurement, 2026-12-20.** Taken in the reference simulator itself (OPNET Modeler 14.5,
+  optimized kernel), not inferred. One `simple_source` whose `Packet Interarrival Time` attribute
+  carries the string under test, duration 100000 s, seed 7182; the observable is that model's own
+  `Generator.Packet Interarrival Time (secs)` statistic, which records the OUTCOME of the loaded
+  distribution rather than a realised gap, exported with `op_cvov -vector_data`. The attribute
+  string reaches `op_dist_load (name, arg0, arg1)` through `oms_dist_load_from_string`, which
+  splits on `" (,)"` and passes the two numbers in order (`:286-324`), so the probe measures
+  `op_dist_load("erlang", arg0, arg1)` directly.
+
+  | attribute string | n | sample mean | sample variance |
+  |---|---|---|---|
+  | `exponential (7)` | 14452 | 6.920839 | 49.540309 |
+  | `erlang (4, 3)` | 8269 | 12.093035 | 47.810791 |
+  | `erlang (2, 10)` | 4992 | 20.035053 | 39.696239 |
+  | `erlang (1, 5)` | 20052 | 4.987184 | 4.987176 |
+
+  `exponential (7)` is the control: its single argument is undisputed, and 6.920839 against 7 is
+  1.4 standard errors, with the variance 1.1 % high. It fixes the whole chain -- attribute ->
+  `oms_dist_load_from_string` -> `op_dist_load` -> `op_dist_outcome` -> statistic -> export ->
+  parser -- so a factor error in the plumbing cannot be mistaken for a factor error in erlang.
+
+  Against the two readings of `erlang (a, b)`:
+
+  | string | attribute string: k=b, theta=a | the helpers: k=a, theta=b/a | measured |
+  |---|---|---|---|
+  | `erlang (4, 3)` | mean 12, var 48 | mean 3, var 2.25 | **12.093, 47.81** |
+  | `erlang (2, 10)` | mean 20, var 40 | mean 10, var 50 | **20.035, 39.70** |
+  | `erlang (1, 5)` | mean 5, var 5 | mean 5, var 25 | **4.987, 4.987** |
+
+  `erlang (1, 5)` is the decisive case: the two readings predict the SAME mean of 5, so the
+  variance alone separates them, and 4.987176 over 20052 draws is the attribute string's 5 and not
+  the helpers' 25. On `erlang (4, 3)` the helpers' reading is 551 standard errors from the measured
+  mean. A third reading nobody proposed, arg0 = shape and arg1 = scale, is refuted too: it shares
+  the attribute string's mean on all three cases, so only the variance separates it, and its
+  predicted variance over the measured one is 0.753, 5.038 and 5.013 (36/47.81, 200/39.70,
+  25/4.987) where the attribute string's is 1.004, 1.008 and 1.003.
+- **The decision this replaces.** Earlier on 2026-12-20 this entry was closed the other way, by
+  the code-over-documentation precedent set by A6 (PCR units) and N3 (a wrong comment) -- the
+  attribute string was treated as documentation and the two helpers as the code, and
+  `op_dist_load` was changed to `erlang(k = a, scale = b/a)`. That was shipped for the length of
+  one commit and the measurement overturned it. The precedent is not withdrawn, but it is a
+  tie-breaker for when nothing can be measured, and it is weakest exactly where this case sits:
+  the "code" was two helpers with one caller between them (below), not the generator, while the
+  attribute string is what every model and every user actually writes. Where the reference can be
+  RUN, running it outranks both.
+- **Observable:** A factor of k or 1/k on every Erlang draw, depending on which reading is
+  implemented. **Measured, as above.** Our own analytic moments agree with the reference's samples
+  to within 4 standard errors on the mean and 10 % on the variance for all three erlang cases and
+  the control; with the helpers' mapping restored, 9 assertions of the new test case fail --
+  `erlang (4, 3)`'s mean is out by 9.093 against a bound of 0.066 and its variance by 45.56 against
+  0.225, and `erlang (1, 5)` fails on the variance alone (out by 20.01 against a bound of 2.5)
+  while its mean still passes, which is the discrimination the case was chosen for.
+- **No test had to be rewritten for the final state.** The two that were rewritten for the reverted
+  decision are back as they were, with the measurement cited instead of the attribute string
+  assumed: `op_dist_load("erlang", 0.5, 3.0)` is scale 0.5 / shape 3 / mean 1.5 again, and `erlang`
+  is back among the forms whose arg0 is a pure scale in the N5 traffic-scaling case -- halving arg0
+  halves the outcome, because arg0 IS the scale. Two new assertions record the asymmetry the
+  measurement implies: arg0 may be fractional and arg1 may not, because arg1 is the number of
+  stages.
 - **How latent it is, measured 2026-12-20.** `oms_dist_mean_compute` has exactly **one** caller in
   the whole standard model library -- `servers/server_calibrate.pr.c:474`, on that model's
   `access_dist` -- and `oms_dist_variance_compute` has **none** outside its own header
   declaration. No model code in `std/` names `"erlang"` in C at all: the only two occurrences of
   the string in a `.c` file are these two helper branches, and every other hit
   (`grep -ral erlang std/`, 24 binary model files including `ip/ip_traf_gen.pr.m` and
-  `traf_gen/bursty_source.pr.m`) is the same inherited `Distribution Parameters` enumeration. The
-  contradiction is therefore unreachable in the shipped models except through that one calibrate
-  path.
+  `traf_gen/bursty_source.pr.m`) is the same inherited `Distribution Parameters` enumeration. So
+  the defect is unreachable in the shipped models except through that one calibrate path, which is
+  also why it survived: nothing in the product exercises it.
+- **Not probed, and not claimed.** Whether the reference accepts a FRACTIONAL arg1 -- a
+  non-integral number of stages -- was not measured; all four runs used whole-number shapes. Ours
+  refuses one, through `Distribution::create`.
+- **The reference-side driver** is `~/netlab-oracles/opnet/ema/src/NLN8mk.em.c`, outside this
+  repository with the rest of the reference tooling. It is `nlmm1.em.c` with the interarrival
+  distribution string passed through verbatim instead of built from a number.
 
 ### N9 — four more OPNET distributions are missing, and `scripted` is not random at all
 

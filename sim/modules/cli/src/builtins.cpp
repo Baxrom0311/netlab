@@ -126,7 +126,7 @@ void register_distributions(Registry& r) {
          "op_dist_load takes (mean outcome, outcome variance)"},
         {"gamma", "gamma(shape,scale)", "Marsaglia-Tsang", "op_dist_load order: (scale, shape)"},
         {"erlang", "erlang(k,scale)", "sum of k exponentials of mean scale",
-         "op_dist_load takes (shape, mean): k = arg0, scale = arg1/arg0 (finding N8)"},
+         "op_dist_load order: (scale, shape)"},
         {"weibull", "weibull(shape,scale)", "Weibull", ""},
         {"pareto", "pareto(shape,scale)", "heavy tail, support [scale,inf)",
          "op_dist_load order: (location, shape)"},
