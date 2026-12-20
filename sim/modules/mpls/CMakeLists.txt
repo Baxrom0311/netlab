@@ -29,6 +29,7 @@ add_executable(netlab_mpls_tests
     tests/test_ldp.cpp
     tests/test_rsvp_msg.cpp
     tests/test_processes.cpp
+    tests/test_redist.cpp
     tests/test_rsvp_proc.cpp
     tests/test_attributes.cpp
     tests/test_protection.cpp
