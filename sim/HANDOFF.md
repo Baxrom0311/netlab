@@ -28,21 +28,36 @@ Everything is decided; do not re-open design questions. Decisions (all confirmed
 - Never push/merge/PR without the owner's explicit ok. Never install AI models on the server.
 
 ## Where things are
-- Branch `sim/foundation` = current integration branch (base `main` 6108372). `sim/` holds
-  CMake project; modules core, kernel, rng, results, model, packet (wave 1, merged, reviewed).
-- `sim/CONTRACT.md` = rules for every agent (using the reference, determinism, layout, how to study
-  the real OPNET). Give it to every agent.
-- Real OPNET: Windows 7 VM in docker `opnet_win` on the server. Standard models extracted
-  read-only at `~/opnet_std/std/`. `~/bin/winrun '<cmd>' [timeout]` runs cmd.exe commands in
-  the VM via the share `~/windows_share` (agent/in,out,done). Study notes (untracked, Mac only
-  so far): `docs/opnet-study/01..05*.md`, copied to server `~/netlab-docs/opnet-study/`.
-- Server toolchain: g++ 15.2, clang 21.1 + clang-tidy, cmake 4.2, ninja, 32 cores, 61 GB.
-  Build: `cmake -S sim -B sim/build -G Ninja && cmake --build sim/build -j24 && ctest --test-dir sim/build -j8`.
-  Both GCC and Clang builds pass (ASan/UBSan). TSAN: `-DNETLAB_SANITIZE=OFF -DNETLAB_TSAN=ON`.
-- Mac side (may still be running when you read this): wave-2 workflow with 4 builders +
-  4 reviewers in `.claude/worktrees/wf_b94c0188-c33-*`, branches `sim/process`,
-  `sim/netmodel`, `sim/netaddr`, `sim/kernel-hardening`. They will be merged into
-  `sim/foundation` and transferred here (bundle → `git fetch`).
+
+**`main` is the trunk and every change reaches it through a pull request.** 213 are merged as of
+2026-12-21. There is no integration branch: `sim/foundation` is history, and the Mac-side workflow
+and bundle transfer this section used to describe are over -- all work is on the server, in
+worktrees under `/home/user/wt-*`, one branch each.
+
+- `sim/CONTRACT.md` -- the rules this project is held to. Binding. Give it to every agent.
+- `sim/AGENTS.md` -- eleven sections, every line derived from something that actually went wrong.
+  Read it before working; it is shorter than the cost of rediscovering what it says.
+- Real OPNET: a Windows 7 VM in docker `opnet_win`. `~/bin/winrun '<cmd>' [timeout]` runs cmd.exe
+  in it through `~/windows_share`. **If winrun stops answering, take a read-only screendump first**
+  -- a modal crash dialog looks exactly like a hang.
+- What has been recovered from the product, read-only, and what each holds:
+  | path | contents |
+  |---|---|
+  | `~/opnet_std/std/` | the 555-file model corpus: 383 `.ex.c` + 172 `.pr.c` |
+  | `~/opnet_std/kernel_include/` | 199 of the product's OWN headers from `sys/include` |
+  | `~/opnet_std/pipeline_stages/` | **105 `.ps.c` pipeline stages**, all fourteen `dra_*` included |
+  | `~/netlab-oracles/opnet/ema/` | the node-model extractor and its archived probes |
+  | `~/netlab-oracles/ns3/` | the ns-3.46 oracle driver |
+- Server toolchain: GCC 15.2, Clang 21.1.8, cmake 4.2, ninja, 32 cores, 61 GB. **Both compilers are
+  required by CONTRACT.md and they disagree**: four times now Clang has reported errors GCC reports
+  as zero, on the same tree. Build under one and you have verified under one.
+- **`export TMPDIR=/home/user/.cache/buildtmp` before any build.** `/tmp` is a RAM disk and builds
+  there fail.
+- **The machine is faulty.** Six non-reproducing toolchain faults across three components --
+  cc1plus (four), the AddressSanitizer runtime, and `as` -- every one in a translation unit or test
+  case unrelated to the change in flight, two of them on 2026-12-21 within six hours on an idle
+  machine. Retry once before investigating, and say that the green came from two runs. A memory
+  test is overdue; the decision is the owner's.
 
 ## The reference-findings wave (2026-12-20)
 
@@ -166,12 +181,22 @@ blocked on `mplsnet.hpp`'s `Scenario` building no `ip` module at all, so no MPLS
 FIB to announce from.
 
 ## How waves are run
-Claude Code `Workflow` tool (orchestrator): per module one builder agent in an isolated
-worktree (`isolation: 'worktree'`, must `git reset --hard sim/foundation` if `sim/` missing,
-then `git checkout -b sim/<module>`), followed by independent adversarial reviewer(s) that
-rebuild, try to break it, spot-check ≥5 facts against the real OPNET install, and fix defects.
-Owner asked for more parallelism: from wave 3 use many independent protocol modules at once
-and 3 reviewers per module (lenses: correctness, determinism, OPNET fidelity). Server cap is
+
+**Agents are resumed, not replaced.** The owner's instruction, 2026-12-20: re-teaching a fresh
+agent costs more context than the task does, so when an agent finishes, send the SAME agent an
+adjacent task with `SendMessage`. Three or four long-lived agents, each owning a disjoint set of
+paths, is the shape that works -- state whose paths are whose in the brief, because two agents
+copying the same headers is a collision this project has already paid for.
+
+A brief says what was already ruled out and what the acceptance measurement is, not how to do the
+work. **Make the measurement the acceptance criterion and have the agent reproduce the baseline
+first** -- the owner's instruction after a wave where an agent answered from memory rather than
+measuring.
+
+The wave-1-to-6 shape is below as history: one builder per module in an isolated worktree plus
+independent adversarial reviewers (lenses: correctness, determinism, OPNET fidelity). It is still
+right for a module built from nothing; it is the wrong shape for the port, where the work is one
+long measured sequence rather than many independent pieces. Server cap is
 min(16, cores-2) = 16 concurrent agents.
 
 ## Repository layout and trunk (2026-12-10)
@@ -187,25 +212,54 @@ Commit messages in this repository carry no attribution trailer and no co-author
 unpushed history was rewritten once to remove them, and `.git/hooks/commit-msg` strips them from
 every future commit, including those made by agents in worktrees of this repository.
 
-## Status (2026-12-12, after wave 6b)
-28 modules on `main` (and on `sim/foundation`, which is kept in step with it): core, kernel, rng,
-results, model, packet, netaddr, netmodel, process (waves 1-2), ethernet, arp, ip, udp, tcp,
-apps, cli, validate (wave 3), rtesupport, rip, ospf, bgp, eigrp, isis, mpls, multicast (wave 4),
-atm, framerelay, wireless (wave 5), plus the first two layers of the interface in sim/ui (wave
-6a): sim/ui/core, which holds the editing rules and is Qt-free, and sim/ui/app/frame, the Qt 6
-window, plus its first two editors (wave 6b): sim/ui/app/canvas, the project canvas, and
-sim/ui/app/run, the run dialog and the results viewer, plus the two model editors (wave 6c):
-sim/ui/app/node and sim/ui/app/process. 290 625 lines of C++ and headers in 1051 files, 3296 test
-cases, 39 ctest suites, 50 documents in sim/docs (recounted 2026-12-17; the figures this paragraph
-carried before were measured on 2026-12-12 and were stale by about 30 000 lines).
-All 39 suites pass under GCC 15 + ASan/UBSan on the merged trunk (1053 s as of 2026-12-17), the interface
-suites included: every one of them runs headless with QT_QPA_PLATFORM=offscreen, so a machine with
-no display runs the whole tree. Configure with -DNETLAB_BUILD_UI=ON to get them; the default is
-OFF and then the configure never calls find_package(Qt6), so the simulator still builds on a
-machine with no Qt at all. Each wave-5 module was also run
-by its own reviewers under Clang 21 + ASan/UBSan and GCC + TSAN on their branches; those two
-toolchains have not been re-run on the merged trunk, and the module documents say so where they
-quote a figure from a branch measurement.
+## Status (2026-12-21, after 213 merged pull requests)
+
+**The simulator.** 28 modules on `main`: core, kernel, rng, results, model, packet, netaddr,
+netmodel, process (waves 1-2), ethernet, arp, ip, udp, tcp, apps, cli, validate (wave 3),
+rtesupport, rip, ospf, bgp, eigrp, isis, mpls, multicast (wave 4), atm, framerelay, wireless
+(wave 5), plus `sim/ui` (waves 6a-6c): `sim/ui/core`, Qt-free, and under `sim/ui/app` the frame,
+canvas, run dialog, node editor and process editor.
+
+**Measured on 2026-12-21, on this machine:** 326 760 lines of our own C++ and headers, and
+28 650 lines of the reference's own C and headers carried verbatim under
+`sim/modules/refport/ref/`. 44 ctest suites. The whole suite is about 3150 s; two cases dominate
+it (`netlab_validate_suite` ~756 s, `netlab_validate_case_eth_coax_collisions` ~1158 s) and are
+excluded with `-E "collisions|validate_suite"` while iterating. **There is no `ospf_convergence`
+test** -- `ospf-convergence` is a case *inside* `netlab_validate_suite`, and the only way to skip
+it is to skip that whole suite.
+
+**The port of the reference's own code** (`sim/modules/refport/`, opened after the clean-room rule
+was lifted on 2026-12-18):
+
+| measure | value | what it means |
+|---|---|---|
+| preprocesses (`cpp`) | 484 / 555 | the file's includes resolve |
+| **compiles (`syntax`)** | **473 / 555** | and it type-checks. The ceiling under the build's flags is also 473. |
+| &nbsp;&nbsp;of which `.pr.c` | 158 / 172 | process models, the ones that become behaviour |
+| **ported** | **11** | compiled INTO the product and exercised by a test |
+| registered models | 2 | `sink`, `ip_encap_v4` -- running inside the simulator |
+| reference headers verbatim | 55 | in `ref/include/` |
+
+**Only the third row counts as work delivered.** `AGENTS.md` §6 exists because the first two are
+easy to mistake for it. `sim/tools/opnet/port_gap.py` measures all of them and **its defines must
+match `CMakeLists.txt`** -- they are defaults in the tool, not `--cflags`, precisely so the tool
+and the build cannot describe different trees; that invariant has broken twice.
+
+**The KP layer:** 243 implemented, 66 adapted, 3 partial, 18 unimplemented of 330
+(`sim/docs/process-kp-coverage.md`).
+
+**The device library:** 404 node models read; `have.size()==90` process models, **D1 33**
+model-complete, **D2 30** buildable, **D3 30** exercised. 95 devices are exactly one model short
+and 80 of those reach D2 the moment it lands. `tr_mac_op_v2` is the single best port: +14 devices,
+all 14 buildable. `dhcp_mgr` blocks 187 and completes none.
+
+**The register:** `sim/docs/reference-findings.md`, **16 open**, held to its own declared count by
+`netlab_reference_findings_tests` against the live file.
+
+All suites pass under GCC 15 + ASan/UBSan on the merged trunk. The UI suites need
+`-DNETLAB_BUILD_UI=ON` and run headless under `QT_QPA_PLATFORM=offscreen`; the default is OFF and
+then the configure never calls `find_package(Qt6)`, so the simulator builds on a machine with no Qt
+at all.
 
 ### Wave 6b (2026-12-12): the first two editors, and a merge that created a defect
 Six agents, same shape as 6a: a builder and two independent adversarial reviewers for each of two
@@ -521,9 +575,85 @@ Two things this wave is worth remembering for:
   `ip_encap` is copied in `tcp/tests`, `bgp/tests` and `validate/src`, all three read the address as
   an integer, and all three broke at once. One relay pattern, three copies.
 
-## Next steps
+## Next steps (2026-12-21)
 
-**0a. The disagreement register (2026-12-18).** `sim/docs/reference-findings.md` holds 42 open
+The lists this section carried before -- "0a. the disagreement register ... 42 open", "0b. the rest
+of the modules", waves 4 and 5 -- described the project before the clean-room rule was lifted and
+are kept below as history under **Superseded**. 42 of those findings are closed; 16 are open. Waves
+4 and 5 shipped.
+
+**What the work is now, worst first.**
+
+1. **W21 -- the propagation velocity, and it needs its own wave.** Every reference pipeline stage
+   uses `3.0E+08` (`dra_propdel.ps.c:19` `PROP_VELOCITY`, `dra_power.ps.c:25` `C`); we use
+   299 792 458 in one line, `netmodel/include/netlab/netmodel/geometry.hpp:11`, read at
+   `netmodel/src/pipeline.cpp:153,188,292,293` and `wireless/src/pipeline.cpp:138`. c differs by
+   **0.0692 %**: propagation delay by 2.3 ps at 1 m, **230.8 ps at 100 m**, 2307.6 ps at 1 km,
+   11 538 ps at 5 km; lambda at 2.4 GHz 0.124913524 m against 0.125, so received power by
+   **+0.0060 dB**. For scale, **W15 was refused over 1 ps**. It is one line that every radio figure
+   in this repository rests on -- the DCF curve, `validation.md` §30, `wireless.md` §6.1 -- and the
+   DCF point sits at 0.039899 against a 0.040 band, so changing it may push that out of band. Its
+   wave changes the line and **re-measures every published radio figure on this machine**. Do not
+   fold it into another change.
+
+2. **The next ported model is `tr_mac_op_v2`:** +14 devices, all 14 buildable (D1 33 → 47,
+   D2 30 → 44). All 18 reachable models together: D1 → 125, D2 → 122. **Not one of the 36
+   one-model-short transceiver-free devices' models is reachable** -- all are `.pr.m`-only, so that
+   queue is closed until the `.pr.m` path exists. `dhcp_mgr` blocks 187 and completes none; do not
+   port it expecting devices.
+
+3. **Two figures published the same day disagree and nothing downstream is safe until they do
+   not.** `syntax` is 473/555 by #216 and 469/555 by the device wave, with `.pr.c` 158/172 agreeing
+   exactly on both sides. One of the two measures something different -- most likely an include
+   path or a stale header set.
+
+4. **A hang in `sim/modules/ethernet/`.** `ethernet_hub_v2::pk_send_enter` repeats only to
+   `clients_`, discovered behind its ports at initialisation; attach a non-MAC module
+   (`eth_sink_v2`) behind a transmitter and the hub treats it as a client and **the run spins at a
+   fixed simulation time**. Bisected: feeder-only passes, drain-only passes, both together hang.
+
+5. **Multi-channel `ptp`, `bus` and `radio` transceivers**, each refused by name with its reason:
+   the bus and radio media live on a *link* object that a device document cannot carry.
+   `ethernet_station_adv`'s four channels is the open question from §3.
+
+6. **Carried, smaller:** wire the BGP harness to the real `ip` module; record in `framerelay.md`
+   what `atm.md` §15a records; re-make `eth-coax-collisions` and `ospf-convergence` over a sampled
+   seed list rather than an arithmetic one (item 3 under Superseded has the recipe); take a clean
+   copy of the OPNET VM; run a memory test on an idle machine.
+
+7. **Keep `sim/docs/*.md` and `process-kp-coverage.md` in step with the code.** Each module's own
+   open items are at the end of its document.
+
+### What keeps going wrong, and what to do about it
+
+These are not aspirations. Each one has cost this project a defect or a wrong published number.
+
+- **A branch's own green suite is not evidence.** **Seven** defects have now appeared only on the
+  *merged* tree while both branches passed. The seventh is the sharpest: #216 and another branch
+  each found the same missing `-DOPD_PARALLEL` and each fixed it its own way, git kept **both**
+  halves, and the harness could not run at all -- **both branches were right and the merge was
+  wrong anyway**. Build and run the merge, every time, under both compilers.
+- **"The merged tree builds" means under every compiler the contract names.** Four times Clang has
+  reported errors -- 7, 54, and two smaller sets -- that GCC reports as zero on the same tree.
+- **A check that cannot fail is not a check.** `ninja ... | grep ... | head` returned exit 0 while
+  the build had failed, because `head` closed the pipe. K14 was the same shape: a green ASan+UBSan
+  run that was never *able* to go red on uninitialised reads of live automatic objects. A `git add
+  -A` committed 1305 files of CMake output and was caught only by a human reading `git show
+  --stat`. `sim/tools/hooks/pre-commit` now refuses build output by its CMake contents rather than
+  by directory name, in every worktree; install it with `sh sim/tools/hooks/install.sh`.
+- **Never publish a number from a tree that is not the tree under test.** It has happened through a
+  stale branch, through a shared scratch directory holding another agent's stub headers, and
+  through a harness whose defines did not match the build's.
+- **Any non-reproducing toolchain or sanitizer crash is probably this machine.** Retry once, and
+  say the green came from two runs.
+
+## Superseded (kept as history)
+
+### The next steps as they stood before 2026-12-21
+
+**0a. The disagreement register (2026-12-18).** [As it stood then. 42 of these are now closed and
+16 are open; five of the five named "worst first" below are among the closed.]
+`sim/docs/reference-findings.md` holds 42 open
 disagreements with the reference, found by five readings of its C the day the clean-room rule was
 lifted, and `netlab_reference_findings_tests` holds the file to its own count so the list can only
 shrink. Three entries are verified by hand; the rest are one reading's claim, and two claims made
