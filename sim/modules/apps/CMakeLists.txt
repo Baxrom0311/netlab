@@ -16,6 +16,7 @@ target_link_libraries(netlab_apps PUBLIC netlab_core netlab_kernel netlab_packet
 
 add_executable(netlab_apps_tests
   tests/test_config.cpp
+  tests/test_dist.cpp
   tests/test_tpal.cpp
   tests/test_profiles.cpp
   tests/test_std_apps.cpp

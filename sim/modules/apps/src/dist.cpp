@@ -22,11 +22,11 @@ bool absent_symbol(std::string_view s) {
 }
 }  // namespace
 
-DistAttr DistAttr::load(std::string_view text, double outcome_scale) {
+DistAttr DistAttr::load(std::string_view text, double scaling_factor) {
     DistAttr d;
     const std::string_view s = trim(text);
     d.text_ = std::string(s);
-    d.scale_ = outcome_scale;
+    d.scale_ = scaling_factor;
     if (s == "Never") {
         d.symbol_ = DistSymbol::Never;
         return d;
@@ -48,8 +48,17 @@ DistAttr DistAttr::load(std::string_view text, double outcome_scale) {
         owned = "constant (0)";
         spec = owned;
     }
-    auto loaded = kp::op_dist_load_from_string(spec);
+    // Traffic scaling multiplies the distribution's FIRST ARGUMENT and reloads it; it does not
+    // multiply the outcome (finding N5, and `op_dist_scaled_load_from_string`'s comment for the
+    // forms where the two differ). A factor of 1 is the identity.
+    auto loaded = d.scale_ == 1.0 ? kp::op_dist_load_from_string(spec)
+                                  : kp::op_dist_scaled_load_from_string(spec, d.scale_);
     if (!loaded) {
+        // NOT made fatal, though the reference is: see the N7 entry in
+        // sim/docs/reference-findings.md. `DistAttr::load` is used in two roles in this tree --
+        // for a real distribution attribute, and to probe whether a plain-double attribute was
+        // written as a distribution instead (the server's `Overhead`, clsvr.cpp:288-290) -- and
+        // only the first may end the run. Splitting the two is what the rest of N7 needs.
         d.symbol_ = DistSymbol::Absent;
         d.error_ = true;
         return d;
@@ -59,10 +68,20 @@ DistAttr DistAttr::load(std::string_view text, double outcome_scale) {
     return d;
 }
 
-DistAttr DistAttr::make(std::string_view name, double a, double b, double outcome_scale) {
+DistAttr DistAttr::make(std::string_view name, double a, double b, double scaling_factor) {
     DistAttr d;
-    d.scale_ = outcome_scale;
-    auto loaded = kp::op_dist_load(name, a, b);
+    d.scale_ = scaling_factor;
+    // `oms_dist_load` is reached directly here, so the scaling is applied to the arguments the
+    // same way `oms_dist_scaled_load_from_string` applies it: arg0 always, arg1 only for the two
+    // uniform forms (finding N5).
+    const std::string lname = [&] {
+        std::string o;
+        for (char c : name) o += static_cast<char>((c >= 'A' && c <= 'Z') ? c - 'A' + 'a' : c);
+        return o;
+    }();
+    const double sa = a * d.scale_;
+    const double sb = (lname == "uniform" || lname == "uniform_int") ? b * d.scale_ : b;
+    auto loaded = kp::op_dist_load(name, sa, sb);
     if (!loaded) {
         d.symbol_ = DistSymbol::Absent;
         d.error_ = true;
@@ -74,11 +93,11 @@ DistAttr DistAttr::make(std::string_view name, double a, double b, double outcom
     return d;
 }
 
+// The scaling is already in the loaded distribution's arguments (finding N5), so an outcome is
+// returned as drawn.
 KpResult<double> DistAttr::outcome() const {
     if (!dist_) return kp_fail(KpError::NotFound);
-    auto v = kp::op_dist_outcome(*dist_);
-    if (!v) return kp_fail(v.error());
-    return *v * scale_;
+    return kp::op_dist_outcome(*dist_);
 }
 
 int dist_loop_limit() {
@@ -95,36 +114,50 @@ double traffic_scaling_factor() {
     return 1.0;
 }
 
-KpResult<double> DistAttr::positive() const {
+// The retry loop of `oms_dist_try_positive_outcome_max_count_times` and
+// `oms_dist_try_nonnegative_outcome_max_count_times` (oms_dist_support.ex.c:723-752 and
+// :754-783), adapted to our kernel. Behaviour taken from the reference, including its
+// off-by-one; the wording of the messages is our own.
+//
+// Two properties of that loop are deliberate here, and both were finding N4:
+//
+//  * On exhaustion the reference writes a Results-category simulation-log entry under the
+//    category "Distributions" and calls `op_sim_end` (:1281-1333). It does NOT carry on. Until
+//    2026-12-20 this emitted `op_sim_error(Warning)` and returned the last, still-invalid
+//    outcome, which then flowed on into a packet size or a schedule time -- a negative one.
+//  * The `num_tries == max_count` test sits AFTER the do/while, so an outcome that is valid but
+//    was drawn on the max_count-th try ends the run all the same. That is a reference defect and
+//    it is reproduced, not corrected: it is what the reference does, and a model that depends on
+//    the 1024th draw is exactly the case this register exists to pin down.
+//
+// The loop draws the same number of outcomes as the reference's for every input: both stop at the
+// first valid one, both stop at max_count. Only the terminal action differs.
+KpResult<double> DistAttr::try_outcome(bool allow_zero) const {
     if (!dist_) return kp_fail(KpError::NotFound);
     const int limit = dist_loop_limit();
     double v = 0;
-    for (int i = 0; i < limit; ++i) {
+    int tries = 0;
+    do {
+        ++tries;
         auto o = outcome();
         if (!o) return kp_fail(o.error());
         v = *o;
-        if (v > 0) return v;
+    } while ((allow_zero ? v < 0 : v <= 0) && tries < limit);
+    if (tries == limit) {
+        (void)kp::op_sim_end(
+            std::string("distribution outcome loop limit (") + std::to_string(limit) +
+                ") reached drawing a " + (allow_zero ? "non-negative" : "positive") + " outcome",
+            "distribution: " + text_,
+            "either the distribution cannot produce such an outcome, or the simulation attribute "
+            "\"Distribution Outcome Loop Limit\" is too low");
     }
-    (void)kp::op_sim_error(process::SimErrorKind::Warning,
-                           "distribution outcome loop limit reached for a positive outcome", text_);
     return v;
 }
 
-KpResult<double> DistAttr::nonnegative() const {
-    if (!dist_) return kp_fail(KpError::NotFound);
-    const int limit = dist_loop_limit();
-    double v = 0;
-    for (int i = 0; i < limit; ++i) {
-        auto o = outcome();
-        if (!o) return kp_fail(o.error());
-        v = *o;
-        if (v >= 0) return v;
-    }
-    (void)kp::op_sim_error(process::SimErrorKind::Warning,
-                           "distribution outcome loop limit reached for a non-negative outcome", text_);
-    return v;
-}
+KpResult<double> DistAttr::positive() const { return try_outcome(false); }
 
-double DistAttr::mean() const { return dist_ ? dist_->mean() * scale_ : 0.0; }
+KpResult<double> DistAttr::nonnegative() const { return try_outcome(true); }
+
+double DistAttr::mean() const { return dist_ ? dist_->mean() : 0.0; }
 
 }  // namespace netlab::apps
