@@ -156,6 +156,11 @@ private:
         bool valid = true;
         PingDemand demand{};
         PingPattern pattern{};
+        // The outcome of the demand's `Start Time` distribution, drawn once while the demands are
+        // parsed, and the `Inter-repetition Time` distribution whose handle is kept so a fresh
+        // outcome can be drawn for every repetition. Finding I18.
+        double start_time = 1.0;
+        std::optional<rng::Distribution> repeat_dist{};
         std::uint32_t sent = 0;
         std::uint32_t sequence = 0;
         std::int32_t sessions = 1;

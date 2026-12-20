@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 53
+    open findings: 52
 
 ## Settled by a reading, and NOT a finding
 
@@ -744,11 +744,52 @@ should not spend it again.
 ### I18 — Inter-repetition Time and Start Time are constants where the reference redraws distributions
 
 - **Module:** ip
-- **Status:** open, unverified -- possibly in scope of deviation 20.32
-- **Reference:** `ip_icmp.pr.c:433`, `:580`, `:732`
-- **Ours:** `sim/modules/ip/src/config.cpp:456`, `src/icmp.cpp:221`
-- **What differs:** The reference draws from a distribution at run time.
-- **Observable:** Session instants differ, and so does the RNG stream after them.
+- **Status:** closed 2026-12-20, VERIFIED on both sides -- the reference side was read by hand and
+  **two of the three citations were wrong**; corrected below. NOT in scope of deviation 20.32,
+  which covers only where the demands live (rows of a module attribute against demand-flow
+  objects) and says nothing about the type of these two attributes.
+- **Reference:** `ip/ip_icmp.pr.c:432-434` (`op_ima_obj_attr_get (..., "Start Time", start_time)`
+  into a `char[]`, then `oms_dist_load_from_string`, then one `oms_dist_outcome` into
+  `ping_specs_ptr [i_th_spec].start_time` -- the entry cited `:433` alone, which is the load and
+  not the draw); `:585-587` (`"Inter-repetition Time"` read off the `Repetition Configuration`
+  child and loaded into `ping_specs_ptr [i_th_spec].repeat_dsptr`, a handle that is KEPT -- the
+  entry cited `:580`, which is 5 lines before the attribute read and 7 before the load);
+  `:733` (`next_ping_session_time = op_sim_time () + oms_dist_outcome (... repeat_dsptr)`, a fresh
+  outcome per session -- the entry cited `:732`, one line short); and for the draw order,
+  `:363-386` (the demands are inserted at `OPC_LISTPOS_TAIL` in discovery order) against `:423-426`
+  (`for (i_th_spec = num_ping_specs - 1; i_th_spec >= 0; i_th_spec--)` removing from
+  `OPC_LISTPOS_TAIL`) and `:655-670` (`ip_icmp_initial_ping_requests_schedule`, a SECOND loop that
+  counts up)
+- **Ours:** `sim/modules/ip/src/config.cpp` (the two attribute reads), `src/icmp.cpp`
+  (`IpIcmp::init_exit` and the session-repeat branch of `request_gen_enter`)
+- **What differs:** The reference reads both attributes as STRINGS and hands each to
+  `oms_dist_load_from_string`. `Start Time` is drawn once, during the parse, and its handle thrown
+  away; `Inter-repetition Time`'s handle is kept and a fresh outcome drawn for every repetition.
+  Ours read both with `get_dbl` and used the number as a constant, so a demand configured
+  `uniform (3.0, 4.0)` started at the 1.0 fallback and every repetition gap was identical. The
+  parse order is part of it: the reference parses the demands DESCENDING and schedules them
+  ASCENDING, so with several demands the last row takes the stream's first `Start Time` draw.
+- **Observable:** Session instants differ, and so does the RNG stream after them. Measured on the
+  Debug ASan+UBSan build of 2026-12-20 by three separate per-aspect reverts of the production
+  change: (a) not drawing `Start Time` -- a demand configured `uniform (3.0, 4.0)` starts at
+  `1.0` instead of `3.17260161991199974`, and the two-demand order test loses one assertion;
+  (b) parsing ascending instead of descending -- with two demands both configured
+  `exponential (5.0)`, row 0 takes `8.78384557512799979` and row 1 `7.65463975122700013`, where
+  the reference's order gives row 1 the `8.78...` that a one-demand control also draws (2
+  assertions); (c) adding a constant gap instead of redrawing -- the two inter-session gaps of an
+  `exponential (10.0)` demand are both exactly `10.0` where redrawing gives
+  `17.56769115025599959` and a different second value. Three new tests in
+  `sim/modules/ip/tests/test_icmp.cpp`.
+- **No existing test asserted the defect**, because every test configured a constant. Five test
+  sites had to be respelled (`1.0` -> `"constant (1.0)"`), which draws nothing from the stream, so
+  the whole pre-existing suite is byte-identical. `constant` is `Kind::Constant: return p[0]` in
+  `sim/modules/rng/src/pdf_spec.cpp` and never touches the generator -- which is why making these
+  fields distributions did not move any other test's RNG stream.
+- **Determinism:** unaffected. `op_dist_outcome` draws from the calling process's own stream
+  (`sim/modules/process/src/kp.cpp`, `current_process(m)->rng()`), and there is exactly one
+  `ip_icmp` process per node, so the draw sequence is a property of the node and not of the
+  partitioning. `netlab_ip_tests`' determinism case, which pings across a partition boundary,
+  passes unchanged.
 
 ### I19 — load_bps is read and never assigned
 

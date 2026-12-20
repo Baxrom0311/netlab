@@ -1353,10 +1353,22 @@ without an "IP Attribute Config" node is always ignored with the "unknown patter
 works when the config node exists. See 20.20 for our decision. Specifications whose IP version is
 not active on the node are ignored. At most 32 specifications per node get statistics.
 
-Scheduling: first request at `start_time` (session 1, request 1). After each request: if count is
-unlimited or `sent < count`, schedule the next request at `now + interval`; else if repetitions
-remain (unlimited or `sessions < max`), start a new session at `now + inter-repetition sample`
-with the request counter reset. Sessions are sequential, never overlapping.
+**`Start Time` and `Inter-repetition Time` are distribution specifications, not numbers**
+(correction, finding I18): each is read as a string and loaded with `oms_dist_load_from_string`.
+`Start Time` is drawn once and its handle discarded [`ip_icmp.pr.c:432-434`];
+`Inter-repetition Time`'s handle is kept on the specification and a fresh outcome drawn for every
+session [`:585-587`, `:733`]. **The parse runs backwards.**
+`ip_icmp_ping_specs_parse` counts DOWN over a list built head-to-tail in discovery order
+[`:363-386`, `:423-426`], so specification index i is discovery index i but the LAST demand is
+parsed — and so takes its `Start Time` draw — first; `ip_icmp_initial_ping_requests_schedule`
+[`:655-670`] is a separate loop that counts up. The draw of a demand whose `Ping Pattern` turns
+out to be unknown is still taken, because `Start Time` is read before the pattern is looked up.
+
+Scheduling: first request at the drawn `start_time` (session 1, request 1). After each request: if
+count is unlimited or `sent < count`, schedule the next request at `now + interval`; else if
+repetitions remain (unlimited or `sessions < max`), start a new session at
+`now + outcome(Inter-repetition Time)` with the request counter reset. Sessions are sequential,
+never overlapping.
 
 ### 15.3 Request construction [ip_icmp.pr.c]
 
