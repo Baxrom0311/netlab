@@ -108,9 +108,10 @@ void register_distributions(Registry& r) {
     // semantics themselves are netlab::rng's decision (sim/docs/rng.md); this table only has to
     // say so. Finding N9 (2026-12-20) closed most of the gap this comment used to describe: of the
     // OPNET names netlab had no equivalent for - chi_square, extreme, laplace, logistic,
-    // power function, rayleigh, scripted, fast_normal - only fast_normal is still absent from this
-    // table, and only because op_dist_load aliases it to normal rather than needing a distinct
-    // shape. sim/docs/cli.md keeps the full comparison.
+    // power function, rayleigh, scripted, fast_normal, plus the custom oms_pareto and
+    // smoothed pareto - only fast_normal is still absent from this table, and only because
+    // op_dist_load aliases it to normal rather than needing a distinct shape (oms_pareto needs no
+    // row either: it IS `pareto`, under another name). sim/docs/cli.md keeps the full comparison.
     static constexpr struct {
         const char* name;
         const char* signature;
@@ -149,6 +150,9 @@ void register_distributions(Registry& r) {
          "op_dist_load spells it `power function`, with a blank"},
         {"rayleigh", "rayleigh(sigma)", "x/sigma^2 * exp(-x^2/2sigma^2), mean sigma*sqrt(pi/2)",
          "op_dist_load's one argument is the MEAN, not sigma"},
+        {"smoothed_pareto", "smoothed_pareto(shape,scale)",
+         "exponential of mean scale/shape up to scale, pareto tail above it",
+         "op_dist_load spells it `smoothed pareto`, with a blank, and its order is (location, shape)"},
         {"scripted", "scripted(v0,v1,...)", "plays the table back cyclically, consuming no draw",
          "op_dist_load takes a csv/gdf FILE NAME; reading it needs op_prg_gdf_read, still absent"},
     };

@@ -66,7 +66,7 @@ double pareto(Rng& r, double shape, double scale) noexcept {
     return scale * std::pow(r.uniform_open(), -1.0 / shape);
 }
 
-// ---- the six OPNET names added for finding N9 ------------------------------------------------
+// ---- the OPNET names added for finding N9 ----------------------------------------------------
 namespace {
 
 // A uniform in the OPEN interval (0,1). `uniform_open` gives (0,1]: its 53-bit grid is
@@ -112,6 +112,30 @@ double rayleigh(Rng& r, double sigma) noexcept {
     // F(x) = 1 - exp(-x^2/(2 sigma^2))  =>  x = sigma * sqrt(-2 ln u). u == 1 gives 0, which is
     // in the support, so (0,1] is enough.
     return sigma * std::sqrt(-2.0 * std::log(r.uniform_open()));
+}
+
+double smoothed_pareto(Rng& r, double shape, double scale) noexcept {
+    // ADAPTED FROM THE REFERENCE (CONTRACT.md provenance): `oms_dist_smoothed_pareto_outcome`,
+    // utilities/oms/oms_dist_support.ex.c:1190-1216, whose body is
+    //     while ((uniform_outcome = op_dist_uniform (1.0)) == 0.0) {}
+    //     neg_expon_shape_param = exp (-1.0 * shape_parameter);
+    //     if (uniform_outcome >= neg_expon_shape_param)
+    //         outcome = -1.0 * log (uniform_outcome) * location_parameter / shape_parameter;
+    //     else
+    //         outcome = location_parameter * exp (-1.0) * pow (uniform_outcome, (-1.0 / shape_parameter));
+    // transcribed with our argument order (`pareto`'s: shape first, the reference's
+    // `location_parameter` is our scale) and with the rejection loop dropped, because
+    // `uniform_open` cannot return an exact zero and the loop only rejects that.
+    //
+    // The two branches meet: at u = t both give exactly `scale`, so the transform is continuous
+    // and strictly decreasing on (0,1], and the distribution it inverts is an exponential of mean
+    // scale/shape truncated at `scale` continued by a pareto tail (see the header's CDF). One
+    // draw, whatever the parameters -- the branch is chosen by the draw, but both branches cost
+    // the same one.
+    const double u = r.uniform_open();
+    const double t = std::exp(-shape);
+    if (u >= t) return -std::log(u) * scale / shape;
+    return scale * std::exp(-1.0) * std::pow(u, -1.0 / shape);
 }
 
 double triangular(Rng& r, double lo, double mode, double hi) noexcept {

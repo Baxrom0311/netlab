@@ -3884,10 +3884,14 @@ should not spend it again.
 
 - **Module:** rng
 - **Status:** closed 2026-12-20, VERIFIED -- the whole census was re-counted from the reference on
-  2026-12-20 and six of the eight names plus `scripted`'s playback are now implemented. The two
-  pieces deliberately left out are named below, so "closed" here means "the gap is as small as this
-  entry says", not "nothing is missing".
-- **Reference:** `base/dist_source.pr.m`; `utilities/oms/oms_dist_support.ex.c:420-484`, `:588-598`, `:664-681`, `:1172-1188`, `:1190-1243`
+  2026-12-20 and every name `base/dist_source.pr.m` enumerates, plus both names `oms_dist_load`
+  registers by hand, is now reachable; `fast_normal` alone is deliberately an alias rather than a
+  shape. "closed" here means "the gap is as small as this entry says", not "nothing is missing".
+- **Reference:** `base/dist_source.pr.m`; `utilities/oms/oms_dist_support.ex.c:420-484`, `:588-598`, `:664-681`, `:1172-1187`, `:1190-1216`, `:1219-1245`; the two string front ends at `:120-250` and `:253-380`
+  **Three of those ranges were off by a line or two and are corrected above** (re-read 2026-12-20):
+  `oms_dist_pareto_outcome` runs `:1172-1187` (`:1188` is blank), `oms_dist_smoothed_pareto_outcome`
+  `:1190-1216` and `oms_dist_smoothed_pareto_first_outcome` `:1219-1245`, so the single
+  `:1190-1243` the entry carried covered the second and stopped two lines inside the third.
 - **Ours:** `sim/modules/rng/src/pdf_spec.cpp`, `sim/modules/rng/src/distributions.cpp`,
   `sim/modules/process/src/kp.cpp` (the `op_dist_load` names) and
   `sim/modules/cli/src/builtins.cpp` (the printed table).
@@ -3919,25 +3923,57 @@ should not spend it again.
   either table contains a blank. `op_dist_load` converts OPNET's arguments for exactly one of them,
   `rayleigh (mean)`, whose single argument is the mean and not sigma (mean = sigma*sqrt(pi/2)),
   the way `normal`'s second argument is a variance and not a standard deviation.
-- **What is still missing, and why.** (1) `fast_normal`, deliberately: `op_dist_load` aliases it to
-  `normal` and the reference's own moment helpers treat the two identically
-  (`:914-917` and `:984-987` return the same thing as the `normal` branches), so a distinct shape
-  would be a duplicate of `normal` under another name. (2) The FILE form of `scripted`:
-  `scripted (sizes.csv)` still cannot be loaded, because reading the file needs `op_prg_gdf_read`,
-  which is `Unimplemented` in `sim/modules/process/src/coverage.cpp:251`. `op_dist_load` now
-  **refuses** the name `scripted` rather than letting the N7 `constant (arg0)` fallback read a file
-  name as a number and silently produce a constant stream of zeroes. (3) `smoothed pareto`, whose
-  transform is a genuinely different two-branch inverse (`:1190-1216`): with t = exp(-shape),
-  `u >= t` gives `-log(u) * location / shape` and `u < t` gives
-  `location * exp(-1) * u^(-1/shape)`. Its analytic mean is
-  `(L/s)(1 - t - s*t) + L*t*s/(s-1)` for shape > 1 and infinite below, derived 2026-12-20 but not
-  implemented; no model in `std/` uses the name.
-- **`oms_pareto` needs nothing, which the entry did not establish.** `oms_dist_pareto_outcome`
-  (`:1172-1188`) is `location * pow(u, -1.0/shape)` with a `while ((u = op_dist_uniform (1.0)) ==
-  0.0) {}` guard, which is exactly `rng::pareto(shape, scale = location)` -- and our
-  `uniform_open` cannot return an exact zero, so the guard has nothing to reject. A model asking
-  for `oms_pareto` gets the right numbers from the `pareto` this tree already had. Asserted draw
-  for draw in `netlab_rng_tests` ("N9: oms_pareto is the pareto this module already had").
+- **What is still missing, and why.** `fast_normal`, deliberately, and nothing else:
+  `op_dist_load` aliases it to `normal` and the reference's own moment helpers treat the two
+  identically -- the `fast_normal` branches at `:914-917` and `:984-987` return `arg0` and `arg1`,
+  which is exactly what the `normal` branches at `:898-901` and `:965-968` return (both pairs read
+  2026-12-20) -- so a distinct shape would be a duplicate of `normal` under another name.
+- **(2) The FILE form of `scripted`, DELIVERED 2026-12-20.** It needed `op_prg_gdf_read`, which
+  was `Unimplemented`. See the paragraph below on what the GDF format turned out to require.
+- **(3) `smoothed pareto`, DELIVERED 2026-12-20.** Its transform is a genuinely different
+  two-branch inverse (`:1190-1216`): with t = exp(-shape), `u >= t` gives
+  `-log(u) * location / shape` and `u < t` gives `location * exp(-1) * u^(-1/shape)`. It is now
+  `rng::smoothed_pareto(shape, scale)`, with the reference's body transcribed and marked as
+  adapted (CONTRACT.md's provenance condition), OPNET's `location` being our `scale` and the
+  arguments in `pareto`'s order; `op_dist_load("smoothed pareto", location, shape)` converts.
+  Three things were established in the course of doing it that the entry did not have:
+  - **The two branches MEET.** At u = t both give exactly `location`, so the transform is
+    continuous and strictly decreasing on (0,1], and what it inverts is one distribution rather
+    than two glued pieces: an exponential of mean `location/shape` truncated at `location`,
+    continued above it by a pareto tail. Its CDF is `1 - exp(-s*x/L)` on (0, L] and
+    `1 - (L/(e*x))^s` above, which is what `netlab_rng_tests` checks the sampler against.
+  - **The mean the entry derived is right, and was re-derived a second way.**
+    `(L/s)(1 - t - s*t) + L*t*s/(s-1)` is identically `(L/s)(1 - t) + L*t/(s-1)`, the integral of
+    the survival function, and the two forms are asserted equal at five parameter sets. The second
+    moment, which the entry did not have, is `E[X^2] = 2(L/s)^2(1 - t - s*t) + 2*L^2*t/(s-2)`. The
+    k-th moment converges only for shape > k, so the mean is infinite at and below shape 1 and the
+    variance at and below shape 2; both are returned as infinity there, as `pareto`'s already were.
+  - **It is unreachable from an attribute string in the reference, and that is now a deliberate
+    deviation here.** Both of the reference's string front ends destroy the blank in the name
+    before the `strcmp` at `:594` that would match it: `oms_dist_load_from_string` runs
+    `oms_string_white_space_trim` over the name (`:151-154`, and the helper at
+    `oms_string_support.ex.c:73-99` deletes EVERY space, not just the outer ones), so
+    `smoothed pareto (2, 3)` arrives as `smoothedpareto`; and
+    `oms_dist_scaled_load_from_string` decomposes the whole string on `" (,)"` (`:274`), which
+    splits the name into `smoothed` and `pareto` and makes `pareto` the first argument. So in the
+    reference only a direct C call to `oms_dist_load` reaches this distribution, and
+    `grep -rn smoothed std/` finds no such call -- the only occurrences anywhere are the
+    registration, the two outcome procedures, their declarations in `include/oms_dist_support.h:57-58`
+    and the file header's own `"(e.g., \"smoothed pareto\")"` at `:22`. `op_dist_load` here accepts
+    all three spellings, which is wider than the reference; refusing the ones its own front ends
+    produce would leave the shape as dead here as it is there.
+- **`oms_pareto` needs no shape, which the entry did not establish -- but it did need a NAME.**
+  `oms_dist_pareto_outcome` (`:1172-1187`) is `location * pow(u, -1.0/shape)` with a
+  `while ((u = op_dist_uniform (1.0)) == 0.0) {}` guard, which is exactly
+  `rng::pareto(shape, scale = location)` -- and our `uniform_open` cannot return an exact zero, so
+  the guard has nothing to reject. Asserted draw for draw in `netlab_rng_tests` ("N9: oms_pareto is
+  the pareto this module already had"). What the entry missed is that until 2026-12-20
+  `op_dist_load("oms_pareto", ...)` did not reach that `pareto` at all: the name was not in the
+  table, so it fell to N7's `constant (arg0)` fallback and a model asking for it got a constant
+  stream. `op_dist_load` now maps it onto `pareto` with OPNET's `(location, shape)` swapped, the
+  same way the predefined `pareto` is mapped. `oms_dist_outcome:655-656` calls both custom outcome
+  procedures with `(dist_arg0, dist_arg1)` and both declare `(location_parameter,
+  shape_parameter)`, which is what fixes the order.
 - **One more thing worth knowing.** `oms_dist_load`'s built-in list is not hard-coded: it comes
   from `prg_tfile_name_list_get (PrgC_Tfile_Type_Pdf_Sim)` (`:521-523`), i.e. the PDF files present
   in the installation. `std/` contains no `.pdf` file at all, so the 23-name attribute enumeration
@@ -3947,7 +3983,21 @@ should not spend it again.
   all; there it replays the file in order and perturbs no other draw. The two pareto variants are
   reachable only by name and no model uses them. **Measured 2026-12-20** (Debug + ASan/UBSan):
   the whole `netlab_rng_tests` goes from 31 test cases / 2651413 assertions to 39 / 2662566, and
-  `netlab_process_tests` from 103 / 4271 to 103 / 4299. With each new sampler perturbed to a
+  `netlab_process_tests` from 103 / 4271 to 103 / 4299. **`smoothed pareto` measured separately,
+  2026-12-20** (same build, baseline re-measured on this machine at the merge of `main` e29bc9cd
+  with this branch: rng 39 / 2662566, apps 103 / 2408, process 103 / 4299, cli 129 / 8720): rng
+  goes to 40 / 2668651, process to 103 / 4316 and cli to 129 / 8723, apps untouched. Four
+  per-finding reverts, each alone:
+  removing the name from `kShapes`/`kKinds` fails 6 rng cases, 1 process case and 1 cli case;
+  flipping the branch test to `u < t` takes the KS statistic for `smoothed_pareto(3,2)` to
+  **D = 0.66834** against an acceptance bound of 0.013781 and fails 3 rng cases; dropping
+  `exp(-1.0)` from the second branch -- the factor that makes the two branches meet -- takes it to
+  **D = 0.0500223** and fails the same 3; dropping the `s` from the mean's `L*t*s/(s-1)` leaves the
+  sample mean of `smoothed_pareto(5,2)` missing its analytic value by **0.01444** against a bound
+  of **0.003308**, breaks the equality of the two algebraic forms by up to **0.741** at shape 1.5,
+  and fails 3 rng cases; and not swapping `op_dist_load`'s arguments makes
+  `smoothed pareto (2, 3)` load as shape 2 / scale 3 with mean **1.703003** instead of shape 3 /
+  scale 2 with mean **0.683262**. With each new sampler perturbed to a
   plausible wrong variant at once -- extreme's sign flipped, laplace's factor of two dropped,
   logistic's `u` and `1-u` swapped, `power_function`'s exponent un-inverted, rayleigh's `-2 log u`
   read as `-log u`, `chi_square` built as `gamma(dof, 2)` instead of `gamma(dof/2, 2)`,
@@ -3961,7 +4011,9 @@ should not spend it again.
   new sampler whose draw count depends on its arguments would break bit-identical replay once two
   distributions share a stream. "N9: the added samplers consume a fixed number of draws" asserts
   against the raw generator state that each of the five inverse-CDF samplers advances the stream by
-  exactly one `next_u64` over 500 samples at ten different parameter sets, that `scripted` leaves
+  exactly one `next_u64` over 500 samples at ten different parameter sets -- fourteen since
+  `smoothed pareto`, which is the one sampler here that picks its BRANCH from the draw and could
+  plausibly have cost a different number on each; both cost one -- that `scripted` leaves
   the state untouched over 100 samples, and that `chi_square` -- which inherits `gamma`'s rejection
   loop and therefore does NOT have a fixed count, as `gamma` and `normal` already did not -- is
   nonetheless reproducible from the same stream coordinates. `extreme`, `laplace` and `logistic`
@@ -3978,7 +4030,10 @@ should not spend it again.
   and published closed-form constants -- the Gumbel median `mu - beta*ln(ln 2)`, the Rayleigh
   median `sigma*sqrt(2 ln 2)`, `P(|Laplace - mu| <= b) = 1 - 1/e`, `F_logistic(mu + s) = 1/(1+1/e)`
   and the power-function median `scale * 2^(-1/shape)` -- are each hit within 4 sigma over 200000
-  samples. CONTRACT.md: published test vectors are free to use.
+  samples. CONTRACT.md: published test vectors are free to use. `smoothed pareto` is checked the
+  first way (the reference's own two-branch expression, applied to the very uniform the stream
+  yields, at four parameter sets, with both branches required to be exercised at three of them)
+  and by two derivations of its mean agreeing rather than by a table, there being no published one.
 - **One existing test asserted the gap** and was rewritten (rule 3 of the wave brief):
   `sim/modules/process/tests/test_kp.cpp` used `op_dist_load("chi_square", 1, 0)` as its probe for
   N7's `constant (arg0)` fallback. `chi_square` is one of OPNET's own 23 names and now loads, so

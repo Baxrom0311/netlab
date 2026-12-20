@@ -139,6 +139,7 @@ TEST_CASE("the distribution table matches what netlab::rng accepts") {
         {"logistic", "logistic(0,1)"},
         {"power_function", "power_function(2,10)"},
         {"rayleigh", "rayleigh(1.5)"},
+        {"smoothed_pareto", "smoothed_pareto(3,2)"},
         {"scripted", "scripted(1,2,3)"},
     };
     std::vector<std::string> listed;
@@ -159,7 +160,7 @@ TEST_CASE("the distribution table matches what netlab::rng accepts") {
     // order copied out of an OPNET model sample a different distribution silently.
     static const std::vector<std::string> kDiverging{"erlang", "gamma", "lognormal", "normal", "pareto",
                                                      "triangular", "power_function", "rayleigh",
-                                                     "scripted"};
+                                                     "smoothed_pareto", "scripted"};
     for (const auto* d : cli::Registry::global().distributions()) {
         CAPTURE(d->name);
         const bool diverges = std::find(kDiverging.begin(), kDiverging.end(), d->name) != kDiverging.end();

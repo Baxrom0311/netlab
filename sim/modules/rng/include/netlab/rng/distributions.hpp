@@ -37,10 +37,10 @@ namespace netlab::rng {
 [[nodiscard]] std::int64_t geometric(Rng& r, double p) noexcept;
 [[nodiscard]] bool bernoulli(Rng& r, double p) noexcept;
 
-// ---- the six OPNET names this table was missing (finding N9) ----------------------------------
+// ---- the OPNET names this table was missing (finding N9) --------------------------------------
 // Parameterised the way the rest of this header is: in the distribution's own natural parameters,
 // with `op_dist_load` converting OPNET's arguments (`rayleigh` is the only one whose OPNET
-// argument is not a natural parameter -- it is the mean). Each of the five inverse-CDF samplers
+// argument is not a natural parameter -- it is the mean). Each of the six inverse-CDF samplers
 // consumes EXACTLY ONE draw whatever its parameters, which is what keeps a stream replayable when
 // several distributions share it; `chi_square` inherits `gamma`'s rejection loop and so consumes a
 // variable number, as `gamma` and `erlang` already do.
@@ -63,6 +63,13 @@ namespace netlab::rng {
 [[nodiscard]] double power_function(Rng& r, double shape, double scale) noexcept;
 // Rayleigh: F(x) = 1 - exp(-x^2 / (2*sigma^2)), support [0, inf). Mean sigma*sqrt(pi/2).
 [[nodiscard]] double rayleigh(Rng& r, double sigma) noexcept;
+// Smoothed pareto, OPNET's second custom distribution (`oms_dist_load:594-598`, finding N9).
+// Arguments are `pareto`'s, in `pareto`'s order: OPNET's `location_parameter` is the scale.
+// An exponential of mean scale/shape below `scale`, continued by a pareto tail above it:
+//   F(x) = 1 - exp(-shape*x/scale)   on (0, scale]
+//   F(x) = 1 - (scale / (e*x))^shape on (scale, inf)
+// Mean finite only for shape > 1, variance only for shape > 2. One draw, whatever the parameters.
+[[nodiscard]] double smoothed_pareto(Rng& r, double shape, double scale) noexcept;
 
 // Walker/Vose alias table: O(1) sampling of an index from non-negative weights.
 class AliasTable {

@@ -18,6 +18,8 @@
 //   laplace(location,scale)  logistic(location,scale)
 //   power_function(shape,scale)  [also spelled `power function`, as OPNET spells it]
 //   rayleigh(sigma)          [OPNET's single argument is the MEAN; op_dist_load converts]
+//   smoothed_pareto(shape,scale)  [also `smoothed pareto`, as OPNET spells it; OPNET's order is
+//                            (location, shape) -- location is the scale, as for `pareto`]
 //   scripted(v0,v1,...)      -> the table played back cyclically, consuming NO draw
 #include <expected>
 #include <string>
@@ -68,7 +70,7 @@ private:
     enum class Kind {
         Constant, Uniform, UniformInt, Exponential, Normal, Lognormal, Gamma, Erlang,
         Weibull, Pareto, Triangular, Poisson, Binomial, Geometric, Bernoulli, Discrete,
-        ChiSquare, Extreme, Laplace, Logistic, PowerFunction, Rayleigh, Scripted
+        ChiSquare, Extreme, Laplace, Logistic, PowerFunction, Rayleigh, SmoothedPareto, Scripted
     };
     Distribution(PdfSpec spec, Kind kind) : spec_(std::move(spec)), kind_(kind) {}
     PdfSpec spec_;

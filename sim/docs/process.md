@@ -358,7 +358,10 @@ OPNET distribution strings use OPNET's argument order (`simple_source` offers `e
 `fast_normal`, plus `chi_square`, `extreme`, `laplace`, `logistic`, `power function` and
 `rayleigh`, all six added 2026-12-20 by finding N9, and `scripted (filename)`, whose playback
 exists in `netlab::rng` but whose file read needs the still-unimplemented `op_prg_gdf_read`, so
-the name is refused). `op_dist_load(name, a, b)` /
+the name is refused). The two names `oms_dist_load` registers by hand rather than looking up --
+`oms_pareto` and `smoothed pareto` (`oms_dist_support.ex.c:588-598`) -- load as well:
+`oms_pareto` is `pareto` under another name and `smoothed pareto` is its own two-branch shape
+(`:1190-1216`), both taking OPNET's `(location, shape)`. `op_dist_load(name, a, b)` /
 `op_dist_load_from_string` map them onto `rng::Distribution`: variance becomes a standard deviation,
 `gamma (scale, shape)` becomes `(shape, scale)`, `erlang` is taken as `(shape, mean)` and becomes
 `(k = arg0, scale = arg1/arg0)` -- the reference's attribute string says `(scale, shape)` and its
@@ -475,8 +478,9 @@ than the lookahead being refused deterministically while the event still fires.
 * 76 declared KPs return `KpError::Unimplemented` (`op_sar_*`, `op_anim_*`, `op_apptrack_*`,
   radio/route/table/traffic-demand families, colours, mutexes, dimensioned statistics, position
   and state attributes, memory objects); see `process-kp-coverage.md`.
-* `op_dist_load` has no `chi_square`, `extreme`, `laplace`, `logistic`, `power function`,
-  `rayleigh` or `scripted` (missing in the `rng` module).
+* `op_dist_load` has every name `base/dist_source.pr.m` enumerates except `scripted`, whose
+  argument is a file name and whose read needs `op_prg_gdf_read`; `fast_normal` is an alias of
+  `normal` rather than a shape of its own, as it is in the reference (finding N9).
 * A cross-partition `Evhandle` is cancellable (`op_ev_cancel` hands the kernel an anti-message),
   but only while the cancellation can overtake the event: `now + D(sender partition, destination
   partition) <= event time`, `D` being the kernel's partition distance (see sim/docs/kernel.md).

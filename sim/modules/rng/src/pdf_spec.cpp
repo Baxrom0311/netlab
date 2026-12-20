@@ -45,7 +45,7 @@ constexpr Shape kShapes[] = {
     // Finding N9: the OPNET names this table was missing. `scripted` is not here because its
     // argument count is variable, like `discrete`'s.
     {"chi_square", 1}, {"extreme", 2}, {"laplace", 2}, {"logistic", 2}, {"power_function", 2},
-    {"rayleigh", 1},
+    {"rayleigh", 1}, {"smoothed_pareto", 2},
 };
 
 }  // namespace
@@ -57,10 +57,11 @@ std::expected<PdfSpec, Error> PdfSpec::parse(std::string_view text) {
         return std::unexpected(Error{"expected name(args): '" + std::string(text) + "'"});
     PdfSpec spec;
     for (char c : trim(text.substr(0, open))) {
-        // Internal blanks fold to '_' so that OPNET's two-word `power function (shape, scale)`
-        // names the same shape as our canonical `power_function` (finding N9). No other name in
-        // either table contains a blank, so nothing else is affected, and `to_string` prints the
-        // folded form, which keeps the round trip exact.
+        // Internal blanks fold to '_' so that OPNET's two-word names -- `power function (shape,
+        // scale)` and the custom `smoothed pareto` -- name the same shapes as our canonical
+        // `power_function` and `smoothed_pareto` (finding N9). Those are the only two names in
+        // either table that contain a blank, so nothing else is affected, and `to_string` prints
+        // the folded form, which keeps the round trip exact.
         const char l = static_cast<char>((c >= 'A' && c <= 'Z') ? c - 'A' + 'a' : c);
         spec.name += (l == ' ' || l == '\t') ? '_' : l;
     }
@@ -149,7 +150,7 @@ std::expected<Distribution, Error> Distribution::create(const PdfSpec& spec) {
                                       Kind::Weibull, Kind::Pareto, Kind::Triangular, Kind::Poisson,
                                       Kind::Binomial, Kind::Geometric, Kind::Bernoulli,
                                       Kind::ChiSquare, Kind::Extreme, Kind::Laplace, Kind::Logistic,
-                                      Kind::PowerFunction, Kind::Rayleigh};
+                                      Kind::PowerFunction, Kind::Rayleigh, Kind::SmoothedPareto};
     static_assert(std::size(kKinds) == std::size(kShapes));
     bool found = false;
     for (std::size_t i = 0; i < std::size(kShapes); ++i) {
@@ -215,6 +216,7 @@ std::expected<Distribution, Error> Distribution::create(const PdfSpec& spec) {
             if (!(p[1] > 0)) return fail("scale must be > 0");
             break;
         case Kind::PowerFunction:
+        case Kind::SmoothedPareto:
             if (!(p[0] > 0) || !(p[1] > 0)) return fail("shape and scale must be > 0");
             break;
         case Kind::Rayleigh:
@@ -251,6 +253,7 @@ double Distribution::sample(Rng& r) const {
         case Kind::Logistic: return logistic(r, p[0], p[1]);
         case Kind::PowerFunction: return power_function(r, p[0], p[1]);
         case Kind::Rayleigh: return rayleigh(r, p[0]);
+        case Kind::SmoothedPareto: return smoothed_pareto(r, p[0], p[1]);
         case Kind::Scripted: {
             // `oms_dist_scripted_file_outcome` (oms_dist_support.ex.c:664-681):
             //     outcome = file_outcome_ptr [*current_index];
@@ -294,6 +297,19 @@ double Distribution::mean() const {
         case Kind::Logistic: return p[0];
         case Kind::PowerFunction: return p[1] * p[0] / (p[0] + 1.0);
         case Kind::Rayleigh: return p[0] * std::sqrt(0.5 * std::numbers::pi);
+        case Kind::SmoothedPareto: {
+            // Derived for finding N9 from the reference's own transform
+            // (oms_dist_support.ex.c:1190-1216) and recorded in the entry; the reference has no
+            // moment helper for either custom distribution, so nothing in `std/` states it.
+            // With s = shape, L = scale and t = exp(-s),
+            //     E[X] = (L/s)(1 - t - s*t) + L*t*s/(s - 1)
+            // which is identically (L/s)(1 - t) + L*t/(s - 1) -- the integral of the survival
+            // function, the two pieces being the truncated exponential and the pareto tail. The
+            // tail integral converges only for s > 1.
+            if (!(p[0] > 1.0)) return kInf;
+            const double t = std::exp(-p[0]);
+            return (p[1] / p[0]) * (1.0 - t - p[0] * t) + p[1] * t * p[0] / (p[0] - 1.0);
+        }
         case Kind::Scripted: {
             // The exact mean of a cyclic playback over a whole number of cycles. OURS: the
             // reference has no moment helper for `scripted` at all (oms_dist_mean_compute has no
@@ -346,6 +362,16 @@ double Distribution::variance() const {
         case Kind::PowerFunction:
             return p[1] * p[1] * p[0] / ((p[0] + 2.0) * (p[0] + 1.0) * (p[0] + 1.0));
         case Kind::Rayleigh: return (2.0 - 0.5 * std::numbers::pi) * p[0] * p[0];
+        case Kind::SmoothedPareto: {
+            // E[X^2] = 2*(L/s)^2*(1 - t - s*t) + 2*L^2*t/(s - 2), by the same survival integral;
+            // the tail term converges only for s > 2, so the variance is infinite below that even
+            // where the mean is finite.
+            if (!(p[0] > 2.0)) return kInf;
+            const double t = std::exp(-p[0]);
+            const double ls = p[1] / p[0];
+            const double m = mean();
+            return 2.0 * ls * ls * (1.0 - t - p[0] * t) + 2.0 * p[1] * p[1] * t / (p[0] - 2.0) - m * m;
+        }
         case Kind::Scripted: {
             const double m = mean();
             double v = 0;

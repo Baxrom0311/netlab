@@ -228,9 +228,9 @@ a name registered twice by two modules) are printed as `problem:` lines, so a mi
 is visible instead of silently losing a model.
 
 The distribution table is `netlab::rng`'s own (documented in `sim/docs/rng.md`), and its
-parameterisation deliberately differs from the reference tool's `op_dist_load` table in nine
+parameterisation deliberately differs from the reference tool's `op_dist_load` table in ten
 places `[count corrected 2026-12-20, finding N9: six before rayleigh, power_function's spelling
-and scripted's file name were added to the table]`: `normal(mean,stddev)` takes a standard deviation where OPNET's second argument is the
+and scripted's file name were added to the table, and smoothed_pareto the same day]`: `normal(mean,stddev)` takes a standard deviation where OPNET's second argument is the
 **variance**; `lognormal(mu,sigma)` takes the **underlying normal's** mean and standard deviation,
 where OPNET's two arguments are the mean and variance **of the outcome**
 `[corrected 2026-12-18, finding N1: this said lognormal differed from OPNET only by
@@ -257,12 +257,16 @@ OPNET's triangular is the symmetrical two-argument `(min, max)`. `weibull(shape,
 spelling (OPNET writes `power function`, with a blank, which the parser folds); `rayleigh(sigma)`
 differs because OPNET's single argument is the **mean**, which is `sigma*sqrt(pi/2)`; and
 `scripted` differs because OPNET's argument is a csv/gdf **file name** where ours is the table
-itself. `[corrected 2026-12-20, finding N9: this said seven of OPNET's predefined distributions
+itself; and `smoothed_pareto(shape,scale)` differs on both counts -- OPNET spells it
+`smoothed pareto`, with a blank, and its arguments are `(location, shape)`, so it is `pareto`'s
+case twice over. `[corrected 2026-12-20, finding N9: this said seven of OPNET's predefined distributions
 have no netlab equivalent at all -- chi_square, extreme, laplace, logistic, power function,
 rayleigh and fast_normal -- which was true of the KP table it was describing and understated the
 gap in rng's own table, where `scripted` was missing too. Six of those seven are now implemented.
 What is still missing is `fast_normal`, which op_dist_load aliases to `normal` rather than giving
-a shape of its own, and the FILE form of `scripted`, which needs op_prg_gdf_read.]` A distribution string copied out of an OPNET model therefore has to be converted,
+a shape of its own, and the FILE form of `scripted`, which needs op_prg_gdf_read. The two CUSTOM
+names oms_dist_load registers by hand, oms_pareto and smoothed pareto, were added the same day:
+the first maps onto `pareto`, which it already was, and the second is its own shape.]` A distribution string copied out of an OPNET model therefore has to be converted,
 not pasted: a name this table does not carry is loaded as `constant (arg0)` with a message, the
 way `oms_dist_load` does it (finding N7, closed 2026-12-20), and one that IS carried but with the
 other argument convention samples a different distribution without any error at all. Each divergent

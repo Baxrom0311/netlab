@@ -118,11 +118,12 @@ TEST_CASE("op_dist_load maps OPNET names and argument order onto rng distributio
     // a bare name with no parentheses decomposes to that name with both arguments zero
     // (:140-230), so it becomes `constant (0)` rather than a parse failure.
     // REWRITTEN AGAIN 2026-12-20, finding N9: the example used to be `chi_square`, which is one
-    // of OPNET's own 23 predefined names and is now implemented. The fallback still exists and
-    // still needs a probe, so the probe is now a name OPNET does not have either, plus the two
-    // custom names `oms_dist_load:588-598` registers by hand (`oms_pareto`, `smoothed pareto`),
-    // which this tree does not carry.
-    for (const char* unknown : {"gauss", "oms_pareto", "smoothed pareto"}) {
+    // of OPNET's own 23 predefined names and is now implemented. REWRITTEN A THIRD TIME the same
+    // day: the two custom names `oms_dist_load:588-598` registers by hand were the probe after
+    // that, and both now load too -- `oms_pareto` as the `pareto` this module already had and
+    // `smoothed pareto` as its own shape. What is left to probe the fallback with is a name OPNET
+    // does not have either.
+    for (const char* unknown : {"gauss", "weibul", "zipf"}) {
         INFO(unknown);
         auto fb = op_dist_load(unknown, 1, 0);
         REQUIRE(fb);
@@ -166,6 +167,37 @@ TEST_CASE("op_dist_load maps OPNET names and argument order onto rng distributio
         // playback is in netlab::rng, the file read is not (op_prg_gdf_read is unimplemented).
         CHECK(!op_dist_load("scripted", 0, 0));
         CHECK(!op_dist_load_from_string("scripted (sizes.csv)"));
+        // The two CUSTOM names `oms_dist_load` registers by hand after the builtin lookup misses
+        // (:588-598), both taking OPNET's `(location, shape)` -- `oms_dist_outcome` calls their
+        // outcome procedures with `(dist_arg0, dist_arg1)` (:655-656) and both procedures declare
+        // `(location_parameter, shape_parameter)`.
+        auto omsp = op_dist_load("oms_pareto", 1.0, 3.0);   // == pareto (location 1, shape 3)
+        REQUIRE(omsp);
+        CHECK(omsp->spec().name == "pareto");
+        CHECK(omsp->spec().params == std::vector<double>{3.0, 1.0});
+        CHECK(omsp->mean() == Approx(1.5));
+        // `smoothed pareto (2, 3)`: location 2, shape 3. t = exp(-3); the mean is the integral of
+        // the survival function, (L/s)(1 - t) + L*t/(s - 1), derived for finding N9.
+        auto smp = op_dist_load("smoothed pareto", 2.0, 3.0);
+        REQUIRE(smp);
+        CHECK(smp->spec().name == "smoothed_pareto");
+        CHECK(smp->spec().params == std::vector<double>{3.0, 2.0});
+        const double t3 = std::exp(-3.0);
+        CHECK(smp->mean() == Approx((2.0 / 3.0) * (1 - t3) + 2.0 * t3 / 2.0));
+        // The reference's own string front ends mangle the blank before the strcmp -- the
+        // unscaled one deletes every space from the name (:151-154), the scaled one splits on it
+        // (:274) -- so this spelling is unreachable from an attribute THERE. Accepting all three
+        // spellings here is the deviation recorded in the N9 entry.
+        for (const char* spelling : {"smoothed pareto", "smoothed_pareto", "smoothedpareto"}) {
+            INFO(spelling);
+            auto v = op_dist_load(spelling, 2.0, 3.0);
+            REQUIRE(v);
+            CHECK(v->spec() == smp->spec());
+        }
+        CHECK(!op_dist_load("smoothed pareto", 2.0, 0.0));   // shape 0 is not a shape
+        auto smps = op_dist_load_from_string("smoothed pareto (2, 3)");
+        REQUIRE(smps);
+        CHECK(smps->spec() == smp->spec());
     }
     // A string with no parentheses at all is still a parse failure here. The reference would
     // decompose it to that name with both arguments zero and reach the constant fallback, so

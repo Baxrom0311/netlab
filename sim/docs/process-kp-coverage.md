@@ -297,7 +297,7 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | pro | `op_pro_registry_attr_set` | adapted | no | 0 | our addition (OPNET uses oms_pr_attr_set) |
 | pro | `op_pro_registry_attr_get` | adapted | no | 0 | our addition (OPNET uses oms_pr_attr_get) |
 | pro | `op_pro_registry_discover` | adapted | no | 0 | our addition (OPNET uses oms_pr_process_discover); ordered by handle |
-| dist | `op_dist_load` | partial | yes | 45 | OPNET names/argument order; chi_square, extreme, laplace, logistic, power, rayleigh, scripted missing (N9); an unknown name falls back to constant(arg0) (N7) |
+| dist | `op_dist_load` | partial | yes | 45 | OPNET names/argument order, all 23 plus oms_pareto and smoothed pareto (N9); scripted needs a file name, so it is refused here and loaded by op_dist_load_from_string; an unknown name falls back to constant(arg0) (N7) |
 | dist | `op_dist_load_from_string` | implemented | no | 0 | our addition: parses "name (a, b)" |
 | dist | `op_dist_scaled_load_from_string` | implemented | no | 0 | our name (OPNET: oms_dist_scaled_load_from_string); scales arg0, and arg1 for uniform/uniform_int (N5) |
 | dist | `op_dist_outcome` | implemented | yes | 51 | per-process stream |

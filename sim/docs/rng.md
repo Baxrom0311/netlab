@@ -26,7 +26,13 @@ geometric, bernoulli, discrete/empirical (Vose alias table).
 **Added 2026-12-20, finding N9** -- the OPNET predefined names this table was missing:
 chi_square (= Gamma(dof/2, 2), so it reuses the gamma sampler), extreme (Gumbel, the type-I
 extreme value of a maximum), laplace, logistic, power_function (pareto's inverse) and rayleigh,
-each a single inverse-CDF transform consuming **exactly one draw** whatever its parameters, plus
+plus the custom `smoothed pareto` (`oms_dist_support.ex.c:1190-1216`, adapted from the reference's
+own transform and marked as such) -- an exponential of mean scale/shape truncated at `scale` and
+continued by a pareto tail above it, the two branches meeting exactly at `scale`; its k-th moment
+is finite only for shape > k, so the mean is infinite at and below shape 1 and the variance at and
+below shape 2. Each is a single inverse-CDF transform consuming **exactly one draw** whatever its
+parameters -- `smoothed pareto` picks its branch from the draw and both branches cost the same one
+-- plus
 `scripted`, which plays a table back cyclically and consumes **no draw at all**
 (`oms_dist_support.ex.c:664-681`). `extreme`, `laplace` and `logistic` are the first samplers here
 whose transform diverges at both ends of the unit interval, so they draw from an open (0,1): the
@@ -34,10 +40,22 @@ one draw in 2^53 that `uniform_open` puts exactly on 1 is read as the adjacent g
 because redrawing would make the number of draws per sample depend on the draw. `scripted`'s
 playback position is the one piece of state a `Distribution` carries between samples; it belongs
 to the distribution, as `current_index` does in the reference's handle, and a copy carries it.
-Still absent from OPNET's 23: `fast_normal`, which `op_dist_load` aliases to `normal` rather than
-giving a shape of its own, and the FILE form of `scripted` -- `scripted (sizes.csv)` needs
-`op_prg_gdf_read`, which is still unimplemented, so `op_dist_load` refuses that name instead of
-letting the `constant` fallback read a file name as a number.
+Still absent from OPNET's 23: `fast_normal` alone, which `op_dist_load` aliases to `normal` rather
+than giving a shape of its own (the reference's own moment helpers return the same thing for the
+two, `:914-917`/`:984-987` against `:898-901`/`:965-968`). The FILE form of `scripted` --
+`scripted (sizes.csv)` -- needs `op_prg_gdf_read`, which is still unimplemented, so `op_dist_load`
+refuses that name instead of letting the `constant` fallback read a file name as a number.
+
+`smoothed pareto` is reachable here from an attribute string and in the reference is not: both of
+the reference's string front ends destroy the blank in the name before the `strcmp` that would
+match it -- `oms_dist_load_from_string` runs `oms_string_white_space_trim` over the name
+(`:151-154`), which deletes every space, and `oms_dist_scaled_load_from_string` decomposes the
+string on `" (,)"` (`:274`), which splits the name in two -- so only a direct C call to
+`oms_dist_load` reaches it there and no model in `std/` makes one. Accepting `smoothed pareto`,
+`smoothed_pareto` and `smoothedpareto` here is a deliberate deviation (finding N9): refusing the
+spellings the reference's own front ends produce would leave the shape as dead here as it is
+there. The other custom name, `oms_pareto`, needs no shape of its own -- `oms_dist_pareto_outcome`
+(`:1172-1187`) IS `pareto(shape, scale = location)` -- and `op_dist_load` maps it onto `pareto`.
 
 Portability caveat: real-valued samplers call libm (`log`, `exp`, `cos`, `pow`, `lgamma`), which may
 differ in the last ulp across platforms. Generator output and integer-valued results are exact except for
@@ -50,9 +68,11 @@ normal(mean,sd), lognormal(mu,sigma of ln X), gamma/weibull/erlang/pareto(shape-
 geometric(p) = failures before first success, discrete(w0,..) -> index, discrete(v:w,..) /
 empirical(..) -> value, chi_square(dof), extreme/laplace/logistic(location, scale),
 power_function(shape, scale), rayleigh(sigma) -- note that OPNET's single argument is the MEAN,
-which `op_dist_load` converts -- and scripted(v0,v1,..) -> the table, cyclically. A name's
-internal blanks fold to `_`, so OPNET's `power function (shape, scale)` parses to
-`power_function`, which is also what `to_string` prints. `Distribution::create` validates and exposes `sample`, analytic `mean()` and
+which `op_dist_load` converts -- smoothed_pareto(shape, scale), whose arguments are `pareto`'s in
+`pareto`'s order where OPNET's are `(location, shape)` -- and scripted(v0,v1,..) -> the table,
+cyclically. A name's internal blanks fold to `_`, so OPNET's `power function (shape, scale)` and
+`smoothed pareto (location, shape)` -- the only two names with a blank in either table -- parse to
+`power_function` and `smoothed_pareto`, which is also what `to_string` prints. `Distribution::create` validates and exposes `sample`, analytic `mean()` and
 `variance()`. Errors are `std::expected<_, Error>`; no exceptions.
 
 ## Tests

@@ -24,7 +24,8 @@ TEST_CASE("PdfSpec parses and round-trips") {
 
 TEST_CASE("N9: the added names parse, round-trip and fold OPNET's spelling") {
     for (const char* t : {"chi_square(4)", "extreme(0,1)", "laplace(-2,3)", "logistic(1,0.5)",
-                          "power_function(2,10)", "rayleigh(1.5)", "scripted(1,2,3)", "scripted(7)"}) {
+                          "power_function(2,10)", "rayleigh(1.5)", "smoothed_pareto(3,2)",
+                          "scripted(1,2,3)", "scripted(7)"}) {
         auto p = PdfSpec::parse(t);
         REQUIRE(p);
         REQUIRE(p->to_string() == t);              // canonical already
@@ -40,6 +41,12 @@ TEST_CASE("N9: the added names parse, round-trip and fold OPNET's spelling") {
     REQUIRE(sp->name == "power_function");
     REQUIRE(sp->to_string() == "power_function(2,10)");
     REQUIRE(*sp == *PdfSpec::parse("power_function(2,10)"));
+    // `smoothed pareto` is the other two-word name, and the only other one in either table.
+    auto smp = PdfSpec::parse("Smoothed Pareto (3, 2)");
+    REQUIRE(smp);
+    REQUIRE(smp->name == "smoothed_pareto");
+    REQUIRE(smp->to_string() == "smoothed_pareto(3,2)");
+    REQUIRE(*smp == *PdfSpec::parse("smoothed_pareto(3,2)"));
     // Case folding reaches the new names too.
     REQUIRE(PdfSpec::parse("CHI_SQUARE(3)")->name == "chi_square");
 }
@@ -49,7 +56,9 @@ TEST_CASE("N9: the added names validate their parameters") {
                           "extreme(0,0)", "extreme(0,-1)", "extreme(1)", "laplace(1,-1)",
                           "logistic(0,0)", "power_function(0,1)", "power_function(1,0)",
                           "power_function(-1,1)", "rayleigh(0)", "rayleigh(-2)", "rayleigh(1,2)",
-                          "scripted()", "scripted(1:2)", "power function(0,1)"}) {
+                          "scripted()", "scripted(1:2)", "power function(0,1)",
+                          "smoothed_pareto(0,1)", "smoothed_pareto(1,0)", "smoothed_pareto(-1,1)",
+                          "smoothed_pareto(3)", "smoothed pareto(2,0)"}) {
         INFO(t);
         REQUIRE_FALSE(Distribution::parse(t).has_value());
     }
@@ -81,6 +90,19 @@ TEST_CASE("N9: analytic moments of the added distributions") {
     // rayleigh(sigma): mean = sigma*sqrt(pi/2), variance = (2 - pi/2)*sigma^2
     REQUIRE(std::fabs(mean_of("rayleigh(2)") - 2 * std::sqrt(pi / 2)) < 1e-12);
     REQUIRE(std::fabs(var_of("rayleigh(2)") - (2 - pi / 2) * 4) < 1e-12);
+    // smoothed pareto(shape s, scale L), t = exp(-s): mean = (L/s)(1 - t) + L*t/(s-1) for s > 1,
+    // E[X^2] = 2(L/s)^2(1 - t - s*t) + 2*L^2*t/(s-2) for s > 2; both infinite below. Derived from
+    // the reference's transform for finding N9 and recorded in the entry; the equality of the
+    // two algebraic forms of the mean is asserted in netlab_rng_tests' own case.
+    {
+        const double s = 3.0, L = 2.0, tt = std::exp(-s);
+        const double m = (L / s) * (1 - tt) + L * tt / (s - 1);
+        const double m2 = 2 * (L / s) * (L / s) * (1 - tt - s * tt) + 2 * L * L * tt / (s - 2);
+        REQUIRE(std::fabs(mean_of("smoothed_pareto(3,2)") - m) < 1e-12);
+        REQUIRE(std::fabs(var_of("smoothed_pareto(3,2)") - (m2 - m * m)) < 1e-12);
+    }
+    REQUIRE(std::isinf(mean_of("smoothed_pareto(1,5)")));
+    REQUIRE(std::isinf(var_of("smoothed_pareto(2,5)")));
 }
 
 TEST_CASE("PdfSpec rejects malformed text") {

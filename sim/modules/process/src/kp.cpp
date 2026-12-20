@@ -1805,6 +1805,32 @@ KpResult<rng::Distribution> op_dist_load(std::string_view name, double a, double
         if (!(a > 0)) return kp_fail(KpError::InvalidArgument);
         spec.name = "rayleigh";
         spec.params = {a * std::sqrt(2.0 / std::numbers::pi)};
+    } else if (n == "oms_pareto") {
+        // The first of the two CUSTOM names `oms_dist_load` registers by hand after the builtin
+        // PDF lookup misses (oms_dist_support.ex.c:588-592). `oms_dist_pareto_outcome`
+        // (:1172-1188) is `location * pow (u, -1.0/shape)` with a loop that rejects only an exact
+        // zero, so it is the `pareto` this module already had, with OPNET's `(location, shape)`
+        // argument order -- the same order the predefined `pareto` uses above.
+        spec.name = "pareto";
+        spec.params = {b, a};  // OPNET (location, shape) -> ours (shape, scale)
+    } else if (n == "smoothed pareto" || n == "smoothed_pareto" || n == "smoothedpareto") {
+        // The second custom name (:594-598), whose outcome procedure is a genuinely different
+        // two-branch transform (:1190-1216, ported in `rng::smoothed_pareto`). Same argument
+        // order as `oms_pareto`: `oms_dist_outcome` calls the procedure with
+        // `(dist_arg0, dist_arg1)` (:655-656) and the procedure's parameters are
+        // `(location_parameter, shape_parameter)`.
+        //
+        // Three spellings are accepted where the reference's `oms_dist_load` matches only the
+        // two-word one, and that is a DELIBERATE deviation, recorded in the N9 entry: both of the
+        // reference's string front ends destroy the blank before the strcmp --
+        // `oms_dist_load_from_string` runs `oms_string_white_space_trim` over the name
+        // (:151-154), which deletes every space, and `oms_dist_scaled_load_from_string` decomposes
+        // on " (,)" (:274), which splits the name in two -- so in the reference this distribution
+        // is reachable only from a direct C call to `oms_dist_load` and no shipped model makes
+        // one. Refusing the spellings its own front ends produce would leave the shape as dead
+        // here as it is there.
+        spec.name = "smoothed_pareto";
+        spec.params = {b, a};  // OPNET (location, shape) -> ours (shape, scale)
     } else if (n == "scripted") {
         // `scripted (filename)` cannot arrive through this entry point at all: its argument is a
         // file name, and the reference intercepts the name in `oms_dist_load_from_string` /

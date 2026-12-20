@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "netlab/rng/distributions.hpp"
@@ -152,6 +153,20 @@ TEST_CASE("KS: continuous distributions fit their CDFs") {
         return x <= 0 ? 0.0 : (x >= 3 ? 1.0 : std::pow(x / 3, 0.4));
     }, 19);
     ks("rayleigh(2)", [](double x) { return x <= 0 ? 0.0 : 1 - std::exp(-x * x / 8); }, 20);
+    // `smoothed pareto`, the reference's second custom name (oms_dist_support.ex.c:1190-1216).
+    // Inverting its two-branch transform gives an exponential of mean scale/shape truncated at
+    // `scale`, continued above it by a pareto tail; both pieces are written out here from the
+    // transform rather than taken from the sampler, and they agree at x = scale by construction.
+    ks("smoothed_pareto(3,2)", [](double x) {
+        if (x <= 0) return 0.0;
+        return x <= 2.0 ? 1 - std::exp(-3.0 * x / 2.0)
+                        : 1 - std::pow(2.0 / (std::exp(1.0) * x), 3.0);
+    }, 25);
+    ks("smoothed_pareto(1.5,1)", [](double x) {   // finite mean, infinite variance
+        if (x <= 0) return 0.0;
+        return x <= 1.0 ? 1 - std::exp(-1.5 * x)
+                        : 1 - std::pow(1.0 / (std::exp(1.0) * x), 1.5);
+    }, 26);
 
     ks("triangular(1,2,5)", [](double x) {
         if (x <= 1) return 0.0;
@@ -239,6 +254,11 @@ TEST_CASE("sample mean and variance agree with analytic moments") {
     moments("power_function(0.5,2)", 87);
     moments("rayleigh(1.5)", 88);
     moments("scripted(1,2,3,4,5,6,7,8,9,10)", 89);   // consumes no draw; mean 5.5, variance 8.25
+    // `smoothed_pareto`'s pareto tail makes its k-th moment finite only for shape > k, so the
+    // sample variance has a finite standard error only above shape 4 and these two are the
+    // shapes this test can carry at all. The KS cases above cover the heavy ones.
+    moments("smoothed_pareto(8,1)", 90);
+    moments("smoothed_pareto(5,2)", 97, 0.15);   // 4th moment finite but heavy, as pareto(6,2)
 }
 
 TEST_CASE("N9: the added distributions match their published constants") {
@@ -305,7 +325,12 @@ TEST_CASE("N9: the added samplers consume a fixed number of draws") {
     // generator state, so it would catch a rejection loop or a second draw added later.
     for (const char* spec : {"extreme(0,1)", "extreme(100,0.001)", "laplace(0,1)", "laplace(-5,1000)",
                              "logistic(0,1)", "logistic(7,0.01)", "power_function(0.25,1)",
-                             "power_function(40,1e6)", "rayleigh(1)", "rayleigh(1e-9)"}) {
+                             "power_function(40,1e6)", "rayleigh(1)", "rayleigh(1e-9)",
+                             // `smoothed_pareto` picks its branch from the draw, so this is the
+                             // one sampler here where a correct implementation could plausibly
+                             // have drawn a different number on each branch. Both cost one.
+                             "smoothed_pareto(0.5,1)", "smoothed_pareto(1,1)",
+                             "smoothed_pareto(3,2)", "smoothed_pareto(50,1e3)"}) {
         INFO(spec);
         const auto d = make(spec);
         Rng a(7, 9), b(7, 9);
@@ -339,6 +364,79 @@ TEST_CASE("N9: the added samplers consume a fixed number of draws") {
     }
 }
 
+TEST_CASE("N9: smoothed pareto is the reference's transform, and its moments are derived") {
+    // The transform of `oms_dist_smoothed_pareto_outcome` (oms_dist_support.ex.c:1190-1216),
+    // written out here as the reference writes it and applied to the very uniform the stream
+    // yields, so the sampler is checked against the reference's arithmetic and not against
+    // itself. ADAPTED-FROM provenance is marked on the sampler itself (CONTRACT.md).
+    struct Case { double shape, scale; bool expect_both_branches; };
+    for (const Case& c : {Case{3, 2, true}, Case{0.5, 1, true}, Case{1.5, 10, true},
+                          Case{40, 0.25, false}}) {
+        INFO("shape=" << c.shape << " scale=" << c.scale);
+        Rng a(606, 17), b(606, 17);
+        int branch_a = 0, branch_b = 0;
+        for (int i = 0; i < 500; ++i) {
+            const double u = b.uniform_open();
+            const double t = std::exp(-1.0 * c.shape);
+            double want;
+            if (u >= t) {
+                want = -1.0 * std::log(u) * c.scale / c.shape;
+                ++branch_a;
+            } else {
+                want = c.scale * std::exp(-1.0) * std::pow(u, -1.0 / c.shape);
+                ++branch_b;
+            }
+            REQUIRE(smoothed_pareto(a, c.shape, c.scale) == want);
+        }
+        REQUIRE(branch_a > 0);
+        if (c.expect_both_branches) REQUIRE(branch_b > 0);
+    }
+
+    // The two branches MEET: at u = t = exp(-shape) both give exactly `scale`
+    //   branch A: -log(t) * L / s      = s * L / s   = L
+    //   branch B: L * exp(-1) * t^(-1/s) = L * e^-1 * e^1 = L
+    // which is what makes the transform continuous and strictly decreasing on (0,1], and hence
+    // the CDF in the KS case above a single monotone function rather than two glued pieces.
+    for (double s : {0.5, 1.0, 2.0, 3.0, 7.5}) {
+        INFO("shape=" << s);
+        const double t = std::exp(-s);
+        const double L = 4.0;
+        CHECK(-std::log(t) * L / s == Approx(L).epsilon(1e-14));
+        CHECK(L * std::exp(-1.0) * std::pow(t, -1.0 / s) == Approx(L).epsilon(1e-14));
+    }
+
+    // The mean recorded in the N9 entry, (L/s)(1 - t - s*t) + L*t*s/(s-1), is the one implemented;
+    // it equals the integral of the survival function, (L/s)(1 - t) + L*t/(s-1), term for term.
+    // Two independent derivations of the same number, so neither is fitted to the sampler.
+    for (auto [s, L] : std::vector<std::pair<double, double>>{{1.5, 1}, {3, 2}, {5, 2}, {8, 1}, {25, 7}}) {
+        INFO("shape=" << s << " scale=" << L);
+        const double t = std::exp(-s);
+        const double entry_form = (L / s) * (1 - t - s * t) + L * t * s / (s - 1);
+        const double survival_form = (L / s) * (1 - t) + L * t / (s - 1);
+        CHECK(entry_form == Approx(survival_form).epsilon(1e-13));
+        CHECK(make("smoothed_pareto(" + std::to_string(s) + "," + std::to_string(L) + ")").mean() ==
+              Approx(survival_form).epsilon(1e-13));
+    }
+
+    // The tail integrals diverge at shape 1 and shape 2, so the moments are infinite at and below
+    // them -- derived, not observed.
+    for (const char* spec : {"smoothed_pareto(1,1)", "smoothed_pareto(0.5,3)"}) {
+        INFO(spec);
+        CHECK(std::isinf(make(spec).mean()));
+        CHECK(std::isinf(make(spec).variance()));
+    }
+    for (const char* spec : {"smoothed_pareto(2,1)", "smoothed_pareto(1.5,1)"}) {
+        INFO(spec);   // between the two thresholds: the mean converges and the variance does not
+        CHECK(std::isfinite(make(spec).mean()));
+        CHECK(std::isinf(make(spec).variance()));
+    }
+    CHECK(std::isfinite(make("smoothed_pareto(2.5,1)").variance()));
+
+    // OPNET spells it with a blank and our canonical name has an underscore; the parser folds the
+    // blank, so both name the same shape and `to_string` round-trips (see PdfSpec::parse).
+    CHECK(make("smoothed pareto (3, 2)").spec() == make("smoothed_pareto(3,2)").spec());
+}
+
 TEST_CASE("N9: oms_pareto is the pareto this module already had") {
     // The other half of N9's census: `oms_dist_load:588-598` registers two names by hand that are
     // not among the 23 predefined ones. `oms_dist_pareto_outcome` (oms_dist_support.ex.c:1172-1188)
@@ -348,8 +446,8 @@ TEST_CASE("N9: oms_pareto is the pareto this module already had") {
     // which is exactly `rng::pareto(shape, scale = location)` -- the loop only rejects an exact
     // zero, which `uniform_open` cannot produce in the first place. So `oms_pareto` needs no new
     // shape here; a model asking for it gets the right numbers from `pareto(shape, location)`.
-    // `smoothed pareto` (:1190-1216) is a genuinely different two-branch transform and is NOT
-    // implemented -- see the N9 entry.
+    // `smoothed pareto` (:1190-1216) is a genuinely different two-branch transform and is
+    // implemented separately -- see the case above.
     Rng a(4242, 31), b(4242, 31);
     for (int i = 0; i < 200; ++i) {
         const double u = b.uniform_open();
