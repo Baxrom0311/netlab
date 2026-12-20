@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 36
+    open findings: 29
 
 ## Settled by a reading, and NOT a finding
 
@@ -1737,7 +1737,7 @@ should not spend it again.
 ### W2 — the twelve traffic-volume statistics are impulses here and rectangles in the reference
 
 - **Module:** wireless
-- **Status:** open, reference side VERIFIED 2026-12-20, not fixed.
+- **Status:** closed 2026-12-20 by fix, VERIFIED.
 - **Reference:** read with `strings -n 1 wlan_mac.pr.m` on 2026-12-20. The entry's description is
   exactly right; its `x` numbers map as follows.
   - Transmit, x2764-2766 ~ lines 2951-2957 (data) and the same shape at 3137-3140, 3220-3223,
@@ -1752,15 +1752,25 @@ should not spend it again.
   Our `op_stat_write_t` already exists (`process/src/kp.cpp:947`) and `ProcessorModule::stat_write`
   pushes a sample at whatever time it is given, so out-of-order writes are supported; this is a
   model-side change only.
-- **Not reached in the 2026-12-20 wireless wave.** No fix, no test: recorded as verified so the
-  next reader does not re-read nine transmit sites and seven receive sites.
-- **Ours:** `sim/modules/wireless/src/mac.cpp:769-786`, `:788-805`
+- **Ours:** `sim/modules/wireless/src/mac.cpp` `note_sent` and `note_rcvd` (the entry's
+  `:769-786`, `:788-805` were stale by the time the fix was written; they were `:873-889` and
+  `:891-908` at c8e67d0a)
 - **What differs:** On transmit the reference writes the value now and the zero at `now +
   size/rate`; on receive it writes the value in the PAST at `now - size/rate` and the zero now.
   Ours writes both at the same instant.
 - **Observable:** The reference's sample pairs span the frame's air time, so a time-average
-  integrates `bits x air_time` where ours integrates zero. Timestamps differ by up to a whole
-  frame -- 956 us for a 1023-octet MSDU at 11 Mbit/s. Twelve local statistics.
+  integrates `bits x air_time` where ours integrated zero. Timestamps differ by up to a whole
+  frame -- MEASURED at c8e67d0a, a 1023-octet MSDU at 11 Mbit/s put its receive-side pair at
+  100 956 380 314 ps where the reference's first sample belongs at 100 000 016 678 ps, a gap of
+  956 363 636 ps (8408 bits at 11 Mbit/s behind a 192 us preamble). Twelve local statistics.
+  **Deviation shipped with the fix:** the reference's span is `total_pk_size / rate`, which
+  EXCLUDES the preamble -- it charges the preamble as pipeline-stage time and carries only the
+  57-bit `WLANC_DEFAULT_PLCP_OVERHEAD` in the packet (`include/wlan_support.h:58-60`) -- while
+  this module charges the whole air time as bits (`wireless.md` fact 10), so the span used is the
+  full air time. The two differ by the preamble. The receiving MAC is told the air time through a
+  zero-width `air_ps` field, standing in for the reference's zero-width `Tx Data Rate`, because
+  `packet::FieldDef` promotes a zero-width real to 64 bits. Pinned by
+  `W2: a traffic-volume sample pair spans the frame's air time`.
 
 ### W3 — Retransmission Attempts is written per MSDU, never on a drop, and misses the minus one
 
@@ -1897,29 +1907,54 @@ should not spend it again.
 ### W7 — the tie-break that lets a backoff expiring into a reception win is absent
 
 - **Module:** wireless
-- **Status:** open, VERIFIED (re-verified 2026-12-20), not fixed.
+- **Status:** closed 2026-12-20, VERIFIED. The code difference is real and the reference side is
+  confirmed in full; it has NO observable in this kernel, so nothing was shipped. A test pins the
+  behaviour both models have.
 - **Reference:** `wlan_mac.pr.m` extracted x6832-6856 ~ `strings -n 1` lines 7357-7383,
-  x707-713 ~ lines 715-720. Re-read 2026-12-20 and confirmed: the conditional cancel
+  x707-713 ~ lines 715-720. Re-read 2026-12-20 and confirmed, and re-confirmed line by line on the
+  same day by a second reader: the freeze block is the BACKOFF state's exit executive and is
+  entered on `RECEIVER_BUSY_HIGH` (line 7354); the remaining slots are computed at 7357; the
+  conditional cancel is at 7361,
   `if (op_ev_valid (backoff_elapsed_evh) == OPC_TRUE && (backoff_slots > 0.0 ||
-  !RECEIVER_BUSY_HIGH))`, and `if (backoff_slots == 0.0 && intrpt_type == OPC_INTRPT_STAT)
-  wlan_flags->forced_bk_end = OPC_TRUE;`, with the comment this entry quotes.
+  !RECEIVER_BUSY_HIGH))`; and `if (backoff_slots == 0.0 && intrpt_type == OPC_INTRPT_STAT)
+  wlan_flags->forced_bk_end = OPC_TRUE;` is at 7382-7383, with the comment this entry quotes.
+  Lines 715-716 and 719-720 are `BACKOFF_COMPLETED` and `CW_COMPLETED`, both of which read
+  `(wlan_flags->receiver_busy == OPC_FALSE || wlan_flags->forced_bk_end == OPC_TRUE)` -- the entry
+  named only the first.
 - **ADDED while verifying:** the entry stops at the flag being set. It is CONSUMED at lines
   7204-7215, and consuming it does one more thing the entry does not mention: it sets
   `wlan_flags->rcvd_bad_packet = OPC_TRUE`, "mark the currently being received packet as a bad
   packet". So the reference does not merely transmit through the reception -- it also destroys
   that reception on this station, which is the other half of what a fix has to reproduce. The
-  flag is cleared again at 6972 and initialised false at 1196 and 6600.
-- **Not reached in the 2026-12-20 wireless wave.** No fix and no test.
-- **Ours:** `sim/modules/wireless/src/mac.cpp:874-889`, `:1354-1367`
+  flag is cleared again at 6972 (the IDLE state) and initialised false at 1196 and 6600. The
+  consumption path at 4360-4459 is the same one `accept == OPC_FALSE` takes, and it arms the EIFS
+  only when `accept == OPC_FALSE || (rcvd_bad_packet && expected_frame_type == WlanC_None &&
+  op_stat_local_read (TRANSMITTER_BUSY_INSTAT) == 0)`; otherwise it resets the NAV to
+  `current_time`.
+- **Ours:** `sim/modules/wireless/src/mac.cpp` `freeze_backoff` and `c_backoff_completed`
 - **What differs:** The reference cancels the backoff interrupt only `if (op_ev_valid(...) &&
   (backoff_slots > 0.0 || !RECEIVER_BUSY_HIGH))`, and on a zero remainder sets `forced_bk_end`,
   which makes `BACKOFF_COMPLETED` true despite `receiver_busy`. Its comment gives the intent: the
   two events happen at the same instant and their execution order should not change the MAC's
   behaviour. Ours cancels unconditionally and has no such flag -- `grep forced_bk_end
   sim/modules/wireless/` returns nothing.
-- **Observable:** When a backoff expires in the same picosecond that a reception begins, the
-  reference transmits and we defer. In a saturated BSS that changes the collision count and
-  therefore every throughput figure in `wireless.md` section 6.1, which has 0.004 of headroom.
+- **Observable:** NONE. The reference's own comment says what the flag buys it -- the two events
+  "are happening at the exact same time and their execution order should not change the overall
+  behavior of the MAC" -- and this kernel's total event order
+  (time, priority, source_id, sequence_no) already resolves that tie the same way. A
+  backoff-elapsed self interrupt scheduled for T is delivered before a receiver-busy statistic
+  written at T, so the station transmits and `freeze_backoff` is never reached with no slots left.
+  MEASURED at c8e67d0a + W2, two saturated ad-hoc stations over 2 s with the propagation-delay
+  stage replaced by a zero-delay one (at 5 m a crossing takes 16 678 ps and a slot is
+  20 000 000 ps, so no whole number of slots can equal it and the coincidence is otherwise
+  unreachable): 1398 frames each, **35 instants at which BOTH stations began transmitting** --
+  neither deferred, which is exactly what `forced_bk_end` buys the reference -- and the smallest
+  remainder ever seen at a freeze was **20 000 000 ps, one whole slot**, across 702 and 661
+  freezes. Implementing `forced_bk_end` and `rcvd_bad_packet` faithfully left every one of those
+  numbers unchanged, so the code was reverted rather than shipped as dead branches (the precedent
+  is W6's retired clamp). Pinned by
+  `W7: a backoff expiring in the same picosecond as a reception transmits, and never has less than
+  one slot left when it freezes`.
 
 ### W8 — Queue Size (packets) counts a different thing
 
@@ -2018,19 +2053,28 @@ should not spend it again.
 ### W13 — the control-frame rate for 11a/11g, and the OFDM PLCP padding
 
 - **Module:** wireless
-- **Status:** open, reference side VERIFIED 2026-12-20, not fixed -- only reachable with an
-  11a/11g PHY.
+- **Status:** closed 2026-12-20 by fix, VERIFIED. The inferred array ORDER was shipped on, and the
+  derivation that makes it safe is stated below.
 - **Reference:** `wlan_mac.pr.m` and `include/wlan_support.h:505-506`, read with
   `strings -n 1` on 2026-12-20.
   - The control-frame rate, x1114-1115 / x1138-1139 ~ `wlan_mac.pr.m` lines 1146-1147 (11a) and
     1173-1174 (11g): `for (i = 0; data_tx_rate < WLANC_11<n>_MANDATORY_DRATE_ARRAY [i]; i++);
     control_data_rate = WLANC_11<n>_MANDATORY_DRATE_ARRAY [i];`, commented "Pick the highest
     mandatory data rate that is equal to or lower than the data rate specified for data
-    transmissions". The non-11g, non-11a branch at 1179 takes
-    `WLANC_11b_MIN_MANDATORY_DRATE`, so "lowest" is right for 11b ONLY. The arrays themselves
+    transmissions". The non-11g, non-11a branch at 1179-1180 takes
+    `WLANC_11b_MIN_MANDATORY_DRATE`, so "lowest" is right for 11b ONLY (the comment is on 1179
+    and the assignment on 1180; the entry said `:1179`). The arrays themselves
     are `extern` (`include/wlan_support.h:505-506`, sizes 3 and 7) and are not in the extracted
-    sources, so their ORDER is inferred from the loop: descending. That is the one part of this
-    entry that rests on inference rather than on a read line, and it is flagged here.
+    sources, so their ORDER is inferred from the loop: descending.
+    **The inference was judged safe enough to ship a fix on, 2026-12-20, and here is why.** The
+    loop has NO bound check. For it to terminate at all on the PHY's lowest legal data rate, the
+    LAST element must BE that rate; and for it to return what its own comment says it returns, the
+    array must descend. Ascending order would make it exit at `i = 0` for every legal rate and
+    always answer the LOWEST, contradicting the comment two lines above it. The element counts
+    settle the contents: 802.11a's mandatory rates are {6, 12, 24} Mbit/s, which is exactly 3, and
+    802.11g's are {1, 2, 5.5, 6, 11, 12, 24} Mbit/s, which is exactly 7 -- and those are published
+    IEEE facts, which `CONTRACT.md` makes free to use. So the order is derived, not guessed, and
+    the shipped arrays are {24, 12, 6} and {24, 12, 11, 6, 5.5, 2, 1}.
   - The OFDM PLCP, x2402-2457 ~ lines 2556-2618: `wlan_non_11b_plcp_overhead_compute` picks the
     OFDM branch when `data_rate > 5500000.0 && data_rate != 11000000.0`, and
     `wlan_plcp_overhead_ofdm_compute` computes `N_dbps = (int) (data_rate * 4.0 / 1.0E06)`,
@@ -2038,16 +2082,27 @@ should not spend it again.
     `padding = data_size - (mpdu_length + WLANC_SERVICE_AND_TAIL_SIZE)`, and returns
     `plcp_overhead_<control|data> + (WLANC_SERVICE_AND_TAIL_SIZE + padding) / data_rate`.
     `WLANC_SERVICE_AND_TAIL_SIZE` is 22 bits (`include/wlan_support.h:56`). Confirmed.
-- **Not reached in the 2026-12-20 wireless wave.** No fix and no test.
-- **Ours:** `sim/modules/wireless/src/mac.cpp:180`; `src/constants.cpp:59-82`, `:91-100`
+- **Ours:** `sim/modules/wireless/src/mac.cpp` `read_attributes`; `src/constants.cpp`
+  `control_frame_rate`, `plcp_overhead`, `frame_tx_time`
 - **What differs:** The reference picks the HIGHEST mandatory rate at or below the configured data
   rate; ours always uses the lowest. And for a non-11b PHY it computes the PLCP per frame -- the
   OFDM branch adds `(SERVICE_AND_TAIL + padding)/rate` on top of a 20 us preamble with `N_dbps =
   rate*4/1e6`; ours uses a fixed overhead and never adds SERVICE+TAIL, leaving
   `kServiceAndTailBits` unused.
-- **Observable:** An 11a ACK at a 54 Mbit/s data rate: 24 Mbit/s and about 25.6 us there, 6 Mbit/s
-  and 38.67 us here. Every interframe space derived from the control-frame time moves with it,
-  EIFS included.
+- **Observable:** An 11a ACK at a 54 Mbit/s data rate: 24 Mbit/s and **28.0 us** there,
+  6 Mbit/s and 38.666667 us here. MEASURED, both ways, at c8e67d0a + W2.
+  **Two corrections to this entry, made when the fix was written.** The old figure "about 25.6 us"
+  dropped the padding: at 24 Mbit/s `N_dbps` is 96, the 112-bit ACK plus 22 SERVICE and Tail bits
+  is 134, two symbols are 192, so the padding is 58 and the whole frame is
+  20 us + (22 + 58 + 112)/24 Mbit/s = 20 + 8 = 28 us exactly. And **"EIFS included" is wrong**: the
+  reference derives the EIFS from `WLANC_11a_MIN_MANDATORY_DRATE` / `WLANC_11b_MIN_MANDATORY_DRATE`
+  outright (lines 1241-1244, "use the lowest mandatory data rate of the PHY as stated in the
+  standard"), never from `control_data_rate`, so the EIFS does NOT move with this. It does move
+  with the PLCP half: an 11a EIFS is DIFS + SIFS + 44 us, the ACK at 6 Mbit/s being
+  20 us + (22 + 10 + 112)/6 Mbit/s. Pinned by
+  `W13: the control rate is the highest mandatory rate at or below the data rate, and the OFDM
+  PLCP carries SERVICE, Tail and Pad`, and three assertions of `test_phy.cpp` that required a flat
+  20 us 802.11g preamble at every rate were REWRITTEN -- they asserted this defect.
 
 ### W14 — rcv_idle_time starts at zero here and at minus two DIFS there
 
@@ -2098,27 +2153,34 @@ should not spend it again.
 ### W16 — the WLAN MAC prunes its own receiver group by frequency overlap
 
 - **Module:** wireless
-- **Status:** open, reference side VERIFIED 2026-12-20, not fixed -- our side PLAUSIBLE.
+- **Status:** closed 2026-12-20 by fix, VERIFIED.
 - **Reference:** `/home/user/opnet_std/std/wireless_lan/wlan_support.ex.c:634-805`, read
   2026-12-20. Confirmed in full: `wlan_rxgroup_reduce` quits without touching the group when
   `oms_pr_process_discover (..., "protocol", OMSC_PR_STRING, "rx_group_config", ...)` finds any
   such utility object (`:671-693`, the count cached in a `static int` so the search happens once
   per image); otherwise it keeps a receiver channel when
   `tx_min_freq + tx_bandwidth > rx_min_freq && rx_min_freq + rx_bandwidth > tx_min_freq`
-  (`:728`, the entry's `:726` is within two lines), bandwidths read in KHz and divided by 1000;
+  (`:728` -- the entry said `:726`, corrected here), bandwidths read in KHz and divided by 1000 so
+  that they are in the min frequency's units;
   and a non-overlapping receiver is kept anyway when either node has roaming enabled and both
   are on the same channel set, 11a against non-11a decided by
   `rx_min_freq <= WLANC_11b_LAST_CHNL_MAX_FREQ`.
-- **Not reached in the 2026-12-20 wireless wave.** No fix and no test.
-- **Ours:** `sim/modules/wireless/src/pipeline.cpp` RxGroup stage / `PipelineDefaults`
+- **Ours:** `sim/modules/wireless/src/pipeline.cpp` `stages::rxgroup` / `RxGroupCriteria`
 - **What differs:** After channel assignment the reference calls `wlan_rxgroup_reduce` and shrinks
   its transmitter's receiver group to the receivers whose band overlaps, with a roaming exemption,
   skipping it entirely when an `rx_group_config` utility object exists. `wireless.md` fact 3
   records only the `rx_group_config` criteria, which the reference uses INSTEAD of this pruning.
 - **Observable:** Two BSSs on non-overlapping 11b channels: the reference's fan-out is one BSS
-  wide, ours the whole network. No per-frame difference (ChanMatch suppresses either way) but the
-  event count per transmission and the `receptions begun` figure are inflated by the other BSS's
-  station count.
+  wide, ours the whole network. MEASURED at c8e67d0a + W2 + W13, two stations on channel 1 and two
+  on channel 11 -- each transmitter's receiver group was **4 of 4 receiver channels before the fix
+  and 2 of 4 after** (its own node's receiver is a member either way, `include_same_node`
+  defaulting to true). **One correction to this entry:** the `receptions begun` figure is NOT
+  inflated. `chanmatch` returns `MatchStatus::Ignore` for a non-overlapping band and
+  `RadioMedium::start_transmission` skips such a candidate before it posts anything
+  (`medium.cpp:457`), so no reception ever begins at the other BSS. What the pruning saves is the
+  transmitter-side stage run per candidate, which is why the reference's own comment gives
+  "simulation efficiency purposes" as the reason. Pinned by
+  `W16: a transmitter's receiver group holds only the receivers whose band overlaps its own`.
 
 ### W17 — 802.11g never raises its slot time or CWmin for non-ERP peers
 
@@ -2185,9 +2247,9 @@ should not spend it again.
 ### T2 — the reference arms a fresh RTT measurement after every retransmission out of the unacknowledged buffer
 
 - **Module:** tcp
-- **Status:** open, unverified
-- **Reference:** `tcp_conn_v3.pr.c:4767-4780` (outside the `!SACK_RECOVERY` block closing at `:4765`), reached from `:2957`, `:7958`, `:4385`, `:4403`
-- **Ours:** `sim/modules/tcp/src/conn.cpp:1982`, `:2070`, `:2192-2229`, `:1462`
+- **Status:** closed 2026-12-20 by fix, VERIFIED.
+- **Reference:** `tcp_conn_v3.pr.c:4767-4780` (outside the `!SACK_RECOVERY` block closing at `:4765`), reached from `:2928`, `:7958`, `:4387`, `:4403`. Read line by line 2026-12-20; **two of the four caller citations were wrong** and are corrected here -- `tcp_fast_retrans` calls it at `:2928`, not `:2957`, and the SACK-recovery loop at `:4387`, not `:4385` (`grep -n tcp_una_buf_process` gives 2928, 4387, 4403, 7958 and nothing else). `rtt_seq = snd_nxt` is the byte PAST the resent segment because `tcp_seg_send_ext` writes `*next_seq = seq + seg_len` at `:3722-3724`; Karn does not suppress the sample, because `ignore_rto_update = tcp_seq_le (rtt_seq, max_retrans_seq)` (`:1496`) and this `rtt_seq` is `max_retrans_seq + 1`. The asymmetry with new data is real and was confirmed: `tcp_snd_buf_process` arms at `:4890-4894`, ABOVE its send at `:4909`, so new data is timed on its FIRST byte.
+- **Ours:** `sim/modules/tcp/src/conn.cpp` `send_data`, `fast_retransmit`, `newreno_partial_ack`, `sack_retransmit_loop`
 - **What differs:** After every resend the reference sets `last_snd_time`, reschedules the RTO and
   arms an RTT measurement at `rtt_seq = snd_nxt` -- the byte PAST the resent segment. Ours arms
   none on a fast retransmit, a New Reno partial-ACK retransmit or a SACK hole retransmit, and for
@@ -2195,36 +2257,62 @@ should not spend it again.
   those paths.
 - **Observable:** After a fast retransmit the reference takes an RTT sample from the
   retransmission itself (Karn does not suppress it, because `rtt_seq` is strictly greater than
-  `max_retrans_seq`), so SRTT and RTO move during recovery; ours takes none until the next new-
-  data segment. For go-back-N our completion test fires one ACK early, giving a smaller sample.
+  `max_retrans_seq`), so SRTT and RTO move during recovery; ours took none until the next new-
+  data segment. For go-back-N our completion test fired one ACK early, giving a smaller sample.
+  MEASURED at c8e67d0a: one window of eight segments with nothing behind it and the first dropped
+  takes **no RTT measurement at all** across the whole transfer; with the fix it takes one, at
+  0.500 s, measuring 0.1 s, so srtt = 1.5 + (0.1 - 1.5)/8 = 1.325. **Not shipped with it:** the
+  entry's "reschedules the RTO" half. Our `arm_retrans_timer` resets a retransmission timer that is
+  already pending, where `tcp_retrans_timeout_check_and_schedule` returns early if either timer is
+  pending; that is a difference of its own and is not filed. Pinned by
+  `T2: a fast retransmission arms a fresh RTT measurement on the byte past it`.
 
 ### T3 — on a New Reno partial ACK the reference kills the RTT measurement before measuring; ours measures first
 
 - **Module:** tcp
-- **Status:** open, unverified
-- **Reference:** `tcp_conn_v3.pr.c:1376-1382`, `:7939`, `:1386-1390`, `:1477`
-- **Ours:** `sim/modules/tcp/src/conn.cpp:926-931`
+- **Status:** closed 2026-12-20 by fix, VERIFIED.
+- **Reference:** `tcp_conn_v3.pr.c:1375-1382`, `:7939`, `:1385-1390`, `:1476`. Read 2026-12-20:
+  `tcp_new_reno_retransmit ()` is called at `:1381`, `rtt_active = 0;` is at `:7939` exactly,
+  `tcp_rtt_measurements_update (rtt_base_time);` is at `:1390`, and the measurement's own guard
+  `if (rtt_active && tcp_seq_lt (rtt_seq, seg_ack))` is at **`:1476`**, not `:1477`. `tcp_cwnd_update
+  (acked_bytes)` is at `:1418`, i.e. AFTER the retransmit too, which this entry did not say and
+  ours also had the wrong way round.
+- **Ours:** `sim/modules/tcp/src/conn.cpp`, the advancing-ACK branch of `ack_process`
 - **What differs:** Reference order on an ACK that advances SND.UNA: acked bytes, then New Reno
   retransmit (which clears `rtt_active`), then the RTT update, which is then a no-op. Ours updates
   the RTT before the retransmit.
 - **Observable:** One extra `Segment Round Trip Time` sample per lost segment in a New Reno
   window, and an SRTT/RTO that moves during recovery where the reference's is frozen. Same class
-  as recorded issue 15 but a different site and not FIN-only.
+  as recorded issue 15 but a different site and not FIN-only. MEASURED at c8e67d0a + T2: two
+  losses in one eight-segment New Reno window give **two samples, at 0.500 s and 0.600 s**, taking
+  srtt to 1.171875 and the RTO to 3.446875; the reference's order gives **one, at 0.600 s**, srtt
+  1.325 and RTO 2.725. Pinned by `T3: a New Reno partial ACK takes no RTT sample of its own`.
 
 ### T4 — the "a fast retransmit already happened this event" suppression is set in opposite cases
 
 - **Module:** tcp
-- **Status:** open, unverified
-- **Reference:** `tcp_conn_v3.pr.c:1003`, `:1936`, `:1946`, `:1952`, `:7917-7978`, `:4367`
+- **Status:** closed 2026-12-20 by fix, VERIFIED.
+- **Reference:** `tcp_conn_v3.pr.c:1003`, `:1936`, `:1946`, `:1952`, `:7916-7979`, `:4367`. Every
+  citation checked line by line 2026-12-20 and every one of them exact (`grep -n
+  fast_retransmit_occurring` gives 1003, 1936, 1946, 1952, 4367, 4999, 5175); only the function
+  range was a line out at each end. `:4999` and `:5175` are two further readers of the flag that
+  this entry does not mention.
 - **Ours:** `sim/modules/tcp/src/conn.cpp:894-896`, `:2071`, `:1608`
 - **What differs:** The reference sets the flag BEFORE the "New Reno is already in recovery, only
   inflate" test, so that event sends nothing more; ours sets no flag there and runs the whole send
   loop. Conversely `tcp_new_reno_retransmit` leaves the flag false so more may be sent after a
   partial ACK; ours sets it and sends nothing.
 - **Observable:** Two mirror-image differences in how many segments leave on one event during
-  recovery: ours sends where the reference sends none, and sends none where the reference sends
+  recovery: ours sent where the reference sends none, and sent none where the reference sends
   more. A different sent-sequence series and a different recovery duration in any multi-loss
-  window.
+  window. MEASURED at c8e67d0a + T2 + T3, two losses in the first window of a twenty-segment New
+  Reno transfer: the twelfth segment left at **0.500 s before the fix and 0.600 s after**, and the
+  last of the twenty at **0.700 s before and 0.800 s after** -- the recovery is a whole round trip
+  longer, which is what suppressing the inflate-only events costs. The SECOND half, the flag the
+  reference does not set in `tcp_new_reno_retransmit`, has **no observable of its own** here: with
+  the first half applied and the second reverted the test still passes. It is shipped as parity,
+  not on evidence. Pinned by
+  `T4: an event that only inflates the window sends nothing, and a partial ACK sends`.
 
 ### T5 — Nagle Per-Send is a live test here and a pre-loop snapshot in the reference
 

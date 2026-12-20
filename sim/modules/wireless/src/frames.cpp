@@ -71,6 +71,7 @@ FormatDef wlan_mac_format() {
         FieldDef::uint_(std::string(fd::kMsduBits), 0),
         FieldDef::real(std::string(fd::kArrivalTime)),
         FieldDef::uint_(std::string(fd::kAirBits), 0),
+        FieldDef::uint_(std::string(fd::kAirPs), 0),
         FieldDef::packet(std::string(fd::kFrameBody)),
     };
     return d;
@@ -88,6 +89,7 @@ FormatDef wlan_control_format() {
         FieldDef::int_(std::string(cfd::kTxAddr), 48),
         FieldDef::uint_(std::string(cfd::kFcs), 32),
         FieldDef::uint_(std::string(cfd::kAirBits), 0),
+        FieldDef::uint_(std::string(cfd::kAirPs), 0),
         FieldDef::int_(std::string(cfd::kAccept), 0),
     };
     return d;
@@ -158,10 +160,12 @@ void charge_air_time(packet::Packet& pk, const PhyParams& phy, std::uint64_t mac
     // The abstract size replaces the whole record size, the nested `Frame Body` included, so the
     // charged total goes in unmodified.
     pk.set_abstract_size(total);
-    const std::string_view air = pk.format() && pk.format()->name() == fmt_name::kWlanControl
-                                     ? cfd::kAirBits
-                                     : fd::kAirBits;
+    const bool control_fmt = pk.format() && pk.format()->name() == fmt_name::kWlanControl;
+    const std::string_view air = control_fmt ? cfd::kAirBits : fd::kAirBits;
     (void)pk.set_uint(air, total);
+    // Finding W2: the receiving MAC needs the frame's air time to date the start of a reception,
+    // and the only thing it can read it off is the frame itself.
+    (void)pk.set_uint(control_fmt ? cfd::kAirPs : fd::kAirPs, static_cast<std::uint64_t>(t.ps()));
 }
 
 }  // namespace netlab::wireless
