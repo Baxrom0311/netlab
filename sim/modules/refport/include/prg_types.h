@@ -114,6 +114,15 @@ typedef void            (*PrgT_Hash_Cell_Dealloc_Proc) (void* elem_ptr);
  * (utilities/oms/nato.ex.c:75, tpal/tpal_api.ex.c:427) and on the right of a plain assignment
  * (ip/ip_cmn_rte_table.ex.c:463). A braced initialiser cannot do the second and a compound
  * literal cannot do the first, so no aggregate spelling satisfies both.
+ *
+ * The reference's own prg_mt.h:55 spells it `volatile int`, and this is a DELIBERATE deviation
+ * rather than an oversight. It is volatile there because the reference's acquire spins on a plain
+ * load (Vos_Spinlock_Acquire, vos.h:536); ours is a real atomic read-modify-write over
+ * std::atomic_ref (src/prg_c_shim.cpp), and std::atomic_ref<volatile int> has no
+ * compare_exchange_weak -- measured 2026-12-20, rejected by GCC 15 and Clang 21 alike. volatile
+ * would therefore cost the atomicity and buy nothing an acquire/release pair does not already
+ * guarantee. The two spellings have the same layout and the same static initialiser, so no
+ * reference source can tell them apart.
  * ---------------------------------------------------------------------------------------- */
 typedef int             PrgT_Mt_Spinlock;
 #define PRGC_MT_SPINLOCK_INIT   0

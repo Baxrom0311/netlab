@@ -11,15 +11,17 @@
 // support procedures from six of the reference's own libraries, and a packet it builds from an
 // ICI -- running in the product and producing the same datagram as our own IpEncap.
 //
-// WHAT IT DOES NOT COVER, measured and stated rather than left to be discovered: the model's
-// DECAP state cannot run in this product. Its first two statements are
+// DECAP runs too, as of 2026-12-20. It had been refused: its first two statements are
 //     op_pk_nfd_access (ip_pkptr, "fields", &ip_dgram_fd_ptr)
 //     op_ici_attr_get (ll_iciptr, "rte_info_fields", &intf_ici_fdstruct_ptr)
 // and both name a STRUCTURE field -- the reference carries a pointer to a heap IpT_Dgram_Fields
-// and a heap IpT_Rte_Ind_Ici_Fields in them, with copy and destroy procedures. This product has
-// no pointer-valued packet field or ICI attribute and sim/CONTRACT.md forbids a result that
-// depends on a pointer value, so both calls reach the shim's abort-by-name. The last case here
-// pins that: it is a refusal with a name on it, not a gap that a green build hides.
+// and a heap IpT_Rte_Ind_Ici_Fields in them. This product still has no pointer-valued packet field
+// or ICI attribute and still refuses one, because sim/CONTRACT.md forbids a result that depends on
+// a pointer value. What changed is the answer to a question that had not been asked: every one of
+// DECAP's sixteen dereferences through those two pointers is a READ, so the struct does not have
+// to be STORED -- it is MATERIALISED on access from the named fields this product does carry
+// (src/struct_fields.hpp), which is the inverse of the ip_dgram_fields_set that was already there.
+// The last two cases drive a datagram through it.
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -32,7 +34,15 @@
 #include "netlab/ip/processes.hpp"
 #include "netlab/process/models.hpp"
 #include "netlab/process/module.hpp"
+#include "netlab/ip/encap_support.hpp"
+#include "netlab/ip/types.hpp"
 #include "netlab/refport/ref_process.hpp"
+#include "../src/struct_fields.hpp"
+
+extern "C" {
+#include "ip_addr_v4.h"
+#include "ip_dgram_sup.h"
+}
 
 using namespace netlab;
 using namespace netlab::process;
@@ -437,6 +447,249 @@ TEST_CASE("the reference's ip_encap_v4 gives the same answer on every partitioni
             CHECK(c.d.protocol == base.d.protocol);
             CHECK(c.d.original_size == base.d.original_size);
             CHECK(c.rte_out_intf == base.rte_out_intf);
+        }
+    }
+}
+
+// ---- DECAP ----------------------------------------------------------------------------------
+// The state the header above said could not run. It runs now: both of its structure crossings are
+// materialised rather than stored (sim/modules/refport/src/struct_fields.hpp), so DECAP's own C
+// reads the reference's IpT_Dgram_Fields and IpT_Rte_Ind_Ici_Fields through the shim and this
+// product keeps carrying named fields and a 64-bit handle underneath.
+//
+// The transport here registers as "icmp", not "udp": ip_higher_layer_proto_id_find reports
+// inet_address_supported FALSE for it, so DECAP builds the ip_encap_ind_v4 ICI this product
+// declares. The inet_encap_ind branch (:792-830) stays uncovered because this product declares no
+// `inet_encap_ind` format; that is the next gap, named here rather than left to be found.
+namespace {
+
+constexpr std::uint32_t kDecapPdu = 2048;
+constexpr std::uint32_t kDecapSrc = 0x0A000005u;
+constexpr std::uint32_t kDecapDst = 0x0A00000Au;
+constexpr std::uint32_t kDecapIntf = 0x0A0000FEu;
+constexpr int kDecapMajorPort = 3;
+constexpr int kDecapMinorPort = 7;
+constexpr int kDecapTos = 5;
+constexpr int kDecapTtl = 22;
+constexpr int kDecapMtu = 1472;
+
+struct Delivered {
+    bool arrived = false;
+    unsigned count = 0;
+    std::uint64_t bits = 0;
+    bool has_ici = false;
+    std::int64_t src_addr = -1, dest_addr = -1, intf_recvd = -1;
+    std::int64_t major_port = -1, minor_port = -1, tos = -1;
+    std::uint64_t clashes = 0;
+};
+Delivered g_delivered;
+
+// Registers as "icmp" so that DECAP's interface-table lookup finds an output stream for the
+// datagram's protocol number, and catches what comes up.
+class DecapTransport final : public Process {
+public:
+    static const FsmDef& table() {
+        static const FsmDef def = [] {
+            FsmDef d;
+            d.model = "decap_transport";
+            d.initial = "init";
+            d.states = {{"init", true, "init", "", ""}, {"run", false, "", "run", ""}};
+            d.transitions = {{"init", "run", "default", "", "tr_0"}, {"run", "run", "", "", "tr_1"}};
+            d.intrpts.begsim = true;
+            return d;
+        }();
+        return def;
+    }
+    const FsmDef& fsm() const override { return table(); }
+    void bind(Binder& b) override {
+        b.exec("init", &DecapTransport::init_enter);
+        b.exec("run", &DecapTransport::run_exit);
+    }
+
+private:
+    void init_enter() {
+        const ObjId module = kp::op_id_self().value_or(kInvalidObjId);
+        const ObjId node = kp::op_id_parent(module).value_or(kInvalidObjId);
+        auto h = oms::oms_pr_process_register(node, module, self(), "icmp");
+        if (h) {
+            (void)oms::oms_pr_attr_set(*h, "protocol", AttrValue{std::string("icmp")});
+            (void)oms::oms_pr_attr_set(*h, "node objid", AttrValue{node});
+            (void)oms::oms_pr_attr_set(*h, "module objid", AttrValue{module});
+        }
+    }
+    void run_exit() {
+        const int strm = kp::op_intrpt_strm().value_or(-1);
+        if (strm < 0) return;
+        auto got = kp::op_pk_get(strm);
+        if (!got) return;
+        g_delivered.arrived = true;
+        ++g_delivered.count;
+        g_delivered.bits = got->size_bits();
+        if (const packet::Ici* ici = kp::op_intrpt_ici().value_or(nullptr)) {
+            g_delivered.has_ici = true;
+            const auto rd = [ici](const char* a) { return ici->get_int(a).value_or(-1); };
+            g_delivered.src_addr = rd("src_addr");
+            g_delivered.dest_addr = rd("dest_addr");
+            g_delivered.intf_recvd = rd("interface_received");
+            g_delivered.major_port = rd("major_port_received");
+            g_delivered.minor_port = rd("minor_port_received");
+            g_delivered.tos = rd("Type of Service");
+        }
+        (void)kp::op_pk_destroy(*got);
+    }
+};
+
+// Builds one IPv4 datagram with the reference's own structure and sends it UP into encap, with the
+// ip_rte_ind_v4 ICI the reference's IP layer attaches to a received datagram.
+class DecapNetworkLayer final : public Process {
+public:
+    static const FsmDef& table() {
+        static const FsmDef def = [] {
+            FsmDef d;
+            d.model = "decap_netlayer";
+            d.initial = "init";
+            d.states = {{"init", true, "init", "", ""}, {"run", false, "", "run", ""}};
+            d.transitions = {{"init", "run", "default", "", "tr_0"}, {"run", "run", "", "", "tr_1"}};
+            d.intrpts.begsim = true;
+            return d;
+        }();
+        return def;
+    }
+    const FsmDef& fsm() const override { return table(); }
+    void bind(Binder& b) override {
+        b.exec("init", &DecapNetworkLayer::init_enter);
+        b.exec("run", &DecapNetworkLayer::run_exit);
+    }
+
+private:
+    void init_enter() {
+        const ObjId module = kp::op_id_self().value_or(kInvalidObjId);
+        const ObjId node = kp::op_id_parent(module).value_or(kInvalidObjId);
+        auto h = oms::oms_pr_process_register(node, module, self(), "ip");
+        if (h) {
+            (void)oms::oms_pr_attr_set(*h, "protocol", AttrValue{std::string("ip")});
+            (void)oms::oms_pr_attr_set(*h, "node objid", AttrValue{node});
+            (void)oms::oms_pr_attr_set(*h, "module objid", AttrValue{module});
+        }
+        // After STRM_DEMUX has run, so that encap's interface table knows "icmp".
+        (void)kp::op_intrpt_schedule_self(SimTime::from_seconds(0.1), 0);
+    }
+    void run_exit() {
+        if (kp::op_intrpt_type().value_or(IntrptType::Self) != IntrptType::Self) return;
+        if (sent_) return;
+        sent_ = true;
+        auto pk = kp::op_pk_create_fmt(ip::encap_support::kDgramFormat);
+        if (!pk) return;
+        auto payload = kp::op_pk_create(kDecapPdu);
+        if (!payload) return;
+        ip::Dgram d;
+        d.orig_len = kDecapPdu / 8;
+        d.frag_len = kDecapPdu / 8;
+        d.ident = 11;
+        d.ttl = kDecapTtl;
+        d.src = netaddr::Ipv4Address{kDecapSrc};
+        d.dest = netaddr::Ipv4Address{kDecapDst};
+        d.protocol = ip::proto::icmp;
+        d.tos = kDecapTos;
+        d.original_size = kDecapPdu;
+        REQUIRE(ip::dgram_set(*pk, d));
+        REQUIRE(kp::op_pk_nfd_set_pkt(*pk, "data", std::move(*payload)).has_value());
+
+        auto ind = kp::op_ici_create(ip::fmt_name::rte_ind_v4);
+        REQUIRE(ind.has_value());
+        ::IpT_Rte_Ind_Ici_Fields* f = ::ip_rte_ind_ici_fdstruct_create();
+        REQUIRE(f != nullptr);
+        f->interface_received = ::inet_address_from_ipv4_address_create(kDecapIntf);
+        f->major_port_received = kDecapMajorPort;
+        f->minor_port_received = kDecapMinorPort;
+        f->intf_recvd_index = 0;
+        f->mtu = kDecapMtu;
+        f->iface_load = 0.25;
+        f->iface_speed = 1e7;
+        f->iface_reliability = 0.99;
+        // What the shim's op_ici_attr_set does for a structure attribute; the test cannot reach the
+        // shim's ::Ici* handle, so it calls the same entry point the shim calls.
+        REQUIRE(refport::store_ici_struct(*ind, "rte_info_fields", f));
+        ::ip_rte_ind_ici_fdstruct_destroy(f);
+        // DECAP reads it with op_pk_ici_get (ip_encap_v4.pr.c:755), so it travels WITH the
+        // datagram, not as the stream interrupt's ICI.
+        REQUIRE(kp::op_pk_ici_set(*pk, std::move(*ind)).has_value());
+        (void)kp::op_pk_send(std::move(*pk), 0);
+    }
+
+    bool sent_ = false;
+};
+
+Delivered run_decap(unsigned threads = 1, std::size_t partitions = 1) {
+    g_delivered = Delivered{};
+    Network net({.seed = 1,
+                 .partitions = static_cast<std::uint32_t>(partitions),
+                 .threads = threads});
+    ip::register_formats(net.formats());
+    (void)net.models().add("decap_transport",
+                           [] { return std::unique_ptr<Process>(std::make_unique<DecapTransport>()); });
+    (void)net.models().add("decap_netlayer",
+                           [] { return std::unique_ptr<Process>(std::make_unique<DecapNetworkLayer>()); });
+    REQUIRE(refport::register_ref_models(net.models()).has_value());
+    const ObjId node = *net.add_node("n");
+    ModuleAttrs a;
+    a.process_model = "decap_transport";
+    const ObjId tr = *net.add_module(node, "transport", ModuleKind::Processor, a);
+    a.process_model = std::string(ip::kModelEncap);
+    const ObjId en = *net.add_module(node, "encap", ModuleKind::Processor, a);
+    a.process_model = "decap_netlayer";
+    const ObjId nl = *net.add_module(node, "netlayer", ModuleKind::Processor, a);
+    (void)net.add_stream(tr, en, StreamAttrs{.src_index = 0, .dest_index = 0});
+    (void)net.add_stream(en, tr, StreamAttrs{.src_index = 0, .dest_index = 0});
+    (void)net.add_stream(nl, en, StreamAttrs{.src_index = 0, .dest_index = 1});
+    (void)net.add_stream(en, nl, StreamAttrs{.src_index = 1, .dest_index = 0});
+    (void)net.run_until(SimTime::from_seconds(1.0));
+    if (ProcessorModule* m = net.module(en); m != nullptr) {
+        if (const Process* p = m->process(m->root()); p != nullptr)
+            g_delivered.clashes = p->engine().ambiguous_transitions();
+    }
+    return g_delivered;
+}
+
+}  // namespace
+
+TEST_CASE("the reference's ip_encap_v4 decapsulates a datagram from the network layer",
+          "[refport][pr][ip]") {
+    const Delivered got = run_decap();
+    REQUIRE(got.arrived);
+    CHECK(got.count == 1);
+    // DECAP forwards the `data` field -- the transport PDU -- and nothing of the IP header.
+    CHECK(got.bits == kDecapPdu);
+    // ip_encap_ind_v4, filled from the datagram's own fields and from the ip_rte_ind_v4 ICI's
+    // structure attribute. src_addr and dest_addr come from the materialised IpT_Dgram_Fields,
+    // interface_received and the two ports from the materialised IpT_Rte_Ind_Ici_Fields.
+    REQUIRE(got.has_ici);
+    CHECK(got.src_addr == static_cast<std::int64_t>(kDecapSrc));
+    CHECK(got.dest_addr == static_cast<std::int64_t>(kDecapDst));
+    CHECK(got.intf_recvd == static_cast<std::int64_t>(kDecapIntf));
+    CHECK(got.major_port == kDecapMajorPort);
+    CHECK(got.minor_port == kDecapMinorPort);
+    CHECK(got.tos == kDecapTos);
+    CHECK(got.clashes == 0);
+}
+
+TEST_CASE("ip_encap_v4's DECAP gives the same answer on every partitioning",
+          "[refport][pr][ip][determinism]") {
+    const Delivered base = run_decap();
+    REQUIRE(base.arrived);
+    for (std::size_t parts : {std::size_t{1}, std::size_t{2}}) {
+        for (unsigned threads : {1u, 2u, 4u, 8u}) {
+            INFO("partitions " << parts << " threads " << threads);
+            const Delivered c = run_decap(threads, parts);
+            REQUIRE(c.arrived);
+            CHECK(c.count == base.count);
+            CHECK(c.bits == base.bits);
+            CHECK(c.src_addr == base.src_addr);
+            CHECK(c.dest_addr == base.dest_addr);
+            CHECK(c.intf_recvd == base.intf_recvd);
+            CHECK(c.major_port == base.major_port);
+            CHECK(c.minor_port == base.minor_port);
+            CHECK(c.tos == base.tos);
         }
     }
 }

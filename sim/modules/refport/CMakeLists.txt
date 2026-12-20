@@ -25,6 +25,7 @@ add_library(netlab_refport
   src/refport_fsm.cpp
   src/refport_models.cpp
   src/ref_ip_support.cpp
+  src/struct_fields.cpp
   ref/src/oms_stat_support.ex.c
   ref/src/oms_gw.ex.c
   ref/src/isakmp_support.ex.c
@@ -37,7 +38,21 @@ target_include_directories(netlab_refport PUBLIC include ref/include)
 # vos.h:31 is `#error ** Missing host type definition **` unless one host macro is set; of the
 # ones it accepts this is the one that matches this machine. Without it 255 of the 555 reference
 # sources stop at the preprocessor.
-target_compile_definitions(netlab_refport PUBLIC HOST_PC_INTEL_LINUX)
+# OPD_PARALLEL is the configuration this simulator IS: a partitioned parallel DES, not the
+# reference's sequential kernel. Measured both ways over the whole 555-source corpus on
+# 2026-12-20, per file and not just in total:
+#   --mode syntax  421 -> 424 clear   (gains tpal/tpal_api.ex.c, utilities/oms/oms_topo_table.ex.c
+#                                      and utilities/oms/oms_routing_convergence.ex.c; loses none)
+#   --mode warn    130 -> 132 clear   (gains the first two of those; loses none)
+# and none of the seven ref/src files already compiled into this target changes.
+#
+# It does not reach the reference's prg_mt.h:77-80, where the define turns the spinlock macros from
+# no-ops into Vos_Spinlock_Acquire: that header is not in ref/include/ and is on no include path
+# (measured -- `#include "prg_mt.h"` does not resolve), and include/prg.h declares
+# prg_mt_spinlock_acquire/release as PROCEDURES. src/prg_c_shim.cpp implements them over
+# std::atomic_ref, so they are real mutual exclusion with or without this define and there is no
+# configuration in which they silently do nothing.
+target_compile_definitions(netlab_refport PUBLIC HOST_PC_INTEL_LINUX OPD_PARALLEL)
 target_link_libraries(netlab_refport PUBLIC netlab_process netlab_packet netlab_rng netlab_core)
 # netlab_ip: ref/src/ip_encap_v4.pr.c is an IP model, and src/ref_ip_support.cpp satisfies the
 # reference's own ip support library over this module's formats and protocol table rather than
@@ -185,6 +200,18 @@ set_source_files_properties(
 #                          1 -Wconversion. Same four classes, nothing new.
 # Between them they define 115 + 26 external procedures and replaced six that
 # src/ref_ip_support.cpp used to write for itself, two of which were `unimplemented` aborts.
+#
+# ip_encap_v4's DECAP state is no longer refused. It was, for one reason stated here and in the
+# test's header: its first two statements read a STRUCTURE packet field and a STRUCTURE ICI
+# attribute, the reference carries a pointer to its own heap struct in each, and this product
+# refuses a pointer-valued field because a result must not depend on a pointer value. What changed
+# is a measurement, not that rule: all sixteen of DECAP's dereferences through those two pointers
+# are READS, so the struct need not be stored. src/struct_fields.cpp materialises it instead, from
+# the named fields the format does carry, and src/ref_ip_support.cpp registers the two the model
+# needs. Nothing opaque reaches a packet or an ICI. tests/test_ip_encap_v4.cpp drives a datagram
+# through DECAP and checks the ip_encap_ind_v4 ICI it hands up, over 2 partitions x 1/2/4/8 threads.
+# What that leaves: DECAP's inet_encap_ind branch (:792-830), because this product declares no
+# `inet_encap_ind` format -- named in the test, so it is a gap with a name rather than a surprise.
 #
 # utilities/oms/oms_resource_manager.pr.c clears every bar and is still refused: its only job is to
 # spawn `oms_simple_cpu`, and that model does not compile, so porting it would register a model
