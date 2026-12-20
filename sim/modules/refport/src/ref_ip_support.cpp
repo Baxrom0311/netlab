@@ -354,9 +354,9 @@ void ipnl_protwarn_mcast_no_major_port_specified(::Packet*, ::InetT_Address dest
                                    const char* attr0_name, ...) {
     if (pr_handle_list_ptr == nullptr) return OPC_COMPCODE_FAILURE;
     prg_list_init(pr_handle_list_ptr);
-    np::ObjId node = OPC_OBJID_INVALID;
+    np::ObjId node = np::kInvalidObjId;
     if (neighbor_objid != OPC_OBJID_INVALID)
-        node = kp::op_topo_parent(neighbor_objid).value_or(OPC_OBJID_INVALID);
+        node = kp::op_topo_parent(neighbor_objid).value_or(np::kInvalidObjId);
     std::vector<std::pair<std::string, np::AttrValue>> match;
     va_list ap;
     va_start(ap, attr0_name);
@@ -369,11 +369,11 @@ void ipnl_protwarn_mcast_no_major_port_specified(::Packet*, ::InetT_Address dest
             case OMSC_PR_OBJID: {
                 const auto id = static_cast<np::ObjId>(va_arg(ap, ::Objid));
                 match.emplace_back(name, np::AttrValue{id});
-                if (node == OPC_OBJID_INVALID) {
+                if (node == np::kInvalidObjId) {
                     if (std::strcmp(name, "node objid") == 0)
                         node = id;
                     else if (std::strcmp(name, "module objid") == 0)
-                        node = kp::op_topo_parent(id).value_or(OPC_OBJID_INVALID);
+                        node = kp::op_topo_parent(id).value_or(np::kInvalidObjId);
                 }
                 break;
             }
