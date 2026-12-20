@@ -96,6 +96,7 @@ struct SegRecord {
     int src_port = 0, dest_port = 0;
     Seq seq = 0, ack = 0;
     std::uint32_t flags = 0, data_len = 0, win = 0;
+    std::uint32_t urgent_pointer = 0;
     std::uint64_t bytes = 0;  // on-wire size of the segment
     bool dropped = false;
     // What TCP asked IP for in `inet_encap_req.ECN` (1 = mark the datagram ECT); -1 if the

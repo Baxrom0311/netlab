@@ -43,7 +43,17 @@ void register_tcp_formats(process::Network& net) {
                               {FieldDef::uint_("src_port", 16), FieldDef::uint_("dest_port", 16),
                                FieldDef::uint_("seq_num", 32), FieldDef::uint_("ack_num", 32),
                                FieldDef::uint_("data_len", 32), FieldDef::uint_("flags", 8),
-                               FieldDef::uint_("rcv_win", 16), FieldDef::uint_("urgent_pointer", 16),
+                               FieldDef::uint_("rcv_win", 16),
+                               // Finding T13: the reference carries the whole TCP header as ONE
+                               // 160-bit `structure` field (`tcp/tcp_seg_v2.pk.m`, read with
+                               // `strings`), whose `urgent_pointer` member is a plain C `int`
+                               // holding `snd_up` -- an absolute sequence number
+                               // (`tcp_conn_v3.pr.c:3409`). Nothing on that wire truncates it to
+                               // the 16 bits the format's comment documents. Our format splits
+                               // the structure into one field per member, so the member needs the
+                               // width its C type has; the segment's size is a structural
+                               // override below and does not follow this declaration.
+                               FieldDef::uint_("urgent_pointer", 32),
                                FieldDef::uint_("checksum", 16), FieldDef::int_("local_key", 32),
                                FieldDef::int_("remote_key", 32), FieldDef::uint_("MSS Option", 32),
                                FieldDef::uint_("SACK-Permitted Option", 32),
@@ -137,7 +147,12 @@ netaddr::TcpHeader rfc_header(const SegFields& f) {
     h.ack = f.ack;
     h.flags = static_cast<std::uint16_t>(f.flags);
     h.window = static_cast<std::uint16_t>(f.rcv_win > kMaxWindowUnscaled ? kMaxWindowUnscaled : f.rcv_win);
-    h.urgent_pointer = static_cast<std::uint16_t>(f.urgent_pointer);
+    // Finding T13: `SegFields::urgent_pointer` carries what the reference's segment carries -- an
+    // absolute sequence number (`tcp_conn_v3.pr.c:3409` assigns the raw `snd_up`). RFC 793's
+    // field is a 16-bit offset from SEG.SEQ, so the conversion to a real wire header subtracts
+    // the segment's own sequence number here and `seg_from_rfc` adds it back.
+    h.urgent_pointer =
+        f.has(flag::urg) ? static_cast<std::uint16_t>((f.urgent_pointer - f.seq) & 0xFFFFu) : std::uint16_t{0};
     if (f.option(opt::mss)) h.options.mss = static_cast<std::uint16_t>(f.mss);
     if (f.option(opt::window_scale)) h.options.window_scale = static_cast<std::uint8_t>(f.window_scale);
     if (f.option(opt::sack_permitted)) h.options.sack_permitted = true;
@@ -155,7 +170,7 @@ SegFields seg_from_rfc(const netaddr::TcpHeader& h, std::uint32_t data_bytes) {
     f.ack = h.ack;
     f.flags = h.flags;
     f.rcv_win = h.window;
-    f.urgent_pointer = h.urgent_pointer;
+    f.urgent_pointer = f.has(flag::urg) ? h.seq + h.urgent_pointer : 0u;
     f.data_len = data_bytes + (h.has(netaddr::tcp_flags::syn) ? 1u : 0u) + (h.has(netaddr::tcp_flags::fin) ? 1u : 0u);
     if (h.options.mss) {
         f.set_option(opt::mss);
@@ -190,7 +205,7 @@ process::KpResult<packet::Packet> create_segment(const SegFields& f, std::vector
     (void)pk.set_uint("data_len", f.data_len);
     (void)pk.set_uint("flags", f.flags & 0xFFu);
     (void)pk.set_uint("rcv_win", f.rcv_win > 0xFFFFu ? 0xFFFFu : f.rcv_win);
-    (void)pk.set_uint("urgent_pointer", f.urgent_pointer & 0xFFFFu);
+    (void)pk.set_uint("urgent_pointer", f.urgent_pointer);
     (void)pk.set_int("local_key", f.local_key);
     (void)pk.set_int("remote_key", f.remote_key);
     (void)pk.set_uint("set_options", f.set_options);

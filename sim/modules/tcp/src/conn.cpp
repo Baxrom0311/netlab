@@ -1174,7 +1174,10 @@ void TcpConn::ooo_insert(Seq seq, std::uint32_t len, std::vector<DataPiece> piec
 
 void TcpConn::segment_receive(SegFields& f, packet::Packet& pk) {
     if (f.has(flag::urg)) {
-        const Seq up = f.seq + f.urgent_pointer;
+        // Finding T13: `seg_up = pk_fd_ptr->urgent_pointer` is taken as a sequence number and
+        // compared with `tcp_seq_gt (seg_up, rcv_up)` (`tcp_conn_v3.pr.c:3827-3831`); it is not
+        // added to SEG.SEQ. Our `rcv_up_` is the reference's `rcv_up` plus one, like `snd_up_`.
+        const Seq up = f.urgent_pointer + 1;
         if (seq_gt(up, rcv_up_)) rcv_up_ = up;
     }
     std::uint32_t len = f.data_len;
@@ -1333,7 +1336,7 @@ std::uint32_t TcpConn::option_bytes_data() const {
     return bytes;
 }
 
-std::uint32_t TcpConn::next_seg_size() const {
+std::uint32_t TcpConn::next_seg_size() {
     const std::uint32_t buf = unsent_bytes();
     std::uint32_t size = 0;
     const std::uint32_t win = std::min<std::uint32_t>(snd_wnd_, cwnd_);
@@ -1357,9 +1360,30 @@ std::uint32_t TcpConn::next_seg_size() const {
         if (avail >= snd_mss_ && buf >= snd_mss_) {
             size = snd_mss_;
         } else {
-            const bool nagle_block = (p_.nagle == NagleMode::enabled_rfc && seq_gt(snd_nxt_, snd_una_)) ||
-                                     (p_.nagle == NagleMode::per_send && unacked_before_send_);
-            if (nagle_block) return 0;
+            // MEASURED (finding T7, Nagle half): the reference's Nagle stopwatch lives HERE, in
+            // `tcp_snd_data_size` (`tcp_conn_v3.pr.c:5290-5316`), and not in the delay-statistics
+            // block. It is started when this branch -- the sub-MSS case, the only one Nagle can
+            // block, because `avail_wnd >= snd_mss && snd_buf_size >= snd_mss` was handled above
+            // at `:5271-5274` and silly-window avoidance already returned zero at `:5249-5256` --
+            // blocks the segment (`:5299-5300`, and only if the clock is not already running),
+            // and it is WRITTEN on the branch that releases a sub-MSS segment (`:5310-5316`).
+            // Ours armed on a different condition in `send_delay_stats` and wrote at the next
+            // event during which the send buffer shrank for any reason, which is the window
+            // half's trigger and not this one's. The `op_stat_valid` guard at `:5312` is not a
+            // validity test: every handle in `tcp_connection_statistics_register` is registered
+            // inside `if (conn_id < <stat>_dim_size)`, this one at `:7746-7749`.
+            if (p_.nagle != NagleMode::disabled) {
+                const bool nagle_block = (p_.nagle == NagleMode::enabled_rfc && seq_gt(snd_nxt_, snd_una_)) ||
+                                         (p_.nagle == NagleMode::per_send && unacked_before_send_);
+                if (nagle_block) {
+                    if (nagle_watch_ == SimTime::max()) nagle_watch_ = now();
+                    return 0;
+                }
+                if (nagle_watch_ != SimTime::max()) {
+                    if (ConnStats* s = cs()) stat_write(s->delay_nagle, (now() - nagle_watch_).seconds());
+                    nagle_watch_ = SimTime::max();
+                }
+            }
             size = std::min(avail, buf);
         }
     }
@@ -1466,7 +1490,20 @@ void TcpConn::send_segment(SegFields& f, std::vector<DataPiece> data, bool is_re
         stat_write(cs()->snd_seq, static_cast<double>(f.seq));
         stat_write(cs()->snd_ack, static_cast<double>(f.ack));
     }
-    if ((f.flags & flag::ack) != 0) {
+    // MEASURED (finding T8): `tcp_seg_send_ext` splits on `if (data_pk_ptr == OPC_NIL)`
+    // (`tcp_conn_v3.pr.c:3369`). The ACK branch above it cancels a pending delayed-ACK timer for
+    // ANY segment carrying the ACK flag (`:3327`, `:3336-3339`), but the counter of segments
+    // received without sending an acknowledgement is reset only in the DATA branch
+    // (`:3378-3393`, the reset at `:3386`, with its own timer cancel at `:3389-3392`). A pure ACK
+    // built by any other path -- the immediate duplicate ACK for an out-of-order segment
+    // (`:4242`), the one for completely overlapping data (`:3935`) -- therefore leaves the
+    // counter standing, and so does a dataless SYN or FIN. Ours reset it for every ACK-bearing
+    // segment, which restarted the segment count of the `Segment/Clock Based` scheme on each of
+    // those. The counter's only other reset sites are `tcp_timeout_delay_ack` (`:3005-3008`,
+    // guarded on the scheme) and `tcp_seg_and_timer_based_ack_schedule` itself when it sends the
+    // dataless ACK (`:5653-5659`).
+    if ((f.flags & flag::ack) != 0) (void)op_ev_cancel_if_pending(ack_evh_);
+    if (f.data_bytes() > 0) {
         (void)op_ev_cancel_if_pending(ack_evh_);
         segs_since_ack_ = 0;
     }
@@ -1488,7 +1525,14 @@ std::uint32_t TcpConn::send_data(Seq start, std::uint32_t len, SendKind kind, bo
     }
     if (seq_gt(snd_up_, start)) {
         f.flags |= flag::urg;
-        f.urgent_pointer = seq_len(seq_min(snd_up_, start + len), start);
+        // MEASURED (finding T13): the reference writes the raw state variable --
+        // `tcp_seg_fd_ptr->urgent_pointer = snd_up` (`tcp_conn_v3.pr.c:3409`) -- so the field is
+        // an absolute sequence number, not an offset from SEG.SEQ, and it is not clipped to the
+        // segment. `snd_up` is "the sequence number of the last byte of urgent data" (`:483`,
+        // assigned `snd_nxt + unsent - 1` at `:3179`); our `snd_up_` is that plus one, so the
+        // value the reference puts on the wire is `snd_up_ - 1`. The receiver reads it back as a
+        // sequence number (`:3827-3831`).
+        f.urgent_pointer = snd_up_ - 1;
     }
     std::vector<DataPiece> data;
     collect_data(start, len, data);
@@ -1538,7 +1582,19 @@ void TcpConn::send_fin_segment() {
     last_snd_time_ = now();
     rtt_start_if_idle(f.seq);
     send_segment(f, {}, false);
-    arm_retrans_timer();
+    // MEASURED (finding T16): every site at which the reference arms a retransmission timer for a
+    // FIN refuses to touch one that is already pending. `tcp_fin_send` arms only inside
+    // `if ((op_ev_valid (retrans_evh) == OPC_FALSE) || (op_ev_pending (retrans_evh) == OPC_FALSE))`
+    // (`tcp_conn_v3.pr.c:5866-5873`); the FIN that `tcp_una_buf_process` sends goes through
+    // `tcp_retrans_timeout_check_and_schedule` (`:4810`), whose whole body is inside the same test
+    // on BOTH timers (`:7826-7827`); and the separate FIN in `tcp_snd_buf_process` (`:4945-4962`)
+    // arms nothing at all, because it leaves `seg_sent_flag` false (`:4913`) and so skips `:4967`.
+    // Ours cancelled a pending RTO and re-armed it from the FIN's send time, pushing the
+    // retransmission of unacknowledged data out by up to one timer period. The other arming sites
+    // are faithful: `tcp_syn_send` (`:5942-5947`), `tcp_retrans_timer_reset` (`:2057-2087`) and
+    // `tcp_conn_retrans_timeout_schedule` (`:2723-2727`) do clear and re-arm, and
+    // `tcp_timeout_persist` (`:3100`) arms with none pending.
+    if (!op_ev_pending(retrans_evh_).value_or(false)) arm_retrans_timer();
 }
 
 void TcpConn::send_pure_ack() {
@@ -1732,17 +1788,8 @@ void TcpConn::send_delay_stats(bool data_left) {
             stat_write(s->delay_rcvwnd, (t - rcvwnd_watch_).seconds());
             rcvwnd_watch_ = SimTime::max();
         }
-        if (nagle_watch_ != SimTime::max()) {
-            stat_write(s->delay_nagle, (t - nagle_watch_).seconds());
-            nagle_watch_ = SimTime::max();
-        }
     }
     if (!data_left) return;
-    const bool nagle_block = p_.nagle != NagleMode::disabled && unsent_bytes() < snd_mss_ && seq_gt(snd_max_, snd_una_);
-    if (nagle_block) {
-        if (nagle_watch_ == SimTime::max()) nagle_watch_ = t;
-        return;
-    }
     // Finding T7, window half: the two window stopwatches are armed only on an event during which
     // the send buffer actually SHRANK. In the reference the whole arming block sits inside
     // `if (new_buffer_size < old_snd_buf_size)` (`tcp_conn_v3.pr.c:4426-4482`), so an event that
@@ -1751,8 +1798,10 @@ void TcpConn::send_delay_stats(bool data_left) {
     // rather than from the first blocked one. The `new_buffer_size > 0.0` test inside it is the
     // `data_left` argument above.
     //
-    // The Nagle stopwatch above is NOT part of this: the reference arms and writes it inside the
-    // segment-size decision (`:5290-5316`), not here, and that half of T7 stays open.
+    // The Nagle stopwatch is not written here at all: the reference arms and writes it inside the
+    // segment-size decision (`:5290-5316`), which is where `next_seg_size` now does it. This block
+    // has no Nagle test of any kind -- the "do not arm the window clocks while Nagle is the
+    // reason" early return that used to stand above is not in `:4426-4482` and is gone with it.
     if (!unsent_shrank_) return;
     if (cwnd_ < snd_wnd_) {
         if (cwnd_watch_ == SimTime::max()) cwnd_watch_ = t;
@@ -1956,7 +2005,7 @@ void TcpConn::on_retrans_timeout() {
             f.flags |= flag::psh;
         if (seq_gt(snd_up_, snd_una_)) {
             f.flags |= flag::urg;
-            f.urgent_pointer = seq_len(seq_min(snd_up_, snd_una_ + len), snd_una_);
+            f.urgent_pointer = snd_up_ - 1;  // finding T13: absolute, as at `tcp_conn_v3.pr.c:3409`
         }
     }
     std::vector<DataPiece> data;
@@ -2033,7 +2082,18 @@ void TcpConn::cwnd_update(std::uint32_t acked, bool ece, Seq ack) {
     // Only the New Reno partial-window deflation ends the update; every other adjustment below
     // falls through to the slow-start / congestion-avoidance increment of this same ACK.
     if (flavour_ == Flavour::new_reno && seq_lt(snd_una_, snd_recover_)) {
-        cwnd_ = cwnd_ > acked ? cwnd_ - acked + snd_mss_ : snd_mss_;
+        // MEASURED (finding T15): `cwnd = cwnd - acked_bytes + snd_mss` (`tcp_conn_v3.pr.c:1710`)
+        // on types that are all `TcpT_Size`, i.e. `unsigned int` (`cwnd` at `:500`, `acked_bytes`
+        // at `:1692`, `include/tcp_v3.h:174`; the trace prints it with `%u` at `:2103`). It is not
+        // guarded, and the subtraction is reachable: `tcp_timeout_retrans` sets `cwnd = snd_mss`
+        // (`:2577`) and leaves `snd_recover` STANDING under New Reno -- `snd_recover = snd_max` is
+        // inside `if (tcp_flavor != TcpC_Flavor_New_Reno)` at `:2564-2567` -- so a timeout inside
+        // a New Reno recovery wipes the window down to one segment while the recovery epoch's
+        // right edge stays where the fast retransmit put it (`:2823`). The next cumulative ACK is
+        // then still a partial ACK and can acknowledge far more than one segment. The window
+        // wraps to just under 2^32 and the rest of the epoch is governed by the receiver's
+        // advertised window instead, because every send path takes MIN (snd_wnd, cwnd).
+        cwnd_ = cwnd_ - acked + snd_mss_;
         write_cwnd();
         return;
     }
