@@ -1,0 +1,385 @@
+{
+ "format_major": 1,
+ "format_minor": 1,
+ "name": "opnet_jammers_devices",
+ "description": "Device structures of the OPNET Modeler 14.5 jammers node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
+ "node_models": [
+  {
+   "name": "comm_station_adv",
+   "modules": [
+    {
+     "name": "comm_proc",
+     "kind": "processor",
+     "process_model": "comm_station",
+     "x": 108.0,
+     "y": 62.0,
+     "has_position": true
+    },
+    {
+     "name": "rr_0",
+     "kind": "receiver",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "data rate",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "double",
+          "v": 1000000.0
+         }
+        ]
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "unformatted"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "radio"
+       }
+      }
+     ],
+     "x": 62.0,
+     "y": 154.0,
+     "has_position": true
+    },
+    {
+     "name": "rt_0",
+     "kind": "transmitter",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "data rate",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "double",
+          "v": 1000000.0
+         }
+        ]
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "unformatted"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "radio"
+       }
+      }
+     ],
+     "x": 154.0,
+     "y": 154.0,
+     "has_position": true
+    }
+   ],
+   "connections": [
+    {
+     "name": "strm_1",
+     "kind": "stream",
+     "src_module": "comm_proc",
+     "src_index": 0,
+     "dst_module": "rt_0",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_0",
+     "kind": "stream",
+     "src_module": "rr_0",
+     "src_index": 0,
+     "dst_module": "comm_proc",
+     "dst_index": 0
+    },
+    {
+     "name": "stat_0",
+     "kind": "statwire",
+     "src_module": "rr_0",
+     "dst_module": "comm_proc",
+     "src_stat": "[0].radio receiver.busy",
+     "dst_stat": "0"
+    }
+   ],
+   "description": "Communication Station"
+  },
+  {
+   "name": "jam_pulsed_adv",
+   "modules": [
+    {
+     "name": "source",
+     "kind": "processor",
+     "process_model": "jam_pulse_proc",
+     "x": 154.0,
+     "y": 108.0,
+     "has_position": true
+    },
+    {
+     "name": "tx",
+     "kind": "transmitter",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "data rate",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "double",
+          "v": 1000000.0
+         }
+        ]
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "unformatted"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "radio"
+       }
+      }
+     ],
+     "x": 246.0,
+     "y": 108.0,
+     "has_position": true
+    }
+   ],
+   "connections": [
+    {
+     "name": "strm_0",
+     "kind": "stream",
+     "src_module": "source",
+     "src_index": 0,
+     "dst_module": "tx",
+     "dst_index": 0
+    },
+    {
+     "name": "stat_0",
+     "kind": "statwire",
+     "src_module": "tx",
+     "dst_module": "source",
+     "src_stat": "[0].radio transmitter.busy",
+     "dst_stat": "0"
+    }
+   ],
+   "description": "Pulsed Jammer"
+  },
+  {
+   "name": "jam_sb_adv",
+   "modules": [
+    {
+     "name": "rt_0",
+     "kind": "transmitter",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "data rate",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "double",
+          "v": 1000000.0
+         }
+        ]
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "unformatted"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "radio"
+       }
+      }
+     ],
+     "x": 200.0,
+     "y": 62.0,
+     "has_position": true
+    },
+    {
+     "name": "source",
+     "kind": "processor",
+     "process_model": "simple_jammer_source",
+     "x": 62.0,
+     "y": 62.0,
+     "has_position": true
+    }
+   ],
+   "connections": [
+    {
+     "name": "strm_0",
+     "kind": "stream",
+     "src_module": "source",
+     "src_index": 0,
+     "dst_module": "rt_0",
+     "dst_index": 0
+    }
+   ],
+   "description": "Single Band Jammer"
+  },
+  {
+   "name": "jam_swept_adv",
+   "modules": [
+    {
+     "name": "source",
+     "kind": "processor",
+     "process_model": "jam_sweep_proc",
+     "x": 154.0,
+     "y": 108.0,
+     "has_position": true
+    },
+    {
+     "name": "tx",
+     "kind": "transmitter",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "data rate",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "double",
+          "v": 1000000.0
+         }
+        ]
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "unformatted"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "radio"
+       }
+      }
+     ],
+     "x": 246.0,
+     "y": 108.0,
+     "has_position": true
+    }
+   ],
+   "connections": [
+    {
+     "name": "strm_0",
+     "kind": "stream",
+     "src_module": "source",
+     "src_index": 0,
+     "dst_module": "tx",
+     "dst_index": 0
+    },
+    {
+     "name": "stat_0",
+     "kind": "statwire",
+     "src_module": "tx",
+     "dst_module": "source",
+     "src_stat": "[0].radio transmitter.busy",
+     "dst_stat": "0"
+    }
+   ],
+   "description": "Frequency-swept Jammer"
+  }
+ ],
+ "process_models": [
+  {
+   "name": "comm_station"
+  },
+  {
+   "name": "jam_pulse_proc"
+  },
+  {
+   "name": "jam_sweep_proc"
+  },
+  {
+   "name": "simple_jammer_source"
+  }
+ ]
+}

@@ -1,0 +1,115 @@
+{
+ "format_major": 1,
+ "format_minor": 1,
+ "name": "opnet_tcp_devices",
+ "description": "Device structures of the OPNET Modeler 14.5 tcp node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
+ "node_models": [
+  {
+   "name": "tcp_traffic_analyzer",
+   "modules": [
+    {
+     "name": "pr_0",
+     "kind": "receiver",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ip_dgram_v4"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 62.0,
+     "y": 108.0,
+     "has_position": true
+    },
+    {
+     "name": "pt_0",
+     "kind": "transmitter",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ip_dgram_v4"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 246.0,
+     "y": 108.0,
+     "has_position": true
+    },
+    {
+     "name": "tcp_traf_analyzer",
+     "kind": "processor",
+     "process_model": "tcp_traffic_analyzer",
+     "x": 154.0,
+     "y": 62.0,
+     "has_position": true
+    }
+   ],
+   "connections": [
+    {
+     "name": "strm_1",
+     "kind": "stream",
+     "src_module": "pr_0",
+     "src_index": 0,
+     "dst_module": "tcp_traf_analyzer",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_0",
+     "kind": "stream",
+     "src_module": "tcp_traf_analyzer",
+     "src_index": 0,
+     "dst_module": "pt_0",
+     "dst_index": 0
+    }
+   ],
+   "description": "TCP Traffic Analyzer"
+  }
+ ],
+ "process_models": [
+  {
+   "name": "tcp_traffic_analyzer"
+  }
+ ]
+}

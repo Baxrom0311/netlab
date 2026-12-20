@@ -1,0 +1,550 @@
+{
+ "format_major": 1,
+ "format_minor": 1,
+ "name": "opnet_traf_gen_devices",
+ "description": "Device structures of the OPNET Modeler 14.5 traf_gen node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
+ "node_models": [
+  {
+   "name": "ethernet_rpg_station_adv",
+   "modules": [
+    {
+     "name": "hub_rx0",
+     "kind": "receiver",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 4
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ethernet_v2"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 62.0,
+     "y": 200.0,
+     "has_position": true
+    },
+    {
+     "name": "hub_tx0",
+     "kind": "transmitter",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 4
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ethernet_v2"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 154.0,
+     "y": 200.0,
+     "has_position": true
+    },
+    {
+     "name": "mac",
+     "kind": "queue",
+     "process_model": "ethernet_mac_v2",
+     "x": 108.0,
+     "y": 154.0,
+     "has_position": true
+    },
+    {
+     "name": "rpg",
+     "kind": "processor",
+     "process_model": "rpg_dispatcher",
+     "x": 108.0,
+     "y": 108.0,
+     "has_position": true
+    }
+   ],
+   "connections": [
+    {
+     "name": "hub_r_to_mac0",
+     "kind": "stream",
+     "src_module": "hub_rx0",
+     "src_index": 0,
+     "dst_module": "mac",
+     "dst_index": 2
+    },
+    {
+     "name": "strm_2",
+     "kind": "stream",
+     "src_module": "mac",
+     "src_index": 1,
+     "dst_module": "rpg",
+     "dst_index": 0
+    },
+    {
+     "name": "mac_to_hub_t0",
+     "kind": "stream",
+     "src_module": "mac",
+     "src_index": 2,
+     "dst_module": "hub_tx0",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_3",
+     "kind": "stream",
+     "src_module": "rpg",
+     "src_index": 0,
+     "dst_module": "mac",
+     "dst_index": 1
+    },
+    {
+     "name": "stat_0",
+     "kind": "statwire",
+     "src_module": "hub_tx0",
+     "dst_module": "mac",
+     "src_stat": "[0].point-to-point transmitter.busy",
+     "dst_stat": "0"
+    },
+    {
+     "name": "st_2",
+     "kind": "statwire",
+     "src_module": "hub_rx0",
+     "dst_module": "mac",
+     "src_stat": "[0].point-to-point receiver.busy",
+     "dst_stat": "1"
+    }
+   ],
+   "description": "Ethernet Station"
+  },
+  {
+   "name": "ethernet_rpg_wkstn_adv",
+   "modules": [
+    {
+     "name": "arp",
+     "kind": "processor",
+     "process_model": "ip_arp_v4",
+     "x": 154.0,
+     "y": 200.0,
+     "has_position": true
+    },
+    {
+     "name": "cpu",
+     "kind": "processor",
+     "process_model": "oms_resource_manager",
+     "x": 62.0,
+     "y": 62.0,
+     "has_position": true
+    },
+    {
+     "name": "hub_rx_0_0",
+     "kind": "receiver",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ethernet_v2"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 108.0,
+     "y": 292.0,
+     "has_position": true
+    },
+    {
+     "name": "hub_tx_0_0",
+     "kind": "transmitter",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ethernet_v2"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 200.0,
+     "y": 292.0,
+     "has_position": true
+    },
+    {
+     "name": "ip",
+     "kind": "processor",
+     "process_model": "ip_dispatch",
+     "x": 154.0,
+     "y": 154.0,
+     "has_position": true
+    },
+    {
+     "name": "ip_encap",
+     "kind": "processor",
+     "process_model": "ip_encap_v4",
+     "x": 154.0,
+     "y": 108.0,
+     "has_position": true
+    },
+    {
+     "name": "mac",
+     "kind": "queue",
+     "process_model": "ethernet_mac_v2",
+     "x": 154.0,
+     "y": 246.0,
+     "has_position": true
+    },
+    {
+     "name": "rpg",
+     "kind": "processor",
+     "process_model": "rpg_dispatcher",
+     "x": 154.0,
+     "y": 62.0,
+     "has_position": true
+    }
+   ],
+   "connections": [
+    {
+     "name": "strm_4106",
+     "kind": "stream",
+     "src_module": "arp",
+     "src_index": 0,
+     "dst_module": "mac",
+     "dst_index": 1
+    },
+    {
+     "name": "in_port_0",
+     "kind": "stream",
+     "src_module": "arp",
+     "src_index": 1,
+     "dst_module": "ip",
+     "dst_index": 1
+    },
+    {
+     "name": "hub_rx_0_to_mac0",
+     "kind": "stream",
+     "src_module": "hub_rx_0_0",
+     "src_index": 0,
+     "dst_module": "mac",
+     "dst_index": 2
+    },
+    {
+     "name": "strm_9",
+     "kind": "stream",
+     "src_module": "ip",
+     "src_index": 0,
+     "dst_module": "ip_encap",
+     "dst_index": 0
+    },
+    {
+     "name": "port_0",
+     "kind": "stream",
+     "src_module": "ip",
+     "src_index": 1,
+     "dst_module": "arp",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_8",
+     "kind": "stream",
+     "src_module": "ip_encap",
+     "src_index": 0,
+     "dst_module": "ip",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_4105",
+     "kind": "stream",
+     "src_module": "ip_encap",
+     "src_index": 1,
+     "dst_module": "rpg",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_4112",
+     "kind": "stream",
+     "src_module": "mac",
+     "src_index": 1,
+     "dst_module": "arp",
+     "dst_index": 1
+    },
+    {
+     "name": "mac_to_hub_tx_00",
+     "kind": "stream",
+     "src_module": "mac",
+     "src_index": 2,
+     "dst_module": "hub_tx_0_0",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_4104",
+     "kind": "stream",
+     "src_module": "rpg",
+     "src_index": 0,
+     "dst_module": "ip_encap",
+     "dst_index": 1
+    },
+    {
+     "name": "stat_0101",
+     "kind": "statwire",
+     "src_module": "hub_tx_0_0",
+     "dst_module": "mac",
+     "src_stat": "[0].point-to-point transmitter.busy",
+     "dst_stat": "0"
+    },
+    {
+     "name": "st_7",
+     "kind": "statwire",
+     "src_module": "hub_rx_0_0",
+     "dst_module": "mac",
+     "src_stat": "[0].point-to-point receiver.busy",
+     "dst_stat": "1"
+    }
+   ],
+   "description": "Ethernet Workstation"
+  },
+  {
+   "name": "ppp_rpg_wkstn_adv",
+   "modules": [
+    {
+     "name": "cpu",
+     "kind": "processor",
+     "process_model": "oms_resource_manager",
+     "x": 62.0,
+     "y": 62.0,
+     "has_position": true
+    },
+    {
+     "name": "ip",
+     "kind": "processor",
+     "process_model": "ip_dispatch",
+     "x": 154.0,
+     "y": 154.0,
+     "has_position": true
+    },
+    {
+     "name": "ip_encap",
+     "kind": "processor",
+     "process_model": "ip_encap_v4",
+     "x": 154.0,
+     "y": 108.0,
+     "has_position": true
+    },
+    {
+     "name": "ip_rx_0_0",
+     "kind": "receiver",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ip_dgram_v4"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 108.0,
+     "y": 200.0,
+     "has_position": true
+    },
+    {
+     "name": "ip_tx_0_0",
+     "kind": "transmitter",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ip_dgram_v4"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 200.0,
+     "y": 200.0,
+     "has_position": true
+    },
+    {
+     "name": "rpg",
+     "kind": "processor",
+     "process_model": "rpg_dispatcher",
+     "x": 154.0,
+     "y": 62.0,
+     "has_position": true
+    }
+   ],
+   "connections": [
+    {
+     "name": "strm_9",
+     "kind": "stream",
+     "src_module": "ip",
+     "src_index": 0,
+     "dst_module": "ip_encap",
+     "dst_index": 0
+    },
+    {
+     "name": "ip_to_ip_tx",
+     "kind": "stream",
+     "src_module": "ip",
+     "src_index": 1,
+     "dst_module": "ip_tx_0_0",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_8",
+     "kind": "stream",
+     "src_module": "ip_encap",
+     "src_index": 0,
+     "dst_module": "ip",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_4105",
+     "kind": "stream",
+     "src_module": "ip_encap",
+     "src_index": 1,
+     "dst_module": "rpg",
+     "dst_index": 0
+    },
+    {
+     "name": "ip_rx_to_ip",
+     "kind": "stream",
+     "src_module": "ip_rx_0_0",
+     "src_index": 0,
+     "dst_module": "ip",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_4104",
+     "kind": "stream",
+     "src_module": "rpg",
+     "src_index": 0,
+     "dst_module": "ip_encap",
+     "dst_index": 1
+    }
+   ],
+   "description": "PPP Workstation"
+  }
+ ],
+ "process_models": [
+  {
+   "name": "ethernet_mac_v2"
+  },
+  {
+   "name": "ip_arp_v4"
+  },
+  {
+   "name": "ip_dispatch"
+  },
+  {
+   "name": "ip_encap_v4"
+  },
+  {
+   "name": "oms_resource_manager"
+  },
+  {
+   "name": "rpg_dispatcher"
+  }
+ ]
+}

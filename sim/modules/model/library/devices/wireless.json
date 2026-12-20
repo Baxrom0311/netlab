@@ -1,0 +1,2143 @@
+{
+ "format_major": 1,
+ "format_minor": 1,
+ "name": "opnet_wireless_devices",
+ "description": "Device structures of the OPNET Modeler 14.5 wireless node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
+ "node_models": [
+  {
+   "name": "random_mobility_config",
+   "modules": [
+    {
+     "name": "random_mobility_mgr",
+     "kind": "processor",
+     "process_model": "random_mobility_mgr",
+     "x": 108.0,
+     "y": 62.0,
+     "has_position": true
+    }
+   ],
+   "connections": []
+  },
+  {
+   "name": "receiver_group_config",
+   "modules": [
+    {
+     "name": "drgm",
+     "kind": "processor",
+     "process_model": "receiver_group_config",
+     "x": 246.0,
+     "y": 200.0,
+     "has_position": true
+    }
+   ],
+   "connections": [],
+   "description": "Receiver Group Configuration"
+  },
+  {
+   "name": "smac_config",
+   "modules": [
+    {
+     "name": "smac_config",
+     "kind": "processor",
+     "process_model": "smart_mac_config",
+     "x": 108.0,
+     "y": 108.0,
+     "has_position": true
+    }
+   ],
+   "connections": [],
+   "description": "SMART MAC Configuration Utility"
+  },
+  {
+   "name": "smac_ethernet_slip4_adv",
+   "modules": [
+    {
+     "name": "ARP0",
+     "kind": "processor",
+     "process_model": "ip_arp_v4",
+     "x": 430.0,
+     "y": 416.0,
+     "has_position": true
+    },
+    {
+     "name": "ARP1",
+     "kind": "processor",
+     "process_model": "ip_arp_v4",
+     "x": 614.0,
+     "y": 370.0,
+     "has_position": true
+    },
+    {
+     "name": "bgp",
+     "kind": "processor",
+     "process_model": "bgp",
+     "x": 430.0,
+     "y": 232.0,
+     "has_position": true
+    },
+    {
+     "name": "cpu",
+     "kind": "processor",
+     "process_model": "oms_resource_manager",
+     "x": 62.0,
+     "y": 186.0,
+     "has_position": true
+    },
+    {
+     "name": "eigrp",
+     "kind": "processor",
+     "process_model": "eigrp",
+     "x": 292.0,
+     "y": 186.0,
+     "has_position": true
+    },
+    {
+     "name": "eth_port_rx_0_0",
+     "kind": "receiver",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ethernet_v2"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 338.0,
+     "y": 554.0,
+     "has_position": true
+    },
+    {
+     "name": "eth_port_tx_0_0",
+     "kind": "transmitter",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ethernet_v2"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 522.0,
+     "y": 554.0,
+     "has_position": true
+    },
+    {
+     "name": "igrp",
+     "kind": "processor",
+     "process_model": "igrp",
+     "x": 200.0,
+     "y": 232.0,
+     "has_position": true
+    },
+    {
+     "name": "ip",
+     "kind": "processor",
+     "process_model": "ip_dispatch",
+     "x": 292.0,
+     "y": 324.0,
+     "has_position": true
+    },
+    {
+     "name": "ip_encap",
+     "kind": "processor",
+     "process_model": "ip_encap_v4",
+     "x": 292.0,
+     "y": 278.0,
+     "has_position": true
+    },
+    {
+     "name": "isis",
+     "kind": "processor",
+     "process_model": "isis",
+     "x": 292.0,
+     "y": 140.0,
+     "has_position": true
+    },
+    {
+     "name": "ldp",
+     "kind": "processor",
+     "process_model": "mpls_ldp_mgr",
+     "x": 384.0,
+     "y": 108.0,
+     "has_position": true
+    },
+    {
+     "name": "legacy",
+     "kind": "processor",
+     "process_model": "legacy_protocols",
+     "x": 16.0,
+     "y": 226.0,
+     "has_position": true
+    },
+    {
+     "name": "mac0",
+     "kind": "queue",
+     "process_model": "ethernet_mac_v2",
+     "x": 430.0,
+     "y": 508.0,
+     "has_position": true
+    },
+    {
+     "name": "mobile_ip",
+     "kind": "processor",
+     "process_model": "mobile_ip_reg_mgr",
+     "x": 430.0,
+     "y": 154.0,
+     "has_position": true
+    },
+    {
+     "name": "ospf",
+     "kind": "processor",
+     "process_model": "ospf_v2",
+     "x": 200.0,
+     "y": 186.0,
+     "has_position": true
+    },
+    {
+     "name": "ppp_rx_2_0",
+     "kind": "receiver",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ip_dgram_v4"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 62.0,
+     "y": 324.0,
+     "has_position": true
+    },
+    {
+     "name": "ppp_rx_3_0",
+     "kind": "receiver",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ip_dgram_v4"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 62.0,
+     "y": 462.0,
+     "has_position": true
+    },
+    {
+     "name": "ppp_rx_4_0",
+     "kind": "receiver",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ip_dgram_v4"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 154.0,
+     "y": 554.0,
+     "has_position": true
+    },
+    {
+     "name": "ppp_rx_5_0",
+     "kind": "receiver",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ip_dgram_v4"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 384.0,
+     "y": 462.0,
+     "has_position": true
+    },
+    {
+     "name": "ppp_tx_2_0",
+     "kind": "transmitter",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ip_dgram_v4"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 62.0,
+     "y": 278.0,
+     "has_position": true
+    },
+    {
+     "name": "ppp_tx_3_0",
+     "kind": "transmitter",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ip_dgram_v4"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 62.0,
+     "y": 416.0,
+     "has_position": true
+    },
+    {
+     "name": "ppp_tx_4_0",
+     "kind": "transmitter",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ip_dgram_v4"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 154.0,
+     "y": 508.0,
+     "has_position": true
+    },
+    {
+     "name": "ppp_tx_5_0",
+     "kind": "transmitter",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ip_dgram_v4"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 292.0,
+     "y": 462.0,
+     "has_position": true
+    },
+    {
+     "name": "rip",
+     "kind": "processor",
+     "process_model": "rip_v3",
+     "x": 338.0,
+     "y": 154.0,
+     "has_position": true
+    },
+    {
+     "name": "rrp",
+     "kind": "processor",
+     "process_model": "rrp_mgr",
+     "x": 338.0,
+     "y": 32.0,
+     "has_position": true
+    },
+    {
+     "name": "rsvp",
+     "kind": "processor",
+     "process_model": "rsvp",
+     "x": 476.0,
+     "y": 232.0,
+     "has_position": true
+    },
+    {
+     "name": "smac_port_rx_1_0",
+     "kind": "receiver",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "data rate",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "double",
+          "v": 1.0
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "radio"
+       }
+      }
+     ],
+     "x": 522.0,
+     "y": 476.0,
+     "has_position": true
+    },
+    {
+     "name": "smac_port_tx_1_0",
+     "kind": "transmitter",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "data rate",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "double",
+          "v": 1.0
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "radio"
+       }
+      }
+     ],
+     "x": 706.0,
+     "y": 476.0,
+     "has_position": true
+    },
+    {
+     "name": "smart_mac",
+     "kind": "processor",
+     "process_model": "smart_mac",
+     "x": 614.0,
+     "y": 430.0,
+     "has_position": true
+    },
+    {
+     "name": "sysmgt",
+     "kind": "processor",
+     "process_model": "ip_system_management",
+     "x": 16.0,
+     "y": 186.0,
+     "has_position": true
+    },
+    {
+     "name": "tcp",
+     "kind": "processor",
+     "process_model": "tcp_manager_v3",
+     "x": 384.0,
+     "y": 232.0,
+     "has_position": true
+    },
+    {
+     "name": "tpal",
+     "kind": "processor",
+     "process_model": "tpal_v3",
+     "x": 384.0,
+     "y": 154.0,
+     "has_position": true
+    },
+    {
+     "name": "udp",
+     "kind": "processor",
+     "process_model": "rip_udp_v3",
+     "x": 338.0,
+     "y": 232.0,
+     "has_position": true
+    }
+   ],
+   "connections": [
+    {
+     "name": "ARP0_to_mac0",
+     "kind": "stream",
+     "src_module": "ARP0",
+     "src_index": 0,
+     "dst_module": "mac0",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_410145",
+     "kind": "stream",
+     "src_module": "ARP0",
+     "src_index": 1,
+     "dst_module": "ip",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_4109",
+     "kind": "stream",
+     "src_module": "ARP1",
+     "src_index": 0,
+     "dst_module": "smart_mac",
+     "dst_index": 2
+    },
+    {
+     "name": "in_port_1",
+     "kind": "stream",
+     "src_module": "ARP1",
+     "src_index": 1,
+     "dst_module": "ip",
+     "dst_index": 2
+    },
+    {
+     "name": "strm_410141",
+     "kind": "stream",
+     "src_module": "bgp",
+     "src_index": 0,
+     "dst_module": "tcp",
+     "dst_index": 1
+    },
+    {
+     "name": "eigrp_to_ip_encap",
+     "kind": "stream",
+     "src_module": "eigrp",
+     "src_index": 0,
+     "dst_module": "ip_encap",
+     "dst_index": 5
+    },
+    {
+     "name": "eth_port_rx_0_0_to_mac0",
+     "kind": "stream",
+     "src_module": "eth_port_rx_0_0",
+     "src_index": 0,
+     "dst_module": "mac0",
+     "dst_index": 0
+    },
+    {
+     "name": "igrp_to_ip_encap",
+     "kind": "stream",
+     "src_module": "igrp",
+     "src_index": 0,
+     "dst_module": "ip_encap",
+     "dst_index": 3
+    },
+    {
+     "name": "strm_410142",
+     "kind": "stream",
+     "src_module": "ip",
+     "src_index": 0,
+     "dst_module": "ip_encap",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_410144",
+     "kind": "stream",
+     "src_module": "ip",
+     "src_index": 1,
+     "dst_module": "ARP0",
+     "dst_index": 1
+    },
+    {
+     "name": "port_1",
+     "kind": "stream",
+     "src_module": "ip",
+     "src_index": 2,
+     "dst_module": "ARP1",
+     "dst_index": 1
+    },
+    {
+     "name": "port_0",
+     "kind": "stream",
+     "src_module": "ip",
+     "src_index": 3,
+     "dst_module": "ppp_tx_2_0",
+     "dst_index": 0
+    },
+    {
+     "name": "port_2",
+     "kind": "stream",
+     "src_module": "ip",
+     "src_index": 4,
+     "dst_module": "ppp_tx_3_0",
+     "dst_index": 0
+    },
+    {
+     "name": "port_3",
+     "kind": "stream",
+     "src_module": "ip",
+     "src_index": 5,
+     "dst_module": "ppp_tx_4_0",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_410150",
+     "kind": "stream",
+     "src_module": "ip",
+     "src_index": 6,
+     "dst_module": "ppp_tx_5_0",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_410143",
+     "kind": "stream",
+     "src_module": "ip_encap",
+     "src_index": 0,
+     "dst_module": "ip",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_410122",
+     "kind": "stream",
+     "src_module": "ip_encap",
+     "src_index": 1,
+     "dst_module": "ospf",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_15_2",
+     "kind": "stream",
+     "src_module": "ip_encap",
+     "src_index": 2,
+     "dst_module": "udp",
+     "dst_index": 0
+    },
+    {
+     "name": "ip_encap_to_igrp",
+     "kind": "stream",
+     "src_module": "ip_encap",
+     "src_index": 3,
+     "dst_module": "igrp",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_410138",
+     "kind": "stream",
+     "src_module": "ip_encap",
+     "src_index": 4,
+     "dst_module": "tcp",
+     "dst_index": 0
+    },
+    {
+     "name": "ip_encap_to_eigrp",
+     "kind": "stream",
+     "src_module": "ip_encap",
+     "src_index": 5,
+     "dst_module": "eigrp",
+     "dst_index": 0
+    },
+    {
+     "name": "ip_encap_to_rsvp",
+     "kind": "stream",
+     "src_module": "ip_encap",
+     "src_index": 6,
+     "dst_module": "rsvp",
+     "dst_index": 0
+    },
+    {
+     "name": "ip_encap_to_isis",
+     "kind": "stream",
+     "src_module": "ip_encap",
+     "src_index": 7,
+     "dst_module": "isis",
+     "dst_index": 0
+    },
+    {
+     "name": "isis_to_ip_encap",
+     "kind": "stream",
+     "src_module": "isis",
+     "src_index": 0,
+     "dst_module": "ip_encap",
+     "dst_index": 7
+    },
+    {
+     "name": "ldp_to_tpal",
+     "kind": "stream",
+     "src_module": "ldp",
+     "src_index": 0,
+     "dst_module": "tpal",
+     "dst_index": 2
+    },
+    {
+     "name": "mac0_to_eth_port_tx_0_0",
+     "kind": "stream",
+     "src_module": "mac0",
+     "src_index": 0,
+     "dst_module": "eth_port_tx_0_0",
+     "dst_index": 0
+    },
+    {
+     "name": "mac0_to_ARP0",
+     "kind": "stream",
+     "src_module": "mac0",
+     "src_index": 1,
+     "dst_module": "ARP0",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_4115",
+     "kind": "stream",
+     "src_module": "mobile_ip",
+     "src_index": 0,
+     "dst_module": "udp",
+     "dst_index": 4
+    },
+    {
+     "name": "strm_410123",
+     "kind": "stream",
+     "src_module": "ospf",
+     "src_index": 0,
+     "dst_module": "ip_encap",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_410146",
+     "kind": "stream",
+     "src_module": "ppp_rx_2_0",
+     "src_index": 0,
+     "dst_module": "ip",
+     "dst_index": 3
+    },
+    {
+     "name": "strm_410147",
+     "kind": "stream",
+     "src_module": "ppp_rx_3_0",
+     "src_index": 0,
+     "dst_module": "ip",
+     "dst_index": 4
+    },
+    {
+     "name": "strm_410148",
+     "kind": "stream",
+     "src_module": "ppp_rx_4_0",
+     "src_index": 0,
+     "dst_module": "ip",
+     "dst_index": 5
+    },
+    {
+     "name": "strm_410149",
+     "kind": "stream",
+     "src_module": "ppp_rx_5_0",
+     "src_index": 0,
+     "dst_module": "ip",
+     "dst_index": 6
+    },
+    {
+     "name": "strm_10",
+     "kind": "stream",
+     "src_module": "rip",
+     "src_index": 0,
+     "dst_module": "udp",
+     "dst_index": 1
+    },
+    {
+     "name": "rrp_to_udp",
+     "kind": "stream",
+     "src_module": "rrp",
+     "src_index": 0,
+     "dst_module": "udp",
+     "dst_index": 3
+    },
+    {
+     "name": "rsvp_to_ip_encap",
+     "kind": "stream",
+     "src_module": "rsvp",
+     "src_index": 0,
+     "dst_module": "ip_encap",
+     "dst_index": 6
+    },
+    {
+     "name": "rx",
+     "kind": "stream",
+     "src_module": "smac_port_rx_1_0",
+     "src_index": 0,
+     "dst_module": "smart_mac",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_4110",
+     "kind": "stream",
+     "src_module": "smart_mac",
+     "src_index": 0,
+     "dst_module": "ARP1",
+     "dst_index": 2
+    },
+    {
+     "name": "tx",
+     "kind": "stream",
+     "src_module": "smart_mac",
+     "src_index": 1,
+     "dst_module": "smac_port_tx_1_0",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_410139",
+     "kind": "stream",
+     "src_module": "tcp",
+     "src_index": 0,
+     "dst_module": "ip_encap",
+     "dst_index": 4
+    },
+    {
+     "name": "strm_410140",
+     "kind": "stream",
+     "src_module": "tcp",
+     "src_index": 1,
+     "dst_module": "bgp",
+     "dst_index": 0
+    },
+    {
+     "name": "tcp_to_tpal",
+     "kind": "stream",
+     "src_module": "tcp",
+     "src_index": 2,
+     "dst_module": "tpal",
+     "dst_index": 0
+    },
+    {
+     "name": "tpal_to_tcp",
+     "kind": "stream",
+     "src_module": "tpal",
+     "src_index": 0,
+     "dst_module": "tcp",
+     "dst_index": 2
+    },
+    {
+     "name": "tpal_to_udp",
+     "kind": "stream",
+     "src_module": "tpal",
+     "src_index": 1,
+     "dst_module": "udp",
+     "dst_index": 2
+    },
+    {
+     "name": "tpal_to_ldp",
+     "kind": "stream",
+     "src_module": "tpal",
+     "src_index": 2,
+     "dst_module": "ldp",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_16_2",
+     "kind": "stream",
+     "src_module": "udp",
+     "src_index": 0,
+     "dst_module": "ip_encap",
+     "dst_index": 2
+    },
+    {
+     "name": "strm_11",
+     "kind": "stream",
+     "src_module": "udp",
+     "src_index": 1,
+     "dst_module": "rip",
+     "dst_index": 0
+    },
+    {
+     "name": "udp_to_tpal",
+     "kind": "stream",
+     "src_module": "udp",
+     "src_index": 2,
+     "dst_module": "tpal",
+     "dst_index": 1
+    },
+    {
+     "name": "udp_to_rrp",
+     "kind": "stream",
+     "src_module": "udp",
+     "src_index": 3,
+     "dst_module": "rrp",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_4116",
+     "kind": "stream",
+     "src_module": "udp",
+     "src_index": 4,
+     "dst_module": "mobile_ip",
+     "dst_index": 0
+    },
+    {
+     "name": "eth_port_tx_0_0_to_mac0_stat",
+     "kind": "statwire",
+     "src_module": "eth_port_tx_0_0",
+     "dst_module": "mac0",
+     "src_stat": "[0].point-to-point transmitter.busy",
+     "dst_stat": "0"
+    },
+    {
+     "name": "eth_port_rx_0_0_to_mac0_stat",
+     "kind": "statwire",
+     "src_module": "eth_port_rx_0_0",
+     "dst_module": "mac0",
+     "src_stat": "[0].point-to-point receiver.busy",
+     "dst_stat": "1"
+    }
+   ]
+  },
+  {
+   "name": "smac_manet_station_adv",
+   "modules": [
+    {
+     "name": "CPU",
+     "kind": "processor",
+     "process_model": "server_mgr",
+     "x": 246.0,
+     "y": 62.0,
+     "has_position": true
+    },
+    {
+     "name": "arp",
+     "kind": "processor",
+     "process_model": "ip_arp_v4",
+     "x": 154.0,
+     "y": 200.0,
+     "has_position": true
+    },
+    {
+     "name": "ip",
+     "kind": "processor",
+     "process_model": "ip_dispatch",
+     "x": 154.0,
+     "y": 154.0,
+     "has_position": true
+    },
+    {
+     "name": "ip_encap",
+     "kind": "processor",
+     "process_model": "ip_encap_v4",
+     "x": 154.0,
+     "y": 108.0,
+     "has_position": true
+    },
+    {
+     "name": "manet_rte_mgr",
+     "kind": "processor",
+     "process_model": "manet_rte_mgr",
+     "x": 338.0,
+     "y": 108.0,
+     "has_position": true
+    },
+    {
+     "name": "smac_port_rx_0_0",
+     "kind": "receiver",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "data rate",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "double",
+          "v": 1.0
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "radio"
+       }
+      }
+     ],
+     "x": 62.0,
+     "y": 292.0,
+     "has_position": true
+    },
+    {
+     "name": "smac_port_tx_0_0",
+     "kind": "transmitter",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "data rate",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "double",
+          "v": 1.0
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "radio"
+       }
+      }
+     ],
+     "x": 246.0,
+     "y": 292.0,
+     "has_position": true
+    },
+    {
+     "name": "smart_mac",
+     "kind": "processor",
+     "process_model": "smart_mac",
+     "x": 154.0,
+     "y": 246.0,
+     "has_position": true
+    },
+    {
+     "name": "traf_src",
+     "kind": "processor",
+     "process_model": "manet_dispatcher",
+     "x": 154.0,
+     "y": 62.0,
+     "has_position": true
+    },
+    {
+     "name": "udp",
+     "kind": "processor",
+     "process_model": "rip_udp_v3",
+     "x": 246.0,
+     "y": 108.0,
+     "has_position": true
+    }
+   ],
+   "connections": [
+    {
+     "name": "strm_4110",
+     "kind": "stream",
+     "src_module": "arp",
+     "src_index": 0,
+     "dst_module": "smart_mac",
+     "dst_index": 0
+    },
+    {
+     "name": "in_port_0",
+     "kind": "stream",
+     "src_module": "arp",
+     "src_index": 1,
+     "dst_module": "ip",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_9",
+     "kind": "stream",
+     "src_module": "ip",
+     "src_index": 0,
+     "dst_module": "ip_encap",
+     "dst_index": 0
+    },
+    {
+     "name": "port_0",
+     "kind": "stream",
+     "src_module": "ip",
+     "src_index": 1,
+     "dst_module": "arp",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_8",
+     "kind": "stream",
+     "src_module": "ip_encap",
+     "src_index": 0,
+     "dst_module": "ip",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_4112",
+     "kind": "stream",
+     "src_module": "ip_encap",
+     "src_index": 1,
+     "dst_module": "traf_src",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_4113",
+     "kind": "stream",
+     "src_module": "ip_encap",
+     "src_index": 2,
+     "dst_module": "udp",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_4116",
+     "kind": "stream",
+     "src_module": "manet_rte_mgr",
+     "src_index": 0,
+     "dst_module": "udp",
+     "dst_index": 1
+    },
+    {
+     "name": "rx",
+     "kind": "stream",
+     "src_module": "smac_port_rx_0_0",
+     "src_index": 0,
+     "dst_module": "smart_mac",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_4109",
+     "kind": "stream",
+     "src_module": "smart_mac",
+     "src_index": 0,
+     "dst_module": "arp",
+     "dst_index": 1
+    },
+    {
+     "name": "tx",
+     "kind": "stream",
+     "src_module": "smart_mac",
+     "src_index": 1,
+     "dst_module": "smac_port_tx_0_0",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_4111",
+     "kind": "stream",
+     "src_module": "traf_src",
+     "src_index": 0,
+     "dst_module": "ip_encap",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_4114",
+     "kind": "stream",
+     "src_module": "udp",
+     "src_index": 0,
+     "dst_module": "manet_rte_mgr",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_4115",
+     "kind": "stream",
+     "src_module": "udp",
+     "src_index": 1,
+     "dst_module": "ip_encap",
+     "dst_index": 2
+    }
+   ],
+   "description": "SMART MAC Station"
+  },
+  {
+   "name": "smac_server_adv",
+   "modules": [
+    {
+     "name": "CPU",
+     "kind": "processor",
+     "process_model": "server_mgr",
+     "x": 292.0,
+     "y": 62.0,
+     "has_position": true
+    },
+    {
+     "name": "application",
+     "kind": "processor",
+     "process_model": "gna_clsvr_mgr",
+     "x": 200.0,
+     "y": 62.0,
+     "has_position": true
+    },
+    {
+     "name": "arp",
+     "kind": "processor",
+     "process_model": "ip_arp_v4",
+     "x": 200.0,
+     "y": 292.0,
+     "has_position": true
+    },
+    {
+     "name": "ip",
+     "kind": "processor",
+     "process_model": "ip_dispatch",
+     "x": 200.0,
+     "y": 246.0,
+     "has_position": true
+    },
+    {
+     "name": "ip_encap",
+     "kind": "processor",
+     "process_model": "ip_encap_v4",
+     "x": 200.0,
+     "y": 200.0,
+     "has_position": true
+    },
+    {
+     "name": "manet_rte_mgr",
+     "kind": "processor",
+     "process_model": "manet_rte_mgr",
+     "x": 108.0,
+     "y": 62.0,
+     "has_position": true
+    },
+    {
+     "name": "mobile_ip",
+     "kind": "processor",
+     "process_model": "mobile_ip_reg_mgr",
+     "x": 62.0,
+     "y": 108.0,
+     "has_position": true
+    },
+    {
+     "name": "rsvp",
+     "kind": "processor",
+     "process_model": "rsvp",
+     "x": 292.0,
+     "y": 154.0,
+     "has_position": true
+    },
+    {
+     "name": "smart_mac",
+     "kind": "processor",
+     "process_model": "smart_mac",
+     "x": 200.0,
+     "y": 338.0,
+     "has_position": true
+    },
+    {
+     "name": "tcp",
+     "kind": "processor",
+     "process_model": "tcp_manager_v3",
+     "x": 200.0,
+     "y": 154.0,
+     "has_position": true
+    },
+    {
+     "name": "tpal",
+     "kind": "processor",
+     "process_model": "tpal_v3",
+     "x": 200.0,
+     "y": 108.0,
+     "has_position": true
+    },
+    {
+     "name": "udp",
+     "kind": "processor",
+     "process_model": "rip_udp_v3",
+     "x": 108.0,
+     "y": 154.0,
+     "has_position": true
+    },
+    {
+     "name": "wlan_port_rx_0_0",
+     "kind": "receiver",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "data rate",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "double",
+          "v": 1.0
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "radio"
+       }
+      }
+     ],
+     "x": 108.0,
+     "y": 384.0,
+     "has_position": true
+    },
+    {
+     "name": "wlan_port_tx_0_0",
+     "kind": "transmitter",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "data rate",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "double",
+          "v": 1.0
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "radio"
+       }
+      }
+     ],
+     "x": 292.0,
+     "y": 384.0,
+     "has_position": true
+    }
+   ],
+   "connections": [
+    {
+     "name": "strm_220",
+     "kind": "stream",
+     "src_module": "application",
+     "src_index": 0,
+     "dst_module": "tpal",
+     "dst_index": 2
+    },
+    {
+     "name": "strm_4110",
+     "kind": "stream",
+     "src_module": "arp",
+     "src_index": 0,
+     "dst_module": "smart_mac",
+     "dst_index": 0
+    },
+    {
+     "name": "in_port_0",
+     "kind": "stream",
+     "src_module": "arp",
+     "src_index": 1,
+     "dst_module": "ip",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_9",
+     "kind": "stream",
+     "src_module": "ip",
+     "src_index": 0,
+     "dst_module": "ip_encap",
+     "dst_index": 0
+    },
+    {
+     "name": "port_0",
+     "kind": "stream",
+     "src_module": "ip",
+     "src_index": 1,
+     "dst_module": "arp",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_8",
+     "kind": "stream",
+     "src_module": "ip_encap",
+     "src_index": 0,
+     "dst_module": "ip",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_4105",
+     "kind": "stream",
+     "src_module": "ip_encap",
+     "src_index": 1,
+     "dst_module": "tcp",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_15_2",
+     "kind": "stream",
+     "src_module": "ip_encap",
+     "src_index": 2,
+     "dst_module": "udp",
+     "dst_index": 0
+    },
+    {
+     "name": "ip_encap_to_rsvp",
+     "kind": "stream",
+     "src_module": "ip_encap",
+     "src_index": 6,
+     "dst_module": "rsvp",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_4112",
+     "kind": "stream",
+     "src_module": "manet_rte_mgr",
+     "src_index": 0,
+     "dst_module": "udp",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_4115",
+     "kind": "stream",
+     "src_module": "mobile_ip",
+     "src_index": 0,
+     "dst_module": "udp",
+     "dst_index": 3
+    },
+    {
+     "name": "rsvp_to_ip_encap",
+     "kind": "stream",
+     "src_module": "rsvp",
+     "src_index": 0,
+     "dst_module": "ip_encap",
+     "dst_index": 6
+    },
+    {
+     "name": "strm_4109",
+     "kind": "stream",
+     "src_module": "smart_mac",
+     "src_index": 0,
+     "dst_module": "arp",
+     "dst_index": 1
+    },
+    {
+     "name": "tx",
+     "kind": "stream",
+     "src_module": "smart_mac",
+     "src_index": 1,
+     "dst_module": "wlan_port_tx_0_0",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_4104",
+     "kind": "stream",
+     "src_module": "tcp",
+     "src_index": 0,
+     "dst_module": "ip_encap",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_222",
+     "kind": "stream",
+     "src_module": "tcp",
+     "src_index": 1,
+     "dst_module": "tpal",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_221",
+     "kind": "stream",
+     "src_module": "tpal",
+     "src_index": 0,
+     "dst_module": "tcp",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_210",
+     "kind": "stream",
+     "src_module": "tpal",
+     "src_index": 2,
+     "dst_module": "application",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_4107",
+     "kind": "stream",
+     "src_module": "tpal",
+     "src_index": 3,
+     "dst_module": "udp",
+     "dst_index": 2
+    },
+    {
+     "name": "strm_16_2",
+     "kind": "stream",
+     "src_module": "udp",
+     "src_index": 0,
+     "dst_module": "ip_encap",
+     "dst_index": 2
+    },
+    {
+     "name": "strm_4111",
+     "kind": "stream",
+     "src_module": "udp",
+     "src_index": 1,
+     "dst_module": "manet_rte_mgr",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_4108",
+     "kind": "stream",
+     "src_module": "udp",
+     "src_index": 2,
+     "dst_module": "tpal",
+     "dst_index": 3
+    },
+    {
+     "name": "strm_4116",
+     "kind": "stream",
+     "src_module": "udp",
+     "src_index": 3,
+     "dst_module": "mobile_ip",
+     "dst_index": 0
+    },
+    {
+     "name": "rx",
+     "kind": "stream",
+     "src_module": "wlan_port_rx_0_0",
+     "src_index": 0,
+     "dst_module": "smart_mac",
+     "dst_index": 1
+    }
+   ],
+   "description": "SMART MAC Server"
+  },
+  {
+   "name": "smac_wkstn_adv",
+   "modules": [
+    {
+     "name": "CPU",
+     "kind": "processor",
+     "process_model": "server_mgr",
+     "x": 292.0,
+     "y": 62.0,
+     "has_position": true
+    },
+    {
+     "name": "application",
+     "kind": "processor",
+     "process_model": "gna_clsvr_mgr",
+     "x": 200.0,
+     "y": 62.0,
+     "has_position": true
+    },
+    {
+     "name": "arp",
+     "kind": "processor",
+     "process_model": "ip_arp_v4",
+     "x": 200.0,
+     "y": 292.0,
+     "has_position": true
+    },
+    {
+     "name": "ip",
+     "kind": "processor",
+     "process_model": "ip_dispatch",
+     "x": 200.0,
+     "y": 246.0,
+     "has_position": true
+    },
+    {
+     "name": "ip_encap",
+     "kind": "processor",
+     "process_model": "ip_encap_v4",
+     "x": 200.0,
+     "y": 200.0,
+     "has_position": true
+    },
+    {
+     "name": "manet_rte_mgr",
+     "kind": "processor",
+     "process_model": "manet_rte_mgr",
+     "x": 108.0,
+     "y": 62.0,
+     "has_position": true
+    },
+    {
+     "name": "mobile_ip",
+     "kind": "processor",
+     "process_model": "mobile_ip_reg_mgr",
+     "x": 62.0,
+     "y": 108.0,
+     "has_position": true
+    },
+    {
+     "name": "rsvp",
+     "kind": "processor",
+     "process_model": "rsvp",
+     "x": 292.0,
+     "y": 154.0,
+     "has_position": true
+    },
+    {
+     "name": "smac_port_rx_0_0",
+     "kind": "receiver",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "data rate",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "double",
+          "v": 1.0
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "radio"
+       }
+      }
+     ],
+     "x": 108.0,
+     "y": 384.0,
+     "has_position": true
+    },
+    {
+     "name": "smac_port_tx_0_0",
+     "kind": "transmitter",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "data rate",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "double",
+          "v": 1.0
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "radio"
+       }
+      }
+     ],
+     "x": 292.0,
+     "y": 384.0,
+     "has_position": true
+    },
+    {
+     "name": "smart_mac",
+     "kind": "processor",
+     "process_model": "smart_mac",
+     "x": 200.0,
+     "y": 338.0,
+     "has_position": true
+    },
+    {
+     "name": "tcp",
+     "kind": "processor",
+     "process_model": "tcp_manager_v3",
+     "x": 200.0,
+     "y": 154.0,
+     "has_position": true
+    },
+    {
+     "name": "tpal",
+     "kind": "processor",
+     "process_model": "tpal_v3",
+     "x": 200.0,
+     "y": 108.0,
+     "has_position": true
+    },
+    {
+     "name": "udp",
+     "kind": "processor",
+     "process_model": "rip_udp_v3",
+     "x": 108.0,
+     "y": 154.0,
+     "has_position": true
+    }
+   ],
+   "connections": [
+    {
+     "name": "strm_190",
+     "kind": "stream",
+     "src_module": "application",
+     "src_index": 0,
+     "dst_module": "tpal",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_4110",
+     "kind": "stream",
+     "src_module": "arp",
+     "src_index": 0,
+     "dst_module": "smart_mac",
+     "dst_index": 0
+    },
+    {
+     "name": "in_port_0",
+     "kind": "stream",
+     "src_module": "arp",
+     "src_index": 1,
+     "dst_module": "ip",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_9",
+     "kind": "stream",
+     "src_module": "ip",
+     "src_index": 0,
+     "dst_module": "ip_encap",
+     "dst_index": 0
+    },
+    {
+     "name": "port_0",
+     "kind": "stream",
+     "src_module": "ip",
+     "src_index": 1,
+     "dst_module": "arp",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_8",
+     "kind": "stream",
+     "src_module": "ip_encap",
+     "src_index": 0,
+     "dst_module": "ip",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_4105",
+     "kind": "stream",
+     "src_module": "ip_encap",
+     "src_index": 1,
+     "dst_module": "tcp",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_15_2",
+     "kind": "stream",
+     "src_module": "ip_encap",
+     "src_index": 2,
+     "dst_module": "udp",
+     "dst_index": 0
+    },
+    {
+     "name": "ip_encap_to_rsvp",
+     "kind": "stream",
+     "src_module": "ip_encap",
+     "src_index": 6,
+     "dst_module": "rsvp",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_4112",
+     "kind": "stream",
+     "src_module": "manet_rte_mgr",
+     "src_index": 0,
+     "dst_module": "udp",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_4115",
+     "kind": "stream",
+     "src_module": "mobile_ip",
+     "src_index": 0,
+     "dst_module": "udp",
+     "dst_index": 3
+    },
+    {
+     "name": "rsvp_to_ip_encap",
+     "kind": "stream",
+     "src_module": "rsvp",
+     "src_index": 0,
+     "dst_module": "ip_encap",
+     "dst_index": 6
+    },
+    {
+     "name": "rx",
+     "kind": "stream",
+     "src_module": "smac_port_rx_0_0",
+     "src_index": 0,
+     "dst_module": "smart_mac",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_4109",
+     "kind": "stream",
+     "src_module": "smart_mac",
+     "src_index": 0,
+     "dst_module": "arp",
+     "dst_index": 1
+    },
+    {
+     "name": "tx",
+     "kind": "stream",
+     "src_module": "smart_mac",
+     "src_index": 1,
+     "dst_module": "smac_port_tx_0_0",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_4104",
+     "kind": "stream",
+     "src_module": "tcp",
+     "src_index": 0,
+     "dst_module": "ip_encap",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_222",
+     "kind": "stream",
+     "src_module": "tcp",
+     "src_index": 1,
+     "dst_module": "tpal",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_221",
+     "kind": "stream",
+     "src_module": "tpal",
+     "src_index": 0,
+     "dst_module": "tcp",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_200",
+     "kind": "stream",
+     "src_module": "tpal",
+     "src_index": 1,
+     "dst_module": "application",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_4107",
+     "kind": "stream",
+     "src_module": "tpal",
+     "src_index": 3,
+     "dst_module": "udp",
+     "dst_index": 2
+    },
+    {
+     "name": "strm_16_2",
+     "kind": "stream",
+     "src_module": "udp",
+     "src_index": 0,
+     "dst_module": "ip_encap",
+     "dst_index": 2
+    },
+    {
+     "name": "strm_4111",
+     "kind": "stream",
+     "src_module": "udp",
+     "src_index": 1,
+     "dst_module": "manet_rte_mgr",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_4108",
+     "kind": "stream",
+     "src_module": "udp",
+     "src_index": 2,
+     "dst_module": "tpal",
+     "dst_index": 3
+    },
+    {
+     "name": "strm_4116",
+     "kind": "stream",
+     "src_module": "udp",
+     "src_index": 3,
+     "dst_module": "mobile_ip",
+     "dst_index": 0
+    }
+   ],
+   "description": "SMART MAC Workstation"
+  }
+ ],
+ "process_models": [
+  {
+   "name": "bgp"
+  },
+  {
+   "name": "eigrp"
+  },
+  {
+   "name": "ethernet_mac_v2"
+  },
+  {
+   "name": "gna_clsvr_mgr"
+  },
+  {
+   "name": "igrp"
+  },
+  {
+   "name": "ip_arp_v4"
+  },
+  {
+   "name": "ip_dispatch"
+  },
+  {
+   "name": "ip_encap_v4"
+  },
+  {
+   "name": "ip_system_management"
+  },
+  {
+   "name": "isis"
+  },
+  {
+   "name": "legacy_protocols"
+  },
+  {
+   "name": "manet_dispatcher"
+  },
+  {
+   "name": "manet_rte_mgr"
+  },
+  {
+   "name": "mobile_ip_reg_mgr"
+  },
+  {
+   "name": "mpls_ldp_mgr"
+  },
+  {
+   "name": "oms_resource_manager"
+  },
+  {
+   "name": "ospf_v2"
+  },
+  {
+   "name": "random_mobility_mgr"
+  },
+  {
+   "name": "receiver_group_config"
+  },
+  {
+   "name": "rip_udp_v3"
+  },
+  {
+   "name": "rip_v3"
+  },
+  {
+   "name": "rrp_mgr"
+  },
+  {
+   "name": "rsvp"
+  },
+  {
+   "name": "server_mgr"
+  },
+  {
+   "name": "smart_mac"
+  },
+  {
+   "name": "smart_mac_config"
+  },
+  {
+   "name": "tcp_manager_v3"
+  },
+  {
+   "name": "tpal_v3"
+  }
+ ]
+}
