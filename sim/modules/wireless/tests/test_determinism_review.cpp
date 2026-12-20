@@ -673,9 +673,13 @@ TEST_CASE("the receiver group is frozen at the first transmission: a node drivin
     Scenario s = make_threshold_scenario(5000.0, 50.0, a, b);
     REQUIRE(s.n().run_until(SimTime::from_seconds(1.0)).has_value());
     CHECK(s.n().errors().empty());
-    // A transmitted plenty; its own receiver (distance 0) heard every frame.
+    // A transmitted plenty. Finding W18, 2026-12-21: its own receiver no longer hears any of it
+    // (`wlan_rxgroup.ps.c:116-120`), so a's power statistic carries only the single 0.0 written at
+    // registration -- the same count this case asserts for b, and for the same reason it asserts
+    // b's: nothing reached that receiver. The case's own subject, that the group is frozen at the
+    // first transmission, is b's assertion and is untouched.
     REQUIRE(s.s().transmissions() > 50);
-    CHECK(rx_power_writes(s, a) > 50);
+    CHECK(rx_power_writes(s, a) == 1);
     // B ended 50 m away and never heard a thing, because the group was fixed when it was 5 km off.
     CHECK(rx_power_writes(s, b) == 1);
 }

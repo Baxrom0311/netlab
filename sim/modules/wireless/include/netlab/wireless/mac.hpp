@@ -109,6 +109,7 @@ public:
     std::uint64_t backoff_completions() const { return backoff_completions_; }
     // Frames the ecc stage marked undecodable, which is what makes the station wait an EIFS.
     std::uint64_t bad_frames() const { return bad_frames_; }
+    std::uint64_t self_overlap_discards() const { return self_overlap_discards_; }
     bool waiting_eifs() const { return wait_eifs_; }
     // How many times a wait-for-response timer expired without the ACK or CTS arriving, and how
     // many times the EIFS was armed by any cause (an undecodable frame or such a timeout) - W1
@@ -175,7 +176,7 @@ private:
     void process_data_frame(packet::Packet& pk, FrameType type);
     void process_control_frame(packet::Packet& pk, FrameType type);
     // An erroneous reception: the station must wait an EIFS instead of a DIFS.
-    void note_bad_frame();
+    void note_bad_frame(bool arm_eifs);
     void deliver_to_higher(packet::Packet body, SimTime arrival, std::uint64_t bits,
                            std::int64_t src, std::int32_t protocol);
     void enqueue_relay(packet::Packet body, std::int64_t final_dest, SimTime arrival,
@@ -242,6 +243,13 @@ private:
     SimTime nav_{};                // absolute time the NAV expires
     bool wait_eifs_ = false;       // an erroneous frame was seen: wait EIFS, not DIFS
     bool tx_busy_ = false;
+    // Finding W18. `wlan_mac`'s `rcvd_bad_packet`: a reception that overlapped this station's own
+    // transmission is spoiled at the MAC, because the reference's PHY never let the station hear
+    // itself and so never spoiled it. `self_overlap_` is the flag (set at lines 7247 and 7291 of
+    // `wlan_mac.pr.m`, consumed at 4360); `self_overlap_armable_` is the reference's own guard
+    // that marks at most one reception per transmission (`wlan_frame_transmit`, 1902-1906).
+    bool self_overlap_ = false;
+    bool self_overlap_armable_ = false;
     bool tx_complete_seen_ = false;
     // A transition from an unforced state to itself re-runs that state's enter executive, which
     // is correct FSM semantics and a trap for any enter executive with a side effect. TRANSMIT
@@ -344,7 +352,7 @@ private:
     std::uint64_t retry_events_ = 0, dropped_retry_ = 0, dropped_overflow_ = 0;
     std::uint64_t msdus_delivered_ = 0, bits_delivered_ = 0, msdu_counter_ = 0;
     std::uint64_t body_bits_delivered_ = 0;
-    std::uint64_t bad_frames_ = 0, reassembly_discards_ = 0;
+    std::uint64_t bad_frames_ = 0, reassembly_discards_ = 0, self_overlap_discards_ = 0;
     std::uint64_t response_timeouts_ = 0, eifs_arms_ = 0;
     Indication last_indication_{};
     std::vector<double> drawn_backoffs_;

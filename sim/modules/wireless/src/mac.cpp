@@ -411,6 +411,13 @@ void WlanMac::handle_common_interrupt() {
                 const bool was = receiver_busy_;
                 note_medium_state();
                 if (!was && receiver_busy_) {
+                    // Finding W18, `wlan_mac.pr.m:7247`: a receiver channel's power rising above
+                    // the threshold while this station is transmitting marks the reception bad.
+                    // The guard arms once per transmission, so at most one reception is marked.
+                    if (tx_busy_ && self_overlap_armable_) {
+                        self_overlap_ = true;
+                        self_overlap_armable_ = false;
+                    }
                     // The medium just went busy: a running backoff freezes.
                     if (backoff_pending_) freeze_backoff();
                 } else if (was && !receiver_busy_) {
@@ -419,7 +426,26 @@ void WlanMac::handle_common_interrupt() {
             } else if (index == kInstatTxBusy) {
                 const double v = op_stat_local_read(kInstatTxBusy).value_or(0.0);
                 const bool busy = v > 0.5;
-                if (tx_busy_ && !busy) tx_complete_seen_ = true;
+                if (tx_busy_ && !busy) {
+                    tx_complete_seen_ = true;
+                    // Finding W18, part three. The station no longer hears its own transmission,
+                    // so the receiver's power no longer falls at the end of it and
+                    // `note_medium_state` no longer refreshes the idle time here. The reference
+                    // does not need the receiver for this either: the instant our last bit leaves
+                    // is the instant from which our own interframe space runs. Without this the
+                    // station would measure its DIFS from whenever the medium last went quiet,
+                    // which may be long before, and could contend again immediately.
+                    rcv_idle_time_ = module().now();
+                    // And the flag is bounded here. The reference consumes it at the next frame
+                    // handed up, which is safe there because its PHY hands up every reception it
+                    // began, erroneous ones included. Ours destroys a `MatchStatus::Noise`
+                    // reception without handing it up, so a Noise reception that raised the power
+                    // during our transmission would otherwise leave the flag set to spoil some
+                    // later, innocent frame. If our transmitter has fallen silent and nothing is
+                    // on the air at our receiver, there is no overlapped reception left to arrive
+                    // and the flag cannot have a legitimate consumer.
+                    if (!receiver_busy_) self_overlap_ = false;
+                }
                 tx_busy_ = busy;
             }
             break;
@@ -577,16 +603,22 @@ void WlanMac::write_load(std::uint64_t bits) {
 
 // ---- reception -------------------------------------------------------------------------------
 
-void WlanMac::note_bad_frame() {
+void WlanMac::note_bad_frame(bool arm_eifs) {
     // MEASURED (fact 32): a reception the ecc stage could not accept makes the station defer for
     // an EIFS rather than a DIFS (802.11 9.2.3.4: the EIFS protects the ACK that may follow a
     // frame this station could not decode). The reference sets a flag AND pushes the NAV to
     // `rcv_idle_time + EIFS - DIFS`, so the EIFS survives the flag being consumed; it then needs
     // a backoff before transmitting again.
     ++bad_frames_;
+    need_backoff_ = true;
+    // Finding W18: line 4360 arms the EIFS when `accept == OPC_FALSE` unconditionally, but for a
+    // reception spoiled only by `rcvd_bad_packet` it also requires `expected_frame_type ==
+    // WlanC_None` and the transmitter to be idle -- a station awaiting an ACK or a CTS does NOT
+    // arm an EIFS for a reception its own transmission spoiled, because its response timeout is
+    // already going to handle the failure. `arm_eifs` carries that test in from the caller.
+    if (!arm_eifs) return;
     wait_eifs_ = true;
     ++eifs_arms_;
-    need_backoff_ = true;
     // The frame is handed up at the instant its last bit arrived, which is the instant the
     // receiver's power falls, so `now` is the receiver's idle time.
     const SimTime target = module().now() + eifs(phy_) - phy_.difs();
@@ -604,8 +636,18 @@ void WlanMac::accept_from_phy() {
     // collision, which is both wrong and cheaper than the standard.
     const std::string_view accept_field =
         fmt_of_pk == fmt_name::kWlanControl ? cfd::kAccept : fd::kAccept;
-    if (pk.get_int(accept_field).value_or(1) == 0) {
-        note_bad_frame();
+    // Finding W18, `wlan_mac.pr.m:4360`: the reference's test is
+    // `rcvd_bad_packet == OPC_TRUE || accept == OPC_FALSE`, one disjunction over the flag and the
+    // ecc stage's verdict, both ending in the same discard and the same EIFS. `self_overlap_` is
+    // also set when a frame is handed up while the transmitter is still on the air, which is the
+    // reference's second site (`:7291`, a stream interrupt in the TRANSMIT exit executive).
+    if (tx_busy_) self_overlap_ = true;
+    const bool overlapped = self_overlap_;
+    self_overlap_ = false;
+    const bool rejected_by_ecc = pk.get_int(accept_field).value_or(1) == 0;
+    if (overlapped || rejected_by_ecc) {
+        if (overlapped) ++self_overlap_discards_;
+        note_bad_frame(rejected_by_ecc || (expected_ == FrameType::None && !tx_busy_));
         op_pk_destroy(pk);
         return;
     }
@@ -1208,6 +1250,9 @@ void WlanMac::send_frame(packet::Packet pk, bool control, std::uint64_t mac_bits
     charge_air_time(pk, phy_, mac_bits, rate, channel_rate_, control);
     tx_busy_ = true;
     tx_complete_seen_ = false;
+    // Finding W18: one reception may be marked bad per transmission, as the reference's own guard
+    // allows (`wlan_frame_transmit`, 1902-1906).
+    self_overlap_armable_ = true;
     ++frames_sent_;
     (void)op_pk_send(std::move(pk), kStrmToPhy);
 }

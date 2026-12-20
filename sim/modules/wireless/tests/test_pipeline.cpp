@@ -434,6 +434,10 @@ TEST_CASE("the receiver group honours distance and pathloss thresholds", "[wirel
     q.attrs_of = [&](const ChannelRef&) { return &r; };
 
     RxGroupCriteria crit;
+    // Finding W18, 2026-12-21: the DEFAULT is now exclude, so this case sets the flag explicitly
+    // in both positions rather than relying on it. It is the flag that is under test here, not the
+    // default; the default is pinned in `test_wireless_findings.cpp`.
+    crit.include_same_node = true;
     CHECK(stages::rxgroup(crit)(q).size() == 4);  // everything, same node included
 
     crit.include_same_node = false;

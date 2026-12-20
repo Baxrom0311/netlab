@@ -2457,8 +2457,9 @@ should not spend it again.
 ### W18 — a reception that overlaps our own transmission is spoiled at the MAC there, at the PHY here
 
 - **Module:** wireless
-- **Status:** open, **VERIFIED 2026-12-20 -- the blocker is gone and the answer is the opposite of
-  the one that would have closed this.** The entry said the reference's radio pipeline stages "are
+- **Status:** closed 2026-12-21, VERIFIED -- **fixed in three parts, each falsified on its own.**
+  VERIFIED 2026-12-20 first, when the blocker went and the answer came out the opposite of the one
+  that would have closed this. The entry said the reference's radio pipeline stages "are
   not in this extraction" and that until they were found it was undecidable whether the ecc stage
   also sets `accept` false for a self-overlapped reception, "which is exactly what would make its
   first disjunct true and collapse the EIFS difference to nothing". **The stages exist and are now
@@ -2495,13 +2496,51 @@ should not spend it again.
   unconditionally. This also corrects the parenthetical in the closed entry **W16**, "its own
   node's receiver is a member either way, `include_same_node` defaulting to true": it is a member
   here and is not one there.
-  **Still open, and now decidable rather than guessed.** The fix is two changes that must land
-  together, because either alone is worse than neither: exclude same-node receivers at `rxgroup`
-  as `wlan_rxgroup` does, which removes the self-interference, AND give the MAC the
-  `rcvd_bad_packet` equivalent, because without it a reception that overlapped our transmission
-  would now be ACCEPTED and delivered. That is a `medium` + `mac` + carrier-sense change in this
-  module, with `netlab_wireless_tests` and the collisions gate behind it, and it was not attempted
-  in a wave carrying five other findings (`sim/AGENTS.md` section 5).
+  **Fixed 2026-12-21, in one commit, in the three parts the entry predicted plus one it did not.**
+  1. `RxGroupCriteria::include_same_node` now defaults to **false**, and the same-node demotion is
+     gone from `stages::chanmatch`, which is where the reference has nothing of the kind.
+     **Falsified**: reverted alone, W16's case reads `2 == 1` on both receiver groups and the
+     station's own receiver is back in its own group.
+  2. `WlanMac::self_overlap_` is the `rcvd_bad_packet` equivalent, set at both of the reference's
+     sites -- a receiver's power rising above threshold while this station transmits, guarded to
+     at most one reception per transmission as `wlan_frame_transmit:1902-1906` guards it, and a
+     frame handed up while the transmitter is still busy -- and consumed in `accept_from_phy` as
+     one disjunction with the ecc stage's verdict, exactly as line 4360 writes it.
+     **Falsified**: reverted alone, `self_overlap_discards()` falls to **0** and two colliding
+     saturated stations deliver each other's frames, because with part 1 in place nothing spoils
+     the SNR any more. This is the part that makes part 1 safe.
+  3. The third part was NOT in the entry's list and is the one with teeth. Carrier sense derived
+     "we have stopped transmitting" from the self-reception's power falling, which stamped
+     `rcv_idle_time_`; part 1 takes that away. For a UNICAST sender nothing shows, because the
+     ACK that follows restamps the clock -- which is why **the DCF curve does not move at all**.
+     For a saturated BROADCAST sender there is no ACK and no response timeout: **MEASURED**, with
+     the stamp 623 frames in 0.5 s and a minimum inter-frame gap of 50 000 000 ps, exactly one
+     DIFS, which is what `origin/main` at 99b87c4d measured before any of W18; with the stamp
+     alone reverted, **679 frames and a minimum gap of ZERO**. The stamp is now taken from the
+     transmitter-busy statistic going low. That control -- the untouched tree measuring the same
+     50 000 000 ps as the fixed one -- is what shows the fix preserves the behaviour rather than
+     inventing it.
+  4. And line 4360's own gate, which the "What differs" paragraph below listed as a fourth
+     difference: the EIFS is armed unconditionally when the ecc stage rejected the frame, but for
+     one spoiled only by the flag it needs `expected_frame_type == WlanC_None` and an idle
+     transmitter. `note_bad_frame(bool arm_eifs)` now carries that test, so a station awaiting an
+     ACK or a CTS no longer arms an EIFS for a reception its own transmission spoiled. The 314 us
+     observable the entry derived is therefore gone too.
+  **Measured, this build** (Debug, ASan+UBSan, GCC 15): `netlab_wireless_tests` **17366 assertions
+  in 100 cases**, up from 17352 in 98 -- two new `[findings][w18]` cases. The saturated-BSS curve
+  is **bit-for-bit unchanged**: 0.859557, 0.839751, 0.804101 at 2, 5 and 10 stations, so the
+  ten-station headroom is still **0.039899** below 0.844 against the test's 0.040 band, and
+  `test_dcf.cpp` was not touched.
+  **Six existing cases had to be rewritten**, every one of them an assertion that had pinned the
+  mechanism this finding refutes rather than any behaviour: `test_pipeline.cpp` (the
+  default-constructed criteria), `test_medium.cpp` (self-receptions counted as rejected, two per
+  frame, and the lone sender's own group), `test_review_fidelity.cpp`,
+  `test_determinism_review.cpp` (a's own power statistic written by a's own transmissions), and
+  `test_wireless_findings.cpp` -- **W16's own case, whose parenthetical this entry had already
+  corrected in the wave before**.
+  **Residual, left open as part of W17's half:** the 11g signal-extension rollback at lines
+  4285-4313 still has no counterpart, so `rcv_idle_time` after an undecodable ERP-OFDM frame is
+  6 us later here than there. It is an 11g-only path and independent of everything above.
 - **Reference:** `wlan_mac.pr.m`
   (and, for the radio chain, `~/opnet_std/pipeline_stages/wlan_rxgroup.ps.c:116-120`,
   `wlan_chanmatch.ps.c:29-57`, `wlan_inoise.ps.c:62-77`, `wlan_ecc.ps.c`), read with
@@ -2528,12 +2567,15 @@ should not spend it again.
   lines 4285-4313 an ERP-OFDM reception marked bad sets `disable_signal_extension`, so
   `rcv_idle_time` is rolled back to `current_time - WLANC_11g_SIGNAL_EXTENSION` instead of being
   set to `current_time`: a frame that could not be decoded cannot have carried the 6 us extension.
-- **Ours:** `sim/modules/wireless/src/pipeline.cpp:194-202` (`stages::chanmatch`) and `:153`
-  (the `include_same_node` test in `stages::rxgroup`);
-  `sim/modules/wireless/include/netlab/wireless/pipeline.hpp:115` (the default);
-  `sim/modules/wireless/src/medium.cpp` `RadioReceiver::refresh_noise`;
-  `sim/modules/wireless/src/mac.cpp` `note_bad_frame`
-- **What differs:** This module has no such flag. Our medium folds the node's own transmitter into
+- **Ours:** `sim/modules/wireless/src/pipeline.cpp` (`stages::chanmatch`, the demotion removed) and
+  the `include_same_node` test in `stages::rxgroup`;
+  `sim/modules/wireless/include/netlab/wireless/pipeline.hpp` (`RxGroupCriteria`, the default);
+  `sim/modules/wireless/src/mac.cpp` `note_bad_frame`, `accept_from_phy`,
+  `handle_common_interrupt` and `send_frame`;
+  `sim/modules/wireless/include/netlab/wireless/mac.hpp` (`self_overlap_`,
+  `self_overlap_armable_`, `self_overlap_discards_`)
+- **What differs:** *(as filed; all four of these are now fixed -- see the status)* This module has
+  no such flag. Our medium folds the node's own transmitter into
   the interference of a concurrent reception instead -- `chanmatch` demotes a same-node
   transmission to `MatchStatus::Noise` so its power still reaches the noise accumulator -- and the
   reception is therefore rejected by the ecc stage, handed up with `Accept` 0, and turned into

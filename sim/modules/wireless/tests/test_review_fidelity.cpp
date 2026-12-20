@@ -598,13 +598,16 @@ TEST_CASE("a zero-length run and a lone station leave every statistic consistent
         CHECK(s.n().errors().empty());
         WlanMac* ma = s.mac_of(a);
         REQUIRE(ma != nullptr);
-        // It transmits, it is heard by its own receiver (the measured receiver-group default
-        // considers same-node receivers), that reception is Noise so it is destroyed rather than
-        // handed up, no ACK ever comes, and the MSDU is dropped after the short retry limit.
+        // It transmits, nothing hears it, no ACK ever comes, and the MSDU is dropped after the
+        // short retry limit. Finding W18, 2026-12-21: this used to say the station is heard by its
+        // own receiver and that the Noise self-reception is destroyed rather than handed up. There
+        // is no self-reception now (`wlan_rxgroup.ps.c:116-120`), so a lone station begins no
+        // reception at all -- and `bad_frames()` is still zero, now because nothing was ever
+        // received rather than because what was received was Noise.
         CHECK(ma->frames_sent() > 0);
         CHECK(ma->msdus_delivered() == 0);
         CHECK(ma->dropped_retry() > 0);
-        CHECK(ma->bad_frames() == 0);  // a self-reception is Noise, not an erroneous frame
-        CHECK(s.s().receptions_begun() > 0);
+        CHECK(ma->bad_frames() == 0);
+        CHECK(s.s().receptions_begun() == 0);
     }
 }
