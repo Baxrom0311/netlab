@@ -605,9 +605,9 @@ Stated as plainly as what is.
   implemented inside the MAC rather than through the segmentation-and-reassembly KPs the
   reference uses. The `process` module was deliberately left untouched.
 * **A collision costs more here than Bianchi charges**, and that is a real difference even though
-  it no longer shows in the throughput. A station waits out the ACK timeout and then an EIFS;
-  the analysis charges `T_data + DIFS`. The analysis is the approximation, but neither is the
-  reference simulator.
+  it no longer shows in the throughput. A station waits out the response timeout (314 us since
+  W1) and then an EIFS; the analysis charges `T_data + DIFS`. The analysis is the approximation;
+  the reference agrees with this model on both terms (fact 13).
 
 ## 9. The behavioural facts, and where each came from
 
@@ -812,11 +812,18 @@ whose results looked wrong and going back to check.
 12. **An access point has no portal** (section 8): everything it relays goes back over the air,
     so a BSS cannot be bridged to a wired segment. This is the next thing to build if the module
     is to carry a realistic enterprise topology.
-13. **A collision costs the ACK timeout plus an EIFS here.** Correct per the standard, more than
-    Bianchi charges, and unverified against the reference. Until the review on
+13. **A collision costs the response timeout plus an EIFS here.** Until the review on
     `sim/wireless-review-fidelity` this item was simply FALSE: `wait_eifs_` was set by nothing
-    and the receiver destroyed every frame it could not decode, so a collision cost a DIFS. It
-    is true now, and section 6.1 records what it moved.
+    and the receiver destroyed every frame it could not decode, so a collision cost a DIFS.
+    Finding W1 (closed 2026-12-20) settled the rest of it against the reference. The timer is
+    `EIFS - DIFS` = `SIFS + T(ACK at the lowest mandatory rate)` = **314 us** on DSSS, the same
+    for a CTS as for an ACK, not the standard's `SIFS + slot + T(ACK)` = 334 us this model used.
+    It is **cancelled when the receiver goes busy** and re-armed if the medium falls idle with the
+    response still outstanding, which is the only reason a timer that short can work: 314 us is
+    the round trip with zero propagation, so without the cancellation every ACK that crosses real
+    distance is late. And the timeout itself arms the EIFS and resets the NAV to `now`, the
+    reference's reason for the second being "so that the retransmission is not unnecessarily
+    delayed". Section 6.1 records what the EIFS moved.
 14. **A BSS member's broadcast MSDU goes straight onto the air, so it is neither fragmented nor
     RTS-protected.** The reference sends it to the access point as a unicast frame instead, and
     therefore does fragment and protect it (facts 29 and 30). Making this module agree means

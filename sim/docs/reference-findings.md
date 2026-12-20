@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 135
+    open findings: 134
 
 ## Settled by a reading, and NOT a finding
 
@@ -855,16 +855,44 @@ should not spend it again.
 ### W1 — the response timeout is one slot time too long and a timeout does not arm the EIFS
 
 - **Module:** wireless
-- **Status:** open, unverified
-- **Reference:** `wlan_mac.pr.m` extracted x6908, x6981, x1206-1208
-- **Ours:** `sim/modules/wireless/src/mac.cpp:1311-1317`, `:1210-1213`, `:454-467`
-- **What differs:** The reference's wait-for-response timer is `eifs_time - difs_time` = `SIFS +
-  T_ACK(lowest mandatory rate)` = 314 us on 11b, the same for a CTS as for an ACK. Ours is `sifs +
-  slot_time + air_time(ACK)` = 334 us. On that timeout the reference also sets `wait_eifs_dur` and
-  `nav_duration = now`; ours sets neither -- `wait_eifs_` is assigned only in `note_bad_frame()`.
-- **Observable:** Every retry is placed 20 us later here. When an ACK fails after a recent good
-  reception the reference defers `rcv_idle + EIFS` (364 us) where we defer `rcv_idle + DIFS` (50
-  us). Not in the pure hidden-terminal case, where `rcv_idle_time` is stale on both sides.
+- **Status:** CLOSED by fix, 2026-12-20. The entry was INCOMPLETE and is corrected below.
+- **Reference:** all read with `strings -n 1 wlan_mac.pr.m` on 2026-12-20; the register's `x`
+  numbering runs below that extraction's line numbers by a drifting offset, so both are given.
+  - x6908 ~ line 7437: `timer_duration = eifs_time - difs_time;`, with the comment "the timer
+    duration is equal to EIFS - DIFS, which is SIFS + ACK transmission time with PLCP header".
+  - x6981 ~ line 7512: `wlan_flags->wait_eifs_dur = OPC_TRUE;` on the frame-timeout interrupt.
+  - line 7552, which the entry did not cite: `nav_duration = current_time;` in the DCF (non-PCF)
+    branch of that same block, commented "Reset the NAV duration so that the retransmission is
+    not unnecessarily delayed".
+  - x1206-1208 ~ lines 1237-1244: `difs_time = sifs_time + 2 * slot_time;` and
+    `eifs_time = difs_time + sifs_time + TXTIME_CTRL_DR (WLANC_ACK_LENGTH, <PHY>_MIN_MANDATORY_DRATE)`,
+    the 11a and 11b branches. So `EIFS - DIFS = SIFS + T(ACK at the lowest mandatory rate)`,
+    which on DSSS is 10 + 192 + 112 = 314 us. Confirmed.
+- **CORRECTED -- the entry named two of the reference's three parts.** The third is what makes
+  the other two work, and without it the "fix" the entry describes destroys the module:
+  **the reference cancels the frame-timeout interrupt as soon as its receiver goes busy, or a
+  frame is received** (lines 7484-7494: "Clear the frame timeout interrupt once the receiver is
+  busy or the frame is received"), and re-arms it from its frame-transmit routine while an
+  expected frame type is still outstanding (line 7440). `EIFS - DIFS` is exactly the response
+  round trip with ZERO propagation delay, so a timer of that length expires before any ACK that
+  has crossed real distance. Measured here: changing only the duration, as the entry describes,
+  took the lightly loaded hidden-terminal case from a 0.9+ success rate to **0.1436** with RTS/CTS
+  off and to **no delivery at all** with it on, because every ACK was 2.67 us late over 400 m. The
+  cancellation is why the reference never meets that; its timer fires only when nothing arrived.
+- **Ours (before the fix):** `sim/modules/wireless/src/mac.cpp:1311-1317`, `:1210-1213`,
+  `:454-467`.
+- **What differs:** ours was `sifs + slot_time + air_time(ACK at the control rate)` = 334 us on
+  11b -- the standard's ACKTimeout, not the model's -- it had no cancellation on receiver-busy at
+  all (the timer was the whole guard, which is what the extra slot time was paying for), and it
+  set neither `wait_eifs_dur` nor the NAV reset: `wait_eifs_` was assigned only in
+  `note_bad_frame()`.
+- **Measured (Debug, ASan+UBSan, GCC 15, this machine, 2026-12-20):**
+  `response_timeout_duration()` is **314 000 000 ps**, against **334 000 000 ps** before. A
+  station addressing an address that does not exist arms the EIFS on **every** response timeout
+  and on nothing else (`bad_frames() == 0`, `eifs_arms() == response_timeouts()`); before the fix
+  `eifs_arms()` was **0** there. An exchange over 100 m still completes with zero response
+  timeouts, which is the guard on the cancellation half. Test `the wait-for-response timer is
+  EIFS - DIFS and a timeout arms the EIFS`, three sections.
 
 ### W2 — the twelve traffic-volume statistics are impulses here and rectangles in the reference
 

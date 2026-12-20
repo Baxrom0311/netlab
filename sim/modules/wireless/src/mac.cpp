@@ -466,6 +466,7 @@ void WlanMac::note_bad_frame() {
     // a backoff before transmitting again.
     ++bad_frames_;
     wait_eifs_ = true;
+    ++eifs_arms_;
     need_backoff_ = true;
     // The frame is handed up at the instant its last bit arrived, which is the instant the
     // receiver's power falls, so `now` is the receiver's idle time.
@@ -1233,9 +1234,44 @@ void WlanMac::wait_response_exit() {
         op_intrpt_code().value_or(-1) == kFrameTimeout) {
         timeout_ev_ = Evhandle{};
         response_timeout_ = true;
+        // MEASURED (finding W1): the reference's WAIT_FOR_RESPONSE exit executive does two more
+        // things on this interrupt, and ours did neither. It sets `wait_eifs_dur` -- a response
+        // that never came means a collision at the receiver, which this station could not hear,
+        // and the EIFS is what protects the ACK that may yet follow it -- and in the DCF
+        // (non-PCF) branch it resets `nav_duration = current_time` with the comment "so that the
+        // retransmission is not unnecessarily delayed". Both are at the interrupt itself, not at
+        // the discard.
+        ++response_timeouts_;
+        wait_eifs_ = true;
+        ++eifs_arms_;
+        need_backoff_ = true;
+        nav_ = module().now();
         return;
     }
+    const bool was_busy = receiver_busy_;
     handle_common_interrupt();
+    // MEASURED (finding W1, and the half the register's entry does not mention): the reference
+    // CANCELS the frame-timeout interrupt the moment its receiver goes busy, or a frame is
+    // received -- its own comment is "Clear the frame timeout interrupt once the receiver is
+    // busy or the frame is received". That is what makes `EIFS - DIFS` a workable timer at all.
+    // SIFS + T(ACK) is exactly the round trip with ZERO propagation, so a timer of that length
+    // expires before any ACK that has crossed real distance: at the 400 m of the hidden-terminal
+    // scenario the ACK is 2.67 us late and every single exchange fails. The reference never
+    // reaches that, because the ACK's reception BEGINS about 12.7 us after the data frame ends
+    // and kills the timer there; the timer only ever fires when nothing arrived at all.
+    //
+    // When the medium falls idle again with the response still outstanding the reference re-arms
+    // the timer -- its frame-transmit routine re-schedules it on every invocation that still has
+    // an expected frame type -- so a frame addressed to somebody else restarts the wait rather
+    // than ending it.
+    if (!was_busy && receiver_busy_) {
+        if (op_ev_valid(timeout_ev_)) (void)op_ev_cancel(timeout_ev_);
+        timeout_ev_ = Evhandle{};
+    } else if (was_busy && !receiver_busy_ && expected_ != FrameType::None && !ack_received_ &&
+               !cts_received_ && !op_ev_valid(timeout_ev_)) {
+        if (auto h = op_intrpt_schedule_self(module().now() + response_timeout_duration(), kFrameTimeout))
+            timeout_ev_ = *h;
+    }
 }
 
 void WlanMac::on_success() {
@@ -1315,13 +1351,20 @@ void WlanMac::drop_current(bool retry_limit) {
 
 // ---- timing ----------------------------------------------------------------------------------
 
-SimTime WlanMac::ack_timeout() const {
-    return phy_.sifs + phy_.slot_time + air_time(phy_, kAckBits, control_rate_, true);
-}
+// MEASURED (finding W1): the reference's wait-for-response timer is `eifs_time - difs_time` and
+// nothing else, with its own comment saying so: "the timer duration is equal to EIFS - DIFS,
+// which is SIFS + ACK transmission time with PLCP header". That quantity is built on the PHY's
+// LOWEST mandatory rate, not on this station's control rate, because the EIFS is defined on it;
+// and it is the same timer for a CTS as for an ACK, because the reference computes it once,
+// without consulting `expected_frame_type`.
+//
+// Ours was `SIFS + slot_time + T(ACK at the control rate)`, the standard's ACKTimeout rather
+// than the model's: on 11b 334 us against the reference's 314 us.
+SimTime WlanMac::response_timeout_duration() const { return eifs(phy_) - phy_.difs(); }
 
-SimTime WlanMac::cts_timeout() const {
-    return phy_.sifs + phy_.slot_time + air_time(phy_, kCtsBits, control_rate_, true);
-}
+SimTime WlanMac::ack_timeout() const { return response_timeout_duration(); }
+
+SimTime WlanMac::cts_timeout() const { return response_timeout_duration(); }
 
 SimTime WlanMac::data_duration(bool more_frag, std::uint64_t next_frag_mac_bits) const {
     SimTime d = phy_.sifs + air_time(phy_, kAckBits, control_rate_, true);

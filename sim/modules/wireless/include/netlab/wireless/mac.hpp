@@ -99,6 +99,13 @@ public:
     // Frames the ecc stage marked undecodable, which is what makes the station wait an EIFS.
     std::uint64_t bad_frames() const { return bad_frames_; }
     bool waiting_eifs() const { return wait_eifs_; }
+    // How many times a wait-for-response timer expired without the ACK or CTS arriving, and how
+    // many times the EIFS was armed by any cause (an undecodable frame or such a timeout) - W1
+    // made the second of those a consequence of the first.
+    std::uint64_t response_timeouts() const { return response_timeouts_; }
+    std::uint64_t eifs_arms() const { return eifs_arms_; }
+    // The one wait-for-response timer's duration, `EIFS - DIFS` (W1): 314 us on 11b.
+    SimTime response_timeout_duration() const;
     // Partial reassembly buffers thrown away because a new MSDU started or the one in the buffer
     // outlived `Max Receive Lifetime`.
     std::uint64_t reassembly_discards() const { return reassembly_discards_; }
@@ -309,6 +316,7 @@ private:
     std::uint64_t msdus_delivered_ = 0, bits_delivered_ = 0, msdu_counter_ = 0;
     std::uint64_t body_bits_delivered_ = 0;
     std::uint64_t bad_frames_ = 0, reassembly_discards_ = 0;
+    std::uint64_t response_timeouts_ = 0, eifs_arms_ = 0;
     Indication last_indication_{};
     std::vector<double> drawn_backoffs_;
 
