@@ -172,6 +172,7 @@ struct Ctx {
     std::map<std::string_view, const model::LinkModel*> link_models;
     std::map<std::string_view, const model::NodeModel*> node_models;
     std::map<std::string_view, const model::ProcessModel*> process_models;
+    std::vector<InertModule> inert;  // modules given an inert stand-in (allow_missing_processes)
 
     std::optional<NodeIndex> find_node(std::string_view name) const {
         auto it = node_index.find(name);
@@ -265,6 +266,29 @@ Result<void> build_node(Ctx& c, const model::Node& node, const ProcessRegistry& 
         if (auto d = as_double(*v)) pos.altitude = *d;
     auto traj = read_trajectory(effective_node_attr(c.m, node, c.sc, "trajectory"));
     if (!traj) return fail(Errc::Model, "node '" + node.name + "': " + traj.error().message);
+    // EVERY module whose process model the registry does not hold, before anything is created.
+    // It used to be the first one only, so a reference device with fifty modules told you about
+    // its gap one attempt at a time; the device library names 165 distinct process models and a
+    // single device commonly misses a dozen (sim/docs/node-models.md 2a). A node is not created
+    // at all when any is missing, so there is never a partially built one to mistake for a whole.
+    if (!opt.allow_missing_processes) {
+        std::vector<std::string> missing;
+        for (const auto& mod : nm->modules) {
+            if (mod.kind == model::ModuleKind::Transmitter || mod.kind == model::ModuleKind::Receiver) continue;
+            const std::string key = mod.process_model.empty() ? std::string(kind_key(mod.kind)) : mod.process_model;
+            if (processes.find(key) == nullptr)
+                missing.push_back("module '" + mod.name + "': no process factory for '" + key + "'");
+        }
+        if (!missing.empty()) {
+            // The per-module phrasing is the one the single-module message has always used, so the
+            // aggregate reads the same and a caller matching on it keeps working; what changed is
+            // that there may now be several of them in one message.
+            std::string msg = "node '" + node.name + "' (node model '" + node.node_model + "'): " +
+                              std::to_string(missing.size()) + " of its modules name a process model that is not registered: ";
+            for (std::size_t i = 0; i < missing.size(); ++i) msg += (i ? ", " : "") + missing[i];
+            return fail(Errc::UnknownName, std::move(msg));
+        }
+    }
     auto added = c.net.add_node(node.name, pos, std::move(*traj));
     if (!added) return fail(Errc::Model, "node '" + node.name + "': " + added.error().message);
     const NodeIndex n = *added;
@@ -362,6 +386,11 @@ Result<void> build_node(Ctx& c, const model::Node& node, const ProcessRegistry& 
         if (!b) {
             if (!opt.allow_missing_processes)
                 return fail(Errc::UnknownName, "node '" + node.name + "' module '" + mod.name + "': no process factory for '" + key + "'");
+            // An inert stand-in is a MODEL that does nothing, and it must not be invisible: every
+            // substitution is recorded so `Instance::inert` says exactly which modules of which
+            // nodes are not running. A caller that asked for the stand-ins can report them; one
+            // that reads the figure without reading the list cannot claim the node ran.
+            c.inert.push_back(InertModule{node.name, mod.name, key});
             b = std::make_unique<InertBehaviour>();
         }
         if (auto r = c.net.add_processor(n, mod.name, std::move(b)); !r) return std::unexpected(r.error());
@@ -524,7 +553,7 @@ Result<Instance> instantiate(const model::Model& m, const ProcessRegistry& proce
     inst.duration = sc ? sc->duration : SimTime{};
     inst.scenario = sc ? sc->name : std::string();
     inst.network = std::make_unique<Network>(inst.seed);
-    Ctx c{m, sc, *inst.network, {}, {}, {}, {}, {}, {}, {}};
+    Ctx c{m, sc, *inst.network, {}, {}, {}, {}, {}, {}, {}, {}};
     for (const auto& lm : m.link_models) c.link_models.emplace(lm.name, &lm);
     for (const auto& nm : m.node_models) c.node_models.emplace(nm.name, &nm);
     for (const auto& pm : m.process_models) c.process_models.emplace(pm.name, &pm);
@@ -545,6 +574,7 @@ Result<Instance> instantiate(const model::Model& m, const ProcessRegistry& proce
 
     for (const auto& node : m.nodes)
         if (auto r = build_node(c, node, processes, opt); !r) return std::unexpected(r.error());
+    inst.inert = std::move(c.inert);
     for (const auto& link : m.links)
         if (auto r = build_link(c, link); !r) return std::unexpected(r.error());
     if (sc)

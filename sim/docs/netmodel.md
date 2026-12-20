@@ -301,6 +301,11 @@ than a sequential one in practically every scenario.
   `ProcessSpec` with the effective module attributes (module attrs plus the process model's
   declared attributes). Missing factory: error, or an inert behaviour when
   `InstantiateOptions::allow_missing_processes` is set.
+  **Every** missing model of a node is reported in one message, before the node is created - it was
+  the first one only until 2026-12-20, which made a reference device's gap take one run per module
+  to read (`sim/docs/node-models.md` 2a). When the inert stand-ins are allowed, each substitution is
+  recorded in `Instance::inert` with its node, module and registry key, so a partial model is never
+  silent.
 * Connections: `Stream` -> `add_stream` (indices as given); `StatWire` -> `add_statwire` with an
   automatic wire index (the `.nlm` validator fixes statwire indices to 0).
 * Links: `data rate` (else link model `rate_bps`; 0 = channels decide), `delay` (Double seconds,

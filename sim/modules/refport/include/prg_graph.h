@@ -39,15 +39,15 @@ typedef enum PrgT_Graph_Element_Type {
 #define PrgC_Graph_Edge_Simplex     0
 #define PrgC_Graph_Edge_Duplex      1
 
-typedef void    (*PrgT_Graph_State_Destroy_Proc) (void* state_ptr);
-typedef void*   (*PrgT_Graph_State_Copy_Proc) (void* state_ptr);
+typedef void*          (*PrgT_Graph_Copy_Proc)    (void* elem_ptr, PrgT_Graph_Element_Type elem_type);
+typedef PrgT_Compcode  (*PrgT_Graph_Destroy_Proc) (void* elem_ptr, PrgT_Graph_Element_Type elem_type);
 
 extern PrgT_Graph*          prg_graph_create (const char* name_space);
 extern PrgT_Graph*          prg_graph_copy (const PrgT_Graph* graph_ptr);
 extern void                 prg_graph_destroy (PrgT_Graph* graph_ptr, PrgT_Boolean destroy_state);
 extern PrgT_Graph_State_ID  prg_graph_state_handler_register (const char* name_space, const char* state_name,
-                                                              PrgT_Graph_State_Destroy_Proc destroy_proc,
-                                                              PrgT_Graph_State_Copy_Proc copy_proc);
+                                                              PrgT_Graph_Destroy_Proc destroy_proc,
+                                                              PrgT_Graph_Copy_Proc copy_proc);
 extern void*                prg_graph_client_state_get (const PrgT_Graph* graph_ptr, PrgT_Graph_State_ID id);
 extern PrgT_Compcode        prg_graph_client_state_set (PrgT_Graph* graph_ptr, PrgT_Graph_State_ID id,
                                                         void* state_ptr);
@@ -58,8 +58,8 @@ extern PrgT_Vector*         prg_graph_vertex_all_get (const PrgT_Graph* graph_pt
 extern int                  prg_graph_num_vertex_get (const PrgT_Graph* graph_ptr);
 extern PrgT_Graph_Edge*     prg_graph_edge_insert (PrgT_Graph* graph_ptr, PrgT_Graph_Vertex* a_ptr,
                                                    PrgT_Graph_Vertex* b_ptr, int edge_kind);
-extern PrgT_Boolean         prg_graph_edge_exists (const PrgT_Graph* graph_ptr, PrgT_Graph_Vertex* a_ptr,
-                                                   PrgT_Graph_Vertex* b_ptr, int edge_kind);
+extern PrgT_Graph_Edge*     prg_graph_edge_exists (PrgT_Graph* graph_ptr, PrgT_Graph_Vertex* vertex_a_ptr,
+                                                   PrgT_Graph_Vertex* vertex_b_ptr, int edge_type);
 extern PrgT_Compcode        prg_graph_edge_remove (PrgT_Graph* graph_ptr, PrgT_Graph_Edge* edge_ptr,
                                                    PrgT_Boolean destroy_state);
 extern PrgT_Vector*         prg_graph_edge_all_get (const PrgT_Graph* graph_ptr);

@@ -88,13 +88,16 @@ are distinct object kinds in the reference, not processors running a model.
 | `zigbee` | 1 | 1 | 3 | 2 | 6 | 1 | 15 |
 | **total** | **401** | **404** | **8213** | **9987** | **24896** | **3039** | **20471** |
 
-The 401 devices name **165** distinct process models between them, of which **9**
-are registered in this product today: `bridge_dispatch_v2`, `eth_defer_v2`, `ethernet_hub_v2`, `ethernet_mac_interface`, `ethernet_mac_v2`, `simple_source`, `sink`, `tcp_manager_v3`, `wlan_mac_interface`. So **28**
-of the 401 are working devices, whose every module has a process to run -- 24 ethernet hubs,
-switches, bridges, layer-4 switches and the switched packet analyser, plus 4 module-less
-configuration nodes (`flan_config`, `import_info`, `pricing_preference`, `pstn_flan_config`). The other **373** are
-data: their structure is exact and their modules have nothing to run. The four process models the
-most devices want are `tpal_v3` (214), `ip_encap_v4` (213), `ip_dispatch` (213) and `rip_udp_v3` (206).
+The 401 devices name **165** distinct process models between them. The four the most devices want
+are `tpal_v3` (214), `ip_encap_v4` (213), `ip_dispatch` (213) and `rip_udp_v3` (206).
+
+**How many of the 401 can actually run is settled in section 2a**, not here. This paragraph used to
+say "9 are registered in this product today ... so **28** of the 401 are working devices", counted
+against a hand-written list of nine names that was incomplete, and against no stated definition of
+"working". Section 2a replaces it with four definitions, a registry measured by building it, and
+`netlab_device_coverage_tests` asserting every figure: **33** of the 401 are model-complete, **8**
+of those can be built in a `process::Network` today, and the gap between the two is one missing
+piece of work - a transmitter and receiver object.
 
 **What is NOT in the library.** The promoted attributes are counted, not typed: the reference
 carries each one's data type and symbol map, and nothing of that is extracted, so a device's
@@ -137,6 +140,180 @@ destination read `IP Attribute Config.em.c` as three arguments and the unconditi
 followed then threw each generated file away. Both are fixed in `tools/nd-batch.sh`: the
 destination is quoted, and the `del` is conditional on the `copy`, so a copy that fails now costs
 a retry rather than the file.
+
+## 2a. Device coverage: the definition, and the census against it (2026-12-20)
+
+**Why this section exists.** The figure "N of the 401 devices have a process model for every
+module" has been published from this tree twice, as **28** (section 2, below, before this date) and
+as **4** (a recount against `register_std_models`). Neither statement said which registry it was
+counted against, so the two could not be compared, and both were right under their own reading.
+The fix is not a better number. It is a definition with a test behind it:
+`sim/modules/model/tests/test_device_coverage.cpp` states the definitions as predicates
+(`netlab/model/coverage.hpp`), **measures the registry by building it** rather than by listing it
+from memory, and asserts each figure. Moving one of these numbers now means moving a test.
+
+### The four definitions
+
+| | name | what it means |
+|---|---|---|
+| **D0** | module-less | the device names **no** process model at all. Covered by every registry, including the empty one. |
+| **D1** | model-complete | every process model its modules name is in the registry. Vacuously true of a D0 device. |
+| **D2** | buildable | D1, **and** `instantiate_device` builds it in a `process::Network` as the tree stands - which today means no transmitters and no receivers. |
+| **D3** | exercised | D2, and a test instantiates it and runs it through the kernel. |
+
+D0 ⊆ D1, D2 ⊆ D1, D3 ⊆ D2. "Partially covered" means some of its models are available and some are
+not; "no model at all" means it names models and none of them is available. Model-complete,
+partially covered and no-model-at-all partition the 401 exactly, and the test asserts that.
+
+**Where the two old figures came from, settled.** **4** is D0 - `flan_config`, `import_info`,
+`pricing_preference` and `pstn_flan_config`, the four configuration nodes with no modules. A
+registry holding none of the 165 answers 4, and so does `register_std_models` **on its own**,
+because not one of its four names (`simple_source`, `acb_fifo`, `sink`, `pc_fifo`) appears in any
+device in the library - it raises D1 by nothing at all. **28** was D1 of its day, counted against a
+list of nine registered names that was itself incomplete; the list omitted the three `apps`
+configuration models and a dozen others.
+
+### The census (2026-12-20)
+
+Measured by `netlab_device_coverage_tests` on this machine, GCC 15.2.0, the development build
+(`-DCMAKE_BUILD_TYPE=Debug`, ASan and UBSan on), tree at `9b12cf3e` plus this change. The test
+prints the whole census, so these figures are reproduced by running it.
+
+| | devices |
+|---|---|
+| in the library | **401** |
+| **D0** module-less | **4** |
+| **D1** model-complete | **33** |
+| **D2** buildable today | **8** |
+| partially covered | 271 |
+| no model at all | 97 |
+
+The registry, assembled from **every** registration entry point in the tree, holds **90** process
+models; the 401 devices name **165** distinct ones between them.
+
+**The 33 that are model-complete** are the 4 module-less nodes, 4 single-processor configuration
+nodes (`gna_attrib_definer_adv`, `gna_custom_task_config_adv`, `gna_profile_config_adv`,
+`mpls_config`), 24 ethernet hubs, switches, bridges, layer-4 switches and the switched packet
+analyser, and `ethernet_station_adv`. The last one is the first *host* in the library to be
+model-complete; it needs `bursty_source`, `ethernet_mac_interface`, `ethernet_mac_v2` and `sink`,
+and what the figure 28 was missing was `bursty_source`, which the `apps` module registers. That is
+the whole character of the correction: 28 was not measured, it was a list, and the list was short.
+
+**The 8 that are buildable** are the 4 module-less nodes and the 4 configuration nodes. The other
+25 are model-complete and **not** buildable, every one of them for the same reason: they have
+transmitters and receivers, and `process::Network` has no transmitter or receiver object. Our own
+ethernet builder runs a transceiver as a *processor* carrying a process model of its own
+(`eth_pt_tx`, `eth_bus_rx`, `wlan_radio_tx`); which of those a library transmitter should become is
+a per-medium decision the library does not record, so `instantiate_device` refuses by name
+(`DeviceErrc::MissingTransceiverSupport`) instead of guessing it from the family. **That mapping is
+the single highest-value piece of work on this seam: it is what stands between 8 buildable devices
+and 33.**
+
+### Two rankings, and they are not the same list
+
+`ranked_missing` answers *what blocks the most devices*. Against the empty registry - the figure
+that describes the library rather than the product, and the one the test pins because it cannot
+drift at all - it is:
+
+| process model | devices naming it |
+|---|---|
+| `tpal_v3` | 214 |
+| `ip_dispatch` | 213 |
+| `ip_encap_v4` | 213 |
+| `rip_udp_v3` | 206 |
+| `tcp_manager_v3` | 203 |
+| `dhcp_mgr` | 187 |
+| `rsvp` | 180 |
+| `ip_arp_v4` | 173 |
+| `rip_v3` | 171 |
+| `oms_resource_manager` | 158 |
+
+All ten but `dhcp_mgr` and `oms_resource_manager` are **already registered**; against the product's
+actual registry the head of the list is `dhcp_mgr` (187), `oms_resource_manager` (158), `igrp`
+(148), `ip_system_management` (145), `legacy_protocols` (134), `rrp_mgr` (105), then the six
+`ams_atm_*` models at 70 each and `server_mgr` at 69.
+
+The other ranking answers *what would become model-complete if this one model landed and nothing
+else did* - the devices that are **exactly one model short**:
+
+| process model | devices one short | of those, transceiver-free (become D2 at once) |
+|---|---|---|
+| `tr_mac_op_v2` | 14 | 0 |
+| `fddi_mac_v4` | 8 | 0 |
+| `telecom_switch` | 6 | 0 |
+| `eth_mac_v2` | 5 | 0 |
+| `fddi_hub_proc` | 4 | 0 |
+| `serial_hub` | 4 | 0 |
+| `tr_hub_proc` | 4 | 0 |
+| `ip_vpn_config` | 2 | 2 |
+| `oms_resource_manager`, `wlan_dispatch` | 2 each | 0 |
+| 45 further models | 1 each | 34 of the 45 |
+
+**95 of the 401 devices are exactly one model short, and 36 of those have no transceivers**, so each
+of the 36 becomes buildable the moment its one model exists. Almost all 36 are single-processor
+configuration, attribute-definer and visualisation nodes (`ip_attribute_definer`,
+`qos_attribute_definer`, `oms_failrec`, the eight `ovis_anim_*`, and so on) - one small model each
+and no media involved, which is the cheapest work on this seam by a wide margin. Note what the two
+rankings do to each other: the seven models at the top of the one-short list unblock 45 devices
+between them and appear nowhere near the top of the blocking list, while `dhcp_mgr` blocks 187
+devices and completes **none** of them. Choosing by the blocking list alone is how a port gets
+picked that moves no figure at all.
+
+### What the bridge does, and what it refuses
+
+`netlab::model::instantiate_device` (`netlab/model/device_instance.hpp`, target `netlab_devices` -
+the only target in the tree that links the model format and `netlab_process` together) turns one
+library device into one node of a `process::Network`: every processor and queue with its process
+model, every packet stream with its source and destination indices, every statistic wire with its
+source statistic. It reports **every** module whose model the registry does not hold, by device, by
+module and by model name, **before it creates anything**, and it creates nothing at all when any is
+missing. There is no partially built node, no inert stand-in and no silent zero - `AGENTS.md` §7
+applied to this layer.
+
+`netmodel::instantiate`, the other instantiation path, was already failing by name but reported
+**one** module per attempt, so a fifty-module reference device told you about its gap fifty runs at
+a time. It now collects every missing model for a node and fails once with all of them, before the
+node is created. Its `allow_missing_processes` option still substitutes an inert behaviour, which
+is the right thing for a model that must load without running - but every substitution is now
+recorded in `Instance::inert` with the node, the module and the registry key, so a caller cannot
+report that a model ran when half of it was inert.
+
+### The two registries, which is the finding underneath all of this
+
+There are **two** process-model mechanisms in this tree and they are not connected:
+
+* `netlab::process::ProcessModelRegistry` - an `FsmDef` driven by `FsmEngine` through the `op_*` KP
+  layer, living in a `process::Network`. This is where all 90 models are, ours and the ported
+  reference ones alike, and it is what the census above is counted against.
+* `netmodel::ProcessRegistry` - a `netmodel::ProcessBehaviour` factory, used by
+  `netmodel::instantiate`, which is what `netlab run` drives a `.nlm` scenario through. The CLI's
+  global registry publishes **three** factories in the whole product (`builtin.source`,
+  `builtin.forwarder`, `builtin.sink`, in `cli/src/builtins.cpp` - the only three `.factory =`
+  assignments in the tree), and the validation runner builds a private one with three more
+  (`src_proc`, `sink_proc`, `fwd_proc`, `validate/src/runner.cpp`). **Not one** of those six is a
+  reference process-model name, so the number of the library's 165 that `netmodel::instantiate` can
+  supply is **zero**.
+
+A `process::FsmDef` is not a `ProcessBehaviour`, and the adapter between them does not exist:
+`sim/docs/cli.md` section "Where an FSM process model plugs in" names the seam
+(`ProcessModelInfo::factory`) and `sim/modules/framerelay/src/registration.cpp` says the same at the
+top of the file. So "the product's registry answers 5" and "the product's registry answers 90" are
+both true, of different registries, and that is the deeper version of the same drift this section
+exists to stop. `instantiate_device` deliberately goes to `process::Network` rather than through
+netmodel, because that is the registry the models are actually in.
+
+### A clash this measurement found
+
+`refport::register_ref_models` reports the first refusal and stops, and
+`ethernet::register_models` calls `register_std_models`, which publishes `sink` - so with refport
+registered after ethernet, the ported `ip_encap_v4` **is never reached and never registered**, and
+every one of the 213 devices that name it stays blocked while the registry looks like it has it.
+The census test caught that on its first run and now registers refport first and asserts
+`ip_encap_v4` is present. Separately, `apps` and `udp` both publish a `tpal_v3`: `udp::register_udp`
+reports the clash and stops, `apps::register_models` discards its own addition quietly, so udp must
+go first or `tpal_intf_udp_v3` is lost. Both are ordering hazards of a registry that refuses
+duplicates rather than replacing them, and both are invisible without a test that asserts a name is
+there.
 
 ## 3. What the ethernet devices confirmed, rather than revealed
 
@@ -221,6 +398,14 @@ stream index, not by name (`spec-ethernet-arp.md` section 5.4) -- so this is not
 
 ## 4. The process models these devices need, and the twenty-five we do not have
 
+**Scope, and which figures here are superseded.** This section is the reading of the **thirty-one
+devices of the first extraction batch**, not of the 401, and its "we have 19 of them" is a count
+from before section 2a measured the registry by building it (the registry holds 90 names, not 19).
+The per-model "how many devices need each" column below is a count over those thirty-one devices
+only. For the whole library use section 2a: it has the measured census, both rankings and a test
+behind every figure. What is still worth reading here is the *reading* - what each missing model is,
+as far as the node structure shows - which section 2a does not duplicate.
+
 The thirty-one devices name **44** process models between them. We have 19 of them. The
 twenty-five we lack, with how many of them need each:
 
@@ -291,8 +476,11 @@ Note also that `framerelay.md` does not record what `atm.md` section 15a does fo
 - 401 of 404 node models are in the library and three are not: `pstn_switch_adv` and
   `pstn_traffic_region`, which crash `Ema_Model_Code_Gen` and are therefore out of this method's
   reach, and `fddi2_gtwy_adv`, which `skipped.tsv` names.
-- 373 of the 401 are data rather than working devices, because the process models their modules
-  name are not in this product (section 2).
+- 368 of the 401 are not model-complete: at least one process model their modules name is not in
+  this product. Of the 33 that are, 25 cannot be built because `process::Network` has no
+  transmitter or receiver object, so **8** devices instantiate today. Section 2a has the
+  definitions, the measured census and the two rankings that say what to port next; every figure in
+  it is asserted by `netlab_device_coverage_tests`.
 - Only the four ethernet devices our builder makes are checked against the reference's wiring
   module for module. The `[node]` cases of `netlab_ethernet_tests`
   (`tests/test_node_agreement.cpp`) pin `ethernet4_hub_adv`, `ethernet4_switch_adv` and
@@ -300,7 +488,9 @@ Note also that `framerelay.md` does not record what `atm.md` section 15a does fo
   `ethcoax_station_adv`'s fixed numbering. What `netlab_model_tests`'s `[devices]` cases check of
   the other 397 is that each document loads, validates, round-trips through the binary format and
   satisfies the structural rules -- not that it agrees with a builder of ours, because there is no
-  builder for them.
+  builder for them. `netlab_device_coverage_tests` adds to that: every device the census calls
+  buildable is instantiated into a real `process::Network`, and one of them
+  (`gna_profile_config_adv`) is run through the kernel.
 - The promoted attributes, which are a device's whole configuration surface (84 on the ethernet
   gateway, 87 on the layer-3 switch), are counted but not extracted field by field, so no device
   in the library carries an attribute a scenario can set.

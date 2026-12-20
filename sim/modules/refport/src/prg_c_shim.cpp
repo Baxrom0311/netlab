@@ -215,55 +215,55 @@ PrgT_List_Cell* cell_at(const PrgT_List* l, int position) {
     if (l == nullptr) return nullptr;
     int idx = position;
     if (position == PRGC_LISTPOS_HEAD) idx = 0;
-    else if (position == PRGC_LISTPOS_TAIL) idx = l->size - 1;
-    if (idx < 0 || idx >= l->size) return nullptr;
-    if (idx <= l->size / 2) {
-        PrgT_List_Cell* c = l->head;
-        for (int i = 0; i < idx && c != nullptr; ++i) c = c->next;
+    else if (position == PRGC_LISTPOS_TAIL) idx = l->_op_size - 1;
+    if (idx < 0 || idx >= l->_op_size) return nullptr;
+    if (idx <= l->_op_size / 2) {
+        PrgT_List_Cell* c = l->_op_head_ptr;
+        for (int i = 0; i < idx && c != nullptr; ++i) c = c->_op_next;
         return c;
     }
-    PrgT_List_Cell* c = l->tail;
-    for (int i = l->size - 1; i > idx && c != nullptr; --i) c = c->prev;
+    PrgT_List_Cell* c = l->_op_tail_ptr;
+    for (int i = l->_op_size - 1; i > idx && c != nullptr; --i) c = c->_op_prev;
     return c;
 }
 
 void cell_unlink(PrgT_List* l, PrgT_List_Cell* c) {
-    if (c->prev != nullptr) c->prev->next = c->next; else l->head = c->next;
-    if (c->next != nullptr) c->next->prev = c->prev; else l->tail = c->prev;
-    c->next = nullptr;
-    c->prev = nullptr;
-    --l->size;
+    if (c->_op_prev != nullptr) c->_op_prev->_op_next = c->_op_next; else l->_op_head_ptr = c->_op_next;
+    if (c->_op_next != nullptr) c->_op_next->_op_prev = c->_op_prev; else l->_op_tail_ptr = c->_op_prev;
+    c->_op_next = nullptr;
+    c->_op_prev = nullptr;
+    --l->_op_size;
 }
 
 std::vector<void*> list_elements(const PrgT_List* l) {
     std::vector<void*> out;
     if (l == nullptr) return out;
-    for (const PrgT_List_Cell* c = l->head; c != nullptr; c = c->next) out.push_back(c->data);
+    for (const PrgT_List_Cell* c = l->_op_head_ptr; c != nullptr; c = c->_op_next) out.push_back(c->_op_elem_ptr);
     return out;
 }
 
 void list_refill(PrgT_List* l, const std::vector<void*>& elems) {
-    while (l->head != nullptr) {
-        PrgT_List_Cell* c = l->head;
+    while (l->_op_head_ptr != nullptr) {
+        PrgT_List_Cell* c = l->_op_head_ptr;
         cell_unlink(l, c);
         std::free(c);
     }
     for (void* e : elems) {
         auto* c = static_cast<PrgT_List_Cell*>(mem_alloc(sizeof(PrgT_List_Cell)));
-        c->data = e;
-        c->prev = l->tail;
-        c->next = nullptr;
-        if (l->tail != nullptr) l->tail->next = c; else l->head = c;
-        l->tail = c;
-        ++l->size;
+        c->_op_elem_ptr = e;
+        c->_op_prev = l->_op_tail_ptr;
+        c->_op_next = nullptr;
+        if (l->_op_tail_ptr != nullptr) l->_op_tail_ptr->_op_next = c; else l->_op_head_ptr = c;
+        l->_op_tail_ptr = c;
+        ++l->_op_size;
     }
 }
 
 PrgT_List* new_list() {
     auto* l = static_cast<PrgT_List*>(mem_alloc(sizeof(PrgT_List)));
-    l->head = nullptr;
-    l->tail = nullptr;
-    l->size = 0;
+    l->_op_head_ptr = nullptr;
+    l->_op_tail_ptr = nullptr;
+    l->_op_size = 0;
     return l;
 }
 
@@ -388,54 +388,54 @@ PrgT_List* prg_list_create(void) { return new_list(); }
 
 void prg_list_init(PrgT_List* list_ptr) {
     if (list_ptr == nullptr) return;
-    list_ptr->head = nullptr;
-    list_ptr->tail = nullptr;
-    list_ptr->size = 0;
+    list_ptr->_op_head_ptr = nullptr;
+    list_ptr->_op_tail_ptr = nullptr;
+    list_ptr->_op_size = 0;
 }
 
-int prg_list_size(const PrgT_List* list_ptr) { return list_ptr != nullptr ? list_ptr->size : 0; }
+int prg_list_size(const PrgT_List* list_ptr) { return list_ptr != nullptr ? list_ptr->_op_size : 0; }
 
 ::PrgT_Compcode prg_list_insert(PrgT_List* list_ptr, void* elem, int position) {
     if (list_ptr == nullptr) return PrgC_Compcode_Failure;
     auto* c = static_cast<PrgT_List_Cell*>(mem_alloc(sizeof(PrgT_List_Cell)));
-    c->data = elem;
-    c->next = nullptr;
-    c->prev = nullptr;
-    if (position == PRGC_LISTPOS_TAIL || position >= list_ptr->size) {
-        c->prev = list_ptr->tail;
-        if (list_ptr->tail != nullptr) list_ptr->tail->next = c; else list_ptr->head = c;
-        list_ptr->tail = c;
+    c->_op_elem_ptr = elem;
+    c->_op_next = nullptr;
+    c->_op_prev = nullptr;
+    if (position == PRGC_LISTPOS_TAIL || position >= list_ptr->_op_size) {
+        c->_op_prev = list_ptr->_op_tail_ptr;
+        if (list_ptr->_op_tail_ptr != nullptr) list_ptr->_op_tail_ptr->_op_next = c; else list_ptr->_op_head_ptr = c;
+        list_ptr->_op_tail_ptr = c;
     } else {
         const int idx = (position == PRGC_LISTPOS_HEAD) ? 0 : position;
         if (idx <= 0) {
-            c->next = list_ptr->head;
-            if (list_ptr->head != nullptr) list_ptr->head->prev = c; else list_ptr->tail = c;
-            list_ptr->head = c;
+            c->_op_next = list_ptr->_op_head_ptr;
+            if (list_ptr->_op_head_ptr != nullptr) list_ptr->_op_head_ptr->_op_prev = c; else list_ptr->_op_tail_ptr = c;
+            list_ptr->_op_head_ptr = c;
         } else {
             PrgT_List_Cell* at = cell_at(list_ptr, idx);
             if (at == nullptr) {  // cannot happen: idx < size, kept as a loud failure not a leak
                 std::free(c);
                 return PrgC_Compcode_Failure;
             }
-            c->prev = at->prev;
-            c->next = at;
-            at->prev->next = c;
-            at->prev = c;
+            c->_op_prev = at->_op_prev;
+            c->_op_next = at;
+            at->_op_prev->_op_next = c;
+            at->_op_prev = c;
         }
     }
-    ++list_ptr->size;
+    ++list_ptr->_op_size;
     return PrgC_Compcode_Success;
 }
 
 void* prg_list_access(const PrgT_List* list_ptr, int position) {
     PrgT_List_Cell* c = cell_at(list_ptr, position);
-    return c != nullptr ? c->data : PRGC_NIL;
+    return c != nullptr ? c->_op_elem_ptr : PRGC_NIL;
 }
 
 void* prg_list_remove(PrgT_List* list_ptr, int position) {
     PrgT_List_Cell* c = cell_at(list_ptr, position);
     if (c == nullptr) return PRGC_NIL;
-    void* data = c->data;
+    void* data = c->_op_elem_ptr;
     cell_unlink(list_ptr, c);
     std::free(c);
     return data;
@@ -443,8 +443,8 @@ void* prg_list_remove(PrgT_List* list_ptr, int position) {
 
 void prg_list_free(PrgT_List* list_ptr) {
     if (list_ptr == nullptr) return;
-    while (list_ptr->head != nullptr) {
-        PrgT_List_Cell* c = list_ptr->head;
+    while (list_ptr->_op_head_ptr != nullptr) {
+        PrgT_List_Cell* c = list_ptr->_op_head_ptr;
         cell_unlink(list_ptr, c);
         std::free(c);
     }
@@ -452,9 +452,9 @@ void prg_list_free(PrgT_List* list_ptr) {
 
 void prg_list_clear(PrgT_List* list_ptr, PrgT_List_Dealloc_Proc* dealloc_proc) {
     if (list_ptr == nullptr) return;
-    while (list_ptr->head != nullptr) {
-        PrgT_List_Cell* c = list_ptr->head;
-        void* data = c->data;
+    while (list_ptr->_op_head_ptr != nullptr) {
+        PrgT_List_Cell* c = list_ptr->_op_head_ptr;
+        void* data = c->_op_elem_ptr;
         cell_unlink(list_ptr, c);
         std::free(c);
         if (dealloc_proc != nullptr) dealloc_proc(data);
@@ -468,20 +468,20 @@ void prg_list_destroy(PrgT_List* list_ptr, PrgT_Boolean destroy_contents) {
 }
 
 PrgT_List_Cell* prg_list_head_cell_get(const PrgT_List* list_ptr) {
-    return list_ptr != nullptr ? list_ptr->head : nullptr;
+    return list_ptr != nullptr ? list_ptr->_op_head_ptr : nullptr;
 }
 
 PrgT_List_Cell* prg_list_cell_next_get(const PrgT_List_Cell* cell_ptr) {
-    return cell_ptr != nullptr ? cell_ptr->next : nullptr;
+    return cell_ptr != nullptr ? cell_ptr->_op_next : nullptr;
 }
 
 void* prg_list_cell_data_get(const PrgT_List_Cell* cell_ptr) {
-    return cell_ptr != nullptr ? cell_ptr->data : PRGC_NIL;
+    return cell_ptr != nullptr ? cell_ptr->_op_elem_ptr : PRGC_NIL;
 }
 
 void* prg_list_cell_remove(PrgT_List* list_ptr, PrgT_List_Cell* cell_ptr) {
     if (list_ptr == nullptr || cell_ptr == nullptr) return PRGC_NIL;
-    void* data = cell_ptr->data;
+    void* data = cell_ptr->_op_elem_ptr;
     cell_unlink(list_ptr, cell_ptr);
     std::free(cell_ptr);
     return data;
@@ -502,10 +502,10 @@ void* prg_list_cell_remove(PrgT_List* list_ptr, PrgT_List_Cell* cell_ptr) {
                                        PrgT_List_Compare_Proc compare_proc) {
     if (list_ptr == nullptr || compare_proc == nullptr) return PrgC_Compcode_Failure;
     int pos = 0;
-    for (const PrgT_List_Cell* c = list_ptr->head; c != nullptr; c = c->next, ++pos) {
-        if (compare_proc(elem, c->data) < 0) break;
+    for (const PrgT_List_Cell* c = list_ptr->_op_head_ptr; c != nullptr; c = c->_op_next, ++pos) {
+        if (compare_proc(elem, c->_op_elem_ptr) < 0) break;
     }
-    return prg_list_insert(list_ptr, elem, pos == list_ptr->size ? PRGC_LISTPOS_TAIL : pos);
+    return prg_list_insert(list_ptr, elem, pos == list_ptr->_op_size ? PRGC_LISTPOS_TAIL : pos);
 }
 
 void* prg_list_elem_find(const PrgT_List* list_ptr, PrgT_List_Compare_Proc compare_proc,
@@ -515,10 +515,10 @@ void* prg_list_elem_find(const PrgT_List* list_ptr, PrgT_List_Compare_Proc compa
     if (list_ptr == nullptr || compare_proc == nullptr) return PRGC_NIL;
     void* first = nullptr;
     int pos = 0;
-    for (const PrgT_List_Cell* c = list_ptr->head; c != nullptr; c = c->next, ++pos) {
-        if (compare_proc(key, c->data) == 0) {
+    for (const PrgT_List_Cell* c = list_ptr->_op_head_ptr; c != nullptr; c = c->_op_next, ++pos) {
+        if (compare_proc(key, c->_op_elem_ptr) == 0) {
             if (first == nullptr) {
-                first = c->data;
+                first = c->_op_elem_ptr;
                 if (low_pos_ptr != nullptr) *low_pos_ptr = pos;
             }
             if (high_pos_ptr != nullptr) *high_pos_ptr = pos;
@@ -529,8 +529,8 @@ void* prg_list_elem_find(const PrgT_List* list_ptr, PrgT_List_Compare_Proc compa
 
 ::PrgT_Compcode prg_list_elems_copy(const PrgT_List* from_list_ptr, PrgT_List* to_list_ptr) {
     if (from_list_ptr == nullptr || to_list_ptr == nullptr) return PrgC_Compcode_Failure;
-    for (const PrgT_List_Cell* c = from_list_ptr->head; c != nullptr; c = c->next) {
-        if (prg_list_insert(to_list_ptr, c->data, PRGC_LISTPOS_TAIL) != PrgC_Compcode_Success) {
+    for (const PrgT_List_Cell* c = from_list_ptr->_op_head_ptr; c != nullptr; c = c->_op_next) {
+        if (prg_list_insert(to_list_ptr, c->_op_elem_ptr, PRGC_LISTPOS_TAIL) != PrgC_Compcode_Success) {
             return PrgC_Compcode_Failure;
         }
     }
@@ -540,8 +540,8 @@ void* prg_list_elem_find(const PrgT_List* list_ptr, PrgT_List_Compare_Proc compa
 ::PrgT_Boolean prg_list_insert_tail_unique(PrgT_List* list_ptr, void* elem,
                                            PrgT_List_Equal_Proc equal_proc) {
     if (list_ptr == nullptr || equal_proc == nullptr) return PRGC_FALSE;
-    for (const PrgT_List_Cell* c = list_ptr->head; c != nullptr; c = c->next) {
-        if (equal_proc(elem, c->data) == 0) return PRGC_FALSE;
+    for (const PrgT_List_Cell* c = list_ptr->_op_head_ptr; c != nullptr; c = c->_op_next) {
+        if (equal_proc(elem, c->_op_elem_ptr) == 0) return PRGC_FALSE;
     }
     return prg_list_insert(list_ptr, elem, PRGC_LISTPOS_TAIL) == PrgC_Compcode_Success ? PRGC_TRUE
                                                                                       : PRGC_FALSE;
@@ -1142,7 +1142,7 @@ NETLAB_NO_ANALOGUE(PrgT_Graph*, prg_graph_create, (const char*))
 NETLAB_NO_ANALOGUE(PrgT_Graph*, prg_graph_copy, (const PrgT_Graph*))
 NETLAB_NO_ANALOGUE(void, prg_graph_destroy, (PrgT_Graph*, ::PrgT_Boolean))
 NETLAB_NO_ANALOGUE(PrgT_Graph_State_ID, prg_graph_state_handler_register,
-                   (const char*, const char*, PrgT_Graph_State_Destroy_Proc, PrgT_Graph_State_Copy_Proc))
+                   (const char*, const char*, PrgT_Graph_Destroy_Proc, PrgT_Graph_Copy_Proc))
 NETLAB_NO_ANALOGUE(void*, prg_graph_client_state_get, (const PrgT_Graph*, PrgT_Graph_State_ID))
 NETLAB_NO_ANALOGUE(::PrgT_Compcode, prg_graph_client_state_set,
                    (PrgT_Graph*, PrgT_Graph_State_ID, void*))
@@ -1153,8 +1153,8 @@ NETLAB_NO_ANALOGUE(PrgT_Vector*, prg_graph_vertex_all_get, (const PrgT_Graph*))
 NETLAB_NO_ANALOGUE(int, prg_graph_num_vertex_get, (const PrgT_Graph*))
 NETLAB_NO_ANALOGUE(PrgT_Graph_Edge*, prg_graph_edge_insert,
                    (PrgT_Graph*, PrgT_Graph_Vertex*, PrgT_Graph_Vertex*, int))
-NETLAB_NO_ANALOGUE(::PrgT_Boolean, prg_graph_edge_exists,
-                   (const PrgT_Graph*, PrgT_Graph_Vertex*, PrgT_Graph_Vertex*, int))
+NETLAB_NO_ANALOGUE(PrgT_Graph_Edge*, prg_graph_edge_exists,
+                   (PrgT_Graph*, PrgT_Graph_Vertex*, PrgT_Graph_Vertex*, int))
 NETLAB_NO_ANALOGUE(::PrgT_Compcode, prg_graph_edge_remove,
                    (PrgT_Graph*, PrgT_Graph_Edge*, ::PrgT_Boolean))
 NETLAB_NO_ANALOGUE(PrgT_Vector*, prg_graph_edge_all_get, (const PrgT_Graph*))
@@ -1242,7 +1242,7 @@ NETLAB_NO_ANALOGUE(double, Prg_Geo_Great_Circle_Distance_Get, (double, double, d
 NETLAB_NO_ANALOGUE(void, Prg_Geo_Degrees_To_Distances_Convert,
                    (double, double, double, PrgT_Distance_Units_Type, double*, double*, double*))
 
-NETLAB_NO_ANALOGUE(PrgT_Profile_Handle, prg_profile_load, (const PrgT_Profile_Spec*))
+NETLAB_NO_ANALOGUE(PrgT_Profile_Handle, prg_profile_load, (const PrgT_Profile_Spec))
 NETLAB_NO_ANALOGUE(void, prg_profile_unload, (PrgT_Profile_Handle))
 NETLAB_NO_ANALOGUE(PrgT_Date, prg_profile_start_time_get, (PrgT_Profile_Handle))
 NETLAB_NO_ANALOGUE(double, prg_profile_volume_get, (PrgT_Profile_Handle, PrgT_Date, PrgT_Date, int))
