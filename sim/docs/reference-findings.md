@@ -1111,8 +1111,26 @@ should not spend it again.
 ### W13 — the control-frame rate for 11a/11g, and the OFDM PLCP padding
 
 - **Module:** wireless
-- **Status:** open, unverified -- only reachable with an 11a/11g PHY
-- **Reference:** `wlan_mac.pr.m` extracted x1114-1115, x1138-1139, x2402-2457; `wlan_dispatch.pr.m` extracted x1747-1748
+- **Status:** open, reference side VERIFIED 2026-12-20, not fixed -- only reachable with an
+  11a/11g PHY.
+- **Reference:** read with `strings -n 1` on 2026-12-20.
+  - The control-frame rate, x1114-1115 / x1138-1139 ~ `wlan_mac.pr.m` lines 1146-1147 (11a) and
+    1173-1174 (11g): `for (i = 0; data_tx_rate < WLANC_11<n>_MANDATORY_DRATE_ARRAY [i]; i++);
+    control_data_rate = WLANC_11<n>_MANDATORY_DRATE_ARRAY [i];`, commented "Pick the highest
+    mandatory data rate that is equal to or lower than the data rate specified for data
+    transmissions". The non-11g, non-11a branch at 1179 takes
+    `WLANC_11b_MIN_MANDATORY_DRATE`, so "lowest" is right for 11b ONLY. The arrays themselves
+    are `extern` (`include/wlan_support.h:505-506`, sizes 3 and 7) and are not in the extracted
+    sources, so their ORDER is inferred from the loop: descending. That is the one part of this
+    entry that rests on inference rather than on a read line, and it is flagged here.
+  - The OFDM PLCP, x2402-2457 ~ lines 2556-2618: `wlan_non_11b_plcp_overhead_compute` picks the
+    OFDM branch when `data_rate > 5500000.0 && data_rate != 11000000.0`, and
+    `wlan_plcp_overhead_ofdm_compute` computes `N_dbps = (int) (data_rate * 4.0 / 1.0E06)`,
+    `data_size = N_dbps * ceil ((mpdu_length + WLANC_SERVICE_AND_TAIL_SIZE) / N_dbps)`,
+    `padding = data_size - (mpdu_length + WLANC_SERVICE_AND_TAIL_SIZE)`, and returns
+    `plcp_overhead_<control|data> + (WLANC_SERVICE_AND_TAIL_SIZE + padding) / data_rate`.
+    `WLANC_SERVICE_AND_TAIL_SIZE` is 22 bits (`include/wlan_support.h:56`). Confirmed.
+- **Not reached in the 2026-12-20 wireless wave.** No fix and no test.
 - **Ours:** `sim/modules/wireless/src/mac.cpp:180`; `src/constants.cpp:59-82`, `:91-100`
 - **What differs:** The reference picks the HIGHEST mandatory rate at or below the configured data
   rate; ours always uses the lowest. And for a non-11b PHY it computes the PLCP per frame -- the
