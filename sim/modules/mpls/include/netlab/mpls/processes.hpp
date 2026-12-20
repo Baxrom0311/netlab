@@ -344,6 +344,9 @@ private:
     void act_check_source();
     // `mpls_ldp_mgr_timer_expires`: a hello or keepalive hold time ran out.
     void timer_expires();
+    // `mpls_ldp_mgr_hello_adjacency_destroy` (`mpls_ldp_mgr.pr.c:2577-2642`): marks the adjacency
+    // down and walks `upstream_lsps`, telling each LSP across it that its route is gone (M6).
+    void hello_adjacency_destroy(HelloAdjacency& adj);
 
     void discovery_init();
     void start_lsps();

@@ -854,3 +854,85 @@ TEST_CASE("a Label Request Aborted walks back hop by hop to the head end", "[ldp
     CHECK(sc.router("B").data->spaces.find(0)->next_available_max_label() == 16);
     CHECK(sc.router("A").data->spaces.find(0)->ftn_size() == 0);
 }
+
+// Finding M6. `mpls_ldp_mgr_hello_adjacency_destroy` (mpls/mpls_ldp_mgr.pr.c:2577-2642) walks the
+// adjacency's `upstream_lsps_lptr` and, for every LSP still operational across it, sets that
+// status false and raises an Ingress Notification with `MplsC_LDP_No_Route`; at an ingress it also
+// resets the LSP's mappings to failure. Ours marked the adjacency down and returned, so
+// `HelloAdjacency::upstream_lsps` was written by the LSP manager and read by nobody, every LSP
+// across the dead adjacency stayed operational with unchanged FTN weights, and the head end never
+// learned.
+TEST_CASE("an adjacency that times out tells every LSP across it that its route is gone",
+          "[ldp][m6]") {
+    Scenario sc;
+    sc.add_router("A");
+    sc.add_router("B");
+    sc.add_router("C");
+    sc.connect("A", 0, "B", 0);
+    sc.connect("B", 1, "C", 0);
+
+    PathObject lsp;
+    lsp.lsp_name = "L1";
+    lsp.attrs.lsp_name = "L1";
+    lsp.attrs.lsp_type = MplsC_Lsp_Type_Dyn_Elsp;
+    lsp.attrs.start_time = 10.0;
+    lsp.attrs.end_time = -1.0;
+    lsp.attrs.weight = 1.0;
+    lsp.attrs.dest_address = Scenario::addr_of("C", 0);
+    lsp.hops.resize(3);
+    lsp.hops[0].node_name = "A";
+    lsp.hops[0].hop_ip_address = Scenario::addr_of("A", 0);
+    lsp.hops[1].node_name = "B";
+    lsp.hops[1].hop_ip_address = Scenario::addr_of("B", 0);
+    lsp.hops[2].node_name = "C";
+    lsp.hops[2].hop_ip_address = Scenario::addr_of("C", 0);
+    lsp.binding.bound_ifaces = {0};
+    lsp.binding.bound_fecs = {fec_info_create(-1, -1, std::nullopt, std::nullopt, -1, -1, -1)};
+    sc.add_lsp(lsp);
+
+    sc.configure([](Router& r) {
+        r.setup.ldp_discovery_start_time = 1.0;
+        // Hellos at 1, 6, 11 and 16; the one at 16 arms a hold timer that runs out at 26.
+        r.setup.ldp_discovery_end_time = 20.0;
+        r.setup.discovery.link_hello_interval = 5.0;
+        r.setup.discovery.link_hello_hold_time = 10.0;
+        r.setup.lsp_signaling_protocol = MPLSC_LSP_SIGNALING_PROTOCOL_CR_LDP;
+    });
+    sc.publish();
+
+    // At 24 s the LSP is up across both adjacencies and nothing has expired.
+    REQUIRE(sc.run(sec(24), false).has_value());
+    REQUIRE(sc.router("A").data->spaces.find(0)->ftn_size() == 1);
+    REQUIRE(sc.ldp_of("B")->adjacencies_torn_down == 0);
+    const std::string key = "A:0";
+    REQUIRE(sc.ldp_of("B")->lsps.count(key) == 1);
+    CHECK(sc.ldp_of("B")->lsps.at(key).operational_status);
+    // B's record of the LSP hangs off the adjacency it faces C over, which is the one the LSP
+    // goes downstream across -- that is what "this node is an upstream LSR for" means.
+    REQUIRE(sc.ldp_of("B")->adjacencies.find_by_iface(1) != nullptr);
+    CHECK(sc.ldp_of("B")->adjacencies.find_by_iface(1)->upstream_lsps.size() == 1);
+    CHECK(sc.ldp_of("B")->adjacencies.find_by_iface(0)->upstream_lsps.empty());
+
+    REQUIRE(sc.run(sec(40)).has_value());
+    // Both ends of both links starve at 26 s.
+    CHECK(sc.ldp_of("B")->adjacencies_torn_down == 2);
+
+    // B is a transit hop, so its walk marks the LSP non-operational beyond it and raises the
+    // notification, which its LSP manager relays one hop upstream (finding M9).
+    CHECK_FALSE(sc.ldp_of("B")->lsps.at(key).operational_status);
+    CHECK(sc.ldp_of("B")->sent_count(LdpMessageType::MplsC_Ldp_Notification) == 1);
+    CHECK(sc.ldp_of("A")->received_count(LdpMessageType::MplsC_Ldp_Notification) == 1);
+    // The head end's own arm: No_Route at the ingress is handled locally, not relayed on.
+    CHECK(sc.ldp_of("A")->ingress_no_route_notifications == 1);
+    CHECK(sc.ldp_of("A")->sent_count(LdpMessageType::MplsC_Ldp_Notification) == 0);
+
+    // And the ingress's own adjacency towards B starved at the same instant, so A's walk reset the
+    // LSP's mappings to failure: the FTN entry's weight is -2 and the forwarding path will no
+    // longer choose it. Without the fix it is still the configured 1.0.
+    const LabelSpace& als = *sc.router("A").data->spaces.find(0);
+    REQUIRE(als.ftn_size() == 1);
+    const LabelInfo& ftn = als.ftn().begin()->second;
+    REQUIRE(ftn.nhlfes.size() == 1);
+    CHECK(ftn.nhlfes.front().weight == -2.0);
+    CHECK_FALSE(sc.ldp_of("A")->lsps.at(key).operational_status);
+}

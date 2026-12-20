@@ -239,24 +239,63 @@ void MplsLdpMgr::wait_exit() {
 
 void MplsLdpMgr::timer_expires() {
     if (shared_ == nullptr) return;
+    // `if (node_fail_status == OPC_FALSE)` (mpls_ldp_mgr.pr.c:1601). A node that has itself failed
+    // does not process its own hold-timer expiries: its adjacencies are already gone as far as it
+    // is concerned, and the recovery path is what brings them back.
+    if (shared_->node_fail_status) return;
     const process::Evhandle current = module().current_evhandle();
     for (HelloAdjacency& adj : shared_->adjacencies.all()) {
         const bool mine = op_ev_equal(adj.hello_timer, current) || op_ev_equal(adj.keepalive_timer, current);
         if (!mine) continue;
-        // Our port marks the adjacency down and destroys its session manager. The reference model
-        // also removes it from the five key spaces; ours keeps the record so that a later hello
-        // from the same peer refreshes it rather than building a second one (see the open items
-        // in sim/docs/mpls.md).
-        adj.session_up = false;
-        if (op_pro_valid(adj.session_mgr_prohandle)) {
-            LdpSessionInfo destroy;
-            destroy.shared = shared_.get();
-            destroy.command = LdpMgrCommand::MplsC_LDP_Mgr_Internal_Destroy;
-            (void)op_pro_invoke(adj.session_mgr_prohandle, &destroy);
-            adj.session_mgr_prohandle = {};
-        }
-        ++shared_->adjacencies_torn_down;
+        hello_adjacency_destroy(adj);
         return;
+    }
+}
+
+// `mpls_ldp_mgr_hello_adjacency_destroy` (mpls/mpls_ldp_mgr.pr.c:2577-2642). The adjacency going
+// down is only half of it: the other half is telling every LSP that crosses it. Ours marked the
+// adjacency down and returned, and `HelloAdjacency::upstream_lsps` -- the very list the reference
+// walks here -- was written by the LSP manager and read by nobody, so an LSP across a dead
+// adjacency stayed operational with unchanged FTN weights and the head end never learned
+// (finding M6).
+void MplsLdpMgr::hello_adjacency_destroy(HelloAdjacency& adj) {
+    // Our port marks the adjacency down and destroys its session manager. The reference model
+    // does NEITHER here -- it keeps both, with the comment that the adjacency is "needed if there
+    // is recovery along the LSP path", because the recover path sends the recovery notification
+    // back over it. Ours keeps the adjacency record too, so that a later hello from the same peer
+    // refreshes it rather than building a second one; the session child's destruction is a
+    // retained deviation with no measured observable, listed in sim/docs/mpls.md.
+    adj.session_up = false;
+    if (op_pro_valid(adj.session_mgr_prohandle)) {
+        LdpSessionInfo destroy;
+        destroy.shared = shared_.get();
+        destroy.command = LdpMgrCommand::MplsC_LDP_Mgr_Internal_Destroy;
+        (void)op_pro_invoke(adj.session_mgr_prohandle, &destroy);
+        adj.session_mgr_prohandle = {};
+    }
+    ++shared_->adjacencies_torn_down;
+
+    // "Check if this node is an upstream LSR for any of the lsps": every LSP whose next hop was
+    // across this adjacency. An LSP already known not to be operational beyond this node is
+    // skipped, which is what stops a second expiry raising a second notification.
+    for (const LspIdentifier& id : adj.upstream_lsps) {
+        auto it = shared_->lsps.find(id.key());
+        if (it == shared_->lsps.end() || !it->second.operational_status) continue;
+        LspInfo& lsp = it->second;
+        lsp.operational_status = false;
+        if (lsp.node_type == LdpNodeType::MplsC_LDP_Ingress_LER && shared_->nd != nullptr) {
+            // Resetting the mappings to failure drops every FTN weight for this LSP to -2, so the
+            // weighted selector stops choosing it and falls to the backup. The switchover the
+            // reference starts next is finding M7.
+            lsp_mappings_reset(shared_->nd->spaces, lsp.lsp_id.lsp_name, MPLSC_LSP_FAILURE);
+        }
+        if (!op_pro_valid(lsp.lsp_mgr_prohandle)) continue;
+        LspManagerInfo info;
+        info.shared = shared_.get();
+        info.lsp_id = lsp.lsp_id;
+        info.command = LdpMgrCommand::MplsC_LDP_Mgr_Ingress_Notification;
+        info.status_code = StatusCode::MplsC_LDP_No_Route;
+        (void)op_pro_invoke(lsp.lsp_mgr_prohandle, &info);
     }
 }
 

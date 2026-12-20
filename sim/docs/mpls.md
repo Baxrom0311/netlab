@@ -249,6 +249,15 @@ yet (see `sim/HANDOFF.md`); they are listed as open items below.
 
 ## Open items
 
+* **A hold-timer expiry destroys the adjacency's session child; the reference destroys nothing.**
+  `mpls_ldp_mgr_hello_adjacency_destroy` (`mpls_ldp_mgr.pr.c:2577-2642`) keeps both the session
+  manager and the adjacency record, and says why in a comment: the adjacency is "needed if there
+  is recovery along the LSP path and at that time we will need this adjacency to send the recover
+  message back to Ingress LER". Ours keeps the adjacency record for the same reason but still sends
+  the session child an `Internal_Destroy`, which the reference does not send here. Finding M6
+  closed the part that has an observable — the walk over `upstream_lsps` that notifies every LSP
+  across the dead adjacency — and left this one alone: nothing in this module's harness measures
+  the session child's lifetime, so changing it would be an unfalsifiable change.
 * **The LDP transport is streams, not TPAL.** The reference LDP children speak to the
   transport-adaptation layer, which owns the UDP (discovery) and TCP (session) connections on
   port 646. Every send here is an ordinary `op_pk_send` on the stream towards the peer's LDP

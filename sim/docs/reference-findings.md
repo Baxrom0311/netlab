@@ -3817,14 +3817,31 @@ should not spend it again.
 ### M6 — a hello hold-timer expiry tears down only the adjacency: no LSP notification, no switchover
 
 - **Module:** mpls
-- **Status:** open, unverified
-- **Reference:** `mpls_ldp_mgr.pr.c:1587-1617`, `:2578-2642`
-- **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:240-261`
+- **Status:** open -- **the notification and the mapping reset closed 2026-12-20, VERIFIED.**
+  `timer_expires` now delegates to a `hello_adjacency_destroy` that walks `upstream_lsps`, and for
+  each LSP still operational across the adjacency sets that status false, resets the mappings to
+  failure when this node is the ingress, and raises an Ingress Notification carrying
+  `MplsC_LDP_No_Route` (the code is M9's). It also gained the reference's
+  `if (node_fail_status == OPC_FALSE)` guard at `:1601`, which ours did not have. The regression
+  test is `[ldp][m6]` in `tests/test_processes.cpp`; without the fix 6 assertions fail -- B's LSP
+  stays operational, B relays `0 == 1` notifications, the head end receives `0 == 1` and counts
+  `0 == 1` of its own, and its FTN weight is still the configured `1.0 == -2.0`.
+  **The entry was stale on one point:** "`HelloAdjacency::upstream_lsps` is written and read
+  nowhere" -- it HAS been written since M11, by the LSP manager's `estab_enter`, on the adjacency
+  the LSP goes downstream across. Only the read was missing. **Still open:** the ingress's
+  switchover, which is M7's `mpls_ldp_mgr_start_switchover`. **One retained deviation:** ours still
+  destroys the adjacency's session child here and the reference destroys neither the child nor the
+  adjacency (its comment says the adjacency is "needed if there is recovery along the LSP path").
+  Dropping that was measured against nothing -- no observable in this module's harness depends on
+  the session child's lifetime -- so it is left in place and recorded rather than changed blind.
+- **Reference:** `mpls_ldp_mgr.pr.c:1585-1617`, `:2577-2642`
+- **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:240-305`
 - **What differs:** The reference walks the adjacency's upstream LSP list and for each operational
   LSP sets it false, raises an Ingress Notification with `MplsC_LDP_No_Route`, calls
   `mpls_support_lsp_mappings_reset(..., MPLSC_LSP_FAILURE, ...)` and at the ingress starts a
   switchover. Ours sets `session_up = false`, sends an Internal_Destroy the reference does NOT
-  send here, and returns. `HelloAdjacency::upstream_lsps` is written and read nowhere.
+  send here, and returns. `HelloAdjacency::upstream_lsps` is written by the LSP manager and read
+  nowhere.
 - **Observable:** On a CR-LDP transit LSR whose adjacency times out, every LSP across it stays
   operational with unchanged FTN weights and the head end never learns; traffic keeps being pushed
   onto the dead LSP for the rest of the run.
