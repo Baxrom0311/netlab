@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 16
+    open findings: 15
 
 ## Settled by a reading, and NOT a finding
 
@@ -3428,7 +3428,10 @@ should not spend it again.
 ### T19 — the window-availability helper runs Nagle's clock, and in one mode cancels a go-back-N resend
 
 - **Module:** tcp
-- **Status:** open, VERIFIED (2026-12-20) on the reading, NOT MEASURED against the reference --
+- **Status:** closed 2026-12-21 REFUTED, VERIFIED -- **refuted by running the reference**, which
+  is the only thing that could settle it. Measured on the OPNET
+  14.5.A VM; probe, scenarios and figures at `~/netlab-oracles/opnet/t19-nagle-gobackn/`.
+  Was: open, VERIFIED (2026-12-20) on the reading, NOT MEASURED --
   split out of T18, which named this site and was half wrong about it. `tcp_snd_total_data_size`
   (`:4978-5145`) is a window-availability function, and its tail runs the Nagle arm/write block
   (`:5082-5110`) once per CALL, with no segment-size test of any kind -- unlike
@@ -3449,12 +3452,43 @@ should not spend it again.
     arms the clock and returns 0, `bytes_to_be_resent == 0`, and `tcp_una_buf_process` returns at
     `:4574-4577` **without resending anything**. A go-back-N retransmission is abandoned because
     Nagle's algorithm refused a segment size that was never asked for.
-  **Why it is not fixed.** The second consequence is a behaviour change, not a statistic, and it
-  reads as a defect of the reference's own model rather than an intended rule -- which is exactly
-  the class AGENTS.md section 2 says to measure rather than read. Settling it needs a reference run
-  with `Nagle = Per-Send`, no SACK, and a timeout-driven go-back-N; no probe under
-  `~/netlab-oracles/opnet/ema/` covers TCP yet. Filed with the reading explicit so the run has
-  something to confirm or refute.
+  **The run was made and it refutes both consequences.** The entry asked for "a reference run with
+  `Nagle = Per-Send`, no SACK, and a timeout-driven go-back-N" and said no probe covered TCP.
+  **The blocker was false**: `~/netlab-oracles/opnet/ema/src/nltcp.em.c` and `nltcp_capture.sh`
+  were already a complete TCP probe carrying `Sent Segment Sequence Number`, `Congestion Window
+  Size`, `Flight Size` and `Retransmission Count`. `NLT19mk.em.c` extends it with the two TCP
+  attributes (both enumerated INTEGERS, not toggles -- `COMP_TOGGLE` is refused -- and both read
+  back after setting) and a `Failure Recovery` node that fails the link over a window. A total
+  link failure is the point: it destroys every segment AND every ACK in flight, so no duplicate
+  ACK can arrive, the duplicate-ACK threshold is never met, and recovery can only come from the
+  retransmission timer. A bit error rate would not do, because the ACKs after a single dropped
+  segment are duplicates and that is the fast-retransmit path this finding is not about.
+  **MEASURED 2026-12-21**, seed 1, 30 s, `-kernel_type optimized`, failure window 2.0-2.3 s with
+  the transfer starting at 1.0 s. Server-side sent-segment samples and retransmission samples:
+  **no failure 407 and an EMPTY retransmission series; Nagle Disabled 415 and 10; Enabled_RFC 415
+  and 10; Enabled_Optimized 415 and 10.** The no-failure control is what makes the rest mean
+  anything -- without it there are no retransmissions at all, so the 10 are the timeout-driven
+  go-back-N this finding is about. **The three Nagle settings are byte-identical**, and not only in
+  those two columns: the whole `-vector_header` export of all nineteen probed statistics matches
+  between the three runs once the run name is normalised, down to the server sent-sequence mean
+  543296.83050847461 and variance 29853369724.678223. `Send Delay (Nagle's)` has **zero samples in
+  all four runs on both hosts**.
+  **Why, and the entry's own citation is what refutes it.** (1) `unacked_data_exist` is
+  `unacked_data_exist_before_send_started`, computed at `:4371` as `tcp_seq_lt (snd_una, snd_nxt)`.
+  The argument this entry makes for the RFC half -- "`tcp_timeout_retrans` has just set
+  `snd_nxt = snd_una`, so `tcp_seq_gt (snd_nxt, snd_una)` is false" -- makes
+  `tcp_seq_lt (snd_una, snd_nxt)` false by the identical fact. The entry applied it to one branch
+  of the disjunction and not the other. `tcp_new_reno_retransmit` is blunter: it calls
+  `tcp_una_buf_process (OPC_FALSE)` with the flag hard-coded (`:7955`). (2) Even where the flag is
+  true, after a timeout there is one segment of window and the Nagle block has nothing to gate:
+  `tcp_timeout_retrans` sets `cwnd = snd_mss` (`:2577`) and then sends the first retransmitted
+  segment itself through `tcp_seg_send_ext` (`:2666`). (3) The RFC consequence fails separately:
+  the write at `:5107` is guarded by `nagle_limit_time > 0.0`, so the stopwatch is read only if it
+  was started, and it starts only when the block previously REFUSED to send. A bulk transfer of
+  full 1460-byte segments never gives Nagle anything to refuse. The entry's reading of the else
+  branch omits that guard.
+  **Nothing is implemented and nothing needs to be.** Our go-back-N sweep already behaves as the
+  reference's measurably does.
 - **Reference:** `tcp_conn_v3.pr.c:4978-5145` (`tcp_snd_total_data_size`), `:5082-5110` (the Nagle
   block in its tail), `:4999-5002` and `:5014-5051` (the two early returns that keep the
   retransmission paths out of it), `:4572` and `:4574-4577` (the go-back-N call and the abandon),
@@ -3465,10 +3499,13 @@ should not spend it again.
 - **What differs:** Our go-back-N sweep is gated on the send and congestion windows directly and
   never runs Nagle's test, so it neither writes a Nagle sample at the retransmission nor can be
   cancelled by one.
-- **Observable:** With `Nagle = Enabled_RFC`, one extra `TCP Connection.Send Delay (Nagle's) (sec)`
-  sample per timeout-driven go-back-N there and none here. With `Per-Send`, the reference sends
-  nothing at all on that timeout and recovers only on the next one, so its transfer takes at least
-  one further RTO; ours resends immediately. Not measured either side.
+- **Observable:** *(as filed, and both halves are now measured and false)* With
+  `Nagle = Enabled_RFC`, one extra `TCP Connection.Send Delay (Nagle's) (sec)` sample per
+  timeout-driven go-back-N there and none here. With `Per-Send`, the reference sends nothing at all
+  on that timeout and recovers only on the next one, so its transfer takes at least one further
+  RTO; ours resends immediately. **Measured 2026-12-21: the reference writes NO Nagle sample in
+  either mode and resends immediately in both, identically to Nagle switched off.** There is no
+  observable, and therefore nothing for this module to reproduce.
 
 ### R1 — the convergence statistics are written per event here and per convergence cycle in the reference
 
