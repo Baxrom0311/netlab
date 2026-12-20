@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 51
+    open findings: 50
 
 ## Settled by a reading, and NOT a finding
 
@@ -3253,19 +3253,45 @@ should not spend it again.
 ### G5 — static Membership Groups when no Interface Information row matches the IGMP interface name
 
 - **Module:** multicast
-- **Status:** open, PLAUSIBLE
-- **Reference:** `ip/ip_igmp_support.ex.c:287`
-- **Ours:** `sim/modules/multicast/src/igmp_attrs.cpp:63-67`
+- **Status:** closed 2026-12-20 by refutation, VERIFIED -- the reading of the loop is right and
+  the leak it describes is **unreachable**, so there is no observable. Nothing shipped.
+- **Reference:** `ip/ip_igmp_support.ex.c:287` (`op_ima_obj_attr_get (iface_objid, "Membership
+  Groups", &mem_groups_comp_objid)`, the cited line, exact), against the loop that leaves
+  `iface_objid` at `:82-116` -- `:84` reassigns it every outer iteration, `:112` sets it to a
+  matching subinterface and `:113` breaks only the INNER loop, and `:33` declares it
+  uninitialised. **And the caller chain, which is what refutes it:**
+  `ip_igmp_read_attributes` has exactly ONE caller, `ip/ip_igmp_rte_intf.pr.c:367`, which is
+  reached only from `ip_rte_igmp_rte_intf_create_init` (`ip/ip_dispatch.pr.c:6869-6910`); that
+  loop creates the process only for a physical interface with `ip_rte_intf_igmp_enabled` set
+  (`:6893`) and passes that interface's own `full_name` as `intf_name` (`:6905`); the flag comes
+  from `ip_igmp_iface_enabled` (`:1917`, defined `:10990-11023`), which on a multicast router
+  looks the name up in the very same `Interface Information` table and **returns FALSE when no row
+  matches** (`:11014-11017`); and the whole branch runs only for a multicast router
+  (`:4175-4219`) -- a host creates `ip_igmp_host` and never this process, which is the only case
+  where `ip_igmp_iface_enabled` can answer yes without a matching row.
+- **Ours:** `sim/modules/multicast/src/igmp_attrs.cpp`, `resolve_igmp_timers`
 - **What differs:** The reference reads `Membership Groups` from an Objid that, after the name-
   matching loop, holds the LAST row visited when nothing matched -- and is uninitialised when
   there are no rows; a subinterface match breaks only the inner loop, so later outer iterations
   overwrite it again. Ours takes the groups from the matching subinterface, else the matching row,
   else leaves them empty.
-- **Observable:** Per leaked group the reference sends one notify to PIM-SM with `intf_num = -5`,
-  creating a (*,G) entry with a local oif and infinite holdtime plus a Join towards the RP. We
-  create none -- a (*,G) row and one Join per leaked group. The reference side is read; what the
-  attribute machinery yields for a stale Objid is an inference, and open item 5 in `multicast.md`
-  covers subinterfaces generally.
+- **Observable:** none, and that is the result. The entry's claim was that a leaked group produces
+  one notify to PIM-SM with `intf_num = -5`, a (*,G) entry with a local oif and infinite holdtime
+  and a Join towards the RP. For the leak to happen the loop must run to completion without a
+  `Name` match. It cannot: the only interface name ever passed in is one for which a row of that
+  table was already found and read, by the gate that decided to create the process at all. So the
+  loop always breaks on `:88` and `iface_objid` is always the matching row -- which is what ours
+  reads. The uninitialised-Objid case needs zero rows, which needs the same unreachable gate, and
+  would be undefined behaviour that deviation 26.4's own policy forbids reproducing anyway.
+  Measured by reading, not by running: there is no configuration that reaches it, so there is
+  nothing to measure and no test was written. Verified-not-shipped.
+- **One real difference stays, and it is not this one.** Our `igmp_iface_enabled` answers from a
+  matching SUBINTERFACE's `Status` as well as from a row's, where the reference's gate matches a
+  physical interface's name only; a subinterface gets the IGMP flag on its own
+  `IpT_Subintf_Info` (`ip/ip_dispatch.pr.c:3038-3039`) and never causes an
+  `ip_igmp_rte_intf` for the parent. That is open item 5 of `sim/docs/multicast.md`
+  (subinterfaces generally), which this entry already pointed at, and it is where the remaining
+  subinterface work belongs.
 ### N1 — the lognormal conversion is the wrong transform entirely
 
 - **Module:** rng
