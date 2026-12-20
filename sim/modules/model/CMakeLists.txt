@@ -39,7 +39,7 @@ add_custom_command(
 add_custom_target(netlab_model_schema DEPENDS ${NLM_GEN_DIR}/nlm_generated.h)
 
 add_library(netlab_model
-  src/model.cpp src/validate.cpp src/loader.cpp src/writer.cpp src/builder.cpp)
+  src/model.cpp src/validate.cpp src/loader.cpp src/writer.cpp src/builder.cpp src/coverage.cpp)
 add_dependencies(netlab_model netlab_model_schema)
 target_include_directories(netlab_model PUBLIC include)
 target_include_directories(netlab_model SYSTEM PRIVATE ${NLM_GEN_DIR} ${NLM_FB_INCLUDE})
@@ -83,3 +83,28 @@ add_test(NAME netlab_model_cli_roundtrip
     -DSAMPLE=${CMAKE_CURRENT_SOURCE_DIR}/tests/data/sample.json
     -DWORK=${CMAKE_CURRENT_BINARY_DIR}/cli_rt
     -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_roundtrip.cmake)
+
+# --- netlab_devices: the device library -> process::Network bridge -----------------------------
+# Separate from netlab_model on purpose. netlab_model is the file format and knows nothing of a
+# kernel; this target is the only thing in the tree that links the format and `netlab_process`
+# together, which is what instantiating a library device needs. Keeping it apart means the loader,
+# the validator and the writer stay runnable without a simulation kernel.
+add_library(netlab_devices src/device_instance.cpp)
+target_link_libraries(netlab_devices PUBLIC netlab_model netlab_process netlab_warnings)
+
+# --- the device coverage census ------------------------------------------------------------
+# The one target in the tree that links EVERY module that registers a process model AND reads the
+# device library, so it is the only place the census can be measured rather than asserted from
+# memory. It is deliberately separate from netlab_model_tests, which must stay a test of the file
+# format and the library documents and must not acquire a dependency on every protocol module.
+# Its counterpart is netlab_format_agreement_tests, which exists for the same reason.
+add_executable(netlab_device_coverage_tests tests/test_device_coverage.cpp)
+target_compile_definitions(netlab_device_coverage_tests PRIVATE
+  NLM_DEVICE_LIB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/library/devices")
+target_link_libraries(netlab_device_coverage_tests PRIVATE
+  netlab_devices netlab_model_json
+  netlab_apps netlab_arp netlab_atm netlab_bgp netlab_eigrp netlab_ethernet netlab_framerelay
+  netlab_ip netlab_isis netlab_mpls netlab_multicast netlab_ospf netlab_rip netlab_udp
+  netlab_refport netlab_rtesupport netlab_tcp netlab_wireless
+  Catch2::Catch2WithMain)
+add_test(NAME netlab_device_coverage_tests COMMAND netlab_device_coverage_tests)
