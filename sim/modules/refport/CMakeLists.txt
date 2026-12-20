@@ -17,16 +17,19 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 add_library(netlab_refport
   src/opnet_c_shim.cpp
   src/prg_c_shim.cpp
+  src/refport_fsm.cpp
+  src/refport_models.cpp
   ref/src/oms_stat_support.ex.c
-  ref/src/oms_gw.ex.c)
+  ref/src/oms_gw.ex.c
+  ref/src/sink.pr.c)
 
 target_include_directories(netlab_refport PUBLIC include ref/include)
 target_link_libraries(netlab_refport PUBLIC netlab_process netlab_packet netlab_rng netlab_core)
 
 # Warnings and sanitizers: reference C is held to exactly what the rest of the product is held
 # to. netlab_warnings is -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror plus ASan and
-# UBSan, and both reference files under ref/src/ compile under all of it unmodified -- which was
-# not expected and is worth knowing, because the usual assumption is that 2008 C needs the bar
+# UBSan, and all three reference files under ref/src/ compile under all of it unmodified -- which
+# was not expected and is worth knowing, because the usual assumption is that 2008 C needs the bar
 # lowered. No per-file relaxation is configured here, deliberately: the moment one is added it
 # stops being visible which reference files meet the bar and which were waved through. A file
 # that does not meet it is a decision to take then, on that file, in its own commit.
@@ -38,12 +41,37 @@ target_link_libraries(netlab_refport PUBLIC netlab_process netlab_packet netlab_
 # raises 17 -Wsign-conversion and -Wconversion errors. Porting it therefore needs either the
 # relaxation this file refuses or edits to the reference's own C, and both are decisions to take
 # on their own. ref/src/oms_gw.ex.c was chosen instead: a 1-header closure, five kernel calls, all
-# of them the List, and clean under the full set. A file
-# that does not meet it is a decision to take then, on that file, in its own commit.
+# of them the List, and clean under the full set.
+#
+# The generated .pr.c files are in the same position, measured over all 172 with
+# include/opnet_fsm.h in place: 61 preprocess, 51 of those compile, and of those 51 exactly TWO
+# clear the full warning set -- ref/src/sink.pr.c, which is here, and
+# utilities/oms/oms_resource_manager.pr.c, which is not (its only job is to spawn
+# `oms_simple_cpu`, and that model does not compile, so porting it would register a model that
+# looks like it unblocks 158 devices and does nothing).
+#
+# Two of the classes that stop the other 49 cannot be reached from a macro, which is worth
+# recording because it looks at first as though they could be:
+#   -Wunused-parameter   a model with no state variables has a generated _op_<model>_svar whose
+#                        body is `*var_p_ptr = OPC_NIL;`, so two of its three parameters are
+#                        named only inside FIN_MT's argument. That is a real parameter list in
+#                        generated text (ip/nhrp, ip/legacy_protocols, ip/router_security,
+#                        ip/ip_system_management).
+#   -Wunused-but-set-variable
+#                        the same thing for `op_sv_ptr` in a function-block helper or a
+#                        diagnostic block that touches no state variable. FSM_ENTER covers the
+#                        model's own FSM procedure, and nothing covers the helpers: making
+#                        opnet.h's default FIN_PREAMBLE_DEC declare a dummy op_sv_ptr and FIN
+#                        discard it was tried and measured, and it takes the clean count from 2
+#                        to 0, because a .pr.c redefines FIN_PREAMBLE_DEC to EMPTY again for
+#                        _op_<model>_init, _alloc and _svar.
+# The rest are the reference's own arithmetic (-Wconversion in 30 of them), which is the same
+# decision ip_addr_v4.ex.c raised above.
 target_link_libraries(netlab_refport PUBLIC netlab_warnings)
 
 add_executable(netlab_refport_tests
   tests/test_oms_stat_support.cpp
-  tests/test_oms_gw.cpp)
+  tests/test_oms_gw.cpp
+  tests/test_sink_pr.cpp)
 target_link_libraries(netlab_refport_tests PRIVATE netlab_refport Catch2::Catch2WithMain)
 add_test(NAME netlab_refport_tests COMMAND netlab_refport_tests)

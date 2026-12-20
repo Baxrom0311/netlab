@@ -1086,4 +1086,11 @@ extern void         op_td_set_int (Packet* pkptr, int index, int value);
  * ---------------------------------------------------------------------------------------- */
 #include <prg.h>
 
+/* The FSM macros a generated .pr.c is written against. Separate file because they are a
+ * different kind of thing from everything above: the declarations above are a calling
+ * convention, those are an execution model, and which of the two a reader is looking at matters.
+ * It comes after <prg.h> for the same reason <prg.h> comes last: it needs VosT_Obtype and size_t
+ * from above, and nothing in prg needs it. */
+#include <opnet_fsm.h>
+
 #endif /* NETLAB_OPNET_H_INCL_ */
