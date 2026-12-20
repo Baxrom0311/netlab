@@ -1470,7 +1470,7 @@ should not spend it again.
 ### W1 — the response timeout is one slot time too long and a timeout does not arm the EIFS
 
 - **Module:** wireless
-- **Status:** CLOSED by fix, 2026-12-20. The entry was INCOMPLETE and is corrected below.
+- **Status:** closed 2026-12-20 by fix, VERIFIED. The entry was INCOMPLETE and is corrected below.
 - **Reference:** all read with `strings -n 1 wlan_mac.pr.m` on 2026-12-20; the register's `x`
   numbering runs below that extraction's line numbers by a drifting offset, so both are given.
   - x6908 ~ line 7437: `timer_duration = eifs_time - difs_time;`, with the comment "the timer
@@ -1494,14 +1494,14 @@ should not spend it again.
   took the lightly loaded hidden-terminal case from a 0.9+ success rate to **0.1436** with RTS/CTS
   off and to **no delivery at all** with it on, because every ACK was 2.67 us late over 400 m. The
   cancellation is why the reference never meets that; its timer fires only when nothing arrived.
-- **Ours (before the fix):** `sim/modules/wireless/src/mac.cpp:1311-1317`, `:1210-1213`,
+- **Ours:** (before the fix) `sim/modules/wireless/src/mac.cpp:1311-1317`, `:1210-1213`,
   `:454-467`.
 - **What differs:** ours was `sifs + slot_time + air_time(ACK at the control rate)` = 334 us on
   11b -- the standard's ACKTimeout, not the model's -- it had no cancellation on receiver-busy at
   all (the timer was the whole guard, which is what the extra slot time was paying for), and it
   set neither `wait_eifs_dur` nor the NAV reset: `wait_eifs_` was assigned only in
   `note_bad_frame()`.
-- **Measured (Debug, ASan+UBSan, GCC 15, this machine, 2026-12-20):**
+- **Observable:** measured on this machine, 2026-12-20, Debug with ASan and UBSan, GCC 15 --
   `response_timeout_duration()` is **314 000 000 ps**, against **334 000 000 ps** before. A
   station addressing an address that does not exist arms the EIFS on **every** response timeout
   and on nothing else (`bad_frames() == 0`, `eifs_arms() == response_timeouts()`); before the fix
@@ -1540,7 +1540,7 @@ should not spend it again.
 ### W3 — Retransmission Attempts is written per MSDU, never on a drop, and misses the minus one
 
 - **Module:** wireless
-- **Status:** CLOSED by fix, 2026-12-20. All three parts measured.
+- **Status:** closed 2026-12-20 by fix, VERIFIED. All three parts measured.
 - **Reference:** read with `strings -n 1 wlan_mac.pr.m` on 2026-12-20. The entry's two citations
   were the right code the WRONG WAY ROUND, and are corrected here.
   - x5644-5645 ~ lines 6102-6103, in `wlan_frame_discard`, guarded by
@@ -1555,12 +1555,12 @@ should not spend it again.
     fragments included, and BOTH counters are reset there.
   The registration names are confirmed too: the local handle at line 1293 and the global at
   line 1311, with the measured `Lan.` / `LAN.` capitalisation difference intact.
-- **Ours (before the fix):** `sim/modules/wireless/src/mac.cpp:1234-1239`, `:1276-1307`,
+- **Ours:** (before the fix) `sim/modules/wireless/src/mac.cpp:1234-1239`, `:1276-1307`,
   `:1190-1204`.
 - **What differs:** ours wrote nothing on a drop; it wrote once per MSDU rather than once per
   acknowledged frame; and its per-fragment path reset only the short counter, so a long count
   could survive across fragments and trip the long limit on a fragment that never failed.
-- **Measured (Debug, ASan+UBSan, GCC 15, this machine, 2026-12-20):** a station addressing an
+- **Observable:** measured on this machine, 2026-12-20, Debug with ASan and UBSan, GCC 15 -- a station addressing an
   address that does not exist, `Short Retry Limit` 7, over 1 s: **18 drops, 18 samples, every one
   of them 6.0**. Before the fix the series was **empty** -- 18 drops, 0 samples. A 4000-octet
   MSDU at a 1000-octet fragmentation threshold, 1 s: **90 MSDUs delivered and 360 samples**,
@@ -1624,7 +1624,7 @@ should not spend it again.
 ### W6 — the duration field is a double in seconds there and 16-bit whole microseconds here
 
 - **Module:** wireless
-- **Status:** CLOSED by fix, 2026-12-20. Both halves measured.
+- **Status:** closed 2026-12-20 by fix, VERIFIED. Both halves measured.
 - **Reference:** `/home/user/opnet_std/std/include/wlan_support.h:344` (data header) and `:365`
   (control header), both read and confirmed 2026-12-20: `double duration;`, with the comment
   "Duration for which the channel is contended for. Network Allocation Vector per the
@@ -1638,7 +1638,7 @@ should not spend it again.
   32768) && ...)` guard on the NAV update (x4489 ~ line 4852). It reads as a microsecond-era
   range test and is dead code: the field is seconds, so no reservation a model can build fails
   it. It is NOT evidence that the reference quantises, and the entry should not be read that way.
-- **Ours (before the fix):** `sim/modules/wireless/src/mac.cpp:49-54`, `:1103`, `:1128`, `:505`,
+- **Ours:** (before the fix) `sim/modules/wireless/src/mac.cpp:49-54`, `:1103`, `:1128`, `:505`,
   `:589`; `src/frames.cpp:46`, `:78` declared the field `uint, 16`.
 - **What differs:** The reference uses the duration as a raw time, never quantising or clamping.
   Ours rounded up to whole microseconds and clamped at 65535.
@@ -1651,7 +1651,7 @@ should not spend it again.
   checked `last_cts_duration().ps() == 2'025'000'000` and explained it as "16 bits of WHOLE
   MICROSECONDS, so the model rounds up and never under-reserves". That explanation was ours, not
   the reference's.
-- **Measured (Debug, ASan+UBSan, GCC 15, this machine, 2026-12-20):** a CTS for a 2046-octet
+- **Observable:** measured on this machine, 2026-12-20, Debug with ASan and UBSan, GCC 15 -- a CTS for a 2046-octet
   frame at 11 Mbit/s with control at 1 Mbit/s carries **2 024 363 636 ps**, against the
   **2 025 000 000 ps** the old code produced: 636 364 ps too long on every exchange. Test
   `a reservation is carried to the picosecond and is never rounded up to a microsecond`.
@@ -1795,7 +1795,8 @@ should not spend it again.
 - **Module:** wireless
 - **Status:** open, reference side VERIFIED 2026-12-20, not fixed -- only reachable with an
   11a/11g PHY.
-- **Reference:** read with `strings -n 1` on 2026-12-20.
+- **Reference:** `wlan_mac.pr.m` and `include/wlan_support.h:505-506`, read with
+  `strings -n 1` on 2026-12-20.
   - The control-frame rate, x1114-1115 / x1138-1139 ~ `wlan_mac.pr.m` lines 1146-1147 (11a) and
     1173-1174 (11g): `for (i = 0; data_tx_rate < WLANC_11<n>_MANDATORY_DRATE_ARRAY [i]; i++);
     control_data_rate = WLANC_11<n>_MANDATORY_DRATE_ARRAY [i];`, commented "Pick the highest
