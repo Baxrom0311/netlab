@@ -2306,13 +2306,31 @@ struct DistString {
 
 KpResult<DistString> split_dist_string(std::string_view text) {
     const std::string_view s = trim(text);
+    // `prg_str_decomp (dist_string, "(,)")` (oms_dist_support.ex.c:142) treats '(', ',' and ')'
+    // alike as separators and requires none of them. Three consequences this port now reproduces
+    // (finding N7, item 3):
+    //  * A string with NO parentheses decomposes to ONE token -- the name. `dist_arg_count` is then
+    //    0, so `dist_arg0_string` and `dist_arg1_string` stay at their initialiser "" (`:259-260`),
+    //    the placeholder test at `:215-219` lets "" through, and
+    //    `oms_string_to_double_unlocalize ("")` is 0. So a bare name loads as that name with BOTH
+    //    arguments zero, and an unrecognised bare name reaches `oms_dist_load`'s
+    //    `constant (arg0)` fallback -- `NONE` is `constant (0)` there, where this used to be a
+    //    parse failure that `DistAttr::load` read as "this attribute has no distribution".
+    //  * An EMPTY string is the one input that decomposes to nothing: `input_arg_count == 0` takes
+    //    the nil-handle arm at `:164-167`, which `:239-246` turns into `op_sim_end`.
+    //  * A missing closing parenthesis is not an error: "exponential (1.0" decomposes to the same
+    //    two tokens as "exponential (1.0)".
+    if (s.empty()) return kp_fail(KpError::InvalidArgument);
     const auto lp = s.find('(');
-    const auto rp = s.rfind(')');
-    if (lp == std::string_view::npos || rp == std::string_view::npos || rp < lp)
-        return kp_fail(KpError::InvalidArgument);
     DistString out;
+    if (lp == std::string_view::npos) {
+        out.name = s;
+        return out;
+    }
+    const auto rp = s.rfind(')');
     out.name = trim(s.substr(0, lp));
-    std::string_view args = s.substr(lp + 1, rp - lp - 1);
+    std::string_view args =
+        (rp != std::string_view::npos && rp > lp) ? s.substr(lp + 1, rp - lp - 1) : s.substr(lp + 1);
     while (!args.empty() && out.count < 2) {
         const auto comma = args.find(',');
         std::string_view tok = trim(comma == std::string_view::npos ? args : args.substr(0, comma));
