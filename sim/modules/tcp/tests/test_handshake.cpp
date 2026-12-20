@@ -323,6 +323,11 @@ TEST_CASE("T-28: a CLOSE in SYN_RCVD resends the SYN-ACK and marks the FIN") {
     CHECK(cwnd.back().value > 0);
     CHECK(p->b->stat_sum(p->server, "TCP.Connection Aborts (RST Sent)") == 0);
     CHECK(p->b->stat_sum(p->server, "TCP.Retransmission Count") == 1);  // the SYN-ACK resend
+    // Finding T18. The reference publishes the send delays and the flight size from
+    // `tcp_seg_send_delay_stat_record` (tcp_conn_v3.pr.c:7774-7810) on each of its four
+    // retransmission paths, one of which is the SYN resend (`:6147`, in `tcp_syn_resend`).
+    // Ours published nothing on that path, so the resend left no sample at all.
+    CHECK(p->b->stat(p->server, "TCP Connection.Flight Size (bytes)", 1).size() == 2);
     // Both ends close down normally.
     CHECK(events_of(p->log, "closed").size() == 2);
     CHECK(p->b->stat_sum(p->server, "TCP.Active Connection Count") == 0);

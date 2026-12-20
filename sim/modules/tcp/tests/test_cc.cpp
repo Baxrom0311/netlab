@@ -226,6 +226,11 @@ TEST_CASE("T-16: New Reno retransmits one segment per partial acknowledgement") 
     const double retrans = s->b->stat_sum(s->client, "TCP.Retransmission Count");
     CHECK(retrans >= 2);
     CHECK(retrans <= 4);
+    // Finding T18. `tcp_new_reno_retransmit` ends with `tcp_seg_send_delay_stat_record`
+    // (tcp_conn_v3.pr.c:7974), which writes the flight size whatever happened to the send buffer.
+    // The partial-ACK resend here goes out through `send_segment` and not `send_data`, so until
+    // 2026-12-20 it wrote nothing; the count is one higher than the resends it leaves out.
+    CHECK(s->b->stat(s->client, "TCP Connection.Flight Size (bytes)", 1).size() == 34);
 }
 
 TEST_CASE("T-33: an idle period longer than the RTO restarts slow start") {
