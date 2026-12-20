@@ -74,9 +74,13 @@ PhyParams phy_params(PhyType p, double data_rate_bps) {
             q.sifs = SimTime::from_us(10);
             q.cw_min = 15;
             q.cw_max = 1023;
-            // 802.11g keeps the 2.4 GHz channel plan and the DSSS preamble for the rates it
-            // shares with 802.11b; the OFDM rates add the 6 us signal extension instead.
-            q.plcp_control = kPlcpDsssLong;
+            // MEASURED (finding W13): the reference's init sets BOTH to the OFDM preamble for
+            // 802.11g (extracted lines 1117-1118, "Assume ERP-OFDM preamble. We will adjust the
+            // overhead amount if regular long or short DSSS preambles are used") and
+            // `plcp_overhead` does the adjusting per frame. `kPlcpDsssLong` stood here because
+            // the control rate was always 1 Mbit/s, which is the one rate for which the per-frame
+            // function answers the long preamble.
+            q.plcp_control = kPlcpOfdm;
             q.plcp_data = kPlcpOfdm;
             q.signal_extension = kSignalExtension11g;
             break;
@@ -88,10 +92,64 @@ SimTime eifs(const PhyParams& p) {
     return p.difs() + p.sifs + frame_tx_time(p, kAckBits, p.min_mandatory_rate_bps, true);
 }
 
+double control_frame_rate(PhyType p, double data_rate_bps) {
+    // Descending, see the derivation above the declaration in constants.hpp.
+    static constexpr double k11a[3] = {24'000'000.0, 12'000'000.0, 6'000'000.0};
+    static constexpr double k11g[7] = {24'000'000.0, 12'000'000.0, 11'000'000.0, 6'000'000.0,
+                                       5'500'000.0,  2'000'000.0,  1'000'000.0};
+    if (p == PhyType::Ofdm11a) {
+        for (const double r : k11a)
+            if (data_rate_bps >= r) return r;
+        return k11a[2];
+    }
+    if (p == PhyType::ErpOfdm11g) {
+        for (const double r : k11g)
+            if (data_rate_bps >= r) return r;
+        return k11g[6];
+    }
+    return kDsssMinMandatoryRate;
+}
+
+// ADAPTED FROM THE REFERENCE (finding W13), `wlan_non_11b_plcp_overhead_compute` and
+// `wlan_plcp_overhead_ofdm_compute`, extracted `strings -n 1` lines 2556-2618:
+//
+//      if (data_rate > 5500000.0 && data_rate != 11000000.0)
+//          FRET (wlan_plcp_overhead_ofdm_compute (mpdu_length, data_rate));
+//      else if (data_rate != 1000000.0 && wlan_flags->non_erp_present == OPC_FALSE)
+//          FRET (WLANC_PLCP_OVERHEAD_DSSS_SHORT);
+//      else FRET (WLANC_PLCP_OVERHEAD_DSSS_LONG);
+//
+//      N_dbps    = (int) (data_rate * 4.0 / 1.0E06);
+//      data_size = N_dbps * (int) ceil ((double)(mpdu_length + WLANC_SERVICE_AND_TAIL_SIZE) / N_dbps);
+//      padding   = data_size - ((int) mpdu_length + WLANC_SERVICE_AND_TAIL_SIZE);
+//      FRET (plcp_overhead_<control|data> + (WLANC_SERVICE_AND_TAIL_SIZE + padding) / data_rate);
+//
+// `non_erp_present` is always FALSE here, because this module has no non-ERP detection at all -
+// that is finding W17, deliberately open.
+SimTime plcp_overhead(const PhyParams& p, std::uint64_t mpdu_bits, double rate_bps, bool control) {
+    const SimTime base = control ? p.plcp_control : p.plcp_data;
+    if (p.phy != PhyType::Ofdm11a && p.phy != PhyType::ErpOfdm11g) return base;
+    if (rate_bps > 5'500'000.0 && rate_bps != 11'000'000.0) {
+        const std::int64_t n_dbps = static_cast<std::int64_t>(rate_bps * 4.0 / 1.0e6);
+        if (n_dbps <= 0) return base;
+        // The reference's `ceil` is over doubles; integer ceiling division is the same answer for
+        // positive operands and cannot lose a bit to the mantissa.
+        const std::int64_t total = static_cast<std::int64_t>(mpdu_bits) +
+                                   static_cast<std::int64_t>(kServiceAndTailBits);
+        const std::int64_t data_size = n_dbps * ((total + n_dbps - 1) / n_dbps);
+        const std::int64_t padding = data_size - total;
+        return base + SimTime::from_seconds(
+                          static_cast<double>(static_cast<std::int64_t>(kServiceAndTailBits) + padding) /
+                          rate_bps);
+    }
+    // A DSSS rate on an OFDM PHY: the short preamble unless the rate is 1 Mbit/s.
+    return rate_bps != 1'000'000.0 ? kPlcpDsssShort : kPlcpDsssLong;
+}
+
 SimTime frame_tx_time(const PhyParams& p, std::uint64_t bits, double rate_bps, bool control) {
     if (!(rate_bps > 0.0)) return SimTime{};
     SimTime t = netmodel::stages::transmission_delay(bits, rate_bps);
-    t = t + (control ? p.plcp_control : p.plcp_data);
+    t = t + plcp_overhead(p, bits, rate_bps, control);
     // MEASURED: the 802.11g signal extension applies above 5.5 Mbit/s but not at 11 Mbit/s,
     // because 11 Mbit/s is a DSSS rate the ERP station keeps.
     if (p.signal_extension.ps() != 0 && rate_bps > 5'500'000.0 && rate_bps != 11'000'000.0)

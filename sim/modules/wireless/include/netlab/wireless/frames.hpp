@@ -87,6 +87,16 @@ inline constexpr std::string_view kMsduId = "msdu_id";
 inline constexpr std::string_view kMsduBits = "msdu_bits";
 inline constexpr std::string_view kArrivalTime = "arrival_time";
 inline constexpr std::string_view kAirBits = "air_bits";
+// The frame's air time in picoseconds, so that a receiving MAC can date the start of a reception
+// it only learns about when the last bit has arrived. MEASURED (finding W2): the reference
+// carries its transmission rate in a 0-bit `Tx Data Rate` field and the receive path reads it
+// with `op_pk_nfd_get_dbl (..., "Tx Data Rate", &rcvd_frame_drate)` to compute
+// `rx_start_time = current_time - rcvd_pk_size / rcvd_frame_drate` (`wlan_mac.pr.m`, extracted
+// line 4523 of `strings -n 1`). This module carries the quotient rather than the divisor: a
+// zero-width real field is not expressible here (`FieldDef::Double` with width 0 is promoted to
+// 64 bits), and the air time is the quantity the receiver actually needs - exact, where a rate
+// in a 0-bit integer field would have to be truncated to whole bits per second.
+inline constexpr std::string_view kAirPs = "air_ps";
 // The higher layer's protocol number, carried from the sending MAC's request ICI to the
 // receiving MAC's indication. Width 0, so it costs nothing: the reference carries its own
 // simulation-only values (`Tx Data Rate`, `PHY Info`) in 0-bit fields the same way, and keeps
@@ -112,6 +122,8 @@ inline constexpr std::string_view kRxAddr = "rx_addr";
 inline constexpr std::string_view kTxAddr = "tx_addr";
 inline constexpr std::string_view kFcs = "FCS";
 inline constexpr std::string_view kAirBits = "air_bits";
+// See `fd::kAirPs`.
+inline constexpr std::string_view kAirPs = "air_ps";
 // MEASURED (fact 32): the control format carries an `Accept` field too, for the same reason.
 inline constexpr std::string_view kAccept = "Accept";
 }  // namespace cfd

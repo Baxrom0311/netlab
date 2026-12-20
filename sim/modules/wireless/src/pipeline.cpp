@@ -152,6 +152,22 @@ RxGroupStage rxgroup(RxGroupCriteria crit) {
         for (const ChannelRef& rx : q.all_rx) {
             if (!crit.include_same_node && rx.node == q.tx.node) continue;
             if (rx.node == q.tx.node && rx.module == q.tx.module && rx.channel == q.tx.channel) continue;
+            // ADAPTED FROM THE REFERENCE (finding W16), `wlan_rxgroup_reduce`
+            // (`wireless_lan/wlan_support.ex.c:634-805`): a receiver whose band does not overlap
+            // the transmitter's is dropped from the group, unless a dynamic receiver-group
+            // configuration object exists or roaming could move either node's channel.
+            if (crit.prune_non_overlapping && !crit.rx_group_config_present && q.tx_attrs != nullptr) {
+                const RxChannelAttrs* ra = q.attrs_of ? q.attrs_of(rx) : nullptr;
+                if (ra != nullptr && q.tx_attrs->bandwidth_hz > 0.0 && ra->bandwidth_hz > 0.0) {
+                    const double tx_min = q.tx_attrs->min_frequency_hz;
+                    const double tx_bw = q.tx_attrs->bandwidth_hz;
+                    const double rx_min = ra->min_frequency_hz;
+                    const double rx_bw = ra->bandwidth_hz;
+                    const bool overlap = tx_min + tx_bw > rx_min && rx_min + rx_bw > tx_min;
+                    const bool roams = crit.roaming_tx || (crit.roaming_rx && crit.roaming_rx(rx));
+                    if (!overlap && !roams) continue;
+                }
+            }
             if (test_distance || test_pathloss) {
                 const Position rp = q.position_of ? q.position_of(rx) : Position{};
                 const double d = netmodel::distance(q.tx_pos, rp);

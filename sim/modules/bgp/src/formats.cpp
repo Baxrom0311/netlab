@@ -79,10 +79,14 @@ std::vector<FormatDef> format_defs() {
         d.fields.push_back(FieldDef::uint_(std::string(fields::kWithdrawnRoutes), 0));
         d.fields.push_back(FieldDef::int_(std::string(fields::kPathAttrsLength), 16));
         d.fields.push_back(FieldDef::uint_(std::string(fields::kPathAttributes), 0));
-        // Variable-length and owned by the packet: this is where the whole `UpdatePayload`
-        // rides (see the header's note). It costs no modelled bits, because an UPDATE's size is
-        // installed with op_pk_total_size_set from the formula of 7.4.2.
-        d.fields.push_back(FieldDef::bytes(std::string(fields::kNlrInformation), 0));
+        // Owned by the packet: this is where the whole `UpdatePayload` rides (see the header's
+        // note). It costs no modelled bits, because an UPDATE's size is installed with
+        // op_pk_total_size_set from the formula of 7.4.2 -- which is now what the DECLARATION
+        // says, rather than something `op_pk_total_size_set` papered over. A width of zero used
+        // to mean "charged what it holds", so the encoded payload's own length was part of the
+        // packet's structural size and only invisible because the call replaced that size
+        // wholesale. Finding K10; see sim/docs/packet.md, Field sizing.
+        d.fields.push_back(FieldDef::bytes_pseudo(std::string(fields::kNlrInformation)));
         out.push_back(std::move(d));
     }
     {

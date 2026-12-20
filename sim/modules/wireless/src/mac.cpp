@@ -194,7 +194,12 @@ void WlanMac::read_attributes() {
     data_rate_ = attr_dbl(self_, attr::kDataRate, 1'000'000.0);
     phy_ = phy_params(phy_from_string(attr_str(self_, attr::kPhysicalCharacteristics, "Direct Sequence")),
                       data_rate_);
-    control_rate_ = phy_.min_mandatory_rate_bps;
+    // MEASURED (finding W13): the control-frame rate is the HIGHEST mandatory rate at or below
+    // the configured data rate on 11a and 11g, and the lowest only on 11b and the two legacy
+    // PHYs (`wlan_mac.pr.m` extracted lines 1141-1181). `min_mandatory_rate_bps` stays what it
+    // is: the reference derives the EIFS from `WLANC_11a/11b_MIN_MANDATORY_DRATE` outright
+    // (lines 1241-1244) and NOT from `control_data_rate`, so the EIFS does not move with this.
+    control_rate_ = control_frame_rate(phy_.phy, data_rate_);
     // The channel rate the medium charges against. The transmitter channel is configured with
     // the data rate, so that is the denominator of every charged size.
     channel_rate_ = data_rate_;
@@ -571,7 +576,11 @@ void WlanMac::accept_from_phy() {
     const bool control = name == fmt_name::kWlanControl;
     const auto type_v = control ? pk.get_uint(cfd::kType) : pk.get_uint(fd::kType);
     const auto type = static_cast<FrameType>(type_v.value_or(static_cast<std::uint64_t>(FrameType::None)));
-    note_rcvd(type, pk.size_bits());
+    // Finding W2: the span of the receive-side rectangle is the frame's air time, which the
+    // frame carries - the reference's `Tx Data Rate` field serves the same purpose (line 4522).
+    const SimTime rcvd_air =
+        SimTime::from_ps(static_cast<std::int64_t>(pk.get_uint(control ? cfd::kAirPs : fd::kAirPs).value_or(0)));
+    note_rcvd(type, pk.size_bits(), rcvd_air);
     if (control)
         process_control_frame(pk, type);
     else
@@ -870,15 +879,42 @@ void WlanMac::deliver_to_higher(packet::Packet body, SimTime arrival, std::uint6
     (void)op_ici_install(std::nullopt);
 }
 
-void WlanMac::note_sent(FrameType t, std::uint64_t bits) {
-    auto pair = [bits](Stathandle& b, Stathandle& p) {
+// MEASURED (finding W2): a traffic-volume sample pair is a RECTANGLE over the frame's air time,
+// not an impulse. ADAPTED FROM THE REFERENCE (`wlan_mac.pr.m`, extracted `strings -n 1` lines
+// 2950-2957 and the eight transmit sites that repeat it at 3138, 3221, 3324, 3408, 3503, 3729,
+// 3874 and 3966):
+//
+//      op_stat_write   (data_traffic_sent_handle_inbits, total_pk_size);
+//      op_stat_write   (data_traffic_sent_handle, 1.0);
+//      tx_end_time = current_time + total_pk_size / operational_speed;
+//      op_stat_write_t (data_traffic_sent_handle_inbits, 0.0, tx_end_time);
+//      op_stat_write_t (data_traffic_sent_handle, 0.0, tx_end_time);
+//
+// On transmit the value is written NOW and the zero at the end of the transmission; on receive
+// (line 4523 and the seven sites at 4537, 4872, 5009, 5112, 5213, 5374 and 5381) it is the other
+// way round - the value is dated `current_time - rcvd_pk_size / rcvd_frame_drate`, i.e. the
+// instant the frame's first bit arrived, and the zero is written now. Writing both at the same
+// instant, as this did, leaves every one of the twelve statistics a zero-width impulse, so a
+// time-average over them integrates nothing.
+//
+// DEVIATION, stated rather than hidden: the reference's span is `total_pk_size / rate`, which
+// excludes the PLCP preamble, because the reference charges the preamble as pipeline-stage TIME
+// and carries only the 57-bit `WLANC_DEFAULT_PLCP_OVERHEAD` in the packet
+// (`include/wlan_support.h:58-60`). This module charges the whole air time as bits instead
+// (`charge_air_time`, fact 10), so the frame's own charged size divided by its channel rate is
+// its full air time, and that is the span used here. The two differ by the preamble - 192 us on
+// a long-preamble DSSS frame - and the quantity this module can state truthfully is the one its
+// own medium actually occupies.
+void WlanMac::note_sent(FrameType t, std::uint64_t bits, SimTime air) {
+    const SimTime end = module().now() + air;
+    auto pair = [bits, end](Stathandle& b, Stathandle& p) {
         if (b.valid()) {
             op_stat_write(b, static_cast<double>(bits));
-            op_stat_write(b, 0.0);
+            op_stat_write_t(b, 0.0, end);
         }
         if (p.valid()) {
             op_stat_write(p, 1.0);
-            op_stat_write(p, 0.0);
+            op_stat_write_t(p, 0.0, end);
         }
     };
     if (is_control(t))
@@ -889,14 +925,16 @@ void WlanMac::note_sent(FrameType t, std::uint64_t bits) {
         pair(data_sent_bits_, data_sent_pk_);
 }
 
-void WlanMac::note_rcvd(FrameType t, std::uint64_t bits) {
-    auto pair = [bits](Stathandle& b, Stathandle& p) {
+void WlanMac::note_rcvd(FrameType t, std::uint64_t bits, SimTime air) {
+    const SimTime now = module().now();
+    const SimTime start = air > now ? SimTime{} : now - air;
+    auto pair = [bits, start](Stathandle& b, Stathandle& p) {
         if (b.valid()) {
-            op_stat_write(b, static_cast<double>(bits));
+            op_stat_write_t(b, static_cast<double>(bits), start);
             op_stat_write(b, 0.0);
         }
         if (p.valid()) {
-            op_stat_write(p, 1.0);
+            op_stat_write_t(p, 1.0, start);
             op_stat_write(p, 0.0);
         }
     };
@@ -1045,7 +1083,7 @@ void WlanMac::transmit_enter() {
         const std::uint64_t bits = t == FrameType::Cts ? kCtsBits : kAckBits;
         sending_response_ = true;
         send_frame(std::move(pk), true, bits, control_rate_);
-        note_sent(t, bits);
+        note_sent(t, bits, air_time(phy_, bits, control_rate_, true));
         return;
     }
 
@@ -1055,7 +1093,7 @@ void WlanMac::transmit_enter() {
         ++beacons_sent_;
         const std::uint64_t bits = kDataHeaderBits + kBeaconDsParamSetBits + kBeaconSupportedRatesBits;
         send_frame(std::move(pk), false, bits, control_rate_);
-        note_sent(FrameType::Beacon, bits);
+        note_sent(FrameType::Beacon, bits, air_time(phy_, bits, control_rate_, false));
         return;
     }
 
@@ -1064,7 +1102,7 @@ void WlanMac::transmit_enter() {
         packet::Packet pk = build_association();
         const std::uint64_t bits = kDataHeaderBits + 8;
         send_frame(std::move(pk), false, bits, control_rate_);
-        note_sent(FrameType::Action, bits);
+        note_sent(FrameType::Action, bits, air_time(phy_, bits, control_rate_, false));
         return;
     }
 
@@ -1090,7 +1128,7 @@ void WlanMac::transmit_enter() {
         expected_ = FrameType::Cts;
         ++rts_sent_;
         send_frame(std::move(pk), true, kRtsBits, control_rate_);
-        note_sent(FrameType::Rts, kRtsBits);
+        note_sent(FrameType::Rts, kRtsBits, air_time(phy_, kRtsBits, control_rate_, true));
         return;
     }
 
@@ -1118,7 +1156,7 @@ void WlanMac::transmit_enter() {
     expected_ = current_->dest == kBroadcastAddr ? FrameType::None : FrameType::Ack;
     ++fragments_sent_;
     send_frame(std::move(pk), false, mac_bits, data_rate_);
-    note_sent(FrameType::Data, mac_bits);
+    note_sent(FrameType::Data, mac_bits, air_time(phy_, mac_bits, data_rate_, false));
 }
 
 void WlanMac::transmit_exit() { handle_common_interrupt(); }

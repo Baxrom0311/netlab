@@ -533,3 +533,57 @@ TEST_CASE("the CWND send-delay stopwatch is armed only on an event that sent dat
     // it is a whole 100 ms round trip.
     CHECK(v.front().value == Approx(0.0));
 }
+
+// ---- T4: the fast-retransmit suppression flag -------------------------------------------------
+
+TEST_CASE("T4: an event that only inflates the window sends nothing, and a partial ACK sends",
+          "[tcp][findings][T4]") {
+    // The reference's `fast_retransmit_occurring` is cleared once per received segment
+    // (`tcp_conn_v3.pr.c:1003`) and makes `tcp_snd_data_process` return without sending
+    // (`:4367-4368`). It is set at the TOP of the non-SACK duplicate-ACK branch (`:1952`), so the
+    // New Reno "already in recovery, only inflate the window" case at `:1954-1960` still sends
+    // nothing more. And `tcp_new_reno_retransmit` (`:7916-7979`) never sets it, so the partial
+    // ACK's own event goes on to send whatever the window now allows.
+    //
+    // This tree had both the wrong way round: no flag on the inflate-only event, and a flag set
+    // by the partial-ACK retransmit. Two losses in the first window of a twenty-segment New Reno
+    // transfer show both at once.
+    auto o = bulk_opts(ms(50), 20, "New Reno", 8);
+    auto s = make_scenario(o);
+    auto counter = std::make_shared<std::atomic<int>>(0);
+    const ObjId client_ip = s->client_ip;
+    s->b->ip()->drop = [client_ip, counter](ObjId from, const SegFields& f) {
+        if (from != client_ip) return false;
+        std::uint32_t len = f.data_len;
+        if ((f.flags & flag::syn) != 0 && len > 0) --len;
+        if (len == 0) return false;
+        const int n = counter->fetch_add(1, std::memory_order_relaxed);
+        return n == 0 || n == 2;   // the first and the third segment of the window
+    };
+    REQUIRE(s->b->run(sec(30)));
+    CHECK(s->b->net().errors().empty());
+    CHECK(s->rx_bytes.load() == 20000);
+
+    auto data = data_segs_from(*s, true);
+    REQUIRE(data.size() > 20);
+    const Seq base = data[0].seq;   // the first byte of the transfer
+
+    auto sent_at = [&data](Seq seq) {
+        for (const SegRecord& r : data)
+            if (r.seq == seq) return r.time;
+        return SimTime::max();
+    };
+
+    // The window of eight leaves at 0.300 s; the third duplicate ACK of the lost first segment
+    // arrives at 0.400 s and fast-retransmits it. Its partial acknowledgement is back at 0.500 s:
+    // New Reno resends the second loss there and - because the reference does NOT set the flag on
+    // that path - the same event sends the next new segment, the eleventh (base + 10000).
+    CHECK(sent_at(base + 10000) == ms(500));
+    // The duplicate ACKs that follow in the same round find New Reno already in recovery, so they
+    // only inflate the window. With the flag set before that test, they send nothing: the twelfth
+    // segment waits a whole round trip and leaves at 0.600 s, not 0.500 s.
+    CHECK(sent_at(base + 11000) == ms(600));
+    // The recovery is therefore one round trip longer end to end: the last segment of the twenty
+    // leaves at 0.800 s where sending on the inflate-only events put it at 0.700 s.
+    CHECK(sent_at(base + 19000) == ms(800));
+}

@@ -22,6 +22,67 @@ TEST_CASE("PdfSpec parses and round-trips") {
     REQUIRE(PdfSpec::parse("empirical(1:1,2:1)")->name == "discrete");
 }
 
+TEST_CASE("N9: the added names parse, round-trip and fold OPNET's spelling") {
+    for (const char* t : {"chi_square(4)", "extreme(0,1)", "laplace(-2,3)", "logistic(1,0.5)",
+                          "power_function(2,10)", "rayleigh(1.5)", "scripted(1,2,3)", "scripted(7)"}) {
+        auto p = PdfSpec::parse(t);
+        REQUIRE(p);
+        REQUIRE(p->to_string() == t);              // canonical already
+        auto q = PdfSpec::parse(p->to_string());
+        REQUIRE(q);
+        REQUIRE(*p == *q);
+        REQUIRE(Distribution::create(*p));
+    }
+    // OPNET spells it with a blank: `power function (shape, scale)`. Internal blanks fold to '_',
+    // so the two spellings name one shape and the canonical text is the folded one.
+    auto sp = PdfSpec::parse("Power Function (2, 10)");
+    REQUIRE(sp);
+    REQUIRE(sp->name == "power_function");
+    REQUIRE(sp->to_string() == "power_function(2,10)");
+    REQUIRE(*sp == *PdfSpec::parse("power_function(2,10)"));
+    // Case folding reaches the new names too.
+    REQUIRE(PdfSpec::parse("CHI_SQUARE(3)")->name == "chi_square");
+}
+
+TEST_CASE("N9: the added names validate their parameters") {
+    for (const char* t : {"chi_square(0)", "chi_square(-1)", "chi_square(1,2)", "chi_square()",
+                          "extreme(0,0)", "extreme(0,-1)", "extreme(1)", "laplace(1,-1)",
+                          "logistic(0,0)", "power_function(0,1)", "power_function(1,0)",
+                          "power_function(-1,1)", "rayleigh(0)", "rayleigh(-2)", "rayleigh(1,2)",
+                          "scripted()", "scripted(1:2)", "power function(0,1)"}) {
+        INFO(t);
+        REQUIRE_FALSE(Distribution::parse(t).has_value());
+    }
+    // A location may be zero or negative for all three location-scale forms; only the scale may not.
+    REQUIRE(Distribution::parse("extreme(-5,0.25)"));
+    REQUIRE(Distribution::parse("laplace(0,1e9)"));
+    REQUIRE(Distribution::parse("logistic(-1e6,1e-6)"));
+    // scripted's table may hold negatives, zeroes and repeats; it is a table, not a weight list.
+    REQUIRE(Distribution::parse("scripted(0,0,-3,2,2)"));
+}
+
+TEST_CASE("N9: analytic moments of the added distributions") {
+    auto mean_of = [](const char* t) { return Distribution::parse(t)->mean(); };
+    auto var_of = [](const char* t) { return Distribution::parse(t)->variance(); };
+    const double pi = std::acos(-1.0);
+    const double egamma = 0.57721566490153286;   // Euler-Mascheroni, published constant
+
+    REQUIRE(mean_of("chi_square(7)") == 7.0);            // mean = dof
+    REQUIRE(var_of("chi_square(7)") == 14.0);            // variance = 2*dof
+    REQUIRE(std::fabs(mean_of("extreme(2,3)") - (2 + 3 * egamma)) < 1e-12);
+    REQUIRE(std::fabs(var_of("extreme(2,3)") - pi * pi * 9 / 6) < 1e-12);
+    REQUIRE(mean_of("laplace(-1,2)") == -1.0);
+    REQUIRE(var_of("laplace(-1,2)") == 8.0);             // 2*b^2
+    REQUIRE(mean_of("logistic(4,0.5)") == 4.0);
+    REQUIRE(std::fabs(var_of("logistic(4,0.5)") - pi * pi * 0.25 / 3) < 1e-12);
+    // power function(shape a, scale b): mean = a*b/(a+1), variance = a*b^2/((a+2)(a+1)^2)
+    REQUIRE(std::fabs(mean_of("power_function(2.5,10)") - 10 * 2.5 / 3.5) < 1e-12);
+    REQUIRE(std::fabs(var_of("power_function(2.5,10)") - 100 * 2.5 / (4.5 * 3.5 * 3.5)) < 1e-12);
+    // rayleigh(sigma): mean = sigma*sqrt(pi/2), variance = (2 - pi/2)*sigma^2
+    REQUIRE(std::fabs(mean_of("rayleigh(2)") - 2 * std::sqrt(pi / 2)) < 1e-12);
+    REQUIRE(std::fabs(var_of("rayleigh(2)") - (2 - pi / 2) * 4) < 1e-12);
+}
+
 TEST_CASE("PdfSpec rejects malformed text") {
     for (const char* t : {"", "exponential", "exponential(", "exponential 0.5)", "normal(1,)", "normal(a,1)",
                           "normal(1 2)", "uniform(1:2,3:4)", "discrete(1:2,3)", "constant(nan)"})
