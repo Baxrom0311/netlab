@@ -10,6 +10,17 @@
 
 namespace netlab::packet {
 
+// What one field contributes to its packet's size, in bits: its declared width when the field's
+// `sizing` is `Declared` (zero for a pseudo field, which holds a value and is charged nothing),
+// and what the stored value occupies when it is `FromValue`. `fd` must come from a validated
+// Format, so that its `sizing` is never `Default`.
+//
+// The single definition on purpose. Until 2026-12-20 this arithmetic existed twice -- here, in
+// Record::size_bits, and again in `netlab::process::kp`'s `value_bits` behind `op_pk_fd_size` and
+// `op_pk_nfd_size` -- and the two already asked the Packet/Declared question in different orders.
+// A pseudo string, which K7 and K10 need, would have made them disagree about a real answer.
+std::uint64_t field_bits(const FieldDef& fd, const Value& v);
+
 // Typed field storage for one Format: the shared core of Packet headers and ICIs.
 class Record {
 public:

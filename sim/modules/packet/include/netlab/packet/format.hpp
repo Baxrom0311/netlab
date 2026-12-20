@@ -15,14 +15,39 @@ namespace netlab::packet {
 // Order matches the alternative order of Value (value.hpp).
 enum class FieldKind : unsigned { UInt = 0, Int = 1, Double = 2, String = 3, Bytes = 4, Packet = 5 };
 
-// How much a nested-packet field contributes to the enclosing packet's size. The reference's
-// format files record this per field as the literal token `inherited` or as a number:
-// `tcp/tcp_seg_v2.pk.m` and `ethernet/ethernet_v2.pk.m` both declare `data` as
-// `packet, inherited`, while `ip/ip_dgram_v4.pk.m` declares `data` as `packet, 0` and lets
-// `op_pk_bulk_size_set` carry the payload's size instead (`ip/ip_encap_v4.pr.c:494-549` says so in
-// as many words). `Declared` with a non-zero width is the third state the reference files allow.
-// Meaningful only for FieldKind::Packet. Finding K4.
-enum class PacketFieldSize : unsigned { Inherited = 0, Declared = 1 };
+// How much a field contributes to the enclosing packet's size. The reference's format files state
+// a size per field and it is independent of the field's kind and of what the field stores:
+// `tcp/tcp_seg_v2.pk.m` and `ethernet/ethernet_v2.pk.m` declare `data` as `packet, inherited`,
+// `ip/ip_dgram_v4.pk.m` declares `data` as `packet, 0` and lets `op_pk_bulk_size_set` carry the
+// payload's size instead (`ip/ip_encap_v4.pr.c:494-549` says so in as many words), and
+// `applications/gna.pk.m` declares all ten of its fields -- integers, a real, and the `app name`
+// and `voice attributes` structures -- with size 0, so that each holds a value the packet is
+// charged nothing for.
+//
+// Until 2026-12-20 this was `PacketFieldSize` and meant something only for FieldKind::Packet,
+// while every other kind inferred its contribution from `bits` by a rule that differed per kind:
+// a zero-width integer was a pseudo field charged nothing, a zero-width string was variable and
+// charged what it held. Those are two different answers to one question, picked by the kind, which
+// is not how the reference's formats work and left the reference's commonest declaration -- a
+// string or pointer field of size 0 -- inexpressible. Findings K4, K7 and K10.
+// `Format::make` resolves `Default` to one of the other two from the kind and the width, and the
+// stored FieldDef never carries it, so every reader of a validated format sees two states only.
+enum class FieldSizing : unsigned {
+    Default = 0,    // "as the kind and `bits` imply"; see resolved_sizing
+    FromValue = 1,  // charged whatever the stored value occupies
+    Declared = 2,   // charged exactly `bits`; 0 means charged nothing (a pseudo field)
+};
+
+struct FieldDef;
+
+// What `Default` means for a field, which is the rule this header carried per kind until
+// 2026-12-20: an integer or a real is charged its declared width (an integer of width 0 being a
+// pseudo field, a real of width 0 being normalised to 64); a string or byte string with a width is
+// charged it and bounded by it, and one without a width is variable; a nested packet is the
+// reference's `inherited`. Spelling it as one function rather than four switch arms is what lets
+// `Format::make` and `definition_disagreement` agree about a definition they are handed in
+// different states of resolution.
+FieldSizing resolved_sizing(const FieldDef& fd);
 
 // The value a field starts at, as the reference's format files declare it. Deliberately narrower
 // than Value: it carries no nested packet and no byte string, because the reference declares only
@@ -33,13 +58,15 @@ using FieldDefault = std::variant<std::uint64_t, std::int64_t, double, std::stri
 struct FieldDef {
     std::string name;
     FieldKind kind = FieldKind::UInt;
-    // Size in bits. UInt/Int: 1..64, or 0 for a pseudo field that holds a value of unrestricted
-    // range but adds nothing to the packet's size (such a format is not serializable), which is
-    // how the application-layer packet formats of the reference library declare their fields.
-    // Double: 64. String/Bytes: multiple of 8, 0 = variable length
-    // (size follows the stored value; such fields are not serializable). Packet: 0 unless
-    // `packet_size` is `Declared`, in which case `bits` is the declared contribution and may be
-    // zero; not serializable either way.
+    // Size in bits, read together with `sizing`. With `sizing == Declared` the field is charged
+    // exactly `bits`, and 0 means it is charged nothing -- a pseudo field, which holds a value of
+    // unrestricted range or length and adds nothing to the packet's size (such a format is not
+    // serializable). With `sizing == FromValue` the field is charged what its value occupies and
+    // `bits`, where it is allowed at all, is an upper bound rather than a contribution.
+    // UInt/Int: 0..64, always Declared. Double: 64 (0 is normalised to 64), always Declared.
+    // String/Bytes: a multiple of 8; FromValue is the variable-length field and is not
+    // serializable. Packet: FromValue is the reference's `inherited` and requires `bits == 0`;
+    // not serializable either way.
     unsigned bits = 0;
 
     // The value the field holds before anything writes it. The reference's format files declare
@@ -63,9 +90,11 @@ struct FieldDef {
     // value; `h323/h225_ras_pkt.pk.m` shows exactly that pairing (`32, -1, set`). See finding K3
     // and `netlab/packet/record.hpp`.
     bool initially_set = false;
-    // Only for FieldKind::Packet; see PacketFieldSize. Declared last so that the positional
-    // aggregate initialisations elsewhere keep their meaning.
-    PacketFieldSize packet_size = PacketFieldSize::Inherited;
+    // How this field's contribution to the packet's size is worked out; see FieldSizing. Declared
+    // last so that the positional aggregate initialisations elsewhere keep their meaning, and
+    // defaulted to `Default`, whose numeric value is the one `PacketFieldSize::Inherited` had, so
+    // that they keep their present meaning unchanged.
+    FieldSizing sizing = FieldSizing::Default;
 
     static FieldDef uint_(std::string n, unsigned bits, std::optional<std::uint64_t> init = {}) {
         FieldDef d{std::move(n), FieldKind::UInt, bits, {}};
@@ -91,6 +120,10 @@ struct FieldDef {
         }
         return d;
     }
+    // A string field. With a width it is charged that width and the value may not exceed it; with
+    // no width it is variable -- charged what it holds, which is what every existing caller of
+    // this overload means. For the reference's commoner declaration, a string field of size 0 that
+    // holds a value and is charged nothing, use `string_pseudo`.
     static FieldDef string(std::string n, unsigned bits = 0, std::optional<std::string> init = {}) {
         FieldDef d{std::move(n), FieldKind::String, bits, {}};
         if (init) {
@@ -103,6 +136,39 @@ struct FieldDef {
         FieldDef d{std::move(n), FieldKind::Bytes, bits, {}};
         return d;
     }
+    // A real field the packet is charged NOTHING for, holding a full IEEE-754 double:
+    // `applications/gna.pk.m` declares `response size` and `response delay` as
+    // `floating point, 0`. The integer form of the same thing is `int_(n, 0)` / `uint_(n, 0)`,
+    // which a width of zero has always meant. Findings K7 and K10.
+    static FieldDef real_pseudo(std::string n, std::optional<double> init = {}) {
+        FieldDef d{std::move(n), FieldKind::Double, 0, {}};
+        d.sizing = FieldSizing::Declared;
+        if (init) {
+            d.initial = FieldDefault{std::in_place_index<2>, *init};
+            d.initially_set = true;
+        }
+        return d;
+    }
+    // A string field of unrestricted length that the packet is charged NOTHING for: the
+    // reference's `applications/gna.pk.m` declares `app name` and `voice attributes` exactly so
+    // (size 0, holding a pointer to the value), which is what lets `op_pk_total_size_set` solve
+    // for the unstructured bulk there and leaves a later field write unable to move the total.
+    // Findings K7 and K10.
+    static FieldDef string_pseudo(std::string n, std::optional<std::string> init = {}) {
+        FieldDef d{std::move(n), FieldKind::String, 0, {}};
+        d.sizing = FieldSizing::Declared;
+        if (init) {
+            d.initial = FieldDefault{std::in_place_index<3>, std::move(*init)};
+            d.initially_set = true;
+        }
+        return d;
+    }
+    // The same for a byte string. See `string_pseudo`.
+    static FieldDef bytes_pseudo(std::string n) {
+        FieldDef d{std::move(n), FieldKind::Bytes, 0, {}};
+        d.sizing = FieldSizing::Declared;
+        return d;
+    }
     // A nested-packet field whose size follows the packet it holds (the reference's `inherited`).
     static FieldDef packet(std::string n) { return {std::move(n), FieldKind::Packet, 0, {}}; }
     // A nested-packet field of a declared size, which the enclosing packet is charged whatever it
@@ -110,7 +176,7 @@ struct FieldDef {
     // payload's size to `op_pk_bulk_size_set`. Finding K4.
     static FieldDef packet_sized(std::string n, unsigned bits) {
         FieldDef d{std::move(n), FieldKind::Packet, bits, {}};
-        d.packet_size = PacketFieldSize::Declared;
+        d.sizing = FieldSizing::Declared;
         return d;
     }
 };

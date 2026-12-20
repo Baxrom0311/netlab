@@ -128,18 +128,11 @@ KpResult<double> value_to_double(const packet::Value& v) {
 }
 
 
+// What a field contributes to its packet's size. One definition, in the packet module
+// (`packet::field_bits`), because this arithmetic lived here as well until 2026-12-20 and the two
+// copies already disagreed in shape; see `netlab/packet/record.hpp`.
 std::uint64_t value_bits(const packet::FieldDef& fd, const packet::Value& v) {
-    // A nested-packet field of a declared size is charged that size whatever it holds, zero
-    // included, so this has to be asked before the "zero means variable" rule (finding K4).
-    if (fd.kind == packet::FieldKind::Packet && fd.packet_size == packet::PacketFieldSize::Declared)
-        return fd.bits;
-    if (fd.bits != 0) return fd.bits;
-    switch (v.index()) {
-        case 3: return std::get<3>(v).size() * 8;
-        case 4: return std::get<4>(v).size() * 8;
-        case 5: return std::get<5>(v) ? std::get<5>(v)->size_bits() : 0;
-        default: return 0;
-    }
+    return packet::field_bits(fd, v);
 }
 
 KpResult<ProcessorModule*> module_same_partition(ProcessorModule* m, ObjId id) {

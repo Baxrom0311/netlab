@@ -109,33 +109,25 @@ Result<Packet> Record::get_packet(std::string_view f) const {
     return *p;
 }
 
+std::uint64_t field_bits(const FieldDef& fd, const Value& v) {
+    // A field declaring its own size is charged that size whatever it holds -- the reference's
+    // zero-sized `data` and its zero-sized `app name` alike charge nothing (findings K4, K10) --
+    // so this is asked first and the value is not consulted at all.
+    if (fd.sizing == FieldSizing::Declared) return fd.bits;
+    switch (v.index()) {
+        case 3: return std::get<3>(v).size() * 8;
+        case 4: return std::get<4>(v).size() * 8;
+        case 5: return std::get<5>(v) ? std::get<5>(v)->size_bits() : 0;
+        // Only String, Bytes and Packet have a value-derived width; Format::make refuses
+        // `FromValue` for every other kind, so this is unreachable through a validated format.
+        default: return fd.bits;
+    }
+}
+
 std::uint64_t Record::size_bits() const {
     if (!fmt_) return 0;
     std::uint64_t total = 0;
-    for (std::size_t i = 0; i < values_.size(); ++i) {
-        const FieldDef& fd = fmt_->fields()[i];
-        switch (fd.kind) {
-            case FieldKind::String:
-                total += fd.bits ? fd.bits : std::get<3>(values_[i]).size() * 8;
-                break;
-            case FieldKind::Bytes:
-                total += fd.bits ? fd.bits : std::get<4>(values_[i]).size() * 8;
-                break;
-            case FieldKind::Packet: {
-                // A field declaring its own size is charged that size whether or not it holds a
-                // packet, which is how the reference's zero-sized `data` fields charge nothing;
-                // an `inherited` field is charged the packet it holds. Finding K4.
-                if (fd.packet_size == PacketFieldSize::Declared) {
-                    total += fd.bits;
-                    break;
-                }
-                const auto& p = std::get<5>(values_[i]);
-                total += p ? p->size_bits() : 0;
-                break;
-            }
-            default: total += fd.bits;
-        }
-    }
+    for (std::size_t i = 0; i < values_.size(); ++i) total += field_bits(fmt_->fields()[i], values_[i]);
     return total;
 }
 
