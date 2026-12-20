@@ -247,20 +247,15 @@ pipeline under another name; that is why naming them from the medium is a readin
 and not a guess, and why the `eth_` prefix on them is an accident of which module needed them first
 rather than a statement about Ethernet.
 
-**Why mapping a medium to one of our models is a reading and not a guess.** Our three transceiver
-model families are *pipelines*, not protocols. `eth_pt_tx` and `eth_pt_rx` carry a data rate, a
-transmission delay, a propagation delay, a bit error rate and an ecc threshold, and nothing
-ethernet-specific whatsoever - they are `dpt_txdel` + `dpt_propdel` + `dpt_error` + `dpt_ecc`, and
-their own documentation strings say so. The `eth_` in the name is an accident of which module
-needed them first. A `ptp` transceiver on an ATM device wants the same pipeline; it is the *link*
-that differs, and the link is not part of a device.
+So a `ptp` transceiver on an ATM device wants the same pipeline as one on an Ethernet hub: it is
+the *link* that differs between them, and a link is not part of a device. The mapping:
 
 | `transceiver` | channels | becomes | why |
 |---|---|---|---|
 | `ptp` | 1 | `eth_pt_tx` / `eth_pt_rx` | the point-to-point pipeline, which is what the attribute names |
 | `ptp` | > 1 | **refused** | our models carry one channel (`data rate` names channel 0); and for `ethernet_station_adv` why the reference declares four is a recorded open question (§3) |
 | `bus` | any | **refused** | a bus transceiver is a tap, and both the carrier sense and the collision state live on `eth_bus_medium`, a network object the device document cannot carry - the reference holds it on the bus *link*. Its statistic wires name statistics the medium registers and the receiver does not. |
-| `radio` | any | **refused** | the same, for `wlan_radio_medium`; the reference holds the 14 `dra_*` stages on the channel |
+| `radio` | any | **refused** | the same, for `wlan_radio_medium`; the reference holds the `dra_*` stages on the transmitter *channel*, and `sim/modules/wireless/` is a separate module from this one |
 | not recorded | - | **refused** | no module in the library is this today, and the refusal exists so that one arriving is reported rather than assumed |
 
 **Statistic wires, where a silent no-op was waiting.** The library spells a transceiver-sourced
@@ -321,24 +316,34 @@ actual registry the head of the list is `dhcp_mgr` (187), `oms_resource_manager`
 The other ranking answers *what would become model-complete if this one model landed and nothing
 else did* - the devices that are **exactly one model short**:
 
-| process model | devices one short | of those, transceiver-free (become D2 at once) |
-|---|---|---|
-| `tr_mac_op_v2` | 14 | 0 |
-| `fddi_mac_v4` | 8 | 0 |
-| `telecom_switch` | 6 | 0 |
-| `eth_mac_v2` | 5 | 0 |
-| `fddi_hub_proc` | 4 | 0 |
-| `serial_hub` | 4 | 0 |
-| `tr_hub_proc` | 4 | 0 |
-| `ip_vpn_config` | 2 | 2 |
-| `oms_resource_manager`, `wlan_dispatch` | 2 each | 0 |
-| 45 further models | 1 each | 34 of the 45 |
+| process model | devices one short | of those, transceiver-free | of those, D2 at once *under the mapping* |
+|---|---|---|---|
+| `tr_mac_op_v2` | 14 | 0 | **14** |
+| `fddi_mac_v4` | 8 | 0 | **8** |
+| `telecom_switch` | 6 | 0 | **6** |
+| `eth_mac_v2` | 5 | 0 | 0 |
+| `fddi_hub_proc` | 4 | 0 | **4** |
+| `serial_hub` | 4 | 0 | **4** |
+| `tr_hub_proc` | 4 | 0 | **4** |
+| `ip_vpn_config` | 2 | 2 | 2 |
+| `oms_resource_manager` | 2 | 0 | 1 |
+| `wlan_dispatch` | 2 | 0 | 0 |
+| 44 further models | 1 each | 34 of the 44 | 37 of the 44 |
 
-**95 of the 401 devices are exactly one model short, and 36 of those have no transceivers**, so each
-of the 36 becomes buildable the moment its one model exists. Almost all 36 are single-processor
-configuration, attribute-definer and visualisation nodes (`ip_attribute_definer`,
-`qos_attribute_definer`, `oms_failrec`, the eight `ovis_anim_*`, and so on) - one small model each
-and no media involved, which is the cheapest work on this seam by a wide margin. Note what the two
+**95 of the 401 devices are exactly one model short.** Before the transceiver mapping only **36** of
+them had no transceivers and so could reach D2 the moment their model landed; **under the mapping
+that is 80 of the 95**, because a device whose only transceivers are single-channel `ptp` no longer
+counts against it. That is the clearest single measure of what the mapping bought: it did not only
+move D2 from 8 to 30 today, it moved what the *next* model is worth. `tr_mac_op_v2` alone now
+carries 14 devices all the way to buildable where before it carried them only to model-complete.
+(The per-model column is `n/m`: 14/14 for `tr_mac_op_v2`, 8/8 `fddi_mac_v4`, 6/6 `telecom_switch`,
+4/4 for each of the three hub models, 2/2 `ip_vpn_config`, 1/2 `oms_resource_manager`, and **0/5
+`eth_mac_v2`, 0/2 `wlan_dispatch`** - those last two are the devices whose transceivers the mapping
+still refuses, so their model landing would move D1 and not D2. The test prints this breakdown and
+pins the three totals.)
+The 36 transceiver-free ones are still the cheapest - single-processor configuration,
+attribute-definer and visualisation nodes (`ip_attribute_definer`, `qos_attribute_definer`,
+`oms_failrec`, the eight `ovis_anim_*`) with one small model each and no media at all. Note what the two
 rankings do to each other: the seven models at the top of the one-short list unblock 45 devices
 between them and appear nowhere near the top of the blocking list, while `dhcp_mgr` blocks 187
 devices and completes **none** of them. Choosing by the blocking list alone is how a port gets

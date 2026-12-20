@@ -240,6 +240,23 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     std::stable_sort(oa.begin(), oa.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
     std::cout << "  devices exactly one model short: ";
     for (const auto& [name, n] : oa) std::cout << name << '=' << n << ' ';
+
+    // What the transceiver mapping did to that ranking, which is the clearest measure of what it
+    // bought: before it, a one-short device reached D2 only if it had no transceivers at all.
+    std::size_t one_short = 0, one_short_txfree = 0, one_short_d2 = 0;
+    std::map<std::string, std::size_t, std::less<>> one_away_d2;
+    for (const auto& d : c.per_device) {
+        if (d.missing.size() != 1) continue;
+        ++one_short;
+        if (d.shape.transceivers == 0) ++one_short_txfree;
+        // D2 the moment that one model lands: nothing else about the device is refused.
+        if (d.unbuildable.empty()) { ++one_short_d2; ++one_away_d2[d.missing.front()]; }
+    }
+    std::cout << "\n  one model short: " << one_short << " devices, " << one_short_txfree
+              << " transceiver-free, " << one_short_d2 << " would be D2 at once\n"
+              << "  of those, by model: ";
+    for (const auto& [name, n] : oa)
+        if (n > 1) std::cout << name << '=' << one_away_d2[name] << '/' << n << ' ';
     std::cout << "\n  registry: ";
     for (const std::string& n : have) std::cout << n << ' ';
     std::cout << "\n  D1 model-complete devices: ";
@@ -256,6 +273,9 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     CHECK(have.size() == 90);           // process models in the assembled registry
     CHECK(c.model_complete == 33);      // D1
     CHECK(c.buildable == 30);           // D2
+    CHECK(one_short == 95);             // devices exactly one process model short
+    CHECK(one_short_txfree == 36);      // ...of which transceiver-free (the pre-mapping D2 route)
+    CHECK(one_short_d2 == 80);          // ...of which D2 the moment that model lands, under the mapping
     // The relationships, which must hold whatever those three become.
     CHECK(c.devices == 401);
     CHECK(c.module_less == 4);

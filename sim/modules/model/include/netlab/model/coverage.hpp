@@ -44,16 +44,24 @@ std::vector<std::string> missing_process_models(const NodeModel& nm, const Avail
 // looking.** Every one of the 9987 transmitter and receiver modules in the library carries a
 // `transceiver` attribute whose value is `ptp`, `bus` or `radio` - the reference's own object kind
 // (`OBJ_ND_PT_TX`, `OBJ_ND_BU_TX`, `OBJ_ND_RA_TX`), with **no** module missing it. The medium is in
-// the document. The reference corroborates the reading from the other side: its 105 pipeline stages
-// in `~/opnet_std/pipeline_stages/` carry exactly three medium prefixes, `dpt_*`, `dbu_*` and
-// `dra_*`, one per value. So the mapping below is read off the document, not inferred from which of
-// our builders happens to exist, and not guessed from the family name.
+// the document. The reference says the same from the other side, in its own words: of the 105
+// pipeline stages in `~/opnet_std/pipeline_stages/`, `dpt_txdel.ps.c` opens "Default transmission
+// delay model for pt-to-pt link Transceiver Pipeline", `dbu_txdel.ps.c` says "bus link" and
+// `dra_txdel.ps.c` says "radio link" - three media, three values of the attribute, the same three,
+// and every other prefix is a variant of one of them rather than a fourth. So the mapping below is
+// read off the document, not inferred from which of our builders happens to exist, and not guessed
+// from the family name.
 //
 // Our three transceiver model families are PIPELINES, not protocols, which is what makes the
-// mapping sound. `eth_pt_tx`/`eth_pt_rx` carry a data rate, a transmission delay, a propagation
-// delay, a bit error rate and an ecc threshold and nothing ethernet-specific at all - they are
-// `dpt_txdel` + `dpt_propdel` + `dpt_error` + `dpt_ecc`, and the `eth_` in the name is an accident
-// of which module needed them first. A `ptp` transceiver on an ATM device wants the same pipeline.
+// mapping sound, and the correspondence is line-for-line rather than thematic. `dpt_txdel` is five
+// statements: take the transmitter channel's objid from the packet, read THAT CHANNEL's `data rate`
+// attribute, divide the packet's total size by it, store the result as the transmission delay, and
+// end the simulation by name if the attribute is missing. `PtpTransmitter::start_next` does the
+// same arithmetic on the same attribute; `eth_pt_rx` carries `dpt_error`'s bit-error draw and
+// `dpt_ecc`'s threshold comparison. So `eth_pt_tx`/`eth_pt_rx` are `dpt_txdel` + `dpt_propdel` +
+// `dpt_error` + `dpt_ecc` under another name, with nothing ethernet-specific in them at all, and
+// the `eth_` in the name is an accident of which module needed them first. A `ptp` transceiver on
+// an ATM device wants the same pipeline: it is the LINK that differs, and a link is not a device.
 
 enum class Medium : std::uint8_t {
     None,        // not a transceiver module
@@ -84,7 +92,7 @@ std::vector<std::string> ptp_transceiver_statistics();
 
 // The statistic a transceiver-sourced statwire resolves to. The library spells it
 // `[0].point-to-point receiver.busy`: the bracketed number is the CHANNEL, and every one of the
-// 2714 transceiver-sourced wires in the library names channel 0. Channel 0 is the only channel a
+// 2929 transceiver-sourced wires in the library names channel 0. Channel 0 is the only channel a
 // one-channel transceiver has, so the prefix is stripped and the remainder must be a statistic the
 // model registers.
 struct StatwireSource {
