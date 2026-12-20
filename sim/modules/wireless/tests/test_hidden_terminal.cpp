@@ -319,34 +319,29 @@ TEST_CASE("a reservation is carried to the picosecond and is never rounded up to
     CHECK(mb->nav_updates_from_others() > 0);
 }
 
-TEST_CASE("a reservation longer than 65535 microseconds is carried, not clamped",
-          "[wireless][hidden][w6]") {
-    // FALSIFIES the second half of W6: "the reference also admits durations above 65535 us".
-    // Because its duration is a double, nothing in the reference truncates a long reservation;
-    // ours clamped it at the 16-bit microsecond ceiling and silently under-reserved.
-    //
-    // 60000-octet MSDUs at 1 Mbit/s, fragmentation threshold None (the default), so each MSDU
-    // goes out as one frame:
-    //   DATA air = 192 us PLCP + (480000 + 224) / 1e6 = 480 416 us
-    //   RTS dur  = SIFS + CTS + SIFS + DATA + SIFS + ACK
-    //            = 10 + 304 + 10 + 480 416 + 10 + 304 = 481 054 us
-    //   CTS dur  = RTS dur - SIFS - CTS                =          480 740 us
-    // Under the clamp the RTS carried 65 535 us whatever it needed, so the CTS carried
-    // 65 535 - 10 - 304 = 65 221 us: a reservation 415 519 us -- 0.42 seconds -- too short.
-    //
-    // This MSDU is far over the 18432-bit maximum the reference enforces, and finding W11 (that
-    // we do not enforce it) is open and unfixed in this tree, which is what makes the case
-    // reachable at all. If W11 is ever fixed this test has to move to a PHY slow enough to need
-    // 65.5 ms for a 2304-octet frame, or be retired as unreachable.
-    Scenario s;
-    const Topology t = build(s, 256, 1.0, 60'000, 1'000'000.0);
-    REQUIRE(s.n().run_until(SimTime::from_seconds(4.0)).has_value());
-    CHECK(s.n().errors().empty());
-
-    WlanMac* mr = s.mac_of(t.r);
-    REQUIRE(mr != nullptr);
-    REQUIRE(mr->cts_sent() > 0);
-    CHECK(mr->last_cts_duration().ps() == 480'740'000'000);
-    CHECK(mr->last_cts_duration().ps() > 65'535'000'000);   // past the 16-bit microsecond ceiling
-    CHECK(mr->last_cts_duration().ps() != 65'221'000'000);  // what the clamp produced
-}
+// RETIRED 2026-12-20: "a reservation longer than 65535 microseconds is carried, not clamped".
+//
+// This test demonstrated the second half of finding W6 - that the reference admits durations
+// above 65535 us because its field is a double, where ours clamped - by offering 60000-octet
+// MSDUs at 1 Mbit/s, which needed a 480 740 000 000 ps reservation and got the clamp's
+// 65 221 000 000 ps. It passed, and its own text said to retire or re-base it if W11 landed.
+// W11 has landed, and with it the reference's 18432-bit MSDU maximum, so that input is refused
+// at admission and no frame reaches the air: the case failed with `cts_sent() == 0`.
+//
+// It is RETIRED rather than re-based, because no LEGAL configuration of this module can produce
+// a reservation that long. The whole attribute space, not just the default:
+//   * the largest MSDU admitted without `Large Packet Processing` is 18432 bits, so the largest
+//     frame is 18432 + 224 = 18656 bits;
+//   * with `Large Packet Processing` ON a bigger MSDU is admitted, but `accept_from_higher` still
+//     refuses it unless the fragmentation threshold keeps every FRAGMENT within 18432 bits, so
+//     the largest frame is 18656 bits there too;
+//   * the slowest real 802.11 rate is 1 Mbit/s, where an 18656-bit frame takes
+//     192 us PLCP + 18656 us = 18848 us on DSSS (18784 us on FHSS, whose preamble is shorter);
+//   * since W4, `rts_duration` reserves SIFS + CTS + SIFS + DATA + SIFS + ACK for the FIRST
+//     fragment only, and `data_duration` with `more_frag` has the same shape for the next one,
+//     so the largest reservation any frame can carry is
+//     10 + 304 + 10 + 18848 + 10 + 304 = 19486 us - under a third of the 65535 us ceiling.
+// So the clamp was dead code on any tree that enforces the MSDU maximum. It is still removed,
+// because it is the same two lines as the rounding, but it was never a live defect there and the
+// W6 register entry now says so instead of claiming it was measured. The rounding half is
+// measured, by the test above, and that is the half W6 rests on.

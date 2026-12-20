@@ -273,8 +273,13 @@ reference declares `double duration;` in both header structures (`include/wlan_s
 there rounds the value to the standard's 16-bit microseconds or clamps it at 65535. This model's
 field is declared `Double` with 16 declared bits and carries seconds. A CTS answering an RTS for
 a 2046-octet frame at 11 Mbit/s with control at 1 Mbit/s therefore carries exactly
-2 024 363 636 ps. Until 2026-12-20 it rounded up to 2 025 000 000 ps and clamped at 65535 us,
-which under-reserved by 0.42 s for a 60000-octet MSDU at 1 Mbit/s.
+2 024 363 636 ps. Until 2026-12-20 it rounded up to 2 025 000 000 ps.
+
+The clamp at 65535 us is gone too, but it was **dead code rather than a live defect** once W11
+enforces the 18432-bit MSDU maximum: the largest admitted frame is 18656 bits, which at the
+slowest real 802.11 rate of 1 Mbit/s takes 18848 us on DSSS, so the largest reservation any frame
+can carry is `SIFS + CTS + SIFS + DATA + SIFS + ACK` = 19 486 us, under a third of the ceiling.
+W6 rests on the rounding, which is measured.
 (Debug build, ASan+UBSan, GCC 15, measured on this machine 2026-12-20.)
 
 ### 4.4 Statistics

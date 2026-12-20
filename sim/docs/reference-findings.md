@@ -1653,11 +1653,21 @@ should not spend it again.
   the reference's.
 - **Measured (Debug, ASan+UBSan, GCC 15, this machine, 2026-12-20):** a CTS for a 2046-octet
   frame at 11 Mbit/s with control at 1 Mbit/s carries **2 024 363 636 ps**, against the
-  **2 025 000 000 ps** the old code produced: 636 364 ps too long on every exchange. The clamp:
-  60000-octet MSDUs at 1 Mbit/s need a 480 740 000 000 ps CTS reservation; the clamp produced
-  **65 221 000 000 ps**, 0.42 s short. Tests `a reservation is carried to the picosecond and is
-  never rounded up to a microsecond` and `a reservation longer than 65535 microseconds is carried,
-  not clamped`.
+  **2 025 000 000 ps** the old code produced: 636 364 ps too long on every exchange. Test
+  `a reservation is carried to the picosecond and is never rounded up to a microsecond`.
+- **CORRECTING MY OWN ENTRY, 2026-12-20.** This entry first said the clamp half was measured too:
+  60000-octet MSDUs at 1 Mbit/s needing 480 740 000 000 ps and getting 65 221 000 000 ps, 0.42 s
+  short. That measurement was real but it was taken on a tree where **W11 was still open**, and on
+  the merged tree it is not reproducible: W11 enforces the reference's 18432-bit MSDU maximum, so
+  the oversized MSDU is refused at admission and no frame reaches the air. The test was RETIRED
+  rather than re-based, because **no legal configuration of this module can reserve that long**:
+  the largest admitted frame is 18432 + 224 = 18656 bits (with `Large Packet Processing` on, a
+  bigger MSDU is admitted but every FRAGMENT must still be within 18432 bits); at the slowest real
+  802.11 rate of 1 Mbit/s that frame takes 192 us PLCP + 18656 us = 18848 us on DSSS; and since W4
+  the largest reservation any frame carries is SIFS + CTS + SIFS + DATA + SIFS + ACK =
+  10 + 304 + 10 + 18848 + 10 + 304 = **19 486 us**, under a third of the 65 535 us ceiling. So the
+  clamp was **dead code**, not a live defect. Its removal still ships, because it is the same two
+  lines as the rounding, but **W6 rests on the rounding half alone** and that half is measured.
 
 ### W7 — the tie-break that lets a backoff expiring into a reception win is absent
 
