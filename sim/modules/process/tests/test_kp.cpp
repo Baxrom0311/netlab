@@ -25,10 +25,10 @@ TEST_CASE("KPs outside an invocation report NoContext; unimplemented ones say so
     CHECK(op_intrpt_type().error() == KpError::NoContext);
     CHECK(op_stat_reg("A.B", OPC_STAT_INDEX_NONE, OPC_STAT_LOCAL).error() == KpError::NoContext);
     CHECK(op_pro_self().error() == KpError::NoContext);
-    CHECK(op_sar_buf_create().error() == KpError::Unimplemented);
+    CHECK(op_apptrack_create().error() == KpError::Unimplemented);
     CHECK(op_stat_obj_reg(0, "A.B", OPC_STAT_INDEX_NONE, OPC_STAT_LOCAL).error() == KpError::NoContext);
-    CHECK(op_prg_pmo_alloc().error() == KpError::Unimplemented);
-    CHECK(op_ima_obj_pos_get().error() == KpError::Unimplemented);
+    CHECK(op_prg_gdf_read().error() == KpError::Unimplemented);
+    CHECK(op_ima_obj_command().error() == KpError::Unimplemented);
     CHECK(op_dist_qwait_est().error() == KpError::Unimplemented);
     CHECK(!op_sim_debug());
 }
@@ -645,7 +645,7 @@ TEST_CASE("subqueue KPs on a queue module, priority insertion by packet priority
         check(op_subq_flush(0).has_value() && *op_subq_empty(0) && *op_q_empty());
         check(op_q_flush().has_value());
         check(*op_q_stat(OPC_QSTAT_PKSIZE) == 0.0);
-        check(op_subq_priority_set().error() == KpError::Unimplemented);
+        check(op_tbl_pat_gain().error() == KpError::Unimplemented);
     };
 #undef check
     REQUIRE(net.run_until(sec(1)));
@@ -915,7 +915,7 @@ TEST_CASE("typed indexed-field KPs, queue timestamps, stream indices and the new
         check(mem != nullptr);
         check(op_prg_mem_realloc(mem, 0) == nullptr);
         check(op_ima_obj_attr_get_color().error() == KpError::Unimplemented);
-        check(op_prg_mt_mutex_lock().error() == KpError::Unimplemented);
+        check(op_anim_macro_create().error() == KpError::Unimplemented);
         check(op_pk_bcast_unique().error() == KpError::Unimplemented);
         net.set_sim_attr("duration", AttrValue{std::string("2.5")});
         check(*op_ima_sim_attr_get_dbl("duration") == 2.5 && !op_ima_sim_attr_get_dbl("x").has_value());
@@ -1141,6 +1141,67 @@ TEST_CASE("op_pk_tree_id names the root of the copy tree at every depth") {
     CHECK(sibling_tree == t3);
     // A packet that was never copied is its own root.
     CHECK(fresh_tree == fresh_id);
+}
+
+TEST_CASE("R2: a log handle's entry budget is image-wide and spent on the sorted order") {
+    // Finding R2. `op_prg_log_handle_create`'s last argument used to be discarded here, so a
+    // model that wanted the reference's per-handle budget had to count its own entries -- and
+    // counted them per module, where the reference's handle is a file-level global created once
+    // per simulation image (`rip/rip_notif_log_support.ex.c:60`, `:69-72`, `:94-125`) whose
+    // budget the whole network shares.
+    //
+    // Two modules, one handle identity, a budget of three: three lines survive out of the six
+    // offered, and they are the first three in (time, module objid, sequence) order -- the key
+    // `logs()` sorts on -- not the first three to arrive.
+    Network net({.seed = 1});
+    auto a = add_scripted(net, "a");
+    const ObjId m1 = add_proc(net, "n1", "p", "a");
+    const ObjId m2 = add_proc(net, "n2", "p", "a");
+    int limit = 0;
+    a->on_init = [&](Process&) {
+        auto h = op_prg_log_handle_create(0, "Protocol", "Test/Timeouts", 3);
+        REQUIRE(h.has_value());
+        limit = h->max_entries;
+        for (int i = 0; i < 3; ++i) {
+            (void)op_prg_log_entry_write(*h, "entry " + std::to_string(i));
+        }
+        // A second handle with the same identity is the same budget, not another one.
+        auto h2 = op_prg_log_handle_create(0, "Protocol", "Test/Timeouts", 3);
+        REQUIRE(h2.has_value());
+        (void)op_prg_log_entry_write(*h2, "extra");
+    };
+    REQUIRE(net.run_until(SimTime::from_seconds(1)));
+    CHECK(limit == 3);
+    std::vector<std::string> kept;
+    for (const std::string& l : net.logs()) {
+        if (l.find("[Protocol/Test/Timeouts]") != std::string::npos) kept.push_back(l);
+    }
+    CHECK(kept.size() == 3);
+    CHECK(net.logs_capped() == 5);
+    // The survivors are the lower-objid module's, because that is what the sort puts first.
+    const std::string lower = net.hname(m1 < m2 ? m1 : m2);
+    for (const std::string& l : kept) CHECK(l.starts_with(lower));
+}
+
+TEST_CASE("R2: a handle created without a budget is still unlimited") {
+    // Every handle in the tree that does not ask for a budget gets 0, which must keep meaning
+    // "no limit" -- otherwise this change would silently truncate every other module's log.
+    Network net({.seed = 1});
+    auto a = add_scripted(net, "a");
+    (void)add_proc(net, "n", "p", "a");
+    a->on_init = [&](Process&) {
+        auto h = op_prg_log_handle_create(0, "Protocol", "Test/Unlimited");
+        REQUIRE(h.has_value());
+        CHECK(h->max_entries == 0);
+        for (int i = 0; i < 200; ++i) (void)op_prg_log_entry_write(*h, "entry " + std::to_string(i));
+    };
+    REQUIRE(net.run_until(SimTime::from_seconds(1)));
+    std::size_t kept = 0;
+    for (const std::string& l : net.logs()) {
+        if (l.find("[Protocol/Test/Unlimited]") != std::string::npos) ++kept;
+    }
+    CHECK(kept == 200);
+    CHECK(net.logs_capped() == 0);
 }
 
 TEST_CASE("K7 numbered fields outside the format: the three reference idioms, end to end") {

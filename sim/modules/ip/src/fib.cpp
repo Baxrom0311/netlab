@@ -90,6 +90,24 @@ AddResult Fib::add(const netaddr::Ipv4Prefix& prefix, const NextHop& hop, RouteP
         // Static routes are the only kind the reference holds back: `ip_cmn_rte_static_route_add`
         // keeps its own resolved / unresolved lists (`ip_cmn_rte_table.ex.c:2346-2406`).
         if (proto == RouteProto::Static) {
+            // Finding I22: the lookup happens AT ADD TIME. `ip_cmn_rte_static_route_add`
+            // (`ip_cmn_rte_table.ex.c:2308-2420`) decides resolved-or-not before it files the
+            // route anywhere: `:2367-2369` is
+            // `if ((OPC_COMPCODE_FAILURE == inet_cmn_rte_table_lookup (route_table, next_hop, ...,
+            // &route_to_next_hop)) || (ip_cmn_rte_table_entry_is_default (route_to_next_hop)))`,
+            // whose true arm sets `add_route = OPC_FALSE` and only then parks the entry on
+            // `unresolved_static_route_lists` (`:2403`); the false arm adds it immediately and
+            // flags the resolving route (`:2399`). Ours parked unconditionally, so a static route
+            // offered AFTER the route that resolves its next hop stayed unresolved until some
+            // unrelated insert happened to trigger `queue_recheck`. The resolving route's port
+            // info is still not copied in -- that is finding I15 and the reason for
+            // `indirect_next_hop`.
+            if (const auto m = tree_.lookup(h.addr); m.has_value()) {
+                if (RouteEntry* via = tree_.find(m->prefix); via != nullptr) via->resolves_static = true;
+                AddOptions o = opt;
+                o.indirect_next_hop = true;
+                return add(prefix, hop, proto, admin_distance, source_id, o);
+            }
             unresolved_.emplace(hop.addr.value(),
                                 Unresolved{prefix, hop, proto, admin_distance, source_id, opt});
             return res;

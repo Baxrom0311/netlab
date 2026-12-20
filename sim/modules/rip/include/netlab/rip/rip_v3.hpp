@@ -259,7 +259,6 @@ private:
     void log_write(LogSite site, std::string text);
     // True when `log_write` would drop the text. Call sites that have to build their message
     // first test this, so a run past the limit pays no formatting (spec 16.1).
-    bool log_full(LogSite site) const;
     // Writes the once-per-simulation small-flush entry, if this process is the one that owns it.
     void small_flush_entry_emit();
     void convergence_event();
@@ -283,8 +282,9 @@ private:
     std::array<std::optional<process::Stathandle>, 2> global_stats_{};
     std::array<std::optional<process::Stathandle>, 4> conv_stats_{};
     std::array<process::ProcessorModule::LogHandle, kLogSiteCount> log_handles_{};
+    // Each handle is created with its own kind's limit; the budget itself is spent image-wide by
+    // `Network::logs()` (finding R2), so this module keeps no per-module counter any more.
     std::array<int, 4> log_limits_{};
-    std::array<int, kLogSiteCount> log_written_{};
     RipHooks hooks_{};
     process::ProHandle ripng_child_{};
 

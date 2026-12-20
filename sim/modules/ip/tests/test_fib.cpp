@@ -835,3 +835,49 @@ TEST_CASE("a static route resolved through another route follows it instead of f
         CHECK(lr.next_hop == a("192.168.0.1"));
     }
 }
+
+TEST_CASE("I22: a static route offered after its resolving route is added at once") {
+    // Finding I22. `ip_cmn_rte_static_route_add` (`ip_cmn_rte_table.ex.c:2308-2420`) looks the
+    // next hop up BEFORE it files the route: `:2367-2369` is the
+    // `inet_cmn_rte_table_lookup || ip_cmn_rte_table_entry_is_default` test whose false arm adds
+    // the route straight away (`:2396`) and flags the resolving route (`:2399`). Ours parked every
+    // static route whose next hop was not directly connected and left it parked until an unrelated
+    // insert happened to trigger a re-check, which is the OPPOSITE order of arrival from the test
+    // above: there the resolving route came second, here it comes FIRST.
+    Fib fib;
+    fib.set_usage_threshold(-1);
+    fib.set_port_resolver([](Ipv4Address address) {
+        if (Ipv4Prefix::parse("192.168.0.0/24")->contains(address)) return PortInfo{1, 0};
+        return PortInfo{};
+    });
+    AddOptions opt;
+    // The route that resolves the next hop is already in the table.
+    (void)fib.add(p("172.16.0.0/16"), hop("192.168.0.1", 1), RouteProto::Ospf, 110, 0, opt);
+    REQUIRE(fib.find(p("172.16.0.0/16")) != nullptr);
+    CHECK_FALSE(fib.find(p("172.16.0.0/16"))->resolves_static);
+
+    // Now the static route. It must go in immediately, not onto the unresolved list.
+    const AddResult r = fib.add(p("10.0.0.0/8"), hop("172.16.5.5", kIfaceInvalid), RouteProto::Static, 1, 0, opt);
+    CHECK(r.outcome == AddOutcome::Created);
+    CHECK(fib.unresolved_count() == 0);
+    REQUIRE(fib.find(p("10.0.0.0/8")) != nullptr);
+    CHECK(fib.find(p("10.0.0.0/8"))->proto == RouteProto::Static);
+    // And the resolving route is flagged, exactly as it is on the deferred path.
+    CHECK(fib.find(p("172.16.0.0/16"))->resolves_static);
+    // Forwarding works through the recursive lookup without any further insert.
+    const LookupResult look = fib.lookup(a("10.1.2.3"), first_hop());
+    CHECK(look.found);
+
+    // A default route still does not resolve one: 13.4's "a default route cannot be used to
+    // resolve the next hop" holds on the add-time path too.
+    Fib f2;
+    f2.set_usage_threshold(-1);
+    f2.set_port_resolver([](Ipv4Address address) {
+        if (Ipv4Prefix::parse("192.168.0.0/24")->contains(address)) return PortInfo{1, 0};
+        return PortInfo{};
+    });
+    (void)f2.add(Ipv4Prefix::default_route(), hop("192.168.0.1", kIfaceInvalid), RouteProto::Static, 1, 0, opt);
+    CHECK(f2.add(p("10.0.0.0/8"), hop("172.16.5.5", kIfaceInvalid), RouteProto::Static, 1, 0, opt).outcome ==
+          AddOutcome::Rejected);
+    CHECK(f2.unresolved_count() == 1);
+}

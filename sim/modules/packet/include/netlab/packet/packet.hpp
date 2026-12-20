@@ -48,6 +48,14 @@ struct Attrs {
     SimTime queue_time = SimTime::max();  // when a queue last took it in (max = never queued)
     std::uint64_t stamp_owner = kNoOwner;
     std::uint64_t creator = kNoOwner;
+    // The reference's encapsulation flags (`op_pk_encap_flag_set` / `op_pk_encap_flag_is_set`):
+    // a bit per flag index, set by whatever asks for a service and read by the layer that
+    // provides it. The read looks THROUGH encapsulation -- `include/oms_rr.h:132-135` says
+    // "Packets that have the OMSC_RR_ENCAP_FLAG_INDEX set on them (or packets that encapsulate
+    // such packets) qualify" -- so the bits are per layer and the query walks the chain, which
+    // is why they live here rather than in a field. The library's indices run 1 to 31
+    // (`oms_bgutil.h:37` is the highest), so one word holds them all.
+    std::uint32_t encap_flags = 0;
     bool operator==(const Attrs&) const = default;
 };
 

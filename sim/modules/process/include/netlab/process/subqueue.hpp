@@ -2,6 +2,7 @@
 // Subqueue of a queue module: FIFO/LIFO/priority insertion with capacities and statistics.
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <limits>
 
 #include "netlab/core/time.hpp"
@@ -31,6 +32,12 @@ public:
     KpResult<const packet::Packet*> access(std::int32_t pos) const;
     KpResult<SimTime> insert_time(std::int32_t pos) const;
     void flush(SimTime now);  // drops every packet (counted as removals, not as delay samples)
+    // The priority an enqueued entry carries for QPos::Prio insertion, rewritten in place. It does
+    // NOT move the entry; a model that wants the queue reordered calls sort afterwards.
+    KpStatus set_priority(std::int32_t pos, double priority);
+    // Stable reorder by a comparison over the packets. Each entry keeps its own insertion time, so
+    // the delay statistics are unaffected by the reordering.
+    KpStatus sort(const std::function<int(const packet::Packet&, const packet::Packet&)>& cmp);
 
     bool empty() const { return q_.empty(); }
     std::size_t size() const { return q_.size(); }

@@ -1,0 +1,455 @@
+{
+ "format_major": 1,
+ "format_minor": 1,
+ "name": "opnet_gdc_devices",
+ "description": "Device structures of the OPNET Modeler 14.5 gdc node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
+ "node_models": [
+  {
+   "name": "ethernet_gdc_server_adv",
+   "modules": [
+    {
+     "name": "CPU",
+     "kind": "processor",
+     "process_model": "server_mgr",
+     "x": 384.0,
+     "y": 62.0,
+     "has_position": true
+    },
+    {
+     "name": "GDC",
+     "kind": "processor",
+     "process_model": "gdc_dispatch",
+     "x": 62.0,
+     "y": 108.0,
+     "has_position": true
+    },
+    {
+     "name": "application",
+     "kind": "processor",
+     "process_model": "gna_clsvr_mgr",
+     "x": 292.0,
+     "y": 62.0,
+     "has_position": true
+    },
+    {
+     "name": "arp",
+     "kind": "processor",
+     "process_model": "ip_arp_v4",
+     "x": 292.0,
+     "y": 292.0,
+     "has_position": true
+    },
+    {
+     "name": "dhcp",
+     "kind": "processor",
+     "process_model": "dhcp_mgr",
+     "x": 108.0,
+     "y": 108.0,
+     "has_position": true
+    },
+    {
+     "name": "hub_rx_0_0",
+     "kind": "receiver",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ethernet_v2"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 246.0,
+     "y": 384.0,
+     "has_position": true
+    },
+    {
+     "name": "hub_tx_0_0",
+     "kind": "transmitter",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ethernet_v2"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 338.0,
+     "y": 384.0,
+     "has_position": true
+    },
+    {
+     "name": "ip",
+     "kind": "processor",
+     "process_model": "ip_dispatch",
+     "x": 292.0,
+     "y": 246.0,
+     "has_position": true
+    },
+    {
+     "name": "ip_encap",
+     "kind": "processor",
+     "process_model": "ip_encap_v4",
+     "x": 292.0,
+     "y": 200.0,
+     "has_position": true
+    },
+    {
+     "name": "mac",
+     "kind": "queue",
+     "process_model": "ethernet_mac_v2",
+     "x": 292.0,
+     "y": 338.0,
+     "has_position": true
+    },
+    {
+     "name": "rip",
+     "kind": "processor",
+     "process_model": "rip_v3",
+     "x": 154.0,
+     "y": 108.0,
+     "has_position": true
+    },
+    {
+     "name": "rsvp",
+     "kind": "processor",
+     "process_model": "rsvp",
+     "x": 384.0,
+     "y": 154.0,
+     "has_position": true
+    },
+    {
+     "name": "tcp",
+     "kind": "processor",
+     "process_model": "tcp_manager_v3",
+     "x": 292.0,
+     "y": 154.0,
+     "has_position": true
+    },
+    {
+     "name": "tpal",
+     "kind": "processor",
+     "process_model": "tpal_v3",
+     "x": 292.0,
+     "y": 108.0,
+     "has_position": true
+    },
+    {
+     "name": "udp",
+     "kind": "processor",
+     "process_model": "rip_udp_v3",
+     "x": 200.0,
+     "y": 154.0,
+     "has_position": true
+    }
+   ],
+   "connections": [
+    {
+     "name": "rip_to_udp_1",
+     "kind": "stream",
+     "src_module": "GDC",
+     "src_index": 0,
+     "dst_module": "udp",
+     "dst_index": 4
+    },
+    {
+     "name": "strm_220",
+     "kind": "stream",
+     "src_module": "application",
+     "src_index": 0,
+     "dst_module": "tpal",
+     "dst_index": 2
+    },
+    {
+     "name": "strm_4106",
+     "kind": "stream",
+     "src_module": "arp",
+     "src_index": 0,
+     "dst_module": "mac",
+     "dst_index": 1
+    },
+    {
+     "name": "in_port_0",
+     "kind": "stream",
+     "src_module": "arp",
+     "src_index": 1,
+     "dst_module": "ip",
+     "dst_index": 1
+    },
+    {
+     "name": "dhcp_to_udp",
+     "kind": "stream",
+     "src_module": "dhcp",
+     "src_index": 0,
+     "dst_module": "udp",
+     "dst_index": 3
+    },
+    {
+     "name": "hub_rx_0_to_mac0",
+     "kind": "stream",
+     "src_module": "hub_rx_0_0",
+     "src_index": 0,
+     "dst_module": "mac",
+     "dst_index": 2
+    },
+    {
+     "name": "strm_9",
+     "kind": "stream",
+     "src_module": "ip",
+     "src_index": 0,
+     "dst_module": "ip_encap",
+     "dst_index": 0
+    },
+    {
+     "name": "port_0",
+     "kind": "stream",
+     "src_module": "ip",
+     "src_index": 1,
+     "dst_module": "arp",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_8",
+     "kind": "stream",
+     "src_module": "ip_encap",
+     "src_index": 0,
+     "dst_module": "ip",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_4105",
+     "kind": "stream",
+     "src_module": "ip_encap",
+     "src_index": 1,
+     "dst_module": "tcp",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_15_2",
+     "kind": "stream",
+     "src_module": "ip_encap",
+     "src_index": 2,
+     "dst_module": "udp",
+     "dst_index": 0
+    },
+    {
+     "name": "ip_encap_to_rsvp",
+     "kind": "stream",
+     "src_module": "ip_encap",
+     "src_index": 6,
+     "dst_module": "rsvp",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_4112",
+     "kind": "stream",
+     "src_module": "mac",
+     "src_index": 1,
+     "dst_module": "arp",
+     "dst_index": 1
+    },
+    {
+     "name": "mac_to_hub_tx_00",
+     "kind": "stream",
+     "src_module": "mac",
+     "src_index": 2,
+     "dst_module": "hub_tx_0_0",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_4114",
+     "kind": "stream",
+     "src_module": "rip",
+     "src_index": 0,
+     "dst_module": "udp",
+     "dst_index": 1
+    },
+    {
+     "name": "rsvp_to_ip_encap",
+     "kind": "stream",
+     "src_module": "rsvp",
+     "src_index": 0,
+     "dst_module": "ip_encap",
+     "dst_index": 6
+    },
+    {
+     "name": "strm_4104",
+     "kind": "stream",
+     "src_module": "tcp",
+     "src_index": 0,
+     "dst_module": "ip_encap",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_222",
+     "kind": "stream",
+     "src_module": "tcp",
+     "src_index": 1,
+     "dst_module": "tpal",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_221",
+     "kind": "stream",
+     "src_module": "tpal",
+     "src_index": 0,
+     "dst_module": "tcp",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_210",
+     "kind": "stream",
+     "src_module": "tpal",
+     "src_index": 2,
+     "dst_module": "application",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_4107",
+     "kind": "stream",
+     "src_module": "tpal",
+     "src_index": 3,
+     "dst_module": "udp",
+     "dst_index": 2
+    },
+    {
+     "name": "strm_16_2",
+     "kind": "stream",
+     "src_module": "udp",
+     "src_index": 0,
+     "dst_module": "ip_encap",
+     "dst_index": 2
+    },
+    {
+     "name": "strm_4113",
+     "kind": "stream",
+     "src_module": "udp",
+     "src_index": 1,
+     "dst_module": "rip",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_4108",
+     "kind": "stream",
+     "src_module": "udp",
+     "src_index": 2,
+     "dst_module": "tpal",
+     "dst_index": 3
+    },
+    {
+     "name": "udp_to_dhcp",
+     "kind": "stream",
+     "src_module": "udp",
+     "src_index": 3,
+     "dst_module": "dhcp",
+     "dst_index": 0
+    },
+    {
+     "name": "udp_to_rip_1",
+     "kind": "stream",
+     "src_module": "udp",
+     "src_index": 4,
+     "dst_module": "GDC",
+     "dst_index": 0
+    },
+    {
+     "name": "stat_0101",
+     "kind": "statwire",
+     "src_module": "hub_tx_0_0",
+     "dst_module": "mac",
+     "src_stat": "[0].point-to-point transmitter.busy",
+     "dst_stat": "0"
+    },
+    {
+     "name": "st_7",
+     "kind": "statwire",
+     "src_module": "hub_rx_0_0",
+     "dst_module": "mac",
+     "src_stat": "[0].point-to-point receiver.busy",
+     "dst_stat": "1"
+    }
+   ],
+   "description": "Ethernet Server"
+  }
+ ],
+ "process_models": [
+  {
+   "name": "dhcp_mgr"
+  },
+  {
+   "name": "ethernet_mac_v2"
+  },
+  {
+   "name": "gdc_dispatch"
+  },
+  {
+   "name": "gna_clsvr_mgr"
+  },
+  {
+   "name": "ip_arp_v4"
+  },
+  {
+   "name": "ip_dispatch"
+  },
+  {
+   "name": "ip_encap_v4"
+  },
+  {
+   "name": "rip_udp_v3"
+  },
+  {
+   "name": "rip_v3"
+  },
+  {
+   "name": "rsvp"
+  },
+  {
+   "name": "server_mgr"
+  },
+  {
+   "name": "tcp_manager_v3"
+  },
+  {
+   "name": "tpal_v3"
+  }
+ ]
+}

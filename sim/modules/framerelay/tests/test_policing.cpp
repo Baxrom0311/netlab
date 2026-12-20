@@ -374,3 +374,57 @@ TEST_CASE("F8 two PVCs on one port arbitrate for it, they do not share one queue
     CHECK(rx[6].time.seconds() == Approx(1.101295).epsilon(1e-5));   // the timer's grant
     CHECK(rx[7].dlci == 101);
 }
+
+TEST_CASE("U3: Delay Variance divides by n, not n-1", "[framerelay][stats]") {
+    // Finding U3. The reference's FRAD writes this statistic as
+    // `oms_stat_variance_obtain (frms_global_ete_stat_ptr)`
+    // (frelay/frms_frad_conn_v2.pr.c:2373, and the per-PVC one at :2383), and that function
+    // (utilities/oms/oms_stat_support.ex.c:140-176) is the POPULATION variance:
+    // `sample_sq_sum/n - average*average`, with n on both terms. Ours was the unbiased Welford
+    // variance, m2/(n-1) -- the reference's value times n/(n-1), so twice ours at n = 2.
+    //
+    // The expectation is derived from the model's own `Delay (sec)` series with the reference's
+    // formula, sample by sample, so nothing is fitted to what the code happens to produce.
+    // Frames of four different sizes, so the end-to-end delays really do differ and the n
+    // against n-1 difference is a difference in magnitude rather than in round-off sign.
+    const AccessPvc p = pvc(16, 64'000, 6400, 3200);
+    Rig r(p, {SendSpec{0.00, 2, 0.02, 400, 0},
+              SendSpec{0.05, 2, 0.02, 1600, 0},
+              SendSpec{0.10, 2, 0.02, 800, 0},
+              SendSpec{0.15, 2, 0.02, 3200, 0}});
+    REQUIRE(r.net.run(sec(1.0)));
+    const auto delays = r.net.network().global_stat(stat_name::kDelay);
+    const auto variances = r.net.network().global_stat(stat_name::kDelayVariance);
+    REQUIRE(delays.size() == 8);
+    // The samples must actually spread, or this test would pass under either convention.
+    REQUIRE(delays.front().value != delays.back().value);
+    REQUIRE(variances.size() == delays.size());
+    double sum = 0, sum_sq = 0;
+    for (std::size_t k = 0; k < delays.size(); ++k) {
+        sum += delays[k].value;
+        sum_sq += delays[k].value * delays[k].value;
+        const double n = static_cast<double>(k + 1);
+        const double average = sum / n;
+        double expect = sum_sq / n - average * average;
+        if (expect < 0.0 && expect > -1E-12) expect = 0.0;
+        CHECK(variances[k].value == Approx(expect));
+        CHECK(variances[k].time == delays[k].time);
+    }
+    // The first sample of a variance is 0 on both sides -- x*x - x*x -- and the second is a
+    // quarter of the squared difference, where n-1 would make it a half. Pinned explicitly so a
+    // regression to the unbiased form cannot hide inside the loop above.
+    CHECK(variances[0].value == Approx(0.0).margin(1e-18));
+    // The last sample, written out in full: population variance over all eight delays, which is
+    // seven eighths of the unbiased one.
+    double s8 = 0, q8 = 0;
+    for (const auto& sm : delays) {
+        s8 += sm.value;
+        q8 += sm.value * sm.value;
+    }
+    const double mean8 = s8 / 8.0;
+    const double population = q8 / 8.0 - mean8 * mean8;
+    const double unbiased = population * 8.0 / 7.0;
+    REQUIRE(population > 1e-12);  // a real spread, not a round-off artefact
+    CHECK(variances.back().value == Approx(population));
+    CHECK(variances.back().value != Approx(unbiased));
+}
