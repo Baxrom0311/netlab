@@ -17,7 +17,19 @@ namespace netlab::process {
 // row) has a dense ObjId assigned in creation order by Network. Processes are addressed by
 // ProHandle, not ObjId.
 using ObjId = std::uint32_t;
-inline constexpr ObjId kInvalidObjId = 0xFFFFFFFFu;
+// The reference's value, not a convenient one: `p_objid_const.h:23` is
+// `OPC_OBJID_INVALID (-VOS_INT_INFINITY)` and `vos.h:265` is
+// `VOSC_NA_INT_INFINITY 0x7FFFFFFF`, so it is -2147483647 -- bit pattern 0x80000001.
+//
+// It was 0xFFFFFFFF here until 2026-12-20, and that collided: `p_objid_const.h:24` is
+// `OPC_OBJID_UNIVERSAL (-1)`, which is ALSO 0xFFFFFFFF in 32 bits, so the two constants were one
+// value in this tree. `refport/include/opnet.h` records the same collapse happening one constant
+// over, between INVALID and OPC_OBJID_NULL, where it turned
+// `case OPC_OBJID_NULL: case OPC_OBJID_INVALID:` (atm/ams_support_v2.ex.c:985-987) into a
+// duplicate case value. UNIVERSAL has no occurrence in any of the 555 reference sources, so the
+// collision was latent rather than live, and it would have gone live with wildcard statistic
+// registration. `opnet_c_shim.cpp` asserts both the match and the separation.
+inline constexpr ObjId kInvalidObjId = static_cast<ObjId>(-2147483647);  // 0x80000001
 
 // Object types. The first group is what this module creates; the rest exist so that a ported
 // model can name the topology objects the real kernel knows (its own name list has

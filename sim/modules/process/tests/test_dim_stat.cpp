@@ -332,7 +332,7 @@ TEST_CASE("U5 the dimension index a module assigns is identical across threads a
             for (int i = 0; i < 5; ++i) {
                 const Stathandle h = p.module().dim_stats().reg(p.module(), self, "Flow", "Delay (sec)",
                                                                 "flow " + std::to_string(i), OPC_STAT_LOCAL);
-                oms::dim_stat_write(h, static_cast<double>(self * 100 + i));
+                oms::dim_stat_write(h, static_cast<double>(self * 100 + static_cast<ObjId>(i)));
             }
         };
         REQUIRE(net.run_until(sec(1)));

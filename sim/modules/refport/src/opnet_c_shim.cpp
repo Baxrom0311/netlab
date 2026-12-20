@@ -55,7 +55,14 @@ static_assert(sizeof(np::Evhandle) <= sizeof(::Evhandle));
 static_assert(alignof(np::Evhandle) <= alignof(::Evhandle));
 static_assert(std::is_trivially_copyable_v<np::Evhandle>);
 static_assert(sizeof(::Objid) == sizeof(np::ObjId));
-static_assert(OPC_OBJID_INVALID == np::kInvalidObjId);
+static_assert(static_cast<np::ObjId>(OPC_OBJID_INVALID) == np::kInvalidObjId);
+// And the separation the value exists for: p_objid_const.h:23-26 gives four DISTINCT constants,
+// and 0xFFFFFFFF for INVALID made it equal to UNIVERSAL. The cast is what Objid being `int` and
+// ObjId being uint32_t needs; the assert is on the bit patterns, which is what a ported model
+// comparing an id against either constant actually sees.
+static_assert(static_cast<np::ObjId>(OPC_OBJID_UNIVERSAL) != np::kInvalidObjId);
+static_assert(static_cast<np::ObjId>(OPC_OBJID_KERNEL) != np::kInvalidObjId);
+static_assert(static_cast<np::ObjId>(OPC_OBJID_NULL) != np::kInvalidObjId);
 static_assert(OPC_DBL_INFINITY == np::kInfiniteDouble);
 static_assert(OPC_DBL_INVALID == np::kDisabledDouble);
 
@@ -104,6 +111,20 @@ template <class T>
 ::Compcode store(const np::KpResult<T>& r, T* out) {
     if (!r) return OPC_COMPCODE_FAILURE;
     if (out) *out = *r;
+    return OPC_COMPCODE_SUCCESS;
+}
+
+// The one conversion the C/C++ seam needs: `Objid` is `int` (p_objid_type.h:30-31) and
+// netlab::process::ObjId is std::uint32_t. The same 32 bits, which the static_asserts above pin;
+// every crossing is spelled with one of these three so that a reinterpretation is never silent.
+// GCC's -Wsign-conversion does not flag an implicit crossing here and Clang's does, which is how
+// the omissions were found; the explicit form is what both compilers and a reader want.
+constexpr np::ObjId oid(::Objid v) noexcept { return static_cast<np::ObjId>(v); }
+constexpr ::Objid cid(np::ObjId v) noexcept { return static_cast<::Objid>(v); }
+template <class Out, class T>
+::Compcode store_as(const np::KpResult<T>& r, Out* out) {
+    if (!r) return OPC_COMPCODE_FAILURE;
+    if (out) *out = static_cast<Out>(*r);
     return OPC_COMPCODE_SUCCESS;
 }
 
@@ -276,7 +297,7 @@ void op_sim_error(int severity, const char* l1, const char* l2) {
     return r ? out_sh(*r) : ::Stathandle{0, 0, 0};
 }
 ::Stathandle op_stat_obj_reg(const char* stat_name, ::Objid objid, int index) {
-    auto r = kp::op_stat_obj_reg(objid, sv(stat_name), index, np::StatScope::Local);
+    auto r = kp::op_stat_obj_reg(oid(objid), sv(stat_name), index, np::StatScope::Local);
     return r ? out_sh(*r) : ::Stathandle{0, 0, 0};
 }
 void op_stat_write(::Stathandle h, double value) { (void) kp::op_stat_write(in_sh(h), value); }
@@ -297,37 +318,37 @@ double op_stat_local_read(int instat_index) { return kp::op_stat_local_read(inst
     return store(r, size_ptr);
 }
 ::Compcode op_stat_obj_dim_size_get(const char* stat_name, ::Objid objid, int* size_ptr) {
-    return store(kp::op_stat_obj_dim_size_get(sv(stat_name), objid), size_ptr);
+    return store(kp::op_stat_obj_dim_size_get(sv(stat_name), oid(objid)), size_ptr);
 }
 ::Compcode op_stat_rename(::Stathandle h, const char* display_name) {
     return ok_fail(kp::op_stat_rename(in_sh(h), sv(display_name)).has_value());
 }
 
 // ---- op_id_* / op_topo_* ------------------------------------------------------------------------
-::Objid op_id_self(void) { return kp::op_id_self().value_or(OPC_OBJID_INVALID); }
-::Objid op_id_parent(::Objid objid) { return kp::op_id_parent(objid).value_or(OPC_OBJID_INVALID); }
+::Objid op_id_self(void) { return cid(kp::op_id_self().value_or(np::kInvalidObjId)); }
+::Objid op_id_parent(::Objid objid) { return cid(kp::op_id_parent(oid(objid)).value_or(np::kInvalidObjId)); }
 int op_id_to_type(::Objid objid) {
-    auto r = kp::op_id_to_type(objid);
+    auto r = kp::op_id_to_type(oid(objid));
     return r ? static_cast<int>(*r) : OPC_OBJTYPE_INVALID;
 }
 ::Objid op_id_from_name(::Objid parent_objid, int objtype, const char* name) {
-    return kp::op_id_from_name(parent_objid, static_cast<np::ObjType>(objtype), sv(name))
-        .value_or(OPC_OBJID_INVALID);
+    return cid(kp::op_id_from_name(oid(parent_objid), static_cast<np::ObjType>(objtype), sv(name))
+        .value_or(np::kInvalidObjId));
 }
-::Boolean op_id_check(::Objid objid) { return kp::op_id_check(objid).value_or(false); }
-::Objid op_topo_parent(::Objid objid) { return kp::op_topo_parent(objid).value_or(OPC_OBJID_INVALID); }
+::Boolean op_id_check(::Objid objid) { return kp::op_id_check(oid(objid)).value_or(false); }
+::Objid op_topo_parent(::Objid objid) { return cid(kp::op_topo_parent(oid(objid)).value_or(np::kInvalidObjId)); }
 ::Objid op_topo_child(::Objid parent_objid, int objtype, int index) {
-    return kp::op_topo_child(parent_objid, static_cast<np::ObjType>(objtype), index).value_or(OPC_OBJID_INVALID);
+    return cid(kp::op_topo_child(oid(parent_objid), static_cast<np::ObjType>(objtype), index).value_or(np::kInvalidObjId));
 }
 int op_topo_child_count(::Objid parent_objid, int objtype) {
-    return kp::op_topo_child_count(parent_objid, static_cast<np::ObjType>(objtype)).value_or(0);
+    return kp::op_topo_child_count(oid(parent_objid), static_cast<np::ObjType>(objtype)).value_or(0);
 }
 ::Objid op_topo_assoc(::Objid objid, int assoc, int objtype, int index) {
-    return kp::op_topo_assoc(objid, static_cast<np::TopoAssoc>(assoc), static_cast<np::ObjType>(objtype), index)
-        .value_or(OPC_OBJID_INVALID);
+    return cid(kp::op_topo_assoc(oid(objid), static_cast<np::TopoAssoc>(assoc), static_cast<np::ObjType>(objtype), index)
+        .value_or(np::kInvalidObjId));
 }
 int op_topo_assoc_count(::Objid objid, int assoc, int objtype) {
-    return kp::op_topo_assoc_count(objid, static_cast<np::TopoAssoc>(assoc), static_cast<np::ObjType>(objtype))
+    return kp::op_topo_assoc_count(oid(objid), static_cast<np::TopoAssoc>(assoc), static_cast<np::ObjType>(objtype))
         .value_or(0);
 }
 // The objtype and index arguments were missing from the declaration of both of these; the KP
@@ -336,15 +357,15 @@ int op_topo_assoc_count(::Objid objid, int assoc, int objtype) {
 ::Objid op_topo_connect(::Objid objid, ::Objid module_objid, int objtype, int index) {
     (void) objtype;
     (void) index;
-    return kp::op_topo_connect(objid, module_objid).value_or(OPC_OBJID_INVALID);
+    return cid(kp::op_topo_connect(oid(objid), oid(module_objid)).value_or(np::kInvalidObjId));
 }
 int op_topo_connect_count(::Objid objid, ::Objid module_objid, int objtype) {
     (void) module_objid;
     (void) objtype;
-    return kp::op_topo_connect_count(objid).value_or(0);
+    return kp::op_topo_connect_count(oid(objid)).value_or(0);
 }
 ::Objid op_topo_object(int objtype, int index) {
-    return kp::op_topo_object(static_cast<np::ObjType>(objtype), index).value_or(OPC_OBJID_INVALID);
+    return cid(kp::op_topo_object(static_cast<np::ObjType>(objtype), index).value_or(np::kInvalidObjId));
 }
 int op_topo_object_count(int objtype) {
     return kp::op_topo_object_count(static_cast<np::ObjType>(objtype)).value_or(0);
@@ -352,44 +373,44 @@ int op_topo_object_count(int objtype) {
 
 // ---- op_ima_* ---------------------------------------------------------------------------------
 ::Compcode op_ima_obj_attr_get_dbl(::Objid objid, const char* attr_name, double* value_ptr) {
-    return store(kp::op_ima_obj_attr_get_dbl(objid, sv(attr_name)), value_ptr);
+    return store(kp::op_ima_obj_attr_get_dbl(oid(objid), sv(attr_name)), value_ptr);
 }
 ::Compcode op_ima_obj_attr_get_int32(::Objid objid, const char* attr_name, OpT_Int32* value_ptr) {
-    return store(kp::op_ima_obj_attr_get_int32(objid, sv(attr_name)), value_ptr);
+    return store(kp::op_ima_obj_attr_get_int32(oid(objid), sv(attr_name)), value_ptr);
 }
 ::Compcode op_ima_obj_attr_get_int64(::Objid objid, const char* attr_name, OpT_Int64* value_ptr) {
     std::int64_t v = 0;
-    if (!kp::op_ima_obj_attr_get(objid, sv(attr_name), v)) return OPC_COMPCODE_FAILURE;
+    if (!kp::op_ima_obj_attr_get(oid(objid), sv(attr_name), v)) return OPC_COMPCODE_FAILURE;
     if (value_ptr) *value_ptr = v;
     return OPC_COMPCODE_SUCCESS;
 }
 ::Compcode op_ima_obj_attr_get_str(::Objid objid, const char* attr_name, int size, char* value) {
-    auto r = kp::op_ima_obj_attr_get_str(objid, sv(attr_name));
+    auto r = kp::op_ima_obj_attr_get_str(oid(objid), sv(attr_name));
     if (!r || !value || size <= 0) return OPC_COMPCODE_FAILURE;
     std::snprintf(value, static_cast<size_t>(size), "%s", r->c_str());
     return OPC_COMPCODE_SUCCESS;
 }
 ::Compcode op_ima_obj_attr_get_objid(::Objid objid, const char* attr_name, ::Objid* value_ptr) {
-    return store(kp::op_ima_obj_attr_get_objid(objid, sv(attr_name)), value_ptr);
+    return store_as(kp::op_ima_obj_attr_get_objid(oid(objid), sv(attr_name)), value_ptr);
 }
 ::Compcode op_ima_obj_attr_get_toggle(::Objid objid, const char* attr_name, ::Boolean* value_ptr) {
-    auto r = kp::op_ima_obj_attr_get_toggle(objid, sv(attr_name));
+    auto r = kp::op_ima_obj_attr_get_toggle(oid(objid), sv(attr_name));
     if (!r) return OPC_COMPCODE_FAILURE;
     if (value_ptr) *value_ptr = *r ? OPC_TRUE : OPC_FALSE;
     return OPC_COMPCODE_SUCCESS;
 }
 ::Compcode op_ima_obj_attr_set_dbl(::Objid objid, const char* attr_name, double value) {
-    return ok_fail(kp::op_ima_obj_attr_set_dbl(objid, sv(attr_name), value).has_value());
+    return ok_fail(kp::op_ima_obj_attr_set_dbl(oid(objid), sv(attr_name), value).has_value());
 }
 ::Compcode op_ima_obj_attr_set_int32(::Objid objid, const char* attr_name, OpT_Int32 value) {
-    return ok_fail(kp::op_ima_obj_attr_set(objid, sv(attr_name), np::AttrValue{static_cast<std::int64_t>(value)})
+    return ok_fail(kp::op_ima_obj_attr_set(oid(objid), sv(attr_name), np::AttrValue{static_cast<std::int64_t>(value)})
                        .has_value());
 }
 ::Compcode op_ima_obj_attr_set_str(::Objid objid, const char* attr_name, const char* value) {
-    return ok_fail(kp::op_ima_obj_attr_set_str(objid, sv(attr_name), sv(value)).has_value());
+    return ok_fail(kp::op_ima_obj_attr_set_str(oid(objid), sv(attr_name), sv(value)).has_value());
 }
 ::Boolean op_ima_obj_attr_exists(::Objid objid, const char* attr_name) {
-    return kp::op_ima_obj_attr_exists(objid, sv(attr_name)).value_or(false);
+    return kp::op_ima_obj_attr_exists(oid(objid), sv(attr_name)).value_or(false);
 }
 ::Compcode op_ima_sim_attr_get_dbl(const char* attr_name, double* value_ptr) {
     return store(kp::op_ima_sim_attr_get_dbl(sv(attr_name)), value_ptr);
@@ -408,7 +429,7 @@ int op_topo_object_count(int objtype) {
     return kp::op_ima_sim_attr_exists(sv(attr_name)).value_or(false);
 }
 ::Compcode op_ima_obj_hname_get(::Objid objid, char* name, int size) {
-    auto r = kp::op_ima_obj_hname_get(objid);
+    auto r = kp::op_ima_obj_hname_get(oid(objid));
     if (!r || !name || size <= 0) return OPC_COMPCODE_FAILURE;
     std::snprintf(name, static_cast<size_t>(size), "%s", r->c_str());
     return OPC_COMPCODE_SUCCESS;
@@ -423,7 +444,7 @@ int op_intrpt_code(void) { return kp::op_intrpt_code().value_or(OPC_INT_INVALID)
 int op_intrpt_strm(void) { return kp::op_intrpt_strm().value_or(OPC_STRM_INVALID); }
 int op_intrpt_stat(void) { return kp::op_intrpt_stat().value_or(OPC_INT_INVALID); }
 double op_intrpt_stat_value(void) { return kp::op_intrpt_stat_value().value_or(OPC_DBL_INVALID); }
-::Objid op_intrpt_source(void) { return kp::op_intrpt_source().value_or(OPC_OBJID_INVALID); }
+::Objid op_intrpt_source(void) { return cid(kp::op_intrpt_source().value_or(np::kInvalidObjId)); }
 ::Ici* op_intrpt_ici(void) {
     // The writable form: the reference installs an ICI by pointer and the callee writes its
     // answer into the caller's own ICI. op_intrpt_ici_mut is the pointer that does that; the
@@ -439,7 +460,7 @@ void* op_intrpt_state_ptr_get(void) { return kp::op_intrpt_state_ptr_get().value
     return r ? out_ev(*r) : out_ev(np::Evhandle{});
 }
 ::Evhandle op_intrpt_schedule_remote(double time, int code, ::Objid module_objid) {
-    auto r = kp::op_intrpt_schedule_remote(time, code, module_objid);
+    auto r = kp::op_intrpt_schedule_remote(time, code, oid(module_objid));
     return r ? out_ev(*r) : out_ev(np::Evhandle{});
 }
 ::Evhandle op_intrpt_schedule_process(::Prohandle prohandle, double time, int code) {
@@ -453,7 +474,7 @@ void* op_intrpt_state_ptr_get(void) { return kp::op_intrpt_state_ptr_get().value
     return r ? out_ev(*r) : out_ev(np::Evhandle{});
 }
 ::Compcode op_intrpt_force_remote(int code, ::Objid module_objid) {
-    return ok_fail(kp::op_intrpt_force_remote(code, module_objid).has_value());
+    return ok_fail(kp::op_intrpt_force_remote(code, oid(module_objid)).has_value());
 }
 ::Compcode op_intrpt_disable(int intrpt_type, int index, ::Boolean discard_pending) {
     return ok_fail(
@@ -597,7 +618,7 @@ double op_pk_creation_time_get(const ::Packet* pkptr) {
 }
 ::Objid op_pk_creation_mod_get(const ::Packet* pkptr) {
     if (!pkptr) return OPC_OBJID_INVALID;
-    return kp::op_pk_creation_mod_get(*pk(pkptr)).value_or(OPC_OBJID_INVALID);
+    return cid(kp::op_pk_creation_mod_get(*pk(pkptr)).value_or(np::kInvalidObjId));
 }
 OpT_Packet_Size op_pk_total_size_get(const ::Packet* pkptr) {
     if (!pkptr) return 0;
@@ -636,7 +657,7 @@ void op_pk_print(const ::Packet* pkptr) { if (pkptr) (void) kp::op_pk_print(*pk(
     return p ? ok_fail(kp::op_pk_nfd_set_dbl(*pk(p), sv(f), v).has_value()) : OPC_COMPCODE_FAILURE;
 }
 ::Compcode op_pk_nfd_set_objid(::Packet* p, const char* f, ::Objid v) {
-    return p ? ok_fail(kp::op_pk_nfd_set_objid(*pk(p), sv(f), v).has_value()) : OPC_COMPCODE_FAILURE;
+    return p ? ok_fail(kp::op_pk_nfd_set_objid(*pk(p), sv(f), oid(v)).has_value()) : OPC_COMPCODE_FAILURE;
 }
 ::Compcode op_pk_nfd_set_pkid(::Packet* p, const char* f, OpT_Packet_Id v) {
     return p ? ok_fail(kp::op_pk_nfd_set_int64(*pk(p), sv(f), static_cast<std::int64_t>(v)).has_value())
@@ -657,7 +678,7 @@ void op_pk_print(const ::Packet* pkptr) { if (pkptr) (void) kp::op_pk_print(*pk(
     return p ? store(kp::op_pk_nfd_get_dbl(*pk(p), sv(f)), out) : OPC_COMPCODE_FAILURE;
 }
 ::Compcode op_pk_nfd_get_objid(const ::Packet* p, const char* f, ::Objid* out) {
-    return p ? store(kp::op_pk_nfd_get_objid(*pk(p), sv(f)), out) : OPC_COMPCODE_FAILURE;
+    return p ? store_as(kp::op_pk_nfd_get_objid(*pk(p), sv(f)), out) : OPC_COMPCODE_FAILURE;
 }
 ::Compcode op_pk_nfd_get_pkid(const ::Packet* p, const char* f, OpT_Packet_Id* out) {
     if (!p) return OPC_COMPCODE_FAILURE;
@@ -739,7 +760,7 @@ int op_pk_name_to_index(const char* format_name, const char* field_name) {
 }
 ::Compcode op_pk_fd_set_objid(::Packet* p, int i, ::Objid v, int size_bits) {
     if (!p || i < 0) return OPC_COMPCODE_FAILURE;
-    return ok_fail(kp::op_pk_fd_set_objid(*pk(p), static_cast<size_t>(i), v,
+    return ok_fail(kp::op_pk_fd_set_objid(*pk(p), static_cast<size_t>(i), oid(v),
                                           static_cast<unsigned>(size_bits < 0 ? 0 : size_bits))
                        .has_value());
 }
@@ -766,7 +787,7 @@ int op_pk_name_to_index(const char* format_name, const char* field_name) {
     return (p && i >= 0) ? store(kp::op_pk_fd_get_dbl(*pk(p), static_cast<size_t>(i)), out) : OPC_COMPCODE_FAILURE;
 }
 ::Compcode op_pk_fd_get_objid(const ::Packet* p, int i, ::Objid* out) {
-    return (p && i >= 0) ? store(kp::op_pk_fd_get_objid(*pk(p), static_cast<size_t>(i)), out) : OPC_COMPCODE_FAILURE;
+    return (p && i >= 0) ? store_as(kp::op_pk_fd_get_objid(*pk(p), static_cast<size_t>(i)), out) : OPC_COMPCODE_FAILURE;
 }
 ::Compcode op_pk_fd_get_pkid(const ::Packet* p, int i, OpT_Packet_Id* out) {
     if (!p || i < 0) return OPC_COMPCODE_FAILURE;
@@ -843,7 +864,7 @@ double op_pk_stamp_time_get(const ::Packet* p) {
     return r ? r->seconds() : OPC_DBL_INVALID;
 }
 ::Objid op_pk_stamp_mod_get(const ::Packet* p) {
-    return p ? kp::op_pk_stamp_mod_get(*pk(p)).value_or(OPC_OBJID_INVALID) : OPC_OBJID_INVALID;
+    return p ? cid(kp::op_pk_stamp_mod_get(*pk(p)).value_or(np::kInvalidObjId)) : OPC_OBJID_INVALID;
 }
 
 // Send and deliver consume the packet, as in the reference: after a successful call the pointer
@@ -866,17 +887,18 @@ double op_pk_stamp_time_get(const ::Packet* p) {
     NETLAB_PK_CONSUME(kp::op_pk_send_quiet(std::move(*owned), outstrm_index));
 }
 ::Compcode op_pk_deliver(::Packet* pkptr, ::Objid module_objid, int instrm_index) {
-    NETLAB_PK_CONSUME(kp::op_pk_deliver(std::move(*owned), module_objid, instrm_index));
+    NETLAB_PK_CONSUME(kp::op_pk_deliver(std::move(*owned), oid(module_objid), instrm_index));
 }
 ::Compcode op_pk_deliver_delayed(::Packet* pkptr, ::Objid module_objid, int instrm_index, double delay) {
     NETLAB_PK_CONSUME(
-        kp::op_pk_deliver_delayed(std::move(*owned), module_objid, instrm_index, netlab::SimTime::from_seconds(delay)));
+        kp::op_pk_deliver_delayed(std::move(*owned), oid(module_objid), instrm_index,
+                                  netlab::SimTime::from_seconds(delay)));
 }
 ::Compcode op_pk_deliver_forced(::Packet* pkptr, ::Objid module_objid, int instrm_index) {
-    NETLAB_PK_CONSUME(kp::op_pk_deliver_forced(std::move(*owned), module_objid, instrm_index));
+    NETLAB_PK_CONSUME(kp::op_pk_deliver_forced(std::move(*owned), oid(module_objid), instrm_index));
 }
 ::Compcode op_pk_deliver_quiet(::Packet* pkptr, ::Objid module_objid, int instrm_index) {
-    NETLAB_PK_CONSUME(kp::op_pk_deliver_quiet(std::move(*owned), module_objid, instrm_index));
+    NETLAB_PK_CONSUME(kp::op_pk_deliver_quiet(std::move(*owned), oid(module_objid), instrm_index));
 }
 #undef NETLAB_PK_CONSUME
 
@@ -1008,7 +1030,7 @@ void* op_pro_argmem_access(void) { return kp::op_pro_argmem_access().value_or(nu
 void* op_pro_parmem_access(void) { return kp::op_pro_parmem_access().value_or(nullptr); }
 ::Compcode op_pro_modmem_install(void* mem) { return ok_fail(kp::op_pro_modmem_install(mem).has_value()); }
 void* op_pro_modmem_access(void) { return kp::op_pro_modmem_access().value_or(nullptr); }
-::Objid op_pro_mod_objid(::Prohandle h) { return kp::op_pro_mod_objid(in_ph(h)).value_or(OPC_OBJID_INVALID); }
+::Objid op_pro_mod_objid(::Prohandle h) { return cid(kp::op_pro_mod_objid(in_ph(h)).value_or(np::kInvalidObjId)); }
 ::Compcode op_pro_tag_set(::Prohandle h, const char* tag) {
     return ok_fail(kp::op_pro_tag_set(in_ph(h), sv(tag)).has_value());
 }
@@ -1172,7 +1194,9 @@ void* op_pro_modmem_access(void) { return kp::op_pro_modmem_access().value_or(nu
         case OPC_FIELD_TYPE_OBJID: {
             const ::Objid v = va_arg(ap, ::Objid);
             const int bits = va_arg(ap, int);
-            rc = ok_fail(kp::op_pk_fd_set_objid(*pk(p), i, v, static_cast<unsigned>(bits < 0 ? 0 : bits)).has_value());
+            rc = ok_fail(
+                kp::op_pk_fd_set_objid(*pk(p), i, oid(v), static_cast<unsigned>(bits < 0 ? 0 : bits))
+                    .has_value());
             break;
         }
         case OPC_FIELD_TYPE_PACKET: {
@@ -1222,7 +1246,7 @@ void* op_pro_modmem_access(void) { return kp::op_pro_modmem_access().value_or(nu
         case OPC_FIELD_TYPE_OBJID: {
             auto r = kp::op_pk_fd_get_objid(*pk(p), i);
             auto* out = va_arg(ap, ::Objid*);
-            if (r && out) { *out = *r; rc = OPC_COMPCODE_SUCCESS; }
+            if (r && out) { *out = cid(*r); rc = OPC_COMPCODE_SUCCESS; }
             break;
         }
         case OPC_FIELD_TYPE_PACKET: {
@@ -1291,7 +1315,7 @@ void* op_pro_modmem_access(void) { return kp::op_pro_modmem_access().value_or(nu
 }
 
 ::Compcode op_ima_obj_attr_get(::Objid objid, const char* attr_name, void* value_ptr) {
-    auto v = kp::op_ima_obj_attr_get(objid, sv(attr_name));
+    auto v = kp::op_ima_obj_attr_get(oid(objid), sv(attr_name));
     if (!v || !value_ptr) return OPC_COMPCODE_FAILURE;
     if (const auto* d = std::get_if<double>(&*v)) {
         *static_cast<double*>(value_ptr) = *d;
@@ -1300,7 +1324,7 @@ void* op_pro_modmem_access(void) { return kp::op_pro_modmem_access().value_or(nu
     } else if (const auto* n = std::get_if<std::int64_t>(&*v)) {
         *static_cast<int*>(value_ptr) = static_cast<int>(*n);
     } else if (const auto* o = std::get_if<np::ObjId>(&*v)) {
-        *static_cast<::Objid*>(value_ptr) = *o;
+        *static_cast<::Objid*>(value_ptr) = cid(*o);
     } else {
         return OPC_COMPCODE_FAILURE;
     }
@@ -1308,22 +1332,22 @@ void* op_pro_modmem_access(void) { return kp::op_pro_modmem_access().value_or(nu
 }
 
 ::Compcode op_ima_obj_attr_set(::Objid objid, const char* attr_name, ...) {
-    auto current = kp::op_ima_obj_attr_get(objid, sv(attr_name));
+    auto current = kp::op_ima_obj_attr_get(oid(objid), sv(attr_name));
     if (!current) return OPC_COMPCODE_FAILURE;
     std::va_list ap;
     va_start(ap, attr_name);
     ::Compcode rc = OPC_COMPCODE_FAILURE;
     if (std::holds_alternative<double>(*current)) {
-        rc = ok_fail(kp::op_ima_obj_attr_set_dbl(objid, sv(attr_name), va_arg(ap, double)).has_value());
+        rc = ok_fail(kp::op_ima_obj_attr_set_dbl(oid(objid), sv(attr_name), va_arg(ap, double)).has_value());
     } else if (std::holds_alternative<std::string>(*current)) {
         const char* s = va_arg(ap, const char*);
-        rc = ok_fail(kp::op_ima_obj_attr_set_str(objid, sv(attr_name), sv(s)).has_value());
+        rc = ok_fail(kp::op_ima_obj_attr_set_str(oid(objid), sv(attr_name), sv(s)).has_value());
     } else if (std::holds_alternative<std::int64_t>(*current)) {
-        rc = ok_fail(kp::op_ima_obj_attr_set(objid, sv(attr_name),
+        rc = ok_fail(kp::op_ima_obj_attr_set(oid(objid), sv(attr_name),
                                              np::AttrValue{static_cast<std::int64_t>(va_arg(ap, int))})
                          .has_value());
     } else if (std::holds_alternative<np::ObjId>(*current)) {
-        rc = ok_fail(kp::op_ima_obj_attr_set(objid, sv(attr_name),
+        rc = ok_fail(kp::op_ima_obj_attr_set(oid(objid), sv(attr_name),
                                              np::AttrValue{static_cast<np::ObjId>(va_arg(ap, unsigned))})
                          .has_value());
     }

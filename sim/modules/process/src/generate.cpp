@@ -48,7 +48,11 @@ bool ident_body(char c) { return ident_start(c) || (c >= '0' && c <= '9'); }
 // which `"\xff" "9"` would be read as one hex escape `\xff9` and silently change the byte.
 std::string quote(std::string_view s) {
     std::string out = "\"";
-    for (unsigned char c : s) {
+    // `unsigned char c : s` is what this said; string_view's value_type is char, and Clang's
+    // -Wsign-conversion rejects the implicit narrowing in a range-for init. The cast is explicit
+    // now and the byte is unchanged.
+    for (char byte : s) {
+        const unsigned char c = static_cast<unsigned char>(byte);
         switch (c) {
             case '"': out += "\\\""; break;
             case '\\': out += "\\\\"; break;

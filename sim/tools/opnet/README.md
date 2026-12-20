@@ -169,11 +169,15 @@ out to be is the useful part:
   each define a procedure whose parameter list has `int` and `Objid` in a different order from the
   declaration in the installation's own `pnni_rte_ptypes.h`. With `Objid` as `int` the two spellings
   are the same type and the reference's compiler cannot see the inconsistency; with `Objid`
-  unsigned they conflict. Measured on the merged tree: making `Objid` signed clears both files and
-  loses nothing — `syntax` 212 → **214**, warning set 80 → **87**, `-Wsign-conversion` 371 → **279**
-  — but it changes the base type `netlab::process::ObjId` is checked against in the shim's
-  `static_assert(OPC_OBJID_INVALID == np::kInvalidObjId)`, and `OPC_OBJID_INVALID` would stop
-  being `0xFFFFFFFF`. That reaches another module, so it is the owner's call, not a header tweak.
+  unsigned they conflict. **Done**, with `kInvalidObjId`, on the #206 baseline: `syntax`
+  419 → **421** (both pnni files, nothing lost), `warn` 122 → **130**. `OPC_OBJID_INVALID` stopped
+  being `0xFFFFFFFF` at the same time and took the reference's own `-VOS_INT_INFINITY`
+  (`p_objid_const.h:23`, `vos.h:265`) -- which it had to, because `0xFFFFFFFF` made it equal to
+  `OPC_OBJID_UNIVERSAL (-1)`, so two of `p_objid_const.h`'s four distinct constants were one value
+  in this tree. `OPC_OBJID_UNIVERSAL` has zero occurrences in all 555 sources, so the collision was
+  latent. The shim now spells all 49 Objid crossings with a named `oid`/`cid` conversion: GCC's
+  `-Wsign-conversion` does not flag an implicit crossing there and Clang's does, which is how they
+  were found.
 * **1 is the reference's own non-conforming C.** `docsis/docsis_msg_support.ex.c:771` passes a
   typed `T**` to `op_pk_fd_access_ptr`'s third parameter, which `pk_prim_prototypes.h:135` really
   does declare `void**`. The reference's own build warned about this; GCC 14 and later make it an
@@ -208,54 +212,71 @@ gcc -fsyntax-only -std=gnu11 -DHOST_PC_INTEL_LINUX -I ~/opnet_std/kernel_include
 Re-run `port_gap.py` after a change to `opnet.h` or to the `prg` headers; figures are comparable
 only because they come from the same script.
 
-### What the project's warning set actually rejects (measured 2026-12-20)
+### What the project's warning set actually rejects, and what relaxing it would buy
 
-Of the 212 sources that clear `syntax`, 80 clear `-Wall -Wextra -Wpedantic -Wshadow -Wconversion
--Werror` as well. The 132 that do not raise **976 diagnostics in 23 categories**, and the shape of
-that distribution is what decides whether the module should relax the set per file, edit the
-reference's C, or change a header:
+Re-measured 2026-12-20 on the tree that carries #206's `vos.h`, with `--mode warn` (before that
+mode existed the figure was unmeasurable with this tool: `-w` is a default here and gcc will not
+let a later `-Wall` undo it, so a warning bar passed through `--cflags` reported zero errors on a
+file that raises seventeen).
+
+| pass | clear of 555 |
+|---|---|
+| `cpp` | 484 |
+| `syntax` | 421 (.ex.c 299, .pr.c 122) |
+| `warn` | **130** (.ex.c 126, .pr.c 4) |
+| ported -- compiled in AND exercised by a test | **4** |
+
+The 425 that fail `warn` raise **3789 diagnostics in 33 categories**:
 
 | category | diagnostics | files |
 |---|---|---|
-| `-Wsign-conversion` | 371 | 64 |
-| `-Wunused-but-set-variable` | 213 | 57 |
-| `-Wconversion` | 132 | 50 |
-| `-Wfloat-conversion` | 63 | 23 |
-| `-Wpedantic` | 48 | 16 |
-| `-Wunused-parameter` | 42 | 23 |
-| `-Wformat=` | 27 | 10 |
-| `-Wsign-compare` | 23 | 13 |
-| fifteen more | 57 | — |
+| `-Wsign-conversion` | 1107 | 159 |
+| `-Wunused-but-set-variable` | 1105 | 200 |
+| `-Wconversion` | 459 | 128 |
+| `-Wfloat-conversion` | 208 | 83 |
+| `-Wpedantic` | 196 | 52 |
+| `-Wformat=` | 195 | 38 |
+| `-Wunused-parameter` | 130 | 67 |
+| `-Wswitch` | 109 | 21 |
+| `-Wsign-compare` | 108 | 38 |
+| `-Wpointer-to-int-cast` | 26 | 13 |
+| twenty-three more | 146 | -- |
 
-They are not concentrated in one idiom a header could fix: 47 of the 132 files raise one category,
-37 two, and 48 three or more. The commonest conversions are `int` → `size_t` (208, from the C
-library), `double` → `int` (58), `int` ↔ `Objid` (84, ours — see below), `long unsigned int` → `int`
-(33) and `OpT_Pro_Id` → `int` (31).
+They are not concentrated in one idiom a header could fix: of the failing files, 110 raise one
+category, 86 two, 73 three and 80 four or more. 99 of the 425 also carry a hard error, so they
+fail `syntax` too and the bar is not what stops them; **326 fail on warnings alone.**
 
-**13 of the 976 are raised inside this module's headers**, and all 13 are the same thing: `Objid`
-is `unsigned int` here and `int` in the reference, so `OPC_OBJID_INVALID`, `OPC_OBJID_NULL`,
-`OPC_INT_INVALID` and `OPC_INT_UNDEF` convert signedness at the reference's call sites. Making
-`Objid` signed removes 92 `-Wsign-conversion` diagnostics (371 → 279) and clears seven more files
-(80 → 87); its cost is in `netlab::process`, not here. One further category was ours and is now
-fixed: the 63 `-Wformat=` errors `OPC_INT64_FMT` used to cause are down to 27 (the rest are
-`OPC_PACKET_SIZE_FMT` `"%g"` against `OpT_Packet_Size`, which the reference declares `OpT_Int64`
-in `p_pk_base_type.h:32` and we declare `double` — a deviation, not a defect, but a measured one).
+**What each relaxation would buy, if it were applied to `ref/src/*.c` only.** Counted by taking the
+326 pure-warning failures and asking which would clear if a category set were dropped:
 
-Everything else is raised in the reference's own `.ex.c`, `.pr.c` and model headers, and **the
-control says our headers are not what makes it so.** Compiled against the reference's **own** kernel
-headers, only **80 of the 476** sources that build there clear the same warning set — 17 per cent,
-against 38 per cent here — with the same categories at the top and 5069 diagnostics in total. On
-the 211 files that compile under both, our headers raise **973** diagnostics and clear 80 files;
-the reference's own raise **1277** and clear 56. `ip/ip_addr_v4.ex.c`, the worked example, raises
-**19** against the reference's own headers
-and **17** against ours, all of them inside the installation's own `IP_ADDRESS_COMPONENT_GET`/`SET`
-macros, its own `IpT_Address` typedef, and `size_t` from `strlen` and `memcpy`.
+| relax | clears of 555 |
+|---|---|
+| nothing -- today | 130 |
+| the conversion family (`conversion`, `sign-conversion`, `float-conversion`, `sign-compare`, `type-limits`) | 189 (+59) |
+| that plus the unused family | 327 (+197) |
+| that plus `-Wpedantic` | 356 (+226) |
+| every category seen | 456 (+326) |
 
-So the warning set is not rejecting the reconstruction; it is rejecting 2008 C, and the headers it
-was written against do not rescue it. For a file like `ip_addr_v4.ex.c` there is no third option of
-the "fix a header and it goes away" kind. The choice is the per-file relaxation
-`sim/modules/refport/CMakeLists.txt` refuses on purpose, or edits to C that `ref/` marks as
-verbatim — a judgement for the owner, which is why neither has been taken here.
+`ip/ip_addr_v4.ex.c` -- the natural next port, whose header puts `prg_ip_address.h` on 444 of the
+555 sources' include paths -- raises exactly 17: 10 `-Wsign-conversion`, 5 `-Wconversion`, 1
+`-Wtype-limits`, 1 `-Wsign-compare`. Nothing else. So the smallest relaxation that unlocks it is
+the first row, and that row costs four of the bar's categories and buys 59 files.
+
+**The control says the reconstruction is not what the bar is rejecting.** Compiled against the
+reference's **own** kernel headers at `~/opnet_std/kernel_include/`, only **80 of the 476** sources
+that build there clear the same bar -- 17 per cent, against 31 per cent here -- with the same
+categories at the top. `ip_addr_v4.ex.c` raises **19** there against **17** here, every one inside
+the installation's own `IP_ADDRESS_COMPONENT_GET`/`SET` macros, its own `IpT_Address` typedef, or
+`size_t` from `strlen` and `memcpy`. There is no header change that removes that class, because the
+headers the code was written against do not remove it either.
+
+One category was ours and was fixed in #201: the 63 `-Wformat=` errors `OPC_INT64_FMT` used to
+cause. What is left of `-Wformat=` is largely `OPC_PACKET_SIZE_FMT` `"%g"` against
+`OpT_Packet_Size`, which the reference declares `OpT_Int64` (`p_pk_base_type.h:32`) and we declare
+`double` -- a deviation, not a defect, but a measured one.
+
+Re-run `port_gap.py` after a change to `opnet.h` or to the `prg` headers; figures are comparable
+only because they come from the same script.
 
 ### The literal-skipping scanner, and why it is not a detail
 
