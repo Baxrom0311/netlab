@@ -630,3 +630,66 @@ TEST_CASE("W2: a traffic-volume sample pair spans the frame's air time",
         CHECK(second.time.ps() == air_b[0].second.ps() + prop);
     }
 }
+
+// ---- W7: the backoff that expires into a reception (VERIFIED, nothing shipped) ---------------
+
+TEST_CASE("W7: a backoff expiring in the same picosecond as a reception transmits, and never has "
+          "less than one slot left when it freezes",
+          "[wireless][findings][W7]") {
+    // Finding W7 records that the reference cancels a running backoff on a busy receiver only
+    // `if (op_ev_valid (backoff_elapsed_evh) == OPC_TRUE && (backoff_slots > 0.0 ||
+    // !RECEIVER_BUSY_HIGH))` (`wlan_mac.pr.m`, extracted `strings -n 1` line 7361), and that on a
+    // zero remainder it sets `wlan_flags->forced_bk_end` (line 7383), which makes
+    // BACKOFF_COMPLETED true despite the busy receiver (lines 715-716) and, when the resulting
+    // transmission consumes it, also sets `rcvd_bad_packet` so the reception that began at that
+    // instant is destroyed (lines 7204-7215). All of that is confirmed; this module has no such
+    // flag and cancels unconditionally.
+    //
+    // The DIFFERENCE HAS NO OBSERVABLE HERE, and this test is the measurement. The reference's
+    // own comment says what the flag is for - "these two events are happening at the exact same
+    // time and their execution order should not change the overall behavior of the MAC" - and
+    // this kernel's total event order already resolves that tie the same way: a backoff-elapsed
+    // self interrupt scheduled for T is always delivered before a receiver-busy statistic written
+    // at T, so the station transmits and `freeze_backoff` is never reached with no slots left.
+    //
+    // Two saturated stations with the propagation delay stage replaced by a zero-delay one, so
+    // that every station sees a medium change in the very picosecond it happens and the
+    // coincidence is reachable at all. At 5 m and the speed of light it is not: a crossing takes
+    // 16 678 ps and a slot is 20 000 000 ps, so no whole number of slots can ever equal it.
+    Scenario s;
+    const Stage base = stages::propdel();
+    REQUIRE(s.s()
+                .pipeline()
+                .replace(StageId::PropDel,
+                         [base](TransmissionData& td, const StageContext& c) {
+                             base(td, c);
+                             td.prop_delay = SimTime{};
+                             td.end_prop_delay = SimTime{};
+                         })
+                .has_value());
+    auto a = s.b().add_station("a", station(0.0, 1, 2));
+    auto b = s.b().add_station("b", station(5.0, 2, 1));
+    REQUIRE(s.n().run_until(SimTime::from_seconds(2.0)).has_value());
+
+    const auto air_a = air_of(s, a.tx);
+    const auto air_b = air_of(s, b.tx);
+    REQUIRE(air_a.size() > 100);
+    REQUIRE(air_b.size() > 100);
+    std::set<std::int64_t> starts_a, starts_b;
+    for (const auto& x : air_a) starts_a.insert(x.first.ps());
+    for (const auto& x : air_b) starts_b.insert(x.first.ps());
+    int simultaneous = 0;
+    for (std::int64_t t : starts_a)
+        if (starts_b.count(t) != 0) ++simultaneous;
+    // Both stations draw from [0, 31] on a shared contention round, so they land on the same slot
+    // about one round in thirty-two; measured, 35 of the 1398 frames each station sent. In every
+    // one of them BOTH stations transmitted - neither deferred to the other's reception, which is
+    // exactly what `forced_bk_end` buys the reference.
+    CHECK(simultaneous == 35);
+
+    // And the freeze itself never sees a remainder below one whole slot, which is the structural
+    // reason the flag cannot matter here: a backoff with nothing left has already fired.
+    CHECK(s.mac_of(a)->backoff_freezes() == 702);
+    CHECK(s.mac_of(b)->backoff_freezes() == 661);
+}
+

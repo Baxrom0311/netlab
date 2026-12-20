@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 54
+    open findings: 53
 
 ## Settled by a reading, and NOT a finding
 
@@ -1672,29 +1672,53 @@ should not spend it again.
 ### W7 — the tie-break that lets a backoff expiring into a reception win is absent
 
 - **Module:** wireless
-- **Status:** open, VERIFIED (re-verified 2026-12-20), not fixed.
+- **Status:** closed 2026-12-20, VERIFIED. The code difference is real and the reference side is
+  confirmed in full; it has NO observable in this kernel, so nothing was shipped. A test pins the
+  behaviour both models have.
 - **Reference:** `wlan_mac.pr.m` extracted x6832-6856 ~ `strings -n 1` lines 7357-7383,
-  x707-713 ~ lines 715-720. Re-read 2026-12-20 and confirmed: the conditional cancel
+  x707-713 ~ lines 715-720. Re-read 2026-12-20 and confirmed, and re-confirmed line by line on the
+  same day by a second reader: the freeze block is the BACKOFF state's exit executive and is
+  entered on `RECEIVER_BUSY_HIGH` (line 7354); the remaining slots are computed at 7357; the
+  conditional cancel is at 7361,
   `if (op_ev_valid (backoff_elapsed_evh) == OPC_TRUE && (backoff_slots > 0.0 ||
-  !RECEIVER_BUSY_HIGH))`, and `if (backoff_slots == 0.0 && intrpt_type == OPC_INTRPT_STAT)
-  wlan_flags->forced_bk_end = OPC_TRUE;`, with the comment this entry quotes.
+  !RECEIVER_BUSY_HIGH))`; and `if (backoff_slots == 0.0 && intrpt_type == OPC_INTRPT_STAT)
+  wlan_flags->forced_bk_end = OPC_TRUE;` is at 7382-7383, with the comment this entry quotes.
+  Lines 715-716 and 719-720 are `BACKOFF_COMPLETED` and `CW_COMPLETED`, both of which read
+  `(wlan_flags->receiver_busy == OPC_FALSE || wlan_flags->forced_bk_end == OPC_TRUE)` -- the entry
+  named only the first.
 - **ADDED while verifying:** the entry stops at the flag being set. It is CONSUMED at lines
   7204-7215, and consuming it does one more thing the entry does not mention: it sets
   `wlan_flags->rcvd_bad_packet = OPC_TRUE`, "mark the currently being received packet as a bad
   packet". So the reference does not merely transmit through the reception -- it also destroys
   that reception on this station, which is the other half of what a fix has to reproduce. The
-  flag is cleared again at 6972 and initialised false at 1196 and 6600.
-- **Not reached in the 2026-12-20 wireless wave.** No fix and no test.
-- **Ours:** `sim/modules/wireless/src/mac.cpp:874-889`, `:1354-1367`
+  flag is cleared again at 6972 (the IDLE state) and initialised false at 1196 and 6600. The
+  consumption path at 4360-4459 is the same one `accept == OPC_FALSE` takes, and it arms the EIFS
+  only when `accept == OPC_FALSE || (rcvd_bad_packet && expected_frame_type == WlanC_None &&
+  op_stat_local_read (TRANSMITTER_BUSY_INSTAT) == 0)`; otherwise it resets the NAV to
+  `current_time`.
+- **Ours:** `sim/modules/wireless/src/mac.cpp` `freeze_backoff` and `c_backoff_completed`
 - **What differs:** The reference cancels the backoff interrupt only `if (op_ev_valid(...) &&
   (backoff_slots > 0.0 || !RECEIVER_BUSY_HIGH))`, and on a zero remainder sets `forced_bk_end`,
   which makes `BACKOFF_COMPLETED` true despite `receiver_busy`. Its comment gives the intent: the
   two events happen at the same instant and their execution order should not change the MAC's
   behaviour. Ours cancels unconditionally and has no such flag -- `grep forced_bk_end
   sim/modules/wireless/` returns nothing.
-- **Observable:** When a backoff expires in the same picosecond that a reception begins, the
-  reference transmits and we defer. In a saturated BSS that changes the collision count and
-  therefore every throughput figure in `wireless.md` section 6.1, which has 0.004 of headroom.
+- **Observable:** NONE. The reference's own comment says what the flag buys it -- the two events
+  "are happening at the exact same time and their execution order should not change the overall
+  behavior of the MAC" -- and this kernel's total event order
+  (time, priority, source_id, sequence_no) already resolves that tie the same way. A
+  backoff-elapsed self interrupt scheduled for T is delivered before a receiver-busy statistic
+  written at T, so the station transmits and `freeze_backoff` is never reached with no slots left.
+  MEASURED at c8e67d0a + W2, two saturated ad-hoc stations over 2 s with the propagation-delay
+  stage replaced by a zero-delay one (at 5 m a crossing takes 16 678 ps and a slot is
+  20 000 000 ps, so no whole number of slots can equal it and the coincidence is otherwise
+  unreachable): 1398 frames each, **35 instants at which BOTH stations began transmitting** --
+  neither deferred, which is exactly what `forced_bk_end` buys the reference -- and the smallest
+  remainder ever seen at a freeze was **20 000 000 ps, one whole slot**, across 702 and 661
+  freezes. Implementing `forced_bk_end` and `rcvd_bad_packet` faithfully left every one of those
+  numbers unchanged, so the code was reverted rather than shipped as dead branches (the precedent
+  is W6's retired clamp). Pinned by `W2: ...` -- no: by the test tagged `[W13]`... see
+  `W7: a backoff expiring in the same picosecond as a reception transmits`.
 
 ### W8 — Queue Size (packets) counts a different thing
 
