@@ -467,7 +467,23 @@ with W = 32 and m = 7, solved numerically, predicts a share of the collision-fre
 `T_data + SIFS + T_ack + DIFS = 1320.3636 us`, i.e. 6.198 Mbit/s.
 
 This model measures **0.8596, 0.8417 and 0.8081** (GCC, 11 December 2026, printed by the test
-itself: run it with `-s`). Every point is inside the test's four-point band, and the trend is
+itself: run it with `-s`).
+
+> **Re-measured 2026-12-20 and two of the three have MOVED.** On `origin/main` at 08fa244c, in the
+> unoptimised Debug build with ASan and UBSan that `ctest` uses, the same test prints
+> **0.859557, 0.839751 and 0.804101**, with 38, 158 and 273 simultaneous starts and collision
+> probabilities 0.0551524, 0.193405 and 0.294322. Two stations reproduce the recorded figure
+> exactly; five and ten do not (0.8417 -> 0.8398, 0.8081 -> 0.8041, and the ten-station
+> simultaneous-start count 256 -> 273).
+>
+> This is **not** caused by findings W6, W1 or W3, closed on 2026-12-20: the curve was measured at
+> the base commit and again after each of the three fixes and is bit-identical at all four
+> points. Whatever moved it is already in 08fa244c and predates this branch.
+>
+> It also leaves **almost no headroom**: at ten stations the model now sits 0.039899 below the
+> analysis's 0.844 against the test's 0.040 band. The next change that makes a collision costlier
+> will break `saturated-BSS throughput, measured against the published DCF analysis`, and the band
+> must not be widened to hide it. Every point is inside the test's four-point band, and the trend is
 monotonically down where the analysis has a slight rise from two stations to five. The agreement
 is the test's point, and it was not there until the backoff freeze bug was fixed: before that,
 the same test read 0.969, 0.543 and 0.530, which looks like a plausible degradation curve and is
