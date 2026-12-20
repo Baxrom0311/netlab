@@ -1,6 +1,7 @@
 #include "netlab/model/coverage.hpp"
 
 #include <algorithm>
+#include <map>
 
 namespace netlab::model {
 
@@ -15,6 +16,127 @@ std::vector<std::string> missing_process_models(const NodeModel& nm, const Avail
     std::vector<std::string> out;
     for (std::string& n : required_process_models(nm))
         if (have.find(n) == have.end()) out.push_back(std::move(n));
+    return out;
+}
+
+namespace {
+
+const Value* attr_of(const Module& m, std::string_view name) {
+    for (const NamedValue& nv : m.attrs)
+        if (nv.name == name) return &nv.value;
+    return nullptr;
+}
+
+}  // namespace
+
+Medium medium_of(const Module& m) {
+    if (m.kind != ModuleKind::Transmitter && m.kind != ModuleKind::Receiver) return Medium::None;
+    const Value* v = attr_of(m, "transceiver");
+    if (v == nullptr || (v->kind != ValueKind::String && v->kind != ValueKind::Enum)) return Medium::Unrecorded;
+    const std::string& s = v->s;
+    if (s == "ptp") return Medium::Ptp;
+    if (s == "bus") return Medium::Bus;
+    if (s == "radio") return Medium::Radio;
+    return Medium::Unrecorded;
+}
+
+std::int64_t channel_count(const Module& m) {
+    const Value* v = attr_of(m, "channel count");
+    return v != nullptr && v->kind == ValueKind::Int ? v->i : 0;
+}
+
+TransceiverModel transceiver_model(const Module& m) {
+    const Medium med = medium_of(m);
+    if (med == Medium::None) return {{}, "module '" + m.name + "' is not a transceiver"};
+    const bool tx = m.kind == ModuleKind::Transmitter;
+    const std::int64_t ch = channel_count(m);
+    switch (med) {
+        case Medium::Ptp:
+            // The one case the tree can realise today. Our point-to-point transceiver models carry
+            // a single channel: `data rate` names channel 0 and there is no second one, so a
+            // multi-channel declaration is refused rather than quietly collapsed to one. For
+            // `ethernet_station_adv`, whose transmitter and receiver each declare FOUR channels and
+            // wire all four, why the reference declares four is a recorded open question
+            // (sim/docs/node-models.md section 3) - exactly the kind of thing not to guess at.
+            if (ch != 1)
+                return {{}, "transceiver '" + m.name + "' declares " + std::to_string(ch) +
+                                " channels and our point-to-point transceiver models carry one"};
+            return {tx ? "eth_pt_tx" : "eth_pt_rx", {}};
+        case Medium::Bus:
+            // A bus transceiver is a TAP on a shared medium, and both the carrier sense and the
+            // collision state live on the `eth_bus_medium` module, which is a network object the
+            // device document has no way to carry: the reference holds it on the bus LINK. So a bus
+            // device cannot be instantiated on its own, whatever is registered, and its statistic
+            // wires name statistics (`bus receiver.busy`) that the medium registers and the
+            // receiver does not.
+            return {{}, "transceiver '" + m.name +
+                            "' is on a bus, which needs an eth_bus_medium the device document "
+                            "cannot carry (the reference holds it on the bus link)"};
+        case Medium::Radio:
+            return {{}, "transceiver '" + m.name +
+                            "' is a radio, which needs a wlan_radio_medium the device document "
+                            "cannot carry (the reference holds the 14 dra_* stages on the channel)"};
+        case Medium::Unrecorded:
+            return {{}, "transceiver '" + m.name + "' does not record its medium"};
+        case Medium::None: break;
+    }
+    return {{}, "transceiver '" + m.name + "': unreachable"};
+}
+
+std::vector<std::string> ptp_transceiver_statistics() {
+    return {"point-to-point receiver.busy", "point-to-point transmitter.busy"};
+}
+
+StatwireSource transceiver_statwire_source(const Module& src, std::string_view src_stat) {
+    if (medium_of(src) == Medium::None)
+        return {std::string(src_stat), {}};  // not a transceiver: the name passes through
+    const std::string wire(src_stat);
+    if (wire.size() < 4 || wire[0] != '[')
+        return {{}, "statistic wire from '" + src.name + "' names '" + wire +
+                        "', which carries no channel prefix"};
+    const std::size_t close = wire.find("].");
+    if (close == std::string::npos)
+        return {{}, "statistic wire from '" + src.name + "' names '" + wire +
+                        "', whose channel prefix is malformed"};
+    const std::string channel = wire.substr(1, close - 1);
+    if (channel != "0")
+        return {{}, "statistic wire from '" + src.name + "' names channel " + channel +
+                        ", and a one-channel transceiver has only channel 0"};
+    std::string stat = wire.substr(close + 2);
+    const auto known = ptp_transceiver_statistics();
+    if (std::find(known.begin(), known.end(), stat) == known.end())
+        return {{}, "statistic wire from '" + src.name + "' names '" + stat +
+                        "', which our transceiver models do not register"};
+    return {std::move(stat), {}};
+}
+
+std::vector<std::string> unbuildable_reasons(const NodeModel& nm) {
+    std::vector<std::string> out;
+    std::map<std::string, const Module*, std::less<>> by_name;
+    for (const Module& m : nm.modules) by_name.emplace(m.name, &m);
+    for (const Module& m : nm.modules) {
+        switch (m.kind) {
+            case ModuleKind::Processor:
+            case ModuleKind::Queue: continue;
+            case ModuleKind::Transmitter:
+            case ModuleKind::Receiver: {
+                if (auto t = transceiver_model(m); t.process_model.empty()) out.push_back(t.refusal);
+                continue;
+            }
+            default:
+                out.push_back("module '" + m.name + "' is of a kind process::Network cannot host");
+                continue;
+        }
+    }
+    for (const Connection& c : nm.connections) {
+        if (c.kind != ConnKind::StatWire) continue;
+        const auto it = by_name.find(c.src_module);
+        if (it == by_name.end()) continue;  // device_instance reports the dangling reference
+        if (auto r = transceiver_statwire_source(*it->second, c.src_stat); r.stat.empty() && !r.refusal.empty())
+            out.push_back(r.refusal);
+    }
+    std::sort(out.begin(), out.end());
+    out.erase(std::unique(out.begin(), out.end()), out.end());
     return out;
 }
 
@@ -40,6 +162,20 @@ DeviceCoverage device_coverage(const NodeModel& nm, const AvailableModels& have)
     for (const std::string& n : d.required)
         if (have.find(n) == have.end()) d.missing.push_back(n);
     d.shape = device_shape(nm);
+    d.unbuildable = unbuildable_reasons(nm);
+    if (d.unbuildable.empty() && d.shape.transceivers != 0) {
+        // The models the mapping adds. They have to be registered too, or the device is no more
+        // buildable than one whose own modules name something absent - so a missing transceiver
+        // model is reported here, by name, rather than discovered at instantiation.
+        AvailableModels want;
+        for (const Module& m : nm.modules)
+            if (auto t = transceiver_model(m); !t.process_model.empty()) want.insert(t.process_model);
+        for (const std::string& n : want) {
+            d.transceiver_models.push_back(n);
+            if (have.find(n) == have.end())
+                d.unbuildable.push_back("the transceiver model '" + n + "' is not registered");
+        }
+    }
     return d;
 }
 
