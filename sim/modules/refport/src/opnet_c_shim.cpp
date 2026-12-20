@@ -1012,9 +1012,8 @@ OpT_Pro_Id op_pro_id(::Prohandle h) { return kp::op_pro_id(in_ph(h)).value_or(np
     auto r = kp::op_pro_parent(in_ph(h));
     return r ? out_ph(*r) : out_ph(np::ProHandle{});
 }
-::Prohandle op_pro_root(::Prohandle h) {
-    auto r = kp::op_pro_root(in_ph(h));
-    return r ? out_ph(*r) : out_ph(np::ProHandle{});
+::Prohandle op_pro_root(::Objid /*module_objid*/) {
+    netlab::refport::unimplemented("op_pro_root (addressed by module Objid)");
 }
 ::Boolean op_pro_valid(::Prohandle h) { return kp::op_pro_valid(in_ph(h)); }
 ::Boolean op_pro_equal(::Prohandle a, ::Prohandle b) { return kp::op_pro_equal(in_ph(a), in_ph(b)); }
@@ -1391,7 +1390,7 @@ NETLAB_NO_ANALOGUE(::Compcode, op_pk_format_print_proc_set, (const char*, const 
 NETLAB_NO_ANALOGUE(::Compcode, op_pk_nfd_size_set, (::Packet*, const char*, int))
 NETLAB_NO_ANALOGUE(::Compcode, op_pk_nfd_set_ptr, (::Packet*, const char*, void*, void*, void*, unsigned))
 NETLAB_NO_ANALOGUE(::Compcode, op_pk_nfd_get_ptr, (const ::Packet*, const char*, void**))
-NETLAB_NO_ANALOGUE(::Compcode, op_pk_nfd_access_read_only_ptr, (const ::Packet*, const char*, void**))
+NETLAB_NO_ANALOGUE(::Compcode, op_pk_nfd_access_read_only_ptr, (const ::Packet*, const char*, const void**))
 NETLAB_NO_ANALOGUE(::Compcode, op_pk_fd_set_ptr, (::Packet*, int, void*, int, void*, void*, unsigned))
 NETLAB_NO_ANALOGUE(::Compcode, op_pk_fd_set_info, (::Packet*, int, void*))
 NETLAB_NO_ANALOGUE(::Compcode, op_pk_fd_get_ptr, (const ::Packet*, int, void**))
@@ -1429,14 +1428,14 @@ NETLAB_NO_ANALOGUE(::List*, op_prg_tfile_name_list_get, (int))
 NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_attr_get_color, (::Objid, int*))
 NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_pos_get,
                   (::Objid, double*, double*, double*, double*, double*, double*))
-NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_pos_notification_register, (::Objid, int, void*, void*))
-NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_command, (::Objid, const char*, void*))
+NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_pos_notification_register, (::Objid, ::OpT_Int32, int))
+NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_command, (::Objid, const char*))
 NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_event_notify, (::Objid, int, double, double, double, double))
 NETLAB_NO_ANALOGUE(int, op_ima_obj_state_get, (::Objid))
-NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_state_set, (::Objid, int))
+NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_state_set, (::Objid, ::VosT_Address))
 NETLAB_NO_ANALOGUE(void*, op_ima_obj_svar_get, (::Objid, const char*))
 NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_selfdesc_characteristic_get,
-                  (::Objid, int, size_t, char*, OpT_Sim_Selfdesc_Characteristic_Type*))
+                  (::Objid, const char*, int, char*, OpT_Sim_Selfdesc_Characteristic_Type*))
 NETLAB_NO_ANALOGUE(void*, op_pro_svar_get, (::Prohandle, const char*))
 NETLAB_NO_ANALOGUE(double, op_dist_qwait_est, (double, double, void*, double, ::Qwhandle*))
 NETLAB_NO_ANALOGUE(double, op_dist_qwait_estimate,
@@ -1481,6 +1480,42 @@ NETLAB_NO_ANALOGUE(double, op_td_get_dbl, (const ::Packet*, int))
 NETLAB_NO_ANALOGUE(int, op_td_get_int, (const ::Packet*, int))
 NETLAB_NO_ANALOGUE(void, op_td_set_dbl, (::Packet*, int, double))
 NETLAB_NO_ANALOGUE(void, op_td_set_int, (::Packet*, int, int))
+
+// Animation, apptrack, segmentation-and-reassembly, antenna pattern: declared in opnet.h from the
+// reference's own *_prim_prototypes.h so that reference sources compile. None has an analogue.
+NETLAB_NO_ANALOGUE(::Andid, op_anim_igp_circle_draw, (::Anvid, int, int, int, int))
+NETLAB_NO_ANALOGUE(void, op_anim_igp_drawing_erase, (::Anvid, ::Andid, int))
+NETLAB_NO_ANALOGUE(::Andid, op_anim_igp_line_draw, (::Anvid, int, int, int, int, int))
+NETLAB_NO_ANALOGUE(::Andid, op_anim_igp_rect_draw, (::Anvid, int, int, int, int, int))
+NETLAB_NO_ANALOGUE(::Andid, op_anim_igp_text_draw, (::Anvid, int, int, int, const char*))
+NETLAB_NO_ANALOGUE(::Andid, op_anim_igp_macro_draw, (int, ...))
+NETLAB_NO_ANALOGUE(void, op_anim_igp_macro_redraw, (int, int, int, ...))
+NETLAB_NO_ANALOGUE(void, op_anim_ime_gen_pos, (::Anvid, double, double, int*, int*))
+NETLAB_NO_ANALOGUE(void, op_anim_ime_nmod_draw,
+                   (::Anvid, ::OpT_Anim_Modtype, const char*, const char*, int, int))
+NETLAB_NO_ANALOGUE(void, op_anim_mgp_text_draw, (::Anmid, int, int, int, const char*))
+NETLAB_NO_ANALOGUE(void, op_anim_mgp_reg_set, (int, ...))
+NETLAB_NO_ANALOGUE(::OpT_uInt32, op_apptrack_type_register, (::Apptrackhandle, const char*))
+NETLAB_NO_ANALOGUE(char*, op_apptrack_type_name_get, (::Apptrackhandle, ::OpT_uInt32))
+NETLAB_NO_ANALOGUE(::OpT_uInt32, op_apptrack_instance_create,
+                   (::Apptrackhandle, ::Objid, ::OpT_uInt32, const char*))
+NETLAB_NO_ANALOGUE(::Compcode, op_apptrack_instance_complete, (::Apptrackhandle, ::OpT_uInt32))
+NETLAB_NO_ANALOGUE(::Compcode, op_apptrack_pk_tag, (::Apptrackhandle, ::Packet*, ::OpT_uInt32))
+NETLAB_NO_ANALOGUE(::Compcode, op_apptrack_pk_type_info_get,
+                   (::Apptrackhandle, ::Packet*, int*, ::OpT_uInt32**))
+NETLAB_NO_ANALOGUE(::Compcode, op_apptrack_pk_reception_record, (::Apptrackhandle, ::Packet*))
+NETLAB_NO_ANALOGUE(::Compcode, op_apptrack_rx_record, (::Apptrackhandle, ::Packet*))
+NETLAB_NO_ANALOGUE(::Compcode, op_apptrack_rx_processing_disable, (::Objid))
+NETLAB_NO_ANALOGUE(::Compcode, op_apptrack_tx_enqueue_flag, (::Packet*))
+NETLAB_NO_ANALOGUE(::Compcode, op_sar_rsgbuf_bits_flush_abs,
+                   (::Sbhandle, ::SimT_Sar_Size, ::SimT_Sar_Size))
+NETLAB_NO_ANALOGUE(::Compcode, op_sar_rsgbuf_lbl_seg_range_get,
+                   (::Sbhandle, ::VosT_Int64, ::SimT_Sar_Size*, ::SimT_Sar_Size*))
+NETLAB_NO_ANALOGUE(void, op_sar_rsgbuf_seg_insert,
+                   (::Sbhandle, ::Packet*, ::VosT_Int64, ::SimT_Sar_Size))
+NETLAB_NO_ANALOGUE(::List*, op_sar_seg_parent_packets_access, (::Packet*))
+NETLAB_NO_ANALOGUE(::Compcode, op_radio_antenna_point_info_get, (::Objid, double*, double*))
+NETLAB_NO_ANALOGUE(::Pattern_Handle, op_tbl_pattern_get, (::Objid))
 #undef NETLAB_NO_ANALOGUE
 
 }  // extern "C"

@@ -21,7 +21,11 @@ typedef enum PrgT_Djk_Consider_Result {
 
 #define PRGC_DJK_PATH_GET_OPT_FIRST_FOUND   0x1
 
-typedef PrgT_Djk_Consider_Result (*PrgT_Djk_Consider_Proc) (PrgT_Graph_Edge* edge_ptr, void* state_ptr);
+typedef PrgT_Djk_Consider_Result (*PrgT_Djk_Consider_Proc) (PrgT_Graph_Vertex* vertex_from_ptr,
+                                                            PrgT_Graph_Vertex* vertex_to_ptr,
+                                                            PrgT_Graph_Edge* edge_ptr,
+                                                            double old_val, double new_val,
+                                                            void* client_state_ptr);
 
 extern PrgT_Compcode    prg_djk_graph_init (PrgT_Graph* graph_ptr);
 extern void             prg_djk_graph_cache_enable (PrgT_Graph* graph_ptr);
