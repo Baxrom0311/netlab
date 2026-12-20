@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 36
+    open findings: 35
 
 ## Settled by a reading, and NOT a finding
 
@@ -3485,8 +3485,9 @@ should not spend it again.
 ### G8 — an unroutable multicast datagram gets one drop reason where the reference has two
 
 - **Module:** ip (multicast forwarding)
-- **Status:** open, VERIFIED on the reference side -- the citation below was read on 2026-12-20
-- **Reference:** `ip/ip_rte_support.ex.c:1903-1922`
+- **Status:** closed 2026-12-20, VERIFIED on both sides -- the citation below was read on
+  2026-12-20 when the entry was filed and re-read on 2026-12-20 before the fix.
+- **Reference:** `ip/ip_rte_support.ex.c:1904-1923`
   The discard reason of an unroutable datagram is chosen on two tests, not one. Multicast first,
   then where the datagram came from:
 
@@ -3505,31 +3506,57 @@ should not spend it again.
           }
       else
           {
-          ip_rte_dgram_discard (..., "Routing Blackhole");                            /* :1921 */
+          ip_rte_dgram_discard (..., "Routing Blackhole");                            /* :1922 */
           }
 
   So `"Routing Blackhole"` is reserved for UNICAST there, and neither multicast string is ever
-  used for a unicast datagram.
-- **Ours:** `sim/modules/ip/src/forwarding.cpp:293` -- `datagram_dest_get` sets
+  used for a unicast datagram. **Citation correction, 2026-12-20:** the filing numbered the
+  `"Routing Blackhole"` call `:1921`; it is `:1922`. `:1911` and `:1916` were right, and
+  `grep -rn` over the whole of `std/` finds the two multicast strings at those two lines and
+  nowhere else, so the reference uses each of them from exactly one site.
+- **Ours:** `sim/modules/ip/src/forwarding.cpp:293` -- `datagram_dest_get` set
   `rec.drop = DropReason::RoutingBlackhole;` for every unroutable multicast datagram, from below
   or from above alike, and `sim/modules/ip/src/types.cpp:16` prints it as `"Routing Blackhole"`.
-  `DropReason` (`sim/modules/ip/include/netlab/ip/types.hpp:164-188`) has no equivalent of either
-  multicast string.
-- **What differs:** One reason where the reference has two, and the one we use is the reference's
-  unicast reason. The two tests the reference makes we already have in hand at that line:
-  `rec.from_higher_layer` is the exact complement of `packet_from_lower_layer`.
+  `DropReason` (`sim/modules/ip/include/netlab/ip/types.hpp`) had no equivalent of either
+  multicast string. Fixed: two values, `DropReason::MulticastOnBroadcastMedia` and
+  `DropReason::OutgoingInterfaceNoMulticast`, two `to_string` arms, and the reference's inner test
+  written as `rec.from_higher_layer ? OutgoingInterfaceNoMulticast : MulticastOnBroadcastMedia`
+  (`rec.from_higher_layer` is the exact complement of `packet_from_lower_layer`).
+- **What differs:** One reason where the reference has two, and the one we used is the reference's
+  unicast reason.
 - **Observable:** The `IP.Traffic Dropped` breakdown and the IP notification log of a run with an
-  unroutable group name the wrong cause, and a run whose multicast drops are all from the
-  application is indistinguishable from one whose drops are all from the wire. No count changes;
-  the reason string does.
-- **Found 2026-12-20** while verifying G3 and G5, and filed rather than fixed because it is in
-  neither of their scopes -- it is unicast-path code in the ip module, not multicast-module code.
-  The two strings already exist in this tree, unused, as
-  `DiscardReason::MulticastOnBroadcastMedia` and `DiscardReason::OutgoingInterfaceNoMulticast`
+  unroutable group named the wrong cause, and a run whose multicast drops are all from the
+  application was indistinguishable from one whose drops are all from the wire. No count changes;
+  the reason string does. **Measured 2026-12-20** (Debug + ASan/UBSan, `netlab_ip_tests`): with
+  the production `if` reverted to the single `RoutingBlackhole` and the tests left in place, 8
+  assertions over 2 test cases fail -- the three `drops_by_reason.at(MulticastOnBroadcastMedia)`
+  and `at(OutgoingInterfaceNoMulticast)` lookups throw `map::at`, and the five
+  `find(RoutingBlackhole) == end()` checks fail, in the from-the-wire case, the
+  from-the-application case and the pre-existing link-local group test. Drop *counts* are
+  identical either way (1 in each case), which is what makes this reason-only.
+- **Three existing tests asserted the defect** and were rewritten (rule 3 of the wave brief):
+  `sim/modules/ip/tests/test_forwarding.cpp` in "link-local multicast reaches the higher layer
+  only on an interface that joined" asserted
+  `drops_by_reason.at(DropReason::RoutingBlackhole) == 1` in two sections and the absence of that
+  key in the third. All three were about a datagram arriving **off the wire**, so they now name
+  `MulticastOnBroadcastMedia` and additionally assert that `RoutingBlackhole` is absent.
+- **The from-the-application branch was reachable all along**, which the filing did not establish:
+  a higher-layer datagram whose `ip_rte_req_v4` ICI names no `out_intf_index` runs the lookup
+  (`forwarding.cpp:423`, `forced_out_iface != kIfaceInvalid` bypasses it) and so reaches
+  `datagram_dest_get` with `from_higher_layer` true. Covered by a new section of
+  "the discard reason of an unroutable multicast datagram names where it came from".
+- **One claim in the filing was wrong.** It said the two strings "already exist in this tree,
+  unused". They exist -- `DiscardReason::MulticastOnBroadcastMedia` and
+  `DiscardReason::OutgoingInterfaceNoMulticast`
   (`sim/modules/multicast/include/netlab/multicast/types.hpp:139-140`, printed at
-  `sim/modules/multicast/src/formats.cpp:98-99`), so the shape of the fix is settled: two
-  `DropReason` values, two `to_string` arms and one `if` at `forwarding.cpp:293`. It is left open
-  only because it was not in the wave's scope, not because anything about it is unresolved.
+  `sim/modules/multicast/src/formats.cpp:98-99`) -- but they are **not** unused: six sites in
+  `sim/modules/multicast/src/node.cpp` count discards with them. They are also the *multicast*
+  module's enum, and `ip` must not depend on `multicast`'s headers (CONTRACT.md, Layout), so the
+  fix adds the two values to `ip`'s own `DropReason` rather than reusing them. The filing's
+  estimate of the shape -- two enum values, two `to_string` arms and one `if` -- was otherwise
+  exact.
+- **Found 2026-12-20** while verifying G3 and G5, filed rather than fixed because it was in
+  neither of their scopes, and closed the same day.
 
 ### N1 — the lognormal conversion is the wrong transform entirely
 
