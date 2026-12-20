@@ -94,15 +94,33 @@ typedef int             OpT_Sar_Size;
 #define OPC_PACKET_SIZE_FMT     "%g"
 #define OPC_SAR_SIZE_FMT        "%d"
 
-/* Virtual-OS layer: only the spellings the model sources use appear here. */
+/* Virtual-OS layer. In C this is the reference's own vos.h, under ref/include/; it replaced nine
+ * hand-written lines here, four of which were wrong -- VosT_Obtype is VosT_Poolmem_Class_Desc* and
+ * not void*, VosT_Ll_Desc is a struct with members and not opaque, VOSC_STR_LEN is 512 where the
+ * corpus bounds it only from below, and VOSC_NIL is an integer zero (corrected separately).
+ *
+ * It is C-only, and that is forced rather than chosen: vos.h:1771 declares `operator new` with a
+ * dynamic exception specification, which C++17 removed, and the only #if reaching it tests
+ * defined (__GNUC__), so it cannot be switched off. Every C++ translation unit that includes this
+ * header -- the four in src/ -- would fail there. Those keep the three declarations below, which
+ * restate vos.h's types rather than differ from them; C permits the duplicate typedef, and the
+ * reference C and our C++ therefore agree on the type at the shim boundary.
+ *
+ * VOSD_NO_FIN is the reference's own optimised-kernel mode. Under it vos.h's FIN expands to
+ * FIN_PREAMBLE_DEC FIN_PREAMBLE_CODE and FOUT/FRET to a braced return -- which is what this
+ * header had already reconstructed from the call sites. It is set here so that vos.h supplies the
+ * FIN family and this header does not define it twice.
+ *
+ * vos.h:31 is an #error without a host macro; sim/modules/refport/CMakeLists.txt sets it. */
+#if defined(__cplusplus)
+typedef struct VosT_Poolmem_Class_Desc  VosT_Poolmem_Class_Desc;
+typedef VosT_Poolmem_Class_Desc*        VosT_Obtype;
 typedef void*           VosT_Address;
-typedef void*           VosT_Obtype;
+#else
+#define VOSD_NO_FIN
+#include <vos.h>
+#endif
 typedef void*           VosT_Fun;
-#define VOSC_NIL                        ((void*) 0)
-#define VOSC_NA_PI                      3.14159265358979323846
-#define VOSC_NA_DEG_TO_RAD              (VOSC_NA_PI / 180.0)
-#define VOSC_NA_RAD_TO_DEG              (180.0 / VOSC_NA_PI)
-#define VOSC_EARTH_RADIUS_METERS        6378137.0
 
 /* Segmentation-and-reassembly buffer handle: what op_sar_buf_create returns, held by value in
  * state variables (79 occurrences, e.g. ethernet/ethernet_mac_v2.pr.c:231). */
@@ -228,11 +246,8 @@ typedef int             OpT_Sim_Selfdesc_Characteristic_Type;
  * incompatible pointer type. */
 typedef void            (*SimT_Intrpt_Callback) (void* state_ptr, int code);
 
-/* Opaque kernel objects the model code only holds by pointer. `Topology` is the routing-topology
- * map pnni/pnni_rte_support.ex.c:39 keeps a `static Topology*` of; VosT_Ll_Desc is the virtual
- * OS's linked-list descriptor. */
+/* The routing-topology map pnni/pnni_rte_support.ex.c:39 keeps a `static Topology*` of. */
 typedef struct Topology         Topology;
-typedef struct VosT_Ll_Desc     VosT_Ll_Desc;
 
 /* The queue-wait estimator's state, taken from the reference's own sys/include/p_dist_type.h:31-71
  * in place of the nine-member reconstruction that stood here: three DISTINCT callback signatures
@@ -639,12 +654,16 @@ extern OpT_Sim_Context* op_sim_context_ptr (void);
  * Tracing is off unless NETLAB_OPNET_FIN_TRACE is defined. With it on, FIN pushes the
  * stringified signature and FOUT/FRET pop it; the push is the only place the argument is used.
  * ---------------------------------------------------------------------------------------- */
+/* In C, vos.h supplies FIN_PREAMBLE_DEC, FIN_PREAMBLE_CODE, FIN_TRACING, FOUTRET_TRACING,
+ * FIN_LOCAL_FIELD, FIN, FIN_MT, FOUT, FRET, BIN and BOUT. It does not supply BINIT, FOUT_MT,
+ * FRET_MT, VOSD_NO_FIN_UNUSED or VosT_Fun, so those stay here in both modes. */
+#define VOSD_NO_FIN_UNUSED
+#if defined(__cplusplus)
 #define FIN_PREAMBLE_DEC
 #define FIN_PREAMBLE_CODE
 #define FIN_TRACING
 #define FOUTRET_TRACING
 #define FIN_LOCAL_FIELD(_name)      _name
-#define VOSD_NO_FIN_UNUSED
 
 #if defined(NETLAB_OPNET_FIN_TRACE)
 extern void op_prg_fin_enter (const char* signature, const char* file, int line);
@@ -660,11 +679,13 @@ extern void op_prg_fin_leave (void);
 #endif
 
 #define FIN_MT(_sig)        FIN(_sig)
-#define FOUT_MT             FOUT
-#define FRET_MT(_v)         FRET(_v)
 /* Block-entry markers a .pr.c defines over these; empty by default. */
 #define BIN
 #define BOUT
+#endif /* __cplusplus */
+
+#define FOUT_MT             FOUT
+#define FRET_MT(_v)         FRET(_v)
 #define BINIT
 
 /* ------------------------------------------------------------------------------------------
@@ -1118,9 +1139,9 @@ extern void         op_sar_buf_print (Sbhandle buf);
 /* The virtual OS's object allocator. Every one of the 61 reference sources that calls it is a
  * .pr.c -- it is how a generated process model allocates its state block -- so this declaration
  * is here for the .pr.c form's sake and the shim aborts on all three. */
-extern VosT_Obtype  Vos_Define_Object_Prstate (const char* name, unsigned size);
+extern VosT_Obtype  Vos_Define_Object_Prstate (const char* name, size_t size);
 extern void*        Vos_Alloc_Object (VosT_Obtype obtype);
-extern void         Vos_Poolmem_Dealloc (void* ptr);
+extern void         Vos_Poolmem_Dealloc (VosT_Address ptr);
 extern void*        op_tbl_modulation_get (const char* name);
 extern double       op_tbl_pat_gain (void* pattern, double phi, double theta);
 extern double       op_td_get_dbl (const Packet* pkptr, int index);

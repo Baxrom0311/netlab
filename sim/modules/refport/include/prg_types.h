@@ -119,7 +119,7 @@ typedef int             PrgT_Mt_Spinlock;
 #define PRGC_MT_SPINLOCK_INIT   0
 
 typedef struct PrgT_Mutex       PrgT_Mutex;
-typedef struct PrgT_Random_Gen  PrgT_Random_Gen;
+/* PrgT_Random_Gen is typedef'd by the reference's own osys_random.h, under ref/include/. */
 
 #if defined(__cplusplus)
 }
