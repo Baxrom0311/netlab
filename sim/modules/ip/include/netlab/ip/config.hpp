@@ -56,12 +56,17 @@ struct StaticRouteConfig {
 
 struct PingDemandConfig {
     std::string pattern = "Default";
-    double start_time = 1.0;
+    // `Start Time` and `Inter-repetition Time` are DISTRIBUTION SPECIFICATIONS, not constants:
+    // the reference reads each as a string and hands it to `oms_dist_load_from_string`
+    // (`ip/ip_icmp.pr.c:432-434` and `:585-587`). Finding I18. A fixed value is written as
+    // `constant (v)`, which draws nothing from the stream, so the defaults below are exactly
+    // the doubles these two fields held until 2026-12-20.
+    std::string start_time = "constant (1.0)";
     std::uint32_t tos = 0;
     std::string destination;  // dotted
     std::string source;       // dotted, empty = let IP choose
     std::int32_t max_repetitions = 1;
-    double inter_repetition_time = 0;
+    std::string inter_repetition_time = "constant (0.0)";
     std::string destination_node;
 };
 

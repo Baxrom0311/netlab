@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 39
+    open findings: 36
 
 ## Settled by a reading, and NOT a finding
 
@@ -119,14 +119,36 @@ should not spend it again.
 ### V2 — the built-in ToS profile classifies on 32*i where the reference uses the raw index
 
 - **Module:** cross-module
-- **Status:** open, VERIFIED
-- **Reference:** `ip_qos_attr_def_support.ex.c:131`, `oms_qm.h:153-161`
-- **Ours:** `sim/modules/ip/src/qos.cpp:52`
+- **Status:** closed 2026-12-20, VERIFIED on both sides -- both citations re-read by hand and
+  both correct, plus the comparison site that makes the value load-bearing
+- **Reference:** `ip/ip_qos_attr_def_support.ex.c:131` (`(OmsT_Qm_Tos) queue` inside
+  `for (queue = 0; queue < 8; queue++)`, the generated "ToS Based" profile);
+  `include/oms_qm.h:151-162` (`OmsT_Qm_Tos`: `Best_Effort` 0 through `Tos_Reserved` 224 -- the
+  entry cited `:153-161`, which is one line short at each end; 151 is the `typedef enum` and 162
+  the closing brace, and the eight precedence constants are `:154-161`);
+  `ip/ip_qos_support.ex.c:6699-6700` (`pkt_info_ptr->tos != class_def.tos`, the only test the
+  value is used in) and `:7084` (`pkt_info_ptr->tos = (OmsT_Qm_Tos) pk_fd_ptr->tos`, the WHOLE
+  ToS byte off the datagram, not a precedence)
+- **Ours:** `sim/modules/ip/src/qos.cpp`, `default_profile_tos_based`
 - **What differs:** The reference's generated default profile passes `(OmsT_Qm_Tos)queue`, the raw
-  index 0..7. Ours builds `MatchRule{MatchKind::Tos, 32 * i, {}}`.
+  index 0..7. Ours built `MatchRule{MatchKind::Tos, 32 * i, {}}`.
 - **Observable:** The real ToS constants are 0/32/64/96/128/160/192/224, so the reference's own
-  default profile does not use them -- it matches on 0..7. Every datagram marked with a real ToS
-  value lands in a different queue here than there.
+  default profile does not use them -- it matches on 0..7, and every datagram carrying a real ToS
+  value falls through all eight rules to the default queue. Measured on the Debug ASan+UBSan build
+  of 2026-12-20 by reverting only the `32 * i` -> `i` change: `classify(tos = k)` returned 0 for
+  every k in 1..7 instead of k (7 assertions), `classify(tos = 32 * k)` returned k instead of the
+  default queue 0 (7 assertions), and in a live priority-queuing network the urgent datagram
+  marked ToS byte 7 was served LAST instead of second while one marked 192 was served second
+  instead of last -- 3 test cases, 18 assertions.
+- **Two existing tests asserted the defect and were rewritten.**
+  `sim/modules/ip/tests/test_qos.cpp` "the ToS Based default profile puts each precedence in its
+  own queue" asserted `classify(32 * k) == k` outright, and
+  `sim/modules/ip/tests/test_acceptance.cpp` "a priority-queuing interface serves the
+  high-priority datagram first" marked its urgent datagram `7 * 32` to reach queue 7. Both now
+  drive the raw index, and a new acceptance test "the shipped ToS Based profile does not
+  prioritise a real ToS constant" pins the observable the other way round. Deviation 20.10 in
+  `sim/docs/spec-ip-icmp.md` is unaffected: it is about *our* classification reading precedence
+  for the `Precedence` match kind, which this does not touch.
 
 ### V3 — atm.md fact F12 states a fatal error that is dead code
 
@@ -760,11 +782,52 @@ should not spend it again.
 ### I18 — Inter-repetition Time and Start Time are constants where the reference redraws distributions
 
 - **Module:** ip
-- **Status:** open, unverified -- possibly in scope of deviation 20.32
-- **Reference:** `ip_icmp.pr.c:433`, `:580`, `:732`
-- **Ours:** `sim/modules/ip/src/config.cpp:456`, `src/icmp.cpp:221`
-- **What differs:** The reference draws from a distribution at run time.
-- **Observable:** Session instants differ, and so does the RNG stream after them.
+- **Status:** closed 2026-12-20, VERIFIED on both sides -- the reference side was read by hand and
+  **two of the three citations were wrong**; corrected below. NOT in scope of deviation 20.32,
+  which covers only where the demands live (rows of a module attribute against demand-flow
+  objects) and says nothing about the type of these two attributes.
+- **Reference:** `ip/ip_icmp.pr.c:432-434` (`op_ima_obj_attr_get (..., "Start Time", start_time)`
+  into a `char[]`, then `oms_dist_load_from_string`, then one `oms_dist_outcome` into
+  `ping_specs_ptr [i_th_spec].start_time` -- the entry cited `:433` alone, which is the load and
+  not the draw); `:585-587` (`"Inter-repetition Time"` read off the `Repetition Configuration`
+  child and loaded into `ping_specs_ptr [i_th_spec].repeat_dsptr`, a handle that is KEPT -- the
+  entry cited `:580`, which is 5 lines before the attribute read and 7 before the load);
+  `:733` (`next_ping_session_time = op_sim_time () + oms_dist_outcome (... repeat_dsptr)`, a fresh
+  outcome per session -- the entry cited `:732`, one line short); and for the draw order,
+  `:363-386` (the demands are inserted at `OPC_LISTPOS_TAIL` in discovery order) against `:423-426`
+  (`for (i_th_spec = num_ping_specs - 1; i_th_spec >= 0; i_th_spec--)` removing from
+  `OPC_LISTPOS_TAIL`) and `:655-670` (`ip_icmp_initial_ping_requests_schedule`, a SECOND loop that
+  counts up)
+- **Ours:** `sim/modules/ip/src/config.cpp` (the two attribute reads), `src/icmp.cpp`
+  (`IpIcmp::init_exit` and the session-repeat branch of `request_gen_enter`)
+- **What differs:** The reference reads both attributes as STRINGS and hands each to
+  `oms_dist_load_from_string`. `Start Time` is drawn once, during the parse, and its handle thrown
+  away; `Inter-repetition Time`'s handle is kept and a fresh outcome drawn for every repetition.
+  Ours read both with `get_dbl` and used the number as a constant, so a demand configured
+  `uniform (3.0, 4.0)` started at the 1.0 fallback and every repetition gap was identical. The
+  parse order is part of it: the reference parses the demands DESCENDING and schedules them
+  ASCENDING, so with several demands the last row takes the stream's first `Start Time` draw.
+- **Observable:** Session instants differ, and so does the RNG stream after them. Measured on the
+  Debug ASan+UBSan build of 2026-12-20 by three separate per-aspect reverts of the production
+  change: (a) not drawing `Start Time` -- a demand configured `uniform (3.0, 4.0)` starts at
+  `1.0` instead of `3.17260161991199974`, and the two-demand order test loses one assertion;
+  (b) parsing ascending instead of descending -- with two demands both configured
+  `exponential (5.0)`, row 0 takes `8.78384557512799979` and row 1 `7.65463975122700013`, where
+  the reference's order gives row 1 the `8.78...` that a one-demand control also draws (2
+  assertions); (c) adding a constant gap instead of redrawing -- the two inter-session gaps of an
+  `exponential (10.0)` demand are both exactly `10.0` where redrawing gives
+  `17.56769115025599959` and a different second value. Three new tests in
+  `sim/modules/ip/tests/test_icmp.cpp`.
+- **No existing test asserted the defect**, because every test configured a constant. Five test
+  sites had to be respelled (`1.0` -> `"constant (1.0)"`), which draws nothing from the stream, so
+  the whole pre-existing suite is byte-identical. `constant` is `Kind::Constant: return p[0]` in
+  `sim/modules/rng/src/pdf_spec.cpp` and never touches the generator -- which is why making these
+  fields distributions did not move any other test's RNG stream.
+- **Determinism:** unaffected. `op_dist_outcome` draws from the calling process's own stream
+  (`sim/modules/process/src/kp.cpp`, `current_process(m)->rng()`), and there is exactly one
+  `ip_icmp` process per node, so the draw sequence is a property of the node and not of the
+  partitioning. `netlab_ip_tests`' determinism case, which pings across a partition boundary,
+  passes unchanged.
 
 ### I19 — load_bps is read and never assigned
 
@@ -3182,26 +3245,60 @@ should not spend it again.
 ### G3 — our log handles are per node; the reference's are image-wide, so the 25-entry cap is network-wide
 
 - **Module:** multicast
-- **Status:** open, VERIFIED on the reference side 2026-12-20; not reached. Nothing shipped.
-- **Reference:** `ip/ip_notif_log_support.ex.c:5932-5968` (`ip_pim_sm_sim_log_handles_init`);
-  `ip/ip_igmp_rte_intf.pr.c:36-38`, `:822-841` (`ip_igmp_rte_log_handles_init`). Both read by
-  hand: each body is wrapped in a test of a file-static Boolean that it then sets, so the six
-  PIM-SM handles and IGMP's two are created once per simulation image, each with the literal 25 as
-  the handle-creation call's last argument.
-- **Ours:** `sim/modules/multicast/include/netlab/multicast/node.hpp:274-292`, `:310`
-- **What differs:** `ip_pim_sm_sim_log_handles_init` is guarded by a file-static boolean, so the
-  six PIM-SM handles are created once per simulation image, each with a 25-entry limit; the same
-  shape for IGMP's two. Our `McastLog` is a member of `McastNode`.
+- **Status:** closed 2026-12-20, VERIFIED on both sides. The reference side was re-read
+  independently of the reading that opened this entry; one of its two IGMP citations was off and
+  is corrected below, and the reading turned out to be INCOMPLETE -- the accumulators are
+  file-static too, which is the larger half of the difference and the entry did not mention it.
+- **Reference:** `ip/ip_notif_log_support.ex.c:5933-5968` (`ip_pim_sm_sim_log_handles_init`: the
+  body is wrapped in `if (ip_pim_sm_loghndls_init == OPC_FALSE)`, which it then sets, and creates
+  the six PIM-SM handles with the literal `25` as `op_prg_log_handle_create`'s last argument --
+  the entry cited `:5932-5968`, one line early); `:82-88` (**the accumulators are file-static as
+  well**: `ip_pim_invalid_addr_lptr`, `ip_pim_invalid_acl_lptr`, `no_rp_hash_table_ptr`,
+  `no_ucast_route_hash_table_ptr`, `spt_table_hash_table_ptr`, none of them reachable from a
+  module's own data -- this is NOT in the entry as it was written and it is what makes a warning
+  twenty routers raise come out as ONE entry with twenty rows); `:91-99`
+  (`ip_notif_log_handles_init`, the same file-static-Boolean shape with its own four `= 25`
+  limits); `ip/ip_igmp_rte_intf.pr.c:36-38` (the two IGMP handles and the
+  `ip_igmp_rte_loghndls_init` Boolean, exactly as cited), `:818-840`
+  (`ip_igmp_rte_log_handles_init` -- the entry cited `:822-841`, which starts inside the function
+  and runs one line past it)
+- **Ours:** `sim/modules/multicast/include/netlab/multicast/node.hpp` (`McastLog`, `McastLogRef`,
+  `mcast_log()`), `sim/modules/multicast/src/node.cpp`
+- **What differs:** every log handle, every entry budget and every accumulator is created once per
+  simulation image in the reference, behind a file-static Boolean. Our `McastLog` was a member of
+  `McastNode`, so each router had its own 25-entry budget per handle, its own no-RP and
+  no-unicast-route tables and its own two invalid-RP lists, and end of simulation wrote one
+  consolidated entry PER NODE where the reference writes one for the network.
 - **Observable:** In a twenty-router topology where every router logs the same warning the
-  reference's log holds twenty entries of that kind and then stops; ours holds up to 500. Any test
-  that counts log entries across more than one router diverges.
-- **Scope, for whoever takes it.** `node.cpp` already has the pattern this wants -- a file-static
-  singleton behind the registry mutex, reset by `clear_mcast_setups`, exactly as `shared_rp()` is.
-  The cost is that `McastNode::log` has 46 call sites of the form `node_->log.write(...)` and
-  several tests read one node's entries, so making the log image-wide changes what those tests
-  count; some will be asserting the per-node cap and will have to be rewritten. `LogEntry` carries
-  no node id, so an image-wide log cannot be partitioned back per node without adding one.
-- **Not reached 2026-12-20**, by the agent that verified the reference side.
+  reference's log holds twenty entries of that kind and then stops; ours held up to 500. An
+  accumulated warning that eight routers raise is one entry of 17 lines there and eight entries of
+  3 lines here. Measured on the Debug ASan+UBSan build of 2026-12-20 by three separate reverts:
+  (a) giving `entries()` a budget per (kind, node) -- 30 entries survive of 30 offered by three
+  nodes, where one image-wide budget keeps 25; (b) keying the accumulators per node -- 2
+  configuration-error entries and 3 entries in all, against 1 and 2; (c) restoring a per-node
+  `McastLog` object behind `McastLogRef` -- the eight-router acceptance case logs 0 lines
+  image-wide instead of 26, failing 15 assertions. Five new tests: four on `McastLog` in
+  `sim/modules/multicast/tests/test_pim_state.cpp` and acceptance 51b in `tests/test_acceptance.cpp`.
+- **How the determinism contract is kept, and the residual.** One store written by modules in
+  different partitions on different threads has no thread-independent arrival order, and both the
+  reference's 25-entry cap and its list order are defined in terms of one, so a literal port would
+  have made the output depend on thread count. Two mechanisms do two jobs instead. A mutex guards
+  every operation and buys memory integrity ONLY -- it was added after an ASan double-free in
+  `flush` proved the first draft, which had no lock, was unsound. Determinism comes from the read
+  side: every record carries an `Origin` of (time, writing node's object id, that node's own
+  running sequence), `entries()` stable-sorts on it, and the caps are spent on that order. Each
+  node's sequence is its own, so no shared counter is raced for. That key is the one
+  `Network::global_stat` uses. `accumulate_row`'s "the first row for a key wins" is resolved by
+  the same key rather than by arrival, and `accumulate_list_row`'s newest-first order likewise.
+  **Residual:** where two nodes write in the same simulated instant our order is by object id and
+  the reference's is by write order -- the same residual U6 records, and the one deviation 26.4p
+  already declares for the table rows. It changes which rows survive a cap only in a tie.
+  The image-wide log is now part of the module's determinism digest
+  (`tests/test_acceptance.cpp`, `digest`) and of a new partition/thread sweep, acceptance 51b,
+  which was added because the existing sweep's topology logs nothing at all.
+- **This unblocked G7's residual**, which is closed in its own commit: `shared_rp_config()`
+  already makes the per-node pass G7 was waiting for, and with the log image-wide its errors have
+  somewhere to go that does not duplicate them once per node.
 
 ### G4 — the no-RP-for-this-group warning goes to the wrong handle and has the wrong shape
 
@@ -3322,29 +3419,118 @@ should not spend it again.
   G4's, and the fix is a third `McastLog` shape, `accumulate_list_row`, rather than a reuse of
   G4's. Its printed order is the reference's exactly -- newest row first, the 250 newest kept --
   because a list has no hash order to be defeated by, so 26.4p does not extend to it.
-- **Still open, carried by this entry:** `shared_rp_config`
-  (`sim/modules/multicast/src/node.cpp:169-172`) discards the errors `read_candidate_rp` returns,
-  so a refused auto-RP or bootstrap candidate row -- reference codes 3 to 6 and ACL codes 2 and 3,
-  logged at `ip_pim_sm.pr.c:5176`, `:5248`, `:5252` -- is logged by nothing here. The rows now
-  carry the right code and value for those cases, so what is missing is only the per-node pass
-  that **G3** would bring; until then the two entries hold the static rows only.
+- **The part left open on 2026-12-20 is now closed, same day, in its own commit.**
+  `shared_rp_config` (`sim/modules/multicast/src/node.cpp`) discarded the errors
+  `read_candidate_rp` returns, so a refused auto-RP or bootstrap candidate row -- reference codes
+  3 to 6 and ACL codes 2 and 3, logged at `ip_pim_sm.pr.c:5176`, `:5248`, `:5252` -- was logged by
+  nothing here, and the two entries held the static rows only. What this entry recorded as the
+  blocker -- "the per-node pass that G3 would bring" -- turned out to be the wrong description of
+  it. That pass already exists: `shared_rp_config` walks every configured node's setup in (module
+  objid, row index) order. What was missing was somewhere to put the rows. The pass runs ONCE for
+  the whole network and caches its result, so a per-node log would either have duplicated the rows
+  on every node that read the cache or attributed them all to whichever node read it first. The
+  image-wide log G3 brought is what made them placeable, keyed on the module whose configuration
+  they came from. Their `Origin` time is left at zero rather than `op_sim_time()`, because the
+  rows are a property of the configuration and the pass can run at any node's start time.
+  The row layout is now one shared function, `invalid_rp_log_row` in
+  `sim/modules/multicast/src/rp.cpp`, called by both writers: two spellings of
+  `%-35s  %-9d<tab>%s` would have split one entry's table down the middle. Measured by reverting
+  only the two loops that log them: `count(PimConfigError)` 0 against 2 and `entries().size()` 0
+  against 2 for a router with one unresolvable auto-RP interface name and one bootstrap candidate
+  naming a group-filter ACL. Test "a refused auto-RP or bootstrap candidate row reaches the
+  invalid-RP entries" in `sim/modules/multicast/tests/test_pim_state.cpp`.
 
 ### G5 — static Membership Groups when no Interface Information row matches the IGMP interface name
 
 - **Module:** multicast
-- **Status:** open, PLAUSIBLE
-- **Reference:** `ip/ip_igmp_support.ex.c:287`
-- **Ours:** `sim/modules/multicast/src/igmp_attrs.cpp:63-67`
+- **Status:** closed 2026-12-20 by refutation, VERIFIED -- the reading of the loop is right and
+  the leak it describes is **unreachable**, so there is no observable. Nothing shipped.
+- **Reference:** `ip/ip_igmp_support.ex.c:287` (`op_ima_obj_attr_get (iface_objid, "Membership
+  Groups", &mem_groups_comp_objid)`, the cited line, exact), against the loop that leaves
+  `iface_objid` at `:82-116` -- `:84` reassigns it every outer iteration, `:112` sets it to a
+  matching subinterface and `:113` breaks only the INNER loop, and `:33` declares it
+  uninitialised. **And the caller chain, which is what refutes it:**
+  `ip_igmp_read_attributes` has exactly ONE caller, `ip/ip_igmp_rte_intf.pr.c:367`, which is
+  reached only from `ip_rte_igmp_rte_intf_create_init` (`ip/ip_dispatch.pr.c:6869-6910`); that
+  loop creates the process only for a physical interface with `ip_rte_intf_igmp_enabled` set
+  (`:6893`) and passes that interface's own `full_name` as `intf_name` (`:6905`); the flag comes
+  from `ip_igmp_iface_enabled` (`:1917`, defined `:10990-11023`), which on a multicast router
+  looks the name up in the very same `Interface Information` table and **returns FALSE when no row
+  matches** (`:11014-11017`); and the whole branch runs only for a multicast router
+  (`:4175-4219`) -- a host creates `ip_igmp_host` and never this process, which is the only case
+  where `ip_igmp_iface_enabled` can answer yes without a matching row.
+- **Ours:** `sim/modules/multicast/src/igmp_attrs.cpp`, `resolve_igmp_timers`
 - **What differs:** The reference reads `Membership Groups` from an Objid that, after the name-
   matching loop, holds the LAST row visited when nothing matched -- and is uninitialised when
   there are no rows; a subinterface match breaks only the inner loop, so later outer iterations
   overwrite it again. Ours takes the groups from the matching subinterface, else the matching row,
   else leaves them empty.
-- **Observable:** Per leaked group the reference sends one notify to PIM-SM with `intf_num = -5`,
-  creating a (*,G) entry with a local oif and infinite holdtime plus a Join towards the RP. We
-  create none -- a (*,G) row and one Join per leaked group. The reference side is read; what the
-  attribute machinery yields for a stale Objid is an inference, and open item 5 in `multicast.md`
-  covers subinterfaces generally.
+- **Observable:** none, and that is the result. The entry's claim was that a leaked group produces
+  one notify to PIM-SM with `intf_num = -5`, a (*,G) entry with a local oif and infinite holdtime
+  and a Join towards the RP. For the leak to happen the loop must run to completion without a
+  `Name` match. It cannot: the only interface name ever passed in is one for which a row of that
+  table was already found and read, by the gate that decided to create the process at all. So the
+  loop always breaks on `:88` and `iface_objid` is always the matching row -- which is what ours
+  reads. The uninitialised-Objid case needs zero rows, which needs the same unreachable gate, and
+  would be undefined behaviour that deviation 26.4's own policy forbids reproducing anyway.
+  Measured by reading, not by running: there is no configuration that reaches it, so there is
+  nothing to measure and no test was written. Verified-not-shipped.
+- **One real difference stays, and it is not this one.** Our `igmp_iface_enabled` answers from a
+  matching SUBINTERFACE's `Status` as well as from a row's, where the reference's gate matches a
+  physical interface's name only; a subinterface gets the IGMP flag on its own
+  `IpT_Subintf_Info` (`ip/ip_dispatch.pr.c:3038-3039`) and never causes an
+  `ip_igmp_rte_intf` for the parent. That is open item 5 of `sim/docs/multicast.md`
+  (subinterfaces generally), which this entry already pointed at, and it is where the remaining
+  subinterface work belongs.
+### G8 — an unroutable multicast datagram gets one drop reason where the reference has two
+
+- **Module:** ip (multicast forwarding)
+- **Status:** open, VERIFIED on the reference side -- the citation below was read on 2026-12-20
+- **Reference:** `ip/ip_rte_support.ex.c:1903-1922`
+  The discard reason of an unroutable datagram is chosen on two tests, not one. Multicast first,
+  then where the datagram came from:
+
+      /* The discard reason depends on whether the destination address is a multicast packet. */
+      if (inet_address_is_multicast (dest_addr))
+          {
+          if (packet_from_lower_layer == OPC_TRUE)
+              {
+              ip_rte_dgram_discard (..., "Multicast Packet on Broadcast Media");      /* :1911 */
+              }
+          else
+              {
+              /* Packet was received from the application. */
+              ip_rte_dgram_discard (..., "Outgoing Interface Does Not Support Multicast");  /* :1916 */
+              }
+          }
+      else
+          {
+          ip_rte_dgram_discard (..., "Routing Blackhole");                            /* :1921 */
+          }
+
+  So `"Routing Blackhole"` is reserved for UNICAST there, and neither multicast string is ever
+  used for a unicast datagram.
+- **Ours:** `sim/modules/ip/src/forwarding.cpp:293` -- `datagram_dest_get` sets
+  `rec.drop = DropReason::RoutingBlackhole;` for every unroutable multicast datagram, from below
+  or from above alike, and `sim/modules/ip/src/types.cpp:16` prints it as `"Routing Blackhole"`.
+  `DropReason` (`sim/modules/ip/include/netlab/ip/types.hpp:164-188`) has no equivalent of either
+  multicast string.
+- **What differs:** One reason where the reference has two, and the one we use is the reference's
+  unicast reason. The two tests the reference makes we already have in hand at that line:
+  `rec.from_higher_layer` is the exact complement of `packet_from_lower_layer`.
+- **Observable:** The `IP.Traffic Dropped` breakdown and the IP notification log of a run with an
+  unroutable group name the wrong cause, and a run whose multicast drops are all from the
+  application is indistinguishable from one whose drops are all from the wire. No count changes;
+  the reason string does.
+- **Found 2026-12-20** while verifying G3 and G5, and filed rather than fixed because it is in
+  neither of their scopes -- it is unicast-path code in the ip module, not multicast-module code.
+  The two strings already exist in this tree, unused, as
+  `DiscardReason::MulticastOnBroadcastMedia` and `DiscardReason::OutgoingInterfaceNoMulticast`
+  (`sim/modules/multicast/include/netlab/multicast/types.hpp:139-140`, printed at
+  `sim/modules/multicast/src/formats.cpp:98-99`), so the shape of the fix is settled: two
+  `DropReason` values, two `to_string` arms and one `if` at `forwarding.cpp:293`. It is left open
+  only because it was not in the wave's scope, not because anything about it is unresolved.
+
 ### N1 — the lognormal conversion is the wrong transform entirely
 
 - **Module:** rng
@@ -3803,8 +3989,9 @@ should not spend it again.
 ### U5 — the dimension ceiling is not enforced, and an unprobed registration still burns a slot there
 
 - **Module:** results
-- **Status:** open, VERIFIED on the reference side 2026-12-20; **the second half is blocked on
-  K5/U1, which are NOT yet implemented on `main`** -- see below. Nothing shipped.
+- **Status:** open, VERIFIED on the reference side 2026-12-20, all six citations re-checked and
+  exact; the blocker is a missing dimensioned-statistic layer, NOT K5/U1 -- see the corrected note
+  below. Nothing shipped.
 - **Reference:** `utilities/oms/oms_dim_stat_support.ex.c:350`, `:377`, `:381`, `:414`, `:196-200`,
   `:213-217`. All six re-read in `oms_dim_stat_register` and `Oms_Dim_Stat_Write`, all six
   correct: the gate is `next_dim_index < max_dim_size` (`:350`); the increment at `:377` stands
@@ -3812,7 +3999,10 @@ should not spend it again.
   and its handle is then freed and nulled; past the ceiling the `else` arm returns nil (`:414`);
   and both writers test the handle against nil and otherwise, in their own comments, do nothing
   (`:196-200`, `:213-217`).
-- **Ours:** `sim/modules/process/src/kp.cpp:970-971`; `sim/modules/process/src/module.cpp:728-744`
+- **Ours:** `sim/modules/process/src/kp.cpp:1011` (`op_stat_dim_size_get`), `:1012`
+  (`op_stat_obj_dim_size_get`); `sim/modules/process/src/module.cpp:745-770` (`stat_reg`);
+  `sim/modules/apps/src/clsvr.cpp:774`; `sim/modules/apps/src/common.cpp:127`
+  (the kp.cpp:970-971 citation this entry carried was stale as of c8e67d0a; corrected 2026-12-20)
 - **What differs:** The reference gates registration on `next_dim_index < max_dim_size`,
   increments the index BEFORE the probe check so an unprobed registration consumes a slot, and
   past the ceiling returns nil and silently discards every write. Our `op_stat_dim_size_get` fails
@@ -3823,16 +4013,40 @@ should not spend it again.
   so here at all.
 - **The two halves are not equally reachable (2026-12-20).** The ceiling half needs a declared
   `max_dim_size` per (group, name), which nothing in this tree declares -- our only ceiling is
-  open-coded in the apps module, `stat_dim_limit` with `kStatDimFtp` 100 / `kStatDimOther` 32,
-  applied at `apps/src/clsvr.cpp:766`. **That site also carries an exception worth its own look:**
-  `&& app->kind != AppKind::Http` means HTTP is never capped, which the reference's unconditional
-  gate does not do. The "unprobed registration still burns a slot" half cannot be built at all
-  yet: it needs the probe concept, and **no `StatMode::NotCollected` exists in
-  `sim/modules/process` as of f83d38f6** -- a grep for it over `sim/modules` returns nothing, and
-  K5 and U1 are both still `open`, with the design decision taken and the implementation
-  outstanding. Anyone briefed that K5 has closed and given `op_stat_valid` a third state should
-  check that before planning on it.
-- **Not reached 2026-12-20**, by the agent that verified the reference side. Nothing shipped.
+  open-coded in the apps module, `stat_dim_limit` with `kStatDimFtp` 100 / `kStatDimOther` 32
+  (`sim/modules/apps/include/netlab/apps/common.hpp:130-131`, defined
+  `sim/modules/apps/src/common.cpp:127`), applied at `sim/modules/apps/src/clsvr.cpp:774`.
+  **That site also carries an exception worth its own look:** `&& app->kind != AppKind::Http`
+  means HTTP is never capped, which the reference's unconditional gate does not do.
+- **The blocker this entry recorded for the second half is WRONG, corrected 2026-12-20 by
+  re-reading the tree at c8e67d0a.** It said "no `StatMode::NotCollected` exists in
+  `sim/modules/process`", that a grep over `sim/modules` returns nothing, and that "K5 and U1 are
+  both still `open`". All three are false now and two of them were already false when the note was
+  written against f83d38f6, which is not this trunk: **K5 and U1 are both `closed 2026-12-19`** in
+  this same register, `StatMode::NotCollected` is declared at
+  `sim/modules/model/include/netlab/model/model.hpp:42` and in `sim/modules/model/schema/nlm.fbs`
+  and is read at `sim/modules/netmodel/src/instantiate.cpp:555` and
+  `sim/modules/model/src/validate.cpp:670`, and `ProcessorModule::stat_reg`
+  (`sim/modules/process/src/module.cpp:745-770`) **already returns the nil handle** for an
+  uncollected statistic, via `Network::statistic_collected`, with findings U1 and K5 cited in its
+  own comment. The probe concept this entry says cannot be built is built. The note's own closing
+  advice -- "anyone briefed that K5 has closed should check that before planning on it" -- had it
+  exactly backwards.
+- **What actually blocks U5, both halves: there is no `Oms_Dim_Stat_*` layer in this tree at all.**
+  The reference's ceiling and its slot accounting are both properties of one descriptor --
+  `next_dim_index` beside `max_dim_size` in the structure `oms_dim_stat_register` walks -- and we
+  have no such descriptor and no `max_dim_size` anywhere to walk. `op_stat_dim_size_get` and
+  `op_stat_obj_dim_size_get` are both `kp_fail(KpError::Unimplemented)`
+  (`sim/modules/process/src/kp.cpp:1011-1012`), so a model cannot even read the dimension, which is
+  the second half of this entry's own Observable. That is a new support layer plus a declared
+  dimension on every statistic in `nlm.fbs`, not a change to `stat_reg`.
+- **U5 does NOT need U6's network-wide write counter, checked 2026-12-20.** Both the gate and the
+  increment are per (group, name, module) inside one `oms_dim_stat_register` call -- `:350` reads
+  one descriptor's `next_dim_index` and `:377` increments that same one. Nothing crosses modules,
+  so nothing crosses partition threads, and the determinism objection that keeps U6 deliberately
+  open does not apply here. U5 is open for want of a layer, not for want of a safe design.
+- **Not reached 2026-12-20**, by two agents now: the one that verified the reference side, and
+  the one that corrected the blocker. Nothing shipped.
 
 ### U6 — the merge order of a global series within one instant is by object id, not write order
 
@@ -5332,8 +5546,12 @@ should not spend it again.
 - **Ours:** `sim/modules/process/src/kp.cpp`, `op_pk_total_size_set`
 - **What differs:** The reference installs a total size by adjusting the unstructured bulk and
   leaving every declared field size alone, so a total smaller than the structure already occupies
-  cannot be expressed and the call FAILS -- which is why two of its call sites test the return
-  value. Ours solves for this layer's structural override and clears the bulk, so it fails only
+  cannot be expressed and the call FAILS -- which is why **five of its six cited call sites test
+  the return value** (`ethernet_mac_v2.pr.c:1391`, `ip_rte_support.ex.c:5077` and `:5139`, both
+  calling `error_proc` with "Unable to set size of fragment.", and
+  `tpal_app_support.ex.c:307` and `:459`); only `rsvp_msg_support.ex.c:332` ignores it. The entry
+  said "two of its call sites", **corrected 2026-12-20** after all six were opened and confirmed
+  exact. Ours solves for this layer's structural override and clears the bulk, so it fails only
   when the requested total is below the encapsulated payload.
 - **Observable:** Two consequences. A model that sets the total and then writes a variable-width
   field sees the total move in the reference and stay put here. And a model that asks for a total
@@ -5344,6 +5562,15 @@ should not spend it again.
   packet's strings. Closing K10 means first making those formats declare pseudo fields the way the
   reference's do, which needs a string field that holds a value and is charged nothing -- a third
   state our `FieldDef` cannot yet express.
+- **Not reached 2026-12-20.** The reference side is now fully verified -- all six citations exact,
+  and the return-value count corrected -- so nothing about the reference remains to establish. The
+  entry's own blocker stands unchanged and is the reason: the charged-nothing field is the same
+  concept **K7** needs for its zero-length numbered pseudo-fields, so the two are one change to
+  `FieldDef` and should be taken in one wave. Taking K10 alone would mean either changing
+  `op_pk_total_size_set` to fail where our own `gna_pk_create` and `apps/src/custom.cpp` currently
+  succeed -- breaking the apps module against a `FieldDef` that cannot yet express what would make
+  them right -- or declaring the fix done while the failure half of it is missing. Neither is
+  shippable, so nothing shipped.
 
 ### K5 — op_stat_valid must be false for a statistic the user is not collecting
 
@@ -5384,8 +5611,18 @@ should not spend it again.
 
 - **Module:** process
 - **Status:** open, VERIFIED for the signature; PLAUSIBLE for the non-op_pk_copy paths
-- **Reference:** `utilities/oms/oms_rr.ex.c:348-349`; `rip/rip_v3.pr.c:1609-1611`; `tcp/tcp_manager_v3.pr.c:714`; `docsis/docsis_msg_support.ex.c:279-282`; `rtp/rtp_session_cli.pr.c:515`; `ethernet/ethernet_mac_v2.pr.c:1292`
-- **Ours:** `sim/modules/process/src/kp.cpp:462-465`, `:627-633`, `:505-510`; `include/netlab/process/kp.hpp:226`, `:260-261`
+- **Reference:** `utilities/oms/oms_rr.ex.c:348-349`; `rip/rip_v3.pr.c:1607-1609`; `tcp/tcp_manager_v3.pr.c:714`; `docsis/docsis_msg_support.ex.c:279-282`; `rtp/rtp_session_cli.pr.c:515`; `ethernet/ethernet_mac_v2.pr.c:1292`
+  Every one of these was read on 2026-12-20 and all but one is exact. **`rip/rip_v3.pr.c` was
+  cited at `:1609-1611` and the call is at `:1607-1609`** -- the cited range starts on the
+  `rip_rte_update_set_copy_create, rip_rte_update_set_destroy` continuation line and runs one line
+  past the statement; corrected above. RIP has that one site only; `op_pk_fd_set_ptr` does not
+  appear in the file at all.
+- **Ours:** `sim/modules/process/src/kp.cpp:465` (`op_pk_nfd_set`), `:489`
+  (`op_pk_nfd_set_ptr`), `:666` (`op_pk_fd_set_ptr`), `:672` (`op_pk_fd_set_info`), `:725`
+  (`op_pk_fd_access_ptr`); `include/netlab/process/kp.hpp:226`, `:260-261`
+  **The three kp.cpp ranges this entry carried (:462-465, :627-633, :505-510) were stale as of
+  c8e67d0a; corrected to the five single lines above on 2026-12-20. The two kp.hpp citations were
+  checked and are right.**
 - **What differs:** The reference's setters take `(ptr, size_bits, copy_proc, free_proc, sizeof)`;
   the kernel calls the copy procedure from `op_pk_copy` and the free procedure from
   `op_pk_destroy`, so a structure field is deep-copied with the packet and freed with it. Ours
@@ -5398,13 +5635,26 @@ should not spend it again.
   and the DOCSIS MAC header that is a double-ownership bug on every copy -- and the fragment and
   multicast replication paths copy. 41 plus 57 sites, plus the structure-valued share of 1535
   `op_pk_nfd_set` sites.
+- **Scoped 2026-12-20 and not shipped.** The reference side is now fully verified; what stops a
+  fix is our side. The procedures cannot hang off the stored value, because `packet::Value` is a
+  `std::variant` over trivially copyable alternatives and a pointer field is one `uint64_t`
+  alternative of it, with no room for two function pointers and a size. Carrying them would mean
+  either a new `Value` alternative holding `{void*, copy_proc, free_proc, std::size_t}` -- a raw
+  owning pointer in the COW body, which the "no raw owning pointers" rule in `CONTRACT.md` refuses
+  -- or a side table on the packet body keyed by field, which then has to be walked eagerly by
+  `op_pk_copy` and by the body's destructor, touching the COW sharing that the whole packet design
+  rests on. Either way it is a `packet` module change before it is a `process` one, and the
+  measurement it needs is the copy-and-destroy behaviour of all 41 plus 57 pointer sites plus the
+  structure-valued share of the 1535 `op_pk_nfd_set` sites, not a KP unit test. Left open with the
+  scope written down rather than part-done: a half-built lifetime contract is worse than a
+  documented missing one, because the aliasing it leaves is silent.
 
 ### K7 — numbered fields outside the format are legal; ours rejects any index past the field count
 
 - **Module:** process
 - **Status:** open, VERIFIED -- reference side re-read 2026-12-20, every citation confirmed; not
   reached, see the scope note below. Nothing shipped.
-- **Reference:** `include/ip_dgram_sup.h:34-37` -- "Numbered fields of zero length used for special purposes" -- `VRF_INDEX 1000`, `ROUTE_RECORD 500`, `6PE 501`; `include/oms_rr.h:51`; users `ip/ip_encap_v4.pr.c:509`, `ip/ip_rte_support.ex.c:1563`, `:12202`, `:12214`, `mpls/mpls_mgr.pr.c:4203-4204`, `utilities/oms/oms_rr.ex.c:348`, `:363`
+- **Reference:** `include/ip_dgram_sup.h:35-38` -- "Numbered fields of zero length used for special purposes" -- `VRF_INDEX 1000`, `ROUTE_RECORD 500`, `6PE 501`; `include/oms_rr.h:51`; users `ip/ip_encap_v4.pr.c:509`, `ip/ip_rte_support.ex.c:1563`, `:12202`, `:12214`, `mpls/mpls_mgr.pr.c:4203-4204`, `utilities/oms/oms_rr.ex.c:348`, `:363`
 - **Ours:** `sim/modules/process/src/kp.cpp:577-588`, `:627-639` and the rest of the `op_pk_fd_*` family
 - **What differs:** The reference's indexed-field API addresses a SPARSE MAP: a setter creates a
   field at any index with an explicit bit size (0 for a pseudo-field), a strip deletes it, and
@@ -5413,12 +5663,22 @@ should not spend it again.
   our three-argument signature has no slot for -- the same missing concept as K4.
 - **Observable:** The MPLS L3VPN VRF hand-off from `ip_encap` and `mpls_mgr` into the route-table
   choice, the route-record option and the 6PE flag are unportable: every call returns `NotFound`.
-- **Confirmed 2026-12-20.** The three indices are declared as the entry states, with
-  `include/oms_rr.h:52` pinning 500 to the same value and warning in its own comment that the
-  field must not be overwritten. All three cited call sites pass a FOURTH argument our
-  three-argument signature has no slot for -- the bit size, written `0` and commented
-  "pseudo-field, no size" at `ip_encap_v4.pr.c:509` and `mpls_mgr.pr.c:4203-4204`. The header
-  citation is `:34-37`, not `:35-38`.
+- **Confirmed 2026-12-20.** The three indices are declared as the entry states, and every one of
+  the cited call sites was opened and matches. All three pass a FOURTH argument our three-argument
+  signature has no slot for -- the bit size, written `0` and commented "pseudo-field, no size" at
+  `ip_encap_v4.pr.c:509` and `mpls_mgr.pr.c:4203-4204`.
+- **That confirmation note was itself wrong twice, corrected 2026-12-20 on re-reading.**
+  (a) It said "the header citation is `:34-37`, not `:35-38`", and moved the `Reference:` line to
+  `:34-37`. The original `:35-38` was RIGHT and is restored above: `:34` is a blank line, `:35` is
+  the comment "Numbered fields of zero length used for special purposes.", and `:36`, `:37`, `:38`
+  are `VRF_INDEX 1000`, `ROUTE_RECORD 500` and `6PE 501`. `:33` is
+  `IPV6C_DGRAM_FRAG_HEADER_LEN_BITS`, which belongs to the block above. So the "correction" dropped
+  the last of the three defines the entry is about and picked up an unrelated one.
+  (b) It said `include/oms_rr.h:52` pins 500 "and warns in its own comment". The define is at
+  `:51` -- which the `Reference:` line had right all along -- and the warning is the comment at
+  `:48-50` ("Care must be taken to ensure that this field is not overwritten with other
+  information."); `:52` is blank. A citation that a later note "corrects" into a wrong one is the
+  failure mode this register's path test cannot catch, since both lines exist.
 - **Scope, for whoever takes it.** This is not a local change: it needs sparse storage beside the
   declared format fields, a bit-size argument added across the whole `op_pk_fd_*` family (20 entry
   points at `kp.hpp:249-271`, each currently gated on `index >= pk.format()->fields().size()`),

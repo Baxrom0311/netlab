@@ -1,5 +1,6 @@
 #include "netlab/multicast/rp.hpp"
 
+#include <string>
 #include <utility>
 
 namespace netlab::multicast {
@@ -14,6 +15,31 @@ std::string_view to_string(RpConfigError e) {
         case RpConfigError::CandidateGroupAclUnsupported: return "candidate RP group filter ACL is not supported";
     }
     return "invalid RP configuration";
+}
+
+namespace {
+
+// `oms_string_shorten`: a name longer than `width` keeps its TAIL behind an ellipsis
+// (`utilities/oms/oms_string_support.ex.c:102`).
+std::string shorten_to(std::string_view text, std::size_t width) {
+    std::string s{text};
+    if (s.size() > width) s = "..." + s.substr(s.size() - (width - 3));
+    return s;
+}
+
+// `%-<width>s`: left aligned, padded, never truncated.
+std::string pad_to(std::string_view text, std::size_t width) {
+    std::string s{text};
+    if (s.size() < width) s.append(width - s.size(), ' ');
+    return s;
+}
+
+}  // namespace
+
+std::string invalid_rp_log_row(std::string_view node_name, const RpConfigErrorRow& e) {
+    const bool acl = is_acl_reason(e.reason);
+    return pad_to(shorten_to(node_name, 35), 35) + "  " + pad_to(std::to_string(e.code), 9) + "\t" +
+           shorten_to(e.value, acl ? 10 : 15);
 }
 
 bool is_acl_reason(RpConfigError e) {

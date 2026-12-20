@@ -102,6 +102,14 @@ struct RpConfigErrorRow {
     std::string value;
 };
 
+// That row as the reference's two log entries print it: `%-35s  %-9d<tab>%s` with the node name
+// shortened to 35 and the refused value to 15 in the address entry, 10 in the ACL one
+// (`ip/ip_notif_log_support.ex.c:5362`, `:5372`). Shared because two sites write these rows --
+// `PimSm::read_rp_attrs` for the static rows and `shared_rp_config` for the auto-RP and bootstrap
+// candidates (finding G7's residual) -- and a row that differs between them would split one log
+// entry's table down the middle.
+std::string invalid_rp_log_row(std::string_view node_name, const RpConfigErrorRow& e);
+
 // `Destination Address/Mask`: `a.b.c.d[/len]` with a missing length meaning /32, or the symbolic
 // `All` meaning 224.0.0.0/4 (spec 22.3).
 std::optional<netaddr::Ipv4Prefix> parse_group_prefix(std::string_view text);

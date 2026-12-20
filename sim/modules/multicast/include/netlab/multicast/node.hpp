@@ -25,6 +25,7 @@
 #include <cstdint>
 #include <deque>
 #include <map>
+#include <mutex>
 #include <memory>
 #include <optional>
 #include <set>
@@ -295,9 +296,34 @@ struct LogEntry {
     std::string text;
 };
 
+// The log is IMAGE-WIDE, not per node. `ip_pim_sm_sim_log_handles_init`
+// (`ip/ip_notif_log_support.ex.c:5933-5968`) wraps its body in a file-static Boolean it then
+// sets, so the six PIM-SM handles are created ONCE per simulation image, each with the literal 25
+// as `op_prg_log_handle_create`'s last argument; `ip_igmp_rte_log_handles_init`
+// (`ip/ip_igmp_rte_intf.pr.c:818-840`) has the same shape for IGMP's two, behind the file-static
+// `ip_igmp_rte_loghndls_init` declared at `:38`. The accumulators are file-static too --
+// `ip_pim_invalid_addr_lptr`, `ip_pim_invalid_acl_lptr`, `no_rp_hash_table_ptr`,
+// `no_ucast_route_hash_table_ptr`, `spt_table_hash_table_ptr` at `:82-88` -- so a warning twenty
+// routers all raise is ONE entry holding twenty rows, and the 25-entry cap is a budget the whole
+// network shares. Ours was a member of `McastNode`, which gave every router its own 25. Finding
+// G3.
+//
+// **Determinism.** One store shared by modules in different partitions on different threads has
+// no thread-independent arrival order, and the reference's 25-entry cap and its list order are
+// both defined in terms of one. Two separate things therefore do two separate jobs here. A mutex
+// guards every operation, and buys memory integrity only -- the physical order of `records_` is
+// whatever the interleaving produced and NOTHING may depend on it. Determinism comes from the
+// read side: every record carries an `Origin` of (time, writing node's object id, that node's own
+// running sequence), and `entries()` stable-sorts on it before spending the cap. That key is the
+// one `Network::global_stat` uses, each node's sequence is its own so no shared counter can be
+// raced for, and the result is bit-identical across thread counts and partitionings. It agrees
+// with the reference's write order except where two nodes write in the same instant, which is the
+// residual finding U6 records and that deviation 26.4p already declares for the table rows.
 class McastLog {
 public:
-    void write(LogKind k, SimTime at, std::string text);
+    // `node` identifies the writer; it is what the merge orders on, and the reference's own
+    // message text carries the node name for the same reason.
+    void write(process::ObjId node, LogKind k, SimTime at, std::string text);
     // Accumulates a warning that is emitted once, consolidated, at end of simulation.
     void accumulate(LogKind k, std::string text);
     // Accumulates one ROW of a table-shaped warning. The reference has two accumulate-then-emit
@@ -312,7 +338,8 @@ public:
     // wherever the row carries something the key does not, such as the timestamp of the first
     // occurrence (finding G6, `:5841`), and keeping them apart is what makes "first write wins"
     // mean the same thing on both sides.
-    void accumulate_row(LogKind k, std::string header, std::string key, std::string row);
+    void accumulate_row(process::ObjId node, LogKind k, SimTime at, std::string header, std::string key,
+                        std::string row);
     // Accumulates one row of the OTHER table-shaped shape: the reference's plain `List`, with no
     // de-duplication at all, so one row is kept per occurrence
     // (`ipnl_protwarn_mcast_pim_invalid_rp_conf_log_add`, `:5330-5383`; finding G7). It inserts
@@ -320,31 +347,107 @@ public:
     // first and the 250 cap keeps the 250 NEWEST rows (`:5403-5415`, `:5473-5485`). Unlike the
     // hash shape this order is the reference's own and is reproduced exactly: a list has no hash
     // to depend on.
-    void accumulate_list_row(LogKind k, std::string header, std::string row);
+    void accumulate_list_row(process::ObjId node, LogKind k, SimTime at, std::string header, std::string row);
     // Emits one entry per accumulated (kind, text) with its occurrence count, then one entry per
-    // accumulated table, then one entry per accumulated list.
+    // accumulated table, then one entry per accumulated list -- ONE set for the whole image, not
+    // one per node. Idempotent: the reference's writers run off a file-static accumulator that
+    // the first end-of-simulation pass empties, and every module's end-of-simulation interrupt
+    // fires at the same simulated time, so which one gets there first cannot change the result.
     void flush(SimTime at);
-    const std::vector<LogEntry>& entries() const { return entries_; }
+    // The image-wide view: every node's entries merged in (time, node objid, sequence) order and
+    // then capped at `kMaxEntriesPerKind` per kind, which is the budget the reference's one
+    // handle has. Returned BY VALUE -- it is assembled, not stored.
+    std::vector<LogEntry> entries() const;
     std::size_t count(LogKind k) const;
     std::size_t count_text(std::string_view needle) const;
+    // Back to empty, for the next run. Takes the place of assigning a fresh object, which the
+    // mutex member rules out.
+    void clear();
     // Entries are capped the way the model's log handles are (`max entries` 25 per handle).
     static constexpr std::size_t kMaxEntriesPerKind = 25;
     // The reference prints at most 250 rows of an accumulated table, whatever the table holds.
     static constexpr std::size_t kMaxRowsPerTable = 250;
 
 private:
-    std::vector<LogEntry> entries_;
-    std::map<LogKind, std::size_t> written_;
+    // The merge key of one write: when, by whom, and the writer's own running count. Ordering on
+    // it is what makes an image-wide log deterministic; see the note on the class.
+    struct Origin {
+        SimTime time{};
+        process::ObjId node = process::kInvalidObjId;
+        std::uint64_t seq = 0;
+        bool operator<(const Origin& o) const {
+            if (time != o.time) return time < o.time;
+            if (node != o.node) return node < o.node;
+            return seq < o.seq;
+        }
+    };
+    struct Record {
+        LogKind kind = LogKind::IpNotification;
+        Origin origin{};
+        std::string text;
+    };
+    // Both assume the lock is already held.
+    void record(process::ObjId node, LogKind k, SimTime at, std::string text);
+    Origin next_origin(process::ObjId node, SimTime at);
+    std::vector<LogEntry> merged() const;
+
+    mutable std::mutex mutex_;
+
+    std::vector<Record> records_;
+    // (kind, node) -> how many that node has written. The reference's budget is one 25 for the
+    // whole image, but only a node's own 25 earliest can ever be among the image's 25 earliest,
+    // so bounding each node at 25 stores strictly less and computes exactly the same answer.
+    std::map<std::pair<int, process::ObjId>, std::size_t> written_;
+    std::map<process::ObjId, std::uint64_t> seq_;
     // (kind, text) -> occurrences, ordered so the consolidated output never depends on hashing.
+    // Shared by every node: one entry reading "(20 occurrences)", not twenty entries.
     std::map<std::pair<int, std::string>, std::size_t> pending_;
-    // (kind, header) -> hash key -> the row printed for it. The reference's rows come out of a
-    // string hash table in its own order; ours are sorted by the printed row, because an output
-    // that depends on a hash order is not allowed here (deviation 26.4p).
-    std::map<std::pair<int, std::string>, std::map<std::string, std::string>> tables_;
-    // (kind, header) -> the rows of one list-shaped warning, in the order they were offered. The
-    // reference's list is built by head insertion and read from the head, so `flush` prints these
-    // reversed; see `accumulate_list_row`.
-    std::map<std::pair<int, std::string>, std::vector<std::string>> lists_;
+    // (kind, header) -> hash key -> the row printed for it and where it came from. The
+    // reference's rows come out of a string hash table in its own order; ours are sorted by the
+    // printed row, because an output that depends on a hash order is not allowed here (deviation
+    // 26.4p). The `Origin` is kept so that "the FIRST row offered for a key wins" means the
+    // earliest by (time, node, sequence) rather than whichever thread got the lock first.
+    struct Row {
+        Origin origin{};
+        std::string text;
+    };
+    std::map<std::pair<int, std::string>, std::map<std::string, Row>> tables_;
+    // (kind, header) -> the rows of one list-shaped warning. The reference's list is built by
+    // head insertion and read from the head, so `flush` prints these newest first, ordered by
+    // `Origin` rather than by arrival.
+    std::map<std::pair<int, std::string>, std::vector<Row>> lists_;
+    bool flushed_ = false;
+};
+
+// The one image-wide log, created once per simulation image and emptied by
+// `clear_mcast_setups`, exactly as `shared_rp()` is. Finding G3.
+McastLog& mcast_log();
+
+// What a node writes through: a handle that carries the node's object id into the image-wide log
+// so the merge has something to order on. Holds no state of its own.
+class McastLogRef {
+public:
+    McastLogRef() = default;
+    explicit McastLogRef(process::ObjId node) : node_(node) {}
+    void bind(process::ObjId node) { node_ = node; }
+
+    void write(LogKind k, SimTime at, std::string text) const { mcast_log().write(node_, k, at, std::move(text)); }
+    void accumulate(LogKind k, std::string text) const { mcast_log().accumulate(k, std::move(text)); }
+    void accumulate_row(LogKind k, SimTime at, std::string header, std::string key, std::string row) const {
+        mcast_log().accumulate_row(node_, k, at, std::move(header), std::move(key), std::move(row));
+    }
+    void accumulate_list_row(LogKind k, SimTime at, std::string header, std::string row) const {
+        mcast_log().accumulate_list_row(node_, k, at, std::move(header), std::move(row));
+    }
+    void flush(SimTime at) const { mcast_log().flush(at); }
+
+    // The read side is the image-wide log's, not this node's: there is only one log.
+    std::vector<LogEntry> entries() const { return mcast_log().entries(); }
+    std::size_t count(LogKind k) const { return mcast_log().count(k); }
+    std::size_t count_text(std::string_view needle) const { return mcast_log().count_text(needle); }
+
+private:
+    process::ObjId node_ = process::kInvalidObjId;
 };
 
 // ---- the module data -------------------------------------------------------------------------
@@ -363,7 +466,7 @@ public:
     // One handle per IP interface; invalid where no `ip_igmp_rte_intf` child was created.
     std::vector<process::ProHandle> igmp_ifaces;
     IpMcastStats stats;
-    McastLog log;
+    McastLogRef log{};  // a handle on the image-wide log, bound to this node (finding G3)
     // The node is down (spec 20.1). The reference kernel disables every module of a failed node,
     // so nothing is sent or received until it recovers; this flag is how that shows here.
     bool node_failed = false;
