@@ -93,8 +93,11 @@ struct TrunkInstance {
 TrafficTrunk traffic_trunk_info_create(std::string trunk_name, std::int32_t traffic_class, double mbr, double abr,
                                        double mbs, TcAction action,
                                        std::int32_t remark_value = MplsC_Default_Remark_Value);
-// Turns a definition into a running instance with both buckets full, as the reference model's
-// `mpls_support_traffic_trunk_activate` does.
+// Turns a definition into a running instance. Both buckets start EMPTY and `last_update_time`
+// starts at zero, because `mpls_support_traffic_trunk_activate` writes nothing but the trunk
+// pointer and the allocator zeroes the rest (finding M14(a)); `now` is accepted and ignored, the
+// reference's function has no time argument. Ours used to start both buckets full at `now`, which
+// admitted a trunk's first burst for free.
 TrunkInstance traffic_trunk_activate(const TrafficTrunk& trunk, SimTime now);
 
 // The dual token bucket of spec 5.2. `size_bits` is the packet's total size.

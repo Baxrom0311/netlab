@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 54
+    open findings: 53
 
 ## Settled by a reading, and NOT a finding
 
@@ -4021,18 +4021,33 @@ should not spend it again.
 ### M14 — traffic trunks are never bound, so the dual token bucket is unreachable
 
 - **Module:** mpls
-- **Status:** open -- **(b) closed 2026-12-20, VERIFIED**, (a) NOT DEMONSTRABLE. (b): `NodeData`
+- **Status:** closed 2026-12-20, VERIFIED, in two parts. (b): `NodeData`
   gains a by-name trunk table standing in for the `"MPLS Traffic Trunks"` data definition and all
   three `ftn_build` call sites pass what it resolves, so `traffic_conformance_check` is reachable.
   The regression test is `[fec][m14]` in `tests/test_protection.cpp`; without the fix the FTN entry
   carries no trunk and both datagrams are pushed (`trunk_drops` `0 == 1`, `pushed` `2 == 1`).
-  (a) stays open and is reported as not demonstrable: the missing initialisation IS verified -- the
-  comment at `mpls_support.ex.c:229` is followed by no code -- but the consequence rests entirely on
-  `op_prg_mem_alloc` returning zeroed memory, which cannot be checked from the extracted library,
-  and shipping it would mean rewriting three existing unit tests that assert a full bucket on the
-  strength of that assumption.
-- **Reference:** `mpls_support.ex.c:214-234`, `:237-328`, `:2004-2020`
-- **Ours:** `sim/modules/mpls/src/fec.cpp:69-78`; `src/lib.cpp:338-341`
+  (a) was recorded as NOT DEMONSTRABLE because "`op_prg_mem_alloc` returning zeroed memory ...
+  cannot be checked from the extracted library". **That is overturned: the extraction states it of
+  its own API.** `utilities/oms/oms_basetraf.ex.c:268` carries the comment "This memory is zeroed
+  out per op_prg_mem_alloc API." immediately above an allocation whose very next lines *depend* on
+  it -- `oms_basetraf_node_addr_reg` allocates `OmsC_Protocol_Count * sizeof (List*)` and then
+  tests `OmsI_Basetraf_Node_Addr_List_Array [protocol] == OPC_NIL` -- so the zeroing is a
+  functional contract of the reference's allocator, not an assumption of ours. (This is the second
+  time an item was recorded as unsettleable because `utilities/oms/` was assumed unreadable; see
+  the note in `CONTRACT.md`.) So (a) ships too: `traffic_trunk_activate` leaves both buckets, both
+  timestamps and `pkt_traffic_class` at zero and ignores its `now` argument, which the reference's
+  one-parameter function does not even have. The regression test is `[fec][m14]` in
+  `tests/test_fec.cpp`; without the fix it fails 7 assertions in 2 cases
+  (`bucket_size` `2000.0 == 0.0`, `peak_bucket_size` `3000.0 == 0.0`, both timestamps 5 s against
+  zero, and a 1500-bit packet offered at t = 0 transmitting where it must be discarded).
+  **Four existing tests asserted the defect and are rewritten**, not three: the three
+  bucket tests in `tests/test_fec.cpp` opened by asserting a full bucket, and
+  `tests/test_forward.cpp:407` ("a traffic trunk that discards an out-of-profile packet stops it")
+  ran its whole trunk scenario at t = 0 and now moves the bench clock to 1 s, which is the fill
+  that gets it the state it used to have for free.
+- **Reference:** `mpls_support.ex.c:214-234`, `:237-328`, `:2004-2020`; the allocator's
+  zeroing is stated at `utilities/oms/oms_basetraf.ex.c:268`
+- **Ours:** `sim/modules/mpls/src/fec.cpp:69-89`; `src/lib.cpp:352-362`
 - **What differs:** Two things. (a) `mpls_support_traffic_trunk_activate`'s comment "Initialize
   the other members of this TT" is followed by NO CODE, so the allocated block leaves both buckets
   at 0 and `last_update_time` at 0; ours starts both full at the activation instant. (b) More

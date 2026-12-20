@@ -66,14 +66,25 @@ TrafficTrunk traffic_trunk_info_create(std::string trunk_name, std::int32_t traf
     return t;
 }
 
-TrunkInstance traffic_trunk_activate(const TrafficTrunk& trunk, SimTime now) {
+// Adapted from `mpls/mpls_support.ex.c:213-234`, `mpls_support_traffic_trunk_activate`. That
+// function allocates the instance and associates the characteristics, and the comment "Initialize
+// the other members of this TT" is followed by NO CODE, so every other member keeps the value the
+// allocator left: `op_prg_mem_alloc` returns zeroed memory, which the extraction states of its own
+// API at `utilities/oms/oms_basetraf.ex.c:268` and depends on functionally three lines later. Both
+// buckets therefore start EMPTY and `last_update_time` starts at zero rather than at the
+// activation instant, so a trunk's first packet is charged against `avg_bit_rate * t`, capped by
+// the burst size, measured from the start of the run and not from activation (finding M14(a)).
+// `now` is accepted and ignored: the reference's function takes no time argument at all.
+TrunkInstance traffic_trunk_activate(const TrafficTrunk& trunk, SimTime) {
     TrunkInstance i;
     i.trunk = trunk;
-    i.last_packet_time = now;
-    i.last_update_time = now;
-    i.bucket_size = trunk.profile.max_burst_size;
-    i.peak_bucket_size = trunk.profile.peak_burst_size;
-    i.pkt_traffic_class = trunk.traffic_class;
+    i.last_packet_time = SimTime{};
+    i.last_update_time = SimTime{};
+    i.bucket_size = 0.0;
+    i.peak_bucket_size = 0.0;
+    // Zero too, not the trunk's own class: nothing but `traffic_trunk_ptr` is written. Every read
+    // of it is preceded by a conformance check that sets it, so this one is not observable.
+    i.pkt_traffic_class = 0;
     return i;
 }
 

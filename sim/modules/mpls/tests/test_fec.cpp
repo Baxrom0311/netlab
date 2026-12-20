@@ -58,23 +58,53 @@ TEST_CASE("the traffic-trunk defaults are the model's") {
     CHECK(t.policy.remark_value == MplsC_Default_Remark_Value);
 }
 
+// Rewritten for finding M14(a). All three of the bucket tests below used to open by activating a
+// trunk and asserting both buckets FULL, which is the defect: the reference's
+// `mpls_support_traffic_trunk_activate` writes nothing but the trunk pointer, so the allocator's
+// zeroes are what the instance starts with. They now assert the empty start and derive their
+// conforming cases from the fill that an empty bucket needs.
+TEST_CASE("an activated trunk starts with both buckets empty and no update time", "[fec][m14]") {
+    TrafficTrunk t = traffic_trunk_info_create("t", 46, 10000.0, 1000.0, 2000.0,
+                                               TcAction::MplsC_TC_Action_Discard);
+    t.profile.peak_burst_size = 3000.0;
+    // Activated at 5 s, which the reference does not record at all.
+    TrunkInstance inst = traffic_trunk_activate(t, SimTime::from_seconds(5.0));
+    CHECK(inst.bucket_size == 0.0);
+    CHECK(inst.peak_bucket_size == 0.0);
+    CHECK(inst.last_update_time == SimTime{});
+    CHECK(inst.last_packet_time == SimTime{});
+
+    // So the first packet's allowance is measured from the start of the run, not from the
+    // activation instant: at 6 s the committed bucket holds min(1000 * 6, 2000) = 2000 bits and
+    // not the one second's worth of 1000 that an activation-stamped instance would hold.
+    REQUIRE(traffic_conformance_check(inst, 2000, SimTime::from_seconds(6.0)) ==
+            TcAction::MplsC_TC_Action_Transmit);
+    CHECK(inst.bucket_size == 0.0);
+}
+
 TEST_CASE("the dual token bucket needs room in both buckets") {
     // Committed 1000 bit/s with a 2000-bit burst, peak 10000 bit/s with a 3000-bit burst.
     TrafficTrunk t = traffic_trunk_info_create("t", 46, 10000.0, 1000.0, 2000.0,
                                                TcAction::MplsC_TC_Action_Discard);
     t.profile.peak_burst_size = 3000.0;
     TrunkInstance inst = traffic_trunk_activate(t, SimTime{});
-    CHECK(inst.bucket_size == 2000.0);
-    CHECK(inst.peak_bucket_size == 3000.0);
+    // Empty at activation, so a packet offered immediately is non-conforming and takes the
+    // trunk's out-of-profile action (finding M14(a)).
+    CHECK(inst.bucket_size == 0.0);
+    CHECK(inst.peak_bucket_size == 0.0);
+    CHECK(traffic_conformance_check(inst, 1500, SimTime{}) == TcAction::MplsC_TC_Action_Discard);
 
+    // By 2 s the committed bucket is capped at its 2000-bit burst and the peak one at its 3000.
     // 1500 bits fit in both.
-    CHECK(traffic_conformance_check(inst, 1500, SimTime{}) == TcAction::MplsC_TC_Action_Transmit);
+    CHECK(traffic_conformance_check(inst, 1500, SimTime::from_seconds(2.0)) ==
+          TcAction::MplsC_TC_Action_Transmit);
     CHECK(inst.bucket_size == 500.0);
     CHECK(inst.peak_bucket_size == 1500.0);
 
-    // The next 1500 bits fit the peak bucket but not the committed one: the verdict is the
-    // conjunction, so the packet is non-conforming and consumes nothing from either bucket.
-    CHECK(traffic_conformance_check(inst, 1500, SimTime{}) == TcAction::MplsC_TC_Action_Discard);
+    // The next 1500 bits at the same instant fit the peak bucket but not the committed one: the
+    // verdict is the conjunction, so the packet is non-conforming and consumes nothing from either.
+    CHECK(traffic_conformance_check(inst, 1500, SimTime::from_seconds(2.0)) ==
+          TcAction::MplsC_TC_Action_Discard);
     CHECK(inst.bucket_size == 500.0);
     CHECK(inst.peak_bucket_size == 1500.0);
 }
@@ -84,14 +114,16 @@ TEST_CASE("last_update_time advances on every packet, last_packet_time only on a
                                                TcAction::MplsC_TC_Action_Discard);
     t.profile.peak_burst_size = 3000.0;
     TrunkInstance inst = traffic_trunk_activate(t, SimTime{});
-    REQUIRE(traffic_conformance_check(inst, 2000, SimTime::from_seconds(1.0)) ==
+    // 2 s of fill is 2000 committed (capped) and 3000 peak (capped), so exactly 2000 bits fit.
+    REQUIRE(traffic_conformance_check(inst, 2000, SimTime::from_seconds(2.0)) ==
             TcAction::MplsC_TC_Action_Transmit);
-    CHECK(inst.last_packet_time == SimTime::from_seconds(1.0));
-    CHECK(inst.last_update_time == SimTime::from_seconds(1.0));
-    REQUIRE(traffic_conformance_check(inst, 2000, SimTime::from_seconds(1.5)) ==
+    CHECK(inst.last_packet_time == SimTime::from_seconds(2.0));
+    CHECK(inst.last_update_time == SimTime::from_seconds(2.0));
+    // Half a second later the committed bucket holds 500 bits, so 2000 does not fit.
+    REQUIRE(traffic_conformance_check(inst, 2000, SimTime::from_seconds(2.5)) ==
             TcAction::MplsC_TC_Action_Discard);
-    CHECK(inst.last_update_time == SimTime::from_seconds(1.5));
-    CHECK(inst.last_packet_time == SimTime::from_seconds(1.0));  // unchanged
+    CHECK(inst.last_update_time == SimTime::from_seconds(2.5));
+    CHECK(inst.last_packet_time == SimTime::from_seconds(2.0));  // unchanged
 }
 
 TEST_CASE("the committed bucket fills at the average rate and is capped by the burst size") {
@@ -99,14 +131,16 @@ TEST_CASE("the committed bucket fills at the average rate and is capped by the b
                                                TcAction::MplsC_TC_Action_Transmit);
     t.profile.peak_burst_size = 100000.0;
     TrunkInstance inst = traffic_trunk_activate(t, SimTime{});
-    REQUIRE(traffic_conformance_check(inst, 2000, SimTime{}) == TcAction::MplsC_TC_Action_Transmit);
-    CHECK(inst.bucket_size == 0.0);
-    // After one second the committed bucket holds 1000 bits.
-    REQUIRE(traffic_conformance_check(inst, 1000, SimTime::from_seconds(1.0)) ==
+    // Two seconds of fill caps the committed bucket at its 2000-bit burst.
+    REQUIRE(traffic_conformance_check(inst, 2000, SimTime::from_seconds(2.0)) ==
             TcAction::MplsC_TC_Action_Transmit);
     CHECK(inst.bucket_size == 0.0);
-    // After ten seconds it is capped at the burst size, not 10000 bits.
-    REQUIRE(traffic_conformance_check(inst, 1, SimTime::from_seconds(11.0)) ==
+    // After one more second the committed bucket holds 1000 bits.
+    REQUIRE(traffic_conformance_check(inst, 1000, SimTime::from_seconds(3.0)) ==
+            TcAction::MplsC_TC_Action_Transmit);
+    CHECK(inst.bucket_size == 0.0);
+    // After ten more seconds it is capped at the burst size, not 10000 bits.
+    REQUIRE(traffic_conformance_check(inst, 1, SimTime::from_seconds(13.0)) ==
             TcAction::MplsC_TC_Action_Transmit);
     CHECK(inst.bucket_size == 1999.0);
 }

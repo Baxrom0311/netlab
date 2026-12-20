@@ -412,6 +412,10 @@ TEST_CASE("a traffic trunk that discards an out-of-profile packet stops it") {
         traffic_trunk_info_create("t", 46, 2000.0, 2000.0, 1500.0, TcAction::MplsC_TC_Action_Discard);
     t.profile.peak_burst_size = 1500.0;
     b.ls().ftn_entry("f")->trunk = traffic_trunk_activate(t, SimTime{});
+    // Finding M14(a): an activated trunk's buckets start EMPTY, so the bench's clock has to be
+    // moved off zero before anything can conform at all. 1 s of 2000 bit/s fill caps both buckets
+    // at their 1500-bit burst, which is the state this test used to get for free at t = 0.
+    b.host.set_now(SimTime::from_seconds(1.0));
     DgramView dg;
     dg.ttl = 64;
     Invocation inv;
