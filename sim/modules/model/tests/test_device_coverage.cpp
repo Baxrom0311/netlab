@@ -41,6 +41,9 @@
 #include "netlab/bgp/processes.hpp"
 #include "netlab/eigrp/processes.hpp"
 #include "netlab/ethernet/builder.hpp"
+#include "netlab/ethernet/formats.hpp"
+#include "netlab/ethernet/shared.hpp"
+#include "netlab/ethernet/station.hpp"
 #include "netlab/framerelay/models.hpp"
 #include "netlab/ip/processes.hpp"
 #include "netlab/isis/processes.hpp"
@@ -252,7 +255,7 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     // census table and these three numbers together - not to loosen the check.
     CHECK(have.size() == 90);           // process models in the assembled registry
     CHECK(c.model_complete == 33);      // D1
-    CHECK(c.buildable == 8);            // D2
+    CHECK(c.buildable == 30);           // D2
     // The relationships, which must hold whatever those three become.
     CHECK(c.devices == 401);
     CHECK(c.module_less == 4);
@@ -310,25 +313,137 @@ TEST_CASE("a device whose modules name a model the registry lacks is refused by 
     CHECK(n.has_value());
 }
 
-TEST_CASE("a device with transceivers is refused by name rather than built without them", "[devices][coverage]") {
+TEST_CASE("the transceiver mapping is read off the document", "[devices][coverage][transceiver]") {
     const auto lib = load_library();
-    process::Network net(process::NetworkConfig{});
-    ethernet::register_models(net);
+    const auto devices = devices_of(lib);
+
+    // EVERY transceiver module in the library records its medium. This is the measurement the
+    // mapping rests on, and the claim it replaces ("a mapping the library does not state") was
+    // false for want of looking - so it is asserted, not assumed.
+    std::size_t transceivers = 0, unrecorded = 0;
+    std::map<std::string, std::size_t, std::less<>> by_medium;
+    for (const auto* nm : devices)
+        for (const auto& m : nm->modules) {
+            const auto med = model::medium_of(m);
+            if (med == model::Medium::None) continue;
+            ++transceivers;
+            switch (med) {
+                case model::Medium::Ptp: ++by_medium["ptp"]; break;
+                case model::Medium::Bus: ++by_medium["bus"]; break;
+                case model::Medium::Radio: ++by_medium["radio"]; break;
+                default: ++unrecorded; break;
+            }
+        }
+    CHECK(transceivers == 9987);
+    CHECK(unrecorded == 0);
+    CHECK(by_medium["ptp"] == 9674);
+    CHECK(by_medium["bus"] == 134);
+    CHECK(by_medium["radio"] == 179);
+
+    // Every transceiver-sourced statistic wire names channel 0, which is what makes stripping the
+    // `[0].` prefix a reading of the document rather than a convenience.
+    std::size_t wires = 0, channel_zero = 0;
+    for (const auto* nm : devices) {
+        std::set<std::string, std::less<>> tx;
+        for (const auto& m : nm->modules)
+            if (model::medium_of(m) != model::Medium::None) tx.insert(m.name);
+        for (const auto& conn : nm->connections) {
+            if (conn.kind != netlab::model::ConnKind::StatWire) continue;
+            if (tx.find(conn.src_module) == tx.end()) continue;
+            ++wires;
+            if (conn.src_stat.starts_with("[0].")) ++channel_zero;
+        }
+    }
+    CHECK(wires == 2929);
+    CHECK(channel_zero == wires);
+
     const NodeModel* hub = nullptr;
-    for (const auto* nm : devices_of(lib))
+    for (const auto* nm : devices)
         if (nm->name == "ethernet4_hub_adv") hub = nm;
     REQUIRE(hub != nullptr);
-    // Model-complete: every module's model is registered. Not buildable: it has 4 transmitters and
-    // 4 receivers, and process::Network has no transceiver object.
-    const auto d = model::device_coverage(*hub, AvailableModels{"ethernet_hub_v2"});
-    CHECK(d.model_complete());
-    CHECK_FALSE(d.buildable());
-    CHECK(d.shape.transceivers == 8);
+    // A one-channel point-to-point transmitter becomes the point-to-point transmit pipeline, and
+    // the receiver the receive pipeline. Not because the device is in the ethernet family - the
+    // `transceiver` attribute says `ptp` and the models are media pipelines, not protocols.
+    for (const auto& m : hub->modules) {
+        if (model::medium_of(m) == model::Medium::None) continue;
+        CHECK(model::medium_of(m) == model::Medium::Ptp);
+        CHECK(model::channel_count(m) == 1);
+        const auto t = model::transceiver_model(m);
+        CHECK(t.refusal.empty());
+        CHECK(t.process_model == (m.kind == netlab::model::ModuleKind::Transmitter ? "eth_pt_tx" : "eth_pt_rx"));
+    }
+    // And its statistic wires resolve: `[0].` is the channel, and channel 0 is the one channel.
+    for (const auto& c : hub->connections) {
+        if (c.kind != netlab::model::ConnKind::StatWire) continue;
+        const netlab::model::Module* src = nullptr;
+        for (const auto& m : hub->modules)
+            if (m.name == c.src_module) src = &m;
+        REQUIRE(src != nullptr);
+        const auto r = model::transceiver_statwire_source(*src, c.src_stat);
+        INFO(c.src_stat << " -> " << r.stat << " (" << r.refusal << ')');
+        CHECK(r.refusal.empty());
+        CHECK(r.stat == "point-to-point receiver.busy");
+    }
+    CHECK(model::device_coverage(*hub, AvailableModels{"ethernet_hub_v2", "eth_pt_tx", "eth_pt_rx"}).buildable());
+    // ... and not buildable when the mapped model is absent, reported by name rather than found
+    // at instantiation.
+    const auto without = model::device_coverage(*hub, AvailableModels{"ethernet_hub_v2"});
+    CHECK(without.model_complete());
+    CHECK_FALSE(without.buildable());
+    REQUIRE(without.unbuildable.size() == 2);
+    CHECK(without.unbuildable[0].find("eth_pt_rx") != std::string::npos);
+    CHECK(without.unbuildable[1].find("eth_pt_tx") != std::string::npos);
+}
 
-    auto r = model::instantiate_device(net, *hub);
-    REQUIRE_FALSE(r.has_value());
-    CHECK(r.error().code == model::DeviceErrc::MissingTransceiverSupport);
-    CHECK(r.error().message.find("ethernet4_hub_adv") != std::string::npos);
+TEST_CASE("what the mapping refuses, it refuses by name", "[devices][coverage][transceiver]") {
+    const auto lib = load_library();
+    const auto devices = devices_of(lib);
+    const auto have = product_models();
+    const auto c = model::census(devices, have);
+
+    // The three devices that are model-complete and still not buildable. Each is a named
+    // capability gap, not a guess avoided - and each is in sim/docs/node-models.md 2a.
+    std::map<std::string, std::vector<std::string>, std::less<>> refused;
+    for (const auto& d : c.per_device)
+        if (d.model_complete() && !d.buildable()) refused.emplace(d.name, d.unbuildable);
+    REQUIRE(refused.size() == 3);
+    CHECK(refused.count("ethernet_station_adv") == 1);
+    CHECK(refused.count("ethernet8_switched_pkt_analyzer_adv") == 1);
+    CHECK(refused.count("ethernet2_bridge_adv") == 1);
+    // Four channels, which sim/docs/node-models.md section 3 records as an open question.
+    CHECK(refused["ethernet_station_adv"].front().find("4 channels") != std::string::npos);
+    // A transmitter statistic our models do not register, so the wire would be built dead.
+    CHECK(refused["ethernet2_bridge_adv"].front().find("queue size (packets)") != std::string::npos);
+
+    // And `instantiate_device` refuses them the same way, creating nothing.
+    process::Network net(process::NetworkConfig{});
+    auto env = std::make_shared<apps::AppsEnv>();
+    register_everything(net, env);
+    for (const auto& [name, why] : refused) {
+        const NodeModel* nm = nullptr;
+        for (const auto* x : devices)
+            if (x->name == name) nm = x;
+        REQUIRE(nm != nullptr);
+        auto r = model::instantiate_device(net, *nm);
+        INFO(name);
+        REQUIRE_FALSE(r.has_value());
+        CHECK(r.error().code == model::DeviceErrc::MissingTransceiverSupport);
+        CHECK(r.error().message.find(name) != std::string::npos);
+        CHECK(net.add_node(name).has_value());  // nothing was created
+    }
+
+    // Bus and radio devices are refused for a reason the document itself gives: the medium object
+    // lives outside the device. Checked on one of each so the reason cannot quietly become a guess.
+    for (const char* name : {"ethcoax_station_adv", "wlan_station_adv"}) {
+        const NodeModel* nm = nullptr;
+        for (const auto* x : devices)
+            if (x->name == name) nm = x;
+        if (nm == nullptr) continue;  // the library's naming is the reference's, not ours
+        const auto d = model::device_coverage(*nm, c.required_all);  // every model it names, available
+        INFO(name << ": " << (d.unbuildable.empty() ? std::string("(none)") : d.unbuildable.front()));
+        CHECK_FALSE(d.unbuildable.empty());
+        CHECK_FALSE(d.buildable());
+    }
 }
 
 TEST_CASE("every buildable device instantiates", "[devices][coverage]") {
@@ -356,13 +471,15 @@ TEST_CASE("every buildable device instantiates", "[devices][coverage]") {
             INFO("device " << d.name);
             auto r = model::instantiate_device(net, *nm);
             REQUIRE(r.has_value());
-            CHECK(r->modules.size() == d.shape.processors);
+            // Transceivers are modules of the Network too now, each running the pipeline model
+            // its recorded medium names, so the count is processors plus transceivers.
+            CHECK(r->modules.size() == d.shape.processors + d.shape.transceivers);
         }
     }
     // The figure the document publishes for D2. It moves only when a transceiver mapping or a new
     // model lands, and when it moves this line is what makes somebody say so.
     CHECK(buildable.size() == c.buildable);
-    CHECK(c.buildable == 8);  // pinned with the census above and with node-models.md 2a
+    CHECK(c.buildable == 30);  // pinned with the census above and with node-models.md 2a
 }
 
 TEST_CASE("a buildable device is exercised, not merely constructed", "[devices][coverage]") {
@@ -388,4 +505,100 @@ TEST_CASE("a buildable device is exercised, not merely constructed", "[devices][
     // real kernel, which is the difference between definition D2 and a device that only loads.
     REQUIRE(net.run_until(SimTime::from_seconds(1)));
     CHECK(env->profile_names().empty());
+}
+
+// ---- D3: the newly buildable devices are exercised, not merely constructed -------------------
+
+TEST_CASE("every device the transceiver mapping unlocked runs through the kernel",
+          "[devices][coverage][transceiver]") {
+    const auto lib = load_library();
+    const auto devices = devices_of(lib);
+    const auto have = product_models();
+    const auto c = model::census(devices, have);
+
+    std::size_t ran = 0;
+    for (const auto& d : c.per_device) {
+        if (!d.buildable() || d.shape.transceivers == 0) continue;  // the 8 already covered above
+        const NodeModel* nm = nullptr;
+        for (const auto* x : devices)
+            if (x->name == d.name) nm = x;
+        REQUIRE(nm != nullptr);
+        INFO("device " << d.name);
+
+        process::Network net(process::NetworkConfig{});
+        auto env = std::make_shared<apps::AppsEnv>();
+        register_everything(net, env);
+        ethernet::EthShared shared;
+        ethernet::EthShared::install(net, shared);  // the hub and bridge models read it at init
+
+        auto inst = model::instantiate_device(net, *nm);
+        REQUIRE(inst.has_value());
+        REQUIRE(inst->modules.size() == d.shape.processors + d.shape.transceivers);
+        // Instantiating is not the claim. The claim is that the device's own models run: begsim
+        // reaches every module, the transceivers register their statistics, the statistic wires
+        // the document describes deliver, and the run completes without the FSM engine aborting.
+        REQUIRE(net.run_until(SimTime::from_ms(10)));
+        // Every transceiver registered the statistic its document's wires name. `add_out_statwire`
+        // accepts a source statistic that matches nothing and the wire then carries no value, so
+        // this is the check that the mapping produced live wiring and not a device that merely
+        // constructs. Asked of the running modules, not of a table.
+        for (const auto& m : nm->modules) {
+            const auto med = model::medium_of(m);
+            if (med == model::Medium::None) continue;
+            const char* stat = m.kind == netlab::model::ModuleKind::Transmitter
+                                   ? "point-to-point transmitter.busy"
+                                   : "point-to-point receiver.busy";
+            INFO("  module " << m.name << " statistic " << stat);
+            CHECK(net.local_stat(inst->module(m.name), stat) != nullptr);
+        }
+        ++ran;
+    }
+    // The 22 the mapping unlocked: 30 buildable less the 8 that have no transceivers.
+    CHECK(ran == 22);
+}
+
+TEST_CASE("a frame reaches a library hub through its own receiver", "[devices][coverage][transceiver]") {
+    const auto lib = load_library();
+    const NodeModel* hub = nullptr;
+    for (const auto* nm : devices_of(lib))
+        if (nm->name == "ethernet4_hub_adv") hub = nm;
+    REQUIRE(hub != nullptr);
+
+    process::Network net(process::NetworkConfig{});
+    ethernet::register_models(net);
+    ethernet::EthShared shared;
+    ethernet::EthShared::install(net, shared);
+    auto inst = model::instantiate_device(net, *hub);
+    REQUIRE(inst.has_value());
+
+    // The device has no link, so the test plays the far end of port 0: a source feeding the
+    // receiver, which is what a point-to-point transmitter at the other end of a link does.
+    // Nothing of the device itself is changed or bypassed.
+    const auto feeder = *net.add_node("feeder");
+    process::ModuleAttrs src{};
+    src.process_model = "simple_source";
+    const auto source = *net.add_module(feeder, "source", process::ModuleKind::Processor, src);
+    net.set_attr(source, "Start Time", process::AttrValue{0.001});
+    net.set_attr(source, "Stop Time", process::AttrValue{0.0015});
+    REQUIRE(net.add_stream(source, inst->module("hub_rx0"),
+                           process::StreamAttrs{0, 0, SimTime{}, process::IntrptMethod::Scheduled}));
+    REQUIRE(net.run_until(SimTime::from_ms(5)));
+
+    // THE POINT OF THIS CASE. The document's statistic wire names
+    // `[0].point-to-point receiver.busy`, and `add_out_statwire` accepts a source statistic that
+    // matches nothing, building a wire that carries no value - the hub reads exactly this wire to
+    // learn a port is receiving, so a dead one is a device that instantiates and does not work.
+    // Asking the live module settles it: the statistic exists under the name the wire uses, so the
+    // `[0].` channel prefix is stripped correctly and the wire is real.
+    const auto* busy = net.local_stat(inst->module("hub_rx0"), "point-to-point receiver.busy");
+    REQUIRE(busy != nullptr);
+    CHECK_FALSE(busy->empty());  // it moved: the frame was received and timed
+    CHECK(net.local_stat(inst->module("hub_tx0"), "point-to-point transmitter.busy") != nullptr);
+    // The hub counted the frame, which means the wire's Stat interrupt reached it and it left
+    // `wait`. What it does NOT do is repeat the frame: `ethernet_hub_v2` repeats to the clients it
+    // discovers behind its ports at init, and a device instantiated on its own has none - see
+    // sim/docs/node-models.md 2a, "what exercising one device can and cannot show".
+    const auto* received = net.local_stat(inst->module("hub"), "Ethernet.Traffic Received (packets/sec)");
+    REQUIRE(received != nullptr);
+    CHECK_FALSE(received->empty());
 }

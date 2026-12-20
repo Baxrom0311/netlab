@@ -91,7 +91,8 @@ are distinct object kinds in the reference, not processors running a model.
 The 401 devices name **165** distinct process models between them. The four the most devices want
 are `tpal_v3` (214), `ip_encap_v4` (213), `ip_dispatch` (213) and `rip_udp_v3` (206).
 
-**How many of the 401 can actually run is settled in section 2a**, not here. This paragraph used to
+**How many of the 401 can actually run is settled in section 2a**, not here. (As of 2026-12-21:
+33 model-complete, 30 of them instantiated, run and exercised.) This paragraph used to
 say "9 are registered in this product today ... so **28** of the 401 are working devices", counted
 against a hand-written list of nine names that was incomplete, and against no stated definition of
 "working". Section 2a replaces it with four definitions, a registry measured by building it, and
@@ -121,7 +122,10 @@ that declares **one** channel (`atm4_ethcoax_tr_slip8_gtwy_adv`, `atm_ethernet4_
 the same seventeen-module shape as `ethernet16_switch_adv` and run the very same
 `bridge_dispatch_v2` as their switch module; only the per-port MAC differs (`fddi_mac_v4`,
 `tr_mac_op_v2`). Our bridge and spanning tree therefore already cover three media, and what those
-two devices need from us is a MAC, not a switch.
+two devices need from us is a MAC, not a switch. Of the two, **`tr_mac_op_v2` ships as `.pr.c` and
+compiles clean** while `fddi_mac_v4` ships only as a `.pr.m` binary: see 2a, "What porting the next
+model would actually buy", where `tr_mac_op_v2` turns out to be the one reachable model in the
+whole library that completes a material number of devices on its own.
 
 **402 of 404 is the ceiling of this method.** `Ema_Model_Code_Gen` **crashes** on
 `pstn_switch_adv` and `pstn_traffic_region` -- `nlgen.dev32.i0.em.x has stopped working`, a modal
@@ -173,10 +177,10 @@ device in the library - it raises D1 by nothing at all. **28** was D1 of its day
 list of nine registered names that was itself incomplete; the list omitted the three `apps`
 configuration models and a dozen others.
 
-### The census (2026-12-20)
+### The census (2026-12-21)
 
 Measured by `netlab_device_coverage_tests` on this machine, GCC 15.2.0, the development build
-(`-DCMAKE_BUILD_TYPE=Debug`, ASan and UBSan on), tree at `9b12cf3e` plus this change. The test
+(`-DCMAKE_BUILD_TYPE=Debug`, ASan and UBSan on), tree at `99b87c4d` plus this change. The test
 prints the whole census, so these figures are reproduced by running it.
 
 | | devices |
@@ -184,7 +188,8 @@ prints the whole census, so these figures are reproduced by running it.
 | in the library | **401** |
 | **D0** module-less | **4** |
 | **D1** model-complete | **33** |
-| **D2** buildable today | **8** |
+| **D2** buildable today | **30** (was 8 before the transceiver mapping, below) |
+| **D3** exercised by a test | **30** |
 | partially covered | 271 |
 | no model at all | 97 |
 
@@ -199,15 +204,70 @@ model-complete; it needs `bursty_source`, `ethernet_mac_interface`, `ethernet_ma
 and what the figure 28 was missing was `bursty_source`, which the `apps` module registers. That is
 the whole character of the correction: 28 was not measured, it was a list, and the list was short.
 
-**The 8 that are buildable** are the 4 module-less nodes and the 4 configuration nodes. The other
-25 are model-complete and **not** buildable, every one of them for the same reason: they have
-transmitters and receivers, and `process::Network` has no transmitter or receiver object. Our own
-ethernet builder runs a transceiver as a *processor* carrying a process model of its own
-(`eth_pt_tx`, `eth_bus_rx`, `wlan_radio_tx`); which of those a library transmitter should become is
-a per-medium decision the library does not record, so `instantiate_device` refuses by name
-(`DeviceErrc::MissingTransceiverSupport`) instead of guessing it from the family. **That mapping is
-the single highest-value piece of work on this seam: it is what stands between 8 buildable devices
-and 33.**
+**The 30 that are buildable** are the 4 module-less nodes, the 4 configuration nodes, and 22 of
+the 25 devices that have transceivers - the ethernet hubs, switches, bridges and layer-4 switches.
+Until 2026-12-21 the figure was 8 and all 25 were refused; the next subsection is what
+changed and why.
+
+### The transceiver mapping, and a correction this section had to make
+
+**The correction first, because it is the point.** This section used to say that which process
+model a library transmitter becomes "is a per-medium decision the library does not record". **That
+was false, and it was false for want of looking at the document.** Every one of the library's
+**9987** transmitter and receiver modules carries a `transceiver` attribute, and its value is
+`ptp`, `bus` or `radio` - the reference's own object kind, `OBJ_ND_PT_TX` / `OBJ_ND_BU_TX` /
+`OBJ_ND_RA_TX`. Not one module is missing it: 9674 `ptp`, 134 `bus`, 179 `radio`, 0 unrecorded, and
+`netlab_device_coverage_tests` asserts all five of those numbers so the claim cannot go stale the
+way its predecessor did. The reference corroborates the reading from the other side: its 105
+pipeline stages in `~/opnet_std/pipeline_stages/` carry exactly three medium prefixes, `dpt_*`,
+`dbu_*` and `dra_*`, one per value of the attribute.
+
+**Why mapping a medium to one of our models is a reading and not a guess.** Our three transceiver
+model families are *pipelines*, not protocols. `eth_pt_tx` and `eth_pt_rx` carry a data rate, a
+transmission delay, a propagation delay, a bit error rate and an ecc threshold, and nothing
+ethernet-specific whatsoever - they are `dpt_txdel` + `dpt_propdel` + `dpt_error` + `dpt_ecc`, and
+their own documentation strings say so. The `eth_` in the name is an accident of which module
+needed them first. A `ptp` transceiver on an ATM device wants the same pipeline; it is the *link*
+that differs, and the link is not part of a device.
+
+| `transceiver` | channels | becomes | why |
+|---|---|---|---|
+| `ptp` | 1 | `eth_pt_tx` / `eth_pt_rx` | the point-to-point pipeline, which is what the attribute names |
+| `ptp` | > 1 | **refused** | our models carry one channel (`data rate` names channel 0); and for `ethernet_station_adv` why the reference declares four is a recorded open question (§3) |
+| `bus` | any | **refused** | a bus transceiver is a tap, and both the carrier sense and the collision state live on `eth_bus_medium`, a network object the device document cannot carry - the reference holds it on the bus *link*. Its statistic wires name statistics the medium registers and the receiver does not. |
+| `radio` | any | **refused** | the same, for `wlan_radio_medium`; the reference holds the 14 `dra_*` stages on the channel |
+| not recorded | - | **refused** | no module in the library is this today, and the refusal exists so that one arriving is reported rather than assumed |
+
+**Statistic wires, where a silent no-op was waiting.** The library spells a transceiver-sourced
+wire's source as `[0].point-to-point receiver.busy`. The bracketed number is the *channel*, and
+every one of the 2929 transceiver-sourced wires in the library names channel 0, so the prefix is
+stripped and the remainder has to be a statistic the model registers. It has to be checked, not
+assumed: `ProcessorModule::add_out_statwire` **accepts a source statistic that matches nothing** and
+the wire then carries no value - and `ethernet_hub_v2` reads exactly these wires to learn that a
+port is receiving, so a dead one is a device that instantiates and does not work. Both the coverage
+predicate and `instantiate_device` refuse a wire that does not resolve, and the D3 test asks the
+*running* modules (`Network::local_stat`) whether the statistic exists under the name the wire uses,
+for every transceiver of every newly buildable device. That is the check that the mapping produced
+live wiring rather than a device that merely constructs.
+
+**What is still refused, by name.** Three of the 33 model-complete devices remain unbuildable, each
+for a stated capability gap rather than an avoided guess:
+
+| device | why |
+|---|---|
+| `ethernet_station_adv` | its transmitter and receiver each declare **4 channels** (§3's open question) |
+| `ethernet8_switched_pkt_analyzer_adv` | the same, 4 channels on three receivers |
+| `ethernet2_bridge_adv` | its wires want `point-to-point transmitter.queue size (packets)`, which our transceiver models do not register |
+
+**What exercising one device can and cannot show.** All 22 newly buildable devices are instantiated
+into a real `process::Network`, run through the kernel, and checked for their transceivers'
+statistics - D3, not D2. One of them, `ethernet4_hub_adv`, is driven: a source plays the far end of
+port 0's link, the receiver times the frame, the statistic wire's rising edge reaches the hub and
+the hub counts the frame. What a single device **cannot** be made to do is repeat it:
+`ethernet_hub_v2` repeats to the clients it discovers behind its ports at initialisation, and a
+device instantiated on its own has none, so `clients_` is empty and `pk_send_enter` sends no copies.
+Showing a frame crossing a hub needs a *network* of devices joined by links, which is the next piece
+of work on this seam and not this one.
 
 ### Two rankings, and they are not the same list
 
@@ -259,15 +319,64 @@ between them and appear nowhere near the top of the blocking list, while `dhcp_m
 devices and completes **none** of them. Choosing by the blocking list alone is how a port gets
 picked that moves no figure at all.
 
+### What porting the next model would actually buy (2026-12-21)
+
+The one-short ranking above says the 36 transceiver-free devices that are exactly one model short
+are the cheapest work on this seam. **Measured against the reference, they are not work at all,
+because there is nothing to port.** Of the 165 models the library names, only **38 ship as `.pr.c`
+source**; 125 ship only as a `.pr.m` binary model and 2 as neither. Of the **137** models the
+library needs and this product lacks, **19** have a `.pr.c` and **18 of those 19 compile clean**
+under our reconstructed `<opnet.h>` (`port_gap.py --mode syntax`: 465 of 555 sources, 158 of 172
+`.pr.c`). And **not one of the 36** one-short devices' models is among the 19 - every one of
+`ip_vpn_config`, `ip_attribute_definer`, `qos_attribute_definer`, `oms_failrec`, the eight
+`ovis_anim_*` and the rest is `.pr.m`-only. They are cheap to *write* from the node structure and
+impossible to *port*, which are different pieces of work and should not be budgeted as one.
+
+So the reachable set is those 18, and what each buys on its own is startling:
+
+| reachable model (`.pr.c`, compiles) | devices it blocks | devices it COMPLETES on its own |
+|---|---|---|
+| `tr_mac_op_v2` | 54 | **14**, and all 14 become buildable |
+| `oms_resource_manager` | 158 | **2**, of which 1 becomes buildable |
+| `dhcp_mgr` | 187 | **0** |
+| `igrp` | 148 | 0 |
+| `ip_system_management` | 145 | 0 |
+| `legacy_protocols` | 134 | 0 |
+| `rrp_mgr` | 105 | 0 |
+| the six `ams_atm_*` | 70 each | 0 |
+| `server_mgr` | 69 | 0 |
+| `ams_ipif_v4` | 41 | 0 |
+| `frms_frad_mgr_v2` | 35 | 0 |
+| `frms_fr_ipif_v3` | 29 | 0 |
+| `router_security` | 18 | 0 |
+
+**`dhcp_mgr` tops the blocking ranking and completes nothing**, and sixteen of the eighteen are the
+same. That contrast is the whole reason the two rankings are kept apart in this section: a model
+chosen by how many devices it blocks is a model that, on its own, moves no figure at all, because
+the devices it blocks are blocked by a dozen others as well.
+
+**The recommendation, measured.** `tr_mac_op_v2` is the one model that is reachable *and*
+completing: it compiles clean, and on its own it takes D1 from 33 to 47 and **D2 from 30 to 44** -
+fourteen Token Ring bridges, switches and layer-4 switches, every one of them `ptp` with one
+channel, so every one buildable and exercisable the day the model lands. Nothing else available
+comes close. `oms_resource_manager` adds one more buildable device (`ethernet_lan_probe_adv`).
+
+**And what the whole reachable set buys.** If all 18 land, D1 goes 33 -> **125** and 122 of those
+125 are buildable under the mapping above. That is the prize, and it is a *set* rather than a
+sequence: the sixteen that individually complete nothing are exactly what makes the other
+ninety-odd devices complete. Porting them one at a time and judging each by the census it moves
+would stop after the first.
+
 ### What the bridge does, and what it refuses
 
 `netlab::model::instantiate_device` (`netlab/model/device_instance.hpp`, target `netlab_devices` -
 the only target in the tree that links the model format and `netlab_process` together) turns one
 library device into one node of a `process::Network`: every processor and queue with its process
-model, every packet stream with its source and destination indices, every statistic wire with its
-source statistic. It reports **every** module whose model the registry does not hold, by device, by
-module and by model name, **before it creates anything**, and it creates nothing at all when any is
-missing. There is no partially built node, no inert stand-in and no silent zero - `AGENTS.md` §7
+model, every transmitter and receiver with the pipeline model its recorded medium names, every
+packet stream with its source and destination indices, and every statistic wire with its source
+statistic resolved to a statistic that actually exists. It reports **every** module whose model the
+registry does not hold and **every** transceiver it cannot realise, by device, by module and by
+name, **before it creates anything**, and it creates nothing at all when any is missing. There is no partially built node, no inert stand-in and no silent zero - `AGENTS.md` §7
 applied to this layer.
 
 `netmodel::instantiate`, the other instantiation path, was already failing by name but reported
@@ -477,10 +586,14 @@ Note also that `framerelay.md` does not record what `atm.md` section 15a does fo
   `pstn_traffic_region`, which crash `Ema_Model_Code_Gen` and are therefore out of this method's
   reach, and `fddi2_gtwy_adv`, which `skipped.tsv` names.
 - 368 of the 401 are not model-complete: at least one process model their modules name is not in
-  this product. Of the 33 that are, 25 cannot be built because `process::Network` has no
-  transmitter or receiver object, so **8** devices instantiate today. Section 2a has the
-  definitions, the measured census and the two rankings that say what to port next; every figure in
-  it is asserted by `netlab_device_coverage_tests`.
+  this product. Of the 33 that are, **30 instantiate and run** and 3 are refused by name - two for
+  four-channel transceivers and one for a transmitter statistic our models do not register. Section
+  2a has the definitions, the measured census, the transceiver mapping and what porting the next
+  model would actually buy; every figure in it is asserted by `netlab_device_coverage_tests`.
+- A bus or radio device cannot be instantiated at all, whatever is registered, because its medium
+  object is a *network* object: the reference holds the `dbu_*` stages on the bus link and the
+  `dra_*` stages on the radio channel, and a device document carries neither. 317 of the 401 name
+  only `ptp` transceivers (the 4 module-less nodes included); the other 84 touch a bus or a radio.
 - Only the four ethernet devices our builder makes are checked against the reference's wiring
   module for module. The `[node]` cases of `netlab_ethernet_tests`
   (`tests/test_node_agreement.cpp`) pin `ethernet4_hub_adv`, `ethernet4_switch_adv` and
