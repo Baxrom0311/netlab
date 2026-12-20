@@ -107,24 +107,128 @@ kernel include tree**, so each of the 555 model sources (383 `.ex.c`, 172 `.pr.c
 reconstruction reaches, so that the figure moves with the header instead of with a claim.
 
 ```sh
-python3 sim/tools/opnet/port_gap.py ~/opnet_std/std --include sim/modules/refport/include
+python3 -I sim/tools/opnet/port_gap.py ~/opnet_std/std \
+    --include sim/modules/refport/include:sim/modules/refport/ref/include \
+    --mode syntax --jobs 4
 ```
 
-Four passes, each answering a different question, and they are not the same question:
+`--include` takes a colon-separated list and **both directories are needed**: `ref/include/` holds
+the reference's own headers taken verbatim, and leaving it out measures a tree the build is not.
+`--cflags` must be written joined, `--cflags=-DX`; the space form is rejected. The tool always adds
+`-I <reference>/include` and `-I <the source's own directory>`, and the defines in `HOST_DEFINES`,
+which is one tuple on purpose -- #215 and #216 each fixed the missing `-DOPD_PARALLEL` differently
+and the merge kept both halves, leaving the name undefined and the harness unable to run at all.
+
+Five passes, each answering a different question, and they are not the same question:
 
 | pass | question | what clearing it does NOT mean |
 |---|---|---|
 | `closure` | which headers does each source need, and does the installation have them? | nothing is compiled; `#if`/`#ifdef` are ignored, so the set is an over-approximation |
 | `cpp` | does `gcc -E` finish? | only that every header was found. Not that one single name is declared |
 | `syntax` | does `gcc -fsyntax-only` finish? | only that the names and types are declared and the calls type-check. Not that it links, runs, or computes what the reference computes |
+| `warn` | does it clear the project's own warning bar, not just the compiler's defaults? | a separate mode and not a flag: `-w` is a default in the other modes and gcc will not let a later `-Wall` undo it, so a bar passed through `--cflags` measures nothing |
 | `arity` | how many arguments does the reference pass to a named `op_*`? | — |
 
 **A file is ported when it is compiled into the product and a test exercises it**, not when it
-clears a pass here. Four files are, all under `sim/modules/refport/ref/src/`:
-`oms_stat_support.ex.c`, `oms_gw.ex.c`, `isakmp_support.ex.c` and `sink.pr.c`. The shim
+clears a pass here. Eleven files are, all under `sim/modules/refport/ref/src/`:
+`oms_stat_support.ex.c`, `oms_gw.ex.c`, `isakmp_support.ex.c`, `sink.pr.c`, `ip_addr_v4.ex.c`,
+`ip_encap_v4.pr.c`, `oms_string_support.ex.c`, `oms_data_def.ex.c`, `nato.ex.c`, `oms_dt.ex.c` and
+`tcp_support.ex.c`. The shim
 defines every procedure with no analogue in this product as an abort that names itself, exactly so
 that a file which clears `syntax` and then calls one stops loudly rather than returning a
 plausible zero. A count from this tool is an upper bound on work done, never a claim about it.
+
+### Current figures, measured 2026-12-21 on `1ba82d78` (#221)
+
+**These are the live numbers. Every table below this one is dated history and is kept only to show
+where the figure came from -- do not quote one of them as current.** GCC 15.2.0, `-std=gnu11 -w`,
+`--include sim/modules/refport/include:sim/modules/refport/ref/include`, `HOST_DEFINES` as above,
+measured per file over all 555 sources and **reproduced by a second identical run**, zero timeouts:
+
+| pass | clear of 555 |
+|---|---|
+| `syntax` | **473** -- 315 of 383 `.ex.c`, 158 of 172 `.pr.c` |
+| ported -- compiled in **and** exercised by a test | **11** |
+
+Two figures disagreed with this one on 2026-12-21 and both are accounted for:
+
+* **469** (311 `.ex.c`, 158 `.pr.c`) is this same corpus against the header set as it stood *before*
+  #216. Reconstructed as an overlay and reproduced exactly, so the cause is named rather than
+  guessed: `opnet.h` (`OpT_Packet_Size` was `double`, is `OpT_Int64` per `p_pk_base_type.h:32`)
+  unblocks `umts/umts_rnc_support.ex.c`; `prg_profile.h` (`prg_profiles_merge_bt`'s signature)
+  unblocks `utilities/oms/oms_basetraf.ex.c` and `utilities/oms/oms_bgutil.ex.c`;
+  `prg_file_funcs.h` (`prg_tfile_name_list_get`'s return type) unblocks
+  `utilities/oms/oms_dist_support.ex.c`. A figure from a tree that is not the tree under test,
+  which is `sim/AGENTS.md` section 5's first bullet.
+* **475** is this corpus with `-I/usr/include/libxml2` added: `mainframe/mframe_supp.ex.c` and
+  `servers/server_import.ex.c` each go from 1 error to 0, and nothing else moves. Measured again
+  here, both ways, after #216 first reported it. libxml2 **ships inside the reference's own
+  `kernel_include/libxml/` at 2.4.20 and must not be copied under `ref/`**: it is Daniel Veillard's
+  code, not Riverbed's, so `sim/CONTRACT.md`'s permission does not reach it. Depending on the
+  system copy instead is an owner decision, not a port.
+
+Two things a `syntax` pass does not tell you, beyond the table above:
+
+* **`-w` suppresses `-Wimplicit-function-declaration`**, which in GNU C11 is a warning and not an
+  error. A source can therefore clear `syntax` while calling a procedure nothing has declared, and
+  the call leaves a real undefined symbol behind for the linker. So a clear file can still carry a
+  phantom dependency that only a link census finds; `syntax` is an upper bound on what links, not a
+  prediction of it.
+* The 71 headers #220 copied into `ref/include/` moved this figure by **zero** -- re-measured, 473
+  before and after, nothing gained and nothing lost. The tool always passes
+  `-I <reference>/include`, so a header it already finds there is not a gain here even when the
+  **build**, which never sees that directory, cannot compile the file without it. The same applies
+  to `ref/include/tcp_support.h`: it is required to build `tcp/tcp_support.ex.c` into the product
+  and was wrongly credited with +2 on this table.
+
+### What it would take to link `tpal/tpal_v3.pr.c`, measured 2026-12-21
+
+`tpal_v3` is named by 214 of 401 devices, the highest in the library, so what it costs is worth
+stating exactly. Every one of the 473 syntax-clear sources was compiled to an object and the link
+closure taken from `nm`, then confirmed against `ld`'s own undefined list:
+
+**56 reference sources, in 29 components that must go in dependency order.** 25 are single files;
+four are cycles that have to go in as one unit each -- 4 files (`oms_basetraf`, `oms_bgutil`,
+`oms_pipeline`, `ams_basetraf_supp`), 2 (`oms_micro_sim`, `oms_qm`), **23** (the whole IP support
+tier, below), and 2 (`tpal_api`, `tpal_notif_log_support`). The order, dependencies first:
+
+1. `oms_tan` · 2. `apptrack_support` · 3. `oms_sim_attr_cache` · 4. `oms_ot_support` · 5. `oms_sv` ·
+6. `oms_dist_support` · 7. `oms_ext_file_support` · 8. `ams_support_v2` · **9. [cycle of 4]
+`ams_basetraf_supp` `oms_basetraf` `oms_bgutil` `oms_pipeline`** · 10. `oms_log_support` ·
+11. `oms_buffer` · 12. `oms_buffer_pk` · 13. `ip_higher_layer_proto_reg_sup` ·
+14. `oms_path_support` · 15. `mpls_notif_log_support` · 16. `oms_rr` · 17. `oms_dim_stat_support` ·
+**18. [cycle of 2] `oms_micro_sim` `oms_qm`** · 19. `oms_routing_convergence` · 20. `oms_ptree` ·
+21. `ip_sim_attr_cache` · 22. `ip_mcast_support` · 23. `umts_gtp_support` · 24. `oms_dl` ·
+25. `ip_rte_slot` ·
+**26. [cycle of 23] `ip_acl_support` `ip_cmn_rte_table` `ip_dgram_sup` `ip_firewall`
+`ip_notif_log_support` `ip_ot_support` `ip_qos_notif_log_support` `ip_qos_support` `ip_rtab_sup_v4`
+`ip_rte_map_support` `ip_rte_support` `ip_rte_table_v4` `ip_support` `ip_te_support` `ip_vrf_table`
+`ipv6_extension_headers_sup` `mipv6_signaling_sup` `mipv6_sup` `mobile_ip_support`
+`mpls_lib_support` `mpls_path_support` `mpls_support` `oms_devices`** ·
+**27. [cycle of 2] `tpal_api` `tpal_notif_log_support`** · 28. `tpal_ip_v3` · 29. `tpal_v3.pr.c`
+
+Components 1 to 25 are incremental: each links against the product and the components before it,
+and can be ported, exercised and merged on its own. **Component 26 cannot be split** -- `ip_support`
+and `ip_rte_support` sit inside a 23-file strongly connected component, which is why porting either
+one alone can never link, and why the two of them are a wave and not a task. Of the 23, ten are
+outside `ip/` entirely: the MPLS, Mobile IPv6 and `oms_devices` support files are part of the same
+cycle.
+
+After all 56, exactly **21 symbols remain unresolved, all of them `Oma_Ot_*`**, used by four of the
+56: `ip/ip_ot_support.ex.c` (all 21), `utilities/oms/oms_bgutil.ex.c` (8),
+`utilities/oms/oms_ot_support.ex.c` (5) and `utilities/oms/oms_routing_convergence.ex.c` (4).
+`sim/modules/refport/CMakeLists.txt` records what that family does and why implementing it is
+refused. Nothing else is missing -- not one `op_*`, `prg_*`, `inet_*` or `nato_*`.
+
+An earlier count of this closure said 25 symbols in two families. The other four were
+`apptrack_init_core`, `apptrack_destroy`, `apptrack_pk_type_info_get` and `apptrack_type_name_get`,
+and they are **not** kernel API: `applications/apptrack_support.ex.c` defines all four and fails to
+compile on one error, `:252:24 invalid use of void expression`, because
+`sim/modules/refport/include/opnet.h:1235` declares `op_apptrack_destroy` returning `void` while the
+reference's own `kernel_include/apptrack_prim_prototypes.h:42` returns `Compcode` and
+`kernel_include/op_kp_cover.h:269` gives the macro form the value `(OPC_COMPCODE_FAILURE)`. One word
+in our reconstruction, measured: with `Compcode` the file goes to 0 errors, `syntax` becomes 474,
+and the four symbols close. The header is not this round's to change.
 
 ### Baseline, measured 2026-12-20 on this machine
 

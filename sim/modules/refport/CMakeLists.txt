@@ -234,12 +234,35 @@ set_source_files_properties(
 # the named fields the format does carry, and src/ref_ip_support.cpp registers the two the model
 # needs. Nothing opaque reaches a packet or an ICI. tests/test_ip_encap_v4.cpp drives a datagram
 # through DECAP and checks the ip_encap_ind_v4 ICI it hands up, over 2 partitions x 1/2/4/8 threads.
-# What that leaves: DECAP's inet_encap_ind branch (:792-830), because this product declares no
-# `inet_encap_ind` format -- named in the test, so it is a gap with a name rather than a surprise.
+# DECAP's other branch, inet_encap_ind (:792-830), is covered too: `udp` declares that format and
+# the test drives it by registering the transport stand-in as a protocol that
+# ip_higher_layer_proto_id_find reports inet_address_supported TRUE for. No part of the state is
+# left unrun.
 #
 # utilities/oms/oms_resource_manager.pr.c clears every bar and is still refused: its only job is to
 # spawn `oms_simple_cpu`, and that model does not compile, so porting it would register a model
 # that looks like it unblocks 158 devices and does nothing.
+#
+# The Oma_Ot_* family -- 21 procedures -- is REFUSED, and this is a refusal to invent rather than a
+# refusal to port. It is the reference's output-table API, declared in kernel_include/oma_ot.h and
+# defined in none of the 555 model sources: open a writer on an .ot file, define a template and its
+# columns, add tables to the writer, write rows, set and get typed cell values, attach "hot links"
+# that point a cell back at a network object or attribute, and a reader side that takes an .ot file
+# apart again. Every one of OmaT_Ot_Writer, _Reader, _Table, _Template and _Hot_Link is an opaque
+# forward declaration (oma_ot.h:97-101), so the header states no layout, and nothing on this machine
+# describes the .ot file format. A writer that wrote nothing would be the plausible zero this shim
+# exists to prevent; a writer that invented a format would be worse. So when the first of its four
+# callers is ported, each of the 21 takes a body that aborts naming itself, with the signature
+# transcribed from oma_ot.h -- the same shape every other procedure with no analogue has here.
+# Nothing is written for it before then: a stub no caller reaches is not a port and not a test.
+#
+# It is the ONLY thing missing from tpal_v3's 56-source link closure, and all four of its callers
+# reach it through a configuration or feature gate, not through forwarding: ip_ot_support.ex.c's
+# ip_ot_security_demand_results_log runs only for a security-policy-checker tracer packet
+# (OMSC_SECURITY_ENCAP_FLAG_INDEX, ip_rte_support.ex.c:1290,1359,2945,2986), and
+# ip_cmn_rte_table_import_from_ot only when a node is configured IP_RTE_TABLE_IMPORT
+# (ip_dispatch.pr.c:4155). An ordinary datagram never reaches an abort.
+# sim/tools/opnet/README.md carries the closure and the order it has to be ported in.
 
 
 # tests/chain_probe_fsm.c is OURS, in the generated form, and is a TEST fixture rather than part
