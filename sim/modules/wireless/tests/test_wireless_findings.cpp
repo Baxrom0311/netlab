@@ -539,3 +539,265 @@ TEST_CASE("W12: Wireless LAN.Network Load is registered per BSS and written on e
     CHECK(per_bss.size() == 182);
     CHECK(net_sum == 744'744.0);
 }
+
+// ---- W2: the twelve traffic-volume statistics are rectangles, not impulses --------------------
+
+TEST_CASE("W2: a traffic-volume sample pair spans the frame's air time",
+          "[wireless][findings][W2]") {
+    // The reference writes each traffic-volume statistic TWICE per frame, and the two samples are
+    // a whole air time apart: on transmit the value now and the zero at
+    // `current_time + total_pk_size / rate` (wlan_mac.pr.m, extracted lines 2950-2957 and eight
+    // more transmit sites), on receive the value at
+    // `current_time - rcvd_pk_size / rcvd_frame_drate` and the zero now (line 4523 and seven
+    // receive sites). Ours wrote both at the same instant, which makes every one of the twelve a
+    // zero-width impulse: a time-average integrates nothing at all.
+    //
+    // One MSDU and its ACK pin all four shapes. The expected timestamps are not constants here -
+    // they are the transmitter's own `busy` edges, which is what "the frame's air time" means in
+    // this module, so the test states the RELATION the reference states and not a number fitted
+    // to it.
+    Scenario s;
+    StationOptions o = station(0.0, 1, 2);
+    o.interarrival = "constant (1000.0)";   // exactly one MSDU in the run
+    o.start_time = 0.1;
+    auto a = s.b().add_station("a", o);
+    auto b = s.b().add_station("b", silent(5.0, 2, 1));
+    REQUIRE(s.n().run_until(SimTime::from_seconds(0.2)).has_value());
+
+    const auto air_a = air_of(s, a.tx);   // the data frame
+    const auto air_b = air_of(s, b.tx);   // the ACK
+    REQUIRE(air_a.size() == 1);
+    REQUIRE(air_b.size() == 1);
+    // 8408 bits at 11 Mbit/s behind a 192 us long preamble.
+    CHECK(air_a[0].second.ps() - air_a[0].first.ps() == 956'363'636);
+    // 112 bits at the 1 Mbit/s minimum mandatory rate behind the same preamble.
+    CHECK(air_b[0].second.ps() - air_b[0].first.ps() == 304'000'000);
+
+    // b is 5 m away, so every bit crosses in 16 678 ps.
+    const std::int64_t prop = 16'678;
+
+    auto pair_of = [&s](ObjId mod, std::string_view name) {
+        const auto* series = s.n().local_stat(mod, name);
+        REQUIRE(series != nullptr);
+        REQUIRE(series->size() == 2);
+        return std::pair<process::Sample, process::Sample>{(*series)[0], (*series)[1]};
+    };
+
+    // Transmit: the value NOW, the zero at the end of the transmission.
+    {
+        const auto [first, second] = pair_of(a.mac, stat::kDataTrafficSentBits);
+        CHECK(first.value == 8408.0);
+        CHECK(first.time == air_a[0].first);
+        CHECK(second.value == 0.0);
+        CHECK(second.time == air_a[0].second);
+    }
+    {
+        const auto [first, second] = pair_of(a.mac, stat::kDataTrafficSentPackets);
+        CHECK(first.value == 1.0);
+        CHECK(first.time == air_a[0].first);
+        CHECK(second.value == 0.0);
+        CHECK(second.time == air_a[0].second);
+    }
+    {
+        const auto [first, second] = pair_of(b.mac, stat::kControlTrafficSentBits);
+        CHECK(first.value == 112.0);
+        CHECK(first.time == air_b[0].first);
+        CHECK(second.value == 0.0);
+        CHECK(second.time == air_b[0].second);
+    }
+
+    // Receive: the value in the PAST, at the instant the frame's first bit arrived, and the zero
+    // now. The written value is the frame's CHARGED size, because that is what this module's
+    // packet carries - the air time divided back out of it is the same span either way.
+    {
+        const auto [first, second] = pair_of(b.mac, stat::kDataTrafficRcvdBits);
+        CHECK(first.value > 8408.0);        // charged bits include the preamble
+        CHECK(first.time.ps() == air_a[0].first.ps() + prop);
+        CHECK(second.value == 0.0);
+        CHECK(second.time.ps() == air_a[0].second.ps() + prop);
+    }
+    {
+        const auto [first, second] = pair_of(b.mac, stat::kDataTrafficRcvdPackets);
+        CHECK(first.value == 1.0);
+        CHECK(first.time.ps() == air_a[0].first.ps() + prop);
+        CHECK(second.value == 0.0);
+        CHECK(second.time.ps() == air_a[0].second.ps() + prop);
+    }
+    {
+        const auto [first, second] = pair_of(a.mac, stat::kControlTrafficRcvdBits);
+        CHECK(first.time.ps() == air_b[0].first.ps() + prop);
+        CHECK(second.value == 0.0);
+        CHECK(second.time.ps() == air_b[0].second.ps() + prop);
+    }
+}
+
+// ---- W7: the backoff that expires into a reception (VERIFIED, nothing shipped) ---------------
+
+TEST_CASE("W7: a backoff expiring in the same picosecond as a reception transmits, and never has "
+          "less than one slot left when it freezes",
+          "[wireless][findings][W7]") {
+    // Finding W7 records that the reference cancels a running backoff on a busy receiver only
+    // `if (op_ev_valid (backoff_elapsed_evh) == OPC_TRUE && (backoff_slots > 0.0 ||
+    // !RECEIVER_BUSY_HIGH))` (`wlan_mac.pr.m`, extracted `strings -n 1` line 7361), and that on a
+    // zero remainder it sets `wlan_flags->forced_bk_end` (line 7383), which makes
+    // BACKOFF_COMPLETED true despite the busy receiver (lines 715-716) and, when the resulting
+    // transmission consumes it, also sets `rcvd_bad_packet` so the reception that began at that
+    // instant is destroyed (lines 7204-7215). All of that is confirmed; this module has no such
+    // flag and cancels unconditionally.
+    //
+    // The DIFFERENCE HAS NO OBSERVABLE HERE, and this test is the measurement. The reference's
+    // own comment says what the flag is for - "these two events are happening at the exact same
+    // time and their execution order should not change the overall behavior of the MAC" - and
+    // this kernel's total event order already resolves that tie the same way: a backoff-elapsed
+    // self interrupt scheduled for T is always delivered before a receiver-busy statistic written
+    // at T, so the station transmits and `freeze_backoff` is never reached with no slots left.
+    //
+    // Two saturated stations with the propagation delay stage replaced by a zero-delay one, so
+    // that every station sees a medium change in the very picosecond it happens and the
+    // coincidence is reachable at all. At 5 m and the speed of light it is not: a crossing takes
+    // 16 678 ps and a slot is 20 000 000 ps, so no whole number of slots can ever equal it.
+    Scenario s;
+    const Stage base = stages::propdel();
+    REQUIRE(s.s()
+                .pipeline()
+                .replace(StageId::PropDel,
+                         [base](TransmissionData& td, const StageContext& c) {
+                             base(td, c);
+                             td.prop_delay = SimTime{};
+                             td.end_prop_delay = SimTime{};
+                         })
+                .has_value());
+    auto a = s.b().add_station("a", station(0.0, 1, 2));
+    auto b = s.b().add_station("b", station(5.0, 2, 1));
+    REQUIRE(s.n().run_until(SimTime::from_seconds(2.0)).has_value());
+
+    const auto air_a = air_of(s, a.tx);
+    const auto air_b = air_of(s, b.tx);
+    REQUIRE(air_a.size() > 100);
+    REQUIRE(air_b.size() > 100);
+    std::set<std::int64_t> starts_a, starts_b;
+    for (const auto& x : air_a) starts_a.insert(x.first.ps());
+    for (const auto& x : air_b) starts_b.insert(x.first.ps());
+    int simultaneous = 0;
+    for (std::int64_t t : starts_a)
+        if (starts_b.count(t) != 0) ++simultaneous;
+    // Both stations draw from [0, 31] on a shared contention round, so they land on the same slot
+    // about one round in thirty-two; measured, 35 of the 1398 frames each station sent. In every
+    // one of them BOTH stations transmitted - neither deferred to the other's reception, which is
+    // exactly what `forced_bk_end` buys the reference.
+    CHECK(simultaneous == 35);
+
+    // And the freeze itself never sees a remainder below one whole slot, which is the structural
+    // reason the flag cannot matter here: a backoff with nothing left has already fired.
+    CHECK(s.mac_of(a)->backoff_freezes() == 702);
+    CHECK(s.mac_of(b)->backoff_freezes() == 661);
+}
+
+// ---- W13: the control-frame rate and the OFDM PLCP --------------------------------------------
+
+TEST_CASE("W13: the control rate is the highest mandatory rate at or below the data rate, and the "
+          "OFDM PLCP carries SERVICE, Tail and Pad",
+          "[wireless][findings][W13]") {
+    // `wlan_mac.pr.m`, extracted `strings -n 1` lines 1146-1147 (11a) and 1173-1174 (11g):
+    //
+    //      for (i = 0; data_tx_rate < WLANC_11<n>_MANDATORY_DRATE_ARRAY [i]; i++);
+    //      control_data_rate = WLANC_11<n>_MANDATORY_DRATE_ARRAY [i];
+    //
+    // "Pick the highest mandatory data rate that is equal to or lower than the data rate specified
+    // for data transmissions". Line 1180 takes `WLANC_11b_MIN_MANDATORY_DRATE` for everything
+    // else, so "lowest" is right for 802.11b and the two legacy PHYs ONLY.
+    CHECK(control_frame_rate(PhyType::Ofdm11a, 54'000'000.0) == 24'000'000.0);
+    CHECK(control_frame_rate(PhyType::Ofdm11a, 24'000'000.0) == 24'000'000.0);
+    CHECK(control_frame_rate(PhyType::Ofdm11a, 18'000'000.0) == 12'000'000.0);
+    CHECK(control_frame_rate(PhyType::Ofdm11a, 6'000'000.0) == 6'000'000.0);
+    CHECK(control_frame_rate(PhyType::ErpOfdm11g, 54'000'000.0) == 24'000'000.0);
+    CHECK(control_frame_rate(PhyType::ErpOfdm11g, 11'000'000.0) == 11'000'000.0);
+    CHECK(control_frame_rate(PhyType::ErpOfdm11g, 5'500'000.0) == 5'500'000.0);
+    CHECK(control_frame_rate(PhyType::ErpOfdm11g, 1'000'000.0) == 1'000'000.0);
+    CHECK(control_frame_rate(PhyType::DsssLong, 11'000'000.0) == 1'000'000.0);
+    CHECK(control_frame_rate(PhyType::DsssShort, 11'000'000.0) == 1'000'000.0);
+    CHECK(control_frame_rate(PhyType::Fhss, 2'000'000.0) == 1'000'000.0);
+    CHECK(control_frame_rate(PhyType::InfraRed, 2'000'000.0) == 1'000'000.0);
+
+    // The OFDM PLCP, lines 2586-2618: N_dbps = rate * 4 / 1e6, the MPDU plus 22 SERVICE and Tail
+    // bits rounded up to a whole number of symbols, and the overhead is the 20 us preamble plus
+    // (22 + padding) at the frame's own rate.
+    const PhyParams a = phy_params(PhyType::Ofdm11a, 54'000'000.0);
+    // An ACK is 112 bits. At 24 Mbit/s: N_dbps = 96, 112 + 22 = 134, two symbols = 192, so the
+    // padding is 58 bits and the overhead is 20 us + 80/24 Mbit/s = 23.333333 us.
+    CHECK(plcp_overhead(a, kAckBits, 24'000'000.0, true).ps() == 20'000'000 + 3'333'333);
+    // The whole ACK, preamble included: 20 us + (22 + 58 + 112)/24 Mbit/s = 20 + 8 = 28 us. Ours
+    // sent it at 6 Mbit/s behind a flat 20 us preamble - 38.666667 us.
+    CHECK(air_time(a, kAckBits, control_frame_rate(PhyType::Ofdm11a, 54'000'000.0), true).ps() ==
+          28'000'000);
+    // And an 802.11a station's lowest mandatory rate, which is what its EIFS is derived from and
+    // what this finding does NOT move: 6 Mbit/s, N_dbps = 24, 134 rounded up to 144, padding 10,
+    // so the ACK takes 20 us + (22 + 10 + 112)/6 Mbit/s = 20 + 24 = 44 us.
+    CHECK(a.min_mandatory_rate_bps == 6'000'000.0);
+    CHECK(air_time(a, kAckBits, a.min_mandatory_rate_bps, true).ps() == 44'000'000);
+    CHECK(eifs(a).ps() == a.difs().ps() + a.sifs.ps() + 44'000'000);
+}
+
+
+// ---- W16: the receiver group is pruned by frequency overlap -----------------------------------
+
+TEST_CASE("W16: a transmitter's receiver group holds only the receivers whose band overlaps its own",
+          "[wireless][findings][W16]") {
+    // `wlan_rxgroup_reduce` (`wireless_lan/wlan_support.ex.c:634-805`) runs after the channel
+    // assignments are final and drops every receiver whose band does not overlap the
+    // transmitter's, "which we can neither interfere nor communicate with, for simulation
+    // efficiency purposes". The test is at `:728`:
+    //
+    //      if (tx_min_freq + tx_bandwidth > rx_min_freq && rx_min_freq + rx_bandwidth > tx_min_freq)
+    //
+    // Two BSSs, one on 802.11b channel 1 (2401-2423 MHz) and one on channel 11
+    // (2451-2473 MHz): 2401 + 22 = 2423 is not > 2451, so the bands do not overlap and neither
+    // BSS belongs in the other's group.
+    Scenario s;
+    StationOptions o1 = station(0.0, 1, 2);
+    StationOptions o2 = silent(5.0, 2, 1);
+    StationOptions o3 = station(1000.0, 3, 4);
+    StationOptions o4 = silent(1005.0, 4, 3);
+    o3.channel = 11;
+    o4.channel = 11;
+    auto a = s.b().add_station("a", o1);
+    auto b = s.b().add_station("b", o2);
+    auto c = s.b().add_station("c", o3);
+    auto d = s.b().add_station("d", o4);
+    REQUIRE(s.n().run_until(SimTime::from_seconds(0.5)).has_value());
+
+    // Four receiver channels exist; `include_same_node` is on by default, so a transmitter's own
+    // node's receiver is a member too. a's group is therefore a's receiver and b's - two of four.
+    REQUIRE(s.s().all_receivers().size() == 4);
+    const auto tx_a = s.s().find_radio(a.tx);
+    const auto tx_c = s.s().find_radio(c.tx);
+    REQUIRE(tx_a.has_value());
+    REQUIRE(tx_c.has_value());
+    const auto& group_a = s.s().receiver_group(*tx_a, SimTime{});
+    const auto& group_c = s.s().receiver_group(*tx_c, SimTime{});
+    CHECK(group_a.size() == 2);
+    CHECK(group_c.size() == 2);
+    const auto rx_a = s.s().find_radio(a.rx);
+    const auto rx_b = s.s().find_radio(b.rx);
+    const auto rx_c = s.s().find_radio(c.rx);
+    const auto rx_d = s.s().find_radio(d.rx);
+    REQUIRE(rx_a.has_value());
+    REQUIRE(rx_b.has_value());
+    REQUIRE(rx_c.has_value());
+    REQUIRE(rx_d.has_value());
+    auto holds = [](const std::vector<ChannelRef>& g, const ChannelRef& r) {
+        return std::find(g.begin(), g.end(), r) != g.end();
+    };
+    CHECK(holds(group_a, s.s().ref_of(*rx_a)));
+    CHECK(holds(group_a, s.s().ref_of(*rx_b)));
+    CHECK_FALSE(holds(group_a, s.s().ref_of(*rx_c)));
+    CHECK_FALSE(holds(group_a, s.s().ref_of(*rx_d)));
+    CHECK(holds(group_c, s.s().ref_of(*rx_c)));
+    CHECK(holds(group_c, s.s().ref_of(*rx_d)));
+    CHECK_FALSE(holds(group_c, s.s().ref_of(*rx_a)));
+
+    // And the frames still get through: pruning a receiver this transmitter could never reach
+    // changes no reception, only how many candidates the medium evaluates per transmission.
+    CHECK(s.sink_received(b) > 0);
+    CHECK(s.sink_received(d) > 0);
+}

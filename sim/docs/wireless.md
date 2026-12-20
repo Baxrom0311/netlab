@@ -89,8 +89,14 @@ the medium and the receiver call, so no caller has to know the order.
 
 * **RxGroup** filters every receiver channel in the network by the criteria of fact 3: same-node
   include or exclude (shipped default: include), a distance threshold, a free-space pathloss
-  threshold, and whether the two are ANDed or ORed. The result is sorted by `ChannelRef`, so it
-  never depends on container order.
+  threshold, and whether the two are ANDed or ORed. It then prunes by FREQUENCY OVERLAP, which is
+  the reference's own `wlan_rxgroup_reduce` (`wlan_support.ex.c:634-805`, the test at `:728`):
+  a receiver is kept when `tx_min + tx_bw > rx_min && rx_min + rx_bw > tx_min`, so two BSSs on
+  non-overlapping 802.11b channels are not in each other's groups (finding W16, closed
+  2026-12-20). The reference skips the pruning entirely when the network holds an
+  `rx_group_config` utility object, and exempts a non-overlapping receiver when either node can
+  roam; this module has neither, and `RxGroupCriteria` carries a flag and a predicate as the
+  seams. The result is sorted by `ChannelRef`, so it never depends on container order.
 * **TxDel** is `bits / rate` in picoseconds, exactly; 1024 bits at 1 Mbit/s is 1 024 000 000 ps.
 * **Closure** is planar range: a path exists when the distance is within `max_range_m`. Line of
   sight over a curved earth is a flag that is not implemented (open item 3).
@@ -291,6 +297,16 @@ when the MSDU arrives from the higher layer; Throughput is the same at the recei
 Delay is written once per MSDU, when fragment number 0 first goes out, and not once per retry
 (fact 15). Retransmission Attempts is `short + long` on every acknowledged DATA frame,
 fragments included, and `short + long - 1` on a retry-limit drop (fact 16, W3).
+
+The twelve traffic-volume statistics (data / control / management x sent / received x bits
+and packets) are RECTANGLES, not impulses: on transmit the value is written now and the zero at
+the end of the transmission, on receive the value is written at the instant the frame's first bit
+arrived and the zero now (finding W2, closed 2026-12-20; `wlan_mac.pr.m` extracted lines 2950-2957
+and 4523-4540 of `strings -n 1`, nine transmit sites and seven receive sites). The span used is
+this module's own charged air time rather than the reference's `total_pk_size / rate`, which
+excludes the preamble - see section 7.1 for why the two differ. A receiving MAC reads the air time
+off a zero-width `air_ps` field of the frame, which stands in for the reference's zero-width
+`Tx Data Rate`.
 
 An access point keeps the ORIGINAL sender's stamp on a relayed MSDU, so the Delay the far station
 writes measures both hops.
@@ -578,6 +594,18 @@ bits at the channel rate. The difference shows up for a control frame sent at 1 
 11 Mbit/s channel: 3344 bits here, where the reference's preamble-only correction does not cover
 the body's rate difference. That is a deliberate improvement and `test_phy.cpp` pins both the
 reference's documented case and this one.
+
+The PLCP overhead itself is a CONSTANT per technology only on 802.11b, FHSS and infra-red. On
+802.11a and 802.11g the reference computes it per frame (`wlan_non_11b_plcp_overhead_compute`,
+extracted lines 2556-2618): an OFDM rate takes the 20 us preamble plus the SERVICE, Tail and Pad
+bits at the frame's own rate, with `N_dbps = rate * 4 / 1e6` and the MPDU plus 22 bits rounded up
+to a whole number of symbols; a DSSS rate on an ERP PHY takes the short DSSS preamble unless it is
+1 Mbit/s. And the CONTROL-frame rate is the highest mandatory rate at or below the configured data
+rate on those two PHYs, not the lowest (finding W13, closed 2026-12-20). The EIFS does NOT move
+with it: the reference derives the EIFS from the PHY's lowest mandatory rate outright
+(lines 1241-1244). The two mandatory-rate arrays are `extern` and absent from the extracted
+sources; their contents are the published IEEE sets and their descending ORDER is derived from the
+unbounded loop that reads them - see the W13 entry of `reference-findings.md` for the derivation.
 
 ## 8. Not implemented
 

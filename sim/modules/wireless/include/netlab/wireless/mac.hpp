@@ -207,8 +207,8 @@ private:
     void write_network_load(std::uint64_t bits);
     void drop_from_higher(packet::Packet& body, std::uint64_t bits);
     void write_queue_size();
-    void note_sent(FrameType t, std::uint64_t bits);
-    void note_rcvd(FrameType t, std::uint64_t bits);
+    void note_sent(FrameType t, std::uint64_t bits, SimTime air);
+    void note_rcvd(FrameType t, std::uint64_t bits, SimTime air);
     void log(std::string line) const;
 
     // ---- identity and configuration ----------------------------------------------------------
