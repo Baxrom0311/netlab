@@ -201,7 +201,29 @@ bool MplsLdpMgr::cond_mpls_mgr_complete() {
     return in.type == process::IntrptType::Self && in.code == MPLSC_SELF_INIT2_START;
 }
 
-bool MplsLdpMgr::cond_open_ind() { return false; }  // TPAL open indications have no analogue yet
+// `OPEN_IND` is `(intrpt_type == OPC_INTRPT_REMOTE && intrpt_code == TPALC_EV_IND_OPEN)`
+// (mpls/mpls_ldp_mgr.pr.c:55): TPAL's report that a passive session has been accepted, which the
+// manager answers with `OPEN_PASSIVE` (`:62`) on the `wait -> wait` self-transition tr_15
+// (`:3514`) -- so the reference holds one spare listener at ALL times, not just the one it opened
+// at initialisation (`:3590`).
+//
+// This port has no TPAL at all, and modelling one is not an MPLS change: it is a transport
+// adaptation layer with service registration, per-session client dispatch through an
+// "Application ID" ICI and its own UDP and TCP session objects, used by every application module
+// of the reference. Nor is one needed here, because the indication's whole information content is
+// the protocol of the session that was accepted -- `mpls_ldp_mgr_passive_open` reads
+// `session_ptr->protocol` and nothing else (`:1711-1740`) -- and this port has exactly one
+// session transport: the LDP PDU stream. So the re-arm is driven from the event that IS an
+// accepted passive open here: the dispatcher handing the spare passive listener an
+// Initialization, which happens precisely when a peer this node is passive towards opens a
+// session. Until finding M40 this condition was hardwired `false`, the correct re-arm in
+// `act_open_passive` was unreachable, and the listener opened at initialisation was the only one
+// that ever existed -- so a node could accept exactly ONE passive session for the whole run.
+//
+// The reference's UDP arm has no analogue and needs none: it re-opens the passive DISCOVERY
+// session (`tpal_session_open_passive`, no session manager), and here hellos arrive on the stream
+// with no listener object to consume.
+bool MplsLdpMgr::cond_open_ind() { return open_indication_; }
 
 bool MplsLdpMgr::cond_sim_end() { return intrpt().type == process::IntrptType::EndSim; }
 
@@ -210,6 +232,8 @@ bool MplsLdpMgr::cond_fail_rec() {
     return in.type == process::IntrptType::Fail || in.type == process::IntrptType::Recover;
 }
 
+// `mpls_ldp_mgr_passive_open (session_ptr->protocol)` (mpls/mpls_ldp_mgr.pr.c:1711-1740), the
+// `"tcp"` arm at `:1734`.
 void MplsLdpMgr::act_open_passive() {
     // The listener is re-armed so that there is always exactly one spare passive session manager.
     (void)session_start(SessionRole::LDP_Session_Passive, nullptr, nullptr, kNoOutgoingInterface);
@@ -307,6 +331,10 @@ void MplsLdpMgr::hello_adjacency_recover(const HelloAdjacency& adj) {
 }
 
 void MplsLdpMgr::wait_exit() {
+    // The open indication is a property of THIS activation only: the reference gets it as its own
+    // remote interrupt from TPAL and takes `wait -> wait : OPEN_IND / OPEN_PASSIVE` on that one
+    // activation (finding M40).
+    open_indication_ = false;
     const process::Interrupt& in = intrpt();
     switch (in.type) {
         case process::IntrptType::Stream:
@@ -665,6 +693,12 @@ void MplsLdpMgr::incoming_packet_process() {
                 (void)op_pk_destroy(*pk);
                 break;
             }
+            // The spare passive listener is the one taking this session, so it has been consumed:
+            // that is this port's accepted passive open, and `cond_open_ind` turns it into the
+            // reference's re-arm one transition later (finding M40). It is raised whatever the
+            // Initialization turns out to say, because the reference re-arms on the TPAL
+            // indication alone -- the open was accepted before the LDP message was read.
+            if (op_pro_equal(target, passive_session_)) open_indication_ = true;
             LdpSessionInfo info;
             info.shared = shared_.get();
             info.command = LdpMgrCommand::MplsC_LDP_Mgr_Incoming_Packet;

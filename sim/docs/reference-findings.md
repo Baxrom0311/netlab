@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 35
+    open findings: 34
 
 ## Settled by a reading, and NOT a finding
 
@@ -5416,8 +5416,36 @@ should not spend it again.
 ### M40 — only one LDP peer can ever open a session passively, because the re-arm condition is hardwired false
 
 - **Module:** mpls
-- **Status:** open, reference side VERIFIED 2026-12-20, not fixed -- found as a side effect while
-  building the `ip` module into the MPLS test harness for M4/M5/M20, and outside those three
+- **Status:** closed 2026-12-20, VERIFIED -- found as a side effect while building the `ip` module
+  into the MPLS test harness for M4/M5/M20, and fixed the same day. **What stands in for the TPAL
+  open indication was the whole question, and the answer is: the event, not the layer.** Modelling
+  TPAL is not an MPLS change -- it is a transport-adaptation layer with service registration,
+  per-session client dispatch through an "Application ID" ICI and its own UDP and TCP session
+  objects, used by every application module of the reference -- and it is not needed, because the
+  indication's entire information content is the protocol of the session that was accepted:
+  `mpls_ldp_mgr_passive_open` reads `session_ptr->protocol` and nothing else (`:1711-1740`), and
+  this port has exactly one session transport, the LDP PDU stream. So `cond_open_ind` is now true
+  for exactly the one activation in which the dispatcher handed the spare passive listener an
+  Initialization, which is what an accepted passive open IS here, and `act_open_passive` -- which
+  was already written and already correct -- re-arms. The flag is set in
+  `incoming_packet_process` and cleared at the top of every `wait_exit`, so it lives one
+  activation, which is the reference's own shape: there too the indication is a separate
+  activation from the data, and the re-arm is unconditional on what the LDP message turns out to
+  say, because the open was accepted before the message was read. The reference's UDP arm needs no
+  analogue: it re-opens the passive DISCOVERY session with no session manager, and here hellos
+  arrive on the stream with no listener object to consume. **Correction to this entry (rule 1):**
+  it said `:1734` and `:3590` are the two listener-creating calls "at init and on the same
+  transition" -- the roles are the other way round. `:3590` is the `init2` exit executive's call
+  and `:1734` is the one inside `mpls_ldp_mgr_passive_open`, i.e. on the transition, and that one
+  is reached only on the function's `"tcp"` branch. The other five citations hold exactly as
+  written. The regression test is `M40: a node passive towards two peers establishes both
+  sessions` in `tests/test_redist.cpp`; with `cond_open_ind` put back to `return false;` it fails
+  7 assertions -- `session_up` false on both adjacencies, `operational_sessions` `0 == 2`,
+  `session_children` `1 == 3` and the hub's Label Requests still queued in `pending_requests` --
+  and the M4 and M20 tests fail 4 more between them, because **the workaround is gone**: both now
+  name their hub `R0` so that it sorts first and is the passive side of both sessions, which is
+  the natural hub-and-spoke and was unbuildable before this. Whole `netlab_mpls_tests`, Debug with
+  ASan and UBSan: 202346 assertions in 179 cases, against 202327 in 178 before.
 - **Reference:** `mpls/mpls_ldp_mgr.pr.c:55` defines `OPEN_IND` as
   `(intrpt_type == OPC_INTRPT_REMOTE && intrpt_code == TPALC_EV_IND_OPEN)`, a real condition on
   TPAL's open indication; `:62` defines `OPEN_PASSIVE` as
@@ -5444,11 +5472,10 @@ should not spend it again.
   Label Requests sit in `pending_requests` for the remainder of the run -- no label binding is ever
   exchanged in either direction. Any topology where a node is the passive side to more than one
   neighbour is affected, which includes every hub-and-spoke whose hub sorts lowest.
-- **Not a blocker for M4/M5/M20.** Their tests name hubs so that the hub is the active side, which
-  avoids this entirely; the workaround is recorded in the test rather than hidden.
-- **What a fix needs:** TPAL open indications have no analogue in this port at all, so this is not
-  a one-line change -- either the indication is modelled, or the re-arm is driven from whatever
-  event here stands in for an accepted passive open. Decide which before writing a test.
+- **The M4/M20 workaround is dropped.** Those tests named their hub so that it was the ACTIVE side
+  of both sessions. Both now name it `R0`, the passive side of both, and both fail without this
+  fix -- M4 on its two Label-Request counts and M20 on both neighbours' labels -- so they exercise
+  it rather than avoid it.
 
 ### K1 — ICI formats declare a per-attribute default value; ours initialises every attribute to zero
 

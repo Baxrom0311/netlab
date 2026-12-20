@@ -300,6 +300,17 @@ yet (see `sim/HANDOFF.md`); they are listed as open items below.
   reference's `session_ici_ptr` picks) but models no transport delay, no TCP flow control and no
   connection failure. Binding it to `sim/modules/tcp`'s `TcpApi` and the UDP equivalent is the
   next step; the session cookie's analogue is already in place.
+
+  One consequence of that substitution had to be decided rather than inherited, and it was
+  (finding M40). The reference's manager re-arms its spare passive listener on TPAL's
+  `TPALC_EV_IND_OPEN`, so it holds one at all times; this port has no such indication and
+  `cond_open_ind` was hardwired `false`, which left the re-arm unreachable and let a node accept
+  exactly one passive session for the whole run. The indication is NOT modelled -- its entire
+  information content is the protocol of the accepted session, and this port has one session
+  transport -- so the re-arm is driven from the event that is an accepted passive open here: the
+  dispatcher handing the spare listener an Initialization. The reference's UDP arm, which re-opens
+  the passive discovery session, needs no analogue, because hellos arrive on the stream with no
+  listener object to consume.
 * **The TE bandwidth counter lives here, not in `ip`.** Spec 24.2 item 4 says it belongs in the
   ip module because `ip_dispatch` also reads the available bandwidth. `TeResources` in
   `node.hpp` is the whole of it — a scalar per interface with the two configured limits — and
