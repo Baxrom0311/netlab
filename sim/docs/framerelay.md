@@ -331,7 +331,7 @@ Per-PVC, local, dimensioned by PVC index (17):
 | Name | Written |
 |---|---|
 | `Frame Relay PVC.Delay (sec)` | per received frame |
-| `Frame Relay PVC.Delay Variance` | per received frame (Welford) |
+| `Frame Relay PVC.Delay Variance` | per received frame; **population variance, divided by n** (Welford summation, reference divisor -- see below) |
 | `Frame Relay PVC.Load (bits)`, `.Load (bits/sec)`, `.Load (packets)`, `.Load (packets/sec)` | on handing a frame **to** the network |
 | `Frame Relay PVC.Throughput (bits)`, `.Throughput (bits/sec)`, `.Throughput (packets)`, `.Throughput (packets/sec)` | on receiving a frame **from** the network; the bit forms carry the **decapsulated packet**, not the frame (F5) |
 | `Frame Relay PVC.Outbound Utilization` | paired with Load; `100 * bits / CIR` (line rate if zero-CIR) |
@@ -343,6 +343,24 @@ Per-PVC, local, dimensioned by PVC index (17):
 Global (12): `Frame Relay.Delay (sec)`, `.Delay Variance`, `.Load (bits|bits/sec|packets|
 packets/sec)`, `.Throughput (bits|bits/sec|packets|packets/sec)`, `.Network Congestion Status`,
 `.Residual Error Rate`.
+
+**The delay variance divides by n (changed 2026-12-20, measured).** Both `Delay Variance` series
+are what the reference's FRAD writes from `oms_stat_variance_obtain`
+(`frms_frad_conn_v2.pr.c:2371-2373`, `:2381-2383`), and that function divides by `sample_count` on
+both terms. This was measured rather than read: the function was called inside a running reference
+simulation with a hand-fed sample (probe `NLRNGmk.em.c` mode 5, 2026-12-20), and 1..6 gave 0,
+0.25, 0.66666666666666696, 1.25, 2, 2.9166666666666661 -- the population variance, where the
+unbiased form gives 0.5, 1, 1.667, 2.5, 3.5. Ours used to divide by n-1, so it was a factor
+n/(n-1) too large: **2x at the second frame, 1.5x at the third, 10 % at the tenth, under 1 % past
+the hundredth**.
+
+One thing is deliberately **not** copied: the reference's summation,
+`sample_sq_sum/n - average*average`. The same probe fed it `1000.0 + 1e-6*i` for i = 0..3 and got
+**-1.1641532182693481e-10** -- a negative variance, two orders of magnitude outside the
+`(variance > -1E-12)` clamp its own comment says is there to catch exactly that, against a true
+variance of 1.25e-12. We keep Welford's summation, so we match its value and not its round-off.
+`sim/modules/atm/src/stats.cpp:32-39` already divided by n and clamped; framerelay was the odd one
+out. See `reference-findings.md` U3.
 
 Cloud, local (6): `Frame Relay Cloud.Packet Latency (sec)`, `.Traffic Dropped (packets/sec)`,
 `.Traffic Received (bits/sec)`, `.Traffic Forwarded (bits/sec)`,

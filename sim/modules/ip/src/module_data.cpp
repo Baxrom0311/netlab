@@ -64,7 +64,6 @@ FlowStats::Flow& FlowStats::row_for(netaddr::Ipv4Address src, netaddr::Ipv4Addre
     const auto key = std::pair<std::uint32_t, std::uint32_t>{src.value(), dest.value()};
     const auto it = index.find(key);
     if (it != index.end()) return flows[it->second];
-    if (flows.size() >= kFlowMaxDimension) return overflow;
     index.emplace(key, flows.size());
     flows.push_back(fresh);
     return flows.back();

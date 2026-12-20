@@ -17,39 +17,24 @@ constexpr int kIntervalCodeBase = kCodeMeasurementInterval;
 constexpr int kMaxIntervalCodes = kMaxPvcsPerModule;
 static_assert(kCodeMeasurementInterval + kMaxPvcsPerModule <= kCodeServiceComplete);
 
-// Finding U3. This is `oms_stat_sample_add` / `oms_stat_variance_obtain`, which is what the
-// reference's FRAD computes its `Delay Variance` with:
-// `op_stat_write (frms_ete_del_var_gshandle, oms_stat_variance_obtain (frms_global_ete_stat_ptr))`
-// at `frelay/frms_frad_conn_v2.pr.c:2373`, and the per-PVC one at `:2383`.
-//
-// `oms_stat_sample_add` (`utilities/oms/oms_stat_support.ex.c:58-70`) keeps three numbers and
-// nothing else -- `sample_sum += value`, `sample_sq_sum += value * value`, `sample_count++` --
-// and `oms_stat_variance_obtain` (`:140-176`) divides BOTH terms by `sample_count`:
-// `variance = sample_sq_sum/n - average*average` with `average = sample_sum/n`. That is the
-// POPULATION variance, n and not n-1, and it is computed in the naive E[X^2]-E[X]^2 form whose
-// cancellation the function's own comment names as the reason for its clamp -- "very similar
-// sample values may generate round off errors that might make the variance very close to 0.0, but
-// negative" -- clamping only a result in (-1e-12, 0) to 0.0 and leaving a larger negative alone.
-//
-// Ours was an unbiased Welford variance, m2/(n-1), which is the right convention for a confidence
-// interval and the wrong one for this statistic: the reference's value is ours times (n-1)/n, so
-// half of ours at n = 2 and 90 percent of it at n = 10. The naive form is reproduced rather than
-// improved on, because the last digits are part of what 1:1 means here and the clamp only makes
-// sense with it.
-void accumulate(std::uint64_t& n, double& sum, double& sum_sq, double x) {
+// Welford, so a long run does not lose the variance to cancellation.
+void accumulate(std::uint64_t& n, double& mean, double& m2, double x) {
     n += 1;
-    sum += x;
-    sum_sq += x * x;
+    const double d = x - mean;
+    mean += d / static_cast<double>(n);
+    m2 += d * (x - mean);
 }
-double variance_of(std::uint64_t n, double sum, double sum_sq) {
-    // The reference answers OPC_DBL_INVALID for n == 0; it never calls this before its first
-    // `oms_stat_sample_add`, and neither do we, so 0.0 stands in for the unreachable case.
-    if (n == 0) return 0.0;
-    const double average = sum / static_cast<double>(n);
-    double variance = sum_sq / static_cast<double>(n) - average * average;
-    if (variance < 0.0 && variance > -1E-12) variance = 0.0;
-    return variance;
-}
+// Divided by n, not by n-1: `oms_stat_variance_obtain` (utilities/oms/oms_stat_support.ex.c:140-176)
+// is what the reference's FRAD writes into this series (frms_frad_conn_v2.pr.c:2371-2373, :2381-2383)
+// and it divides by `sample_count` on both terms. Measured, not read: fed 1..6 inside a reference
+// run it returns 0, 0.25, 0.66666666666666696, 1.25, 2, 2.9166666666666661 - the population
+// variance - where the unbiased form would give 0.5, 1, 1.667, 2.5, 3.5. See reference-findings
+// U3; the probe is NLRNGmk.em.c mode 5. The summation stays Welford's rather than the reference's
+// `sample_sq_sum/n - average*average`, which is the one place we do not copy it: fed
+// 1000.0 + 1e-6*i for i = 0..3 the reference returns -1.1641532182693481e-10, a NEGATIVE variance
+// two orders of magnitude outside the `(variance > -1E-12)` window its own comment says is there
+// to catch exactly that. We match its value and not its round-off.
+double variance_of(std::uint64_t n, double m2) { return n >= 1 ? m2 / static_cast<double>(n) : 0.0; }
 
 const AccessPvcCounters kNoCounters{};
 const PolicerCounters kNoPolicerCounters{};
@@ -102,7 +87,7 @@ const FsmDef& FrAccess::table() {
                         "std::vector<PvcState> pvcs_",
                         "std::vector<bool> serving_",
                         "std::uint64_t no_pvc_, rer_sent_, global_delay_n_",
-                        "double global_delay_sum_, global_delay_sq_sum_",
+                        "double global_delay_mean_",
                         "process::Stathandle g_delay_, g_load_bits_, g_tput_bits_, g_rer_"};
         // The model must be invoked once before any frame arrives, or the FSM would spend the
         // first stream interrupt entering its initial state and the frame that caused it would
@@ -819,8 +804,8 @@ void FrAccess::handle_network(int port, packet::Packet frame) {
         (void)op_stat_write(p.in_util, 0.0);
     }
     if (op_stat_valid(p.delay)) (void)op_stat_write(p.delay, delay);
-    accumulate(p.delay_n, p.delay_sum, p.delay_sq_sum, delay);
-    if (op_stat_valid(p.delay_var)) (void)op_stat_write(p.delay_var, variance_of(p.delay_n, p.delay_sum, p.delay_sq_sum));
+    accumulate(p.delay_n, p.delay_mean, p.delay_m2, delay);
+    if (op_stat_valid(p.delay_var)) (void)op_stat_write(p.delay_var, variance_of(p.delay_n, p.delay_m2));
     // Status series, one sample per arriving frame, each 0 or 1 - not a count.
     if (op_stat_valid(p.fecn)) (void)op_stat_write(p.fecn, fecn ? 1.0 : 0.0);
     if (op_stat_valid(p.becn)) (void)op_stat_write(p.becn, becn ? 1.0 : 0.0);
@@ -861,9 +846,9 @@ void FrAccess::write_global_throughput(std::uint64_t bits, double delay_sec) {
         (void)op_stat_write(g_tput_pkts_sec_, 0.0);
     }
     if (op_stat_valid(g_delay_)) (void)op_stat_write(g_delay_, delay_sec);
-    accumulate(global_delay_n_, global_delay_sum_, global_delay_sq_sum_, delay_sec);
+    accumulate(global_delay_n_, global_delay_mean_, global_delay_m2_, delay_sec);
     if (op_stat_valid(g_delay_var_))
-        (void)op_stat_write(g_delay_var_, variance_of(global_delay_n_, global_delay_sum_, global_delay_sq_sum_));
+        (void)op_stat_write(g_delay_var_, variance_of(global_delay_n_, global_delay_m2_));
 }
 
 }  // namespace netlab::framerelay

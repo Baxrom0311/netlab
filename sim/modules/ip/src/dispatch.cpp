@@ -81,6 +81,19 @@ const FsmDef& IpDispatch::table() {
             {"rfc icmp errors", AttrValue{std::int64_t{0}}, "",
              "generate the ICMP errors the RFCs require; OPNET generates none (spec 20.1)", {}},
         };
+        // The DIMENSIONED statistics of this model, with the dimension the reference declares.
+        // Measured from `ip/ip_dispatch.pr.m`'s statistic records on 2026-12-20 (the layout is in
+        // sim/docs/process.md section 1): both end-to-end series are declared with 101 and nothing
+        // else this model registers is dimensioned here -- `IP.Number of Hops` either way is 0,
+        // and the reference's other dimensioned IP statistics belong to groups this model does not
+        // write (`IP Interface.*` 32, `IP.CAR * Traffic Dropped` 100), so declaring them would be
+        // inert. A statistic absent from this list is undimensioned. Finding U5.
+        d.statistics = {
+            StatDef{"IP", "End-to-end Delay (sec)", StatScope::Local, kEteDelayDimension,
+                    "per-conversation end-to-end delay; dimension 0 is the presence probe"},
+            StatDef{"IP", "End-to-end Delay Variation (sec)", StatScope::Local, kEteDelayDimension,
+                    "per-conversation delay variation; the reference assumes the same dimension as the delay"},
+        };
         // Our own state, in our own names and types -- the convention is in
         // sim/docs/model-authoring.md: this field describes what the class actually holds,
         // never a transliteration of the reference's declarations.

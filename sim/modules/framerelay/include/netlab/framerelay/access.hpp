@@ -91,11 +91,10 @@ private:
         std::int64_t byte_increment = 0;
         std::int64_t traffic_limit = 0;
         double drate_for_util = 0;         // CIR when policed, the line rate when zero-CIR
-        // Delay accumulators for `Delay Variance`: the count, the sum and the sum of squares,
-        // which is exactly what `oms_stat_sample_add` keeps (finding U3).
+        // Delay accumulators for `Delay Variance` (Welford, so no catastrophic cancellation).
         std::uint64_t delay_n = 0;
-        double delay_sum = 0;
-        double delay_sq_sum = 0;
+        double delay_mean = 0;
+        double delay_m2 = 0;
         bool stats_registered = false;
         process::Stathandle delay{}, delay_var{};
         process::Stathandle load_bits_h{}, load_bits_sec{}, load_pkts{}, load_pkts_sec{};
@@ -174,7 +173,7 @@ private:
     // Our own residual-error-rate pair for the global series; see deviation FR-D3.
     std::uint64_t rer_sent_ = 0, rer_destroyed_ = 0;
     std::uint64_t global_delay_n_ = 0;
-    double global_delay_sum_ = 0, global_delay_sq_sum_ = 0;
+    double global_delay_mean_ = 0, global_delay_m2_ = 0;
 
     process::Stathandle g_delay_{}, g_delay_var_{};
     process::Stathandle g_load_bits_{}, g_load_bits_sec_{}, g_load_pkts_{}, g_load_pkts_sec_{};

@@ -68,6 +68,29 @@ Statistics are declared with group, name, description, collection mode (`bucket/
 `Traffic Sink.Traffic Received (bits | bits/sec | packets | packets/sec)` and
 `Traffic Sink.End-to-End Delay (seconds)`, each local and global.
 
+**A statistic declaration also carries its DIMENSION, decoded 2026-12-20 (finding U5).** Each
+record in the statistic list begins with the 8-byte marker `d4 b2 49 ad 25 94 c3 7d` and then reads
+
+```
+<name: len32 + bytes> <max_dim_size: int32> <int32> <description strings> <group> <capture mode> <draw style>
+```
+
+so the number is in plain sight and `strings` alone misses it. Measured over the shipped models:
+`ip/ip_dispatch.pr.m` declares `IP.End-to-end Delay (sec)` and its Variation with **101** and
+`IP.Number of Hops -->` with **0**; `IP Interface.Traffic Sent (bits/sec)` and its siblings with
+**32** and the four `IP.CAR * Traffic Dropped` with **100**; `tcp/tcp_conn_v3.pr.m` declares every
+`TCP Connection.*` with **32**; `applications/gna_ftp_cli.pr.m` every `Client Ftp.*` with **100**;
+`applications/gna_clsvr_mgr.pr.m` every `Client * .*` with **200**; and
+`applications/gna_http_cli.pr.m` every `Client Http.*` with **32** *except*
+`Client Http.Object Response Time (seconds)`, which is **150**. A model's GLOBAL statistics are a
+second list in the same file with the same layout and the field is **0** in all of them -- the
+`HTTP` group's copy of `Object Response Time (seconds)` reads 0 where the `Client Http` group's
+reads 150 -- which is why `op_stat_obj_dim_size_get` can answer 0 for a global statistic and why
+`oms_dim_stat_support.ex.c:139-142` calls that a workaround rather than a bug.
+
+This is what `FsmDef::statistics` holds, and it is a declaration list like `attributes`: nothing is
+generated from it, and a statistic absent from it is undimensioned.
+
 ## 2. FSM execution semantics (reproduced exactly)
 
 From the generated code shape of `sink.pr.c` (`FSM_ENTER` → block switch → per state
@@ -321,6 +344,47 @@ and verified over the 840 vectors of every series export this project has staged
 is not in `StatRec::samples`, `op_stat_read` does not see it, no statistic wire fires for it, and
 `validate::reduce` drops it, so nothing a model or a comparison can observe changed when it landed.
 
+### 7.1 Dimensioned statistics (ported: `Oms_Dim_Stat_*`)
+
+One statistic NAME, many series -- one per conversation, per connection, per VLAN, per job -- where
+the model does not know how many until the run is under way. `netlab/process/dim_stat.hpp` and
+`src/dim_stat.cpp` are a port of the reference's `utilities/oms/oms_dim_stat_support.ex.c`
+(provenance and the full name mapping are in the header; sim/CONTRACT.md is the permission and the
+marking obligation). Finding U5.
+
+- `ProcessorModule::dim_stats().reg(module, module_id, group, stat, key, scope)` is
+  `Oms_Dim_Stat_Reg`. `key` is the ANNOTATION string, and the reference's own usage note
+  (`:31-33`) makes it the deduplication key: the same key returns the same handle and consumes no
+  second dimension. LOCAL registers through `op_stat_obj_reg` against `module_id` and GLOBAL
+  through `op_stat_reg`, both with the same `next_dim_index` -- the split is the reference's
+  workaround for `op_stat_obj_reg` not taking a scope (`:356-362`), not a statement about the index
+  (finding U4).
+- **The ceiling.** `:350` admits a registration only while `next_dim_index < max_dim_size`, and
+  `max_dim_size` is read once per descriptor from the declaration above, through
+  `op_stat_dim_size_get` / `op_stat_obj_dim_size_get`. Past it the call returns the nil handle and
+  every `dim_stat_write` through that handle is DISCARDED IN SILENCE (`:196-200`, in the
+  reference's own words "otherwise, does nothing"). A statistic declared with dimension 0, or not
+  declared at all, therefore admits no dimensioned registration at all -- which is why this layer
+  is additional to `op_stat_reg` and not a replacement for it.
+- **The slot accounting.** `:377` increments the index BEFORE the probe test at `:381`, so a
+  registration the run does not collect still consumes a slot, and `:395-400` then frees the
+  handle. But `:156-165` inserts a brand-new descriptor only when its first registration produced a
+  handle, so a statistic nothing probes fails its first registration and its descriptor is thrown
+  away with the slot it burnt. Since probing is per statistic and not per index, both in the
+  reference and here (`Network::statistic_collected` takes a name), **the burn never accumulates in
+  a real run**: it is reproduced exactly and has no observable. The test that pins it has to
+  suppress the statistic between two registrations, which no probe file can do.
+- **One deliberate deviation: the GLOBAL descriptor's key.** `:110-122` keys a local descriptor on
+  (module id, group, name) and a global one on (group, name) alone, so two modules writing one
+  global dimensioned statistic share a descriptor and allocate indices from one counter in the
+  order they reach it. Ours keeps the module id in both. Two reasons, and the second is the
+  binding one: our `Stathandle` names the module that registered it, so one handle cannot be shared
+  the way the reference shares it; and a descriptor reachable from two partition threads would
+  assign indices in an order that depends on the thread count and the partitioning, which
+  CONTRACT.md forbids without qualification. Every `Oms_Dim_Stat_Reg` call site in the reference
+  passes `OPC_STAT_LOCAL` except `bridges/bridge_mac_relay_entity_v2.pr.c:932`, so the deviation
+  is confined to the VLAN statistics; it is recorded as the open part of U5.
+
 ## 8. Attributes and topology
 
 `op_ima_obj_attr_get(objid, name, &value)` reads model attributes of any object through the
@@ -354,10 +418,16 @@ OPNET distribution strings use OPNET's argument order (`simple_source` offers `e
 `normal (mean, variance)`, `erlang (scale, shape)`, `gamma (scale, shape)`, `pareto (location, shape)`,
 `triangular (min, max)`, `uniform (min, max)`, `uniform_int (min, max)`, `weibull (shape, scale)`,
 `constant (mean)`, `lognormal (mean, variance)`, `poisson`, `binomial`, `bernoulli`, `geometric`,
-`fast_normal`, plus `chi_square`, `extreme`, `laplace`, `logistic`, `power function`, `rayleigh`,
-`scripted (filename)` which are not reproduced). `op_dist_load(name, a, b)` /
+`fast_normal`, plus `chi_square`, `extreme`, `laplace`, `logistic`, `power function` and
+`rayleigh`, all six added 2026-12-20 by finding N9, and `scripted (filename)`, whose playback
+exists in `netlab::rng` but whose file read needs the still-unimplemented `op_prg_gdf_read`, so
+the name is refused). `op_dist_load(name, a, b)` /
 `op_dist_load_from_string` map them onto `rng::Distribution`: variance becomes a standard deviation,
-`gamma/erlang (scale, shape)` become `(shape, scale)`, `pareto (location, shape)` becomes
+`gamma/erlang (scale, shape)` become `(shape, scale)` -- the reference's own
+`oms_dist_mean_compute` / `oms_dist_variance_compute` contradict the `erlang` attribute string on
+both arguments, and a measurement of the reference's own generator settles it in the attribute
+string's favour, so those two helpers are a reference defect (finding N8) --,
+`pareto (location, shape)` becomes
 `(shape, scale=location)`, the two-argument triangular is symmetric. `op_dist_outcome` draws from the
 current process's stream; `op_dist_uniform(limit)` and `op_dist_exponential(mean)` are shortcuts.
 `op_prg_list_*` is a list of element pointers with head/tail/index positions, `op_prg_mem_*` wrap
@@ -447,6 +517,15 @@ fields, ICIs, subqueues, results output), `simple_source -> acb_fifo -> sink` M/
 results across partitions/threads, and the checked-in KP coverage table (including a check that
 every procedure name the reference kernel does not export is marked as ours).
 
+Added 2026-12-20 with the dimensioned-statistic layer (section 7.1): the declared dimension read
+back through both KPs including the object form's 0 for a global statistic, a module-level
+declaration overriding its model's, a network-wide declaration answering for a global name, the
+ceiling refusing the fourth of five flows with the two writes past it lost in silence, an
+undimensioned and an undeclared statistic admitting nothing, the annotation key deduplicating
+registrations, the slot increment standing before the probe test, a fresh descriptor being
+forgotten when its first registration is unprobed, the global arm keeping its index, the four nil
+handle no-ops, and identical index assignment across 1/2 partitions x 1/2/4 threads.
+
 Added with the review fixes: the end of the run (`op_sim_end` time, interrupts of the end's own
 time, an earlier event of another partition surviving another partition's end, identical results
 for 1/2 partitions and 1/2/4 threads), refused re-entrant invocations, packet attributes across
@@ -465,9 +544,10 @@ than the lookahead being refused deterministically while the event still fires.
 
 ## 13. Known limits
 
-* 76 declared KPs return `KpError::Unimplemented` (`op_sar_*`, `op_anim_*`, `op_apptrack_*`,
-  radio/route/table/traffic-demand families, colours, mutexes, dimensioned statistics, position
-  and state attributes, memory objects); see `process-kp-coverage.md`.
+* 73 declared KPs return `KpError::Unimplemented` (`op_sar_*`, `op_anim_*`, `op_apptrack_*`,
+  radio/route/table/traffic-demand families, colours, mutexes, position and state attributes,
+  memory objects); see `process-kp-coverage.md`. Dimensioned statistics left this list on
+  2026-12-20 (section 7.1).
 * `op_dist_load` has no `chi_square`, `extreme`, `laplace`, `logistic`, `power function`,
   `rayleigh` or `scripted` (missing in the `rng` module).
 * A cross-partition `Evhandle` is cancellable (`op_ev_cancel` hands the kernel an anti-message),

@@ -119,18 +119,17 @@ TEST_CASE("M4: ECMP over LDP gets one NHLFE per equal-cost next hop, not one in 
     // NHLFE at all, so ECMP over LDP collapsed to whatever a later Label Mapping happened to
     // create.
     //
-    // R3 is the hub, and it is named so that it sorts AFTER both neighbours: the larger name is
-    // the ACTIVE side of an LDP session (`session_role_determine`), and this harness's manager
-    // keeps one spare passive session manager per node, so a node that is passive towards two
-    // peers at once establishes neither session. That is a property of the scenario, not of this
-    // finding.
+    // R0 is the hub, and it sorts BEFORE both neighbours, so it is the PASSIVE side of both
+    // sessions (`session_role_determine`). Until finding M40 closed, that was unbuildable -- the
+    // manager re-armed no listener, so a node passive towards two peers established neither
+    // session -- and this test had to name its hub last to avoid it.
     Scenario sc;
     sc.enable_ip();
+    sc.add_router("R0", 0, /*with_rsvp=*/false);
     sc.add_router("R1", 0, /*with_rsvp=*/false);
     sc.add_router("R2", 0, /*with_rsvp=*/false);
-    sc.add_router("R3", 0, /*with_rsvp=*/false);
-    sc.connect("R3", 1, "R1", 1);
-    sc.connect("R3", 2, "R2", 2);
+    sc.connect("R0", 1, "R1", 1);
+    sc.connect("R0", 2, "R2", 2);
     sc.configure([](Router& r) {
         r.setup.ldp_discovery_start_time = 1.0;
         r.setup.ldp_discovery_end_time = 1000.0;
@@ -138,12 +137,12 @@ TEST_CASE("M4: ECMP over LDP gets one NHLFE per equal-cost next hop, not one in 
         r.setup.discovery.link_hello_hold_time = 1000.0;
         r.data->ldp_topo_enabled = true;
     });
-    sc.add_route("R3", sec(20), "10.9.9.0/24",
+    sc.add_route("R0", sec(20), "10.9.9.0/24",
                  {Hop{Scenario::addr_of("R1", 1), 1}, Hop{Scenario::addr_of("R2", 2), 2}});
     sc.publish();
     REQUIRE(sc.run(sec(40)).has_value());
 
-    LabelSpace* ls = sc.router("R3").data->spaces.find(0);
+    LabelSpace* ls = sc.router("R0").data->spaces.find(0);
     REQUIRE(ls != nullptr);
     const LabelInfo* ftn = ls->ftn_entry("10.9.9.0");
     REQUIRE(ftn != nullptr);
@@ -225,17 +224,18 @@ TEST_CASE("M20: a Label Mapping updates the NHLFE facing the neighbour it came f
     // irrespective of interface, so with two equal-cost next hops both downstream labels landed
     // in the last-added record and one LSP carried the other's outgoing label.
     //
-    // R3 is the hub (the larger name is the active side of an LDP session, and a node can only be
-    // passive towards one peer here). R1 and R2 each hold a FEC for the prefix with a label of
-    // their own, and the labels are made to DIFFER by giving R2 an earlier prefix so that its
-    // next dynamic label is 17 where R1's is 16.
+    // R0 is the hub and sorts BEFORE both spokes, so it is the passive side of both sessions --
+    // which only works since finding M40 closed; this test used to have to name its hub last.
+    // R1 and R2 each hold a FEC for the prefix with a label of their own, and the labels are made
+    // to DIFFER by giving R2 an earlier prefix so that its next dynamic label is 17 where R1's
+    // is 16.
     Scenario sc;
     sc.enable_ip();
+    sc.add_router("R0", 0, /*with_rsvp=*/false);
     sc.add_router("R1", 0, /*with_rsvp=*/false);
     sc.add_router("R2", 0, /*with_rsvp=*/false);
-    sc.add_router("R3", 0, /*with_rsvp=*/false);
-    sc.connect("R3", 1, "R1", 1);
-    sc.connect("R3", 2, "R2", 2);
+    sc.connect("R0", 1, "R1", 1);
+    sc.connect("R0", 2, "R2", 2);
     sc.configure([](Router& r) {
         r.setup.ldp_discovery_start_time = 1.0;
         r.setup.ldp_discovery_end_time = 1000.0;
@@ -243,10 +243,10 @@ TEST_CASE("M20: a Label Mapping updates the NHLFE facing the neighbour it came f
         r.setup.discovery.link_hello_hold_time = 1000.0;
         r.data->ldp_topo_enabled = true;
     });
-    sc.add_route("R1", sec(15), "10.9.9.0/24", {Hop{Scenario::addr_of("R3", 1), 1}});
-    sc.add_route("R2", sec(10), "10.8.8.0/24", {Hop{Scenario::addr_of("R3", 2), 2}});
-    sc.add_route("R2", sec(15), "10.9.9.0/24", {Hop{Scenario::addr_of("R3", 2), 2}});
-    sc.add_route("R3", sec(25), "10.9.9.0/24",
+    sc.add_route("R1", sec(15), "10.9.9.0/24", {Hop{Scenario::addr_of("R0", 1), 1}});
+    sc.add_route("R2", sec(10), "10.8.8.0/24", {Hop{Scenario::addr_of("R0", 2), 2}});
+    sc.add_route("R2", sec(15), "10.9.9.0/24", {Hop{Scenario::addr_of("R0", 2), 2}});
+    sc.add_route("R0", sec(25), "10.9.9.0/24",
                  {Hop{Scenario::addr_of("R1", 1), 1}, Hop{Scenario::addr_of("R2", 2), 2}});
     sc.publish();
     REQUIRE(sc.run(sec(60)).has_value());
@@ -255,7 +255,7 @@ TEST_CASE("M20: a Label Mapping updates the NHLFE facing the neighbour it came f
     CHECK(sc.router("R1").data->spaces.find(0)->ftn_entry("10.9.9.0")->label == 16);
     CHECK(sc.router("R2").data->spaces.find(0)->ftn_entry("10.9.9.0")->label == 17);
 
-    LabelSpace* ls = sc.router("R3").data->spaces.find(0);
+    LabelSpace* ls = sc.router("R0").data->spaces.find(0);
     REQUIRE(ls != nullptr);
     const LabelInfo* ftn = ls->ftn_entry("10.9.9.0");
     REQUIRE(ftn != nullptr);
@@ -384,4 +384,69 @@ TEST_CASE("M4: a Withdraw does recycle the label, and a later prefix reuses it")
     CHECK(second->label == 16);
     CHECK(ls->freed_labels().empty());
     CHECK(c.sc.net().errors().empty());
+}
+
+// ---- finding M40 ------------------------------------------------------------------------------
+TEST_CASE("M40: a node passive towards two peers establishes both sessions") {
+    // `mpls_ldp_mgr.pr.c:3514` is `wait -> wait : OPEN_IND / OPEN_PASSIVE` (tr_15): on EVERY
+    // accepted passive open the manager re-arms a fresh listener, so the reference holds one spare
+    // at all times rather than only the one it opened at initialisation (`:3590`). `cond_open_ind`
+    // was hardwired `false` here -- TPAL has no analogue in this port -- so `act_open_passive`, the
+    // re-arm, was written, correct and unreachable, and a node could accept exactly ONE passive
+    // session for the whole run.
+    //
+    // The hub is named so that it sorts BEFORE both spokes, which makes it the passive side to
+    // both (`session_role_determine`: the peer sorting after us means we are passive). That is the
+    // natural hub-and-spoke and it is exactly what used to be unbuildable; `M4` and `M20` above
+    // used to have to name their hub last to avoid it.
+    Scenario sc;
+    sc.enable_ip();
+    sc.add_router("A", 0, /*with_rsvp=*/false);
+    sc.add_router("B", 0, /*with_rsvp=*/false);
+    sc.add_router("C", 0, /*with_rsvp=*/false);
+    sc.connect("A", 1, "B", 1);
+    sc.connect("A", 2, "C", 2);
+    sc.configure([](Router& r) {
+        r.setup.ldp_discovery_start_time = 1.0;
+        r.setup.ldp_discovery_end_time = 1000.0;
+        r.setup.discovery.link_hello_interval = 2.0;
+        r.setup.discovery.link_hello_hold_time = 1000.0;
+        r.data->ldp_topo_enabled = true;
+    });
+    sc.add_route("A", sec(20), "10.9.9.0/24",
+                 {Hop{Scenario::addr_of("B", 1), 1}, Hop{Scenario::addr_of("C", 2), 2}});
+    sc.publish();
+    REQUIRE(sc.run(sec(40)).has_value());
+
+    LdpShared* a = sc.ldp_of("A");
+    REQUIRE(a != nullptr);
+    // Two adjacencies, and -- the whole finding -- a session on BOTH. Without the re-arm the
+    // second one never gets a listener and `session_up` is false on both, because the first
+    // listener is the only one that ever exists.
+    REQUIRE(a->adjacencies.size() == 2);
+    CHECK(a->adjacencies.all()[0].session_up);
+    CHECK(a->adjacencies.all()[1].session_up);
+    CHECK(a->operational_sessions == 2);
+    CHECK(a->operational_order == std::vector<std::string>{"A:passive", "A:passive"});
+    // Three listeners in all: the one opened at initialisation and one re-armed per accepted
+    // open, so there is always exactly one spare.
+    CHECK(a->session_children == 3);
+    // The label exchange really happened in both directions, which is what the sessions are for:
+    // nothing is left queued and the FTN carries one NHLFE per equal-cost next hop.
+    CHECK(a->pending_requests.empty());
+    LabelSpace* ls = sc.router("A").data->spaces.find(0);
+    REQUIRE(ls != nullptr);
+    const LabelInfo* ftn = ls->ftn_entry("10.9.9.0");
+    REQUIRE(ftn != nullptr);
+    REQUIRE(ftn->nhlfes.size() == 2);
+    const Nhlfe* nb = ls->nhlfe(ftn->nhlfes[0].nhlfe_index);
+    const Nhlfe* nc = ls->nhlfe(ftn->nhlfes[1].nhlfe_index);
+    REQUIRE(nb != nullptr);
+    REQUIRE(nc != nullptr);
+    CHECK(nb->next_hop_address == Scenario::addr_of("B", 1));
+    CHECK(nc->next_hop_address == Scenario::addr_of("C", 2));
+    // Each spoke is the active side of its own session and has one of its own.
+    CHECK(sc.ldp_of("B")->operational_sessions == 1);
+    CHECK(sc.ldp_of("C")->operational_sessions == 1);
+    CHECK(sc.net().errors().empty());
 }

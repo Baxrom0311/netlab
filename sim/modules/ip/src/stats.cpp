@@ -32,6 +32,12 @@ void register_statistics(ModuleData& md) {
     // Dimension 0 is the presence probe the model registers up front (spec 17.1).
     s.ete_probe = reg(stat_name::ete_delay, 0, OPC_STAT_LOCAL);
     s.ete_var_probe = reg(stat_name::ete_variation, 0, OPC_STAT_LOCAL);
+    // And the declared ceiling the per-conversation registrations are held to, read once here the
+    // way `ip_dispatch.pr.c:11932-11933` reads it once at the start of the simulation ("Users will
+    // not need to change code if they change the statistic dimension"). The reference assumes the
+    // delay and the variation share a dimension and says what happens if they do not; so do we.
+    // Finding U5.
+    md.flows.max_dim = op_stat_dim_size_get(stat_name::ete_delay, OPC_STAT_LOCAL).value_or(0);
     s.car_in_pkts = reg(stat_name::car_in_pkts, OPC_STAT_INDEX_NONE, OPC_STAT_LOCAL);
     s.car_in_bits = reg(stat_name::car_in_bits, OPC_STAT_INDEX_NONE, OPC_STAT_LOCAL);
     s.car_out_pkts = reg(stat_name::car_out_pkts, OPC_STAT_INDEX_NONE, OPC_STAT_LOCAL);

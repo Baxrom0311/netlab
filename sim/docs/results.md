@@ -43,7 +43,7 @@ model that does write at that instant (the non-coax Ethernet MAC's two rate grou
 
 | Type | Purpose |
 |---|---|
-| `SampleStat` | count/sum/min/max/mean/variance (Welford, mergeable; UNBIASED, m2/(n-1) -- see the note below) |
+| `SampleStat` | count/sum/min/max/mean/variance (Welford, mergeable; **unbiased, m2/(n-1)** -- see below) |
 | `TimeAverage` | integral of a step function over `SimTime`; `average(t_end)`, `integral(t_end)` |
 | `Histogram` | uniform or custom bin edges, under/overflow, `pdf(bin)`, `cdf(bin)`, `quantile(p)` |
 | `BucketCollector` | per-time-bucket capture: max/min/sum/count/sample_mean/time_average/sum_per_time, emits to a sink (e.g. `VectorWriter::record`) |
@@ -102,7 +102,7 @@ u32 payload_len, u32 crc32(payload), payload
 payload = u8 kind, u8 0, u16 owner_len, u16 name_len, u16 0, owner bytes, name bytes, value blob
 ```
 Value blob by kind: `0 f64` = 8 bytes; `1 i64` = 8 bytes; `2 summary` = u64 count, f64 sum, min, max, mean, m2
-(sum of squared deviations; variance = m2/(n-1)); `3 histogram` = u32 nbins, u32 0, u64 underflow, u64 overflow,
+(sum of squared deviations; variance = m2/(n-1), the unbiased convention -- see the note below); `3 histogram` = u32 nbins, u32 0, u64 underflow, u64 overflow,
 (nbins+1) f64 edges, nbins u64 counts.
 There is no footer: the reader parses sequentially, builds an in-memory index sorted by (owner, name) and returns
 the last write for duplicate keys. A short or CRC-failing record ends parsing; the good prefix is kept and
@@ -152,3 +152,15 @@ results_dump [--json] --aggregate [--level L] <run_dir>...
 ## Performance (10M-sample vector, `test_throughput.cpp`)
 Release, no sanitizers (Apple M-series): write ~30 Msamples/s, zero-copy scan ~430 Msamples/s, full CRC verify 0.16 s.
 With ASan+UBSan the test only asserts loose floors (write > 0.3 M/s, scan > 2 M/s).
+
+## `SampleStat::variance()` is the unbiased one, on purpose (2026-12-20)
+
+`SampleStat::variance()` divides by n-1 and the reference's `oms_stat_variance_obtain`
+(`utilities/oms/oms_stat_support.ex.c:140-176`) divides by n. They are not counterparts and the
+difference is not a defect. `SampleStat::variance()` has no production caller: `ci.cpp:80` and
+`reader.cpp:250` reach it through `stddev()`, and both are multi-run results analysis -- a
+confidence interval over N seeds, which is exactly where the unbiased estimator belongs. The
+reference's function is a MODEL-side variance written into a statistic sample by sample; its
+counterpart here is `variance_of` in `sim/modules/framerelay/src/access.cpp`, which was changed to
+divide by n on 2026-12-20 after the reference's function was measured inside a running simulation.
+See `reference-findings.md` U3.
