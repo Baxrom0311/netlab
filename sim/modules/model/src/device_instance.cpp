@@ -1,5 +1,7 @@
 #include "netlab/model/device_instance.hpp"
 
+#include "netlab/model/coverage.hpp"
+
 #include <algorithm>
 #include <charconv>
 #include <map>
@@ -35,19 +37,38 @@ std::expected<DeviceInstance, DeviceError> instantiate_device(process::Network& 
     if (node_name.empty()) node_name = nm.name;
 
     // --- refuse before creating anything -------------------------------------------------------
-    std::size_t transceivers = 0;
+    // Every module's process model, the transceivers' included. A library transceiver carries no
+    // `process_model` field - in the reference it is a distinct object kind and runs no process at
+    // all - so its model comes from `transceiver_model`, which reads the medium the document
+    // records. See netlab/model/coverage.hpp for why that is a reading and not a guess.
     std::vector<std::string> other_kinds;
+    std::vector<std::string> tx_refusals;
     std::vector<MissingModel> missing;
+    std::map<std::string, std::string, std::less<>> model_of;  // module name -> process model
     for (const Module& m : nm.modules) {
+        std::string model;
         switch (m.kind) {
             case ModuleKind::Transmitter:
-            case ModuleKind::Receiver: ++transceivers; continue;
+            case ModuleKind::Receiver: {
+                auto t = transceiver_model(m);
+                if (t.process_model.empty()) {
+                    // Collected, not returned: a device can be short of process models AND carry a
+                    // transceiver we cannot realise, and the models are the primary report. Every
+                    // refusal is kept so a bus device with eight taps says so eight times rather
+                    // than one tap at a time.
+                    tx_refusals.push_back(std::move(t.refusal));
+                    continue;
+                }
+                model = std::move(t.process_model);
+                break;
+            }
             case ModuleKind::Processor:
-            case ModuleKind::Queue: break;
+            case ModuleKind::Queue: model = m.process_model; break;
             default: other_kinds.push_back(m.name); continue;
         }
-        if (m.process_model.empty()) continue;  // a Queue may legitimately carry none
-        if (net.models().find(m.process_model) == nullptr) missing.push_back(MissingModel{m.name, m.process_model});
+        model_of.emplace(m.name, model);
+        if (model.empty()) continue;  // a Queue may legitimately carry none
+        if (net.models().find(model) == nullptr) missing.push_back(MissingModel{m.name, model});
     }
     if (!missing.empty()) {
         DeviceError e{DeviceErrc::MissingProcessModels, nm.name, {}, std::move(missing)};
@@ -55,15 +76,29 @@ std::expected<DeviceInstance, DeviceError> instantiate_device(process::Network& 
                     " of its modules name a process model this registry does not hold: " + join(e.missing);
         return std::unexpected<DeviceError>(std::move(e));
     }
-    if (transceivers != 0)
-        return fail(DeviceErrc::MissingTransceiverSupport, nm.name,
-                    "device '" + nm.name + "': " + std::to_string(transceivers) +
-                        " transmitter/receiver modules, and process::Network has no transceiver object "
-                        "(sim/docs/node-models.md 2a, definition D2)");
+    if (!tx_refusals.empty()) {
+        std::string msg = "device '" + nm.name + "': " + std::to_string(tx_refusals.size()) +
+                          " of its transceivers cannot be realised: ";
+        for (std::size_t i = 0; i < tx_refusals.size(); ++i) msg += (i ? "; " : "") + tx_refusals[i];
+        return fail(DeviceErrc::MissingTransceiverSupport, nm.name, std::move(msg));
+    }
     if (!other_kinds.empty())
         return fail(DeviceErrc::UnsupportedModuleKind, nm.name,
                     "device '" + nm.name + "': module '" + other_kinds.front() +
                         "' is of a kind process::Network cannot host (Generator/Sink/Other)");
+    // And every transceiver-sourced statistic wire, before anything is created. A source statistic
+    // that matches nothing is accepted by `add_out_statwire` and the wire then carries no value -
+    // the hub's own `ethernet_hub_v2` reads exactly these wires to learn a port is receiving, so a
+    // dead one is a device that instantiates and does not work.
+    for (const Connection& c : nm.connections) {
+        if (c.kind != ConnKind::StatWire) continue;
+        const Module* src = nullptr;
+        for (const Module& m : nm.modules)
+            if (m.name == c.src_module) src = &m;
+        if (src == nullptr) continue;  // reported as Structure below
+        if (auto r = transceiver_statwire_source(*src, c.src_stat); r.stat.empty() && !r.refusal.empty())
+            return fail(DeviceErrc::MissingTransceiverSupport, nm.name, "device '" + nm.name + "': " + r.refusal);
+    }
 
     // --- build ---------------------------------------------------------------------------------
     auto node = net.add_node(node_name);
@@ -74,14 +109,27 @@ std::expected<DeviceInstance, DeviceError> instantiate_device(process::Network& 
     std::map<std::string, process::ObjId, std::less<>> by_name;
     for (const Module& m : nm.modules) {
         process::ModuleAttrs a;
-        a.process_model = m.process_model;
+        a.process_model = model_of[m.name];
         const auto kind = m.kind == ModuleKind::Queue ? process::ModuleKind::Queue : process::ModuleKind::Processor;
         auto id = net.add_module(*node, m.name, kind, a);
         if (!id)
             return fail(DeviceErrc::Network, nm.name,
                         "device '" + nm.name + "': add_module refused module '" + m.name + "'");
         by_name.emplace(m.name, *id);
+        // The one transceiver attribute the document carries a value for. 252 of the library's
+        // 9987 transceiver modules declare a `data rate`; the rest leave the channel's rate to the
+        // link, which a standalone device has none of, so the model's own default stands. `delay`,
+        // `ber` and `ecc threshold` are link properties in the reference too and are left alone.
+        if (m.kind == ModuleKind::Transmitter || m.kind == ModuleKind::Receiver)
+            for (const NamedValue& nv : m.attrs)
+                if (nv.name == "data rate" && nv.value.kind == ValueKind::Double)
+                    net.set_attr(*id, "data rate", process::AttrValue{nv.value.d});
     }
+    const auto src_mod = [&nm](std::string_view name) -> const Module* {
+        for (const Module& m : nm.modules)
+            if (m.name == name) return &m;
+        return nullptr;
+    };
     std::map<std::string, std::size_t, std::less<>> auto_instat;  // fallback numbering per destination
     for (const Connection& c : nm.connections) {
         const auto s = by_name.find(c.src_module);
@@ -98,7 +146,10 @@ std::expected<DeviceInstance, DeviceError> instantiate_device(process::Network& 
                             "device '" + nm.name + "': add_stream refused connection '" + c.name + "'");
         } else {
             process::StatwireAttrs wa;
-            wa.src_stat = c.src_stat;
+            // `[0].point-to-point receiver.busy` -> `point-to-point receiver.busy`: the bracketed
+            // number is the channel and a one-channel transceiver has only channel 0. Checked
+            // above, so this cannot be empty here.
+            wa.src_stat = transceiver_statwire_source(*src_mod(c.src_module), c.src_stat).stat;
             // The library carries a statistic wire's instat index in `dst_stat`, as a decimal
             // string, and leaves `dst_index` at zero - see the `[devices]` case in
             // test_device_library.cpp, which asserts that the document's order IS the reference's
