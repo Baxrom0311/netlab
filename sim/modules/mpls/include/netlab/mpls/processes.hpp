@@ -119,6 +119,14 @@ struct MplsSetup {
     double rsvp_blockade_multiplier = 1.0;
     bool rsvp_jitter = true;  // the 0.5 + uniform(0,1) scaling of spec 13.5
     bool rsvp_sim_efficiency = false;
+    // `LDP Parameters.Recovery Configuration`, the two values `mpls_ldp_mgr_failure_recovery`
+    // compares against `Detect_Immediately` (`mpls_ldp_mgr.pr.c:2727-2740`). Both ship at
+    // `Detect_Immediately` -- "Through Loss of Signal" for a link, "Immediate" for a node, which
+    // are the same symbol value 0 -- so with the shipped configuration a failure is acted on at
+    // once rather than waited out on the hold timer. They were declared in `attributes.cpp` and
+    // read by nothing until finding M8.
+    std::int32_t ldp_link_failure_detection = Detect_Immediately;
+    std::int32_t ldp_node_failure_detection = Detect_Immediately;
 };
 
 // The seam between the attribute interfaces of attributes.hpp and `MplsSetup`, applied once by
@@ -347,6 +355,11 @@ private:
     // `mpls_ldp_mgr_hello_adjacency_destroy` (`mpls_ldp_mgr.pr.c:2577-2642`): marks the adjacency
     // down and walks `upstream_lsps`, telling each LSP across it that its route is gone (M6).
     void hello_adjacency_destroy(HelloAdjacency& adj);
+    // `mpls_ldp_mgr_hello_adjacency_recover` (`:2821-2872`) and
+    // `mpls_ldp_mgr_lsp_fail_time_write` (`:3012-3052`), the two other walks over the same
+    // list (finding M8).
+    void hello_adjacency_recover(const HelloAdjacency& adj);
+    void lsp_fail_time_write(const HelloAdjacency& adj);
 
     void discovery_init();
     void start_lsps();

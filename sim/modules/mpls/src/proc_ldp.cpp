@@ -216,9 +216,93 @@ void MplsLdpMgr::act_open_passive() {
 
 void MplsLdpMgr::act_end_process() {}
 
+// `mpls_ldp_mgr_failure_recovery` (mpls/mpls_ldp_mgr.pr.c:2674-2781). Ours was one line setting
+// `node_fail_status`, which is only the FIRST branch of the reference's -- the one for a failure of
+// this very node. Everything that makes a failure visible to LDP was missing: the failed object's
+// name was never resolved, the adjacency named by it was never found, no LSP across it was stamped
+// with a fail time, and the `Recovery Configuration` attributes were declared in `attributes.cpp`
+// and compared against `Detect_Immediately` nowhere, so a failure was left for the hello hold timer
+// to notice -- which with the shipped hold time of 1000000 s is never (finding M8).
 void MplsLdpMgr::act_check_source() {
-    if (shared_ == nullptr) return;
-    shared_->node_fail_status = intrpt().type == process::IntrptType::Fail;
+    if (shared_ == nullptr || setup_ == nullptr) return;
+    const bool failure = intrpt().type == process::IntrptType::Fail;
+    auto src = op_intrpt_source();
+    const process::ObjId source = src ? *src : process::kInvalidObjId;
+
+    // "This node is the one which failed / recovered": set the internal status and nothing else.
+    if (source == module().node()) {
+        shared_->node_fail_status = failure;
+        return;
+    }
+
+    // Some other object. `oms_tan_hname_get` on the failure side and the `"name"` attribute on the
+    // recovery side both come down to the object's name, which is also the key the adjacency table
+    // holds a peer under.
+    if (!module().network().valid(source)) return;
+    const std::string source_name = module().network().object(source).name;
+    HelloAdjacency* adj = shared_->adjacencies.find(LdpSearchType::MplsC_LDP_Search_By_Address, source_name);
+    if (adj == nullptr) return;
+
+    if (!failure) {
+        hello_adjacency_recover(*adj);
+        return;
+    }
+
+    // The fail time is stamped on every LSP across the adjacency BEFORE the detection test, so it
+    // is stamped whether or not the failure is acted on now: it is the baseline the recovery and
+    // reroute statistics are measured against.
+    lsp_fail_time_write(*adj);
+
+    // `op_id_to_type (source_objid) == OPC_OBJTYPE_LKDUP` picks which of the two attributes
+    // decides. Our kernel has no duplex-link object that can fail -- `Network::post_failure`
+    // accepts a node, a processor or a queue, and `op_intrpt_source()` answers the NODE of the
+    // failing object -- so only the node attribute is reachable here. `ldp_link_failure_detection`
+    // is plumbed and compared all the same, so that a link object arriving later needs no new
+    // decision; see sim/docs/mpls.md.
+    const bool link_object = false;
+    const std::int32_t detection =
+        link_object ? setup_->ldp_link_failure_detection : setup_->ldp_node_failure_detection;
+    if (detection != Detect_Immediately) return;  // wait for the session to the peer to time out
+    hello_adjacency_destroy(*adj);
+}
+
+// `mpls_ldp_mgr_lsp_fail_time_write` (mpls_ldp_mgr.pr.c:3012-3052): the mirror of the destroy
+// walk, stamping rather than notifying.
+void MplsLdpMgr::lsp_fail_time_write(const HelloAdjacency& adj) {
+    if (shared_ == nullptr || shared_->nd == nullptr || shared_->nd->paths == nullptr) return;
+    for (const LspIdentifier& id : adj.upstream_lsps) {
+        if (shared_->lsps.find(id.key()) == shared_->lsps.end()) continue;
+        const PathObject* p = shared_->nd->paths->by_name(id.lsp_name);
+        if (p == nullptr) continue;
+        LspRuntime& rt = shared_->nd->lsp_rt(p->objid);
+        rt.fail_time = module().now();
+        rt.failed = true;
+    }
+}
+
+// `mpls_ldp_mgr_hello_adjacency_recover` (mpls_ldp_mgr.pr.c:2821-2872): the exact counterpart of
+// the destroy walk. It does NOT skip an LSP that is already operational -- its guard is only that
+// the LSP exists on this node -- and the status code is `MplsC_LDP_Route_Recovered`.
+void MplsLdpMgr::hello_adjacency_recover(const HelloAdjacency& adj) {
+    // Nothing at all is written back onto the adjacency: the reference's recover function is the
+    // walk and only the walk, because its destroy never took the adjacency or its session down.
+    const std::vector<LspIdentifier> ids = adj.upstream_lsps;  // see the note in the destroy walk
+    for (const LspIdentifier& id : ids) {
+        auto it = shared_->lsps.find(id.key());
+        if (it == shared_->lsps.end()) continue;
+        LspInfo& lsp = it->second;
+        lsp.operational_status = true;
+        if (lsp.node_type == LdpNodeType::MplsC_LDP_Ingress_LER && shared_->nd != nullptr) {
+            lsp_mappings_reset(shared_->nd->spaces, lsp.lsp_id.lsp_name, MPLSC_LSP_RECOVERY);
+        }
+        if (!op_pro_valid(lsp.lsp_mgr_prohandle)) continue;
+        LspManagerInfo info;
+        info.shared = shared_.get();
+        info.lsp_id = lsp.lsp_id;
+        info.command = LdpMgrCommand::MplsC_LDP_Mgr_Ingress_Notification;
+        info.status_code = StatusCode::MplsC_LDP_Route_Recovered;
+        (void)op_pro_invoke(lsp.lsp_mgr_prohandle, &info);
+    }
 }
 
 void MplsLdpMgr::wait_exit() {
@@ -278,7 +362,14 @@ void MplsLdpMgr::hello_adjacency_destroy(HelloAdjacency& adj) {
     // "Check if this node is an upstream LSR for any of the lsps": every LSP whose next hop was
     // across this adjacency. An LSP already known not to be operational beyond this node is
     // skipped, which is what stops a second expiry raising a second notification.
-    for (const LspIdentifier& id : adj.upstream_lsps) {
+    //
+    // The list is COPIED first. The reference walks `upstream_lsps_lptr` by index with the size
+    // taken once, and each step invokes an LSP manager synchronously; here that manager can
+    // re-enter `estab` and push onto this very vector, which reallocates it and leaves the loop's
+    // reference dangling. Copying the identifiers keeps the reference's "the LSPs that were across
+    // it when it died" semantics and makes the walk safe against what the invocations do.
+    const std::vector<LspIdentifier> ids = adj.upstream_lsps;
+    for (const LspIdentifier& id : ids) {
         auto it = shared_->lsps.find(id.key());
         if (it == shared_->lsps.end() || !it->second.operational_status) continue;
         LspInfo& lsp = it->second;

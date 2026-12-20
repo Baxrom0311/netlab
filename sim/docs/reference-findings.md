@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 52
+    open findings: 51
 
 ## Settled by a reading, and NOT a finding
 
@@ -3865,9 +3865,32 @@ should not spend it again.
 ### M8 — the failure interrupt does nothing but record whether this node failed
 
 - **Module:** mpls
-- **Status:** open, unverified
-- **Reference:** `mpls_ldp_mgr.pr.c:2674-2781`, `:3013`, `:2822`
-- **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:219-222`
+- **Status:** closed 2026-12-20, VERIFIED, with one deviation stated below. All three citations
+  check out: `:2674-2781` is `mpls_ldp_mgr_failure_recovery`, `:3012-3052` is
+  `mpls_ldp_mgr_lsp_fail_time_write` and `:2821-2872` is `mpls_ldp_mgr_hello_adjacency_recover`.
+  `act_check_source` now resolves the failed object, finds the adjacency the table holds under its
+  name, stamps `fail_time` on every LSP across it *before* the detection test, compares the
+  `Recovery Configuration` value against `Detect_Immediately` and destroys the adjacency when it
+  matches; recovery runs the counterpart walk with `MplsC_LDP_Route_Recovered`. The two attributes
+  are plumbed into `MplsSetup` and read, which they were not. The regression test is `[ldp][m8]` in
+  `tests/test_processes.cpp` (hold time 1000 s against a 60 s run, so only the failure interrupt
+  can bring anything down); without the fix 8 assertions fail. **The deviation:** the reference
+  picks between the link and the node attribute on `op_id_to_type (source_objid) ==
+  OPC_OBJTYPE_LKDUP`, and this kernel has no duplex-link object that can fail --
+  `Network::post_failure` accepts a node, a processor or a queue and `op_intrpt_source()` answers
+  the NODE of the failing object -- so only `ldp_node_failure_detection` is reachable. Both are
+  plumbed and compared, so a link object arriving later needs no new decision.
+  **Two things found while measuring this, neither a disagreement:** (1) the reference's `estab`
+  enter executive inserts the LSP identifier into the downstream adjacency's `upstream_lsps_lptr`
+  on every entry and dedupes nothing (`mpls_lsp_mgr.pr.c:1762-1763`) while the `estab -> estab`
+  default transition re-runs it (`:1825`), and its recover walk has no `operational_status` guard
+  where the destroy walk does, so one failure-and-recovery cycle produces THREE notifications on a
+  three-node LSP and not two. Ours reproduces that exactly and the test pins it. (2) M6's destroy
+  walk held a reference into `upstream_lsps` across a synchronous `op_pro_invoke` that can push
+  onto it; ASan caught the use-after-free as soon as the recovery path existed, and all three walks
+  now copy the identifier list first.
+- **Reference:** `mpls_ldp_mgr.pr.c:2674-2781`, `:3012-3052`, `:2821-2872`
+- **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:226-301`
 - **What differs:** On a failure the reference resolves the failed object's name, finds the
   adjacency by it, stamps `fail_time = op_sim_time()` on every LSP there, then destroys the
   adjacency when the matching `Detect_Immediately` attribute is set, and on recovery calls the

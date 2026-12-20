@@ -936,3 +936,97 @@ TEST_CASE("an adjacency that times out tells every LSP across it that its route 
     CHECK(ftn.nhlfes.front().weight == -2.0);
     CHECK_FALSE(sc.ldp_of("A")->lsps.at(key).operational_status);
 }
+
+// Finding M8. `mpls_ldp_mgr_failure_recovery` (mpls/mpls_ldp_mgr.pr.c:2674-2781) resolves the
+// failed object's name, finds the adjacency the table holds under it, stamps a fail time on every
+// LSP across it, and -- when the matching `Recovery Configuration` attribute says
+// `Detect_Immediately`, which both of them ship saying -- destroys the adjacency there and then.
+// Ours was one line setting `node_fail_status`, so a failure was left for the hello hold timer to
+// notice, and with the shipped hold time of 1000000 s that is never.
+TEST_CASE("a node failure is detected immediately and tears the adjacency across it down",
+          "[ldp][m8]") {
+    Scenario sc;
+    sc.add_router("A");
+    sc.add_router("B");
+    sc.add_router("C");
+    sc.connect("A", 0, "B", 0);
+    sc.connect("B", 1, "C", 0);
+
+    PathObject lsp;
+    lsp.lsp_name = "L1";
+    lsp.attrs.lsp_name = "L1";
+    lsp.attrs.lsp_type = MplsC_Lsp_Type_Dyn_Elsp;
+    lsp.attrs.start_time = 10.0;
+    lsp.attrs.end_time = -1.0;
+    lsp.attrs.weight = 1.0;
+    lsp.attrs.dest_address = Scenario::addr_of("C", 0);
+    lsp.hops.resize(3);
+    lsp.hops[0].node_name = "A";
+    lsp.hops[0].hop_ip_address = Scenario::addr_of("A", 0);
+    lsp.hops[1].node_name = "B";
+    lsp.hops[1].hop_ip_address = Scenario::addr_of("B", 0);
+    lsp.hops[2].node_name = "C";
+    lsp.hops[2].hop_ip_address = Scenario::addr_of("C", 0);
+    lsp.binding.bound_ifaces = {0};
+    lsp.binding.bound_fecs = {fec_info_create(-1, -1, std::nullopt, std::nullopt, -1, -1, -1)};
+    const process::ObjId lsp_id = sc.add_lsp(lsp);
+
+    // The hold time is 1000 s against a 60 s run, so NOTHING here starves: the only thing that can
+    // bring the adjacency down is the failure interrupt.
+    sc.configure([](Router& r) {
+        r.setup.ldp_discovery_start_time = 1.0;
+        r.setup.ldp_discovery_end_time = 200.0;
+        r.setup.discovery.link_hello_interval = 5.0;
+        r.setup.discovery.link_hello_hold_time = 1000.0;
+        r.setup.lsp_signaling_protocol = MPLSC_LSP_SIGNALING_PROTOCOL_CR_LDP;
+    });
+    sc.publish();
+
+    REQUIRE(sc.run(sec(40), false).has_value());
+    REQUIRE(sc.router("A").data->spaces.find(0)->ftn_size() == 1);
+    REQUIRE(sc.ldp_of("B")->adjacencies_torn_down == 0);
+
+    // C fails at 45 s. Every LDP manager hears it -- the model's failure interrupt is network
+    // wide -- but only the node that holds an adjacency under the name "C" acts.
+    REQUIRE(sc.net().fail(sc.router("C").node, sec(45)).has_value());
+    REQUIRE(sc.run(sec(48), false).has_value());
+
+    const std::string key = "A:0";
+    CHECK(sc.ldp_of("B")->adjacencies_torn_down == 1);
+    CHECK_FALSE(sc.ldp_of("B")->lsps.at(key).operational_status);
+    // The fail time is stamped before the detection test, and it is the failure instant.
+    const LspRuntime* b_rt = sc.router("B").data->lsp_rt_find(lsp_id);
+    REQUIRE(b_rt != nullptr);
+    CHECK(b_rt->failed);
+    CHECK(b_rt->fail_time == sec(45));
+    // The teardown then runs M6's walk, so the head end learns.
+    CHECK(sc.ldp_of("B")->sent_count(LdpMessageType::MplsC_Ldp_Notification) == 1);
+    CHECK(sc.ldp_of("A")->ingress_no_route_notifications == 1);
+    // A heard the same failure interrupt but holds no adjacency named "C", so it did nothing.
+    CHECK(sc.ldp_of("A")->adjacencies_torn_down == 0);
+    // C is the node that failed: it sets its own status and touches nothing else.
+    CHECK(sc.ldp_of("C")->node_fail_status);
+    CHECK(sc.ldp_of("C")->adjacencies_torn_down == 0);
+
+    // And the recovery path is its exact counterpart: the LSP is operational across B again and
+    // the notification raised this time is `Route_Recovered`, which the ingress's own branch
+    // deliberately does nothing with (the reference's `default` arm is an empty break).
+    //
+    // The count is THREE, not two, and the third is the reference's own behaviour rather than a
+    // slip here. `state2_enter_exec` inserts `my_lsp_identifier` into the downstream adjacency's
+    // `upstream_lsps_lptr` on EVERY entry into `estab` and dedupes nothing
+    // (mpls_lsp_mgr.pr.c:1762-1763), and the `estab -> estab` default transition re-runs that
+    // enter executive (`:1825`). So handling the failure's own notification put a second copy of
+    // the same identifier on B's list, and `mpls_ldp_mgr_hello_adjacency_recover` -- unlike the
+    // destroy walk, which skips an LSP already marked non-operational -- has no guard at all
+    // (`:2834-2860`), so it notifies once per copy. Pinned deliberately: see sim/docs/mpls.md.
+    REQUIRE(sc.ldp_of("B")->adjacencies.find_by_iface(1) != nullptr);
+    CHECK(sc.ldp_of("B")->adjacencies.find_by_iface(1)->upstream_lsps.size() == 2);
+    REQUIRE(sc.net().recover(sc.router("C").node, sec(50)).has_value());
+    REQUIRE(sc.run(sec(60)).has_value());
+    CHECK(sc.ldp_of("B")->lsps.at(key).operational_status);
+    CHECK(sc.ldp_of("B")->sent_count(LdpMessageType::MplsC_Ldp_Notification) == 3);
+    CHECK(sc.ldp_of("A")->received_count(LdpMessageType::MplsC_Ldp_Notification) == 3);
+    CHECK(sc.ldp_of("A")->ingress_no_route_notifications == 1);  // unchanged: not a No_Route
+    CHECK_FALSE(sc.ldp_of("C")->node_fail_status);
+}

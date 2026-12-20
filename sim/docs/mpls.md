@@ -249,6 +249,17 @@ yet (see `sim/HANDOFF.md`); they are listed as open items below.
 
 ## Open items
 
+* **`HelloAdjacency::upstream_lsps` accumulates duplicates, and so does the reference's.** The
+  `estab` enter executive inserts the LSP identifier into the downstream adjacency's
+  `upstream_lsps_lptr` on every entry into the state and dedupes nothing
+  (`mpls_lsp_mgr.pr.c:1762-1763`), while the `estab -> estab` default transition re-runs that enter
+  executive (`:1825`) — so every Ingress Notification an established LSP manager handles leaves
+  another copy of its own identifier on the list. The destroy walk is insulated by its
+  `operational_status != OPC_FALSE` test, but the recover walk has no such test
+  (`mpls_ldp_mgr.pr.c:2834-2860`) and notifies once per copy. One failure-and-recovery cycle on a
+  three-node LSP therefore yields three notifications, not two, and the list grows without bound
+  over a long run. This port reproduces it and `[ldp][m8]` in `tests/test_processes.cpp` pins it;
+  it is recorded here rather than fixed because it is not a disagreement.
 * **A hold-timer expiry destroys the adjacency's session child; the reference destroys nothing.**
   `mpls_ldp_mgr_hello_adjacency_destroy` (`mpls_ldp_mgr.pr.c:2577-2642`) keeps both the session
   manager and the adjacency record, and says why in a comment: the adjacency is "needed if there
