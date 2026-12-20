@@ -1,5 +1,7 @@
 #include "netlab/atm/queueing.hpp"
 
+#include <array>
+
 #include <cmath>
 
 #include "netlab/atm/formats.hpp"
@@ -186,10 +188,42 @@ void PortQueues::mark_efci_on_departure(packet::Packet& cell, const Vc& v) {
     }
 }
 
+// Finding A1. Provenance (sim/CONTRACT.md): the order comes from the reference's own two
+// routines. Under Priority Queuing `ams_qm_prio_array_create` reads each queue's `Weight` into a
+// priority label (`ams_qm_support.ex.c:212-218`, "Queue with the highest weight will have the
+// highest priority") and `ams_qm_pq_priority_mapping_obtain` inverts the labels into a service
+// order, picking the maximum with `>=` while scanning upward (`:262-268`) -- so among equal
+// weights the LAST queue wins, which here is the highest `ServiceCategory`. Under either
+// round-robin scheme no priority array is built at all and the pool's queues take turns.
+std::array<std::size_t, kServiceCategoryCount> PortQueues::category_order() const {
+    std::array<std::size_t, kServiceCategoryCount> order{};
+    if (cfg_.scheme != ServiceScheme::PriorityQueuing) {
+        for (std::size_t k = 0; k < kServiceCategoryCount; ++k) {
+            order[k] = (cat_cursor_ + k) % kServiceCategoryCount;
+        }
+        return order;
+    }
+    std::array<std::int32_t, kServiceCategoryCount> label = cfg_.class_weights;
+    for (std::size_t k = 0; k < kServiceCategoryCount; ++k) {
+        std::int32_t max = -1;
+        std::size_t pick = 0;
+        for (std::size_t j = 0; j < kServiceCategoryCount; ++j) {
+            if (label[j] >= max) {
+                max = label[j];
+                pick = j;
+            }
+        }
+        order[k] = pick;
+        label[pick] = -1;  // the reference's own way of taking a queue out of the running
+    }
+    return order;
+}
+
 std::optional<packet::Packet> PortQueues::dequeue(SimTime now) {
     if (used_ == 0) return std::nullopt;
-    // Strict priority between categories, in the fixed order of ServiceCategory.
-    for (std::size_t ci = 0; ci < kServiceCategoryCount; ++ci) {
+    const std::array<std::size_t, kServiceCategoryCount> order = category_order();
+    for (std::size_t k = 0; k < kServiceCategoryCount; ++k) {
+        const std::size_t ci = order[k];
         const std::vector<std::size_t>& ring = cat_[ci];
         if (ring.empty()) continue;
         const std::size_t n = ring.size();
@@ -223,6 +257,11 @@ std::optional<packet::Packet> PortQueues::dequeue(SimTime now) {
             } else {
                 v.credit = v.weight;
                 cursor_[ci] = (slot + 1) % n;
+            }
+            // The category that was just served goes to the back of the queue, so the next
+            // dequeue starts at the one after it. Priority Queuing has no turn to pass on.
+            if (cfg_.scheme != ServiceScheme::PriorityQueuing) {
+                cat_cursor_ = (ci + 1) % kServiceCategoryCount;
             }
             return pk;
         }

@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 47
+    open findings: 29
 
 ## Settled by a reading, and NOT a finding
 
@@ -119,14 +119,36 @@ should not spend it again.
 ### V2 — the built-in ToS profile classifies on 32*i where the reference uses the raw index
 
 - **Module:** cross-module
-- **Status:** open, VERIFIED
-- **Reference:** `ip_qos_attr_def_support.ex.c:131`, `oms_qm.h:153-161`
-- **Ours:** `sim/modules/ip/src/qos.cpp:52`
+- **Status:** closed 2026-12-20, VERIFIED on both sides -- both citations re-read by hand and
+  both correct, plus the comparison site that makes the value load-bearing
+- **Reference:** `ip/ip_qos_attr_def_support.ex.c:131` (`(OmsT_Qm_Tos) queue` inside
+  `for (queue = 0; queue < 8; queue++)`, the generated "ToS Based" profile);
+  `include/oms_qm.h:151-162` (`OmsT_Qm_Tos`: `Best_Effort` 0 through `Tos_Reserved` 224 -- the
+  entry cited `:153-161`, which is one line short at each end; 151 is the `typedef enum` and 162
+  the closing brace, and the eight precedence constants are `:154-161`);
+  `ip/ip_qos_support.ex.c:6699-6700` (`pkt_info_ptr->tos != class_def.tos`, the only test the
+  value is used in) and `:7084` (`pkt_info_ptr->tos = (OmsT_Qm_Tos) pk_fd_ptr->tos`, the WHOLE
+  ToS byte off the datagram, not a precedence)
+- **Ours:** `sim/modules/ip/src/qos.cpp`, `default_profile_tos_based`
 - **What differs:** The reference's generated default profile passes `(OmsT_Qm_Tos)queue`, the raw
-  index 0..7. Ours builds `MatchRule{MatchKind::Tos, 32 * i, {}}`.
+  index 0..7. Ours built `MatchRule{MatchKind::Tos, 32 * i, {}}`.
 - **Observable:** The real ToS constants are 0/32/64/96/128/160/192/224, so the reference's own
-  default profile does not use them -- it matches on 0..7. Every datagram marked with a real ToS
-  value lands in a different queue here than there.
+  default profile does not use them -- it matches on 0..7, and every datagram carrying a real ToS
+  value falls through all eight rules to the default queue. Measured on the Debug ASan+UBSan build
+  of 2026-12-20 by reverting only the `32 * i` -> `i` change: `classify(tos = k)` returned 0 for
+  every k in 1..7 instead of k (7 assertions), `classify(tos = 32 * k)` returned k instead of the
+  default queue 0 (7 assertions), and in a live priority-queuing network the urgent datagram
+  marked ToS byte 7 was served LAST instead of second while one marked 192 was served second
+  instead of last -- 3 test cases, 18 assertions.
+- **Two existing tests asserted the defect and were rewritten.**
+  `sim/modules/ip/tests/test_qos.cpp` "the ToS Based default profile puts each precedence in its
+  own queue" asserted `classify(32 * k) == k` outright, and
+  `sim/modules/ip/tests/test_acceptance.cpp` "a priority-queuing interface serves the
+  high-priority datagram first" marked its urgent datagram `7 * 32` to reach queue 7. Both now
+  drive the raw index, and a new acceptance test "the shipped ToS Based profile does not
+  prioritise a real ToS constant" pins the observable the other way round. Deviation 20.10 in
+  `sim/docs/spec-ip-icmp.md` is unaffected: it is about *our* classification reading precedence
+  for the `Precedence` match kind, which this does not touch.
 
 ### V3 — atm.md fact F12 states a fatal error that is dead code
 
@@ -185,14 +207,52 @@ should not spend it again.
 ### O3 — Area Summarization ranges are never aggregated, and the hidden test reads the wrong area
 
 - **Module:** ospf
-- **Status:** open, unverified
-- **Reference:** `ospf_rte_table_v2.ex.c:6109`, `:6134`, `:6221`
+- **Status:** closed 2026-12-20, VERIFIED and fixed
+- **Reference:** `ospf_rte_table_v2.ex.c:6011` (the candidate list is built before the table walk,
+  by `ospf_area_summary_lsa_generate`), `:6109` (`check_area_ptr = ospf_area_lookup (area_list_ptr,
+  entry_ptr->area_id)` -- the **entry's** area, not the one being summarised into), `:6114` (that
+  area's hidden list), `:6134` (that area's advertised list), `:6149-6153` (the cost is raised to
+  the dearest component, or set when the range has none yet, and only then does the loop `break`),
+  `:6227` (the second pass floods a candidate only when its cost is non-zero -- the entry cited
+  `:6221`, which is the list construction four lines earlier, and is corrected here);
+  `ospf_area_v2.ex.c:1010-1066`, which creates one Network-Summary LSA per advertised range of
+  every area **except** the target, at cost 0. All read by hand on 2026-12-20; no `#if 0` on any
+  of it.
 - **Ours:** `sim/modules/ospf/src/spf.cpp:484`, `sim/modules/ospf/src/root_proc.cpp:236`
 - **What differs:** The reference emits one LSA per configured range at the maximum component cost
   and tests the hidden flag against the range's own area. Ours emits per-prefix LSAs and consults
   the destination area. `address_list` and `address_active` are written and never read.
 - **Observable:** A configured hidden range does not suppress, and an aggregated range is
-  advertised as its components.
+  advertised as its components. Measured on an ABR with area 0 and area 0.0.0.1, where area 1
+  holds 172.16.1.0/24 (cost 10) and 172.16.2.0/24 (cost 20) and one `Area Summarization` row names
+  172.16.0.0/16 for area 1: before the fix area 0 received **two** summaries, 172.16.1.0 and
+  172.16.2.0, and **no** 172.16.0.0 -- with `Status` set to hide, the same two. After it, one
+  summary for 172.16.0.0 at cost **20**, mask 255.255.0.0, and none for either component; hidden,
+  nothing at all, not even the aggregate.
+- **Fixed.** `summary_lsa_generate` builds the candidate LSAs first, one per advertised range of
+  every area but the target, and the table walk now applies the range tests **only to an
+  intra-area entry** (an inter-area one is advertised per prefix whatever the ranges say,
+  `:6077-6097`) and reads them off the **entry's own** area. A component inside a hidden range is
+  skipped and no aggregate is created for it; a component inside an advertised range raises that
+  range's candidate and suppresses its own per-prefix LSA; the candidates are installed and
+  flooded in a second pass, gated on cost > 0. `address_list` and `address_active` are both read
+  now, and `address_active` is recomputed once per run rather than once per target area.
+- **Two details of the reference are reproduced rather than tidied:** its `break` after raising a
+  range's cost sits inside the cost test, so a destination inside two overlapping ranges goes on
+  to the next range when the first one's cost did not move; and `ospf_lsa_lookup` has no area in
+  its key, so two areas configuring the same range address share one candidate.
+- **Falsified.** With the whole of `spf.cpp` reverted and the tests kept, 12 assertions fail
+  across the two new cases: `count_summaries(area 0, 172.16.0.0)` 0 against 1, the two component
+  counts 1 against 0 twice, the aggregate's cost -1 against 20, `address_active.front()` false,
+  R1's entry for 172.16.0.0/16 null, its entries for the two components not null, and in the
+  hidden case both component summaries present and both component entries reaching R1. Pinned by
+  `tests/test_areas.cpp` "O3 an advertised Area Summarization range goes out as one LSA at the
+  dearest component" and "O3 a hidden Area Summarization range suppresses its components".
+- **Nothing in the suite saw this before.** `netlab_ospf_tests` stood at 2156 assertions in 162
+  cases both with and without the production change, so no existing test asserted the defect; it
+  is 2189 in 164 with the two new ones. Whole suite, Debug/ASan+UBSan, GCC 15, at c8e67d0a.
+  `spec-ospf.md` section 10.4 gains the verified pseudocode for the second pass and the note on
+  which area's ranges decide.
 
 ### O4 — the retransmission purge on LSA install is router-wide, not area-scoped
 
@@ -722,11 +782,52 @@ should not spend it again.
 ### I18 — Inter-repetition Time and Start Time are constants where the reference redraws distributions
 
 - **Module:** ip
-- **Status:** open, unverified -- possibly in scope of deviation 20.32
-- **Reference:** `ip_icmp.pr.c:433`, `:580`, `:732`
-- **Ours:** `sim/modules/ip/src/config.cpp:456`, `src/icmp.cpp:221`
-- **What differs:** The reference draws from a distribution at run time.
-- **Observable:** Session instants differ, and so does the RNG stream after them.
+- **Status:** closed 2026-12-20, VERIFIED on both sides -- the reference side was read by hand and
+  **two of the three citations were wrong**; corrected below. NOT in scope of deviation 20.32,
+  which covers only where the demands live (rows of a module attribute against demand-flow
+  objects) and says nothing about the type of these two attributes.
+- **Reference:** `ip/ip_icmp.pr.c:432-434` (`op_ima_obj_attr_get (..., "Start Time", start_time)`
+  into a `char[]`, then `oms_dist_load_from_string`, then one `oms_dist_outcome` into
+  `ping_specs_ptr [i_th_spec].start_time` -- the entry cited `:433` alone, which is the load and
+  not the draw); `:585-587` (`"Inter-repetition Time"` read off the `Repetition Configuration`
+  child and loaded into `ping_specs_ptr [i_th_spec].repeat_dsptr`, a handle that is KEPT -- the
+  entry cited `:580`, which is 5 lines before the attribute read and 7 before the load);
+  `:733` (`next_ping_session_time = op_sim_time () + oms_dist_outcome (... repeat_dsptr)`, a fresh
+  outcome per session -- the entry cited `:732`, one line short); and for the draw order,
+  `:363-386` (the demands are inserted at `OPC_LISTPOS_TAIL` in discovery order) against `:423-426`
+  (`for (i_th_spec = num_ping_specs - 1; i_th_spec >= 0; i_th_spec--)` removing from
+  `OPC_LISTPOS_TAIL`) and `:655-670` (`ip_icmp_initial_ping_requests_schedule`, a SECOND loop that
+  counts up)
+- **Ours:** `sim/modules/ip/src/config.cpp` (the two attribute reads), `src/icmp.cpp`
+  (`IpIcmp::init_exit` and the session-repeat branch of `request_gen_enter`)
+- **What differs:** The reference reads both attributes as STRINGS and hands each to
+  `oms_dist_load_from_string`. `Start Time` is drawn once, during the parse, and its handle thrown
+  away; `Inter-repetition Time`'s handle is kept and a fresh outcome drawn for every repetition.
+  Ours read both with `get_dbl` and used the number as a constant, so a demand configured
+  `uniform (3.0, 4.0)` started at the 1.0 fallback and every repetition gap was identical. The
+  parse order is part of it: the reference parses the demands DESCENDING and schedules them
+  ASCENDING, so with several demands the last row takes the stream's first `Start Time` draw.
+- **Observable:** Session instants differ, and so does the RNG stream after them. Measured on the
+  Debug ASan+UBSan build of 2026-12-20 by three separate per-aspect reverts of the production
+  change: (a) not drawing `Start Time` -- a demand configured `uniform (3.0, 4.0)` starts at
+  `1.0` instead of `3.17260161991199974`, and the two-demand order test loses one assertion;
+  (b) parsing ascending instead of descending -- with two demands both configured
+  `exponential (5.0)`, row 0 takes `8.78384557512799979` and row 1 `7.65463975122700013`, where
+  the reference's order gives row 1 the `8.78...` that a one-demand control also draws (2
+  assertions); (c) adding a constant gap instead of redrawing -- the two inter-session gaps of an
+  `exponential (10.0)` demand are both exactly `10.0` where redrawing gives
+  `17.56769115025599959` and a different second value. Three new tests in
+  `sim/modules/ip/tests/test_icmp.cpp`.
+- **No existing test asserted the defect**, because every test configured a constant. Five test
+  sites had to be respelled (`1.0` -> `"constant (1.0)"`), which draws nothing from the stream, so
+  the whole pre-existing suite is byte-identical. `constant` is `Kind::Constant: return p[0]` in
+  `sim/modules/rng/src/pdf_spec.cpp` and never touches the generator -- which is why making these
+  fields distributions did not move any other test's RNG stream.
+- **Determinism:** unaffected. `op_dist_outcome` draws from the calling process's own stream
+  (`sim/modules/process/src/kp.cpp`, `current_process(m)->rng()`), and there is exactly one
+  `ip_icmp` process per node, so the draw sequence is a property of the node and not of the
+  partitioning. `netlab_ip_tests`' determinism case, which pings across a partition boundary,
+  passes unchanged.
 
 ### I19 — load_bps is read and never assigned
 
@@ -781,15 +882,63 @@ should not spend it again.
 ### A1 — queue service is strict priority by service category where the reference's default is round robin
 
 - **Module:** atm
-- **Status:** open, unverified -- supersedes the premise of open item 31
-- **Reference:** `ams_tm_support.ex.c:448`, `:496`, `:719-728`, `ams_qm_support.ex.c:199-250`
+- **Status:** closed 2026-12-20, VERIFIED and fixed -- supersedes the premise of open item 31
+- **Reference:** `ams_tm_support.ex.c:449` -- `processing_scheme = OmsC_Qm_RR_Queuing`, under the
+  comment "Set the default processing scheme to be round-robin", on the arm taken when the port
+  has no configuration entry; the entry cited `:448`, which is that comment, and is corrected.
+  `:496` reads the port's `Queuing Scheme` over it. `:719-728` builds a priority array **only**
+  under `OmsC_Qm_Priority_Queuing`, and `ams_qm_support.ex.c:199-220`
+  (`ams_qm_prio_array_create`) fills it from each queue's `Weight` -- "Queue with the highest
+  weight will have the highest priority" -- while `:256-277`
+  (`ams_qm_pq_priority_mapping_obtain`) inverts the labels, taking the maximum with `>=` scanning
+  upward so that among equal weights the LAST queue wins. Read by hand on 2026-12-20; no `#if 0`
+  on any of it. The signalling claim is corrected: queue 0 is given the top priority under PQ
+  (`:243`), its weight is forced to 1 under round robin so it is always serviced (`:496-504`) and
+  it is an `OMSC_NON_DATA_QUEUE` (`:511-515`) -- but it is not never-lossy, its `max_bufsize` is
+  100 cells (`ams_tm_support.ex.c:1055`).
 - **Ours:** `sim/modules/atm/src/queueing.cpp:156-193`
 - **What differs:** The reference's default scheme is round robin across class queues, overridden
   by the port's `Queuing Scheme` attribute; a priority ordering exists only under PQ and is by
-  configured Weight, not by service category. Signalling gets its own never-lossy queue there.
+  configured Weight, not by service category. Signalling gets its own queue there.
 - **Observable:** `atm.md` section 7's headline measurement -- that CBR loses nothing under
   congestion -- is a property of our scheduler, not of the reference's default. See V3: the fact
-  that justified ours is dead code.
+  that justified ours is dead code. Measured: on the §7 scenario the worst CBR cell delay moves
+  from **520.7 µs** to **626.7 µs** against a floor of 308.7 µs -- from two slow slots over the
+  floor to three, the extra one being the UBR cell that now takes the turn between the two cells
+  of a CBR PDU. The CBR cell loss ratio stays exactly 0 and UBR's stays above 0.3, because a CBR
+  flow offering 1000 cells/s into a port that serves 9434 gets a turn whenever it has a cell. On
+  two *backlogged* categories the difference is total: the first ten cells out were ten CBR and
+  then ten UBR, and are now five of each.
+- **Fixed.** `ServiceScheme` gained `PriorityQueuing`, `PortQueueConfig` gained `class_weights`
+  (read only under PQ), and `dequeue` now takes its category order from `category_order()`:
+  under either round-robin scheme the categories rotate from `cat_cursor_`, which advances only
+  when a cell is actually taken so an empty category costs no turn; under PQ they are ordered by
+  descending class weight with the reference's own `>=` tie-break. The per-VC round robin inside
+  a category is untouched. `Queuing Scheme` now declares all three of the reference's symbols and
+  `apply_queue_block` maps value 2 to PQ, and `SwitchOptions` / `HostOptions` / the test
+  scenario's config carry the weights.
+- **The shipped class weights are all equal**, because the reference's own live in a binary
+  `.nd.m` this project has not decoded. Equal weights land on the reference's tie-break, which
+  makes UBR the top priority -- so a port that selects Priority Queuing and wants an order has to
+  say what it is. That is recorded in `atm.md` §7 rather than papered over with invented numbers.
+- **Falsified.** With `category_order`'s round-robin arm alone reverted to the old fixed index
+  order -- the PQ arm, the attribute and the weights left in place -- 5 assertions fail: the
+  drained sequence is ten 33s then ten 32s against the alternating one, the two half-way counts
+  are 10 against 5 and 0 against 5, and the end-to-end worst CBR delay is 520.726 µs against the
+  derived 626.726 µs, with `pq_worst < worst_cbr` reading 520.726 < 520.726. The three PQ cases
+  still pass, which is what makes the revert a revert of this finding and not of the scheme.
+- **An existing test asserted the defect and was rewritten.** `test_endtoend.cpp`'s "CBR is
+  protected from UBR when the switch port is the bottleneck" asserted `worst_cbr <= floor + 2 *
+  tx_slow`, which is the bound of the unconditional strict priority. Its bound is now derived for
+  round robin -- `floor + 3 * tx_slow`, asserted as an equality and not only as a ceiling -- and
+  the case gained a second run of the same scenario and seed under Priority Queuing with CBR at
+  the top weight, which gets the two-slot bound back. The two unit cases that looked adjacent,
+  "CBR is served before UBR whatever the UBR backlog" and "a CBR cell's queueing delay is bounded
+  by its own category", pass unchanged: in both, only one category is ever backlogged, and round
+  robin and strict priority agree there.
+- `netlab_atm_tests` 4940 assertions in 115 cases -> 5027 in 118. Whole suite, Debug/ASan+UBSan,
+  GCC 15, at c8e67d0a. `atm.md` §7, fact F12 and the attribute list in §9 are updated and every
+  figure in §7 says which build it came from.
 
 ### A2 — the four CLP discard thresholds are nested percentages, and our defaults invert two of them
 
@@ -936,14 +1085,60 @@ should not spend it again.
 ### A6 — AAL5 hands the whole PDU to the port where the reference paces cells at 1/PCR
 
 - **Module:** atm
-- **Status:** open, unverified
-- **Reference:** `ams_aal5_conn_v3.pr.c:229-235`, `:706-718`
+- **Status:** closed 2026-12-20, VERIFIED and fixed
+- **Reference:** `ams_aal5_conn_v3.pr.c:234-237` -- the clamp `if (curr_sim_time >
+  segmentation_time) segmentation_time = curr_sim_time;` at the top of
+  `ams_aal5_conn_cpcs_pdu_send`; the entry cited `:229-235`, which starts five lines early at the
+  `op_sim_time` cache and stops two short, and is corrected. The release sites the entry did not
+  name are added: `:295` inserts each segment into `cpcs_pdu_list_ptr`, `:307` and `:311` advance
+  `segmentation_time` by `seg_delay` and schedule ONE self-interrupt, and
+  `ams_aal5_conn_send_atm_payload` (`:401-433`) releases exactly one segment per interrupt and
+  re-arms while the list is not empty. `:706-718` is correct as cited: `:710` floors a
+  non-positive PCR at `AMSC_AAL5_PCR_MINIMUM` (100.0, `:40`), `:714` is `seg_delay = 1.0 / pcr`
+  and `:718` the `1.0 / seg_rate` alternative, whose attribute is `Segmentation Rate`
+  (`ams_aal_disp_v3.pr.c:484`). Read by hand on 2026-12-20; no `#if 0` on any of it.
 - **Ours:** `sim/modules/atm/src/proc_uni.cpp:239-245`
 - **What differs:** The reference emits one cell every `1/PCR` seconds, in cells per second with a
   floor of 100, carried across PDU boundaries.
 - **Observable:** `AAL5 Delay` is systematically smaller here, and our source offers cells back to
   back at line rate rather than at the contract rate -- which is the regime `atm.md` section 6.3
-  analyses.
+  analyses. Measured: a CBR flow offering 2000 cells/s for one second on a connection declaring a
+  PCR of 500 put **2000** cells on the line before the fix and puts **500** after it, the rest
+  waiting inside the AAL; with `Segmentation Rate` at 1000 it puts 1000.
+- **Fixed.** `AtmUniProcess` gained a `send_segment` state and a per-connection pacer (`Sar`:
+  `pending`, the reference's `cpcs_pdu_list_ptr`, and `next_at`, its `segmentation_time`).
+  `from_higher_enter` segments the PDU into `pending` instead of the port queue and arms the
+  connection's timer; `segment_send_enter` releases one cell and re-arms. The timer is per
+  connection because the reference has one AAL connection process per VC, so the connection index
+  rides in the interrupt code (`kSegmentReady + index`, 256 to a host, with a logged warning past
+  that). `HostSetup` gained `segmentation_rate` and `atm_uni` publishes it as `Segmentation Rate`
+  in segments/sec with the reference's own "use the PCR" sentinel at zero.
+- **One deviation, deliberate.** A connection that declares **no** PCR is not paced at all, rather
+  than throttled to the reference's 100-segments-per-second floor. The reference reaches that
+  floor only with a traffic contract whose PCR is unset, because a *missing* contract is fatal
+  there (`:675-679`), so the floor is a guard on a declared rate and not a default for an
+  undeclared one -- and this module, having no signalling, can hold a connection with
+  `TrafficDescriptor{}`, which is the state the reference cannot represent. Recorded in
+  `atm.md` §8.2.
+- **One inconsistency in the reference, resolved towards its arithmetic.** Its comment at
+  `:685-686` says the PCR is in bits/s and the SAR rate in segments per second. `1 / pcr` is a time
+  per segment only if `pcr` is in segments per second, and a floor of 100 is far too small for a
+  bit rate.
+- **Falsified.** With the pacer bypassed -- `seg_delay_for` forced to zero so every connection
+  takes the unpaced arm -- 3 assertions fail: `cells_sent <= 500` reads 2000, the
+  paced-against-unpaced comparison reads 2000 > 6000, and the `Segmentation Rate` override's
+  `cells_sent <= 1000` reads 2000. (The two lower bounds of the same bands still hold, because
+  2000 is above them; the bands are written as bands so that an off-by-one in the last release
+  before the horizon is not a failure.)
+- **An existing test's preconditions had to be restored, and the reason is the finding itself.**
+  `test_endtoend.cpp`'s determinism case requires the reference run to drop cells, discard by UPC
+  and tag by UPC. With the SAR paced by each connection's own PCR a source cannot violate its own
+  contract, so `upc_discards` went to 0 and the switch queues stopped filling. The case now sets
+  `Segmentation Rate` to take the SAR's limit off, which is the reference's own knob for exactly
+  that, and says why in a comment. No expectation was weakened: the same three preconditions are
+  still asserted.
+- `netlab_atm_tests` 5027 assertions in 118 cases -> 5042 in 120. Whole suite, Debug/ASan+UBSan,
+  GCC 15. `atm.md` §8.2 is rewritten and the §9 attribute list gains the new name.
 
 ### A7 — there is no switch fabric delay attribute
 
@@ -1057,13 +1252,43 @@ should not spend it again.
 ### A11 — UPC configuration is per connection where the reference's is per node
 
 - **Module:** atm
-- **Status:** open, unverified -- reachable either way
-- **Reference:** `ams_atm_trans_v3.pr.c:225-258`
-- **Ours:** `sim/modules/atm/include/netlab/atm/conntable.hpp:40`
-- **What differs:** The reference has one block per node with four entries, one per service
-  category, overridable per connection.
-- **Observable:** Identical results are reachable, but the per-node default has no counterpart
-  here.
+- **Status:** closed 2026-12-20, VERIFIED for the per-node block; the per-connection override is
+  **refuted** and nothing is shipped
+- **Reference:** `ams_atm_trans_v3.pr.c:225-256` -- `ams_atm_trans_attrs_parse` reads `Policing
+  Parameters` off the node's own ATM-parameters child (`:226`) and then its four class children
+  `CBR traffic`, `VBR traffic`, `ABR traffic`, `UBR traffic` (`:231-234`) plus the node-wide
+  `UPC function` boolean (`:235`); each class block is parsed into one `AtmT_UPC_Config` by
+  `ams_atm_trans_upc_params_parse` (`:262-273`), which reads `UPC Configuration`, `UPC Scheme`,
+  `UPC Action Bucket 1` and `UPC Action Bucket 2`. The entry's `:225-258` was two lines short at
+  the top and three past the end of the block and is corrected. Read by hand on 2026-12-20.
+- **Ours:** `sim/modules/atm/include/netlab/atm/conntable.hpp:40` (`UpcPolicy policy` per entry),
+  `sim/modules/atm/src/gcra.cpp:38-66` (`UpcPolicy::for_category`),
+  `sim/modules/atm/src/builder.cpp:116`, `:144`
+- **What differs:** The reference has one block per node with four entries, selected at policing
+  time by the connection's service class (`:1121-1136`): CBR, ABR and UBR take one block each and
+  **RT-VBR and NRT-VBR share the VBR block** (`:1127-1128`), so there are four blocks for five
+  categories, not "one per service category". Ours carries the policy on the connection-table
+  entry instead.
+- **Refuted: there is no per-connection override.** `upc_ptr` at the one policing site is always
+  one of the four state-variable blocks, and `ams_atm_upc` (`ams_atm_support_v3.ex.c:6590`,
+  `:6608`) reads `upc_scheme` out of the block it is handed and nothing out of the VC. `UPC`
+  occurs in exactly three files of the reference's `atm/` tree -- `ams_atm_trans_v3.pr.c`,
+  `ams_atm_support_v3.ex.c` and `ams_atm_notif_log_support_v2.ex.c` -- and `UPC Scheme`,
+  `UPC Configuration`, `UPC Action Bucket 1/2` and `Policing Parameters` occur, across the whole
+  of `~/opnet_std/std/`, only in `ams_atm_trans_v3.pr.c` and the `.pr.m` it is generated from.
+  There is nowhere a per-connection value could be read from.
+- **Observable:** None, measured. The per-class *defaults* the entry says have no counterpart here
+  do have one: `UpcPolicy::for_category` is exactly that table, and `builder.cpp:116` applies it to
+  every connection given no explicit policy, with RT-VBR and NRT-VBR mapped to the same policy the
+  way `:1127-1128` maps them. What has no counterpart is the node-wide `UPC function` boolean
+  (`:235`, tested at `:1121`), which turns policing off for a whole node and which the reference
+  forces off when compound-cell mode is enabled (`:313-329`). Both halves of that are unreachable
+  here: a scenario reaches the same result by giving its connections `UpcConfig::AllOff`, and this
+  module has no compound-cell mode at all (`sim/docs/atm.md` deviation 6). `netlab_atm_tests` is
+  4940 assertions in 115 cases before and after, because nothing was changed.
+- **Not shipped**, and deliberately: making the four blocks node-level attributes would move where
+  the same four values are written without changing any cell's fate, and the only behaviour the
+  reference has and we do not -- the master switch -- is already reachable per connection.
 
 ### F1 — the FRAD reads its stream number where the reference dispatches on the packet's format
 
@@ -2628,8 +2853,8 @@ should not spend it again.
 ### E1 — updated summary entries are advertised on the failure paths; the reference throws them away
 
 - **Module:** eigrp
-- **Status:** open, VERIFIED on the reference side; **our observable is NOT reproduced** -- see
-  "Reachability" below. Do not close this by matching the reference until that is settled.
+- **Status:** closed 2026-12-20, VERIFIED on both sides; kept as a deliberate deviation, with the
+  observable now reproduced on **both** failure paths (see "Reachability").
 - **Reference:** `eigrp_as.pr.c:1416` + the free at `:1436`; `:1515` + the free at `:1553`;
   `:5553` and `:5594`, the wrapper's own "It needs to be advertised to the neighbors", and the
   header block at `:5510`; `:415`, the dead `list_size = op_prg_list_size (updated_routes_lptr)`
@@ -2684,15 +2909,43 @@ should not spend it again.
   reason nobody had reached before: across the same failure the summary's own advertising-interface
   list goes from `{1}` to **empty**, so the entry that the merge delivered to the send has nowhere
   to go. One Query for the connected network is all that leaves the node.
-- **A separate thing to look at, NOT counted as a finding here because its reference side has not
-  been read:** that emptying. `summary_auto_ifaces_list_set` runs only when the summary is
-  inserted (`engine_summary.cpp:105`), and the only code that removes an interface from a summary
-  afterwards is the component-interface follow in `summary_component_replace` (`:227-232`), which
-  erases the component's old interface and pushes its new one -- it cannot leave the list empty on
-  its own, so the measured `{1}` -> `{}` is not explained by reading. Whatever does it also
-  silences the summary on the *reference's* behaviour, so it is not what E1 is about, but a
-  summary that loses every interface during a failure is worth its own entry once someone reads
-  what the reference does to `intf_list` there.
+- **2026-12-20, second pass: the observable IS reachable, on both failure paths, and is now
+  pinned.** The two earlier attempts failed on the scenario, not on the path. What is needed is
+  three things at once, and neither earlier scenario had all three: the component that loses its
+  best route must be the **aggregate's own** `summary_best` (otherwise `summary_best_reselect`
+  changes nothing and `summary_component_replace` returns false, so nothing is appended at all);
+  the aggregate must keep an advertising interface **with a neighbour still on it**; and the
+  component must still have a feasible successor, so `down_route_process` reaches its `*j == 0`
+  arm at `engine_fail.cpp:230` rather than one of the two single-route arms, which append nothing
+  to `summary`.
+  - *Hold-timer path* (`engine_core.cpp:503-512`). A router with 10.1.1.0/24 on a 64 kbit/s
+    interface 0 and 172.16.1.0/24 on a 100 Mb interface 1, two neighbours on interface 1, both
+    advertising 10.9.9.0/24, the first at delay 0 and the second at delay 100 000 with a reported
+    distance of 1000 (feasible against FD 28 160). The slow connected link makes the learned
+    component the aggregate's `summary_best`, and `summary_auto_ifaces_list_set` leaves the
+    aggregate advertising on interface 1 alone. The first neighbour's hold timer expires: the
+    component keeps its second route at 25 628 160, the aggregate re-selects to the same figure,
+    and **one Update leaves interface 1 carrying 10.0.0.0/8 at 25 628 160**. The component itself
+    is advertised nowhere, because interface 1 is on its blacklist -- it is the aggregate or
+    nothing.
+  - *Link-failure path* (`engine_fail.cpp:105-119`). The same shape with the surviving route on a
+    **third** interface, 192.168.1.0/24 on interface 2. The link on interface 1 fails; the
+    aggregate's advertising list goes `{1, 2}` -> `{2, 2}` rather than empty, and one Update
+    leaves interface 2 with 10.0.0.0/8 at 25 628 160.
+  - *Falsified.* With `merge_unique(updated, summary)` removed from both handlers and nothing
+    else changed, 5 assertions fail across the two cases: the aggregate is advertised out of
+    neither interface, the hold-timer case sends 0 Updates instead of 1, and both TLV costs read
+    0.0 against 25 628 160.0. The first 20 assertions still pass, which is the entry's own point:
+    the topology entry is mutated either way, so only the TLV is lost. Pinned by
+    `tests/test_summary.cpp` `[e1]`, two cases. `netlab_eigrp_tests` 2671 assertions in 138 cases
+    -> 2696 in 140. Debug, ASan+UBSan, GCC 15, at c8e67d0a.
+- **The 2026-12-19/20 note about the advertising list emptying is withdrawn as a general claim.**
+  `summary_component_replace` (`engine_summary.cpp:227-232`) erases the component's *old*
+  interface and pushes its new one, so it empties the list only when the old interface was the
+  single entry and the new one duplicates nothing -- a scenario where the aggregate's only
+  advertising interface is the one the component was reached through. The link-failure case above
+  measures `{1, 2}` -> `{2, 2}` on exactly the same code path, so there is nothing here to open an
+  entry about; the earlier `{1}` -> `{}` was that scenario's own shape.
 - **Also established, and not previously recorded:** `engine_msg.cpp:420-421` is in
   `rtp_retransmit` and has **no reference counterpart at all** -- the reference has no RTP
   (deviation 19.22; `retrans`, `rtp`, `Acknowl` and `Sequence Number` return zero hits across
@@ -3080,26 +3333,60 @@ should not spend it again.
 ### G3 — our log handles are per node; the reference's are image-wide, so the 25-entry cap is network-wide
 
 - **Module:** multicast
-- **Status:** open, VERIFIED on the reference side 2026-12-20; not reached. Nothing shipped.
-- **Reference:** `ip/ip_notif_log_support.ex.c:5932-5968` (`ip_pim_sm_sim_log_handles_init`);
-  `ip/ip_igmp_rte_intf.pr.c:36-38`, `:822-841` (`ip_igmp_rte_log_handles_init`). Both read by
-  hand: each body is wrapped in a test of a file-static Boolean that it then sets, so the six
-  PIM-SM handles and IGMP's two are created once per simulation image, each with the literal 25 as
-  the handle-creation call's last argument.
-- **Ours:** `sim/modules/multicast/include/netlab/multicast/node.hpp:274-292`, `:310`
-- **What differs:** `ip_pim_sm_sim_log_handles_init` is guarded by a file-static boolean, so the
-  six PIM-SM handles are created once per simulation image, each with a 25-entry limit; the same
-  shape for IGMP's two. Our `McastLog` is a member of `McastNode`.
+- **Status:** closed 2026-12-20, VERIFIED on both sides. The reference side was re-read
+  independently of the reading that opened this entry; one of its two IGMP citations was off and
+  is corrected below, and the reading turned out to be INCOMPLETE -- the accumulators are
+  file-static too, which is the larger half of the difference and the entry did not mention it.
+- **Reference:** `ip/ip_notif_log_support.ex.c:5933-5968` (`ip_pim_sm_sim_log_handles_init`: the
+  body is wrapped in `if (ip_pim_sm_loghndls_init == OPC_FALSE)`, which it then sets, and creates
+  the six PIM-SM handles with the literal `25` as `op_prg_log_handle_create`'s last argument --
+  the entry cited `:5932-5968`, one line early); `:82-88` (**the accumulators are file-static as
+  well**: `ip_pim_invalid_addr_lptr`, `ip_pim_invalid_acl_lptr`, `no_rp_hash_table_ptr`,
+  `no_ucast_route_hash_table_ptr`, `spt_table_hash_table_ptr`, none of them reachable from a
+  module's own data -- this is NOT in the entry as it was written and it is what makes a warning
+  twenty routers raise come out as ONE entry with twenty rows); `:91-99`
+  (`ip_notif_log_handles_init`, the same file-static-Boolean shape with its own four `= 25`
+  limits); `ip/ip_igmp_rte_intf.pr.c:36-38` (the two IGMP handles and the
+  `ip_igmp_rte_loghndls_init` Boolean, exactly as cited), `:818-840`
+  (`ip_igmp_rte_log_handles_init` -- the entry cited `:822-841`, which starts inside the function
+  and runs one line past it)
+- **Ours:** `sim/modules/multicast/include/netlab/multicast/node.hpp` (`McastLog`, `McastLogRef`,
+  `mcast_log()`), `sim/modules/multicast/src/node.cpp`
+- **What differs:** every log handle, every entry budget and every accumulator is created once per
+  simulation image in the reference, behind a file-static Boolean. Our `McastLog` was a member of
+  `McastNode`, so each router had its own 25-entry budget per handle, its own no-RP and
+  no-unicast-route tables and its own two invalid-RP lists, and end of simulation wrote one
+  consolidated entry PER NODE where the reference writes one for the network.
 - **Observable:** In a twenty-router topology where every router logs the same warning the
-  reference's log holds twenty entries of that kind and then stops; ours holds up to 500. Any test
-  that counts log entries across more than one router diverges.
-- **Scope, for whoever takes it.** `node.cpp` already has the pattern this wants -- a file-static
-  singleton behind the registry mutex, reset by `clear_mcast_setups`, exactly as `shared_rp()` is.
-  The cost is that `McastNode::log` has 46 call sites of the form `node_->log.write(...)` and
-  several tests read one node's entries, so making the log image-wide changes what those tests
-  count; some will be asserting the per-node cap and will have to be rewritten. `LogEntry` carries
-  no node id, so an image-wide log cannot be partitioned back per node without adding one.
-- **Not reached 2026-12-20**, by the agent that verified the reference side.
+  reference's log holds twenty entries of that kind and then stops; ours held up to 500. An
+  accumulated warning that eight routers raise is one entry of 17 lines there and eight entries of
+  3 lines here. Measured on the Debug ASan+UBSan build of 2026-12-20 by three separate reverts:
+  (a) giving `entries()` a budget per (kind, node) -- 30 entries survive of 30 offered by three
+  nodes, where one image-wide budget keeps 25; (b) keying the accumulators per node -- 2
+  configuration-error entries and 3 entries in all, against 1 and 2; (c) restoring a per-node
+  `McastLog` object behind `McastLogRef` -- the eight-router acceptance case logs 0 lines
+  image-wide instead of 26, failing 15 assertions. Five new tests: four on `McastLog` in
+  `sim/modules/multicast/tests/test_pim_state.cpp` and acceptance 51b in `tests/test_acceptance.cpp`.
+- **How the determinism contract is kept, and the residual.** One store written by modules in
+  different partitions on different threads has no thread-independent arrival order, and both the
+  reference's 25-entry cap and its list order are defined in terms of one, so a literal port would
+  have made the output depend on thread count. Two mechanisms do two jobs instead. A mutex guards
+  every operation and buys memory integrity ONLY -- it was added after an ASan double-free in
+  `flush` proved the first draft, which had no lock, was unsound. Determinism comes from the read
+  side: every record carries an `Origin` of (time, writing node's object id, that node's own
+  running sequence), `entries()` stable-sorts on it, and the caps are spent on that order. Each
+  node's sequence is its own, so no shared counter is raced for. That key is the one
+  `Network::global_stat` uses. `accumulate_row`'s "the first row for a key wins" is resolved by
+  the same key rather than by arrival, and `accumulate_list_row`'s newest-first order likewise.
+  **Residual:** where two nodes write in the same simulated instant our order is by object id and
+  the reference's is by write order -- the same residual U6 records, and the one deviation 26.4p
+  already declares for the table rows. It changes which rows survive a cap only in a tie.
+  The image-wide log is now part of the module's determinism digest
+  (`tests/test_acceptance.cpp`, `digest`) and of a new partition/thread sweep, acceptance 51b,
+  which was added because the existing sweep's topology logs nothing at all.
+- **This unblocked G7's residual**, which is closed in its own commit: `shared_rp_config()`
+  already makes the per-node pass G7 was waiting for, and with the log image-wide its errors have
+  somewhere to go that does not duplicate them once per node.
 
 ### G4 — the no-RP-for-this-group warning goes to the wrong handle and has the wrong shape
 
@@ -3220,29 +3507,118 @@ should not spend it again.
   G4's, and the fix is a third `McastLog` shape, `accumulate_list_row`, rather than a reuse of
   G4's. Its printed order is the reference's exactly -- newest row first, the 250 newest kept --
   because a list has no hash order to be defeated by, so 26.4p does not extend to it.
-- **Still open, carried by this entry:** `shared_rp_config`
-  (`sim/modules/multicast/src/node.cpp:169-172`) discards the errors `read_candidate_rp` returns,
-  so a refused auto-RP or bootstrap candidate row -- reference codes 3 to 6 and ACL codes 2 and 3,
-  logged at `ip_pim_sm.pr.c:5176`, `:5248`, `:5252` -- is logged by nothing here. The rows now
-  carry the right code and value for those cases, so what is missing is only the per-node pass
-  that **G3** would bring; until then the two entries hold the static rows only.
+- **The part left open on 2026-12-20 is now closed, same day, in its own commit.**
+  `shared_rp_config` (`sim/modules/multicast/src/node.cpp`) discarded the errors
+  `read_candidate_rp` returns, so a refused auto-RP or bootstrap candidate row -- reference codes
+  3 to 6 and ACL codes 2 and 3, logged at `ip_pim_sm.pr.c:5176`, `:5248`, `:5252` -- was logged by
+  nothing here, and the two entries held the static rows only. What this entry recorded as the
+  blocker -- "the per-node pass that G3 would bring" -- turned out to be the wrong description of
+  it. That pass already exists: `shared_rp_config` walks every configured node's setup in (module
+  objid, row index) order. What was missing was somewhere to put the rows. The pass runs ONCE for
+  the whole network and caches its result, so a per-node log would either have duplicated the rows
+  on every node that read the cache or attributed them all to whichever node read it first. The
+  image-wide log G3 brought is what made them placeable, keyed on the module whose configuration
+  they came from. Their `Origin` time is left at zero rather than `op_sim_time()`, because the
+  rows are a property of the configuration and the pass can run at any node's start time.
+  The row layout is now one shared function, `invalid_rp_log_row` in
+  `sim/modules/multicast/src/rp.cpp`, called by both writers: two spellings of
+  `%-35s  %-9d<tab>%s` would have split one entry's table down the middle. Measured by reverting
+  only the two loops that log them: `count(PimConfigError)` 0 against 2 and `entries().size()` 0
+  against 2 for a router with one unresolvable auto-RP interface name and one bootstrap candidate
+  naming a group-filter ACL. Test "a refused auto-RP or bootstrap candidate row reaches the
+  invalid-RP entries" in `sim/modules/multicast/tests/test_pim_state.cpp`.
 
 ### G5 — static Membership Groups when no Interface Information row matches the IGMP interface name
 
 - **Module:** multicast
-- **Status:** open, PLAUSIBLE
-- **Reference:** `ip/ip_igmp_support.ex.c:287`
-- **Ours:** `sim/modules/multicast/src/igmp_attrs.cpp:63-67`
+- **Status:** closed 2026-12-20 by refutation, VERIFIED -- the reading of the loop is right and
+  the leak it describes is **unreachable**, so there is no observable. Nothing shipped.
+- **Reference:** `ip/ip_igmp_support.ex.c:287` (`op_ima_obj_attr_get (iface_objid, "Membership
+  Groups", &mem_groups_comp_objid)`, the cited line, exact), against the loop that leaves
+  `iface_objid` at `:82-116` -- `:84` reassigns it every outer iteration, `:112` sets it to a
+  matching subinterface and `:113` breaks only the INNER loop, and `:33` declares it
+  uninitialised. **And the caller chain, which is what refutes it:**
+  `ip_igmp_read_attributes` has exactly ONE caller, `ip/ip_igmp_rte_intf.pr.c:367`, which is
+  reached only from `ip_rte_igmp_rte_intf_create_init` (`ip/ip_dispatch.pr.c:6869-6910`); that
+  loop creates the process only for a physical interface with `ip_rte_intf_igmp_enabled` set
+  (`:6893`) and passes that interface's own `full_name` as `intf_name` (`:6905`); the flag comes
+  from `ip_igmp_iface_enabled` (`:1917`, defined `:10990-11023`), which on a multicast router
+  looks the name up in the very same `Interface Information` table and **returns FALSE when no row
+  matches** (`:11014-11017`); and the whole branch runs only for a multicast router
+  (`:4175-4219`) -- a host creates `ip_igmp_host` and never this process, which is the only case
+  where `ip_igmp_iface_enabled` can answer yes without a matching row.
+- **Ours:** `sim/modules/multicast/src/igmp_attrs.cpp`, `resolve_igmp_timers`
 - **What differs:** The reference reads `Membership Groups` from an Objid that, after the name-
   matching loop, holds the LAST row visited when nothing matched -- and is uninitialised when
   there are no rows; a subinterface match breaks only the inner loop, so later outer iterations
   overwrite it again. Ours takes the groups from the matching subinterface, else the matching row,
   else leaves them empty.
-- **Observable:** Per leaked group the reference sends one notify to PIM-SM with `intf_num = -5`,
-  creating a (*,G) entry with a local oif and infinite holdtime plus a Join towards the RP. We
-  create none -- a (*,G) row and one Join per leaked group. The reference side is read; what the
-  attribute machinery yields for a stale Objid is an inference, and open item 5 in `multicast.md`
-  covers subinterfaces generally.
+- **Observable:** none, and that is the result. The entry's claim was that a leaked group produces
+  one notify to PIM-SM with `intf_num = -5`, a (*,G) entry with a local oif and infinite holdtime
+  and a Join towards the RP. For the leak to happen the loop must run to completion without a
+  `Name` match. It cannot: the only interface name ever passed in is one for which a row of that
+  table was already found and read, by the gate that decided to create the process at all. So the
+  loop always breaks on `:88` and `iface_objid` is always the matching row -- which is what ours
+  reads. The uninitialised-Objid case needs zero rows, which needs the same unreachable gate, and
+  would be undefined behaviour that deviation 26.4's own policy forbids reproducing anyway.
+  Measured by reading, not by running: there is no configuration that reaches it, so there is
+  nothing to measure and no test was written. Verified-not-shipped.
+- **One real difference stays, and it is not this one.** Our `igmp_iface_enabled` answers from a
+  matching SUBINTERFACE's `Status` as well as from a row's, where the reference's gate matches a
+  physical interface's name only; a subinterface gets the IGMP flag on its own
+  `IpT_Subintf_Info` (`ip/ip_dispatch.pr.c:3038-3039`) and never causes an
+  `ip_igmp_rte_intf` for the parent. That is open item 5 of `sim/docs/multicast.md`
+  (subinterfaces generally), which this entry already pointed at, and it is where the remaining
+  subinterface work belongs.
+### G8 — an unroutable multicast datagram gets one drop reason where the reference has two
+
+- **Module:** ip (multicast forwarding)
+- **Status:** open, VERIFIED on the reference side -- the citation below was read on 2026-12-20
+- **Reference:** `ip/ip_rte_support.ex.c:1903-1922`
+  The discard reason of an unroutable datagram is chosen on two tests, not one. Multicast first,
+  then where the datagram came from:
+
+      /* The discard reason depends on whether the destination address is a multicast packet. */
+      if (inet_address_is_multicast (dest_addr))
+          {
+          if (packet_from_lower_layer == OPC_TRUE)
+              {
+              ip_rte_dgram_discard (..., "Multicast Packet on Broadcast Media");      /* :1911 */
+              }
+          else
+              {
+              /* Packet was received from the application. */
+              ip_rte_dgram_discard (..., "Outgoing Interface Does Not Support Multicast");  /* :1916 */
+              }
+          }
+      else
+          {
+          ip_rte_dgram_discard (..., "Routing Blackhole");                            /* :1921 */
+          }
+
+  So `"Routing Blackhole"` is reserved for UNICAST there, and neither multicast string is ever
+  used for a unicast datagram.
+- **Ours:** `sim/modules/ip/src/forwarding.cpp:293` -- `datagram_dest_get` sets
+  `rec.drop = DropReason::RoutingBlackhole;` for every unroutable multicast datagram, from below
+  or from above alike, and `sim/modules/ip/src/types.cpp:16` prints it as `"Routing Blackhole"`.
+  `DropReason` (`sim/modules/ip/include/netlab/ip/types.hpp:164-188`) has no equivalent of either
+  multicast string.
+- **What differs:** One reason where the reference has two, and the one we use is the reference's
+  unicast reason. The two tests the reference makes we already have in hand at that line:
+  `rec.from_higher_layer` is the exact complement of `packet_from_lower_layer`.
+- **Observable:** The `IP.Traffic Dropped` breakdown and the IP notification log of a run with an
+  unroutable group name the wrong cause, and a run whose multicast drops are all from the
+  application is indistinguishable from one whose drops are all from the wire. No count changes;
+  the reason string does.
+- **Found 2026-12-20** while verifying G3 and G5, and filed rather than fixed because it is in
+  neither of their scopes -- it is unicast-path code in the ip module, not multicast-module code.
+  The two strings already exist in this tree, unused, as
+  `DiscardReason::MulticastOnBroadcastMedia` and `DiscardReason::OutgoingInterfaceNoMulticast`
+  (`sim/modules/multicast/include/netlab/multicast/types.hpp:139-140`, printed at
+  `sim/modules/multicast/src/formats.cpp:98-99`), so the shape of the fix is settled: two
+  `DropReason` values, two `to_string` arms and one `if` at `forwarding.cpp:293`. It is left open
+  only because it was not in the wave's scope, not because anything about it is unresolved.
+
 ### N1 — the lognormal conversion is the wrong transform entirely
 
 - **Module:** rng
@@ -3701,8 +4077,9 @@ should not spend it again.
 ### U5 — the dimension ceiling is not enforced, and an unprobed registration still burns a slot there
 
 - **Module:** results
-- **Status:** open, VERIFIED on the reference side 2026-12-20; **the second half is blocked on
-  K5/U1, which are NOT yet implemented on `main`** -- see below. Nothing shipped.
+- **Status:** open, VERIFIED on the reference side 2026-12-20, all six citations re-checked and
+  exact; the blocker is a missing dimensioned-statistic layer, NOT K5/U1 -- see the corrected note
+  below. Nothing shipped.
 - **Reference:** `utilities/oms/oms_dim_stat_support.ex.c:350`, `:377`, `:381`, `:414`, `:196-200`,
   `:213-217`. All six re-read in `oms_dim_stat_register` and `Oms_Dim_Stat_Write`, all six
   correct: the gate is `next_dim_index < max_dim_size` (`:350`); the increment at `:377` stands
@@ -3710,7 +4087,10 @@ should not spend it again.
   and its handle is then freed and nulled; past the ceiling the `else` arm returns nil (`:414`);
   and both writers test the handle against nil and otherwise, in their own comments, do nothing
   (`:196-200`, `:213-217`).
-- **Ours:** `sim/modules/process/src/kp.cpp:970-971`; `sim/modules/process/src/module.cpp:728-744`
+- **Ours:** `sim/modules/process/src/kp.cpp:1011` (`op_stat_dim_size_get`), `:1012`
+  (`op_stat_obj_dim_size_get`); `sim/modules/process/src/module.cpp:745-770` (`stat_reg`);
+  `sim/modules/apps/src/clsvr.cpp:774`; `sim/modules/apps/src/common.cpp:127`
+  (the kp.cpp:970-971 citation this entry carried was stale as of c8e67d0a; corrected 2026-12-20)
 - **What differs:** The reference gates registration on `next_dim_index < max_dim_size`,
   increments the index BEFORE the probe check so an unprobed registration consumes a slot, and
   past the ceiling returns nil and silently discards every write. Our `op_stat_dim_size_get` fails
@@ -3721,16 +4101,40 @@ should not spend it again.
   so here at all.
 - **The two halves are not equally reachable (2026-12-20).** The ceiling half needs a declared
   `max_dim_size` per (group, name), which nothing in this tree declares -- our only ceiling is
-  open-coded in the apps module, `stat_dim_limit` with `kStatDimFtp` 100 / `kStatDimOther` 32,
-  applied at `apps/src/clsvr.cpp:766`. **That site also carries an exception worth its own look:**
-  `&& app->kind != AppKind::Http` means HTTP is never capped, which the reference's unconditional
-  gate does not do. The "unprobed registration still burns a slot" half cannot be built at all
-  yet: it needs the probe concept, and **no `StatMode::NotCollected` exists in
-  `sim/modules/process` as of f83d38f6** -- a grep for it over `sim/modules` returns nothing, and
-  K5 and U1 are both still `open`, with the design decision taken and the implementation
-  outstanding. Anyone briefed that K5 has closed and given `op_stat_valid` a third state should
-  check that before planning on it.
-- **Not reached 2026-12-20**, by the agent that verified the reference side. Nothing shipped.
+  open-coded in the apps module, `stat_dim_limit` with `kStatDimFtp` 100 / `kStatDimOther` 32
+  (`sim/modules/apps/include/netlab/apps/common.hpp:130-131`, defined
+  `sim/modules/apps/src/common.cpp:127`), applied at `sim/modules/apps/src/clsvr.cpp:774`.
+  **That site also carries an exception worth its own look:** `&& app->kind != AppKind::Http`
+  means HTTP is never capped, which the reference's unconditional gate does not do.
+- **The blocker this entry recorded for the second half is WRONG, corrected 2026-12-20 by
+  re-reading the tree at c8e67d0a.** It said "no `StatMode::NotCollected` exists in
+  `sim/modules/process`", that a grep over `sim/modules` returns nothing, and that "K5 and U1 are
+  both still `open`". All three are false now and two of them were already false when the note was
+  written against f83d38f6, which is not this trunk: **K5 and U1 are both `closed 2026-12-19`** in
+  this same register, `StatMode::NotCollected` is declared at
+  `sim/modules/model/include/netlab/model/model.hpp:42` and in `sim/modules/model/schema/nlm.fbs`
+  and is read at `sim/modules/netmodel/src/instantiate.cpp:555` and
+  `sim/modules/model/src/validate.cpp:670`, and `ProcessorModule::stat_reg`
+  (`sim/modules/process/src/module.cpp:745-770`) **already returns the nil handle** for an
+  uncollected statistic, via `Network::statistic_collected`, with findings U1 and K5 cited in its
+  own comment. The probe concept this entry says cannot be built is built. The note's own closing
+  advice -- "anyone briefed that K5 has closed should check that before planning on it" -- had it
+  exactly backwards.
+- **What actually blocks U5, both halves: there is no `Oms_Dim_Stat_*` layer in this tree at all.**
+  The reference's ceiling and its slot accounting are both properties of one descriptor --
+  `next_dim_index` beside `max_dim_size` in the structure `oms_dim_stat_register` walks -- and we
+  have no such descriptor and no `max_dim_size` anywhere to walk. `op_stat_dim_size_get` and
+  `op_stat_obj_dim_size_get` are both `kp_fail(KpError::Unimplemented)`
+  (`sim/modules/process/src/kp.cpp:1011-1012`), so a model cannot even read the dimension, which is
+  the second half of this entry's own Observable. That is a new support layer plus a declared
+  dimension on every statistic in `nlm.fbs`, not a change to `stat_reg`.
+- **U5 does NOT need U6's network-wide write counter, checked 2026-12-20.** Both the gate and the
+  increment are per (group, name, module) inside one `oms_dim_stat_register` call -- `:350` reads
+  one descriptor's `next_dim_index` and `:377` increments that same one. Nothing crosses modules,
+  so nothing crosses partition threads, and the determinism objection that keeps U6 deliberately
+  open does not apply here. U5 is open for want of a layer, not for want of a safe design.
+- **Not reached 2026-12-20**, by two agents now: the one that verified the reference side, and
+  the one that corrected the blocker. Nothing shipped.
 
 ### U6 — the merge order of a global series within one instant is by object id, not write order
 
@@ -3844,75 +4248,128 @@ should not spend it again.
 ### M4 — topology LDP allocates no local label and builds no ILM entry
 
 - **Module:** mpls
-- **Status:** open, VERIFIED -- reference side re-verified 2026-12-20, not fixed. **Blocked on test
-  harness:** nothing in `sim/modules/mpls/tests/` can drive a redistribution. `act_label_refresh`
-  runs off a process interrupt with code `ip::kCodeRedistribute` carrying an `ip_ext_route` ICI, and
-  `tests/mplsnet.hpp`'s `Scenario` builds no `ip` module at all, so no node of an MPLS test has a
-  FIB to announce from. Acceptance test 23 works around it by hand-building the answering node's
-  FTN entry. Closing M4 means giving `Scenario` a real `ip_dispatch` module -- the shape of
-  `sim/modules/eigrp/tests/eigrpnet.hpp` -- and M4, M5 and M20 should then be closed together: see
-  the sequencing note on M20.
-- **Reference:** `mpls/mpls_ldp_topo.pr.c:503`, `:561`, `:566`, `:571`, `:584`, `:306-376`.
-  Re-read 2026-12-20 and the claim holds exactly. `mpls_ldp_redist_dest_add`'s ordinary arm
-  (`:559-585`) calls `mpls_new_fec_allocate` (the FLM entry, `:503`), then
-  `mpls_new_label_allocate` (`:561`, whose documented side effect is the ILM entry), then
-  `mpls_label_to_fec_bind` (`:566`), then `mpls_ldp_nhlfes_for_next_hops_create` (`:584`). That last
-  function, per next hop (`:306-376`), allocates an NHLFE with `next_hop_address`,
-  `outgoing_interface`, `label_operation = Label_Operation_Swap`, `outgoing_label =
-  MPLSC_NULL_LABEL` until the mapping arrives, `lsp_dest_address` from the FEC, `lsp_status` true
-  and `ref_count` 0; inserts it into the label space; binds it into BOTH the ILM
-  (`mpls_nhlfe_to_label_bind`, `:369`) and the FLM (`mpls_nhlfe_to_fec_bind`, `:372`); and only
-  then sends or queues the Label Request (`:392-400`). Two guards precede the NHLFE: a next hop
-  whose route is local is skipped, and so is an interface on which LDP is disabled (`:265-305`).
-- **Ours:** `sim/modules/mpls/src/proc_lsp.cpp:521-576`
-- **What differs:** On an Add or Update redistribution the reference creates the FLM entry,
-  allocates this node's own incoming label, binds label to FEC, creates ONE NHLFE PER EQUAL-COST
-  NEXT HOP with a Swap operation, binds each into both the ILM and the FLM, and only then sends
-  the Label Requests. Ours does only the last step; `allocate_new_label` and `bind_nhlfe_to_label`
-  appear in `src/` only on the CR-LDP and RSVP paths.
-- **Observable:** A plain-LDP transit LSR has an empty ILM for every IGP prefix, so a labelled
-  packet for an LDP-learned FEC finds no incoming-label mapping and is popped or handed to IP
-  instead of swapped. ECMP over LDP also collapses to one NHLFE.
+- **Status:** closed 2026-12-20, VERIFIED. The harness block is gone: `mplsnet.hpp`'s `Scenario`
+  now builds a real `ip_dispatch` module on request (`enable_ip()`), so an MPLS test node has a
+  FIB, `ip::RouteApi::attach` attaches, and a route installed through `MplsIpDriver`'s route jobs
+  reaches `act_label_refresh` as a real redistribution interrupt. Closed together with M5 and M20,
+  which were one unit of work (see the sequencing note on M20).
+- **Reference:** `mpls/mpls_ldp_topo.pr.c:506`, `:568`, `:574`, `:584`, `:219-440`.
+  **Every line number in this entry was off and is corrected**: re-read 2026-12-20 against
+  `/home/user/opnet_std/std/`, the claim holds exactly but the citations named `:503`, `:561`,
+  `:566`, `:571` and `:306-376`, which are 3, 7, 8 and 2 lines early and one of which (`:571`) is
+  attributed to nothing in the prose at all. `mpls_ldp_redist_dest_add`'s ordinary arm
+  (**`:562-586`**, not `:559-585`) calls `mpls_new_fec_allocate` (the FLM entry, **`:506`**), then
+  `mpls_new_label_allocate` (**`:568`**, whose documented side effect is the ILM entry), then
+  `mpls_label_to_fec_bind` (**`:574`**), then `mpls_ldp_nhlfes_for_next_hops_create` (`:584`, the
+  one citation that was right). That last function (`:442-477`) calls
+  `mpls_ldp_one_nhlfe_per_next_hop_create` once per next hop; THAT is the function the entry meant
+  by `:306-376` and it runs **`:219-440`**. Per next hop it allocates an NHLFE with
+  `next_hop_address`, `outgoing_interface`, `label_operation = Label_Operation_Swap`,
+  `outgoing_label = MPLSC_NULL_LABEL` until the mapping arrives, `lsp_dest_address` from the FEC,
+  `lsp_status` true and `ref_count` 0 (`:309-351`); inserts it into the label space; binds it into
+  BOTH the ILM (`mpls_nhlfe_to_label_bind`, **`:371`**, not `:369`) and the FLM
+  (`mpls_nhlfe_to_fec_bind`, **`:374`**, not `:372`); and only then sends or queues the Label
+  Request (**`:393-436`**, not `:392-400` -- the send is at `:397` and the queueing arm runs to
+  `:436`). Three guards precede the NHLFE, not two: an IGP-shortcut next hop (`:245-264`), a next
+  hop that is not on a local network (`:266-288`), and an interface on which LDP is disabled
+  (`:290-305`). The middle one's trace message says "destination is local", which is the message
+  of the arm it is not in; the test is `ip_rte_dest_local_network(next hop) == OPC_FALSE`.
+- **Ours:** `sim/modules/mpls/src/proc_lsp.cpp:613-744` -- `redist_dest_add`,
+  `redist_dest_update`, `nhlfes_for_next_hops_create` and `one_nhlfe_per_next_hop_create`, one per
+  reference function. Before the fix `act_label_refresh` sent the Label Requests inline and
+  allocated nothing.
+- **What differs:** On an Add the reference creates the FLM entry, allocates this node's own
+  incoming label, binds label to FEC, creates ONE NHLFE PER EQUAL-COST NEXT HOP with a Swap
+  operation, binds each into both the ILM and the FLM, and only then sends the Label Requests;
+  on an Update it throws away every NHLFE the FEC held and rebuilds them under the SAME incoming
+  label, and creates nothing at all for a FEC it does not already have (the reference's `else` arm
+  at `:715-721` is a comment and no code). Ours did only the last step; `allocate_new_label` and
+  `bind_nhlfe_to_label` appeared in `src/` only on the CR-LDP and RSVP paths.
+  **Not ported:** the VPN arm (`:508-560`). On a redistribution whose destination is one of the
+  node's own networks the reference does not return -- it sets `vpn_flm_entry_needed` and installs
+  an FLM entry bound to one null-label NHLFE, so that a VPN over a one-hop MPLS domain still finds
+  the next hop and the outgoing interface. There is no VPN in this tree, so the arm has no caller.
+  The first guard (`IPC_INTF_TBL_INDEX_LSP`) has nothing to test here either: our interface table
+  has no LSP pseudo-index, because an LSP next hop is not installed into the FIB at all.
+- **Observable:** A plain-LDP transit LSR had an empty ILM for every IGP prefix, so a labelled
+  packet for an LDP-learned FEC found no incoming-label mapping and was popped or handed to IP
+  instead of swapped; ECMP over LDP also collapsed to one NHLFE.
+  **Measured with `tests/test_redist.cpp` (Debug, ASan+UBSan, 2026-12-20):** with the fix, a
+  prefix redistributed into R1's FIB gets FTN label **16** -- the first dynamic label of any label
+  space -- an ILM entry at 16 bound to the same NHLFE, and `nhlfe_from_label_find(16)` resolves;
+  with the two production files reverted the FTN entry carries **-1**, `ilm_entry(16)` is
+  **nullptr**, and the two-equal-cost-next-hop route builds **1** NHLFE instead of **2**.
+  An UPDATE rebuilds under the SAME label and that label stays OUT of the free list, so a second
+  prefix redistributed afterwards gets **17** and not **16**, and the first FEC's ILM entry keeps
+  its one binding; a WITHDRAW still does recycle it, so a prefix added after a withdrawal gets
+  **16** back (`LabelSpace::ftn_entry_release`'s `recycle_label`, spec 11.8).
+  `netlab_mpls_tests` 169 cases / 202190 assertions pass with the fix.
 
 ### M5 — topology LDP answers a Label Request with label -1
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
-- **Reference:** `mpls/mpls_ldp_topo.pr.c:1269`, `:1318-1337`, `:1345`. Re-read 2026-12-20 and the
-  claim holds. `mpls_ldp_topo_label_request_packet_process` starts `reply_label` at
-  `MPLSC_NULL_LABEL`, looks the FEC up with `mpls_binding_from_fec_find`, and only when the binding
-  exists AND its NHLFE list is non-empty does it take `reply_label = binding_ptr->label` -- the
-  label allocated at redistribution time, which is finding M4. The `else` arm is a comment and no
-  code: a FEC is never created because a neighbour asked about one. The reply is sent
-  unconditionally afterwards (`:1345`), so an unknown FEC really is answered with 3 rather than with
-  a No-Route notification.
-- **Ours:** `sim/modules/mpls/src/proc_lsp.cpp:619-625`; `src/lib.cpp:232-241`; `src/proc_lsp.cpp:661`
-- **What differs:** In the reference `binding_ptr->label` is the label allocated at redistribution
-  time (finding M4). Here the only FTN entry a topology FEC ever gets comes from
-  `label_mapping_packet_process` through `bind_nhlfe_to_fec`, whose `label` parameter defaults to
-  `MPLSC_Label_Invalid` (-1), so the reply label is -1. Since -1 is not `MPLSC_NULL_LABEL`, the
-  upstream LSR installs a PUSH NHLFE with outgoing label -1.
-  **Our side re-read 2026-12-20 and confirmed:** `LabelSpace::bind_nhlfe_to_fec`'s `label`
-  parameter defaults to `MPLSC_Label_Invalid`, and when it creates the entry it writes that
-  straight into `LabelInfo::label`, which is what `label_request_packet_process` then replies with.
-  **This finding has no production change of its own: it is M4's observable**, because the only
-  reason the entry carries -1 is that nothing allocated a label at redistribution. Closing M4
-  closes it, and its test can only be falsified against M4's revert.
-- **Observable:** Every plain-LDP Label Mapping for a FEC that already has a lazily built entry
-  carries -1 on the wire, and the upstream node then labels traffic for that prefix with -1. A FEC
-  with no entry at all is correctly answered with 3.
+- **Status:** closed 2026-12-20, VERIFIED. It has **no production change of its own**: it is M4's
+  observable, and closing M4 closed it. Demonstrated by its own test and falsified against M4's
+  revert, which is the only revert that can falsify it.
+- **Reference:** `mpls/mpls_ldp_topo.pr.c:1270`, `:1276`, `:1318-1337`, `:1348`. Re-read
+  2026-12-20 and the claim holds; two of the four citations were off by one and three and are
+  corrected (`:1269` names the `static void` line rather than the function, and the reply is sent
+  at **`:1348`**, not `:1345`). `mpls_ldp_topo_label_request_packet_process` starts `reply_label`
+  at `MPLSC_NULL_LABEL` (`:1276`), looks the FEC up with `mpls_binding_from_fec_find` (`:1318`),
+  and only when the binding exists AND its NHLFE list is non-empty does it take
+  `reply_label = binding_ptr->label` (`:1335`) -- the label allocated at redistribution time,
+  which is finding M4. The `else` arm (`:1338-1344`) is a comment and no code: a FEC is never
+  created because a neighbour asked about one. The reply is sent unconditionally afterwards
+  (`:1348`), so an unknown FEC really is answered with 3 rather than with a No-Route notification.
+- **Ours:** `sim/modules/mpls/src/proc_lsp.cpp` -- `label_request_packet_process` was already
+  correct line for line; what it read was wrong. `LabelSpace::bind_nhlfe_to_fec`'s `label`
+  parameter defaults to `MPLSC_Label_Invalid` (`sim/modules/mpls/src/lib.cpp:237-253`), and with
+  M4 open the only FTN entry a topology FEC ever got came from `label_mapping_packet_process`'s
+  lazy creation, which passed no label at all, so the entry carried -1 and that is what the reply
+  carried. M4's `redist_dest_add` now writes the node's own allocated label into the entry.
+- **What differs:** Nothing differs any more. In the reference `binding_ptr->label` is the label
+  allocated at redistribution time; here it is now too.
+- **Observable:** Every plain-LDP Label Mapping for a FEC that already had a lazily built entry
+  carried -1 on the wire, and the upstream node then labelled traffic for that prefix with -1. A
+  FEC with no entry at all was, and still is, correctly answered with 3.
+  **Measured with `tests/test_redist.cpp` (Debug, ASan+UBSan, 2026-12-20):** on R1--R2--R3 with
+  the prefix redistributed into R2 and then into R1, R2's FTN entry carries label **16** and R1
+  installs a PUSH NHLFE with outgoing label **16** and marks the IP next hop as LSP-carried; with
+  M4's two production files reverted, R2's entry carries **-1** and R1 pushes **-1**. The
+  data-plane hand-off assertions pass either way, which is the point: a -1 label is pushed onto
+  real traffic.
 
 ### M6 — a hello hold-timer expiry tears down only the adjacency: no LSP notification, no switchover
 
 - **Module:** mpls
-- **Status:** open, unverified
-- **Reference:** `mpls_ldp_mgr.pr.c:1587-1617`, `:2578-2642`
-- **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:240-261`
+- **Status:** closed 2026-12-20, VERIFIED, with one deviation stated below. The notification and
+  the mapping reset came first, the switchover with M7.
+  `timer_expires` now delegates to a `hello_adjacency_destroy` that walks `upstream_lsps`, and for
+  each LSP still operational across the adjacency sets that status false, resets the mappings to
+  failure when this node is the ingress, and raises an Ingress Notification carrying
+  `MplsC_LDP_No_Route` (the code is M9's). It also gained the reference's
+  `if (node_fail_status == OPC_FALSE)` guard at `:1601`, which ours did not have. The regression
+  test is `[ldp][m6]` in `tests/test_processes.cpp`; without the fix 6 assertions fail -- B's LSP
+  stays operational, B relays `0 == 1` notifications, the head end receives `0 == 1` and counts
+  `0 == 1` of its own, and its FTN weight is still the configured `1.0 == -2.0`.
+  **The entry was stale on one point:** "`HelloAdjacency::upstream_lsps` is written and read
+  nowhere" -- it HAS been written since M11, by the LSP manager's `estab_enter`, on the adjacency
+  the LSP goes downstream across. Only the read was missing. The ingress's switchover followed in
+  M7, later the same day, and the destroy walk now calls `start_lsp_retry` at the ingress exactly
+  where `:2620-2628` calls `mpls_ldp_mgr_start_switchover`; **with that this entry is closed.**
+  **One retained deviation:** ours still
+  destroys the adjacency's session child here and the reference destroys neither the child nor the
+  adjacency (its comment says the adjacency is "needed if there is recovery along the LSP path").
+  Dropping that was measured against nothing -- no observable in this module's harness depends on
+  the session child's lifetime -- so it is left in place and recorded rather than changed blind.
+- **Reference:** `mpls_ldp_mgr.pr.c:1585-1617`, `:2577-2642`
+- **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:240-305`
 - **What differs:** The reference walks the adjacency's upstream LSP list and for each operational
   LSP sets it false, raises an Ingress Notification with `MplsC_LDP_No_Route`, calls
   `mpls_support_lsp_mappings_reset(..., MPLSC_LSP_FAILURE, ...)` and at the ingress starts a
   switchover. Ours sets `session_up = false`, sends an Internal_Destroy the reference does NOT
-  send here, and returns. `HelloAdjacency::upstream_lsps` is written and read nowhere.
+  send here, and returns. `HelloAdjacency::upstream_lsps` is written by the LSP manager and read
+  nowhere.
 - **Observable:** On a CR-LDP transit LSR whose adjacency times out, every LSP across it stays
   operational with unchanged FTN weights and the head end never learns; traffic keeps being pushed
   onto the dead LSP for the rest of the run.
@@ -3920,9 +4377,36 @@ should not spend it again.
 ### M7 — CR-LDP has no retry and no switchover path at all
 
 - **Module:** mpls
-- **Status:** open, unverified
-- **Reference:** `mpls_ldp_mgr.pr.c:2394-2450`, `:3057-3117`, `:3121-3182`, `:2222`
-- **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:328-379`
+- **Status:** open -- **the retry and switchover scheduling closed 2026-12-20, VERIFIED.**
+  `MplsLdpMgr::start_lsp_retry` is the reference's two functions, which are one body written
+  twice: it seeds this node's retry walk from the LSP's attributes at the first failure, computes
+  `retry_immediately`, schedules the next attempt at now or at now plus the retry timer, writes
+  `mpls_lsp_setup_failed` *before* decrementing and decrements only when the attempt came off the
+  recovery parameters, and re-enters `start_lsp`. It is wired to all four of the reference's
+  triggers: the missing next-hop adjacency at `:2214-2224`, No_Route at the ingress (`:1545-1551`,
+  a switchover), Label_Request_Aborted at the ingress (`:1552-1557`, a plain retry, because the old
+  manager has already closed itself) and the adjacency destroy walk (`:2620-2628`). The regression
+  test is `[ldp][m7]` in `tests/test_processes.cpp`; without the fix 8 assertions fail, the head
+  end makes 1 attempt where it must make 3. A switchover now also sets `LspManagerInfo::switchover`
+  and `old_lsp_name`, which `proc_lsp.cpp:221` read and nothing on this path had ever written.
+  **Three corrections to the entry.** (1) "creates the LSP manager unconditionally" is NOT a
+  deviation -- the reference creates it unconditionally too, and says so: "The LSP manager must be
+  invoked even if there is no Hello adjacency. The LSP manager will signal to the ingress node if
+  there is no adjacency" (`:2251-2253`). What was missing at that site was the log and the
+  switchover, not a guard. (2) The citation `:3057-3117` is one line off; the function begins at
+  `:3056`. (3) The observable's "seven attempts" is the RSVP figure, as the entry itself says.
+  Walking the LDP reference's own order -- `get_valid_route` advances the index at SELECTION, so
+  `retry_immediately` is read before the advance, and the guard is
+  `retry_immediately || max_attempts > 0` rather than a check made before advancing -- three routes
+  with `max_attempts` 2 gives NINE, not seven, because the attempt after the count reaches zero
+  still finds a route left to try. **Still open:** `get_valid_route` itself, i.e. the hop-validity
+  skip and the advance-at-selection, which are the remaining two thirds of M27 and need an
+  `ip_rtab_addr_exists` equivalent this module has no hook for. Until that lands the index never
+  leaves 0, so `retry_immediately` is always false here and the attempt count is governed by
+  `Maximum Attempts` alone; the code reads the index all the same, so closing M27 needs no change
+  here. The test covers `Maximum Attempts` 2 and the shipped 0 and says which is which.
+- **Reference:** `mpls_ldp_mgr.pr.c:2394-2450`, `:3056-3117`, `:3121-3182`, `:2214-2224`
+- **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:463-513`, `:515-600`
 - **What differs:** The reference computes `retry_immediately`, schedules the next attempt at now
   or now plus the retry timer, decrements `max_attempts` only when not immediate, writes
   `mpls_lsp_setup_failed` and re-enters the setup; `get_valid_route` skips any route with a hop
@@ -3936,9 +4420,32 @@ should not spend it again.
 ### M8 — the failure interrupt does nothing but record whether this node failed
 
 - **Module:** mpls
-- **Status:** open, unverified
-- **Reference:** `mpls_ldp_mgr.pr.c:2674-2781`, `:3013`, `:2822`
-- **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:219-222`
+- **Status:** closed 2026-12-20, VERIFIED, with one deviation stated below. All three citations
+  check out: `:2674-2781` is `mpls_ldp_mgr_failure_recovery`, `:3012-3052` is
+  `mpls_ldp_mgr_lsp_fail_time_write` and `:2821-2872` is `mpls_ldp_mgr_hello_adjacency_recover`.
+  `act_check_source` now resolves the failed object, finds the adjacency the table holds under its
+  name, stamps `fail_time` on every LSP across it *before* the detection test, compares the
+  `Recovery Configuration` value against `Detect_Immediately` and destroys the adjacency when it
+  matches; recovery runs the counterpart walk with `MplsC_LDP_Route_Recovered`. The two attributes
+  are plumbed into `MplsSetup` and read, which they were not. The regression test is `[ldp][m8]` in
+  `tests/test_processes.cpp` (hold time 1000 s against a 60 s run, so only the failure interrupt
+  can bring anything down); without the fix 8 assertions fail. **The deviation:** the reference
+  picks between the link and the node attribute on `op_id_to_type (source_objid) ==
+  OPC_OBJTYPE_LKDUP`, and this kernel has no duplex-link object that can fail --
+  `Network::post_failure` accepts a node, a processor or a queue and `op_intrpt_source()` answers
+  the NODE of the failing object -- so only `ldp_node_failure_detection` is reachable. Both are
+  plumbed and compared, so a link object arriving later needs no new decision.
+  **Two things found while measuring this, neither a disagreement:** (1) the reference's `estab`
+  enter executive inserts the LSP identifier into the downstream adjacency's `upstream_lsps_lptr`
+  on every entry and dedupes nothing (`mpls_lsp_mgr.pr.c:1762-1763`) while the `estab -> estab`
+  default transition re-runs it (`:1825`), and its recover walk has no `operational_status` guard
+  where the destroy walk does, so one failure-and-recovery cycle produces THREE notifications on a
+  three-node LSP and not two. Ours reproduces that exactly and the test pins it. (2) M6's destroy
+  walk held a reference into `upstream_lsps` across a synchronous `op_pro_invoke` that can push
+  onto it; ASan caught the use-after-free as soon as the recovery path existed, and all three walks
+  now copy the identifier list first.
+- **Reference:** `mpls_ldp_mgr.pr.c:2674-2781`, `:3012-3052`, `:2821-2872`
+- **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:226-301`
 - **What differs:** On a failure the reference resolves the failed object's name, finds the
   adjacency by it, stamps `fail_time = op_sim_time()` on every LSP there, then destroys the
   adjacency when the matching `Detect_Immediately` attribute is set, and on recovery calls the
@@ -3953,9 +4460,23 @@ should not spend it again.
 ### M9 — the LDP Notification handler ignores the status code, and nothing relays it upstream
 
 - **Module:** mpls
-- **Status:** open, unverified
-- **Reference:** `mpls_ldp_mgr.pr.c:1465-1577`, `:1523`, `:1527`; `mpls_lsp_mgr.pr.c:1400-1420`
-- **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:620-630`; `src/proc_lsp.cpp:157-159`, `:203-224`
+- **Status:** closed 2026-12-20, VERIFIED. The status code and the upstream relay came first.
+  `LspManagerInfo` gains `status_code` and `LspInfo` gains `node_type` (`MplsT_LDP_Node_Type`,
+  `mpls/include/mpls_ldp_support.h:129-134`, whose order is ingress/EGRESS/transit and not what the
+  name suggests); the LDP manager branches on the code, with an empty default arm; and the LSP
+  manager's Ingress Notification arm relays one further hop upstream unless this node is the
+  ingress and closes only on `Label_Request_Aborted`. The regression test is `[ldp][m9]` in
+  `tests/test_processes.cpp` -- a four-hop CR-LSP whose third hop has no adjacency towards the
+  fourth -- and without the fix the relay is lost twice over (`sent` at hop 2 `0 == 1`, `received`
+  at the head end `0 == 1`). **One correction to the citation:** `mpls_lsp_mgr.pr.c:1400-1420` is
+  `mpls_lsp_mgr_tag_set`, not the relay; the arm is at `:406-427`. Three parts of the reference's
+  branch belonged to other entries and followed the same day, all onto the site this fix created:
+  the ingress's switchover and the retry on `Label_Request_Aborted` are M7's
+  `mpls_ldp_mgr_start_switchover` and `mpls_ldp_mgr_start_retry`, and the
+  `LSP.Traffic Reroute Time (seconds)` write at `mpls_ldp_mgr.pr.c:1522-1527` is M30's. **With all
+  three in, this entry is closed**; its test covers the relay, M7's and M30's cover the rest.
+- **Reference:** `mpls_ldp_mgr.pr.c:1465-1577`, `:1523`, `:1527`; `mpls_lsp_mgr.pr.c:406-427`
+- **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:647-685`; `src/proc_lsp.cpp:157-176`, `:258-265`
 - **What differs:** The reference branches on the code: No_Route at a non-ingress relays to the
   LSP manager; No_Route at the ingress resets the mappings to failure, registers and writes
   `LSP.Traffic Reroute Time (seconds)` and starts a switchover; Label_Request_Aborted always
@@ -4109,18 +4630,33 @@ should not spend it again.
 ### M14 — traffic trunks are never bound, so the dual token bucket is unreachable
 
 - **Module:** mpls
-- **Status:** open -- **(b) closed 2026-12-20, VERIFIED**, (a) NOT DEMONSTRABLE. (b): `NodeData`
+- **Status:** closed 2026-12-20, VERIFIED, in two parts. (b): `NodeData`
   gains a by-name trunk table standing in for the `"MPLS Traffic Trunks"` data definition and all
   three `ftn_build` call sites pass what it resolves, so `traffic_conformance_check` is reachable.
   The regression test is `[fec][m14]` in `tests/test_protection.cpp`; without the fix the FTN entry
   carries no trunk and both datagrams are pushed (`trunk_drops` `0 == 1`, `pushed` `2 == 1`).
-  (a) stays open and is reported as not demonstrable: the missing initialisation IS verified -- the
-  comment at `mpls_support.ex.c:229` is followed by no code -- but the consequence rests entirely on
-  `op_prg_mem_alloc` returning zeroed memory, which cannot be checked from the extracted library,
-  and shipping it would mean rewriting three existing unit tests that assert a full bucket on the
-  strength of that assumption.
-- **Reference:** `mpls_support.ex.c:214-234`, `:237-328`, `:2004-2020`
-- **Ours:** `sim/modules/mpls/src/fec.cpp:69-78`; `src/lib.cpp:338-341`
+  (a) was recorded as NOT DEMONSTRABLE because "`op_prg_mem_alloc` returning zeroed memory ...
+  cannot be checked from the extracted library". **That is overturned: the extraction states it of
+  its own API.** `utilities/oms/oms_basetraf.ex.c:268` carries the comment "This memory is zeroed
+  out per op_prg_mem_alloc API." immediately above an allocation whose very next lines *depend* on
+  it -- `oms_basetraf_node_addr_reg` allocates `OmsC_Protocol_Count * sizeof (List*)` and then
+  tests `OmsI_Basetraf_Node_Addr_List_Array [protocol] == OPC_NIL` -- so the zeroing is a
+  functional contract of the reference's allocator, not an assumption of ours. (This is the second
+  time an item was recorded as unsettleable because `utilities/oms/` was assumed unreadable; see
+  the note in `CONTRACT.md`.) So (a) ships too: `traffic_trunk_activate` leaves both buckets, both
+  timestamps and `pkt_traffic_class` at zero and ignores its `now` argument, which the reference's
+  one-parameter function does not even have. The regression test is `[fec][m14]` in
+  `tests/test_fec.cpp`; without the fix it fails 7 assertions in 2 cases
+  (`bucket_size` `2000.0 == 0.0`, `peak_bucket_size` `3000.0 == 0.0`, both timestamps 5 s against
+  zero, and a 1500-bit packet offered at t = 0 transmitting where it must be discarded).
+  **Four existing tests asserted the defect and are rewritten**, not three: the three
+  bucket tests in `tests/test_fec.cpp` opened by asserting a full bucket, and
+  `tests/test_forward.cpp:407` ("a traffic trunk that discards an out-of-profile packet stops it")
+  ran its whole trunk scenario at t = 0 and now moves the bench clock to 1 s, which is the fill
+  that gets it the state it used to have for free.
+- **Reference:** `mpls_support.ex.c:214-234`, `:237-328`, `:2004-2020`; the allocator's
+  zeroing is stated at `utilities/oms/oms_basetraf.ex.c:268`
+- **Ours:** `sim/modules/mpls/src/fec.cpp:69-89`; `src/lib.cpp:352-362`
 - **What differs:** Two things. (a) `mpls_support_traffic_trunk_activate`'s comment "Initialize
   the other members of this TT" is followed by NO CODE, so the allocated block leaves both buckets
   at 0 and `last_update_time` at 0; ours starts both full at the activation instant. (b) More
@@ -4285,10 +4821,13 @@ should not spend it again.
 ### M20 — a plain-LDP Label Mapping updates the wrong NHLFE, and creates one where the reference creates none
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
-- **Reference:** `mpls/mpls_ldp_topo.pr.c:1397`, `:1400-1405`, `:1407-1412`;
-  `mpls/mpls_lib_support.ex.c:451-496`. Re-read 2026-12-20.
-  - The interface match holds exactly. `mpls_nhlfe_from_intf_fec_find` walks the FEC's NHLFE list,
+- **Status:** closed 2026-12-20, VERIFIED. Closed as the third commit of the M4/M5/M20 unit, after
+  M4, which is the order the sequencing note below requires.
+- **Reference:** `mpls/mpls_ldp_topo.pr.c:1398`, `:1400-1405`, `:1407-1412`;
+  `mpls/mpls_lib_support.ex.c:450-495`. Re-read 2026-12-20; `:1397` named the comment line above
+  the call and is corrected to `:1398`, and the library function runs `:450-495` rather than
+  `:451-496`. Everything else in this entry holds exactly.
+  - The interface match holds. `mpls_nhlfe_from_intf_fec_find` walks the FEC's NHLFE list,
     breaks on the first whose `outgoing_interface` equals the given index, and -- this is the part
     that matters -- sets the result back to `OPC_NIL` when the loop ran off the end (`:490-491`).
     Its own comment says it exists so that LDP, not CR-LDP, can find the right NHLFE for a label
@@ -4301,23 +4840,44 @@ should not spend it again.
   - **A reference defect found while reading, recorded so that nobody ports it.** At `:1407-1412`
     the null-label arm assigns `nhlfe_ptr->label_operation` OUTSIDE the `nhlfe_ptr != OPC_NIL`
     guard above it, so a mapping carrying the null label for a FEC with no NHLFE on the arrival
-    interface dereferences nil. Our port must keep its own guard: here the reference is the
-    authority on intent and not on code.
-- **Ours:** `sim/modules/mpls/src/proc_lsp.cpp:646-663`
-- **What differs:** The reference picks, among the FEC's NHLFEs, the one whose outgoing interface
-  matches the adjacency, and returns nil if none does. Ours takes `nhlfes.back()` irrespective of
-  interface, and when there is no entry at all it BUILDS a fresh NHLFE and FTN binding -- the
-  reference says explicitly at `:1337-1343` that it never creates an NHLFE in response to a
-  mapping.
+    interface dereferences nil. Our port keeps its own guard: here the reference is the
+    authority on intent and not on code. `M20: a null-label mapping for a FEC with no matching
+    NHLFE does not dereference nil` is the regression test, and this build has ASan and UBSan on.
+  - **Also read on the way, and ported as the reference has it.** The `else` arm (`:1413-1465`),
+    which marks the IP next hop as LSP-carried, is reached whether or not an NHLFE was found: it
+    never dereferences `nhlfe_ptr`. An early return on a nil NHLFE would have been a second
+    deviation, so the port keeps the two tests separate instead.
+- **Ours:** `sim/modules/mpls/src/proc_lsp.cpp` -- `label_mapping_packet_process` now calls
+  `LabelSpace::nhlfe_from_intf_fec_find` (`sim/modules/mpls/src/lib.cpp:296-309`, adapted from the
+  reference library function) and creates nothing when it answers null.
+- **What differs:** Nothing differs any more. The reference picks, among the FEC's NHLFEs, the one
+  whose outgoing interface matches the adjacency, and returns nil if none does. Ours took
+  `nhlfes.back()` irrespective of interface, and when there was no entry at all it BUILT a fresh
+  NHLFE and FTN binding.
 - **Observable:** With two equal-cost next hops for one prefix the reference stores each
-  downstream label in the NHLFE facing that neighbour; ours stores both in the last-added one, so
-  one LSP carries the other's outgoing label. An unsolicited or late mapping for an unknown FEC
-  silently materialises an FTN entry here.
-- **Sequencing, recorded 2026-12-20.** This must not be closed before M4. The lazy creation it
-  removes is the only thing that builds an NHLFE for a topology FEC in this tree today, because M4
-  -- the redistribution-time allocation the reference relies on -- is still open. Removing it on
-  its own would leave plain-LDP forwarding with no NHLFE anywhere, ever, which is further from the
-  reference than the defect is. M4, M5 and M20 are one unit of work.
+  downstream label in the NHLFE facing that neighbour; ours stored both in the last-added one, so
+  one LSP carried the other's outgoing label. An unsolicited or late mapping for an unknown FEC
+  silently materialised an FTN entry here.
+  **Measured with `tests/test_redist.cpp` (Debug, ASan+UBSan, 2026-12-20):** on a hub with two
+  equal-cost next hops whose neighbours allocated labels 16 and 17, the NHLFE facing interface 1
+  carries **16** and the one facing interface 2 carries **17**; with only `src/proc_lsp.cpp`'s
+  handler reverted the interface-1 NHLFE carries **3** -- the other neighbour's answer -- and a
+  mapping for a FEC the node has no route for grows its FLM from **0** entries to **1** with
+  **1** NHLFE in it.
+- **Sequencing, recorded 2026-12-20, and how it was honoured.** This must not be closed before M4.
+  The lazy creation it removes was the only thing that built an NHLFE for a topology FEC in this
+  tree, because M4 -- the redistribution-time allocation the reference relies on -- was still
+  open; removing it on its own would have left plain-LDP forwarding with no NHLFE anywhere, ever,
+  which is further from the reference than the defect is. M4 landed first, so by the time this
+  commit reverted the handler alone there WAS another source of NHLFEs and the revert is
+  meaningful on its own: the falsification above is a solo revert of this finding's production
+  change, on top of M4.
+- **One existing test asserted the defect and was rewritten** (rule 3): `acceptance 23: topology
+  LDP answers a label request with 3, or with the FEC's own label` required that R1 grow an FTN
+  entry with one NHLFE for each of the two FECs it asked about. R1 has no route for either prefix
+  and no redistribution ever runs on it, so in the reference it has no binding for either and the
+  mapping handler creates none. It now asserts an empty FLM and an empty NHLFE table on R1; the
+  R2-side assertions, which are what acceptance 23 is about, are untouched.
 
 ### M21 — blockade state is created on the wrong condition, duplicated, and the ResvErr is not forwarded
 
@@ -4527,9 +5087,36 @@ should not spend it again.
 ### M26 — an LSP's End Time does not end the LSP
 
 - **Module:** mpls
-- **Status:** open, unverified
-- **Reference:** `mpls_ldp_mgr.pr.c:2955-2959`, `:2978-3005`; `mpls_lib_support.ex.c:1250`; `mpls_lsp_mgr.pr.c:1782-1786`
-- **Ours:** `sim/modules/mpls/src/proc_lsp.cpp:195-199`, `:208-211`
+- **Status:** closed 2026-12-20, VERIFIED, with two deviations stated below. All four citations
+  check out, none of them under an `#if 0`: `:2955-2959` is the `if (lsp_attrs_ptr->end_time >= 0.0)`
+  schedule beside the LSP start, `:2977-3005` is `mpls_ldp_mgr_end_lsp` (the entry said `:2978`,
+  one line into it), `mpls_lib_support.ex.c:1249` is `mpls_lib_support_end_lsp` and
+  `mpls_lsp_mgr.pr.c:1781-1786` is the ingress's scheduled release. Three changes.
+  (1) `LabelSpace::nhlfe_end` plus the free function `end_lsp`, which is the reference's walk:
+  the NHLFE goes out of every FTN and ILM list that binds it, each touched list's weights are
+  renormalised over what is left (`mpls_lib_support_ftn_reinit`) and the record is freed when
+  nothing references it (`mpls_lib_support_nhlfe_free`). (2) `MplsLdpMgr::end_lsp_action`,
+  scheduled as a call from `start_lsps` beside the start and before it, clearing `lsp_active` and
+  calling `end_lsp`. (3) The ingress LSP manager's end-time release is now a scheduled CALL, so it
+  activates no state and the manager survives; it was a self interrupt that `estab_exit` turned
+  into LDP_RELEASE_TRUE. **Two deviations, both deliberate.** The reference's walk is
+  `if (mpls_lib_support_nhlfe_free (...) == OPC_COMPCODE_SUCCESS) FOUT;` and that `FOUT` leaves
+  the whole function, not the inner loop, so an LSP with a record in more than one label space
+  keeps all but the first; `end_lsp` reproduces that, and the comment on it says so. And the
+  `mpls_path_support_inform_lsp_change_to_igp (MPLSC_LSP_DISABLED)` arm in the middle of
+  `mpls_ldp_mgr_end_lsp` has no equivalent, because this module informs no IGP at all
+  (sim/docs/mpls.md, open items). The regression test is `[ldp][m26]` in
+  `tests/test_processes.cpp`; without the fix 5 assertions fail -- the LSP stays active, its
+  record stays in use, the FTN entry keeps its binding, and the head end's manager is gone. The
+  FTN entry itself stays in the table, which is also the reference: `ftn_reinit` removes list
+  members and nothing in the end path erases the hash entry, so the lookup finds an empty list and
+  the traffic falls back rather than the row disappearing. One scope fact worth recording:
+  `mpls_lib_support_end_lsp` has exactly ONE caller in the whole extraction, this one, and it sits
+  in the dynamic-LSP arm of the binding loop -- so a STATIC LSP's End Time ends nothing in the
+  reference either, and neither does an RSVP-TE one through this path. Ours now matches on both.
+- **Reference:** `mpls_ldp_mgr.pr.c:2955-2959`, `:2977-3005`; `mpls_lib_support.ex.c:1249-1312`; `mpls_lsp_mgr.pr.c:1781-1786`
+- **Ours:** `sim/modules/mpls/src/lib.cpp:216-262`, `:451-472`; `src/proc_ldp.cpp:460-486`;
+  `src/proc_lsp.cpp:249-266`
 - **What differs:** The reference has two mechanisms: the LDP manager schedules an end-LSP action
   that clears `lsp_active`, informs the IGP when shortcuts are on and REMOVES THE LSP'S NHLFEs
   FROM EVERY LABEL SPACE; and the LSP manager separately schedules the release as a CALL
@@ -4596,7 +5183,21 @@ should not spend it again.
 ### M29 — CR-LDP's setup-time sample goes into LSP.Traffic In in the reference; ours writes nothing
 
 - **Module:** mpls
-- **Status:** open, unverified
+- **Status:** closed 2026-12-20, VERIFIED. Both citations check out exactly as filed:
+  `mpls_lsp_mgr.pr.c:1240` registers `setup_time_lsh` under `"LSP.Traffic In (bits/sec)"` and
+  `:1243` writes `op_sim_time () - lsp_setup_start_time` into it, inside
+  `if (lsp_node_type == MplsC_LDP_Ingress_LER)`, and `grep` over the whole extraction finds
+  `"LSP.Setup Time (seconds)"` at exactly one site, `rsvp.pr.c:4603`. `estab_enter` now writes the
+  sample into `traffic_in_bits` at a CR-LDP ingress -- one `op_stat_write`, not `stat_write_rate`'s
+  value-then-zero pair, because the reference writes it once. The regression test is `[stats][m29]`
+  in `tests/test_processes.cpp`: a three-hop CR-LDP LSP starting at 20 s over four 1 ms links is
+  established at 20.004 s, and the series carries exactly that one sample of 0.004 at that instant;
+  without the fix it reads `0 == 1`. **Two existing tests counted samples on that series and are
+  corrected**, both in `tests/test_processes.cpp` -- the `[stats][m3]` utilization pair, which now
+  sees 5 samples where it asserted 4 and 3 where it asserted 2, because M2's rate writes are the
+  value-then-zero pair and this single setup write precedes them.
+  `sim/docs/mpls.md`'s claim that "the write site in the LSP process stays correctly unreachable"
+  was true of the old target and is corrected with it.
 - **Reference:** `mpls_lsp_mgr.pr.c:1239-1243`; `LSP.Setup Time` is registered only at `rsvp.pr.c:4603`
 - **Ours:** `sim/modules/mpls/src/proc_lsp.cpp:166-177`; `sim/docs/mpls.md:277-284`
 - **What differs:** The reference DOES write a setup-time sample on every CR-LDP ingress, but into
@@ -4611,9 +5212,29 @@ should not spend it again.
 ### M30 — the reroute-time and recovery-time writers are missing on the LDP path
 
 - **Module:** mpls
-- **Status:** open, unverified
-- **Reference:** `mpls_lsp_mgr.pr.c:1247-1255`; `mpls_ldp_mgr.pr.c:1523-1527`
-- **Ours:** `sim/modules/mpls/src/stats.cpp:28-33`; the only writer is `src/proc_mpls_mgr.cpp:251-252`
+- **Status:** closed 2026-12-20, VERIFIED. Both citations check out: `mpls_lsp_mgr.pr.c:1247-1255`
+  is the `if (lsp_attrs_ptr->fail_time > 0.0)` block that registers and writes the recovery time
+  immediately after the setup-time write in the ingress block of `mpls_lsp_mgr_path_info_write`,
+  and `mpls_ldp_mgr.pr.c:1523-1527` registers and writes the reroute time in the No_Route arm of
+  `mpls_ldp_mgr_notification_packet_process`. Neither is under an `#if 0`. Four changes. (1)
+  `LspStatTable::ensure_reroute_time`: the reroute time had no registrar at all, so even the write
+  site that did not exist could not have had a handle. (2) The reroute write in the ingress
+  No_Route arm, `now - fail_time`, at the site finding M9 created. (3) The recovery write in
+  `MplsLspMgr::estab_enter`, beside M29's setup write and under the same ingress guard. (4) The
+  misplaced write removed from `mpls_mgr` -- the reference's `mpls_mgr` writes no recovery time
+  anywhere in the installation -- and added to the RSVP ingress instead, where `rsvp.pr.c:10934-10941`
+  puts it, directly after its setup write; without that the move would have cost RSVP-TE the
+  statistic it already had. `fail_time` is still cleared in `mpls_mgr`, because that is the node's
+  own bookkeeping and both signalling processes read it before the clear. The regression test is
+  `[stats][m30]` in `tests/test_processes.cpp`, over a three-router CR-LDP chain: the reroute
+  sample is 0.001 s at 45.001 (one hop from the transit node that saw the failure), and the
+  recovery sample is 10.004 s at 55.004 -- `retry_timer` 10 after the failure at 45, plus the four
+  1 ms hops of the retry that M7 schedules. Without the fix 4 assertions fail: neither statistic
+  exists at the head end, and the last one shows `mpls_mgr` writing its own sample at 70, the
+  instant the mappings were reset, 15 s after the LSP was actually back up.
+- **Reference:** `mpls_lsp_mgr.pr.c:1247-1255`; `mpls_ldp_mgr.pr.c:1523-1527`; `rsvp.pr.c:10934-10941`
+- **Ours:** `sim/modules/mpls/src/proc_lsp.cpp:236-249`, `src/proc_ldp.cpp:800-813`,
+  `src/proc_rsvp.cpp:1116-1123`, `src/stats.cpp:28-40`
 - **What differs:** Neither statistic has a writer on the LDP or CR-LDP path. The reference writes
   recovery time from the ingress LSP manager when a re-signalled LSP reaches the established state
   with a non-zero `fail_time`; ours writes it from `mpls_mgr` on the recovery notification
@@ -4837,6 +5458,43 @@ should not spend it again.
   because it is protocol state. `proc_lsp.cpp` was given the same shape; only the RSVP site carries
   a demonstrated claim.
 
+### M40 — only one LDP peer can ever open a session passively, because the re-arm condition is hardwired false
+
+- **Module:** mpls
+- **Status:** open, reference side VERIFIED 2026-12-20, not fixed -- found as a side effect while
+  building the `ip` module into the MPLS test harness for M4/M5/M20, and outside those three
+- **Reference:** `mpls/mpls_ldp_mgr.pr.c:55` defines `OPEN_IND` as
+  `(intrpt_type == OPC_INTRPT_REMOTE && intrpt_code == TPALC_EV_IND_OPEN)`, a real condition on
+  TPAL's open indication; `:62` defines `OPEN_PASSIVE` as
+  `mpls_ldp_mgr_passive_open (session_ptr->protocol)`; `:3514` is the self-transition that joins
+  them, `wait -> wait : OPEN_IND / OPEN_PASSIVE` (tr_15), so **every** accepted passive open
+  immediately re-arms a fresh listener; `:1734` and `:3590` are the two
+  `mpls_ldp_mgr_session_start (OPC_NIL, OPC_NIL, LDP_Session_Passive)` calls that create the spare
+  one, at init and on the same transition.
+- **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:182` and `:214` create the spare passive session
+  manager; `:203` is `MplsLdpMgr::cond_open_ind`, which is `return false;` with the comment *"TPAL
+  open indications have no analogue yet"*; `:212-215` is `act_open_passive`, whose own comment says
+  *"the listener is re-armed so that there is always exactly one spare passive session manager"*.
+  **Checked line by line 2026-12-20 (rule 1):** the five reference citations hold exactly as
+  written; two of the our-side ones did not and are corrected here -- `cond_open_ind` is at `:203`,
+  not `:206`, and `act_open_passive` runs `:212-215`, not `:211-215`.
+- **What differs:** the re-arm is written and correct, and it is unreachable. `cond_open_ind` is
+  hardwired `false`, so the `wait -> wait` transition the reference takes on every passive open
+  never fires here, and `act_open_passive` never runs. The listener created at init (`:182`) is
+  therefore the only one that ever exists, so exactly **one** peer can open a session passively on
+  a node, for the whole run. The reference holds one spare at all times.
+- **Observable:** a node that is passive towards two LDP peers at once establishes **neither**
+  session. Reproduced on a hub with two neighbours whose identifiers both sort after its own, so it
+  is the passive side to both: it gains two adjacencies, `session_up` is `false` on both, and its
+  Label Requests sit in `pending_requests` for the remainder of the run -- no label binding is ever
+  exchanged in either direction. Any topology where a node is the passive side to more than one
+  neighbour is affected, which includes every hub-and-spoke whose hub sorts lowest.
+- **Not a blocker for M4/M5/M20.** Their tests name hubs so that the hub is the active side, which
+  avoids this entirely; the workaround is recorded in the test rather than hidden.
+- **What a fix needs:** TPAL open indications have no analogue in this port at all, so this is not
+  a one-line change -- either the indication is modelled, or the re-arm is driven from whatever
+  event here stands in for an accepted passive open. Decide which before writing a test.
+
 ### K1 — ICI formats declare a per-attribute default value; ours initialises every attribute to zero
 
 - **Module:** process
@@ -4976,8 +5634,12 @@ should not spend it again.
 - **Ours:** `sim/modules/process/src/kp.cpp`, `op_pk_total_size_set`
 - **What differs:** The reference installs a total size by adjusting the unstructured bulk and
   leaving every declared field size alone, so a total smaller than the structure already occupies
-  cannot be expressed and the call FAILS -- which is why two of its call sites test the return
-  value. Ours solves for this layer's structural override and clears the bulk, so it fails only
+  cannot be expressed and the call FAILS -- which is why **five of its six cited call sites test
+  the return value** (`ethernet_mac_v2.pr.c:1391`, `ip_rte_support.ex.c:5077` and `:5139`, both
+  calling `error_proc` with "Unable to set size of fragment.", and
+  `tpal_app_support.ex.c:307` and `:459`); only `rsvp_msg_support.ex.c:332` ignores it. The entry
+  said "two of its call sites", **corrected 2026-12-20** after all six were opened and confirmed
+  exact. Ours solves for this layer's structural override and clears the bulk, so it fails only
   when the requested total is below the encapsulated payload.
 - **Observable:** Two consequences. A model that sets the total and then writes a variable-width
   field sees the total move in the reference and stay put here. And a model that asks for a total
@@ -4988,6 +5650,15 @@ should not spend it again.
   packet's strings. Closing K10 means first making those formats declare pseudo fields the way the
   reference's do, which needs a string field that holds a value and is charged nothing -- a third
   state our `FieldDef` cannot yet express.
+- **Not reached 2026-12-20.** The reference side is now fully verified -- all six citations exact,
+  and the return-value count corrected -- so nothing about the reference remains to establish. The
+  entry's own blocker stands unchanged and is the reason: the charged-nothing field is the same
+  concept **K7** needs for its zero-length numbered pseudo-fields, so the two are one change to
+  `FieldDef` and should be taken in one wave. Taking K10 alone would mean either changing
+  `op_pk_total_size_set` to fail where our own `gna_pk_create` and `apps/src/custom.cpp` currently
+  succeed -- breaking the apps module against a `FieldDef` that cannot yet express what would make
+  them right -- or declaring the fix done while the failure half of it is missing. Neither is
+  shippable, so nothing shipped.
 
 ### K5 — op_stat_valid must be false for a statistic the user is not collecting
 
@@ -5028,8 +5699,18 @@ should not spend it again.
 
 - **Module:** process
 - **Status:** open, VERIFIED for the signature; PLAUSIBLE for the non-op_pk_copy paths
-- **Reference:** `utilities/oms/oms_rr.ex.c:348-349`; `rip/rip_v3.pr.c:1609-1611`; `tcp/tcp_manager_v3.pr.c:714`; `docsis/docsis_msg_support.ex.c:279-282`; `rtp/rtp_session_cli.pr.c:515`; `ethernet/ethernet_mac_v2.pr.c:1292`
-- **Ours:** `sim/modules/process/src/kp.cpp:462-465`, `:627-633`, `:505-510`; `include/netlab/process/kp.hpp:226`, `:260-261`
+- **Reference:** `utilities/oms/oms_rr.ex.c:348-349`; `rip/rip_v3.pr.c:1607-1609`; `tcp/tcp_manager_v3.pr.c:714`; `docsis/docsis_msg_support.ex.c:279-282`; `rtp/rtp_session_cli.pr.c:515`; `ethernet/ethernet_mac_v2.pr.c:1292`
+  Every one of these was read on 2026-12-20 and all but one is exact. **`rip/rip_v3.pr.c` was
+  cited at `:1609-1611` and the call is at `:1607-1609`** -- the cited range starts on the
+  `rip_rte_update_set_copy_create, rip_rte_update_set_destroy` continuation line and runs one line
+  past the statement; corrected above. RIP has that one site only; `op_pk_fd_set_ptr` does not
+  appear in the file at all.
+- **Ours:** `sim/modules/process/src/kp.cpp:465` (`op_pk_nfd_set`), `:489`
+  (`op_pk_nfd_set_ptr`), `:666` (`op_pk_fd_set_ptr`), `:672` (`op_pk_fd_set_info`), `:725`
+  (`op_pk_fd_access_ptr`); `include/netlab/process/kp.hpp:226`, `:260-261`
+  **The three kp.cpp ranges this entry carried (:462-465, :627-633, :505-510) were stale as of
+  c8e67d0a; corrected to the five single lines above on 2026-12-20. The two kp.hpp citations were
+  checked and are right.**
 - **What differs:** The reference's setters take `(ptr, size_bits, copy_proc, free_proc, sizeof)`;
   the kernel calls the copy procedure from `op_pk_copy` and the free procedure from
   `op_pk_destroy`, so a structure field is deep-copied with the packet and freed with it. Ours
@@ -5042,13 +5723,26 @@ should not spend it again.
   and the DOCSIS MAC header that is a double-ownership bug on every copy -- and the fragment and
   multicast replication paths copy. 41 plus 57 sites, plus the structure-valued share of 1535
   `op_pk_nfd_set` sites.
+- **Scoped 2026-12-20 and not shipped.** The reference side is now fully verified; what stops a
+  fix is our side. The procedures cannot hang off the stored value, because `packet::Value` is a
+  `std::variant` over trivially copyable alternatives and a pointer field is one `uint64_t`
+  alternative of it, with no room for two function pointers and a size. Carrying them would mean
+  either a new `Value` alternative holding `{void*, copy_proc, free_proc, std::size_t}` -- a raw
+  owning pointer in the COW body, which the "no raw owning pointers" rule in `CONTRACT.md` refuses
+  -- or a side table on the packet body keyed by field, which then has to be walked eagerly by
+  `op_pk_copy` and by the body's destructor, touching the COW sharing that the whole packet design
+  rests on. Either way it is a `packet` module change before it is a `process` one, and the
+  measurement it needs is the copy-and-destroy behaviour of all 41 plus 57 pointer sites plus the
+  structure-valued share of the 1535 `op_pk_nfd_set` sites, not a KP unit test. Left open with the
+  scope written down rather than part-done: a half-built lifetime contract is worse than a
+  documented missing one, because the aliasing it leaves is silent.
 
 ### K7 — numbered fields outside the format are legal; ours rejects any index past the field count
 
 - **Module:** process
 - **Status:** open, VERIFIED -- reference side re-read 2026-12-20, every citation confirmed; not
   reached, see the scope note below. Nothing shipped.
-- **Reference:** `include/ip_dgram_sup.h:34-37` -- "Numbered fields of zero length used for special purposes" -- `VRF_INDEX 1000`, `ROUTE_RECORD 500`, `6PE 501`; `include/oms_rr.h:51`; users `ip/ip_encap_v4.pr.c:509`, `ip/ip_rte_support.ex.c:1563`, `:12202`, `:12214`, `mpls/mpls_mgr.pr.c:4203-4204`, `utilities/oms/oms_rr.ex.c:348`, `:363`
+- **Reference:** `include/ip_dgram_sup.h:35-38` -- "Numbered fields of zero length used for special purposes" -- `VRF_INDEX 1000`, `ROUTE_RECORD 500`, `6PE 501`; `include/oms_rr.h:51`; users `ip/ip_encap_v4.pr.c:509`, `ip/ip_rte_support.ex.c:1563`, `:12202`, `:12214`, `mpls/mpls_mgr.pr.c:4203-4204`, `utilities/oms/oms_rr.ex.c:348`, `:363`
 - **Ours:** `sim/modules/process/src/kp.cpp:577-588`, `:627-639` and the rest of the `op_pk_fd_*` family
 - **What differs:** The reference's indexed-field API addresses a SPARSE MAP: a setter creates a
   field at any index with an explicit bit size (0 for a pseudo-field), a strip deletes it, and
@@ -5057,12 +5751,22 @@ should not spend it again.
   our three-argument signature has no slot for -- the same missing concept as K4.
 - **Observable:** The MPLS L3VPN VRF hand-off from `ip_encap` and `mpls_mgr` into the route-table
   choice, the route-record option and the 6PE flag are unportable: every call returns `NotFound`.
-- **Confirmed 2026-12-20.** The three indices are declared as the entry states, with
-  `include/oms_rr.h:52` pinning 500 to the same value and warning in its own comment that the
-  field must not be overwritten. All three cited call sites pass a FOURTH argument our
-  three-argument signature has no slot for -- the bit size, written `0` and commented
-  "pseudo-field, no size" at `ip_encap_v4.pr.c:509` and `mpls_mgr.pr.c:4203-4204`. The header
-  citation is `:34-37`, not `:35-38`.
+- **Confirmed 2026-12-20.** The three indices are declared as the entry states, and every one of
+  the cited call sites was opened and matches. All three pass a FOURTH argument our three-argument
+  signature has no slot for -- the bit size, written `0` and commented "pseudo-field, no size" at
+  `ip_encap_v4.pr.c:509` and `mpls_mgr.pr.c:4203-4204`.
+- **That confirmation note was itself wrong twice, corrected 2026-12-20 on re-reading.**
+  (a) It said "the header citation is `:34-37`, not `:35-38`", and moved the `Reference:` line to
+  `:34-37`. The original `:35-38` was RIGHT and is restored above: `:34` is a blank line, `:35` is
+  the comment "Numbered fields of zero length used for special purposes.", and `:36`, `:37`, `:38`
+  are `VRF_INDEX 1000`, `ROUTE_RECORD 500` and `6PE 501`. `:33` is
+  `IPV6C_DGRAM_FRAG_HEADER_LEN_BITS`, which belongs to the block above. So the "correction" dropped
+  the last of the three defines the entry is about and picked up an unrelated one.
+  (b) It said `include/oms_rr.h:52` pins 500 "and warns in its own comment". The define is at
+  `:51` -- which the `Reference:` line had right all along -- and the warning is the comment at
+  `:48-50` ("Care must be taken to ensure that this field is not overwritten with other
+  information."); `:52` is blank. A citation that a later note "corrects" into a wrong one is the
+  failure mode this register's path test cannot catch, since both lines exist.
 - **Scope, for whoever takes it.** This is not a local change: it needs sparse storage beside the
   declared format fields, a bit-size argument added across the whole `op_pk_fd_*` family (20 entry
   points at `kp.hpp:249-271`, each currently gated on `index >= pk.format()->fields().size()`),
@@ -5347,17 +6051,56 @@ should not spend it again.
 ### P8 — the HTTP 1.1 idle timer is armed on every idle connection, not on the page's own
 
 - **Module:** apps
-- **Status:** open, VERIFIED for the code; PLAUSIBLE for the magnitude
-- **Reference:** `gna_http_mgr.pr.c:985-994`, `:1843-1870`, `:1583-1591`
+- **Status:** closed 2026-12-20, VERIFIED and fixed
+- **Reference:** `gna_http_mgr.pr.c:982-994` -- the first page-completion site: it takes the
+  **head** of that one server's session list (`:982`), sets `expire_time = now +
+  outcome(refresh_intertime)` (`:989`) and schedules the abort at that session's own process
+  (`:992`), with no cancel of a pending one. The entry's `:985-994` started three lines after the
+  list-head access, which is the line that makes it one session rather than all, and is corrected.
+  `:1843-1876` is the second site -- the entry cited `:1843-1870`, which stops three lines before
+  the header page's own `op_intrpt_schedule_process` at `:1873`, and is corrected: it arms
+  `session_ptr` after cancelling a pending abort (`:1845-1851`) and then, only under
+  `header_page_session_ptr != session_ptr` (`:1861`), does the same for the header page's session
+  (`:1865-1874`). `:1581-1591` is `first_page`'s cancel and `expire_time = OPC_DBL_INFINITY`; the
+  entry cited `:1583-1591`. All read by hand on 2026-12-20.
 - **Ours:** `sim/modules/apps/src/http.cpp:500-507`
 - **What differs:** The reference arms the expiry on the head of that one server's session list,
   touching at most two sessions -- the current one and, if different, the header page's -- and
   cancels a pending abort first. `HttpMgr::page_over` loops over every open non-busy connection
-  and schedules an expiry for each.
+  and schedules an expiry for each. **Two more differences the entry did not name**, both found by
+  reading the same lines: ours never cancelled a pending expiry before arming a new one, so a
+  connection could carry two; and because the expiry was one undifferentiated self-interrupt,
+  `client_closed_enter` closed **every** open idle connection when it fired, where the reference's
+  abort is addressed to one session's process and can reach no other.
 - **Observable:** For a page whose rows point at different symbolic servers, the reference keeps
   the secondary connections open for the rest of the application and ours closes them one idle
   period after each page and re-opens them. For the single-server pages of all four shipped HTTP
-  symbols both behave identically, which is why no current test sees it.
+  symbols both behave identically, which is why no current test sees it. Measured on an HTTP 1.1
+  page with **three** rows on three symbolic servers and a `Max Idle Period` of 1 s, observed 1.5 s
+  after the first page: **1** connection is still open after the fix and **0** before it.
+- **Three servers, not two.** With two, the connection that finished the page and the header
+  page's are the only two there are, so the reference's rule and the loop coincide. That is the
+  reason the magnitude was only PLAUSIBLE and the reason no shipped symbol shows it.
+- **Fixed.** `page_over` takes the key of the connection whose last object completed the page and
+  arms the expiry on it and, when different, on `header_key_` -- the connection the header object
+  went to, which `first_page_enter` now records. `arm_idle_expiry` cancels a pending expiry with
+  `op_ev_cancel_if_pending` before scheduling, as `:1845-1851` does. The expiry's interrupt code is
+  `kCodeExpiry - key`, so `dispatch` recovers the connection and `client_closed_enter` closes that
+  one. `first_page`'s own cancel was already present, inside `connection_for`.
+- **Falsified, in two halves.** With `page_over` alone put back to the loop over every idle
+  connection, the new case fails `open_sessions(sc) == 1` with 0. With the per-connection close
+  alone put back to "close every idle connection", the same assertion fails the same way, which is
+  what shows the two halves are independently load-bearing: either one on its own still closes the
+  secondary connection.
+- **Not the same thing as `clsvr.cpp:766`.** That line -- actually `:774` on this tree -- is
+  `if (a.stat_dim >= stat_dim_limit(app->kind) && app->kind != AppKind::Http) a.stat_dim =
+  kNoLocalStat`, the per-kind ceiling on *statistic dimensions*, which exempts HTTP so that an
+  HTTP application past the ceiling still registers local statistics. It touches neither the idle
+  timer nor the session list, and it remains unfiled.
+- `netlab_apps_tests` 2404 assertions in 102 cases -> 2408 in 103; no existing test asserted the
+  defect, the whole suite passing unchanged with the production change in. Whole suite,
+  Debug/ASan+UBSan, GCC 15, at c8e67d0a. `spec-udp-apps.md` section 12.1 gains the verified
+  two-session rule and the port note.
 
 ### P9 — Remote Login and Video draw their interarrival after the sizes; the reference draws it first
 

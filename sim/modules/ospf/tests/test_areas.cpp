@@ -566,3 +566,111 @@ TEST_CASE("a configured external route row originates nothing at start") {
     CHECK(e->cost == 20);
     CHECK(e->path_type == PathType::Type2External);
 }
+
+// ---- finding O3: Area Summarization ranges are aggregated ---------------------------------------
+
+namespace {
+
+// R1 (area 0) -- R2 (ABR) -- R3 (area 1), where area 1 holds two /24s of 172.16.0.0/16 and R2
+// carries one Area Summarization row for area 1.
+void build_summarised_area(Topology& topo, bool advertise) {
+    NodeSpec r1 = p2p_router("R1", {{"10.0.1.1", "255.255.255.0"}}, "1.1.1.1");
+    r1.areas = {Ipv4Address{}};
+    NodeSpec r2 = p2p_router("R2", {{"10.0.1.2", "255.255.255.0"}, {"172.16.1.1", "255.255.255.0"}}, "2.2.2.2");
+    r2.areas = {Ipv4Address{}, a4("0.0.0.1")};
+    r2.area_configs = {AreaConfig{Ipv4Address{}, AreaType::Normal, 1},
+                       AreaConfig{a4("0.0.0.1"), AreaType::Normal, 1}};
+    r2.summaries = {SummaryRange{a4("0.0.0.1"), netlab::netaddr::Ipv4Prefix{a4("172.16.0.0"), 16}, advertise}};
+    NodeSpec r3 = p2p_router("R3", {{"172.16.1.2", "255.255.255.0"}, {"172.16.2.1", "255.255.255.0"}}, "3.3.3.3");
+    r3.areas = {a4("0.0.0.1"), a4("0.0.0.1")};
+    r3.area_configs = {AreaConfig{a4("0.0.0.1"), AreaType::Normal, 1}};
+    topo.add(r1);
+    topo.add(r2);
+    topo.add(r3);
+    topo.connect(Link{"R1", 0, "R2", 0, 1.0});
+    topo.connect(Link{"R2", 1, "R3", 0, 1.0});
+}
+
+int summary_cost(OspfRouter& r, std::string_view area, std::string_view lsid) {
+    const std::vector<LsaRef>* list = lsas(r, a4(area), LsaType::NetworkSummaryLinks);
+    if (list == nullptr) return -1;
+    for (const LsaRef& l : *list) {
+        if (l->header.link_state_id == a4(lsid) && l->header.age != kMaxAge) return l->summary.network_cost;
+    }
+    return -1;
+}
+
+}  // namespace
+
+TEST_CASE("O3 an advertised Area Summarization range goes out as one LSA at the dearest component") {
+    Topology topo;
+    build_summarised_area(topo, true);
+    REQUIRE(topo.run(200.0).has_value());
+    OspfRouter* r2 = topo.router("R2");
+    REQUIRE(r2 != nullptr);
+    REQUIRE(r2->is_abr());
+
+    // One LSA for the range, and none for either component.
+    CHECK(count_summaries(*r2, "0.0.0.0", "172.16.0.0") == 1);
+    CHECK(count_summaries(*r2, "0.0.0.0", "172.16.1.0") == 0);
+    CHECK(count_summaries(*r2, "0.0.0.0", "172.16.2.0") == 0);
+
+    // Its cost is the dearest component's, not the cheapest: 172.16.1.0/24 is R2's own connected
+    // network at cost 10 and 172.16.2.0/24 is a hop further at 20.
+    const RteEntry* near = entry_of(*r2, "172.16.1.0", 24);
+    const RteEntry* far = entry_of(*r2, "172.16.2.0", 24);
+    REQUIRE(near != nullptr);
+    REQUIRE(far != nullptr);
+    REQUIRE(far->cost > near->cost);
+    CHECK(summary_cost(*r2, "0.0.0.0", "172.16.0.0") == far->cost);
+
+    // The range's mask is the range's, and `address_active` now says the range found a component.
+    const std::vector<LsaRef>* list = lsas(*r2, Ipv4Address{}, LsaType::NetworkSummaryLinks);
+    REQUIRE(list != nullptr);
+    for (const LsaRef& l : *list) {
+        if (l->header.link_state_id != a4("172.16.0.0")) continue;
+        CHECK(l->summary.network_mask == a4("255.255.0.0"));
+    }
+    const OspfArea* a1 = nullptr;
+    for (const auto& up : r2->areas)
+        if (up->area_id == a4("0.0.0.1")) a1 = up.get();
+    REQUIRE(a1 != nullptr);
+    REQUIRE(a1->address_active.size() == 1);
+    CHECK(a1->address_active.front());
+
+    // And R1 learns the aggregate rather than the components.
+    OspfRouter* r1 = topo.router("R1");
+    REQUIRE(r1 != nullptr);
+    CHECK(entry_of(*r1, "172.16.0.0", 16) != nullptr);
+    CHECK(entry_of(*r1, "172.16.1.0", 24) == nullptr);
+    CHECK(entry_of(*r1, "172.16.2.0", 24) == nullptr);
+
+    // Area 0's own prefix is still summarised into area 1 per prefix: the range belongs to area 1
+    // and is not applied to the area it is configured on.
+    CHECK(count_summaries(*r2, "0.0.0.1", "10.0.1.0") == 1);
+}
+
+TEST_CASE("O3 a hidden Area Summarization range suppresses its components") {
+    Topology topo;
+    build_summarised_area(topo, false);
+    REQUIRE(topo.run(200.0).has_value());
+    OspfRouter* r2 = topo.router("R2");
+    REQUIRE(r2 != nullptr);
+    REQUIRE(r2->is_abr());
+
+    // Nothing of area 1 reaches area 0: not the components, and not an aggregate either, because
+    // a hidden range advertises nothing.
+    CHECK(count_summaries(*r2, "0.0.0.0", "172.16.1.0") == 0);
+    CHECK(count_summaries(*r2, "0.0.0.0", "172.16.2.0") == 0);
+    CHECK(count_summaries(*r2, "0.0.0.0", "172.16.0.0") == 0);
+    OspfRouter* r1 = topo.router("R1");
+    REQUIRE(r1 != nullptr);
+    CHECK(entry_of(*r1, "172.16.1.0", 24) == nullptr);
+    CHECK(entry_of(*r1, "172.16.2.0", 24) == nullptr);
+    CHECK(entry_of(*r1, "172.16.0.0", 16) == nullptr);
+
+    // R2 itself still has both, and area 0's prefix still goes into area 1.
+    CHECK(entry_of(*r2, "172.16.1.0", 24) != nullptr);
+    CHECK(entry_of(*r2, "172.16.2.0", 24) != nullptr);
+    CHECK(count_summaries(*r2, "0.0.0.1", "10.0.1.0") == 1);
+}

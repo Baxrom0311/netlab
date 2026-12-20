@@ -49,7 +49,15 @@ QueueProfile default_profile_tos_based(QueueScheme scheme) {
         q.byte_count = 2000u * static_cast<std::uint64_t>(i + 1);
         q.queue_limit = 500;
         q.priority = i;
-        q.match = {MatchRule{MatchKind::Tos, 32 * i, {}}};
+        // The RAW queue index, not the ToS constant for that precedence. The reference's
+        // generated default profile passes `(OmsT_Qm_Tos) queue`
+        // (`ip/ip_qos_attr_def_support.ex.c:131`), i.e. 0..7, where the real ToS constants are
+        // 0/32/64/96/128/160/192/224 (`include/oms_qm.h:151-162`), and the classifier compares
+        // that value against the datagram's whole ToS byte
+        // (`ip/ip_qos_support.ex.c:6699-6700`, `:7084`). So the shipped "ToS Based" profile does
+        // NOT sort real ToS values into queues; only a datagram whose ToS byte happens to be 0..7
+        // matches, and everything else falls to the default queue. Finding V2.
+        q.match = {MatchRule{MatchKind::Tos, i, {}}};
         p.queues.push_back(q);
     }
     return p;

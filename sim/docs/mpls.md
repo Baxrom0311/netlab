@@ -139,6 +139,7 @@ original behaviour in the section named.
 | 3.4 rule 6 | frees the label-stack entry on a TTL drop and then re-reads the freed memory in the common post-switch test | the drop decision is reached by construction |
 | 15.6 | the `Maximum Reservable BW` warning compares the absolute bit rate against the bare number 75, so it fires on essentially every RSVP-enabled gateway interface | the intended comparison, on the percentage |
 | 11.7 | overwrites the next hop's interface index with the LDP-bind marker and loses it, making the mark irreversible | `NextHop::ldp_bound_iface` keeps it, so `Fib::ldp_bind_clear` can undo the mark, and the marker is excluded from the hop's equality so an IGP refresh cannot append a duplicate hop |
+| 11.7 | the Label Mapping handler's null-label arm assigns `nhlfe_ptr->label_operation` outside the `nhlfe_ptr != OPC_NIL` guard above it (`mpls/mpls_ldp_topo.pr.c:1407-1412`), so a mapping carrying the null label for a FEC with no NHLFE on the arrival interface dereferences nil | the same guard covers both assignments (finding M20); `M20: a null-label mapping for a FEC with no matching NHLFE does not dereference nil` is the regression test |
 | 12.1 | carries the TLV payloads as a pointer in a structure field | the payloads are an encoded key/value string, because a pointer value may never influence a result and a packet may cross a partition. The field's declared **size** still comes from the constant table, so every size assertion is unaffected |
 | 6.2 | ends the simulation when a node in an LSP's hop list cannot find itself | a recoverable configuration error |
 | 9.5 | the session child reads its parent's state variable by name | the handle travels in the parent-to-child memory block |
@@ -249,6 +250,42 @@ yet (see `sim/HANDOFF.md`); they are listed as open items below.
 
 ## Open items
 
+* **`HelloAdjacency::upstream_lsps` accumulates duplicates, and so does the reference's.** The
+  `estab` enter executive inserts the LSP identifier into the downstream adjacency's
+  `upstream_lsps_lptr` on every entry into the state and dedupes nothing
+  (`mpls_lsp_mgr.pr.c:1762-1763`), while the `estab -> estab` default transition re-runs that enter
+  executive (`:1825`) — so every Ingress Notification an established LSP manager handles leaves
+  another copy of its own identifier on the list. The destroy walk is insulated by its
+  `operational_status != OPC_FALSE` test, but the recover walk has no such test
+  (`mpls_ldp_mgr.pr.c:2834-2860`) and notifies once per copy. One failure-and-recovery cycle on a
+  three-node LSP therefore yields three notifications, not two, and the list grows without bound
+  over a long run. This port reproduces it and `[ldp][m8]` in `tests/test_processes.cpp` pins it;
+  it is recorded here rather than fixed because it is not a disagreement.
+* **A hold-timer expiry destroys the adjacency's session child; the reference destroys nothing.**
+  `mpls_ldp_mgr_hello_adjacency_destroy` (`mpls_ldp_mgr.pr.c:2577-2642`) keeps both the session
+  manager and the adjacency record, and says why in a comment: the adjacency is "needed if there
+  is recovery along the LSP path and at that time we will need this adjacency to send the recover
+  message back to Ingress LER". Ours keeps the adjacency record for the same reason but still sends
+  the session child an `Internal_Destroy`, which the reference does not send here. Finding M6
+  closed the part that has an observable — the walk over `upstream_lsps` that notifies every LSP
+  across the dead adjacency — and left this one alone: nothing in this module's harness measures
+  the session child's lifetime, so changing it would be an unfalsifiable change.
+* **`mpls_path_support_inform_lsp_change_to_igp` has no equivalent anywhere.** The reference tells
+  the IGP whenever an LSP announced as an IGP shortcut changes state: `MPLSC_LSP_ENABLED` when it
+  comes up (`rsvp.pr.c:10930-10932`) and `MPLSC_LSP_DISABLED` when its End Time arrives
+  (`mpls_ldp_mgr.pr.c:2999-3002`). Both arms are skipped here, because no IGP module exists to
+  inform and `igp_shortcuts` is configuration this module only stores. Finding M26 ported the two
+  statements on either side of the second one and left the middle out; when `ospf` arrives, this is
+  one of the three places that have to be reconnected (the other two are the shortcut announcement
+  itself and the FIB's LDP-bind marker of 11.7 above).
+* **CR-LDP's retry walk cannot advance through the configured routes yet.**
+  `MplsLdpMgr::start_lsp_retry` (finding M7) computes `retry_immediately` from
+  `next_attempt_rte != 0` exactly as the reference does, but nothing advances that index: the
+  advance happens at route SELECTION, in `mpls_ldp_mgr_get_valid_route`, which also skips any route
+  with a hop failing `ip_rtab_addr_exists` and is the remaining two thirds of finding M27. So the
+  index never leaves 0, `retry_immediately` is always false, and the number of attempts an LSP
+  makes is governed by `Maximum Attempts` alone rather than by the route list as well. The code
+  reads the index regardless, so closing M27 needs no change on the retry side.
 * **The LDP transport is streams, not TPAL.** The reference LDP children speak to the
   transport-adaptation layer, which owns the UDP (discovery) and TCP (session) connections on
   port 646. Every send here is an ordinary `op_pk_send` on the stream towards the peer's LDP
@@ -302,9 +339,18 @@ yet (see `sim/HANDOFF.md`); they are listed as open items below.
     validity check that could never be true. The RSVP process now registers it where it stamps
     `estab_start_time` — on the node that begins the setup, which is the node that will later time
     it. That placement is the reference's: spec-mpls.md 19.1 records that `[rsvp.c]` is the only
-    file that registers this name, so a CR-LDP-only run produces no sample, and the write site in
-    the LSP process stays correctly unreachable unless RSVP registered the handle for that LSP on
-    that node. Verified by `netlab_mpls_tests`: a three-hop RSVP-TE LSP yields exactly one sample
+    file that registers this name — confirmed by grep over the whole extraction, `rsvp.pr.c:4603` —
+    so a CR-LDP-only run produces no sample *under this name*. **What such a run does produce was
+    corrected on 2026-12-20, finding M29:** the CR-LDP ingress LSP manager writes its setup figure
+    as well, but into a handle `mpls_lsp_mgr_path_info_write` registers under
+    `"LSP.Traffic In (bits/sec)"` while still calling the variable `setup_time_lsh`
+    (`mpls_lsp_mgr.pr.c:1240-1243`), so a CR-LDP LSP's traffic series carries one leading sample
+    whose value is a duration in seconds. The write site in the LSP process is therefore NOT
+    unreachable: it aims at the traffic handle, which a dynamic NHLFE's creation has already
+    registered, and it fires at every CR-LDP head end. Measured in `netlab_mpls_tests` on this
+    machine, Debug build (unoptimised, ASan + UBSan): a three-hop CR-LDP LSP starting at 20 s over
+    four 1 ms links establishes at 20.004 s and the series carries exactly that 0.004 at that
+    instant. Verified by `netlab_mpls_tests`: a three-hop RSVP-TE LSP yields exactly one sample
     at the head end, between 0 and the run length, with the LSP active; the transit hop has no
     registration against the LSP at all. Checked by removing the call again — the test failed at
     the registration.

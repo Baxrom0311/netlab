@@ -159,11 +159,25 @@ public:
     // sees a probability split that sums to one. Runs on every bind (spec 4.3).
     static void weights_renormalise(LabelInfo& entry);
 
+    // `mpls_lib_support_end_lsp`'s inner body for one NHLFE index: removes the record from every
+    // FTN and ILM list that binds it, renormalising each touched list's weights
+    // (`mpls_lib_support_ftn_reinit`), then frees the record if nothing binds it any more.
+    // Answers whether the record was actually freed, because that is what ends the reference's
+    // walk (see `end_lsp`).
+    bool nhlfe_end(std::int32_t index);
+
     // Releases everything one FEC's FTN entry owns and removes the entry: each bound NHLFE's
     // label goes back on the free list and the NHLFE records are marked unused, so a prefix that
     // flaps does not grow the NHLFE table without bound. Returns the number of NHLFE records
     // released (spec 11.8).
-    std::size_t ftn_entry_release(std::string_view fec);
+    //
+    // `recycle_label` false keeps the FEC's own incoming label OUT of the free list while still
+    // clearing the ILM entry's binding list. That is what a topology-LDP UPDATE needs: the
+    // reference frees each NHLFE and the FLM binding's NHLFE list but keeps the binding and its
+    // label, and rebuilds under the same label (`mpls_ldp_redist_dest_update`,
+    // `mpls/mpls_ldp_topo.pr.c:708`, `:712-713`). Recycling it would hand the same label to the next FEC
+    // that asks for one while this FEC is still using it.
+    std::size_t ftn_entry_release(std::string_view fec, bool recycle_label = true);
 
     // The FEC names whose FTN entry holds an NHLFE of `lsp_name`, in FEC-name order. Maintained
     // by the two bind methods, so a failure notification touches only the rows of the LSP that
@@ -179,6 +193,13 @@ public:
     // the ILM lookup runs the simple one, which takes the tail of the list.
     LookupResult nhlfe_from_fec_find(std::string_view fec, const UniformFn& uniform);
     LookupResult nhlfe_from_label_find(std::int32_t label);
+
+    // `mpls_nhlfe_from_intf_fec_find` (`mpls/mpls_lib_support.ex.c:450-495`): among the FEC's
+    // NHLFEs, the FIRST whose outgoing interface is `iface`, and NULL when the walk found none
+    // (`:490-491`). Neither selector: no weights, no draw. The reference function's own comment
+    // says it exists so that LDP -- not CR-LDP -- can find the right NHLFE for a Label Mapping
+    // that arrived on a particular interface, which is finding M20.
+    Nhlfe* nhlfe_from_intf_fec_find(std::int32_t iface, std::string_view fec);
 
     static std::int32_t simple_selection_function(const std::vector<NhlfeInfo>& list);
     static std::int32_t weighted_selection_function(const std::vector<NhlfeInfo>& list, const UniformFn& uniform);
@@ -245,6 +266,15 @@ struct TeBinding {
 // seventh field, because that is the name the forwarding path computes for a packet arriving
 // there. A binding with no bound interface therefore installs nothing, exactly as the reference
 // model's loop over the bound interfaces does (spec 5.1, 5.3).
+// `mpls_lib_support_end_lsp` (mpls/mpls_lib_support.ex.c:1249-1312): an LSP whose End Time has
+// arrived has its NHLFEs taken out of the label spaces, so the FTN entries that pointed at them
+// stop attracting traffic and it falls back to IP or to the backup LSP. Answers how many NHLFE
+// records were freed, which the reference caps at one: its walk is
+// `if (mpls_lib_support_nhlfe_free (temp_nhlfe_ptr) == OPC_COMPCODE_SUCCESS) FOUT;`, and that FOUT
+// leaves the whole function, not the inner loop. An LSP with one NHLFE per label space therefore
+// keeps every record but the first -- kept here deliberately, and recorded under finding M26.
+std::size_t end_lsp(LabelSpaceTable& spaces, std::string_view lsp_name);
+
 void ftn_build(LabelSpaceTable& spaces, const TeBinding& binding, std::int32_t nhlfe_index, double weight,
                process::ObjId lsp_objid, std::string_view lsp_name,
                const std::optional<TrafficTrunk>& trunk = std::nullopt, SimTime now = SimTime{});

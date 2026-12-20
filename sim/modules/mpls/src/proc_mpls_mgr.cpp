@@ -260,15 +260,14 @@ void MplsMgr::act_lsp_fail_rec() {
             continue;
         }
         rt.lsp_active = true;
-        if (rt.failed) {
-            // Registered here rather than with the six, because that is where the reference
-            // registers it: at its own write site, lazily (finding M3).
-            nd_->lsp_stats.ensure_recovery_time(p->objid, LspStatTable::kp_object_registrar());
-            LspStatHandles* h = nd_->lsp_stats.find(p->objid);
-            if (h != nullptr && op_stat_valid(h->recovery_time)) {
-                (void)op_stat_write(h->recovery_time, (module().now() - rt.fail_time).seconds());
-            }
-        }
+        // `LSP.LSP Recovery Time (seconds)` used to be written HERE, from the recovery
+        // notification. The reference writes it from the ingress signalling process when the
+        // re-signalled LSP reaches the established state -- `mpls_lsp_mgr.pr.c:1247-1255` for
+        // CR-LDP, `rsvp.pr.c:10934-10941` for RSVP-TE -- and `mpls_mgr` writes no recovery time
+        // anywhere in the installation. The two instants are not the same one: this is when the
+        // mappings were reset, which is before the LSP is actually back up. Finding M30 moved the
+        // write to both of those sites; `fail_time` is still cleared here, because that is this
+        // node's own bookkeeping and the signalling process reads it before it is cleared.
         rt.failed = false;
     }
 }
