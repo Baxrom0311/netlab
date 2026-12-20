@@ -4820,9 +4820,12 @@ should not spend it again.
   `mpls_ldp_mgr_session_start (OPC_NIL, OPC_NIL, LDP_Session_Passive)` calls that create the spare
   one, at init and on the same transition.
 - **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:182` and `:214` create the spare passive session
-  manager; `:206` is `MplsLdpMgr::cond_open_ind`, which is `return false;` with the comment *"TPAL
-  open indications have no analogue yet"*; `:211-215` is `act_open_passive`, whose own comment says
+  manager; `:203` is `MplsLdpMgr::cond_open_ind`, which is `return false;` with the comment *"TPAL
+  open indications have no analogue yet"*; `:212-215` is `act_open_passive`, whose own comment says
   *"the listener is re-armed so that there is always exactly one spare passive session manager"*.
+  **Checked line by line 2026-12-20 (rule 1):** the five reference citations hold exactly as
+  written; two of the our-side ones did not and are corrected here -- `cond_open_ind` is at `:203`,
+  not `:206`, and `act_open_passive` runs `:212-215`, not `:211-215`.
 - **What differs:** the re-arm is written and correct, and it is unreachable. `cond_open_ind` is
   hardwired `false`, so the `wait -> wait` transition the reference takes on every passive open
   never fires here, and `act_open_passive` never runs. The listener created at init (`:182`) is
