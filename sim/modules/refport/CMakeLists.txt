@@ -32,7 +32,11 @@ add_library(netlab_refport
   ref/src/sink.pr.c
   ref/src/ip_encap_v4.pr.c
   ref/src/oms_string_support.ex.c
-  ref/src/ip_addr_v4.ex.c)
+  ref/src/ip_addr_v4.ex.c
+  ref/src/oms_data_def.ex.c
+  ref/src/nato.ex.c
+  ref/src/oms_dt.ex.c
+  ref/src/tcp_support.ex.c)
 
 target_include_directories(netlab_refport PUBLIC include ref/include)
 # vos.h:31 is `#error ** Missing host type definition **` unless one host macro is set; of the
@@ -58,6 +62,12 @@ target_link_libraries(netlab_refport PUBLIC netlab_process netlab_packet netlab_
 # reference's own ip support library over this module's formats and protocol table rather than
 # over a second copy of them. netlab_ip does not link netlab_refport, so there is no cycle.
 target_link_libraries(netlab_refport PUBLIC netlab_ip)
+# netlab_udp: ip_encap_v4's DECAP hands up an `inet_encap_ind` ICI, and `udp` OWNS that format --
+# `tcp` adopted its declaration on 2026-12-17 and netlab_format_agreement_tests refuses a second,
+# different one, which is how a first attempt to declare it in `ip` was caught. This module needs
+# the format's name and its attributes' declared kinds, not any of udp's behaviour. netlab_udp
+# depends on neither netlab_ip nor netlab_refport, so there is no cycle.
+target_link_libraries(netlab_refport PUBLIC netlab_udp)
 
 # ---- the warning bar, and the one exception to it -----------------------------------------------
 #
@@ -140,6 +150,9 @@ set_source_files_properties(
   ref/src/sink.pr.c
   ref/src/ip_encap_v4.pr.c
   ref/src/oms_string_support.ex.c
+  ref/src/oms_data_def.ex.c
+  ref/src/nato.ex.c
+  ref/src/tcp_support.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 
@@ -186,6 +199,17 @@ set_source_files_properties(
 #   * -Wno-strict-prototypes is Clang's alone: 23 sites across nine ref/include headers declare
 #     procedures as `foo ()`, valid C89 and not ours to rewrite. None is in the .pr.c itself.
 
+# ref/src/oms_dt.ex.c needs ONE class the block above does not cover, and it is Clang's alone.
+# Measured 2026-12-21: GCC 15 raises 11 and all 11 are -Wsign-conversion, inside the block. Clang 21
+# raises 8 of those plus TWO -Wsometimes-uninitialized, both at oms_dt.ex.c:214, where `item` is read
+# after an `if` whose true arm and whose `||` short circuit both leave it unassigned. That is finding
+# K14's class exactly, in the first file ported since the flow gate was built -- so the gate recorded
+# the two sites rather than this relaxation hiding them, which is the whole point of it.
+set_source_files_properties(
+  ref/src/oms_dt.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-sometimes-uninitialized")
+
 # Which reference files were taken and why belongs here; the figures move with every change to
 # opnet.h and live in sim/tools/opnet/README.md.
 #
@@ -231,6 +255,34 @@ add_executable(netlab_refport_tests
   tests/chain_probe_fsm.c
   tests/test_chain_mode.cpp
   tests/test_ip_encap_v4.cpp
-  tests/test_ip_addr_v4.cpp)
+  tests/test_ip_addr_v4.cpp
+  tests/test_tpal_support.cpp)
 target_link_libraries(netlab_refport_tests PRIVATE netlab_refport Catch2::Catch2WithMain)
 add_test(NAME netlab_refport_tests COMMAND netlab_refport_tests)
+
+# ---- the flow-analysis gate ------------------------------------------------------------------
+# Finding K14 is that ASan and UBSan, which this tree builds with and leans on, are both blind to
+# an uninitialised read of a live automatic object -- the class ip_addr_v4.ex.c has eleven of. That
+# was a hole in OUR verification story, not the reference's: every "ported and tested under
+# ASan+UBSan" claim rested on sanitizers that cannot see it. MSan sees it and cannot be combined
+# with ASan; a separate MSan build was measured and is not available on this machine, for the reason
+# tests/flow_gate_baseline.txt records. Clang's flow analysis found all eleven, so it is the gate.
+#
+# Its own warning set, NOT the target's: -Wconditional-uninitialized is in neither -Wall nor
+# -Wextra, so no build in this project had ever run it, and it finds four more sites than the two
+# classes -Wall does run. The gate is a ratchet over tests/flow_gate_baseline.txt, which is the
+# measured truth about the reference's own C and is not a claim that the count should be zero.
+# It uses the same two include directories and the same two defines as netlab_refport itself.
+#
+# It SKIPS, rather than passes, when clang is not installed: the project builds with GCC alone and
+# a gate that silently reports nothing is the thing this gate exists to prevent.
+find_program(NETLAB_CLANG NAMES clang clang-21)
+add_test(NAME netlab_refport_flow_gate
+  COMMAND ${CMAKE_COMMAND} -E env python3 -I
+          ${CMAKE_CURRENT_SOURCE_DIR}/tests/flow_gate.py
+          "$<IF:$<BOOL:${NETLAB_CLANG}>,${NETLAB_CLANG},>"
+          ${CMAKE_CURRENT_SOURCE_DIR}/ref/src
+          ${CMAKE_CURRENT_SOURCE_DIR}/tests/flow_gate_baseline.txt
+          "${CMAKE_CURRENT_SOURCE_DIR}/include;${CMAKE_CURRENT_SOURCE_DIR}/ref/include"
+          "HOST_PC_INTEL_LINUX;OPD_PARALLEL")
+set_tests_properties(netlab_refport_flow_gate PROPERTIES SKIP_RETURN_CODE 77)

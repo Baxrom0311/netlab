@@ -75,10 +75,10 @@ typedef int32_t         OpT_Int32;
 typedef uint32_t        OpT_uInt32;
 typedef int64_t         OpT_Int64;
 typedef uint64_t        OpT_uInt64;
-typedef double          OpT_Packet_Size;
+typedef OpT_Int64       OpT_Packet_Size;   /* p_pk_base_type.h:32 */
 typedef uint64_t        OpT_Packet_Id;
 typedef int64_t         OpT_Pro_Id;
-typedef int             OpT_Sar_Size;
+typedef OpT_Int64       OpT_Sar_Size;    /* p_sr_type.h:37 */
 /* From the reference's own headers: p_an_type.h:24-25, p_sar_type.h:38, p_pk_type.h:79,
  * p_objtype_const.h:121, p_apptrack_type.h:23, p_radio_type.h:21. */
 typedef int             Anmid;
@@ -109,8 +109,8 @@ typedef enum OpT_Anim_Modtype {
 #define OPC_INT64_FMT           "%" PRId64
 #define OPC_UINT64_FMT          "%" PRIu64
 #define OPC_PACKET_ID_FMT       "%" PRIu64
-#define OPC_PACKET_SIZE_FMT     "%g"
-#define OPC_SAR_SIZE_FMT        "%d"
+#define OPC_PACKET_SIZE_FMT     OPC_INT64_FMT   /* p_pk_base_type.h:36 -- a size is an int64 */
+#define OPC_SAR_SIZE_FMT        OPC_INT64_FMT   /* p_sr_type.h:41 */
 
 /* Virtual-OS layer. In C this is the reference's own vos.h, under ref/include/; it replaced nine
  * hand-written lines here, four of which were wrong -- VosT_Obtype is VosT_Poolmem_Class_Desc* and
@@ -208,6 +208,11 @@ typedef struct Subqueue         Subqueue;
  * ---------------------------------------------------------------------------------------- */
 #include <prg_types.h>
 typedef PrgT_List               List;
+/* p_prg_type.h:36-37 -- the opnet-side names for the two list callbacks. servers/
+ * server_import.ex.c casts to List_Compare_Proc at :595, :696 and :760; without the typedef the
+ * cast does not parse and the call appears to take two arguments instead of five. */
+typedef PrgT_List_Compare_Proc  List_Compare_Proc;
+typedef PrgT_List_Map_Proc      List_Map_Proc;
 
 /* Kernel handles the model code holds BY VALUE, as state variables and struct members. Their
  * layouts mirror the C++ ones one-for-one and the shim static_asserts that; see

@@ -37,6 +37,7 @@
 #include "netlab/ip/encap_support.hpp"
 #include "netlab/ip/types.hpp"
 #include "netlab/refport/ref_process.hpp"
+#include "netlab/udp/formats.hpp"
 #include "../src/struct_fields.hpp"
 
 extern "C" {
@@ -473,6 +474,18 @@ constexpr int kDecapTos = 5;
 constexpr int kDecapTtl = 22;
 constexpr int kDecapMtu = 1472;
 
+// Which higher-layer protocol the transport stand-in registers as, and therefore which of DECAP's
+// two ICI branches runs: a label ip_higher_layer_proto_id_find reports inet_address_supported FALSE
+// for takes the ip_encap_ind_v4 branch (:834), one it reports TRUE for takes inet_encap_ind (:792).
+struct DecapProto {
+    const char* label;
+    std::int32_t number;
+    bool inet;
+};
+constexpr DecapProto kDecapV4{"icmp", ip::proto::icmp, false};
+constexpr DecapProto kDecapInet{"udp", ip::proto::udp, true};
+DecapProto g_decap_proto = kDecapV4;
+
 struct Delivered {
     bool arrived = false;
     unsigned count = 0;
@@ -480,6 +493,8 @@ struct Delivered {
     bool has_ici = false;
     std::int64_t src_addr = -1, dest_addr = -1, intf_recvd = -1;
     std::int64_t major_port = -1, minor_port = -1, tos = -1;
+    std::string src_text, dest_text, intf_text;
+    std::string fmt;
     std::uint64_t clashes = 0;
 };
 Delivered g_delivered;
@@ -510,9 +525,9 @@ private:
     void init_enter() {
         const ObjId module = kp::op_id_self().value_or(kInvalidObjId);
         const ObjId node = kp::op_id_parent(module).value_or(kInvalidObjId);
-        auto h = oms::oms_pr_process_register(node, module, self(), "icmp");
+        auto h = oms::oms_pr_process_register(node, module, self(), g_decap_proto.label);
         if (h) {
-            (void)oms::oms_pr_attr_set(*h, "protocol", AttrValue{std::string("icmp")});
+            (void)oms::oms_pr_attr_set(*h, "protocol", AttrValue{std::string(g_decap_proto.label)});
             (void)oms::oms_pr_attr_set(*h, "node objid", AttrValue{node});
             (void)oms::oms_pr_attr_set(*h, "module objid", AttrValue{module});
         }
@@ -528,9 +543,18 @@ private:
         if (const packet::Ici* ici = kp::op_intrpt_ici().value_or(nullptr)) {
             g_delivered.has_ici = true;
             const auto rd = [ici](const char* a) { return ici->get_int(a).value_or(-1); };
+            // The two ICIs name the three addresses alike but declare them differently:
+            // ip_encap_ind_v4 as integers and inet_encap_ind as canonical TEXT, which is `udp`'s
+            // declaration and the one that owns the name. So both are read, and whichever the
+            // branch wrote is the one that is set.
             g_delivered.src_addr = rd("src_addr");
             g_delivered.dest_addr = rd("dest_addr");
             g_delivered.intf_recvd = rd("interface_received");
+            const auto rs = [ici](const char* a) { return ici->get_string(a).value_or(std::string{}); };
+            g_delivered.src_text = rs("src_addr");
+            g_delivered.dest_text = rs("dest_addr");
+            g_delivered.intf_text = rs("interface_received");
+            g_delivered.fmt = kp::op_ici_format(*ici).value_or("");
             g_delivered.major_port = rd("major_port_received");
             g_delivered.minor_port = rd("minor_port_received");
             g_delivered.tos = rd("Type of Service");
@@ -589,7 +613,7 @@ private:
         d.ttl = kDecapTtl;
         d.src = netaddr::Ipv4Address{kDecapSrc};
         d.dest = netaddr::Ipv4Address{kDecapDst};
-        d.protocol = ip::proto::icmp;
+        d.protocol = g_decap_proto.number;
         d.tos = kDecapTos;
         d.original_size = kDecapPdu;
         REQUIRE(ip::dgram_set(*pk, d));
@@ -620,12 +644,17 @@ private:
     bool sent_ = false;
 };
 
-Delivered run_decap(unsigned threads = 1, std::size_t partitions = 1) {
+Delivered run_decap(unsigned threads = 1, std::size_t partitions = 1,
+                    DecapProto proto = kDecapV4) {
     g_delivered = Delivered{};
+    g_decap_proto = proto;
     Network net({.seed = 1,
                  .partitions = static_cast<std::uint32_t>(partitions),
                  .threads = threads});
     ip::register_formats(net.formats());
+    // inet_encap_ind is udp's format, not ip's (ref_ip_support.cpp says why), so DECAP's other
+    // branch cannot create its ICI unless the module that owns it has registered it.
+    REQUIRE(udp::formats::register_all(net.formats()).has_value());
     (void)net.models().add("decap_transport",
                            [] { return std::unique_ptr<Process>(std::make_unique<DecapTransport>()); });
     (void)net.models().add("decap_netlayer",
@@ -687,6 +716,52 @@ TEST_CASE("ip_encap_v4's DECAP gives the same answer on every partitioning",
             CHECK(c.src_addr == base.src_addr);
             CHECK(c.dest_addr == base.dest_addr);
             CHECK(c.intf_recvd == base.intf_recvd);
+            CHECK(c.major_port == base.major_port);
+            CHECK(c.minor_port == base.minor_port);
+            CHECK(c.tos == base.tos);
+        }
+    }
+}
+
+TEST_CASE("the reference's ip_encap_v4 hands an inet_encap_ind ICI to a protocol that supports it",
+          "[refport][pr][ip]") {
+    // DECAP's other branch, :792-830, and the last uncovered path in this model. It runs only for a
+    // protocol registered through the Inet_ form of the reference's own registration macro, which
+    // for the reference's own models is "tcp", "udp", "ospf" and "isis" and nothing else; this
+    // product declares the format it needs as of 2026-12-21 (ip/formats.cpp).
+    const Delivered got = run_decap(1, 1, kDecapInet);
+    REQUIRE(got.arrived);
+    CHECK(got.count == 1);
+    CHECK(got.bits == kDecapPdu);
+    REQUIRE(got.has_ici);
+    CHECK(got.fmt == "inet_encap_ind");
+    // Written through op_ici_attr_set with an InetT_Address*, which reaches the seam's
+    // materialiser, which prints it with the reference's OWN inet_address_ptr_print. The text is
+    // the assertion: it is what the reference would have written had it printed the address
+    // itself, and it is not what the v4 branch would have put there.
+    CHECK(got.src_text == "10.0.0.5");
+    CHECK(got.dest_text == "10.0.0.10");
+    CHECK(got.intf_text == "10.0.0.254");
+    CHECK(got.src_addr == -1);  // the integer attribute of the OTHER ICI is not declared here
+    CHECK(got.major_port == kDecapMajorPort);
+    CHECK(got.minor_port == kDecapMinorPort);
+    CHECK(got.tos == kDecapTos);
+    CHECK(got.clashes == 0);
+}
+
+TEST_CASE("ip_encap_v4's inet_encap_ind branch gives the same answer on every partitioning",
+          "[refport][pr][ip][determinism]") {
+    const Delivered base = run_decap(1, 1, kDecapInet);
+    REQUIRE(base.arrived);
+    for (std::size_t parts : {std::size_t{1}, std::size_t{2}}) {
+        for (unsigned threads : {1u, 2u, 4u, 8u}) {
+            INFO("partitions " << parts << " threads " << threads);
+            const Delivered c = run_decap(threads, parts, kDecapInet);
+            REQUIRE(c.arrived);
+            CHECK(c.fmt == base.fmt);
+            CHECK(c.src_text == base.src_text);
+            CHECK(c.dest_text == base.dest_text);
+            CHECK(c.intf_text == base.intf_text);
             CHECK(c.major_port == base.major_port);
             CHECK(c.minor_port == base.minor_port);
             CHECK(c.tos == base.tos);

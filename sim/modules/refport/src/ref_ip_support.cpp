@@ -27,6 +27,7 @@
 #include "netlab/ip/encap_support.hpp"
 #include "netlab/ip/formats.hpp"
 #include "netlab/process/kp.hpp"
+#include "netlab/udp/formats.hpp"
 #include "netlab/refport/unimplemented.hpp"
 #include "struct_fields.hpp"
 
@@ -234,13 +235,61 @@ void* rte_ind_materialise(const npk::Ici& ic, std::string_view attr) {
     return out;
 }
 
-// Registered once, at load: the two structure crossings ip_encap_v4 needs. The registry itself
-// (src/struct_fields.hpp) knows no protocol, and these are the only two entries in it.
+// inet_encap_ind's three structure attributes. The format is NOT this module's: `udp` owns it
+// (udp/src/formats.cpp) and `tcp` adopted that declaration on 2026-12-17, and it declares each of
+// the three as ONE STRING attribute carrying the address as canonical text -- deliberately, because
+// an ICI must carry no pointer and the transport interface's own address type is a value
+// (udp/include/netlab/udp/inet_address.hpp). Declaring a second, different inet_encap_ind in `ip`
+// was tried first and netlab_format_agreement_tests refused it, correctly.
+//
+// So the crossing here is text: the reference's own inet_address_print on the way in and its own
+// inet_address_create on the way out, which is exactly what the reference would have written if it
+// had printed the address itself. "" is invalid, which is `udp`'s convention for the same field.
+// What comes back from a get is this materialiser's buffer, valid until the next get of the same
+// attribute on the same thread -- the reference's own consumers read *addr_ptr by value at once
+// (ip_encap_v4.pr.c:806, :820, :831 write it the same way).
+bool inet_addr_attr_store(npk::Ici& ic, std::string_view attr, const void* fdstruct) {
+    const auto* a = static_cast<const ::InetT_Address*>(fdstruct);
+    if (a == nullptr) return false;
+    ip_addr_pkg_ready();
+    if (a->addr_family == InetC_Addr_Family_v6) {
+        // The v6 half of the union is a POINTER to an Ipv6T_Address, which ip_addr_v4.h:123 leaves
+        // incomplete -- only mipv6_signaling_sup.h defines it -- so inet_address_ptr_print would
+        // dereference what this translation unit cannot see. Aborting by name beats printing a
+        // plausible address (AGENTS.md section 7).
+        unimplemented("op_ici_attr_set (InetT_Address attribute, IPv6 family)");
+    }
+    std::string text;
+    if (a->addr_family == InetC_Addr_Family_v4) {
+        char buf[INETC_ADDR_STR_LEN] = {0};
+        ::inet_address_ptr_print(buf, a);
+        text.assign(buf);
+    }
+    return kp::op_ici_attr_set_str(ic, attr, text).has_value();
+}
+
+void* inet_addr_attr_materialise(const npk::Ici& ic, std::string_view attr) {
+    static thread_local std::map<std::string, ::InetT_Address> held;
+    auto text = kp::op_ici_attr_get_str(ic, attr);
+    if (!text) return nullptr;
+    ip_addr_pkg_ready();
+    ::InetT_Address& out = held[std::string(attr)];
+    out = text->empty() ? InetI_Invalid_Addr
+                        : ::inet_address_create(text->c_str(), InetC_Addr_Family_v4);
+    return &out;
+}
+
+// Registered once, at load: the structure crossings the ported models need. The registry itself
+// (src/struct_fields.hpp) knows no protocol, and these are the only entries in it.
 const bool rte_structs_registered = [] {
     netlab::refport::register_pk_struct(std::string(netlab::ip::encap_support::kDgramFormat), "fields",
                                        &ip_dgram_fields_materialise);
     netlab::refport::register_ici_struct(std::string(netlab::ip::fmt_name::rte_ind_v4),
                                          "rte_info_fields", &rte_ind_materialise, &rte_ind_store);
+    for (const char* attr : {"src_addr", "interface_received", "dest_addr"}) {
+        netlab::refport::register_ici_struct(std::string(netlab::udp::formats::inet_encap_ind_name),
+                                             attr, &inet_addr_attr_materialise, &inet_addr_attr_store);
+    }
     return true;
 }();
 
