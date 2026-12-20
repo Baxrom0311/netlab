@@ -51,6 +51,7 @@ private:
 // Runs `body` inside a process at t = 0 and reports whether the run was ended by op_sim_end.
 struct Run {
     bool sim_ended = false;
+    std::string end_message;
     std::vector<std::string> logs;
     std::size_t errors = 0;
 };
@@ -69,6 +70,7 @@ Run in_process(const std::function<void()>& body, std::uint64_t seed = 1,
     (void)net.run_until(SimTime::from_seconds(1));
     Run r;
     r.sim_ended = net.sim_ended();
+    r.end_message = net.end_message();
     r.logs = net.logs();
     r.errors = net.errors().size();
     return r;
@@ -267,13 +269,22 @@ TEST_CASE("an unknown distribution name becomes constant(arg0) and the run goes 
     CHECK(said);
 }
 
-TEST_CASE("a distribution string that will not load stays absent, for now", "[dist][n7]") {
-    // The reference ENDS THE RUN here (oms_dist_support.ex.c:236-246, :366-376) and we do not.
-    // That half of N7 is not shipped and the entry stays open for it: `DistAttr::load` is also
-    // used to probe whether a plain-double attribute was written as a distribution instead
-    // (clsvr.cpp:288-290), and making every failed load fatal ended the run in 16 apps cases that
-    // have nothing wrong with them. This case pins the behaviour that IS shipped, so the day the
-    // roles are split it fails and says so.
+// REWRITTEN 2026-12-20, finding N7. This used to assert that a distribution string which will not
+// load leaves the attribute absent and the run going, which is the defect; it now asserts the
+// reference's behaviour. `oms_dist_load_from_string:239-246` and
+// `oms_dist_scaled_load_from_string:369-376` both end the run on a nil handle, with the message
+// below. The real behaviour was measured before the test was changed: all five strings came back
+// `present() == false, error() == true` and the run completed.
+//
+// What unblocked it was reading the reference's server manager rather than splitting
+// `DistAttr::load` into two roles as the entry proposed. The probing role -- reading the server's
+// `Overhead` as a distribution string in case a scenario wrote one -- was OURS:
+// `gna_clsvr_mgr.pr.c:2986` declares `overhead` a double, `:3090` reads it with
+// `op_ima_obj_attr_get`, `:3977-3981` builds `normal (overhead, overhead^2/100)` from the number.
+// Removing that one call site left `DistAttr::load` with nothing but real distribution attributes,
+// and the strict form then ends the run in exactly the five cases below and nowhere else in
+// `netlab_apps_tests`.
+TEST_CASE("a distribution string that will not load ends the run", "[dist][n7]") {
     for (const char* bad : {"unset (1)", "exponential (mean)", "normal (mean, variance)",
                             "uniform (min, max)", "weibull (shape, scale)"}) {
         INFO(bad);
@@ -282,8 +293,39 @@ TEST_CASE("a distribution string that will not load stays absent, for now", "[di
             CHECK_FALSE(d.present());
             CHECK(d.error());
         });
-        CHECK_FALSE(r.sim_ended);
+        CHECK(r.sim_ended);
     }
+    // The reference's message, both lines, verbatim from `:244-245`.
+    const Run r = in_process([&] { (void)DistAttr::load("exponential (mean)"); });
+    REQUIRE(r.sim_ended);
+    CHECK(r.end_message.find("Error loading distribution \"exponential (mean)\"") != std::string::npos);
+    CHECK(r.end_message.find("Please check the input string .....") != std::string::npos);
+}
+
+// Finding N7 item 3. `prg_str_decomp (dist_string, "(,)")` needs no parentheses at all, so a bare
+// name decomposes to one token with both arguments left at "" -- which the placeholder test lets
+// through and `oms_string_to_double_unlocalize ("")` reads as 0. A bare name is therefore that name
+// with both arguments zero, and an unknown one reaches `oms_dist_load`'s `constant (arg0)` fallback.
+// Until 2026-12-20 our parser demanded a '(' and a ')' and failed without them.
+TEST_CASE("a bare distribution name loads with both arguments zero", "[dist][n7]") {
+    const Run r = in_process([&] {
+        // `constant` is the one bare name whose zero-argument form is a usable distribution.
+        const DistAttr c = DistAttr::load("constant");
+        REQUIRE(c.present());
+        CHECK(c.distribution()->spec().name == "constant");
+        CHECK(c.distribution()->spec().params == std::vector<double>{0.0});
+        // An unrecognised bare name reaches the same place through the fallback.
+        const DistAttr g = DistAttr::load("gauss");
+        REQUIRE(g.present());
+        CHECK(g.distribution()->spec().name == "constant");
+        CHECK(g.distribution()->spec().params == std::vector<double>{0.0});
+        // A missing closing parenthesis is not an error there either: the decomposition is the same.
+        const DistAttr u = DistAttr::load("uniform (10, 100");
+        REQUIRE(u.present());
+        CHECK(u.distribution()->spec().name == "uniform");
+        CHECK(u.distribution()->spec().params == std::vector<double>{10.0, 100.0});
+    });
+    CHECK_FALSE(r.sim_ended);
 }
 
 TEST_CASE("the symbolic no-distribution values stay absent and benign", "[dist][n7]") {

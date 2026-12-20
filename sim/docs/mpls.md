@@ -250,6 +250,17 @@ yet (see `sim/HANDOFF.md`); they are listed as open items below.
 
 ## Open items
 
+* **`Label Space Allocation` is declared and never applied.** `attributes.cpp` publishes the
+  attribute with both symbols (`src/attributes.cpp:119-121`, spec 18.3) and
+  `attr::apply_attribute_overrides` does not read it, so `MplsSetup` carries no field for it and
+  nothing ever calls `LabelSpaceTable::set_global(false)` outside a test. Interface-specific label
+  spaces therefore exist in the data structure, in `proc_lsp.cpp`'s topology-LDP refusal and in the
+  LDP identifier's label-space id, but cannot be reached from the attribute interface. Found while
+  closing finding M34, whose whole observable lives in that mode; the fix is one `changed_dbl` on
+  the symbol pair plus one assignment in `MplsMgr::init_enter`, and it is left out of M34 because
+  M34 is about the resolver and this is about the attribute seam. The reference reads the same
+  attribute in `ip_dispatch_mpls_info_read` (`ip/ip_dispatch.pr.c:9008-9020`), which is the IP
+  module rather than this one.
 * **`HelloAdjacency::upstream_lsps` accumulates duplicates, and so does the reference's.** The
   `estab` enter executive inserts the LSP identifier into the downstream adjacency's
   `upstream_lsps_lptr` on every entry into the state and dedupes nothing

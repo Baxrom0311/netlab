@@ -54,11 +54,22 @@ DistAttr DistAttr::load(std::string_view text, double scaling_factor) {
     auto loaded = d.scale_ == 1.0 ? kp::op_dist_load_from_string(spec)
                                   : kp::op_dist_scaled_load_from_string(spec, d.scale_);
     if (!loaded) {
-        // NOT made fatal, though the reference is: see the N7 entry in
-        // sim/docs/reference-findings.md. `DistAttr::load` is used in two roles in this tree --
-        // for a real distribution attribute, and to probe whether a plain-double attribute was
-        // written as a distribution instead (the server's `Overhead`, clsvr.cpp:288-290) -- and
-        // only the first may end the run. Splitting the two is what the rest of N7 needs.
+        // `oms_dist_load_from_string:239-246` and `oms_dist_scaled_load_from_string:369-376`:
+        // a nil handle ends the run, with this message, and the two lines are the reference's own
+        // (finding N7, item 2). Every path that gets here is one the reference also fails on --
+        // an empty string, one of the ten literal placeholders its attribute text offers
+        // (`exponential (mean)`, `normal (mean, variance)`), `unset`, or arguments the
+        // distribution itself refuses -- because an unknown NAME falls back to `constant (arg0)`
+        // one layer down and a bare name decomposes to that name with both arguments zero.
+        //
+        // `DistAttr::load` is the strict form, and it is the only form: the probing use this
+        // tree once had -- reading the server's `Overhead` as a distribution string in case a
+        // scenario wrote one -- was OURS and not the reference's. `gna_clsvr_mgr.pr.c:2986`
+        // declares `overhead` a `double`, `:3090` reads it with `op_ima_obj_attr_get` and
+        // `:3977-3981` builds `normal (overhead, overhead^2/100)` from the number, so the
+        // reference never hands that attribute to the distribution parser at all.
+        (void)kp::op_sim_end("Error loading distribution \"" + d.text_ + "\"",
+                             "Please check the input string .....");
         d.symbol_ = DistSymbol::Absent;
         d.error_ = true;
         return d;

@@ -27,6 +27,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <map>
 #include <set>
 #include <string>
@@ -92,6 +93,17 @@ struct Pool {
     std::size_t element_size = 0;
     bool        clear = true;
 };
+
+// The pools are owned here rather than leaked. `new Pool` was what defined one until
+// ref/src/isakmp_support.ex.c was ported, and nothing deleted it, so every pooled-memory model
+// left its pool descriptors behind and the development build's LeakSanitizer reported them
+// against the reference file. A deque is what keeps the handle stable: pushing never moves an
+// element, so a Pmohandle handed out stays valid for the run, which is the property the comment
+// above requires.
+std::deque<Pool>& pools() {
+    static std::deque<Pool> t;
+    return t;
+}
 
 // ---- interned strings --------------------------------------------------------------------------
 // prg_string_const hands back a pointer that outlives the caller's buffer and is never freed; 18
@@ -328,7 +340,8 @@ void* prg_mem_copy_create(const void* src, size_t size) {
 
 ::Pmohandle prg_pmo_define(const char* name, unsigned size, int capacity) {
     (void) capacity;
-    return new Pool{name != nullptr ? name : "", static_cast<std::size_t>(size), true};
+    pools().push_back(Pool{name != nullptr ? name : "", static_cast<std::size_t>(size), true});
+    return &pools().back();
 }
 
 ::Pmohandle prg_pmo_define_with_props(const char* name, unsigned size, int capacity, int props) {
@@ -349,7 +362,8 @@ void* prg_pmo_alloc(::Pmohandle handle) {
 void prg_pmo_dealloc(void* ptr) { std::free(ptr); }
 
 ::Cmohandle prg_cmo_define(const char* name) {
-    return new Pool{name != nullptr ? name : "", 0, true};
+    pools().push_back(Pool{name != nullptr ? name : "", 0, true});
+    return &pools().back();
 }
 
 void* prg_cmo_alloc(::Cmohandle handle, size_t size) {

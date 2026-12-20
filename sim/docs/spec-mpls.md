@@ -323,8 +323,8 @@ process(invocation):
     vrf_name    = f.pe_vrf_name
 
     if NOT pkt has field "MPLS Shim Header":             # ---- unlabelled arrival
-        ls = label_space(space_index)
-        if fec_name != null and ls != null:
+        ls = label_space(space_index)                    # CREATES it if absent (section 4.1)
+        if fec_name != null and ls != null:              # ls is never null here (section 4.1)
             # (a) background-utilisation tracer packets with more than one primary LSP:
             #     split the tracer by LSP weight, one copy per primary NHLFE, each copy
             #     forced to label operation PUSH, then destroy the original
@@ -546,6 +546,20 @@ maps to a *list* of NHLFEs, which is what makes load balancing and backup LSPs p
 Whether a node has one label space per interface or one global one is an IP-module property
 (`ip_mpls_label_space_is_global`), and `mpls_label_space_handle_get (ip_module_data, in_iface)`
 resolves it. VERIFIED `[lib.c]`.
+
+**That resolver CREATES the space it is asked for** (`[lib.c]` 1634-1680, finding M34). It returns
+nil on one condition only -- `!ip_mpls_is_enabled (ip_module_data_ptr)`, which is
+`mpls_info_ptr == OPC_NIL` (`include/ip_rte_support.h:1058`) -- and otherwise, when
+`lib_space_table_ptr [space_index]` is nil, it calls `mpls_label_space_create ()`, stores the
+result and returns it. So an interface-specific label space that nothing has written into yet is
+still a label space by the time the forwarding decision reads it, and `mpls_mgr`'s nil-handle arms
+are unreachable from `mpls_mgr` itself: `ip_dispatch` creates that process only inside
+`if (ip_mpls_is_enabled (&module_data))` (`ip/ip_dispatch.pr.c:4262-4266`). The one site where a
+nil handle is reachable is RSVP's fast-reroute path on a node with MPLS disabled
+(`rsvp/rsvp.pr.c:5601-5604`, `:7570-7573`), and RSVP refuses to set LSPs up on such a node two
+thousand lines earlier (`:7909-7922`), so `mpls_nhlfe_from_label_find`'s
+`op_sim_end ("Fatal MPLS Error:", "No next hop information found in MPLS Table")`
+(`[lib.c]` 598-607) is dead code on both paths.
 
 ### 4.2 Label allocation
 

@@ -121,7 +121,21 @@ std::expected<std::size_t, FsmError> FsmEngine::choose(std::size_t st) {
             ++true_count;
         }
     }
-    if (true_count > 1) ++ambiguous_;  // first true transition wins (observed OPNET behaviour)
+    // More than one true non-default condition. We take the first in declaration order and count
+    // the clash. **That is NOT the reference's behaviour**, and the comment that used to stand here
+    // claimed it was -- corrected 2026-12-20 while refuting finding M37, and recorded as finding
+    // K11. The reference's generated code evaluates the conditions into a counter and an index
+    // (`kernel_include/p_fsm_dec.h:203-213`, `:248-254`), then runs
+    // `if (_op_num_true_cond != 1) sim_pro_err_transit (st_name_str, _op_num_true_cond);`
+    // (`:292-294`) BEFORE `switch (_op_true_cond_index)` (`:301`), and OPNET's own troubleshooting
+    // page says what that call does: "the simulation halts and the following error message is
+    // issued: Program Abort: multiple true transitions from state <state_name>"
+    // (`doc/modeler/ModelingConcepts/ModelingConcepts-19-4.html`). Were it to reach the switch,
+    // `FSM_TEST_COND` overwrites the index, so the LAST true condition would win rather than the
+    // first. Making this fatal here is not a one-line change: it fires in ten of our models and
+    // 353,373 times in one pass of the test suites (the per-model counts are in K11), so each of
+    // those condition sets has to be made exclusive first.
+    if (true_count > 1) ++ambiguous_;
     if (true_count > 0) return chosen;
     if (cs.default_trans >= 0) return static_cast<std::size_t>(cs.default_trans);
     return fsm_fail(FsmErrc::NoTransition,

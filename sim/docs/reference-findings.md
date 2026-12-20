@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 16
+    open findings: 13
 
 ## Settled by a reading, and NOT a finding
 
@@ -4369,42 +4369,70 @@ should not spend it again.
 
 ### N7 — an unloadable distribution string is fatal there and silently absent here
 
-- **Module:** rng
-- **Status:** open, VERIFIED -- all three cited sites were read on 2026-12-20. **Half of this
-  entry was closed that day** (the `constant (arg0)` fallback); what remains is the fatal half,
-  narrowed below, and it needs a change to `DistAttr`'s API first.
-- **Reference:** `oms_dist_support.ex.c:239-246`, `:600-612`, `:215-222`; the placeholder
-  rejection lists are `:325-333` (scaled form, which adds `success_prob`) and `:212-219`
-- **Ours:** `sim/modules/apps/src/dist.cpp:56-70`
-- **What differs:** three behaviours were in this entry, and one of them is now closed.
+- **Module:** rng (the loader lives in `process`, the attribute wrapper in `apps`)
+- **Status:** closed 2026-12-20, VERIFIED -- all three behaviours now agree, and the entry's own
+  blocker was refuted on the way. **The blocker was wrong.** It said items 2 and 3 were blocked on
+  splitting `DistAttr::load` into a strict form and a probing form and auditing 36 call sites (54,
+  as it turns out). There is no probing role to split out: it was OURS. The server's `Overhead` is
+  a `double` in the reference -- declared `double overhead` at `gna_clsvr_mgr.pr.c:2986`, read with
+  `op_ima_obj_attr_get (comp_attr_objid, "Overhead", &overhead)` at `:3090`, and turned into
+  `normal (overhead, overhead*overhead/100.0)` or `constant (overhead)` at `:3977-3981` -- so the
+  reference never hands that attribute to the distribution parser at all. Deleting that one probe
+  from `clsvr.cpp` left `DistAttr::load` with nothing but real distribution attributes, and the
+  fatal arm then fires in exactly five places in `netlab_apps_tests`, all of them the register's own
+  probe strings, and nowhere else. The 16 "otherwise-sound cases" the entry recorded were the
+  probe's doing plus the missing bare-name form.
+  **What shipped.** (a) `split_dist_string` (`sim/modules/process/src/kp.cpp:2307-2348`) accepts a
+  bare name as that name with both arguments zero and a string with no closing parenthesis as the
+  same decomposition a complete one gives, and fails only on an empty or all-blank string; (b)
+  `DistAttr::load` calls `op_sim_end` with the reference's own two message lines on a failed load;
+  (c) the `Overhead` probe is gone.
+  **Falsified, one half at a time.** Reverting only the `op_sim_end` call fails 6 of the 72
+  assertions of `[dist][n7]`: `CHECK( r.sim_ended )` reads `false` for each of `unset (1)`,
+  `exponential (mean)`, `normal (mean, variance)`, `uniform (min, max)` and
+  `weibull (shape, scale)`, and the `REQUIRE( r.sim_ended )` guarding the message check reads false
+  too. Reverting only the bare-name decomposition fails 1 of 65: `REQUIRE( c.present() )` on
+  `constant` reads false. **And the blocker itself was measured:** with both halves in place and the
+  `Overhead` probe put BACK, `netlab_apps_tests` fails 2 cases and 4 assertions -- the sub-decimal
+  `Overhead` regression reads `0.05 > 0.05` and `0.05 is within 0.0000001 of 0.05000010000000001`,
+  because the numeric attribute string now decomposes to a bare name and loads as `constant (0)`.
+  That is the reason the probe had to go rather than the fatal.
+  **Three tests were rewritten** because they asserted the defect, after measuring the real
+  behaviour first: "a distribution string that will not load stays absent, for now" became "... ends
+  the run" (`sim/modules/apps/tests/test_dist.cpp:287`), and the two `"NONE"` assertions in
+  `sim/modules/process/tests/test_kp.cpp:162` and `:320` became assertions that it loads as
+  `constant (0)`.
+- **Reference:** `oms_dist_support.ex.c:239-246` (the fatal arm of `oms_dist_load_from_string`),
+  `:369-376` (the same arm of the scaled form), `:142` (`prg_str_decomp (dist_string, "(,)")`),
+  `:164-167` (an empty decomposition is the nil handle), `:178-182` (`unset`), `:215-219` and
+  `:329-333` (the placeholder rejection lists, the scaled one adding `success_prob`),
+  `:584-612` (the `constant (arg0)` fallback); `oms_string_support.ex.c:315-338`
+  (`oms_string_to_double_unlocalize` is `atof`, so "" is 0);
+  `applications/gna_clsvr_mgr.pr.c:2986`, `:3090`, `:3977-3981`
+- **Ours:** `sim/modules/apps/src/dist.cpp:71`, `sim/modules/process/src/kp.cpp:2323`,
+  `sim/modules/apps/src/clsvr.cpp:309`
+- **What differs:** three behaviours, all now agreeing.
   1. **An unknown NAME falls back to `constant (arg0)`** with an `op_sim_message`, and the run
-     continues (`:584-612`). **CLOSED 2026-12-20** in `op_dist_load`; `gauss (7, 1)` now loads as
-     `constant (7)` and says so, where it used to come back absent and silently produce no
-     traffic. The test is "an unknown distribution name becomes constant(arg0) and the run goes
-     on" in `sim/modules/apps/tests/test_dist.cpp`.
-  2. **A nil handle ends the run** with a named message (`:236-246`, `:366-376`). **NOT closed.**
+     continues (`:584-612`). Closed 2026-12-20 in `op_dist_load`; `gauss (7, 1)` loads as
+     `constant (7)` and says so, where it used to come back absent and silently produce no traffic.
+  2. **A nil handle ends the run** with a named message (`:239-246`, `:369-376`). Closed.
   3. **A bare name with no parentheses** decomposes to that name with both arguments zero
-     (`:140-230`), so `NONE` is `constant (0)` there and a parse failure here. **NOT closed**, and
-     entangled with 2.
-- **Observable:** for what is left -- a typo in a distribution argument -- `exponential (mean)`,
-  the literal placeholder the attribute's own text offers -- aborts the reference run; here it
-  silently disables the traffic source and the run completes with zero load and no error.
-- **What 2 needs before it can be fixed, found by trying it on 2026-12-20.** `DistAttr::load` is
-  used in **two roles** in this tree and only one of them may end the run. Besides real
-  distribution attributes, it is used to PROBE whether a plain-double attribute was written as a
-  distribution instead -- the server's `Overhead` (`clsvr.cpp:288-290`) reads the double first and
-  overrides it only `if (d.present())`. Making every failed load fatal ended the run in **16
-  otherwise-sound cases** of `netlab_apps_tests` (voice and video CLOSE packets, HTTP pipelining,
-  email receive groups, `Server Performance.Load`, TPAL selection weight, and the server
-  service-time cases). Accepting a bare name to fix 3 instead turned `Overhead`'s own numeric
-  string into `constant (0)`, which is the defect the regression test "the server Overhead
-  survives values below the sixth decimal" exists to catch. **So 2 and 3 are blocked on splitting
-  `DistAttr::load` into a strict form for a distribution attribute and a probing form for a
-  double attribute, and auditing all 36 call sites into one or the other.** That is a change to
-  the apps module's API, not to `rng`, and it should be sized as such.
-- **Do not retry 2 without doing that split first.** It was attempted and withdrawn on
-  2026-12-20; the withdrawal is the evidence that the entry is about the API and not about the
-  message.
+     (`:142`, `:202-228`), so `NONE` is `constant (0)` there and was a parse failure here. Closed.
+- **Observable:** a typo in a distribution argument -- `exponential (mean)`, the literal
+  placeholder the attribute's own text offers -- aborted the reference run and here silently
+  disabled the traffic source, so the run completed with zero load and no error. It now ends the
+  run with `Error loading distribution "exponential (mean)" Please check the input string .....`,
+  which is the reference's message.
+- **One difference this entry did NOT cover, and still does not.** The reference's rejection is a
+  POSITIONAL list of ten literal names (`:215-219`, `:329-333`): arg0 against `mean`, `order`,
+  `min`, `location`, `shape` and arg1 against `variance`, `shape`, `max`, `scale`
+  (+ `success_prob` in the scaled form). Anything else non-numeric is NOT rejected -- it goes
+  through `atof`, which yields 0, so `exponential (abc)` is `exponential (0)` there and a fatal
+  parse failure here. Not shipped, because whether `op_dist_load ("exponential", 0, 0)` is itself
+  an error in the reference's kernel is not readable from the extraction (our `rng` refuses a
+  non-positive exponential mean, `sim/modules/rng/src/pdf_spec.cpp:177-178`), and the two would
+  then agree anyway for that name. Recorded here rather than guessed; a new entry is not worth it
+  until a case needs it.
 
 ### N8 — the reference's own Erlang moment helpers contradict its own argument names
 
@@ -5043,51 +5071,71 @@ should not spend it again.
 ### U7 — the per-application statistic-dimension ceiling exempts HTTP; the reference's gate has no exemption
 
 - **Module:** apps
-- **Status:** open, VERIFIED on the reference side 2026-12-20. Found while building U5's
-  dimensioned-statistic layer and filed rather than fixed inside that work, because fixing it
-  changes which series an HTTP node produces. A previous agent had already checked that it is
-  unrelated to P8.
+- **Status:** closed 2026-12-20, VERIFIED -- both halves shipped, and the reference side was
+  re-measured rather than re-read. The ceilings in the entry were taken on trust from an earlier
+  decode; they were decoded again independently from the `.pr.m` statistic records (8-byte marker
+  `d4 b2 49 ad 25 94 c3 7d`, then BIG-ENDIAN `<name len32><name><max_dim_size int32>`) and agree
+  exactly: `Client Http.*` **32** -- including `Downloaded Objects`, which is the first record in
+  `gna_http_cli.pr.m` and so carries no leading marker (found by hand at offset 53378) --
+  `Client Http.Object Response Time (seconds)` **150**, `Client Ftp.*` **100**, `Client Email.*`
+  **32**, `Client Print.*` **32**. Every global copy reads 0, which is the undimensioned value.
+  **One correction to the entry.** It said the second ceiling comes from
+  `gna_http_cli.pr.c:975-976` and "its own `next_http_obj_stat_index`". `next_http_obj_stat_index`
+  is write-only in the whole extraction -- it is set at `:965-981` beside the annotation hash table
+  and never read -- so it is not a gate at all. The gate is the descriptor's own `next_dim_index`
+  inside `oms_dim_stat_register`, which is why our `http_object_rt_next_dim` is the right counter to
+  cap and why capping it reproduces the reference without a second limit table.
+  **What shipped**, and the entry's own objection is why it is not one line: `stat_dim_limit`
+  returns one number per kind, so the `Object Response Time` ceiling is applied where that
+  statistic is registered, not through that function. (a) `kStatDimHttpObjectRt = 150` in
+  `common.hpp:141`; (b) `NodeInfo::http_object_rt_stat` (`clsvr.cpp:63-64`) registers with
+  `kNoLocalStat` once the counter reaches it, and does NOT advance the counter on a refusal,
+  matching `oms_dim_stat_support.ex.c:377` where `next_dim_index++` is inside the accepting branch;
+  the refused handle is still cached against the annotation, as `gna_http_cli.pr.c:979` caches
+  unconditionally. (c) `&& app->kind != AppKind::Http` deleted from `clsvr.cpp:794`.
+  **Falsified.** Reverting both (the exemption restored and the 150 cap removed) fails both new
+  cases, 5 of 14 assertions: on the 33rd HTTP application `Client Http.Traffic Sent (bytes/sec)`,
+  `Traffic Received (bytes/sec)`, `Downloaded Objects` and `Page Response Time (seconds)` all come
+  back non-null at dimension 32 where they must be null, and the 151st object group opens a
+  `Client Http.Object Response Time (seconds)` series at dimension 150. Restored, and
+  `netlab_apps_tests` is green at 2435 assertions in 106 cases.
+  **No test asserted the defect**, so none was rewritten; the two cases are new.
 - **Reference:** `utilities/oms/oms_dim_stat_support.ex.c:350` -- the gate
-  `next_dim_index < max_dim_size`, with no exemption for any group or any application type.
+  `next_dim_index < max_dim_size`, with no exemption for any group or any application type; `:377`
+  (the index advances only on acceptance); `:144`/`:146` (`max_dim_size` comes from
+  `op_stat_obj_dim_size_get` / `op_stat_dim_size_get`, i.e. from the `.pr.m` declaration).
   `applications/gna_http_cli.pr.c:1163-1185` registers `Client Http.Traffic Sent (bytes/sec)`,
   `... (packets/sec)`, the two received ones, `Downloaded Objects` and `User Cancelled Connections`
   through `Oms_Dim_Stat_Reg` exactly as `applications/gna_ftp_cli.pr.c:557-587` registers the
-  `Client Ftp` set, so both pass through that same gate. `gna_http_cli.pr.c:975-976` registers
-  `Client Http.Object Response Time (seconds)` the same way, from its own annotation hash table and
-  its own `next_http_obj_stat_index`.
-- **Ours:** `sim/modules/apps/src/clsvr.cpp:774`, `sim/modules/apps/src/common.cpp:127`,
-  `sim/modules/apps/include/netlab/apps/common.hpp:130-132`,
-  `sim/modules/apps/include/netlab/apps/instance.hpp:120` (`http_object_rt_next_dim`),
-  `sim/modules/apps/src/clsvr.cpp:54-58` (`NodeInfo::http_object_rt_stat`)
-- **What differs:** Two things, and the second is the reason the first looks deliberate.
-  1. `clsvr.cpp:774` is
+  `Client Ftp` set, so both pass through that same gate. `gna_http_cli.pr.c:965-981` holds the
+  `Object Response Time` annotation table (and the dead `next_http_obj_stat_index`), `:979` the
+  unconditional cache.
+- **Ours:** `sim/modules/apps/src/clsvr.cpp:794`, `sim/modules/apps/src/clsvr.cpp:55-66`
+  (`NodeInfo::http_object_rt_stat`), `sim/modules/apps/src/common.cpp:127`,
+  `sim/modules/apps/include/netlab/apps/common.hpp:135-141`,
+  `sim/modules/apps/include/netlab/apps/instance.hpp:120` (`http_object_rt_next_dim`)
+- **What differs:** nothing now. It was two things, and the second was the reason the first looked
+  deliberate.
+  1. `clsvr.cpp:794` read
      `if (a.stat_dim >= stat_dim_limit(app->kind) && app->kind != AppKind::Http) a.stat_dim = kNoLocalStat;`
-     -- HTTP is never capped, so its dimension index keeps climbing past the limit. The reference
-     caps it like everything else.
-  2. `stat_dim_limit` is one number per application kind, and HTTP needs two. The declared
-     dimensions, decoded from the `.pr.m` statistic records on 2026-12-20 (the layout and the
-     census are in `sim/docs/process.md` section 1), are: `Client Ftp.*` **100**,
-     `Client Email.*` **32**, `Client Print.*` **32**, `Client Http.*` **32** -- and
-     `Client Http.Object Response Time (seconds)` alone **150**. Our `kStatDimFtp` 100 and
-     `kStatDimOther` 32 are therefore right for every kind including HTTP's ordinary statistics;
-     what is missing is the one statistic with a larger declaration, and exempting the whole kind
-     is not that.
-- **Observable:** A node carrying more than 32 HTTP applications. The 33rd produces a complete set
-  of `Client Http.*` local series here, dimension index 32 and up, and none at all in the
-  reference, where `Oms_Dim_Stat_Reg` hands back the nil handle and every write through it is
-  discarded. Separately, `Client Http.Object Response Time (seconds)` has no ceiling here at all:
-  `http_object_rt_next_dim` counts annotations without bound, so a node with 200 distinct object
-  groups opens 200 series where the reference opens 150 and loses the rest. Not measured: both
-  need a scenario with more applications than any case in this tree builds, and no validation case
-  compares an HTTP node of that size.
-- **What fixing it needs.** The layer U5 shipped is the right shape for it -- declare the
-  `Client Http`, `Client Ftp`, `Client Email` and `Client Print` statistics in the application
-  models' `FsmDef::statistics` with the measured dimensions and let
-  `ProcessorModule::dim_stats().reg` be the gate, which replaces `stat_dim_limit`, the per-kind
-  counter in `clsvr.cpp` and `http_object_rt_next_dim` with one mechanism that already matches the
-  reference's. That is an apps-module change on top of a process-module layer that has landed, not
-  a one-line edit to the condition above: deleting `&& app->kind != AppKind::Http` alone would cap
-  `Object Response Time` at 32 instead of 150 and would be wrong in the other direction.
+     -- HTTP was never capped, so its dimension index kept climbing past the limit.
+  2. `stat_dim_limit` is one number per application kind, and HTTP needs two: 32 for its ordinary
+     statistics and 150 for `Object Response Time` alone. Deleting the exemption on its own would
+     have capped that one at 32 and been wrong in the other direction, which is why the second
+     ceiling went where that statistic is registered instead of into `stat_dim_limit`.
+- **Observable:** A node carrying more than 32 HTTP applications. The 33rd produced a complete set
+  of `Client Http.*` local series here, dimension index 32 and up, and none in the reference, where
+  `Oms_Dim_Stat_Reg` hands back the nil handle and every write through it is discarded. Separately,
+  `Client Http.Object Response Time (seconds)` had no ceiling here at all. Both are now produced and
+  asserted by `sim/modules/apps/tests/test_http.cpp` `[http][u7]`, which build the 33-application and
+  151-object-group nodes the tree had no case for -- the "not measured" note on this entry is
+  discharged. The global series is unaffected in both, which is the undimensioned declaration: the
+  151-group case reads 151 samples on the global copy and 150 local series.
+- **Still open as a shape, not as a defect.** The entry proposed replacing `stat_dim_limit`, the
+  per-kind counter and `http_object_rt_next_dim` with declarations in `FsmDef::statistics` and
+  `ProcessorModule::dim_stats().reg` as the single gate, which is how the reference does it. That
+  refactor is worth doing and would delete all three, but it changes no observable now that the
+  numbers agree, so it is not carried as a finding.
 
 ### M1 — CSPF is never invoked: the constrained path computation has no caller
 
@@ -6092,11 +6140,19 @@ should not spend it again.
   `ip_rtab_addr_exists` is not a route-table lookup at all: `include/ip_rte_v4.h:787` defines it as
   `inet_rtab_addr_exists`, which is
   `nato_table_inet_address_to_index (ip_table_handle, &addr, 0) != NATOC_INDEX_INVALID`
-  (`ip/ip_rtab_sup_v4.ex.c:127-144`) over the GLOBAL address table, commented "Returns OPC_TRUE if
+  (`ip/ip_rtab_sup_v4.ex.c:127-146`) over the GLOBAL address table, commented "Returns OPC_TRUE if
   the given IP address is assigned to any IP interface **in the network**". What is missing is
-  therefore a network-wide address inventory, not a FIB hook, and `rtesupport/registry.hpp` already
-  names the registry attribute (`reg_attr::ip_table_handle`) that the reference publishes it under
-  while nothing in this tree writes or reads it. Two ways to supply it were measured and neither is
+  therefore a network-wide address inventory, not a FIB hook, and `rtesupport/registry.hpp:37`
+  already names the registry attribute (`reg_attr::ip_table_handle`) that the reference publishes
+  it under while nothing in this tree writes or reads it. Two further facts for whoever does the
+  design, read 2026-12-20: that table is a FILE-GLOBAL structure created once, by whichever IP
+  module initialises first (`ip_dispatch.pr.c:4871-4893`, `ip_rtab_init`), and published under
+  "ip table handle" by `ip_rtab_table_handle_register` (`:4895-4909`); and because
+  `inet_rtab_addr_exists` is a pure membership query, the determinism objection N3/N6/U6 record
+  applies to the WRITE path -- which node registers first -- and not to the query, so a design that
+  fills the inventory in a fixed order at init and only reads it afterwards is not blocked on that.
+  `ip::IpDispatch::publish_registry` (`sim/modules/ip/src/dispatch.cpp:181`) is where (a) would go
+  and today publishes node-level attributes only. Two ways to supply it were measured and neither is
   an MPLS change: (a) `ip::IpDispatch::publish_registry` publishes each node's interface addresses,
   which is the reference's own shape and belongs to the `ip` module; (b) MPLS walks
   `op_topo_object(Node, i)` and calls `ip::RouteApi::attach(node).interfaces().by_address()` on
@@ -6283,21 +6339,52 @@ should not spend it again.
   scenario-wide LSP start time here, shifting the whole setup sequence and that LSP's setup-time
   sample.
 
-### M34 — the label space is created on demand by the reference; ours returns null and delivers to IP
+### M34 — the label space is created on demand by the reference; ours returned null and delivered to IP
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
-- **Reference:** `mpls_lib_support.ex.c:1644-1677`, `:600-608`
-- **Ours:** `sim/modules/mpls/src/forward.cpp:216`, `:264`
+- **Status:** closed 2026-12-20, VERIFIED -- both arrival branches of `packet_process` now resolve
+  the label space through `LabelSpaceTable::handle_get`, which is `mpls_label_space_handle_get`'s
+  creating behaviour, instead of the non-creating `find`. The regression test is `[forward][m34]`
+  in `sim/modules/mpls/tests/test_forward.cpp`: `Label Space Allocation = Interface Specific`, an
+  FTN for FEC `f` installed in interface 0's space, and a datagram carrying that FEC name arriving
+  on interface 3, whose space nothing has written into. Reverting the two `handle_get` lines fails
+  6 of the 7 assertions the test reaches -- `r.outcome` reads `2 == 3` (DeliveredToIp against
+  Dropped), `r.drop_reason` `"" == "Dropped by MPLS (no NHLFE for FEC)"`, `no_nhlfe_drops` `0 == 1`,
+  `delivered_to_ip` `1 == 0`, `to_ip.empty()` false, and `drops.size()` `0 == 1`, which is the
+  REQUIRE that stops it before the two label-space assertions.
+  **Two corrections to this entry (rule 1).**
+  (1) *The nil arm is not about an interface.* `ip_mpls_is_enabled` is
+  `(_iprmd_ptr)->mpls_info_ptr != OPC_NIL` (`include/ip_rte_support.h:1058`), a NODE-wide test:
+  `ip_dispatch_mpls_info_read` (`ip/ip_dispatch.pr.c:8975-9025`) leaves `mpls_info_ptr` nil when the
+  node's `MPLS Parameters.Status` is false and allocates it otherwise. The entry said "disabled on
+  the interface".
+  (2) *The `op_sim_end` half has no producible observable, in the reference either.* The entry said
+  a labelled arrival with MPLS disabled ends the reference's simulation. It cannot: `ip_dispatch`
+  creates the `mpls_mgr` process only inside `if (ip_mpls_is_enabled (&module_data))`
+  (`ip/ip_dispatch.pr.c:4262-4266`), so `mpls_mgr_packet_process` -- the function that holds both
+  cited call sites, `mpls_mgr.pr.c:914` and `:1294` -- never runs on a node where the handle would
+  be nil. The only other callers of `mpls_nhlfe_from_label_find` are RSVP's two fast-reroute arms
+  (`rsvp/rsvp.pr.c:5601-5604`, `:7570-7573`), and RSVP refuses to set up LSPs on a node without
+  MPLS long before either (`:7909-7922`, `RsvpC_Err_LSPs_Not_Supported`). So nothing is shipped for
+  that half and nothing should be: our `invalid_label_space_log_write` (`sim/modules/mpls/src/log.cpp:111`)
+  stays without a caller, which is parity with dead code.
+- **Reference:** `mpls_lib_support.ex.c:1634-1680` (the whole function; the creating arm is
+  `:1666-1677` and the nil arm `:1645-1647`), `:598-607`; call sites `mpls_mgr.pr.c:914`, `:1294`;
+  `ip/ip_dispatch.pr.c:4262-4266`, `:8975-9025`; `include/ip_rte_support.h:1058`
+- **Ours:** `sim/modules/mpls/src/forward.cpp:227`, `:275`; `sim/modules/mpls/include/netlab/mpls/lib.hpp:239`
 - **What differs:** `mpls_label_space_handle_get` returns nil only when MPLS is disabled on the
-  interface; otherwise it CREATES the space. And `mpls_nhlfe_from_label_find` calls
-  `op_sim_end("Fatal MPLS Error:", "No next hop information found in MPLS Table")` on a nil
-  handle. Ours returns nullptr from a map lookup and falls through.
-- **Observable:** On an MPLS-enabled node whose interface has no label space yet, the reference
-  enters the FEC branch, finds no FTN entry and discards; ours delivers to IP. For a labelled
-  arrival with MPLS disabled, the reference ENDS THE SIMULATION and ours pops unknown labels down
-  to one and delivers to IP. Currently unreachable because nothing in `ip` fills `mpls_fec_name`,
-  a recorded open item.
+  NODE; otherwise, when `lib_space_table_ptr [space_index]` is nil, it calls
+  `mpls_label_space_create ()`, stores it and returns it. Ours returned nullptr from a map lookup
+  and fell through to IP. The difference is invisible with the shipped
+  `Label Space Allocation = Global (GLA)`, where the index is always 0 and `mpls_mgr`'s
+  initialisation creates space 0 anyway; it bites only in `Interface Specific` mode.
+- **Observable:** On an MPLS-enabled node in interface-specific mode whose arriving interface has
+  no label space yet, the reference enters the FEC branch, finds no FTN entry and discards with
+  "Dropped by MPLS (no NHLFE for FEC)"; ours delivered the datagram to IP as though MPLS had
+  nothing to say about it. In a run it also needs `ip` to fill `mpls_fec_name`, which nothing does
+  yet, and `Label Space Allocation` to be applied to `NodeData::spaces` -- `attributes.cpp:119`
+  declares the attribute and `apply_attribute_overrides` does not read it, which is a separate gap
+  recorded in `sim/docs/mpls.md`.
 
 ### M35 — the invalid-binding log writes ERROR for a trunk where the reference writes WARNING
 
@@ -6334,36 +6421,62 @@ should not spend it again.
   returns 5. NHLFE table indices, and so the order of any dump of the table. Forwarding itself is
   unaffected, since the selectors read the binding list rather than the index.
 
-### M37 — the openrec state leaves to operational unconditionally in the reference
+### M37 — REFUTED: the openrec state does not leave to operational; the reference ABORTS the run
 
 - **Module:** mpls
-- **Status:** open, VERIFIED (2026-12-20) -- the reference side was read by hand and every step of
-  it holds. `rcvd_keepalive_message` is declared among the temporary variables and initialised
-  `OPC_TRUE` at `:465`, re-initialised on every activation as a temp var is; `RCV_KEEPALIVE` at
-  `:36` tests it against `OPC_TRUE`; the openrec block's `FSM_INIT_COND (RCV_KEEPALIVE)` at `:691`
-  is evaluated before `FSM_TEST_COND (ERROR)` at `:692`, and the transit switch takes the first
-  true case (`:697` to operational, `:698` to nonexist), so the error arc out of openrec is
-  unreachable even when the exit executive took its else branch and set `error_transition`. The
-  symmetric opensent case initialises `accept_init_message = OPC_FALSE` at `:464`, so that arc is
-  genuinely conditional -- the asymmetry the entry describes is real and is in the initialisers.
-  Our transition order already matches (`src/proc_ldp.cpp:804-805`).
-  **NOT CLOSED, and nothing is shipped for it: the fix is not falsifiable with the current test
-  harness.** Reaching the openrec exit with a non-KeepAlive needs a malformed or reordered
-  exchange, and the peer sends its Initialization and its KeepAlive back to back in one executive
-  over one link, so there is no instant at which a third message can be delivered between them.
-  Making it demonstrable needs either asymmetric per-direction link delays or a way to drive the
-  session FSM outside a run, neither of which `sim/modules/mpls/tests/mplsnet.hpp` offers. A
-  change here would pass its own revert, which is the project's standard for withdrawing it.
-- **Reference:** `mpls_session_mgr.pr.c:465`, `:36`, `:464`, `:691-698`, `:718-751`
-- **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:927-939`, `:956`
-- **What differs:** The reference's `rcvd_keepalive_message` is a TEMP VAR INITIALISED TRUE, so
-  the openrec-to-operational arc is effectively unconditional even when the exit executive saw a
-  non-KeepAlive, and the condition is tested before the error arc. Ours sets a member only on an
-  actual KeepAlive, so a non-KeepAlive takes the error arc to nonexist. The symmetric opensent
-  case is conditional in both.
-- **Observable:** A peer that answers an Initialization with something other than a KeepAlive
-  drives the reference session into operational anyway; ours resets it. Needs a malformed or
-  reordered exchange to trigger.
+- **Status:** closed 2026-12-20 REFUTED, VERIFIED -- the entry's premise about the reference's FSM
+  is wrong, and the correction came from reading the macros the generated code expands into rather
+  than the generated code alone. What the entry got RIGHT, re-read by hand and confirmed:
+  `rcvd_keepalive_message` is a TEMPORARY variable initialised `OPC_TRUE` at `:465` and so is
+  re-initialised true on every activation; `accept_init_message` is initialised `OPC_FALSE` at
+  `:464`; `RCV_KEEPALIVE` is `(rcvd_keepalive_message == OPC_TRUE)` at `:36`; and the openrec exit
+  executive sets `error_transition` without ever clearing `rcvd_keepalive_message` (`:665-683`).
+  The asymmetry in the initialisers is real.
+  **What it got wrong is the consequence.** It said "the transit switch takes the first true case",
+  so openrec-to-operational fires anyway and the error arc is unreachable. The switch does not take
+  the first true case. `FSM_INIT_COND` sets `_op_true_cond_index = _op_cond_index`
+  (`kernel_include/p_fsm_dec.h:203-213`) and `FSM_TEST_COND` OVERWRITES it with the later index
+  whenever its own condition is true (`:248-254`), while `FSM_TRANSIT_SWITCH` is
+  `switch (_op_true_cond_index)` (`:301`) -- so the LAST true condition would win, not the first.
+  And it never gets that far: `FSM_TEST_LOGIC` stands between them at `:692` and is
+  `if (_op_num_true_cond != 1) sim_pro_err_transit (st_name_str, _op_num_true_cond);`
+  (`p_fsm_dec.h:292-294`). With a non-KeepAlive in openrec BOTH conditions are true, so
+  `_op_num_true_cond` is 2.
+  **MEASURED, by running the reference** (see K11): a shipped tutorial scenario whose stations
+  contain the equally ambiguous `sink` model aborts with
+  `Multiple true transitions from state (DISCARD)` at T (5.00109), EV (911). The documentation
+  agrees: `doc/modeler/ModelingConcepts/ModelingConcepts-19-4.html` in the installed OPNET Modeler
+  14.5 (read on the VM, 2026-12-20) says of this exact call -- "When running a simulation model, the
+  simulation halts and the following error message is issued: Program Abort: multiple true
+  transitions from state &lt;state_name&gt;." Both format strings are in the shipped runtime, found
+  by `findstr` on the VM: `sys/pc_intel_win32/bin/opsim.dll` (and `opsim_mt.dll`, `opsim_opt.dll`,
+  `opsim_mtopt.dll`) contain `Multiple true transitions from state (%s)` and `No true transitions
+  from state (%s)` verbatim.
+  **So the reference neither reaches operational nor reaches nonexist: it halts.** Ours resets the
+  session to nonexist, which is the ERROR arc the entry thought was dead. Reproducing a Program
+  Abort is not worth doing -- it is a defect of the reference's own model, in the class O6 records,
+  and this module's harness cannot produce the input that reaches it anyway (the peer sends its
+  Initialization and its KeepAlive back to back in one executive over one link). **Nothing is
+  shipped for mpls.** What the reading did produce is a `process`-module defect of our own, filed
+  as K11: our FSM engine took the first true transition and counted the clash, where the reference
+  halts, and the comment that said so claimed OPNET's behaviour as its authority.
+  The same double-fire exists in this model's `initialized` state, where `FSM_INIT_COND (ERROR)`
+  and `FSM_TEST_COND (PASSIVE_ROLE)` (`:629-630`) are both true for a passive LSR whose
+  Initialization was unacceptable (`:601-608`) -- so that arc aborts the reference too.
+- **Reference:** `mpls_session_mgr.pr.c:465`, `:464`, `:36`, `:665-683`, `:688-699`, `:717-755`,
+  `:629-640`; the macros are `kernel_include/p_fsm_dec.h:203-213`, `:248-254`, `:292-294`, `:301`
+- **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:1288-1299` (`openrec_exit`), `:1160-1161` (the two
+  openrec transitions, in the reference's own declaration order);
+  `sim/modules/process/src/fsm.cpp:111-127`
+- **What differs:** Nothing in the destination. The reference's `rcvd_keepalive_message` is a temp
+  var initialised true, so a non-KeepAlive in openrec leaves TWO transition conditions true and the
+  kernel aborts the simulation; ours sets a member only on an actual KeepAlive, so exactly one is
+  true and the session resets to nonexist. The entry's claim that the reference transitions to
+  operational is refuted: it transitions nowhere.
+- **Observable:** A peer that answers an Initialization with something other than a KeepAlive stops
+  the reference's simulation with "Program Abort: multiple true transitions from state (openrec)";
+  ours resets the session and the run continues. Needs a malformed or reordered exchange to reach,
+  which `sim/modules/mpls/tests/mplsnet.hpp` cannot build.
 
 ### M38 — two small writer-side differences
 
@@ -6688,6 +6801,91 @@ should not spend it again.
   `sim/modules/apps/src/traf_gen.cpp:132` install a total on a user-named format, which will now
   fail for any format whose declared fields exceed the generated size -- correctly, and the way the
   reference would, but no case in this tree exercises it.
+
+### K11 — more than one true transition condition halts the reference; our engine takes the first
+
+- **Module:** process
+- **Status:** open, VERIFIED (2026-12-20) -- found while refuting M37, and the reference side was
+  read in the kernel headers rather than inferred from a generated `.pr.c`. `FSM_INIT_COND (cond)`
+  zeroes `_op_num_true_cond`, sets `_op_true_cond_index = -1`, and on a true condition sets the
+  index to 0 and the count to 1 (`kernel_include/p_fsm_dec.h:203-213`). Each following
+  `FSM_TEST_COND (cond)` increments the count and OVERWRITES the index when its own condition is
+  true (`:248-254`). `FSM_DFLT_COND` sets the index only when the count is still zero (`:283-289`),
+  which is why a `default` transition never clashes. Then, before the switch, `FSM_TEST_LOGIC` runs
+  `if (_op_num_true_cond != 1) sim_pro_err_transit (st_name_str, _op_num_true_cond);` (`:292-294`),
+  and only after it does `FSM_TRANSIT_SWITCH` expand to `switch (_op_true_cond_index)` (`:301`).
+  **MEASURED, not inferred.** The documentation says the run halts
+  (`doc/modeler/ModelingConcepts/ModelingConcepts-19-4.html`: "the simulation halts and the
+  following error message is issued: Program Abort: multiple true transitions from state
+  &lt;state_name&gt;"), and both format strings are in the shipped runtime
+  (`findstr` over `sys/pc_intel_win32/bin/opsim.dll` and its `opsim_mt` / `opsim_opt` /
+  `opsim_mtopt` variants finds `Multiple true transitions from state (%s)` and
+  `No true transitions from state (%s)` verbatim) -- but `sim/docs/process.md` section 2 argued the
+  opposite from the shipped `sink` model, whose `DISCARD` state emits `FSM_INIT_COND ((1))` +
+  `FSM_TEST_COND ((1))`, two literally-true conditions, and which that section said "is used by
+  every tutorial and works". **So it was run.** `op_runsim -net_name ethcoax_net-scenario1
+  -duration 20 -seed 1234 -kernel_type optimized` over the SHIPPED
+  `models/std/tutorial_req/modeler/ethcoax_net-scenario1.nt.m` -- stations are
+  `ethcoax_station_adv`, which contains a `sink` module -- exits -1 with
+
+      | <<< Program Abort >>>
+      | Multiple true transitions from state (DISCARD)
+      | T (5.00109), EV (911), MOD (top.ethcoax_net.stn_1.sink)
+
+  on the first packet that reaches a sink. The reference halts, the shipped `sink` model is
+  genuinely defective, and that tutorial scenario cannot be run to completion. `process.md`'s
+  inference is corrected there. The logs and the method are archived outside the repository at
+  `~/netlab-oracles/opnet/ema/refroot/fsm-multiple-true/`.
+  **Not fixed, and deliberately so, on a measurement.** `FsmEngine::choose` was instrumented to
+  print every clash and all 31 test binaries were run (Debug build, unoptimised, ASan+UBSan, GCC 15,
+  this machine, 2026-12-20). **353,373 clashes, in TEN shipped models**, every one of them
+  `count=2`, summed over the suites that reach each model:
+
+  | model | state | clashes |
+  |---|---|---|
+  | `wlan_mac` | FRM_END | 143048 |
+  | `ip_rte_central_cpu` | ip_central_cpu_wait | 126585 |
+  | `ip_encap_v4` | WAIT | 51404 |
+  | `bridge_mac_relay_entity_v2` | busy | 18804 |
+  | `wlan_mac` | IDLE | 7102 |
+  | `ip_rte_central_cpu` | check_work | 4089 |
+  | `ip_encap_v4` | STRM_DEMUX | 714 |
+  | `tpal_v3` | wait | 618 |
+  | `ip_icmp` | wait | 525 |
+  | `ip_rte_central_cpu` | check_next | 258 |
+  | `bridge_protocol_entity` | busy | 170 |
+  | `simple_source` | generate | 45 |
+  | `mpls_session_mgr` | initialized | 10 |
+  | `ip_dispatch` | cmn_rte_tbl | 1 |
+
+  (`amb`/b, 1, is the synthetic model in `test_fsm.cpp` that exercises this line on purpose and is
+  not a shipped model.) `netlab_apps_tests` reports none at all. Failing the process on a clash
+  would therefore stop almost every scenario in the tree, so the fix is not in this function: each
+  of those ten condition sets has to be made mutually exclusive the way the reference's own are,
+  model by model, and only then can this become fatal.
+  Filed so that the next model author knows the engine is lenient here and the reference is not.
+- **Reference:** `kernel_include/p_fsm_dec.h:203-213`, `:248-254`, `:283-289`, `:292-294`,
+  `:296-297`, `:301`;
+  `doc/modeler/ModelingConcepts/ModelingConcepts-19-4.html`;
+  an instance of the clash in a reference model is `mpls/mpls_session_mgr.pr.c:688-699` and `:629-640`
+- **Ours:** `sim/modules/process/src/fsm.cpp:111-138`,
+  `sim/modules/process/include/netlab/process/fsm.hpp:238`,
+  `sim/modules/process/tests/test_fsm.cpp:99`
+- **What differs:** The reference counts the true conditions and aborts the simulation unless there
+  is exactly one, before it ever chooses a transition; ours takes the first in declaration order,
+  increments `ambiguous_` and carries on. The ZERO case is the same call -- `FSM_TRANSIT_MISSING`
+  is `sim_pro_err_transit (st_name_str, 0)` (`:296-297`) -- and there we also diverge, by design:
+  we fail the one process (`FsmErrc::NoTransition`) and let the rest of the run report, where the
+  reference aborts everything. That half is kept on purpose and is written up in
+  `sim/docs/process.md` section 2. The comment on that line used to claim first-true-wins as
+  "observed OPNET behaviour", which is wrong twice over: the reference halts, and if it did not it
+  would take the LAST true condition, because `FSM_TEST_COND` overwrites the index.
+- **Observable:** Any state of ours whose conditions can be true together runs where the reference
+  stops with "Program Abort: multiple true transitions from state (&lt;name&gt;)" -- in twelve
+  models, measured above. Which transition is then taken is also unspecified against the reference,
+  since its own order would be last-true rather than first-true; no case in this tree distinguishes
+  the two, because every clash measured is between an error arc and a normal arc whose destinations
+  our models already agree on.
 
 ### K5 — op_stat_valid must be false for a statistic the user is not collecting
 
