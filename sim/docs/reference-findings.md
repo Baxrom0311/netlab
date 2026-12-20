@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 34
+    open findings: 33
 
 ## Settled by a reading, and NOT a finding
 
@@ -3795,34 +3795,109 @@ should not spend it again.
 ### N9 — four more OPNET distributions are missing, and `scripted` is not random at all
 
 - **Module:** rng
-- **Status:** open, VERIFIED -- the whole census was re-counted from the reference on 2026-12-20.
-  **The count in this entry was wrong and is corrected below**; the substance stands.
-- **Reference:** `base/dist_source.pr.m:9`; `oms_dist_support.ex.c:420-484`, `:663-681`, `:588-598`, `:1172-1187`, `:1190-1245`
-- **Ours:** `sim/modules/rng/src/pdf_spec.cpp:39-43`; `sim/docs/cli.md:239-250`
+- **Status:** closed 2026-12-20, VERIFIED -- the whole census was re-counted from the reference on
+  2026-12-20 and six of the eight names plus `scripted`'s playback are now implemented. The two
+  pieces deliberately left out are named below, so "closed" here means "the gap is as small as this
+  entry says", not "nothing is missing".
+- **Reference:** `base/dist_source.pr.m`; `utilities/oms/oms_dist_support.ex.c:420-484`, `:588-598`, `:664-681`, `:1172-1188`, `:1190-1243`
+- **Ours:** `sim/modules/rng/src/pdf_spec.cpp`, `sim/modules/rng/src/distributions.cpp`,
+  `sim/modules/process/src/kp.cpp` (the `op_dist_load` names) and
+  `sim/modules/cli/src/builtins.cpp` (the printed table).
 - **What differs:** `scripted(filename)` reads a csv or gdf into a table and plays it back
-  cyclically -- `outcome = file[idx]; idx = (idx+1) % n` (`:663-681`) -- consuming NO draw from the
+  cyclically -- `outcome = file[idx]; idx = (idx+1) % n` (`:664-681`) -- consuming NO draw from the
   generator. `oms_pareto` and `smoothed pareto` are also registered by name in `oms_dist_load`
   (`:588-598`).
-- **The census, corrected 2026-12-20.** The entry said "eleven missing, not the seven `cli.md`
-  names". Both numbers were describing different tables and neither was eleven. Counted from
+- **The title's "four" is wrong and the census under it is right.** Counted from
   `strings base/dist_source.pr.m`, the attribute enumerates **23** names: bernoulli, binomial,
   chi_square, constant, erlang, exponential, extreme, fast_normal, gamma, geometric, laplace,
   logistic, lognormal, normal, pareto, poisson, power function, rayleigh, scripted, triangular,
-  uniform, uniform_int, weibull. `netlab::rng`'s own table (`pdf_spec.cpp:39-43`) has 15 plus
-  `discrete`, so **8** of those 23 are missing from it -- chi_square, extreme, fast_normal,
-  laplace, logistic, power function, rayleigh, scripted -- and with the two custom names that is
-  **10**, not 11. `cli.md`'s "seven" is right for a different table: the KP `op_dist_load` does
-  accept `fast_normal`, aliasing it to `normal`, so only 7 of the 23 are unreachable through the
-  KP. There is no eleventh name: `oms_dist_smoothed_pareto_first_outcome` (`:1190-1245`) is
-  defined but registered under no name, so it is unreachable in the reference too.
+  uniform, uniform_int, weibull. `netlab::rng`'s own table had 15 plus `discrete`, so **8** of
+  those 23 were missing from it -- chi_square, extreme, fast_normal, laplace, logistic,
+  power function, rayleigh, scripted -- and with the two custom names that is **10**, not 11 and
+  not four. `cli.md`'s "seven" was right for a different table: the KP `op_dist_load` does accept
+  `fast_normal`, aliasing it to `normal`, so only 7 of the 23 were unreachable through the KP.
+  There is no eleventh name: `oms_dist_smoothed_pareto_first_outcome` (`:1219-1243`) is defined but
+  registered under no name, so it is unreachable in the reference too.
+- **What was delivered, 2026-12-20.** Six new shapes in `netlab::rng`, each from the standard
+  closed form of the distribution the OPNET attribute names, in this module's own natural
+  parameters with `op_dist_load` converting OPNET's: `chi_square(dof)` (= Gamma(dof/2, 2), so it
+  reuses the gamma sampler), `extreme(location, scale)` (Gumbel, type-I extreme value of a
+  maximum), `laplace(location, scale)`, `logistic(location, scale)`,
+  `power_function(shape, scale)` (pareto's inverse) and `rayleigh(sigma)`. Plus `scripted`, as
+  `scripted(v0,v1,...)`: `netlab::rng` holds the table and the cyclic playback, and the file name
+  stays one layer up, which keeps the rng module free of file access and keeps a spec
+  round-trippable through text. A name's internal blanks fold to `_` in `PdfSpec::parse`, so
+  OPNET's two-word `power function (shape, scale)` parses to `power_function`; no other name in
+  either table contains a blank. `op_dist_load` converts OPNET's arguments for exactly one of them,
+  `rayleigh (mean)`, whose single argument is the mean and not sigma (mean = sigma*sqrt(pi/2)),
+  the way `normal`'s second argument is a variance and not a standard deviation.
+- **What is still missing, and why.** (1) `fast_normal`, deliberately: `op_dist_load` aliases it to
+  `normal` and the reference's own moment helpers treat the two identically
+  (`:914-917` and `:984-987` return the same thing as the `normal` branches), so a distinct shape
+  would be a duplicate of `normal` under another name. (2) The FILE form of `scripted`:
+  `scripted (sizes.csv)` still cannot be loaded, because reading the file needs `op_prg_gdf_read`,
+  which is `Unimplemented` in `sim/modules/process/src/coverage.cpp:251`. `op_dist_load` now
+  **refuses** the name `scripted` rather than letting the N7 `constant (arg0)` fallback read a file
+  name as a number and silently produce a constant stream of zeroes. (3) `smoothed pareto`, whose
+  transform is a genuinely different two-branch inverse (`:1190-1216`): with t = exp(-shape),
+  `u >= t` gives `-log(u) * location / shape` and `u < t` gives
+  `location * exp(-1) * u^(-1/shape)`. Its analytic mean is
+  `(L/s)(1 - t - s*t) + L*t*s/(s-1)` for shape > 1 and infinite below, derived 2026-12-20 but not
+  implemented; no model in `std/` uses the name.
+- **`oms_pareto` needs nothing, which the entry did not establish.** `oms_dist_pareto_outcome`
+  (`:1172-1188`) is `location * pow(u, -1.0/shape)` with a `while ((u = op_dist_uniform (1.0)) ==
+  0.0) {}` guard, which is exactly `rng::pareto(shape, scale = location)` -- and our
+  `uniform_open` cannot return an exact zero, so the guard has nothing to reject. A model asking
+  for `oms_pareto` gets the right numbers from the `pareto` this tree already had. Asserted draw
+  for draw in `netlab_rng_tests` ("N9: oms_pareto is the pareto this module already had").
 - **One more thing worth knowing.** `oms_dist_load`'s built-in list is not hard-coded: it comes
   from `prg_tfile_name_list_get (PrgC_Tfile_Type_Pdf_Sim)` (`:521-523`), i.e. the PDF files present
   in the installation. `std/` contains no `.pdf` file at all, so the 23-name attribute enumeration
   is the authority for what the shipped set is, and a census taken from the C alone would miss
   that the set is installation-dependent.
-- **Observable:** A scenario whose attribute is `scripted(sizes.csv)` cannot be loaded here at
+- **Observable:** A scenario whose attribute is `scripted(sizes.csv)` could not be loaded here at
   all; there it replays the file in order and perturbs no other draw. The two pareto variants are
-  reachable only by name and no model uses them.
+  reachable only by name and no model uses them. **Measured 2026-12-20** (Debug + ASan/UBSan):
+  the whole `netlab_rng_tests` goes from 31 test cases / 2651413 assertions to 39 / 2662566, and
+  `netlab_process_tests` from 103 / 4271 to 103 / 4299. With each new sampler perturbed to a
+  plausible wrong variant at once -- extreme's sign flipped, laplace's factor of two dropped,
+  logistic's `u` and `1-u` swapped, `power_function`'s exponent un-inverted, rayleigh's `-2 log u`
+  read as `-log u`, `chi_square` built as `gamma(dof, 2)` instead of `gamma(dof/2, 2)`,
+  `scripted`'s cursor not advanced and `rayleigh`'s KP argument read as sigma -- 5 rng test cases
+  and 1 process test case fail: KS D rises to 0.3034 against an acceptance bound of 0.01378, the
+  chi-square 0.95 quantile is crossed by 51.78 % of samples instead of 95 %, a sample mean misses
+  its analytic value by 4.0036 against a bound of 0.0224, the scripted cursor stays at 0, the
+  closed-form vector check misses, and `op_dist_load("rayleigh", 5, 0)` reports sigma 5.0 instead
+  of 3.98942 and a mean of 6.26657 instead of 5.0.
+- **Determinism, tested explicitly rather than assumed.** The rng is on the parallel path, so a
+  new sampler whose draw count depends on its arguments would break bit-identical replay once two
+  distributions share a stream. "N9: the added samplers consume a fixed number of draws" asserts
+  against the raw generator state that each of the five inverse-CDF samplers advances the stream by
+  exactly one `next_u64` over 500 samples at ten different parameter sets, that `scripted` leaves
+  the state untouched over 100 samples, and that `chi_square` -- which inherits `gamma`'s rejection
+  loop and therefore does NOT have a fixed count, as `gamma` and `normal` already did not -- is
+  nonetheless reproducible from the same stream coordinates. `extreme`, `laplace` and `logistic`
+  are the first samplers in this module whose transform diverges at BOTH ends of the unit interval;
+  they draw from an open (0,1) built by reading the one draw in 2^53 that `uniform_open` puts
+  exactly on 1 as the adjacent grid point, rather than by redrawing, precisely because redrawing
+  would make the draw count depend on the draw.
+- **Known-answer vectors.** Three kinds, none of them fitted to what the code produces: the sampler
+  is applied to the very uniform the stream yields and required to equal the closed-form inverse
+  CDF computed by hand to 1e-12 (all five, both laplace branches, and `chi_square == gamma(dof/2,
+  2)` draw for draw); published chi-square quantiles (3.841459 / 5.991465 / 11.070498 / 18.307038
+  at alpha 0.05 for dof 1, 2, 5, 10, and 6.634897 / 15.086272 / 23.209251 at 0.01, plus 3.940299
+  at 0.95) are checked against the CDF the KS test uses and then reproduced empirically to 4 sigma;
+  and published closed-form constants -- the Gumbel median `mu - beta*ln(ln 2)`, the Rayleigh
+  median `sigma*sqrt(2 ln 2)`, `P(|Laplace - mu| <= b) = 1 - 1/e`, `F_logistic(mu + s) = 1/(1+1/e)`
+  and the power-function median `scale * 2^(-1/shape)` -- are each hit within 4 sigma over 200000
+  samples. CONTRACT.md: published test vectors are free to use.
+- **One existing test asserted the gap** and was rewritten (rule 3 of the wave brief):
+  `sim/modules/process/tests/test_kp.cpp` used `op_dist_load("chi_square", 1, 0)` as its probe for
+  N7's `constant (arg0)` fallback. `chi_square` is one of OPNET's own 23 names and now loads, so
+  the probe is a name OPNET does not have either (`gauss`) plus the two custom names
+  `oms_dist_load` registers by hand. The register, `sim/docs/rng.md`, `sim/docs/process.md`,
+  `sim/docs/cli.md` and the comment above `register_distributions` all said the six names were
+  absent and were corrected.
 
 ### U1 — op_stat_valid means "this statistic is being probed" there and "the handle parses" here
 

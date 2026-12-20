@@ -106,8 +106,11 @@ void register_distributions(Registry& r) {
     // same distribution differently, so a value copied out of an OPNET model is not pasted into a
     // netlab model unnoticed: it would sample a different distribution without any error. The
     // semantics themselves are netlab::rng's decision (sim/docs/rng.md); this table only has to
-    // say so. OPNET distributions netlab has no equivalent for at all - chi_square, extreme,
-    // laplace, logistic, power function, rayleigh, fast_normal - are listed in sim/docs/cli.md.
+    // say so. Finding N9 (2026-12-20) closed most of the gap this comment used to describe: of the
+    // OPNET names netlab had no equivalent for - chi_square, extreme, laplace, logistic,
+    // power function, rayleigh, scripted, fast_normal - only fast_normal is still absent from this
+    // table, and only because op_dist_load aliases it to normal rather than needing a distinct
+    // shape. sim/docs/cli.md keeps the full comparison.
     static constexpr struct {
         const char* name;
         const char* signature;
@@ -137,6 +140,17 @@ void register_distributions(Registry& r) {
          "no equivalent predefined distribution"},
         {"empirical", "empirical(v0:w0,...)", "alias of discrete with explicit values",
          "OPNET reads tabular PDFs built with the PDF Editor instead"},
+        // Added 2026-12-20, finding N9.
+        {"chi_square", "chi_square(dof)", "chi-square; Gamma(dof/2, 2), mean dof", ""},
+        {"extreme", "extreme(location,scale)", "Gumbel, the type-I extreme value of a maximum", ""},
+        {"laplace", "laplace(location,scale)", "double exponential", ""},
+        {"logistic", "logistic(location,scale)", "logistic", ""},
+        {"power_function", "power_function(shape,scale)", "(x/scale)^shape on [0,scale); pareto's inverse",
+         "op_dist_load spells it `power function`, with a blank"},
+        {"rayleigh", "rayleigh(sigma)", "x/sigma^2 * exp(-x^2/2sigma^2), mean sigma*sqrt(pi/2)",
+         "op_dist_load's one argument is the MEAN, not sigma"},
+        {"scripted", "scripted(v0,v1,...)", "plays the table back cyclically, consuming no draw",
+         "op_dist_load takes a csv/gdf FILE NAME; reading it needs op_prg_gdf_read, still absent"},
     };
     for (const auto& d : kDists)
         r.add_distribution(DistributionInfo{d.name, d.signature, d.description, d.opnet});

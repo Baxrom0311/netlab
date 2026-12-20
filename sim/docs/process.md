@@ -355,8 +355,10 @@ OPNET distribution strings use OPNET's argument order (`simple_source` offers `e
 `gamma (scale, shape)`, `pareto (location, shape)`,
 `triangular (min, max)`, `uniform (min, max)`, `uniform_int (min, max)`, `weibull (shape, scale)`,
 `constant (mean)`, `lognormal (mean, variance)`, `poisson`, `binomial`, `bernoulli`, `geometric`,
-`fast_normal`, plus `chi_square`, `extreme`, `laplace`, `logistic`, `power function`, `rayleigh`,
-`scripted (filename)` which are not reproduced). `op_dist_load(name, a, b)` /
+`fast_normal`, plus `chi_square`, `extreme`, `laplace`, `logistic`, `power function` and
+`rayleigh`, all six added 2026-12-20 by finding N9, and `scripted (filename)`, whose playback
+exists in `netlab::rng` but whose file read needs the still-unimplemented `op_prg_gdf_read`, so
+the name is refused). `op_dist_load(name, a, b)` /
 `op_dist_load_from_string` map them onto `rng::Distribution`: variance becomes a standard deviation,
 `gamma (scale, shape)` becomes `(shape, scale)`, `erlang` is taken as `(shape, mean)` and becomes
 `(k = arg0, scale = arg1/arg0)` -- the reference's attribute string says `(scale, shape)` and its
