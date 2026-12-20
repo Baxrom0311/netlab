@@ -105,6 +105,9 @@ KpResult<ProHandle> ProcessorModule::create_process(std::string_view model, void
         return kp_fail(KpError::FsmError);
     }
     p.engine_ = std::move(*eng);
+    // A model that runs a whole invocation in one frame takes the sequencing within it back; the
+    // engine checks it rather than driving it. Only a ported reference .pr.c answers this.
+    if (auto runner = p.chain_runner()) p.engine_.set_chain_runner(std::move(runner));
     return p.self_;
 }
 

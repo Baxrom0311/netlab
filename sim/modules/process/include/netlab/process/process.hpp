@@ -53,6 +53,17 @@ public:
     // Bind executives and conditions by name (Binder::exec / Binder::cond).
     virtual void bind(Binder& b) = 0;
 
+    // A model whose executives cannot be called one at a time, because its whole invocation is
+    // one C frame and its temporary variables live in it: the reference's generated process
+    // models, and nothing else in this product. Returning a runner puts this process's engine
+    // into chain mode, where the engine hands the sequencing WITHIN one invocation back to the
+    // model and checks it instead of driving it -- see the chain section of fsm.hpp for the
+    // trade. The default returns none, so every model written as a class is driven as before.
+    //
+    // It is asked for once, after the engine is compiled, because that is the first moment there
+    // is an engine to put into chain mode.
+    virtual std::function<void(std::size_t state, bool entering)> chain_runner() { return {}; }
+
     // The three entry points the MODULE calls rather than the state machine. They exist for the
     // authoring path (sim/docs/model-authoring.md 3.3): a generated model overrides them, every
     // model compiled into this build ignores them, and the default of each does nothing.
