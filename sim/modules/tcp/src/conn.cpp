@@ -2043,7 +2043,18 @@ void TcpConn::cwnd_update(std::uint32_t acked, bool ece, Seq ack) {
     // Only the New Reno partial-window deflation ends the update; every other adjustment below
     // falls through to the slow-start / congestion-avoidance increment of this same ACK.
     if (flavour_ == Flavour::new_reno && seq_lt(snd_una_, snd_recover_)) {
-        cwnd_ = cwnd_ > acked ? cwnd_ - acked + snd_mss_ : snd_mss_;
+        // MEASURED (finding T15): `cwnd = cwnd - acked_bytes + snd_mss` (`tcp_conn_v3.pr.c:1710`)
+        // on types that are all `TcpT_Size`, i.e. `unsigned int` (`cwnd` at `:500`, `acked_bytes`
+        // at `:1692`, `include/tcp_v3.h:174`; the trace prints it with `%u` at `:2103`). It is not
+        // guarded, and the subtraction is reachable: `tcp_timeout_retrans` sets `cwnd = snd_mss`
+        // (`:2577`) and leaves `snd_recover` STANDING under New Reno -- `snd_recover = snd_max` is
+        // inside `if (tcp_flavor != TcpC_Flavor_New_Reno)` at `:2564-2567` -- so a timeout inside
+        // a New Reno recovery wipes the window down to one segment while the recovery epoch's
+        // right edge stays where the fast retransmit put it (`:2823`). The next cumulative ACK is
+        // then still a partial ACK and can acknowledge far more than one segment. The window
+        // wraps to just under 2^32 and the rest of the epoch is governed by the receiver's
+        // advertised window instead, because every send path takes MIN (snd_wnd, cwnd).
+        cwnd_ = cwnd_ - acked + snd_mss_;
         write_cwnd();
         return;
     }

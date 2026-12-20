@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 28
+    open findings: 27
 
 ## Settled by a reading, and NOT a finding
 
@@ -2616,13 +2616,20 @@ should not spend it again.
 ### T15 — New Reno's partial-window deflation is guarded against unsigned underflow here and not there
 
 - **Module:** tcp
-- **Status:** open, PLAUSIBLE -- reference side VERIFIED 2026-12-20, reachability still not
-  demonstrated and nothing shipped
-- **Reference:** `tcp_conn_v3.pr.c:1709` (the subtraction, inside the
-  `tcp_seq_lt (snd_una, snd_recover)` branch of `tcp_cwnd_update`), `:500` (`cwnd` is declared
-  `TcpT_Size`), `:1692` (`acked_bytes` likewise), `:2103` (the trace prints it with `%u`);
-  `include/tcp_v3.h:174` (`TcpT_Size` is `unsigned int`)
-- **Ours:** `sim/modules/tcp/src/conn.cpp:1943-1944`
+- **Status:** closed 2026-12-20, VERIFIED -- the reachability argument is refuted, the seam is
+  measured, the guard is gone and the change is falsified
+- **Reference:** `tcp_conn_v3.pr.c:1710` (the subtraction, inside the
+  `tcp_seq_lt (snd_una, snd_recover)` branch of `tcp_cwnd_update` at `:1704`), `:500` (`cwnd` is
+  declared `TcpT_Size`), `:1692` (`acked_bytes` likewise), `:2103` (the trace prints it with
+  `%u`), `:1418` (`tcp_cwnd_update` is called on every advancing ACK, SACK or not), `:2577`
+  (`tcp_timeout_retrans` sets `cwnd = snd_mss`), `:2564-2567` (and leaves `snd_recover` alone when
+  the flavour IS New Reno), `:2823` (the fast retransmit is what set it), `:1962` and `:1984` (the
+  two duplicate-ACK inflations the old reachability argument rested on);
+  `include/tcp_v3.h:174` (`TcpT_Size` is `unsigned int`). **The entry's `:1709` is one line short
+  of the subtraction** -- `:1709` is the comment "of ACKed data and add back one MSS", the
+  statement is at `:1710` -- and is corrected here; `:500`, `:1692`, `:2103` and `tcp_v3.h:174`
+  were re-read and are exact.
+- **Ours:** `sim/modules/tcp/src/conn.cpp:2045-2058` (`cwnd_update`)
 - **What differs:** `cwnd = cwnd - acked_bytes + snd_mss` on an unsigned type wraps to about 2^32
   if a partial ACK acknowledges more than cwnd. Ours floors at one MSS. Both cited facts were
   re-read and hold, and `cwnd`'s own declaration -- which the entry did not cite and which is what
@@ -2643,6 +2650,41 @@ should not spend it again.
   stays open and no change ships -- a guard whose removal no scenario can distinguish is not
   shippable, and reproducing a 4 GB congestion window on the strength of an untested path would be
   the worse of the two errors.
+
+  **Closed 2026-12-20. The argument above is refuted and the path is no longer untested.** The
+  inflation it rests on was traced line by line this time -- `tcp_frfr_processing`
+  (`tcp_conn_v3.pr.c:1891-1992`) does add one MSS per duplicate ACK at or past the threshold, at
+  `:1962` for the New-Reno-already-in-recovery case and `:1984` for every later duplicate, so the
+  bound is real **as far as it goes**. What it misses is a retransmission timeout inside the
+  recovery. `tcp_timeout_retrans` sets `cwnd = snd_mss` (`:2577`), destroying every MSS the
+  duplicate ACKs added, and -- because `snd_recover = snd_max` sits inside
+  `if (tcp_flavor != TcpC_Flavor_New_Reno)` at `:2564-2567` -- it leaves the recovery epoch's
+  right edge exactly where the fast retransmit put it (`:2823`). The next cumulative ACK is
+  therefore still a partial ACK, against a one-segment window, and nothing bounds it by `cwnd`.
+  Our `conn.cpp:1925` already mirrors that New Reno exemption, so the seam exists here too, and
+  `tcp_cwnd_update` is reached on every advancing ACK whether or not SACK is on (`:1418`), so the
+  seam is not confined to the non-SACK flavours.
+  Measured: New Reno, SACK off, MSS 1000, twenty segments out at once with segments 1 and 15 lost
+  and the fast retransmit of segment 1 lost as well. The timeout at 3.5 s resends segment 1; the
+  acknowledgement at 3.55 s is `ack = 14001` with `SND.RECOVER = 20001`, so the deflation runs
+  with **acked_bytes = 14000 against cwnd = 1000 and snd_mss = 1000** -- `1000 - 14000 + 1000` on
+  `unsigned int` is **4294955296**, which is the value the `Congestion Window Size` series now
+  carries (with the floor restored: no such sample, and only that one assertion fails). The
+  consequence is bounded rather than catastrophic, which is the other half of why this shipped:
+  every send path takes `MIN (snd_wnd, cwnd)` (`:5038` and `:5205` in the reference, `win` in our
+  `next_seg_size`), so a wrapped window means the receiver's advertised window governs until
+  `snd_una` passes `snd_recover` and `cwnd = MIN (ssthresh, snd_max - snd_una + snd_mss)`
+  (`:1727`) resets it.
+  Test `T15: a New Reno partial ACK after a timeout wraps the congestion window` (`test_cc.cpp`).
+  **One existing test had to be rewritten**: `SACK recovery retransmits one segment per hole`
+  (`test_regress.cpp`) used `TCP.Retransmission Count` as its proxy for "every hole was
+  retransmitted", and with the deflation unguarded part of the repair moves onto our go-back-N
+  sweep, which does not write that statistic -- 8 drops, **9** duplicate segments on the wire and
+  only **6** counted. The behaviour is right (all 120 000 bytes delivered, 9 resends for 8 holes);
+  the statistic is not. The case now counts duplicate segments in the trace, which is what it was
+  always about, and it passes with the change and without it. The statistic's own shortfall is
+  filed separately as T17.
+
 ### R1 — the convergence statistics are written per event here and per convergence cycle in the reference
 
 - **Module:** rip, eigrp, ospf

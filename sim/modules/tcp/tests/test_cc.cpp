@@ -6,6 +6,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <cmath>
+#include <map>
 
 #include "test_helpers.hpp"
 
@@ -586,4 +587,69 @@ TEST_CASE("T4: an event that only inflates the window sends nothing, and a parti
     // The recovery is therefore one round trip longer end to end: the last segment of the twenty
     // leaves at 0.800 s where sending on the inflate-only events put it at 0.700 s.
     CHECK(sent_at(base + 19000) == ms(800));
+}
+
+// MEASURED (finding T15). The reference's New Reno partial-window deflation is
+// `cwnd = cwnd - acked_bytes + snd_mss` (`tcp_conn_v3.pr.c:1710`) on three `TcpT_Size` values --
+// `unsigned int` (`cwnd` `:500`, `acked_bytes` `:1692`, `include/tcp_v3.h:174`) -- with no guard,
+// and the trace prints the result with `%u` (`:2103`). The register recorded this as PLAUSIBLE
+// with an argument that it could not be reached, on the grounds that each duplicate ACK of a
+// recovery inflates `cwnd` by one MSS (`:1962`, `:1984`) at least as fast as the cumulative jump
+// the eventual partial ACK can make. A retransmission timeout inside the recovery destroys that
+// bound: `tcp_timeout_retrans` sets `cwnd = snd_mss` (`:2577`) and, because the flavour is New
+// Reno, does NOT move `snd_recover` (`:2564-2567` puts `snd_recover = snd_max` inside
+// `if (tcp_flavor != TcpC_Flavor_New_Reno)`). The epoch's right edge therefore stays where the
+// fast retransmit left it (`:2823`) while the window is back to one segment, and the next
+// cumulative ACK is still a partial ACK.
+//
+// Here: twenty 1000-byte segments leave at once, segments 1 and 15 are lost, and the fast
+// retransmit of segment 1 is lost as well, so the connection times out while in recovery. The
+// timeout resend of segment 1 is acknowledged up to segment 15, which is 14000 bytes against a
+// `cwnd` of 1000, so the deflation computes 1000 - 14000 + 1000 = -12000, i.e. 2^32 - 12000.
+TEST_CASE("T15: a New Reno partial ACK after a timeout wraps the congestion window") {
+    ScenarioOpts o;
+    o.delay = ms(50);
+    o.client_actions = {{ms(10), AppAction::Kind::open}, {ms(300), AppAction::Kind::send, 1000, 0, 20}};
+    o.server_actions = {{ms(1), AppAction::Kind::listen}};
+    o.client_attrs = {{"TCP Parameters.Maximum Segment Size", AttrValue{std::int64_t{1000}}},
+                      {"TCP Parameters.Initial Sequence Number", AttrValue{std::int64_t{0}}},
+                      {"TCP Parameters.Slow-Start Initial Count", AttrValue{std::int64_t{20}}},
+                      {"TCP Parameters.Fast Retransmit", AttrValue{std::string("Enabled")}},
+                      {"TCP Parameters.Fast Recovery", AttrValue{std::string("New Reno")}},
+                      {"TCP Parameters.Selective ACK (SACK)", AttrValue{std::string("Disabled")}},
+                      {"TCP Parameters.Receive Buffer", AttrValue{std::int64_t{65535}}}};
+    o.server_attrs = {{"TCP Parameters.Maximum Segment Size", AttrValue{std::int64_t{1000}}},
+                      {"TCP Parameters.Initial Sequence Number", AttrValue{std::int64_t{0}}},
+                      {"TCP Parameters.Maximum ACK Delay", AttrValue{0.0}},
+                      {"TCP Parameters.Selective ACK (SACK)", AttrValue{std::string("Disabled")}},
+                      {"TCP Parameters.Receive Buffer", AttrValue{std::int64_t{65535}}}};
+    auto s = make_scenario(o);
+    auto first = std::make_shared<std::map<Seq, int>>();
+    const ObjId client_ip = s->client_ip;
+    s->b->ip()->drop = [first, client_ip](ObjId from, const SegFields& f) {
+        if (from != client_ip || f.data_len == 0) return false;
+        if (f.seq == 1u) return ++(*first)[1] <= 2;       // segment 1: original and fast retransmit
+        if (f.seq == 14001u) return ++(*first)[14001] == 1;  // segment 15: original only
+        return false;
+    };
+    REQUIRE(s->b->run(sec(20)));
+    CHECK(s->b->net().errors().empty());
+
+    // The hole at segment 15 keeps SND.UNA below SND.RECOVER (20001), so the acknowledgement of
+    // the timeout resend is a partial ACK of 14000 bytes against a one-segment window.
+    auto acks = pure_acks_from(*s, false);
+    REQUIRE(!acks.empty());
+    bool jumped = false;
+    for (const SegRecord& r : acks)
+        if (r.ack == 14001u) jumped = true;
+    CHECK(jumped);
+
+    // 1000 - 14000 + 1000 on `unsigned int`.
+    const double wrapped = 4294967296.0 - 12000.0;
+    auto cwnd = s->b->stat(s->client, "TCP Connection.Congestion Window Size (bytes)", 1);
+    REQUIRE(!cwnd.empty());
+    bool saw_wrap = false;
+    for (const process::Sample& v : cwnd)
+        if (v.value == wrapped) saw_wrap = true;
+    CHECK(saw_wrap);
 }
