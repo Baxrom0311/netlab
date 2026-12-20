@@ -770,28 +770,73 @@ should not spend it again.
 ### I17 — a re-announced next hop is de-duplicated here and appended there
 
 - **Module:** ip
-- **Status:** open, VERIFIED -- the reference side read by hand 2026-12-20; kept open deliberately,
-  see below. This entry held three disagreements until that reading; the other two closed the same
-  day and the entry is narrowed to the one that is left.
-- **Reference:** `ip_cmn_rte_table.ex.c:5579-5610` (`ip_cmn_rte_next_hop_add` allocates and appends
-  with no test for a hop that is already there), called from `:764` (case 2, the owning protocol
-  offering a hop for a prefix it already owns)
-- **Ours:** `sim/modules/ip/src/fib.cpp:141-145`
-- **What differs:** The reference appends unconditionally, so a protocol that re-announces the
-  same route grows the hop list each time. Ours matches the hop and updates its metric instead.
+- **Status:** open, VERIFIED -- the reference side was read by hand 2026-12-20 and re-examined
+  2026-12-20 against the tree as it stands; kept open deliberately, and **the reason it is kept
+  open has changed**, see below. This entry held three disagreements until the first of those
+  readings; the other two closed the same day and the entry is narrowed to the one that is left.
+- **Reference:** `ip_cmn_rte_table.ex.c:5578-5606` (`ip_cmn_rte_next_hop_add`: allocates a hop
+  entry, fills it, and `op_prg_list_insert (route_entry->next_hop_list, hop_entry,
+  OPC_LISTPOS_TAIL)` at `:5602`, with no test for a hop that is already there), called from `:764`
+  (case 2, the owning protocol offering a hop for a prefix it already owns, reached when
+  `curr_entry->admin_distance == admin_distance && curr_entry->route_src_proto == proto`); and
+  `:3819` (`Inet_Cmn_Rte_Table_Entry_Update`), the SEPARATE entry point an owning protocol calls
+  to change a route it already holds -- see "Why this one is still not reproduced".
+- **Ours:** `sim/modules/ip/src/fib.cpp`, the same-owner-same-distance branch of `Fib::add`
+  (`std::find` over `existing->hops`, then `it->metric = h.metric` or `push_back`). The register's
+  citation was `:141-145`, which is now the `queue_recheck` call at the end of the
+  entry-creation branch; corrected here to the branch rather than a line number, because this
+  file moves.
+- **What differs:** The reference appends unconditionally, so a protocol that offers the same hop
+  again through `Entry_Add` grows the hop list each time. Ours matches the hop and updates its
+  metric instead.
 - **Observable:** The number of next hops of a prefix, and with it the multipath split, after a
-  protocol has re-announced an unchanged route.
-- **Why this one is not being reproduced.** Two reasons, both worth the next reader's time.
-  First, the de-duplication is load-bearing for the MPLS data plane here:
-  `sim/docs/spec-mpls.md` 11.7 has `ldp_bind_set` write its marker into the hop's interface field,
-  and `sim/modules/ip/tests/test_mpls_hooks.cpp` (`an IGP refresh of a marked route does not append
-  a duplicate next hop`) pins that an SPF refresh of a marked route does not silently make the
-  prefix multipath with about half its traffic bypassing the LSP. Appending would reinstate exactly
-  that defect. Second, the reference keeps the test one layer up instead: `rip_v3.pr.c:1038` calls
-  `Ip_Cmn_Rte_Table_Entry_Exists` before adding, and `ip_vrf_table.ex.c:532` and
-  `manet_imep.pr.c:1799` do the same, so for a well-behaved protocol the two arrangements agree.
-  Closing this means moving the check into every protocol that calls `add`, which is a wave of its
-  own and buys nothing unless a protocol is found that re-announces without checking.
+  protocol has re-announced an unchanged route through `Entry_Add`.
+- **Why this one is still not reproduced, re-stated 2026-12-20 against today's tree.** The reason
+  the entry gave second -- "the reference keeps the test one layer up:
+  `rip_v3.pr.c:1038` calls `Ip_Cmn_Rte_Table_Entry_Exists` before adding, and
+  `ip_vrf_table.ex.c:532` and `manet_imep.pr.c:1799` do the same" -- **is wrong as written and is
+  withdrawn.** All three were opened and read. `rip_v3.pr.c:1037-1039` is
+  `if ((rte_entry_ptr->metric == RIPC_METRIC_INFINITY) && (Ip_Cmn_Rte_Table_Entry_Exists (...) ==
+  OPC_FALSE)) should_add = OPC_TRUE;` -- an add-versus-update decision for a route that was
+  already poisoned and has since been removed from IP's table by a failure, not a duplicate guard,
+  and it tests (destination, mask, admin distance), never a next hop. `ip_vrf_table.ex.c:525-534`
+  is the body of `ip_vrf_table_entry_exists`, a one-line wrapper around the same call, not a call
+  site at all. `manet_imep.pr.c:1797-1805` does guard an add, but on whether the DESTINATION is in
+  the table before adding an alternate route to it -- again per prefix, not per hop.
+- **What the reference actually does instead, and why that is the live reason.** It has two entry
+  points where we have one. A protocol that wants to CHANGE a route it already owns calls
+  `Inet_Cmn_Rte_Table_Entry_Update` (`ip_cmn_rte_table.ex.c:3819-3950`), which finds the entry and
+  fails if it is absent (`:3868-3876`), redirects to the backup list when the primary is not this
+  protocol's (`:3878-3890`), removes every OTHER hop when a new next hop is given
+  (`ip_cmn_rte_table_next_hop_list_update`, `:3901`), updates the named hop and its metric in place
+  (`ip_cmn_rte_next_hop_update`, `:3905`), and writes `IpC_Rte_Table_Next_Hop_Update` and
+  `IpC_Rte_Table_Any_Update` when something changed (`:3911-3913`). RIP's metric change goes
+  through exactly that -- `rip_v3.pr.c:1041` opens the branch whose comment is "The subnet masks
+  are equal, so this route can just be updated" and `:1061-1069` is the
+  `Ip_Cmn_Rte_Table_Entry_Update` call. `Entry_Add` case 2 is therefore reached only when a
+  protocol means "here is ANOTHER hop", and appending is correct there.
+  **Our `Fib::add` is both entry points at once**, and that conflation -- not the appending -- is
+  what has to be undone first. Two live dependencies on the update half:
+  `sim/modules/rip/src/rip_v3.cpp`'s `fib_install` installs the new hop and then withdraws the old
+  one, and its own comment says "RIP keeps one next hop per prefix (spec 8.3) ... the entry never
+  grows a second hop" -- when the hop has not moved and only the metric has, there is no withdraw
+  at all and the dedup IS the update; and `sim/docs/spec-mpls.md` 11.7 has `ldp_bind_set` write its
+  marker into the hop's interface field, which
+  `sim/modules/ip/tests/test_mpls_hooks.cpp` (`an IGP refresh of a marked route does not append a
+  duplicate next hop`) pins, so that an SPF refresh of a marked route cannot silently make the
+  prefix multipath with about half its traffic bypassing the LSP. Appending today would turn every
+  RIP metric change into an extra next hop.
+- **A second consequence of the same conflation, recorded here rather than given a number of its
+  own because it cannot be fixed separately:** the reference's update path writes two statistics
+  (`IpC_Rte_Table_Next_Hop_Update` and `IpC_Rte_Table_Any_Update`, `:3911-3913`) and our
+  same-owner branch writes none -- correctly, for `Entry_Add` case 2, which writes none either
+  (finding I13). So the merged branch is right for one of the two meanings and wrong for the other
+  whatever it does.
+- **What closing it needs:** a separate `Fib::update` that is `Inet_Cmn_Rte_Table_Entry_Update` --
+  find-or-fail, backup redirect, other-hops removal, in-place metric change, the two statistics --
+  with every owning-protocol refresh moved onto it, and `Fib::add` then appending. That is a wave
+  of its own across ip, rip and mpls, and it is the live reason this stays open; it is no longer
+  "the reference guards it one layer up".
 - **Closed with this entry on 2026-12-20, both VERIFIED, both pinned by tests:** directly-connected
   and custom protocols are refused a backup slot (`:5689-5697`: type at or above
   `IPC_INITIAL_CUSTOM_RTE_PROTOCOL_ID`, 100 at `include/ip_cmn_rte_table.h:154`, or equal to
