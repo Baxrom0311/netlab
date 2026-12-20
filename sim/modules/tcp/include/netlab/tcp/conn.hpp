@@ -187,7 +187,12 @@ private:
     // ---- helpers
     void write_flight();
     void write_cwnd();
+    // `tcp_conn_retrans_stat_write` (tcp_conn_v3.pr.c:8414-8431).
+    void retrans_stat_write();
     void send_delay_stats(bool data_left);
+    // `tcp_seg_send_delay_stat_record` (tcp_conn_v3.pr.c:7774-7810): the retransmission
+    // paths' own publisher. Writes and resets, arms nothing, tests nothing.
+    void send_delay_stat_record();
     ConnStats* cs() const { return tcb_ ? tcb_->stats.get() : nullptr; }
     SimTime now() const;
 

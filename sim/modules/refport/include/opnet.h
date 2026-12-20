@@ -79,6 +79,25 @@ typedef double          OpT_Packet_Size;
 typedef uint64_t        OpT_Packet_Id;
 typedef int64_t         OpT_Pro_Id;
 typedef int             OpT_Sar_Size;
+/* From the reference's own headers: p_an_type.h:24-25, p_sar_type.h:38, p_pk_type.h:79,
+ * p_objtype_const.h:121, p_apptrack_type.h:23, p_radio_type.h:21. */
+typedef int             Anmid;
+typedef int             Andid;
+typedef OpT_Sar_Size    SimT_Sar_Size;
+typedef void*           (*SimT_Pk_Fd_Struct_Copy_Proc) (void* org_ptr, size_t size);
+typedef struct SimT_Apptrack_State* Apptrackhandle;
+typedef void*           Modulation_Handle;
+typedef void*           Pattern_Handle;
+typedef void            (*SimT_Pk_Fd_Struct_Dealloc_Proc) (void* ptr);
+/* OPC_OBJTYPE_* are #defines above rather than enumerators, so the reference's enum tag is an
+ * int here. The two sources that name it only pass and compare the OPC_OBJTYPE_* values. */
+typedef int             OpT_Obj_Type;
+typedef enum OpT_Anim_Modtype {
+    OPC_ANIM_MODTYPE_NONE    = -2,
+    OPC_ANIM_MODTYPE_NETWORK = 0,
+    OPC_ANIM_MODTYPE_NODE    = 1,
+    OPC_ANIM_MODTYPE_PROCESS = 2
+} OpT_Anim_Modtype;
 
 /* The reference's own printf conversions for the widened types. sys/include/vos.h:1172-1191
  * selects them per host: on a 64-bit host where VosT_Int64 is int64_t it defines VOSC_INT64_FMT
@@ -115,6 +134,22 @@ typedef int             OpT_Sar_Size;
 typedef struct VosT_Poolmem_Class_Desc  VosT_Poolmem_Class_Desc;
 typedef VosT_Poolmem_Class_Desc*        VosT_Obtype;
 typedef void*           VosT_Address;
+typedef int64_t         VosT_Int64;
+typedef uint64_t        VosT_uInt64;
+typedef void*           VosT_Ll_Elemptr;
+typedef struct VosT_Ll_Cell {
+    struct VosT_Ll_Cell*    _op_next;
+    struct VosT_Ll_Cell*    _op_prev;
+    VosT_Ll_Elemptr         _op_elem_ptr;
+} VosT_Ll_Cell;
+typedef struct VosT_Ll_Desc {
+    int                     _op_size;
+    VosT_Ll_Cell*           _op_head_ptr;
+    VosT_Ll_Cell*           _op_tail_ptr;
+    VosT_Ll_Cell*           _op_current_ptr;
+    int                     _op_current_pos;
+    int                     _op_status;
+} VosT_Ll_Desc;
 #else
 #define VOSD_NO_FIN
 #include <vos.h>
@@ -266,7 +301,7 @@ typedef SimT_Qwait_Long_Interval_Work_Proc  Qw_interval_procedure;
 typedef enum SimT_Qwait_Handle_Status {
     SIMC_DIST_QWAIT_HANDLE_INVALID  = 77777,
     SIMC_DIST_QWAIT_HANDLE_NEW      = 88888,
-    SIMC_DIST_QWAIT_HANDLE_IN_USE   = 99999
+    SIMC_DIST_QWAIT_HANDLE_USED     = 99999
 } SimT_Qwait_Handle_Status;
 typedef struct SimT_Qwait_Handle {
     double                                  est_start_time;
@@ -529,7 +564,7 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
 #define OPC_APPTRACK_APP_TYPE_INVALID       (-1)
 #define OPC_PMO_INVALID                     OPC_NIL
 #define OPC_CMO_INVALID                     OPC_NIL
-#define OPC_PRO_HANDLE_INVALID              (-1)
+#define OPC_PRO_HANDLE_INVALID              { OPC_OBJID_INVALID, 0u, 0u }
 
 /* ------------------------------------------------------------------------------------------
  * Animation. This product has no animation subsystem; the constants exist so that a model which
@@ -568,18 +603,67 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
 #define OPC_ANIM_OBJ_ATTR_ICON      1
 #define OPC_ANIM_OBJ_ATTR_XPOS      2
 #define OPC_ANIM_OBJ_ATTR_YPOS      3
-#define OPC_ANIM_REG_A_INT      0
-#define OPC_ANIM_REG_B_INT      1
-#define OPC_ANIM_REG_C_INT      2
-#define OPC_ANIM_REG_D_INT      3
-#define OPC_ANIM_REG_E_INT      4
-#define OPC_ANIM_REG_F_INT      5
-#define OPC_ANIM_REG_G_INT      6
-#define OPC_ANIM_REG_H_INT      7
-#define OPC_ANIM_REG_W_STR      8
-#define OPC_ANIM_REG_X_STR      9
-#define OPC_ANIM_REG_Y_STR      10
-#define OPC_ANIM_REG_Z_STR      11
+/* Animation registers, from the reference's own p_an_const.h:273-288 and :309-338 with the
+ * register ids of adp_pub.h:448-473. The integer registers are bit-encoded and the string
+ * registers are POINTERS into the reference's own alias array, not small integers: four sources
+ * pass OPC_ANIM_REG_*_STR where a const char* is wanted, which a plain integer cannot be. The
+ * array is the reference's global; nothing in this build defines it, and nothing can reach it
+ * because every op_anim_* entry point aborts by name. */
+#define OPC_ANIM_REG_TYPE_INT   ((int)(0xDE870000))
+#define OPC_ANIM_REG_TYPE_STR   ((int)(0xDE880000))
+extern char AdpS_String_Reg_Alias[];
+#define OPC_ANIM_REG_A_INT      ((int)(OPC_ANIM_REG_TYPE_INT | 0))
+#define OPC_ANIM_REG_B_INT      ((int)(OPC_ANIM_REG_TYPE_INT | 1))
+#define OPC_ANIM_REG_C_INT      ((int)(OPC_ANIM_REG_TYPE_INT | 2))
+#define OPC_ANIM_REG_D_INT      ((int)(OPC_ANIM_REG_TYPE_INT | 3))
+#define OPC_ANIM_REG_E_INT      ((int)(OPC_ANIM_REG_TYPE_INT | 4))
+#define OPC_ANIM_REG_F_INT      ((int)(OPC_ANIM_REG_TYPE_INT | 5))
+#define OPC_ANIM_REG_G_INT      ((int)(OPC_ANIM_REG_TYPE_INT | 6))
+#define OPC_ANIM_REG_H_INT      ((int)(OPC_ANIM_REG_TYPE_INT | 7))
+#define OPC_ANIM_REG_I_INT      ((int)(OPC_ANIM_REG_TYPE_INT | 8))
+#define OPC_ANIM_REG_J_INT      ((int)(OPC_ANIM_REG_TYPE_INT | 9))
+#define OPC_ANIM_REG_K_INT      ((int)(OPC_ANIM_REG_TYPE_INT | 10))
+#define OPC_ANIM_REG_L_INT      ((int)(OPC_ANIM_REG_TYPE_INT | 11))
+#define OPC_ANIM_REG_M_INT      ((int)(OPC_ANIM_REG_TYPE_INT | 12))
+#define OPC_ANIM_REG_N_INT      ((int)(OPC_ANIM_REG_TYPE_INT | 13))
+#define OPC_ANIM_REG_O_INT      ((int)(OPC_ANIM_REG_TYPE_INT | 14))
+#define OPC_ANIM_REG_P_INT      ((int)(OPC_ANIM_REG_TYPE_INT | 15))
+#define OPC_ANIM_REG_Q_INT      ((int)(OPC_ANIM_REG_TYPE_INT | 16))
+#define OPC_ANIM_REG_R_INT      ((int)(OPC_ANIM_REG_TYPE_INT | 17))
+#define OPC_ANIM_REG_S_INT      ((int)(OPC_ANIM_REG_TYPE_INT | 18))
+#define OPC_ANIM_REG_T_INT      ((int)(OPC_ANIM_REG_TYPE_INT | 19))
+#define OPC_ANIM_REG_U_INT      ((int)(OPC_ANIM_REG_TYPE_INT | 20))
+#define OPC_ANIM_REG_V_INT      ((int)(OPC_ANIM_REG_TYPE_INT | 21))
+#define OPC_ANIM_REG_W_INT      ((int)(OPC_ANIM_REG_TYPE_INT | 22))
+#define OPC_ANIM_REG_X_INT      ((int)(OPC_ANIM_REG_TYPE_INT | 23))
+#define OPC_ANIM_REG_Y_INT      ((int)(OPC_ANIM_REG_TYPE_INT | 24))
+#define OPC_ANIM_REG_Z_INT      ((int)(OPC_ANIM_REG_TYPE_INT | 25))
+#define OPC_ANIM_REG_A_STR      (&AdpS_String_Reg_Alias[0])
+#define OPC_ANIM_REG_B_STR      (&AdpS_String_Reg_Alias[1])
+#define OPC_ANIM_REG_C_STR      (&AdpS_String_Reg_Alias[2])
+#define OPC_ANIM_REG_D_STR      (&AdpS_String_Reg_Alias[3])
+#define OPC_ANIM_REG_E_STR      (&AdpS_String_Reg_Alias[4])
+#define OPC_ANIM_REG_F_STR      (&AdpS_String_Reg_Alias[5])
+#define OPC_ANIM_REG_G_STR      (&AdpS_String_Reg_Alias[6])
+#define OPC_ANIM_REG_H_STR      (&AdpS_String_Reg_Alias[7])
+#define OPC_ANIM_REG_I_STR      (&AdpS_String_Reg_Alias[8])
+#define OPC_ANIM_REG_J_STR      (&AdpS_String_Reg_Alias[9])
+#define OPC_ANIM_REG_K_STR      (&AdpS_String_Reg_Alias[10])
+#define OPC_ANIM_REG_L_STR      (&AdpS_String_Reg_Alias[11])
+#define OPC_ANIM_REG_M_STR      (&AdpS_String_Reg_Alias[12])
+#define OPC_ANIM_REG_N_STR      (&AdpS_String_Reg_Alias[13])
+#define OPC_ANIM_REG_O_STR      (&AdpS_String_Reg_Alias[14])
+#define OPC_ANIM_REG_P_STR      (&AdpS_String_Reg_Alias[15])
+#define OPC_ANIM_REG_Q_STR      (&AdpS_String_Reg_Alias[16])
+#define OPC_ANIM_REG_R_STR      (&AdpS_String_Reg_Alias[17])
+#define OPC_ANIM_REG_S_STR      (&AdpS_String_Reg_Alias[18])
+#define OPC_ANIM_REG_T_STR      (&AdpS_String_Reg_Alias[19])
+#define OPC_ANIM_REG_U_STR      (&AdpS_String_Reg_Alias[20])
+#define OPC_ANIM_REG_V_STR      (&AdpS_String_Reg_Alias[21])
+#define OPC_ANIM_REG_W_STR      (&AdpS_String_Reg_Alias[22])
+#define OPC_ANIM_REG_X_STR      (&AdpS_String_Reg_Alias[23])
+#define OPC_ANIM_REG_Y_STR      (&AdpS_String_Reg_Alias[24])
+#define OPC_ANIM_REG_Z_STR      (&AdpS_String_Reg_Alias[25])
 /* The 24 OPC_GFX_COLOR_* names occur once each, in one colour table. */
 #define OPC_GFX_COLOR_BLACK     0
 #define OPC_GFX_COLOR_WHITE     1
@@ -731,7 +815,11 @@ extern int          op_ev_type (Evhandle evhandle);
 extern OpT_uInt64   op_ev_id (Evhandle evhandle);
 extern Boolean      op_ev_equal (Evhandle a, Evhandle b);
 extern Evhandle     op_ev_current (void);
-extern Compcode     op_ev_state_install (void* state_ptr, void* print_proc);
+/* DEVIATION. ev_prim_prototypes.h:58 returns the PREVIOUS client state pointer and this returns a
+ * completion code, because netlab::process::kp::op_ev_state_install does not report the previous
+ * pointer and inventing one would be a plausible wrong answer. dhcp/dhcp_client.pr.c:877,988 read
+ * that return and so do not compile; closing it needs a change in the process module's KP. */
+extern Compcode     op_ev_state_install (void* client_state_ptr, void* state_print_proc);
 extern void*        op_ev_state (Evhandle evhandle);
 extern Objid        op_ev_src_id (Evhandle evhandle);
 extern Ici*         op_ev_ici (Evhandle evhandle);
@@ -794,7 +882,7 @@ extern Compcode     op_pk_nfd_get_pkid (const Packet* pkptr, const char* field_n
 extern Compcode     op_pk_nfd_get_pkt (Packet* pkptr, const char* field_name, Packet** value_ptr);
 extern Compcode     op_pk_nfd_get_ptr (const Packet* pkptr, const char* field_name, void** value_ptr);
 extern Compcode     op_pk_nfd_access_pkt (const Packet* pkptr, const char* field_name, Packet** value_ptr);
-extern Compcode     op_pk_nfd_access_read_only_ptr (const Packet* pkptr, const char* field_name, void** value_ptr);
+extern Compcode     op_pk_nfd_access_read_only_ptr (const Packet* pkptr, const char* field_name, const void** value_ptr);
 extern Boolean      op_pk_nfd_is_set (const Packet* pkptr, const char* field_name);
 extern Boolean      op_pk_nfd_exists (const Packet* pkptr, const char* field_name);
 extern Compcode     op_pk_nfd_strip (Packet* pkptr, const char* field_name);
@@ -1021,16 +1109,16 @@ extern Compcode     op_ima_obj_hname_get (Objid objid, char* name, int size);
 extern Compcode     op_ima_obj_attr_get_color (Objid objid, int* color_ptr);
 extern Compcode     op_ima_obj_pos_get (Objid objid, double* lat_ptr, double* long_ptr,
                                         double* alt_ptr, double* x_ptr, double* y_ptr, double* z_ptr);
-extern Compcode     op_ima_obj_pos_notification_register (Objid objid, int options, void* proc, void* state);
-extern Compcode     op_ima_obj_command (Objid objid, const char* command, void* arg);
+extern Compcode     op_ima_obj_pos_notification_register (Objid objid, OpT_Int32 code, int options);
+extern Compcode     op_ima_obj_command (Objid objid, const char* command_name);
 extern Compcode     op_ima_obj_event_notify (Objid objid, int event_type, double begin_time,
                                              double end_time, double size, double load);
 extern int          op_ima_obj_state_get (Objid objid);
-extern Compcode     op_ima_obj_state_set (Objid objid, int state);
+extern Compcode     op_ima_obj_state_set (Objid objid, VosT_Address state);
 extern void*        op_ima_obj_svar_get (Objid objid, const char* name);
-extern Compcode     op_ima_obj_selfdesc_characteristic_get (Objid objid, int characteristic,
-                                                            size_t size, char* value,
-                                                            OpT_Sim_Selfdesc_Characteristic_Type* type_ptr);
+extern Compcode     op_ima_obj_selfdesc_characteristic_get (Objid objid, const char* characteristic_name,
+                                                            int dest_buffer_len, char* dest_buffer_str,
+                                                            OpT_Sim_Selfdesc_Characteristic_Type* dest_characteristic_type);
 
 /* ---- op_id_* / op_topo_* ---- */
 extern Objid        op_id_self (void);
@@ -1056,7 +1144,7 @@ extern Compcode     op_pro_destroy_options (Prohandle prohandle, int options);
 extern Prohandle    op_pro_self (void);
 extern OpT_Pro_Id   op_pro_id (Prohandle prohandle);
 extern Prohandle    op_pro_parent (Prohandle prohandle);
-extern Prohandle    op_pro_root (Prohandle prohandle);
+extern Prohandle    op_pro_root (Objid module_objid);
 extern Boolean      op_pro_valid (Prohandle prohandle);
 extern Boolean      op_pro_equal (Prohandle a, Prohandle b);
 extern Prohandle    op_pro_invoker (Prohandle prohandle, int* mode_ptr);
@@ -1153,6 +1241,47 @@ extern void         op_sar_buf_print (Sbhandle buf);
 extern VosT_Obtype  Vos_Define_Object_Prstate (const char* name, size_t size);
 extern void*        Vos_Alloc_Object (VosT_Obtype obtype);
 extern void         Vos_Poolmem_Dealloc (VosT_Address ptr);
+
+/* Animation, apptrack, segmentation-and-reassembly, antenna pattern. Arity and argument types
+ * taken from the reference's own anim_prim_prototypes.h, apptrack_prim_prototypes.h,
+ * sar_prim_prototypes.h, radio_prim_prototypes.h and tbl_prim_prototypes.h, whose op_* spellings
+ * op_kp_cover.h maps onto these prim_* names. None has an analogue in this product; all abort by
+ * name in the shim. */
+extern Andid        op_anim_igp_circle_draw (Anvid anvid, int props, int ctr_x, int ctr_y, int radius);
+extern void         op_anim_igp_drawing_erase (Anvid anvid, Andid andid, int mode);
+extern Andid        op_anim_igp_line_draw (Anvid anvid, int props, int x1, int y1, int x2, int y2);
+extern Andid        op_anim_igp_rect_draw (Anvid anvid, int props, int x, int y, int width, int height);
+extern Andid        op_anim_igp_text_draw (Anvid anvid, int props, int x, int y, const char* text);
+extern Andid        op_anim_igp_macro_draw (int anvid, ...);
+extern void         op_anim_igp_macro_redraw (int anvid, int andid, int mode, ...);
+extern void         op_anim_ime_gen_pos (Anvid anvid, double mod_x, double mod_y, int* view_x_ptr, int* view_y_ptr);
+extern void         op_anim_ime_nmod_draw (Anvid anvid, OpT_Anim_Modtype mod_type, const char* mod_name,
+                                           const char* view_name, int mod_options, int props);
+extern void         op_anim_mgp_text_draw (Anmid anmid, int props, int x, int y, const char* text);
+extern void         op_anim_mgp_reg_set (int anmid, ...);
+
+extern OpT_uInt32   op_apptrack_type_register (Apptrackhandle apptrack_hndl, const char* app_type_name);
+extern char*        op_apptrack_type_name_get (Apptrackhandle apptrack_hndl, OpT_uInt32 app_type_id);
+extern OpT_uInt32   op_apptrack_instance_create (Apptrackhandle apptrack_hndl, Objid source,
+                                                 OpT_uInt32 app_type_id, const char* app_instance_name);
+extern Compcode     op_apptrack_instance_complete (Apptrackhandle apptrack_hndl, OpT_uInt32 instance_id);
+extern Compcode     op_apptrack_pk_tag (Apptrackhandle apptrack_hndl, Packet* pkptr, OpT_uInt32 app_instance_id);
+extern Compcode     op_apptrack_pk_type_info_get (Apptrackhandle apptrack_hndl, Packet* pkptr,
+                                                  int* num_types, OpT_uInt32** app_types_array);
+extern Compcode     op_apptrack_pk_reception_record (Apptrackhandle apptrack_hndl, Packet* pkptr);
+extern Compcode     op_apptrack_rx_record (Apptrackhandle apptrack_hndl, Packet* pkptr);
+extern Compcode     op_apptrack_rx_processing_disable (Objid rx_objid);
+extern Compcode     op_apptrack_tx_enqueue_flag (Packet* pkptr);
+
+extern Compcode     op_sar_rsgbuf_bits_flush_abs (Sbhandle sb_hndl, SimT_Sar_Size first_bit, SimT_Sar_Size num_bits);
+extern Compcode     op_sar_rsgbuf_lbl_seg_range_get (Sbhandle sb_hndl, VosT_Int64 label,
+                                                     SimT_Sar_Size* first_bit_ptr, SimT_Sar_Size* num_bits_ptr);
+extern void         op_sar_rsgbuf_seg_insert (Sbhandle sb_hndl, Packet* segpk_ptr, VosT_Int64 label, SimT_Sar_Size index);
+extern List*        op_sar_seg_parent_packets_access (Packet* segpk_ptr);
+
+extern Compcode     op_radio_antenna_point_info_get (Objid antenna_objid, double* point_phi_ptr, double* point_theta_ptr);
+extern Pattern_Handle op_tbl_pattern_get (Objid antenna_id);
+
 extern void*        op_tbl_modulation_get (const char* name);
 extern double       op_tbl_pat_gain (void* pattern, double phi, double theta);
 extern double       op_td_get_dbl (const Packet* pkptr, int index);

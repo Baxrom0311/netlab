@@ -13,8 +13,9 @@
 extern "C" {
 #endif
 
-typedef struct PrgT_Profile_Spec*   PrgT_Profile_Handle;
-typedef struct PrgT_Profile_Spec    PrgT_Profile_Spec;
+#define PRGC_PROFILE_SPEC_MAX_LENGTH    512
+typedef char            PrgT_Profile_Spec [PRGC_PROFILE_SPEC_MAX_LENGTH];
+typedef struct PplT_Profile*        PrgT_Profile_Handle;
 
 /* The data entry is a point, and both members are named by the reference's own callers:
  * utilities/oms/oms_basetraf.ex.c indexes `bps_values [i].x` and `.y` throughout, x against dates
@@ -31,7 +32,8 @@ typedef struct PrgT_Profile_Data_Entry {
 #define PRGC_PROFILE_MERGE_OPT_START_TIME_FORCED    0x1
 #define PrgC_Profile_Merge_Add                      0
 
-extern PrgT_Profile_Handle      prg_profile_load (const PrgT_Profile_Spec* spec_ptr);
+/* prg_profile_funcs.h:42 -- the array parameter decays, so this is a const char*. */
+extern PrgT_Profile_Handle      prg_profile_load (const PrgT_Profile_Spec spec);
 extern void                     prg_profile_unload (PrgT_Profile_Handle handle);
 extern PrgT_Date                prg_profile_start_time_get (PrgT_Profile_Handle handle);
 extern double                   prg_profile_volume_get (PrgT_Profile_Handle handle, PrgT_Date from,

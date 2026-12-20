@@ -557,17 +557,29 @@ std::vector<VoiceEncoder> all_encoder_schemes() {
         e.lookahead = look;
         e.coding_rate = rate;
         e.silence_suppression = silence;
-        // The only two rows of the shipped table that carry a numeric
-        // `Packet Loss Robustness Factor (Bpl)` for a PCM scheme. Every other row's default is
-        // the symbol `default`, which this struct spells -1. Finding P10: 25.1 used to sit on
+        // The five rows of the shipped table that carry a numeric
+        // `Packet Loss Robustness Factor (Bpl)`. Every other row's default is the symbol
+        // `default`, which this struct spells -1. Finding P10: 25.1 used to sit on
         // `G.711 (silence)` here; it belongs to `G.711 App.I`, and `G.711 (silence)` carries no
-        // numeric default at all.
+        // numeric default at all. Finding A13 (2026-12-20): there are FIVE such rows, not two --
+        // every Bpl slot of both copies was decoded rather than only the G.711 family's.
         // [from the reference: application_config.pr.m, `Voice Encoder Schemes` / `All Schemes`.
-        //  Flat 30-row copy - Bpl doubles at byte 162586 (`G.711`, 4.3) and 163554
-        //  (`G.711 App.I`, 25.1); `G.711 (silence)`'s Bpl at 163036 is the symbol `default`.
-        //  The grouped 16-row copy agrees: 4.3 at 154259, 25.1 at 154770.]
+        //  The attribute holds the table TWICE: a flat 30-row copy at bytes 162009-177000 and a
+        //  grouped 16-row copy at 153742-162009. Each Bpl slot is `00 00 00 01 | <4 bytes> |
+        //  00 00 00 0a` then a big-endian double; a symbolic `default` leaves that double zero.
+        //  Flat copy: 4.3 at 162551 (`G.711`), 25.1 at 163454 (`G.711 App.I`), 16.1 at 166027
+        //  (`G.723.1 6.3K (silence)`), 10.0 (`GSM EFR`), 19.0 (`G.729 A (silence)`).
+        //  The grouped copy agrees on 4.3 (154224), 25.1, 10.0 and 19.0, and DISAGREES on 16.1:
+        //  it attaches it to `G.723.1 5.3K(silence)` -- which it also spells without the space
+        //  before the parenthesis, the only row name on which the two copies differ. The flat
+        //  copy is taken, being the 30-row `All Schemes` the attribute actually offers; the
+        //  grouped copy omits the G.726, G.728 and IS-641 families entirely and orders its rows
+        //  differently, so it is not the shipped table.]
         if (e.name == "G.711") e.bpl = 4.3;
         if (e.name == "G.711 App.I") e.bpl = 25.1;
+        if (e.name == "G.723.1 6.3K (silence)") e.bpl = 16.1;
+        if (e.name == "GSM EFR") e.bpl = 10.0;
+        if (e.name == "G.729 A (silence)") e.bpl = 19.0;
         v.push_back(std::move(e));
     };
     auto pair = [&](const std::string& name, const std::string& codec, double frame, double look, double rate) {

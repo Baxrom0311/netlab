@@ -1890,9 +1890,10 @@ rows carry `constant (4)`; we transcribe `constant (4)` throughout.
 Each row: `Codec Type`, `Name`, `Frame Size`, `Lookahead Size`, `DSP Processing Ratio` (1.0 unless
 stated; menu 1.0/1.1/1.2/1.5/1.8/2.0), `Coding Rate`, `Speech Activity Detection` (the `(silence)`
 variants have it Enabled, i.e. silence rate 0), `Equipment Impairment Factor (Ie)` (`unknown` = flow
-analysis only), `Packet Loss Robustness Factor (Bpl)` (`default`; G.711 4.3, G.711 App.I 25.1).
+analysis only), `Packet Loss Robustness Factor (Bpl)` (`default`; G.711 4.3, G.711 App.I 25.1,
+G.729 A (silence) 19.0, G.723.1 6.3K (silence) 16.1, GSM EFR 10.0).
 
-`Bpl` is `default` on every row but two. `[corrected, finding P10]` This paragraph and the code both
+`Bpl` is `default` on every row but **five**. `[corrected, findings P10 and P15]` This paragraph and the code both
 gave 25.1 to `G.711 (silence)` until 2026-12-19. The attribute is stored as an 8-byte big-endian
 double followed by `ffffffff` when it is numeric, and as a zero double followed by the symbol
 string when it is not: in the flat 30-row copy of `All Schemes` the numeric doubles sit at byte
@@ -1900,10 +1901,16 @@ string when it is not: in the flat 30-row copy of `All Schemes` the numeric doub
 163036 holds `0.0` plus the symbol `default`. The grouped 16-row copy of the same symbol agrees
 (4.3 at 154259, 25.1 at 154770). `[F: application_config.pr.m, raw bytes]`
 
-Three further rows carry a numeric Bpl that our table does not reproduce and that this
-specification has never listed - `G.729 A (silence)` 19.0, `GSM EFR` 10.0, and 16.1 on a G.723.1
-silence row whose identity the two copies disagree on (`6.3K (silence)` in the 30-row copy at byte
-166062, `5.3K(silence)` in the 16-row copy at 158491). Not settled, not carried into the code.
+`[corrected, finding P15, 2026-12-20]` Three further rows carry a numeric Bpl, and they are now in
+the code: `G.729 A (silence)` 19.0, `GSM EFR` 10.0, and 16.1 on a G.723.1 silence row **whose
+identity the two copies disagree on** -- `6.3K (silence)` in the 30-row copy at byte 166062,
+`5.3K(silence)` in the 16-row copy at 158491. P15 decoded every Bpl slot of both copies, not only
+these three: **five rows carry a number and twenty-five hold the symbol**, in both copies. The flat
+30-row copy's placement of 16.1 is the one taken, because that copy is the `All Schemes` the
+attribute offers -- the grouped copy holds 16 rows, omits the G.726, G.728 and IS-641 families, and
+orders its rows differently, putting `G.729 A` fifth where the flat copy puts it twenty-seventh.
+`G.723.1 5.3K(silence)`, with no space before the parenthesis, is the only row name on which the two
+copies differ. `[F: application_config.pr.m, raw bytes]`
 
 | Name | Codec | Frame | Lookahead | Rate |
 |---|---|---|---|---|
