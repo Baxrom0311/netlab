@@ -851,3 +851,50 @@ TEST_CASE("W17: an 802.11g MAC outside an infrastructure BSS uses the 20 us slot
     // the network is known, and the raise is the reference's own second step.
     CHECK(phy_params(PhyType::ErpOfdm11g, 54'000'000.0).slot_time.ps() == 9'000'000);
 }
+
+// ---- K11: FRM_END's and IDLE's transition conditions are mutually exclusive --------------------
+
+TEST_CASE("K11: wlan_mac never has two true transition conditions at once",
+          "[wireless][findings][K11]") {
+    // The reference halts a simulation whose state has more than one true transition condition
+    // ("Program Abort: multiple true transitions from state (<name>)"); our engine takes the first
+    // in declaration order and counts the clash in `ambiguous_transitions`. Finding K11 measured
+    // 353 373 clashes across ten shipped models, and `wlan_mac` was the worst of them: 143 048 in
+    // FRM_END and 7 102 in IDLE. Both came from a condition that the reference's own condition set
+    // excludes and ours did not:
+    //
+    //   FRM_END  the reference's FRM_END_TO_DEFER carries `expected_frame_type == WlanC_None`,
+    //            the negation of its WAIT_FOR_FRAME, so a station that has just sent an RTS or a
+    //            data frame AND has more queued takes the wait arc and only the wait arc. Ours
+    //            tested `c_frame_to_transmit` alone, which is true at the same time.
+    //   IDLE     the reference's two arcs are `READY_TO_TRANSMIT && immediate_xmt` (tr_295) and
+    //            `READY_TO_TRANSMIT && !immediate_xmt` (tr_233). Ours tested
+    //            `c_frame_to_transmit && c_medium_is_idle` and then `c_frame_to_transmit`.
+    //
+    // Neither fix changes which transition is taken -- in both states the narrower condition is
+    // declared first and already won -- so this case asserts the clash count AND the traffic that
+    // produced it, so that a later change cannot reach zero by never entering the states.
+    Scenario s;
+    StationOptions o = station(0.0, 1, 2);
+    o.rts_threshold_octets = 100;  // every MSDU is RTS-protected, so FRM_END is reached expecting
+    o.interarrival = "constant (0.002)";  // a CTS with the next MSDU already queued
+    auto a = s.b().add_station("a", o);
+    StationOptions back = station(5.0, 2, 1);
+    back.interarrival = "constant (0.002)";
+    back.rts_threshold_octets = 100;
+    auto b = s.b().add_station("b", back);
+    REQUIRE(s.n().run_until(SimTime::from_seconds(1.0)).has_value());
+
+    WlanMac* ma = s.mac_of(a);
+    WlanMac* mb = s.mac_of(b);
+    REQUIRE(ma != nullptr);
+    REQUIRE(mb != nullptr);
+    // The states really are entered, and entered with the clashing input: an RTS-protected frame
+    // leaves FRM_END expecting a CTS while the next MSDU is already in the buffer.
+    CHECK(ma->rts_sent() > 10);
+    CHECK(mb->rts_sent() > 10);
+    CHECK(ma->frames_sent() > 10);
+
+    CHECK(ma->engine().ambiguous_transitions() == 0);
+    CHECK(mb->engine().ambiguous_transitions() == 0);
+}

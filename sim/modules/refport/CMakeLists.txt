@@ -24,10 +24,12 @@ add_library(netlab_refport
   src/prg_c_shim.cpp
   src/refport_fsm.cpp
   src/refport_models.cpp
+  src/ref_ip_support.cpp
   ref/src/oms_stat_support.ex.c
   ref/src/oms_gw.ex.c
   ref/src/isakmp_support.ex.c
-  ref/src/sink.pr.c)
+  ref/src/sink.pr.c
+  ref/src/ip_encap_v4.pr.c)
 
 target_include_directories(netlab_refport PUBLIC include ref/include)
 # vos.h:31 is `#error ** Missing host type definition **` unless one host macro is set; of the
@@ -35,6 +37,10 @@ target_include_directories(netlab_refport PUBLIC include ref/include)
 # sources stop at the preprocessor.
 target_compile_definitions(netlab_refport PUBLIC HOST_PC_INTEL_LINUX)
 target_link_libraries(netlab_refport PUBLIC netlab_process netlab_packet netlab_rng netlab_core)
+# netlab_ip: ref/src/ip_encap_v4.pr.c is an IP model, and src/ref_ip_support.cpp satisfies the
+# reference's own ip support library over this module's formats and protocol table rather than
+# over a second copy of them. netlab_ip does not link netlab_refport, so there is no cycle.
+target_link_libraries(netlab_refport PUBLIC netlab_ip)
 
 # ---- the warning bar, and the one exception to it -----------------------------------------------
 #
@@ -115,8 +121,22 @@ set_source_files_properties(
   ref/src/oms_gw.ex.c
   ref/src/isakmp_support.ex.c
   ref/src/sink.pr.c
+  ref/src/ip_encap_v4.pr.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+
+# ref/src/ip_encap_v4.pr.c is in the list above, and the exception covers it exactly. Measured on
+# this machine 2026-12-20, so that what was waved through for this file is on the record:
+#   * -Wsign-conversion fires ONCE, at :985, on
+#       op_prg_mem_alloc (record_handle_list_size * sizeof (IpT_Encap_Interface *))
+#     where record_handle_list_size is `int`. The conversion happens at the multiplication, inside
+#     the reference's own expression, so no declaration in include/opnet.h can reach it.
+#   * -Wunused-but-set-variable fires on exactly three sites, all in this model's own function
+#     block -- ip_encap_proto_get, ip_encap_pk_destory and ip_encap_error -- because the model
+#     redefines FIN_PREAMBLE_DEC/CODE at :103-104 to declare and assign op_sv_ptr, and since #206
+#     vos.h owns FIN (ref/include/vos.h:782), so no macro of ours is in the expansion.
+#   * -Wno-strict-prototypes is Clang's alone: 23 sites across nine ref/include headers declare
+#     procedures as `foo ()`, valid C89 and not ours to rewrite. None is in the .pr.c itself.
 
 # Which reference files were taken and why belongs here; the figures move with every change to
 # opnet.h and live in sim/tools/opnet/README.md.
@@ -140,6 +160,7 @@ add_executable(netlab_refport_tests
   tests/test_isakmp_support.cpp
   tests/test_sink_pr.cpp
   tests/chain_probe_fsm.c
-  tests/test_chain_mode.cpp)
+  tests/test_chain_mode.cpp
+  tests/test_ip_encap_v4.cpp)
 target_link_libraries(netlab_refport_tests PRIVATE netlab_refport Catch2::Catch2WithMain)
 add_test(NAME netlab_refport_tests COMMAND netlab_refport_tests)

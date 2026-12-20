@@ -159,15 +159,34 @@ void RefProcess::bind(np::Binder& b) {
     // Condition k of a state is the k'th entry of the chain its exit block evaluates, counted in
     // the order the generated FSM_INIT_COND / FSM_TEST_COND sequence tests them -- which is the
     // order the table stores the state's non-default transitions in.
+    // A condition is bound by NAME, and one name can be a condition of more than one state with a
+    // different ordinal in each: ip_encap_v4 tests FROM_TRANSPORT then FROM_NETWORK out of WAIT
+    // (ip_encap_v4.pr.c:923-924) and FROM_NETWORK then FROM_TRANSPORT out of STRM_DEMUX
+    // (:1058-1059), so the two states number the same two names the opposite way round. Binding a
+    // fixed ordinal per name therefore has to be wrong in one of them -- which, measured on this
+    // machine 2026-12-20, sent the second transport PDU of a run to DECAP and crashed in the
+    // reference's own `op_pk_nfd_access (ip_pkptr, "fields", ...)`. The ordinal is resolved from
+    // the state the generated chain is in, at the moment the engine reads the condition.
     std::vector<std::size_t> next(def.states.size(), 0);
+    std::map<std::string, std::map<std::size_t, std::size_t>> ordinals;
     for (const np::TransitionDef& t : def.transitions) {
         if (t.condition.empty() || t.condition == "default") continue;
         std::size_t from = def.states.size();
         for (std::size_t i = 0; i < def.states.size(); ++i)
             if (def.states[i].name == t.from) from = i;
         if (from == def.states.size()) continue;  // FsmEngine::compile reports the unknown state
-        const std::size_t k = next[from]++;
-        b.cond(t.condition, [this, k] { return cond_at(k); });
+        ordinals[t.condition][from] = next[from]++;
+    }
+    for (const auto& entry : ordinals) {
+        b.cond(entry.first, [this, cond_name = entry.first, per_state = entry.second] {
+            const auto it = per_state.find(cur_state_);
+            if (it == per_state.end()) {
+                fail("condition '" + cond_name + "' is not one of state '" +
+                     model_.def->states[cur_state_].name + "' in the table");
+                return false;
+            }
+            return cond_at(it->second);
+        });
     }
 }
 
