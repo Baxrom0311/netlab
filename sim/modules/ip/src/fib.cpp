@@ -168,11 +168,23 @@ AddResult Fib::add(const netaddr::Ipv4Prefix& prefix, const NextHop& hop, RouteP
     if (same_owner(*existing, proto, source_id) && existing->admin_distance == admin_distance) {
         auto it = std::find(existing->hops.begin(), existing->hops.end(), h);
         if (it != existing->hops.end()) {
+            // Finding I17, the half that is reachable without splitting this function. Matching an
+            // existing hop and writing its metric is not `Entry_Add` case 2 at all -- that case
+            // appends -- it is `ip_cmn_rte_next_hop_update` (ip_cmn_rte_table.ex.c:5983-6043),
+            // which the reference reaches only through `Inet_Cmn_Rte_Table_Entry_Update`. It
+            // always sets the metric and the insertion time (`:6032`, `:6038`) and returns
+            // `changed`, and `Inet_Cmn_Rte_Table_Entry_Update:3908-3913` writes
+            // `IpC_Rte_Table_Next_Hop_Update` and `IpC_Rte_Table_Any_Update` on a non-zero
+            // `changed` -- which a matched hop always gives, the counter being incremented
+            // unconditionally at `:6039`.
             it->metric = h.metric;
+            it->insert_time = h.insert_time;
+            stat(FibStat::NextHopUpdates, 1.0);
+            stat(FibStat::TotalUpdates, 1.0);
         } else {
             existing->hops.push_back(h);
         }
-        // No `Total Number of Updates` sample: the reference's case 2 -- the owning protocol
+        // No `Total Number of Updates` sample for the APPEND: the reference's case 2 -- the owning protocol
         // offering another next hop for the same prefix -- adds the hop and sets the last-update
         // time, and writes no statistic (ip/ip_cmn_rte_table.ex.c:755-786; the only
         // `IpC_Rte_Table_Any_Update` write in `Inet_Cmn_Rte_Table_Entry_Add_Options` is at :1021,
