@@ -36,70 +36,98 @@ target_include_directories(netlab_refport PUBLIC include ref/include)
 target_compile_definitions(netlab_refport PUBLIC HOST_PC_INTEL_LINUX)
 target_link_libraries(netlab_refport PUBLIC netlab_process netlab_packet netlab_rng netlab_core)
 
-# Warnings and sanitizers: reference C is held to exactly what the rest of the product is held
-# to. netlab_warnings is -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror plus ASan and
-# UBSan, and all four reference files under ref/src/ compile under all of it unmodified -- which
-# was not expected and is worth knowing, because the usual assumption is that 2008 C needs the bar
-# lowered. No per-file relaxation is configured here, deliberately: the moment one is added it
-# stops being visible which reference files meet the bar and which were waved through. A file
-# that does not meet it is a decision to take then, on that file, in its own commit.
+# ---- the warning bar, and the one exception to it -----------------------------------------------
 #
-# It is not free, and the measurement says how much it costs: of the reference sources that clear
-# `gcc -fsyntax-only` against this module's headers, roughly half also clear the project's full
-# warning set. The exact figures and how they moved are in sim/tools/opnet/README.md, because they
-# move with every change to opnet.h; what belongs here is which files were taken and why.
-#
-# ip/ip_addr_v4.ex.c -- the file whose header pulls prg_ip_address.h onto 444 of the 555 sources'
-# include paths, and the natural next port -- is one of the files that does not clear the set: it
-# raises 17 -Wsign-conversion and -Wconversion errors. The control measurement that settles what
-# to do about that is new, and it is not a per-file relaxation. The reference's OWN kernel include
-# tree turns out to be readable, on the Windows VM at
-# C:\Program Files\OPNET\14.5.A\sys\include, so the same sources can now be compiled against the
-# headers they were written for. Against those, 476 of 555 compile and only 80 clear the warning
-# set -- 17 per cent, against about half of a much smaller set here -- and ip_addr_v4.ex.c raises
-# 19 diagnostics there against the 17 it raises here. The warning set is therefore not rejecting
-# this module's reconstruction; it is rejecting the reference's own signed/unsigned and double/int
-# mixing, in the reference's own macros (IP_ADDRESS_COMPONENT_GET/SET in the installation's
-# ip_addr_v4.h, and size_t from the C library). No header change can fix that. Porting the file
-# needs either the per-file relaxation this CMakeLists refuses or edits to C that ref/ marks as
-# verbatim, and that is a decision for the owner, not one to take quietly here.
-#
-# The generated .pr.c files are in the same position, measured over all 172 with
-# include/opnet_fsm.h in place: 61 preprocess, 51 of those compile, and of those 51 exactly TWO
-# clear the full warning set -- ref/src/sink.pr.c, which is here, and
-# utilities/oms/oms_resource_manager.pr.c, which is not (its only job is to spawn
-# `oms_simple_cpu`, and that model does not compile, so porting it would register a model that
-# looks like it unblocks 158 devices and does nothing).
-#
-# One of the classes that stop the other 49 cannot be reached from a macro:
-#   -Wunused-parameter   a model with no state variables has a generated _op_<model>_svar whose
-#                        body is `*var_p_ptr = OPC_NIL;`, so two of its three parameters are
-#                        named only inside FIN_MT's argument. That is a real parameter list in
-#                        generated text (ip/nhrp, ip/legacy_protocols, ip/router_security,
-#                        ip/ip_system_management).
-#
-# The second one RECORDED HERE AS UNREACHABLE IS REACHABLE, and the correction belongs next to the
-# claim it corrects. -Wunused-but-set-variable fires on `op_sv_ptr` in a function-block helper or
-# a diagnostic block that touches no state variable; FSM_ENTER covers the model's own FSM
-# procedure and nothing covers the helpers. What was tried and measured before was making opnet.h's
-# default FIN_PREAMBLE_DEC declare a dummy op_sv_ptr and FIN discard it, and that does take the
-# clean count from 2 to 0, because a .pr.c redefines FIN_PREAMBLE_DEC to EMPTY again for
-# _op_<model>_init, _alloc and _svar. That is a fact about THAT MECHANISM, not about the class. A
-# `_Pragma ("GCC diagnostic ignored ...")` pair around FIN's two preamble macros does work, on
-# GCC 15 and Clang 21 both, and the region it covers holds exactly one declaration, op_sv_ptr's.
-# Measured on this machine, 2026-12-20, by wrapping FIN and re-running the scan below:
-# it takes the count that clears the full warning set from 2 to 5, adding gna/gna_conn_cli,
-# tpal/tpal_intf_aal5_v2 and tpal/tpal_intf_ncp_v2.
-#
-# It is NOT adopted here, and the reason is not caution about the pragma. None of those three is a
-# self-contained machine: all three are reached only through infrastructure this product does not
-# yet have (the tpal service registry and the gna application framework), so adopting it would
-# raise a count without making a model runnable, and relaxing a -Wall diagnostic for the whole
-# reconstructed header is a decision worth taking against a port that it unblocks.
-#
-# The rest are the reference's own arithmetic (-Wconversion in 30 of them), which is the same
-# decision ip_addr_v4.ex.c raised above.
+# netlab_warnings is -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror plus ASan and UBSan,
+# and it applies to every file in this module, ours and the reference's alike.
 target_link_libraries(netlab_refport PUBLIC netlab_warnings)
+
+# THE EXCEPTION, and the whole of it. Three classes of diagnostic are switched off for the
+# reference's own C -- the files under ref/src/ and the ref/include/ headers they pull in -- and
+# for nothing else. The owner authorised it on 2026-12-20 after the measurement below; sim/AGENTS.md
+# section 10 carries the rule it creates.
+#
+# WHY these three and not a lower bar generally: each is a mechanical consequence of 2008 C that
+# cannot be fixed without editing code that ref/ marks as verbatim, and CONTRACT.md's one condition
+# on using the reference's source at all is that its provenance stays answerable. A category that
+# is NOT such a consequence is a category where the reference may be telling us something, so
+# -Wpedantic as a whole, -Wformat=, -Wswitch and the pointer-cast classes are deliberately NOT
+# here -- they would have taken the count to 356 and 456, and that extra 100 is refused.
+#
+# Measured on this machine, 2026-12-20, by running the bar over all 555 reference sources against
+# this module's headers (sim/tools/opnet/port_gap.py --mode warn for the first row; the same scan
+# with each flag set added for the rest). "clears" means would survive the build's flags; it still
+# says nothing about linking or behaviour.
+#
+#   full bar, as it stood                                                  130 of 555
+#   + strict-prototypes + the conversion family                            184 of 555   (+54)
+#   + the unused family as well                                            314 of 555   (+184)
+#
+set(NETLAB_REFPORT_VERBATIM_C_RELAXATION
+    # A non-prototype declaration -- `typedef void (*vproc) ();` at ref/include/oms_gw.h:47 is the
+    # one this module hits today. Clang's -Wpedantic implies -Wstrict-prototypes and GCC's does
+    # not, so without this the tree builds under GCC 15 and not under Clang 21. Compiling ref/src
+    # as C23 was measured as the alternative that costs no relaxation, and REGRESSES: C23 makes
+    # `()` mean `(void)`, which turns the reference's own forward declarations into conflicts with
+    # its own definitions and takes 421 of 555 compiling down to 414, in seven files with the
+    # identical cause (gna_http_mgr.pr.c, gna_phase_cli.pr.c, traffic_engine.pr.c,
+    # frms_fr_ipif_v3.pr.c, frms_frad_mgr_v2.pr.c, lane_auto_addr.ex.c, sip_UAS.pr.c).
+    -Wno-strict-prototypes
+    # The conversion family: the reference's own signed/unsigned and double/int mixing, inside its
+    # own macros. ip/ip_addr_v4.ex.c -- the natural next port, whose header puts prg_ip_address.h
+    # on 444 of the 555 sources' include paths -- raises exactly 17 and all 17 are these, inside
+    # IP_ADDRESS_COMPONENT_GET/SET, its own IpT_Address typedef, and size_t from strlen/memcpy.
+    # The control says the reconstruction is not the cause: against the reference's OWN kernel
+    # headers only 80 of 476 clear the same bar, and that file raises 19 there against 17 here.
+    -Wno-conversion
+    -Wno-sign-conversion
+    -Wno-float-conversion
+    -Wno-sign-compare
+    -Wno-type-limits
+    # The unused family: a macro artefact, established by #204. -Wunused-but-set-variable fires on
+    # the generated `op_sv_ptr` in a function-block helper that touches no state variable, because
+    # FSM_ENTER covers a model's own FSM procedure and nothing covers its helpers;
+    # -Wunused-parameter fires on the generated _op_<model>_svar of a model with no state
+    # variables, whose body is `*var_p_ptr = OPC_NIL;`. Neither is reachable from a header change
+    # that does not also change what FIN means.
+    -Wno-unused-but-set-variable
+    -Wno-unused-but-set-parameter
+    -Wno-unused-parameter
+    -Wno-unused-variable
+    -Wno-unused-function)
+
+# WHAT THIS DOES NOT COVER, and this is the justification rather than a caveat:
+#   * ASan and UBSan are untouched. A ported file is still exercised by a test under both, which is
+#     what catches the conversion defects that bite at runtime -- a truncating assignment, a
+#     negative index, a signed overflow. The relaxation silences the compiler, not the sanitizers.
+#   * OUR code keeps the full bar, with no exception: src/opnet_c_shim.cpp, src/prg_c_shim.cpp,
+#     src/refport_fsm.cpp, src/refport_models.cpp, include/, and tests/chain_probe_fsm.c, which is
+#     ours in the reference's generated FORM but not one line of its text.
+#   * A ref/include/ header included by one of OUR files is compiled under the full bar there,
+#     because this is a property of the reference's translation units and not of the headers.
+#   * It is not a licence to port a file that merely compiles. "Ported" still means compiled in AND
+#     exercised by a test (sim/AGENTS.md section 6).
+#
+# TO REVERT: delete the set(NETLAB_REFPORT_VERBATIM_C_RELAXATION ...) block above and the
+# set_source_files_properties call below. Nothing else depends on either.
+set_source_files_properties(
+  ref/src/oms_stat_support.ex.c
+  ref/src/oms_gw.ex.c
+  ref/src/isakmp_support.ex.c
+  ref/src/sink.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+
+# Which reference files were taken and why belongs here; the figures move with every change to
+# opnet.h and live in sim/tools/opnet/README.md.
+#
+# ip/ip_addr_v4.ex.c is now reachable and is NOT taken in this commit: the relaxation makes it
+# compile, and porting it still means a test that exercises it, which is its own change.
+#
+# utilities/oms/oms_resource_manager.pr.c clears every bar and is still refused: its only job is to
+# spawn `oms_simple_cpu`, and that model does not compile, so porting it would register a model
+# that looks like it unblocks 158 devices and does nothing.
+
 
 # tests/chain_probe_fsm.c is OURS, in the generated form, and is a TEST fixture rather than part
 # of the library: it exists because the one generated file the product ships -- sink.pr.c -- has

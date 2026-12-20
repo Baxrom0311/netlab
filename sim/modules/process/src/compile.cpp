@@ -120,7 +120,10 @@ struct Hash128 {
     std::uint64_t a = 0xcbf29ce484222325ull;
     std::uint64_t b = 0x9ae16a3b2f90404full;
     void feed(std::string_view s) {
-        for (unsigned char c : s) {
+        // Explicit cast rather than `unsigned char c : s`: string_view's value_type is char and
+        // Clang's -Wsign-conversion rejects the implicit narrowing. Same bytes, same key.
+        for (char byte : s) {
+            const std::uint64_t c = static_cast<unsigned char>(byte);
             a = (a ^ c) * kPrimeA;
             b = (b ^ c) * kPrimeB;
         }
