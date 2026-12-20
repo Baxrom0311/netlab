@@ -211,44 +211,50 @@ only because they come from the same script.
 ### What the project's warning set actually rejects (measured 2026-12-20)
 
 Of the 212 sources that clear `syntax`, 80 clear `-Wall -Wextra -Wpedantic -Wshadow -Wconversion
--Werror` as well. The 132 that do not raise **523 diagnostics in 18 categories**, and the shape of
+-Werror` as well. The 132 that do not raise **976 diagnostics in 23 categories**, and the shape of
 that distribution is what decides whether the module should relax the set per file, edit the
 reference's C, or change a header:
 
 | category | diagnostics | files |
 |---|---|---|
-| `-Wsign-conversion` | 199 | 41 |
-| `-Wconversion` | 69 | 18 |
-| `-Wformat=` | 63 | 11 |
-| `-Wfloat-conversion` | 46 | 16 |
-| `-Wpedantic` | 36 | 13 |
-| `-Wunused-but-set-variable` | 31 | 18 |
-| `-Wunused-parameter` | 27 | 14 |
-| `-Wsign-compare` | 21 | 11 |
-| eleven more | 31 | — |
+| `-Wsign-conversion` | 371 | 64 |
+| `-Wunused-but-set-variable` | 213 | 57 |
+| `-Wconversion` | 132 | 50 |
+| `-Wfloat-conversion` | 63 | 23 |
+| `-Wpedantic` | 48 | 16 |
+| `-Wunused-parameter` | 42 | 23 |
+| `-Wformat=` | 27 | 10 |
+| `-Wsign-compare` | 23 | 13 |
+| fifteen more | 57 | — |
 
-They are not concentrated in one idiom a header could fix: 33 of the files raise one category, 24
-raise two, 22 raise three or more. The commonest conversions are `int` → `size_t` (76, from the C
-library), `double` → `int` (42), `int` ↔ `Objid` (52, ours — see above) and `int` → `OpT_uInt16`
-(16, the reference's own typedef).
+They are not concentrated in one idiom a header could fix: 47 of the 132 files raise one category,
+37 two, and 48 three or more. The commonest conversions are `int` → `size_t` (208, from the C
+library), `double` → `int` (58), `int` ↔ `Objid` (84, ours — see below), `long unsigned int` → `int`
+(33) and `OpT_Pro_Id` → `int` (31).
 
-**Not one of the 523 is raised inside this module's headers.** Two of the 18 categories were ours
-and are fixed (`-Wformat=`, from `OPC_INT64_FMT`, 63 of them) or measurable (`-Wsign-conversion`
-from `Objid`, 92 of them). The rest are raised in the reference's own `.ex.c` and in the
-installation's own model headers.
+**13 of the 976 are raised inside this module's headers**, and all 13 are the same thing: `Objid`
+is `unsigned int` here and `int` in the reference, so `OPC_OBJID_INVALID`, `OPC_OBJID_NULL`,
+`OPC_INT_INVALID` and `OPC_INT_UNDEF` convert signedness at the reference's call sites. Making
+`Objid` signed removes 92 `-Wsign-conversion` diagnostics (371 → 279) and clears seven more files
+(80 → 87); its cost is in `netlab::process`, not here. One further category was ours and is now
+fixed: the 63 `-Wformat=` errors `OPC_INT64_FMT` used to cause are down to 27 (the rest are
+`OPC_PACKET_SIZE_FMT` `"%g"` against `OpT_Packet_Size`, which the reference declares `OpT_Int64`
+in `p_pk_base_type.h:32` and we declare `double` — a deviation, not a defect, but a measured one).
 
-The control settles it. Compiled against the reference's **own** kernel headers, only **80 of the
-476** sources that build there clear the same warning set — 17 per cent, against 38 per cent here —
-and they raise 5069 diagnostics with the same categories at the top. `ip/ip_addr_v4.ex.c`, the
-worked example, raises **19** there against the **17** it raises here, all of them in the
-installation's own `IP_ADDRESS_COMPONENT_GET`/`SET` macros, its own `IpT_Address` typedef, and
-`size_t` from `strlen` and `memcpy`.
+Everything else is raised in the reference's own `.ex.c`, `.pr.c` and model headers, and **the
+control says our headers are not what makes it so.** Compiled against the reference's **own** kernel
+headers, only **80 of the 476** sources that build there clear the same warning set — 17 per cent,
+against 38 per cent here — with the same categories at the top and 5069 diagnostics in total. On
+the 158 files that compile under both, ours raise 566 diagnostics and the reference's own raise
+652. `ip/ip_addr_v4.ex.c`, the worked example, raises **19** against the reference's own headers
+and **17** against ours, all of them inside the installation's own `IP_ADDRESS_COMPONENT_GET`/`SET`
+macros, its own `IpT_Address` typedef, and `size_t` from `strlen` and `memcpy`.
 
-So the warning set is not rejecting the reconstruction; it is rejecting 2008 C, and the reference's
-own headers do not rescue it. There is no third option of the "fix a header and it goes away" kind
-for a file like `ip_addr_v4.ex.c`. The choice is the per-file relaxation
+So the warning set is not rejecting the reconstruction; it is rejecting 2008 C, and the headers it
+was written against do not rescue it. For a file like `ip_addr_v4.ex.c` there is no third option of
+the "fix a header and it goes away" kind. The choice is the per-file relaxation
 `sim/modules/refport/CMakeLists.txt` refuses on purpose, or edits to C that `ref/` marks as
-verbatim — and that is a judgement for the owner, which is why neither has been taken here.
+verbatim — a judgement for the owner, which is why neither has been taken here.
 
 ### The literal-skipping scanner, and why it is not a detail
 
