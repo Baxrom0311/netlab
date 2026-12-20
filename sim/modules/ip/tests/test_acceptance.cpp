@@ -1182,3 +1182,80 @@ TEST_CASE("BGP is woken on every router, whether or not an interface names it") 
         CHECK(plain.data("H")->woken_routing_protocols.empty());
     }
 }
+
+TEST_CASE("U5 the end-to-end delay dimension is the model's declaration, and a flow past it is lost") {
+    // `ip_dispatch.pr.c` reads the ceiling from the statistic's own DECLARATION
+    // (`:11932-11933`, `op_stat_dim_size_get ("IP.End-to-end Delay (sec)", OPC_STAT_LOCAL,
+    // &ete_stat_max_dim)`), spends index 0 on the presence probe (`:11972-11977`: "if the dimension
+    // is 100, we will be able to record only 99 conversations"), and drops a conversation past the
+    // ceiling outright (`:12080`, `FOUT` before either write). Until 2026-12-20 this module carried
+    // an invented ceiling of 1024 and folded the overflow into the dimension-0 probe, so the extra
+    // flows' traffic appeared in our output and nothing in the reference's. Finding U5.
+    Topology topo;
+    NodeIpConfig r = router({iface("10.0.1.1", "255.255.255.0"), iface("10.0.2.1", "255.255.255.0"),
+                             iface("10.0.3.1", "255.255.255.0"), iface("10.0.4.1", "255.255.255.0")});
+    topo.add("R", r);
+    topo.add("B", host({iface("10.0.2.2", "255.255.255.0")}, "10.0.2.1"));
+    topo.add("A", host({iface("10.0.1.2", "255.255.255.0")}, "10.0.1.1"));
+    topo.add("C", host({iface("10.0.3.2", "255.255.255.0")}, "10.0.3.1"));
+    topo.add("D", host({iface("10.0.4.2", "255.255.255.0")}, "10.0.4.1"));
+    topo.connect("A", 0, "R", 0, SimTime::from_ms(1));
+    topo.connect("B", 0, "R", 1, SimTime::from_ms(1));
+    topo.connect("C", 0, "R", 2, SimTime::from_ms(1));
+    topo.connect("D", 0, "R", 3, SimTime::from_ms(1));
+
+    // Three conversations against a ceiling of three, which admits two: a declaration handed to the
+    // module overrides the one its process model carries, so the case does not need a hundred
+    // senders to reach the edge.
+    topo.net().module(topo.node("B").ip)->declare_statistic(netlab::process::StatDef{
+        "IP", "End-to-end Delay (sec)", netlab::process::StatScope::Local, 3, ""});
+    topo.net().module(topo.node("B").ip)->declare_statistic(netlab::process::StatDef{
+        "IP", "End-to-end Delay Variation (sec)", netlab::process::StatScope::Local, 3, ""});
+
+    for (const char* sender : {"A", "C", "D"}) {
+        SendSpec s;
+        s.at = 1.0 + 0.1 * static_cast<double>(std::string_view(sender)[0] - 'A');
+        s.dest = "10.0.2.2";
+        topo.node(sender).hooks->sends = {s};
+    }
+    REQUIRE(topo.run(sec(3)).has_value());
+
+    const ModuleData* md = topo.data("B");
+    REQUIRE(md != nullptr);
+    CHECK(md->flows.max_dim == 3);
+    // Two flows registered, the third refused -- and the refusal is not a smaller table, it is a
+    // flow with no row at all.
+    CHECK(md->flows.flows.size() == 2);
+    CHECK(topo.stat("B", stat_name::ete_delay, 1).size() == 1);
+    CHECK(topo.stat("B", stat_name::ete_delay, 2).size() == 1);
+    CHECK(topo.stat("B", stat_name::ete_delay, 3).empty());
+    CHECK(topo.stat("B", stat_name::ete_variation, 1).size() == 1);
+    CHECK(topo.stat("B", stat_name::ete_variation, 2).size() == 1);
+    // The probe keeps its single opening row and no sample: the lost flow is lost, not merged.
+    CHECK(topo.stat("B", stat_name::ete_delay, 0).empty());
+    CHECK(topo.stat("B", stat_name::ete_variation, 0).empty());
+    // All three datagrams were still DELIVERED. The reference's early return is out of the
+    // statistics function, not out of the delivery path, and getting that wrong would have made a
+    // statistic's ceiling drop traffic.
+    CHECK(topo.node("B").hooks->rx.size() == 3);
+}
+
+TEST_CASE("U5 the declared end-to-end dimension a model ships with is the reference's 101") {
+    // Measured from `ip/ip_dispatch.pr.m`'s statistic records (sim/docs/process.md section 1), and
+    // read back through the KP the reference reads it with.
+    const auto& def = IpDispatch::table();
+    REQUIRE(def.statistics.size() == 2);
+    CHECK(def.statistics[0].full_name() == stat_name::ete_delay);
+    CHECK(def.statistics[0].dimension == 101);
+    CHECK(def.statistics[1].full_name() == stat_name::ete_variation);
+    CHECK(def.statistics[1].dimension == 101);
+
+    Topology topo;
+    topo.add("A", host({iface("10.0.1.2", "255.255.255.0")}, "10.0.1.1"));
+    topo.add("B", host({iface("10.0.1.3", "255.255.255.0")}, "10.0.1.1"));
+    topo.connect("A", 0, "B", 0, SimTime::from_ms(1));
+    REQUIRE(topo.run(sec(1)).has_value());
+    const ModuleData* md = topo.data("A");
+    REQUIRE(md != nullptr);
+    CHECK(md->flows.max_dim == 101);  // so 100 conversations fit, as the reference's comment says
+}

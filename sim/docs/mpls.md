@@ -278,14 +278,20 @@ yet (see `sim/HANDOFF.md`); they are listed as open items below.
   statements on either side of the second one and left the middle out; when `ospf` arrives, this is
   one of the three places that have to be reconnected (the other two are the shortcut announcement
   itself and the FIB's LDP-bind marker of 11.7 above).
-* **CR-LDP's retry walk cannot advance through the configured routes yet.**
-  `MplsLdpMgr::start_lsp_retry` (finding M7) computes `retry_immediately` from
-  `next_attempt_rte != 0` exactly as the reference does, but nothing advances that index: the
-  advance happens at route SELECTION, in `mpls_ldp_mgr_get_valid_route`, which also skips any route
-  with a hop failing `ip_rtab_addr_exists` and is the remaining two thirds of finding M27. So the
-  index never leaves 0, `retry_immediately` is always false, and the number of attempts an LSP
-  makes is governed by `Maximum Attempts` alone rather than by the route list as well. The code
-  reads the index regardless, so closing M27 needs no change on the retry side.
+* **A configured route's hops are not checked against the network's addresses.**
+  `get_valid_route` in `node.cpp` is the reference's `rsvp_mpls_get_valid_route_for_lsp` /
+  `mpls_ldp_mgr_get_valid_route`: it walks the priority-ordered route list from this node's stored
+  index and advances that index at SELECTION, so `retry_immediately` on the CR-LDP side and
+  `RSVP_LSP_RETRY_AT_TOP_OF_ROUTE_LIST` on the RSVP side both mean what they mean in the
+  reference. What it does not do is the reference's per-hop `ip_rtab_addr_exists` test, which
+  would skip a route naming an address nothing in the network holds. That predicate is a
+  **network-wide address inventory**, not a route-table lookup (`include/ip_rte_v4.h:787` ->
+  `ip/ip_rtab_sup_v4.ex.c:127-144`, "assigned to any IP interface in the network"), and nothing in
+  this tree publishes one: `rtesupport/registry.hpp` names the attribute the reference publishes
+  it under (`reg_attr::ip_table_handle`) and no module writes it. The fix belongs to `ip`'s
+  registry publication, not here, and it also needs a decision about a scenario with no `ip`
+  module at all -- today most MPLS scenarios have none, and a strict test would then reject every
+  configured hop. Finding M27, last third.
 * **The LDP transport is streams, not TPAL.** The reference LDP children speak to the
   transport-adaptation layer, which owns the UDP (discovery) and TCP (session) connections on
   port 646. Every send here is an ordinary `op_pk_send` on the stream towards the peer's LDP
@@ -294,6 +300,17 @@ yet (see `sim/HANDOFF.md`); they are listed as open items below.
   reference's `session_ici_ptr` picks) but models no transport delay, no TCP flow control and no
   connection failure. Binding it to `sim/modules/tcp`'s `TcpApi` and the UDP equivalent is the
   next step; the session cookie's analogue is already in place.
+
+  One consequence of that substitution had to be decided rather than inherited, and it was
+  (finding M40). The reference's manager re-arms its spare passive listener on TPAL's
+  `TPALC_EV_IND_OPEN`, so it holds one at all times; this port has no such indication and
+  `cond_open_ind` was hardwired `false`, which left the re-arm unreachable and let a node accept
+  exactly one passive session for the whole run. The indication is NOT modelled -- its entire
+  information content is the protocol of the accepted session, and this port has one session
+  transport -- so the re-arm is driven from the event that is an accepted passive open here: the
+  dispatcher handing the spare listener an Initialization. The reference's UDP arm, which re-opens
+  the passive discovery session, needs no analogue, because hellos arrive on the stream with no
+  listener object to consume.
 * **The TE bandwidth counter lives here, not in `ip`.** Spec 24.2 item 4 says it belongs in the
   ip module because `ip_dispatch` also reads the available bandwidth. `TeResources` in
   `node.hpp` is the whole of it — a scalar per interface with the two configured limits — and

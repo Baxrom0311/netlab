@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 22
+    open findings: 19
 
 ## Settled by a reading, and NOT a finding
 
@@ -1980,14 +1980,56 @@ should not spend it again.
 ### W9 — the duplicate test ignores the Retry bit and compares the whole sequence-control field
 
 - **Module:** wireless
-- **Status:** open, unverified
-- **Reference:** `wlan_mac.pr.m` extracted x5069-5070, x4319
-- **Ours:** `sim/modules/wireless/src/mac.cpp:603-610`
+- **Status:** open, VERIFIED 2026-12-20 (reference side read for the first time); judged NOT
+  DEMONSTRABLE against this module's own transmitter and nothing shipped.
+- **Reference:** `wlan_mac.pr.m` `wlan_tuple_find`, lines 5466-5546 of `strings -n 1`, read
+  2026-12-20. The entry's citations `x5069-5070, x4319` do not land on it and are replaced by
+  these, which were read character by character.
+  - The test itself, twice -- lines 5485-5486 for a peer out of `peer_info_hash_tbl` and
+  5507-5508 for the AP record a non-AP station in an infrastructure BSS keeps instead:
+  `if (retry == OPC_TRUE && src_sta_info_ptr->seq_cntl >> WLANC_FRAG_NUM_SIZE == seq_cntl >>
+  WLANC_FRAG_NUM_SIZE && src_sta_info_ptr->seq_cntl >= seq_cntl) duplicate_entry = OPC_TRUE;`
+  `WLANC_FRAG_NUM_SIZE` is 4 (`include/wlan_support.h:65`), so the shift compares the 12-bit
+  sequence number. The stored value is rewritten ONLY in the else branch, i.e. never on a
+  duplicate (lines 5494, 5516), and starts at `0xFFFF` (lines 4210, 6506, 7712, 7751;
+  `WLANC_SEQ_CNTL_INIT_VALUE`, `wlan_support.h:67`).
+  - The key is `address2`, the same as ours (`remote_sta_addr = pk_dhstruct.address2`, line 4566),
+  and the call site is line 4673, which destroys the MSDU when the answer is true (line 4695).
+  - `duplicate_entry` is also what the ACK's own Retry bit carries (line 3182,
+  `pk_chstruct_ptr->retry = duplicate_entry;`). Ours never sets `cfd::kRetry` on an ACK; nothing
+  reads it on either side, so there is no observable in that.
+- **Ours:** `sim/modules/wireless/src/mac.cpp:729-736` (the entry said `:603-610`, which is inside
+  `process_control_frame`)
 - **What differs:** The reference declares a duplicate only when the Retry bit is SET, the 12-bit
-  sequence number matches, and the stored sequence-control is `>=` the new one. Ours tests the
-  whole 16-bit field for equality with no Retry-bit test.
-- **Observable:** A re-received earlier fragment of the same MSDU is a duplicate there and not
-  here; a frame with the Retry bit clear is never a duplicate there and can be one here.
+  sequence number matches, and the stored sequence-control is `>=` the new one, and it does not
+  update the stored value when it declares one. Ours tests the whole 16-bit field for equality
+  with no Retry-bit test and updates unconditionally.
+- **Observable:** Two cases, both correct statements about the reference and **neither producible
+  by this module's transmitter**, which is why nothing was shipped. (1) "A re-received earlier
+  fragment of the same MSDU is a duplicate there and not here" needs a fragment to be sent again
+  after a higher-numbered fragment of the same MSDU was received; `on_success` advances
+  `frag_index_` only on an ACK and `drop_current` abandons the MSDU, so no fragment is ever
+  re-sent after its successor. (2) "A frame with the Retry bit clear is never a duplicate there
+  and can be one here" needs two frames with the same 16-bit sequence-control and the bit clear;
+  `mac.cpp:1143` sets the bit from `short_retry_count_ + long_retry_count_ > 0` and `on_timeout`
+  increments one of those BEFORE every retransmission, so every repeat of a sequence-control
+  value carries the bit, and `prepare_next_frame` advances `seq_counter_` once per MSDU taken
+  into service so two distinct MSDUs cannot share a value short of the 4096 wrap. With equality as
+  the test, the unconditional store writes back the value it just matched, so that third
+  difference has no observable either. Inside the overlap both models agree frame for frame.
+- **Found while reading it, not filed as W9 and not fixed.** `wlan_tuple_find`'s fall-through
+  (lines 5528-5543) returns OPC_TRUE -- "like we received a duplicate message, so that the caller
+  function destroys the packet" -- for any frame whose transmitter is not in the peer table, and
+  calls `wlan_error_print` instead if it was addressed to us. A non-AP station in an
+  infrastructure BSS keeps a record for its AP alone, so the reference drops a broadcast that
+  came from anywhere but its own AP. Ours has no peer table and delivers it. The case is narrower
+  than it looks, because the reference's own addressing keeps it from arising inside one BSS: a
+  non-AP station puts `address1 = ap_mac_address` on EVERY frame including a broadcast (line
+  2861) and the AP relays the broadcast within the BSS (lines 5701-5715), where ours sends a
+  broadcast straight out with `address1` broadcast (`mac.cpp:1137`) and relays none
+  (`a3 != kBroadcastAddr`). So what is left for the peer-table test to catch is a broadcast from
+  ANOTHER BSS on the same channel. Settling it means settling the broadcast path first; neither
+  is W9 and neither was touched.
 
 ### W10 — reassembly: the lifetime runs from the wrong fragment, and a mid-burst fragment starts a new MSDU
 
@@ -2128,27 +2170,46 @@ should not spend it again.
 ### W15 — the backoff freeze omits the precision-recovery epsilon
 
 - **Module:** wireless
-- **Status:** open, reference side VERIFIED 2026-12-20; judged NOT DEMONSTRABLE and nothing
-  shipped.
-- **Reference:** `wlan_mac.pr.m` extracted x535 ~ `strings -n 1` line 540,
-  `#define PRECISION_RECOVERY 0.000000000001`, and x6832 ~ line 7357,
+- **Status:** open, VERIFIED 2026-12-20; judged NOT DEMONSTRABLE and nothing shipped. Re-examined
+  2026-12-20 for a seam, none found that a scenario reaches; verdict unchanged and the reasoning
+  below replaces the earlier two sentences.
+- **Reference:** `wlan_mac.pr.m`, `strings -n 1` line 540,
+  `#define PRECISION_RECOVERY 0.000000000001`, and line 7357,
   `backoff_slots = ceil ((intrpt_time - current_time - PRECISION_RECOVERY) / slot_time);`. Both
-  read and confirmed. The same epsilon also appears in the deference macros at lines 691-695,
-  where this module already carries it (`kPrecisionRecovery`).
-- **Why nothing was shipped (2026-12-20).** 1e-12 s is exactly 1 ps and our SimTime is integer
-  picoseconds, so the two formulas differ on exactly one input: a remainder of exactly 1 ps, for
-  which the reference computes 0 slots and we compute 1. Producing that input needs a reception
-  to begin exactly 1 ps before a backoff target, and the target is `arm_time + k * 20 us` where
-  `arm_time` is itself the product of the whole run -- there is no test seam that sets it. A
-  change whose revert breaks nothing is not shippable, so the one-line change was written,
-  found to be unfalsifiable, and discarded.
-- **Ours:** `sim/modules/wireless/src/mac.cpp:881-888`
+  re-read on 2026-12-20 and confirmed character for character. The same epsilon has eight other
+  uses, all of them absorbing float error at a boundary that should be met exactly: the
+  `MEDIUM_IS_IDLE` deference macro (lines 691-695, where this module already carries it as
+  `kPrecisionRecovery`), the beacon-period divisions (3541, 3948, 4115) and the reception-end
+  comparisons (4056, 6280).
+- **Ours:** `sim/modules/wireless/src/mac.cpp:1038-1053` `freeze_backoff` (the entry said
+  `:881-888`); the epsilon itself is `sim/modules/wireless/src/mac.cpp:21`, declared as
+  `SimTime::from_ps(0)`.
 - **What differs:** `ceil((intrpt_time - now - PRECISION_RECOVERY)/slot_time)` against our
   `ceil((target - now)/slot_time)`. `wireless.md` fact 14 states the reference's formula WITH the
   epsilon; our code and section 4.2 omit it.
-- **Observable:** Our SimTime is integer picoseconds, so it matters only when the remainder is
-  exactly 1 ps: 0 slots there, 1 here, one extra 20 us slot. Effectively unreachable; recorded for
-  completeness.
+- **Observable:** None that this module can produce, and the earlier wording of why was loose.
+  1e-12 s is exactly 1 ps and SimTime is integer picoseconds, so with integer `rem` and `slot`,
+  `ceil(rem/slot)` and `ceil((rem-1)/slot)` disagree exactly on the residue class
+  `rem == 1 (mod slot)` -- a class, not "exactly one input" as this entry used to say, though at a
+  20 us slot it is one picosecond value in 20 000 000. Three measured reasons it stays out of
+  reach. (1) `backoff_target_ = arm_time + slots * slot_time` (`mac.cpp:1040`), so
+  `rem mod slot == (arm_time - now) mod slot`: the drawn slot count cannot affect it, only the
+  offset between the arming and the freeze. (2) In the ordinary two-station case the arming and
+  the freeze are both triggered by the same remote transmitter -- the arming one DIFS after its
+  frame's last bit arrived, the freeze when its next frame's first bit arrives -- so the same
+  propagation delay appears in both and cancels, leaving a difference built only from interframe
+  spaces and air times, all whole picoseconds with no 1 ps term in them. (3) Making the residue
+  land on 1 therefore needs the arming and the freeze to come from DIFFERENT stations at
+  different distances, and even then `prop_delay = round(d/c)` contributes at most 334 ps per
+  100 m of separation against a 20 000 000 ps modulus, so geometry can tune the residue only
+  inside a window a part in 60 000 of a slot wide; the rest of the timeline moves in steps of
+  about 727 273 ps (one octet of MSDU at 11 Mbit/s) and would have to have landed inside that
+  window first. Reaching the class is a search over geometry and packet size, not a seam, and a
+  test built on one would keep passing vacuously the moment any air-time arithmetic moved.
+  Against that, the change buys one picosecond of slot accounting in that class, and it would
+  make this the only place where an epsilon the reference uses to absorb float error is given a
+  non-zero value in arithmetic that has none. The one-line change was written, found
+  unfalsifiable, and discarded.
 
 ### W16 — the WLAN MAC prunes its own receiver group by frequency overlap
 
@@ -2185,29 +2246,105 @@ should not spend it again.
 ### W17 — 802.11g never raises its slot time or CWmin for non-ERP peers
 
 - **Module:** wireless
-- **Status:** open, reference side VERIFIED 2026-12-20; CONFIRMED unreachable in this module,
-  nothing shipped.
-- **Reference:** read with `strings -n 1 wlan_mac.pr.m` on 2026-12-20. x1082-1096 ~ lines
-  1105-1125: the 11g branch sets `slot_time = 9E-06` and `cw_min = 15` with the comments "We will
-  increase it to 20 usec (long) if we detect that we operate in an IBSS or in a BSS that also has
-  non-ERP STAs associated" and "Initially we pick the lower CWmin and increase it to 31".
-  `wlan_slot_time_set` (lines 3995-4007) is the recompute: `slot_time = new_slot_time;` then
-  DIFS, PIFS and EIFS derived again. x6034-6066 ~ lines 6518-6540: on joining a BSS, `cw_min` is
-  15 or 31 by the AP's `is_erp`, and for a non-ERP AP `operational_speed` is lowered to 11 Mbit/s
-  or 5.5 Mbit/s. The `non_erp_present` flag is maintained from the AP's own station count
-  (lines 3575-3591, 6543-6560) and carried in the beacon (line 3612).
-- **CONFIRMED unreachable here (2026-12-20).** The builder can put an 11b and an 11g station in
-  one BSS, but nothing would drive the change: this MAC has no `non_erp_present` state, its
-  beacon format carries no non-ERP bit (only timestamp, interval, DS parameter set and supported
-  rates), and an access point does not count non-ERP associates. W17 is a feature gap, not a
-  defect a test in this module could falsify, and nothing was shipped for it.
-- **Ours:** `sim/modules/wireless/src/constants.cpp:72-82`
-- **What differs:** The reference treats 11g slot time and CWmin as mutable state driven by the
-  presence of non-ERP stations -- 9 us / 15 initially, raised to 20 us / 31 with a DIFS and PIFS
-  recompute -- and also lowers `operational_speed` to an 11b rate for a non-ERP destination. Ours
-  fixes them at construction.
-- **Observable:** Only in a mixed 11b/11g BSS, which this module cannot build. Recorded so an 11g
-  interop wave does not assume the constants are static.
+- **Status:** open, VERIFIED 2026-12-20. The IBSS half is fixed and falsified; the
+  `non_erp_present` half stays open with its scope written out below.
+- **Reference:** `wlan_mac.pr.m`, read with `strings -n 1` on 2026-12-20. Lines 1105-1125: the
+  11g branch sets `slot_time = 9E-06` (line 1109) and `cw_min = 15` (line 1123) with the comments
+  "We will increase it to 20 usec (long) if we detect that we operate in an IBSS or in a BSS that
+  also has non-ERP STAs associated" and "Initially we pick the lower CWmin and increase it to 31".
+  `wlan_slot_time_set` (lines 3994-4009) is the recompute: `slot_time = new_slot_time;` then
+  DIFS, PIFS and EIFS derived again. Lines 6518-6540: on joining a BSS, `cw_min` is 15 or 31 by
+  the AP's `is_erp`, and for a non-ERP AP `operational_speed` is lowered to 11 Mbit/s or
+  5.5 Mbit/s. The `non_erp_present` flag is maintained from the AP's own station count (lines
+  3575-3595, 6543-6564) and carried in the beacon (line 3612).
+  - **The entry's "CONFIRMED unreachable" was WRONG, and this is the correction (2026-12-20).**
+  The decisive block was never read: lines 7809-7845, at the end of the same init, after the
+  network has been walked. `if (phy_type == WlanC_11g_PHY) { if (bss_flag == OPC_FALSE ||
+  wlan_flags->non_erp_present == OPC_TRUE) wlan_slot_time_set (20E-06); ... }`. The two disjuncts
+  are INDEPENDENT. `bss_flag` is false exactly when no BSS identifier was assigned, so an
+  **all-ERP ad-hoc 11g network uses the 20 us slot with no non-ERP station anywhere in it** --
+  an IBSS has no access point to advertise ERP protection -- and the comment at line 1106 names
+  that case first. Nothing about it needs a non-ERP input, so the half the old status called
+  undrivable was drivable all along. Lines 7691-7695 also settle where `non_erp_present` first
+  comes from: the init's own walk over the BSS members sets it when an 11g MAC shares a BSS with a
+  `WlanC_Direct_Sequence` one, before any beacon exists.
+- **Ours:** `sim/modules/wireless/src/mac.cpp` `read_attributes`;
+  `sim/modules/wireless/src/constants.cpp` `phy_params`
+- **What differs:** The reference treats 11g slot time and CWmin as mutable state -- 9 us / 15
+  initially, raised to 20 us / 31 with a DIFS, PIFS and EIFS recompute -- driven by the IBSS test
+  and by the presence of non-ERP stations, and also drops the control rate to 1 Mbit/s and caps
+  `operational_speed` at an 11b rate when a non-ERP peer is present. Ours fixed both at
+  construction. `wireless.md` fact 5 called 9 us and CWmin 15 the 11g constants; it now says they
+  are the initial values and points at new fact 35.
+- **Observable:** An ad-hoc 11g station's first frame waits one DIFS, and the DIFS is
+  SIFS + 2 slots. MEASURED at e29bc9cd + this change, one 11g station offered an MSDU at t = 0:
+  the first bit is at **50 000 000 ps** with the raise and **28 000 000 ps** without it, i.e.
+  10 + 2 * 20 us against 10 + 2 * 9 us. An 11g station with a BSS identifier stays at
+  28 000 000 ps either way, so an all-ERP infrastructure BSS does not move. Pinned by
+  `W17: an 802.11g MAC outside an infrastructure BSS uses the 20 us slot`.
+- **Still open, and what it would take.** The `non_erp_present` half is not shipped: the same
+  raise *inside* a BSS, CWmin 31, `control_data_rate` at the 11b minimum mandatory rate, and
+  `operational_speed` capped at 11 or 5.5 Mbit/s against a non-ERP AP. Driving it needs three
+  things this module does not have, in this order: (1) the PHY type and BSS identifier of each
+  radio in `RadioRegistration`, so a MAC can discover a `Direct Sequence` peer in its own BSS the
+  way the reference's init walk does at lines 7691-7695 -- the MAC has no access to
+  `WirelessShared` at all today; (2) a non-ERP bit in the beacon body, which currently carries
+  only timestamp, interval, DS parameter set and supported rates, and the station-side response
+  at lines 4946-4975; (3) a non-ERP associate count at the access point (lines 3575-3595), which
+  is what makes the bit change during a run. Only (1) is needed for a static mixed BSS.
+
+### W18 — a reception that overlaps our own transmission is spoiled at the MAC there, at the PHY here
+
+- **Module:** wireless
+- **Status:** open, PLAUSIBLE. The reference side is read in full and quoted below; what our
+  medium already reproduces of it is settled, what it does not is named, and the part that cannot
+  be settled from this extraction is said so rather than guessed.
+- **Reference:** `wlan_mac.pr.m`, read with `strings -n 1` on 2026-12-20. `rcvd_bad_packet`
+  (declared line 571, "Flag to indicate that the received packet is bad") is set at three sites,
+  two of which -- 7247 and 7291 -- were noted in an earlier wave and never investigated.
+  - **7247**, the TRANSMIT state's exit executive, on a statistic interrupt: a receiver channel's
+  power rose above `rx_power_threshold` while this station was transmitting, it is not a jammer,
+  and `bad_packet_dropped == OPC_FALSE || receiver_busy == OPC_FALSE` -- so at most one reception
+  is marked per transmission, the guard being armed in `wlan_frame_transmit` at lines 1902-1906.
+  - **7291**, the same exit executive, on a stream interrupt that is not from the MAC interface:
+  a frame arrived from the PHY while this station was transmitting.
+  - **7215**, the TRANSMIT state's enter executive, under `forced_bk_end`: the backoff elapsed at
+  the exact instant a reception began, so the station transmits and marks that reception bad.
+  Each of the three also sets `rcvd_bad_cts` when the frame in the air is this station's own
+  CTS-to-self.
+  - The consumption is line 4360, `if ((wlan_flags->rcvd_bad_packet == OPC_TRUE) || (accept ==
+  OPC_FALSE))`: destroy the frame unprocessed, and within it (a) arm the EIFS and push the NAV to
+  `rcv_idle_time + eifs_time - difs_time` when `accept == OPC_FALSE` OR the flag is set AND
+  `expected_frame_type == WlanC_None` AND the transmitter is no longer busy -- so a station
+  awaiting an ACK or a CTS does NOT arm the EIFS for a reception its own transmission spoiled;
+  (b) count a retry and discard if the response timeout has already fired; (c) set
+  `bad_packet_dropped` when the transmitter is still busy (line 4454); (d) reset the flag. And at
+  lines 4285-4313 an ERP-OFDM reception marked bad sets `disable_signal_extension`, so
+  `rcv_idle_time` is rolled back to `current_time - WLANC_11g_SIGNAL_EXTENSION` instead of being
+  set to `current_time`: a frame that could not be decoded cannot have carried the 6 us extension.
+- **Ours:** `sim/modules/wireless/src/pipeline.cpp` `stages::chanmatch`;
+  `sim/modules/wireless/src/medium.cpp` `RadioReceiver::refresh_noise`;
+  `sim/modules/wireless/src/mac.cpp` `note_bad_frame`
+- **What differs:** This module has no such flag. Our medium folds the node's own transmitter into
+  the interference of a concurrent reception instead -- `chanmatch` demotes a same-node
+  transmission to `MatchStatus::Noise` so its power still reaches the noise accumulator -- and the
+  reception is therefore rejected by the ecc stage, handed up with `Accept` 0, and turned into
+  `note_bad_frame()`. The outcome "the frame is discarded" is reproduced, by a different
+  mechanism. Three parts of the reference's handling are not: the EIFS is armed here whatever
+  `expected_` holds, where the reference suppresses it while a response is awaited; at most one
+  reception per transmission is marked there and every overlapping one is spoiled here; and the
+  11g signal-extension rollback at line 4308 has no counterpart at all, so our `rcv_idle_time`
+  after an undecodable ERP-OFDM frame is 6 us later than the reference's.
+- **Observable:** Derived, not yet measured. The EIFS gating is worth `eifs - difs` of NAV, which
+  at 802.11b is `(50 + 10 + 192 + 112/1e6 s) - 50 = 314 us` -- a station whose DATA frame collided
+  with a reception while it waited for the ACK retransmits 314 us later here than there. The
+  signal-extension rollback is worth 6 us of deference on 11g. Measuring either needs the
+  reference's own radio pipeline stages, and **they are not in this extraction**: there is no
+  `.ps.c` anywhere under `/home/user/opnet_std/std/` and `wireless/` holds only mobility, HARQ and
+  the receiver-group configuration model. Until they are found it is not decidable whether the
+  reference's ecc stage ALSO sets `accept` false for a self-overlapped reception, which is exactly
+  what would make its first disjunct true and collapse the EIFS difference to nothing. That is why
+  this is PLAUSIBLE and not VERIFIED.
 
 ### T1 — an ECN-marked SYN-ACK makes the reference halve cwnd and drop ssthresh to two MSS at setup
 
@@ -2367,14 +2504,20 @@ should not spend it again.
 ### T7 — the CWND and RCV-WND send-delay stopwatches are armed on events where nothing was sent
 
 - **Module:** tcp
-- **Status:** open, VERIFIED -- **narrowed 2026-12-20 to its Nagle half; the window half closed**
+- **Status:** closed 2026-12-20, VERIFIED -- both halves fixed and falsified
 - **Reference:** `tcp_conn_v3.pr.c:4426-4482` (the window half: the whole arming block is inside
   `if (new_buffer_size < old_snd_buf_size)`, and the `new_buffer_size > 0.0` test at `:4457` is
   the "data still left" condition), `:5290-5316` (the Nagle half: armed at `:5299-5300` when a
-  sub-MSS segment is blocked and written at `:5310-5313` when one is released, both inside the
-  segment-size decision, not in the delay-stats block)
-- **Ours:** `sim/modules/tcp/src/conn.cpp:1649-1693`, `:1301-1333` (`next_seg_size`, where the
-  Nagle half belongs and is not)
+  sub-MSS segment is blocked and written at `:5314-5315` when one is released, both inside the
+  segment-size decision, not in the delay-stats block). **The entry's `:5310-5313` for the write
+  is the guard, not the write** -- `:5310-5312` is the three-term `if` and `:5313` its brace; the
+  `op_stat_write` and the reset are at `:5314-5315` -- and is corrected here. Every other line on
+  this entry was re-read and is exact. Two sites this entry never named: `tcp_snd_total_data_size`
+  (`:5081-5108`) arms and writes the same clock, on the same two branches but with no sub-MSS
+  test at all, and `tcp_seg_send_delay_stat_record` (`:7775-7809`) writes all three delays
+  unconditionally -- see the note below.
+- **Ours:** `sim/modules/tcp/src/conn.cpp:1752-1783` (`send_delay_stats`), `:1358-1392`
+  (`next_seg_size`, where the Nagle half now is)
 - **What differs:** The reference arms them only when the send buffer shrank during the event and
   data is still left. Ours arms on any event that ends with data left, including one in which
   nothing was sent. **That half is fixed.** Our Nagle stopwatch also uses a different condition
@@ -2392,12 +2535,52 @@ should not spend it again.
   against **19** samples summing to **0.4 s** with a first sample of **0.1 s** before it -- the
   extra 100 ms being the round trip the clock was started early by.
 
+  **Nagle half closed 2026-12-20.** `next_seg_size` is no longer `const` and owns both ends, as
+  the entry said it would have to. It arms the clock on the branch that blocks a sub-MSS segment
+  and writes on the branch that releases one, and both sit under the sub-MSS case for the same
+  reason they do in the reference: the full-segment case was settled above (`:5271-5274`, our
+  `avail >= snd_mss_ && buf >= snd_mss_`) and silly-window avoidance already returned zero
+  (`:5249-5256`, our `avail < snd_mss_ && buf > avail`), so neither consults Nagle and neither
+  touches the clock. Two consequences our version did not have: an MSS-sized segment leaving in
+  the middle of a Nagle wait is not a Nagle release and does not stop the clock, and the
+  `Per-Send` mode now uses its own snapshot (`unacked_before_send_`) rather than the `Enabled_RFC`
+  test. The early return that used to stop the WINDOW stopwatches from arming while Nagle was the
+  reason is gone too: `:4426-4482` contains no Nagle test of any kind. The `op_stat_valid` at
+  `:5312` is not evidence of a validity check -- `nagle_delay_stathandle` is registered inside
+  `if (conn_id < nagle_delay_stat_dim_size)` at `:7746-7749`, like every other handle in
+  `tcp_connection_statistics_register`.
+  Measured, MSS 1460, Nagle Enabled, a 100-byte send at 0.300, a second blocked at 0.310 and 1900
+  more queued at 0.320: segments of **100 at 0.300, 1460 at 0.320 and 540 at 0.420**, and
+  **one** `Send Delay (Nagle's)` sample of **0.110 s at 0.420** -- the clock running from the send
+  Nagle blocked straight through the full-MSS send. With the change reverted, **two** samples, the
+  extra one written by that full-MSS send because any shrink used to stop the clock. Test
+  `T7: a full segment leaving mid-wait does not stop the Nagle stopwatch` (`test_segments.cpp`).
+  `T-05`'s two `stat_count` assertions hold either way and were left alone.
+
+  **Found while fixing this and NOT fixed -- filed as T18.** `tcp_seg_send_delay_stat_record`
+  (`:7775-7809`) writes the Nagle, send-window and congestion-window delays, and the flight size,
+  with no shrink test at all, and it is called from four retransmission paths: the timeout
+  retransmit (`:2708`), the fast retransmit (`:2978`), the SYN-ACK resend (`:6147`) and the New
+  Reno retransmit (`:7974`). Ours calls `send_delay_stats` at the matching sites but everything in
+  it is behind `unsent_shrank_`, which is false on a retransmission, so those four writes do not
+  happen here. The window half's measured figures above are unaffected (that operating point has
+  no loss).
+
 ### T8 — the delayed-ACK segment counter is reset by every ACK-bearing segment here
 
 - **Module:** tcp
-- **Status:** open, reference side VERIFIED 2026-12-20 -- not fixed
-- **Reference:** `tcp_conn_v3.pr.c:3384-3386`, `:3325`, `:3007`, `:5659`
-- **Ours:** `sim/modules/tcp/src/conn.cpp:1435-1438`
+- **Status:** closed 2026-12-20, VERIFIED -- fixed, falsified, and one citation corrected
+- **Reference:** `tcp_conn_v3.pr.c:3384-3386` (the reset, in the data branch opened at `:3378` by
+  the `else` of `if (data_pk_ptr == OPC_NIL)` at `:3369`), `:3327` and `:3336-3339` (the ACK
+  branch, which cancels the timer for any ACK-bearing segment and touches no counter), `:3007`,
+  `:5659`. **The entry's `:3325` is a comment line** ("If we haven't established the connection
+  yet, then shouldn't we") two lines above the ACK branch it was meant to name, and is replaced
+  by `:3327`; `:3384-3386`, `:3007` and `:5659` were re-read and are exact. Also settled here,
+  which is what the entry was waiting on: `:4242` (the immediate dataless ACK for an out-of-order
+  segment), `:3935` (the one for completely overlapping data), `:3927`, `:3950`, `:4091`, `:4304`
+  (every site that raises `ack_needed`, all of them conditional on RCV.NXT having advanced) and
+  `:5583` (`tcp_ack_schedule` returns at once when it has not).
+- **Ours:** `sim/modules/tcp/src/conn.cpp:1493-1510` (`send_segment`)
 - **What differs:** The reference resets the counter only inside the data-bearing branch; a pure
   ACK cancels the delayed-ACK TIMER but leaves the counter. Ours resets it for any segment
   carrying the ACK flag.
@@ -2418,6 +2601,28 @@ should not spend it again.
   depends on how the reference acknowledges out-of-order data, which was not traced through
   `tcp_seg_receive`, and shipping the one-line change without that would be asserting the
   observable rather than measuring it.
+
+  **Closed 2026-12-20, and the entry's own observable was wrong.** The missing piece -- how the
+  reference acknowledges out-of-order data -- is `tcp_seg_receive`'s out-of-order branch, which
+  sends an immediate dataless ACK with `tcp_seg_send (TCPC_DATA_NONE, snd_nxt, TCPC_FLAG_NONE)`
+  at `:4242`, "Generate an immediate acknowledgment to indicate receipt of this out-of-order
+  segment (RFC-2001)". That ACK does **not** go through `tcp_ack_schedule`, so it does not
+  increment the counter either: `ack_needed` is raised only where RCV.NXT advanced (`:3927`,
+  `:3950`, `:4091`, `:4304`) and `tcp_ack_schedule` returns immediately when it is false
+  (`:5583`), while `tcp_seg_and_timer_based_ack_schedule` -- the only place the counter is
+  incremented (`:5641`) -- is reached only from there. So the entry's "after one out-of-order
+  arrival the reference's counter is 1" is right by accident and for the wrong reason: the
+  counter is 1 because the in-order segment before it put it there, not because the out-of-order
+  arrival added to it. What the out-of-order arrival does is emit a pure ACK that, in the
+  reference, leaves the counter alone and, here, reset it.
+  Measured, `Segment/Clock Based` with `Maximum ACK Segments` 2 and a 0.2 s maximum ACK delay,
+  four 1000-byte segments sent together with segment 2 held 30 ms and segment 3 a full second, so
+  the receiver sees segment 1 in order, segment 4 out of order and then segment 2 with the hole
+  at 3 still open: the acknowledgement of segment 2 goes out at **0.380**, the instant it arrives,
+  because the count reaches 2. With the change reverted the duplicate ACK for segment 4 had reset
+  the count, so that acknowledgement waited for the tick at **0.400**. Test `T8: an out-of-order
+  arrival does not restart the delayed-ACK segment count` (`test_segments.cpp`). A dataless SYN or
+  FIN now leaves the counter standing too, which is the same branch.
 
 ### T9 — a passive side offers options the client's SYN never carried
 
@@ -2528,9 +2733,22 @@ should not spend it again.
 ### T13 — the urgent pointer carries an absolute sequence number there and an offset here
 
 - **Module:** tcp
-- **Status:** open, reference side VERIFIED 2026-12-20 -- not fixed
-- **Reference:** `tcp_conn_v3.pr.c:3407-3410`, `:3251`, `:4717`
-- **Ours:** `sim/modules/tcp/src/conn.cpp:1456`, `:1861`
+- **Status:** closed 2026-12-20, VERIFIED -- fixed, falsified, and two of the entry's three
+  reference citations corrected
+- **Reference:** `tcp_conn_v3.pr.c:3407-3410` (the write), `:3176-3179` (the assignment),
+  `:4721` (the URG flag test). **The citations `:3251` and `:4717` that stood on this line were
+  wrong and are replaced here:** `:3251` is a comment inside the ECN block of the SYN-ACK branch
+  (`:3245-3255`) and has nothing to do with urgent data -- the assignment it was meant to name is
+  `snd_up = snd_nxt + (OpT_Sar_Size) (op_sar_buf_size (snd_buf) / 8) - 1` at `:3179`, inside
+  `if (flags & TCPC_FLAG_URG)` at `:3176`; and `:4717` is the PUSH test
+  `if (segment_size < snd_mss)`, four lines above the URG test at `:4721`. `grep -n snd_up`
+  gives 483, 489, 682, 688, 1663, 1665, 1666, 2653, 3066, 3178, 3179, 3409, 4721, 4859, 6112 and
+  nothing between 3245 and 3255 or at 4717. The five citations added in last wave's note
+  (`:483`, `:3179`, `:3409`, `:3827-3831`, and the flag sites `:3066`, `:2653`, `:6112`, `:4721`,
+  `:4859`) were each re-read line by line and are all exact.
+- **Ours:** `sim/modules/tcp/src/conn.cpp:1489-1501` (`send_data`, new data), `:1966-1969`
+  (the timeout resend), `:1175-1183` (`segment_receive`), `sim/modules/tcp/src/formats.cpp:46-56`
+  (the field width), `:150-155` and `:168` (the RFC-header conversion)
 - **What differs:** The reference writes the raw `snd_up` state variable; ours writes the distance
   from the segment's own sequence number, clipped to the segment. The URG FLAG test also differs
   -- `snd_up_valid && seq_ge(snd_up, snd_nxt)` against our `seq_gt(snd_up_, start)` -- equivalent
@@ -2553,6 +2771,30 @@ should not spend it again.
   absolute value is never truncated to 16 bits on its wire. Ours masks the field to 16 bits
   (`formats.cpp:140`, `:193`), so the fix needs a packet-format width change, which is why it was
   not taken on under this batch.
+
+  **Closed 2026-12-20.** The width change landed on its own commit first: the reference's
+  `tcp_seg_v2.pk.m` declares one field, `fields`, of type `structure` and 160 bits, holding the
+  whole `TcpT_Seg_Fields` C struct, in which `urgent_pointer` is a plain `int` -- so sixteen bits
+  is the packet format's *documentation*, not its wire. Our format splits that structure into one
+  field per member, so the member is now declared 32 bits and `create_segment` no longer masks it.
+  No packet size moved: `create_segment` ends with a structural
+  `set_abstract_size ((segment_header_bytes (f) + f.data_bytes ()) * 8)` (finding K4), so the
+  declaration does not feed the segment's size. With only the widening, `netlab_tcp_tests` 1126
+  assertions in 88 cases, `netlab_ip_tests` 16915 in 136 and `netlab_apps_tests` 2408 in 103 --
+  every count identical to e29bc9cd, so nothing was asserting the old width.
+  Then the value: the sender writes `snd_up_ - 1`, which is the reference's `snd_up` exactly
+  (ours is "last urgent byte + 1", the reference's is "last urgent byte"), with no clipping to the
+  segment; the receiver reads the field back as a sequence number instead of adding SEG.SEQ to it.
+  `rfc_header`/`seg_from_rfc` now convert to and from RFC 793's 16-bit offset at that boundary,
+  which is where a real wire header is actually produced. Measured, ISS 0x20000000, MSS 1000, a
+  1000-byte send followed by a 200-byte urgent send: the urgent segment's SEG.SEQ is 0x20000001 +
+  1000 and its urgent pointer is **0x200004b0** (= 0x20000000 + 1200, its last urgent byte);
+  with the `conn.cpp` half reverted, **200** -- the two assertions on the absolute value are the
+  only ones that fail, and the nine others, including the URG flag placement and the receiver
+  still delivering both packets, pass either way, which is the entry's own "both models are
+  internally consistent". Test `T13: the urgent pointer carries an absolute sequence number`
+  (`test_segments.cpp`). No existing test asserted the offset; `SegRecord` did not carry the
+  field at all and now does.
 
 ### T14 — the persist timer is not restarted by a window update that leaves the window at zero
 
@@ -2579,13 +2821,20 @@ should not spend it again.
 ### T15 — New Reno's partial-window deflation is guarded against unsigned underflow here and not there
 
 - **Module:** tcp
-- **Status:** open, PLAUSIBLE -- reference side VERIFIED 2026-12-20, reachability still not
-  demonstrated and nothing shipped
-- **Reference:** `tcp_conn_v3.pr.c:1709` (the subtraction, inside the
-  `tcp_seq_lt (snd_una, snd_recover)` branch of `tcp_cwnd_update`), `:500` (`cwnd` is declared
-  `TcpT_Size`), `:1692` (`acked_bytes` likewise), `:2103` (the trace prints it with `%u`);
-  `include/tcp_v3.h:174` (`TcpT_Size` is `unsigned int`)
-- **Ours:** `sim/modules/tcp/src/conn.cpp:1943-1944`
+- **Status:** closed 2026-12-20, VERIFIED -- the reachability argument is refuted, the seam is
+  measured, the guard is gone and the change is falsified
+- **Reference:** `tcp_conn_v3.pr.c:1710` (the subtraction, inside the
+  `tcp_seq_lt (snd_una, snd_recover)` branch of `tcp_cwnd_update` at `:1704`), `:500` (`cwnd` is
+  declared `TcpT_Size`), `:1692` (`acked_bytes` likewise), `:2103` (the trace prints it with
+  `%u`), `:1418` (`tcp_cwnd_update` is called on every advancing ACK, SACK or not), `:2577`
+  (`tcp_timeout_retrans` sets `cwnd = snd_mss`), `:2564-2567` (and leaves `snd_recover` alone when
+  the flavour IS New Reno), `:2823` (the fast retransmit is what set it), `:1962` and `:1984` (the
+  two duplicate-ACK inflations the old reachability argument rested on);
+  `include/tcp_v3.h:174` (`TcpT_Size` is `unsigned int`). **The entry's `:1709` is one line short
+  of the subtraction** -- `:1709` is the comment "of ACKed data and add back one MSS", the
+  statement is at `:1710` -- and is corrected here; `:500`, `:1692`, `:2103` and `tcp_v3.h:174`
+  were re-read and are exact.
+- **Ours:** `sim/modules/tcp/src/conn.cpp:2045-2058` (`cwnd_update`)
 - **What differs:** `cwnd = cwnd - acked_bytes + snd_mss` on an unsigned type wraps to about 2^32
   if a partial ACK acknowledges more than cwnd. Ours floors at one MSS. Both cited facts were
   re-read and hold, and `cwnd`'s own declaration -- which the entry did not cite and which is what
@@ -2606,6 +2855,121 @@ should not spend it again.
   stays open and no change ships -- a guard whose removal no scenario can distinguish is not
   shippable, and reproducing a 4 GB congestion window on the strength of an untested path would be
   the worse of the two errors.
+
+  **Closed 2026-12-20. The argument above is refuted and the path is no longer untested.** The
+  inflation it rests on was traced line by line this time -- `tcp_frfr_processing`
+  (`tcp_conn_v3.pr.c:1891-1992`) does add one MSS per duplicate ACK at or past the threshold, at
+  `:1962` for the New-Reno-already-in-recovery case and `:1984` for every later duplicate, so the
+  bound is real **as far as it goes**. What it misses is a retransmission timeout inside the
+  recovery. `tcp_timeout_retrans` sets `cwnd = snd_mss` (`:2577`), destroying every MSS the
+  duplicate ACKs added, and -- because `snd_recover = snd_max` sits inside
+  `if (tcp_flavor != TcpC_Flavor_New_Reno)` at `:2564-2567` -- it leaves the recovery epoch's
+  right edge exactly where the fast retransmit put it (`:2823`). The next cumulative ACK is
+  therefore still a partial ACK, against a one-segment window, and nothing bounds it by `cwnd`.
+  Our `conn.cpp:1925` already mirrors that New Reno exemption, so the seam exists here too, and
+  `tcp_cwnd_update` is reached on every advancing ACK whether or not SACK is on (`:1418`), so the
+  seam is not confined to the non-SACK flavours.
+  Measured: New Reno, SACK off, MSS 1000, twenty segments out at once with segments 1 and 15 lost
+  and the fast retransmit of segment 1 lost as well. The timeout at 3.5 s resends segment 1; the
+  acknowledgement at 3.55 s is `ack = 14001` with `SND.RECOVER = 20001`, so the deflation runs
+  with **acked_bytes = 14000 against cwnd = 1000 and snd_mss = 1000** -- `1000 - 14000 + 1000` on
+  `unsigned int` is **4294955296**, which is the value the `Congestion Window Size` series now
+  carries (with the floor restored: no such sample, and only that one assertion fails). The
+  consequence is bounded rather than catastrophic, which is the other half of why this shipped:
+  every send path takes `MIN (snd_wnd, cwnd)` (`:5038` and `:5205` in the reference, `win` in our
+  `next_seg_size`), so a wrapped window means the receiver's advertised window governs until
+  `snd_una` passes `snd_recover` and `cwnd = MIN (ssthresh, snd_max - snd_una + snd_mss)`
+  (`:1727`) resets it.
+  Test `T15: a New Reno partial ACK after a timeout wraps the congestion window` (`test_cc.cpp`).
+  **One existing test had to be rewritten**: `SACK recovery retransmits one segment per hole`
+  (`test_regress.cpp`) used `TCP.Retransmission Count` as its proxy for "every hole was
+  retransmitted", and with the deflation unguarded part of the repair moves onto our go-back-N
+  sweep, which does not write that statistic -- 8 drops, **9** duplicate segments on the wire and
+  only **6** counted. The behaviour is right (all 120 000 bytes delivered, 9 resends for 8 holes);
+  the statistic is not. The case now counts duplicate segments in the trace, which is what it was
+  always about, and it passes with the change and without it. The statistic's own shortfall is
+  filed separately as T17.
+
+### T16 — sending a FIN restarts an already-pending retransmission timer here
+
+- **Module:** tcp
+- **Status:** closed 2026-12-20, VERIFIED -- fixed and falsified
+- **Reference:** `tcp_conn_v3.pr.c:5866-5873` (`tcp_fin_send` arms only inside
+  `if ((op_ev_valid (retrans_evh) == OPC_FALSE) || (op_ev_pending (retrans_evh) == OPC_FALSE))`),
+  `:7814-7854` (`tcp_retrans_timeout_check_and_schedule`, whose WHOLE body sits inside the same
+  test on both timers at `:7826-7827`), `:4810` (the FIN in `tcp_una_buf_process` calls it),
+  `:4945-4962` and `:4913`, `:4967` (the separate FIN in `tcp_snd_buf_process` arms nothing,
+  because only the data loop sets `seg_sent_flag`), `:5942-5947`, `:2057-2087`, `:2723-2727`,
+  `:3100` (the four arming sites that do NOT guard, and which ours already matches)
+- **Ours:** `sim/modules/tcp/src/conn.cpp:1583-1596` (`send_fin_segment`); the shared
+  `arm_retrans_timer` is at `:1848-1878`
+- **What differs:** `arm_retrans_timer` returns early only when the MAX-retransmission timer is
+  pending; for the ordinary RTO it cancels and re-arms from now. That is right at six of its seven
+  call sites, because the reference's counterparts there either cancel and re-arm too or have
+  already tested that nothing is pending. The seventh, the FIN, is not: all three reference FIN
+  paths leave a pending timer alone.
+- **Observable:** A close while data is still unacknowledged pushes that data's retransmission out
+  by up to one timer period. Measured, MSS 1000, Initial RTO 1.0 s on a 0.5 s granularity, one
+  1000-byte segment sent at 0.300 and lost, the application closing at 0.800: the retransmission
+  goes out at **1.5 s**, the deadline armed when the data was sent. With the guard removed the FIN
+  re-armed from 0.800 and it went out at **2.0 s** -- the only assertion that moves. Test
+  `T16: sending a FIN does not restart a pending retransmission timer` (`test_cc.cpp`).
+
+  **Filed 2026-12-20**, having been the reason T2's RTO half was held in the previous wave. The
+  brief that raised it cited the early return as `tcp_conn_v3.pr.c:4810`; `:4810` is one of the
+  three *call sites* of `tcp_retrans_timeout_check_and_schedule`, and the test is at `:7826-7827`.
+  Noted in passing: the clears at `:7830-7837`, "One of these could have been set without the
+  other", are unreachable -- the guard they sit under already requires that neither timer is
+  pending.
+
+### T17 — the go-back-N resend does not write the retransmission count here
+
+- **Module:** tcp
+- **Status:** open, VERIFIED 2026-12-20 -- not fixed
+- **Reference:** `tcp_conn_v3.pr.c:4736-4737` (`tcp_conn_retrans_stat_write ()` immediately after
+  every send in `tcp_una_buf_process`'s resend loop), `:8415-8432` (the function: three handles,
+  node-wide, global and per-connection), `:2544` and `:6012` (its only other two call sites, the
+  timeout retransmit and the SYN-ACK resend), `:4390-4404` (`tcp_snd_data_process` reaches that
+  same resend loop for go-back-N, so the write is on that path too)
+- **Ours:** `sim/modules/tcp/src/conn.cpp:1727-1739` (the go-back-N sweep in
+  `process_send_buffers`, which calls `send_data(..., SendKind::resend)` and writes nothing)
+- **What differs:** The reference has ONE resend engine, `tcp_una_buf_process`, and the statistic
+  is written inside it, once per segment it sends, whatever called it. Ours writes it at each
+  caller instead -- the fast retransmit, the New Reno partial-ACK retransmit, the SACK loop and
+  the timeout all do -- and the go-back-N sweep was missed.
+- **Observable:** `TCP.Retransmission Count`, `TCP Connection.Retransmission Count` and the global
+  series under-report by one sample per segment the go-back-N sweep resends. Measured while
+  closing T15, SACK and New Reno with two holes in every thirty segments over a 120-segment
+  transfer: **8** drops, **9** duplicate segments on the wire, **6** counted. Behaviour is
+  unaffected -- all 120 000 bytes are delivered -- so this is a statistics defect only, and the
+  case `SACK recovery retransmits one segment per hole` (`test_regress.cpp`) now counts segments
+  in the trace rather than trusting the statistic.
+
+### T18 — the retransmission paths publish the send delays unconditionally in the reference
+
+- **Module:** tcp
+- **Status:** open, VERIFIED 2026-12-20 -- not fixed
+- **Reference:** `tcp_conn_v3.pr.c:7775-7809` (`tcp_seg_send_delay_stat_record`: the flight size
+  and all three send delays, with no test on whether the send buffer shrank), `:2708`, `:2978`,
+  `:6147`, `:7974` (its four call sites -- the timeout retransmit, the fast retransmit, the
+  SYN-ACK resend and the New Reno retransmit), against `:4426-4482`, where the same three delays
+  are written only inside `if (new_buffer_size < old_snd_buf_size)`
+- **Ours:** `sim/modules/tcp/src/conn.cpp:1752-1783` (`send_delay_stats`), called from the
+  matching sites at `:2007` and `:2209`
+- **What differs:** We have one function where the reference has two. Everything in ours is behind
+  `unsent_shrank_`, which is false on a retransmission, so the four unconditional writes do not
+  happen here. The reference's `tcp_snd_total_data_size` (`:5081-5108`) is a third site this does
+  not cover: it arms and writes the Nagle clock on the same two branches as `tcp_snd_data_size`
+  but with no sub-MSS test at all, and it is the function the SACK retransmit loop's condition
+  calls (`:4383`, `:4572`).
+- **Observable:** `Send Delay (Nagle's)`, `Send Delay (CWND)`, `Send Delay (RCV-WND)` and
+  `Flight Size (bytes)` each gain one sample per retransmission there and none here, and any
+  running stopwatch is stopped by a retransmission there and is not here, so a later sample is
+  longer by the time from the retransmission to the next productive send. Not measured: it was
+  found while closing T7's Nagle half and splitting the function would move the window half, which
+  was closed last wave with figures of its own (18 samples summing to 0.3 s), so it is recorded
+  rather than taken on in the same change.
+
 ### R1 — the convergence statistics are written per event here and per convergence cycle in the reference
 
 - **Module:** rip, eigrp, ospf
@@ -4330,64 +4694,102 @@ should not spend it again.
 ### U5 — the dimension ceiling is not enforced, and an unprobed registration still burns a slot there
 
 - **Module:** results
-- **Status:** open, VERIFIED on the reference side 2026-12-20, all six citations re-checked and
-  exact; the blocker is a missing dimensioned-statistic layer, NOT K5/U1 -- see the corrected note
-  below. Nothing shipped.
+- **Status:** closed 2026-12-20, VERIFIED on both sides. The layer this entry said was missing is
+  built: `sim/modules/process/include/netlab/process/dim_stat.hpp` and `src/dim_stat.cpp` are a
+  marked port of `oms_dim_stat_support.ex.c`, `max_dim_size` is declared where the reference
+  declares it (`FsmDef::statistics`, read from the `.pr.m` statistic record), both dimension KPs are
+  implemented, and the IP module's per-conversation end-to-end table is now held to the declared
+  ceiling instead of an invented one. **Two parts stay open and are named below**, one of them
+  filed separately as U7.
 - **Reference:** `utilities/oms/oms_dim_stat_support.ex.c:350`, `:377`, `:381`, `:414`, `:196-200`,
   `:213-217`. All six re-read in `oms_dim_stat_register` and `Oms_Dim_Stat_Write`, all six
   correct: the gate is `next_dim_index < max_dim_size` (`:350`); the increment at `:377` stands
   BEFORE the `op_stat_valid` probe test at `:381`, so an unprobed registration does consume a slot
   and its handle is then freed and nulled; past the ceiling the `else` arm returns nil (`:414`);
   and both writers test the handle against nil and otherwise, in their own comments, do nothing
-  (`:196-200`, `:213-217`).
-- **Ours:** `sim/modules/process/src/kp.cpp:1011` (`op_stat_dim_size_get`), `:1012`
-  (`op_stat_obj_dim_size_get`); `sim/modules/process/src/module.cpp:745-770` (`stat_reg`);
-  `sim/modules/apps/src/clsvr.cpp:774`; `sim/modules/apps/src/common.cpp:127`
-  (the kp.cpp:970-971 citation this entry carried was stale as of c8e67d0a; corrected 2026-12-20)
+  (`:196-200`, `:213-217`). Six more read while porting it, all exact: `:110-122` (the two key
+  strings), `:135` and `:354` (the `"<group>.<stat>"` sprintf), `:144` and `:146` (where
+  `max_dim_size` comes from), `:156-165` (a fresh descriptor is inserted only if its first
+  registration produced a handle), `:363-366` (the LOCAL/GLOBAL split, finding U4). The IP adopter
+  is `ip/ip_dispatch.pr.c:11932-11933` (reads the dimension once), `:11972-11977` (index 0 is the
+  probe, so "if the dimension is 100, we will be able to record only 99 conversations") and
+  `:12080` (`FOUT` before either write for a conversation past the ceiling).
+- **Ours:** `sim/modules/process/src/dim_stat.cpp` (the whole layer),
+  `sim/modules/process/src/kp.cpp:1013-1026` (`op_stat_dim_size_get`, `op_stat_obj_dim_size_get`),
+  `sim/modules/process/include/netlab/process/fsm.hpp` (`StatDef`, `FsmDef::statistics`),
+  `sim/modules/process/src/network.cpp` (`Network::declared_stat_dim`),
+  `sim/modules/ip/src/forwarding.cpp:975-1003`, `sim/modules/ip/src/stats.cpp:40`,
+  `sim/modules/ip/src/dispatch.cpp:84-96`; the apps module's own ceiling is
+  `sim/modules/apps/src/clsvr.cpp:774` and is U7, not this entry.
+  (this entry's earlier `Ours` named lines 970 and 971 of the process module's kp.cpp, which at
+  c8e67d0a were `op_ici_attr_get_int32`; corrected 2026-12-20)
 - **What differs:** The reference gates registration on `next_dim_index < max_dim_size`,
   increments the index BEFORE the probe check so an unprobed registration consumes a slot, and
-  past the ceiling returns nil and silently discards every write. Our `op_stat_dim_size_get` fails
-  as Unimplemented and we append a record for any index with no ceiling at all.
+  past the ceiling returns nil and silently discards every write. Before this change
+  `op_stat_dim_size_get` failed as Unimplemented, no statistic anywhere declared a dimension, and
+  every index a model asked for was appended with no ceiling at all.
 - **Observable:** A statistic declared with dimension 10 that a model registers 12 of yields 10
   series plus 2 silently lost there and 12 here, so the two extra flows' traffic appears in our
-  output and nothing in theirs. Models that read the dimension to size their own tables cannot do
-  so here at all.
-- **The two halves are not equally reachable (2026-12-20).** The ceiling half needs a declared
-  `max_dim_size` per (group, name), which nothing in this tree declares -- our only ceiling is
-  open-coded in the apps module, `stat_dim_limit` with `kStatDimFtp` 100 / `kStatDimOther` 32
-  (`sim/modules/apps/include/netlab/apps/common.hpp:130-131`, defined
-  `sim/modules/apps/src/common.cpp:127`), applied at `sim/modules/apps/src/clsvr.cpp:774`.
-  **That site also carries an exception worth its own look:** `&& app->kind != AppKind::Http`
-  means HTTP is never capped, which the reference's unconditional gate does not do.
-- **The blocker this entry recorded for the second half is WRONG, corrected 2026-12-20 by
-  re-reading the tree at c8e67d0a.** It said "no `StatMode::NotCollected` exists in
-  `sim/modules/process`", that a grep over `sim/modules` returns nothing, and that "K5 and U1 are
-  both still `open`". All three are false now and two of them were already false when the note was
-  written against f83d38f6, which is not this trunk: **K5 and U1 are both `closed 2026-12-19`** in
-  this same register, `StatMode::NotCollected` is declared at
-  `sim/modules/model/include/netlab/model/model.hpp:42` and in `sim/modules/model/schema/nlm.fbs`
-  and is read at `sim/modules/netmodel/src/instantiate.cpp:555` and
-  `sim/modules/model/src/validate.cpp:670`, and `ProcessorModule::stat_reg`
-  (`sim/modules/process/src/module.cpp:745-770`) **already returns the nil handle** for an
-  uncollected statistic, via `Network::statistic_collected`, with findings U1 and K5 cited in its
-  own comment. The probe concept this entry says cannot be built is built. The note's own closing
-  advice -- "anyone briefed that K5 has closed should check that before planning on it" -- had it
-  exactly backwards.
-- **What actually blocks U5, both halves: there is no `Oms_Dim_Stat_*` layer in this tree at all.**
-  The reference's ceiling and its slot accounting are both properties of one descriptor --
-  `next_dim_index` beside `max_dim_size` in the structure `oms_dim_stat_register` walks -- and we
-  have no such descriptor and no `max_dim_size` anywhere to walk. `op_stat_dim_size_get` and
-  `op_stat_obj_dim_size_get` are both `kp_fail(KpError::Unimplemented)`
-  (`sim/modules/process/src/kp.cpp:1011-1012`), so a model cannot even read the dimension, which is
-  the second half of this entry's own Observable. That is a new support layer plus a declared
-  dimension on every statistic in `nlm.fbs`, not a change to `stat_reg`.
-- **U5 does NOT need U6's network-wide write counter, checked 2026-12-20.** Both the gate and the
-  increment are per (group, name, module) inside one `oms_dim_stat_register` call -- `:350` reads
-  one descriptor's `next_dim_index` and `:377` increments that same one. Nothing crosses modules,
-  so nothing crosses partition threads, and the determinism objection that keeps U6 deliberately
-  open does not apply here. U5 is open for want of a layer, not for want of a safe design.
-- **Not reached 2026-12-20**, by two agents now: the one that verified the reference side, and
-  the one that corrected the blocker. Nothing shipped.
+  output and nothing in theirs; and a model that reads the dimension to size its own table could
+  not do so here at all. **Measured** (Debug, `-Werror`, ASan+UBSan, 2026-12-20): on three
+  conversations against a declared dimension of 3, which admits two because index 0 is the probe,
+  the fix gives `flows.size() == 2`, one sample each at indices 1 and 2, no series at index 3 and
+  an EMPTY dimension-0 probe; reverting the ceiling read alone gives `max_dim == 1024` and three
+  flows, and restoring the probe fallback alone puts the third conversation's delay and variation
+  into the probe series. All three datagrams are delivered either way -- the reference's early
+  return leaves the statistics function, not the delivery path.
+- **What shipped.** Three pieces, in one commit each:
+  1. **The layer** (`sim/modules/process`). `DimStatTable::reg` is `Oms_Dim_Stat_Reg` with
+     `oms_dim_stat_register` folded in; `dim_stat_write`/`_write_t`/`_rename`/`_annotate` are the
+     four nil-tested writers; the descriptor is `OmsT_Dim_Stat_Desc`. Provenance is marked per
+     CONTRACT.md: the header carries the note and the name mapping, and every branch of the .cpp
+     cites the reference line it came from. Eleven new cases in
+     `sim/modules/process/tests/test_dim_stat.cpp`.
+  2. **The declaration.** `FsmDef::statistics` is a `std::vector<StatDef>` beside `attributes`,
+     with a module-level and a network-level list for the node model's statistic promotion and for
+     a global name no model declares; `Network::declared_stat_dim` resolves module, then network,
+     then every module in creation order for a global statistic. The numbers come from the `.pr.m`
+     statistic record, decoded for this change -- after the marker `d4 b2 49 ad 25 94 c3 7d` it is
+     `<name> <max_dim_size:int32> <int32> <descriptions> <group> <capture mode> <draw style>`, and
+     the layout plus the measured census is in `sim/docs/process.md` section 1. `strings` alone
+     misses the number, which is why five earlier readings of these files did not find it.
+  3. **The first adopter** (`sim/modules/ip`). `IP.End-to-end Delay (sec)` and its Variation are
+     declared with the reference's **101**; `FlowStats::max_dim` is read once through
+     `op_stat_dim_size_get` where `ip_dispatch.pr.c:11932` reads it; and a conversation past the
+     ceiling is recorded nowhere. `kFlowMaxDimension = 1024` and `FlowStats::overflow` are gone.
+- **Still open, part 1: the GLOBAL descriptor's key, and it is a determinism question.** `:110-122`
+  keys a LOCAL descriptor on (module id, group, name) and a GLOBAL one on (group, name) alone, "as
+  they have significance across all modules", so two modules writing one global dimensioned
+  statistic share a descriptor and take indices from one counter in the order they reach it. Ours
+  keeps the module id in both arms. Our `Stathandle` names the module that registered it, so one
+  handle cannot be shared the way the reference shares it; and a descriptor reachable from two
+  partition threads would assign indices in an order that depends on the thread count and the
+  partitioning, which CONTRACT.md forbids without qualification. Measured: index assignment and
+  every sample are identical across 1/2 partitions x 1/2/4 threads with the per-module key. Every
+  `Oms_Dim_Stat_Reg` call site in the reference passes `OPC_STAT_LOCAL` except
+  `bridges/bridge_mac_relay_entity_v2.pr.c:932`, so the deviation is confined to the VLAN
+  statistics; closing it needs the same owner decision U6 needs and is deliberately not taken here.
+- **Still open, part 2: the apps module's HTTP exemption, filed as U7.** `clsvr.cpp:774` reads
+  `if (a.stat_dim >= stat_dim_limit(app->kind) && app->kind != AppKind::Http)`, so HTTP is never
+  capped. Checked against the reference: `gna_http_cli.pr.c:1163-1185` registers through
+  `Oms_Dim_Stat_Reg` exactly like FTP and the gate at `:350` has no exemption, and the declarations
+  give `Client Http.*` **32** with `Client Http.Object Response Time (seconds)` alone at **150**.
+  So the reference has no exemption and does have a second, larger ceiling for one statistic. Filed
+  as its own entry rather than fixed inside this one, because it changes which series an HTTP node
+  produces.
+- **The "unprobed registration burns a slot" half is reproduced and has NO observable, and that is
+  a result.** `:377` before `:381` is in, and so is `:156-165`: a brand-new descriptor whose first
+  registration finds the statistic unprobed is freed and never inserted, so the slot it just
+  consumed goes with it. Probing is per statistic NAME and not per index, both in the reference
+  (the probe file names a statistic) and here (`Network::statistic_collected` takes a name, which
+  `module.hpp` says is deliberate -- "the reference probes a statistic, not one of its columns").
+  A statistic the run does not collect therefore fails its FIRST registration every time and never
+  accumulates a burnt slot. The state in which the burn is visible -- an existing descriptor into
+  which a later registration is unprobed -- is unreachable from a probe file, so the test that pins
+  the order has to suppress the statistic between two registrations and says so.
+- **Related:** U1 and K5 are the probe concept this entry needed and both closed 2026-12-19; U4 is
+  the LOCAL/GLOBAL split at `:363-366`; U6 is the other global-ordering question and stays open;
+  U7 is the HTTP exemption this work turned up.
 
 ### U6 — the merge order of a global series within one instant is by object id, not write order
 
@@ -4417,6 +4819,55 @@ should not spend it again.
   behaviour is deliberate and the reference's is unreachable for us, like O6 -- not a defect to be
   fixed, and closing it is a decision with reasoning attached rather than a code change. That
   decision needs the owner, which is why nothing was shipped on 2026-12-20.
+### U7 — the per-application statistic-dimension ceiling exempts HTTP; the reference's gate has no exemption
+
+- **Module:** apps
+- **Status:** open, VERIFIED on the reference side 2026-12-20. Found while building U5's
+  dimensioned-statistic layer and filed rather than fixed inside that work, because fixing it
+  changes which series an HTTP node produces. A previous agent had already checked that it is
+  unrelated to P8.
+- **Reference:** `utilities/oms/oms_dim_stat_support.ex.c:350` -- the gate
+  `next_dim_index < max_dim_size`, with no exemption for any group or any application type.
+  `applications/gna_http_cli.pr.c:1163-1185` registers `Client Http.Traffic Sent (bytes/sec)`,
+  `... (packets/sec)`, the two received ones, `Downloaded Objects` and `User Cancelled Connections`
+  through `Oms_Dim_Stat_Reg` exactly as `applications/gna_ftp_cli.pr.c:557-587` registers the
+  `Client Ftp` set, so both pass through that same gate. `gna_http_cli.pr.c:975-976` registers
+  `Client Http.Object Response Time (seconds)` the same way, from its own annotation hash table and
+  its own `next_http_obj_stat_index`.
+- **Ours:** `sim/modules/apps/src/clsvr.cpp:774`, `sim/modules/apps/src/common.cpp:127`,
+  `sim/modules/apps/include/netlab/apps/common.hpp:130-132`,
+  `sim/modules/apps/include/netlab/apps/instance.hpp:120` (`http_object_rt_next_dim`),
+  `sim/modules/apps/src/clsvr.cpp:54-58` (`NodeInfo::http_object_rt_stat`)
+- **What differs:** Two things, and the second is the reason the first looks deliberate.
+  1. `clsvr.cpp:774` is
+     `if (a.stat_dim >= stat_dim_limit(app->kind) && app->kind != AppKind::Http) a.stat_dim = kNoLocalStat;`
+     -- HTTP is never capped, so its dimension index keeps climbing past the limit. The reference
+     caps it like everything else.
+  2. `stat_dim_limit` is one number per application kind, and HTTP needs two. The declared
+     dimensions, decoded from the `.pr.m` statistic records on 2026-12-20 (the layout and the
+     census are in `sim/docs/process.md` section 1), are: `Client Ftp.*` **100**,
+     `Client Email.*` **32**, `Client Print.*` **32**, `Client Http.*` **32** -- and
+     `Client Http.Object Response Time (seconds)` alone **150**. Our `kStatDimFtp` 100 and
+     `kStatDimOther` 32 are therefore right for every kind including HTTP's ordinary statistics;
+     what is missing is the one statistic with a larger declaration, and exempting the whole kind
+     is not that.
+- **Observable:** A node carrying more than 32 HTTP applications. The 33rd produces a complete set
+  of `Client Http.*` local series here, dimension index 32 and up, and none at all in the
+  reference, where `Oms_Dim_Stat_Reg` hands back the nil handle and every write through it is
+  discarded. Separately, `Client Http.Object Response Time (seconds)` has no ceiling here at all:
+  `http_object_rt_next_dim` counts annotations without bound, so a node with 200 distinct object
+  groups opens 200 series where the reference opens 150 and loses the rest. Not measured: both
+  need a scenario with more applications than any case in this tree builds, and no validation case
+  compares an HTTP node of that size.
+- **What fixing it needs.** The layer U5 shipped is the right shape for it -- declare the
+  `Client Http`, `Client Ftp`, `Client Email` and `Client Print` statistics in the application
+  models' `FsmDef::statistics` with the measured dimensions and let
+  `ProcessorModule::dim_stats().reg` be the gate, which replaces `stat_dim_limit`, the per-kind
+  counter in `clsvr.cpp` and `http_object_rt_next_dim` with one mechanism that already matches the
+  reference's. That is an apps-module change on top of a process-module layer that has landed, not
+  a one-line edit to the condition above: deleting `&& app->kind != AppKind::Http` alone would cap
+  `Object Response Time` at 32 instead of 150 and would be wrong in the other direction.
+
 ### M1 — CSPF is never invoked: the constrained path computation has no caller
 
 - **Module:** mpls
@@ -4630,7 +5081,8 @@ should not spend it again.
 ### M7 — CR-LDP has no retry and no switchover path at all
 
 - **Module:** mpls
-- **Status:** open -- **the retry and switchover scheduling closed 2026-12-20, VERIFIED.**
+- **Status:** closed 2026-12-20, VERIFIED -- the retry and switchover scheduling, and then the
+  dependency on M27 that was the whole of the remainder.
   `MplsLdpMgr::start_lsp_retry` is the reference's two functions, which are one body written
   twice: it seeds this node's retry walk from the LSP's attributes at the first failure, computes
   `retry_immediately`, schedules the next attempt at now or at now plus the retry timer, writes
@@ -4658,7 +5110,19 @@ should not spend it again.
   leaves 0, so `retry_immediately` is always false here and the attempt count is governed by
   `Maximum Attempts` alone; the code reads the index all the same, so closing M27 needs no change
   here. The test covers `Maximum Attempts` 2 and the shipped 0 and says which is which.
-- **Reference:** `mpls_ldp_mgr.pr.c:2394-2450`, `:3056-3117`, `:3121-3182`, `:2214-2224`
+  **The remainder is now closed, and that claim was confirmed rather than trusted (2026-12-20).**
+  M27's advance-at-selection landed the same day and `MplsLdpMgr::start_lsp_retry` was not touched
+  by it -- `const bool retry_immediately = rt.next_attempt_rte != 0;` is the same line, and only
+  its comment changed -- so the agent that closed the scheduling was right that reading the index
+  was enough. With the advance in place the LDP retry walk reaches the reference's own attempt
+  count for a multi-route LSP: `[ldp][m27]` in `tests/test_processes.cpp` measures **nine**
+  attempts for three configured routes and `Maximum Attempts` 2, which is the figure this entry
+  derives, where the tree without the advance makes three. `[ldp][m7]`'s own counts are unchanged
+  (3 and 1), because its LSP configures `hops` and no `routes`, so its index stays at 0 by
+  configuration rather than by defect. Nothing of M7 is left open: the one part this entry still
+  named -- `get_valid_route` -- is M27's code, not this finding's, and its last third (the
+  hop-validity skip) decides which route is selected and touches nothing this finding owns.
+- **Reference:** `mpls_ldp_mgr.pr.c:2394-2450`, `:3056-3117`, `:3120-3188`, `:2214-2224`
 - **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:463-513`, `:515-600`
 - **What differs:** The reference computes `retry_immediately`, schedules the next attempt at now
   or now plus the retry timer, decrements `max_attempts` only when not immediate, writes
@@ -5384,27 +5848,57 @@ should not spend it again.
 ### M27 — the configured-route walk ignores priority and never checks hop validity, in both protocols
 
 - **Module:** mpls
-- **Status:** open -- **the priority third closed 2026-12-20, VERIFIED.** `PathList::add` holds the
-  routes in priority order with a stable sort, which is what makes the index walk a priority walk,
-  and the scan that computed the best priority and discarded it with `(void)best;` is gone. Neither
-  reference walk reads `priority`: the parser sorts at insertion
-  (`mpls_path_support.ex.c:1353`, comparator `:1943-1967`). The regression test is `[rsvp][m27]` in
-  `tests/test_rsvp_proc.cpp`; without the fix the first attempt takes the priority-5 route, builds a
-  one-entry ERO and sends no Path (`path_sent` `0 == 1`). **Two thirds remain open.** The
-  hop-validity skip needs an `ip_rtab_addr_exists` equivalent, and this module has NO route-table
-  hook at all, so it is a design change rather than a fix. Advance-at-selection is sequenced after
-  it, because with no validity test the two differ only in which attempt a route is skipped on and
-  acceptance 30's attempt counts would move for the wrong reason.
-- **Reference:** `rsvp.pr.c:11579-11644`; `mpls_ldp_mgr.pr.c:3121-3182`; pre-sorted by `mpls_path_support.ex.c:1951-1963`
-- **Ours:** `sim/modules/mpls/src/proc_rsvp.cpp:320-333`, `:575-577`; `src/proc_ldp.cpp:349-351`
+- **Status:** open, VERIFIED -- **two of three thirds closed 2026-12-20, one left.** (1)
+  *Priority.* `PathList::add` holds the routes in priority order with a stable sort, which is what
+  makes the index walk a priority walk, and the scan that computed the best priority and discarded
+  it with `(void)best;` is gone. Neither reference walk reads `priority`: the parser sorts at
+  insertion (`mpls_path_support.ex.c:1353`, comparator `:1943-1967`). The regression test is
+  `[rsvp][m27]` in `tests/test_rsvp_proc.cpp`; without the fix the first attempt takes the
+  priority-5 route, builds a one-entry ERO and sends no Path (`path_sent` `0 == 1`).
+  (2) *Advance at selection.* `get_valid_route` in `src/node.cpp` is the reference's two functions,
+  which are one body written twice: it scans from the stored index to the END of the list without
+  wrapping, returns the route and writes `route_index + 1` back, wrapping that to 0, AT SELECTION.
+  Both call sites now go through it, so the index is advanced by the pick and not by the failure.
+  The regression test is `[ldp][m27]` in `tests/test_processes.cpp`: three configured routes over a
+  chain that always fails, `Maximum Attempts` 2, giving **nine** attempts where the unfixed tree
+  gives **three** -- 4 assertions fail on a revert of the two-line advance, `lsp_children` and both
+  message counts reading `3 == 9` and the last scheduled attempt landing elsewhere than 40.032 s.
+  On the RSVP side the change is behaviour-preserving in the common case and deliberately so:
+  advancing at failure and advancing at selection agree for as long as every attempt selects a
+  route and then fails, which is why acceptance 30 still reads seven.
+  (3) **Still open: the hop-validity skip.** **Correction to this entry (rule 1).** It said the
+  skip "needs an `ip_rtab_addr_exists` equivalent, and this module has NO route-table hook at all".
+  `ip_rtab_addr_exists` is not a route-table lookup at all: `include/ip_rte_v4.h:787` defines it as
+  `inet_rtab_addr_exists`, which is
+  `nato_table_inet_address_to_index (ip_table_handle, &addr, 0) != NATOC_INDEX_INVALID`
+  (`ip/ip_rtab_sup_v4.ex.c:127-144`) over the GLOBAL address table, commented "Returns OPC_TRUE if
+  the given IP address is assigned to any IP interface **in the network**". What is missing is
+  therefore a network-wide address inventory, not a FIB hook, and `rtesupport/registry.hpp` already
+  names the registry attribute (`reg_attr::ip_table_handle`) that the reference publishes it under
+  while nothing in this tree writes or reads it. Two ways to supply it were measured and neither is
+  an MPLS change: (a) `ip::IpDispatch::publish_registry` publishes each node's interface addresses,
+  which is the reference's own shape and belongs to the `ip` module; (b) MPLS walks
+  `op_topo_object(Node, i)` and calls `ip::RouteApi::attach(node).interfaces().by_address()` on
+  each, which works and is deterministic but reads another node's module data across a partition
+  boundary and is a layering inversion. Both also need an answer for a scenario with no `ip` module
+  at all -- 175 of the 178 cases in `netlab_mpls_tests` build none, so a strict test would reject
+  every configured hop and abandon every explicit LSP -- which means a documented "inventory
+  unavailable" state parallel to this module's empty-`cspf_graph` arm. Deferred to whichever wave
+  does (a); the shipped `get_valid_route` has the skip's place marked and its absence noted at both
+  sites.
+- **Reference:** `rsvp.pr.c:11578-11645`; `mpls_ldp_mgr.pr.c:3120-3188`, call site `:2135`; pre-sorted by `mpls_path_support.ex.c:1943-1967`
+- **Ours:** `sim/modules/mpls/src/node.cpp` `get_valid_route`, called from `src/proc_rsvp.cpp:319-336` and `src/proc_ldp.cpp:569-586`
 - **What differs:** The reference scans from the current index to the end of the PRIORITY-SORTED
   list, skips any route with a hop failing `ip_rtab_addr_exists`, returns the first fully valid
-  one and advances the index AT SELECTION, wrapping. Ours clamps the index, checks no hop, and
-  advances AT FAILURE. Our priority scan is computed and then discarded with `(void)best;`, and
-  nothing in `src/` sorts the routes.
-- **Observable:** Routes configured out of priority order are tried in configuration order; a
-  route naming a non-existent hop is tried and fails per-hop instead of being skipped, costing one
-  extra setup attempt per such route. The total attempt count before exhaustion is unchanged.
+  one and advances the index AT SELECTION, wrapping. Ours used to clamp the index, check no hop,
+  and advance AT FAILURE on the RSVP side and never at all on the LDP side; the priority order and
+  the advance are now the reference's, the hop check is still missing.
+- **Observable:** Routes configured out of priority order are tried in configuration order. A
+  CR-LDP LSP with three configured routes and `Maximum Attempts` 2 is attempted three times instead
+  of nine, because `retry_immediately` in `mpls_ldp_mgr_start_retry` reads an index that never
+  moves. A route naming an address assigned to no interface in the network is tried and fails per
+  hop instead of being skipped, costing one extra setup attempt per such route; the total attempt
+  count before exhaustion is unchanged by that part.
 
 ### M28 — a received Path that cannot be routed leaves its path state behind
 
@@ -5714,8 +6208,36 @@ should not spend it again.
 ### M40 — only one LDP peer can ever open a session passively, because the re-arm condition is hardwired false
 
 - **Module:** mpls
-- **Status:** open, reference side VERIFIED 2026-12-20, not fixed -- found as a side effect while
-  building the `ip` module into the MPLS test harness for M4/M5/M20, and outside those three
+- **Status:** closed 2026-12-20, VERIFIED -- found as a side effect while building the `ip` module
+  into the MPLS test harness for M4/M5/M20, and fixed the same day. **What stands in for the TPAL
+  open indication was the whole question, and the answer is: the event, not the layer.** Modelling
+  TPAL is not an MPLS change -- it is a transport-adaptation layer with service registration,
+  per-session client dispatch through an "Application ID" ICI and its own UDP and TCP session
+  objects, used by every application module of the reference -- and it is not needed, because the
+  indication's entire information content is the protocol of the session that was accepted:
+  `mpls_ldp_mgr_passive_open` reads `session_ptr->protocol` and nothing else (`:1711-1740`), and
+  this port has exactly one session transport, the LDP PDU stream. So `cond_open_ind` is now true
+  for exactly the one activation in which the dispatcher handed the spare passive listener an
+  Initialization, which is what an accepted passive open IS here, and `act_open_passive` -- which
+  was already written and already correct -- re-arms. The flag is set in
+  `incoming_packet_process` and cleared at the top of every `wait_exit`, so it lives one
+  activation, which is the reference's own shape: there too the indication is a separate
+  activation from the data, and the re-arm is unconditional on what the LDP message turns out to
+  say, because the open was accepted before the message was read. The reference's UDP arm needs no
+  analogue: it re-opens the passive DISCOVERY session with no session manager, and here hellos
+  arrive on the stream with no listener object to consume. **Correction to this entry (rule 1):**
+  it said `:1734` and `:3590` are the two listener-creating calls "at init and on the same
+  transition" -- the roles are the other way round. `:3590` is the `init2` exit executive's call
+  and `:1734` is the one inside `mpls_ldp_mgr_passive_open`, i.e. on the transition, and that one
+  is reached only on the function's `"tcp"` branch. The other five citations hold exactly as
+  written. The regression test is `M40: a node passive towards two peers establishes both
+  sessions` in `tests/test_redist.cpp`; with `cond_open_ind` put back to `return false;` it fails
+  7 assertions -- `session_up` false on both adjacencies, `operational_sessions` `0 == 2`,
+  `session_children` `1 == 3` and the hub's Label Requests still queued in `pending_requests` --
+  and the M4 and M20 tests fail 4 more between them, because **the workaround is gone**: both now
+  name their hub `R0` so that it sorts first and is the passive side of both sessions, which is
+  the natural hub-and-spoke and was unbuildable before this. Whole `netlab_mpls_tests`, Debug with
+  ASan and UBSan: 202346 assertions in 179 cases, against 202327 in 178 before.
 - **Reference:** `mpls/mpls_ldp_mgr.pr.c:55` defines `OPEN_IND` as
   `(intrpt_type == OPC_INTRPT_REMOTE && intrpt_code == TPALC_EV_IND_OPEN)`, a real condition on
   TPAL's open indication; `:62` defines `OPEN_PASSIVE` as
@@ -5742,11 +6264,10 @@ should not spend it again.
   Label Requests sit in `pending_requests` for the remainder of the run -- no label binding is ever
   exchanged in either direction. Any topology where a node is the passive side to more than one
   neighbour is affected, which includes every hub-and-spoke whose hub sorts lowest.
-- **Not a blocker for M4/M5/M20.** Their tests name hubs so that the hub is the active side, which
-  avoids this entirely; the workaround is recorded in the test rather than hidden.
-- **What a fix needs:** TPAL open indications have no analogue in this port at all, so this is not
-  a one-line change -- either the indication is modelled, or the re-arm is driven from whatever
-  event here stands in for an accepted passive open. Decide which before writing a test.
+- **The M4/M20 workaround is dropped.** Those tests named their hub so that it was the ACTIVE side
+  of both sessions. Both now name it `R0`, the passive side of both, and both fail without this
+  fix -- M4 on its two Label-Request counts and M20 on both neighbours' labels -- so they exercise
+  it rather than avoid it.
 
 ### K1 — ICI formats declare a per-attribute default value; ours initialises every attribute to zero
 

@@ -1111,8 +1111,22 @@ KpResult<Stathandle> op_stat_obj_reg(ObjId obj, std::string_view name, int index
     NETLAB_KP_CTX(m);
     return m->stat_obj_reg(obj, name, index, scope);
 }
-KpStatus op_stat_dim_size_get() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_stat_obj_dim_size_get() { return kp_fail(KpError::Unimplemented); }
+// Both are pure reads of a declaration, so neither can move a sample or depend on a partitioning.
+// Finding U5; the layer that uses them is netlab/process/dim_stat.hpp.
+KpResult<int> op_stat_dim_size_get(std::string_view name, StatScope scope) {
+    NETLAB_KP_CTX(m);
+    if (name.empty()) return kp_fail(KpError::InvalidArgument);
+    return m->network().declared_stat_dim(m->objid(), name, scope).value_or(0);
+}
+KpResult<int> op_stat_obj_dim_size_get(std::string_view name, ObjId module_id) {
+    NETLAB_KP_CTX(m);
+    if (name.empty()) return kp_fail(KpError::InvalidArgument);
+    if (!m->network().valid(module_id)) return kp_fail(KpError::InvalidObject);
+    // LOCAL only: the reference's own comment at `oms_dim_stat_support.ex.c:139-142` records that
+    // this KP does not take a scope and answers 0 for a global statistic, and that the scope-taking
+    // `op_stat_dim_size_get` beside it exists for exactly that reason.
+    return m->network().declared_stat_dim(module_id, name, StatScope::Local).value_or(0);
+}
 KpStatus op_stat_rename(const Stathandle& h, std::string_view display_name) {
     NETLAB_KP_CTX(m);
     auto o = module_same_partition(m, h.module);

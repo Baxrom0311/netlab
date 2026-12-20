@@ -73,6 +73,9 @@ struct Hooks {
     FailMode recovery = FailMode::Disabled;
     SimTime interval{};
     std::int32_t priority = 0;
+    // What the model DECLARES, which is where the reference keeps a statistic's dimension
+    // (`FsmDef::statistics`, finding U5).
+    std::vector<StatDef> statistics;
 };
 
 // init (forced, enter: init) -> wait (unforced, exit: wake) ; wait -> wait unconditional.
@@ -89,6 +92,7 @@ public:
         def_.intrpts.recovery = hooks_->recovery;
         def_.intrpts.interval = hooks_->interval;
         def_.intrpts.priority = hooks_->priority;
+        def_.statistics = hooks_->statistics;
         def_.subqueue_count = 1;
     }
     const FsmDef& fsm() const override { return def_; }

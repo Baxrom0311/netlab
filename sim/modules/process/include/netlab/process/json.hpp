@@ -46,7 +46,8 @@ private:
 };
 
 // {"model":..., "initial":..., "states":[{name,forced,enter,exit,doc}], "transitions":[{from,to,
-//  condition,executive,name}], "attributes":[{name,default,units,doc}], "state_vars":[...],
+//  condition,executive,name}], "attributes":[{name,default,units,doc}],
+//  "statistics":[{group,name,scope,dimension,doc}], "state_vars":[...],
 //  "temp_vars":[...], "interrupts":{...}, "subqueue_count":n, "doc":...}
 std::string fsm_to_json(const FsmDef& def);
 

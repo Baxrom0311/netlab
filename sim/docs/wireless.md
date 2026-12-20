@@ -682,7 +682,9 @@ whose results looked wrong and going back to check.
    CWmin 15, CWmax 1023, PLCP 128 us. DSSS slot 20 us, SIFS 10 us, CWmin 31, CWmax 1023, PLCP
    long 192 us / short 96 us. IR slot 8 us, SIFS 10 us, CWmin 63, PLCP 57 us at 1 Mbit/s and
    45 us at 2 Mbit/s. OFDM-11a slot 9 us, SIFS 16 us, CWmin 15, PLCP 20 us, minimum mandatory
-   6 Mbit/s. ERP-OFDM-11g slot 9 us, SIFS 10 us, CWmin 15, signal extension 6 us.
+   6 Mbit/s. ERP-OFDM-11g slot 9 us, SIFS 10 us, CWmin 15, signal extension 6 us -- but 9 us and
+   CWmin 15 are 11g's INITIAL values only, and the MAC raises them once it knows the network it is
+   in (fact 35).
 6. Statistic wiring, from the station node model: transmitter `radio transmitter.busy` to MAC
    `instat [1]`; receiver `radio receiver.received power (W)` to MAC `instat [0]`.
 7. Physical carrier sense is `op_stat_local_read(channel) > threshold`, the threshold coming from
@@ -810,6 +812,26 @@ whose results looked wrong and going back to check.
 34. `"Max Receive Lifetime"` is not decoration: the reference arms a timed flush of its
     reassembly buffer at twice that value and, on each arriving fragment, discards a
     defragmentation entry whose arrival time is at least that old.
+35. **802.11g's slot time and CWmin are mutable state, not constants** (finding W17,
+    `wlan_mac.pr.m` read with `strings -n 1` on 2026-12-20). The init sets 9 us and CWmin 15 at
+    lines 1109 and 1123 with its own comments saying both will be raised; a second block at the
+    end of the same init, lines 7809-7817, runs once the network is known:
+
+    ```c
+    if (phy_type == WlanC_11g_PHY)
+        {
+        if (bss_flag == OPC_FALSE || wlan_flags->non_erp_present == OPC_TRUE)
+            wlan_slot_time_set (20E-06);
+        ...
+    ```
+
+    `wlan_slot_time_set` (lines 3994-4009) assigns the slot time and recomputes DIFS, PIFS and
+    EIFS from it. The two disjuncts are independent: `bss_flag` is false exactly when no BSS
+    identifier was assigned, so an **all-ERP ad-hoc 11g network uses the 20 us slot** with no
+    non-ERP station in it. That half is implemented here (`mac.cpp`, `read_attributes`); the
+    `non_erp_present` half -- the same raise inside a BSS, CWmin 31, a 1 Mbit/s control rate and
+    an operational speed capped at an 11b rate -- is not, and finding W17 records what it needs.
+    `phy_params` keeps 9 us because that is the reference's own first step.
 
 ## 10. Open items
 

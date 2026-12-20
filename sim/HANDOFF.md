@@ -120,6 +120,33 @@ resolution was confirmed by **exact additivity**: ip 16735 + 150 = 16885 and 125
 neither side's tests were swallowed. That arithmetic is now the check to run after any merge of
 two batches that touch one module.
 
+**Three coordination failures, all the coordinator's, all worth a rule.** They cost more than any
+single finding this wave.
+
+1. A merge-verification `git checkout -b` failed silently in the primary checkout, so a merge
+   landed on a *running agent's* branch and sat there about fifteen minutes. Undone with `--soft`
+   and a selective restore of only the files the merge brought; the agent's uncommitted files were
+   verified unchanged by md5, and the agent independently confirmed no foreign file reached any of
+   its commits. **Rule: merge verification happens in a dedicated worktree, never in the primary
+   checkout, and a failed `checkout -b` is an error to stop on, not a line to pipe past.**
+
+2. Two agents were briefed without worktree isolation being made explicit and ended up editing the
+   same checkout. One ran a whole-file `git checkout -- sim/docs/reference-findings.md`, having
+   inferred from `git status` that the whole diff was its own -- a wrong inference, because the
+   other agent wrote its entry after that read. It **silently destroyed an already-written K10
+   entry**, recoverable only because that agent still had the script that produced it. **Rule: the
+   register is one file every agent edits and it has no reflog protection for uncommitted work.
+   Never revert it whole; commit an entry as soon as it parses.**
+
+3. A rebase-and-merge one-liner of mine ran `git add -A && git commit -m "merge main (N open)"` in
+   an agent's worktree **while that agent had eight files uncommitted**, sweeping its in-flight N8
+   work into a commit whose message describes a merge it is not. `bcf5ac58` has a single parent and
+   carries `kp.cpp`, `test_kp.cpp`, three documents and the register. The *content* is correct and
+   is in `main`; the message is false about what it contains, and since history is not rewritten
+   here, it stays false -- which is why it is recorded here and in PR #185's body. **Rule: never run
+   `git add -A` in a tree an agent may be working in; stage explicit paths, as the agents
+   themselves were doing.**
+
 **Parallelism has a measurable cost.** Two suite runs reported `Subprocess terminated`, both
 `SIGTERM` with 76 of 77 and 47 of 48 cases already passed, both while three agent builds ran
 concurrently; a userspace OOM supervisor sends `SIGTERM` and leaves no `dmesg` entry. Each re-ran
