@@ -187,7 +187,10 @@ def main(argv=None):
             no_temps += 1
             continue
         if findings:
-            affected.append((os.path.basename(path)[:-5], len(findings), count))
+            # Distinct names, not findings: one temporary read in three states is one temporary
+            # with a problem, and counting the states made this column read higher than `count`.
+            affected.append((os.path.basename(path)[:-5],
+                             len({f[3] for f in findings}), len(findings), count))
             for state, kind, phase, name in findings:
                 by_name[name] += 1
                 if args.detail:
@@ -201,8 +204,8 @@ def main(argv=None):
           % (len(paths), no_temps, clean, len(affected)))
     if affected:
         print('   -- most mentions first --')
-        for model, hits, count in sorted(affected, key=lambda r: -r[1])[:25]:
-            print('   %4d of %2d temporaries  %s' % (hits, count, model))
+        for model, names, hits, count in sorted(affected, key=lambda r: -r[1])[:25]:
+            print('   %3d of %2d temporaries, %4d reads  %s' % (names, count, hits, model))
     return 0
 
 
