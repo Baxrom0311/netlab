@@ -220,6 +220,11 @@ TEST_CASE("the reference's sink runs on our engine and counts what it says it co
     // begsim enters the forced INIT, leaves it at once, takes its default transition and blocks
     // in DISCARD. That is one invocation; each of the five packets is another.
     CHECK(proc->engine().invocations() == 1 + std::size(kStream));
+    // One call into sink.pr.c per invocation: the engine's step is a whole invocation, so the
+    // forced INIT and the unforced DISCARD it falls into share one C frame, as they do under the
+    // reference's own kernel. See the chain section of netlab/process/fsm.hpp.
+    CHECK(ref->generated_calls() == proc->engine().invocations());
+    CHECK(proc->engine().chain_mode());
     CHECK(proc->engine().state_name() == "DISCARD");
     // Each arrival evaluates DISCARD's chain and finds BOTH conditions true. The engine takes the
     // first and counts the ambiguity; the reference's own generated chain reaches case 0 the same

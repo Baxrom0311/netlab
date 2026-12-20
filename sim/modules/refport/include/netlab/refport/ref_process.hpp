@@ -5,11 +5,15 @@
 // PROVENANCE: ours. The reference's contribution is the .pr.c under ref/src and the entry-point
 // names below, which are its generator's. Everything here is this product's.
 //
-// The seam is described at length in include/opnet_fsm.h. In short: the FSM_* macros turn the
-// generated function into a dispatcher that runs ONE phase of the machine per call, and
-// RefProcess binds those phases to the engine's enter/exit executives and conditions, so the
-// engine - not the generated code's own `goto`s - is what decides where the machine goes.
+// The seam is described at length in include/opnet_fsm.h. In short: one call into the generated
+// function runs ONE WHOLE INVOCATION - the generated `goto`s walk the forced chain, so an
+// invocation is one C frame and the model's temporary variables survive it, as they do in the
+// reference - and the engine, in chain mode, checks every phase and chooses every transition
+// from its own table rather than driving the blocks itself.
 #include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -49,6 +53,7 @@ public:
 
     const process::FsmDef& fsm() const override { return *model_.def; }
     void bind(process::Binder& b) override;
+    std::function<void(std::size_t state, bool entering)> chain_runner() override;
     void diagnostic() override;
     void terminate() override;
     void* svar(std::string_view name) override;
@@ -64,6 +69,12 @@ public:
     // so it lands in Network::errors() with the module and the time.
     const std::vector<std::string>& driver_errors() const { return errors_; }
 
+    // How many times the generated model's one function has been called. Equal to the engine's
+    // invocation count is the whole claim of chain mode: one call, one invocation, one C frame,
+    // however many states the forced chain inside it crosses. Under the block dispatch this
+    // replaced it was one call per PHASE, so the two counts are what tells the seams apart.
+    std::uint64_t generated_calls() const { return calls_; }
+
     // ---- called by the extern "C" driver in src/refport_fsm.cpp; not a public API ----
     int driver_block() const { return block_; }
     void driver_phase(int state_index, bool entering, const char* state_name);
@@ -71,24 +82,34 @@ public:
     void driver_dflt();
     void driver_logic(const char* state_name);
     int driver_select();
-    void driver_transit(int to_state_index);
+    int driver_transit(int to_state_index);
     void driver_missing(const char* state_name);
     void driver_check_sv(void* sv);
     void driver_release_sv(void* sv);
 
 private:
-    void run_block(int block, std::size_t state_index, bool entering);
+    void run_invocation(std::size_t state_index, bool entering);
+    // What the names the table gives this model's enter and exit executives are bound to. In
+    // chain mode the engine calls none of them, so reaching this is a defect in the engine, not
+    // in the model.
+    void exec_called(std::size_t state_index, bool entering);
+    // The engine's answer for the state the generated code is leaving, computed once per
+    // transition: op_netlab_fsm_select asks for it and op_netlab_fsm_transit checks against it,
+    // and a state whose single transition is unconditional reaches only the second.
+    const process::ChainStep* chain_step();
     bool cond_at(std::size_t k);
     void fail(std::string message);
 
     const RefModel& model_;
     void* sv_ = nullptr;
-    int block_ = -1;             // the block the driver wants the generated code to run
+    int block_ = -1;              // the block the driver wants the generated code to start at
     bool phase_started_ = false;  // did the generated code recognise it?
-    std::vector<int> conds_;      // truth values of the chain the last exit block evaluated
+    std::vector<int> conds_;      // truth values of the chain the current state's block evaluated
     bool conds_valid_ = false;
-    int dflt_index_ = -1;
-    int pending_to_ = -1;         // the state the generated code says it is going to
+    int dflt_index_ = -1;         // where the generated chain put its default, or -1
+    std::size_t cur_state_ = 0;   // the state whose block is running
+    std::uint64_t calls_ = 0;     // calls into the generated function: one per invocation
+    std::optional<process::ChainStep> step_;
     std::string cond_state_;
     std::vector<std::string> errors_;
 };
