@@ -235,3 +235,59 @@ TEST_CASE("T10: the Retransmission Timeout statistic is written on every measure
         CHECK_THAT(rto[0].value, WithinAbs(2.725, 1e-9));
     }
 }
+
+// ---- T2: a retransmission out of the unacknowledged buffer is timed ---------------------------
+
+TEST_CASE("T2: a fast retransmission arms a fresh RTT measurement on the byte past it",
+          "[tcp][findings][T2]") {
+    // `tcp_una_buf_process` ends with `last_snd_time = op_sim_time ();`,
+    // `tcp_retrans_timeout_check_and_schedule ();` and `if (!rtt_active) { rtt_active = 1;
+    // rtt_base_time = op_sim_time (); rtt_seq = snd_nxt; }` (`tcp_conn_v3.pr.c:4767-4780`), and
+    // every retransmission out of the unacknowledged buffer goes through it -- the fast
+    // retransmit at `:2928`, the New Reno partial ACK at `:7958`, the SACK hole at `:4387` and
+    // go-back-N at `:4403`. `tcp_fast_retrans` clears `rtt_active` unconditionally first
+    // (`:2837`), so the measurement really is a fresh one, and Karn's algorithm does not
+    // suppress the sample because `ignore_rto_update = tcp_seq_le (rtt_seq, max_retrans_seq)`
+    // (`:1496`) while this `rtt_seq` is `max_retrans_seq + 1`.
+    //
+    // The scenario is exactly one window with nothing behind it, so the retransmission is the
+    // ONLY segment that can be timed: there is no new data left whose own measurement could
+    // stand in for it.
+    ScenarioOpts o;
+    o.delay = ms(50);
+    o.client_actions = {{ms(10), AppAction::Kind::open}, {ms(300), AppAction::Kind::send, 1000, 0, 8}};
+    o.server_actions = {{ms(1), AppAction::Kind::listen}};
+    o.client_attrs = {{"TCP Parameters.Maximum Segment Size", AttrValue{std::int64_t{1000}}},
+                      {"TCP Parameters.Slow-Start Initial Count", AttrValue{std::int64_t{8}}},
+                      {"TCP Parameters.Receive Buffer", AttrValue{std::int64_t{65535}}},
+                      {"TCP Parameters.Timer Granularity", AttrValue{std::string("Not Used")}},
+                      {"TCP Parameters.Fast Retransmit", AttrValue{std::string("Enabled")}},
+                      {"TCP Parameters.Fast Recovery", AttrValue{std::string("Reno")}}};
+    o.server_attrs = {{"TCP Parameters.Maximum Segment Size", AttrValue{std::int64_t{1000}}},
+                      {"TCP Parameters.Receive Buffer", AttrValue{std::int64_t{65535}}},
+                      {"TCP Parameters.Maximum ACK Delay", AttrValue{0.0}}};
+    auto s = make_scenario(o);
+    auto counter = std::make_shared<std::atomic<int>>(0);
+    const ObjId cip = s->client_ip;
+    s->b->ip()->drop = [cip, counter](ObjId from, const SegFields& f) {
+        if (from != cip) return false;
+        std::uint32_t len = f.data_len;
+        if ((f.flags & flag::syn) != 0 && len > 0) --len;
+        if ((f.flags & flag::fin) != 0 && len > 0) --len;
+        if (len == 0) return false;
+        return counter->fetch_add(1, std::memory_order_relaxed) == 0;
+    };
+    REQUIRE(s->b->run(sec(30)));
+    CHECK(s->b->net().errors().empty());
+    CHECK(s->rx_bytes.load() == 8000);
+
+    // The eight segments leave at 0.3 s; the third duplicate acknowledgement of the lost first
+    // one arrives at 0.4 s and the retransmission goes out in the same event. Its cumulative
+    // acknowledgement -- for all 8000 bytes, the other seven being already buffered -- is back at
+    // 0.5 s. So the measurement is armed at 0.4 s and completes at 0.5 s: 0.1 s exactly, and
+    // srtt = 1.5 + (0.1 - 1.5)/8 = 1.325 from the seed RTO of 3 s.
+    auto srtt = s->b->stat(s->client, "TCP Connection.Segment Round Trip Time (sec)", 1);
+    REQUIRE(srtt.size() == 1);
+    CHECK(srtt[0].time == ms(500));
+    CHECK_THAT(srtt[0].value, WithinAbs(1.325, 1e-9));
+}
