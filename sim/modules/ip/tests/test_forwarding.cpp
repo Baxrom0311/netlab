@@ -832,3 +832,150 @@ TEST_CASE("a transport that sets only its own attributes still gets the referenc
     CHECK(ici.get_int("out_intf_index").value() != 0);
     CHECK(kIfaceInvalid == -50);
 }
+
+TEST_CASE("an unroutable datagram is counted as received and charged a CPU service") {
+    // Finding I4. In the reference only a destination lookup that RETURNS FAILURE is discarded
+    // before the received statistics and without a CPU charge (`ip_rte_support.ex.c:1893-1927`),
+    // and the only site that returns FAILURE on a node with no MANET protocol is the multicast
+    // one (`:7116`); the two failure returns on the unicast path, `:6208` and `:6284`, are both
+    // inside `ip_manet_is_enabled` tests. "No route to destination" (`:6247`), "Null0 next hop"
+    // (`:6354`) and "Invalid Output interface" (`:6397`) all set `destroy_pkt` and return SUCCESS,
+    // so the datagram is counted at `:1980`, queued for the forwarding CPU
+    // (`ip_rte_central_cpu.pr.c:291-310`) and discarded by `ip_rte_packet_send` (`:2426`) only
+    // once its service has completed.
+    Topology topo;
+    NodeIpConfig a = host({iface("10.0.1.2", "255.255.255.0")}, "10.0.1.1");
+    // 100 packets/s: one service is 10 ms, long enough to separate arrival from discard.
+    NodeIpConfig r = router({iface("10.0.1.1", "255.255.255.0")}, 100.0);
+    r.static_routes = {StaticRouteConfig{"172.16.0.0", "255.255.0.0", "Null0", 1}};
+    topo.add("A", a);
+    topo.add("R", r);
+    topo.connect("A", 0, "R", 0, SimTime::from_ms(1));
+    SendSpec null0;
+    null0.at = 1.0;
+    null0.dest = "172.16.1.1";  // matches the Null0 route
+    SendSpec blackhole;
+    blackhole.at = 2.0;
+    blackhole.dest = "198.51.100.7";  // matches nothing at all
+    topo.node("A").hooks->sends = {null0, blackhole};
+    REQUIRE(topo.run(sec(4)).has_value());
+
+    const ModuleData* rd = topo.data("R");
+    REQUIRE(rd != nullptr);
+    CHECK(rd->drops_by_reason.at(DropReason::Null0NextHop) == 1);
+    CHECK(rd->drops_by_reason.at(DropReason::NoRouteToDestination) == 1);
+    // Both were counted as received and both were charged one CPU service.
+    CHECK(topo.stat_count("R", stat_name::traffic_received) == 2);
+    CHECK(topo.stat("R", stat_name::cpu_delay).size() == 2);
+    // And the discards happened one service time after the arrivals, not at them.
+    const auto dropped = topo.stat("R", stat_name::traffic_dropped);
+    REQUIRE(dropped.size() >= 2);
+    CHECK(dropped[0].time >= SimTime::from_seconds(1.001) + SimTime::from_ms(10));
+}
+
+TEST_CASE("the outgoing interface load is accumulated and divided by the elapsed time") {
+    // Finding I19. `ip_inface_statistic_update` adds the packet's bits to the interface's load
+    // total (`ip_rte_support.ex.c:4733`) and then sets the per-second figure to that total
+    // divided by the elapsed simulation time (`:4788`) -- a run-long average, not a windowed
+    // rate. The field's one consumer in the reference's whole tree is IGRP's load term,
+    // `(load_bps / link_bandwidth) * 255` (`igrp.pr.c:1359`); in this tree it is the
+    // `iface_load` attribute of the `ip_encap_ind_v4` ICI. Nothing assigned it until now, so
+    // every reader saw a permanent zero.
+    //
+    // The update is gated on the node running IGRP, which is the reference's own condition and
+    // not an optimisation: `ip_rte_frag_send` calls the updater only when
+    // `iprmd_ptr->routing_protos` carries `IPC_RTE_PROTO_IGRP` (`:5216-5219`), and
+    // `spec-ip-icmp.md` 10.2 already recorded it. The bit is the node-wide union of the
+    // interfaces' `Routing Protocol(s)`, so it is set here on one interface only.
+    Topology topo;
+    NodeIpConfig h = host({iface("192.168.0.2", "255.255.255.0")}, "192.168.0.1");
+    NodeIpConfig r = router({iface("192.168.0.1", "255.255.255.0"), iface("10.0.0.1", "255.255.255.0")});
+    r.interfaces[0].routing_protocols = rte_proto_bit::igrp;
+    NodeIpConfig x = host({iface("10.0.0.2", "255.255.255.0")}, "10.0.0.1");
+    topo.add("H", h);
+    topo.add("R", r);
+    topo.add("X", x);
+    topo.connect("H", 0, "R", 0, SimTime::from_ms(1));
+    topo.connect("X", 0, "R", 1, SimTime::from_ms(1));
+    // Four 1000-byte datagrams forwarded out of R's interface 1, the last at t = 4 s.
+    std::vector<SendSpec> sends;
+    for (int k = 1; k <= 4; ++k) {
+        SendSpec s;
+        s.at = static_cast<double>(k);
+        s.dest = "10.0.0.2";
+        s.payload_bits = 8000;
+        sends.push_back(s);
+    }
+    topo.node("H").hooks->sends = sends;
+    REQUIRE(topo.run(sec(6)).has_value());
+
+    const ModuleData* rd = topo.data("R");
+    REQUIRE(rd != nullptr);
+    // 8000 payload bits + a 160-bit IPv4 header, four times, all out of interface 1.
+    CHECK(rd->ifaces.at(1).load_bits == Approx(4 * 8160.0));
+    // The last packet left at t = 4.001 s (1 ms of link delay from H), so the per-second figure
+    // is 32640 / 4.001.
+    CHECK(rd->ifaces.at(1).load_bps == Approx(4 * 8160.0 / 4.001).epsilon(1e-6));
+    // The interface H's traffic arrived on carried nothing outbound except the ICMP-free path.
+    CHECK(rd->ifaces.at(0).load_bits == Approx(0.0));
+    CHECK((rd->node_routing_protocols & rte_proto_bit::igrp) != 0);
+
+    SECTION("a node that does not run IGRP accumulates nothing") {
+        Topology plain;
+        NodeIpConfig h2 = host({iface("192.168.0.2", "255.255.255.0")}, "192.168.0.1");
+        NodeIpConfig r2 =
+            router({iface("192.168.0.1", "255.255.255.0"), iface("10.0.0.1", "255.255.255.0")});
+        NodeIpConfig x2 = host({iface("10.0.0.2", "255.255.255.0")}, "10.0.0.1");
+        plain.add("H", h2);
+        plain.add("R", r2);
+        plain.add("X", x2);
+        plain.connect("H", 0, "R", 0, SimTime::from_ms(1));
+        plain.connect("X", 0, "R", 1, SimTime::from_ms(1));
+        plain.node("H").hooks->sends = sends;
+        REQUIRE(plain.run(sec(6)).has_value());
+        const ModuleData* pd = plain.data("R");
+        REQUIRE(pd != nullptr);
+        CHECK(pd->forwarded_packets == 4);
+        CHECK(pd->ifaces.at(1).load_bits == Approx(0.0));
+        CHECK(pd->ifaces.at(1).load_bps == Approx(0.0));
+    }
+}
+
+TEST_CASE("an IS-IS PDU keeps its own size and fragments on a 20-byte header") {
+    // Finding I10. The reference's encapsulation sets the datagram's size with
+    // `op_pk_bulk_size_set (ip_pkptr, data_len * 8)` (`ip_encap_v4.pr.c:549`), where `data_len`
+    // started as the PDU's own total size (`:272`) and, for IS-IS only, had the 20-byte IP header
+    // taken OFF it (`:449`). An IS-IS datagram's total is therefore the PDU's size exactly: the
+    // header displaces the first 20 bytes of the PDU rather than adding to it.
+    //
+    // Ours added the header's 160 bits on top of the whole PDU. The register filed that and the
+    // 40-byte fragment header as two halves; they are one defect. `fragment_and_send` derives the
+    // header size as (total size - frag_len), so a datagram that is 160 bits too large makes that
+    // difference 40 bytes instead of 20, and every fragment is cut 20 bytes short.
+    Topology topo;
+    NodeIpConfig r = router({iface("10.0.1.1", "255.255.255.0"), iface("10.0.2.1", "255.255.255.0")});
+    NodeIpConfig peer = router({iface("10.0.2.2", "255.255.255.0")});
+    topo.add("R", r, 0, "isis");
+    topo.add("P", peer, 0, "isis");
+    topo.connect("R", 1, "P", 0, SimTime::from_ms(1));
+
+    SendSpec s;
+    s.at = 1.0;
+    s.dest = "10.0.9.9";
+    s.out_intf = 1;
+    // 2980 bytes. With the header displacing 20 of them the datagram is 2980 bytes with a
+    // 2960-byte payload, so a 1500-byte MTU takes 20 bytes of header and 1480 of payload per
+    // fragment: ceil(2960 / 1480) = 2 fragments exactly.
+    s.payload_bits = 2980 * 8;
+    topo.node("R").hooks->sends = {s};
+    REQUIRE(topo.run(sec(3)).has_value());
+
+    const ModuleData* rd = topo.data("R");
+    REQUIRE(rd != nullptr);
+    CHECK(rd->drops_by_reason.empty());
+    // `IP.Traffic Sent` counts every fragment handed to the interface (spec 10.2). With the
+    // 160-bit inflation the header came out as 40 bytes, leaving 1460 per fragment and
+    // ceil(2960 / 1460) = 3 pieces (1460, 1460, 40).
+    CHECK(topo.stat_count("R", stat_name::traffic_sent) == 2);
+    CHECK(rd->forwarded_packets == 1);
+}

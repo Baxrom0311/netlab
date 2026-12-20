@@ -57,6 +57,11 @@ struct Iface {
     std::int32_t in_strm = kPortNumInvalid;
     bool link_up = true;             // link `condition`; no link => up
     double link_bandwidth = 0;       // bps, 0 = unknown
+    // Outgoing load. `load_bits` is the running total of bits handed to this interface since the
+    // run started and `load_bps` is that total divided by the current simulation time -- which
+    // is the reference's definition, not a windowed rate: `ip_inface_statistic_update` adds the
+    // packet's bits at `ip_rte_support.ex.c:4733` and divides at `:4788` (finding I19).
+    double load_bits = 0;
     double load_bps = 0;
     double reliability = 1.0;
     std::uint32_t routing_protocols = 0;  // `Routing Protocol(s)` bits, see rte_proto_bit

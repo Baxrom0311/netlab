@@ -463,6 +463,13 @@ background tracer -2, unspecified -1. Custom higher-layer protocols get ids from
 5. Read `vrf_index`; if != -1 set the datagram's numbered field 1000.
 6. Create `ip_dgram_v4`, put the PDU in `data`, fill the header record: src/dest, connection class,
    `orig_len = frag_len = data_len`, `ttl` from ICI, protocol, tos, compression None,
+   *(added 2026-12-20, finding I10: the datagram's SIZE is then set with
+   `op_pk_bulk_size_set (ip_pkptr, data_len * 8)` — `ip_encap_v4.pr.c:549` — and `data_len` began
+   as the PDU's own total size at `:272`. For every protocol but IS-IS that is the 20-byte header
+   plus the PDU; for IS-IS, where step 4 took 20 bytes off `data_len`, the total is the PDU's size
+   exactly, so the header displaces the first 20 bytes of the PDU instead of adding to it. This
+   matters beyond the wire size: 10.1 derives the fragment header as (total size − `frag_len`),
+   which is 20 bytes only if the total was set this way.)*
    `original_size` = 160 (320 for IPv6) + current total size bits, `CE = 0`, `ECT` = ICI ECN,
    `frag = 0`. Set bulk size = `data_len * 8`. Send on the network stream (ordinary, not forced).
 
@@ -542,12 +549,23 @@ function acts on the decision [ip_rte_support.ex.c]. Order of operations in **ar
     use the route-map result; invalid -> drop "Dropped by Policy Routing".
 16. PIX outbound filters, source NAT (out of scope); NAT failure drops.
 17. MANET redirects (out of scope).
-18. If resolution failed and no MANET redirect: drop with "Routing Blackhole" (unicast), "Multicast
-    Packet on Broadcast Media" (multicast from below) or "Outgoing Interface Does Not Support
-    Multicast" (multicast from above).
+18. If resolution **returned FAILURE** and no MANET redirect: drop with "Routing Blackhole"
+    (unicast), "Multicast Packet on Broadcast Media" (multicast from below) or "Outgoing Interface
+    Does Not Support Multicast" (multicast from above). **Corrected 2026-12-20 (finding I4):**
+    this step fires on the destination resolver's *return code*, not on its drop decision, and on
+    a node with no MANET routing protocol the only resolver that returns FAILURE is the multicast
+    one (`ip_rte_support.ex.c:7116`). The two failure returns on the unicast path, `:6208` and
+    `:6284`, are both inside `ip_manet_is_enabled` tests. Every unicast drop decision -- "No route
+    to destination" (`:6247`), "No Route to Destination" (`:6863`), "Null0 next hop" (`:6354`),
+    "Invalid Output interface" (`:6397`), "Dropped on a non-routing node" (`:6499`, `:6997`,
+    `:7018`), "Forwarding interface is Loopback" (`:6511`), "No Valid Next hops" (`:6659`) -- sets
+    `destroy_pkt` and returns SUCCESS, so it does NOT drop here. It is carried through step 19,
+    queued for the CPU at step 25 and discarded by `ip_rte_packet_send` (`:2426`) only once its
+    service has completed.
 19. **Received statistics**: only now, and only for lower-layer packets, write
     `IP.Traffic Received (packets/sec)` (and Broadcast/Multicast Traffic Received by `pkt_dest_type`)
-    (17.1). Hence packets dropped by steps 1-18 are not counted as received.
+    (17.1). Hence packets dropped by steps 1-17, and a multicast datagram dropped by step 18, are
+    not counted as received -- but an unroutable unicast datagram is (finding I4).
 20. Fast-address resolution of the destination for unicast non-RSVP packets (global table).
 21. If the chosen output interface is Shutdown: drop "Rejected at Shutdown Interface" (+ log).
 22. Record Route option processing (10.4) when options are set, the output is a single valid

@@ -673,7 +673,13 @@ std::optional<QueuedPacket> QueueManager::dequeue(SimTime now) {
         default: break;
     }
     if (q.pk.empty()) {
-        q.idle_start = now;
+        // No RED idle stamp here. The reference keeps `start_idle_time` per queue
+        // (`oms_qm.h:528-530`) but only ever writes it through `oms_qm_initialize_all_pools`
+        // (`oms_qm.ex.c:3858-3860` -> `oms_qm_red_variables_update`, `oms_qm.ex.c:3333-3334`),
+        // and the dequeue path calls that only once every queue is empty and the processor is
+        // marked idle (`oms_qm.ex.c:1211-1227`). A queue that empties while the interface stays
+        // busy therefore keeps the old stamp, so its idle decay is measured from the last time
+        // the WHOLE interface went idle (finding I7).
         // An emptied queue's deficit is reset to its weight / quantum (spec 14.4).
         q.deficit = profile_.scheme == QueueScheme::Mwrr ? q.cfg.weight : q.quantum;
         q.bytes_served = 0;
@@ -702,9 +708,9 @@ SimTime QueueManager::service_time(std::uint64_t bits) const {
 }
 
 void QueueManager::server_idle(SimTime now) {
-    for (Queue& q : queues_) {
-        if (q.pk.empty()) q.idle_start = now;
-    }
+    // Every queue of the pool is stamped, not only the empty ones: this is the one site that
+    // writes RED's idle base, and it stands for `oms_qm_initialize_all_pools` (finding I7).
+    for (Queue& q : queues_) q.idle_start = now;
     if (packets_ == 0) reset_scheduler();
 }
 

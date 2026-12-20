@@ -248,7 +248,8 @@ void IpEncap::encap_enter() {
         }
     }
 
-    if (n->protocol == proto::isis) {
+    const bool isis = n->protocol == proto::isis;
+    if (isis) {
         // IS-IS PDUs do not carry an IP header, so 20 bytes come off the length.
         data_len = data_len > kIpv4HeaderBytes ? data_len - kIpv4HeaderBytes : 0;
         if (auto req = op_ici_create(fmt_name::rte_req_v4)) {
@@ -271,9 +272,19 @@ void IpEncap::encap_enter() {
     }
     d.orig_len = static_cast<std::uint32_t>(data_len);
     d.frag_len = d.orig_len;
-    d.original_size = kIpv4HeaderBits + pdu->size_bits();
+    // Finding I10. The reference's encapsulation sets the datagram's size with
+    // `op_pk_bulk_size_set (ip_pkptr, data_len * 8)` (`ip_encap_v4.pr.c:549`), where `data_len`
+    // started as the PDU's own total size (`:272`) and, for IS-IS only, had the 20-byte IP header
+    // taken OFF it (`:449`). So an IS-IS datagram's total is the PDU's size exactly: the header
+    // displaces the first 20 bytes of the PDU instead of being added to it. Ours added the
+    // header's 160 bits on top of the whole PDU, so the datagram left 160 bits too large -- and
+    // because `fragment_and_send` derives the header size as (total - frag_len), that error also
+    // turned the fragment header into 40 bytes and cut the fragments 20 bytes short. The two
+    // halves of I10 are one defect: fixing the size fixes both.
+    const std::uint64_t own_bits = dgram_own_bits(d);
+    d.original_size = isis ? pdu->size_bits() : own_bits + pdu->size_bits();
     (void)dgram_set(*dgram, d);
-    dgram->set_abstract_size(dgram_own_bits(d));
+    dgram->set_abstract_size(isis ? own_bits - std::min(own_bits, kIpv4HeaderBits) : own_bits);
     dgram->encapsulate(std::move(*pdu));
     (void)op_pk_send(std::move(*dgram), outstrm_to_network_);
     (void)op_ici_install(std::nullopt);

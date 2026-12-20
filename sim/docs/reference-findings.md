@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 65
+    open findings: 57
 
 ## Settled by a reading, and NOT a finding
 
@@ -352,13 +352,24 @@ should not spend it again.
 ### I2 — a route whose next hop is not on a local network is rejected outright
 
 - **Module:** ip
-- **Status:** open, unverified
-- **Reference:** `ip_cmn_rte_table.ex.c:469-575`, `:4522`
-- **Ours:** `sim/modules/ip/src/fib.cpp:82-88`, `include/netlab/ip/routing_api.hpp:43`
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `ip_cmn_rte_table.ex.c:469-575` (the verifier: `void`, no refusal path),
+  `:658-664` (its one caller, which ignores it and inserts), `:4521-4560`
+  (`inet_cmn_rte_table_recursive_lookup_cache`), `:2346-2406`
+  (`ip_cmn_rte_static_route_add`, the only kind the reference holds back)
+- **Ours:** `sim/modules/ip/src/fib.cpp:80-96`, `include/netlab/ip/routing_api.hpp:43`
 - **What differs:** The reference inserts such a route and resolves it recursively per packet.
-  Ours refuses it at insert.
+  Ours refuses it at insert. Verified: `ip_cmn_rte_table_port_info_verify` writes a log entry and,
+  when the next hop turns out to be directly connected after all, corrects the port info through
+  `inet_rte_addr_local_network`, but it returns `void`, so the caller cannot refuse on it and
+  does not. Static routes are the one exception, and the reference keeps them in their own
+  unresolved list rather than rejecting them -- which our `unresolved_` already reproduced.
 - **Observable:** The ordinary BGP case -- a next hop reached through the IGP -- is simply absent
-  from our table.
+  from our table. Measured: an eBGP route 10.0.0.0/8 via 203.0.113.5, offered with no
+  `indirect_next_hop` option while only 192.168.0.0/24 is a local network, now inserts as
+  `Created` with an undefined port and a lookup of 10.1.2.3 resolves in **2** steps to
+  192.168.0.2 on interface 1. Before the fix the add returned `Rejected`, `changed_forwarding`
+  was false and `find()` returned nullptr.
 
 ### I3 — the backup list tie-breaks the opposite way and a second offer mutates its stored distance
 
@@ -392,13 +403,29 @@ should not spend it again.
 ### I4 — an unroutable datagram is not counted as received and is charged no CPU service
 
 - **Module:** ip
-- **Status:** open, unverified
-- **Reference:** `ip_rte_support.ex.c:1980`, `:2423`, `ip_rte_central_cpu.pr.c:292`
-- **Ours:** `sim/modules/ip/src/forwarding.cpp:447-463`
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `ip_rte_support.ex.c:1893-1927` (the early discard, taken only when the resolver
+  returned FAILURE), `:1980` (the received statistic, after it), `:2426` (the late discard),
+  `ip_rte_central_cpu.pr.c:291-310`; and for *which* reasons reach which site: `:6247`, `:6863`
+  ("No route to destination", both `FRET (OPC_COMPCODE_SUCCESS)`), `:6354` ("Null0 next hop"),
+  `:6397` ("Invalid Output interface"), `:6499`, `:6997`, `:7018` ("Dropped on a non-routing
+  node"), `:6511` ("Forwarding interface is Loopback"), `:6659` ("No Valid Next hops"), against
+  `:6208` and `:6284` (the only unicast FAILURE returns, both inside `ip_manet_is_enabled`) and
+  `:7116` (the multicast one).
+- **Ours:** `sim/modules/ip/src/forwarding.cpp:447-462`, `:603-612`
 - **What differs:** The reference writes the received statistic, enqueues the datagram and
-  discards it after its service completes. Ours discards before the write.
+  discards it after its service completes. Ours discards before the write. The entry's reference
+  side is right, and the reason is stronger than the citations said: step 18 of
+  `spec-ip-icmp.md` fires on the resolver's *return code*, not on its drop decision, and on a node
+  with no MANET protocol the only resolver that returns FAILURE is the multicast one. Our own
+  `spec-ip-icmp.md` step 19 ("packets dropped by steps 1-18 are not counted as received") stated
+  the reference wrongly and was corrected in the same change.
 - **Observable:** `IP.Traffic Received` undercounts, the CPU is not charged, and our own discard
-  branch in `packet_send` is unreachable as a result.
+  branch in `packet_send` is unreachable as a result -- all three confirmed. Measured: a router at
+  100 packets/s receiving one datagram matching a Null0 static route and one matching nothing
+  wrote **2** `IP.Traffic Received` samples and **2** `Forwarding Memory Queuing Delay` samples
+  after the fix and **0** and **0** before it, and the first `Traffic Dropped` sample moved from
+  the arrival instant to one 10 ms service later.
 
 ### I6 — DWRR and MDRR serve a newly selected queue without re-checking the deficit
 
@@ -430,12 +457,24 @@ should not spend it again.
 ### I7 — RED's idle decay is measured per queue, not per interface
 
 - **Module:** ip
-- **Status:** open, unverified
-- **Reference:** `oms_qm.ex.c:2754`, `:3334`, `:3858`
-- **Ours:** `sim/modules/ip/src/qos.cpp:245`, `:537`
-- **What differs:** The reference measures time since the whole interface last went idle.
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `oms_qm.ex.c:2749-2756` (the decay), `:3333-3334` (the only writer of
+  `start_idle_time`), `:3858-3860` (which calls it for every queue of the pool),
+  `:1211-1227` (the dequeue path reaches that only once every queue is empty and the processor is
+  marked idle), `include/oms_qm.h:526-530`
+- **Ours:** `sim/modules/ip/src/qos.cpp:296`, `:587`, `:621`
+- **What differs:** The reference measures time since the whole interface last went idle. The
+  stamp is a per-queue field (`oms_qm.h:529`, inside the "Per-Q run-time vars for RED" struct),
+  but the only site that writes it is `oms_qm_red_variables_update`, reached solely through
+  `oms_qm_initialize_all_pools`, which loops over every queue of the pool with one
+  `current_time` -- so draining one queue while the interface keeps serving another leaves that
+  queue's stamp alone. Ours re-stamped the queue inside `dequeue()` the moment it emptied.
 - **Observable:** Our average has decayed less, so we drop more. Identical for single-queue FIFO,
-  which is why the unit tests pass.
+  which is why the unit tests pass. Measured: a queue whose average stands at 4.03125 when it
+  drains at t = 1 ms, re-entered at t = 3 ms while the interface never went idle, decays to
+  **0.50390625** (three whole 1 ms steps from t = 0) where ours gave **1.0078125** (two steps from
+  the drain). With thresholds 0.75/8.0 and denominator 1 that is the difference between an
+  arrival no draw can select and one a draw of 0.03 drops.
 
 ### I8 — RED with no configured rows never drops
 
@@ -461,21 +500,49 @@ should not spend it again.
 ### I9 — the load-balancing cache is cleared wholesale on every table change
 
 - **Module:** ip
-- **Status:** open, unverified
-- **Reference:** `ip_cmn_rte_table.ex.c:4132-4165`, `:4435`
-- **Ours:** `sim/modules/ip/src/fib.cpp:59`, `:523`
-- **What differs:** The reference re-picks only when the matched entry pointer changed.
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `ip_cmn_rte_table.ex.c:4129-4162` (the lazy re-validation: re-look-up only when
+  `last_update_time > creation_time`, re-pick only when `best_entry_ptr !=
+  dest_src_entry_ptr->route_entry_ptr`, and the stamp refreshed on every validated use),
+  `:4435-4457` (`dest_src_table_entries_remove`, which purges precisely the keys of a next hop
+  that went away)
+- **Ours:** `sim/modules/ip/src/fib.cpp:51-60`, `:536-556`,
+  `include/netlab/ip/fib.hpp:306-321`
+- **What differs:** The reference re-picks only when the matched entry pointer changed. Verified,
+  and the entry's own count of what that costs was right: ours cleared the whole map in `touch()`,
+  so every table update re-randomised every live flow. Our `spec-ip-routing-core.md` section 9.2
+  already wrote the reference's algorithm out correctly, pseudocode and all -- this was a drift
+  from our own specification, not a misreading of the reference. Deviation 24.3.6, which claimed
+  the cache was absent, was withdrawn in the same change.
 - **Observable:** Any unrelated routing update re-randomises every live flow's chosen path.
+  Measured: a flow cached on hop 2 of a two-hop entry, after an unrelated 11.0.0.0/8 insert and
+  with a draw that would pick hop 1, stays on interface **2** and the cache keeps **2** entries;
+  before the fix it moved to interface **1** and the cache held **1**. And a new, more specific
+  entry that carries the same hop re-picks: interface **5** after the fix, **2** before -- that
+  is the entry-pointer comparison, and it is the half the first observable does not reach.
 
 ### I10 — an IS-IS datagram leaves 160 bits too large and its fragment header is 40 bytes
 
 - **Module:** ip
-- **Status:** open, unverified
-- **Reference:** `ip_encap_v4.pr.c:449`, `:549`
-- **Ours:** `sim/modules/ip/src/encap.cpp:250`, `:276`, `src/formats.cpp:222`
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `ip_encap_v4.pr.c:272` (`data_len` starts as the PDU's own total size), `:449`
+  (IS-IS takes the 20-byte header off it), `:520-521` (`orig_len = frag_len = data_len`), `:549`
+  (`op_pk_bulk_size_set (ip_pkptr, data_len * 8)` — the datagram's whole size)
+- **Ours:** `sim/modules/ip/src/encap.cpp:251-253`, `:271-283`,
+  `src/forwarding.cpp:786-791` (where the fragment header is derived)
 - **What differs:** The reference models the encapsulated data through bulk size with a zero-sized
-  data field, and its fragment header is 20 bytes.
-- **Observable:** A fragmented IS-IS PDU is split into the wrong number of pieces.
+  data field, and its fragment header is 20 bytes. **The two halves of this entry are one defect,
+  and the second is a consequence of the first.** `data_len` begins as the PDU's total size, so
+  after the IS-IS subtraction `op_pk_bulk_size_set` makes the datagram's total equal the PDU's
+  size exactly: the IP header displaces the first 20 bytes of the PDU instead of adding to it.
+  Ours added the header's 160 bits on top of the whole PDU. Because `fragment_and_send` derives
+  the fragment header as (total size − `frag_len`), that one error is also what produced the
+  40-byte header — there is no separate 40-byte constant anywhere, and the entry's citation of
+  `src/formats.cpp:222` for it was wrong. Fixing the size fixes both halves.
+- **Observable:** A fragmented IS-IS PDU is split into the wrong number of pieces. Measured: a
+  2980-byte IS-IS PDU leaving a 1500-byte MTU is handed to the interface as **2** fragments after
+  the fix (20 bytes of header and 1480 of payload each, ceil(2960/1480) = 2) and was **3** before
+  it (40 bytes of header and 1460 of payload, ceil(2960/1460) = 3, the last carrying 40).
 
 ### I11 — the 1 % bandwidth floor is applied per queue instead of to the pool
 
@@ -569,11 +636,23 @@ should not spend it again.
 ### I15 — a static route resolved through another route is pinned to that route's first hop
 
 - **Module:** ip
-- **Status:** open, unverified
-- **Reference:** `ip_cmn_rte_table.ex.c:2360-2403`
-- **Ours:** `sim/modules/ip/src/fib.cpp:305-315`
-- **What differs:** The reference re-resolves per packet.
-- **Observable:** The static route does not follow the underlying route's change.
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `ip_cmn_rte_table.ex.c:2346-2406` (`ip_cmn_rte_static_route_add`: the lookup at
+  `:2369-2372` decides resolved-or-not only, `Inet_Cmn_Rte_Table_Entry_Add` at `:2389-2392` gets
+  the configuration's own `port_info`, and `:2399` flags the resolving route), `:4521-4560`
+  (the per-packet recursive lookup that resolves it)
+- **Ours:** `sim/modules/ip/src/fib.cpp:317-329`
+- **What differs:** The reference re-resolves per packet. Verified: the resolving route's own next
+  hop and port info are never copied into the static entry -- the lookup result is used for the
+  resolved/unresolved decision and for `ip_cmn_rte_table_entry_static_flag_set`, nothing else.
+  Ours copied `hops.front().port` of the resolving route into the static entry, which froze the
+  decision at the instant of resolution.
+- **Observable:** The static route does not follow the underlying route's change. Measured: a
+  static 10.0.0.0/8 via 172.16.5.5, released by an OSPF 172.16.0.0/16 via 192.168.0.1 on
+  interface 1, then covered by a more specific OSPF 172.16.5.0/24 via 192.168.9.1 on interface 2.
+  After the fix a lookup of 10.1.2.3 takes **2** steps to 192.168.9.1 on interface 2; before it
+  took **1** step to 172.16.5.5 on interface 1, and the entry's hop carried a defined port where
+  the reference leaves it unset.
 
 ### I16 — Default Queue is an array index where the reference resolves it by queue number or priority
 
@@ -652,22 +731,52 @@ should not spend it again.
 ### I19 — load_bps is read and never assigned
 
 - **Module:** ip
-- **Status:** open, unverified -- low impact today
-- **Reference:** `ip_rte_support.ex.c:4733`, `:4788`
-- **Ours:** `sim/modules/ip/include/netlab/ip/iface.hpp:60`, `src/forwarding.cpp:394`
-- **What differs:** The field exists and is read in `ip_encap_ind_v4`; nothing writes it.
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `ip_rte_support.ex.c:4733` (the accumulation), `:4788` (the division by elapsed
+  simulation time), `:5216-5219` (`ip_rte_frag_send`'s IGRP gate on the node-wide
+  `routing_protos`), `igrp.pr.c:1359` (the field's only consumer in the whole reference tree:
+  `(load_bps / link_bandwidth) * 255`)
+- **Ours:** `sim/modules/ip/include/netlab/ip/iface.hpp:60-65`, `src/forwarding.cpp:663-679`,
+  `src/dispatch.cpp:508`, `include/netlab/ip/module_data.hpp:270-273`
+- **What differs:** The field exists and is read in `ip_encap_ind_v4`; nothing writes it. Two
+  corrections to this entry. The reference's figure is a **run-long average**, total bits divided
+  by `op_sim_time()`, not a windowed rate. And the update is **gated on the node running IGRP** --
+  the reference calls the updater only when `iprmd_ptr->routing_protos` carries
+  `IPC_RTE_PROTO_IGRP`, with the comment that this is "for simulation efficiency purposes". That
+  gate is not an optimisation we may drop, and our own `spec-ip-icmp.md` 10.2 already recorded it,
+  so the first attempt at this fix -- accumulating unconditionally -- was wrong and the
+  specification caught it. The node-wide union was computed in `wake_routing_protocols` and
+  thrown away; it is now kept on `ModuleData`.
 - **Observable:** Interface load is always 0, and EIGRP's load term with it. Harmless until an
-  IGRP module exists.
+  IGRP module exists -- confirmed, since nothing in this tree sets the IGRP bit outside a test.
+  Measured: a router whose interface 0 carries the IGRP bit, forwarding four 1000-byte datagrams
+  at t = 1..4 s, ends with `load_bits` = **32640** (4 x (8000 + 160)) and `load_bps` =
+  **8157.96050987** (32640 / 4.001, the last datagram arriving 1 ms after it was sent); both were
+  **0** before. Dropping the IGRP gate instead gives the same 32640 and 8157.96 on a router that
+  runs no IGRP at all, where the reference gives 0.
 
 ### I20 — the BGP bit is not forced on for every non-MANET interface
 
 - **Module:** ip
-- **Status:** open, unverified -- low impact
-- **Reference:** `ip_dispatch.pr.c:4013`
-- **Ours:** `sim/modules/ip/src/dispatch.cpp:507`
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `ip_dispatch.pr.c:4012-4013` (the forced OR, the last statement of
+  `ip_dispatch_routing_options_add`), `:3990-3992` (the three MANET protocols in the same switch,
+  which set no bit of their own)
+- **Ours:** `sim/modules/ip/src/dispatch.cpp:506-515`,
+  `include/netlab/ip/module_data.hpp:270-273`
 - **What differs:** The reference comments "Set BGP to always receive the intrpt from IP" and ORs
-  the bit unconditionally; ours ORs interface rows only.
-- **Observable:** Small in practice, because our BGP self-starts.
+  the bit unconditionally; ours ORed interface rows only. **The title is wrong and stays only
+  because the id must not move:** the OR is not per interface at all, and it is not conditioned on
+  MANET. It is one statement on the NODE's own `module_data.routing_protos`, after the interface
+  walk, with no condition. "Non-MANET" presumably came from the MANET cases a few lines above,
+  which `break` without setting any bit -- that is a property of those protocols, not a condition
+  on this OR. BGP is configured on the node rather than on an interface, which is why no interface
+  row can carry its bit and why forcing it is the only way BGP ever receives the interrupt.
+- **Observable:** Small in practice, because our BGP self-starts. Measured on a router with OSPF
+  named on its one interface and BGP named nowhere: the BGP process is now woken **1** time, with
+  code `kCodeRoutingWakeOperate` at t = 0, and `woken_routing_protocols` is `{"bgp", "ospf"}`;
+  before the fix it was woken **0** times, its code stayed -1 and the list was `{"ospf"}`. A host
+  still wakes nothing, because the whole function returns early for one.
 
 ### A1 — queue service is strict priority by service category where the reference's default is round robin
 
@@ -1773,15 +1882,30 @@ should not spend it again.
 ### T7 — the CWND and RCV-WND send-delay stopwatches are armed on events where nothing was sent
 
 - **Module:** tcp
-- **Status:** open, unverified
-- **Reference:** `tcp_conn_v3.pr.c:4426`, `:4457-4481`, `:5300`, `:5306-5313`
-- **Ours:** `sim/modules/tcp/src/conn.cpp:1651-1683`
+- **Status:** open, VERIFIED -- **narrowed 2026-12-20 to its Nagle half; the window half closed**
+- **Reference:** `tcp_conn_v3.pr.c:4426-4482` (the window half: the whole arming block is inside
+  `if (new_buffer_size < old_snd_buf_size)`, and the `new_buffer_size > 0.0` test at `:4457` is
+  the "data still left" condition), `:5290-5316` (the Nagle half: armed at `:5299-5300` when a
+  sub-MSS segment is blocked and written at `:5310-5313` when one is released, both inside the
+  segment-size decision, not in the delay-stats block)
+- **Ours:** `sim/modules/tcp/src/conn.cpp:1649-1693`, `:1301-1333` (`next_seg_size`, where the
+  Nagle half belongs and is not)
 - **What differs:** The reference arms them only when the send buffer shrank during the event and
   data is still left. Ours arms on any event that ends with data left, including one in which
-  nothing was sent. Our Nagle stopwatch also uses a different condition and writes at the next
-  shrink rather than on the branch that blocked.
+  nothing was sent. **That half is fixed.** Our Nagle stopwatch also uses a different condition
+  and writes at the next shrink rather than on the branch that blocked -- **that half is still
+  open**, and it is not a one-line move: the reference writes the Nagle delay only on the branch
+  that actually releases a sub-MSS segment, so our `next_seg_size()` would have to stop being
+  `const` and take over both the arm and the write. Our own `spec-tcp.md` already states both
+  halves correctly -- §445 for the window half, §453 for the Nagle half ("start the Nagle
+  stopwatch; `Send Delay (Nagle's)` is written when data finally goes") -- so both were drifts
+  from our specification rather than misreadings of the reference.
 - **Observable:** `Send Delay (CWND)` and `(RCV-WND)` are systematically larger here, measured
   from the first blocked event instead of the last productive one, and the sample counts differ.
+  Measured on the window half: a 40 KB Reno transfer over a 100 ms round trip wrote **18**
+  `Send Delay (CWND)` samples summing to **0.3 s** with a first sample of **0** after the fix,
+  against **19** samples summing to **0.4 s** with a first sample of **0.1 s** before it -- the
+  extra 100 ms being the round trip the clock was started early by.
 
 ### T8 — the delayed-ACK segment counter is reset by every ACK-bearing segment here
 
@@ -1970,14 +2094,33 @@ should not spend it again.
 ### T15 — New Reno's partial-window deflation is guarded against unsigned underflow here and not there
 
 - **Module:** tcp
-- **Status:** open, unverified -- reachability not demonstrated
-- **Reference:** `tcp_conn_v3.pr.c:1712`; `include/tcp_v3.h:174` (`TcpT_Size` is `unsigned int`)
-- **Ours:** `sim/modules/tcp/src/conn.cpp:1935`
+- **Status:** open, PLAUSIBLE -- reference side VERIFIED 2026-12-20, reachability still not
+  demonstrated and nothing shipped
+- **Reference:** `tcp_conn_v3.pr.c:1709` (the subtraction, inside the
+  `tcp_seq_lt (snd_una, snd_recover)` branch of `tcp_cwnd_update`), `:500` (`cwnd` is declared
+  `TcpT_Size`), `:1692` (`acked_bytes` likewise), `:2103` (the trace prints it with `%u`);
+  `include/tcp_v3.h:174` (`TcpT_Size` is `unsigned int`)
+- **Ours:** `sim/modules/tcp/src/conn.cpp:1943-1944`
 - **What differs:** `cwnd = cwnd - acked_bytes + snd_mss` on an unsigned type wraps to about 2^32
-  if a partial ACK acknowledges more than cwnd. Ours floors at one MSS.
+  if a partial ACK acknowledges more than cwnd. Ours floors at one MSS. Both cited facts were
+  re-read and hold, and `cwnd`'s own declaration -- which the entry did not cite and which is what
+  decides whether the wrap happens at all -- is `TcpT_Size` too.
 - **Observable:** Every downstream use would behave as an unlimited window for the rest of the
   recovery epoch in the reference. Needs a large cumulative jump inside recovery; the scenario was
-  not constructed.
+  not constructed. **Still not constructed, and there is now an argument that it cannot be.** The
+  wrap needs `acked_bytes > cwnd + snd_mss` on a *partial* ACK. A partial ACK cannot advance past
+  `snd_recover`, so the jump is bounded by the distance to the next hole, which is at most the
+  segments the receiver buffered while sending duplicate ACKs -- and each of those duplicate ACKs
+  inflated `cwnd` by one MSS. `cwnd` therefore grows at least as fast as the jump the eventual
+  cumulative ACK can make. Worked example: a 44-segment window of 1460 with segments 1 and 40 lost
+  gives `acked_bytes` = 39 x 1460 = 56 940 against a `cwnd` of roughly
+  32 768 + 3 x 1460 + 41 x 1460 = 97 000. **Where the reasoning stops:** this assumes the
+  reference inflates on every duplicate ACK over the whole recovery, which our own
+  `conn.cpp:894-895` and `:2048` reproduce and which closed finding T11 corroborates, but the
+  inflation was not traced in the reference line by line for this entry. Until it is, the entry
+  stays open and no change ships -- a guard whose removal no scenario can distinguish is not
+  shippable, and reproducing a 4 GB congestion window on the strength of an untested path would be
+  the worse of the two errors.
 ### R1 — the convergence statistics are written per event here and per convergence cycle in the reference
 
 - **Module:** rip, eigrp, ospf
