@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 51
+    open findings: 52
 
 ## Settled by a reading, and NOT a finding
 
@@ -4805,6 +4805,40 @@ should not spend it again.
 - **Fix:** `rt.establishing = false;` after the write at `proc_rsvp.cpp:925`, outside the guard,
   because it is protocol state. `proc_lsp.cpp` was given the same shape; only the RSVP site carries
   a demonstrated claim.
+
+### M40 — only one LDP peer can ever open a session passively, because the re-arm condition is hardwired false
+
+- **Module:** mpls
+- **Status:** open, reference side VERIFIED 2026-12-20, not fixed -- found as a side effect while
+  building the `ip` module into the MPLS test harness for M4/M5/M20, and outside those three
+- **Reference:** `mpls/mpls_ldp_mgr.pr.c:55` defines `OPEN_IND` as
+  `(intrpt_type == OPC_INTRPT_REMOTE && intrpt_code == TPALC_EV_IND_OPEN)`, a real condition on
+  TPAL's open indication; `:62` defines `OPEN_PASSIVE` as
+  `mpls_ldp_mgr_passive_open (session_ptr->protocol)`; `:3514` is the self-transition that joins
+  them, `wait -> wait : OPEN_IND / OPEN_PASSIVE` (tr_15), so **every** accepted passive open
+  immediately re-arms a fresh listener; `:1734` and `:3590` are the two
+  `mpls_ldp_mgr_session_start (OPC_NIL, OPC_NIL, LDP_Session_Passive)` calls that create the spare
+  one, at init and on the same transition.
+- **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:182` and `:214` create the spare passive session
+  manager; `:206` is `MplsLdpMgr::cond_open_ind`, which is `return false;` with the comment *"TPAL
+  open indications have no analogue yet"*; `:211-215` is `act_open_passive`, whose own comment says
+  *"the listener is re-armed so that there is always exactly one spare passive session manager"*.
+- **What differs:** the re-arm is written and correct, and it is unreachable. `cond_open_ind` is
+  hardwired `false`, so the `wait -> wait` transition the reference takes on every passive open
+  never fires here, and `act_open_passive` never runs. The listener created at init (`:182`) is
+  therefore the only one that ever exists, so exactly **one** peer can open a session passively on
+  a node, for the whole run. The reference holds one spare at all times.
+- **Observable:** a node that is passive towards two LDP peers at once establishes **neither**
+  session. Reproduced on a hub with two neighbours whose identifiers both sort after its own, so it
+  is the passive side to both: it gains two adjacencies, `session_up` is `false` on both, and its
+  Label Requests sit in `pending_requests` for the remainder of the run -- no label binding is ever
+  exchanged in either direction. Any topology where a node is the passive side to more than one
+  neighbour is affected, which includes every hub-and-spoke whose hub sorts lowest.
+- **Not a blocker for M4/M5/M20.** Their tests name hubs so that the hub is the active side, which
+  avoids this entirely; the workaround is recorded in the test rather than hidden.
+- **What a fix needs:** TPAL open indications have no analogue in this port at all, so this is not
+  a one-line change -- either the indication is modelled, or the re-arm is driven from whatever
+  event here stands in for an accepted passive open. Decide which before writing a test.
 
 ### K1 — ICI formats declare a per-attribute default value; ours initialises every attribute to zero
 
