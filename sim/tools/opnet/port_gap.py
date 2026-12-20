@@ -13,6 +13,9 @@ Four passes, each answering a different question:
            include closure resolves is a candidate, one that needs six absent headers is not.
   cpp      Does the preprocessor finish? Answers "does the include closure resolve", nothing more.
   syntax   Does `gcc -fsyntax-only` finish? Answers "are the names and types declared".
+  warn     The same, under the project's own warning bar with -Werror. Answers "would this file be
+           allowed into the build", which is a strictly higher bar than syntax and the one
+           sim/modules/refport/CMakeLists.txt holds ref/src/ to.
   arity    For named op_* procedures, how many arguments does the reference actually pass, with
            sample call sites. This is how a declaration's shape gets settled rather than guessed.
 
@@ -24,9 +27,11 @@ PASSING A PASS IS NOT THE NEXT THING UP.
     in sim/modules/refport defines procedures with no analogue in this product as aborts that name
     themselves, precisely so that a file which clears `syntax` and then calls one stops loudly
     instead of returning a plausible zero.
-  * A file is PORTED when it is compiled into the product and a test exercises it. One file is
-    (ref/src/oms_stat_support.ex.c). A count from this tool is an upper bound on the work already
-    done, never a claim about it.
+  * Clearing `warn` means it would survive the build's own flags. It still says nothing about
+    behaviour.
+  * A file is PORTED when it is compiled into the product and a test exercises it. This tool
+    cannot measure that at all: read sim/modules/refport/CMakeLists.txt for the list. A count from
+    this tool is an upper bound on the work already done, never a claim about it.
 
 Usage:
     python3 sim/tools/opnet/port_gap.py ~/opnet_std/std \\
@@ -198,16 +203,33 @@ def include_closure(path, search_dirs, cache):
     return resolved, unresolved
 
 
+# The project's warning bar, from sim/CMakeLists.txt's netlab_warnings target. The `warn` pass
+# applies it; every other pass suppresses warnings entirely.
+WARNING_BAR = ('-Wall', '-Wextra', '-Wpedantic', '-Wshadow', '-Wconversion', '-Werror')
+
+# Mirrors target_compile_definitions in sim/modules/refport/CMakeLists.txt. include/opnet.h now
+# includes the reference's own vos.h, and vos.h:31 is an #error without a host macro, so every
+# source needs this: without it the cpp pass reports 1 of 555 rather than 484. It is a default and
+# not a --cflags argument on purpose, so that this tool and the build cannot disagree about it.
+HOST_DEFINE = '-DHOST_PC_INTEL_LINUX'
+
+
 def compiler_command(mode, path, include_dirs, reference_include, compiler, extra):
     cmd = [compiler]
     cmd += ['-E', '-o', os.devnull] if mode == 'cpp' else ['-fsyntax-only']
     # -std=gnu11: the reference's C is pre-C99 in places and relies on GNU extensions. -w: this
-    # tool counts errors, and the warning noise of 2008 C would bury them. The project's own
-    # warning bar is a separate question, settled per file in sim/modules/refport/CMakeLists.txt.
-    cmd += ['-std=gnu11', '-w']
+    # tool counts errors, and the warning noise of 2008 C would bury them.
+    #
+    # -w cannot be undone by a later -Wall, so passing the warning bar through --cflags measures
+    # nothing: gcc reports 0 errors on a file that raises 17 without -w. That is why `warn` is a
+    # mode here rather than a flag combination -- the figure was unmeasurable with this tool until
+    # 2026-12-20, and sim/modules/refport/CMakeLists.txt's per-file counts came from gcc by hand.
+    cmd += ['-std=gnu11']
+    cmd += list(WARNING_BAR) if mode == 'warn' else ['-w']
     for directory in include_dirs:
         cmd += ['-I', directory]
     cmd += ['-I', reference_include, '-I', os.path.dirname(path)]
+    cmd.append(HOST_DEFINE)
     cmd += list(extra)
     cmd.append(path)
     return cmd
@@ -357,7 +379,7 @@ def main(argv=None):
     parser.add_argument('--include', action='append', default=[], metavar='DIR[:DIR...]',
                         help='include directories to put ahead of the installation (repeatable)')
     parser.add_argument('--mode', default='all',
-                        choices=('all', 'closure', 'cpp', 'syntax', 'arity'))
+                        choices=('all', 'closure', 'cpp', 'syntax', 'warn', 'arity'))
     parser.add_argument('--names', default='',
                         help='comma-separated op_* names for --mode arity (default: every one)')
     parser.add_argument('--jobs', type=int, default=8, help='parallel compiler invocations')
@@ -406,6 +428,12 @@ def main(argv=None):
         passed, failed = compile_pass('syntax', sources, include_dirs, reference_include,
                                       args.compiler, extra, args.jobs, args.timeout)
         report_compile_pass('syntax', 'does it compile? (every name and type declared)',
+                            root, sources, passed, failed, args.top, args.list)
+    if args.mode in ('all', 'warn'):
+        passed, failed = compile_pass('warn', sources, include_dirs, reference_include,
+                                      args.compiler, extra, args.jobs, args.timeout)
+        report_compile_pass('warn', 'does it clear the project warning bar? (%s)'
+                            % ' '.join(WARNING_BAR),
                             root, sources, passed, failed, args.top, args.list)
     return 0
 
