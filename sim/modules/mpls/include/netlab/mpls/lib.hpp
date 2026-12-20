@@ -170,7 +170,14 @@ public:
     // label goes back on the free list and the NHLFE records are marked unused, so a prefix that
     // flaps does not grow the NHLFE table without bound. Returns the number of NHLFE records
     // released (spec 11.8).
-    std::size_t ftn_entry_release(std::string_view fec);
+    //
+    // `recycle_label` false keeps the FEC's own incoming label OUT of the free list while still
+    // clearing the ILM entry's binding list. That is what a topology-LDP UPDATE needs: the
+    // reference frees each NHLFE and the FLM binding's NHLFE list but keeps the binding and its
+    // label, and rebuilds under the same label (`mpls_ldp_redist_dest_update`,
+    // `mpls/mpls_ldp_topo.pr.c:708`, `:712-713`). Recycling it would hand the same label to the next FEC
+    // that asks for one while this FEC is still using it.
+    std::size_t ftn_entry_release(std::string_view fec, bool recycle_label = true);
 
     // The FEC names whose FTN entry holds an NHLFE of `lsp_name`, in FEC-name order. Maintained
     // by the two bind methods, so a failure notification touches only the rows of the LSP that
@@ -186,6 +193,13 @@ public:
     // the ILM lookup runs the simple one, which takes the tail of the list.
     LookupResult nhlfe_from_fec_find(std::string_view fec, const UniformFn& uniform);
     LookupResult nhlfe_from_label_find(std::int32_t label);
+
+    // `mpls_nhlfe_from_intf_fec_find` (`mpls/mpls_lib_support.ex.c:450-495`): among the FEC's
+    // NHLFEs, the FIRST whose outgoing interface is `iface`, and NULL when the walk found none
+    // (`:490-491`). Neither selector: no weights, no draw. The reference function's own comment
+    // says it exists so that LDP -- not CR-LDP -- can find the right NHLFE for a Label Mapping
+    // that arrived on a particular interface, which is finding M20.
+    Nhlfe* nhlfe_from_intf_fec_find(std::int32_t iface, std::string_view fec);
 
     static std::int32_t simple_selection_function(const std::vector<NhlfeInfo>& list);
     static std::int32_t weighted_selection_function(const std::vector<NhlfeInfo>& list, const UniformFn& uniform);
