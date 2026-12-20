@@ -1027,6 +1027,13 @@ void WlanMac::transmit_enter() {
             // `2*SIFS + T_ACK + T_next_fragment`, and a station that hears the ACK but not the
             // data sender gets its NAV from it. Ours sent zero there too, so such a station was
             // free to transmit into the rest of the burst.
+            //
+            // The ACK answering a burst's LAST fragment carries exactly zero, because that frame
+            // reserved only a SIFS and an ACK and this ACK consumes all of it. That is true only
+            // since finding W6 closed: while the duration field was whole microseconds rounded
+            // UP, each earlier fragment's reservation carried slack, the NAV kept whichever
+            // horizon was later, and the slack survived to the end of the burst - 148 462 ps of
+            // it, measured, at a 256-octet threshold. Removing the rounding removed it.
             const SimTime after_ack = now + air_time(phy_, kAckBits, control_rate_, true);
             dur = nav_ > after_ack ? nav_ - after_ack : SimTime{};
             ack_duration_ = dur;

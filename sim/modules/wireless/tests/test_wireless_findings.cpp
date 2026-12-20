@@ -193,18 +193,37 @@ TEST_CASE("W5: an ACK carries the remainder of the NAV, not always zero",
         // and the next fragment; the ACK answering it carries that less a SIFS and an ACK, which
         // is two SIFS (20 us), one ACK (304 us) and the next fragment.
         //
-        // The arithmetic is done on the DURATION FIELD, which is whole microseconds rounded up
-        // (finding W6, still open), not on exact times - so the figures below are the rounded
-        // ones and that is what the model must produce:
-        //   next fragment 2048 bits -> frame 2272 bits -> 1037 us reserved -> 1037 - 314 = 723 us
-        //   next fragment 2040 bits -> frame 2264 bits -> 1036 us reserved -> 1036 - 314 = 722 us
-        // and the burst's LAST fragment reserves only a SIFS and an ACK, 314 us, which the ACK
-        // consumes entirely - leaving the 148 462 ps of rounding slack the earlier fragment's
-        // reservation had over this one, because the NAV keeps whichever horizon is later. With
-        // exact durations that leftover would be zero; it is W6's cost, measured.
-        const std::int64_t t_next_fragment = 192'000'000 + 206'545'455;
-        CHECK(20'000'000 + 304'000'000 + t_next_fragment == 722'545'455);  // the exact value
-        CHECK(1'037'000'000 - 314'000'000 == 723'000'000);                 // the rounded one
+        // UPDATED 2026-12-20: finding W6 has closed, so the arithmetic is now done on EXACT
+        // times. The duration field carries a raw time rather than whole microseconds rounded
+        // up, and this section's own comment predicted what that would do - "with exact
+        // durations that leftover would be zero" - so these three values are the prediction
+        // being collected, not a fit to whatever the run prints.
+        //
+        // Control frames go at 1 Mbit/s, data at 11 Mbit/s, DSSS long preamble (192 us PLCP):
+        //   T(ACK)  = 192 + 112 / 1e6              = 304 000 000 ps
+        //   a fragment of 2048 bits -> frame 2272 bits:
+        //     T = 192 000 000 + 2272e12 / 11e6     = 192 000 000 + 206 545 455 = 398 545 455 ps
+        //   the last fragment, 2040 bits -> frame 2264 bits:
+        //     T = 192 000 000 + 2264e12 / 11e6     = 192 000 000 + 205 818 182 = 397 818 182 ps
+        // An ACK answering a fragment that has a successor carries 2*SIFS + T(ACK) + T(next):
+        //   successor is a full 2048-bit fragment (fragments 0 and 1):
+        //     20 000 000 + 304 000 000 + 398 545 455 = 722 545 455 ps
+        //   successor is the short last fragment (fragment 2):
+        //     20 000 000 + 304 000 000 + 397 818 182 = 721 818 182 ps
+        // and the ACK answering the LAST fragment carries exactly 0: that frame reserved only a
+        // SIFS and an ACK, 314 us, and the ACK consumes all of it. Under the old rounding it
+        // carried 148 462 ps instead, because each earlier fragment's reservation was rounded UP
+        // and the NAV keeps whichever horizon is later, so the slack survived to the end of the
+        // burst. Removing the rounding removes the slack, and the residue is now zero.
+        //
+        // For comparison, the three values this section asserted before W6 closed, and the
+        // rounding that produced them:
+        //   ceil(1 036 545 455 ps) = 1037 us reserved -> 1037 - 314 = 723 us
+        //   ceil(1 035 818 182 ps) = 1036 us reserved -> 1036 - 314 = 722 us
+        const std::int64_t t_next_full = 192'000'000 + 206'545'455;
+        const std::int64_t t_next_last = 192'000'000 + 205'818'182;
+        CHECK(20'000'000 + 304'000'000 + t_next_full == 722'545'455);
+        CHECK(20'000'000 + 304'000'000 + t_next_last == 721'818'182);
 
         Scenario s;
         StationOptions o = station(0.0, 1, 2);
@@ -220,10 +239,13 @@ TEST_CASE("W5: an ACK carries the remainder of the NAV, not always zero",
         REQUIRE(mb->acks_sent() > 40);
         CHECK(ma->fragments_sent() >= mb->msdus_delivered() * 4);
 
-        // Before the fix every ACK of the run carried zero and this set held one value.
-        const std::set<std::int64_t> expected{148'462, 722'000'000, 723'000'000};
+        // Before W5's fix every ACK of the run carried zero and this set held one value.
+        const std::set<std::int64_t> expected{0, 721'818'182, 722'545'455};
         CHECK(mb->ack_durations_seen() == expected);
-        CHECK(mb->max_ack_duration().ps() == 723'000'000);
+        CHECK(mb->max_ack_duration().ps() == 722'545'455);
+        // Not a whole number of microseconds, which is the W6 half of this: under the old
+        // rounding every one of these was.
+        CHECK(mb->max_ack_duration().ps() % 1'000'000 != 0);
     }
 }
 

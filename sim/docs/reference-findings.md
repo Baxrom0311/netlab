@@ -1592,7 +1592,9 @@ should not spend it again.
   now advanced by a data frame addressed to this station too, and the ACK's duration is the
   remainder of it. Falsified by `W5: an ACK carries the remainder of the NAV, not always zero`:
   with either half reverted the four-fragment burst's ACKs carried the single value {0} against
-  the measured {148 462, 722 000 000, 723 000 000} ps
+  the measured set. **That set changed on 2026-12-20 when W6 closed** and is now
+  {0, 721 818 182, 722 545 455} ps, max 722 545 455; it was {148 462, 722 000 000, 723 000 000}
+  while the duration field was whole microseconds rounded up
 - **Reference:** `wlan_mac.pr.m` extracted x2973-2977 (line 3186 of `strings -n 1 wlan_mac.pr.m`
   for the ACK's duration; 4852-4863 for the NAV update that feeds it)
 - **Ours:** `sim/modules/wireless/src/mac.cpp:911-927`
@@ -1602,11 +1604,22 @@ should not spend it again.
 - **Observable:** During a fragment burst a third station that hears the ACK but not the data
   sender gets no NAV from it here. On 11b at a 1024-octet threshold the reference's ACK carries
   about 1281 us and ours carries 0. MEASURED at a 256-octet threshold while closing: the ACKs of a
-  four-fragment MSDU carry 723 us, 723 us, 722 us and 148 462 ps, against 0 for all four before.
-  The last of those is not zero because the duration FIELD is whole microseconds rounded up
-  (finding W6, still open) and the NAV keeps whichever horizon is later, so the burst's last ACK
-  carries the rounding slack the previous fragment's reservation had over its own. With exact
-  durations it would be zero; it is W6's cost showing up in another statistic.
+  four-fragment MSDU carried 723 us, 723 us, 722 us and 148 462 ps, against 0 for all four
+  before. The last of those was not zero because the duration FIELD was whole microseconds
+  rounded up and the NAV keeps whichever horizon is later, so the burst's last ACK carried the
+  rounding slack the previous fragment's reservation had over its own. That entry then said
+  "with exact durations it would be zero; it is W6's cost showing up in another statistic", and
+  **W6 closed on 2026-12-20 and the prediction holds exactly**: the same burst now carries
+  722 545 455 ps, 722 545 455 ps, 721 818 182 ps and **0**.
+- **Re-measured 2026-12-20 (Debug, ASan+UBSan, GCC 15, this machine), with the arithmetic:**
+  control at 1 Mbit/s, data at 11 Mbit/s, DSSS long preamble, so T(ACK) = 304 000 000 ps and a
+  2048-bit fragment's frame of 2272 bits takes 192 000 000 + 2272e12/11e6 = 398 545 455 ps. An
+  ACK answering a fragment that has a successor carries `2*SIFS + T(ACK) + T(next fragment)`:
+  20 000 000 + 304 000 000 + 398 545 455 = **722 545 455 ps** where the successor is a full
+  fragment, and 20 000 000 + 304 000 000 + (192 000 000 + 205 818 182) = **721 818 182 ps** where
+  it is the short last one of 2040 bits. The ACK answering the last fragment carries **0**,
+  because that frame reserved only a SIFS and an ACK and the ACK consumes all of it. The old
+  723/722 us came from `ceil(1 036 545 455)` and `ceil(1 035 818 182)` less the 314 us.
 
 ### W6 — the duration field is a double in seconds there and 16-bit whole microseconds here
 
