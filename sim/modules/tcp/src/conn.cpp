@@ -1672,6 +1672,17 @@ void TcpConn::send_delay_stats(bool data_left) {
         if (nagle_watch_ == SimTime::max()) nagle_watch_ = t;
         return;
     }
+    // Finding T7, window half: the two window stopwatches are armed only on an event during which
+    // the send buffer actually SHRANK. In the reference the whole arming block sits inside
+    // `if (new_buffer_size < old_snd_buf_size)` (`tcp_conn_v3.pr.c:4426-4482`), so an event that
+    // sent nothing -- a pure ACK that did not open the window, a timer that found the window
+    // still shut -- starts no clock, and the delay is measured from the last productive event
+    // rather than from the first blocked one. The `new_buffer_size > 0.0` test inside it is the
+    // `data_left` argument above.
+    //
+    // The Nagle stopwatch above is NOT part of this: the reference arms and writes it inside the
+    // segment-size decision (`:5290-5316`), not here, and that half of T7 stays open.
+    if (!unsent_shrank_) return;
     if (cwnd_ < snd_wnd_) {
         if (cwnd_watch_ == SimTime::max()) cwnd_watch_ = t;
     } else if (cwnd_ > snd_wnd_) {

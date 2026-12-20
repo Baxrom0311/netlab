@@ -1237,15 +1237,30 @@ should not spend it again.
 ### T7 — the CWND and RCV-WND send-delay stopwatches are armed on events where nothing was sent
 
 - **Module:** tcp
-- **Status:** open, unverified
-- **Reference:** `tcp_conn_v3.pr.c:4426`, `:4457-4481`, `:5300`, `:5306-5313`
-- **Ours:** `sim/modules/tcp/src/conn.cpp:1651-1683`
+- **Status:** open, VERIFIED -- **narrowed 2026-12-20 to its Nagle half; the window half closed**
+- **Reference:** `tcp_conn_v3.pr.c:4426-4482` (the window half: the whole arming block is inside
+  `if (new_buffer_size < old_snd_buf_size)`, and the `new_buffer_size > 0.0` test at `:4457` is
+  the "data still left" condition), `:5290-5316` (the Nagle half: armed at `:5299-5300` when a
+  sub-MSS segment is blocked and written at `:5310-5313` when one is released, both inside the
+  segment-size decision, not in the delay-stats block)
+- **Ours:** `sim/modules/tcp/src/conn.cpp:1649-1693`, `:1301-1333` (`next_seg_size`, where the
+  Nagle half belongs and is not)
 - **What differs:** The reference arms them only when the send buffer shrank during the event and
   data is still left. Ours arms on any event that ends with data left, including one in which
-  nothing was sent. Our Nagle stopwatch also uses a different condition and writes at the next
-  shrink rather than on the branch that blocked.
+  nothing was sent. **That half is fixed.** Our Nagle stopwatch also uses a different condition
+  and writes at the next shrink rather than on the branch that blocked -- **that half is still
+  open**, and it is not a one-line move: the reference writes the Nagle delay only on the branch
+  that actually releases a sub-MSS segment, so our `next_seg_size()` would have to stop being
+  `const` and take over both the arm and the write. Our own `spec-tcp.md` already states both
+  halves correctly -- §445 for the window half, §453 for the Nagle half ("start the Nagle
+  stopwatch; `Send Delay (Nagle's)` is written when data finally goes") -- so both were drifts
+  from our specification rather than misreadings of the reference.
 - **Observable:** `Send Delay (CWND)` and `(RCV-WND)` are systematically larger here, measured
   from the first blocked event instead of the last productive one, and the sample counts differ.
+  Measured on the window half: a 40 KB Reno transfer over a 100 ms round trip wrote **18**
+  `Send Delay (CWND)` samples summing to **0.3 s** with a first sample of **0** after the fix,
+  against **19** samples summing to **0.4 s** with a first sample of **0.1 s** before it -- the
+  extra 100 ms being the round trip the clock was started early by.
 
 ### T8 — the delayed-ACK segment counter is reset by every ACK-bearing segment here
 
