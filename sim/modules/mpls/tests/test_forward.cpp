@@ -521,3 +521,47 @@ TEST_CASE("a pop that empties the stack keeps the shim field's 32 bits", "[forwa
     CHECK(shim_depth(c.host.sent[0].pk) == 1);
     CHECK(c.host.sent[0].pk.size_bits() == 1032);
 }
+
+// Finding M34. `mpls_label_space_handle_get` (mpls/mpls_lib_support.ex.c:1634-1680) CREATES the
+// label space for the arriving interface when the node has none for it yet; ours looked the index
+// up in a map and fell through to IP when it was absent. The difference only shows with
+// `Label Space Allocation = Interface Specific`, where the index is the interface rather than 0:
+// the reference enters the FEC branch, finds no FTN entry and discards, where ours handed the
+// datagram to IP as though MPLS had nothing to say about it.
+TEST_CASE("m34: an arrival on an interface with no label space yet still takes the FEC branch",
+          "[forward][m34]") {
+    Bench b;
+    b.nd.spaces.set_global(false);  // `Label Space Allocation` = Interface Specific
+    const std::int32_t n1 = b.add_nhlfe(16, 1);
+    b.ls().bind_nhlfe_to_fec("f", binding(n1));  // the FTN lives in interface 0's space
+    REQUIRE(b.nd.spaces.find(3) == nullptr);
+
+    DgramView dg;
+    dg.ttl = 64;
+    Invocation inv;
+    inv.intf_recvd_index = 3;  // nothing has ever written into interface 3's label space
+    inv.mpls_fec_name = "f";
+    ForwardResult r = packet_process(b.nd, b.host, b.datagram(1000), inv, dg);
+    CHECK(r.outcome == Outcome::Dropped);
+    CHECK(r.drop_reason == kDropNoNhlfe);
+    CHECK(b.nd.no_nhlfe_drops == 1);
+    CHECK(b.nd.delivered_to_ip == 0);
+    CHECK(b.host.to_ip.empty());
+    REQUIRE(b.host.drops.size() == 1);
+    CHECK(b.host.drops[0].reason == kDropNoNhlfe);
+    // The space itself is now there, which is the half of the reference's function that does the
+    // work: a later binding on interface 3 installs into this space rather than creating a second.
+    CHECK(b.nd.spaces.find(3) != nullptr);
+    CHECK(b.nd.spaces.size() == 2);
+
+    // The same interface in GLOBAL mode resolves to space 0, which exists, so the FTN is found and
+    // the datagram is labelled -- the behaviour that made the per-interface case look right.
+    Bench g;
+    const std::int32_t n2 = g.add_nhlfe(16, 1);
+    g.ls().bind_nhlfe_to_fec("f", binding(n2));
+    DgramView gdg;
+    gdg.ttl = 64;
+    ForwardResult gr = packet_process(g.nd, g.host, g.datagram(1000), inv, gdg);
+    CHECK(gr.outcome == Outcome::ForwardedToInterface);
+    CHECK(g.nd.spaces.size() == 1);
+}

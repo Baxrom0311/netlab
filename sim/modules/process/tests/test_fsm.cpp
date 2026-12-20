@@ -96,7 +96,15 @@ TEST_CASE("trace callback reports enter/exit/trans/block in executive order") {
                                         "enter:b", "block:b"});
 }
 
-TEST_CASE("several true conditions: the first in declaration order wins and is counted") {
+// REWRITTEN 2026-12-20, finding K11. The title and the body are unchanged in what they assert --
+// the behaviour has not changed -- but what they MEAN has. This used to read as the reference's
+// rule; it is not. `FSM_TEST_LOGIC` calls `sim_pro_err_transit` whenever the number of true
+// conditions is not exactly one (`kernel_include/p_fsm_dec.h:292-294`), and OPNET's own
+// troubleshooting page says that halts the simulation with "Program Abort: multiple true
+// transitions from state <state_name>". So this test pins a DIVERGENCE we keep on purpose, for the
+// reason K11 records: the clash fires in ten of our models and 353,373 times in one pass of the
+// suites, and failing the process here would stop every one of them.
+TEST_CASE("several true conditions: the first in declaration order wins and is counted (K11)") {
     FsmDef d;
     d.model = "amb";
     d.states = {{"b", false, "e_b", "x_b", ""}, {"c", false, "e_c", "", ""}, {"a", false, "e_a", "", ""}};

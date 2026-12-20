@@ -54,7 +54,14 @@ StatPair register_stat_pair(std::string_view group, std::string_view global_grou
 // Finding P7. See the declaration for why the index comes from this counter.
 const StatPair& NodeInfo::http_object_rt_stat(const std::string& annotation) {
     if (const auto it = http_object_rt.find(annotation); it != http_object_rt.end()) return it->second;
-    const int dim = http_object_rt_next_dim++;
+    // Finding U7. `oms_dim_stat_register:350` refuses once the descriptor's `next_dim_index`
+    // reaches the statistic's declared `max_dim_size`, and `:377` increments the index INSIDE that
+    // branch, so a refused registration does not advance it. For this statistic the declaration is
+    // 150 (`gna_http_cli.pr.m`), not the 32 its five siblings carry. The refused handle is still
+    // cached against this annotation, which is what `gna_http_cli.pr.c:979` does unconditionally,
+    // so the 151st object group is looked up once and written to never.
+    int dim = kNoLocalStat;
+    if (http_object_rt_next_dim < kStatDimHttpObjectRt) dim = http_object_rt_next_dim++;
     StatPair p = register_stat_pair("Client Http", "", "Object Response Time (seconds)", dim, annotation);
     return http_object_rt.emplace(annotation, p).first->second;
 }
@@ -293,9 +300,13 @@ void ClsvrMgr::read_services() {
             // rebuilding the distribution from `std::to_string` lost every value below 5e-7 and
             // rounded the rest to six decimals, so the mean is kept as a double and the
             // normal(m, m^2/100) the service time draws from is built once, numerically.
+            // Finding N7. The probe that used to stand here -- reading `Overhead` as a
+            // distribution string and taking its mean when it parsed -- was ours and not the
+            // reference's: `gna_clsvr_mgr.pr.c:2986` declares `overhead` a `double`, `:3090` reads
+            // it with `op_ima_obj_attr_get`, and `:3977-3981` builds the distribution from the
+            // number. It was also the one call site of `DistAttr::load` that could not be allowed
+            // to end the run, which is what blocked N7's fatal arm.
             s.overhead_mean = row_dbl(row, "Overhead", kServerOverheadDefault);
-            if (DistAttr d = DistAttr::load(row_str(row, "Overhead")); d.present())
-                s.overhead_mean = d.mean();  // a distribution string, if a scenario wrote one
             s.overhead = s.overhead_mean > 0
                              ? DistAttr::make_normal(s.overhead_mean, s.overhead_mean * s.overhead_mean / 100.0)
                              : DistAttr{};
@@ -771,7 +782,16 @@ void ClsvrMgr::parse_profiles() {
             a.symbolic_server = app->symbolic_server;
             a.node = &info_;
             a.stat_dim = stat_dim_[app->kind]++;
-            if (a.stat_dim >= stat_dim_limit(app->kind) && app->kind != AppKind::Http) a.stat_dim = kNoLocalStat;
+            // Finding U7. `oms_dim_stat_support.ex.c:350` gates on `next_dim_index < max_dim_size`
+            // for every group and every application type; `gna_http_cli.pr.c:1163-1185` registers
+            // the `Client Http` set through `Oms_Dim_Stat_Reg` exactly as
+            // `gna_ftp_cli.pr.c:557-587` registers the `Client Ftp` set, so HTTP passes through
+            // the same gate. The exemption that used to stand here was put in because HTTP needs
+            // TWO ceilings -- 32 for these statistics and 150 for `Object Response Time` alone --
+            // and this one number per kind could not express both. The second ceiling now lives
+            // where the reference keeps it, on `Object Response Time`'s own descriptor
+            // (`NodeInfo::http_object_rt_stat`), so this gate no longer has to carry it.
+            if (a.stat_dim >= stat_dim_limit(app->kind)) a.stat_dim = kNoLocalStat;
             // Destination Preferences: a row for this symbolic name and this application (or
             // "All Applications") gives the actual server list with normalised weights.
             for (const std::string& key : {a.symbolic_server + "\n" + ar.name,

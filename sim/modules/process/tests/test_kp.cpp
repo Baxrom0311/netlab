@@ -159,11 +159,27 @@ TEST_CASE("op_dist_load maps OPNET names and argument order onto rng distributio
         CHECK(!op_dist_load("scripted", 0, 0));
         CHECK(!op_dist_load_from_string("scripted (sizes.csv)"));
     }
-    // A string with no parentheses at all is still a parse failure here. The reference would
-    // decompose it to that name with both arguments zero and reach the constant fallback, so
-    // "NONE" is `constant (0)` there; matching that turned out to need `DistAttr::load` split
-    // into its two roles first, and is left in the N7 entry.
-    CHECK(!op_dist_load_from_string("NONE"));
+    // REWRITTEN 2026-12-20, finding N7 item 3: this asserted that a string with no parentheses is
+    // a parse failure, which was our divergence. `prg_str_decomp (dist_string, "(,)")`
+    // (oms_dist_support.ex.c:142) requires no parentheses, so the string decomposes to one token --
+    // the name -- with `dist_arg0_string` and `dist_arg1_string` left at "", which the placeholder
+    // test at `:215-219` passes and `oms_string_to_double_unlocalize ("")` reads as 0. "NONE" is
+    // therefore `constant (0)` through the unknown-name fallback. Measured first: it came back as a
+    // parse failure, so the test was wrong and not the code.
+    {
+        auto none = op_dist_load_from_string("NONE");
+        REQUIRE(none);
+        CHECK(none->spec().name == "constant");
+        CHECK(none->spec().params == std::vector<double>{0.0});
+        // And a missing ')' decomposes the same way a complete string does.
+        auto open_paren = op_dist_load_from_string("uniform (10, 100");
+        REQUIRE(open_paren);
+        CHECK(open_paren->spec().params == std::vector<double>{10.0, 100.0});
+        // The empty string is the one input that decomposes to NOTHING: `input_arg_count == 0`
+        // takes the nil-handle arm at `:164-167`, which `:239-246` makes fatal.
+        CHECK(!op_dist_load_from_string(""));
+        CHECK(!op_dist_load_from_string("   "));
+    }
     // `unset` is the one name the fallback does not absorb: the reference tests for it before
     // loading and yields a nil handle, which its callers make fatal (:176-181, :236-246).
     CHECK(!op_dist_load("unset", 1, 0));
@@ -301,7 +317,15 @@ TEST_CASE("op_dist_scaled_load_from_string scales the first argument, not the ou
         INFO(s);
         CHECK(op_dist_scaled_load_from_string(s, 1.0)->spec().params == op_dist_load_from_string(s)->spec().params);
     }
-    CHECK(!op_dist_scaled_load_from_string("NONE", 0.5));
+    // REWRITTEN 2026-12-20, finding N7 item 3: the scaled form decomposes the same way, so a bare
+    // name is that name with both arguments zero here too, and the scaling multiplies a zero.
+    {
+        auto none = op_dist_scaled_load_from_string("NONE", 0.5);
+        REQUIRE(none);
+        CHECK(none->spec().name == "constant");
+        CHECK(none->spec().params == std::vector<double>{0.0});
+    }
+    CHECK(!op_dist_scaled_load_from_string("", 0.5));
     CHECK(!op_dist_scaled_load_from_string("unset (1)", 0.5));
     CHECK(!op_dist_scaled_load_from_string("exponential (mean)", 0.5));
 }

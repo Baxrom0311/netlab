@@ -126,9 +126,19 @@ inline constexpr double kSelectionWeightDefault = 10;
 inline constexpr double kEndOfLastApplication = -100;   // profile `Duration`
 inline constexpr double kEndOfLastTask = -1000;         // application `Duration`
 
-// Per-application-type dimension limits of the dimensioned client statistics (spec 9).
+// Per-application-type dimension limits of the dimensioned client statistics (spec 9). These are
+// the `max_dim_size` the client models' own statistic records declare, decoded from the `.pr.m`
+// statistic list (sim/docs/process.md section 1): `gna_ftp_cli.pr.m` declares every `Client Ftp.*`
+// with 100, `gna_email_cli.pr.m`, `gna_print_cli.pr.m` and `gna_http_cli.pr.m` theirs with 32.
+// `oms_dim_stat_support.ex.c:350` gates every registration on
+// `next_dim_index < max_dim_size` with no exemption for any group or application type.
 inline constexpr int kStatDimFtp = 100;
 inline constexpr int kStatDimOther = 32;
+// One statistic has a larger declaration than the rest of its own group:
+// `gna_http_cli.pr.m` declares `Client Http.Object Response Time (seconds)` with 150 where its
+// five siblings read 32. The reference holds one descriptor, and so one ceiling, per statistic
+// NAME, so the group's limit and this one are both enforced (finding U7).
+inline constexpr int kStatDimHttpObjectRt = 150;
 int stat_dim_limit(AppKind k);
 
 // ---- the `gna` packet format ------------------------------------------------------------------

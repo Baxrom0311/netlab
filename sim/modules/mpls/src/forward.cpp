@@ -215,8 +215,17 @@ ForwardResult packet_process(NodeData& nd, ForwardHost& host, packet::Packet pk,
 
     if (!shim_present(pk)) {
         // ---- unlabelled arrival ----------------------------------------------------------
-        LabelSpace* ls = nd.spaces.find(st.in_iface);
-        if (!inv.mpls_fec_name.empty() && ls != nullptr) {
+        // `mpls_label_space_handle_get` (mpls/mpls_lib_support.ex.c:1634-1680) CREATES the label
+        // space for this interface when the node has none for it yet, and returns nil only when
+        // MPLS is not enabled on the node at all. The creating call is what the reference's
+        // `mpls_mgr_packet_process` makes here (mpls/mpls_mgr.pr.c:914) and in the labelled arm
+        // (`:1294`), so an interface-specific label space that nothing has written into yet still
+        // takes the FEC branch rather than falling through to IP (finding M34). The nil arm has no
+        // counterpart here and needs none: the reference creates `mpls_mgr` only inside
+        // `if (ip_mpls_is_enabled (&module_data))` (ip/ip_dispatch.pr.c:4262-4266), so this
+        // function cannot run on a node where the handle would be nil.
+        LabelSpace* ls = &nd.spaces.handle_get(st.in_iface);
+        if (!inv.mpls_fec_name.empty()) {
             LookupResult look = ls->nhlfe_from_fec_find(inv.mpls_fec_name, [&host] { return host.uniform(); });
             if (!look.found()) {
                 ++nd.no_nhlfe_drops;
@@ -263,10 +272,10 @@ ForwardResult packet_process(NodeData& nd, ForwardHost& host, packet::Packet pk,
     // ---- labelled arrival ----------------------------------------------------------------
     st.arrival_labelled = true;
     st.stack = shim_get(pk);
-    LabelSpace* ls = nd.spaces.find(st.in_iface);
+    LabelSpace* ls = &nd.spaces.handle_get(st.in_iface);  // created on demand; see above
     std::int32_t label = st.stack.front().label;
     std::int32_t nhlfe_index = NHLFE_INDEX_NOT_SET;
-    if (ls != nullptr && label != MPLSC_NULL_LABEL && label != MPLSC_IPV6_LABEL) {
+    if (label != MPLSC_NULL_LABEL && label != MPLSC_IPV6_LABEL) {
         nhlfe_index = ls->nhlfe_from_label_find(label).nhlfe_index;
     }
     // An unknown top label is popped, not dropped, as long as at least two entries remain.
@@ -275,13 +284,13 @@ ForwardResult packet_process(NodeData& nd, ForwardHost& host, packet::Packet pk,
         ++r.unknown_labels_popped;
         ++nd.unknown_labels_popped;
         label = st.stack.front().label;
-        if (ls != nullptr && label != MPLSC_NULL_LABEL) {
+        if (label != MPLSC_NULL_LABEL) {
             nhlfe_index = ls->nhlfe_from_label_find(label).nhlfe_index;
         }
     }
     if (r.unknown_labels_popped > 0) shim_set(pk, st.stack);
 
-    Nhlfe* n = (ls != nullptr) ? ls->nhlfe(nhlfe_index) : nullptr;
+    Nhlfe* n = ls->nhlfe(nhlfe_index);
     st.traffic_class = map_for(nd, n).phb_from_exp(st.stack.front().exp);
 
     if (n != nullptr && !n->lsp_status) {
