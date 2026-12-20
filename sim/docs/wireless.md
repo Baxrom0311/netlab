@@ -497,9 +497,30 @@ itself: run it with `-s`).
 > exactly; five and ten do not (0.8417 -> 0.8398, 0.8081 -> 0.8041, and the ten-station
 > simultaneous-start count 256 -> 273).
 >
-> This is **not** caused by findings W6, W1 or W3, closed on 2026-12-20: the curve was measured at
-> the base commit and again after each of the three fixes and is bit-identical at all four
-> points. Whatever moved it is already in 08fa244c and predates this branch.
+> **The cause was found on 2026-12-20 by bisection, and it is finding W1.** The claim that stood
+> here -- that W6, W1 and W3 were ruled out because the curve was bit-identical at four points --
+> was wrong, and so is the same claim in W1's own commit message (`990410bf`, "The published
+> section 30 / 6.1 DCF throughput figures are unchanged by it"). Measured either side of that one
+> commit, in the same build, by the same command:
+>
+> | commit | n=2 | n=5 | n=10 | simultaneous starts |
+> |---|---|---|---|---|
+> | `aaeb3c85` (W6, W1's parent) | 0.859557 | **0.841732** | **0.808063** | 38 / 161 / 256 |
+> | `990410bf` (W1) | 0.859557 | **0.839751** | **0.804101** | 38 / 158 / 273 |
+>
+> `git bisect run` over `sim/modules/{wireless,rng,packet,kernel}` between `871100af` and
+> `origin/main`, four steps, naming `990410bf` as the first bad commit; then confirmed directly at
+> the parent and the commit.
+>
+> **W1 is a fidelity fix and it stays.** It shortens the wait-for-response timer from 334 us to
+> `EIFS - DIFS` = 314 us and arms the EIFS when that timer expires, which changes *when* a station
+> retransmits after a failure -- so a change in contention, collision count and throughput is the
+> expected consequence, not a regression. What was wrong was the claim that there was no
+> consequence. Two stations are unaffected because the two are symmetric and neither gains an
+> ordering advantage from the shorter timer; five and ten are not.
+>
+> The recorded 0.8417 and 0.8081 are therefore **superseded, not unexplained**. The figures to
+> quote are 0.859557, 0.839751 and 0.804101.
 >
 > It also leaves **almost no headroom**: at ten stations the model now sits 0.039899 below the
 > analysis's 0.844 against the test's 0.040 band. The next change that makes a collision costlier

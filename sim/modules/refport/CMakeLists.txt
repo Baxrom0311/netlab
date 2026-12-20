@@ -17,39 +17,74 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 add_library(netlab_refport
   src/opnet_c_shim.cpp
   src/prg_c_shim.cpp
+  src/refport_fsm.cpp
+  src/refport_models.cpp
   ref/src/oms_stat_support.ex.c
   ref/src/oms_gw.ex.c
-  ref/src/isakmp_support.ex.c)
+  ref/src/isakmp_support.ex.c
+  ref/src/sink.pr.c)
 
 target_include_directories(netlab_refport PUBLIC include ref/include)
 target_link_libraries(netlab_refport PUBLIC netlab_process netlab_packet netlab_rng netlab_core)
 
 # Warnings and sanitizers: reference C is held to exactly what the rest of the product is held
 # to. netlab_warnings is -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror plus ASan and
-# UBSan, and all three reference files under ref/src/ compile under all of it unmodified -- which
+# UBSan, and all four reference files under ref/src/ compile under all of it unmodified -- which
 # was not expected and is worth knowing, because the usual assumption is that 2008 C needs the bar
 # lowered. No per-file relaxation is configured here, deliberately: the moment one is added it
 # stops being visible which reference files meet the bar and which were waved through. A file
 # that does not meet it is a decision to take then, on that file, in its own commit.
 #
-# It is not free, and the measurement now says both how much it costs AND whose fault it is. Of
-# the 159 reference sources that clear `gcc -fsyntax-only` against this module's headers, 78 also
-# clear the project's full warning set (GCC 15.2.0, Debug, this machine, 2026-12-20). The control
-# that settles the question is new: the reference's OWN kernel include tree is readable on the
-# Windows VM at C:\Program Files\OPNET\14.5.A\sys\include, so the same sources can be compiled
-# against the headers they were written for. Against those, 476 of 555 compile and only 80 clear
-# the warning set -- 17 per cent, against our 49 per cent of a smaller set -- and
-# ip/ip_addr_v4.ex.c raises 19 diagnostics there against the 17 it raises here. The warning set is
-# therefore not rejecting our reconstruction; it is rejecting the reference's own signed/unsigned
-# and double/int mixing, inside the reference's own macros. No header change can fix that, so
-# porting ip_addr_v4.ex.c still needs either the per-file relaxation this file refuses or edits to
-# the C it marks as verbatim, and that remains a decision for the owner rather than one to take
-# quietly here.
+# It is not free, and the measurement says how much it costs: of the reference sources that clear
+# `gcc -fsyntax-only` against this module's headers, roughly half also clear the project's full
+# warning set. The exact figures and how they moved are in sim/tools/opnet/README.md, because they
+# move with every change to opnet.h; what belongs here is which files were taken and why.
+#
+# ip/ip_addr_v4.ex.c -- the file whose header pulls prg_ip_address.h onto 444 of the 555 sources'
+# include paths, and the natural next port -- is one of the files that does not clear the set: it
+# raises 17 -Wsign-conversion and -Wconversion errors. The control measurement that settles what
+# to do about that is new, and it is not a per-file relaxation. The reference's OWN kernel include
+# tree turns out to be readable, on the Windows VM at
+# C:\Program Files\OPNET\14.5.A\sys\include, so the same sources can now be compiled against the
+# headers they were written for. Against those, 476 of 555 compile and only 80 clear the warning
+# set -- 17 per cent, against about half of a much smaller set here -- and ip_addr_v4.ex.c raises
+# 19 diagnostics there against the 17 it raises here. The warning set is therefore not rejecting
+# this module's reconstruction; it is rejecting the reference's own signed/unsigned and double/int
+# mixing, in the reference's own macros (IP_ADDRESS_COMPONENT_GET/SET in the installation's
+# ip_addr_v4.h, and size_t from the C library). No header change can fix that. Porting the file
+# needs either the per-file relaxation this CMakeLists refuses or edits to C that ref/ marks as
+# verbatim, and that is a decision for the owner, not one to take quietly here.
+#
+# The generated .pr.c files are in the same position, measured over all 172 with
+# include/opnet_fsm.h in place: 61 preprocess, 51 of those compile, and of those 51 exactly TWO
+# clear the full warning set -- ref/src/sink.pr.c, which is here, and
+# utilities/oms/oms_resource_manager.pr.c, which is not (its only job is to spawn
+# `oms_simple_cpu`, and that model does not compile, so porting it would register a model that
+# looks like it unblocks 158 devices and does nothing).
+#
+# Two of the classes that stop the other 49 cannot be reached from a macro, which is worth
+# recording because it looks at first as though they could be:
+#   -Wunused-parameter   a model with no state variables has a generated _op_<model>_svar whose
+#                        body is `*var_p_ptr = OPC_NIL;`, so two of its three parameters are
+#                        named only inside FIN_MT's argument. That is a real parameter list in
+#                        generated text (ip/nhrp, ip/legacy_protocols, ip/router_security,
+#                        ip/ip_system_management).
+#   -Wunused-but-set-variable
+#                        the same thing for `op_sv_ptr` in a function-block helper or a
+#                        diagnostic block that touches no state variable. FSM_ENTER covers the
+#                        model's own FSM procedure, and nothing covers the helpers: making
+#                        opnet.h's default FIN_PREAMBLE_DEC declare a dummy op_sv_ptr and FIN
+#                        discard it was tried and measured, and it takes the clean count from 2
+#                        to 0, because a .pr.c redefines FIN_PREAMBLE_DEC to EMPTY again for
+#                        _op_<model>_init, _alloc and _svar.
+# The rest are the reference's own arithmetic (-Wconversion in 30 of them), which is the same
+# decision ip_addr_v4.ex.c raised above.
 target_link_libraries(netlab_refport PUBLIC netlab_warnings)
 
 add_executable(netlab_refport_tests
   tests/test_oms_stat_support.cpp
   tests/test_oms_gw.cpp
-  tests/test_isakmp_support.cpp)
+  tests/test_isakmp_support.cpp
+  tests/test_sink_pr.cpp)
 target_link_libraries(netlab_refport_tests PRIVATE netlab_refport Catch2::Catch2WithMain)
 add_test(NAME netlab_refport_tests COMMAND netlab_refport_tests)
