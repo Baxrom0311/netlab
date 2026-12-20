@@ -5126,8 +5126,18 @@ should not spend it again.
 
 - **Module:** process
 - **Status:** open, VERIFIED for the signature; PLAUSIBLE for the non-op_pk_copy paths
-- **Reference:** `utilities/oms/oms_rr.ex.c:348-349`; `rip/rip_v3.pr.c:1609-1611`; `tcp/tcp_manager_v3.pr.c:714`; `docsis/docsis_msg_support.ex.c:279-282`; `rtp/rtp_session_cli.pr.c:515`; `ethernet/ethernet_mac_v2.pr.c:1292`
-- **Ours:** `sim/modules/process/src/kp.cpp:462-465`, `:627-633`, `:505-510`; `include/netlab/process/kp.hpp:226`, `:260-261`
+- **Reference:** `utilities/oms/oms_rr.ex.c:348-349`; `rip/rip_v3.pr.c:1607-1609`; `tcp/tcp_manager_v3.pr.c:714`; `docsis/docsis_msg_support.ex.c:279-282`; `rtp/rtp_session_cli.pr.c:515`; `ethernet/ethernet_mac_v2.pr.c:1292`
+  Every one of these was read on 2026-12-20 and all but one is exact. **`rip/rip_v3.pr.c` was
+  cited at `:1609-1611` and the call is at `:1607-1609`** -- the cited range starts on the
+  `rip_rte_update_set_copy_create, rip_rte_update_set_destroy` continuation line and runs one line
+  past the statement; corrected above. RIP has that one site only; `op_pk_fd_set_ptr` does not
+  appear in the file at all.
+- **Ours:** `sim/modules/process/src/kp.cpp:465` (`op_pk_nfd_set`), `:489`
+  (`op_pk_nfd_set_ptr`), `:666` (`op_pk_fd_set_ptr`), `:672` (`op_pk_fd_set_info`), `:725`
+  (`op_pk_fd_access_ptr`); `include/netlab/process/kp.hpp:226`, `:260-261`
+  **The three kp.cpp ranges this entry carried (:462-465, :627-633, :505-510) were stale as of
+  c8e67d0a; corrected to the five single lines above on 2026-12-20. The two kp.hpp citations were
+  checked and are right.**
 - **What differs:** The reference's setters take `(ptr, size_bits, copy_proc, free_proc, sizeof)`;
   the kernel calls the copy procedure from `op_pk_copy` and the free procedure from
   `op_pk_destroy`, so a structure field is deep-copied with the packet and freed with it. Ours
@@ -5140,6 +5150,19 @@ should not spend it again.
   and the DOCSIS MAC header that is a double-ownership bug on every copy -- and the fragment and
   multicast replication paths copy. 41 plus 57 sites, plus the structure-valued share of 1535
   `op_pk_nfd_set` sites.
+- **Scoped 2026-12-20 and not shipped.** The reference side is now fully verified; what stops a
+  fix is our side. The procedures cannot hang off the stored value, because `packet::Value` is a
+  `std::variant` over trivially copyable alternatives and a pointer field is one `uint64_t`
+  alternative of it, with no room for two function pointers and a size. Carrying them would mean
+  either a new `Value` alternative holding `{void*, copy_proc, free_proc, std::size_t}` -- a raw
+  owning pointer in the COW body, which the "no raw owning pointers" rule in `CONTRACT.md` refuses
+  -- or a side table on the packet body keyed by field, which then has to be walked eagerly by
+  `op_pk_copy` and by the body's destructor, touching the COW sharing that the whole packet design
+  rests on. Either way it is a `packet` module change before it is a `process` one, and the
+  measurement it needs is the copy-and-destroy behaviour of all 41 plus 57 pointer sites plus the
+  structure-valued share of the 1535 `op_pk_nfd_set` sites, not a KP unit test. Left open with the
+  scope written down rather than part-done: a half-built lifetime contract is worse than a
+  documented missing one, because the aliasing it leaves is silent.
 
 ### K7 — numbered fields outside the format are legal; ours rejects any index past the field count
 
