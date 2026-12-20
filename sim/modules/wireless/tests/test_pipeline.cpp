@@ -6,6 +6,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "netlab/netmodel/pipeline.hpp"
 #include "netlab/wireless/pipeline.hpp"
 
 using Catch::Approx;
@@ -372,13 +373,30 @@ TEST_CASE("closure and chanmatch stop the chain where they should", "[wireless][
     CHECK(other.match == MatchStatus::Ignore);
     CHECK(other.prop_delay.ps() == 0);
 
-    // Overlapping band but a different data rate: Noise, which still propagates (it is
-    // interference) but is never delivered.
+    // Finding W20, 2026-12-20: REWRITTEN. This asserted that an overlapping band with a different
+    // data rate is Noise, which is `dra_chanmatch.ps.c:55` -- the KERNEL default -- and not the
+    // WLAN model's stage. `wlan_chanmatch.ps.c:29-57` reads the two frequencies and the two
+    // bandwidths and nothing else, so the same channel at a different rate is Valid here now.
     RxChannelAttrs other_rate = rx_attrs(2'000'000.0);
-    TransmissionData noise = pair_at(10.0, t, other_rate);
+    TransmissionData valid_other_rate = pair_at(10.0, t, other_rate);
+    q.run_tx_side(valid_other_rate, c);
+    CHECK(valid_other_rate.match == MatchStatus::Valid);
+    CHECK(valid_other_rate.prop_delay.ps() > 0);
+
+    // Overlapping but NOT identical bands are still Noise, which is the `:47` test, and such a
+    // reception still propagates because it is interference.
+    RxChannelAttrs offset_band = rx_attrs();
+    offset_band.min_frequency_hz += offset_band.bandwidth_hz / 2.0;
+    TransmissionData noise = pair_at(10.0, t, offset_band);
     q.run_tx_side(noise, c);
     CHECK(noise.match == MatchStatus::Noise);
     CHECK(noise.prop_delay.ps() > 0);
+
+    // And the netmodel default is untouched: it is a faithful `dra_chanmatch` and still compares
+    // the rate, which is what the WLAN override exists to drop.
+    TransmissionData kernel_default = pair_at(10.0, t, other_rate);
+    netmodel::stages::radio_chanmatch()(kernel_default, c);
+    CHECK(kernel_default.match == MatchStatus::Noise);
 }
 
 TEST_CASE("propdel is distance over c at both ends of the transmission", "[wireless][pipeline]") {
