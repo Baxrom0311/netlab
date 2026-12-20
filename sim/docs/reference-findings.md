@@ -897,8 +897,23 @@ should not spend it again.
 ### W2 — the twelve traffic-volume statistics are impulses here and rectangles in the reference
 
 - **Module:** wireless
-- **Status:** open, unverified
-- **Reference:** `wlan_mac.pr.m` extracted x2764-2766, x3005-3007, x4185-4199
+- **Status:** open, reference side VERIFIED 2026-12-20, not fixed.
+- **Reference:** read with `strings -n 1 wlan_mac.pr.m` on 2026-12-20. The entry's description is
+  exactly right; its `x` numbers map as follows.
+  - Transmit, x2764-2766 ~ lines 2951-2957 (data) and the same shape at 3137-3140, 3220-3223,
+    3324-3326, 3408-3410, 3503-3505, 3729-3731, 3874-3876, 3966-3968 (control and management):
+    `op_stat_write` of the size and of 1.0 NOW, then
+    `tx_end_time = current_time + total_pk_size / <rate>;` and `op_stat_write_t (..., 0.0,
+    tx_end_time)` for both handles. Nine transmit sites in all.
+  - Receive, x3005-3007 / x4185-4199 ~ line 4523
+    `rx_start_time = current_time - rcvd_pk_size / rcvd_frame_drate;` then lines 4537-4540,
+    4872-4875, 5009-5012, 5112-5115, 5213-5216, 5374-5384: `op_stat_write_t (..., rcvd_pk_size,
+    rx_start_time)` and `op_stat_write (..., 0.0)` -- the value in the PAST, the zero now.
+  Our `op_stat_write_t` already exists (`process/src/kp.cpp:947`) and `ProcessorModule::stat_write`
+  pushes a sample at whatever time it is given, so out-of-order writes are supported; this is a
+  model-side change only.
+- **Not reached in the 2026-12-20 wireless wave.** No fix, no test: recorded as verified so the
+  next reader does not re-read nine transmit sites and seven receive sites.
 - **Ours:** `sim/modules/wireless/src/mac.cpp:769-786`, `:788-805`
 - **What differs:** On transmit the reference writes the value now and the zero at `now +
   size/rate`; on receive it writes the value in the PAST at `now - size/rate` and the zero now.
