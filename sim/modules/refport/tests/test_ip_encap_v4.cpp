@@ -64,8 +64,11 @@ constexpr std::int32_t kOutIntf = 2;
 constexpr std::uint32_t kSrc = 0x0A000001u;  // 10.0.0.1
 constexpr std::uint32_t kDest = 0x0A000002u;  // 10.0.0.2
 const SimTime kSendAt = SimTime::from_ms(100);
+// A second PDU, because one is not enough to reach finding K11's clash: WAIT's conditions are only
+// evaluated when WAIT is LEFT, so a run with a single packet enters WAIT and stops there.
+const SimTime kSendAt2 = SimTime::from_ms(200);
 
-// A transport stand-in: registers as "udp" and sends one PDU with an ip_encap_req_v4 ICI.
+// A transport stand-in: registers as "udp" and sends two PDUs with an ip_encap_req_v4 ICI each.
 class Transport final : public Process {
 public:
     static const FsmDef& table() {
@@ -113,7 +116,10 @@ private:
         (void)kp::op_ici_install(std::move(*req));
         (void)kp::op_pk_send(std::move(*pk), 0);
         (void)kp::op_ici_install(std::nullopt);
+        if (++sent_ == 1) (void)kp::op_intrpt_schedule_self(kSendAt2, 0);
     }
+
+    int sent_ = 0;
 };
 
 // What the network layer below IP sees. Registers as "ip" -- which is how ip_encap_v4's
@@ -121,6 +127,7 @@ private:
 // that reaches it, plus the ip_rte_req_v4 ICI installed with it.
 struct Caught {
     bool arrived = false;
+    unsigned count = 0;          // how many datagrams reached the network layer
     std::uint64_t clashes = 0;   // the encap engine's ambiguous_transitions at the end of the run
     std::uint64_t total_bits = 0;
     std::uint64_t own_bits = 0;
@@ -169,6 +176,7 @@ private:
         if (!got) return;
         packet::Packet& pk = *got;
         g_caught.arrived = true;
+        ++g_caught.count;
         g_caught.total_bits = pk.size_bits();
         g_caught.own_bits = pk.own_size_bits();
         if (auto d = ip::dgram_get(pk)) g_caught.d = *d;
@@ -354,6 +362,14 @@ TEST_CASE("the reference's ip_encap_v4 encapsulates a transport PDU", "[refport]
     CHECK(c.has_rte_req);
     CHECK(c.rte_out_intf == kOutIntf);
     CHECK(c.clashes == 0);
+    // BOTH PDUs, and the second is the one the assertions above read. It matters that there are
+    // two: a condition is bound to the driver by name, and ip_encap_v4 tests FROM_TRANSPORT then
+    // FROM_NETWORK out of WAIT (:923-924) but FROM_NETWORK then FROM_TRANSPORT out of STRM_DEMUX
+    // (:1058-1059), so a driver that fixes one ordinal per NAME has to be wrong in one of the two
+    // states. It was: the first PDU goes through STRM_DEMUX and was right, the second leaves WAIT
+    // with the ordinals swapped, took DECAP, and died in the reference's own
+    // `op_pk_nfd_access (ip_pkptr, "fields", ...)`. One packet never leaves WAIT and never sees it.
+    CHECK(c.count == 2);
 }
 
 TEST_CASE("the reference's ip_encap_v4 and ours build the same datagram", "[refport][pr][ip]") {

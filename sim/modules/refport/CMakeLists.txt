@@ -123,8 +123,17 @@ target_link_libraries(netlab_refport PUBLIC netlab_warnings)
 # reference C as, and not ours to rewrite. Measured on this machine 2026-12-20: 23 sites, every
 # one of them in a reference header and none in the .pr.c itself. GCC accepts the flag name, so it
 # does not need a compiler guard.
+# -Wno-unused-but-set-variable is the third, and it belongs to the file for the same reason. A
+# .pr.c redefines FIN_PREAMBLE_DEC to declare `op_sv_ptr` and FIN_PREAMBLE_CODE to assign it
+# (ip_encap_v4.pr.c:103-104), so vos.h's own FIN (ref/include/vos.h:782) gives EVERY function in
+# the model's function block one whether or not it reads a state variable -- and three of this
+# model's do not: ip_encap_proto_get, ip_encap_pk_destory and ip_encap_error. It is generated text
+# in a verbatim file, so no edit of ours may remove it, and since PR #206 vos.h owns FIN, so no
+# macro of ours in include/opnet.h is in the expansion to wrap a pragma around either. Measured on
+# this machine 2026-12-20 after merging #206: exactly three sites, all three in that model's own
+# function block, named above.
 set_source_files_properties(ref/src/ip_encap_v4.pr.c PROPERTIES
-  COMPILE_OPTIONS "-Wno-sign-conversion;-Wno-strict-prototypes")
+  COMPILE_OPTIONS "-Wno-sign-conversion;-Wno-strict-prototypes;-Wno-unused-but-set-variable")
 
 # tests/chain_probe_fsm.c is OURS, in the generated form, and is a TEST fixture rather than part
 # of the library: it exists because the one generated file the product ships -- sink.pr.c -- has

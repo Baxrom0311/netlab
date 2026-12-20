@@ -665,31 +665,15 @@ extern OpT_Sim_Context* op_sim_context_ptr (void);
 #define FOUTRET_TRACING
 #define FIN_LOCAL_FIELD(_name)      _name
 
-/* A .pr.c redefines FIN_PREAMBLE_DEC to declare `op_sv_ptr` and FIN_PREAMBLE_CODE to assign it,
- * so every function in the model's function block gets one whether or not it touches a state
- * variable -- and the three in ref/src/ip_encap_v4.pr.c do not, which is three
- * -Wunused-but-set-variable errors in generated text no edit of ours may touch. The pragma covers
- * exactly the two preamble macros, and the region holds exactly one declaration: op_sv_ptr's.
- * Measured on this machine 2026-12-20: with it, the generated models that clear the project's
- * full warning set go from 2 to 5. Works on GCC 15 and Clang 21 both; `unused-but-set-variable`
- * is unknown to neither, so no -Wunknown-warning-option guard is needed.
- * ../CMakeLists.txt recorded this fix as measured and deliberately not adopted, on the ground
- * that none of the three models it added was runnable. ip_encap_v4 is, so it is adopted now. */
-#define NETLAB_FIN_PREAMBLE \
-    _Pragma ("GCC diagnostic push") \
-    _Pragma ("GCC diagnostic ignored \"-Wunused-but-set-variable\"") \
-    FIN_PREAMBLE_DEC FIN_PREAMBLE_CODE \
-    _Pragma ("GCC diagnostic pop")
-
 #if defined(NETLAB_OPNET_FIN_TRACE)
 extern void op_prg_fin_enter (const char* signature, const char* file, int line);
 extern void op_prg_fin_leave (void);
-#define FIN(_sig)           NETLAB_FIN_PREAMBLE \
+#define FIN(_sig)           FIN_PREAMBLE_DEC FIN_PREAMBLE_CODE \
                             op_prg_fin_enter (#_sig, __FILE__, __LINE__);
 #define FOUT                { op_prg_fin_leave (); return; }
 #define FRET(_v)            { op_prg_fin_leave (); return (_v); }
 #else
-#define FIN(_sig)           NETLAB_FIN_PREAMBLE
+#define FIN(_sig)           FIN_PREAMBLE_DEC FIN_PREAMBLE_CODE
 #define FOUT                return;
 #define FRET(_v)            return (_v);
 #endif
