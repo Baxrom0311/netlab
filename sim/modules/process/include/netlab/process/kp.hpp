@@ -502,7 +502,9 @@ KpResult<std::vector<ProHandle>> op_pro_registry_discover(
 // uniform_int(min,max), exponential(mean), normal(mean,variance),
 // lognormal(mean,variance) -- both OF THE OUTCOME, converted here to the underlying
 // normal's parameters the way oms_dist_support.ex.c:1087-1103 does (finding N1) --
-// gamma(scale,shape), erlang(scale,shape), weibull(shape,scale), pareto(location,shape),
+// gamma(scale,shape), erlang(shape,mean) -- the reference's own moment helpers, not its
+// attribute string, which says (scale,shape) and contradicts them (finding N8) --
+// weibull(shape,scale), pareto(location,shape),
 // triangular(min,max), poisson(mean), binomial(n,p), bernoulli(p), geometric(p),
 // fast_normal(mean,variance). Others -> InvalidArgument.
 KpResult<rng::Distribution> op_dist_load(std::string_view name, double a = 0, double b = 0);

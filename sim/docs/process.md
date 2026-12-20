@@ -351,13 +351,18 @@ by type, `op_topo_assoc(_count)` with `OPC_TOPO_ASSOC_IN/OUT/THROUGH` over strea
 ## 9. Distributions and utilities
 
 OPNET distribution strings use OPNET's argument order (`simple_source` offers `exponential (mean)`,
-`normal (mean, variance)`, `erlang (scale, shape)`, `gamma (scale, shape)`, `pareto (location, shape)`,
+`normal (mean, variance)`, `erlang (scale, shape)` -- see below, the string is wrong --,
+`gamma (scale, shape)`, `pareto (location, shape)`,
 `triangular (min, max)`, `uniform (min, max)`, `uniform_int (min, max)`, `weibull (shape, scale)`,
 `constant (mean)`, `lognormal (mean, variance)`, `poisson`, `binomial`, `bernoulli`, `geometric`,
 `fast_normal`, plus `chi_square`, `extreme`, `laplace`, `logistic`, `power function`, `rayleigh`,
 `scripted (filename)` which are not reproduced). `op_dist_load(name, a, b)` /
 `op_dist_load_from_string` map them onto `rng::Distribution`: variance becomes a standard deviation,
-`gamma/erlang (scale, shape)` become `(shape, scale)`, `pareto (location, shape)` becomes
+`gamma (scale, shape)` becomes `(shape, scale)`, `erlang` is taken as `(shape, mean)` and becomes
+`(k = arg0, scale = arg1/arg0)` -- the reference's attribute string says `(scale, shape)` and its
+own `oms_dist_mean_compute` / `oms_dist_variance_compute` contradict it on both arguments, and this
+project follows the code (finding N8); a non-integer arg0 is a refused load --,
+`pareto (location, shape)` becomes
 `(shape, scale=location)`, the two-argument triangular is symmetric. `op_dist_outcome` draws from the
 current process's stream; `op_dist_uniform(limit)` and `op_dist_exponential(mean)` are shortcuts.
 `op_prg_list_*` is a list of element pointers with head/tail/index positions, `op_prg_mem_*` wrap

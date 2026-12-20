@@ -241,9 +241,15 @@ convention. The KP implemented THIS DOCUMENT's version rather than the reference
 lognormal(1, 1) had an outcome mean of 4.48169 instead of 1 and lognormal(0.01, 0.0001) was off by
 a factor of 101. sim/modules/cli/src/builtins.cpp:122-123 had it right all along --
 "op_dist_load takes (mean outcome, outcome variance)".]`; `gamma(shape,scale)`,
-`erlang(k,scale)` and
+and
 `pareto(shape,scale)` have their two arguments in the opposite order (OPNET: `(scale, shape)`,
-`(scale, shape)`, `(location, shape)`); and `triangular(lo,mode,hi)` takes three arguments where
+`(location, shape)`); `erlang(k,scale)` differs by more than an order -- OPNET's two arguments are
+the **shape and the mean**, so `k = arg0` and `scale = arg1/arg0`
+`[corrected 2026-12-20, finding N8: this said erlang was the same "opposite order" case as gamma,
+on the strength of the reference's `erlang (scale, shape)` attribute string. The reference's own
+oms_dist_mean_compute:919-922 and oms_dist_variance_compute:989-995 contradict that string on both
+arguments and only hold for (shape, mean), and this project follows the code. A non-integer first
+argument is a refused load.]`; and `triangular(lo,mode,hi)` takes three arguments where
 OPNET's triangular is the symmetrical two-argument `(min, max)`. `weibull(shape,scale)`,
 `uniform`, `uniform_int`, `exponential`, `constant`, `poisson`, `binomial`, `geometric` and
 `bernoulli` agree. Seven of OPNET's predefined distributions have no netlab equivalent at all:

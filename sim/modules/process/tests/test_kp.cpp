@@ -81,8 +81,25 @@ TEST_CASE("op_dist_load maps OPNET names and argument order onto rng distributio
         CHECK(sum / kDraws == Approx(1.0).epsilon(0.05));
     }
 
-    auto e = *op_dist_load("erlang", 0.5, 3.0);  // scale 0.5, shape 3 -> mean 1.5
-    CHECK(e.mean() == Approx(1.5));
+    // REWRITTEN 2026-12-20, finding N8: this asserted the attribute string's reading,
+    // `op_dist_load("erlang", 0.5, 3.0)` == scale 0.5 / shape 3 / mean 1.5. The reference's own
+    // moment helpers (oms_dist_support.ex.c:919-922, :989-995) make arg0 the SHAPE and arg1 the
+    // MEAN, and this project follows the code. `erlang(0.5, 3)` is therefore not loadable at all
+    // -- a shape of 0.5 is not a whole number of stages -- and the mean of a loadable one is
+    // exactly its second argument, whatever the shape.
+    CHECK_FALSE(op_dist_load("erlang", 0.5, 3.0));
+    auto e_exp = op_dist_load("erlang", 3.0, 1.5);  // shape 3, mean 1.5 -> scale 0.5
+    REQUIRE(e_exp.has_value());
+    CHECK(e_exp->mean() == Approx(1.5));
+    CHECK(e_exp->spec().params == std::vector<double>{3.0, 0.5});
+    // The mean is arg1 for every order, which is the identity the reference's helpers assert.
+    for (double k : {1.0, 2.0, 4.0, 40.0}) {
+        auto ek = op_dist_load("erlang", k, 8.0);
+        REQUIRE(ek.has_value());
+        CHECK(ek->mean() == Approx(8.0));
+        // ... and the variance is arg1^2 / arg0, the other helper's formula.
+        CHECK(ek->variance() == Approx(64.0 / k));
+    }
     auto g = *op_dist_load("gamma", 2.0, 5.0);  // scale 2, shape 5 -> mean 10
     CHECK(g.mean() == Approx(10.0));
     auto p = *op_dist_load("pareto", 1.0, 3.0);  // location 1, shape 3 -> mean 1.5
@@ -136,9 +153,8 @@ TEST_CASE("op_dist_scaled_load_from_string scales the first argument, not the ou
           std::vector<double>{2.0});
     CHECK(op_dist_scaled_load_from_string("constant (8)", 0.5)->spec().params == std::vector<double>{4.0});
     CHECK(op_dist_scaled_load_from_string("poisson (6)", 0.5)->spec().params == std::vector<double>{3.0});
-    // gamma and erlang take (scale, shape): arg0 is the scale, so scaling it scales the outcome.
+    // gamma takes (scale, shape): arg0 is the scale, so scaling it scales the outcome.
     CHECK(op_dist_scaled_load_from_string("gamma (4, 3)", 0.5)->spec().params == std::vector<double>{3.0, 2.0});
-    CHECK(op_dist_scaled_load_from_string("erlang (4, 3)", 0.5)->spec().params == std::vector<double>{3.0, 2.0});
     // pareto takes (location, shape): the location is the scale of the outcome.
     CHECK(op_dist_scaled_load_from_string("pareto (4, 3)", 0.5)->spec().params == std::vector<double>{3.0, 2.0});
     // uniform and uniform_int are the special case: BOTH arguments are scaled.
@@ -148,6 +164,19 @@ TEST_CASE("op_dist_scaled_load_from_string scales the first argument, not the ou
           std::vector<double>{5.0, 50.0});
 
     // ... and these are the forms where the two part, which is the finding.
+    // erlang (shape, mean): REWRITTEN 2026-12-20, finding N8. This sat among the pure-scale forms
+    // above, on the attribute string's reading that arg0 is the scale. arg0 is the ORDER, so
+    // halving it halves the number of stages and leaves the mean alone: `erlang (4, 3)` with a
+    // factor of 0.5 is shape 2 / mean 3 / scale 1.5, where multiplying the outcome would have
+    // given mean 1.5. The mean RISES relative to the old implementation, it does not fall.
+    {
+        auto se = op_dist_scaled_load_from_string("erlang (4, 3)", 0.5);
+        REQUIRE(se.has_value());
+        CHECK(se->spec().params == std::vector<double>{2.0, 1.5});
+        CHECK(se->mean() == Approx(3.0));
+    }
+    // A factor that makes the order fractional is a refused load, the same as `op_dist_load`.
+    CHECK_FALSE(op_dist_scaled_load_from_string("erlang (3, 3)", 0.5));
     // normal (mean, variance): the mean is halved, the variance is NOT, so the sd stays 0.5.
     // Multiplying the outcome would have halved the sd to 0.25 as well.
     {

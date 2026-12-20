@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 35
+    open findings: 34
 
 ## Settled by a reading, and NOT a finding
 
@@ -3730,34 +3730,67 @@ should not spend it again.
 
 ### N8 — the reference's own Erlang moment helpers contradict its own argument names
 
-- **Module:** rng
-- **Status:** open, VERIFIED -- both helpers and the attribute string were read on 2026-12-20 and
-  the contradiction is exactly as described. It still cannot be SETTLED from `std/`; what is left
-  is stated below.
-- **Reference:** `base/dist_source.pr.m:9` says `erlang (scale, shape)`; `oms_dist_support.ex.c:919-922` and `:989-995` only hold if arg0 is the shape and arg1 the MEAN
-- **Ours:** `sim/modules/process/src/kp.cpp:1662-1664`
-- **What differs:** Two readings of the same pair live in the reference. We follow the attribute
-  names: `erlang(0.5, 4)` is shape 4, scale 0.5, mean 2. Under `oms_dist_mean_compute` the same
-  string is shape 0.5, mean 4. `weibull`'s helpers DO match its attribute names and match ours, so
-  this looks like a genuine reference defect rather than a misread convention.
+- **Module:** rng (the `op_dist_load` mapping, which lives in process)
+- **Status:** closed 2026-12-20, VERIFIED -- both helpers and the attribute string were read on
+  2026-12-20 and the contradiction is exactly as described. It is still not SETTLED from `std/`;
+  what is decided instead, and on what precedent, is below.
+- **Reference:** `base/dist_source.pr.m` says `erlang (scale, shape)`; `utilities/oms/oms_dist_support.ex.c:919-922` and `:989-995` only hold if arg0 is the shape and arg1 the MEAN
+- **Ours:** `sim/modules/process/src/kp.cpp:1728-1757` -- `op_dist_load("erlang", a, b)` built
+  `rng::erlang(k = b, scale = a)`, following the attribute string. It now builds
+  `rng::erlang(k = a, scale = b / a)`, following the helpers, and refuses a non-integer `a`.
+- **What differs:** Two readings of the same pair live in the reference, disagreeing on BOTH
+  arguments. `weibull`'s helpers DO match its attribute names and match ours, so this is a genuine
+  reference defect rather than a misread convention.
 - **The arithmetic, checked 2026-12-20.** `oms_dist_mean_compute` returns `arg1` for erlang
   (`:919-922`) and `oms_dist_variance_compute` returns `arg1 * arg1 / arg0` (`:989-995`). For
   Erlang with shape k and scale theta the moments are k*theta and k*theta^2, and
   `(k*theta)^2 / k == k*theta^2` holds **only** when arg0 = k and arg1 = k*theta, i.e. arg0 is the
-  shape and arg1 the mean -- the opposite of the attribute string on both arguments. The same two
-  helpers' weibull branches use arg0 as the shape and arg1 as the scale
-  (`mean = (arg1/arg0) * Gamma(1/arg0)`, which is `scale * Gamma(1 + 1/shape)`), matching
-  `weibull (shape, scale)`. So the inconsistency is erlang's alone.
+  shape and arg1 the mean -- the opposite of the attribute string on both arguments. The variance
+  branch's own comment, `/* Variance [n/a^2] is computed as [n/a]^2 * [1/n] */`, says the same in
+  the reference's own words: `n` is arg0 and `n/a` is arg1, so arg0 is the order and arg1 the mean
+  of an n-stage rate-a Erlang. The same two helpers' weibull branches use arg0 as the shape and
+  arg1 as the scale (`mean = (arg1/arg0) * Gamma(1/arg0)`, which is `scale * Gamma(1 + 1/shape)`),
+  matching `weibull (shape, scale)`. So the inconsistency is erlang's alone.
+- **Decision, 2026-12-20: follow the code.** When the reference's code and its own documentation
+  disagree this project follows the code and records that it did -- the precedent set twice on
+  2026-12-19/20 by A6 (PCR units) and N3 (a wrong comment about the Box-Muller interval). The
+  attribute string is the documentation here: it is the template the GUI shows and the user
+  overwrites, and `oms_dist_scaled_load_from_string:325-333` rejects its literal words
+  (`"shape"`, `"scale"`, `"mean"`, ...) rather than reading them, so nothing in the reference
+  consumes it as a specification. The two moment helpers are the only code that states what the
+  arguments mean. One consequence is accepted rather than worked around: a non-integer first
+  argument is now a refused load, because `rng::erlang` takes a whole number of stages and nothing
+  in `std/` says what the reference's pdf does with a fractional order.
+- **The settlement that was attempted and failed.** The entry said what would settle it: draw a
+  known-seed `erlang` stream from the installed reference. The OPNET VM (`~/bin/winrun`) is up but
+  its in-VM agent is not consuming jobs -- a probe submitted 2026-12-20 produced no output in 180 s
+  and the newest reply in `~/windows_share/agent/out` is from 2026-12-17 -- so no reference draw
+  could be taken. This stays recorded as the measurement that would supersede the decision.
 - **Observable:** A factor of k or 1/k on every Erlang draw, depending on which reading the
-  kernel's pdf implements.
+  kernel's pdf implements. **Measured 2026-12-20** (Debug + ASan/UBSan, `netlab_process_tests`):
+  with only the mapping reverted to `{b, a}`, 5 assertions over 2 test cases fail. The two figures
+  that move are `op_dist_load("erlang", 3.0, 1.5)`, which is a refused load under the old reading
+  and shape 3 / scale 0.5 / mean 1.5 under the new; and `erlang (4, 3)` loaded with a traffic
+  scaling factor of 0.5, whose parameters go from `{3, 2}` (mean **6.0**) to `{2, 1.5}` (mean
+  **3.0**). No published figure in `sim/docs/` quotes an Erlang measurement -- `grep -rn erlang
+  sim/docs` finds only argument-order prose and the `cli.md` name list -- so nothing had to be
+  re-measured, and no tolerance was touched.
+- **Two existing tests asserted the old reading** and were rewritten (rule 3 of the wave brief),
+  both in `sim/modules/process/tests/test_kp.cpp`: the `op_dist_load` mapping case asserted
+  `op_dist_load("erlang", 0.5, 3.0)` loads with mean 1.5, and the N5 traffic-scaling case listed
+  `erlang` among the forms "where arg0 is a pure scale, so scaling it scales the outcome" and
+  asserted `{3, 2}`. The second is the more interesting rewrite: under this reading `erlang` leaves
+  the pure-scale group and joins `weibull` in the group where scaling arg0 changes the SHAPE, and
+  its mean *rises* relative to the old implementation under a factor below 1 instead of falling.
 - **How latent it is, measured 2026-12-20.** `oms_dist_mean_compute` has exactly **one** caller in
   the whole standard model library -- `servers/server_calibrate.pr.c:474`, on that model's
   `access_dist` -- and `oms_dist_variance_compute` has **none** outside its own header
-  declaration. No model code in `std/` names `"erlang"` at all: the only two occurrences of the
-  string are these two helper branches. The contradiction is therefore unreachable in the shipped
-  models except through that one calibrate path, and which reading the kernel's pdf implements
-  cannot be read from `std/`. What WOULD settle it: drawing a known-seed `erlang` stream from the
-  installed reference and comparing its mean against k*theta under both readings.
+  declaration. No model code in `std/` names `"erlang"` in C at all: the only two occurrences of
+  the string in a `.c` file are these two helper branches, and every other hit
+  (`grep -ral erlang std/`, 24 binary model files including `ip/ip_traf_gen.pr.m` and
+  `traf_gen/bursty_source.pr.m`) is the same inherited `Distribution Parameters` enumeration. The
+  contradiction is therefore unreachable in the shipped models except through that one calibrate
+  path.
 
 ### N9 — four more OPNET distributions are missing, and `scripted` is not random at all
 
