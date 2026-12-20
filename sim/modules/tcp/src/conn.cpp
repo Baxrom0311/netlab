@@ -1174,7 +1174,10 @@ void TcpConn::ooo_insert(Seq seq, std::uint32_t len, std::vector<DataPiece> piec
 
 void TcpConn::segment_receive(SegFields& f, packet::Packet& pk) {
     if (f.has(flag::urg)) {
-        const Seq up = f.seq + f.urgent_pointer;
+        // Finding T13: `seg_up = pk_fd_ptr->urgent_pointer` is taken as a sequence number and
+        // compared with `tcp_seq_gt (seg_up, rcv_up)` (`tcp_conn_v3.pr.c:3827-3831`); it is not
+        // added to SEG.SEQ. Our `rcv_up_` is the reference's `rcv_up` plus one, like `snd_up_`.
+        const Seq up = f.urgent_pointer + 1;
         if (seq_gt(up, rcv_up_)) rcv_up_ = up;
     }
     std::uint32_t len = f.data_len;
@@ -1488,7 +1491,14 @@ std::uint32_t TcpConn::send_data(Seq start, std::uint32_t len, SendKind kind, bo
     }
     if (seq_gt(snd_up_, start)) {
         f.flags |= flag::urg;
-        f.urgent_pointer = seq_len(seq_min(snd_up_, start + len), start);
+        // MEASURED (finding T13): the reference writes the raw state variable --
+        // `tcp_seg_fd_ptr->urgent_pointer = snd_up` (`tcp_conn_v3.pr.c:3409`) -- so the field is
+        // an absolute sequence number, not an offset from SEG.SEQ, and it is not clipped to the
+        // segment. `snd_up` is "the sequence number of the last byte of urgent data" (`:483`,
+        // assigned `snd_nxt + unsent - 1` at `:3179`); our `snd_up_` is that plus one, so the
+        // value the reference puts on the wire is `snd_up_ - 1`. The receiver reads it back as a
+        // sequence number (`:3827-3831`).
+        f.urgent_pointer = snd_up_ - 1;
     }
     std::vector<DataPiece> data;
     collect_data(start, len, data);
@@ -1956,7 +1966,7 @@ void TcpConn::on_retrans_timeout() {
             f.flags |= flag::psh;
         if (seq_gt(snd_up_, snd_una_)) {
             f.flags |= flag::urg;
-            f.urgent_pointer = seq_len(seq_min(snd_up_, snd_una_ + len), snd_una_);
+            f.urgent_pointer = snd_up_ - 1;  // finding T13: absolute, as at `tcp_conn_v3.pr.c:3409`
         }
     }
     std::vector<DataPiece> data;

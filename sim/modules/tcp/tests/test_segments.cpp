@@ -445,6 +445,44 @@ TEST_CASE("PUSH marks an application packet boundary and URG sets the urgent poi
     CHECK(s->rx_bytes.load() == 1200);
 }
 
+// MEASURED (finding T13). The reference's sender assigns the raw state variable --
+// `tcp_seg_fd_ptr->urgent_pointer = snd_up` (`tcp_conn_v3.pr.c:3409`), with `snd_up` declared
+// "sequence number of last byte of urgent data" (`:483`) and set to `snd_nxt + unsent - 1`
+// (`:3179`) -- and its receiver reads the field straight back as a sequence number
+// (`seg_up = pk_fd_ptr->urgent_pointer`, `:3827`, compared with `tcp_seq_gt (seg_up, rcv_up)`,
+// `:3829`). The field is therefore absolute at both ends, not the offset from SEG.SEQ that the
+// packet format's own comment in `tcp_seg_v2.pk.m` documents. A high ISS separates the two
+// readings by more than any offset an MSS-sized segment could hold.
+TEST_CASE("T13: the urgent pointer carries an absolute sequence number") {
+    ScenarioOpts o;
+    o.delay = ms(50);
+    o.client_actions = {{ms(10), AppAction::Kind::open},
+                        {ms(300), AppAction::Kind::send, 1000, 0, 1},
+                        {ms(500), AppAction::Kind::send, 200, TCPC_OPT_URG, 1}};
+    o.server_actions = {{ms(1), AppAction::Kind::listen}};
+    o.client_attrs = {{"TCP Parameters.Maximum Segment Size", AttrValue{std::int64_t{1000}}},
+                      {"TCP Parameters.Initial Sequence Number", AttrValue{std::int64_t{0x20000000}}}};
+    o.server_attrs = {{"TCP Parameters.Maximum Segment Size", AttrValue{std::int64_t{1000}}},
+                      {"TCP Parameters.Maximum ACK Delay", AttrValue{0.0}}};
+    auto s = make_scenario(o);
+    REQUIRE(s->b->run(sec(3)));
+    CHECK(s->b->net().errors().empty());
+    auto data = data_segs_from(*s, true);
+    REQUIRE(data.size() == 2);
+    CHECK_FALSE(has_flags(data[0], flag::urg));
+    REQUIRE(has_flags(data[1], flag::urg));
+    // The ISS is 0x20000000, so the first data byte is 0x20000001; the urgent send's 200 bytes
+    // start at 0x20000001 + 1000 and its last byte is 0x20000001 + 1199.
+    CHECK(data[1].seq == 0x20000000u + 1001u);
+    CHECK(data[1].urgent_pointer == 0x20000000u + 1200u);
+    CHECK(data[1].urgent_pointer == data[1].seq + data[1].data_len - 1);
+    // A segment with no urgent data writes nothing into the field.
+    CHECK(data[0].urgent_pointer == 0u);
+    // The receiver still recognises the urgent data and hands both packets up.
+    CHECK(s->rx_packets.load() == 2);
+    CHECK(s->rx_bytes.load() == 1200);
+}
+
 TEST_CASE("a segment larger than the receiver's MSS is split at the negotiated MSS") {
     ScenarioOpts o;
     o.delay = ms(50);

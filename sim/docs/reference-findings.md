@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 29
+    open findings: 28
 
 ## Settled by a reading, and NOT a finding
 
@@ -2528,9 +2528,22 @@ should not spend it again.
 ### T13 — the urgent pointer carries an absolute sequence number there and an offset here
 
 - **Module:** tcp
-- **Status:** open, reference side VERIFIED 2026-12-20 -- not fixed
-- **Reference:** `tcp_conn_v3.pr.c:3407-3410`, `:3251`, `:4717`
-- **Ours:** `sim/modules/tcp/src/conn.cpp:1456`, `:1861`
+- **Status:** closed 2026-12-20, VERIFIED -- fixed, falsified, and two of the entry's three
+  reference citations corrected
+- **Reference:** `tcp_conn_v3.pr.c:3407-3410` (the write), `:3176-3179` (the assignment),
+  `:4721` (the URG flag test). **The citations `:3251` and `:4717` that stood on this line were
+  wrong and are replaced here:** `:3251` is a comment inside the ECN block of the SYN-ACK branch
+  (`:3245-3255`) and has nothing to do with urgent data -- the assignment it was meant to name is
+  `snd_up = snd_nxt + (OpT_Sar_Size) (op_sar_buf_size (snd_buf) / 8) - 1` at `:3179`, inside
+  `if (flags & TCPC_FLAG_URG)` at `:3176`; and `:4717` is the PUSH test
+  `if (segment_size < snd_mss)`, four lines above the URG test at `:4721`. `grep -n snd_up`
+  gives 483, 489, 682, 688, 1663, 1665, 1666, 2653, 3066, 3178, 3179, 3409, 4721, 4859, 6112 and
+  nothing between 3245 and 3255 or at 4717. The five citations added in last wave's note
+  (`:483`, `:3179`, `:3409`, `:3827-3831`, and the flag sites `:3066`, `:2653`, `:6112`, `:4721`,
+  `:4859`) were each re-read line by line and are all exact.
+- **Ours:** `sim/modules/tcp/src/conn.cpp:1489-1501` (`send_data`, new data), `:1966-1969`
+  (the timeout resend), `:1175-1183` (`segment_receive`), `sim/modules/tcp/src/formats.cpp:46-56`
+  (the field width), `:150-155` and `:168` (the RFC-header conversion)
 - **What differs:** The reference writes the raw `snd_up` state variable; ours writes the distance
   from the segment's own sequence number, clipped to the segment. The URG FLAG test also differs
   -- `snd_up_valid && seq_ge(snd_up, snd_nxt)` against our `seq_gt(snd_up_, start)` -- equivalent
@@ -2553,6 +2566,30 @@ should not spend it again.
   absolute value is never truncated to 16 bits on its wire. Ours masks the field to 16 bits
   (`formats.cpp:140`, `:193`), so the fix needs a packet-format width change, which is why it was
   not taken on under this batch.
+
+  **Closed 2026-12-20.** The width change landed on its own commit first: the reference's
+  `tcp_seg_v2.pk.m` declares one field, `fields`, of type `structure` and 160 bits, holding the
+  whole `TcpT_Seg_Fields` C struct, in which `urgent_pointer` is a plain `int` -- so sixteen bits
+  is the packet format's *documentation*, not its wire. Our format splits that structure into one
+  field per member, so the member is now declared 32 bits and `create_segment` no longer masks it.
+  No packet size moved: `create_segment` ends with a structural
+  `set_abstract_size ((segment_header_bytes (f) + f.data_bytes ()) * 8)` (finding K4), so the
+  declaration does not feed the segment's size. With only the widening, `netlab_tcp_tests` 1126
+  assertions in 88 cases, `netlab_ip_tests` 16915 in 136 and `netlab_apps_tests` 2408 in 103 --
+  every count identical to e29bc9cd, so nothing was asserting the old width.
+  Then the value: the sender writes `snd_up_ - 1`, which is the reference's `snd_up` exactly
+  (ours is "last urgent byte + 1", the reference's is "last urgent byte"), with no clipping to the
+  segment; the receiver reads the field back as a sequence number instead of adding SEG.SEQ to it.
+  `rfc_header`/`seg_from_rfc` now convert to and from RFC 793's 16-bit offset at that boundary,
+  which is where a real wire header is actually produced. Measured, ISS 0x20000000, MSS 1000, a
+  1000-byte send followed by a 200-byte urgent send: the urgent segment's SEG.SEQ is 0x20000001 +
+  1000 and its urgent pointer is **0x200004b0** (= 0x20000000 + 1200, its last urgent byte);
+  with the `conn.cpp` half reverted, **200** -- the two assertions on the absolute value are the
+  only ones that fail, and the nine others, including the URG flag placement and the receiver
+  still delivering both packets, pass either way, which is the entry's own "both models are
+  internally consistent". Test `T13: the urgent pointer carries an absolute sequence number`
+  (`test_segments.cpp`). No existing test asserted the offset; `SegRecord` did not carry the
+  field at all and now does.
 
 ### T14 — the persist timer is not restarted by a window update that leaves the window at zero
 
