@@ -463,6 +463,7 @@ TEST_CASE("19.12 the reference's module-wide auto summary flag lets the last AS 
     IfaceConfig if0;
     if0.name = "IF0";
     if0.runs_eigrp = true;
+    if0.ases = {100};  // `AS(es)` names the AS; its default is 1, not "every AS" (E4)
     cfg.interfaces = {if0};
     topo.add("R", {nif("10.0.0.1")}, 100, cfg);
     REQUIRE(topo.run(sec(10)).has_value());

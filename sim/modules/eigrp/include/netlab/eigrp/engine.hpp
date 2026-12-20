@@ -278,6 +278,9 @@ private:
     static void add_unique(Indices& v, DestId id);
     static void merge_unique(Indices& into, const Indices& from);
     void exclude_active_destinations(Indices& updated) const;
+    // `op_prg_list_sort (updated_routes_lptr, eigrp_int_ptr_sort_proc)`, the last statement of
+    // `eigrp_down_link_process` (E6).
+    void updated_table_order_sort(Indices& updated) const;
     void arm_sia(std::size_t di);
     void disarm_sia(std::size_t di);
     // The slot a destination's timer occupies: the one it already holds, or the lowest free one.

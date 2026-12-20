@@ -105,12 +105,33 @@ void AsEngine::down_link_process(std::int32_t intf_index) {
     Indices updated, dual, replied, deleted, summary;
     down_interface_process(intf_index, updated, dual, replied, deleted, summary, more_neighbours);
     if (!dual.empty()) exclude_active_destinations(updated);
+    // The last statement of `eigrp_down_link_process` (eigrp_as.pr.c:4230) sorts the updated list
+    // back into topology-table order, and its comment says why it has to: the per-neighbour walk
+    // restarts at the top of the table for every neighbour that went down, so two neighbours on
+    // the failed interface can leave the list in first-touch order instead. The reference sorts
+    // integer indices; ours holds stable ids (19.33), so the key is the id's current position in
+    // the table, which is the same order. Finding E6. The summaries merged below are appended
+    // after the sort, as they are in the reference, whose caller runs `eigrp_summary_update`
+    // only after `eigrp_down_link_process` has returned (`:1512-1515`).
+    updated_table_order_sort(updated);
     if (!replied.empty()) delayed_replies_send(replied);
     summary_update(summary, deleted);
     merge_unique(updated, summary);
     triggered_updates_and_queries_send(updated, dual);
     dest_delete(deleted);
     write_table_size();
+}
+
+void AsEngine::updated_table_order_sort(Indices& updated) const {
+    if (updated.size() < 2) return;
+    updated.sort([this](DestId a, DestId b) {
+        const std::optional<std::size_t> ia = topo_.index_of(a);
+        const std::optional<std::size_t> ib = topo_.index_of(b);
+        // A destination that has already gone sorts last, and ties keep their order, so the
+        // result is a total order whatever the list holds.
+        if (!ia.has_value() || !ib.has_value()) return ia.has_value() && !ib.has_value();
+        return *ia < *ib;
+    });
 }
 
 void AsEngine::down_interface_process(std::int32_t intf_index, Indices& updated, Indices& dual,

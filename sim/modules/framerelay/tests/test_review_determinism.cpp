@@ -413,18 +413,24 @@ TEST_CASE("the order the FRAD and the module above it were registered in changes
     for (std::size_t k = 0; k < 5; ++k) CHECK(buc[0][k] == 20'000.0);
 }
 
-// ---- the switch's congestion status must describe the switch, not the last port looked at ------
+// ---- the switch's congestion status describes the buffer that was just evaluated --------------
 
-TEST_CASE("the congestion status stays set while another port of the switch is still congested",
+TEST_CASE("the congestion status reports the evaluated port's band while another port stays congested",
           "[framerelay][congestion]") {
     // One switch, three ports: port 0 faces the source, port 1 is a DS0 that the source can
     // swamp, port 2 is a T1 that drains as fast as it fills. The source sends on two PVCs at
     // once, DLCI 16 out of port 1 and DLCI 17 out of port 2.
     //
-    // `Frame Relay.Network Congestion Status` is registered as "1 while any output buffer of any
-    // switch is congested". Port 1's buffer stays over the 0.7 threshold for most of the run, so
-    // the series must not come back to 0 before port 1 drains - a frame destined for the quiet
-    // port 2 must not clear it.
+    // This case was written to pin `Frame Relay.Network Congestion Status` as "1 while any output
+    // buffer of this switch is congested", and asserted that the series therefore does not flap.
+    // That is not the quantity the reference writes (finding F7): every write site in
+    // `frms_switch_v2.pr.m` passes the occupancy band of the ONE subqueue just evaluated, and the
+    // site under `Enable congestion status` (byte offset 35638) passes FALSE while
+    // `congestion_status[]` stays TRUE. So a frame destined for the quiet port 2 DOES push the
+    // series to 0 while port 1 is still congested, and the series flaps once per frame between
+    // the two ports. The assertions below are rewritten to that, not extended; what they still
+    // insist on is that only the STATISTIC moves - the per-port flags, the FECN/BECN they drive
+    // and the drops they cause are untouched by a reading taken for another port.
     Net net(process::NetworkConfig{7, 1, 1, SimTime::max()});
     AccessConfig ca;
     ca.pvcs = {pvc(16, 0, 0, 0, 0, "to b"), pvc(17, 0, 0, 0, 0, "to c")};
@@ -462,18 +468,22 @@ TEST_CASE("the congestion status stays set while another port of the switch is s
     CHECK(samples.front().value == 0.0);
     CHECK(std::any_of(samples.begin(), samples.end(), [](const Sample& x) { return x.value == 1.0; }));
 
-    // Every 1 -> 0 transition in the series has to coincide with the switch having no congested
-    // port at all. The only quantity the model records per port is `congested()`, and that is
-    // still true for port 1 long after a port-2 frame has pushed the global series back to 0, so
-    // the honest check is on the series itself: it may not drop to 0 while frames are still being
-    // discarded at the bottleneck, which is what the drop counters bracket in time.
-    //
-    // The sharpest form of the same statement, and the one that does not need the drop times: the
-    // series must not flap. A correct "any port congested" series over this traffic rises once
-    // when the DS0 fills and falls once when it drains, so it has at most four samples (the 0 at
-    // registration, the rise, the fall, and at most one more if the DS0 refills).
+    // The series flaps, because the two ports are in different bands and every arrival reports
+    // the band of the port it is bound for. An "any port congested" series over this traffic
+    // would rise once and fall once, four samples at most; this one has hundreds.
     INFO("congestion status series has " << samples.size() << " samples");
-    CHECK(samples.size() <= 4);
+    CHECK(samples.size() > 100);
+    // Every sample is a status and the series only ever records changes (FR-D5), so it
+    // alternates.
+    for (std::size_t k = 1; k < samples.size(); ++k) {
+        CHECK((samples[k].value == 0.0 || samples[k].value == 1.0));
+        CHECK(samples[k].value != samples[k - 1].value);
+    }
+    // The flag itself was NOT cleared by any of those zeros: the DS0 port kept discarding and
+    // kept marking FECN all through the run, which is the behaviour the statistic no longer
+    // describes.
+    CHECK(sw->counters().fecn_set > 0);
+    CHECK(sw->counters().dropped_total() > 100);
 }
 
 // ---- IP over Frame Relay across partitions -----------------------------------------------------

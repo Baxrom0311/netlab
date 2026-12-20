@@ -541,3 +541,53 @@ TEST_CASE("16.2 the three per-AS interface attributes resolve independently", "[
     CHECK_FALSE(e.split_horizon);
     CHECK(plain_log.empty());
 }
+
+TEST_CASE("E9 a re-redistributed component is replaced, not appended a second time",
+          "[eigrp][redist][summary]") {
+    // All three of the reference's redistribution sites pass `OPC_TRUE` for
+    // `eigrp_summary_dest_update`'s `new_dest` argument (eigrp_as.pr.c:6660, :6781, :6827),
+    // including the two that run for a destination already in the table, and
+    // eigrp_summary_support.ex.c:596-607 branches on it: `OPC_TRUE` reaches
+    // `eigrp_summary_dest_route_insert`, which appends a fresh summary-route record at the tail
+    // and increments `route_count` (:146-150) with no test for a prefix that is already a
+    // component. Every other caller distinguishes the two cases (`OPC_FALSE` at :1087 for an
+    // existing destination, `OPC_TRUE` at :2605 for a new one). Ours passes `false` for an
+    // existing destination, so the component record is replaced. Finding E9.
+    //
+    // This test records the measurement that kept it that way: the duplicates change NOTHING
+    // else. Reproducing the reference here leaves the whole suite passing, and across four
+    // redistributions of one prefix the summary's own route, its best cost and its selected
+    // component are identical either way - only the component list grows. So the duplicate is
+    // unbounded growth with no observable, and `route_count` is read in only two places, both of
+    // which test for ZERO components and so cannot be reached by a duplicate.
+    AsConfig cfg = with_static_redistribution();
+    cfg.auto_summary = false;
+    Fixture f{{iface(0, "192.168.1.1", 24, 10'000'000.0)}, cfg};
+    f.rows[0].summary_addresses.push_back(SummaryAddressRow{kInvalidAs, prefix("10.0.0.0/8")});
+    f.start();
+    f.discover(0, "192.168.1.2");
+    const Destination* s = f.summary("10.0.0.0/8");
+    REQUIRE(s != nullptr);
+    CHECK(s->route_count() == 1);  // nothing summarised yet
+    CHECK(s->components.empty());
+
+    // Four redistributions of the SAME prefix, each with a worse delay, so each one reaches the
+    // existing-destination branch with a changed cost.
+    const std::vector<double> expect{2'585'600.0, 2'598'400.0, 2'611'200.0, 2'624'000.0};
+    for (int i = 0; i < 4; ++i) {
+        RedistRoute r = static_route("10.1.2.0/24");
+        r.configured = MetricComponents{static_cast<double>(100 + 50 * i), 1000, kMaxReliability, 0, 1500};
+        r.have_configured = true;
+        f.eng->redistribute(r);
+        s = f.summary("10.0.0.0/8");
+        REQUIRE(s != nullptr);
+        // One component, however many times the same prefix is redistributed.
+        CHECK(s->components.size() == 1);
+        CHECK(s->route_count() == 2);
+        CHECK(s->components.front().prefix == prefix("10.1.2.0/24"));
+        // And the summary follows the component's cost, which is the part that is observable --
+        // it is the same sequence with the reference's append, measured on 2026-12-20.
+        CHECK(s->best_cost == expect[static_cast<std::size_t>(i)]);
+        CHECK(s->summary_best.cost == expect[static_cast<std::size_t>(i)]);
+    }
+}

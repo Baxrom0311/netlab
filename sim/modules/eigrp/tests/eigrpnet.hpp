@@ -43,8 +43,13 @@ struct NetIface {
     // false: the IP interface carries no EIGRP routing-protocol bit and its EIGRP row says so,
     // which is the ordinary mixed-protocol router of spec 16.2.
     bool runs_eigrp = true;
-    // The ASes the `AS(es)` attribute lists for this interface; empty = every AS of the node.
+    // The ASes the `AS(es)` attribute lists for this interface. Left empty here, the harness
+    // writes this node's AS into the row: the attribute is not a wildcard, and an empty value
+    // means NO AS in the reference (finding E4). `no_as` below is how a test asks for that.
     std::vector<std::int32_t> ases;
+    // Writes an EMPTY `AS(es)` row, which the reference reads as "this interface serves no AS"
+    // and skips whole.
+    bool no_as = false;
     // `Delay`, in units of 10 us; -1 = "Default", i.e. the table of spec 7.5.
     double user_delay = -1.0;
 };
@@ -109,7 +114,12 @@ public:
                 IfaceConfig f;
                 f.name = "IF" + std::to_string(k);
                 f.runs_eigrp = ifaces[k].runs_eigrp;
-                f.ases = ifaces[k].ases;
+                // `AS(es)` names the ASes that send updates on the interface and is not a
+                // wildcard (finding E4); a spec that does not say takes this node's AS, as the
+                // reference's declared default of "1" takes the default process id.
+                f.ases = ifaces[k].no_as ? std::vector<std::int32_t>{}
+                         : ifaces[k].ases.empty() ? std::vector<std::int32_t>{as}
+                                                  : ifaces[k].ases;
                 f.user_delay = ifaces[k].user_delay;
                 ecfg.interfaces.push_back(f);
             }

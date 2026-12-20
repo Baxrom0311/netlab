@@ -428,3 +428,99 @@ TEST_CASE("17.2 the routing-table-size statistic skips summaries and unreachable
     REQUIRE(down->routes.front().cost == kInfiniteMetric);
     CHECK(f.eng->route_table_size() == 4);
 }
+
+TEST_CASE("E5 the failure path's zero-query completion is reachable only through stub routing",
+          "[eigrp][failure]") {
+    // The reference tests `query_count == 0` in `eigrp_as_query_process` (eigrp_as.pr.c:702-705)
+    // and NOT on the failure-triggered path (:4747-4766), and finding E5 records our extra test
+    // there as a disagreement. The reference cannot reach a zero count on that path: a
+    // destination joins the DUAL list only through
+    // `dest_ptr->route_count == 1 && neighbor_exists == OPC_TRUE` (:3819) or the multi-route path,
+    // and the `neighbor_exists == OPC_FALSE` case completes DUAL in its own branch (:3868), which
+    // is exactly what `down_route_process` does here. Every neighbour that exists is then queried
+    // and counted -- the reference has no EIGRP stub (19.25), so nothing can skip one.
+    //
+    // Ours CAN reach it, through a feature the reference does not have: with `stub_routing` on, a
+    // stub neighbour is never queried and is not counted. This case is the measurement. A is the
+    // successor; S is a stub on another interface, so it keeps `more_neighbours` true and the
+    // destination goes active, and then nothing is sent.
+    Deviations dev;
+    dev.stub_routing = true;
+    AsConfig cfg;
+    cfg.auto_summary = false;
+    Fixture f{{iface(0, "10.0.0.1", 24, 10'000'000.0), iface(1, "10.0.1.1", 24, 10'000'000.0)},
+              cfg, dev};
+    f.start();
+    f.discover(0, "10.0.0.2");                              // A, an ordinary neighbour
+    f.discover(1, "10.0.1.2", kDefaultHoldTime, true);      // S, a stub
+    f.receive(Opcode::Update, 0, "10.0.0.2", {Fixture::tlv("172.16.5.0", 24, "10.0.0.2", 100000.0, 300.0)});
+    REQUIRE(f.dest("172.16.5.0/24") != nullptr);
+    REQUIRE(f.dest("172.16.5.0/24")->routes.size() == 1);
+    f.host.clear_sent();
+
+    // A's link fails. S exists, so the destination is driven active rather than completed in
+    // `down_route_process`'s no-neighbour branch - and then no Query is sent, because the only
+    // neighbour left is a stub.
+    f.eng->link_fail_rec(EventType::LinkFail, 0);
+    CHECK(f.host.count(Opcode::Query) == 0);
+    // The zero-query completion ran, so the destination did not survive as a permanently active
+    // one. Without it the destination is left Active with an infinite-cost route and no reply can
+    // ever arrive, because there is no SIA timer (19.10).
+    const Destination* d = f.dest("172.16.5.0/24");
+    CHECK(d == nullptr);
+}
+
+TEST_CASE("E6 a link failure's triggered update is sorted back into topology-table order",
+          "[eigrp][failure]") {
+    // `eigrp_down_link_process` ends with `op_prg_list_sort (updated_routes_lptr,
+    // eigrp_int_ptr_sort_proc)` (eigrp_as.pr.c:4230), under a comment saying the list of updated
+    // routes must still be sorted. It has to be: the per-neighbour walk
+    // (`eigrp_down_neighbor_process` -> `eigrp_down_route_process`) restarts at the top of the
+    // topology table for every neighbour that went down, so with two neighbours on the failed
+    // interface the list ends up in first-touch order across the two walks. Finding E6.
+    //
+    // A1 and A2 are both on interface 0; A1 is the successor for the HIGHER-addressed destination
+    // and A2 for the lower one, so the walk touches them in the wrong order. C, on interface 1,
+    // keeps a feasible successor for both -- they stay passive and so are advertised rather than
+    // queried -- and is the neighbour the triggered Update goes to.
+    AsConfig cfg;
+    cfg.auto_summary = false;
+    Fixture f{{iface(0, "10.0.0.1", 24, 10'000'000.0), iface(1, "10.0.1.1", 24, 10'000'000.0)}, cfg};
+    f.start();
+    f.discover(0, "10.0.0.2");  // A1, walked first
+    f.discover(0, "10.0.0.3");  // A2
+    f.discover(1, "10.0.1.2");  // C
+    f.receive(Opcode::Update, 0, "10.0.0.2",
+              {Fixture::tlv("192.168.9.0", 24, "10.0.0.2", 100000.0, 300.0)});
+    f.receive(Opcode::Update, 0, "10.0.0.3",
+              {Fixture::tlv("172.16.5.0", 24, "10.0.0.3", 100000.0, 300.0)});
+    f.receive(Opcode::Update, 1, "10.0.1.2",
+              {Fixture::tlv("192.168.9.0", 24, "10.0.1.2", 200000.0, 600.0),
+               Fixture::tlv("172.16.5.0", 24, "10.0.1.2", 200000.0, 600.0)});
+
+    // The table is in address order, and A1 owns the second of the two.
+    const TopologyTable& t = f.eng->topology();
+    REQUIRE(t.num_destinations() == 4);
+    REQUIRE(t.at(2).prefix == prefix("172.16.5.0/24"));
+    REQUIRE(t.at(3).prefix == prefix("192.168.9.0/24"));
+    REQUIRE(t.at(3).routes.front().successor_addr == addr("10.0.0.2"));
+    REQUIRE(t.at(2).routes.front().successor_addr == addr("10.0.0.3"));
+    f.host.clear_sent();
+
+    f.eng->link_fail_rec(EventType::LinkFail, 0);
+
+    // One Update to C carrying both destinations, in TABLE order - not in the order the two
+    // neighbour walks touched them, which is 192.168.9.0/24 first.
+    REQUIRE(f.host.count(Opcode::Update) == 1);
+    const OutMessage* up = nullptr;
+    for (const OutMessage& m : f.host.sent) {
+        if (m.opcode == Opcode::Update) up = &m;
+    }
+    REQUIRE(up != nullptr);
+    CHECK(up->out_intf == 1);
+    REQUIRE(up->tlvs.size() == 2);
+    CHECK(up->tlvs[0].destination.to_string() == "172.16.5.0");
+    CHECK(up->tlvs[1].destination.to_string() == "192.168.9.0");
+    // The connected network behind the failed link is active, so it is queried, not advertised.
+    REQUIRE(f.host.count(Opcode::Query) == 1);
+}

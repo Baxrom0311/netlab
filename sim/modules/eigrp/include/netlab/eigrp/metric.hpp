@@ -15,6 +15,14 @@ namespace netlab::eigrp {
 
 // `K1`..`K5` of `Metric Parameters`. Cisco accepts 0..65535 and stores the values modulo 256,
 // which the reference reproduces with K = K - 256*floor(K/256) (spec 3.2 step 6).
+//
+// These are WHOLE numbers. The reference's AS-parameters structure declares every one of them as
+// `int` (`include/eigrp.h:604`, `:607`, `:610`, `:613`, `:616`), so the attribute read at
+// `eigrp.pr.c:684-688` lands in an integer and the fold two lines later divides by 256 in
+// integer arithmetic. The type here stays `double` because every other term of the composite
+// metric is a double and the arithmetic of `metric_compute` is floating point throughout; what
+// `reduce_mod_256` guarantees is that the VALUE is integral and folded the way an `int` folds
+// (finding E2).
 struct KValues {
     double k1 = 1;
     double k2 = 0;

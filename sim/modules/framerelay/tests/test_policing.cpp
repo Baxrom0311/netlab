@@ -116,17 +116,26 @@ TEST_CASE("the first interval of a run has the full allowance", "[framerelay][po
 
 TEST_CASE("the measurement interval is a hard boundary, not a sliding window",
           "[framerelay][policing]") {
-    // Bc = 6400, Be = 0, T = 0.1 s. Seven frames of 1000 bits at 0.099 s and seven at 0.101 s:
-    // each burst is its own interval, so each gives 6 through and 1 dropped - 12 through in
-    // all. A sliding window of 0.1 s would have dropped most of the second burst.
+    // Bc = 6400, Be = 0, T = 0.1 s. Seven frames of 1000 bits at 0.099 s and seven at 0.101 s.
+    // A sliding window of 0.1 s would drop most of the second burst; a hard boundary does not.
+    //
+    // **Rewritten on 2026-12-20 for finding F4.** This case used to assert 12 conforming and 2
+    // discarded, which is what comes out when each frame is charged the moment it is handed down:
+    // seven at 0.099 against one interval and seven at 0.101 against the next. The reference
+    // charges a frame when the line is given to it, not when it arrives, and the line is a T1, so
+    // the fourteen frames are tested 647.7 us apart and fall where that puts them - two in the
+    // interval ending at 0.1, six in the next (the seventh of those is the one dropped, which
+    // leaves the port free and stalls the queue until the timer at 0.2), and the remaining five
+    // in the one after. The hard boundary is still what this case is about: a sliding window
+    // would not have let the frames after the stall through either.
     const AccessPvc p = pvc(16, 64'000, 6400, 0);
     Rig r(p, {SendSpec{0.099, 7, 0, 928, 0}, SendSpec{0.101, 7, 0, 928, 0}});
     REQUIRE(r.net.run(sec(1.0)));
     const PolicerCounters& pc = r.acc()->policer_counters(0);
     CHECK(pc.frames_offered == 14);
-    CHECK(pc.frames_conforming == 12);
+    CHECK(pc.frames_conforming == 13);
     CHECK(pc.frames_tagged == 0);
-    CHECK(pc.frames_discarded == 2);
+    CHECK(pc.frames_discarded == 1);
 }
 
 TEST_CASE("a dropped frame's bits are not refunded inside the interval", "[framerelay][policing]") {
@@ -270,4 +279,98 @@ TEST_CASE("the per-PVC residual error rate is this PVC's own drop ratio", "[fram
     CHECK(rer.front().value == 0.0);
     CHECK(rer.back().value == 11.0 / 20.0);
     for (std::size_t k = 1; k < rer.size(); ++k) CHECK(rer[k].value >= rer[k - 1].value);
+}
+
+TEST_CASE("F4 a frame is charged to the interval the line is given to it, not the one it arrived in",
+          "[framerelay][policing]") {
+    // `frms_higher_layer_frame_enqueue` (frms_frad_conn_v2.pr.c:819-849) only enqueues; the
+    // conformance test is in `frms_frame_transmit_handler` and runs only when the port is free
+    // (`:881`, `:959`). A frame that arrives while the port is busy therefore waits uncharged and
+    // is tested against whichever measurement interval is current when the line is actually given
+    // to it. We charged the policer the moment the higher layer handed the packet down. Finding F4.
+    //
+    // Bc = 6400, Be = 0, T = 0.1 s, frames of 1000 bits, and ten of them handed down at the same
+    // instant, 1.05 s, half way through an interval. The line is a T1, so each frame holds it for
+    // 647.7 us and the ten cannot all be tested at 1.05.
+    const AccessPvc p = pvc(16, 64'000, 6400, 0, 0, "policed");
+    Rig r(p, {SendSpec{1.05, 10, 0, 928, 0}});
+    REQUIRE(r.net.run(sec(2.0)));
+    const PolicerCounters& pc = r.acc()->policer_counters(0);
+    CHECK(pc.frames_offered == 10);
+    // Six fit the interval that was current at 1.05 (6000 <= 6400) and the seventh does not. The
+    // other three are not charged to it at all: they are still queued when it closes, and the
+    // interval that opens at 1.1 has the full allowance for them.
+    CHECK(pc.frames_conforming == 9);
+    CHECK(pc.frames_tagged == 0);
+    CHECK(pc.frames_discarded == 1);
+    REQUIRE(r.far().rx.size() == 9);
+
+    // And the shape of it on the line: six frames back to back from 1.05, then nothing until the
+    // interval rolls over, because the reference's handler ends at the discard -- the port is left
+    // free and the queue waits for the next thing that calls it, which here is the measurement
+    // timer (`:2612`).
+    CHECK(r.far().rx[0].time.seconds() == Approx(1.051295).epsilon(1e-5));
+    CHECK(r.far().rx[5].time.seconds() == Approx(1.054534).epsilon(1e-5));
+    CHECK(r.far().rx[6].time.seconds() == Approx(1.101295).epsilon(1e-5));
+    CHECK(r.far().rx[8].time.seconds() == Approx(1.102591).epsilon(1e-5));
+    CHECK(r.far().rx[6].time - r.far().rx[5].time > sec(0.04));
+}
+
+TEST_CASE("F8 two PVCs on one port arbitrate for it, they do not share one queue",
+          "[framerelay][policing]") {
+    // Each reference connection process owns its own `frames_to_be_transmitted_lptr`; the port
+    // carries `currently_transmitting` and a list of the processes that found it busy
+    // (frms_frad_conn_v2.pr.c:987-996), and a completion grants the port to the head of that list,
+    // one frame per grant (`:2644-2690`). We kept one FIFO per port and served it in frame arrival
+    // order. Finding F8.
+    //
+    // For most traffic the two agree, because a PVC registers once per frame it could not send and
+    // the registrations are therefore in the same order as the frames. They part company where the
+    // port stalls: the reference's handler ends on a discard with the port free and nothing
+    // retrying, and the next thing to call a handler is a measurement timer - which belongs to ONE
+    // PVC and transmits that PVC's own head, not the port's oldest frame.
+    //
+    // Two policed PVCs on one port, Bc 6400 and T 0.1 s each, so six 1000-bit frames fit an
+    // interval and the seventh does not. PVC 1 is handed ten frames at 1.05 s and PVC 0 ten
+    // straight after, so every frame of PVC 0 is behind every frame of PVC 1 in arrival order.
+    AccessConfig ca;
+    ca.pvcs = {pvc(16, 64'000, 6400, 0, 0, "p0"), pvc(17, 64'000, 6400, 0, 0, "p1")};
+    ca.default_rate_bps = kRateT1;
+    AccessConfig cb;
+    cb.pvcs = {pvc(100, 0, 0, 0, 0), pvc(101, 0, 0, 0, 0)};
+    cb.default_rate_bps = kRateT1;
+    SwitchConfig cs;
+    cs.port_count = 2;
+    cs.default_rate_bps = kRateT1;
+    cs.table = {{0, 16, 1, 100}, {0, 17, 1, 101}, {1, 100, 0, 16}, {1, 101, 0, 17}};
+    Net net;
+    const ObjId a = net.add_access("a", ca, 1,
+                                   {SendSpec{1.05, 10, 0, 928, 1}, SendSpec{1.05, 10, 0, 928, 0}}).fr;
+    const ObjId b = net.add_access("b", cb, 1).fr;
+    const ObjId s = net.add_switch("s", cs);
+    REQUIRE(net.link(a, 0, s, 0, SimTime{}));
+    REQUIRE(net.link(s, 1, b, 0, SimTime{}));
+    REQUIRE(net.run(sec(2.0)));
+
+    // Both PVCs get nine frames through and lose one to the policer either way: what differs is
+    // the order on the line.
+    const FrAccess* pa = net.access_process("a");
+    REQUIRE(pa != nullptr);
+    CHECK(pa->counters(0).frames_sent == 9);
+    CHECK(pa->counters(0).frames_discarded == 1);
+    CHECK(pa->counters(1).frames_sent == 9);
+    CHECK(pa->counters(1).frames_discarded == 1);
+
+    const std::vector<Rx>& rx = net.access("b").hooks->rx;
+    REQUIRE(rx.size() == 18);
+    std::string order;
+    for (const Rx& x : rx) order += static_cast<char>('0' + (x.dlci - 100));
+    // Six of PVC 1, then ONE of PVC 0 - the frame the measurement timer let in while three frames
+    // of PVC 1 were still queued ahead of it - then those three, then PVC 0's remaining eight.
+    // Serving one queue in arrival order gives "111111111000000000" instead.
+    CHECK(order == "111111011100000000");
+    CHECK(rx[5].time.seconds() == Approx(1.054534).epsilon(1e-5));   // the last before the stall
+    CHECK(rx[6].dlci == 100);
+    CHECK(rx[6].time.seconds() == Approx(1.101295).epsilon(1e-5));   // the timer's grant
+    CHECK(rx[7].dlci == 101);
 }

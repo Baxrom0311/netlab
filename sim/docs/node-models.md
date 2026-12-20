@@ -191,11 +191,16 @@ Thirteen are genuine absences: the eight manager and routing models at the top o
 the four media models (`fddi_mac_v4`, `tr_mac_op_v2`, `fddi_hub_proc`, `tr_hub_proc`) and
 `ip_vpn_config`. `dhcp_mgr` and `server_mgr` block the most devices.
 
-## 4a. A second disagreement, found and NOT yet fixed: the FRAD's stream layout
+## 4a. A second disagreement, found and FIXED on 2026-12-20: the FRAD's stream layout
 
-`framerelay.md` records "`fr_access` stream layout: stream 0 is the higher layer; port *p* is
-stream *p* + 1", and `access.cpp` implements exactly that -- it reads `op_intrpt_strm()` and
-treats 0 as the higher layer and `strm - 1` as the port index.
+**Fixed, and not the way this section proposed.** `access.cpp` used to read `op_intrpt_strm()` and
+treat 0 as the higher layer and `strm - 1` as the port index, which is what `framerelay.md`
+recorded. The reference does neither: it reads the index only to fetch the packet and then
+dispatches on `op_pk_format`, and where it needs an index it discovers one from the stream object's
+own attributes. That is finding F1 in `reference-findings.md`, and the fix is the reference's
+behaviour -- dispatch on format, discover the port from the topology -- not the renumbering this
+section proposed, which would have moved the breakage to the devices our own builder wires. The
+rest of this section records what the reading found and is left as it was written.
 
 `fr4_station_adv` is wired the other way round. Its FRAD module reaches port *p* on stream *p*
 (0 to 3) and its application on stream **4**, the port count:
@@ -207,11 +212,11 @@ treats 0 as the higher layer and `strm - 1` as the port index.
 
 and inbound, port receiver *p* channel 0 arrives on FRAD stream *p*.
 
-This is worse than the ethernet case rather than better. There the index was decorative, because
-the MAC discovers its transceiver stream by what is at the far end; here `fr_access` reads the
-number, so the numbering is load-bearing and correcting it means changing the process model and
-the builder together. It is therefore left for its own change rather than folded into this one,
-and `framerelay.md` section 2 should not be trusted on this point until then.
+This was worse than the ethernet case rather than better. There the index was decorative, because
+the MAC discovers its transceiver stream by what is at the far end; `fr_access` read the number, so
+the numbering was load-bearing. It is not load-bearing any more: `fr_access` discovers what is at
+the far end of each of its streams in the same way, so both wirings work and neither the builder
+nor this device's numbering had to change. `framerelay.md` section 2 now records that.
 
 Note also that `framerelay.md` does not record what `atm.md` section 15a does for ATM: our
 `fr_access` and `fr_switch` are not the reference's models by name either -- it has

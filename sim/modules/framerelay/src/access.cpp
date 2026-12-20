@@ -1,6 +1,7 @@
 #include "netlab/framerelay/access.hpp"
 
 #include <algorithm>
+#include <map>
 #include <string>
 #include <utility>
 
@@ -113,6 +114,7 @@ const Policer* FrAccess::policer(std::size_t pvc) const {
 void FrAccess::init_enter() {
     const ObjId self = op_id_self().value_or(kInvalidObjId);
     cfg_ = read_access_config(self);
+    stream_ports_init();
     const SimTime now = op_sim_time().value_or(SimTime{});
 
     if (cfg_.pvcs.size() > static_cast<std::size_t>(kMaxIntervalCodes)) {
@@ -170,6 +172,9 @@ void FrAccess::init_enter() {
     std::int32_t ports = 1;
     for (const PvcState& p : pvcs_) ports = std::max(ports, p.cfg.port + 1);
     serving_.assign(static_cast<std::size_t>(ports), false);
+    in_flight_.assign(static_cast<std::size_t>(ports), std::nullopt);
+    in_flight_pvc_.assign(static_cast<std::size_t>(ports), 0);
+    waiting_.assign(static_cast<std::size_t>(ports), {});
 
     if (auto h = op_stat_reg(stat_name::kDelay, OPC_STAT_INDEX_NONE, OPC_STAT_GLOBAL)) g_delay_ = *h;
     if (auto h = op_stat_reg(stat_name::kDelayVariance, OPC_STAT_INDEX_NONE, OPC_STAT_GLOBAL)) g_delay_var_ = *h;
@@ -222,6 +227,77 @@ void FrAccess::register_pvc_stats(PvcState& p, std::size_t index) {
     }
 }
 
+void FrAccess::stream_ports_init() {
+    // Where the reference needs a stream index it discovers one rather than assuming it:
+    // `frms_frad_net_strm_info` walks the link to its transceiver to the stream object and reads
+    // that object's own `src stream` / `dest stream` attributes
+    // (frms_frad_mgr_v2.pr.c:405-513, and `:570-603` for the single-attribute pair). Finding F1.
+    // This is that discovery in this kernel's terms: every stream arriving at this module is
+    // taken from the topology, its `dest stream` attribute gives the local index it delivers on,
+    // and the far end's node says what is at the other end -- a module in another node is a
+    // network port, one in this node is the layer above. Ports are numbered by the ascending
+    // order of the stream indices that reach them, so a FRAD whose ports sit on streams 0..3 with
+    // its application on 4 works exactly as well as one wired the other way round.
+    strm_port_.clear();
+    port_out_strm_.clear();
+    appl_out_strm_ = 0;
+    const ObjId self = op_id_self().value_or(kInvalidObjId);
+    const ObjId my_node = op_topo_parent(self).value_or(kInvalidObjId);
+    // The far-end module is what pairs an input stream with an output stream, exactly as one
+    // link object gives the reference both `strm_in` and `strm_out`: the two streams that reach
+    // the same module on the other side are the two halves of one port.
+    std::map<ObjId, std::pair<std::int32_t, std::int32_t>> by_far;  // far module -> (in, out)
+    const int n_in = op_topo_assoc_count(self, TopoAssoc::In, ObjType::Stream).value_or(0);
+    for (int i = 0; i < n_in; ++i) {
+        const ObjId s = op_topo_assoc(self, TopoAssoc::In, ObjType::Stream, i).value_or(kInvalidObjId);
+        if (s == kInvalidObjId) continue;
+        const auto index = op_ima_obj_attr_get_int32(s, "dest stream");
+        if (!index || *index < 0) continue;
+        const ObjId far = op_topo_connect(s, self).value_or(kInvalidObjId);
+        if (far == kInvalidObjId) continue;
+        if (op_topo_parent(far).value_or(kInvalidObjId) == my_node) continue;  // the layer above
+        by_far[far].first = *index;
+        by_far[far].second = -1;
+    }
+    const int n_out = op_topo_assoc_count(self, TopoAssoc::Out, ObjType::Stream).value_or(0);
+    for (int i = 0; i < n_out; ++i) {
+        const ObjId s = op_topo_assoc(self, TopoAssoc::Out, ObjType::Stream, i).value_or(kInvalidObjId);
+        if (s == kInvalidObjId) continue;
+        const auto index = op_ima_obj_attr_get_int32(s, "src stream");
+        if (!index || *index < 0) continue;
+        const ObjId far = op_topo_connect(s, self).value_or(kInvalidObjId);
+        if (far == kInvalidObjId) continue;
+        if (op_topo_parent(far).value_or(kInvalidObjId) == my_node) {
+            appl_out_strm_ = *index;  // the stream back up to the layer above
+            continue;
+        }
+        const auto it = by_far.find(far);
+        if (it != by_far.end()) it->second.second = *index;
+    }
+    // Ports are numbered by the ascending order of the input stream indices that reach them, so
+    // the port a frame arrives on is the port its PVC row describes however the node is wired.
+    std::vector<std::pair<std::int32_t, std::int32_t>> ports;  // (in, out)
+    for (const auto& [far, pair] : by_far) ports.push_back(pair);
+    std::sort(ports.begin(), ports.end());
+    if (ports.empty()) return;
+    strm_port_.assign(static_cast<std::size_t>(ports.back().first) + 1, -1);
+    port_out_strm_.assign(ports.size(), -1);
+    for (std::size_t k = 0; k < ports.size(); ++k) {
+        strm_port_[static_cast<std::size_t>(ports[k].first)] = static_cast<std::int32_t>(k);
+        port_out_strm_[k] = ports[k].second;
+    }
+}
+
+int FrAccess::port_of_stream(int strm) const {
+    if (strm < 0 || static_cast<std::size_t>(strm) >= strm_port_.size()) return -1;
+    return strm_port_[static_cast<std::size_t>(strm)];
+}
+
+int FrAccess::out_stream_of_port(int port) const {
+    if (port < 0 || static_cast<std::size_t>(port) >= port_out_strm_.size()) return -1;
+    return port_out_strm_[static_cast<std::size_t>(port)];
+}
+
 double FrAccess::rate_of(std::int32_t port) const {
     const auto k = static_cast<std::size_t>(port);
     if (port >= 0 && k < cfg_.port_rate_bps.size() && cfg_.port_rate_bps[k] > 0) return cfg_.port_rate_bps[k];
@@ -230,14 +306,8 @@ double FrAccess::rate_of(std::int32_t port) const {
 
 // ---- event dispatch ----------------------------------------------------------------------------
 
-bool FrAccess::is_higher_layer_arrival() {
-    return op_intrpt_type().value_or(IntrptType::Invalid) == IntrptType::Stream &&
-           op_intrpt_strm().value_or(-1) == 0;
-}
-bool FrAccess::is_network_arrival() {
-    return op_intrpt_type().value_or(IntrptType::Invalid) == IntrptType::Stream &&
-           op_intrpt_strm().value_or(-1) > 0;
-}
+bool FrAccess::is_higher_layer_arrival() { return arrived_ == Arrived::ApplData; }
+bool FrAccess::is_network_arrival() { return arrived_ == Arrived::DataFrame; }
 bool FrAccess::is_interval_timer() {
     if (op_intrpt_type().value_or(IntrptType::Invalid) != IntrptType::Self) return false;
     const int code = op_intrpt_code().value_or(0);
@@ -252,14 +322,41 @@ bool FrAccess::is_service_complete() {
 void FrAccess::idle_exit() {
     const IntrptType t = op_intrpt_type().value_or(IntrptType::Invalid);
     if (t == IntrptType::Stream) {
+        // The reference reads the interrupt's stream index for one purpose only -- to fetch the
+        // packet with it -- and then decides what arrived from the packet's own format:
+        // `FRMSC_FR_FRAME_PKFMT` is a frame from the network, `FRMSC_FR_ADMIN_PKFMT` an
+        // administrative frame, and anything else is data from the layer above
+        // (frms_frad_mgr_v2.pr.c:2031-2091). The index is never compared to a constant. We did
+        // compare it to 0, which decided for every FRAD what is true only of a FRAD wired the way
+        // this module's own builder wires one. Finding F1. There is no administrative frame in
+        // this model, so the middle branch cannot be taken and is not written.
+        arrived_ = Arrived::None;
         const int strm = op_intrpt_strm().value_or(-1);
-        if (strm == 0) {
-            handle_higher_layer();
-        } else if (strm > 0) {
-            handle_network(strm - 1);
+        if (strm < 0) return;
+        auto got = op_pk_get(strm);
+        if (!got) return;
+        packet::Packet pk = std::move(*got);
+        const bool is_frame = op_pk_format(pk).value_or(std::string{}) == fmt_name::kFrFrame;
+        if (!is_frame) {
+            arrived_ = Arrived::ApplData;
+            handle_higher_layer(std::move(pk));
+            return;
         }
+        const int port = port_of_stream(strm);
+        if (port < 0) {
+            // A frame on a stream this module has no port for. Nothing can be done with it: the
+            // PVC lookup is by (port, DLCI), and there is no port.
+            no_pvc_ += 1;
+            op_sim_error(OPC_SIM_ERROR_DIAGNOSTIC, "fr_access: frame on a stream with no port",
+                         "stream " + std::to_string(strm));
+            (void)op_pk_destroy(pk);
+            return;
+        }
+        arrived_ = Arrived::DataFrame;
+        handle_network(port, std::move(pk));
         return;
     }
+    arrived_ = Arrived::None;
     if (t != IntrptType::Self) return;
     const int code = op_intrpt_code().value_or(0);
     if (code >= kIntervalCodeBase && code < kIntervalCodeBase + static_cast<int>(pvcs_.size())) {
@@ -302,11 +399,7 @@ std::optional<std::size_t> FrAccess::pvc_by_port_dlci(std::int32_t port, std::in
 
 // ---- outbound ----------------------------------------------------------------------------------
 
-void FrAccess::handle_higher_layer() {
-    auto got = op_pk_get(0);
-    if (!got) return;
-    packet::Packet payload = std::move(*got);
-
+void FrAccess::handle_higher_layer(packet::Packet payload) {
     const packet::Ici* req = op_intrpt_ici().value_or(nullptr);
     const auto which = pvc_by_index_or_dlci(req);
     if (!which) {
@@ -400,27 +493,44 @@ void FrAccess::write_global_rer() {
 }
 
 void FrAccess::offer_to_network(PvcState& p, std::size_t index, packet::Packet frame) {
-    const SimTime now = op_sim_time().value_or(SimTime{});
-    const std::uint64_t bits = frame.size_bits();
-    const PolicerVerdict v = p.policer.offer(now, bits);
-    // The reference writes the per-PVC residual error rate once for every frame that went
-    // through the conformance test - not only for the ones it dropped - and the ratio is over
-    // the frames that were tested, so a frame refused earlier (an oversize payload) is in
-    // neither the numerator nor the denominator. A zero-CIR PVC is never tested at all and its
-    // series stays empty.
-    write_pvc_rer(p);
-    if (v == PolicerVerdict::Discard) {
-        p.c.frames_discarded += 1;
-        rer_destroyed_ += 1;
-        write_global_rer();
-        (void)op_pk_destroy(frame);
-        return;
+    // `frms_higher_layer_frame_enqueue` (frms_frad_conn_v2.pr.c:819-849) does exactly one thing
+    // with a frame from the layer above: it puts it on the PVC's transmit list. Nothing is
+    // charged to the policer here. The conformance test runs in `frms_frame_transmit_handler`
+    // (`:881`, `:959`) and only once the port is free, so a frame that arrives while the port is
+    // busy waits uncharged and is tested against the measurement interval that is current when
+    // the line is actually given to it. Finding F4; `transmit_attempt` is that test.
+    // The queue is the PVC's own, not the port's: each reference connection process owns a
+    // `frames_to_be_transmitted_lptr` and the port carries only `currently_transmitting` and the
+    // list of processes waiting for it (F8). The reference calls the transmit handler immediately
+    // after every enqueue (`:2492`, `:2542`), which is what gives an idle port its first frame.
+    p.tx_queue.push_back(std::move(frame));
+    transmit_handler(index);
+}
+
+void FrAccess::transmit_handler(std::size_t index) {
+    if (transmit_attempt(index) != TxResult::Empty) return;
+    // "There is nothing in the queue. Allow other processes waiting for the port resources to
+    // transmit" (frms_frad_conn_v2.pr.c:866-871).
+    if (index < pvcs_.size()) free_port_notify(pvcs_[index].cfg.port, index);
+}
+
+void FrAccess::free_port_notify(std::int32_t port, std::size_t me) {
+    // `frms_frad_conn_free_port_notify` (`:1076-1115`): process handles are taken off the head of
+    // the port's list until one that is not this process is found, and that one is sent a process
+    // interrupt at the current time to start transmitting. We call its handler instead of
+    // scheduling an interrupt -- the same instant, one event fewer -- and the chain a granted PVC
+    // with nothing to send would continue by notifying on in turn is written as this loop, so a
+    // long waiting list cannot deepen the stack.
+    const auto k = static_cast<std::size_t>(port);
+    if (port < 0 || k >= waiting_.size()) return;
+    std::size_t current = me;
+    while (!waiting_[k].empty()) {
+        const std::size_t next = waiting_[k].front();
+        waiting_[k].pop_front();
+        if (next == current) continue;
+        if (transmit_attempt(next) != TxResult::Empty) return;
+        current = next;
     }
-    if (v == PolicerVerdict::Excess) {
-        set_de(frame, true);
-        p.c.frames_tagged += 1;
-    }
-    send_to_network(p, index, std::move(frame));
 }
 
 void FrAccess::shape(PvcState& p, std::size_t index) {
@@ -446,14 +556,13 @@ void FrAccess::shape(PvcState& p, std::size_t index) {
         packet::Packet frame = std::move(p.shaping_queue.front());
         p.shaping_queue.pop_front();
         p.credit_bytes -= need;
-        send_to_network(p, index, std::move(frame));
+        offer_to_network(p, index, std::move(frame));
     }
 }
 
-void FrAccess::send_to_network(PvcState& p, std::size_t index, packet::Packet frame) {
+void FrAccess::send_to_network(PvcState& p, std::size_t index, std::uint64_t bits) {
     (void)index;
     const SimTime now = op_sim_time().value_or(SimTime{});
-    const std::uint64_t bits = frame.size_bits();
     p.c.frames_sent += 1;
     p.c.bits_sent += bits;
     rer_sent_ += 1;
@@ -483,23 +592,6 @@ void FrAccess::send_to_network(PvcState& p, std::size_t index, packet::Packet fr
         (void)op_stat_write_t(p.out_util, 0.0, tx_end);
     }
     write_global_load(bits);
-
-    const std::int32_t port = p.cfg.port;
-    const auto ins = op_subq_pk_insert(port, std::move(frame), OPC_QPOS_TAIL);
-    if (!ins || *ins != OPC_QINS_OK) {
-        // The port's buffer refused it and the failed insert consumed the packet. It never
-        // reached the line, so take back the "sent" accounting this function did above -
-        // otherwise the frame would be counted as both sent and destroyed, and the residual
-        // error rate would have a frame in its denominator that nothing ever carried.
-        p.c.frames_sent -= 1;
-        p.c.bits_sent -= bits;
-        rer_sent_ -= 1;
-        rer_destroyed_ += 1;
-        write_global_rer();
-        return;
-    }
-    const auto k = static_cast<std::size_t>(port);
-    if (k < serving_.size() && !serving_[k]) start_service(port);
 }
 
 void FrAccess::write_global_load(std::uint64_t bits) {
@@ -515,30 +607,96 @@ void FrAccess::write_global_load(std::uint64_t bits) {
     }
 }
 
-void FrAccess::start_service(std::int32_t port) {
+FrAccess::TxResult FrAccess::transmit_attempt(std::size_t index) {
+    // `frms_frame_transmit_handler` (frms_frad_conn_v2.pr.c:854-997) for one PVC. The frame at the
+    // head of THIS PVC's list leaves it, and only now is it tested. The reference's branch order
+    // is kept - a zero-CIR PVC is handled before anything looks at credit or conformance
+    // (`:884-897`), a shaping PVC is governed by its credit and is not conformance-tested
+    // (`:901-950`), and everything else goes through `frms_frad_conn_traf_conf_test` and is either
+    // sent or destroyed (`:952-985`). A frame discarded here has occupied queue space and delayed
+    // the frames behind it, which is the whole point of testing it at this moment rather than on
+    // arrival (F4).
+    if (index >= pvcs_.size()) return TxResult::Empty;
+    PvcState& p = pvcs_[index];
+    const std::int32_t port = p.cfg.port;
     const auto k = static_cast<std::size_t>(port);
-    if (port < 0 || k >= serving_.size()) return;
-    if (op_subq_empty(port).value_or(true)) {
-        serving_[k] = false;
-        return;
+    if (port < 0 || k >= serving_.size()) return TxResult::Empty;
+    if (p.tx_queue.empty()) return TxResult::Empty;
+    if (in_flight_[k].has_value()) {
+        // The port is busy, so this PVC records its intent to use it by putting itself on the
+        // tail of the port's list (`:987-996`). The reference does that with no test for being
+        // on the list already, so a PVC that is handed two frames while the port is busy is on it
+        // twice; a grant to a PVC with nothing to send simply passes the port on.
+        waiting_[k].push_back(index);
+        return TxResult::Busy;
     }
-    const auto head = op_subq_pk_access(port, OPC_QPOS_HEAD);
-    if (!head || *head == nullptr) {
-        serving_[k] = false;
-        return;
+    const SimTime now = op_sim_time().value_or(SimTime{});
+    packet::Packet frame = std::move(p.tx_queue.front());
+    p.tx_queue.pop_front();
+    const std::uint64_t bits = frame.size_bits();
+    // A shaping PVC with a real CIR was governed by its credit in `shape`, which is the
+    // reference's shaping branch; it is not conformance-tested as well.
+    const bool credit_governed = p.cfg.traffic_shaping && p.policer.mode() == RateMode::Policed;
+    if (!credit_governed) {
+        const PolicerVerdict v = p.policer.offer(now, bits);
+        // The reference writes the per-PVC residual error rate once for every frame that went
+        // through the conformance test - not only for the ones it dropped - and the ratio is
+        // over the frames that were tested, so a frame refused earlier (an oversize payload)
+        // is in neither the numerator nor the denominator. A zero-CIR PVC is never tested at
+        // all and its series stays empty.
+        write_pvc_rer(p);
+        if (v == PolicerVerdict::Discard) {
+            p.c.frames_discarded += 1;
+            rer_destroyed_ += 1;
+            write_global_rer();
+            (void)op_pk_destroy(frame);
+            // The reference's handler ends here: the frame is destroyed, the port is left free,
+            // and nothing retries - not even this PVC's own next frame. Whatever is still queued
+            // waits for the next thing that calls the handler: another frame from the layer
+            // above, the measurement interval's timer, or a transmission completing (`:2492`,
+            // `:2542`, `:2612`, `:2666-2687`).
+            serving_[k] = false;
+            return TxResult::Discarded;
+        }
+        if (v == PolicerVerdict::Excess) {
+            set_de(frame, true);
+            p.c.frames_tagged += 1;
+        }
     }
+    send_to_network(p, index, bits);
     serving_[k] = true;
-    const SimTime tx = SimTime::from_seconds(static_cast<double>((*head)->size_bits()) / rate_of(port));
-    (void)op_intrpt_schedule_self(op_sim_time().value_or(SimTime{}) + tx, kCodeServiceComplete + port);
+    in_flight_[k] = std::move(frame);
+    in_flight_pvc_[k] = index;
+    const SimTime tx = SimTime::from_seconds(static_cast<double>(bits) / rate_of(port));
+    (void)op_intrpt_schedule_self(now + tx, kCodeServiceComplete + port);
+    return TxResult::Sent;
 }
 
 void FrAccess::handle_service_complete(std::int32_t port) {
     const auto k = static_cast<std::size_t>(port);
     if (port < 0 || k >= serving_.size()) return;
-    auto out = op_subq_pk_remove(port, OPC_QPOS_HEAD);
+    std::optional<packet::Packet> out = std::nullopt;
+    if (k < in_flight_.size()) out = std::exchange(in_flight_[k], std::nullopt);
+    const std::size_t mine = k < in_flight_pvc_.size() ? in_flight_pvc_[k] : 0;
     serving_[k] = false;
-    if (out) (void)op_pk_send(std::move(*out), port + 1);
-    start_service(port);
+    const int out_strm = out_stream_of_port(port);
+    if (out && out_strm >= 0) {
+        (void)op_pk_send(std::move(*out), out_strm);
+    } else if (out) {
+        // No output stream was discovered for this port: there is nothing wired to send on.
+        (void)op_pk_destroy(*out);
+    }
+    // The `to_network` state's enter executive (`:2644-2690`): the port is free again, and if any
+    // PVC registered for it the head of that list is granted one frame - unless the head is the
+    // PVC that just finished, which runs its own handler rather than being sent an interrupt. With
+    // nobody registered, the PVC that just finished tries its own next frame.
+    if (k < waiting_.size() && !waiting_[k].empty()) {
+        const std::size_t next = waiting_[k].front();
+        waiting_[k].pop_front();
+        transmit_handler(next);
+        return;
+    }
+    transmit_handler(mine);
 }
 
 void FrAccess::handle_interval(std::size_t which) {
@@ -555,6 +713,11 @@ void FrAccess::handle_interval(std::size_t which) {
         if (p.credit_bytes > p.traffic_limit) p.credit_bytes = p.traffic_limit;
         shape(p, which);
     }
+    // The reference calls the transmit handler from its `timer_reset` state as well
+    // (frms_frad_conn_v2.pr.c:2612, "Call the transmit handler to send the next packet"), which
+    // is what lets a queue that stalled on a non-conforming frame move again once the
+    // measurement interval has rolled over (F4).
+    transmit_handler(which);
     const SimTime tc = p.policer.interval();
     if (tc != SimTime::max() && tc.ps() > 0) {
         (void)op_intrpt_schedule_self(now + tc, kIntervalCodeBase + static_cast<int>(which));
@@ -563,10 +726,7 @@ void FrAccess::handle_interval(std::size_t which) {
 
 // ---- inbound -----------------------------------------------------------------------------------
 
-void FrAccess::handle_network(int port) {
-    auto got = op_pk_get(port + 1);
-    if (!got) return;
-    packet::Packet frame = std::move(*got);
+void FrAccess::handle_network(int port, packet::Packet frame) {
     const std::int32_t dlci = dlci_of(frame);
     const std::uint64_t bits = frame.size_bits();
     const SimTime now = op_sim_time().value_or(SimTime{});
@@ -602,14 +762,27 @@ void FrAccess::handle_network(int port) {
     p.c.received_with_becn += becn ? 1 : 0;
     p.c.received_with_de += de ? 1 : 0;
 
+    // Every receive-side BIT statistic is the size of the packet taken out of the `information`
+    // field, not of the frame that carried it (finding F5). `frms_frad_conn_thruput_stat_update`
+    // is called with `appl_pkptr` on the normal receive path (`frms_frad_conn_v2.pr.c:2376`) and
+    // takes its `pk_size` from that (`:1588`), while the send side is called with the frame
+    // (`:1390`, `:1545`) -- so Load and `Outbound Utilization` DO include the 72-bit frame
+    // overhead and Throughput and `Inbound Utilization` do not. The only receive-side call that
+    // passes the frame is the background-utilization tracer at `:2259`, which has re-set the
+    // `information` field first.
+    //
+    // The wave width follows the same quantity: the reference starts it at
+    // `curr_time - pk_size/next_link_data_rate` (`:1692`), so it is the payload's serialisation
+    // time, not the frame's.
+    const std::uint64_t tput_bits = inner != nullptr ? inner->size_bits() : bits;
     // The receive side is the same square wave, placed where the frame actually was on the
     // line: it starts when the first bit arrived and ends now, when the last one did.
-    const SimTime rx_span = SimTime::from_seconds(static_cast<double>(bits) / rate_of(port));
+    const SimTime rx_span = SimTime::from_seconds(static_cast<double>(tput_bits) / rate_of(port));
     const SimTime rx_start = now > rx_span ? now - rx_span : SimTime{};
-    if (op_stat_valid(p.tput_bits_h)) (void)op_stat_write(p.tput_bits_h, static_cast<double>(bits));
+    if (op_stat_valid(p.tput_bits_h)) (void)op_stat_write(p.tput_bits_h, static_cast<double>(tput_bits));
     if (op_stat_valid(p.tput_pkts)) (void)op_stat_write(p.tput_pkts, 1.0);
     if (op_stat_valid(p.tput_bits_sec)) {
-        (void)op_stat_write_t(p.tput_bits_sec, static_cast<double>(bits), rx_start);
+        (void)op_stat_write_t(p.tput_bits_sec, static_cast<double>(tput_bits), rx_start);
         (void)op_stat_write(p.tput_bits_sec, 0.0);
     }
     if (op_stat_valid(p.tput_pkts_sec)) {
@@ -617,7 +790,7 @@ void FrAccess::handle_network(int port) {
         (void)op_stat_write(p.tput_pkts_sec, 0.0);
     }
     if (op_stat_valid(p.in_util) && p.drate_for_util > 0) {
-        (void)op_stat_write_t(p.in_util, 100.0 * static_cast<double>(bits) / p.drate_for_util, rx_start);
+        (void)op_stat_write_t(p.in_util, 100.0 * static_cast<double>(tput_bits) / p.drate_for_util, rx_start);
         (void)op_stat_write(p.in_util, 0.0);
     }
     if (op_stat_valid(p.delay)) (void)op_stat_write(p.delay, delay);
@@ -627,7 +800,10 @@ void FrAccess::handle_network(int port) {
     if (op_stat_valid(p.fecn)) (void)op_stat_write(p.fecn, fecn ? 1.0 : 0.0);
     if (op_stat_valid(p.becn)) (void)op_stat_write(p.becn, becn ? 1.0 : 0.0);
     if (op_stat_valid(p.de)) (void)op_stat_write(p.de, de ? 1.0 : 0.0);
-    write_global_throughput(bits, delay);
+    // The global series are written from the same `pk_size` inside
+    // `frms_frad_conn_pk_stats_update` (`:1569-1574` for load, the throughput branch at
+    // `:1700-1706`), so the receive-side global Throughput is the payload's size too.
+    write_global_throughput(tput_bits, delay);
 
     auto payload = frame.decapsulate();
     const std::int64_t nlpid = static_cast<std::int64_t>(frame.get_uint(fr_fd::kNlpid).value_or(kNlpidIpv4));
@@ -644,7 +820,7 @@ void FrAccess::handle_network(int port) {
         (void)op_ici_attr_set_int32(*ind, "nlpid", static_cast<std::int32_t>(nlpid));
         (void)op_ici_install(std::move(*ind));
     }
-    (void)op_pk_send(std::move(*payload), 0);
+    (void)op_pk_send(std::move(*payload), appl_out_strm_);
     (void)op_ici_install(std::nullopt);
 }
 

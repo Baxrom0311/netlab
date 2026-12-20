@@ -535,3 +535,49 @@ TEST_CASE("19.10 the SIA timer's interrupt code is a slot, not the destination i
         CHECK(f.eng->sia_code_of(next->id) == before);
     }
 }
+// temporary probe appended to test_dual.cpp
+TEST_CASE("E7 the known-route scan takes the first matching next hop", "[eigrp][dual]") {
+    // The reference's two next-hop scans both stop at the FIRST match: the update-side scan
+    // carries `new_route == OPC_TRUE` in its own loop condition (eigrp_as.pr.c:1028-1044) and the
+    // query-side one breaks out explicitly as well (:573-592). Ours assigned on every match and
+    // so ended at the last. It matters only when one destination holds two routes with the same
+    // successor address -- which is reachable, because a Reply is stored with no duplicate check
+    // on either side (`one_reply_process` here, `eigrp_reply_process` there), so two Replies from
+    // one neighbour leave two records for it. Finding E7.
+    Fixture f = three_neighbours();
+    // A is the only source, and its link fails with no feasible successor: the destination goes
+    // active and B and C are queried.
+    f.receive(Opcode::Update, 0, "10.0.0.2", {Fixture::tlv("172.16.5.0", 24, "10.0.0.2", 100000.0, 300.0)});
+    f.eng->link_fail_rec(EventType::LinkFail, 0);
+    REQUIRE(f.dest("172.16.5.0/24")->status == DestStatus::Active);
+    REQUIRE(f.dest("172.16.5.0/24")->query_count == 2);
+
+    // B replies twice. Both are stored, so the destination ends DUAL passive with two routes
+    // whose next hop is B.
+    f.receive(Opcode::Reply, 1, "10.0.1.2", {Fixture::tlv("172.16.5.0", 24, "10.0.1.2", 200000.0, 700.0)});
+    f.receive(Opcode::Reply, 1, "10.0.1.2", {Fixture::tlv("172.16.5.0", 24, "10.0.1.2", 300000.0, 1200.0)});
+    const Destination* d = f.dest("172.16.5.0/24");
+    REQUIRE(d != nullptr);
+    REQUIRE(d->status == DestStatus::Passive);
+    REQUIRE(d->routes.size() == 2);
+    CHECK(d->routes[0].successor_addr == addr("10.0.1.2"));
+    CHECK(d->routes[1].successor_addr == addr("10.0.1.2"));
+    CHECK(d->routes[0].cost == 460800.0);
+    CHECK(d->routes[0].advertised_cost == 200000.0);
+    CHECK(d->routes[1].cost == 588800.0);
+    CHECK(d->routes[1].advertised_cost == 300000.0);
+
+    // Now B advertises something much better. The scan updates the FIRST of its two records, so
+    // the one left behind is the 588800 / 300000 one -- and 300000 is not feasible against the new
+    // FD of 286720, so it is dropped and the destination keeps a single route.
+    f.receive(Opcode::Update, 1, "10.0.1.2", {Fixture::tlv("172.16.5.0", 24, "10.0.1.2", 1000.0, 20.0)});
+    d = f.dest("172.16.5.0/24");
+    REQUIRE(d != nullptr);
+    CHECK(d->best_cost == 286720.0);
+    CHECK(d->fd == 286720.0);
+    REQUIRE(d->routes.size() == 1);
+    CHECK(d->routes[0].cost == 286720.0);
+    CHECK(d->routes[0].advertised_cost == 1000.0);
+    // Updating the LAST match instead left the 460800 / 200000 record in place, which IS feasible
+    // against 286720, so the destination kept two routes and a second path at 460800.
+}

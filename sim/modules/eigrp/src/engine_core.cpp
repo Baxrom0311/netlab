@@ -64,8 +64,12 @@ void AsEngine::write_table_size() {
 
 // ---- interface initialisation (spec 3.2 step 7, 16.2) ----------------------------------------
 
-void AsEngine::interfaces_init(const std::vector<IfaceInit>& ifaces, const std::vector<IfaceConfig>& rows,
+void AsEngine::interfaces_init(const std::vector<IfaceInit>& ifaces, const std::vector<IfaceConfig>& rows_in,
                                std::vector<std::pair<ConfigLog, AttrKind>>& log) {
+    // By VALUE, because `node_recover` (13.4) passes `rows_` itself and this function reassigns
+    // `rows_` below: without the copy, `matched` would point into a vector that is overwritten
+    // under it and every interface would be re-read from a default-constructed row.
+    const std::vector<IfaceConfig> rows = rows_in;
     ip_ifaces_ = ifaces;
     ifaces_.resize(ifaces.size());
     // `rows_` is re-keyed by INTERFACE INDEX here, so every later use of it (the metric
@@ -86,7 +90,17 @@ void AsEngine::interfaces_init(const std::vector<IfaceInit>& ifaces, const std::
     }
     rows_.assign(ifaces.size(), IfaceConfig{});
     for (std::size_t i = 0; i < ifaces.size(); ++i) {
-        if (matched[i] != nullptr) rows_[i] = *matched[i];
+        if (matched[i] != nullptr) {
+            rows_[i] = *matched[i];
+        } else {
+            // The filler for an interface with no row of its own stands for the reference's
+            // `intf_attr_objid == OPC_OBJID_INVALID` (`eigrp.pr.c:1514`), which runs this AS on
+            // the interface with default settings. It has to SAY so, because a nameless row is
+            // matched by position: on the recovery path (13.4) these fillers come back in as
+            // real rows, and a filler carrying the declared default `AS(es)` of 1 would then
+            // exclude every interface of an AS that is not AS 1. Finding E4.
+            rows_[i].ases = {as_id()};
+        }
     }
     const MetricComponentTable& table =
         metric_table_ != nullptr ? *metric_table_ : MetricComponentTable::shipped();
@@ -103,8 +117,16 @@ void AsEngine::interfaces_init(const std::vector<IfaceInit>& ifaces, const std::
         f.link_up = init.link_up;
         // spec 16.2: a loopback is marked as not running EIGRP (so no Hello ever leaves it) and
         // takes the fixed loopback delay, before any other resolution.
+        // `eigrp_intf_as_is_supported` (`eigrp_support.ex.c:382-416`) splits `AS(es)` on commas
+        // and answers true only if this AS id literally appears; an empty string yields no match
+        // and the function falls through to false. The gate at `eigrp.pr.c:1514-1516` is
+        // `intf_attr_objid == OPC_OBJID_INVALID || eigrp_intf_as_is_supported (...)`, so an
+        // interface with NO row at all is included with defaults, and one whose row does not name
+        // this AS is skipped whole - no interface read, no multicast registration, no connected
+        // destination. An empty list used to be read here as "every AS", which is the opposite of
+        // what the reference does with it. Finding E4.
         const bool for_this_as =
-            row == nullptr || row->ases.empty() ||
+            row == nullptr ||
             std::find(row->ases.begin(), row->ases.end(), as_id()) != row->ases.end();
         f.eigrp_used = !init.loopback && init.runs_eigrp && for_this_as;
         const ResolvedIface r = resolve_iface(row, as_id(), init.loopback, log);
