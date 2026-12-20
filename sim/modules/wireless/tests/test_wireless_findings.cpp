@@ -539,3 +539,94 @@ TEST_CASE("W12: Wireless LAN.Network Load is registered per BSS and written on e
     CHECK(per_bss.size() == 182);
     CHECK(net_sum == 744'744.0);
 }
+
+// ---- W2: the twelve traffic-volume statistics are rectangles, not impulses --------------------
+
+TEST_CASE("W2: a traffic-volume sample pair spans the frame's air time",
+          "[wireless][findings][W2]") {
+    // The reference writes each traffic-volume statistic TWICE per frame, and the two samples are
+    // a whole air time apart: on transmit the value now and the zero at
+    // `current_time + total_pk_size / rate` (wlan_mac.pr.m, extracted lines 2950-2957 and eight
+    // more transmit sites), on receive the value at
+    // `current_time - rcvd_pk_size / rcvd_frame_drate` and the zero now (line 4523 and seven
+    // receive sites). Ours wrote both at the same instant, which makes every one of the twelve a
+    // zero-width impulse: a time-average integrates nothing at all.
+    //
+    // One MSDU and its ACK pin all four shapes. The expected timestamps are not constants here -
+    // they are the transmitter's own `busy` edges, which is what "the frame's air time" means in
+    // this module, so the test states the RELATION the reference states and not a number fitted
+    // to it.
+    Scenario s;
+    StationOptions o = station(0.0, 1, 2);
+    o.interarrival = "constant (1000.0)";   // exactly one MSDU in the run
+    o.start_time = 0.1;
+    auto a = s.b().add_station("a", o);
+    auto b = s.b().add_station("b", silent(5.0, 2, 1));
+    REQUIRE(s.n().run_until(SimTime::from_seconds(0.2)).has_value());
+
+    const auto air_a = air_of(s, a.tx);   // the data frame
+    const auto air_b = air_of(s, b.tx);   // the ACK
+    REQUIRE(air_a.size() == 1);
+    REQUIRE(air_b.size() == 1);
+    // 8408 bits at 11 Mbit/s behind a 192 us long preamble.
+    CHECK(air_a[0].second.ps() - air_a[0].first.ps() == 956'363'636);
+    // 112 bits at the 1 Mbit/s minimum mandatory rate behind the same preamble.
+    CHECK(air_b[0].second.ps() - air_b[0].first.ps() == 304'000'000);
+
+    // b is 5 m away, so every bit crosses in 16 678 ps.
+    const std::int64_t prop = 16'678;
+
+    auto pair_of = [&s](ObjId mod, std::string_view name) {
+        const auto* series = s.n().local_stat(mod, name);
+        REQUIRE(series != nullptr);
+        REQUIRE(series->size() == 2);
+        return std::pair<process::Sample, process::Sample>{(*series)[0], (*series)[1]};
+    };
+
+    // Transmit: the value NOW, the zero at the end of the transmission.
+    {
+        const auto [first, second] = pair_of(a.mac, stat::kDataTrafficSentBits);
+        CHECK(first.value == 8408.0);
+        CHECK(first.time == air_a[0].first);
+        CHECK(second.value == 0.0);
+        CHECK(second.time == air_a[0].second);
+    }
+    {
+        const auto [first, second] = pair_of(a.mac, stat::kDataTrafficSentPackets);
+        CHECK(first.value == 1.0);
+        CHECK(first.time == air_a[0].first);
+        CHECK(second.value == 0.0);
+        CHECK(second.time == air_a[0].second);
+    }
+    {
+        const auto [first, second] = pair_of(b.mac, stat::kControlTrafficSentBits);
+        CHECK(first.value == 112.0);
+        CHECK(first.time == air_b[0].first);
+        CHECK(second.value == 0.0);
+        CHECK(second.time == air_b[0].second);
+    }
+
+    // Receive: the value in the PAST, at the instant the frame's first bit arrived, and the zero
+    // now. The written value is the frame's CHARGED size, because that is what this module's
+    // packet carries - the air time divided back out of it is the same span either way.
+    {
+        const auto [first, second] = pair_of(b.mac, stat::kDataTrafficRcvdBits);
+        CHECK(first.value > 8408.0);        // charged bits include the preamble
+        CHECK(first.time.ps() == air_a[0].first.ps() + prop);
+        CHECK(second.value == 0.0);
+        CHECK(second.time.ps() == air_a[0].second.ps() + prop);
+    }
+    {
+        const auto [first, second] = pair_of(b.mac, stat::kDataTrafficRcvdPackets);
+        CHECK(first.value == 1.0);
+        CHECK(first.time.ps() == air_a[0].first.ps() + prop);
+        CHECK(second.value == 0.0);
+        CHECK(second.time.ps() == air_a[0].second.ps() + prop);
+    }
+    {
+        const auto [first, second] = pair_of(a.mac, stat::kControlTrafficRcvdBits);
+        CHECK(first.time.ps() == air_b[0].first.ps() + prop);
+        CHECK(second.value == 0.0);
+        CHECK(second.time.ps() == air_b[0].second.ps() + prop);
+    }
+}
