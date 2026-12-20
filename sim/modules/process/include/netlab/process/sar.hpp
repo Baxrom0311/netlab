@@ -1,0 +1,115 @@
+#pragma once
+// Segmentation and reassembly buffers: the state behind the op_sar_* kernel procedures.
+//
+// What the reference does with them, from its own callers: `atm/ams_aal5_conn_v3.pr.c:247-290`
+// inserts one CPCS PDU into a segmentation buffer and drains it into 384-bit cell payloads until
+// op_sar_buf_size reports zero, marking the first and last cell as SOP and EOP;
+// `:973-986` feeds the arriving cells into a reassembly buffer and takes the CPCS PDU back out
+// with every field it had, nested payload included. `tcp/tcp_conn_v3.pr.c:1618` uses the source
+// side as a byte stream instead: several SDUs in the buffer, segments of one MSS taken off the
+// front, and acknowledged bits flushed from the head with op_sar_srcbuf_bits_flush.
+//
+// A segment is an ordinary packet of the format SarBuffer::kSegmentFormat, so it travels through
+// the network like any other and op_sar_pk_is_segment recognises it by its format. It carries the
+// PIECES it covers -- (sdu id, offset, bits, total) quadruples in a byte field charged nothing --
+// and, for each piece that starts an SDU, the SDU packet itself in a numbered field. A reassembly
+// buffer therefore holds the SDU from the first of its segments and counts bits until the SDU is
+// whole; lose any segment and it never completes, which is what the reference's AAL5 reassembly
+// does as well. The reference's own segment layout is in its kernel and is not readable, so this
+// representation is ours.
+#include <cstdint>
+#include <deque>
+#include <memory>
+#include <optional>
+#include <string_view>
+#include <vector>
+
+#include "netlab/core/time.hpp"
+#include "netlab/packet/format.hpp"
+#include "netlab/packet/packet.hpp"
+#include "netlab/process/types.hpp"
+
+namespace netlab::process {
+
+enum class SarBufType : std::uint8_t { Segment, Reassembly, Resegment };
+
+// Buffer options, a bitmask. PK_BNDRY and SEG_PAD are passed to op_sar_buf_create, FLUSH_TIMED and
+// FLUSH_AUTO to op_sar_buf_options_set, which is how the library uses them.
+inline constexpr unsigned OPC_SAR_BUF_OPT_DEFAULT = 0u;
+inline constexpr unsigned OPC_SAR_BUF_OPT_PK_BNDRY = 1u << 0;    // a segment never spans two SDUs
+inline constexpr unsigned OPC_SAR_BUF_OPT_SEG_PAD = 1u << 1;     // a short segment is padded out
+inline constexpr unsigned OPC_SAR_BUF_OPT_FLUSH_TIMED = 1u << 2;  // partials expire after a timeout
+inline constexpr unsigned OPC_SAR_BUF_OPT_FLUSH_AUTO = 1u << 3;   // the expiry is checked on insert
+
+class SarBuffer {
+public:
+    static constexpr std::string_view kSegmentFormat = "netlab_sar_segment";
+    // Numbered field carrying the SDU of the i-th piece of a segment. Outside any format, so it is
+    // charged nothing and rides a copy (finding K7).
+    static constexpr std::size_t kSduFieldBase = 2000;
+
+    // The segment format, registered in `reg` on first use.
+    static KpResult<std::shared_ptr<const packet::Format>> segment_format(packet::FormatRegistry& reg);
+    static bool is_segment(const packet::Packet& pk);
+
+    SarBuffer(SarBufType type, unsigned options) : type_(type), options_(options) {}
+
+    SarBufType type() const { return type_; }
+    unsigned options() const { return options_; }
+    void set_options(unsigned options, SimTime timeout) {
+        options_ |= options;
+        timeout_ = timeout;
+    }
+    bool destroyed() const { return destroyed_; }
+    void destroy();
+
+    // Bits still held: unsent bits on the source side, bits of incomplete SDUs plus whole SDUs
+    // waiting on the reassembly side.
+    std::uint64_t size_bits() const;
+
+    // ---- source side ---------------------------------------------------------------------
+    KpStatus pk_insert(packet::Packet pk, packet::PacketId id);
+    // `peek` leaves the buffer untouched (op_sar_srcbuf_seg_access).
+    KpResult<packet::Packet> seg_take(std::uint64_t bits, bool peek, const std::shared_ptr<const packet::Format>& fmt,
+                                      packet::PacketIdGenerator& ids, SimTime now);
+    // Discards bits [start, end) counted from the head. The library only ever passes start 0.
+    KpStatus bits_flush(std::uint64_t start, std::uint64_t end);
+
+    // ---- reassembly side -----------------------------------------------------------------
+    KpStatus seg_insert(const packet::Packet& seg, SimTime now);
+    std::size_t pk_count() const { return done_.size(); }
+    KpResult<packet::Packet> pk_remove();
+    // Drops every incomplete SDU whose first segment arrived more than `age` ago; an age of zero
+    // drops all of them, which is what `atm/ams_aal34_conn_v3.pr.c:673` asks for.
+    std::size_t pk_flush(SimTime age, SimTime now);
+
+private:
+    struct Sdu {
+        packet::Packet pk;
+        packet::PacketId id = 0;
+        std::uint64_t total = 0;
+        std::uint64_t consumed = 0;  // bits already handed out in segments
+    };
+    struct Partial {
+        packet::PacketId id = 0;
+        std::uint64_t total = 0;
+        std::uint64_t have = 0;
+        std::optional<packet::Packet> pk;
+        SimTime first{};
+    };
+    void expire(SimTime now);
+
+    SarBufType type_;
+    unsigned options_ = 0;
+    SimTime timeout_{};
+    bool destroyed_ = false;
+    std::deque<Sdu> src_;
+    // Insertion order, never hashed: op_sar_rsmbuf_pk_remove hands packets back in completion
+    // order and a flush walks the partials, so the order must be a property of the data.
+    std::vector<Partial> rsm_;
+    std::deque<packet::Packet> done_;
+};
+
+using Sbhandle = std::shared_ptr<SarBuffer>;
+
+}  // namespace netlab::process

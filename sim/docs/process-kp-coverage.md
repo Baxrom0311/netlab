@@ -6,10 +6,10 @@ Status: **implemented** = same name and observable semantics; **adapted** = C++-
 
 | status | count |
 |---|---|
-| implemented | 235 |
-| adapted | 54 |
-| partial | 4 |
-| unimplemented | 37 |
+| implemented | 244 |
+| adapted | 57 |
+| partial | 5 |
+| unimplemented | 24 |
 | total | 330 |
 
 Provenance (so that name fidelity is not taken on trust): `kernel name` is yes when the simulation kernel of the studied installation exports that name (704 of them); `model uses` counts the call sites in the shipped model library. A procedure that is not a kernel name is ours, and its note says so.
@@ -322,19 +322,19 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | q | `op_q_stat` | implemented | yes | 3 | aggregated over subqueues |
 | q | `op_q_insert_time` | implemented | yes | 7 | time the packet was last taken into a subqueue |
 | q | `op_q_wait_time` | implemented | yes | 7 | now - insert time |
-| sar | `op_sar_buf_create` | unimplemented | yes | 171 |  |
-| sar | `op_sar_buf_destroy` | unimplemented | yes | 120 |  |
-| sar | `op_sar_buf_options_set` | unimplemented | yes | 16 |  |
-| sar | `op_sar_buf_size` | unimplemented | yes | 234 |  |
-| sar | `op_sar_pk_is_segment` | unimplemented | yes | 67 |  |
-| sar | `op_sar_segbuf_pk_insert` | unimplemented | yes | 70 |  |
-| sar | `op_sar_srcbuf_seg_remove` | unimplemented | yes | 107 |  |
-| sar | `op_sar_srcbuf_seg_access` | unimplemented | yes | 12 |  |
-| sar | `op_sar_srcbuf_bits_flush` | unimplemented | yes | 20 |  |
-| sar | `op_sar_rsmbuf_seg_insert` | unimplemented | yes | 90 |  |
-| sar | `op_sar_rsmbuf_pk_remove` | unimplemented | yes | 82 |  |
-| sar | `op_sar_rsmbuf_pk_count` | unimplemented | yes | 80 |  |
-| sar | `op_sar_rsmbuf_pk_flush` | unimplemented | yes | 10 |  |
+| sar | `op_sar_buf_create` | adapted | yes | 171 | the handle owns the buffer (shared_ptr), not a kernel table index |
+| sar | `op_sar_buf_destroy` | implemented | yes | 120 | empties it and marks it dead, so a stale handle fails |
+| sar | `op_sar_buf_options_set` | implemented | yes | 16 | adds options; the timeout is in seconds |
+| sar | `op_sar_buf_size` | implemented | yes | 234 | bits still held |
+| sar | `op_sar_pk_is_segment` | implemented | yes | 67 | true for a packet of the segment format |
+| sar | `op_sar_segbuf_pk_insert` | implemented | yes | 70 | id 0 means the packet's own id |
+| sar | `op_sar_srcbuf_seg_remove` | adapted | yes | 107 | our segment layout: the pieces it covers, and the SDU on the segment that starts it |
+| sar | `op_sar_srcbuf_seg_access` | adapted | yes | 12 | as op_sar_srcbuf_seg_remove, leaving the buffer untouched |
+| sar | `op_sar_srcbuf_bits_flush` | partial | yes | 20 | [start, end) from the head; start must be 0, which is all the library passes |
+| sar | `op_sar_rsmbuf_seg_insert` | implemented | yes | 90 | credits bits per SDU; a lost segment never completes one |
+| sar | `op_sar_rsmbuf_pk_remove` | implemented | yes | 82 | completion order |
+| sar | `op_sar_rsmbuf_pk_count` | implemented | yes | 80 |  |
+| sar | `op_sar_rsmbuf_pk_flush` | implemented | yes | 10 | drops the incomplete SDUs at least that old; 0 drops all |
 | anim | `op_anim_macro_create` | unimplemented | yes | 9 |  |
 | anim | `op_anim_macro_close` | unimplemented | yes | 9 |  |
 | apptrack | `op_apptrack_create` | unimplemented | yes | 1 |  |

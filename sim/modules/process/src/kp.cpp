@@ -2484,19 +2484,91 @@ KpResult<double> op_q_stat(QStat s) {
 
 // ---- declared-only families --------------------------------------------------------------------
 
-KpStatus op_sar_buf_create() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_sar_buf_destroy() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_sar_buf_options_set() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_sar_buf_size() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_sar_pk_is_segment() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_sar_segbuf_pk_insert() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_sar_srcbuf_seg_remove() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_sar_srcbuf_seg_access() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_sar_srcbuf_bits_flush() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_sar_rsmbuf_seg_insert() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_sar_rsmbuf_pk_remove() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_sar_rsmbuf_pk_count() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_sar_rsmbuf_pk_flush() { return kp_fail(KpError::Unimplemented); }
+// ---- segmentation and reassembly ---------------------------------------------------------------
+
+namespace {
+KpResult<SarBuffer*> sar_live(const Sbhandle& h) {
+    if (!h || h->destroyed()) return kp_fail(KpError::InvalidHandle);
+    return h.get();
+}
+}  // namespace
+
+KpResult<Sbhandle> op_sar_buf_create(SarBufType type, unsigned options) {
+    NETLAB_KP_CTX(m);
+    (void)m;
+    return std::make_shared<SarBuffer>(type, options);
+}
+KpStatus op_sar_buf_destroy(const Sbhandle& h) {
+    auto b = sar_live(h);
+    if (!b) return kp_fail(b.error());
+    (*b)->destroy();
+    return {};
+}
+KpStatus op_sar_buf_options_set(const Sbhandle& h, unsigned options, double timeout_seconds) {
+    auto b = sar_live(h);
+    if (!b) return kp_fail(b.error());
+    (*b)->set_options(options, SimTime::from_seconds(timeout_seconds));
+    return {};
+}
+KpResult<double> op_sar_buf_size(const Sbhandle& h) {
+    auto b = sar_live(h);
+    if (!b) return kp_fail(b.error());
+    return static_cast<double>((*b)->size_bits());
+}
+bool op_sar_pk_is_segment(const packet::Packet& pk) { return SarBuffer::is_segment(pk); }
+KpStatus op_sar_segbuf_pk_insert(const Sbhandle& h, packet::Packet pk, packet::PacketId id) {
+    auto b = sar_live(h);
+    if (!b) return kp_fail(b.error());
+    return (*b)->pk_insert(std::move(pk), id);
+}
+
+namespace {
+KpResult<packet::Packet> sar_seg_take(const Sbhandle& h, std::uint64_t bits, bool peek) {
+    NETLAB_KP_CTX(m);
+    auto b = sar_live(h);
+    if (!b) return kp_fail(b.error());
+    auto fmt = SarBuffer::segment_format(m->network().formats());
+    if (!fmt) return kp_fail(fmt.error());
+    auto seg = (*b)->seg_take(bits, peek, *fmt, m->network().packet_ids(m->partition()), m->now());
+    if (!seg) return kp_fail(seg.error());
+    seg->attrs_mut().creator = m->objid();
+    return seg;
+}
+}  // namespace
+
+KpResult<packet::Packet> op_sar_srcbuf_seg_remove(const Sbhandle& h, std::uint64_t bits) {
+    return sar_seg_take(h, bits, false);
+}
+KpResult<packet::Packet> op_sar_srcbuf_seg_access(const Sbhandle& h, std::uint64_t bits) {
+    return sar_seg_take(h, bits, true);
+}
+KpStatus op_sar_srcbuf_bits_flush(const Sbhandle& h, std::uint64_t start, std::uint64_t end) {
+    auto b = sar_live(h);
+    if (!b) return kp_fail(b.error());
+    return (*b)->bits_flush(start, end);
+}
+KpStatus op_sar_rsmbuf_seg_insert(const Sbhandle& h, const packet::Packet& seg) {
+    NETLAB_KP_CTX(m);
+    auto b = sar_live(h);
+    if (!b) return kp_fail(b.error());
+    return (*b)->seg_insert(seg, m->now());
+}
+KpResult<packet::Packet> op_sar_rsmbuf_pk_remove(const Sbhandle& h) {
+    auto b = sar_live(h);
+    if (!b) return kp_fail(b.error());
+    return (*b)->pk_remove();
+}
+KpResult<std::size_t> op_sar_rsmbuf_pk_count(const Sbhandle& h) {
+    auto b = sar_live(h);
+    if (!b) return kp_fail(b.error());
+    return (*b)->pk_count();
+}
+KpResult<std::size_t> op_sar_rsmbuf_pk_flush(const Sbhandle& h, double age_seconds) {
+    NETLAB_KP_CTX(m);
+    auto b = sar_live(h);
+    if (!b) return kp_fail(b.error());
+    return (*b)->pk_flush(SimTime::from_seconds(age_seconds), m->now());
+}
 KpStatus op_anim_macro_create() { return kp_fail(KpError::Unimplemented); }
 KpStatus op_anim_macro_close() { return kp_fail(KpError::Unimplemented); }
 KpStatus op_apptrack_create() { return kp_fail(KpError::Unimplemented); }

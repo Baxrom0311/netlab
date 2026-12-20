@@ -6,6 +6,7 @@ add_library(netlab_process
   src/compile.cpp
   src/json.cpp
   src/subqueue.cpp
+  src/sar.cpp
   src/process.cpp
   src/module.cpp
   src/network.cpp

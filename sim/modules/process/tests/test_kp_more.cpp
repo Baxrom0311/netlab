@@ -504,3 +504,166 @@ TEST_CASE("op_ima_obj_state_*, op_ima_obj_svar_get, op_pro_svar_get and the self
     INFO("failed check lines: " << [&] { std::string t; for (int l : failed) t += std::to_string(l) + " "; return t; }());
     CHECK(failed.empty());
 }
+
+TEST_CASE("op_sar_*: AAL5-style segmentation and reassembly of one PDU") {
+    // `atm/ams_aal5_conn_v3.pr.c:247-290` inserts one CPCS PDU and drains it into cell payloads
+    // until op_sar_buf_size reports zero; `:973-986` reassembles it with its fields intact.
+    Network net({.seed = 1});
+    REQUIRE(net.formats().add(
+        packet::FormatDef{"pdu", {packet::FieldDef::uint_("uu", 8), packet::FieldDef::packet("payload")}}));
+    auto a = add_scripted(net, "a");
+    add_proc(net, "n", "a", "a");
+    std::vector<int> failed;
+    auto check = [&](bool c, int line) {
+        if (!c) failed.push_back(line);
+    };
+#define check(c) check((c), __LINE__)
+    a->on_init = [&](Process&) {
+        auto seg_buf = *op_sar_buf_create(SarBufType::Segment, OPC_SAR_BUF_OPT_SEG_PAD);
+        auto rsm_buf = *op_sar_buf_create(SarBufType::Reassembly, OPC_SAR_BUF_OPT_DEFAULT);
+        REQUIRE(op_sar_buf_options_set(rsm_buf, OPC_SAR_BUF_OPT_FLUSH_TIMED | OPC_SAR_BUF_OPT_FLUSH_AUTO, 600.0));
+
+        auto pdu = *op_pk_create_fmt("pdu");
+        REQUIRE(op_pk_nfd_set_int32(pdu, "uu", 3));
+        REQUIRE(op_pk_nfd_set_pkt(pdu, "payload", *op_pk_create(1000 - 8)));
+        const auto pdu_id = pdu.id();
+        const std::uint64_t pdu_bits = pdu.size_bits();
+        check(pdu_bits == 1000);
+        check(op_sar_segbuf_pk_insert(seg_buf, pdu, 0).has_value());
+        check(*op_sar_buf_size(seg_buf) == 1000.0);
+
+        // 384 bits is an ATM cell payload (AMSC_ATM_CELL_DATA_SIZE).
+        std::vector<packet::Packet> cells;
+        int guard = 0;
+        while (*op_sar_buf_size(seg_buf) > 0 && ++guard < 10) {
+            auto cell = *op_sar_srcbuf_seg_remove(seg_buf, 384);
+            check(op_sar_pk_is_segment(cell));
+            // SEG_PAD: every cell is a full payload, including the last.
+            check(cell.size_bits() == 384);
+            cells.push_back(std::move(cell));
+        }
+        check(cells.size() == 3);
+        check(*op_sar_buf_size(seg_buf) == 0.0);
+        check(op_sar_srcbuf_seg_remove(seg_buf, 384).error() == KpError::NotFound);
+
+        // The PDU is only whole when the last cell has arrived.
+        for (std::size_t i = 0; i < cells.size(); ++i) {
+            check(op_sar_rsmbuf_seg_insert(rsm_buf, cells[i]).has_value());
+            check(*op_sar_rsmbuf_pk_count(rsm_buf) == (i + 1 == cells.size() ? 1u : 0u));
+        }
+        auto back = *op_sar_rsmbuf_pk_remove(rsm_buf);
+        check(back.id() == pdu_id);
+        check(back.size_bits() == 1000);
+        check(*op_pk_nfd_get_int32(back, "uu") == 3);
+        check(*op_pk_nfd_is_set(back, "payload"));
+        check(*op_sar_rsmbuf_pk_count(rsm_buf) == 0u);
+        check(op_sar_rsmbuf_pk_remove(rsm_buf).error() == KpError::NotFound);
+
+        // A destroyed buffer refuses every further call, even through a copy of the handle.
+        auto copy = seg_buf;
+        check(op_sar_buf_destroy(seg_buf).has_value());
+        check(op_sar_buf_size(copy).error() == KpError::InvalidHandle);
+        check(op_sar_buf_destroy(copy).error() == KpError::InvalidHandle);
+        check(op_sar_buf_destroy(Sbhandle{}).error() == KpError::InvalidHandle);
+        check(!op_sar_pk_is_segment(*op_pk_create(8)));
+        check(op_sar_rsmbuf_seg_insert(rsm_buf, *op_pk_create(8)).error() == KpError::InvalidArgument);
+        check(op_sar_buf_destroy(rsm_buf).has_value());
+    };
+#undef check
+    REQUIRE(net.run_until(sec(1)));
+    INFO("failed check lines: " << [&] { std::string t; for (int l : failed) t += std::to_string(l) + " "; return t; }());
+    CHECK(failed.empty());
+}
+
+TEST_CASE("op_sar_*: a source buffer as a byte stream, with and without PK_BNDRY") {
+    Network net({.seed = 1});
+    auto a = add_scripted(net, "a");
+    add_proc(net, "n", "a", "a");
+    std::vector<int> failed;
+    auto check = [&](bool c, int line) {
+        if (!c) failed.push_back(line);
+    };
+#define check(c) check((c), __LINE__)
+    a->on_init = [&](Process&) {
+        // Default: a segment packs across SDU boundaries, which is what a TCP retransmission
+        // buffer needs (`tcp/tcp_conn_v3.pr.c:1618` holds many sends and cuts MSS-sized segments).
+        auto una = *op_sar_buf_create(SarBufType::Segment, OPC_SAR_BUF_OPT_DEFAULT);
+        for (int i = 0; i < 3; ++i) check(op_sar_segbuf_pk_insert(una, *op_pk_create(800), 0).has_value());
+        check(*op_sar_buf_size(una) == 2400.0);
+        // A peek leaves the buffer alone; the removal that follows yields the same bits.
+        auto peek = *op_sar_srcbuf_seg_access(una, 1000);
+        check(peek.size_bits() == 1000);  // no SEG_PAD, and 1000 bits are available
+        check(*op_sar_buf_size(una) == 2400.0);
+        auto seg = *op_sar_srcbuf_seg_remove(una, 1000);
+        check(seg.size_bits() == 1000);
+        check(*op_sar_buf_size(una) == 1400.0);
+        // The tail is shorter than asked for and, without SEG_PAD, is charged only what it carries.
+        auto rest = *op_sar_srcbuf_seg_remove(una, 4000);
+        check(rest.size_bits() == 1400);
+        check(*op_sar_buf_size(una) == 0.0);
+
+        // op_sar_srcbuf_bits_flush discards from the head, and refuses more than is held.
+        auto dup = *op_sar_buf_create(SarBufType::Segment, OPC_SAR_BUF_OPT_DEFAULT);
+        for (int i = 0; i < 2; ++i) check(op_sar_segbuf_pk_insert(dup, *op_pk_create(800), 0).has_value());
+        check(op_sar_srcbuf_bits_flush(dup, 0, 8 * 100).has_value());
+        check(*op_sar_buf_size(dup) == 1600.0 - 800.0);
+        check(op_sar_srcbuf_bits_flush(dup, 0, 0).has_value());
+        check(op_sar_srcbuf_bits_flush(dup, 0, 10000).error() == KpError::InvalidArgument);
+        check(*op_sar_buf_size(dup) == 800.0);  // the refusal discarded nothing
+        check(op_sar_srcbuf_bits_flush(dup, 8, 16).error() == KpError::InvalidArgument);
+        check(op_sar_srcbuf_bits_flush(dup, 0, 800).has_value());
+        check(*op_sar_buf_size(dup) == 0.0);
+
+        // PK_BNDRY: a segment stops at the SDU boundary however much was asked for.
+        auto bnd = *op_sar_buf_create(SarBufType::Segment, OPC_SAR_BUF_OPT_PK_BNDRY);
+        for (int i = 0; i < 3; ++i) check(op_sar_segbuf_pk_insert(bnd, *op_pk_create(800), 0).has_value());
+        auto one = *op_sar_srcbuf_seg_remove(bnd, 4000);
+        check(one.size_bits() == 800);
+        check(*op_sar_buf_size(bnd) == 1600.0);
+
+        check(op_sar_segbuf_pk_insert(bnd, *op_pk_create(8), 0).has_value());
+        check(op_sar_srcbuf_seg_remove(bnd, 0).error() == KpError::InvalidArgument);
+    };
+#undef check
+    REQUIRE(net.run_until(sec(1)));
+    INFO("failed check lines: " << [&] { std::string t; for (int l : failed) t += std::to_string(l) + " "; return t; }());
+    CHECK(failed.empty());
+}
+
+TEST_CASE("op_sar_rsmbuf_pk_flush drops the SDUs a lost segment left incomplete") {
+    Network net({.seed = 1});
+    auto a = add_scripted(net, "a");
+    add_proc(net, "n", "a", "a");
+    std::vector<int> failed;
+    auto check = [&](bool c, int line) {
+        if (!c) failed.push_back(line);
+    };
+#define check(c) check((c), __LINE__)
+    a->on_init = [&](Process&) {
+        auto seg_buf = *op_sar_buf_create(SarBufType::Segment, OPC_SAR_BUF_OPT_PK_BNDRY);
+        auto rsm_buf = *op_sar_buf_create(SarBufType::Reassembly, OPC_SAR_BUF_OPT_DEFAULT);
+        check(op_sar_segbuf_pk_insert(seg_buf, *op_pk_create(1000), 0).has_value());
+        auto s0 = *op_sar_srcbuf_seg_remove(seg_buf, 384);
+        auto s1 = *op_sar_srcbuf_seg_remove(seg_buf, 384);
+        auto s2 = *op_sar_srcbuf_seg_remove(seg_buf, 384);
+        // The middle segment is lost: the PDU never completes.
+        check(op_sar_rsmbuf_seg_insert(rsm_buf, s0).has_value());
+        check(op_sar_rsmbuf_seg_insert(rsm_buf, s2).has_value());
+        check(*op_sar_rsmbuf_pk_count(rsm_buf) == 0u);
+        check(*op_sar_buf_size(rsm_buf) == 384.0 + 232.0);
+        // `atm/ams_aal34_conn_v3.pr.c:673` flushes with an age of zero, which drops every partial.
+        check(*op_sar_rsmbuf_pk_flush(rsm_buf, 0.0) == 1u);
+        check(*op_sar_buf_size(rsm_buf) == 0.0);
+        check(*op_sar_rsmbuf_pk_flush(rsm_buf, 0.0) == 0u);
+        // Replaying all three now rebuilds it.
+        check(op_sar_rsmbuf_seg_insert(rsm_buf, s0).has_value());
+        check(op_sar_rsmbuf_seg_insert(rsm_buf, s1).has_value());
+        check(op_sar_rsmbuf_seg_insert(rsm_buf, s2).has_value());
+        check(*op_sar_rsmbuf_pk_count(rsm_buf) == 1u);
+        check((*op_sar_rsmbuf_pk_remove(rsm_buf)).size_bits() == 1000);
+    };
+#undef check
+    REQUIRE(net.run_until(sec(1)));
+    INFO("failed check lines: " << [&] { std::string t; for (int l : failed) t += std::to_string(l) + " "; return t; }());
+    CHECK(failed.empty());
+}

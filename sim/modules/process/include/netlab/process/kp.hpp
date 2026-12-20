@@ -24,6 +24,7 @@
 #include "netlab/packet/ici.hpp"
 #include "netlab/packet/packet.hpp"
 #include "netlab/process/module.hpp"
+#include "netlab/process/sar.hpp"
 #include "netlab/process/types.hpp"
 #include "netlab/rng/generator.hpp"
 #include "netlab/rng/pdf_spec.hpp"
@@ -685,19 +686,25 @@ KpStatus oms_pr_print_registry(ObjId node);  // writes one log line per register
 namespace netlab::process::kp {
 
 // ---- declared-only families --------------------------------------------------------------------
-KpStatus op_sar_buf_create();
-KpStatus op_sar_buf_destroy();
-KpStatus op_sar_buf_options_set();
-KpStatus op_sar_buf_size();
-KpStatus op_sar_pk_is_segment();
-KpStatus op_sar_segbuf_pk_insert();
-KpStatus op_sar_srcbuf_seg_remove();
-KpStatus op_sar_srcbuf_seg_access();
-KpStatus op_sar_srcbuf_bits_flush();
-KpStatus op_sar_rsmbuf_seg_insert();
-KpStatus op_sar_rsmbuf_pk_remove();
-KpStatus op_sar_rsmbuf_pk_count();
-KpStatus op_sar_rsmbuf_pk_flush();
+// ---- op_sar_* (segmentation and reassembly; see sar.hpp for what a segment carries) -----------
+// A buffer is owned by the handle: the last holder frees it, and op_sar_buf_destroy empties it and
+// marks it dead so that a stale copy of the handle fails instead of resurrecting it.
+KpResult<Sbhandle> op_sar_buf_create(SarBufType type, unsigned options = OPC_SAR_BUF_OPT_DEFAULT);
+KpStatus op_sar_buf_destroy(const Sbhandle& h);
+// Adds options and sets the reassembly flush timeout, in seconds (the reference's own unit here).
+KpStatus op_sar_buf_options_set(const Sbhandle& h, unsigned options, double timeout_seconds = 0.0);
+KpResult<double> op_sar_buf_size(const Sbhandle& h);  // bits still held
+bool op_sar_pk_is_segment(const packet::Packet& pk);
+// `id` of 0 means "the packet's own id", which is what every library call site but one passes.
+KpStatus op_sar_segbuf_pk_insert(const Sbhandle& h, packet::Packet pk, packet::PacketId id = 0);
+KpResult<packet::Packet> op_sar_srcbuf_seg_remove(const Sbhandle& h, std::uint64_t bits);
+KpResult<packet::Packet> op_sar_srcbuf_seg_access(const Sbhandle& h, std::uint64_t bits);  // peek
+KpStatus op_sar_srcbuf_bits_flush(const Sbhandle& h, std::uint64_t start, std::uint64_t end);
+KpStatus op_sar_rsmbuf_seg_insert(const Sbhandle& h, const packet::Packet& seg);
+KpResult<packet::Packet> op_sar_rsmbuf_pk_remove(const Sbhandle& h);
+KpResult<std::size_t> op_sar_rsmbuf_pk_count(const Sbhandle& h);
+// Drops the incomplete SDUs at least `age_seconds` old; 0 drops every one of them.
+KpResult<std::size_t> op_sar_rsmbuf_pk_flush(const Sbhandle& h, double age_seconds);
 KpStatus op_anim_macro_create();
 KpStatus op_anim_macro_close();
 KpStatus op_apptrack_create();
