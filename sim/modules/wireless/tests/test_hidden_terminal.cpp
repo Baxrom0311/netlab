@@ -29,7 +29,8 @@ struct Topology {
     StationNode a, b, r;
 };
 
-Topology build(Scenario& s, std::int64_t rts_threshold_octets, double load_interarrival) {
+Topology build(Scenario& s, std::int64_t rts_threshold_octets, double load_interarrival,
+               std::int64_t msdu_octets = 2046, double rate_bps = 11'000'000.0) {
     PipelineDefaults d;
     d.max_range_m = kRange;
     s.s().install_standard_pipeline(d);
@@ -39,14 +40,14 @@ Topology build(Scenario& s, std::int64_t rts_threshold_octets, double load_inter
         o.address = address;
         o.bss_id = kBssidNotUsed;
         o.position = Position{x, 0, 0};
-        o.data_rate_bps = 11'000'000.0;
+        o.data_rate_bps = rate_bps;
         o.transmit_power_w = 0.005;
         o.rx_power_threshold_dbm = -95.0;
         o.traffic_destination = 3;  // both send to R
         // 2046-octet MSDUs. The frame size matters to the result: the RTS/CTS exchange costs a
         // fixed 676 us (352 + 304 and two SIFS, control frames going at the 1 Mbit/s minimum
         // mandatory rate), so the longer the data frame it protects, the better the trade.
-        o.packet_size = "constant (16368)";
+        o.packet_size = "constant (" + std::to_string(msdu_octets * 8) + ")";
         // A negative value asks for an exponential interarrival of that mean.
         o.interarrival = (load_interarrival < 0.0)
                              ? "exponential (" + std::to_string(-load_interarrival) + ")"
@@ -64,7 +65,7 @@ Topology build(Scenario& s, std::int64_t rts_threshold_octets, double load_inter
     ro.address = 3;
     ro.bss_id = kBssidNotUsed;
     ro.position = Position{0, 0, 0};
-    ro.data_rate_bps = 11'000'000.0;
+    ro.data_rate_bps = rate_bps;
     ro.transmit_power_w = 0.005;
     ro.rx_power_threshold_dbm = -95.0;
     ro.traffic_destination = 1;
@@ -267,16 +268,80 @@ TEST_CASE("the hidden sender is silenced by the CTS it can hear, not the RTS it 
     // DATA is 192 us + (16368 + 224) / 11e6 = 192 + 1508.3636 = 1700.3636 us, so the exact
     // reservation is 10 + 1700.3636 + 10 + 304 = 2024.3636 us.
     //
-    // But the duration field is 16 bits of WHOLE MICROSECONDS, as in the standard, and this
-    // model rounds a reservation up so that it never under-reserves. The RTS carries
-    // ceil(10 + 304 + 2024.3636) = 2339 us and the CTS carries 2339 - 10 - 304 = 2025 us.
+    // REWRITTEN (finding W6). Until 2026-12-20 the three lines below asserted
+    // `last_cts_duration().ps() == 2'025'000'000` and explained it as "the duration field is 16
+    // bits of WHOLE MICROSECONDS, so the model rounds up and never under-reserves". That
+    // explanation was this repository's, not the reference's: the reference declares the field
+    // `double duration;` (`include/wlan_support.h:344`, `:365`) and carries the raw time, so the
+    // 2025 us the test pinned WAS the defect, measured and asserted. What the CTS must carry is
+    // the exact remainder, to the picosecond.
     const SimTime data_air =
         SimTime::from_ps(192'000'000 + 16'592LL * 1'000'000'000'000LL / 11'000'000);
     CHECK(data_air.ps() == 1'700'363'636);
     const SimTime exact = SimTime::from_ps(10'000'000) + data_air + SimTime::from_ps(10'000'000) +
                           SimTime::from_ps(304'000'000);
     CHECK(exact.ps() == 2'024'363'636);
-    CHECK(mr->last_cts_duration().ps() == 2'025'000'000);
-    CHECK(mr->last_cts_duration() > exact);                     // never under-reserves
-    CHECK((mr->last_cts_duration() - exact).ps() < 1'000'000);  // by under one microsecond
+    CHECK(mr->last_cts_duration() == exact);
+    CHECK(mr->last_cts_duration().ps() == 2'024'363'636);
 }
+
+TEST_CASE("a reservation is carried to the picosecond and is never rounded up to a microsecond",
+          "[wireless][hidden][w6]") {
+    // FALSIFIES W6. The reference's duration field is a `double` in seconds in both header
+    // structures (`include/wlan_support.h:344` for data, `:365` for control) and the model never
+    // quantises or clamps it; the 16-bit width is air-time bookkeeping. Ours rounded up to whole
+    // microseconds and clamped at 65535.
+    //
+    // The chain under test, all at 11 Mbit/s data with 1 Mbit/s control, 2046-octet payload:
+    //   DATA air  = 192 us PLCP + (16368 + 224) / 11e6     = 1 700 363 636 ps
+    //   ACK air   = CTS air = 192 us PLCP + 112 / 1e6      =   304 000 000 ps
+    //   RTS dur   = SIFS + CTS + SIFS + DATA + SIFS + ACK  = 2 338 363 636 ps
+    //   CTS dur   = RTS dur - SIFS - CTS                   = 2 024 363 636 ps
+    // With the microsecond rounding the RTS carried ceil(2338.363636) = 2339 us, so the CTS
+    // carried 2339 - 10 - 304 = 2025 us = 2 025 000 000 ps: 636 364 ps too long, every exchange.
+    Scenario s;
+    const Topology t = build(s, 2046, 0.004);
+    REQUIRE(s.n().run_until(SimTime::from_seconds(2.0)).has_value());
+    CHECK(s.n().errors().empty());
+
+    WlanMac* mr = s.mac_of(t.r);
+    REQUIRE(mr != nullptr);
+    REQUIRE(mr->cts_sent() > 0);
+    // The quantity is exact, not merely close: no rounding step exists any more.
+    CHECK(mr->last_cts_duration().ps() == 2'024'363'636);
+    CHECK(mr->last_cts_duration().ps() % 1'000'000 != 0);  // not a whole number of microseconds
+    CHECK(mr->last_cts_duration().ps() != 2'025'000'000);  // the value W6 recorded
+
+    // And the NAV a third station takes from that CTS is the same exact quantity, so the error
+    // does not reappear one hop later. B hears R's CTS and nothing of A.
+    WlanMac* mb = s.mac_of(t.b);
+    REQUIRE(mb != nullptr);
+    CHECK(mb->nav_updates_from_others() > 0);
+}
+
+// RETIRED 2026-12-20: "a reservation longer than 65535 microseconds is carried, not clamped".
+//
+// This test demonstrated the second half of finding W6 - that the reference admits durations
+// above 65535 us because its field is a double, where ours clamped - by offering 60000-octet
+// MSDUs at 1 Mbit/s, which needed a 480 740 000 000 ps reservation and got the clamp's
+// 65 221 000 000 ps. It passed, and its own text said to retire or re-base it if W11 landed.
+// W11 has landed, and with it the reference's 18432-bit MSDU maximum, so that input is refused
+// at admission and no frame reaches the air: the case failed with `cts_sent() == 0`.
+//
+// It is RETIRED rather than re-based, because no LEGAL configuration of this module can produce
+// a reservation that long. The whole attribute space, not just the default:
+//   * the largest MSDU admitted without `Large Packet Processing` is 18432 bits, so the largest
+//     frame is 18432 + 224 = 18656 bits;
+//   * with `Large Packet Processing` ON a bigger MSDU is admitted, but `accept_from_higher` still
+//     refuses it unless the fragmentation threshold keeps every FRAGMENT within 18432 bits, so
+//     the largest frame is 18656 bits there too;
+//   * the slowest real 802.11 rate is 1 Mbit/s, where an 18656-bit frame takes
+//     192 us PLCP + 18656 us = 18848 us on DSSS (18784 us on FHSS, whose preamble is shorter);
+//   * since W4, `rts_duration` reserves SIFS + CTS + SIFS + DATA + SIFS + ACK for the FIRST
+//     fragment only, and `data_duration` with `more_frag` has the same shape for the next one,
+//     so the largest reservation any frame can carry is
+//     10 + 304 + 10 + 18848 + 10 + 304 = 19486 us - under a third of the 65535 us ceiling.
+// So the clamp was dead code on any tree that enforces the MSDU maximum. It is still removed,
+// because it is the same two lines as the rounding, but it was never a live defect there and the
+// W6 register entry now says so instead of claiming it was measured. The rounding half is
+// measured, by the test above, and that is the half W6 rests on.

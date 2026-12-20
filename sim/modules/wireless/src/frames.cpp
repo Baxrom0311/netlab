@@ -43,7 +43,15 @@ FormatDef wlan_mac_format() {
         FieldDef::uint_(std::string(fd::kMoreData), 1),
         FieldDef::uint_(std::string(fd::kWep), 1),
         FieldDef::uint_(std::string(fd::kOrder), 1),
-        FieldDef::uint_(std::string(fd::kDuration), 16),
+        // MEASURED (finding W6): the duration carries a RAW TIME, in seconds, not a quantised
+        // one. The reference declares it `double duration;` inside the header structure
+        // (`include/wlan_support.h:344` for data, `:365` for control) and its packet format
+        // declares the whole structure as a single `Wlan Header` field, so the 16 bits are the
+        // standard's wire width and nothing constrains the value. This module decomposes that
+        // structure into named fields, so the width is kept and the field is a double: a Double
+        // field is not range-checked against its declared width, which is exactly the
+        // relationship the reference has between the two.
+        FieldDef{std::string(fd::kDuration), packet::FieldKind::Double, 16, {}},
         FieldDef::int_(std::string(fd::kAddress1), 48),
         FieldDef::int_(std::string(fd::kAddress2), 48),
         FieldDef::int_(std::string(fd::kAddress3), 48),
@@ -75,7 +83,7 @@ FormatDef wlan_control_format() {
         FieldDef::uint_(std::string(cfd::kPlcp), 57),
         FieldDef::uint_(std::string(cfd::kType), 6),
         FieldDef::uint_(std::string(cfd::kRetry), 1),
-        FieldDef::uint_(std::string(cfd::kDuration), 16),
+        FieldDef{std::string(cfd::kDuration), packet::FieldKind::Double, 16, {}},
         FieldDef::int_(std::string(cfd::kRxAddr), 48),
         FieldDef::int_(std::string(cfd::kTxAddr), 48),
         FieldDef::uint_(std::string(cfd::kFcs), 32),

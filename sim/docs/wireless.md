@@ -267,9 +267,20 @@ open item 14.
 * A failed RTS, or a failed data frame that did not require RTS, counts against the **short**
   retry limit; only an RTS-protected data frame counts against the **long** one (fact 31).
 
-Duration fields are 16 bits of whole microseconds, as in the standard, and this model rounds a
-reservation **up** so it never under-reserves. A CTS answering an RTS for a 2046-octet frame at
-11 Mbit/s carries 2 025 000 000 ps where the exact figure is 2 024.3636 us.
+Duration fields carry a **raw time**, not a quantised one (finding W6, closed 2026-12-20). The
+reference declares `double duration;` in both header structures (`include/wlan_support.h:344`,
+`:365`) and its packet formats declare the whole header structure as a single field, so nothing
+there rounds the value to the standard's 16-bit microseconds or clamps it at 65535. This model's
+field is declared `Double` with 16 declared bits and carries seconds. A CTS answering an RTS for
+a 2046-octet frame at 11 Mbit/s with control at 1 Mbit/s therefore carries exactly
+2 024 363 636 ps. Until 2026-12-20 it rounded up to 2 025 000 000 ps.
+
+The clamp at 65535 us is gone too, but it was **dead code rather than a live defect** once W11
+enforces the 18432-bit MSDU maximum: the largest admitted frame is 18656 bits, which at the
+slowest real 802.11 rate of 1 Mbit/s takes 18848 us on DSSS, so the largest reservation any frame
+can carry is `SIFS + CTS + SIFS + DATA + SIFS + ACK` = 19 486 us, under a third of the ceiling.
+W6 rests on the rounding, which is measured.
+(Debug build, ASan+UBSan, GCC 15, measured on this machine 2026-12-20.)
 
 ### 4.4 Statistics
 
@@ -278,7 +289,8 @@ capitalisation genuinely differs and is measured (fact 21). Load is an impulse-t
 when the MSDU arrives from the higher layer; Throughput is the same at the receiver on delivery
 (fact 12). Delay is `now - the stamp the sending MAC put on the packet` (fact 13). Media Access
 Delay is written once per MSDU, when fragment number 0 first goes out, and not once per retry
-(fact 15). Retransmission Attempts is `short + long` on success (fact 16).
+(fact 15). Retransmission Attempts is `short + long` on every acknowledged DATA frame,
+fragments included, and `short + long - 1` on a retry-limit drop (fact 16, W3).
 
 An access point keeps the ORIGINAL sender's stamp on a relayed MSDU, so the Delay the far station
 writes measures both hops.
@@ -460,7 +472,23 @@ with W = 32 and m = 7, solved numerically, predicts a share of the collision-fre
 `T_data + SIFS + T_ack + DIFS = 1320.3636 us`, i.e. 6.198 Mbit/s.
 
 This model measures **0.8596, 0.8417 and 0.8081** (GCC, 11 December 2026, printed by the test
-itself: run it with `-s`). Every point is inside the test's four-point band, and the trend is
+itself: run it with `-s`).
+
+> **Re-measured 2026-12-20 and two of the three have MOVED.** On `origin/main` at 08fa244c, in the
+> unoptimised Debug build with ASan and UBSan that `ctest` uses, the same test prints
+> **0.859557, 0.839751 and 0.804101**, with 38, 158 and 273 simultaneous starts and collision
+> probabilities 0.0551524, 0.193405 and 0.294322. Two stations reproduce the recorded figure
+> exactly; five and ten do not (0.8417 -> 0.8398, 0.8081 -> 0.8041, and the ten-station
+> simultaneous-start count 256 -> 273).
+>
+> This is **not** caused by findings W6, W1 or W3, closed on 2026-12-20: the curve was measured at
+> the base commit and again after each of the three fixes and is bit-identical at all four
+> points. Whatever moved it is already in 08fa244c and predates this branch.
+>
+> It also leaves **almost no headroom**: at ten stations the model now sits 0.039899 below the
+> analysis's 0.844 against the test's 0.040 band. The next change that makes a collision costlier
+> will break `saturated-BSS throughput, measured against the published DCF analysis`, and the band
+> must not be widened to hide it. Every point is inside the test's four-point band, and the trend is
 monotonically down where the analysis has a slight rise from two stations to five. The agreement
 is the test's point, and it was not there until the backoff freeze bug was fixed: before that,
 the same test read 0.969, 0.543 and 0.530, which looks like a plausible degradation curve and is
@@ -599,9 +627,9 @@ Stated as plainly as what is.
   implemented inside the MAC rather than through the segmentation-and-reassembly KPs the
   reference uses. The `process` module was deliberately left untouched.
 * **A collision costs more here than Bianchi charges**, and that is a real difference even though
-  it no longer shows in the throughput. A station waits out the ACK timeout and then an EIFS;
-  the analysis charges `T_data + DIFS`. The analysis is the approximation, but neither is the
-  reference simulator.
+  it no longer shows in the throughput. A station waits out the response timeout (314 us since
+  W1) and then an EIFS; the analysis charges `T_data + DIFS`. The analysis is the approximation;
+  the reference agrees with this model on both terms (fact 13).
 
 ## 9. The behavioural facts, and where each came from
 
@@ -664,7 +692,11 @@ whose results looked wrong and going back to check.
     `ceil((intrpt_time - current_time - PRECISION_RECOVERY) / slot_time)`.
 15. Media Access Delay is `current_time - receive_time_dcf`, written only when the first fragment
     (fragment number 0) begins its first transmission - once per MSDU, not per retry.
-16. Retransmission Attempts is written on success as `short_retry_count + long_retry_count`.
+16. Retransmission Attempts is written on EVERY acknowledged data frame -- each fragment of a
+    burst, not once per MSDU -- as `short_retry_count + long_retry_count`, and both counters
+    are reset there. On a retry-limit drop it is written as `short + long - 1`, because the
+    last retransmission never happened. Corrected by finding W3, closed 2026-12-20: before
+    that this model wrote one sample per MSDU and nothing at all on a drop.
 17. Retry limits come from `"Short Retry Limit"` and `"Long Retry Limit"`; the frame is discarded
     when either counter reaches its limit.
 18. Derived spaces: `difs = sifs + 2 * slot`, `pifs = sifs + slot`,
@@ -702,6 +734,8 @@ whose results looked wrong and going back to check.
     ID. 6 + 186 + 32 = 224, the measured MPDU header. The header's members are protocol_version
     2, toDS 1, fromDS 1, more_frag 1, retry 1, pwr_mgt 1, more_data 1, wep 1, order 1,
     duration 16, address_1 48, address_2 48, address_3 48, sequence_control 16, address_4 0.
+    `duration`'s 16 bits are its WIRE width only: the reference holds it as a `double` in
+    seconds inside that structure and so does this model (section 4.3, finding W6).
 26. Sequence control: sequence number 12 bits, fragment number 4 bits, mask 0x000F, wrap 4096.
 27. The association bit in the capability field is 0x01. The association frame's body encoding
     was NOT established.
@@ -810,11 +844,18 @@ whose results looked wrong and going back to check.
 12. **An access point has no portal** (section 8): everything it relays goes back over the air,
     so a BSS cannot be bridged to a wired segment. This is the next thing to build if the module
     is to carry a realistic enterprise topology.
-13. **A collision costs the ACK timeout plus an EIFS here.** Correct per the standard, more than
-    Bianchi charges, and unverified against the reference. Until the review on
+13. **A collision costs the response timeout plus an EIFS here.** Until the review on
     `sim/wireless-review-fidelity` this item was simply FALSE: `wait_eifs_` was set by nothing
-    and the receiver destroyed every frame it could not decode, so a collision cost a DIFS. It
-    is true now, and section 6.1 records what it moved.
+    and the receiver destroyed every frame it could not decode, so a collision cost a DIFS.
+    Finding W1 (closed 2026-12-20) settled the rest of it against the reference. The timer is
+    `EIFS - DIFS` = `SIFS + T(ACK at the lowest mandatory rate)` = **314 us** on DSSS, the same
+    for a CTS as for an ACK, not the standard's `SIFS + slot + T(ACK)` = 334 us this model used.
+    It is **cancelled when the receiver goes busy** and re-armed if the medium falls idle with the
+    response still outstanding, which is the only reason a timer that short can work: 314 us is
+    the round trip with zero propagation, so without the cancellation every ACK that crosses real
+    distance is late. And the timeout itself arms the EIFS and resets the NAV to `now`, the
+    reference's reason for the second being "so that the retransmission is not unnecessarily
+    delayed". Section 6.1 records what the EIFS moved.
 14. **A BSS member's broadcast MSDU goes straight onto the air, so it is neither fragmented nor
     RTS-protected.** The reference sends it to the access point as a unicast frame instead, and
     therefore does fragment and protect it (facts 29 and 30). Making this module agree means

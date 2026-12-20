@@ -44,14 +44,21 @@ PhyType phy_from_string(std::string_view s) {
     return PhyType::DsssLong;
 }
 
-// Duration fields are 16 bits of whole microseconds, as in the standard: round up so the
-// reservation is never short.
-std::uint64_t duration_us(SimTime t) {
-    if (t.ps() <= 0) return 0;
-    const std::int64_t us = (t.ps() + 999'999) / 1'000'000;
-    return static_cast<std::uint64_t>(std::min<std::int64_t>(us, 65535));
+// MEASURED (finding W6): the duration field carries a RAW TIME, not a quantised one. The
+// reference declares it `double duration;` in both header structures
+// (`include/wlan_support.h:344`, `:365`) and never rounds it to whole microseconds and never
+// clamps it at 65535. Its packet format declares the whole header structure as one field, so
+// nothing in it constrains the value to the standard's 16-bit wire width -- which is why a
+// reservation longer than 65535 us is carried there without complaint.
+//
+// So the field carries seconds, and `frames.cpp` declares it a Double of 16 declared bits: the
+// width stays the standard's, the value is a raw time. SimTime::from_seconds rounds to the
+// nearest picosecond and a double holds 1 ps exactly at these magnitudes, so the round trip
+// through the field is lossless. Ours used to round up to whole microseconds and clamp at 65535.
+double duration_field(SimTime t) { return t.ps() <= 0 ? 0.0 : t.seconds(); }
+SimTime duration_from_field(double seconds) {
+    return seconds <= 0.0 ? SimTime{} : SimTime::from_seconds(seconds);
 }
-SimTime from_duration_us(std::uint64_t us) { return SimTime::from_us(static_cast<std::int64_t>(us)); }
 
 [[maybe_unused]] std::uint64_t bytes_of(std::uint64_t bits) { return (bits + 7) / 8; }
 
@@ -530,6 +537,7 @@ void WlanMac::note_bad_frame() {
     // a backoff before transmitting again.
     ++bad_frames_;
     wait_eifs_ = true;
+    ++eifs_arms_;
     need_backoff_ = true;
     // The frame is handed up at the instant its last bit arrived, which is the instant the
     // receiver's power falls, so `now` is the receiver's idle time.
@@ -573,7 +581,7 @@ void WlanMac::accept_from_phy() {
 void WlanMac::process_control_frame(packet::Packet& pk, FrameType type) {
     const std::int64_t rx_addr = pk.get_int(cfd::kRxAddr).value_or(kUnsetAddr);
     const std::int64_t tx_addr = pk.get_int(cfd::kTxAddr).value_or(kUnsetAddr);
-    const SimTime dur = from_duration_us(pk.get_uint(cfd::kDuration).value_or(0));
+    const SimTime dur = duration_from_field(pk.get_double(cfd::kDuration).value_or(0.0));
     const SimTime now = module().now();
 
     if (rx_addr != my_address_) {
@@ -661,9 +669,12 @@ void WlanMac::process_data_frame(packet::Packet& pk, FrameType type) {
     // (`wlan_mac.pr.m`, the NAV update in the data-frame receive path, extracted lines 4852-4863
     // of `strings -n 1`). It is that NAV the ACK's own duration is derived from, so a receiver
     // that never set it could only ever send a zero. The `else if` keeps the NAV from naming a
-    // time already past, which is what makes the subtraction below safe.
+    // time already past, which is what makes the subtraction below safe. The value itself is
+    // read to the picosecond (finding W6): the reference declares `double duration;` in both
+    // header structs (`include/wlan_support.h:344`, `:365`) and carries the whole header as one
+    // packet field, so there is no 16-bit microsecond quantisation to reproduce here.
     {
-        const SimTime until = now + from_duration_us(pk.get_uint(fd::kDuration).value_or(0));
+        const SimTime until = now + duration_from_field(pk.get_double(fd::kDuration).value_or(0.0));
         if (until > nav_) {
             nav_ = until;
             if (!for_us && !broadcast) ++nav_updates_;
@@ -1016,6 +1027,13 @@ void WlanMac::transmit_enter() {
             // `2*SIFS + T_ACK + T_next_fragment`, and a station that hears the ACK but not the
             // data sender gets its NAV from it. Ours sent zero there too, so such a station was
             // free to transmit into the rest of the burst.
+            //
+            // The ACK answering a burst's LAST fragment carries exactly zero, because that frame
+            // reserved only a SIFS and an ACK and this ACK consumes all of it. That is true only
+            // since finding W6 closed: while the duration field was whole microseconds rounded
+            // UP, each earlier fragment's reservation carried slack, the NAV kept whichever
+            // horizon was later, and the slack survived to the end of the burst - 148 462 ps of
+            // it, measured, at a 256-octet threshold. Removing the rounding removed it.
             const SimTime after_ack = now + air_time(phy_, kAckBits, control_rate_, true);
             dur = nav_ > after_ack ? nav_ - after_ack : SimTime{};
             ack_duration_ = dur;
@@ -1208,7 +1226,7 @@ packet::Packet WlanMac::build_data_frame(const packet::Packet& body, std::int64_
     (void)pk.set_uint(fd::kFromDs, role_ == BssRole::AccessPoint ? 1u : 0u);
     (void)pk.set_uint(fd::kMoreFrag, more_frag ? 1u : 0u);
     (void)pk.set_uint(fd::kRetry, retry ? 1u : 0u);
-    (void)pk.set_uint(fd::kDuration, duration_us(duration));
+    (void)pk.set_double(fd::kDuration, duration_field(duration));
     (void)pk.set_int(fd::kAddress1, dest);
     (void)pk.set_int(fd::kAddress2, my_address_);
     (void)pk.set_int(fd::kAddress3, final_dest);
@@ -1233,7 +1251,7 @@ packet::Packet WlanMac::build_control_frame(FrameType type, std::int64_t rx_addr
                                                module().now(), fmt);
     (void)pk.set_uint(cfd::kPlcp, kPlcpOverheadBits);
     (void)pk.set_uint(cfd::kType, static_cast<std::uint64_t>(type));
-    (void)pk.set_uint(cfd::kDuration, duration_us(duration));
+    (void)pk.set_double(cfd::kDuration, duration_field(duration));
     (void)pk.set_int(cfd::kRxAddr, rx_addr);
     (void)pk.set_int(cfd::kTxAddr, my_address_);
     (void)pk.set_int(cfd::kAccept, 1);
@@ -1301,7 +1319,16 @@ void WlanMac::frm_end_enter() {
             // The next fragment follows the ACK after a SIFS and without a new backoff
             // (802.11 9.2.5.5): the station keeps the medium for the whole MSDU.
             ++frag_index_;
+            // MEASURED (finding W3): the reference writes Retransmission Attempts on EVERY data
+            // frame's ACK, not once per MSDU, and resets BOTH retry counters there -- the
+            // statistic and the two resets sit together in the ACK branch, ahead of the
+            // fragment-count decrement. Ours wrote nothing here and reset only the short
+            // counter, so a four-fragment MSDU produced one sample instead of four and a long
+            // count survived across fragments to trip the long limit on a fragment that had
+            // never failed.
+            write_retransmission_attempts(short_retry_count_ + long_retry_count_);
             short_retry_count_ = 0;
+            long_retry_count_ = 0;
             need_backoff_ = false;
             cts_received_ = true;  // reuses the "continue after SIFS" path
             response_due_ = now + phy_.sifs;
@@ -1334,17 +1361,58 @@ void WlanMac::wait_response_exit() {
         op_intrpt_code().value_or(-1) == kFrameTimeout) {
         timeout_ev_ = Evhandle{};
         response_timeout_ = true;
+        // MEASURED (finding W1): the reference's WAIT_FOR_RESPONSE exit executive does two more
+        // things on this interrupt, and ours did neither. It sets `wait_eifs_dur` -- a response
+        // that never came means a collision at the receiver, which this station could not hear,
+        // and the EIFS is what protects the ACK that may yet follow it -- and in the DCF
+        // (non-PCF) branch it resets `nav_duration = current_time` with the comment "so that the
+        // retransmission is not unnecessarily delayed". Both are at the interrupt itself, not at
+        // the discard.
+        ++response_timeouts_;
+        wait_eifs_ = true;
+        ++eifs_arms_;
+        need_backoff_ = true;
+        nav_ = module().now();
         return;
     }
+    const bool was_busy = receiver_busy_;
     handle_common_interrupt();
+    // MEASURED (finding W1, and the half the register's entry does not mention): the reference
+    // CANCELS the frame-timeout interrupt the moment its receiver goes busy, or a frame is
+    // received -- its own comment is "Clear the frame timeout interrupt once the receiver is
+    // busy or the frame is received". That is what makes `EIFS - DIFS` a workable timer at all.
+    // SIFS + T(ACK) is exactly the round trip with ZERO propagation, so a timer of that length
+    // expires before any ACK that has crossed real distance: at the 400 m of the hidden-terminal
+    // scenario the ACK is 2.67 us late and every single exchange fails. The reference never
+    // reaches that, because the ACK's reception BEGINS about 12.7 us after the data frame ends
+    // and kills the timer there; the timer only ever fires when nothing arrived at all.
+    //
+    // When the medium falls idle again with the response still outstanding the reference re-arms
+    // the timer -- its frame-transmit routine re-schedules it on every invocation that still has
+    // an expected frame type -- so a frame addressed to somebody else restarts the wait rather
+    // than ending it.
+    if (!was_busy && receiver_busy_) {
+        if (op_ev_valid(timeout_ev_)) (void)op_ev_cancel(timeout_ev_);
+        timeout_ev_ = Evhandle{};
+    } else if (was_busy && !receiver_busy_ && expected_ != FrameType::None && !ack_received_ &&
+               !cts_received_ && !op_ev_valid(timeout_ev_)) {
+        if (auto h = op_intrpt_schedule_self(module().now() + response_timeout_duration(), kFrameTimeout))
+            timeout_ev_ = *h;
+    }
+}
+
+void WlanMac::write_retransmission_attempts(int attempts) {
+    const double v = static_cast<double>(attempts);
+    if (retrans_.valid()) op_stat_write(retrans_, v);
+    if (g_retrans_.valid()) op_stat_write(g_retrans_, v);
 }
 
 void WlanMac::on_success() {
-    // MEASURED (fact 16): Retransmission Attempts is written on success, as the number of
+    // MEASURED (fact 16, and finding W3): Retransmission Attempts is written as the number of
     // retries the frame needed (short + long), so 0 for a frame that got through first time.
-    const double attempts = static_cast<double>(short_retry_count_ + long_retry_count_);
-    if (retrans_.valid()) op_stat_write(retrans_, attempts);
-    if (g_retrans_.valid()) op_stat_write(g_retrans_, attempts);
+    // This is the LAST fragment's ACK; each earlier fragment wrote its own sample where the
+    // burst continued.
+    write_retransmission_attempts(short_retry_count_ + long_retry_count_);
     if (current_) {
         for (std::size_t i = 1; i < fragments_.size(); ++i) op_pk_destroy(fragments_[i]);
     }
@@ -1385,6 +1453,13 @@ void WlanMac::on_failure(bool short_frame) {
 void WlanMac::drop_current(bool retry_limit) {
     const std::uint64_t bits = current_ ? current_->bits : 0;
     if (retry_limit) {
+        // MEASURED (finding W3): the reference writes Retransmission Attempts on this path too,
+        // as `short + long - 1`, with its own reason: "Subtract one from the total of the retry
+        // counts since the last retransmission actually didn't happen as a result of reaching
+        // the limit". Ours wrote nothing at all, so the statistic was a mean over successes
+        // only. The write is ahead of the drop statistics and of the counter resets, as it is
+        // there.
+        write_retransmission_attempts(short_retry_count_ + long_retry_count_ - 1);
         ++dropped_retry_;
         if (drop_retry_bits_.valid()) {
             op_stat_write(drop_retry_bits_, static_cast<double>(bits));
@@ -1418,13 +1493,20 @@ void WlanMac::drop_current(bool retry_limit) {
 
 // ---- timing ----------------------------------------------------------------------------------
 
-SimTime WlanMac::ack_timeout() const {
-    return phy_.sifs + phy_.slot_time + air_time(phy_, kAckBits, control_rate_, true);
-}
+// MEASURED (finding W1): the reference's wait-for-response timer is `eifs_time - difs_time` and
+// nothing else, with its own comment saying so: "the timer duration is equal to EIFS - DIFS,
+// which is SIFS + ACK transmission time with PLCP header". That quantity is built on the PHY's
+// LOWEST mandatory rate, not on this station's control rate, because the EIFS is defined on it;
+// and it is the same timer for a CTS as for an ACK, because the reference computes it once,
+// without consulting `expected_frame_type`.
+//
+// Ours was `SIFS + slot_time + T(ACK at the control rate)`, the standard's ACKTimeout rather
+// than the model's: on 11b 334 us against the reference's 314 us.
+SimTime WlanMac::response_timeout_duration() const { return eifs(phy_) - phy_.difs(); }
 
-SimTime WlanMac::cts_timeout() const {
-    return phy_.sifs + phy_.slot_time + air_time(phy_, kCtsBits, control_rate_, true);
-}
+SimTime WlanMac::ack_timeout() const { return response_timeout_duration(); }
+
+SimTime WlanMac::cts_timeout() const { return response_timeout_duration(); }
 
 SimTime WlanMac::data_duration(bool more_frag, std::uint64_t next_frag_mac_bits) const {
     SimTime d = phy_.sifs + air_time(phy_, kAckBits, control_rate_, true);
