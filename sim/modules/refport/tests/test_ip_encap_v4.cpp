@@ -121,6 +121,7 @@ private:
 // that reaches it, plus the ip_rte_req_v4 ICI installed with it.
 struct Caught {
     bool arrived = false;
+    std::uint64_t clashes = 0;   // the encap engine's ambiguous_transitions at the end of the run
     std::uint64_t total_bits = 0;
     std::uint64_t own_bits = 0;
     std::uint64_t payload_bits = 0;
@@ -229,8 +230,18 @@ Caught run(bool use_ref, unsigned threads = 1, std::size_t partitions = 1) {
     } else {
         REQUIRE(net.models().add<ip::IpEncap>(std::string(ip::kModelEncap)).has_value());
     }
-    (void)build(net, std::string(ip::kModelEncap));
+    const Built b = build(net, std::string(ip::kModelEncap));
     (void)net.run_until(SimTime::from_seconds(1.0));
+    // Finding K11: the engine counts a state whose conditions were true together, where the
+    // reference halts. ip_encap_v4's WAIT and STRM_DEMUX each emit two conditions that are exact
+    // complements, so the reference's own machine never clashes -- and ours, which left the second
+    // of each pair empty (a TESTED always-true condition), clashed 51 404 + 714 times in K11's
+    // measurement. Asserted for BOTH, because the ported model is the authority for the fix ours
+    // just took.
+    if (ProcessorModule* m = net.module(b.encap); m != nullptr) {
+        if (const Process* p = m->process(m->root()); p != nullptr)
+            g_caught.clashes = p->engine().ambiguous_transitions();
+    }
     return g_caught;
 }
 
@@ -342,6 +353,7 @@ TEST_CASE("the reference's ip_encap_v4 encapsulates a transport PDU", "[refport]
     // ip_rte_req_v4 ICI naming it rather than de-installing.
     CHECK(c.has_rte_req);
     CHECK(c.rte_out_intf == kOutIntf);
+    CHECK(c.clashes == 0);
 }
 
 TEST_CASE("the reference's ip_encap_v4 and ours build the same datagram", "[refport][pr][ip]") {
@@ -376,6 +388,9 @@ TEST_CASE("the reference's ip_encap_v4 and ours build the same datagram", "[refp
     CHECK(ours.d.original_size == 160 + kPduBits);
     CHECK(ref.payload_bits == kPduBits);
     CHECK(ours.payload_bits == 0);
+    // Neither machine has a state whose transition conditions can be true together (finding K11).
+    CHECK(ref.clashes == 0);
+    CHECK(ours.clashes == 0);
 }
 
 TEST_CASE("the reference's ip_encap_v4 gives the same answer on every partitioning",

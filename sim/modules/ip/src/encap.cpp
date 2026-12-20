@@ -71,10 +71,21 @@ const FsmDef& IpEncap::table() {
         };
         d.transitions = {
             {"INIT", "STRM_DEMUX", "default", "", "tr_init"},
+            // The second condition of each pair is spelt out rather than left empty, because the
+            // reference spells it out: ip_encap_v4.pr.c's WAIT emits
+            // `FSM_INIT_COND (FROM_TRANSPORT)` + `FSM_TEST_COND (FROM_NETWORK)` (:918-919) and its
+            // STRM_DEMUX the same pair in the other order (:1058-1059), and the two macros are
+            // exact complements (`op_intrpt_strm () != instrm_from_network` and `== `). An empty
+            // condition here is a TESTED always-true one, so it was true at the same time as the
+            // named one on every interrupt from the transport side: 51 404 clashes in WAIT and 714
+            // in STRM_DEMUX, the third and seventh entries of finding K11's table, where the
+            // reference's own machine has none. Which transition is taken is unchanged -- exactly
+            // one of the two conditions is true, `from_transport` being `!from_network` -- so this
+            // only stops the engine counting a clash the reference would halt on.
             {"STRM_DEMUX", "DECAP", "FROM_NETWORK", "", "tr_demux_decap"},
-            {"STRM_DEMUX", "ENCAP", "", "", "tr_demux_encap"},
+            {"STRM_DEMUX", "ENCAP", "FROM_TRANSPORT", "", "tr_demux_encap"},
             {"WAIT", "ENCAP", "FROM_TRANSPORT", "", "tr_encap"},
-            {"WAIT", "DECAP", "", "", "tr_decap"},
+            {"WAIT", "DECAP", "FROM_NETWORK", "", "tr_decap"},
             {"ENCAP", "WAIT", "default", "", "tr_encap_done"},
             {"DECAP", "WAIT", "default", "", "tr_decap_done"},
         };

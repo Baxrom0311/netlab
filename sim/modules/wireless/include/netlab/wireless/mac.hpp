@@ -153,6 +153,10 @@ private:
 
     // ---- conditions -------------------------------------------------------------------------
     bool c_frame_to_transmit() const;
+    // FRM_END's deference arc. `c_frame_to_transmit` with the reference's own
+    // `expected_frame_type == WlanC_None` in front of it, which is what makes FRM_END's conditions
+    // mutually exclusive the way the reference's are (finding K11; wlan_mac.pr.m).
+    bool c_frm_end_defer() const;
     bool c_medium_is_idle() const;
     bool c_deference_off() const;
     bool c_perform_backoff() const;
