@@ -4391,7 +4391,15 @@ timed in wall-clock terms and only simulated quantities are compared. Our figure
 on 19 December 2026 on the same unoptimised Debug build with ASan and UBSan that `ctest` uses
 (`netlab_wireless_tests "saturated-BSS throughput*" -s`) and reproduce `sim/docs/wireless.md`
 section 6.1 to six digits: 0.859557, 0.841732, 0.808063 against the recorded 0.8596, 0.8417 and
-0.8081. That matters here: the comparison is of simulated throughput, which the optimisation level
+0.8081.
+
+**Re-measured 2026-12-20 on `origin/main` at 08fa244c, same build and same command: 0.859557,
+0.839751, 0.804101**, with 38, 158 and 273 simultaneous starts. Two stations is unchanged; five
+and ten are not, so the 0.841732 and 0.808063 above no longer reproduce and the table below is
+compared against stale numbers for those two rows. This was NOT caused by the W6, W1 and W3 fixes
+of 2026-12-20: the curve was measured at the base commit and again after each of the three and is
+bit-identical at all four points, so whatever moved it is already in 08fa244c. It has not been
+chased further here, and it is the first thing to settle before this comparison is quoted again. That matters here: the comparison is of simulated throughput, which the optimisation level
 cannot move, so the thirty-fold speed difference between the builds is irrelevant to it.
 
 | stations | ns-3.46 mean | share of ceiling | ns-3 rel. n=2 | Bianchi rel. n=2 | ours rel. n=2 |

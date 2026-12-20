@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 57
+    open findings: 54
 
 ## Settled by a reading, and NOT a finding
 
@@ -1470,22 +1470,65 @@ should not spend it again.
 ### W1 — the response timeout is one slot time too long and a timeout does not arm the EIFS
 
 - **Module:** wireless
-- **Status:** open, unverified
-- **Reference:** `wlan_mac.pr.m` extracted x6908, x6981, x1206-1208
-- **Ours:** `sim/modules/wireless/src/mac.cpp:1311-1317`, `:1210-1213`, `:454-467`
-- **What differs:** The reference's wait-for-response timer is `eifs_time - difs_time` = `SIFS +
-  T_ACK(lowest mandatory rate)` = 314 us on 11b, the same for a CTS as for an ACK. Ours is `sifs +
-  slot_time + air_time(ACK)` = 334 us. On that timeout the reference also sets `wait_eifs_dur` and
-  `nav_duration = now`; ours sets neither -- `wait_eifs_` is assigned only in `note_bad_frame()`.
-- **Observable:** Every retry is placed 20 us later here. When an ACK fails after a recent good
-  reception the reference defers `rcv_idle + EIFS` (364 us) where we defer `rcv_idle + DIFS` (50
-  us). Not in the pure hidden-terminal case, where `rcv_idle_time` is stale on both sides.
+- **Status:** CLOSED by fix, 2026-12-20. The entry was INCOMPLETE and is corrected below.
+- **Reference:** all read with `strings -n 1 wlan_mac.pr.m` on 2026-12-20; the register's `x`
+  numbering runs below that extraction's line numbers by a drifting offset, so both are given.
+  - x6908 ~ line 7437: `timer_duration = eifs_time - difs_time;`, with the comment "the timer
+    duration is equal to EIFS - DIFS, which is SIFS + ACK transmission time with PLCP header".
+  - x6981 ~ line 7512: `wlan_flags->wait_eifs_dur = OPC_TRUE;` on the frame-timeout interrupt.
+  - line 7552, which the entry did not cite: `nav_duration = current_time;` in the DCF (non-PCF)
+    branch of that same block, commented "Reset the NAV duration so that the retransmission is
+    not unnecessarily delayed".
+  - x1206-1208 ~ lines 1237-1244: `difs_time = sifs_time + 2 * slot_time;` and
+    `eifs_time = difs_time + sifs_time + TXTIME_CTRL_DR (WLANC_ACK_LENGTH, <PHY>_MIN_MANDATORY_DRATE)`,
+    the 11a and 11b branches. So `EIFS - DIFS = SIFS + T(ACK at the lowest mandatory rate)`,
+    which on DSSS is 10 + 192 + 112 = 314 us. Confirmed.
+- **CORRECTED -- the entry named two of the reference's three parts.** The third is what makes
+  the other two work, and without it the "fix" the entry describes destroys the module:
+  **the reference cancels the frame-timeout interrupt as soon as its receiver goes busy, or a
+  frame is received** (lines 7484-7494: "Clear the frame timeout interrupt once the receiver is
+  busy or the frame is received"), and re-arms it from its frame-transmit routine while an
+  expected frame type is still outstanding (line 7440). `EIFS - DIFS` is exactly the response
+  round trip with ZERO propagation delay, so a timer of that length expires before any ACK that
+  has crossed real distance. Measured here: changing only the duration, as the entry describes,
+  took the lightly loaded hidden-terminal case from a 0.9+ success rate to **0.1436** with RTS/CTS
+  off and to **no delivery at all** with it on, because every ACK was 2.67 us late over 400 m. The
+  cancellation is why the reference never meets that; its timer fires only when nothing arrived.
+- **Ours (before the fix):** `sim/modules/wireless/src/mac.cpp:1311-1317`, `:1210-1213`,
+  `:454-467`.
+- **What differs:** ours was `sifs + slot_time + air_time(ACK at the control rate)` = 334 us on
+  11b -- the standard's ACKTimeout, not the model's -- it had no cancellation on receiver-busy at
+  all (the timer was the whole guard, which is what the extra slot time was paying for), and it
+  set neither `wait_eifs_dur` nor the NAV reset: `wait_eifs_` was assigned only in
+  `note_bad_frame()`.
+- **Measured (Debug, ASan+UBSan, GCC 15, this machine, 2026-12-20):**
+  `response_timeout_duration()` is **314 000 000 ps**, against **334 000 000 ps** before. A
+  station addressing an address that does not exist arms the EIFS on **every** response timeout
+  and on nothing else (`bad_frames() == 0`, `eifs_arms() == response_timeouts()`); before the fix
+  `eifs_arms()` was **0** there. An exchange over 100 m still completes with zero response
+  timeouts, which is the guard on the cancellation half. Test `the wait-for-response timer is
+  EIFS - DIFS and a timeout arms the EIFS`, three sections.
 
 ### W2 — the twelve traffic-volume statistics are impulses here and rectangles in the reference
 
 - **Module:** wireless
-- **Status:** open, unverified
-- **Reference:** `wlan_mac.pr.m` extracted x2764-2766, x3005-3007, x4185-4199
+- **Status:** open, reference side VERIFIED 2026-12-20, not fixed.
+- **Reference:** read with `strings -n 1 wlan_mac.pr.m` on 2026-12-20. The entry's description is
+  exactly right; its `x` numbers map as follows.
+  - Transmit, x2764-2766 ~ lines 2951-2957 (data) and the same shape at 3137-3140, 3220-3223,
+    3324-3326, 3408-3410, 3503-3505, 3729-3731, 3874-3876, 3966-3968 (control and management):
+    `op_stat_write` of the size and of 1.0 NOW, then
+    `tx_end_time = current_time + total_pk_size / <rate>;` and `op_stat_write_t (..., 0.0,
+    tx_end_time)` for both handles. Nine transmit sites in all.
+  - Receive, x3005-3007 / x4185-4199 ~ line 4523
+    `rx_start_time = current_time - rcvd_pk_size / rcvd_frame_drate;` then lines 4537-4540,
+    4872-4875, 5009-5012, 5112-5115, 5213-5216, 5374-5384: `op_stat_write_t (..., rcvd_pk_size,
+    rx_start_time)` and `op_stat_write (..., 0.0)` -- the value in the PAST, the zero now.
+  Our `op_stat_write_t` already exists (`process/src/kp.cpp:947`) and `ProcessorModule::stat_write`
+  pushes a sample at whatever time it is given, so out-of-order writes are supported; this is a
+  model-side change only.
+- **Not reached in the 2026-12-20 wireless wave.** No fix, no test: recorded as verified so the
+  next reader does not re-read nine transmit sites and seven receive sites.
 - **Ours:** `sim/modules/wireless/src/mac.cpp:769-786`, `:788-805`
 - **What differs:** On transmit the reference writes the value now and the zero at `now +
   size/rate`; on receive it writes the value in the PAST at `now - size/rate` and the zero now.
@@ -1497,16 +1540,32 @@ should not spend it again.
 ### W3 — Retransmission Attempts is written per MSDU, never on a drop, and misses the minus one
 
 - **Module:** wireless
-- **Status:** open, unverified
-- **Reference:** `wlan_mac.pr.m` extracted x5644-5645, x4845-4849
-- **Ours:** `sim/modules/wireless/src/mac.cpp:1234-1239`, `:1276-1307`, `:1190-1204`
-- **What differs:** Three differences: the reference writes `short + long - 1` when a retry limit
-  is reached ("the last retransmission actually didn't happen") and ours writes nothing on a drop;
-  the reference writes on every fragment's ACK and ours once per MSDU; our per-fragment path
-  resets only the short counter where the reference resets both.
-- **Observable:** With `Short Retry Limit` 7 a dropped MSDU contributes a 6.0 sample there and
-  nothing here. A four-fragment MSDU yields four samples there and one here. A long-retry count
-  surviving across fragments can trip the long limit on a fragment that never failed.
+- **Status:** CLOSED by fix, 2026-12-20. All three parts measured.
+- **Reference:** read with `strings -n 1 wlan_mac.pr.m` on 2026-12-20. The entry's two citations
+  were the right code the WRONG WAY ROUND, and are corrected here.
+  - x5644-5645 ~ lines 6102-6103, in `wlan_frame_discard`, guarded by
+    `if (short_retry_count == short_retry_limit || long_retry_count == long_retry_limit)`: the
+    local and global writes carrying `short_retry_count + long_retry_count - 1`, commented
+    "Subtract one from the total of the retry counts since the last retransmission actually
+    didn't happen as a result of reaching the limit".
+  - x4845-4849 ~ lines 5242-5247, in the ACK branch, guarded by
+    `if ((last_frametx_type == WlanC_Data) || (last_frametx_type == WlanC_Data_Ack))`: the same
+    pair carrying `short_retry_count + long_retry_count`, then `short_retry_count = 0;` and
+    `long_retry_count = 0;`, then the fragment-count decrement. So the write is per ACKED FRAME,
+    fragments included, and BOTH counters are reset there.
+  The registration names are confirmed too: the local handle at line 1293 and the global at
+  line 1311, with the measured `Lan.` / `LAN.` capitalisation difference intact.
+- **Ours (before the fix):** `sim/modules/wireless/src/mac.cpp:1234-1239`, `:1276-1307`,
+  `:1190-1204`.
+- **What differs:** ours wrote nothing on a drop; it wrote once per MSDU rather than once per
+  acknowledged frame; and its per-fragment path reset only the short counter, so a long count
+  could survive across fragments and trip the long limit on a fragment that never failed.
+- **Measured (Debug, ASan+UBSan, GCC 15, this machine, 2026-12-20):** a station addressing an
+  address that does not exist, `Short Retry Limit` 7, over 1 s: **18 drops, 18 samples, every one
+  of them 6.0**. Before the fix the series was **empty** -- 18 drops, 0 samples. A 4000-octet
+  MSDU at a 1000-octet fragmentation threshold, 1 s: **90 MSDUs delivered and 360 samples**,
+  where ours wrote **90**. Test `Retransmission Attempts is written per fragment and on a
+  retry-limit drop`, two sections.
 
 ### W4 — the RTS reserves the next fragment as well, which the reference never does
 
@@ -1552,22 +1611,57 @@ should not spend it again.
 ### W6 — the duration field is a double in seconds there and 16-bit whole microseconds here
 
 - **Module:** wireless
-- **Status:** open, unverified
-- **Reference:** `/home/user/opnet_std/std/include/wlan_support.h:344`, `:365`; `wlan_mac.pr.m` extracted x4489
-- **Ours:** `sim/modules/wireless/src/mac.cpp:49-54`, `:1103`, `:1128`, `:505`, `:589`
-- **What differs:** The reference declares `double duration;` in both the data and control header
-  structures and uses it as a raw time, never quantising or clamping; the 16-bit field size is
-  air-time bookkeeping only. Ours rounds up to whole microseconds and clamps at 65535.
-- **Observable:** Our own documented case: a CTS for a 2046-octet frame at 11 Mbit/s carries
-  2025000000 ps here against 2024363636 ps there. Every reservation is up to 1 us long,
-  systematically, and the error accumulates across a burst. The reference also admits durations
-  above 65535 us.
+- **Status:** CLOSED by fix, 2026-12-20. Both halves measured.
+- **Reference:** `/home/user/opnet_std/std/include/wlan_support.h:344` (data header) and `:365`
+  (control header), both read and confirmed 2026-12-20: `double duration;`, with the comment
+  "Duration for which the channel is contended for. Network Allocation Vector per the
+  IEEE802.11 standard." `wlan_mac.pr.m` x4489 ~ `strings -n 1` line 4855,
+  `nav_duration = pk_dhstruct.duration + current_time;` -- `current_time` is in seconds, so the
+  field is in seconds, and that settles it from the use site as well as the declaration.
+  `wlan_mac.pk.m` and `wlan_control.pk.m`, read with `strings -n 1`, declare the whole header
+  structure as ONE field (`Wlan Header`), so there is no 16-bit `duration` packet field in the
+  reference at all and nothing there constrains the value.
+- **CORRECTED while verifying:** the reference has a vestigial `if ((pk_dhstruct.duration <
+  32768) && ...)` guard on the NAV update (x4489 ~ line 4852). It reads as a microsecond-era
+  range test and is dead code: the field is seconds, so no reservation a model can build fails
+  it. It is NOT evidence that the reference quantises, and the entry should not be read that way.
+- **Ours (before the fix):** `sim/modules/wireless/src/mac.cpp:49-54`, `:1103`, `:1128`, `:505`,
+  `:589`; `src/frames.cpp:46`, `:78` declared the field `uint, 16`.
+- **What differs:** The reference uses the duration as a raw time, never quantising or clamping.
+  Ours rounded up to whole microseconds and clamped at 65535.
+- **Fix:** the field is declared `Double` with the standard's 16 declared bits in `frames.cpp` --
+  a Double field is not range-checked against its width, which is exactly the reference's own
+  relationship between the two -- and carries seconds. `duration_field`/`duration_from_field`
+  replace `duration_us`/`from_duration_us`; `SimTime::from_seconds` rounds to the nearest
+  picosecond and a double holds 1 ps exactly at these magnitudes, so the round trip is lossless.
+- **An existing test asserted the defect and was REWRITTEN:** `test_hidden_terminal.cpp:279`
+  checked `last_cts_duration().ps() == 2'025'000'000` and explained it as "16 bits of WHOLE
+  MICROSECONDS, so the model rounds up and never under-reserves". That explanation was ours, not
+  the reference's.
+- **Measured (Debug, ASan+UBSan, GCC 15, this machine, 2026-12-20):** a CTS for a 2046-octet
+  frame at 11 Mbit/s with control at 1 Mbit/s carries **2 024 363 636 ps**, against the
+  **2 025 000 000 ps** the old code produced: 636 364 ps too long on every exchange. The clamp:
+  60000-octet MSDUs at 1 Mbit/s need a 480 740 000 000 ps CTS reservation; the clamp produced
+  **65 221 000 000 ps**, 0.42 s short. Tests `a reservation is carried to the picosecond and is
+  never rounded up to a microsecond` and `a reservation longer than 65535 microseconds is carried,
+  not clamped`.
 
 ### W7 — the tie-break that lets a backoff expiring into a reception win is absent
 
 - **Module:** wireless
-- **Status:** open, VERIFIED
-- **Reference:** `wlan_mac.pr.m` extracted x6832-6856, x707-713 (the `forced_bk_end` term of BACKOFF_COMPLETED)
+- **Status:** open, VERIFIED (re-verified 2026-12-20), not fixed.
+- **Reference:** `wlan_mac.pr.m` extracted x6832-6856 ~ `strings -n 1` lines 7357-7383,
+  x707-713 ~ lines 715-720. Re-read 2026-12-20 and confirmed: the conditional cancel
+  `if (op_ev_valid (backoff_elapsed_evh) == OPC_TRUE && (backoff_slots > 0.0 ||
+  !RECEIVER_BUSY_HIGH))`, and `if (backoff_slots == 0.0 && intrpt_type == OPC_INTRPT_STAT)
+  wlan_flags->forced_bk_end = OPC_TRUE;`, with the comment this entry quotes.
+- **ADDED while verifying:** the entry stops at the flag being set. It is CONSUMED at lines
+  7204-7215, and consuming it does one more thing the entry does not mention: it sets
+  `wlan_flags->rcvd_bad_packet = OPC_TRUE`, "mark the currently being received packet as a bad
+  packet". So the reference does not merely transmit through the reception -- it also destroys
+  that reception on this station, which is the other half of what a fix has to reproduce. The
+  flag is cleared again at 6972 and initialised false at 1196 and 6600.
+- **Not reached in the 2026-12-20 wireless wave.** No fix and no test.
 - **Ours:** `sim/modules/wireless/src/mac.cpp:874-889`, `:1354-1367`
 - **What differs:** The reference cancels the backoff interrupt only `if (op_ev_valid(...) &&
   (backoff_slots > 0.0 || !RECEIVER_BUSY_HIGH))`, and on a zero remainder sets `forced_bk_end`,
@@ -1676,8 +1770,26 @@ should not spend it again.
 ### W13 — the control-frame rate for 11a/11g, and the OFDM PLCP padding
 
 - **Module:** wireless
-- **Status:** open, unverified -- only reachable with an 11a/11g PHY
-- **Reference:** `wlan_mac.pr.m` extracted x1114-1115, x1138-1139, x2402-2457; `wlan_dispatch.pr.m` extracted x1747-1748
+- **Status:** open, reference side VERIFIED 2026-12-20, not fixed -- only reachable with an
+  11a/11g PHY.
+- **Reference:** read with `strings -n 1` on 2026-12-20.
+  - The control-frame rate, x1114-1115 / x1138-1139 ~ `wlan_mac.pr.m` lines 1146-1147 (11a) and
+    1173-1174 (11g): `for (i = 0; data_tx_rate < WLANC_11<n>_MANDATORY_DRATE_ARRAY [i]; i++);
+    control_data_rate = WLANC_11<n>_MANDATORY_DRATE_ARRAY [i];`, commented "Pick the highest
+    mandatory data rate that is equal to or lower than the data rate specified for data
+    transmissions". The non-11g, non-11a branch at 1179 takes
+    `WLANC_11b_MIN_MANDATORY_DRATE`, so "lowest" is right for 11b ONLY. The arrays themselves
+    are `extern` (`include/wlan_support.h:505-506`, sizes 3 and 7) and are not in the extracted
+    sources, so their ORDER is inferred from the loop: descending. That is the one part of this
+    entry that rests on inference rather than on a read line, and it is flagged here.
+  - The OFDM PLCP, x2402-2457 ~ lines 2556-2618: `wlan_non_11b_plcp_overhead_compute` picks the
+    OFDM branch when `data_rate > 5500000.0 && data_rate != 11000000.0`, and
+    `wlan_plcp_overhead_ofdm_compute` computes `N_dbps = (int) (data_rate * 4.0 / 1.0E06)`,
+    `data_size = N_dbps * ceil ((mpdu_length + WLANC_SERVICE_AND_TAIL_SIZE) / N_dbps)`,
+    `padding = data_size - (mpdu_length + WLANC_SERVICE_AND_TAIL_SIZE)`, and returns
+    `plcp_overhead_<control|data> + (WLANC_SERVICE_AND_TAIL_SIZE + padding) / data_rate`.
+    `WLANC_SERVICE_AND_TAIL_SIZE` is 22 bits (`include/wlan_support.h:56`). Confirmed.
+- **Not reached in the 2026-12-20 wireless wave.** No fix and no test.
 - **Ours:** `sim/modules/wireless/src/mac.cpp:180`; `src/constants.cpp:59-82`, `:91-100`
 - **What differs:** The reference picks the HIGHEST mandatory rate at or below the configured data
   rate; ours always uses the lowest. And for a non-11b PHY it computes the PLCP per frame -- the
@@ -1712,8 +1824,20 @@ should not spend it again.
 ### W15 — the backoff freeze omits the precision-recovery epsilon
 
 - **Module:** wireless
-- **Status:** open, unverified -- marginal
-- **Reference:** `wlan_mac.pr.m` extracted x6832, x535 (`PRECISION_RECOVERY 1e-12`)
+- **Status:** open, reference side VERIFIED 2026-12-20; judged NOT DEMONSTRABLE and nothing
+  shipped.
+- **Reference:** `wlan_mac.pr.m` extracted x535 ~ `strings -n 1` line 540,
+  `#define PRECISION_RECOVERY 0.000000000001`, and x6832 ~ line 7357,
+  `backoff_slots = ceil ((intrpt_time - current_time - PRECISION_RECOVERY) / slot_time);`. Both
+  read and confirmed. The same epsilon also appears in the deference macros at lines 691-695,
+  where this module already carries it (`kPrecisionRecovery`).
+- **Why nothing was shipped (2026-12-20).** 1e-12 s is exactly 1 ps and our SimTime is integer
+  picoseconds, so the two formulas differ on exactly one input: a remainder of exactly 1 ps, for
+  which the reference computes 0 slots and we compute 1. Producing that input needs a reception
+  to begin exactly 1 ps before a backoff target, and the target is `arm_time + k * 20 us` where
+  `arm_time` is itself the product of the whole run -- there is no test seam that sets it. A
+  change whose revert breaks nothing is not shippable, so the one-line change was written,
+  found to be unfalsifiable, and discarded.
 - **Ours:** `sim/modules/wireless/src/mac.cpp:881-888`
 - **What differs:** `ceil((intrpt_time - now - PRECISION_RECOVERY)/slot_time)` against our
   `ceil((target - now)/slot_time)`. `wireless.md` fact 14 states the reference's formula WITH the
@@ -1725,8 +1849,18 @@ should not spend it again.
 ### W16 — the WLAN MAC prunes its own receiver group by frequency overlap
 
 - **Module:** wireless
-- **Status:** open, unverified -- our side PLAUSIBLE
-- **Reference:** `/home/user/opnet_std/std/wireless_lan/wlan_support.ex.c:634-805`, especially `:726`, `:671-693`
+- **Status:** open, reference side VERIFIED 2026-12-20, not fixed -- our side PLAUSIBLE.
+- **Reference:** `/home/user/opnet_std/std/wireless_lan/wlan_support.ex.c:634-805`, read
+  2026-12-20. Confirmed in full: `wlan_rxgroup_reduce` quits without touching the group when
+  `oms_pr_process_discover (..., "protocol", OMSC_PR_STRING, "rx_group_config", ...)` finds any
+  such utility object (`:671-693`, the count cached in a `static int` so the search happens once
+  per image); otherwise it keeps a receiver channel when
+  `tx_min_freq + tx_bandwidth > rx_min_freq && rx_min_freq + rx_bandwidth > tx_min_freq`
+  (`:728`, the entry's `:726` is within two lines), bandwidths read in KHz and divided by 1000;
+  and a non-overlapping receiver is kept anyway when either node has roaming enabled and both
+  are on the same channel set, 11a against non-11a decided by
+  `rx_min_freq <= WLANC_11b_LAST_CHNL_MAX_FREQ`.
+- **Not reached in the 2026-12-20 wireless wave.** No fix and no test.
 - **Ours:** `sim/modules/wireless/src/pipeline.cpp` RxGroup stage / `PipelineDefaults`
 - **What differs:** After channel assignment the reference calls `wlan_rxgroup_reduce` and shrinks
   its transmitter's receiver group to the receivers whose band overlaps, with a roaming exemption,
@@ -1740,8 +1874,22 @@ should not spend it again.
 ### W17 — 802.11g never raises its slot time or CWmin for non-ERP peers
 
 - **Module:** wireless
-- **Status:** open, unverified -- unreachable in this module today
-- **Reference:** `wlan_mac.pr.m` extracted x1082-1096, x3329, x3340, x4577, x6034-6066, x2311-2330
+- **Status:** open, reference side VERIFIED 2026-12-20; CONFIRMED unreachable in this module,
+  nothing shipped.
+- **Reference:** read with `strings -n 1 wlan_mac.pr.m` on 2026-12-20. x1082-1096 ~ lines
+  1105-1125: the 11g branch sets `slot_time = 9E-06` and `cw_min = 15` with the comments "We will
+  increase it to 20 usec (long) if we detect that we operate in an IBSS or in a BSS that also has
+  non-ERP STAs associated" and "Initially we pick the lower CWmin and increase it to 31".
+  `wlan_slot_time_set` (lines 3995-4007) is the recompute: `slot_time = new_slot_time;` then
+  DIFS, PIFS and EIFS derived again. x6034-6066 ~ lines 6518-6540: on joining a BSS, `cw_min` is
+  15 or 31 by the AP's `is_erp`, and for a non-ERP AP `operational_speed` is lowered to 11 Mbit/s
+  or 5.5 Mbit/s. The `non_erp_present` flag is maintained from the AP's own station count
+  (lines 3575-3591, 6543-6560) and carried in the beacon (line 3612).
+- **CONFIRMED unreachable here (2026-12-20).** The builder can put an 11b and an 11g station in
+  one BSS, but nothing would drive the change: this MAC has no `non_erp_present` state, its
+  beacon format carries no non-ERP bit (only timestamp, interval, DS parameter set and supported
+  rates), and an access point does not count non-ERP associates. W17 is a feature gap, not a
+  defect a test in this module could falsify, and nothing was shipped for it.
 - **Ours:** `sim/modules/wireless/src/constants.cpp:72-82`
 - **What differs:** The reference treats 11g slot time and CWmin as mutable state driven by the
   presence of non-ERP stations -- 9 us / 15 initially, raised to 20 us / 31 with a DIFS and PIFS
