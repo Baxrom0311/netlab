@@ -29,8 +29,7 @@ typedef struct PrgT_Profile_Data_Entry {
 #define PRGC_PROFILE_DATA_VALUE_UNDEFINED           (-1e100)
 #define PRGC_PROFILE_DATA_OPT_INCLUDE_INITIAL       0x1
 #define PRGC_PROFILE_DATA_OPT_INCLUDE_UNDEFINED     0x2
-#define PRGC_PROFILE_MERGE_OPT_START_TIME_FORCED    0x1
-#define PrgC_Profile_Merge_Add                      0
+#define PRGC_PROFILE_MERGE_OPT_START_TIME_FORCED    (1<<1)  /* prg_profile.h:94 -- not 0x1 */
 
 /* prg_profile_funcs.h:42 -- the array parameter decays, so this is a const char*. */
 extern PrgT_Profile_Handle      prg_profile_load (const PrgT_Profile_Spec spec);
@@ -43,8 +42,20 @@ extern PrgT_Profile_Data_Entry* prg_profile_all_data_entries_get_bt (PrgT_Profil
                                                                      int* num_entries_ptr);
 extern PrgT_Compcode            prg_profile_avg_and_max_get (PrgT_Profile_Handle handle,
                                                              double* avg_ptr, double* max_ptr);
-extern PrgT_Profile_Handle      prg_profiles_merge_bt (PrgT_Profile_Handle a, PrgT_Profile_Handle b,
-                                                       int merge_kind, int options);
+typedef enum PrgT_Profile_Merge_Op
+    {
+    PrgC_Profile_Merge_Add,
+    PrgC_Profile_Merge_Min,
+    PrgC_Profile_Merge_Max,
+    PrgC_Profile_Merge_Avg
+    } PrgT_Profile_Merge_Op;
+
+#define PRGC_PROFILE_MERGE_OPT_NONE             (0)
+#define PRGC_PROFILE_MERGE_OPT_USE_START_TIME    (1<<0)
+
+extern PrgT_Profile_Handle      prg_profiles_merge_bt (PrgT_Profile_Merge_Op merge_op,
+                                                       PrgT_Profile_Handle profile_a,
+                                                       PrgT_Profile_Handle profile_b, int options);
 
 #if defined(__cplusplus)
 }
