@@ -81,8 +81,17 @@ TEST_CASE("op_dist_load maps OPNET names and argument order onto rng distributio
         CHECK(sum / kDraws == Approx(1.0).epsilon(0.05));
     }
 
+    // Finding N8, MEASURED 2026-12-20 against the reference's own generator: arg0 is the SCALE
+    // and arg1 the SHAPE, exactly as `base/dist_source.pr.m` says, and the two moment helpers
+    // (oms_dist_support.ex.c:919-922, :989-995) that imply (shape, mean) are WRONG. The decision
+    // taken earlier the same day followed those helpers and was reverted by the measurement; the
+    // numbers are in the N8 entry and are pinned by the test case below.
     auto e = *op_dist_load("erlang", 0.5, 3.0);  // scale 0.5, shape 3 -> mean 1.5
     CHECK(e.mean() == Approx(1.5));
+    CHECK(e.spec().params == std::vector<double>{3.0, 0.5});
+    // arg0 may be fractional -- it is a scale. arg1 may not: it is the number of stages.
+    CHECK(op_dist_load("erlang", 0.25, 2.0));
+    CHECK(!op_dist_load("erlang", 2.0, 2.5));
     auto g = *op_dist_load("gamma", 2.0, 5.0);  // scale 2, shape 5 -> mean 10
     CHECK(g.mean() == Approx(10.0));
     auto p = *op_dist_load("pareto", 1.0, 3.0);  // location 1, shape 3 -> mean 1.5
@@ -100,11 +109,55 @@ TEST_CASE("op_dist_load maps OPNET names and argument order onto rng distributio
     // says so with `op_sim_message`, and the run continues (oms_dist_support.ex.c:584-612) -- and
     // a bare name with no parentheses decomposes to that name with both arguments zero
     // (:140-230), so it becomes `constant (0)` rather than a parse failure.
+    // REWRITTEN AGAIN 2026-12-20, finding N9: the example used to be `chi_square`, which is one
+    // of OPNET's own 23 predefined names and is now implemented. The fallback still exists and
+    // still needs a probe, so the probe is now a name OPNET does not have either, plus the two
+    // custom names `oms_dist_load:588-598` registers by hand (`oms_pareto`, `smoothed pareto`),
+    // which this tree does not carry.
+    for (const char* unknown : {"gauss", "oms_pareto", "smoothed pareto"}) {
+        INFO(unknown);
+        auto fb = op_dist_load(unknown, 1, 0);
+        REQUIRE(fb);
+        CHECK(fb->spec().name == "constant");
+        CHECK(fb->spec().params == std::vector<double>{1.0});
+    }
+    // Finding N9: the six names that were missing until 2026-12-20 now load, with OPNET's own
+    // arguments, and their analytic means are the moments of the distribution OPNET's attribute
+    // string names.
     {
-        auto chi = op_dist_load("chi_square", 1, 0);
+        const double pi = std::acos(-1.0);
+        auto chi = op_dist_load("chi_square", 7, 0);  // `chi_square (mean)`; mean == dof
         REQUIRE(chi);
-        CHECK(chi->spec().name == "constant");
-        CHECK(chi->spec().params == std::vector<double>{1.0});
+        CHECK(chi->spec().name == "chi_square");
+        CHECK(chi->mean() == Approx(7.0));
+        CHECK(chi->variance() == Approx(14.0));
+        auto ex = op_dist_load("extreme", 2, 3);  // (location, scale)
+        REQUIRE(ex);
+        CHECK(ex->mean() == Approx(2 + 3 * 0.57721566490153286));
+        auto lp = op_dist_load("laplace", -1, 2);  // (mean, scale)
+        REQUIRE(lp);
+        CHECK(lp->mean() == Approx(-1.0));
+        CHECK(lp->variance() == Approx(8.0));
+        auto lg = op_dist_load("logistic", 4, 0.5);  // (mean, scale)
+        REQUIRE(lg);
+        CHECK(lg->mean() == Approx(4.0));
+        auto pf = op_dist_load_from_string("power function (2.5, 10)");  // OPNET's two-word name
+        REQUIRE(pf);
+        CHECK(pf->spec().name == "power_function");
+        CHECK(pf->mean() == Approx(10 * 2.5 / 3.5));
+        // `rayleigh (mean)`: OPNET's one argument is the MEAN, so our sigma is mean*sqrt(2/pi)
+        // and the loaded distribution's mean comes back out as the argument.
+        auto ry = op_dist_load("rayleigh", 5, 0);
+        REQUIRE(ry);
+        CHECK(ry->spec().params.at(0) == Approx(5 * std::sqrt(2 / pi)));
+        CHECK(ry->mean() == Approx(5.0));
+        CHECK(!op_dist_load("rayleigh", 0, 0));
+        CHECK(!op_dist_load("chi_square", 0, 0));
+        CHECK(!op_dist_load("extreme", 0, 0));
+        // `scripted (filename)` is refused rather than absorbed by the constant fallback: the
+        // playback is in netlab::rng, the file read is not (op_prg_gdf_read is unimplemented).
+        CHECK(!op_dist_load("scripted", 0, 0));
+        CHECK(!op_dist_load_from_string("scripted (sizes.csv)"));
     }
     // A string with no parentheses at all is still a parse failure here. The reference would
     // decompose it to that name with both arguments zero and reach the constant fallback, so
@@ -122,6 +175,70 @@ TEST_CASE("op_dist_load maps OPNET names and argument order onto rng distributio
     CHECK(!op_dist_load_from_string("normal (mean, variance)"));
     CHECK(!op_dist_load("normal", 0, -1));
     CHECK(!op_dist_load("uniform", 5, 1));
+}
+
+TEST_CASE("N8: erlang's argument order against the reference's own generator") {
+    // Finding N8, settled by MEASUREMENT on 2026-12-20 rather than by the code-over-documentation
+    // precedent, which pointed the other way and was wrong here.
+    //
+    // The reference says erlang's arguments twice and contradicts itself:
+    // `base/dist_source.pr.m` enumerates `erlang (scale, shape)`, while
+    // `oms_dist_support.ex.c:919-922` returns arg1 as the mean and `:989-995` returns
+    // arg1*arg1/arg0 as the variance, an identity that holds only for (shape, mean).
+    //
+    // Measured in the reference simulator (OPNET Modeler 14.5, optimized kernel, one
+    // `simple_source` whose `Packet Interarrival Time` carries the string below, duration 100000
+    // s, seed 7182; the observable is that model's own
+    // `Generator.Packet Interarrival Time (secs)` statistic, which records the OUTCOME of the
+    // loaded distribution, exported with op_cvov -vector_data). The reference-side driver is
+    // outside this repository, at ~/netlab-oracles/opnet/ema/src/NLN8mk.em.c.
+    //
+    //   attribute string   n       sample mean    sample variance
+    //   exponential (7)    14452      6.920839          49.540309   <- control: expect 7 and 49
+    //   erlang (4, 3)       8269     12.093035          47.810791
+    //   erlang (2, 10)      4992     20.035053          39.696239
+    //   erlang (1, 5)      20052      4.987184           4.987176
+    //
+    // The control fixes the whole chain (attribute -> oms_dist_load_from_string -> op_dist_load ->
+    // op_dist_outcome -> statistic -> export -> parser) to 1.4 standard errors. `erlang (1, 5)` is
+    // the decisive one: the two readings predict the SAME mean of 5, and the measured variance of
+    // 4.9872 is the (scale 1, shape 5) value of 5, not the (shape 1, mean 5) value of 25.
+    //
+    // This test asserts that our loaded distribution's ANALYTIC moments agree with those measured
+    // samples, so a future change that follows the helpers again fails here.
+    struct Case { double arg0, arg1; int n; double mean, var; };
+    const Case kMeasured[] = {
+        {4.0, 3.0, 8269, 12.093035, 47.810791},
+        {2.0, 10.0, 4992, 20.035053, 39.696239},
+        {1.0, 5.0, 20052, 4.987184, 4.987176},
+    };
+    for (const Case& c : kMeasured) {
+        INFO("erlang (" << c.arg0 << ", " << c.arg1 << ")");
+        auto d = op_dist_load("erlang", c.arg0, c.arg1);
+        REQUIRE(d.has_value());
+        // Ours is erlang(k, scale) with k = arg1 and scale = arg0.
+        CHECK(d->spec().params == std::vector<double>{c.arg1, c.arg0});
+        // The reference's sample mean is within 4 standard errors of our analytic mean, and its
+        // sample variance within 10 % of our analytic variance. Both bounds come from the sample
+        // size, not from the gap being tested: the rejected reading is off by a factor of 4 on the
+        // mean or of 5 on the variance, which is hundreds of standard errors away.
+        const double se = std::sqrt(d->variance() / c.n);
+        CHECK(std::fabs(c.mean - d->mean()) < 4 * se);
+        CHECK(std::fabs(c.var - d->variance()) < 0.10 * d->variance());
+        // ... and the helpers' reading is refuted by the same numbers, on one moment or the other.
+        const double helper_mean = c.arg1;
+        const double helper_var = c.arg1 * c.arg1 / c.arg0;
+        const bool mean_separates = std::fabs(c.mean - helper_mean) > 20 * se;
+        const bool var_separates = std::fabs(c.var - helper_var) > 0.5 * helper_var;
+        CHECK((mean_separates || var_separates));
+    }
+    // The control, against the one distribution whose single argument nobody disputes.
+    {
+        auto x = op_dist_load("exponential", 7.0, 0.0);
+        REQUIRE(x.has_value());
+        CHECK(std::fabs(6.920839 - x->mean()) < 4 * std::sqrt(x->variance() / 14452));
+        CHECK(std::fabs(49.540309 - x->variance()) < 0.10 * x->variance());
+    }
 }
 
 TEST_CASE("op_dist_scaled_load_from_string scales the first argument, not the outcome") {

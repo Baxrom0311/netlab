@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <numbers>
 
 #include "envelope.hpp"
 #include "netlab/rng/distributions.hpp"
@@ -1828,6 +1829,27 @@ KpResult<rng::Distribution> op_dist_load(std::string_view name, double a, double
         spec.name = "gamma";
         spec.params = {b, a};  // OPNET (scale, shape) -> ours (shape, scale)
     } else if (n == "erlang") {
+        // Finding N8, MEASURED against the reference 2026-12-20 after being decided the wrong way
+        // on the same day. The reference states erlang's two arguments twice and the two
+        // statements disagree on BOTH of them:
+        //
+        //   base/dist_source.pr.m (the Distribution Parameters enumeration, and the same string
+        //       in every model that inherits it) says `erlang (scale, shape)`;
+        //   oms_dist_support.ex.c:919-922 returns `arg1` as the mean and :989-995 returns
+        //       `arg1 * arg1 / arg0` as the variance, which hold only if arg0 is the shape and
+        //       arg1 the mean.
+        //
+        // The two helpers are WRONG. `op_dist_outcome` on a handle loaded from the string
+        // `erlang (4, 3)` has a measured mean of 12.093 and variance of 47.81 over 8269 draws,
+        // against 12 and 48 for shape 3 / scale 4 -- the attribute string's reading -- and 3 and
+        // 2.25 for the helpers'. `erlang (1, 5)` settles it on the variance alone, where the two
+        // readings share a mean of 5: measured 4.9872 over 20052 draws, against 5 for shape 5 /
+        // scale 1 and 25 for shape 1 / mean 5. See the N8 entry in sim/docs/reference-findings.md
+        // for the fourth case and the `exponential (7)` control.
+        //
+        // So arg0 is the SCALE and arg1 the SHAPE, and this mapping is the one that stood here
+        // before 2026-12-20. The shape is the one that must be a whole number of stages, and
+        // `Distribution::create` is what rejects a fractional one; arg0 may be fractional.
         spec.name = "erlang";
         spec.params = {b, a};  // OPNET (scale, shape) -> ours (k, scale)
     } else if (n == "weibull") {
@@ -1851,6 +1873,44 @@ KpResult<rng::Distribution> op_dist_load(std::string_view name, double a, double
     } else if (n == "geometric") {
         spec.name = "geometric";
         spec.params = {a};
+    } else if (n == "chi_square") {
+        // Finding N9. `base/dist_source.pr.m` names it `chi_square (mean)`, and
+        // `oms_dist_mean_compute:883-886` / `oms_dist_variance_compute:950-953` return `arg0` and
+        // `2 * arg0` -- the moments of a chi-square with `arg0` degrees of freedom. So the single
+        // argument is the number of degrees of freedom, which is also the mean, and no conversion
+        // is needed.
+        spec.name = "chi_square";
+        spec.params = {a};
+    } else if (n == "extreme") {
+        spec.name = "extreme";
+        spec.params = {a, b};  // `extreme (location, scale)`, our order
+    } else if (n == "laplace") {
+        spec.name = "laplace";
+        spec.params = {a, b};  // `laplace (mean, scale)`; the mean IS the location
+    } else if (n == "logistic") {
+        spec.name = "logistic";
+        spec.params = {a, b};  // `logistic (mean, scale)`; the mean IS the location
+    } else if (n == "power function" || n == "power_function") {
+        spec.name = "power_function";
+        spec.params = {a, b};  // `power function (shape, scale)`, our order
+    } else if (n == "rayleigh") {
+        // `rayleigh (mean)`. The Rayleigh has one parameter, sigma, and its mean is
+        // sigma*sqrt(pi/2), so OPNET's argument is not the parameter -- it is the mean, the way
+        // `normal`'s second argument is the variance rather than the standard deviation. Our
+        // `rayleigh(sigma)` therefore takes mean*sqrt(2/pi).
+        if (!(a > 0)) return kp_fail(KpError::InvalidArgument);
+        spec.name = "rayleigh";
+        spec.params = {a * std::sqrt(2.0 / std::numbers::pi)};
+    } else if (n == "scripted") {
+        // `scripted (filename)` cannot arrive through this entry point at all: its argument is a
+        // file name, and the reference intercepts the name in `oms_dist_load_from_string` /
+        // `oms_dist_scaled_load_from_string` (oms_dist_support.ex.c:297-309) and routes it to
+        // `oms_dist_load_from_file`, which never reaches `oms_dist_load`. `netlab::rng` has the
+        // playback itself (`scripted(v0,v1,...)`, finding N9); what is still missing here is the
+        // file read, which needs `op_prg_gdf_read` -- unimplemented (see kp.hpp). Refusing is
+        // closer than silently constructing a one-entry table out of a file name read as a
+        // number, which is what the `constant` fallback below would otherwise do.
+        return kp_fail(KpError::Unimplemented);
     } else if (n == "unset") {
         // The reference tests for "unset" before loading anything and yields a nil handle, which
         // its callers turn into `op_sim_end` (oms_dist_support.ex.c:176-181, :236-246). It is the
@@ -1862,7 +1922,11 @@ KpResult<rng::Distribution> op_dist_load(std::string_view name, double a, double
         // (oms_dist_support.ex.c:584-612). Finding N7. Until 2026-12-20 this returned
         // InvalidArgument, which `DistAttr::load` then turned into "this attribute has no
         // distribution" -- so `gauss(0,1)` or `chi_square(5)` silently produced no traffic at all
-        // instead of a constant stream, and the run completed looking healthy.
+        // instead of a constant stream, and the run completed looking healthy. (`chi_square` is
+        // no longer an example of that: finding N9 added it and the five other missing OPNET
+        // names above. What still reaches this arm is a name OPNET does not have either, and
+        // `smoothed pareto` / `oms_pareto`, which are custom names registered by
+        // `oms_dist_load:588-598` rather than predefined distributions.)
         //
         // No draw is consumed by the fallback, and `constant` consumes none when sampled either,
         // so a scenario that reaches it keeps every other stream where it was.

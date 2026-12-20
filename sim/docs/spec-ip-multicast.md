@@ -4195,7 +4195,8 @@ one structural thing `ip` must change.
    section 8.1 and the `double start_time` argument memory. `op_pro_create` + `op_pro_invoke` are
    available; the ordering constraint is the new work.
 2. **The multicast branch of the forwarding decision.** `netlab::ip::fwd` currently drops a
-   multicast datagram with "Routing Blackhole" (`ip.md`, Known gaps). It must instead implement
+   multicast datagram with "Multicast Packet on Broadcast Media" or "Outgoing Interface Does Not
+   Support Multicast" (`ip.md`, Known gaps; finding G8). It must instead implement
    `ip_rte_mcast_datagram_dest_get` as specified in section 5.1, including the
    `multicast_major_port` convention, the "deliver up to PIM-SM when the port is invalid and the
    node is a gateway" rule, and the subnet-broadcast next hop of 5.2. The `arp` module already
