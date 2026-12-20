@@ -1180,8 +1180,18 @@ should not spend it again.
 ### W16 — the WLAN MAC prunes its own receiver group by frequency overlap
 
 - **Module:** wireless
-- **Status:** open, unverified -- our side PLAUSIBLE
-- **Reference:** `/home/user/opnet_std/std/wireless_lan/wlan_support.ex.c:634-805`, especially `:726`, `:671-693`
+- **Status:** open, reference side VERIFIED 2026-12-20, not fixed -- our side PLAUSIBLE.
+- **Reference:** `/home/user/opnet_std/std/wireless_lan/wlan_support.ex.c:634-805`, read
+  2026-12-20. Confirmed in full: `wlan_rxgroup_reduce` quits without touching the group when
+  `oms_pr_process_discover (..., "protocol", OMSC_PR_STRING, "rx_group_config", ...)` finds any
+  such utility object (`:671-693`, the count cached in a `static int` so the search happens once
+  per image); otherwise it keeps a receiver channel when
+  `tx_min_freq + tx_bandwidth > rx_min_freq && rx_min_freq + rx_bandwidth > tx_min_freq`
+  (`:728`, the entry's `:726` is within two lines), bandwidths read in KHz and divided by 1000;
+  and a non-overlapping receiver is kept anyway when either node has roaming enabled and both
+  are on the same channel set, 11a against non-11a decided by
+  `rx_min_freq <= WLANC_11b_LAST_CHNL_MAX_FREQ`.
+- **Not reached in the 2026-12-20 wireless wave.** No fix and no test.
 - **Ours:** `sim/modules/wireless/src/pipeline.cpp` RxGroup stage / `PipelineDefaults`
 - **What differs:** After channel assignment the reference calls `wlan_rxgroup_reduce` and shrinks
   its transmitter's receiver group to the receivers whose band overlaps, with a roaming exemption,
