@@ -811,33 +811,36 @@ void MplsLdpTopo::label_mapping_packet_process(packet::Packet& pk, HelloAdjacenc
     const std::string& fec = pdu.fec->fecs.front();
     const std::int32_t new_label = *pdu.label;
     LabelSpace& ls = s->nd->spaces.handle_get(adj.local_ldp_identifier.label_space_id);
-    LabelInfo* entry = ls.ftn_entry(fec);
-    Nhlfe* nhlfe = nullptr;
-    if (entry != nullptr && !entry->nhlfes.empty()) nhlfe = ls.nhlfe(entry->nhlfes.back().nhlfe_index);
-    if (nhlfe == nullptr) {
-        // No FTN entry yet: build one for this FEC on the interface the mapping came back on.
-        Nhlfe fresh;
-        fresh.outgoing_label = new_label;
-        fresh.outgoing_interface = adj.iface_index;
-        if (const LdpLink* l = s->link_of_iface(adj.iface_index)) fresh.next_hop_address = l->peer_addr;
-        fresh.lsp_type = MplsC_Lsp_Type_Dyn_Elsp;
-        const std::int32_t index = ls.nhlfe_add(fresh);
-        NhlfeInfo binding;
-        binding.nhlfe_index = index;
-        binding.weight = 1.0;
-        binding.original_weight = 1.0;
-        ls.bind_nhlfe_to_fec(fec, binding);
-        nhlfe = ls.nhlfe(index);
-    }
-    if (nhlfe == nullptr) return;
-    nhlfe->outgoing_label = new_label;
+    // Among the FEC's NHLFEs, the one whose outgoing interface is the one this mapping arrived
+    // on, and NULL when there is none (`mpls_nhlfe_from_intf_fec_find`,
+    // `mpls/mpls_lib_support.ex.c:450-495`, called at `mpls/mpls_ldp_topo.pr.c:1398`). Finding
+    // M20: ours took `nhlfes.back()` whatever interface it faced, so with two equal-cost next
+    // hops for one prefix both downstream labels landed in the last-added record and one LSP
+    // carried the other's outgoing label.
+    Nhlfe* nhlfe = ls.nhlfe_from_intf_fec_find(adj.iface_index, fec);
+    // No NHLFE is created in response to a mapping. The reference's handler assigns the outgoing
+    // label inside `if (nhlfe_ptr != OPC_NIL)` and has no `else` anywhere in the function
+    // (`:1402-1405`): the only channel through which a FEC is created on a node is a
+    // redistribution interrupt from the forwarding table. Ours built a fresh NHLFE and FTN
+    // binding here, so an unsolicited or late mapping for an unknown FEC silently materialised an
+    // FTN entry -- with `bind_nhlfe_to_fec`'s default label of -1 in it, which is finding M5's
+    // -1 on the wire.
+    if (nhlfe != nullptr) nhlfe->outgoing_label = new_label;
     if (new_label == MPLSC_NULL_LABEL) {
-        nhlfe->label_operation = LabelOperation::Label_Operation_Pop;
+        // **Our guard, deliberately not the reference's.** At `:1407-1412` the reference assigns
+        // `nhlfe_ptr->label_operation` OUTSIDE the nil guard above it, so a mapping carrying the
+        // null label for a FEC with no NHLFE on the arrival interface dereferences nil. That is a
+        // defect in the reference and must not be ported: here the reference is the authority on
+        // intent and not on code (register entry M20).
+        if (nhlfe != nullptr) nhlfe->label_operation = LabelOperation::Label_Operation_Pop;
         // The marking is NOT done when the label is null, so a penultimate-hop FEC keeps plain
         // IP forwarding (spec 11.7).
         return;
     }
-    nhlfe->label_operation = LabelOperation::Label_Operation_Push;
+    if (nhlfe != nullptr) nhlfe->label_operation = LabelOperation::Label_Operation_Push;
+    // What follows is reached whether or not an NHLFE was found: the reference's `else` arm
+    // (`:1413-1465`) never dereferences `nhlfe_ptr`, and marking the IP next hop is the only
+    // thing in it.
     // The hand-off to the data plane: mark the IP next hop that leaves through this interface and
     // park the FEC name beside it, which is how IP later knows to invoke MPLS.
     ip::RouteApi api = ip::RouteApi::attach(module().node());

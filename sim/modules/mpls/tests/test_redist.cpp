@@ -22,7 +22,7 @@ using Hop = MplsIpDriver::Hop;
 // `addr_of` gives share a /24 and each is a local next hop on the other.
 struct Chain {
     Scenario sc;
-    explicit Chain(const std::vector<std::string>& names, double hello = 2.0) {
+    explicit Chain(const std::vector<std::string>& names, double hello = 2.0, double start = 1.0) {
         sc.enable_ip();
         for (const std::string& n : names) sc.add_router(n, 0, /*with_rsvp=*/false);
         for (std::size_t i = 0; i + 1 < names.size(); ++i) {
@@ -30,7 +30,7 @@ struct Chain {
             sc.connect(names[i], k, names[i + 1], k);
         }
         sc.configure([&](Router& r) {
-            r.setup.ldp_discovery_start_time = 1.0;
+            r.setup.ldp_discovery_start_time = start;
             r.setup.ldp_discovery_end_time = 1000.0;
             r.setup.discovery.link_hello_interval = hello;
             r.setup.discovery.link_hello_hold_time = 1000.0;
@@ -214,5 +214,119 @@ TEST_CASE("M5: a Label Request is answered with the FEC's own label, not with -1
     REQUIRE(e->hops.size() == 1);
     CHECK(e->hops.front().is_ldp_bound());
     CHECK(e->hops.front().ldp_fec_name == "10.9.9.0");
+    CHECK(c.sc.net().errors().empty());
+}
+
+// ---- finding M20 ------------------------------------------------------------------------------
+TEST_CASE("M20: a Label Mapping updates the NHLFE facing the neighbour it came from") {
+    // `mpls_nhlfe_from_intf_fec_find` (`mpls/mpls_lib_support.ex.c:450-495`, called at
+    // `mpls/mpls_ldp_topo.pr.c:1398`) walks the FEC's NHLFE list and breaks on the first record
+    // whose outgoing interface is the one the mapping arrived on. Ours took `nhlfes.back()`
+    // irrespective of interface, so with two equal-cost next hops both downstream labels landed
+    // in the last-added record and one LSP carried the other's outgoing label.
+    //
+    // R3 is the hub (the larger name is the active side of an LDP session, and a node can only be
+    // passive towards one peer here). R1 and R2 each hold a FEC for the prefix with a label of
+    // their own, and the labels are made to DIFFER by giving R2 an earlier prefix so that its
+    // next dynamic label is 17 where R1's is 16.
+    Scenario sc;
+    sc.enable_ip();
+    sc.add_router("R1", 0, /*with_rsvp=*/false);
+    sc.add_router("R2", 0, /*with_rsvp=*/false);
+    sc.add_router("R3", 0, /*with_rsvp=*/false);
+    sc.connect("R3", 1, "R1", 1);
+    sc.connect("R3", 2, "R2", 2);
+    sc.configure([](Router& r) {
+        r.setup.ldp_discovery_start_time = 1.0;
+        r.setup.ldp_discovery_end_time = 1000.0;
+        r.setup.discovery.link_hello_interval = 2.0;
+        r.setup.discovery.link_hello_hold_time = 1000.0;
+        r.data->ldp_topo_enabled = true;
+    });
+    sc.add_route("R1", sec(15), "10.9.9.0/24", {Hop{Scenario::addr_of("R3", 1), 1}});
+    sc.add_route("R2", sec(10), "10.8.8.0/24", {Hop{Scenario::addr_of("R3", 2), 2}});
+    sc.add_route("R2", sec(15), "10.9.9.0/24", {Hop{Scenario::addr_of("R3", 2), 2}});
+    sc.add_route("R3", sec(25), "10.9.9.0/24",
+                 {Hop{Scenario::addr_of("R1", 1), 1}, Hop{Scenario::addr_of("R2", 2), 2}});
+    sc.publish();
+    REQUIRE(sc.run(sec(60)).has_value());
+
+    // The two neighbours really did allocate different labels.
+    CHECK(sc.router("R1").data->spaces.find(0)->ftn_entry("10.9.9.0")->label == 16);
+    CHECK(sc.router("R2").data->spaces.find(0)->ftn_entry("10.9.9.0")->label == 17);
+
+    LabelSpace* ls = sc.router("R3").data->spaces.find(0);
+    REQUIRE(ls != nullptr);
+    const LabelInfo* ftn = ls->ftn_entry("10.9.9.0");
+    REQUIRE(ftn != nullptr);
+    REQUIRE(ftn->nhlfes.size() == 2);
+    // Each downstream label is in the NHLFE facing the neighbour that sent it. Before the fix
+    // both were in whichever record was added last, so one of these two was the other's label.
+    const Nhlfe* via_r1 = ls->nhlfe_from_intf_fec_find(1, "10.9.9.0");
+    const Nhlfe* via_r2 = ls->nhlfe_from_intf_fec_find(2, "10.9.9.0");
+    REQUIRE(via_r1 != nullptr);
+    REQUIRE(via_r2 != nullptr);
+    CHECK(via_r1->outgoing_label == 16);
+    CHECK(via_r2->outgoing_label == 17);
+    CHECK(via_r1->next_hop_address == Scenario::addr_of("R1", 1));
+    CHECK(via_r2->next_hop_address == Scenario::addr_of("R2", 2));
+    CHECK(sc.net().errors().empty());
+}
+
+TEST_CASE("M20: a mapping for a FEC with no NHLFE on the arrival interface creates nothing") {
+    // The reference never creates an NHLFE in response to a Label Mapping: the only channel
+    // through which a FEC is created on a node is a redistribution interrupt from the forwarding
+    // table (`mpls/mpls_ldp_topo.pr.c:1402-1405`, and :1338-1344 for the request side). Ours
+    // built a fresh NHLFE and FTN binding, with `bind_nhlfe_to_fec`'s default label of -1 in it.
+    //
+    // R1 has no route for the prefix at all. It asks R2 anyway -- the queued-request path -- and
+    // R2, which does hold the prefix, answers with its own label. R1 must change nothing.
+    // Discovery is held off until t=30, so that R2's prefix is redistributed (t=10) and R1's
+    // request is queued (t=15) before any session exists; the queue is drained when the adjacency
+    // comes up, which is `act_queued_send`, and R2 answers from a FEC it already holds.
+    Chain c({"R1", "R2"}, 2.0, 30.0);
+    c.sc.add_route("R2", sec(10), "10.9.9.0/24", {Hop{Scenario::addr_of("R1", 1), 1}});
+    c.sc.publish();
+    REQUIRE(c.sc.run(sec(15), false).has_value());
+
+    LdpShared* s1 = c.sc.ldp_of("R1");
+    REQUIRE(s1 != nullptr);
+    const std::string key = AdjacencyTable::node_and_iface_key("R2", 1);
+    s1->pending_requests[key].push_back(PendingRequest{0, {"10.9.9.0"}});
+    REQUIRE(c.sc.run(sec(60)).has_value());
+
+    // R2 answered with its own label, so this is a real mapping and not a null one.
+    CHECK(s1->received_count(LdpMessageType::MplsC_Ldp_Label_Mapping) >= 1);
+    CHECK(c.sc.router("R2").data->spaces.find(0)->ftn_entry("10.9.9.0")->label == 16);
+
+    // And R1's label space is untouched: no FTN entry, no NHLFE, no -1 anywhere.
+    LabelSpace* r1 = c.sc.router("R1").data->spaces.find(0);
+    REQUIRE(r1 != nullptr);
+    CHECK(r1->ftn_entry("10.9.9.0") == nullptr);
+    CHECK(r1->ftn_size() == 0);
+    CHECK(r1->nhlfe_count() == 0);
+    CHECK(c.sc.net().errors().empty());
+}
+
+TEST_CASE("M20: a null-label mapping for a FEC with no matching NHLFE does not dereference nil") {
+    // The reference defect this port deliberately does NOT reproduce: at
+    // `mpls/mpls_ldp_topo.pr.c:1407-1412` the null-label arm assigns `nhlfe_ptr->label_operation`
+    // OUTSIDE the `nhlfe_ptr != OPC_NIL` guard above it, so exactly this case dereferences nil
+    // there. Ours keeps its own guard. ASan and UBSan are on in this build, so a regression that
+    // dropped the guard would abort here rather than pass quietly.
+    Chain c({"R1", "R2"}, 2.0, 30.0);
+    c.sc.publish();
+    REQUIRE(c.sc.run(sec(15), false).has_value());
+    LdpShared* s1 = c.sc.ldp_of("R1");
+    REQUIRE(s1 != nullptr);
+    // Neither node holds the prefix, so R2 answers with the null label 3 and R1 has no NHLFE for
+    // the FEC on the arrival interface -- or on any other.
+    s1->pending_requests[AdjacencyTable::node_and_iface_key("R2", 1)].push_back(
+        PendingRequest{0, {"10.7.7.0"}});
+    REQUIRE(c.sc.run(sec(60)).has_value());
+    CHECK(s1->received_count(LdpMessageType::MplsC_Ldp_Label_Mapping) >= 1);
+    LabelSpace* r1 = c.sc.router("R1").data->spaces.find(0);
+    REQUIRE(r1 != nullptr);
+    CHECK(r1->ftn_size() == 0);
     CHECK(c.sc.net().errors().empty());
 }

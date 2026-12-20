@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 52
+    open findings: 51
 
 ## Settled by a reading, and NOT a finding
 
@@ -4226,10 +4226,13 @@ should not spend it again.
 ### M20 — a plain-LDP Label Mapping updates the wrong NHLFE, and creates one where the reference creates none
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
-- **Reference:** `mpls/mpls_ldp_topo.pr.c:1397`, `:1400-1405`, `:1407-1412`;
-  `mpls/mpls_lib_support.ex.c:451-496`. Re-read 2026-12-20.
-  - The interface match holds exactly. `mpls_nhlfe_from_intf_fec_find` walks the FEC's NHLFE list,
+- **Status:** closed 2026-12-20, VERIFIED. Closed as the third commit of the M4/M5/M20 unit, after
+  M4, which is the order the sequencing note below requires.
+- **Reference:** `mpls/mpls_ldp_topo.pr.c:1398`, `:1400-1405`, `:1407-1412`;
+  `mpls/mpls_lib_support.ex.c:450-495`. Re-read 2026-12-20; `:1397` named the comment line above
+  the call and is corrected to `:1398`, and the library function runs `:450-495` rather than
+  `:451-496`. Everything else in this entry holds exactly.
+  - The interface match holds. `mpls_nhlfe_from_intf_fec_find` walks the FEC's NHLFE list,
     breaks on the first whose `outgoing_interface` equals the given index, and -- this is the part
     that matters -- sets the result back to `OPC_NIL` when the loop ran off the end (`:490-491`).
     Its own comment says it exists so that LDP, not CR-LDP, can find the right NHLFE for a label
@@ -4242,23 +4245,44 @@ should not spend it again.
   - **A reference defect found while reading, recorded so that nobody ports it.** At `:1407-1412`
     the null-label arm assigns `nhlfe_ptr->label_operation` OUTSIDE the `nhlfe_ptr != OPC_NIL`
     guard above it, so a mapping carrying the null label for a FEC with no NHLFE on the arrival
-    interface dereferences nil. Our port must keep its own guard: here the reference is the
-    authority on intent and not on code.
-- **Ours:** `sim/modules/mpls/src/proc_lsp.cpp:646-663`
-- **What differs:** The reference picks, among the FEC's NHLFEs, the one whose outgoing interface
-  matches the adjacency, and returns nil if none does. Ours takes `nhlfes.back()` irrespective of
-  interface, and when there is no entry at all it BUILDS a fresh NHLFE and FTN binding -- the
-  reference says explicitly at `:1337-1343` that it never creates an NHLFE in response to a
-  mapping.
+    interface dereferences nil. Our port keeps its own guard: here the reference is the
+    authority on intent and not on code. `M20: a null-label mapping for a FEC with no matching
+    NHLFE does not dereference nil` is the regression test, and this build has ASan and UBSan on.
+  - **Also read on the way, and ported as the reference has it.** The `else` arm (`:1413-1465`),
+    which marks the IP next hop as LSP-carried, is reached whether or not an NHLFE was found: it
+    never dereferences `nhlfe_ptr`. An early return on a nil NHLFE would have been a second
+    deviation, so the port keeps the two tests separate instead.
+- **Ours:** `sim/modules/mpls/src/proc_lsp.cpp` -- `label_mapping_packet_process` now calls
+  `LabelSpace::nhlfe_from_intf_fec_find` (`sim/modules/mpls/src/lib.cpp:296-309`, adapted from the
+  reference library function) and creates nothing when it answers null.
+- **What differs:** Nothing differs any more. The reference picks, among the FEC's NHLFEs, the one
+  whose outgoing interface matches the adjacency, and returns nil if none does. Ours took
+  `nhlfes.back()` irrespective of interface, and when there was no entry at all it BUILT a fresh
+  NHLFE and FTN binding.
 - **Observable:** With two equal-cost next hops for one prefix the reference stores each
-  downstream label in the NHLFE facing that neighbour; ours stores both in the last-added one, so
-  one LSP carries the other's outgoing label. An unsolicited or late mapping for an unknown FEC
-  silently materialises an FTN entry here.
-- **Sequencing, recorded 2026-12-20.** This must not be closed before M4. The lazy creation it
-  removes is the only thing that builds an NHLFE for a topology FEC in this tree today, because M4
-  -- the redistribution-time allocation the reference relies on -- is still open. Removing it on
-  its own would leave plain-LDP forwarding with no NHLFE anywhere, ever, which is further from the
-  reference than the defect is. M4, M5 and M20 are one unit of work.
+  downstream label in the NHLFE facing that neighbour; ours stored both in the last-added one, so
+  one LSP carried the other's outgoing label. An unsolicited or late mapping for an unknown FEC
+  silently materialised an FTN entry here.
+  **Measured with `tests/test_redist.cpp` (Debug, ASan+UBSan, 2026-12-20):** on a hub with two
+  equal-cost next hops whose neighbours allocated labels 16 and 17, the NHLFE facing interface 1
+  carries **16** and the one facing interface 2 carries **17**; with only `src/proc_lsp.cpp`'s
+  handler reverted the interface-1 NHLFE carries **3** -- the other neighbour's answer -- and a
+  mapping for a FEC the node has no route for grows its FLM from **0** entries to **1** with
+  **1** NHLFE in it.
+- **Sequencing, recorded 2026-12-20, and how it was honoured.** This must not be closed before M4.
+  The lazy creation it removes was the only thing that built an NHLFE for a topology FEC in this
+  tree, because M4 -- the redistribution-time allocation the reference relies on -- was still
+  open; removing it on its own would have left plain-LDP forwarding with no NHLFE anywhere, ever,
+  which is further from the reference than the defect is. M4 landed first, so by the time this
+  commit reverted the handler alone there WAS another source of NHLFEs and the revert is
+  meaningful on its own: the falsification above is a solo revert of this finding's production
+  change, on top of M4.
+- **One existing test asserted the defect and was rewritten** (rule 3): `acceptance 23: topology
+  LDP answers a label request with 3, or with the FEC's own label` required that R1 grow an FTN
+  entry with one NHLFE for each of the two FECs it asked about. R1 has no route for either prefix
+  and no redistribution ever runs on it, so in the reference it has no binding for either and the
+  mapping handler creates none. It now asserts an empty FLM and an empty NHLFE table on R1; the
+  R2-side assertions, which are what acceptance 23 is about, are untouched.
 
 ### M21 — blockade state is created on the wrong condition, duplicated, and the ResvErr is not forwarded
 

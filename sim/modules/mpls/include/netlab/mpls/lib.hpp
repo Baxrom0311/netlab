@@ -180,6 +180,13 @@ public:
     LookupResult nhlfe_from_fec_find(std::string_view fec, const UniformFn& uniform);
     LookupResult nhlfe_from_label_find(std::int32_t label);
 
+    // `mpls_nhlfe_from_intf_fec_find` (`mpls/mpls_lib_support.ex.c:450-495`): among the FEC's
+    // NHLFEs, the FIRST whose outgoing interface is `iface`, and NULL when the walk found none
+    // (`:490-491`). Neither selector: no weights, no draw. The reference function's own comment
+    // says it exists so that LDP -- not CR-LDP -- can find the right NHLFE for a Label Mapping
+    // that arrived on a particular interface, which is finding M20.
+    Nhlfe* nhlfe_from_intf_fec_find(std::int32_t iface, std::string_view fec);
+
     static std::int32_t simple_selection_function(const std::vector<NhlfeInfo>& list);
     static std::int32_t weighted_selection_function(const std::vector<NhlfeInfo>& list, const UniformFn& uniform);
 

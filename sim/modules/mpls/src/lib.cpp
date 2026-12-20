@@ -292,6 +292,21 @@ LookupResult LabelSpace::nhlfe_from_label_find(std::int32_t label) {
     return r;
 }
 
+// Adapted from `mpls_nhlfe_from_intf_fec_find`, `mpls/mpls_lib_support.ex.c:450-495`. The
+// reference walks the FEC's NHLFE list and breaks on the first record whose `outgoing_interface`
+// equals the index; the part that matters is that it sets the result back to `OPC_NIL` when the
+// loop ran off the end (`:490-491`), so "no NHLFE on that interface" is a null answer and not the
+// last record it happened to look at.
+Nhlfe* LabelSpace::nhlfe_from_intf_fec_find(std::int32_t iface, std::string_view fec) {
+    LabelInfo* e = ftn_entry(fec);
+    if (e == nullptr) return nullptr;
+    for (const NhlfeInfo& info : e->nhlfes) {
+        Nhlfe* n = nhlfe(info.nhlfe_index);
+        if (n != nullptr && n->outgoing_interface == iface) return n;
+    }
+    return nullptr;
+}
+
 void LabelSpace::bypass_tunnel_set(std::string name, std::int32_t nhlfe_index) {
     bypass_[std::move(name)] = nhlfe_index;
 }
