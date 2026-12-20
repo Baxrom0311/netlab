@@ -84,48 +84,23 @@ std::string_view sv(const char* s) { return s == nullptr ? std::string_view{} : 
 extern "C" {
 
 // ---- ip_addr_v4.h -------------------------------------------------------------------------
-// INETC_ADDRESS_INVALID. The reference's own spelling of "no address": family Invalid over the
-// 254.254.254.254 that ip_addr_v4.h:41 declares as IPC_ADDR_INVALID.
-::InetT_Address InetI_Invalid_Addr = {InetC_Addr_Family_Invalid, {IPC_ADDR_INVALID}};
-
-::InetT_Address inet_address_from_ipv4_address_create(::IpT_Address ipv4_address) {
-    ::InetT_Address a;
-    a.addr_family = InetC_Addr_Family_v4;
-    a.address.ipv4_addr = ipv4_address;
-    return a;
+// Nothing here. The whole of this header's implementation is the reference's own
+// ref/src/ip_addr_v4.ex.c: 115 procedures and the globals InetI_Invalid_Addr,
+// InetI_Broadcast_v4_Addr, InetI_Default_v4_Addr, InetI_Invalid_v4_Addr, InetI_Addr_Range_Invalid
+// and the five standard IPv6 multicast addresses. The six procedures this file used to write for
+// itself -- inet_address_from_ipv4_address_create, inet_address_mem_alloc,
+// inet_address_ptr_is_multicast, inet_address_ptr_print, inet_ipv6_address_ptr_copy and
+// inet_address_ici_field_print, two of them `unimplemented` aborts -- are the reference's now.
+//
+// The package has an initialiser, ip_address_pkg_init, which fills those globals and defines the
+// four pool-memory handles and the one categorised handle it allocates from. The reference calls
+// it from ip_dispatch.pr.c:1133, which this product does not port, so it is called here on first
+// use of anything in this file that reads one of those globals. Once per process is what the
+// reference gets too: the handles and the globals are file-scope in ip_addr_v4.ex.c.
+static void ip_addr_pkg_ready(void) {
+    static std::once_flag once;
+    std::call_once(once, [] { ::ip_address_pkg_init(); });
 }
-
-::InetT_Address* inet_address_mem_alloc(void) {
-    auto* a = static_cast<::InetT_Address*>(kp::op_prg_mem_alloc(sizeof(::InetT_Address)));
-    if (a != nullptr) *a = InetI_Invalid_Addr;
-    return a;
-}
-
-::PrgT_Boolean inet_address_ptr_is_multicast(const ::InetT_Address* addr_ptr) {
-    if (addr_ptr == nullptr || addr_ptr->addr_family != InetC_Addr_Family_v4) return OPC_FALSE;
-    // 224.0.0.0/4, RFC 5771.
-    return (addr_ptr->address.ipv4_addr & 0xF0000000U) == 0xE0000000U ? OPC_TRUE : OPC_FALSE;
-}
-
-char* inet_address_ptr_print(char* addr_str, const ::InetT_Address* addr_ptr) {
-    if (addr_str == nullptr) return addr_str;
-    if (addr_ptr == nullptr || addr_ptr->addr_family != InetC_Addr_Family_v4) {
-        std::snprintf(addr_str, INETC_ADDR_STR_LEN, "invalid");
-        return addr_str;
-    }
-    const unsigned a = addr_ptr->address.ipv4_addr;
-    std::snprintf(addr_str, INETC_ADDR_STR_LEN, "%u.%u.%u.%u", (a >> 24) & 0xFFU, (a >> 16) & 0xFFU,
-                  (a >> 8) & 0xFFU, a & 0xFFU);
-    return addr_str;
-}
-
-// IPv6 addresses travel by pointer to a heap Ipv6T_Address and this product models IPv4 only.
-::InetT_Address inet_ipv6_address_ptr_copy(const ::InetT_Address*) {
-    unimplemented("inet_ipv6_address_ptr_copy");
-}
-// A debugger print procedure for an ICI structure attribute. Registered by ip_encap_v4's INIT
-// state and reached only from ODB, which this product has no analogue for.
-void inet_address_ici_field_print(void*, ::PrgT_List*) { unimplemented("inet_address_ici_field_print"); }
 
 // ---- ip_dgram_sup.h -----------------------------------------------------------------------
 // The reference's ip_dgram_v4 charges its `fields` structure 160 bits; ours expands that
@@ -143,6 +118,7 @@ void inet_address_ici_field_print(void*, ::PrgT_List*) { unimplemented("inet_add
 }
 
 ::IpT_Dgram_Fields* ip_dgram_fdstruct_create() {
+    ip_addr_pkg_ready();
     auto* f = static_cast<::IpT_Dgram_Fields*>(kp::op_prg_mem_alloc(sizeof(::IpT_Dgram_Fields)));
     if (f == nullptr) return OPC_NIL;
     std::memset(f, 0, sizeof(*f));
@@ -217,6 +193,7 @@ int ip_higher_layer_proto_id_find(const char* protocol_label_ptr, ::Boolean* ine
 
 // ---- ip_notif_log_support.h -----------------------------------------------------------------
 void ipnl_protwarn_mcast_no_major_port_specified(::Packet*, ::InetT_Address dest_addr) {
+    ip_addr_pkg_ready();
     char addr[INETC_ADDR_STR_LEN];
     (void)inet_address_ptr_print(addr, &dest_addr);
     (void)kp::op_sim_message(std::string("ip_encap: no multicast major port specified for ") + addr);
@@ -232,10 +209,15 @@ void ipnl_protwarn_mcast_no_major_port_specified(::Packet*, ::InetT_Address dest
 ::OmsT_Pr_Handle oms_pr_process_register(::Objid node_objid, ::Objid module_objid,
                                          ::Prohandle op_pro_handle, const char* process_name) {
     const np::ProHandle self{op_pro_handle.module, op_pro_handle.slot, op_pro_handle.gen};
-    auto r = oms::oms_pr_process_register(node_objid, module_objid, self, sv(process_name));
+    // ::Objid is signed since #207 and np::ObjId is not, so both crossings are spelt out. GCC 15
+    // does not diagnose an implicit int -> unsigned int argument conversion here; Clang 21 does,
+    // six times on this one call, which is why the casts are written rather than left implicit.
+    const auto node = static_cast<np::ObjId>(node_objid);
+    const auto module = static_cast<np::ObjId>(module_objid);
+    auto r = oms::oms_pr_process_register(node, module, self, sv(process_name));
     if (!r) return OPC_NIL;
-    (void)oms::oms_pr_attr_set(*r, "node objid", np::AttrValue{static_cast<np::ObjId>(node_objid)});
-    (void)oms::oms_pr_attr_set(*r, "module objid", np::AttrValue{static_cast<np::ObjId>(module_objid)});
+    (void)oms::oms_pr_attr_set(*r, "node objid", np::AttrValue{node});
+    (void)oms::oms_pr_attr_set(*r, "module objid", np::AttrValue{module});
     (void)oms::oms_pr_attr_set(*r, "process name", np::AttrValue{std::string(sv(process_name))});
     return box(*r);
 }
@@ -302,7 +284,10 @@ void ipnl_protwarn_mcast_no_major_port_specified(::Packet*, ::InetT_Address dest
         case OMSC_PR_OBJID: {
             auto* out = va_arg(ap, ::Objid*);
             if (r && out != nullptr) {
-                if (const auto* o = std::get_if<np::ObjId>(&*r)) { *out = *o; rc = OPC_COMPCODE_SUCCESS; }
+                if (const auto* o = std::get_if<np::ObjId>(&*r)) {
+                    *out = static_cast<::Objid>(*o);
+                    rc = OPC_COMPCODE_SUCCESS;
+                }
             }
             break;
         }
@@ -356,7 +341,7 @@ void ipnl_protwarn_mcast_no_major_port_specified(::Packet*, ::InetT_Address dest
     prg_list_init(pr_handle_list_ptr);
     np::ObjId node = np::kInvalidObjId;
     if (neighbor_objid != OPC_OBJID_INVALID)
-        node = kp::op_topo_parent(neighbor_objid).value_or(np::kInvalidObjId);
+        node = kp::op_topo_parent(static_cast<np::ObjId>(neighbor_objid)).value_or(np::kInvalidObjId);
     std::vector<std::pair<std::string, np::AttrValue>> match;
     va_list ap;
     va_start(ap, attr0_name);
@@ -400,7 +385,9 @@ void ipnl_protwarn_mcast_no_major_port_specified(::Packet*, ::InetT_Address dest
     return r->empty() ? OPC_COMPCODE_FAILURE : OPC_COMPCODE_SUCCESS;
 }
 
-void oms_pr_print_registry(::Objid node_id) { (void)oms::oms_pr_print_registry(node_id); }
+void oms_pr_print_registry(::Objid node_id) {
+    (void)oms::oms_pr_print_registry(static_cast<np::ObjId>(node_id));
+}
 
 // ---- oms_tan.h ------------------------------------------------------------------------------
 // The stream pair between two modules of one node: the association walk
@@ -409,7 +396,8 @@ void oms_pr_print_registry(::Objid node_id) { (void)oms::oms_pr_print_registry(n
                                          int* in_strm_ptr, int* out_strm_ptr) {
     std::int32_t in_strm = -1;
     std::int32_t out_strm = -1;
-    const bool found = netlab::ip::encap_support::neighbour_streams(module_objid, neighbor_objid, in_strm, out_strm);
+    const bool found = netlab::ip::encap_support::neighbour_streams(
+        static_cast<np::ObjId>(module_objid), static_cast<np::ObjId>(neighbor_objid), in_strm, out_strm);
     if (in_strm_ptr != nullptr) *in_strm_ptr = in_strm;
     if (out_strm_ptr != nullptr) *out_strm_ptr = out_strm;
     return found ? OPC_COMPCODE_SUCCESS : OPC_COMPCODE_FAILURE;

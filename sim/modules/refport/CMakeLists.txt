@@ -29,7 +29,9 @@ add_library(netlab_refport
   ref/src/oms_gw.ex.c
   ref/src/isakmp_support.ex.c
   ref/src/sink.pr.c
-  ref/src/ip_encap_v4.pr.c)
+  ref/src/ip_encap_v4.pr.c
+  ref/src/oms_string_support.ex.c
+  ref/src/ip_addr_v4.ex.c)
 
 target_include_directories(netlab_refport PUBLIC include ref/include)
 # vos.h:31 is `#error ** Missing host type definition **` unless one host macro is set; of the
@@ -122,8 +124,39 @@ set_source_files_properties(
   ref/src/isakmp_support.ex.c
   ref/src/sink.pr.c
   ref/src/ip_encap_v4.pr.c
+  ref/src/oms_string_support.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+
+# ref/src/ip_addr_v4.ex.c needs FOUR classes the block above does not cover, and they are CLANG'S
+# ALONE. Measured on this machine 2026-12-20, both compilers, this tree's include/ and
+# ref/include/: GCC 15 raises 17 on this file and all 17 are the conversion family, exactly as the
+# comment above says. Clang 21 raises THIRTEEN MORE, in four classes, and every other file in
+# ref/src is Clang-clean -- this is the first that is not. The classes, and what is behind them:
+#   * -Wsometimes-uninitialized, 10 sites (:557, :1512, :2263, :2403, :2586, :2966, :3104, :3376,
+#     :3640, :3842). Each is a `switch (addr_family)` whose `default:` falls through to FRET
+#     without assigning the value being returned, so an InetT_Address of family Invalid or
+#     Unknown returns an indeterminate value. A REAL defect of the reference's, and one the
+#     sanitizers do NOT catch -- an uninitialised read is MSan's class, and this tree runs ASan
+#     and UBSan. Reported, not corrected.
+#   * -Wuninitialized, 1 site (:4353). `prg_addr = prg_ip_address_type_set (prg_addr, ...)` reads
+#     prg_addr before anything has written it, directly under a comment that says "Initialize the
+#     prg_addr". In inet_address_subnet_next's IPv6 path.
+#   * -Wtautological-overlap-compare, 1 site (:4275).
+#     `(PrgC_IP_Address_Type_No_IP_Address == type) && (PrgC_IP_Address_Type_Unnumbered == type)`
+#     cannot be true, so that branch is dead and a no-IP-address or unnumbered PrgT_IP_Address
+#     falls to the else and is converted as an ordinary address. The reference meant `||`.
+#   * -Wtautological-constant-out-of-range-compare, 1 site (:852). `high_order_comp < 256` where
+#     high_order_comp is `unsigned char`. Harmless; the class boundaries it guards are pinned in
+#     tests/test_ip_addr_v4.cpp.
+# The first three are findings about the reference, filed as such. The flags are here, on this one
+# file, rather than in the shared block, because no other ported file needs them and the block
+# above is #207's authorised policy, which this does not touch.
+set_source_files_properties(
+  ref/src/ip_addr_v4.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-sometimes-uninitialized;-Wno-uninitialized;-Wno-tautological-overlap-compare;-Wno-tautological-constant-out-of-range-compare")
 
 # ref/src/ip_encap_v4.pr.c is in the list above, and the exception covers it exactly. Measured on
 # this machine 2026-12-20, so that what was waved through for this file is on the record:
@@ -141,8 +174,17 @@ set_source_files_properties(
 # Which reference files were taken and why belongs here; the figures move with every change to
 # opnet.h and live in sim/tools/opnet/README.md.
 #
-# ip/ip_addr_v4.ex.c is now reachable and is NOT taken in this commit: the relaxation makes it
-# compile, and porting it still means a test that exercises it, which is its own change.
+# ip/ip_addr_v4.ex.c IS taken, with tests/test_ip_addr_v4.cpp exercising it, and it brought
+# utilities/oms/oms_string_support.ex.c with it: oms_string_char_count, oms_string_to_int and
+# oms_string_white_space_trim were the only three symbols of its link closure this product did not
+# already provide, and taking the reference's own file for them beats writing three of ours.
+# Measured on this machine 2026-12-20, against this tree's include/ and ref/include/:
+#   * ip_addr_v4.ex.c      0 errors, 17 diagnostics -- 10 -Wsign-conversion, 5 -Wconversion,
+#                          1 -Wsign-compare, 1 -Wtype-limits. All four are in the block above.
+#   * oms_string_support.ex.c  0 errors, 13 diagnostics -- 6 -Wsign-conversion, 6 -Wsign-compare,
+#                          1 -Wconversion. Same four classes, nothing new.
+# Between them they define 115 + 26 external procedures and replaced six that
+# src/ref_ip_support.cpp used to write for itself, two of which were `unimplemented` aborts.
 #
 # utilities/oms/oms_resource_manager.pr.c clears every bar and is still refused: its only job is to
 # spawn `oms_simple_cpu`, and that model does not compile, so porting it would register a model
@@ -161,6 +203,7 @@ add_executable(netlab_refport_tests
   tests/test_sink_pr.cpp
   tests/chain_probe_fsm.c
   tests/test_chain_mode.cpp
-  tests/test_ip_encap_v4.cpp)
+  tests/test_ip_encap_v4.cpp
+  tests/test_ip_addr_v4.cpp)
 target_link_libraries(netlab_refport_tests PRIVATE netlab_refport Catch2::Catch2WithMain)
 add_test(NAME netlab_refport_tests COMMAND netlab_refport_tests)
