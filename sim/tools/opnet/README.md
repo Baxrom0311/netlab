@@ -97,3 +97,68 @@ how the command construction is tested without a VM
   scenario in `opnet_note`.
 * Nothing from the VM except numbers may enter this repository: no model, no project, no result
   container, no documentation text.
+
+## `port_gap.py` — how much reference model source compiles against our kernel header
+
+The reference installation ships its model sources and all 485 model headers but **none of its
+kernel include tree**, so each of the 555 model sources (383 `.ex.c`, 172 `.pr.c`) opens with
+`#include <opnet.h>` against a file that is not there.
+`sim/modules/refport/include/opnet.h` is our reconstruction of it. This tool measures what the
+reconstruction reaches, so that the figure moves with the header instead of with a claim.
+
+```sh
+python3 sim/tools/opnet/port_gap.py ~/opnet_std/std --include sim/modules/refport/include
+```
+
+Four passes, each answering a different question, and they are not the same question:
+
+| pass | question | what clearing it does NOT mean |
+|---|---|---|
+| `closure` | which headers does each source need, and does the installation have them? | nothing is compiled; `#if`/`#ifdef` are ignored, so the set is an over-approximation |
+| `cpp` | does `gcc -E` finish? | only that every header was found. Not that one single name is declared |
+| `syntax` | does `gcc -fsyntax-only` finish? | only that the names and types are declared and the calls type-check. Not that it links, runs, or computes what the reference computes |
+| `arity` | how many arguments does the reference pass to a named `op_*`? | — |
+
+**A file is ported when it is compiled into the product and a test exercises it**, not when it
+clears a pass here. One file is (`sim/modules/refport/ref/src/oms_stat_support.ex.c`). The shim
+defines every procedure with no analogue in this product as an abort that names itself, exactly so
+that a file which clears `syntax` and then calls one stops loudly rather than returning a
+plausible zero. A count from this tool is an upper bound on work done, never a claim about it.
+
+### Baseline, measured 2026-12-20 on this machine
+
+GCC 15.2.0, `-std=gnu11 -w`, against `sim/modules/refport/include/opnet.h` as committed on branch
+`sim/opnet-h-compat`:
+
+| pass | result |
+|---|---|
+| `closure` | 59 of 555 sources have a closure that fully resolves |
+| `cpp` | **59** of 555 clear (54 `.ex.c`, 5 `.pr.c`); all 496 failures are an absent *header* |
+| `syntax` | **25** of 555 clear — 25 of 383 `.ex.c`, **0 of 172 `.pr.c`** |
+
+What blocks the rest, from the tool's own tables: `prg_ip_address.h` is reached by 354 sources
+(through `ip_addr_v4.h`), `prg.h` by 33 more, and ten further `prg_*` headers by 46. Of the 59
+that preprocess, the 34 that do not compile are blocked by the `prg` layer (18), by the `.pr.c`
+FSM macro set (5) and by eleven one-off gaps. No `.pr.c` compiles: each needs `FSM_SYS_STATE`,
+`FSM_ENTER` and the twenty other `FSM_*` macros, which encode the FSM table and have to be wired
+to our FSM engine rather than declared.
+
+Re-run it after a change to `opnet.h` or after the `prg` headers land; the two figures are
+comparable only because both come from this script.
+
+### The literal-skipping scanner, and why it is not a detail
+
+`arity` reports, for a named procedure, how many arguments the reference really passes and from
+where. It is how a declaration's shape gets settled instead of guessed — the first version of this
+logic split call arguments on every comma at depth one and reported `op_sim_end` as taking 3 to 6
+arguments, because the reference's message strings are full of commas and `"Hello, world"` counted
+as two. With string literals, character literals and comments skipped it takes exactly **4**, at
+all 741 call sites. Measured the same way: `op_prg_odb_print_major` really is variadic (1 to 8
+arguments, and 2427 of its 2455 calls end in `OPC_NIL`, so it is a NIL-terminated list of lines),
+while `op_prg_log_entry_write` is printf-style — one format string carrying `%s`, then its
+arguments. Any count over this corpus that does not skip literals is wrong in one direction: it
+inflates the arity of every procedure that takes prose.
+
+```sh
+python3 sim/tools/opnet/port_gap.py ~/opnet_std/std --mode arity --names op_pk_nfd_set,op_sim_end
+```
