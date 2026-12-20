@@ -363,7 +363,12 @@ private:
 
     void discovery_init();
     void start_lsps();
-    void start_lsp(process::ObjId lsp_objid);
+    void start_lsp(process::ObjId lsp_objid, bool switchover = false, const std::string& old_lsp_key = {});
+    // `mpls_ldp_mgr_start_switchover` (`mpls_ldp_mgr.pr.c:2394-2450`) and
+    // `mpls_ldp_mgr_start_retry` (`:3056-3117`). The two bodies are identical line for line except
+    // for the start code they schedule, which is what decides whether the new manager is handed
+    // the old one's handle, so they are one function here with a flag (finding M7).
+    void start_lsp_retry(process::ObjId lsp_objid, bool switchover, const std::string& old_lsp_key);
     void incoming_packet_process();
     void hello_packet_process(packet::Packet& pk, std::int32_t iface);
     void keepalive_packet_process(packet::Packet& pk);
@@ -386,6 +391,9 @@ private:
     // The spare passive listener: there is always exactly one per transport, and the manager
     // re-arms it on every open indication.
     process::ProHandle passive_session_{};
+    // Opened once, for the same reason the topology child's two are: a log built on the stack per
+    // event would restart its counter and never reach the configured limit.
+    MplsLog signaling_log_;
 };
 
 // ---- mpls_discovery_mgr ----------------------------------------------------------------------

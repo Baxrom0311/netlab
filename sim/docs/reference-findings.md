@@ -3849,9 +3849,36 @@ should not spend it again.
 ### M7 — CR-LDP has no retry and no switchover path at all
 
 - **Module:** mpls
-- **Status:** open, unverified
-- **Reference:** `mpls_ldp_mgr.pr.c:2394-2450`, `:3057-3117`, `:3121-3182`, `:2222`
-- **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:328-379`
+- **Status:** open -- **the retry and switchover scheduling closed 2026-12-20, VERIFIED.**
+  `MplsLdpMgr::start_lsp_retry` is the reference's two functions, which are one body written
+  twice: it seeds this node's retry walk from the LSP's attributes at the first failure, computes
+  `retry_immediately`, schedules the next attempt at now or at now plus the retry timer, writes
+  `mpls_lsp_setup_failed` *before* decrementing and decrements only when the attempt came off the
+  recovery parameters, and re-enters `start_lsp`. It is wired to all four of the reference's
+  triggers: the missing next-hop adjacency at `:2214-2224`, No_Route at the ingress (`:1545-1551`,
+  a switchover), Label_Request_Aborted at the ingress (`:1552-1557`, a plain retry, because the old
+  manager has already closed itself) and the adjacency destroy walk (`:2620-2628`). The regression
+  test is `[ldp][m7]` in `tests/test_processes.cpp`; without the fix 8 assertions fail, the head
+  end makes 1 attempt where it must make 3. A switchover now also sets `LspManagerInfo::switchover`
+  and `old_lsp_name`, which `proc_lsp.cpp:221` read and nothing on this path had ever written.
+  **Three corrections to the entry.** (1) "creates the LSP manager unconditionally" is NOT a
+  deviation -- the reference creates it unconditionally too, and says so: "The LSP manager must be
+  invoked even if there is no Hello adjacency. The LSP manager will signal to the ingress node if
+  there is no adjacency" (`:2251-2253`). What was missing at that site was the log and the
+  switchover, not a guard. (2) The citation `:3057-3117` is one line off; the function begins at
+  `:3056`. (3) The observable's "seven attempts" is the RSVP figure, as the entry itself says.
+  Walking the LDP reference's own order -- `get_valid_route` advances the index at SELECTION, so
+  `retry_immediately` is read before the advance, and the guard is
+  `retry_immediately || max_attempts > 0` rather than a check made before advancing -- three routes
+  with `max_attempts` 2 gives NINE, not seven, because the attempt after the count reaches zero
+  still finds a route left to try. **Still open:** `get_valid_route` itself, i.e. the hop-validity
+  skip and the advance-at-selection, which are the remaining two thirds of M27 and need an
+  `ip_rtab_addr_exists` equivalent this module has no hook for. Until that lands the index never
+  leaves 0, so `retry_immediately` is always false here and the attempt count is governed by
+  `Maximum Attempts` alone; the code reads the index all the same, so closing M27 needs no change
+  here. The test covers `Maximum Attempts` 2 and the shipped 0 and says which is which.
+- **Reference:** `mpls_ldp_mgr.pr.c:2394-2450`, `:3056-3117`, `:3121-3182`, `:2214-2224`
+- **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:463-513`, `:515-600`
 - **What differs:** The reference computes `retry_immediately`, schedules the next attempt at now
   or now plus the retry timer, decrements `max_attempts` only when not immediate, writes
   `mpls_lsp_setup_failed` and re-enters the setup; `get_valid_route` skips any route with a hop

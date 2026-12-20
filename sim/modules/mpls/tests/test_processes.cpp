@@ -1030,3 +1030,94 @@ TEST_CASE("a node failure is detected immediately and tears the adjacency across
     CHECK(sc.ldp_of("A")->ingress_no_route_notifications == 1);  // unchanged: not a No_Route
     CHECK_FALSE(sc.ldp_of("C")->node_fail_status);
 }
+
+// Finding M7. `mpls_ldp_mgr_start_switchover` (mpls/mpls_ldp_mgr.pr.c:2394-2450) and
+// `mpls_ldp_mgr_start_retry` (`:3056-3117`) schedule another attempt at this LSP, now if a
+// configured route is still untried and one retry timer from now otherwise, decrementing the
+// remaining attempt count only in the second case and writing the setup-failed log either way.
+// CR-LDP had neither here: `start_lsp` ran once per LSP and an LSP whose setup failed was
+// abandoned, while the equivalent machinery existed only on the `Rsvp` class.
+TEST_CASE("a CR-LDP setup failure is retried `Maximum Attempts` times, one retry timer apart",
+          "[ldp][m7]") {
+    // The four-router chain of `[ldp][m9]`: C names D as its next hop and has no adjacency to it,
+    // so every attempt fails the same way and comes back to the head end as Label_Request_Aborted.
+    auto build = [](Scenario& sc, std::int32_t max_attempts) {
+        sc.add_router("A");
+        sc.add_router("B");
+        sc.add_router("C");
+        sc.add_router("D");
+        sc.connect("A", 0, "B", 0);
+        sc.connect("B", 1, "C", 0);
+
+        PathObject lsp;
+        lsp.lsp_name = "L1";
+        lsp.attrs.lsp_name = "L1";
+        lsp.attrs.lsp_type = MplsC_Lsp_Type_Dyn_Elsp;
+        lsp.attrs.start_time = 20.0;
+        lsp.attrs.end_time = -1.0;
+        lsp.attrs.weight = 1.0;
+        lsp.attrs.max_attempts = max_attempts;
+        lsp.attrs.retry_timer = 10.0;
+        lsp.attrs.dest_address = Scenario::addr_of("D", 0);
+        lsp.hops.resize(4);
+        lsp.hops[0].node_name = "A";
+        lsp.hops[0].hop_ip_address = Scenario::addr_of("A", 0);
+        lsp.hops[1].node_name = "B";
+        lsp.hops[1].hop_ip_address = Scenario::addr_of("B", 0);
+        lsp.hops[2].node_name = "C";
+        lsp.hops[2].hop_ip_address = Scenario::addr_of("C", 0);
+        lsp.hops[3].node_name = "D";
+        lsp.hops[3].hop_ip_address = Scenario::addr_of("D", 0);
+        lsp.binding.bound_ifaces = {0};
+        lsp.binding.bound_fecs = {fec_info_create(-1, -1, std::nullopt, std::nullopt, -1, -1, -1)};
+        const process::ObjId id = sc.add_lsp(lsp);
+        sc.configure([](Router& r) {
+            r.setup.ldp_discovery_start_time = 1.0;
+            r.setup.ldp_discovery_end_time = 100.0;
+            r.setup.discovery.link_hello_interval = 5.0;
+            r.setup.discovery.link_hello_hold_time = 1000.0;
+            r.setup.lsp_signaling_protocol = MPLSC_LSP_SIGNALING_PROTOCOL_CR_LDP;
+        });
+        sc.publish();
+        return id;
+    };
+
+    SECTION("two attempts configured gives three label requests from the head end") {
+        Scenario sc;
+        const process::ObjId lsp_id = build(sc, 2);
+        REQUIRE(sc.run(sec(120)).has_value());
+
+        // Attempt 1 leaves at 20; the abort is back at 20.004 over four 1 ms hops, so attempt 2
+        // goes at 30.004 and attempt 3 at 40.008. Attempt 3's failure finds no attempts left and
+        // only writes the log.
+        CHECK(sc.ldp_of("A")->lsp_children == 3);
+        CHECK(sc.ldp_of("A")->sent_count(LdpMessageType::MplsC_Ldp_Label_Request) == 3);
+        CHECK(sc.ldp_of("A")->received_count(LdpMessageType::MplsC_Ldp_Notification) == 3);
+        // Each attempt mints a fresh LSP id off the node's own counter.
+        CHECK(sc.ldp_of("A")->lsps.count("A:0") == 1);
+        CHECK(sc.ldp_of("A")->lsps.count("A:1") == 1);
+        CHECK(sc.ldp_of("A")->lsps.count("A:2") == 1);
+        CHECK(sc.ldp_of("A")->lsps.count("A:3") == 0);
+
+        const LspRuntime* rt = sc.router("A").data->lsp_rt_find(lsp_id);
+        REQUIRE(rt != nullptr);
+        CHECK(rt->retry_state_set);
+        CHECK(rt->attempts_left == 0);
+        // The last attempt that was actually scheduled was attempt 3, at 40.008.
+        CHECK(rt->next_attempt_time == sec(40.008));
+        // Nothing was ever established: no FTN entry at the head end.
+        CHECK(sc.router("A").data->spaces.find(0)->ftn_size() == 0);
+    }
+
+    SECTION("the shipped `Maximum Attempts` of 0 gives exactly one, which is what we used to do") {
+        Scenario sc;
+        const process::ObjId lsp_id = build(sc, 0);
+        REQUIRE(sc.run(sec(120)).has_value());
+        CHECK(sc.ldp_of("A")->lsp_children == 1);
+        CHECK(sc.ldp_of("A")->sent_count(LdpMessageType::MplsC_Ldp_Label_Request) == 1);
+        const LspRuntime* rt = sc.router("A").data->lsp_rt_find(lsp_id);
+        REQUIRE(rt != nullptr);
+        CHECK(rt->retry_state_set);  // the walk was still seeded, and found nothing to spend
+        CHECK(rt->attempts_left == 0);
+    }
+}

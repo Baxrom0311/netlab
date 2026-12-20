@@ -151,6 +151,7 @@ void MplsLdpMgr::init2_exit() {
     init2_done_ = true;
 
     // 1. State the manager owns (spec 7.4).
+    signaling_log_.open(kMplsSignalingLog, setup_->mpls_ldp_log_limit);
     shared_->local_lsp_id = 0;
     shared_->lsp_id_counter = 0;
     shared_->node_fail_status = false;
@@ -376,9 +377,10 @@ void MplsLdpMgr::hello_adjacency_destroy(HelloAdjacency& adj) {
         lsp.operational_status = false;
         if (lsp.node_type == LdpNodeType::MplsC_LDP_Ingress_LER && shared_->nd != nullptr) {
             // Resetting the mappings to failure drops every FTN weight for this LSP to -2, so the
-            // weighted selector stops choosing it and falls to the backup. The switchover the
-            // reference starts next is finding M7.
+            // weighted selector stops choosing it and falls to the backup, and then the head end
+            // begins another attempt (finding M7).
             lsp_mappings_reset(shared_->nd->spaces, lsp.lsp_id.lsp_name, MPLSC_LSP_FAILURE);
+            start_lsp_retry(lsp.lsp_id.lsp_objid, true, lsp.lsp_id.key());
         }
         if (!op_pro_valid(lsp.lsp_mgr_prohandle)) continue;
         LspManagerInfo info;
@@ -460,7 +462,61 @@ void MplsLdpMgr::start_lsps() {
     }
 }
 
-void MplsLdpMgr::start_lsp(process::ObjId lsp_objid) {
+// `mpls_ldp_mgr_start_switchover` (mpls/mpls_ldp_mgr.pr.c:2394-2450) and
+// `mpls_ldp_mgr_start_retry` (`:3056-3117`), which are the same body twice over -- comment for
+// comment -- differing only in the code they schedule the next attempt under. CR-LDP had neither
+// here: `start_lsp` was called once per LSP and an LSP whose setup failed was abandoned, while
+// `retry_events_` and `start_lsp_switchover` existed only on the `Rsvp` class (finding M7).
+//
+// The retry walk is this node's own state, seeded from the configuration at the first failure,
+// because the path object is shared by every node of the scenario and stays read-only -- the same
+// shape `Rsvp::start_lsp_switchover` already uses.
+void MplsLdpMgr::start_lsp_retry(process::ObjId lsp_objid, bool switchover, const std::string& old_lsp_key) {
+    if (shared_ == nullptr || shared_->nd == nullptr || shared_->nd->paths == nullptr) return;
+    const PathObject* lsp = shared_->nd->paths->by_objid(lsp_objid);
+    if (lsp == nullptr) return;
+    const PathAttrs& attrs = lsp->attrs;
+    LspRuntime& rt = shared_->nd->lsp_rt(lsp_objid);
+    if (!rt.retry_state_set) {
+        rt.next_attempt_rte = attrs.next_attempt_rte;
+        rt.attempts_left = attrs.max_attempts;
+        rt.retry_state_set = true;
+    }
+    // "If any more explicit routes are present, that have not been tried yet, then we must retry
+    // at this time." The index is advanced by the route SELECTION, i.e. by
+    // `mpls_ldp_mgr_get_valid_route`, which this tree does not have -- it is the remaining third
+    // of finding M27 and needs an `ip_rtab_addr_exists` equivalent this module has no hook for.
+    // Until it lands the index never leaves 0 here, so `retry_immediately` is always false and the
+    // number of attempts is governed by `Maximum Attempts` alone. That is a real restriction on
+    // this fix and is recorded in the register rather than papered over.
+    const bool retry_immediately = rt.next_attempt_rte != 0;
+    const bool will_schedule = retry_immediately || rt.attempts_left > 0;
+    // `next_attempt_t` is left at 0.0 when nothing is scheduled, and the log says so: the else
+    // arm writes the same message with that zero in it. (The RSVP function logs the FAILED
+    // attempt's time instead -- finding M38 -- and this one really does log the next one's.)
+    SimTime next{};
+    if (will_schedule) {
+        next = module().now();
+        if (!retry_immediately) next = next + SimTime::from_seconds(attrs.retry_timer);
+    }
+    if (signaling_log_.would_write()) {
+        (void)lsp_setup_failed(signaling_log_, shared_->node_name, lsp->lsp_name, next.seconds(),
+                               rt.attempts_left);
+    }
+    if (!will_schedule) return;
+    // Decremented only when the attempt was scheduled off the recovery parameters rather than off
+    // a route still waiting to be tried, and only after the log has been written.
+    if (!retry_immediately) --rt.attempts_left;
+    rt.next_attempt_time = next;
+    const std::string old_key = old_lsp_key;
+    (void)op_intrpt_schedule_call(next, MPLSC_LDP_START_LSPS,
+                                  [this, lsp_objid, switchover, old_key](void*) {
+                                      start_lsp(lsp_objid, switchover, old_key);
+                                  },
+                                  nullptr);
+}
+
+void MplsLdpMgr::start_lsp(process::ObjId lsp_objid, bool switchover, const std::string& old_lsp_key) {
     if (shared_ == nullptr || shared_->nd == nullptr || shared_->nd->paths == nullptr) return;
     PathObject* path = shared_->nd->paths->by_objid(lsp_objid);
     if (path == nullptr) return;
@@ -504,6 +560,29 @@ void MplsLdpMgr::start_lsp(process::ObjId lsp_objid) {
             info.explicit_route.routes.push_back(std::move(er));
         }
         for (const FecInfo& f : p.binding.bound_fecs) info.advertised_fecs.push_back(f.fec_name);
+        // A switchover hands the new manager the old one, so that the new mappings go in before
+        // the old label is released (make before break, spec 15.9). The reference passes the old
+        // manager's prohandle in `switchover_prohandle` and sets the command to
+        // `MplsC_LDP_Mgr_Label_Request_Switchover` (mpls_ldp_mgr.pr.c:2356-2365); ours passes the
+        // old LSP's key, which `estab_enter` looks the handle up by. A plain retry passes neither,
+        // because by then the old manager has closed itself (finding M7).
+        info.switchover = switchover;
+        if (switchover) info.old_lsp_name = old_lsp_key;
+        // "The node that starts the LSP setup process must make sure that it picks up a valid
+        // route" (`:2126-2146`), and then: if no hello adjacency towards the next hop can be
+        // found, write the no-route log and, AT THE INGRESS ONLY, schedule another attempt
+        // (`:2214-2224`). The LSP manager is started either way -- "The LSP manager must be
+        // invoked even if there is no Hello adjacency", `:2251-2253` -- so this is not a guard on
+        // the creation below, which the register's entry for M7 said it was.
+        if (!info.explicit_route.routes.empty()) {
+            const std::string& next_hop = info.explicit_route.routes.front().hop_address;
+            if (shared_->adjacencies.find(LdpSearchType::MplsC_LDP_Search_By_Address, next_hop) == nullptr) {
+                if (signaling_log_.would_write()) {
+                    (void)no_route_found(signaling_log_, shared_->node_name, next_hop, p.lsp_name);
+                }
+                start_lsp_retry(lsp_objid, true, info.lsp_id.key());
+            }
+        }
         LspInfo rec;
         rec.lsp_id = info.lsp_id;
         rec.request_type = info.ldp_request;
@@ -803,6 +882,10 @@ void MplsLdpMgr::notification_packet_process(packet::Packet& pk) {
             lsp_mappings_reset(shared_->nd->spaces, lsp.lsp_id.lsp_name, MPLSC_LSP_FAILURE);
         }
         ++shared_->ingress_no_route_notifications;
+        // "Begin rerouting. However, make sure that the original LSP was established, before we
+        // reroute" -- the switchover runs only while the old manager is still valid, and it is the
+        // old manager's handle that the new one is handed (`:1545-1551`). Finding M7.
+        start_lsp_retry(lsp.lsp_id.lsp_objid, true, lsp.lsp_id.key());
         return;
     }
 
@@ -812,6 +895,13 @@ void MplsLdpMgr::notification_packet_process(packet::Packet& pk) {
     info.lsp_id = lsp.lsp_id;
     info.status_code = code;
     (void)op_pro_invoke(lsp.lsp_mgr_prohandle, &info);
+    // `Label_Request_Aborted` at the ingress is relayed to the LSP manager -- which closes itself
+    // on that code -- and then "attempt to reroute if the number of attempts has not exceeded the
+    // retry count" (`:1552-1557`). A plain RETRY, not a switchover: there is no old manager left
+    // to hand over from. Finding M7.
+    if (ingress && code == StatusCode::MplsC_LDP_Label_Request_Aborted) {
+        start_lsp_retry(lsp.lsp_id.lsp_objid, false, {});
+    }
 }
 
 process::ProHandle MplsLdpMgr::session_start(SessionRole role, const LdpIdentifier* local,
