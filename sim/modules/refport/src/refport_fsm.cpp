@@ -67,7 +67,7 @@ RefProcess& frame(const char* name) {
 // The reference's Vos object type is opaque to model code -- it only ever passes it straight
 // back -- so it holds the one thing the allocator needs.
 struct Obtype {
-    unsigned size = 0;
+    std::size_t size = 0;
     std::string name;
 };
 
@@ -420,17 +420,17 @@ void* op_netlab_sv_current(void) {
 
 // ---- Vos_*: the reference's allocator for process state blocks -------------------------------
 
-VosT_Obtype Vos_Define_Object_Prstate(const char* name, unsigned size) {
+VosT_Obtype Vos_Define_Object_Prstate(const char* name, std::size_t size) {
     // One per model, leaked on purpose: the reference's kernel defines an object type once and
     // never destroys it, and nothing here is allowed to depend on the order two of them are
     // freed in.
     std::lock_guard lock(netlab::refport::obtype_mutex());
     netlab::refport::obtypes().push_back(netlab::refport::Obtype{size, name ? name : ""});
-    return static_cast<VosT_Obtype>(&netlab::refport::obtypes().back());
+    return reinterpret_cast<VosT_Obtype>(&netlab::refport::obtypes().back());
 }
 
 void* Vos_Alloc_Object(VosT_Obtype obtype) {
-    auto* t = static_cast<netlab::refport::Obtype*>(obtype);
+    auto* t = reinterpret_cast<netlab::refport::Obtype*>(obtype);
     if (!t || t->size == 0) return OPC_NIL;
     // Zeroed, because the generated _op_<model>_alloc sets only _op_current_block and leaves
     // every state variable for the model's own INIT state to fill. A model that reads one before
@@ -438,7 +438,7 @@ void* Vos_Alloc_Object(VosT_Obtype obtype) {
     return std::calloc(1, t->size);
 }
 
-void Vos_Poolmem_Dealloc(void* ptr) {
+void Vos_Poolmem_Dealloc(VosT_Address ptr) {
     if (!ptr) return;
     netlab::refport::RefProcess* p = netlab::refport::g_frame.proc;
     if (p) {
