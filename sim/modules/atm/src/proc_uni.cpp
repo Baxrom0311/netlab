@@ -31,16 +31,19 @@ const process::FsmDef& AtmUniProcess::fsm() const {
             {"segment", true, "from_higher", "", "an SDU from above: build the CPCS-PDU and segment it"},
             {"reassemble", true, "from_line", "", "a cell from the line: reassemble, deliver on the AUU cell"},
             {"transmit", true, "transmit", "", "the port finished a cell: clock out the next one"},
+            {"send_segment", true, "segment_send", "", "the segmentation timer: release one cell to the port"},
         };
         d.transitions = {
             {"init", "idle", "default", "", "tr_0"},
             {"idle", "transmit", "TX_DONE", "", "tr_1"},
+            {"idle", "send_segment", "SEG_DUE", "", "tr_8"},
             {"idle", "segment", "FROM_HIGHER", "", "tr_2"},
             {"idle", "reassemble", "FROM_LINE", "", "tr_3"},
             {"idle", "idle", "default", "", "tr_4"},
             {"segment", "idle", "default", "", "tr_5"},
             {"reassemble", "idle", "default", "", "tr_6"},
             {"transmit", "idle", "default", "", "tr_7"},
+            {"send_segment", "idle", "default", "", "tr_9"},
         };
         d.intrpts.begsim = true;
         // Our own state, in our own names and types -- the convention is in
@@ -52,6 +55,7 @@ const process::FsmDef& AtmUniProcess::fsm() const {
                         "std::map<std::pair<std::uint32_t, std::uint32_t>, Aal5Reassembler> rsm_",
                         "std::shared_ptr<const packet::Format> cell_fmt_, pdu_fmt_",
                         "std::optional<packet::Packet> in_flight_",
+                        "std::vector<Sar> sar_",
                         "bool busy_",
                         "std::uint64_t sdus_sent_, reassembly_errors_",
                         "DelayAccumulator cell_delay_, aal5_delay_",
@@ -73,12 +77,18 @@ void AtmUniProcess::bind(process::Binder& b) {
     b.exec("from_higher", &AtmUniProcess::from_higher_enter);
     b.exec("from_line", &AtmUniProcess::from_line_enter);
     b.exec("transmit", &AtmUniProcess::transmit_enter);
+    b.exec("segment_send", &AtmUniProcess::segment_send_enter);
     b.cond("TX_DONE", &AtmUniProcess::cond_transmit);
+    b.cond("SEG_DUE", &AtmUniProcess::cond_segment_send);
     b.cond("FROM_HIGHER", &AtmUniProcess::cond_from_higher);
     b.cond("FROM_LINE", &AtmUniProcess::cond_from_line);
 }
 
 bool AtmUniProcess::cond_transmit() { return is_transmit_; }
+bool AtmUniProcess::cond_segment_send() {
+    return intrpt().type == IntrptType::Self && intrpt_code_ >= intrpt_code::kSegmentReady &&
+           intrpt_code_ < intrpt_code::kReassemblyTimer;
+}
 bool AtmUniProcess::cond_from_higher() {
     return setup_ != nullptr && intrpt().type == IntrptType::Stream && intrpt_strm_ == setup_->higher_in_strm;
 }
@@ -113,6 +123,14 @@ void AtmUniProcess::init_enter() {
     for (const HostConnection& c : setup_->connections) {
         q_.add_vc(c.conn_ref, c.category, c.weight);
     }
+    if (setup_->connections.size() > intrpt_code::kMaxHostConnections) {
+        module().network().log_at(module(),
+                                  std::format("ATM: {} connections on one host, more than the {} "
+                                              "the segmentation timer's interrupt codes allow",
+                                              setup_->connections.size(),
+                                              intrpt_code::kMaxHostConnections));
+    }
+    sar_.assign(setup_->connections.size(), Sar{});
     for (const HostTermination& t : setup_->terminating) {
         const auto key = std::make_pair(t.vpi, t.vci);
         rsm_.emplace(key, Aal5Reassembler(setup_->reassembly_timeout));
@@ -238,10 +256,82 @@ void AtmUniProcess::from_higher_enter() {
     }
     auto cells = aal5_segment(ids, now, cell_fmt_, pdu, c->vpi, c->vci);
     ++sdus_sent_;
-    for (packet::Packet& cell : cells) {
-        const EnqueueResult r = q_.enqueue(c->conn_ref, std::move(cell), now);
-        (void)r;
+    // Finding A6. The cells do not go to the port together: the SAR releases one every
+    // `seg_delay` seconds, and the clock it releases them against is carried across PDU
+    // boundaries, so a source that offers faster than the contract rate queues up inside the AAL
+    // instead of bursting at line rate.
+    //
+    // Provenance (sim/CONTRACT.md): `ams_aal5_conn_cpcs_pdu_send`
+    // (`ams_aal5_conn_v3.pr.c:217-318`) clamps `segmentation_time` up to the current time
+    // (`:234-237`), inserts every segment into `cpcs_pdu_list_ptr` (`:295`), and -- only when no
+    // send is already scheduled -- advances `segmentation_time` by `seg_delay` and schedules one
+    // self-interrupt (`:307`, `:311`). `ams_aal5_conn_send_atm_payload` (`:380-440`) then
+    // releases exactly ONE segment per interrupt and re-arms while the list is not empty
+    // (`:410-433`).
+    const std::size_t ci = static_cast<std::size_t>(c - setup_->connections.data());
+    if (ci >= sar_.size()) return;
+    Sar& sar = sar_[ci];
+    if (now > sar.next_at) sar.next_at = now;
+    const SimTime gap = seg_delay_for(*c);
+    if (gap <= SimTime{}) {
+        // This connection declares no rate to pace at; see `seg_delay_for`.
+        for (packet::Packet& cell : cells) {
+            (void)q_.enqueue(c->conn_ref, std::move(cell), now);
+        }
+        start_if_idle();
+        return;
     }
+    for (packet::Packet& cell : cells) sar.pending.push_back(std::move(cell));
+    sar_arm(ci, now);
+}
+
+// `seg_rate` first, the connection's PCR second -- `ams_aal5_conn_v3.pr.c:687-718`, where the
+// first arm is `1 / ptc_mem_ptr->seg_rate` (`:718`) and the second `1 / pcr` (`:714`).
+//
+// **One deviation, deliberate** (sim/docs/atm.md): the reference floors a non-positive PCR at
+// `AMSC_AAL5_PCR_MINIMUM`, 100 segments/s (`:40`, `:709-710`). It can only reach that floor with a
+// traffic contract whose PCR is unset, because a *missing* contract is a fatal error there
+// (`:675-679`) -- so the floor is a guard on a declared rate, not a default for an undeclared one.
+// This module has no signalling and a connection may legitimately carry `TrafficDescriptor{}`,
+// which is the state the reference cannot represent; such a connection is not paced at all rather
+// than throttled to 100 cells/s. Any connection that declares a PCR is paced by it.
+//
+// The reference's own comment at `:685-686` says the PCR is in bits/s and the SAR rate in segments
+// per second. Its arithmetic says otherwise: `1/pcr` is a time per segment only if `pcr` is in
+// segments per second, and the floor of 100 is far too small for a bit rate. The arithmetic is
+// what is reproduced.
+SimTime AtmUniProcess::seg_delay_for(const HostConnection& c) const {
+    const double rate = setup_ != nullptr && setup_->segmentation_rate > 0 ? setup_->segmentation_rate
+                                                                           : c.contract.pcr;
+    if (!(rate > 0)) return SimTime{};
+    return SimTime::from_seconds(1.0 / rate);
+}
+
+void AtmUniProcess::sar_arm(std::size_t index, SimTime now) {
+    Sar& sar = sar_[index];
+    if (sar.armed || sar.pending.empty() || setup_ == nullptr) return;
+    const SimTime gap = seg_delay_for(setup_->connections[index]);
+    if (gap <= SimTime{}) return;
+    if (now > sar.next_at) sar.next_at = now;
+    sar.next_at = sar.next_at + gap;
+    if (op_intrpt_schedule_self(sar.next_at, intrpt_code::kSegmentReady + static_cast<int>(index))) {
+        sar.armed = true;
+    }
+}
+
+void AtmUniProcess::segment_send_enter() {
+    if (setup_ == nullptr) return;
+    const auto index = static_cast<std::size_t>(intrpt_code_ - intrpt_code::kSegmentReady);
+    if (index >= sar_.size()) return;
+    const SimTime now = op_sim_time().value_or(SimTime{});
+    Sar& sar = sar_[index];
+    sar.armed = false;
+    if (now > sar.next_at) sar.next_at = now;
+    if (sar.pending.empty()) return;
+    packet::Packet cell = std::move(sar.pending.front());
+    sar.pending.pop_front();
+    (void)q_.enqueue(setup_->connections[index].conn_ref, std::move(cell), now);
+    sar_arm(index, now);
     start_if_idle();
 }
 

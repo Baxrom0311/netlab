@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 52
+    open findings: 46
 
 ## Settled by a reading, and NOT a finding
 
@@ -185,14 +185,52 @@ should not spend it again.
 ### O3 — Area Summarization ranges are never aggregated, and the hidden test reads the wrong area
 
 - **Module:** ospf
-- **Status:** open, unverified
-- **Reference:** `ospf_rte_table_v2.ex.c:6109`, `:6134`, `:6221`
+- **Status:** closed 2026-12-20, VERIFIED and fixed
+- **Reference:** `ospf_rte_table_v2.ex.c:6011` (the candidate list is built before the table walk,
+  by `ospf_area_summary_lsa_generate`), `:6109` (`check_area_ptr = ospf_area_lookup (area_list_ptr,
+  entry_ptr->area_id)` -- the **entry's** area, not the one being summarised into), `:6114` (that
+  area's hidden list), `:6134` (that area's advertised list), `:6149-6153` (the cost is raised to
+  the dearest component, or set when the range has none yet, and only then does the loop `break`),
+  `:6227` (the second pass floods a candidate only when its cost is non-zero -- the entry cited
+  `:6221`, which is the list construction four lines earlier, and is corrected here);
+  `ospf_area_v2.ex.c:1010-1066`, which creates one Network-Summary LSA per advertised range of
+  every area **except** the target, at cost 0. All read by hand on 2026-12-20; no `#if 0` on any
+  of it.
 - **Ours:** `sim/modules/ospf/src/spf.cpp:484`, `sim/modules/ospf/src/root_proc.cpp:236`
 - **What differs:** The reference emits one LSA per configured range at the maximum component cost
   and tests the hidden flag against the range's own area. Ours emits per-prefix LSAs and consults
   the destination area. `address_list` and `address_active` are written and never read.
 - **Observable:** A configured hidden range does not suppress, and an aggregated range is
-  advertised as its components.
+  advertised as its components. Measured on an ABR with area 0 and area 0.0.0.1, where area 1
+  holds 172.16.1.0/24 (cost 10) and 172.16.2.0/24 (cost 20) and one `Area Summarization` row names
+  172.16.0.0/16 for area 1: before the fix area 0 received **two** summaries, 172.16.1.0 and
+  172.16.2.0, and **no** 172.16.0.0 -- with `Status` set to hide, the same two. After it, one
+  summary for 172.16.0.0 at cost **20**, mask 255.255.0.0, and none for either component; hidden,
+  nothing at all, not even the aggregate.
+- **Fixed.** `summary_lsa_generate` builds the candidate LSAs first, one per advertised range of
+  every area but the target, and the table walk now applies the range tests **only to an
+  intra-area entry** (an inter-area one is advertised per prefix whatever the ranges say,
+  `:6077-6097`) and reads them off the **entry's own** area. A component inside a hidden range is
+  skipped and no aggregate is created for it; a component inside an advertised range raises that
+  range's candidate and suppresses its own per-prefix LSA; the candidates are installed and
+  flooded in a second pass, gated on cost > 0. `address_list` and `address_active` are both read
+  now, and `address_active` is recomputed once per run rather than once per target area.
+- **Two details of the reference are reproduced rather than tidied:** its `break` after raising a
+  range's cost sits inside the cost test, so a destination inside two overlapping ranges goes on
+  to the next range when the first one's cost did not move; and `ospf_lsa_lookup` has no area in
+  its key, so two areas configuring the same range address share one candidate.
+- **Falsified.** With the whole of `spf.cpp` reverted and the tests kept, 12 assertions fail
+  across the two new cases: `count_summaries(area 0, 172.16.0.0)` 0 against 1, the two component
+  counts 1 against 0 twice, the aggregate's cost -1 against 20, `address_active.front()` false,
+  R1's entry for 172.16.0.0/16 null, its entries for the two components not null, and in the
+  hidden case both component summaries present and both component entries reaching R1. Pinned by
+  `tests/test_areas.cpp` "O3 an advertised Area Summarization range goes out as one LSA at the
+  dearest component" and "O3 a hidden Area Summarization range suppresses its components".
+- **Nothing in the suite saw this before.** `netlab_ospf_tests` stood at 2156 assertions in 162
+  cases both with and without the production change, so no existing test asserted the defect; it
+  is 2189 in 164 with the two new ones. Whole suite, Debug/ASan+UBSan, GCC 15, at c8e67d0a.
+  `spec-ospf.md` section 10.4 gains the verified pseudocode for the second pass and the note on
+  which area's ranges decide.
 
 ### O4 — the retransmission purge on LSA install is router-wide, not area-scoped
 
@@ -781,15 +819,63 @@ should not spend it again.
 ### A1 — queue service is strict priority by service category where the reference's default is round robin
 
 - **Module:** atm
-- **Status:** open, unverified -- supersedes the premise of open item 31
-- **Reference:** `ams_tm_support.ex.c:448`, `:496`, `:719-728`, `ams_qm_support.ex.c:199-250`
+- **Status:** closed 2026-12-20, VERIFIED and fixed -- supersedes the premise of open item 31
+- **Reference:** `ams_tm_support.ex.c:449` -- `processing_scheme = OmsC_Qm_RR_Queuing`, under the
+  comment "Set the default processing scheme to be round-robin", on the arm taken when the port
+  has no configuration entry; the entry cited `:448`, which is that comment, and is corrected.
+  `:496` reads the port's `Queuing Scheme` over it. `:719-728` builds a priority array **only**
+  under `OmsC_Qm_Priority_Queuing`, and `ams_qm_support.ex.c:199-220`
+  (`ams_qm_prio_array_create`) fills it from each queue's `Weight` -- "Queue with the highest
+  weight will have the highest priority" -- while `:256-277`
+  (`ams_qm_pq_priority_mapping_obtain`) inverts the labels, taking the maximum with `>=` scanning
+  upward so that among equal weights the LAST queue wins. Read by hand on 2026-12-20; no `#if 0`
+  on any of it. The signalling claim is corrected: queue 0 is given the top priority under PQ
+  (`:243`), its weight is forced to 1 under round robin so it is always serviced (`:496-504`) and
+  it is an `OMSC_NON_DATA_QUEUE` (`:511-515`) -- but it is not never-lossy, its `max_bufsize` is
+  100 cells (`ams_tm_support.ex.c:1055`).
 - **Ours:** `sim/modules/atm/src/queueing.cpp:156-193`
 - **What differs:** The reference's default scheme is round robin across class queues, overridden
   by the port's `Queuing Scheme` attribute; a priority ordering exists only under PQ and is by
-  configured Weight, not by service category. Signalling gets its own never-lossy queue there.
+  configured Weight, not by service category. Signalling gets its own queue there.
 - **Observable:** `atm.md` section 7's headline measurement -- that CBR loses nothing under
   congestion -- is a property of our scheduler, not of the reference's default. See V3: the fact
-  that justified ours is dead code.
+  that justified ours is dead code. Measured: on the §7 scenario the worst CBR cell delay moves
+  from **520.7 µs** to **626.7 µs** against a floor of 308.7 µs -- from two slow slots over the
+  floor to three, the extra one being the UBR cell that now takes the turn between the two cells
+  of a CBR PDU. The CBR cell loss ratio stays exactly 0 and UBR's stays above 0.3, because a CBR
+  flow offering 1000 cells/s into a port that serves 9434 gets a turn whenever it has a cell. On
+  two *backlogged* categories the difference is total: the first ten cells out were ten CBR and
+  then ten UBR, and are now five of each.
+- **Fixed.** `ServiceScheme` gained `PriorityQueuing`, `PortQueueConfig` gained `class_weights`
+  (read only under PQ), and `dequeue` now takes its category order from `category_order()`:
+  under either round-robin scheme the categories rotate from `cat_cursor_`, which advances only
+  when a cell is actually taken so an empty category costs no turn; under PQ they are ordered by
+  descending class weight with the reference's own `>=` tie-break. The per-VC round robin inside
+  a category is untouched. `Queuing Scheme` now declares all three of the reference's symbols and
+  `apply_queue_block` maps value 2 to PQ, and `SwitchOptions` / `HostOptions` / the test
+  scenario's config carry the weights.
+- **The shipped class weights are all equal**, because the reference's own live in a binary
+  `.nd.m` this project has not decoded. Equal weights land on the reference's tie-break, which
+  makes UBR the top priority -- so a port that selects Priority Queuing and wants an order has to
+  say what it is. That is recorded in `atm.md` §7 rather than papered over with invented numbers.
+- **Falsified.** With `category_order`'s round-robin arm alone reverted to the old fixed index
+  order -- the PQ arm, the attribute and the weights left in place -- 5 assertions fail: the
+  drained sequence is ten 33s then ten 32s against the alternating one, the two half-way counts
+  are 10 against 5 and 0 against 5, and the end-to-end worst CBR delay is 520.726 µs against the
+  derived 626.726 µs, with `pq_worst < worst_cbr` reading 520.726 < 520.726. The three PQ cases
+  still pass, which is what makes the revert a revert of this finding and not of the scheme.
+- **An existing test asserted the defect and was rewritten.** `test_endtoend.cpp`'s "CBR is
+  protected from UBR when the switch port is the bottleneck" asserted `worst_cbr <= floor + 2 *
+  tx_slow`, which is the bound of the unconditional strict priority. Its bound is now derived for
+  round robin -- `floor + 3 * tx_slow`, asserted as an equality and not only as a ceiling -- and
+  the case gained a second run of the same scenario and seed under Priority Queuing with CBR at
+  the top weight, which gets the two-slot bound back. The two unit cases that looked adjacent,
+  "CBR is served before UBR whatever the UBR backlog" and "a CBR cell's queueing delay is bounded
+  by its own category", pass unchanged: in both, only one category is ever backlogged, and round
+  robin and strict priority agree there.
+- `netlab_atm_tests` 4940 assertions in 115 cases -> 5027 in 118. Whole suite, Debug/ASan+UBSan,
+  GCC 15, at c8e67d0a. `atm.md` §7, fact F12 and the attribute list in §9 are updated and every
+  figure in §7 says which build it came from.
 
 ### A2 — the four CLP discard thresholds are nested percentages, and our defaults invert two of them
 
@@ -936,14 +1022,60 @@ should not spend it again.
 ### A6 — AAL5 hands the whole PDU to the port where the reference paces cells at 1/PCR
 
 - **Module:** atm
-- **Status:** open, unverified
-- **Reference:** `ams_aal5_conn_v3.pr.c:229-235`, `:706-718`
+- **Status:** closed 2026-12-20, VERIFIED and fixed
+- **Reference:** `ams_aal5_conn_v3.pr.c:234-237` -- the clamp `if (curr_sim_time >
+  segmentation_time) segmentation_time = curr_sim_time;` at the top of
+  `ams_aal5_conn_cpcs_pdu_send`; the entry cited `:229-235`, which starts five lines early at the
+  `op_sim_time` cache and stops two short, and is corrected. The release sites the entry did not
+  name are added: `:295` inserts each segment into `cpcs_pdu_list_ptr`, `:307` and `:311` advance
+  `segmentation_time` by `seg_delay` and schedule ONE self-interrupt, and
+  `ams_aal5_conn_send_atm_payload` (`:401-433`) releases exactly one segment per interrupt and
+  re-arms while the list is not empty. `:706-718` is correct as cited: `:710` floors a
+  non-positive PCR at `AMSC_AAL5_PCR_MINIMUM` (100.0, `:40`), `:714` is `seg_delay = 1.0 / pcr`
+  and `:718` the `1.0 / seg_rate` alternative, whose attribute is `Segmentation Rate`
+  (`ams_aal_disp_v3.pr.c:484`). Read by hand on 2026-12-20; no `#if 0` on any of it.
 - **Ours:** `sim/modules/atm/src/proc_uni.cpp:239-245`
 - **What differs:** The reference emits one cell every `1/PCR` seconds, in cells per second with a
   floor of 100, carried across PDU boundaries.
 - **Observable:** `AAL5 Delay` is systematically smaller here, and our source offers cells back to
   back at line rate rather than at the contract rate -- which is the regime `atm.md` section 6.3
-  analyses.
+  analyses. Measured: a CBR flow offering 2000 cells/s for one second on a connection declaring a
+  PCR of 500 put **2000** cells on the line before the fix and puts **500** after it, the rest
+  waiting inside the AAL; with `Segmentation Rate` at 1000 it puts 1000.
+- **Fixed.** `AtmUniProcess` gained a `send_segment` state and a per-connection pacer (`Sar`:
+  `pending`, the reference's `cpcs_pdu_list_ptr`, and `next_at`, its `segmentation_time`).
+  `from_higher_enter` segments the PDU into `pending` instead of the port queue and arms the
+  connection's timer; `segment_send_enter` releases one cell and re-arms. The timer is per
+  connection because the reference has one AAL connection process per VC, so the connection index
+  rides in the interrupt code (`kSegmentReady + index`, 256 to a host, with a logged warning past
+  that). `HostSetup` gained `segmentation_rate` and `atm_uni` publishes it as `Segmentation Rate`
+  in segments/sec with the reference's own "use the PCR" sentinel at zero.
+- **One deviation, deliberate.** A connection that declares **no** PCR is not paced at all, rather
+  than throttled to the reference's 100-segments-per-second floor. The reference reaches that
+  floor only with a traffic contract whose PCR is unset, because a *missing* contract is fatal
+  there (`:675-679`), so the floor is a guard on a declared rate and not a default for an
+  undeclared one -- and this module, having no signalling, can hold a connection with
+  `TrafficDescriptor{}`, which is the state the reference cannot represent. Recorded in
+  `atm.md` §8.2.
+- **One inconsistency in the reference, resolved towards its arithmetic.** Its comment at
+  `:685-686` says the PCR is in bits/s and the SAR rate in segments per second. `1 / pcr` is a time
+  per segment only if `pcr` is in segments per second, and a floor of 100 is far too small for a
+  bit rate.
+- **Falsified.** With the pacer bypassed -- `seg_delay_for` forced to zero so every connection
+  takes the unpaced arm -- 3 assertions fail: `cells_sent <= 500` reads 2000, the
+  paced-against-unpaced comparison reads 2000 > 6000, and the `Segmentation Rate` override's
+  `cells_sent <= 1000` reads 2000. (The two lower bounds of the same bands still hold, because
+  2000 is above them; the bands are written as bands so that an off-by-one in the last release
+  before the horizon is not a failure.)
+- **An existing test's preconditions had to be restored, and the reason is the finding itself.**
+  `test_endtoend.cpp`'s determinism case requires the reference run to drop cells, discard by UPC
+  and tag by UPC. With the SAR paced by each connection's own PCR a source cannot violate its own
+  contract, so `upc_discards` went to 0 and the switch queues stopped filling. The case now sets
+  `Segmentation Rate` to take the SAR's limit off, which is the reference's own knob for exactly
+  that, and says why in a comment. No expectation was weakened: the same three preconditions are
+  still asserted.
+- `netlab_atm_tests` 5027 assertions in 118 cases -> 5042 in 120. Whole suite, Debug/ASan+UBSan,
+  GCC 15. `atm.md` §8.2 is rewritten and the §9 attribute list gains the new name.
 
 ### A7 — there is no switch fabric delay attribute
 
@@ -1057,13 +1189,43 @@ should not spend it again.
 ### A11 — UPC configuration is per connection where the reference's is per node
 
 - **Module:** atm
-- **Status:** open, unverified -- reachable either way
-- **Reference:** `ams_atm_trans_v3.pr.c:225-258`
-- **Ours:** `sim/modules/atm/include/netlab/atm/conntable.hpp:40`
-- **What differs:** The reference has one block per node with four entries, one per service
-  category, overridable per connection.
-- **Observable:** Identical results are reachable, but the per-node default has no counterpart
-  here.
+- **Status:** closed 2026-12-20, VERIFIED for the per-node block; the per-connection override is
+  **refuted** and nothing is shipped
+- **Reference:** `ams_atm_trans_v3.pr.c:225-256` -- `ams_atm_trans_attrs_parse` reads `Policing
+  Parameters` off the node's own ATM-parameters child (`:226`) and then its four class children
+  `CBR traffic`, `VBR traffic`, `ABR traffic`, `UBR traffic` (`:231-234`) plus the node-wide
+  `UPC function` boolean (`:235`); each class block is parsed into one `AtmT_UPC_Config` by
+  `ams_atm_trans_upc_params_parse` (`:262-273`), which reads `UPC Configuration`, `UPC Scheme`,
+  `UPC Action Bucket 1` and `UPC Action Bucket 2`. The entry's `:225-258` was two lines short at
+  the top and three past the end of the block and is corrected. Read by hand on 2026-12-20.
+- **Ours:** `sim/modules/atm/include/netlab/atm/conntable.hpp:40` (`UpcPolicy policy` per entry),
+  `sim/modules/atm/src/gcra.cpp:38-66` (`UpcPolicy::for_category`),
+  `sim/modules/atm/src/builder.cpp:116`, `:144`
+- **What differs:** The reference has one block per node with four entries, selected at policing
+  time by the connection's service class (`:1121-1136`): CBR, ABR and UBR take one block each and
+  **RT-VBR and NRT-VBR share the VBR block** (`:1127-1128`), so there are four blocks for five
+  categories, not "one per service category". Ours carries the policy on the connection-table
+  entry instead.
+- **Refuted: there is no per-connection override.** `upc_ptr` at the one policing site is always
+  one of the four state-variable blocks, and `ams_atm_upc` (`ams_atm_support_v3.ex.c:6590`,
+  `:6608`) reads `upc_scheme` out of the block it is handed and nothing out of the VC. `UPC`
+  occurs in exactly three files of the reference's `atm/` tree -- `ams_atm_trans_v3.pr.c`,
+  `ams_atm_support_v3.ex.c` and `ams_atm_notif_log_support_v2.ex.c` -- and `UPC Scheme`,
+  `UPC Configuration`, `UPC Action Bucket 1/2` and `Policing Parameters` occur, across the whole
+  of `~/opnet_std/std/`, only in `ams_atm_trans_v3.pr.c` and the `.pr.m` it is generated from.
+  There is nowhere a per-connection value could be read from.
+- **Observable:** None, measured. The per-class *defaults* the entry says have no counterpart here
+  do have one: `UpcPolicy::for_category` is exactly that table, and `builder.cpp:116` applies it to
+  every connection given no explicit policy, with RT-VBR and NRT-VBR mapped to the same policy the
+  way `:1127-1128` maps them. What has no counterpart is the node-wide `UPC function` boolean
+  (`:235`, tested at `:1121`), which turns policing off for a whole node and which the reference
+  forces off when compound-cell mode is enabled (`:313-329`). Both halves of that are unreachable
+  here: a scenario reaches the same result by giving its connections `UpcConfig::AllOff`, and this
+  module has no compound-cell mode at all (`sim/docs/atm.md` deviation 6). `netlab_atm_tests` is
+  4940 assertions in 115 cases before and after, because nothing was changed.
+- **Not shipped**, and deliberately: making the four blocks node-level attributes would move where
+  the same four values are written without changing any cell's fate, and the only behaviour the
+  reference has and we do not -- the master switch -- is already reachable per connection.
 
 ### F1 — the FRAD reads its stream number where the reference dispatches on the packet's format
 
@@ -2540,8 +2702,8 @@ should not spend it again.
 ### E1 — updated summary entries are advertised on the failure paths; the reference throws them away
 
 - **Module:** eigrp
-- **Status:** open, VERIFIED on the reference side; **our observable is NOT reproduced** -- see
-  "Reachability" below. Do not close this by matching the reference until that is settled.
+- **Status:** closed 2026-12-20, VERIFIED on both sides; kept as a deliberate deviation, with the
+  observable now reproduced on **both** failure paths (see "Reachability").
 - **Reference:** `eigrp_as.pr.c:1416` + the free at `:1436`; `:1515` + the free at `:1553`;
   `:5553` and `:5594`, the wrapper's own "It needs to be advertised to the neighbors", and the
   header block at `:5510`; `:415`, the dead `list_size = op_prg_list_size (updated_routes_lptr)`
@@ -2596,15 +2758,43 @@ should not spend it again.
   reason nobody had reached before: across the same failure the summary's own advertising-interface
   list goes from `{1}` to **empty**, so the entry that the merge delivered to the send has nowhere
   to go. One Query for the connected network is all that leaves the node.
-- **A separate thing to look at, NOT counted as a finding here because its reference side has not
-  been read:** that emptying. `summary_auto_ifaces_list_set` runs only when the summary is
-  inserted (`engine_summary.cpp:105`), and the only code that removes an interface from a summary
-  afterwards is the component-interface follow in `summary_component_replace` (`:227-232`), which
-  erases the component's old interface and pushes its new one -- it cannot leave the list empty on
-  its own, so the measured `{1}` -> `{}` is not explained by reading. Whatever does it also
-  silences the summary on the *reference's* behaviour, so it is not what E1 is about, but a
-  summary that loses every interface during a failure is worth its own entry once someone reads
-  what the reference does to `intf_list` there.
+- **2026-12-20, second pass: the observable IS reachable, on both failure paths, and is now
+  pinned.** The two earlier attempts failed on the scenario, not on the path. What is needed is
+  three things at once, and neither earlier scenario had all three: the component that loses its
+  best route must be the **aggregate's own** `summary_best` (otherwise `summary_best_reselect`
+  changes nothing and `summary_component_replace` returns false, so nothing is appended at all);
+  the aggregate must keep an advertising interface **with a neighbour still on it**; and the
+  component must still have a feasible successor, so `down_route_process` reaches its `*j == 0`
+  arm at `engine_fail.cpp:230` rather than one of the two single-route arms, which append nothing
+  to `summary`.
+  - *Hold-timer path* (`engine_core.cpp:503-512`). A router with 10.1.1.0/24 on a 64 kbit/s
+    interface 0 and 172.16.1.0/24 on a 100 Mb interface 1, two neighbours on interface 1, both
+    advertising 10.9.9.0/24, the first at delay 0 and the second at delay 100 000 with a reported
+    distance of 1000 (feasible against FD 28 160). The slow connected link makes the learned
+    component the aggregate's `summary_best`, and `summary_auto_ifaces_list_set` leaves the
+    aggregate advertising on interface 1 alone. The first neighbour's hold timer expires: the
+    component keeps its second route at 25 628 160, the aggregate re-selects to the same figure,
+    and **one Update leaves interface 1 carrying 10.0.0.0/8 at 25 628 160**. The component itself
+    is advertised nowhere, because interface 1 is on its blacklist -- it is the aggregate or
+    nothing.
+  - *Link-failure path* (`engine_fail.cpp:105-119`). The same shape with the surviving route on a
+    **third** interface, 192.168.1.0/24 on interface 2. The link on interface 1 fails; the
+    aggregate's advertising list goes `{1, 2}` -> `{2, 2}` rather than empty, and one Update
+    leaves interface 2 with 10.0.0.0/8 at 25 628 160.
+  - *Falsified.* With `merge_unique(updated, summary)` removed from both handlers and nothing
+    else changed, 5 assertions fail across the two cases: the aggregate is advertised out of
+    neither interface, the hold-timer case sends 0 Updates instead of 1, and both TLV costs read
+    0.0 against 25 628 160.0. The first 20 assertions still pass, which is the entry's own point:
+    the topology entry is mutated either way, so only the TLV is lost. Pinned by
+    `tests/test_summary.cpp` `[e1]`, two cases. `netlab_eigrp_tests` 2671 assertions in 138 cases
+    -> 2696 in 140. Debug, ASan+UBSan, GCC 15, at c8e67d0a.
+- **The 2026-12-19/20 note about the advertising list emptying is withdrawn as a general claim.**
+  `summary_component_replace` (`engine_summary.cpp:227-232`) erases the component's *old*
+  interface and pushes its new one, so it empties the list only when the old interface was the
+  single entry and the new one duplicates nothing -- a scenario where the aggregate's only
+  advertising interface is the one the component was reached through. The link-failure case above
+  measures `{1, 2}` -> `{2, 2}` on exactly the same code path, so there is nothing here to open an
+  entry about; the earlier `{1}` -> `{}` was that scenario's own shape.
 - **Also established, and not previously recorded:** `engine_msg.cpp:420-421` is in
   `rtp_retransmit` and has **no reference counterpart at all** -- the reference has no RTP
   (deviation 19.22; `retrans`, `rtp`, `Acknowl` and `Sequence Number` return zero hits across
@@ -5353,17 +5543,56 @@ should not spend it again.
 ### P8 — the HTTP 1.1 idle timer is armed on every idle connection, not on the page's own
 
 - **Module:** apps
-- **Status:** open, VERIFIED for the code; PLAUSIBLE for the magnitude
-- **Reference:** `gna_http_mgr.pr.c:985-994`, `:1843-1870`, `:1583-1591`
+- **Status:** closed 2026-12-20, VERIFIED and fixed
+- **Reference:** `gna_http_mgr.pr.c:982-994` -- the first page-completion site: it takes the
+  **head** of that one server's session list (`:982`), sets `expire_time = now +
+  outcome(refresh_intertime)` (`:989`) and schedules the abort at that session's own process
+  (`:992`), with no cancel of a pending one. The entry's `:985-994` started three lines after the
+  list-head access, which is the line that makes it one session rather than all, and is corrected.
+  `:1843-1876` is the second site -- the entry cited `:1843-1870`, which stops three lines before
+  the header page's own `op_intrpt_schedule_process` at `:1873`, and is corrected: it arms
+  `session_ptr` after cancelling a pending abort (`:1845-1851`) and then, only under
+  `header_page_session_ptr != session_ptr` (`:1861`), does the same for the header page's session
+  (`:1865-1874`). `:1581-1591` is `first_page`'s cancel and `expire_time = OPC_DBL_INFINITY`; the
+  entry cited `:1583-1591`. All read by hand on 2026-12-20.
 - **Ours:** `sim/modules/apps/src/http.cpp:500-507`
 - **What differs:** The reference arms the expiry on the head of that one server's session list,
   touching at most two sessions -- the current one and, if different, the header page's -- and
   cancels a pending abort first. `HttpMgr::page_over` loops over every open non-busy connection
-  and schedules an expiry for each.
+  and schedules an expiry for each. **Two more differences the entry did not name**, both found by
+  reading the same lines: ours never cancelled a pending expiry before arming a new one, so a
+  connection could carry two; and because the expiry was one undifferentiated self-interrupt,
+  `client_closed_enter` closed **every** open idle connection when it fired, where the reference's
+  abort is addressed to one session's process and can reach no other.
 - **Observable:** For a page whose rows point at different symbolic servers, the reference keeps
   the secondary connections open for the rest of the application and ours closes them one idle
   period after each page and re-opens them. For the single-server pages of all four shipped HTTP
-  symbols both behave identically, which is why no current test sees it.
+  symbols both behave identically, which is why no current test sees it. Measured on an HTTP 1.1
+  page with **three** rows on three symbolic servers and a `Max Idle Period` of 1 s, observed 1.5 s
+  after the first page: **1** connection is still open after the fix and **0** before it.
+- **Three servers, not two.** With two, the connection that finished the page and the header
+  page's are the only two there are, so the reference's rule and the loop coincide. That is the
+  reason the magnitude was only PLAUSIBLE and the reason no shipped symbol shows it.
+- **Fixed.** `page_over` takes the key of the connection whose last object completed the page and
+  arms the expiry on it and, when different, on `header_key_` -- the connection the header object
+  went to, which `first_page_enter` now records. `arm_idle_expiry` cancels a pending expiry with
+  `op_ev_cancel_if_pending` before scheduling, as `:1845-1851` does. The expiry's interrupt code is
+  `kCodeExpiry - key`, so `dispatch` recovers the connection and `client_closed_enter` closes that
+  one. `first_page`'s own cancel was already present, inside `connection_for`.
+- **Falsified, in two halves.** With `page_over` alone put back to the loop over every idle
+  connection, the new case fails `open_sessions(sc) == 1` with 0. With the per-connection close
+  alone put back to "close every idle connection", the same assertion fails the same way, which is
+  what shows the two halves are independently load-bearing: either one on its own still closes the
+  secondary connection.
+- **Not the same thing as `clsvr.cpp:766`.** That line -- actually `:774` on this tree -- is
+  `if (a.stat_dim >= stat_dim_limit(app->kind) && app->kind != AppKind::Http) a.stat_dim =
+  kNoLocalStat`, the per-kind ceiling on *statistic dimensions*, which exempts HTTP so that an
+  HTTP application past the ceiling still registers local statistics. It touches neither the idle
+  timer nor the session list, and it remains unfiled.
+- `netlab_apps_tests` 2404 assertions in 102 cases -> 2408 in 103; no existing test asserted the
+  defect, the whole suite passing unchanged with the production change in. Whole suite,
+  Debug/ASan+UBSan, GCC 15, at c8e67d0a. `spec-udp-apps.md` section 12.1 gains the verified
+  two-session rule and the port note.
 
 ### P9 — Remote Login and Video draw their interarrival after the sizes; the reference draws it first
 
