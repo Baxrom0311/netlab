@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 49
+    open findings: 47
 
 ## Settled by a reading, and NOT a finding
 
@@ -3817,7 +3817,8 @@ should not spend it again.
 ### M6 — a hello hold-timer expiry tears down only the adjacency: no LSP notification, no switchover
 
 - **Module:** mpls
-- **Status:** open -- **the notification and the mapping reset closed 2026-12-20, VERIFIED.**
+- **Status:** closed 2026-12-20, VERIFIED, with one deviation stated below. The notification and
+  the mapping reset came first, the switchover with M7.
   `timer_expires` now delegates to a `hello_adjacency_destroy` that walks `upstream_lsps`, and for
   each LSP still operational across the adjacency sets that status false, resets the mappings to
   failure when this node is the ingress, and raises an Ingress Notification carrying
@@ -3828,8 +3829,10 @@ should not spend it again.
   `0 == 1` of its own, and its FTN weight is still the configured `1.0 == -2.0`.
   **The entry was stale on one point:** "`HelloAdjacency::upstream_lsps` is written and read
   nowhere" -- it HAS been written since M11, by the LSP manager's `estab_enter`, on the adjacency
-  the LSP goes downstream across. Only the read was missing. **Still open:** the ingress's
-  switchover, which is M7's `mpls_ldp_mgr_start_switchover`. **One retained deviation:** ours still
+  the LSP goes downstream across. Only the read was missing. The ingress's switchover followed in
+  M7, later the same day, and the destroy walk now calls `start_lsp_retry` at the ingress exactly
+  where `:2620-2628` calls `mpls_ldp_mgr_start_switchover`; **with that this entry is closed.**
+  **One retained deviation:** ours still
   destroys the adjacency's session child here and the reference destroys neither the child nor the
   adjacency (its comment says the adjacency is "needed if there is recovery along the LSP path").
   Dropping that was measured against nothing -- no observable in this module's harness depends on
@@ -3932,7 +3935,7 @@ should not spend it again.
 ### M9 — the LDP Notification handler ignores the status code, and nothing relays it upstream
 
 - **Module:** mpls
-- **Status:** open -- **the status code and the upstream relay closed 2026-12-20, VERIFIED.**
+- **Status:** closed 2026-12-20, VERIFIED. The status code and the upstream relay came first.
   `LspManagerInfo` gains `status_code` and `LspInfo` gains `node_type` (`MplsT_LDP_Node_Type`,
   `mpls/include/mpls_ldp_support.h:129-134`, whose order is ingress/EGRESS/transit and not what the
   name suggests); the LDP manager branches on the code, with an empty default arm; and the LSP
@@ -3941,12 +3944,12 @@ should not spend it again.
   `tests/test_processes.cpp` -- a four-hop CR-LSP whose third hop has no adjacency towards the
   fourth -- and without the fix the relay is lost twice over (`sent` at hop 2 `0 == 1`, `received`
   at the head end `0 == 1`). **One correction to the citation:** `mpls_lsp_mgr.pr.c:1400-1420` is
-  `mpls_lsp_mgr_tag_set`, not the relay; the arm is at `:406-427`. **Two parts stay open and
-  both belong to other entries**, so they are not duplicated here: the ingress's switchover is
-  M7's `mpls_ldp_mgr_start_switchover` and the retry on `Label_Request_Aborted` is M7's
-  `mpls_ldp_mgr_start_retry`, while the `LSP.Traffic Reroute Time (seconds)` write at
-  `mpls_ldp_mgr.pr.c:1522-1527` is M30's. The ingress arm of the branch is in place and already
-  resets the mappings to failure, so both are additions to a site that now exists.
+  `mpls_lsp_mgr_tag_set`, not the relay; the arm is at `:406-427`. Three parts of the reference's
+  branch belonged to other entries and followed the same day, all onto the site this fix created:
+  the ingress's switchover and the retry on `Label_Request_Aborted` are M7's
+  `mpls_ldp_mgr_start_switchover` and `mpls_ldp_mgr_start_retry`, and the
+  `LSP.Traffic Reroute Time (seconds)` write at `mpls_ldp_mgr.pr.c:1522-1527` is M30's. **With all
+  three in, this entry is closed**; its test covers the relay, M7's and M30's cover the rest.
 - **Reference:** `mpls_ldp_mgr.pr.c:1465-1577`, `:1523`, `:1527`; `mpls_lsp_mgr.pr.c:406-427`
 - **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:647-685`; `src/proc_lsp.cpp:157-176`, `:258-265`
 - **What differs:** The reference branches on the code: No_Route at a non-ingress relays to the

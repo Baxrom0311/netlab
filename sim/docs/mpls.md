@@ -269,6 +269,22 @@ yet (see `sim/HANDOFF.md`); they are listed as open items below.
   closed the part that has an observable — the walk over `upstream_lsps` that notifies every LSP
   across the dead adjacency — and left this one alone: nothing in this module's harness measures
   the session child's lifetime, so changing it would be an unfalsifiable change.
+* **`mpls_path_support_inform_lsp_change_to_igp` has no equivalent anywhere.** The reference tells
+  the IGP whenever an LSP announced as an IGP shortcut changes state: `MPLSC_LSP_ENABLED` when it
+  comes up (`rsvp.pr.c:10930-10932`) and `MPLSC_LSP_DISABLED` when its End Time arrives
+  (`mpls_ldp_mgr.pr.c:2999-3002`). Both arms are skipped here, because no IGP module exists to
+  inform and `igp_shortcuts` is configuration this module only stores. Finding M26 ported the two
+  statements on either side of the second one and left the middle out; when `ospf` arrives, this is
+  one of the three places that have to be reconnected (the other two are the shortcut announcement
+  itself and the FIB's LDP-bind marker of 11.7 above).
+* **CR-LDP's retry walk cannot advance through the configured routes yet.**
+  `MplsLdpMgr::start_lsp_retry` (finding M7) computes `retry_immediately` from
+  `next_attempt_rte != 0` exactly as the reference does, but nothing advances that index: the
+  advance happens at route SELECTION, in `mpls_ldp_mgr_get_valid_route`, which also skips any route
+  with a hop failing `ip_rtab_addr_exists` and is the remaining two thirds of finding M27. So the
+  index never leaves 0, `retry_immediately` is always false, and the number of attempts an LSP
+  makes is governed by `Maximum Attempts` alone rather than by the route list as well. The code
+  reads the index regardless, so closing M27 needs no change on the retry side.
 * **The LDP transport is streams, not TPAL.** The reference LDP children speak to the
   transport-adaptation layer, which owns the UDP (discovery) and TCP (session) connections on
   port 646. Every send here is an ordinary `op_pk_send` on the stream towards the peer's LDP
