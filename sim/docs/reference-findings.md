@@ -1402,14 +1402,33 @@ should not spend it again.
 ### T15 — New Reno's partial-window deflation is guarded against unsigned underflow here and not there
 
 - **Module:** tcp
-- **Status:** open, unverified -- reachability not demonstrated
-- **Reference:** `tcp_conn_v3.pr.c:1712`; `include/tcp_v3.h:174` (`TcpT_Size` is `unsigned int`)
-- **Ours:** `sim/modules/tcp/src/conn.cpp:1935`
+- **Status:** open, PLAUSIBLE -- reference side VERIFIED 2026-12-20, reachability still not
+  demonstrated and nothing shipped
+- **Reference:** `tcp_conn_v3.pr.c:1709` (the subtraction, inside the
+  `tcp_seq_lt (snd_una, snd_recover)` branch of `tcp_cwnd_update`), `:500` (`cwnd` is declared
+  `TcpT_Size`), `:1692` (`acked_bytes` likewise), `:2103` (the trace prints it with `%u`);
+  `include/tcp_v3.h:174` (`TcpT_Size` is `unsigned int`)
+- **Ours:** `sim/modules/tcp/src/conn.cpp:1943-1944`
 - **What differs:** `cwnd = cwnd - acked_bytes + snd_mss` on an unsigned type wraps to about 2^32
-  if a partial ACK acknowledges more than cwnd. Ours floors at one MSS.
+  if a partial ACK acknowledges more than cwnd. Ours floors at one MSS. Both cited facts were
+  re-read and hold, and `cwnd`'s own declaration -- which the entry did not cite and which is what
+  decides whether the wrap happens at all -- is `TcpT_Size` too.
 - **Observable:** Every downstream use would behave as an unlimited window for the rest of the
   recovery epoch in the reference. Needs a large cumulative jump inside recovery; the scenario was
-  not constructed.
+  not constructed. **Still not constructed, and there is now an argument that it cannot be.** The
+  wrap needs `acked_bytes > cwnd + snd_mss` on a *partial* ACK. A partial ACK cannot advance past
+  `snd_recover`, so the jump is bounded by the distance to the next hole, which is at most the
+  segments the receiver buffered while sending duplicate ACKs -- and each of those duplicate ACKs
+  inflated `cwnd` by one MSS. `cwnd` therefore grows at least as fast as the jump the eventual
+  cumulative ACK can make. Worked example: a 44-segment window of 1460 with segments 1 and 40 lost
+  gives `acked_bytes` = 39 x 1460 = 56 940 against a `cwnd` of roughly
+  32 768 + 3 x 1460 + 41 x 1460 = 97 000. **Where the reasoning stops:** this assumes the
+  reference inflates on every duplicate ACK over the whole recovery, which our own
+  `conn.cpp:894-895` and `:2048` reproduce and which closed finding T11 corroborates, but the
+  inflation was not traced in the reference line by line for this entry. Until it is, the entry
+  stays open and no change ships -- a guard whose removal no scenario can distinguish is not
+  shippable, and reproducing a 4 GB congestion window on the strength of an untested path would be
+  the worse of the two errors.
 ### R1 — the convergence statistics are written per event here and per convergence cycle in the reference
 
 - **Module:** rip, eigrp, ospf
