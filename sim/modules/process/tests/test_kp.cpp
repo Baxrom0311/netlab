@@ -1202,6 +1202,8 @@ TEST_CASE("R2: a handle created without a budget is still unlimited") {
     }
     CHECK(kept == 200);
     CHECK(net.logs_capped() == 0);
+}
+
 TEST_CASE("K7 numbered fields outside the format: the three reference idioms, end to end") {
     // Finding K7. The reference's indexed-field API addresses a sparse map, not the format's array.
     // `include/ip_dgram_sup.h:35-38` reserves three indices under the comment "Numbered fields of
