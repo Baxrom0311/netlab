@@ -35,6 +35,15 @@ private:
     std::map<std::string, ProcessFactory, std::less<>> factories_;
 };
 
+// A module that was given an inert stand-in because no factory was registered for its process
+// model. Recorded, never silent: `allow_missing_processes` buys a model that loads, not a model
+// that runs, and the difference has to be visible to whoever reports the result.
+struct InertModule {
+    std::string node;
+    std::string module;
+    std::string process_model;  // the registry key that was not found
+};
+
 struct InstantiateOptions {
     std::string scenario;                  // empty: first scenario if any
     bool allow_missing_processes = false;  // inert behaviour instead of an error
@@ -46,6 +55,8 @@ struct Instance {
     std::uint64_t seed = 0;
     SimTime duration;  // scenario duration (0 when the model has no scenario)
     std::string scenario;
+    // Non-empty only when `allow_missing_processes` was set: the modules that are not running.
+    std::vector<InertModule> inert;
 };
 
 Result<Instance> instantiate(const model::Model& m, const ProcessRegistry& processes, const InstantiateOptions& opt = {});
