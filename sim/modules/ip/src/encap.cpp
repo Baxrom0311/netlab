@@ -51,6 +51,12 @@ std::int32_t IpEncap::protocol_number(std::string_view name) {
     return proto::unspecified;
 }
 
+const char* IpEncap::protocol_label(std::int32_t protocol) {
+    for (const auto& [name, number] : protocol_table())
+        if (number == protocol) return name.c_str();
+    return "";
+}
+
 const FsmDef& IpEncap::table() {
     static const FsmDef def = [] {
         FsmDef d;

@@ -201,6 +201,8 @@ public:
 
     // Protocol number of a registered protocol name, or proto::unspecified.
     static std::int32_t protocol_number(std::string_view name);
+    // The reverse: the registry label of a protocol number, or "" when the table has none.
+    static const char* protocol_label(std::int32_t protocol);
 
 private:
     struct Neighbour {
