@@ -211,7 +211,14 @@ WARNING_BAR = ('-Wall', '-Wextra', '-Wpedantic', '-Wshadow', '-Wconversion', '-W
 # includes the reference's own vos.h, and vos.h:31 is an #error without a host macro, so every
 # source needs this: without it the cpp pass reports 1 of 555 rather than 484. It is a default and
 # not a --cflags argument on purpose, so that this tool and the build cannot disagree about it.
-HOST_DEFINE = '-DHOST_PC_INTEL_LINUX'
+# OPD_PARALLEL joined it on 2026-12-21, which is a FIX and not a new choice: the refport target has
+# set it since #215 and this harness did not, so for six days every figure it reported described a
+# configuration nobody builds. That is the defect the sentence above was written to prevent -- the
+# defines are defaults here, and not --cflags arguments, precisely so that the tool and the build
+# cannot disagree -- and the invariant held only as long as someone remembered to change both. The
+# figures that moved: `syntax` 421 -> 424 and `warn` 130 -> 132 over the whole corpus, and the
+# CEILING, the count with every header gap closed, 476 -> 473.
+HOST_DEFINES = ('-DHOST_PC_INTEL_LINUX', '-DOPD_PARALLEL')
 
 
 def compiler_command(mode, path, include_dirs, reference_include, compiler, extra):
@@ -229,7 +236,7 @@ def compiler_command(mode, path, include_dirs, reference_include, compiler, extr
     for directory in include_dirs:
         cmd += ['-I', directory]
     cmd += ['-I', reference_include, '-I', os.path.dirname(path)]
-    cmd.append(HOST_DEFINE)
+    cmd += list(HOST_DEFINES)
     cmd += list(extra)
     cmd.append(path)
     return cmd

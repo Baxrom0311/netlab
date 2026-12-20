@@ -45,7 +45,7 @@ CLASSES = ('uninitialized', 'sometimes-uninitialized', 'conditional-uninitialize
 FLAGS = ['-Wno-everything'] + ['-W' + c for c in CLASSES]
 
 
-def counts_for(clang, path, include_dirs, defines):
+def counts_for(clang, path, include_dirs, defines, quiet=False):
     cmd = [clang, '-fsyntax-only', '-std=gnu11'] + FLAGS
     for d in include_dirs:
         cmd += ['-I', d]
@@ -60,6 +60,8 @@ def counts_for(clang, path, include_dirs, defines):
             found[tag] = found.get(tag, 0) + 1
     # A hard error means the gate measured nothing, which must not read as clean.
     if 'error:' in proc.stderr:
+        if quiet:   # the self-test breaks a compile ON PURPOSE; its noise is not a diagnostic.
+            return None, proc.stderr
         print('flow_gate: %s did not compile:' % os.path.basename(path), file=sys.stderr)
         print('\n'.join(l for l in proc.stderr.splitlines() if 'error:' in l)[:2000], file=sys.stderr)
         return None, proc.stderr
@@ -82,6 +84,79 @@ def parse_baseline(path):
     return expected
 
 
+def compare(measured, expected, present):
+    """The whole verdict, as a list of complaints. Pure, so the self-test can drive it."""
+    failures = []
+    for name in present:
+        got = measured.get(name)
+        if got is None:
+            failures.append('%s: did not compile, so nothing was measured' % name)
+            continue
+        if name not in expected:
+            failures.append('%s: ported but not listed in the baseline -- add it with its '
+                            'measured counts' % name)
+            continue
+        want = expected[name]
+        for tag in CLASSES:
+            g, w = got.get(tag, 0), want.get(tag, 0)
+            if g > w:
+                failures.append('%s: -W%s rose from %d to %d' % (name, tag, w, g))
+            elif g < w:
+                failures.append('%s: -W%s FELL from %d to %d -- the reference was patched, or the '
+                                'gate stopped seeing it; update the baseline and say which'
+                                % (name, tag, w, g))
+    for name in expected:
+        if name not in present:
+            failures.append('%s: listed in the baseline but no longer in ref/src/' % name)
+    return failures
+
+
+def self_test(measured, expected, present, clang, src_dir):
+    """Can this gate go RED?
+
+    A check that cannot fail is not a check -- the same defect class as the ASan+UBSan blindness
+    this gate exists to cover, and as a `ninja | grep | head` pipeline that exits 0 because `head`
+    closed the pipe. So the gate proves on EVERY run that each of its four verdicts still fires,
+    rather than resting on someone having tried it by hand once. Returns the verdicts that did NOT
+    fire; an empty list is the pass.
+    """
+    import copy
+    broken = []
+    # 1. a count that rose -- the case a newly ported defect takes.
+    for name, want in expected.items():
+        for tag in CLASSES:
+            if want.get(tag, 0) > 0:
+                lowered = copy.deepcopy(expected)
+                lowered[name][tag] -= 1
+                if not compare(measured, lowered, present):
+                    broken.append('a risen count was not reported (%s -W%s)' % (name, tag))
+                break
+        else:
+            continue
+        break
+    else:
+        broken.append('no baseline entry has a nonzero count, so the risen-count verdict is untested')
+    # 2. a ported file nobody listed.
+    if present:
+        dropped = {k: v for k, v in expected.items() if k != present[0]}
+        if not compare(measured, dropped, present):
+            broken.append('an unlisted ported file was not reported')
+    # 3. a baseline entry whose file is gone.
+    ghost = dict(expected)
+    ghost['no_such_file.ex.c'] = {}
+    if not compare(measured, ghost, present):
+        broken.append('a baseline entry with no file was not reported')
+    # 4. a file that did not compile must read as FAILED, never as clean. Measured for real, on one
+    #    file with the include path removed, because this is the verdict a silent pass would hide.
+    if present:
+        got, _ = counts_for(clang, os.path.join(src_dir, present[0]), [], [], quiet=True)
+        if got is not None:
+            broken.append('a file that cannot compile was measured as if it had')
+        elif not compare({present[0]: None}, expected, [present[0]]):
+            broken.append('a file that did not compile was not reported')
+    return broken
+
+
 def main():
     clang, src_dir, baseline, includes, defines = (
         sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4].split(';'), sys.argv[5].split(';'))
@@ -92,36 +167,28 @@ def main():
     defines = [d for d in defines if d]
     expected = parse_baseline(baseline)
     present = sorted(f for f in os.listdir(src_dir) if f.endswith('.c'))
-    failures = []
+    measured = {}
+    detail = {}
     for name in present:
         got, err = counts_for(clang, os.path.join(src_dir, name), include_dirs, defines)
-        if got is None:
-            failures.append('%s: did not compile, so nothing was measured' % name)
-            continue
-        if name not in expected:
-            failures.append('%s: ported but not listed in %s -- add it with its measured counts'
-                            % (name, os.path.basename(baseline)))
-            continue
-        want = expected[name]
-        for tag in CLASSES:
-            g, w = got.get(tag, 0), want.get(tag, 0)
-            if g > w:
-                failures.append('%s: -W%s rose from %d to %d' % (name, tag, w, g))
-                for line in err.splitlines():
-                    if '[-W%s]' % tag in line:
-                        failures.append('    ' + line.strip())
-            elif g < w:
-                failures.append('%s: -W%s FELL from %d to %d -- the reference was patched, or the '
-                                'gate stopped seeing it; update the baseline and say which'
-                                % (name, tag, w, g))
-    for name in expected:
-        if name not in present:
-            failures.append('%s: listed in the baseline but no longer in ref/src/' % name)
+        measured[name] = got
+        detail[name] = err
+    failures = compare(measured, expected, present)
     if failures:
+        for name in present:
+            for line in detail.get(name, '').splitlines():
+                if 'warning:' in line:
+                    failures.append('    ' + line.strip())
         print('flow_gate: FAILED\n  ' + '\n  '.join(failures))
         return 1
+    broken = self_test(measured, expected, present, clang, src_dir)
+    if broken:
+        print('flow_gate: the gate itself cannot fail, which makes its pass meaningless:\n  '
+              + '\n  '.join(broken))
+        return 1
     total = sum(sum(v.values()) for v in expected.values())
-    print('flow_gate: %d files, %d known sites, none new' % (len(present), total))
+    print('flow_gate: %d files, %d known sites, none new; all four verdicts still fire'
+          % (len(present), total))
     return 0
 
 
