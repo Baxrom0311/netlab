@@ -1205,8 +1205,22 @@ should not spend it again.
 ### W17 — 802.11g never raises its slot time or CWmin for non-ERP peers
 
 - **Module:** wireless
-- **Status:** open, unverified -- unreachable in this module today
-- **Reference:** `wlan_mac.pr.m` extracted x1082-1096, x3329, x3340, x4577, x6034-6066, x2311-2330
+- **Status:** open, reference side VERIFIED 2026-12-20; CONFIRMED unreachable in this module,
+  nothing shipped.
+- **Reference:** read with `strings -n 1 wlan_mac.pr.m` on 2026-12-20. x1082-1096 ~ lines
+  1105-1125: the 11g branch sets `slot_time = 9E-06` and `cw_min = 15` with the comments "We will
+  increase it to 20 usec (long) if we detect that we operate in an IBSS or in a BSS that also has
+  non-ERP STAs associated" and "Initially we pick the lower CWmin and increase it to 31".
+  `wlan_slot_time_set` (lines 3995-4007) is the recompute: `slot_time = new_slot_time;` then
+  DIFS, PIFS and EIFS derived again. x6034-6066 ~ lines 6518-6540: on joining a BSS, `cw_min` is
+  15 or 31 by the AP's `is_erp`, and for a non-ERP AP `operational_speed` is lowered to 11 Mbit/s
+  or 5.5 Mbit/s. The `non_erp_present` flag is maintained from the AP's own station count
+  (lines 3575-3591, 6543-6560) and carried in the beacon (line 3612).
+- **CONFIRMED unreachable here (2026-12-20).** The builder can put an 11b and an 11g station in
+  one BSS, but nothing would drive the change: this MAC has no `non_erp_present` state, its
+  beacon format carries no non-ERP bit (only timestamp, interval, DS parameter set and supported
+  rates), and an access point does not count non-ERP associates. W17 is a feature gap, not a
+  defect a test in this module could falsify, and nothing was shipped for it.
 - **Ours:** `sim/modules/wireless/src/constants.cpp:72-82`
 - **What differs:** The reference treats 11g slot time and CWmin as mutable state driven by the
   presence of non-ERP stations -- 9 us / 15 initially, raised to 20 us / 31 with a DIFS and PIFS
