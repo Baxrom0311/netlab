@@ -286,3 +286,25 @@ add_test(NAME netlab_refport_flow_gate
           "${CMAKE_CURRENT_SOURCE_DIR}/include;${CMAKE_CURRENT_SOURCE_DIR}/ref/include"
           "HOST_PC_INTEL_LINUX;OPD_PARALLEL")
 set_tests_properties(netlab_refport_flow_gate PROPERTIES SKIP_RETURN_CODE 77)
+
+# The same four classes over OUR OWN C++, at zero rather than as a ratchet, because the whole
+# product measures clean. It is a separate test because it is slow -- 191 s standalone, 244 s under
+# ctest, over 815 translation units four at a time on the Debug tree, 2026-12-21 -- and because the
+# two phases answer different questions.
+#
+# It is not redundant with the project's -Werror bar. That bar is GCC's, and GCC 15 on this machine,
+# -Wall -Wextra, compiling for real, reports `int p; if (c) p = 1; return p;` at NO optimisation
+# level -- -O0, -O1 and -O2 alike -- while Clang reports it at all three. GCC catches only the
+# unconditional `int p; return p;`. The conditional shape is the shape of all eleven K14 sites, so
+# until now it had no check over our own C++ at all.
+#
+# It drives compile_commands.json, so every unit is measured with the flags it is really built with
+# and the gate reproduces from the build rather than from a list someone maintains. Like the phase
+# above it skips without clang, and it proves on every run that it can still go red, by compiling a
+# conditionally uninitialised read with a real unit's own flags.
+add_test(NAME netlab_refport_flow_gate_cxx
+  COMMAND ${CMAKE_COMMAND} -E env python3 -I
+          ${CMAKE_CURRENT_SOURCE_DIR}/tests/flow_gate.py --cxx
+          "$<IF:$<BOOL:${NETLAB_CLANG}>,${NETLAB_CLANG},>"
+          ${CMAKE_BINARY_DIR})
+set_tests_properties(netlab_refport_flow_gate_cxx PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 1200)
