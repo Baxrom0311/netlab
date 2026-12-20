@@ -356,9 +356,8 @@ OPNET distribution strings use OPNET's argument order (`simple_source` offers `e
 `triangular (min, max)`, `uniform (min, max)`, `uniform_int (min, max)`, `weibull (shape, scale)`,
 `constant (mean)`, `lognormal (mean, variance)`, `poisson`, `binomial`, `bernoulli`, `geometric`,
 `fast_normal`, plus `chi_square`, `extreme`, `laplace`, `logistic`, `power function` and
-`rayleigh`, all six added 2026-12-20 by finding N9, and `scripted (filename)`, whose playback
-exists in `netlab::rng` but whose file read needs the still-unimplemented `op_prg_gdf_read`, so
-the name is refused). The two names `oms_dist_load` registers by hand rather than looking up --
+`rayleigh`, all six added 2026-12-20 by finding N9, and `scripted (filename)`, also 2026-12-20 --
+see below). The two names `oms_dist_load` registers by hand rather than looking up --
 `oms_pareto` and `smoothed pareto` (`oms_dist_support.ex.c:588-598`) -- load as well:
 `oms_pareto` is `pareto` under another name and `smoothed pareto` is its own two-branch shape
 (`:1190-1216`), both taking OPNET's `(location, shape)`. `op_dist_load(name, a, b)` /
@@ -373,6 +372,61 @@ current process's stream; `op_dist_uniform(limit)` and `op_dist_exponential(mean
 `op_prg_list_*` is a list of element pointers with head/tail/index positions, `op_prg_mem_*` wrap
 zero-initialised allocation, `op_prg_str_decomp` splits on delimiters, `op_prg_log_*` /
 `op_prg_odb_*` / `op_sim_message` go to the network log (unordered across partitions; not a result).
+
+### `scripted (filename)` and the GDF format (finding N9, 2026-12-20)
+
+`scripted` is the one distribution whose argument is a file name. The reference intercepts the
+name in `oms_dist_load_from_string` (`oms_dist_support.ex.c:184-196`) and
+`oms_dist_scaled_load_from_string` (`:298-310`), *before* either argument is converted to a
+double, and routes it to `oms_dist_load_from_file` (`:420-484`), which reads the file with
+`op_prg_gdf_read` and stores one double per returned line. `op_dist_load_from_string` and
+`op_dist_scaled_load_from_string` do the same here; `op_dist_load`, whose arguments are doubles,
+refuses the name, which is what keeps a file name from reaching N7's `constant (arg0)` fallback
+and becoming a constant stream of zeroes. The scaled form applies **no factor**: a played-back
+table has no first argument to scale.
+
+The kernel does not ship as source, so what `op_prg_gdf_read` does was taken from the reference's
+own Programming-package manual (OPNET Modeler 14.5, DES-13-16/17), which states it exactly:
+
+* the argument carries **no path and no suffix**;
+* the KP looks for `<name>.gdf` in the model directories **first** and, only if no directory holds
+  one, for `<name>.csv` -- so the extension is the outer loop and the directory the inner one;
+* the result is a list of strings, **one per line**, head = first line. For a csv that means one
+  entry per *row*, not per comma-separated value, which is why `oms_dist_scripted_file_outcome`
+  can read one double from each;
+* **blank lines** (whitespace only) are not placed in the list;
+* **comment lines whose first column is `#`** are not placed in the list -- the first column, so a
+  `#` after any whitespace is data;
+* **leading whitespace is removed** from every line that is kept;
+* `OPC_NIL` (here `KpError::NotFound`) when no file could be opened. A file that exists and
+  reduces to nothing is an **empty list**, which is a different outcome: the callers that care test
+  the return against `OPC_NIL` and the size separately (`llm/llm_support.ex.c:494`,
+  `atm/ams_arp_sup_v2.ex.c:94-99`), while others conflate the two
+  (`eigrp/eigrp_metric_support.ex.c:179` calls `op_sim_end` on size 0 and never looks at the
+  pointer).
+
+`umts/umts_pathloss_file_support.ex.c:102` passes the literal `"globalinfo.pathloss"`, which is
+the installation's `globalinfo.pathloss.gdf` -- independent evidence from `std/` that the KP
+appends the extension rather than expecting it.
+
+Each line becomes a double the way `oms_string_to_double_unlocalize` makes one
+(`utilities/oms/oms_string_support.ex.c:316-338`): a C-locale `atof`, which converts the leading
+numeric prefix and yields `0.0` when there is none. So a non-numeric line contributes `0.0` and a
+row `8,9,10` contributes `8`. `std::from_chars` is the locale-independent equivalent and parses
+the same prefix.
+
+Where the KP looks is `Network::set_model_dirs` -- the reference's `mod_dirs` preference. It is an
+**ordered** list and is never scanned by directory iteration, so a lookup is a deterministic
+sequence of `open()` attempts and cannot depend on a filesystem's enumeration order. The default is
+empty, so a simulation that reads no file is unaffected. Two deliberate deviations: a name holding
+a path separator or a `..` component is refused rather than resolved (the manual says the argument
+carries no path, and what supplies it is a scenario attribute); and a failed read is an error,
+where the reference prints a minor ODB message and carries on with a handle whose outcome
+procedure is nil, which the next `oms_dist_outcome` dereferences (`:444-451` against `:641-646`).
+`op_dist_load_from_file` also refuses an EMPTY table and a `dist_name` other than `scripted`,
+neither of which `oms_dist_load_from_file` checks -- with `num_outcomes == 0`,
+`oms_dist_scripted_file_outcome:674-679` reads `file_outcome_ptr[0]` out of a zero-length
+allocation and then computes `% 0`, so the reference's own behaviour there is undefined.
 
 ## 10. Textbook models rebuilt in C++ (`netlab::process::models`)
 
@@ -478,9 +532,10 @@ than the lookahead being refused deterministically while the event still fires.
 * 76 declared KPs return `KpError::Unimplemented` (`op_sar_*`, `op_anim_*`, `op_apptrack_*`,
   radio/route/table/traffic-demand families, colours, mutexes, dimensioned statistics, position
   and state attributes, memory objects); see `process-kp-coverage.md`.
-* `op_dist_load` has every name `base/dist_source.pr.m` enumerates except `scripted`, whose
-  argument is a file name and whose read needs `op_prg_gdf_read`; `fast_normal` is an alias of
-  `normal` rather than a shape of its own, as it is in the reference (finding N9).
+* `op_dist_load` has every name `base/dist_source.pr.m` enumerates. `scripted` is reached
+  through `op_dist_load_from_string` rather than through `op_dist_load`, whose arguments are
+  doubles, as in the reference; `fast_normal` is an alias of `normal` rather than a shape of its
+  own, also as in the reference (finding N9).
 * A cross-partition `Evhandle` is cancellable (`op_ev_cancel` hands the kernel an anti-message),
   but only while the cancellation can overtake the event: `now + D(sender partition, destination
   partition) <= event time`, `D` being the kernel's partition distance (see sim/docs/kernel.md).

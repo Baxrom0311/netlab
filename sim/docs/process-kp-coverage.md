@@ -7,10 +7,10 @@ Status: **implemented** = same name and observable semantics; **adapted** = C++-
 | status | count |
 |---|---|
 | implemented | 208 |
-| adapted | 41 |
+| adapted | 43 |
 | partial | 4 |
-| unimplemented | 75 |
-| total | 328 |
+| unimplemented | 74 |
+| total | 329 |
 
 Provenance (so that name fidelity is not taken on trust): `kernel name` is yes when the simulation kernel of the studied installation exports that name (704 of them); `model uses` counts the call sites in the shipped model library. A procedure that is not a kernel name is ours, and its note says so.
 
@@ -228,7 +228,7 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | prg | `op_prg_cmo_define` | unimplemented | yes | 6 |  |
 | prg | `op_prg_cmo_alloc` | unimplemented | yes | 133 |  |
 | prg | `op_prg_cmo_dealloc` | unimplemented | yes | 50 |  |
-| prg | `op_prg_gdf_read` | unimplemented | yes | 20 |  |
+| prg | `op_prg_gdf_read` | adapted | yes | 20 | a vector of lines, not a List* of char*; .gdf across every model dir, then .csv; blank and #-comment lines dropped, leading space stripped (N9) |
 | prg | `op_prg_insert_sorted` | unimplemented | no | 1 | our name (OPNET: op_prg_list_insert_sorted) |
 | prg | `op_prg_mt_global_lock` | unimplemented | yes | 4 |  |
 | prg | `op_prg_mt_global_unlock` | unimplemented | yes | 4 |  |
@@ -297,8 +297,9 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | pro | `op_pro_registry_attr_set` | adapted | no | 0 | our addition (OPNET uses oms_pr_attr_set) |
 | pro | `op_pro_registry_attr_get` | adapted | no | 0 | our addition (OPNET uses oms_pr_attr_get) |
 | pro | `op_pro_registry_discover` | adapted | no | 0 | our addition (OPNET uses oms_pr_process_discover); ordered by handle |
-| dist | `op_dist_load` | partial | yes | 45 | OPNET names/argument order, all 23 plus oms_pareto and smoothed pareto (N9); scripted needs a file name, so it is refused here and loaded by op_dist_load_from_string; an unknown name falls back to constant(arg0) (N7) |
-| dist | `op_dist_load_from_string` | implemented | no | 0 | our addition: parses "name (a, b)" |
+| dist | `op_dist_load` | partial | yes | 45 | OPNET names/argument order, all 23 plus oms_pareto and smoothed pareto (N9); scripted takes a file name, so it is refused here and loaded by op_dist_load_from_string, as in the reference; an unknown name falls back to constant(arg0) (N7) |
+| dist | `op_dist_load_from_string` | implemented | no | 0 | our addition: parses "name (a, b)"; routes scripted (filename) to op_dist_load_from_file |
+| dist | `op_dist_load_from_file` | adapted | no | 0 | our name (OPNET: oms_dist_load_from_file); a failed read is an error, not a nil outcome procedure (N9) |
 | dist | `op_dist_scaled_load_from_string` | implemented | no | 0 | our name (OPNET: oms_dist_scaled_load_from_string); scales arg0, and arg1 for uniform/uniform_int (N5) |
 | dist | `op_dist_outcome` | implemented | yes | 51 | per-process stream |
 | dist | `op_dist_uniform` | implemented | yes | 218 |  |

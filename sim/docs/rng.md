@@ -42,9 +42,13 @@ playback position is the one piece of state a `Distribution` carries between sam
 to the distribution, as `current_index` does in the reference's handle, and a copy carries it.
 Still absent from OPNET's 23: `fast_normal` alone, which `op_dist_load` aliases to `normal` rather
 than giving a shape of its own (the reference's own moment helpers return the same thing for the
-two, `:914-917`/`:984-987` against `:898-901`/`:965-968`). The FILE form of `scripted` --
-`scripted (sizes.csv)` -- needs `op_prg_gdf_read`, which is still unimplemented, so `op_dist_load`
-refuses that name instead of letting the `constant` fallback read a file name as a number.
+two, `:914-917`/`:984-987` against `:898-901`/`:965-968`). The FILE form of `scripted` is implemented as well (2026-12-20): `op_dist_load_from_string`
+intercepts the name before it reads either argument as a number, exactly where
+`oms_dist_load_from_string:184-196` intercepts it, and hands the file name to
+`op_dist_load_from_file`, which reads it with the new `op_prg_gdf_read` and builds the table.
+`op_dist_load` itself still refuses the name -- its arguments are doubles, and the reference never
+routes `scripted` to `oms_dist_load` either. See `sim/docs/process.md` §9 for what the GDF format
+turned out to require.
 
 `smoothed pareto` is reachable here from an attribute string and in the reference is not: both of
 the reference's string front ends destroy the blank in the name before the `strcmp` that would

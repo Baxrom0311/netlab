@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -215,6 +216,143 @@ TEST_CASE("op_dist_load maps OPNET names and argument order onto rng distributio
     CHECK(!op_dist_load_from_string("normal (mean, variance)"));
     CHECK(!op_dist_load("normal", 0, -1));
     CHECK(!op_dist_load("uniform", 5, 1));
+}
+
+TEST_CASE("N9: op_prg_gdf_read and scripted's file form") {
+    // `op_prg_gdf_read`'s behaviour is the one stated in the reference's Programming-package
+    // manual (OPNET Modeler 14.5, DES-13-16/17), the kernel itself not shipping as source: no path
+    // and no suffix in the argument, `<dir>/<name>.gdf` across every model directory first and
+    // `<dir>/<name>.csv` across every model directory only if none held a .gdf, one list entry per
+    // LINE, blank lines dropped, `#` in the FIRST column dropped, leading whitespace stripped.
+    namespace fs = std::filesystem;
+    const fs::path root = fs::temp_directory_path() / ("netlab_n9_gdf_" + std::to_string(::getpid()));
+    fs::remove_all(root);
+    fs::create_directories(root / "a");
+    fs::create_directories(root / "b");
+    auto put = [](const fs::path& p, const std::string& body) {
+        std::ofstream o(p, std::ios::binary);
+        o << body;
+    };
+    // `sizes` exists as a .gdf in the SECOND directory and as a .csv in the first: the .gdf wins,
+    // because the extension is the outer loop and the directory the inner one.
+    put(root / "a" / "sizes.csv", "111\n222\n");
+    put(root / "b" / "sizes.gdf",
+        "# bytes per packet, one per line\n"
+        "\n"
+        "   1024\n"
+        "2048\n"
+        "\t \n"
+        "   # indented, so the hash is NOT in the first column and the line is DATA\n"
+        "512\n");
+    put(root / "a" / "only.csv", "7\n8,9,10\nnot a number\n");
+    put(root / "a" / "empty.gdf", "#all comment\n\n   \n");
+
+    Network net({.seed = 1});
+    net.set_model_dirs({(root / "a").string(), (root / "b").string()});
+    auto h = add_scripted(net, "a");
+    const ObjId m = add_proc(net, "n1", "a", "a");
+    (void)m;
+    std::vector<int> failed;
+    bool ran = false;
+    h->on_init = [&](Process&) {
+        ran = true;
+        // The .gdf in dir b beats the .csv in dir a.
+        auto g = op_prg_gdf_read("sizes");
+        if (!g) { failed.push_back(__LINE__); return; }
+        const std::vector<std::string> want{
+            "1024", "2048",
+            "# indented, so the hash is NOT in the first column and the line is DATA",
+            "512"};
+        if (*g != want) failed.push_back(__LINE__);
+
+        // No .gdf anywhere, so the .csv is taken. One entry per LINE: `8,9,10` is ONE entry.
+        auto c = op_prg_gdf_read("only");
+        if (!c) { failed.push_back(__LINE__); return; }
+        if (*c != std::vector<std::string>{"7", "8,9,10", "not a number"}) failed.push_back(__LINE__);
+
+        // A file that exists but holds nothing but comments and blanks reads as an EMPTY LIST,
+        // which is not the same thing as a failed read: the reference's callers that distinguish
+        // them test the return against OPC_NIL and the size separately (llm/llm_support.ex.c:494,
+        // atm/ams_arp_sup_v2.ex.c:94-99). The `scripted` loader below refuses the empty table all
+        // the same, for a reason given there.
+        auto e = op_prg_gdf_read("empty");
+        if (!e || !e->empty()) failed.push_back(__LINE__);
+
+        // Missing, a path, and the suffix spelled out (which looks for `sizes.gdf.gdf`).
+        if (op_prg_gdf_read("nothing").error() != KpError::NotFound) failed.push_back(__LINE__);
+        if (op_prg_gdf_read("sizes.gdf").error() != KpError::NotFound) failed.push_back(__LINE__);
+        if (op_prg_gdf_read("b/sizes").error() != KpError::InvalidArgument) failed.push_back(__LINE__);
+        if (op_prg_gdf_read("../a/sizes").error() != KpError::InvalidArgument) failed.push_back(__LINE__);
+        if (op_prg_gdf_read("").error() != KpError::InvalidArgument) failed.push_back(__LINE__);
+
+        // `scripted (sizes)`: the table is the file's lines read as doubles the way
+        // `oms_string_to_double_unlocalize` reads them, and it plays back cyclically consuming no
+        // draw (oms_dist_support.ex.c:664-681).
+        auto d = op_dist_load_from_string("scripted (sizes)");
+        if (!d) { failed.push_back(__LINE__); return; }
+        if (d->spec().name != "scripted") failed.push_back(__LINE__);
+        // The comment line that survived the drop (its `#` is not in column 1) is not a number, so
+        // atof gives 0.0 -- the reference's behaviour, not an error.
+        if (d->spec().params != std::vector<double>{1024, 2048, 0, 512}) failed.push_back(__LINE__);
+        for (int cycle = 0; cycle < 2; ++cycle)
+            for (double v : {1024.0, 2048.0, 0.0, 512.0})
+                if (op_dist_outcome(*d).value_or(-1) != v) failed.push_back(__LINE__);
+
+        // `8,9,10` becomes 9... no: it becomes 8, because atof stops at the comma.
+        auto c2 = op_dist_load_from_string("scripted (only)");
+        if (!c2) { failed.push_back(__LINE__); return; }
+        if (c2->spec().params != std::vector<double>{7, 8, 0}) failed.push_back(__LINE__);
+
+        // The traffic-scaling load takes the same branch and applies NO factor: a played-back
+        // table has no first argument to scale (:298-310).
+        auto s = op_dist_scaled_load_from_string("scripted (sizes)", 0.5);
+        if (!s) { failed.push_back(__LINE__); return; }
+        if (s->spec().params != d->spec().params) failed.push_back(__LINE__);
+
+        // Failures: a file that cannot be read, a table with nothing in it, the wrong number of
+        // arguments, and `op_dist_load` itself, which must still refuse the name rather than let
+        // N7's `constant (arg0)` fallback read a file name as a number.
+        if (op_dist_load_from_string("scripted (missing)").error() != KpError::NotFound)
+            failed.push_back(__LINE__);
+        if (op_dist_load_from_string("scripted (empty)").error() != KpError::NotFound)
+            failed.push_back(__LINE__);
+        if (op_dist_load_from_string("scripted (a, b)").error() != KpError::InvalidArgument)
+            failed.push_back(__LINE__);
+        if (op_dist_load_from_string("scripted ()").error() != KpError::InvalidArgument)
+            failed.push_back(__LINE__);
+        if (op_dist_load("scripted", 0, 0).error() != KpError::InvalidArgument)
+            failed.push_back(__LINE__);
+        if (op_dist_load_from_file("exponential", "sizes").error() != KpError::InvalidArgument)
+            failed.push_back(__LINE__);
+
+        // Determinism: the whole thing consumed no draw from this process's stream. A `scripted`
+        // attribute therefore leaves every other distribution sharing the stream exactly where it
+        // was, which is what makes it safe on the parallel path.
+        if (op_dist_uniform(1.0).value_or(-1) < 0) failed.push_back(__LINE__);
+    };
+    REQUIRE(net.run_until(sec(1)));
+    REQUIRE(ran);   // an empty `failed` means nothing unless the body actually ran
+    CHECK(failed == std::vector<int>{});
+    CHECK(net.errors().empty());
+
+    // With no model directories at all, nothing can be found -- which is the state of every other
+    // test in this file and the reason none of them had to change.
+    Network bare({.seed = 1});
+    auto hb = add_scripted(bare, "a");
+    add_proc(bare, "n1", "a", "a");
+    std::vector<int> bare_failed;
+    bool bare_ran = false;
+    hb->on_init = [&](Process&) {
+        bare_ran = true;
+        if (op_prg_gdf_read("sizes").error() != KpError::NotFound) bare_failed.push_back(__LINE__);
+        if (op_dist_load_from_string("scripted (sizes)").error() != KpError::NotFound)
+            bare_failed.push_back(__LINE__);
+    };
+    REQUIRE(bare.run_until(sec(1)));
+    REQUIRE(bare_ran);
+    CHECK(bare_failed == std::vector<int>{});
+
+    fs::remove_all(root);
 }
 
 TEST_CASE("op_dist_scaled_load_from_string scales the first argument, not the outcome") {

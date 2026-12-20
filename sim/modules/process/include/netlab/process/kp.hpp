@@ -406,7 +406,20 @@ KpStatus op_prg_pmo_alloc();             // Unimplemented
 KpStatus op_prg_cmo_define();            // Unimplemented
 KpStatus op_prg_cmo_alloc();             // Unimplemented
 KpStatus op_prg_cmo_dealloc();           // Unimplemented
-KpStatus op_prg_gdf_read();              // Unimplemented
+// `op_prg_gdf_read (file_name)`: a general data file's contents, one string per line.
+// `file_name` carries NO path and NO suffix. The KP looks for `<dir>/<file_name>.gdf` in each of
+// `NetworkConfig::model_dirs` in order and, only if no directory holds one, for
+// `<dir>/<file_name>.csv` the same way -- the reference's own search order, stated in its
+// Programming-package manual (Modeler 14.5, DES-13-17, "looks first for a general data file (.gdf
+// suffix) ... If none is found, it looks ... for a comma-separated value file"). Three processing
+// steps from the same page are reproduced: a blank line (whitespace only) is left out of the list,
+// a line whose FIRST column is `#` is left out, and leading whitespace is removed from every line
+// that is kept. `NotFound` is the reference's OPC_NIL return.
+//
+// A name holding a path separator or a `..` component is refused rather than resolved. The
+// reference does not guard it; its own manual says the argument carries no path, and what supplies
+// the name is a scenario attribute.
+KpResult<std::vector<std::string>> op_prg_gdf_read(std::string_view file_name);
 KpStatus op_prg_insert_sorted();         // Unimplemented
 KpStatus op_prg_mt_global_lock();        // Unimplemented
 KpStatus op_prg_mt_global_unlock();      // Unimplemented
@@ -508,12 +521,26 @@ KpResult<std::vector<ProHandle>> op_pro_registry_discover(
 // triangular(min,max), poisson(mean), binomial(n,p), bernoulli(p), geometric(p),
 // fast_normal(mean,variance), and since finding N9 chi_square(mean = dof),
 // extreme(location,scale), laplace(mean,scale), logistic(mean,scale),
-// `power function`(shape,scale) and rayleigh(mean) -- whose argument is the MEAN, not sigma.
-// `scripted (filename)` is refused as Unimplemented: the playback exists in netlab::rng but the
-// file read needs op_prg_gdf_read. An unrecognised name is NOT an error -- it loads
+// `power function`(shape,scale) and rayleigh(mean) -- whose argument is the MEAN, not sigma --
+// plus the two names `oms_dist_load` registers by hand rather than looking up,
+// `oms_pareto`(location,shape) and `smoothed pareto`(location,shape) (:588-598).
+// `scripted (filename)` is refused HERE, because its argument is a file name rather than a
+// number; it is loaded by `op_dist_load_from_string` below, which intercepts the name exactly as
+// `oms_dist_load_from_string:184-196` does. An unrecognised name is NOT an error -- it loads
 // `constant (arg0)` with a message, as oms_dist_load does (finding N7).
 KpResult<rng::Distribution> op_dist_load(std::string_view name, double a = 0, double b = 0);
 KpResult<rng::Distribution> op_dist_load_from_string(std::string_view spec);  // "exponential (1.0)"
+// `oms_dist_load_from_file` (oms_dist_support.ex.c:420-484): the `scripted` form. The file is read
+// with `op_prg_gdf_read` and every line it returns becomes one outcome, converted the way
+// `oms_string_to_double_unlocalize` converts it -- C-locale `atof`, so a line that is not a number
+// contributes 0.0 and `1,2,3` contributes 1.0, because the list holds one entry per LINE and not
+// per comma-separated value. The table is then handed to `rng::scripted`, which plays it back
+// cyclically and consumes no draw. `dist_name` is the reference's first argument and must be
+// `scripted`; nothing else reaches this procedure there either.
+//
+// Where the reference differs: a failed read leaves its handle with a NIL outcome procedure and
+// the next `oms_dist_outcome` dereferences it (:444-451 against :641-646). We return the error.
+KpResult<rng::Distribution> op_dist_load_from_file(std::string_view dist_name, std::string_view file_name);
 // `oms_dist_scaled_load_from_string` (oms_dist_support.ex.c:253-378): the traffic-scaling load.
 // It multiplies the FIRST argument by the factor and reloads the distribution; the second
 // argument is scaled only for `uniform` and `uniform_int`. It does NOT scale the outcome, and for

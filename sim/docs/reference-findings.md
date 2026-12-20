@@ -3928,8 +3928,60 @@ should not spend it again.
   identically -- the `fast_normal` branches at `:914-917` and `:984-987` return `arg0` and `arg1`,
   which is exactly what the `normal` branches at `:898-901` and `:965-968` return (both pairs read
   2026-12-20) -- so a distinct shape would be a duplicate of `normal` under another name.
-- **(2) The FILE form of `scripted`, DELIVERED 2026-12-20.** It needed `op_prg_gdf_read`, which
-  was `Unimplemented`. See the paragraph below on what the GDF format turned out to require.
+- **(2) The FILE form of `scripted`, DELIVERED 2026-12-20, with `op_prg_gdf_read`.** The entry
+  asked for either the implementation or a precise statement of what the GDF format requires that
+  `std/` does not say. Both turned out to be available, in that order.
+  - **What `std/` does say.** `oms_dist_load_from_file` (`:420-484`) calls
+    `op_prg_gdf_read (file_name)`, takes `op_prg_list_size` of the result and reads ONE double per
+    list element with `oms_string_to_double_unlocalize` (`:462-475`). Twelve other callers across
+    `std/` use the same list-of-lines shape (`bgp/bgp_conn.pr.c:1838`,
+    `eigrp/eigrp_metric_support.ex.c:172`, `mpls/mpls_path_support.ex.c:741`,
+    `utilities/oms/oms_failrec_support.ex.c:129`, `llm/llm_support.ex.c:494`,
+    `atm/ams_arp_sup_v2.ex.c:92`, `umts/umts_pathloss_file_support.ex.c:102`, and five more),
+    several of them decomposing each element further with `op_prg_str_decomp`. So "one element per
+    line" is settled from `std/` alone -- and so is the appended extension: the umts caller passes
+    the literal `"globalinfo.pathloss"`, which is the installation's `globalinfo.pathloss.gdf`.
+    `std/` also shows the callers distinguishing a FAILED READ from an EMPTY FILE -- `== OPC_NIL`
+    against `op_prg_list_size`, at `llm/llm_support.ex.c:494` and `atm/ams_arp_sup_v2.ex.c:94-99`
+    -- while others conflate them (`eigrp/eigrp_metric_support.ex.c:179` calls `op_sim_end` on
+    size 0 and never looks at the pointer). Both outcomes are reproduced as distinct here.
+    `oms_string_to_double_unlocalize` (`utilities/oms/oms_string_support.ex.c:316-338`) is a
+    C-locale `atof`, so a non-numeric line is 0.0 and `8,9,10` is 8.
+  - **What `std/` does NOT say, and where it came from.** `op_prg_gdf_read` is a kernel KP and the
+    kernel ships as `opprg.dll`/`opsim.dll`, not as source. Four things could not be read from
+    `std/`: whether the argument carries the suffix, the search order, and what the KP does with
+    blank lines and comments. All four are stated outright in the reference's own
+    **Programming-package manual** -- `doc/modeler/pdfs/03_40_Prg.pdf` in the installation on the
+    VM, pages DES-13-16/17, copied off and read 2026-12-20. "There must be no path or suffix
+    specified in the file name argument"; "looks first for a general data file (.gdf suffix) with
+    the specified name within a model directory. If none is found, it looks in the model
+    directories for a comma-separated value file (.csv suffix)"; and three processing steps named
+    as such -- blank lines (whitespace only) are not placed in the list, comment lines that start
+    with `#` **in the first column** are not placed in the list, leading whitespace on each line is
+    removed. CONTRACT.md: the reference's own documentation of its own behaviour is a fact, and no
+    code is reproduced because there is none to reproduce.
+    The manual also settles `op_prg_str_decomp`, which the same page documents as dropping fields
+    that are whitespace only and stripping leading whitespace from the first field -- which is what
+    makes the `smoothed pareto` name-mangling reading above exact rather than inferred.
+  - **`base/dist_source.pr.m` names the extensions too**, which the entry did not record: the
+    `Distribution Specification` attribute's own help text reads "For the special \"scripted\"
+    distribution, specify a filename (*.csv or *.gdf) containing the values required as outcomes.
+    Values will be picked from this file in cyclic order." Note the consequence: the attribute
+    value is the BASE name, so `scripted (sizes.csv)` -- the example this entry used -- looks for
+    `sizes.csv.gdf` and then `sizes.csv.csv`, not for `sizes.csv`.
+  - **Where it lives here.** `op_prg_gdf_read` is `adapted` rather than `implemented` in the
+    coverage table (it returns a `std::vector<std::string>` where the reference returns a `List*`
+    of `char*`), `op_dist_load_from_file` is our name for `oms_dist_load_from_file`, and the
+    directories it searches are `Network::set_model_dirs` -- an ORDERED list, never a directory
+    scan, so a lookup is a deterministic sequence of `open()` attempts. Two deliberate deviations:
+    a name holding a path separator or a `..` component is refused rather than resolved, and a
+    failed read is an error where the reference leaves its handle with a nil outcome procedure for
+    the next `oms_dist_outcome` to dereference (`:444-451` against `:641-646`). Two more, both
+    checks the reference does not make: an EMPTY table is refused, because with `num_outcomes == 0`
+    `oms_dist_scripted_file_outcome:674-679` reads `file_outcome_ptr[0]` out of a zero-length
+    allocation (`:464-465`) and then computes `% 0`; and a `dist_name` other than `scripted` is
+    refused, where `oms_dist_load_from_file` stores the name at `:441` and never tests it, so any
+    name at all would get a file-playback handle.
 - **(3) `smoothed pareto`, DELIVERED 2026-12-20.** Its transform is a genuinely different
   two-branch inverse (`:1190-1216`): with t = exp(-shape), `u >= t` gives
   `-log(u) * location / shape` and `u < t` gives `location * exp(-1) * u^(-1/shape)`. It is now

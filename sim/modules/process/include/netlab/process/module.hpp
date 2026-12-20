@@ -428,6 +428,16 @@ public:
     // scenario written before this goes quiet. Decided 2026-12-19. The reference's behaviour is
     // `set_statistics_exhaustive(true)`, and only then -- or for a statistic named by
     // `suppress_statistic` -- can `stat_reg` hand back the nil handle the reference hands back.
+    // ---- where op_prg_gdf_read looks for a file (finding N9) ------------------------------------
+    // The reference's `mod_dirs` preference. Searched in THIS ORDER and never by directory
+    // iteration, so a lookup is a deterministic sequence of open() attempts and cannot depend on a
+    // filesystem's enumeration order. Empty (the default) means no general data file can be found,
+    // which is right for a simulation that reads none. It is a setter rather than a NetworkConfig
+    // field because NetworkConfig is aggregate-initialised with designated initialisers at some
+    // forty call sites and -Wmissing-field-initializers is an error here.
+    void set_model_dirs(std::vector<std::string> dirs) { model_dirs_ = std::move(dirs); }
+    const std::vector<std::string>& model_dirs() const { return model_dirs_; }
+
     void set_statistics_exhaustive(bool on) { stats_exhaustive_ = on; }
     bool statistics_exhaustive() const { return stats_exhaustive_; }
     // `owner` is a module's hierarchical name or `kGlobalOwner` for a global statistic -- the same
@@ -557,6 +567,8 @@ private:
     // "*" has to match and because the order a scenario declares them in is the order the results
     // file shows -- determinism: no hashing, no iteration over an unordered container.
     bool stats_exhaustive_ = false;
+    // Where op_prg_gdf_read looks, in order (finding N9).
+    std::vector<std::string> model_dirs_;
     std::vector<std::pair<std::string, std::string>> stat_requested_;
     std::vector<std::pair<std::string, std::string>> stat_suppressed_;
     struct LogEntry {

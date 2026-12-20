@@ -6,7 +6,9 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <numbers>
+#include <optional>
 
 #include "envelope.hpp"
 #include "netlab/rng/distributions.hpp"
@@ -1194,7 +1196,55 @@ KpStatus op_prg_pmo_alloc() { return kp_fail(KpError::Unimplemented); }
 KpStatus op_prg_cmo_define() { return kp_fail(KpError::Unimplemented); }
 KpStatus op_prg_cmo_alloc() { return kp_fail(KpError::Unimplemented); }
 KpStatus op_prg_cmo_dealloc() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_prg_gdf_read() { return kp_fail(KpError::Unimplemented); }
+// `op_prg_gdf_read` (finding N9). The reference's kernel does not ship as source, so the three
+// processing steps below come from the Programming-package manual's own description of this KP
+// (OPNET Modeler 14.5, DES-13-16/17), which states the search order, the one-entry-per-line
+// result, the blank-line and `#`-comment rules and the leading-whitespace strip. RFC-and-manual
+// facts are free to use (CONTRACT.md); no reference code is reproduced here, there being none.
+KpResult<std::vector<std::string>> op_prg_gdf_read(std::string_view file_name) {
+    NETLAB_KP_CTX(m);
+    const std::string_view name = trim(file_name);
+    if (name.empty()) return kp_fail(KpError::InvalidArgument);
+    // "There must be no path or suffix specified in the file name argument" (DES-13-16). The
+    // reference does not enforce it; we do, because the name comes from a scenario attribute and
+    // resolving `../` out of the model directories is not something an attribute should be able
+    // to ask for. A legal name is unaffected.
+    if (name.find('/') != std::string_view::npos || name.find('\\') != std::string_view::npos ||
+        name == ".." || name.starts_with("../") || name.ends_with("/.."))
+        return kp_fail(KpError::InvalidArgument);
+
+    auto read_lines = [](const std::string& path) -> std::optional<std::vector<std::string>> {
+        std::ifstream in(path, std::ios::binary);
+        if (!in) return std::nullopt;
+        std::vector<std::string> out;
+        std::string line;
+        while (std::getline(in, line)) {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            // "Comment lines that start with a pound sign (#) in the first column are not placed
+            // in the list" -- the FIRST column, so a `#` after whitespace is data.
+            if (!line.empty() && line.front() == '#') continue;
+            // "Leading white space on each line is removed".
+            std::size_t b = 0;
+            while (b < line.size() && std::isspace(static_cast<unsigned char>(line[b]))) ++b;
+            // "Blank lines (consisting of only white space) are not placed in the list".
+            if (b == line.size()) continue;
+            out.emplace_back(line, b);
+        }
+        return out;
+    };
+
+    // ".gdf" across every model directory first, and only then ".csv" across every model
+    // directory -- the manual's order, not a per-directory preference.
+    for (const char* ext : {".gdf", ".csv"})
+        for (const std::string& dir : m->network().model_dirs()) {
+            std::string path = dir;
+            if (!path.empty() && path.back() != '/') path.push_back('/');
+            path += name;
+            path += ext;
+            if (auto lines = read_lines(path)) return *lines;
+        }
+    return kp_fail(KpError::NotFound);
+}
 KpStatus op_prg_insert_sorted() { return kp_fail(KpError::Unimplemented); }
 KpStatus op_prg_mt_global_lock() { return kp_fail(KpError::Unimplemented); }
 KpStatus op_prg_mt_global_unlock() { return kp_fail(KpError::Unimplemented); }
@@ -1833,14 +1883,12 @@ KpResult<rng::Distribution> op_dist_load(std::string_view name, double a, double
         spec.params = {b, a};  // OPNET (location, shape) -> ours (shape, scale)
     } else if (n == "scripted") {
         // `scripted (filename)` cannot arrive through this entry point at all: its argument is a
-        // file name, and the reference intercepts the name in `oms_dist_load_from_string` /
-        // `oms_dist_scaled_load_from_string` (oms_dist_support.ex.c:297-309) and routes it to
-        // `oms_dist_load_from_file`, which never reaches `oms_dist_load`. `netlab::rng` has the
-        // playback itself (`scripted(v0,v1,...)`, finding N9); what is still missing here is the
-        // file read, which needs `op_prg_gdf_read` -- unimplemented (see kp.hpp). Refusing is
-        // closer than silently constructing a one-entry table out of a file name read as a
-        // number, which is what the `constant` fallback below would otherwise do.
-        return kp_fail(KpError::Unimplemented);
+        // file name, and the reference intercepts the name in `oms_dist_load_from_string`
+        // (:184-196) and `oms_dist_scaled_load_from_string` (:298-310) and routes it to
+        // `oms_dist_load_from_file`, which never reaches `oms_dist_load`. Both of those entry
+        // points do the same here. Refusing the name on THIS one is what keeps a file name from
+        // reaching the `constant (arg0)` fallback below and becoming a constant stream of zeroes.
+        return kp_fail(KpError::InvalidArgument);
     } else if (n == "unset") {
         // The reference tests for "unset" before loading anything and yields a nil handle, which
         // its callers turn into `op_sim_end` (oms_dist_support.ex.c:176-181, :236-246). It is the
@@ -1878,10 +1926,17 @@ namespace {
 // form needs -- the reference scales arg1 of a `uniform` only when there IS an arg1.
 struct DistString {
     std::string_view name;
+    // The argument substrings as written, trimmed. `scripted`'s single argument is a FILE NAME,
+    // so the split has to hand it over before anything tries to read it as a number -- which is
+    // also the order the reference works in: `oms_dist_load_from_string` tests the name against
+    // "scripted" (:184) before it converts either argument (:226-228).
+    std::string_view text[2];
     double arg[2] = {0, 0};
     int count = 0;
 };
 
+// Splits "name (a, b)" into the name and up to two argument substrings. Never looks at what the
+// arguments contain.
 KpResult<DistString> split_dist_string(std::string_view text) {
     const std::string_view s = trim(text);
     const auto lp = s.find('(');
@@ -1893,23 +1948,77 @@ KpResult<DistString> split_dist_string(std::string_view text) {
     std::string_view args = s.substr(lp + 1, rp - lp - 1);
     while (!args.empty() && out.count < 2) {
         const auto comma = args.find(',');
-        std::string_view tok = trim(comma == std::string_view::npos ? args : args.substr(0, comma));
+        const std::string_view tok = trim(comma == std::string_view::npos ? args : args.substr(0, comma));
         if (tok.empty()) return kp_fail(KpError::InvalidArgument);
-        double v = 0;
-        auto r = std::from_chars(tok.data(), tok.data() + tok.size(), v);
-        if (r.ec != std::errc{} || r.ptr != tok.data() + tok.size()) return kp_fail(KpError::InvalidArgument);
-        out.arg[out.count++] = v;
+        out.text[out.count++] = tok;
         if (comma == std::string_view::npos) break;
         args.remove_prefix(comma + 1);
     }
     return out;
+}
+
+// Reads the already-split arguments as numbers. Separate from the split so that `scripted` can
+// take its file name without this rejecting it.
+KpStatus parse_dist_args(DistString& d) {
+    for (int i = 0; i < d.count; ++i) {
+        const std::string_view tok = d.text[i];
+        double v = 0;
+        auto r = std::from_chars(tok.data(), tok.data() + tok.size(), v);
+        if (r.ec != std::errc{} || r.ptr != tok.data() + tok.size()) return kp_fail(KpError::InvalidArgument);
+        d.arg[i] = v;
+    }
+    return {};
 }
 }  // namespace
 
 KpResult<rng::Distribution> op_dist_load_from_string(std::string_view text) {
     auto p = split_dist_string(text);
     if (!p) return kp_fail(p.error());
+    // `scripted (filename)`: intercepted before the arguments are read as numbers, exactly where
+    // `oms_dist_load_from_string:184-196` intercepts it, and routed to the file form. The
+    // reference requires exactly one argument there and does nothing at all with any other count,
+    // which leaves its handle nil and ends the run; we return the error.
+    if (lower(trim(p->name)) == "scripted") {
+        if (p->count != 1) return kp_fail(KpError::InvalidArgument);
+        return op_dist_load_from_file("scripted", p->text[0]);
+    }
+    if (auto s = parse_dist_args(*p); !s) return kp_fail(s.error());
     return op_dist_load(p->name, p->arg[0], p->arg[1]);
+}
+
+KpResult<rng::Distribution> op_dist_load_from_file(std::string_view dist_name, std::string_view file_name) {
+    // `oms_dist_load_from_file` (oms_dist_support.ex.c:420-484). `scripted` is the only name the
+    // reference ever routes here, and the handle it builds plays the file back through
+    // `oms_dist_scripted_file_outcome` (:664-681); refusing any other name keeps that true.
+    if (lower(trim(dist_name)) != "scripted") return kp_fail(KpError::InvalidArgument);
+    auto lines = op_prg_gdf_read(file_name);
+    if (!lines) {
+        // The reference prints a minor ODB message naming the file and carries on with a handle
+        // whose outcome procedure is nil (:444-451), which the next `oms_dist_outcome` would
+        // dereference. We say the same thing and return the error instead.
+        if (op_kp_in_context())
+            (void)op_prg_odb_print_minor("unable to read file: \"" + std::string(trim(file_name)) + "\"",
+                                         "please check the name of the file you entered",
+                                         "it must be a .gdf or .csv in one of the model directories");
+        return kp_fail(lines.error());
+    }
+    if (lines->empty()) return kp_fail(KpError::NotFound);
+    rng::PdfSpec spec;
+    spec.name = "scripted";
+    spec.params.reserve(lines->size());
+    for (const std::string& line : *lines) {
+        // `oms_string_to_double_unlocalize` (oms_string_support.ex.c:316-338) is a C-locale
+        // `atof`: it converts the leading numeric prefix and yields 0.0 when there is none. So a
+        // non-numeric line contributes 0.0 and a csv row `1,2,3` contributes 1.0 -- the list holds
+        // one entry per LINE, not per comma-separated value (DES-13-17). `from_chars` is the
+        // locale-independent equivalent and parses the same prefix.
+        double v = 0;
+        const auto r = std::from_chars(line.data(), line.data() + line.size(), v);
+        spec.params.push_back(r.ec == std::errc{} && std::isfinite(v) ? v : 0.0);
+    }
+    auto d = rng::Distribution::create(spec);
+    if (!d) return kp_fail(KpError::InvalidArgument);
+    return *d;
 }
 
 // Traffic scaling, as `oms_dist_scaled_load_from_string` does it (oms_dist_support.ex.c:336-358):
@@ -1942,6 +2051,13 @@ KpResult<rng::Distribution> op_dist_scaled_load_from_string(std::string_view tex
     auto p = split_dist_string(text);
     if (!p) return kp_fail(p.error());
     const std::string n = lower(trim(p->name));
+    // The scaled form intercepts `scripted` as well (:298-310) and applies NO factor to it: a
+    // played-back table is not a distribution with a first argument to scale.
+    if (n == "scripted") {
+        if (p->count != 1) return kp_fail(KpError::InvalidArgument);
+        return op_dist_load_from_file("scripted", p->text[0]);
+    }
+    if (auto s = parse_dist_args(*p); !s) return kp_fail(s.error());
     const double a0 = p->arg[0] * factor;
     const double a1 = ((n == "uniform" || n == "uniform_int") && p->count >= 2) ? p->arg[1] * factor : p->arg[1];
     return op_dist_load(p->name, a0, a1);

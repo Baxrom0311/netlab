@@ -264,7 +264,7 @@ have no netlab equivalent at all -- chi_square, extreme, laplace, logistic, powe
 rayleigh and fast_normal -- which was true of the KP table it was describing and understated the
 gap in rng's own table, where `scripted` was missing too. Six of those seven are now implemented.
 What is still missing is `fast_normal`, which op_dist_load aliases to `normal` rather than giving
-a shape of its own, and the FILE form of `scripted`, which needs op_prg_gdf_read. The two CUSTOM
+a shape of its own; the FILE form of `scripted` was added the same day, with op_prg_gdf_read. The two CUSTOM
 names oms_dist_load registers by hand, oms_pareto and smoothed pareto, were added the same day:
 the first maps onto `pareto`, which it already was, and the second is its own shape.]` A distribution string copied out of an OPNET model therefore has to be converted,
 not pasted: a name this table does not carry is loaded as `constant (arg0)` with a message, the
