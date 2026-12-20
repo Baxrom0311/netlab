@@ -25,6 +25,7 @@
 #include <memory>
 #include <new>
 #include <string>
+#include <tuple>
 #include <type_traits>
 #include <variant>
 #include <vector>
@@ -62,6 +63,12 @@ namespace {
 
 // One definition, shared with the prg shim; see netlab/refport/unimplemented.hpp.
 using netlab::refport::unimplemented;
+
+// Registered ICI structure-attribute print procedures; see op_ici_format_print_proc_set.
+std::vector<std::tuple<std::string, std::string, ::SimT_Ici_Struct_Print_Meth>>& ici_print_procs() {
+    static std::vector<std::tuple<std::string, std::string, ::SimT_Ici_Struct_Print_Meth>> t;
+    return t;
+}
 
 // Handle conversions. The C side sees opaque structs; the C++ objects live on the heap and the
 // pointer is the handle.
@@ -889,9 +896,19 @@ void op_ici_destroy(::Ici* i) {
     std::unique_ptr<npk::Ici> owned(ici(i));
     (void) kp::op_ici_destroy(*owned);
 }
+// The reference's kernel takes the installed ICI by pointer and the RECEIVER destroys it;
+// kp::op_ici_install copies the value in instead (Ici is copy-on-write, so it is cheap), which
+// leaves the C handle with no owner. It is kept here rather than freed at once, because a model
+// may still write through the pointer after installing it -- that is how a command ICI returns a
+// status (see netlab/packet/ici.hpp on rec_shared_mut) -- and released at the next install on the
+// same thread, which is the first moment nothing can be reading it. thread_local, so no two
+// partitions share the slot and the release order cannot depend on the thread count.
 ::Compcode op_ici_install(::Ici* i) {
-    if (!i) return ok_fail(kp::op_ici_install(std::nullopt).has_value());
-    return ok_fail(kp::op_ici_install(*ici(i)).has_value());
+    static thread_local std::unique_ptr<npk::Ici> installed;
+    const ::Compcode rc = i ? ok_fail(kp::op_ici_install(*ici(i)).has_value())
+                            : ok_fail(kp::op_ici_install(std::nullopt).has_value());
+    installed.reset(i ? ici(i) : nullptr);
+    return rc;
 }
 ::Compcode op_ici_attr_set_int32(::Ici* i, const char* a, OpT_Int32 v) {
     return i ? ok_fail(kp::op_ici_attr_set_int32(*ici(i), sv(a), v).has_value()) : OPC_COMPCODE_FAILURE;
@@ -938,6 +955,19 @@ void op_ici_destroy(::Ici* i) {
     return OPC_COMPCODE_SUCCESS;
 }
 void op_ici_print(const ::Ici* i) { if (i) (void) kp::op_ici_print(*ici(i)); }
+// The debugger print procedure for a structure attribute of an ICI format. Recorded, and nothing
+// consults the record: this product has no ODB and no structure attributes for one to print, so
+// the registration has no consumer. It is not an abort (rule 2) because the procedure cannot
+// reach a simulation result either way -- the reference calls it only to change how ODB DISPLAYS
+// an attribute -- and because ref/src/ip_encap_v4.pr.c makes five of these calls in its INIT
+// state, so aborting would make an otherwise working model unusable for a debugger feature.
+::Compcode op_ici_format_print_proc_set(const char* format_name, const char* attr_name,
+                                        ::SimT_Ici_Struct_Print_Meth print_proc) {
+    if (format_name == nullptr || attr_name == nullptr || print_proc == nullptr)
+        return OPC_COMPCODE_FAILURE;
+    ici_print_procs().emplace_back(format_name, attr_name, print_proc);
+    return OPC_COMPCODE_SUCCESS;
+}
 
 // ---- op_pro_* ---------------------------------------------------------------------------------
 ::Prohandle op_pro_create(const char* model_name, void* parmem) {
@@ -1347,7 +1377,6 @@ NETLAB_NO_ANALOGUE(::Compcode, op_pk_encap_flag_set, (::Packet*, int))
 NETLAB_NO_ANALOGUE(::Boolean, op_pk_encap_flag_is_set, (const ::Packet*, int))
 NETLAB_NO_ANALOGUE(::Compcode, op_pk_bcast_unique, (::Packet*))
 NETLAB_NO_ANALOGUE(int, op_strm_pksize, (int))
-NETLAB_NO_ANALOGUE(::Compcode, op_ici_format_print_proc_set, (const char*, const char*, void*))
 NETLAB_NO_ANALOGUE(OpT_uInt64, op_ici_id, (const ::Ici*))
 NETLAB_NO_ANALOGUE(::Boolean, op_sim_anim, (void))
 NETLAB_NO_ANALOGUE(::Boolean, op_sim_at_end, (void))

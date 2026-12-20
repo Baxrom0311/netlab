@@ -27,13 +27,19 @@ add_library(netlab_refport
   src/prg_c_shim.cpp
   src/refport_fsm.cpp
   src/refport_models.cpp
+  src/ref_ip_support.cpp
   ref/src/oms_stat_support.ex.c
   ref/src/oms_gw.ex.c
   ref/src/isakmp_support.ex.c
-  ref/src/sink.pr.c)
+  ref/src/sink.pr.c
+  ref/src/ip_encap_v4.pr.c)
 
 target_include_directories(netlab_refport PUBLIC include ref/include)
 target_link_libraries(netlab_refport PUBLIC netlab_process netlab_packet netlab_rng netlab_core)
+# netlab_ip: ref/src/ip_encap_v4.pr.c is an IP model, and src/ref_ip_support.cpp satisfies the
+# reference's own ip support library over this module's formats and protocol table rather than
+# over a second copy of them. netlab_ip does not link netlab_refport, so there is no cycle.
+target_link_libraries(netlab_refport PUBLIC netlab_ip)
 
 # Warnings and sanitizers: reference C is held to exactly what the rest of the product is held
 # to. netlab_warnings is -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror plus ASan and
@@ -100,6 +106,25 @@ target_link_libraries(netlab_refport PUBLIC netlab_process netlab_packet netlab_
 # decision ip_addr_v4.ex.c raised above.
 target_link_libraries(netlab_refport PUBLIC netlab_warnings)
 
+# The one per-file relaxation in this tree, and the decision the comment above says to take on the
+# file rather than as policy. ref/src/ip_encap_v4.pr.c:985 is
+#   op_prg_mem_alloc (record_handle_list_size * sizeof (IpT_Encap_Interface *))
+# where record_handle_list_size is `int`: an int-to-size_t conversion inside the reference's own
+# expression, which no declaration in include/opnet.h can change (op_prg_mem_alloc already takes
+# size_t; the conversion happens at the multiplication). Editing it would make ref/ stop being
+# verbatim. Measured on this machine 2026-12-20: -Wsign-conversion fires on that file EXACTLY
+# ONCE, at that line, so the relaxation hides nothing else in it. It is spelt as the one class and
+# the one file, not as a blanket -w, so a second site appearing later is still an error everywhere
+# else and this line keeps saying what was waved through and where.
+# -Wno-strict-prototypes is the second, and it is Clang's alone: Clang's -Wpedantic diagnoses an
+# empty parameter list in C, GCC 15's does not, and nine of the reference's own headers in
+# ref/include declare 23 procedures as `foo ()` -- valid C89, legal in the gnu11 this tree builds
+# reference C as, and not ours to rewrite. Measured on this machine 2026-12-20: 23 sites, every
+# one of them in a reference header and none in the .pr.c itself. GCC accepts the flag name, so it
+# does not need a compiler guard.
+set_source_files_properties(ref/src/ip_encap_v4.pr.c PROPERTIES
+  COMPILE_OPTIONS "-Wno-sign-conversion;-Wno-strict-prototypes")
+
 # tests/chain_probe_fsm.c is OURS, in the generated form, and is a TEST fixture rather than part
 # of the library: it exists because the one generated file the product ships -- sink.pr.c -- has
 # no temporary that crosses a state, so it cannot test the engine's chain mode. Its header says
@@ -111,6 +136,7 @@ add_executable(netlab_refport_tests
   tests/test_isakmp_support.cpp
   tests/test_sink_pr.cpp
   tests/chain_probe_fsm.c
-  tests/test_chain_mode.cpp)
+  tests/test_chain_mode.cpp
+  tests/test_ip_encap_v4.cpp)
 target_link_libraries(netlab_refport_tests PRIVATE netlab_refport Catch2::Catch2WithMain)
 add_test(NAME netlab_refport_tests COMMAND netlab_refport_tests)
