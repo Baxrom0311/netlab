@@ -236,6 +236,8 @@ public:
     const FsmDef& def() const { return *def_; }
     std::uint64_t invocations() const { return invocations_; }
     // Number of times several non-default conditions were true at once (the first was taken).
+    // The reference does not take any of them: it halts the simulation. See `choose` in fsm.cpp
+    // and finding K11 in sim/docs/reference-findings.md.
     std::uint64_t ambiguous_transitions() const { return ambiguous_; }
 
     // Optional trace callback (tests, debugger): what = "enter"/"exit"/"trans"/"block".

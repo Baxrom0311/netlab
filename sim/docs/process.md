@@ -108,20 +108,42 @@ From the generated code shape of `sink.pr.c` (`FSM_ENTER` → block switch → p
   executive and the next state's enter executives — no blocking.
 * **Conditions** are evaluated in declaration order; an empty condition is always true;
   `default` is taken only when no other condition holds.
-* **Several true conditions**: the first in declaration order is taken. Evidence: the shipped sink
-  model has two leftover states (`st_12`, `st_13`) and two *unconditional* transitions out of
-  `DISCARD` (`DISCARD -> DISCARD` first, `DISCARD -> st_12` second); the model is used by every
-  tutorial and works, so the kernel takes the first. `FsmEngine::ambiguous_transitions()` counts
-  these cases for diagnostics.
+* **Several true conditions: THE REFERENCE HALTS THE RUN, and we do not** -- finding K11.
+  `FSM_TEST_LOGIC` is `if (_op_num_true_cond != 1) sim_pro_err_transit (st_name_str,
+  _op_num_true_cond);` (`kernel_include/p_fsm_dec.h:292-294`, no debug guard), and it stands between
+  the condition tests and `FSM_TRANSIT_SWITCH`. Ours takes the first in declaration order and counts
+  the clash in `FsmEngine::ambiguous_transitions()`.
+  **Corrected 2026-12-20, by running the reference.** This bullet used to claim first-true-wins as
+  the kernel's behaviour, with the shipped `sink` model as evidence: it has two leftover states
+  (`st_12`, `st_13`) and two *unconditional* transitions out of `DISCARD`
+  (`DISCARD -> DISCARD` first, `DISCARD -> st_12` second), it is used by every tutorial, "and works,
+  so the kernel takes the first". **It does not work.** `op_runsim` over the shipped
+  `models/std/tutorial_req/modeler/ethcoax_net-scenario1.nt.m`, whose `ethcoax_station_adv` stations
+  each contain a `sink` module, exits -1 on the first packet that reaches a sink:
+  `Program Abort: Multiple true transitions from state (DISCARD), T (5.00109), EV (911),
+  MOD (top.ethcoax_net.stn_1.sink)`. The model is genuinely defective and that tutorial scenario
+  cannot be run to completion; `LANs-coaxial_ethernet` completes only because no packet ever reaches
+  a sink in it. Were the switch reached, `FSM_TEST_COND` overwrites `_op_true_cond_index`
+  (`:248-254`), so the LAST true condition would win and `sink` would ping-pong through its two dead
+  states instead of discarding -- first-true-wins is not the reference's rule in either reading.
+  We keep the lenient behaviour on a measurement: the clash fires in ten of our models and 353,373
+  times in one pass of the test suites, so each of those condition sets has to be made mutually
+  exclusive before this can become fatal. The per-model counts are in finding K11.
 * **Conditions** are evaluated in the stored order; the default is always evaluated last.
 * **No true condition and no default** (unforced state woken by an interrupt it has no transition
   for, or a forced state without transitions): our choice is an FSM error — the process fails
   (further invocations are refused), the error is recorded in `Network::errors()`, nothing throws,
-  and the module keeps running its other processes. **UNVERIFIED**: the generated code emits
-  `FSM_TRANSIT_MISSING ("<state>")` for a state with no outgoing transitions (46 occurrences, the
-  deliberate dead-end "END" states of the H.323 models), but nothing in the files shows whether
-  the real kernel aborts the run or merely disables the process; that still has to be checked
-  against the Kernel-Procedure/FSM documentation.
+  and the module keeps running its other processes. **VERIFIED 2026-12-20, and it is a deliberate
+  divergence**: `FSM_TRANSIT_MISSING (st_name_str)` is `sim_pro_err_transit (st_name_str, 0)`
+  (`kernel_include/p_fsm_dec.h:296-297`) -- the same call `FSM_TEST_LOGIC` makes, with a count of
+  zero -- so the reference ABORTS THE RUN here too. `sys/pc_intel_win32/bin/opsim.dll` carries
+  `No true transitions from state (%s)` beside `Multiple true transitions from state (%s)`, and
+  `doc/modeler/ModelingConcepts/ModelingConcepts-19-4.html` documents both as Program Aborts. The
+  46 occurrences are the deliberate dead-end "END" states of the H.323 models, which are reached
+  only on paths those models do not take. Failing the one process instead of the whole run is our
+  choice and is kept: it is strictly more informative, and a run that ends at the first defective
+  model cannot report which other models are also defective. Recorded with the same-shaped
+  divergence in finding K11.
 * An **unforced initial state** consumes the first invocation: the generated code enters the
   state and returns (`FSM_EXIT` saves the state's exit block), so the interrupt that caused it is
   not processed. A model that must act on its first interrupt either enables `begsim intrpt` or
@@ -433,6 +455,27 @@ current process's stream; `op_dist_uniform(limit)` and `op_dist_exponential(mean
 `op_prg_list_*` is a list of element pointers with head/tail/index positions, `op_prg_mem_*` wrap
 zero-initialised allocation, `op_prg_str_decomp` splits on delimiters, `op_prg_log_*` /
 `op_prg_odb_*` / `op_sim_message` go to the network log (unordered across partitions; not a result).
+
+**The string form's grammar, settled by finding N7 (2026-12-20).** `oms_dist_load_from_string`
+decomposes with `prg_str_decomp (dist_string, "(,)")`, which needs no parentheses at all, so
+
+* a bare name is that name with BOTH arguments zero (`NONE` is `constant (0)`), and a string with no
+  closing parenthesis decomposes exactly as a complete one does;
+* the empty string decomposes to nothing, which is the nil handle, which the callers make fatal;
+* an unrecognised NAME falls back to `constant (arg0)` with an `op_sim_message`, and the run goes on;
+* `unset` is the one name the fallback does not absorb: it yields the nil handle;
+* a nil handle ENDS THE RUN -- `op_sim_end ("Error loading distribution \"<string>\"",
+  "Please check the input string .....")`. `netlab::apps::DistAttr::load` does this now; a typo in a
+  distribution attribute used to leave the attribute absent and silently disable its traffic source.
+
+**One deviation left here, deliberate.** The reference refuses a non-numeric argument only against a
+POSITIONAL list of literal placeholder names -- arg0 against `mean`, `order`, `min`, `location`,
+`shape`, arg1 against `variance`, `shape`, `max`, `scale` (+ `success_prob` in the scaled form). Any
+OTHER non-numeric argument goes through `oms_string_to_double_unlocalize`, which is `atof` in the
+POSIX locale, so `exponential (abc)` is `exponential (0)` there and a parse failure here. Not
+matched, because `rng` refuses a non-positive exponential mean anyway
+(`sim/modules/rng/src/pdf_spec.cpp:177-178`), so for that name the two agree on the outcome and
+differ only on where the error comes from. Recorded in the N7 entry rather than guessed at.
 
 ## 10. Textbook models rebuilt in C++ (`netlab::process::models`)
 
