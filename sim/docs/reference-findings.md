@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 29
+    open findings: 28
 
 ## Settled by a reading, and NOT a finding
 
@@ -6277,17 +6277,55 @@ should not spend it again.
 ### S1 — the reference's ECMP duplicate check never fires for a router next hop
 
 - **Module:** isis
-- **Status:** open, unverified -- partly recorded
-- **Reference:** `isis_system_support.ex.c` in `isis_system_nh_entries_add`, `:3497-3516`
-- **Ours:** `sim/modules/isis/src/system.cpp:224-228`, `:256`
+- **Status:** closed 2026-12-20, VERIFIED -- the reference side was read by hand for the first
+  time and the finding is confirmed in substance; **the citation was 400 lines out** and is
+  corrected below.
+- **Reference:** `isis/isis_system_support.ex.c:3056-3187` is `isis_system_nh_entries_add` (the
+  entry cited `:3497-3516`, which is inside `isis_system_old_routes_delete`, a different
+  function). Read line by line: `:3105-3131` is the loop over the hops already in the entry;
+  `:3116-3127` fills `temp_addr` from the LOCAL interface -- `intf_ptr->ip_address` at `:3123`
+  for IPv4, `ip_rte_intf_link_local_addr_get_fast (ip_intf_ptr)` at `:3118` for IPv6, where
+  `intf_ptr` is `isis_system_intf_tbl_access (system_ptr, next_hop_info_ptr->intf_index)` at
+  `:3097`; `:3128` is the comparison and `:3134-3135` the `continue` it drives. The address
+  actually installed is chosen at `:3153-3182`: for `next_hop_node->type ==
+  IsisC_Graph_Node_IS` it is the NEIGHBOUR's (`:3164`,
+  `inet_address_copy_dynamic (next_hop_info_ptr->nbr_addr_ptr)`), and only in the `else` branch,
+  a directly-attached destination, is it the local interface's own (`:3174`, `:3180`) -- which is
+  exactly `temp_addr`. So the test fires for an ES hop and can never fire for a router hop.
+  `nbr_addr_ptr` was traced to its source to be sure it is remote:
+  `isis_system_edge_info_create` (`:395`) copies `nbr_info_ptr->nbr_addr`, which
+  `isis_ls_support.ex.c:631` and `:1137` set from `nbr_ptr->nbr_address`, the adjacency's
+  latched neighbour address. The two call sites are `:3007` (the equal-cost ECMP merge, whose own
+  comment is "This case occurs ONLY with ext routes") and `:3036` (a freshly created entry).
+- **Ours:** `sim/modules/isis/src/system.cpp` (`nh_already_installed`, and `hops_merge` which uses
+  it), `sim/modules/isis/src/spf.cpp` (`next_hops_of`, three sites)
 - **What differs:** The reference compares each installed hop against `temp_addr`, filled from the
   *local* interface, while the address it is about to install comes from the neighbour -- so the
-  two are never equal and the duplicate is appended. Ours compares the hop it is about to insert
-  and skips it.
-- **Observable:** An external prefix advertised by two level-2 routers at equal cost through the
-  same first hop gets that hop listed twice there, and one IP row per hop means a duplicate FIB
-  row -- changing the ECMP path count and any load split over it. `spec-isis.md` section 24 item
-  11 records the comparison difference but not this consequence.
+  two are never equal and the duplicate is appended. Ours compared the hop it was about to insert
+  and skipped it.
+- **Observable:** (measured on this machine, Debug ASan+UBSan build of 2026-12-20) An external
+  prefix advertised by two level-2 routers at equal cost through the same first hop gets that hop
+  listed twice. Topology R -- N with X and Y behind N at 10 + 10 and both advertising
+  10.9.0.0/24 externally at metric 5: the route costs 25 and holds **2** next hops, both
+  10.0.1.2 on interface 0, where before the fix it held **1**. `install_hops` then offers that
+  hop to IP twice. Test "S1: two level-2 routers behind one next hop list that hop twice" in
+  `sim/modules/isis/tests/test_levels.cpp`; with only the production change reverted it fails on
+  `REQUIRE(e->next_hops.size() == 2)` with `1 == 2`, and nothing else in the suite moves
+  (`netlab_isis_tests` 1782 assertions in 126 cases, all passing, against 1778 in 126 with the
+  revert). A second case pins the other half -- that an ES hop, whose installed address IS the
+  local interface's, still de-duplicates. `spec-isis.md` section 24 item 11 records the
+  comparison difference but not this consequence.
+- **Not applied to the default route's next-hop union.** `isis_system_route_table_calc` builds the
+  level-1 default route's hop set with `isis_system_vector_union`
+  (`isis_system_support.ex.c:2286-2360`, called at `:2744`), which de-duplicates on EDGE IDENTITY
+  (`a_edge_ptr == r_edge_ptr && a_aux_edge_ptr == r_aux_edge_ptr`) and not on an address at all.
+  Our loop in `spf.cpp` de-duplicates on the hop, which stands in for edge identity and agrees
+  with the reference for every topology in the suite; that loop is a port of the union, not of
+  `nh_entries_add`, so S1's change deliberately does not touch it.
+- **Whether the duplicate reaches the FIB depends on finding I17.** Our `Fib::add` de-duplicates
+  the hop a protocol offers twice, so the second `install_hops` call is currently absorbed; the
+  reference's `ip_cmn_rte_next_hop_add` appends. The duplicate FIB row the original entry
+  predicted therefore needs I17 as well as this.
 
 ### B1 — the withdrawn-prefix list is pruned by us, and the reference's MRAI purge is built around the full list
 
