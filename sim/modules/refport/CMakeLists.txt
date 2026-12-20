@@ -70,29 +70,47 @@ target_link_libraries(netlab_refport PUBLIC netlab_process netlab_packet netlab_
 # `oms_simple_cpu`, and that model does not compile, so porting it would register a model that
 # looks like it unblocks 158 devices and does nothing).
 #
-# Two of the classes that stop the other 49 cannot be reached from a macro, which is worth
-# recording because it looks at first as though they could be:
+# One of the classes that stop the other 49 cannot be reached from a macro:
 #   -Wunused-parameter   a model with no state variables has a generated _op_<model>_svar whose
 #                        body is `*var_p_ptr = OPC_NIL;`, so two of its three parameters are
 #                        named only inside FIN_MT's argument. That is a real parameter list in
 #                        generated text (ip/nhrp, ip/legacy_protocols, ip/router_security,
 #                        ip/ip_system_management).
-#   -Wunused-but-set-variable
-#                        the same thing for `op_sv_ptr` in a function-block helper or a
-#                        diagnostic block that touches no state variable. FSM_ENTER covers the
-#                        model's own FSM procedure, and nothing covers the helpers: making
-#                        opnet.h's default FIN_PREAMBLE_DEC declare a dummy op_sv_ptr and FIN
-#                        discard it was tried and measured, and it takes the clean count from 2
-#                        to 0, because a .pr.c redefines FIN_PREAMBLE_DEC to EMPTY again for
-#                        _op_<model>_init, _alloc and _svar.
+#
+# The second one RECORDED HERE AS UNREACHABLE IS REACHABLE, and the correction belongs next to the
+# claim it corrects. -Wunused-but-set-variable fires on `op_sv_ptr` in a function-block helper or
+# a diagnostic block that touches no state variable; FSM_ENTER covers the model's own FSM
+# procedure and nothing covers the helpers. What was tried and measured before was making opnet.h's
+# default FIN_PREAMBLE_DEC declare a dummy op_sv_ptr and FIN discard it, and that does take the
+# clean count from 2 to 0, because a .pr.c redefines FIN_PREAMBLE_DEC to EMPTY again for
+# _op_<model>_init, _alloc and _svar. That is a fact about THAT MECHANISM, not about the class. A
+# `_Pragma ("GCC diagnostic ignored ...")` pair around FIN's two preamble macros does work, on
+# GCC 15 and Clang 21 both, and the region it covers holds exactly one declaration, op_sv_ptr's.
+# Measured on this machine, 2026-12-20, by wrapping FIN and re-running the scan below:
+# it takes the count that clears the full warning set from 2 to 5, adding gna/gna_conn_cli,
+# tpal/tpal_intf_aal5_v2 and tpal/tpal_intf_ncp_v2.
+#
+# It is NOT adopted here, and the reason is not caution about the pragma. None of those three is a
+# self-contained machine: all three are reached only through infrastructure this product does not
+# yet have (the tpal service registry and the gna application framework), so adopting it would
+# raise a count without making a model runnable, and relaxing a -Wall diagnostic for the whole
+# reconstructed header is a decision worth taking against a port that it unblocks.
+#
 # The rest are the reference's own arithmetic (-Wconversion in 30 of them), which is the same
 # decision ip_addr_v4.ex.c raised above.
 target_link_libraries(netlab_refport PUBLIC netlab_warnings)
 
+# tests/chain_probe_fsm.c is OURS, in the generated form, and is a TEST fixture rather than part
+# of the library: it exists because the one generated file the product ships -- sink.pr.c -- has
+# no temporary that crosses a state, so it cannot test the engine's chain mode. Its header says
+# what was taken from the reference (the form) and what was not (any line of it). It is compiled
+# as C, under the same warning set and sanitizers as ref/src, with no relaxation.
 add_executable(netlab_refport_tests
   tests/test_oms_stat_support.cpp
   tests/test_oms_gw.cpp
   tests/test_isakmp_support.cpp
-  tests/test_sink_pr.cpp)
+  tests/test_sink_pr.cpp
+  tests/chain_probe_fsm.c
+  tests/test_chain_mode.cpp)
 target_link_libraries(netlab_refport_tests PRIVATE netlab_refport Catch2::Catch2WithMain)
 add_test(NAME netlab_refport_tests COMMAND netlab_refport_tests)

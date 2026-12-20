@@ -17,6 +17,7 @@ std::string_view to_string(FsmErrc e) {
         case FsmErrc::ForcedLoop: return "endless forced-state loop";
         case FsmErrc::NotCompiled: return "fsm not compiled";
         case FsmErrc::Failed: return "fsm failed earlier";
+        case FsmErrc::ChainBroken: return "the model's own control flow left the table";
     }
     return "?";
 }
@@ -174,16 +175,125 @@ std::expected<void, FsmError> FsmEngine::run_from(std::size_t st, bool entering)
     }
 }
 
+// ---- chain mode -----------------------------------------------------------------------------
+//
+// The engine's step widens from one block to one whole invocation. `run_chain` makes the single
+// call; the three callbacks below are what the runner reports back from inside it, and together
+// they are the check that the model's own control flow and this table agree. See the chain
+// section of fsm.hpp for what the engine still owns and what it has given up.
+
+std::unexpected<FsmError> FsmEngine::chain_fail(FsmErrc c, std::string msg) {
+    if (!chain_error_) chain_error_ = FsmError{c, std::move(msg)};
+    return std::unexpected(*chain_error_);
+}
+
+std::expected<void, FsmError> FsmEngine::chain_enter(std::size_t state) {
+    if (chain_error_) return std::unexpected(*chain_error_);
+    if (state >= states_.size())
+        return chain_fail(FsmErrc::ChainBroken, def_->model + ": entered state " + std::to_string(state) +
+                                                    ", which the table does not have");
+    if (chain_blocked_)
+        return chain_fail(FsmErrc::ChainBroken, def_->model + ": entered '" + def_->states[state].name +
+                                                    "' after the invocation had already blocked in '" +
+                                                    def_->states[cur_].name + "'");
+    if (state != cur_)
+        return chain_fail(FsmErrc::ChainBroken, def_->model + ": ran the enter executives of '" +
+                                                    def_->states[state].name + "', the engine is at '" +
+                                                    def_->states[cur_].name + "'");
+    if (trace) trace("enter", def_->states[state].name);
+    // An unforced state is where an invocation ends. Nothing else may follow it, and an
+    // invocation that does not reach one has not run the machine to a resting point.
+    if (!states_[state].forced) {
+        chain_blocked_ = true;
+        if (trace) trace("block", def_->states[state].name);
+    }
+    return {};
+}
+
+std::expected<void, FsmError> FsmEngine::chain_exit(std::size_t state) {
+    if (chain_error_) return std::unexpected(*chain_error_);
+    if (state >= states_.size())
+        return chain_fail(FsmErrc::ChainBroken, def_->model + ": left state " + std::to_string(state) +
+                                                    ", which the table does not have");
+    if (chain_blocked_)
+        return chain_fail(FsmErrc::ChainBroken, def_->model + ": ran the exit executives of '" +
+                                                    def_->states[state].name +
+                                                    "' in the invocation that blocked in it");
+    if (state != cur_)
+        return chain_fail(FsmErrc::ChainBroken, def_->model + ": ran the exit executives of '" +
+                                                    def_->states[state].name + "', the engine is at '" +
+                                                    def_->states[cur_].name + "'");
+    if (trace) trace("exit", def_->states[state].name);
+    return {};
+}
+
+std::expected<ChainStep, FsmError> FsmEngine::chain_transit(std::size_t state) {
+    if (chain_error_) return std::unexpected(*chain_error_);
+    if (state >= states_.size())
+        return chain_fail(FsmErrc::ChainBroken, def_->model + ": transitions of state " + std::to_string(state) +
+                                                    ", which the table does not have");
+    if (chain_blocked_)
+        return chain_fail(FsmErrc::ChainBroken, def_->model + ": left '" + def_->states[state].name +
+                                                    "' in the invocation that blocked in it");
+    if (state != cur_)
+        return chain_fail(FsmErrc::ChainBroken, def_->model + ": evaluated the transitions of '" +
+                                                    def_->states[state].name + "', the engine is at '" +
+                                                    def_->states[cur_].name + "'");
+    // The choice is the engine's, from this table and the model's own condition values: the same
+    // `choose` the driving loop calls, so declaration order, `default` last, first-true-wins and
+    // the ambiguity count are unchanged by chain mode.
+    auto chosen = choose(state);
+    if (!chosen) {
+        if (!chain_error_) chain_error_ = chosen.error();
+        return std::unexpected(*chain_error_);
+    }
+    const CState& cs = states_[state];
+    ChainStep step;
+    step.ordinal = cs.trans.size();  // the default's ordinal: one past the last tested condition
+    for (std::size_t k = 0; k < cs.trans.size(); ++k)
+        if (cs.trans[k] == *chosen) step.ordinal = k;
+    const CTrans& tr = trans_[*chosen];
+    step.to = tr.to;
+    if (trace) trace("trans", def_->transitions[tr.def_index].name);
+    // The transition executive is NOT called here. In chain mode the model runs all three kinds
+    // of executive itself, at this point for a transition's; a table that names one the model
+    // does not bind is refused by `compile`, which is what keeps the two from both running it.
+    cur_ = tr.to;
+    if (++chain_steps_ > kForcedStepLimit)
+        return chain_fail(FsmErrc::ForcedLoop, def_->model + ": forced states loop without blocking");
+    return step;
+}
+
+std::expected<void, FsmError> FsmEngine::run_chain(std::size_t st, bool entering) {
+    chain_error_.reset();
+    chain_blocked_ = false;
+    chain_steps_ = 0;
+    chain_run_(st, entering);
+    if (chain_error_) {
+        failed_ = true;
+        return std::unexpected(*chain_error_);
+    }
+    if (!chain_blocked_) {
+        failed_ = true;
+        return fsm_fail(FsmErrc::ChainBroken,
+                        def_->model + ": the invocation that started at the " + (entering ? "enter" : "exit") +
+                            " executives of '" + def_->states[st].name +
+                            "' returned without blocking in an unforced state");
+    }
+    return {};
+}
+
 std::expected<void, FsmError> FsmEngine::invoke() {
     if (!def_) return fsm_fail(FsmErrc::NotCompiled, "fsm not compiled");
     if (failed_) return fsm_fail(FsmErrc::Failed, def_->model + ": process failed earlier");
     ++invocations_;
-    if (!started_) {
+    const bool entering = !started_;
+    if (entering) {
         started_ = true;
         cur_ = initial_;
-        return run_from(initial_, true);
     }
-    return run_from(cur_, false);
+    if (chain_run_) return run_chain(cur_, entering);
+    return run_from(cur_, entering);
 }
 
 }  // namespace netlab::process

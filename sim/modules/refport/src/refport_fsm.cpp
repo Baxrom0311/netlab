@@ -6,16 +6,18 @@
 //
 // What it is for: a generated .pr.c is one function whose control flow is the state machine. The
 // macros in opnet_fsm.h cut that function into blocks - 2*i for state i's enter executives,
-// 2*i+1 for its exit executives - and this file is what decides which block runs when, by
-// binding each block to the engine's enter/exit executive of that state and each transition
-// condition to the truth value the block recorded.
+// 2*i+1 for its exit executives - and this file is what starts an invocation at the right block
+// and answers the generated code's questions while it runs.
 //
-// The engine therefore keeps every guarantee it already had: the per-state ordering
-// (enter, block if unforced, exit, conditions in stored order with `default` last, transition
-// executive, enter the target), the forced-chain step limit, the ambiguity count and the error
-// reporting. The generated code supplies the executives, the conditions and nothing else - its
-// own `goto`s are not emitted, and the state it says it would have jumped to is checked against
-// the state the engine enters, so a disagreement is caught rather than averaged out.
+// The engine runs this process in CHAIN MODE (see the chain section of netlab/process/fsm.hpp).
+// One call into the generated function is one whole invocation: the generated `goto`s walk the
+// forced chain from block to block, so the invocation is a single C frame and the model's
+// temporary variables live for it, as they do under the reference's own kernel. What the engine
+// keeps is the deciding: `chain_transit` runs its `choose` over its own table and the generated
+// chain's condition values, and this file hands the generated switch the ordinal it answered.
+// What the engine gives up is driving the blocks, and the checks below are the price of that -
+// every phase is reported as it starts and refused if the engine is not at that state, and the
+// state the generated code is about to `goto` is checked against the one the table sends it to.
 
 #include "netlab/refport/ref_process.hpp"
 
@@ -146,14 +148,13 @@ void RefProcess::bind(np::Binder& b) {
     const np::FsmDef& def = *model_.def;
     for (std::size_t i = 0; i < def.states.size(); ++i) {
         const np::StateDef& s = def.states[i];
-        const int block = static_cast<int>(2 * i);
-        if (!s.enter_exec.empty()) b.exec(s.enter_exec, [this, block, i] { run_block(block, i, true); });
-        // A forced state has no exit executive of its own here: the engine asks for its enter and
-        // exit executives back to back with nothing in between, so the generated code runs both
-        // in the one call that block 2*i makes -- in one C frame, exactly as the generated text
-        // falls from the first into the second. An unforced state's are in different invocations
-        // in the reference too, so they are two calls here as well.
-        if (!s.exit_exec.empty()) b.exec(s.exit_exec, [this, block, i] { run_block(block + 1, i, false); });
+        // TRIPWIRES, not executives. In chain mode the engine calls no executive at all: the
+        // generated code runs every one of them itself, inside the single call an invocation
+        // makes. The names are still bound because FsmEngine::compile refuses a table naming an
+        // executive nothing bound, and binding them to this is what says, at run time rather
+        // than by assertion, that chain mode really is in force.
+        if (!s.enter_exec.empty()) b.exec(s.enter_exec, [this, i] { exec_called(i, true); });
+        if (!s.exit_exec.empty()) b.exec(s.exit_exec, [this, i] { exec_called(i, false); });
     }
     // Condition k of a state is the k'th entry of the chain its exit block evaluates, counted in
     // the order the generated FSM_INIT_COND / FSM_TEST_COND sequence tests them -- which is the
@@ -170,30 +171,28 @@ void RefProcess::bind(np::Binder& b) {
     }
 }
 
-void RefProcess::run_block(int block, std::size_t state_index, bool entering) {
+std::function<void(std::size_t, bool)> RefProcess::chain_runner() {
+    return [this](std::size_t state, bool entering) { run_invocation(state, entering); };
+}
+
+void RefProcess::run_invocation(std::size_t state_index, bool entering) {
     if (!sv_) {
         fail("no state block: the model never allocated one");
         return;
     }
-    // The generated code just told us, through FSM_CASE_TRANSIT or FSM_TRANSIT_FORCE, which state
-    // it would have jumped to. The engine has now chosen one independently, from the table and
-    // the same condition values. They have to be the same state.
-    if (entering && pending_to_ >= 0 && static_cast<std::size_t>(pending_to_) != state_index) {
-        fail("the generated code transitioned to state " + std::to_string(pending_to_) + " ('" +
-             model_.def->states[static_cast<std::size_t>(pending_to_)].name + "'), the engine entered '" +
-             model_.def->states[state_index].name + "'");
-    }
-    pending_to_ = -1;
-    if (entering) {
-        conds_valid_ = false;
-        conds_.clear();
-        dflt_index_ = -1;
-    }
+    const int block = static_cast<int>(2 * state_index) + (entering ? 0 : 1);
 
     Frame saved = g_frame;
     g_frame.proc = this;
     block_ = block;
     phase_started_ = false;
+    step_.reset();
+    conds_valid_ = false;
+    conds_.clear();
+    dflt_index_ = -1;
+    // One call, one whole invocation: the generated code enters at `block` and its own `goto`s
+    // walk the rest of the chain, so every temporary it declares lives until this returns.
+    ++calls_;
     model_.invoke();
     const bool started = phase_started_;
     g_frame = saved;
@@ -202,6 +201,13 @@ void RefProcess::run_block(int block, std::size_t state_index, bool entering) {
     if (!started)
         fail("block " + std::to_string(block) + " ('" + model_.def->states[state_index].name + "' " +
              (entering ? "enter" : "exit") + " executives) is not a case of the generated block switch");
+}
+
+void RefProcess::exec_called(std::size_t state_index, bool entering) {
+    fail(std::string("the engine called the ") + (entering ? "enter" : "exit") + " executive of '" +
+         model_.def->states[state_index].name +
+         "' directly; a generated model is run one invocation at a time and this process is not in "
+         "chain mode");
 }
 
 bool RefProcess::cond_at(std::size_t k) {
@@ -229,15 +235,32 @@ void RefProcess::fail(std::string message) {
 // ---- what the generated code calls ----------------------------------------------------------
 
 void RefProcess::driver_phase(int state_index, bool entering, const char* state_name) {
-    // The first marker of a block says which phase started. A forced state's block reports its
-    // enter executives and then, further down, its exit executives; only the first is the phase
-    // the engine asked for.
-    if (phase_started_) return;
-    phase_started_ = true;
-    const int expected = 2 * state_index + (entering ? 0 : 1);
-    if (expected != block_)
-        fail(std::string("block ") + std::to_string(block_) + " ran '" + (state_name ? state_name : "?") + "' " +
-             (entering ? "enter" : "exit") + " executives, which are block " + std::to_string(expected));
+    // The FIRST marker of an invocation says which phase the generated code actually started at,
+    // and that has to be the block the engine asked for. Every later marker is the chain walking
+    // on by itself, and the engine checks each of those against where it thinks the machine is.
+    if (!phase_started_) {
+        phase_started_ = true;
+        const int expected = 2 * state_index + (entering ? 0 : 1);
+        if (expected != block_)
+            fail(std::string("block ") + std::to_string(block_) + " ran '" + (state_name ? state_name : "?") + "' " +
+                 (entering ? "enter" : "exit") + " executives, which are block " + std::to_string(expected));
+    }
+    // A new phase, so nothing of the last state's condition chain carries over. The conditions of
+    // a state are always evaluated after its exit marker, so clearing here is clearing before
+    // they are written and never after.
+    conds_.clear();
+    conds_valid_ = false;
+    dflt_index_ = -1;
+    step_.reset();
+    if (state_index < 0) {
+        fail("the generated code reported a negative state index");
+        return;
+    }
+    cur_state_ = static_cast<std::size_t>(state_index);
+    const auto r = entering ? engine().chain_enter(cur_state_) : engine().chain_exit(cur_state_);
+    // The engine has recorded the error and will report it from invoke(); nothing is added here,
+    // because this is the engine's finding about the model rather than the driver's own.
+    (void)r;
 }
 
 void RefProcess::driver_cond(bool first, bool truth) {
@@ -259,22 +282,62 @@ void RefProcess::driver_dflt() {
 
 void RefProcess::driver_logic(const char* state_name) { cond_state_ = state_name ? state_name : ""; }
 
-int RefProcess::driver_select() {
-    for (std::size_t i = 0; i < conds_.size(); ++i)
-        if (conds_[i] != 0) return static_cast<int>(i);
-    // Nothing true and no default. The generated switch then matches no case and falls out of the
-    // block switch; the engine reaches the same conclusion from the same values and fails the
-    // process with FsmErrc::NoTransition, which is where the diagnostic belongs.
-    return -1;
+const np::ChainStep* RefProcess::chain_step() {
+    if (step_) return &*step_;
+    // The ENGINE chooses, from its own table and the condition values the generated chain just
+    // recorded: declaration order, `default` last, first-true-wins and the ambiguity count are
+    // all its, exactly as for a model it drives. Nothing here reproduces that logic.
+    auto chosen = engine().chain_transit(cur_state_);
+    if (!chosen) return nullptr;  // reported by the engine from invoke()
+    step_ = *chosen;
+    return &*step_;
 }
 
-void RefProcess::driver_transit(int to_state_index) { pending_to_ = to_state_index; }
+int RefProcess::driver_select() {
+    const np::ChainStep* step = chain_step();
+    // Nothing true and no default: the generated switch matches no case, falls out of the block
+    // switch and returns without blocking, which the engine refuses.
+    if (!step) return -1;
+    // The ordinal has to be one the generated chain actually has a case for. It cannot be past
+    // the conditions the chain evaluated, and it cannot be past the chain's own default, because
+    // the generator emits the default last and numbers nothing after it. Either would mean the
+    // table carries a transition the generated text does not.
+    if (step->ordinal >= conds_.size()) {
+        fail("the engine chose transition " + std::to_string(step->ordinal) + " of '" + cond_state_ +
+             "', the generated chain evaluated " + std::to_string(conds_.size()) + " conditions");
+        return -1;
+    }
+    if (dflt_index_ >= 0 && step->ordinal > static_cast<std::size_t>(dflt_index_)) {
+        fail("the engine chose transition " + std::to_string(step->ordinal) + " of '" + cond_state_ +
+             "', past the default the generated chain put at " + std::to_string(dflt_index_));
+        return -1;
+    }
+    return static_cast<int>(step->ordinal);
+}
+
+int RefProcess::driver_transit(int to_state_index) {
+    const np::ChainStep* step = chain_step();
+    if (!step) return 0;
+    // THE CHECK THAT KEEPS THE ENGINE HONEST once it is no longer driving the blocks: the state
+    // the generated code is about to `goto` and the state the engine's table sends it to are
+    // computed from different things -- the generator's own transition argument and our reading
+    // of the FSM table -- and they have to be the same state.
+    if (to_state_index < 0 || static_cast<std::size_t>(to_state_index) != step->to) {
+        fail("the generated code transitions out of '" + model_.def->states[cur_state_].name + "' to state " +
+             std::to_string(to_state_index) + ", the engine's table sends it to " + std::to_string(step->to) +
+             " ('" + model_.def->states[step->to].name + "')");
+        return 0;
+    }
+    step_.reset();
+    return 1;
+}
 
 void RefProcess::driver_missing(const char* state_name) {
-    // FSM_TRANSIT_MISSING: a state the model gives no way out of. The engine will fail the
-    // process on the next invocation with NoTransition; nothing is reported here, because
-    // reaching the state is legitimate and only leaving it is not.
+    // FSM_TRANSIT_MISSING: a state the model gives no way out of. Asking the engine for a
+    // transition it has not got is what reports it, with FsmErrc::NoTransition and the state's
+    // name, at the moment the generated code reaches the dead end.
     (void)state_name;
+    (void)chain_step();
 }
 
 void RefProcess::driver_check_sv(void* sv) {
@@ -340,8 +403,8 @@ void op_netlab_fsm_logic(const char* state_name) {
 
 int op_netlab_fsm_select(void) { return netlab::refport::frame("op_netlab_fsm_select").driver_select(); }
 
-void op_netlab_fsm_transit(int to_state_index) {
-    netlab::refport::frame("op_netlab_fsm_transit").driver_transit(to_state_index);
+int op_netlab_fsm_transit(int to_state_index) {
+    return netlab::refport::frame("op_netlab_fsm_transit").driver_transit(to_state_index);
 }
 
 void op_netlab_fsm_missing(const char* state_name) {

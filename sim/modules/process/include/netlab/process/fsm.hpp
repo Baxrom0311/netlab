@@ -6,6 +6,7 @@
 #include <expected>
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -175,6 +176,11 @@ enum class FsmErrc {
     ForcedLoop,
     NotCompiled,
     Failed,  // invoked after an earlier error
+    // Chain mode only (see FsmEngine's chain section): the model ran a phase of the machine the
+    // engine was not at, or left an invocation without blocking in an unforced state. The table
+    // and the model's own control flow have disagreed, which is the one thing chain mode's
+    // checks exist to catch.
+    ChainBroken,
 };
 std::string_view to_string(FsmErrc e);
 
@@ -218,6 +224,15 @@ private:
     std::map<std::string, std::function<bool()>, std::less<>> conds_;
 };
 
+// What the engine's table says a transition out of one state is, answered to a chain runner.
+// `ordinal` numbers the state's outgoing transitions in the order their conditions are
+// evaluated, with the default one past the last of them -- which is the numbering a model whose
+// control flow is its own machine already switches on.
+struct ChainStep {
+    std::size_t ordinal = 0;
+    std::size_t to = 0;  // the state the engine entered as a result
+};
+
 // Compiled FSM instance (one per process). `def` must outlive the engine (static tables).
 class FsmEngine {
 public:
@@ -245,6 +260,52 @@ public:
 
     static constexpr std::uint64_t kForcedStepLimit = 1'000'000;
 
+    // ---- chain mode ---------------------------------------------------------------------
+    //
+    // By default the engine DRIVES: it calls one executive, then the next, and a forced chain
+    // crossing five states is five calls into the model. A model written as a C++ class does
+    // not mind, because what it carries between those calls are its own members.
+    //
+    // A model whose single function IS its state machine does mind, and the reference's
+    // generated process models are all of that shape: their temporary variables are C locals
+    // of that one function, so cutting one invocation into a call per block destroys every
+    // temporary written while leaving one state and read while entering the next. Measured over
+    // the reference's 172 generated models, that is 474 reads in 75 of them
+    // (sim/tools/opnet/pr_temp_scope.py).
+    //
+    // Chain mode is the answer to that, and it is a real trade. `invoke()` makes ONE call to the
+    // runner, naming the state and phase to start at; the model sequences the rest of the
+    // invocation itself and returns when it blocks. **Between blocks within one invocation the
+    // engine stops being the driver and becomes a checker.** What it still owns, and what the
+    // checks are for, is everything that decides where the machine goes:
+    //
+    //   * which transition is taken -- `chain_transit` runs `choose`, so declaration order,
+    //     `default` last, first-true-wins and the ambiguity count are the engine's as before,
+    //     computed from the model's own condition values through the bound conditions;
+    //   * where the machine IS -- `cur_`, and so which block the next invocation starts at;
+    //   * the forced-step limit, enforced at every transition, which is why a runner must stop
+    //     when `chain_transit` fails rather than continuing on its own;
+    //   * that the phase the model ran is the phase the engine is at (`chain_enter`,
+    //     `chain_exit`), and that the invocation ended blocked in an unforced state.
+    //
+    // ACROSS invocations nothing changes: control returns to the caller exactly when an
+    // unforced state blocks, so no event moves.
+    //
+    // The engine never calls an executive in chain mode -- not enter, not exit, not a
+    // transition's. A model in chain mode runs all three itself, at the points the non-chain
+    // `run_from` loop would have.
+    void set_chain_runner(std::function<void(std::size_t state, bool entering)> run) {
+        chain_run_ = std::move(run);
+    }
+    bool chain_mode() const { return static_cast<bool>(chain_run_); }
+
+    // Called by the runner, from inside that one call, as it reaches each point. Every one of
+    // them returns the error the runner must stop on; the first error of an invocation is the
+    // one `invoke()` reports.
+    std::expected<void, FsmError> chain_enter(std::size_t state);
+    std::expected<void, FsmError> chain_exit(std::size_t state);
+    std::expected<ChainStep, FsmError> chain_transit(std::size_t state);
+
 private:
     struct CTrans {
         std::size_t from = 0, to = 0, def_index = 0;
@@ -260,6 +321,10 @@ private:
     };
     std::expected<std::size_t, FsmError> choose(std::size_t st);
     std::expected<void, FsmError> run_from(std::size_t st, bool entering);
+    std::expected<void, FsmError> run_chain(std::size_t st, bool entering);
+    // Records the first error of a chain and hands it back, so that every later callback of the
+    // same invocation reports the same one and the runner unwinds on whichever it sees first.
+    std::unexpected<FsmError> chain_fail(FsmErrc c, std::string msg);
 
     const FsmDef* def_ = nullptr;
     std::vector<CState> states_;
@@ -270,6 +335,11 @@ private:
     bool failed_ = false;
     std::uint64_t invocations_ = 0;
     std::uint64_t ambiguous_ = 0;
+    // Chain mode. `chain_run_` empty = the engine drives, which is every model but a ported one.
+    std::function<void(std::size_t state, bool entering)> chain_run_;
+    std::optional<FsmError> chain_error_;
+    bool chain_blocked_ = false;
+    std::uint64_t chain_steps_ = 0;
 };
 
 }  // namespace netlab::process
