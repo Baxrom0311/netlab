@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 28
+    open findings: 27
 
 ## Settled by a reading, and NOT a finding
 
@@ -2653,17 +2653,68 @@ should not spend it again.
 
 ### R2 — notification-log message limits are per module here and per simulation there
 
+- **Status:** closed 2026-12-20, VERIFIED on both sides -- the reference side was read by hand for
+  the first time and every citation checked. **The ground on which this was set aside is gone**:
+  it was "the faithful behaviour needs a counter shared across partition threads, which would make
+  output depend on thread count", and G3 answered exactly that shape last wave (deviation 26.4q).
+  The same two mechanisms are used here; see "How the determinism contract is kept".
 - **Module:** rip
-- **Status:** open, unverified
-- **Reference:** `rip/rip_notif_log_support.ex.c:60`, `:69-72`, `:94-125`
-- **Ours:** `sim/modules/rip/src/rip_v3.cpp:486-489`, `:331-334`, `:336-341`; `sim/modules/process/src/kp.cpp:1122-1126`
-- **What differs:** `rip_notification_log_init` runs its body once per simulation behind a
-  function-level static, so one handle with a limit of 128 is shared by every RIP module and the
-  kernel caps the whole run. Ours creates a handle per module and counts per module; our
-  `op_prg_log_handle_create`'s `max_entries` parameter is unnamed and unused.
-- **Observable:** Ten routers with fifty route-invalid expiries each: 128 `Protocol/RIP/Timeouts`
-  entries in total there and 500 here. Same shape for the 64-entry configuration log in a network
-  of more than 64 routers.
+- **Reference:** `rip/rip_notif_log_support.ex.c:54-128` is `rip_notification_log_init`. The
+  function-level static is `rip_notif_log_initialized` at `:60`, tested at `:69` and set at `:72`,
+  so the body runs once per simulation image; the ten handles it assigns are FILE-LEVEL globals
+  declared at `:35-50`, not module data. The four limits are local defaults at `:56-59` -- 64
+  configuration, 128 protocol, 128 results, 32 low-level -- each overridden from its own
+  simulation attribute if present (`:75-90`), and handed to `op_prg_log_handle_create` as its last
+  argument at `:94-125`. Two writers were read to confirm the budget is spent per entry and not
+  per kind: `rip_timeout_log_write` (`:479-540`) writes ONE entry per route-invalid or flush
+  expiry to `rip_timeout_log_handle` (`:496`, `:524`), and `rip_small_flush_timer_log_write`
+  (`:1063-1136`) writes one consolidated entry to the same handle (`:1103`). A third part the
+  entry never mentioned, and which is the same shape G3 found in IP: the accumulator
+  `invalid_timer_lptr` (`:32`) is file-static too, so the small-flush warning is one entry with a
+  row per node, capped at 250 rows (`:1079-1083`) -- ours already does that, through `RipGlobals`.
+- **Ours:** `sim/modules/rip/src/rip_v3.cpp` (`log_write`, and the handle creation in
+  `init_exit`), `sim/modules/rip/include/netlab/rip/rip_v3.hpp`;
+  `sim/modules/process/src/kp.cpp` (`op_prg_log_handle_create`, `op_prg_log_entry_write`),
+  `sim/modules/process/src/network.cpp` (`Network::logs`)
+- **What differs:** one handle with a limit of 128 is shared by every RIP module and the kernel
+  caps the whole run. Ours created a handle per module and counted per module; our
+  `op_prg_log_handle_create`'s `max_entries` parameter was unnamed and discarded, which is why
+  every model that wanted a budget had to keep its own.
+- **Observable:** (measured on this machine, Debug ASan+UBSan build of 2026-12-20) With the
+  configuration budget cut to one entry and acceptance 6's two-router scenario, where R1 and R2
+  each log one Attribute Settings entry for a non-positive Start Time: the network's notification
+  log holds **1** such line and reports **1** entry dropped, where before the fix it held **2**
+  and dropped none. Each module's own history still shows its own entry, because that history is
+  the module's and not the handle's. At the kernel level, two modules offering six entries through
+  one handle identity with a budget of three keep **3**, and they are the first three in the
+  sorted order rather than the first three to arrive; a handle created with no budget still keeps
+  all 200 of 200. Tests: "R2: the notification-log budget is image-wide, not per module" and
+  "R2: the image-wide budget is the same under every partitioning and thread count" in
+  `sim/modules/rip/tests/test_attributes.cpp`, "R2: a log handle's entry budget is image-wide and
+  spent on the sorted order" and "R2: a handle created without a budget is still unlimited" in
+  `sim/modules/process/tests/test_kp.cpp`. With only the production change reverted (the budget
+  left unspent in `Network::logs` and RIP's per-module counter restored) they fail on **3**
+  assertions in rip -- `2 == 1`, `0 == 1`, `2 == 1` -- and **6** in process.
+  `netlab_rip_tests` 1572 assertions in 112 cases; `netlab_process_tests` 4280 in 105.
+- **How the determinism contract is kept.** Identical to G3's answer, and the brief that reopened
+  this entry was right that it transfers. The budget is image-wide, so the modules spending it sit
+  in different partitions on different threads and there is no thread-independent ARRIVAL order to
+  spend it in. The mutex that already guarded `Network::log_` buys memory integrity only, and
+  nothing depends on the physical order of that vector. Determinism comes from the read side:
+  `Network::logs()` already stable-sorted on (time, writing module's object id, sequence) -- the
+  same key `Network::global_stat` and `McastLog::entries` use -- and the budget is now spent on
+  THAT order. `log_seq_` is a shared counter, but it only ever breaks a tie between two entries of
+  the same module in the same instant, and those are written one after another by one thread, so
+  their relative order is the module's own. The partition/thread sweep above pins it.
+  **Residual:** where two modules write in the same instant our order is by object id and the
+  reference's is by write order -- the same residual U6 and deviations 26.4p and 26.4q record. It
+  changes which line survives a spent budget only in a tie.
+- **The cap went into the kernel, not into RIP.** `op_prg_log_handle_create`'s `max_entries` is a
+  kernel parameter in the reference too, so putting the enforcement anywhere else would have left
+  the same defect in every other model. eigrp, isis and mpls already passed a limit to that KP and
+  then capped per module themselves; they now also get the image-wide budget, which is strictly
+  closer to the reference, and their own per-module counters are redundant rather than wrong.
+  Their suites were run and none moved. Tidying those three is not claimed here.
 
 ### R3 — the unconnected-interface override is applied on the missing-row path, which the reference never does
 

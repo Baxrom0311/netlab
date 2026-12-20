@@ -328,15 +328,21 @@ const ip::Iface* RipV3::iface_at(std::int32_t index) const {
     return &ip_.interfaces().at(index);
 }
 
-bool RipV3::log_full(LogSite site) const {
-    const auto k = static_cast<std::size_t>(site);
-    return log_written_[k] >= log_limits_[static_cast<std::size_t>(log_limit_kind(site))];
-}
-
+// Finding R2. `rip_notification_log_init` (`rip/rip_notif_log_support.ex.c:54-128`) runs its body
+// once per simulation image, behind the function-level static `rip_notif_log_initialized`
+// declared at `:60` and set at `:72`, and assigns the ten handles -- file-level globals at `:35-50`
+// -- their limits at `:94-125`. One handle with a limit of 128 is therefore shared by every RIP
+// module in the network and the kernel caps the WHOLE run, not each module. Ours created a handle
+// per module and counted against the limit per module, so ten routers could emit ten times the
+// reference's budget.
+//
+// The cap now lives where the reference puts it: `op_prg_log_handle_create` carries `max_entries`
+// and `Network::logs()` spends it image-wide, on the read side of its (time, module, sequence)
+// sort, so the surviving set does not depend on which partition's thread wrote first. See the
+// comment on `Network::logs`. This function therefore writes unconditionally; `RipState::logs`
+// keeps the module's own uncapped history, which is what the per-module tests read.
 void RipV3::log_write(LogSite site, std::string text) {
     const auto k = static_cast<std::size_t>(site);
-    if (log_full(site)) return;
-    ++log_written_[k];
     (void)op_prg_log_entry_write(log_handles_[k], text);
     if (st_->record_history) {
         if (st_->logs.size() < 65536) {
@@ -490,7 +496,8 @@ void RipV3::init_exit() {
     log_limits_[3] = limit(kSimAttrLowLevelLogLimit, kLowLevelLogLimitDefault);
     for (std::size_t k = 0; k < kLogSiteCount; ++k) {
         const auto site = static_cast<LogSite>(k);
-        if (auto h = op_prg_log_handle_create(0, log_category(site), log_subcategory(site))) log_handles_[k] = *h;
+        const int lim = log_limits_[static_cast<std::size_t>(log_limit_kind(site))];
+        if (auto h = op_prg_log_handle_create(0, log_category(site), log_subcategory(site), lim)) log_handles_[k] = *h;
     }
     sv_init_later();
     if (st_->export_import != kExportImportImport) sim_eff_mode_determine();
@@ -1036,22 +1043,18 @@ void RipV3::delete_enter() {
     if (e->permanent) return;
     if (e->garbage_collection_started) {
         ++st_->route_flushes;
-        if (!log_full(LogSite::Timeouts)) {
-            log_write(LogSite::Timeouts,
-                      std::format("{}: the flush timer of the RIP route {} expired; the route is deleted",
-                                  st_->node_name, key.to_string()));
-        }
+        log_write(LogSite::Timeouts,
+                  std::format("{}: the flush timer of the RIP route {} expired; the route is deleted",
+                              st_->node_name, key.to_string()));
         fib_withdraw(*e);
         (void)params().rip_rte_table.erase(key);
     } else {
         ++st_->route_timeouts;
         rte_deletion_process_start(*e);
         (void)triggered_update_schedule();
-        if (!log_full(LogSite::Timeouts)) {
-            log_write(LogSite::Timeouts,
-                      std::format("{}: the route-invalid timer of the RIP route {} expired; the route is poisoned",
-                                  st_->node_name, key.to_string()));
-        }
+        log_write(LogSite::Timeouts,
+                  std::format("{}: the route-invalid timer of the RIP route {} expired; the route is poisoned",
+                              st_->node_name, key.to_string()));
     }
 }
 

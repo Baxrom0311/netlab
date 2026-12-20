@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <limits>
+#include <map>
 #include <set>
 #include <utility>
 
@@ -441,17 +442,38 @@ void Network::end_simulation(ObjId module_id, std::string message, SimTime at) {
     }
     log_.push_back(LogEntry{at, module_id, log_seq_++,
                             (module_id != kInvalidObjId ? hname(module_id) : std::string("(external)")) +
-                                ": simulation ended: " + end_message_});
+                                ": simulation ended: " + end_message_,
+                            std::string{}, 0});
 }
 void Network::report(RunError e) {
     std::lock_guard lk(mu_);
     errors_.push_back(std::move(e));
 }
 void Network::log_at(const ProcessorModule& m, std::string line) { log(std::move(line), m.objid(), m.now()); }
+void Network::log_at(const ProcessorModule& m, const ProcessorModule::LogHandle& h, std::string line) {
+    std::lock_guard lk(mu_);
+    log_.push_back(LogEntry{m.now(), m.objid(), log_seq_++, std::move(line),
+                            h.category + "/" + h.subcategory + "/" + std::to_string(h.severity),
+                            h.max_entries});
+}
 void Network::log(std::string line, ObjId module_id, SimTime at) {
     std::lock_guard lk(mu_);
-    log_.push_back(LogEntry{at, module_id, log_seq_++, std::move(line)});
+    log_.push_back(LogEntry{at, module_id, log_seq_++, std::move(line), std::string{}, 0});
 }
+// **Determinism, finding R2 (and the mechanism deviation 26.4q records for G3).** A notification
+// log handle's entry budget is image-wide, so the modules spending it sit in different partitions
+// on different threads and there is no thread-independent ARRIVAL order to spend it in. Two
+// mechanisms do two jobs instead, exactly as `McastLog` does. `mu_` guards every write and buys
+// memory integrity only; nothing may depend on the physical order of `log_`. The order comes from
+// the read side: every entry carries (time, writing module's object id, that module's own place in
+// the shared sequence), this sort is on that key, and the budget is spent on the SORTED order
+// rather than the arrival order. `log_seq_` is shared, but it only ever breaks a tie between two
+// entries of the SAME module in the SAME instant, and those are written one after the other by one
+// thread, so their relative order is the module's own and not the interleaving's.
+//
+// The residual is the one U6 and 26.4p already declare: where two modules write in the same
+// instant our order is by object id and the reference's is by write order. It changes which lines
+// survive a spent budget only in a tie.
 std::vector<std::string> Network::logs() const {
     std::lock_guard lk(mu_);
     std::vector<const LogEntry*> rows;
@@ -464,8 +486,26 @@ std::vector<std::string> Network::logs() const {
     });
     std::vector<std::string> out;
     out.reserve(rows.size());
-    for (const LogEntry* e : rows) out.push_back(e->text);
+    // Ordered, not hashed: nothing here iterates the map, but a hashed container in the kernel's
+    // output path is the kind of thing that grows an iteration later.
+    std::map<std::string, int> spent;
+    logs_capped_ = 0;
+    for (const LogEntry* e : rows) {
+        if (e->limit > 0) {
+            int& n = spent[e->handle];
+            if (n >= e->limit) {
+                ++logs_capped_;
+                continue;
+            }
+            ++n;
+        }
+        out.push_back(e->text);
+    }
     return out;
+}
+std::size_t Network::logs_capped() const {
+    std::lock_guard lk(mu_);
+    return logs_capped_;
 }
 
 // ---- objects ---------------------------------------------------------------------------------

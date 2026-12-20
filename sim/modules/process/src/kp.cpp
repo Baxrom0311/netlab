@@ -1161,13 +1161,17 @@ std::int64_t op_prg_random_integer_gen(rng::Rng& r, std::int64_t limit) {
     return static_cast<std::int64_t>(r.below(static_cast<std::uint64_t>(limit)));
 }
 KpResult<ProcessorModule::LogHandle> op_prg_log_handle_create(int severity, std::string_view category,
-                                                              std::string_view subcategory, int /*max_entries*/) {
+                                                              std::string_view subcategory, int max_entries) {
     NETLAB_KP_CTX(m);
-    return ProcessorModule::LogHandle{std::string(category), std::string(subcategory), severity, m->next_log_id()};
+    // `max_entries` used to be discarded here, which gave every handle an unlimited budget and
+    // left each model to cap its own output per module -- finding R2. It is now carried on the
+    // handle and spent image-wide by `Network::logs()`; 0 still means no limit.
+    return ProcessorModule::LogHandle{std::string(category), std::string(subcategory), severity, m->next_log_id(),
+                                      max_entries < 0 ? 0 : max_entries};
 }
 KpStatus op_prg_log_entry_write(const ProcessorModule::LogHandle& h, std::string_view text) {
     NETLAB_KP_CTX(m);
-    m->network().log_at(*m, m->hname() + " [" + h.category + "/" + h.subcategory + "] " + std::string(text));
+    m->network().log_at(*m, h, m->hname() + " [" + h.category + "/" + h.subcategory + "] " + std::string(text));
     return {};
 }
 KpStatus op_prg_log_entry_write_t() { return kp_fail(KpError::Unimplemented); }
