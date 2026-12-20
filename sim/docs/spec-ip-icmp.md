@@ -1301,7 +1301,13 @@ for `potential_compounded_debt`. This implementation uses the intended values; s
 ### 14.8 Default queuing profiles (no "QoS Attribute Config" node) [ip_qos_attr_def_support.ex.c]
 
 All defaults use aggregate limit 500 packets. "ToS Based" (registered for WFQ, PQ and CQ): 8 queues
-i=0..7, classification ToS = precedence i (value 32*i), weight `10*(i+1)`, byte count `2000*(i+1)`,
+i=0..7, classification **ToS = the raw index i, not the ToS constant 32\*i** — the generated
+profile passes `(OmsT_Qm_Tos) queue` [`ip_qos_attr_def_support.ex.c:131`] and the classifier
+compares it against the datagram's whole ToS byte [`ip_qos_support.ex.c:6699`, `:7084`], so the
+shipped profile sorts nothing a real marker produces and every marked datagram falls to the
+default queue. This paragraph read "ToS = precedence i (value 32*i)" until finding V2 closed on
+2026-12-20; that was our reading of what the profile is *for*, not of what it does. Weight
+`10*(i+1)`, byte count `2000*(i+1)`,
 queue limit 500, no RED, default queue 0. "Protocol Based": 4 queues {IGRP w10, OSPF w10, UDP w50,
 TCP w100}, byte count 5000, limit 500. "Port Based": 9 queues matching source or destination port
 {23, 20, 25, 80, 102, 105, 101, 100, 104}, weight 1, byte count 5000, limit 500. "FIFO Profile": 1

@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 54
+    open findings: 53
 
 ## Settled by a reading, and NOT a finding
 
@@ -119,14 +119,36 @@ should not spend it again.
 ### V2 — the built-in ToS profile classifies on 32*i where the reference uses the raw index
 
 - **Module:** cross-module
-- **Status:** open, VERIFIED
-- **Reference:** `ip_qos_attr_def_support.ex.c:131`, `oms_qm.h:153-161`
-- **Ours:** `sim/modules/ip/src/qos.cpp:52`
+- **Status:** closed 2026-12-20, VERIFIED on both sides -- both citations re-read by hand and
+  both correct, plus the comparison site that makes the value load-bearing
+- **Reference:** `ip/ip_qos_attr_def_support.ex.c:131` (`(OmsT_Qm_Tos) queue` inside
+  `for (queue = 0; queue < 8; queue++)`, the generated "ToS Based" profile);
+  `include/oms_qm.h:151-162` (`OmsT_Qm_Tos`: `Best_Effort` 0 through `Tos_Reserved` 224 -- the
+  entry cited `:153-161`, which is one line short at each end; 151 is the `typedef enum` and 162
+  the closing brace, and the eight precedence constants are `:154-161`);
+  `ip/ip_qos_support.ex.c:6699-6700` (`pkt_info_ptr->tos != class_def.tos`, the only test the
+  value is used in) and `:7084` (`pkt_info_ptr->tos = (OmsT_Qm_Tos) pk_fd_ptr->tos`, the WHOLE
+  ToS byte off the datagram, not a precedence)
+- **Ours:** `sim/modules/ip/src/qos.cpp`, `default_profile_tos_based`
 - **What differs:** The reference's generated default profile passes `(OmsT_Qm_Tos)queue`, the raw
-  index 0..7. Ours builds `MatchRule{MatchKind::Tos, 32 * i, {}}`.
+  index 0..7. Ours built `MatchRule{MatchKind::Tos, 32 * i, {}}`.
 - **Observable:** The real ToS constants are 0/32/64/96/128/160/192/224, so the reference's own
-  default profile does not use them -- it matches on 0..7. Every datagram marked with a real ToS
-  value lands in a different queue here than there.
+  default profile does not use them -- it matches on 0..7, and every datagram carrying a real ToS
+  value falls through all eight rules to the default queue. Measured on the Debug ASan+UBSan build
+  of 2026-12-20 by reverting only the `32 * i` -> `i` change: `classify(tos = k)` returned 0 for
+  every k in 1..7 instead of k (7 assertions), `classify(tos = 32 * k)` returned k instead of the
+  default queue 0 (7 assertions), and in a live priority-queuing network the urgent datagram
+  marked ToS byte 7 was served LAST instead of second while one marked 192 was served second
+  instead of last -- 3 test cases, 18 assertions.
+- **Two existing tests asserted the defect and were rewritten.**
+  `sim/modules/ip/tests/test_qos.cpp` "the ToS Based default profile puts each precedence in its
+  own queue" asserted `classify(32 * k) == k` outright, and
+  `sim/modules/ip/tests/test_acceptance.cpp` "a priority-queuing interface serves the
+  high-priority datagram first" marked its urgent datagram `7 * 32` to reach queue 7. Both now
+  drive the raw index, and a new acceptance test "the shipped ToS Based profile does not
+  prioritise a real ToS constant" pins the observable the other way round. Deviation 20.10 in
+  `sim/docs/spec-ip-icmp.md` is unaffected: it is about *our* classification reading precedence
+  for the `Precedence` match kind, which this does not touch.
 
 ### V3 — atm.md fact F12 states a fatal error that is dead code
 
