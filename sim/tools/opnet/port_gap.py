@@ -218,6 +218,12 @@ WARNING_BAR = ('-Wall', '-Wextra', '-Wpedantic', '-Wshadow', '-Wconversion', '-W
 # cannot disagree -- and the invariant held only as long as someone remembered to change both. The
 # figures that moved: `syntax` 421 -> 424 and `warn` 130 -> 132 over the whole corpus, and the
 # CEILING, the count with every header gap closed, 476 -> 473.
+# OPD_PARALLEL is the second entry for the same reason as the host macro. It mirrors
+# CMakeLists.txt, which has set it since #215, and it is the configuration this simulator IS -- a
+# partitioned parallel DES -- which the reference's headers branch on. Both live in ONE tuple
+# rather than in two constants appended separately, because #216 and this branch each found the
+# same gap independently and each added it its own way; the merge of the two kept this branch's
+# rename and the other's two appends, leaving HOST_DEFINE undefined. One tuple cannot split again.
 HOST_DEFINES = ('-DHOST_PC_INTEL_LINUX', '-DOPD_PARALLEL')
 
 

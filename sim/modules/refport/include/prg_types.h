@@ -124,6 +124,8 @@ typedef PrgT_List       Prg_List;
  * one is already a pointer type. */
 typedef void            PrgT_List_Dealloc_Proc (void* elem_ptr);
 typedef int             (*PrgT_List_Compare_Proc) (const void* a_ptr, const void* b_ptr);
+/* prg.h:61 -- the map callback takes the walk state first and the element second. */
+typedef int             (*PrgT_List_Map_Proc) (void* state, void* element);
 typedef int             (*PrgT_List_Equal_Proc) (const void* a_ptr, const void* b_ptr);
 typedef void            (*PrgT_Hash_Cell_Dealloc_Proc) (void* elem_ptr);
 
