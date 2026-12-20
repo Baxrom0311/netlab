@@ -1,32 +1,45 @@
 #!/usr/bin/env python3
-"""Which generated .pr.c models would notice that our engine runs one STEP of the machine per call.
+"""Which generated .pr.c models would notice how wide a step our engine takes into them.
 
-sim/modules/refport/include/opnet_fsm.h cuts a generated process model into blocks so that
-netlab::process::FsmEngine, and not the generated code's own `goto`s, decides where the machine
-goes. One thing that costs: a .pr.c declares its TEMPORARY VARIABLES as C locals of the one
-function, so in the reference they live for a whole invocation and a forced chain crossing
-several states shares them. With one call per step they do not.
+A .pr.c declares its TEMPORARY VARIABLES as C locals of its one function, so they live for
+exactly as long as one call into that function. How much of the machine runs per call therefore
+decides which of them survive, and this tool measures both of the seams this project has used.
 
-The seam is placed so that this is as small as it can be. A FORCED state's enter executives, exit
-executives, condition chain and transition executive all run in ONE call -- the engine asks for
-its enter and exit executives back to back with nothing in between -- so a temporary written
-while entering a forced state and read while leaving it survives. An UNFORCED state's enter
-executives and its exit executives are in different INVOCATIONS in the reference too, so losing
-temporaries between them is the reference's own behaviour. What is left is exactly: a temporary
-written in one state's step and read in another state's step of the same invocation.
+  --seam chain   ONE CALL PER INVOCATION, which is what sim/modules/refport runs now and what the
+                 reference's own kernel does. The generated `goto`s walk the forced chain inside
+                 the call, so an invocation's whole text -- the unforced state's exit executives,
+                 every forced state it falls through, and the enter executives of the unforced
+                 state it ends in -- shares one frame. A temporary is lost only across
+                 invocations, which is the reference's own behaviour.
+  --seam step    ONE CALL PER BLOCK, the block dispatch PR #200 shipped and PR #201 replaced. Each
+                 state's phase is its own frame, so a temporary written while leaving state A is
+                 gone when state B is entered in the same invocation.
 
-This tool reports an upper bound on that: for every step of every model, a temporary whose FIRST
-mention in the step is a read rather than a write.
+A finding is a temporary whose FIRST mention in a frame is a read rather than a write: under
+`step` the frame is one phase of one state, under `chain` it is a whole invocation. Because a
+`chain` frame is a `step` frame with everything the invocation ran before it prepended, every
+`chain` finding is also a `step` finding, and the difference between the two counts is what
+widening the step bought.
+
+Enumerating invocations needs the state table, which sim/tools/opnet/pr_fsm_table.py reads back
+out of the same macros; `chain` therefore reports a model whose table cannot be read rather than
+guessing at it. Only SIMPLE paths are walked -- a forced state is not entered twice in one frame
+-- which is the conservative direction: going round a loop again could only make a read look
+safer than the first time round says it is.
 
 LIMITS OF THE METHOD, because they run in both directions.
   * It over-reports. A read may be dead, guarded by a test that is false whenever the write did
     not happen, or a re-read of a value the model deliberately does not reset.
   * It under-reports. A condition or an executive may reach a temporary through one of the
     model's own header-block macros, which this does not expand.
+  * Under `chain` a fragment that is the first mention in ONE of the frames that contain it is
+    reported, even if another frame writes the temporary first. That is deliberate: a read is
+    safe only if every invocation that reaches it has written it.
 A name on this list is therefore a model to READ, not a model that is broken.
 
 Usage:
     python3 sim/tools/opnet/pr_temp_scope.py ~/opnet_std/std
+    python3 sim/tools/opnet/pr_temp_scope.py ~/opnet_std/std --seam step
     python3 sim/tools/opnet/pr_temp_scope.py ~/opnet_std/std/tpal/tpal_v3.pr.c --detail
 """
 
@@ -35,6 +48,11 @@ import collections
 import os
 import re
 import sys
+
+# The state table comes from the tool next door. The path is added explicitly rather than relying
+# on the script's own directory being on it, because `python3 -I` takes that directory off.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import pr_fsm_table  # noqa: E402
 
 TEMP_BLOCK_RE = re.compile(
     r'/\*\s*Temporary Variables\s*\*/(.*?)/\*\s*End of Temporary Variables\s*\*/', re.S)
@@ -79,27 +97,72 @@ def temp_names(text):
     return names
 
 
-def steps(text):
-    """[(state name, forced, 'enter'|'exit', source text)] -- one entry per engine step."""
+def fragments(text):
+    """{(state index, 'enter'|'exit'): (state name, forced, source text)}.
+
+    A FRAGMENT is the smallest piece of a model the engine can ask for: one block of the generated
+    block switch. A forced state has one, because its enter executives, exit executives, condition
+    chain and transition executive are reached by falling through from the first and are one
+    block. An unforced state has two, split at the FSM_EXIT it blocks on.
+
+    The key is the state INDEX from the macro rather than its name, so that it joins to the
+    transitions pr_fsm_table reads out of the same file.
+    """
     enters = list(ENTER_RE.finditer(text))
-    out = []
+    out = {}
     for i, m in enumerate(enters):
         start = m.end()
         end = enters[i + 1].start() if i + 1 < len(enters) else len(text)
         chunk = strip_comments_and_strings(text[start:end])
         forced = m.group(1) == 'FORCED'
-        name = m.group(3)
+        index, name = int(m.group(2)), m.group(3)
         if forced:
-            # enter execs, exit execs, conditions and the transition executive: one call.
-            out.append((name, True, 'enter', chunk))
+            out[(index, 'enter')] = (name, True, chunk)
             continue
-        # An unforced state blocks at its FSM_EXIT; everything after it is the next invocation.
         cut = EXIT_CALL_RE.search(chunk)
         if cut:
-            out.append((name, False, 'enter', chunk[:cut.start()]))
-            out.append((name, False, 'exit', chunk[cut.end():]))
+            out[(index, 'enter')] = (name, False, chunk[:cut.start()])
+            out[(index, 'exit')] = (name, False, chunk[cut.end():])
         else:
-            out.append((name, False, 'enter', chunk))
+            out[(index, 'enter')] = (name, False, chunk)
+    return out
+
+
+def invocations(states, initial, frags, cap=20000):
+    """[[fragment key, ...]] -- every invocation the machine admits, as a list of fragments.
+
+    An invocation starts either at an unforced state's exit block (the resume point of a blocked
+    machine) or, once, at the initial state's enter block, and runs until an unforced state is
+    entered. Only simple paths are walked: a forced state already on the path ends it, because
+    going round the loop again can only make a read look safer than the first time round does.
+    """
+    by_index = {s.index: s for s in states}
+    out = []
+
+    def walk(path, seen, target):
+        if len(out) >= cap:
+            return
+        state = by_index[target]
+        path = path + [(state.index, 'enter')]
+        if not state.forced or state.index in seen or not state.transitions:
+            out.append(path)  # an unforced state ends the invocation; so does a dead end or a loop
+            return
+        for _case, next_target, _expr in state.transitions:
+            walk(path, seen | {state.index}, next_target)
+
+    for state in states:
+        if state.forced or (state.index, 'exit') not in frags:
+            continue
+        base = [(state.index, 'exit')]
+        if not state.transitions:
+            out.append(base)
+            continue
+        for _case, target, _expr in state.transitions:
+            walk(base, {state.index}, target)
+    if by_index[initial].forced:
+        walk([], set(), initial)
+    else:
+        out.append([(initial, 'enter')])
     return out
 
 
@@ -136,9 +199,22 @@ def strip_comments_and_strings(text):
     return ''.join(out)
 
 
+_MENTION_CACHE = {}
+
+
+def mention_re(name):
+    """A cached word-boundary pattern for one identifier. Cached because `chain` searches every
+    fragment of every frame for every temporary, and a 69-temporary model has a lot of both."""
+    cached = _MENTION_CACHE.get(name)
+    if cached is None:
+        cached = re.compile(r'(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])' % re.escape(name))
+        _MENTION_CACHE[name] = cached
+    return cached
+
+
 def first_use_is_read(name, chunk):
     """True if `name`'s first mention in `chunk` reads it rather than writing it."""
-    for m in re.finditer(r'(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])' % re.escape(name), chunk):
+    for m in mention_re(name).finditer(chunk):
         after = chunk[m.end():m.end() + 4].lstrip()
         before = chunk[max(0, m.start() - 2):m.start()].rstrip()
         # An assignment, a compound assignment that is really a read-modify-write (counted as a
@@ -151,25 +227,58 @@ def first_use_is_read(name, chunk):
     return False
 
 
-def analyse(path):
+def analyse(path, seam):
+    """(findings, temporary count) for one .pr.c, or ('unreadable', reason).
+
+    A finding is (state name, 'forced'|'unforced', 'enter'|'exit', temporary name): the fragment
+    whose first mention of that temporary, in some frame the seam admits, is a read.
+    """
     with open(path, encoding='latin1') as handle:
         text = handle.read()
     names = temp_names(text)
-    text = text
     if not names:
         return [], 0
-    findings = []
-    for state, forced, phase, chunk in steps(text):
+    frags = fragments(text)
+
+    def describe(key):
+        name, forced, _chunk = frags[key]
+        return (name, 'forced' if forced else 'unforced', key[1])
+
+    if seam == 'step':
+        # One frame per fragment: the block dispatch.
+        found = [describe(key) + (name,)
+                 for key in sorted(frags)
+                 for name in names
+                 if first_use_is_read(name, frags[key][2])]
+        return found, len(names)
+
+    try:
+        _model, states, initial = pr_fsm_table.read_table(path)
+    except pr_fsm_table.Unreadable as exc:
+        return 'unreadable', str(exc)
+    found = set()
+    for frame in invocations(states, initial, frags):
+        texts = [frags[key][2] if key in frags else '' for key in frame]
+        joined = '\n'.join(texts)
         for name in names:
-            if first_use_is_read(name, chunk):
-                findings.append((state, 'forced' if forced else 'unforced', phase, name))
-    return findings, len(names)
+            if not first_use_is_read(name, joined):
+                continue
+            # Which fragment of the frame holds that first mention. It is the one to read.
+            for key, chunk in zip(frame, texts):
+                if mention_re(name).search(chunk):
+                    if key in frags:
+                        found.add(describe(key) + (name,))
+                    break
+    return sorted(found), len(names)
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('path', help='a .pr.c or a directory tree')
     parser.add_argument('--detail', action='store_true', help='list every finding, not the summary')
+    parser.add_argument('--seam', choices=('chain', 'step'), default='chain',
+                        help='chain: one call per invocation (what refport runs). '
+                             'step: one call per block (PR #200). Default chain.')
     args = parser.parse_args(argv)
     root = os.path.abspath(os.path.expanduser(args.path))
 
@@ -179,10 +288,13 @@ def main(argv=None):
         print('no .pr.c under %s' % root, file=sys.stderr)
         return 1
 
-    clean, affected, no_temps = 0, [], 0
-    by_name = collections.Counter()
+    clean, affected, no_temps, unreadable = 0, [], 0, collections.Counter()
+    total_reads = 0
     for path in paths:
-        findings, count = analyse(path)
+        findings, count = analyse(path, args.seam)
+        if findings == 'unreadable':
+            unreadable[count] += 1
+            continue
         if count == 0:
             no_temps += 1
             continue
@@ -191,19 +303,24 @@ def main(argv=None):
             # with a problem, and counting the states made this column read higher than `count`.
             affected.append((os.path.basename(path)[:-5],
                              len({f[3] for f in findings}), len(findings), count))
-            for state, kind, phase, name in findings:
-                by_name[name] += 1
-                if args.detail:
+            total_reads += len(findings)
+            if args.detail:
+                for state, kind, phase, name in findings:
                     print('%-28s %-24s %-8s %-6s %s'
                           % (os.path.basename(path)[:-5], state, kind, phase, name))
         else:
             clean += 1
 
-    print('== pass temp-scope -- temporaries read in a step that does not write them first')
+    frame = 'an invocation' if args.seam == 'chain' else 'a block'
+    print('== pass temp-scope (seam %s) -- temporaries read in %s that does not write them first'
+          % (args.seam, frame))
     print('   .pr.c %d   no temporaries %d   every temporary written before read %d   to read %d'
           % (len(paths), no_temps, clean, len(affected)))
+    print('   reads %d' % total_reads)
+    for reason, n in unreadable.most_common():
+        print('   %6d  table unreadable: %s' % (n, reason))
     if affected:
-        print('   -- most mentions first --')
+        print('   -- most temporaries first --')
         for model, names, hits, count in sorted(affected, key=lambda r: -r[1])[:25]:
             print('   %3d of %2d temporaries, %4d reads  %s' % (names, count, hits, model))
     return 0
