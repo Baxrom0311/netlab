@@ -3782,38 +3782,62 @@ should not spend it again.
 ### N6 — one distribution handle is shared by every caller asking for the same parameters
 
 - **Module:** rng
-- **Status:** open, PLAUSIBLE -- the handle sharing was re-read and confirmed on 2026-12-20; the
-  stream consequence is still kernel-dependent, and the decision below is to keep our streams
-- **Reference:** `oms_dist_support.ex.c:510-548`, `:543`, `:844-870`
+- **Status:** open, VERIFIED -- the sharing, and the stream question the entry could not settle,
+  were both **measured in a running reference simulation on 2026-12-20**. The stream consequence
+  is real but comes from somewhere else than the entry supposed, and it is larger than the entry
+  supposed. **Faithful but refused**: adopting it would make our results depend on partitioning,
+  which `CONTRACT.md` makes binding. Nothing shipped, and nothing should be.
+- **Reference:** `oms_dist_support.ex.c:510-548`, `:543`, `:844-870`; measured through
+  `sys/include/osys_random.h`'s `Osys_Random_Distribution_Value_Generate (dist, gen)` and through
+  `op_dist_load` / `op_dist_outcome` inside a run
 - **Ours:** `sim/modules/process/src/kp.cpp:1636-1692`, `:1717-1722`, `:1735`
 - **What differs:** `known_dist_handle_mapping` is process-global: a second `oms_dist_load` with
   the same name and arguments finds the existing handle, increments `num_references` and returns
   the SAME `Distribution*`; `oms_dist_destroy` unloads only at zero. Ours builds an independent
   value each time, samples the CALLING PROCESS's stream, and `op_dist_unload` is a no-op with no
   refcount.
-- **Observable:** If the kernel attaches a stream to the `Distribution` object -- the natural
-  reading of `op_dist_outcome(Distribution*)` -- then every node configured with
-  `exponential(1.0)` interleaves draws from ONE stream there, so their interarrivals are
-  correlated by event order and change with the partitioning; here each process is independent by
-  construction. The largest structural difference in how stochastic traffic is generated, and
-  exactly the property `rng.md` chose. The kernel is not in `std/`, so the stream half cannot be
-  confirmed.
-- **Sharpened 2026-12-20.** The sharing itself is not in doubt: `known_dist_handle_mapping` is a
-  file-static `PrgT_Mapping_Handle` (`:67`) created on the first load (`:510-522`) and keyed on
-  the triple (interned name, arg0, arg1) through `oms_dist_mapping_kov` /
-  `oms_dist_mapping_lessthan`; a matching load increments `num_references` and returns the SAME
-  handle (`:530-548`), and `oms_dist_destroy` removes it only at zero (`:844-866`, 7 callers in
-  the library). So the scope of the sharing is the whole **simulation process** -- every module of
-  every node in it -- not a node or a module.
-- **Why this cannot be closed by reading.** The shared object is the `OmsT_Dist_Handle`; whether
-  two users of it also share a draw sequence depends on where the kernel keeps the generator
-  state, and `std/` contains no PDF implementation (`std/include/` has none, and `op_dist_outcome`
-  appears only in caller files). **The decision is to keep per-process streams:** they are what
-  makes results bit-identical across thread counts and partitionings, which `CONTRACT.md` makes
-  binding, and the reference's alternative -- if that is what it is -- is explicitly a
-  partition-dependent one. Adopting it would trade the contract for a conjecture. What WOULD
-  settle it: running the installed reference with two identically configured nodes and checking
-  whether their interarrival sequences interleave or repeat.
+- **Observable:** **Measured 2026-12-20. The entry's conditional was right about the consequence
+  and wrong about the mechanism.** It read: "If the kernel attaches a stream to the `Distribution`
+  object -- the natural reading of `op_dist_outcome(Distribution*)` -- then every node configured
+  with `exponential(1.0)` interleaves draws from ONE stream there." The antecedent is **false**
+  and the conclusion is **true and broader**:
+  1. **The sharing is real at every layer.** Two `Osys_Random_Distribution_Handle_Create
+     ("exponential", 1.0, 0.0, 0)` calls returned the same pointer (`045496C8` both). In a
+     running simulation the probe node's two modules `pa` and `pb` were handed the same pointer
+     for `uniform (0,1)` (`03028958` in both) and the same for `exponential (1.0)` (`030289A0`).
+  2. **The handle holds no draw state.** One handle driven by two separate generators of one seed
+     produced two identical six-value sequences; two different handles drawn alternately from one
+     generator reproduced one handle drawn from its own generator, value for value. The stream
+     lives entirely in the generator object -- which is why the kernel's own
+     `prim_dist_outcome_gen (ctx, SimT_Distrib*, PrgT_Random_Gen*)` takes the two separately.
+  3. **There is one generator for the whole simulation, and that is where the coupling is.**
+     Module `pa` alternating draws between a `uniform (0,1)` handle and an `exponential (1.0)`
+     handle consumed the same contiguous stream as `pa` drawing eight times from one handle (the
+     uniforms were recovered from the exponentials as `1 - exp(-x)` and agree to the last ulp),
+     and module `pb`'s first eight draws **are** `pa`'s draws 8..15. So every `op_dist_outcome` in
+     a reference run -- every module of every node, every distribution, shared handle or not --
+     takes the next number from one sequence, in event order.
+  Probes `NLRNGema.em.c` mode 4 (seed 777) and `NLRNGmk.em.c` modes 3 and 4 (simulation seed 11,
+  duration 1 s, development kernel); vectors and `rngfinal.py` in
+  `~/netlab-oracles/opnet/ema/refroot/rng-n2-n3-n6/`.
+- **What that costs the project, now that it is measured rather than conjectured.** Per-draw
+  parity with the reference on any scenario with more than one stochastic source is unattainable,
+  and not because of a seeding convention: the reference's draw order is its event order, so
+  reproducing it would mean reproducing every interleaving of every module's events exactly, and
+  any change to partitioning changes it there too. This is a fact about what 1:1 can mean for
+  stochastic traffic, and `rng.md` should carry it.
+- **The decision stands and is strengthened: keep per-process streams.** They are what makes
+  results bit-identical across thread counts and partitionings, which `CONTRACT.md` makes binding
+  and which the brief for this measurement put out of scope for measurement on purpose. The
+  reference's single global stream is explicitly the partition-dependent alternative; it is now
+  measured rather than inferred, and it is still refused. **Do not ship a change here.**
+- **Sharpened 2026-12-20 (by reading, kept because it is the citation).**
+  `known_dist_handle_mapping` is a file-static `PrgT_Mapping_Handle` (`:67`) created on the first
+  load (`:510-522`) and keyed on the triple (interned name, arg0, arg1) through
+  `oms_dist_mapping_kov` / `oms_dist_mapping_lessthan`; a matching load increments
+  `num_references` and returns the SAME handle (`:530-548`), and `oms_dist_destroy` removes it
+  only at zero (`:844-866`, 7 callers in the library). The measurement above shows the same
+  pointer coming back inside a run, so the reading and the running agree.
 
 ### N7 — an unloadable distribution string is fatal there and silently absent here
 
