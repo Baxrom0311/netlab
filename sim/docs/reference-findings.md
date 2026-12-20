@@ -8403,7 +8403,9 @@ should not spend it again.
   project's own warning bar is where it would otherwise have been caught — so a green ASan+UBSan run
   over ported reference C is **not** evidence that its uninitialised reads are absent. MSan would
   catch it and would require a separate, ASan-free build of the whole tree with an instrumented
-  libc++; that is the measurement this finding asks for and it has not been made.
+  libc++. **That measurement was made on 2026-12-21 and is finding K21**: MSan is unavailable on
+  this machine, Clang's flow analysis is the standing gate instead, and it finds four sites more
+  than the eleven counted here.
 - **How it is handled:** not worked around. The suppressions are per file and the sites are listed,
   so the count is answerable rather than hidden.
 - **Tests:** none can be written that does not depend on stack residue, which is the point. The
@@ -8535,3 +8537,75 @@ should not spend it again.
   only: nothing iterates the set, so no result depends on a pointer value.
 - **Tests:** `sim/modules/refport/tests/test_ip_encap_v4.cpp`, the two DECAP cases — the earlier of
   the two aborts under ASan with the unconditional destroy restored.
+
+### K20 — prg_list_free leaked every element, against the reference's own documented contract
+
+- **Module:** refport
+- **Status:** closed 2026-12-21, VERIFIED
+- **Reference:** `prg_list_funcs.h:31-32`, which says it in as many words: "empty the list, without
+  deallocating the list itself" and "note: `prg_list_clear (X, prg_mem_free)` is equivalent to
+  `prg_list_free`"; `utilities/oms/oms_dt.ex.c:155` (the element allocation) and `:380, :384` (the
+  two calls)
+- **Ours:** `sim/modules/refport/src/prg_c_shim.cpp`, `prg_list_free`
+- **What differs:** ours freed the list's CELLS and not the elements in them. The reference's own
+  header defines the procedure as `prg_list_clear(X, prg_mem_free)`, so every element a caller had
+  put in the list is freed with it. This is a defect in OUR shim, not in the reference.
+- **Observable:** `LeakSanitizer: detected memory leaks`, 128 bytes in 32 objects plus two of 4
+  bytes, allocated in `oms_dt_item_insert` and reached through `oms_dt_table_destroy`, in the first
+  run of the first test over the first reference file compiled into this product that calls the
+  pair. Before that nothing in the tree called `prg_list_free` at all, so nothing could have
+  noticed; **105 of the reference's 555 sources call it**, so every one of them would have leaked
+  its list contents on arrival.
+- **Closed:** `prg_list_free(l)` is now `prg_list_clear(l, prg_mem_free)`, which is the reference's
+  own definition of it, with that header quoted at the site. `prg_list_destroy(l, true)` already
+  did the same thing and was the accidental control.
+- **Tests:** `sim/modules/refport/tests/test_tpal_support.cpp`, "oms_dt hands out a key per item
+  and gives the item back" — it inserts 35 items and destroys the table, and with the cells-only
+  free restored it reports 35 leaked blocks under ASan and fails.
+
+### K21 — closing K14's hole: MSan is unavailable here, so Clang's flow analysis is the gate
+
+- **Module:** refport
+- **Status:** closed 2026-12-21, VERIFIED
+- **Reference:** `ip/ip_addr_v4.ex.c` (the eleven sites K14 counts, plus three more below),
+  `ip/ip_encap_v4.pr.c:792`, `utilities/oms/oms_dt.ex.c:214`
+- **Ours:** `sim/modules/refport/tests/flow_gate.py`,
+  `sim/modules/refport/tests/flow_gate_baseline.txt`, `sim/modules/refport/CMakeLists.txt`
+- **What differs:** nothing new about the reference. This closes the part of **K14** that was about
+  US: that a green ASan+UBSan run over ported reference C is not evidence about uninitialised reads
+  of live automatic objects, because neither sanitizer can see that class, and that MSan — the one
+  that can — cannot be combined with ASan.
+- **Observable:** two measurements, both on this machine, 2026-12-21.
+  1. **MSan is not available here, and this was measured rather than assumed.** A twelve-line
+     program whose only content is `std::map<std::string, std::vector<int>>::operator[]` reports
+     `use-of-uninitialized-value` under `-fsanitize=memory` against **both** standard libraries
+     installed: libstdc++ 15, inside `std::_Rb_tree::_S_right`, and LLVM 21's libc++, inside
+     `std::__1::basic_string::__is_long`. MSan requires every linked line to be instrumented and
+     neither shared library is — only their headers are. No instrumented libc++ exists on this
+     machine, and building one from LLVM source was not attempted: the root filesystem was at 93%
+     with other agents sharing it. `netlab_refport_tests`' own closure is entirely in-tree and WOULD
+     be instrumented, so this becomes feasible the day an instrumented libc++ exists; that, and the
+     interprocedural reads flow analysis cannot see, are what remains unverified.
+  2. **Clang's flow analysis finds more than K14 counted.**
+     `-Wconditional-uninitialized` is in neither `-Wall` nor `-Wextra`, so no build in this project
+     had ever run it. It finds four sites nothing else had seen: `ip_addr_v4.ex.c:439`
+     `first_byte` and `:463` `class_boundary`, both in `ip_address_class`; `:3120`
+     `prefix_length`; and `ip_encap_v4.pr.c:792` `inet_address_supported`, which is **DECAP's own
+     selector between the `inet_encap_ind` and `ip_encap_ind_v4` branches** — guarded in fact by
+     the `output_strm == -1` test above it, which the compiler cannot see. K14's eleven is
+     **fifteen**.
+- **Closed:** `netlab_refport_flow_gate`, a ctest. It runs Clang with those four warning classes
+  over every `.c` in `ref/src/` and is a **ratchet** against a checked-in baseline of the
+  reference's own counts: it fails when a count rises, when a ported file is not listed, when a
+  listed file is gone, or when a file does not compile, and it **skips rather than passes** when
+  clang is absent. It is not a claim that the count should be zero — these are the reference's
+  defects and this product does not patch them. What it does not cover is written in its own
+  docstring: our C++ (GCC's `-Wmaybe-uninitialized` is in `-Wextra` and therefore already in the
+  project's `-Werror` bar), reads the compiler cannot see at all, and anything about whether the
+  reference's answer is right.
+- **Tests:** the gate is the test. It was falsified four ways before being trusted: lowering a
+  baseline count fails with the site listed, removing a ported file from the baseline fails by
+  name, breaking the include path fails rather than reporting clean, and an absent clang returns
+  ctest's skip code. Its first real catch was the next file ported: `oms_dt.ex.c` arrived with two
+  `-Wsometimes-uninitialized` at `:214`, which its own `-Wno-sometimes-uninitialized` relaxation
+  would otherwise have hidden with nothing recording that they were there.

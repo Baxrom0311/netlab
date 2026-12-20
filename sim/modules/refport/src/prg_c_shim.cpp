@@ -441,14 +441,6 @@ void* prg_list_remove(PrgT_List* list_ptr, int position) {
     return data;
 }
 
-void prg_list_free(PrgT_List* list_ptr) {
-    if (list_ptr == nullptr) return;
-    while (list_ptr->_op_head_ptr != nullptr) {
-        PrgT_List_Cell* c = list_ptr->_op_head_ptr;
-        cell_unlink(list_ptr, c);
-        std::free(c);
-    }
-}
 
 void prg_list_clear(PrgT_List* list_ptr, PrgT_List_Dealloc_Proc* dealloc_proc) {
     if (list_ptr == nullptr) return;
@@ -460,6 +452,14 @@ void prg_list_clear(PrgT_List* list_ptr, PrgT_List_Dealloc_Proc* dealloc_proc) {
         if (dealloc_proc != nullptr) dealloc_proc(data);
     }
 }
+
+// It frees the ELEMENTS as well as the cells. The reference's own prg_list_funcs.h:31-32 settles
+// it in as many words -- "empty the list, without deallocating the list itself" and "note:
+// prg_list_clear (X, prg_mem_free) is equivalent to prg_list_free" -- and until 2026-12-21 this
+// freed only the cells, so every element every caller had put in the list was leaked. 105 of the
+// reference's 555 sources call it; the first one compiled into this product, oms_dt.ex.c, is what
+// exposed it, through LeakSanitizer on the keys oms_dt_item_insert allocates. Finding K20.
+void prg_list_free(PrgT_List* list_ptr) { prg_list_clear(list_ptr, prg_mem_free); }
 
 void prg_list_destroy(PrgT_List* list_ptr, PrgT_Boolean destroy_contents) {
     if (list_ptr == nullptr) return;

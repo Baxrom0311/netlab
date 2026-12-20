@@ -1,0 +1,48 @@
+# Clang flow-analysis sites in the reference C compiled into this product.
+# One line per file: <name> <warning>=<count> ...; a file with no sites lists none.
+# flow_gate.py's docstring says what this covers and what it does not. Measured on this machine,
+# clang 21.1.8, 2026-12-21, with the include path and defines the refport target itself uses.
+#
+# These are the REFERENCE's defects and this product does not patch them. The gate is a ratchet:
+# it fails when a count rises, when a ported file is missing from this list, or when a count falls
+# (which means either the reference was patched -- it must not be -- or the gate stopped looking).
+#
+# WHY MSan IS NOT THE GATE, measured on this machine 2026-12-21 rather than assumed:
+# MemorySanitizer is the one sanitizer that sees an uninitialised read of a live automatic object,
+# and it requires every line of linked code to be instrumented, the C++ standard library included.
+# A twelve-line program doing nothing but `std::map<std::string, std::vector<int>>::operator[]`
+# reports use-of-uninitialized-value under -fsanitize=memory against BOTH standard libraries
+# installed here -- libstdc++ 15 (inside std::_Rb_tree::_S_right) and LLVM 21's libc++ (inside
+# std::__1::basic_string::__is_long) -- because neither shared library is instrumented, only their
+# headers are. No instrumented libc++ exists on this machine. Making one means building
+# libc++/libc++abi from LLVM source with -fsanitize=memory, and the root filesystem was at 93% with
+# other agents sharing it, so that was not attempted rather than attempted and failed. If an
+# instrumented libc++ is ever built, MSan over netlab_refport_tests becomes feasible -- the target's
+# own closure is all in-tree and would be instrumented with it -- and it would cover the
+# interprocedural reads this gate cannot see. Until then this gate is the check, and the limitation
+# above is the honest statement of what is still unverified.
+#
+# -Wconditional-uninitialized is in neither -Wall nor -Wextra, so the project's warning bar had
+# never run it. It found four sites nothing else in this tree had seen:
+#   # oms_dt.ex.c's two sites are both at :214, where `item` is read after an `if` whose true arm and
+# whose `||` short circuit both leave it unassigned -- finding K14's class, in the first file ported
+# after this gate was built. The gate caught it: the file's -Wno-sometimes-uninitialized relaxation
+# in CMakeLists.txt would otherwise have hidden it with nothing recording that it was there.
+#   ip_addr_v4.ex.c:439  `first_byte`     and :463 `class_boundary` in ip_address_class
+#   ip_addr_v4.ex.c:3120 `prefix_length`
+#   ip_encap_v4.pr.c:792 `inet_address_supported` -- DECAP's own selector between the
+#                        inet_encap_ind and ip_encap_ind_v4 branches. Guarded in fact by the
+#                        output_strm == -1 test above it, which the compiler cannot see.
+# Finding K14 counted eleven sites from -Wall's two classes; the measured total is fifteen.
+
+ip_addr_v4.ex.c        uninitialized=1 sometimes-uninitialized=10 conditional-uninitialized=3
+ip_encap_v4.pr.c       conditional-uninitialized=1
+isakmp_support.ex.c
+oms_gw.ex.c
+oms_stat_support.ex.c
+oms_string_support.ex.c
+sink.pr.c
+oms_data_def.ex.c
+nato.ex.c
+oms_dt.ex.c          sometimes-uninitialized=2
+tcp_support.ex.c
