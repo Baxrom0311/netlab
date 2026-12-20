@@ -16,6 +16,29 @@ event interleaving or thread count: give every process/module its own `(seed, st
 `uniform01` uses 53 bits ([0,1)); `uniform_open` gives (0,1] for `log`. `below`/`uniform_int` use
 Lemire's unbiased method with a portable 64x64->128 high-multiply.
 
+### Why per-process streams, and what they cost against the reference (measured 2026-12-20)
+
+The reference has **one generator for a whole simulation**. Measured by running it: in a two-module
+probe node, module `pa` alternating draws between a `uniform (0,1)` handle and an
+`exponential (1.0)` handle consumed the same contiguous sequence as `pa` drawing from one handle,
+and module `pb`'s first eight draws were `pa`'s draws 8..15. Distribution handles are shared
+process-wide (two modules were handed the same `Distribution*`) but hold no draw state of their
+own; the stream lives in the generator object, which `op_dist_outcome` takes from the simulation
+context. So there, draw order *is* event order.
+
+Two consequences, both deliberate here:
+
+* Our `(seed, stream_id)` coordinates make a draw depend on who is drawing and not on when, which
+  is what keeps results bit-identical across thread counts and partitionings -- `CONTRACT.md`
+  makes that binding and it is not negotiable against fidelity.
+* Per-draw parity with the reference on any scenario with more than one stochastic source is
+  therefore unattainable, and not for want of a seeding convention: it would mean reproducing
+  every interleaving of every module's events exactly. Aggregate parity (means, variances,
+  distributions, closed forms) is what validation compares, and that is why.
+
+See `reference-findings.md` N6 for the measurement and
+`~/netlab-oracles/opnet/ema/refroot/rng-n2-n3-n6/` for the vectors.
+
 ## Distributions
 Own implementations, no `std::*_distribution`: uniform, exponential (inversion), normal (Box-Muller,
 stateless: 2 uniforms per sample, the sine branch is discarded so a sample never depends on

@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 21
+    open findings: 19
 
 ## Settled by a reading, and NOT a finding
 
@@ -4039,107 +4039,169 @@ should not spend it again.
 ### N2 — the Box-Muller angle constant is a truncated two pi in the reference
 
 - **Module:** rng
-- **Status:** open, PLAUSIBLE -- the constant is read and confirmed; its SCOPE was corrected on
-  2026-12-20 and the inference that is left is stated below. **Do not adopt the constant in
-  `rng::normal`:** see the decision.
+- **Status:** closed 2026-12-20, VERIFIED -- **refuted by running the reference.** The truncated
+  constant is real but governs only two helper call sites; the kernel's own normal PDF, which is
+  the path `normal (mean, variance)` takes and the path ours models, uses the full two pi, and
+  ours already matches it. Nothing shipped, nothing to ship.
 - **Reference:** `oms_dist_support.ex.c:1148`, inside `oms_dist_normal_box_mueller_outcome`
   (`:1125-1153`); its only two callers in the whole library are `gna_ace_support.ex.c:2532` and
-  `oms_bkg_util.ex.c:452`
+  `oms_bkg_util.ex.c:452`. The kernel's PDF has no source in `std/`; it was measured instead --
+  see Observable.
 - **Ours:** `sim/modules/rng/src/distributions.cpp:19`
 - **What differs:** `cos (6.2831852 * u2)` against our `cos(2 * pi * u2)`. Absolute difference
-  1.072e-7, relative 1.7e-8. Verified by reading `:1148` on 2026-12-20.
-- **Observable:** Any value drawn through `oms_dist_normal_box_mueller_outcome` differs from a
-  2-pi Box-Muller in about the eighth significant digit even with an identical uniform stream.
-- **Scope, corrected 2026-12-20.** The entry said "every normal -- and so every lognormal, and the
-  gamma sampler that calls normal", and concluded that "bit-exact agreement with the reference on
-  any normal-derived number is unattainable" and that this was "a fact for `CONTRACT.md`". That
-  does not follow, and the grep that settles it is one line:
-  `grep -rn oms_dist_normal_box_mueller_outcome std/` returns the definition, the header
-  declaration, and **two call sites** -- ACE support and the background-utilisation lognormal path
-  that settled N1. An ordinary `normal (mean, variance)` attribute does not reach it. It is loaded
-  with `op_dist_load` and drawn with `op_dist_outcome`, which is the **kernel's** normal PDF, and
-  the kernel is not in `std/` (`std/include/` holds no PDF implementation; `op_dist_outcome`
-  appears in 14 files, all of them callers). The reference's angle constant on the path that
-  matters is therefore **unknown**, not known to be truncated.
-- **The decision, 2026-12-20: do not change `rng::normal`.** Ours is the `op_dist_load("normal")`
-  path, so copying a constant out of a helper the reference does **not** use for that path would
-  make us less faithful on the common path on the strength of a constant nobody has read. It would
-  also move every normal-, lognormal- and gamma-derived figure in the repository in the eighth
-  digit and invalidate the pinned vector in
+  1.072e-7, relative 1.7e-8. Verified by reading `:1148` on 2026-12-20. It differs from the
+  kernel's constant too, which is the point.
+- **Observable:** **Measured 2026-12-20, and it closes this entry.** The installation's
+  `sys/include/osys_random.h` declares the random package's public API, and `op_mkema` links it:
+  `Osys_Random_Stream_Handle_Create (seed, 0)` makes a generator,
+  `Osys_Random_Stream_Double_Generate` returns one raw uniform, and
+  `Osys_Random_Distribution_Value_Generate (dist, gen)` takes the two as separate objects -- so a
+  stream can be read raw and then handed to the normal PDF, and the same seed yields both the
+  uniforms and the normal they became. Eight normals of seed 12345 were reconstructed from the
+  raw stream of that seed as `sqrt(-2 ln u1) * cos(C * u2)`: with `C = 2*pi`, **six of the eight
+  are bit-identical IEEE doubles and the other two are one ulp out** (host libm `cos` against the
+  VM's); with `C = 6.2831852`, **zero of eight**, missing by 5.7e-10 to 1.15e-7, which is seven to
+  nine orders of magnitude outside an ulp. The same eight values come back from
+  `op_dist_outcome_gen` on an `op_dist_load ("normal", 0.0, 1.0)` handle **inside a running
+  simulation**, so what was measured is the KP path and not a library helper's. The reference's
+  own `normal` is therefore ours. Probe `NLRNGema.em.c` mode 1 and `NLRNGmk.em.c` mode 1, seed
+  12345, simulation seed 11, duration 1 s, development kernel; vectors and `rngfinal.py` in
+  `~/netlab-oracles/opnet/ema/refroot/rng-n2-n3-n6/`, recipe in that tree's README.
+- **What the 2026-12-20 reading had got to, for the record.** The entry first said "every normal
+  -- and so every lognormal, and the gamma sampler that calls normal", and concluded that
+  bit-exact agreement on any normal-derived number was unattainable and that this was "a fact for
+  `CONTRACT.md`". `grep -rn oms_dist_normal_box_mueller_outcome std/` cut the scope to two call
+  sites and left the kernel's constant **unknown**; the decision then was to change nothing. The
+  measurement says the decision was right and the constant is known. The pinned vector in
   `sim/modules/rng/tests/test_distributions.cpp` (`normal(r, 0.0, 1.0) == 0.39495542945190132`)
-  for no measured gain. What WOULD close this entry: reading the angle constant out of the
-  kernel's normal PDF in the installed binary, or an oracle run of the reference comparing a
-  normal stream against both constants.
+  stands, and so does every normal-, lognormal- and gamma-derived figure in the repository.
+- **The truncated constant is a reference defect, like N8's two moment helpers.** It is in a
+  helper with two callers, and the kernel the rest of the library draws through does not share
+  it. Do not adopt it anywhere.
 
 ### N3 — the two Box-Muller uniforms come from different half-open intervals and a different draw count
 
 - **Module:** rng
-- **Status:** open, VERIFIED -- `:1142-1143` was read on 2026-12-20. One claim in it was wrong and
-  is corrected below. **The decision is to keep our behaviour;** see the decision.
+- **Status:** open, VERIFIED -- **the finding is inverted by measurement (2026-12-20).** On the
+  path that matters it is OURS, not the reference's, that draws the two uniforms from different
+  intervals; the reference kernel draws both from the same one and takes a fixed two per normal,
+  which is what ours does. Nothing shipped; what is left open is one ulp, written out below so a
+  later wave can decide with the numbers in hand rather than re-derive them.
 - **Reference:** `oms_dist_support.ex.c:1142-1143`, in the same
   `oms_dist_normal_box_mueller_outcome` that N2 is about -- so the same two call sites, and the
   same correction: this is NOT the path an ordinary `normal (mean, variance)` attribute takes.
-- **Ours:** `sim/modules/rng/src/distributions.cpp:17-18`
-- **What differs:** The reference rejects an exact zero on BOTH uniforms with a `while` loop, so
-  the draw count per normal is variable. Ours draws `uniform_open()` then `uniform01()` -- fixed
-  at two draws, with `u1` shifted up one ulp and `u2` able to be exactly 0. The ORDER agrees
-  (radius then angle) and the sacrificed-sine choice agrees.
-- **Corrected 2026-12-20:** the entry said each uniform "lands in (0,1]". That is the reference's
-  own code comment ("two uniformly distributed variates in ]0, 1]"), not its behaviour. The draw
-  is `op_dist_uniform (1.0)`, a half-open [0, limit) KP, so rejecting an exact zero leaves
-  **(0,1)**, not (0,1]. Ours is the one with a closed upper end, because `uniform_open()` is
-  (0,1]. The difference is one ulp at each end and is not the finding.
-- **Observable:** No practical difference in the variate, but a long run's stream position cannot
-  be aligned with the reference's by counting draws. Our fixed count is the determinism property
-  `rng.md` deliberately chose.
-- **It IS demonstrable, and that is why it stays rejected rather than unprovable.** `Rng::from_state`
-  is public and xoshiro256** from the state {1,2,3,4} emits 11520 then **exactly 0** -- pinned by
-  "xoshiro256** known answers from raw state {1,2,3,4}" in `test_generator.cpp`. So `u2` can be
-  forced to 0.0, where our `cos(0) = 1` takes the maximum-|z| branch and the reference would
-  redraw. The frequency of that is 2^-53 (about 1.1e-16) per normal: a run drawing 10^10 normals
-  has about a 10^-6 chance of ever reaching it.
-- **The decision, 2026-12-20: keep the fixed two draws.** Adopting the rejection loop would buy an
-  outcome difference of probability 2^-53 and cost the fixed-draw-count property that `rng.md`
-  names, and it would shift `u1` by one ulp on EVERY normal in the repository (`uniform_open()`
-  returns `(k+1)*2^-53` where a zero-rejecting `uniform01()` would return `k*2^-53`), moving every
-  normal-derived figure for no measurable gain. Reconsider only together with N2, and only once
-  the kernel's own normal PDF has actually been read.
+  The kernel's PDF has no source in `std/` and was measured instead.
+- **Ours:** `sim/modules/rng/src/distributions.cpp:17-18`, and
+  `sim/modules/rng/src/generator.cpp:64-70`, where the two intervals come from
+- **What differs:** The reference HELPER rejects an exact zero on BOTH uniforms with a `while`
+  loop, so its draw count per normal is variable. Ours draws `uniform_open()` then `uniform01()`
+  -- fixed at two draws, with `u1` shifted up one ulp and `u2` able to be exactly 0. The ORDER
+  agrees (radius then angle) and the sacrificed-sine choice agrees. The KERNEL, measured, agrees
+  with ours on the count and with neither on `u1`: see Observable.
+- **Corrected 2026-12-20 (by reading):** the entry said each uniform "lands in (0,1]". That is the
+  helper's own code comment ("two uniformly distributed variates in ]0, 1]"), not its behaviour.
+  The draw is `op_dist_uniform (1.0)`, a half-open [0, limit) KP, so rejecting an exact zero
+  leaves **(0,1)**, not (0,1].
+- **Observable:** **Measured 2026-12-20, and it inverts the entry.** Using the probes N2 records
+  (`NLRNGema.em.c` modes 1 and 2, `NLRNGmk.em.c` modes 1 and 2; vectors in
+  `~/netlab-oracles/opnet/ema/refroot/rng-n2-n3-n6/`):
+  1. **The kernel takes exactly two raw draws per normal, with no rejection loop.** After eight
+     normals of seed 12345 the generator stands at raw index 16 -- the next eight raw draws are
+     `U[16:24]` to the last bit. Our fixed two-draw count is therefore PARITY with the reference,
+     not the deviation the entry called it.
+  2. **Both of the kernel's uniforms are raw draws of the same generator, from the same interval.**
+     `Osys_Random_Stream_Double_Generate` is documented in the installation's own
+     `sys/include/osys_random.h` as "[0, 1.0[", and the reconstruction in N2 is bit-exact with
+     `u1` and `u2` taken straight from that stream: `u1` goes into the log unguarded and `u2` into
+     the cosine. By contrast the kernel's exponential is `-mean * ln (1 - u)` -- one draw, inverse
+     CDF -- so the guard against a zero is in the exponential and not in the normal.
+  3. **The endpoints are not reachable by sampling, so that half is not measurable.** 2 x 10^8 raw
+     draws gave no exact 0 and no exact 1.0; min 3.7252903001931683e-09, max 0.99999999906774606.
+     The values are not on a 2^-53 lattice (min_pos * 2^53 = 33554432.0017), so the resolution is
+     finer than a double's near zero and an endpoint would need of the order of 2^53 draws to
+     appear. `op_dist_uniform (1.0)` behaves the same inside a simulation over 2 x 10^7 draws:
+     zeros 0, ones 0, min 6.9849193128621896e-09, max 0.99999986542295649. The documented contract
+     in the installation's own header is the primary source here, and it says 0 is included.
+  4. **So the difference that is left is ours alone, and it is one ulp.** `uniform_open()` returns
+     `(k+1) * 2^-53` where the kernel uses `k * 2^-53`, on `u1` only, on every normal. Relative
+     effect on `R = sqrt(-2 ln u1)` is about 1e-16 -- the last bit or two of `z`.
+- **The decision, restated 2026-12-20 after the measurement: keep ours, and nothing is shipped.**
+  Adopting the kernel's raw `u1` would give exact mapping parity, and it is tempting now that the
+  mapping is known rather than guessed. Three measured reasons not to, none of them a preference:
+  (a) it buys nothing observable -- our generator is xoshiro256** and the reference's is not, so
+  no draw of ours can ever coincide with a draw of the reference's whatever the mapping, and
+  mapping parity would only matter to a replay of a reference uniform stream through our normal,
+  which nothing in this tree does; (b) it costs the pinned vector
+  `normal(r, 0.0, 1.0) == 0.39495542945190132` and moves every normal-, lognormal- and
+  gamma-derived figure in the repository in the last bit; (c) `u1 = 0` then gives
+  `sqrt(-2 ln 0) = +inf` and a normal of +/-inf, which the reference's kernel accepts at 2^-53 a
+  draw and ours cannot produce. Reconsider only together with a reference-stream replay test,
+  which is the only thing that would make (a) false.
+- **Still demonstrable on our side**, which is why this stays a finding rather than a note.
+  `Rng::from_state` is public and xoshiro256** from the state {1,2,3,4} emits 11520 then **exactly
+  0** -- pinned by "xoshiro256** known answers from raw state {1,2,3,4}" in `test_generator.cpp`.
+  So `u2` can be forced to 0.0, where our `cos(0) = 1` takes the maximum-|z| branch; the KERNEL
+  does the same there, now that the rejection loop is known not to be on that path.
 
 ### N6 — one distribution handle is shared by every caller asking for the same parameters
 
 - **Module:** rng
-- **Status:** open, PLAUSIBLE -- the handle sharing was re-read and confirmed on 2026-12-20; the
-  stream consequence is still kernel-dependent, and the decision below is to keep our streams
-- **Reference:** `oms_dist_support.ex.c:510-548`, `:543`, `:844-870`
+- **Status:** open, VERIFIED -- the sharing, and the stream question the entry could not settle,
+  were both **measured in a running reference simulation on 2026-12-20**. The stream consequence
+  is real but comes from somewhere else than the entry supposed, and it is larger than the entry
+  supposed. **Faithful but refused**: adopting it would make our results depend on partitioning,
+  which `CONTRACT.md` makes binding. Nothing shipped, and nothing should be.
+- **Reference:** `oms_dist_support.ex.c:510-548`, `:543`, `:844-870`; measured through
+  `sys/include/osys_random.h`'s `Osys_Random_Distribution_Value_Generate (dist, gen)` and through
+  `op_dist_load` / `op_dist_outcome` inside a run
 - **Ours:** `sim/modules/process/src/kp.cpp:1636-1692`, `:1717-1722`, `:1735`
 - **What differs:** `known_dist_handle_mapping` is process-global: a second `oms_dist_load` with
   the same name and arguments finds the existing handle, increments `num_references` and returns
   the SAME `Distribution*`; `oms_dist_destroy` unloads only at zero. Ours builds an independent
   value each time, samples the CALLING PROCESS's stream, and `op_dist_unload` is a no-op with no
   refcount.
-- **Observable:** If the kernel attaches a stream to the `Distribution` object -- the natural
-  reading of `op_dist_outcome(Distribution*)` -- then every node configured with
-  `exponential(1.0)` interleaves draws from ONE stream there, so their interarrivals are
-  correlated by event order and change with the partitioning; here each process is independent by
-  construction. The largest structural difference in how stochastic traffic is generated, and
-  exactly the property `rng.md` chose. The kernel is not in `std/`, so the stream half cannot be
-  confirmed.
-- **Sharpened 2026-12-20.** The sharing itself is not in doubt: `known_dist_handle_mapping` is a
-  file-static `PrgT_Mapping_Handle` (`:67`) created on the first load (`:510-522`) and keyed on
-  the triple (interned name, arg0, arg1) through `oms_dist_mapping_kov` /
-  `oms_dist_mapping_lessthan`; a matching load increments `num_references` and returns the SAME
-  handle (`:530-548`), and `oms_dist_destroy` removes it only at zero (`:844-866`, 7 callers in
-  the library). So the scope of the sharing is the whole **simulation process** -- every module of
-  every node in it -- not a node or a module.
-- **Why this cannot be closed by reading.** The shared object is the `OmsT_Dist_Handle`; whether
-  two users of it also share a draw sequence depends on where the kernel keeps the generator
-  state, and `std/` contains no PDF implementation (`std/include/` has none, and `op_dist_outcome`
-  appears only in caller files). **The decision is to keep per-process streams:** they are what
-  makes results bit-identical across thread counts and partitionings, which `CONTRACT.md` makes
-  binding, and the reference's alternative -- if that is what it is -- is explicitly a
-  partition-dependent one. Adopting it would trade the contract for a conjecture. What WOULD
-  settle it: running the installed reference with two identically configured nodes and checking
-  whether their interarrival sequences interleave or repeat.
+- **Observable:** **Measured 2026-12-20. The entry's conditional was right about the consequence
+  and wrong about the mechanism.** It read: "If the kernel attaches a stream to the `Distribution`
+  object -- the natural reading of `op_dist_outcome(Distribution*)` -- then every node configured
+  with `exponential(1.0)` interleaves draws from ONE stream there." The antecedent is **false**
+  and the conclusion is **true and broader**:
+  1. **The sharing is real at every layer.** Two `Osys_Random_Distribution_Handle_Create
+     ("exponential", 1.0, 0.0, 0)` calls returned the same pointer (`045496C8` both). In a
+     running simulation the probe node's two modules `pa` and `pb` were handed the same pointer
+     for `uniform (0,1)` (`03028958` in both) and the same for `exponential (1.0)` (`030289A0`).
+  2. **The handle holds no draw state.** One handle driven by two separate generators of one seed
+     produced two identical six-value sequences; two different handles drawn alternately from one
+     generator reproduced one handle drawn from its own generator, value for value. The stream
+     lives entirely in the generator object -- which is why the kernel's own
+     `prim_dist_outcome_gen (ctx, SimT_Distrib*, PrgT_Random_Gen*)` takes the two separately.
+  3. **There is one generator for the whole simulation, and that is where the coupling is.**
+     Module `pa` alternating draws between a `uniform (0,1)` handle and an `exponential (1.0)`
+     handle consumed the same contiguous stream as `pa` drawing eight times from one handle (the
+     uniforms were recovered from the exponentials as `1 - exp(-x)` and agree to the last ulp),
+     and module `pb`'s first eight draws **are** `pa`'s draws 8..15. So every `op_dist_outcome` in
+     a reference run -- every module of every node, every distribution, shared handle or not --
+     takes the next number from one sequence, in event order.
+  Probes `NLRNGema.em.c` mode 4 (seed 777) and `NLRNGmk.em.c` modes 3 and 4 (simulation seed 11,
+  duration 1 s, development kernel); vectors and `rngfinal.py` in
+  `~/netlab-oracles/opnet/ema/refroot/rng-n2-n3-n6/`.
+- **What that costs the project, now that it is measured rather than conjectured.** Per-draw
+  parity with the reference on any scenario with more than one stochastic source is unattainable,
+  and not because of a seeding convention: the reference's draw order is its event order, so
+  reproducing it would mean reproducing every interleaving of every module's events exactly, and
+  any change to partitioning changes it there too. This is a fact about what 1:1 can mean for
+  stochastic traffic, and `rng.md` should carry it.
+- **The decision stands and is strengthened: keep per-process streams.** They are what makes
+  results bit-identical across thread counts and partitionings, which `CONTRACT.md` makes binding
+  and which the brief for this measurement put out of scope for measurement on purpose. The
+  reference's single global stream is explicitly the partition-dependent alternative; it is now
+  measured rather than inferred, and it is still refused. **Do not ship a change here.**
+- **Sharpened 2026-12-20 (by reading, kept because it is the citation).**
+  `known_dist_handle_mapping` is a file-static `PrgT_Mapping_Handle` (`:67`) created on the first
+  load (`:510-522`) and keyed on the triple (interned name, arg0, arg1) through
+  `oms_dist_mapping_kov` / `oms_dist_mapping_lessthan`; a matching load increments
+  `num_references` and returns the SAME handle (`:530-548`), and `oms_dist_destroy` removes it
+  only at zero (`:844-866`, 7 callers in the library). The measurement above shows the same
+  pointer coming back inside a run, so the reading and the running agree.
 
 ### N7 — an unloadable distribution string is fatal there and silently absent here
 
@@ -4530,37 +4592,61 @@ should not spend it again.
 
 ### U3 — a model-computed variance divides by n there and by n-1 here
 
-- **Module:** results
-- **Status:** open, VERIFIED on the reference side 2026-12-20; **the `Ours` citation is wrong and
-  the fix is not in this module** -- see "Where this actually lives" below. Nothing shipped.
-- **Reference:** `utilities/oms/oms_stat_support.ex.c:140-176` (`oms_stat_variance_obtain`). Read
-  by hand: the divisor is `sample_count` on both terms, the form is
-  `sample_sq_sum/n - average*average`, and the clamp is `(variance < 0.0) && (variance > -1E-12)`
-  -> `0.0`, with the function's own comment giving round-off as the reason. The entry said
-  `:152-176`; the function begins at `:140`. Used at `frelay/frms_frad_conn_v2.pr.c:2371-2373`,
-  `:2381-2383`.
-- **Ours:** `sim/modules/results/src/stats.cpp:39-42`; `sim/modules/framerelay/src/access.cpp:26`
+- **Module:** framerelay (filed under results; the `Ours` citation was wrong and is corrected
+  below)
+- **Status:** closed 2026-12-20, VERIFIED -- **measured by running the reference's own
+  `oms_stat_variance_obtain` inside a simulation**, not only by reading it, and **shipped in
+  `framerelay`**. `results` is untouched and should be: `SampleStat::variance()` has no production
+  caller.
+- **Reference:** `utilities/oms/oms_stat_support.ex.c:140-176` (`oms_stat_variance_obtain`). The
+  divisor is `sample_count` on both terms, the form is `sample_sq_sum/n - average*average`, and
+  the clamp is `(variance < 0.0) && (variance > -1E-12)` -> `0.0`, with the function's own comment
+  giving round-off as the reason. The entry said `:152-176`; the function begins at `:140`. Used
+  at `frelay/frms_frad_conn_v2.pr.c:2371-2373`, `:2381-2383`.
+- **Ours:** `sim/modules/framerelay/src/access.cpp:26-37` is the primary one -- it is the model-side
+  variance the reference's FRAD computes. `sim/modules/results/src/stats.cpp:39-42` is the
+  analysis-side one and is NOT the counterpart of anything here.
 - **What differs:** Population variance via `E[X^2] - E[X]^2` with a clamp to 0 in `(-1e-12, 0)`,
   against our unbiased Welford `m2/(n-1)`. The accumulate-then-write order agrees; only the
-  divisor and the summation method differ. `results.md` states our convention but not that the
-  reference uses the other.
+  divisor and the summation method differ.
 - **Observable:** The reference's value is ours times (n-1)/n: half at n=2, 90 % at n=10, within 1
-  % past n=100. Its naive form also loses precision on tightly clustered delays -- hence its own
-  clamp -- so the two disagree in the last digits even asymptotically.
-- **Where this actually lives, found 2026-12-20.** `SampleStat::variance()` has **no production
-  caller at all**: a grep over `sim/modules` outside tests finds only `ci.cpp:80` and
-  `reader.cpp:250`, both reaching it through `stddev()`, and both are multi-run RESULTS ANALYSIS
-  -- a confidence interval over N seeds, which `oms_stat_variance_obtain` is not the counterpart
-  of. The model-side variance the reference's FRAD computes has its own local helper on our side,
-  `variance_of` in `framerelay/src/access.cpp:26`, which duplicates Welford and divides by n-1.
-  So changing `results/src/stats.cpp` moves no simulated number, and the change that would is in
-  `framerelay`, outside the results module. Two consequences for whoever takes this next: the
-  entry should cite `framerelay/src/access.cpp:26` as the primary `Ours`, and the same question
-  should be asked of `atm/src/stats.cpp` and `validate/src/stats.cpp`, which also carry local
-  variance helpers.
-- **Not demonstrable from the results module, so nothing was shipped** (2026-12-20). A change to
-  `SampleStat::variance()` alone is a fix whose revert breaks nothing: no model reads it, and
-  turning our analysis-side convention into the population one would be wrong on its own terms.
+  % past n=100. **Measured 2026-12-20 by calling the installed function inside a running
+  reference simulation** (probe `NLRNGmk.em.c` mode 5, `op_runsim -net_name NLRG5 -duration 1
+  -seed 11`, development kernel; vector in
+  `~/netlab-oracles/opnet/ema/refroot/u3-variance/sim-mode5-oms-stat-variance.txt`): fed 1..6 it
+  returns **0, 0.25, 0.66666666666666696, 1.25, 2, 2.9166666666666661** -- the population variance
+  -- where the unbiased form would give 0.5, 1, 1.667, 2.5, 3.5. n=1 returns 0, not an error. The
+  reading and the running agree, which is what makes this safe to ship.
+- **And the clamp does not work, which is why the summation is NOT copied.** The same probe fed
+  `1000.0 + 1e-6*i` for i = 0..3 and the reference returned **-1.1641532182693481e-10**: a
+  negative variance, two orders of magnitude outside the `(variance > -1E-12)` window its own
+  comment says is there to catch exactly this, against a true variance of 1.25e-12. So the naive
+  form writes a negative delay-variance sample into `Frame Relay.Delay Variance` on tightly
+  clustered delays. We take the divisor and keep Welford's summation: same value, no round-off
+  defect. That is the N8 rule applied to a disagreement between the reference's comment and its
+  code -- the comment states the intent and the code fails to meet it.
+- **Closed, in `framerelay`.** `variance_of` in `sim/modules/framerelay/src/access.cpp` now divides
+  by n, for both `Frame Relay PVC.Delay Variance` and `Frame Relay.Delay Variance`. The test is
+  "the PVC delay variance is the population variance, divided by n" in
+  `sim/modules/framerelay/tests/test_review_fidelity.cpp`: three frames of different sizes half a
+  second apart, expected variance computed from the delay series the run itself writes, so the
+  case is about the divisor and not about the delay arithmetic. **Falsified**: with
+  `m2/(n-1)` restored, exactly that case fails and nothing else -- 8.3894869717e-7 against the
+  expected 4.1947434859e-7 at n=2 (the 2x) and 1.67789739176e-6 against 1.11859826117e-6 at n=3
+  (the 1.5x), 4 assertions of 118125. With the divisor in place the whole module suite is 118125
+  assertions in 101 cases, all passing. No validation case moves:
+  `framerelay-pvc-cir-policing.md` row 10 asserts `Delay Variance | mean == 0` on a constant-delay
+  scenario, which is 0 under either divisor.
+- **Where this actually lives, found 2026-12-20, and kept because it is why `results` is not
+  touched.** `SampleStat::variance()` has **no production caller at all**: a grep over
+  `sim/modules` outside tests finds only `ci.cpp:80` and `reader.cpp:250`, both reaching it through
+  `stddev()`, and both are multi-run RESULTS ANALYSIS -- a confidence interval over N seeds, which
+  `oms_stat_variance_obtain` is not the counterpart of. Turning that into the population
+  convention would be wrong on its own terms. `sim/modules/atm/src/stats.cpp:32-39`
+  (`DelayAccumulator::variation`) was checked at the same time and already divides by n and clamps
+  a negative to 0, so framerelay was the only model-side variance out of step.
+  `sim/modules/validate/src/stats.cpp` has no variance helper -- the entry's third suspect does
+  not exist.
 
 ### U4 — a dimensioned GLOBAL statistic collapses to one undimensioned series here
 
