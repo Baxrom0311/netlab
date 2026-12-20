@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 #include <numbers>
 
 #include "envelope.hpp"
@@ -302,9 +303,18 @@ KpStatus op_intrpt_enable_all() {
     m->enable_all_intrpts();
     return {};
 }
-KpStatus op_intrpt_port_register() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_intrpt_port_deregister() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_intrpt_type_register() { return kp_fail(KpError::Unimplemented); }
+KpStatus op_intrpt_port_register(PortType type, int index, ProHandle p) {
+    NETLAB_KP_CTX(m);
+    return m->port_register(type, index, p);
+}
+KpStatus op_intrpt_port_deregister(PortType type, int index) {
+    NETLAB_KP_CTX(m);
+    return m->port_deregister(type, index);
+}
+KpStatus op_intrpt_type_register(IntrptType type, ProHandle p) {
+    NETLAB_KP_CTX(m);
+    return m->type_register(type, p);
+}
 
 // ---- events ----------------------------------------------------------------------------------
 
@@ -342,9 +352,43 @@ KpStatus op_ev_state_install(void* state, void* /*print_proc*/) {
     m->install_state(state);
     return {};
 }
-KpResult<void*> op_ev_state(const Evhandle&) { return kp_fail(KpError::Unimplemented); }
-KpResult<ObjId> op_ev_src_id(const Evhandle&) { return kp_fail(KpError::Unimplemented); }
-KpResult<const packet::Ici*> op_ev_ici(const Evhandle&) { return kp_fail(KpError::Unimplemented); }
+namespace {
+struct EvRecord {
+    void* state = nullptr;
+    ObjId source = kInvalidObjId;
+    const packet::Ici* ici = nullptr;
+};
+// `wimax/access_service_net_support.ex.c:464` reads the state of the event it is handling through
+// op_ev_current, `rip/rip_ng.pr.c:1183` reads the ICI of a timer it scheduled earlier; both forms
+// resolve here.
+KpResult<EvRecord> ev_record(ProcessorModule& m, const Evhandle& h) {
+    if (!h.valid()) return kp_fail(KpError::InvalidHandle);
+    if (const Interrupt* in = m.current_interrupt(); in && m.current_evhandle() == h)
+        return EvRecord{in->state, in->source, in->ici ? &*in->ici : nullptr};
+    if (const ProcessorModule::Envelope* env = m.ev_envelope(h))
+        return EvRecord{env->state, env->source, env->ici ? &*env->ici : nullptr};
+    return kp_fail(KpError::NotFound);
+}
+}  // namespace
+
+KpResult<void*> op_ev_state(const Evhandle& h) {
+    NETLAB_KP_CTX(m);
+    auto r = ev_record(*m, h);
+    if (!r) return kp_fail(r.error());
+    return r->state;
+}
+KpResult<ObjId> op_ev_src_id(const Evhandle& h) {
+    NETLAB_KP_CTX(m);
+    auto r = ev_record(*m, h);
+    if (!r) return kp_fail(r.error());
+    return r->source;
+}
+KpResult<const packet::Ici*> op_ev_ici(const Evhandle& h) {
+    NETLAB_KP_CTX(m);
+    auto r = ev_record(*m, h);
+    if (!r) return kp_fail(r.error());
+    return r->ici;
+}
 std::uint64_t op_ev_count() {
     ProcessorModule* m = cur();
     return m ? m->network().sim().events_executed() : 0;
@@ -454,13 +498,38 @@ KpResult<std::string> op_pk_format(const packet::Packet& pk) {
     if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
     return pk.format() ? pk.format()->name() : std::string{};
 }
-KpStatus op_pk_format_print_proc_set() { return kp_fail(KpError::Unimplemented); }
+KpStatus op_pk_format_print_proc_set(std::string_view format, std::string_view field,
+                                     Network::FieldPrintProc proc) {
+    NETLAB_KP_CTX(m);
+    auto fmt = m->network().formats().find(format);
+    if (!fmt) return kp_fail(KpError::InvalidFormat);
+    if (!fmt->index_of(field)) return kp_fail(KpError::NotFound);
+    m->network().set_field_print_proc(std::string(format), std::string(field), std::move(proc));
+    return {};
+}
+
+namespace {
+// What a registered print procedure contributes to a printed packet or ICI: `name=<rendered>` for
+// every field of the format that has one, in field order.
+std::string rendered_fields(Network& net, const packet::Record& rec) {
+    std::string out;
+    const auto& fmt = rec.format();
+    if (!fmt) return out;
+    for (std::size_t i = 0; i < fmt->fields().size(); ++i) {
+        auto proc = net.field_print_proc(fmt->name(), fmt->fields()[i].name);
+        if (!proc) continue;
+        out += " " + fmt->fields()[i].name + "=" + proc(rec.at(i));
+    }
+    return out;
+}
+}  // namespace
+
 KpStatus op_pk_print(const packet::Packet& pk) {
     NETLAB_KP_CTX(m);
     if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
     m->network().log_at(*m, m->hname() + ": packet " + std::to_string(pk.id()) + " format='" +
                      (pk.format() ? pk.format()->name() : std::string{}) + "' size=" + std::to_string(pk.size_bits()) +
-                     " created=" + to_string(pk.creation_time()));
+                     " created=" + to_string(pk.creation_time()) + rendered_fields(m->network(), pk.rec()));
     return {};
 }
 
@@ -858,8 +927,18 @@ KpResult<const packet::Packet*> op_pk_encap_pk_access(const packet::Packet& oute
     if (!outer.valid()) return kp_fail(KpError::InvalidArgument);
     return outer.payload();
 }
-KpStatus op_pk_encap_flag_set() { return kp_fail(KpError::Unimplemented); }
-KpResult<bool> op_pk_encap_flag_is_set() { return kp_fail(KpError::Unimplemented); }
+KpStatus op_pk_encap_flag_set(packet::Packet& pk, int index) {
+    if (!pk.valid() || index < 0 || index > 31) return kp_fail(KpError::InvalidArgument);
+    pk.attrs_mut().encap_flags |= (std::uint32_t{1} << index);
+    return {};
+}
+KpResult<bool> op_pk_encap_flag_is_set(const packet::Packet& pk, int index) {
+    if (!pk.valid() || index < 0 || index > 31) return kp_fail(KpError::InvalidArgument);
+    const std::uint32_t bit = std::uint32_t{1} << index;
+    for (const packet::Packet* p = &pk; p != nullptr; p = p->payload())
+        if ((p->attrs().encap_flags & bit) != 0) return true;
+    return false;
+}
 
 KpStatus op_pk_ici_set(packet::Packet& pk, packet::Ici ici) {
     if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
@@ -1036,11 +1115,20 @@ KpResult<std::string> op_ici_format(const packet::Ici& ici) {
 }
 KpStatus op_ici_print(const packet::Ici& ici) {
     NETLAB_KP_CTX(m);
-    m->network().log_at(*m, m->hname() + ": ici format='" + (ici.format() ? ici.format()->name() : std::string{}) + "'");
+    m->network().log_at(*m, m->hname() + ": ici format='" + (ici.format() ? ici.format()->name() : std::string{}) +
+                                "'" + rendered_fields(m->network(), ici.rec()));
     return {};
 }
 KpResult<std::uint64_t> op_ici_id(const packet::Ici&) { return kp_fail(KpError::Unimplemented); }
-KpStatus op_ici_format_print_proc_set() { return kp_fail(KpError::Unimplemented); }
+KpStatus op_ici_format_print_proc_set(std::string_view format, std::string_view attr,
+                                      Network::FieldPrintProc proc) {
+    NETLAB_KP_CTX(m);
+    auto fmt = m->network().formats().find(format);
+    if (!fmt) return kp_fail(KpError::InvalidFormat);
+    if (!fmt->index_of(attr)) return kp_fail(KpError::NotFound);
+    m->network().set_field_print_proc(std::string(format), std::string(attr), std::move(proc));
+    return {};
+}
 
 // ---- statistics ------------------------------------------------------------------------------
 
@@ -1158,10 +1246,43 @@ KpStatus op_sim_error(SimErrorKind kind, std::string_view line1, std::string_vie
     return {};
 }
 bool op_sim_debug() { return false; }
-KpStatus op_sim_at_end() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_sim_info_get() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_sim_base_time_get() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_sim_anim() { return kp_fail(KpError::Unimplemented); }
+// Semantics from `ip/ip_ot_support.ex.c:215`, which names its report table "at End of Simulation"
+// when this is true and "at <n> seconds" otherwise.
+bool op_sim_at_end() {
+    ProcessorModule* m = cur();
+    if (!m) return false;
+    const Interrupt* in = m->current_interrupt();
+    return (in && in->type == IntrptType::EndSim) || m->network().finished();
+}
+// `utilities/oms/oms_ext_file_support.ex.c:83` asks for OPC_SIM_INFO_OUTPUT_FILE_NAME and builds a
+// file name from it; the value is a simulation attribute here, as it is there.
+KpResult<std::string> op_sim_info_get(SimInfo which) {
+    NETLAB_KP_CTX(m);
+    if (which != SimInfo::OutputFileName) return kp_fail(KpError::InvalidArgument);
+    auto v = m->network().sim_attr("output file name");
+    if (!v || v->index() != 2) return kp_fail(KpError::NotFound);
+    return std::get<2>(*v);
+}
+// `utilities/oms/oms_basetraf.ex.c:2337-2340` treats a value below zero as undefined.
+double op_sim_base_time_get() {
+    ProcessorModule* m = cur();
+    if (!m) return -1.0;
+    auto v = m->network().sim_attr("base time");
+    if (!v) return -1.0;
+    if (v->index() == 1) return std::get<1>(*v);
+    if (v->index() == 0) return static_cast<double>(std::get<0>(*v));
+    return -1.0;
+}
+bool op_sim_anim() {
+    ProcessorModule* m = cur();
+    if (!m) return false;
+    auto v = m->network().sim_attr("animation");
+    if (!v) return false;
+    if (v->index() == 0) return std::get<0>(*v) != 0;
+    if (v->index() == 1) return std::get<1>(*v) != 0.0;
+    if (v->index() == 2) return std::get<2>(*v) == "enabled" || std::get<2>(*v) == "yes";
+    return false;
+}
 
 // ---- program utilities -----------------------------------------------------------------------
 
@@ -1226,7 +1347,12 @@ KpStatus op_prg_list_elems_copy(const List& from, List& to) {
     to.items.insert(to.items.end(), from.items.begin(), from.items.end());
     return {};
 }
-KpStatus op_prg_list_map() { return kp_fail(KpError::Unimplemented); }
+KpStatus op_prg_list_map(const List& l, const std::function<int(void*, void*)>& fn, void* arg) {
+    if (!fn) return kp_fail(KpError::InvalidArgument);
+    const std::vector<void*> snapshot = l.items;
+    for (void* e : snapshot) fn(arg, e);
+    return {};
+}
 void* op_prg_mem_alloc(std::size_t bytes) { return std::calloc(1, bytes == 0 ? 1 : bytes); }
 void* op_prg_mem_realloc(void* p, std::size_t bytes) {
     if (bytes == 0) {
@@ -1273,9 +1399,22 @@ KpStatus op_prg_log_entry_write(const ProcessorModule::LogHandle& h, std::string
     m->network().log_at(*m, m->hname() + " [" + h.category + "/" + h.subcategory + "] " + std::string(text));
     return {};
 }
-KpStatus op_prg_log_entry_write_t() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_prg_log_entry_write_options() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_prg_log_handle_severity_set() { return kp_fail(KpError::Unimplemented); }
+KpStatus op_prg_log_entry_write_t(const ProcessorModule::LogHandle& h, SimTime at, std::string_view text) {
+    NETLAB_KP_CTX(m);
+    m->network().log(m->hname() + " [" + h.category + "/" + h.subcategory + "] " + std::string(text), m->objid(), at);
+    return {};
+}
+KpStatus op_prg_log_entry_write_options(const ProcessorModule::LogHandle& h, unsigned options,
+                                        std::string_view text) {
+    NETLAB_KP_CTX(m);
+    const std::string node = (options & OPC_LOG_ENTRY_OPTION_NO_NODE) ? std::string{} : m->hname() + " ";
+    m->network().log_at(*m, node + "[" + h.category + "/" + h.subcategory + "] " + std::string(text));
+    return {};
+}
+KpStatus op_prg_log_handle_severity_set(ProcessorModule::LogHandle& h, int severity) {
+    h.severity = severity;
+    return {};
+}
 KpStatus op_prg_odb_print_major(std::string_view line1, std::string_view line2, std::string_view line3) {
     NETLAB_KP_CTX(m);
     m->network().log_at(*m, m->hname() + ": " + join({line1, line2, line3}));
@@ -1290,19 +1429,149 @@ bool op_prg_odb_ltrace_active(std::string_view) { return false; }
 bool op_prg_odb_trace_active() { return false; }
 bool op_prg_odb_pktrace_active(const packet::Packet& pk) { return pk.valid() && pk.tracing(); }
 void op_prg_odb_bkpt(std::string_view) {}
-KpStatus op_prg_odb_command_register() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_prg_pmo_define() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_prg_pmo_alloc() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_prg_cmo_define() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_prg_cmo_alloc() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_prg_cmo_dealloc() { return kp_fail(KpError::Unimplemented); }
+KpStatus op_prg_odb_command_register(std::string_view label, std::string_view command, std::string_view help,
+                                     std::function<int(std::string_view, void*)> proc, void* state) {
+    NETLAB_KP_CTX(m);
+    if (command.empty() || !proc) return kp_fail(KpError::InvalidArgument);
+    m->network().register_odb_command(std::string(label), std::string(command), std::string(help), std::move(proc),
+                                      state);
+    return {};
+}
+
+// ---- pooled and categorised memory -----------------------------------------------------------
+// Both are the reference's INTERFACE over our own allocator rather than its allocator: a block
+// comes from, and goes back to, the same place op_prg_mem_alloc's does, so that a model may free a
+// pooled block with op_prg_mem_free the way `rip/udp_dgram_sup.ex.c:92` does. What the pool keeps
+// is the size class, the name and the live count.
+namespace {
+struct MemPools {
+    struct Pool {
+        std::string name;
+        std::size_t block_bytes = 0;
+        std::size_t blocks = 0;
+        std::size_t live = 0;
+    };
+    std::mutex mu;
+    std::vector<Pool> pmo;  // handle id == index + 1
+    std::vector<Pool> cmo;
+};
+MemPools& pools() {
+    static MemPools p;
+    return p;
+}
+// Header in front of a categorised block, so that op_prg_cmo_dealloc, which is handed the block
+// and not the handle, still knows which category to credit. Sized to max_align_t so the block the
+// model gets back is aligned exactly as calloc's would be.
+union CmoHeader {
+    std::uint32_t id;
+    std::max_align_t align;
+};
+}  // namespace
+
+KpResult<PmoHandle> op_prg_pmo_define(std::string_view name, std::size_t block_bytes, std::size_t blocks) {
+    if (block_bytes == 0) return kp_fail(KpError::InvalidArgument);
+    MemPools& p = pools();
+    std::lock_guard lk(p.mu);
+    for (std::size_t i = 0; i < p.pmo.size(); ++i)
+        if (p.pmo[i].name == name) return PmoHandle{static_cast<std::uint32_t>(i + 1)};
+    p.pmo.push_back(MemPools::Pool{std::string(name), block_bytes, blocks, 0});
+    return PmoHandle{static_cast<std::uint32_t>(p.pmo.size())};
+}
+
+void* op_prg_pmo_alloc(PmoHandle h) {
+    MemPools& p = pools();
+    std::size_t bytes = 0;
+    {
+        std::lock_guard lk(p.mu);
+        if (!h.valid() || h.id > p.pmo.size()) return nullptr;
+        MemPools::Pool& pool = p.pmo[h.id - 1];
+        bytes = pool.block_bytes;
+        ++pool.live;
+    }
+    return op_prg_mem_alloc(bytes);
+}
+
+KpResult<CmoHandle> op_prg_cmo_define(std::string_view name) {
+    MemPools& p = pools();
+    std::lock_guard lk(p.mu);
+    for (std::size_t i = 0; i < p.cmo.size(); ++i)
+        if (p.cmo[i].name == name) return CmoHandle{static_cast<std::uint32_t>(i + 1)};
+    p.cmo.push_back(MemPools::Pool{std::string(name), 0, 0, 0});
+    return CmoHandle{static_cast<std::uint32_t>(p.cmo.size())};
+}
+
+void* op_prg_cmo_alloc(CmoHandle h, std::size_t bytes) {
+    MemPools& p = pools();
+    {
+        std::lock_guard lk(p.mu);
+        if (!h.valid() || h.id > p.cmo.size()) return nullptr;
+        ++p.cmo[h.id - 1].live;
+    }
+    auto* raw = static_cast<CmoHeader*>(op_prg_mem_alloc(sizeof(CmoHeader) + (bytes == 0 ? 1 : bytes)));
+    if (raw == nullptr) return nullptr;
+    raw->id = h.id;
+    return raw + 1;
+}
+
+void op_prg_cmo_dealloc(void* ptr) {
+    if (ptr == nullptr) return;
+    auto* raw = static_cast<CmoHeader*>(ptr) - 1;
+    const std::uint32_t id = raw->id;
+    MemPools& p = pools();
+    {
+        std::lock_guard lk(p.mu);
+        if (id != 0 && id <= p.cmo.size() && p.cmo[id - 1].live > 0) --p.cmo[id - 1].live;
+    }
+    op_prg_mem_free(raw);
+}
+
+std::size_t op_prg_pmo_live(PmoHandle h) {
+    MemPools& p = pools();
+    std::lock_guard lk(p.mu);
+    return (h.valid() && h.id <= p.pmo.size()) ? p.pmo[h.id - 1].live : 0;
+}
+
+std::size_t op_prg_cmo_live(CmoHandle h) {
+    MemPools& p = pools();
+    std::lock_guard lk(p.mu);
+    return (h.valid() && h.id <= p.cmo.size()) ? p.cmo[h.id - 1].live : 0;
+}
+
 KpStatus op_prg_gdf_read() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_prg_insert_sorted() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_prg_mt_global_lock() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_prg_mt_global_unlock() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_prg_mt_mutex_create() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_prg_mt_mutex_lock() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_prg_mt_mutex_unlock() { return kp_fail(KpError::Unimplemented); }
+KpStatus op_prg_insert_sorted(List& l, void* elem, const std::function<int(const void*, const void*)>& cmp) {
+    return op_prg_list_insert_sorted(l, elem, cmp);
+}
+
+// ---- locks -------------------------------------------------------------------------------------
+
+struct Mutex {
+    std::recursive_mutex m;
+};
+
+namespace {
+std::recursive_mutex& global_lock() {
+    static std::recursive_mutex m;
+    return m;
+}
+}  // namespace
+
+KpStatus op_prg_mt_global_lock() {
+    global_lock().lock();
+    return {};
+}
+KpStatus op_prg_mt_global_unlock() {
+    global_lock().unlock();
+    return {};
+}
+KpResult<std::shared_ptr<Mutex>> op_prg_mt_mutex_create() { return std::make_shared<Mutex>(); }
+KpStatus op_prg_mt_mutex_lock(Mutex& m) {
+    m.m.lock();
+    return {};
+}
+KpStatus op_prg_mt_mutex_unlock(Mutex& m) {
+    m.m.unlock();
+    return {};
+}
 
 // ---- model attributes --------------------------------------------------------------------------
 
@@ -1480,14 +1749,70 @@ KpResult<std::string> op_ima_obj_hname_get(ObjId obj) {
     if (!m->network().valid(obj)) return kp_fail(KpError::InvalidObject);
     return m->network().hname(obj);
 }
-KpStatus op_ima_obj_pos_get() { return kp_fail(KpError::Unimplemented); }
+namespace {
+// An attribute of `obj`, or of the nearest ancestor that declares it. Both op_ima_obj_pos_get and
+// op_ima_obj_selfdesc_characteristic_get search upwards because the reference's callers pass a
+// module or a node interchangeably (`ip/ip_dispatch.pr.c:909` passes the node,
+// `bridges/bridge_dispatch_v2.pr.c:1721` passes op_topo_parent of a module).
+std::optional<AttrValue> attr_inherited(Network& net, ObjId obj, std::string_view name) {
+    for (ObjId o = obj; o != kInvalidObjId && net.valid(o); o = net.object(o).parent)
+        if (auto v = net.attr(o, name)) return v;
+    return std::nullopt;
+}
+double attr_number(Network& net, ObjId obj, std::string_view name) {
+    auto v = attr_inherited(net, obj, name);
+    if (!v) return 0.0;
+    if (v->index() == 0) return static_cast<double>(std::get<0>(*v));
+    if (v->index() == 1) return std::get<1>(*v);
+    return 0.0;
+}
+}  // namespace
+
+KpResult<ObjPos> op_ima_obj_pos_get(ObjId obj) {
+    NETLAB_KP_CTX(m);
+    Network& net = m->network();
+    if (!net.valid(obj)) return kp_fail(KpError::InvalidObject);
+    ObjPos p;
+    p.latitude = attr_number(net, obj, "latitude");
+    p.longitude = attr_number(net, obj, "longitude");
+    p.altitude = attr_number(net, obj, "altitude");
+    p.x = attr_number(net, obj, "x position");
+    p.y = attr_number(net, obj, "y position");
+    p.z = p.altitude;
+    return p;
+}
 KpStatus op_ima_obj_pos_notification_register() { return kp_fail(KpError::Unimplemented); }
 KpStatus op_ima_obj_command() { return kp_fail(KpError::Unimplemented); }
 KpStatus op_ima_obj_event_notify() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_ima_obj_state_get() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_ima_obj_state_set() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_ima_obj_svar_get() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_ima_obj_selfdesc_characteristic_get() { return kp_fail(KpError::Unimplemented); }
+KpResult<void*> op_ima_obj_state_get(ObjId obj) {
+    NETLAB_KP_CTX(m);
+    if (!m->network().valid(obj)) return kp_fail(KpError::InvalidObject);
+    return m->network().object_state(obj);
+}
+KpStatus op_ima_obj_state_set(ObjId obj, void* state) {
+    NETLAB_KP_CTX(m);
+    return m->network().set_object_state(obj, state);
+}
+KpResult<void*> op_ima_obj_svar_get(ObjId module, std::string_view name) {
+    NETLAB_KP_CTX(m);
+    auto o = module_same_partition(m, module);
+    if (!o) return kp_fail(o.error());
+    Process* p = (*o)->process((*o)->root());
+    if (!p) return kp_fail(KpError::InvalidProcess);
+    void* v = p->svar(name);
+    if (v == nullptr) return kp_fail(KpError::NotFound);
+    return v;
+}
+KpResult<std::string> op_ima_obj_selfdesc_characteristic_get(ObjId obj, std::string_view characteristic) {
+    NETLAB_KP_CTX(m);
+    Network& net = m->network();
+    if (!net.valid(obj)) return kp_fail(KpError::InvalidObject);
+    auto v = attr_inherited(net, obj, characteristic);
+    if (!v) return kp_fail(KpError::NotFound);
+    if (v->index() == 2) return std::get<2>(*v);
+    if (v->index() == 0) return std::to_string(std::get<0>(*v));
+    return kp_fail(KpError::TypeMismatch);
+}
 
 // ---- ids / topology ----------------------------------------------------------------------------
 
@@ -1675,7 +2000,16 @@ KpStatus op_pro_tag_set(ProHandle h, std::string_view tag) {
     p->set_tag(std::string(tag));
     return {};
 }
-KpStatus op_pro_svar_get() { return kp_fail(KpError::Unimplemented); }
+KpResult<void*> op_pro_svar_get(ProHandle h, std::string_view name) {
+    NETLAB_KP_CTX(m);
+    auto o = module_same_partition(m, h.module);
+    if (!o) return kp_fail(o.error());
+    Process* p = (*o)->process(h);
+    if (!p) return kp_fail(KpError::InvalidProcess);
+    void* v = p->svar(name);
+    if (v == nullptr) return kp_fail(KpError::NotFound);
+    return v;
+}
 KpStatus op_pro_registry_register(std::string_view name) {
     NETLAB_KP_CTX(m);
     auto p = current_process(m);
@@ -2086,8 +2420,18 @@ KpResult<double> op_subq_stat(int subq, QStat s) {
     if (!q) return kp_fail(q.error());
     return (*q)->stat(s, m->now());
 }
-KpStatus op_subq_priority_set() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_subq_sort() { return kp_fail(KpError::Unimplemented); }
+KpStatus op_subq_priority_set(int subq, std::int32_t pos, double priority) {
+    NETLAB_KP_CTX(m);
+    auto q = subq_of(m, subq);
+    if (!q) return kp_fail(q.error());
+    return (*q)->set_priority(pos, priority);
+}
+KpStatus op_subq_sort(int subq, const std::function<int(const packet::Packet&, const packet::Packet&)>& cmp) {
+    NETLAB_KP_CTX(m);
+    auto q = subq_of(m, subq);
+    if (!q) return kp_fail(q.error());
+    return (*q)->sort(cmp);
+}
 KpResult<bool> op_q_empty() {
     NETLAB_KP_CTX(m);
     if (m->subqueues().empty()) return kp_fail(KpError::InvalidSubqueue);

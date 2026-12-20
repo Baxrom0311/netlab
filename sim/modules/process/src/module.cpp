@@ -172,6 +172,7 @@ KpStatus ProcessorModule::run_process(Process& p, InvokeMode mode, ProHandle inv
 }
 
 KpStatus ProcessorModule::dispatch(const Interrupt& in, ProHandle target) {
+    if (!target.valid()) target = route_for(in);
     if (!target.valid()) target = root_;
     Process* p = process(target);
     if (!p) {
@@ -304,6 +305,7 @@ KpResult<Evhandle> ProcessorModule::post(ProcessorModule& dest, SimTime at, std:
     const IntrptType type = env->type;
     const int code = env->code;
     const ProHandle target = env->target;
+    std::shared_ptr<const Envelope> kept = env;
     msg.payload = std::move(env);
     auto r = kctx_->send(dest.kid_, at - now, std::move(msg), dest.kernel_priority());
     if (!r) {
@@ -322,7 +324,7 @@ KpResult<Evhandle> ProcessorModule::post(ProcessorModule& dest, SimTime at, std:
     // A cross-partition event lives in the kernel's remote-handle table (the sending partition
     // owns it); its pending/cancel state is answered by the kernel, so it is not tracked here.
     h.cross_partition = r->remote();
-    if (!h.cross_partition) pending_[h.id] = Pending{h.handle, type, target};
+    if (!h.cross_partition) pending_[h.id] = Pending{h.handle, type, target, std::move(kept)};
     return h;
 }
 
@@ -381,6 +383,14 @@ bool ProcessorModule::ev_pending(const Evhandle& h) const {
     return owner && owner->pending_.contains(h.id);
 }
 
+const ProcessorModule::Envelope* ProcessorModule::ev_envelope(const Evhandle& h) const {
+    if (!h.valid() || h.cross_partition) return nullptr;
+    const ProcessorModule* owner = h.module == self_ ? this : net_->module(h.module);
+    if (!owner) return nullptr;
+    auto it = owner->pending_.find(h.id);
+    return it == owner->pending_.end() ? nullptr : it->second.env.get();
+}
+
 KpStatus ProcessorModule::ev_cancel(const Evhandle& h) {
     if (!kctx_) return kp_fail(KpError::NoContext);
     if (!h.valid()) return kp_fail(KpError::InvalidHandle);
@@ -431,6 +441,35 @@ Evhandle ProcessorModule::current_evhandle() const {
     h.module = cur_intrpt_->ev_owner;
     h.id = cur_intrpt_->ev_id;
     return h;
+}
+
+KpStatus ProcessorModule::port_register(PortType t, int index, ProHandle p) {
+    if (index < 0) return kp_fail(KpError::InvalidArgument);
+    if (!valid(p)) return kp_fail(KpError::InvalidProcess);
+    port_routes_[{static_cast<int>(t), index}] = p;
+    return {};
+}
+
+KpStatus ProcessorModule::port_deregister(PortType t, int index) {
+    if (index < 0) return kp_fail(KpError::InvalidArgument);
+    return port_routes_.erase({static_cast<int>(t), index}) == 0 ? kp_fail(KpError::NotFound) : KpStatus{};
+}
+
+KpStatus ProcessorModule::type_register(IntrptType t, ProHandle p) {
+    if (t == IntrptType::Invalid) return kp_fail(KpError::InvalidArgument);
+    if (!valid(p)) return kp_fail(KpError::InvalidProcess);
+    type_routes_[t] = p;
+    return {};
+}
+
+ProHandle ProcessorModule::route_for(const Interrupt& in) const {
+    if ((in.type == IntrptType::Stream || in.type == IntrptType::Access) && in.strm >= 0) {
+        auto it = port_routes_.find({static_cast<int>(PortType::Stream), in.strm});
+        if (it != port_routes_.end() && valid(it->second)) return it->second;
+    }
+    auto it = type_routes_.find(in.type);
+    if (it != type_routes_.end() && valid(it->second)) return it->second;
+    return ProHandle{};
 }
 
 void ProcessorModule::set_intrpt_enabled(IntrptType t, int index, bool on) {

@@ -6,11 +6,11 @@ Status: **implemented** = same name and observable semantics; **adapted** = C++-
 
 | status | count |
 |---|---|
-| implemented | 208 |
-| adapted | 41 |
+| implemented | 235 |
+| adapted | 54 |
 | partial | 4 |
-| unimplemented | 75 |
-| total | 328 |
+| unimplemented | 37 |
+| total | 330 |
 
 Provenance (so that name fidelity is not taken on trust): `kernel name` is yes when the simulation kernel of the studied installation exports that name (704 of them); `model uses` counts the call sites in the shipped model library. A procedure that is not a kernel name is ours, and its note says so.
 
@@ -37,9 +37,9 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | intrpt | `op_intrpt_disable` | adapted | yes | 32 | third argument (discard pending) ignored |
 | intrpt | `op_intrpt_enable` | implemented | yes | 35 |  |
 | intrpt | `op_intrpt_enable_all` | implemented | yes | 2 |  |
-| intrpt | `op_intrpt_port_register` | unimplemented | yes | 31 |  |
-| intrpt | `op_intrpt_port_deregister` | unimplemented | yes | 2 |  |
-| intrpt | `op_intrpt_type_register` | unimplemented | yes | 25 |  |
+| intrpt | `op_intrpt_port_register` | implemented | yes | 31 | stream ports only (the only OPC_PORT_TYPE_* the library uses) |
+| intrpt | `op_intrpt_port_deregister` | implemented | yes | 2 |  |
+| intrpt | `op_intrpt_type_register` | implemented | yes | 25 | a port registration wins over a type one |
 | intrpt | `op_intrpt_clear_self` | implemented | yes | 1 | cancels the pending self interrupts of the current process |
 | ev | `op_ev_valid` | implemented | yes | 1037 |  |
 | ev | `op_ev_pending` | partial | yes | 329 | cross-partition: pending while the kernel can still revoke it |
@@ -53,9 +53,9 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | ev | `op_ev_equal` | implemented | yes | 16 |  |
 | ev | `op_ev_current` | implemented | yes | 41 |  |
 | ev | `op_ev_state_install` | adapted | yes | 156 | print procedure ignored; state stays installed until replaced |
-| ev | `op_ev_state` | unimplemented | yes | 21 | state travels with the event, not the handle |
-| ev | `op_ev_src_id` | unimplemented | yes | 2 |  |
-| ev | `op_ev_ici` | unimplemented | yes | 12 |  |
+| ev | `op_ev_state` | implemented | yes | 21 | the state installed when the event was scheduled |
+| ev | `op_ev_src_id` | implemented | yes | 2 |  |
+| ev | `op_ev_ici` | implemented | yes | 12 | the ICI installed when the event was scheduled |
 | ev | `op_ev_id_str_get` | implemented | yes | 29 |  |
 | ev | `op_ev_count` | implemented | yes | 2 | events executed by the kernel so far |
 | pk | `op_pk_create` | implemented | yes | 45 | unformatted packet of a given size |
@@ -72,7 +72,7 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | pk | `op_pk_bulk_size_get` | implemented | yes | 5 |  |
 | pk | `op_pk_bulk_size_set` | implemented | yes | 116 | added to the field sizes, not replacing them (K4) |
 | pk | `op_pk_format` | implemented | yes | 158 | empty string for unformatted |
-| pk | `op_pk_format_print_proc_set` | unimplemented | yes | 72 |  |
+| pk | `op_pk_format_print_proc_set` | implemented | yes | 72 | per (format, field); op_pk_print renders through it |
 | pk | `op_pk_print` | adapted | yes | 47 | one line into the network log |
 | pk | `op_pk_nfd_set` | implemented | yes | 1535 | typed packet::Value |
 | pk | `op_pk_nfd_set_int32` | implemented | yes | 145 |  |
@@ -107,8 +107,8 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | pk | `op_pk_decap` | adapted | no | 0 | our name (OPNET: op_pk_encap_pk_get) |
 | pk | `op_pk_encap_pk_get` | implemented | yes | 0 | removes and returns the payload (our op_pk_decap) |
 | pk | `op_pk_encap_pk_access` | implemented | yes | 41 |  |
-| pk | `op_pk_encap_flag_set` | unimplemented | yes | 30 |  |
-| pk | `op_pk_encap_flag_is_set` | unimplemented | yes | 153 |  |
+| pk | `op_pk_encap_flag_set` | implemented | yes | 30 | bit index 0..31, on this layer |
+| pk | `op_pk_encap_flag_is_set` | implemented | yes | 153 | true for this layer or any it encapsulates (oms_rr.h:132) |
 | pk | `op_pk_ici_set` | implemented | yes | 117 |  |
 | pk | `op_pk_ici_get` | implemented | yes | 301 |  |
 | pk | `op_pk_priority_set` | implemented | yes | 23 |  |
@@ -169,7 +169,7 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | ici | `op_ici_format` | implemented | yes | 21 |  |
 | ici | `op_ici_print` | adapted | yes | 21 | one line into the network log |
 | ici | `op_ici_id` | unimplemented | yes | 1 |  |
-| ici | `op_ici_format_print_proc_set` | unimplemented | yes | 22 |  |
+| ici | `op_ici_format_print_proc_set` | implemented | yes | 22 | per (format, attribute); op_ici_print renders through it |
 | stat | `op_stat_reg` | implemented | yes | 2383 | local / global; dimensioned by index |
 | stat | `op_stat_write` | implemented | yes | 4030 | drives statistic wires |
 | stat | `op_stat_write_t` | implemented | yes | 137 |  |
@@ -188,10 +188,10 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | sim | `op_sim_message` | implemented | yes | 71 | network log |
 | sim | `op_sim_error` | implemented | yes | 136 | abort ends the simulation; others log/report |
 | sim | `op_sim_debug` | adapted | yes | 336 | always false |
-| sim | `op_sim_at_end` | unimplemented | yes | 2 |  |
-| sim | `op_sim_info_get` | unimplemented | yes | 17 |  |
-| sim | `op_sim_base_time_get` | unimplemented | yes | 2 |  |
-| sim | `op_sim_anim` | unimplemented | yes | 33 |  |
+| sim | `op_sim_at_end` | implemented | yes | 2 | endsim phase or the termination blocks |
+| sim | `op_sim_info_get` | adapted | yes | 17 | only OPC_SIM_INFO_OUTPUT_FILE_NAME, from the simulation attribute of that name |
+| sim | `op_sim_base_time_get` | implemented | yes | 2 | `base time` simulation attribute; negative when unset |
+| sim | `op_sim_anim` | implemented | yes | 33 | `animation` simulation attribute |
 | prg | `op_prg_list_create` | implemented | yes | 1818 | kp::List of void* elements |
 | prg | `op_prg_list_init` | implemented | yes | 316 |  |
 | prg | `op_prg_list_size` | implemented | yes | 4743 |  |
@@ -203,7 +203,7 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | prg | `op_prg_list_sort` | implemented | yes | 58 | stable |
 | prg | `op_prg_list_elem_find` | adapted | yes | 86 | pointer identity |
 | prg | `op_prg_list_elems_copy` | implemented | yes | 79 |  |
-| prg | `op_prg_list_map` | unimplemented | yes | 3 |  |
+| prg | `op_prg_list_map` | implemented | yes | 3 | over a snapshot, so the callback may unlink what it is handed |
 | prg | `op_prg_mem_alloc` | implemented | yes | 3438 | zero-initialised |
 | prg | `op_prg_mem_free` | implemented | yes | 4333 |  |
 | prg | `op_prg_mem_copy` | implemented | yes | 451 |  |
@@ -213,29 +213,31 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | prg | `op_prg_random_integer_gen` | implemented | yes | 2 |  |
 | prg | `op_prg_log_handle_create` | implemented | yes | 291 |  |
 | prg | `op_prg_log_entry_write` | implemented | yes | 1038 | network log |
-| prg | `op_prg_log_entry_write_t` | unimplemented | yes | 2 |  |
-| prg | `op_prg_log_entry_write_options` | unimplemented | yes | 12 |  |
-| prg | `op_prg_log_handle_severity_set` | unimplemented | yes | 29 |  |
+| prg | `op_prg_log_entry_write_t` | implemented | yes | 2 | the entry is stamped at the given time |
+| prg | `op_prg_log_entry_write_options` | adapted | yes | 12 | only NO_NODE changes the line: our entry keeps time and event outside its text |
+| prg | `op_prg_log_handle_severity_set` | implemented | yes | 29 |  |
 | prg | `op_prg_odb_print_major` | adapted | yes | 4966 | network log |
 | prg | `op_prg_odb_print_minor` | adapted | yes | 3428 | network log |
 | prg | `op_prg_odb_ltrace_active` | adapted | yes | 3648 | always false (no debugger) |
 | prg | `op_prg_odb_trace_active` | adapted | yes | 184 | always false |
 | prg | `op_prg_odb_pktrace_active` | adapted | yes | 15 | true for packets with tracing enabled |
 | prg | `op_prg_odb_bkpt` | adapted | yes | 56 | no-op |
-| prg | `op_prg_odb_command_register` | unimplemented | yes | 3 |  |
-| prg | `op_prg_pmo_define` | unimplemented | yes | 431 |  |
-| prg | `op_prg_pmo_alloc` | unimplemented | yes | 620 |  |
-| prg | `op_prg_cmo_define` | unimplemented | yes | 6 |  |
-| prg | `op_prg_cmo_alloc` | unimplemented | yes | 133 |  |
-| prg | `op_prg_cmo_dealloc` | unimplemented | yes | 50 |  |
+| prg | `op_prg_odb_command_register` | adapted | yes | 3 | registered network-wide; Network::run_odb_command calls it, we have no interactive debugger |
+| prg | `op_prg_pmo_define` | adapted | yes | 431 | a named size class over our allocator, not a separate heap; redefining a name returns the same handle |
+| prg | `op_prg_pmo_live` | adapted | no | 0 | our addition: live blocks of a pool |
+| prg | `op_prg_cmo_live` | adapted | no | 0 | our addition: live blocks of a category |
+| prg | `op_prg_pmo_alloc` | adapted | yes | 620 | zeroed block of the pool size; freed with op_prg_mem_free, as the reference frees it |
+| prg | `op_prg_cmo_define` | adapted | yes | 6 | a named category over our allocator |
+| prg | `op_prg_cmo_alloc` | adapted | yes | 133 | the category travels in a header before the block |
+| prg | `op_prg_cmo_dealloc` | implemented | yes | 50 | takes the block, not the handle |
 | prg | `op_prg_gdf_read` | unimplemented | yes | 20 |  |
-| prg | `op_prg_insert_sorted` | unimplemented | no | 1 | our name (OPNET: op_prg_list_insert_sorted) |
-| prg | `op_prg_mt_global_lock` | unimplemented | yes | 4 |  |
-| prg | `op_prg_mt_global_unlock` | unimplemented | yes | 4 |  |
+| prg | `op_prg_insert_sorted` | implemented | no | 1 | our name (OPNET: op_prg_list_insert_sorted), which it forwards to |
+| prg | `op_prg_mt_global_lock` | implemented | yes | 4 | recursive |
+| prg | `op_prg_mt_global_unlock` | implemented | yes | 4 |  |
 | prg | `op_prg_mem_realloc` | implemented | yes | 5 |  |
-| prg | `op_prg_mt_mutex_create` | unimplemented | yes | 4 | a module is only touched by its own partition |
-| prg | `op_prg_mt_mutex_lock` | unimplemented | yes | 19 |  |
-| prg | `op_prg_mt_mutex_unlock` | unimplemented | yes | 4 |  |
+| prg | `op_prg_mt_mutex_create` | implemented | yes | 4 | recursive; owned by the shared_ptr returned |
+| prg | `op_prg_mt_mutex_lock` | implemented | yes | 19 |  |
+| prg | `op_prg_mt_mutex_unlock` | implemented | yes | 4 |  |
 | ima | `op_ima_obj_attr_get` | implemented | yes | 5715 | typed overloads; AttrStore interface |
 | ima | `op_ima_obj_attr_get_dbl` | implemented | yes | 140 |  |
 | ima | `op_ima_obj_attr_get_int32` | implemented | yes | 308 |  |
@@ -251,14 +253,14 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | ima | `op_ima_sim_attr_get_str` | implemented | yes | 2 |  |
 | ima | `op_ima_sim_attr_exists` | implemented | yes | 209 |  |
 | ima | `op_ima_obj_hname_get` | implemented | yes | 16 | node.module |
-| ima | `op_ima_obj_pos_get` | unimplemented | yes | 66 |  |
+| ima | `op_ima_obj_pos_get` | adapted | yes | 66 | from the position attributes of the object or an ancestor; x/y/z are metres, no geocentric transform |
 | ima | `op_ima_obj_pos_notification_register` | unimplemented | yes | 2 |  |
 | ima | `op_ima_obj_command` | unimplemented | yes | 3 |  |
 | ima | `op_ima_obj_event_notify` | unimplemented | yes | 7 |  |
-| ima | `op_ima_obj_state_get` | unimplemented | yes | 25 |  |
-| ima | `op_ima_obj_state_set` | unimplemented | yes | 24 |  |
-| ima | `op_ima_obj_svar_get` | unimplemented | yes | 30 |  |
-| ima | `op_ima_obj_selfdesc_characteristic_get` | unimplemented | yes | 13 |  |
+| ima | `op_ima_obj_state_get` | implemented | yes | 25 | one opaque pointer per topology object, not owned |
+| ima | `op_ima_obj_state_set` | implemented | yes | 24 |  |
+| ima | `op_ima_obj_svar_get` | adapted | yes | 30 | the model exposes its own state variables (Process::svar); the reference resolves them from its symbol table |
+| ima | `op_ima_obj_selfdesc_characteristic_get` | adapted | yes | 13 | read from the attributes of the object or an ancestor; no search-type out-parameter |
 | ima | `op_ima_sim_attr_get_dbl` | implemented | yes | 1 |  |
 | ima | `op_ima_obj_attr_get_color` | unimplemented | yes | 12 | objects carry no colour |
 | id | `op_id_self` | implemented | yes | 939 |  |
@@ -292,7 +294,7 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | pro | `op_pro_modmem_access` | implemented | yes | 111 |  |
 | pro | `op_pro_mod_objid` | implemented | yes | 4 |  |
 | pro | `op_pro_tag_set` | implemented | yes | 79 |  |
-| pro | `op_pro_svar_get` | unimplemented | yes | 2 |  |
+| pro | `op_pro_svar_get` | adapted | yes | 2 | see op_ima_obj_svar_get |
 | pro | `op_pro_registry_register` | adapted | no | 0 | our addition (OPNET uses oms_pr_process_register) |
 | pro | `op_pro_registry_attr_set` | adapted | no | 0 | our addition (OPNET uses oms_pr_attr_set) |
 | pro | `op_pro_registry_attr_get` | adapted | no | 0 | our addition (OPNET uses oms_pr_attr_get) |
@@ -313,8 +315,8 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | subq | `op_subq_empty` | implemented | yes | 92 |  |
 | subq | `op_subq_flush` | implemented | yes | 2 |  |
 | subq | `op_subq_stat` | implemented | yes | 66 | all OPC_QSTAT_* kinds |
-| subq | `op_subq_priority_set` | unimplemented | no | 0 | our name |
-| subq | `op_subq_sort` | unimplemented | yes | 0 |  |
+| subq | `op_subq_priority_set` | implemented | no | 0 | our name: rewrites an enqueued priority without moving the entry |
+| subq | `op_subq_sort` | implemented | yes | 0 | stable; insertion times stay with their entries |
 | q | `op_q_empty` | implemented | yes | 13 |  |
 | q | `op_q_flush` | implemented | yes | 0 |  |
 | q | `op_q_stat` | implemented | yes | 3 | aggregated over subqueues |

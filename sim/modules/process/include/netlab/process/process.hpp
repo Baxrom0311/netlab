@@ -71,6 +71,15 @@ public:
     // the last endsim interrupt, in (module creation order, slot order). Writing statistics and
     // scalars from here works; scheduling does not, because there is nothing left to run.
     virtual void terminate() {}
+    // Address of one of this process's state variables by name, for op_pro_svar_get and
+    // op_ima_obj_svar_get. The reference resolves the name against the model's compiled symbol
+    // table, which is how `rip/rip_v3.pr.c:3559` reads IP's `passive_rip` and
+    // `ip/lacp_l3.pr.c:1068` reads the MAC's `my_group_address`; here the model says which of its
+    // state variables it is willing to hand out, and the default hands out none.
+    virtual void* svar(std::string_view name) {
+        (void)name;
+        return nullptr;
+    }
 
     // Valid once the module has created the process.
     ProHandle self() const { return self_; }

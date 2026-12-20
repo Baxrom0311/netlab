@@ -106,6 +106,19 @@ void Subqueue::flush(SimTime now) {
     touch(now);
 }
 
+KpStatus Subqueue::set_priority(std::int32_t pos, double priority) {
+    std::size_t idx = 0;
+    if (!resolve(pos, idx)) return kp_fail(KpError::InvalidArgument);
+    q_[idx].priority = priority;
+    return {};
+}
+
+KpStatus Subqueue::sort(const std::function<int(const packet::Packet&, const packet::Packet&)>& cmp) {
+    if (!cmp) return kp_fail(KpError::InvalidArgument);
+    std::stable_sort(q_.begin(), q_.end(), [&](const Entry& a, const Entry& b) { return cmp(a.pk, b.pk) < 0; });
+    return {};
+}
+
 double Subqueue::stat(QStat s, SimTime now) const {
     switch (s) {
         case QStat::PkSize: return static_cast<double>(q_.size());

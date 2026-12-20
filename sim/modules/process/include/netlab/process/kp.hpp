@@ -69,6 +69,7 @@ inline constexpr IntrptType OPC_INTRPT_REGULAR = IntrptType::Regular;
 inline constexpr IntrptType OPC_INTRPT_PROCEDURE = IntrptType::Procedure;
 inline constexpr IntrptType OPC_INTRPT_MCAST = IntrptType::Mcast;
 inline constexpr IntrptType OPC_INTRPT_INVALID = IntrptType::Invalid;
+inline constexpr PortType OPC_PORT_TYPE_STRM = PortType::Stream;
 inline constexpr InvokeMode OPC_PROINV_DIRECT = InvokeMode::Direct;
 inline constexpr InvokeMode OPC_PROINV_INDIRECT = InvokeMode::Indirect;
 inline constexpr InvokeMode OPC_PROINV_ERROR = InvokeMode::Error;
@@ -174,9 +175,13 @@ KpStatus op_intrpt_enable_all();
 // Cancels the pending self interrupts of the current process (every one of the module when the
 // handle is invalid); returns how many were cancelled.
 KpResult<std::size_t> op_intrpt_clear_self();
-KpStatus op_intrpt_port_register();      // Unimplemented
-KpStatus op_intrpt_port_deregister();    // Unimplemented
-KpStatus op_intrpt_type_register();      // Unimplemented
+// Interrupt routing: an interrupt that names no target process is delivered to the process
+// registered for its port (a stream index) or, failing that, for its type, instead of to the root.
+// `ip/ip_rte_distrib_cpu.pr.c:322` registers one input stream per member interface;
+// `ip/ip_dispatch.pr.c:2755-2756` routes fail and recover to an observer process.
+KpStatus op_intrpt_port_register(PortType type, int index, ProHandle p);
+KpStatus op_intrpt_port_deregister(PortType type, int index);
+KpStatus op_intrpt_type_register(IntrptType type, ProHandle p);
 
 // ---- op_ev_* ---------------------------------------------------------------------------------
 bool op_ev_valid(const Evhandle& h);
@@ -193,9 +198,14 @@ KpResult<Evhandle> op_ev_current();
 // The state pointer and ICI installed here are attached to every interrupt scheduled afterwards
 // by this module (until replaced / cleared with nullptr).
 KpStatus op_ev_state_install(void* state, void* print_proc = nullptr);
-KpResult<void*> op_ev_state(const Evhandle& h);      // Unimplemented (state travels with the event)
-KpResult<ObjId> op_ev_src_id(const Evhandle& h);     // Unimplemented
-KpResult<const packet::Ici*> op_ev_ici(const Evhandle& h);  // Unimplemented
+// The three below read the event's OWN record rather than the handle: the envelope the kernel is
+// still carrying while the event is pending, and the current interrupt once it has fired (the
+// reference's `op_ev_state (op_ev_current ())` idiom). KpError::NotFound for an event that has
+// already been delivered or cancelled, and for one handed to another partition, whose record the
+// kernel owns.
+KpResult<void*> op_ev_state(const Evhandle& h);
+KpResult<ObjId> op_ev_src_id(const Evhandle& h);     // module that scheduled it
+KpResult<const packet::Ici*> op_ev_ici(const Evhandle& h);  // nullptr when none was installed
 KpResult<std::string> op_ev_id_str_get(const Evhandle& h);
 std::uint64_t op_ev_count();  // events executed by the kernel so far
 
@@ -214,7 +224,11 @@ KpStatus op_pk_total_size_set(packet::Packet& pk, std::uint64_t bits);
 KpResult<std::uint64_t> op_pk_bulk_size_get(const packet::Packet& pk);
 KpStatus op_pk_bulk_size_set(packet::Packet& pk, std::uint64_t bits);
 KpResult<std::string> op_pk_format(const packet::Packet& pk);  // "" for unformatted
-KpStatus op_pk_format_print_proc_set();  // Unimplemented
+// Registers how one field of a packet format is rendered by op_pk_print; an empty function
+// removes the registration. `rip/udp_dgram_sup.ex.c:45` registers one for `udp_dgram_v2`'s
+// `fields` pointer so that the structure behind it prints rather than the pointer value.
+KpStatus op_pk_format_print_proc_set(std::string_view format, std::string_view field,
+                                     Network::FieldPrintProc proc);
 KpStatus op_pk_print(const packet::Packet& pk);  // writes a one-line summary to the network log
 // named fields
 KpStatus op_pk_nfd_set(packet::Packet& pk, std::string_view field, packet::Value v);
@@ -294,8 +308,12 @@ KpStatus op_pk_encap(packet::Packet& outer, packet::Packet inner);
 KpResult<packet::Packet> op_pk_decap(packet::Packet& outer);
 KpResult<packet::Packet> op_pk_encap_pk_get(packet::Packet& outer);  // OPNET's spelling of op_pk_decap
 KpResult<const packet::Packet*> op_pk_encap_pk_access(const packet::Packet& outer);  // nullptr if none
-KpStatus op_pk_encap_flag_set();     // Unimplemented
-KpResult<bool> op_pk_encap_flag_is_set();  // Unimplemented
+// Encapsulation flags: a bit index a model raises on a packet to ask a lower layer or a pipeline
+// stage for a service. The set is per layer; the test looks THROUGH the encapsulation chain, so a
+// packet that encapsulates a flagged packet answers true as well (`include/oms_rr.h:132-135`).
+// Indices 0 to 31 (the library's highest is 31, `include/oms_bgutil.h:37`).
+KpStatus op_pk_encap_flag_set(packet::Packet& pk, int index);
+KpResult<bool> op_pk_encap_flag_is_set(const packet::Packet& pk, int index);
 // ICI, priority, stamp
 KpStatus op_pk_ici_set(packet::Packet& pk, packet::Ici ici);
 KpResult<const packet::Ici*> op_pk_ici_get(const packet::Packet& pk);  // nullptr if none
@@ -346,7 +364,9 @@ KpResult<bool> op_ici_attr_exists(const packet::Ici& ici, std::string_view attr)
 KpResult<std::string> op_ici_format(const packet::Ici& ici);
 KpStatus op_ici_print(const packet::Ici& ici);
 KpResult<std::uint64_t> op_ici_id(const packet::Ici& ici);  // Unimplemented
-KpStatus op_ici_format_print_proc_set();  // Unimplemented
+// As op_pk_format_print_proc_set, for an ICI format and op_ici_print.
+KpStatus op_ici_format_print_proc_set(std::string_view format, std::string_view attr,
+                                      Network::FieldPrintProc proc);
 
 // ---- op_stat_* -------------------------------------------------------------------------------
 KpResult<Stathandle> op_stat_reg(std::string_view name, int index, StatScope scope);
@@ -377,10 +397,18 @@ KpStatus op_sim_end(std::string_view line1, std::string_view line2 = "", std::st
 KpStatus op_sim_message(std::string_view line1, std::string_view line2 = "");
 KpStatus op_sim_error(SimErrorKind kind, std::string_view line1, std::string_view line2 = "");
 bool op_sim_debug();
-KpStatus op_sim_at_end();         // Unimplemented
-KpStatus op_sim_info_get();       // Unimplemented
-KpStatus op_sim_base_time_get();  // Unimplemented
-KpStatus op_sim_anim();           // Unimplemented
+// True while the kernel is in the end-of-simulation phase: an endsim interrupt is being
+// delivered, or the run has finished and the termination blocks are running.
+bool op_sim_at_end();
+// What op_sim_info_get can be asked for. Only OPC_SIM_INFO_OUTPUT_FILE_NAME is evidenced in the
+// studied installation (8 call sites, every one of them building a report file name), so nothing
+// else of the reference's OPC_SIM_INFO_* list is named here.
+enum class SimInfo : std::uint8_t { OutputFileName };
+KpResult<std::string> op_sim_info_get(SimInfo which);
+// The network's base (calendar) time in seconds, from the `base time` simulation attribute.
+// Negative means undefined, which is what the reference's callers test for.
+double op_sim_base_time_get();
+bool op_sim_anim();  // whether this run records animation (`animation` simulation attribute)
 
 // ---- op_prg_* --------------------------------------------------------------------------------
 // Generic list of non-owning element pointers (the library's List idiom).
@@ -398,7 +426,9 @@ KpStatus op_prg_list_insert_sorted(List& l, void* elem, const std::function<int(
 KpStatus op_prg_list_sort(List& l, const std::function<int(const void*, const void*)>& cmp);  // stable
 KpResult<int> op_prg_list_elem_find(const List& l, const void* elem);  // index, NotFound
 KpStatus op_prg_list_elems_copy(const List& from, List& to);
-KpStatus op_prg_list_map();  // Unimplemented
+// Calls `fn(arg, element)` for every element, in list order, over a snapshot of the list so that
+// `fn` may unlink what it is handed (`ip/ip_cmn_rte_table.ex.c:4447` removes a table entry per key).
+KpStatus op_prg_list_map(const List& l, const std::function<int(void*, void*)>& fn, void* arg);
 void* op_prg_mem_alloc(std::size_t bytes);  // zero-initialised
 void* op_prg_mem_realloc(void* p, std::size_t bytes);
 void op_prg_mem_free(void* p);
@@ -410,28 +440,71 @@ std::int64_t op_prg_random_integer_gen(rng::Rng& r, std::int64_t limit);  // [0,
 KpResult<ProcessorModule::LogHandle> op_prg_log_handle_create(int severity, std::string_view category,
                                                               std::string_view subcategory, int max_entries = 0);
 KpStatus op_prg_log_entry_write(const ProcessorModule::LogHandle& h, std::string_view text);
-KpStatus op_prg_log_entry_write_t();        // Unimplemented
-KpStatus op_prg_log_entry_write_options();  // Unimplemented
-KpStatus op_prg_log_handle_severity_set();  // Unimplemented
+// As op_prg_log_entry_write, but stamped at a time of the caller's choosing rather than now
+// (`dhcp/dhcp_client.pr.c:1194` logs a solicit that is still in the future).
+KpStatus op_prg_log_entry_write_t(const ProcessorModule::LogHandle& h, SimTime at, std::string_view text);
+// What op_prg_log_entry_write_options may suppress. Our log entry keeps the time and the event
+// outside the line's text, so only NO_NODE changes what is written.
+inline constexpr unsigned OPC_LOG_ENTRY_OPTION_NONE = 0u;
+inline constexpr unsigned OPC_LOG_ENTRY_OPTION_NO_EVENT = 1u << 0;
+inline constexpr unsigned OPC_LOG_ENTRY_OPTION_NO_TIME = 1u << 1;
+inline constexpr unsigned OPC_LOG_ENTRY_OPTION_NO_NODE = 1u << 2;
+KpStatus op_prg_log_entry_write_options(const ProcessorModule::LogHandle& h, unsigned options,
+                                        std::string_view text);
+KpStatus op_prg_log_handle_severity_set(ProcessorModule::LogHandle& h, int severity);
 KpStatus op_prg_odb_print_major(std::string_view line1, std::string_view line2 = "", std::string_view line3 = "");
 KpStatus op_prg_odb_print_minor(std::string_view line1, std::string_view line2 = "", std::string_view line3 = "");
 bool op_prg_odb_ltrace_active(std::string_view label);
 bool op_prg_odb_trace_active();
 bool op_prg_odb_pktrace_active(const packet::Packet& pk);
 void op_prg_odb_bkpt(std::string_view label);
-KpStatus op_prg_odb_command_register();  // Unimplemented
-KpStatus op_prg_pmo_define();            // Unimplemented
-KpStatus op_prg_pmo_alloc();             // Unimplemented
-KpStatus op_prg_cmo_define();            // Unimplemented
-KpStatus op_prg_cmo_alloc();             // Unimplemented
-KpStatus op_prg_cmo_dealloc();           // Unimplemented
+// A debugger command a model offers: `manet/manet_tora_imep.ex.c:616-618` registers "manet_tora",
+// whose procedure prints the protocol's state. The reference's interactive debugger is what calls
+// it; here Network::run_odb_command does, which is also how a test reaches it. The reference
+// passes five description strings and two further nils at every call site; the ones that carry
+// information are kept.
+KpStatus op_prg_odb_command_register(std::string_view label, std::string_view command, std::string_view help,
+                                     std::function<int(std::string_view, void*)> proc, void* state);
+// Pooled memory: a named size class defined once and allocated from many times
+// (`ospf/ospf_pkt_sup.ex.c:48` defines one of 1000 blocks for its hello-packet field structure).
+// A pooled block is freed with op_prg_mem_free, as the reference's is.
+struct PmoHandle {
+    std::uint32_t id = 0;
+    constexpr bool valid() const { return id != 0; }
+    constexpr bool operator==(const PmoHandle&) const = default;
+};
+// Defining the same name again returns the handle already defined, whatever sizes are passed:
+// every reference call site guards the definition with a static flag for exactly that reason.
+KpResult<PmoHandle> op_prg_pmo_define(std::string_view name, std::size_t block_bytes, std::size_t blocks);
+void* op_prg_pmo_alloc(PmoHandle h);  // zero-initialised; nullptr for an invalid handle
+// Categorised memory: blocks tagged with the category they were allocated under, so that the
+// category can be accounted for. op_prg_cmo_dealloc takes the block, not the handle
+// (`servers/server_import.ex.c:156`), so the category travels with the block.
+struct CmoHandle {
+    std::uint32_t id = 0;
+    constexpr bool valid() const { return id != 0; }
+    constexpr bool operator==(const CmoHandle&) const = default;
+};
+KpResult<CmoHandle> op_prg_cmo_define(std::string_view name);
+void* op_prg_cmo_alloc(CmoHandle h, std::size_t bytes);  // zero-initialised
+void op_prg_cmo_dealloc(void* p);
+// How many blocks of a pool or a category are live. Our addition, for the accounting the names
+// imply and for the tests.
+std::size_t op_prg_pmo_live(PmoHandle h);
+std::size_t op_prg_cmo_live(CmoHandle h);
 KpStatus op_prg_gdf_read();              // Unimplemented
-KpStatus op_prg_insert_sorted();         // Unimplemented
-KpStatus op_prg_mt_global_lock();        // Unimplemented
-KpStatus op_prg_mt_global_unlock();      // Unimplemented
-KpStatus op_prg_mt_mutex_create();       // Unimplemented (a module is only touched by its own partition)
-KpStatus op_prg_mt_mutex_lock();         // Unimplemented
-KpStatus op_prg_mt_mutex_unlock();       // Unimplemented
+KpStatus op_prg_insert_sorted(List& l, void* elem, const std::function<int(const void*, const void*)>& cmp);
+// The reference's global lock, taken around the one-time setup of state shared by every copy of a
+// model (`ospf/ospf_pkt_sup.ex.c:44-75` defines its pooled memory objects and registers its print
+// procedures inside it). Recursive: taking it twice on one thread does not deadlock.
+KpStatus op_prg_mt_global_lock();
+KpStatus op_prg_mt_global_unlock();
+// A mutex a model creates for itself. Recursive as well; destroyed when the last holder of the
+// handle drops it.
+struct Mutex;
+KpResult<std::shared_ptr<Mutex>> op_prg_mt_mutex_create();
+KpStatus op_prg_mt_mutex_lock(Mutex& m);
+KpStatus op_prg_mt_mutex_unlock(Mutex& m);
 
 // ---- op_ima_* --------------------------------------------------------------------------------
 KpResult<AttrValue> op_ima_obj_attr_get(ObjId obj, std::string_view name);
@@ -460,14 +533,31 @@ KpResult<bool> op_ima_sim_attr_exists(std::string_view name);
 KpResult<double> op_ima_sim_attr_get_dbl(std::string_view name);
 KpResult<std::string> op_ima_obj_hname_get(ObjId obj);
 KpStatus op_ima_obj_attr_get_color();               // Unimplemented (objects carry no colour)
-KpStatus op_ima_obj_pos_get();                      // Unimplemented
+// Where an object is. Our topology keeps positions in the object's own attributes -- `x position`,
+// `y position` and `altitude` in metres (sim/docs/netmodel.md 2.3), `latitude` and `longitude` in
+// degrees -- and this reads them from the object or, failing that, from the nearest ancestor that
+// declares them. There is no geocentric transform: x, y and z are the metre coordinates, which is
+// what the reference's callers use them for (`manet/manet_tora.pr.c:1308` measures a distance).
+// An attribute that is not declared reads 0.
+struct ObjPos {
+    double latitude = 0, longitude = 0, altitude = 0;
+    double x = 0, y = 0, z = 0;
+};
+KpResult<ObjPos> op_ima_obj_pos_get(ObjId obj);
 KpStatus op_ima_obj_pos_notification_register();    // Unimplemented
 KpStatus op_ima_obj_command();                      // Unimplemented
 KpStatus op_ima_obj_event_notify();                 // Unimplemented
-KpStatus op_ima_obj_state_get();                    // Unimplemented
-KpStatus op_ima_obj_state_set();                    // Unimplemented
-KpStatus op_ima_obj_svar_get();                     // Unimplemented
-KpStatus op_ima_obj_selfdesc_characteristic_get();  // Unimplemented
+// One opaque pointer per topology object, for state a model keeps outside the module that owns the
+// object (a transceiver channel's pipeline state, a receiver's). Not owned by the kernel.
+KpResult<void*> op_ima_obj_state_get(ObjId obj);
+KpStatus op_ima_obj_state_set(ObjId obj, void* state);
+// Address of a named state variable of a module's ROOT process. The model decides what it exposes
+// (Process::svar); KpError::NotFound when it exposes nothing by that name.
+KpResult<void*> op_ima_obj_svar_get(ObjId module, std::string_view name);
+// A characteristic of a device's self-description ("Vendor", "System Object ID", "machine type").
+// Read from the object's attributes, or the nearest ancestor's: our device models declare them
+// there rather than in a separate self-description file.
+KpResult<std::string> op_ima_obj_selfdesc_characteristic_get(ObjId obj, std::string_view characteristic);
 
 // ---- op_id_* / op_topo_* ---------------------------------------------------------------------
 KpResult<ObjId> op_id_self();
@@ -505,7 +595,8 @@ KpStatus op_pro_modmem_install(void* mem);
 KpResult<void*> op_pro_modmem_access();
 KpResult<ObjId> op_pro_mod_objid(ProHandle h);
 KpStatus op_pro_tag_set(ProHandle h, std::string_view tag);
-KpStatus op_pro_svar_get();  // Unimplemented
+// Address of a named state variable of a process (Process::svar); see op_ima_obj_svar_get.
+KpResult<void*> op_pro_svar_get(ProHandle h, std::string_view name);
 // Process registry. OPNET has no op_pro_registry_* KP: the registry is the model-support
 // library `oms_pr_*` (see the oms namespace below). These four are our own shorthand, kept
 // because they read like the rest of the KP layer; they are marked as our addition in the
@@ -553,8 +644,10 @@ KpResult<const packet::Packet*> op_subq_pk_access(int subq, std::int32_t pos);
 KpResult<bool> op_subq_empty(int subq);
 KpStatus op_subq_flush(int subq);
 KpResult<double> op_subq_stat(int subq, QStat s);
-KpStatus op_subq_priority_set();  // Unimplemented
-KpStatus op_subq_sort();          // Unimplemented
+// Rewrites the QPos::Prio priority of an entry already in the subqueue, without moving it.
+KpStatus op_subq_priority_set(int subq, std::int32_t pos, double priority);
+// Stable reorder of a subqueue by a comparison over its packets.
+KpStatus op_subq_sort(int subq, const std::function<int(const packet::Packet&, const packet::Packet&)>& cmp);
 KpResult<bool> op_q_empty();
 KpStatus op_q_flush();
 KpResult<double> op_q_stat(QStat s);  // over all subqueues (sum; max for *_MAX; mean for Delay/Util)

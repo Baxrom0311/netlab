@@ -1,0 +1,506 @@
+// The kernel procedures closed after the first process wave: interrupt routing, event records,
+// encapsulation flags, format print procedures, the op_prg_* utilities, subqueue reordering and
+// the per-object state / state-variable lookups. Each case pins the behaviour the reference's own
+// call sites describe, which the comments in kp.cpp cite by file and line.
+#include <catch2/catch_test_macros.hpp>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "testnet.hpp"
+
+using namespace netlab;
+using namespace netlab::process;
+using namespace netlab::process::kp;
+using namespace netlab::process::testing;
+
+namespace {
+// A process that exposes two of its state variables by name, which is what op_pro_svar_get and
+// op_ima_obj_svar_get resolve against.
+class SvarModel final : public Process {
+public:
+    SvarModel() {
+        def_.model = "svar";
+        def_.initial = "idle";
+        def_.states = {{"idle", false, "", "", ""}};
+        def_.transitions = {{"idle", "idle", "", "", "t0"}};
+        def_.intrpts.begsim = true;
+    }
+    const FsmDef& fsm() const override { return def_; }
+    void bind(Binder&) override {}
+    void* svar(std::string_view name) override {
+        if (name == "passive") return &passive_;
+        if (name == "group_address") return &group_address_;
+        return nullptr;
+    }
+    int passive_ = 7;
+    std::int64_t group_address_ = 0x0102030405;
+
+private:
+    FsmDef def_;
+};
+}  // namespace
+
+TEST_CASE("op_sim_at_end, op_sim_anim, op_sim_base_time_get and op_sim_info_get") {
+    Network net({.seed = 1});
+    auto a = add_scripted(net, "a");
+    a->endsim = true;
+    add_proc(net, "n", "a", "a");
+    net.set_sim_attr("base time", AttrValue{1234.5});
+    net.set_sim_attr("animation", AttrValue{std::int64_t{1}});
+    net.set_sim_attr("output file name", AttrValue{std::string("run-7")});
+    bool at_end_in_init = true, at_end_in_endsim = false, anim = false, info_ok = false;
+    double base = 0;
+    a->on_init = [&](Process&) {
+        at_end_in_init = op_sim_at_end();
+        anim = op_sim_anim();
+        base = op_sim_base_time_get();
+        info_ok = op_sim_info_get(SimInfo::OutputFileName).value_or("") == "run-7";
+    };
+    a->on_intrpt = [&](Process&, const Interrupt& in) {
+        if (in.type == IntrptType::EndSim) at_end_in_endsim = op_sim_at_end();
+    };
+    REQUIRE(net.run_until(sec(1)));
+    CHECK(!at_end_in_init);
+    CHECK(at_end_in_endsim);
+    CHECK(anim);
+    CHECK(base == 1234.5);
+    CHECK(info_ok);
+    // Unset attributes: the reference's callers test a negative base time for "undefined".
+    Network net2({.seed = 1});
+    auto b = add_scripted(net2, "b");
+    add_proc(net2, "n", "b", "b");
+    double base2 = 0;
+    bool anim2 = true, info_missing = false;
+    b->on_init = [&](Process&) {
+        base2 = op_sim_base_time_get();
+        anim2 = op_sim_anim();
+        info_missing = op_sim_info_get(SimInfo::OutputFileName).error() == KpError::NotFound;
+    };
+    REQUIRE(net2.run_until(sec(1)));
+    CHECK(base2 < 0.0);
+    CHECK(!anim2);
+    CHECK(info_missing);
+}
+
+TEST_CASE("op_ev_state, op_ev_src_id and op_ev_ici read the event's own record") {
+    Network net({.seed = 1});
+    REQUIRE(net.formats().add(packet::FormatDef{"ic", {packet::FieldDef::real("value")}}));
+    auto a = add_scripted(net, "a");
+    const ObjId am = add_proc(net, "n", "a", "a");
+    int state_object = 42;
+    std::vector<int> failed;
+    auto check = [&](bool c, int line) {
+        if (!c) failed.push_back(line);
+    };
+#define check(c) check((c), __LINE__)
+    Evhandle pending{}, cancelled{};
+    a->on_init = [&](Process&) {
+        auto ici = *op_ici_create("ic");
+        REQUIRE(op_ici_attr_set_dbl(ici, "value", 2.5));
+        REQUIRE(op_ici_install(ici));
+        REQUIRE(op_ev_state_install(&state_object));
+        pending = *op_intrpt_schedule_self(sec(1), 11);
+        cancelled = *op_intrpt_schedule_self(sec(2), 12);
+        // Still pending: the record is the envelope the kernel is carrying.
+        check(*op_ev_state(pending) == &state_object);
+        check(*op_ev_src_id(pending) == am);
+        check(*op_ev_ici(pending) != nullptr);
+        check(*op_ici_attr_get_dbl(**op_ev_ici(pending), "value") == 2.5);
+        REQUIRE(op_ev_cancel(cancelled));
+        check(op_ev_state(cancelled).error() == KpError::NotFound);
+        check(op_ev_state(Evhandle{}).error() == KpError::InvalidHandle);
+        REQUIRE(op_ici_install(std::nullopt));
+        REQUIRE(op_ev_state_install(nullptr));
+    };
+    a->on_intrpt = [&](Process&, const Interrupt& in) {
+        if (in.type != IntrptType::Self || in.code != 11) return;
+        // Delivered: the record is the current interrupt, which is the reference's
+        // `op_ev_state (op_ev_current ())` idiom.
+        auto cur = *op_ev_current();
+        check(*op_ev_state(cur) == &state_object);
+        check(*op_ev_src_id(cur) == am);
+        check(*op_ici_attr_get_dbl(**op_ev_ici(cur), "value") == 2.5);
+        // And the handle the scheduler kept names the same event.
+        check(*op_ev_state(pending) == &state_object);
+    };
+#undef check
+    REQUIRE(net.run_until(sec(3)));
+    INFO("failed check lines: " << [&] { std::string t; for (int l : failed) t += std::to_string(l) + " "; return t; }());
+    CHECK(failed.empty());
+}
+
+TEST_CASE("op_intrpt_port_register and op_intrpt_type_register route to a child process") {
+    // A process created with op_pro_create enters its own forced initial state on its first
+    // invocation, so each child here is invoked once before the routed interrupts arrive.
+    Network net({.seed = 1});
+    auto src = add_scripted(net, "src");
+    auto dst = add_scripted(net, "dst");
+    auto child = add_scripted(net, "child");
+    child->begsim = false;
+    const ObjId sm = add_proc(net, "n", "src", "src");
+    const ObjId dm = add_proc(net, "n", "dst", "dst");
+    REQUIRE(net.add_stream(sm, dm, StreamAttrs{.src_index = 0, .dest_index = 0, .delay = ms(500)}));
+    int root_stream = 0, child_stream = 0, root_remote = 0, child_remote = 0;
+    bool bad_index = false, bad_process = false;
+    dst->on_init = [&](Process&) {
+        ProHandle kid = *op_pro_create("child", nullptr);
+        REQUIRE(op_pro_invoke(kid, nullptr));
+        REQUIRE(op_intrpt_port_register(OPC_PORT_TYPE_STRM, 0, kid));
+        REQUIRE(op_intrpt_type_register(OPC_INTRPT_REMOTE, kid));
+        bad_index = op_intrpt_port_register(OPC_PORT_TYPE_STRM, -1, kid).error() == KpError::InvalidArgument;
+        bad_process = op_intrpt_type_register(OPC_INTRPT_REMOTE, ProHandle{}).error() == KpError::InvalidProcess;
+    };
+    dst->on_intrpt = [&](Process&, const Interrupt& in) {
+        if (in.type == IntrptType::Stream) ++root_stream;
+        if (in.type == IntrptType::Remote) ++root_remote;
+    };
+    child->on_intrpt = [&](Process&, const Interrupt& in) {
+        if (in.type == IntrptType::Stream) ++child_stream;
+        if (in.type == IntrptType::Remote) ++child_remote;
+    };
+    src->on_init = [&](Process&) {
+        REQUIRE(op_pk_send(*op_pk_create(64), 0));
+        REQUIRE(op_intrpt_schedule_remote(sec(1), 5, dm));
+    };
+    REQUIRE(net.run_until(sec(3)));
+    CHECK(root_stream == 0);
+    CHECK(child_stream == 1);
+    CHECK(root_remote == 0);
+    CHECK(child_remote == 1);
+    CHECK(bad_index);
+    CHECK(bad_process);
+
+    // Deregistering puts the stream back on the root.
+    Network net2({.seed = 1});
+    auto src2 = add_scripted(net2, "src");
+    auto dst2 = add_scripted(net2, "dst");
+    auto child2 = add_scripted(net2, "child");
+    child2->begsim = false;
+    const ObjId sm2 = add_proc(net2, "n", "src", "src");
+    const ObjId dm2 = add_proc(net2, "n", "dst", "dst");
+    REQUIRE(net2.add_stream(sm2, dm2, StreamAttrs{.src_index = 0, .dest_index = 0, .delay = ms(500)}));
+    int root2 = 0, kid2 = 0;
+    bool dereg_ok = false, dereg_twice = false;
+    dst2->on_init = [&](Process&) {
+        ProHandle k = *op_pro_create("child", nullptr);
+        REQUIRE(op_pro_invoke(k, nullptr));
+        REQUIRE(op_intrpt_port_register(OPC_PORT_TYPE_STRM, 0, k));
+        dereg_ok = op_intrpt_port_deregister(OPC_PORT_TYPE_STRM, 0).has_value();
+        dereg_twice = op_intrpt_port_deregister(OPC_PORT_TYPE_STRM, 0).error() == KpError::NotFound;
+    };
+    dst2->on_intrpt = [&](Process&, const Interrupt& in) {
+        if (in.type == IntrptType::Stream) ++root2;
+    };
+    child2->on_intrpt = [&](Process&, const Interrupt& in) {
+        if (in.type == IntrptType::Stream) ++kid2;
+    };
+    src2->on_init = [&](Process&) { REQUIRE(op_pk_send(*op_pk_create(64), 0)); };
+    REQUIRE(net2.run_until(sec(2)));
+    CHECK(dereg_ok);
+    CHECK(dereg_twice);
+    CHECK(root2 == 1);
+    CHECK(kid2 == 0);
+}
+
+TEST_CASE("op_pk_encap_flag_is_set looks through the encapsulation chain") {
+    Network net({.seed = 1});
+    auto a = add_scripted(net, "a");
+    add_proc(net, "n", "a", "a");
+    std::vector<int> failed;
+    auto check = [&](bool c, int line) {
+        if (!c) failed.push_back(line);
+    };
+#define check(c) check((c), __LINE__)
+    a->on_init = [&](Process&) {
+        auto inner = *op_pk_create(64);
+        // OMSC_RR_ENCAP_FLAG_INDEX is 25 (include/oms_rr.h:44); OMSC_BGUTIL is 31.
+        check(!*op_pk_encap_flag_is_set(inner, 25));
+        check(op_pk_encap_flag_set(inner, 25).has_value());
+        check(*op_pk_encap_flag_is_set(inner, 25));
+        check(!*op_pk_encap_flag_is_set(inner, 31));
+        // A copy carries the flags with it.
+        auto copy = *op_pk_copy(inner);
+        check(*op_pk_encap_flag_is_set(copy, 25));
+        // Set on the inner packet, asked of the outer: oms_rr.h:132-135 says both qualify.
+        auto outer = *op_pk_create(32);
+        check(op_pk_encap(outer, std::move(inner)).has_value());
+        check(*op_pk_encap_flag_is_set(outer, 25));
+        check(!*op_pk_encap_flag_is_set(outer, 31));
+        // And set on the outer, the inner does not see it.
+        check(op_pk_encap_flag_set(outer, 31).has_value());
+        check(*op_pk_encap_flag_is_set(outer, 31));
+        check(!*op_pk_encap_flag_is_set(**op_pk_encap_pk_access(outer), 31));
+        check(op_pk_encap_flag_set(outer, 32).error() == KpError::InvalidArgument);
+        check(op_pk_encap_flag_is_set(outer, -1).error() == KpError::InvalidArgument);
+        check(op_pk_destroy(outer).has_value());
+        check(op_pk_destroy(copy).has_value());
+    };
+#undef check
+    REQUIRE(net.run_until(sec(1)));
+    INFO("failed check lines: " << [&] { std::string t; for (int l : failed) t += std::to_string(l) + " "; return t; }());
+    CHECK(failed.empty());
+}
+
+TEST_CASE("op_pk_format_print_proc_set and op_ici_format_print_proc_set render one field") {
+    Network net({.seed = 1});
+    REQUIRE(net.formats().add(packet::FormatDef{"hdr", {packet::FieldDef::uint_("src", 16)}}));
+    REQUIRE(net.formats().add(packet::FormatDef{"ic", {packet::FieldDef::real("value")}}));
+    auto a = add_scripted(net, "a");
+    add_proc(net, "n", "a", "a");
+    bool unknown_format = false, unknown_field = false;
+    a->on_init = [&](Process&) {
+        unknown_format = op_pk_format_print_proc_set("nope", "src", [](const packet::Value&) {
+                             return std::string("x");
+                         }).error() == KpError::InvalidFormat;
+        unknown_field = op_pk_format_print_proc_set("hdr", "nope", [](const packet::Value&) {
+                            return std::string("x");
+                        }).error() == KpError::NotFound;
+        REQUIRE(op_pk_format_print_proc_set("hdr", "src", [](const packet::Value& v) {
+            return "src<" + std::to_string(std::get<0>(v)) + ">";
+        }));
+        REQUIRE(op_ici_format_print_proc_set("ic", "value", [](const packet::Value& v) {
+            return "v<" + std::to_string(static_cast<int>(std::get<2>(v))) + ">";
+        }));
+        auto pk = *op_pk_create_fmt("hdr");
+        REQUIRE(op_pk_nfd_set_int32(pk, "src", 7));
+        REQUIRE(op_pk_print(pk));
+        auto ici = *op_ici_create("ic");
+        REQUIRE(op_ici_attr_set_dbl(ici, "value", 3.0));
+        REQUIRE(op_ici_print(ici));
+        REQUIRE(op_pk_destroy(pk));
+    };
+    REQUIRE(net.run_until(sec(1)));
+    CHECK(unknown_format);
+    CHECK(unknown_field);
+    const auto logs = net.logs();
+    bool saw_pk = false, saw_ici = false;
+    for (const auto& l : logs) {
+        if (l.find("src=src<7>") != std::string::npos) saw_pk = true;
+        if (l.find("value=v<3>") != std::string::npos) saw_ici = true;
+    }
+    CHECK(saw_pk);
+    CHECK(saw_ici);
+}
+
+TEST_CASE("op_prg_list_map, op_prg_insert_sorted, the memory pools and the locks") {
+    Network net({.seed = 1});
+    auto a = add_scripted(net, "a");
+    add_proc(net, "n", "a", "a");
+    std::vector<int> failed;
+    auto check = [&](bool c, int line) {
+        if (!c) failed.push_back(line);
+    };
+#define check(c) check((c), __LINE__)
+    a->on_init = [&](Process&) {
+        int v[4] = {3, 1, 4, 1};
+        auto l = op_prg_list_create();
+        // op_prg_insert_sorted is our spelling of op_prg_list_insert_sorted and forwards to it.
+        auto cmp = [](const void* x, const void* y) {
+            const int a2 = *static_cast<const int*>(x), b2 = *static_cast<const int*>(y);
+            return a2 < b2 ? -1 : (a2 > b2 ? 1 : 0);
+        };
+        for (int& e : v) check(op_prg_insert_sorted(*l, &e, cmp).has_value());
+        check(op_prg_list_size(*l) == 4);
+        check(*static_cast<int*>(*op_prg_list_access(*l, 0)) == 1);
+        check(*static_cast<int*>(*op_prg_list_access(*l, 3)) == 4);
+        // op_prg_list_map: fn(arg, element) for every element, over a snapshot.
+        int sum = 0;
+        check(op_prg_list_map(*l,
+                              [](void* arg, void* elem) {
+                                  *static_cast<int*>(arg) += *static_cast<int*>(elem);
+                                  return 0;
+                              },
+                              &sum)
+                  .has_value());
+        check(sum == 9);
+        check(op_prg_list_map(*l, nullptr, &sum).error() == KpError::InvalidArgument);
+
+        // Pooled memory: a named size class, idempotent in its name.
+        auto pmh = *op_prg_pmo_define("test fields", sizeof(double), 16);
+        check(*op_prg_pmo_define("test fields", 1, 1) == pmh);
+        check(op_prg_pmo_define("zero", 0, 1).error() == KpError::InvalidArgument);
+        const std::size_t before = op_prg_pmo_live(pmh);
+        void* block = op_prg_pmo_alloc(pmh);
+        check(block != nullptr);
+        check(*static_cast<double*>(block) == 0.0);  // zero-initialised
+        check(op_prg_pmo_live(pmh) == before + 1);
+        op_prg_mem_free(block);  // as rip/udp_dgram_sup.ex.c:92 frees a pooled block
+        check(op_prg_pmo_alloc(PmoHandle{}) == nullptr);
+
+        // Categorised memory: the category travels with the block, so dealloc needs only the block.
+        auto cmh = *op_prg_cmo_define("test category");
+        check(*op_prg_cmo_define("test category") == cmh);
+        const std::size_t clive = op_prg_cmo_live(cmh);
+        void* c1 = op_prg_cmo_alloc(cmh, 32);
+        void* c2 = op_prg_cmo_alloc(cmh, 32);
+        check(c1 != nullptr && c2 != nullptr && c1 != c2);
+        check(op_prg_cmo_live(cmh) == clive + 2);
+        op_prg_cmo_dealloc(c1);
+        check(op_prg_cmo_live(cmh) == clive + 1);
+        op_prg_cmo_dealloc(c2);
+        check(op_prg_cmo_live(cmh) == clive);
+        op_prg_cmo_dealloc(nullptr);  // tolerated
+        check(op_prg_cmo_alloc(CmoHandle{}, 8) == nullptr);
+
+        // Locks: recursive, so the one-time-setup idiom of ospf_pkt_sup.ex.c:44-75 nests safely.
+        check(op_prg_mt_global_lock().has_value());
+        check(op_prg_mt_global_lock().has_value());
+        check(op_prg_mt_global_unlock().has_value());
+        check(op_prg_mt_global_unlock().has_value());
+        auto mu = *op_prg_mt_mutex_create();
+        check(mu != nullptr);
+        check(op_prg_mt_mutex_lock(*mu).has_value());
+        check(op_prg_mt_mutex_lock(*mu).has_value());
+        check(op_prg_mt_mutex_unlock(*mu).has_value());
+        check(op_prg_mt_mutex_unlock(*mu).has_value());
+    };
+#undef check
+    REQUIRE(net.run_until(sec(1)));
+    INFO("failed check lines: " << [&] { std::string t; for (int l : failed) t += std::to_string(l) + " "; return t; }());
+    CHECK(failed.empty());
+}
+
+TEST_CASE("the log KPs: a stamped entry, suppressed node name, and a severity change") {
+    Network net({.seed = 1});
+    auto a = add_scripted(net, "a");
+    add_proc(net, "n", "a", "a");
+    int severity_after = -1;
+    a->on_init = [&](Process&) {
+        auto h = *op_prg_log_handle_create(0, "BGP", "Config");
+        REQUIRE(op_prg_log_entry_write(h, "now"));
+        REQUIRE(op_prg_log_entry_write_t(h, sec(5), "later"));
+        REQUIRE(op_prg_log_entry_write_options(h, OPC_LOG_ENTRY_OPTION_NO_NODE, "anon"));
+        REQUIRE(op_prg_log_entry_write_options(h, OPC_LOG_ENTRY_OPTION_NONE, "named"));
+        REQUIRE(op_prg_log_handle_severity_set(h, 3));
+        severity_after = h.severity;
+    };
+    REQUIRE(net.run_until(sec(1)));
+    CHECK(severity_after == 3);
+    const auto logs = net.logs();
+    // The stamped entry sorts at its own time, which is after everything written at t = 0.
+    std::size_t now_at = logs.size(), later_at = logs.size();
+    bool anon_bare = false, named_prefixed = false;
+    for (std::size_t i = 0; i < logs.size(); ++i) {
+        if (logs[i].find("now") != std::string::npos) now_at = i;
+        if (logs[i].find("later") != std::string::npos) later_at = i;
+        if (logs[i] == "[BGP/Config] anon") anon_bare = true;
+        if (logs[i] == "n.a [BGP/Config] named") named_prefixed = true;
+    }
+    CHECK(now_at < later_at);
+    CHECK(anon_bare);
+    CHECK(named_prefixed);
+}
+
+TEST_CASE("op_prg_odb_command_register makes a model's debugger command callable") {
+    Network net({.seed = 1});
+    auto a = add_scripted(net, "a");
+    add_proc(net, "n", "a", "a");
+    int state = 5;
+    bool empty_refused = false;
+    a->on_init = [&](Process&) {
+        REQUIRE(op_prg_odb_command_register("manet_tora", "manet_tora", "",
+                                            [](std::string_view arg, void* s) {
+                                                return static_cast<int>(arg.size()) + *static_cast<int*>(s);
+                                            },
+                                            &state));
+        empty_refused = op_prg_odb_command_register("l", "", "", [](std::string_view, void*) { return 0; }, nullptr)
+                            .error() == KpError::InvalidArgument;
+    };
+    REQUIRE(net.run_until(sec(1)));
+    CHECK(empty_refused);
+    CHECK(net.odb_commands() == std::vector<std::string>{"manet_tora"});
+    CHECK(*net.run_odb_command("manet_tora", "abc") == 8);
+    CHECK(net.run_odb_command("nope", "").error() == KpError::NotFound);
+}
+
+TEST_CASE("op_subq_priority_set and op_subq_sort reorder a subqueue without losing its timestamps") {
+    Network net({.seed = 1});
+    auto a = add_scripted(net, "a");
+    ModuleAttrs ma;
+    ma.process_model = "a";
+    ma.subqueues = 1;
+    const ObjId node = *net.add_node("n");
+    (void)*net.add_module(node, "q", ModuleKind::Queue, ma);
+    std::vector<int> failed;
+    auto check = [&](bool c, int line) {
+        if (!c) failed.push_back(line);
+    };
+#define check(c) check((c), __LINE__)
+    a->on_init = [&](Process&) {
+        for (std::uint64_t bits : {300u, 100u, 200u}) {
+            auto pk = *op_pk_create(bits);
+            check(*op_subq_pk_insert(0, std::move(pk), OPC_QPOS_TAIL) == OPC_QINS_OK);
+        }
+        // Sorted ascending by size: a stable reorder of the three.
+        check(op_subq_sort(0, [](const packet::Packet& x, const packet::Packet& y) {
+                  const auto bx = x.size_bits(), by = y.size_bits();
+                  return bx < by ? -1 : (bx > by ? 1 : 0);
+              }).has_value());
+        check((*op_subq_pk_access(0, 0))->size_bits() == 100);
+        check((*op_subq_pk_access(0, 2))->size_bits() == 300);
+        check(op_subq_sort(0, nullptr).error() == KpError::InvalidArgument);
+        check(op_subq_sort(9, [](const packet::Packet&, const packet::Packet&) { return 0; }).error() ==
+              KpError::InvalidSubqueue);
+        // A priority rewritten in place does not move the entry; the insertion order stands.
+        check(op_subq_priority_set(0, 0, 9.0).has_value());
+        check((*op_subq_pk_access(0, 0))->size_bits() == 100);
+        check(op_subq_priority_set(0, 7, 1.0).error() == KpError::InvalidArgument);
+        check(op_subq_flush(0).has_value());
+    };
+#undef check
+    REQUIRE(net.run_until(sec(1)));
+    INFO("failed check lines: " << [&] { std::string t; for (int l : failed) t += std::to_string(l) + " "; return t; }());
+    CHECK(failed.empty());
+}
+
+TEST_CASE("op_ima_obj_state_*, op_ima_obj_svar_get, op_pro_svar_get and the self-description") {
+    Network net({.seed = 1});
+    auto a = add_scripted(net, "a");
+    (void)net.models().add("svar", [] { return std::unique_ptr<Process>(std::make_unique<SvarModel>()); });
+    const ObjId am = add_proc(net, "router", "a", "a");
+    const ObjId node = *net.find_child(0, ObjType::Node, "router");
+    ModuleAttrs mb;
+    mb.process_model = "svar";
+    const ObjId bm = *net.add_module(node, "ip", ModuleKind::Processor, mb);
+    net.set_attr(node, "Vendor", AttrValue{std::string("netlab")});
+    net.set_attr(node, "x position", AttrValue{10.0});
+    net.set_attr(node, "y position", AttrValue{-4.0});
+    net.set_attr(node, "altitude", AttrValue{std::int64_t{3}});
+    int owned = 99;
+    std::vector<int> failed;
+    auto check = [&](bool c, int line) {
+        if (!c) failed.push_back(line);
+    };
+#define check(c) check((c), __LINE__)
+    a->on_init = [&](Process&) {
+        // One opaque pointer per topology object, read back by objid from another module.
+        check(*op_ima_obj_state_get(bm) == nullptr);
+        check(op_ima_obj_state_set(bm, &owned).has_value());
+        check(*op_ima_obj_state_get(bm) == &owned);
+        check(op_ima_obj_state_set(9999, &owned).error() == KpError::InvalidObject);
+        check(op_ima_obj_state_get(9999).error() == KpError::InvalidObject);
+        // A named state variable of another module's root process.
+        check(*static_cast<int*>(*op_ima_obj_svar_get(bm, "passive")) == 7);
+        check(*static_cast<std::int64_t*>(*op_ima_obj_svar_get(bm, "group_address")) == 0x0102030405);
+        check(op_ima_obj_svar_get(bm, "nope").error() == KpError::NotFound);
+        check(op_ima_obj_svar_get(am, "passive").error() == KpError::NotFound);  // Scripted exposes none
+        // The same lookup addressed by process handle rather than by module objid.
+        ProHandle kid = *op_pro_create("svar", nullptr);
+        check(*static_cast<int*>(*op_pro_svar_get(kid, "passive")) == 7);
+        check(op_pro_svar_get(kid, "nope").error() == KpError::NotFound);
+        check(op_pro_svar_get(ProHandle{}, "x").error() == KpError::InvalidObject);
+        // Self-description characteristics come from the object or an ancestor.
+        check(*op_ima_obj_selfdesc_characteristic_get(am, "Vendor") == "netlab");
+        check(op_ima_obj_selfdesc_characteristic_get(am, "machine type").error() == KpError::NotFound);
+        // Position: metres, inherited from the node.
+        auto p = *op_ima_obj_pos_get(am);
+        check(p.x == 10.0 && p.y == -4.0 && p.altitude == 3.0 && p.z == 3.0);
+        check(p.latitude == 0.0 && p.longitude == 0.0);
+        check(op_ima_obj_pos_get(9999).error() == KpError::InvalidObject);
+    };
+#undef check
+    REQUIRE(net.run_until(sec(1)));
+    INFO("failed check lines: " << [&] { std::string t; for (int l : failed) t += std::to_string(l) + " "; return t; }());
+    CHECK(failed.empty());
+}

@@ -27,8 +27,8 @@ TEST_CASE("KPs outside an invocation report NoContext; unimplemented ones say so
     CHECK(op_pro_self().error() == KpError::NoContext);
     CHECK(op_sar_buf_create().error() == KpError::Unimplemented);
     CHECK(op_stat_obj_reg(0, "A.B", OPC_STAT_INDEX_NONE, OPC_STAT_LOCAL).error() == KpError::NoContext);
-    CHECK(op_prg_pmo_alloc().error() == KpError::Unimplemented);
-    CHECK(op_ima_obj_pos_get().error() == KpError::Unimplemented);
+    CHECK(op_prg_gdf_read().error() == KpError::Unimplemented);
+    CHECK(op_ima_obj_command().error() == KpError::Unimplemented);
     CHECK(op_dist_qwait_est().error() == KpError::Unimplemented);
     CHECK(!op_sim_debug());
 }
@@ -645,7 +645,7 @@ TEST_CASE("subqueue KPs on a queue module, priority insertion by packet priority
         check(op_subq_flush(0).has_value() && *op_subq_empty(0) && *op_q_empty());
         check(op_q_flush().has_value());
         check(*op_q_stat(OPC_QSTAT_PKSIZE) == 0.0);
-        check(op_subq_priority_set().error() == KpError::Unimplemented);
+        check(op_stat_obj_dim_size_get().error() == KpError::Unimplemented);
     };
 #undef check
     REQUIRE(net.run_until(sec(1)));
@@ -915,7 +915,7 @@ TEST_CASE("typed indexed-field KPs, queue timestamps, stream indices and the new
         check(mem != nullptr);
         check(op_prg_mem_realloc(mem, 0) == nullptr);
         check(op_ima_obj_attr_get_color().error() == KpError::Unimplemented);
-        check(op_prg_mt_mutex_lock().error() == KpError::Unimplemented);
+        check(op_anim_macro_create().error() == KpError::Unimplemented);
         check(op_pk_bcast_unique().error() == KpError::Unimplemented);
         net.set_sim_attr("duration", AttrValue{std::string("2.5")});
         check(*op_ima_sim_attr_get_dbl("duration") == 2.5 && !op_ima_sim_attr_get_dbl("x").has_value());

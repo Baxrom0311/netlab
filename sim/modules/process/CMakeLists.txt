@@ -57,6 +57,7 @@ add_executable(netlab_process_tests
   tests/test_streams.cpp
   tests/test_processes.cpp
   tests/test_kp.cpp
+  tests/test_kp_more.cpp
   tests/test_mm1.cpp
   tests/test_determinism.cpp
   tests/test_series_bounds.cpp
