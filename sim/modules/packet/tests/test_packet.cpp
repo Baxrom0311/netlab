@@ -306,3 +306,104 @@ TEST_CASE("K4: the structural override and the bulk size are independent", "[pac
     CHECK(p.size_bits() == 200);
     CHECK(c.size_bits() == 116);
 }
+
+// ---- K7: numbered fields outside the declared format -------------------------------------------
+
+TEST_CASE("K7: a numbered field outside the format is created, read, and charged what it declares",
+          "[packet][k7]") {
+    PacketIdGenerator ids;
+    auto dgram_fmt = fmt({"ip_dgram_v4", {FieldDef::bytes("fields", 160), FieldDef::packet_sized("data", 0)}});
+    auto dgram = Packet::create(ids, SimTime{}, dgram_fmt);
+    CHECK(dgram.size_bits() == 160);
+    CHECK(dgram.rec().sparse().empty());
+
+    // ip_encap_v4.pr.c:509 -- op_pk_fd_set_int32 (ip_pkptr, IPC_DGRAM_FD_INDEX_VRF_INDEX, vrf_index,
+    // 0 /* pseudo-field, no size */), index 1000 against a format with two fields.
+    REQUIRE(dgram.rec_mut().set_sparse(1000, Value{std::in_place_index<1>, std::int64_t{7}}, 0));
+    REQUIRE(dgram.rec().find_sparse(1000) != nullptr);
+    CHECK(std::get<1>(dgram.rec().find_sparse(1000)->value) == 7);
+    // "Of zero length": the packet's size does not move.
+    CHECK(dgram.size_bits() == 160);
+
+    // A second set overwrites, as the reference's does.
+    REQUIRE(dgram.rec_mut().set_sparse(1000, Value{std::in_place_index<1>, std::int64_t{9}}, 0));
+    CHECK(dgram.rec().sparse().size() == 1);
+    CHECK(std::get<1>(dgram.rec().find_sparse(1000)->value) == 9);
+
+    // ip_rte_support.ex.c:12214 -- the strip DELETES it; there is no declared default to fall back
+    // to, and the next node must not see a locally significant field.
+    CHECK(dgram.rec_mut().strip_sparse(1000));
+    CHECK(dgram.rec().find_sparse(1000) == nullptr);
+    CHECK_FALSE(dgram.rec_mut().strip_sparse(1000));
+    CHECK(dgram.size_bits() == 160);
+}
+
+TEST_CASE("K7: a numbered field of a non-zero size is charged it", "[packet][k7]") {
+    PacketIdGenerator ids;
+    auto p = Packet::create(ids, SimTime{}, fmt({"f", {FieldDef::uint_("a", 8)}}));
+    REQUIRE(p.rec_mut().set_sparse(5, Value{std::in_place_index<1>, std::int64_t{1}}, 48));
+    CHECK(p.size_bits() == 8 + 48);
+    CHECK(p.rec_mut().set_sparse(5, Value{std::in_place_index<1>, std::int64_t{1}}, 0).has_value());
+    CHECK(p.size_bits() == 8);
+}
+
+TEST_CASE("K7: numbered fields iterate in index order whatever the write order", "[packet][k7]") {
+    // Determinism: the storage is a sorted vector, never a hash, so the order is a property of the
+    // data and not of the allocator or the thread (CONTRACT.md).
+    PacketIdGenerator ids;
+    auto p = Packet::create(ids, SimTime{}, nullptr);
+    for (std::size_t i : {1000u, 500u, 501u, 7u}) {
+        REQUIRE(p.rec_mut().set_sparse(i, Value{std::in_place_index<1>, static_cast<std::int64_t>(i)}, 0));
+    }
+    std::vector<std::size_t> seen;
+    for (const auto& s : p.rec().sparse()) seen.push_back(s.index);
+    CHECK(seen == std::vector<std::size_t>{7, 500, 501, 1000});
+}
+
+TEST_CASE("K7: an index the format declares is refused as a numbered field", "[packet][k7]") {
+    // One home per index. A numbered field shadowing a declared one would make a read depend on
+    // which of the two was written last.
+    PacketIdGenerator ids;
+    auto p = Packet::create(ids, SimTime{}, fmt({"f", {FieldDef::uint_("a", 8), FieldDef::uint_("b", 8)}}));
+    auto bad = p.rec_mut().set_sparse(1, Value{std::in_place_index<0>, std::uint64_t{3}}, 0);
+    REQUIRE_FALSE(bad);
+    CHECK(bad.error().code == Errc::invalid_argument);
+    // The first index past the format is fine.
+    CHECK(p.rec_mut().set_sparse(2, Value{std::in_place_index<0>, std::uint64_t{3}}, 0).has_value());
+}
+
+TEST_CASE("K7: numbered fields copy with the packet and detach on write", "[packet][k7]") {
+    PacketIdGenerator ids;
+    auto a = Packet::create(ids, SimTime{}, fmt({"f", {FieldDef::uint_("a", 8)}}));
+    REQUIRE(a.rec_mut().set_sparse(500, Value{std::in_place_index<1>, std::int64_t{1}}, 0));
+    Packet b = a;  // COW copy: one body, so the numbered field is visible through both
+    CHECK(b.shares_storage_with(a));
+    REQUIRE(b.rec().find_sparse(500) != nullptr);
+
+    // Writing through one detaches and leaves the other alone -- the field is part of the record,
+    // not a side table that a copy would have to be walked to duplicate (which is what K6's
+    // scoping ruled out).
+    REQUIRE(b.rec_mut().set_sparse(500, Value{std::in_place_index<1>, std::int64_t{2}}, 0));
+    CHECK_FALSE(b.shares_storage_with(a));
+    CHECK(std::get<1>(a.rec().find_sparse(500)->value) == 1);
+    CHECK(std::get<1>(b.rec().find_sparse(500)->value) == 2);
+
+    // And a clone, which is the fragment and multicast replication path.
+    Packet c = b.clone(ids);
+    REQUIRE(c.rec().find_sparse(500) != nullptr);
+    CHECK(std::get<1>(c.rec().find_sparse(500)->value) == 2);
+    REQUIRE(c.rec_mut().strip_sparse(500));
+    CHECK(b.rec().find_sparse(500) != nullptr);  // stripping the copy does not touch the original
+}
+
+TEST_CASE("K7: a packet carrying a numbered field is not serializable", "[packet][k7]") {
+    // A decoder handed only the format could not know the field was there.
+    PacketIdGenerator ids;
+    auto p = Packet::create(ids, SimTime{}, fmt({"f", {FieldDef::uint_("a", 8)}}));
+    REQUIRE(p.set_uint("a", 3));
+    REQUIRE(p.to_bytes());
+    REQUIRE(p.rec_mut().set_sparse(500, Value{std::in_place_index<1>, std::int64_t{1}}, 0));
+    auto r = p.to_bytes();
+    REQUIRE_FALSE(r);
+    CHECK(r.error().code == Errc::not_serializable);
+}

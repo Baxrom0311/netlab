@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 26
+    open findings: 24
 
 ## Settled by a reading, and NOT a finding
 
@@ -5796,36 +5796,70 @@ should not spend it again.
 ### K10 — op_pk_total_size_set solves for the bulk size in the reference and for the structural size here
 
 - **Module:** process
-- **Status:** open, VERIFIED
+- **Status:** closed 2026-12-20, VERIFIED -- all six citations re-read on this machine before the
+  fix and exact; what shipped is falsified below
 - **Reference:** `ethernet/ethernet_mac_v2.pr.c:1391`; `ip/ip_rte_support.ex.c:5077`, `:5139`; `rsvp/rsvp_msg_support.ex.c:332`; `applications/tpal_app_support.ex.c:307`, `:459`
-- **Ours:** `sim/modules/process/src/kp.cpp`, `op_pk_total_size_set`
-- **What differs:** The reference installs a total size by adjusting the unstructured bulk and
-  leaving every declared field size alone, so a total smaller than the structure already occupies
-  cannot be expressed and the call FAILS -- which is why **five of its six cited call sites test
-  the return value** (`ethernet_mac_v2.pr.c:1391`, `ip_rte_support.ex.c:5077` and `:5139`, both
-  calling `error_proc` with "Unable to set size of fragment.", and
-  `tpal_app_support.ex.c:307` and `:459`); only `rsvp_msg_support.ex.c:332` ignores it. The entry
-  said "two of its call sites", **corrected 2026-12-20** after all six were opened and confirmed
-  exact. Ours solves for this layer's structural override and clears the bulk, so it fails only
-  when the requested total is below the encapsulated payload.
-- **Observable:** Two consequences. A model that sets the total and then writes a variable-width
-  field sees the total move in the reference and stay put here. And a model that asks for a total
-  below its own field sum is refused there and obeyed here. The second is why this is still open
-  rather than fixed with K4: our application formats declare real field widths where the
-  reference's declare pseudo fields of size zero, and several of our models
-  (`apps/src/common.cpp` `gna_pk_create`, `apps/src/custom.cpp`) set the total before writing the
-  packet's strings. Closing K10 means first making those formats declare pseudo fields the way the
-  reference's do, which needs a string field that holds a value and is charged nothing -- a third
-  state our `FieldDef` cannot yet express.
-- **Not reached 2026-12-20.** The reference side is now fully verified -- all six citations exact,
-  and the return-value count corrected -- so nothing about the reference remains to establish. The
-  entry's own blocker stands unchanged and is the reason: the charged-nothing field is the same
-  concept **K7** needs for its zero-length numbered pseudo-fields, so the two are one change to
-  `FieldDef` and should be taken in one wave. Taking K10 alone would mean either changing
-  `op_pk_total_size_set` to fail where our own `gna_pk_create` and `apps/src/custom.cpp` currently
-  succeed -- breaking the apps module against a `FieldDef` that cannot yet express what would make
-  them right -- or declaring the fix done while the failure half of it is missing. Neither is
-  shippable, so nothing shipped.
+- **Ours:** `sim/modules/process/src/kp.cpp:430` (`op_pk_total_size_set`); the formats that relied
+  on the old behaviour, now declared the way the reference's are --
+  `sim/modules/apps/src/common.cpp:151`, `sim/modules/bgp/src/formats.cpp:89`,
+  `sim/modules/eigrp/src/message.cpp:98`, `sim/modules/isis/src/formats.cpp:39`
+- **What differs:** The reference installs a total by adjusting the unstructured bulk and leaving
+  every declared field size alone, so a total smaller than the structure already occupies cannot be
+  expressed and the call FAILS -- which is why **five of its six cited call sites test the return
+  value**: `ethernet_mac_v2.pr.c:1391` warns "Unable to set total size of outgoing frame";
+  `ip_rte_support.ex.c:5077` and `:5139` call `error_proc` with "Unable to set size of fragment."
+  and "Unable to set size of final fragment."; `tpal_app_support.ex.c:307` calls
+  `op_prg_odb_print_major` and `:459` calls `op_sim_end`; only `rsvp_msg_support.ex.c:332` ignores
+  it. The entry said "two of its call sites" until 2026-12-20; all six were opened and the count
+  corrected. Ours solved for this layer's structural override and cleared the bulk, so it failed
+  only when the requested total was below the encapsulated payload.
+- **Observable:** Two consequences, both now measured. A model that sets the total and then writes
+  a variable-width field saw the total move in the reference and stay put here -- measured after
+  the fix on a 160-bit format with a pseudo string: `op_pk_total_size_set(pk, 800)` leaves a bulk
+  of 640 with the 160 declared bits kept, and a later 400-character write to the pseudo field
+  leaves the total at 800. And a model that asks for a total below its own field sum is refused
+  there and was obeyed here: 159 bits against a 160-bit structure is now refused, 160 is accepted
+  with no bulk left, and with a 240-bit payload encapsulated 399 is refused while 408 leaves a
+  bulk of 8.
+- **Confirmed 2026-12-20, second reading.** All six citations exact, including the two messages
+  quoted above; `rsvp_msg_support.ex.c:332` is `op_pk_total_size_set (packet_ptr, packet_size * 8);`
+  with its return value discarded, immediately after two `op_pk_fd_set` calls that give indices 0
+  and 1 of the declared `rsvp` format explicit widths.
+- **Closed, and what it cost.** The change to `op_pk_total_size_set` is five lines. What blocked it
+  was our side: our formats declared real field widths where the reference's declare pseudo fields
+  of size zero, so solving for the bulk double-counted whatever those fields held. `FieldSizing`
+  (commit "packet: FieldSizing", `sim/docs/packet.md`) makes "holds a value, charged nothing"
+  sayable for every kind, and the four formats that relied on the override now declare it.
+  **Measured, not assumed:** with the `kp.cpp` change alone, `ctest -E
+  "collisions|validate_suite"` failed exactly 5 of 33 suites -- `apps`, `process`, `isis`, `bgp`,
+  `eigrp` -- and nothing else, so the blast radius was the four format owners plus `process`'s own
+  test. Every failure was a packet measuring MORE than its asserted size (eigrp 328 against 256;
+  isis 448 against 64, 736 against 288, 1720 against 1016; bgp across `test_formats`,
+  `test_session` and `test_network`), which is the double count. `applications/gna.pk.m` settles
+  the apps side outright: `strings -n 1` on it renders ten `pk_field` records and **every one
+  declares size 0**, `app name` (structure, unset) and `response size` (floating point) among them.
+  With the formats declared, all 33 suites pass.
+- **Two existing tests asserted the defect and were rewritten**, each saying so in place.
+  `sim/modules/process/tests/test_kp.cpp` asserted `op_pk_bulk_size_get(outer) == 0` after a total
+  was installed, under a comment that spelled the defect out ("solves for the structural override
+  and clears the bulk"); it is now 50, the bulk a 150-bit total leaves over a 100-bit payload.
+  `sim/modules/bgp/tests/test_formats.cpp` asserted that the UPDATE format is not fixed-width
+  "because the payload field is variable"; the field that carries the encoded `UpdatePayload`
+  costs no modelled bits -- `bgp/src/formats.cpp`'s own comment said so while declaring it
+  variable-length -- so declared as a pseudo field the UPDATE's charged size is a fixed 184 bits,
+  `kUpdateFixedBits`, and the test now asserts that and that the format is still not serializable.
+- **Falsified 2026-12-20.** Reverting only the `op_pk_total_size_set` body to solving for the
+  structural override, with the four format declarations left in place, makes
+  `netlab_process_tests "K10*"` fail 4 of its 11 assertions: `bulk == 640` reads 0, and
+  `below_structure_refused`, `payload_counted` and `with_payload_refused` all read false -- the
+  revert accepts 159 bits against a 160-bit structure, reports no bulk after a total that should
+  leave 8 bits over a 240-bit payload, and accepts 399. Restored, and every suite is green again.
+- **Not reached, and recorded rather than guessed.** `op_pk_nfd_size_set` is still unimplemented
+  (29 reference call sites), so a model cannot re-declare a declared field's width at runtime the
+  way `rsvp_msg_support.ex.c:331-332` does. `sim/modules/process/src/models.cpp:120` and
+  `sim/modules/apps/src/traf_gen.cpp:132` install a total on a user-named format, which will now
+  fail for any format whose declared fields exceed the generated size -- correctly, and the way the
+  reference would, but no case in this tree exercises it.
 
 ### K5 — op_stat_valid must be false for a statistic the user is not collecting
 
@@ -5907,40 +5941,62 @@ should not spend it again.
 ### K7 — numbered fields outside the format are legal; ours rejects any index past the field count
 
 - **Module:** process
-- **Status:** open, VERIFIED -- reference side re-read 2026-12-20, every citation confirmed; not
-  reached, see the scope note below. Nothing shipped.
+- **Status:** closed 2026-12-20, VERIFIED -- every citation re-read on this machine before the fix
+  and exact; what shipped is falsified below
 - **Reference:** `include/ip_dgram_sup.h:35-38` -- "Numbered fields of zero length used for special purposes" -- `VRF_INDEX 1000`, `ROUTE_RECORD 500`, `6PE 501`; `include/oms_rr.h:51`; users `ip/ip_encap_v4.pr.c:509`, `ip/ip_rte_support.ex.c:1563`, `:12202`, `:12214`, `mpls/mpls_mgr.pr.c:4203-4204`, `utilities/oms/oms_rr.ex.c:348`, `:363`
-- **Ours:** `sim/modules/process/src/kp.cpp:577-588`, `:627-639` and the rest of the `op_pk_fd_*` family
+- **Ours:** `sim/modules/packet/include/netlab/packet/record.hpp:37` (`SparseField`), `:104`
+  (`set_sparse`), `:107` (`find_sparse`), `:110` (`strip_sparse`), `:113` (`sparse`), `:132`
+  (the storage); `sim/modules/packet/src/record.cpp:131` (`sparse_pos`), `:143` (`set_sparse`);
+  `sim/modules/packet/src/packet.cpp:172`;
+  `sim/modules/process/src/kp.cpp:596` (`fd_in_format`), `:615`, `:622`, `:629`, `:645`, `:660`;
+  `sim/modules/process/include/netlab/process/kp.hpp:260`
 - **What differs:** The reference's indexed-field API addresses a SPARSE MAP: a setter creates a
   field at any index with an explicit bit size (0 for a pseudo-field), a strip deletes it, and
-  `is_set` reports presence. Ours is a dense array bounded by the registered format, every entry
-  guarded by `index >= fields().size()`. The reference's setter also carries a bit-size argument
-  our three-argument signature has no slot for -- the same missing concept as K4.
+  `is_set` reports presence. Ours was a dense array bounded by the registered format, every entry
+  guarded by `index >= fields().size()`, and its three-argument setters had no slot for the bit
+  size the reference's carry -- which was the same missing concept as K4 and K10.
 - **Observable:** The MPLS L3VPN VRF hand-off from `ip_encap` and `mpls_mgr` into the route-table
-  choice, the route-record option and the 6PE flag are unportable: every call returns `NotFound`.
-- **Confirmed 2026-12-20.** The three indices are declared as the entry states, and every one of
-  the cited call sites was opened and matches. All three pass a FOURTH argument our three-argument
-  signature has no slot for -- the bit size, written `0` and commented "pseudo-field, no size" at
-  `ip_encap_v4.pr.c:509` and `mpls_mgr.pr.c:4203-4204`.
-- **That confirmation note was itself wrong twice, corrected 2026-12-20 on re-reading.**
-  (a) It said "the header citation is `:34-37`, not `:35-38`", and moved the `Reference:` line to
-  `:34-37`. The original `:35-38` was RIGHT and is restored above: `:34` is a blank line, `:35` is
-  the comment "Numbered fields of zero length used for special purposes.", and `:36`, `:37`, `:38`
-  are `VRF_INDEX 1000`, `ROUTE_RECORD 500` and `6PE 501`. `:33` is
-  `IPV6C_DGRAM_FRAG_HEADER_LEN_BITS`, which belongs to the block above. So the "correction" dropped
-  the last of the three defines the entry is about and picked up an unrelated one.
-  (b) It said `include/oms_rr.h:52` pins 500 "and warns in its own comment". The define is at
-  `:51` -- which the `Reference:` line had right all along -- and the warning is the comment at
-  `:48-50` ("Care must be taken to ensure that this field is not overwritten with other
-  information."); `:52` is blank. A citation that a later note "corrects" into a wrong one is the
-  failure mode this register's path test cannot catch, since both lines exist.
-- **Scope, for whoever takes it.** This is not a local change: it needs sparse storage beside the
-  declared format fields, a bit-size argument added across the whole `op_pk_fd_*` family (20 entry
-  points at `kp.hpp:249-271`, each currently gated on `index >= pk.format()->fields().size()`),
-  and the same missing size concept as K4. It also shares K10's requirement of a field that holds
-  a value and is charged nothing, which is what K10 is blocked on. The two should be taken
-  together.
-- **Not reached 2026-12-20**, by the agent that verified the reference side.
+  choice, the route-record option and the 6PE flag were unportable: every call returned `NotFound`.
+  Measured after the fix, Debug/GCC/ASan+UBSan: a two-field `ip_dgram_v4` datagram of 160 bits
+  carrying all three reserved indices at once -- 1000 set with `op_pk_fd_set_int32(..., 0)`, 500
+  with `op_pk_fd_set_ptr(..., 0)`, 501 with `op_pk_fd_set_int32(..., 0)` -- still measures 160
+  bits, and `op_pk_fd_max_index` reports 1000.
+- **Confirmed 2026-12-20, third reading, and the Reference line above is right as it stands.**
+  `ip_dgram_sup.h:34` is blank, `:35` is the comment, and `:36`, `:37`, `:38` are
+  `IPC_DGRAM_FD_INDEX_VRF_INDEX 1000`, `IPC_DGRAM_FD_INDEX_ROUTE_RECORD 500` (commented "must be
+  same as OMSC_RR_FD_INDEX") and `IPC_DGRAM_FD_INDEX_6PE 501`; `:33` is
+  `IPV6C_DGRAM_FRAG_HEADER_LEN_BITS`, which belongs to the block above. `oms_rr.h:51` is
+  `#define OMSC_RR_FD_INDEX 500` with the warning at `:48-50` ("Care must be taken to ensure that
+  this field is not overwritten with other information."); `:52` is blank. A note of
+  2026-12-20 had "corrected" the first to `:34-37`, which drops 6PE and picks up an unrelated
+  define, and the second to `:52`; both "corrections" were wrong and are not repeated here. The
+  seven call sites are exact, including the two that pass `0 /* pseudo-field, no size */` in those
+  words (`ip_encap_v4.pr.c:509`, `mpls_mgr.pr.c:4203-4204`). The entry used to say "all eight of
+  its citations"; there are **nine** cited lines across six files, counted above.
+- **Closed by two changes, in two commits.** First the `FieldDef` one this was blocked on, shared
+  with K10: `FieldSizing` makes "holds a value, charged nothing" sayable for every kind rather than
+  only for integers and nested packets (`sim/docs/packet.md`, Field sizing). Then the sparse
+  storage: `Record` carries an index-keyed vector of numbered fields beside the format's own, each
+  with a `FieldDef` the setter synthesises from the kind written and the bit size passed, and every
+  `op_pk_fd_*` setter gains the reference's four-argument form. An index the format declares is
+  refused as a numbered field and keeps going through `set_at`, so there is one home per index and
+  no shadowing; a strip deletes a numbered field outright, which is what
+  `ip_rte_support.ex.c:12214` needs ("prevent other nodes from accidentally looking at this
+  locally significant field"); `is_set` on one is its presence, which is the test at `:12202`.
+- **Deliberately not done, and not claimed.** The reference also lets the size argument RE-DECLARE
+  the width of a field the format already declares -- `rsvp/rsvp_msg_support.ex.c:331-332` sets
+  indices 0 and 1 of the `rsvp` format to `RSVP_MSG_HEADER_SIZE * 8` and
+  `(packet_size - RSVP_MSG_HEADER_SIZE) * 8`. Ours ignores the size for a declared index and the
+  declaration wins. That is the separately recorded `op_pk_nfd_size_set` gap (unimplemented, 29
+  reference call sites, `sim/docs/process-kp-coverage.md`), not part of this finding, and it is not
+  filed again here. The three-argument setters are ours, not the reference's, and still refuse an
+  index past the format: creating a field without stating its size would turn a model's off-by-one
+  into a silent new field.
+- **Falsified 2026-12-20.** With `Record::set_sparse` stubbed back to the old "field index out of
+  range" and nothing else changed, `netlab_packet_tests "[k7]"` fails 6 cases / 7 assertions and
+  `netlab_process_tests "K7*"` fails 2 cases / 11 assertions, on exactly the expected assertions:
+  the set fails, `is_set` stays false, the strip reports nothing to strip, and the numbered field
+  of a declared 48-bit size measures 80 instead of 128. Restored, both suites are green.
 
 ### K8 — a procedure interrupt runs with no current process; the reference runs it as the scheduling process
 
