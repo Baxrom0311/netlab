@@ -3799,8 +3799,9 @@ should not spend it again.
 ### U5 — the dimension ceiling is not enforced, and an unprobed registration still burns a slot there
 
 - **Module:** results
-- **Status:** open, VERIFIED on the reference side 2026-12-20; **the second half is blocked on
-  K5/U1, which are NOT yet implemented on `main`** -- see below. Nothing shipped.
+- **Status:** open, VERIFIED on the reference side 2026-12-20, all six citations re-checked and
+  exact; the blocker is a missing dimensioned-statistic layer, NOT K5/U1 -- see the corrected note
+  below. Nothing shipped.
 - **Reference:** `utilities/oms/oms_dim_stat_support.ex.c:350`, `:377`, `:381`, `:414`, `:196-200`,
   `:213-217`. All six re-read in `oms_dim_stat_register` and `Oms_Dim_Stat_Write`, all six
   correct: the gate is `next_dim_index < max_dim_size` (`:350`); the increment at `:377` stands
@@ -3808,7 +3809,10 @@ should not spend it again.
   and its handle is then freed and nulled; past the ceiling the `else` arm returns nil (`:414`);
   and both writers test the handle against nil and otherwise, in their own comments, do nothing
   (`:196-200`, `:213-217`).
-- **Ours:** `sim/modules/process/src/kp.cpp:970-971`; `sim/modules/process/src/module.cpp:728-744`
+- **Ours:** `sim/modules/process/src/kp.cpp:1011` (`op_stat_dim_size_get`), `:1012`
+  (`op_stat_obj_dim_size_get`); `sim/modules/process/src/module.cpp:745-770` (`stat_reg`);
+  `sim/modules/apps/src/clsvr.cpp:774`; `sim/modules/apps/src/common.cpp:127`
+  (the kp.cpp:970-971 citation this entry carried was stale as of c8e67d0a; corrected 2026-12-20)
 - **What differs:** The reference gates registration on `next_dim_index < max_dim_size`,
   increments the index BEFORE the probe check so an unprobed registration consumes a slot, and
   past the ceiling returns nil and silently discards every write. Our `op_stat_dim_size_get` fails
@@ -3819,16 +3823,40 @@ should not spend it again.
   so here at all.
 - **The two halves are not equally reachable (2026-12-20).** The ceiling half needs a declared
   `max_dim_size` per (group, name), which nothing in this tree declares -- our only ceiling is
-  open-coded in the apps module, `stat_dim_limit` with `kStatDimFtp` 100 / `kStatDimOther` 32,
-  applied at `apps/src/clsvr.cpp:766`. **That site also carries an exception worth its own look:**
-  `&& app->kind != AppKind::Http` means HTTP is never capped, which the reference's unconditional
-  gate does not do. The "unprobed registration still burns a slot" half cannot be built at all
-  yet: it needs the probe concept, and **no `StatMode::NotCollected` exists in
-  `sim/modules/process` as of f83d38f6** -- a grep for it over `sim/modules` returns nothing, and
-  K5 and U1 are both still `open`, with the design decision taken and the implementation
-  outstanding. Anyone briefed that K5 has closed and given `op_stat_valid` a third state should
-  check that before planning on it.
-- **Not reached 2026-12-20**, by the agent that verified the reference side. Nothing shipped.
+  open-coded in the apps module, `stat_dim_limit` with `kStatDimFtp` 100 / `kStatDimOther` 32
+  (`sim/modules/apps/include/netlab/apps/common.hpp:130-131`, defined
+  `sim/modules/apps/src/common.cpp:127`), applied at `sim/modules/apps/src/clsvr.cpp:774`.
+  **That site also carries an exception worth its own look:** `&& app->kind != AppKind::Http`
+  means HTTP is never capped, which the reference's unconditional gate does not do.
+- **The blocker this entry recorded for the second half is WRONG, corrected 2026-12-20 by
+  re-reading the tree at c8e67d0a.** It said "no `StatMode::NotCollected` exists in
+  `sim/modules/process`", that a grep over `sim/modules` returns nothing, and that "K5 and U1 are
+  both still `open`". All three are false now and two of them were already false when the note was
+  written against f83d38f6, which is not this trunk: **K5 and U1 are both `closed 2026-12-19`** in
+  this same register, `StatMode::NotCollected` is declared at
+  `sim/modules/model/include/netlab/model/model.hpp:42` and in `sim/modules/model/schema/nlm.fbs`
+  and is read at `sim/modules/netmodel/src/instantiate.cpp:555` and
+  `sim/modules/model/src/validate.cpp:670`, and `ProcessorModule::stat_reg`
+  (`sim/modules/process/src/module.cpp:745-770`) **already returns the nil handle** for an
+  uncollected statistic, via `Network::statistic_collected`, with findings U1 and K5 cited in its
+  own comment. The probe concept this entry says cannot be built is built. The note's own closing
+  advice -- "anyone briefed that K5 has closed should check that before planning on it" -- had it
+  exactly backwards.
+- **What actually blocks U5, both halves: there is no `Oms_Dim_Stat_*` layer in this tree at all.**
+  The reference's ceiling and its slot accounting are both properties of one descriptor --
+  `next_dim_index` beside `max_dim_size` in the structure `oms_dim_stat_register` walks -- and we
+  have no such descriptor and no `max_dim_size` anywhere to walk. `op_stat_dim_size_get` and
+  `op_stat_obj_dim_size_get` are both `kp_fail(KpError::Unimplemented)`
+  (`sim/modules/process/src/kp.cpp:1011-1012`), so a model cannot even read the dimension, which is
+  the second half of this entry's own Observable. That is a new support layer plus a declared
+  dimension on every statistic in `nlm.fbs`, not a change to `stat_reg`.
+- **U5 does NOT need U6's network-wide write counter, checked 2026-12-20.** Both the gate and the
+  increment are per (group, name, module) inside one `oms_dim_stat_register` call -- `:350` reads
+  one descriptor's `next_dim_index` and `:377` increments that same one. Nothing crosses modules,
+  so nothing crosses partition threads, and the determinism objection that keeps U6 deliberately
+  open does not apply here. U5 is open for want of a layer, not for want of a safe design.
+- **Not reached 2026-12-20**, by two agents now: the one that verified the reference side, and
+  the one that corrected the blocker. Nothing shipped.
 
 ### U6 — the merge order of a global series within one instant is by object id, not write order
 
