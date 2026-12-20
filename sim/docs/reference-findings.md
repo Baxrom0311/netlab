@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 35
+    open findings: 36
 
 ## Settled by a reading, and NOT a finding
 
@@ -4114,6 +4114,55 @@ should not spend it again.
   behaviour is deliberate and the reference's is unreachable for us, like O6 -- not a defect to be
   fixed, and closing it is a decision with reasoning attached rather than a code change. That
   decision needs the owner, which is why nothing was shipped on 2026-12-20.
+### U7 — the per-application statistic-dimension ceiling exempts HTTP; the reference's gate has no exemption
+
+- **Module:** apps
+- **Status:** open, VERIFIED on the reference side 2026-12-20. Found while building U5's
+  dimensioned-statistic layer and filed rather than fixed inside that work, because fixing it
+  changes which series an HTTP node produces. A previous agent had already checked that it is
+  unrelated to P8.
+- **Reference:** `utilities/oms/oms_dim_stat_support.ex.c:350` -- the gate
+  `next_dim_index < max_dim_size`, with no exemption for any group or any application type.
+  `applications/gna_http_cli.pr.c:1163-1185` registers `Client Http.Traffic Sent (bytes/sec)`,
+  `... (packets/sec)`, the two received ones, `Downloaded Objects` and `User Cancelled Connections`
+  through `Oms_Dim_Stat_Reg` exactly as `applications/gna_ftp_cli.pr.c:557-587` registers the
+  `Client Ftp` set, so both pass through that same gate. `gna_http_cli.pr.c:975-976` registers
+  `Client Http.Object Response Time (seconds)` the same way, from its own annotation hash table and
+  its own `next_http_obj_stat_index`.
+- **Ours:** `sim/modules/apps/src/clsvr.cpp:774`, `sim/modules/apps/src/common.cpp:127`,
+  `sim/modules/apps/include/netlab/apps/common.hpp:130-132`,
+  `sim/modules/apps/include/netlab/apps/instance.hpp:120` (`http_object_rt_next_dim`),
+  `sim/modules/apps/src/clsvr.cpp:54-58` (`NodeInfo::http_object_rt_stat`)
+- **What differs:** Two things, and the second is the reason the first looks deliberate.
+  1. `clsvr.cpp:774` is
+     `if (a.stat_dim >= stat_dim_limit(app->kind) && app->kind != AppKind::Http) a.stat_dim = kNoLocalStat;`
+     -- HTTP is never capped, so its dimension index keeps climbing past the limit. The reference
+     caps it like everything else.
+  2. `stat_dim_limit` is one number per application kind, and HTTP needs two. The declared
+     dimensions, decoded from the `.pr.m` statistic records on 2026-12-20 (the layout and the
+     census are in `sim/docs/process.md` section 1), are: `Client Ftp.*` **100**,
+     `Client Email.*` **32**, `Client Print.*` **32**, `Client Http.*` **32** -- and
+     `Client Http.Object Response Time (seconds)` alone **150**. Our `kStatDimFtp` 100 and
+     `kStatDimOther` 32 are therefore right for every kind including HTTP's ordinary statistics;
+     what is missing is the one statistic with a larger declaration, and exempting the whole kind
+     is not that.
+- **Observable:** A node carrying more than 32 HTTP applications. The 33rd produces a complete set
+  of `Client Http.*` local series here, dimension index 32 and up, and none at all in the
+  reference, where `Oms_Dim_Stat_Reg` hands back the nil handle and every write through it is
+  discarded. Separately, `Client Http.Object Response Time (seconds)` has no ceiling here at all:
+  `http_object_rt_next_dim` counts annotations without bound, so a node with 200 distinct object
+  groups opens 200 series where the reference opens 150 and loses the rest. Not measured: both
+  need a scenario with more applications than any case in this tree builds, and no validation case
+  compares an HTTP node of that size.
+- **What fixing it needs.** The layer U5 shipped is the right shape for it -- declare the
+  `Client Http`, `Client Ftp`, `Client Email` and `Client Print` statistics in the application
+  models' `FsmDef::statistics` with the measured dimensions and let
+  `ProcessorModule::dim_stats().reg` be the gate, which replaces `stat_dim_limit`, the per-kind
+  counter in `clsvr.cpp` and `http_object_rt_next_dim` with one mechanism that already matches the
+  reference's. That is an apps-module change on top of a process-module layer that has landed, not
+  a one-line edit to the condition above: deleting `&& app->kind != AppKind::Http` alone would cap
+  `Object Response Time` at 32 instead of 150 and would be wrong in the other direction.
+
 ### M1 — CSPF is never invoked: the constrained path computation has no caller
 
 - **Module:** mpls
