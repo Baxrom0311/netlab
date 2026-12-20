@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 25
+    open findings: 27
 
 ## Settled by a reading, and NOT a finding
 
@@ -2752,6 +2752,86 @@ should not spend it again.
   the statistic is not. The case now counts duplicate segments in the trace, which is what it was
   always about, and it passes with the change and without it. The statistic's own shortfall is
   filed separately as T17.
+
+### T16 — sending a FIN restarts an already-pending retransmission timer here
+
+- **Module:** tcp
+- **Status:** closed 2026-12-20, VERIFIED -- fixed and falsified
+- **Reference:** `tcp_conn_v3.pr.c:5866-5873` (`tcp_fin_send` arms only inside
+  `if ((op_ev_valid (retrans_evh) == OPC_FALSE) || (op_ev_pending (retrans_evh) == OPC_FALSE))`),
+  `:7814-7854` (`tcp_retrans_timeout_check_and_schedule`, whose WHOLE body sits inside the same
+  test on both timers at `:7826-7827`), `:4810` (the FIN in `tcp_una_buf_process` calls it),
+  `:4945-4962` and `:4913`, `:4967` (the separate FIN in `tcp_snd_buf_process` arms nothing,
+  because only the data loop sets `seg_sent_flag`), `:5942-5947`, `:2057-2087`, `:2723-2727`,
+  `:3100` (the four arming sites that do NOT guard, and which ours already matches)
+- **Ours:** `sim/modules/tcp/src/conn.cpp:1583-1596` (`send_fin_segment`); the shared
+  `arm_retrans_timer` is at `:1848-1878`
+- **What differs:** `arm_retrans_timer` returns early only when the MAX-retransmission timer is
+  pending; for the ordinary RTO it cancels and re-arms from now. That is right at six of its seven
+  call sites, because the reference's counterparts there either cancel and re-arm too or have
+  already tested that nothing is pending. The seventh, the FIN, is not: all three reference FIN
+  paths leave a pending timer alone.
+- **Observable:** A close while data is still unacknowledged pushes that data's retransmission out
+  by up to one timer period. Measured, MSS 1000, Initial RTO 1.0 s on a 0.5 s granularity, one
+  1000-byte segment sent at 0.300 and lost, the application closing at 0.800: the retransmission
+  goes out at **1.5 s**, the deadline armed when the data was sent. With the guard removed the FIN
+  re-armed from 0.800 and it went out at **2.0 s** -- the only assertion that moves. Test
+  `T16: sending a FIN does not restart a pending retransmission timer` (`test_cc.cpp`).
+
+  **Filed 2026-12-20**, having been the reason T2's RTO half was held in the previous wave. The
+  brief that raised it cited the early return as `tcp_conn_v3.pr.c:4810`; `:4810` is one of the
+  three *call sites* of `tcp_retrans_timeout_check_and_schedule`, and the test is at `:7826-7827`.
+  Noted in passing: the clears at `:7830-7837`, "One of these could have been set without the
+  other", are unreachable -- the guard they sit under already requires that neither timer is
+  pending.
+
+### T17 — the go-back-N resend does not write the retransmission count here
+
+- **Module:** tcp
+- **Status:** open, VERIFIED 2026-12-20 -- not fixed
+- **Reference:** `tcp_conn_v3.pr.c:4736-4737` (`tcp_conn_retrans_stat_write ()` immediately after
+  every send in `tcp_una_buf_process`'s resend loop), `:8415-8432` (the function: three handles,
+  node-wide, global and per-connection), `:2544` and `:6012` (its only other two call sites, the
+  timeout retransmit and the SYN-ACK resend), `:4390-4404` (`tcp_snd_data_process` reaches that
+  same resend loop for go-back-N, so the write is on that path too)
+- **Ours:** `sim/modules/tcp/src/conn.cpp:1727-1739` (the go-back-N sweep in
+  `process_send_buffers`, which calls `send_data(..., SendKind::resend)` and writes nothing)
+- **What differs:** The reference has ONE resend engine, `tcp_una_buf_process`, and the statistic
+  is written inside it, once per segment it sends, whatever called it. Ours writes it at each
+  caller instead -- the fast retransmit, the New Reno partial-ACK retransmit, the SACK loop and
+  the timeout all do -- and the go-back-N sweep was missed.
+- **Observable:** `TCP.Retransmission Count`, `TCP Connection.Retransmission Count` and the global
+  series under-report by one sample per segment the go-back-N sweep resends. Measured while
+  closing T15, SACK and New Reno with two holes in every thirty segments over a 120-segment
+  transfer: **8** drops, **9** duplicate segments on the wire, **6** counted. Behaviour is
+  unaffected -- all 120 000 bytes are delivered -- so this is a statistics defect only, and the
+  case `SACK recovery retransmits one segment per hole` (`test_regress.cpp`) now counts segments
+  in the trace rather than trusting the statistic.
+
+### T18 — the retransmission paths publish the send delays unconditionally in the reference
+
+- **Module:** tcp
+- **Status:** open, VERIFIED 2026-12-20 -- not fixed
+- **Reference:** `tcp_conn_v3.pr.c:7775-7809` (`tcp_seg_send_delay_stat_record`: the flight size
+  and all three send delays, with no test on whether the send buffer shrank), `:2708`, `:2978`,
+  `:6147`, `:7974` (its four call sites -- the timeout retransmit, the fast retransmit, the
+  SYN-ACK resend and the New Reno retransmit), against `:4426-4482`, where the same three delays
+  are written only inside `if (new_buffer_size < old_snd_buf_size)`
+- **Ours:** `sim/modules/tcp/src/conn.cpp:1752-1783` (`send_delay_stats`), called from the
+  matching sites at `:2007` and `:2209`
+- **What differs:** We have one function where the reference has two. Everything in ours is behind
+  `unsent_shrank_`, which is false on a retransmission, so the four unconditional writes do not
+  happen here. The reference's `tcp_snd_total_data_size` (`:5081-5108`) is a third site this does
+  not cover: it arms and writes the Nagle clock on the same two branches as `tcp_snd_data_size`
+  but with no sub-MSS test at all, and it is the function the SACK retransmit loop's condition
+  calls (`:4383`, `:4572`).
+- **Observable:** `Send Delay (Nagle's)`, `Send Delay (CWND)`, `Send Delay (RCV-WND)` and
+  `Flight Size (bytes)` each gain one sample per retransmission there and none here, and any
+  running stopwatch is stopped by a retransmission there and is not here, so a later sample is
+  longer by the time from the retransmission to the next productive send. Not measured: it was
+  found while closing T7's Nagle half and splitting the function would move the window half, which
+  was closed last wave with figures of its own (18 samples summing to 0.3 s), so it is recorded
+  rather than taken on in the same change.
 
 ### R1 — the convergence statistics are written per event here and per convergence cycle in the reference
 

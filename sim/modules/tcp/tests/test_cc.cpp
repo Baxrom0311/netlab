@@ -653,3 +653,55 @@ TEST_CASE("T15: a New Reno partial ACK after a timeout wraps the congestion wind
         if (v.value == wrapped) saw_wrap = true;
     CHECK(saw_wrap);
 }
+
+// MEASURED (finding T16). Every reference site that arms a retransmission timer for a FIN refuses
+// to disturb one that is already pending: `tcp_fin_send` arms only inside
+// `if ((op_ev_valid (retrans_evh) == OPC_FALSE) || (op_ev_pending (retrans_evh) == OPC_FALSE))`
+// (`tcp_conn_v3.pr.c:5866-5873`), the FIN sent from `tcp_una_buf_process` goes through
+// `tcp_retrans_timeout_check_and_schedule` (`:4810`) whose whole body sits inside the same test on
+// both timers (`:7826-7827`), and the separate FIN in `tcp_snd_buf_process` (`:4945-4962`) arms
+// nothing at all because it leaves `seg_sent_flag` false (`:4913`), which is what `:4967` tests.
+// Ours cancelled the pending RTO and re-armed it from the FIN's send time, so a close while data
+// is still unacknowledged pushed that data's retransmission out by up to one timer period.
+TEST_CASE("T16: sending a FIN does not restart a pending retransmission timer") {
+    ScenarioOpts o;
+    o.delay = ms(50);
+    o.client_actions = {{ms(10), AppAction::Kind::open},
+                        {ms(300), AppAction::Kind::send, 1000, 0, 1},
+                        {ms(800), AppAction::Kind::close}};
+    o.server_actions = {{ms(1), AppAction::Kind::listen}};
+    o.client_attrs = {{"TCP Parameters.Maximum Segment Size", AttrValue{std::int64_t{1000}}},
+                      {"TCP Parameters.Initial Sequence Number", AttrValue{std::int64_t{0}}},
+                      {"TCP Parameters.Initial RTO", AttrValue{1.0}},
+                      {"TCP Parameters.Minimum RTO", AttrValue{0.5}},
+                      {"TCP Parameters.Timer Granularity", AttrValue{0.5}}};
+    o.server_attrs = {{"TCP Parameters.Maximum Segment Size", AttrValue{std::int64_t{1000}}},
+                      {"TCP Parameters.Initial Sequence Number", AttrValue{std::int64_t{0}}},
+                      {"TCP Parameters.Maximum ACK Delay", AttrValue{0.0}}};
+    auto s = make_scenario(o);
+    auto seen = std::make_shared<int>(0);
+    const ObjId client_ip = s->client_ip;
+    // Lose the data segment once, so the retransmission timer armed at 0.300 is still pending
+    // when the FIN goes out at 0.800.
+    s->b->ip()->drop = [seen, client_ip](ObjId from, const SegFields& f) {
+        return from == client_ip && f.data_len == 1000u && f.seq == 1u && ++*seen == 1;
+    };
+    REQUIRE(s->b->run(sec(10)));
+    CHECK(s->b->net().errors().empty());
+
+    // `slow_fire` from 0.300 with a 0.5 s granularity and a 1.0 s RTO expires at 1.5; re-armed at
+    // 0.800 it would expire at 2.0.
+    SimTime resend = SimTime::max();
+    bool first = true;
+    for (const SegRecord& r : segs_from(*s, true)) {
+        if (r.from != client_ip || r.seq != 1u || r.data_len != 1000u) continue;
+        if (first) {
+            first = false;
+            continue;  // the original, dropped
+        }
+        resend = r.time;
+        break;
+    }
+    REQUIRE(resend != SimTime::max());
+    CHECK(resend.seconds() == Catch::Approx(1.5));
+}

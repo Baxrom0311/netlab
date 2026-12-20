@@ -1582,7 +1582,19 @@ void TcpConn::send_fin_segment() {
     last_snd_time_ = now();
     rtt_start_if_idle(f.seq);
     send_segment(f, {}, false);
-    arm_retrans_timer();
+    // MEASURED (finding T16): every site at which the reference arms a retransmission timer for a
+    // FIN refuses to touch one that is already pending. `tcp_fin_send` arms only inside
+    // `if ((op_ev_valid (retrans_evh) == OPC_FALSE) || (op_ev_pending (retrans_evh) == OPC_FALSE))`
+    // (`tcp_conn_v3.pr.c:5866-5873`); the FIN that `tcp_una_buf_process` sends goes through
+    // `tcp_retrans_timeout_check_and_schedule` (`:4810`), whose whole body is inside the same test
+    // on BOTH timers (`:7826-7827`); and the separate FIN in `tcp_snd_buf_process` (`:4945-4962`)
+    // arms nothing at all, because it leaves `seg_sent_flag` false (`:4913`) and so skips `:4967`.
+    // Ours cancelled a pending RTO and re-armed it from the FIN's send time, pushing the
+    // retransmission of unacknowledged data out by up to one timer period. The other arming sites
+    // are faithful: `tcp_syn_send` (`:5942-5947`), `tcp_retrans_timer_reset` (`:2057-2087`) and
+    // `tcp_conn_retrans_timeout_schedule` (`:2723-2727`) do clear and re-arm, and
+    // `tcp_timeout_persist` (`:3100`) arms with none pending.
+    if (!op_ev_pending(retrans_evh_).value_or(false)) arm_retrans_timer();
 }
 
 void TcpConn::send_pure_ack() {
