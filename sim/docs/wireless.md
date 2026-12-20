@@ -88,7 +88,8 @@ the medium and the receiver call, so no caller has to know the order.
 ### 2.1 The default stages' contracts
 
 * **RxGroup** filters every receiver channel in the network by the criteria of fact 3: same-node
-  include or exclude (shipped default: include), a distance threshold, a free-space pathloss
+  include or exclude (our default: include -- **the reference's WLAN rxgroup stage excludes it
+  unconditionally**, see fact 36 and finding W18), a distance threshold, a free-space pathloss
   threshold, and whether the two are ANDed or ORed. It then prunes by FREQUENCY OVERLAP, which is
   the reference's own `wlan_rxgroup_reduce` (`wlan_support.ex.c:634-805`, the test at `:728`):
   a receiver is kept when `tx_min + tx_bw > rx_min && rx_min + rx_bw > tx_min`, so two BSSs on
@@ -853,6 +854,42 @@ whose results looked wrong and going back to check.
     `non_erp_present` half -- the same raise inside a BSS, CWmin 31, a 1 Mbit/s control rate and
     an operational speed capped at an 11b rate -- is not, and finding W17 records what it needs.
     `phy_params` keeps 9 us because that is the reference's own first step.
+
+36. **A station never hears its own transmission, and the reference drops it at the receiver-group
+    stage** (finding W18, 2026-12-20). The reference's radio pipeline stages were thought not to
+    be in the extraction; they are not under `~/opnet_std/std/`, but **105 `.ps.c` files are
+    installed under `C:\Program Files\OPNET\14.5.A\models\` on the VM** and were copied to
+    **`~/opnet_std/pipeline_stages/`** on 2026-12-20 -- the whole WLAN chain (`wlan_rxgroup`,
+    `wlan_chanmatch`, `wlan_power`, `wlan_inoise`, `wlan_ber`, `wlan_error`, `wlan_ecc`,
+    `wlan_propdel`, `wlan_txdel`, `wlan_strict_chanmatch`, `wlan_error_all_stats`) plus
+    `dra_closure` and `dra_ecc`. What they say, read 2026-12-20:
+
+    ```c
+    /* Station should not hear its own transmission.		*/
+    if (tx_ch_info_ptr->node_objid == rx_ch_info_ptr->node_objid)
+        {
+        FRET (OPC_FALSE);
+        }
+    ```
+
+    `wlan_rxgroup.ps.c:116-120`, and it is unconditional -- the Exclude/Consider attribute of
+    fact 3 belongs to the `rx_group_config` utility object, which is a DIFFERENT path (W16: the
+    reference skips `wlan_rxgroup_reduce` entirely when such an object exists). Three consequences
+    follow and all three are behavioural, not cosmetic. `wlan_chanmatch.ps.c:29-57` has no
+    same-node test at all -- frequency and bandwidth only -- so nothing downstream would catch it.
+    `wlan_inoise.ps.c:62-77` adds each concurrent packet's received power to the other's
+    `OPC_TDA_RA_NOISE_ACCUM` whenever the VICTIM is `MATCH_VALID` (the guard is on the victim, not
+    the interferer), so a packet that did reach the group would interfere whatever its own match
+    status -- but one excluded at `rxgroup` is never paired with anything. And `wlan_ecc.ps.c`
+    decides `accept` only from `num_errs / pklen <= ecc_thresh`, `WLANC_NEIGHBOR_BSS_PKT_REJECT`
+    or `OPC_TDA_RA_ND_FAIL`, and arms the 6 us 11g signal extension only `if (accept)`. So in the
+    reference a reception that overlaps the station's own transmission keeps its SNR, keeps
+    `accept` TRUE, and is discarded ONLY by the MAC's `rcvd_bad_packet` flag. **Ours reaches the
+    same discard by the opposite mechanism**: `include_same_node` defaults to true
+    (`pipeline.hpp:115`) and `stages::chanmatch` demotes the reception to `MatchStatus::Noise`
+    (`pipeline.cpp:194-202`) so that its power swamps the concurrent one. Finding W18 is open on
+    this, now VERIFIED rather than PLAUSIBLE, and section 2.1's "shipped default: include" is ours
+    and not the reference's.
 
 ## 10. Open items
 
