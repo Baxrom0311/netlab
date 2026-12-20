@@ -766,8 +766,12 @@ TEST_CASE("W16: a transmitter's receiver group holds only the receivers whose ba
     auto d = s.b().add_station("d", o4);
     REQUIRE(s.n().run_until(SimTime::from_seconds(0.5)).has_value());
 
-    // Four receiver channels exist; `include_same_node` is on by default, so a transmitter's own
-    // node's receiver is a member too. a's group is therefore a's receiver and b's - two of four.
+    // Four receiver channels exist. Finding W18, 2026-12-21: `include_same_node` is OFF by
+    // default now, as `wlan_rxgroup.ps.c:116-120` has it, so a transmitter's own node's receiver
+    // is NOT a member. a's group is therefore b's receiver alone -- one of four, where this case
+    // used to expect two. The parenthetical that stood here, "its own node's receiver is a member
+    // either way", was the claim W18 corrected when the stage source was recovered; the figure W16
+    // measured, four candidates before the frequency pruning and two after, becomes three and one.
     REQUIRE(s.s().all_receivers().size() == 4);
     const auto tx_a = s.s().find_radio(a.tx);
     const auto tx_c = s.s().find_radio(c.tx);
@@ -775,8 +779,8 @@ TEST_CASE("W16: a transmitter's receiver group holds only the receivers whose ba
     REQUIRE(tx_c.has_value());
     const auto& group_a = s.s().receiver_group(*tx_a, SimTime{});
     const auto& group_c = s.s().receiver_group(*tx_c, SimTime{});
-    CHECK(group_a.size() == 2);
-    CHECK(group_c.size() == 2);
+    CHECK(group_a.size() == 1);
+    CHECK(group_c.size() == 1);
     const auto rx_a = s.s().find_radio(a.rx);
     const auto rx_b = s.s().find_radio(b.rx);
     const auto rx_c = s.s().find_radio(c.rx);
@@ -788,11 +792,11 @@ TEST_CASE("W16: a transmitter's receiver group holds only the receivers whose ba
     auto holds = [](const std::vector<ChannelRef>& g, const ChannelRef& r) {
         return std::find(g.begin(), g.end(), r) != g.end();
     };
-    CHECK(holds(group_a, s.s().ref_of(*rx_a)));
+    CHECK_FALSE(holds(group_a, s.s().ref_of(*rx_a)));  // W18: its own receiver is excluded
     CHECK(holds(group_a, s.s().ref_of(*rx_b)));
     CHECK_FALSE(holds(group_a, s.s().ref_of(*rx_c)));
     CHECK_FALSE(holds(group_a, s.s().ref_of(*rx_d)));
-    CHECK(holds(group_c, s.s().ref_of(*rx_c)));
+    CHECK_FALSE(holds(group_c, s.s().ref_of(*rx_c)));  // W18: likewise
     CHECK(holds(group_c, s.s().ref_of(*rx_d)));
     CHECK_FALSE(holds(group_c, s.s().ref_of(*rx_a)));
 
@@ -923,4 +927,89 @@ TEST_CASE("W20: a WLAN channel match ignores the data rate, as the reference's s
     // Both directions carry traffic. With the data-rate comparison restored both counts are 0.
     CHECK(mb->msdus_delivered() >= 1);
     CHECK(ma->msdus_delivered() >= 1);
+}
+
+TEST_CASE("W18: a reception overlapping our own transmission is spoiled at the MAC, not at the PHY",
+          "[findings][w18]") {
+    // The reference never lets a station hear itself -- `wlan_rxgroup.ps.c:116-120`, "Station
+    // should not hear its own transmission" -- so a reception that overlaps the station's own
+    // transmission keeps its SNR, `wlan_ecc` leaves `Accept` set, and the only thing that discards
+    // it is the MAC's own `rcvd_bad_packet` flag (`wlan_mac.pr.m:7247` and `:7291`, consumed at
+    // `:4360`). Ours used to reach the same discard the opposite way: the self-transmission was
+    // kept as a Noise reception whose power swamped the concurrent one, so the ecc stage cleared
+    // `Accept` and the PHY handed up an erroneous frame.
+    //
+    // Two saturated stations in range of each other. Carrier sense keeps them apart most of the
+    // time, but when both draw the same backoff slot they transmit together -- and then each one
+    // is on the air when the other's frame arrives at it, which is exactly the overlap the flag
+    // exists for and the only way a correct DCF station collides.
+    Scenario s;
+    StationOptions left = station(0.0, 1, 2);
+    StationOptions right = station(5.0, 2, 1);
+    left.interarrival = "constant (0.001)";
+    right.interarrival = "constant (0.001)";
+    auto a = s.b().add_station("a", left);
+    auto b = s.b().add_station("b", right);
+    REQUIRE(s.n().run_until(SimTime::from_seconds(1.0)).has_value());
+    CHECK(s.n().errors().empty());
+
+    WlanMac* ma = s.mac_of(a);
+    WlanMac* mb = s.mac_of(b);
+    REQUIRE(ma != nullptr);
+    REQUIRE(mb != nullptr);
+
+    // Neither station ever hears itself: no reception of its own transmission is begun, so the
+    // self-receptions that used to be counted as rejected are gone entirely.
+    CHECK(ma->frames_sent() > 10);
+    CHECK(mb->frames_sent() > 10);
+
+    // And the discard still happens, now through the flag: each station marks at most one
+    // reception per transmission, which is the reference's own guard, so the count is bounded by
+    // the frames it sent.
+    CHECK(ma->self_overlap_discards() + mb->self_overlap_discards() > 0);
+    CHECK(ma->self_overlap_discards() <= ma->frames_sent());
+    CHECK(mb->self_overlap_discards() <= mb->frames_sent());
+    // A spoiled reception still arms the EIFS, which is what the discard is for.
+    CHECK(ma->eifs_arms() + mb->eifs_arms() > 0);
+}
+
+TEST_CASE("W18: a station still waits a DIFS after its OWN transmission, with nothing to hear",
+          "[findings][w18]") {
+    // The third part of W18, and the one with teeth. Carrier sense used to learn "we have stopped
+    // transmitting" from the station's own transmission leaving its own receiver: the power fell,
+    // `note_medium_state` saw the medium go idle and stamped `rcv_idle_time_`, and the DIFS before
+    // the next contention ran from there. Excluding the self-transmission at rxgroup takes that
+    // away, and for a UNICAST sender nothing shows, because the ACK that follows is itself a
+    // reception whose end restamps the idle time (which is why the DCF curve does not move).
+    //
+    // A saturated BROADCAST sender is the case that exposes it: no ACK follows, no response
+    // timeout fires, so without an explicit stamp at the end of our own transmission the station
+    // measures its DIFS from whenever the medium last went quiet -- long ago -- and contends
+    // again instantly. MEASURED, this build: with the stamp, 623 frames in 0.5 s and a minimum
+    // inter-frame gap of exactly one DIFS, 50 000 000 ps, which is what `origin/main` at 99b87c4d
+    // measured before any of W18; with the stamp alone reverted, 679 frames and a minimum gap of
+    // ZERO -- back-to-back frames with no interframe space at all.
+    Scenario s;
+    StationOptions o = station(0.0, 1, kBroadcastAddr);
+    o.interarrival = "constant (0.0002)";
+    o.packet_size = "constant (800)";
+    auto a = s.b().add_station("a", o);
+    REQUIRE(s.n().run_until(SimTime::from_seconds(0.5)).has_value());
+    const auto* sm = s.n().local_stat(a.tx, stat::kRadioTxBusy);
+    REQUIRE(sm != nullptr);
+    std::vector<std::pair<SimTime, SimTime>> air;
+    SimTime up{};
+    bool on = false;
+    for (const auto& x : *sm) {
+        if (x.value > 0.0 && !on) { up = x.time; on = true; }
+        else if (x.value == 0.0 && on) { air.emplace_back(up, x.time); on = false; }
+    }
+    REQUIRE(air.size() > 20);
+    std::int64_t min_gap = INT64_MAX;
+    for (std::size_t i = 1; i < air.size(); ++i) {
+        const std::int64_t gap = air[i].first.ps() - air[i - 1].second.ps();
+        if (gap < min_gap) min_gap = gap;
+    }
+    INFO("frames " << air.size() << "  min inter-frame gap ps = " << min_gap);
+    CHECK(min_gap >= 50'000'000);  // 802.11b DIFS = SIFS + 2 * slot = 10 + 40 us
 }
