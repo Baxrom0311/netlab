@@ -298,6 +298,16 @@ Delay is written once per MSDU, when fragment number 0 first goes out, and not o
 (fact 15). Retransmission Attempts is `short + long` on every acknowledged DATA frame,
 fragments included, and `short + long - 1` on a retry-limit drop (fact 16, W3).
 
+The twelve traffic-volume statistics (data / control / management x sent / received x bits
+and packets) are RECTANGLES, not impulses: on transmit the value is written now and the zero at
+the end of the transmission, on receive the value is written at the instant the frame's first bit
+arrived and the zero now (finding W2, closed 2026-12-20; `wlan_mac.pr.m` extracted lines 2950-2957
+and 4523-4540 of `strings -n 1`, nine transmit sites and seven receive sites). The span used is
+this module's own charged air time rather than the reference's `total_pk_size / rate`, which
+excludes the preamble - see section 7.1 for why the two differ. A receiving MAC reads the air time
+off a zero-width `air_ps` field of the frame, which stands in for the reference's zero-width
+`Tx Data Rate`.
+
 An access point keeps the ORIGINAL sender's stamp on a relayed MSDU, so the Delay the far station
 writes measures both hops.
 

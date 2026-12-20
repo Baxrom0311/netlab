@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 51
+    open findings: 47
 
 ## Settled by a reading, and NOT a finding
 
@@ -1512,7 +1512,7 @@ should not spend it again.
 ### W2 — the twelve traffic-volume statistics are impulses here and rectangles in the reference
 
 - **Module:** wireless
-- **Status:** open, reference side VERIFIED 2026-12-20, not fixed.
+- **Status:** closed 2026-12-20 by fix, VERIFIED.
 - **Reference:** read with `strings -n 1 wlan_mac.pr.m` on 2026-12-20. The entry's description is
   exactly right; its `x` numbers map as follows.
   - Transmit, x2764-2766 ~ lines 2951-2957 (data) and the same shape at 3137-3140, 3220-3223,
@@ -1527,15 +1527,25 @@ should not spend it again.
   Our `op_stat_write_t` already exists (`process/src/kp.cpp:947`) and `ProcessorModule::stat_write`
   pushes a sample at whatever time it is given, so out-of-order writes are supported; this is a
   model-side change only.
-- **Not reached in the 2026-12-20 wireless wave.** No fix, no test: recorded as verified so the
-  next reader does not re-read nine transmit sites and seven receive sites.
-- **Ours:** `sim/modules/wireless/src/mac.cpp:769-786`, `:788-805`
+- **Ours:** `sim/modules/wireless/src/mac.cpp` `note_sent` and `note_rcvd` (the entry's
+  `:769-786`, `:788-805` were stale by the time the fix was written; they were `:873-889` and
+  `:891-908` at c8e67d0a)
 - **What differs:** On transmit the reference writes the value now and the zero at `now +
   size/rate`; on receive it writes the value in the PAST at `now - size/rate` and the zero now.
   Ours writes both at the same instant.
 - **Observable:** The reference's sample pairs span the frame's air time, so a time-average
-  integrates `bits x air_time` where ours integrates zero. Timestamps differ by up to a whole
-  frame -- 956 us for a 1023-octet MSDU at 11 Mbit/s. Twelve local statistics.
+  integrates `bits x air_time` where ours integrated zero. Timestamps differ by up to a whole
+  frame -- MEASURED at c8e67d0a, a 1023-octet MSDU at 11 Mbit/s put its receive-side pair at
+  100 956 380 314 ps where the reference's first sample belongs at 100 000 016 678 ps, a gap of
+  956 363 636 ps (8408 bits at 11 Mbit/s behind a 192 us preamble). Twelve local statistics.
+  **Deviation shipped with the fix:** the reference's span is `total_pk_size / rate`, which
+  EXCLUDES the preamble -- it charges the preamble as pipeline-stage time and carries only the
+  57-bit `WLANC_DEFAULT_PLCP_OVERHEAD` in the packet (`include/wlan_support.h:58-60`) -- while
+  this module charges the whole air time as bits (`wireless.md` fact 10), so the span used is the
+  full air time. The two differ by the preamble. The receiving MAC is told the air time through a
+  zero-width `air_ps` field, standing in for the reference's zero-width `Tx Data Rate`, because
+  `packet::FieldDef` promotes a zero-width real to 64 bits. Pinned by
+  `W2: a traffic-volume sample pair spans the frame's air time`.
 
 ### W3 — Retransmission Attempts is written per MSDU, never on a drop, and misses the minus one
 
@@ -1717,8 +1727,9 @@ should not spend it again.
   remainder ever seen at a freeze was **20 000 000 ps, one whole slot**, across 702 and 661
   freezes. Implementing `forced_bk_end` and `rcvd_bad_packet` faithfully left every one of those
   numbers unchanged, so the code was reverted rather than shipped as dead branches (the precedent
-  is W6's retired clamp). Pinned by `W2: ...` -- no: by the test tagged `[W13]`... see
-  `W7: a backoff expiring in the same picosecond as a reception transmits`.
+  is W6's retired clamp). Pinned by
+  `W7: a backoff expiring in the same picosecond as a reception transmits, and never has less than
+  one slot left when it freezes`.
 
 ### W8 — Queue Size (packets) counts a different thing
 
@@ -2011,9 +2022,9 @@ should not spend it again.
 ### T2 — the reference arms a fresh RTT measurement after every retransmission out of the unacknowledged buffer
 
 - **Module:** tcp
-- **Status:** open, unverified
-- **Reference:** `tcp_conn_v3.pr.c:4767-4780` (outside the `!SACK_RECOVERY` block closing at `:4765`), reached from `:2957`, `:7958`, `:4385`, `:4403`
-- **Ours:** `sim/modules/tcp/src/conn.cpp:1982`, `:2070`, `:2192-2229`, `:1462`
+- **Status:** closed 2026-12-20 by fix, VERIFIED.
+- **Reference:** `tcp_conn_v3.pr.c:4767-4780` (outside the `!SACK_RECOVERY` block closing at `:4765`), reached from `:2928`, `:7958`, `:4387`, `:4403`. Read line by line 2026-12-20; **two of the four caller citations were wrong** and are corrected here -- `tcp_fast_retrans` calls it at `:2928`, not `:2957`, and the SACK-recovery loop at `:4387`, not `:4385` (`grep -n tcp_una_buf_process` gives 2928, 4387, 4403, 7958 and nothing else). `rtt_seq = snd_nxt` is the byte PAST the resent segment because `tcp_seg_send_ext` writes `*next_seq = seq + seg_len` at `:3722-3724`; Karn does not suppress the sample, because `ignore_rto_update = tcp_seq_le (rtt_seq, max_retrans_seq)` (`:1496`) and this `rtt_seq` is `max_retrans_seq + 1`. The asymmetry with new data is real and was confirmed: `tcp_snd_buf_process` arms at `:4890-4894`, ABOVE its send at `:4909`, so new data is timed on its FIRST byte.
+- **Ours:** `sim/modules/tcp/src/conn.cpp` `send_data`, `fast_retransmit`, `newreno_partial_ack`, `sack_retransmit_loop`
 - **What differs:** After every resend the reference sets `last_snd_time`, reschedules the RTO and
   arms an RTT measurement at `rtt_seq = snd_nxt` -- the byte PAST the resent segment. Ours arms
   none on a fast retransmit, a New Reno partial-ACK retransmit or a SACK hole retransmit, and for
@@ -2021,36 +2032,62 @@ should not spend it again.
   those paths.
 - **Observable:** After a fast retransmit the reference takes an RTT sample from the
   retransmission itself (Karn does not suppress it, because `rtt_seq` is strictly greater than
-  `max_retrans_seq`), so SRTT and RTO move during recovery; ours takes none until the next new-
-  data segment. For go-back-N our completion test fires one ACK early, giving a smaller sample.
+  `max_retrans_seq`), so SRTT and RTO move during recovery; ours took none until the next new-
+  data segment. For go-back-N our completion test fired one ACK early, giving a smaller sample.
+  MEASURED at c8e67d0a: one window of eight segments with nothing behind it and the first dropped
+  takes **no RTT measurement at all** across the whole transfer; with the fix it takes one, at
+  0.500 s, measuring 0.1 s, so srtt = 1.5 + (0.1 - 1.5)/8 = 1.325. **Not shipped with it:** the
+  entry's "reschedules the RTO" half. Our `arm_retrans_timer` resets a retransmission timer that is
+  already pending, where `tcp_retrans_timeout_check_and_schedule` returns early if either timer is
+  pending; that is a difference of its own and is not filed. Pinned by
+  `T2: a fast retransmission arms a fresh RTT measurement on the byte past it`.
 
 ### T3 — on a New Reno partial ACK the reference kills the RTT measurement before measuring; ours measures first
 
 - **Module:** tcp
-- **Status:** open, unverified
-- **Reference:** `tcp_conn_v3.pr.c:1376-1382`, `:7939`, `:1386-1390`, `:1477`
-- **Ours:** `sim/modules/tcp/src/conn.cpp:926-931`
+- **Status:** closed 2026-12-20 by fix, VERIFIED.
+- **Reference:** `tcp_conn_v3.pr.c:1375-1382`, `:7939`, `:1385-1390`, `:1476`. Read 2026-12-20:
+  `tcp_new_reno_retransmit ()` is called at `:1381`, `rtt_active = 0;` is at `:7939` exactly,
+  `tcp_rtt_measurements_update (rtt_base_time);` is at `:1390`, and the measurement's own guard
+  `if (rtt_active && tcp_seq_lt (rtt_seq, seg_ack))` is at **`:1476`**, not `:1477`. `tcp_cwnd_update
+  (acked_bytes)` is at `:1418`, i.e. AFTER the retransmit too, which this entry did not say and
+  ours also had the wrong way round.
+- **Ours:** `sim/modules/tcp/src/conn.cpp`, the advancing-ACK branch of `ack_process`
 - **What differs:** Reference order on an ACK that advances SND.UNA: acked bytes, then New Reno
   retransmit (which clears `rtt_active`), then the RTT update, which is then a no-op. Ours updates
   the RTT before the retransmit.
 - **Observable:** One extra `Segment Round Trip Time` sample per lost segment in a New Reno
   window, and an SRTT/RTO that moves during recovery where the reference's is frozen. Same class
-  as recorded issue 15 but a different site and not FIN-only.
+  as recorded issue 15 but a different site and not FIN-only. MEASURED at c8e67d0a + T2: two
+  losses in one eight-segment New Reno window give **two samples, at 0.500 s and 0.600 s**, taking
+  srtt to 1.171875 and the RTO to 3.446875; the reference's order gives **one, at 0.600 s**, srtt
+  1.325 and RTO 2.725. Pinned by `T3: a New Reno partial ACK takes no RTT sample of its own`.
 
 ### T4 — the "a fast retransmit already happened this event" suppression is set in opposite cases
 
 - **Module:** tcp
-- **Status:** open, unverified
-- **Reference:** `tcp_conn_v3.pr.c:1003`, `:1936`, `:1946`, `:1952`, `:7917-7978`, `:4367`
+- **Status:** closed 2026-12-20 by fix, VERIFIED.
+- **Reference:** `tcp_conn_v3.pr.c:1003`, `:1936`, `:1946`, `:1952`, `:7916-7979`, `:4367`. Every
+  citation checked line by line 2026-12-20 and every one of them exact (`grep -n
+  fast_retransmit_occurring` gives 1003, 1936, 1946, 1952, 4367, 4999, 5175); only the function
+  range was a line out at each end. `:4999` and `:5175` are two further readers of the flag that
+  this entry does not mention.
 - **Ours:** `sim/modules/tcp/src/conn.cpp:894-896`, `:2071`, `:1608`
 - **What differs:** The reference sets the flag BEFORE the "New Reno is already in recovery, only
   inflate" test, so that event sends nothing more; ours sets no flag there and runs the whole send
   loop. Conversely `tcp_new_reno_retransmit` leaves the flag false so more may be sent after a
   partial ACK; ours sets it and sends nothing.
 - **Observable:** Two mirror-image differences in how many segments leave on one event during
-  recovery: ours sends where the reference sends none, and sends none where the reference sends
+  recovery: ours sent where the reference sends none, and sent none where the reference sends
   more. A different sent-sequence series and a different recovery duration in any multi-loss
-  window.
+  window. MEASURED at c8e67d0a + T2 + T3, two losses in the first window of a twenty-segment New
+  Reno transfer: the twelfth segment left at **0.500 s before the fix and 0.600 s after**, and the
+  last of the twenty at **0.700 s before and 0.800 s after** -- the recovery is a whole round trip
+  longer, which is what suppressing the inflate-only events costs. The SECOND half, the flag the
+  reference does not set in `tcp_new_reno_retransmit`, has **no observable of its own** here: with
+  the first half applied and the second reverted the test still passes. It is shipped as parity,
+  not on evidence. Pinned by
+  `T4: an event that only inflates the window sends nothing, and a partial ACK sends`.
 
 ### T5 — Nagle Per-Send is a live test here and a pre-loop snapshot in the reference
 
