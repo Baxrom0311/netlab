@@ -1155,8 +1155,20 @@ should not spend it again.
 ### W15 — the backoff freeze omits the precision-recovery epsilon
 
 - **Module:** wireless
-- **Status:** open, unverified -- marginal
-- **Reference:** `wlan_mac.pr.m` extracted x6832, x535 (`PRECISION_RECOVERY 1e-12`)
+- **Status:** open, reference side VERIFIED 2026-12-20; judged NOT DEMONSTRABLE and nothing
+  shipped.
+- **Reference:** `wlan_mac.pr.m` extracted x535 ~ `strings -n 1` line 540,
+  `#define PRECISION_RECOVERY 0.000000000001`, and x6832 ~ line 7357,
+  `backoff_slots = ceil ((intrpt_time - current_time - PRECISION_RECOVERY) / slot_time);`. Both
+  read and confirmed. The same epsilon also appears in the deference macros at lines 691-695,
+  where this module already carries it (`kPrecisionRecovery`).
+- **Why nothing was shipped (2026-12-20).** 1e-12 s is exactly 1 ps and our SimTime is integer
+  picoseconds, so the two formulas differ on exactly one input: a remainder of exactly 1 ps, for
+  which the reference computes 0 slots and we compute 1. Producing that input needs a reception
+  to begin exactly 1 ps before a backoff target, and the target is `arm_time + k * 20 us` where
+  `arm_time` is itself the product of the whole run -- there is no test seam that sets it. A
+  change whose revert breaks nothing is not shippable, so the one-line change was written,
+  found to be unfalsifiable, and discarded.
 - **Ours:** `sim/modules/wireless/src/mac.cpp:881-888`
 - **What differs:** `ceil((intrpt_time - now - PRECISION_RECOVERY)/slot_time)` against our
   `ceil((target - now)/slot_time)`. `wireless.md` fact 14 states the reference's formula WITH the
