@@ -4396,10 +4396,21 @@ section 6.1 to six digits: 0.859557, 0.841732, 0.808063 against the recorded 0.8
 **Re-measured 2026-12-20 on `origin/main` at 08fa244c, same build and same command: 0.859557,
 0.839751, 0.804101**, with 38, 158 and 273 simultaneous starts. Two stations is unchanged; five
 and ten are not, so the 0.841732 and 0.808063 above no longer reproduce and the table below is
-compared against stale numbers for those two rows. This was NOT caused by the W6, W1 and W3 fixes
-of 2026-12-20: the curve was measured at the base commit and again after each of the three and is
-bit-identical at all four points, so whatever moved it is already in 08fa244c. It has not been
-chased further here, and it is the first thing to settle before this comparison is quoted again. That matters here: the comparison is of simulated throughput, which the optimisation level
+compared against stale numbers for those two rows.
+
+**Settled 2026-12-20 by bisection: the cause is finding W1, commit `990410bf`.** The claim that
+stood here -- that W6, W1 and W3 were ruled out by four bit-identical measurements -- was wrong,
+as is the same claim in W1's own commit message. Measured either side of that single commit in the
+same build with the same command: `aaeb3c85` gives 0.859557 / **0.841732** / **0.808063** with
+38 / 161 / 256 simultaneous starts, and `990410bf` gives 0.859557 / **0.839751** / **0.804101**
+with 38 / 158 / 273. `git bisect run` over `sim/modules/{wireless,rng,packet,kernel}` found it in
+four steps and it was then confirmed directly at both commits.
+
+W1 shortens the wait-for-response timer from 334 us to `EIFS - DIFS` = 314 us and arms the EIFS on
+its expiry, so it changes when a station retransmits after a failure. A change in contention and
+therefore in throughput is the expected consequence of that fix, not a regression, and **W1
+stays**. The rows below are compared against the superseded figures; the current ones are
+0.859557, 0.839751 and 0.804101. That matters here: the comparison is of simulated throughput, which the optimisation level
 cannot move, so the thirty-fold speed difference between the builds is irrelevant to it.
 
 | stations | ns-3.46 mean | share of ceiling | ns-3 rel. n=2 | Bianchi rel. n=2 | ours rel. n=2 |

@@ -142,6 +142,15 @@ OpT_Sim_Context* op_sim_context_ptr(void) {
     // One per thread: the reference's multi-threaded build threads this pointer through every
     // model entry point, and a partition thread here must not see another's state block.
     static thread_local OpT_Sim_Context ctx = {nullptr, nullptr};
+    // A generated .pr.c reads _op_mod_state_ptr as ITS PROCESS'S state-variable block: that is
+    // what FIN_PREAMBLE_CODE casts to <model>_state. While one runs, the FSM driver owns the
+    // answer and nothing else may supply it -- two processes of one module have different blocks,
+    // and module memory is not one of them. Outside a generated model the field keeps the
+    // meaning it had before the FSM driver existed.
+    if (void* sv = op_netlab_sv_current()) {
+        ctx._op_mod_state_ptr = sv;
+        return &ctx;
+    }
     auto* m = kp::op_kp_module();
     ctx._op_mod_state_ptr = m ? kp::op_pro_modmem_access().value_or(nullptr) : nullptr;
     return &ctx;
@@ -1333,7 +1342,7 @@ NETLAB_NO_ANALOGUE(::Compcode, op_pk_fd_set_ptr, (::Packet*, int, void*, int, vo
 NETLAB_NO_ANALOGUE(::Compcode, op_pk_fd_set_info, (::Packet*, int, void*))
 NETLAB_NO_ANALOGUE(::Compcode, op_pk_fd_get_ptr, (const ::Packet*, int, void**))
 NETLAB_NO_ANALOGUE(::Compcode, op_pk_fd_access_ptr, (const ::Packet*, int, void**))
-NETLAB_NO_ANALOGUE(::Compcode, op_pk_fd_access_read_only_ptr, (const ::Packet*, int, void**))
+NETLAB_NO_ANALOGUE(::Compcode, op_pk_fd_access_read_only_ptr, (const ::Packet*, int, const void**))
 NETLAB_NO_ANALOGUE(::Compcode, op_pk_encap_flag_set, (::Packet*, int))
 NETLAB_NO_ANALOGUE(::Boolean, op_pk_encap_flag_is_set, (const ::Packet*, int))
 NETLAB_NO_ANALOGUE(::Compcode, op_pk_bcast_unique, (::Packet*))
@@ -1379,9 +1388,13 @@ NETLAB_NO_ANALOGUE(void*, op_pro_svar_get, (::Prohandle, const char*))
 NETLAB_NO_ANALOGUE(double, op_dist_qwait_est, (double, double, void*, double, ::Qwhandle*))
 NETLAB_NO_ANALOGUE(double, op_dist_qwait_estimate,
                   (double, double, void*, double, ::Boolean, double, ::Qwhandle*))
-NETLAB_NO_ANALOGUE(::Compcode, op_dist_qwait_gg1_handle_create,
-                  (double, OpT_Qwait_Work_Proc, OpT_Qwait_Work_Proc, OpT_Qwait_Work_Proc, int, int,
-                   ::Qwhandle*))
+NETLAB_NO_ANALOGUE(::Qwhandle, op_dist_qwait_gg1_handle_create,
+                  (double, SimT_Qwait_Job_Work_Proc, SimT_Qwait_Job_Inter_Arrvl_Proc,
+                   SimT_Qwait_Long_Interval_Work_Proc, double, int, int))
+NETLAB_NO_ANALOGUE(::Qwhandle, op_dist_qwait_mg1_handle_create,
+                  (double, SimT_Qwait_Job_Work_Proc, SimT_Qwait_Long_Interval_Work_Proc, double,
+                   int, int))
+NETLAB_NO_ANALOGUE(void, op_anim_ime_nobj_update, (int, ...))
 NETLAB_NO_ANALOGUE(::Compcode, op_subq_priority_set, (int, double))
 NETLAB_NO_ANALOGUE(::Compcode, op_subq_sort, (int, OpT_Compare_Proc))
 NETLAB_NO_ANALOGUE(::Sbhandle, op_sar_buf_create, (int, int))
@@ -1407,9 +1420,8 @@ NETLAB_NO_ANALOGUE(::Compcode, op_radio_txch_rxgroup_set, (::Objid, int, ::Objid
 NETLAB_NO_ANALOGUE(void, op_rte_topo_print, (::Topology*))
 NETLAB_NO_ANALOGUE(::Topology*, op_rte_topo_from_objids_mask, (const char*, const char*))
 NETLAB_NO_ANALOGUE(void, op_sar_buf_print, (::Sbhandle))
-NETLAB_NO_ANALOGUE(VosT_Obtype, Vos_Define_Object_Prstate, (const char*, unsigned))
-NETLAB_NO_ANALOGUE(void*, Vos_Alloc_Object, (VosT_Obtype))
-NETLAB_NO_ANALOGUE(void, Vos_Poolmem_Dealloc, (void*))
+/* Vos_Define_Object_Prstate / Vos_Alloc_Object / Vos_Poolmem_Dealloc were aborts here until a
+ * generated .pr.c needed them to allocate its state block; src/refport_fsm.cpp defines them. */
 NETLAB_NO_ANALOGUE(void*, op_tbl_modulation_get, (const char*))
 NETLAB_NO_ANALOGUE(double, op_tbl_pat_gain, (void*, double, double))
 NETLAB_NO_ANALOGUE(double, op_td_get_dbl, (const ::Packet*, int))
