@@ -1,11 +1,13 @@
 #include "netlab/packet/record.hpp"
 
+#include <algorithm>
+
 #include "netlab/packet/packet.hpp"
 
 namespace netlab::packet {
 
 Record::Record(std::shared_ptr<const Format> fmt, std::pmr::memory_resource* res)
-    : fmt_(std::move(fmt)), values_(res), set_(res) {
+    : fmt_(std::move(fmt)), values_(res), set_(res), sparse_(res) {
     if (!fmt_) return;
     values_.reserve(fmt_->fields().size());
     set_.reserve(fmt_->fields().size());
@@ -124,10 +126,63 @@ std::uint64_t field_bits(const FieldDef& fd, const Value& v) {
     }
 }
 
+// ---- numbered fields outside the format (finding K7) -------------------------------------------
+
+std::size_t Record::sparse_pos(std::size_t index) const {
+    auto it = std::lower_bound(sparse_.begin(), sparse_.end(), index,
+                               [](const SparseField& f, std::size_t i) { return f.index < i; });
+    if (it == sparse_.end() || it->index != index) return sparse_.size();
+    return static_cast<std::size_t>(it - sparse_.begin());
+}
+
+const SparseField* Record::find_sparse(std::size_t index) const {
+    auto p = sparse_pos(index);
+    return p == sparse_.size() ? nullptr : &sparse_[p];
+}
+
+Status Record::set_sparse(std::size_t index, Value v, unsigned bits) {
+    // One home per index: anything the format declares goes through set_at, which validates it
+    // against the declaration. Letting a numbered field shadow a declared one would make
+    // `op_pk_fd_get` depend on which of the two was written last.
+    if (fmt_ && index < fmt_->fields().size())
+        return fail(Errc::invalid_argument, "field index " + std::to_string(index) + " is declared by format '" +
+                                                fmt_->name() + "'");
+    if (bits > 64 && (v.index() == 0 || v.index() == 1 || v.index() == 2))
+        return fail(Errc::out_of_range, "a numbered integer or real field is at most 64 bits wide");
+    FieldDef def;
+    def.name = "#" + std::to_string(index);  // diagnostic only; numbered fields are not name-addressed
+    def.kind = static_cast<FieldKind>(v.index());
+    def.bits = bits;
+    // The caller's bit size is the field's contribution, zero included -- the reference's
+    // "pseudo-field, no size". Nothing is inferred from the value.
+    def.sizing = FieldSizing::Declared;
+    def.initially_set = true;
+    auto p = sparse_pos(index);
+    if (p != sparse_.size()) {
+        sparse_[p].def = std::move(def);
+        sparse_[p].value = std::move(v);
+        return {};
+    }
+    auto it = std::lower_bound(sparse_.begin(), sparse_.end(), index,
+                               [](const SparseField& f, std::size_t i) { return f.index < i; });
+    sparse_.insert(it, SparseField{index, std::move(def), std::move(v)});
+    return {};
+}
+
+bool Record::strip_sparse(std::size_t index) {
+    auto p = sparse_pos(index);
+    if (p == sparse_.size()) return false;
+    sparse_.erase(sparse_.begin() + static_cast<std::ptrdiff_t>(p));
+    return true;
+}
+
 std::uint64_t Record::size_bits() const {
-    if (!fmt_) return 0;
     std::uint64_t total = 0;
-    for (std::size_t i = 0; i < values_.size(); ++i) total += field_bits(fmt_->fields()[i], values_[i]);
+    if (fmt_)
+        for (std::size_t i = 0; i < values_.size(); ++i) total += field_bits(fmt_->fields()[i], values_[i]);
+    // A numbered field is charged what its setter declared, which for every reference call site
+    // this project has read is nothing. Finding K7.
+    for (const auto& s : sparse_) total += field_bits(s.def, s.value);
     return total;
 }
 

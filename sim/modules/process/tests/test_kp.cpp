@@ -1022,3 +1022,121 @@ TEST_CASE("op_pk_tree_id names the root of the copy tree at every depth") {
     // A packet that was never copied is its own root.
     CHECK(fresh_tree == fresh_id);
 }
+
+TEST_CASE("K7 numbered fields outside the format: the three reference idioms, end to end") {
+    // Finding K7. The reference's indexed-field API addresses a sparse map, not the format's array.
+    // `include/ip_dgram_sup.h:35-38` reserves three indices under the comment "Numbered fields of
+    // zero length used for special purposes" -- `IPC_DGRAM_FD_INDEX_VRF_INDEX 1000`,
+    // `IPC_DGRAM_FD_INDEX_ROUTE_RECORD 500`, `IPC_DGRAM_FD_INDEX_6PE 501` -- and
+    // `include/oms_rr.h:51` pins 500 again for the route recorder, warning at `:48-50` that "care
+    // must be taken to ensure that this field is not overwritten with other information".
+    // Ours was a dense array bounded by the registered format, so all three were unportable.
+    constexpr std::size_t kVrfIndex = 1000;
+    constexpr std::size_t kRouteRecord = 500;
+    constexpr std::size_t k6Pe = 501;
+
+    Network net({.seed = 1});
+    auto a = add_scripted(net, "a");
+    packet::FormatDef fd;
+    fd.name = "ip_dgram_v4_k7";
+    // Two fields, as `ip/ip_dgram_v4.pk.m` reduced to the idiom: a 160-bit header and a
+    // zero-charged `data`. Every index from 2 up is therefore outside the format.
+    fd.fields = {packet::FieldDef::bytes("fields", 160), packet::FieldDef::packet_sized("data", 0)};
+    REQUIRE(net.formats().add(fd));
+    (void)add_proc(net, "n", "a", "a");
+
+    bool set_ok = false, read_back = false, size_unmoved = false, is_set_before = true, is_set_after = false;
+    bool strip_ok = false, gone_after_strip = true, strip_twice = true, three_at_once = false;
+    bool max_index_is_vrf = false, ptr_round_trip = false, three_arg_still_refused = false;
+    std::uint64_t size_with_fields = 0;
+
+    a->on_init = [&](Process&) {
+        auto pk = *op_pk_create_fmt("ip_dgram_v4_k7");
+        const std::uint64_t base = op_pk_total_size_get(pk).value_or(0);
+
+        // `ip/ip_rte_support.ex.c:12202` asks before reading, on a packet that may carry none.
+        is_set_before = op_pk_fd_is_set(pk, kVrfIndex).value_or(false);
+
+        // `ip/ip_encap_v4.pr.c:509` and `mpls/mpls_mgr.pr.c:4203-4204`:
+        //   op_pk_fd_set_int32 (pkptr, IPC_DGRAM_FD_INDEX_VRF_INDEX, v, 0 /* pseudo-field, no size */)
+        set_ok = op_pk_fd_set_int32(pk, kVrfIndex, 7, 0).has_value();
+        is_set_after = op_pk_fd_is_set(pk, kVrfIndex).value_or(false);
+        // value_or rather than a bare dereference: this test has to stay well defined when the
+        // production change is reverted for the falsification run, where every read fails.
+        read_back = op_pk_fd_get_int32(pk, kVrfIndex).value_or(0) == 7;
+        // "Of zero length": the datagram's size does not move.
+        size_unmoved = op_pk_total_size_get(pk).value_or(0) == base;
+
+        // `ip/ip_rte_support.ex.c:12214`: once the table is chosen the field is stripped, so the
+        // next node does not read a locally significant value.
+        strip_ok = op_pk_fd_strip(pk, kVrfIndex).has_value();
+        gone_after_strip = op_pk_fd_is_set(pk, kVrfIndex).value_or(false);
+        strip_twice = op_pk_fd_strip(pk, kVrfIndex).has_value();
+
+        // All three reserved indices at once, plus the route record's pointer field:
+        // `utilities/oms/oms_rr.ex.c:348` sets index 500 with op_pk_fd_set_ptr and size 0, and
+        // `:363` reads it straight back with op_pk_fd_access_ptr.
+        int rr_info = 11;
+        three_at_once = op_pk_fd_set_int32(pk, kVrfIndex, 3, 0).has_value() &&
+                        op_pk_fd_set_ptr(pk, kRouteRecord, &rr_info, 0).has_value() &&
+                        op_pk_fd_set_int32(pk, k6Pe, 1, 0).has_value();
+        ptr_round_trip = op_pk_fd_access_ptr(pk, kRouteRecord).value_or(nullptr) == &rr_info &&
+                         op_pk_fd_access_read_only_ptr(pk, kRouteRecord).value_or(nullptr) == &rr_info;
+        size_with_fields = op_pk_total_size_get(pk).value_or(0);
+        // The largest index the packet carries is now the VRF index, not the format's last field.
+        max_index_is_vrf = op_pk_fd_max_index(pk).value_or(0) == kVrfIndex;
+
+        // The three-argument form is OURS, not the reference's, and still refuses an index past
+        // the format: creating a field without saying its size would turn a model's off-by-one
+        // into a silent new field.
+        const auto three_arg = op_pk_fd_set_int32(pk, kVrfIndex, 1);
+        three_arg_still_refused = !three_arg.has_value() && three_arg.error() == KpError::NotFound;
+
+        (void)op_pk_destroy(pk);
+    };
+    REQUIRE(net.run_until(SimTime::from_seconds(1)));
+
+    CHECK_FALSE(is_set_before);
+    CHECK(set_ok);
+    CHECK(is_set_after);
+    CHECK(read_back);
+    CHECK(size_unmoved);
+    CHECK(strip_ok);
+    CHECK_FALSE(gone_after_strip);
+    CHECK_FALSE(strip_twice);  // nothing left to strip
+    CHECK(three_at_once);
+    CHECK(ptr_round_trip);
+    CHECK(size_with_fields == 160);  // three numbered fields, all of zero length
+    CHECK(max_index_is_vrf);
+    CHECK(three_arg_still_refused);
+}
+
+TEST_CASE("K7 a numbered field of a declared size is charged it, and rides a copy") {
+    Network net({.seed = 1});
+    auto a = add_scripted(net, "a");
+    (void)add_proc(net, "n", "a", "a");
+    std::uint64_t sized = 0, after_strip = 0, on_copy = 0;
+    bool copy_has_it = false, original_kept_it = false;
+    a->on_init = [&](Process&) {
+        auto pk = *op_pk_create(80);  // formatless: every index is a numbered field
+        // `rsvp/rsvp_msg_support.ex.c:331-332` is this shape, a structure field with an explicit
+        // width; the size argument is the field's contribution.
+        (void)op_pk_fd_set_int64(pk, 0, 5, 48);
+        sized = op_pk_total_size_get(pk).value_or(0);
+        auto cp = *op_pk_copy(pk);
+        on_copy = op_pk_total_size_get(cp).value_or(0);
+        copy_has_it = op_pk_fd_is_set(cp, 0).value_or(false);
+        (void)op_pk_fd_strip(cp, 0);
+        original_kept_it = op_pk_fd_is_set(pk, 0).value_or(false);
+        (void)op_pk_fd_strip(pk, 0);
+        after_strip = op_pk_total_size_get(pk).value_or(0);
+        (void)op_pk_destroy(pk);
+        (void)op_pk_destroy(cp);
+    };
+    REQUIRE(net.run_until(SimTime::from_seconds(1)));
+    CHECK(sized == 80 + 48);  // the bulk of a formatless packet plus the numbered field
+    CHECK(on_copy == 80 + 48);
+    CHECK(copy_has_it);
+    CHECK(original_kept_it);  // stripping the copy left the original alone
+    CHECK(after_strip == 80);
+}

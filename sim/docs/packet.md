@@ -77,6 +77,28 @@ Depends only on `core` (SimTime). Behaviour requirements only were taken from th
   not serializable, which is a separate question -- a pseudo field holds a value that was never
   going to be packed into bits.
 
+- **Numbered fields outside the format.** A `Record` also holds a sparse, index-keyed side of
+  fields the format does not declare: `set_sparse(index, value, bits)`, `find_sparse`,
+  `strip_sparse`, `sparse()`. The reference's indexed-field API (`op_pk_fd_*`) addresses a sparse
+  map rather than the format's array, and reserves three indices for it --
+  `include/ip_dgram_sup.h:35-38`, "Numbered fields of zero length used for special purposes":
+  `IPC_DGRAM_FD_INDEX_VRF_INDEX 1000`, `IPC_DGRAM_FD_INDEX_ROUTE_RECORD 500`,
+  `IPC_DGRAM_FD_INDEX_6PE 501`, with `include/oms_rr.h:51` pinning 500 again for the route
+  recorder and warning at `:48-50` that "care must be taken to ensure that this field is not
+  overwritten with other information". Finding **K7**.
+
+  Each entry carries a `FieldDef` the setter synthesised from the kind written and the bit size
+  passed, so a numbered field is charged exactly what the caller declared -- `0` for the
+  reference's "pseudo-field, no size", which is the only size any of its call sites passes.
+  An index the format declares is REFUSED here and belongs to `at`/`set_at`: one home per index, so
+  a read never depends on which of two writers went last. A strip DELETES a numbered field, because
+  there is no declaration to fall back to. The storage is a vector kept sorted by index, never a
+  hash, so iteration order is a property of the data rather than of the allocator or the thread;
+  it copies by value with the record, so a packet copy duplicates it and the body's destructor
+  frees it, with nothing extra for `op_pk_copy` or the destructor to walk (the cost K6's scoping
+  ruled out). A packet carrying one is not serializable: a decoder handed only the format could not
+  know the field was there.
+
   `packet::field_bits(fd, v)` is the single definition of the arithmetic. It used to exist twice,
   the second copy being `value_bits` in `sim/modules/process/src/kp.cpp` behind `op_pk_fd_size` and
   `op_pk_nfd_size`; the two asked the `Packet`/`Declared` question in different orders and would

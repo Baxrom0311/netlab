@@ -581,6 +581,23 @@ KpResult<packet::FieldKind> op_pk_nfd_type(const packet::Packet& pk, std::string
     return pk.format()->fields()[*i].kind;
 }
 
+// ---- indexed fields: the format's own, and numbered fields outside it (finding K7) -----------
+// The reference's indexed-field API addresses a SPARSE MAP. `include/ip_dgram_sup.h:35-38`
+// reserves three indices under the comment "Numbered fields of zero length used for special
+// purposes" -- `IPC_DGRAM_FD_INDEX_VRF_INDEX 1000`, `IPC_DGRAM_FD_INDEX_ROUTE_RECORD 500` and
+// `IPC_DGRAM_FD_INDEX_6PE 501` -- and `include/oms_rr.h:51` pins 500 again for the route recorder.
+// A setter creates the field at any index with an explicit bit size, a strip deletes it, and
+// `is_set` reports presence. Ours used to be a dense array bounded by the registered format, every
+// entry gated on `index >= fields().size()`, so every one of those calls returned NotFound.
+namespace {
+// True when `index` is one of the format's own declared fields. Everything else is a numbered
+// field, held by the record's sparse side; a packet with no format has only numbered fields, which
+// is what `op_pk_create(size)` plus `op_pk_fd_set` gives in the reference.
+bool fd_in_format(const packet::Packet& pk, std::size_t index) {
+    return pk.format() != nullptr && index < pk.format()->fields().size();
+}
+}  // namespace
+
 KpStatus op_pk_fd_set(packet::Packet& pk, std::size_t index, packet::Value v) {
     if (!pk.valid() || !pk.format()) return kp_fail(KpError::InvalidFormat);
     if (index >= pk.format()->fields().size()) return kp_fail(KpError::NotFound);
@@ -588,24 +605,52 @@ KpStatus op_pk_fd_set(packet::Packet& pk, std::size_t index, packet::Value v) {
     if (!s) return kp_fail(map_err(s.error().code));
     return {};
 }
-KpResult<packet::Value> op_pk_fd_get(const packet::Packet& pk, std::size_t index) {
-    if (!pk.valid() || !pk.format()) return kp_fail(KpError::InvalidFormat);
-    if (index >= pk.format()->fields().size()) return kp_fail(KpError::NotFound);
-    return pk.rec().at(index);
+// The reference's form, with the field's size in bits. For an index the format declares, the
+// declaration still wins and `bits` is ignored -- the reference also lets the argument re-declare a
+// declared field's width (`rsvp/rsvp_msg_support.ex.c:331-332` sets indices 0 and 1 of the `rsvp`
+// format to explicit widths), which remains the separately recorded `op_pk_nfd_size_set` gap, 29
+// reference call sites, see sim/docs/process-kp-coverage.md. For an index past it, this CREATES the
+// numbered field, charged exactly `bits`: `0` is the reference's "pseudo-field, no size"
+// (`ip/ip_encap_v4.pr.c:509`, `mpls/mpls_mgr.pr.c:4203-4204`, both commented so).
+KpStatus op_pk_fd_set(packet::Packet& pk, std::size_t index, packet::Value v, unsigned bits) {
+    if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
+    if (fd_in_format(pk, index)) return op_pk_fd_set(pk, index, std::move(v));
+    auto s = pk.rec_mut().set_sparse(index, std::move(v), bits);
+    if (!s) return kp_fail(map_err(s.error().code));
+    return {};
 }
+KpResult<packet::Value> op_pk_fd_get(const packet::Packet& pk, std::size_t index) {
+    if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
+    if (fd_in_format(pk, index)) return pk.rec().at(index);
+    if (const auto* s = pk.rec().find_sparse(index)) return s->value;
+    return kp_fail(KpError::NotFound);
+}
+// The largest index the packet carries, over the format's fields and its numbered fields alike.
 KpResult<std::size_t> op_pk_fd_max_index(const packet::Packet& pk) {
-    if (!pk.valid() || !pk.format()) return kp_fail(KpError::InvalidFormat);
-    if (pk.format()->fields().empty()) return kp_fail(KpError::NotFound);
-    return pk.format()->fields().size() - 1;
+    if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
+    const auto& sp = pk.rec().sparse();
+    const std::size_t declared = pk.format() ? pk.format()->fields().size() : 0;
+    if (declared == 0 && sp.empty()) return kp_fail(KpError::NotFound);
+    // sparse() is sorted ascending, so the last entry is the largest index.
+    const std::size_t highest_sparse = sp.empty() ? 0 : sp.back().index;
+    if (declared == 0) return highest_sparse;
+    return sp.empty() ? declared - 1 : std::max(declared - 1, highest_sparse);
 }
 KpResult<std::uint64_t> op_pk_fd_size(const packet::Packet& pk, std::size_t index) {
-    if (!pk.valid() || !pk.format()) return kp_fail(KpError::InvalidFormat);
-    if (index >= pk.format()->fields().size()) return kp_fail(KpError::NotFound);
-    return value_bits(pk.format()->fields()[index], pk.rec().at(index));
+    if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
+    if (fd_in_format(pk, index)) return value_bits(pk.format()->fields()[index], pk.rec().at(index));
+    if (const auto* s = pk.rec().find_sparse(index)) return value_bits(s->def, s->value);
+    return kp_fail(KpError::NotFound);
 }
 KpStatus op_pk_fd_strip(packet::Packet& pk, std::size_t index) {
-    if (!pk.valid() || !pk.format()) return kp_fail(KpError::InvalidFormat);
-    if (index >= pk.format()->fields().size()) return kp_fail(KpError::NotFound);
+    if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
+    if (!fd_in_format(pk, index)) {
+        // A numbered field is DELETED, not put back to a default -- the format declares none for
+        // it. `ip/ip_rte_support.ex.c:12214` strips the VRF index once the table has been chosen
+        // "to prevent other nodes from accidentally looking at this locally significant field".
+        if (!pk.rec_mut().strip_sparse(index)) return kp_fail(KpError::NotFound);
+        return {};
+    }
     auto s = pk.rec_mut().set_at(index, packet::initial_value(pk.format()->fields()[index]));
     if (!s) return kp_fail(map_err(s.error().code));
     // See op_pk_nfd_strip: the declared default (K1) and unset (K3).
@@ -615,7 +660,10 @@ KpStatus op_pk_fd_strip(packet::Packet& pk, std::size_t index) {
 KpResult<bool> op_pk_fd_is_set(const packet::Packet& pk, std::size_t index) {
     // See op_pk_nfd_is_set: the flag, not the value (finding K3).
     if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
-    if (pk.format() == nullptr || index >= pk.format()->fields().size()) return kp_fail(KpError::NotFound);
+    // For a numbered field the flag IS its presence -- which is the test
+    // `ip/ip_rte_support.ex.c:12202` makes before reading the VRF index, on a packet that may
+    // never have carried one.
+    if (!fd_in_format(pk, index)) return pk.rec().find_sparse(index) != nullptr;
     return pk.rec().is_set(index);
 }
 
@@ -635,13 +683,28 @@ KpStatus fd_set_number(packet::Packet& pk, std::size_t index, std::int64_t v) {
         default: return kp_fail(KpError::TypeMismatch);
     }
 }
+// The same for the reference's four-argument form: a declared index keeps the three-argument
+// behaviour, and anything past it becomes a numbered field of the stated size. A numbered integer
+// field is signed, which is what every reference call site writes into one (a VRF index, a route
+// record flag); there is no declaration to convert towards. Finding K7.
+KpStatus fd_set_number(packet::Packet& pk, std::size_t index, std::int64_t v, unsigned bits) {
+    if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
+    if (fd_in_format(pk, index)) return fd_set_number(pk, index, v);
+    return op_pk_fd_set(pk, index, packet::Value{v}, bits);
+}
 }  // namespace
 
 KpStatus op_pk_fd_set_int32(packet::Packet& pk, std::size_t index, std::int32_t v) {
     return fd_set_number(pk, index, v);
 }
+KpStatus op_pk_fd_set_int32(packet::Packet& pk, std::size_t index, std::int32_t v, unsigned bits) {
+    return fd_set_number(pk, index, v, bits);
+}
 KpStatus op_pk_fd_set_int64(packet::Packet& pk, std::size_t index, std::int64_t v) {
     return fd_set_number(pk, index, v);
+}
+KpStatus op_pk_fd_set_int64(packet::Packet& pk, std::size_t index, std::int64_t v, unsigned bits) {
+    return fd_set_number(pk, index, v, bits);
 }
 KpStatus op_pk_fd_set_dbl(packet::Packet& pk, std::size_t index, double v) {
     if (!pk.valid() || !pk.format()) return kp_fail(KpError::InvalidFormat);
@@ -649,12 +712,24 @@ KpStatus op_pk_fd_set_dbl(packet::Packet& pk, std::size_t index, double v) {
     if (pk.format()->fields()[index].kind != packet::FieldKind::Double) return fd_set_number(pk, index, static_cast<std::int64_t>(v));
     return op_pk_fd_set(pk, index, packet::Value{v});
 }
+KpStatus op_pk_fd_set_dbl(packet::Packet& pk, std::size_t index, double v, unsigned bits) {
+    if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
+    if (fd_in_format(pk, index)) return op_pk_fd_set_dbl(pk, index, v);
+    return op_pk_fd_set(pk, index, packet::Value{v}, bits);
+}
 KpStatus op_pk_fd_set_objid(packet::Packet& pk, std::size_t index, ObjId v) {
     return fd_set_number(pk, index, static_cast<std::int64_t>(v));
+}
+KpStatus op_pk_fd_set_objid(packet::Packet& pk, std::size_t index, ObjId v, unsigned bits) {
+    return fd_set_number(pk, index, static_cast<std::int64_t>(v), bits);
 }
 KpStatus op_pk_fd_set_pkid(packet::Packet& pk, std::size_t index, packet::PacketId v) {
     if (v > static_cast<packet::PacketId>(std::numeric_limits<std::int64_t>::max())) return kp_fail(KpError::InvalidArgument);
     return fd_set_number(pk, index, static_cast<std::int64_t>(v));
+}
+KpStatus op_pk_fd_set_pkid(packet::Packet& pk, std::size_t index, packet::PacketId v, unsigned bits) {
+    if (v > static_cast<packet::PacketId>(std::numeric_limits<std::int64_t>::max())) return kp_fail(KpError::InvalidArgument);
+    return fd_set_number(pk, index, static_cast<std::int64_t>(v), bits);
 }
 KpStatus op_pk_fd_set_ptr(packet::Packet& pk, std::size_t index, void* p) {
     if (!pk.valid() || !pk.format()) return kp_fail(KpError::InvalidFormat);
@@ -662,12 +737,29 @@ KpStatus op_pk_fd_set_ptr(packet::Packet& pk, std::size_t index, void* p) {
     if (pk.format()->fields()[index].kind != packet::FieldKind::UInt) return kp_fail(KpError::TypeMismatch);
     return op_pk_fd_set(pk, index, packet::Value{static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(p))});
 }
+// `utilities/oms/oms_rr.ex.c:348` is this call: `op_pk_fd_set_ptr (pkptr, OMSC_RR_FD_INDEX, ...,
+// 0, ...)` on index 500, a field no format declares. The pointer is still stored as an unsigned
+// value with no copy or free procedure -- that part is finding K6 and is untouched here.
+KpStatus op_pk_fd_set_ptr(packet::Packet& pk, std::size_t index, void* p, unsigned bits) {
+    if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
+    if (fd_in_format(pk, index)) return op_pk_fd_set_ptr(pk, index, p);
+    return op_pk_fd_set(pk, index, packet::Value{static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(p))},
+                        bits);
+}
 KpStatus op_pk_fd_set_info(packet::Packet& pk, std::size_t index, void* p) { return op_pk_fd_set_ptr(pk, index, p); }
+KpStatus op_pk_fd_set_info(packet::Packet& pk, std::size_t index, void* p, unsigned bits) {
+    return op_pk_fd_set_ptr(pk, index, p, bits);
+}
 KpStatus op_pk_fd_set_pkt(packet::Packet& pk, std::size_t index, packet::Packet inner) {
     if (!pk.valid() || !pk.format()) return kp_fail(KpError::InvalidFormat);
     if (index >= pk.format()->fields().size()) return kp_fail(KpError::NotFound);
     if (pk.format()->fields()[index].kind != packet::FieldKind::Packet) return kp_fail(KpError::TypeMismatch);
     return op_pk_fd_set(pk, index, packet::Value{packet::nested(std::move(inner))});
+}
+KpStatus op_pk_fd_set_pkt(packet::Packet& pk, std::size_t index, packet::Packet inner, unsigned bits) {
+    if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
+    if (fd_in_format(pk, index)) return op_pk_fd_set_pkt(pk, index, std::move(inner));
+    return op_pk_fd_set(pk, index, packet::Value{packet::nested(std::move(inner))}, bits);
 }
 KpResult<std::int32_t> op_pk_fd_get_int32(const packet::Packet& pk, std::size_t index) {
     auto i = op_pk_fd_get_int64(pk, index);
@@ -705,8 +797,17 @@ KpResult<void*> op_pk_fd_get_ptr(const packet::Packet& pk, std::size_t index) {
     return reinterpret_cast<void*>(static_cast<std::uintptr_t>(std::get<0>(*v)));
 }
 KpResult<packet::Packet> op_pk_fd_get_pkt(packet::Packet& pk, std::size_t index) {
-    if (!pk.valid() || !pk.format()) return kp_fail(KpError::InvalidFormat);
-    if (index >= pk.format()->fields().size()) return kp_fail(KpError::NotFound);
+    if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
+    if (!fd_in_format(pk, index)) {
+        const auto* s = pk.rec().find_sparse(index);
+        if (s == nullptr || s->value.index() != 5) return kp_fail(KpError::NotFound);
+        const auto& nested = std::get<5>(s->value);
+        if (!nested || !nested->valid()) return kp_fail(KpError::NotFound);
+        packet::Packet inner = *nested;
+        // Destructive, and for a numbered field that means the field goes away entirely (K7).
+        (void)pk.rec_mut().strip_sparse(index);
+        return inner;
+    }
     auto v = pk.rec().at(index);
     if (v.index() != 5 || !std::get<5>(v) || !std::get<5>(v)->valid()) return kp_fail(KpError::NotFound);
     packet::Packet inner = *std::get<5>(v);

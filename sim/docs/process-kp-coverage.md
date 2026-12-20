@@ -97,12 +97,12 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | pk | `op_pk_nfd_size_set` | unimplemented | yes | 29 | field widths are fixed by the format |
 | pk | `op_pk_nfd_name_to_index` | implemented | yes | 71 |  |
 | pk | `op_pk_nfd_type` | implemented | yes | 6 |  |
-| pk | `op_pk_fd_set` | implemented | yes | 155 |  |
+| pk | `op_pk_fd_set` | implemented | yes | 155 | four-argument form creates numbered fields outside the format (K7) |
 | pk | `op_pk_fd_get` | implemented | yes | 94 |  |
-| pk | `op_pk_fd_max_index` | implemented | yes | 33 |  |
+| pk | `op_pk_fd_max_index` | implemented | yes | 33 | over the format's fields and the numbered ones (K7) |
 | pk | `op_pk_fd_size` | implemented | yes | 4 |  |
-| pk | `op_pk_fd_strip` | implemented | yes | 10 |  |
-| pk | `op_pk_fd_is_set` | adapted | yes | 30 |  |
+| pk | `op_pk_fd_strip` | implemented | yes | 10 | deletes a numbered field outright (K7) |
+| pk | `op_pk_fd_is_set` | adapted | yes | 30 | for a numbered field the flag is its presence (K7) |
 | pk | `op_pk_encap` | adapted | no | 0 | our name: OPNET encapsulates through a packet-type field |
 | pk | `op_pk_decap` | adapted | no | 0 | our name (OPNET: op_pk_encap_pk_get) |
 | pk | `op_pk_encap_pk_get` | implemented | yes | 0 | removes and returns the payload (our op_pk_decap) |
@@ -127,12 +127,12 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | pk | `op_pk_get` | implemented | yes | 396 |  |
 | pk | `op_pk_name_to_index` | implemented | yes | 18 | field index in a registered format |
 | pk | `op_pk_nfd_access_read_only_ptr` | implemented | yes | 40 |  |
-| pk | `op_pk_fd_set_int32` | implemented | yes | 62 |  |
+| pk | `op_pk_fd_set_int32` | implemented | yes | 62 | four-argument form carries the field size (K7) |
 | pk | `op_pk_fd_set_int64` | implemented | yes | 0 |  |
 | pk | `op_pk_fd_set_dbl` | implemented | yes | 2 |  |
 | pk | `op_pk_fd_set_objid` | implemented | yes | 0 |  |
 | pk | `op_pk_fd_set_pkid` | implemented | yes | 4 |  |
-| pk | `op_pk_fd_set_ptr` | implemented | yes | 57 | stored as an unsigned field |
+| pk | `op_pk_fd_set_ptr` | implemented | yes | 57 | stored as an unsigned field; four-argument form (K7) |
 | pk | `op_pk_fd_set_info` | implemented | yes | 2 | stored as an unsigned field |
 | pk | `op_pk_fd_set_pkt` | implemented | yes | 12 |  |
 | pk | `op_pk_fd_get_int32` | implemented | yes | 30 |  |
