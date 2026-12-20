@@ -5169,7 +5169,7 @@ should not spend it again.
 - **Module:** process
 - **Status:** open, VERIFIED -- reference side re-read 2026-12-20, every citation confirmed; not
   reached, see the scope note below. Nothing shipped.
-- **Reference:** `include/ip_dgram_sup.h:34-37` -- "Numbered fields of zero length used for special purposes" -- `VRF_INDEX 1000`, `ROUTE_RECORD 500`, `6PE 501`; `include/oms_rr.h:51`; users `ip/ip_encap_v4.pr.c:509`, `ip/ip_rte_support.ex.c:1563`, `:12202`, `:12214`, `mpls/mpls_mgr.pr.c:4203-4204`, `utilities/oms/oms_rr.ex.c:348`, `:363`
+- **Reference:** `include/ip_dgram_sup.h:35-38` -- "Numbered fields of zero length used for special purposes" -- `VRF_INDEX 1000`, `ROUTE_RECORD 500`, `6PE 501`; `include/oms_rr.h:51`; users `ip/ip_encap_v4.pr.c:509`, `ip/ip_rte_support.ex.c:1563`, `:12202`, `:12214`, `mpls/mpls_mgr.pr.c:4203-4204`, `utilities/oms/oms_rr.ex.c:348`, `:363`
 - **Ours:** `sim/modules/process/src/kp.cpp:577-588`, `:627-639` and the rest of the `op_pk_fd_*` family
 - **What differs:** The reference's indexed-field API addresses a SPARSE MAP: a setter creates a
   field at any index with an explicit bit size (0 for a pseudo-field), a strip deletes it, and
@@ -5178,12 +5178,22 @@ should not spend it again.
   our three-argument signature has no slot for -- the same missing concept as K4.
 - **Observable:** The MPLS L3VPN VRF hand-off from `ip_encap` and `mpls_mgr` into the route-table
   choice, the route-record option and the 6PE flag are unportable: every call returns `NotFound`.
-- **Confirmed 2026-12-20.** The three indices are declared as the entry states, with
-  `include/oms_rr.h:52` pinning 500 to the same value and warning in its own comment that the
-  field must not be overwritten. All three cited call sites pass a FOURTH argument our
-  three-argument signature has no slot for -- the bit size, written `0` and commented
-  "pseudo-field, no size" at `ip_encap_v4.pr.c:509` and `mpls_mgr.pr.c:4203-4204`. The header
-  citation is `:34-37`, not `:35-38`.
+- **Confirmed 2026-12-20.** The three indices are declared as the entry states, and every one of
+  the cited call sites was opened and matches. All three pass a FOURTH argument our three-argument
+  signature has no slot for -- the bit size, written `0` and commented "pseudo-field, no size" at
+  `ip_encap_v4.pr.c:509` and `mpls_mgr.pr.c:4203-4204`.
+- **That confirmation note was itself wrong twice, corrected 2026-12-20 on re-reading.**
+  (a) It said "the header citation is `:34-37`, not `:35-38`", and moved the `Reference:` line to
+  `:34-37`. The original `:35-38` was RIGHT and is restored above: `:34` is a blank line, `:35` is
+  the comment "Numbered fields of zero length used for special purposes.", and `:36`, `:37`, `:38`
+  are `VRF_INDEX 1000`, `ROUTE_RECORD 500` and `6PE 501`. `:33` is
+  `IPV6C_DGRAM_FRAG_HEADER_LEN_BITS`, which belongs to the block above. So the "correction" dropped
+  the last of the three defines the entry is about and picked up an unrelated one.
+  (b) It said `include/oms_rr.h:52` pins 500 "and warns in its own comment". The define is at
+  `:51` -- which the `Reference:` line had right all along -- and the warning is the comment at
+  `:48-50` ("Care must be taken to ensure that this field is not overwritten with other
+  information."); `:52` is blank. A citation that a later note "corrects" into a wrong one is the
+  failure mode this register's path test cannot catch, since both lines exist.
 - **Scope, for whoever takes it.** This is not a local change: it needs sparse storage beside the
   declared format fields, a bit-size argument added across the whole `op_pk_fd_*` family (20 entry
   points at `kp.hpp:249-271`, each currently gated on `index >= pk.format()->fields().size()`),
