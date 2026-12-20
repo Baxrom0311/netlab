@@ -1399,6 +1399,26 @@ over. Page over: `Page Response Time (seconds)` = now - page start, `Downloaded 
 HTTP 1.1 the connection(s) get an expiry = `now + outcome(Max Idle Period)` after which the manager
 tells the client to close (abort interrupt to the client process).
 
+**At most TWO sessions get that expiry, and the abort reaches only the session it was armed on.**
+The page-completion executive arms it on `session_ptr`, the session whose last object finished the
+page, and then -- only `if (header_page_session_ptr != OPC_NIL && header_page_session_ptr !=
+session_ptr)` -- on the session the header page came down; each arm cancels a pending abort first
+with `op_ev_valid && op_ev_pending` before scheduling a new one, so a session never carries two.
+The abort is `op_intrpt_schedule_process (sess_ptr->prohndl, expire_time, GnaC_Http_Mgr_Abort)`,
+addressed to that session's own process. The other page-completion site arms it on the HEAD of that
+server's session list and does not cancel first. `first_page` cancels a pending abort on the
+session it reuses and sets `expire_time = OPC_DBL_INFINITY`. **VERIFIED** `[F]` `:976-995`,
+`:1575-1592`, `:1835-1876`, read by hand on 2026-12-20.
+
+*Port:* finding P8, closed 2026-12-20. `page_over` looped over every open non-busy connection and
+armed an expiry for each with no cancel, and the expiry then closed every idle connection it could
+find. It now arms the finishing connection and, if different, the header page's, cancelling first,
+and the expiry carries the connection's key in its interrupt code so it closes that one. The
+`first_page` half was already there, inside `connection_for`, which cancels a pending expiry on the
+connection it reuses. A page whose rows point at three or more symbolic servers is the smallest one
+that shows the difference, which is why the four shipped HTTP symbols -- all single-server -- see
+nothing.
+
 Client `gna_http_cli` (`init` F -> `open` U; open -> wait on ESTAB, -> closed on abort from TPAL, ->
 close on application end; wait -> close on END_SESSION (abort/close request), -> closed on CLOSED; close
 -> closed on CLOSED) `[F: gna_http_cli.pr.c]`:

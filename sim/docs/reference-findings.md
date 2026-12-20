@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 49
+    open findings: 48
 
 ## Settled by a reading, and NOT a finding
 
@@ -5449,17 +5449,56 @@ should not spend it again.
 ### P8 — the HTTP 1.1 idle timer is armed on every idle connection, not on the page's own
 
 - **Module:** apps
-- **Status:** open, VERIFIED for the code; PLAUSIBLE for the magnitude
-- **Reference:** `gna_http_mgr.pr.c:985-994`, `:1843-1870`, `:1583-1591`
+- **Status:** closed 2026-12-20, VERIFIED and fixed
+- **Reference:** `gna_http_mgr.pr.c:982-994` -- the first page-completion site: it takes the
+  **head** of that one server's session list (`:982`), sets `expire_time = now +
+  outcome(refresh_intertime)` (`:989`) and schedules the abort at that session's own process
+  (`:992`), with no cancel of a pending one. The entry's `:985-994` started three lines after the
+  list-head access, which is the line that makes it one session rather than all, and is corrected.
+  `:1843-1876` is the second site -- the entry cited `:1843-1870`, which stops three lines before
+  the header page's own `op_intrpt_schedule_process` at `:1873`, and is corrected: it arms
+  `session_ptr` after cancelling a pending abort (`:1845-1851`) and then, only under
+  `header_page_session_ptr != session_ptr` (`:1861`), does the same for the header page's session
+  (`:1865-1874`). `:1581-1591` is `first_page`'s cancel and `expire_time = OPC_DBL_INFINITY`; the
+  entry cited `:1583-1591`. All read by hand on 2026-12-20.
 - **Ours:** `sim/modules/apps/src/http.cpp:500-507`
 - **What differs:** The reference arms the expiry on the head of that one server's session list,
   touching at most two sessions -- the current one and, if different, the header page's -- and
   cancels a pending abort first. `HttpMgr::page_over` loops over every open non-busy connection
-  and schedules an expiry for each.
+  and schedules an expiry for each. **Two more differences the entry did not name**, both found by
+  reading the same lines: ours never cancelled a pending expiry before arming a new one, so a
+  connection could carry two; and because the expiry was one undifferentiated self-interrupt,
+  `client_closed_enter` closed **every** open idle connection when it fired, where the reference's
+  abort is addressed to one session's process and can reach no other.
 - **Observable:** For a page whose rows point at different symbolic servers, the reference keeps
   the secondary connections open for the rest of the application and ours closes them one idle
   period after each page and re-opens them. For the single-server pages of all four shipped HTTP
-  symbols both behave identically, which is why no current test sees it.
+  symbols both behave identically, which is why no current test sees it. Measured on an HTTP 1.1
+  page with **three** rows on three symbolic servers and a `Max Idle Period` of 1 s, observed 1.5 s
+  after the first page: **1** connection is still open after the fix and **0** before it.
+- **Three servers, not two.** With two, the connection that finished the page and the header
+  page's are the only two there are, so the reference's rule and the loop coincide. That is the
+  reason the magnitude was only PLAUSIBLE and the reason no shipped symbol shows it.
+- **Fixed.** `page_over` takes the key of the connection whose last object completed the page and
+  arms the expiry on it and, when different, on `header_key_` -- the connection the header object
+  went to, which `first_page_enter` now records. `arm_idle_expiry` cancels a pending expiry with
+  `op_ev_cancel_if_pending` before scheduling, as `:1845-1851` does. The expiry's interrupt code is
+  `kCodeExpiry - key`, so `dispatch` recovers the connection and `client_closed_enter` closes that
+  one. `first_page`'s own cancel was already present, inside `connection_for`.
+- **Falsified, in two halves.** With `page_over` alone put back to the loop over every idle
+  connection, the new case fails `open_sessions(sc) == 1` with 0. With the per-connection close
+  alone put back to "close every idle connection", the same assertion fails the same way, which is
+  what shows the two halves are independently load-bearing: either one on its own still closes the
+  secondary connection.
+- **Not the same thing as `clsvr.cpp:766`.** That line -- actually `:774` on this tree -- is
+  `if (a.stat_dim >= stat_dim_limit(app->kind) && app->kind != AppKind::Http) a.stat_dim =
+  kNoLocalStat`, the per-kind ceiling on *statistic dimensions*, which exempts HTTP so that an
+  HTTP application past the ceiling still registers local statistics. It touches neither the idle
+  timer nor the session list, and it remains unfiled.
+- `netlab_apps_tests` 2404 assertions in 102 cases -> 2408 in 103; no existing test asserted the
+  defect, the whole suite passing unchanged with the production change in. Whole suite,
+  Debug/ASan+UBSan, GCC 15, at c8e67d0a. `spec-udp-apps.md` section 12.1 gains the verified
+  two-session rule and the port note.
 
 ### P9 — Remote Login and Video draw their interarrival after the sizes; the reference draws it first
 
