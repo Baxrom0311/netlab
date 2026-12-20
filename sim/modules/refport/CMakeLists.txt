@@ -6,6 +6,14 @@
 #   ref/             the reference's own sources, byte-for-byte, each with a provenance header
 #                    naming the file it came from.
 #
+# ref/include/ now also holds ten of the reference's own kernel-side headers, atc.h and oma_ot.h
+# among them, copied from the reference VM's sys\include. No translation unit here includes them
+# yet, and one of them cannot be included alongside our own headers as they stand: the reference's
+# vos.h types VosT_Obtype as VosT_Poolmem_Class_Desc* where include/opnet.h types it as void*, and
+# its osys_random.h types PrgT_Random_Gen where include/prg_types.h declares it opaque. Reaching
+# them means retyping those two declarations, not adding an include. Measured figures for both
+# states are in the pull request that added the headers.
+#
 # The root CMakeLists declares LANGUAGES CXX only, because until now nothing in this tree was C.
 # Reference model code is plain C and must be compiled as C: compiling it as C++ would change
 # what `ref/` means (it would stop being the reference's file and start being a C++ reading of
