@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 52
+    open findings: 51
 
 ## Settled by a reading, and NOT a finding
 
@@ -3055,26 +3055,60 @@ should not spend it again.
 ### G3 — our log handles are per node; the reference's are image-wide, so the 25-entry cap is network-wide
 
 - **Module:** multicast
-- **Status:** open, VERIFIED on the reference side 2026-12-20; not reached. Nothing shipped.
-- **Reference:** `ip/ip_notif_log_support.ex.c:5932-5968` (`ip_pim_sm_sim_log_handles_init`);
-  `ip/ip_igmp_rte_intf.pr.c:36-38`, `:822-841` (`ip_igmp_rte_log_handles_init`). Both read by
-  hand: each body is wrapped in a test of a file-static Boolean that it then sets, so the six
-  PIM-SM handles and IGMP's two are created once per simulation image, each with the literal 25 as
-  the handle-creation call's last argument.
-- **Ours:** `sim/modules/multicast/include/netlab/multicast/node.hpp:274-292`, `:310`
-- **What differs:** `ip_pim_sm_sim_log_handles_init` is guarded by a file-static boolean, so the
-  six PIM-SM handles are created once per simulation image, each with a 25-entry limit; the same
-  shape for IGMP's two. Our `McastLog` is a member of `McastNode`.
+- **Status:** closed 2026-12-20, VERIFIED on both sides. The reference side was re-read
+  independently of the reading that opened this entry; one of its two IGMP citations was off and
+  is corrected below, and the reading turned out to be INCOMPLETE -- the accumulators are
+  file-static too, which is the larger half of the difference and the entry did not mention it.
+- **Reference:** `ip/ip_notif_log_support.ex.c:5933-5968` (`ip_pim_sm_sim_log_handles_init`: the
+  body is wrapped in `if (ip_pim_sm_loghndls_init == OPC_FALSE)`, which it then sets, and creates
+  the six PIM-SM handles with the literal `25` as `op_prg_log_handle_create`'s last argument --
+  the entry cited `:5932-5968`, one line early); `:82-88` (**the accumulators are file-static as
+  well**: `ip_pim_invalid_addr_lptr`, `ip_pim_invalid_acl_lptr`, `no_rp_hash_table_ptr`,
+  `no_ucast_route_hash_table_ptr`, `spt_table_hash_table_ptr`, none of them reachable from a
+  module's own data -- this is NOT in the entry as it was written and it is what makes a warning
+  twenty routers raise come out as ONE entry with twenty rows); `:91-99`
+  (`ip_notif_log_handles_init`, the same file-static-Boolean shape with its own four `= 25`
+  limits); `ip/ip_igmp_rte_intf.pr.c:36-38` (the two IGMP handles and the
+  `ip_igmp_rte_loghndls_init` Boolean, exactly as cited), `:818-840`
+  (`ip_igmp_rte_log_handles_init` -- the entry cited `:822-841`, which starts inside the function
+  and runs one line past it)
+- **Ours:** `sim/modules/multicast/include/netlab/multicast/node.hpp` (`McastLog`, `McastLogRef`,
+  `mcast_log()`), `sim/modules/multicast/src/node.cpp`
+- **What differs:** every log handle, every entry budget and every accumulator is created once per
+  simulation image in the reference, behind a file-static Boolean. Our `McastLog` was a member of
+  `McastNode`, so each router had its own 25-entry budget per handle, its own no-RP and
+  no-unicast-route tables and its own two invalid-RP lists, and end of simulation wrote one
+  consolidated entry PER NODE where the reference writes one for the network.
 - **Observable:** In a twenty-router topology where every router logs the same warning the
-  reference's log holds twenty entries of that kind and then stops; ours holds up to 500. Any test
-  that counts log entries across more than one router diverges.
-- **Scope, for whoever takes it.** `node.cpp` already has the pattern this wants -- a file-static
-  singleton behind the registry mutex, reset by `clear_mcast_setups`, exactly as `shared_rp()` is.
-  The cost is that `McastNode::log` has 46 call sites of the form `node_->log.write(...)` and
-  several tests read one node's entries, so making the log image-wide changes what those tests
-  count; some will be asserting the per-node cap and will have to be rewritten. `LogEntry` carries
-  no node id, so an image-wide log cannot be partitioned back per node without adding one.
-- **Not reached 2026-12-20**, by the agent that verified the reference side.
+  reference's log holds twenty entries of that kind and then stops; ours held up to 500. An
+  accumulated warning that eight routers raise is one entry of 17 lines there and eight entries of
+  3 lines here. Measured on the Debug ASan+UBSan build of 2026-12-20 by three separate reverts:
+  (a) giving `entries()` a budget per (kind, node) -- 30 entries survive of 30 offered by three
+  nodes, where one image-wide budget keeps 25; (b) keying the accumulators per node -- 2
+  configuration-error entries and 3 entries in all, against 1 and 2; (c) restoring a per-node
+  `McastLog` object behind `McastLogRef` -- the eight-router acceptance case logs 0 lines
+  image-wide instead of 26, failing 15 assertions. Five new tests: four on `McastLog` in
+  `sim/modules/multicast/tests/test_pim_state.cpp` and acceptance 51b in `tests/test_acceptance.cpp`.
+- **How the determinism contract is kept, and the residual.** One store written by modules in
+  different partitions on different threads has no thread-independent arrival order, and both the
+  reference's 25-entry cap and its list order are defined in terms of one, so a literal port would
+  have made the output depend on thread count. Two mechanisms do two jobs instead. A mutex guards
+  every operation and buys memory integrity ONLY -- it was added after an ASan double-free in
+  `flush` proved the first draft, which had no lock, was unsound. Determinism comes from the read
+  side: every record carries an `Origin` of (time, writing node's object id, that node's own
+  running sequence), `entries()` stable-sorts on it, and the caps are spent on that order. Each
+  node's sequence is its own, so no shared counter is raced for. That key is the one
+  `Network::global_stat` uses. `accumulate_row`'s "the first row for a key wins" is resolved by
+  the same key rather than by arrival, and `accumulate_list_row`'s newest-first order likewise.
+  **Residual:** where two nodes write in the same simulated instant our order is by object id and
+  the reference's is by write order -- the same residual U6 records, and the one deviation 26.4p
+  already declares for the table rows. It changes which rows survive a cap only in a tie.
+  The image-wide log is now part of the module's determinism digest
+  (`tests/test_acceptance.cpp`, `digest`) and of a new partition/thread sweep, acceptance 51b,
+  which was added because the existing sweep's topology logs nothing at all.
+- **This unblocked G7's residual**, which is closed in its own commit: `shared_rp_config()`
+  already makes the per-node pass G7 was waiting for, and with the log image-wide its errors have
+  somewhere to go that does not duplicate them once per node.
 
 ### G4 — the no-RP-for-this-group warning goes to the wrong handle and has the wrong shape
 

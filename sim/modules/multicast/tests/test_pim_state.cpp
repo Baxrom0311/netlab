@@ -420,14 +420,14 @@ TEST_CASE("a join for a group with no RP is logged once and builds no state") {
     // One consolidated log entry at end of simulation, however many lookups happened -- and it is
     // a CONFIGURATION error, not a protocol warning (finding G4; `ip_notif_log_support.ex.c:5721`
     // writes to the handle created at `:5950` as `Configuration`/`Model_Configuration_Error`).
-    const McastLog& log = net.data("R")->log;
+    const McastLogRef log = net.data("R")->log;
     CHECK(log.count_text("no rendezvous point") == 1);
     CHECK(log.count(LogKind::PimConfigError) == 1);
     CHECK(log.count(LogKind::PimProtocolWarning) == 0);
     // The entry is a node/group table: the header, then one row per pair, with no occurrence
     // count even though the group was looked up twice.
     REQUIRE(log.entries().size() == 1);
-    const std::string& text = log.entries()[0].text;
+    const std::string text = log.entries()[0].text;
     CHECK(text == std::string(log_text::kNoRpForGroup) + "\nR" + std::string(29, ' ') + "  226.1.1.1");
     CHECK(text.find("occurrence") == std::string::npos);
 }
@@ -451,7 +451,7 @@ TEST_CASE("every group without an RP is one row of a single consolidated log ent
                jp(12.0, "10.0.1.1", wc_join("226.1.1.2", kRp)), jp(13.0, "10.0.1.1", wc_join("226.1.1.3", kRp))};
     (void)net.add_peer("P", "R", 1, std::move(c));
     net.run(20.0);
-    const McastLog& log = net.data("R")->log;
+    const McastLogRef log = net.data("R")->log;
     REQUIRE(log.count(LogKind::PimConfigError) == 1);
     REQUIRE(log.entries().size() == 1);
     // Three rows, sorted (the reference's own order is its hash table's; deviation 26.4p), and
@@ -478,13 +478,13 @@ TEST_CASE("a destination with no unicast route is one Packet Drop table and no p
                jp(12.0, "10.0.1.1", wc_join(kG, kRp))};
     (void)net.add_peer("P", "R", 1, std::move(c));
     net.run(20.0);
-    const McastLog& log = net.data("R")->log;
+    const McastLogRef log = net.data("R")->log;
     // ONE entry, and it is on the Results / `Packet Drop` handle rather than the Protocol one.
     CHECK(log.count(LogKind::PimPacketDrop) == 1);
     CHECK(log.count(LogKind::PimProtocolWarning) == 0);
     REQUIRE(log.entries().size() == 1);
     CHECK(log.entries()[0].kind == LogKind::PimPacketDrop);
-    const std::string& text = log.entries()[0].text;
+    const std::string text = log.entries()[0].text;
     const std::vector<std::string> lines = split_lines(text);
     // The header and one row per unreachable destination -- two of them, although the RP was
     // looked up for the join at 10 s and again for the one at 12 s -- with no occurrence count.
@@ -522,7 +522,7 @@ TEST_CASE("every invalid RP row is its own line of a configuration-error entry")
     Net net;
     net.add_node("R", r);
     net.run(5.0);
-    const McastLog& log = net.data("R")->log;
+    const McastLogRef log = net.data("R")->log;
     // Two entries, both configuration ERRORS, and nothing on the configuration-WARNING handle.
     CHECK(log.count(LogKind::PimConfigError) == 2);
     CHECK(log.count(LogKind::PimConfigWarning) == 0);
@@ -544,4 +544,105 @@ TEST_CASE("every invalid RP row is its own line of a configuration-error entry")
     REQUIRE(acls.size() == 2);
     CHECK(acls[0] == std::string(log_text::kInvalidRpAcls));
     CHECK(acls[1] == "R" + std::string(34, ' ') + "  1" + std::string(8, ' ') + "\tmcast-acl");
+}
+
+// ---- finding G3: the log is image-wide, not per node -------------------------------------------
+
+TEST_CASE("the log's entry budget is one 25 for the whole image, spent in merge order") {
+    // Finding G3. `ip_pim_sm_sim_log_handles_init` (`ip/ip_notif_log_support.ex.c:5933-5968`)
+    // guards its body with a file-static Boolean, so the six PIM-SM handles exist once per
+    // simulation image with the literal 25 as the handle's entry limit; `McastLog` was a member
+    // of `McastNode`, so twenty routers had twenty budgets of 25. Exercised directly against the
+    // class, because the cap needs more writers than a readable topology would have.
+    McastLog log;
+    // Three nodes, ten writes each at distinct times, interleaved so that no node's writes are
+    // contiguous: 30 offered, 25 kept.
+    for (int i = 0; i < 10; ++i) {
+        for (const ObjId node : {ObjId{7}, ObjId{3}, ObjId{5}}) {
+            log.write(node, LogKind::PimConfigWarning, SimTime::from_seconds(i), "node " +
+                      std::to_string(node) + " round " + std::to_string(i));
+        }
+    }
+    CHECK(log.count(LogKind::PimConfigWarning) == McastLog::kMaxEntriesPerKind);
+    const std::vector<LogEntry> entries = log.entries();
+    REQUIRE(entries.size() == 25);
+    // The merge order is (time, node objid, that node's own sequence), so each second's three
+    // writes come out sorted by object id -- 3, 5, 7 -- whatever order they were offered in.
+    CHECK(entries[0].text == "node 3 round 0");
+    CHECK(entries[1].text == "node 5 round 0");
+    CHECK(entries[2].text == "node 7 round 0");
+    CHECK(entries[0].time == SimTime{});
+    // 25 of 30 kept: the eight whole rounds plus the first of round 8.
+    CHECK(entries[24].text == "node 3 round 8");
+    // A budget of 25 per node would have kept all 30.
+    CHECK(entries.size() < 30);
+}
+
+TEST_CASE("one accumulated entry carries the rows of every node, not one entry per node") {
+    // The reference's accumulators are file-static as well -- `no_rp_hash_table_ptr` at
+    // `ip/ip_notif_log_support.ex.c:86` -- so a warning that twenty routers raise is ONE entry
+    // holding twenty rows. Ours accumulated into a per-node table and wrote one entry each.
+    McastLog log;
+    log.accumulate_row(ObjId{9}, LogKind::PimConfigError, SimTime::from_seconds(5),
+                       std::string(log_text::kNoRpForGroup), "9|g", "R9  226.1.1.1");
+    log.accumulate_row(ObjId{4}, LogKind::PimConfigError, SimTime::from_seconds(6),
+                       std::string(log_text::kNoRpForGroup), "4|g", "R4  226.1.1.1");
+    log.accumulate(LogKind::PimConfigWarning, "a warning two nodes raise");
+    log.accumulate(LogKind::PimConfigWarning, "a warning two nodes raise");
+    log.flush(SimTime::from_seconds(100));
+    const std::vector<LogEntry> entries = log.entries();
+    // One table entry with both rows under one header, and one counted entry reading twice --
+    // not two of each.
+    CHECK(log.count(LogKind::PimConfigError) == 1);
+    CHECK(log.count(LogKind::PimConfigWarning) == 1);
+    REQUIRE(entries.size() == 2);
+    // `flush` writes the counted warnings first, then the tables, then the lists.
+    CHECK(entries[0].text == "a warning two nodes raise (2 occurrences)");
+    CHECK(entries[1].text == std::string(log_text::kNoRpForGroup) + "\nR4  226.1.1.1\nR9  226.1.1.1");
+    // Flushing again -- every module gets its own end-of-simulation interrupt -- changes nothing.
+    log.flush(SimTime::from_seconds(100));
+    CHECK(log.entries().size() == 2);
+}
+
+TEST_CASE("an accumulated row offered by two nodes for one key keeps the earliest, not the first to arrive") {
+    // `try_emplace` on a table shared by nodes in different partitions would keep whichever
+    // thread got there first. The surviving row is chosen by (time, node objid, sequence)
+    // instead, so the answer does not depend on the interleaving.
+    McastLog a;
+    a.accumulate_row(ObjId{9}, LogKind::PimPacketDrop, SimTime::from_seconds(3),
+                     std::string(log_text::kNoUcastRoute), "k", "from 9");
+    a.accumulate_row(ObjId{4}, LogKind::PimPacketDrop, SimTime::from_seconds(3),
+                     std::string(log_text::kNoUcastRoute), "k", "from 4");
+    a.flush(SimTime::from_seconds(1));
+    McastLog b;
+    b.accumulate_row(ObjId{4}, LogKind::PimPacketDrop, SimTime::from_seconds(3),
+                     std::string(log_text::kNoUcastRoute), "k", "from 4");
+    b.accumulate_row(ObjId{9}, LogKind::PimPacketDrop, SimTime::from_seconds(3),
+                     std::string(log_text::kNoUcastRoute), "k", "from 9");
+    b.flush(SimTime::from_seconds(1));
+    REQUIRE(a.entries().size() == 1);
+    REQUIRE(b.entries().size() == 1);
+    CHECK(a.entries()[0].text == b.entries()[0].text);
+    CHECK(a.entries()[0].text == std::string(log_text::kNoUcastRoute) + "\nfrom 4");
+}
+
+TEST_CASE("a list-shaped warning prints newest first across nodes by merge order, not arrival") {
+    // The reference inserts at `OPC_LISTPOS_HEAD` and the writer removes from the head
+    // (`ip/ip_notif_log_support.ex.c:5369`, `:5379`, `:5412`), so the newest row is printed
+    // first. Across nodes "newest" is (time, node objid, sequence), which two different arrival
+    // orders must agree on.
+    const auto build = [](bool reversed) {
+        McastLog log;
+        const std::vector<ObjId> order =
+            reversed ? std::vector<ObjId>{9, 4} : std::vector<ObjId>{4, 9};
+        for (const ObjId node : order)
+            log.accumulate_list_row(node, LogKind::PimConfigError, SimTime::from_seconds(static_cast<double>(node)),
+                                    std::string(log_text::kInvalidRpAddresses),
+                                    "row from " + std::to_string(node));
+        log.flush(SimTime::from_seconds(1));
+        REQUIRE(log.entries().size() == 1);
+        return log.entries()[0].text;
+    };
+    CHECK(build(false) == build(true));
+    CHECK(build(false) == std::string(log_text::kInvalidRpAddresses) + "\nrow from 9\nrow from 4");
 }
