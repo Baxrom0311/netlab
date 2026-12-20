@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include <algorithm>
 #include <memory>
 #include <set>
 #include <string>
@@ -138,22 +139,33 @@ TEST_CASE("the shipped voice encoder table and MOS tables", "[config]") {
     CHECK(adv[3].second == 20);
 }
 
-// Finding P10. Exactly two rows of the shipped table carry a numeric
-// `Packet Loss Robustness Factor (Bpl)`: `G.711` (4.3) and `G.711 App.I` (25.1). 25.1 used to be
-// attached to `G.711 (silence)`, which in the reference carries the symbol `default`. The Bpl is
-// round-tripped through the attribute table but never read by the MOS model, so the observable is
-// the table as parsed back out of Application Config - not a simulated figure.
-TEST_CASE("only G.711 and G.711 App.I carry a numeric Packet Loss Robustness Factor", "[config]") {
+// Findings P10 and A13. FIVE rows of the shipped table carry a numeric
+// `Packet Loss Robustness Factor (Bpl)`: `G.711` (4.3), `G.711 App.I` (25.1),
+// `G.729 A (silence)` (19.0), `G.723.1 6.3K (silence)` (16.1) and `GSM EFR` (10.0). P10 moved 25.1
+// off `G.711 (silence)`, which in the reference carries the symbol `default`; A13 found the other
+// three, this case having asserted "exactly two" because only the G.711 family's slots had been
+// decoded. The Bpl is round-tripped through the attribute table but never read by the MOS model,
+// so the observable is the table as parsed back out of Application Config - not a simulated
+// figure.
+TEST_CASE("five encoder rows carry a numeric Packet Loss Robustness Factor", "[config]") {
     const auto enc = all_encoder_schemes();
     REQUIRE(enc.size() == 30);
     std::vector<std::pair<std::string, double>> numeric;
     for (const auto& e : enc)
         if (e.bpl != -1) numeric.push_back({e.name, e.bpl});
-    REQUIRE(numeric.size() == 2);
-    CHECK(numeric[0].first == "G.711");
-    CHECK(numeric[0].second == 4.3);
-    CHECK(numeric[1].first == "G.711 App.I");
-    CHECK(numeric[1].second == 25.1);
+    // Keyed by name, not by index, so that dropping one row still reports on the others.
+    CHECK(numeric.size() == 5);
+    const std::vector<std::pair<std::string, double>> expected{{"G.711", 4.3},
+                                                               {"G.711 App.I", 25.1},
+                                                               {"G.729 A (silence)", 19.0},
+                                                               {"G.723.1 6.3K (silence)", 16.1},
+                                                               {"GSM EFR", 10.0}};
+    for (const auto& [name, bpl] : expected) {
+        const auto it = std::find_if(numeric.begin(), numeric.end(),
+                                     [&n = name](const auto& r) { return r.first == n; });
+        CHECK(it != numeric.end());
+        if (it != numeric.end()) CHECK(it->second == bpl);
+    }
 
     // and the same through the Application Config attribute table, which is where a user sees it
     testing::Scenario sc;
@@ -172,6 +184,13 @@ TEST_CASE("only G.711 and G.711 App.I carry a numeric Packet Loss Robustness Fac
     CHECK(bpl_of("G.711 App.I") == 25.1);
     CHECK(bpl_of("G.711 (silence)") == -1);
     CHECK(bpl_of("G.711 App.I (silence)") == -1);
+    CHECK(bpl_of("G.729 A (silence)") == 19.0);
+    CHECK(bpl_of("G.723.1 6.3K (silence)") == 16.1);
+    CHECK(bpl_of("GSM EFR") == 10.0);
+    // The grouped 16-row copy puts 16.1 on `G.723.1 5.3K(silence)` instead; the flat 30-row copy
+    // that the attribute actually offers puts it on the 6.3K row, and that is what is taken.
+    CHECK(bpl_of("G.723.1 5.3K (silence)") == -1);
+    CHECK(bpl_of("GSM EFR (silence)") == -1);
 }
 
 TEST_CASE("Application Config, Profile Config and Task Config parse their attribute tables",
