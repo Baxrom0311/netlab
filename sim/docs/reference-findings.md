@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 24
+    open findings: 23
 
 ## Settled by a reading, and NOT a finding
 
@@ -3675,37 +3675,45 @@ should not spend it again.
 ### N2 — the Box-Muller angle constant is a truncated two pi in the reference
 
 - **Module:** rng
-- **Status:** open, PLAUSIBLE -- the constant is read and confirmed; its SCOPE was corrected on
-  2026-12-20 and the inference that is left is stated below. **Do not adopt the constant in
-  `rng::normal`:** see the decision.
+- **Status:** closed 2026-12-20, VERIFIED -- **refuted by running the reference.** The truncated
+  constant is real but governs only two helper call sites; the kernel's own normal PDF, which is
+  the path `normal (mean, variance)` takes and the path ours models, uses the full two pi, and
+  ours already matches it. Nothing shipped, nothing to ship.
 - **Reference:** `oms_dist_support.ex.c:1148`, inside `oms_dist_normal_box_mueller_outcome`
   (`:1125-1153`); its only two callers in the whole library are `gna_ace_support.ex.c:2532` and
-  `oms_bkg_util.ex.c:452`
+  `oms_bkg_util.ex.c:452`. The kernel's PDF has no source in `std/`; it was measured instead --
+  see Observable.
 - **Ours:** `sim/modules/rng/src/distributions.cpp:19`
 - **What differs:** `cos (6.2831852 * u2)` against our `cos(2 * pi * u2)`. Absolute difference
-  1.072e-7, relative 1.7e-8. Verified by reading `:1148` on 2026-12-20.
-- **Observable:** Any value drawn through `oms_dist_normal_box_mueller_outcome` differs from a
-  2-pi Box-Muller in about the eighth significant digit even with an identical uniform stream.
-- **Scope, corrected 2026-12-20.** The entry said "every normal -- and so every lognormal, and the
-  gamma sampler that calls normal", and concluded that "bit-exact agreement with the reference on
-  any normal-derived number is unattainable" and that this was "a fact for `CONTRACT.md`". That
-  does not follow, and the grep that settles it is one line:
-  `grep -rn oms_dist_normal_box_mueller_outcome std/` returns the definition, the header
-  declaration, and **two call sites** -- ACE support and the background-utilisation lognormal path
-  that settled N1. An ordinary `normal (mean, variance)` attribute does not reach it. It is loaded
-  with `op_dist_load` and drawn with `op_dist_outcome`, which is the **kernel's** normal PDF, and
-  the kernel is not in `std/` (`std/include/` holds no PDF implementation; `op_dist_outcome`
-  appears in 14 files, all of them callers). The reference's angle constant on the path that
-  matters is therefore **unknown**, not known to be truncated.
-- **The decision, 2026-12-20: do not change `rng::normal`.** Ours is the `op_dist_load("normal")`
-  path, so copying a constant out of a helper the reference does **not** use for that path would
-  make us less faithful on the common path on the strength of a constant nobody has read. It would
-  also move every normal-, lognormal- and gamma-derived figure in the repository in the eighth
-  digit and invalidate the pinned vector in
+  1.072e-7, relative 1.7e-8. Verified by reading `:1148` on 2026-12-20. It differs from the
+  kernel's constant too, which is the point.
+- **Observable:** **Measured 2026-12-20, and it closes this entry.** The installation's
+  `sys/include/osys_random.h` declares the random package's public API, and `op_mkema` links it:
+  `Osys_Random_Stream_Handle_Create (seed, 0)` makes a generator,
+  `Osys_Random_Stream_Double_Generate` returns one raw uniform, and
+  `Osys_Random_Distribution_Value_Generate (dist, gen)` takes the two as separate objects -- so a
+  stream can be read raw and then handed to the normal PDF, and the same seed yields both the
+  uniforms and the normal they became. Eight normals of seed 12345 were reconstructed from the
+  raw stream of that seed as `sqrt(-2 ln u1) * cos(C * u2)`: with `C = 2*pi`, **six of the eight
+  are bit-identical IEEE doubles and the other two are one ulp out** (host libm `cos` against the
+  VM's); with `C = 6.2831852`, **zero of eight**, missing by 5.7e-10 to 1.15e-7, which is seven to
+  nine orders of magnitude outside an ulp. The same eight values come back from
+  `op_dist_outcome_gen` on an `op_dist_load ("normal", 0.0, 1.0)` handle **inside a running
+  simulation**, so what was measured is the KP path and not a library helper's. The reference's
+  own `normal` is therefore ours. Probe `NLRNGema.em.c` mode 1 and `NLRNGmk.em.c` mode 1, seed
+  12345, simulation seed 11, duration 1 s, development kernel; vectors and `rngfinal.py` in
+  `~/netlab-oracles/opnet/ema/refroot/rng-n2-n3-n6/`, recipe in that tree's README.
+- **What the 2026-12-20 reading had got to, for the record.** The entry first said "every normal
+  -- and so every lognormal, and the gamma sampler that calls normal", and concluded that
+  bit-exact agreement on any normal-derived number was unattainable and that this was "a fact for
+  `CONTRACT.md`". `grep -rn oms_dist_normal_box_mueller_outcome std/` cut the scope to two call
+  sites and left the kernel's constant **unknown**; the decision then was to change nothing. The
+  measurement says the decision was right and the constant is known. The pinned vector in
   `sim/modules/rng/tests/test_distributions.cpp` (`normal(r, 0.0, 1.0) == 0.39495542945190132`)
-  for no measured gain. What WOULD close this entry: reading the angle constant out of the
-  kernel's normal PDF in the installed binary, or an oracle run of the reference comparing a
-  normal stream against both constants.
+  stands, and so does every normal-, lognormal- and gamma-derived figure in the repository.
+- **The truncated constant is a reference defect, like N8's two moment helpers.** It is in a
+  helper with two callers, and the kernel the rest of the library draws through does not share
+  it. Do not adopt it anywhere.
 
 ### N3 — the two Box-Muller uniforms come from different half-open intervals and a different draw count
 
