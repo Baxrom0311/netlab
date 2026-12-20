@@ -267,6 +267,10 @@ struct ModuleData {
     std::uint64_t link_lost_packets = 0;
     // Routing protocols this node woke, in wake-up order (spec 6.5).
     std::vector<std::string> woken_routing_protocols;
+    // The union of every interface's `Routing Protocol(s)` bits: the reference's node-level
+    // `iprmd_ptr->routing_protos`. Only the IGRP bit is read today, to gate the outgoing
+    // interface-load accumulation (spec-ip-icmp.md 10.2, finding I19).
+    std::uint32_t node_routing_protocols = 0;
 };
 
 }  // namespace netlab::ip

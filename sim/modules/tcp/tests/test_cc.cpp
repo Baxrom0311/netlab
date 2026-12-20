@@ -1,6 +1,7 @@
 // Congestion control: slow start and congestion avoidance, timeout recovery, the three
 // non-SACK flavours' cwnd trajectories against hand-computed expectations, ECN, the persist
 // timer and the idle restart. Acceptance tests T-09, T-10, T-14, T-15, T-16, T-20, T-21, T-33.
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
@@ -10,6 +11,7 @@
 
 using namespace netlab;
 using namespace netlab::tcp;
+using Catch::Approx;
 using namespace netlab::tcp::testing;
 using namespace netlab::process;
 using Catch::Matchers::WithinAbs;
@@ -498,4 +500,36 @@ TEST_CASE("T14: a zero-window update restarts the persist timer") {
     const std::vector<double> expect{1.5, 3.0, 4.5, 6.5, 8.5, 10.5, 12.0};
     REQUIRE(probes.size() == expect.size());
     for (std::size_t i = 0; i < expect.size(); ++i) CHECK_THAT(probes[i].seconds(), WithinAbs(expect[i], 1e-9));
+}
+
+TEST_CASE("the CWND send-delay stopwatch is armed only on an event that sent data") {
+    // Finding T7, window half. In the reference the whole arming block sits inside
+    // `if (new_buffer_size < old_snd_buf_size)` (`tcp_conn_v3.pr.c:4426-4482`): the two window
+    // stopwatches are started only on an event during which the send buffer actually shrank, and
+    // only when something is still left in it (the `new_buffer_size > 0.0` test at `:4457`). An
+    // event that sent nothing -- a pure ACK that did not open the window far enough, a timer that
+    // found it still shut -- starts no clock at all, so `Send Delay (CWND)` is measured from the
+    // last productive event rather than from the first blocked one.
+    //
+    // Ours armed on any event that ended with data left, so the clock started one round trip too
+    // early and one extra sample was written.
+    //
+    // The Nagle stopwatch is NOT part of this half: the reference arms and writes it inside the
+    // segment-size decision (`:5290-5316`), where a sub-MSS segment is either blocked or released.
+    // T7 stays open for that.
+    ScenarioOpts o = bulk_opts(ms(50), 40, "Reno", 2);
+    auto s = make_scenario(o);
+    REQUIRE(s->b->run(sec(20)));
+    CHECK(s->b->net().errors().empty());
+    const char* st = "TCP Connection.Send Delay (CWND) (sec)";
+    const auto v = s->b->stat(s->client, st, 1);
+    // 40 KB in slow start over a 100 ms round trip: every window-limited event that sent data
+    // leaves more behind, so the clock is restarted on each of them and reads 0 at the next.
+    CHECK(v.size() == 18);
+    CHECK(s->b->stat_sum(s->client, st, 1) == Approx(0.3));
+    REQUIRE_FALSE(v.empty());
+    // The very first sample is the one that separates the two readings: measured from the
+    // productive event it is 0, measured from the pure ACK that preceded it in the same recovery
+    // it is a whole 100 ms round trip.
+    CHECK(v.front().value == Approx(0.0));
 }

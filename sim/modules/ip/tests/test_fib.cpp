@@ -353,9 +353,17 @@ TEST_CASE("entries() is ordered by (network, length), never by insertion order")
     CHECK(got == want);
 }
 
-TEST_CASE("destination-based load balancing keeps a flow on one hop until the table changes") {
+TEST_CASE("destination-based load balancing keeps a flow on one hop until ITS entry changes") {
     // Acceptance test 20, last clause. The default `Load Balancing Options` is
     // Destination-Based, so a given (source, destination) pair always takes the same next hop.
+    //
+    // Rewritten for finding I9. This case used to assert that ANY table change moved the flow,
+    // which is what our `touch()` did by clearing the whole cache. The reference does not: its
+    // dest-src entries survive a table change and are re-validated lazily on use
+    // (`ip_cmn_rte_table.ex.c:4129-4162`). It re-looks-up only when `last_update_time` has passed
+    // the entry's stamp, and re-picks only when the entry the lookup now matches is a DIFFERENT
+    // entry; a next hop that goes away purges precisely its own keys (`:4435-4457`). So an
+    // unrelated routing update leaves every live flow on the path it had.
     Fib fib = make_fib(-1);
     fib.set_load_type(1);
     SimTime now_value{};
@@ -377,10 +385,39 @@ TEST_CASE("destination-based load balancing keeps a flow on one hop until the ta
     }
     // Another source is a different flow and draws for itself.
     CHECK(fib.lookup(a("10.1.2.3"), draw, false, a("192.168.0.2")).port.iface == 1);
-    // A table change invalidates the cache.
+    // An UNRELATED table change does not move the flow: the entry it matches is still the same
+    // entry and still has the hop, so no draw is taken.
     now_value = now_value + SimTime::from_seconds(1);
     (void)fib.add(p("11.0.0.0/8"), hop("1.1.1.1", 1), RouteProto::Ospf, 110, 0, opt);
-    CHECK(fib.lookup(a("10.1.2.3"), draw, false, src).port.iface == 1);
+    CHECK(fib.lookup(a("10.1.2.3"), draw, false, src).port.iface == first);
+    CHECK(fib.hop_cache_size() == 2);
+
+    SECTION("a different entry winning the destination does move it") {
+        // A more specific prefix now matches 10.1.2.3, so the matched entry is not the one the
+        // hop was chosen out of and the flow draws again.
+        now_value = now_value + SimTime::from_seconds(1);
+        (void)fib.add(p("10.1.0.0/16"), hop("3.3.3.3", 3), RouteProto::Ospf, 110, 0, opt);
+        (void)fib.add(p("10.1.0.0/16"), hop("4.4.4.4", 4), RouteProto::Ospf, 110, 0, opt);
+        CHECK(fib.lookup(a("10.1.2.3"), draw, false, src).port.iface == 3);
+    }
+
+    SECTION("a different entry that happens to carry the same hop moves it too") {
+        // The reference compares the matched ENTRY (`best_entry_ptr !=
+        // dest_src_entry_ptr->route_entry_ptr`, `ip_cmn_rte_table.ex.c:4140`), not the hop, so a
+        // new entry winning the destination re-picks even when the cached hop is one of its own.
+        // Without that comparison the cached 2.2.2.2 would simply be found again.
+        now_value = now_value + SimTime::from_seconds(1);
+        (void)fib.add(p("10.1.0.0/16"), hop("2.2.2.2", 2), RouteProto::Ospf, 110, 0, opt);
+        (void)fib.add(p("10.1.0.0/16"), hop("5.5.5.5", 5), RouteProto::Ospf, 110, 0, opt);
+        u = 0.9;  // the draw that selects the second hop of the new entry
+        CHECK(fib.lookup(a("10.1.2.3"), draw, false, src).port.iface == 5);
+    }
+
+    SECTION("losing the cached hop from the same entry also moves it") {
+        now_value = now_value + SimTime::from_seconds(1);
+        CHECK(fib.entry_delete(p("10.0.0.0/8"), a("2.2.2.2"), RouteProto::Ospf, 0));
+        CHECK(fib.lookup(a("10.1.2.3"), draw, false, src).port.iface == 1);
+    }
 
     SECTION("packet-based balancing draws for every packet") {
         Fib per_packet = make_fib(-1);
@@ -712,4 +749,89 @@ TEST_CASE("the first Time Between Updates sample is written, not suppressed") {
     (void)fib.add(p("11.0.0.0/8"), hop("1.1.1.1", 1), RouteProto::Static, 1, 0, opt);
     REQUIRE(samples[FibStat::TimeBetweenUpdates].size() == 2);
     CHECK(samples[FibStat::TimeBetweenUpdates][1] == Catch::Approx(1.5));
+}
+
+TEST_CASE("a route whose next hop is not on a local network is inserted and resolved per packet") {
+    // Finding I2. `ip_cmn_rte_table_port_info_verify` (`ip_cmn_rte_table.ex.c:469-575`) writes a
+    // log entry and, when the next hop turns out to be directly connected after all, corrects the
+    // port info. It returns void, it has no refusal path, and its one caller (`:658-664`) ignores
+    // it and inserts the route; the per-packet recursive lookup
+    // (`inet_cmn_rte_table_recursive_lookup_cache`, `:4521-4560`) resolves the next hop. Only
+    // static routes are held back, in their own unresolved list (`:2346-2406`).
+    Fib fib;
+    fib.set_usage_threshold(-1);
+    fib.set_load_type(0);
+    // One local network: 192.168.0.0/24 on interface 1. Nothing else is directly connected.
+    fib.set_port_resolver([](Ipv4Address address) {
+        if (Ipv4Prefix::parse("192.168.0.0/24")->contains(address)) return PortInfo{1, 0};
+        return PortInfo{};
+    });
+    // The IGP route that covers the BGP next hop, itself reached over the local network.
+    REQUIRE(fib.add(p("203.0.113.0/24"), hop("192.168.0.2", kIfaceInvalid), RouteProto::Ospf, 110).outcome ==
+            AddOutcome::Created);
+    // The ordinary eBGP case: a next hop inside that prefix, not on any local network, offered
+    // without the `indirect_next_hop` option -- which is what a routing protocol does.
+    const AddResult r = fib.add(p("10.0.0.0/8"), hop("203.0.113.5", kIfaceInvalid), RouteProto::Bgp, 20);
+    CHECK(r.outcome == AddOutcome::Created);
+    CHECK(r.changed_forwarding);
+    REQUIRE(fib.find(p("10.0.0.0/8")) != nullptr);
+    // It keeps the port info it came with: undefined, to be resolved per packet.
+    CHECK_FALSE(fib.find(p("10.0.0.0/8"))->hops.front().port.defined());
+
+    const LookupResult lr = fib.lookup(a("10.1.2.3"), first_hop());
+    REQUIRE(lr.found);
+    CHECK(lr.steps == 2);
+    CHECK(lr.port.iface == 1);
+    CHECK(lr.next_hop == a("192.168.0.2"));
+    CHECK(lr.matched == p("10.0.0.0/8"));
+    CHECK(lr.proto == RouteProto::Bgp);
+    CHECK(fib.size() == 2);
+}
+
+TEST_CASE("a static route resolved through another route follows it instead of freezing its hop") {
+    // Finding I15. `ip_cmn_rte_static_route_add` (`ip_cmn_rte_table.ex.c:2346-2406`) uses the
+    // lookup only to decide resolved-or-not; on success it hands
+    // `Inet_Cmn_Rte_Table_Entry_Add` the port_info the configuration came with and flags the
+    // resolving route with `ip_cmn_rte_table_entry_static_flag_set`. The resolving route's own
+    // next hop is never copied in, so the recursive lookup re-resolves the static route's hop
+    // per packet.
+    Fib fib;
+    fib.set_usage_threshold(-1);
+    fib.set_load_type(0);
+    fib.set_port_resolver([](Ipv4Address address) {
+        if (Ipv4Prefix::parse("192.168.0.0/24")->contains(address)) return PortInfo{1, 0};
+        if (Ipv4Prefix::parse("192.168.9.0/24")->contains(address)) return PortInfo{2, 0};
+        return PortInfo{};
+    });
+    // The static route parks: its next hop is on no local network and no route covers it yet.
+    CHECK(fib.add(p("10.0.0.0/8"), hop("172.16.5.5", kIfaceInvalid), RouteProto::Static, 1).outcome ==
+          AddOutcome::Rejected);
+    CHECK(fib.unresolved_count() == 1);
+    // The IGP route that releases it, out of interface 1.
+    REQUIRE(fib.add(p("172.16.0.0/16"), hop("192.168.0.1", kIfaceInvalid), RouteProto::Ospf, 110).outcome ==
+            AddOutcome::Created);
+    REQUIRE(fib.find(p("10.0.0.0/8")) != nullptr);
+    CHECK(fib.find(p("172.16.0.0/16"))->resolves_static);
+    // It carries the next hop it was configured with and no port info of its own.
+    CHECK(fib.find(p("10.0.0.0/8"))->hops.front().addr == a("172.16.5.5"));
+    CHECK_FALSE(fib.find(p("10.0.0.0/8"))->hops.front().port.defined());
+
+    SECTION("a more specific route to the next hop moves the static route with it") {
+        REQUIRE(fib.add(p("172.16.5.0/24"), hop("192.168.9.1", kIfaceInvalid), RouteProto::Ospf, 110)
+                    .outcome == AddOutcome::Created);
+        const LookupResult lr = fib.lookup(a("10.1.2.3"), first_hop());
+        REQUIRE(lr.found);
+        CHECK(lr.steps == 2);
+        CHECK(lr.port.iface == 2);
+        CHECK(lr.next_hop == a("192.168.9.1"));
+        CHECK(lr.matched == p("10.0.0.0/8"));
+    }
+
+    SECTION("without a more specific route it resolves through the one that released it") {
+        const LookupResult lr = fib.lookup(a("10.1.2.3"), first_hop());
+        REQUIRE(lr.found);
+        CHECK(lr.steps == 2);
+        CHECK(lr.port.iface == 1);
+        CHECK(lr.next_hop == a("192.168.0.1"));
+    }
 }

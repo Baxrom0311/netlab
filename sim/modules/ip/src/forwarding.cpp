@@ -445,12 +445,18 @@ ArrivalResult packet_arrival(ModuleData& md, packet::Packet& pk, std::int32_t in
         datagram_dest_get(md, d, rec);
     }
 
-    if (rec.destroy_pkt) {
+    // Finding I4. The reference discards a datagram here -- before the received statistics and
+    // without charging the CPU -- only when the destination lookup returned FAILURE
+    // (`ip_rte_support.ex.c:1893-1927`), and the only site in a non-MANET node that does so is
+    // the multicast one (`:7116`). Every unicast reason sets `destroy_pkt` and returns SUCCESS:
+    // "No route to destination" (`:6247`), "Null0 next hop" (`:6354`), "Invalid Output interface"
+    // (`:6397`), "Dropped on a non-routing node" (`:6499`, `:6997`), "Forwarding interface is
+    // Loopback" (`:6511`), "No Valid Next hops" (`:6659`). Those datagrams are counted as
+    // received (`:1980`), queued for the forwarding CPU (`ip_rte_central_cpu.pr.c:291-310`) and
+    // discarded only once their service completes, by `ip_rte_packet_send` (`:2426`).
+    if (rec.destroy_pkt && rec.dest_type == PktDestType::Multicast) {
         const DropReason reason = rec.drop == DropReason::None ? DropReason::RoutingBlackhole : rec.drop;
         (void)dgram_set(pk, d);
-        if (reason == DropReason::NoRouteToDestination || reason == DropReason::NoRouteToDestinationHost) {
-            (void)icmp_error_send(md, pk, icmp::msg_dest_unreachable, icmp::code_host_unreachable);
-        }
         discard(md, pk, reason);
         return ArrivalResult::Dropped;
     }
@@ -596,6 +602,11 @@ void packet_send(ModuleData& md, packet::Packet pk) {
     }
     if (rec->destroy_pkt) {
         const DropReason reason = rec->drop == DropReason::None ? DropReason::RoutingBlackhole : rec->drop;
+        // The ICMP error belongs to the discard, and since finding I4 the discard of an
+        // unroutable unicast datagram happens here, after the CPU has served it.
+        if (reason == DropReason::NoRouteToDestination || reason == DropReason::NoRouteToDestinationHost) {
+            (void)icmp_error_send(md, pk, icmp::msg_dest_unreachable, icmp::code_host_unreachable);
+        }
         discard(md, pk, reason);
         return;
     }
@@ -652,6 +663,23 @@ void frag_send(ModuleData& md, packet::Packet pk) {
     const Iface* f = md.ifaces.valid(rec->out_iface) ? &md.ifaces.at(rec->out_iface) : nullptr;
     // `IP.Traffic Sent` counts every fragment handed down (spec 10.2).
     write_rate(md.stats.traffic_sent, 1.0);
+    // Outgoing interface load (finding I19). `ip_inface_statistic_update` accumulates the
+    // packet's bits into the interface's load total (`ip_rte_support.ex.c:4733`) and then sets
+    // the per-second figure to that total divided by the elapsed simulation time (`:4788`) -- a
+    // run-long average, not a windowed rate. Until now nothing in this tree assigned `load_bps`,
+    // so every reader -- the `iface_load` attribute of the `ip_encap_ind_v4` ICI below, and
+    // through it any IGRP-style metric -- saw a permanent zero.
+    //
+    // The gate is the reference's own and is NOT an optimisation we may drop: `ip_rte_frag_send`
+    // calls the updater only when the node runs IGRP (`:5216-5219`, "for simulation efficiency
+    // purposes, we will call it only if IGRP is enabled"), and the bit is the node-wide union,
+    // not this interface's. `spec-ip-icmp.md` 10.2 already recorded that condition.
+    if (f != nullptr && (md.node_routing_protocols & rte_proto_bit::igrp) != 0) {
+        Iface& out = md.ifaces.at(rec->out_iface);
+        out.load_bits += static_cast<double>(pk.size_bits());
+        const double elapsed = now_time().seconds();
+        if (elapsed > 0) out.load_bps = out.load_bits / elapsed;
+    }
     const bool queued = f != nullptr && f->qos.scheme != QueueScheme::None &&
                         md.output_ifaces.count(rec->out_iface) != 0;
     if (!queued) {

@@ -900,3 +900,57 @@ TEST_CASE("a RED profile with no matching class still drops, on a synthesised Be
         CHECK(r.mark_probability_denominator == 10.0);
     }
 }
+
+TEST_CASE("RED's idle decay is measured from the interface's last idle, not the queue's", "[qos][red]") {
+    // Finding I7. The reference keeps `start_idle_time` per queue (`oms_qm.h:528-530`) but writes
+    // it only through `oms_qm_initialize_all_pools` (`oms_qm.ex.c:3858-3860`, which calls
+    // `oms_qm_red_variables_update`, `oms_qm.ex.c:3333-3334`), and the dequeue path reaches that
+    // only once every queue is empty and the processor is marked idle (`oms_qm.ex.c:1211-1227`).
+    // A queue that drains while the interface keeps serving another queue therefore carries the
+    // OLD stamp, so its average decays over the longer span and more of its traffic survives RED.
+    QueueProfile p = two_queues(QueueScheme::Rr, 1.0, 1.0);
+    p.aggregate_limit = 100000;
+    p.queues[0].queue_limit = 100000;
+    p.queues[1].queue_limit = 100000;
+    p.queues[1].red = RedMode::Red;
+    p.queues[1].red_params.exponential_weight = 1;  // w = 1/2: readable whole-step decay
+    p.queues[1].red_params.match_property = MatchKind::Precedence;
+    p.queues[1].red_params.rows = {RedParams::Row{1, 0.75, 8.0, 1}};
+    QueueManager qm;
+    qm.configure(p, 1e6, 100000000, 1500);
+
+    const PacketInfo low = info(1000, 0);    // precedence 0 -> queue 0
+    const PacketInfo high = info(1000, 32);  // precedence 1 -> queue 1
+    REQUIRE(qm.classify(high) == 1);
+
+    // Six arrivals at t = 0 drive queue 1's average to 4.03125 (0, 0.5, 1.25, 2.125, 3.0625,
+    // 4.03125 -- the queue size at each arrival is 0..5 and avg = avg/2 + size/2).
+    for (int k = 0; k < 6; ++k) {
+        REQUIRE(qm.enqueue(pkt(8000), high, SimTime{}, true, never_drop()) == EnqueueVerdict::Accept);
+    }
+    CHECK(qm.red_average(1) == Approx(4.03125));
+    // Queue 0 is loaded so that draining queue 1 never leaves the interface idle.
+    for (int k = 0; k < 20; ++k) {
+        REQUIRE(qm.enqueue(pkt(8000), low, SimTime{}, true, never_drop()) == EnqueueVerdict::Accept);
+    }
+
+    // At t = 1 ms round robin drains queue 1 while queue 0 still holds packets. `server_idle` is
+    // never reached, so nothing re-stamps the idle base.
+    const SimTime drain = SimTime::from_seconds(0.001);
+    for (int k = 0; k < 12; ++k) (void)qm.dequeue(drain);
+    REQUIRE(qm.packets_in(1) == 0);
+    REQUIRE(qm.packets_in(0) > 0);
+
+    // At t = 3 ms a precedence-1 packet arrives to the empty queue 1. The decay runs over three
+    // whole 1 ms steps from t = 0, not two from t = 1 ms: 4.03125 * 2^-3 = 0.50390625 against
+    // 4.03125 * 2^-2 = 1.0078125.
+    const SimTime arrival = SimTime::from_seconds(0.003);
+    double draw = 0.03;
+    Uniform01 u{[&draw] { return draw; }};
+    const EnqueueVerdict v = qm.enqueue(pkt(8000), high, arrival, true, u);
+    CHECK(qm.red_average(1) == Approx(0.50390625));
+    // 0.50390625 is below the 0.75 minimum, so no draw can select it. Measured from the queue's
+    // own drain the average would be 1.0078125, inside the band, and a draw of 0.03 is under the
+    // resulting probability (1.0078125 - 0.75) / (8.0 - 0.75) = 0.0355603448.
+    CHECK(v == EnqueueVerdict::Accept);
+}
