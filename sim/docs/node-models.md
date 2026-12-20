@@ -6,8 +6,8 @@ packet streams and statistic wires between them are indexed. A process model tha
 every state and transition still does nothing useful in a node wired differently from the one the
 reference ships.
 
-This document records how that structure is obtained, what the first thirty-one devices turned out
-to contain, and what we are missing before we can build them.
+This document records how that structure is obtained, what the 392 extracted devices contain, and
+what we are missing before we can build them.
 
 ## 1. How the structure is read
 
@@ -25,45 +25,93 @@ the number of promoted attributes. Those are structural facts of the same kind a
 layouts and pipeline-stage orderings that `CONTRACT.md` already admits, and they are
 re-implemented in our own code, never copied.
 
-## 2. The thirty-one devices read so far (2026-12-18)
+`tools/nd-batch.sh` runs that over a list of models, one VM job per chunk, and `tools/nd-json.py`
+turns each extracted source into one staging JSON file of those facts.
+`sim/tools/opnet/nodelib_import.py` is the repository's own half: it reads the staging directory
+and writes `sim/modules/model/library/devices/`, one `.nlm` JSON document per model family plus
+`index.tsv`, the census, and `skipped.tsv`. Measured 2026-12-20 on this machine: **1.5 to 27 s per
+model** in the VM depending on the model's size, 393 models in about 35 minutes of VM time across
+14 jobs of 30.
 
-"modules" counts processors and queues; transceivers are counted separately because they are
-distinct object kinds in the reference (`OBJ_ND_PT_TX`, `OBJ_ND_PT_RX` and the bus and radio
-equivalents), not processors running a model.
+## 2. The device census (2026-12-20)
 
-| node model | modules | tx/rx | streams | stat wires | promoted attrs |
-|---|---|---|---|---|---|
-| `atm4_ethernet2_gtwy_adv` | 50 | 12 | 102 | 4 | 89 |
-| `ethernet4_slip8_gtwy_adv` | 26 | 24 | 70 | 8 | 84 |
-| `ethernet4_switch_with_layer3_adv` | 24 | 8 | 50 | 8 | 87 |
-| `ethernet16_bridge_adv` | 17 | 32 | 64 | 32 | 21 |
-| `ethernet16_switch_adv` | 17 | 32 | 64 | 32 | 21 |
-| `fddi16_switch_adv` | 17 | 32 | 64 | 0 | 21 |
-| `tr16_switch_adv` | 17 | 32 | 64 | 0 | 21 |
-| `ip32_cloud_adv` | 16 | 64 | 92 | 0 | 70 |
-| `serial4_hub_adv` | 16 | 8 | 34 | 0 | 72 |
-| `ethernet_cache_server_adv` | 12 | 2 | 24 | 2 | 69 |
-| `ethernet_server_adv` | 12 | 2 | 24 | 2 | 68 |
-| `ethernet_wkstn_adv` | 12 | 2 | 24 | 2 | 66 |
-| `ethernet_printer_adv` | 11 | 2 | 22 | 2 | 67 |
-| `ppp_server_adv` | 10 | 2 | 20 | 0 | 66 |
-| `ppp_wkstn_adv` | 10 | 2 | 20 | 0 | 65 |
-| `ethernet8_bridge_adv` | 9 | 16 | 32 | 16 | 13 |
-| `atm4_crossconn_adv` | 7 | 8 | 19 | 0 | 2 |
-| `atm8_cloud_adv` | 7 | 16 | 27 | 0 | 2 |
-| `ethcoax_station_adv` | 5 | 0 | 6 | 5 | 4 |
-| `ethernet4_bridge_adv` | 5 | 8 | 16 | 8 | 9 |
-| `ethernet4_layer4_switch_adv` | 5 | 8 | 16 | 8 | 9 |
-| `ethernet4_switch_adv` | 5 | 8 | 16 | 8 | 9 |
-| `ethernet_lan_probe_adv` | 5 | 2 | 8 | 2 | 38 |
-| `ethernet_station_adv` | 4 | 2 | 12 | 2 | 4 |
-| `fr32_cloud` | 3 | 64 | 67 | 0 | 4 |
-| `fr4_station_adv` | 2 | 8 | 10 | 0 | 7 |
-| `ethernet16_hub_adv` | 1 | 32 | 32 | 16 | 0 |
-| `ethernet4_hub_adv` | 1 | 8 | 8 | 4 | 0 |
-| `fddi4_hub_adv` | 1 | 8 | 8 | 0 | 0 |
-| `ip_vpn_config` | 1 | 0 | 0 | 0 | 1 |
-| `tr4_hub_adv` | 1 | 8 | 8 | 0 | 0 |
+**392 of the 404 node models are in the library**, in `sim/modules/model/library/devices/`,
+one document per model family. Per-device numbers are in `index.tsv` there; this is the per-family
+summary. "modules" counts processors and queues; transceivers are counted separately because they
+are distinct object kinds in the reference, not processors running a model.
+
+| family | in library | in the installation | modules | tx/rx | streams | stat wires | promoted attrs |
+|---|---|---|---|---|---|---|---|
+| `inet` | 61 | 62 | 2642 | 2110 | 6954 | 542 | 5860 |
+| `umts` | 25 | 25 | 825 | 324 | 2000 | 54 | 1641 |
+| `bridges` | 24 | 24 | 538 | 1028 | 2056 | 564 | 634 |
+| `ethcoax` | 24 | 24 | 669 | 398 | 1484 | 275 | 1647 |
+| `ethernet` | 23 | 23 | 517 | 1764 | 2738 | 1256 | 1042 |
+| `ip` | 19 | 22 | 190 | 930 | 1238 | 2 | 906 |
+| `fc` | 18 | 18 | 361 | 250 | 882 | 6 | 843 |
+| `tr` | 15 | 15 | 174 | 356 | 672 | 0 | 406 |
+| `atm` | 14 | 14 | 117 | 278 | 467 | 0 | 223 |
+| `frelay` | 13 | 13 | 72 | 352 | 459 | 0 | 273 |
+| `fddi` | 10 | 10 | 126 | 288 | 518 | 0 | 300 |
+| `lane` | 10 | 10 | 196 | 40 | 390 | 6 | 474 |
+| `llm` | 9 | 9 | 90 | 480 | 642 | 0 | 583 |
+| `tdma` | 9 | 9 | 118 | 36 | 220 | 8 | 494 |
+| `wimax` | 9 | 9 | 300 | 148 | 682 | 42 | 787 |
+| `wireless_lan` | 9 | 9 | 166 | 48 | 335 | 26 | 591 |
+| `3dnv_examples` | 8 | 8 | 8 | 0 | 0 | 0 | 54 |
+| `applications` | 8 | 8 | 174 | 104 | 424 | 58 | 471 |
+| `docsis` | 8 | 8 | 105 | 48 | 324 | 2 | 436 |
+| `mobile_ip` | 7 | 7 | 186 | 162 | 512 | 72 | 577 |
+| `pricing` | 7 | 7 | 6 | 330 | 330 | 0 | 0 |
+| `utilities` | 7 | 11 | 25 | 20 | 105 | 18 | 94 |
+| `wireless` | 7 | 7 | 57 | 18 | 112 | 2 | 265 |
+| `sna` | 5 | 5 | 80 | 46 | 176 | 12 | 318 |
+| `srp` | 5 | 5 | 91 | 56 | 213 | 18 | 263 |
+| `xdsl` | 5 | 5 | 164 | 172 | 450 | 4 | 413 |
+| `example_networks` | 4 | 4 | 31 | 94 | 140 | 32 | 93 |
+| `jammers` | 4 | 4 | 4 | 5 | 5 | 3 | 27 |
+| `haipe` | 3 | 3 | 13 | 4 | 22 | 4 | 47 |
+| `traf_gen` | 3 | 3 | 12 | 6 | 20 | 4 | 76 |
+| `x25` | 3 | 3 | 12 | 44 | 60 | 4 | 64 |
+| `base` | 2 | 3 | 1 | 0 | 0 | 0 | 3 |
+| `h323` | 2 | 2 | 48 | 8 | 88 | 8 | 188 |
+| `mainframe` | 2 | 2 | 33 | 16 | 74 | 8 | 103 |
+| `manet` | 2 | 2 | 32 | 14 | 66 | 6 | 131 |
+| `atv` | 1 | 1 | 1 | 0 | 0 | 0 | 14 |
+| `gdc` | 1 | 1 | 13 | 2 | 26 | 2 | 71 |
+| `mpls` | 1 | 1 | 1 | 0 | 0 | 0 | 5 |
+| `pstn` | 1 | 3 | 0 | 0 | 0 | 0 | 0 |
+| `servers` | 1 | 1 | 1 | 0 | 0 | 0 | 4 |
+| `tcp` | 1 | 1 | 1 | 2 | 2 | 0 | 4 |
+| `tutorial_req` | 1 | 1 | 1 | 0 | 0 | 0 | 0 |
+| `zigbee` | 1 | 1 | 3 | 2 | 6 | 1 | 15 |
+| **total** | **392** | **404** | **8204** | **9983** | **24892** | **3039** | **20440** |
+
+The 392 devices name **157** distinct process models between them, of which **9**
+are registered in this product today: `bridge_dispatch_v2`, `eth_defer_v2`, `ethernet_hub_v2`, `ethernet_mac_interface`, `ethernet_mac_v2`, `simple_source`, `sink`, `tcp_manager_v3`, `wlan_mac_interface`. So **28**
+of the 392 are working devices, whose every module has a process to run -- 24 ethernet hubs,
+switches, bridges, layer-4 switches and the switched packet analyser, plus 4 module-less
+configuration nodes (`flan_config`, `import_info`, `pricing_preference`, `pstn_flan_config`). The other **364** are
+data: their structure is exact and their modules have nothing to run. The four process models the
+most devices want are `tpal_v3` (214), `ip_encap_v4` (213), `ip_dispatch` (213) and `rip_udp_v3` (206).
+
+**What is NOT in the library.** The promoted attributes are counted, not typed: the reference
+carries each one's data type and symbol map, and nothing of that is extracted, so a device's
+`attributes` list is empty and a scenario cannot yet override anything on one. The promoted
+statistics are counted the same way (64202 across the 392) and nothing more. Radio devices carry
+their antennas as `other` modules and the **100** streams that join a radio transceiver to an
+antenna are counted in `index.tsv` (`omitted_streams`) rather than written, because our
+`ModuleKind` has no kind that is both a stream source and a stream destination.
+
+**Three facts the extraction corrected or found.** The extractor's object-kind table spelt the
+bus transceiver kinds `OBJ_ND_BUS_TX`/`_RX` and the antenna kind `OBJ_ND_ANT`; the installation
+spells them `OBJ_ND_BU_TX`/`_RX` and `OBJ_ND_ANTENNA`, so every bus transceiver and every antenna
+was invisible to the first reading -- which is why the table above gives `ethcoax_station_adv` two
+transceivers where the 2026-12-18 table gave it none. `fddi2_gtwy_adv` ships **two processors both
+named `rsvp`**, which our validator refuses as a duplicate name, so it is the one entry in
+`skipped.tsv` rather than being renamed. Three models wire a stream to channel 1 of a transceiver
+that declares **one** channel (`atm4_ethcoax_tr_slip8_gtwy_adv`, `atm_ethernet4_slip4_srp_router_adv`,
+`ethernet_slip_firewall_adv`); they are carried as they stand and named in the library's test.
 
 **FDDI and Token Ring switch with our bridge.** `fddi16_switch_adv` and `tr16_switch_adv` have
 the same seventeen-module shape as `ethernet16_switch_adv` and run the very same
@@ -71,8 +119,12 @@ the same seventeen-module shape as `ethernet16_switch_adv` and run the very same
 `tr_mac_op_v2`). Our bridge and spanning tree therefore already cover three media, and what those
 two devices need from us is a MAC, not a switch.
 
-The installation holds **404** `.nd.m` files in all (inet 62, umts 25, ethcoax 24, bridges 24,
-ethernet 23, ip 22, fc 18, tr 15, atm 14, frelay 13, lane 10, fddi 10, and the rest).
+The eleven `.nd.m` files not in the library are nine whose base name contains a space
+(`IP Attribute Config`, `IP VPN Config`, `QoS Attribute Config`, `Dist Outcome Visualizer`,
+`Failure Recovery`, `Memory Usage`, `Packet Discarder`, `Simulation Info Export`,
+`PNNI Overload`), which the batch's `copy` back to the shared folder dropped until the paths were
+quoted, and two (`pstn_switch_adv`, `pstn_traffic_region`) on which `Ema_Model_Code_Gen` does not
+return.
 
 ## 3. What the ethernet devices confirmed, rather than revealed
 
@@ -224,13 +276,18 @@ Note also that `framerelay.md` does not record what `atm.md` section 15a does fo
 
 ## 5. What this does not yet do
 
-- Only 31 of 404 node models have been read. The extraction is mechanical and the rest is a matter
-  of running it, but the census above is not the library.
-- Only the four ethernet devices our builder makes are enforced by a test. The `[node]` cases of
-  `netlab_ethernet_tests` (`tests/test_node_agreement.cpp`) pin `ethernet4_hub_adv`,
-  `ethernet4_switch_adv` and `ethernet_station_adv` module for module, stream for stream and
-  statistic wire for statistic wire, exact in both directions, and a fourth case holds
-  `ethcoax_station_adv`'s fixed numbering apart from the point-to-point renumbering. The other
-  twenty-seven devices in the table are recorded here and nowhere else.
+- 392 of 404 node models are in the library and 12 are not: the eleven named in section 2 and
+  `fddi2_gtwy_adv`, which `skipped.tsv` names.
+- 364 of the 392 are data rather than working devices, because the process models their modules
+  name are not in this product (section 2).
+- Only the four ethernet devices our builder makes are checked against the reference's wiring
+  module for module. The `[node]` cases of `netlab_ethernet_tests`
+  (`tests/test_node_agreement.cpp`) pin `ethernet4_hub_adv`, `ethernet4_switch_adv` and
+  `ethernet_station_adv` exactly in both directions, and a fourth case holds
+  `ethcoax_station_adv`'s fixed numbering. What `netlab_model_tests`'s `[devices]` cases check of
+  the other 388 is that each document loads, validates, round-trips through the binary format and
+  satisfies the structural rules -- not that it agrees with a builder of ours, because there is no
+  builder for them.
 - The promoted attributes, which are a device's whole configuration surface (84 on the ethernet
-  gateway, 87 on the layer-3 switch), are counted here but not extracted field by field.
+  gateway, 87 on the layer-3 switch), are counted but not extracted field by field, so no device
+  in the library carries an attribute a scenario can set.

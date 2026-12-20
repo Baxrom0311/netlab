@@ -1,0 +1,154 @@
+{
+ "format_major": 1,
+ "format_minor": 1,
+ "name": "opnet_3dnv_examples_devices",
+ "description": "Device structures of the OPNET Modeler 14.5 3dnv_examples node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
+ "node_models": [
+  {
+   "name": "ovis_anim_comm_graph",
+   "modules": [
+    {
+     "name": "anim",
+     "kind": "processor",
+     "process_model": "ovis_anim_comm_graph",
+     "x": 62.0,
+     "y": 62.0,
+     "has_position": true
+    }
+   ],
+   "connections": [],
+   "description": "3D Communication Graph Animation"
+  },
+  {
+   "name": "ovis_anim_comm_lines",
+   "modules": [
+    {
+     "name": "anim",
+     "kind": "processor",
+     "process_model": "ovis_anim_comm_lines",
+     "x": 62.0,
+     "y": 62.0,
+     "has_position": true
+    }
+   ],
+   "connections": [],
+   "description": "3D Communication Lines Animation"
+  },
+  {
+   "name": "ovis_anim_dump",
+   "modules": [
+    {
+     "name": "anim",
+     "kind": "processor",
+     "process_model": "ovis_anim_dump",
+     "x": 62.0,
+     "y": 62.0,
+     "has_position": true
+    }
+   ],
+   "connections": [],
+   "description": "3D Cover Animation"
+  },
+  {
+   "name": "ovis_anim_ospfv3_manet",
+   "modules": [
+    {
+     "name": "anim",
+     "kind": "processor",
+     "process_model": "ovis_anim_ospfv3_manet",
+     "x": 62.0,
+     "y": 62.0,
+     "has_position": true
+    }
+   ],
+   "connections": [],
+   "description": "3D OSPFv3-MANET Animation"
+  },
+  {
+   "name": "ovis_anim_pkstat",
+   "modules": [
+    {
+     "name": "anim",
+     "kind": "processor",
+     "process_model": "ovis_anim_pkstat",
+     "x": 62.0,
+     "y": 62.0,
+     "has_position": true
+    }
+   ],
+   "connections": [],
+   "description": "3D Packet Statistics Animation"
+  },
+  {
+   "name": "ovis_anim_radio_rxgroup",
+   "modules": [
+    {
+     "name": "anim",
+     "kind": "processor",
+     "process_model": "ovis_anim_rxgroup",
+     "x": 62.0,
+     "y": 62.0,
+     "has_position": true
+    }
+   ],
+   "connections": [],
+   "description": "3D Receiver Group Animation"
+  },
+  {
+   "name": "ovis_anim_radio_signal",
+   "modules": [
+    {
+     "name": "anim",
+     "kind": "processor",
+     "process_model": "ovis_anim_radio_signal",
+     "x": 62.0,
+     "y": 62.0,
+     "has_position": true
+    }
+   ],
+   "connections": [],
+   "description": "3D Radio Signal Animation"
+  },
+  {
+   "name": "ovis_anim_sim_time_display",
+   "modules": [
+    {
+     "name": "anim",
+     "kind": "processor",
+     "process_model": "ovis_anim_sim_time_display",
+     "x": 200.0,
+     "y": 154.0,
+     "has_position": true
+    }
+   ],
+   "connections": [],
+   "description": "3D Simulation Time Animation"
+  }
+ ],
+ "process_models": [
+  {
+   "name": "ovis_anim_comm_graph"
+  },
+  {
+   "name": "ovis_anim_comm_lines"
+  },
+  {
+   "name": "ovis_anim_dump"
+  },
+  {
+   "name": "ovis_anim_ospfv3_manet"
+  },
+  {
+   "name": "ovis_anim_pkstat"
+  },
+  {
+   "name": "ovis_anim_radio_signal"
+  },
+  {
+   "name": "ovis_anim_rxgroup"
+  },
+  {
+   "name": "ovis_anim_sim_time_display"
+  }
+ ]
+}

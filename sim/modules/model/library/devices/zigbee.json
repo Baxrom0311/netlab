@@ -1,0 +1,152 @@
+{
+ "format_major": 1,
+ "format_minor": 1,
+ "name": "opnet_zigbee_devices",
+ "description": "Device structures of the OPNET Modeler 14.5 zigbee node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
+ "node_models": [
+  {
+   "name": "zigbee_station_adv",
+   "modules": [
+    {
+     "name": "802_15_4_mac",
+     "kind": "processor",
+     "process_model": "802_15_4_mac",
+     "x": 200.0,
+     "y": 338.0,
+     "has_position": true
+    },
+    {
+     "name": "app_layer",
+     "kind": "processor",
+     "process_model": "zigbee_application",
+     "x": 200.0,
+     "y": 154.0,
+     "has_position": true
+    },
+    {
+     "name": "network_layer",
+     "kind": "processor",
+     "process_model": "zigbee_network",
+     "x": 200.0,
+     "y": 246.0,
+     "has_position": true
+    },
+    {
+     "name": "wireless_rx",
+     "kind": "receiver",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "radio"
+       }
+      }
+     ],
+     "x": 246.0,
+     "y": 430.0,
+     "has_position": true
+    },
+    {
+     "name": "wireless_tx",
+     "kind": "transmitter",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "radio"
+       }
+      }
+     ],
+     "x": 154.0,
+     "y": 430.0,
+     "has_position": true
+    }
+   ],
+   "connections": [
+    {
+     "name": "strm_11",
+     "kind": "stream",
+     "src_module": "802_15_4_mac",
+     "src_index": 0,
+     "dst_module": "network_layer",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_7",
+     "kind": "stream",
+     "src_module": "802_15_4_mac",
+     "src_index": 1,
+     "dst_module": "wireless_tx",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_8",
+     "kind": "stream",
+     "src_module": "app_layer",
+     "src_index": 0,
+     "dst_module": "network_layer",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_9",
+     "kind": "stream",
+     "src_module": "network_layer",
+     "src_index": 0,
+     "dst_module": "app_layer",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_10",
+     "kind": "stream",
+     "src_module": "network_layer",
+     "src_index": 1,
+     "dst_module": "802_15_4_mac",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_6",
+     "kind": "stream",
+     "src_module": "wireless_rx",
+     "src_index": 0,
+     "dst_module": "802_15_4_mac",
+     "dst_index": 1
+    },
+    {
+     "name": "stat_0",
+     "kind": "statwire",
+     "src_module": "wireless_rx",
+     "dst_module": "802_15_4_mac",
+     "src_stat": "[0].radio receiver.received power (W)",
+     "dst_stat": "0"
+    }
+   ]
+  }
+ ],
+ "process_models": [
+  {
+   "name": "802_15_4_mac"
+  },
+  {
+   "name": "zigbee_application"
+  },
+  {
+   "name": "zigbee_network"
+  }
+ ]
+}

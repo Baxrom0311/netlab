@@ -1,0 +1,27 @@
+{
+ "format_major": 1,
+ "format_minor": 1,
+ "name": "opnet_mpls_devices",
+ "description": "Device structures of the OPNET Modeler 14.5 mpls node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
+ "node_models": [
+  {
+   "name": "mpls_config",
+   "modules": [
+    {
+     "name": "mpls_config",
+     "kind": "processor",
+     "process_model": "mpls_config",
+     "x": 154.0,
+     "y": 154.0,
+     "has_position": true
+    }
+   ],
+   "connections": []
+  }
+ ],
+ "process_models": [
+  {
+   "name": "mpls_config"
+  }
+ ]
+}

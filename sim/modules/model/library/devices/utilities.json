@@ -1,0 +1,1952 @@
+{
+ "format_major": 1,
+ "format_minor": 1,
+ "name": "opnet_utilities_devices",
+ "description": "Device structures of the OPNET Modeler 14.5 utilities node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
+ "node_models": [
+  {
+   "name": "ethernet8_switched_pkt_analyzer_adv",
+   "modules": [
+    {
+     "name": "eth_switch",
+     "kind": "queue",
+     "process_model": "bridge_dispatch_v2",
+     "x": 338.0,
+     "y": 16.0,
+     "has_position": true
+    },
+    {
+     "name": "hub_rx_0",
+     "kind": "receiver",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 4
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ethernet_v2"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 62.0,
+     "y": 108.0,
+     "has_position": true
+    },
+    {
+     "name": "hub_rx_1",
+     "kind": "receiver",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 4
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ethernet_v2"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 614.0,
+     "y": 108.0,
+     "has_position": true
+    },
+    {
+     "name": "hub_rx_2",
+     "kind": "receiver",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 4
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ethernet_v2"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 62.0,
+     "y": 246.0,
+     "has_position": true
+    },
+    {
+     "name": "hub_rx_3",
+     "kind": "receiver",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 4
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ethernet_v2"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 614.0,
+     "y": 246.0,
+     "has_position": true
+    },
+    {
+     "name": "hub_rx_4",
+     "kind": "receiver",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 4
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ethernet_v2"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 62.0,
+     "y": 384.0,
+     "has_position": true
+    },
+    {
+     "name": "hub_rx_5",
+     "kind": "receiver",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 4
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ethernet_v2"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 614.0,
+     "y": 384.0,
+     "has_position": true
+    },
+    {
+     "name": "hub_rx_6",
+     "kind": "receiver",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 4
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ethernet_v2"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 62.0,
+     "y": 522.0,
+     "has_position": true
+    },
+    {
+     "name": "hub_rx_7",
+     "kind": "receiver",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 4
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ethernet_v2"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 614.0,
+     "y": 522.0,
+     "has_position": true
+    },
+    {
+     "name": "hub_tx_0",
+     "kind": "transmitter",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 4
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ethernet_v2"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 154.0,
+     "y": 108.0,
+     "has_position": true
+    },
+    {
+     "name": "hub_tx_1",
+     "kind": "transmitter",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 4
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ethernet_v2"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 706.0,
+     "y": 108.0,
+     "has_position": true
+    },
+    {
+     "name": "hub_tx_2",
+     "kind": "transmitter",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 4
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ethernet_v2"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 154.0,
+     "y": 246.0,
+     "has_position": true
+    },
+    {
+     "name": "hub_tx_3",
+     "kind": "transmitter",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 4
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ethernet_v2"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 706.0,
+     "y": 246.0,
+     "has_position": true
+    },
+    {
+     "name": "hub_tx_4",
+     "kind": "transmitter",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 4
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ethernet_v2"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 154.0,
+     "y": 384.0,
+     "has_position": true
+    },
+    {
+     "name": "hub_tx_5",
+     "kind": "transmitter",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 4
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ethernet_v2"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 706.0,
+     "y": 384.0,
+     "has_position": true
+    },
+    {
+     "name": "hub_tx_6",
+     "kind": "transmitter",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 4
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ethernet_v2"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 154.0,
+     "y": 522.0,
+     "has_position": true
+    },
+    {
+     "name": "hub_tx_7",
+     "kind": "transmitter",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 4
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ethernet_v2"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 706.0,
+     "y": 522.0,
+     "has_position": true
+    },
+    {
+     "name": "mac_0",
+     "kind": "queue",
+     "process_model": "ethernet_mac_v2",
+     "x": 108.0,
+     "y": 62.0,
+     "has_position": true
+    },
+    {
+     "name": "mac_1",
+     "kind": "queue",
+     "process_model": "ethernet_mac_v2",
+     "x": 660.0,
+     "y": 62.0,
+     "has_position": true
+    },
+    {
+     "name": "mac_2",
+     "kind": "queue",
+     "process_model": "ethernet_mac_v2",
+     "x": 108.0,
+     "y": 200.0,
+     "has_position": true
+    },
+    {
+     "name": "mac_3",
+     "kind": "queue",
+     "process_model": "ethernet_mac_v2",
+     "x": 660.0,
+     "y": 200.0,
+     "has_position": true
+    },
+    {
+     "name": "mac_4",
+     "kind": "queue",
+     "process_model": "ethernet_mac_v2",
+     "x": 108.0,
+     "y": 338.0,
+     "has_position": true
+    },
+    {
+     "name": "mac_5",
+     "kind": "queue",
+     "process_model": "ethernet_mac_v2",
+     "x": 660.0,
+     "y": 338.0,
+     "has_position": true
+    },
+    {
+     "name": "mac_6",
+     "kind": "queue",
+     "process_model": "ethernet_mac_v2",
+     "x": 108.0,
+     "y": 476.0,
+     "has_position": true
+    },
+    {
+     "name": "mac_7",
+     "kind": "queue",
+     "process_model": "ethernet_mac_v2",
+     "x": 660.0,
+     "y": 476.0,
+     "has_position": true
+    }
+   ],
+   "connections": [
+    {
+     "name": "eth_switch_to_mac_0",
+     "kind": "stream",
+     "src_module": "eth_switch",
+     "src_index": 0,
+     "dst_module": "mac_0",
+     "dst_index": 1
+    },
+    {
+     "name": "eth_switch_to_mac_1",
+     "kind": "stream",
+     "src_module": "eth_switch",
+     "src_index": 1,
+     "dst_module": "mac_1",
+     "dst_index": 1
+    },
+    {
+     "name": "eth_switch_to_mac_2",
+     "kind": "stream",
+     "src_module": "eth_switch",
+     "src_index": 2,
+     "dst_module": "mac_2",
+     "dst_index": 1
+    },
+    {
+     "name": "eth_switch_to_mac_3",
+     "kind": "stream",
+     "src_module": "eth_switch",
+     "src_index": 3,
+     "dst_module": "mac_3",
+     "dst_index": 1
+    },
+    {
+     "name": "eth_switch_to_mac_4",
+     "kind": "stream",
+     "src_module": "eth_switch",
+     "src_index": 4,
+     "dst_module": "mac_4",
+     "dst_index": 1
+    },
+    {
+     "name": "eth_switch_to_mac_5",
+     "kind": "stream",
+     "src_module": "eth_switch",
+     "src_index": 5,
+     "dst_module": "mac_5",
+     "dst_index": 1
+    },
+    {
+     "name": "eth_switch_to_mac_6",
+     "kind": "stream",
+     "src_module": "eth_switch",
+     "src_index": 6,
+     "dst_module": "mac_6",
+     "dst_index": 1
+    },
+    {
+     "name": "eth_switch_to_mac_7",
+     "kind": "stream",
+     "src_module": "eth_switch",
+     "src_index": 7,
+     "dst_module": "mac_7",
+     "dst_index": 1
+    },
+    {
+     "name": "hub_rx_to_mac_00",
+     "kind": "stream",
+     "src_module": "hub_rx_0",
+     "src_index": 0,
+     "dst_module": "mac_0",
+     "dst_index": 2
+    },
+    {
+     "name": "hub_rx_to_mac_01",
+     "kind": "stream",
+     "src_module": "hub_rx_0",
+     "src_index": 1,
+     "dst_module": "mac_0",
+     "dst_index": 3
+    },
+    {
+     "name": "hub_rx_to_mac_02",
+     "kind": "stream",
+     "src_module": "hub_rx_0",
+     "src_index": 2,
+     "dst_module": "mac_0",
+     "dst_index": 4
+    },
+    {
+     "name": "hub_rx_to_mac_03",
+     "kind": "stream",
+     "src_module": "hub_rx_0",
+     "src_index": 3,
+     "dst_module": "mac_0",
+     "dst_index": 5
+    },
+    {
+     "name": "hub_rx_to_mac_10",
+     "kind": "stream",
+     "src_module": "hub_rx_1",
+     "src_index": 0,
+     "dst_module": "mac_1",
+     "dst_index": 2
+    },
+    {
+     "name": "hub_rx_to_mac_11",
+     "kind": "stream",
+     "src_module": "hub_rx_1",
+     "src_index": 1,
+     "dst_module": "mac_1",
+     "dst_index": 3
+    },
+    {
+     "name": "hub_rx_to_mac_12",
+     "kind": "stream",
+     "src_module": "hub_rx_1",
+     "src_index": 2,
+     "dst_module": "mac_1",
+     "dst_index": 4
+    },
+    {
+     "name": "hub_rx_to_mac_13",
+     "kind": "stream",
+     "src_module": "hub_rx_1",
+     "src_index": 3,
+     "dst_module": "mac_1",
+     "dst_index": 5
+    },
+    {
+     "name": "hub_rx_to_mac_20",
+     "kind": "stream",
+     "src_module": "hub_rx_2",
+     "src_index": 0,
+     "dst_module": "mac_2",
+     "dst_index": 2
+    },
+    {
+     "name": "hub_rx_to_mac_21",
+     "kind": "stream",
+     "src_module": "hub_rx_2",
+     "src_index": 1,
+     "dst_module": "mac_2",
+     "dst_index": 3
+    },
+    {
+     "name": "hub_rx_to_mac_22",
+     "kind": "stream",
+     "src_module": "hub_rx_2",
+     "src_index": 2,
+     "dst_module": "mac_2",
+     "dst_index": 4
+    },
+    {
+     "name": "hub_rx_to_mac_23",
+     "kind": "stream",
+     "src_module": "hub_rx_2",
+     "src_index": 3,
+     "dst_module": "mac_2",
+     "dst_index": 5
+    },
+    {
+     "name": "hub_rx_to_mac_30",
+     "kind": "stream",
+     "src_module": "hub_rx_3",
+     "src_index": 0,
+     "dst_module": "mac_3",
+     "dst_index": 2
+    },
+    {
+     "name": "hub_rx_to_mac_31",
+     "kind": "stream",
+     "src_module": "hub_rx_3",
+     "src_index": 1,
+     "dst_module": "mac_3",
+     "dst_index": 3
+    },
+    {
+     "name": "hub_rx_to_mac_32",
+     "kind": "stream",
+     "src_module": "hub_rx_3",
+     "src_index": 2,
+     "dst_module": "mac_3",
+     "dst_index": 4
+    },
+    {
+     "name": "hub_rx_to_mac_33",
+     "kind": "stream",
+     "src_module": "hub_rx_3",
+     "src_index": 3,
+     "dst_module": "mac_3",
+     "dst_index": 5
+    },
+    {
+     "name": "hub_rx_to_mac_40",
+     "kind": "stream",
+     "src_module": "hub_rx_4",
+     "src_index": 0,
+     "dst_module": "mac_4",
+     "dst_index": 2
+    },
+    {
+     "name": "hub_rx_to_mac_41",
+     "kind": "stream",
+     "src_module": "hub_rx_4",
+     "src_index": 1,
+     "dst_module": "mac_4",
+     "dst_index": 3
+    },
+    {
+     "name": "hub_rx_to_mac_42",
+     "kind": "stream",
+     "src_module": "hub_rx_4",
+     "src_index": 2,
+     "dst_module": "mac_4",
+     "dst_index": 4
+    },
+    {
+     "name": "hub_rx_to_mac_43",
+     "kind": "stream",
+     "src_module": "hub_rx_4",
+     "src_index": 3,
+     "dst_module": "mac_4",
+     "dst_index": 5
+    },
+    {
+     "name": "hub_rx_to_mac_50",
+     "kind": "stream",
+     "src_module": "hub_rx_5",
+     "src_index": 0,
+     "dst_module": "mac_5",
+     "dst_index": 2
+    },
+    {
+     "name": "hub_rx_to_mac_51",
+     "kind": "stream",
+     "src_module": "hub_rx_5",
+     "src_index": 1,
+     "dst_module": "mac_5",
+     "dst_index": 3
+    },
+    {
+     "name": "hub_rx_to_mac_52",
+     "kind": "stream",
+     "src_module": "hub_rx_5",
+     "src_index": 2,
+     "dst_module": "mac_5",
+     "dst_index": 4
+    },
+    {
+     "name": "hub_rx_to_mac_53",
+     "kind": "stream",
+     "src_module": "hub_rx_5",
+     "src_index": 3,
+     "dst_module": "mac_5",
+     "dst_index": 5
+    },
+    {
+     "name": "hub_rx_to_mac_60",
+     "kind": "stream",
+     "src_module": "hub_rx_6",
+     "src_index": 0,
+     "dst_module": "mac_6",
+     "dst_index": 2
+    },
+    {
+     "name": "hub_rx_to_mac_61",
+     "kind": "stream",
+     "src_module": "hub_rx_6",
+     "src_index": 1,
+     "dst_module": "mac_6",
+     "dst_index": 3
+    },
+    {
+     "name": "hub_rx_to_mac_62",
+     "kind": "stream",
+     "src_module": "hub_rx_6",
+     "src_index": 2,
+     "dst_module": "mac_6",
+     "dst_index": 4
+    },
+    {
+     "name": "hub_rx_to_mac_63",
+     "kind": "stream",
+     "src_module": "hub_rx_6",
+     "src_index": 3,
+     "dst_module": "mac_6",
+     "dst_index": 5
+    },
+    {
+     "name": "hub_rx_to_mac_70",
+     "kind": "stream",
+     "src_module": "hub_rx_7",
+     "src_index": 0,
+     "dst_module": "mac_7",
+     "dst_index": 2
+    },
+    {
+     "name": "hub_rx_to_mac_71",
+     "kind": "stream",
+     "src_module": "hub_rx_7",
+     "src_index": 1,
+     "dst_module": "mac_7",
+     "dst_index": 3
+    },
+    {
+     "name": "hub_rx_to_mac_72",
+     "kind": "stream",
+     "src_module": "hub_rx_7",
+     "src_index": 2,
+     "dst_module": "mac_7",
+     "dst_index": 4
+    },
+    {
+     "name": "hub_rx_to_mac_73",
+     "kind": "stream",
+     "src_module": "hub_rx_7",
+     "src_index": 3,
+     "dst_module": "mac_7",
+     "dst_index": 5
+    },
+    {
+     "name": "mac_0_to_eth_switch",
+     "kind": "stream",
+     "src_module": "mac_0",
+     "src_index": 1,
+     "dst_module": "eth_switch",
+     "dst_index": 0
+    },
+    {
+     "name": "mac_0_to_hub_tx0",
+     "kind": "stream",
+     "src_module": "mac_0",
+     "src_index": 2,
+     "dst_module": "hub_tx_0",
+     "dst_index": 0
+    },
+    {
+     "name": "mac_0_to_hub_tx1",
+     "kind": "stream",
+     "src_module": "mac_0",
+     "src_index": 3,
+     "dst_module": "hub_tx_0",
+     "dst_index": 1
+    },
+    {
+     "name": "mac_0_to_hub_tx2",
+     "kind": "stream",
+     "src_module": "mac_0",
+     "src_index": 4,
+     "dst_module": "hub_tx_0",
+     "dst_index": 2
+    },
+    {
+     "name": "mac_0_to_hub_tx3",
+     "kind": "stream",
+     "src_module": "mac_0",
+     "src_index": 5,
+     "dst_module": "hub_tx_0",
+     "dst_index": 3
+    },
+    {
+     "name": "mac_1_to_eth_switch",
+     "kind": "stream",
+     "src_module": "mac_1",
+     "src_index": 1,
+     "dst_module": "eth_switch",
+     "dst_index": 1
+    },
+    {
+     "name": "mac_1_to_hub_tx0",
+     "kind": "stream",
+     "src_module": "mac_1",
+     "src_index": 2,
+     "dst_module": "hub_tx_1",
+     "dst_index": 0
+    },
+    {
+     "name": "mac_1_to_hub_tx1",
+     "kind": "stream",
+     "src_module": "mac_1",
+     "src_index": 3,
+     "dst_module": "hub_tx_1",
+     "dst_index": 1
+    },
+    {
+     "name": "mac_1_to_hub_tx2",
+     "kind": "stream",
+     "src_module": "mac_1",
+     "src_index": 4,
+     "dst_module": "hub_tx_1",
+     "dst_index": 2
+    },
+    {
+     "name": "mac_1_to_hub_tx3",
+     "kind": "stream",
+     "src_module": "mac_1",
+     "src_index": 5,
+     "dst_module": "hub_tx_1",
+     "dst_index": 3
+    },
+    {
+     "name": "mac_2_to_eth_switch",
+     "kind": "stream",
+     "src_module": "mac_2",
+     "src_index": 1,
+     "dst_module": "eth_switch",
+     "dst_index": 2
+    },
+    {
+     "name": "mac_2_to_hub_tx0",
+     "kind": "stream",
+     "src_module": "mac_2",
+     "src_index": 2,
+     "dst_module": "hub_tx_2",
+     "dst_index": 0
+    },
+    {
+     "name": "mac_2_to_hub_tx1",
+     "kind": "stream",
+     "src_module": "mac_2",
+     "src_index": 3,
+     "dst_module": "hub_tx_2",
+     "dst_index": 1
+    },
+    {
+     "name": "mac_2_to_hub_tx2",
+     "kind": "stream",
+     "src_module": "mac_2",
+     "src_index": 4,
+     "dst_module": "hub_tx_2",
+     "dst_index": 2
+    },
+    {
+     "name": "mac_2_to_hub_tx3",
+     "kind": "stream",
+     "src_module": "mac_2",
+     "src_index": 5,
+     "dst_module": "hub_tx_2",
+     "dst_index": 3
+    },
+    {
+     "name": "mac_3_to_eth_switch",
+     "kind": "stream",
+     "src_module": "mac_3",
+     "src_index": 1,
+     "dst_module": "eth_switch",
+     "dst_index": 3
+    },
+    {
+     "name": "mac_3_to_hub_tx0",
+     "kind": "stream",
+     "src_module": "mac_3",
+     "src_index": 2,
+     "dst_module": "hub_tx_3",
+     "dst_index": 0
+    },
+    {
+     "name": "mac_3_to_hub_tx1",
+     "kind": "stream",
+     "src_module": "mac_3",
+     "src_index": 3,
+     "dst_module": "hub_tx_3",
+     "dst_index": 1
+    },
+    {
+     "name": "mac_3_to_hub_tx2",
+     "kind": "stream",
+     "src_module": "mac_3",
+     "src_index": 4,
+     "dst_module": "hub_tx_3",
+     "dst_index": 2
+    },
+    {
+     "name": "mac_3_to_hub_tx3",
+     "kind": "stream",
+     "src_module": "mac_3",
+     "src_index": 5,
+     "dst_module": "hub_tx_3",
+     "dst_index": 3
+    },
+    {
+     "name": "mac_4_to_eth_switch",
+     "kind": "stream",
+     "src_module": "mac_4",
+     "src_index": 1,
+     "dst_module": "eth_switch",
+     "dst_index": 4
+    },
+    {
+     "name": "mac_4_to_hub_tx0",
+     "kind": "stream",
+     "src_module": "mac_4",
+     "src_index": 2,
+     "dst_module": "hub_tx_4",
+     "dst_index": 0
+    },
+    {
+     "name": "mac_4_to_hub_tx1",
+     "kind": "stream",
+     "src_module": "mac_4",
+     "src_index": 3,
+     "dst_module": "hub_tx_4",
+     "dst_index": 1
+    },
+    {
+     "name": "mac_4_to_hub_tx2",
+     "kind": "stream",
+     "src_module": "mac_4",
+     "src_index": 4,
+     "dst_module": "hub_tx_4",
+     "dst_index": 2
+    },
+    {
+     "name": "mac_4_to_hub_tx3",
+     "kind": "stream",
+     "src_module": "mac_4",
+     "src_index": 5,
+     "dst_module": "hub_tx_4",
+     "dst_index": 3
+    },
+    {
+     "name": "mac_5_to_eth_switch",
+     "kind": "stream",
+     "src_module": "mac_5",
+     "src_index": 1,
+     "dst_module": "eth_switch",
+     "dst_index": 5
+    },
+    {
+     "name": "mac_5_to_hub_tx0",
+     "kind": "stream",
+     "src_module": "mac_5",
+     "src_index": 2,
+     "dst_module": "hub_tx_5",
+     "dst_index": 0
+    },
+    {
+     "name": "mac_5_to_hub_tx1",
+     "kind": "stream",
+     "src_module": "mac_5",
+     "src_index": 3,
+     "dst_module": "hub_tx_5",
+     "dst_index": 1
+    },
+    {
+     "name": "mac_5_to_hub_tx2",
+     "kind": "stream",
+     "src_module": "mac_5",
+     "src_index": 4,
+     "dst_module": "hub_tx_5",
+     "dst_index": 2
+    },
+    {
+     "name": "mac_5_to_hub_tx3",
+     "kind": "stream",
+     "src_module": "mac_5",
+     "src_index": 5,
+     "dst_module": "hub_tx_5",
+     "dst_index": 3
+    },
+    {
+     "name": "mac_6_to_eth_switch",
+     "kind": "stream",
+     "src_module": "mac_6",
+     "src_index": 1,
+     "dst_module": "eth_switch",
+     "dst_index": 6
+    },
+    {
+     "name": "mac_6_to_hub_tx0",
+     "kind": "stream",
+     "src_module": "mac_6",
+     "src_index": 2,
+     "dst_module": "hub_tx_6",
+     "dst_index": 0
+    },
+    {
+     "name": "mac_6_to_hub_tx1",
+     "kind": "stream",
+     "src_module": "mac_6",
+     "src_index": 3,
+     "dst_module": "hub_tx_6",
+     "dst_index": 1
+    },
+    {
+     "name": "mac_6_to_hub_tx2",
+     "kind": "stream",
+     "src_module": "mac_6",
+     "src_index": 4,
+     "dst_module": "hub_tx_6",
+     "dst_index": 2
+    },
+    {
+     "name": "mac_6_to_hub_tx3",
+     "kind": "stream",
+     "src_module": "mac_6",
+     "src_index": 5,
+     "dst_module": "hub_tx_6",
+     "dst_index": 3
+    },
+    {
+     "name": "mac_7_to_eth_switch",
+     "kind": "stream",
+     "src_module": "mac_7",
+     "src_index": 1,
+     "dst_module": "eth_switch",
+     "dst_index": 7
+    },
+    {
+     "name": "mac_7_to_hub_tx0",
+     "kind": "stream",
+     "src_module": "mac_7",
+     "src_index": 2,
+     "dst_module": "hub_tx_7",
+     "dst_index": 0
+    },
+    {
+     "name": "mac_7_to_hub_tx1",
+     "kind": "stream",
+     "src_module": "mac_7",
+     "src_index": 3,
+     "dst_module": "hub_tx_7",
+     "dst_index": 1
+    },
+    {
+     "name": "mac_7_to_hub_tx2",
+     "kind": "stream",
+     "src_module": "mac_7",
+     "src_index": 4,
+     "dst_module": "hub_tx_7",
+     "dst_index": 2
+    },
+    {
+     "name": "mac_7_to_hub_tx3",
+     "kind": "stream",
+     "src_module": "mac_7",
+     "src_index": 5,
+     "dst_module": "hub_tx_7",
+     "dst_index": 3
+    },
+    {
+     "name": "hub_tx_0_to_mac_0_stat",
+     "kind": "statwire",
+     "src_module": "hub_tx_0",
+     "dst_module": "mac_0",
+     "src_stat": "[0].point-to-point transmitter.busy",
+     "dst_stat": "0"
+    },
+    {
+     "name": "hub_rx_0_to_mac_0_stat",
+     "kind": "statwire",
+     "src_module": "hub_rx_0",
+     "dst_module": "mac_0",
+     "src_stat": "[0].point-to-point receiver.busy",
+     "dst_stat": "1"
+    },
+    {
+     "name": "hub_tx_1_to_mac_1_stat",
+     "kind": "statwire",
+     "src_module": "hub_tx_1",
+     "dst_module": "mac_1",
+     "src_stat": "[0].point-to-point transmitter.busy",
+     "dst_stat": "0"
+    },
+    {
+     "name": "hub_rx_1_to_mac_1_stat",
+     "kind": "statwire",
+     "src_module": "hub_rx_1",
+     "dst_module": "mac_1",
+     "src_stat": "[0].point-to-point receiver.busy",
+     "dst_stat": "1"
+    },
+    {
+     "name": "hub_tx_2_to_mac_2_stat",
+     "kind": "statwire",
+     "src_module": "hub_tx_2",
+     "dst_module": "mac_2",
+     "src_stat": "[0].point-to-point transmitter.busy",
+     "dst_stat": "0"
+    },
+    {
+     "name": "hub_rx_2_to_mac_2_stat",
+     "kind": "statwire",
+     "src_module": "hub_rx_2",
+     "dst_module": "mac_2",
+     "src_stat": "[0].point-to-point receiver.busy",
+     "dst_stat": "1"
+    },
+    {
+     "name": "hub_tx_3_to_mac_3_stat",
+     "kind": "statwire",
+     "src_module": "hub_tx_3",
+     "dst_module": "mac_3",
+     "src_stat": "[0].point-to-point transmitter.busy",
+     "dst_stat": "0"
+    },
+    {
+     "name": "hub_rx_3_to_mac_3_stat",
+     "kind": "statwire",
+     "src_module": "hub_rx_3",
+     "dst_module": "mac_3",
+     "src_stat": "[0].point-to-point receiver.busy",
+     "dst_stat": "1"
+    },
+    {
+     "name": "hub_tx_4_to_mac_4_stat",
+     "kind": "statwire",
+     "src_module": "hub_tx_4",
+     "dst_module": "mac_4",
+     "src_stat": "[0].point-to-point transmitter.busy",
+     "dst_stat": "0"
+    },
+    {
+     "name": "hub_rx_4_to_mac_4_stat",
+     "kind": "statwire",
+     "src_module": "hub_rx_4",
+     "dst_module": "mac_4",
+     "src_stat": "[0].point-to-point receiver.busy",
+     "dst_stat": "1"
+    },
+    {
+     "name": "hub_tx_5_to_mac_5_stat",
+     "kind": "statwire",
+     "src_module": "hub_tx_5",
+     "dst_module": "mac_5",
+     "src_stat": "[0].point-to-point transmitter.busy",
+     "dst_stat": "0"
+    },
+    {
+     "name": "hub_rx_5_to_mac_5_stat",
+     "kind": "statwire",
+     "src_module": "hub_rx_5",
+     "dst_module": "mac_5",
+     "src_stat": "[0].point-to-point receiver.busy",
+     "dst_stat": "1"
+    },
+    {
+     "name": "hub_tx_6_to_mac_6_stat",
+     "kind": "statwire",
+     "src_module": "hub_tx_6",
+     "dst_module": "mac_6",
+     "src_stat": "[0].point-to-point transmitter.busy",
+     "dst_stat": "0"
+    },
+    {
+     "name": "hub_rx_6_to_mac_6_stat",
+     "kind": "statwire",
+     "src_module": "hub_rx_6",
+     "dst_module": "mac_6",
+     "src_stat": "[0].point-to-point receiver.busy",
+     "dst_stat": "1"
+    },
+    {
+     "name": "hub_tx_7_to_mac_7_stat",
+     "kind": "statwire",
+     "src_module": "hub_tx_7",
+     "dst_module": "mac_7",
+     "src_stat": "[0].point-to-point transmitter.busy",
+     "dst_stat": "0"
+    },
+    {
+     "name": "hub_rx_7_to_mac_7_stat",
+     "kind": "statwire",
+     "src_module": "hub_rx_7",
+     "dst_module": "mac_7",
+     "src_stat": "[0].point-to-point receiver.busy",
+     "dst_stat": "1"
+    }
+   ],
+   "description": "8 port Ethernet Switch/Packet Analyzer"
+  },
+  {
+   "name": "ethernet_pkt_analyzer_adv",
+   "modules": [
+    {
+     "name": "arp",
+     "kind": "processor",
+     "process_model": "ip_arp_v4",
+     "x": 108.0,
+     "y": 154.0,
+     "has_position": true
+    },
+    {
+     "name": "cpu",
+     "kind": "processor",
+     "process_model": "oms_resource_manager",
+     "x": 62.0,
+     "y": 62.0,
+     "has_position": true
+    },
+    {
+     "name": "hub_rx_0_0",
+     "kind": "receiver",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 4
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ethernet_v2"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 62.0,
+     "y": 246.0,
+     "has_position": true
+    },
+    {
+     "name": "hub_tx_0_0",
+     "kind": "transmitter",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 4
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ethernet_v2"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 154.0,
+     "y": 246.0,
+     "has_position": true
+    },
+    {
+     "name": "ip",
+     "kind": "processor",
+     "process_model": "ip_dispatch",
+     "x": 108.0,
+     "y": 108.0,
+     "has_position": true
+    },
+    {
+     "name": "ip_encap",
+     "kind": "processor",
+     "process_model": "ip_encap_v4",
+     "x": 108.0,
+     "y": 62.0,
+     "has_position": true
+    },
+    {
+     "name": "mac",
+     "kind": "queue",
+     "process_model": "ethernet_mac_v2",
+     "x": 108.0,
+     "y": 200.0,
+     "has_position": true
+    }
+   ],
+   "connections": [
+    {
+     "name": "strm_4106",
+     "kind": "stream",
+     "src_module": "arp",
+     "src_index": 0,
+     "dst_module": "mac",
+     "dst_index": 1
+    },
+    {
+     "name": "in_port_0",
+     "kind": "stream",
+     "src_module": "arp",
+     "src_index": 1,
+     "dst_module": "ip",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_1101",
+     "kind": "stream",
+     "src_module": "hub_rx_0_0",
+     "src_index": 0,
+     "dst_module": "mac",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_4115",
+     "kind": "stream",
+     "src_module": "hub_rx_0_0",
+     "src_index": 1,
+     "dst_module": "mac",
+     "dst_index": 2
+    },
+    {
+     "name": "strm_4116",
+     "kind": "stream",
+     "src_module": "hub_rx_0_0",
+     "src_index": 2,
+     "dst_module": "mac",
+     "dst_index": 3
+    },
+    {
+     "name": "strm_4117",
+     "kind": "stream",
+     "src_module": "hub_rx_0_0",
+     "src_index": 3,
+     "dst_module": "mac",
+     "dst_index": 4
+    },
+    {
+     "name": "strm_4114",
+     "kind": "stream",
+     "src_module": "ip",
+     "src_index": 0,
+     "dst_module": "ip_encap",
+     "dst_index": 0
+    },
+    {
+     "name": "port_0",
+     "kind": "stream",
+     "src_module": "ip",
+     "src_index": 1,
+     "dst_module": "arp",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_4113",
+     "kind": "stream",
+     "src_module": "ip_encap",
+     "src_index": 0,
+     "dst_module": "ip",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_4101",
+     "kind": "stream",
+     "src_module": "mac",
+     "src_index": 0,
+     "dst_module": "hub_tx_0_0",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_4112",
+     "kind": "stream",
+     "src_module": "mac",
+     "src_index": 1,
+     "dst_module": "arp",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_4118",
+     "kind": "stream",
+     "src_module": "mac",
+     "src_index": 2,
+     "dst_module": "hub_tx_0_0",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_4119",
+     "kind": "stream",
+     "src_module": "mac",
+     "src_index": 3,
+     "dst_module": "hub_tx_0_0",
+     "dst_index": 2
+    },
+    {
+     "name": "strm_4120",
+     "kind": "stream",
+     "src_module": "mac",
+     "src_index": 4,
+     "dst_module": "hub_tx_0_0",
+     "dst_index": 3
+    },
+    {
+     "name": "stat_0101",
+     "kind": "statwire",
+     "src_module": "hub_tx_0_0",
+     "dst_module": "mac",
+     "src_stat": "[0].point-to-point transmitter.busy",
+     "dst_stat": "0"
+    },
+    {
+     "name": "st_7",
+     "kind": "statwire",
+     "src_module": "hub_rx_0_0",
+     "dst_module": "mac",
+     "src_stat": "[0].point-to-point receiver.busy",
+     "dst_stat": "1"
+    }
+   ],
+   "description": "Ethernet Packet Analyzer"
+  },
+  {
+   "name": "import_info",
+   "modules": [],
+   "connections": []
+  },
+  {
+   "name": "lightweight_node",
+   "modules": [
+    {
+     "name": "no_attrs",
+     "kind": "processor",
+     "process_model": "no_attributes",
+     "x": 200.0,
+     "y": 108.0,
+     "has_position": true
+    }
+   ],
+   "connections": []
+  },
+  {
+   "name": "oms_bgutil_attrib_definer_adv",
+   "modules": [
+    {
+     "name": "bgutil_attr_def",
+     "kind": "processor",
+     "process_model": "oms_bgutil_attr_definer",
+     "x": 108.0,
+     "y": 62.0,
+     "has_position": true
+    }
+   ],
+   "connections": [],
+   "description": "Background Traffic Configuration"
+  },
+  {
+   "name": "oms_buffer_pool_demo",
+   "modules": [
+    {
+     "name": "buffer_pool_demo",
+     "kind": "processor",
+     "process_model": "oms_buffer_pool_demo",
+     "x": 338.0,
+     "y": 154.0,
+     "has_position": true
+    },
+    {
+     "name": "p_1",
+     "kind": "processor",
+     "process_model": "simple_source",
+     "x": 154.0,
+     "y": 246.0,
+     "has_position": true
+    },
+    {
+     "name": "p_2",
+     "kind": "processor",
+     "process_model": "simple_source",
+     "x": 154.0,
+     "y": 154.0,
+     "has_position": true
+    },
+    {
+     "name": "p_3",
+     "kind": "processor",
+     "process_model": "simple_source",
+     "x": 154.0,
+     "y": 62.0,
+     "has_position": true
+    }
+   ],
+   "connections": [
+    {
+     "name": "strm_2",
+     "kind": "stream",
+     "src_module": "p_1",
+     "src_index": 0,
+     "dst_module": "buffer_pool_demo",
+     "dst_index": 2
+    },
+    {
+     "name": "strm_1",
+     "kind": "stream",
+     "src_module": "p_2",
+     "src_index": 0,
+     "dst_module": "buffer_pool_demo",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_0",
+     "kind": "stream",
+     "src_module": "p_3",
+     "src_index": 0,
+     "dst_module": "buffer_pool_demo",
+     "dst_index": 0
+    }
+   ]
+  },
+  {
+   "name": "tr_pkt_analyzer_adv",
+   "modules": [
+    {
+     "name": "arp",
+     "kind": "processor",
+     "process_model": "ip_arp_v4",
+     "x": 108.0,
+     "y": 154.0,
+     "has_position": true
+    },
+    {
+     "name": "cpu",
+     "kind": "processor",
+     "process_model": "oms_resource_manager",
+     "x": 62.0,
+     "y": 62.0,
+     "has_position": true
+    },
+    {
+     "name": "ip",
+     "kind": "processor",
+     "process_model": "ip_dispatch",
+     "x": 108.0,
+     "y": 108.0,
+     "has_position": true
+    },
+    {
+     "name": "ip_encap",
+     "kind": "processor",
+     "process_model": "ip_encap_v4",
+     "x": 108.0,
+     "y": 62.0,
+     "has_position": true
+    },
+    {
+     "name": "mac",
+     "kind": "queue",
+     "process_model": "tr_mac_op_v2",
+     "x": 108.0,
+     "y": 200.0,
+     "has_position": true
+    },
+    {
+     "name": "phy_rx_0_0",
+     "kind": "receiver",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 62.0,
+     "y": 246.0,
+     "has_position": true
+    },
+    {
+     "name": "phy_tx_0_0",
+     "kind": "transmitter",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 154.0,
+     "y": 246.0,
+     "has_position": true
+    }
+   ],
+   "connections": [
+    {
+     "name": "strm_31013",
+     "kind": "stream",
+     "src_module": "arp",
+     "src_index": 0,
+     "dst_module": "mac",
+     "dst_index": 1
+    },
+    {
+     "name": "in_port_0",
+     "kind": "stream",
+     "src_module": "arp",
+     "src_index": 1,
+     "dst_module": "ip",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_9",
+     "kind": "stream",
+     "src_module": "ip",
+     "src_index": 0,
+     "dst_module": "ip_encap",
+     "dst_index": 0
+    },
+    {
+     "name": "port_0",
+     "kind": "stream",
+     "src_module": "ip",
+     "src_index": 1,
+     "dst_module": "arp",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_8",
+     "kind": "stream",
+     "src_module": "ip_encap",
+     "src_index": 0,
+     "dst_module": "ip",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_31011",
+     "kind": "stream",
+     "src_module": "mac",
+     "src_index": 0,
+     "dst_module": "phy_tx_0_0",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_31021",
+     "kind": "stream",
+     "src_module": "mac",
+     "src_index": 1,
+     "dst_module": "arp",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_31010",
+     "kind": "stream",
+     "src_module": "phy_rx_0_0",
+     "src_index": 0,
+     "dst_module": "mac",
+     "dst_index": 0
+    }
+   ],
+   "description": "Token Ring Workstation"
+  }
+ ],
+ "process_models": [
+  {
+   "name": "bridge_dispatch_v2"
+  },
+  {
+   "name": "ethernet_mac_v2"
+  },
+  {
+   "name": "ip_arp_v4"
+  },
+  {
+   "name": "ip_dispatch"
+  },
+  {
+   "name": "ip_encap_v4"
+  },
+  {
+   "name": "no_attributes"
+  },
+  {
+   "name": "oms_bgutil_attr_definer"
+  },
+  {
+   "name": "oms_buffer_pool_demo"
+  },
+  {
+   "name": "oms_resource_manager"
+  },
+  {
+   "name": "simple_source"
+  },
+  {
+   "name": "tr_mac_op_v2"
+  }
+ ]
+}
