@@ -16,6 +16,7 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -27,6 +28,7 @@
 #include "netlab/ip/formats.hpp"
 #include "netlab/process/kp.hpp"
 #include "netlab/refport/unimplemented.hpp"
+#include "struct_fields.hpp"
 
 extern "C" {
 #include "opnet.h"
@@ -54,6 +56,25 @@ namespace npk = netlab::packet;
 namespace oms = netlab::process::oms;
 
 namespace {
+// ---- ip_addr_v4.h -------------------------------------------------------------------------
+// Nothing here. The whole of this header's implementation is the reference's own
+// ref/src/ip_addr_v4.ex.c: 115 procedures and the globals InetI_Invalid_Addr,
+// InetI_Broadcast_v4_Addr, InetI_Default_v4_Addr, InetI_Invalid_v4_Addr, InetI_Addr_Range_Invalid
+// and the five standard IPv6 multicast addresses. The six procedures this file used to write for
+// itself -- inet_address_from_ipv4_address_create, inet_address_mem_alloc,
+// inet_address_ptr_is_multicast, inet_address_ptr_print, inet_ipv6_address_ptr_copy and
+// inet_address_ici_field_print, two of them `unimplemented` aborts -- are the reference's now.
+//
+// The package has an initialiser, ip_address_pkg_init, which fills those globals and defines the
+// four pool-memory handles and the one categorised handle it allocates from. The reference calls
+// it from ip_dispatch.pr.c, which this product does not port, so it is called here on first use of
+// anything in this file that reads one of those globals. Once per process is what the reference
+// gets too: the handles and the globals are file-scope in ip_addr_v4.ex.c.
+void ip_addr_pkg_ready() {
+    static std::once_flag once;
+    std::call_once(once, [] { ::ip_address_pkg_init(); });
+}
+
 using netlab::refport::unimplemented;
 
 npk::Packet* pk(::Packet* p) { return reinterpret_cast<npk::Packet*>(p); }
@@ -87,53 +108,146 @@ np::ProHandle unbox(::OmsT_Pr_Handle p) {
 }
 
 std::string_view sv(const char* s) { return s == nullptr ? std::string_view{} : std::string_view{s}; }
+// The inverse of ip_dgram_fields_set, for the reference's `access` form. DECAP
+// (ip_encap_v4.pr.c:726-800) dereferences the pointer sixteen times and every one is a READ, so
+// the struct can be built on access out of the packet's own named fields; nothing opaque is
+// stored. The buffer is this materialiser's, as the reference's `access` contract says (the field
+// stays in the packet and the model must not free it), and it stays valid until the next access of
+// the same field on the same thread.
+void* ip_dgram_fields_materialise(const npk::Packet& p, std::string_view) {
+    static thread_local ::IpT_Dgram_Fields held;
+    auto d = netlab::ip::dgram_get(p);
+    if (!d) return nullptr;
+    ip_addr_pkg_ready();
+    const auto inet = [](netlab::netaddr::Ipv4Address a) {
+        return ::inet_address_from_ipv4_address_create(a.value());
+    };
+    std::memset(&held, 0, sizeof(held));
+    held.orig_len = static_cast<int>(d->orig_len);
+    held.frag_len = static_cast<int>(d->frag_len);
+    held.ident = static_cast<int>(d->ident);
+    held.ttl = d->ttl;
+    held.src_addr = inet(d->src);
+    held.dest_addr = inet(d->dest);
+    held.next_addr = inet(d->next_addr);
+    held.tunnel_end_addr = InetI_Invalid_Addr;
+    held.net_addr_tunneled = InetI_Invalid_Addr;
+    held.protocol = d->protocol;
+    held.tos = static_cast<int>(d->tos);
+    held.offset = static_cast<int>(d->offset);
+    held.CE = d->ce ? 1 : 0;
+    held.ECT = d->ect ? 1 : 0;
+    held.DF = d->df ? 1 : 0;
+    held.frag = d->frag ? 1 : 0;
+    held.connection_class = static_cast<int>(d->connection_class);
+    held.original_size = static_cast<::OpT_Packet_Size>(d->original_size);
+    held.options_field_set = d->options_set ? 1 : 0;
+    held.icmp_type = d->icmp_type;
+    held.encap_count = static_cast<int>(d->encap_count);
+    return &held;
+}
+
+// ip_rte_ind_v4 declares ONE attribute, `rte_info_fields`, and this product declares it as a
+// 64-bit handle rather than a pointer (ip/formats.cpp, spec 20.24). The reference sets the
+// attribute from a struct it allocated and DECAP reads it back and destroys it, so the seam keeps
+// the struct beside the ICI under the handle it mints and hands DECAP a fresh copy to destroy.
+// Only the eight members DECAP reads are carried; a member no model has asked for yet keeps the
+// create procedure's value, so that nothing invents a plausible zero for it.
+struct RteIndFields {
+    ::InetT_Address interface_received{};
+    int major_port_received = -1;
+    int minor_port_received = 0;
+    int intf_recvd_index = 0;
+    int mtu = 0;
+    double iface_load = 0;
+    double iface_speed = 0;
+    double iface_reliability = 1.0;
+};
+
+std::mutex& rte_ind_mutex() {
+    static std::mutex m;
+    return m;
+}
+std::map<std::int64_t, RteIndFields>& rte_ind_table() {
+    static std::map<std::int64_t, RteIndFields> t;
+    return t;
+}
+
+bool rte_ind_store(npk::Ici& ic, std::string_view attr, const void* fdstruct) {
+    const auto* src = static_cast<const ::IpT_Rte_Ind_Ici_Fields*>(fdstruct);
+    if (src == nullptr) return false;
+    RteIndFields held;
+    held.interface_received = src->interface_received;
+    held.major_port_received = src->major_port_received;
+    held.minor_port_received = src->minor_port_received;
+    held.intf_recvd_index = src->intf_recvd_index;
+    held.mtu = src->mtu;
+    held.iface_load = src->iface_load;
+    held.iface_speed = src->iface_speed;
+    held.iface_reliability = src->iface_reliability;
+    const std::int64_t handle = netlab::refport::next_struct_handle();
+    {
+        const std::lock_guard lk(rte_ind_mutex());
+        auto& table = rte_ind_table();
+        table[handle] = held;
+        // Bounded. The reference frees the struct when the ICI holding it is destroyed, and this
+        // seam cannot see that moment: a packet owns its ICI by value here and destroys it with
+        // itself. So the oldest entries of the SAME module are dropped once it has more than this
+        // many live, which is deterministic because the handles of one module are monotonic in its
+        // own event order. 256 is far more than any read pattern the reference supports -- DECAP
+        // reads the struct once, within the delivery that carried it (ip_encap_v4.pr.c:755-781).
+        constexpr std::size_t kPerModule = 256;
+        const std::int64_t module_hi = handle & ~std::int64_t{0xFFFFFFFF};
+        auto first = table.lower_bound(module_hi);
+        const auto last = table.lower_bound(module_hi + (std::int64_t{1} << 32));
+        auto live = static_cast<std::size_t>(std::distance(first, last));
+        while (live > kPerModule) {
+            first = table.erase(first);
+            --live;
+        }
+    }
+    return kp::op_ici_attr_set_int64(ic, attr, handle).has_value();
+}
+
+void* rte_ind_materialise(const npk::Ici& ic, std::string_view attr) {
+    auto v = kp::op_ici_attr_get(ic, attr);
+    if (!v) return nullptr;
+    const auto* h = std::get_if<std::int64_t>(&*v);
+    if (h == nullptr) return nullptr;
+    RteIndFields held;
+    {
+        const std::lock_guard lk(rte_ind_mutex());
+        const auto it = rte_ind_table().find(*h);
+        if (it == rte_ind_table().end()) return nullptr;
+        held = it->second;
+    }
+    auto* out = ip_rte_ind_ici_fdstruct_create();
+    if (out == OPC_NIL) return nullptr;
+    out->interface_received = held.interface_received;
+    out->major_port_received = held.major_port_received;
+    out->minor_port_received = held.minor_port_received;
+    out->intf_recvd_index = held.intf_recvd_index;
+    out->mtu = held.mtu;
+    out->iface_load = held.iface_load;
+    out->iface_speed = held.iface_speed;
+    out->iface_reliability = held.iface_reliability;
+    return out;
+}
+
+// Registered once, at load: the two structure crossings ip_encap_v4 needs. The registry itself
+// (src/struct_fields.hpp) knows no protocol, and these are the only two entries in it.
+const bool rte_structs_registered = [] {
+    netlab::refport::register_pk_struct(std::string(netlab::ip::encap_support::kDgramFormat), "fields",
+                                       &ip_dgram_fields_materialise);
+    netlab::refport::register_ici_struct(std::string(netlab::ip::fmt_name::rte_ind_v4),
+                                         "rte_info_fields", &rte_ind_materialise, &rte_ind_store);
+    return true;
+}();
+
 }  // namespace
 
 extern "C" {
 
-// ---- ip_addr_v4.h -------------------------------------------------------------------------
-// INETC_ADDRESS_INVALID. The reference's own spelling of "no address": family Invalid over the
-// 254.254.254.254 that ip_addr_v4.h:41 declares as IPC_ADDR_INVALID.
-::InetT_Address InetI_Invalid_Addr = {InetC_Addr_Family_Invalid, {IPC_ADDR_INVALID}};
-
-::InetT_Address inet_address_from_ipv4_address_create(::IpT_Address ipv4_address) {
-    ::InetT_Address a;
-    a.addr_family = InetC_Addr_Family_v4;
-    a.address.ipv4_addr = ipv4_address;
-    return a;
-}
-
-::InetT_Address* inet_address_mem_alloc(void) {
-    auto* a = static_cast<::InetT_Address*>(kp::op_prg_mem_alloc(sizeof(::InetT_Address)));
-    if (a != nullptr) *a = InetI_Invalid_Addr;
-    return a;
-}
-
-::PrgT_Boolean inet_address_ptr_is_multicast(const ::InetT_Address* addr_ptr) {
-    if (addr_ptr == nullptr || addr_ptr->addr_family != InetC_Addr_Family_v4) return OPC_FALSE;
-    // 224.0.0.0/4, RFC 5771.
-    return (addr_ptr->address.ipv4_addr & 0xF0000000U) == 0xE0000000U ? OPC_TRUE : OPC_FALSE;
-}
-
-char* inet_address_ptr_print(char* addr_str, const ::InetT_Address* addr_ptr) {
-    if (addr_str == nullptr) return addr_str;
-    if (addr_ptr == nullptr || addr_ptr->addr_family != InetC_Addr_Family_v4) {
-        std::snprintf(addr_str, INETC_ADDR_STR_LEN, "invalid");
-        return addr_str;
-    }
-    const unsigned a = addr_ptr->address.ipv4_addr;
-    std::snprintf(addr_str, INETC_ADDR_STR_LEN, "%u.%u.%u.%u", (a >> 24) & 0xFFU, (a >> 16) & 0xFFU,
-                  (a >> 8) & 0xFFU, a & 0xFFU);
-    return addr_str;
-}
-
-// IPv6 addresses travel by pointer to a heap Ipv6T_Address and this product models IPv4 only.
-::InetT_Address inet_ipv6_address_ptr_copy(const ::InetT_Address*) {
-    unimplemented("inet_ipv6_address_ptr_copy");
-}
-// A debugger print procedure for an ICI structure attribute. Registered by ip_encap_v4's INIT
-// state and reached only from ODB, which this product has no analogue for.
-void inet_address_ici_field_print(void*, ::PrgT_List*) { unimplemented("inet_address_ici_field_print"); }
 
 // ---- ip_dgram_sup.h -----------------------------------------------------------------------
 // The reference's ip_dgram_v4 charges its `fields` structure 160 bits; ours expands that
@@ -151,6 +265,7 @@ void inet_address_ici_field_print(void*, ::PrgT_List*) { unimplemented("inet_add
 }
 
 ::IpT_Dgram_Fields* ip_dgram_fdstruct_create() {
+    ip_addr_pkg_ready();
     auto* f = static_cast<::IpT_Dgram_Fields*>(kp::op_prg_mem_alloc(sizeof(::IpT_Dgram_Fields)));
     if (f == nullptr) return OPC_NIL;
     std::memset(f, 0, sizeof(*f));
@@ -204,6 +319,20 @@ char* ip_dgram_option_name_find(::IpT_Option_Type option_type) {
 }
 
 // ---- ip_rte_v4.h --------------------------------------------------------------------------
+::IpT_Rte_Ind_Ici_Fields* ip_rte_ind_ici_fdstruct_create() {
+    ip_addr_pkg_ready();
+    auto* f = static_cast<::IpT_Rte_Ind_Ici_Fields*>(
+        kp::op_prg_mem_alloc(sizeof(::IpT_Rte_Ind_Ici_Fields)));
+    if (f == nullptr) return OPC_NIL;
+    std::memset(f, 0, sizeof(*f));
+    f->interface_received = InetI_Invalid_Addr;
+    f->major_port_received = -1;
+    f->minor_port_received = netlab::ip::kMinorPortPhysical;
+    f->intf_recvd_index = netlab::ip::kIfaceInvalid;
+    f->iface_reliability = 1.0;
+    return f;
+}
+
 void ip_rte_ind_ici_fdstruct_destroy(::IpT_Rte_Ind_Ici_Fields* fd_ptr) {
     if (fd_ptr != nullptr) prg_mem_free(fd_ptr);
 }
@@ -225,6 +354,7 @@ int ip_higher_layer_proto_id_find(const char* protocol_label_ptr, ::Boolean* ine
 
 // ---- ip_notif_log_support.h -----------------------------------------------------------------
 void ipnl_protwarn_mcast_no_major_port_specified(::Packet*, ::InetT_Address dest_addr) {
+    ip_addr_pkg_ready();
     char addr[INETC_ADDR_STR_LEN];
     (void)inet_address_ptr_print(addr, &dest_addr);
     (void)kp::op_sim_message(std::string("ip_encap: no multicast major port specified for ") + addr);

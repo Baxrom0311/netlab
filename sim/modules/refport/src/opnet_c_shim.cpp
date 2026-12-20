@@ -22,8 +22,11 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 #include <memory>
 #include <new>
+#include <optional>
+#include <unordered_set>
 #include <string>
 #include <tuple>
 #include <type_traits>
@@ -32,6 +35,7 @@
 
 #include "netlab/process/kp.hpp"
 #include "netlab/refport/unimplemented.hpp"
+#include "struct_fields.hpp"
 
 extern "C" {
 #include "opnet.h"
@@ -67,6 +71,40 @@ static_assert(OPC_DBL_INFINITY == np::kInfiniteDouble);
 static_assert(OPC_DBL_INVALID == np::kDisabledDouble);
 
 namespace {
+
+// An ICI attribute's DECLARED kind, from the format rather than from what the attribute currently
+// holds. The reference's op_ici_attr_set takes one varargs argument whose type only the
+// declaration says, and reading the CURRENT value cannot say it: the reference's own ICI formats
+// declare most attributes with an EMPTY default (finding K2), so a first write would find nothing
+// to read the type from. ip_encap_v4's DECAP is where that showed -- five of the six attributes it
+// sets on ip_encap_ind_v4 are empty-defaulted, and inferring from the value left all five at 0.
+std::optional<npk::FieldKind> ici_attr_kind(const npk::Ici& ic, std::string_view attr) {
+    const auto& fmt = ic.format();
+    if (!fmt) return std::nullopt;
+    auto i = fmt->index_of(attr);
+    if (!i) return std::nullopt;
+    return fmt->fields()[*i].kind;
+}
+
+// Which ICI handles this translation unit allocated. Membership only: nothing iterates it and no
+// result depends on a pointer value.
+std::mutex& c_owned_ici_mutex() {
+    static std::mutex m;
+    return m;
+}
+std::unordered_set<const void*>& c_owned_icis() {
+    static std::unordered_set<const void*> s;
+    return s;
+}
+void note_c_owned_ici(const void* p) {
+    const std::lock_guard lk(c_owned_ici_mutex());
+    c_owned_icis().insert(p);
+}
+bool forget_c_owned_ici(const void* p) {
+    const std::lock_guard lk(c_owned_ici_mutex());
+    return c_owned_icis().erase(p) != 0;
+}
+
 
 // One definition, shared with the prg shim; see netlab/refport/unimplemented.hpp.
 using netlab::refport::unimplemented;
@@ -911,10 +949,18 @@ double op_pk_stamp_time_get(const ::Packet* p) {
 ::Ici* op_ici_create(const char* format_name) {
     auto r = kp::op_ici_create(sv(format_name));
     if (!r) return nullptr;
-    return reinterpret_cast<::Ici*>(new npk::Ici(std::move(*r)));
+    auto* made = new npk::Ici(std::move(*r));
+    note_c_owned_ici(made);
+    return reinterpret_cast<::Ici*>(made);
 }
+// The reference's kernel frees every ICI the model hands it, including one the model got from
+// op_pk_ici_get -- there the kernel's ICI is a free-standing object the packet merely points at,
+// and ip_encap_v4's DECAP does exactly that (:755 then :781). This product's packet OWNS its ICI by
+// value, so destroying the borrowed one would be a double free. Hence the set: this frees what the
+// C side allocated and leaves a borrowed ICI to the packet that holds it, which frees it in turn.
 void op_ici_destroy(::Ici* i) {
     if (!i) return;
+    if (!forget_c_owned_ici(ici(i))) return;
     std::unique_ptr<npk::Ici> owned(ici(i));
     (void) kp::op_ici_destroy(*owned);
 }
@@ -1125,6 +1171,18 @@ void* op_pro_modmem_access(void) { return kp::op_pro_modmem_access().value_or(nu
     // The reference's access form differs from the get form only for packet and struct fields,
     // where the field stays in the packet. For the scalar kinds it is the same read.
     if (!p) return OPC_COMPCODE_FAILURE;
+    // A materialised structure field first: it is not declared in the format (struct_fields.hpp).
+    if (netlab::refport::has_pk_struct(*pk(p), sv(field_name))) {
+        void* built = netlab::refport::materialise_pk_struct(*pk(p), sv(field_name));
+        if (built == nullptr) return OPC_COMPCODE_FAILURE;
+        std::va_list sap;
+        va_start(sap, field_name);
+        auto** sout = va_arg(sap, void**);
+        va_end(sap);
+        if (sout == nullptr) return OPC_COMPCODE_FAILURE;
+        *sout = built;
+        return OPC_COMPCODE_SUCCESS;
+    }
     auto kind = kp::op_pk_nfd_type(*pk(p), sv(field_name));
     if (!kind) return OPC_COMPCODE_FAILURE;
     if (*kind == npk::FieldKind::Packet) {
@@ -1139,7 +1197,7 @@ void* op_pro_modmem_access(void) { return kp::op_pro_modmem_access().value_or(nu
         return OPC_COMPCODE_SUCCESS;
     }
     if (*kind == npk::FieldKind::String || *kind == npk::FieldKind::Bytes)
-        unimplemented("op_pk_nfd_access (struct form)");
+        unimplemented("op_pk_nfd_access (struct form, no materialiser for this field)");
     const auto bits = kp::op_pk_nfd_size(*pk(p), sv(field_name)).value_or(32);
     std::va_list ap;
     va_start(ap, field_name);
@@ -1266,17 +1324,27 @@ void* op_pro_modmem_access(void) { return kp::op_pro_modmem_access().value_or(nu
     // An ICI attribute carries a DECLARED type and a declared default (finding K1), so reading it
     // back is what says which argument the caller pushed.
     if (!i) return OPC_COMPCODE_FAILURE;
-    auto current = kp::op_ici_attr_get(*ici(i), sv(attr_name));
-    if (!current) return OPC_COMPCODE_FAILURE;
+    // A structure attribute FIRST, before the declared type decides: ip_rte_ind_v4 declares
+    // `rte_info_fields` as a 64-bit integer handle (ip/formats.cpp), so the integer branch below
+    // would match it and would read the caller's IpT_Rte_Ind_Ici_Fields* as an int.
+    if (netlab::refport::has_ici_struct(*ici(i), sv(attr_name))) {
+        std::va_list sap;
+        va_start(sap, attr_name);
+        const void* fd = va_arg(sap, const void*);
+        va_end(sap);
+        return ok_fail(netlab::refport::store_ici_struct(*ici(i), sv(attr_name), fd));
+    }
+    const auto kind = ici_attr_kind(*ici(i), sv(attr_name));
+    if (!kind) return OPC_COMPCODE_FAILURE;
     std::va_list ap;
     va_start(ap, attr_name);
     ::Compcode rc = OPC_COMPCODE_FAILURE;
-    if (std::holds_alternative<double>(*current)) {
+    if (*kind == npk::FieldKind::Double) {
         rc = ok_fail(kp::op_ici_attr_set_dbl(*ici(i), sv(attr_name), va_arg(ap, double)).has_value());
-    } else if (std::holds_alternative<std::string>(*current)) {
+    } else if (*kind == npk::FieldKind::String) {
         const char* s = va_arg(ap, const char*);
         rc = ok_fail(kp::op_ici_attr_set_str(*ici(i), sv(attr_name), sv(s)).has_value());
-    } else if (std::holds_alternative<std::int64_t>(*current) || std::holds_alternative<std::uint64_t>(*current)) {
+    } else if (*kind == npk::FieldKind::UInt || *kind == npk::FieldKind::Int) {
         rc = ok_fail(kp::op_ici_attr_set_int32(*ici(i), sv(attr_name), va_arg(ap, int)).has_value());
     } else {
         va_end(ap);
@@ -1288,6 +1356,17 @@ void* op_pro_modmem_access(void) { return kp::op_pro_modmem_access().value_or(nu
 
 ::Compcode op_ici_attr_get(const ::Ici* i, const char* attr_name, ...) {
     if (!i) return OPC_COMPCODE_FAILURE;
+    // As op_ici_attr_set: a structure attribute before the declared type decides.
+    if (netlab::refport::has_ici_struct(*ici(i), sv(attr_name))) {
+        void* built = netlab::refport::materialise_ici_struct(*ici(i), sv(attr_name));
+        std::va_list sap;
+        va_start(sap, attr_name);
+        auto** sout = va_arg(sap, void**);
+        va_end(sap);
+        if (built == nullptr || sout == nullptr) return OPC_COMPCODE_FAILURE;
+        *sout = built;
+        return OPC_COMPCODE_SUCCESS;
+    }
     auto current = kp::op_ici_attr_get(*ici(i), sv(attr_name));
     if (!current) return OPC_COMPCODE_FAILURE;
     std::va_list ap;

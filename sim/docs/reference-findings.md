@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 12
+    open findings: 16
 
 ## Settled by a reading, and NOT a finding
 
@@ -8352,3 +8352,186 @@ should not spend it again.
   change also made every `Objid` crossing in the shim a signedness conversion that Clang rejects
   and GCC does not: all 49 are now spelled with a named `oid`/`cid` conversion, 54 Clang
   diagnostics to 0.
+
+### K13 — ip_addr_matching_prefix_len_get never returns for two equal addresses
+
+- **Module:** refport / ip
+- **Status:** open, VERIFIED — a defect in the reference's own source, reported and NOT worked around
+- **Reference:** `ip/ip_addr_v4.ex.c:4755-4785`, the loop at `:4775-4781`
+- **Ours:** nothing. The procedure is the reference's own, compiled verbatim into
+  `sim/modules/refport/ref/src/ip_addr_v4.ex.c`.
+- **What differs:** nothing differs — the reference hangs. `xor_product = addr1 ^ addr2` is zero
+  for two equal addresses, and the loop that counts leading zero bits is
+  `while (xor_product < 0x80000000) { prefix_len++; xor_product = xor_product << 1; }`. Zero is
+  always below the bound and `0 << 1` is zero, so the loop never terminates and `prefix_len`
+  overflows past 32 without end. The guard the loop needs is `addr1 == addr2`, which no caller is
+  told to make.
+- **Observable:** the simulation stops dead, with no diagnostic, inside reference C. It is how this
+  was found: a test case passing two equal addresses hung a test run twice for the full tool
+  timeout before the loop was read. The reference's own callers escape it because each compares a
+  candidate against a *different* address; nothing in the procedure or its comment says so.
+- **How it is handled:** not worked around (`AGENTS.md` §7 — a defect in the reference's own source
+  is reported, not patched). `tests/test_ip_addr_v4.cpp` names the case after the defect and passes
+  only unequal addresses, so the register, the test name and the reason agree.
+- **Tests:** `sim/modules/refport/tests/test_ip_addr_v4.cpp`, "ip_addr_matching_prefix_len_get, on
+  addresses that differ". `10.0.0.0` against `11.0.0.0` is **7**, not 4: the two differ first in
+  bit 7 counting from the top, because 10 and 11 differ only in the low bit of the first octet.
+
+### K14 — ten procedures of ip_addr_v4 return an unassigned value when the address family is unknown, and neither ASan nor UBSan catches it
+
+- **Module:** refport / ip
+- **Status:** open, VERIFIED — a defect in the reference's own source, reported and NOT worked around
+- **Reference:** `ip/ip_addr_v4.ex.c`, eleven sites measured by Clang 21 on this tree
+  (2026-12-20): `:557` `success`, `:1512` `address`, `:2263` `ret_value`, `:2403` `ret_value`,
+  `:2586` `is_multicast`, `:2966` `snet_mask`, `:3104` `error`, `:3376` `ret_value`, `:3640`
+  `address`, `:3842` `ret_value` — ten `-Wsometimes-uninitialized`, every one of the form "used
+  uninitialized whenever switch default is taken" — and `:4353` `prg_addr`, one `-Wuninitialized`.
+- **Ours:** nothing. Compiled verbatim; the four warning classes are suppressed for this one file in
+  `sim/modules/refport/CMakeLists.txt`, with every site named there.
+- **What differs:** nothing differs. Each procedure switches on `addr_family`, assigns the returned
+  variable in the `InetC_Addr_Family_v4` and `_v6` arms, and lets the `default` arm fall through to
+  `FRET (ret_value)` with the variable never written. The reference's own declaration leaves it
+  uninitialised, so what is returned is whatever the stack held.
+- **Observable:** a plausible-looking address, mask, boolean or compcode, made of stack residue, for
+  any address whose family is neither v4 nor v6 — which includes `INETC_ADDRESS_INVALID`, the value
+  the module's own `inet_address_mem_alloc` hands back (see K15). No crash, no diagnostic.
+- **A gap in OUR verification story, not only in theirs.** This tree builds with ASan and UBSan and
+  leans on them, and **neither catches this class**: the variable is a live automatic object, so
+  reading it is not a memory error (ASan) and not undefined behaviour of a kind UBSan instruments
+  (UBSan's `-fsanitize=undefined` does not include `-fsanitize=memory`, and MSan cannot be combined
+  with ASan). Only a compiler's flow analysis finds it, only Clang's finds all eleven, and the
+  project's own warning bar is where it would otherwise have been caught — so a green ASan+UBSan run
+  over ported reference C is **not** evidence that its uninitialised reads are absent. MSan would
+  catch it and would require a separate, ASan-free build of the whole tree with an instrumented
+  libc++; that is the measurement this finding asks for and it has not been made.
+- **How it is handled:** not worked around. The suppressions are per file and the sites are listed,
+  so the count is answerable rather than hidden.
+- **Tests:** none can be written that does not depend on stack residue, which is the point. The
+  eleven sites are the measurement; `clang -Wall -Wextra` over
+  `sim/modules/refport/ref/src/ip_addr_v4.ex.c` reproduces it in one command.
+
+### K15 — four behaviours of ip_addr_v4 that are the reference's answer and not the RFC's
+
+- **Module:** refport / ip
+- **Status:** closed 2026-12-20, VERIFIED — pinned by test, as the reference's answer
+- **Reference:** `ip/ip_addr_v4.ex.c`: `ip_address_class` at `:620-640`, `ip_smask_create` at
+  `:3890-3910` (its own comment at `:3902-3906`), `inet_addr_str_is_valid_v4` at `:1540-1600` (its
+  own comment at `:1565-1567`), `inet_address_mem_alloc` at `:2024`
+- **Ours:** `sim/modules/refport/tests/test_ip_addr_v4.cpp`
+- **What differs:** four answers a reading of the RFCs would not give, each now pinned to the
+  reference's:
+  1. **`ip_address_class (0.0.0.0)` is UNSPEC, not class A.** The class-A arm tests
+     `> 0 && < 128`, so the all-zero address falls out of every arm. RFC 791 puts 0.0.0.0 in class
+     A; the reference does not.
+  2. **`inet_smask_create` of a string that is not a mask returns 32**, not an invalid marker. The
+     file says so in its own comment — "If not then consider it to be 32" — and returns
+     `IpI_Broadcast_Addr`. **And `inet_smask_create("")` returns 0**, because
+     `oms_string_to_int("")` yields 0 with no error reported.
+  3. **`inet_addr_str_is_valid_v4` returns TRUE for `"10.0.0"`, for `"10.0.0.1.2"` and for `""`.**
+     The trailing-garbage case is deliberate and the file's comment at `:1565-1567` explains it; the
+     short case and the empty case are simply unguarded.
+  4. **`inet_address_mem_alloc()` returns a RAW block.** The procedure is one `prg_pmo_alloc` and
+     nothing else, so the returned `InetT_Address` has family 0 — `InetC_Addr_Family_v4` — and an
+     address of whatever the pool block held, not `INETC_ADDRESS_INVALID`. This one is recorded
+     because **our own hand-written analogue initialised it**, and taking the reference's file
+     removed that invention: the one caller in a ported model, `ip_encap_v4`'s DECAP, assigns the
+     whole struct immediately afterwards, which is why the reference can afford it.
+- **Observable:** each is what a model built on this library sees, so each is fidelity rather than a
+  defect; (2) and (3) would reject or accept configuration input a validator would not.
+- **Closed:** all four asserted in `tests/test_ip_addr_v4.cpp` as the reference's answer, with the
+  RFC reading named in the comment so the disagreement is on the record rather than looking like a
+  bug in the test.
+- **Tests:** `sim/modules/refport/tests/test_ip_addr_v4.cpp` — "ip_address_class over the class
+  boundaries", "subnet masks and their prefix lengths", "an address string is validated the
+  reference's way" and "an InetT_Address from the pool".
+
+### K16 — IP_ADDRESS_COMPONENT_SET shifts into the sign bit of an int
+
+- **Module:** refport / ip
+- **Status:** open, VERIFIED — a defect in the reference's own source, reported and NOT worked around
+- **Reference:** `include/ip_addr_v4.h:174-178`, the macro pair
+  `IP_ADDRESS_COMPONENT_SET(addr,index,value)` and `IP_ADDRESS_COMPONENT_MASK(index)`
+- **Ours:** nothing of ours is in the macro; the header is the reference's own, at
+  `sim/modules/refport/ref/include/ip_addr_v4.h`, and the UBSan report is left visible in
+  `sim/modules/refport/tests/test_ip_addr_v4.cpp`.
+- **What differs:** nothing differs. Both macros shift left by `24 - (index << 3)`, which for index
+  0 is 24, and both shift an operand of type `int`: the component `value` in the SET macro and the
+  literal `255` in the MASK macro. `255 << 24` is 4278190080, which does not fit in a 32-bit `int`,
+  so the shift is undefined behaviour in every C standard from C89 on.
+- **Observable:** UBSan reports it on this machine, from a run of
+  `netlab_refport_tests [ipaddr]` on the Debug build: **`ip_addr_v4.ex.c:1561:4: runtime error:
+  left shift of 255 by 24 places cannot be represented in type 'int'`**, twice, at the one call site
+  that parses an address string (`inet_addr_str_is_valid_v4` via `Inet_Ipv4_Addr_Component_Set`).
+  The process exits 0: on x86-64 the shift produces the intended bit pattern, which is why the
+  reference has shipped with it.
+- **How it is handled:** not worked around. The report is left VISIBLE in the test run rather than
+  suppressed, because a suppression would also hide a future shift defect in a file of ours. Casting
+  the operand to `unsigned` in the header would fix it in one character and is refused under
+  `AGENTS.md` §7: a header is not bent to fit a defect in the reference's own source.
+- **Tests:** `sim/modules/refport/tests/test_ip_addr_v4.cpp`, "an address string is validated the
+  reference's way" — the UBSan line appears in that case's output on every run.
+
+### K17 — ip_address_pkg_init leaks its own global addresses, by design
+
+- **Module:** refport / ip
+- **Status:** open, VERIFIED — the reference's own lifetime, accepted and suppressed by name
+- **Reference:** `ip/ip_addr_v4.ex.c:290-320`, seventeen `op_prg_mem_alloc` calls that fill the
+  package's global addresses and pool handles
+- **Ours:** the suppression in `sim/modules/refport/tests/test_ip_encap_v4.cpp` and
+  `tests/test_ip_addr_v4.cpp`
+- **What differs:** nothing differs. The initialiser allocates once per process and never frees;
+  the reference's kernel ends the process instead. ASan measures it exactly: **18 allocations, 288
+  bytes**, on this tree on 2026-12-20.
+- **Observable:** an ASan leak report at the end of any test binary that touches the package, and
+  nothing else — the blocks are live for the whole run and are reachable from file-scope variables.
+- **How it is handled:** `leak:ip_address_pkg_init` in `__lsan_default_suppressions`, which names
+  the one procedure rather than the file, so an allocation from anywhere else in `ip_addr_v4.ex.c`
+  still reports. The companion `leak:ip_encap_v4` covers the model's own 33 allocations / 616 bytes.
+- **Tests:** both refport test binaries print the suppression summary with the two entries and their
+  counts, so the figure is in the run rather than only here.
+
+### K18 — an ICI attribute's type cannot be read off its current value, because the reference declares most of them with an empty default
+
+- **Module:** refport / packet
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `ip/ip_encap_v4.pr.c:834-860`, the six `op_ici_attr_set` calls of DECAP, against
+  `ip/ip_encap_ind_v4.ic.m`, where five of those six attributes are empty-defaulted
+- **Ours:** `sim/modules/refport/src/opnet_c_shim.cpp`, `op_ici_attr_set`
+- **What differs:** the reference's `op_ici_attr_set` takes ONE varargs argument and only the
+  attribute's declaration says what type was pushed. The shim inferred it from the attribute's
+  CURRENT value instead — `kp::op_ici_attr_get` then a `holds_alternative` chain. That works only
+  for an attribute that already holds something, and finding K2 is that the reference's ICI formats
+  declare most attributes with an **empty** default, where `ici_get` returns `NotFound`.
+- **Observable:** measured, not reasoned. Driving a datagram through `ip_encap_v4`'s DECAP, five of
+  the six attributes it writes on `ip_encap_ind_v4` — `src_addr`, `dest_addr`,
+  `interface_received`, `major_port_received`, `minor_port_received` — arrived at the transport
+  layer as **0**, while `Type of Service`, the one of the six with a declared default, arrived
+  correct. Every failed set returned FAILURE into `ip_encap_error`, which is `op_sim_end`, so a
+  reference model was reporting a fatal error and continuing.
+- **Closed:** the shim reads the **declared** kind out of the ICI's format
+  (`Format::index_of` then `FieldDef::kind`) and dispatches on that, falling back on nothing. An
+  attribute the format does not declare still fails, which is the reference's own answer.
+- **Tests:** `sim/modules/refport/tests/test_ip_encap_v4.cpp`, "the reference's ip_encap_v4
+  decapsulates a datagram from the network layer" — the five attributes are checked by value. With
+  the value-inferred dispatch restored, all five read 0 and the case fails five times.
+
+### K19 — a packet's ICI is owned by the packet here and by the kernel there, so the reference's DECAP double-freed it
+
+- **Module:** refport / packet
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `ip/ip_encap_v4.pr.c:755` (`ll_iciptr = op_pk_ici_get (ip_pkptr)`) and `:781`
+  (`op_ici_destroy (ll_iciptr)`)
+- **Ours:** `sim/modules/refport/src/opnet_c_shim.cpp`, `op_ici_create` / `op_ici_destroy` /
+  `op_pk_ici_get`
+- **What differs:** in the reference an ICI is a free-standing kernel object that a packet merely
+  points at, so a model may take it off the packet and destroy it. `netlab::packet::Packet` owns
+  its ICI **by value**. The shim's `op_pk_ici_get` returned a handle onto the packet's own ICI and
+  `op_ici_destroy` unconditionally `delete`d what it was given.
+- **Observable:** `AddressSanitizer: bad-free in op_ici_destroy`, from a run of DECAP — the shim
+  freed storage inside a live packet, and the packet freed it again when it was destroyed. It is
+  the kind of defect a green build hides until a ported model happens to use the pair.
+- **Closed:** the shim keeps the set of ICI handles it allocated itself. `op_ici_destroy` frees one
+  of those and leaves a borrowed ICI to the packet that owns it, which frees it in turn. Membership
+  only: nothing iterates the set, so no result depends on a pointer value.
+- **Tests:** `sim/modules/refport/tests/test_ip_encap_v4.cpp`, the two DECAP cases — the earlier of
+  the two aborts under ASan with the unconditional destroy restored.

@@ -25,17 +25,34 @@ add_library(netlab_refport
   src/refport_fsm.cpp
   src/refport_models.cpp
   src/ref_ip_support.cpp
+  src/struct_fields.cpp
   ref/src/oms_stat_support.ex.c
   ref/src/oms_gw.ex.c
   ref/src/isakmp_support.ex.c
   ref/src/sink.pr.c
-  ref/src/ip_encap_v4.pr.c)
+  ref/src/ip_encap_v4.pr.c
+  ref/src/oms_string_support.ex.c
+  ref/src/ip_addr_v4.ex.c)
 
 target_include_directories(netlab_refport PUBLIC include ref/include)
 # vos.h:31 is `#error ** Missing host type definition **` unless one host macro is set; of the
 # ones it accepts this is the one that matches this machine. Without it 255 of the 555 reference
 # sources stop at the preprocessor.
-target_compile_definitions(netlab_refport PUBLIC HOST_PC_INTEL_LINUX)
+# OPD_PARALLEL is the configuration this simulator IS: a partitioned parallel DES, not the
+# reference's sequential kernel. Measured both ways over the whole 555-source corpus on
+# 2026-12-20, per file and not just in total:
+#   --mode syntax  421 -> 424 clear   (gains tpal/tpal_api.ex.c, utilities/oms/oms_topo_table.ex.c
+#                                      and utilities/oms/oms_routing_convergence.ex.c; loses none)
+#   --mode warn    130 -> 132 clear   (gains the first two of those; loses none)
+# and none of the seven ref/src files already compiled into this target changes.
+#
+# It does not reach the reference's prg_mt.h:77-80, where the define turns the spinlock macros from
+# no-ops into Vos_Spinlock_Acquire: that header is not in ref/include/ and is on no include path
+# (measured -- `#include "prg_mt.h"` does not resolve), and include/prg.h declares
+# prg_mt_spinlock_acquire/release as PROCEDURES. src/prg_c_shim.cpp implements them over
+# std::atomic_ref, so they are real mutual exclusion with or without this define and there is no
+# configuration in which they silently do nothing.
+target_compile_definitions(netlab_refport PUBLIC HOST_PC_INTEL_LINUX OPD_PARALLEL)
 target_link_libraries(netlab_refport PUBLIC netlab_process netlab_packet netlab_rng netlab_core)
 # netlab_ip: ref/src/ip_encap_v4.pr.c is an IP model, and src/ref_ip_support.cpp satisfies the
 # reference's own ip support library over this module's formats and protocol table rather than
@@ -122,8 +139,39 @@ set_source_files_properties(
   ref/src/isakmp_support.ex.c
   ref/src/sink.pr.c
   ref/src/ip_encap_v4.pr.c
+  ref/src/oms_string_support.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+
+# ref/src/ip_addr_v4.ex.c needs FOUR classes the block above does not cover, and they are CLANG'S
+# ALONE. Measured on this machine 2026-12-20, both compilers, this tree's include/ and
+# ref/include/: GCC 15 raises 17 on this file and all 17 are the conversion family, exactly as the
+# comment above says. Clang 21 raises THIRTEEN MORE, in four classes, and every other file in
+# ref/src is Clang-clean -- this is the first that is not. The classes, and what is behind them:
+#   * -Wsometimes-uninitialized, 10 sites (:557, :1512, :2263, :2403, :2586, :2966, :3104, :3376,
+#     :3640, :3842). Each is a `switch (addr_family)` whose `default:` falls through to FRET
+#     without assigning the value being returned, so an InetT_Address of family Invalid or
+#     Unknown returns an indeterminate value. A REAL defect of the reference's, and one the
+#     sanitizers do NOT catch -- an uninitialised read is MSan's class, and this tree runs ASan
+#     and UBSan. Reported, not corrected.
+#   * -Wuninitialized, 1 site (:4353). `prg_addr = prg_ip_address_type_set (prg_addr, ...)` reads
+#     prg_addr before anything has written it, directly under a comment that says "Initialize the
+#     prg_addr". In inet_address_subnet_next's IPv6 path.
+#   * -Wtautological-overlap-compare, 1 site (:4275).
+#     `(PrgC_IP_Address_Type_No_IP_Address == type) && (PrgC_IP_Address_Type_Unnumbered == type)`
+#     cannot be true, so that branch is dead and a no-IP-address or unnumbered PrgT_IP_Address
+#     falls to the else and is converted as an ordinary address. The reference meant `||`.
+#   * -Wtautological-constant-out-of-range-compare, 1 site (:852). `high_order_comp < 256` where
+#     high_order_comp is `unsigned char`. Harmless; the class boundaries it guards are pinned in
+#     tests/test_ip_addr_v4.cpp.
+# The first three are findings about the reference, filed as such. The flags are here, on this one
+# file, rather than in the shared block, because no other ported file needs them and the block
+# above is #207's authorised policy, which this does not touch.
+set_source_files_properties(
+  ref/src/ip_addr_v4.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-sometimes-uninitialized;-Wno-uninitialized;-Wno-tautological-overlap-compare;-Wno-tautological-constant-out-of-range-compare")
 
 # ref/src/ip_encap_v4.pr.c is in the list above, and the exception covers it exactly. Measured on
 # this machine 2026-12-20, so that what was waved through for this file is on the record:
@@ -141,8 +189,29 @@ set_source_files_properties(
 # Which reference files were taken and why belongs here; the figures move with every change to
 # opnet.h and live in sim/tools/opnet/README.md.
 #
-# ip/ip_addr_v4.ex.c is now reachable and is NOT taken in this commit: the relaxation makes it
-# compile, and porting it still means a test that exercises it, which is its own change.
+# ip/ip_addr_v4.ex.c IS taken, with tests/test_ip_addr_v4.cpp exercising it, and it brought
+# utilities/oms/oms_string_support.ex.c with it: oms_string_char_count, oms_string_to_int and
+# oms_string_white_space_trim were the only three symbols of its link closure this product did not
+# already provide, and taking the reference's own file for them beats writing three of ours.
+# Measured on this machine 2026-12-20, against this tree's include/ and ref/include/:
+#   * ip_addr_v4.ex.c      0 errors, 17 diagnostics -- 10 -Wsign-conversion, 5 -Wconversion,
+#                          1 -Wsign-compare, 1 -Wtype-limits. All four are in the block above.
+#   * oms_string_support.ex.c  0 errors, 13 diagnostics -- 6 -Wsign-conversion, 6 -Wsign-compare,
+#                          1 -Wconversion. Same four classes, nothing new.
+# Between them they define 115 + 26 external procedures and replaced six that
+# src/ref_ip_support.cpp used to write for itself, two of which were `unimplemented` aborts.
+#
+# ip_encap_v4's DECAP state is no longer refused. It was, for one reason stated here and in the
+# test's header: its first two statements read a STRUCTURE packet field and a STRUCTURE ICI
+# attribute, the reference carries a pointer to its own heap struct in each, and this product
+# refuses a pointer-valued field because a result must not depend on a pointer value. What changed
+# is a measurement, not that rule: all sixteen of DECAP's dereferences through those two pointers
+# are READS, so the struct need not be stored. src/struct_fields.cpp materialises it instead, from
+# the named fields the format does carry, and src/ref_ip_support.cpp registers the two the model
+# needs. Nothing opaque reaches a packet or an ICI. tests/test_ip_encap_v4.cpp drives a datagram
+# through DECAP and checks the ip_encap_ind_v4 ICI it hands up, over 2 partitions x 1/2/4/8 threads.
+# What that leaves: DECAP's inet_encap_ind branch (:792-830), because this product declares no
+# `inet_encap_ind` format -- named in the test, so it is a gap with a name rather than a surprise.
 #
 # utilities/oms/oms_resource_manager.pr.c clears every bar and is still refused: its only job is to
 # spawn `oms_simple_cpu`, and that model does not compile, so porting it would register a model
@@ -161,6 +230,7 @@ add_executable(netlab_refport_tests
   tests/test_sink_pr.cpp
   tests/chain_probe_fsm.c
   tests/test_chain_mode.cpp
-  tests/test_ip_encap_v4.cpp)
+  tests/test_ip_encap_v4.cpp
+  tests/test_ip_addr_v4.cpp)
 target_link_libraries(netlab_refport_tests PRIVATE netlab_refport Catch2::Catch2WithMain)
 add_test(NAME netlab_refport_tests COMMAND netlab_refport_tests)
