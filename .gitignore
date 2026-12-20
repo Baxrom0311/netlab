@@ -21,3 +21,10 @@ __pycache__/
 .DS_Store
 ._*
 .coverage
+
+# Build trees an agent named something other than build*. The pre-commit hook in
+# sim/tools/hooks/ is the real guard -- it catches any directory by its CMake contents,
+# whatever it is called -- and these are the names this project has actually used.
+b[a-z]/
+b[a-z][a-z]/
+bld/
