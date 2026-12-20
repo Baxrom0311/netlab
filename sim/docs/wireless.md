@@ -862,7 +862,14 @@ whose results looked wrong and going back to check.
     **`~/opnet_std/pipeline_stages/`** on 2026-12-20 -- the whole WLAN chain (`wlan_rxgroup`,
     `wlan_chanmatch`, `wlan_power`, `wlan_inoise`, `wlan_ber`, `wlan_error`, `wlan_ecc`,
     `wlan_propdel`, `wlan_txdel`, `wlan_strict_chanmatch`, `wlan_error_all_stats`) plus
-    `dra_closure` and `dra_ecc`. What they say, read 2026-12-20:
+    `dra_closure` and `dra_ecc`. **The corpus is wider than W18 needed** and is worth knowing
+    about: it holds all fourteen `dra_*` stages -- the kernel's own default radio pipeline, whose
+    contracts section 2.1 above had to take from documentation -- plus the wimax (13), umts (23),
+    tdma, docsis, dpt, dbu and jammer chains. `dra_snr.ps.c` is
+    `10.0 * log10 (rcvd_power / (accum_noise + bkg_noise))` and `dra_ber.ps.c` is
+    `op_tbl_mod_ber (modulation_table, eff_snr)`, so every default stage this module inherits from
+    `netmodel` can now be checked against the reference instead of described. What they say about
+    W18, read 2026-12-20:
 
     ```c
     /* Station should not hear its own transmission.		*/
