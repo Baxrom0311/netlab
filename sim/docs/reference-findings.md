@@ -3791,7 +3791,7 @@ should not spend it again.
   operation, binds each into both the ILM and the FLM, and only then sends the Label Requests;
   on an Update it throws away every NHLFE the FEC held and rebuilds them under the SAME incoming
   label, and creates nothing at all for a FEC it does not already have (the reference's `else` arm
-  at `:712-717` is a comment and no code). Ours did only the last step; `allocate_new_label` and
+  at `:715-721` is a comment and no code). Ours did only the last step; `allocate_new_label` and
   `bind_nhlfe_to_label` appeared in `src/` only on the CR-LDP and RSVP paths.
   **Not ported:** the VPN arm (`:508-560`). On a redistribution whose destination is one of the
   node's own networks the reference does not return -- it sets `vpn_flm_entry_needed` and installs

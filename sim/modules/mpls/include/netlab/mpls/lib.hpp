@@ -168,7 +168,7 @@ public:
     // clearing the ILM entry's binding list. That is what a topology-LDP UPDATE needs: the
     // reference frees each NHLFE and the FLM binding's NHLFE list but keeps the binding and its
     // label, and rebuilds under the same label (`mpls_ldp_redist_dest_update`,
-    // `mpls/mpls_ldp_topo.pr.c:683-712`). Recycling it would hand the same label to the next FEC
+    // `mpls/mpls_ldp_topo.pr.c:708`, `:712-713`). Recycling it would hand the same label to the next FEC
     // that asks for one while this FEC is still using it.
     std::size_t ftn_entry_release(std::string_view fec, bool recycle_label = true);
 

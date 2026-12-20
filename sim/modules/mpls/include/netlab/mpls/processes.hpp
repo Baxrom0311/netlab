@@ -494,7 +494,7 @@ private:
 
     // The three functions the reference's redistribution path is built out of
     // (`mpls/mpls_ldp_topo.pr.c`): `mpls_ldp_redist_dest_add` (:482-588),
-    // `mpls_ldp_redist_dest_update` (:592-718) and `mpls_ldp_one_nhlfe_per_next_hop_create`
+    // `mpls_ldp_redist_dest_update` (:592-724) and `mpls_ldp_one_nhlfe_per_next_hop_create`
     // (:219-440).
     void redist_dest_add(LabelSpace& ls, const std::string& fec, const ip::RouteEntry& route);
     void redist_dest_update(LabelSpace& ls, const std::string& fec, const ip::RouteEntry& route);

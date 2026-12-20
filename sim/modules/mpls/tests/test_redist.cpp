@@ -334,7 +334,7 @@ TEST_CASE("M20: a null-label mapping for a FEC with no matching NHLFE does not d
 TEST_CASE("M4: an Update rebuilds under the same label and does not recycle it") {
     // The reference's `mpls_ldp_redist_dest_update` frees each NHLFE and the FLM binding's NHLFE
     // list but KEEPS the binding and its label, and rebuilds under the same one
-    // (`mpls/mpls_ldp_topo.pr.c:683-712`). Releasing the label as well would hand it to the next
+    // (`mpls/mpls_ldp_topo.pr.c:708`, `:712-713`). Releasing the label as well would hand it to the next
     // FEC that asks: two FECs with one incoming label, and the second allocation would clear the
     // first's ILM bindings on its reuse path.
     Chain c({"R1", "R2"});

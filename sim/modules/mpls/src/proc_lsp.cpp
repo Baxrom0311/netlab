@@ -633,18 +633,18 @@ void MplsLdpTopo::redist_dest_add(LabelSpace& ls, const std::string& fec, const 
     nhlfes_for_next_hops_create(ls, fec, in_label, route);
 }
 
-// `mpls_ldp_redist_dest_update`, `mpls/mpls_ldp_topo.pr.c:592-718`. Every NHLFE the FEC held is
+// `mpls_ldp_redist_dest_update`, `mpls/mpls_ldp_topo.pr.c:592-724`. Every NHLFE the FEC held is
 // thrown away and one is built per next hop of the route as it now stands, under the SAME
 // incoming label: the label belongs to the FEC and an update does not change the FEC. A FEC the
 // node does not have is not created here -- the reference's `else` arm is a comment and no code
-// (:712-717) -- because an update is by definition about a route that was already redistributed.
+// (:715-721) -- because an update is by definition about a route that was already redistributed.
 void MplsLdpTopo::redist_dest_update(LabelSpace& ls, const std::string& fec, const ip::RouteEntry& route) {
     LabelInfo* entry = ls.ftn_entry(fec);
     if (entry == nullptr) return;
     const std::int32_t in_label = entry->label;
     // Cancel the queued Label Requests of the NHLFEs being thrown away: there is no point asking
     // a neighbour for a label on behalf of a stale NHLFE (`mpls_ldp_queued_request_remove`,
-    // :690). A new request is formed below for every hop that survives, on a possibly different
+    // :693). A new request is formed below for every hop that survives, on a possibly different
     // interface.
     LdpShared* s = info_.shared;
     if (s != nullptr) {
@@ -655,8 +655,9 @@ void MplsLdpTopo::redist_dest_update(LabelSpace& ls, const std::string& fec, con
         }
     }
     // The NHLFE records go and so does the ILM entry's binding list, but the FEC's own incoming
-    // label does NOT go back on the free list: the reference keeps the FLM binding and its label
-    // across an update (`:683-712`) and rebuilds under the same one, and recycling it would hand
+    // label does NOT go back on the free list: the reference frees the binding's NHLFE LIST
+    // (`:708`) but keeps the binding itself and rebuilds under `fec_binding_ptr->label`
+    // (`:712-713`), and recycling it would hand
     // the same label to the next FEC that asks while this FEC is still using it.
     (void)ls.ftn_entry_release(fec, /*recycle_label=*/false);
     LabelInfo& fresh = ls.ftn()[fec];
