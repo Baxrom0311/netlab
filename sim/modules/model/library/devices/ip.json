@@ -5,6 +5,50 @@
  "description": "Device structures of the OPNET Modeler 14.5 ip node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
  "node_models": [
   {
+   "name": "IP Attribute Config",
+   "modules": [
+    {
+     "name": "attribute_definer",
+     "kind": "processor",
+     "process_model": "ip_attribute_definer",
+     "x": 108.0,
+     "y": 108.0,
+     "has_position": true
+    }
+   ],
+   "connections": [],
+   "description": "IP-layer Attribute Definer"
+  },
+  {
+   "name": "IP VPN Config",
+   "modules": [
+    {
+     "name": "vpn_config",
+     "kind": "processor",
+     "process_model": "ip_vpn_config",
+     "x": 108.0,
+     "y": 62.0,
+     "has_position": true
+    }
+   ],
+   "connections": []
+  },
+  {
+   "name": "QoS Attribute Config",
+   "modules": [
+    {
+     "name": "attribute_definer",
+     "kind": "processor",
+     "process_model": "qos_attribute_definer",
+     "x": 108.0,
+     "y": 108.0,
+     "has_position": true
+    }
+   ],
+   "connections": [],
+   "description": "IP-layer Attribute Definer"
+  },
+  {
    "name": "ethernet_ip_station_adv",
    "modules": [
     {
@@ -44164,6 +44208,9 @@
    "name": "ip_arp_v4"
   },
   {
+   "name": "ip_attribute_definer"
+  },
+  {
    "name": "ip_dispatch"
   },
   {
@@ -44192,6 +44239,9 @@
   },
   {
    "name": "ospf_v2"
+  },
+  {
+   "name": "qos_attribute_definer"
   },
   {
    "name": "rip_udp_v3"

@@ -5,6 +5,191 @@
  "description": "Device structures of the OPNET Modeler 14.5 utilities node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
  "node_models": [
   {
+   "name": "Failure Recovery",
+   "modules": [
+    {
+     "name": "failrec",
+     "kind": "processor",
+     "process_model": "oms_failrec",
+     "x": 108.0,
+     "y": 108.0,
+     "has_position": true
+    }
+   ],
+   "connections": [],
+   "description": "Node/Link Failure-Recovery Specification"
+  },
+  {
+   "name": "Memory Usage",
+   "modules": [
+    {
+     "name": "print_memory_usage",
+     "kind": "processor",
+     "process_model": "oms_memory_usage_print",
+     "x": 108.0,
+     "y": 108.0,
+     "has_position": true
+    }
+   ],
+   "connections": [],
+   "description": "Memory Usage Monitor"
+  },
+  {
+   "name": "Packet Discarder",
+   "modules": [
+    {
+     "name": "input_0",
+     "kind": "receiver",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 108.0,
+     "y": 62.0,
+     "has_position": true
+    },
+    {
+     "name": "input_1",
+     "kind": "receiver",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 108.0,
+     "y": 154.0,
+     "has_position": true
+    },
+    {
+     "name": "output_0",
+     "kind": "transmitter",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 292.0,
+     "y": 62.0,
+     "has_position": true
+    },
+    {
+     "name": "output_1",
+     "kind": "transmitter",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 292.0,
+     "y": 154.0,
+     "has_position": true
+    },
+    {
+     "name": "pkt_dropper",
+     "kind": "processor",
+     "process_model": "oms_packet_discarder",
+     "x": 200.0,
+     "y": 108.0,
+     "has_position": true
+    }
+   ],
+   "connections": [
+    {
+     "name": "strm_0",
+     "kind": "stream",
+     "src_module": "input_0",
+     "src_index": 0,
+     "dst_module": "pkt_dropper",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_2",
+     "kind": "stream",
+     "src_module": "input_1",
+     "src_index": 0,
+     "dst_module": "pkt_dropper",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_1",
+     "kind": "stream",
+     "src_module": "pkt_dropper",
+     "src_index": 0,
+     "dst_module": "output_0",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_3",
+     "kind": "stream",
+     "src_module": "pkt_dropper",
+     "src_index": 1,
+     "dst_module": "output_1",
+     "dst_index": 0
+    }
+   ],
+   "description": "Packet Discarder"
+  },
+  {
+   "name": "Simulation Info Export",
+   "modules": [
+    {
+     "name": "sim_stat_collect",
+     "kind": "processor",
+     "process_model": "oms_sim_stat_collect",
+     "x": 108.0,
+     "y": 108.0,
+     "has_position": true
+    }
+   ],
+   "connections": [],
+   "description": "Memory Usage Monitor"
+  },
+  {
    "name": "ethernet8_switched_pkt_analyzer_adv",
    "modules": [
     {
@@ -1940,7 +2125,19 @@
    "name": "oms_buffer_pool_demo"
   },
   {
+   "name": "oms_failrec"
+  },
+  {
+   "name": "oms_memory_usage_print"
+  },
+  {
+   "name": "oms_packet_discarder"
+  },
+  {
    "name": "oms_resource_manager"
+  },
+  {
+   "name": "oms_sim_stat_collect"
   },
   {
    "name": "simple_source"
