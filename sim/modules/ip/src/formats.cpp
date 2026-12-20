@@ -28,6 +28,16 @@ FormatDef dgram_def() {
         // not depend on the absolute simulation time (sim/CONTRACT.md, spec 24.1). Both are
         // unset on a datagram no MPLS node has touched and contribute nothing to its size.
         FieldDef::bytes("MPLS Shim Header"), FieldDef::int_("MPLS Info", 64),
+        // `ip/ip_dgram_v4.pk.m` declares five fields: `fields` (structure, 160), `options`
+        // (structure, 320), `data` (packet, 0), `MPLS Shim Header` (structure, 32) and
+        // `MPLS Info` (structure, 0). The two structures are expanded into the named fields above
+        // (deviation 20.23), but `data` is a packet field and is declarable exactly as the
+        // reference declares it: charged nothing, the payload's size carried by the datagram's
+        // own (bulk) size instead. Our models encapsulate the payload rather than setting this
+        // field, and nothing here reads it; it exists because the ported
+        // sim/modules/refport/ref/src/ip_encap_v4.pr.c does
+        // `op_pk_nfd_set (ip_pkptr, "data", pkptr)` and that is the field it names.
+        FieldDef::packet_sized("data", 0),
     };
     return d;
 }
@@ -137,16 +147,35 @@ void register_formats(packet::FormatRegistry& reg) {
              num("major_port_received"), num("minor_port_received"),
              num("congestion_experienced", 0), num("incoming_intf_index", -50),
              num("vrf_index", -1)}));
+    // Ten attributes, in the reference's own order, with the reference's own defaults
+    // (`ip/ip_rte_req_v4.ic.m` -- an older file revision than the other eight, whose records
+    // carry no trailing flag field, so they read as `<name>@<type>@<default>` rather than
+    // `@@@<name>@<type>@<default>@<flag>@`).
+    //
+    // Until 2026-12-20 this was the one ICI in this module that had never been brought into line
+    // with its format file: every attribute was declared with a bit WIDTH, which the `num()`
+    // comment above says is wrong for an ICI because a width is range-checked on every write, and
+    // not one default was declared -- so `out_intf_index` read 0 rather than -50 and named
+    // interface 0 (the K1 defect, in the ICI the K1 wave did not reach), and `src_mac_addr` and
+    // `multicast_application_port` read 0 rather than -1. Two of the ten were missing outright.
+    // Found by porting ref/src/ip_encap_v4.pr.c, whose ENCAP state creates this ICI and sets
+    // `out_intf_index` on it: the shim's `op_ici_attr_set` reads an attribute's declared type
+    // back before writing it, so an attribute with no declared default could not be written at
+    // all, and the reference's own set silently failed.
+    //
+    // `RSVP Traffic Control Request` is declared `@0PC_NIL@` in the reference's file -- a typo
+    // for OPC_NIL in the reference's own source, recorded and not reproduced; it is declared here
+    // as the nil handle the other RSVP attribute is.
     add(ici(fmt_name::rte_req_v4,
-            {FieldDef::int_("multicast_major_port", 32), FieldDef::int_("multicast_group_address", 64),
-             FieldDef::int_("type", 32), FieldDef::int_("multicast_minor_port", 32),
+            // The first two and `multicast_minor_port` carry an EMPTY default (finding K2).
+            {num("multicast_major_port"), num("multicast_group_address"), num("type", 0),
+             handle("RSVP Packet Route Info"), handle("RSVP Traffic Control Request"),
+             num("multicast_minor_port"),
              // `mcast_type` (0 = join, 1 = leave) is what tells `ip_dispatch` which of the two
-             // IGMP requests an application is making; its default is "undefined"
-             // (spec-ip-multicast.md 7.1). The two RSVP structure attributes of the real ICI are
-             // out of scope here.
-             FieldDef::int_("mcast_type", 32),
-             FieldDef::int_("multicast_application_port", 32), FieldDef::int_("out_intf_index", 32),
-             FieldDef::int_("src_mac_addr", 64)}));
+             // IGMP requests an application is making; the file declares its default as
+             // OPC_INT_UNDEF (spec-ip-multicast.md 7.1).
+             num("mcast_type", -2147483647 - 1), num("multicast_application_port", -1),
+             num("out_intf_index", -50), num("src_mac_addr", -1)}));
     // `rte_info_fields` is a handle into the module's routing-record pool, not a pointer
     // (spec 20.24): pointer values must never influence results.
     add(ici(fmt_name::rte_ind_v4, {FieldDef::int_("rte_info_fields", 64)}));

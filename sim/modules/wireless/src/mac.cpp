@@ -88,7 +88,14 @@ const FsmDef& WlanMac::table() {
             {"INIT", "BSS_INIT", "", "", "tr_init"},
             {"BSS_INIT", "IDLE", "", "", "tr_bss_init"},
             {"IDLE", "TRANSMIT", "c_frame_and_idle", "", "tr_idle_tx"},
-            {"IDLE", "DEFER", "c_frame_to_transmit", "", "tr_idle_defer"},
+            // `c_idle_defer`, not `c_frame_to_transmit`: the reference's two arcs out of IDLE are
+            //   tr_295  READY_TO_TRANSMIT && wlan_flags->immediate_xmt    -> transmit
+            //   tr_233  READY_TO_TRANSMIT && !wlan_flags->immediate_xmt   -> defer
+            // (`wireless_lan/wlan_mac.pr.m`), exclusive on that one flag, which its IDLE enter
+            // executive sets from `if (MEDIUM_IS_IDLE)`. Ours computes the same thing on the spot
+            // instead of carrying a flag, so the pair reads `&& c_medium_is_idle()` and
+            // `&& !c_medium_is_idle()`. Finding K11.
+            {"IDLE", "DEFER", "c_idle_defer", "", "tr_idle_defer"},
             {"IDLE", "IDLE", "default", "", "tr_idle_idle"},
             {"DEFER", "BKOFF_NEEDED", "c_deference_off", "", "tr_defer_bkoff"},
             {"DEFER", "DEFER", "default", "", "tr_defer_defer"},
@@ -100,7 +107,20 @@ const FsmDef& WlanMac::table() {
             {"TRANSMIT", "FRM_END", "c_transmission_complete", "", "tr_tx_frm_end"},
             {"TRANSMIT", "TRANSMIT", "default", "", "tr_tx_tx"},
             {"FRM_END", "WAIT_FOR_RESPONSE", "c_wait_for_frame", "", "tr_frm_end_wait"},
-            {"FRM_END", "DEFER", "c_frame_to_transmit", "", "tr_frm_end_defer"},
+            // `c_frm_end_defer`, not `c_frame_to_transmit`: the reference's own FRM_END_TO_DEFER
+            // carries `expected_frame_type == WlanC_None`, which is the negation of its
+            // WAIT_FOR_FRAME, so its four conditions out of this state are mutually exclusive by
+            // construction. Finding K11, and `wireless_lan/wlan_mac.pr.m` is the authority:
+            //   WAIT_FOR_FRAME    (expected_frame_type != WlanC_None)
+            //   FRM_END_TO_SCAN   (expected_frame_type == WlanC_None && AP_DISCONNECTED)
+            //   FRM_END_TO_IDLE   (!FRAME_TO_TRANSMIT && expected_frame_type == WlanC_None
+            //                      && !IN_CFP && AP_CONNECTED)
+            //   FRM_END_TO_DEFER  (expected_frame_type == WlanC_None
+            //                      && (FRAME_TO_TRANSMIT || IN_CFP) && AP_CONNECTED)
+            // This model has no SCAN state and no contention-free period, so the two the
+            // reference's set reduces to here are WAIT_FOR_FRAME and FRM_END_TO_DEFER; IDLE stays
+            // the default, and a default never clashes.
+            {"FRM_END", "DEFER", "c_frm_end_defer", "", "tr_frm_end_defer"},
             {"FRM_END", "IDLE", "default", "", "tr_frm_end_idle"},
             {"WAIT_FOR_RESPONSE", "FRM_END", "c_response_done", "", "tr_wait_frm_end"},
             {"WAIT_FOR_RESPONSE", "WAIT_FOR_RESPONSE", "default", "", "tr_wait_wait"},
@@ -151,6 +171,8 @@ void WlanMac::bind(Binder& b) {
     b.cond("c_backoff_frozen", std::function<bool()>([this] { return backoff_frozen_; }));
     b.cond("c_transmission_complete", &WlanMac::c_transmission_complete);
     b.cond("c_wait_for_frame", &WlanMac::c_wait_for_frame);
+    b.cond("c_frm_end_defer", &WlanMac::c_frm_end_defer);
+    b.cond("c_idle_defer", std::function<bool()>([this] { return c_frame_to_transmit() && !c_medium_is_idle(); }));
     b.cond("c_response_done", &WlanMac::c_response_done);
 }
 
@@ -1627,6 +1649,8 @@ bool WlanMac::c_backoff_completed() const {
 bool WlanMac::c_transmission_complete() const { return tx_complete_seen_; }
 
 bool WlanMac::c_wait_for_frame() const { return expected_ != FrameType::None; }
+
+bool WlanMac::c_frm_end_defer() const { return expected_ == FrameType::None && c_frame_to_transmit(); }
 
 bool WlanMac::c_response_done() const { return ack_received_ || cts_received_ || response_timeout_; }
 

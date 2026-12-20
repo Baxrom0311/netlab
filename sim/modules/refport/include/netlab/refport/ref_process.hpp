@@ -125,5 +125,6 @@ process::KpStatus register_ref_models(process::ProcessModelRegistry& reg);
 
 // The models themselves, for tests that want the table without a network.
 const RefModel& sink_model();
+const RefModel& ip_encap_v4_model();
 
 }  // namespace netlab::refport
