@@ -197,8 +197,8 @@ other installed directories (`ets_pstate.h` 45, `odan_te_designer.h` 19).
 
 So the reconstruction in `sim/modules/refport/include/opnet.h` is no longer the only route, and
 the figures above are best read as what it reaches *on its own*. The kernel headers are also the
-way any further question about a declaration gets settled: eight of the thirteen one-off `syntax`
-failures on this branch were our header disagreeing with a named line of them.
+way any further question about a declaration gets settled: ten of the thirteen one-off `syntax`
+failures listed above were one of our headers disagreeing with a named line of them.
 
 ```sh
 gcc -fsyntax-only -std=gnu11 -DHOST_PC_INTEL_LINUX -I ~/opnet_std/kernel_include \
