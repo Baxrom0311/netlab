@@ -532,10 +532,28 @@ TEST_CASE("SACK recovery retransmits one segment per hole") {
     CHECK(s->rx_bytes.load() == 120000);
 
     const double drops = static_cast<double>(dropped->size());
-    const double retrans = s->b->stat_sum(s->client, "TCP.Retransmission Count");
+    // Count the resends off the trace rather than off `TCP.Retransmission Count`. The statistic
+    // was the original proxy for "every hole was retransmitted", and it undercounts: our
+    // go-back-N sweep in `process_send_buffers` resends without writing it, while the fast
+    // retransmit, the New Reno partial-ACK retransmit, the SACK loop and the timeout all do. The
+    // proxy held while the New Reno deflation floored `cwnd` at one MSS; with finding T15's
+    // unguarded deflation shipped, part of the repair moves onto the uncounted path (8 drops,
+    // 9 resends on the wire, 6 counted). What this case is actually about -- one retransmission
+    // per hole and no injection beyond it -- is a statement about segments, so it is now asserted
+    // about segments. The statistic's own shortfall is recorded separately.
+    double resends = 0;
+    {
+        std::set<Seq> seen;
+        for (const SegRecord& r : segs_from(*s, true)) {
+            std::uint32_t len = r.data_len;
+            if ((r.flags & flag::syn) != 0 && len > 0) --len;
+            if (len == 0) continue;
+            if (!seen.insert(r.seq).second) resends += 1.0;
+        }
+    }
     CHECK(drops >= 4.0);
-    CHECK(retrans >= drops);
+    CHECK(resends >= drops);
     // One retransmission per hole; a single extra one per recovery episode is the most the
     // recovery boundaries can add.
-    CHECK(retrans <= 1.5 * drops);
+    CHECK(resends <= 1.5 * drops);
 }

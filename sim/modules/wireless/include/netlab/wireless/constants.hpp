@@ -51,6 +51,9 @@ enum class PhyType : std::uint8_t {
     ErpOfdm11g,     // 802.11g extended-rate PHY
 };
 std::string_view to_string(PhyType p);
+// The inverse of `to_string`, which also accepts the reference's own attribute spellings. Any
+// name it does not know becomes 802.11b, so every `to_string` output must be listed in it.
+PhyType phy_from_string(std::string_view s);
 
 // Everything the DCF needs from the PHY. MEASURED per technology from the reference's MAC
 // process model; `difs`, `pifs` and `eifs` are *derived* there, not stored, so they are derived
@@ -82,6 +85,12 @@ inline constexpr SimTime kPlcpIr1Mbps = SimTime::from_ps(57'000'000);       //  
 inline constexpr SimTime kPlcpIr2Mbps = SimTime::from_ps(45'000'000);       //  45 us
 inline constexpr SimTime kPlcpOfdm = SimTime::from_ps(20'000'000);          //  20 us
 inline constexpr SimTime kSignalExtension11g = SimTime::from_ps(6'000'000); //   6 us
+
+// MEASURED (finding W17): 802.11g's LONG slot time, `wlan_slot_time_set (20E-06)` in
+// `wlan_mac.pr.m` (`strings -n 1` lines 7816, 3582, 4953 and 6550). 9 us is only 802.11g's
+// INITIAL slot time; an 11g MAC raises it to this value when it is not in an infrastructure BSS
+// or when a non-ERP station is present, and DIFS, PIFS and EIFS are recomputed from it.
+inline constexpr SimTime kErpLongSlotTime = SimTime::from_ps(20'000'000);   //  20 us
 
 // The parameter set of a technology at a given data rate (the data rate only matters for the
 // infra-red PLCP overhead and for the 802.11g signal extension).

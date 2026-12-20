@@ -7,9 +7,9 @@ Status: **implemented** = same name and observable semantics; **adapted** = C++-
 | status | count |
 |---|---|
 | implemented | 208 |
-| adapted | 41 |
+| adapted | 43 |
 | partial | 4 |
-| unimplemented | 75 |
+| unimplemented | 73 |
 | total | 328 |
 
 Provenance (so that name fidelity is not taken on trust): `kernel name` is yes when the simulation kernel of the studied installation exports that name (704 of them); `model uses` counts the call sites in the shipped model library. A procedure that is not a kernel name is ours, and its note says so.
@@ -178,8 +178,8 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | stat | `op_stat_valid` | adapted | yes | 288 | true for any handle that parses; "requested" is not a concept here (U1/K5) |
 | stat | `op_stat_local_read` | implemented | yes | 32 | OPC_DBL_INVALID before the first delivery |
 | stat | `op_stat_obj_reg` | implemented | yes | 109 | statistic owned by a topology object, not by the module |
-| stat | `op_stat_dim_size_get` | unimplemented | yes | 111 |  |
-| stat | `op_stat_obj_dim_size_get` | unimplemented | yes | 3 |  |
+| stat | `op_stat_dim_size_get` | adapted | yes | 111 | declared dimension of a statistic; returns the number instead of writing through an int* (U5) |
+| stat | `op_stat_obj_dim_size_get` | adapted | yes | 3 | the same for one object, local declarations only, as the reference's does (U5) |
 | stat | `op_stat_rename` | implemented | yes | 82 | sets a display name; the registration name stays the series key |
 | stat | `op_stat_read` | implemented | no | 1 | our addition: last value written to our own statistic |
 | sim | `op_sim_time` | implemented | yes | 3636 | SimTime (picoseconds) |

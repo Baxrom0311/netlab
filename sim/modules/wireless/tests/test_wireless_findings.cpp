@@ -801,3 +801,53 @@ TEST_CASE("W16: a transmitter's receiver group holds only the receivers whose ba
     CHECK(s.sink_received(b) > 0);
     CHECK(s.sink_received(d) > 0);
 }
+
+// ---- W17: 802.11g's slot time outside an infrastructure BSS -----------------------------------
+
+TEST_CASE("W17: an 802.11g MAC outside an infrastructure BSS uses the 20 us slot",
+          "[wireless][findings][W17]") {
+    // The reference's 11g init sets the SHORT slot (9 us) and CWmin 15 unconditionally
+    // (`wlan_mac.pr.m`, `strings -n 1` lines 1105-1125), and then, once the network is known,
+    // runs a second block that raises the slot time (lines 7809-7817):
+    //
+    //      if (bss_flag == OPC_FALSE || wlan_flags->non_erp_present == OPC_TRUE)
+    //          wlan_slot_time_set (20E-06);
+    //
+    // The two disjuncts are independent. `bss_flag` is false exactly when no BSS identifier was
+    // assigned, i.e. an independent (ad-hoc) BSS, so an ALL-ERP ad-hoc 11g network uses the long
+    // slot with no non-ERP station anywhere in it - the reference's own comment at line 1106
+    // names both cases, "an IBSS or ... a BSS that also has non-ERP STAs associated". This
+    // module fixed the slot at 9 us for every 11g MAC.
+    //
+    // The observable is the deference a first frame waits, which is one DIFS and nothing else
+    // (see the W14 test above): DIFS = SIFS + 2 slots, and 11g's SIFS is 10 us, so an ad-hoc 11g
+    // station's first bit is at 10 + 2 * 20 = 50 us and a BSS member's at 10 + 2 * 9 = 28 us.
+    auto first_bit = [](std::int64_t bss) {
+        Scenario s;
+        StationOptions o = station(0.0, 1, 2, 54'000'000.0);
+        o.phy = PhyType::ErpOfdm11g;
+        o.bss_id = bss;
+        o.start_time = 0.0;
+        o.interarrival = "constant (0.01)";
+        auto a = s.b().add_station("a", o);
+        StationOptions p = silent(5.0, 2, 1);
+        p.phy = PhyType::ErpOfdm11g;
+        p.data_rate_bps = 54'000'000.0;
+        p.bss_id = bss;
+        (void)s.b().add_station("b", p);
+        REQUIRE(s.n().run_until(SimTime::from_seconds(0.05)).has_value());
+        const auto air = air_of(s, a.tx);
+        REQUIRE(!air.empty());
+        return air.front().first.ps();
+    };
+
+    // Ad-hoc: no BSS identifier, so the long slot and a 50 us DIFS.
+    CHECK(first_bit(kBssidNotUsed) == 50'000'000);
+    // An infrastructure BSS of ERP stations keeps the short slot and its 28 us DIFS, so the fix
+    // moves nothing for an all-ERP BSS.
+    CHECK(first_bit(7) == 28'000'000);
+
+    // `phy_params` itself still answers 9 us: that is the reference's INITIAL value, set before
+    // the network is known, and the raise is the reference's own second step.
+    CHECK(phy_params(PhyType::ErpOfdm11g, 54'000'000.0).slot_time.ps() == 9'000'000);
+}
