@@ -75,6 +75,12 @@ bool shim_set(packet::Packet& pk, const LabelStack& stack) {
     return true;
 }
 
+bool shim_pop_to_empty(packet::Packet& pk) {
+    if (!pk.valid()) return false;
+    // The size is left exactly as it is: the field still accounts for one entry's 32 bits.
+    return pk.set_bytes(field::shim_header, packet::Bytes{}).has_value();
+}
+
 bool shim_remove(packet::Packet& pk) {
     if (!pk.valid()) return false;
     const std::uint64_t base = own_bits_without_stack(pk, shim_depth(pk));

@@ -17,6 +17,7 @@
 
 #include "netlab/core/time.hpp"
 #include "netlab/process/types.hpp"
+#include "netlab/mpls/types.hpp"
 
 namespace netlab::mpls::stat {
 
@@ -108,13 +109,32 @@ struct LspStatHandles {
 // iteration order is the path list's creation order and never a pointer's.
 class LspStatTable {
 public:
-    // Registers the six `[lib.c]` handles for `lsp_objid`, once. `reg` is the registrar the
-    // caller supplies (the KP layer's object-statistic registration, or a test's recorder);
-    // it is called once per name and must return a handle.
+    // Registers, once, the six handles `mpls_support_nhlfe_create` registers when it allocates a
+    // DYNAMIC NHLFE whose LSP objid is valid (`mpls/mpls_lib_support.ex.c:915-931`): Traffic In in
+    // bits and packets, Utilization, Traffic Out in bits and packets, and Delay. Recovery Time and
+    // Reroute Time are NOT among them -- the reference registers each of those at its own write
+    // site, lazily (`mpls_lsp_mgr.pr.c:1251`, `mpls_ldp_mgr.pr.c:1523`, `rsvp.pr.c:5442`, `:5691`,
+    // `:7602`, `:10937`) -- and they were here until finding M3. `reg` is the registrar the caller
+    // supplies (the KP layer's object-statistic registration, or a test's recorder); it is called
+    // once per name and must return a handle.
     using Registrar = std::function<process::Stathandle(process::ObjId obj, std::string_view name)>;
     LspStatHandles& ensure(process::ObjId lsp_objid, const Registrar& reg);
+    // What a STATIC LSP gets, which is not the six and depends on this node's role in it
+    // (finding M17). `mpls_mgr_nhlfe_from_lsp_construct` (`mpls/mpls_mgr.pr.c:568-766`) switches
+    // on the node type and registers: at the ingress `LSP.Traffic In` in bits and packets
+    // (`:642`, `:645`); at a transit hop NOTHING, because its whole block is guarded on
+    // `directionality == Dual` (`:711`) and `directionality` is initialised to one-directional at
+    // `:577` and never reassigned in that function, so the arm is dead; at the egress
+    // `LSP.Traffic Out` in bits and packets plus `LSP.Delay` (`:714`, `:718`, `:721`). The
+    // ingress's own dual arm (`:651`) is dead for the same reason. Utilization, Setup Time,
+    // Recovery Time and Reroute Time are not registered for a static LSP anywhere in the
+    // installation.
+    LspStatHandles& ensure_static(process::ObjId lsp_objid, NodeType role, const Registrar& reg);
     // Registers `LSP.Setup Time (seconds)`, which only the RSVP process owns.
     void ensure_setup_time(process::ObjId lsp_objid, const Registrar& reg);
+    // Registers `LSP.LSP Recovery Time (seconds)` at the moment of its first write, which is
+    // where the reference registers it.
+    void ensure_recovery_time(process::ObjId lsp_objid, const Registrar& reg);
     LspStatHandles* find(process::ObjId lsp_objid);
     const std::map<process::ObjId, LspStatHandles>& all() const { return m_; }
     std::vector<std::string> registered_names() const;

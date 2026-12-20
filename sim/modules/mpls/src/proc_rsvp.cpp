@@ -319,14 +319,13 @@ bool Rsvp::path_state_build(PathState& ps, const PathObject& lsp) {
     // this node's own hops dropped. A strict hop is taken as given and never run through CSPF.
     const std::vector<StaticHopInfo>* hops = nullptr;
     if (!lsp.routes.empty()) {
-        std::size_t best = 0;
-        for (std::size_t i = 1; i < lsp.routes.size(); ++i) {
-            if (lsp.routes[i].priority < lsp.routes[best].priority) best = i;
-        }
+        // `PathList::add` holds the routes in priority order, so the index IS the priority walk
+        // and no scan for the best priority is needed -- which is what the reference's two
+        // `get_valid_route` functions rely on (finding M27). The scan that used to stand here
+        // computed the highest-priority route and discarded it with `(void)best;`.
         const std::size_t configured_rte = nd_ != nullptr ? nd_->lsp_next_rte(lsp.objid, lsp.attrs.next_attempt_rte)
                                                           : lsp.attrs.next_attempt_rte;
         const std::size_t pick = std::min(configured_rte, lsp.routes.size() - 1);
-        (void)best;
         hops = &lsp.routes[pick].path_details;
     } else {
         hops = &lsp.hops;
@@ -705,7 +704,16 @@ void Rsvp::msg_send(r::MessageType type, const r::MessageFields& f, std::int32_t
 }
 
 // ---- 15.3 / the transit and egress path handling ----------------------------------------------
+// The three state counters are sampled at every site that changes a list, not only at the refresh
+// tick (finding M23). `rsvp_process_path_msg` ends in a Number of Path States sample
+// (`rsvp/rsvp.pr.c:8105`), so a state created and deleted inside one refresh interval is visible
+// there and was invisible here.
 void Rsvp::act_process_path_msg() {
+    process_path_msg_body();
+    write_path_state_count();
+}
+
+void Rsvp::process_path_msg_body() {
     if (!fields_.session) return;
     // Only RSVP-TE sessions are modelled: a session without an LSP identifier would be a plain
     // RSVP reservation driven by an application, and nothing in this module can start one (the
@@ -876,7 +884,15 @@ void Rsvp::act_send_label() {
 }
 
 // ---- 15.5 / 15.6 the transit and ingress label handling ---------------------------------------
+// `rsvp_process_resv_msg` ends in a Number of Resv States AND a Number of Blockade States sample
+// (`rsvp/rsvp.pr.c:8367-8368`), and no Path States one.
 void Rsvp::act_process_resv_msg() {
+    process_resv_msg_body();
+    write_resv_state_count();
+    write_blockade_state_count();
+}
+
+void Rsvp::process_resv_msg_body() {
     if (!fields_.session || fields_.sender_descrs.empty()) return;
     const r::SenderDescr& d = fields_.sender_descrs.front();
     const std::uint32_t outgoing_label = d.traff_spec ? d.traff_spec->lsp_label : 0;
@@ -899,7 +915,12 @@ void Rsvp::act_process_resv_msg() {
         return same_session(rs.session, *fields_.session) && rs.resv_interface == out_iface;
     });
     if (existing != resv_states_.end()) {
-        existing->exp_time = module().now() + SimTime::from_seconds(refresh_timer_ * lifetime_multiplier_);
+        // The lifetime comes from the SENDER's advertised refresh period, carried in the
+        // message, not from this node's own jittered one (finding M13). Every site that
+        // sets a state's expiry from a RECEIVED Resv uses `packet_fields_ptr->time_values`
+        // times the lifetime multiplier (`rsvp/rsvp.pr.c:3175`, `:3200`, `:3264`, `:10590`);
+        // only the refresh pass and a locally originated setup use `refresh_timer`.
+        existing->exp_time = module().now() + SimTime::from_seconds(fields_.time_values * lifetime_multiplier_);
         if (ps.previous_hop.is_unspecified()) retry_timer_cancel(ps.lsp_objid);
         // A transit node re-sends the label it already handed upstream; the head end has nothing
         // to forward on.
@@ -959,14 +980,27 @@ void Rsvp::act_process_resv_msg() {
         if (!ps.out_intf_list.empty()) nhlfe.next_hop_address = ps.out_intf_list.front().second;
         LabelSpace& ls = nd_->spaces.handle_get(0);
         const std::int32_t index = ls.nhlfe_add(nhlfe);
+        // The six object statistics a DYNAMIC NHLFE carries are registered when it is
+        // created, which is what `mpls_support_nhlfe_create` does when the LSP objid is
+        // valid (`mpls/mpls_lib_support.ex.c:915-931`). Until finding M3 nothing in `src/`
+        // called this at all, so `LSP.Utilization` had no handle and no write site.
+        if (ps.lsp_objid != process::kInvalidObjId) {
+            nd_->lsp_stats.ensure(ps.lsp_objid, LspStatTable::kp_object_registrar());
+        }
         if (lsp != nullptr) {
+            // The trunk each binding names, resolved out of the node's trunk table; see finding
+            // M14 and the note at the static call site.
             for (std::size_t i = 0; i < lsp->state.bindings.size(); ++i) {
                 const double weight = i < lsp->state.weights.size() ? lsp->state.weights[i] : 1.0;
-                ftn_build(nd_->spaces, lsp->state.bindings[i], index, weight, lsp->objid, lsp->lsp_name);
+                const TrafficTrunk* trunk = nd_->bound_trunk(lsp->state.bindings[i]);
+                ftn_build(nd_->spaces, lsp->state.bindings[i], index, weight, lsp->objid, lsp->lsp_name,
+                          trunk != nullptr ? std::optional<TrafficTrunk>(*trunk) : std::nullopt, module().now());
             }
             if (lsp->state.bindings.empty()) {
+                const TrafficTrunk* trunk = nd_->bound_trunk(lsp->binding);
                 ftn_build(nd_->spaces, lsp->binding, index, nd_->lsp_weight(lsp->objid, lsp->attrs.weight),
-                          lsp->objid, lsp->lsp_name);
+                          lsp->objid, lsp->lsp_name,
+                          trunk != nullptr ? std::optional<TrafficTrunk>(*trunk) : std::nullopt, module().now());
             }
             LspRuntime& rt = nd_->lsp_rt(lsp->objid);
             rt.lsp_active = true;
@@ -995,8 +1029,18 @@ void Rsvp::act_process_resv_msg() {
         rs.style = fields_.style;
         rs.lsp_name = ps.lsp_name;
         rs.lsp_objid = ps.lsp_objid;
-        rs.exp_time = module().now() + SimTime::from_seconds(refresh_timer_ * lifetime_multiplier_);
+        // The lifetime comes from the SENDER's advertised refresh period, carried in the
+        // message, not from this node's own jittered one (finding M13). Every site that
+        // sets a state's expiry from a RECEIVED Resv uses `packet_fields_ptr->time_values`
+        // times the lifetime multiplier (`rsvp/rsvp.pr.c:3175`, `:3200`, `:3264`, `:10590`);
+        // only the refresh pass and a locally originated setup use `refresh_timer`.
+        rs.exp_time = module().now() + SimTime::from_seconds(fields_.time_values * lifetime_multiplier_);
         resv_states_.insert(resv_states_.begin(), rs);
+        // The head end's PATH state is extended by the same amount, because a Resv has arrived
+        // for it (`rsvp_process_resv_msg_for_lsp_at_dest`, `rsvp.pr.c:10961`). Ours never
+        // extended it, so an established LSP's ingress path state expired a refresh interval
+        // after the last Path went out rather than after the last Resv came back.
+        ps.exp_time = module().now() + SimTime::from_seconds(fields_.time_values * lifetime_multiplier_);
         return;
     }
 
@@ -1018,6 +1062,13 @@ void Rsvp::act_process_resv_msg() {
         nhlfe.bw = bandwidth;
         if (!ps.out_intf_list.empty()) nhlfe.next_hop_address = ps.out_intf_list.front().second;
         const std::int32_t index = ls.nhlfe_add(nhlfe);
+        // The six object statistics a DYNAMIC NHLFE carries are registered when it is
+        // created, which is what `mpls_support_nhlfe_create` does when the LSP objid is
+        // valid (`mpls/mpls_lib_support.ex.c:915-931`). Until finding M3 nothing in `src/`
+        // called this at all, so `LSP.Utilization` had no handle and no write site.
+        if (ps.lsp_objid != process::kInvalidObjId) {
+            nd_->lsp_stats.ensure(ps.lsp_objid, LspStatTable::kp_object_registrar());
+        }
         NhlfeInfo binding;
         binding.nhlfe_index = index;
         binding.weight = 1.0;
@@ -1045,7 +1096,12 @@ void Rsvp::act_process_resv_msg() {
         rs.style = fields_.style;
         rs.lsp_name = ps.lsp_name;
         rs.lsp_objid = ps.lsp_objid;
-        rs.exp_time = module().now() + SimTime::from_seconds(refresh_timer_ * lifetime_multiplier_);
+        // The lifetime comes from the SENDER's advertised refresh period, carried in the
+        // message, not from this node's own jittered one (finding M13). Every site that
+        // sets a state's expiry from a RECEIVED Resv uses `packet_fields_ptr->time_values`
+        // times the lifetime multiplier (`rsvp/rsvp.pr.c:3175`, `:3200`, `:3264`, `:10590`);
+        // only the refresh pass and a locally originated setup use `refresh_timer`.
+        rs.exp_time = module().now() + SimTime::from_seconds(fields_.time_values * lifetime_multiplier_);
         resv_states_.insert(resv_states_.begin(), rs);
         if (lsp != nullptr) nd_->lsp_rt(lsp->objid).lsp_active = true;
         // The label this node handed upstream, in this node's own runtime record. It is NOT
@@ -1138,18 +1194,37 @@ void Rsvp::act_send_refresh_msg() {
     write_state_counters();
 }
 
+void Rsvp::write_state_counter(std::string_view name, double v) {
+    auto it = stats_.find(name);
+    if (it != stats_.end()) (void)op_stat_write(it->second, v);
+}
+
+void Rsvp::write_path_state_count() {
+    write_state_counter(stat::rsvp_path_states, static_cast<double>(path_states_.size()));
+}
+void Rsvp::write_resv_state_count() {
+    write_state_counter(stat::rsvp_resv_states, static_cast<double>(resv_states_.size()));
+}
+void Rsvp::write_blockade_state_count() {
+    write_state_counter(stat::rsvp_blockade_states, static_cast<double>(blockade_states_.size()));
+}
+
+// The refresh pass is the only site that writes all three (`rsvp/rsvp.pr.c:7226-7232`).
 void Rsvp::write_state_counters() {
-    auto write = [this](std::string_view name, double v) {
-        auto it = stats_.find(name);
-        if (it != stats_.end()) (void)op_stat_write(it->second, v);
-    };
-    write(stat::rsvp_path_states, static_cast<double>(path_states_.size()));
-    write(stat::rsvp_resv_states, static_cast<double>(resv_states_.size()));
-    write(stat::rsvp_blockade_states, static_cast<double>(blockade_states_.size()));
+    write_path_state_count();
+    write_resv_state_count();
+    write_blockade_state_count();
 }
 
 // ---- 15.8 tear and error messages -------------------------------------------------------------
+// `rsvp_process_resv_error_message` ends in a Number of Blockade States sample
+// (`rsvp/rsvp.pr.c:6701`) and nothing else.
 void Rsvp::act_process_err_con_msg() {
+    process_err_con_msg_body();
+    write_blockade_state_count();
+}
+
+void Rsvp::process_err_con_msg_body() {
     if (!fields_.error_spec) return;
     if (fields_.error_spec->error_code == r::ErrorCode::RsvpC_Err_Admis_Cntrl_Fail) {
         BlockadeState bs;
@@ -1162,7 +1237,17 @@ void Rsvp::act_process_err_con_msg() {
     }
 }
 
+// A PathTear ends in BOTH a Path States and a Resv States sample
+// (`rsvp/rsvp.pr.c:7434-7437`); a ResvTear ends in a Resv States one (`:7820`). Writing both on
+// either tear costs one redundant sample of an unchanged path count on a ResvTear, which the
+// reference does not take -- recorded rather than papered over.
 void Rsvp::act_process_tear_msg() {
+    process_tear_msg_body();
+    write_path_state_count();
+    write_resv_state_count();
+}
+
+void Rsvp::process_tear_msg_body() {
     if (!fields_.session || !fields_.session->lsp_id) return;
     const std::string name = fields_.session->lsp_id->lsp_name;
     if (message_type_ == r::MessageType::RsvpC_Path_Tear ||
@@ -1201,7 +1286,8 @@ void Rsvp::act_process_tear_msg() {
     (void)resv_states_release(name);
 }
 
-void Rsvp::act_sender_start_session() {}
+// `rsvp_sender_start_session` ends in a Number of Path States sample (`rsvp/rsvp.pr.c:6835`).
+void Rsvp::act_sender_start_session() { write_path_state_count(); }
 
 void Rsvp::act_lsp_fail_rec() {
     if (nd_ == nullptr) return;

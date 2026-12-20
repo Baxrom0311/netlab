@@ -322,6 +322,21 @@ const LabelSpace* LabelSpaceTable::find(std::int32_t in_iface) const {
 void ftn_build(LabelSpaceTable& spaces, const TeBinding& binding, std::int32_t nhlfe_index, double weight,
                process::ObjId lsp_objid, std::string_view lsp_name, const std::optional<TrafficTrunk>& trunk,
                SimTime now) {
+    // A binding that NAMES a trunk which resolved to nothing installs NOTHING: no NHLFE mapping,
+    // no FEC, neither bind. In the reference the whole body of `mpls_support_ftn_build` --
+    // `mpls/mpls_lib_support.ex.c:980-1046` -- sits inside the `else` of the nil test on the trunk
+    // it looked up at `:971-973`, and the `if` arm does nothing but write a log entry (`:978`).
+    // Ours bound every FEC regardless and merely skipped the trunk instance (finding M15).
+    //
+    // The empty-name case is a DELIBERATE deviation and is recorded in sim/docs/mpls.md: there,
+    // `oms_data_def_entry_access` on an empty name also answers nil, so an unnamed trunk would
+    // install nothing either -- but the static parse path reaches this function only after
+    // inserting a default trunk under whatever name the row carried, empty included
+    // (`mpls/mpls_mgr.pr.c:2822-2839`), so the case never arises there. This tree does not model
+    // that insertion, so treating an unnamed trunk as "install nothing" would silently stop every
+    // scenario that configures no trunk at all from forwarding.
+    if (!binding.bound_trunk_name.empty() && !trunk.has_value()) return;
+
     NhlfeInfo info;
     info.nhlfe_index = nhlfe_index;
     info.weight = weight;

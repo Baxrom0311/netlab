@@ -294,14 +294,24 @@ TEST_CASE("acceptance 35: the statistic name sets are exactly the specification'
         return process::Stathandle{0, 0, 1};
     };
     table.ensure(7, reg);
-    CHECK(registered.size() == 8);  // the six of the library layer plus recovery and reroute time
+    // Six, not eight. `mpls_support_nhlfe_create` registers Traffic In in bits and packets,
+    // Utilization, Traffic Out in bits and packets, and Delay, and nothing else; Recovery Time and
+    // Reroute Time each go in at their own write site. This assertion read 8 until finding M3, so
+    // it asserted the defect.
+    CHECK(registered.size() == 6);
+    CHECK(std::find(registered.begin(), registered.end(), stat::lsp_utilization) != registered.end());
+    CHECK(std::find(registered.begin(), registered.end(), stat::lsp_recovery_time) == registered.end());
+    CHECK(std::find(registered.begin(), registered.end(), stat::lsp_reroute_time) == registered.end());
     CHECK(std::find(registered.begin(), registered.end(), stat::lsp_setup_time) == registered.end());
     table.ensure_setup_time(7, reg);
     CHECK(std::find(registered.begin(), registered.end(), stat::lsp_setup_time) != registered.end());
+    table.ensure_recovery_time(7, reg);
+    CHECK(std::find(registered.begin(), registered.end(), stat::lsp_recovery_time) != registered.end());
     // Registering twice does not register twice.
     const std::size_t count = registered.size();
     table.ensure(7, reg);
     table.ensure_setup_time(7, reg);
+    table.ensure_recovery_time(7, reg);
     CHECK(registered.size() == count);
 }
 

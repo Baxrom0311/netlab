@@ -1,6 +1,7 @@
 // The process models on real networks: discovery, the session handshake, CR-LDP label
 // distribution and topology-driven LDP.
 // Acceptance tests 19, 22, 23, 24, 25.
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include "netlab/mpls/attributes.hpp"
@@ -545,4 +546,154 @@ TEST_CASE("an MPLS attribute moved off its declared default overrides the C++ se
         // At 10, 30 and 50 only.
         CHECK(p.sc.ldp_of("R1")->sent_count(LdpMessageType::MplsC_Ldp_Hello) == 3);
     }
+}
+
+// Finding M3. `LSP.Utilization` is written at exactly one place in the reference -- the
+// ingress-side packet-in statistics writer -- guarded on the NHLFE's LSP type being a dynamic
+// E-LSP or L-LSP and on its bandwidth constraint being positive, and the value is the LABELLED
+// packet's total size as a percentage of that constraint. Ours registered the handle on the
+// static path (where the reference registers none, see M17), registered none on the dynamic path
+// (where the reference registers six at NHLFE creation), and had no write site at all, so the
+// series was empty in every run.
+TEST_CASE("a dynamic LSP with a bandwidth constraint writes LSP.Utilization at its head end",
+          "[stats][m3]") {
+    Scenario sc;
+    sc.add_router("A");
+    sc.add_router("B");
+    sc.add_router("C");
+    sc.connect("A", 0, "B", 0);
+    sc.connect("B", 1, "C", 0);
+
+    PathObject lsp;
+    lsp.lsp_name = "L1";
+    lsp.attrs.lsp_name = "L1";
+    lsp.attrs.lsp_type = MplsC_Lsp_Type_Dyn_Elsp;
+    lsp.attrs.start_time = 20.0;
+    lsp.attrs.end_time = -1.0;
+    lsp.attrs.weight = 1.0;
+    lsp.attrs.constraints.bandwidth = 1000000.0;  // 1 Mbit/s
+    lsp.attrs.dest_address = Scenario::addr_of("C", 0);
+    lsp.hops.resize(3);
+    lsp.hops[0].node_name = "A";
+    lsp.hops[0].hop_ip_address = Scenario::addr_of("A", 0);
+    lsp.hops[1].node_name = "B";
+    lsp.hops[1].hop_ip_address = Scenario::addr_of("B", 0);
+    lsp.hops[2].node_name = "C";
+    lsp.hops[2].hop_ip_address = Scenario::addr_of("C", 0);
+    FecInfo fec = fec_info_create(-1, -1, std::nullopt, std::nullopt, -1, -1, -1);
+    lsp.binding.bound_ifaces = {0};
+    lsp.binding.bound_fecs = {fec};
+    const process::ObjId lsp_id = sc.add_lsp(lsp);
+
+    // The FTN key carries the BOUND interface, which is what the forwarding path computes.
+    fec.in_iface = 0;
+    const std::string key = fec_compute(fec);
+
+    sc.configure([](Router& r) {
+        r.setup.ldp_discovery_start_time = 1.0;
+        r.setup.ldp_discovery_end_time = 100.0;
+        r.setup.discovery.link_hello_interval = 5.0;
+        r.setup.discovery.link_hello_hold_time = 1000.0;
+        r.setup.lsp_signaling_protocol = MPLSC_LSP_SIGNALING_PROTOCOL_CR_LDP;
+        TeIfaceInfo te;  // 7.5 Mbit/s reservable, so the 1 Mbit/s constraint is admitted
+        te.link_bandwidth = 10e6;
+        te.max_reservable = rsvp_max_reservable_bw_get("75%", 10e6, &te.max_reservable_pct);
+        te.rsvp_enabled = true;
+        te.mpls_enabled = true;
+        r.data->te.configure(0, te);
+        r.data->te.configure(1, te);
+    });
+    const process::ObjId drv = sc.add_ip_driver("A", key, {sec(115.0), sec(116.0)}, 1000);
+    sc.publish();
+    REQUIRE(sc.run(sec(120)).has_value());
+
+    const MplsIpDriver::Config& dc = Scenario::driver_config(drv);
+    REQUIRE(dc.outcomes.size() == 2);
+    CHECK(dc.outcomes[0] == Outcome::ForwardedToInterface);
+    CHECK(sc.router("A").data->pushed == 2);
+
+    // The registrant is the LDP module, not the MPLS one: the six handles go in when the NHLFE is
+    // created, and on the CR-LDP path that happens inside the LSP manager, which is a child
+    // process of the LDP module exactly as `mpls_lsp_mgr` is a child of `mpls_ldp_mgr`. The
+    // series belongs to the LSP object either way; the module is only the registrant.
+    const process::ObjId a_reg = sc.router("A").ldp;
+    // The head end: two samples, each the labelled size (1000 + 32) as a percentage of 1 Mbit/s.
+    const auto* util = sc.net().object_stat(a_reg, lsp_id, stat::lsp_utilization);
+    REQUIRE(util != nullptr);
+    REQUIRE(util->size() == 2);
+    CHECK((*util)[0].value == Catch::Approx(0.1032));
+    CHECK((*util)[1].value == Catch::Approx(0.1032));
+    // The in-traffic series is written alongside it, which is what pins the guard rather than the
+    // handle: both exist, and only the utilization one needed the type and bandwidth test.
+    // Two packets give FOUR samples here, not two: M2 established that a rate statistic is the
+    // value followed by a zero at the same instant, and `stat_write_rate` writes the pair. The
+    // utilization series above is still one sample per packet, because M3's write goes through
+    // `op_stat_write` directly -- whether it should also carry the trailing zero is a question
+    // neither finding settled, and this asymmetry is deliberate rather than overlooked.
+    const auto* in_bits = sc.net().object_stat(a_reg, lsp_id, stat::lsp_traffic_in_bits);
+    REQUIRE(in_bits != nullptr);
+    CHECK(in_bits->size() == 4);
+
+    // B, a transit hop, saw no unlabelled packet, so it writes no utilization sample even though
+    // its own dynamic NHLFE carries the same bandwidth and has the handle registered.
+    const auto* b_util = sc.net().object_stat(sc.router("B").ldp, lsp_id, stat::lsp_utilization);
+    CHECK((b_util == nullptr || b_util->empty()));
+}
+
+// The same LSP with no bandwidth constraint writes no utilization sample at all: the guard is on
+// `bw > 0`, not on the handle's existence.
+TEST_CASE("a dynamic LSP with no bandwidth constraint writes no LSP.Utilization", "[stats][m3]") {
+    Scenario sc;
+    sc.add_router("A");
+    sc.add_router("B");
+    sc.add_router("C");
+    sc.connect("A", 0, "B", 0);
+    sc.connect("B", 1, "C", 0);
+
+    PathObject lsp;
+    lsp.lsp_name = "L1";
+    lsp.attrs.lsp_name = "L1";
+    lsp.attrs.lsp_type = MplsC_Lsp_Type_Dyn_Elsp;
+    lsp.attrs.start_time = 20.0;
+    lsp.attrs.end_time = -1.0;
+    lsp.attrs.weight = 1.0;
+    lsp.attrs.constraints.bandwidth = 0.0;  // the only difference from the case above
+    lsp.attrs.dest_address = Scenario::addr_of("C", 0);
+    lsp.hops.resize(3);
+    lsp.hops[0].node_name = "A";
+    lsp.hops[0].hop_ip_address = Scenario::addr_of("A", 0);
+    lsp.hops[1].node_name = "B";
+    lsp.hops[1].hop_ip_address = Scenario::addr_of("B", 0);
+    lsp.hops[2].node_name = "C";
+    lsp.hops[2].hop_ip_address = Scenario::addr_of("C", 0);
+    FecInfo fec = fec_info_create(-1, -1, std::nullopt, std::nullopt, -1, -1, -1);
+    lsp.binding.bound_ifaces = {0};
+    lsp.binding.bound_fecs = {fec};
+    const process::ObjId lsp_id = sc.add_lsp(lsp);
+    fec.in_iface = 0;
+
+    sc.configure([](Router& r) {
+        r.setup.ldp_discovery_start_time = 1.0;
+        r.setup.ldp_discovery_end_time = 100.0;
+        r.setup.discovery.link_hello_interval = 5.0;
+        r.setup.discovery.link_hello_hold_time = 1000.0;
+        r.setup.lsp_signaling_protocol = MPLSC_LSP_SIGNALING_PROTOCOL_CR_LDP;
+        TeIfaceInfo te;
+        te.link_bandwidth = 10e6;
+        te.max_reservable = rsvp_max_reservable_bw_get("75%", 10e6, &te.max_reservable_pct);
+        te.rsvp_enabled = true;
+        te.mpls_enabled = true;
+        r.data->te.configure(0, te);
+        r.data->te.configure(1, te);
+    });
+    const process::ObjId drv = sc.add_ip_driver("A", fec_compute(fec), {sec(115.0)}, 1000);
+    sc.publish();
+    REQUIRE(sc.run(sec(120)).has_value());
+    REQUIRE(Scenario::driver_config(drv).outcomes.size() == 1);
+
+    const auto* in_bits = sc.net().object_stat(sc.router("A").ldp, lsp_id, stat::lsp_traffic_in_bits);
+    REQUIRE(in_bits != nullptr);
+    CHECK(in_bits->size() == 2);  // one packet, carried: M2's value-then-zero rate pair
+    const auto* util = sc.net().object_stat(sc.router("A").ldp, lsp_id, stat::lsp_utilization);
+    CHECK((util == nullptr || util->empty()));
 }

@@ -30,15 +30,16 @@ LspStatHandles& LspStatTable::ensure(process::ObjId lsp_objid, const Registrar& 
         if (reg) *slot = reg(lsp_objid, name);
         if (std::find(names_.begin(), names_.end(), name) == names_.end()) names_.emplace_back(name);
     }
-    // The LSP manager registers the recovery time, the LDP manager the reroute time.
+    h.registered = true;
+    return h;
+}
+
+void LspStatTable::ensure_recovery_time(process::ObjId lsp_objid, const Registrar& reg) {
+    LspStatHandles& h = m_.try_emplace(lsp_objid).first->second;
+    if (h.recovery_time.valid()) return;
     if (reg) h.recovery_time = reg(lsp_objid, stat::lsp_recovery_time);
     if (std::find(names_.begin(), names_.end(), stat::lsp_recovery_time) == names_.end())
         names_.emplace_back(stat::lsp_recovery_time);
-    if (reg) h.reroute_time = reg(lsp_objid, stat::lsp_reroute_time);
-    if (std::find(names_.begin(), names_.end(), stat::lsp_reroute_time) == names_.end())
-        names_.emplace_back(stat::lsp_reroute_time);
-    h.registered = true;
-    return h;
 }
 
 void LspStatTable::ensure_setup_time(process::ObjId lsp_objid, const Registrar& reg) {
@@ -47,6 +48,33 @@ void LspStatTable::ensure_setup_time(process::ObjId lsp_objid, const Registrar& 
     if (reg) h.setup_time = reg(lsp_objid, stat::lsp_setup_time);
     if (std::find(names_.begin(), names_.end(), stat::lsp_setup_time) == names_.end())
         names_.emplace_back(stat::lsp_setup_time);
+}
+
+LspStatHandles& LspStatTable::ensure_static(process::ObjId lsp_objid, NodeType role, const Registrar& reg) {
+    auto it = m_.find(lsp_objid);
+    if (it != m_.end() && it->second.registered) return it->second;
+    if (it == m_.end()) it = m_.emplace(lsp_objid, LspStatHandles{}).first;
+    LspStatHandles& h = it->second;
+    std::vector<std::pair<std::string_view, process::Stathandle*>> wanted;
+    switch (role) {
+        case NodeType::MplsC_Node_Type_Ingress:
+            wanted = {{stat::lsp_traffic_in_bits, &h.traffic_in_bits},
+                      {stat::lsp_traffic_in_pkts, &h.traffic_in_pkts}};
+            break;
+        case NodeType::MplsC_Node_Type_Egress:
+            wanted = {{stat::lsp_traffic_out_bits, &h.traffic_out_bits},
+                      {stat::lsp_traffic_out_pkts, &h.traffic_out_pkts},
+                      {stat::lsp_delay, &h.delay}};
+            break;
+        case NodeType::MplsC_Node_Type_Transit:
+            break;  // the dual-directionality arm is dead; see the header
+    }
+    for (const auto& [name, slot] : wanted) {
+        if (reg) *slot = reg(lsp_objid, name);
+        if (std::find(names_.begin(), names_.end(), name) == names_.end()) names_.emplace_back(name);
+    }
+    h.registered = true;
+    return h;
 }
 
 LspStatHandles* LspStatTable::find(process::ObjId lsp_objid) {

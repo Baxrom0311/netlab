@@ -106,7 +106,9 @@ ForwardResult packet_forward(NodeData& nd, ForwardHost& host, packet::Packet pk,
                 // The emptying pop writes the *undecremented* TTL into the IP header and
                 // decrements nothing (spec 3.4 rule 2, deviation 23 item 4).
                 if (temp_ttl > -1) dg.ttl = temp_ttl;
-                shim_remove(pk);
+                // Not a removal: the field keeps one entry's 32 bits, because the reference
+                // never calls the field's writer on this branch (finding M16, see `shim.hpp`).
+                shim_pop_to_empty(pk);
                 ++nd.popped;
                 if (n->outgoing_interface == kNoOutgoingInterface) {
                     ++nd.delivered_to_ip;

@@ -140,7 +140,10 @@ TEST_CASE("a static E-LSP is parsed into the three tables and carries a packet e
     REQUIRE(hb.sent.size() == 1);
     CHECK(hb.sent[0].iface == 1);
     CHECK_FALSE(shim_present(hb.sent[0].pk));
-    CHECK(hb.sent[0].pk.size_bits() == 1000);
+    // Still 1032, not 1000: a POP that empties the stack does not take the field's 32 bits back
+    // with it, because the reference never calls the field's writer on that branch (finding
+    // M16). This assertion read 1000 until that was fixed, so the test asserted the defect.
+    CHECK(hb.sent[0].pk.size_bits() == 1032);
 
     // C has an ILM entry for the null label but the packet arrives unlabelled, so IP forwards it.
     NodeData& c = *sc.router("C").data;
@@ -357,4 +360,217 @@ TEST_CASE("the reverse order would drop traffic, which is why make before break 
     CHECK(r.outcome == Outcome::Dropped);
     CHECK(r.drop_reason == kDropNoNhlfe);
     CHECK(b.nd.no_nhlfe_drops == 1);
+}
+
+// Finding M17. A static LSP's object statistics are registered per role and are a strict subset
+// of the six: two at the ingress, NONE at a transit hop, three at the egress, and never
+// Utilization, Setup Time, Recovery Time or Reroute Time. Ours registered eight handles at every
+// role, so a static run produced eight series per LSP per node -- including an empty Traffic Out
+// and Delay at the ingress and a full set at every transit hop -- where the reference produces
+// two, none and three.
+TEST_CASE("a static LSP registers statistics per role, not all eight everywhere", "[stats][m17]") {
+    Scenario sc;
+    sc.add_router("A", 0, false);
+    sc.add_router("B", 0, false);
+    sc.add_router("C", 0, false);
+    sc.connect("A", 1, "B", 0);
+    sc.connect("B", 1, "C", 0);
+
+    PathObject lsp;
+    lsp.lsp_name = "S1";
+    lsp.attrs.lsp_name = "S1";
+    lsp.attrs.lsp_type = MplsC_Lsp_Type_Elsp;
+    lsp.attrs.constraints.bandwidth = 1000000.0;  // a bandwidth does NOT buy a Utilization handle
+    lsp.hops.resize(3);
+    lsp.hops[0].node_name = "A";
+    lsp.hops[0].intf_in = 0;
+    lsp.hops[0].intf_out = 1;
+    lsp.hops[0].label_in = MPLSC_Label_Invalid;
+    lsp.hops[0].label_out = 100;
+    lsp.hops[0].hop_ip_address = Scenario::addr_of("A", 1);
+    lsp.hops[1].node_name = "B";
+    lsp.hops[1].intf_in = 0;
+    lsp.hops[1].intf_out = 1;
+    lsp.hops[1].label_in = 100;
+    lsp.hops[1].label_out = 200;
+    lsp.hops[1].hop_ip_address = Scenario::addr_of("B", 0);
+    lsp.hops[2].node_name = "C";
+    lsp.hops[2].intf_in = 0;
+    lsp.hops[2].intf_out = kNoOutgoingInterface;
+    lsp.hops[2].label_in = 200;
+    lsp.hops[2].label_out = MPLSC_NULL_LABEL;
+    lsp.hops[2].hop_ip_address = Scenario::addr_of("C", 0);
+    lsp.binding.bound_ifaces = {0};
+    lsp.binding.bound_fecs = {fec_info_create(-1, 6, std::nullopt, std::nullopt, -1, 80, -1)};
+    const process::ObjId lsp_id = sc.add_lsp(lsp);
+    sc.publish();
+    REQUIRE(sc.run(sec(5)).has_value());
+
+    const std::vector<std::string> ingress = sc.router("A").data->lsp_stats.registered_names();
+    CHECK(ingress == std::vector<std::string>{std::string(stat::lsp_traffic_in_bits),
+                                              std::string(stat::lsp_traffic_in_pkts)});
+    const std::vector<std::string> transit = sc.router("B").data->lsp_stats.registered_names();
+    CHECK(transit.empty());
+    const std::vector<std::string> egress = sc.router("C").data->lsp_stats.registered_names();
+    CHECK(egress == std::vector<std::string>{std::string(stat::lsp_traffic_out_bits),
+                                             std::string(stat::lsp_traffic_out_pkts),
+                                             std::string(stat::lsp_delay)});
+
+    // Per handle, so the test fails on the ingress's extra Traffic Out as well as on the count.
+    LspStatHandles* ha = sc.router("A").data->lsp_stats.find(lsp_id);
+    REQUIRE(ha != nullptr);
+    CHECK(ha->traffic_in_bits.valid());
+    CHECK_FALSE(ha->traffic_out_bits.valid());
+    CHECK_FALSE(ha->delay.valid());
+    CHECK_FALSE(ha->utilization.valid());
+    CHECK_FALSE(ha->recovery_time.valid());
+    CHECK_FALSE(ha->reroute_time.valid());
+    CHECK_FALSE(ha->setup_time.valid());
+    LspStatHandles* hc = sc.router("C").data->lsp_stats.find(lsp_id);
+    REQUIRE(hc != nullptr);
+    CHECK(hc->traffic_out_bits.valid());
+    CHECK(hc->delay.valid());
+    CHECK_FALSE(hc->traffic_in_bits.valid());
+    CHECK_FALSE(hc->utilization.valid());
+}
+
+// Finding M14(b). The trunk a binding names is resolved and the activated instance is bound to
+// every FEC the FTN build installs. The `trunk` parameter was defaulted at all three `ftn_build`
+// call sites in `src/`, so `LabelInfo::trunk` was never set, `traffic_conformance_check` was dead
+// code and NO packet was ever policed by an MPLS traffic trunk in this port, whatever the
+// configured rates.
+TEST_CASE("the trunk a binding names is bound to the FTN entry and polices traffic", "[fec][m14]") {
+    Scenario sc;
+    sc.add_router("A", 0, false);
+    sc.add_router("B", 0, false);
+    sc.add_router("C", 0, false);
+    sc.connect("A", 1, "B", 0);
+    sc.connect("B", 1, "C", 0);
+
+    PathObject lsp;
+    lsp.lsp_name = "S1";
+    lsp.attrs.lsp_name = "S1";
+    lsp.attrs.lsp_type = MplsC_Lsp_Type_Elsp;
+    lsp.hops.resize(3);
+    lsp.hops[0].node_name = "A";
+    lsp.hops[0].intf_in = 0;
+    lsp.hops[0].intf_out = 1;
+    lsp.hops[0].label_in = MPLSC_Label_Invalid;
+    lsp.hops[0].label_out = 100;
+    lsp.hops[0].hop_ip_address = Scenario::addr_of("A", 1);
+    lsp.hops[1].node_name = "B";
+    lsp.hops[1].intf_in = 0;
+    lsp.hops[1].intf_out = 1;
+    lsp.hops[1].label_in = 100;
+    lsp.hops[1].label_out = MPLSC_NULL_LABEL;
+    lsp.hops[1].hop_ip_address = Scenario::addr_of("B", 0);
+    lsp.hops[2].node_name = "C";
+    lsp.hops[2].intf_in = 0;
+    lsp.hops[2].intf_out = kNoOutgoingInterface;
+    lsp.hops[2].label_in = MPLSC_NULL_LABEL;
+    lsp.hops[2].label_out = MPLSC_NULL_LABEL;
+    lsp.hops[2].hop_ip_address = Scenario::addr_of("C", 0);
+    FecInfo fec = fec_info_create(-1, 6, std::nullopt, std::nullopt, -1, 80, -1);
+    lsp.binding.bound_ifaces = {0};
+    lsp.binding.bound_fecs = {fec};
+    lsp.binding.bound_trunk_name = "tt1";
+    (void)sc.add_lsp(lsp);
+    fec.in_iface = 0;
+    const std::string key = fec_compute(fec);
+
+    // 1500 bits in each bucket and 2 kbit/s of refill, so two 1000-bit datagrams one millisecond
+    // apart cannot both conform, and the out-of-profile verdict is a discard.
+    sc.configure([](Router& r) {
+        TrafficTrunk t = traffic_trunk_info_create("tt1", 46, 2000.0, 2000.0, 1500.0,
+                                                   TcAction::MplsC_TC_Action_Discard);
+        t.profile.peak_burst_size = 1500.0;
+        r.data->traffic_trunks.emplace("tt1", t);
+    });
+    const process::ObjId drv = sc.add_ip_driver("A", key, {sec(2.0), sec(2.001)}, 1000);
+    sc.publish();
+    REQUIRE(sc.run(sec(5)).has_value());
+
+    NodeData& a = *sc.router("A").data;
+    const LabelInfo* ftn = a.spaces.find(0)->ftn_entry(key);
+    REQUIRE(ftn != nullptr);
+    CHECK(ftn->trunk.has_value());  // a CHECK, so the packet-level consequences below also run
+    if (ftn->trunk.has_value()) CHECK(ftn->trunk->trunk.trunk_name == "tt1");
+
+    const MplsIpDriver::Config& dc = Scenario::driver_config(drv);
+    REQUIRE(dc.outcomes.size() == 2);
+    CHECK(dc.outcomes[0] == Outcome::ForwardedToInterface);
+    CHECK(dc.outcomes[1] == Outcome::Dropped);  // out of profile, and the trunk says discard
+    CHECK(a.trunk_drops == 1);
+    CHECK(a.pushed == 1);
+    // The conforming packet carried the TRUNK's traffic class, not the datagram's ToS.
+    if (ftn->trunk.has_value()) CHECK(ftn->trunk->pkt_traffic_class == 46);
+}
+
+// Finding M15. A binding that names a trunk which resolves to nothing installs NOTHING -- no
+// NHLFE mapping, no FEC, neither bind -- so the LSP comes up and carries no traffic at its
+// ingress. Ours bound every FEC regardless and merely skipped the trunk instance, so such an LSP
+// carried traffic normally.
+TEST_CASE("an LSP naming an undefined trunk installs no FTN entry at all", "[fec][m15]") {
+    Scenario sc;
+    sc.add_router("A", 0, false);
+    sc.add_router("B", 0, false);
+    sc.connect("A", 1, "B", 0);
+
+    PathObject lsp;
+    lsp.lsp_name = "S1";
+    lsp.attrs.lsp_name = "S1";
+    lsp.attrs.lsp_type = MplsC_Lsp_Type_Elsp;
+    lsp.hops.resize(2);
+    lsp.hops[0].node_name = "A";
+    lsp.hops[0].intf_in = 0;
+    lsp.hops[0].intf_out = 1;
+    lsp.hops[0].label_in = MPLSC_Label_Invalid;
+    lsp.hops[0].label_out = 100;
+    lsp.hops[0].hop_ip_address = Scenario::addr_of("A", 1);
+    lsp.hops[1].node_name = "B";
+    lsp.hops[1].intf_in = 0;
+    lsp.hops[1].intf_out = kNoOutgoingInterface;
+    lsp.hops[1].label_in = 100;
+    lsp.hops[1].label_out = MPLSC_NULL_LABEL;
+    lsp.hops[1].hop_ip_address = Scenario::addr_of("B", 0);
+    FecInfo fec = fec_info_create(-1, 6, std::nullopt, std::nullopt, -1, 80, -1);
+    lsp.binding.bound_ifaces = {0};
+    lsp.binding.bound_fecs = {fec};
+    lsp.binding.bound_trunk_name = "no-such-trunk";  // nothing defines it
+    (void)sc.add_lsp(lsp);
+    fec.in_iface = 0;
+    const std::string key = fec_compute(fec);
+
+    const process::ObjId drv = sc.add_ip_driver("A", key, {sec(2.0)}, 1000);
+    sc.publish();
+    REQUIRE(sc.run(sec(5)).has_value());
+
+    NodeData& a = *sc.router("A").data;
+    // The ingress has the NHLFE -- the LSP is up -- and no FEC mapping onto it.
+    CHECK(a.spaces.find(0)->ftn_size() == 0);
+    CHECK(a.spaces.find(0)->ftn_entry(key) == nullptr);
+
+    // So the datagram enters the FEC branch, finds no FTN entry and is discarded; it is NOT
+    // handed to IP, which is the branch an interface with no label space at all would take.
+    const MplsIpDriver::Config& dc = Scenario::driver_config(drv);
+    REQUIRE(dc.outcomes.size() == 1);
+    CHECK(dc.outcomes[0] == Outcome::Dropped);
+    CHECK(a.no_nhlfe_drops == 1);
+    CHECK(a.pushed == 0);
+
+    // A binding that names NO trunk is unaffected: that case is our deliberate deviation, because
+    // this tree does not model the reference's default-trunk insertion. Same scenario, no name.
+    Scenario sc2;
+    sc2.add_router("A", 0, false);
+    sc2.add_router("B", 0, false);
+    sc2.connect("A", 1, "B", 0);
+    PathObject plain = lsp;
+    plain.binding.bound_trunk_name.clear();
+    (void)sc2.add_lsp(plain);
+    const process::ObjId drv2 = sc2.add_ip_driver("A", key, {sec(2.0)}, 1000);
+    sc2.publish();
+    REQUIRE(sc2.run(sec(5)).has_value());
+    CHECK(sc2.router("A").data->spaces.find(0)->ftn_size() == 1);
+    REQUIRE(Scenario::driver_config(drv2).outcomes.size() == 1);
+    CHECK(Scenario::driver_config(drv2).outcomes[0] == Outcome::ForwardedToInterface);
 }

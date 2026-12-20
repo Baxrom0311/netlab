@@ -281,9 +281,19 @@ yet (see `sim/HANDOFF.md`); they are listed as open items below.
   forwarding path (`vpn_packet_process`, `egress_pe_lookup`) are host callbacks that default to
   "not a VPN packet".
 * **The flow statistics are names, not writers — and this entry understated it until 2026-12-17.**
-  Of the sixteen object statistics, the four `LSP.Traffic *` rates, `LSP.Delay (seconds)` and the
-  recovery and reroute times are written. `LSP.Utilization` is registered but never sampled,
-  because spec 26.14 could not establish its sampling rule. Two corrections, both found by
+  Of the sixteen object statistics, the four `LSP.Traffic *` rates, `LSP.Delay (seconds)`,
+  `LSP.Utilization` and the recovery time are written; `LSP.Traffic Reroute Time (seconds)` still
+  has no writer on any path (finding M30). **`LSP.Utilization` was corrected on 2026-12-20, finding
+  M3:** spec 26.14's open question is answered — the sample is written at the ingress only, guarded
+  on the NHLFE's LSP type being a dynamic E-LSP or L-LSP and on its bandwidth constraint being
+  positive, and the value is the LABELLED packet's size as a percentage of that constraint. The
+  same finding moved the registration: the six handles go in when a dynamic NHLFE is created, where
+  the reference puts them, and Recovery Time goes in at its own write site, so `ensure` registers
+  six rather than eight. Which handles a STATIC LSP gets is finding M17: two at the ingress, none at
+  a transit hop, three at the egress, and never Utilization. Measured in
+  `netlab_mpls_tests` on this machine, Debug build (unoptimised, ASan + UBSan): a three-hop CR-LDP
+  LSP with a 1 Mbit/s constraint carrying two 1000-bit datagrams yields two head-end samples of
+  0.1032 per cent each and none at the transit hop. Two further corrections, both found by
   `sim/validation/cases/mpls-rsvp-te-signalling.md` section 2 and re-checked here:
 
   * **`LSP.Setup Time (seconds)` is now written — fixed 2026-12-17.** Until then its registrar,
