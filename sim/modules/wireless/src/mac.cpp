@@ -1201,7 +1201,16 @@ void WlanMac::frm_end_enter() {
             // The next fragment follows the ACK after a SIFS and without a new backoff
             // (802.11 9.2.5.5): the station keeps the medium for the whole MSDU.
             ++frag_index_;
+            // MEASURED (finding W3): the reference writes Retransmission Attempts on EVERY data
+            // frame's ACK, not once per MSDU, and resets BOTH retry counters there -- the
+            // statistic and the two resets sit together in the ACK branch, ahead of the
+            // fragment-count decrement. Ours wrote nothing here and reset only the short
+            // counter, so a four-fragment MSDU produced one sample instead of four and a long
+            // count survived across fragments to trip the long limit on a fragment that had
+            // never failed.
+            write_retransmission_attempts(short_retry_count_ + long_retry_count_);
             short_retry_count_ = 0;
+            long_retry_count_ = 0;
             need_backoff_ = false;
             cts_received_ = true;  // reuses the "continue after SIFS" path
             response_due_ = now + phy_.sifs;
@@ -1274,12 +1283,18 @@ void WlanMac::wait_response_exit() {
     }
 }
 
+void WlanMac::write_retransmission_attempts(int attempts) {
+    const double v = static_cast<double>(attempts);
+    if (retrans_.valid()) op_stat_write(retrans_, v);
+    if (g_retrans_.valid()) op_stat_write(g_retrans_, v);
+}
+
 void WlanMac::on_success() {
-    // MEASURED (fact 16): Retransmission Attempts is written on success, as the number of
+    // MEASURED (fact 16, and finding W3): Retransmission Attempts is written as the number of
     // retries the frame needed (short + long), so 0 for a frame that got through first time.
-    const double attempts = static_cast<double>(short_retry_count_ + long_retry_count_);
-    if (retrans_.valid()) op_stat_write(retrans_, attempts);
-    if (g_retrans_.valid()) op_stat_write(g_retrans_, attempts);
+    // This is the LAST fragment's ACK; each earlier fragment wrote its own sample where the
+    // burst continued.
+    write_retransmission_attempts(short_retry_count_ + long_retry_count_);
     if (current_) {
         for (std::size_t i = 1; i < fragments_.size(); ++i) op_pk_destroy(fragments_[i]);
     }
@@ -1319,6 +1334,13 @@ void WlanMac::on_failure(bool short_frame) {
 void WlanMac::drop_current(bool retry_limit) {
     const std::uint64_t bits = current_ ? current_->bits : 0;
     if (retry_limit) {
+        // MEASURED (finding W3): the reference writes Retransmission Attempts on this path too,
+        // as `short + long - 1`, with its own reason: "Subtract one from the total of the retry
+        // counts since the last retransmission actually didn't happen as a result of reaching
+        // the limit". Ours wrote nothing at all, so the statistic was a mean over successes
+        // only. The write is ahead of the drop statistics and of the counter resets, as it is
+        // there.
+        write_retransmission_attempts(short_retry_count_ + long_retry_count_ - 1);
         ++dropped_retry_;
         if (drop_retry_bits_.valid()) {
             op_stat_write(drop_retry_bits_, static_cast<double>(bits));

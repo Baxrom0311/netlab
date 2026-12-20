@@ -507,3 +507,73 @@ TEST_CASE("the wait-for-response timer is EIFS - DIFS and a timeout arms the EIF
         CHECK(ma->eifs_arms() == 0);
     }
 }
+
+TEST_CASE("Retransmission Attempts is written per fragment and on a retry-limit drop",
+          "[wireless][dcf][w3]") {
+    // FALSIFIES W3. Three differences, all in the reference's ACK branch and its
+    // `wlan_frame_discard`:
+    //   * on reaching a retry limit it writes `short + long - 1`, its own reason being that
+    //     "the last retransmission actually didn't happen as a result of reaching the limit";
+    //     ours wrote nothing on a drop, so the statistic was a mean over successes only;
+    //   * it writes on EVERY data frame's ACK, so a four-fragment MSDU yields four samples;
+    //     ours wrote once per MSDU;
+    //   * it resets BOTH retry counters there; ours reset only the short one, so a long count
+    //     could survive across fragments and trip the long limit on a fragment that had never
+    //     failed.
+    SECTION("a dropped MSDU contributes short + long - 1") {
+        // Address 99 does not exist, so nothing is ever acknowledged and every MSDU is given up
+        // after exactly `short_retry_limit` transmissions. Each drop must leave one sample of
+        // 7 - 1 = 6, and -- because nothing ever succeeds -- there must be no other sample.
+        Scenario s;
+        StationOptions o = saturated(0.0, 1, 99, 11'000'000.0);
+        o.interarrival = "constant (0.05)";
+        o.short_retry_limit = 7;
+        auto a = s.b().add_station("a", o);
+        (void)s.b().add_station("b", quiet(100.0, 2, 1));
+        REQUIRE(s.n().run_until(SimTime::from_seconds(1.0)).has_value());
+
+        WlanMac* ma = s.mac_of(a);
+        REQUIRE(ma != nullptr);
+        REQUIRE(ma->dropped_retry() > 0);
+        CHECK(ma->msdus_delivered() == 0);
+        const auto v = s.stat_values(a.mac, stat::kRetransmissionAttempts);
+        // One sample per drop and nothing else: before the fix this vector was EMPTY.
+        REQUIRE(v.size() == ma->dropped_retry());
+        for (const double x : v) CHECK(x == 6.0);
+        // The global series carries the same samples.
+        CHECK(s.global_values(stat::kGlobalRetransmissionAttempts).size() == v.size());
+    }
+
+    SECTION("a four-fragment MSDU yields four samples, not one") {
+        // 4000-octet MSDUs at a 1000-octet fragmentation threshold: four fragments each, every
+        // one acknowledged, no collisions (B only ever sends ACKs). The reference writes on
+        // every fragment's ACK, so the sample count must be four per delivered MSDU.
+        Scenario s;
+        StationOptions o = saturated(0.0, 1, 2, 11'000'000.0);
+        o.packet_size = "constant (32000)";  // 4000 octets
+        o.frag_threshold_octets = 1000;
+        o.interarrival = "constant (0.01)";
+        auto a = s.b().add_station("a", o);
+        auto b = s.b().add_station("b", quiet(100.0, 2, 1));
+        REQUIRE(s.n().run_until(SimTime::from_seconds(1.0)).has_value());
+
+        WlanMac* ma = s.mac_of(a);
+        WlanMac* mb = s.mac_of(b);
+        REQUIRE(ma != nullptr);
+        REQUIRE(mb != nullptr);
+        REQUIRE(mb->msdus_delivered() > 10);
+        // Every fragment got through first time, so every sample is 0.
+        const auto v = s.stat_values(a.mac, stat::kRetransmissionAttempts);
+        REQUIRE(!v.empty());
+        for (const double x : v) CHECK(x == 0.0);
+        // One MSDU is usually mid-burst when the run ends, so the fragment count runs up to
+        // four ahead of the delivered count.
+        CHECK(ma->fragments_sent() >= mb->msdus_delivered() * 4);
+        CHECK(ma->fragments_sent() <= mb->msdus_delivered() * 4 + 4);
+        // Four samples per completed MSDU: before the fix this was one per MSDU, a quarter of
+        // this. Measured on this machine: 90 MSDUs delivered, 360 samples.
+        CHECK(v.size() == mb->msdus_delivered() * 4);
+        CHECK(mb->msdus_delivered() == 90);
+        CHECK(v.size() == 360);
+    }
+}

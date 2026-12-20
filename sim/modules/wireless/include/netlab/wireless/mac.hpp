@@ -180,6 +180,9 @@ private:
     void freeze_backoff();
     void reset_cw();
     void grow_cw();
+    // Retransmission Attempts: one sample per DATA frame acknowledged, and one on a retry-limit
+    // drop carrying `short + long - 1` (W3).
+    void write_retransmission_attempts(int attempts);
     void on_success();
     void on_failure(bool short_frame);
     void drop_current(bool retry_limit);

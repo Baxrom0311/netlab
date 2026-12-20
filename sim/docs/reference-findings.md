@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 134
+    open findings: 133
 
 ## Settled by a reading, and NOT a finding
 
@@ -910,16 +910,32 @@ should not spend it again.
 ### W3 — Retransmission Attempts is written per MSDU, never on a drop, and misses the minus one
 
 - **Module:** wireless
-- **Status:** open, unverified
-- **Reference:** `wlan_mac.pr.m` extracted x5644-5645, x4845-4849
-- **Ours:** `sim/modules/wireless/src/mac.cpp:1234-1239`, `:1276-1307`, `:1190-1204`
-- **What differs:** Three differences: the reference writes `short + long - 1` when a retry limit
-  is reached ("the last retransmission actually didn't happen") and ours writes nothing on a drop;
-  the reference writes on every fragment's ACK and ours once per MSDU; our per-fragment path
-  resets only the short counter where the reference resets both.
-- **Observable:** With `Short Retry Limit` 7 a dropped MSDU contributes a 6.0 sample there and
-  nothing here. A four-fragment MSDU yields four samples there and one here. A long-retry count
-  surviving across fragments can trip the long limit on a fragment that never failed.
+- **Status:** CLOSED by fix, 2026-12-20. All three parts measured.
+- **Reference:** read with `strings -n 1 wlan_mac.pr.m` on 2026-12-20. The entry's two citations
+  were the right code the WRONG WAY ROUND, and are corrected here.
+  - x5644-5645 ~ lines 6102-6103, in `wlan_frame_discard`, guarded by
+    `if (short_retry_count == short_retry_limit || long_retry_count == long_retry_limit)`: the
+    local and global writes carrying `short_retry_count + long_retry_count - 1`, commented
+    "Subtract one from the total of the retry counts since the last retransmission actually
+    didn't happen as a result of reaching the limit".
+  - x4845-4849 ~ lines 5242-5247, in the ACK branch, guarded by
+    `if ((last_frametx_type == WlanC_Data) || (last_frametx_type == WlanC_Data_Ack))`: the same
+    pair carrying `short_retry_count + long_retry_count`, then `short_retry_count = 0;` and
+    `long_retry_count = 0;`, then the fragment-count decrement. So the write is per ACKED FRAME,
+    fragments included, and BOTH counters are reset there.
+  The registration names are confirmed too: the local handle at line 1293 and the global at
+  line 1311, with the measured `Lan.` / `LAN.` capitalisation difference intact.
+- **Ours (before the fix):** `sim/modules/wireless/src/mac.cpp:1234-1239`, `:1276-1307`,
+  `:1190-1204`.
+- **What differs:** ours wrote nothing on a drop; it wrote once per MSDU rather than once per
+  acknowledged frame; and its per-fragment path reset only the short counter, so a long count
+  could survive across fragments and trip the long limit on a fragment that never failed.
+- **Measured (Debug, ASan+UBSan, GCC 15, this machine, 2026-12-20):** a station addressing an
+  address that does not exist, `Short Retry Limit` 7, over 1 s: **18 drops, 18 samples, every one
+  of them 6.0**. Before the fix the series was **empty** -- 18 drops, 0 samples. A 4000-octet
+  MSDU at a 1000-octet fragmentation threshold, 1 s: **90 MSDUs delivered and 360 samples**,
+  where ours wrote **90**. Test `Retransmission Attempts is written per fragment and on a
+  retry-limit drop`, two sections.
 
 ### W4 — the RTS reserves the next fragment as well, which the reference never does
 

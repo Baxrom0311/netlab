@@ -284,7 +284,8 @@ capitalisation genuinely differs and is measured (fact 21). Load is an impulse-t
 when the MSDU arrives from the higher layer; Throughput is the same at the receiver on delivery
 (fact 12). Delay is `now - the stamp the sending MAC put on the packet` (fact 13). Media Access
 Delay is written once per MSDU, when fragment number 0 first goes out, and not once per retry
-(fact 15). Retransmission Attempts is `short + long` on success (fact 16).
+(fact 15). Retransmission Attempts is `short + long` on every acknowledged DATA frame,
+fragments included, and `short + long - 1` on a retry-limit drop (fact 16, W3).
 
 An access point keeps the ORIGINAL sender's stamp on a relayed MSDU, so the Delay the far station
 writes measures both hops.
@@ -670,7 +671,11 @@ whose results looked wrong and going back to check.
     `ceil((intrpt_time - current_time - PRECISION_RECOVERY) / slot_time)`.
 15. Media Access Delay is `current_time - receive_time_dcf`, written only when the first fragment
     (fragment number 0) begins its first transmission - once per MSDU, not per retry.
-16. Retransmission Attempts is written on success as `short_retry_count + long_retry_count`.
+16. Retransmission Attempts is written on EVERY acknowledged data frame -- each fragment of a
+    burst, not once per MSDU -- as `short_retry_count + long_retry_count`, and both counters
+    are reset there. On a retry-limit drop it is written as `short + long - 1`, because the
+    last retransmission never happened. Corrected by finding W3, closed 2026-12-20: before
+    that this model wrote one sample per MSDU and nothing at all on a drop.
 17. Retry limits come from `"Short Retry Limit"` and `"Long Retry Limit"`; the frame is discarded
     when either counter reaches its limit.
 18. Derived spaces: `difs = sifs + 2 * slot`, `pifs = sifs + slot`,
