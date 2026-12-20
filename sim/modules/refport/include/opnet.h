@@ -646,15 +646,31 @@ extern OpT_Sim_Context* op_sim_context_ptr (void);
 #define FIN_LOCAL_FIELD(_name)      _name
 #define VOSD_NO_FIN_UNUSED
 
+/* A .pr.c redefines FIN_PREAMBLE_DEC to declare `op_sv_ptr` and FIN_PREAMBLE_CODE to assign it,
+ * so every function in the model's function block gets one whether or not it touches a state
+ * variable -- and the three in ref/src/ip_encap_v4.pr.c do not, which is three
+ * -Wunused-but-set-variable errors in generated text no edit of ours may touch. The pragma covers
+ * exactly the two preamble macros, and the region holds exactly one declaration: op_sv_ptr's.
+ * Measured on this machine 2026-12-20: with it, the generated models that clear the project's
+ * full warning set go from 2 to 5. Works on GCC 15 and Clang 21 both; `unused-but-set-variable`
+ * is unknown to neither, so no -Wunknown-warning-option guard is needed.
+ * ../CMakeLists.txt recorded this fix as measured and deliberately not adopted, on the ground
+ * that none of the three models it added was runnable. ip_encap_v4 is, so it is adopted now. */
+#define NETLAB_FIN_PREAMBLE \
+    _Pragma ("GCC diagnostic push") \
+    _Pragma ("GCC diagnostic ignored \"-Wunused-but-set-variable\"") \
+    FIN_PREAMBLE_DEC FIN_PREAMBLE_CODE \
+    _Pragma ("GCC diagnostic pop")
+
 #if defined(NETLAB_OPNET_FIN_TRACE)
 extern void op_prg_fin_enter (const char* signature, const char* file, int line);
 extern void op_prg_fin_leave (void);
-#define FIN(_sig)           FIN_PREAMBLE_DEC FIN_PREAMBLE_CODE \
+#define FIN(_sig)           NETLAB_FIN_PREAMBLE \
                             op_prg_fin_enter (#_sig, __FILE__, __LINE__);
 #define FOUT                { op_prg_fin_leave (); return; }
 #define FRET(_v)            { op_prg_fin_leave (); return (_v); }
 #else
-#define FIN(_sig)           FIN_PREAMBLE_DEC FIN_PREAMBLE_CODE
+#define FIN(_sig)           NETLAB_FIN_PREAMBLE
 #define FOUT                return;
 #define FRET(_v)            return (_v);
 #endif
@@ -861,8 +877,17 @@ extern Boolean      op_ici_attr_exists (const Ici* iciptr, const char* attr_name
 extern Compcode     op_ici_format (const Ici* iciptr, char* format_name);
 extern void         op_ici_print (const Ici* iciptr);
 extern OpT_uInt64   op_ici_id (const Ici* iciptr);
+/* The print procedure an ICI structure attribute is shown with by the debugger. The reference's
+ * own kernel header declares the parameter as a typedef'd function pointer, not as void*:
+ * p_ici_type.h:43 is `typedef void (*SimT_Ici_Struct_Print_Meth) (void *structure_ptr,
+ * PrgT_List *dest_lptr);` and ici_prim_prototypes.h:74-75 declares the procedure taking one.
+ * All 11 call sites in the installation pass a function of that shape (ip_addr_v4.h:310 and :395
+ * declare the two that exist). Declaring it void* here was ours and made every one of those call
+ * sites raise `ISO C forbids passing argument 3 between function pointer and void*`
+ * [-Wpedantic] -- five of the nine diagnostics ip/ip_encap_v4.pr.c raised. */
+typedef void (*SimT_Ici_Struct_Print_Meth) (void* structure_ptr, PrgT_List* dest_lptr);
 extern Compcode     op_ici_format_print_proc_set (const char* format_name, const char* attr_name,
-                                                  void* print_proc);
+                                                  SimT_Ici_Struct_Print_Meth print_proc);
 
 /* ---- op_stat_* ---- */
 extern Stathandle   op_stat_reg (const char* stat_name, int index, int stat_mode);
