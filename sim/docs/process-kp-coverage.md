@@ -6,10 +6,10 @@ Status: **implemented** = same name and observable semantics; **adapted** = C++-
 
 | status | count |
 |---|---|
-| implemented | 244 |
-| adapted | 59 |
-| partial | 5 |
-| unimplemented | 22 |
+| implemented | 243 |
+| adapted | 65 |
+| partial | 4 |
+| unimplemented | 18 |
 | total | 330 |
 
 Provenance (so that name fidelity is not taken on trust): `kernel name` is yes when the simulation kernel of the studied installation exports that name (704 of them); `model uses` counts the call sites in the shipped model library. A procedure that is not a kernel name is ours, and its note says so.
@@ -230,7 +230,7 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | prg | `op_prg_cmo_define` | adapted | yes | 6 | a named category over our allocator |
 | prg | `op_prg_cmo_alloc` | adapted | yes | 133 | the category travels in a header before the block |
 | prg | `op_prg_cmo_dealloc` | implemented | yes | 50 | takes the block, not the handle |
-| prg | `op_prg_gdf_read` | unimplemented | yes | 20 | the scripted distribution's file form, with rng |
+| prg | `op_prg_gdf_read` | adapted | yes | 20 | one string per record line; '#' and blank lines dropped, measured against models/std/eigrp/eigrp_metric_compute_support.gdf. Returns a vector, not a List*, and resolves the name as given: there is no mod_dirs search path here |
 | prg | `op_prg_insert_sorted` | implemented | no | 1 | our name (OPNET: op_prg_list_insert_sorted), which it forwards to |
 | prg | `op_prg_mt_global_lock` | implemented | yes | 4 | recursive |
 | prg | `op_prg_mt_global_unlock` | implemented | yes | 4 |  |
@@ -299,16 +299,16 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | pro | `op_pro_registry_attr_set` | adapted | no | 0 | our addition (OPNET uses oms_pr_attr_set) |
 | pro | `op_pro_registry_attr_get` | adapted | no | 0 | our addition (OPNET uses oms_pr_attr_get) |
 | pro | `op_pro_registry_discover` | adapted | no | 0 | our addition (OPNET uses oms_pr_process_discover); ordered by handle |
-| dist | `op_dist_load` | partial | yes | 45 | OPNET names/argument order; chi_square, extreme, laplace, logistic, power, rayleigh, scripted missing (N9); an unknown name falls back to constant(arg0) (N7) |
-| dist | `op_dist_load_from_string` | implemented | no | 0 | our addition: parses "name (a, b)" |
+| dist | `op_dist_load` | adapted | yes | 45 | OPNET names and argument order; an unknown name falls back to constant(arg0) (N7). `scripted` never reaches it: op_dist_load_from_string routes the file form, as oms_dist_load_from_string:298-310 does |
+| dist | `op_dist_load_from_string` | adapted | no | 0 | our name (OPNET: oms_dist_load_from_string); parses "name (a, b)" and the "scripted (file)" form |
 | dist | `op_dist_scaled_load_from_string` | implemented | no | 0 | our name (OPNET: oms_dist_scaled_load_from_string); scales arg0, and arg1 for uniform/uniform_int (N5) |
 | dist | `op_dist_outcome` | implemented | yes | 51 | per-process stream |
 | dist | `op_dist_uniform` | implemented | yes | 218 |  |
 | dist | `op_dist_exponential` | implemented | yes | 3 |  |
 | dist | `op_dist_unload` | adapted | yes | 3 | no-op |
-| dist | `op_dist_qwait_est` | unimplemented | no | 20 | our name (OPNET: op_dist_qwait_estimate); see it |
-| dist | `op_dist_qwait_estimate` | unimplemented | yes | 2 | a G/G/1 minisim over four model callbacks and a kernel-owned Qwhandle; the readable twin oms_bgutil_qwait_estimate is bgutil-specific |
-| dist | `op_dist_qwait_gg1_handle_create` | unimplemented | yes | 6 | the Qwhandle of op_dist_qwait_estimate |
+| dist | `op_dist_qwait_est` | adapted | yes | 20 | OPNET's own name, not ours: op_kp_cover.h:312-315 defines it as op_dist_qwait_estimate(..., OPC_TRUE, 0.0, handle), and :319 aliases op_dist_qwait_mg1_est to it |
+| dist | `op_dist_qwait_estimate` | adapted | yes | 2 | ported from oms_bgutil_qwait_estimate (oms_bgutil.ex.c:9340-9719), which is this procedure with the routed-bgutil arms added; those arms are the ones this takes the static-only side of. Takes no sim context, as the kernel's does not. Refuses a non-advancing inter-arrival instead of spinning |
+| dist | `op_dist_qwait_gg1_handle_create` | adapted | yes | 6 | returns the handle by value (p_dist_type.h:58-71); refuses a null callback, leaving the handle at SIMC_DIST_QWAIT_HANDLE_INVALID. op_dist_qwait_mg1_handle_create is absent: it has no call site in the library, and the kernel supplies the exponential inter-arrival sampler it does not take |
 | subq | `op_subq_pk_insert` | implemented | yes | 48 | HEAD/TAIL/PRIO/index; capacities; returns OPC_QINS_FAIL |
 | subq | `op_subq_pk_remove` | implemented | yes | 78 |  |
 | subq | `op_subq_pk_access` | implemented | yes | 50 |  |
@@ -335,9 +335,9 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | sar | `op_sar_rsmbuf_pk_remove` | implemented | yes | 82 | completion order |
 | sar | `op_sar_rsmbuf_pk_count` | implemented | yes | 80 |  |
 | sar | `op_sar_rsmbuf_pk_flush` | implemented | yes | 10 | drops the incomplete SDUs at least that old; 0 drops all |
-| anim | `op_anim_macro_create` | unimplemented | yes | 9 | there is no animation subsystem to write to |
+| anim | `op_anim_macro_create` | unimplemented | yes | 9 | there is no animation subsystem to write to. The reference's own !SUPPORT_ANIMATION build defines this as (OPC_ANIM_ID_NIL) and macro_close/destroy as nothing (op_kp_cover.h:172-184), so a prescribed degenerate behaviour does exist; adopting it is a decision against the no-analogue-aborts rule, not a port |
 | anim | `op_anim_macro_close` | unimplemented | yes | 9 | as op_anim_macro_create |
-| apptrack | `op_apptrack_create` | unimplemented | yes | 1 | the ACE application-tracking layer (include/apptrack.h), which this product has no part of |
+| apptrack | `op_apptrack_create` | unimplemented | yes | 1 | the ACE application-tracking layer (include/apptrack.h), which this product has no part of. As with op_anim_macro_create, the reference's !OPD_SUPPORT_APPTRACK build prescribes (OPC_NIL) here and OPC_COMPCODE_FAILURE for the rest (op_kp_cover.h:266-280) |
 | apptrack | `op_apptrack_destroy` | unimplemented | yes | 1 | as op_apptrack_create |
 | radio | `op_radio_txch_rxgroup_get` | unimplemented | yes | 2 | radio channels and their receiver groups are netmodel's, which process may not depend on |
 | radio | `op_radio_txch_rxgroup_set` | unimplemented | yes | 2 | as op_radio_txch_rxgroup_get |

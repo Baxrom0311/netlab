@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <mutex>
 #include <numbers>
 
@@ -1555,7 +1556,20 @@ std::size_t op_prg_cmo_live(CmoHandle h) {
     return (h.valid() && h.id <= p.cmo.size()) ? p.cmo[h.id - 1].live : 0;
 }
 
-KpStatus op_prg_gdf_read() { return kp_fail(KpError::Unimplemented); }
+KpResult<std::vector<std::string>> op_prg_gdf_read(std::string_view file_name) {
+    std::ifstream in{std::string(file_name)};
+    if (!in) return kp_fail(KpError::NotFound);
+    std::vector<std::string> out;
+    std::string line;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        const auto first = line.find_first_not_of(" \t");
+        if (first == std::string::npos) continue;   // blank, as the shipped .gdf separates records
+        if (line[first] == '#') continue;           // comment, as its 29-line header is
+        out.push_back(line);
+    }
+    return out;
+}
 KpStatus op_prg_insert_sorted(List& l, void* elem, const std::function<int(const void*, const void*)>& cmp) {
     return op_prg_list_insert_sorted(l, elem, cmp);
 }
@@ -2346,7 +2360,53 @@ KpResult<DistString> split_dist_string(std::string_view text) {
 }
 }  // namespace
 
+namespace {
+// `scripted (file)` never reaches op_dist_load: the reference tests the name in
+// `oms_dist_load_from_string` and `oms_dist_scaled_load_from_string`
+// (oms_dist_support.ex.c:298-310) and routes it to `oms_dist_load_from_file (:420-484)`, which
+// reads the file with `op_prg_gdf_read` and converts each element with
+// `oms_string_to_double_unlocalize`. The table it builds IS the distribution; `netlab::rng`
+// carries the playback (`Kind::Scripted`, cyclic, consuming no draw). Exactly one argument, as
+// `dist_arg_count == 1` at :301; anything else leaves the reference's handle nil.
+//
+// Not scaled: `oms_dist_scaled_load_from_string` routes `scripted` to the same
+// `oms_dist_load_from_file` with no factor at all (:308), so a traffic-scaling factor does not
+// touch a scripted attribute. That asymmetry is the reference's.
+std::optional<std::string_view> scripted_file_name(std::string_view text) {
+    const std::string_view s = trim(text);
+    const auto lp = s.find('(');
+    if (lp == std::string_view::npos) return std::nullopt;
+    if (lower(trim(s.substr(0, lp))) != "scripted") return std::nullopt;
+    const auto rp = s.rfind(')');
+    std::string_view arg =
+        (rp != std::string_view::npos && rp > lp) ? s.substr(lp + 1, rp - lp - 1) : s.substr(lp + 1);
+    if (arg.find(',') != std::string_view::npos) return std::nullopt;  // more than one argument
+    arg = trim(arg);
+    if (arg.empty()) return std::nullopt;
+    return arg;
+}
+
+KpResult<rng::Distribution> load_scripted(std::string_view file_name) {
+    auto lines = op_prg_gdf_read(file_name);
+    if (!lines) return kp_fail(lines.error());
+    rng::PdfSpec spec;
+    spec.name = "scripted";
+    spec.params.reserve(lines->size());
+    for (const std::string& l : *lines) {
+        const std::string_view t = trim(l);
+        double v = 0;
+        auto r = std::from_chars(t.data(), t.data() + t.size(), v);
+        if (r.ec != std::errc{}) return kp_fail(KpError::InvalidArgument);
+        spec.params.push_back(v);
+    }
+    auto d = rng::Distribution::create(spec);
+    if (!d) return kp_fail(KpError::InvalidArgument);
+    return std::move(*d);
+}
+}  // namespace
+
 KpResult<rng::Distribution> op_dist_load_from_string(std::string_view text) {
+    if (auto f = scripted_file_name(text)) return load_scripted(*f);
     auto p = split_dist_string(text);
     if (!p) return kp_fail(p.error());
     return op_dist_load(p->name, p->arg[0], p->arg[1]);
@@ -2377,6 +2437,7 @@ KpResult<rng::Distribution> op_dist_load_from_string(std::string_view text) {
 // the same draws. Only the parameters it consumes them with change. A factor of exactly 1 is the
 // identity on every argument, so an unscaled scenario is bit-identical.
 KpResult<rng::Distribution> op_dist_scaled_load_from_string(std::string_view text, double factor) {
+    if (auto f = scripted_file_name(text)) return load_scripted(*f);
     auto p = split_dist_string(text);
     if (!p) return kp_fail(p.error());
     const std::string n = lower(trim(p->name));
@@ -2404,9 +2465,158 @@ KpResult<double> op_dist_exponential(double mean) {
     return rng::exponential((*p)->rng(), mean);
 }
 void op_dist_unload(rng::Distribution&) {}
-KpStatus op_dist_qwait_est() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_dist_qwait_estimate() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_dist_qwait_gg1_handle_create() { return kp_fail(KpError::Unimplemented); }
+// ---- the qwait estimator ---------------------------------------------------------------------
+//
+// Ported from the reference's own code. The kernel's `prim_dist_qwait_estimate` is not in the
+// extracted model library, but `utilities/oms/oms_bgutil.ex.c:9340-9719` holds
+// `oms_bgutil_qwait_estimate`, which IS that procedure with four bgutil extras bolted on: the
+// routed-bgutil arrival list, `oms_bgutil_next_job_size_compute`, and the
+// `static_bgutil_scaling_factor` switch that chooses between them and the handle's callbacks.
+// This is that procedure with the `static_bgutil_scaling_factor == OMSC_BGUTIL_ONLY_STATIC_BGUTIL`
+// arm taken in all four places -- which is exactly the arm that uses the handle's own
+// `est_job_work_proc` and `est_job_inter_arrvl_proc`, i.e. the kernel's. SERVICE_Q is the
+// reference's macro at `oms_bgutil.ex.c:46-48`.
+namespace {
+// `MAX (initial_work_in_q - time_interval, 0)`, in the reference's own words at
+// oms_bgutil.ex.c:44-48.
+double service_q(double initial_work_in_q, double time_interval) {
+    return time_interval >= initial_work_in_q ? 0.0 : initial_work_in_q - time_interval;
+}
+}  // namespace
+
+KpResult<Qwhandle> op_dist_qwait_gg1_handle_create(double est_start_time,
+                                                   QwaitJobWorkProc est_job_work_proc,
+                                                   QwaitJobInterArrvlProc est_job_inter_arrvl_proc,
+                                                   QwaitLongIntervalWorkProc long_interval_work_proc,
+                                                   double pre_existing_work, int long_interval_ia_num,
+                                                   int long_interval_single_job_num) {
+    // The three callbacks are what the estimator IS; a null one would be a crash inside the
+    // mini-sim rather than a refused handle. `SIMC_DIST_QWAIT_HANDLE_INVALID` exists in the
+    // reference for exactly this -- "used to ensure that qwait handle was created properly",
+    // p_dist_type.h:48-49 -- so a rejected create leaves the handle at Invalid and
+    // op_dist_qwait_estimate refuses it.
+    if (est_job_work_proc == nullptr || est_job_inter_arrvl_proc == nullptr ||
+        long_interval_work_proc == nullptr)
+        return kp_fail(KpError::InvalidArgument);
+    if (!std::isfinite(est_start_time) || !std::isfinite(pre_existing_work) || pre_existing_work < 0)
+        return kp_fail(KpError::InvalidArgument);
+    Qwhandle h;
+    h.est_start_time = est_start_time;
+    h.residual_work_in_q = pre_existing_work;
+    // The first call services the queue over [prev_est_end_time, est_start_time), so the handle
+    // must start with both at the creation time; the two call sites in the library create at the
+    // time estimation begins (oms_bkg_util.ex.c:364-367, oms_bgutil.ex.c:7450-7456).
+    h.prev_est_end_time = est_start_time;
+    h.est_job_work_proc = est_job_work_proc;
+    h.est_job_inter_arrvl_proc = est_job_inter_arrvl_proc;
+    h.long_interval_work_proc = long_interval_work_proc;
+    h.long_interval_ia_num = long_interval_ia_num;
+    h.long_interval_single_job_num = long_interval_single_job_num;
+    h.status = QwaitStatus::New;
+    return h;
+}
+
+KpResult<double> op_dist_qwait_estimate(double est_end_time, double est_job_arrival_rate,
+                                        void* est_job_work_proc_state, double new_work,
+                                        bool outgoing_traffic, double processed_work, Qwhandle& h) {
+    if (h.status == QwaitStatus::Invalid) return kp_fail(KpError::InvalidArgument);
+    if (!std::isfinite(est_end_time) || !std::isfinite(est_job_arrival_rate) ||
+        !std::isfinite(new_work) || !std::isfinite(processed_work) || est_job_arrival_rate < 0)
+        return kp_fail(KpError::InvalidArgument);
+
+    double long_interval_work = 0.0;
+    double est_job_interarrival_time = 0.0;
+
+    if (h.residual_work_in_q > processed_work)
+        h.residual_work_in_q -= processed_work;
+    else
+        h.residual_work_in_q = 0;
+
+    if (est_job_arrival_rate == 0.0) {
+        // No estimation jobs at all: service, absorb the new external work, and reset to New so
+        // that the next non-zero-rate call generates a fresh first arrival.
+        if (outgoing_traffic)
+            h.residual_work_in_q =
+                service_q(h.residual_work_in_q, est_end_time - h.prev_est_end_time);
+        h.residual_work_in_q += new_work;
+        h.prev_est_end_time = est_end_time;
+        h.est_start_time = est_end_time;
+        h.status = QwaitStatus::New;
+        return 0.0;
+    }
+    const double est_job_mean_interarrival_time = 1 / est_job_arrival_rate;
+
+    if (est_end_time - h.prev_est_end_time >
+        h.long_interval_ia_num * est_job_mean_interarrival_time) {
+        const double long_interval_start_time = h.prev_est_end_time;
+        const double long_interval_end_time =
+            est_end_time - (h.long_interval_single_job_num * est_job_mean_interarrival_time);
+        long_interval_work = h.long_interval_work_proc(est_job_work_proc_state,
+                                                       long_interval_start_time,
+                                                       long_interval_end_time, h.residual_work_in_q);
+        if (!std::isfinite(long_interval_work)) return kp_fail(KpError::InvalidArgument);
+        h.est_start_time = long_interval_end_time;
+        h.status = QwaitStatus::New;
+    }
+
+    if (h.status == QwaitStatus::New) {
+        const double ia = h.est_job_inter_arrvl_proc(est_job_work_proc_state, est_job_arrival_rate,
+                                                     h.est_start_time);
+        if (!std::isfinite(ia) || ia < 0) return kp_fail(KpError::InvalidArgument);
+        h.est_start_time += ia;
+        h.status = QwaitStatus::Used;
+    }
+
+    if (h.est_start_time > est_end_time) {
+        // The next estimation arrival is past the end of the interval: no mini-sim is needed.
+        if (outgoing_traffic)
+            h.residual_work_in_q =
+                service_q(h.residual_work_in_q, est_end_time - h.prev_est_end_time);
+        h.residual_work_in_q += new_work + long_interval_work;
+        h.prev_est_end_time = est_end_time;
+        return long_interval_work;
+    }
+    h.residual_work_in_q = service_q(h.residual_work_in_q, h.est_start_time - h.prev_est_end_time);
+
+    double mini_sim_time = h.est_start_time;
+    double total_work_in_q = h.residual_work_in_q + long_interval_work;
+
+    while (mini_sim_time < est_end_time) {
+        if (outgoing_traffic) total_work_in_q = service_q(total_work_in_q, est_job_interarrival_time);
+        const double est_job_work =
+            h.est_job_work_proc(est_job_work_proc_state, mini_sim_time + total_work_in_q);
+        if (!std::isfinite(est_job_work) || est_job_work < 0) return kp_fail(KpError::InvalidArgument);
+        total_work_in_q += est_job_work;
+        est_job_interarrival_time =
+            h.est_job_inter_arrvl_proc(est_job_work_proc_state, est_job_arrival_rate, mini_sim_time);
+        // DEVIATION, and it is a refusal rather than a faithful reproduction: the reference's loop
+        // has no guard, so a job_inter_arrvl_proc returning 0 spins forever inside the kernel. A
+        // non-advancing interarrival time is refused here instead.
+        if (!std::isfinite(est_job_interarrival_time) || est_job_interarrival_time <= 0)
+            return kp_fail(KpError::InvalidArgument);
+        mini_sim_time += est_job_interarrival_time;
+    }
+
+    const double prev_est_job_arrival_time = mini_sim_time - est_job_interarrival_time;
+    if (outgoing_traffic)
+        total_work_in_q = service_q(total_work_in_q, est_end_time - prev_est_job_arrival_time);
+
+    const double residual_work_in_q_remaining =
+        outgoing_traffic ? service_q(h.residual_work_in_q, est_end_time - h.est_start_time)
+                         : h.residual_work_in_q;
+
+    const double est_work_in_q = total_work_in_q - residual_work_in_q_remaining;
+    h.est_start_time = mini_sim_time;
+    h.prev_est_end_time = est_end_time;
+    h.residual_work_in_q = total_work_in_q + new_work;
+    return est_work_in_q;
+}
+
+KpResult<double> op_dist_qwait_est(double est_end_time, double est_job_arrival_rate,
+                                   void* est_job_work_proc_state, double new_work, Qwhandle& h) {
+    return op_dist_qwait_estimate(est_end_time, est_job_arrival_rate, est_job_work_proc_state,
+                                  new_work, true, 0.0, h);
+}
 
 // ---- subqueues -------------------------------------------------------------------------------
 
@@ -2578,10 +2788,11 @@ KpResult<packet::Packet> op_sar_srcbuf_seg_remove(const Sbhandle& h, std::uint64
 KpResult<packet::Packet> op_sar_srcbuf_seg_access(const Sbhandle& h, std::uint64_t bits) {
     return sar_seg_take(h, bits, true);
 }
-KpStatus op_sar_srcbuf_bits_flush(const Sbhandle& h, std::uint64_t start, std::uint64_t end) {
+KpStatus op_sar_srcbuf_bits_flush(const Sbhandle& h, std::uint64_t first_bit,
+                                  std::uint64_t num_bits) {
     auto b = sar_live(h);
     if (!b) return kp_fail(b.error());
-    return (*b)->bits_flush(start, end);
+    return (*b)->bits_flush(first_bit, num_bits);
 }
 KpStatus op_sar_rsmbuf_seg_insert(const Sbhandle& h, const packet::Packet& seg) {
     NETLAB_KP_CTX(m);
