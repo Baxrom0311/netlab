@@ -181,6 +181,17 @@ public:
         std::string category, subcategory;
         int severity = 0;
         std::uint32_t id = 0;
+        // `op_prg_log_handle_create`'s last argument, which this layer used to discard (finding
+        // R2). 0 means "no limit" and is what every handle created without one gets, so nothing
+        // that does not ask for a budget is affected.
+        //
+        // The budget is IMAGE-WIDE, because in the reference a handle is a file-level global of
+        // its support package created once per simulation image behind a function-level static
+        // Boolean -- `rip_notification_log_init` (`rip/rip_notif_log_support.ex.c:60`, `:69-72`,
+        // `:94-125`) is the shape, and `ip_pim_sm_sim_log_handles_init` is the same shape for
+        // finding G3. Every module that writes through a handle of the same (category,
+        // subcategory, severity) therefore spends from one budget, not one each.
+        int max_entries = 0;
     };
     struct Envelope;
 
@@ -519,7 +530,13 @@ public:
     void report(RunError e);
     void log(std::string line, ObjId module = kInvalidObjId, SimTime at = SimTime::max());
     void log_at(const ProcessorModule& m, std::string line);  // tags the line with (module, now)
-    std::vector<std::string> logs() const;  // sorted by (time, module, order)
+    // A line written through a notification-log handle. Unlike `log_at` it carries the handle's
+    // identity and its entry budget, which `logs()` spends -- see the comment on
+    // `LogHandle::max_entries`. Finding R2.
+    void log_at(const ProcessorModule& m, const ProcessorModule::LogHandle& h, std::string line);
+    std::vector<std::string> logs() const;  // sorted by (time, module, order), handle caps spent
+    // How many lines `logs()` dropped because a handle's budget was spent (diagnostics/tests).
+    std::size_t logs_capped() const;
 
     // objects
     const Object& object(ObjId id) const { return objects_.at(id); }
@@ -607,10 +624,16 @@ private:
         ObjId module = kInvalidObjId;
         std::uint64_t seq = 0;
         std::string text;
+        // The handle this line was written through, "<category>/<subcategory>/<severity>", and
+        // that handle's entry budget. Empty and 0 for a line that came through plain `log`,
+        // which no budget governs. Finding R2.
+        std::string handle;
+        int limit = 0;
     };
     mutable std::mutex mu_;  // guards errors_, log_, end_message_ (written from any partition)
     std::vector<RunError> errors_;
     std::vector<LogEntry> log_;
+    mutable std::size_t logs_capped_ = 0;
     std::uint64_t log_seq_ = 0;
     std::string end_message_;
     ObjId end_module_ = kInvalidObjId;

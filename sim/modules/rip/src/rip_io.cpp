@@ -585,7 +585,7 @@ void RipV3::extroute_enter() {
     }
 
     if (!ignore_route) (void)triggered_update_schedule();
-    if (st_->sim_eff_mode == SimEffMode::Enabled && !log_full(LogSite::Performance) &&
+    if (st_->sim_eff_mode == SimEffMode::Enabled &&
         op_sim_time().value_or(SimTime{}) > SimTime::from_seconds(st_->update_stop_time)) {
         log_write(LogSite::Performance,
                   std::format("{}: the redistributed route {} will not be propagated, because RIP has stopped "

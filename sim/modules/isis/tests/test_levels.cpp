@@ -474,3 +474,75 @@ TEST_CASE("T-27: with redistribution disabled the TLV is absent entirely") {
     CHECK(lsp->find(TlvType::IpExtReachability) == nullptr);
     CHECK(t.errors().empty());
 }
+
+TEST_CASE("S1: two level-2 routers behind one next hop list that hop twice") {
+    // Finding S1. `isis_system_nh_entries_add` (`isis_system_support.ex.c:3105-3135`) compares
+    // each hop already installed against `temp_addr`, which it fills from the LOCAL interface the
+    // candidate leaves by (`:3123`), while the address it then installs for a router hop comes
+    // from the NEIGHBOUR (`:3164`). The two can never be equal, so an equal-cost external route
+    // offered a second time through the same first hop appends that hop rather than merging it.
+    //
+    // Topology: R -- N, with X and Y behind N at equal cost, both advertising 10.9.0.0/24
+    // externally at metric 5. Distance to each of X and Y is 10 + 10, so both external routes
+    // cost 25 and the second one takes `route_install`'s ECMP-merge branch.
+    IsisNet t;
+    t.add("R", router("1111.1111.1111", {p2p("10.0.1.1", "255.255.255.252", Level::L2)}, Level::L2,
+                      "49.0001"));
+    t.inject("R", 0, 10.0, make_ish(sysid("333333333333")));
+    t.inject("R", 0, 10.0, make_p2p_iih(sysid("333333333333"), Level::L2, {kArea1}, a4("10.0.1.2")));
+    SystemNeighbor to_r;
+    to_r.nbr_id = Id::nbr_id(sysid("111111111111"));
+    to_r.metric = 10;
+    SystemNeighbor to_x;
+    to_x.nbr_id = Id::nbr_id(sysid("444444444444"));
+    to_x.metric = 10;
+    SystemNeighbor to_y;
+    to_y.nbr_id = Id::nbr_id(sysid("555555555555"));
+    to_y.metric = 10;
+    SystemNeighbor to_n;
+    to_n.nbr_id = Id::nbr_id(sysid("333333333333"));
+    to_n.metric = 10;
+    t.inject("R", 0, 12.0, make_lsp(sysid("333333333333"), Level::L2, 1, {kArea1}, {to_r, to_x, to_y}, {}));
+    const std::vector<IpReach> ext{IpReach{p4("10.9.0.0/24"), 5, 0, false}};
+    Pdu x = make_lsp(sysid("444444444444"), Level::L2, 1, {kArea1}, {to_n}, {});
+    x.append(TlvType::IpExtReachability, ext);
+    Pdu y = make_lsp(sysid("555555555555"), Level::L2, 1, {kArea1}, {to_n}, {});
+    y.append(TlvType::IpExtReachability, ext);
+    t.inject("R", 0, 12.0, std::move(x));
+    t.inject("R", 0, 12.0, std::move(y));
+    REQUIRE(t.run(sec(20.0)));
+    const RteEntry* e = t.route("R", "10.9.0.0/24");
+    REQUIRE(e != nullptr);
+    CHECK(e->cost == 25);
+    CHECK(e->rte_type == RteType::External);
+    // The same hop twice, which is what the reference's check lets through.
+    REQUIRE(e->next_hops.size() == 2);
+    CHECK(e->next_hops[0].address == a4("10.0.1.2"));
+    CHECK(e->next_hops[1].address == a4("10.0.1.2"));
+    CHECK(e->next_hops[0].intf_index == e->next_hops[1].intf_index);
+    CHECK(t.errors().empty());
+}
+
+TEST_CASE("S1: a directly attached prefix still de-duplicates its next hop") {
+    // The other half of the same reference check: for an ES hop the installed address IS the
+    // local interface's (`isis_system_support.ex.c:3180`), the one `temp_addr` holds, so there
+    // the duplicate test does fire. Two interfaces carrying the same prefix would each offer a
+    // hop; the second is skipped only when its local address matches one already installed.
+    System sys;
+    sys.intf_table.push_back(std::make_unique<Interface>());
+    sys.intf_table.back()->index = 0;
+    sys.intf_table.back()->ip_address = a4("10.0.0.1");
+    sys.intf_table.push_back(std::make_unique<Interface>());
+    sys.intf_table.back()->index = 1;
+    sys.intf_table.back()->ip_address = a4("10.0.5.1");
+    std::vector<RteNextHop> installed;
+    installed.push_back(RteNextHop{a4("10.0.0.1"), 0});
+    // Interface 0's own address is already there, so a second ES hop on it is refused.
+    CHECK(nh_already_installed(sys, installed, 0));
+    // Interface 1's is not, so a hop leaving by it goes in.
+    CHECK_FALSE(nh_already_installed(sys, installed, 1));
+    // A router hop's installed address is the neighbour's, which never matches a local address.
+    std::vector<RteNextHop> router_hop;
+    router_hop.push_back(RteNextHop{a4("10.0.0.2"), 0});
+    CHECK_FALSE(nh_already_installed(sys, router_hop, 0));
+}

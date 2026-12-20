@@ -384,3 +384,68 @@ TEST_CASE("acceptance 69: every statistic exists even where RIP is never enabled
     CHECK(t.state("R1")->messages_sent == 0);
     CHECK(t.state("R1")->global().rip_rte_table.size() == 0);
 }
+
+TEST_CASE("R2: the notification-log budget is image-wide, not per module") {
+    // Finding R2. `rip_notification_log_init` (`rip/rip_notif_log_support.ex.c:54-128`) runs its
+    // body once per simulation image behind the static `rip_notif_log_initialized` (`:60`, set at
+    // `:72`) and gives each file-global handle (`:35-50`) its limit at `:94-125`, so ONE budget is
+    // shared by every RIP module of the network. Ours counted per module.
+    //
+    // Acceptance 6's scenario, which makes BOTH R1 and R2 write one Attribute Settings entry for
+    // their non-positive Start Time, with the configuration budget cut to one entry.
+    Topology t;
+    disable_sim_efficiency(t.net());
+    t.net().set_sim_attr(kSimAttrConfigLogLimit, process::AttrValue{std::int64_t{1}});
+    RipConfig c = rip_cfg(2, "constant (-3.0)");
+    build_s1(t, c, c);
+    REQUIRE(t.run(sec(8)).has_value());
+    // Both modules did the work and both recorded it in their own history, which is uncapped.
+    CHECK(t.state("R1")->count_logs(LogSite::AttributeSettings) == 1);
+    CHECK(t.state("R2")->count_logs(LogSite::AttributeSettings) == 1);
+    // The network's notification log shows one of them: the budget is spent image-wide.
+    std::size_t lines = 0;
+    for (const std::string& l : t.net().logs()) {
+        if (l.find("[Configuration/RIP/Attribute Settings]") != std::string::npos) ++lines;
+    }
+    CHECK(lines == 1);
+    CHECK(t.net().logs_capped() == 1);
+}
+
+TEST_CASE("R2: the image-wide budget is the same under every partitioning and thread count") {
+    // The budget is spent on the read side of `Network::logs`'s (time, module, sequence) sort, so
+    // which entry survives must not depend on which partition's thread wrote first.
+    auto run = [](std::uint32_t partitions, std::uint32_t threads) {
+        process::NetworkConfig cfg;
+        cfg.seed = 20261220;
+        cfg.partitions = partitions;
+        cfg.threads = threads;
+        Topology t{cfg};
+        disable_sim_efficiency(t.net());
+        t.net().set_sim_attr(kSimAttrConfigLogLimit, process::AttrValue{std::int64_t{1}});
+        RipConfig c = rip_cfg(2, "constant (-3.0)");
+        const auto part = [partitions](std::uint32_t k) {
+            return static_cast<kernel::PartitionId>(k % (partitions == 0 ? 1 : partitions));
+        };
+        t.add("R1", rip_router({"10.0.1.1/24", "10.0.2.1/24"}), c, part(0));
+        t.add("R2", rip_router({"10.0.2.2/24", "10.0.3.1/24"}), c, part(1));
+        t.add_host("H1", plain_host({"10.0.1.2/24"}), part(2));
+        t.add_host("H2", plain_host({"10.0.3.2/24"}), part(3));
+        t.connect("R1", 1, "R2", 0, SimTime{});
+        t.connect("R1", 0, "H1", 0, SimTime{});
+        t.connect("R2", 1, "H2", 0, SimTime{});
+        REQUIRE(t.run(sec(8)).has_value());
+        std::vector<std::string> out;
+        for (const std::string& l : t.net().logs()) {
+            if (l.find("[Configuration/RIP/Attribute Settings]") != std::string::npos) out.push_back(l);
+        }
+        return out;
+    };
+    const std::vector<std::string> base = run(1, 1);
+    REQUIRE(base.size() == 1);
+    for (const std::uint32_t partitions : {1u, 2u, 4u}) {
+        for (const std::uint32_t threads : {1u, 2u, 4u}) {
+            if (threads > partitions) continue;
+            CHECK(run(partitions, threads) == base);
+        }
+    }
+}

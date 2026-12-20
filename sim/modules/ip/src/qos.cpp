@@ -259,11 +259,58 @@ void QueueManager::configure(QueueProfile profile, double service_rate_bps, std:
     if (total_weight_ <= 0) total_weight_ = static_cast<double>(queues_.size());
     priority_order_.clear();
     for (std::size_t k = 0; k < queues_.size(); ++k) priority_order_.push_back(static_cast<std::int32_t>(k));
+    // Equal priorities break to the HIGHEST index, which is finding I16's fourth part.
+    // `ip_qos_pq_priority_mapping_obtain` (ip/ip_qos_support.ex.c:2174-2213) inverts the queue ->
+    // priority array by repeatedly taking the maximum with `priority_label[j] >= max` (`:2196`) --
+    // a `>=`, scanning j upwards, so the LAST index of an equal group wins each round -- and fills
+    // `priority_mapping` from the high-priority end down (`:2189`, `:2204`).
+    // `Oms_Qm_Next_Pq_Queue_Select` (utilities/oms/oms_qm.ex.c:1443-1455) then walks that mapping
+    // from the top. The result for a group of equal priorities is descending index order; ours was
+    // a plain `stable_sort` on descending priority, which kept the LOWEST index of each group
+    // first. (The reference also writes -1 into a consumed slot and resets `max` to -1, so a queue
+    // configured with a priority below zero interacts with its own sentinel; our `Queue Priority`
+    // never goes below the attribute's 0, so that corner is not reproduced.)
     std::stable_sort(priority_order_.begin(), priority_order_.end(), [this](std::int32_t a, std::int32_t b) {
-        return queues_[static_cast<std::size_t>(a)].cfg.priority >
-               queues_[static_cast<std::size_t>(b)].cfg.priority;
+        const std::int32_t pa = queues_[static_cast<std::size_t>(a)].cfg.priority;
+        const std::int32_t pb = queues_[static_cast<std::size_t>(b)].cfg.priority;
+        if (pa != pb) return pa > pb;
+        return a > b;
     });
+    resolve_default_queue();
     reset_scheduler();
+}
+
+// Finding I16. `Default Queue` is NOT an array index: the reference resolves it against a
+// per-queue attribute and stores the matching queue's array index, and only two of the six readers
+// resolve it at all.
+//
+//  * Custom queuing: `ip_qos_cq_profile_get` reads the profile's `Default Queue` into
+//    `default_queue_id` (ip/ip_qos_support.ex.c:5063) and, for each row j, reads that row's
+//    `Queue Number` and does `if (queue_id == default_queue_id) qm_attr_ptr->default_queue = j`
+//    (`:5106-5113`). The loop does not break, so the LAST matching row wins.
+//  * Priority queuing: `ip_qos_pq_profile_get` does the same against `Queue Priority`
+//    (`:6403`, `:6448-6456`), having set `default_queue = 0` first (`:6422`).
+//  * Every other scheme: the attribute is never consulted. `ip_qos_wfq_profile_get` sets
+//    `default_queue = queue_index` for "the first regular queue" (`:5544-5548`) and
+//    `ip_qos_xxrr_profile_get` sets `reg_queue_index` for the first non-LLQ queue
+//    (`:6136-6140`) -- and in BOTH the LLQ class is excluded from the regular pool and the index
+//    counts only regular queues, so that first index is 0 every time; the CB-WFQ branch writes a
+//    literal 0 (`:5720`) and so does the FIFO creator (`:4881`). The register's wording for this
+//    part ("those readers never assign `default_queue`") was wrong in mechanism and right in
+//    effect, and is corrected in the entry.
+//
+// Ours read the attribute as an array index under every scheme.
+void QueueManager::resolve_default_queue() {
+    default_queue_index_ = 0;
+    if (queues_.empty()) return;
+    const std::int32_t configured = profile_.default_queue;
+    for (std::size_t k = 0; k < queues_.size(); ++k) {
+        const QueueConfig& c = queues_[k].cfg;
+        const bool match = profile_.scheme == QueueScheme::CustomQueuing   ? c.label == configured
+                           : profile_.scheme == QueueScheme::PriorityQueuing ? c.priority == configured
+                                                                             : false;
+        if (match) default_queue_index_ = static_cast<std::int32_t>(k);  // the last match wins
+    }
 }
 
 void QueueManager::reset_scheduler() {
@@ -292,9 +339,8 @@ std::int32_t QueueManager::classify(const PacketInfo& p) const {
             if (r.matches(p)) return static_cast<std::int32_t>(k);
         }
     }
-    const std::int32_t d = profile_.default_queue;
-    if (d >= 0 && static_cast<std::size_t>(d) < queues_.size()) return d;
-    return 0;
+    // `default_queue_index_` is already an array index and already in range (finding I16).
+    return default_queue_index_;
 }
 
 std::size_t QueueManager::packets_in(std::int32_t q) const {

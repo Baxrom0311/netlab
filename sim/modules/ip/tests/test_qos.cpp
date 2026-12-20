@@ -965,3 +965,106 @@ TEST_CASE("RED's idle decay is measured from the interface's last idle, not the 
     // resulting probability (1.0078125 - 0.75) / (8.0 - 0.75) = 0.0355603448.
     CHECK(v == EnqueueVerdict::Accept);
 }
+
+TEST_CASE("I16: Default Queue is a Queue Number under CQ and a Queue Priority under PQ") {
+    // Finding I16. The attribute is NOT an array index. Three queues whose `Queue Number` is
+    // 7, 3, 5 and whose `Queue Priority` is 2, 9, 4; nothing matches, so everything is
+    // unclassified and goes to the default queue.
+    const auto three = [](QueueScheme scheme, std::int32_t default_queue) {
+        QueueProfile p;
+        p.name = "i16";
+        p.scheme = scheme;
+        p.default_queue = default_queue;
+        p.aggregate_limit = 1000;
+        const std::int32_t numbers[3] = {7, 3, 5};
+        const std::int32_t priorities[3] = {2, 9, 4};
+        for (int k = 0; k < 3; ++k) {
+            QueueConfig q;
+            q.label = numbers[k];
+            q.priority = priorities[k];
+            q.weight = 10.0;
+            q.byte_count = 1000;
+            q.queue_limit = 1000;
+            p.queues.push_back(q);
+        }
+        return p;
+    };
+    const PacketInfo any = info(100, 0, proto::udp);
+
+    SECTION("custom queuing resolves against Queue Number") {
+        QueueManager qm;
+        // Queue Number 5 is the THIRD row, array index 2.
+        qm.configure(three(QueueScheme::CustomQueuing, 5), 1e6, 1000000, 1500);
+        CHECK(qm.classify(any) == 2);
+        QueueManager qm2;
+        qm2.configure(three(QueueScheme::CustomQueuing, 3), 1e6, 1000000, 1500);
+        CHECK(qm2.classify(any) == 1);
+        // A Default Queue that names no row falls back to index 0, which is the value
+        // `attribs_ptr->default_queue = 0` (ip_qos_support.ex.c:1004) left there.
+        QueueManager qm3;
+        qm3.configure(three(QueueScheme::CustomQueuing, 2), 1e6, 1000000, 1500);
+        CHECK(qm3.classify(any) == 0);
+    }
+
+    SECTION("priority queuing resolves against Queue Priority") {
+        QueueManager qm;
+        // Priority 9 is the SECOND row, array index 1.
+        qm.configure(three(QueueScheme::PriorityQueuing, 9), 1e6, 1000000, 1500);
+        CHECK(qm.classify(any) == 1);
+        QueueManager qm2;
+        qm2.configure(three(QueueScheme::PriorityQueuing, 4), 1e6, 1000000, 1500);
+        CHECK(qm2.classify(any) == 2);
+        QueueManager qm3;
+        qm3.configure(three(QueueScheme::PriorityQueuing, 1), 1e6, 1000000, 1500);
+        CHECK(qm3.classify(any) == 0);
+    }
+
+    SECTION("every other scheme ignores the attribute entirely") {
+        for (const QueueScheme s : {QueueScheme::Wfq, QueueScheme::Mwrr, QueueScheme::Mdrr,
+                                    QueueScheme::Dwrr, QueueScheme::Rr, QueueScheme::Wrr}) {
+            QueueManager qm;
+            qm.configure(three(s, 5), 1e6, 1000000, 1500);
+            CHECK(qm.classify(any) == 0);
+            QueueManager qm2;
+            qm2.configure(three(s, 2), 1e6, 1000000, 1500);
+            CHECK(qm2.classify(any) == 0);
+        }
+    }
+}
+
+TEST_CASE("I16: equal Queue Priorities are served from the highest index first") {
+    // Finding I16's fourth part: `ip_qos_pq_priority_mapping_obtain`'s `>=` test
+    // (ip/ip_qos_support.ex.c:2196) makes the LAST index of an equal-priority group the
+    // highest-priority queue. Three queues, all priority 5, one packet each.
+    QueueProfile p;
+    p.name = "i16pq";
+    p.scheme = QueueScheme::PriorityQueuing;
+    p.default_queue = 5;  // every queue's priority, so the last match wins: index 2
+    p.aggregate_limit = 1000;
+    for (int k = 0; k < 3; ++k) {
+        QueueConfig q;
+        q.label = k;
+        q.priority = 5;
+        q.queue_limit = 1000;
+        q.match = {MatchRule{MatchKind::Precedence, k, {}}};
+        p.queues.push_back(q);
+    }
+    QueueManager qm;
+    qm.configure(p, 1e6, 100000000, 1500);
+    for (std::int32_t k = 0; k < 3; ++k) {
+        const PacketInfo pi = info(100, static_cast<std::uint32_t>(32 * k));
+        REQUIRE(qm.classify(pi) == k);
+        REQUIRE(qm.enqueue(pkt(800), pi, SimTime{}, true, never_drop()) == EnqueueVerdict::Accept);
+    }
+    // Served highest index first, which is the reference's tie break.
+    std::vector<std::int32_t> order;
+    for (int k = 0; k < 3; ++k) {
+        const auto d = qm.dequeue(SimTime{});
+        REQUIRE(d.has_value());
+        order.push_back(d->queue);
+        qm.service_complete();
+    }
+    CHECK(order == std::vector<std::int32_t>{2, 1, 0});
+    // And the default queue is the last row whose priority matches, not array index 5.
+    CHECK(qm.classify(info(100, 224)) == 2);
+}

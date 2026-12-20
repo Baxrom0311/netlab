@@ -105,7 +105,10 @@ std::vector<RteNextHop> next_hops_of(const System& sys, const graph::Graph& g, c
             if (const Interface* local = sys.interface(h.intf_index); local != nullptr) {
                 h.address = local->ip_address;
             }
-            if (std::find(out.begin(), out.end(), h) == out.end()) out.push_back(h);
+            // The ES hop installs the local interface's own address, which is exactly the
+            // `temp_addr` the reference's duplicate test compares against, so this is the one
+            // case where that test does fire (finding S1).
+            if (!nh_already_installed(sys, out, h.intf_index)) out.push_back(h);
             continue;
         }
         const auto* n1 = static_cast<const SystemNeighbor*>(e1.state);
@@ -120,14 +123,16 @@ std::vector<RteNextHop> next_hops_of(const System& sys, const graph::Graph& g, c
                 RteNextHop h;
                 h.address = n2->nbr_addr;
                 h.intf_index = n1->intf_index;
-                if (std::find(out.begin(), out.end(), h) == out.end()) out.push_back(h);
+                // Finding S1: the address installed here is the neighbour's, and the reference's
+                // duplicate test compares against the local interface's, so this never skips.
+                if (!nh_already_installed(sys, out, h.intf_index)) out.push_back(h);
             }
             continue;
         }
         RteNextHop h;
         h.address = n1->nbr_addr;
         h.intf_index = n1->intf_index;
-        if (std::find(out.begin(), out.end(), h) == out.end()) out.push_back(h);
+        if (!nh_already_installed(sys, out, h.intf_index)) out.push_back(h);
     }
     return out;
 }
@@ -186,6 +191,14 @@ CalcResult route_table_calc(System& sys, Level level, Topology topo) {
             }
         }
         if (!best.empty()) {
+            // This merge is `isis_system_vector_union` (`isis_system_support.ex.c:2286-2360`),
+            // NOT `isis_system_nh_entries_add`: the reference unions the per-destination next-hop
+            // vectors before it installs the single default route, and that union de-duplicates
+            // on EDGE IDENTITY (`a_edge_ptr == r_edge_ptr && a_aux_edge_ptr == r_aux_edge_ptr`).
+            // Our graph does not hand edge identity out of `next_hops_of`, so the hop itself
+            // stands in for it; two equal-cost level-2 routers reached through one first edge
+            // collapse to one hop on both sides. Finding S1's change belongs to the other
+            // function and is deliberately not applied here.
             std::vector<RteNextHop> hops;
             for (const std::size_t v : best) {
                 for (const RteNextHop& h : next_hops_of(sys, *g, spf, v)) {

@@ -33,6 +33,19 @@ std::vector<Pdu*> area_lsp_all(System& sys, Level level);
 std::size_t lsp_count(const System& sys, Level level);
 
 // ---- the IS-IS route table (spec 14.4) --------------------------------------------------------
+// `isis_system_nh_entries_add`'s duplicate-next-hop test, exactly as the reference writes it
+// (`isis_system_support.ex.c:3105-3135`, finding S1). The reference fills `temp_addr` from the
+// LOCAL interface the hop leaves by -- `intf_ptr->ip_address` for IPv4 at `:3123`, the
+// interface's link-local address for IPv6 at `:3118` -- and compares every already-installed
+// hop's address against THAT, not against the address it is about to install. So the test only
+// ever matches a directly-attached (ES) hop, whose installed address is the local interface's
+// own (`:3180`); for a router (`IsisC_Graph_Node_IS`) hop the installed address comes from the
+// neighbour (`:3164`, `next_hop_info_ptr->nbr_addr_ptr`) and can never equal the local address,
+// so the hop is appended however many times it is offered. `intf_index` is the hop's local
+// interface; an interface our table does not know gives the unspecified address, which is what
+// our ES branch would install for it.
+bool nh_already_installed(const System& sys, const std::vector<RteNextHop>& installed,
+                          std::int32_t intf_index);
 // One destination of one SPF run. `now` is the marker that decides whether a prefix has already
 // been touched in this run.
 bool route_install(System& sys, RteType type, const netaddr::Ipv4Prefix& dest, std::uint64_t cost,

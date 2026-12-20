@@ -1143,6 +1143,65 @@ TEST_CASE("op_pk_tree_id names the root of the copy tree at every depth") {
     CHECK(fresh_tree == fresh_id);
 }
 
+TEST_CASE("R2: a log handle's entry budget is image-wide and spent on the sorted order") {
+    // Finding R2. `op_prg_log_handle_create`'s last argument used to be discarded here, so a
+    // model that wanted the reference's per-handle budget had to count its own entries -- and
+    // counted them per module, where the reference's handle is a file-level global created once
+    // per simulation image (`rip/rip_notif_log_support.ex.c:60`, `:69-72`, `:94-125`) whose
+    // budget the whole network shares.
+    //
+    // Two modules, one handle identity, a budget of three: three lines survive out of the six
+    // offered, and they are the first three in (time, module objid, sequence) order -- the key
+    // `logs()` sorts on -- not the first three to arrive.
+    Network net({.seed = 1});
+    auto a = add_scripted(net, "a");
+    const ObjId m1 = add_proc(net, "n1", "p", "a");
+    const ObjId m2 = add_proc(net, "n2", "p", "a");
+    int limit = 0;
+    a->on_init = [&](Process&) {
+        auto h = op_prg_log_handle_create(0, "Protocol", "Test/Timeouts", 3);
+        REQUIRE(h.has_value());
+        limit = h->max_entries;
+        for (int i = 0; i < 3; ++i) {
+            (void)op_prg_log_entry_write(*h, "entry " + std::to_string(i));
+        }
+        // A second handle with the same identity is the same budget, not another one.
+        auto h2 = op_prg_log_handle_create(0, "Protocol", "Test/Timeouts", 3);
+        REQUIRE(h2.has_value());
+        (void)op_prg_log_entry_write(*h2, "extra");
+    };
+    REQUIRE(net.run_until(SimTime::from_seconds(1)));
+    CHECK(limit == 3);
+    std::vector<std::string> kept;
+    for (const std::string& l : net.logs()) {
+        if (l.find("[Protocol/Test/Timeouts]") != std::string::npos) kept.push_back(l);
+    }
+    CHECK(kept.size() == 3);
+    CHECK(net.logs_capped() == 5);
+    // The survivors are the lower-objid module's, because that is what the sort puts first.
+    const std::string lower = net.hname(m1 < m2 ? m1 : m2);
+    for (const std::string& l : kept) CHECK(l.starts_with(lower));
+}
+
+TEST_CASE("R2: a handle created without a budget is still unlimited") {
+    // Every handle in the tree that does not ask for a budget gets 0, which must keep meaning
+    // "no limit" -- otherwise this change would silently truncate every other module's log.
+    Network net({.seed = 1});
+    auto a = add_scripted(net, "a");
+    (void)add_proc(net, "n", "p", "a");
+    a->on_init = [&](Process&) {
+        auto h = op_prg_log_handle_create(0, "Protocol", "Test/Unlimited");
+        REQUIRE(h.has_value());
+        CHECK(h->max_entries == 0);
+        for (int i = 0; i < 200; ++i) (void)op_prg_log_entry_write(*h, "entry " + std::to_string(i));
+    };
+    REQUIRE(net.run_until(SimTime::from_seconds(1)));
+    std::size_t kept = 0;
+    for (const std::string& l : net.logs()) {
+        if (l.find("[Protocol/Test/Unlimited]") != std::string::npos) ++kept;
+    }
+    CHECK(kept == 200);
+    CHECK(net.logs_capped() == 0);
 TEST_CASE("K7 numbered fields outside the format: the three reference idioms, end to end") {
     // Finding K7. The reference's indexed-field API addresses a sparse map, not the format's array.
     // `include/ip_dgram_sup.h:35-38` reserves three indices under the comment "Numbered fields of

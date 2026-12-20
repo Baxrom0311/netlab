@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 19
+    open findings: 16
 
 ## Settled by a reading, and NOT a finding
 
@@ -717,55 +717,126 @@ should not spend it again.
 ### I16 — Default Queue is an array index where the reference resolves it by queue number or priority
 
 - **Module:** ip
-- **Status:** open, VERIFIED -- the reference side read by hand 2026-12-20 and found correct in
-  substance; the citations were loose and are replaced below, and a fourth part the entry never
-  mentioned is added. Not fixed: closing it needs a `Queue Number` of its own on `QueueConfig`,
-  which the configuration format does not carry today, so it is a config-format change rather than
-  a QoS one.
-- **Reference:** `ip_qos_support.ex.c:1004` (`attribs_ptr->default_queue = 0`, the initialisation
-  every reader starts from), `:5106-5113` (the CQ reader matches the configured `Default Queue`
-  against each queue's `Queue Number` and stores the matching queue's ARRAY INDEX), `:6448-6456`
-  (the PQ reader does the same against `Queue Priority`), `:2190-2210`
-  (`ip_qos_pq_priority_mapping_obtain`, whose `priority_label[j] >= max` at `:2196` means the
-  LAST index wins a tie), `oms_qm.ex.c:1443-1455` (`Oms_Qm_Next_Pq_Queue_Select` walks that
-  mapping from the high-priority end)
-- **Ours:** `sim/modules/ip/src/config.cpp:480`, `src/qos.cpp:252-257`, `:285-289`
+- **Status:** closed 2026-12-20, VERIFIED on both sides. **The reason this was held open is
+  obsolete and was obsolete when it was written**: it said "closing it needs a `Queue Number` of
+  its own on `QueueConfig`, which the configuration format does not carry today", and
+  `QueueConfig::label` IS that attribute -- `sim/modules/ip/src/config.cpp` reads it from
+  `Queue Number`, and `Queue Priority` into `QueueConfig::priority`, in the same loop. Nothing had
+  to be added to the configuration format. All four parts are shipped.
+- **Reference:** `ip_qos_support.ex.c:1004` (`attribs_ptr->default_queue = 0`, the value every
+  reader starts from), `:5063` (the CQ reader reads the profile's `Default Queue` into
+  `default_queue_id`) and `:5106-5113` (per row j it reads that row's `Queue Number` and does
+  `if (queue_id == default_queue_id) qm_attr_ptr->default_queue = j` -- the ARRAY INDEX, and with
+  no `break`, so the LAST matching row wins), `:6403` and `:6448-6456` (the PQ reader, the same
+  shape against `Queue Priority`, having written `default_queue = 0` at `:6422`),
+  `:2174-2213` (`ip_qos_pq_priority_mapping_obtain`, whose `priority_label[j] >= max` at `:2196`
+  is a `>=` scanning j upwards, so the LAST index of an equal-priority group wins each round, and
+  which fills `priority_mapping` from the high-priority end at `:2189`/`:2204`),
+  `oms_qm.ex.c:1443-1455` (`Oms_Qm_Next_Pq_Queue_Select` walks that mapping from the top).
+  **The entry's third part was right in effect and wrong in mechanism, and is corrected here.** It
+  said the WFQ/MWRR/MDRR/DWRR readers "never assign `default_queue`". They do:
+  `ip_qos_wfq_profile_get` assigns `queue_index` to "the first regular queue" (`:5544-5548`) and
+  `ip_qos_xxrr_profile_get` assigns `reg_queue_index` to the first non-LLQ queue (`:6136-6140`).
+  In both, the LLQ class is excluded from the pool and the index counts only regular queues, so
+  that first index is 0 every time; the CB-WFQ branch writes a literal 0 (`:5720`) and so does the
+  FIFO creator (`:4881`). The conclusion -- 0 whatever the attribute says -- stands.
+- **Ours:** `sim/modules/ip/src/qos.cpp` (`QueueManager::resolve_default_queue` and the
+  `priority_order_` sort in `configure`), `sim/modules/ip/include/netlab/ip/qos.hpp`,
+  `sim/modules/ip/src/config.cpp` (where `Queue Number` and `Queue Priority` are read)
 - **What differs:** The reference resolves the attribute against Queue Number under CQ or Queue
-  Priority under PQ, storing the matching queue's array index, and ignores it entirely for
-  WFQ/MWRR/MDRR/DWRR -- those readers never assign `default_queue`, so it keeps the 0 it was
-  initialised with and unclassified traffic goes to array index 0 whatever the attribute says.
-  Ours reads the attribute as an array index under every scheme. Under PQ, equal priorities break
-  to the highest index there and the lowest here (ours is a `stable_sort` on descending priority,
-  which keeps the lowest index of each equal group first).
-- **Observable:** Unclassified traffic goes to a different queue than there whenever the numbering
-  is not the ordering, and under PQ a tie in `Queue Priority` is served from the other end of the
-  array.
+  Priority under PQ, storing the matching queue's array index with the last match winning, and
+  ignores it entirely for every other scheme. Ours read the attribute as an array index under
+  every scheme. Under PQ, equal priorities broke to the highest index there and the lowest here
+  (ours was a `stable_sort` on descending priority, which keeps the lowest index of each equal
+  group first).
+- **Observable:** (measured on this machine, Debug ASan+UBSan build of 2026-12-20) Three queues
+  whose `Queue Number` is 7, 3, 5 and whose `Queue Priority` is 2, 9, 4, with nothing matching so
+  that every datagram is unclassified. Under CQ, `Default Queue` 5 now sends it to array index
+  **2** and 3 to index **1**, where before the fix 5 was out of range and fell back to 0 and 3 went
+  to index 3's slot; under PQ, priority 9 sends it to index **1** and 4 to index **2**. A
+  `Default Queue` naming no row goes to index 0 on both sides. Under WFQ, MWRR, MDRR, DWRR, RR and
+  WRR it goes to index **0** whatever the attribute says, where ours followed the attribute. With
+  three queues all at priority 5 and one packet each, the service order is now **2, 1, 0**, where
+  before the fix it was 0, 1, 2. Tests: "I16: Default Queue is a Queue Number under CQ and a Queue
+  Priority under PQ" (three sections) and "I16: equal Queue Priorities are served from the highest
+  index first" in `sim/modules/ip/tests/test_qos.cpp`. With only the production change reverted
+  they fail on **14** assertions (`0 == 2`, `0 == 1`, `2 == 0`, `0 == 1`, `0 == 2`, `1 == 0`, six times `2 == 0` for the six ignored schemes, and the two order checks).
+- **The reference's own -1 corner is not reproduced**, and that is deliberate:
+  `ip_qos_pq_priority_mapping_obtain` writes -1 into a slot it has consumed and resets `max` to -1
+  each round, so a queue configured with a priority below zero collides with the function's own
+  sentinel. `Queue Priority` never goes below the attribute's 0 on our side, so the corner is
+  unreachable; a comment in `configure` records it.
 
 ### I17 — a re-announced next hop is de-duplicated here and appended there
 
 - **Module:** ip
-- **Status:** open, VERIFIED -- the reference side read by hand 2026-12-20; kept open deliberately,
-  see below. This entry held three disagreements until that reading; the other two closed the same
-  day and the entry is narrowed to the one that is left.
-- **Reference:** `ip_cmn_rte_table.ex.c:5579-5610` (`ip_cmn_rte_next_hop_add` allocates and appends
-  with no test for a hop that is already there), called from `:764` (case 2, the owning protocol
-  offering a hop for a prefix it already owns)
-- **Ours:** `sim/modules/ip/src/fib.cpp:141-145`
-- **What differs:** The reference appends unconditionally, so a protocol that re-announces the
-  same route grows the hop list each time. Ours matches the hop and updates its metric instead.
+- **Status:** open, VERIFIED -- the reference side was read by hand 2026-12-20 and re-examined
+  2026-12-20 against the tree as it stands; kept open deliberately, and **the reason it is kept
+  open has changed**, see below. This entry held three disagreements until the first of those
+  readings; the other two closed the same day and the entry is narrowed to the one that is left.
+- **Reference:** `ip_cmn_rte_table.ex.c:5578-5606` (`ip_cmn_rte_next_hop_add`: allocates a hop
+  entry, fills it, and `op_prg_list_insert (route_entry->next_hop_list, hop_entry,
+  OPC_LISTPOS_TAIL)` at `:5602`, with no test for a hop that is already there), called from `:764`
+  (case 2, the owning protocol offering a hop for a prefix it already owns, reached when
+  `curr_entry->admin_distance == admin_distance && curr_entry->route_src_proto == proto`); and
+  `:3819` (`Inet_Cmn_Rte_Table_Entry_Update`), the SEPARATE entry point an owning protocol calls
+  to change a route it already holds -- see "Why this one is still not reproduced".
+- **Ours:** `sim/modules/ip/src/fib.cpp`, the same-owner-same-distance branch of `Fib::add`
+  (`std::find` over `existing->hops`, then `it->metric = h.metric` or `push_back`). The register's
+  citation was `:141-145`, which is now the `queue_recheck` call at the end of the
+  entry-creation branch; corrected here to the branch rather than a line number, because this
+  file moves.
+- **What differs:** The reference appends unconditionally, so a protocol that offers the same hop
+  again through `Entry_Add` grows the hop list each time. Ours matches the hop and updates its
+  metric instead.
 - **Observable:** The number of next hops of a prefix, and with it the multipath split, after a
-  protocol has re-announced an unchanged route.
-- **Why this one is not being reproduced.** Two reasons, both worth the next reader's time.
-  First, the de-duplication is load-bearing for the MPLS data plane here:
-  `sim/docs/spec-mpls.md` 11.7 has `ldp_bind_set` write its marker into the hop's interface field,
-  and `sim/modules/ip/tests/test_mpls_hooks.cpp` (`an IGP refresh of a marked route does not append
-  a duplicate next hop`) pins that an SPF refresh of a marked route does not silently make the
-  prefix multipath with about half its traffic bypassing the LSP. Appending would reinstate exactly
-  that defect. Second, the reference keeps the test one layer up instead: `rip_v3.pr.c:1038` calls
-  `Ip_Cmn_Rte_Table_Entry_Exists` before adding, and `ip_vrf_table.ex.c:532` and
-  `manet_imep.pr.c:1799` do the same, so for a well-behaved protocol the two arrangements agree.
-  Closing this means moving the check into every protocol that calls `add`, which is a wave of its
-  own and buys nothing unless a protocol is found that re-announces without checking.
+  protocol has re-announced an unchanged route through `Entry_Add`.
+- **Why this one is still not reproduced, re-stated 2026-12-20 against today's tree.** The reason
+  the entry gave second -- "the reference keeps the test one layer up:
+  `rip_v3.pr.c:1038` calls `Ip_Cmn_Rte_Table_Entry_Exists` before adding, and
+  `ip_vrf_table.ex.c:532` and `manet_imep.pr.c:1799` do the same" -- **is wrong as written and is
+  withdrawn.** All three were opened and read. `rip_v3.pr.c:1037-1039` is
+  `if ((rte_entry_ptr->metric == RIPC_METRIC_INFINITY) && (Ip_Cmn_Rte_Table_Entry_Exists (...) ==
+  OPC_FALSE)) should_add = OPC_TRUE;` -- an add-versus-update decision for a route that was
+  already poisoned and has since been removed from IP's table by a failure, not a duplicate guard,
+  and it tests (destination, mask, admin distance), never a next hop. `ip_vrf_table.ex.c:525-534`
+  is the body of `ip_vrf_table_entry_exists`, a one-line wrapper around the same call, not a call
+  site at all. `manet_imep.pr.c:1797-1805` does guard an add, but on whether the DESTINATION is in
+  the table before adding an alternate route to it -- again per prefix, not per hop.
+- **What the reference actually does instead, and why that is the live reason.** It has two entry
+  points where we have one. A protocol that wants to CHANGE a route it already owns calls
+  `Inet_Cmn_Rte_Table_Entry_Update` (`ip_cmn_rte_table.ex.c:3819-3950`), which finds the entry and
+  fails if it is absent (`:3868-3876`), redirects to the backup list when the primary is not this
+  protocol's (`:3878-3890`), removes every OTHER hop when a new next hop is given
+  (`ip_cmn_rte_table_next_hop_list_update`, `:3901`), updates the named hop and its metric in place
+  (`ip_cmn_rte_next_hop_update`, `:3905`), and writes `IpC_Rte_Table_Next_Hop_Update` and
+  `IpC_Rte_Table_Any_Update` when something changed (`:3911-3913`). RIP's metric change goes
+  through exactly that -- `rip_v3.pr.c:1041` opens the branch whose comment is "The subnet masks
+  are equal, so this route can just be updated" and `:1061-1069` is the
+  `Ip_Cmn_Rte_Table_Entry_Update` call. `Entry_Add` case 2 is therefore reached only when a
+  protocol means "here is ANOTHER hop", and appending is correct there.
+  **Our `Fib::add` is both entry points at once**, and that conflation -- not the appending -- is
+  what has to be undone first. Two live dependencies on the update half:
+  `sim/modules/rip/src/rip_v3.cpp`'s `fib_install` installs the new hop and then withdraws the old
+  one, and its own comment says "RIP keeps one next hop per prefix (spec 8.3) ... the entry never
+  grows a second hop" -- when the hop has not moved and only the metric has, there is no withdraw
+  at all and the dedup IS the update; and `sim/docs/spec-mpls.md` 11.7 has `ldp_bind_set` write its
+  marker into the hop's interface field, which
+  `sim/modules/ip/tests/test_mpls_hooks.cpp` (`an IGP refresh of a marked route does not append a
+  duplicate next hop`) pins, so that an SPF refresh of a marked route cannot silently make the
+  prefix multipath with about half its traffic bypassing the LSP. Appending today would turn every
+  RIP metric change into an extra next hop.
+- **A second consequence of the same conflation, recorded here rather than given a number of its
+  own because it cannot be fixed separately:** the reference's update path writes two statistics
+  (`IpC_Rte_Table_Next_Hop_Update` and `IpC_Rte_Table_Any_Update`, `:3911-3913`) and our
+  same-owner branch writes none -- correctly, for `Entry_Add` case 2, which writes none either
+  (finding I13). So the merged branch is right for one of the two meanings and wrong for the other
+  whatever it does.
+- **What closing it needs:** a separate `Fib::update` that is `Inet_Cmn_Rte_Table_Entry_Update` --
+  find-or-fail, backup redirect, other-hops removal, in-place metric change, the two statistics --
+  with every owning-protocol refresh moved onto it, and `Fib::add` then appending. That is a wave
+  of its own across ip, rip and mpls, and it is the live reason this stays open; it is no longer
+  "the reference guards it one layer up".
 - **Closed with this entry on 2026-12-20, both VERIFIED, both pinned by tests:** directly-connected
   and custom protocols are refused a backup slot (`:5689-5697`: type at or above
   `IPC_INITIAL_CUSTOM_RTE_PROTOCOL_ID`, 100 at `include/ip_cmn_rte_table.h:154`, or equal to
@@ -878,6 +949,48 @@ should not spend it again.
   code `kCodeRoutingWakeOperate` at t = 0, and `woken_routing_protocols` is `{"bgp", "ospf"}`;
   before the fix it was woken **0** times, its code stayed -1 and the list was `{"ospf"}`. A host
   still wakes nothing, because the whole function returns early for one.
+
+### I22 — a static route is parked without looking its next hop up at add time
+
+- **Module:** ip
+- **Status:** closed 2026-12-20, VERIFIED on both sides. Found while re-examining I15 and I17;
+  it is the add-TIME half of the mechanism I15 describes.
+- **Reference:** `ip/ip_cmn_rte_table.ex.c:2308-2420` (`ip_cmn_rte_static_route_add`). It decides
+  resolved-or-not before it files the route anywhere. `:2347-2355` lets a Null0, invalid or
+  unnumbered next hop through unconditionally; otherwise `:2367-2369` is
+  `if ((OPC_COMPCODE_FAILURE == inet_cmn_rte_table_lookup (route_table, next_hop, OPC_NIL, OPC_NIL,
+  OPC_NIL, &route_to_next_hop)) || (ip_cmn_rte_table_entry_is_default (route_to_next_hop)))`,
+  whose comment is "We must ensure that the next hop is reachable. Also the next hop must not be
+  reachable by a default route but by a more specific route". The true arm sets
+  `add_route = OPC_FALSE` and the route is parked on
+  `static_route_table->unresolved_static_route_lists[addr_family]` (`:2403`); the false arm sets
+  `add_route = flag_route = OPC_TRUE`, calls `Inet_Cmn_Rte_Table_Entry_Add` at once (`:2396`) and
+  flags the resolving route with `ip_cmn_rte_table_entry_static_flag_set` (`:2399`). An IPv4
+  default route skips the test entirely and goes straight to `Entry_Add` (`:2336-2345`). The
+  deferred re-check, `ip_cmn_rte_table_unresolved_static_routes_check` (`:2500`), runs only when a
+  later insert reaches `:2482-2484` -- it is the SECOND chance, not the first.
+- **Ours:** `sim/modules/ip/src/fib.cpp`, the `proto == RouteProto::Static` branch of `Fib::add`
+- **What differs:** Ours parked every static route whose next hop was not on a directly connected
+  network -- `resolve_port_` answers that question and nothing else -- and never consulted the
+  routing table at add time, so a static route offered AFTER the route that resolves its next hop
+  stayed unresolved. It also returned without calling `queue_recheck`, so nothing re-examined it
+  until some unrelated insert or delete happened to trigger a re-check pass.
+- **Observable:** (measured on this machine, Debug ASan+UBSan build of 2026-12-20) With
+  172.16.0.0/16 via a connected next hop already in the table and 10.0.0.0/8 via 172.16.5.5
+  offered second: the add now answers `Created`, the unresolved list holds **0** entries, the
+  prefix is in the table and a lookup for 10.1.2.3 is `found`, and 172.16.0.0/16 carries
+  `resolves_static`. Before the fix the add answered `Rejected`, the unresolved list held **1**,
+  and the prefix was absent -- the same configuration the existing test
+  "a static route stays unresolved until a non-default route to its next hop appears" resolves
+  correctly, differing only in which of the two routes arrives first. A default route still does
+  not resolve one, on the add-time path as on the deferred one. Test:
+  "I22: a static route offered after its resolving route is added at once" in
+  `sim/modules/ip/tests/test_fib.cpp`; with only the production change reverted it fails on **3**
+  assertions and then stops at the `REQUIRE`: `0 == 1` (`Rejected` against `Created`), `1 == 0`
+  (the unresolved count) and `nullptr != nullptr` (the prefix is not in the table).
+- **No existing test asserted the defect**, and the reason is that every static-route test in the
+  file offers the static route first and the resolving route second, which is the order the
+  deferred re-check already handled.
 
 ### A1 — queue service is strict priority by service category where the reference's default is round robin
 
@@ -3017,17 +3130,68 @@ should not spend it again.
 
 ### R2 — notification-log message limits are per module here and per simulation there
 
+- **Status:** closed 2026-12-20, VERIFIED on both sides -- the reference side was read by hand for
+  the first time and every citation checked. **The ground on which this was set aside is gone**:
+  it was "the faithful behaviour needs a counter shared across partition threads, which would make
+  output depend on thread count", and G3 answered exactly that shape last wave (deviation 26.4q).
+  The same two mechanisms are used here; see "How the determinism contract is kept".
 - **Module:** rip
-- **Status:** open, unverified
-- **Reference:** `rip/rip_notif_log_support.ex.c:60`, `:69-72`, `:94-125`
-- **Ours:** `sim/modules/rip/src/rip_v3.cpp:486-489`, `:331-334`, `:336-341`; `sim/modules/process/src/kp.cpp:1122-1126`
-- **What differs:** `rip_notification_log_init` runs its body once per simulation behind a
-  function-level static, so one handle with a limit of 128 is shared by every RIP module and the
-  kernel caps the whole run. Ours creates a handle per module and counts per module; our
-  `op_prg_log_handle_create`'s `max_entries` parameter is unnamed and unused.
-- **Observable:** Ten routers with fifty route-invalid expiries each: 128 `Protocol/RIP/Timeouts`
-  entries in total there and 500 here. Same shape for the 64-entry configuration log in a network
-  of more than 64 routers.
+- **Reference:** `rip/rip_notif_log_support.ex.c:54-128` is `rip_notification_log_init`. The
+  function-level static is `rip_notif_log_initialized` at `:60`, tested at `:69` and set at `:72`,
+  so the body runs once per simulation image; the ten handles it assigns are FILE-LEVEL globals
+  declared at `:35-50`, not module data. The four limits are local defaults at `:56-59` -- 64
+  configuration, 128 protocol, 128 results, 32 low-level -- each overridden from its own
+  simulation attribute if present (`:75-90`), and handed to `op_prg_log_handle_create` as its last
+  argument at `:94-125`. Two writers were read to confirm the budget is spent per entry and not
+  per kind: `rip_timeout_log_write` (`:479-540`) writes ONE entry per route-invalid or flush
+  expiry to `rip_timeout_log_handle` (`:496`, `:524`), and `rip_small_flush_timer_log_write`
+  (`:1063-1136`) writes one consolidated entry to the same handle (`:1103`). A third part the
+  entry never mentioned, and which is the same shape G3 found in IP: the accumulator
+  `invalid_timer_lptr` (`:32`) is file-static too, so the small-flush warning is one entry with a
+  row per node, capped at 250 rows (`:1079-1083`) -- ours already does that, through `RipGlobals`.
+- **Ours:** `sim/modules/rip/src/rip_v3.cpp` (`log_write`, and the handle creation in
+  `init_exit`), `sim/modules/rip/include/netlab/rip/rip_v3.hpp`;
+  `sim/modules/process/src/kp.cpp` (`op_prg_log_handle_create`, `op_prg_log_entry_write`),
+  `sim/modules/process/src/network.cpp` (`Network::logs`)
+- **What differs:** one handle with a limit of 128 is shared by every RIP module and the kernel
+  caps the whole run. Ours created a handle per module and counted per module; our
+  `op_prg_log_handle_create`'s `max_entries` parameter was unnamed and discarded, which is why
+  every model that wanted a budget had to keep its own.
+- **Observable:** (measured on this machine, Debug ASan+UBSan build of 2026-12-20) With the
+  configuration budget cut to one entry and acceptance 6's two-router scenario, where R1 and R2
+  each log one Attribute Settings entry for a non-positive Start Time: the network's notification
+  log holds **1** such line and reports **1** entry dropped, where before the fix it held **2**
+  and dropped none. Each module's own history still shows its own entry, because that history is
+  the module's and not the handle's. At the kernel level, two modules offering six entries through
+  one handle identity with a budget of three keep **3**, and they are the first three in the
+  sorted order rather than the first three to arrive; a handle created with no budget still keeps
+  all 200 of 200. Tests: "R2: the notification-log budget is image-wide, not per module" and
+  "R2: the image-wide budget is the same under every partitioning and thread count" in
+  `sim/modules/rip/tests/test_attributes.cpp`, "R2: a log handle's entry budget is image-wide and
+  spent on the sorted order" and "R2: a handle created without a budget is still unlimited" in
+  `sim/modules/process/tests/test_kp.cpp`. With only the production change reverted (the budget
+  left unspent in `Network::logs` and RIP's per-module counter restored) they fail on **3**
+  assertions in rip -- `2 == 1`, `0 == 1`, `2 == 1` -- and **6** in process.
+  `netlab_rip_tests` 1572 assertions in 112 cases; `netlab_process_tests` 4280 in 105.
+- **How the determinism contract is kept.** Identical to G3's answer, and the brief that reopened
+  this entry was right that it transfers. The budget is image-wide, so the modules spending it sit
+  in different partitions on different threads and there is no thread-independent ARRIVAL order to
+  spend it in. The mutex that already guarded `Network::log_` buys memory integrity only, and
+  nothing depends on the physical order of that vector. Determinism comes from the read side:
+  `Network::logs()` already stable-sorted on (time, writing module's object id, sequence) -- the
+  same key `Network::global_stat` and `McastLog::entries` use -- and the budget is now spent on
+  THAT order. `log_seq_` is a shared counter, but it only ever breaks a tie between two entries of
+  the same module in the same instant, and those are written one after another by one thread, so
+  their relative order is the module's own. The partition/thread sweep above pins it.
+  **Residual:** where two modules write in the same instant our order is by object id and the
+  reference's is by write order -- the same residual U6 and deviations 26.4p and 26.4q record. It
+  changes which line survives a spent budget only in a tie.
+- **The cap went into the kernel, not into RIP.** `op_prg_log_handle_create`'s `max_entries` is a
+  kernel parameter in the reference too, so putting the enforcement anywhere else would have left
+  the same defect in every other model. eigrp, isis and mpls already passed a limit to that KP and
+  then capped per module themselves; they now also get the image-wide budget, which is strictly
+  closer to the reference, and their own per-module counters are redundant rather than wrong.
+  Their suites were run and none moved. Tidying those three is not claimed here.
 
 ### R3 — the unconnected-interface override is applied on the missing-row path, which the reference never does
 
@@ -4592,6 +4756,63 @@ should not spend it again.
 
 ### U3 — a model-computed variance divides by n there and by n-1 here
 
+- **Module:** results
+- **Status:** closed 2026-12-20, VERIFIED on both sides. **The 2026-12-20 verdict of "verified,
+  nothing shipped, not demonstrable" is OVERTURNED**: it was reached by asking only whether the
+  `results` module could demonstrate it, and the observable was always one module over. The
+  reference's own call sites were followed this time and they land on a statistic the simulator
+  writes. Fixed in `framerelay`, where that statistic is computed.
+- **Reference:** `utilities/oms/oms_stat_support.ex.c:140-176` (`oms_stat_variance_obtain`). Read
+  by hand: the divisor is `sample_count` on both terms, the form is
+  `sample_sq_sum/n - average*average`, and the clamp is `(variance < 0.0) && (variance > -1E-12)`
+  -> `0.0`, with the function's own comment giving round-off as the reason; `n == 0` answers
+  `OPC_DBL_INVALID`. The accumulator is `oms_stat_sample_add` at `:58-70`, which keeps three
+  numbers and nothing else -- `sample_sum += value`, `sample_sq_sum += value * value`,
+  `sample_count++`. The call sites are `frelay/frms_frad_conn_v2.pr.c:2373`
+  (`op_stat_write (frms_ete_del_var_gshandle, oms_stat_variance_obtain
+  (frms_global_ete_stat_ptr))`, one write per frame delivered to the application) and `:2383`
+  (the per-PVC `local_ete_delay_var_handle`, under `conn_id < FRMSC_PVC_CONN_STAT_COUNT`). An
+  earlier reading of this entry said `:2371-2373` and `:2381-2383`, which spans the
+  `oms_stat_sample_add` above each write; the writes themselves are the two single lines above.
+- **Ours:** `sim/modules/framerelay/src/access.cpp` (`accumulate` and `variance_of`, which feed
+  `Frame Relay.Delay Variance` and `Frame Relay PVC.Delay Variance`),
+  `sim/modules/framerelay/include/netlab/framerelay/access.hpp`;
+  `sim/modules/results/src/stats.cpp` (`SampleStat::variance`, left as it is -- see below)
+- **What differs:** Population variance via `E[X^2] - E[X]^2` with a clamp to 0 in `(-1e-12, 0)`,
+  against our unbiased Welford `m2/(n-1)`. The accumulate-then-write order agrees; only the
+  divisor and the summation method differed.
+- **Observable:** (measured on this machine, Debug ASan+UBSan build of 2026-12-20) The reference's
+  value is ours times (n-1)/n: half at n=2, 90 % at n=10, within 1 % past n=100. Eight frames over
+  one policed PVC: every sample of the global `Frame Relay.Delay Variance` series now equals
+  `sum_sq/n - (sum/n)^2` computed from the model's own `Frame Relay.Delay (sec)` series, with the
+  reference's clamp. Eight frames of four different payload sizes, so that the delays really
+  spread: the last sample is **1.929582e-06** where the unbiased form gives **2.20523657291e-06**,
+  which is 8/7 of it. The first sample is 0 under both conventions. Test
+  "U3: Delay Variance divides by n, not n-1" in
+  `sim/modules/framerelay/tests/test_policing.cpp`, which derives the expectation sample by sample
+  from the model's own delay series rather than from the code, requires the spread to be real
+  (`population > 1e-12`) and asserts the final value is the population figure and is NOT the
+  unbiased one. With only the production change reverted it fails on **8** assertions.
+  **The first version of this test was useless and is recorded here as a warning**: it sent eight
+  equal-sized frames, whose delays were all identical, so both conventions gave 0 and the only
+  four assertions that failed under the revert failed on `-0.0 == Approx(0.0)` -- a round-off sign,
+  not the finding. A variance test needs a scenario whose samples actually differ. The naive form also loses precision on tightly clustered delays -- hence
+  the reference's own clamp -- and is reproduced rather than improved on, because the last digits
+  are part of what 1:1 means for this statistic and the clamp only makes sense with that form.
+- **Why the previous reading concluded there was nothing to show.** `SampleStat::variance()` has
+  no production caller that is the counterpart of `oms_stat_variance_obtain`: it is reached through
+  `stddev()` from `results/src/ci.cpp:80` and `:87` and from `results/src/reader.cpp:250`, which
+  are multi-run confidence intervals over N seeds, and from `results/src/results_dump.cpp:108` and
+  `:122`, which is the single-run per-statistic summary the dump tool prints. (That last pair was
+  missed by the earlier grep, which looked only at `ci.cpp` and `reader.cpp`; it is still not this
+  finding's counterpart -- the reference's analysis-side statistics are not computed by this model
+  helper.) Changing `SampleStat::variance()` would move no simulated number and would turn a
+  correct analysis-side convention into the wrong one, so it is deliberately left alone and
+  `results.md` now says which convention is which.
+- **Still open for whoever takes the generalisation:** `atm/src/stats.cpp` and
+  `validate/src/stats.cpp` also carry local variance helpers. They were not examined here, because
+  neither has been traced to an `oms_stat_variance_obtain` call site and fitting them to this
+  finding without that trace is exactly the mistake this entry already made once.
 - **Module:** framerelay (filed under results; the `Ours` citation was wrong and is corrected
   below)
 - **Status:** closed 2026-12-20, VERIFIED -- **measured by running the reference's own
@@ -7107,17 +7328,55 @@ should not spend it again.
 ### S1 — the reference's ECMP duplicate check never fires for a router next hop
 
 - **Module:** isis
-- **Status:** open, unverified -- partly recorded
-- **Reference:** `isis_system_support.ex.c` in `isis_system_nh_entries_add`, `:3497-3516`
-- **Ours:** `sim/modules/isis/src/system.cpp:224-228`, `:256`
+- **Status:** closed 2026-12-20, VERIFIED -- the reference side was read by hand for the first
+  time and the finding is confirmed in substance; **the citation was 400 lines out** and is
+  corrected below.
+- **Reference:** `isis/isis_system_support.ex.c:3056-3187` is `isis_system_nh_entries_add` (the
+  entry cited `:3497-3516`, which is inside `isis_system_old_routes_delete`, a different
+  function). Read line by line: `:3105-3131` is the loop over the hops already in the entry;
+  `:3116-3127` fills `temp_addr` from the LOCAL interface -- `intf_ptr->ip_address` at `:3123`
+  for IPv4, `ip_rte_intf_link_local_addr_get_fast (ip_intf_ptr)` at `:3118` for IPv6, where
+  `intf_ptr` is `isis_system_intf_tbl_access (system_ptr, next_hop_info_ptr->intf_index)` at
+  `:3097`; `:3128` is the comparison and `:3134-3135` the `continue` it drives. The address
+  actually installed is chosen at `:3153-3182`: for `next_hop_node->type ==
+  IsisC_Graph_Node_IS` it is the NEIGHBOUR's (`:3164`,
+  `inet_address_copy_dynamic (next_hop_info_ptr->nbr_addr_ptr)`), and only in the `else` branch,
+  a directly-attached destination, is it the local interface's own (`:3174`, `:3180`) -- which is
+  exactly `temp_addr`. So the test fires for an ES hop and can never fire for a router hop.
+  `nbr_addr_ptr` was traced to its source to be sure it is remote:
+  `isis_system_edge_info_create` (`:395`) copies `nbr_info_ptr->nbr_addr`, which
+  `isis_ls_support.ex.c:631` and `:1137` set from `nbr_ptr->nbr_address`, the adjacency's
+  latched neighbour address. The two call sites are `:3007` (the equal-cost ECMP merge, whose own
+  comment is "This case occurs ONLY with ext routes") and `:3036` (a freshly created entry).
+- **Ours:** `sim/modules/isis/src/system.cpp` (`nh_already_installed`, and `hops_merge` which uses
+  it), `sim/modules/isis/src/spf.cpp` (`next_hops_of`, three sites)
 - **What differs:** The reference compares each installed hop against `temp_addr`, filled from the
   *local* interface, while the address it is about to install comes from the neighbour -- so the
-  two are never equal and the duplicate is appended. Ours compares the hop it is about to insert
-  and skips it.
-- **Observable:** An external prefix advertised by two level-2 routers at equal cost through the
-  same first hop gets that hop listed twice there, and one IP row per hop means a duplicate FIB
-  row -- changing the ECMP path count and any load split over it. `spec-isis.md` section 24 item
-  11 records the comparison difference but not this consequence.
+  two are never equal and the duplicate is appended. Ours compared the hop it was about to insert
+  and skipped it.
+- **Observable:** (measured on this machine, Debug ASan+UBSan build of 2026-12-20) An external
+  prefix advertised by two level-2 routers at equal cost through the same first hop gets that hop
+  listed twice. Topology R -- N with X and Y behind N at 10 + 10 and both advertising
+  10.9.0.0/24 externally at metric 5: the route costs 25 and holds **2** next hops, both
+  10.0.1.2 on interface 0, where before the fix it held **1**. `install_hops` then offers that
+  hop to IP twice. Test "S1: two level-2 routers behind one next hop list that hop twice" in
+  `sim/modules/isis/tests/test_levels.cpp`; with only the production change reverted it fails on
+  `REQUIRE(e->next_hops.size() == 2)` with `1 == 2`, and nothing else in the suite moves
+  (`netlab_isis_tests` 1782 assertions in 126 cases, all passing, against 1778 in 126 with the
+  revert). A second case pins the other half -- that an ES hop, whose installed address IS the
+  local interface's, still de-duplicates. `spec-isis.md` section 24 item 11 records the
+  comparison difference but not this consequence.
+- **Not applied to the default route's next-hop union.** `isis_system_route_table_calc` builds the
+  level-1 default route's hop set with `isis_system_vector_union`
+  (`isis_system_support.ex.c:2286-2360`, called at `:2744`), which de-duplicates on EDGE IDENTITY
+  (`a_edge_ptr == r_edge_ptr && a_aux_edge_ptr == r_aux_edge_ptr`) and not on an address at all.
+  Our loop in `spf.cpp` de-duplicates on the hop, which stands in for edge identity and agrees
+  with the reference for every topology in the suite; that loop is a port of the union, not of
+  `nh_entries_add`, so S1's change deliberately does not touch it.
+- **Whether the duplicate reaches the FIB depends on finding I17.** Our `Fib::add` de-duplicates
+  the hop a protocol offers twice, so the second `install_hops` call is currently absorbed; the
+  reference's `ip_cmn_rte_next_hop_add` appends. The duplicate FIB row the original entry
+  predicted therefore needs I17 as well as this.
 
 ### B1 — the withdrawn-prefix list is pruned by us, and the reference's MRAI purge is built around the full list
 

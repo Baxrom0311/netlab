@@ -219,11 +219,26 @@ std::size_t lsp_count(const System& sys, Level level) {
 
 // ---- the IS-IS route table ---------------------------------------------------------------------
 
+bool nh_already_installed(const System& sys, const std::vector<RteNextHop>& installed,
+                          std::int32_t intf_index) {
+    netaddr::Ipv4Address temp{};
+    if (const Interface* local = sys.interface(intf_index); local != nullptr) temp = local->ip_address;
+    for (const RteNextHop& h : installed) {
+        if (h.address == temp) return true;
+    }
+    return false;
+}
+
 namespace {
 
-void hops_merge(std::vector<RteNextHop>& into, const std::vector<RteNextHop>& add) {
+// `isis_system_nh_entries_add`'s per-hop loop over the hops already in the entry
+// (`isis_system_support.ex.c:3105-3135`): the candidate is skipped only when an installed hop's
+// address equals the candidate's LOCAL interface address. Finding S1 -- this used to compare the
+// candidate itself, which de-duplicated router hops the reference appends.
+void hops_merge(const System& sys, std::vector<RteNextHop>& into, const std::vector<RteNextHop>& add) {
     for (const RteNextHop& h : add) {
-        if (std::find(into.begin(), into.end(), h) == into.end()) into.push_back(h);
+        if (nh_already_installed(sys, into, h.intf_index)) continue;
+        into.push_back(h);
     }
 }
 
@@ -253,7 +268,7 @@ bool route_install(System& sys, RteType type, const netaddr::Ipv4Prefix& dest, s
             const bool new_wins = static_cast<std::uint8_t>(found.rte_type) > static_cast<std::uint8_t>(type) ||
                                   (found.rte_type == type && found.cost > cost);
             if (found.rte_type == type && found.cost == cost) {
-                hops_merge(found.next_hops, next_hops);
+                hops_merge(sys, found.next_hops, next_hops);
                 return true;
             }
             if (!new_wins) return false;

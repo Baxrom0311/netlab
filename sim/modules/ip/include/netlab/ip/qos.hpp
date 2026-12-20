@@ -226,6 +226,7 @@ private:
         Counters cnt{};
     };
 
+    void resolve_default_queue();
     void reset_scheduler();
     void red_update(Queue& q, SimTime now);
     bool red_drop(const Queue& q, const PacketInfo& p, const std::function<double()>& u) const;
@@ -235,7 +236,10 @@ private:
 
     QueueProfile profile_{};
     std::vector<Queue> queues_;
-    std::vector<std::int32_t> priority_order_;  // PQ: queues by descending priority
+    std::vector<std::int32_t> priority_order_;  // PQ: queues by descending priority, then index
+    // The ARRAY INDEX of the queue unclassified traffic goes to, resolved from the profile's
+    // `Default Queue` once in `configure()` -- see the comment there. Finding I16.
+    std::int32_t default_queue_index_ = 0;
     double service_rate_ = 1e6;
     std::uint64_t max_buffer_bytes_ = 1000000;
     std::uint32_t mtu_ = 1500;
