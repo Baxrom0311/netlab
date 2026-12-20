@@ -738,3 +738,66 @@ TEST_CASE("W13: the control rate is the highest mandatory rate at or below the d
     CHECK(eifs(a).ps() == a.difs().ps() + a.sifs.ps() + 44'000'000);
 }
 
+
+// ---- W16: the receiver group is pruned by frequency overlap -----------------------------------
+
+TEST_CASE("W16: a transmitter's receiver group holds only the receivers whose band overlaps its own",
+          "[wireless][findings][W16]") {
+    // `wlan_rxgroup_reduce` (`wireless_lan/wlan_support.ex.c:634-805`) runs after the channel
+    // assignments are final and drops every receiver whose band does not overlap the
+    // transmitter's, "which we can neither interfere nor communicate with, for simulation
+    // efficiency purposes". The test is at `:728`:
+    //
+    //      if (tx_min_freq + tx_bandwidth > rx_min_freq && rx_min_freq + rx_bandwidth > tx_min_freq)
+    //
+    // Two BSSs, one on 802.11b channel 1 (2401-2423 MHz) and one on channel 11
+    // (2451-2473 MHz): 2401 + 22 = 2423 is not > 2451, so the bands do not overlap and neither
+    // BSS belongs in the other's group.
+    Scenario s;
+    StationOptions o1 = station(0.0, 1, 2);
+    StationOptions o2 = silent(5.0, 2, 1);
+    StationOptions o3 = station(1000.0, 3, 4);
+    StationOptions o4 = silent(1005.0, 4, 3);
+    o3.channel = 11;
+    o4.channel = 11;
+    auto a = s.b().add_station("a", o1);
+    auto b = s.b().add_station("b", o2);
+    auto c = s.b().add_station("c", o3);
+    auto d = s.b().add_station("d", o4);
+    REQUIRE(s.n().run_until(SimTime::from_seconds(0.5)).has_value());
+
+    // Four receiver channels exist; `include_same_node` is on by default, so a transmitter's own
+    // node's receiver is a member too. a's group is therefore a's receiver and b's - two of four.
+    REQUIRE(s.s().all_receivers().size() == 4);
+    const auto tx_a = s.s().find_radio(a.tx);
+    const auto tx_c = s.s().find_radio(c.tx);
+    REQUIRE(tx_a.has_value());
+    REQUIRE(tx_c.has_value());
+    const auto& group_a = s.s().receiver_group(*tx_a, SimTime{});
+    const auto& group_c = s.s().receiver_group(*tx_c, SimTime{});
+    CHECK(group_a.size() == 2);
+    CHECK(group_c.size() == 2);
+    const auto rx_a = s.s().find_radio(a.rx);
+    const auto rx_b = s.s().find_radio(b.rx);
+    const auto rx_c = s.s().find_radio(c.rx);
+    const auto rx_d = s.s().find_radio(d.rx);
+    REQUIRE(rx_a.has_value());
+    REQUIRE(rx_b.has_value());
+    REQUIRE(rx_c.has_value());
+    REQUIRE(rx_d.has_value());
+    auto holds = [](const std::vector<ChannelRef>& g, const ChannelRef& r) {
+        return std::find(g.begin(), g.end(), r) != g.end();
+    };
+    CHECK(holds(group_a, s.s().ref_of(*rx_a)));
+    CHECK(holds(group_a, s.s().ref_of(*rx_b)));
+    CHECK_FALSE(holds(group_a, s.s().ref_of(*rx_c)));
+    CHECK_FALSE(holds(group_a, s.s().ref_of(*rx_d)));
+    CHECK(holds(group_c, s.s().ref_of(*rx_c)));
+    CHECK(holds(group_c, s.s().ref_of(*rx_d)));
+    CHECK_FALSE(holds(group_c, s.s().ref_of(*rx_a)));
+
+    // And the frames still get through: pruning a receiver this transmitter could never reach
+    // changes no reception, only how many candidates the medium evaluates per transmission.
+    CHECK(s.sink_received(b) > 0);
+    CHECK(s.sink_received(d) > 0);
+}

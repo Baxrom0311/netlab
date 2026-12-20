@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 52
+    open findings: 51
 
 ## Settled by a reading, and NOT a finding
 
@@ -1917,27 +1917,34 @@ should not spend it again.
 ### W16 — the WLAN MAC prunes its own receiver group by frequency overlap
 
 - **Module:** wireless
-- **Status:** open, reference side VERIFIED 2026-12-20, not fixed -- our side PLAUSIBLE.
+- **Status:** closed 2026-12-20 by fix, VERIFIED.
 - **Reference:** `/home/user/opnet_std/std/wireless_lan/wlan_support.ex.c:634-805`, read
   2026-12-20. Confirmed in full: `wlan_rxgroup_reduce` quits without touching the group when
   `oms_pr_process_discover (..., "protocol", OMSC_PR_STRING, "rx_group_config", ...)` finds any
   such utility object (`:671-693`, the count cached in a `static int` so the search happens once
   per image); otherwise it keeps a receiver channel when
   `tx_min_freq + tx_bandwidth > rx_min_freq && rx_min_freq + rx_bandwidth > tx_min_freq`
-  (`:728`, the entry's `:726` is within two lines), bandwidths read in KHz and divided by 1000;
+  (`:728` -- the entry said `:726`, corrected here), bandwidths read in KHz and divided by 1000 so
+  that they are in the min frequency's units;
   and a non-overlapping receiver is kept anyway when either node has roaming enabled and both
   are on the same channel set, 11a against non-11a decided by
   `rx_min_freq <= WLANC_11b_LAST_CHNL_MAX_FREQ`.
-- **Not reached in the 2026-12-20 wireless wave.** No fix and no test.
-- **Ours:** `sim/modules/wireless/src/pipeline.cpp` RxGroup stage / `PipelineDefaults`
+- **Ours:** `sim/modules/wireless/src/pipeline.cpp` `stages::rxgroup` / `RxGroupCriteria`
 - **What differs:** After channel assignment the reference calls `wlan_rxgroup_reduce` and shrinks
   its transmitter's receiver group to the receivers whose band overlaps, with a roaming exemption,
   skipping it entirely when an `rx_group_config` utility object exists. `wireless.md` fact 3
   records only the `rx_group_config` criteria, which the reference uses INSTEAD of this pruning.
 - **Observable:** Two BSSs on non-overlapping 11b channels: the reference's fan-out is one BSS
-  wide, ours the whole network. No per-frame difference (ChanMatch suppresses either way) but the
-  event count per transmission and the `receptions begun` figure are inflated by the other BSS's
-  station count.
+  wide, ours the whole network. MEASURED at c8e67d0a + W2 + W13, two stations on channel 1 and two
+  on channel 11 -- each transmitter's receiver group was **4 of 4 receiver channels before the fix
+  and 2 of 4 after** (its own node's receiver is a member either way, `include_same_node`
+  defaulting to true). **One correction to this entry:** the `receptions begun` figure is NOT
+  inflated. `chanmatch` returns `MatchStatus::Ignore` for a non-overlapping band and
+  `RadioMedium::start_transmission` skips such a candidate before it posts anything
+  (`medium.cpp:457`), so no reception ever begins at the other BSS. What the pruning saves is the
+  transmitter-side stage run per candidate, which is why the reference's own comment gives
+  "simulation efficiency purposes" as the reason. Pinned by
+  `W16: a transmitter's receiver group holds only the receivers whose band overlaps its own`.
 
 ### W17 — 802.11g never raises its slot time or CWmin for non-ERP peers
 

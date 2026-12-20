@@ -89,8 +89,14 @@ the medium and the receiver call, so no caller has to know the order.
 
 * **RxGroup** filters every receiver channel in the network by the criteria of fact 3: same-node
   include or exclude (shipped default: include), a distance threshold, a free-space pathloss
-  threshold, and whether the two are ANDed or ORed. The result is sorted by `ChannelRef`, so it
-  never depends on container order.
+  threshold, and whether the two are ANDed or ORed. It then prunes by FREQUENCY OVERLAP, which is
+  the reference's own `wlan_rxgroup_reduce` (`wlan_support.ex.c:634-805`, the test at `:728`):
+  a receiver is kept when `tx_min + tx_bw > rx_min && rx_min + rx_bw > tx_min`, so two BSSs on
+  non-overlapping 802.11b channels are not in each other's groups (finding W16, closed
+  2026-12-20). The reference skips the pruning entirely when the network holds an
+  `rx_group_config` utility object, and exempts a non-overlapping receiver when either node can
+  roam; this module has neither, and `RxGroupCriteria` carries a flag and a predicate as the
+  seams. The result is sorted by `ChannelRef`, so it never depends on container order.
 * **TxDel** is `bits / rate` in picoseconds, exactly; 1024 bits at 1 Mbit/s is 1 024 000 000 ps.
 * **Closure** is planar range: a path exists when the distance is within `max_range_m`. Line of
   sight over a curved earth is a flag that is not implemented (open item 3).

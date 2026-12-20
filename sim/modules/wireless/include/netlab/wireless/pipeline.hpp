@@ -120,7 +120,28 @@ struct RxGroupCriteria {
     // Frequency at which the pathloss threshold is evaluated, in Hz. 0 means "take it from the
     // transmitter channel's band centre".
     double pathloss_frequency_hz = 0.0;
-    bool operator==(const RxGroupCriteria&) const = default;
+    // MEASURED (finding W13 -- sorry, W16): after the channel assignments are final the reference
+    // calls `wlan_rxgroup_reduce` (`wireless_lan/wlan_support.ex.c:634-805`) and drops from the
+    // transmitter's receiver group every receiver whose frequency band does not overlap its own,
+    // "which we can neither interfere nor communicate with, for simulation efficiency purposes".
+    // The test is at `:728`:
+    //
+    //      if (tx_min_freq + tx_bandwidth > rx_min_freq && rx_min_freq + rx_bandwidth > tx_min_freq)
+    //
+    // with both bandwidths read in KHz and divided by 1000 so that they are in the min
+    // frequency's units; this module keeps both in Hz, so the comparison is the same.
+    bool prune_non_overlapping = true;
+    // The reference skips the pruning entirely when the network contains an `rx_group_config`
+    // utility object (`:671-693`, the count cached in a `static int` so the search happens once
+    // per image), relying on the user's configuration instead. This module has no such object;
+    // the flag is the seam, and `wireless.md` fact 3 records those criteria.
+    bool rx_group_config_present = false;
+    // A non-overlapping receiver is kept anyway when its node or ours has roaming enabled, since
+    // either may change channel mid-run (`:736-781`). This module implements no roaming at all, so
+    // the predicates are empty and nothing is exempt; they are the seam for when it does.
+    std::function<bool(const ChannelRef&)> roaming_rx;
+    bool roaming_tx = false;
+    bool operator==(const RxGroupCriteria&) const = delete;
 };
 
 // What a receiver-group stage is handed: the transmitter channel, its attributes, the positions
