@@ -506,13 +506,11 @@ void MplsLdpMgr::start_lsp_retry(process::ObjId lsp_objid, bool switchover, cons
         rt.retry_state_set = true;
     }
     // "If any more explicit routes are present, that have not been tried yet, then we must retry
-    // at this time." The index is advanced by the route SELECTION, i.e. by
-    // `mpls_ldp_mgr_get_valid_route`, which this tree does not have -- it is the remaining two
-    // thirds of finding M27 (the hop-validity skip and the advance itself) and needs an
-    // `ip_rtab_addr_exists` equivalent this module has no hook for.
-    // Until it lands the index never leaves 0 here, so `retry_immediately` is always false and the
-    // number of attempts is governed by `Maximum Attempts` alone. That is a real restriction on
-    // this fix and is recorded in the register rather than papered over.
+    // at this time. If all routes have been attempted, then the next route is set to zero in the
+    // get_valid_route () function." The index is advanced by the route SELECTION, in
+    // `get_valid_route`, which `start_lsp` calls at the ingress (finding M27); this site only
+    // reads it. An LSP configured with no explicit routes at all never leaves 0, so for one of
+    // those the attempt count is governed by `Maximum Attempts` alone.
     const bool retry_immediately = rt.next_attempt_rte != 0;
     const bool will_schedule = retry_immediately || rt.attempts_left > 0;
     // `next_attempt_t` is left at 0.0 when nothing is scheduled, and the log says so: the else
@@ -563,13 +561,25 @@ void MplsLdpMgr::start_lsp(process::ObjId lsp_objid, bool switchover, const std:
         info.end_time = p.attrs.end_time;
         info.bandwidth = p.attrs.constraints.bandwidth;
         info.command = LdpMgrCommand::MplsC_LDP_Mgr_Internal_Init;
-        // The explicit route: every configured hop after this node.
-        const std::vector<StaticHopInfo>& hops =
-            p.routes.empty()
-                ? p.hops
-                : p.routes[std::min(shared_->nd->lsp_next_rte(p.objid, p.attrs.next_attempt_rte),
-                                    p.routes.size() - 1)]
-                      .path_details;
+        // The explicit route: every configured hop after this node. "The node that starts the LSP
+        // setup process must make sure that it picks up a valid route" --
+        // `mpls_ldp_mgr_get_valid_route (lsp_state_ptr->er_tlv_list_ptr,
+        // &(lsp_path_attrs_ptr->next_attempt_rte))` (mpls_ldp_mgr.pr.c:2135), at the ingress only,
+        // which both picks the route and advances the index for the next attempt. Until finding
+        // M27's second third landed this clamped the index and nothing on this side ever advanced
+        // it, so `start_lsp_retry`'s `retry_immediately` was permanently false.
+        const RouteInfo* route = p.routes.empty() ? nullptr : get_valid_route(p, shared_->nd->lsp_rt(p.objid));
+        if (!p.routes.empty() && route == nullptr) {
+            // "This LSP cannot be routed per configuration": the reference writes the no-route log
+            // and FOUTs -- no LSP manager is started and no further attempt is scheduled
+            // (`:2137-2145`). The log's first field is the LSP's source address, not a node name.
+            if (signaling_log_.would_write()) {
+                (void)no_route_found(signaling_log_, p.attrs.source_address.to_string(),
+                                     p.attrs.dest_address.to_string(), p.lsp_name);
+            }
+            return;
+        }
+        const std::vector<StaticHopInfo>& hops = route == nullptr ? p.hops : route->path_details;
         bool past_self = false;
         for (const StaticHopInfo& h : hops) {
             if (!past_self) {

@@ -172,12 +172,6 @@ struct NodeData {
         const LspRuntime* r = lsp_rt_find(lsp_objid);
         return r != nullptr && r->has_weight ? r->weight : configured;
     }
-    // Which configured route this LSP's next setup attempt takes: the retry walk's own index
-    // once it has started, and the configured one until then.
-    std::size_t lsp_next_rte(process::ObjId lsp_objid, std::size_t configured) const {
-        const LspRuntime* r = lsp_rt_find(lsp_objid);
-        return r != nullptr && r->retry_state_set ? r->next_attempt_rte : configured;
-    }
     bool lsp_is_active(process::ObjId lsp_objid) const {
         const LspRuntime* r = lsp_rt_find(lsp_objid);
         return r != nullptr && r->lsp_active;
@@ -202,5 +196,30 @@ struct NodeData {
     // has, which is the test it uses to decide whether to spawn the topology child (spec 7.5).
     bool any_ldp_iface() const;
 };
+
+// `rsvp_mpls_get_valid_route_for_lsp` (rsvp/rsvp.pr.c:11578-11643) and
+// `mpls_ldp_mgr_get_valid_route` (mpls/mpls_ldp_mgr.pr.c:3120-3188) -- the same body written
+// twice, comment for comment, differing only in the element type of the list they walk. Adapted
+// from the reference's source; the reference walks an `op_prg_list` of `MplsT_Route_Info` or of
+// `MplsT_LDP_TLV_ER`, ours a `std::vector<RouteInfo>`, and the index it reads and writes lives in
+// this node's own `LspRuntime` rather than in the scenario-wide path attributes.
+//
+// The route the LSP's NEXT setup attempt uses, and the index advanced AT SELECTION: the reference
+// writes `*next_attempt_rte_ptr = route_index + 1`, wrapping to 0 at the end of the list, at the
+// moment it returns a route, not when that route's attempt fails. That is what makes
+// `next_attempt_rte != 0` mean "a route is still waiting to be tried" at the retry site, which is
+// how both protocols decide between retrying at once and waiting one retry timer (finding M27).
+// Ours advanced at FAILURE on the RSVP side and never advanced at all on the LDP side.
+//
+// The routes are held in priority order by `PathList::add`, so the index walk IS the priority
+// walk; neither reference function reads `priority`.
+//
+// NOT implemented, and the last third of M27: the reference skips a route any of whose hops fails
+// `ip_rtab_addr_exists`, and returns nil when every route has such a hop. See
+// sim/docs/reference-findings.md M27 for why -- the predicate is a NETWORK-WIDE address
+// inventory, not a route-table lookup, and this tree has no scenario-wide publisher of one.
+// With no validity test every route is valid, so this returns nil only when the index is past
+// the end of the list, which is the same answer the reference's loop gives for that input.
+const RouteInfo* get_valid_route(const PathObject& lsp, LspRuntime& rt);
 
 }  // namespace netlab::mpls

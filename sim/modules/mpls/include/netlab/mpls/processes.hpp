@@ -732,6 +732,10 @@ private:
     double blockade_multiplier_ = 1.0;
     double waiting_time_ = 1.0;
     std::uint64_t number_success_resv_ = 0, number_reject_resv_ = 0;
+    // Set by `path_state_build` when `get_valid_route` found no route the configuration can be
+    // signalled over; read and cleared by `send_label_request`, which then abandons the LSP
+    // instead of scheduling another attempt (finding M27).
+    bool no_valid_route_ = false;
     std::uint64_t path_sent_ = 0, resv_sent_ = 0, resv_err_sent_ = 0, setup_attempts_ = 0;
     std::uint64_t path_tear_sent_ = 0, resv_tear_sent_ = 0;
     std::uint64_t non_te_sessions_ignored_ = 0;

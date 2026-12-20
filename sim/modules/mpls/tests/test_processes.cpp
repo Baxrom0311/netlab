@@ -1118,6 +1118,99 @@ TEST_CASE("a CR-LDP setup failure is retried `Maximum Attempts` times, one retry
     }
 }
 
+// ---- finding M27: the configured-route index advances at SELECTION ---------------------------
+// `mpls_ldp_mgr_get_valid_route` (`mpls/mpls_ldp_mgr.pr.c:3121-3188`) writes
+// `*next_attempt_rte_ptr = route_index + 1`, wrapping to 0 at the end of the list, at the moment
+// it RETURNS a route -- not when that route's attempt fails. `mpls_ldp_mgr_start_retry` then reads
+// `if (lsp_attrs_ptr->next_attempt_rte != 0) retry_immediately = OPC_TRUE;` (`:3079-3080`) and
+// schedules on `retry_immediately || (max_attempts > 0)` (`:3086`), decrementing only when the
+// attempt came off the recovery parameters (`:3098-3099`).
+//
+// Nothing on the CR-LDP side of this tree advanced the index at all, so `retry_immediately` was
+// permanently false and the attempt count came from `Maximum Attempts` alone.
+//
+// Walking the reference's own order with THREE configured routes and `Maximum Attempts` 2:
+//
+//   attempt 1  route 0, index -> 1   immediate (index != 0), no decrement
+//   attempt 2  route 1, index -> 2   immediate, no decrement
+//   attempt 3  route 2, index -> 0   one retry timer, attempts 2 -> 1
+//   attempt 4  route 0, index -> 1   immediate
+//   attempt 5  route 1, index -> 2   immediate
+//   attempt 6  route 2, index -> 0   one retry timer, attempts 1 -> 0
+//   attempt 7  route 0, index -> 1   immediate -- `retry_immediately` does not look at the count
+//   attempt 8  route 1, index -> 2   immediate
+//   attempt 9  route 2, index -> 0   neither: nothing more is scheduled
+//
+// NINE, not the seven of RSVP's guard: the attempt after the count reaches zero still finds a
+// route left to try. Without the advance the same configuration gives three.
+TEST_CASE("CR-LDP walks the configured routes and the index advances at selection", "[ldp][m27]") {
+    // The four-router chain of `[ldp][m7]`: C names D as its next hop and has no adjacency to it,
+    // so every attempt fails the same way and comes back to the head end as Label_Request_Aborted.
+    Scenario sc;
+    sc.add_router("A");
+    sc.add_router("B");
+    sc.add_router("C");
+    sc.add_router("D");
+    sc.connect("A", 0, "B", 0);
+    sc.connect("B", 1, "C", 0);
+
+    PathObject lsp;
+    lsp.lsp_name = "L1";
+    lsp.attrs.lsp_name = "L1";
+    lsp.attrs.lsp_type = MplsC_Lsp_Type_Dyn_Elsp;
+    lsp.attrs.start_time = 20.0;
+    lsp.attrs.end_time = -1.0;
+    lsp.attrs.weight = 1.0;
+    lsp.attrs.max_attempts = 2;
+    lsp.attrs.retry_timer = 10.0;
+    lsp.attrs.dest_address = Scenario::addr_of("D", 0);
+    lsp.hops.resize(4);
+    const char* names[] = {"A", "B", "C", "D"};
+    for (std::size_t i = 0; i < 4; ++i) {
+        lsp.hops[i].node_name = names[i];
+        lsp.hops[i].hop_ip_address = Scenario::addr_of(names[i], i == 1 ? 1 : 0);
+    }
+    // Three configured routes over the same hops, so that every one of them fails at C in the
+    // same way and the only thing the walk can change is how many attempts are made.
+    for (int k = 0; k < 3; ++k) {
+        RouteInfo route;
+        route.route_name = "r" + std::to_string(k);
+        route.priority = k;
+        route.path_details = lsp.hops;
+        lsp.routes.push_back(route);
+    }
+    lsp.binding.bound_ifaces = {0};
+    lsp.binding.bound_fecs = {fec_info_create(-1, -1, std::nullopt, std::nullopt, -1, -1, -1)};
+    const process::ObjId lsp_id = sc.add_lsp(lsp);
+    sc.configure([](Router& r) {
+        r.setup.ldp_discovery_start_time = 1.0;
+        r.setup.ldp_discovery_end_time = 100.0;
+        r.setup.discovery.link_hello_interval = 5.0;
+        r.setup.discovery.link_hello_hold_time = 1000.0;
+        r.setup.lsp_signaling_protocol = MPLSC_LSP_SIGNALING_PROTOCOL_CR_LDP;
+    });
+    sc.publish();
+    REQUIRE(sc.run(sec(120)).has_value());
+
+    // Nine attempts, each a fresh LSP manager and a fresh Label Request, each answered with a
+    // Notification. Without the advance this is three.
+    CHECK(sc.ldp_of("A")->lsp_children == 9);
+    CHECK(sc.ldp_of("A")->sent_count(LdpMessageType::MplsC_Ldp_Label_Request) == 9);
+    CHECK(sc.ldp_of("A")->received_count(LdpMessageType::MplsC_Ldp_Notification) == 9);
+
+    const LspRuntime* rt = sc.router("A").data->lsp_rt_find(lsp_id);
+    REQUIRE(rt != nullptr);
+    CHECK(rt->retry_state_set);
+    // The walk ended where it started: attempt 9 took the last route and wrapped the index.
+    CHECK(rt->next_attempt_rte == 0);
+    CHECK(rt->attempts_left == 0);
+    // Each failure comes back over four 1 ms hops, as `[ldp][m7]` establishes, so the three
+    // immediate attempts of a round fall 4 ms apart and a round costs one retry timer:
+    // 20.000/20.004/20.008, 30.012/30.016/30.020, 40.024/40.028/40.032.
+    CHECK(rt->next_attempt_time == sec(40.032));
+    CHECK(sc.router("A").data->spaces.find(0)->ftn_size() == 0);
+}
+
 // Finding M30. Neither `LSP.Traffic Reroute Time (seconds)` nor `LSP.LSP Recovery Time (seconds)`
 // had a writer on the LDP or CR-LDP path: the reroute time had no writer and no registrar on ANY
 // path, and the recovery time was written by `mpls_mgr` on the recovery notification, which is the
