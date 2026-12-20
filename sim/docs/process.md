@@ -354,10 +354,16 @@ OPNET distribution strings use OPNET's argument order (`simple_source` offers `e
 `normal (mean, variance)`, `erlang (scale, shape)`, `gamma (scale, shape)`, `pareto (location, shape)`,
 `triangular (min, max)`, `uniform (min, max)`, `uniform_int (min, max)`, `weibull (shape, scale)`,
 `constant (mean)`, `lognormal (mean, variance)`, `poisson`, `binomial`, `bernoulli`, `geometric`,
-`fast_normal`, plus `chi_square`, `extreme`, `laplace`, `logistic`, `power function`, `rayleigh`,
-`scripted (filename)` which are not reproduced). `op_dist_load(name, a, b)` /
+`fast_normal`, plus `chi_square`, `extreme`, `laplace`, `logistic`, `power function` and
+`rayleigh`, all six added 2026-12-20 by finding N9, and `scripted (filename)`, whose playback
+exists in `netlab::rng` but whose file read needs the still-unimplemented `op_prg_gdf_read`, so
+the name is refused). `op_dist_load(name, a, b)` /
 `op_dist_load_from_string` map them onto `rng::Distribution`: variance becomes a standard deviation,
-`gamma/erlang (scale, shape)` become `(shape, scale)`, `pareto (location, shape)` becomes
+`gamma/erlang (scale, shape)` become `(shape, scale)` -- the reference's own
+`oms_dist_mean_compute` / `oms_dist_variance_compute` contradict the `erlang` attribute string on
+both arguments, and a measurement of the reference's own generator settles it in the attribute
+string's favour, so those two helpers are a reference defect (finding N8) --,
+`pareto (location, shape)` becomes
 `(shape, scale=location)`, the two-argument triangular is symmetric. `op_dist_outcome` draws from the
 current process's stream; `op_dist_uniform(limit)` and `op_dist_exponential(mean)` are shortcuts.
 `op_prg_list_*` is a list of element pointers with head/tail/index positions, `op_prg_mem_*` wrap

@@ -10,6 +10,36 @@
 
 namespace netlab::packet {
 
+// What one field contributes to its packet's size, in bits: its declared width when the field's
+// `sizing` is `Declared` (zero for a pseudo field, which holds a value and is charged nothing),
+// and what the stored value occupies when it is `FromValue`. `fd` must come from a validated
+// Format, so that its `sizing` is never `Default`.
+//
+// The single definition on purpose. Until 2026-12-20 this arithmetic existed twice -- here, in
+// Record::size_bits, and again in `netlab::process::kp`'s `value_bits` behind `op_pk_fd_size` and
+// `op_pk_nfd_size` -- and the two already asked the Packet/Declared question in different orders.
+// A pseudo string, which K7 and K10 need, would have made them disagree about a real answer.
+std::uint64_t field_bits(const FieldDef& fd, const Value& v);
+
+// A numbered field the packet carries that its format does not declare. The reference's
+// indexed-field API addresses a SPARSE MAP, not the format's array: a setter creates a field at any
+// index with an explicit bit size, a strip deletes it, and `is_set` reports presence.
+// `include/ip_dgram_sup.h:35-38` reserves three such indices under the comment "Numbered fields of
+// zero length used for special purposes" -- `IPC_DGRAM_FD_INDEX_VRF_INDEX 1000`,
+// `IPC_DGRAM_FD_INDEX_ROUTE_RECORD 500` and `IPC_DGRAM_FD_INDEX_6PE 501` -- and
+// `include/oms_rr.h:51` pins 500 again for the route recorder, warning at `:48-50` that "care must
+// be taken to ensure that this field is not overwritten with other information". Finding K7.
+//
+// `def` is synthesised by the setter from the kind written and the bit size passed, so a numbered
+// field is charged exactly what the caller declared: `ip/ip_encap_v4.pr.c:509` and
+// `mpls/mpls_mgr.pr.c:4203-4204` both pass `0 /* pseudo-field, no size */`, which is the
+// FieldSizing::Declared zero this header's `string_pseudo` note describes.
+struct SparseField {
+    std::size_t index = 0;
+    FieldDef def;
+    Value value;
+};
+
 // Typed field storage for one Format: the shared core of Packet headers and ICIs.
 class Record {
 public:
@@ -17,7 +47,10 @@ public:
     explicit Record(std::shared_ptr<const Format> fmt,
                     std::pmr::memory_resource* res = std::pmr::get_default_resource());
     Record(const Record& o)
-        : fmt_(o.fmt_), values_(o.values_, o.values_.get_allocator()), set_(o.set_, o.set_.get_allocator()) {}
+        : fmt_(o.fmt_),
+          values_(o.values_, o.values_.get_allocator()),
+          set_(o.set_, o.set_.get_allocator()),
+          sparse_(o.sparse_, o.sparse_.get_allocator()) {}
     Record(Record&&) = default;
     Record& operator=(const Record&) = default;
     Record& operator=(Record&&) = default;
@@ -60,15 +93,43 @@ public:
         if (index < set_.size()) set_[index] = 0;
     }
 
-    // Sum of field sizes in bits (variable fields count their current value).
+    // ---- numbered fields outside the format (finding K7) --------------------------------------
+    // These address indices at or past `format()->fields().size()`; an index inside the format is
+    // the business of `at` / `set_at` / `is_set` above and these refuse it, so there is exactly one
+    // home for every index and no shadowing.
+    //
+    // `bits` is the field's size as the caller declares it, read as FieldSizing::Declared: 0 is the
+    // reference's pseudo-field, charged nothing. A second set of the same index overwrites the
+    // value and the size, as the reference's does.
+    Status set_sparse(std::size_t index, Value v, unsigned bits);
+    // nullptr when the packet carries no such field. The returned pointer is invalidated by the
+    // next set_sparse / strip_sparse on this record.
+    const SparseField* find_sparse(std::size_t index) const;
+    // `op_pk_fd_strip` of a numbered field DELETES it, rather than putting it back to a declared
+    // default: the format declares nothing for it. True if there was one.
+    bool strip_sparse(std::size_t index);
+    // Ascending by index, always: the storage is a sorted vector and never a hash, so iteration
+    // order is a property of the data and not of the allocator or the thread (CONTRACT.md).
+    const std::pmr::vector<SparseField>& sparse() const { return sparse_; }
+
+    // Sum of field sizes in bits (variable fields count their current value), the format's own
+    // fields and any numbered fields outside it alike.
     std::uint64_t size_bits() const;
 
 private:
     Result<std::size_t> locate(std::string_view f, FieldKind want) const;
+    // Index into sparse_ of `index`, or sparse_.size() when absent: a binary search, so a packet
+    // carrying several numbered fields stays cheap and the vector stays sorted.
+    std::size_t sparse_pos(std::size_t index) const;
 
     std::shared_ptr<const Format> fmt_;
     std::pmr::vector<Value> values_;
     std::pmr::vector<std::uint8_t> set_;  // parallel to values_; see is_set()
+    // Empty for all but the handful of packets that carry a numbered field, and copied by value
+    // with the record -- so a packet copy duplicates it and the body's destructor frees it with
+    // everything else. Deliberately NOT a side table hanging off the body: that would have to be
+    // walked by every copy and every destruction, which is the cost K6's scoping ruled out.
+    std::pmr::vector<SparseField> sparse_;
 };
 
 // Mixin giving Packet and Ici the same typed field API. D provides rec() / rec_mut().

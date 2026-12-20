@@ -319,14 +319,21 @@ bool Rsvp::path_state_build(PathState& ps, const PathObject& lsp) {
     // this node's own hops dropped. A strict hop is taken as given and never run through CSPF.
     const std::vector<StaticHopInfo>* hops = nullptr;
     if (!lsp.routes.empty()) {
-        // `PathList::add` holds the routes in priority order, so the index IS the priority walk
-        // and no scan for the best priority is needed -- which is what the reference's two
-        // `get_valid_route` functions rely on (finding M27). The scan that used to stand here
-        // computed the highest-priority route and discarded it with `(void)best;`.
-        const std::size_t configured_rte = nd_ != nullptr ? nd_->lsp_next_rte(lsp.objid, lsp.attrs.next_attempt_rte)
-                                                          : lsp.attrs.next_attempt_rte;
-        const std::size_t pick = std::min(configured_rte, lsp.routes.size() - 1);
-        hops = &lsp.routes[pick].path_details;
+        // `rsvp_mpls_get_valid_route_for_lsp (lsp_info_ptr->routes_lptr,
+        // &(lsp_attrs_ptr->next_attempt_rte))` (rsvp.pr.c:3868): one call that both picks the
+        // route and advances the index for the next attempt. `PathList::add` holds the routes in
+        // priority order, so the index IS the priority walk and no scan for the best priority is
+        // needed. Until finding M27's second third landed, the pick here clamped the index and
+        // the advance happened at FAILURE instead, in `start_lsp_switchover`.
+        const RouteInfo* route = nd_ != nullptr ? get_valid_route(lsp, nd_->lsp_rt(lsp.objid)) : nullptr;
+        if (route == nullptr) {
+            // "We have looped through all the routes, but in each route we have found at least
+            // one bad hop. This LSP cannot be routed per configuration": the reference writes
+            // the no-route log and returns, with NO further attempt scheduled (rsvp.pr.c:3870-3876).
+            no_valid_route_ = true;
+            return false;
+        }
+        hops = &route->path_details;
     } else {
         hops = &lsp.hops;
     }
@@ -431,6 +438,16 @@ void Rsvp::send_label_request(process::ObjId lsp_objid, r::IntrptCode code) {
     if (code == r::IntrptCode::RsvpC_Setup_Bypass_Tunnel) ps.mpls_tunnel_type = TunnelType::MplsC_Bypass_Tunnel;
     if (attrs.tunnel_type == TunnelType::MplsC_VPN_Tunnel) ps.mpls_tunnel_type = TunnelType::MplsC_VPN_Tunnel;
 
+    if (no_valid_route_) {
+        // The configuration itself cannot be routed: the reference logs and gives up here, and
+        // does not come back through the retry walk (finding M27).
+        no_valid_route_ = false;
+        if (signaling_log_.would_write()) {
+            (void)no_route_found(signaling_log_, attrs.source_address.to_string(),
+                                 attrs.dest_address.to_string(), lsp->lsp_name);
+        }
+        return;
+    }
     if (!have_route) {
         start_lsp_switchover(lsp_objid, r::RSVPC_LSP_RETRY_BEFORE_TIMER_EXPIRY);
         return;
@@ -667,11 +684,12 @@ void Rsvp::start_lsp_switchover(process::ObjId lsp_objid, int reason) {
     switchover_log_.push_back(std::format("{}@{:.6g}", lsp->lsp_name, module().now().seconds()));
 
     if (rt.attempts_left <= 0) return;
-    // Walk the configured routes in priority order, immediately; when the list wraps, wait one
-    // retry timer and decrement the remaining attempt count.
-    if (!lsp->routes.empty()) {
-        rt.next_attempt_rte = (rt.next_attempt_rte + 1) % lsp->routes.size();
-    }
+    // `RSVP_LSP_RETRY_AT_TOP_OF_ROUTE_LIST(_lsp_attrs_ptr)` is `next_attempt_rte == 0`
+    // (rsvp.pr.c:160), read at `:4888` and `:4902` and NOT advanced here: the advance belongs to
+    // the route selection, `rsvp_mpls_get_valid_route_for_lsp` (finding M27). Ours advanced the
+    // index at this site, one step per failure, which agrees with the reference for as long as
+    // every attempt selects a route and then fails -- and differs the moment a route is skipped
+    // or an attempt succeeds, because the reference's index has moved on either way.
     rt.next_attempt_time = rt.next_attempt_rte != 0 || reason == r::RSVPC_LSP_RETRY_ON_TIMER_EXPIRY
                                ? module().now()
                                : module().now() + SimTime::from_seconds(attrs.retry_timer);
