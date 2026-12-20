@@ -1221,3 +1221,92 @@ TEST_CASE("the LDP path writes the reroute time and the recovery time", "[stats]
         CHECK(sc.net().object_stat(sc.router("A").mpls, lsp_id, stat::lsp_recovery_time) == nullptr);
     }
 }
+
+// Finding M26. The reference ends an LSP at its End Time by two separate mechanisms: the LDP
+// manager schedules `mpls_ldp_mgr_end_lsp` (`mpls_ldp_mgr.pr.c:2955-2959`, `:2977-3005`), which
+// clears `lsp_active` and takes the LSP's NHLFEs out of every label space
+// (`mpls_lib_support.ex.c:1249-1312`); and the ingress LSP manager separately schedules its Label
+// Release as a CALL (`mpls_lsp_mgr.pr.c:1781-1786`), so no state is activated and the manager is
+// still there afterwards. This tree had only the second, as a self interrupt that `estab_exit`
+// turned into LDP_RELEASE_TRUE -- so past its End Time an LSP sent the release but kept its push
+// NHLFE and its FTN entry, and went on attracting traffic, while its manager destroyed itself.
+TEST_CASE("an LSP's End Time takes its NHLFEs out of the label spaces", "[ldp][m26]") {
+    Scenario sc;
+    sc.add_router("A");
+    sc.add_router("B");
+    sc.add_router("C");
+    sc.connect("A", 0, "B", 0);
+    sc.connect("B", 1, "C", 0);
+
+    PathObject lsp;
+    lsp.lsp_name = "L1";
+    lsp.attrs.lsp_name = "L1";
+    lsp.attrs.lsp_type = MplsC_Lsp_Type_Dyn_Elsp;
+    lsp.attrs.start_time = 10.0;
+    lsp.attrs.end_time = 50.0;
+    lsp.attrs.weight = 1.0;
+    lsp.attrs.dest_address = Scenario::addr_of("C", 0);
+    lsp.hops.resize(3);
+    lsp.hops[0].node_name = "A";
+    lsp.hops[0].hop_ip_address = Scenario::addr_of("A", 0);
+    lsp.hops[1].node_name = "B";
+    lsp.hops[1].hop_ip_address = Scenario::addr_of("B", 0);
+    lsp.hops[2].node_name = "C";
+    lsp.hops[2].hop_ip_address = Scenario::addr_of("C", 0);
+    lsp.binding.bound_ifaces = {0};
+    lsp.binding.bound_fecs = {fec_info_create(-1, -1, std::nullopt, std::nullopt, -1, -1, -1)};
+    const process::ObjId lsp_id = sc.add_lsp(lsp);
+    sc.configure([](Router& r) {
+        r.setup.ldp_discovery_start_time = 1.0;
+        r.setup.ldp_discovery_end_time = 100.0;
+        r.setup.discovery.link_hello_interval = 5.0;
+        r.setup.discovery.link_hello_hold_time = 1000.0;
+        r.setup.lsp_signaling_protocol = MPLSC_LSP_SIGNALING_PROTOCOL_CR_LDP;
+    });
+    sc.publish();
+
+    // Up at 10.004 and still up at 40, with one push NHLFE and the FTN entry that points at it.
+    REQUIRE(sc.run(sec(40), false).has_value());
+    LabelSpace* space = sc.router("A").data->spaces.find(0);
+    REQUIRE(space != nullptr);
+    REQUIRE(sc.router("A").data->lsp_is_active(lsp_id));
+    const std::vector<std::int32_t>* before = space->nhlfes_of_lsp("L1");
+    REQUIRE(before != nullptr);
+    REQUIRE(before->size() == 1);
+    const std::int32_t index = before->front();
+    REQUIRE(space->nhlfe(index) != nullptr);
+    CHECK(space->nhlfe(index)->in_use);
+    std::size_t bound = 0;
+    for (const auto& [fec, entry] : space->ftn()) {
+        (void)fec;
+        bound += entry.nhlfes.size();
+    }
+    REQUIRE(bound == 1);
+    const process::ProHandle mgr = sc.ldp_of("A")->lsps.at("A:0").lsp_mgr_prohandle;
+    REQUIRE(sc.net().module(sc.router("A").ldp)->process(mgr) != nullptr);
+
+    REQUIRE(sc.run(sec(60)).has_value());
+
+    // The end-LSP action ran: inactive, the NHLFE record freed and the FTN entry it was bound to
+    // left with an empty list, so the FTN lookup finds nothing and traffic falls back to IP.
+    CHECK_FALSE(sc.router("A").data->lsp_is_active(lsp_id));
+    CHECK(space->nhlfes_of_lsp("L1") == nullptr);
+    REQUIRE(space->nhlfe(index) != nullptr);
+    CHECK_FALSE(space->nhlfe(index)->in_use);
+    bound = 0;
+    for (const auto& [fec, entry] : space->ftn()) {
+        (void)fec;
+        bound += entry.nhlfes.size();
+    }
+    CHECK(bound == 0);
+    // The FTN entry itself stays in the table: `mpls_lib_support_ftn_reinit` removes list members,
+    // not the hash entry, and nothing in the end path erases it.
+    CHECK(space->ftn_size() == 1);
+
+    // And the release still went out, hop by hop, without the head end's manager closing: the
+    // reference schedules it as a call, which activates no state.
+    CHECK(sc.ldp_of("A")->sent_count(LdpMessageType::MplsC_Ldp_Label_Release) == 1);
+    CHECK(sc.ldp_of("B")->sent_count(LdpMessageType::MplsC_Ldp_Label_Release) == 1);
+    CHECK(sc.ldp_of("C")->sent_count(LdpMessageType::MplsC_Ldp_Label_Release) == 0);
+    CHECK(sc.net().module(sc.router("A").ldp)->process(mgr) != nullptr);
+}

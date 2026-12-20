@@ -364,6 +364,9 @@ private:
     void discovery_init();
     void start_lsps();
     void start_lsp(process::ObjId lsp_objid, bool switchover = false, const std::string& old_lsp_key = {});
+    // `mpls_ldp_mgr_end_lsp` (`mpls_ldp_mgr.pr.c:2977-3005`), scheduled as a call beside the start
+    // (finding M26).
+    void end_lsp_action(process::ObjId lsp_objid);
     // `mpls_ldp_mgr_start_switchover` (`mpls_ldp_mgr.pr.c:2394-2450`) and
     // `mpls_ldp_mgr_start_retry` (`:3056-3117`). The two bodies are identical line for line except
     // for the start code they schedule, which is what decides whether the new manager is handed

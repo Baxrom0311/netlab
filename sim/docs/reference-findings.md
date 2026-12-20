@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 50
+    open findings: 49
 
 ## Settled by a reading, and NOT a finding
 
@@ -4535,9 +4535,33 @@ should not spend it again.
 ### M26 — an LSP's End Time does not end the LSP
 
 - **Module:** mpls
-- **Status:** open, unverified
-- **Reference:** `mpls_ldp_mgr.pr.c:2955-2959`, `:2978-3005`; `mpls_lib_support.ex.c:1250`; `mpls_lsp_mgr.pr.c:1782-1786`
-- **Ours:** `sim/modules/mpls/src/proc_lsp.cpp:195-199`, `:208-211`
+- **Status:** closed 2026-12-20, VERIFIED, with two deviations stated below. All four citations
+  check out, none of them under an `#if 0`: `:2955-2959` is the `if (lsp_attrs_ptr->end_time >= 0.0)`
+  schedule beside the LSP start, `:2977-3005` is `mpls_ldp_mgr_end_lsp` (the entry said `:2978`,
+  one line into it), `mpls_lib_support.ex.c:1249` is `mpls_lib_support_end_lsp` and
+  `mpls_lsp_mgr.pr.c:1781-1786` is the ingress's scheduled release. Three changes.
+  (1) `LabelSpace::nhlfe_end` plus the free function `end_lsp`, which is the reference's walk:
+  the NHLFE goes out of every FTN and ILM list that binds it, each touched list's weights are
+  renormalised over what is left (`mpls_lib_support_ftn_reinit`) and the record is freed when
+  nothing references it (`mpls_lib_support_nhlfe_free`). (2) `MplsLdpMgr::end_lsp_action`,
+  scheduled as a call from `start_lsps` beside the start and before it, clearing `lsp_active` and
+  calling `end_lsp`. (3) The ingress LSP manager's end-time release is now a scheduled CALL, so it
+  activates no state and the manager survives; it was a self interrupt that `estab_exit` turned
+  into LDP_RELEASE_TRUE. **Two deviations, both deliberate.** The reference's walk is
+  `if (mpls_lib_support_nhlfe_free (...) == OPC_COMPCODE_SUCCESS) FOUT;` and that `FOUT` leaves
+  the whole function, not the inner loop, so an LSP with a record in more than one label space
+  keeps all but the first; `end_lsp` reproduces that, and the comment on it says so. And the
+  `mpls_path_support_inform_lsp_change_to_igp (MPLSC_LSP_DISABLED)` arm in the middle of
+  `mpls_ldp_mgr_end_lsp` has no equivalent, because this module informs no IGP at all
+  (sim/docs/mpls.md, open items). The regression test is `[ldp][m26]` in
+  `tests/test_processes.cpp`; without the fix 5 assertions fail -- the LSP stays active, its
+  record stays in use, the FTN entry keeps its binding, and the head end's manager is gone. The
+  FTN entry itself stays in the table, which is also the reference: `ftn_reinit` removes list
+  members and nothing in the end path erases the hash entry, so the lookup finds an empty list and
+  the traffic falls back rather than the row disappearing.
+- **Reference:** `mpls_ldp_mgr.pr.c:2955-2959`, `:2977-3005`; `mpls_lib_support.ex.c:1249-1312`; `mpls_lsp_mgr.pr.c:1781-1786`
+- **Ours:** `sim/modules/mpls/src/lib.cpp:216-262`, `:451-472`; `src/proc_ldp.cpp:460-486`;
+  `src/proc_lsp.cpp:249-266`
 - **What differs:** The reference has two mechanisms: the LDP manager schedules an end-LSP action
   that clears `lsp_active`, informs the IGP when shortcuts are on and REMOVES THE LSP'S NHLFEs
   FROM EVERY LABEL SPACE; and the LSP manager separately schedules the release as a CALL

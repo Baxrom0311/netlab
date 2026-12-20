@@ -457,9 +457,32 @@ void MplsLdpMgr::start_lsps() {
         if (start < 0 && setup_ != nullptr) start = setup_->lsp_start_time;
         const SimTime at = std::max(module().now(), SimTime::from_seconds(start));
         const process::ObjId objid = p.objid;
+        // "Check if LSP end time is already specified" (`mpls_ldp_mgr.pr.c:2955-2959`): the end is
+        // scheduled from here, beside the start, and BEFORE it -- the reference's two
+        // `op_intrpt_schedule_call`s are in that order, so two LSPs whose end and start fall on
+        // the same instant resolve the same way as there. The test is `>= 0.0`, so an End Time of
+        // exactly 0 is a real instant; `-1` is what "none" looks like. Finding M26.
+        if (p.attrs.end_time >= 0.0) {
+            (void)op_intrpt_schedule_call(SimTime::from_seconds(p.attrs.end_time), MPLSC_LSP_END,
+                                          [this, objid](void*) { end_lsp_action(objid); }, nullptr);
+        }
         (void)op_intrpt_schedule_call(at, MPLSC_LDP_START_LSPS, [this, objid](void*) { start_lsp(objid); },
                                       nullptr);
     }
+}
+
+// `mpls_ldp_mgr_end_lsp` (mpls/mpls_ldp_mgr.pr.c:2977-3005). It is a scheduled call, not an
+// interrupt: there is no FSM activation and no transition, which is why the LDP manager can run it
+// while it is sitting in `idle`. Finding M26 -- this tree had no such action at all, so an LSP's
+// End Time took its label back but left every NHLFE and FTN entry it had installed in place.
+void MplsLdpMgr::end_lsp_action(process::ObjId lsp_objid) {
+    if (shared_ == nullptr || shared_->nd == nullptr || shared_->nd->paths == nullptr) return;
+    const PathObject* lsp = shared_->nd->paths->by_objid(lsp_objid);
+    if (lsp == nullptr) return;
+    // "Set the status of the LSP to be inactive". The IGP-shortcut arm between this and the next
+    // statement has no equivalent: this module informs no IGP (see sim/docs/mpls.md, open items).
+    shared_->nd->lsp_rt(lsp_objid).lsp_active = false;
+    (void)end_lsp(shared_->nd->spaces, lsp->lsp_name);
 }
 
 // `mpls_ldp_mgr_start_switchover` (mpls/mpls_ldp_mgr.pr.c:2394-2450) and

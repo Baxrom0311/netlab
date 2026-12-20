@@ -244,24 +244,31 @@ void MplsLspMgr::estab_enter() {
             (void)op_pro_invoke(it->second.lsp_mgr_prohandle, &cmd);
         }
     }
-    // The ingress LER schedules its own Label Release at the LSP's configured end time, so an
-    // LSP with a finite End Time tears itself down from the head.
+    // "Schedule a call to end this lsp if end time is specified" (`mpls_lsp_mgr.pr.c:1781-1786`):
+    // the ingress LER schedules its own Label Release at the LSP's configured end time, so an LSP
+    // with a finite End Time tears itself down from the head. The reference schedules a CALL to
+    // `mpls_lsp_mgr_ldp_release_send` -- no FSM activation, no transition, and the manager is
+    // still there afterwards. Ours scheduled a SELF interrupt, which `estab_exit` consumed and
+    // turned into LDP_RELEASE_TRUE, so the head end's manager destroyed itself at the End Time
+    // (finding M26). The handle guard is this kernel's, not the reference's: a manager that has
+    // already closed for another reason must not be reached through a captured `this`, and
+    // `op_pro_valid` answers false once the slot's generation has been retired.
     if (!info_.from_core_lsr && info_.end_time >= module().now().seconds()) {
-        (void)op_intrpt_schedule_self(SimTime::from_seconds(info_.end_time), MPLSC_LSP_END);
+        const process::ProHandle me = self();
+        (void)op_intrpt_schedule_call(SimTime::from_seconds(info_.end_time), 0,
+                                      [this, me](void*) {
+                                          if (op_pro_valid(me)) ldp_release_send();
+                                      },
+                                      nullptr);
     }
     (void)op_pro_tag_set(self(), info_.lsp_id.lsp_name);
 }
 
 void MplsLspMgr::estab_exit() {
-    const process::Interrupt& in = intrpt();
-    // The ingress LER's own end-time timer, and the two commands that release a label: the
-    // manager relaying a Label Release from downstream, and the new LSP of a switchover telling
-    // this one to let go (make before break, spec 15.9).
-    if (in.type == process::IntrptType::Self && in.code == MPLSC_LSP_END) {
-        ldp_release_send();
-        transition_ = LDP_RELEASE_TRUE;
-        return;
-    }
+    // The two commands that release a label: the manager relaying a Label Release from downstream,
+    // and the new LSP of a switchover telling this one to let go (make before break, spec 15.9).
+    // The ingress's own end-time release used to arrive here as a self interrupt and leave with
+    // LDP_RELEASE_TRUE; it is now a scheduled call that activates no state at all (finding M26).
     const auto* cmd = static_cast<const LspManagerInfo*>(argmem());
     if (cmd == nullptr) return;
     if (cmd->command == LdpMgrCommand::MplsC_LDP_Mgr_Start_Label_Release) {
