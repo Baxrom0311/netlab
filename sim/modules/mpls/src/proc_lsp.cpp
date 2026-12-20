@@ -155,8 +155,24 @@ void MplsLspMgr::response_exit() {
         return;
     }
     if (in->command == LdpMgrCommand::MplsC_LDP_Mgr_Ingress_Notification) {
-        transition_ = LDP_INTERNAL_ERROR;
+        ingress_notification_process(in->status_code);
     }
+}
+
+// `mpls_lsp_mgr.pr.c:406-427`, the `MplsC_LDP_Mgr_Ingress_Notification` arm of the command
+// handler, which is reachable from every state that blocks. Two independent decisions:
+//
+//   * relay the notification ONE HOP FURTHER UPSTREAM unless this node is the ingress LER, which
+//     is what walks a No_Route raised at hop k back to the head end rather than stopping it at
+//     hop k - 1;
+//   * close this manager only when the code is `Label_Request_Aborted`.
+//
+// Ours did neither: it closed the manager on any notification at all and relayed nothing, so a
+// No_Route travelled exactly one hop and the node that raised it lost its own LSP state as well
+// (finding M9).
+void MplsLspMgr::ingress_notification_process(StatusCode code) {
+    if (info_.from_core_lsr) notification_send(code);
+    if (code == StatusCode::MplsC_LDP_Label_Request_Aborted) transition_ = LDP_INTERNAL_ERROR;
 }
 
 void MplsLspMgr::estab_enter() {
@@ -169,15 +185,45 @@ void MplsLspMgr::estab_enter() {
                 LspRuntime& rt = s->nd->lsp_rt(p->objid);
                 rt.lsp_active = true;
                 LspStatHandles* h = s->nd->lsp_stats.find(p->objid);
+                // The setup-time sample goes into `LSP.Traffic In (bits/sec)`, not into
+                // `LSP.Setup Time (seconds)` (finding M29). `mpls_lsp_mgr_path_info_write`
+                // (mpls/mpls_lsp_mgr.pr.c:1239-1243) registers its handle -- the variable is still
+                // called `setup_time_lsh` -- under the TRAFFIC statistic's name and writes
+                // `op_sim_time () - lsp_setup_start_time` into it, so the series of a CR-LDP LSP
+                // carries one sample whose value is a duration in seconds. `LSP.Setup Time` is
+                // registered in the whole installation only by RSVP (rsvp.pr.c:4603), which is why
+                // `op_stat_valid(h->setup_time)` was false here and a CR-LDP-only run wrote no
+                // sample at all. The write is a SINGLE `op_stat_write`, not the value-then-zero
+                // pair `stat_write_rate` uses for a real rate sample: the reference writes it once.
+                //
                 // `rt.establishing` is PROTOCOL state, not statistic state, so it is cleared
-                // whether or not the setup time is collected. It used to be cleared inside the
-                // guard, which meant a node not collecting `MPLS.LSP Setup Time` left the LSP
+                // whether or not the sample is collected. It used to be cleared inside the
+                // guard, which meant a node not collecting the series left the LSP
                 // `establishing` for ever and measured every later establishment from the first
                 // attempt's start time. Unreachable while `op_stat_valid` was unconditionally
-                // true; a prerequisite of findings U1/K5, and `proc_mpls_mgr.cpp:254` already had
-                // this shape for `rt.failed`.
-                if (h != nullptr && op_stat_valid(h->setup_time) && rt.establishing)
-                    (void)op_stat_write(h->setup_time, (module().now() - rt.estab_start_time).seconds());
+                // true; a prerequisite of findings U1/K5, and `proc_mpls_mgr` already had this
+                // shape for `rt.failed`. The reference guards the write on nothing but
+                // `lsp_node_type == MplsC_LDP_Ingress_LER`; ours keeps `establishing` as well,
+                // and `init_enter` sets it on every ingress manager, so the two agree in practice.
+                if (h != nullptr && !info_.from_core_lsr && op_stat_valid(h->traffic_in_bits) &&
+                    rt.establishing) {
+                    (void)op_stat_write(h->traffic_in_bits,
+                                        (module().now() - rt.estab_start_time).seconds());
+                }
+                // And immediately after it, in the same `lsp_node_type == MplsC_LDP_Ingress_LER`
+                // block: "Check if this LSP ever failed. In that case fail time of this LSp will
+                // be something more then 0.0" -- a re-signalled LSP reaching `estab` with a
+                // non-zero fail time writes `LSP.LSP Recovery Time (seconds)`, registered at this
+                // write site (`mpls_lsp_mgr.pr.c:1247-1255`). Until finding M30 the only writer in
+                // this tree was `proc_mpls_mgr`, on the recovery notification, which is the
+                // instant the MAPPINGS were reset rather than the instant the LSP came back up.
+                if (!info_.from_core_lsr && rt.failed && rt.fail_time > SimTime{}) {
+                    s->nd->lsp_stats.ensure_recovery_time(p->objid, LspStatTable::kp_object_registrar());
+                    LspStatHandles* rh = s->nd->lsp_stats.find(p->objid);
+                    if (rh != nullptr && op_stat_valid(rh->recovery_time)) {
+                        (void)op_stat_write(rh->recovery_time, (module().now() - rt.fail_time).seconds());
+                    }
+                }
                 rt.establishing = false;
             }
         }
@@ -198,29 +244,44 @@ void MplsLspMgr::estab_enter() {
             (void)op_pro_invoke(it->second.lsp_mgr_prohandle, &cmd);
         }
     }
-    // The ingress LER schedules its own Label Release at the LSP's configured end time, so an
-    // LSP with a finite End Time tears itself down from the head.
+    // "Schedule a call to end this lsp if end time is specified" (`mpls_lsp_mgr.pr.c:1781-1786`):
+    // the ingress LER schedules its own Label Release at the LSP's configured end time, so an LSP
+    // with a finite End Time tears itself down from the head. The reference schedules a CALL to
+    // `mpls_lsp_mgr_ldp_release_send` -- no FSM activation, no transition, and the manager is
+    // still there afterwards. Ours scheduled a SELF interrupt, which `estab_exit` consumed and
+    // turned into LDP_RELEASE_TRUE, so the head end's manager destroyed itself at the End Time
+    // (finding M26). The handle guard is this kernel's, not the reference's: a manager that has
+    // already closed for another reason must not be reached through a captured `this`, and
+    // `op_pro_valid` answers false once the slot's generation has been retired.
     if (!info_.from_core_lsr && info_.end_time >= module().now().seconds()) {
-        (void)op_intrpt_schedule_self(SimTime::from_seconds(info_.end_time), MPLSC_LSP_END);
+        const process::ProHandle me = self();
+        (void)op_intrpt_schedule_call(SimTime::from_seconds(info_.end_time), 0,
+                                      [this, me](void*) {
+                                          if (op_pro_valid(me)) ldp_release_send();
+                                      },
+                                      nullptr);
     }
     (void)op_pro_tag_set(self(), info_.lsp_id.lsp_name);
 }
 
 void MplsLspMgr::estab_exit() {
-    const process::Interrupt& in = intrpt();
-    // The ingress LER's own end-time timer, and the two commands that release a label: the
-    // manager relaying a Label Release from downstream, and the new LSP of a switchover telling
-    // this one to let go (make before break, spec 15.9).
-    if (in.type == process::IntrptType::Self && in.code == MPLSC_LSP_END) {
-        ldp_release_send();
-        transition_ = LDP_RELEASE_TRUE;
-        return;
-    }
+    // The two commands that release a label: the manager relaying a Label Release from downstream,
+    // and the new LSP of a switchover telling this one to let go (make before break, spec 15.9).
+    // The ingress's own end-time release used to arrive here as a self interrupt and leave with
+    // LDP_RELEASE_TRUE; it is now a scheduled call that activates no state at all (finding M26).
     const auto* cmd = static_cast<const LspManagerInfo*>(argmem());
     if (cmd == nullptr) return;
     if (cmd->command == LdpMgrCommand::MplsC_LDP_Mgr_Start_Label_Release) {
         ldp_release_send();
         transition_ = LDP_RELEASE_TRUE;
+        return;
+    }
+    // The reference's command handler is ONE function reached from every blocking state, so an
+    // Ingress Notification is handled in `estab` exactly as it is in `response`: that is the arm
+    // that carries a No_Route raised downstream back towards the head end once the LSP is already
+    // up, which is the usual case (finding M9).
+    if (cmd->command == LdpMgrCommand::MplsC_LDP_Mgr_Ingress_Notification) {
+        ingress_notification_process(cmd->status_code);
         return;
     }
     if (cmd->command == LdpMgrCommand::MplsC_LDP_Mgr_Label_Release) {

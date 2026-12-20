@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 43
+    open findings: 36
 
 ## Settled by a reading, and NOT a finding
 
@@ -4254,14 +4254,34 @@ should not spend it again.
 ### M6 — a hello hold-timer expiry tears down only the adjacency: no LSP notification, no switchover
 
 - **Module:** mpls
-- **Status:** open, unverified
-- **Reference:** `mpls_ldp_mgr.pr.c:1587-1617`, `:2578-2642`
-- **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:240-261`
+- **Status:** closed 2026-12-20, VERIFIED, with one deviation stated below. The notification and
+  the mapping reset came first, the switchover with M7.
+  `timer_expires` now delegates to a `hello_adjacency_destroy` that walks `upstream_lsps`, and for
+  each LSP still operational across the adjacency sets that status false, resets the mappings to
+  failure when this node is the ingress, and raises an Ingress Notification carrying
+  `MplsC_LDP_No_Route` (the code is M9's). It also gained the reference's
+  `if (node_fail_status == OPC_FALSE)` guard at `:1601`, which ours did not have. The regression
+  test is `[ldp][m6]` in `tests/test_processes.cpp`; without the fix 6 assertions fail -- B's LSP
+  stays operational, B relays `0 == 1` notifications, the head end receives `0 == 1` and counts
+  `0 == 1` of its own, and its FTN weight is still the configured `1.0 == -2.0`.
+  **The entry was stale on one point:** "`HelloAdjacency::upstream_lsps` is written and read
+  nowhere" -- it HAS been written since M11, by the LSP manager's `estab_enter`, on the adjacency
+  the LSP goes downstream across. Only the read was missing. The ingress's switchover followed in
+  M7, later the same day, and the destroy walk now calls `start_lsp_retry` at the ingress exactly
+  where `:2620-2628` calls `mpls_ldp_mgr_start_switchover`; **with that this entry is closed.**
+  **One retained deviation:** ours still
+  destroys the adjacency's session child here and the reference destroys neither the child nor the
+  adjacency (its comment says the adjacency is "needed if there is recovery along the LSP path").
+  Dropping that was measured against nothing -- no observable in this module's harness depends on
+  the session child's lifetime -- so it is left in place and recorded rather than changed blind.
+- **Reference:** `mpls_ldp_mgr.pr.c:1585-1617`, `:2577-2642`
+- **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:240-305`
 - **What differs:** The reference walks the adjacency's upstream LSP list and for each operational
   LSP sets it false, raises an Ingress Notification with `MplsC_LDP_No_Route`, calls
   `mpls_support_lsp_mappings_reset(..., MPLSC_LSP_FAILURE, ...)` and at the ingress starts a
   switchover. Ours sets `session_up = false`, sends an Internal_Destroy the reference does NOT
-  send here, and returns. `HelloAdjacency::upstream_lsps` is written and read nowhere.
+  send here, and returns. `HelloAdjacency::upstream_lsps` is written by the LSP manager and read
+  nowhere.
 - **Observable:** On a CR-LDP transit LSR whose adjacency times out, every LSP across it stays
   operational with unchanged FTN weights and the head end never learns; traffic keeps being pushed
   onto the dead LSP for the rest of the run.
@@ -4269,9 +4289,36 @@ should not spend it again.
 ### M7 — CR-LDP has no retry and no switchover path at all
 
 - **Module:** mpls
-- **Status:** open, unverified
-- **Reference:** `mpls_ldp_mgr.pr.c:2394-2450`, `:3057-3117`, `:3121-3182`, `:2222`
-- **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:328-379`
+- **Status:** open -- **the retry and switchover scheduling closed 2026-12-20, VERIFIED.**
+  `MplsLdpMgr::start_lsp_retry` is the reference's two functions, which are one body written
+  twice: it seeds this node's retry walk from the LSP's attributes at the first failure, computes
+  `retry_immediately`, schedules the next attempt at now or at now plus the retry timer, writes
+  `mpls_lsp_setup_failed` *before* decrementing and decrements only when the attempt came off the
+  recovery parameters, and re-enters `start_lsp`. It is wired to all four of the reference's
+  triggers: the missing next-hop adjacency at `:2214-2224`, No_Route at the ingress (`:1545-1551`,
+  a switchover), Label_Request_Aborted at the ingress (`:1552-1557`, a plain retry, because the old
+  manager has already closed itself) and the adjacency destroy walk (`:2620-2628`). The regression
+  test is `[ldp][m7]` in `tests/test_processes.cpp`; without the fix 8 assertions fail, the head
+  end makes 1 attempt where it must make 3. A switchover now also sets `LspManagerInfo::switchover`
+  and `old_lsp_name`, which `proc_lsp.cpp:221` read and nothing on this path had ever written.
+  **Three corrections to the entry.** (1) "creates the LSP manager unconditionally" is NOT a
+  deviation -- the reference creates it unconditionally too, and says so: "The LSP manager must be
+  invoked even if there is no Hello adjacency. The LSP manager will signal to the ingress node if
+  there is no adjacency" (`:2251-2253`). What was missing at that site was the log and the
+  switchover, not a guard. (2) The citation `:3057-3117` is one line off; the function begins at
+  `:3056`. (3) The observable's "seven attempts" is the RSVP figure, as the entry itself says.
+  Walking the LDP reference's own order -- `get_valid_route` advances the index at SELECTION, so
+  `retry_immediately` is read before the advance, and the guard is
+  `retry_immediately || max_attempts > 0` rather than a check made before advancing -- three routes
+  with `max_attempts` 2 gives NINE, not seven, because the attempt after the count reaches zero
+  still finds a route left to try. **Still open:** `get_valid_route` itself, i.e. the hop-validity
+  skip and the advance-at-selection, which are the remaining two thirds of M27 and need an
+  `ip_rtab_addr_exists` equivalent this module has no hook for. Until that lands the index never
+  leaves 0, so `retry_immediately` is always false here and the attempt count is governed by
+  `Maximum Attempts` alone; the code reads the index all the same, so closing M27 needs no change
+  here. The test covers `Maximum Attempts` 2 and the shipped 0 and says which is which.
+- **Reference:** `mpls_ldp_mgr.pr.c:2394-2450`, `:3056-3117`, `:3121-3182`, `:2214-2224`
+- **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:463-513`, `:515-600`
 - **What differs:** The reference computes `retry_immediately`, schedules the next attempt at now
   or now plus the retry timer, decrements `max_attempts` only when not immediate, writes
   `mpls_lsp_setup_failed` and re-enters the setup; `get_valid_route` skips any route with a hop
@@ -4285,9 +4332,32 @@ should not spend it again.
 ### M8 — the failure interrupt does nothing but record whether this node failed
 
 - **Module:** mpls
-- **Status:** open, unverified
-- **Reference:** `mpls_ldp_mgr.pr.c:2674-2781`, `:3013`, `:2822`
-- **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:219-222`
+- **Status:** closed 2026-12-20, VERIFIED, with one deviation stated below. All three citations
+  check out: `:2674-2781` is `mpls_ldp_mgr_failure_recovery`, `:3012-3052` is
+  `mpls_ldp_mgr_lsp_fail_time_write` and `:2821-2872` is `mpls_ldp_mgr_hello_adjacency_recover`.
+  `act_check_source` now resolves the failed object, finds the adjacency the table holds under its
+  name, stamps `fail_time` on every LSP across it *before* the detection test, compares the
+  `Recovery Configuration` value against `Detect_Immediately` and destroys the adjacency when it
+  matches; recovery runs the counterpart walk with `MplsC_LDP_Route_Recovered`. The two attributes
+  are plumbed into `MplsSetup` and read, which they were not. The regression test is `[ldp][m8]` in
+  `tests/test_processes.cpp` (hold time 1000 s against a 60 s run, so only the failure interrupt
+  can bring anything down); without the fix 8 assertions fail. **The deviation:** the reference
+  picks between the link and the node attribute on `op_id_to_type (source_objid) ==
+  OPC_OBJTYPE_LKDUP`, and this kernel has no duplex-link object that can fail --
+  `Network::post_failure` accepts a node, a processor or a queue and `op_intrpt_source()` answers
+  the NODE of the failing object -- so only `ldp_node_failure_detection` is reachable. Both are
+  plumbed and compared, so a link object arriving later needs no new decision.
+  **Two things found while measuring this, neither a disagreement:** (1) the reference's `estab`
+  enter executive inserts the LSP identifier into the downstream adjacency's `upstream_lsps_lptr`
+  on every entry and dedupes nothing (`mpls_lsp_mgr.pr.c:1762-1763`) while the `estab -> estab`
+  default transition re-runs it (`:1825`), and its recover walk has no `operational_status` guard
+  where the destroy walk does, so one failure-and-recovery cycle produces THREE notifications on a
+  three-node LSP and not two. Ours reproduces that exactly and the test pins it. (2) M6's destroy
+  walk held a reference into `upstream_lsps` across a synchronous `op_pro_invoke` that can push
+  onto it; ASan caught the use-after-free as soon as the recovery path existed, and all three walks
+  now copy the identifier list first.
+- **Reference:** `mpls_ldp_mgr.pr.c:2674-2781`, `:3012-3052`, `:2821-2872`
+- **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:226-301`
 - **What differs:** On a failure the reference resolves the failed object's name, finds the
   adjacency by it, stamps `fail_time = op_sim_time()` on every LSP there, then destroys the
   adjacency when the matching `Detect_Immediately` attribute is set, and on recovery calls the
@@ -4302,9 +4372,23 @@ should not spend it again.
 ### M9 — the LDP Notification handler ignores the status code, and nothing relays it upstream
 
 - **Module:** mpls
-- **Status:** open, unverified
-- **Reference:** `mpls_ldp_mgr.pr.c:1465-1577`, `:1523`, `:1527`; `mpls_lsp_mgr.pr.c:1400-1420`
-- **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:620-630`; `src/proc_lsp.cpp:157-159`, `:203-224`
+- **Status:** closed 2026-12-20, VERIFIED. The status code and the upstream relay came first.
+  `LspManagerInfo` gains `status_code` and `LspInfo` gains `node_type` (`MplsT_LDP_Node_Type`,
+  `mpls/include/mpls_ldp_support.h:129-134`, whose order is ingress/EGRESS/transit and not what the
+  name suggests); the LDP manager branches on the code, with an empty default arm; and the LSP
+  manager's Ingress Notification arm relays one further hop upstream unless this node is the
+  ingress and closes only on `Label_Request_Aborted`. The regression test is `[ldp][m9]` in
+  `tests/test_processes.cpp` -- a four-hop CR-LSP whose third hop has no adjacency towards the
+  fourth -- and without the fix the relay is lost twice over (`sent` at hop 2 `0 == 1`, `received`
+  at the head end `0 == 1`). **One correction to the citation:** `mpls_lsp_mgr.pr.c:1400-1420` is
+  `mpls_lsp_mgr_tag_set`, not the relay; the arm is at `:406-427`. Three parts of the reference's
+  branch belonged to other entries and followed the same day, all onto the site this fix created:
+  the ingress's switchover and the retry on `Label_Request_Aborted` are M7's
+  `mpls_ldp_mgr_start_switchover` and `mpls_ldp_mgr_start_retry`, and the
+  `LSP.Traffic Reroute Time (seconds)` write at `mpls_ldp_mgr.pr.c:1522-1527` is M30's. **With all
+  three in, this entry is closed**; its test covers the relay, M7's and M30's cover the rest.
+- **Reference:** `mpls_ldp_mgr.pr.c:1465-1577`, `:1523`, `:1527`; `mpls_lsp_mgr.pr.c:406-427`
+- **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:647-685`; `src/proc_lsp.cpp:157-176`, `:258-265`
 - **What differs:** The reference branches on the code: No_Route at a non-ingress relays to the
   LSP manager; No_Route at the ingress resets the mappings to failure, registers and writes
   `LSP.Traffic Reroute Time (seconds)` and starts a switchover; Label_Request_Aborted always
@@ -4458,18 +4542,33 @@ should not spend it again.
 ### M14 — traffic trunks are never bound, so the dual token bucket is unreachable
 
 - **Module:** mpls
-- **Status:** open -- **(b) closed 2026-12-20, VERIFIED**, (a) NOT DEMONSTRABLE. (b): `NodeData`
+- **Status:** closed 2026-12-20, VERIFIED, in two parts. (b): `NodeData`
   gains a by-name trunk table standing in for the `"MPLS Traffic Trunks"` data definition and all
   three `ftn_build` call sites pass what it resolves, so `traffic_conformance_check` is reachable.
   The regression test is `[fec][m14]` in `tests/test_protection.cpp`; without the fix the FTN entry
   carries no trunk and both datagrams are pushed (`trunk_drops` `0 == 1`, `pushed` `2 == 1`).
-  (a) stays open and is reported as not demonstrable: the missing initialisation IS verified -- the
-  comment at `mpls_support.ex.c:229` is followed by no code -- but the consequence rests entirely on
-  `op_prg_mem_alloc` returning zeroed memory, which cannot be checked from the extracted library,
-  and shipping it would mean rewriting three existing unit tests that assert a full bucket on the
-  strength of that assumption.
-- **Reference:** `mpls_support.ex.c:214-234`, `:237-328`, `:2004-2020`
-- **Ours:** `sim/modules/mpls/src/fec.cpp:69-78`; `src/lib.cpp:338-341`
+  (a) was recorded as NOT DEMONSTRABLE because "`op_prg_mem_alloc` returning zeroed memory ...
+  cannot be checked from the extracted library". **That is overturned: the extraction states it of
+  its own API.** `utilities/oms/oms_basetraf.ex.c:268` carries the comment "This memory is zeroed
+  out per op_prg_mem_alloc API." immediately above an allocation whose very next lines *depend* on
+  it -- `oms_basetraf_node_addr_reg` allocates `OmsC_Protocol_Count * sizeof (List*)` and then
+  tests `OmsI_Basetraf_Node_Addr_List_Array [protocol] == OPC_NIL` -- so the zeroing is a
+  functional contract of the reference's allocator, not an assumption of ours. (This is the second
+  time an item was recorded as unsettleable because `utilities/oms/` was assumed unreadable; see
+  the note in `CONTRACT.md`.) So (a) ships too: `traffic_trunk_activate` leaves both buckets, both
+  timestamps and `pkt_traffic_class` at zero and ignores its `now` argument, which the reference's
+  one-parameter function does not even have. The regression test is `[fec][m14]` in
+  `tests/test_fec.cpp`; without the fix it fails 7 assertions in 2 cases
+  (`bucket_size` `2000.0 == 0.0`, `peak_bucket_size` `3000.0 == 0.0`, both timestamps 5 s against
+  zero, and a 1500-bit packet offered at t = 0 transmitting where it must be discarded).
+  **Four existing tests asserted the defect and are rewritten**, not three: the three
+  bucket tests in `tests/test_fec.cpp` opened by asserting a full bucket, and
+  `tests/test_forward.cpp:407` ("a traffic trunk that discards an out-of-profile packet stops it")
+  ran its whole trunk scenario at t = 0 and now moves the bench clock to 1 s, which is the fill
+  that gets it the state it used to have for free.
+- **Reference:** `mpls_support.ex.c:214-234`, `:237-328`, `:2004-2020`; the allocator's
+  zeroing is stated at `utilities/oms/oms_basetraf.ex.c:268`
+- **Ours:** `sim/modules/mpls/src/fec.cpp:69-89`; `src/lib.cpp:352-362`
 - **What differs:** Two things. (a) `mpls_support_traffic_trunk_activate`'s comment "Initialize
   the other members of this TT" is followed by NO CODE, so the allocated block leaves both buckets
   at 0 and `last_update_time` at 0; ours starts both full at the activation instant. (b) More
@@ -4900,9 +4999,36 @@ should not spend it again.
 ### M26 — an LSP's End Time does not end the LSP
 
 - **Module:** mpls
-- **Status:** open, unverified
-- **Reference:** `mpls_ldp_mgr.pr.c:2955-2959`, `:2978-3005`; `mpls_lib_support.ex.c:1250`; `mpls_lsp_mgr.pr.c:1782-1786`
-- **Ours:** `sim/modules/mpls/src/proc_lsp.cpp:195-199`, `:208-211`
+- **Status:** closed 2026-12-20, VERIFIED, with two deviations stated below. All four citations
+  check out, none of them under an `#if 0`: `:2955-2959` is the `if (lsp_attrs_ptr->end_time >= 0.0)`
+  schedule beside the LSP start, `:2977-3005` is `mpls_ldp_mgr_end_lsp` (the entry said `:2978`,
+  one line into it), `mpls_lib_support.ex.c:1249` is `mpls_lib_support_end_lsp` and
+  `mpls_lsp_mgr.pr.c:1781-1786` is the ingress's scheduled release. Three changes.
+  (1) `LabelSpace::nhlfe_end` plus the free function `end_lsp`, which is the reference's walk:
+  the NHLFE goes out of every FTN and ILM list that binds it, each touched list's weights are
+  renormalised over what is left (`mpls_lib_support_ftn_reinit`) and the record is freed when
+  nothing references it (`mpls_lib_support_nhlfe_free`). (2) `MplsLdpMgr::end_lsp_action`,
+  scheduled as a call from `start_lsps` beside the start and before it, clearing `lsp_active` and
+  calling `end_lsp`. (3) The ingress LSP manager's end-time release is now a scheduled CALL, so it
+  activates no state and the manager survives; it was a self interrupt that `estab_exit` turned
+  into LDP_RELEASE_TRUE. **Two deviations, both deliberate.** The reference's walk is
+  `if (mpls_lib_support_nhlfe_free (...) == OPC_COMPCODE_SUCCESS) FOUT;` and that `FOUT` leaves
+  the whole function, not the inner loop, so an LSP with a record in more than one label space
+  keeps all but the first; `end_lsp` reproduces that, and the comment on it says so. And the
+  `mpls_path_support_inform_lsp_change_to_igp (MPLSC_LSP_DISABLED)` arm in the middle of
+  `mpls_ldp_mgr_end_lsp` has no equivalent, because this module informs no IGP at all
+  (sim/docs/mpls.md, open items). The regression test is `[ldp][m26]` in
+  `tests/test_processes.cpp`; without the fix 5 assertions fail -- the LSP stays active, its
+  record stays in use, the FTN entry keeps its binding, and the head end's manager is gone. The
+  FTN entry itself stays in the table, which is also the reference: `ftn_reinit` removes list
+  members and nothing in the end path erases the hash entry, so the lookup finds an empty list and
+  the traffic falls back rather than the row disappearing. One scope fact worth recording:
+  `mpls_lib_support_end_lsp` has exactly ONE caller in the whole extraction, this one, and it sits
+  in the dynamic-LSP arm of the binding loop -- so a STATIC LSP's End Time ends nothing in the
+  reference either, and neither does an RSVP-TE one through this path. Ours now matches on both.
+- **Reference:** `mpls_ldp_mgr.pr.c:2955-2959`, `:2977-3005`; `mpls_lib_support.ex.c:1249-1312`; `mpls_lsp_mgr.pr.c:1781-1786`
+- **Ours:** `sim/modules/mpls/src/lib.cpp:216-262`, `:451-472`; `src/proc_ldp.cpp:460-486`;
+  `src/proc_lsp.cpp:249-266`
 - **What differs:** The reference has two mechanisms: the LDP manager schedules an end-LSP action
   that clears `lsp_active`, informs the IGP when shortcuts are on and REMOVES THE LSP'S NHLFEs
   FROM EVERY LABEL SPACE; and the LSP manager separately schedules the release as a CALL
@@ -4969,7 +5095,21 @@ should not spend it again.
 ### M29 — CR-LDP's setup-time sample goes into LSP.Traffic In in the reference; ours writes nothing
 
 - **Module:** mpls
-- **Status:** open, unverified
+- **Status:** closed 2026-12-20, VERIFIED. Both citations check out exactly as filed:
+  `mpls_lsp_mgr.pr.c:1240` registers `setup_time_lsh` under `"LSP.Traffic In (bits/sec)"` and
+  `:1243` writes `op_sim_time () - lsp_setup_start_time` into it, inside
+  `if (lsp_node_type == MplsC_LDP_Ingress_LER)`, and `grep` over the whole extraction finds
+  `"LSP.Setup Time (seconds)"` at exactly one site, `rsvp.pr.c:4603`. `estab_enter` now writes the
+  sample into `traffic_in_bits` at a CR-LDP ingress -- one `op_stat_write`, not `stat_write_rate`'s
+  value-then-zero pair, because the reference writes it once. The regression test is `[stats][m29]`
+  in `tests/test_processes.cpp`: a three-hop CR-LDP LSP starting at 20 s over four 1 ms links is
+  established at 20.004 s, and the series carries exactly that one sample of 0.004 at that instant;
+  without the fix it reads `0 == 1`. **Two existing tests counted samples on that series and are
+  corrected**, both in `tests/test_processes.cpp` -- the `[stats][m3]` utilization pair, which now
+  sees 5 samples where it asserted 4 and 3 where it asserted 2, because M2's rate writes are the
+  value-then-zero pair and this single setup write precedes them.
+  `sim/docs/mpls.md`'s claim that "the write site in the LSP process stays correctly unreachable"
+  was true of the old target and is corrected with it.
 - **Reference:** `mpls_lsp_mgr.pr.c:1239-1243`; `LSP.Setup Time` is registered only at `rsvp.pr.c:4603`
 - **Ours:** `sim/modules/mpls/src/proc_lsp.cpp:166-177`; `sim/docs/mpls.md:277-284`
 - **What differs:** The reference DOES write a setup-time sample on every CR-LDP ingress, but into
@@ -4984,9 +5124,29 @@ should not spend it again.
 ### M30 — the reroute-time and recovery-time writers are missing on the LDP path
 
 - **Module:** mpls
-- **Status:** open, unverified
-- **Reference:** `mpls_lsp_mgr.pr.c:1247-1255`; `mpls_ldp_mgr.pr.c:1523-1527`
-- **Ours:** `sim/modules/mpls/src/stats.cpp:28-33`; the only writer is `src/proc_mpls_mgr.cpp:251-252`
+- **Status:** closed 2026-12-20, VERIFIED. Both citations check out: `mpls_lsp_mgr.pr.c:1247-1255`
+  is the `if (lsp_attrs_ptr->fail_time > 0.0)` block that registers and writes the recovery time
+  immediately after the setup-time write in the ingress block of `mpls_lsp_mgr_path_info_write`,
+  and `mpls_ldp_mgr.pr.c:1523-1527` registers and writes the reroute time in the No_Route arm of
+  `mpls_ldp_mgr_notification_packet_process`. Neither is under an `#if 0`. Four changes. (1)
+  `LspStatTable::ensure_reroute_time`: the reroute time had no registrar at all, so even the write
+  site that did not exist could not have had a handle. (2) The reroute write in the ingress
+  No_Route arm, `now - fail_time`, at the site finding M9 created. (3) The recovery write in
+  `MplsLspMgr::estab_enter`, beside M29's setup write and under the same ingress guard. (4) The
+  misplaced write removed from `mpls_mgr` -- the reference's `mpls_mgr` writes no recovery time
+  anywhere in the installation -- and added to the RSVP ingress instead, where `rsvp.pr.c:10934-10941`
+  puts it, directly after its setup write; without that the move would have cost RSVP-TE the
+  statistic it already had. `fail_time` is still cleared in `mpls_mgr`, because that is the node's
+  own bookkeeping and both signalling processes read it before the clear. The regression test is
+  `[stats][m30]` in `tests/test_processes.cpp`, over a three-router CR-LDP chain: the reroute
+  sample is 0.001 s at 45.001 (one hop from the transit node that saw the failure), and the
+  recovery sample is 10.004 s at 55.004 -- `retry_timer` 10 after the failure at 45, plus the four
+  1 ms hops of the retry that M7 schedules. Without the fix 4 assertions fail: neither statistic
+  exists at the head end, and the last one shows `mpls_mgr` writing its own sample at 70, the
+  instant the mappings were reset, 15 s after the LSP was actually back up.
+- **Reference:** `mpls_lsp_mgr.pr.c:1247-1255`; `mpls_ldp_mgr.pr.c:1523-1527`; `rsvp.pr.c:10934-10941`
+- **Ours:** `sim/modules/mpls/src/proc_lsp.cpp:236-249`, `src/proc_ldp.cpp:800-813`,
+  `src/proc_rsvp.cpp:1116-1123`, `src/stats.cpp:28-40`
 - **What differs:** Neither statistic has a writer on the LDP or CR-LDP path. The reference writes
   recovery time from the ingress LSP manager when a re-signalled LSP reaches the established state
   with a non-zero `fail_time`; ours writes it from `mpls_mgr` on the recovery notification

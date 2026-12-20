@@ -61,6 +61,14 @@ enum class LdpTlvType : std::int32_t {
     MplsC_Ldp_Label_Request_Message_Id = 0x0600,
 };
 
+// `MplsT_LDP_Node_Type` (`mpls/include/mpls_ldp_support.h:129-134`): "Three node types which are
+// relevant to LDP", in the reference's own order, which is NOT ingress/transit/egress.
+enum class LdpNodeType : std::int32_t {
+    MplsC_LDP_Ingress_LER = 0,
+    MplsC_LDP_Egress_LER = 1,
+    MplsC_LDP_LSR = 2,
+};
+
 // ---- 12.6 status codes, in declaration order so the integer values are fixed ------------------
 enum class StatusCode : std::int32_t {
     MplsC_LDP_Success = 0,
@@ -373,6 +381,11 @@ struct LspInfo {
     // `last_operational_node` (mpls/mpls_ldp_mgr.pr.c:1442-1448), which is what decides whether the
     // release is propagated or the manager is closed with an error (finding M11).
     bool operational_status = true;
+    // `MplsT_LSP_Info::node_type`, set where the manager is started (mpls_ldp_mgr.pr.c:2330-2350)
+    // from the start code. The LDP manager's Notification handler branches on it: a No_Route at a
+    // non-ingress node is relayed to the LSP manager, and at the ingress it resets the mappings and
+    // starts a switchover instead (finding M9).
+    LdpNodeType node_type = LdpNodeType::MplsC_LDP_Ingress_LER;
 };
 
 // ---- 8.1 the configured values and their clamps ----------------------------------------------

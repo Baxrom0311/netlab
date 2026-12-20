@@ -151,6 +151,7 @@ void MplsLdpMgr::init2_exit() {
     init2_done_ = true;
 
     // 1. State the manager owns (spec 7.4).
+    signaling_log_.open(kMplsSignalingLog, setup_->mpls_ldp_log_limit);
     shared_->local_lsp_id = 0;
     shared_->lsp_id_counter = 0;
     shared_->node_fail_status = false;
@@ -216,9 +217,93 @@ void MplsLdpMgr::act_open_passive() {
 
 void MplsLdpMgr::act_end_process() {}
 
+// `mpls_ldp_mgr_failure_recovery` (mpls/mpls_ldp_mgr.pr.c:2674-2781). Ours was one line setting
+// `node_fail_status`, which is only the FIRST branch of the reference's -- the one for a failure of
+// this very node. Everything that makes a failure visible to LDP was missing: the failed object's
+// name was never resolved, the adjacency named by it was never found, no LSP across it was stamped
+// with a fail time, and the `Recovery Configuration` attributes were declared in `attributes.cpp`
+// and compared against `Detect_Immediately` nowhere, so a failure was left for the hello hold timer
+// to notice -- which with the shipped hold time of 1000000 s is never (finding M8).
 void MplsLdpMgr::act_check_source() {
-    if (shared_ == nullptr) return;
-    shared_->node_fail_status = intrpt().type == process::IntrptType::Fail;
+    if (shared_ == nullptr || setup_ == nullptr) return;
+    const bool failure = intrpt().type == process::IntrptType::Fail;
+    auto src = op_intrpt_source();
+    const process::ObjId source = src ? *src : process::kInvalidObjId;
+
+    // "This node is the one which failed / recovered": set the internal status and nothing else.
+    if (source == module().node()) {
+        shared_->node_fail_status = failure;
+        return;
+    }
+
+    // Some other object. `oms_tan_hname_get` on the failure side and the `"name"` attribute on the
+    // recovery side both come down to the object's name, which is also the key the adjacency table
+    // holds a peer under.
+    if (!module().network().valid(source)) return;
+    const std::string source_name = module().network().object(source).name;
+    HelloAdjacency* adj = shared_->adjacencies.find(LdpSearchType::MplsC_LDP_Search_By_Address, source_name);
+    if (adj == nullptr) return;
+
+    if (!failure) {
+        hello_adjacency_recover(*adj);
+        return;
+    }
+
+    // The fail time is stamped on every LSP across the adjacency BEFORE the detection test, so it
+    // is stamped whether or not the failure is acted on now: it is the baseline the recovery and
+    // reroute statistics are measured against.
+    lsp_fail_time_write(*adj);
+
+    // `op_id_to_type (source_objid) == OPC_OBJTYPE_LKDUP` picks which of the two attributes
+    // decides. Our kernel has no duplex-link object that can fail -- `Network::post_failure`
+    // accepts a node, a processor or a queue, and `op_intrpt_source()` answers the NODE of the
+    // failing object -- so only the node attribute is reachable here. `ldp_link_failure_detection`
+    // is plumbed and compared all the same, so that a link object arriving later needs no new
+    // decision; see sim/docs/mpls.md.
+    const bool link_object = false;
+    const std::int32_t detection =
+        link_object ? setup_->ldp_link_failure_detection : setup_->ldp_node_failure_detection;
+    if (detection != Detect_Immediately) return;  // wait for the session to the peer to time out
+    hello_adjacency_destroy(*adj);
+}
+
+// `mpls_ldp_mgr_lsp_fail_time_write` (mpls_ldp_mgr.pr.c:3012-3052): the mirror of the destroy
+// walk, stamping rather than notifying.
+void MplsLdpMgr::lsp_fail_time_write(const HelloAdjacency& adj) {
+    if (shared_ == nullptr || shared_->nd == nullptr || shared_->nd->paths == nullptr) return;
+    for (const LspIdentifier& id : adj.upstream_lsps) {
+        if (shared_->lsps.find(id.key()) == shared_->lsps.end()) continue;
+        const PathObject* p = shared_->nd->paths->by_name(id.lsp_name);
+        if (p == nullptr) continue;
+        LspRuntime& rt = shared_->nd->lsp_rt(p->objid);
+        rt.fail_time = module().now();
+        rt.failed = true;
+    }
+}
+
+// `mpls_ldp_mgr_hello_adjacency_recover` (mpls_ldp_mgr.pr.c:2821-2872): the exact counterpart of
+// the destroy walk. It does NOT skip an LSP that is already operational -- its guard is only that
+// the LSP exists on this node -- and the status code is `MplsC_LDP_Route_Recovered`.
+void MplsLdpMgr::hello_adjacency_recover(const HelloAdjacency& adj) {
+    // Nothing at all is written back onto the adjacency: the reference's recover function is the
+    // walk and only the walk, because its destroy never took the adjacency or its session down.
+    const std::vector<LspIdentifier> ids = adj.upstream_lsps;  // see the note in the destroy walk
+    for (const LspIdentifier& id : ids) {
+        auto it = shared_->lsps.find(id.key());
+        if (it == shared_->lsps.end()) continue;
+        LspInfo& lsp = it->second;
+        lsp.operational_status = true;
+        if (lsp.node_type == LdpNodeType::MplsC_LDP_Ingress_LER && shared_->nd != nullptr) {
+            lsp_mappings_reset(shared_->nd->spaces, lsp.lsp_id.lsp_name, MPLSC_LSP_RECOVERY);
+        }
+        if (!op_pro_valid(lsp.lsp_mgr_prohandle)) continue;
+        LspManagerInfo info;
+        info.shared = shared_.get();
+        info.lsp_id = lsp.lsp_id;
+        info.command = LdpMgrCommand::MplsC_LDP_Mgr_Ingress_Notification;
+        info.status_code = StatusCode::MplsC_LDP_Route_Recovered;
+        (void)op_pro_invoke(lsp.lsp_mgr_prohandle, &info);
+    }
 }
 
 void MplsLdpMgr::wait_exit() {
@@ -239,24 +324,71 @@ void MplsLdpMgr::wait_exit() {
 
 void MplsLdpMgr::timer_expires() {
     if (shared_ == nullptr) return;
+    // `if (node_fail_status == OPC_FALSE)` (mpls_ldp_mgr.pr.c:1601). A node that has itself failed
+    // does not process its own hold-timer expiries: its adjacencies are already gone as far as it
+    // is concerned, and the recovery path is what brings them back.
+    if (shared_->node_fail_status) return;
     const process::Evhandle current = module().current_evhandle();
     for (HelloAdjacency& adj : shared_->adjacencies.all()) {
         const bool mine = op_ev_equal(adj.hello_timer, current) || op_ev_equal(adj.keepalive_timer, current);
         if (!mine) continue;
-        // Our port marks the adjacency down and destroys its session manager. The reference model
-        // also removes it from the five key spaces; ours keeps the record so that a later hello
-        // from the same peer refreshes it rather than building a second one (see the open items
-        // in sim/docs/mpls.md).
-        adj.session_up = false;
-        if (op_pro_valid(adj.session_mgr_prohandle)) {
-            LdpSessionInfo destroy;
-            destroy.shared = shared_.get();
-            destroy.command = LdpMgrCommand::MplsC_LDP_Mgr_Internal_Destroy;
-            (void)op_pro_invoke(adj.session_mgr_prohandle, &destroy);
-            adj.session_mgr_prohandle = {};
-        }
-        ++shared_->adjacencies_torn_down;
+        hello_adjacency_destroy(adj);
         return;
+    }
+}
+
+// `mpls_ldp_mgr_hello_adjacency_destroy` (mpls/mpls_ldp_mgr.pr.c:2577-2642). The adjacency going
+// down is only half of it: the other half is telling every LSP that crosses it. Ours marked the
+// adjacency down and returned, and `HelloAdjacency::upstream_lsps` -- the very list the reference
+// walks here -- was written by the LSP manager and read by nobody, so an LSP across a dead
+// adjacency stayed operational with unchanged FTN weights and the head end never learned
+// (finding M6).
+void MplsLdpMgr::hello_adjacency_destroy(HelloAdjacency& adj) {
+    // Our port marks the adjacency down and destroys its session manager. The reference model
+    // does NEITHER here -- it keeps both, with the comment that the adjacency is "needed if there
+    // is recovery along the LSP path", because the recover path sends the recovery notification
+    // back over it. Ours keeps the adjacency record too, so that a later hello from the same peer
+    // refreshes it rather than building a second one; the session child's destruction is a
+    // retained deviation with no measured observable, listed in sim/docs/mpls.md.
+    adj.session_up = false;
+    if (op_pro_valid(adj.session_mgr_prohandle)) {
+        LdpSessionInfo destroy;
+        destroy.shared = shared_.get();
+        destroy.command = LdpMgrCommand::MplsC_LDP_Mgr_Internal_Destroy;
+        (void)op_pro_invoke(adj.session_mgr_prohandle, &destroy);
+        adj.session_mgr_prohandle = {};
+    }
+    ++shared_->adjacencies_torn_down;
+
+    // "Check if this node is an upstream LSR for any of the lsps": every LSP whose next hop was
+    // across this adjacency. An LSP already known not to be operational beyond this node is
+    // skipped, which is what stops a second expiry raising a second notification.
+    //
+    // The list is COPIED first. The reference walks `upstream_lsps_lptr` by index with the size
+    // taken once, and each step invokes an LSP manager synchronously; here that manager can
+    // re-enter `estab` and push onto this very vector, which reallocates it and leaves the loop's
+    // reference dangling. Copying the identifiers keeps the reference's "the LSPs that were across
+    // it when it died" semantics and makes the walk safe against what the invocations do.
+    const std::vector<LspIdentifier> ids = adj.upstream_lsps;
+    for (const LspIdentifier& id : ids) {
+        auto it = shared_->lsps.find(id.key());
+        if (it == shared_->lsps.end() || !it->second.operational_status) continue;
+        LspInfo& lsp = it->second;
+        lsp.operational_status = false;
+        if (lsp.node_type == LdpNodeType::MplsC_LDP_Ingress_LER && shared_->nd != nullptr) {
+            // Resetting the mappings to failure drops every FTN weight for this LSP to -2, so the
+            // weighted selector stops choosing it and falls to the backup, and then the head end
+            // begins another attempt (finding M7).
+            lsp_mappings_reset(shared_->nd->spaces, lsp.lsp_id.lsp_name, MPLSC_LSP_FAILURE);
+            start_lsp_retry(lsp.lsp_id.lsp_objid, true, lsp.lsp_id.key());
+        }
+        if (!op_pro_valid(lsp.lsp_mgr_prohandle)) continue;
+        LspManagerInfo info;
+        info.shared = shared_.get();
+        info.lsp_id = lsp.lsp_id;
+        info.command = LdpMgrCommand::MplsC_LDP_Mgr_Ingress_Notification;
+        info.status_code = StatusCode::MplsC_LDP_No_Route;
+        (void)op_pro_invoke(lsp.lsp_mgr_prohandle, &info);
     }
 }
 
@@ -325,12 +457,90 @@ void MplsLdpMgr::start_lsps() {
         if (start < 0 && setup_ != nullptr) start = setup_->lsp_start_time;
         const SimTime at = std::max(module().now(), SimTime::from_seconds(start));
         const process::ObjId objid = p.objid;
+        // "Check if LSP end time is already specified" (`mpls_ldp_mgr.pr.c:2955-2959`): the end is
+        // scheduled from here, beside the start, and BEFORE it -- the reference's two
+        // `op_intrpt_schedule_call`s are in that order, so two LSPs whose end and start fall on
+        // the same instant resolve the same way as there. The test is `>= 0.0`, so an End Time of
+        // exactly 0 is a real instant; `-1` is what "none" looks like. Finding M26.
+        if (p.attrs.end_time >= 0.0) {
+            (void)op_intrpt_schedule_call(SimTime::from_seconds(p.attrs.end_time), MPLSC_LSP_END,
+                                          [this, objid](void*) { end_lsp_action(objid); }, nullptr);
+        }
         (void)op_intrpt_schedule_call(at, MPLSC_LDP_START_LSPS, [this, objid](void*) { start_lsp(objid); },
                                       nullptr);
     }
 }
 
-void MplsLdpMgr::start_lsp(process::ObjId lsp_objid) {
+// `mpls_ldp_mgr_end_lsp` (mpls/mpls_ldp_mgr.pr.c:2977-3005). It is a scheduled call, not an
+// interrupt: there is no FSM activation and no transition, which is why the LDP manager can run it
+// while it is sitting in `idle`. Finding M26 -- this tree had no such action at all, so an LSP's
+// End Time took its label back but left every NHLFE and FTN entry it had installed in place.
+void MplsLdpMgr::end_lsp_action(process::ObjId lsp_objid) {
+    if (shared_ == nullptr || shared_->nd == nullptr || shared_->nd->paths == nullptr) return;
+    const PathObject* lsp = shared_->nd->paths->by_objid(lsp_objid);
+    if (lsp == nullptr) return;
+    // "Set the status of the LSP to be inactive". The IGP-shortcut arm between this and the next
+    // statement has no equivalent: this module informs no IGP (see sim/docs/mpls.md, open items).
+    shared_->nd->lsp_rt(lsp_objid).lsp_active = false;
+    (void)end_lsp(shared_->nd->spaces, lsp->lsp_name);
+}
+
+// `mpls_ldp_mgr_start_switchover` (mpls/mpls_ldp_mgr.pr.c:2394-2450) and
+// `mpls_ldp_mgr_start_retry` (`:3056-3117`), which are the same body twice over -- comment for
+// comment -- differing only in the code they schedule the next attempt under. CR-LDP had neither
+// here: `start_lsp` was called once per LSP and an LSP whose setup failed was abandoned, while
+// `retry_events_` and `start_lsp_switchover` existed only on the `Rsvp` class (finding M7).
+//
+// The retry walk is this node's own state, seeded from the configuration at the first failure,
+// because the path object is shared by every node of the scenario and stays read-only -- the same
+// shape `Rsvp::start_lsp_switchover` already uses.
+void MplsLdpMgr::start_lsp_retry(process::ObjId lsp_objid, bool switchover, const std::string& old_lsp_key) {
+    if (shared_ == nullptr || shared_->nd == nullptr || shared_->nd->paths == nullptr) return;
+    const PathObject* lsp = shared_->nd->paths->by_objid(lsp_objid);
+    if (lsp == nullptr) return;
+    const PathAttrs& attrs = lsp->attrs;
+    LspRuntime& rt = shared_->nd->lsp_rt(lsp_objid);
+    if (!rt.retry_state_set) {
+        rt.next_attempt_rte = attrs.next_attempt_rte;
+        rt.attempts_left = attrs.max_attempts;
+        rt.retry_state_set = true;
+    }
+    // "If any more explicit routes are present, that have not been tried yet, then we must retry
+    // at this time." The index is advanced by the route SELECTION, i.e. by
+    // `mpls_ldp_mgr_get_valid_route`, which this tree does not have -- it is the remaining two
+    // thirds of finding M27 (the hop-validity skip and the advance itself) and needs an
+    // `ip_rtab_addr_exists` equivalent this module has no hook for.
+    // Until it lands the index never leaves 0 here, so `retry_immediately` is always false and the
+    // number of attempts is governed by `Maximum Attempts` alone. That is a real restriction on
+    // this fix and is recorded in the register rather than papered over.
+    const bool retry_immediately = rt.next_attempt_rte != 0;
+    const bool will_schedule = retry_immediately || rt.attempts_left > 0;
+    // `next_attempt_t` is left at 0.0 when nothing is scheduled, and the log says so: the else
+    // arm writes the same message with that zero in it. (The RSVP function logs the FAILED
+    // attempt's time instead -- finding M38 -- and this one really does log the next one's.)
+    SimTime next{};
+    if (will_schedule) {
+        next = module().now();
+        if (!retry_immediately) next = next + SimTime::from_seconds(attrs.retry_timer);
+    }
+    if (signaling_log_.would_write()) {
+        (void)lsp_setup_failed(signaling_log_, shared_->node_name, lsp->lsp_name, next.seconds(),
+                               rt.attempts_left);
+    }
+    if (!will_schedule) return;
+    // Decremented only when the attempt was scheduled off the recovery parameters rather than off
+    // a route still waiting to be tried, and only after the log has been written.
+    if (!retry_immediately) --rt.attempts_left;
+    rt.next_attempt_time = next;
+    // The key is captured BY VALUE: the attempt runs later, and the record it names may be gone.
+    (void)op_intrpt_schedule_call(next, MPLSC_LDP_START_LSPS,
+                                  [this, lsp_objid, switchover, key = old_lsp_key](void*) {
+                                      start_lsp(lsp_objid, switchover, key);
+                                  },
+                                  nullptr);
+}
+
+void MplsLdpMgr::start_lsp(process::ObjId lsp_objid, bool switchover, const std::string& old_lsp_key) {
     if (shared_ == nullptr || shared_->nd == nullptr || shared_->nd->paths == nullptr) return;
     PathObject* path = shared_->nd->paths->by_objid(lsp_objid);
     if (path == nullptr) return;
@@ -374,12 +584,40 @@ void MplsLdpMgr::start_lsp(process::ObjId lsp_objid) {
             info.explicit_route.routes.push_back(std::move(er));
         }
         for (const FecInfo& f : p.binding.bound_fecs) info.advertised_fecs.push_back(f.fec_name);
+        // A switchover hands the new manager the old one, so that the new mappings go in before
+        // the old label is released (make before break, spec 15.9). The reference passes the old
+        // manager's prohandle in `switchover_prohandle` and sets the command to
+        // `MplsC_LDP_Mgr_Label_Request_Switchover` (mpls_ldp_mgr.pr.c:2356-2365); ours passes the
+        // old LSP's key, which `estab_enter` looks the handle up by. A plain retry passes neither,
+        // because by then the old manager has closed itself (finding M7).
+        info.switchover = switchover;
+        if (switchover) info.old_lsp_name = old_lsp_key;
+        // "The node that starts the LSP setup process must make sure that it picks up a valid
+        // route" (`:2126-2146`), and then: if no hello adjacency towards the next hop can be
+        // found, write the no-route log and, AT THE INGRESS ONLY, schedule another attempt
+        // (`:2214-2224`). The LSP manager is started either way -- "The LSP manager must be
+        // invoked even if there is no Hello adjacency", `:2251-2253` -- so this is not a guard on
+        // the creation below, which the register's entry for M7 said it was.
+        if (!info.explicit_route.routes.empty()) {
+            const std::string& next_hop = info.explicit_route.routes.front().hop_address;
+            if (shared_->adjacencies.find(LdpSearchType::MplsC_LDP_Search_By_Address, next_hop) == nullptr) {
+                if (signaling_log_.would_write()) {
+                    (void)no_route_found(signaling_log_, shared_->node_name, next_hop, p.lsp_name);
+                }
+                // A switchover start code, but no handle to hand over: at this site
+                // `copied_state_ptr->switchover_prohandle` is still nil, because the manager this
+                // attempt would have handed over from does not exist. Only the two notification
+                // arms and the destroy walk set one (`:1545-1551`, `:2620-2628`).
+                start_lsp_retry(lsp_objid, true, {});
+            }
+        }
         LspInfo rec;
         rec.lsp_id = info.lsp_id;
         rec.request_type = info.ldp_request;
         rec.weight = info.weight;
         rec.end_time = info.end_time;
         rec.er = info.explicit_route;
+        rec.node_type = LdpNodeType::MplsC_LDP_Ingress_LER;
         auto h = op_pro_create(model::mpls_lsp_mgr, shared_.get());
         if (!h) return;
         rec.lsp_mgr_prohandle = *h;
@@ -593,6 +831,11 @@ void MplsLdpMgr::label_request_packet_process(packet::Packet& pk, std::int32_t i
     rec.lsp_id = info.lsp_id;
     rec.request_type = info.ldp_request;
     rec.er = info.explicit_route;
+    // `mpls_ldp_mgr_lsp_mgr_start` sets the node type from the start code: this path is
+    // `LSP_Start_From_Core_LSR` when there is more explicit route to walk and the egress arm
+    // otherwise (mpls_ldp_mgr.pr.c:2330-2350).
+    rec.node_type = info.ldp_request == MPLSC_EGRESS_ROUTER_REQUEST ? LdpNodeType::MplsC_LDP_Egress_LER
+                                                                   : LdpNodeType::MplsC_LDP_LSR;
     auto h = op_pro_create(model::mpls_lsp_mgr, shared_.get());
     if (!h) return;
     rec.lsp_mgr_prohandle = *h;
@@ -638,16 +881,69 @@ void MplsLdpMgr::label_release_packet_process(packet::Packet& pk, std::int32_t i
     (void)op_pro_invoke(it->second.lsp_mgr_prohandle, &info);
 }
 
+// `mpls_ldp_mgr_notification_packet_process` (mpls/mpls_ldp_mgr.pr.c:1464-1577). The reference
+// branches on the status code and does three different things; ours relayed every notification
+// with no code at all, because `LspManagerInfo` had no `status_code` member, and the LSP manager
+// then mapped any of them to LDP_INTERNAL_ERROR, so an ingress that learned its LSP had no route
+// destroyed its own manager instead of repairing the LSP (finding M9).
 void MplsLdpMgr::notification_packet_process(packet::Packet& pk) {
     const LdpPdu pdu = ldp_pdu_get(pk);
     if (!pdu.status || !pdu.opt_lsp_id) return;
     auto it = shared_->lsps.find(pdu.opt_lsp_id->key());
     if (it == shared_->lsps.end() || !op_pro_valid(it->second.lsp_mgr_prohandle)) return;
+    const LspInfo& lsp = it->second;
+    const StatusCode code = pdu.status->Status_Data;
+    const bool ingress = lsp.node_type == LdpNodeType::MplsC_LDP_Ingress_LER;
+
+    // Anything that is not one of these two does nothing at all -- the reference's `default` arm
+    // is an empty `break` -- and the packet is destroyed by the caller either way.
+    if (code != StatusCode::MplsC_LDP_No_Route && code != StatusCode::MplsC_LDP_Label_Request_Aborted) {
+        return;
+    }
+
+    if (code == StatusCode::MplsC_LDP_No_Route && ingress) {
+        // The ingress does NOT relay and does NOT close its manager: it resets the LSP's mappings
+        // to failure, which drops every FTN weight to -2 so the weighted selector falls to the
+        // backup, and then starts a switchover. The switchover itself is finding M7; the reroute
+        // time sample the reference writes here (`:1522-1527`) is finding M30.
+        if (shared_->nd != nullptr) {
+            lsp_mappings_reset(shared_->nd->spaces, lsp.lsp_id.lsp_name, MPLSC_LSP_FAILURE);
+        }
+        ++shared_->ingress_no_route_notifications;
+        // "Register the Stat Handle for Traffic Reroute Time Stat" and "Write the time taken to
+        // inform Ingress about LSP Failure" (`:1522-1527`): the sample is the gap between the fail
+        // time stamped when the failure was seen and the notification reaching the head end, and
+        // the handle is registered right here, at its own write site, lazily. Finding M30.
+        if (shared_->nd != nullptr && shared_->nd->paths != nullptr) {
+            if (const PathObject* p = shared_->nd->paths->by_name(lsp.lsp_id.lsp_name)) {
+                shared_->nd->lsp_stats.ensure_reroute_time(p->objid, LspStatTable::kp_object_registrar());
+                LspStatHandles* h = shared_->nd->lsp_stats.find(p->objid);
+                const LspRuntime& rt = shared_->nd->lsp_rt(p->objid);
+                if (h != nullptr && op_stat_valid(h->reroute_time)) {
+                    (void)op_stat_write(h->reroute_time, (module().now() - rt.fail_time).seconds());
+                }
+            }
+        }
+        // "Begin rerouting. However, make sure that the original LSP was established, before we
+        // reroute" -- the switchover runs only while the old manager is still valid, and it is the
+        // old manager's handle that the new one is handed (`:1545-1551`). Finding M7.
+        start_lsp_retry(lsp.lsp_id.lsp_objid, true, lsp.lsp_id.key());
+        return;
+    }
+
     LspManagerInfo info;
     info.shared = shared_.get();
     info.command = LdpMgrCommand::MplsC_LDP_Mgr_Ingress_Notification;
-    info.lsp_id = *pdu.opt_lsp_id;
-    (void)op_pro_invoke(it->second.lsp_mgr_prohandle, &info);
+    info.lsp_id = lsp.lsp_id;
+    info.status_code = code;
+    (void)op_pro_invoke(lsp.lsp_mgr_prohandle, &info);
+    // `Label_Request_Aborted` at the ingress is relayed to the LSP manager -- which closes itself
+    // on that code -- and then "attempt to reroute if the number of attempts has not exceeded the
+    // retry count" (`:1552-1557`). A plain RETRY, not a switchover: there is no old manager left
+    // to hand over from. Finding M7.
+    if (ingress && code == StatusCode::MplsC_LDP_Label_Request_Aborted) {
+        start_lsp_retry(lsp.lsp_id.lsp_objid, false, {});
+    }
 }
 
 process::ProHandle MplsLdpMgr::session_start(SessionRole role, const LdpIdentifier* local,

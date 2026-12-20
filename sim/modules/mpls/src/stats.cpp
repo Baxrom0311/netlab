@@ -42,6 +42,14 @@ void LspStatTable::ensure_recovery_time(process::ObjId lsp_objid, const Registra
         names_.emplace_back(stat::lsp_recovery_time);
 }
 
+void LspStatTable::ensure_reroute_time(process::ObjId lsp_objid, const Registrar& reg) {
+    LspStatHandles& h = m_.try_emplace(lsp_objid).first->second;
+    if (h.reroute_time.valid()) return;
+    if (reg) h.reroute_time = reg(lsp_objid, stat::lsp_reroute_time);
+    if (std::find(names_.begin(), names_.end(), stat::lsp_reroute_time) == names_.end())
+        names_.emplace_back(stat::lsp_reroute_time);
+}
+
 void LspStatTable::ensure_setup_time(process::ObjId lsp_objid, const Registrar& reg) {
     LspStatHandles& h = m_.try_emplace(lsp_objid).first->second;
     if (h.setup_time.valid()) return;

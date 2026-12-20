@@ -372,6 +372,15 @@ void apply_attribute_overrides(process::ObjId module, MplsSetup& setup) {
     if (auto v = changed_dbl(module, rsvp_blockade_multiplier, rp.blockade_multiplier)) {
         setup.rsvp_blockade_multiplier = *v;
     }
+    // The two `Recovery Configuration` values. Both are symbol-mapped strings, so they come back
+    // through `op_ima_obj_attr_get_dbl`'s symbol resolution; both declare `Detect_Immediately`,
+    // which is symbol value 0 (finding M8).
+    if (auto v = changed_dbl(module, ldp_link_failure_detection, static_cast<double>(Detect_Immediately))) {
+        setup.ldp_link_failure_detection = static_cast<std::int32_t>(*v);
+    }
+    if (auto v = changed_dbl(module, ldp_node_failure_detection, static_cast<double>(Detect_Immediately))) {
+        setup.ldp_node_failure_detection = static_cast<std::int32_t>(*v);
+    }
     if (auto v = changed_toggle(module, rsvp_jitter, sd.rsvp_jitter)) setup.rsvp_jitter = *v;
     if (auto v = changed_toggle(module, rsvp_sim_efficiency, sd.rsvp_sim_efficiency)) {
         setup.rsvp_sim_efficiency = *v;
