@@ -131,34 +131,50 @@ int stat_dim_limit(AppKind k) { return k == AppKind::Ftp ? kStatDimFtp : kStatDi
 void register_formats(packet::FormatRegistry& reg) {
     using packet::FieldDef;
     if (!reg.find(kFmtGna)) {
-        // Field names are the model's; every field of the real format is 0 bits wide and the
-        // simulated size is always set explicitly, so the widths below are storage widths only.
+        // EVERY field is a pseudo field -- it holds a value and the packet is charged nothing for
+        // it -- because that is exactly what the reference's format file declares.
+        // `strings -n 1 applications/gna.pk.m` renders ten `pk_field` records and every one has
+        // size 0: `service type` (integer, 0, default 0.0, set), `command`, `response count`,
+        // `response size` (floating point, 0), `echo required`, `app name` (structure, 0, unset),
+        // `voice attributes` (structure, 0, unset), `trans_sess_ptr` (integer, 0, set) among them.
+        // The whole simulated size is installed with `op_pk_total_size_set`, which is what lets
+        // that call solve for the unstructured bulk the way the reference's does and leaves no
+        // later field write able to move the total.
+        //
+        // Until 2026-12-20 these carried storage widths of 32 and 64 bits and the strings were
+        // declared variable -- charged whatever they held. The comment here said the widths were
+        // "storage widths only", and they were not: they were the packet's structural size, and
+        // `op_pk_total_size_set` hid that by replacing it wholesale. Finding K10; see
+        // sim/docs/packet.md, Field sizing.
         (void)reg.add({std::string(kFmtGna),
-                       {FieldDef::int_("service type", 32), FieldDef::int_("command", 32),
-                        FieldDef::int_("response count", 32), FieldDef::real("response size"),
-                        FieldDef::int_("echo required", 32), FieldDef::string("app name"),
-                        FieldDef::string("list of sizes"), FieldDef::int_("type_of_request", 32),
-                        FieldDef::real("response delay"), FieldDef::string("http obj name"),
-                        FieldDef::int_("http command", 32), FieldDef::string("dest server name"),
+                       {FieldDef::int_("service type", 0), FieldDef::int_("command", 0),
+                        FieldDef::int_("response count", 0), FieldDef::real_pseudo("response size"),
+                        FieldDef::int_("echo required", 0), FieldDef::string_pseudo("app name"),
+                        FieldDef::string_pseudo("list of sizes"), FieldDef::int_("type_of_request", 0),
+                        FieldDef::real_pseudo("response delay"), FieldDef::string_pseudo("http obj name"),
+                        FieldDef::int_("http command", 0), FieldDef::string_pseudo("dest server name"),
                         // The real format carries the called party's parameters in two
                         // separate structure fields, one per medium; ours carry the same data
                         // as a string (spec 21 item 12).
-                        FieldDef::string("voice attributes"), FieldDef::string("video attributes"),
-                        FieldDef::uint_("seg total bits", 64),
-                        FieldDef::int_("seg index", 32),
+                        FieldDef::string_pseudo("voice attributes"), FieldDef::string_pseudo("video attributes"),
+                        FieldDef::uint_("seg total bits", 0),
+                        FieldDef::int_("seg index", 0),
                         // The sequence number and timestamp the real voice model carries in the
                         // RTP header; we have no RTP module yet (see media.hpp).
-                        FieldDef::int_("rtp sequence", 32), FieldDef::real("rtp timestamp")}});
+                        FieldDef::int_("rtp sequence", 0), FieldDef::real_pseudo("rtp timestamp")}});
     }
     if (!reg.find(kFmtPhasePacket)) {
-        // Custom application phase traffic (spec 11); all fields are modelling data.
+        // Custom application phase traffic (spec 11); all fields are modelling data, so all of them
+        // are pseudo fields and the size comes from `op_pk_total_size_set`. Finding K10, as above.
         (void)reg.add({std::string(kFmtPhasePacket),
-                       {FieldDef::int_("task index", 32), FieldDef::int_("phase index", 32),
-                        FieldDef::int_("request index", 32), FieldDef::int_("packet index", 32),
-                        FieldDef::int_("end marker", 32), FieldDef::int_("is response", 32),
-                        FieldDef::int_("packets per response", 32), FieldDef::real("response packet bytes"),
-                        FieldDef::real("request processing time"), FieldDef::real("interpacket time"),
-                        FieldDef::int_("request packets", 32), FieldDef::string("phase name")}});
+                       {FieldDef::int_("task index", 0), FieldDef::int_("phase index", 0),
+                        FieldDef::int_("request index", 0), FieldDef::int_("packet index", 0),
+                        FieldDef::int_("end marker", 0), FieldDef::int_("is response", 0),
+                        FieldDef::int_("packets per response", 0),
+                        FieldDef::real_pseudo("response packet bytes"),
+                        FieldDef::real_pseudo("request processing time"),
+                        FieldDef::real_pseudo("interpacket time"),
+                        FieldDef::int_("request packets", 0), FieldDef::string_pseudo("phase name")}});
     }
     if (!reg.find(kFmtHttpSessInfo)) {
         (void)reg.add({std::string(kFmtHttpSessInfo),

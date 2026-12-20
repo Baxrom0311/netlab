@@ -50,7 +50,27 @@ TEST_CASE("20.2 tests 5-8 the charged sizes") {
     CHECK(bits(BGPC_OPEN_PACKET) == 232);
     CHECK(bits(BGPC_NOTIFICATION_PACKET) == 320);
     CHECK(declared_bits(BGPC_UPDATE_PACKET) == 184);
-    CHECK(bits(BGPC_UPDATE_PACKET) == 0);  // not fixed-width: the payload field is variable
+    // Rewritten 2026-12-20 (finding K10). This asserted `bits(BGPC_UPDATE_PACKET) == 0` with the
+    // comment "not fixed-width: the payload field is variable", which was the defect: the field
+    // that carries the encoded `UpdatePayload` costs no modelled bits -- the module's own comment
+    // in `formats.cpp` says so, and 7.4.2's formula is the size -- but it was DECLARED
+    // variable-length, so the encoded payload's own length was part of the packet's structural
+    // size and only invisible because `op_pk_total_size_set` replaced that size wholesale.
+    // Declared as a pseudo field it charges nothing, so the UPDATE's charged size is a fixed 184
+    // bits: `kUpdateFixedBits`, and nothing a later write can move.
+    {
+        auto f = reg.find(BGPC_UPDATE_PACKET);
+        REQUIRE(f);
+        REQUIRE(f->fixed_bits());
+        CHECK(*f->fixed_bits() == kUpdateFixedBits);
+        const auto& payload_fd = f->fields().back();
+        CHECK(payload_fd.name == fields::kNlrInformation);
+        CHECK(payload_fd.sizing == netlab::packet::FieldSizing::Declared);
+        CHECK(payload_fd.bits == 0);
+        // Not serializable all the same: a pseudo field holds a value that was never going to be
+        // packed into bits.
+        CHECK_FALSE(f->serializable());
+    }
     CHECK(kKeepaliveBits == 152);
     CHECK(kOpenBits == 232);
     CHECK(kNotificationBits == 320);

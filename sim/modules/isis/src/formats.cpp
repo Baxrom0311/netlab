@@ -32,8 +32,12 @@ void register_formats(packet::FormatRegistry& reg) {
         d.fields = {
             // Zero bits: the type is there for inspection and contributes nothing to the size.
             packet::FieldDef::int_(std::string(field::kType), 0),
-            packet::FieldDef::bytes(std::string(field::kHeader), 0),
-            packet::FieldDef::bytes(std::string(field::kPduFields), 0),
+            // The encoded header and PDU body ride here and are charged nothing: the observable
+            // size is `pdu_len * 8`, installed below. A width of zero used to mean "charged what
+            // it holds", so the encoding counted towards the structural size as well and was only
+            // invisible because the install replaced that size wholesale. Finding K10.
+            packet::FieldDef::bytes_pseudo(std::string(field::kHeader)),
+            packet::FieldDef::bytes_pseudo(std::string(field::kPduFields)),
         };
         (void)reg.add(std::move(d));
     }

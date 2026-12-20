@@ -166,6 +166,10 @@ Status Packet::serialize_into(BitWriter& w) const {
     // 2026-12-18 an unformatted packet carried its size in the override above and was caught
     // there; it now carries it as bulk (finding K4).
     if (b.bulk != 0) return fail(Errc::not_serializable, "packet carries unstructured bulk");
+    // A numbered field outside the format has no place in the format's bit layout: a decoder
+    // handed only the format could not know it was there. Finding K7.
+    if (!b.rec.sparse().empty())
+        return fail(Errc::not_serializable, "packet carries numbered fields outside its format");
     if (b.rec.format()) {
         const Format& f = *b.rec.format();
         if (!f.serializable())

@@ -307,3 +307,133 @@ TEST_CASE("a copied record carries the flags with it", "[format][k3]") {
     CHECK(copy.is_set(1));
     CHECK_FALSE(r.is_set(1));
 }
+
+// ---- FieldSizing: the per-field size contribution, for every kind ------------------------------
+// Added 2026-12-20. Until then "charged nothing" was reachable for an integer (width 0) and for a
+// nested packet (`packet_sized(n, 0)`) but not for a real, a string or a byte string, because for
+// those a width of zero meant something else. `applications/gna.pk.m` declares all ten of its
+// fields with size 0, `response size` (floating point) and `app name` (structure) among them, so
+// the reference's commonest application-layer declaration was inexpressible here. Findings K7, K10.
+
+TEST_CASE("a pseudo string holds an unrestricted value and is charged nothing", "[format][sizing]") {
+    auto f = Format::make({"pseudo_str", {FieldDef::string_pseudo("app name"), FieldDef::uint_("flags", 8)}});
+    REQUIRE(f);
+    const auto& fd = (*f)->fields()[0];
+    CHECK(fd.sizing == FieldSizing::Declared);
+    CHECK(fd.bits == 0);
+    // Charged nothing, but a fixed nothing: the format still has a fixed width, unlike one with a
+    // variable-length field.
+    REQUIRE((*f)->fixed_bits());
+    CHECK(*(*f)->fixed_bits() == 8);
+    CHECK_FALSE((*f)->serializable());
+
+    Record r(*f);
+    CHECK(r.size_bits() == 8);
+    REQUIRE(r.set_string("app name", std::string(500, 'x')));
+    CHECK(r.get_string("app name")->size() == 500);
+    CHECK(r.size_bits() == 8);  // the write does not move the packet's size
+}
+
+TEST_CASE("a variable string is still charged what it holds", "[format][sizing]") {
+    // The other reading of width 0, which every existing caller of FieldDef::string means.
+    auto f = Format::make({"var_str", {FieldDef::string("name"), FieldDef::uint_("flags", 8)}});
+    REQUIRE(f);
+    CHECK((*f)->fields()[0].sizing == FieldSizing::FromValue);
+    CHECK_FALSE((*f)->fixed_bits());  // no fixed width: the value decides
+
+    Record r(*f);
+    CHECK(r.size_bits() == 8);
+    REQUIRE(r.set_string("name", "abcd"));
+    CHECK(r.size_bits() == 8 + 32);
+}
+
+TEST_CASE("a pseudo byte string and a pseudo real are charged nothing", "[format][sizing]") {
+    auto f = Format::make(
+        {"pseudo_mixed", {FieldDef::bytes_pseudo("opaque"), FieldDef::real_pseudo("response size"),
+                          FieldDef::real("delay"), FieldDef::uint_("flags", 8)}});
+    REQUIRE(f);
+    CHECK((*f)->fields()[0].sizing == FieldSizing::Declared);
+    CHECK((*f)->fields()[1].sizing == FieldSizing::Declared);
+    CHECK((*f)->fields()[1].bits == 0);
+    // `real(n)` is unchanged: a real that states no width at all is a full 64-bit real.
+    CHECK((*f)->fields()[2].bits == 64);
+    REQUIRE((*f)->fixed_bits());
+    CHECK(*(*f)->fixed_bits() == 64 + 8);
+
+    Record r(*f);
+    REQUIRE(r.set_bytes("opaque", Bytes(100, std::byte{7})));
+    // A real charged nothing still holds a full double; only its size is zero.
+    REQUIRE(r.set_double("response size", 1234.5));
+    CHECK(*r.get_double("response size") == 1234.5);
+    CHECK(r.size_bits() == 64 + 8);
+}
+
+TEST_CASE("a pseudo real declaring a default starts at it", "[format][sizing]") {
+    auto f = Format::make({"pseudo_real_default", {FieldDef::real_pseudo("delay", 0.25)}});
+    REQUIRE(f);
+    Record r(*f);
+    CHECK(*r.get_double("delay") == 0.25);
+    CHECK(r.is_set(0));
+    CHECK(r.size_bits() == 0);
+}
+
+TEST_CASE("sizing that contradicts the kind or the width is refused", "[format][sizing]") {
+    auto from_value = [](std::string n, FieldKind k, unsigned bits) {
+        FieldDef d{std::move(n), k, bits, {}};
+        d.sizing = FieldSizing::FromValue;
+        return d;
+    };
+    // An integer and a real have no value-derived width at all.
+    CHECK(Format::make({"x", {from_value("a", FieldKind::UInt, 8)}}).error().code == Errc::invalid_format);
+    CHECK(Format::make({"x", {from_value("a", FieldKind::Double, 64)}}).error().code == Errc::invalid_format);
+    // A string charged what it holds cannot also declare a width; nor can an inherited packet.
+    CHECK(Format::make({"x", {from_value("a", FieldKind::String, 16)}}).error().code == Errc::invalid_format);
+    CHECK(Format::make({"x", {from_value("a", FieldKind::Packet, 48)}}).error().code == Errc::invalid_format);
+    // Both are legal with no width.
+    CHECK(Format::make({"ok", {from_value("a", FieldKind::String, 0)}}).has_value());
+    CHECK(Format::make({"ok2", {from_value("a", FieldKind::Packet, 0)}}).has_value());
+}
+
+TEST_CASE("a validated format never reports Default sizing", "[format][sizing]") {
+    // Every reader of a FieldDef from a Format may read the contribution off `sizing` alone.
+    auto f = Format::make({"mixed",
+                           {FieldDef::uint_("a", 8), FieldDef::int_("b", 0), FieldDef::real("c"),
+                            FieldDef::string("d"), FieldDef::string("e", 16), FieldDef::bytes("g"),
+                            FieldDef::packet("h"), FieldDef::packet_sized("i", 0)}});
+    REQUIRE(f);
+    for (const auto& fd : (*f)->fields()) CHECK(fd.sizing != FieldSizing::Default);
+}
+
+TEST_CASE("two declarations that differ only in sizing are not the same format", "[format][sizing]") {
+    // They charge the packet differently, which is exactly what add_shared exists to catch.
+    FormatRegistry reg;
+    REQUIRE(reg.add_shared({"shared", {FieldDef::string("app name")}}));
+    auto clash = reg.add_shared({"shared", {FieldDef::string_pseudo("app name")}});
+    REQUIRE_FALSE(clash);
+    CHECK(clash.error().code == Errc::conflicting_format);
+    // And an identical declaration is still accepted.
+    FormatRegistry reg2;
+    REQUIRE(reg2.add_shared({"shared", {FieldDef::string_pseudo("app name")}}));
+    CHECK(reg2.add_shared({"shared", {FieldDef::string_pseudo("app name")}}).has_value());
+}
+
+TEST_CASE("field_bits is the one definition of a field's contribution", "[format][sizing]") {
+    // Record::size_bits is its sum; `netlab::process::kp`'s op_pk_fd_size / op_pk_nfd_size call it
+    // too, so the two can no longer drift.
+    auto f = Format::make({"charge",
+                           {FieldDef::uint_("a", 8), FieldDef::int_("b", 0), FieldDef::string("c"),
+                            FieldDef::string_pseudo("d"), FieldDef::bytes("e", 24)}});
+    REQUIRE(f);
+    Record r(*f);
+    REQUIRE(r.set_string("c", "xy"));
+    REQUIRE(r.set_string("d", "a very long application name"));
+    const auto& fields = (*f)->fields();
+    CHECK(field_bits(fields[0], r.at(0)) == 8);
+    CHECK(field_bits(fields[1], r.at(1)) == 0);
+    CHECK(field_bits(fields[2], r.at(2)) == 16);
+    CHECK(field_bits(fields[3], r.at(3)) == 0);
+    CHECK(field_bits(fields[4], r.at(4)) == 24);
+    std::uint64_t sum = 0;
+    for (std::size_t i = 0; i < fields.size(); ++i) sum += field_bits(fields[i], r.at(i));
+    CHECK(sum == r.size_bits());
+}

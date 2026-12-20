@@ -91,8 +91,12 @@ packet::FormatDef message_format_def() {
         // (flags 32, sequence 32, ack 32, version 8, checksum 16). Our UInt fields stop at 64
         // bits, so the placeholder is a fixed-width byte field of the same declared size.
         packet::FieldDef::bytes(std::string(kFieldHeader), 120),
-        packet::FieldDef::bytes(std::string(kFieldParametersTlv), 0),
-        packet::FieldDef::bytes(std::string(kFieldRouteTlvs), 0),
+        // The reference declares both structure fields with size 0 (message.hpp), so the packet
+        // is charged nothing for either and `op_pk_total_size_set` installs the real size. Until
+        // 2026-12-20 a width of zero meant "charged what it holds" and the encoded TLVs counted
+        // twice over; finding K10.
+        packet::FieldDef::bytes_pseudo(std::string(kFieldParametersTlv)),
+        packet::FieldDef::bytes_pseudo(std::string(kFieldRouteTlvs)),
     };
     return d;
 }
