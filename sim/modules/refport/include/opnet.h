@@ -54,12 +54,11 @@ extern "C" {
 /* ------------------------------------------------------------------------------------------
  * Base types.
  *
- * Objid is unsigned here because netlab::process::ObjId is std::uint32_t and
- * OPC_OBJID_INVALID has to be the same bit pattern as netlab::process::kInvalidObjId
- * (0xFFFFFFFF). Reference code only ever compares object ids and prints them; it does no
- * arithmetic on them, so the signedness is not observable. ADAPTED.
+ * Objid is `int`, as the reference's own sys/include/p_objid_type.h:30-31 has it.
+ * netlab::process::ObjId is std::uint32_t, which is the same 32 bits; the shim's
+ * static_asserts pin the size and the two constants that must agree.
  * ---------------------------------------------------------------------------------------- */
-typedef unsigned int    Objid;
+typedef int             Objid;
 typedef int             Boolean;
 typedef int             Compcode;
 typedef int             Objtype;
@@ -309,11 +308,14 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
 
 /* The reference's own sys/include/p_objid_const.h:23-26 gives four distinct values:
  * OPC_OBJID_INVALID -VOS_INT_INFINITY, OPC_OBJID_UNIVERSAL -1, OPC_OBJID_KERNEL -2 and
- * OPC_OBJID_NULL -3. OPC_OBJID_INVALID keeps the bit pattern of netlab::process::kInvalidObjId
- * here, which is the ADAPTED deviation documented above on Objid. OPC_OBJID_NULL does not have to
- * follow it and must not: collapsing the two made `case OPC_OBJID_NULL: case OPC_OBJID_INVALID:`
- * (atm/ams_support_v2.ex.c:985-987) a duplicate case value. */
-#define OPC_OBJID_INVALID       ((Objid) 0xFFFFFFFFu)
+ * OPC_OBJID_NULL -3, and all four are now the reference's. VOS_INT_INFINITY is vos.h:265's
+ * 0x7FFFFFFF, so INVALID is -2147483647.
+ *
+ * INVALID used to be 0xFFFFFFFF here, to match netlab::process::kInvalidObjId, and that made it
+ * equal to OPC_OBJID_UNIVERSAL -- the same collapse that, one constant over, turned
+ * `case OPC_OBJID_NULL: case OPC_OBJID_INVALID:` (atm/ams_support_v2.ex.c:985-987) into a
+ * duplicate case value. kInvalidObjId took the reference's value instead. */
+#define OPC_OBJID_INVALID       ((Objid) -2147483647)
 #define OPC_OBJID_UNIVERSAL     ((Objid) -1)
 #define OPC_OBJID_KERNEL        ((Objid) -2)
 #define OPC_OBJID_NULL          ((Objid) -3)

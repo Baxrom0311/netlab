@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <limits>
 #include <mutex>
 #include <numbers>
 
@@ -588,7 +589,11 @@ KpResult<double> op_pk_nfd_get_dbl(const packet::Packet& pk, std::string_view fi
 KpResult<ObjId> op_pk_nfd_get_objid(const packet::Packet& pk, std::string_view field) {
     auto i = op_pk_nfd_get_int64(pk, field);
     if (!i) return kp_fail(i.error());
-    if (*i < 0 || *i >= static_cast<std::int64_t>(kInvalidObjId)) return kp_fail(KpError::InvalidArgument);
+    // `kInvalidObjId` stopped being the largest ObjId when it took the reference's own value, so
+    // the bound is the type's range and the sentinel is excluded separately.
+    if (*i < 0 || *i > static_cast<std::int64_t>(std::numeric_limits<ObjId>::max()) ||
+        static_cast<ObjId>(*i) == kInvalidObjId)
+        return kp_fail(KpError::InvalidArgument);
     return static_cast<ObjId>(*i);
 }
 KpResult<packet::Packet> op_pk_nfd_get_pkt(packet::Packet& pk, std::string_view field) {
@@ -860,7 +865,11 @@ KpResult<double> op_pk_fd_get_dbl(const packet::Packet& pk, std::size_t index) {
 KpResult<ObjId> op_pk_fd_get_objid(const packet::Packet& pk, std::size_t index) {
     auto i = op_pk_fd_get_int64(pk, index);
     if (!i) return kp_fail(i.error());
-    if (*i < 0 || *i >= static_cast<std::int64_t>(kInvalidObjId)) return kp_fail(KpError::InvalidArgument);
+    // `kInvalidObjId` stopped being the largest ObjId when it took the reference's own value, so
+    // the bound is the type's range and the sentinel is excluded separately.
+    if (*i < 0 || *i > static_cast<std::int64_t>(std::numeric_limits<ObjId>::max()) ||
+        static_cast<ObjId>(*i) == kInvalidObjId)
+        return kp_fail(KpError::InvalidArgument);
     return static_cast<ObjId>(*i);
 }
 KpResult<packet::PacketId> op_pk_fd_get_pkid(const packet::Packet& pk, std::size_t index) {

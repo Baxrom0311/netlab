@@ -54,7 +54,14 @@ static_assert(sizeof(np::Evhandle) <= sizeof(::Evhandle));
 static_assert(alignof(np::Evhandle) <= alignof(::Evhandle));
 static_assert(std::is_trivially_copyable_v<np::Evhandle>);
 static_assert(sizeof(::Objid) == sizeof(np::ObjId));
-static_assert(OPC_OBJID_INVALID == np::kInvalidObjId);
+static_assert(static_cast<np::ObjId>(OPC_OBJID_INVALID) == np::kInvalidObjId);
+// And the separation the value exists for: p_objid_const.h:23-26 gives four DISTINCT constants,
+// and 0xFFFFFFFF for INVALID made it equal to UNIVERSAL. The cast is what Objid being `int` and
+// ObjId being uint32_t needs; the assert is on the bit patterns, which is what a ported model
+// comparing an id against either constant actually sees.
+static_assert(static_cast<np::ObjId>(OPC_OBJID_UNIVERSAL) != np::kInvalidObjId);
+static_assert(static_cast<np::ObjId>(OPC_OBJID_KERNEL) != np::kInvalidObjId);
+static_assert(static_cast<np::ObjId>(OPC_OBJID_NULL) != np::kInvalidObjId);
 static_assert(OPC_DBL_INFINITY == np::kInfiniteDouble);
 static_assert(OPC_DBL_INVALID == np::kDisabledDouble);
 
@@ -97,6 +104,16 @@ template <class T>
 ::Compcode store(const np::KpResult<T>& r, T* out) {
     if (!r) return OPC_COMPCODE_FAILURE;
     if (out) *out = *r;
+    return OPC_COMPCODE_SUCCESS;
+}
+
+// The one conversion the C/C++ seam needs: `Objid` is `int` (p_objid_type.h:30-31) and
+// netlab::process::ObjId is std::uint32_t. The same 32 bits, which the static_asserts above pin;
+// the cast is explicit so that a reinterpretation is never silent.
+template <class Out, class T>
+::Compcode store_as(const np::KpResult<T>& r, Out* out) {
+    if (!r) return OPC_COMPCODE_FAILURE;
+    if (out) *out = static_cast<Out>(*r);
     return OPC_COMPCODE_SUCCESS;
 }
 
@@ -363,7 +380,7 @@ int op_topo_object_count(int objtype) {
     return OPC_COMPCODE_SUCCESS;
 }
 ::Compcode op_ima_obj_attr_get_objid(::Objid objid, const char* attr_name, ::Objid* value_ptr) {
-    return store(kp::op_ima_obj_attr_get_objid(objid, sv(attr_name)), value_ptr);
+    return store_as(kp::op_ima_obj_attr_get_objid(objid, sv(attr_name)), value_ptr);
 }
 ::Compcode op_ima_obj_attr_get_toggle(::Objid objid, const char* attr_name, ::Boolean* value_ptr) {
     auto r = kp::op_ima_obj_attr_get_toggle(objid, sv(attr_name));
@@ -650,7 +667,7 @@ void op_pk_print(const ::Packet* pkptr) { if (pkptr) (void) kp::op_pk_print(*pk(
     return p ? store(kp::op_pk_nfd_get_dbl(*pk(p), sv(f)), out) : OPC_COMPCODE_FAILURE;
 }
 ::Compcode op_pk_nfd_get_objid(const ::Packet* p, const char* f, ::Objid* out) {
-    return p ? store(kp::op_pk_nfd_get_objid(*pk(p), sv(f)), out) : OPC_COMPCODE_FAILURE;
+    return p ? store_as(kp::op_pk_nfd_get_objid(*pk(p), sv(f)), out) : OPC_COMPCODE_FAILURE;
 }
 ::Compcode op_pk_nfd_get_pkid(const ::Packet* p, const char* f, OpT_Packet_Id* out) {
     if (!p) return OPC_COMPCODE_FAILURE;
@@ -759,7 +776,7 @@ int op_pk_name_to_index(const char* format_name, const char* field_name) {
     return (p && i >= 0) ? store(kp::op_pk_fd_get_dbl(*pk(p), static_cast<size_t>(i)), out) : OPC_COMPCODE_FAILURE;
 }
 ::Compcode op_pk_fd_get_objid(const ::Packet* p, int i, ::Objid* out) {
-    return (p && i >= 0) ? store(kp::op_pk_fd_get_objid(*pk(p), static_cast<size_t>(i)), out) : OPC_COMPCODE_FAILURE;
+    return (p && i >= 0) ? store_as(kp::op_pk_fd_get_objid(*pk(p), static_cast<size_t>(i)), out) : OPC_COMPCODE_FAILURE;
 }
 ::Compcode op_pk_fd_get_pkid(const ::Packet* p, int i, OpT_Packet_Id* out) {
     if (!p || i < 0) return OPC_COMPCODE_FAILURE;
