@@ -112,7 +112,13 @@ private:
 enum class GroupMatch : std::uint8_t { DistanceAndPathloss = 0, DistanceOrPathloss };
 
 struct RxGroupCriteria {
-    bool include_same_node = true;
+    // ADAPTED FROM THE REFERENCE (finding W18), `wlan_rxgroup.ps.c:116-120`: "Station should not
+    // hear its own transmission." The WLAN model's receiver-group stage returns OPC_FALSE
+    // unconditionally when the transmitter's and the receiver's nodes are the same, so a station's
+    // own transmission never enters its own receiver group and never reaches its own receiver.
+    // The shipped "Consider" default this used to carry belongs to the `rx_group_config` utility
+    // object, which the reference consults INSTEAD of the stage (finding W24).
+    bool include_same_node = false;
     // Infinity disables the distance test; the pathloss test is disabled by a non-finite value.
     double max_distance_m = std::numeric_limits<double>::infinity();
     double max_pathloss_db = std::numeric_limits<double>::infinity();

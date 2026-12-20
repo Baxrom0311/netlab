@@ -4410,7 +4410,21 @@ W1 shortens the wait-for-response timer from 334 us to `EIFS - DIFS` = 314 us an
 its expiry, so it changes when a station retransmits after a failure. A change in contention and
 therefore in throughput is the expected consequence of that fix, not a regression, and **W1
 stays**. The rows below are compared against the superseded figures; the current ones are
-0.859557, 0.839751 and 0.804101. That matters here: the comparison is of simulated throughput, which the optimisation level
+0.859557, 0.839751 and 0.804101.
+
+**Re-measured 2026-12-21 on the branch that fixes finding W18, same build and same command:
+0.859557, 0.839751, 0.804101, with 38, 158 and 273 simultaneous starts -- bit-for-bit the figures
+above.** W18 replaces the mechanism by which a station knows it is transmitting: it no longer
+hears its own transmission (`wlan_rxgroup.ps.c:116-120`), a reception its transmission overlapped
+is now discarded by the MAC's `rcvd_bad_packet` equivalent rather than by having its SNR
+destroyed, and the idleness clock after a transmission is stamped from the transmitter rather than
+from the receiver's power falling. It is a three-part change to the carrier-sense path and it
+moves this curve by **nothing at all**, down to the collision counts. That is not luck: in a
+unicast BSS every path through it reaches the same outcome at the end as at the beginning, and the
+one case where the old mechanism was load-bearing -- a saturated broadcast sender, which has no
+ACK to restamp the clock -- is not in this scenario. `sim/docs/wireless.md` section 4.2 records
+that case and its measurement (623 frames and a one-DIFS minimum gap, against 679 frames and a
+gap of zero with the stamp reverted). That matters here: the comparison is of simulated throughput, which the optimisation level
 cannot move, so the thirty-fold speed difference between the builds is irrelevant to it.
 
 | stations | ns-3.46 mean | share of ceiling | ns-3 rel. n=2 | Bianchi rel. n=2 | ours rel. n=2 |
@@ -4460,3 +4474,124 @@ backoff, and W7 - the absent tie-break that lets a backoff expiring into a recep
 already VERIFIED against the reference.
 
 None of this closes `wireless.md` open item 2: ns-3 is not the reference simulator.
+
+## 31. The first TCP reference run: finding T19, refuted on the VM (measured 2026-12-21)
+
+Section 30's oracle is ns-3, which is not the reference. This section is a run of **the reference
+simulator itself**, and it is the first one this project has made against the `tcp` module.
+
+### What was being settled
+
+Finding T19 read `tcp_conn_v3.pr.c:4978-5145` and predicted that under
+`Nagle = Enabled_Optimized` the reference ABANDONS a timeout-driven go-back-N retransmission --
+`tcp_snd_total_data_size` returns 0 because `unacked_data_exist` is true, and
+`tcp_una_buf_process` returns at `:4574-4577` without resending -- so its transfer takes at least
+one further RTO than ours. Under `Enabled_RFC` it predicted one extra
+`TCP Connection.Send Delay (Nagle's) (sec)` sample per such retransmission. Neither was measured
+when the finding was filed, and the entry gave the reason: "no probe under
+`~/netlab-oracles/opnet/ema/` covers TCP yet."
+
+**That reason was false.** `ema/src/nltcp.em.c` and `nltcp_capture.sh` were already a complete TCP
+probe for the case `tcp-transfer`, carrying `Sent Segment Sequence Number`, `Congestion Window
+Size`, `Flight Size` and `Retransmission Count`. This is the fifth finding in two waves whose
+stated blocker turned out not to exist.
+
+### The scenario, and the one thing that makes it an experiment
+
+`NLT19mk.em.c` (archived with its outputs at `~/netlab-oracles/opnet/t19-nagle-gobackn/`) extends
+that probe with `Nagle Algorithm` and `Selective ACK (SACK)` on both hosts -- both **enumerated
+integers, not toggles**: `COMP_TOGGLE` is refused with "non-toggle attributes can't be accessed via
+COMP_TOGGLE", and both are read back after setting, because an attribute discarded in silence has
+cost this corpus two captures -- and a `Failure Recovery` node that fails the `client <-> server`
+link from 2.0 s to 2.3 s.
+
+A **total link failure** is the point, not a convenience. It destroys every segment AND every ACK
+in flight, so no duplicate ACK can ever arrive, the duplicate-ACK threshold is never met, and
+recovery can only come from the retransmission timer -- which is the only path that reaches the
+helper, because `tcp_snd_data_process` returns early while `fast_retransmit_occurring` is true
+(`:4367`). A bit error rate would not do: it drops one segment and the ACKs that follow it are
+duplicates, which is the fast-retransmit path the finding is not about.
+
+### The measurement
+
+Four runs, seed 1, 30 s, `-kernel_type optimized`, 1 Mbit/s link, 25 ms propagation, 584 000-byte
+file in 1460-byte segments, transfer starting at 1.0 s. Server-side:
+
+| run | Nagle | failure | `Sent Segment Sequence Number` samples | `Retransmission Count` samples |
+|---|---|---|---|---|
+| `NLT19-nofail` | Enabled_RFC | none | 407 | **series empty** |
+| `NLT19-off` | Disabled | 2.0-2.3 s | 415 | 10 |
+| `NLT19-rfc` | Enabled_RFC | 2.0-2.3 s | 415 | 10 |
+| `NLT19-opt` | Enabled_Optimized | 2.0-2.3 s | 415 | 10 |
+
+The no-failure control is what makes the rest mean anything: without the failure there are no
+retransmissions at all, so the 10 in the other three runs are the timeout-driven go-back-N the
+finding is about, and they really happen.
+
+**The three Nagle settings are byte-identical** -- not only in those two columns but across the
+whole `-vector_header` export of all nineteen probed statistics, once the run name is normalised:
+same sample counts, means, variances, minima and maxima, down to the server sent-sequence mean
+543296.83050847461 and variance 29853369724.678223. `Send Delay (Nagle's)` has **zero samples in
+all four runs, on both hosts**.
+
+### What it settles
+
+T19 is **refuted, both halves**, and the reference's own source says why:
+
+1. `unacked_data_exist` is `unacked_data_exist_before_send_started`, computed at `:4371` as
+   `tcp_seq_lt (snd_una, snd_nxt)`. The entry's own argument for the RFC half -- "`tcp_timeout_
+   retrans` has just set `snd_nxt = snd_una`, so `tcp_seq_gt (snd_nxt, snd_una)` is false" --
+   makes `tcp_seq_lt (snd_una, snd_nxt)` false by the identical fact. **The citation that supports
+   one half of the finding destroys the other**, and the entry applied it to only one branch of
+   the disjunction. `tcp_new_reno_retransmit` is blunter: `tcp_una_buf_process (OPC_FALSE)`, the
+   flag hard-coded (`:7955`).
+2. Even where the flag is true there is one segment of window to gate: `tcp_timeout_retrans` sets
+   `cwnd = snd_mss` (`:2577`) and sends the first retransmitted segment itself through
+   `tcp_seg_send_ext` (`:2666`).
+3. The RFC half fails separately. The write at `:5107` is guarded by `nagle_limit_time > 0.0`:
+   the stopwatch is read only if it was started, and it starts only when the block previously
+   REFUSED to send. A bulk transfer of full segments never gives Nagle anything to refuse, so no
+   sample is written in any mode -- which is exactly what the four runs show.
+
+Nothing was implemented and nothing needs to be: our go-back-N sweep already behaves as the
+reference measurably does. What this run changes is the evidence, not the code.
+
+### What it does not settle
+
+One seed, one topology, one file size. The result is a NULL -- three settings indistinguishable --
+and a null is weaker than a difference: it rules out the one-RTO delay the finding predicted at
+this operating point, not every conceivable interaction between Nagle and a retransmission. The
+obvious unexplored corner is a transfer whose segments are SMALLER than the MSS, where the Nagle
+stopwatch does start; that is where any `Send Delay (Nagle's)` sample would come from, and it is a
+different experiment from this one.
+
+### A figure this run does not reproduce, and it is not T19's
+
+Section 31's control run is the `tcp-transfer` scenario with the failure window moved out of the
+way, so its sent-segment count should be the count this module's own validation table publishes.
+**It is not.** `tcp.md`'s "Validated against the reference simulator (2026-12-10)" table gives
+`TCP Connection.Sent Segment Sequence Number` at the server, reduced as **count**, as **405** on
+both sides. Re-measured 2026-12-21 on the same VM, the same `NLTCP-xfer` scenario, the same
+seed 1, `-kernel_type optimized`:
+
+| run | duration | count | max |
+|---|---|---|---|
+| `NLTCP-xfer` | 15 s | **407** | 840360 |
+| `NLTCP-xfer` | 30 s | **407** | 840360 |
+| `NLT19-nofail` (section 31's control) | 30 s | **407** | 840360 |
+
+Duration is not the cause -- 15 s and 30 s give the identical series -- and neither are this
+section's own additions, since the control matches the untouched scenario exactly. **The scenario
+is the right one**: its `max` is 840360, bit-identical to the published table, and so are the mean
+548352.03703703708 and variance 29123470044.761536 across all three runs. Only the COUNT differs,
+by exactly two.
+
+That points away from the model and towards the export or the reduction -- the published figure
+came through `-vector_patterns` and then the harness's own `count`, and two samples could be lost
+at either step -- but **the cause is not established and nothing here should be read as settling
+it.** It is recorded because `HANDOFF.md`'s "what keeps going wrong" names exactly this: two
+figures for the same thing, published on different days, with nothing downstream safe until they
+agree. The `tcp-transfer` case passes its comparison with 405 on BOTH sides, so whatever the cause
+is, it is applied consistently to the reference and to us and the case's verdict is not in
+question -- but the number in the table is not the number the reference produces when asked
+directly, and the next person to quote 405 should settle this first.
