@@ -631,6 +631,10 @@ void MplsLdpMgr::label_release_packet_process(packet::Packet& pk, std::int32_t i
     info.command = LdpMgrCommand::MplsC_LDP_Mgr_Label_Release;
     info.downstream_iface = iface;
     info.lsp_id = *pdu.opt_lsp_id;
+    // `if (lsp_info_ptr->operational_status == OPC_FALSE) last_operational_node = OPC_TRUE; else
+    // ... = OPC_FALSE;` (mpls/mpls_ldp_mgr.pr.c:1442-1448). The LSP manager needs it to tell a
+    // release it should pass on from one it cannot, because the hop beyond is gone (finding M11).
+    info.last_operational_node = !it->second.operational_status;
     (void)op_pro_invoke(it->second.lsp_mgr_prohandle, &info);
 }
 

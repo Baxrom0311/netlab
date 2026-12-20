@@ -224,7 +224,25 @@ void MplsLspMgr::estab_exit() {
         return;
     }
     if (cmd->command == LdpMgrCommand::MplsC_LDP_Mgr_Label_Release) {
-        // A release arriving from downstream: let the label go without sending another one.
+        // A Label Release relayed in by the LDP manager. The reference's arm
+        // (mpls/mpls_lsp_mgr.pr.c:370-399 -- this entry cited `:1370-1393`, which is a thousand
+        // lines off and lands in the trace printer) branches on `last_operational_node`:
+        //
+        //   * false -- the LSP is still up beyond this node -- switch the session to the
+        //     downstream neighbour, free the resources the label held, and send a FURTHER Label
+        //     Release downstream unless this node is the egress LER, then leave with
+        //     LDP_RELEASE_TRUE;
+        //   * true -- the downstream node is down -- close the manager with LDP_INTERNAL_ERROR
+        //     and send nothing.
+        //
+        // Ours set the transition and sent nothing in either case, so tearing an n-hop CR-LSP from
+        // the head put ONE Label Release on the wire instead of n-1, and every hop past the second
+        // kept its label, its ILM entry and its reserved bandwidth for the rest of the run.
+        if (cmd->last_operational_node) {
+            transition_ = LDP_INTERNAL_ERROR;
+            return;
+        }
+        if (!egress_) ldp_release_send();
         transition_ = LDP_RELEASE_TRUE;
     }
 }

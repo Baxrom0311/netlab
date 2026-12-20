@@ -235,6 +235,10 @@ struct LspManagerInfo {
     std::int32_t downstream_iface = kNoOutgoingInterface;
     std::int32_t downstream_label = MPLSC_Label_Invalid;
     LdpMgrCommand command = LdpMgrCommand::MplsC_LDP_Mgr_Internal_Init;
+    // `MplsT_LSP_Mgr_Info::last_operational_node`: set by the LDP manager from the LSP's own
+    // `operational_status` when it relays a Label Release. True means the LSP is already dead
+    // beyond this node, i.e. the downstream node is gone (finding M11).
+    bool last_operational_node = false;
     packet::Packet* incoming = nullptr;
 };
 
@@ -579,6 +583,11 @@ public:
     // Path messages dropped because the session named no LSP; see `act_process_path_msg`.
     std::uint64_t non_te_sessions_ignored() const { return non_te_sessions_ignored_; }
     const std::vector<std::string>& switchover_log() const { return switchover_log_; }
+    // The error object of the last ResvErr this node received, and the hop object it carried.
+    // A ResvErr's contents are not kept in any state block, so there is nothing else to read them
+    // from (finding M10).
+    const std::optional<rsvp::ErrorSpec>& last_error_spec() const { return last_error_spec_; }
+    netaddr::Ipv4Address last_error_hop() const { return last_error_hop_; }
 
 private:
     void init1_enter();
@@ -617,10 +626,21 @@ private:
     void send_label_request(process::ObjId lsp_objid, rsvp::IntrptCode code);
     void start_lsp_switchover(process::ObjId lsp_objid, int reason);
     bool path_state_build(PathState& ps, const PathObject& lsp);
+    // `rsvp_retry_lsp_setup`: stamp the LSP's failure time and either handle the failure locally,
+    // at its head end, or send a ResvTear upstream so the head end learns at once (finding M10).
+    void retry_lsp_setup(const PathState& ps);
     void msg_send(rsvp::MessageType type, const rsvp::MessageFields& f, std::int32_t iface,
                   netaddr::Ipv4Address next_hop);
     // This node's own configured link on one interface, i.e. where its own address comes from.
     const LdpLink* link_of_iface(std::int32_t iface) const;
+    // `rsvp_ucast_dest_addr_is_local`: true when `a` is one of this node's own addresses, which
+    // is how the reference decides that a Path has reached its session's destination
+    // (rsvp/rsvp.pr.c:7955) and which entry of an explicit route names this node (:9839).
+    bool addr_is_local(netaddr::Ipv4Address a) const;
+    // The explicit route's entry AFTER the one that names this node, or nullptr when there is
+    // none -- which is the case both when the route does not mention this node and when it
+    // mentions it last. The route itself is never modified (finding M18).
+    const rsvp::RouteHop* explicit_route_next_hop(const rsvp::ExplicitRoute& er) const;
     void write_state_counters();
     // One counter at a time: each handler writes only the ones the reference writes there.
     void write_state_counter(std::string_view name, double v);
@@ -669,6 +689,8 @@ private:
     // out and cancelled when the Resv comes back: an established LSP must not be torn down and
     // re-signalled one retry timer after it came up (spec 15.9).
     std::map<process::ObjId, process::Evhandle> retry_events_;
+    std::optional<rsvp::ErrorSpec> last_error_spec_;
+    netaddr::Ipv4Address last_error_hop_{};
     std::vector<PathState> path_states_;
     std::vector<ResvState> resv_states_;
     std::vector<BlockadeState> blockade_states_;

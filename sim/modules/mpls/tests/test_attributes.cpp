@@ -138,8 +138,13 @@ TEST_CASE("the resource-class mask is built from the names and the conformance p
     CHECK(rc_constraint_conformance_check(0b1u, 0, 0));
     CHECK_FALSE(rc_constraint_conformance_check(0b1u, 0, 0b1u));
     // The predicate takes exactly three masks, as the reference model's exported one does, and
-    // the include test is always any-of: `ConstraintInfo::include_all` is configured and read by
-    // nothing (spec 16.2, 26).
+    // ITS include test is always any-of, because that exported predicate has no all-of parameter.
+    // What used to stand here -- that `ConstraintInfo::include_all` is "read by nothing, exactly
+    // as in the reference model" -- was wrong about the second half and so about the first: the
+    // reference's CSPF edge check is a switch over the constraint TYPE with separate
+    // `RC_Include_All` and `RC_Include_Any` cases (ospf/cspf_support.ex.c:469-510), and
+    // `include_all` selects between them inside `CspfGraph::admits`, not here. Finding M25; the
+    // all-of behaviour is pinned below in the CSPF case.
     CHECK(rc_constraint_conformance_check(0b11u, 0b1u, 0));
     CHECK(rc_constraint_conformance_check(0b01u, 0b11u, 0));  // one of the two included is enough
     CHECK(rc_constraint_conformance_check(0b11u, 0b11u, 0));
@@ -239,6 +244,130 @@ TEST_CASE("CSPF finds the constrained shortest path and honours every constraint
     SECTION("an unknown endpoint finds nothing") {
         CHECK(g.compute("A", "Z", none).empty());
         CHECK(g.compute("Z", "D", none).empty());
+    }
+}
+
+// ---- finding M25: the delay bound is a whole-path filter with a second pass -------------------
+TEST_CASE("a delay bound that the cost-optimal path misses sends CSPF round the delay graph", "[cspf][m25]") {
+    // Three disjoint A->D branches. Cost order is B < E < C; delay order is C < E < B.
+    //
+    //   branch   cost   delay      within a 0.05 s bound?
+    //   A-B-D     1.0   0.100      no
+    //   A-E-D     6.0   0.045      yes
+    //   A-C-D    10.0   0.040      yes
+    //
+    // The reference weights the graph by COST first, filters the paths it found through the
+    // whole-path delay check, and when nothing survives re-weights by DELAY and filters again
+    // (ospf/cspf_support.ex.c:231, :275-345). So the cost pass offers A-B-D, 0.100 s fails the
+    // bound, and the delay pass answers with the lowest-DELAY branch, C.
+    //
+    // Ours pruned inside the relaxation on the running delay instead, and had no second pass. That
+    // prune killed B->D at 0.100 s and then returned the cheapest of what was left, which is E --
+    // the right answer to a question the reference does not ask. Two branches satisfy the bound,
+    // and that is what makes the two rules disagree: with only one survivor they always agree,
+    // which is why the existing "a delay bound rules the slow branch out" section above passes
+    // either way.
+    CspfGraph g;
+    auto link = [](std::string from, std::string to, double cost, double delay) {
+        TeLink l;
+        l.from_node = std::move(from);
+        l.to_node = std::move(to);
+        l.bandwidth = 1e8;
+        l.reservable = 1e8;
+        l.delay = delay;
+        l.te_link_cost = cost;
+        return l;
+    };
+    g.add_duplex(link("A", "B", 0.5, 0.05));
+    g.add_duplex(link("B", "D", 0.5, 0.05));
+    g.add_duplex(link("A", "E", 3.0, 0.0225));
+    g.add_duplex(link("E", "D", 3.0, 0.0225));
+    g.add_duplex(link("A", "C", 5.0, 0.02));
+    g.add_duplex(link("C", "D", 5.0, 0.02));
+
+    // No bound: the cost pass wins outright and the delay pass never runs.
+    ConstraintInfo none;
+    CHECK(g.compute("A", "D", none) == std::vector<std::string>{"B", "D"});
+    CHECK(g.last_cost() == Approx(1.0));
+
+    SECTION("the second pass answers with the lowest-delay branch, not the cheapest legal one") {
+        ConstraintInfo c;
+        c.delay = 0.05;
+        // Fails as {"E", "D"} with cost 6 when the prune is restored and the second pass removed.
+        CHECK(g.compute("A", "D", c) == std::vector<std::string>{"C", "D"});
+        CHECK(g.last_cost() == Approx(0.04));  // the delay pass's own metric total
+    }
+    SECTION("a bound the cost-optimal path meets is answered by the first pass") {
+        ConstraintInfo c;
+        c.delay = 0.2;
+        CHECK(g.compute("A", "D", c) == std::vector<std::string>{"B", "D"});
+        CHECK(g.last_cost() == Approx(1.0));
+    }
+    SECTION("a bound no branch meets finds nothing, after both passes") {
+        ConstraintInfo c;
+        c.delay = 0.01;
+        CHECK(g.compute("A", "D", c).empty());
+    }
+    SECTION("a prefix of the path may exceed the bound where the whole path does not") {
+        // A-C-D's first edge alone is 0.02 s. A bound of exactly 0.04 s admits the path, which a
+        // rule that stopped at the running total before the last edge could not say.
+        ConstraintInfo c;
+        c.delay = 0.04;
+        CHECK(g.compute("A", "D", c) == std::vector<std::string>{"C", "D"});
+    }
+    SECTION("asking for the delay metric outright does not run the pass twice") {
+        ConstraintInfo c;
+        c.delay = 0.05;
+        CHECK(g.compute("A", "D", c, CspfMetric::CspfC_Metric_Delay) == std::vector<std::string>{"C", "D"});
+    }
+}
+
+TEST_CASE("the include mask is all-of when include_all is set, any-of when it is not", "[cspf][m25]") {
+    // A-B-D carries resource class 0 only; A-C-D carries both 0 and 1. Cost puts B first.
+    CspfGraph g;
+    auto link = [](std::string from, std::string to, double cost, std::uint32_t rc) {
+        TeLink l;
+        l.from_node = std::move(from);
+        l.to_node = std::move(to);
+        l.bandwidth = 1e8;
+        l.reservable = 1e8;
+        l.te_link_cost = cost;
+        l.resource_classes = rc;
+        return l;
+    };
+    g.add_duplex(link("A", "B", 1.0, 0b01u));
+    g.add_duplex(link("B", "D", 1.0, 0b01u));
+    g.add_duplex(link("A", "C", 5.0, 0b11u));
+    g.add_duplex(link("C", "D", 5.0, 0b11u));
+
+    ConstraintInfo any;
+    any.include_rc_bit_stream = 0b11u;
+    // Any-of: B's links carry class 0, which is one of the two, so the cheap branch qualifies.
+    CHECK(g.compute("A", "D", any) == std::vector<std::string>{"B", "D"});
+
+    ConstraintInfo all = any;
+    all.include_all = true;
+    // All-of (`(supported & include) == include`, ospf/cspf_support.ex.c:482-486): B's links carry
+    // only class 0 of the two required, so the path moves to C. Fails as {"B", "D"} while
+    // `include_all` is unread.
+    CHECK(g.compute("A", "D", all) == std::vector<std::string>{"C", "D"});
+
+    SECTION("all-of over a single-bit mask is the same test as any-of") {
+        ConstraintInfo one;
+        one.include_rc_bit_stream = 0b01u;
+        one.include_all = true;
+        CHECK(g.compute("A", "D", one) == std::vector<std::string>{"B", "D"});
+    }
+    SECTION("all-of that no link satisfies finds nothing") {
+        ConstraintInfo c;
+        c.include_rc_bit_stream = 0b101u;  // class 2 is on no link at all
+        c.include_all = true;
+        CHECK(g.compute("A", "D", c).empty());
+    }
+    SECTION("an empty include mask still includes everything, whichever flag is set") {
+        ConstraintInfo c;
+        c.include_all = true;
+        CHECK(g.compute("A", "D", c) == std::vector<std::string>{"B", "D"});
     }
 }
 
