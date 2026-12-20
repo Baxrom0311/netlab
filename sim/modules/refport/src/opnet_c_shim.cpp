@@ -123,6 +123,22 @@ std::vector<np::ProcessorModule::LogHandle>& log_table() {
     return t;
 }
 
+// The odb print procedures take a NIL-terminated list of lines (2427 of 2455 reference call
+// sites end in OPC_NIL). The KP layer takes three, so the lines are joined with newlines and
+// handed over as one; dropping all but the first would lose most of every trace message. It
+// lives out here and not beside its callers because a function inside `extern "C" {}` has C
+// linkage even in an anonymous namespace, and clang refuses one that returns std::string.
+std::string join_lines(const char* first, std::va_list ap) {
+    std::string out = first ? first : "";
+    for (int i = 0; i < 64; ++i) {
+        const char* next = va_arg(ap, const char*);
+        if (!next) break;
+        out += '\n';
+        out += next;
+    }
+    return out;
+}
+
 }  // namespace
 
 extern "C" {
@@ -203,22 +219,6 @@ int op_prg_list_elem_find(const ::List* l, const void* element) {
 }
 
 // ---- op_prg_odb_* / logging ---------------------------------------------------------------------
-namespace {
-// The odb print procedures take a NIL-terminated list of lines (2427 of 2455 reference call
-// sites end in OPC_NIL). The KP layer takes three, so the lines are joined with newlines and
-// handed over as one; dropping all but the first would lose most of every trace message.
-std::string join_lines(const char* first, std::va_list ap) {
-    std::string out = first ? first : "";
-    for (int i = 0; i < 64; ++i) {
-        const char* next = va_arg(ap, const char*);
-        if (!next) break;
-        out += '\n';
-        out += next;
-    }
-    return out;
-}
-}  // namespace
-
 void op_prg_odb_print_major(const char* l1, ...) {
     std::va_list ap;
     va_start(ap, l1);
@@ -298,6 +298,16 @@ void op_stat_scalar_write(const char* stat_name, double value) {
 void op_stat_annotate(::Stathandle h, const char* text) { (void) kp::op_stat_annotate(in_sh(h), sv(text)); }
 ::Boolean op_stat_valid(::Stathandle h) { return kp::op_stat_valid(in_sh(h)); }
 double op_stat_local_read(int instat_index) { return kp::op_stat_local_read(instat_index).value_or(OPC_DBL_INVALID); }
+// Dimensioned statistics: the KP layer grew these in #190 (kp.cpp), so they are translated
+// rather than stubbed. The scope argument is the reference's own OPC_STAT_LOCAL/GLOBAL.
+::Compcode op_stat_dim_size_get(const char* stat_name, int stat_mode, int* size_ptr) {
+    auto r = kp::op_stat_dim_size_get(sv(stat_name),
+                                     stat_mode == OPC_STAT_GLOBAL ? np::StatScope::Global : np::StatScope::Local);
+    return store(r, size_ptr);
+}
+::Compcode op_stat_obj_dim_size_get(const char* stat_name, ::Objid objid, int* size_ptr) {
+    return store(kp::op_stat_obj_dim_size_get(sv(stat_name), objid), size_ptr);
+}
 ::Compcode op_stat_rename(::Stathandle h, const char* display_name) {
     return ok_fail(kp::op_stat_rename(in_sh(h), sv(display_name)).has_value());
 }
@@ -1345,8 +1355,6 @@ NETLAB_NO_ANALOGUE(::Compcode, op_pk_bcast_unique, (::Packet*))
 NETLAB_NO_ANALOGUE(int, op_strm_pksize, (int))
 NETLAB_NO_ANALOGUE(::Compcode, op_ici_format_print_proc_set, (const char*, const char*, void*))
 NETLAB_NO_ANALOGUE(OpT_uInt64, op_ici_id, (const ::Ici*))
-NETLAB_NO_ANALOGUE(::Compcode, op_stat_dim_size_get, (const char*, int, int*))
-NETLAB_NO_ANALOGUE(::Compcode, op_stat_obj_dim_size_get, (const char*, ::Objid, int*))
 NETLAB_NO_ANALOGUE(::Boolean, op_sim_anim, (void))
 NETLAB_NO_ANALOGUE(::Boolean, op_sim_at_end, (void))
 NETLAB_NO_ANALOGUE(double, op_sim_base_time_get, (void))
