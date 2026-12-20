@@ -2170,27 +2170,46 @@ should not spend it again.
 ### W15 — the backoff freeze omits the precision-recovery epsilon
 
 - **Module:** wireless
-- **Status:** open, reference side VERIFIED 2026-12-20; judged NOT DEMONSTRABLE and nothing
-  shipped.
-- **Reference:** `wlan_mac.pr.m` extracted x535 ~ `strings -n 1` line 540,
-  `#define PRECISION_RECOVERY 0.000000000001`, and x6832 ~ line 7357,
+- **Status:** open, VERIFIED 2026-12-20; judged NOT DEMONSTRABLE and nothing shipped. Re-examined
+  2026-12-20 for a seam, none found that a scenario reaches; verdict unchanged and the reasoning
+  below replaces the earlier two sentences.
+- **Reference:** `wlan_mac.pr.m`, `strings -n 1` line 540,
+  `#define PRECISION_RECOVERY 0.000000000001`, and line 7357,
   `backoff_slots = ceil ((intrpt_time - current_time - PRECISION_RECOVERY) / slot_time);`. Both
-  read and confirmed. The same epsilon also appears in the deference macros at lines 691-695,
-  where this module already carries it (`kPrecisionRecovery`).
-- **Why nothing was shipped (2026-12-20).** 1e-12 s is exactly 1 ps and our SimTime is integer
-  picoseconds, so the two formulas differ on exactly one input: a remainder of exactly 1 ps, for
-  which the reference computes 0 slots and we compute 1. Producing that input needs a reception
-  to begin exactly 1 ps before a backoff target, and the target is `arm_time + k * 20 us` where
-  `arm_time` is itself the product of the whole run -- there is no test seam that sets it. A
-  change whose revert breaks nothing is not shippable, so the one-line change was written,
-  found to be unfalsifiable, and discarded.
-- **Ours:** `sim/modules/wireless/src/mac.cpp:881-888`
+  re-read on 2026-12-20 and confirmed character for character. The same epsilon has eight other
+  uses, all of them absorbing float error at a boundary that should be met exactly: the
+  `MEDIUM_IS_IDLE` deference macro (lines 691-695, where this module already carries it as
+  `kPrecisionRecovery`), the beacon-period divisions (3541, 3948, 4115) and the reception-end
+  comparisons (4056, 6280).
+- **Ours:** `sim/modules/wireless/src/mac.cpp:1038-1053` `freeze_backoff` (the entry said
+  `:881-888`); the epsilon itself is `sim/modules/wireless/src/mac.cpp:21`, declared as
+  `SimTime::from_ps(0)`.
 - **What differs:** `ceil((intrpt_time - now - PRECISION_RECOVERY)/slot_time)` against our
   `ceil((target - now)/slot_time)`. `wireless.md` fact 14 states the reference's formula WITH the
   epsilon; our code and section 4.2 omit it.
-- **Observable:** Our SimTime is integer picoseconds, so it matters only when the remainder is
-  exactly 1 ps: 0 slots there, 1 here, one extra 20 us slot. Effectively unreachable; recorded for
-  completeness.
+- **Observable:** None that this module can produce, and the earlier wording of why was loose.
+  1e-12 s is exactly 1 ps and SimTime is integer picoseconds, so with integer `rem` and `slot`,
+  `ceil(rem/slot)` and `ceil((rem-1)/slot)` disagree exactly on the residue class
+  `rem == 1 (mod slot)` -- a class, not "exactly one input" as this entry used to say, though at a
+  20 us slot it is one picosecond value in 20 000 000. Three measured reasons it stays out of
+  reach. (1) `backoff_target_ = arm_time + slots * slot_time` (`mac.cpp:1040`), so
+  `rem mod slot == (arm_time - now) mod slot`: the drawn slot count cannot affect it, only the
+  offset between the arming and the freeze. (2) In the ordinary two-station case the arming and
+  the freeze are both triggered by the same remote transmitter -- the arming one DIFS after its
+  frame's last bit arrived, the freeze when its next frame's first bit arrives -- so the same
+  propagation delay appears in both and cancels, leaving a difference built only from interframe
+  spaces and air times, all whole picoseconds with no 1 ps term in them. (3) Making the residue
+  land on 1 therefore needs the arming and the freeze to come from DIFFERENT stations at
+  different distances, and even then `prop_delay = round(d/c)` contributes at most 334 ps per
+  100 m of separation against a 20 000 000 ps modulus, so geometry can tune the residue only
+  inside a window a part in 60 000 of a slot wide; the rest of the timeline moves in steps of
+  about 727 273 ps (one octet of MSDU at 11 Mbit/s) and would have to have landed inside that
+  window first. Reaching the class is a search over geometry and packet size, not a seam, and a
+  test built on one would keep passing vacuously the moment any air-time arithmetic moved.
+  Against that, the change buys one picosecond of slot accounting in that class, and it would
+  make this the only place where an epsilon the reference uses to absorb float error is given a
+  non-zero value in arithmetic that has none. The one-line change was written, found
+  unfalsifiable, and discarded.
 
 ### W16 — the WLAN MAC prunes its own receiver group by frequency overlap
 
