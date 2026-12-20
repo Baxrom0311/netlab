@@ -1490,7 +1490,20 @@ void TcpConn::send_segment(SegFields& f, std::vector<DataPiece> data, bool is_re
         stat_write(cs()->snd_seq, static_cast<double>(f.seq));
         stat_write(cs()->snd_ack, static_cast<double>(f.ack));
     }
-    if ((f.flags & flag::ack) != 0) {
+    // MEASURED (finding T8): `tcp_seg_send_ext` splits on `if (data_pk_ptr == OPC_NIL)`
+    // (`tcp_conn_v3.pr.c:3369`). The ACK branch above it cancels a pending delayed-ACK timer for
+    // ANY segment carrying the ACK flag (`:3327`, `:3336-3339`), but the counter of segments
+    // received without sending an acknowledgement is reset only in the DATA branch
+    // (`:3378-3393`, the reset at `:3386`, with its own timer cancel at `:3389-3392`). A pure ACK
+    // built by any other path -- the immediate duplicate ACK for an out-of-order segment
+    // (`:4242`), the one for completely overlapping data (`:3935`) -- therefore leaves the
+    // counter standing, and so does a dataless SYN or FIN. Ours reset it for every ACK-bearing
+    // segment, which restarted the segment count of the `Segment/Clock Based` scheme on each of
+    // those. The counter's only other reset sites are `tcp_timeout_delay_ack` (`:3005-3008`,
+    // guarded on the scheme) and `tcp_seg_and_timer_based_ack_schedule` itself when it sends the
+    // dataless ACK (`:5653-5659`).
+    if ((f.flags & flag::ack) != 0) (void)op_ev_cancel_if_pending(ack_evh_);
+    if (f.data_bytes() > 0) {
         (void)op_ev_cancel_if_pending(ack_evh_);
         segs_since_ack_ = 0;
     }

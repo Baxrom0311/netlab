@@ -232,6 +232,57 @@ TEST_CASE("T7: a full segment leaving mid-wait does not stop the Nagle stopwatch
     CHECK(v[0].time.seconds() == Catch::Approx(0.420));
 }
 
+// MEASURED (finding T8). The reference resets `tcp_segments_rcvd_without_sending_ack` only in the
+// data-bearing branch of `tcp_seg_send_ext` (`tcp_conn_v3.pr.c:3386`, inside the `else` of
+// `if (data_pk_ptr == OPC_NIL)` at `:3369`). The branch above it cancels a pending delayed-ACK
+// timer for any segment carrying the ACK flag (`:3336-3339`) but touches no counter, so a pure
+// ACK leaves the count where it was. An out-of-order arrival produces exactly such an ACK,
+// immediately and outside the delayed-ACK scheduler (`:4242`), because `ack_needed` is only ever
+// raised when RCV.NXT advanced (`:3927`, `:3950`, `:4091`, `:4304`) and `tcp_ack_schedule` returns
+// at once when it is false (`:5583`). Ours reset the counter for every ACK-bearing segment, so
+// that duplicate ACK restarted the `Segment/Clock Based` count and the next in-order segment was
+// delayed to the clock instead of being acknowledged at once.
+//
+// Four 1000-byte segments leave together; segment 2 is held 30 ms and segment 3 a full second, so
+// the receiver sees 1 (in order), 4 (out of order, with a hole still at 3 after it) and then 2.
+TEST_CASE("T8: an out-of-order arrival does not restart the delayed-ACK segment count") {
+    ScenarioOpts o;
+    o.delay = ms(50);
+    o.client_actions = {{ms(10), AppAction::Kind::open}, {ms(300), AppAction::Kind::send, 1000, 0, 4}};
+    o.server_actions = {{ms(1), AppAction::Kind::listen}};
+    o.client_attrs = {{"TCP Parameters.Maximum Segment Size", AttrValue{std::int64_t{1000}}},
+                      {"TCP Parameters.Initial Sequence Number", AttrValue{std::int64_t{0}}},
+                      {"TCP Parameters.Slow-Start Initial Count", AttrValue{std::int64_t{4}}},
+                      {"TCP Parameters.Receive Buffer", AttrValue{std::int64_t{65535}}}};
+    o.server_attrs = {{"TCP Parameters.Maximum Segment Size", AttrValue{std::int64_t{1000}}},
+                      {"TCP Parameters.Initial Sequence Number", AttrValue{std::int64_t{0}}},
+                      {"TCP Parameters.Delayed ACK Mechanism", AttrValue{std::string("Segment/Clock Based")}},
+                      {"TCP Parameters.Maximum ACK Segments", AttrValue{std::string("2")}},
+                      {"TCP Parameters.Maximum ACK Delay", AttrValue{0.2}},
+                      {"TCP Parameters.Receive Buffer", AttrValue{std::int64_t{65535}}}};
+    auto s = make_scenario(o);
+    const ObjId client_ip = s->client_ip;
+    s->b->ip()->extra_delay = [client_ip](ObjId from, const SegFields& f) {
+        if (from != client_ip || f.data_len == 0) return SimTime{};
+        if (f.seq == 1001u) return ms(30);   // segment 2 arrives after segment 4
+        if (f.seq == 2001u) return ms(1000);  // segment 3 keeps the hole open
+        return SimTime{};
+    };
+    REQUIRE(s->b->run(sec(5)));
+    CHECK(s->b->net().errors().empty());
+
+    // Segments 1 and 4 arrive at 0.350, segment 2 at 0.380, segment 3 at 1.350.
+    auto acks = pure_acks_from(*s, false);
+    // Segment 1 puts the count at 1 and arms the timer; segment 4 is answered immediately and
+    // leaves the count alone; segment 2 takes it to 2, which is `Maximum ACK Segments`, so it is
+    // acknowledged at once rather than on the next 0.2 s tick.
+    SimTime at_2001 = SimTime::max();
+    for (const SegRecord& r : acks)
+        if (r.ack == 2001u && r.time < at_2001) at_2001 = r.time;
+    REQUIRE(at_2001 != SimTime::max());
+    CHECK(at_2001.seconds() == Catch::Approx(0.380));
+}
+
 TEST_CASE("T-05: Nagle coalesces small sends into one segment per round trip") {
     const SimTime d = ms(50);
     std::vector<AppAction> client{{ms(10), AppAction::Kind::open}};

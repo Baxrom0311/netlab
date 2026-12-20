@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 26
+    open findings: 25
 
 ## Settled by a reading, and NOT a finding
 
@@ -2432,9 +2432,18 @@ should not spend it again.
 ### T8 — the delayed-ACK segment counter is reset by every ACK-bearing segment here
 
 - **Module:** tcp
-- **Status:** open, reference side VERIFIED 2026-12-20 -- not fixed
-- **Reference:** `tcp_conn_v3.pr.c:3384-3386`, `:3325`, `:3007`, `:5659`
-- **Ours:** `sim/modules/tcp/src/conn.cpp:1435-1438`
+- **Status:** closed 2026-12-20, VERIFIED -- fixed, falsified, and one citation corrected
+- **Reference:** `tcp_conn_v3.pr.c:3384-3386` (the reset, in the data branch opened at `:3378` by
+  the `else` of `if (data_pk_ptr == OPC_NIL)` at `:3369`), `:3327` and `:3336-3339` (the ACK
+  branch, which cancels the timer for any ACK-bearing segment and touches no counter), `:3007`,
+  `:5659`. **The entry's `:3325` is a comment line** ("If we haven't established the connection
+  yet, then shouldn't we") two lines above the ACK branch it was meant to name, and is replaced
+  by `:3327`; `:3384-3386`, `:3007` and `:5659` were re-read and are exact. Also settled here,
+  which is what the entry was waiting on: `:4242` (the immediate dataless ACK for an out-of-order
+  segment), `:3935` (the one for completely overlapping data), `:3927`, `:3950`, `:4091`, `:4304`
+  (every site that raises `ack_needed`, all of them conditional on RCV.NXT having advanced) and
+  `:5583` (`tcp_ack_schedule` returns at once when it has not).
+- **Ours:** `sim/modules/tcp/src/conn.cpp:1493-1510` (`send_segment`)
 - **What differs:** The reference resets the counter only inside the data-bearing branch; a pure
   ACK cancels the delayed-ACK TIMER but leaves the counter. Ours resets it for any segment
   carrying the ACK flag.
@@ -2455,6 +2464,28 @@ should not spend it again.
   depends on how the reference acknowledges out-of-order data, which was not traced through
   `tcp_seg_receive`, and shipping the one-line change without that would be asserting the
   observable rather than measuring it.
+
+  **Closed 2026-12-20, and the entry's own observable was wrong.** The missing piece -- how the
+  reference acknowledges out-of-order data -- is `tcp_seg_receive`'s out-of-order branch, which
+  sends an immediate dataless ACK with `tcp_seg_send (TCPC_DATA_NONE, snd_nxt, TCPC_FLAG_NONE)`
+  at `:4242`, "Generate an immediate acknowledgment to indicate receipt of this out-of-order
+  segment (RFC-2001)". That ACK does **not** go through `tcp_ack_schedule`, so it does not
+  increment the counter either: `ack_needed` is raised only where RCV.NXT advanced (`:3927`,
+  `:3950`, `:4091`, `:4304`) and `tcp_ack_schedule` returns immediately when it is false
+  (`:5583`), while `tcp_seg_and_timer_based_ack_schedule` -- the only place the counter is
+  incremented (`:5641`) -- is reached only from there. So the entry's "after one out-of-order
+  arrival the reference's counter is 1" is right by accident and for the wrong reason: the
+  counter is 1 because the in-order segment before it put it there, not because the out-of-order
+  arrival added to it. What the out-of-order arrival does is emit a pure ACK that, in the
+  reference, leaves the counter alone and, here, reset it.
+  Measured, `Segment/Clock Based` with `Maximum ACK Segments` 2 and a 0.2 s maximum ACK delay,
+  four 1000-byte segments sent together with segment 2 held 30 ms and segment 3 a full second, so
+  the receiver sees segment 1 in order, segment 4 out of order and then segment 2 with the hole
+  at 3 still open: the acknowledgement of segment 2 goes out at **0.380**, the instant it arrives,
+  because the count reaches 2. With the change reverted the duplicate ACK for segment 4 had reset
+  the count, so that acknowledgement waited for the tick at **0.400**. Test `T8: an out-of-order
+  arrival does not restart the delayed-ACK segment count` (`test_segments.cpp`). A dataless SYN or
+  FIN now leaves the counter standing too, which is the same branch.
 
 ### T9 — a passive side offers options the client's SYN never carried
 
