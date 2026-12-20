@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 129
+    open findings: 128
 
 ## Settled by a reading, and NOT a finding
 
@@ -380,12 +380,25 @@ should not spend it again.
 ### I10 — an IS-IS datagram leaves 160 bits too large and its fragment header is 40 bytes
 
 - **Module:** ip
-- **Status:** open, unverified
-- **Reference:** `ip_encap_v4.pr.c:449`, `:549`
-- **Ours:** `sim/modules/ip/src/encap.cpp:250`, `:276`, `src/formats.cpp:222`
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `ip_encap_v4.pr.c:272` (`data_len` starts as the PDU's own total size), `:449`
+  (IS-IS takes the 20-byte header off it), `:520-521` (`orig_len = frag_len = data_len`), `:549`
+  (`op_pk_bulk_size_set (ip_pkptr, data_len * 8)` — the datagram's whole size)
+- **Ours:** `sim/modules/ip/src/encap.cpp:251-253`, `:271-283`,
+  `src/forwarding.cpp:786-791` (where the fragment header is derived)
 - **What differs:** The reference models the encapsulated data through bulk size with a zero-sized
-  data field, and its fragment header is 20 bytes.
-- **Observable:** A fragmented IS-IS PDU is split into the wrong number of pieces.
+  data field, and its fragment header is 20 bytes. **The two halves of this entry are one defect,
+  and the second is a consequence of the first.** `data_len` begins as the PDU's total size, so
+  after the IS-IS subtraction `op_pk_bulk_size_set` makes the datagram's total equal the PDU's
+  size exactly: the IP header displaces the first 20 bytes of the PDU instead of adding to it.
+  Ours added the header's 160 bits on top of the whole PDU. Because `fragment_and_send` derives
+  the fragment header as (total size − `frag_len`), that one error is also what produced the
+  40-byte header — there is no separate 40-byte constant anywhere, and the entry's citation of
+  `src/formats.cpp:222` for it was wrong. Fixing the size fixes both halves.
+- **Observable:** A fragmented IS-IS PDU is split into the wrong number of pieces. Measured: a
+  2980-byte IS-IS PDU leaving a 1500-byte MTU is handed to the interface as **2** fragments after
+  the fix (20 bytes of header and 1480 of payload each, ceil(2960/1480) = 2) and was **3** before
+  it (40 bytes of header and 1460 of payload, ceil(2960/1460) = 3, the last carrying 40).
 
 ### I11 — the 1 % bandwidth floor is applied per queue instead of to the pool
 

@@ -940,3 +940,42 @@ TEST_CASE("the outgoing interface load is accumulated and divided by the elapsed
         CHECK(pd->ifaces.at(1).load_bps == Approx(0.0));
     }
 }
+
+TEST_CASE("an IS-IS PDU keeps its own size and fragments on a 20-byte header") {
+    // Finding I10. The reference's encapsulation sets the datagram's size with
+    // `op_pk_bulk_size_set (ip_pkptr, data_len * 8)` (`ip_encap_v4.pr.c:549`), where `data_len`
+    // started as the PDU's own total size (`:272`) and, for IS-IS only, had the 20-byte IP header
+    // taken OFF it (`:449`). An IS-IS datagram's total is therefore the PDU's size exactly: the
+    // header displaces the first 20 bytes of the PDU rather than adding to it.
+    //
+    // Ours added the header's 160 bits on top of the whole PDU. The register filed that and the
+    // 40-byte fragment header as two halves; they are one defect. `fragment_and_send` derives the
+    // header size as (total size - frag_len), so a datagram that is 160 bits too large makes that
+    // difference 40 bytes instead of 20, and every fragment is cut 20 bytes short.
+    Topology topo;
+    NodeIpConfig r = router({iface("10.0.1.1", "255.255.255.0"), iface("10.0.2.1", "255.255.255.0")});
+    NodeIpConfig peer = router({iface("10.0.2.2", "255.255.255.0")});
+    topo.add("R", r, 0, "isis");
+    topo.add("P", peer, 0, "isis");
+    topo.connect("R", 1, "P", 0, SimTime::from_ms(1));
+
+    SendSpec s;
+    s.at = 1.0;
+    s.dest = "10.0.9.9";
+    s.out_intf = 1;
+    // 2980 bytes. With the header displacing 20 of them the datagram is 2980 bytes with a
+    // 2960-byte payload, so a 1500-byte MTU takes 20 bytes of header and 1480 of payload per
+    // fragment: ceil(2960 / 1480) = 2 fragments exactly.
+    s.payload_bits = 2980 * 8;
+    topo.node("R").hooks->sends = {s};
+    REQUIRE(topo.run(sec(3)).has_value());
+
+    const ModuleData* rd = topo.data("R");
+    REQUIRE(rd != nullptr);
+    CHECK(rd->drops_by_reason.empty());
+    // `IP.Traffic Sent` counts every fragment handed to the interface (spec 10.2). With the
+    // 160-bit inflation the header came out as 40 bytes, leaving 1460 per fragment and
+    // ceil(2960 / 1460) = 3 pieces (1460, 1460, 40).
+    CHECK(topo.stat_count("R", stat_name::traffic_sent) == 2);
+    CHECK(rd->forwarded_packets == 1);
+}

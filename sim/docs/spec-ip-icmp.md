@@ -463,6 +463,13 @@ background tracer -2, unspecified -1. Custom higher-layer protocols get ids from
 5. Read `vrf_index`; if != -1 set the datagram's numbered field 1000.
 6. Create `ip_dgram_v4`, put the PDU in `data`, fill the header record: src/dest, connection class,
    `orig_len = frag_len = data_len`, `ttl` from ICI, protocol, tos, compression None,
+   *(added 2026-12-20, finding I10: the datagram's SIZE is then set with
+   `op_pk_bulk_size_set (ip_pkptr, data_len * 8)` — `ip_encap_v4.pr.c:549` — and `data_len` began
+   as the PDU's own total size at `:272`. For every protocol but IS-IS that is the 20-byte header
+   plus the PDU; for IS-IS, where step 4 took 20 bytes off `data_len`, the total is the PDU's size
+   exactly, so the header displaces the first 20 bytes of the PDU instead of adding to it. This
+   matters beyond the wire size: 10.1 derives the fragment header as (total size − `frag_len`),
+   which is 20 bytes only if the total was set this way.)*
    `original_size` = 160 (320 for IPv6) + current total size bits, `CE = 0`, `ECT` = ICI ECN,
    `frag = 0`. Set bulk size = `data_len * 8`. Send on the network stream (ordinary, not forced).
 
