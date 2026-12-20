@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 52
+    open findings: 51
 
 ## Settled by a reading, and NOT a finding
 
@@ -185,14 +185,52 @@ should not spend it again.
 ### O3 — Area Summarization ranges are never aggregated, and the hidden test reads the wrong area
 
 - **Module:** ospf
-- **Status:** open, unverified
-- **Reference:** `ospf_rte_table_v2.ex.c:6109`, `:6134`, `:6221`
+- **Status:** closed 2026-12-20, VERIFIED and fixed
+- **Reference:** `ospf_rte_table_v2.ex.c:6011` (the candidate list is built before the table walk,
+  by `ospf_area_summary_lsa_generate`), `:6109` (`check_area_ptr = ospf_area_lookup (area_list_ptr,
+  entry_ptr->area_id)` -- the **entry's** area, not the one being summarised into), `:6114` (that
+  area's hidden list), `:6134` (that area's advertised list), `:6149-6153` (the cost is raised to
+  the dearest component, or set when the range has none yet, and only then does the loop `break`),
+  `:6227` (the second pass floods a candidate only when its cost is non-zero -- the entry cited
+  `:6221`, which is the list construction four lines earlier, and is corrected here);
+  `ospf_area_v2.ex.c:1010-1066`, which creates one Network-Summary LSA per advertised range of
+  every area **except** the target, at cost 0. All read by hand on 2026-12-20; no `#if 0` on any
+  of it.
 - **Ours:** `sim/modules/ospf/src/spf.cpp:484`, `sim/modules/ospf/src/root_proc.cpp:236`
 - **What differs:** The reference emits one LSA per configured range at the maximum component cost
   and tests the hidden flag against the range's own area. Ours emits per-prefix LSAs and consults
   the destination area. `address_list` and `address_active` are written and never read.
 - **Observable:** A configured hidden range does not suppress, and an aggregated range is
-  advertised as its components.
+  advertised as its components. Measured on an ABR with area 0 and area 0.0.0.1, where area 1
+  holds 172.16.1.0/24 (cost 10) and 172.16.2.0/24 (cost 20) and one `Area Summarization` row names
+  172.16.0.0/16 for area 1: before the fix area 0 received **two** summaries, 172.16.1.0 and
+  172.16.2.0, and **no** 172.16.0.0 -- with `Status` set to hide, the same two. After it, one
+  summary for 172.16.0.0 at cost **20**, mask 255.255.0.0, and none for either component; hidden,
+  nothing at all, not even the aggregate.
+- **Fixed.** `summary_lsa_generate` builds the candidate LSAs first, one per advertised range of
+  every area but the target, and the table walk now applies the range tests **only to an
+  intra-area entry** (an inter-area one is advertised per prefix whatever the ranges say,
+  `:6077-6097`) and reads them off the **entry's own** area. A component inside a hidden range is
+  skipped and no aggregate is created for it; a component inside an advertised range raises that
+  range's candidate and suppresses its own per-prefix LSA; the candidates are installed and
+  flooded in a second pass, gated on cost > 0. `address_list` and `address_active` are both read
+  now, and `address_active` is recomputed once per run rather than once per target area.
+- **Two details of the reference are reproduced rather than tidied:** its `break` after raising a
+  range's cost sits inside the cost test, so a destination inside two overlapping ranges goes on
+  to the next range when the first one's cost did not move; and `ospf_lsa_lookup` has no area in
+  its key, so two areas configuring the same range address share one candidate.
+- **Falsified.** With the whole of `spf.cpp` reverted and the tests kept, 12 assertions fail
+  across the two new cases: `count_summaries(area 0, 172.16.0.0)` 0 against 1, the two component
+  counts 1 against 0 twice, the aggregate's cost -1 against 20, `address_active.front()` false,
+  R1's entry for 172.16.0.0/16 null, its entries for the two components not null, and in the
+  hidden case both component summaries present and both component entries reaching R1. Pinned by
+  `tests/test_areas.cpp` "O3 an advertised Area Summarization range goes out as one LSA at the
+  dearest component" and "O3 a hidden Area Summarization range suppresses its components".
+- **Nothing in the suite saw this before.** `netlab_ospf_tests` stood at 2156 assertions in 162
+  cases both with and without the production change, so no existing test asserted the defect; it
+  is 2189 in 164 with the two new ones. Whole suite, Debug/ASan+UBSan, GCC 15, at c8e67d0a.
+  `spec-ospf.md` section 10.4 gains the verified pseudocode for the second pass and the note on
+  which area's ranges decide.
 
 ### O4 — the retransmission purge on LSA install is router-wide, not area-scoped
 
