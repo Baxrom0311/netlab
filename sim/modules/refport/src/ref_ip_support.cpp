@@ -42,6 +42,14 @@ extern "C" {
 
 namespace kp = netlab::process::kp;
 namespace np = netlab::process;
+
+// PR #207 made ::Objid signed, which is what p_objid_type.h:30-31 says it is. Every crossing of the
+// C/C++ seam is therefore a signedness change, and GCC's -Wsign-conversion does not flag an
+// implicit one here while Clang's does -- #207 found 54 such sites in opnet_c_shim.cpp that GCC
+// reported as zero. This file arrived after that sweep, so its seven were missed and Clang on main
+// went red again. Same remedy as #207: say the conversion, so both compilers and a reader see it.
+constexpr np::ObjId oid(::Objid v) noexcept { return static_cast<np::ObjId>(v); }
+constexpr ::Objid cid(np::ObjId v) noexcept { return static_cast<::Objid>(v); }
 namespace npk = netlab::packet;
 namespace oms = netlab::process::oms;
 
@@ -232,7 +240,7 @@ void ipnl_protwarn_mcast_no_major_port_specified(::Packet*, ::InetT_Address dest
 ::OmsT_Pr_Handle oms_pr_process_register(::Objid node_objid, ::Objid module_objid,
                                          ::Prohandle op_pro_handle, const char* process_name) {
     const np::ProHandle self{op_pro_handle.module, op_pro_handle.slot, op_pro_handle.gen};
-    auto r = oms::oms_pr_process_register(node_objid, module_objid, self, sv(process_name));
+    auto r = oms::oms_pr_process_register(oid(node_objid), oid(module_objid), self, sv(process_name));
     if (!r) return OPC_NIL;
     (void)oms::oms_pr_attr_set(*r, "node objid", np::AttrValue{static_cast<np::ObjId>(node_objid)});
     (void)oms::oms_pr_attr_set(*r, "module objid", np::AttrValue{static_cast<np::ObjId>(module_objid)});
@@ -302,7 +310,7 @@ void ipnl_protwarn_mcast_no_major_port_specified(::Packet*, ::InetT_Address dest
         case OMSC_PR_OBJID: {
             auto* out = va_arg(ap, ::Objid*);
             if (r && out != nullptr) {
-                if (const auto* o = std::get_if<np::ObjId>(&*r)) { *out = *o; rc = OPC_COMPCODE_SUCCESS; }
+                if (const auto* o = std::get_if<np::ObjId>(&*r)) { *out = cid(*o); rc = OPC_COMPCODE_SUCCESS; }
             }
             break;
         }
@@ -356,7 +364,7 @@ void ipnl_protwarn_mcast_no_major_port_specified(::Packet*, ::InetT_Address dest
     prg_list_init(pr_handle_list_ptr);
     np::ObjId node = np::kInvalidObjId;
     if (neighbor_objid != OPC_OBJID_INVALID)
-        node = kp::op_topo_parent(neighbor_objid).value_or(np::kInvalidObjId);
+        node = kp::op_topo_parent(oid(neighbor_objid)).value_or(np::kInvalidObjId);
     std::vector<std::pair<std::string, np::AttrValue>> match;
     va_list ap;
     va_start(ap, attr0_name);
@@ -400,7 +408,7 @@ void ipnl_protwarn_mcast_no_major_port_specified(::Packet*, ::InetT_Address dest
     return r->empty() ? OPC_COMPCODE_FAILURE : OPC_COMPCODE_SUCCESS;
 }
 
-void oms_pr_print_registry(::Objid node_id) { (void)oms::oms_pr_print_registry(node_id); }
+void oms_pr_print_registry(::Objid node_id) { (void)oms::oms_pr_print_registry(oid(node_id)); }
 
 // ---- oms_tan.h ------------------------------------------------------------------------------
 // The stream pair between two modules of one node: the association walk
@@ -409,7 +417,7 @@ void oms_pr_print_registry(::Objid node_id) { (void)oms::oms_pr_print_registry(n
                                          int* in_strm_ptr, int* out_strm_ptr) {
     std::int32_t in_strm = -1;
     std::int32_t out_strm = -1;
-    const bool found = netlab::ip::encap_support::neighbour_streams(module_objid, neighbor_objid, in_strm, out_strm);
+    const bool found = netlab::ip::encap_support::neighbour_streams(oid(module_objid), oid(neighbor_objid), in_strm, out_strm);
     if (in_strm_ptr != nullptr) *in_strm_ptr = in_strm;
     if (out_strm_ptr != nullptr) *out_strm_ptr = out_strm;
     return found ? OPC_COMPCODE_SUCCESS : OPC_COMPCODE_FAILURE;
