@@ -94,8 +94,9 @@ and the WLAN overrides, so every bullet below is now a reading of source. Six di
 out of the check and are findings **W19 to W24**; each bullet says which.
 
 * **RxGroup** filters every receiver channel in the network by the criteria of fact 3: same-node
-  include or exclude (our default: include -- **the reference's WLAN rxgroup stage excludes it
-  unconditionally**, see fact 36 and finding W18), a distance threshold, a free-space pathloss
+  include or exclude (**our default is now EXCLUDE, as `wlan_rxgroup.ps.c:116-120` has it
+  unconditionally** -- changed 2026-12-21 by finding W18, fact 36; the Exclude/Consider attribute
+  belongs to the `rx_group_config` object, a different path, W16), a distance threshold, a free-space pathloss
   threshold, and whether the two are ANDed or ORed. It then prunes by FREQUENCY OVERLAP, which is
   the reference's own `wlan_rxgroup_reduce` (`wlan_support.ex.c:634-805`, the test at `:728`):
   a receiver is kept when `tx_min + tx_bw > rx_min && rx_min + rx_bw > tx_min`, so two BSSs on
@@ -125,12 +126,14 @@ out of the check and are findings **W19 to W24**; each bullet says which.
   `dra_chanmatch` which also compares the data rate, the spreading code and the modulation
   (`dra_chanmatch.ps.c:55`). The WLAN model overrides the stage precisely to drop those three,
   because 802.11 sends control frames at a basic rate below the station's data rate. With the
-  inherited test, two stations configured at different rates could not exchange a frame. A half-duplex radio
-  cannot decode while its own transmitter drives the antenna. The reception still carries its
-  power, which is what makes a station's own transmission appear in its carrier sense - and is
-  why the receiver group includes same-node receivers at all. Without this every station set its
-  own NAV from its own frame. [INFERRED: the reference's stage is compiled into its kernel, so
-  only the consequence could be observed.]
+  inherited test, two stations configured at different rates could not exchange a frame.
+  A half-duplex radio cannot decode while its own transmitter drives the antenna. Until
+  2026-12-21 this module arranged that by letting the station hear itself and demoting the
+  reception to Noise, so that its power reached the carrier sense; **finding W18 replaced that
+  with the reference's arrangement** -- the transmission never enters the station's own receiver
+  group, the MAC learns that it was transmitting from its own transmitter-busy statistic, and a
+  reception the transmission overlapped is discarded by the MAC's own flag rather than by having
+  its SNR destroyed. Section 4.2 has the three parts and their measurements.
 * **TaGain / RaGain** look up the mounted `AntennaPattern` by nearest great-circle direction and
   return its gain in dB; with no pattern mounted, 0 dB. Patterns are data: `from_points`,
   `isotropic()` and `sector(peak, beamwidth, sidelobe)`.
@@ -269,6 +272,52 @@ the `nav + DIFS` term of the deference target carries the EIFS even after the fl
 which is the device the reference uses for it. An error-free reception during the EIFS ends it.
 On 802.11b DSSS that is 364 us where a DIFS is 50 us, so a collision is expensive, and section
 6.1 records what that costs against Bianchi.
+
+**A station does not hear its own transmission** (finding W18, fixed 2026-12-21). It used to:
+`include_same_node` defaulted to include, the self-transmission arrived at the station's own
+receiver as a `MatchStatus::Noise` reception, and its power was what made the carrier sense read
+busy while the station was on the air. `wlan_rxgroup.ps.c:116-120` excludes it unconditionally,
+so three things had to change together, and **each was reverted on its own and measured**:
+
+1. **The exclusion itself** (`pipeline.hpp`, `RxGroupCriteria::include_same_node`, now false, and
+   the same-node demotion removed from `stages::chanmatch`). Reverted alone, the W16 case reads a
+   two-member receiver group where the reference has one: `2 == 1` on both transmitters, and the
+   station's own receiver back in its own group.
+2. **The MAC's `rcvd_bad_packet` equivalent** (`WlanMac::self_overlap_`, set where
+   `wlan_mac.pr.m` sets it at `:7247` -- a receiver's power rising above threshold while this
+   station transmits, at most once per transmission, the reference's own guard from
+   `wlan_frame_transmit:1902-1906` -- and at `:7291`, a frame handed up while the transmitter is
+   still on the air; consumed at `:4360` as one disjunction with the ecc stage's verdict). Without
+   it a reception that overlapped our transmission would now be ACCEPTED and delivered, because
+   nothing spoils its SNR any more. Reverted alone: `self_overlap_discards()` falls to **0** and
+   two colliding saturated stations deliver each other's frames. The consumption also carries
+   4360's own gate -- the EIFS is armed unconditionally when the ecc stage rejected the frame, but
+   for one spoiled only by the flag it needs `expected_frame_type == WlanC_None` and an idle
+   transmitter, so a station awaiting an ACK or a CTS does not arm an EIFS for a reception its own
+   transmission spoiled; its response timeout handles that. One bound is ours and not the
+   reference's: the reference consumes the flag at the next frame handed up, which is safe because
+   its PHY hands up every reception it began, erroneous ones included, while ours destroys a
+   `MatchStatus::Noise` reception without handing it up. A Noise reception that raised the power
+   during a transmission would therefore leave the flag set to spoil a later innocent frame, so the
+   flag is also cleared when the transmitter falls silent with nothing on the air at the receiver --
+   the one state in which no overlapped reception can still be due to arrive.
+3. **The idleness clock after our own transmission.** This is the part with teeth and the one no
+   aggregate would have caught. The DIFS before the next contention ran from `rcv_idle_time_`,
+   which the self-reception's power falling used to stamp at the end of our own frame. For a
+   UNICAST sender nothing shows when that goes away, because the ACK that follows is itself a
+   reception whose end restamps the clock -- which is exactly why **the DCF curve does not move
+   at all**. A saturated BROADCAST sender has no ACK and no response timeout: MEASURED on this
+   build, with the stamp 623 frames in 0.5 s and a minimum inter-frame gap of **50 000 000 ps,
+   exactly one DIFS**, which is what `origin/main` at 99b87c4d measured before any of W18; with
+   the stamp alone reverted, **679 frames and a minimum gap of ZERO** -- back-to-back frames with
+   no interframe space. The stamp is now taken from the transmitter-busy statistic going low,
+   which is the instant our last bit leaves.
+
+The three together leave the saturated-BSS curve **bit-for-bit unchanged** -- 0.859557, 0.839751,
+0.804101 at 2, 5 and 10 stations, the same figures section 6.1 records, so the ten-station
+headroom is still 0.039899 below the analysis's 0.844 against the test's 0.040 band. That is not a
+coincidence and it is the reason the fix is safe: in a unicast BSS every path through it is
+reached the same way at the end as at the beginning, and only the mechanism differs.
 
 A response - an ACK, a CTS, or the frame that follows a CTS - goes out at an explicit due time of
 `(end of the frame that caused it) + SIFS`, and not off the idleness clock. The idleness clock
@@ -949,11 +998,12 @@ whose results looked wrong and going back to check.
     or `OPC_TDA_RA_ND_FAIL`, and arms the 6 us 11g signal extension only `if (accept)`. So in the
     reference a reception that overlaps the station's own transmission keeps its SNR, keeps
     `accept` TRUE, and is discarded ONLY by the MAC's `rcvd_bad_packet` flag. **Ours reaches the
-    same discard by the opposite mechanism**: `include_same_node` defaults to true
-    (`pipeline.hpp:115`) and `stages::chanmatch` demotes the reception to `MatchStatus::Noise`
-    (`pipeline.cpp:194-202`) so that its power swamps the concurrent one. Finding W18 is open on
-    this, now VERIFIED rather than PLAUSIBLE, and section 2.1's "shipped default: include" is ours
-    and not the reference's.
+    same discard by the opposite mechanism**: `include_same_node` defaulted to true
+    (`pipeline.hpp:115`) and `stages::chanmatch` demoted the reception to `MatchStatus::Noise`
+    (`pipeline.cpp:194-202`) so that its power swamped the concurrent one. **Fixed and closed
+    2026-12-21**; section 4.2 below records the three parts, why none of them can ship without the
+    others, and the figures. Section 2.1's "shipped default: include" was ours and not the
+    reference's, and is now exclude.
 
 ## 10. Open items
 

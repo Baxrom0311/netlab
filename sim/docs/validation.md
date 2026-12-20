@@ -4410,7 +4410,21 @@ W1 shortens the wait-for-response timer from 334 us to `EIFS - DIFS` = 314 us an
 its expiry, so it changes when a station retransmits after a failure. A change in contention and
 therefore in throughput is the expected consequence of that fix, not a regression, and **W1
 stays**. The rows below are compared against the superseded figures; the current ones are
-0.859557, 0.839751 and 0.804101. That matters here: the comparison is of simulated throughput, which the optimisation level
+0.859557, 0.839751 and 0.804101.
+
+**Re-measured 2026-12-21 on the branch that fixes finding W18, same build and same command:
+0.859557, 0.839751, 0.804101, with 38, 158 and 273 simultaneous starts -- bit-for-bit the figures
+above.** W18 replaces the mechanism by which a station knows it is transmitting: it no longer
+hears its own transmission (`wlan_rxgroup.ps.c:116-120`), a reception its transmission overlapped
+is now discarded by the MAC's `rcvd_bad_packet` equivalent rather than by having its SNR
+destroyed, and the idleness clock after a transmission is stamped from the transmitter rather than
+from the receiver's power falling. It is a three-part change to the carrier-sense path and it
+moves this curve by **nothing at all**, down to the collision counts. That is not luck: in a
+unicast BSS every path through it reaches the same outcome at the end as at the beginning, and the
+one case where the old mechanism was load-bearing -- a saturated broadcast sender, which has no
+ACK to restamp the clock -- is not in this scenario. `sim/docs/wireless.md` section 4.2 records
+that case and its measurement (623 frames and a one-DIFS minimum gap, against 679 frames and a
+gap of zero with the stamp reverted). That matters here: the comparison is of simulated throughput, which the optimisation level
 cannot move, so the thirty-fold speed difference between the builds is irrelevant to it.
 
 | stations | ns-3.46 mean | share of ceiling | ns-3 rel. n=2 | Bianchi rel. n=2 | ours rel. n=2 |
