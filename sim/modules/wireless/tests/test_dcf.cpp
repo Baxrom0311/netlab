@@ -545,13 +545,23 @@ TEST_CASE("Retransmission Attempts is written per fragment and on a retry-limit 
     }
 
     SECTION("a four-fragment MSDU yields four samples, not one") {
-        // 4000-octet MSDUs at a 1000-octet fragmentation threshold: four fragments each, every
+        // 2000-octet MSDUs at a 500-octet fragmentation threshold: four fragments each, every
         // one acknowledged, no collisions (B only ever sends ACKs). The reference writes on
         // every fragment's ACK, so the sample count must be four per delivered MSDU.
+        //
+        // RE-BASED 2026-12-20. This section was written against 4000-octet MSDUs on a tree where
+        // finding W11 was open, and it broke the moment W11's fix landed: an MSDU of 32000 bits
+        // is over the reference's 18432-bit maximum, so with `Large Packet Processing` off it is
+        // now refused at admission and nothing reaches the air at all - station b delivered 0.
+        // Isolated by disabling W11's admission term alone, which made this section pass again
+        // unchanged. Nothing about W1, W5 or the NAV was involved and no shipped fix is wrong;
+        // the input was simply illegal under a finding that had not landed when it was chosen.
+        // 16000 bits is inside the maximum and divides into four 4000-bit fragments exactly, so
+        // the section measures what it always meant to.
         Scenario s;
         StationOptions o = saturated(0.0, 1, 2, 11'000'000.0);
-        o.packet_size = "constant (32000)";  // 4000 octets
-        o.frag_threshold_octets = 1000;
+        o.packet_size = "constant (16000)";  // 2000 octets, inside the 18432-bit MSDU maximum
+        o.frag_threshold_octets = 500;
         o.interarrival = "constant (0.01)";
         auto a = s.b().add_station("a", o);
         auto b = s.b().add_station("b", quiet(100.0, 2, 1));
@@ -570,9 +580,12 @@ TEST_CASE("Retransmission Attempts is written per fragment and on a retry-limit 
         // four ahead of the delivered count.
         CHECK(ma->fragments_sent() >= mb->msdus_delivered() * 4);
         CHECK(ma->fragments_sent() <= mb->msdus_delivered() * 4 + 4);
-        // Four samples per completed MSDU: before the fix this was one per MSDU, a quarter of
-        // this. Measured on this machine: 90 MSDUs delivered, 360 samples.
+        // Four samples per completed MSDU: before W3's fix this was one per MSDU, a quarter of
+        // this.
         CHECK(v.size() == mb->msdus_delivered() * 4);
+        // Measured on this machine 2026-12-20, re-based: 90 MSDUs delivered, 360 samples. The
+        // interarrival sets both, not the frame size, so these are the same two numbers the
+        // 4000-octet version produced before W11 landed.
         CHECK(mb->msdus_delivered() == 90);
         CHECK(v.size() == 360);
     }
