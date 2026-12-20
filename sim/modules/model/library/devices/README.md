@@ -7,6 +7,12 @@ destination instat index, and the transceiver channel counts and per-channel dat
 formats. `index.tsv` is the census; `sim/modules/model/tests/test_device_library.cpp` checks the
 documents against it and against the structural rules.
 
+**How many of these devices can run** is a separate question with a separate test:
+`sim/modules/model/tests/test_device_coverage.cpp` measures each device against the product's
+process-model registry and asserts the figures `sim/docs/node-models.md` section 2a publishes.
+Read that section before quoting any "N devices work" number - it states which of four definitions
+each figure answers, because two published figures once differed by seven times for want of one.
+
 **Provenance.** Extracted from the reference installation's binary `.nd.m` files with its own
 `Ema_Model_Code_Gen` (`sim/CONTRACT.md`, "Using the reference's source"). The extractor, the
 generated EMA sources and the staging JSON stay outside this repository, at

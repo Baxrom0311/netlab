@@ -18,6 +18,14 @@
  * This header is a C surface. It must stay compilable by a C compiler: no C++ in it.
  */
 
+/* PrgT_List is the reference's VosT_Ll_Desc, so this header needs vos.h. 71 sources reach
+ * prg_list_funcs.h without opnet.h, so it cannot be left to opnet.h to have included it. vos.h is
+ * C-only here -- see the note on it in opnet.h -- and a C++ translation unit gets the same
+ * declarations from opnet.h's own half instead. */
+#if !defined(__cplusplus)
+#include <vos.h>
+#endif
+
 #ifndef NETLAB_PRG_TYPES_H_INCL_
 #define NETLAB_PRG_TYPES_H_INCL_
 
@@ -57,15 +65,22 @@ typedef PrgT_Compcode   Prg_Compcode;
 
 /* ------------------------------------------------------------------------------------------
  * PRG_ARG_UNUSED wraps a PARAMETER NAME inside a declaration -- `int PRG_ARG_UNUSED (in_intf)`
- * in ip_firewall.ex.c:4115, in both the prototype and the definition -- so it must expand to the
- * name. The unused attribute is added because the parameter then really is unused and this
- * project builds reference C under -Wall -Wextra -Werror with no per-file relaxation; without it
- * every one of the 1115 occurrences would be an error.
+ * in ip_firewall.ex.c:4115, in both the prototype and the definition. prg.h:28 forwards it to
+ * VOS_ARG_UNUSED, which vos.h:1103-1109 defines as nothing in C++ and as a RENAME to
+ * unused_arg_<name> in C. The rename is the point and not a detail: ip/ip_dispatch.pr.c:12631
+ * wraps a parameter called `code` and then declares a local `int code` at :12641, which only
+ * compiles because the parameter has been renamed away. Expanding to the bare name, as the
+ * reconstruction here did, makes that a redeclaration.
+ *
+ * The unused attribute is ours and is kept: the parameter then really is unused, and without it
+ * every one of the 1115 occurrences would be an error under this project's bar.
  * ---------------------------------------------------------------------------------------- */
-#if defined(__GNUC__)
-#define PRG_ARG_UNUSED(_name)   _name __attribute__ ((unused))
+#if defined(__cplusplus)
+#define PRG_ARG_UNUSED(_name)
+#elif defined(__GNUC__)
+#define PRG_ARG_UNUSED(_name)   unused_arg_ ## _name __attribute__ ((unused))
 #else
-#define PRG_ARG_UNUSED(_name)   _name
+#define PRG_ARG_UNUSED(_name)   unused_arg_ ## _name
 #endif
 
 /* Allocation flag taken by prg_pmo_define_with_props. */
@@ -74,22 +89,14 @@ typedef PrgT_Compcode   Prg_Compcode;
 /* ------------------------------------------------------------------------------------------
  * List. The layout is REAL and not opaque, because reference model structs embed PrgT_List BY
  * VALUE: with an incomplete type 361 of the 555 sources fail with "field has incomplete type".
- * The members are ours; nothing in the corpus reads them, every access goes through the
- * procedures in prg_list_funcs.h, so the only constraint usage imposes is that an all-zero
- * PrgT_List is a valid empty list -- which it is, and which matters because models embed one in
- * a state block the kernel zeroes and then use it without calling prg_list_init.
+ * It is no longer ours. The reference's own prg_list_funcs.h:20 and prg.h:36 say the list IS the
+ * virtual OS's, and vos.h:1352-1366 gives it six members where the reconstruction here had three
+ * -- 40 bytes against 24, in a struct models embed in a state block. The reconstruction also made
+ * PrgT_List_Cell a type of its own, where the reference has model code hold cells as VosT_Ll_Cell*
+ * directly, which is what nine sources failed on.
  * ---------------------------------------------------------------------------------------- */
-typedef struct PrgT_List_Cell {
-    struct PrgT_List_Cell*  next;
-    struct PrgT_List_Cell*  prev;
-    void*                   data;
-} PrgT_List_Cell;
-
-typedef struct PrgT_List {
-    PrgT_List_Cell*         head;
-    PrgT_List_Cell*         tail;
-    int                     size;
-} PrgT_List;
+typedef VosT_Ll_Cell    PrgT_List_Cell;
+typedef VosT_Ll_Desc    PrgT_List;
 
 typedef PrgT_List       Prg_List;
 
@@ -128,7 +135,10 @@ typedef int             PrgT_Mt_Spinlock;
 #define PRGC_MT_SPINLOCK_INIT   0
 
 typedef struct PrgT_Mutex       PrgT_Mutex;
-/* PrgT_Random_Gen is typedef'd by the reference's own osys_random.h, under ref/include/. */
+/* The same typedef the reference's own osys_random.h:35,73 makes. Repeated rather than included
+ * because osys_random.h includes prg.h, which includes this header. */
+typedef struct OsysT_Random_Stream_Handle   OsysT_Random_Stream_Handle;
+typedef OsysT_Random_Stream_Handle          PrgT_Random_Gen;
 
 #if defined(__cplusplus)
 }

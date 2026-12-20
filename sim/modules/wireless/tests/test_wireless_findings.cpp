@@ -898,3 +898,29 @@ TEST_CASE("K11: wlan_mac never has two true transition conditions at once",
     CHECK(ma->engine().ambiguous_transitions() == 0);
     CHECK(mb->engine().ambiguous_transitions() == 0);
 }
+
+TEST_CASE("W20: a WLAN channel match ignores the data rate, as the reference's stage does",
+          "[findings][w20]") {
+    // `wlan_chanmatch.ps.c:29-57` reads the two frequencies and the two bandwidths and nothing
+    // else. `dra_chanmatch.ps.c:55` -- the kernel default this module used to wrap -- also
+    // compares the data rate, the spreading code and the modulation, and the WLAN model overrides
+    // the stage precisely to drop those three. With the inherited test in place, two stations
+    // configured at different data rates on the same channel marked every reception between them
+    // `MatchStatus::Noise` and could not exchange one frame.
+    Scenario s;
+    StationOptions fast = station(0.0, 1, 2, 11'000'000.0);
+    fast.interarrival = "constant (0.05)";
+    StationOptions slow = station(5.0, 2, 1, 1'000'000.0);
+    slow.interarrival = "constant (0.05)";
+    auto a = s.b().add_station("a", fast);
+    auto b = s.b().add_station("b", slow);
+    REQUIRE(s.n().run_until(SimTime::from_seconds(1.0)).has_value());
+
+    WlanMac* ma = s.mac_of(a);
+    WlanMac* mb = s.mac_of(b);
+    REQUIRE(ma != nullptr);
+    REQUIRE(mb != nullptr);
+    // Both directions carry traffic. With the data-rate comparison restored both counts are 0.
+    CHECK(mb->msdus_delivered() >= 1);
+    CHECK(ma->msdus_delivered() >= 1);
+}

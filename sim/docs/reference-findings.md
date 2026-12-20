@@ -3129,6 +3129,217 @@ should not spend it again.
   other", are unreachable -- the guard they sit under already requires that neither timer is
   pending.
 
+### W19 — the reception-power threshold is applied one stage too late, and gates the wrong thing
+
+- **Module:** wireless
+- **Status:** open, VERIFIED 2026-12-20. Filed from the reference's own pipeline-stage source,
+  recovered for W18 (105 `.ps.c` files, `~/opnet_std/pipeline_stages/`). Not yet measured.
+- **Reference:** `~/opnet_std/pipeline_stages/wlan_power.ps.c`, read 2026-12-20. The
+  `"Packet Reception-Power Threshold"` lives in the **power** stage and it does three things
+  there, none of which is an accept test.
+  - `:178-179` is the lock test: a packet is considered for reception only when
+    `rx_state_ptr->rx_end_time <= current_time`, i.e. the receiver is idle (with a jammer
+    exemption on the second disjunct).
+  - `:183` is the threshold, and it is a **strict** `>`:
+    `if (rcvd_power > rx_state_ptr->rx_power_thresh)`.
+  - `:196-201` is what it decides. Inside that test, a packet the channel-match stage had set to
+    `OPC_TDA_RA_MATCH_NOISE` is **PROMOTED to `OPC_TDA_RA_MATCH_VALID`** and its `Accept` field
+    set to `WLANC_NEIGHBOR_BSS_PKT_REJECT`, which `wlan_ecc.ps.c` then reads back as
+    `current_status` and turns into `accept = OPC_FALSE`. So a powerful but imperfectly matched
+    frame from a neighbouring BSS is deliberately made a valid reception that **blocks the
+    receiver** and is discarded afterwards, rather than being left as mere noise.
+  - `:292-296` is the other half: only a packet whose power exceeds the threshold advances
+    `rx_state_ptr->rx_end_time`. A sub-threshold frame never makes the receiver busy at all.
+- **Ours:** `sim/modules/wireless/src/pipeline.cpp:68` (the threshold is passed to
+  `stages::ecc`), `:194-202` (`stages::chanmatch`, which has no promotion);
+  `sim/modules/wireless/src/medium.cpp:568-577` (`RadioReceiver::refresh_noise`)
+- **What differs:** three things. (1) **The stage.** We apply the threshold as a condition of
+  `accept` in the ecc stage, so a sub-threshold frame is received, segmented, error-allocated and
+  only then rejected; the reference never lets it lock the receiver or mark it busy. (2) **The
+  comparison.** Ours is at-or-above, the reference's is strictly above, so a reception landing
+  exactly on the threshold is accepted here and refused there. (3) **The promotion is absent.** A
+  `MatchStatus::Noise` reception stays noise here whatever its power, so a strong foreign-BSS
+  frame adds interference and nothing else, where in the reference it occupies the receiver for
+  its whole duration and is then dropped by the MAC.
+- **Observable:** Derived from the source, not yet measured. (3) is the largest: two BSSs on
+  partially overlapping channels, where the reference's receiver is blocked for the foreign
+  frame's air time and ours stays available. (2) is one comparison on an exact equality. (1) shows
+  up as work done and statistics written for a frame the reference discards earlier. Measuring any
+  of them needs the two-BSS partial-overlap scenario this module does not yet build.
+
+### W20 — the WLAN channel match compares data rate, spreading code and modulation; the reference's compares frequency and bandwidth only
+
+- **Module:** wireless
+- **Status:** closed 2026-12-20 by fix, VERIFIED.
+- **Reference:** `~/opnet_std/pipeline_stages/wlan_chanmatch.ps.c:29-57`, read 2026-12-20. The
+  whole stage reads four attributes -- `OPC_TDA_RA_TX_FREQ`, `OPC_TDA_RA_TX_BW`,
+  `OPC_TDA_RA_RX_FREQ`, `OPC_TDA_RA_RX_BW` -- and nothing else. Non-overlapping bands at `:39`
+  give `OPC_TDA_RA_MATCH_IGNORE`; `if ((tx_freq != rx_freq) || (tx_bw != rx_bw))` at `:47` gives
+  `OPC_TDA_RA_MATCH_NOISE`; anything else is `OPC_TDA_RA_MATCH_VALID` at `:55`. There is no test
+  of the data rate, the spreading code or the modulation.
+  - **The kernel's default stage is different, and that is the point.**
+  `~/opnet_std/pipeline_stages/dra_chanmatch.ps.c:55` is
+  `(tx_freq != rx_freq) || (tx_bw != rx_bw) || (tx_drate != rx_drate) || (tx_code != rx_code) ||
+  (tx_mod != rx_mod)`. The WLAN model overrides the stage precisely to DROP those three tests,
+  because 802.11 varies the rate per frame -- a control frame goes out at a basic rate while the
+  station's data rate is higher -- and a rate test would make every such frame noise.
+- **Ours:** `sim/modules/wireless/src/pipeline.cpp:194-202`;
+  `sim/modules/netmodel/src/pipeline.cpp:262-281` (`radio_chanmatch`, the kernel default this
+  module was wrapping); `sim/modules/wireless/src/builder.cpp:155`, `:163`
+- **What differs:** `stages::chanmatch` called `netmodel::stages::radio_chanmatch()` and then
+  added the same-node demotion. The netmodel default is a faithful `dra_chanmatch` -- it compares
+  `data_rate_bps`, `spreading_code` and `modulation` -- so this module was applying the KERNEL
+  default's test set where the reference's WLAN model applies a smaller one. `WlanBuilder` gives a
+  station's transmitter and receiver the same `data_rate_bps` (`builder.cpp:155`, `:163`), so a
+  single-rate network never noticed; two stations configured at different data rates could not
+  exchange a single frame, every reception between them being `MatchStatus::Noise`.
+- **Observable:** **MEASURED** at a2aeb768 + this change, Debug build with ASan and UBSan, GCC 15.
+  Two stations on channel 1 five metres apart, one configured at 11 Mbit/s and one at 1 Mbit/s,
+  each offering an MSDU every 50 ms for one second. With the fix both directions carry traffic.
+  **Falsified** by restoring only the three inherited comparisons, leaving everything else: both
+  delivery assertions fail as **`0 >= 1`** -- not one frame gets through in either direction,
+  because every reception between them is `MatchStatus::Noise`. Pinned by
+  `W20: a WLAN channel match ignores the data rate, as the reference's stage does`
+  (`tests/test_wireless_findings.cpp:902`).
+- **One test rewritten, the seventh such rewrite in this register.**
+  `closure and chanmatch stop the chain where they should` (`tests/test_pipeline.cpp:343`)
+  asserted `noise.match == MatchStatus::Noise` for an overlapping band at a different data rate,
+  which is `dra_chanmatch`'s verdict and not the WLAN stage's; it failed as `0 == 1` on the fix.
+  It now asserts `MatchStatus::Valid` there, keeps a Noise assertion on a band that overlaps
+  without being identical (the `:47` test), and adds a direct call to
+  `netmodel::stages::radio_chanmatch()` asserting that the KERNEL default still compares the rate
+  -- so the netmodel stage cannot be changed by accident on the strength of this finding.
+
+### W21 — every reference pipeline stage propagates at 3.0e8 m/s; we use the exact speed of light
+
+- **Module:** netmodel (used by wireless)
+- **Status:** open, VERIFIED 2026-12-20. Filed from the recovered pipeline-stage source. Not yet
+  measured end to end, but the arithmetic is exact and given below.
+- **Reference:** `~/opnet_std/pipeline_stages/dra_propdel.ps.c:19`,
+  `#define PROP_VELOCITY 3.0E+08`, used at `:44` and `:47`
+  (`start_prop_delay = start_prop_distance / PROP_VELOCITY`), and
+  `~/opnet_std/pipeline_stages/dra_power.ps.c:25`, `#define C 3.0E+08  /* speed of light (m/s) */`,
+  used at `:94` for `lambda = C / tx_center_freq`. Both re-read 2026-12-20. Every radio stage of
+  the reference that needs a propagation velocity uses the rounded constant, not the defined
+  value of c.
+- **Ours:** `sim/modules/netmodel/include/netlab/netmodel/geometry.hpp:11`
+  (`kSpeedOfLight = 299'792'458.0`); `sim/modules/netmodel/src/pipeline.cpp:288-295`
+  (`radio_propdel`), `:150-157` (`friis_power_w`)
+- **What differs:** 3.0e8 against 299 792 458, a ratio of 1.000692. Two consequences, both exact.
+  (1) **Propagation delay is 0.0692 % longer here.** At 100 m the reference's delay is
+  333 333 ps and ours is 333 564 ps -- a **231 ps** difference, two orders of magnitude larger
+  than the one picosecond that finding W15 was refused over, and it moves every frame arrival
+  time in every radio scenario. (2) **Received power is 0.1385 % lower here**, because lambda
+  enters squared: `(3.0e8 / 299792458)^2 = 1.001385`, i.e. 0.0060 dB, which propagates through the
+  SNR and the BER curve.
+- **Observable:** The first is directly visible as a frame's arrival time and therefore as every
+  DCF timing figure derived from it; `wireless.md` section 2.1's quoted received powers
+  (4.891443880259642e-09 W at 10 m and the rest) were all computed with the exact constant and
+  would move in the fourth significant figure. **Deliberately not changed in this wave**: it is a
+  one-line change in a foundation module that every radio figure in the repository rests on, so it
+  needs its own wave with the figures re-measured rather than a line in a findings wave.
+
+### W22 — interference accumulation is dynamic here and monotone there, and the reference exempts a back-to-back reception
+
+- **Module:** netmodel, wireless
+- **Status:** open, VERIFIED on the reference side 2026-12-20; the consequence is derived and
+  needs a reference run to confirm, which is said plainly below rather than asserted.
+- **Reference:** `~/opnet_std/pipeline_stages/dra_inoise.ps.c` and
+  `~/opnet_std/pipeline_stages/wlan_inoise.ps.c`, read 2026-12-20; the two are the same code bar
+  the WLAN one's jammer clause. The stage takes TWO packets, the one being received and the one
+  arriving, and:
+  - `:31` exempts the boundary outright --
+    `if (op_td_get_dbl (pkptr_prev, OPC_TDA_RA_END_RX) != op_sim_time ())` -- so a reception that
+    ends exactly as another begins is "just a near miss, or perhaps back-to-back packets" in the
+    reference's own words: no collision is counted and no power is accumulated;
+  - inside that test it increments `OPC_TDA_RA_NUM_COLLS` on **both** packets;
+  - then accumulates `op_td_increment_dbl (pkptr_arriv, OPC_TDA_RA_NOISE_ACCUM, prev_rcvd_power)`
+    when the ARRIVING one is `MATCH_VALID`, and the mirror when the PREVIOUS one is. The guard is
+    on the victim, not on the interferer, so a `MATCH_NOISE` interferer still spoils a valid
+    reception -- and nothing in the stage set ever subtracts.
+- **Ours:** `sim/modules/wireless/src/medium.cpp:568-577`
+  (`RadioReceiver::refresh_noise`); `sim/modules/netmodel/src/pipeline.cpp:321-325`
+  (`radio_inoise`, which is empty)
+- **What differs:** `refresh_noise` recomputes every active reception's `noise_accum_w` as the
+  total power at the receiver minus its own, every time the active set changes. That makes the
+  accumulated noise **fall again when an interferer finishes**, where the reference's
+  `NOISE_ACCUM` is incremented and never decremented, so an interferer that overlapped the first
+  bit of a frame keeps depressing that frame's SNR to its last bit. Ours also has no boundary
+  exemption: a reception ending in the same picosecond as another begins is counted as
+  interference on both sides here and on neither there. `wireless.md` section 2.1 says "INoise
+  does nothing", which is true of the netmodel stage but reads as a statement about the reference,
+  where the stage does all of the above.
+- **Observable:** Derived. A frame overlapped only at its start has a lower SNR over its tail in
+  the reference than here, so its allocated bit errors differ; the boundary exemption is an exact
+  equality on `END_RX`, which our segmentation reaches on every back-to-back pair. **What is not
+  decidable from the stage source** is whether the kernel re-runs the chain in a way that
+  effectively rebuilds `NOISE_ACCUM` per segment -- the stage is only ever handed two packets, and
+  the accumulate-only direction is visible, but the kernel's own call pattern is not. Settling it
+  needs a reference run with two overlapping transmitters, which is the measurement this entry is
+  waiting on.
+
+### W23 — the error stage stops drawing once the ECC threshold is passed, and spends one uniform where we spend a binomial
+
+- **Module:** netmodel
+- **Status:** open, VERIFIED 2026-12-20. Filed from the recovered pipeline-stage source.
+- **Reference:** `~/opnet_std/pipeline_stages/dra_error.ps.c`, read 2026-12-20. Three things our
+  stage does not do.
+  - **It returns before drawing anything** when the errors already allocated put the packet past
+    the threshold: `prev_num_errs = op_td_get_int (pkptr, OPC_TDA_RA_NUM_ERRORS);` then, if that
+    is positive and `(double) prev_num_errs / pklen > ecc_thresh`, `FOUT` -- no RNG draw is made
+    for this segment or any later one of that packet.
+  - **It stops inside the accumulation loop** for the same reason: once
+    `(prev_num_errs + num_errs + 1) / pklen > ecc_thresh` it increments `num_errs` and breaks.
+  - **It spends exactly one draw.** `r = op_dist_uniform (1.0)` once, then walks the exact
+    binomial pmf -- `log_arrange + log_p1 + log_p2` built from `lgamma`-based log factorials --
+    accumulating until it passes `r`. The segment size is
+    `round (elap_time * data_rate)` with `elap_time = op_sim_time () - OPC_TDA_RA_SNR_CALC_TIME`,
+    and the degenerate cases are `pe == 0.0 || seg_size == 0` giving 0 and `pe >= 1.0` giving
+    `seg_size`.
+  - It also publishes `OPC_TDA_RA_ACTUAL_BER` as `num_errs / seg_size` -- **this segment's**
+    ratio -- falling back to `pe` when `seg_size` is zero.
+- **Ours:** `sim/modules/netmodel/src/pipeline.cpp:353-357` (`radio_error`), `:126-131`
+  (`sample_bit_errors`), `:196-199` and `:333-338` (`radio_ecc`, where `actual_ber` is set)
+- **What differs:** (1) No early exit of either kind, so we keep allocating errors over a packet
+  the reference has already given up on -- same verdict, more work, and a different number of RNG
+  draws. (2) `rng::binomial` against one uniform and an inverse CDF: the draw COUNT per segment
+  differs, which is a stream-position difference wherever a radio receiver's stream is shared.
+  (3) `actual_ber` is **cumulative over the whole packet** here (`num_errors / size_bits` in
+  `radio_ecc`) and **per segment** there (`num_errs / seg_size` in the error stage), so the two
+  are not the same quantity even when every error count agrees. The degenerate cases agree:
+  `sample_bit_errors` returns 0 for no bits or no BER and `bits` for `ber >= 1.0`.
+- **Observable:** The verdict does not move -- both reach the same accept decision -- so what
+  moves is the published `Actual BER`, the RNG stream position, and the work done. Not measured:
+  the honest statement is that (3) is a wrong number wherever `actual_ber` is read, and (1) and
+  (2) are parity questions that only a reference run or a draw-count probe settles.
+
+### W24 — the kernel's default receiver group applies no criteria at all
+
+- **Module:** wireless
+- **Status:** closed 2026-12-20 as a DOCUMENTATION CORRECTION, VERIFIED -- no code change, and
+  the reason is below.
+- **Reference:** `~/opnet_std/pipeline_stages/dra_rxgroup.ps.c`, read 2026-12-20. The whole stage
+  is one lazy initialisation and one unconditional answer: if the receiver channel has no state it
+  allocates a `DraT_Rxch_State_Info` and sets `signal_lock = OPC_FALSE`, then "By default, all
+  receivers are considered as potential destinations" and `FRET (OPC_TRUE)`. It applies no
+  distance threshold, no pathloss threshold, no same-node test and no AND/OR combination of any of
+  them. Its real job is to create the per-receiver-channel state that `dra_power` locks
+  (`dra_power.ps.c:74-80`) and `dra_ecc` clears.
+- **Ours:** `sim/modules/wireless/src/pipeline.cpp:144-192` (`stages::rxgroup`);
+  `sim/modules/wireless/include/netlab/wireless/pipeline.hpp:115`
+- **What differs:** Nothing in the code -- `RxGroupCriteria` is a faithful reading of the
+  `rx_group_config` utility object's attributes (fact 3), and the frequency pruning is a faithful
+  reading of `wlan_rxgroup_reduce` (finding W16). What was wrong was `wireless.md` section 2.1,
+  which presented those criteria as **the default stage's** contract. They are not: the kernel
+  default has no criteria, the WLAN override tests the node identity and the subnet
+  (`wlan_rxgroup.ps.c:116-126`, finding W18), and the thresholds belong to a configuration object
+  that the reference consults INSTEAD of the pruning. Three different mechanisms were described as
+  one.
+- **Observable:** None -- this is a reading, not a behaviour. It is filed rather than silently
+  corrected because the section it corrects was the evidence for several other readings, and
+  because `signal_lock` living in the receiver-channel state that this stage creates is what
+  finding W19 and the power stage turn on.
+
 ### T17 — the go-back-N resend does not write the retransmission count here
 
 - **Module:** tcp

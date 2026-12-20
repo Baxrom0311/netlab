@@ -192,9 +192,27 @@ Stage closure(double max_range_m, bool earth_line_of_sight) {
 }
 
 Stage chanmatch() {
-    const Stage base = netmodel::stages::radio_chanmatch();
-    return [base](TransmissionData& td, const StageContext& c) {
-        base(td, c);
+    return [](TransmissionData& td, const StageContext&) {
+        // ADAPTED FROM THE REFERENCE (finding W20), `wlan_chanmatch.ps.c:29-57`: the WLAN model
+        // overrides the stage to read FOUR attributes and no others -- the two frequencies and the
+        // two bandwidths. Non-overlapping bands are ignored, unequal frequency or bandwidth is
+        // noise, anything else is valid. It is NOT `dra_chanmatch`, whose noise test also compares
+        // the data rate, the spreading code and the modulation (`dra_chanmatch.ps.c:55`), and that
+        // is deliberate: 802.11 sends control frames at a basic rate while the station's data rate
+        // is higher, so a rate test would make every such frame noise.
+        const auto* tx = td.tx_attrs;
+        const auto* rx = td.rx_attrs;
+        if (!tx || !rx) {
+            td.match = MatchStatus::Ignore;
+            return;
+        }
+        if (netmodel::stages::band_overlap(tx->min_frequency_hz, tx->bandwidth_hz, rx->min_frequency_hz,
+                                           rx->bandwidth_hz) <= 0.0) {
+            td.match = MatchStatus::Ignore;
+            return;
+        }
+        const bool same_band = tx->min_frequency_hz == rx->min_frequency_hz && tx->bandwidth_hz == rx->bandwidth_hz;
+        td.match = same_band ? MatchStatus::Valid : MatchStatus::Noise;
         // A half-duplex radio cannot decode its own transmitter. The reception is kept as Noise
         // so its power still reaches the carrier sense, but it is never delivered.
         if (td.match == MatchStatus::Valid && td.rx.node == td.tx.node) td.match = MatchStatus::Noise;

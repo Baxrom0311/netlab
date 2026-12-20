@@ -182,6 +182,42 @@ TEST_CASE("instantiate: options and errors", "[instantiate]") {
     REQUIRE(inst.has_value());
     REQUIRE(inst->seed == 99);
     REQUIRE(run_network(*inst->network, SimTime::from_ms(10)));
+    // An inert stand-in is never silent: every substitution is named, with its node, its module and
+    // the registry key that was not found. A caller that reports a run without reading this list
+    // would be reporting a model that loaded, not one that ran (sim/docs/node-models.md 2a).
+    REQUIRE_FALSE(inst->inert.empty());
+    for (const auto& i : inst->inert) {
+        CHECK_FALSE(i.node.empty());
+        CHECK_FALSE(i.module.empty());
+        CHECK_FALSE(i.process_model.empty());
+        CHECK(empty.find(i.process_model) == nullptr);
+    }
+    // ... and it is empty when nothing was substituted.
+    auto whole = instantiate(m, make_registry());
+    REQUIRE(whole.has_value());
+    CHECK(whole->inert.empty());
+
+    // The refusal names EVERY module of a node that is short of a model, not just the first. A
+    // reference device commonly misses a dozen, and reporting them one run at a time was the
+    // latent half of the device-library gap.
+    {
+        Model mm = make_model();
+        std::size_t processors = 0;
+        for (auto& nm : mm.node_models)
+            for (auto& mod : nm.modules)
+                if (mod.kind == netlab::model::ModuleKind::Processor) {
+                    mod.process_model = "nosuch." + std::to_string(processors++);
+                }
+        REQUIRE(processors >= 2);
+        auto r = instantiate(mm, empty);
+        REQUIRE_FALSE(r.has_value());
+        std::size_t named = 0;
+        for (std::size_t i = 0; i < processors; ++i)
+            if (r.error().message.find("nosuch." + std::to_string(i)) != std::string::npos) ++named;
+        INFO(r.error().message);
+        CHECK(named >= 2);  // every missing model of the FIRST node, in one message
+        CHECK(r.error().message.find("no process factory for") != std::string::npos);
+    }
     // bus and radio kinds from the link model / transceiver attribute
     Model mb = make_model();
     mb.link_models[0].kind = netlab::model::LinkKind::Bus;
