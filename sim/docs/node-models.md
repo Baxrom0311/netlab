@@ -218,9 +218,34 @@ was false, and it was false for want of looking at the document.** Every one of 
 `ptp`, `bus` or `radio` - the reference's own object kind, `OBJ_ND_PT_TX` / `OBJ_ND_BU_TX` /
 `OBJ_ND_RA_TX`. Not one module is missing it: 9674 `ptp`, 134 `bus`, 179 `radio`, 0 unrecorded, and
 `netlab_device_coverage_tests` asserts all five of those numbers so the claim cannot go stale the
-way its predecessor did. The reference corroborates the reading from the other side: its 105
-pipeline stages in `~/opnet_std/pipeline_stages/` carry exactly three medium prefixes, `dpt_*`,
-`dbu_*` and `dra_*`, one per value of the attribute.
+way its predecessor did.
+
+**The pipeline stages settle it from the other side, in the reference's own words.** Of the 105
+`.ps.c` files in `~/opnet_std/pipeline_stages/`, three families are the media and their own first
+comment line says which:
+
+| file | the reference's own description |
+|---|---|
+| `dpt_txdel.ps.c` | "Default transmission delay model for **pt-to-pt link** Transceiver Pipeline" |
+| `dbu_txdel.ps.c` | "Default transmission delay model for **bus link** Transceiver Pipeline" |
+| `dra_txdel.ps.c` | "Default transmission delay model for **radio link** Transceiver Pipeline" |
+
+`dpt_*` has 10 stages, `dbu_*` 6 and `dra_*` 20; every other prefix is a *variant* of one of the
+three, not a fourth medium (`umts_dra_*`, `wlan_*` and `tdma_*` are radio, `docsis_*` is a bus,
+`eth_hub_txdel_bgutil` and `fc_txdel_bgutil` are point-to-point). There are three media in the
+reference and three values of the attribute, and they are the same three. "Transceiver Pipeline" is
+also the reference's own name for what a transceiver *does*, which is the point: a transceiver is
+its pipeline.
+
+**And the correspondence is line-for-line, not thematic.** `dpt_txdel` is five statements long: it
+takes the transmitter channel's objid from the packet, reads **that channel's `data rate`
+attribute**, divides the packet's total size by it, and stores the result as the transmission
+delay - ending the simulation by name if the attribute is missing. `PtpTransmitter::start_next`
+does the same arithmetic on the same attribute, and `eth_pt_rx` carries `dpt_error`'s bit-error
+draw and `dpt_ecc`'s threshold comparison. Our point-to-point transceiver models **are** the `dpt_*`
+pipeline under another name; that is why naming them from the medium is a reading of the document
+and not a guess, and why the `eth_` prefix on them is an accident of which module needed them first
+rather than a statement about Ethernet.
 
 **Why mapping a medium to one of our models is a reading and not a guess.** Our three transceiver
 model families are *pipelines*, not protocols. `eth_pt_tx` and `eth_pt_rx` carry a data rate, a
@@ -326,8 +351,13 @@ are the cheapest work on this seam. **Measured against the reference, they are n
 because there is nothing to port.** Of the 165 models the library names, only **38 ship as `.pr.c`
 source**; 125 ship only as a `.pr.m` binary model and 2 as neither. Of the **137** models the
 library needs and this product lacks, **19** have a `.pr.c` and **18 of those 19 compile clean**
-under our reconstructed `<opnet.h>` (`port_gap.py --mode syntax`: 465 of 555 sources, 158 of 172
-`.pr.c`). And **not one of the 36** one-short devices' models is among the 19 - every one of
+under our reconstructed `<opnet.h>`. Measured on this machine at `99b87c4d` with
+`port_gap.py --mode syntax --cflags=-DOPD_PARALLEL`, which is the define the build has carried
+since #215: **469 of 555** sources clear, `.ex.c` 311 of 383 and **`.pr.c` 158 of 172**. (The
+`.pr.c` figure is the one this section rests on and it is the one that matters; a run quoted
+elsewhere the same day gave 473 of 555 with the same 158 of 172, so the two agree exactly on the
+process models and differ only in support files, which this ranking does not use.) And **not one of
+the 36** one-short devices' models is among the 19 - every one of
 `ip_vpn_config`, `ip_attribute_definer`, `qos_attribute_definer`, `oms_failrec`, the eight
 `ovis_anim_*` and the rest is `.pr.m`-only. They are cheap to *write* from the node structure and
 impossible to *port*, which are different pieces of work and should not be budgeted as one.
