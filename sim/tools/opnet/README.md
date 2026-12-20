@@ -245,8 +245,9 @@ Everything else is raised in the reference's own `.ex.c`, `.pr.c` and model head
 control says our headers are not what makes it so.** Compiled against the reference's **own** kernel
 headers, only **80 of the 476** sources that build there clear the same warning set — 17 per cent,
 against 38 per cent here — with the same categories at the top and 5069 diagnostics in total. On
-the 158 files that compile under both, ours raise 566 diagnostics and the reference's own raise
-652. `ip/ip_addr_v4.ex.c`, the worked example, raises **19** against the reference's own headers
+the 211 files that compile under both, our headers raise **973** diagnostics and clear 80 files;
+the reference's own raise **1277** and clear 56. `ip/ip_addr_v4.ex.c`, the worked example, raises
+**19** against the reference's own headers
 and **17** against ours, all of them inside the installation's own `IP_ADDRESS_COMPONENT_GET`/`SET`
 macros, its own `IpT_Address` typedef, and `size_t` from `strlen` and `memcpy`.
 
