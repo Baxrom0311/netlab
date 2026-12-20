@@ -18,6 +18,25 @@ std::string_view to_string(PhyType p) {
     return "unknown";
 }
 
+// Every spelling this accepts must include the one `to_string(PhyType)` produces: `WlanBuilder`
+// writes the attribute with `to_string(opt.phy)` (`builder.cpp:125`) and this reads it back, so a
+// name that is not listed here silently becomes 802.11b. Three were not listed - `ofdm-11a`,
+// `erp-ofdm-11g` and `dsss-long` - which made every 802.11a and 802.11g station this builder has
+// ever produced an 802.11b station, with 11b's slot time, SIFS, CWmin and PLCP preamble. Found
+// while measuring finding W17, whose observable is an 11g slot time; the round trip is pinned by
+// a test in `test_phy.cpp` so the next name added cannot drop out of it.
+PhyType phy_from_string(std::string_view s) {
+    if (s == "Frequency Hopping" || s == "fhss") return PhyType::Fhss;
+    if (s == "Direct Sequence" || s == "dsss" || s == "dsss-long" || s == "11b")
+        return PhyType::DsssLong;
+    if (s == "Direct Sequence Short" || s == "dsss-short") return PhyType::DsssShort;
+    if (s == "Infrared" || s == "infra-red") return PhyType::InfraRed;
+    if (s == "OFDM (802.11a)" || s == "ofdm-11a" || s == "11a") return PhyType::Ofdm11a;
+    if (s == "Extended Rate PHY (802.11g)" || s == "erp-ofdm-11g" || s == "11g" || s == "erp-ofdm")
+        return PhyType::ErpOfdm11g;
+    return PhyType::DsssLong;
+}
+
 PhyParams phy_params(PhyType p, double data_rate_bps) {
     PhyParams q;
     q.phy = p;

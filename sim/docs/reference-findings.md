@@ -2185,29 +2185,52 @@ should not spend it again.
 ### W17 — 802.11g never raises its slot time or CWmin for non-ERP peers
 
 - **Module:** wireless
-- **Status:** open, reference side VERIFIED 2026-12-20; CONFIRMED unreachable in this module,
-  nothing shipped.
-- **Reference:** read with `strings -n 1 wlan_mac.pr.m` on 2026-12-20. x1082-1096 ~ lines
-  1105-1125: the 11g branch sets `slot_time = 9E-06` and `cw_min = 15` with the comments "We will
-  increase it to 20 usec (long) if we detect that we operate in an IBSS or in a BSS that also has
-  non-ERP STAs associated" and "Initially we pick the lower CWmin and increase it to 31".
-  `wlan_slot_time_set` (lines 3995-4007) is the recompute: `slot_time = new_slot_time;` then
-  DIFS, PIFS and EIFS derived again. x6034-6066 ~ lines 6518-6540: on joining a BSS, `cw_min` is
-  15 or 31 by the AP's `is_erp`, and for a non-ERP AP `operational_speed` is lowered to 11 Mbit/s
-  or 5.5 Mbit/s. The `non_erp_present` flag is maintained from the AP's own station count
-  (lines 3575-3591, 6543-6560) and carried in the beacon (line 3612).
-- **CONFIRMED unreachable here (2026-12-20).** The builder can put an 11b and an 11g station in
-  one BSS, but nothing would drive the change: this MAC has no `non_erp_present` state, its
-  beacon format carries no non-ERP bit (only timestamp, interval, DS parameter set and supported
-  rates), and an access point does not count non-ERP associates. W17 is a feature gap, not a
-  defect a test in this module could falsify, and nothing was shipped for it.
-- **Ours:** `sim/modules/wireless/src/constants.cpp:72-82`
-- **What differs:** The reference treats 11g slot time and CWmin as mutable state driven by the
-  presence of non-ERP stations -- 9 us / 15 initially, raised to 20 us / 31 with a DIFS and PIFS
-  recompute -- and also lowers `operational_speed` to an 11b rate for a non-ERP destination. Ours
-  fixes them at construction.
-- **Observable:** Only in a mixed 11b/11g BSS, which this module cannot build. Recorded so an 11g
-  interop wave does not assume the constants are static.
+- **Status:** open, VERIFIED 2026-12-20. The IBSS half is fixed and falsified; the
+  `non_erp_present` half stays open with its scope written out below.
+- **Reference:** `wlan_mac.pr.m`, read with `strings -n 1` on 2026-12-20. Lines 1105-1125: the
+  11g branch sets `slot_time = 9E-06` (line 1109) and `cw_min = 15` (line 1123) with the comments
+  "We will increase it to 20 usec (long) if we detect that we operate in an IBSS or in a BSS that
+  also has non-ERP STAs associated" and "Initially we pick the lower CWmin and increase it to 31".
+  `wlan_slot_time_set` (lines 3994-4009) is the recompute: `slot_time = new_slot_time;` then
+  DIFS, PIFS and EIFS derived again. Lines 6518-6540: on joining a BSS, `cw_min` is 15 or 31 by
+  the AP's `is_erp`, and for a non-ERP AP `operational_speed` is lowered to 11 Mbit/s or
+  5.5 Mbit/s. The `non_erp_present` flag is maintained from the AP's own station count (lines
+  3575-3595, 6543-6564) and carried in the beacon (line 3612).
+  - **The entry's "CONFIRMED unreachable" was WRONG, and this is the correction (2026-12-20).**
+  The decisive block was never read: lines 7809-7845, at the end of the same init, after the
+  network has been walked. `if (phy_type == WlanC_11g_PHY) { if (bss_flag == OPC_FALSE ||
+  wlan_flags->non_erp_present == OPC_TRUE) wlan_slot_time_set (20E-06); ... }`. The two disjuncts
+  are INDEPENDENT. `bss_flag` is false exactly when no BSS identifier was assigned, so an
+  **all-ERP ad-hoc 11g network uses the 20 us slot with no non-ERP station anywhere in it** --
+  an IBSS has no access point to advertise ERP protection -- and the comment at line 1106 names
+  that case first. Nothing about it needs a non-ERP input, so the half the old status called
+  undrivable was drivable all along. Lines 7691-7695 also settle where `non_erp_present` first
+  comes from: the init's own walk over the BSS members sets it when an 11g MAC shares a BSS with a
+  `WlanC_Direct_Sequence` one, before any beacon exists.
+- **Ours:** `sim/modules/wireless/src/mac.cpp` `read_attributes`;
+  `sim/modules/wireless/src/constants.cpp` `phy_params`
+- **What differs:** The reference treats 11g slot time and CWmin as mutable state -- 9 us / 15
+  initially, raised to 20 us / 31 with a DIFS, PIFS and EIFS recompute -- driven by the IBSS test
+  and by the presence of non-ERP stations, and also drops the control rate to 1 Mbit/s and caps
+  `operational_speed` at an 11b rate when a non-ERP peer is present. Ours fixed both at
+  construction. `wireless.md` fact 5 called 9 us and CWmin 15 the 11g constants; it now says they
+  are the initial values and points at new fact 35.
+- **Observable:** An ad-hoc 11g station's first frame waits one DIFS, and the DIFS is
+  SIFS + 2 slots. MEASURED at e29bc9cd + this change, one 11g station offered an MSDU at t = 0:
+  the first bit is at **50 000 000 ps** with the raise and **28 000 000 ps** without it, i.e.
+  10 + 2 * 20 us against 10 + 2 * 9 us. An 11g station with a BSS identifier stays at
+  28 000 000 ps either way, so an all-ERP infrastructure BSS does not move. Pinned by
+  `W17: an 802.11g MAC outside an infrastructure BSS uses the 20 us slot`.
+- **Still open, and what it would take.** The `non_erp_present` half is not shipped: the same
+  raise *inside* a BSS, CWmin 31, `control_data_rate` at the 11b minimum mandatory rate, and
+  `operational_speed` capped at 11 or 5.5 Mbit/s against a non-ERP AP. Driving it needs three
+  things this module does not have, in this order: (1) the PHY type and BSS identifier of each
+  radio in `RadioRegistration`, so a MAC can discover a `Direct Sequence` peer in its own BSS the
+  way the reference's init walk does at lines 7691-7695 -- the MAC has no access to
+  `WirelessShared` at all today; (2) a non-ERP bit in the beacon body, which currently carries
+  only timestamp, interval, DS parameter set and supported rates, and the station-side response
+  at lines 4946-4975; (3) a non-ERP associate count at the access point (lines 3575-3595), which
+  is what makes the bit change during a run. Only (1) is needed for a static mixed BSS.
 
 ### T1 — an ECN-marked SYN-ACK makes the reference halve cwnd and drop ssthresh to two MSS at setup
 
