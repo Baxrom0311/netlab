@@ -1,6 +1,7 @@
 // Segment construction and the receive/send decisions: on-wire sizes, delayed-ACK grid, Nagle,
 // sender and receiver silly-window avoidance, window scaling, timestamps, MSS negotiation.
 // Acceptance tests T-01, T-04, T-05, T-06, T-07, T-08, T-18, T-19, T-31, T-32.
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
@@ -181,6 +182,54 @@ TEST_CASE("T-04: delayed ACKs sit on a fixed grid") {
         REQUIRE(acks.size() == 1);
         CHECK(acks[0].time == ms(350));  // immediate, no delay
     }
+}
+
+// MEASURED (finding T7, Nagle half). The reference arms and writes the Nagle send-delay
+// stopwatch inside `tcp_snd_data_size` (`tcp_conn_v3.pr.c:5290-5316`), not in the delay-statistics
+// block at `:4426-4482`: it starts the clock on the branch that blocks a sub-MSS segment
+// (`:5299-5300`) and writes it on the branch that RELEASES a sub-MSS segment (`:5310-5316`). Both
+// sit under the sub-MSS case, because the full-segment case was settled above at `:5271-5274` and
+// silly-window avoidance already returned zero at `:5249-5256`. An MSS-sized segment leaving in
+// the middle of a Nagle wait is therefore not a Nagle release and does not stop the clock.
+//
+// Ours armed on its own condition at the end of the send loop and wrote at the next event during
+// which the send buffer shrank for ANY reason, which is the window half's trigger. This separates
+// them: 100 bytes go out at 0.300, a second 100 is blocked at 0.310, and the 1900 queued at 0.320
+// lets a full 1460-byte segment out at once -- a shrink, but not a Nagle release.
+TEST_CASE("T7: a full segment leaving mid-wait does not stop the Nagle stopwatch") {
+    ScenarioOpts o;
+    o.delay = ms(50);
+    o.client_actions = {{ms(10), AppAction::Kind::open},
+                        {ms(300), AppAction::Kind::send, 100, 0, 1},
+                        {ms(310), AppAction::Kind::send, 100, 0, 1},
+                        {ms(320), AppAction::Kind::send, 100, 0, 19}};
+    o.server_actions = {{ms(1), AppAction::Kind::listen}};
+    o.client_attrs = {{"TCP Parameters.Maximum Segment Size", AttrValue{std::int64_t{1460}}},
+                      {"TCP Parameters.Nagle Algorithm", AttrValue{std::string("Enabled")}}};
+    o.server_attrs = {{"TCP Parameters.Maximum Segment Size", AttrValue{std::int64_t{1460}}},
+                      {"TCP Parameters.Maximum ACK Delay", AttrValue{0.0}}};
+    auto s = make_scenario(o);
+    REQUIRE(s->b->run(sec(3)));
+    CHECK(s->b->net().errors().empty());
+
+    // 100 out at 0.300 (nothing outstanding, so Nagle allows it); the 100 queued at 0.310 blocked;
+    // a full 1460 at 0.320 as soon as there is a segment's worth; the 540-byte remainder released
+    // at 0.420 by the acknowledgement of that segment.
+    auto data = data_segs_from(*s, true);
+    REQUIRE(data.size() == 3);
+    CHECK(data[0].data_len == 100);
+    CHECK(data[1].data_len == 1460);
+    CHECK(data[2].data_len == 540);
+    CHECK(data[0].time.seconds() == Catch::Approx(0.300));
+    CHECK(data[1].time.seconds() == Catch::Approx(0.320));
+    CHECK(data[2].time.seconds() == Catch::Approx(0.420));
+
+    // One sample, 0.420 - 0.310: the clock runs from the send Nagle blocked to the release of the
+    // small segment, straight through the full-MSS send at 0.320.
+    const auto v = s->b->stat(s->client, "TCP Connection.Send Delay (Nagle's) (sec)", 1);
+    REQUIRE(v.size() == 1);
+    CHECK(v[0].value == Catch::Approx(0.110));
+    CHECK(v[0].time.seconds() == Catch::Approx(0.420));
 }
 
 TEST_CASE("T-05: Nagle coalesces small sends into one segment per round trip") {

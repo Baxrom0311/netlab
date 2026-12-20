@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 27
+    open findings: 26
 
 ## Settled by a reading, and NOT a finding
 
@@ -2367,14 +2367,20 @@ should not spend it again.
 ### T7 — the CWND and RCV-WND send-delay stopwatches are armed on events where nothing was sent
 
 - **Module:** tcp
-- **Status:** open, VERIFIED -- **narrowed 2026-12-20 to its Nagle half; the window half closed**
+- **Status:** closed 2026-12-20, VERIFIED -- both halves fixed and falsified
 - **Reference:** `tcp_conn_v3.pr.c:4426-4482` (the window half: the whole arming block is inside
   `if (new_buffer_size < old_snd_buf_size)`, and the `new_buffer_size > 0.0` test at `:4457` is
   the "data still left" condition), `:5290-5316` (the Nagle half: armed at `:5299-5300` when a
-  sub-MSS segment is blocked and written at `:5310-5313` when one is released, both inside the
-  segment-size decision, not in the delay-stats block)
-- **Ours:** `sim/modules/tcp/src/conn.cpp:1649-1693`, `:1301-1333` (`next_seg_size`, where the
-  Nagle half belongs and is not)
+  sub-MSS segment is blocked and written at `:5314-5315` when one is released, both inside the
+  segment-size decision, not in the delay-stats block). **The entry's `:5310-5313` for the write
+  is the guard, not the write** -- `:5310-5312` is the three-term `if` and `:5313` its brace; the
+  `op_stat_write` and the reset are at `:5314-5315` -- and is corrected here. Every other line on
+  this entry was re-read and is exact. Two sites this entry never named: `tcp_snd_total_data_size`
+  (`:5081-5108`) arms and writes the same clock, on the same two branches but with no sub-MSS
+  test at all, and `tcp_seg_send_delay_stat_record` (`:7775-7809`) writes all three delays
+  unconditionally -- see the note below.
+- **Ours:** `sim/modules/tcp/src/conn.cpp:1752-1783` (`send_delay_stats`), `:1358-1392`
+  (`next_seg_size`, where the Nagle half now is)
 - **What differs:** The reference arms them only when the send buffer shrank during the event and
   data is still left. Ours arms on any event that ends with data left, including one in which
   nothing was sent. **That half is fixed.** Our Nagle stopwatch also uses a different condition
@@ -2391,6 +2397,37 @@ should not spend it again.
   `Send Delay (CWND)` samples summing to **0.3 s** with a first sample of **0** after the fix,
   against **19** samples summing to **0.4 s** with a first sample of **0.1 s** before it -- the
   extra 100 ms being the round trip the clock was started early by.
+
+  **Nagle half closed 2026-12-20.** `next_seg_size` is no longer `const` and owns both ends, as
+  the entry said it would have to. It arms the clock on the branch that blocks a sub-MSS segment
+  and writes on the branch that releases one, and both sit under the sub-MSS case for the same
+  reason they do in the reference: the full-segment case was settled above (`:5271-5274`, our
+  `avail >= snd_mss_ && buf >= snd_mss_`) and silly-window avoidance already returned zero
+  (`:5249-5256`, our `avail < snd_mss_ && buf > avail`), so neither consults Nagle and neither
+  touches the clock. Two consequences our version did not have: an MSS-sized segment leaving in
+  the middle of a Nagle wait is not a Nagle release and does not stop the clock, and the
+  `Per-Send` mode now uses its own snapshot (`unacked_before_send_`) rather than the `Enabled_RFC`
+  test. The early return that used to stop the WINDOW stopwatches from arming while Nagle was the
+  reason is gone too: `:4426-4482` contains no Nagle test of any kind. The `op_stat_valid` at
+  `:5312` is not evidence of a validity check -- `nagle_delay_stathandle` is registered inside
+  `if (conn_id < nagle_delay_stat_dim_size)` at `:7746-7749`, like every other handle in
+  `tcp_connection_statistics_register`.
+  Measured, MSS 1460, Nagle Enabled, a 100-byte send at 0.300, a second blocked at 0.310 and 1900
+  more queued at 0.320: segments of **100 at 0.300, 1460 at 0.320 and 540 at 0.420**, and
+  **one** `Send Delay (Nagle's)` sample of **0.110 s at 0.420** -- the clock running from the send
+  Nagle blocked straight through the full-MSS send. With the change reverted, **two** samples, the
+  extra one written by that full-MSS send because any shrink used to stop the clock. Test
+  `T7: a full segment leaving mid-wait does not stop the Nagle stopwatch` (`test_segments.cpp`).
+  `T-05`'s two `stat_count` assertions hold either way and were left alone.
+
+  **Found while fixing this and NOT fixed -- filed as T18.** `tcp_seg_send_delay_stat_record`
+  (`:7775-7809`) writes the Nagle, send-window and congestion-window delays, and the flight size,
+  with no shrink test at all, and it is called from four retransmission paths: the timeout
+  retransmit (`:2708`), the fast retransmit (`:2978`), the SYN-ACK resend (`:6147`) and the New
+  Reno retransmit (`:7974`). Ours calls `send_delay_stats` at the matching sites but everything in
+  it is behind `unsent_shrank_`, which is false on a retransmission, so those four writes do not
+  happen here. The window half's measured figures above are unaffected (that operating point has
+  no loss).
 
 ### T8 — the delayed-ACK segment counter is reset by every ACK-bearing segment here
 

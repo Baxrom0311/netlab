@@ -1336,7 +1336,7 @@ std::uint32_t TcpConn::option_bytes_data() const {
     return bytes;
 }
 
-std::uint32_t TcpConn::next_seg_size() const {
+std::uint32_t TcpConn::next_seg_size() {
     const std::uint32_t buf = unsent_bytes();
     std::uint32_t size = 0;
     const std::uint32_t win = std::min<std::uint32_t>(snd_wnd_, cwnd_);
@@ -1360,9 +1360,30 @@ std::uint32_t TcpConn::next_seg_size() const {
         if (avail >= snd_mss_ && buf >= snd_mss_) {
             size = snd_mss_;
         } else {
-            const bool nagle_block = (p_.nagle == NagleMode::enabled_rfc && seq_gt(snd_nxt_, snd_una_)) ||
-                                     (p_.nagle == NagleMode::per_send && unacked_before_send_);
-            if (nagle_block) return 0;
+            // MEASURED (finding T7, Nagle half): the reference's Nagle stopwatch lives HERE, in
+            // `tcp_snd_data_size` (`tcp_conn_v3.pr.c:5290-5316`), and not in the delay-statistics
+            // block. It is started when this branch -- the sub-MSS case, the only one Nagle can
+            // block, because `avail_wnd >= snd_mss && snd_buf_size >= snd_mss` was handled above
+            // at `:5271-5274` and silly-window avoidance already returned zero at `:5249-5256` --
+            // blocks the segment (`:5299-5300`, and only if the clock is not already running),
+            // and it is WRITTEN on the branch that releases a sub-MSS segment (`:5310-5316`).
+            // Ours armed on a different condition in `send_delay_stats` and wrote at the next
+            // event during which the send buffer shrank for any reason, which is the window
+            // half's trigger and not this one's. The `op_stat_valid` guard at `:5312` is not a
+            // validity test: every handle in `tcp_connection_statistics_register` is registered
+            // inside `if (conn_id < <stat>_dim_size)`, this one at `:7746-7749`.
+            if (p_.nagle != NagleMode::disabled) {
+                const bool nagle_block = (p_.nagle == NagleMode::enabled_rfc && seq_gt(snd_nxt_, snd_una_)) ||
+                                         (p_.nagle == NagleMode::per_send && unacked_before_send_);
+                if (nagle_block) {
+                    if (nagle_watch_ == SimTime::max()) nagle_watch_ = now();
+                    return 0;
+                }
+                if (nagle_watch_ != SimTime::max()) {
+                    if (ConnStats* s = cs()) stat_write(s->delay_nagle, (now() - nagle_watch_).seconds());
+                    nagle_watch_ = SimTime::max();
+                }
+            }
             size = std::min(avail, buf);
         }
     }
@@ -1742,17 +1763,8 @@ void TcpConn::send_delay_stats(bool data_left) {
             stat_write(s->delay_rcvwnd, (t - rcvwnd_watch_).seconds());
             rcvwnd_watch_ = SimTime::max();
         }
-        if (nagle_watch_ != SimTime::max()) {
-            stat_write(s->delay_nagle, (t - nagle_watch_).seconds());
-            nagle_watch_ = SimTime::max();
-        }
     }
     if (!data_left) return;
-    const bool nagle_block = p_.nagle != NagleMode::disabled && unsent_bytes() < snd_mss_ && seq_gt(snd_max_, snd_una_);
-    if (nagle_block) {
-        if (nagle_watch_ == SimTime::max()) nagle_watch_ = t;
-        return;
-    }
     // Finding T7, window half: the two window stopwatches are armed only on an event during which
     // the send buffer actually SHRANK. In the reference the whole arming block sits inside
     // `if (new_buffer_size < old_snd_buf_size)` (`tcp_conn_v3.pr.c:4426-4482`), so an event that
@@ -1761,8 +1773,10 @@ void TcpConn::send_delay_stats(bool data_left) {
     // rather than from the first blocked one. The `new_buffer_size > 0.0` test inside it is the
     // `data_left` argument above.
     //
-    // The Nagle stopwatch above is NOT part of this: the reference arms and writes it inside the
-    // segment-size decision (`:5290-5316`), not here, and that half of T7 stays open.
+    // The Nagle stopwatch is not written here at all: the reference arms and writes it inside the
+    // segment-size decision (`:5290-5316`), which is where `next_seg_size` now does it. This block
+    // has no Nagle test of any kind -- the "do not arm the window clocks while Nagle is the
+    // reason" early return that used to stand above is not in `:4426-4482` and is gone with it.
     if (!unsent_shrank_) return;
     if (cwnd_ < snd_wnd_) {
         if (cwnd_watch_ == SimTime::max()) cwnd_watch_ = t;

@@ -118,7 +118,10 @@ private:
     void deliver_received_data();
     void window_update_after_data();
     void process_send_buffers();
-    std::uint32_t next_seg_size() const;
+    // Not const: finding T7's Nagle half. The reference arms and writes the Nagle send-delay
+    // stopwatch inside the segment-size decision itself (`tcp_conn_v3.pr.c:5290-5316`), on the
+    // branch that blocks a sub-MSS segment and on the branch that releases one.
+    std::uint32_t next_seg_size();
     std::uint32_t option_bytes_data() const;
     std::uint32_t send_data(Seq start, std::uint32_t len, SendKind kind, bool with_fin = false);
     void send_fin_segment();
