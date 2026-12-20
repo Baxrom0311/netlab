@@ -1333,7 +1333,7 @@ NETLAB_NO_ANALOGUE(::Compcode, op_pk_fd_set_ptr, (::Packet*, int, void*, int, vo
 NETLAB_NO_ANALOGUE(::Compcode, op_pk_fd_set_info, (::Packet*, int, void*))
 NETLAB_NO_ANALOGUE(::Compcode, op_pk_fd_get_ptr, (const ::Packet*, int, void**))
 NETLAB_NO_ANALOGUE(::Compcode, op_pk_fd_access_ptr, (const ::Packet*, int, void**))
-NETLAB_NO_ANALOGUE(::Compcode, op_pk_fd_access_read_only_ptr, (const ::Packet*, int, void**))
+NETLAB_NO_ANALOGUE(::Compcode, op_pk_fd_access_read_only_ptr, (const ::Packet*, int, const void**))
 NETLAB_NO_ANALOGUE(::Compcode, op_pk_encap_flag_set, (::Packet*, int))
 NETLAB_NO_ANALOGUE(::Boolean, op_pk_encap_flag_is_set, (const ::Packet*, int))
 NETLAB_NO_ANALOGUE(::Compcode, op_pk_bcast_unique, (::Packet*))
@@ -1379,9 +1379,13 @@ NETLAB_NO_ANALOGUE(void*, op_pro_svar_get, (::Prohandle, const char*))
 NETLAB_NO_ANALOGUE(double, op_dist_qwait_est, (double, double, void*, double, ::Qwhandle*))
 NETLAB_NO_ANALOGUE(double, op_dist_qwait_estimate,
                   (double, double, void*, double, ::Boolean, double, ::Qwhandle*))
-NETLAB_NO_ANALOGUE(::Compcode, op_dist_qwait_gg1_handle_create,
-                  (double, OpT_Qwait_Work_Proc, OpT_Qwait_Work_Proc, OpT_Qwait_Work_Proc, int, int,
-                   ::Qwhandle*))
+NETLAB_NO_ANALOGUE(::Qwhandle, op_dist_qwait_gg1_handle_create,
+                  (double, SimT_Qwait_Job_Work_Proc, SimT_Qwait_Job_Inter_Arrvl_Proc,
+                   SimT_Qwait_Long_Interval_Work_Proc, double, int, int))
+NETLAB_NO_ANALOGUE(::Qwhandle, op_dist_qwait_mg1_handle_create,
+                  (double, SimT_Qwait_Job_Work_Proc, SimT_Qwait_Long_Interval_Work_Proc, double,
+                   int, int))
+NETLAB_NO_ANALOGUE(void, op_anim_ime_nobj_update, (int, ...))
 NETLAB_NO_ANALOGUE(::Compcode, op_subq_priority_set, (int, double))
 NETLAB_NO_ANALOGUE(::Compcode, op_subq_sort, (int, OpT_Compare_Proc))
 NETLAB_NO_ANALOGUE(::Sbhandle, op_sar_buf_create, (int, int))
