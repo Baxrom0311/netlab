@@ -36,6 +36,7 @@
 #include "netlab/packet/packet.hpp"
 #include "netlab/process/kp.hpp"
 #include "netlab/process/process.hpp"
+#include "netlab/ip/fib.hpp"
 #include "netlab/mpls/forward.hpp"
 #include "netlab/mpls/ldp.hpp"
 #include "netlab/mpls/log.hpp"
@@ -490,6 +491,17 @@ private:
     void label_request_send(HelloAdjacency& adj, std::int32_t out_iface, const std::vector<std::string>& fecs);
     void label_request_packet_process(packet::Packet& pk, HelloAdjacency& adj);
     void label_mapping_packet_process(packet::Packet& pk, HelloAdjacency& adj);
+
+    // The three functions the reference's redistribution path is built out of
+    // (`mpls/mpls_ldp_topo.pr.c`): `mpls_ldp_redist_dest_add` (:482-588),
+    // `mpls_ldp_redist_dest_update` (:592-724) and `mpls_ldp_one_nhlfe_per_next_hop_create`
+    // (:219-440).
+    void redist_dest_add(LabelSpace& ls, const std::string& fec, const ip::RouteEntry& route);
+    void redist_dest_update(LabelSpace& ls, const std::string& fec, const ip::RouteEntry& route);
+    void nhlfes_for_next_hops_create(LabelSpace& ls, const std::string& fec, std::int32_t in_label,
+                                     const ip::RouteEntry& route);
+    void one_nhlfe_per_next_hop_create(LabelSpace& ls, const std::string& fec, std::int32_t in_label,
+                                       const ip::NextHop& hop);
 
     LdpTopoInfo info_{};
     LdpTopoEventArg ev_{};

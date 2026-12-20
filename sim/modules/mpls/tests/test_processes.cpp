@@ -399,26 +399,22 @@ TEST_CASE("acceptance 23: topology LDP answers a label request with 3, or with t
     // R2 never grew a FEC because a neighbour asked about one.
     CHECK(r2ls.ftn_size() == ftn_before);
 
-    // The unknown FEC was answered with the null label, so R1's NHLFE for it pops and the FEC
-    // keeps plain IP forwarding; the known one was answered with that entry's own label 16, so
-    // R1 pushes it.
+    // What the two labels were is read off R2's side, because the mappings are what R1 received
+    // and R1 creates nothing from them.
+    //
+    // **Rewritten 2026-12-20 for finding M20.** Until then this test asserted that R1 grew an FTN
+    // entry for each of the two FECs with one NHLFE in it -- the unknown one popping and the
+    // known one pushing 16 -- which is the very defect M20 removes. R1 has no routing table entry
+    // for either prefix here and no redistribution ever ran on it, so in the reference it has no
+    // FEC binding for either and the mapping handler creates none: the outgoing label is assigned
+    // inside `if (nhlfe_ptr != OPC_NIL)` and there is no `else` in the function
+    // (`mpls/mpls_ldp_topo.pr.c:1402-1405`). The two mappings arrive, are matched against an
+    // empty FLM, and change nothing.
     LabelSpace& r1ls = *sc.router("R1").data->spaces.find(0);
-    const LabelInfo* unknown = r1ls.ftn_entry("10.0.5.0");
-    REQUIRE(unknown != nullptr);
-    REQUIRE(unknown->nhlfes.size() == 1);
-    const Nhlfe* un = r1ls.nhlfe(unknown->nhlfes.front().nhlfe_index);
-    REQUIRE(un != nullptr);
-    CHECK(un->outgoing_label == MPLSC_NULL_LABEL);
-    CHECK(un->label_operation == LabelOperation::Label_Operation_Pop);
-    CHECK(un->outgoing_interface == 0);
-
-    const LabelInfo* found = r1ls.ftn_entry("10.0.6.0");
-    REQUIRE(found != nullptr);
-    REQUIRE(found->nhlfes.size() == 1);
-    const Nhlfe* fn = r1ls.nhlfe(found->nhlfes.front().nhlfe_index);
-    REQUIRE(fn != nullptr);
-    CHECK(fn->outgoing_label == 16);
-    CHECK(fn->label_operation == LabelOperation::Label_Operation_Push);
+    CHECK(r1ls.ftn_entry("10.0.5.0") == nullptr);
+    CHECK(r1ls.ftn_entry("10.0.6.0") == nullptr);
+    CHECK(r1ls.ftn_size() == 0);
+    CHECK(r1ls.nhlfe_count() == 0);
 }
 
 TEST_CASE("Label Withdraw and Label Abort Request are received and silently discarded") {

@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 51
+    open findings: 43
 
 ## Settled by a reading, and NOT a finding
 
@@ -207,14 +207,52 @@ should not spend it again.
 ### O3 — Area Summarization ranges are never aggregated, and the hidden test reads the wrong area
 
 - **Module:** ospf
-- **Status:** open, unverified
-- **Reference:** `ospf_rte_table_v2.ex.c:6109`, `:6134`, `:6221`
+- **Status:** closed 2026-12-20, VERIFIED and fixed
+- **Reference:** `ospf_rte_table_v2.ex.c:6011` (the candidate list is built before the table walk,
+  by `ospf_area_summary_lsa_generate`), `:6109` (`check_area_ptr = ospf_area_lookup (area_list_ptr,
+  entry_ptr->area_id)` -- the **entry's** area, not the one being summarised into), `:6114` (that
+  area's hidden list), `:6134` (that area's advertised list), `:6149-6153` (the cost is raised to
+  the dearest component, or set when the range has none yet, and only then does the loop `break`),
+  `:6227` (the second pass floods a candidate only when its cost is non-zero -- the entry cited
+  `:6221`, which is the list construction four lines earlier, and is corrected here);
+  `ospf_area_v2.ex.c:1010-1066`, which creates one Network-Summary LSA per advertised range of
+  every area **except** the target, at cost 0. All read by hand on 2026-12-20; no `#if 0` on any
+  of it.
 - **Ours:** `sim/modules/ospf/src/spf.cpp:484`, `sim/modules/ospf/src/root_proc.cpp:236`
 - **What differs:** The reference emits one LSA per configured range at the maximum component cost
   and tests the hidden flag against the range's own area. Ours emits per-prefix LSAs and consults
   the destination area. `address_list` and `address_active` are written and never read.
 - **Observable:** A configured hidden range does not suppress, and an aggregated range is
-  advertised as its components.
+  advertised as its components. Measured on an ABR with area 0 and area 0.0.0.1, where area 1
+  holds 172.16.1.0/24 (cost 10) and 172.16.2.0/24 (cost 20) and one `Area Summarization` row names
+  172.16.0.0/16 for area 1: before the fix area 0 received **two** summaries, 172.16.1.0 and
+  172.16.2.0, and **no** 172.16.0.0 -- with `Status` set to hide, the same two. After it, one
+  summary for 172.16.0.0 at cost **20**, mask 255.255.0.0, and none for either component; hidden,
+  nothing at all, not even the aggregate.
+- **Fixed.** `summary_lsa_generate` builds the candidate LSAs first, one per advertised range of
+  every area but the target, and the table walk now applies the range tests **only to an
+  intra-area entry** (an inter-area one is advertised per prefix whatever the ranges say,
+  `:6077-6097`) and reads them off the **entry's own** area. A component inside a hidden range is
+  skipped and no aggregate is created for it; a component inside an advertised range raises that
+  range's candidate and suppresses its own per-prefix LSA; the candidates are installed and
+  flooded in a second pass, gated on cost > 0. `address_list` and `address_active` are both read
+  now, and `address_active` is recomputed once per run rather than once per target area.
+- **Two details of the reference are reproduced rather than tidied:** its `break` after raising a
+  range's cost sits inside the cost test, so a destination inside two overlapping ranges goes on
+  to the next range when the first one's cost did not move; and `ospf_lsa_lookup` has no area in
+  its key, so two areas configuring the same range address share one candidate.
+- **Falsified.** With the whole of `spf.cpp` reverted and the tests kept, 12 assertions fail
+  across the two new cases: `count_summaries(area 0, 172.16.0.0)` 0 against 1, the two component
+  counts 1 against 0 twice, the aggregate's cost -1 against 20, `address_active.front()` false,
+  R1's entry for 172.16.0.0/16 null, its entries for the two components not null, and in the
+  hidden case both component summaries present and both component entries reaching R1. Pinned by
+  `tests/test_areas.cpp` "O3 an advertised Area Summarization range goes out as one LSA at the
+  dearest component" and "O3 a hidden Area Summarization range suppresses its components".
+- **Nothing in the suite saw this before.** `netlab_ospf_tests` stood at 2156 assertions in 162
+  cases both with and without the production change, so no existing test asserted the defect; it
+  is 2189 in 164 with the two new ones. Whole suite, Debug/ASan+UBSan, GCC 15, at c8e67d0a.
+  `spec-ospf.md` section 10.4 gains the verified pseudocode for the second pass and the note on
+  which area's ranges decide.
 
 ### O4 — the retransmission purge on LSA install is router-wide, not area-scoped
 
@@ -844,15 +882,63 @@ should not spend it again.
 ### A1 — queue service is strict priority by service category where the reference's default is round robin
 
 - **Module:** atm
-- **Status:** open, unverified -- supersedes the premise of open item 31
-- **Reference:** `ams_tm_support.ex.c:448`, `:496`, `:719-728`, `ams_qm_support.ex.c:199-250`
+- **Status:** closed 2026-12-20, VERIFIED and fixed -- supersedes the premise of open item 31
+- **Reference:** `ams_tm_support.ex.c:449` -- `processing_scheme = OmsC_Qm_RR_Queuing`, under the
+  comment "Set the default processing scheme to be round-robin", on the arm taken when the port
+  has no configuration entry; the entry cited `:448`, which is that comment, and is corrected.
+  `:496` reads the port's `Queuing Scheme` over it. `:719-728` builds a priority array **only**
+  under `OmsC_Qm_Priority_Queuing`, and `ams_qm_support.ex.c:199-220`
+  (`ams_qm_prio_array_create`) fills it from each queue's `Weight` -- "Queue with the highest
+  weight will have the highest priority" -- while `:256-277`
+  (`ams_qm_pq_priority_mapping_obtain`) inverts the labels, taking the maximum with `>=` scanning
+  upward so that among equal weights the LAST queue wins. Read by hand on 2026-12-20; no `#if 0`
+  on any of it. The signalling claim is corrected: queue 0 is given the top priority under PQ
+  (`:243`), its weight is forced to 1 under round robin so it is always serviced (`:496-504`) and
+  it is an `OMSC_NON_DATA_QUEUE` (`:511-515`) -- but it is not never-lossy, its `max_bufsize` is
+  100 cells (`ams_tm_support.ex.c:1055`).
 - **Ours:** `sim/modules/atm/src/queueing.cpp:156-193`
 - **What differs:** The reference's default scheme is round robin across class queues, overridden
   by the port's `Queuing Scheme` attribute; a priority ordering exists only under PQ and is by
-  configured Weight, not by service category. Signalling gets its own never-lossy queue there.
+  configured Weight, not by service category. Signalling gets its own queue there.
 - **Observable:** `atm.md` section 7's headline measurement -- that CBR loses nothing under
   congestion -- is a property of our scheduler, not of the reference's default. See V3: the fact
-  that justified ours is dead code.
+  that justified ours is dead code. Measured: on the §7 scenario the worst CBR cell delay moves
+  from **520.7 µs** to **626.7 µs** against a floor of 308.7 µs -- from two slow slots over the
+  floor to three, the extra one being the UBR cell that now takes the turn between the two cells
+  of a CBR PDU. The CBR cell loss ratio stays exactly 0 and UBR's stays above 0.3, because a CBR
+  flow offering 1000 cells/s into a port that serves 9434 gets a turn whenever it has a cell. On
+  two *backlogged* categories the difference is total: the first ten cells out were ten CBR and
+  then ten UBR, and are now five of each.
+- **Fixed.** `ServiceScheme` gained `PriorityQueuing`, `PortQueueConfig` gained `class_weights`
+  (read only under PQ), and `dequeue` now takes its category order from `category_order()`:
+  under either round-robin scheme the categories rotate from `cat_cursor_`, which advances only
+  when a cell is actually taken so an empty category costs no turn; under PQ they are ordered by
+  descending class weight with the reference's own `>=` tie-break. The per-VC round robin inside
+  a category is untouched. `Queuing Scheme` now declares all three of the reference's symbols and
+  `apply_queue_block` maps value 2 to PQ, and `SwitchOptions` / `HostOptions` / the test
+  scenario's config carry the weights.
+- **The shipped class weights are all equal**, because the reference's own live in a binary
+  `.nd.m` this project has not decoded. Equal weights land on the reference's tie-break, which
+  makes UBR the top priority -- so a port that selects Priority Queuing and wants an order has to
+  say what it is. That is recorded in `atm.md` §7 rather than papered over with invented numbers.
+- **Falsified.** With `category_order`'s round-robin arm alone reverted to the old fixed index
+  order -- the PQ arm, the attribute and the weights left in place -- 5 assertions fail: the
+  drained sequence is ten 33s then ten 32s against the alternating one, the two half-way counts
+  are 10 against 5 and 0 against 5, and the end-to-end worst CBR delay is 520.726 µs against the
+  derived 626.726 µs, with `pq_worst < worst_cbr` reading 520.726 < 520.726. The three PQ cases
+  still pass, which is what makes the revert a revert of this finding and not of the scheme.
+- **An existing test asserted the defect and was rewritten.** `test_endtoend.cpp`'s "CBR is
+  protected from UBR when the switch port is the bottleneck" asserted `worst_cbr <= floor + 2 *
+  tx_slow`, which is the bound of the unconditional strict priority. Its bound is now derived for
+  round robin -- `floor + 3 * tx_slow`, asserted as an equality and not only as a ceiling -- and
+  the case gained a second run of the same scenario and seed under Priority Queuing with CBR at
+  the top weight, which gets the two-slot bound back. The two unit cases that looked adjacent,
+  "CBR is served before UBR whatever the UBR backlog" and "a CBR cell's queueing delay is bounded
+  by its own category", pass unchanged: in both, only one category is ever backlogged, and round
+  robin and strict priority agree there.
+- `netlab_atm_tests` 4940 assertions in 115 cases -> 5027 in 118. Whole suite, Debug/ASan+UBSan,
+  GCC 15, at c8e67d0a. `atm.md` §7, fact F12 and the attribute list in §9 are updated and every
+  figure in §7 says which build it came from.
 
 ### A2 — the four CLP discard thresholds are nested percentages, and our defaults invert two of them
 
@@ -999,14 +1085,60 @@ should not spend it again.
 ### A6 — AAL5 hands the whole PDU to the port where the reference paces cells at 1/PCR
 
 - **Module:** atm
-- **Status:** open, unverified
-- **Reference:** `ams_aal5_conn_v3.pr.c:229-235`, `:706-718`
+- **Status:** closed 2026-12-20, VERIFIED and fixed
+- **Reference:** `ams_aal5_conn_v3.pr.c:234-237` -- the clamp `if (curr_sim_time >
+  segmentation_time) segmentation_time = curr_sim_time;` at the top of
+  `ams_aal5_conn_cpcs_pdu_send`; the entry cited `:229-235`, which starts five lines early at the
+  `op_sim_time` cache and stops two short, and is corrected. The release sites the entry did not
+  name are added: `:295` inserts each segment into `cpcs_pdu_list_ptr`, `:307` and `:311` advance
+  `segmentation_time` by `seg_delay` and schedule ONE self-interrupt, and
+  `ams_aal5_conn_send_atm_payload` (`:401-433`) releases exactly one segment per interrupt and
+  re-arms while the list is not empty. `:706-718` is correct as cited: `:710` floors a
+  non-positive PCR at `AMSC_AAL5_PCR_MINIMUM` (100.0, `:40`), `:714` is `seg_delay = 1.0 / pcr`
+  and `:718` the `1.0 / seg_rate` alternative, whose attribute is `Segmentation Rate`
+  (`ams_aal_disp_v3.pr.c:484`). Read by hand on 2026-12-20; no `#if 0` on any of it.
 - **Ours:** `sim/modules/atm/src/proc_uni.cpp:239-245`
 - **What differs:** The reference emits one cell every `1/PCR` seconds, in cells per second with a
   floor of 100, carried across PDU boundaries.
 - **Observable:** `AAL5 Delay` is systematically smaller here, and our source offers cells back to
   back at line rate rather than at the contract rate -- which is the regime `atm.md` section 6.3
-  analyses.
+  analyses. Measured: a CBR flow offering 2000 cells/s for one second on a connection declaring a
+  PCR of 500 put **2000** cells on the line before the fix and puts **500** after it, the rest
+  waiting inside the AAL; with `Segmentation Rate` at 1000 it puts 1000.
+- **Fixed.** `AtmUniProcess` gained a `send_segment` state and a per-connection pacer (`Sar`:
+  `pending`, the reference's `cpcs_pdu_list_ptr`, and `next_at`, its `segmentation_time`).
+  `from_higher_enter` segments the PDU into `pending` instead of the port queue and arms the
+  connection's timer; `segment_send_enter` releases one cell and re-arms. The timer is per
+  connection because the reference has one AAL connection process per VC, so the connection index
+  rides in the interrupt code (`kSegmentReady + index`, 256 to a host, with a logged warning past
+  that). `HostSetup` gained `segmentation_rate` and `atm_uni` publishes it as `Segmentation Rate`
+  in segments/sec with the reference's own "use the PCR" sentinel at zero.
+- **One deviation, deliberate.** A connection that declares **no** PCR is not paced at all, rather
+  than throttled to the reference's 100-segments-per-second floor. The reference reaches that
+  floor only with a traffic contract whose PCR is unset, because a *missing* contract is fatal
+  there (`:675-679`), so the floor is a guard on a declared rate and not a default for an
+  undeclared one -- and this module, having no signalling, can hold a connection with
+  `TrafficDescriptor{}`, which is the state the reference cannot represent. Recorded in
+  `atm.md` §8.2.
+- **One inconsistency in the reference, resolved towards its arithmetic.** Its comment at
+  `:685-686` says the PCR is in bits/s and the SAR rate in segments per second. `1 / pcr` is a time
+  per segment only if `pcr` is in segments per second, and a floor of 100 is far too small for a
+  bit rate.
+- **Falsified.** With the pacer bypassed -- `seg_delay_for` forced to zero so every connection
+  takes the unpaced arm -- 3 assertions fail: `cells_sent <= 500` reads 2000, the
+  paced-against-unpaced comparison reads 2000 > 6000, and the `Segmentation Rate` override's
+  `cells_sent <= 1000` reads 2000. (The two lower bounds of the same bands still hold, because
+  2000 is above them; the bands are written as bands so that an off-by-one in the last release
+  before the horizon is not a failure.)
+- **An existing test's preconditions had to be restored, and the reason is the finding itself.**
+  `test_endtoend.cpp`'s determinism case requires the reference run to drop cells, discard by UPC
+  and tag by UPC. With the SAR paced by each connection's own PCR a source cannot violate its own
+  contract, so `upc_discards` went to 0 and the switch queues stopped filling. The case now sets
+  `Segmentation Rate` to take the SAR's limit off, which is the reference's own knob for exactly
+  that, and says why in a comment. No expectation was weakened: the same three preconditions are
+  still asserted.
+- `netlab_atm_tests` 5027 assertions in 118 cases -> 5042 in 120. Whole suite, Debug/ASan+UBSan,
+  GCC 15. `atm.md` §8.2 is rewritten and the §9 attribute list gains the new name.
 
 ### A7 — there is no switch fabric delay attribute
 
@@ -1120,13 +1252,43 @@ should not spend it again.
 ### A11 — UPC configuration is per connection where the reference's is per node
 
 - **Module:** atm
-- **Status:** open, unverified -- reachable either way
-- **Reference:** `ams_atm_trans_v3.pr.c:225-258`
-- **Ours:** `sim/modules/atm/include/netlab/atm/conntable.hpp:40`
-- **What differs:** The reference has one block per node with four entries, one per service
-  category, overridable per connection.
-- **Observable:** Identical results are reachable, but the per-node default has no counterpart
-  here.
+- **Status:** closed 2026-12-20, VERIFIED for the per-node block; the per-connection override is
+  **refuted** and nothing is shipped
+- **Reference:** `ams_atm_trans_v3.pr.c:225-256` -- `ams_atm_trans_attrs_parse` reads `Policing
+  Parameters` off the node's own ATM-parameters child (`:226`) and then its four class children
+  `CBR traffic`, `VBR traffic`, `ABR traffic`, `UBR traffic` (`:231-234`) plus the node-wide
+  `UPC function` boolean (`:235`); each class block is parsed into one `AtmT_UPC_Config` by
+  `ams_atm_trans_upc_params_parse` (`:262-273`), which reads `UPC Configuration`, `UPC Scheme`,
+  `UPC Action Bucket 1` and `UPC Action Bucket 2`. The entry's `:225-258` was two lines short at
+  the top and three past the end of the block and is corrected. Read by hand on 2026-12-20.
+- **Ours:** `sim/modules/atm/include/netlab/atm/conntable.hpp:40` (`UpcPolicy policy` per entry),
+  `sim/modules/atm/src/gcra.cpp:38-66` (`UpcPolicy::for_category`),
+  `sim/modules/atm/src/builder.cpp:116`, `:144`
+- **What differs:** The reference has one block per node with four entries, selected at policing
+  time by the connection's service class (`:1121-1136`): CBR, ABR and UBR take one block each and
+  **RT-VBR and NRT-VBR share the VBR block** (`:1127-1128`), so there are four blocks for five
+  categories, not "one per service category". Ours carries the policy on the connection-table
+  entry instead.
+- **Refuted: there is no per-connection override.** `upc_ptr` at the one policing site is always
+  one of the four state-variable blocks, and `ams_atm_upc` (`ams_atm_support_v3.ex.c:6590`,
+  `:6608`) reads `upc_scheme` out of the block it is handed and nothing out of the VC. `UPC`
+  occurs in exactly three files of the reference's `atm/` tree -- `ams_atm_trans_v3.pr.c`,
+  `ams_atm_support_v3.ex.c` and `ams_atm_notif_log_support_v2.ex.c` -- and `UPC Scheme`,
+  `UPC Configuration`, `UPC Action Bucket 1/2` and `Policing Parameters` occur, across the whole
+  of `~/opnet_std/std/`, only in `ams_atm_trans_v3.pr.c` and the `.pr.m` it is generated from.
+  There is nowhere a per-connection value could be read from.
+- **Observable:** None, measured. The per-class *defaults* the entry says have no counterpart here
+  do have one: `UpcPolicy::for_category` is exactly that table, and `builder.cpp:116` applies it to
+  every connection given no explicit policy, with RT-VBR and NRT-VBR mapped to the same policy the
+  way `:1127-1128` maps them. What has no counterpart is the node-wide `UPC function` boolean
+  (`:235`, tested at `:1121`), which turns policing off for a whole node and which the reference
+  forces off when compound-cell mode is enabled (`:313-329`). Both halves of that are unreachable
+  here: a scenario reaches the same result by giving its connections `UpcConfig::AllOff`, and this
+  module has no compound-cell mode at all (`sim/docs/atm.md` deviation 6). `netlab_atm_tests` is
+  4940 assertions in 115 cases before and after, because nothing was changed.
+- **Not shipped**, and deliberately: making the four blocks node-level attributes would move where
+  the same four values are written without changing any cell's fate, and the only behaviour the
+  reference has and we do not -- the master switch -- is already reachable per connection.
 
 ### F1 — the FRAD reads its stream number where the reference dispatches on the packet's format
 
@@ -2603,8 +2765,8 @@ should not spend it again.
 ### E1 — updated summary entries are advertised on the failure paths; the reference throws them away
 
 - **Module:** eigrp
-- **Status:** open, VERIFIED on the reference side; **our observable is NOT reproduced** -- see
-  "Reachability" below. Do not close this by matching the reference until that is settled.
+- **Status:** closed 2026-12-20, VERIFIED on both sides; kept as a deliberate deviation, with the
+  observable now reproduced on **both** failure paths (see "Reachability").
 - **Reference:** `eigrp_as.pr.c:1416` + the free at `:1436`; `:1515` + the free at `:1553`;
   `:5553` and `:5594`, the wrapper's own "It needs to be advertised to the neighbors", and the
   header block at `:5510`; `:415`, the dead `list_size = op_prg_list_size (updated_routes_lptr)`
@@ -2659,15 +2821,43 @@ should not spend it again.
   reason nobody had reached before: across the same failure the summary's own advertising-interface
   list goes from `{1}` to **empty**, so the entry that the merge delivered to the send has nowhere
   to go. One Query for the connected network is all that leaves the node.
-- **A separate thing to look at, NOT counted as a finding here because its reference side has not
-  been read:** that emptying. `summary_auto_ifaces_list_set` runs only when the summary is
-  inserted (`engine_summary.cpp:105`), and the only code that removes an interface from a summary
-  afterwards is the component-interface follow in `summary_component_replace` (`:227-232`), which
-  erases the component's old interface and pushes its new one -- it cannot leave the list empty on
-  its own, so the measured `{1}` -> `{}` is not explained by reading. Whatever does it also
-  silences the summary on the *reference's* behaviour, so it is not what E1 is about, but a
-  summary that loses every interface during a failure is worth its own entry once someone reads
-  what the reference does to `intf_list` there.
+- **2026-12-20, second pass: the observable IS reachable, on both failure paths, and is now
+  pinned.** The two earlier attempts failed on the scenario, not on the path. What is needed is
+  three things at once, and neither earlier scenario had all three: the component that loses its
+  best route must be the **aggregate's own** `summary_best` (otherwise `summary_best_reselect`
+  changes nothing and `summary_component_replace` returns false, so nothing is appended at all);
+  the aggregate must keep an advertising interface **with a neighbour still on it**; and the
+  component must still have a feasible successor, so `down_route_process` reaches its `*j == 0`
+  arm at `engine_fail.cpp:230` rather than one of the two single-route arms, which append nothing
+  to `summary`.
+  - *Hold-timer path* (`engine_core.cpp:503-512`). A router with 10.1.1.0/24 on a 64 kbit/s
+    interface 0 and 172.16.1.0/24 on a 100 Mb interface 1, two neighbours on interface 1, both
+    advertising 10.9.9.0/24, the first at delay 0 and the second at delay 100 000 with a reported
+    distance of 1000 (feasible against FD 28 160). The slow connected link makes the learned
+    component the aggregate's `summary_best`, and `summary_auto_ifaces_list_set` leaves the
+    aggregate advertising on interface 1 alone. The first neighbour's hold timer expires: the
+    component keeps its second route at 25 628 160, the aggregate re-selects to the same figure,
+    and **one Update leaves interface 1 carrying 10.0.0.0/8 at 25 628 160**. The component itself
+    is advertised nowhere, because interface 1 is on its blacklist -- it is the aggregate or
+    nothing.
+  - *Link-failure path* (`engine_fail.cpp:105-119`). The same shape with the surviving route on a
+    **third** interface, 192.168.1.0/24 on interface 2. The link on interface 1 fails; the
+    aggregate's advertising list goes `{1, 2}` -> `{2, 2}` rather than empty, and one Update
+    leaves interface 2 with 10.0.0.0/8 at 25 628 160.
+  - *Falsified.* With `merge_unique(updated, summary)` removed from both handlers and nothing
+    else changed, 5 assertions fail across the two cases: the aggregate is advertised out of
+    neither interface, the hold-timer case sends 0 Updates instead of 1, and both TLV costs read
+    0.0 against 25 628 160.0. The first 20 assertions still pass, which is the entry's own point:
+    the topology entry is mutated either way, so only the TLV is lost. Pinned by
+    `tests/test_summary.cpp` `[e1]`, two cases. `netlab_eigrp_tests` 2671 assertions in 138 cases
+    -> 2696 in 140. Debug, ASan+UBSan, GCC 15, at c8e67d0a.
+- **The 2026-12-19/20 note about the advertising list emptying is withdrawn as a general claim.**
+  `summary_component_replace` (`engine_summary.cpp:227-232`) erases the component's *old*
+  interface and pushes its new one, so it empties the list only when the old interface was the
+  single entry and the new one duplicates nothing -- a scenario where the aggregate's only
+  advertising interface is the one the component was reached through. The link-failure case above
+  measures `{1, 2}` -> `{2, 2}` on exactly the same code path, so there is nothing here to open an
+  entry about; the earlier `{1}` -> `{}` was that scenario's own shape.
 - **Also established, and not previously recorded:** `engine_msg.cpp:420-421` is in
   `rtp_retransmit` and has **no reference counterpart at all** -- the reference has no RTP
   (deviation 19.22; `retrans`, `rtp`, `Acknowl` and `Sequence Number` return zero hits across
@@ -3970,63 +4160,96 @@ should not spend it again.
 ### M4 — topology LDP allocates no local label and builds no ILM entry
 
 - **Module:** mpls
-- **Status:** open, VERIFIED -- reference side re-verified 2026-12-20, not fixed. **Blocked on test
-  harness:** nothing in `sim/modules/mpls/tests/` can drive a redistribution. `act_label_refresh`
-  runs off a process interrupt with code `ip::kCodeRedistribute` carrying an `ip_ext_route` ICI, and
-  `tests/mplsnet.hpp`'s `Scenario` builds no `ip` module at all, so no node of an MPLS test has a
-  FIB to announce from. Acceptance test 23 works around it by hand-building the answering node's
-  FTN entry. Closing M4 means giving `Scenario` a real `ip_dispatch` module -- the shape of
-  `sim/modules/eigrp/tests/eigrpnet.hpp` -- and M4, M5 and M20 should then be closed together: see
-  the sequencing note on M20.
-- **Reference:** `mpls/mpls_ldp_topo.pr.c:503`, `:561`, `:566`, `:571`, `:584`, `:306-376`.
-  Re-read 2026-12-20 and the claim holds exactly. `mpls_ldp_redist_dest_add`'s ordinary arm
-  (`:559-585`) calls `mpls_new_fec_allocate` (the FLM entry, `:503`), then
-  `mpls_new_label_allocate` (`:561`, whose documented side effect is the ILM entry), then
-  `mpls_label_to_fec_bind` (`:566`), then `mpls_ldp_nhlfes_for_next_hops_create` (`:584`). That last
-  function, per next hop (`:306-376`), allocates an NHLFE with `next_hop_address`,
-  `outgoing_interface`, `label_operation = Label_Operation_Swap`, `outgoing_label =
-  MPLSC_NULL_LABEL` until the mapping arrives, `lsp_dest_address` from the FEC, `lsp_status` true
-  and `ref_count` 0; inserts it into the label space; binds it into BOTH the ILM
-  (`mpls_nhlfe_to_label_bind`, `:369`) and the FLM (`mpls_nhlfe_to_fec_bind`, `:372`); and only
-  then sends or queues the Label Request (`:392-400`). Two guards precede the NHLFE: a next hop
-  whose route is local is skipped, and so is an interface on which LDP is disabled (`:265-305`).
-- **Ours:** `sim/modules/mpls/src/proc_lsp.cpp:521-576`
-- **What differs:** On an Add or Update redistribution the reference creates the FLM entry,
-  allocates this node's own incoming label, binds label to FEC, creates ONE NHLFE PER EQUAL-COST
-  NEXT HOP with a Swap operation, binds each into both the ILM and the FLM, and only then sends
-  the Label Requests. Ours does only the last step; `allocate_new_label` and `bind_nhlfe_to_label`
-  appear in `src/` only on the CR-LDP and RSVP paths.
-- **Observable:** A plain-LDP transit LSR has an empty ILM for every IGP prefix, so a labelled
-  packet for an LDP-learned FEC finds no incoming-label mapping and is popped or handed to IP
-  instead of swapped. ECMP over LDP also collapses to one NHLFE.
+- **Status:** closed 2026-12-20, VERIFIED. The harness block is gone: `mplsnet.hpp`'s `Scenario`
+  now builds a real `ip_dispatch` module on request (`enable_ip()`), so an MPLS test node has a
+  FIB, `ip::RouteApi::attach` attaches, and a route installed through `MplsIpDriver`'s route jobs
+  reaches `act_label_refresh` as a real redistribution interrupt. Closed together with M5 and M20,
+  which were one unit of work (see the sequencing note on M20).
+- **Reference:** `mpls/mpls_ldp_topo.pr.c:506`, `:568`, `:574`, `:584`, `:219-440`.
+  **Every line number in this entry was off and is corrected**: re-read 2026-12-20 against
+  `/home/user/opnet_std/std/`, the claim holds exactly but the citations named `:503`, `:561`,
+  `:566`, `:571` and `:306-376`, which are 3, 7, 8 and 2 lines early and one of which (`:571`) is
+  attributed to nothing in the prose at all. `mpls_ldp_redist_dest_add`'s ordinary arm
+  (**`:562-586`**, not `:559-585`) calls `mpls_new_fec_allocate` (the FLM entry, **`:506`**), then
+  `mpls_new_label_allocate` (**`:568`**, whose documented side effect is the ILM entry), then
+  `mpls_label_to_fec_bind` (**`:574`**), then `mpls_ldp_nhlfes_for_next_hops_create` (`:584`, the
+  one citation that was right). That last function (`:442-477`) calls
+  `mpls_ldp_one_nhlfe_per_next_hop_create` once per next hop; THAT is the function the entry meant
+  by `:306-376` and it runs **`:219-440`**. Per next hop it allocates an NHLFE with
+  `next_hop_address`, `outgoing_interface`, `label_operation = Label_Operation_Swap`,
+  `outgoing_label = MPLSC_NULL_LABEL` until the mapping arrives, `lsp_dest_address` from the FEC,
+  `lsp_status` true and `ref_count` 0 (`:309-351`); inserts it into the label space; binds it into
+  BOTH the ILM (`mpls_nhlfe_to_label_bind`, **`:371`**, not `:369`) and the FLM
+  (`mpls_nhlfe_to_fec_bind`, **`:374`**, not `:372`); and only then sends or queues the Label
+  Request (**`:393-436`**, not `:392-400` -- the send is at `:397` and the queueing arm runs to
+  `:436`). Three guards precede the NHLFE, not two: an IGP-shortcut next hop (`:245-264`), a next
+  hop that is not on a local network (`:266-288`), and an interface on which LDP is disabled
+  (`:290-305`). The middle one's trace message says "destination is local", which is the message
+  of the arm it is not in; the test is `ip_rte_dest_local_network(next hop) == OPC_FALSE`.
+- **Ours:** `sim/modules/mpls/src/proc_lsp.cpp:613-744` -- `redist_dest_add`,
+  `redist_dest_update`, `nhlfes_for_next_hops_create` and `one_nhlfe_per_next_hop_create`, one per
+  reference function. Before the fix `act_label_refresh` sent the Label Requests inline and
+  allocated nothing.
+- **What differs:** On an Add the reference creates the FLM entry, allocates this node's own
+  incoming label, binds label to FEC, creates ONE NHLFE PER EQUAL-COST NEXT HOP with a Swap
+  operation, binds each into both the ILM and the FLM, and only then sends the Label Requests;
+  on an Update it throws away every NHLFE the FEC held and rebuilds them under the SAME incoming
+  label, and creates nothing at all for a FEC it does not already have (the reference's `else` arm
+  at `:715-721` is a comment and no code). Ours did only the last step; `allocate_new_label` and
+  `bind_nhlfe_to_label` appeared in `src/` only on the CR-LDP and RSVP paths.
+  **Not ported:** the VPN arm (`:508-560`). On a redistribution whose destination is one of the
+  node's own networks the reference does not return -- it sets `vpn_flm_entry_needed` and installs
+  an FLM entry bound to one null-label NHLFE, so that a VPN over a one-hop MPLS domain still finds
+  the next hop and the outgoing interface. There is no VPN in this tree, so the arm has no caller.
+  The first guard (`IPC_INTF_TBL_INDEX_LSP`) has nothing to test here either: our interface table
+  has no LSP pseudo-index, because an LSP next hop is not installed into the FIB at all.
+- **Observable:** A plain-LDP transit LSR had an empty ILM for every IGP prefix, so a labelled
+  packet for an LDP-learned FEC found no incoming-label mapping and was popped or handed to IP
+  instead of swapped; ECMP over LDP also collapsed to one NHLFE.
+  **Measured with `tests/test_redist.cpp` (Debug, ASan+UBSan, 2026-12-20):** with the fix, a
+  prefix redistributed into R1's FIB gets FTN label **16** -- the first dynamic label of any label
+  space -- an ILM entry at 16 bound to the same NHLFE, and `nhlfe_from_label_find(16)` resolves;
+  with the two production files reverted the FTN entry carries **-1**, `ilm_entry(16)` is
+  **nullptr**, and the two-equal-cost-next-hop route builds **1** NHLFE instead of **2**.
+  An UPDATE rebuilds under the SAME label and that label stays OUT of the free list, so a second
+  prefix redistributed afterwards gets **17** and not **16**, and the first FEC's ILM entry keeps
+  its one binding; a WITHDRAW still does recycle it, so a prefix added after a withdrawal gets
+  **16** back (`LabelSpace::ftn_entry_release`'s `recycle_label`, spec 11.8).
+  `netlab_mpls_tests` 169 cases / 202190 assertions pass with the fix.
 
 ### M5 — topology LDP answers a Label Request with label -1
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
-- **Reference:** `mpls/mpls_ldp_topo.pr.c:1269`, `:1318-1337`, `:1345`. Re-read 2026-12-20 and the
-  claim holds. `mpls_ldp_topo_label_request_packet_process` starts `reply_label` at
-  `MPLSC_NULL_LABEL`, looks the FEC up with `mpls_binding_from_fec_find`, and only when the binding
-  exists AND its NHLFE list is non-empty does it take `reply_label = binding_ptr->label` -- the
-  label allocated at redistribution time, which is finding M4. The `else` arm is a comment and no
-  code: a FEC is never created because a neighbour asked about one. The reply is sent
-  unconditionally afterwards (`:1345`), so an unknown FEC really is answered with 3 rather than with
-  a No-Route notification.
-- **Ours:** `sim/modules/mpls/src/proc_lsp.cpp:619-625`; `src/lib.cpp:232-241`; `src/proc_lsp.cpp:661`
-- **What differs:** In the reference `binding_ptr->label` is the label allocated at redistribution
-  time (finding M4). Here the only FTN entry a topology FEC ever gets comes from
-  `label_mapping_packet_process` through `bind_nhlfe_to_fec`, whose `label` parameter defaults to
-  `MPLSC_Label_Invalid` (-1), so the reply label is -1. Since -1 is not `MPLSC_NULL_LABEL`, the
-  upstream LSR installs a PUSH NHLFE with outgoing label -1.
-  **Our side re-read 2026-12-20 and confirmed:** `LabelSpace::bind_nhlfe_to_fec`'s `label`
-  parameter defaults to `MPLSC_Label_Invalid`, and when it creates the entry it writes that
-  straight into `LabelInfo::label`, which is what `label_request_packet_process` then replies with.
-  **This finding has no production change of its own: it is M4's observable**, because the only
-  reason the entry carries -1 is that nothing allocated a label at redistribution. Closing M4
-  closes it, and its test can only be falsified against M4's revert.
-- **Observable:** Every plain-LDP Label Mapping for a FEC that already has a lazily built entry
-  carries -1 on the wire, and the upstream node then labels traffic for that prefix with -1. A FEC
-  with no entry at all is correctly answered with 3.
+- **Status:** closed 2026-12-20, VERIFIED. It has **no production change of its own**: it is M4's
+  observable, and closing M4 closed it. Demonstrated by its own test and falsified against M4's
+  revert, which is the only revert that can falsify it.
+- **Reference:** `mpls/mpls_ldp_topo.pr.c:1270`, `:1276`, `:1318-1337`, `:1348`. Re-read
+  2026-12-20 and the claim holds; two of the four citations were off by one and three and are
+  corrected (`:1269` names the `static void` line rather than the function, and the reply is sent
+  at **`:1348`**, not `:1345`). `mpls_ldp_topo_label_request_packet_process` starts `reply_label`
+  at `MPLSC_NULL_LABEL` (`:1276`), looks the FEC up with `mpls_binding_from_fec_find` (`:1318`),
+  and only when the binding exists AND its NHLFE list is non-empty does it take
+  `reply_label = binding_ptr->label` (`:1335`) -- the label allocated at redistribution time,
+  which is finding M4. The `else` arm (`:1338-1344`) is a comment and no code: a FEC is never
+  created because a neighbour asked about one. The reply is sent unconditionally afterwards
+  (`:1348`), so an unknown FEC really is answered with 3 rather than with a No-Route notification.
+- **Ours:** `sim/modules/mpls/src/proc_lsp.cpp` -- `label_request_packet_process` was already
+  correct line for line; what it read was wrong. `LabelSpace::bind_nhlfe_to_fec`'s `label`
+  parameter defaults to `MPLSC_Label_Invalid` (`sim/modules/mpls/src/lib.cpp:237-253`), and with
+  M4 open the only FTN entry a topology FEC ever got came from `label_mapping_packet_process`'s
+  lazy creation, which passed no label at all, so the entry carried -1 and that is what the reply
+  carried. M4's `redist_dest_add` now writes the node's own allocated label into the entry.
+- **What differs:** Nothing differs any more. In the reference `binding_ptr->label` is the label
+  allocated at redistribution time; here it is now too.
+- **Observable:** Every plain-LDP Label Mapping for a FEC that already had a lazily built entry
+  carried -1 on the wire, and the upstream node then labelled traffic for that prefix with -1. A
+  FEC with no entry at all was, and still is, correctly answered with 3.
+  **Measured with `tests/test_redist.cpp` (Debug, ASan+UBSan, 2026-12-20):** on R1--R2--R3 with
+  the prefix redistributed into R2 and then into R1, R2's FTN entry carries label **16** and R1
+  installs a PUSH NHLFE with outgoing label **16** and marks the IP next hop as LSP-carried; with
+  M4's two production files reverted, R2's entry carries **-1** and R1 pushes **-1**. The
+  data-plane hand-off assertions pass either way, which is the point: a -1 label is pushed onto
+  real traffic.
 
 ### M6 — a hello hold-timer expiry tears down only the adjacency: no LSP notification, no switchover
 
@@ -4411,10 +4634,13 @@ should not spend it again.
 ### M20 — a plain-LDP Label Mapping updates the wrong NHLFE, and creates one where the reference creates none
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
-- **Reference:** `mpls/mpls_ldp_topo.pr.c:1397`, `:1400-1405`, `:1407-1412`;
-  `mpls/mpls_lib_support.ex.c:451-496`. Re-read 2026-12-20.
-  - The interface match holds exactly. `mpls_nhlfe_from_intf_fec_find` walks the FEC's NHLFE list,
+- **Status:** closed 2026-12-20, VERIFIED. Closed as the third commit of the M4/M5/M20 unit, after
+  M4, which is the order the sequencing note below requires.
+- **Reference:** `mpls/mpls_ldp_topo.pr.c:1398`, `:1400-1405`, `:1407-1412`;
+  `mpls/mpls_lib_support.ex.c:450-495`. Re-read 2026-12-20; `:1397` named the comment line above
+  the call and is corrected to `:1398`, and the library function runs `:450-495` rather than
+  `:451-496`. Everything else in this entry holds exactly.
+  - The interface match holds. `mpls_nhlfe_from_intf_fec_find` walks the FEC's NHLFE list,
     breaks on the first whose `outgoing_interface` equals the given index, and -- this is the part
     that matters -- sets the result back to `OPC_NIL` when the loop ran off the end (`:490-491`).
     Its own comment says it exists so that LDP, not CR-LDP, can find the right NHLFE for a label
@@ -4427,23 +4653,44 @@ should not spend it again.
   - **A reference defect found while reading, recorded so that nobody ports it.** At `:1407-1412`
     the null-label arm assigns `nhlfe_ptr->label_operation` OUTSIDE the `nhlfe_ptr != OPC_NIL`
     guard above it, so a mapping carrying the null label for a FEC with no NHLFE on the arrival
-    interface dereferences nil. Our port must keep its own guard: here the reference is the
-    authority on intent and not on code.
-- **Ours:** `sim/modules/mpls/src/proc_lsp.cpp:646-663`
-- **What differs:** The reference picks, among the FEC's NHLFEs, the one whose outgoing interface
-  matches the adjacency, and returns nil if none does. Ours takes `nhlfes.back()` irrespective of
-  interface, and when there is no entry at all it BUILDS a fresh NHLFE and FTN binding -- the
-  reference says explicitly at `:1337-1343` that it never creates an NHLFE in response to a
-  mapping.
+    interface dereferences nil. Our port keeps its own guard: here the reference is the
+    authority on intent and not on code. `M20: a null-label mapping for a FEC with no matching
+    NHLFE does not dereference nil` is the regression test, and this build has ASan and UBSan on.
+  - **Also read on the way, and ported as the reference has it.** The `else` arm (`:1413-1465`),
+    which marks the IP next hop as LSP-carried, is reached whether or not an NHLFE was found: it
+    never dereferences `nhlfe_ptr`. An early return on a nil NHLFE would have been a second
+    deviation, so the port keeps the two tests separate instead.
+- **Ours:** `sim/modules/mpls/src/proc_lsp.cpp` -- `label_mapping_packet_process` now calls
+  `LabelSpace::nhlfe_from_intf_fec_find` (`sim/modules/mpls/src/lib.cpp:296-309`, adapted from the
+  reference library function) and creates nothing when it answers null.
+- **What differs:** Nothing differs any more. The reference picks, among the FEC's NHLFEs, the one
+  whose outgoing interface matches the adjacency, and returns nil if none does. Ours took
+  `nhlfes.back()` irrespective of interface, and when there was no entry at all it BUILT a fresh
+  NHLFE and FTN binding.
 - **Observable:** With two equal-cost next hops for one prefix the reference stores each
-  downstream label in the NHLFE facing that neighbour; ours stores both in the last-added one, so
-  one LSP carries the other's outgoing label. An unsolicited or late mapping for an unknown FEC
-  silently materialises an FTN entry here.
-- **Sequencing, recorded 2026-12-20.** This must not be closed before M4. The lazy creation it
-  removes is the only thing that builds an NHLFE for a topology FEC in this tree today, because M4
-  -- the redistribution-time allocation the reference relies on -- is still open. Removing it on
-  its own would leave plain-LDP forwarding with no NHLFE anywhere, ever, which is further from the
-  reference than the defect is. M4, M5 and M20 are one unit of work.
+  downstream label in the NHLFE facing that neighbour; ours stored both in the last-added one, so
+  one LSP carried the other's outgoing label. An unsolicited or late mapping for an unknown FEC
+  silently materialised an FTN entry here.
+  **Measured with `tests/test_redist.cpp` (Debug, ASan+UBSan, 2026-12-20):** on a hub with two
+  equal-cost next hops whose neighbours allocated labels 16 and 17, the NHLFE facing interface 1
+  carries **16** and the one facing interface 2 carries **17**; with only `src/proc_lsp.cpp`'s
+  handler reverted the interface-1 NHLFE carries **3** -- the other neighbour's answer -- and a
+  mapping for a FEC the node has no route for grows its FLM from **0** entries to **1** with
+  **1** NHLFE in it.
+- **Sequencing, recorded 2026-12-20, and how it was honoured.** This must not be closed before M4.
+  The lazy creation it removes was the only thing that built an NHLFE for a topology FEC in this
+  tree, because M4 -- the redistribution-time allocation the reference relies on -- was still
+  open; removing it on its own would have left plain-LDP forwarding with no NHLFE anywhere, ever,
+  which is further from the reference than the defect is. M4 landed first, so by the time this
+  commit reverted the handler alone there WAS another source of NHLFEs and the revert is
+  meaningful on its own: the falsification above is a solo revert of this finding's production
+  change, on top of M4.
+- **One existing test asserted the defect and was rewritten** (rule 3): `acceptance 23: topology
+  LDP answers a label request with 3, or with the FEC's own label` required that R1 grow an FTN
+  entry with one NHLFE for each of the two FECs it asked about. R1 has no route for either prefix
+  and no redistribution ever runs on it, so in the reference it has no binding for either and the
+  mapping handler creates none. It now asserts an empty FLM and an empty NHLFE table on R1; the
+  R2-side assertions, which are what acceptance 23 is about, are untouched.
 
 ### M21 — blockade state is created on the wrong condition, duplicated, and the ResvErr is not forwarded
 
@@ -4962,6 +5209,43 @@ should not spend it again.
 - **Fix:** `rt.establishing = false;` after the write at `proc_rsvp.cpp:925`, outside the guard,
   because it is protocol state. `proc_lsp.cpp` was given the same shape; only the RSVP site carries
   a demonstrated claim.
+
+### M40 — only one LDP peer can ever open a session passively, because the re-arm condition is hardwired false
+
+- **Module:** mpls
+- **Status:** open, reference side VERIFIED 2026-12-20, not fixed -- found as a side effect while
+  building the `ip` module into the MPLS test harness for M4/M5/M20, and outside those three
+- **Reference:** `mpls/mpls_ldp_mgr.pr.c:55` defines `OPEN_IND` as
+  `(intrpt_type == OPC_INTRPT_REMOTE && intrpt_code == TPALC_EV_IND_OPEN)`, a real condition on
+  TPAL's open indication; `:62` defines `OPEN_PASSIVE` as
+  `mpls_ldp_mgr_passive_open (session_ptr->protocol)`; `:3514` is the self-transition that joins
+  them, `wait -> wait : OPEN_IND / OPEN_PASSIVE` (tr_15), so **every** accepted passive open
+  immediately re-arms a fresh listener; `:1734` and `:3590` are the two
+  `mpls_ldp_mgr_session_start (OPC_NIL, OPC_NIL, LDP_Session_Passive)` calls that create the spare
+  one, at init and on the same transition.
+- **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:182` and `:214` create the spare passive session
+  manager; `:203` is `MplsLdpMgr::cond_open_ind`, which is `return false;` with the comment *"TPAL
+  open indications have no analogue yet"*; `:212-215` is `act_open_passive`, whose own comment says
+  *"the listener is re-armed so that there is always exactly one spare passive session manager"*.
+  **Checked line by line 2026-12-20 (rule 1):** the five reference citations hold exactly as
+  written; two of the our-side ones did not and are corrected here -- `cond_open_ind` is at `:203`,
+  not `:206`, and `act_open_passive` runs `:212-215`, not `:211-215`.
+- **What differs:** the re-arm is written and correct, and it is unreachable. `cond_open_ind` is
+  hardwired `false`, so the `wait -> wait` transition the reference takes on every passive open
+  never fires here, and `act_open_passive` never runs. The listener created at init (`:182`) is
+  therefore the only one that ever exists, so exactly **one** peer can open a session passively on
+  a node, for the whole run. The reference holds one spare at all times.
+- **Observable:** a node that is passive towards two LDP peers at once establishes **neither**
+  session. Reproduced on a hub with two neighbours whose identifiers both sort after its own, so it
+  is the passive side to both: it gains two adjacencies, `session_up` is `false` on both, and its
+  Label Requests sit in `pending_requests` for the remainder of the run -- no label binding is ever
+  exchanged in either direction. Any topology where a node is the passive side to more than one
+  neighbour is affected, which includes every hub-and-spoke whose hub sorts lowest.
+- **Not a blocker for M4/M5/M20.** Their tests name hubs so that the hub is the active side, which
+  avoids this entirely; the workaround is recorded in the test rather than hidden.
+- **What a fix needs:** TPAL open indications have no analogue in this port at all, so this is not
+  a one-line change -- either the indication is modelled, or the re-arm is driven from whatever
+  event here stands in for an accepted passive open. Decide which before writing a test.
 
 ### K1 — ICI formats declare a per-attribute default value; ours initialises every attribute to zero
 
@@ -5519,17 +5803,56 @@ should not spend it again.
 ### P8 — the HTTP 1.1 idle timer is armed on every idle connection, not on the page's own
 
 - **Module:** apps
-- **Status:** open, VERIFIED for the code; PLAUSIBLE for the magnitude
-- **Reference:** `gna_http_mgr.pr.c:985-994`, `:1843-1870`, `:1583-1591`
+- **Status:** closed 2026-12-20, VERIFIED and fixed
+- **Reference:** `gna_http_mgr.pr.c:982-994` -- the first page-completion site: it takes the
+  **head** of that one server's session list (`:982`), sets `expire_time = now +
+  outcome(refresh_intertime)` (`:989`) and schedules the abort at that session's own process
+  (`:992`), with no cancel of a pending one. The entry's `:985-994` started three lines after the
+  list-head access, which is the line that makes it one session rather than all, and is corrected.
+  `:1843-1876` is the second site -- the entry cited `:1843-1870`, which stops three lines before
+  the header page's own `op_intrpt_schedule_process` at `:1873`, and is corrected: it arms
+  `session_ptr` after cancelling a pending abort (`:1845-1851`) and then, only under
+  `header_page_session_ptr != session_ptr` (`:1861`), does the same for the header page's session
+  (`:1865-1874`). `:1581-1591` is `first_page`'s cancel and `expire_time = OPC_DBL_INFINITY`; the
+  entry cited `:1583-1591`. All read by hand on 2026-12-20.
 - **Ours:** `sim/modules/apps/src/http.cpp:500-507`
 - **What differs:** The reference arms the expiry on the head of that one server's session list,
   touching at most two sessions -- the current one and, if different, the header page's -- and
   cancels a pending abort first. `HttpMgr::page_over` loops over every open non-busy connection
-  and schedules an expiry for each.
+  and schedules an expiry for each. **Two more differences the entry did not name**, both found by
+  reading the same lines: ours never cancelled a pending expiry before arming a new one, so a
+  connection could carry two; and because the expiry was one undifferentiated self-interrupt,
+  `client_closed_enter` closed **every** open idle connection when it fired, where the reference's
+  abort is addressed to one session's process and can reach no other.
 - **Observable:** For a page whose rows point at different symbolic servers, the reference keeps
   the secondary connections open for the rest of the application and ours closes them one idle
   period after each page and re-opens them. For the single-server pages of all four shipped HTTP
-  symbols both behave identically, which is why no current test sees it.
+  symbols both behave identically, which is why no current test sees it. Measured on an HTTP 1.1
+  page with **three** rows on three symbolic servers and a `Max Idle Period` of 1 s, observed 1.5 s
+  after the first page: **1** connection is still open after the fix and **0** before it.
+- **Three servers, not two.** With two, the connection that finished the page and the header
+  page's are the only two there are, so the reference's rule and the loop coincide. That is the
+  reason the magnitude was only PLAUSIBLE and the reason no shipped symbol shows it.
+- **Fixed.** `page_over` takes the key of the connection whose last object completed the page and
+  arms the expiry on it and, when different, on `header_key_` -- the connection the header object
+  went to, which `first_page_enter` now records. `arm_idle_expiry` cancels a pending expiry with
+  `op_ev_cancel_if_pending` before scheduling, as `:1845-1851` does. The expiry's interrupt code is
+  `kCodeExpiry - key`, so `dispatch` recovers the connection and `client_closed_enter` closes that
+  one. `first_page`'s own cancel was already present, inside `connection_for`.
+- **Falsified, in two halves.** With `page_over` alone put back to the loop over every idle
+  connection, the new case fails `open_sessions(sc) == 1` with 0. With the per-connection close
+  alone put back to "close every idle connection", the same assertion fails the same way, which is
+  what shows the two halves are independently load-bearing: either one on its own still closes the
+  secondary connection.
+- **Not the same thing as `clsvr.cpp:766`.** That line -- actually `:774` on this tree -- is
+  `if (a.stat_dim >= stat_dim_limit(app->kind) && app->kind != AppKind::Http) a.stat_dim =
+  kNoLocalStat`, the per-kind ceiling on *statistic dimensions*, which exempts HTTP so that an
+  HTTP application past the ceiling still registers local statistics. It touches neither the idle
+  timer nor the session list, and it remains unfiled.
+- `netlab_apps_tests` 2404 assertions in 102 cases -> 2408 in 103; no existing test asserted the
+  defect, the whole suite passing unchanged with the production change in. Whole suite,
+  Debug/ASan+UBSan, GCC 15, at c8e67d0a. `spec-udp-apps.md` section 12.1 gains the verified
+  two-session rule and the port note.
 
 ### P9 — Remote Login and Video draw their interarrival after the sizes; the reference draws it first
 
