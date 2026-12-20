@@ -164,8 +164,17 @@ process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
             return std::unique_ptr<process::Process>(std::make_unique<RefProcess>(m));
         });
     };
-    if (auto r = add(kSink); !r) return r;
-    return add(kIpEncapV4);
+    // EVERY model is attempted, and the FIRST refusal is returned only after all of them have
+    // been. Returning on the first one was a defect with a silent consequence: `sink` is also
+    // published by process::models::register_std_models, so whenever refport registered after a
+    // module that calls it, add(kSink) refused, this function returned, and `ip_encap_v4` was
+    // NEVER REGISTERED -- leaving the 213 devices that name it blocked while the registry looked
+    // as though it held the model. A duplicate of one model must not be able to hide the rest.
+    process::KpStatus first_failure{};
+    for (const RefModel* m : {&kSink, &kIpEncapV4}) {
+        if (auto r = add(*m); !r && first_failure) first_failure = r;
+    }
+    return first_failure;
 }
 
 }  // namespace netlab::refport
