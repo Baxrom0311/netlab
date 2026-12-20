@@ -882,6 +882,20 @@ void MplsLdpMgr::notification_packet_process(packet::Packet& pk) {
             lsp_mappings_reset(shared_->nd->spaces, lsp.lsp_id.lsp_name, MPLSC_LSP_FAILURE);
         }
         ++shared_->ingress_no_route_notifications;
+        // "Register the Stat Handle for Traffic Reroute Time Stat" and "Write the time taken to
+        // inform Ingress about LSP Failure" (`:1522-1527`): the sample is the gap between the fail
+        // time stamped when the failure was seen and the notification reaching the head end, and
+        // the handle is registered right here, at its own write site, lazily. Finding M30.
+        if (shared_->nd != nullptr && shared_->nd->paths != nullptr) {
+            if (const PathObject* p = shared_->nd->paths->by_name(lsp.lsp_id.lsp_name)) {
+                shared_->nd->lsp_stats.ensure_reroute_time(p->objid, LspStatTable::kp_object_registrar());
+                LspStatHandles* h = shared_->nd->lsp_stats.find(p->objid);
+                const LspRuntime& rt = shared_->nd->lsp_rt(p->objid);
+                if (h != nullptr && op_stat_valid(h->reroute_time)) {
+                    (void)op_stat_write(h->reroute_time, (module().now() - rt.fail_time).seconds());
+                }
+            }
+        }
         // "Begin rerouting. However, make sure that the original LSP was established, before we
         // reroute" -- the switchover runs only while the old manager is still valid, and it is the
         // old manager's handle that the new one is handed (`:1545-1551`). Finding M7.

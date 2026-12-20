@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 51
+    open findings: 50
 
 ## Settled by a reading, and NOT a finding
 
@@ -4633,9 +4633,29 @@ should not spend it again.
 ### M30 — the reroute-time and recovery-time writers are missing on the LDP path
 
 - **Module:** mpls
-- **Status:** open, unverified
-- **Reference:** `mpls_lsp_mgr.pr.c:1247-1255`; `mpls_ldp_mgr.pr.c:1523-1527`
-- **Ours:** `sim/modules/mpls/src/stats.cpp:28-33`; the only writer is `src/proc_mpls_mgr.cpp:251-252`
+- **Status:** closed 2026-12-20, VERIFIED. Both citations check out: `mpls_lsp_mgr.pr.c:1247-1255`
+  is the `if (lsp_attrs_ptr->fail_time > 0.0)` block that registers and writes the recovery time
+  immediately after the setup-time write in the ingress block of `mpls_lsp_mgr_path_info_write`,
+  and `mpls_ldp_mgr.pr.c:1523-1527` registers and writes the reroute time in the No_Route arm of
+  `mpls_ldp_mgr_notification_packet_process`. Neither is under an `#if 0`. Four changes. (1)
+  `LspStatTable::ensure_reroute_time`: the reroute time had no registrar at all, so even the write
+  site that did not exist could not have had a handle. (2) The reroute write in the ingress
+  No_Route arm, `now - fail_time`, at the site finding M9 created. (3) The recovery write in
+  `MplsLspMgr::estab_enter`, beside M29's setup write and under the same ingress guard. (4) The
+  misplaced write removed from `mpls_mgr` -- the reference's `mpls_mgr` writes no recovery time
+  anywhere in the installation -- and added to the RSVP ingress instead, where `rsvp.pr.c:10934-10941`
+  puts it, directly after its setup write; without that the move would have cost RSVP-TE the
+  statistic it already had. `fail_time` is still cleared in `mpls_mgr`, because that is the node's
+  own bookkeeping and both signalling processes read it before the clear. The regression test is
+  `[stats][m30]` in `tests/test_processes.cpp`, over a three-router CR-LDP chain: the reroute
+  sample is 0.001 s at 45.001 (one hop from the transit node that saw the failure), and the
+  recovery sample is 10.004 s at 55.004 -- `retry_timer` 10 after the failure at 45, plus the four
+  1 ms hops of the retry that M7 schedules. Without the fix 4 assertions fail: neither statistic
+  exists at the head end, and the last one shows `mpls_mgr` writing its own sample at 70, the
+  instant the mappings were reset, 15 s after the LSP was actually back up.
+- **Reference:** `mpls_lsp_mgr.pr.c:1247-1255`; `mpls_ldp_mgr.pr.c:1523-1527`; `rsvp.pr.c:10934-10941`
+- **Ours:** `sim/modules/mpls/src/proc_lsp.cpp:236-249`, `src/proc_ldp.cpp:800-813`,
+  `src/proc_rsvp.cpp:1116-1123`, `src/stats.cpp:28-40`
 - **What differs:** Neither statistic has a writer on the LDP or CR-LDP path. The reference writes
   recovery time from the ingress LSP manager when a re-signalled LSP reaches the established state
   with a non-zero `fail_time`; ours writes it from `mpls_mgr` on the recovery notification

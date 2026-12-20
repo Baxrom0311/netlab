@@ -210,6 +210,20 @@ void MplsLspMgr::estab_enter() {
                     (void)op_stat_write(h->traffic_in_bits,
                                         (module().now() - rt.estab_start_time).seconds());
                 }
+                // And immediately after it, in the same `lsp_node_type == MplsC_LDP_Ingress_LER`
+                // block: "Check if this LSP ever failed. In that case fail time of this LSp will
+                // be something more then 0.0" -- a re-signalled LSP reaching `estab` with a
+                // non-zero fail time writes `LSP.LSP Recovery Time (seconds)`, registered at this
+                // write site (`mpls_lsp_mgr.pr.c:1247-1255`). Until finding M30 the only writer in
+                // this tree was `proc_mpls_mgr`, on the recovery notification, which is the
+                // instant the MAPPINGS were reset rather than the instant the LSP came back up.
+                if (!info_.from_core_lsr && rt.failed && rt.fail_time > SimTime{}) {
+                    s->nd->lsp_stats.ensure_recovery_time(p->objid, LspStatTable::kp_object_registrar());
+                    LspStatHandles* rh = s->nd->lsp_stats.find(p->objid);
+                    if (rh != nullptr && op_stat_valid(rh->recovery_time)) {
+                        (void)op_stat_write(rh->recovery_time, (module().now() - rt.fail_time).seconds());
+                    }
+                }
                 rt.establishing = false;
             }
         }
