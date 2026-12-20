@@ -223,6 +223,52 @@ std::size_t LabelSpace::ftn_entry_release(std::string_view fec, bool recycle_lab
     return released;
 }
 
+bool LabelSpace::nhlfe_end(std::int32_t index) {
+    Nhlfe* n = nhlfe(index);
+    if (n == nullptr || !n->in_use) return false;
+    const std::string lsp = n->lsp_name;
+    // `mpls_lib_support_ftn_reinit`: the entry goes out of each list that holds it and the
+    // survivors' weights are renormalised by the sum of what is left, which is what frees the
+    // share the ended LSP was taking.
+    auto unbind = [index](LabelInfo& entry) {
+        const std::size_t before = entry.nhlfes.size();
+        std::erase_if(entry.nhlfes, [index](const NhlfeInfo& e) { return e.nhlfe_index == index; });
+        if (entry.nhlfes.size() != before) LabelSpace::weights_renormalise(entry);
+    };
+    for (auto& [fec, entry] : flm_) {
+        (void)fec;
+        unbind(entry);
+    }
+    // The reference renormalises only the FTN entries, because `nhlfe_ptr->fec_lptr` is the FEC
+    // list and an ILM entry is not on it -- but it removes the record from the NHLFE vector all
+    // the same, which leaves any ILM entry that bound it pointing at a shifted or freed slot. Our
+    // table does not shift (finding M36), so the faithful net effect is to unbind there too.
+    for (std::optional<LabelInfo>& slot : ilm_) {
+        if (slot.has_value()) unbind(*slot);
+    }
+    // The lsp -> FEC index only names rows that still carry something of this LSP.
+    if (auto fi = lsp_fecs_.find(lsp); fi != lsp_fecs_.end()) {
+        std::erase_if(fi->second, [&](const std::string& fec) {
+            const LabelInfo* entry = ftn_entry(fec);
+            if (entry == nullptr) return true;
+            return std::none_of(entry->nhlfes.begin(), entry->nhlfes.end(),
+                                [&](const NhlfeInfo& e) { return e.lsp_name == lsp; });
+        });
+        if (fi->second.empty()) lsp_fecs_.erase(fi);
+    }
+    // `mpls_lib_support_nhlfe_free`, which frees only when nothing references the record.
+    if (nhlfe_is_bound(index)) return false;
+    if (auto ni = lsp_nhlfes_.find(lsp); ni != lsp_nhlfes_.end()) {
+        auto at = std::lower_bound(ni->second.begin(), ni->second.end(), index);
+        if (at != ni->second.end() && *at == index) ni->second.erase(at);
+        if (ni->second.empty()) lsp_nhlfes_.erase(ni);
+    }
+    *n = Nhlfe{};
+    n->nhlfe_table_index = index;
+    n->in_use = false;
+    return true;
+}
+
 void LabelSpace::bind_nhlfe_to_label(std::int32_t label, const NhlfeInfo& info,
                                      const std::vector<std::string>& fecs) {
     if (label < 0) return;
@@ -425,6 +471,28 @@ void lsp_weight_set(LabelSpace& ls, std::string_view lsp_name, std::int32_t stat
             if (info.weight >= 0) info.weight /= total;
         }
     }
+}
+
+std::size_t end_lsp(LabelSpaceTable& spaces, std::string_view lsp_name) {
+    // "Loop through all the interfaces and free the unwanted NHLFEs". The reference walks the
+    // whole NHLFE vector of each interface's label space comparing `lsp_name`; ours walks the
+    // index of that LSP's own records, which is the same set in the same ascending order and does
+    // not touch the other LSPs' rows (the reason that index exists -- see `nhlfes_of_lsp`).
+    std::size_t freed = 0;
+    for (auto& [iface, space] : spaces.spaces()) {
+        (void)iface;
+        const std::vector<std::int32_t>* idx = space.nhlfes_of_lsp(lsp_name);
+        if (idx == nullptr) continue;
+        const std::vector<std::int32_t> indices = *idx;  // `nhlfe_end` edits the row it came from
+        for (std::int32_t i : indices) {
+            if (space.nhlfe_end(i)) {
+                // `if (mpls_lib_support_nhlfe_free (...) == OPC_COMPCODE_SUCCESS) FOUT;` -- the
+                // reference leaves the whole function at the first record it frees.
+                return freed + 1;
+            }
+        }
+    }
+    return freed;
 }
 
 void lsp_mappings_reset(LabelSpaceTable& spaces, std::string_view lsp_name, std::int32_t status) {

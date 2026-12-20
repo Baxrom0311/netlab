@@ -135,6 +135,10 @@ public:
     // Registers `LSP.LSP Recovery Time (seconds)` at the moment of its first write, which is
     // where the reference registers it.
     void ensure_recovery_time(process::ObjId lsp_objid, const Registrar& reg);
+    // And the same for `LSP.Traffic Reroute Time (seconds)`, which had no registrar at all and no
+    // writer on any path until finding M30. The reference registers it at each of its four write
+    // sites (`mpls_ldp_mgr.pr.c:1523`, `rsvp.pr.c:5442`, `:5691`, `:7602`).
+    void ensure_reroute_time(process::ObjId lsp_objid, const Registrar& reg);
     LspStatHandles* find(process::ObjId lsp_objid);
     const std::map<process::ObjId, LspStatHandles>& all() const { return m_; }
     std::vector<std::string> registered_names() const;

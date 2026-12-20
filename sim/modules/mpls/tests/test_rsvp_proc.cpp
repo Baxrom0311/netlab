@@ -1047,14 +1047,15 @@ TEST_CASE("LSP.Setup Time (seconds) is registered and written when an RSVP-TE LS
 TEST_CASE("U1 a node that does not collect the setup time still leaves the LSP's protocol state right") {
     // `rt.establishing` is protocol state: `proc_rsvp.cpp:418` reads it on every setup attempt and
     // clears `fail_time`/`failed` only when it is false, so an LSP stuck `establishing` carries a
-    // stale failure into every later attempt -- and `proc_mpls_mgr.cpp:251-254` writes
-    // `LSP.Recovery Time` from exactly that `fail_time`. It used to be cleared INSIDE the
+    // stale failure into every later attempt -- and the ingress's recovery-time write, which
+    // finding M30 moved out of `proc_mpls_mgr` and into `proc_rsvp.cpp` beside the setup-time
+    // write, reads exactly that `fail_time`. It used to be cleared INSIDE the
     // `op_stat_valid(h->setup_time)` guard, so a node not collecting the setup time never cleared
     // it. That was unreachable while `op_stat_valid` answered true for every handle; the selection
     // mechanism of findings U1/K5 is what makes it reachable, and what makes it testable.
     //
-    // Its sibling `proc_mpls_mgr.cpp:254` already cleared `rt.failed` outside its own guard, which
-    // is the shape both should have.
+    // Its sibling in `proc_mpls_mgr` already cleared `rt.failed` outside any guard, which is the
+    // shape both should have.
     SECTION("with the statistic collected") {
         Chain c(3, 0, 20.0, false);
         REQUIRE(c.sc.run(sec(60)).has_value());

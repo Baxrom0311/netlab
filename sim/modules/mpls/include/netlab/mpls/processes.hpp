@@ -120,6 +120,14 @@ struct MplsSetup {
     double rsvp_blockade_multiplier = 1.0;
     bool rsvp_jitter = true;  // the 0.5 + uniform(0,1) scaling of spec 13.5
     bool rsvp_sim_efficiency = false;
+    // `LDP Parameters.Recovery Configuration`, the two values `mpls_ldp_mgr_failure_recovery`
+    // compares against `Detect_Immediately` (`mpls_ldp_mgr.pr.c:2727-2740`). Both ship at
+    // `Detect_Immediately` -- "Through Loss of Signal" for a link, "Immediate" for a node, which
+    // are the same symbol value 0 -- so with the shipped configuration a failure is acted on at
+    // once rather than waited out on the hold timer. They were declared in `attributes.cpp` and
+    // read by nothing until finding M8.
+    std::int32_t ldp_link_failure_detection = Detect_Immediately;
+    std::int32_t ldp_node_failure_detection = Detect_Immediately;
 };
 
 // The seam between the attribute interfaces of attributes.hpp and `MplsSetup`, applied once by
@@ -183,6 +191,9 @@ struct LdpShared {
     std::uint64_t unknown_message_types = 0;
     std::uint64_t discarded_withdraws = 0;
     std::uint64_t adjacencies_torn_down = 0;
+    // Notifications the LDP manager's own No_Route-at-the-ingress arm handled, rather than
+    // relaying to the LSP manager (finding M9).
+    std::uint64_t ingress_no_route_notifications = 0;
 
     std::uint64_t sent_count(LdpMessageType t) const;
     std::uint64_t received_count(LdpMessageType t) const;
@@ -240,6 +251,13 @@ struct LspManagerInfo {
     // `operational_status` when it relays a Label Release. True means the LSP is already dead
     // beyond this node, i.e. the downstream node is gone (finding M11).
     bool last_operational_node = false;
+    // `MplsT_LSP_Mgr_Info::status_code`. The LDP manager sets it on every Ingress Notification it
+    // raises -- from the Notification message's own status TLV (mpls_ldp_mgr.pr.c:2469), as
+    // `MplsC_LDP_No_Route` when an adjacency goes down (`:2612`) and as `MplsC_LDP_Route_Recovered`
+    // when one comes back (`:2853`) -- and the LSP manager's Ingress Notification arm reads it to
+    // decide whether to close (`mpls_lsp_mgr.pr.c:422`). Ours had no such member, so every
+    // notification closed the manager (finding M9).
+    StatusCode status_code = StatusCode::MplsC_LDP_Success;
     packet::Packet* incoming = nullptr;
 };
 
@@ -335,10 +353,26 @@ private:
     void act_check_source();
     // `mpls_ldp_mgr_timer_expires`: a hello or keepalive hold time ran out.
     void timer_expires();
+    // `mpls_ldp_mgr_hello_adjacency_destroy` (`mpls_ldp_mgr.pr.c:2577-2642`): marks the adjacency
+    // down and walks `upstream_lsps`, telling each LSP across it that its route is gone (M6).
+    void hello_adjacency_destroy(HelloAdjacency& adj);
+    // `mpls_ldp_mgr_hello_adjacency_recover` (`:2821-2872`) and
+    // `mpls_ldp_mgr_lsp_fail_time_write` (`:3012-3052`), the two other walks over the same
+    // list (finding M8).
+    void hello_adjacency_recover(const HelloAdjacency& adj);
+    void lsp_fail_time_write(const HelloAdjacency& adj);
 
     void discovery_init();
     void start_lsps();
-    void start_lsp(process::ObjId lsp_objid);
+    void start_lsp(process::ObjId lsp_objid, bool switchover = false, const std::string& old_lsp_key = {});
+    // `mpls_ldp_mgr_end_lsp` (`mpls_ldp_mgr.pr.c:2977-3005`), scheduled as a call beside the start
+    // (finding M26).
+    void end_lsp_action(process::ObjId lsp_objid);
+    // `mpls_ldp_mgr_start_switchover` (`mpls_ldp_mgr.pr.c:2394-2450`) and
+    // `mpls_ldp_mgr_start_retry` (`:3056-3117`). The two bodies are identical line for line except
+    // for the start code they schedule, which is what decides whether the new manager is handed
+    // the old one's handle, so they are one function here with a flag (finding M7).
+    void start_lsp_retry(process::ObjId lsp_objid, bool switchover, const std::string& old_lsp_key);
     void incoming_packet_process();
     void hello_packet_process(packet::Packet& pk, std::int32_t iface);
     void keepalive_packet_process(packet::Packet& pk);
@@ -361,6 +395,9 @@ private:
     // The spare passive listener: there is always exactly one per transport, and the manager
     // re-arms it on every open indication.
     process::ProHandle passive_session_{};
+    // Opened once, for the same reason the topology child's two are: a log built on the stack per
+    // event would restart its counter and never reach the configured limit.
+    MplsLog signaling_log_;
 };
 
 // ---- mpls_discovery_mgr ----------------------------------------------------------------------
@@ -460,6 +497,9 @@ private:
     void ldp_mapping_send();
     void ldp_release_send();
     void notification_send(StatusCode code);
+    // The `MplsC_LDP_Mgr_Ingress_Notification` arm of the reference's single command handler
+    // (`mpls_lsp_mgr.pr.c:406-427`), reached from every blocking state (finding M9).
+    void ingress_notification_process(StatusCode code);
     bool resource_reserve();
     void resources_free();
     void trace_print(std::string_view what);

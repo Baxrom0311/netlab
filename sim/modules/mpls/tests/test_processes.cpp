@@ -646,9 +646,16 @@ TEST_CASE("a dynamic LSP with a bandwidth constraint writes LSP.Utilization at i
     // utilization series above is still one sample per packet, because M3's write goes through
     // `op_stat_write` directly -- whether it should also carry the trailing zero is a question
     // neither finding settled, and this asymmetry is deliberate rather than overlooked.
+    //
+    // FIVE, not four, since finding M29: the first sample of the series is the CR-LDP ingress's
+    // SETUP TIME, which the reference writes into this handle rather than into `LSP.Setup Time`
+    // (mpls/mpls_lsp_mgr.pr.c:1239-1243). It arrives at establishment, a single write with no
+    // trailing zero, well before either datagram.
     const auto* in_bits = sc.net().object_stat(a_reg, lsp_id, stat::lsp_traffic_in_bits);
     REQUIRE(in_bits != nullptr);
-    CHECK(in_bits->size() == 4);
+    REQUIRE(in_bits->size() == 5);
+    CHECK((*in_bits)[0].time == sec(20.004));
+    CHECK((*in_bits)[0].value == Catch::Approx(0.004));
 
     // B, a transit hop, saw no unlabelled packet, so it writes no utilization sample even though
     // its own dynamic NHLFE carries the same bandwidth and has the handle registered.
@@ -709,7 +716,593 @@ TEST_CASE("a dynamic LSP with no bandwidth constraint writes no LSP.Utilization"
 
     const auto* in_bits = sc.net().object_stat(sc.router("A").ldp, lsp_id, stat::lsp_traffic_in_bits);
     REQUIRE(in_bits != nullptr);
-    CHECK(in_bits->size() == 2);  // one packet, carried: M2's value-then-zero rate pair
+    // Three samples: the CR-LDP ingress's setup time at establishment (finding M29, one write) and
+    // then M2's value-then-zero rate pair for the one carried packet.
+    CHECK(in_bits->size() == 3);
     const auto* util = sc.net().object_stat(sc.router("A").ldp, lsp_id, stat::lsp_utilization);
     CHECK((util == nullptr || util->empty()));
+}
+
+// Finding M29. `mpls_lsp_mgr_path_info_write` (mpls/mpls_lsp_mgr.pr.c:1239-1243) registers a
+// handle it calls `setup_time_lsh` -- but it registers it under "LSP.Traffic In (bits/sec)", not
+// under "LSP.Setup Time (seconds)" -- and writes `op_sim_time () - lsp_setup_start_time` into it.
+// `LSP.Setup Time` is registered in the whole installation only by RSVP (rsvp.pr.c:4603), so a
+// CR-LDP ingress's setup figure lands in the traffic series as one sample whose value is a
+// duration in seconds. Ours wrote it to `LSP.Setup Time`, which on this path has no handle, so
+// the sample was dropped and `mpls.md`'s "a CR-LDP-only run produces no sample" was true of this
+// port and false of the reference.
+TEST_CASE("a CR-LDP ingress writes its setup time into LSP.Traffic In", "[stats][m29]") {
+    Scenario sc;
+    sc.add_router("A");
+    sc.add_router("B");
+    sc.add_router("C");
+    sc.connect("A", 0, "B", 0);
+    sc.connect("B", 1, "C", 0);
+
+    PathObject lsp;
+    lsp.lsp_name = "L1";
+    lsp.attrs.lsp_name = "L1";
+    lsp.attrs.lsp_type = MplsC_Lsp_Type_Dyn_Elsp;
+    lsp.attrs.start_time = 20.0;
+    lsp.attrs.end_time = -1.0;
+    lsp.attrs.weight = 1.0;
+    lsp.attrs.dest_address = Scenario::addr_of("C", 0);
+    lsp.hops.resize(3);
+    lsp.hops[0].node_name = "A";
+    lsp.hops[0].hop_ip_address = Scenario::addr_of("A", 0);
+    lsp.hops[1].node_name = "B";
+    lsp.hops[1].hop_ip_address = Scenario::addr_of("B", 0);
+    lsp.hops[2].node_name = "C";
+    lsp.hops[2].hop_ip_address = Scenario::addr_of("C", 0);
+    lsp.binding.bound_ifaces = {0};
+    lsp.binding.bound_fecs = {fec_info_create(-1, -1, std::nullopt, std::nullopt, -1, -1, -1)};
+    const process::ObjId lsp_id = sc.add_lsp(lsp);
+
+    sc.configure([](Router& r) {
+        r.setup.ldp_discovery_start_time = 1.0;
+        r.setup.ldp_discovery_end_time = 100.0;
+        r.setup.discovery.link_hello_interval = 5.0;
+        r.setup.discovery.link_hello_hold_time = 1000.0;
+        r.setup.lsp_signaling_protocol = MPLSC_LSP_SIGNALING_PROTOCOL_CR_LDP;
+    });
+    sc.publish();
+    REQUIRE(sc.run(sec(120)).has_value());
+
+    // No traffic at all in this scenario, so every sample in the series is a setup figure.
+    // The head end stamps `estab_start_time` at 20 s, the Label Request crosses A->B->C and the
+    // Mapping comes back C->B->A over four 1 ms links, so the LSP is established at 20.004 s and
+    // the single sample is that 0.004 s, written at that instant.
+    const auto* in_bits = sc.net().object_stat(sc.router("A").ldp, lsp_id, stat::lsp_traffic_in_bits);
+    REQUIRE(in_bits != nullptr);
+    REQUIRE(in_bits->size() == 1);
+    CHECK((*in_bits)[0].value == Catch::Approx(0.004));
+    CHECK((*in_bits)[0].time == sec(20.004));
+
+    // And nothing at all in `LSP.Setup Time`, which CR-LDP never registers.
+    const auto* setup = sc.net().object_stat(sc.router("A").ldp, lsp_id, stat::lsp_setup_time);
+    CHECK((setup == nullptr || setup->empty()));
+
+    // A transit hop writes no setup sample: the figure belongs to the node that began the setup.
+    const auto* b_in = sc.net().object_stat(sc.router("B").ldp, lsp_id, stat::lsp_traffic_in_bits);
+    CHECK((b_in == nullptr || b_in->empty()));
+}
+
+// Finding M9. The reference's LSP manager relays an Ingress Notification ONE HOP FURTHER UPSTREAM
+// whenever this node is not the ingress LER (mpls/mpls_lsp_mgr.pr.c:406-427), and closes itself
+// only when the code is `Label_Request_Aborted`. Ours carried no status code at all --
+// `LspManagerInfo` had no such member -- so every notification both closed the manager and
+// travelled exactly one hop, and a failure raised at hop k never reached the head end.
+TEST_CASE("a Label Request Aborted walks back hop by hop to the head end", "[ldp][m9]") {
+    Scenario sc;
+    sc.add_router("A");
+    sc.add_router("B");
+    sc.add_router("C");
+    sc.add_router("D");  // named by the route but reachable from nobody
+    sc.connect("A", 0, "B", 0);
+    sc.connect("B", 1, "C", 0);
+    // C <-> D is deliberately NOT connected, so C has no adjacency towards its own next hop.
+
+    PathObject lsp;
+    lsp.lsp_name = "L1";
+    lsp.attrs.lsp_name = "L1";
+    lsp.attrs.lsp_type = MplsC_Lsp_Type_Dyn_Elsp;
+    lsp.attrs.start_time = 20.0;
+    lsp.attrs.end_time = -1.0;
+    lsp.attrs.weight = 1.0;
+    lsp.attrs.dest_address = Scenario::addr_of("D", 0);
+    lsp.hops.resize(4);
+    lsp.hops[0].node_name = "A";
+    lsp.hops[0].hop_ip_address = Scenario::addr_of("A", 0);
+    lsp.hops[1].node_name = "B";
+    lsp.hops[1].hop_ip_address = Scenario::addr_of("B", 0);
+    lsp.hops[2].node_name = "C";
+    lsp.hops[2].hop_ip_address = Scenario::addr_of("C", 0);
+    lsp.hops[3].node_name = "D";
+    lsp.hops[3].hop_ip_address = Scenario::addr_of("D", 0);
+    lsp.binding.bound_ifaces = {0};
+    lsp.binding.bound_fecs = {fec_info_create(-1, -1, std::nullopt, std::nullopt, -1, -1, -1)};
+    sc.add_lsp(lsp);
+
+    sc.configure([](Router& r) {
+        r.setup.ldp_discovery_start_time = 1.0;
+        r.setup.ldp_discovery_end_time = 100.0;
+        r.setup.discovery.link_hello_interval = 5.0;
+        r.setup.discovery.link_hello_hold_time = 1000.0;
+        r.setup.lsp_signaling_protocol = MPLSC_LSP_SIGNALING_PROTOCOL_CR_LDP;
+    });
+    sc.publish();
+    REQUIRE(sc.run(sec(120)).has_value());
+
+    // C is the hop that cannot go on: it has no adjacency towards D, so it reverses direction and
+    // notifies upstream with `Label_Request_Aborted` (mpls_lsp_mgr.pr.c:1596-1607).
+    CHECK(sc.ldp_of("C")->sent_count(LdpMessageType::MplsC_Ldp_Notification) == 1);
+    CHECK(sc.ldp_of("B")->received_count(LdpMessageType::MplsC_Ldp_Notification) == 1);
+
+    // B is not the ingress, so it relays the notification one further hop and A receives it.
+    // Without the fix B sends 0 and A receives 0: the failure stopped at hop k - 1.
+    CHECK(sc.ldp_of("B")->sent_count(LdpMessageType::MplsC_Ldp_Notification) == 1);
+    CHECK(sc.ldp_of("A")->received_count(LdpMessageType::MplsC_Ldp_Notification) == 1);
+
+    // A is the ingress: it is where the walk stops, so it relays nothing further.
+    CHECK(sc.ldp_of("A")->sent_count(LdpMessageType::MplsC_Ldp_Notification) == 0);
+
+    // Nothing was established anywhere: no label was allocated and A built no FTN entry.
+    CHECK(sc.router("B").data->spaces.find(0)->next_available_max_label() == 16);
+    CHECK(sc.router("A").data->spaces.find(0)->ftn_size() == 0);
+}
+
+// Finding M6. `mpls_ldp_mgr_hello_adjacency_destroy` (mpls/mpls_ldp_mgr.pr.c:2577-2642) walks the
+// adjacency's `upstream_lsps_lptr` and, for every LSP still operational across it, sets that
+// status false and raises an Ingress Notification with `MplsC_LDP_No_Route`; at an ingress it also
+// resets the LSP's mappings to failure. Ours marked the adjacency down and returned, so
+// `HelloAdjacency::upstream_lsps` was written by the LSP manager and read by nobody, every LSP
+// across the dead adjacency stayed operational with unchanged FTN weights, and the head end never
+// learned.
+TEST_CASE("an adjacency that times out tells every LSP across it that its route is gone",
+          "[ldp][m6]") {
+    Scenario sc;
+    sc.add_router("A");
+    sc.add_router("B");
+    sc.add_router("C");
+    sc.connect("A", 0, "B", 0);
+    sc.connect("B", 1, "C", 0);
+
+    PathObject lsp;
+    lsp.lsp_name = "L1";
+    lsp.attrs.lsp_name = "L1";
+    lsp.attrs.lsp_type = MplsC_Lsp_Type_Dyn_Elsp;
+    lsp.attrs.start_time = 10.0;
+    lsp.attrs.end_time = -1.0;
+    lsp.attrs.weight = 1.0;
+    lsp.attrs.dest_address = Scenario::addr_of("C", 0);
+    lsp.hops.resize(3);
+    lsp.hops[0].node_name = "A";
+    lsp.hops[0].hop_ip_address = Scenario::addr_of("A", 0);
+    lsp.hops[1].node_name = "B";
+    lsp.hops[1].hop_ip_address = Scenario::addr_of("B", 0);
+    lsp.hops[2].node_name = "C";
+    lsp.hops[2].hop_ip_address = Scenario::addr_of("C", 0);
+    lsp.binding.bound_ifaces = {0};
+    lsp.binding.bound_fecs = {fec_info_create(-1, -1, std::nullopt, std::nullopt, -1, -1, -1)};
+    sc.add_lsp(lsp);
+
+    sc.configure([](Router& r) {
+        r.setup.ldp_discovery_start_time = 1.0;
+        // Hellos at 1, 6, 11 and 16; the one at 16 arms a hold timer that runs out at 26.
+        r.setup.ldp_discovery_end_time = 20.0;
+        r.setup.discovery.link_hello_interval = 5.0;
+        r.setup.discovery.link_hello_hold_time = 10.0;
+        r.setup.lsp_signaling_protocol = MPLSC_LSP_SIGNALING_PROTOCOL_CR_LDP;
+    });
+    sc.publish();
+
+    // At 24 s the LSP is up across both adjacencies and nothing has expired.
+    REQUIRE(sc.run(sec(24), false).has_value());
+    REQUIRE(sc.router("A").data->spaces.find(0)->ftn_size() == 1);
+    REQUIRE(sc.ldp_of("B")->adjacencies_torn_down == 0);
+    const std::string key = "A:0";
+    REQUIRE(sc.ldp_of("B")->lsps.count(key) == 1);
+    CHECK(sc.ldp_of("B")->lsps.at(key).operational_status);
+    // B's record of the LSP hangs off the adjacency it faces C over, which is the one the LSP
+    // goes downstream across -- that is what "this node is an upstream LSR for" means.
+    REQUIRE(sc.ldp_of("B")->adjacencies.find_by_iface(1) != nullptr);
+    CHECK(sc.ldp_of("B")->adjacencies.find_by_iface(1)->upstream_lsps.size() == 1);
+    CHECK(sc.ldp_of("B")->adjacencies.find_by_iface(0)->upstream_lsps.empty());
+
+    REQUIRE(sc.run(sec(40)).has_value());
+    // Both ends of both links starve at 26 s.
+    CHECK(sc.ldp_of("B")->adjacencies_torn_down == 2);
+
+    // B is a transit hop, so its walk marks the LSP non-operational beyond it and raises the
+    // notification, which its LSP manager relays one hop upstream (finding M9).
+    CHECK_FALSE(sc.ldp_of("B")->lsps.at(key).operational_status);
+    CHECK(sc.ldp_of("B")->sent_count(LdpMessageType::MplsC_Ldp_Notification) == 1);
+    CHECK(sc.ldp_of("A")->received_count(LdpMessageType::MplsC_Ldp_Notification) == 1);
+    // The head end's own arm: No_Route at the ingress is handled locally, not relayed on.
+    CHECK(sc.ldp_of("A")->ingress_no_route_notifications == 1);
+    CHECK(sc.ldp_of("A")->sent_count(LdpMessageType::MplsC_Ldp_Notification) == 0);
+
+    // And the ingress's own adjacency towards B starved at the same instant, so A's walk reset the
+    // LSP's mappings to failure: the FTN entry's weight is -2 and the forwarding path will no
+    // longer choose it. Without the fix it is still the configured 1.0.
+    const LabelSpace& als = *sc.router("A").data->spaces.find(0);
+    REQUIRE(als.ftn_size() == 1);
+    const LabelInfo& ftn = als.ftn().begin()->second;
+    REQUIRE(ftn.nhlfes.size() == 1);
+    CHECK(ftn.nhlfes.front().weight == -2.0);
+    CHECK_FALSE(sc.ldp_of("A")->lsps.at(key).operational_status);
+}
+
+// Finding M8. `mpls_ldp_mgr_failure_recovery` (mpls/mpls_ldp_mgr.pr.c:2674-2781) resolves the
+// failed object's name, finds the adjacency the table holds under it, stamps a fail time on every
+// LSP across it, and -- when the matching `Recovery Configuration` attribute says
+// `Detect_Immediately`, which both of them ship saying -- destroys the adjacency there and then.
+// Ours was one line setting `node_fail_status`, so a failure was left for the hello hold timer to
+// notice, and with the shipped hold time of 1000000 s that is never.
+TEST_CASE("a node failure is detected immediately and tears the adjacency across it down",
+          "[ldp][m8]") {
+    Scenario sc;
+    sc.add_router("A");
+    sc.add_router("B");
+    sc.add_router("C");
+    sc.connect("A", 0, "B", 0);
+    sc.connect("B", 1, "C", 0);
+
+    PathObject lsp;
+    lsp.lsp_name = "L1";
+    lsp.attrs.lsp_name = "L1";
+    lsp.attrs.lsp_type = MplsC_Lsp_Type_Dyn_Elsp;
+    lsp.attrs.start_time = 10.0;
+    lsp.attrs.end_time = -1.0;
+    lsp.attrs.weight = 1.0;
+    lsp.attrs.dest_address = Scenario::addr_of("C", 0);
+    lsp.hops.resize(3);
+    lsp.hops[0].node_name = "A";
+    lsp.hops[0].hop_ip_address = Scenario::addr_of("A", 0);
+    lsp.hops[1].node_name = "B";
+    lsp.hops[1].hop_ip_address = Scenario::addr_of("B", 0);
+    lsp.hops[2].node_name = "C";
+    lsp.hops[2].hop_ip_address = Scenario::addr_of("C", 0);
+    lsp.binding.bound_ifaces = {0};
+    lsp.binding.bound_fecs = {fec_info_create(-1, -1, std::nullopt, std::nullopt, -1, -1, -1)};
+    const process::ObjId lsp_id = sc.add_lsp(lsp);
+
+    // The hold time is 1000 s against a 60 s run, so NOTHING here starves: the only thing that can
+    // bring the adjacency down is the failure interrupt.
+    sc.configure([](Router& r) {
+        r.setup.ldp_discovery_start_time = 1.0;
+        r.setup.ldp_discovery_end_time = 200.0;
+        r.setup.discovery.link_hello_interval = 5.0;
+        r.setup.discovery.link_hello_hold_time = 1000.0;
+        r.setup.lsp_signaling_protocol = MPLSC_LSP_SIGNALING_PROTOCOL_CR_LDP;
+    });
+    sc.publish();
+
+    REQUIRE(sc.run(sec(40), false).has_value());
+    REQUIRE(sc.router("A").data->spaces.find(0)->ftn_size() == 1);
+    REQUIRE(sc.ldp_of("B")->adjacencies_torn_down == 0);
+
+    // C fails at 45 s. Every LDP manager hears it -- the model's failure interrupt is network
+    // wide -- but only the node that holds an adjacency under the name "C" acts.
+    REQUIRE(sc.net().fail(sc.router("C").node, sec(45)).has_value());
+    REQUIRE(sc.run(sec(48), false).has_value());
+
+    const std::string key = "A:0";
+    CHECK(sc.ldp_of("B")->adjacencies_torn_down == 1);
+    CHECK_FALSE(sc.ldp_of("B")->lsps.at(key).operational_status);
+    // The fail time is stamped before the detection test, and it is the failure instant.
+    const LspRuntime* b_rt = sc.router("B").data->lsp_rt_find(lsp_id);
+    REQUIRE(b_rt != nullptr);
+    CHECK(b_rt->failed);
+    CHECK(b_rt->fail_time == sec(45));
+    // The teardown then runs M6's walk, so the head end learns.
+    CHECK(sc.ldp_of("B")->sent_count(LdpMessageType::MplsC_Ldp_Notification) == 1);
+    CHECK(sc.ldp_of("A")->ingress_no_route_notifications == 1);
+    // A heard the same failure interrupt but holds no adjacency named "C", so it did nothing.
+    CHECK(sc.ldp_of("A")->adjacencies_torn_down == 0);
+    // C is the node that failed: it sets its own status and touches nothing else.
+    CHECK(sc.ldp_of("C")->node_fail_status);
+    CHECK(sc.ldp_of("C")->adjacencies_torn_down == 0);
+
+    // And the recovery path is its exact counterpart: the LSP is operational across B again and
+    // the notification raised this time is `Route_Recovered`, which the ingress's own branch
+    // deliberately does nothing with (the reference's `default` arm is an empty break).
+    //
+    // The count is THREE, not two, and the third is the reference's own behaviour rather than a
+    // slip here. `state2_enter_exec` inserts `my_lsp_identifier` into the downstream adjacency's
+    // `upstream_lsps_lptr` on EVERY entry into `estab` and dedupes nothing
+    // (mpls_lsp_mgr.pr.c:1762-1763), and the `estab -> estab` default transition re-runs that
+    // enter executive (`:1825`). So handling the failure's own notification put a second copy of
+    // the same identifier on B's list, and `mpls_ldp_mgr_hello_adjacency_recover` -- unlike the
+    // destroy walk, which skips an LSP already marked non-operational -- has no guard at all
+    // (`:2834-2860`), so it notifies once per copy. Pinned deliberately: see sim/docs/mpls.md.
+    REQUIRE(sc.ldp_of("B")->adjacencies.find_by_iface(1) != nullptr);
+    CHECK(sc.ldp_of("B")->adjacencies.find_by_iface(1)->upstream_lsps.size() == 2);
+    REQUIRE(sc.net().recover(sc.router("C").node, sec(50)).has_value());
+    REQUIRE(sc.run(sec(60)).has_value());
+    CHECK(sc.ldp_of("B")->lsps.at(key).operational_status);
+    CHECK(sc.ldp_of("B")->sent_count(LdpMessageType::MplsC_Ldp_Notification) == 3);
+    CHECK(sc.ldp_of("A")->received_count(LdpMessageType::MplsC_Ldp_Notification) == 3);
+    CHECK(sc.ldp_of("A")->ingress_no_route_notifications == 1);  // unchanged: not a No_Route
+    CHECK_FALSE(sc.ldp_of("C")->node_fail_status);
+}
+
+// Finding M7. `mpls_ldp_mgr_start_switchover` (mpls/mpls_ldp_mgr.pr.c:2394-2450) and
+// `mpls_ldp_mgr_start_retry` (`:3056-3117`) schedule another attempt at this LSP, now if a
+// configured route is still untried and one retry timer from now otherwise, decrementing the
+// remaining attempt count only in the second case and writing the setup-failed log either way.
+// CR-LDP had neither here: `start_lsp` ran once per LSP and an LSP whose setup failed was
+// abandoned, while the equivalent machinery existed only on the `Rsvp` class.
+TEST_CASE("a CR-LDP setup failure is retried `Maximum Attempts` times, one retry timer apart",
+          "[ldp][m7]") {
+    // The four-router chain of `[ldp][m9]`: C names D as its next hop and has no adjacency to it,
+    // so every attempt fails the same way and comes back to the head end as Label_Request_Aborted.
+    auto build = [](Scenario& sc, std::int32_t max_attempts) {
+        sc.add_router("A");
+        sc.add_router("B");
+        sc.add_router("C");
+        sc.add_router("D");
+        sc.connect("A", 0, "B", 0);
+        sc.connect("B", 1, "C", 0);
+
+        PathObject lsp;
+        lsp.lsp_name = "L1";
+        lsp.attrs.lsp_name = "L1";
+        lsp.attrs.lsp_type = MplsC_Lsp_Type_Dyn_Elsp;
+        lsp.attrs.start_time = 20.0;
+        lsp.attrs.end_time = -1.0;
+        lsp.attrs.weight = 1.0;
+        lsp.attrs.max_attempts = max_attempts;
+        lsp.attrs.retry_timer = 10.0;
+        lsp.attrs.dest_address = Scenario::addr_of("D", 0);
+        lsp.hops.resize(4);
+        lsp.hops[0].node_name = "A";
+        lsp.hops[0].hop_ip_address = Scenario::addr_of("A", 0);
+        lsp.hops[1].node_name = "B";
+        lsp.hops[1].hop_ip_address = Scenario::addr_of("B", 0);
+        lsp.hops[2].node_name = "C";
+        lsp.hops[2].hop_ip_address = Scenario::addr_of("C", 0);
+        lsp.hops[3].node_name = "D";
+        lsp.hops[3].hop_ip_address = Scenario::addr_of("D", 0);
+        lsp.binding.bound_ifaces = {0};
+        lsp.binding.bound_fecs = {fec_info_create(-1, -1, std::nullopt, std::nullopt, -1, -1, -1)};
+        const process::ObjId id = sc.add_lsp(lsp);
+        sc.configure([](Router& r) {
+            r.setup.ldp_discovery_start_time = 1.0;
+            r.setup.ldp_discovery_end_time = 100.0;
+            r.setup.discovery.link_hello_interval = 5.0;
+            r.setup.discovery.link_hello_hold_time = 1000.0;
+            r.setup.lsp_signaling_protocol = MPLSC_LSP_SIGNALING_PROTOCOL_CR_LDP;
+        });
+        sc.publish();
+        return id;
+    };
+
+    SECTION("two attempts configured gives three label requests from the head end") {
+        Scenario sc;
+        const process::ObjId lsp_id = build(sc, 2);
+        REQUIRE(sc.run(sec(120)).has_value());
+
+        // Attempt 1 leaves at 20; the abort is back at 20.004 over four 1 ms hops, so attempt 2
+        // goes at 30.004 and attempt 3 at 40.008. Attempt 3's failure finds no attempts left and
+        // only writes the log.
+        CHECK(sc.ldp_of("A")->lsp_children == 3);
+        CHECK(sc.ldp_of("A")->sent_count(LdpMessageType::MplsC_Ldp_Label_Request) == 3);
+        CHECK(sc.ldp_of("A")->received_count(LdpMessageType::MplsC_Ldp_Notification) == 3);
+        // Each attempt mints a fresh LSP id off the node's own counter.
+        CHECK(sc.ldp_of("A")->lsps.count("A:0") == 1);
+        CHECK(sc.ldp_of("A")->lsps.count("A:1") == 1);
+        CHECK(sc.ldp_of("A")->lsps.count("A:2") == 1);
+        CHECK(sc.ldp_of("A")->lsps.count("A:3") == 0);
+
+        const LspRuntime* rt = sc.router("A").data->lsp_rt_find(lsp_id);
+        REQUIRE(rt != nullptr);
+        CHECK(rt->retry_state_set);
+        CHECK(rt->attempts_left == 0);
+        // The last attempt that was actually scheduled was attempt 3, at 40.008.
+        CHECK(rt->next_attempt_time == sec(40.008));
+        // Nothing was ever established: no FTN entry at the head end.
+        CHECK(sc.router("A").data->spaces.find(0)->ftn_size() == 0);
+    }
+
+    SECTION("the shipped `Maximum Attempts` of 0 gives exactly one, which is what we used to do") {
+        Scenario sc;
+        const process::ObjId lsp_id = build(sc, 0);
+        REQUIRE(sc.run(sec(120)).has_value());
+        CHECK(sc.ldp_of("A")->lsp_children == 1);
+        CHECK(sc.ldp_of("A")->sent_count(LdpMessageType::MplsC_Ldp_Label_Request) == 1);
+        const LspRuntime* rt = sc.router("A").data->lsp_rt_find(lsp_id);
+        REQUIRE(rt != nullptr);
+        CHECK(rt->retry_state_set);  // the walk was still seeded, and found nothing to spend
+        CHECK(rt->attempts_left == 0);
+    }
+}
+
+// Finding M30. Neither `LSP.Traffic Reroute Time (seconds)` nor `LSP.LSP Recovery Time (seconds)`
+// had a writer on the LDP or CR-LDP path: the reroute time had no writer and no registrar on ANY
+// path, and the recovery time was written by `mpls_mgr` on the recovery notification, which is the
+// instant the mappings were reset and not the instant the LSP came back up. The reference writes
+// the first from the ingress LDP manager when a No_Route notification lands
+// (`mpls_ldp_mgr.pr.c:1522-1527`) and the second from the ingress LSP manager when a re-signalled
+// LSP reaches the established state with a non-zero fail time (`mpls_lsp_mgr.pr.c:1247-1255`).
+TEST_CASE("the LDP path writes the reroute time and the recovery time", "[stats][m30]") {
+    auto build = [](Scenario& sc, std::int32_t max_attempts) {
+        sc.add_router("A");
+        sc.add_router("B");
+        sc.add_router("C");
+        sc.connect("A", 0, "B", 0);
+        sc.connect("B", 1, "C", 0);
+
+        PathObject lsp;
+        lsp.lsp_name = "L1";
+        lsp.attrs.lsp_name = "L1";
+        lsp.attrs.lsp_type = MplsC_Lsp_Type_Dyn_Elsp;
+        lsp.attrs.start_time = 10.0;
+        lsp.attrs.end_time = -1.0;
+        lsp.attrs.weight = 1.0;
+        lsp.attrs.max_attempts = max_attempts;
+        lsp.attrs.retry_timer = 10.0;
+        lsp.attrs.dest_address = Scenario::addr_of("C", 0);
+        lsp.hops.resize(3);
+        lsp.hops[0].node_name = "A";
+        lsp.hops[0].hop_ip_address = Scenario::addr_of("A", 0);
+        lsp.hops[1].node_name = "B";
+        lsp.hops[1].hop_ip_address = Scenario::addr_of("B", 0);
+        lsp.hops[2].node_name = "C";
+        lsp.hops[2].hop_ip_address = Scenario::addr_of("C", 0);
+        lsp.binding.bound_ifaces = {0};
+        lsp.binding.bound_fecs = {fec_info_create(-1, -1, std::nullopt, std::nullopt, -1, -1, -1)};
+        const process::ObjId id = sc.add_lsp(lsp);
+        sc.configure([](Router& r) {
+            r.setup.ldp_discovery_start_time = 1.0;
+            r.setup.ldp_discovery_end_time = 200.0;
+            r.setup.discovery.link_hello_interval = 5.0;
+            r.setup.discovery.link_hello_hold_time = 1000.0;
+            r.setup.lsp_signaling_protocol = MPLSC_LSP_SIGNALING_PROTOCOL_CR_LDP;
+        });
+        sc.publish();
+        return id;
+    };
+
+    SECTION("the reroute time is the gap between the failure and the head end hearing of it") {
+        Scenario sc;
+        const process::ObjId lsp_id = build(sc, 0);
+        REQUIRE(sc.run(sec(40), false).has_value());
+        REQUIRE(sc.router("A").data->spaces.find(0)->ftn_size() == 1);
+        // C fails at 45. B holds the adjacency named "C", so B stamps the fail time and tears the
+        // adjacency down; A holds no such adjacency, but its `mpls_mgr` stamps the same instant on
+        // the same LSP, which is the baseline the sample is measured from.
+        REQUIRE(sc.net().fail(sc.router("C").node, sec(45)).has_value());
+        REQUIRE(sc.run(sec(60)).has_value());
+
+        CHECK(sc.ldp_of("A")->ingress_no_route_notifications == 1);
+        const auto* reroute = sc.net().object_stat(sc.router("A").ldp, lsp_id, stat::lsp_reroute_time);
+        REQUIRE(reroute != nullptr);
+        REQUIRE(reroute->size() == 1);
+        // One 1 ms hop from B to A: the notification lands at 45.001.
+        CHECK((*reroute)[0].time == sec(45.001));
+        CHECK((*reroute)[0].value == Catch::Approx(0.001));
+        // The transit hop writes none: this is the head end's statistic.
+        CHECK(sc.net().object_stat(sc.router("B").ldp, lsp_id, stat::lsp_reroute_time) == nullptr);
+    }
+
+    SECTION("the recovery time is written when the re-signalled LSP comes up, not at the reset") {
+        Scenario sc;
+        const process::ObjId lsp_id = build(sc, 1);
+        REQUIRE(sc.run(sec(40), false).has_value());
+        // B fails at 45. A holds the adjacency named "B", so A stamps the fail time, resets the
+        // LSP's mappings to failure and schedules one more attempt a 10 s retry timer later. This
+        // simulation's failure interrupt does not stop B's own processes, so the attempt at 55
+        // succeeds and the LSP is up again at 55.004 over the four 1 ms hops.
+        REQUIRE(sc.net().fail(sc.router("B").node, sec(45)).has_value());
+        REQUIRE(sc.run(sec(60), false).has_value());
+
+        const auto* recovery = sc.net().object_stat(sc.router("A").ldp, lsp_id, stat::lsp_recovery_time);
+        CHECK(recovery != nullptr);
+        if (recovery != nullptr) {
+            CHECK(recovery->size() == 1);
+            CHECK(recovery->front().time == sec(55.004));
+            CHECK(recovery->front().value == Catch::Approx(10.004));
+        }
+
+        // And recovering the node adds nothing. `mpls_mgr`'s own write on the recovery
+        // notification is gone, which is the half of this finding that was a move rather than an
+        // addition: it registered against its own module, so with the move reverted the second
+        // check below finds a sample at 70 -- the instant the mappings were reset, which is 15 s
+        // after the LSP was actually back up.
+        REQUIRE(sc.net().recover(sc.router("B").node, sec(70)).has_value());
+        REQUIRE(sc.run(sec(90)).has_value());
+        const auto* after = sc.net().object_stat(sc.router("A").ldp, lsp_id, stat::lsp_recovery_time);
+        CHECK((after != nullptr && after->size() == 1));
+        CHECK(sc.net().object_stat(sc.router("A").mpls, lsp_id, stat::lsp_recovery_time) == nullptr);
+    }
+}
+
+// Finding M26. The reference ends an LSP at its End Time by two separate mechanisms: the LDP
+// manager schedules `mpls_ldp_mgr_end_lsp` (`mpls_ldp_mgr.pr.c:2955-2959`, `:2977-3005`), which
+// clears `lsp_active` and takes the LSP's NHLFEs out of every label space
+// (`mpls_lib_support.ex.c:1249-1312`); and the ingress LSP manager separately schedules its Label
+// Release as a CALL (`mpls_lsp_mgr.pr.c:1781-1786`), so no state is activated and the manager is
+// still there afterwards. This tree had only the second, as a self interrupt that `estab_exit`
+// turned into LDP_RELEASE_TRUE -- so past its End Time an LSP sent the release but kept its push
+// NHLFE and its FTN entry, and went on attracting traffic, while its manager destroyed itself.
+TEST_CASE("an LSP's End Time takes its NHLFEs out of the label spaces", "[ldp][m26]") {
+    Scenario sc;
+    sc.add_router("A");
+    sc.add_router("B");
+    sc.add_router("C");
+    sc.connect("A", 0, "B", 0);
+    sc.connect("B", 1, "C", 0);
+
+    PathObject lsp;
+    lsp.lsp_name = "L1";
+    lsp.attrs.lsp_name = "L1";
+    lsp.attrs.lsp_type = MplsC_Lsp_Type_Dyn_Elsp;
+    lsp.attrs.start_time = 10.0;
+    lsp.attrs.end_time = 50.0;
+    lsp.attrs.weight = 1.0;
+    lsp.attrs.dest_address = Scenario::addr_of("C", 0);
+    lsp.hops.resize(3);
+    lsp.hops[0].node_name = "A";
+    lsp.hops[0].hop_ip_address = Scenario::addr_of("A", 0);
+    lsp.hops[1].node_name = "B";
+    lsp.hops[1].hop_ip_address = Scenario::addr_of("B", 0);
+    lsp.hops[2].node_name = "C";
+    lsp.hops[2].hop_ip_address = Scenario::addr_of("C", 0);
+    lsp.binding.bound_ifaces = {0};
+    lsp.binding.bound_fecs = {fec_info_create(-1, -1, std::nullopt, std::nullopt, -1, -1, -1)};
+    const process::ObjId lsp_id = sc.add_lsp(lsp);
+    sc.configure([](Router& r) {
+        r.setup.ldp_discovery_start_time = 1.0;
+        r.setup.ldp_discovery_end_time = 100.0;
+        r.setup.discovery.link_hello_interval = 5.0;
+        r.setup.discovery.link_hello_hold_time = 1000.0;
+        r.setup.lsp_signaling_protocol = MPLSC_LSP_SIGNALING_PROTOCOL_CR_LDP;
+    });
+    sc.publish();
+
+    // Up at 10.004 and still up at 40, with one push NHLFE and the FTN entry that points at it.
+    REQUIRE(sc.run(sec(40), false).has_value());
+    LabelSpace* space = sc.router("A").data->spaces.find(0);
+    REQUIRE(space != nullptr);
+    REQUIRE(sc.router("A").data->lsp_is_active(lsp_id));
+    const std::vector<std::int32_t>* before = space->nhlfes_of_lsp("L1");
+    REQUIRE(before != nullptr);
+    REQUIRE(before->size() == 1);
+    const std::int32_t index = before->front();
+    REQUIRE(space->nhlfe(index) != nullptr);
+    CHECK(space->nhlfe(index)->in_use);
+    std::size_t bound = 0;
+    for (const auto& [fec, entry] : space->ftn()) {
+        (void)fec;
+        bound += entry.nhlfes.size();
+    }
+    REQUIRE(bound == 1);
+    const process::ProHandle mgr = sc.ldp_of("A")->lsps.at("A:0").lsp_mgr_prohandle;
+    REQUIRE(sc.net().module(sc.router("A").ldp)->process(mgr) != nullptr);
+
+    REQUIRE(sc.run(sec(60)).has_value());
+
+    // The end-LSP action ran: inactive, the NHLFE record freed and the FTN entry it was bound to
+    // left with an empty list, so the FTN lookup finds nothing and traffic falls back to IP.
+    CHECK_FALSE(sc.router("A").data->lsp_is_active(lsp_id));
+    CHECK(space->nhlfes_of_lsp("L1") == nullptr);
+    REQUIRE(space->nhlfe(index) != nullptr);
+    CHECK_FALSE(space->nhlfe(index)->in_use);
+    bound = 0;
+    for (const auto& [fec, entry] : space->ftn()) {
+        (void)fec;
+        bound += entry.nhlfes.size();
+    }
+    CHECK(bound == 0);
+    // The FTN entry itself stays in the table: `mpls_lib_support_ftn_reinit` removes list members,
+    // not the hash entry, and nothing in the end path erases it.
+    CHECK(space->ftn_size() == 1);
+
+    // And the release still went out, hop by hop, without the head end's manager closing: the
+    // reference schedules it as a call, which activates no state.
+    CHECK(sc.ldp_of("A")->sent_count(LdpMessageType::MplsC_Ldp_Label_Release) == 1);
+    CHECK(sc.ldp_of("B")->sent_count(LdpMessageType::MplsC_Ldp_Label_Release) == 1);
+    CHECK(sc.ldp_of("C")->sent_count(LdpMessageType::MplsC_Ldp_Label_Release) == 0);
+    CHECK(sc.net().module(sc.router("A").ldp)->process(mgr) != nullptr);
 }
