@@ -325,6 +325,43 @@ TEST_CASE("Route Table statistics count additions, deletions and the table size"
     CHECK(fib.find(p("10.0.0.0/8")) != nullptr);
 }
 
+// Finding I17. `Fib::add`'s same-owner branch is `Entry_Add` case 2 and
+// `Inet_Cmn_Rte_Table_Entry_Update` at once; this pins the half of that conflation whose answer is
+// the same under either eventual split. Matching an existing hop and rewriting its metric is what
+// `ip_cmn_rte_next_hop_update` (ip_cmn_rte_table.ex.c:5983-6043) does, and
+// `Inet_Cmn_Rte_Table_Entry_Update:3908-3913` writes `Next_Hop_Update` and `Any_Update` whenever it
+// reports a change -- which a matched hop always does, `changed` being incremented unconditionally
+// at `:6039`. Appending a hop writes neither (case 2, finding I13).
+TEST_CASE("re-announcing an existing next hop writes a next-hop update; a new hop writes none") {
+    Fib fib = make_fib();
+    std::map<FibStat, std::vector<double>> samples;
+    fib.set_stat_sink([&samples](FibStat which, double value) { samples[which].push_back(value); });
+    AddOptions opt;
+    opt.indirect_next_hop = true;
+    (void)fib.add(p("10.0.0.0/8"), hop("1.1.1.1", 1), RouteProto::Rip, 120, 0, opt);
+    const std::size_t after_create = samples[FibStat::TotalUpdates].size();
+    CHECK(samples[FibStat::NextHopUpdates].empty());
+
+    // Same owner, same distance, a hop already in the list with a new metric: an update.
+    NextHop again = hop("1.1.1.1", 1);
+    again.metric = 7;
+    (void)fib.add(p("10.0.0.0/8"), again, RouteProto::Rip, 120, 0, opt);
+    const RouteEntry* e = fib.find(p("10.0.0.0/8"));
+    REQUIRE(e != nullptr);
+    REQUIRE(e->hops.size() == 1);
+    CHECK(e->hops[0].metric == 7);
+    CHECK(samples[FibStat::NextHopUpdates].size() == 1);
+    CHECK(samples[FibStat::TotalUpdates].size() == after_create + 1);
+
+    // Same owner, same distance, a hop that is NOT in the list: case 2, an append, no statistic.
+    (void)fib.add(p("10.0.0.0/8"), hop("2.2.2.2", 2), RouteProto::Rip, 120, 0, opt);
+    e = fib.find(p("10.0.0.0/8"));
+    REQUIRE(e != nullptr);
+    CHECK(e->hops.size() == 2);
+    CHECK(samples[FibStat::NextHopUpdates].size() == 1);
+    CHECK(samples[FibStat::TotalUpdates].size() == after_create + 1);
+}
+
 TEST_CASE("a non-owner's withdrawal only touches the backup list") {
     Fib fib = make_fib();
     AddOptions opt;
