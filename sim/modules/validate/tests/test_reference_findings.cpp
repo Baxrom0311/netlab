@@ -110,7 +110,9 @@ bool cites_reference_source(const std::string& s) {
     // A reference citation names a file of the reference's own tree, or a function in it. Both
     // forms are accepted, because some of the reference's functions are worth naming without a line
     // number that the next release would move.
-    for (const char* ext : {".ex.c", ".pr.c", ".pr.m", ".nd.m", ".h`", ".h:"}) {
+    // `.ps.c` is a transceiver pipeline stage. Those files are not under `std/`; the 105 of them
+    // recovered on 2026-12-20 for finding W18 live at `~/opnet_std/pipeline_stages/`.
+    for (const char* ext : {".ex.c", ".pr.c", ".pr.m", ".nd.m", ".ps.c", ".h`", ".h:"}) {
         if (s.find(ext) != std::string::npos) return true;
     }
     return false;

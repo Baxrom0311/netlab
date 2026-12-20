@@ -87,6 +87,12 @@ the medium and the receiver call, so no caller has to know the order.
 
 ### 2.1 The default stages' contracts
 
+**Checked against the reference's own stage source on 2026-12-20.** Until that date this section
+was written from documentation, because no `.ps.c` existed under `std/`; the 105 recovered for
+finding W18 (`~/opnet_std/pipeline_stages/`, fact 36) include all fourteen `dra_*` default stages
+and the WLAN overrides, so every bullet below is now a reading of source. Six disagreements came
+out of the check and are findings **W19 to W24**; each bullet says which.
+
 * **RxGroup** filters every receiver channel in the network by the criteria of fact 3: same-node
   include or exclude (our default: include -- **the reference's WLAN rxgroup stage excludes it
   unconditionally**, see fact 36 and finding W18), a distance threshold, a free-space pathloss
@@ -98,11 +104,28 @@ the medium and the receiver call, so no caller has to know the order.
   `rx_group_config` utility object, and exempts a non-overlapping receiver when either node can
   roam; this module has neither, and `RxGroupCriteria` carries a flag and a predicate as the
   seams. The result is sorted by `ChannelRef`, so it never depends on container order.
+  **[W24] These criteria are not the default stage's.** `dra_rxgroup.ps.c` applies none of them:
+  it lazily allocates the receiver channel's `DraT_Rxch_State_Info` with
+  `signal_lock = OPC_FALSE` and returns `OPC_TRUE` for every receiver, "By default, all receivers
+  are considered as potential destinations". Three different mechanisms were described here as
+  one -- the kernel default (no criteria), the WLAN override (node identity and subnet,
+  `wlan_rxgroup.ps.c:116-126`), and the `rx_group_config` object's thresholds. The state this
+  stage creates is what `dra_power.ps.c:74-80` locks and `dra_ecc` clears, which is finding W19's
+  subject.
 * **TxDel** is `bits / rate` in picoseconds, exactly; 1024 bits at 1 Mbit/s is 1 024 000 000 ps.
+  The reference's is `tx_delay = pklen / tx_drate` as a double in seconds
+  (`dra_txdel.ps.c:36`). Ours is exact integer picoseconds whenever the rate is a whole number of
+  bits per second, which is the determinism contract and a deliberate deviation, not a finding.
 * **Closure** is planar range: a path exists when the distance is within `max_range_m`. Line of
   sight over a curved earth is a flag that is not implemented (open item 3).
-* **ChanMatch** is netmodel's band and rate comparison, with one addition of this module's: a
-  receiver of the TRANSMITTING node is always `Noise` and never `Valid`. A half-duplex radio
+* **ChanMatch** is the reference's own WLAN stage: the two frequencies and the two bandwidths and
+  nothing else (`wlan_chanmatch.ps.c:29-57`), plus one addition of this module's: a
+  receiver of the TRANSMITTING node is always `Noise` and never `Valid`.
+  **[W20, fixed 2026-12-20]** It used to wrap `netmodel::stages::radio_chanmatch()`, a faithful
+  `dra_chanmatch` which also compares the data rate, the spreading code and the modulation
+  (`dra_chanmatch.ps.c:55`). The WLAN model overrides the stage precisely to drop those three,
+  because 802.11 sends control frames at a basic rate below the station's data rate. With the
+  inherited test, two stations configured at different rates could not exchange a frame. A half-duplex radio
   cannot decode while its own transmitter drives the antenna. The reception still carries its
   power, which is what makes a station's own transmission appear in its carrier sense - and is
   why the receiver group includes same-node receivers at all. Without this every station set its
@@ -111,25 +134,59 @@ the medium and the receiver call, so no caller has to know the order.
 * **TaGain / RaGain** look up the mounted `AntennaPattern` by nearest great-circle direction and
   return its gain in dB; with no pattern mounted, 0 dB. Patterns are data: `from_points`,
   `isotropic()` and `sector(peak, beamwidth, sidelobe)`.
-* **Power** is Friis: `P_t * G_t * G_r * (lambda / 4 pi d)^2`. At 5 mW and 2.412 GHz that is
+* **Power** is Friis times the in-band fraction, `P_t * G_t * G_r * (lambda / 4 pi d)^2 *
+  (overlap / tx_bw)`, with lambda taken at the transmitter's CENTRE frequency and a path loss of
+  1.0 at zero distance -- all four confirmed against `dra_power.ps.c:94`, `:108-114` and `:138`,
+  which our `friis_power_w` and `band_overlap` match term for term. **[W19]** What the reference
+  does in this stage and we do not: it demotes a `MATCH_VALID` packet to `MATCH_NOISE` when the
+  receiver channel is already locked and takes the lock otherwise (`:74-80`), it demotes on
+  `OPC_TDA_RA_ND_FAIL`, and in the WLAN override it applies the reception-power threshold here,
+  strictly (`wlan_power.ps.c:183`), promoting a powerful `MATCH_NOISE` frame to `MATCH_VALID` with
+  `Accept = WLANC_NEIGHBOR_BSS_PKT_REJECT` (`:196-201`) so that it blocks the receiver. We apply
+  that threshold in the ecc stage instead. **[W21]** The reference's lambda uses
+  `C = 3.0E+08` (`dra_power.ps.c:25`), ours `kSpeedOfLight`, so its received power is 0.1385 %
+  higher. At 5 mW and 2.412 GHz ours is
   4.891443880259642e-09 W at 10 m, 4.891443880259643e-11 W at 100 m and 5.434937644732937e-12 W
   at 300 m; the free-space loss is 40.09532929124565 dB at 1 m and 6.020599913279624 dB per
   doubling.
-* **BkgNoise** is thermal: `k T B F`. At 290 K over 22 MHz with a 1.0 noise figure the floor is
-  8.798042e-14 W.
-* **INoise** does nothing. `RadioReceiver` is what sums the other receptions' powers at this
-  receiver into `noise_accum_w` before the segment chain runs, because it is the only party that
-  knows what else is in progress; the stage is the documented hook where a model could rescale
-  or floor that number, and the default leaves it alone.
+* **BkgNoise** is `F * T0 * k * B + 1.0e-26 * B` -- thermal plus an ambient term -- with
+  `k = 1.379e-23` and `T0 = 290 K`, all three taken from `dra_bkgnoise.ps.c:19-21` and `:44-50`,
+  which our `background_noise_w` matches exactly. At 290 K over 22 MHz with a 1.0 noise figure the
+  thermal floor is 8.798042e-14 W and the ambient term adds 2.2e-19 W. The earlier wording of this
+  bullet gave the thermal term alone and omitted the ambient one; the code always had both.
+  `std::max(noise_figure, 1.0)` is ours and has no counterpart there.
+* **INoise** does nothing *here*. `RadioReceiver` is what sums the other receptions' powers at
+  this receiver into `noise_accum_w` before the segment chain runs, because it is the only party
+  that knows what else is in progress; the stage is the documented hook where a model could
+  rescale or floor that number, and our default leaves it alone.
+  **[W22] The reference's stage is not empty.** `dra_inoise.ps.c` takes the packet being received
+  and the one arriving, exempts the case where the first ends exactly as the second begins
+  (`:31`), counts a collision on both, and then increments the victim's `OPC_TDA_RA_NOISE_ACCUM`
+  by the interferer's received power, guarded on the VICTIM being `MATCH_VALID` -- so a noise
+  interferer still spoils a valid reception, and nothing ever subtracts. Ours recomputes the
+  accumulation every time the active set changes, so it falls again when an interferer ends; the
+  reference's only rises.
 * **Snr** is `10 log10(signal / (background + interference))`. 47.45051044335249 dB at 10 m,
   27.450510443352492 dB at 100 m, 17.908085348959247 dB at 300 m with the figures above.
 * **Ber** is the modulation curve's value at that SNR. The WLAN default modulation is `dpsk`
   (fact 4), not the kernel's `bpsk`.
 * **Error** draws a binomial count over the bits the segment carries, from the receiver's own
-  RNG stream.
+  RNG stream. **[W23]** `dra_error.ps.c` does three things ours does not: it returns without
+  drawing at all once the errors already allocated put the packet past the ECC threshold, it
+  breaks out of its accumulation loop for the same reason, and it spends exactly ONE
+  `op_dist_uniform (1.0)` which it inverts against the exact binomial pmf built from
+  `lgamma` log factorials. It also publishes `OPC_TDA_RA_ACTUAL_BER` as that SEGMENT's
+  `num_errs / seg_size`, where ours is the whole packet's `num_errors / size_bits` and is written
+  in the ecc stage. The degenerate cases agree.
 * **Ecc** accepts when the match is Valid, the node has not failed, the received power is at or
   above the reception threshold, and the actual bit error ratio is within the channel's
-  `ecc_threshold`. The reception threshold is the RECEIVER's own: the reference copies each MAC's
+  `ecc_threshold`. **[W19]** The reference's ecc tests two of those four:
+  `dra_ecc.ps.c` refuses on `OPC_TDA_RA_ND_FAIL` and then on
+  `num_errs / pklen <= ecc_thresh` with a zero-length packet accepted, and it clears
+  `signal_lock`; `wlan_ecc.ps.c` adds only the `WLANC_NEIGHBOR_BSS_PKT_REJECT` test. It does not
+  test the match, because the kernel only reaches ecc for a valid reception, and it does not test
+  the received power, because the power stage already did -- strictly, and with the power of
+  blocking the receiver rather than of refusing a decode. The reception threshold is the RECEIVER's own: the reference copies each MAC's
   `"Packet Reception-Power Threshold"` into its receiver channel's state (fact 7), so
   `PipelineDefaults::rx_power_threshold_of` is a per-receiver lookup that `WirelessShared`
   installs over its radio registry and `WlanBuilder` fills from each station's attribute.
