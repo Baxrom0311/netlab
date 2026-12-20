@@ -169,10 +169,11 @@ out to be is the useful part:
   each define a procedure whose parameter list has `int` and `Objid` in a different order from the
   declaration in the installation's own `pnni_rte_ptypes.h`. With `Objid` as `int` the two spellings
   are the same type and the reference's compiler cannot see the inconsistency; with `Objid`
-  unsigned they conflict. Measured: making `Objid` signed clears both files and nothing else
-  breaks — `syntax` 212 → 214, warning set 80 → 86, 57 fewer `-Wsign-conversion` diagnostics — but
-  it changes the base type `netlab::process::ObjId` is checked against in the shim's
-  `static_assert`, so it is the owner's call, not a header tweak.
+  unsigned they conflict. Measured on the merged tree: making `Objid` signed clears both files and
+  loses nothing — `syntax` 212 → **214**, warning set 80 → **87**, `-Wsign-conversion` 371 → **279**
+  — but it changes the base type `netlab::process::ObjId` is checked against in the shim's
+  `static_assert(OPC_OBJID_INVALID == np::kInvalidObjId)`, and `OPC_OBJID_INVALID` would stop
+  being `0xFFFFFFFF`. That reaches another module, so it is the owner's call, not a header tweak.
 * **1 is the reference's own non-conforming C.** `docsis/docsis_msg_support.ex.c:771` passes a
   typed `T**` to `op_pk_fd_access_ptr`'s third parameter, which `pk_prim_prototypes.h:135` really
   does declare `void**`. The reference's own build warned about this; GCC 14 and later make it an
@@ -206,6 +207,48 @@ gcc -fsyntax-only -std=gnu11 -DHOST_PC_INTEL_LINUX -I ~/opnet_std/kernel_include
 
 Re-run `port_gap.py` after a change to `opnet.h` or to the `prg` headers; figures are comparable
 only because they come from the same script.
+
+### What the project's warning set actually rejects (measured 2026-12-20)
+
+Of the 212 sources that clear `syntax`, 80 clear `-Wall -Wextra -Wpedantic -Wshadow -Wconversion
+-Werror` as well. The 132 that do not raise **523 diagnostics in 18 categories**, and the shape of
+that distribution is what decides whether the module should relax the set per file, edit the
+reference's C, or change a header:
+
+| category | diagnostics | files |
+|---|---|---|
+| `-Wsign-conversion` | 199 | 41 |
+| `-Wconversion` | 69 | 18 |
+| `-Wformat=` | 63 | 11 |
+| `-Wfloat-conversion` | 46 | 16 |
+| `-Wpedantic` | 36 | 13 |
+| `-Wunused-but-set-variable` | 31 | 18 |
+| `-Wunused-parameter` | 27 | 14 |
+| `-Wsign-compare` | 21 | 11 |
+| eleven more | 31 | — |
+
+They are not concentrated in one idiom a header could fix: 33 of the files raise one category, 24
+raise two, 22 raise three or more. The commonest conversions are `int` → `size_t` (76, from the C
+library), `double` → `int` (42), `int` ↔ `Objid` (52, ours — see above) and `int` → `OpT_uInt16`
+(16, the reference's own typedef).
+
+**Not one of the 523 is raised inside this module's headers.** Two of the 18 categories were ours
+and are fixed (`-Wformat=`, from `OPC_INT64_FMT`, 63 of them) or measurable (`-Wsign-conversion`
+from `Objid`, 92 of them). The rest are raised in the reference's own `.ex.c` and in the
+installation's own model headers.
+
+The control settles it. Compiled against the reference's **own** kernel headers, only **80 of the
+476** sources that build there clear the same warning set — 17 per cent, against 38 per cent here —
+and they raise 5069 diagnostics with the same categories at the top. `ip/ip_addr_v4.ex.c`, the
+worked example, raises **19** there against the **17** it raises here, all of them in the
+installation's own `IP_ADDRESS_COMPONENT_GET`/`SET` macros, its own `IpT_Address` typedef, and
+`size_t` from `strlen` and `memcpy`.
+
+So the warning set is not rejecting the reconstruction; it is rejecting 2008 C, and the reference's
+own headers do not rescue it. There is no third option of the "fix a header and it goes away" kind
+for a file like `ip_addr_v4.ex.c`. The choice is the per-file relaxation
+`sim/modules/refport/CMakeLists.txt` refuses on purpose, or edits to C that `ref/` marks as
+verbatim — and that is a judgement for the owner, which is why neither has been taken here.
 
 ### The literal-skipping scanner, and why it is not a detail
 
