@@ -43,11 +43,22 @@ model that does write at that instant (the non-coax Ethernet MAC's two rate grou
 
 | Type | Purpose |
 |---|---|
-| `SampleStat` | count/sum/min/max/mean/variance (Welford, mergeable) |
+| `SampleStat` | count/sum/min/max/mean/variance (Welford, mergeable; UNBIASED, m2/(n-1) -- see the note below) |
 | `TimeAverage` | integral of a step function over `SimTime`; `average(t_end)`, `integral(t_end)` |
 | `Histogram` | uniform or custom bin edges, under/overflow, `pdf(bin)`, `cdf(bin)`, `quantile(p)` |
 | `BucketCollector` | per-time-bucket capture: max/min/sum/count/sample_mean/time_average/sum_per_time, emits to a sink (e.g. `VectorWriter::record`) |
 | `student_t_cdf/quantile`, `confidence_interval`, `batch_means_ci` | Student-t CI; batch means for autocorrelated series |
+
+**Which variance convention, and why there are two (finding U3).** `SampleStat::variance()` is the
+UNBIASED sample variance, `m2/(n-1)`, and that is correct for what reads it: multi-run confidence
+intervals over N seeds (`ci.cpp`, `reader.cpp`) and the single-run per-statistic summary
+`results_dump` prints. It is NOT the convention the reference's model-side helper uses.
+`oms_stat_variance_obtain` (`utilities/oms/oms_stat_support.ex.c:140-176`) is the POPULATION
+variance, `sample_sq_sum/n - (sample_sum/n)^2`, computed in that naive form and clamped to 0 when
+round-off makes it a tiny negative. A model that writes a variance AS A SIMULATED STATISTIC has to
+use that one, not this one -- the Frame Relay FRAD's `Delay Variance` is the case in this tree, and
+`framerelay/src/access.cpp` carries the reference's formula verbatim. Do not change
+`SampleStat::variance()` to match it; the two serve different readers.
 
 Time-average accumulates `value * picoseconds` in a double; deterministic given the same update sequence.
 Time arguments must be non-decreasing. Nothing here reads a clock or uses unordered containers.
