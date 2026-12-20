@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 27
+    open findings: 26
 
 ## Settled by a reading, and NOT a finding
 
@@ -717,29 +717,55 @@ should not spend it again.
 ### I16 — Default Queue is an array index where the reference resolves it by queue number or priority
 
 - **Module:** ip
-- **Status:** open, VERIFIED -- the reference side read by hand 2026-12-20 and found correct in
-  substance; the citations were loose and are replaced below, and a fourth part the entry never
-  mentioned is added. Not fixed: closing it needs a `Queue Number` of its own on `QueueConfig`,
-  which the configuration format does not carry today, so it is a config-format change rather than
-  a QoS one.
-- **Reference:** `ip_qos_support.ex.c:1004` (`attribs_ptr->default_queue = 0`, the initialisation
-  every reader starts from), `:5106-5113` (the CQ reader matches the configured `Default Queue`
-  against each queue's `Queue Number` and stores the matching queue's ARRAY INDEX), `:6448-6456`
-  (the PQ reader does the same against `Queue Priority`), `:2190-2210`
-  (`ip_qos_pq_priority_mapping_obtain`, whose `priority_label[j] >= max` at `:2196` means the
-  LAST index wins a tie), `oms_qm.ex.c:1443-1455` (`Oms_Qm_Next_Pq_Queue_Select` walks that
-  mapping from the high-priority end)
-- **Ours:** `sim/modules/ip/src/config.cpp:480`, `src/qos.cpp:252-257`, `:285-289`
+- **Status:** closed 2026-12-20, VERIFIED on both sides. **The reason this was held open is
+  obsolete and was obsolete when it was written**: it said "closing it needs a `Queue Number` of
+  its own on `QueueConfig`, which the configuration format does not carry today", and
+  `QueueConfig::label` IS that attribute -- `sim/modules/ip/src/config.cpp` reads it from
+  `Queue Number`, and `Queue Priority` into `QueueConfig::priority`, in the same loop. Nothing had
+  to be added to the configuration format. All four parts are shipped.
+- **Reference:** `ip_qos_support.ex.c:1004` (`attribs_ptr->default_queue = 0`, the value every
+  reader starts from), `:5063` (the CQ reader reads the profile's `Default Queue` into
+  `default_queue_id`) and `:5106-5113` (per row j it reads that row's `Queue Number` and does
+  `if (queue_id == default_queue_id) qm_attr_ptr->default_queue = j` -- the ARRAY INDEX, and with
+  no `break`, so the LAST matching row wins), `:6403` and `:6448-6456` (the PQ reader, the same
+  shape against `Queue Priority`, having written `default_queue = 0` at `:6422`),
+  `:2174-2213` (`ip_qos_pq_priority_mapping_obtain`, whose `priority_label[j] >= max` at `:2196`
+  is a `>=` scanning j upwards, so the LAST index of an equal-priority group wins each round, and
+  which fills `priority_mapping` from the high-priority end at `:2189`/`:2204`),
+  `oms_qm.ex.c:1443-1455` (`Oms_Qm_Next_Pq_Queue_Select` walks that mapping from the top).
+  **The entry's third part was right in effect and wrong in mechanism, and is corrected here.** It
+  said the WFQ/MWRR/MDRR/DWRR readers "never assign `default_queue`". They do:
+  `ip_qos_wfq_profile_get` assigns `queue_index` to "the first regular queue" (`:5544-5548`) and
+  `ip_qos_xxrr_profile_get` assigns `reg_queue_index` to the first non-LLQ queue (`:6136-6140`).
+  In both, the LLQ class is excluded from the pool and the index counts only regular queues, so
+  that first index is 0 every time; the CB-WFQ branch writes a literal 0 (`:5720`) and so does the
+  FIFO creator (`:4881`). The conclusion -- 0 whatever the attribute says -- stands.
+- **Ours:** `sim/modules/ip/src/qos.cpp` (`QueueManager::resolve_default_queue` and the
+  `priority_order_` sort in `configure`), `sim/modules/ip/include/netlab/ip/qos.hpp`,
+  `sim/modules/ip/src/config.cpp` (where `Queue Number` and `Queue Priority` are read)
 - **What differs:** The reference resolves the attribute against Queue Number under CQ or Queue
-  Priority under PQ, storing the matching queue's array index, and ignores it entirely for
-  WFQ/MWRR/MDRR/DWRR -- those readers never assign `default_queue`, so it keeps the 0 it was
-  initialised with and unclassified traffic goes to array index 0 whatever the attribute says.
-  Ours reads the attribute as an array index under every scheme. Under PQ, equal priorities break
-  to the highest index there and the lowest here (ours is a `stable_sort` on descending priority,
-  which keeps the lowest index of each equal group first).
-- **Observable:** Unclassified traffic goes to a different queue than there whenever the numbering
-  is not the ordering, and under PQ a tie in `Queue Priority` is served from the other end of the
-  array.
+  Priority under PQ, storing the matching queue's array index with the last match winning, and
+  ignores it entirely for every other scheme. Ours read the attribute as an array index under
+  every scheme. Under PQ, equal priorities broke to the highest index there and the lowest here
+  (ours was a `stable_sort` on descending priority, which keeps the lowest index of each equal
+  group first).
+- **Observable:** (measured on this machine, Debug ASan+UBSan build of 2026-12-20) Three queues
+  whose `Queue Number` is 7, 3, 5 and whose `Queue Priority` is 2, 9, 4, with nothing matching so
+  that every datagram is unclassified. Under CQ, `Default Queue` 5 now sends it to array index
+  **2** and 3 to index **1**, where before the fix 5 was out of range and fell back to 0 and 3 went
+  to index 3's slot; under PQ, priority 9 sends it to index **1** and 4 to index **2**. A
+  `Default Queue` naming no row goes to index 0 on both sides. Under WFQ, MWRR, MDRR, DWRR, RR and
+  WRR it goes to index **0** whatever the attribute says, where ours followed the attribute. With
+  three queues all at priority 5 and one packet each, the service order is now **2, 1, 0**, where
+  before the fix it was 0, 1, 2. Tests: "I16: Default Queue is a Queue Number under CQ and a Queue
+  Priority under PQ" (three sections) and "I16: equal Queue Priorities are served from the highest
+  index first" in `sim/modules/ip/tests/test_qos.cpp`. With only the production change reverted
+  they fail on **14** assertions (`0 == 2`, `0 == 1`, `2 == 0`, `0 == 1`, `0 == 2`, `1 == 0`, six times `2 == 0` for the six ignored schemes, and the two order checks).
+- **The reference's own -1 corner is not reproduced**, and that is deliberate:
+  `ip_qos_pq_priority_mapping_obtain` writes -1 into a slot it has consumed and resets `max` to -1
+  each round, so a queue configured with a priority below zero collides with the function's own
+  sentinel. `Queue Priority` never goes below the attribute's 0 on our side, so the corner is
+  unreachable; a comment in `configure` records it.
 
 ### I17 — a re-announced next hop is de-duplicated here and appended there
 
