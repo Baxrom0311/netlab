@@ -1,6 +1,6 @@
 /* opnet.h -- the reference kernel's own header, RECONSTRUCTED.
  *
- * PROVENANCE. This file is NOT copied from OPNET Modeler. The extracted installation at
+ * PROVENANCE. Most of this file is NOT copied from OPNET Modeler. The extracted installation at
  * ~/opnet_std/std/ ships all 485 model headers but not the kernel's include tree, so every
  * .ex.c and .pr.c in it begins `#include <opnet.h>` against a file that is absent. The
  * declarations below were DERIVED FROM REFERENCE USAGE: the names, arities, argument order and
@@ -8,6 +8,14 @@
  * installation (356 distinct op_* names, 222 distinct OPC_* constants). The names and the shapes
  * are therefore the reference's; the text is ours. Semantics live one layer down, in
  * netlab::process::kp, and are reached through the extern "C" shim in src/opnet_c_shim.cpp.
+ *
+ * SOME OF IT NOW IS copied, and those places are marked. The INSTALLED product on the Windows VM
+ * does ship the kernel include tree, at C:\Program Files\OPNET\14.5.A\sys\include (199 headers,
+ * copied to ~/opnet_std/kernel_include/ on 2026-12-20; see sim/tools/opnet/README.md). Every
+ * declaration here that was replaced by the reference's own carries a comment naming the file and
+ * line it came from, as sim/CONTRACT.md requires, and those comments are the list: the rest of
+ * this header is still a reconstruction and still differs from the real one in places that are
+ * recorded as ADAPTED.
  *
  * This header is a C surface. It must stay compilable by a C compiler: no C++ in it.
  */
@@ -20,6 +28,7 @@
  * is evidence about the real header, so these are not a convenience. <limits.h> is here for the
  * same reason and was found the same way: ip/ip_addr_v4.ex.c:494 compares against UINT_MAX and
  * includes stdlib, ctype, string and math but not limits. */
+#include <inttypes.h>
 #include <limits.h>
 #include <stdarg.h>
 #include <stddef.h>
@@ -72,10 +81,16 @@ typedef uint64_t        OpT_Packet_Id;
 typedef int64_t         OpT_Pro_Id;
 typedef int             OpT_Sar_Size;
 
-/* The reference's own printf conversions for the widened types. */
-#define OPC_INT64_FMT           "%lld"
-#define OPC_UINT64_FMT          "%llu"
-#define OPC_PACKET_ID_FMT       "%llu"
+/* The reference's own printf conversions for the widened types. sys/include/vos.h:1172-1191
+ * selects them per host: on a 64-bit host where VosT_Int64 is int64_t it defines VOSC_INT64_FMT
+ * "%ld" and VOSC_INT64_PREFIX "l", and only on the LLP64 hosts "%lld"/"ll"; p_pk_base_type.h:38
+ * builds OPC_PACKET_ID_FMT from that prefix. Hardcoding "%lld" here was wrong for this host --
+ * OpT_Int64 is int64_t, which is `long` under LP64 -- and cost 69 -Wformat= diagnostics and
+ * undefined behaviour at every one of the 142 OPC_INT64_FMT call sites. PRId64/PRIu64 express the
+ * same per-host selection the reference makes by hand. */
+#define OPC_INT64_FMT           "%" PRId64
+#define OPC_UINT64_FMT          "%" PRIu64
+#define OPC_PACKET_ID_FMT       "%" PRIu64
 #define OPC_PACKET_SIZE_FMT     "%g"
 #define OPC_SAR_SIZE_FMT        "%d"
 
@@ -207,7 +222,11 @@ typedef int             Anvid;                                  /* animation val
 typedef int             Vartype;                                /* ODB variable kind */
 typedef int             SimT_Stat_Scope;
 typedef int             OpT_Sim_Selfdesc_Characteristic_Type;
-typedef void            (*SimT_Intrpt_Callback) (void* state_ptr);
+/* Two parameters: sys/include/irpt_prim_prototypes.h:34 is
+ * `typedef void (*SimT_Intrpt_Callback) (void * state_ptr, int code);`. With one, every reference
+ * procedure handed to a scheduled call (utilities/oms/oms_resource_support.ex.c:625) is an
+ * incompatible pointer type. */
+typedef void            (*SimT_Intrpt_Callback) (void* state_ptr, int code);
 
 /* Opaque kernel objects the model code only holds by pointer. `Topology` is the routing-topology
  * map pnni/pnni_rte_support.ex.c:39 keeps a `static Topology*` of; VosT_Ll_Desc is the virtual
@@ -215,26 +234,38 @@ typedef void            (*SimT_Intrpt_Callback) (void* state_ptr);
 typedef struct Topology         Topology;
 typedef struct VosT_Ll_Desc     VosT_Ll_Desc;
 
-/* The G/G/1 queue-wait estimator's state. It is a STRUCT and not a handle, which is forced by
- * usage: utilities/oms/oms_bgutil.ex.c:1193 reads `qwait_handle.est_start_time` through a value
- * member and :9423 writes `qwait_handle_ptr->residual_work_in_q`. Nine members are named by the
- * reference's own accesses and those nine are all of them; their types follow from what each is
- * compared with or multiplied by. The three procedures that use it are abort stubs in the shim,
- * so this layout is for compiling, not for computing. 382 diagnostics. */
-typedef double  (*OpT_Qwait_Work_Proc) (void* state_ptr, double rate, double arg);
-typedef struct Qwhandle {
-    double                  est_start_time;
-    double                  prev_est_end_time;
-    double                  residual_work_in_q;
-    int                     status;
-    int                     long_interval_ia_num;
-    int                     long_interval_single_job_num;
-    OpT_Qwait_Work_Proc     est_job_work_proc;
-    OpT_Qwait_Work_Proc     est_job_inter_arrvl_proc;
-    OpT_Qwait_Work_Proc     long_interval_work_proc;
-} Qwhandle;
-#define SIMC_DIST_QWAIT_HANDLE_NEW      0
-#define SIMC_DIST_QWAIT_HANDLE_IN_USE   1
+/* The queue-wait estimator's state, taken from the reference's own sys/include/p_dist_type.h:31-71
+ * in place of the nine-member reconstruction that stood here: three DISTINCT callback signatures
+ * rather than one OpT_Qwait_Work_Proc, the real member order, and the status enumerators' real
+ * values (77777/88888/99999, not 0/1). The single callback type made
+ * utilities/oms/oms_bkg_util.ex.c:366-367 three incompatible-pointer errors. The three procedures
+ * that take it are still abort stubs in the shim, so the layout is for compiling, not computing. */
+typedef double  (*SimT_Qwait_Job_Work_Proc) (void* job_work_proc_state, double start_service_time);
+typedef double  (*SimT_Qwait_Job_Inter_Arrvl_Proc) (void* job_inter_arrvl_proc_state,
+                                                    double est_job_arrival_rate,
+                                                    double last_job_arrival_time);
+typedef double  (*SimT_Qwait_Long_Interval_Work_Proc) (void* job_work_proc_state, double start_time,
+                                                       double end_time, double work_in_q);
+typedef SimT_Qwait_Job_Work_Proc            Qw_job_procedure;
+typedef SimT_Qwait_Job_Inter_Arrvl_Proc     Qw_job_inter_arrvl_procedure;
+typedef SimT_Qwait_Long_Interval_Work_Proc  Qw_interval_procedure;
+typedef enum SimT_Qwait_Handle_Status {
+    SIMC_DIST_QWAIT_HANDLE_INVALID  = 77777,
+    SIMC_DIST_QWAIT_HANDLE_NEW      = 88888,
+    SIMC_DIST_QWAIT_HANDLE_IN_USE   = 99999
+} SimT_Qwait_Handle_Status;
+typedef struct SimT_Qwait_Handle {
+    double                                  est_start_time;
+    double                                  residual_work_in_q;
+    double                                  prev_est_end_time;
+    SimT_Qwait_Job_Work_Proc                est_job_work_proc;
+    SimT_Qwait_Job_Inter_Arrvl_Proc         est_job_inter_arrvl_proc;
+    SimT_Qwait_Long_Interval_Work_Proc      long_interval_work_proc;
+    int                                     long_interval_ia_num;
+    int                                     long_interval_single_job_num;
+    SimT_Qwait_Handle_Status                status;
+} SimT_Qwait_Handle;
+typedef SimT_Qwait_Handle Qwhandle;
 
 /* Callback shapes used by the field setters that take copy/destroy procedures. */
 typedef void*   (*OpT_Field_Copy_Proc)    (void* field_ptr, unsigned size);
@@ -250,10 +281,17 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
  * Constants. Every name below occurs in the reference sources; the counts in the comments are
  * occurrences across the 1040 reference files studied.
  * ---------------------------------------------------------------------------------------- */
-#define OPC_NIL                 ((void*) 0)
+/* OPC_NIL and OPC_EOL: taken from the reference's own sys/include/vos.h:356-369 and
+ * p_kp_const.h:25-28 (OPC_NIL is VOSC_NIL, OPC_EOL is VOSC_EOL). VOSC_NIL is an INTEGER zero,
+ * 0LL on a 64-bit host, not a void pointer -- the comment in vos.h says why: "sizeof VOSC_NIL
+ * vararg argument must match the size of pointer". It was ((void*) 0) here, which is what made
+ * `Objid x = OPC_NIL;` (applications/gna_custom_attr_support.ex.c:56) a -Wint-conversion error.
+ * VOSC_EOL is (void*) -1, not (void*) 0; the reference's 56 OPC_EOL call sites pass it as a
+ * variadic terminator, where the two values are not interchangeable. */
+#define OPC_NIL                 (0LL)
 #define OPC_TRUE                1
 #define OPC_FALSE               0
-#define OPC_EOL                 ((void*) 0)
+#define OPC_EOL                 ((void*) (unsigned long) -1)
 
 /* Doubles. The reference's sentinels are the exact values +-1e100, not the IEEE infinities;
  * netlab::process::kInfiniteDouble / kDisabledDouble are the same two values. */
@@ -269,8 +307,16 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
 #define OPC_INT64_MIN           (-9223372036854775807LL - 1)
 #define OPC_UINT64_INVALID      0xFFFFFFFFFFFFFFFFULL
 
+/* The reference's own sys/include/p_objid_const.h:23-26 gives four distinct values:
+ * OPC_OBJID_INVALID -VOS_INT_INFINITY, OPC_OBJID_UNIVERSAL -1, OPC_OBJID_KERNEL -2 and
+ * OPC_OBJID_NULL -3. OPC_OBJID_INVALID keeps the bit pattern of netlab::process::kInvalidObjId
+ * here, which is the ADAPTED deviation documented above on Objid. OPC_OBJID_NULL does not have to
+ * follow it and must not: collapsing the two made `case OPC_OBJID_NULL: case OPC_OBJID_INVALID:`
+ * (atm/ams_support_v2.ex.c:985-987) a duplicate case value. */
 #define OPC_OBJID_INVALID       ((Objid) 0xFFFFFFFFu)
-#define OPC_OBJID_NULL          ((Objid) 0xFFFFFFFFu)
+#define OPC_OBJID_UNIVERSAL     ((Objid) -1)
+#define OPC_OBJID_KERNEL        ((Objid) -2)
+#define OPC_OBJID_NULL          ((Objid) -3)
 
 #define OPC_COMPCODE_SUCCESS    0
 #define OPC_COMPCODE_FAILURE    1
@@ -753,7 +799,11 @@ extern Compcode     op_pk_fd_get_pkid (const Packet* pkptr, int index, OpT_Packe
 extern Compcode     op_pk_fd_get_pkt (Packet* pkptr, int index, Packet** value_ptr);
 extern Compcode     op_pk_fd_get_ptr (const Packet* pkptr, int index, void** value_ptr);
 extern Compcode     op_pk_fd_access_ptr (const Packet* pkptr, int index, void** value_ptr);
-extern Compcode     op_pk_fd_access_read_only_ptr (const Packet* pkptr, int index, void** value_ptr);
+/* const void**, as sys/include/pk_prim_prototypes.h:137 has it. wireless_lan/wlan_support.ex.c:1118
+ * casts its argument to (const void **) and cannot pass it to a void** parameter. Its sibling
+ * above keeps void**, which is what the same header's :135 declares. */
+extern Compcode     op_pk_fd_access_read_only_ptr (const Packet* pkptr, int index,
+                                                   const void** value_ptr);
 extern Boolean      op_pk_fd_is_set (const Packet* pkptr, int index);
 extern int          op_pk_fd_max_index (const Packet* pkptr);
 extern int          op_pk_fd_size (const Packet* pkptr, int index);
@@ -1000,13 +1050,22 @@ extern double       op_dist_qwait_estimate (double until_time, double arrival_ra
                                             void* work_proc_state, double service_time,
                                             Boolean removal, double processed_work,
                                             Qwhandle* qwhandle_ptr);
-extern Compcode     op_dist_qwait_gg1_handle_create (double start_time,
-                                                     OpT_Qwait_Work_Proc single_job_work_proc,
-                                                     OpT_Qwait_Work_Proc interarrival_proc,
-                                                     OpT_Qwait_Work_Proc long_interval_work_proc,
+/* sys/include/dist_prim_prototypes.h:53-68: both handle-create procedures RETURN the handle by
+ * value and take the pre-existing work, which is where the seventh argument
+ * utilities/oms/oms_bkg_util.ex.c:367 passes goes. */
+extern Qwhandle     op_dist_qwait_gg1_handle_create (double est_start_time,
+                                                     SimT_Qwait_Job_Work_Proc est_job_work_proc,
+                                                     SimT_Qwait_Job_Inter_Arrvl_Proc est_job_inter_arrvl_proc,
+                                                     SimT_Qwait_Long_Interval_Work_Proc long_interval_work_proc,
+                                                     double pre_existing_work,
                                                      int long_interval_ia_num,
-                                                     int long_interval_single_job_num,
-                                                     Qwhandle* qwhandle_ptr);
+                                                     int long_interval_single_job_num);
+extern Qwhandle     op_dist_qwait_mg1_handle_create (double est_start_time,
+                                                     SimT_Qwait_Job_Work_Proc est_job_work_proc,
+                                                     SimT_Qwait_Long_Interval_Work_Proc long_interval_work_proc,
+                                                     double pre_existing_work,
+                                                     int long_interval_ia_num,
+                                                     int long_interval_single_job_num);
 
 /* ---- op_subq_* / op_q_* ---- */
 extern int          op_subq_pk_insert (int subq_index, Packet* pkptr, int position);
@@ -1040,6 +1099,10 @@ extern Compcode     op_sar_rsmbuf_seg_insert (Sbhandle buf, Packet* pkptr);
 extern Packet*      op_sar_rsmbuf_pk_remove (Sbhandle buf);
 extern int          op_sar_rsmbuf_pk_count (Sbhandle buf);
 extern Compcode     op_sar_rsmbuf_pk_flush (Sbhandle buf, double age);
+/* sys/include/anim_prim_prototypes.h:77 -- `void prim_anim_ime_nobj_update (int anvid, ...)`,
+ * which op_kp_cover.h:156 is the cover macro for. Variadic, terminated by OPC_EOL
+ * (utilities/oms/oms_failrec_support.ex.c:727-728). */
+extern void         op_anim_ime_nobj_update (int anvid, ...);
 extern int          op_anim_macro_create (const char* name);
 extern Anvid        op_anim_lprobe_anvid (const char* label);
 extern void         op_anim_macro_close (int macro_id);
