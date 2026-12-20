@@ -579,6 +579,18 @@ bits at the channel rate. The difference shows up for a control frame sent at 1 
 the body's rate difference. That is a deliberate improvement and `test_phy.cpp` pins both the
 reference's documented case and this one.
 
+The PLCP overhead itself is a CONSTANT per technology only on 802.11b, FHSS and infra-red. On
+802.11a and 802.11g the reference computes it per frame (`wlan_non_11b_plcp_overhead_compute`,
+extracted lines 2556-2618): an OFDM rate takes the 20 us preamble plus the SERVICE, Tail and Pad
+bits at the frame's own rate, with `N_dbps = rate * 4 / 1e6` and the MPDU plus 22 bits rounded up
+to a whole number of symbols; a DSSS rate on an ERP PHY takes the short DSSS preamble unless it is
+1 Mbit/s. And the CONTROL-frame rate is the highest mandatory rate at or below the configured data
+rate on those two PHYs, not the lowest (finding W13, closed 2026-12-20). The EIFS does NOT move
+with it: the reference derives the EIFS from the PHY's lowest mandatory rate outright
+(lines 1241-1244). The two mandatory-rate arrays are `extern` and absent from the extracted
+sources; their contents are the published IEEE sets and their descending ORDER is derived from the
+unbounded loop that reads them - see the W13 entry of `reference-findings.md` for the derivation.
+
 ## 8. Not implemented
 
 Stated as plainly as what is.

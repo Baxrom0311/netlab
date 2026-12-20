@@ -87,6 +87,33 @@ inline constexpr SimTime kSignalExtension11g = SimTime::from_ps(6'000'000); //  
 // infra-red PLCP overhead and for the 802.11g signal extension).
 PhyParams phy_params(PhyType p, double data_rate_bps = 1'000'000.0);
 
+// The data rate control frames go out at. MEASURED (finding W13, `wlan_mac.pr.m` extracted
+// `strings -n 1` lines 1141-1181): on 802.11a and 802.11g the reference picks the HIGHEST
+// mandatory rate at or below the configured data rate -
+//
+//      for (i = 0; data_tx_rate < WLANC_11<n>_MANDATORY_DRATE_ARRAY [i]; i++);
+//      control_data_rate = WLANC_11<n>_MANDATORY_DRATE_ARRAY [i];
+//
+// commented "Pick the highest mandatory data rate that is equal to or lower than the data rate
+// specified for data transmissions" - and on every other technology the lowest, taking
+// `WLANC_11b_MIN_MANDATORY_DRATE` outright at line 1180.
+//
+// The two arrays are `extern double WLANC_11a_MANDATORY_DRATE_ARRAY [3]` and
+// `WLANC_11g_MANDATORY_DRATE_ARRAY [7]` (`include/wlan_support.h:505-506`) and their contents are
+// NOT in the extracted sources. The CONTENTS here are the IEEE 802.11a and 802.11g mandatory
+// rates, which is a published standard fact and free to use; the ORDER is derived, not read, and
+// the derivation is this: the loop above has no bound check, so it can only terminate for the
+// PHY's lowest legal rate if the LAST element is that rate, and it can only produce the rate its
+// own comment names if the array descends. Both the 11a set {24, 12, 6} and the 11g set
+// {24, 12, 11, 6, 5.5, 2, 1} have exactly the declared element count, 3 and 7.
+double control_frame_rate(PhyType p, double data_rate_bps);
+
+// PLCP preamble + header time for one frame. MEASURED (finding W13): on 802.11a and 802.11g this
+// is a PER-FRAME computation, not a constant - `wlan_non_11b_plcp_overhead_compute`
+// (`wlan_mac.pr.m` extracted lines 2556-2585) and `wlan_plcp_overhead_ofdm_compute`
+// (lines 2586-2618).
+SimTime plcp_overhead(const PhyParams& p, std::uint64_t mpdu_bits, double rate_bps, bool control);
+
 // EIFS = DIFS + SIFS + TXTIME(ACK at the technology's lowest mandatory rate).
 // MEASURED: the reference derives it with exactly that expression.
 SimTime eifs(const PhyParams& p);

@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 53
+    open findings: 52
 
 ## Settled by a reading, and NOT a finding
 
@@ -1817,19 +1817,28 @@ should not spend it again.
 ### W13 — the control-frame rate for 11a/11g, and the OFDM PLCP padding
 
 - **Module:** wireless
-- **Status:** open, reference side VERIFIED 2026-12-20, not fixed -- only reachable with an
-  11a/11g PHY.
+- **Status:** closed 2026-12-20 by fix, VERIFIED. The inferred array ORDER was shipped on, and the
+  derivation that makes it safe is stated below.
 - **Reference:** `wlan_mac.pr.m` and `include/wlan_support.h:505-506`, read with
   `strings -n 1` on 2026-12-20.
   - The control-frame rate, x1114-1115 / x1138-1139 ~ `wlan_mac.pr.m` lines 1146-1147 (11a) and
     1173-1174 (11g): `for (i = 0; data_tx_rate < WLANC_11<n>_MANDATORY_DRATE_ARRAY [i]; i++);
     control_data_rate = WLANC_11<n>_MANDATORY_DRATE_ARRAY [i];`, commented "Pick the highest
     mandatory data rate that is equal to or lower than the data rate specified for data
-    transmissions". The non-11g, non-11a branch at 1179 takes
-    `WLANC_11b_MIN_MANDATORY_DRATE`, so "lowest" is right for 11b ONLY. The arrays themselves
+    transmissions". The non-11g, non-11a branch at 1179-1180 takes
+    `WLANC_11b_MIN_MANDATORY_DRATE`, so "lowest" is right for 11b ONLY (the comment is on 1179
+    and the assignment on 1180; the entry said `:1179`). The arrays themselves
     are `extern` (`include/wlan_support.h:505-506`, sizes 3 and 7) and are not in the extracted
-    sources, so their ORDER is inferred from the loop: descending. That is the one part of this
-    entry that rests on inference rather than on a read line, and it is flagged here.
+    sources, so their ORDER is inferred from the loop: descending.
+    **The inference was judged safe enough to ship a fix on, 2026-12-20, and here is why.** The
+    loop has NO bound check. For it to terminate at all on the PHY's lowest legal data rate, the
+    LAST element must BE that rate; and for it to return what its own comment says it returns, the
+    array must descend. Ascending order would make it exit at `i = 0` for every legal rate and
+    always answer the LOWEST, contradicting the comment two lines above it. The element counts
+    settle the contents: 802.11a's mandatory rates are {6, 12, 24} Mbit/s, which is exactly 3, and
+    802.11g's are {1, 2, 5.5, 6, 11, 12, 24} Mbit/s, which is exactly 7 -- and those are published
+    IEEE facts, which `CONTRACT.md` makes free to use. So the order is derived, not guessed, and
+    the shipped arrays are {24, 12, 6} and {24, 12, 11, 6, 5.5, 2, 1}.
   - The OFDM PLCP, x2402-2457 ~ lines 2556-2618: `wlan_non_11b_plcp_overhead_compute` picks the
     OFDM branch when `data_rate > 5500000.0 && data_rate != 11000000.0`, and
     `wlan_plcp_overhead_ofdm_compute` computes `N_dbps = (int) (data_rate * 4.0 / 1.0E06)`,
@@ -1837,16 +1846,27 @@ should not spend it again.
     `padding = data_size - (mpdu_length + WLANC_SERVICE_AND_TAIL_SIZE)`, and returns
     `plcp_overhead_<control|data> + (WLANC_SERVICE_AND_TAIL_SIZE + padding) / data_rate`.
     `WLANC_SERVICE_AND_TAIL_SIZE` is 22 bits (`include/wlan_support.h:56`). Confirmed.
-- **Not reached in the 2026-12-20 wireless wave.** No fix and no test.
-- **Ours:** `sim/modules/wireless/src/mac.cpp:180`; `src/constants.cpp:59-82`, `:91-100`
+- **Ours:** `sim/modules/wireless/src/mac.cpp` `read_attributes`; `src/constants.cpp`
+  `control_frame_rate`, `plcp_overhead`, `frame_tx_time`
 - **What differs:** The reference picks the HIGHEST mandatory rate at or below the configured data
   rate; ours always uses the lowest. And for a non-11b PHY it computes the PLCP per frame -- the
   OFDM branch adds `(SERVICE_AND_TAIL + padding)/rate` on top of a 20 us preamble with `N_dbps =
   rate*4/1e6`; ours uses a fixed overhead and never adds SERVICE+TAIL, leaving
   `kServiceAndTailBits` unused.
-- **Observable:** An 11a ACK at a 54 Mbit/s data rate: 24 Mbit/s and about 25.6 us there, 6 Mbit/s
-  and 38.67 us here. Every interframe space derived from the control-frame time moves with it,
-  EIFS included.
+- **Observable:** An 11a ACK at a 54 Mbit/s data rate: 24 Mbit/s and **28.0 us** there,
+  6 Mbit/s and 38.666667 us here. MEASURED, both ways, at c8e67d0a + W2.
+  **Two corrections to this entry, made when the fix was written.** The old figure "about 25.6 us"
+  dropped the padding: at 24 Mbit/s `N_dbps` is 96, the 112-bit ACK plus 22 SERVICE and Tail bits
+  is 134, two symbols are 192, so the padding is 58 and the whole frame is
+  20 us + (22 + 58 + 112)/24 Mbit/s = 20 + 8 = 28 us exactly. And **"EIFS included" is wrong**: the
+  reference derives the EIFS from `WLANC_11a_MIN_MANDATORY_DRATE` / `WLANC_11b_MIN_MANDATORY_DRATE`
+  outright (lines 1241-1244, "use the lowest mandatory data rate of the PHY as stated in the
+  standard"), never from `control_data_rate`, so the EIFS does NOT move with this. It does move
+  with the PLCP half: an 11a EIFS is DIFS + SIFS + 44 us, the ACK at 6 Mbit/s being
+  20 us + (22 + 10 + 112)/6 Mbit/s. Pinned by
+  `W13: the control rate is the highest mandatory rate at or below the data rate, and the OFDM
+  PLCP carries SERVICE, Tail and Pad`, and three assertions of `test_phy.cpp` that required a flat
+  20 us 802.11g preamble at every rate were REWRITTEN -- they asserted this defect.
 
 ### W14 — rcv_idle_time starts at zero here and at minus two DIFS there
 

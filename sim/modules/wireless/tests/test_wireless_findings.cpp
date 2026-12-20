@@ -693,3 +693,48 @@ TEST_CASE("W7: a backoff expiring in the same picosecond as a reception transmit
     CHECK(s.mac_of(b)->backoff_freezes() == 661);
 }
 
+// ---- W13: the control-frame rate and the OFDM PLCP --------------------------------------------
+
+TEST_CASE("W13: the control rate is the highest mandatory rate at or below the data rate, and the "
+          "OFDM PLCP carries SERVICE, Tail and Pad",
+          "[wireless][findings][W13]") {
+    // `wlan_mac.pr.m`, extracted `strings -n 1` lines 1146-1147 (11a) and 1173-1174 (11g):
+    //
+    //      for (i = 0; data_tx_rate < WLANC_11<n>_MANDATORY_DRATE_ARRAY [i]; i++);
+    //      control_data_rate = WLANC_11<n>_MANDATORY_DRATE_ARRAY [i];
+    //
+    // "Pick the highest mandatory data rate that is equal to or lower than the data rate specified
+    // for data transmissions". Line 1180 takes `WLANC_11b_MIN_MANDATORY_DRATE` for everything
+    // else, so "lowest" is right for 802.11b and the two legacy PHYs ONLY.
+    CHECK(control_frame_rate(PhyType::Ofdm11a, 54'000'000.0) == 24'000'000.0);
+    CHECK(control_frame_rate(PhyType::Ofdm11a, 24'000'000.0) == 24'000'000.0);
+    CHECK(control_frame_rate(PhyType::Ofdm11a, 18'000'000.0) == 12'000'000.0);
+    CHECK(control_frame_rate(PhyType::Ofdm11a, 6'000'000.0) == 6'000'000.0);
+    CHECK(control_frame_rate(PhyType::ErpOfdm11g, 54'000'000.0) == 24'000'000.0);
+    CHECK(control_frame_rate(PhyType::ErpOfdm11g, 11'000'000.0) == 11'000'000.0);
+    CHECK(control_frame_rate(PhyType::ErpOfdm11g, 5'500'000.0) == 5'500'000.0);
+    CHECK(control_frame_rate(PhyType::ErpOfdm11g, 1'000'000.0) == 1'000'000.0);
+    CHECK(control_frame_rate(PhyType::DsssLong, 11'000'000.0) == 1'000'000.0);
+    CHECK(control_frame_rate(PhyType::DsssShort, 11'000'000.0) == 1'000'000.0);
+    CHECK(control_frame_rate(PhyType::Fhss, 2'000'000.0) == 1'000'000.0);
+    CHECK(control_frame_rate(PhyType::InfraRed, 2'000'000.0) == 1'000'000.0);
+
+    // The OFDM PLCP, lines 2586-2618: N_dbps = rate * 4 / 1e6, the MPDU plus 22 SERVICE and Tail
+    // bits rounded up to a whole number of symbols, and the overhead is the 20 us preamble plus
+    // (22 + padding) at the frame's own rate.
+    const PhyParams a = phy_params(PhyType::Ofdm11a, 54'000'000.0);
+    // An ACK is 112 bits. At 24 Mbit/s: N_dbps = 96, 112 + 22 = 134, two symbols = 192, so the
+    // padding is 58 bits and the overhead is 20 us + 80/24 Mbit/s = 23.333333 us.
+    CHECK(plcp_overhead(a, kAckBits, 24'000'000.0, true).ps() == 20'000'000 + 3'333'333);
+    // The whole ACK, preamble included: 20 us + (22 + 58 + 112)/24 Mbit/s = 20 + 8 = 28 us. Ours
+    // sent it at 6 Mbit/s behind a flat 20 us preamble - 38.666667 us.
+    CHECK(air_time(a, kAckBits, control_frame_rate(PhyType::Ofdm11a, 54'000'000.0), true).ps() ==
+          28'000'000);
+    // And an 802.11a station's lowest mandatory rate, which is what its EIFS is derived from and
+    // what this finding does NOT move: 6 Mbit/s, N_dbps = 24, 134 rounded up to 144, padding 10,
+    // so the ACK takes 20 us + (22 + 10 + 112)/6 Mbit/s = 20 + 24 = 44 us.
+    CHECK(a.min_mandatory_rate_bps == 6'000'000.0);
+    CHECK(air_time(a, kAckBits, a.min_mandatory_rate_bps, true).ps() == 44'000'000);
+    CHECK(eifs(a).ps() == a.difs().ps() + a.sifs.ps() + 44'000'000);
+}
+

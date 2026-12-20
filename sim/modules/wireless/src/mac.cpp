@@ -194,7 +194,12 @@ void WlanMac::read_attributes() {
     data_rate_ = attr_dbl(self_, attr::kDataRate, 1'000'000.0);
     phy_ = phy_params(phy_from_string(attr_str(self_, attr::kPhysicalCharacteristics, "Direct Sequence")),
                       data_rate_);
-    control_rate_ = phy_.min_mandatory_rate_bps;
+    // MEASURED (finding W13): the control-frame rate is the HIGHEST mandatory rate at or below
+    // the configured data rate on 11a and 11g, and the lowest only on 11b and the two legacy
+    // PHYs (`wlan_mac.pr.m` extracted lines 1141-1181). `min_mandatory_rate_bps` stays what it
+    // is: the reference derives the EIFS from `WLANC_11a/11b_MIN_MANDATORY_DRATE` outright
+    // (lines 1241-1244) and NOT from `control_data_rate`, so the EIFS does not move with this.
+    control_rate_ = control_frame_rate(phy_.phy, data_rate_);
     // The channel rate the medium charges against. The transmitter channel is configured with
     // the data rate, so that is the denominator of every charged size.
     channel_rate_ = data_rate_;
