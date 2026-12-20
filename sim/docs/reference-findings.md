@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 53
+    open findings: 52
 
 ## Settled by a reading, and NOT a finding
 
@@ -2570,8 +2570,8 @@ should not spend it again.
 ### E1 — updated summary entries are advertised on the failure paths; the reference throws them away
 
 - **Module:** eigrp
-- **Status:** open, VERIFIED on the reference side; **our observable is NOT reproduced** -- see
-  "Reachability" below. Do not close this by matching the reference until that is settled.
+- **Status:** closed 2026-12-20, VERIFIED on both sides; kept as a deliberate deviation, with the
+  observable now reproduced on **both** failure paths (see "Reachability").
 - **Reference:** `eigrp_as.pr.c:1416` + the free at `:1436`; `:1515` + the free at `:1553`;
   `:5553` and `:5594`, the wrapper's own "It needs to be advertised to the neighbors", and the
   header block at `:5510`; `:415`, the dead `list_size = op_prg_list_size (updated_routes_lptr)`
@@ -2626,15 +2626,43 @@ should not spend it again.
   reason nobody had reached before: across the same failure the summary's own advertising-interface
   list goes from `{1}` to **empty**, so the entry that the merge delivered to the send has nowhere
   to go. One Query for the connected network is all that leaves the node.
-- **A separate thing to look at, NOT counted as a finding here because its reference side has not
-  been read:** that emptying. `summary_auto_ifaces_list_set` runs only when the summary is
-  inserted (`engine_summary.cpp:105`), and the only code that removes an interface from a summary
-  afterwards is the component-interface follow in `summary_component_replace` (`:227-232`), which
-  erases the component's old interface and pushes its new one -- it cannot leave the list empty on
-  its own, so the measured `{1}` -> `{}` is not explained by reading. Whatever does it also
-  silences the summary on the *reference's* behaviour, so it is not what E1 is about, but a
-  summary that loses every interface during a failure is worth its own entry once someone reads
-  what the reference does to `intf_list` there.
+- **2026-12-20, second pass: the observable IS reachable, on both failure paths, and is now
+  pinned.** The two earlier attempts failed on the scenario, not on the path. What is needed is
+  three things at once, and neither earlier scenario had all three: the component that loses its
+  best route must be the **aggregate's own** `summary_best` (otherwise `summary_best_reselect`
+  changes nothing and `summary_component_replace` returns false, so nothing is appended at all);
+  the aggregate must keep an advertising interface **with a neighbour still on it**; and the
+  component must still have a feasible successor, so `down_route_process` reaches its `*j == 0`
+  arm at `engine_fail.cpp:230` rather than one of the two single-route arms, which append nothing
+  to `summary`.
+  - *Hold-timer path* (`engine_core.cpp:503-512`). A router with 10.1.1.0/24 on a 64 kbit/s
+    interface 0 and 172.16.1.0/24 on a 100 Mb interface 1, two neighbours on interface 1, both
+    advertising 10.9.9.0/24, the first at delay 0 and the second at delay 100 000 with a reported
+    distance of 1000 (feasible against FD 28 160). The slow connected link makes the learned
+    component the aggregate's `summary_best`, and `summary_auto_ifaces_list_set` leaves the
+    aggregate advertising on interface 1 alone. The first neighbour's hold timer expires: the
+    component keeps its second route at 25 628 160, the aggregate re-selects to the same figure,
+    and **one Update leaves interface 1 carrying 10.0.0.0/8 at 25 628 160**. The component itself
+    is advertised nowhere, because interface 1 is on its blacklist -- it is the aggregate or
+    nothing.
+  - *Link-failure path* (`engine_fail.cpp:105-119`). The same shape with the surviving route on a
+    **third** interface, 192.168.1.0/24 on interface 2. The link on interface 1 fails; the
+    aggregate's advertising list goes `{1, 2}` -> `{2, 2}` rather than empty, and one Update
+    leaves interface 2 with 10.0.0.0/8 at 25 628 160.
+  - *Falsified.* With `merge_unique(updated, summary)` removed from both handlers and nothing
+    else changed, 5 assertions fail across the two cases: the aggregate is advertised out of
+    neither interface, the hold-timer case sends 0 Updates instead of 1, and both TLV costs read
+    0.0 against 25 628 160.0. The first 20 assertions still pass, which is the entry's own point:
+    the topology entry is mutated either way, so only the TLV is lost. Pinned by
+    `tests/test_summary.cpp` `[e1]`, two cases. `netlab_eigrp_tests` 2671 assertions in 138 cases
+    -> 2696 in 140. Debug, ASan+UBSan, GCC 15, at c8e67d0a.
+- **The 2026-12-19/20 note about the advertising list emptying is withdrawn as a general claim.**
+  `summary_component_replace` (`engine_summary.cpp:227-232`) erases the component's *old*
+  interface and pushes its new one, so it empties the list only when the old interface was the
+  single entry and the new one duplicates nothing -- a scenario where the aggregate's only
+  advertising interface is the one the component was reached through. The link-failure case above
+  measures `{1, 2}` -> `{2, 2}` on exactly the same code path, so there is nothing here to open an
+  entry about; the earlier `{1}` -> `{}` was that scenario's own shape.
 - **Also established, and not previously recorded:** `engine_msg.cpp:420-421` is in
   `rtp_retransmit` and has **no reference counterpart at all** -- the reference has no RTP
   (deviation 19.22; `retrans`, `rtp`, `Acknowl` and `Sequence Number` return zero hits across
