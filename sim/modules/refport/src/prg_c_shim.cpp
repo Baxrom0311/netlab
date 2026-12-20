@@ -1229,7 +1229,7 @@ NETLAB_NO_ANALOGUE(::PrgT_Compcode, prg_file_typed_file_prepare_write,
                    (const char*, PrgT_Tfile_Type, char**))
 NETLAB_NO_ANALOGUE(::PrgT_Boolean, prg_path_name_is_dir, (const char*))
 NETLAB_NO_ANALOGUE(::PrgT_Compcode, prg_tfile_path_get, (const char*, PrgT_Tfile_Type, char*, int))
-NETLAB_NO_ANALOGUE(::PrgT_Boolean, prg_tfile_name_list_get, (PrgT_Tfile_Type))
+NETLAB_NO_ANALOGUE(PrgT_List*, prg_tfile_name_list_get, (PrgT_Tfile_Type))
 NETLAB_NO_ANALOGUE(PrgT_List*, prg_dir_contents, (const char*))
 NETLAB_NO_ANALOGUE(PrgT_List*, prg_gdf_read, (const char*))
 NETLAB_NO_ANALOGUE(::PrgT_Compcode, prg_fl_permit_status_get, (const char*, int*))
@@ -1251,7 +1251,7 @@ NETLAB_NO_ANALOGUE(PrgT_Profile_Data_Entry*, prg_profile_all_data_entries_get_bt
 NETLAB_NO_ANALOGUE(::PrgT_Compcode, prg_profile_avg_and_max_get,
                    (PrgT_Profile_Handle, double*, double*))
 NETLAB_NO_ANALOGUE(PrgT_Profile_Handle, prg_profiles_merge_bt,
-                   (PrgT_Profile_Handle, PrgT_Profile_Handle, int, int))
+                   (PrgT_Profile_Merge_Op, PrgT_Profile_Handle, PrgT_Profile_Handle, int))
 #undef NETLAB_NO_ANALOGUE
 
 }  // extern "C"

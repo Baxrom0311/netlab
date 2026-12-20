@@ -33,7 +33,7 @@ extern PrgT_Compcode    prg_file_typed_file_prepare_write (const char* name, Prg
 extern PrgT_Boolean     prg_path_name_is_dir (const char* path);
 extern PrgT_Compcode    prg_tfile_path_get (const char* file_name, PrgT_Tfile_Type type,
                                             char* path_out, int path_size);
-extern PrgT_Boolean     prg_tfile_name_list_get (PrgT_Tfile_Type type);
+extern PrgT_List*       prg_tfile_name_list_get (PrgT_Tfile_Type type);
 extern PrgT_List*       prg_dir_contents (const char* path);
 extern PrgT_List*       prg_gdf_read (const char* file_name);
 
