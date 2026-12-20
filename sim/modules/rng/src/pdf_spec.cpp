@@ -2,7 +2,9 @@
 
 #include <charconv>
 #include <cmath>
+#include <iterator>
 #include <limits>
+#include <numbers>
 
 namespace netlab::rng {
 
@@ -40,6 +42,10 @@ constexpr Shape kShapes[] = {
     {"constant", 1}, {"uniform", 2}, {"uniform_int", 2}, {"exponential", 1}, {"normal", 2},
     {"lognormal", 2}, {"gamma", 2}, {"erlang", 2}, {"weibull", 2}, {"pareto", 2},
     {"triangular", 3}, {"poisson", 1}, {"binomial", 2}, {"geometric", 1}, {"bernoulli", 1},
+    // Finding N9: the OPNET names this table was missing. `scripted` is not here because its
+    // argument count is variable, like `discrete`'s.
+    {"chi_square", 1}, {"extreme", 2}, {"laplace", 2}, {"logistic", 2}, {"power_function", 2},
+    {"rayleigh", 1},
 };
 
 }  // namespace
@@ -50,8 +56,14 @@ std::expected<PdfSpec, Error> PdfSpec::parse(std::string_view text) {
     if (open == std::string_view::npos || text.empty() || text.back() != ')')
         return std::unexpected(Error{"expected name(args): '" + std::string(text) + "'"});
     PdfSpec spec;
-    for (char c : trim(text.substr(0, open)))
-        spec.name += static_cast<char>((c >= 'A' && c <= 'Z') ? c - 'A' + 'a' : c);
+    for (char c : trim(text.substr(0, open))) {
+        // Internal blanks fold to '_' so that OPNET's two-word `power function (shape, scale)`
+        // names the same shape as our canonical `power_function` (finding N9). No other name in
+        // either table contains a blank, so nothing else is affected, and `to_string` prints the
+        // folded form, which keeps the round trip exact.
+        const char l = static_cast<char>((c >= 'A' && c <= 'Z') ? c - 'A' + 'a' : c);
+        spec.name += (l == ' ' || l == '\t') ? '_' : l;
+    }
     if (spec.name == "empirical") spec.name = "discrete";
     std::string_view args = trim(text.substr(open + 1, text.size() - open - 2));
 
@@ -106,6 +118,18 @@ std::expected<Distribution, Error> Distribution::create(const PdfSpec& spec) {
     };
     const auto& p = spec.params;
     Kind kind{};
+    if (spec.name == "scripted") {
+        // `scripted` carries a TABLE, not parameters: `oms_dist_load_from_file` reads a csv or gdf
+        // into `file_outcome_ptr [0 .. num_outcomes)` and plays it back cyclically
+        // (oms_dist_support.ex.c:420-484, :664-681). Here the table is the argument list, so that
+        // `netlab::rng` stays free of file access and the spec still round-trips through text; the
+        // file is read one layer up, by the caller that holds the file name.
+        if (p.empty()) return fail("needs at least one outcome");
+        for (double v : p)
+            if (!std::isfinite(v)) return fail("outcomes must be finite");
+        if (!spec.values.empty()) return fail("unexpected 'v:w' arguments");
+        return Distribution(spec, Kind::Scripted);
+    }
     if (spec.name == "discrete") {
         if (p.empty()) return fail("needs at least one weight");
         if (!spec.values.empty() && spec.values.size() != p.size()) return fail("value/weight mismatch");
@@ -119,10 +143,14 @@ std::expected<Distribution, Error> Distribution::create(const PdfSpec& spec) {
         d.alias_ = AliasTable(p);
         return d;
     }
+    // Index-aligned with kShapes above; a mismatch is caught by the static_assert that follows.
     static constexpr Kind kKinds[] = {Kind::Constant, Kind::Uniform, Kind::UniformInt, Kind::Exponential,
                                       Kind::Normal, Kind::Lognormal, Kind::Gamma, Kind::Erlang,
                                       Kind::Weibull, Kind::Pareto, Kind::Triangular, Kind::Poisson,
-                                      Kind::Binomial, Kind::Geometric, Kind::Bernoulli};
+                                      Kind::Binomial, Kind::Geometric, Kind::Bernoulli,
+                                      Kind::ChiSquare, Kind::Extreme, Kind::Laplace, Kind::Logistic,
+                                      Kind::PowerFunction, Kind::Rayleigh};
+    static_assert(std::size(kKinds) == std::size(kShapes));
     bool found = false;
     for (std::size_t i = 0; i < std::size(kShapes); ++i) {
         if (spec.name != kShapes[i].name) continue;
@@ -178,7 +206,22 @@ std::expected<Distribution, Error> Distribution::create(const PdfSpec& spec) {
         case Kind::Bernoulli:
             if (!(p[0] >= 0 && p[0] <= 1)) return fail("p must be in [0,1]");
             break;
-        case Kind::Discrete: break;
+        case Kind::ChiSquare:
+            if (!(p[0] > 0)) return fail("degrees of freedom must be > 0");
+            break;
+        case Kind::Extreme:
+        case Kind::Laplace:
+        case Kind::Logistic:
+            if (!(p[1] > 0)) return fail("scale must be > 0");
+            break;
+        case Kind::PowerFunction:
+            if (!(p[0] > 0) || !(p[1] > 0)) return fail("shape and scale must be > 0");
+            break;
+        case Kind::Rayleigh:
+            if (!(p[0] > 0)) return fail("sigma must be > 0");
+            break;
+        case Kind::Discrete:
+        case Kind::Scripted: break;
     }
     return Distribution(spec, kind);
 }
@@ -202,6 +245,23 @@ double Distribution::sample(Rng& r) const {
         case Kind::Binomial: return static_cast<double>(binomial(r, static_cast<std::int64_t>(p[0]), p[1]));
         case Kind::Geometric: return static_cast<double>(geometric(r, p[0]));
         case Kind::Bernoulli: return bernoulli(r, p[0]) ? 1.0 : 0.0;
+        case Kind::ChiSquare: return chi_square(r, p[0]);
+        case Kind::Extreme: return extreme(r, p[0], p[1]);
+        case Kind::Laplace: return laplace(r, p[0], p[1]);
+        case Kind::Logistic: return logistic(r, p[0], p[1]);
+        case Kind::PowerFunction: return power_function(r, p[0], p[1]);
+        case Kind::Rayleigh: return rayleigh(r, p[0]);
+        case Kind::Scripted: {
+            // `oms_dist_scripted_file_outcome` (oms_dist_support.ex.c:664-681):
+            //     outcome = file_outcome_ptr [*current_index];
+            //     *current_index = (*current_index + 1) % num_outcomes;
+            // The position is state of the distribution handle, not of the generator, and NO
+            // draw is consumed -- a scripted attribute leaves every other stream exactly where it
+            // was. See the note on `cursor_` in pdf_spec.hpp.
+            const double v = p[cursor_];
+            cursor_ = (cursor_ + 1) % p.size();
+            return v;
+        }
         case Kind::Discrete: {
             const std::size_t i = alias_.sample(r);
             return spec_.values.empty() ? static_cast<double>(i) : spec_.values[i];
@@ -228,6 +288,20 @@ double Distribution::mean() const {
         case Kind::Binomial: return p[0] * p[1];
         case Kind::Geometric: return (1 - p[0]) / p[0];
         case Kind::Bernoulli: return p[0];
+        case Kind::ChiSquare: return p[0];
+        case Kind::Extreme: return p[0] + p[1] * std::numbers::egamma;
+        case Kind::Laplace: return p[0];
+        case Kind::Logistic: return p[0];
+        case Kind::PowerFunction: return p[1] * p[0] / (p[0] + 1.0);
+        case Kind::Rayleigh: return p[0] * std::sqrt(0.5 * std::numbers::pi);
+        case Kind::Scripted: {
+            // The exact mean of a cyclic playback over a whole number of cycles. OURS: the
+            // reference has no moment helper for `scripted` at all (oms_dist_mean_compute has no
+            // branch for it and would return arg0, which a file-loaded handle never sets).
+            double m = 0;
+            for (double v : p) m += v;
+            return m / static_cast<double>(p.size());
+        }
         case Kind::Discrete: {
             double t = 0, m = 0;
             for (std::size_t i = 0; i < p.size(); ++i) {
@@ -265,6 +339,19 @@ double Distribution::variance() const {
         case Kind::Binomial: return p[0] * p[1] * (1 - p[1]);
         case Kind::Geometric: return (1 - p[0]) / (p[0] * p[0]);
         case Kind::Bernoulli: return p[0] * (1 - p[0]);
+        case Kind::ChiSquare: return 2.0 * p[0];
+        case Kind::Extreme: return std::numbers::pi * std::numbers::pi * p[1] * p[1] / 6.0;
+        case Kind::Laplace: return 2.0 * p[1] * p[1];
+        case Kind::Logistic: return std::numbers::pi * std::numbers::pi * p[1] * p[1] / 3.0;
+        case Kind::PowerFunction:
+            return p[1] * p[1] * p[0] / ((p[0] + 2.0) * (p[0] + 1.0) * (p[0] + 1.0));
+        case Kind::Rayleigh: return (2.0 - 0.5 * std::numbers::pi) * p[0] * p[0];
+        case Kind::Scripted: {
+            const double m = mean();
+            double v = 0;
+            for (double x : p) v += (x - m) * (x - m);
+            return v / static_cast<double>(p.size());
+        }
         case Kind::Discrete: {
             const double m = mean();
             double t = 0, v = 0;

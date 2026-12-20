@@ -172,6 +172,13 @@ enum class DropReason : std::uint8_t {
     DroppedByPacketFilter,
     CarPolicyViolation,
     RoutingBlackhole,
+    // The two multicast forms of "unroutable". The reference chooses between three reasons, not
+    // one: an unroutable MULTICAST datagram is "Multicast Packet on Broadcast Media" when it came
+    // from a lower layer and "Outgoing Interface Does Not Support Multicast" when it came from the
+    // application, and only a unicast one is a "Routing Blackhole"
+    // (ip/ip_rte_support.ex.c:1904-1923, finding G8).
+    MulticastOnBroadcastMedia,
+    OutgoingInterfaceNoMulticast,
     NoRouteToDestination,
     NoRouteToDestinationHost,  // the host-path wording "No Route to Destination"
     DroppedOnNonRoutingNode,
