@@ -790,3 +790,67 @@ TEST_CASE("a CR-LDP ingress writes its setup time into LSP.Traffic In", "[stats]
     const auto* b_in = sc.net().object_stat(sc.router("B").ldp, lsp_id, stat::lsp_traffic_in_bits);
     CHECK((b_in == nullptr || b_in->empty()));
 }
+
+// Finding M9. The reference's LSP manager relays an Ingress Notification ONE HOP FURTHER UPSTREAM
+// whenever this node is not the ingress LER (mpls/mpls_lsp_mgr.pr.c:406-427), and closes itself
+// only when the code is `Label_Request_Aborted`. Ours carried no status code at all --
+// `LspManagerInfo` had no such member -- so every notification both closed the manager and
+// travelled exactly one hop, and a failure raised at hop k never reached the head end.
+TEST_CASE("a Label Request Aborted walks back hop by hop to the head end", "[ldp][m9]") {
+    Scenario sc;
+    sc.add_router("A");
+    sc.add_router("B");
+    sc.add_router("C");
+    sc.add_router("D");  // named by the route but reachable from nobody
+    sc.connect("A", 0, "B", 0);
+    sc.connect("B", 1, "C", 0);
+    // C <-> D is deliberately NOT connected, so C has no adjacency towards its own next hop.
+
+    PathObject lsp;
+    lsp.lsp_name = "L1";
+    lsp.attrs.lsp_name = "L1";
+    lsp.attrs.lsp_type = MplsC_Lsp_Type_Dyn_Elsp;
+    lsp.attrs.start_time = 20.0;
+    lsp.attrs.end_time = -1.0;
+    lsp.attrs.weight = 1.0;
+    lsp.attrs.dest_address = Scenario::addr_of("D", 0);
+    lsp.hops.resize(4);
+    lsp.hops[0].node_name = "A";
+    lsp.hops[0].hop_ip_address = Scenario::addr_of("A", 0);
+    lsp.hops[1].node_name = "B";
+    lsp.hops[1].hop_ip_address = Scenario::addr_of("B", 0);
+    lsp.hops[2].node_name = "C";
+    lsp.hops[2].hop_ip_address = Scenario::addr_of("C", 0);
+    lsp.hops[3].node_name = "D";
+    lsp.hops[3].hop_ip_address = Scenario::addr_of("D", 0);
+    lsp.binding.bound_ifaces = {0};
+    lsp.binding.bound_fecs = {fec_info_create(-1, -1, std::nullopt, std::nullopt, -1, -1, -1)};
+    sc.add_lsp(lsp);
+
+    sc.configure([](Router& r) {
+        r.setup.ldp_discovery_start_time = 1.0;
+        r.setup.ldp_discovery_end_time = 100.0;
+        r.setup.discovery.link_hello_interval = 5.0;
+        r.setup.discovery.link_hello_hold_time = 1000.0;
+        r.setup.lsp_signaling_protocol = MPLSC_LSP_SIGNALING_PROTOCOL_CR_LDP;
+    });
+    sc.publish();
+    REQUIRE(sc.run(sec(120)).has_value());
+
+    // C is the hop that cannot go on: it has no adjacency towards D, so it reverses direction and
+    // notifies upstream with `Label_Request_Aborted` (mpls_lsp_mgr.pr.c:1596-1607).
+    CHECK(sc.ldp_of("C")->sent_count(LdpMessageType::MplsC_Ldp_Notification) == 1);
+    CHECK(sc.ldp_of("B")->received_count(LdpMessageType::MplsC_Ldp_Notification) == 1);
+
+    // B is not the ingress, so it relays the notification one further hop and A receives it.
+    // Without the fix B sends 0 and A receives 0: the failure stopped at hop k - 1.
+    CHECK(sc.ldp_of("B")->sent_count(LdpMessageType::MplsC_Ldp_Notification) == 1);
+    CHECK(sc.ldp_of("A")->received_count(LdpMessageType::MplsC_Ldp_Notification) == 1);
+
+    // A is the ingress: it is where the walk stops, so it relays nothing further.
+    CHECK(sc.ldp_of("A")->sent_count(LdpMessageType::MplsC_Ldp_Notification) == 0);
+
+    // Nothing was established anywhere: no label was allocated and A built no FTN entry.
+    CHECK(sc.router("B").data->spaces.find(0)->next_available_max_label() == 16);
+    CHECK(sc.router("A").data->spaces.find(0)->ftn_size() == 0);
+}

@@ -380,6 +380,7 @@ void MplsLdpMgr::start_lsp(process::ObjId lsp_objid) {
         rec.weight = info.weight;
         rec.end_time = info.end_time;
         rec.er = info.explicit_route;
+        rec.node_type = LdpNodeType::MplsC_LDP_Ingress_LER;
         auto h = op_pro_create(model::mpls_lsp_mgr, shared_.get());
         if (!h) return;
         rec.lsp_mgr_prohandle = *h;
@@ -593,6 +594,11 @@ void MplsLdpMgr::label_request_packet_process(packet::Packet& pk, std::int32_t i
     rec.lsp_id = info.lsp_id;
     rec.request_type = info.ldp_request;
     rec.er = info.explicit_route;
+    // `mpls_ldp_mgr_lsp_mgr_start` sets the node type from the start code: this path is
+    // `LSP_Start_From_Core_LSR` when there is more explicit route to walk and the egress arm
+    // otherwise (mpls_ldp_mgr.pr.c:2330-2350).
+    rec.node_type = info.ldp_request == MPLSC_EGRESS_ROUTER_REQUEST ? LdpNodeType::MplsC_LDP_Egress_LER
+                                                                   : LdpNodeType::MplsC_LDP_LSR;
     auto h = op_pro_create(model::mpls_lsp_mgr, shared_.get());
     if (!h) return;
     rec.lsp_mgr_prohandle = *h;
@@ -638,16 +644,44 @@ void MplsLdpMgr::label_release_packet_process(packet::Packet& pk, std::int32_t i
     (void)op_pro_invoke(it->second.lsp_mgr_prohandle, &info);
 }
 
+// `mpls_ldp_mgr_notification_packet_process` (mpls/mpls_ldp_mgr.pr.c:1464-1577). The reference
+// branches on the status code and does three different things; ours relayed every notification
+// with no code at all, because `LspManagerInfo` had no `status_code` member, and the LSP manager
+// then mapped any of them to LDP_INTERNAL_ERROR, so an ingress that learned its LSP had no route
+// destroyed its own manager instead of repairing the LSP (finding M9).
 void MplsLdpMgr::notification_packet_process(packet::Packet& pk) {
     const LdpPdu pdu = ldp_pdu_get(pk);
     if (!pdu.status || !pdu.opt_lsp_id) return;
     auto it = shared_->lsps.find(pdu.opt_lsp_id->key());
     if (it == shared_->lsps.end() || !op_pro_valid(it->second.lsp_mgr_prohandle)) return;
+    const LspInfo& lsp = it->second;
+    const StatusCode code = pdu.status->Status_Data;
+    const bool ingress = lsp.node_type == LdpNodeType::MplsC_LDP_Ingress_LER;
+
+    // Anything that is not one of these two does nothing at all -- the reference's `default` arm
+    // is an empty `break` -- and the packet is destroyed by the caller either way.
+    if (code != StatusCode::MplsC_LDP_No_Route && code != StatusCode::MplsC_LDP_Label_Request_Aborted) {
+        return;
+    }
+
+    if (code == StatusCode::MplsC_LDP_No_Route && ingress) {
+        // The ingress does NOT relay and does NOT close its manager: it resets the LSP's mappings
+        // to failure, which drops every FTN weight to -2 so the weighted selector falls to the
+        // backup, and then starts a switchover. The switchover itself is finding M7; the reroute
+        // time sample the reference writes here (`:1522-1527`) is finding M30.
+        if (shared_->nd != nullptr) {
+            lsp_mappings_reset(shared_->nd->spaces, lsp.lsp_id.lsp_name, MPLSC_LSP_FAILURE);
+        }
+        ++shared_->ingress_no_route_notifications;
+        return;
+    }
+
     LspManagerInfo info;
     info.shared = shared_.get();
     info.command = LdpMgrCommand::MplsC_LDP_Mgr_Ingress_Notification;
-    info.lsp_id = *pdu.opt_lsp_id;
-    (void)op_pro_invoke(it->second.lsp_mgr_prohandle, &info);
+    info.lsp_id = lsp.lsp_id;
+    info.status_code = code;
+    (void)op_pro_invoke(lsp.lsp_mgr_prohandle, &info);
 }
 
 process::ProHandle MplsLdpMgr::session_start(SessionRole role, const LdpIdentifier* local,

@@ -182,6 +182,9 @@ struct LdpShared {
     std::uint64_t unknown_message_types = 0;
     std::uint64_t discarded_withdraws = 0;
     std::uint64_t adjacencies_torn_down = 0;
+    // Notifications the LDP manager's own No_Route-at-the-ingress arm handled, rather than
+    // relaying to the LSP manager (finding M9).
+    std::uint64_t ingress_no_route_notifications = 0;
 
     std::uint64_t sent_count(LdpMessageType t) const;
     std::uint64_t received_count(LdpMessageType t) const;
@@ -239,6 +242,13 @@ struct LspManagerInfo {
     // `operational_status` when it relays a Label Release. True means the LSP is already dead
     // beyond this node, i.e. the downstream node is gone (finding M11).
     bool last_operational_node = false;
+    // `MplsT_LSP_Mgr_Info::status_code`. The LDP manager sets it on every Ingress Notification it
+    // raises -- from the Notification message's own status TLV (mpls_ldp_mgr.pr.c:2469), as
+    // `MplsC_LDP_No_Route` when an adjacency goes down (`:2612`) and as `MplsC_LDP_Route_Recovered`
+    // when one comes back (`:2853`) -- and the LSP manager's Ingress Notification arm reads it to
+    // decide whether to close (`mpls_lsp_mgr.pr.c:422`). Ours had no such member, so every
+    // notification closed the manager (finding M9).
+    StatusCode status_code = StatusCode::MplsC_LDP_Success;
     packet::Packet* incoming = nullptr;
 };
 
@@ -459,6 +469,9 @@ private:
     void ldp_mapping_send();
     void ldp_release_send();
     void notification_send(StatusCode code);
+    // The `MplsC_LDP_Mgr_Ingress_Notification` arm of the reference's single command handler
+    // (`mpls_lsp_mgr.pr.c:406-427`), reached from every blocking state (finding M9).
+    void ingress_notification_process(StatusCode code);
     bool resource_reserve();
     void resources_free();
     void trace_print(std::string_view what);

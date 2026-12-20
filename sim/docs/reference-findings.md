@@ -3865,9 +3865,23 @@ should not spend it again.
 ### M9 — the LDP Notification handler ignores the status code, and nothing relays it upstream
 
 - **Module:** mpls
-- **Status:** open, unverified
-- **Reference:** `mpls_ldp_mgr.pr.c:1465-1577`, `:1523`, `:1527`; `mpls_lsp_mgr.pr.c:1400-1420`
-- **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:620-630`; `src/proc_lsp.cpp:157-159`, `:203-224`
+- **Status:** open -- **the status code and the upstream relay closed 2026-12-20, VERIFIED.**
+  `LspManagerInfo` gains `status_code` and `LspInfo` gains `node_type` (`MplsT_LDP_Node_Type`,
+  `mpls/include/mpls_ldp_support.h:129-134`, whose order is ingress/EGRESS/transit and not what the
+  name suggests); the LDP manager branches on the code, with an empty default arm; and the LSP
+  manager's Ingress Notification arm relays one further hop upstream unless this node is the
+  ingress and closes only on `Label_Request_Aborted`. The regression test is `[ldp][m9]` in
+  `tests/test_processes.cpp` -- a four-hop CR-LSP whose third hop has no adjacency towards the
+  fourth -- and without the fix the relay is lost twice over (`sent` at hop 2 `0 == 1`, `received`
+  at the head end `0 == 1`). **One correction to the citation:** `mpls_lsp_mgr.pr.c:1400-1420` is
+  `mpls_lsp_mgr_tag_set`, not the relay; the arm is at `:406-427`. **Two parts stay open and
+  both belong to other entries**, so they are not duplicated here: the ingress's switchover is
+  M7's `mpls_ldp_mgr_start_switchover` and the retry on `Label_Request_Aborted` is M7's
+  `mpls_ldp_mgr_start_retry`, while the `LSP.Traffic Reroute Time (seconds)` write at
+  `mpls_ldp_mgr.pr.c:1522-1527` is M30's. The ingress arm of the branch is in place and already
+  resets the mappings to failure, so both are additions to a site that now exists.
+- **Reference:** `mpls_ldp_mgr.pr.c:1465-1577`, `:1523`, `:1527`; `mpls_lsp_mgr.pr.c:406-427`
+- **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:647-685`; `src/proc_lsp.cpp:157-176`, `:258-265`
 - **What differs:** The reference branches on the code: No_Route at a non-ingress relays to the
   LSP manager; No_Route at the ingress resets the mappings to failure, registers and writes
   `LSP.Traffic Reroute Time (seconds)` and starts a switchover; Label_Request_Aborted always

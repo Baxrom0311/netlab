@@ -155,8 +155,24 @@ void MplsLspMgr::response_exit() {
         return;
     }
     if (in->command == LdpMgrCommand::MplsC_LDP_Mgr_Ingress_Notification) {
-        transition_ = LDP_INTERNAL_ERROR;
+        ingress_notification_process(in->status_code);
     }
+}
+
+// `mpls_lsp_mgr.pr.c:406-427`, the `MplsC_LDP_Mgr_Ingress_Notification` arm of the command
+// handler, which is reachable from every state that blocks. Two independent decisions:
+//
+//   * relay the notification ONE HOP FURTHER UPSTREAM unless this node is the ingress LER, which
+//     is what walks a No_Route raised at hop k back to the head end rather than stopping it at
+//     hop k - 1;
+//   * close this manager only when the code is `Label_Request_Aborted`.
+//
+// Ours did neither: it closed the manager on any notification at all and relayed nothing, so a
+// No_Route travelled exactly one hop and the node that raised it lost its own LSP state as well
+// (finding M9).
+void MplsLspMgr::ingress_notification_process(StatusCode code) {
+    if (info_.from_core_lsr) notification_send(code);
+    if (code == StatusCode::MplsC_LDP_Label_Request_Aborted) transition_ = LDP_INTERNAL_ERROR;
 }
 
 void MplsLspMgr::estab_enter() {
@@ -237,6 +253,14 @@ void MplsLspMgr::estab_exit() {
     if (cmd->command == LdpMgrCommand::MplsC_LDP_Mgr_Start_Label_Release) {
         ldp_release_send();
         transition_ = LDP_RELEASE_TRUE;
+        return;
+    }
+    // The reference's command handler is ONE function reached from every blocking state, so an
+    // Ingress Notification is handled in `estab` exactly as it is in `response`: that is the arm
+    // that carries a No_Route raised downstream back towards the head end once the LSP is already
+    // up, which is the usual case (finding M9).
+    if (cmd->command == LdpMgrCommand::MplsC_LDP_Mgr_Ingress_Notification) {
+        ingress_notification_process(cmd->status_code);
         return;
     }
     if (cmd->command == LdpMgrCommand::MplsC_LDP_Mgr_Label_Release) {
