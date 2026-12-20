@@ -213,6 +213,12 @@ WARNING_BAR = ('-Wall', '-Wextra', '-Wpedantic', '-Wshadow', '-Wconversion', '-W
 # not a --cflags argument on purpose, so that this tool and the build cannot disagree about it.
 HOST_DEFINE = '-DHOST_PC_INTEL_LINUX'
 
+# OPD_PARALLEL likewise mirrors CMakeLists.txt, which has set it since #215. It is the
+# configuration this simulator IS -- a partitioned parallel DES -- and the reference's headers
+# branch on it. A default for the same reason as the host macro: the tool and the build must not
+# disagree about the tree they are describing.
+PARALLEL_DEFINE = '-DOPD_PARALLEL'
+
 
 def compiler_command(mode, path, include_dirs, reference_include, compiler, extra):
     cmd = [compiler]
@@ -230,6 +236,7 @@ def compiler_command(mode, path, include_dirs, reference_include, compiler, extr
         cmd += ['-I', directory]
     cmd += ['-I', reference_include, '-I', os.path.dirname(path)]
     cmd.append(HOST_DEFINE)
+    cmd.append(PARALLEL_DEFINE)
     cmd += list(extra)
     cmd.append(path)
     return cmd
