@@ -7,8 +7,8 @@ Status: **implemented** = same name and observable semantics; **adapted** = C++-
 | status | count |
 |---|---|
 | implemented | 243 |
-| adapted | 65 |
-| partial | 4 |
+| adapted | 66 |
+| partial | 3 |
 | unimplemented | 18 |
 | total | 330 |
 
@@ -330,7 +330,7 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | sar | `op_sar_segbuf_pk_insert` | implemented | yes | 70 | id 0 means the packet's own id |
 | sar | `op_sar_srcbuf_seg_remove` | adapted | yes | 107 | our segment layout: the pieces it covers, and the SDU on the segment that starts it |
 | sar | `op_sar_srcbuf_seg_access` | adapted | yes | 12 | as op_sar_srcbuf_seg_remove, leaving the buffer untouched |
-| sar | `op_sar_srcbuf_bits_flush` | partial | yes | 20 | [start, end) from the head; start must be 0, which is all the library passes |
+| sar | `op_sar_srcbuf_bits_flush` | adapted | yes | 20 | (first_bit, num_bits) as sar_prim_prototypes.h:117 names them; a non-zero first_bit is refused, and no library call site passes one |
 | sar | `op_sar_rsmbuf_seg_insert` | implemented | yes | 90 | credits bits per SDU; a lost segment never completes one |
 | sar | `op_sar_rsmbuf_pk_remove` | implemented | yes | 82 | completion order |
 | sar | `op_sar_rsmbuf_pk_count` | implemented | yes | 80 |  |
