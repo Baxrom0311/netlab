@@ -176,7 +176,7 @@ bool LabelSpace::nhlfe_is_bound(std::int32_t index) const {
     return false;
 }
 
-std::size_t LabelSpace::ftn_entry_release(std::string_view fec) {
+std::size_t LabelSpace::ftn_entry_release(std::string_view fec, bool recycle_label) {
     auto it = flm_.find(fec);
     if (it == flm_.end()) return 0;
     const std::vector<NhlfeInfo> bindings = it->second.nhlfes;
@@ -192,7 +192,17 @@ std::size_t LabelSpace::ftn_entry_release(std::string_view fec) {
         if (fi->second.empty()) lsp_fecs_.erase(fi);
     }
     flm_.erase(it);
-    if (own_label > MPLSC_MAX_RESERVED_LABEL) label_free(own_label);
+    if (own_label > MPLSC_MAX_RESERVED_LABEL) {
+        if (recycle_label) {
+            label_free(own_label);
+        } else if (LabelInfo* ilm = ilm_entry(own_label)) {
+            // The ILM entry's binding list goes, exactly as `label_free` clears it -- otherwise
+            // `nhlfe_is_bound` below still sees the old records as bound and none is released --
+            // but the label stays out of the free list, because the caller is about to re-bind
+            // this very FEC under it.
+            ilm->nhlfes.clear();
+        }
+    }
 
     std::size_t released = 0;
     for (const NhlfeInfo& b : bindings) {
@@ -290,6 +300,21 @@ LookupResult LabelSpace::nhlfe_from_label_find(std::int32_t label) {
     r.entry = e;
     r.nhlfe_index = simple_selection_function(e->nhlfes);
     return r;
+}
+
+// Adapted from `mpls_nhlfe_from_intf_fec_find`, `mpls/mpls_lib_support.ex.c:450-495`. The
+// reference walks the FEC's NHLFE list and breaks on the first record whose `outgoing_interface`
+// equals the index; the part that matters is that it sets the result back to `OPC_NIL` when the
+// loop ran off the end (`:490-491`), so "no NHLFE on that interface" is a null answer and not the
+// last record it happened to look at.
+Nhlfe* LabelSpace::nhlfe_from_intf_fec_find(std::int32_t iface, std::string_view fec) {
+    LabelInfo* e = ftn_entry(fec);
+    if (e == nullptr) return nullptr;
+    for (const NhlfeInfo& info : e->nhlfes) {
+        Nhlfe* n = nhlfe(info.nhlfe_index);
+        if (n != nullptr && n->outgoing_interface == iface) return n;
+    }
+    return nullptr;
 }
 
 void LabelSpace::bypass_tunnel_set(std::string name, std::int32_t nhlfe_index) {

@@ -7,7 +7,10 @@
 #include <string>
 #include <vector>
 
+#include "netlab/ip/config.hpp"
 #include "netlab/ip/formats.hpp"
+#include "netlab/ip/processes.hpp"
+#include "netlab/ip/routing_api.hpp"
 #include "netlab/mpls/processes.hpp"
 #include "netlab/process/module.hpp"
 
@@ -15,22 +18,50 @@ namespace netlab::mpls::testing {
 
 inline SimTime sec(double s) { return SimTime::from_seconds(s); }
 
-// Stands in for `ip_dispatch` where a test needs a packet to reach a node's REAL `mpls_mgr`
-// inside a process event, which is the only way a statistic write can happen: `op_stat_write`
-// needs a current process. At its scheduled time it builds a datagram of the configured size,
-// classifies it into the configured FEC name and invokes the manager synchronously, exactly as
-// IP's forwarding path does. One instance per router that asks for one.
+// A driver process that sits beside the real `ip` module and does, from inside a process event,
+// the two things a test cannot do from outside one.
+//
+//  1. It builds a datagram of the configured size, classifies it into the configured FEC name and
+//     invokes the node's REAL `mpls_mgr` synchronously, exactly as IP's forwarding path does.
+//     That is the only way a statistic write can happen, because `op_stat_write` needs a current
+//     process.
+//  2. It installs and withdraws routes in the node's FIB through `ip::RouteApi`, which is how a
+//     redistribution reaches topology LDP's `act_label_refresh` at all: the FIB announces the
+//     change to every registered routing process as a process interrupt with code -100
+//     (`ip::kCodeRedistribute`), and `MplsLdpTopo::init_enter` is what registers for it. Route
+//     jobs need `Scenario::enable_ip()`, because without a real `ip` module there is no FIB to
+//     install into.
+//
+// One instance per router that asks for one.
 class MplsIpDriver final : public process::Process {
 public:
+    // One equal-cost next hop of a route job.
+    struct Hop {
+        netaddr::Ipv4Address next_hop{};
+        std::int32_t out_iface = ip::kIfaceInvalid;  // kIfaceInvalid = resolve from the next hop
+    };
+    // An install or a withdrawal, at a simulated time. `Add` and `Update` both install (the FIB
+    // decides which of the two it announces); `Withdraw` takes the protocol's route away.
+    struct RouteJob {
+        SimTime at{};
+        ip::RedistAction action = ip::RedistAction::Add;
+        netaddr::Ipv4Prefix prefix{};
+        std::vector<Hop> hops;
+        double metric = 1.0;
+        ip::RouteProto proto = ip::RouteProto::Ospf;
+    };
     struct Config {
         process::ObjId mpls_module = process::kInvalidObjId;
         std::string fec_name;
         std::uint64_t bits = 1000;
         std::int32_t ttl = 64;
         std::vector<SimTime> at;  // when to inject, in order
+        std::vector<RouteJob> routes;
         // Filled by the driver.
         std::vector<Outcome> outcomes;
     };
+    // Self-interrupt codes above this one are route jobs; below it, packet injections.
+    static constexpr int kRouteCodeBase = 1'000'000;
     static std::map<process::ObjId, Config>& configs() {
         static std::map<process::ObjId, Config> c;
         return c;
@@ -61,6 +92,10 @@ private:
         for (std::size_t i = 0; i < c->at.size(); ++i) {
             (void)process::kp::op_intrpt_schedule_self(c->at[i], static_cast<int>(i));
         }
+        for (std::size_t i = 0; i < c->routes.size(); ++i) {
+            (void)process::kp::op_intrpt_schedule_self(c->routes[i].at,
+                                                       kRouteCodeBase + static_cast<int>(i));
+        }
     }
     void wait_exit() {
         Config* c = cfg();
@@ -70,7 +105,12 @@ private:
             if (pk) (void)process::kp::op_pk_destroy(*pk);
             return;
         }
-        if (in.type != process::IntrptType::Self || c == nullptr || fmt_ == nullptr) return;
+        if (in.type != process::IntrptType::Self || c == nullptr) return;
+        if (in.code >= kRouteCodeBase) {
+            route_job(*c, static_cast<std::size_t>(in.code - kRouteCodeBase));
+            return;
+        }
+        if (fmt_ == nullptr) return;
         packet::Packet pk = packet::Packet::create(module().network().packet_ids(module().partition()),
                                                    module().now(), fmt_);
         pk.set_abstract_size(c->bits);
@@ -89,6 +129,28 @@ private:
         c->outcomes.push_back(arrival.result.outcome);
         if (pk.valid()) (void)process::kp::op_pk_destroy(pk);
     }
+    // The FIB change itself, through the same `RouteApi` a routing protocol uses. The install is
+    // one call per equal-cost next hop, which is how a multi-hop entry is built: the first adds
+    // the entry and the rest append hops to it.
+    void route_job(const Config& c, std::size_t index) {
+        if (index >= c.routes.size()) return;
+        const RouteJob& j = c.routes[index];
+        ip::RouteApi api = ip::RouteApi::attach(module().node());
+        if (!api.attached()) return;
+        if (j.action == ip::RedistAction::Withdraw) {
+            (void)api.withdraw(j.prefix, j.proto);
+            return;
+        }
+        for (const Hop& h : j.hops) {
+            ip::RouteSpec spec;
+            spec.prefix = j.prefix;
+            spec.next_hop = h.next_hop;
+            spec.out_iface = h.out_iface;
+            spec.metric = j.metric;
+            spec.proto = j.proto;
+            (void)api.install(spec);
+        }
+    }
     Config* cfg() {
         auto& all = configs();
         auto it = all.find(module().objid());
@@ -104,6 +166,8 @@ struct Router {
     process::ObjId mpls = process::kInvalidObjId;
     process::ObjId ldp = process::kInvalidObjId;
     process::ObjId rsvp = process::kInvalidObjId;
+    process::ObjId ip = process::kInvalidObjId;       // the real `ip_dispatch`, if enabled
+    process::ObjId driver = process::kInvalidObjId;   // the `MplsIpDriver` beside it, if asked for
     std::unique_ptr<NodeData> data;
     MplsSetup setup;
 };
@@ -116,6 +180,9 @@ public:
         register_models(net_.models());
         register_all_formats(net_.formats());
         ip::register_formats(net_.formats());
+        // `ip_dispatch` and its children, so that `add_router` can give a node a real IP module.
+        // Registering the models creates nothing; only `enable_ip()` does.
+        ip::register_models(net_);
         (void)net_.models().add<MplsIpDriver>("mpls_ip_driver");
     }
     ~Scenario() {
@@ -125,6 +192,19 @@ public:
 
     process::Network& net() { return net_; }
     PathList& paths() { return paths_; }
+
+    // Every router added from here on carries a real `ip` module (`ip_dispatch`). That is what
+    // gives an MPLS test node a FIB: `ip::RouteApi::attach` then attaches, the topology-LDP
+    // child's `register_routing_process` actually registers, and a route installed through
+    // `MplsIpDriver`'s route jobs reaches `act_label_refresh` as a real redistribution interrupt.
+    //
+    // It is off by default and not retrofitted onto every test, because an ATTACHED IP module
+    // also changes what the other processes read: `MplsMgr::act_lsp_fail_rec` takes the failed
+    // interface and the failure/recovery sense from `api.last_event()` instead of from the
+    // interrupt (`src/proc_mpls_mgr.cpp:224-229`), and `Rsvp::act_lsp_fail_rec` takes the
+    // interface the same way (`src/proc_rsvp.cpp:1475-1478`). The protection and RSVP suites
+    // drive failures with no IP module present and assert on that path.
+    void enable_ip() { use_ip_ = true; }
 
     Router& add_router(const std::string& name, kernel::PartitionId part = 0, bool with_rsvp = true) {
         auto r = std::make_unique<Router>();
@@ -141,6 +221,13 @@ public:
         (void)r->data->spaces.handle_get(0);
 
         process::ModuleAttrs a;
+        // The IP module goes in FIRST, so that its own initialisation -- which is what publishes
+        // it in the node's process registry and installs the FIB's redistribution delivery -- is
+        // ahead of the MPLS manager's in the begin-simulation order.
+        if (use_ip_) {
+            a.process_model = std::string(ip::kModelDispatch);
+            r->ip = *net_.add_module(r->node, "ip", process::ModuleKind::Processor, a);
+        }
         a.process_model = std::string(model::mpls_mgr);
         r->mpls = *net_.add_module(r->node, "mpls", process::ModuleKind::Processor, a);
         a.process_model = std::string(model::mpls_ldp_mgr);
@@ -153,26 +240,55 @@ public:
         return *routers_.back();
     }
 
+    // Gives `name` the driver module, creating it on first call, and returns its objid. Its
+    // `Config` -- `driver_config(objid)` -- is where a test adds packet injections or route jobs
+    // and where the outcomes land.
+    process::ObjId add_driver(const std::string& name) {
+        Router& r = router(name);
+        if (r.driver != process::kInvalidObjId) return r.driver;
+        process::ModuleAttrs a;
+        a.process_model = "mpls_ip_driver";
+        // Not "ip": with `enable_ip()` that name belongs to the real `ip_dispatch` module, and a
+        // node may not carry two modules of one name.
+        r.driver = *net_.add_module(r.node, "ip_driver", process::ModuleKind::Processor, a);
+        process::StreamAttrs back;  // MPLS hands a packet back to IP on a stream
+        back.src_index = 0;
+        back.dest_index = 0;
+        (void)net_.add_stream(r.mpls, r.driver, back);
+        MplsIpDriver::Config c;
+        c.mpls_module = r.mpls;
+        MplsIpDriver::configs()[r.driver] = std::move(c);
+        return r.driver;
+    }
+
     // Gives `name` an IP stand-in that injects one datagram per entry of `at` into the node's own
     // `mpls_mgr`. Returns the driver module's objid; its `Config` is where the outcomes land.
     process::ObjId add_ip_driver(const std::string& name, std::string fec_name, std::vector<SimTime> at,
                                  std::uint64_t bits = 1000, std::int32_t ttl = 64) {
-        Router& r = router(name);
-        process::ModuleAttrs a;
-        a.process_model = "mpls_ip_driver";
-        const process::ObjId drv = *net_.add_module(r.node, "ip", process::ModuleKind::Processor, a);
-        process::StreamAttrs back;  // MPLS hands a packet back to IP on a stream
-        back.src_index = 0;
-        back.dest_index = 0;
-        (void)net_.add_stream(r.mpls, drv, back);
-        MplsIpDriver::Config c;
-        c.mpls_module = r.mpls;
+        const process::ObjId drv = add_driver(name);
+        MplsIpDriver::Config& c = MplsIpDriver::configs()[drv];
         c.fec_name = std::move(fec_name);
         c.bits = bits;
         c.ttl = ttl;
         c.at = std::move(at);
-        MplsIpDriver::configs()[drv] = std::move(c);
         return drv;
+    }
+
+    // Schedules one FIB change on `name`. Needs `enable_ip()`: the install goes through the real
+    // table, which announces it to topology LDP as a redistribution interrupt.
+    void add_route(const std::string& name, SimTime at, const std::string& prefix,
+                   const std::vector<MplsIpDriver::Hop>& hops, double metric = 1.0,
+                   ip::RedistAction action = ip::RedistAction::Add,
+                   ip::RouteProto proto = ip::RouteProto::Ospf) {
+        const process::ObjId drv = add_driver(name);
+        MplsIpDriver::RouteJob j;
+        j.at = at;
+        j.action = action;
+        j.prefix = netaddr::Ipv4Prefix::parse(prefix).value_or(netaddr::Ipv4Prefix{});
+        j.hops = hops;
+        j.metric = metric;
+        j.proto = proto;
+        MplsIpDriver::configs()[drv].routes.push_back(std::move(j));
     }
     static MplsIpDriver::Config& driver_config(process::ObjId drv) { return MplsIpDriver::configs()[drv]; }
 
@@ -251,7 +367,38 @@ public:
             set_mpls_setup(r->mpls, r->setup);
             set_mpls_setup(r->ldp, r->setup);
             if (r->rsvp != process::kInvalidObjId) set_mpls_setup(r->rsvp, r->setup);
+            if (r->ip != process::kInvalidObjId) apply_ip_config(*r);
         }
+    }
+
+    // The IP interface table of one router: one row per interface index up to the highest the
+    // links gave it, each with `addr_of`'s address and a /24 mask. Two routers joined on the SAME
+    // interface index therefore share a subnet, which is what makes each one's address a local
+    // next hop on the other -- the condition the reference's
+    // `mpls_ldp_one_nhlfe_per_next_hop_create` tests before it builds an NHLFE
+    // (`mpls/mpls_ldp_topo.pr.c:269-288`). A test that wants IP-level adjacency connects matching
+    // indices: connect("A", 1, "B", 1).
+    void apply_ip_config(Router& r) {
+        std::int32_t top = -1;
+        for (const LdpLink& l : r.setup.ldp_links) top = std::max(top, l.iface);
+        ip::NodeIpConfig cfg;
+        cfg.gateway = true;
+        // Every equal-cost next hop of an entry is usable, so an ECMP route really does carry
+        // more than one hop (spec 13.1); the table is otherwise created with a threshold of 1.
+        cfg.multipath_threshold = -1;
+        cfg.processing.forwarding_rate = -1;
+        for (std::int32_t k = 0; k <= top; ++k) {
+            ip::IfaceConfig f;
+            f.name = "IF" + std::to_string(k);
+            f.address = addr_of(r.name, k).to_string();
+            f.subnet_mask = "255.255.255.0";
+            f.in_stream = k;
+            f.out_stream = k;
+            f.speed = 10'000'000.0;
+            cfg.interfaces.push_back(f);
+        }
+        cfg.loopbacks.push_back(ip::default_loopback());
+        ip::apply_config(net_, r.ip, cfg);
     }
 
     // Convenience: every router gets the same simulation attributes.
@@ -281,10 +428,22 @@ public:
 
     process::KpStatus run(SimTime end, bool final = true) { return net_.run_until(end, final); }
 
+    // The node's FIB, for a test that wants to see what IP ended up with. Null without
+    // `enable_ip()`.
+    const ip::Fib* fib_of(const std::string& name) {
+        Router& r = router(name);
+        if (r.ip == process::kInvalidObjId) return nullptr;
+        process::ProcessorModule* m = net_.module(r.ip);
+        if (m == nullptr) return nullptr;
+        const auto* md = static_cast<const ip::ModuleData*>(m->modmem());
+        return md == nullptr ? nullptr : &md->fib;
+    }
+
 private:
     process::Network net_;
     PathList paths_;
     std::vector<std::unique_ptr<Router>> routers_;
+    bool use_ip_ = false;
 };
 
 }  // namespace netlab::mpls::testing

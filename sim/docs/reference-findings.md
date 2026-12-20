@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 54
+    open findings: 52
 
 ## Settled by a reading, and NOT a finding
 
@@ -3756,63 +3756,96 @@ should not spend it again.
 ### M4 — topology LDP allocates no local label and builds no ILM entry
 
 - **Module:** mpls
-- **Status:** open, VERIFIED -- reference side re-verified 2026-12-20, not fixed. **Blocked on test
-  harness:** nothing in `sim/modules/mpls/tests/` can drive a redistribution. `act_label_refresh`
-  runs off a process interrupt with code `ip::kCodeRedistribute` carrying an `ip_ext_route` ICI, and
-  `tests/mplsnet.hpp`'s `Scenario` builds no `ip` module at all, so no node of an MPLS test has a
-  FIB to announce from. Acceptance test 23 works around it by hand-building the answering node's
-  FTN entry. Closing M4 means giving `Scenario` a real `ip_dispatch` module -- the shape of
-  `sim/modules/eigrp/tests/eigrpnet.hpp` -- and M4, M5 and M20 should then be closed together: see
-  the sequencing note on M20.
-- **Reference:** `mpls/mpls_ldp_topo.pr.c:503`, `:561`, `:566`, `:571`, `:584`, `:306-376`.
-  Re-read 2026-12-20 and the claim holds exactly. `mpls_ldp_redist_dest_add`'s ordinary arm
-  (`:559-585`) calls `mpls_new_fec_allocate` (the FLM entry, `:503`), then
-  `mpls_new_label_allocate` (`:561`, whose documented side effect is the ILM entry), then
-  `mpls_label_to_fec_bind` (`:566`), then `mpls_ldp_nhlfes_for_next_hops_create` (`:584`). That last
-  function, per next hop (`:306-376`), allocates an NHLFE with `next_hop_address`,
-  `outgoing_interface`, `label_operation = Label_Operation_Swap`, `outgoing_label =
-  MPLSC_NULL_LABEL` until the mapping arrives, `lsp_dest_address` from the FEC, `lsp_status` true
-  and `ref_count` 0; inserts it into the label space; binds it into BOTH the ILM
-  (`mpls_nhlfe_to_label_bind`, `:369`) and the FLM (`mpls_nhlfe_to_fec_bind`, `:372`); and only
-  then sends or queues the Label Request (`:392-400`). Two guards precede the NHLFE: a next hop
-  whose route is local is skipped, and so is an interface on which LDP is disabled (`:265-305`).
-- **Ours:** `sim/modules/mpls/src/proc_lsp.cpp:521-576`
-- **What differs:** On an Add or Update redistribution the reference creates the FLM entry,
-  allocates this node's own incoming label, binds label to FEC, creates ONE NHLFE PER EQUAL-COST
-  NEXT HOP with a Swap operation, binds each into both the ILM and the FLM, and only then sends
-  the Label Requests. Ours does only the last step; `allocate_new_label` and `bind_nhlfe_to_label`
-  appear in `src/` only on the CR-LDP and RSVP paths.
-- **Observable:** A plain-LDP transit LSR has an empty ILM for every IGP prefix, so a labelled
-  packet for an LDP-learned FEC finds no incoming-label mapping and is popped or handed to IP
-  instead of swapped. ECMP over LDP also collapses to one NHLFE.
+- **Status:** closed 2026-12-20, VERIFIED. The harness block is gone: `mplsnet.hpp`'s `Scenario`
+  now builds a real `ip_dispatch` module on request (`enable_ip()`), so an MPLS test node has a
+  FIB, `ip::RouteApi::attach` attaches, and a route installed through `MplsIpDriver`'s route jobs
+  reaches `act_label_refresh` as a real redistribution interrupt. Closed together with M5 and M20,
+  which were one unit of work (see the sequencing note on M20).
+- **Reference:** `mpls/mpls_ldp_topo.pr.c:506`, `:568`, `:574`, `:584`, `:219-440`.
+  **Every line number in this entry was off and is corrected**: re-read 2026-12-20 against
+  `/home/user/opnet_std/std/`, the claim holds exactly but the citations named `:503`, `:561`,
+  `:566`, `:571` and `:306-376`, which are 3, 7, 8 and 2 lines early and one of which (`:571`) is
+  attributed to nothing in the prose at all. `mpls_ldp_redist_dest_add`'s ordinary arm
+  (**`:562-586`**, not `:559-585`) calls `mpls_new_fec_allocate` (the FLM entry, **`:506`**), then
+  `mpls_new_label_allocate` (**`:568`**, whose documented side effect is the ILM entry), then
+  `mpls_label_to_fec_bind` (**`:574`**), then `mpls_ldp_nhlfes_for_next_hops_create` (`:584`, the
+  one citation that was right). That last function (`:442-477`) calls
+  `mpls_ldp_one_nhlfe_per_next_hop_create` once per next hop; THAT is the function the entry meant
+  by `:306-376` and it runs **`:219-440`**. Per next hop it allocates an NHLFE with
+  `next_hop_address`, `outgoing_interface`, `label_operation = Label_Operation_Swap`,
+  `outgoing_label = MPLSC_NULL_LABEL` until the mapping arrives, `lsp_dest_address` from the FEC,
+  `lsp_status` true and `ref_count` 0 (`:309-351`); inserts it into the label space; binds it into
+  BOTH the ILM (`mpls_nhlfe_to_label_bind`, **`:371`**, not `:369`) and the FLM
+  (`mpls_nhlfe_to_fec_bind`, **`:374`**, not `:372`); and only then sends or queues the Label
+  Request (**`:393-436`**, not `:392-400` -- the send is at `:397` and the queueing arm runs to
+  `:436`). Three guards precede the NHLFE, not two: an IGP-shortcut next hop (`:245-264`), a next
+  hop that is not on a local network (`:266-288`), and an interface on which LDP is disabled
+  (`:290-305`). The middle one's trace message says "destination is local", which is the message
+  of the arm it is not in; the test is `ip_rte_dest_local_network(next hop) == OPC_FALSE`.
+- **Ours:** `sim/modules/mpls/src/proc_lsp.cpp:613-744` -- `redist_dest_add`,
+  `redist_dest_update`, `nhlfes_for_next_hops_create` and `one_nhlfe_per_next_hop_create`, one per
+  reference function. Before the fix `act_label_refresh` sent the Label Requests inline and
+  allocated nothing.
+- **What differs:** On an Add the reference creates the FLM entry, allocates this node's own
+  incoming label, binds label to FEC, creates ONE NHLFE PER EQUAL-COST NEXT HOP with a Swap
+  operation, binds each into both the ILM and the FLM, and only then sends the Label Requests;
+  on an Update it throws away every NHLFE the FEC held and rebuilds them under the SAME incoming
+  label, and creates nothing at all for a FEC it does not already have (the reference's `else` arm
+  at `:715-721` is a comment and no code). Ours did only the last step; `allocate_new_label` and
+  `bind_nhlfe_to_label` appeared in `src/` only on the CR-LDP and RSVP paths.
+  **Not ported:** the VPN arm (`:508-560`). On a redistribution whose destination is one of the
+  node's own networks the reference does not return -- it sets `vpn_flm_entry_needed` and installs
+  an FLM entry bound to one null-label NHLFE, so that a VPN over a one-hop MPLS domain still finds
+  the next hop and the outgoing interface. There is no VPN in this tree, so the arm has no caller.
+  The first guard (`IPC_INTF_TBL_INDEX_LSP`) has nothing to test here either: our interface table
+  has no LSP pseudo-index, because an LSP next hop is not installed into the FIB at all.
+- **Observable:** A plain-LDP transit LSR had an empty ILM for every IGP prefix, so a labelled
+  packet for an LDP-learned FEC found no incoming-label mapping and was popped or handed to IP
+  instead of swapped; ECMP over LDP also collapsed to one NHLFE.
+  **Measured with `tests/test_redist.cpp` (Debug, ASan+UBSan, 2026-12-20):** with the fix, a
+  prefix redistributed into R1's FIB gets FTN label **16** -- the first dynamic label of any label
+  space -- an ILM entry at 16 bound to the same NHLFE, and `nhlfe_from_label_find(16)` resolves;
+  with the two production files reverted the FTN entry carries **-1**, `ilm_entry(16)` is
+  **nullptr**, and the two-equal-cost-next-hop route builds **1** NHLFE instead of **2**.
+  An UPDATE rebuilds under the SAME label and that label stays OUT of the free list, so a second
+  prefix redistributed afterwards gets **17** and not **16**, and the first FEC's ILM entry keeps
+  its one binding; a WITHDRAW still does recycle it, so a prefix added after a withdrawal gets
+  **16** back (`LabelSpace::ftn_entry_release`'s `recycle_label`, spec 11.8).
+  `netlab_mpls_tests` 169 cases / 202190 assertions pass with the fix.
 
 ### M5 — topology LDP answers a Label Request with label -1
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
-- **Reference:** `mpls/mpls_ldp_topo.pr.c:1269`, `:1318-1337`, `:1345`. Re-read 2026-12-20 and the
-  claim holds. `mpls_ldp_topo_label_request_packet_process` starts `reply_label` at
-  `MPLSC_NULL_LABEL`, looks the FEC up with `mpls_binding_from_fec_find`, and only when the binding
-  exists AND its NHLFE list is non-empty does it take `reply_label = binding_ptr->label` -- the
-  label allocated at redistribution time, which is finding M4. The `else` arm is a comment and no
-  code: a FEC is never created because a neighbour asked about one. The reply is sent
-  unconditionally afterwards (`:1345`), so an unknown FEC really is answered with 3 rather than with
-  a No-Route notification.
-- **Ours:** `sim/modules/mpls/src/proc_lsp.cpp:619-625`; `src/lib.cpp:232-241`; `src/proc_lsp.cpp:661`
-- **What differs:** In the reference `binding_ptr->label` is the label allocated at redistribution
-  time (finding M4). Here the only FTN entry a topology FEC ever gets comes from
-  `label_mapping_packet_process` through `bind_nhlfe_to_fec`, whose `label` parameter defaults to
-  `MPLSC_Label_Invalid` (-1), so the reply label is -1. Since -1 is not `MPLSC_NULL_LABEL`, the
-  upstream LSR installs a PUSH NHLFE with outgoing label -1.
-  **Our side re-read 2026-12-20 and confirmed:** `LabelSpace::bind_nhlfe_to_fec`'s `label`
-  parameter defaults to `MPLSC_Label_Invalid`, and when it creates the entry it writes that
-  straight into `LabelInfo::label`, which is what `label_request_packet_process` then replies with.
-  **This finding has no production change of its own: it is M4's observable**, because the only
-  reason the entry carries -1 is that nothing allocated a label at redistribution. Closing M4
-  closes it, and its test can only be falsified against M4's revert.
-- **Observable:** Every plain-LDP Label Mapping for a FEC that already has a lazily built entry
-  carries -1 on the wire, and the upstream node then labels traffic for that prefix with -1. A FEC
-  with no entry at all is correctly answered with 3.
+- **Status:** closed 2026-12-20, VERIFIED. It has **no production change of its own**: it is M4's
+  observable, and closing M4 closed it. Demonstrated by its own test and falsified against M4's
+  revert, which is the only revert that can falsify it.
+- **Reference:** `mpls/mpls_ldp_topo.pr.c:1270`, `:1276`, `:1318-1337`, `:1348`. Re-read
+  2026-12-20 and the claim holds; two of the four citations were off by one and three and are
+  corrected (`:1269` names the `static void` line rather than the function, and the reply is sent
+  at **`:1348`**, not `:1345`). `mpls_ldp_topo_label_request_packet_process` starts `reply_label`
+  at `MPLSC_NULL_LABEL` (`:1276`), looks the FEC up with `mpls_binding_from_fec_find` (`:1318`),
+  and only when the binding exists AND its NHLFE list is non-empty does it take
+  `reply_label = binding_ptr->label` (`:1335`) -- the label allocated at redistribution time,
+  which is finding M4. The `else` arm (`:1338-1344`) is a comment and no code: a FEC is never
+  created because a neighbour asked about one. The reply is sent unconditionally afterwards
+  (`:1348`), so an unknown FEC really is answered with 3 rather than with a No-Route notification.
+- **Ours:** `sim/modules/mpls/src/proc_lsp.cpp` -- `label_request_packet_process` was already
+  correct line for line; what it read was wrong. `LabelSpace::bind_nhlfe_to_fec`'s `label`
+  parameter defaults to `MPLSC_Label_Invalid` (`sim/modules/mpls/src/lib.cpp:237-253`), and with
+  M4 open the only FTN entry a topology FEC ever got came from `label_mapping_packet_process`'s
+  lazy creation, which passed no label at all, so the entry carried -1 and that is what the reply
+  carried. M4's `redist_dest_add` now writes the node's own allocated label into the entry.
+- **What differs:** Nothing differs any more. In the reference `binding_ptr->label` is the label
+  allocated at redistribution time; here it is now too.
+- **Observable:** Every plain-LDP Label Mapping for a FEC that already had a lazily built entry
+  carried -1 on the wire, and the upstream node then labelled traffic for that prefix with -1. A
+  FEC with no entry at all was, and still is, correctly answered with 3.
+  **Measured with `tests/test_redist.cpp` (Debug, ASan+UBSan, 2026-12-20):** on R1--R2--R3 with
+  the prefix redistributed into R2 and then into R1, R2's FTN entry carries label **16** and R1
+  installs a PUSH NHLFE with outgoing label **16** and marks the IP next hop as LSP-carried; with
+  M4's two production files reverted, R2's entry carries **-1** and R1 pushes **-1**. The
+  data-plane hand-off assertions pass either way, which is the point: a -1 label is pushed onto
+  real traffic.
 
 ### M6 — a hello hold-timer expiry tears down only the adjacency: no LSP notification, no switchover
 
@@ -4197,10 +4230,13 @@ should not spend it again.
 ### M20 — a plain-LDP Label Mapping updates the wrong NHLFE, and creates one where the reference creates none
 
 - **Module:** mpls
-- **Status:** open, VERIFIED
-- **Reference:** `mpls/mpls_ldp_topo.pr.c:1397`, `:1400-1405`, `:1407-1412`;
-  `mpls/mpls_lib_support.ex.c:451-496`. Re-read 2026-12-20.
-  - The interface match holds exactly. `mpls_nhlfe_from_intf_fec_find` walks the FEC's NHLFE list,
+- **Status:** closed 2026-12-20, VERIFIED. Closed as the third commit of the M4/M5/M20 unit, after
+  M4, which is the order the sequencing note below requires.
+- **Reference:** `mpls/mpls_ldp_topo.pr.c:1398`, `:1400-1405`, `:1407-1412`;
+  `mpls/mpls_lib_support.ex.c:450-495`. Re-read 2026-12-20; `:1397` named the comment line above
+  the call and is corrected to `:1398`, and the library function runs `:450-495` rather than
+  `:451-496`. Everything else in this entry holds exactly.
+  - The interface match holds. `mpls_nhlfe_from_intf_fec_find` walks the FEC's NHLFE list,
     breaks on the first whose `outgoing_interface` equals the given index, and -- this is the part
     that matters -- sets the result back to `OPC_NIL` when the loop ran off the end (`:490-491`).
     Its own comment says it exists so that LDP, not CR-LDP, can find the right NHLFE for a label
@@ -4213,23 +4249,44 @@ should not spend it again.
   - **A reference defect found while reading, recorded so that nobody ports it.** At `:1407-1412`
     the null-label arm assigns `nhlfe_ptr->label_operation` OUTSIDE the `nhlfe_ptr != OPC_NIL`
     guard above it, so a mapping carrying the null label for a FEC with no NHLFE on the arrival
-    interface dereferences nil. Our port must keep its own guard: here the reference is the
-    authority on intent and not on code.
-- **Ours:** `sim/modules/mpls/src/proc_lsp.cpp:646-663`
-- **What differs:** The reference picks, among the FEC's NHLFEs, the one whose outgoing interface
-  matches the adjacency, and returns nil if none does. Ours takes `nhlfes.back()` irrespective of
-  interface, and when there is no entry at all it BUILDS a fresh NHLFE and FTN binding -- the
-  reference says explicitly at `:1337-1343` that it never creates an NHLFE in response to a
-  mapping.
+    interface dereferences nil. Our port keeps its own guard: here the reference is the
+    authority on intent and not on code. `M20: a null-label mapping for a FEC with no matching
+    NHLFE does not dereference nil` is the regression test, and this build has ASan and UBSan on.
+  - **Also read on the way, and ported as the reference has it.** The `else` arm (`:1413-1465`),
+    which marks the IP next hop as LSP-carried, is reached whether or not an NHLFE was found: it
+    never dereferences `nhlfe_ptr`. An early return on a nil NHLFE would have been a second
+    deviation, so the port keeps the two tests separate instead.
+- **Ours:** `sim/modules/mpls/src/proc_lsp.cpp` -- `label_mapping_packet_process` now calls
+  `LabelSpace::nhlfe_from_intf_fec_find` (`sim/modules/mpls/src/lib.cpp:296-309`, adapted from the
+  reference library function) and creates nothing when it answers null.
+- **What differs:** Nothing differs any more. The reference picks, among the FEC's NHLFEs, the one
+  whose outgoing interface matches the adjacency, and returns nil if none does. Ours took
+  `nhlfes.back()` irrespective of interface, and when there was no entry at all it BUILT a fresh
+  NHLFE and FTN binding.
 - **Observable:** With two equal-cost next hops for one prefix the reference stores each
-  downstream label in the NHLFE facing that neighbour; ours stores both in the last-added one, so
-  one LSP carries the other's outgoing label. An unsolicited or late mapping for an unknown FEC
-  silently materialises an FTN entry here.
-- **Sequencing, recorded 2026-12-20.** This must not be closed before M4. The lazy creation it
-  removes is the only thing that builds an NHLFE for a topology FEC in this tree today, because M4
-  -- the redistribution-time allocation the reference relies on -- is still open. Removing it on
-  its own would leave plain-LDP forwarding with no NHLFE anywhere, ever, which is further from the
-  reference than the defect is. M4, M5 and M20 are one unit of work.
+  downstream label in the NHLFE facing that neighbour; ours stored both in the last-added one, so
+  one LSP carried the other's outgoing label. An unsolicited or late mapping for an unknown FEC
+  silently materialised an FTN entry here.
+  **Measured with `tests/test_redist.cpp` (Debug, ASan+UBSan, 2026-12-20):** on a hub with two
+  equal-cost next hops whose neighbours allocated labels 16 and 17, the NHLFE facing interface 1
+  carries **16** and the one facing interface 2 carries **17**; with only `src/proc_lsp.cpp`'s
+  handler reverted the interface-1 NHLFE carries **3** -- the other neighbour's answer -- and a
+  mapping for a FEC the node has no route for grows its FLM from **0** entries to **1** with
+  **1** NHLFE in it.
+- **Sequencing, recorded 2026-12-20, and how it was honoured.** This must not be closed before M4.
+  The lazy creation it removes was the only thing that built an NHLFE for a topology FEC in this
+  tree, because M4 -- the redistribution-time allocation the reference relies on -- was still
+  open; removing it on its own would have left plain-LDP forwarding with no NHLFE anywhere, ever,
+  which is further from the reference than the defect is. M4 landed first, so by the time this
+  commit reverted the handler alone there WAS another source of NHLFEs and the revert is
+  meaningful on its own: the falsification above is a solo revert of this finding's production
+  change, on top of M4.
+- **One existing test asserted the defect and was rewritten** (rule 3): `acceptance 23: topology
+  LDP answers a label request with 3, or with the FEC's own label` required that R1 grow an FTN
+  entry with one NHLFE for each of the two FECs it asked about. R1 has no route for either prefix
+  and no redistribution ever runs on it, so in the reference it has no binding for either and the
+  mapping handler creates none. It now asserts an empty FLM and an empty NHLFE table on R1; the
+  R2-side assertions, which are what acceptance 23 is about, are untouched.
 
 ### M21 — blockade state is created on the wrong condition, duplicated, and the ResvErr is not forwarded
 
@@ -4748,6 +4805,43 @@ should not spend it again.
 - **Fix:** `rt.establishing = false;` after the write at `proc_rsvp.cpp:925`, outside the guard,
   because it is protocol state. `proc_lsp.cpp` was given the same shape; only the RSVP site carries
   a demonstrated claim.
+
+### M40 — only one LDP peer can ever open a session passively, because the re-arm condition is hardwired false
+
+- **Module:** mpls
+- **Status:** open, reference side VERIFIED 2026-12-20, not fixed -- found as a side effect while
+  building the `ip` module into the MPLS test harness for M4/M5/M20, and outside those three
+- **Reference:** `mpls/mpls_ldp_mgr.pr.c:55` defines `OPEN_IND` as
+  `(intrpt_type == OPC_INTRPT_REMOTE && intrpt_code == TPALC_EV_IND_OPEN)`, a real condition on
+  TPAL's open indication; `:62` defines `OPEN_PASSIVE` as
+  `mpls_ldp_mgr_passive_open (session_ptr->protocol)`; `:3514` is the self-transition that joins
+  them, `wait -> wait : OPEN_IND / OPEN_PASSIVE` (tr_15), so **every** accepted passive open
+  immediately re-arms a fresh listener; `:1734` and `:3590` are the two
+  `mpls_ldp_mgr_session_start (OPC_NIL, OPC_NIL, LDP_Session_Passive)` calls that create the spare
+  one, at init and on the same transition.
+- **Ours:** `sim/modules/mpls/src/proc_ldp.cpp:182` and `:214` create the spare passive session
+  manager; `:203` is `MplsLdpMgr::cond_open_ind`, which is `return false;` with the comment *"TPAL
+  open indications have no analogue yet"*; `:212-215` is `act_open_passive`, whose own comment says
+  *"the listener is re-armed so that there is always exactly one spare passive session manager"*.
+  **Checked line by line 2026-12-20 (rule 1):** the five reference citations hold exactly as
+  written; two of the our-side ones did not and are corrected here -- `cond_open_ind` is at `:203`,
+  not `:206`, and `act_open_passive` runs `:212-215`, not `:211-215`.
+- **What differs:** the re-arm is written and correct, and it is unreachable. `cond_open_ind` is
+  hardwired `false`, so the `wait -> wait` transition the reference takes on every passive open
+  never fires here, and `act_open_passive` never runs. The listener created at init (`:182`) is
+  therefore the only one that ever exists, so exactly **one** peer can open a session passively on
+  a node, for the whole run. The reference holds one spare at all times.
+- **Observable:** a node that is passive towards two LDP peers at once establishes **neither**
+  session. Reproduced on a hub with two neighbours whose identifiers both sort after its own, so it
+  is the passive side to both: it gains two adjacencies, `session_up` is `false` on both, and its
+  Label Requests sit in `pending_requests` for the remainder of the run -- no label binding is ever
+  exchanged in either direction. Any topology where a node is the passive side to more than one
+  neighbour is affected, which includes every hub-and-spoke whose hub sorts lowest.
+- **Not a blocker for M4/M5/M20.** Their tests name hubs so that the hub is the active side, which
+  avoids this entirely; the workaround is recorded in the test rather than hidden.
+- **What a fix needs:** TPAL open indications have no analogue in this port at all, so this is not
+  a one-line change -- either the indication is modelled, or the re-arm is driven from whatever
+  event here stands in for an accepted passive open. Decide which before writing a test.
 
 ### K1 — ICI formats declare a per-attribute default value; ours initialises every attribute to zero
 
