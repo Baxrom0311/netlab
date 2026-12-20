@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 50
+    open findings: 51
 
 ## Settled by a reading, and NOT a finding
 
@@ -3292,6 +3292,55 @@ should not spend it again.
   `ip_igmp_rte_intf` for the parent. That is open item 5 of `sim/docs/multicast.md`
   (subinterfaces generally), which this entry already pointed at, and it is where the remaining
   subinterface work belongs.
+### G8 — an unroutable multicast datagram gets one drop reason where the reference has two
+
+- **Module:** ip (multicast forwarding)
+- **Status:** open, VERIFIED on the reference side -- the citation below was read on 2026-12-20
+- **Reference:** `ip/ip_rte_support.ex.c:1903-1922`
+  The discard reason of an unroutable datagram is chosen on two tests, not one. Multicast first,
+  then where the datagram came from:
+
+      /* The discard reason depends on whether the destination address is a multicast packet. */
+      if (inet_address_is_multicast (dest_addr))
+          {
+          if (packet_from_lower_layer == OPC_TRUE)
+              {
+              ip_rte_dgram_discard (..., "Multicast Packet on Broadcast Media");      /* :1911 */
+              }
+          else
+              {
+              /* Packet was received from the application. */
+              ip_rte_dgram_discard (..., "Outgoing Interface Does Not Support Multicast");  /* :1916 */
+              }
+          }
+      else
+          {
+          ip_rte_dgram_discard (..., "Routing Blackhole");                            /* :1921 */
+          }
+
+  So `"Routing Blackhole"` is reserved for UNICAST there, and neither multicast string is ever
+  used for a unicast datagram.
+- **Ours:** `sim/modules/ip/src/forwarding.cpp:293` -- `datagram_dest_get` sets
+  `rec.drop = DropReason::RoutingBlackhole;` for every unroutable multicast datagram, from below
+  or from above alike, and `sim/modules/ip/src/types.cpp:16` prints it as `"Routing Blackhole"`.
+  `DropReason` (`sim/modules/ip/include/netlab/ip/types.hpp:164-188`) has no equivalent of either
+  multicast string.
+- **What differs:** One reason where the reference has two, and the one we use is the reference's
+  unicast reason. The two tests the reference makes we already have in hand at that line:
+  `rec.from_higher_layer` is the exact complement of `packet_from_lower_layer`.
+- **Observable:** The `IP.Traffic Dropped` breakdown and the IP notification log of a run with an
+  unroutable group name the wrong cause, and a run whose multicast drops are all from the
+  application is indistinguishable from one whose drops are all from the wire. No count changes;
+  the reason string does.
+- **Found 2026-12-20** while verifying G3 and G5, and filed rather than fixed because it is in
+  neither of their scopes -- it is unicast-path code in the ip module, not multicast-module code.
+  The two strings already exist in this tree, unused, as
+  `DiscardReason::MulticastOnBroadcastMedia` and `DiscardReason::OutgoingInterfaceNoMulticast`
+  (`sim/modules/multicast/include/netlab/multicast/types.hpp:139-140`, printed at
+  `sim/modules/multicast/src/formats.cpp:98-99`), so the shape of the fix is settled: two
+  `DropReason` values, two `to_string` arms and one `if` at `forwarding.cpp:293`. It is left open
+  only because it was not in the wave's scope, not because anything about it is unresolved.
+
 ### N1 — the lognormal conversion is the wrong transform entirely
 
 - **Module:** rng
