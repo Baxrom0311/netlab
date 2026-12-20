@@ -128,23 +128,55 @@ plausible zero. A count from this tool is an upper bound on work done, never a c
 ### Baseline, measured 2026-12-20 on this machine
 
 GCC 15.2.0, `-std=gnu11 -w`, against `sim/modules/refport/include/opnet.h` as committed on branch
-`sim/opnet-h-compat`:
+`sim/refport-warnings`:
 
-| pass | result |
-|---|---|
-| `closure` | 59 of 555 sources have a closure that fully resolves |
-| `cpp` | **59** of 555 clear (54 `.ex.c`, 5 `.pr.c`); all 496 failures are an absent *header* |
-| `syntax` | **25** of 555 clear — 25 of 383 `.ex.c`, **0 of 172 `.pr.c`** |
+| pass | result | was, on `sim/opnet-h-compat` |
+|---|---|---|
+| `cpp` | **227** of 555 clear (166 `.ex.c`, 61 `.pr.c`) | 59 |
+| `syntax` | **159** of 555 clear — 159 of 383 `.ex.c`, **0 of 172 `.pr.c`** | 25 |
+| clear the project's full warning set as well | **78** of those 159 | — |
+| compiled into the product **and exercised by a test** | **3** | 1 |
 
-What blocks the rest, from the tool's own tables: `prg_ip_address.h` is reached by 354 sources
-(through `ip_addr_v4.h`), `prg.h` by 33 more, and ten further `prg_*` headers by 46. Of the 59
-that preprocess, the 34 that do not compile are blocked by the `prg` layer (18), by the `.pr.c`
-FSM macro set (5) and by eleven one-off gaps. No `.pr.c` compiles: each needs `FSM_SYS_STATE`,
-`FSM_ENTER` and the twenty other `FSM_*` macros, which encode the FSM table and have to be wired
-to our FSM engine rather than declared.
+All 328 `cpp` failures are an absent header from another part of the installation (`atc.h` 229,
+`oma_ot.h` 48, `ets_api.h` 26, `m3_language.h` 19, five others). Of the 68 that preprocess and do
+not compile, 61 are `.pr.c` blocked on the `FSM_*` macro set. The other 7 are what is left of the
+13 one-off failures this branch started from: 6 were our header disagreeing with a named line of
+the reference's own kernel headers and are fixed; 4 are our `prg_*` headers disagreeing with the
+real `prg_graph.h`, `prg_djk.h`, `prg_file_funcs.h` and `prg_mt.h` and are recorded rather than
+fixed, because those headers are another branch's; 2 (`pnni/pnni_rte_support.ex.c`,
+`pnni/pnni_sig_support.ex.c`) are blocked only by `Objid` being unsigned here and `int` in the
+reference, which is a deliberate deviation; and 1 (`docsis/docsis_msg_support.ex.c`) is the
+reference passing a typed `T**` to the `void**` third parameter `pk_prim_prototypes.h:135`
+really declares.
 
-Re-run it after a change to `opnet.h` or after the `prg` headers land; the two figures are
-comparable only because both come from this script.
+### The reference's own kernel include tree is readable (found 2026-12-20)
+
+This tool exists because the extraction at `~/opnet_std/std/` ships the model sources and the 485
+model headers but no kernel include tree. **The installed product on the Windows VM does ship
+it**, at `C:\Program Files\OPNET\14.5.A\sys\include` — 199 headers, 1.9 MB, including
+`opnet.h`, `opnet_types.h`, `vos.h`, `p_objid_const.h`, `pk_prim_prototypes.h`, the whole
+`*_prim_prototypes.h` set, `p_fsm_dec.h` and the real `prg_*`. A copy is at
+`~/opnet_std/kernel_include/`; `~/bin/winrun 'xcopy /E /I /Y "C:\Program Files\OPNET\14.5.A\sys\include" "Z:\kernel_include"'`
+is how it was taken, and CONTRACT.md's 2026-12-18 permission is what allows it.
+
+That changes what this tool measures. Against the reference's own headers, with nothing but
+`-DHOST_PC_INTEL_LINUX` (`vos.h:31` refuses to compile without a host macro, which is why nobody
+had tried), **476 of 555 sources clear `-fsyntax-only`: 316 of 383 `.ex.c` and 160 of 172
+`.pr.c`** — the FSM macro set included. The 79 failures are almost all one of five headers from
+other installed directories (`ets_pstate.h` 45, `odan_te_designer.h` 19).
+
+So the reconstruction in `sim/modules/refport/include/opnet.h` is no longer the only route, and
+the figures above are best read as what it reaches *on its own*. The kernel headers are also the
+way any further question about a declaration gets settled: eight of the thirteen one-off `syntax`
+failures on this branch were our header disagreeing with a named line of them.
+
+```sh
+gcc -fsyntax-only -std=gnu11 -DHOST_PC_INTEL_LINUX -I ~/opnet_std/kernel_include \
+    -I ~/opnet_std/std/include -I ~/opnet_std/std/ip ~/opnet_std/std/ip/ip_addr_v4.ex.c
+```
+
+Re-run `port_gap.py` after a change to `opnet.h` or to the `prg` headers; figures are comparable
+only because they come from the same script.
 
 ### The literal-skipping scanner, and why it is not a detail
 
