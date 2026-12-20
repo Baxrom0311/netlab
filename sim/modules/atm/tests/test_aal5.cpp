@@ -263,3 +263,44 @@ TEST_CASE("CPCS-UU and CPI are carried end to end") {
     // 60 + 8 = 68 -> 96 octets, two cells.
     CHECK(pdu.size_bits() == 96 * 8);
 }
+
+TEST_CASE("A10 an SDU whose bit length is not a whole number of octets is carried, not refused") {
+    // The reference converts the SDU's bit size to octets with one integer division
+    // (`ams_aal5_conn_v3.pr.c:195`) and never tests the remainder, so a bit length that is not a
+    // multiple of 8 loses its partial octet and is carried. We refused it outright, and the
+    // higher layer counted it as oversized, which is a silent drop of a legal SDU.
+    Fixture f;
+    // 404 bits = 50 octets and 4 bits. Truncated: 50 octets -> 58 -> 96 octets, two cells.
+    packet::Packet odd = packet::Packet::abstract(f.ids, f.now, 404);
+    Aal5Sizing z;
+    packet::Packet pdu = aal5_build_pdu(f.ids, f.now, f.pdu_fmt(), odd, {}, &z);
+    CHECK(pdu.valid());
+    CHECK(z.sdu_octets == 50);
+    CHECK(z.pdu_octets == 96);
+    CHECK(z.cells == 2);
+    if (pdu.valid()) {
+        CHECK(pdu.get_uint(aal5_fd::length).value() == 50);
+        CHECK(pdu.size_bits() == 96u * 8);
+        auto cells = aal5_segment(f.ids, f.now, f.cell_fmt(), pdu, 4, 100);
+        CHECK(cells.size() == 2);
+    }
+
+    // One bit is enough: 1 bit truncates to a zero-octet SDU, which the reference carries in one
+    // cell rather than dropping.
+    packet::Packet one_bit = packet::Packet::abstract(f.ids, f.now, 1);
+    Aal5Sizing z1;
+    packet::Packet pdu1 = aal5_build_pdu(f.ids, f.now, f.pdu_fmt(), one_bit, {}, &z1);
+    CHECK(pdu1.valid());
+    CHECK(z1.cells == 1);
+    if (pdu1.valid()) {
+        CHECK(z1.sdu_octets == 0);
+        CHECK(pdu1.get_uint(aal5_fd::length).value() == 0);
+    }
+
+    // The ceiling still bites on the truncated octet count, not on the bit count: 65535 octets
+    // plus 7 stray bits still truncates to 65535 and is carried.
+    packet::Packet edge = packet::Packet::abstract(f.ids, f.now, std::uint64_t{65535} * 8 + 7);
+    CHECK(aal5_build_pdu(f.ids, f.now, f.pdu_fmt(), edge, {}).valid());
+    packet::Packet over = packet::Packet::abstract(f.ids, f.now, std::uint64_t{65536} * 8);
+    CHECK_FALSE(aal5_build_pdu(f.ids, f.now, f.pdu_fmt(), over, {}).valid());
+}

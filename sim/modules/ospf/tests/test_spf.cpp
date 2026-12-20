@@ -497,3 +497,258 @@ TEST_CASE("acceptance 42: in periodic style the period is Hold Time and Delay is
     });
     (void)in_process_at(std::move(script), 70.0);
 }
+
+// O2: two ABRs, one prefix, equal cost. Adds a second point-to-point interface and peer to the
+// fixture so the two ABRs are reached through two different next hops.
+namespace {
+void add_second_abr(SpfFixture& fx, int link_cost) {
+    auto i = std::make_unique<OspfInterface>();
+    i->router = &fx.router;
+    i->parent_area = fx.router.areas.front().get();
+    i->interface_address = a4("10.0.2.1");
+    i->interface_mask = a4("255.255.255.0");
+    i->interface_type = InterfaceType::PtToPt;
+    i->oper_state = InterfaceState::PtToPt;
+    i->cost = link_cost;
+    i->interface_num = 1;
+    OspfInterface* raw = i.get();
+    fx.router.interfaces.push_back(std::move(i));
+    fx.router.areas.front()->interfaces.push_back(raw);
+    auto n = std::make_unique<OspfNeighbor>();
+    n->interface = raw;
+    n->nbr_id = a4("3.3.3.3");
+    n->ip_address = a4("10.0.2.2");
+    n->state = NeighborState::Full;
+    raw->neighbors.push_back(std::move(n));
+
+    auto lsa = std::make_shared<Lsa>();
+    lsa->header = lsa_header_create(LsaType::RouterLinks, a4("3.3.3.3"), a4("3.3.3.3"),
+                                    fx.router.next_lsa_seq());
+    lsa->router.router_options |= router_lsa_flag::kAbr;
+    RouterLink back;
+    back.link_id = a4("1.1.1.1");
+    back.link_data = a4("10.0.2.2");
+    back.link_type = RouterLinkType::PointToPoint;
+    back.link_cost = link_cost;
+    lsa->router.links.push_back(back);
+    lsa_install(fx.area(), lsa);
+}
+}  // namespace
+
+TEST_CASE("O2 two ABRs advertising one prefix at equal cost give two next hops") {
+    auto fx = std::make_shared<SpfFixture>();
+    ScheduledProcess::Script script;
+    script.emplace_back(1.0, [fx] {
+        add_second_abr(*fx, 10);
+        fx->originate_own();
+        fx->install_peer_lsa(true, false, 10);
+        // Installed in this order, so the path the first summary contributes leads the list.
+        fx->install_summary(LsaType::NetworkSummaryLinks, "172.16.0.0", "255.255.0.0", 25);
+        fx->install_summary(LsaType::NetworkSummaryLinks, "172.16.0.0", "255.255.0.0", 25,
+                            "3.3.3.3");
+        routing_table_calc(fx->router);
+        const RteEntry* inter = fx->entry("172.16.0.0", 16);
+        REQUIRE(inter != nullptr);
+        CHECK(inter->cost == 35);
+        CHECK(inter->path_type == PathType::InterArea);
+        // Both ABRs cost 10 and both summaries cost 25, so both are equal-cost and both
+        // next hopss belong in the entry. Dropping the second on `<=` left exactly one.
+        auto carries = [&](const char* nh, std::int32_t idx) {
+            for (const RtePath& p : inter->path_list) {
+                if (p.next_hop == a4(nh) && p.out_intf_index == idx) return true;
+            }
+            return false;
+        };
+        CHECK(inter->path_list.size() == 2);
+        CHECK(carries("10.0.1.2", 0));
+        CHECK(carries("10.0.2.2", 1));
+        // Deterministic order: the summary installed first contributes the leading path.
+        if (inter->path_list.size() == 2) {
+            CHECK(inter->path_list[0].next_hop == a4("10.0.1.2"));
+            CHECK(inter->path_list[1].next_hop == a4("10.0.2.2"));
+        }
+    });
+    (void)in_process_at(std::move(script), 3.0);
+}
+
+TEST_CASE("O2 a cheaper second ABR replaces the entry and a dearer one is ignored") {
+    SECTION("cheaper replaces") {
+        auto fx = std::make_shared<SpfFixture>();
+        ScheduledProcess::Script script;
+        script.emplace_back(1.0, [fx] {
+            // The second ABR's summary costs 15 against the first's 25, so 25 wins outright and
+            // the first ABR's next hop must not survive beside it.
+            add_second_abr(*fx, 10);
+            fx->originate_own();
+            fx->install_peer_lsa(true, false, 10);
+            fx->install_summary(LsaType::NetworkSummaryLinks, "172.16.0.0", "255.255.0.0", 25);
+            fx->install_summary(LsaType::NetworkSummaryLinks, "172.16.0.0", "255.255.0.0", 15,
+                                "3.3.3.3");
+            routing_table_calc(fx->router);
+            const RteEntry* inter = fx->entry("172.16.0.0", 16);
+            REQUIRE(inter != nullptr);
+            CHECK(inter->cost == 25);
+            REQUIRE(inter->path_list.size() == 1);
+            CHECK(inter->path_list[0].next_hop == a4("10.0.2.2"));
+        });
+        (void)in_process_at(std::move(script), 3.0);
+    }
+    SECTION("dearer is ignored") {
+        auto fx = std::make_shared<SpfFixture>();
+        ScheduledProcess::Script script;
+        script.emplace_back(1.0, [fx] {
+            add_second_abr(*fx, 10);
+            fx->originate_own();
+            fx->install_peer_lsa(true, false, 10);
+            fx->install_summary(LsaType::NetworkSummaryLinks, "172.16.0.0", "255.255.0.0", 25);
+            fx->install_summary(LsaType::NetworkSummaryLinks, "172.16.0.0", "255.255.0.0", 40,
+                                "3.3.3.3");
+            routing_table_calc(fx->router);
+            const RteEntry* inter = fx->entry("172.16.0.0", 16);
+            REQUIRE(inter != nullptr);
+            CHECK(inter->cost == 35);
+            REQUIRE(inter->path_list.size() == 1);
+            CHECK(inter->path_list[0].next_hop == a4("10.0.1.2"));
+        });
+        (void)in_process_at(std::move(script), 3.0);
+    }
+}
+
+// O5: a transit network with an attached router this router has never exchanged hellos with,
+// which is the NBMA case the reference's own comment describes.
+namespace {
+// Adds a broadcast interface in DrOther state whose DR is 3.3.3.3 at 10.0.3.3, with the DR as its
+// only adjacency. `attach_far` puts 2.2.2.2 in the DR's network LSA; `far_transit_link` gives
+// 2.2.2.2 a transit link back to that DR.
+struct TransitNet {
+    OspfInterface* intf = nullptr;
+};
+TransitNet add_transit_net(SpfFixture& fx, bool attach_self, bool attach_far,
+                           bool far_transit_link, bool far_is_neighbour) {
+    TransitNet t;
+    auto i = std::make_unique<OspfInterface>();
+    i->router = &fx.router;
+    i->parent_area = fx.router.areas.front().get();
+    i->interface_address = a4("10.0.3.1");
+    i->interface_mask = a4("255.255.255.0");
+    i->interface_type = InterfaceType::Broadcast;
+    i->oper_state = InterfaceState::DrOther;
+    i->dr_id = a4("3.3.3.3");
+    i->dr_intf_addr = a4("10.0.3.3");
+    i->cost = 10;
+    i->interface_num = 1;
+    t.intf = i.get();
+    fx.router.interfaces.push_back(std::move(i));
+    fx.router.areas.front()->interfaces.push_back(t.intf);
+
+    auto dr = std::make_unique<OspfNeighbor>();
+    dr->interface = t.intf;
+    dr->nbr_id = a4("3.3.3.3");
+    dr->ip_address = a4("10.0.3.3");
+    dr->state = NeighborState::Full;
+    t.intf->neighbors.push_back(std::move(dr));
+    if (far_is_neighbour) {
+        auto n = std::make_unique<OspfNeighbor>();
+        n->interface = t.intf;
+        n->nbr_id = a4("4.4.4.4");
+        n->ip_address = a4("10.0.3.9");  // deliberately NOT the address the LSDB advertises
+        n->state = NeighborState::Full;
+        t.intf->neighbors.push_back(std::move(n));
+    }
+
+    // The DR's network LSA for 10.0.3.0/24.
+    auto net = std::make_shared<Lsa>();
+    net->header = lsa_header_create(LsaType::NetworkLinks, a4("3.3.3.3"), a4("10.0.3.3"),
+                                    fx.router.next_lsa_seq());
+    net->network.network_mask = a4("255.255.255.0");
+    if (attach_self) net->network.router_list.push_back(a4("1.1.1.1"));
+    if (attach_far) net->network.router_list.push_back(a4("4.4.4.4"));
+    net->network.router_list.push_back(a4("3.3.3.3"));
+    lsa_install(fx.area(), net);
+
+    // The DR's own router LSA.
+    auto drlsa = std::make_shared<Lsa>();
+    drlsa->header = lsa_header_create(LsaType::RouterLinks, a4("3.3.3.3"), a4("3.3.3.3"),
+                                      fx.router.next_lsa_seq());
+    RouterLink dl;
+    dl.link_id = a4("10.0.3.3");
+    dl.link_data = a4("10.0.3.3");
+    dl.link_type = RouterLinkType::TransitNet;
+    dl.link_cost = 10;
+    drlsa->router.links.push_back(dl);
+    lsa_install(fx.area(), drlsa);
+
+    // The far router 4.4.4.4: a transit link to the same DR and a stub network behind it.
+    auto far = std::make_shared<Lsa>();
+    far->header = lsa_header_create(LsaType::RouterLinks, a4("4.4.4.4"), a4("4.4.4.4"),
+                                    fx.router.next_lsa_seq());
+    if (far_transit_link) {
+        RouterLink fl;
+        fl.link_id = a4("10.0.3.3");
+        fl.link_data = a4("10.0.3.4");
+        fl.link_type = RouterLinkType::TransitNet;
+        fl.link_cost = 10;
+        far->router.links.push_back(fl);
+    }
+    RouterLink stub;
+    stub.link_id = a4("10.0.9.0");
+    stub.link_data = a4("255.255.255.0");
+    stub.link_type = RouterLinkType::StubNet;
+    stub.link_cost = 10;
+    far->router.links.push_back(stub);
+    lsa_install(fx.area(), far);
+    return t;
+}
+}  // namespace
+
+TEST_CASE("O5 a transit-network hop to a router with no adjacency comes from the database") {
+    auto fx = std::make_shared<SpfFixture>();
+    ScheduledProcess::Script script;
+    script.emplace_back(1.0, [fx] {
+        // 4.4.4.4 is attached to the transit network and has a transit link back to the DR, but
+        // this router has never exchanged a hello with it -- the NBMA case the reference's own
+        // comment describes. Reading the neighbour table finds nothing and loses the route.
+        add_transit_net(*fx, true, true, true, false);
+        fx->originate_own();
+        routing_table_calc(fx->router);
+        // 10 across the transit network plus 10 for the stub behind 4.4.4.4.
+        const RteEntry* behind = fx->entry("10.0.9.0", 24);
+        CHECK(behind != nullptr);
+        if (behind != nullptr) {
+            CHECK(behind->cost == 20);
+            REQUIRE(behind->path_list.size() == 1);
+            // The hop is the far router's own Link Data for that transit link, which only the
+            // database knows.
+            CHECK(behind->path_list[0].next_hop.to_string() == std::string("10.0.3.4"));
+            CHECK(behind->path_list[0].out_intf_index == 1);
+        }
+    });
+    (void)in_process_at(std::move(script), 3.0);
+}
+
+TEST_CASE("O5 the database wins over an adjacency that records a different address") {
+    auto fx = std::make_shared<SpfFixture>();
+    ScheduledProcess::Script script;
+    script.emplace_back(1.0, [fx] {
+        // 4.4.4.4 is a Full neighbour whose recorded address is 10.0.3.9, while its own router
+        // LSA advertises 10.0.3.4 as the Link Data of its transit link to this DR. The reference
+        // sends to the advertised address; reading the neighbour table sends to 10.0.3.9.
+        add_transit_net(*fx, true, true, true, true);
+        fx->originate_own();
+        routing_table_calc(fx->router);
+        const RteEntry* behind = fx->entry("10.0.9.0", 24);
+        REQUIRE(behind != nullptr);
+        CHECK(behind->cost == 20);
+        REQUIRE(behind->path_list.size() == 1);
+        CHECK(behind->path_list[0].next_hop.to_string() == std::string("10.0.3.4"));
+        CHECK(behind->path_list[0].out_intf_index == 1);
+    });
+    (void)in_process_at(std::move(script), 3.0);
+}
+
+// The reference's other two refusals -- the DR's network LSA not listing both ends, and the far
+// router having no transit link back to that DR -- are already structural here: the graph build
+// makes a transit network a mesh out of that same attached-router list and the shortest-path walk
+// needs the edge in both directions, so a router missing from the list, or one with no transit
+// link back, is unreachable before any next hop is asked for. Both were checked by hand against
+// the reverted build and neither distinguishes it, so neither is pinned as a test for O5.

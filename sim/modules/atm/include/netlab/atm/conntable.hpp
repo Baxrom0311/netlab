@@ -56,9 +56,10 @@ public:
     // entry whose VCI is below 32 (reserved by the standard) unless `allow_reserved_vci`.
     bool add(ConnEntry e, bool allow_reserved_vci = false);
 
-    // Longest-match-free lookup: a VC entry for (port, vpi, vci) wins over the VP entry for
-    // (port, vpi). That order is what makes a switch able to terminate VCI 5 on a port whose VP
-    // is otherwise cross-connected.
+    // Longest-match-free lookup: the VP entry for (port, vpi) wins over a VC entry for
+    // (port, vpi, vci), which is the order the reference forwards in (A5). The one exception is
+    // the control channel -- VPI 0 with VCI 5 or 6 -- where the VC entry wins, because the
+    // reference tests for exactly those two by hand before any descriptor is read.
     const ConnEntry* find(PortId port, std::uint32_t vpi, std::uint32_t vci) const;
     ConnEntry* find_mut(PortId port, std::uint32_t vpi, std::uint32_t vci);
 

@@ -31,10 +31,15 @@ inline constexpr std::uint32_t kVciBits = 16;
 inline constexpr std::uint32_t kMaxVpi = (1u << kVpiBits) - 1;
 inline constexpr std::uint32_t kMaxVci = (1u << kVciBits) - 1;
 
+// The signalling virtual path. The reference's control plane is (VPI 0, VCI 5) and (VPI 0, VCI 6)
+// and nothing else, and it is tested for by hand before any cross-connect is consulted (A5).
+inline constexpr std::uint32_t kVpiSignalling = 0;
+
 // Reserved VCIs of ITU-T I.361 / ATM Forum UNI. Only the two this module acts on are named.
 inline constexpr std::uint32_t kVciUnassigned = 0;
 inline constexpr std::uint32_t kVciMetaSignalling = 1;
 inline constexpr std::uint32_t kVciSignalling = 5;  // UNI signalling (Q.2931)
+inline constexpr std::uint32_t kVciRouting = 6;    // PNNI routing, the reference's second control VCI
 inline constexpr std::uint32_t kVciIlmi = 16;
 inline constexpr std::uint32_t kFirstUserVci = 32;  // VCI 0..31 are reserved by the standard
 

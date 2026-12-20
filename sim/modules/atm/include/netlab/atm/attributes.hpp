@@ -43,6 +43,11 @@ namespace attr {
 // The reference's own leaf names.
 inline constexpr std::string_view vp_lookup_delay = "VP Lookup Delay";
 inline constexpr std::string_view vc_lookup_delay = "VC Lookup Delay";
+inline constexpr std::string_view switching_speed = "Switching Speed";
+// The reference's AMSC_UNSPECIFIED (`include/ams_interfaces_v2.h:164`), which is what the
+// Switching Speed attribute is shipped as and what `ams_atm_sw_configure` turns into a zero
+// fabric delay.
+inline constexpr double kSwitchingSpeedUnspecified = -1.0;
 inline constexpr std::string_view queuing_scheme = "Queuing Scheme";
 inline constexpr std::string_view queue_size = "Size";
 inline constexpr std::string_view efci_threshold = "EFCI Threshold";

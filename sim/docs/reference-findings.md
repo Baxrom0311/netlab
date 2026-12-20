@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 97
+    open findings: 90
 
 ## Settled by a reading, and NOT a finding
 
@@ -145,13 +145,42 @@ should not spend it again.
 ### O2 — equal-cost inter-area paths through two ABRs are not merged
 
 - **Module:** ospf
-- **Status:** open, unverified
-- **Reference:** `ospf_rte_table_v2.ex.c:1461`, `:4437`
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `ospf_rte_table_v2.ex.c:1461` -- the skip test in
+  `ospf_rte_table_inter_area_rtes_add` (`:1008-1757`), which continues only when the LSA is
+  strictly dearer than the entry already held; `:1468` is the call it falls through to at equal
+  cost. `ospf_rte_paths_incremental_add` (`:4184-4507`) splits on `new_cost < target_cost` at
+  `:4218`: the cheaper arm rewrites the cost and the path set, and the equal arm (`:4435-4502`)
+  keeps every path already there and appends each of the second border router's next hops that
+  is not among them. The entry's citation of `:4437` is the first line of that equal arm's body
+  and is kept; the split at `:4218` is the line the behaviour actually turns on and is added.
+  Read by hand on 2026-12-20; no `#if 0` anywhere in `:1008-1757` or `:4184-4507`.
 - **Ours:** `sim/modules/ospf/src/spf.cpp:329`
 - **What differs:** Ours keeps the first summary LSA and drops the second on `entry.cost <= cost`;
   the reference's test is `>`, so it adds the second as another next hop.
 - **Observable:** Inter-area ECMP is lost, and which of the two ABRs survives depends on list
   order.
+- **Fixed.** `inter_area_rtes_add` now skips only on `cost > entry.cost`, rewrites cost, area,
+  advertising router and path list only on the strictly cheaper arm, and otherwise merges the
+  ABR's paths into the ones already held. `entry_add`'s `created` flag distinguishes a fresh
+  entry from one an earlier summary in the same pass built, which is what the reference's
+  `target_rte_ptr == OPC_NIL` branch does.
+- **The merge is deliberately keyed on (next hop, outgoing interface)**, which is
+  `ospf_path_compare_proc`, the relaxed comparison the reference uses for the forwarding table --
+  not `ospf_nh_br_path_compare_proc`, which also matches on the advertising border router. Two
+  ABRs reached through one next hop therefore still contribute one path and no duplicate row can
+  reach IP. The reference keeps both in its own OSPF path list and collapses them on the way into
+  IP Fwd (`:4463-4480`); keeping one is the same observable with one fewer structure.
+- **Measured.** Two ABRs, 2.2.2.2 through interface 0 and 3.3.3.3 through interface 1, each at
+  cost 10, each originating a type-3 for 172.16.0.0/16 at cost 25: the entry is cost 35 with two
+  next hops, 10.0.1.2 on interface 0 and 10.0.2.2 on interface 1, in summary-list order. A
+  second summary at cost 15 replaces the entry outright (cost 25, one next hop, 10.0.2.2); one at
+  cost 40 is ignored (cost 35, one next hop, 10.0.1.2). With the production change reverted, 2
+  assertions fail: `path_list.size()` 1 against 2, and the 10.0.2.2-on-interface-1 search false.
+  Pinned by `tests/test_spf.cpp` "O2 two ABRs advertising one prefix at equal cost give two next
+  hops" and "O2 a cheaper second ABR replaces the entry and a dearer one is ignored".
+- **Nothing in the suite saw this before.** `netlab_ospf_tests` stood at 2037 assertions in 156
+  cases and is 2053 in 158 with the two new cases; no existing case asserted the defect.
 
 ### O3 — Area Summarization ranges are never aggregated, and the hidden test reads the wrong area
 
@@ -197,34 +226,103 @@ should not spend it again.
 ### O5 — the transit-network next hop comes from the neighbour table, not the LSDB
 
 - **Module:** ospf
-- **Status:** open, unverified
-- **Reference:** `ospf_rte_table_v2.ex.c:782-880`
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `ospf_rte_table_v2.ex.c:765-885`. The point-to-point arm (`:782-788`) does read
+  the neighbour table, by router id; the transit-network arm (`:789-880`) does not, and says so --
+  the neighbour lookup is left in the file commented out at `:797-798` under a comment calling
+  "the above logic ... deprecated", because "on a transit network with NBMA configuration, it is
+  not necessary for all routers to exchange hellos". Its four numbered steps are the DR's network
+  LSA (`:812-826`), both ends in that LSA's attached-router list (`:836-855`), the far router's
+  own transit link to the same DR (`:862-876`), and that link's Link Data as the hop. Read by
+  hand on 2026-12-20; the commented-out lines are the only dead code in the arm and there is no
+  `#if 0`. The entry's range `:782-880` is widened to `:765-885` so that the point-to-point arm,
+  which agrees with us, is inside the citation.
 - **Ours:** `sim/modules/ospf/src/spf.cpp:143-152`
 - **What differs:** The reference derives the hop from the network LSA with three guards; ours
   reads the neighbour table.
 - **Observable:** Routes are missed on NBMA segments where no adjacency is listed, and hops are
   installed during a DR change that the reference refuses.
+- **Corrected: two of the three guards were already ours, structurally.** The reference's
+  attached-router test and its transit-link-to-the-DR test are both implied here by the graph
+  build, which turns a transit network into a mesh over that same attached-router list
+  (`spf.cpp:74-92`) and then needs the edge in both directions before the walk will extend
+  through it. A router missing from the DR's list, or one with no transit link back to that DR,
+  is unreachable before any next hop is asked for. Both were driven against the reverted build
+  and neither distinguishes it, so neither is pinned as a test; what was actually wrong was only
+  the source of the address.
+- **Fixed.** `next_hop_of` now branches on the first-hop link's type: a `TransitNet` link walks
+  the reference's four steps and takes the far router's advertised Link Data, and every other
+  link type still reads the neighbour table, which is what the reference's point-to-point arm
+  does. The local-interface lookup is unchanged and still gates both, as it does at `:775-779`.
+- **Measured.** A transit network 10.0.3.0/24 whose DR is 3.3.3.3 at 10.0.3.3, with 4.4.4.4
+  attached and advertising Link Data 10.0.3.4, and a stub 10.0.9.0/24 behind it at cost 10:
+  the route is cost 20 with next hop 10.0.3.4 on interface 1. With the production change
+  reverted, 2 assertions fail: with no adjacency to 4.4.4.4 the entry is absent (`nullptr !=
+  nullptr`), and with a Full adjacency that records 10.0.3.9 the hop is `"10.0.3.9" ==
+  "10.0.3.4"`. Pinned by `tests/test_spf.cpp` "O5 a transit-network hop to a router with no
+  adjacency comes from the database" and "O5 the database wins over an adjacency that records a
+  different address".
+- **Nothing in the suite saw this before.** `netlab_ospf_tests` 2053 assertions in 158 cases ->
+  2063 in 160; no existing case asserted the defect.
 
 ### O6 — type-4 LSAs are suppressed in a plain Stub area, which the reference does not do
 
 - **Module:** ospf
-- **Status:** open, unverified -- ours may be the better behaviour
-- **Reference:** `ospf_rte_table_v2.ex.c:6003`, `:6184-6190`
+- **Status:** closed 2026-12-20 by decision, VERIFIED -- the deviation is kept, nothing shipped
+- **Reference:** `ospf_rte_table_summary_lsa_generate` (`ospf_rte_table_v2.ex.c:5934-6241`).
+  `:5976-5978` opens the Stub-or-Totally-Stub arm that injects the default summary, and `:6003`
+  is the `continue` that leaves the area -- and it fires for Totally Stub only, so a plain Stub
+  falls through into the per-entry loop. That loop's ASBR-summary branch at `:6183-6205` tests the
+  destination type, that the entry's area is not this one, and that the path is intra- or
+  inter-area; it has no area-type test of any kind. Read by hand on 2026-12-20, no `#if 0` in
+  `:5930-6241`. The entry's `:6184-6190` is the branch's condition and is kept; `:6003` is
+  confirmed as the Totally-Stub-only escape.
 - **Ours:** `sim/modules/ospf/src/spf.cpp:501`
 - **What differs:** Ours tests `area.stubby()` and suppresses; the reference originates them in a
   plain Stub and only Totally Stub escapes.
 - **Observable:** Ours is RFC 2328-correct and the reference is not. Recorded as a **decision to
   make**, not a defect to fix: 1:1 fidelity would mean reproducing the reference's behaviour here.
+- **Decided: the deviation stays and nothing was shipped.** RFC 2328 §12.4.3 says
+  ASBR-summary-LSAs are not originated into stub areas, and §3.6 keeps AS-external-LSAs out of
+  one, so no router inside a stub area holds a type-5 LSA that a type-4 could resolve. Matching
+  the reference would therefore add two things that nothing in this tree consumes: a type-4 LSA in
+  every stub router's database, and -- through `inter_area_rtes_add`, which turns a type-4 into an
+  `Asbr` host entry -- a routing-table row that no external route can ever read, because
+  `push_into_ip` deliberately pushes `Network` entries only (deviation 4 of `ospf.md` §3). That is
+  the shape of change this project has twice declined to ship, and declining it a third time is
+  the result here. Recorded as deviation 18 in `ospf.md` §3 so that it is a stated position
+  rather than an unexplained `stubby()` test.
 
 ### O7 — the inter-area pass filters MaxAge and LSInfinity where the reference does not
 
 - **Module:** ospf
-- **Status:** open, unverified
-- **Reference:** `ospf_rte_table_v2.ex.c:1008` (`ospf_rte_table_inter_area_rtes_add`), called from `ospf_area_v2.ex.c:686`
+- **Status:** closed 2026-12-20 by refutation, VERIFIED -- the claim is corrected, the
+  deviation is kept, nothing shipped
+- **Reference:** `ospf_rte_table_inter_area_rtes_add` (`ospf_rte_table_v2.ex.c:1008-1757`), called
+  from `ospf_area_v2.ex.c:686`. Read line by line on 2026-12-20: the only occurrences of an age
+  or an infinity in the whole function are `OPC_INT_INFINITY` at `:1172` and `:1240`, both of them
+  the *cost* of an unreachable border router, and there is no `#if 0`. So the entry is right that
+  this pass does not filter. **But the pair of tests is the reference's own, in the sibling pass
+  over the same two LSA lists**: `ospf_rte_table_transit_area_rtes_add` (`:1760-...`) skips a
+  summary LSA at `:1840-1843` when its `network_cost` is `OSPFC_LS_INFINITY` or its age is
+  `OSPFC_MAX_AGE`, and says so in the comment above it. `OSPFC_LS_INFINITY` is -1
+  (`include/ospf_const_v2.h:32`), which is the value our own `kLsInfinity` carries.
 - **Ours:** `sim/modules/ospf/src/spf.cpp:309-310`
-- **What differs:** An addition of ours, not recorded anywhere.
+- **What differs:** ~~An addition of ours, not recorded anywhere.~~ **Corrected 2026-12-20:** it
+  is RFC 2328 §16.2 step 2, and it is the reference's own test from `:1840-1843`, applied in the
+  pass this tree actually has. The reference splits the two tests across 16.2 and 16.3; we have
+  only 16.2 (`ospf.md` §4 records that 16.3 is not implemented), so the test lives there.
 - **Observable:** An inter-area prefix is withdrawn up to one purge interval earlier here than
   there.
+- **Decided: nothing shipped.** Removing the two tests to match the reference's 16.2 exactly would
+  mean (a) serving an inter-area route from a summary LSA that has already been flushed, for as
+  long as the purge takes to remove it -- the reference's 16.3 pass cannot undo that, because it
+  only improves entries that already exist (`:1869-1872` ignores an LSA with no entry) -- and
+  (b), because the model's LSInfinity is -1 rather than 0xFFFFFF, computing `abr_cost + (-1)`
+  for an LSInfinity summary, which is a route one unit *cheaper* than the border router it goes
+  through and which `push_into_ip` would install. Reproducing that was judged not worth having,
+  on the same ground as O6: it adds rows nothing can use. Recorded as deviation 19 in `ospf.md`
+  §3. The register entry's central claim is corrected either way, which is the result here.
 
 ### I1 — LLQ polices at a percentage read as bytes per second, and its bucket defaults to zero
 
@@ -693,14 +791,38 @@ should not spend it again.
 ### A5 — VP switching wins over VC switching in the reference; a VC entry wins in our table
 
 - **Module:** atm
-- **Status:** open, unverified
-- **Reference:** `ams_atm_trans_v3.pr.c:29`, `:431-463`
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `ams_atm_trans_cell_forward` (`ams_atm_trans_v3.pr.c:393-500`) tests
+  `vp_ptr->vp_switched` at `:431` and reaches the VC arm, keyed on the VC's own `forward_flag`,
+  only at `:463` when that is false; the terminate arm follows at `:492`. The descriptors it is
+  given are fetched by its one caller at `:988-996`, VP by VPI index and VC by VCI index inside
+  it. The control-plane test the entry mentions is `AMSC_CONTROL_CHANNEL_DATA`
+  (`include/ams_atm_interfaces_v3.h:71-73`), VPI 0 with VCI 5 or 6 -- the constants are at
+  `:61-63` -- and it is the FSM transition condition at `:925`, so such a cell is diverted before
+  either descriptor is read. Read by hand on 2026-12-20; no `#if 0` in `:380-500` or `:850-1030`.
+  The entry's `:29` is the macro's use site in the condition table and is kept.
 - **Ours:** `sim/modules/atm/src/conntable.cpp:32-36`
 - **What differs:** The reference tries the VP table first. The reserved-VCI case our precedence
   rule exists to serve is handled there by a hard-coded VPI 0 / VCI 5-6 test.
 - **Observable:** A cell on a VC that a VP cross-connect also covers takes a different path.
   `atm.md` section 5 records our rule as deliberate; the reason given for it is not the
   reference's.
+- **Fixed.** `ConnTable::find` consults the VP map first and the VC map second, except for the
+  control channel -- VPI 0 with VCI 5 or 6, now named `kVpiSignalling` and `kVciRouting` beside
+  the `kVciSignalling` that was already there -- where the VC entry still wins, which is the
+  reference's hard-coded exception. A control cell with no VC entry of its own still falls back to
+  whatever VP covers it. `atm.md` section 5 is corrected and says which rule it used to record.
+- **An existing test asserted the defect and was rewritten.** `test_switching.cpp`'s "a VC entry
+  wins over the VP entry on the same port and VPI" drove exactly this precedence and passed
+  because of it; it is now "A5 the VP entry wins over a VC entry on the same port and VPI" and
+  asserts that the cell follows the path with its VCI untouched, as a VP cross-connect requires.
+  A second case covers the exception.
+- **Measured.** A switched VP 4 to port 1 with a VC entry for 4/50 to port 2: the cell on 4/50
+  now leaves port 1 as 11/50 under connection 1. In VP 0, cells on VCI 5 and 6 reach port 2 while
+  VCI 4, 7, 16 and 100 follow the path, and VCI 5 inside VP 4 is shadowed like any other channel.
+  With the production change reverted, 4 assertions fail: `out_port` 2 against 1, `conn_ref` 2
+  against 1, the dequeue on port 1 empty, and the VP-4 VCI-5 case `out_port` 2 against 1.
+  `netlab_atm_tests` 4876 assertions in 110 cases -> 4893 in 111.
 
 ### A6 — AAL5 hands the whole PDU to the port where the reference paces cells at 1/PCR
 
@@ -717,12 +839,43 @@ should not spend it again.
 ### A7 — there is no switch fabric delay attribute
 
 - **Module:** atm
-- **Status:** open, unverified -- a default switch still agrees
-- **Reference:** `ams_atm_sw_v3.pr.c:1286-1310`, `:5877`
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `ams_atm_sw_configure` (`ams_atm_sw_v3.pr.c:1286-1310`) reads `Switching Speed`
+  out of the switch's `Processing Parameters` child and sets `fabric_delay` to `1/switching_speed`,
+  or to 0.0 when the attribute is `AMSC_UNSPECIFIED`, which is -1
+  (`include/ams_interfaces_v2.h:164`); a negative delay is a fatal error at `:1305-1309`. The
+  charge is at `:5877-5886`: a cell is parked on a list and an END_FABRIC_DELAY self-interrupt is
+  scheduled at `curr_sim_time + fabric_delay`, guarded by the `ZERO_FABRIC_DELAY` macro
+  (`:76`), so a zero delay creates no event at all and the FSM arc at `:5907-5914` is the same
+  test. Read by hand on 2026-12-20; no `#if 0` on any of it.
 - **Ours:** `sim/modules/atm/include/netlab/atm/switch.hpp:46-53`
 - **What differs:** The reference charges `1/Switching Speed` per cell on top of the lookup delay.
 - **Observable:** The default is unspecified, which is 0, so a default switch matches. A
   configured one does not.
+- **Fixed.** `SwitchDelays` gained `fabric`, `AtmSwitch::switch_delay` is the whole time a cell is
+  held -- lookup plus fabric -- and `atm_switch` publishes a `Switching Speed` attribute in cells
+  per second whose declared default is `kSwitchingSpeedUnspecified` (-1), the reference's own
+  sentinel. `apply_switch_overrides` does the rate-to-delay conversion where
+  `ams_atm_sw_configure` does it, and a speed at or below zero leaves the delay at zero rather
+  than dividing by it. `proc_switch` adds the fabric delay to whatever the lookup cost, with no
+  header read of its own, so a switch with a fabric delay and no lookup delay does not pay to find
+  the connection twice. A default switch is bit-identical to before.
+- **Measured.** With a 6 µs VC and 2 µs VP lookup and a speed of 250 000 cells/s (4 µs a cell),
+  `switch_delay` is 10 µs on a VC entry, 6 µs on a VP entry and 10 µs on a failed lookup, while
+  `lookup_delay` still answers 6 and 2. End to end over the same three-switch scenario the §8.1
+  lookup-delay figures come from, with no lookup delay at all, the cell-delay floor rises by
+  exactly 1.2e-5 s, which is 3 × 4 µs; configuring it through the attribute and through
+  `SwitchDelays` give bit-identical delay vectors, and the declared default charges nothing. With
+  the production change reverted -- the addition in `switch_delay`, the charge in `proc_switch` and
+  the attribute's declaration and override -- 7 assertions fail: `switch_delay` 6.0 against 10.0,
+  2.0 against 6.0 and 6.0 against 10.0 microseconds, 0.0 against 4.0 for a fabric-only switch, the
+  end-to-end difference 0.0 against 1.2e-5 s (twice, once per section), and
+  `find_attr(switching_speed)` null. Pinned by `tests/test_switching.cpp` "A7 the fabric delay is
+  charged to every cell on top of its lookup delay" and `tests/test_attributes.cpp` "A7 a
+  configured Switching Speed holds every cell for its reciprocal, at every hop".
+- **Nothing in the suite saw this before.** `netlab_atm_tests` 4893 assertions in 111 cases ->
+  4919 in 113; no existing case asserted the absence. `atm.md` §8.1, fact F16 and the attribute
+  list in §9 are updated, and the 12 µs figure says which build it came from.
 
 ### A8 — we police a cell whose connection terminates at this node
 
@@ -766,11 +919,31 @@ should not spend it again.
 ### A10 — a non-octet SDU is carried there and dropped as oversized here
 
 - **Module:** atm
-- **Status:** open, unverified
-- **Reference:** `ams_aal5_conn_v3.pr.c:197`
-- **Ours:** `sim/modules/atm/src/aal5.cpp:58`, `src/proc_uni.cpp:231`
+- **Status:** closed 2026-12-20, VERIFIED
+- **Reference:** `ams_aal5_conn_v3.pr.c:195` -- `sdu_bytes = sdu_size / 8`, the single conversion
+  in `ams_aal5_conn_cpcs_pdu_create` (`:160-215`), read by hand on 2026-12-20. The entry's
+  earlier citation of `:197` was two lines low: `:197` is the comment above the trailer
+  arithmetic and `:199` is `pdu_data_bytes = sdu_bytes + 8`. There is no test against the
+  remainder anywhere in the function, and no `#if 0` in `:150-230`; the padded total at `:205-207`
+  and the size set at `:213` both follow from the truncated octet count.
+- **Ours:** `sim/modules/atm/src/aal5.cpp:58`, `sim/modules/atm/src/proc_uni.cpp:231`
 - **What differs:** The reference divides by 8 and carries on.
 - **Observable:** An SDU whose bit length is not a multiple of 8 is refused here.
+- **Fixed.** `aal5_build_pdu` no longer tests `sdu_bits % 8`; the truncating division that was
+  already there is now the whole conversion. The 65535-octet ceiling is applied to the truncated
+  octet count, as it is in the reference, so a bit length of `65535*8 + 7` is carried and
+  `65536*8` is still refused. `proc_uni.cpp`'s `sdus_oversized_` counter is unchanged and now
+  only ever counts the ceiling, which is what its comment already claimed.
+- **Measured.** A 404-bit SDU (50 octets and 4 bits) now builds a PDU of 96 octets in 2 cells
+  with a Length field of 50; a 1-bit SDU builds a 48-octet PDU in 1 cell with Length 0. With the
+  production change reverted, 7 assertions in the new case fail: `pdu.valid()` false,
+  `z.sdu_octets` 0 against 50, `z.pdu_octets` 0 against 96, `z.cells` 0 against 2,
+  `pdu1.valid()` false, `z1.cells` 0 against 1, and the `65535*8 + 7` build invalid. Pinned by
+  `tests/test_aal5.cpp` "A10 an SDU whose bit length is not a whole number of octets is carried,
+  not refused".
+- **No existing test asserted the defect.** The one case that looked adjacent, "an SDU larger
+  than the 16-bit length field is refused", drives the ceiling with whole-octet sizes only.
+  `netlab_atm_tests` goes from 4863 assertions in 109 cases to 4876 in 110.
 
 ### A11 — UPC configuration is per connection where the reference's is per node
 
