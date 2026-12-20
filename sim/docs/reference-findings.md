@@ -3718,36 +3718,66 @@ should not spend it again.
 ### N3 — the two Box-Muller uniforms come from different half-open intervals and a different draw count
 
 - **Module:** rng
-- **Status:** open, VERIFIED -- `:1142-1143` was read on 2026-12-20. One claim in it was wrong and
-  is corrected below. **The decision is to keep our behaviour;** see the decision.
+- **Status:** open, VERIFIED -- **the finding is inverted by measurement (2026-12-20).** On the
+  path that matters it is OURS, not the reference's, that draws the two uniforms from different
+  intervals; the reference kernel draws both from the same one and takes a fixed two per normal,
+  which is what ours does. Nothing shipped; what is left open is one ulp, written out below so a
+  later wave can decide with the numbers in hand rather than re-derive them.
 - **Reference:** `oms_dist_support.ex.c:1142-1143`, in the same
   `oms_dist_normal_box_mueller_outcome` that N2 is about -- so the same two call sites, and the
   same correction: this is NOT the path an ordinary `normal (mean, variance)` attribute takes.
-- **Ours:** `sim/modules/rng/src/distributions.cpp:17-18`
-- **What differs:** The reference rejects an exact zero on BOTH uniforms with a `while` loop, so
-  the draw count per normal is variable. Ours draws `uniform_open()` then `uniform01()` -- fixed
-  at two draws, with `u1` shifted up one ulp and `u2` able to be exactly 0. The ORDER agrees
-  (radius then angle) and the sacrificed-sine choice agrees.
-- **Corrected 2026-12-20:** the entry said each uniform "lands in (0,1]". That is the reference's
-  own code comment ("two uniformly distributed variates in ]0, 1]"), not its behaviour. The draw
-  is `op_dist_uniform (1.0)`, a half-open [0, limit) KP, so rejecting an exact zero leaves
-  **(0,1)**, not (0,1]. Ours is the one with a closed upper end, because `uniform_open()` is
-  (0,1]. The difference is one ulp at each end and is not the finding.
-- **Observable:** No practical difference in the variate, but a long run's stream position cannot
-  be aligned with the reference's by counting draws. Our fixed count is the determinism property
-  `rng.md` deliberately chose.
-- **It IS demonstrable, and that is why it stays rejected rather than unprovable.** `Rng::from_state`
-  is public and xoshiro256** from the state {1,2,3,4} emits 11520 then **exactly 0** -- pinned by
-  "xoshiro256** known answers from raw state {1,2,3,4}" in `test_generator.cpp`. So `u2` can be
-  forced to 0.0, where our `cos(0) = 1` takes the maximum-|z| branch and the reference would
-  redraw. The frequency of that is 2^-53 (about 1.1e-16) per normal: a run drawing 10^10 normals
-  has about a 10^-6 chance of ever reaching it.
-- **The decision, 2026-12-20: keep the fixed two draws.** Adopting the rejection loop would buy an
-  outcome difference of probability 2^-53 and cost the fixed-draw-count property that `rng.md`
-  names, and it would shift `u1` by one ulp on EVERY normal in the repository (`uniform_open()`
-  returns `(k+1)*2^-53` where a zero-rejecting `uniform01()` would return `k*2^-53`), moving every
-  normal-derived figure for no measurable gain. Reconsider only together with N2, and only once
-  the kernel's own normal PDF has actually been read.
+  The kernel's PDF has no source in `std/` and was measured instead.
+- **Ours:** `sim/modules/rng/src/distributions.cpp:17-18`, and
+  `sim/modules/rng/src/generator.cpp:64-70`, where the two intervals come from
+- **What differs:** The reference HELPER rejects an exact zero on BOTH uniforms with a `while`
+  loop, so its draw count per normal is variable. Ours draws `uniform_open()` then `uniform01()`
+  -- fixed at two draws, with `u1` shifted up one ulp and `u2` able to be exactly 0. The ORDER
+  agrees (radius then angle) and the sacrificed-sine choice agrees. The KERNEL, measured, agrees
+  with ours on the count and with neither on `u1`: see Observable.
+- **Corrected 2026-12-20 (by reading):** the entry said each uniform "lands in (0,1]". That is the
+  helper's own code comment ("two uniformly distributed variates in ]0, 1]"), not its behaviour.
+  The draw is `op_dist_uniform (1.0)`, a half-open [0, limit) KP, so rejecting an exact zero
+  leaves **(0,1)**, not (0,1].
+- **Observable:** **Measured 2026-12-20, and it inverts the entry.** Using the probes N2 records
+  (`NLRNGema.em.c` modes 1 and 2, `NLRNGmk.em.c` modes 1 and 2; vectors in
+  `~/netlab-oracles/opnet/ema/refroot/rng-n2-n3-n6/`):
+  1. **The kernel takes exactly two raw draws per normal, with no rejection loop.** After eight
+     normals of seed 12345 the generator stands at raw index 16 -- the next eight raw draws are
+     `U[16:24]` to the last bit. Our fixed two-draw count is therefore PARITY with the reference,
+     not the deviation the entry called it.
+  2. **Both of the kernel's uniforms are raw draws of the same generator, from the same interval.**
+     `Osys_Random_Stream_Double_Generate` is documented in the installation's own
+     `sys/include/osys_random.h` as "[0, 1.0[", and the reconstruction in N2 is bit-exact with
+     `u1` and `u2` taken straight from that stream: `u1` goes into the log unguarded and `u2` into
+     the cosine. By contrast the kernel's exponential is `-mean * ln (1 - u)` -- one draw, inverse
+     CDF -- so the guard against a zero is in the exponential and not in the normal.
+  3. **The endpoints are not reachable by sampling, so that half is not measurable.** 2 x 10^8 raw
+     draws gave no exact 0 and no exact 1.0; min 3.7252903001931683e-09, max 0.99999999906774606.
+     The values are not on a 2^-53 lattice (min_pos * 2^53 = 33554432.0017), so the resolution is
+     finer than a double's near zero and an endpoint would need of the order of 2^53 draws to
+     appear. `op_dist_uniform (1.0)` behaves the same inside a simulation over 2 x 10^7 draws:
+     zeros 0, ones 0, min 6.9849193128621896e-09, max 0.99999986542295649. The documented contract
+     in the installation's own header is the primary source here, and it says 0 is included.
+  4. **So the difference that is left is ours alone, and it is one ulp.** `uniform_open()` returns
+     `(k+1) * 2^-53` where the kernel uses `k * 2^-53`, on `u1` only, on every normal. Relative
+     effect on `R = sqrt(-2 ln u1)` is about 1e-16 -- the last bit or two of `z`.
+- **The decision, restated 2026-12-20 after the measurement: keep ours, and nothing is shipped.**
+  Adopting the kernel's raw `u1` would give exact mapping parity, and it is tempting now that the
+  mapping is known rather than guessed. Three measured reasons not to, none of them a preference:
+  (a) it buys nothing observable -- our generator is xoshiro256** and the reference's is not, so
+  no draw of ours can ever coincide with a draw of the reference's whatever the mapping, and
+  mapping parity would only matter to a replay of a reference uniform stream through our normal,
+  which nothing in this tree does; (b) it costs the pinned vector
+  `normal(r, 0.0, 1.0) == 0.39495542945190132` and moves every normal-, lognormal- and
+  gamma-derived figure in the repository in the last bit; (c) `u1 = 0` then gives
+  `sqrt(-2 ln 0) = +inf` and a normal of +/-inf, which the reference's kernel accepts at 2^-53 a
+  draw and ours cannot produce. Reconsider only together with a reference-stream replay test,
+  which is the only thing that would make (a) false.
+- **Still demonstrable on our side**, which is why this stays a finding rather than a note.
+  `Rng::from_state` is public and xoshiro256** from the state {1,2,3,4} emits 11520 then **exactly
+  0** -- pinned by "xoshiro256** known answers from raw state {1,2,3,4}" in `test_generator.cpp`.
+  So `u2` can be forced to 0.0, where our `cos(0) = 1` takes the maximum-|z| branch; the KERNEL
+  does the same there, now that the rejection loop is known not to be on that path.
 
 ### N6 — one distribution handle is shared by every caller asking for the same parameters
 
