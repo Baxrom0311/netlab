@@ -899,10 +899,19 @@ bool TcpConn::ack_check(SegFields& f) {
                         last_retran_end_ = snd_una_;
                         fast_retransmit();
                     }
-                } else if (flavour_ == Flavour::new_reno && seq_lt(f.ack, snd_recover_)) {
-                    cwnd_ += snd_mss_;
                 } else {
-                    fast_retransmit();
+                    // MEASURED (finding T4): the reference sets its
+                    // `fast_retransmit_occurring` flag at the TOP of the non-SACK branch
+                    // (`tcp_conn_v3.pr.c:1952`), BEFORE the "New Reno is already in recovery"
+                    // test that follows at `:1954-1960` and only inflates the window. So an
+                    // event that merely inflates still sends nothing more: `tcp_snd_data_process`
+                    // returns at `:4367-4368` on the flag. Leaving the flag false there, as this
+                    // did, let the whole send loop run on the strength of the inflation.
+                    fast_retrans_this_event_ = true;
+                    if (flavour_ == Flavour::new_reno && seq_lt(f.ack, snd_recover_))
+                        cwnd_ += snd_mss_;
+                    else
+                        fast_retransmit();
                 }
             } else if (dup_ack_cnt_ > static_cast<std::uint32_t>(p_.dup_ack_threshold) &&
                        (flavour_ == Flavour::reno || flavour_ == Flavour::new_reno) && !in_sack_recovery()) {
@@ -2187,7 +2196,10 @@ void TcpConn::newreno_partial_ack() {
     snd_nxt_ = seq_max(saved_nxt, snd_una_ + len);
     cwnd_ = saved_cwnd;
     dup_ack_cnt_ = 0;
-    fast_retrans_this_event_ = true;
+    // Finding T4, the mirror image: `tcp_new_reno_retransmit` (`:7916-7979`) never touches
+    // `fast_retransmit_occurring`, and the flag was cleared for this segment at `:1003`, so the
+    // partial ACK's event goes on to send whatever the deflated window now allows. Setting it
+    // here stopped the event dead after the single resend.
 }
 
 // ---- SACK ----------------------------------------------------------------------------------------
