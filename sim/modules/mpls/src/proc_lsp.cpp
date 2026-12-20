@@ -589,31 +589,158 @@ void MplsLdpTopo::act_label_refresh() {
             break;
         }
         case ip::RedistAction::Add:
-        case ip::RedistAction::Update: {
             // A node's own local networks get no label binding, so a label request for a local
-            // prefix is answered with the null label and the upstream hop pops.
+            // prefix is answered with the null label and the upstream hop pops. (The reference
+            // does not return here: it sets `vpn_flm_entry_needed` and takes
+            // `mpls_ldp_redist_dest_add`'s VPN arm, which installs an FLM entry bound to one
+            // null-label NHLFE so that a VPN over a one-hop MPLS domain still finds the next hop
+            // and the outgoing interface -- `mpls/mpls_ldp_topo.pr.c:976-992`, :508-560. There is
+            // no VPN in this tree, so the arm has no caller and is not ported.)
             if (local_network) break;
-            for (const ip::NextHop& h : info->rte_table_entry.hops) {
-                const std::int32_t out_iface = h.port.iface >= 0 ? h.port.iface : h.ldp_bound_iface;
-                if (out_iface < 0) continue;
-                HelloAdjacency* adj = s->adjacencies.find_by_iface(out_iface);
-                if (adj == nullptr) continue;
-                if (!adj->session_up) {
-                    // The adjacency is not up yet: the request waits in the pending queue.
-                    const std::string key =
-                        AdjacencyTable::node_and_iface_key(adj->remote_ldp_identifier.router_name, out_iface);
-                    s->pending_requests[key].push_back(PendingRequest{0, {fec}});
-                    continue;
-                }
-                label_request_send(*adj, out_iface, {fec});
-            }
+            redist_dest_add(ls, fec, info->rte_table_entry);
             break;
-        }
+        case ip::RedistAction::Update:
+            if (local_network) break;
+            redist_dest_update(ls, fec, info->rte_table_entry);
+            break;
         case ip::RedistAction::UpdateDirect:
             // No FEC for a directly connected route.
             break;
     }
     ip::Fib::redist_info_destroy(info);
+}
+
+// Adapted from the reference's `mpls_ldp_redist_dest_add`, the ordinary (non-VPN) arm,
+// `mpls/mpls_ldp_topo.pr.c:562-586`. The FEC is new to this label space by construction -- a
+// destination being ADDED cannot already have an active FEC-to-label mapping, and a withdrawal
+// clears the one it had -- so there is no "already there" test.
+void MplsLdpTopo::redist_dest_add(LabelSpace& ls, const std::string& fec, const ip::RouteEntry& route) {
+    // Get a new label to use in the FLM; as a side effect a new ILM entry is created. This is the
+    // step whose absence was finding M4: ours sent the Label Requests and allocated nothing, so a
+    // plain-LDP transit LSR had an empty ILM for every IGP prefix and a labelled packet for an
+    // LDP-learned FEC found no incoming-label mapping at all.
+    const std::int32_t in_label = ls.allocate_new_label();
+    // Bind the FEC to the label. The reference's `mpls_new_fec_allocate` (:506) then
+    // `mpls_label_to_fec_bind` (:574) write the two halves separately; our FLM entry is created
+    // by the first bind that names the FEC, and both `bind_nhlfe_to_fec` and
+    // `bind_nhlfe_to_label` below carry the other half's key, so the pair is established as each
+    // NHLFE goes in. An entry with no next hop at all still has to exist and still has to carry
+    // the label, because that is what a Label Request for this FEC is answered from.
+    LabelInfo& entry = ls.ftn()[fec];
+    entry.label = in_label;
+    entry.fec = fec;
+    if (LabelInfo* ilm = ls.ilm_entry(in_label)) ilm->fec = fec;
+    nhlfes_for_next_hops_create(ls, fec, in_label, route);
+}
+
+// `mpls_ldp_redist_dest_update`, `mpls/mpls_ldp_topo.pr.c:592-718`. Every NHLFE the FEC held is
+// thrown away and one is built per next hop of the route as it now stands, under the SAME
+// incoming label: the label belongs to the FEC and an update does not change the FEC. A FEC the
+// node does not have is not created here -- the reference's `else` arm is a comment and no code
+// (:712-717) -- because an update is by definition about a route that was already redistributed.
+void MplsLdpTopo::redist_dest_update(LabelSpace& ls, const std::string& fec, const ip::RouteEntry& route) {
+    LabelInfo* entry = ls.ftn_entry(fec);
+    if (entry == nullptr) return;
+    const std::int32_t in_label = entry->label;
+    // Cancel the queued Label Requests of the NHLFEs being thrown away: there is no point asking
+    // a neighbour for a label on behalf of a stale NHLFE (`mpls_ldp_queued_request_remove`,
+    // :690). A new request is formed below for every hop that survives, on a possibly different
+    // interface.
+    LdpShared* s = info_.shared;
+    if (s != nullptr) {
+        for (auto& [key, queue] : s->pending_requests) {
+            std::erase_if(queue, [&fec](const PendingRequest& r) {
+                return r.fecs.size() == 1 && r.fecs.front() == fec;
+            });
+        }
+    }
+    // `ftn_entry_release` frees the FEC's own label too, which an update must not do, so the
+    // label is taken above and re-bound by the fresh NHLFEs. The ILM entry it leaves behind is
+    // re-created by `allocate_new_label`'s reuse path or by `bind_nhlfe_to_label`.
+    (void)ls.ftn_entry_release(fec);
+    LabelInfo& fresh = ls.ftn()[fec];
+    fresh.label = in_label;
+    fresh.fec = fec;
+    nhlfes_for_next_hops_create(ls, fec, in_label, route);
+}
+
+// `mpls_ldp_nhlfes_for_next_hops_create`, `mpls/mpls_ldp_topo.pr.c:442-477`: one NHLFE per equal-
+// cost next hop, in the route's own hop order.
+void MplsLdpTopo::nhlfes_for_next_hops_create(LabelSpace& ls, const std::string& fec, std::int32_t in_label,
+                                              const ip::RouteEntry& route) {
+    for (const ip::NextHop& h : route.hops) one_nhlfe_per_next_hop_create(ls, fec, in_label, h);
+}
+
+// `mpls_ldp_one_nhlfe_per_next_hop_create`, `mpls/mpls_ldp_topo.pr.c:219-440`.
+void MplsLdpTopo::one_nhlfe_per_next_hop_create(LabelSpace& ls, const std::string& fec, std::int32_t in_label,
+                                                const ip::NextHop& hop) {
+    LdpShared* s = info_.shared;
+    if (s == nullptr || s->nd == nullptr) return;
+    // The outgoing interface is the next hop's own. `ldp_bound_iface` is where our FIB parks the
+    // real index once this very path has marked the hop (`ip::kIfaceLdpBind`), so a refresh of an
+    // already-bound prefix finds its interface again instead of skipping the hop.
+    //
+    // The reference's first guard -- skip a next hop whose interface index is
+    // `IPC_INTF_TBL_INDEX_LSP`, i.e. one that is already an IGP shortcut over a user-defined LSP,
+    // so that LDP does not over-ride it with an LSP of its own (:245-264) -- has nothing to test
+    // here: our interface table has no LSP pseudo-index, because an LSP next hop is not installed
+    // into the FIB at all in this tree. Recorded rather than faked.
+    const std::int32_t out_iface = hop.port.iface >= 0 ? hop.port.iface : hop.ldp_bound_iface;
+    if (out_iface < 0) return;
+    // No label is issued to a next hop that is not on one of our own networks (:266-288). The
+    // reference's trace message says "destination is local", which is the message of the arm it
+    // is NOT in; the test is `ip_rte_dest_local_network(next hop) == FALSE`, and its comment --
+    // "we do not want to issue labels for remote next hops" -- is what the code does.
+    ip::RouteApi api = ip::RouteApi::attach(module().node());
+    if (api.attached() && api.interfaces().containing(hop.addr) == ip::kIfaceInvalid) return;
+    // And none on an interface with LDP switched off (:290-305).
+    if (!s->nd->ldp_enabled_on(out_iface)) return;
+
+    Nhlfe n;
+    n.next_hop_address = hop.addr;
+    n.outgoing_interface = out_iface;
+    // Swap, always. Which operation actually happens is decided per packet by whether the NHLFE
+    // was reached from a FEC (ingress) or from an incoming label (transit), and for topology LDP
+    // one NHLFE plays both roles; the reference's own comment calls the field a CR-LDP legacy
+    // (:316-325).
+    n.label_operation = LabelOperation::Label_Operation_Swap;
+    n.lsp_objid = process::kInvalidObjId;
+    // Until the downstream node answers, an ILM lookup on the local label yields the null label,
+    // which forces the labelled packet out of the MPLS plane (:327-337).
+    n.outgoing_label = MPLSC_NULL_LABEL;
+    n.lsp_dest_address = netaddr::Ipv4Address::parse(fec).value_or(netaddr::Ipv4Address{});
+    n.lsp_status = true;
+    n.ref_count = 0;
+    n.lsp_type = MplsC_Lsp_Type_Dyn_Elsp;
+    const std::int32_t index = ls.nhlfe_add(n);
+
+    NhlfeInfo binding;
+    binding.nhlfe_index = index;
+    binding.weight = 1.0;
+    binding.original_weight = 1.0;
+    // Into BOTH tables: the ILM, so a labelled packet arriving with our own incoming label finds
+    // it (:371), and the FLM, so an unlabelled packet for the FEC finds it (:374).
+    ls.bind_nhlfe_to_label(in_label, binding, {fec});
+    ls.bind_nhlfe_to_fec(fec, binding, in_label);
+
+    // Only now is the Label Request sent, or queued until the adjacency comes up (:376-436).
+    HelloAdjacency* adj = s->adjacencies.find_by_iface(out_iface);
+    if (adj != nullptr && adj->session_up) {
+        label_request_send(*adj, out_iface, {fec});
+        return;
+    }
+    // The queue key is the one `act_queued_send` looks the queue up by when the adjacency comes
+    // up: the DOWNSTREAM NODE's name and the interface, which is the reference's own
+    // "<next hop tpal name>-<iface index>" (:388-391). With no adjacency yet there is no remote
+    // LDP identifier to read it from, so it comes from the link the interface faces.
+    std::string peer;
+    if (adj != nullptr) {
+        peer = adj->remote_ldp_identifier.router_name;
+    } else if (const LdpLink* l = s->link_of_iface(out_iface)) {
+        peer = l->peer_name;
+    }
+    const std::string key = AdjacencyTable::node_and_iface_key(peer, out_iface);
+    s->pending_requests[key].push_back(PendingRequest{0, {fec}});
 }
 
 void MplsLdpTopo::act_queued_send() {

@@ -66,3 +66,104 @@ TEST_CASE("the harness: a real ip module attaches and the FIB reaches topology L
     CHECK(s1->received_count(LdpMessageType::MplsC_Ldp_Label_Mapping) >= 1);
     CHECK(c.sc.net().errors().empty());
 }
+
+// ---- finding M4 -------------------------------------------------------------------------------
+TEST_CASE("M4: a redistributed prefix gets this node's own incoming label and an ILM entry") {
+    // The reference's `mpls_ldp_redist_dest_add` ordinary arm, `mpls/mpls_ldp_topo.pr.c:562-586`:
+    // the FLM entry, then `mpls_new_label_allocate` (:568, whose side effect is the ILM entry),
+    // then `mpls_label_to_fec_bind` (:574), then one NHLFE per next hop bound into BOTH tables
+    // (:371, :374), and only then the Label Requests. Ours did only the last step, so a plain-LDP
+    // transit LSR had an empty ILM for every IGP prefix.
+    Chain c({"R1", "R2"});
+    c.sc.add_route("R1", sec(20), "10.9.9.0/24", {Hop{Scenario::addr_of("R2", 1), 1}});
+    c.sc.publish();
+    REQUIRE(c.sc.run(sec(40)).has_value());
+
+    LabelSpace* ls = c.sc.router("R1").data->spaces.find(0);
+    REQUIRE(ls != nullptr);
+
+    // The FEC exists and carries an incoming label of this node's own: 16, the first dynamically
+    // allocated label of any label space (spec 4.2).
+    const LabelInfo* ftn = ls->ftn_entry("10.9.9.0");
+    REQUIRE(ftn != nullptr);
+    CHECK(ftn->label == 16);
+    REQUIRE(ftn->nhlfes.size() == 1);
+
+    // The ILM entry the allocation created, bound to the same NHLFE. This is what makes a
+    // labelled packet for an LDP-learned FEC swappable instead of popped.
+    const LabelInfo* ilm = ls->ilm_entry(16);
+    REQUIRE(ilm != nullptr);
+    REQUIRE(ilm->nhlfes.size() == 1);
+    CHECK(ilm->nhlfes.front().nhlfe_index == ftn->nhlfes.front().nhlfe_index);
+    CHECK(ilm->fec == "10.9.9.0");
+    const LookupResult found = ls->nhlfe_from_label_find(16);
+    CHECK(found.found());
+
+    // The NHLFE the reference populates, field for field (:309-351).
+    const Nhlfe* n = ls->nhlfe(ftn->nhlfes.front().nhlfe_index);
+    REQUIRE(n != nullptr);
+    CHECK(n->next_hop_address == Scenario::addr_of("R2", 1));
+    CHECK(n->outgoing_interface == 1);
+    CHECK(n->lsp_dest_address == netaddr::Ipv4Address{10, 9, 9, 0});
+    CHECK(n->lsp_status);
+    // R2 answered with the null label, because it has no FEC of its own for this prefix, so the
+    // mapping handler has already turned Swap into Pop. What matters here is that the record
+    // exists and is bound into both tables; the operation itself is M20's territory.
+    CHECK(n->outgoing_label == MPLSC_NULL_LABEL);
+    CHECK(c.sc.net().errors().empty());
+}
+
+TEST_CASE("M4: ECMP over LDP gets one NHLFE per equal-cost next hop, not one in all") {
+    // `mpls_ldp_nhlfes_for_next_hops_create` walks the route's whole next-hop list
+    // (`mpls/mpls_ldp_topo.pr.c:456-475`). Ours sent one Label Request per hop and built no
+    // NHLFE at all, so ECMP over LDP collapsed to whatever a later Label Mapping happened to
+    // create.
+    //
+    // R3 is the hub, and it is named so that it sorts AFTER both neighbours: the larger name is
+    // the ACTIVE side of an LDP session (`session_role_determine`), and this harness's manager
+    // keeps one spare passive session manager per node, so a node that is passive towards two
+    // peers at once establishes neither session. That is a property of the scenario, not of this
+    // finding.
+    Scenario sc;
+    sc.enable_ip();
+    sc.add_router("R1", 0, /*with_rsvp=*/false);
+    sc.add_router("R2", 0, /*with_rsvp=*/false);
+    sc.add_router("R3", 0, /*with_rsvp=*/false);
+    sc.connect("R3", 1, "R1", 1);
+    sc.connect("R3", 2, "R2", 2);
+    sc.configure([](Router& r) {
+        r.setup.ldp_discovery_start_time = 1.0;
+        r.setup.ldp_discovery_end_time = 1000.0;
+        r.setup.discovery.link_hello_interval = 2.0;
+        r.setup.discovery.link_hello_hold_time = 1000.0;
+        r.data->ldp_topo_enabled = true;
+    });
+    sc.add_route("R3", sec(20), "10.9.9.0/24",
+                 {Hop{Scenario::addr_of("R1", 1), 1}, Hop{Scenario::addr_of("R2", 2), 2}});
+    sc.publish();
+    REQUIRE(sc.run(sec(40)).has_value());
+
+    LabelSpace* ls = sc.router("R3").data->spaces.find(0);
+    REQUIRE(ls != nullptr);
+    const LabelInfo* ftn = ls->ftn_entry("10.9.9.0");
+    REQUIRE(ftn != nullptr);
+    REQUIRE(ftn->nhlfes.size() == 2);
+    // One per next hop, each facing its own neighbour, and both under the one incoming label.
+    const Nhlfe* a = ls->nhlfe(ftn->nhlfes[0].nhlfe_index);
+    const Nhlfe* b = ls->nhlfe(ftn->nhlfes[1].nhlfe_index);
+    REQUIRE(a != nullptr);
+    REQUIRE(b != nullptr);
+    CHECK(a->outgoing_interface == 1);
+    CHECK(a->next_hop_address == Scenario::addr_of("R1", 1));
+    CHECK(b->outgoing_interface == 2);
+    CHECK(b->next_hop_address == Scenario::addr_of("R2", 2));
+    const LabelInfo* ilm = ls->ilm_entry(ftn->label);
+    REQUIRE(ilm != nullptr);
+    CHECK(ilm->nhlfes.size() == 2);
+    // The FIB learns the two hops as two separate installs, as a real IGP's do, so LDP sees an
+    // ADD carrying one hop and then an UPDATE carrying both. The ADD asks R1; the UPDATE throws
+    // away what the ADD built and asks both again. Three requests, two of them to R1.
+    CHECK(sc.ldp_of("R1")->received_count(LdpMessageType::MplsC_Ldp_Label_Request) == 2);
+    CHECK(sc.ldp_of("R2")->received_count(LdpMessageType::MplsC_Ldp_Label_Request) == 1);
+    CHECK(sc.net().errors().empty());
+}
