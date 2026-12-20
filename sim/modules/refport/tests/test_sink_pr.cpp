@@ -353,3 +353,21 @@ TEST_CASE("the ported model is bit-identical across thread counts", "[refport][p
         }
     }
 }
+
+TEST_CASE("register_ref_models publishes the model, and says so when the name is taken",
+          "[refport][pr]") {
+    process::ProcessModelRegistry reg;
+    REQUIRE(netlab::refport::register_ref_models(reg).has_value());
+    REQUIRE(reg.find("sink") != nullptr);
+
+    // The hand-written model of the same name wins if it is registered first, because add()
+    // refuses a duplicate. The caller has to be able to see that, which is why the function
+    // returns a status: a device that asked for the reference's sink and silently got the other
+    // one is the failure mode this guards.
+    process::ProcessModelRegistry taken;
+    process::models::register_std_models(taken);
+    REQUIRE(taken.find("sink") != nullptr);
+    const auto status = netlab::refport::register_ref_models(taken);
+    REQUIRE_FALSE(status.has_value());
+    CHECK(status.error() == process::KpError::Duplicate);
+}

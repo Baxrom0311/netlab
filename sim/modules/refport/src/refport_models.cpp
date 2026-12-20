@@ -97,12 +97,10 @@ const RefModel kSink{"sink",          &sink_table(),  &sink,         &_op_sink_i
 
 const RefModel& sink_model() { return kSink; }
 
-void register_ref_models(process::ProcessModelRegistry& reg) {
-    // Under the reference's own model name, which is what a node model from the device library
-    // asks for. NOTE: netlab::process::models::register_std_models publishes a hand-written
-    // "sink" under the same name, and ProcessModelRegistry::add refuses a duplicate rather than
-    // replacing it, so a network that wants this one must not register that one first.
-    (void)reg.add("sink", [] { return std::unique_ptr<process::Process>(std::make_unique<RefProcess>(sink_model())); });
+process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
+    return reg.add("sink", [] {
+        return std::unique_ptr<process::Process>(std::make_unique<RefProcess>(sink_model()));
+    });
 }
 
 }  // namespace netlab::refport

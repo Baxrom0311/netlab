@@ -95,7 +95,12 @@ private:
 
 // Registers every reference process model this build compiles in, under the reference's own
 // model name, so that a node model naming it finds it.
-void register_ref_models(process::ProcessModelRegistry& reg);
+// Publishes every ported reference model under the reference's own model name, which is what a
+// node model from the device library asks for. Returns the registry's answer, because
+// ProcessModelRegistry::add REFUSES a duplicate rather than replacing it: if
+// netlab::process::models::register_std_models has already published a hand-written model of the
+// same name, this would otherwise do nothing at all and say nothing.
+process::KpStatus register_ref_models(process::ProcessModelRegistry& reg);
 
 // The models themselves, for tests that want the table without a network.
 const RefModel& sink_model();
