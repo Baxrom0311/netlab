@@ -138,7 +138,7 @@ defines every procedure with no analogue in this product as an abort that names 
 that a file which clears `syntax` and then calls one stops loudly rather than returning a
 plausible zero. A count from this tool is an upper bound on work done, never a claim about it.
 
-### Current figures, measured 2026-12-21 on `1ba82d78` (#221)
+### Current figures, measured 2026-12-21 on `1ba82d78` (#221), one of which #224 has since moved
 
 **These are the live numbers. Every table below this one is dated history and is kept only to show
 where the figure came from -- do not quote one of them as current.** GCC 15.2.0, `-std=gnu11 -w`,
@@ -147,8 +147,19 @@ measured per file over all 555 sources and **reproduced by a second identical ru
 
 | pass | clear of 555 |
 |---|---|
-| `syntax` | **473** -- 315 of 383 `.ex.c`, 158 of 172 `.pr.c` |
+| `syntax` | **474** -- 316 of 383 `.ex.c`, 158 of 172 `.pr.c` |
 | ported -- compiled in **and** exercised by a test | **11** |
+
+`syntax` was 473 (315 `.ex.c`) when this section was measured, and **#224 took it to 474** by
+correcting `op_apptrack_destroy`'s return type from `void` to `Compcode` in `include/opnet.h:1235`
+-- the one error that kept `applications/apptrack_support.ex.c` from compiling, documented at the
+end of this file. The `.pr.c` column did not move and neither did `ported`. Everything else in this
+section was re-checked against #224's tree and still holds.
+
+Note that **`syntax` is now one ABOVE the 473 ceiling**, and neither number is wrong: the ceiling is
+the count with the reference's OWN `sys/include`, and the two sets are not nested. Five sources
+clear against our headers that the reference's own reject, and four of ours still fail that it
+accepts. The ceiling was never a maximum.
 
 Two figures disagreed with this one on 2026-12-21 and both are accounted for:
 
