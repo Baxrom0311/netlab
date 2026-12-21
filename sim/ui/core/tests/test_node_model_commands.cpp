@@ -105,7 +105,28 @@ TEST_CASE("deleting the module in the middle of the wiring restores every positi
     CHECK(del.connections_removed() == 2);  // proc_queue and rx_proc
     CHECK(station(m).connections.size() == 1);
     CHECK(station(m).connections.front().name == "queue_tx");
+    // AND the inter-node streams that named it. A link end is optional and is cleared; a stream's
+    // module name is required, so the stream has to go or the model stops validating. Both of the
+    // fixture's streams end on `proc`, so both go, and the model is still valid without them.
+    CHECK(m.streams.empty());
+    CHECK(model::validate(m).has_value());
     del.revert(m);
+    REQUIRE(m == before);
+}
+
+TEST_CASE("a module rename follows into the inter-node streams that name it") {
+    model::Model m = sample();
+    ui::RenameModule ren("station", "proc", "cpu");
+    const model::Model before = m;
+    REQUIRE(ren.apply(m) == EditError::Ok);
+    // Both fixture streams name `proc` at both ends, and both ends of both are rewritten.
+    CHECK(ren.stream_ends_rewritten() == 4);
+    for (const model::Stream& st : m.streams) {
+        CHECK(st.src_module == "cpu");
+        CHECK(st.dst_module == "cpu");
+    }
+    CHECK(model::validate(m).has_value());
+    ren.revert(m);
     REQUIRE(m == before);
 }
 
@@ -116,6 +137,7 @@ TEST_CASE("a module rename follows into the connections and the link ports") {
     REQUIRE(ren.apply(m) == EditError::Ok);
     CHECK(ren.connections_rewritten() == 1);
     CHECK(ren.endpoints_rewritten() == 1);
+    CHECK(ren.stream_ends_rewritten() == 0);  // `tx` is not a stream endpoint
     CHECK(module_named(m, "xmt") != nullptr);
     for (const model::Connection& c : station(m).connections) {
         CHECK(c.src_module != "tx");

@@ -162,6 +162,15 @@ TEST_CASE("every command reverts to exactly the model it was given", "[ui][comma
         CHECK(c.links_rewritten() == 2);
         CHECK(c.overrides_rewritten() == 1);
         CHECK(c.statistics_rewritten() == 1);
+        // And the inter-node streams, by the same argument: a stream still naming "b" after the
+        // rename names a node the model does not hold, which the validator refuses. The fixture's
+        // s-bc starts at "b" and s-ab ends at it, so one of each end is rewritten and s-ac is left
+        // alone -- a command that rewrote the whole list would be caught here.
+        CHECK(after.streams[0].src_node == "server");  // s-bc
+        CHECK(after.streams[2].dst_node == "server");  // s-ab
+        CHECK(after.streams[1].src_node == "a");       // s-ac, untouched
+        CHECK(after.streams[1].dst_node == "c");
+        CHECK(c.streams_rewritten() == 2);
     }
     SECTION("add a link") {
         ui::AddLink c("ca", "10baseT", "c", "a");

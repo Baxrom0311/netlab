@@ -231,12 +231,23 @@ EditError RenameNode::apply(Model& m) {
     if (to_ != from_ && find_by_name(m.nodes, to_) != nullptr) return EditError::NameInUse;
 
     link_refs_.clear();
+    stream_refs_.clear();
     override_refs_.clear();
     stat_refs_.clear();
     find_by_name(m.nodes, from_)->name = to_;
     for (std::size_t i = 0; i < m.links.size(); ++i) {
         if (m.links[i].a == from_) { m.links[i].a = to_; link_refs_.push_back(LinkRef{i, false}); }
         if (m.links[i].b == from_) { m.links[i].b = to_; link_refs_.push_back(LinkRef{i, true}); }
+    }
+    for (std::size_t i = 0; i < m.streams.size(); ++i) {
+        if (m.streams[i].src_node == from_) {
+            m.streams[i].src_node = to_;
+            stream_refs_.push_back(StreamRef{i, false});
+        }
+        if (m.streams[i].dst_node == from_) {
+            m.streams[i].dst_node = to_;
+            stream_refs_.push_back(StreamRef{i, true});
+        }
     }
     for (std::size_t si = 0; si < m.scenarios.size(); ++si) {
         model::Scenario& s = m.scenarios[si];
@@ -255,6 +266,7 @@ EditError RenameNode::apply(Model& m) {
         }
     }
     links_ = link_refs_.size();
+    streams_ = stream_refs_.size();
     overrides_ = override_refs_.size();
     stats_ = stat_refs_.size();
     return EditError::Ok;
@@ -268,6 +280,14 @@ void RenameNode::revert(Model& m) {
             m.links[r.index].b = from_;
         } else {
             m.links[r.index].a = from_;
+        }
+    }
+    for (const StreamRef& r : stream_refs_) {
+        if (r.index >= m.streams.size()) continue;
+        if (r.dst) {
+            m.streams[r.index].dst_node = from_;
+        } else {
+            m.streams[r.index].src_node = from_;
         }
     }
     for (const ScenarioRef& r : override_refs_) {

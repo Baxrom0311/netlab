@@ -101,6 +101,7 @@ public:
 
     // What the rename had to rewrite, for a view that wants to tell the user. Valid after apply.
     std::size_t links_rewritten() const { return links_; }
+    std::size_t streams_rewritten() const { return streams_; }
     std::size_t overrides_rewritten() const { return overrides_; }
     std::size_t statistics_rewritten() const { return stats_; }
 
@@ -114,14 +115,22 @@ private:
         std::size_t index = 0;
         bool second = false;  // the `b` end rather than the `a` end
     };
+    // The same, for an inter-node stream's `src_node`/`dst_node` (format minor 2). A stream naming
+    // a node by its old name after a rename names a node the model does not hold, which the
+    // validator refuses -- so the rename has to follow them exactly as it follows a link's ends.
+    struct StreamRef {
+        std::size_t index = 0;
+        bool dst = false;  // the `dst_node` end rather than the `src_node` end
+    };
     struct ScenarioRef {
         std::size_t scenario = 0;
         std::size_t index = 0;
     };
 
     std::string from_, to_;
-    std::size_t links_ = 0, overrides_ = 0, stats_ = 0;
+    std::size_t links_ = 0, streams_ = 0, overrides_ = 0, stats_ = 0;
     std::vector<LinkRef> link_refs_;
+    std::vector<StreamRef> stream_refs_;
     std::vector<ScenarioRef> override_refs_;
     std::vector<ScenarioRef> stat_refs_;
 };
