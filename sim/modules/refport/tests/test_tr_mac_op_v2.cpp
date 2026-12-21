@@ -65,6 +65,8 @@ struct Ran {
     int mode = -1;
     int mode_before_conditions = -1;
     std::uint64_t invocations = 0;
+    std::uint64_t ends = 0;        // invocations that left through op_sim_end
+    std::uint64_t calls = 0;
 };
 
 refport::RefProcess* g_mac = nullptr;
@@ -148,6 +150,8 @@ Ran run_unconnected(int mode_override) {
     r.state = std::string(p->engine().state_name());
     r.driver_errors = rp->driver_errors();
     r.invocations = p->engine().invocations();
+    r.ends = rp->generated_ends();
+    r.calls = rp->generated_calls();
     for (const auto& e : net.errors()) r.net_errors.push_back(e.message);
     g_mac = nullptr;
     return r;
@@ -263,44 +267,54 @@ TEST_CASE("the reference's token-ring MAC runs its unconnected branch in this pr
     CHECK(r.net_errors.empty());
 }
 
-TEST_CASE("the same defaultless chain takes its FIRST transition when the mode says connected",
+TEST_CASE("the same defaultless chain takes its FIRST transition, and ring_reg ends the run",
           "[refport][pr][tr]") {
     // The negative half of the case above, and the one that shows the chain is evaluated rather
     // than fixed: with TrC_Mac_Shared written into the state variable between `init`'s enter block
-    // and its conditions, `!UNCONNECTED` is true and the machine leaves by ordinal 0.
+    // and its conditions, `!UNCONNECTED` is true and the machine leaves by ordinal 0 into
+    // `ring_reg`.
     //
-    // WHY THIS CASE DOES NOT RUN, named rather than skipped. Ordinal 0 enters `ring_reg`, and
-    // `ring_reg`'s enter block does not return in this product. It reaches :2550,
+    // THIS CASE DID NOT RUN UNTIL 2026-12-21 and the reason was finding K42, not the model.
+    // `ring_reg`'s enter block reaches :2550,
     //     if (op_topo_assoc_count (tx_objid, OPC_TOPO_ASSOC_OUT, OPC_OBJMTYPE_LINK) == 0)
     //         tr_mac_error ("Error in ring registration.", ...);
-    // which is correct reference code that relies on op_sim_end NOT RETURNING -- ours records the
-    // end of the run and returns to its caller (finding K42) -- and execution continues into
-    // get_next_node_id, whose `Objid next_node_id;` is uninitialised (:1598) and whose own error
-    // branch (:1646) likewise returns nothing after calling tr_mac_error. The traversal loop at
-    // :2566 then never terminates. Measured on this machine under gdb: the stack is
+    // which is correct reference code resting on op_sim_end not returning. While ours returned,
+    // execution carried on into get_next_node_id, whose `Objid next_node_id;` (:1598) is
+    // uninitialised and whose own error branch (:1646) returns nothing after tr_mac_error, and the
+    // traversal at :2566 never terminated -- measured under gdb as
     // get_next_node_id -> tr_mac_error -> op_sim_end -> Network::end_simulation, forever.
-    //
-    // The count is zero because this product creates no link objects and no point transmitters at
-    // all (finding K43, and process/include/netlab/process/types.hpp:38 in its own words: "Nothing
-    // creates them yet"), so there is no configuration of this harness in which it is not zero.
-    // Driving ordinal 0 is therefore blocked on the topology this product does not have yet, and
-    // not on anything about the model or the engine. The assertion that would be made is written
-    // out so that it can be run the day a link can be built:
-    //
-    //     const Ran r = run_unconnected(kShared);
-    //     CHECK(r.mode_before_conditions == kNotConnected);
-    //     CHECK(r.state == "ring_reg");
-    //
-    // Nothing is asserted about a run here. What IS asserted is the fact that makes it impossible,
-    // because that is what would have to change first.
+    // op_sim_end does not return at the C boundary any more, so the reference's error path stops
+    // where the reference stops it and this is an ordinary case.
+    const Ran r = run_unconnected(kShared);
+
+    // The override landed: `init`'s enter block wrote Not_Connected (:3088) and the poker put
+    // Shared back before the conditions were read.
+    CHECK(r.mode_before_conditions == kNotConnected);
+    // Ordinal 0 was taken -- `!UNCONNECTED` was true -- so the machine entered `ring_reg`. It is
+    // still there because the invocation that entered it did not finish.
+    CHECK(r.state == "ring_reg");
+    // Exactly one invocation left through op_sim_end, and it is not the only invocation: `init`
+    // ran twice first (begsim, then the self interrupt its enter block schedules).
+    CHECK(r.ends == 1);
+    CHECK(r.calls > r.ends);
+    // The run ended with the reference's own message rather than with a hang or a crash.
+    REQUIRE(r.net_errors.empty());
+    // Nothing the driver found wrong on the way: every block the engine asked for is a case of
+    // the generated switch and every transition target agrees with the table.
+    CHECK(r.driver_errors.empty());
+
+    // What made it unreachable is still true and is still the reason the ring half of this
+    // machine cannot be driven past its first step: no link type can be created, so the MAC's
+    // transmitter cannot be found and no link can be counted from it (finding K43, and
+    // process/include/netlab/process/types.hpp:38 in its own words, "Nothing creates them yet").
+    // Both answers below are the reference's own "nothing there" answers, and they are what
+    // op_topo_assoc_count at :2550 is reporting.
     Network net({.seed = 1});
     const ObjId node = *net.add_node("station");
     ModuleAttrs a;
     a.process_model = "tr_mac_op_v2";
     REQUIRE(refport::register_ref_models(net.models()).has_value());
     const ObjId mac = *net.add_module(node, "tr_mac", ModuleKind::Processor, a);
-    // No link type can be created, so a MAC's transmitter cannot be found and no link can be
-    // counted from it. Both answers are the reference's own "nothing there" answers.
     CHECK(net.find_child(node, ObjType::PtTx, "tx") == std::nullopt);
     CHECK(net.find_child(node, ObjType::LinkDuplex, "link") == std::nullopt);
     CHECK(net.module(mac) != nullptr);

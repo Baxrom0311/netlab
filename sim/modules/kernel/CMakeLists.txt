@@ -17,7 +17,7 @@ add_executable(netlab_kernel_tests
   tests/test_trace.cpp
   tests/test_completion.cpp)
 target_include_directories(netlab_kernel_tests PRIVATE tests)
-target_link_libraries(netlab_kernel_tests PRIVATE netlab_kernel Catch2::Catch2WithMain)
+target_link_libraries(netlab_kernel_tests PRIVATE netlab_kernel Catch2::Catch2WithMain netlab_testing)
 add_test(NAME netlab_kernel_tests COMMAND netlab_kernel_tests)
 
 # Benchmark: prints events/sec for 1..8 threads. Not registered with ctest.

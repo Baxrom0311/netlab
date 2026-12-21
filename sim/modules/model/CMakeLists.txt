@@ -88,7 +88,7 @@ target_include_directories(netlab_model_tests PRIVATE tests)
 target_compile_definitions(netlab_model_tests PRIVATE NLM_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data"
   NLM_DEVICE_LIB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/library/devices")
 target_include_directories(netlab_model_tests SYSTEM PRIVATE ${NLM_GEN_DIR} ${NLM_FB_INCLUDE})  # hostile tests craft buffers
-target_link_libraries(netlab_model_tests PRIVATE netlab_model_json Catch2::Catch2WithMain)
+target_link_libraries(netlab_model_tests PRIVATE netlab_model_json Catch2::Catch2WithMain netlab_testing)
 add_test(NAME netlab_model_tests COMMAND netlab_model_tests)
 
 add_test(NAME netlab_model_cli_roundtrip

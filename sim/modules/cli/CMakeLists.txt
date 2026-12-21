@@ -119,5 +119,5 @@ target_compile_definitions(netlab_cli_tests PRIVATE
   NETLAB_CLI_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden"
   NETLAB_CLI_DOCS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../docs")
 add_dependencies(netlab_cli_tests netlab)
-target_link_libraries(netlab_cli_tests PRIVATE netlab_cli netlab_model_json netlab_cli_demo_plugin Catch2::Catch2WithMain)
+target_link_libraries(netlab_cli_tests PRIVATE netlab_cli netlab_model_json netlab_cli_demo_plugin Catch2::Catch2WithMain netlab_testing)
 add_test(NAME netlab_cli_tests COMMAND netlab_cli_tests)

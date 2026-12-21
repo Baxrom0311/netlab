@@ -20,7 +20,25 @@
 #include "netlab/process/fsm.hpp"
 #include "netlab/process/process.hpp"
 
+// ref/include/vos.h:1490-1491 and include/opnet.h:134-135: `VosT_Obtype` is a pointer to this
+// incomplete struct and NOT `void*`. The generated entry points below are declared with it, so the
+// function-pointer types here have to use it too -- calling a function through a pointer of a
+// different type is undefined behaviour even when the two are the same width, and Clang's
+// -fsanitize=function says so at run time. It did, at refport_fsm.cpp:101 and :133, from the first
+// Clang build this tree ever completed; GCC has no equivalent check. Finding K46.
+struct VosT_Poolmem_Class_Desc;
+
 namespace netlab::refport {
+
+// Thrown by the C boundary's op_sim_end, which does not return -- the reference's does not either
+// (finding K42). The end itself is already recorded in Network::end_simulation before this is
+// thrown, so what unwinding changes is only that the reference's own error path does not carry on
+// into code it never meant to run. RefProcess::run_invocation catches it at the one place a
+// generated model is entered; a reference SUPPORT procedure called straight from a test unwinds
+// into that test, which is loud and is the point.
+struct SimEnded {
+    std::string message;
+};
 
 // The six entry points a .pr.c defines, in the reference generator's own spelling, plus the
 // state table read out of its FSM_* macros (sim/tools/opnet/pr_fsm_table.py).
@@ -36,8 +54,8 @@ struct RefModel {
     const char* name = nullptr;
     const process::FsmDef* def = nullptr;
     void (*invoke)() = nullptr;
-    void* (*init)(int* init_block_ptr) = nullptr;
-    void* (*alloc)(void* obtype, int init_block) = nullptr;
+    ::VosT_Poolmem_Class_Desc* (*init)(int* init_block_ptr) = nullptr;
+    void* (*alloc)(::VosT_Poolmem_Class_Desc* obtype, int init_block) = nullptr;
     void (*terminate)() = nullptr;
     void (*diagnostic)() = nullptr;
     void (*svar)(void* state, const char* name, void** out) = nullptr;
@@ -75,6 +93,10 @@ public:
     // replaced it was one call per PHASE, so the two counts are what tells the seams apart.
     std::uint64_t generated_calls() const { return calls_; }
 
+    // How many invocations left through op_sim_end rather than returning. A test that drives a
+    // reference error path asserts on this rather than on the absence of a hang.
+    std::uint64_t generated_ends() const { return ends_; }
+
     // ---- called by the extern "C" driver in src/refport_fsm.cpp; not a public API ----
     int driver_block() const { return block_; }
     void driver_phase(int state_index, bool entering, const char* state_name);
@@ -109,6 +131,7 @@ private:
     int dflt_index_ = -1;         // where the generated chain put its default, or -1
     std::size_t cur_state_ = 0;   // the state whose block is running
     std::uint64_t calls_ = 0;     // calls into the generated function: one per invocation
+    std::uint64_t ends_ = 0;      // of those, the ones that left through op_sim_end
     std::optional<process::ChainStep> step_;
     std::string cond_state_;
     std::vector<std::string> errors_;

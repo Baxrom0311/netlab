@@ -1015,13 +1015,28 @@ extern Compcode     op_stat_rename (Stathandle stathandle, const char* display_n
 extern Compcode     op_stat_dim_size_get (const char* stat_name, int stat_mode, int* size_ptr);
 extern Compcode     op_stat_obj_dim_size_get (const char* stat_name, Objid objid, int* size_ptr);
 
+#if defined(__GNUC__)
+#  define NETLAB_REFPORT_NORETURN __attribute__((noreturn))
+#else
+#  define NETLAB_REFPORT_NORETURN
+#endif
+
 /* ---- op_sim_* ---- */
 extern double       op_sim_time (void);
 /* Counted over the whole reference with string literals and comments skipped: op_sim_end is
  * always called with exactly 4 arguments (741 sites), op_sim_message with 2 (37) and
  * op_sim_error with 3 (83). They are not variadic; op_prg_odb_print_* and
  * op_prg_log_entry_write are, and differently from each other -- see below. */
-extern void         op_sim_end (const char* line1, const char* line2, const char* line3, const char* line4);
+/* DOES NOT RETURN, and that is the whole of finding K42. The reference's own header does not say
+ * so -- kernel_include/sim_prim_prototypes.h:64 declares `SIM_EXPORT void prim_sim_end (...)` with
+ * no attribute, and those headers have no noreturn convention at all -- but the reference's
+ * IMPLEMENTATION ends the process, and 2057 of the 2539 sites that reach it in the 555 sources
+ * carry on into code that runs only because it never comes back. Declaring it here is what lets
+ * the compiler agree with the shim: measured on this machine 2026-12-21, it removes exactly the
+ * two direct-call sites (oms_dt.ex.c:225) from the flow gate and cannot remove the ones that go
+ * through the reference's own 174 error procedures, which Clang does not see through. */
+extern void         op_sim_end (const char* line1, const char* line2, const char* line3, const char* line4)
+                        NETLAB_REFPORT_NORETURN;
 extern void         op_sim_message (const char* line1, const char* line2);
 extern void         op_sim_error (int severity, const char* line1, const char* line2);
 extern Boolean      op_sim_debug (void);

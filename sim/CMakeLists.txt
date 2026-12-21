@@ -39,6 +39,12 @@ FetchContent_Declare(Catch2
 FetchContent_MakeAvailable(Catch2)
 enable_testing()
 
+# Test-only helpers shared by more than one module's suite. Header-only and INTERFACE, so it is
+# linked into test executables and never into a product library. See testing/include/netlab/
+# testing/bytes.hpp for why comparing byte vectors needs one.
+add_library(netlab_testing INTERFACE)
+target_include_directories(netlab_testing INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/testing/include)
+
 # Every directory modules/<name>/ with a CMakeLists.txt is auto-added (alphabetical).
 # Convention: each module defines library `netlab_<name>` and test exe `netlab_<name>_tests`.
 file(GLOB NETLAB_MODULES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}/modules ${CMAKE_CURRENT_SOURCE_DIR}/modules/*)

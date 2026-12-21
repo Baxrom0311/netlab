@@ -28,6 +28,25 @@
 # whose `||` short circuit both leave it unassigned -- finding K14's class, in the first file ported
 # after this gate was built. The gate caught it: the file's -Wno-sometimes-uninitialized relaxation
 # in CMakeLists.txt would otherwise have hidden it with nothing recording that it was there.
+#
+# WHY oms_dt.ex.c FELL FROM TWO TO ZERO ON 2026-12-21, since this gate fails on a fall and asks
+# which of the two reasons it is: NEITHER. The reference was not patched and the gate did not stop
+# looking. `op_sim_end` is now declared `__attribute__((noreturn))` in include/opnet.h, because at
+# the C boundary it does not return any more (finding K42), and Clang's flow analysis reads that
+# declaration. oms_dt.ex.c:214 calls op_sim_end DIRECTLY in the arm that leaves `item` unassigned,
+# so the read at :225 is no longer on any path the compiler can reach, and the diagnostic is
+# correct to disappear. Measured both ways on this machine the same day: with the attribute 28
+# sites, without it 30, and the two that move are exactly these.
+#
+# THE FOUR THAT DO NOT MOVE, and this is the measured limit of the fix: a site whose error call is
+# one of the reference's OWN 174 error procedures rather than op_sim_end itself keeps its
+# diagnostic, because Clang does not propagate noreturn through them. The behaviour is fixed -- the
+# procedure throws and the read is never executed -- and the warning stays, which is why these four
+# stay listed here as the record of where the class lives:
+#   tr_mac_op_v2.pr.c:2207   via tr_mac_error   (the sometimes-uninitialized=1 below)
+#   tr_mac_op_v2.pr.c:2530   via get_next_node_id -> tr_mac_error, twice
+#   ams_support_v2.ex.c:189  via ams_sup_error  (the conditional-uninitialized=1 below)
+#
 #   ip_addr_v4.ex.c:439  `first_byte`     and :463 `class_boundary` in ip_address_class
 #   ip_addr_v4.ex.c:3120 `prefix_length`
 #   ip_encap_v4.pr.c:792 `inet_address_supported` -- DECAP's own selector between the
@@ -44,7 +63,7 @@ oms_string_support.ex.c
 sink.pr.c
 oms_data_def.ex.c
 nato.ex.c
-oms_dt.ex.c          sometimes-uninitialized=2
+oms_dt.ex.c
 tcp_support.ex.c
 
 # Components 1, 5 and 7 of the 56-source closure, ported 2026-12-21. All three are clean in all
@@ -62,7 +81,14 @@ oms_ext_file_support.ex.c
 #     :243 and return it at :253. "scripted" with no argument, or with two, returns an
 #     indeterminate pointer that the caller dereferences. Finding K34. The test does not drive it:
 #     reading an indeterminate pointer on purpose demonstrates nothing.
-#   ams_support_v2.ex.c:189 -- stream_index may be read unset in ams_neighbor_data_build.
+#   ams_support_v2.ex.c:189 -- stream_index may be read unset in ams_neighbor_data_build, and the
+#     cause is finding K42, not a loop guard: :177 is
+#       if (stream_objid == OPC_OBJID_INVALID ||
+#           op_ima_obj_attr_get (stream_objid, "dest stream", &stream_index) == OPC_COMPCODE_FAILURE)
+#               ams_sup_error (...);
+#     so when the FIRST test is true the attribute read never runs and :189 reads what it would
+#     have written. It is the same shape as tr_mac_op_v2.pr.c:2207 in a different file, and this
+#     product compiles both.
 # A THIRD site of the same kind is in apptrack_support.ex.c and this gate does NOT see it, because
 # the object is an ARRAY: apptrack_init_core writes char apptrack_dir [1024] only inside
 # `if (op_ima_sim_attr_exists ("Application Tracking Directory"))` at :98 and then strcmps it at
@@ -83,6 +109,9 @@ ams_support_v2.ex.c        conditional-uninitialized=1
 # ref/src and not only the compiled ones, and that file is deliberately out of the build (finding
 # K42, and the comment in CMakeLists.txt). Leaving it out of the list would make the gate report it
 # as unlisted, which is the gate working.
+#   * tr_mac_op_v2.pr.c:2207 is the sometimes-uninitialized=1, located 2026-12-21 rather than left
+#     as a count: `prop_delay` is the second operand of an `||` whose first call failing means the
+#     second never runs, and :2214 then reads it. See the K42 note above.
 #   * tr_mac_op_v2.pr.c:2530 -- `next_mac_node_objid` and `next_node_objid` may be read unset in
 #     `ring_reg`'s enter block. That is the CALLER side of finding K42: `get_next_node_id` declares
 #     `Objid next_node_id;` at :1598, calls tr_mac_error at :1646 with no return after it, and falls

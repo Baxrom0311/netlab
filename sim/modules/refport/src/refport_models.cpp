@@ -13,27 +13,28 @@
 #include "netlab/refport/ref_process.hpp"
 
 extern "C" {
-// The entry points ref/src/sink.pr.c defines. VosT_Obtype and VosT_Address are both void* in
-// include/opnet.h, so these signatures are the generated ones exactly.
+// The entry points ref/src/sink.pr.c defines, in the generated spelling. VosT_Address is void*
+// (vos.h:1147) but VosT_Obtype is NOT -- it is VosT_Poolmem_Class_Desc* (vos.h:1491) -- so init
+// and alloc are declared with that type and not with void*. Finding K46.
 void sink(void);
-void* _op_sink_init(int* init_block_ptr);
-void* _op_sink_alloc(void* obtype, int init_block);
+::VosT_Poolmem_Class_Desc* _op_sink_init(int* init_block_ptr);
+void* _op_sink_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
 void _op_sink_terminate(void);
 void _op_sink_diag(void);
 void _op_sink_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
 
 // The entry points ref/src/ip_encap_v4.pr.c defines.
 void ip_encap_v4(void);
-void* _op_ip_encap_v4_init(int* init_block_ptr);
-void* _op_ip_encap_v4_alloc(void* obtype, int init_block);
+::VosT_Poolmem_Class_Desc* _op_ip_encap_v4_init(int* init_block_ptr);
+void* _op_ip_encap_v4_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
 void _op_ip_encap_v4_terminate(void);
 void _op_ip_encap_v4_diag(void);
 void _op_ip_encap_v4_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
 
 // The entry points ref/src/tr_mac_op_v2.pr.c defines.
 void tr_mac_op_v2(void);
-void* _op_tr_mac_op_v2_init(int* init_block_ptr);
-void* _op_tr_mac_op_v2_alloc(void* obtype, int init_block);
+::VosT_Poolmem_Class_Desc* _op_tr_mac_op_v2_init(int* init_block_ptr);
+void* _op_tr_mac_op_v2_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
 void _op_tr_mac_op_v2_terminate(void);
 void _op_tr_mac_op_v2_diag(void);
 void _op_tr_mac_op_v2_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
