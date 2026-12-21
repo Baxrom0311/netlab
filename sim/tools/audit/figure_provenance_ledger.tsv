@@ -57,6 +57,7 @@
 # sim/tools/openflow/README.md: 1 rows, signal-filtered read of all lines on 1c8e1136 (measurement lines, with context where needed), 127 lines.
 # sim/tools/openflow/vectors/README.md: 1 rows, signal-filtered read of all lines on 1c8e1136 (measurement lines, with context where needed), 84 lines.
 # sim/modules/model/library/devices/README.md: 0 rows, signal-filtered read of all lines on 1c8e1136 (measurement lines, with context where needed), 21 lines; no measured figure block found.
+# sim/validation/reference/README.md: 0 rows, signal-filtered read of all lines on 1c8e1136 (measurement lines, with context where needed), 19 lines; no measured figure block found.
 sim/docs/apps.md	226	B	nodate	ctest -R netlab_apps_tests: 77 test cases, 1586 assertions	command recorded; no build, compiler or date in the block
 sim/docs/apps.md	242	C	vm,outside-tree,dup	open items measured against the reference while making udp-app-throughput correspond, 2026-12-10	restates the case document; capture tooling outside the tree
 sim/docs/apps.md	254	B	-	run-stats --seed 17001 is byte-identical with and without the frame	netlab-validate run-stats udp-app-throughput --seed 17001; the 'without' side is an uncommitted variant
