@@ -321,6 +321,34 @@ Model convert(Ctx& c, const fb::Model* root) {
         }
     }
 
+    if (const auto* v = root->streams()) {
+        m.streams.reserve(v->size());
+        for (flatbuffers::uoffset_t i = 0; i < v->size(); ++i) {
+            P p(c, "streams", static_cast<long>(i));
+            const auto* x = (*v)[i];
+            Stream st;
+            st.name = cvt_str(c, x->name());
+            st.src_node = cvt_str(c, x->src_node());
+            st.src_module = cvt_str(c, x->src_module());
+            st.src_index = x->src_index();
+            st.dst_node = cvt_str(c, x->dst_node());
+            st.dst_module = cvt_str(c, x->dst_module());
+            st.dst_index = x->dst_index();
+            st.delay = SimTime::from_ps(x->delay_ps());
+            st.forced = x->forced();
+            m.streams.push_back(std::move(st));
+        }
+        // The same rule `kModulePositionMinor` lives by: a document that declares a minor older
+        // than the field it carries is refused rather than patched. The check is on the vector
+        // being NON-EMPTY, because FlatBuffers cannot tell an absent vector from an empty one.
+        if (!m.streams.empty() && m.format_minor < kInterNodeStreamMinor) {
+            P pf(c, "streams");
+            c.fail(ErrorCode::UnsupportedVersion,
+                   "the document carries inter-node streams but declares format minor " +
+                       std::to_string(m.format_minor) + ", which predates them");
+        }
+    }
+
     if (const auto* v = root->scenarios()) {
         for (flatbuffers::uoffset_t i = 0; i < v->size(); ++i) {
             P p(c, "scenarios", static_cast<long>(i));

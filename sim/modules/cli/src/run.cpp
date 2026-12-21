@@ -264,6 +264,75 @@ std::string run_manifest(const RunOptions& opt, const RunOutcome& out, const mod
     return j.str();
 }
 
+// ---- the process graph ------------------------------------------------------------------------
+// The same shape as the netmodel path in execute_run: build, run, fill the summary, write the run
+// directory. It is short because `process::Network` already owns the pieces -- it drives its own
+// kernel from its own NetworkConfig, and its `write_results` has the same signature netmodel's
+// does, which is what `validate/src/runner.cpp` has relied on for both kinds of network all along.
+namespace {
+
+Result<RunOutcome> run_on_process_graph(const model::Model& m, const RunOptions& opt,
+                                       const ProcessInstantiator& make, RunOutcome out, Streams& io) {
+    ProcessInstanceOptions iopt;
+    iopt.scenario = opt.scenario;
+    iopt.seed = out.seed;
+    iopt.partitions = opt.partitions;
+    iopt.threads = opt.threads;
+    iopt.allow_missing_processes = opt.allow_missing_processes;
+    auto inst = make(m, iopt);
+    if (!inst) return fail(ExitCode::BadModel, "instantiate: " + inst.error());
+    process::Network& net = *inst->network;
+    // Never silent: a module left out is a node that is not running, and a caller reading the node
+    // count without reading this cannot claim the model ran.
+    for (const std::string& i : inst->inert) io.err << "netlab: warning: no process model for " << i << "\n";
+    if (opt.trace)
+        io.err << "netlab: warning: --trace records the netmodel event trace, and this model runs on "
+                  "the process graph; its own log goes to the results\n";
+
+    const auto t0 = std::chrono::steady_clock::now();
+    const auto ran = net.run_until(out.duration);
+    const auto t1 = std::chrono::steady_clock::now();
+    out.wall_us = static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count());
+    if (!ran) return fail(ExitCode::RunError, "run: the engine refused the run");
+    // A run that reported errors is a failed run even when the engine returned success: the models
+    // write to that channel themselves, and a scenario that filled it did not do what it was asked.
+    if (const auto errs = net.errors(); !errs.empty())
+        return fail(ExitCode::RunError,
+                    "run: " + errs.front().message +
+                        (errs.size() > 1 ? " (and " + std::to_string(errs.size() - 1) + " more)" : std::string()));
+
+    out.nodes = inst->nodes;
+    out.links = 0;  // this graph has none: the streams are the connectivity (see Model::streams)
+    // Counted AFTER the run, because a process registers its statistics in its begsim invocation
+    // and there are none to count before it.
+    out.statistics = 0;
+    for (const process::ObjType t : {process::ObjType::Processor, process::ObjType::Queue})
+        for (const process::ObjId id : net.objects_of(t))
+            if (const process::ProcessorModule* mod = net.module(id)) out.statistics += mod->stats().size();
+    out.events = net.sim().events_executed();
+    out.windows = net.sim().windows_executed();
+    out.partitions = inst->partitions;
+    out.threads = net.sim().effective_threads();
+    out.threads_requested = opt.threads;
+
+    if (!opt.out_dir.empty()) {
+        results::RunMeta meta;
+        meta.run_id = opt.run_id;
+        meta.seed = out.seed;
+        meta.config_hash = out.config_hash;
+        auto w = results::RunWriter::create(opt.out_dir, meta);
+        if (!w) return fail(ExitCode::ResultsError, "results: " + w.error().message);
+        if (auto r = net.write_results(*w); !r) return fail(ExitCode::ResultsError, "results: " + r.error().message);
+        if (auto r = w->close(); !r) return fail(ExitCode::ResultsError, "results: " + r.error().message);
+        out.dir = opt.out_dir;
+        if (auto r = write_text_file(opt.out_dir / "manifest.json", run_manifest(opt, out, m)); !r)
+            return std::unexpected(r.error());
+    }
+    return out;
+}
+
+}  // namespace
+
 Result<RunOutcome> execute_run(const model::Model& m, const RunOptions& opt, const Registry& reg, Streams& io) {
     const model::Scenario* sc = pick_scenario(m, opt.scenario);
     if (!opt.scenario.empty() && sc == nullptr)
@@ -290,6 +359,20 @@ Result<RunOutcome> execute_run(const model::Model& m, const RunOptions& opt, con
     if (!opt.out_dir.empty())
         if (auto r = prepare_results_dir(opt.out_dir, opt.force, opt.model_path, DirKind::Run); !r)
             return std::unexpected(r.error());
+
+    // WHICH GRAPH. A model with inter-node streams is a network of FSM process models and runs on
+    // `process::Network`; one with links runs where it always did. The model says which, so one
+    // file always runs one way and there is no flag to get wrong. A model with both is refused by
+    // the instantiator rather than half-run.
+    if (!m.streams.empty()) {
+        const ProcessInstantiator* make = reg.process_instantiator();
+        if (make == nullptr)
+            return fail(ExitCode::BadModel,
+                        "this model has inter-node streams, so it runs on the process graph, and this "
+                        "build has no process-graph builder registered (a build with no protocol "
+                        "modules has none)");
+        return run_on_process_graph(m, opt, *make, out, io);
+    }
 
     const netmodel::ProcessRegistry processes = reg.netmodel_registry(opt.allow_missing_processes);
     netmodel::InstantiateOptions iopt;

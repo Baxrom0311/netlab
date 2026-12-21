@@ -139,4 +139,20 @@ std::optional<std::string> attr_text(const netmodel::ProcessSpec& spec, std::str
     return std::nullopt;
 }
 
+bool Registry::set_process_instantiator(ProcessInstantiator f) {
+    if (!f) {
+        problems_.push_back("process instantiator: an empty function was offered");
+        return false;
+    }
+    if (process_instantiator_) {
+        // Two modules claiming to build the process graph is a misconfigured build, and the one
+        // already installed is kept: refusing the second is how every other registration here
+        // behaves, and silently replacing it would make which one runs depend on plugin order.
+        problems_.push_back("process instantiator: already set, the second was refused");
+        return false;
+    }
+    process_instantiator_ = std::move(f);
+    return true;
+}
+
 }  // namespace netlab::cli
