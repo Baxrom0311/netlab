@@ -138,9 +138,11 @@ clears a pass here. Twenty files are, all under `sim/modules/refport/ref/src/`:
 `ams_support_v2.ex.c` -- components 1 through 8 of the closure below, less component 5's
 companion, which has none -- and `tr_mac_op_v2.pr.c`.
 
-**Six more are compiled in and are NOT counted**, because nothing exercises them:
-`oms_pr.ex.c`, `oms_auto_addr_support.ex.c`, `tr_addr_resolve_sup.ex.c`, `oms_pkt_analyzer.ex.c`,
-`tr_notif_log_support.ex.c` and `tr_support.ex.c`. They are the include closure `tr_mac_op_v2.pr.c`
+**Five more are compiled in and are NOT counted**, because nothing exercises them:
+`oms_auto_addr_support.ex.c`, `tr_addr_resolve_sup.ex.c`, `oms_pkt_analyzer.ex.c`,
+`tr_notif_log_support.ex.c` and `tr_support.ex.c`. A sixth, `oms_pr.ex.c`, is in `ref/src/` and
+**not compiled in at all**: it deadlocks `ip_encap_v4` through finding K42, measured, so this
+product keeps its own five `oms_pr_*` analogues until that is resolved. They are the include closure `tr_mac_op_v2.pr.c`
 needed to compile and link, and each one's procedures sit on the connected branch of that model --
 which finding K43 makes unreachable in this product, because nothing creates a link object. Writing
 a test that merely calls one of them would move this figure and tell a reader nothing, so the figure

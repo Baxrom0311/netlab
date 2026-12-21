@@ -77,9 +77,12 @@ oms_ot_support.ex.c
 oms_dist_support.ex.c      sometimes-uninitialized=2
 ams_support_v2.ex.c        conditional-uninitialized=1
 #
-# The token-ring subtree, added 2026-12-21. `oms_pr.ex.c`, `tr_notif_log_support.ex.c` and
-# `tr_support.ex.c` carry no site of any of the four classes; the other four do, and two of them
-# matter beyond the count:
+# The token-ring subtree, added 2026-12-21. `tr_notif_log_support.ex.c` and `tr_support.ex.c` carry
+# no site of any of the four classes; the other four do, and two of them matter beyond the count.
+# `oms_pr.ex.c` is listed with no site, as it must be: this gate measures every reference file in
+# ref/src and not only the compiled ones, and that file is deliberately out of the build (finding
+# K42, and the comment in CMakeLists.txt). Leaving it out of the list would make the gate report it
+# as unlisted, which is the gate working.
 #   * tr_mac_op_v2.pr.c:2530 -- `next_mac_node_objid` and `next_node_objid` may be read unset in
 #     `ring_reg`'s enter block. That is the CALLER side of finding K42: `get_next_node_id` declares
 #     `Objid next_node_id;` at :1598, calls tr_mac_error at :1646 with no return after it, and falls

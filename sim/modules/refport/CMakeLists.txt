@@ -46,7 +46,6 @@ add_library(netlab_refport
   ref/src/oms_ot_support.ex.c
   ref/src/oms_dist_support.ex.c
   ref/src/ams_support_v2.ex.c
-  ref/src/oms_pr.ex.c
   ref/src/tr_support.ex.c
   ref/src/tr_notif_log_support.ex.c
   ref/src/oms_pkt_analyzer.ex.c
@@ -175,7 +174,6 @@ set_source_files_properties(
   ref/src/oms_ot_support.ex.c
   ref/src/oms_dist_support.ex.c
   ref/src/ams_support_v2.ex.c
-  ref/src/oms_pr.ex.c
   ref/src/tr_support.ex.c
   ref/src/tr_notif_log_support.ex.c
   ref/src/oms_pkt_analyzer.ex.c
@@ -235,19 +233,15 @@ set_source_files_properties(ref/src/tr_addr_resolve_sup.ex.c ref/src/tr_mac_op_v
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-stringop-overread")
 
-# ref/src/oms_pr.ex.c needs -Wno-format for two sites in one debug printer, and they are not the
-# same kind of thing:
-#   * :1169 is `sprintf (value_str, "%d", op_pro_id (...))`, which is correct against the
-#     reference's kernel -- kernel_include/pro_prim_prototypes.h:36-37 returns `int` -- and wrong
-#     only against OUR include/opnet.h:80, which invents OpT_Pro_Id as int64_t. 74 of the 555
-#     sources call op_pro_id and 40 of those lines format it with %d, so this will recur with every
-#     port. Finding K39 states what resolving it costs; it is not resolved here because the answer
-#     is netlab::process::ProId's encoding, which this module does not own.
-#   * :1165 is `sprintf (value_str, "%p", ...)` on a `List*` rather than a `void*`. That one is the
-#     reference's own and is harmless on every target this project builds for.
-set_source_files_properties(ref/src/oms_pr.ex.c TARGET_DIRECTORY netlab_refport
-  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-format")
-
+# ref/src/oms_pr.ex.c IS NOT COMPILED IN, and the reason is measured rather than chosen. It was,
+# for one commit on 2026-12-21, and ip_encap_v4 then DEADLOCKED: its INIT state calls oms_pr_attr_set
+# (ip_encap_v4.pr.c:604), which spins forever in prg_mt_spinlock_acquire at oms_pr.ex.c:578 because
+# the record's spinlock is still held from oms_pr_attr_get, which takes it at :735 and on the
+# attribute-type-mismatch path at :765 calls oms_pr_error -> op_sim_end with no release, relying on
+# that call not returning. Ours returns (finding K42). The file stays in ref/src with its provenance
+# so that the day K42 is resolved it is one line here to put it back; src/ref_ip_support.cpp says
+# the same at the five procedures it keeps. Its two -Wno-format sites, one of them finding K39's
+# OpT_Pro_Id formatting, are recorded in that comment and will be needed again then.
 # ref/src/oms_ext_file_support.ex.c needs two classes the block above does not cover, and BOTH are
 # defects in the reference rather than styles. Neither is patched (sim/AGENTS.md section 7).
 #   * -Wformat-security, four sites (:232, :264, :318, :414): each passes a CALLER'S string as

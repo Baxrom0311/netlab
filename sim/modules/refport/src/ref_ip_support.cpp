@@ -83,9 +83,32 @@ using netlab::refport::unimplemented;
 npk::Packet* pk(::Packet* p) { return reinterpret_cast<npk::Packet*>(p); }
 ::Packet* cpk(npk::Packet* p) { return reinterpret_cast<::Packet*>(p); }
 
-// The HandleBox table that interned one OmsT_Pr_Handle per ProHandle went with the oms_pr.h block
-// below on 2026-12-21: the reference's own oms_pr.ex.c holds its records, so nothing here hands an
-// opaque registry pointer out any more.
+// A registry handle as the reference holds it: an opaque pointer. OmsT_Pr_Handle is
+// `OmsT_Pr_Process_Record*` and the reference never looks inside it, so the record carries ours.
+// One box per distinct ProHandle, interned and owned here, because oms_pr_process_discover hands
+// a handle out on every call and the reference's models never give one back -- a box per call
+// would grow without bound in a long run. The table is keyed by the handle and read only for
+// identity, so it reaches no ordering and no result.
+struct HandleBox {
+    np::ProHandle h;
+};
+std::map<np::ProHandle, std::unique_ptr<HandleBox>>& handle_boxes() {
+    static std::map<np::ProHandle, std::unique_ptr<HandleBox>> t;
+    return t;
+}
+std::mutex& handle_boxes_mutex() {
+    static std::mutex m;
+    return m;
+}
+::OmsT_Pr_Handle box(np::ProHandle h) {
+    std::lock_guard lk(handle_boxes_mutex());
+    auto& slot = handle_boxes()[h];
+    if (!slot) slot = std::make_unique<HandleBox>(HandleBox{h});
+    return reinterpret_cast<::OmsT_Pr_Handle>(slot.get());
+}
+np::ProHandle unbox(::OmsT_Pr_Handle p) {
+    return p == nullptr ? np::ProHandle{} : reinterpret_cast<const HandleBox*>(p)->h;
+}
 
 std::string_view sv(const char* s) { return s == nullptr ? std::string_view{} : std::string_view{s}; }
 // The inverse of ip_dgram_fields_set, for the reference's `access` form. DECAP
@@ -389,19 +412,197 @@ void ipnl_protwarn_mcast_no_major_port_specified(::Packet*, ::InetT_Address dest
 }
 
 // ---- oms_pr.h -------------------------------------------------------------------------------
-// oms_pr_process_register, oms_pr_attr_set, oms_pr_attr_get, oms_pr_process_discover and
-// oms_pr_print_registry were OURS here until 2026-12-21, written over netlab::oms's registry for
-// ip_encap_v4. ref/src/oms_pr.ex.c is now the reference's own and defines all five, so these
-// analogues are gone -- the same call the oms_tan.h note below records, for the same reason: a
-// real implementation beats a reconstruction (sim/AGENTS.md section 7).
+// THESE FIVE STAY OURS, and the reference's own ref/src/oms_pr.ex.c is out of the build because of
+// a measurement, not a preference. Swapping to it was tried on 2026-12-21 -- a real implementation
+// beats a reconstruction (sim/AGENTS.md section 7), which is the call the oms_tan.h note below
+// records -- and it HANGS. Measured under gdb: ip_encap_v4's INIT state calls oms_pr_attr_set
+// (ip_encap_v4.pr.c:604), which spins forever in prg_mt_spinlock_acquire at oms_pr.ex.c:578
+// because the record's spinlock is already held. It is held because oms_pr_attr_get acquires it at
+// :735 and, when a caller asks for an attribute whose stored type differs, calls oms_pr_error at
+// :765 -- which goes to op_sim_end -- with NO RELEASE on that path, because the reference's
+// op_sim_end does not return. Ours does (finding K42), so the lock is never given back. That is the
+// same finding the token-ring subtree found at tr_mac_op_v2.pr.c:1646 and :2550, in a second
+// reference file and with a worse consequence: there it loops, here it deadlocks a procedure
+// ip_encap_v4 uses on every run. The swap is blocked on K42 and not on anything in this file.
 //
-// THE LINKER IS WHAT FOUND IT, and only on the FULL build. netlab_refport_tests linked and passed
-// with both definitions present, because a static archive contributes an object only when a symbol
-// in it is wanted and nothing in that binary wanted oms_pr.ex.c's; netlab_device_coverage_tests
-// does, and reported five multiple definitions at once. tests/whole_archive_link.cmake was written
-// the same day for the undefined-symbol half of exactly this and did not catch this half, because
-// it read only the undefined references out of the link; it now requires the link to report
-// nothing else at all.
+// utilities/oms/oms_pr.ex.c sets four attributes on every record it creates -- "node objid",
+// "module objid", "process handle" and "process name" -- and its own models read them back
+// (ip_encap_v4's STRM_DEMUX asks for "module objid", and discovers by "node objid"). This
+// product's registry keeps node, module and name as members of the record rather than as
+// attributes, so the four are set here as well, which is what makes a reference model's reads
+// answer.
+::OmsT_Pr_Handle oms_pr_process_register(::Objid node_objid, ::Objid module_objid,
+                                         ::Prohandle op_pro_handle, const char* process_name) {
+    const np::ProHandle self{op_pro_handle.module, op_pro_handle.slot, op_pro_handle.gen};
+    auto r = oms::oms_pr_process_register(oid(node_objid), oid(module_objid), self, sv(process_name));
+    if (!r) return OPC_NIL;
+    (void)oms::oms_pr_attr_set(*r, "node objid", np::AttrValue{static_cast<np::ObjId>(node_objid)});
+    (void)oms::oms_pr_attr_set(*r, "module objid", np::AttrValue{static_cast<np::ObjId>(module_objid)});
+    (void)oms::oms_pr_attr_set(*r, "process name", np::AttrValue{std::string(sv(process_name))});
+    return box(*r);
+}
+
+// Variadic in the reference: (handle, name, type, value [, name, type, value]...) ending in a NIL
+// name. ip_encap_v4 passes one triple and a terminating OPC_NIL.
+::Compcode oms_pr_attr_set(::OmsT_Pr_Handle pr_handle, ...) {
+    const np::ProHandle h = unbox(pr_handle);
+    if (!h.valid()) return OPC_COMPCODE_FAILURE;
+    va_list ap;
+    va_start(ap, pr_handle);
+    ::Compcode rc = OPC_COMPCODE_SUCCESS;
+    for (;;) {
+        const char* name = va_arg(ap, const char*);
+        if (name == nullptr) break;
+        const int type = va_arg(ap, int);
+        np::AttrValue v;
+        switch (type) {
+            case OMSC_PR_STRING: v = np::AttrValue{std::string(sv(va_arg(ap, const char*)))}; break;
+            case OMSC_PR_OBJID: v = np::AttrValue{static_cast<np::ObjId>(va_arg(ap, ::Objid))}; break;
+            case OMSC_PR_NUMBER: v = np::AttrValue{va_arg(ap, double)}; break;
+            case OMSC_PR_INT32: v = np::AttrValue{static_cast<std::int64_t>(va_arg(ap, int))}; break;
+            case OMSC_PR_INT64: v = np::AttrValue{static_cast<std::int64_t>(va_arg(ap, long long))}; break;
+            default:
+                va_end(ap);
+                unimplemented("oms_pr_attr_set (attribute type with no analogue)");
+        }
+        if (!oms::oms_pr_attr_set(h, sv(name), std::move(v))) rc = OPC_COMPCODE_FAILURE;
+    }
+    va_end(ap);
+    return rc;
+}
+
+// (handle, name, type, out_ptr [, OPC_NIL]). The reference's own callers pass the out-pointer and
+// sometimes a terminating OPC_NIL, which is read and discarded.
+// The reference's oms_pr.h fixes this parameter list, and its own oms_pr.ex.c does the same
+// `va_start (alist, attr_type)` on the same enum. An unscoped C enum undergoes default argument
+// promotion, which makes it a formally invalid va_start anchor; Clang says so (-Wvarargs) and GCC
+// does not. There is no later named parameter to anchor on without changing a signature the
+// reference's header declares, so the one diagnostic is turned off at the one site rather than
+// for the file. The guard is because GCC does not know the name.
+#if defined(__clang__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wvarargs"
+#endif
+::Compcode oms_pr_attr_get(::OmsT_Pr_Handle pr_handle, const char* attr_name, ::OmsC_Attr_Type attr_type, ...) {
+    const np::ProHandle h = unbox(pr_handle);
+    if (!h.valid()) return OPC_COMPCODE_FAILURE;
+    auto r = oms::oms_pr_attr_get(h, sv(attr_name), static_cast<np::PrAttrType>(attr_type));
+    va_list ap;
+    va_start(ap, attr_type);
+    ::Compcode rc = OPC_COMPCODE_FAILURE;
+    switch (attr_type) {
+        case OMSC_PR_STRING: {
+            char* out = va_arg(ap, char*);
+            if (r && out != nullptr) {
+                if (const auto* s = std::get_if<std::string>(&*r)) {
+                    std::strcpy(out, s->c_str());
+                    rc = OPC_COMPCODE_SUCCESS;
+                }
+            }
+            break;
+        }
+        case OMSC_PR_OBJID: {
+            auto* out = va_arg(ap, ::Objid*);
+            if (r && out != nullptr) {
+                if (const auto* o = std::get_if<np::ObjId>(&*r)) { *out = cid(*o); rc = OPC_COMPCODE_SUCCESS; }
+            }
+            break;
+        }
+        case OMSC_PR_NUMBER: {
+            auto* out = va_arg(ap, double*);
+            if (r && out != nullptr) {
+                if (const auto* d = std::get_if<double>(&*r)) { *out = *d; rc = OPC_COMPCODE_SUCCESS; }
+            }
+            break;
+        }
+        // The two integer widths differ in the out-pointer the caller passes, exactly as
+        // op_ici_attr_get_int32 and _int64 do: an OMSC_PR_INT32 read writes four bytes.
+        case OMSC_PR_INT32: {
+            auto* out = va_arg(ap, OpT_Int32*);
+            if (r && out != nullptr) {
+                if (const auto* i = std::get_if<std::int64_t>(&*r)) {
+                    *out = static_cast<OpT_Int32>(*i);
+                    rc = OPC_COMPCODE_SUCCESS;
+                }
+            }
+            break;
+        }
+        case OMSC_PR_INT64: {
+            auto* out = va_arg(ap, OpT_Int64*);
+            if (r && out != nullptr) {
+                if (const auto* i = std::get_if<std::int64_t>(&*r)) { *out = *i; rc = OPC_COMPCODE_SUCCESS; }
+            }
+            break;
+        }
+        default:
+            va_end(ap);
+            unimplemented("oms_pr_attr_get (attribute type with no analogue)");
+    }
+    va_end(ap);
+    return rc;
+}
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#endif
+
+// (neighbour objid, list, name, type, value ... , OPC_NIL). utilities/oms/oms_pr.ex.c uses
+// `neighbor_objid` for one thing only: `node_objid = op_topo_parent (neighbor_objid)`, which
+// scopes the search to that MODULE's node; when it is OPC_OBJID_INVALID the scope comes instead
+// from a "node objid" match attribute, or from the parent of a "module objid" one. The attribute
+// stays in the comparison list either way. Every discovered handle is appended to the caller's
+// list in the order oms_pr_process_discover returns them, which is by handle and so is
+// partition-independent.
+::Compcode oms_pr_process_discover(::Objid neighbor_objid, ::List* pr_handle_list_ptr,
+                                   const char* attr0_name, ...) {
+    if (pr_handle_list_ptr == nullptr) return OPC_COMPCODE_FAILURE;
+    prg_list_init(pr_handle_list_ptr);
+    np::ObjId node = np::kInvalidObjId;
+    if (neighbor_objid != OPC_OBJID_INVALID)
+        node = kp::op_topo_parent(oid(neighbor_objid)).value_or(np::kInvalidObjId);
+    std::vector<std::pair<std::string, np::AttrValue>> match;
+    va_list ap;
+    va_start(ap, attr0_name);
+    for (const char* name = attr0_name; name != nullptr; name = va_arg(ap, const char*)) {
+        const int type = va_arg(ap, int);
+        switch (type) {
+            case OMSC_PR_STRING:
+                match.emplace_back(name, np::AttrValue{std::string(sv(va_arg(ap, const char*)))});
+                break;
+            case OMSC_PR_OBJID: {
+                const auto id = static_cast<np::ObjId>(va_arg(ap, ::Objid));
+                match.emplace_back(name, np::AttrValue{id});
+                if (node == np::kInvalidObjId) {
+                    if (std::strcmp(name, "node objid") == 0)
+                        node = id;
+                    else if (std::strcmp(name, "module objid") == 0)
+                        node = kp::op_topo_parent(id).value_or(np::kInvalidObjId);
+                }
+                break;
+            }
+            case OMSC_PR_NUMBER: match.emplace_back(name, np::AttrValue{va_arg(ap, double)}); break;
+            case OMSC_PR_INT32:
+                match.emplace_back(name, np::AttrValue{static_cast<std::int64_t>(va_arg(ap, int))});
+                break;
+            case OMSC_PR_INT64:
+                match.emplace_back(name, np::AttrValue{static_cast<std::int64_t>(va_arg(ap, long long))});
+                break;
+            default:
+                va_end(ap);
+                unimplemented("oms_pr_process_discover (attribute type with no analogue)");
+        }
+    }
+    va_end(ap);
+    auto r = oms::oms_pr_process_discover(node, std::string_view{}, match);
+    if (!r) return OPC_COMPCODE_FAILURE;
+    for (const np::ProHandle& h : *r) {
+        ::OmsT_Pr_Handle b = box(h);
+        if (b == nullptr) return OPC_COMPCODE_FAILURE;
+        (void)prg_list_insert(pr_handle_list_ptr, b, PRGC_LISTPOS_TAIL);
+    }
+    return r->empty() ? OPC_COMPCODE_FAILURE : OPC_COMPCODE_SUCCESS;
+}
+
+void oms_pr_print_registry(::Objid node_id) { (void)oms::oms_pr_print_registry(oid(node_id)); }
 
 // ---- oms_tan.h ------------------------------------------------------------------------------
 // oms_tan_neighbor_streams_find was OURS here until 2026-12-21, written for ip_encap_v4 over

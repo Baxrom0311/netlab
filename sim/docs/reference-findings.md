@@ -9163,9 +9163,25 @@ should not spend it again.
   relies on not coming back behaves this way. Not resolved here: making the call not return is a
   change to `sim/modules/process`'s KP contract and to every model in the build, and it has to be
   reconciled with determinism across partitionings, which is why it is routed rather than patched.
+- **Second site, and the one that costs most.** `utilities/oms/oms_pr.ex.c` depends on the same
+  thing and deadlocks on it. `oms_pr_attr_get` acquires the process record's own spinlock at `:735`
+  and, when a caller asks for an attribute whose stored type differs, calls `oms_pr_error` at `:765`
+  -- which goes to `op_sim_end` -- with **no release on that path**, because the reference's
+  `op_sim_end` does not return. Ours does, so the lock is never given back, and the next
+  `oms_pr_attr_set` on that record spins in `prg_mt_spinlock_acquire` at `:578` forever. Measured by
+  compiling the reference's own `oms_pr.ex.c` in for one commit on 2026-12-21 in place of this
+  product's five analogues in `sim/modules/refport/src/ref_ip_support.cpp`: `ip_encap_v4`'s INIT
+  state calls `oms_pr_attr_set` at `ip_encap_v4.pr.c:604`, and `netlab_refport_tests` went from
+  about four minutes to past twenty-five with no further case reported; the stack under `gdb` is
+  `ip_encap_v4` -> `oms_pr_attr_set` -> `prg_mt_spinlock_acquire`, spinning. The file is therefore
+  **in `ref/src/` with its provenance and out of the build**, with the reason at the five procedures
+  it would have replaced and in `CMakeLists.txt`, and putting it back is one line the day this
+  finding is resolved. **This is what makes K42 a blocker rather than a note**: it is not one model's
+  error path, it is a lock the library's own registry leaves held.
 - **Tests:** `netlab_refport_tests "[tr]"`, the case named
   "the same defaultless chain takes its FIRST transition when the mode says connected", which
-  states what it would assert and why it cannot run it.
+  states what it would assert and why it cannot run it. The `oms_pr` site has no test, because a
+  test that reaches it does not finish.
 
 ### K43 — no link, point transmitter or point receiver object exists in this product
 
