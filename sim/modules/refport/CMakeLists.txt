@@ -229,41 +229,51 @@ set_source_files_properties(ref/src/oms_auto_addr_support.ex.c ref/src/oms_pkt_a
 # actually over-read; the declaration is simply wrong. sim/AGENTS.md section 7 forbids bending a
 # reference header to fit, and here the header IS the defect, so neither it nor the sources are
 # touched. Finding K40.
-#
 # -Wstringop-overread is GCC'S SPELLING and Clang does not know it. Under -Werror an unknown
-# warning option is itself an error (-Wunknown-warning-option), so this suppression, written to
-# relax two files, failed the Clang build of EVERY target that links this library. Measured on
-# this machine 2026-12-21 on main at 48bb6205: 2 errors, one per file, and no other diagnostic
-# reached. Hence the generator expression: a compiler-specific flag is never spelled
-# unconditionally.
+# warning option is itself an error (-Wunknown-warning-option), so the unconditional form did not
+# relax these two files -- it failed the Clang compile of them and of every target that links this
+# library. Measured on this machine 2026-12-21 on main at 48bb6205: 2 errors, one per file, and no
+# other diagnostic reached, which is the part that cost something, because the two real defects
+# Clang alone sees in this library were behind it. CONTRACT.md:203 requires both compilers.
+# Finding K45, and sim/AGENTS.md section 7a is the rule. All twenty -Wno-* flags this module passes
+# were probed against both compilers the same day: this is the ONLY one Clang rejects, so the guard
+# is needed here and the Clang-only spellings below need none -- they are guarded anyway, because a
+# flag that names one compiler should say so.
 set_source_files_properties(ref/src/tr_addr_resolve_sup.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS
     "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>")
 
-# ref/src/tr_mac_op_v2.pr.c needs K40's flag and one more that is CLANG'S ALONE, and the second
-# one survives the op_sim_end fix on purpose. tr_mac_op_v2.pr.c:2207 is
+# ref/src/tr_mac_op_v2.pr.c needs K40's flag and one more that is Clang's alone, and the second one
+# SURVIVES THE op_sim_end FIX ON PURPOSE. tr_mac_op_v2.pr.c:2207 is
 #   if (op_ima_obj_attr_get (..., "Station Latency", &st_latency) == OPC_COMPCODE_FAILURE ||
 #       op_ima_obj_attr_get (..., "Hop Propagation Delay", &prop_delay) == OPC_COMPCODE_FAILURE)
 #           tr_mac_error (...);
-# and :2214 then reads prop_delay, which the short-circuited second call never wrote. Since
-# 2026-12-21 op_sim_end does not return at the C boundary, so the read is not REACHED any more --
-# but Clang does not propagate noreturn through tr_mac_error, the reference's own error procedure
-# (measured: declaring op_sim_end noreturn removes the two DIRECT-call sites at oms_dt.ex.c:225 and
-# none of the four that go through a wrapper), so the diagnostic stays. It is a third site of
-# finding K42 and the flow gate's baseline carries it.
+# and :2214 then reads prop_delay, which the short-circuited second call never wrote. It is a third
+# site of finding K42, found by Clang rather than by reading -- the register's own site list had
+# :1646 and :2550 and missed it. Since 2026-12-21 op_sim_end does not return at the C boundary, so
+# the read is not REACHED any more, but Clang does not propagate noreturn through tr_mac_error:
+# measured, declaring op_sim_end noreturn removes the two DIRECT-call sites (oms_dt.ex.c:225) and
+# none of the four behind a wrapper. Behaviour fixed, diagnostic kept, and the flow gate's baseline
+# carries the site.
 set_source_files_properties(ref/src/tr_mac_op_v2.pr.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS
-    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>;-Wno-sometimes-uninitialized")
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
 
-# ref/src/oms_dist_support.ex.c: finding K34's two sites, Clang's alone -- GCC 15 reports neither at
-# -O0, -O1 or -O2. The flow gate's baseline carries both counts. This suppression is why the Clang
-# build of the whole tree is green; without it -Werror stops at the first of the two.
+# ref/src/oms_dist_support.ex.c: `dist_handle` is genuinely read uninitialised. In the "scripted"
+# branch it is assigned only inside `if (dist_arg_count == 1)` (:191 and :305), and the branch falls
+# through to use it when that condition is false. Clang reports it as -Wsometimes-uninitialized at
+# every optimisation level; GCC 15.2 reports it at none of -O0, -O1 or -O2, which is the measurement
+# #223 made for this exact conditional shape and the reason netlab_refport_flow_gate exists. The
+# reference reads a variable it never wrote. **This is finding K34**, filed on 2026-12-21 with these
+# same two line numbers, and not a new one -- it was recorded a second time as K44 the same day by a
+# Clang build that found it independently; K44's entry now points here. The suppression is
+# Clang-only because GCC has nothing to suppress.
 set_source_files_properties(ref/src/oms_dist_support.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS
-    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-sometimes-uninitialized")
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
 
 # ref/src/oms_pr.ex.c IS NOT COMPILED IN, and the reason is measured rather than chosen. It was,
 # for one commit on 2026-12-21, and ip_encap_v4 then DEADLOCKED: its INIT state calls oms_pr_attr_set

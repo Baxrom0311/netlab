@@ -9413,6 +9413,18 @@ should not spend it again.
   `tr_mac_error ("Unable to locate neighbor node", ...)` at `:1646` inside a branch with **no return
   of any kind after it**, and falls off the end of the function; and `ring_reg`'s enter block calls
   `tr_mac_error` at `:2550` and carries straight on into the traversal that calls it.
+- **A third site, found by Clang on 2026-12-21 and missed by reading.**
+  `tr_mac_op_v2.pr.c:2207` writes `prop_delay` only inside the right-hand operand of a
+  short-circuiting `||`:
+  `if (op_ima_obj_attr_get (..., "Station Latency", &st_latency) == OPC_COMPCODE_FAILURE || op_ima_obj_attr_get (..., "Hop Propagation Delay", &prop_delay) == OPC_COMPCODE_FAILURE)`.
+  When the **first** call fails the second never runs, `prop_delay` is never written, and `:2214`
+  reads it into `tr_attrs_ptr->Tk_Hop_Delay [Tr_My_Ring_Index]`. The reference is correct here
+  **only because `tr_mac_error` -> `op_sim_end` does not return.** Ours returns, so the read
+  happens. That makes this the same root as the unreleased spinlock above in a different shape --
+  an unwritten variable rather than an unreleased lock -- and it is the shape that generalises:
+  any `op_sim_end` on an error path may be guarding a value the following code reads.
+  **`clang++ 21.1.8` reports it at `-Wsometimes-uninitialized`; GCC 15.2 reports it at no
+  optimisation level**, and this site was not in the list above, which was built by reading.
 - **Observable:** measured on this machine under `gdb`, driving `tr_mac_op_v2` into `ring_reg` with
   no link present: the stack is `get_next_node_id` -> `tr_mac_error` -> `op_sim_end` ->
   `Network::end_simulation` -> `Network::hname`, repeating without bound; the run never returns.
@@ -9562,7 +9574,27 @@ should not spend it again.
   `LinkDuplex` returns nothing) in the case named for it, so that the day links exist the case has
   to be rewritten rather than quietly keep passing.
 
-### K44 — OUR GCC-only suppression failed the Clang build of the entire tree
+### K44 — withdrawn: this is K34, found a second time by Clang
+
+- **Module:** refport
+- **Status:** closed 2026-12-21, VERIFIED -- a duplicate, not a defect that went away
+- **Reference:** `utilities/oms/oms_dist_support.ex.c:191` and `:305`
+- **Ours:** `sim/modules/refport/ref/src/oms_dist_support.ex.c`,
+  `sim/modules/refport/tests/flow_gate_baseline.txt`
+- **What differs:** nothing that **K34** does not already say. This number was opened on
+  2026-12-21 for `dist_handle` being read without ever being written in the `"scripted"` branch,
+  from a Clang build that found it independently -- the same file, the same two line numbers, the
+  same condition and the same GCC/Clang asymmetry that K34 had recorded as VERIFIED earlier the same
+  day. The number is kept rather than deleted because `CMakeLists.txt` cited it; that citation now
+  names K34.
+- **Observable:** the duplication itself, and it is the reason to write this down. The register's
+  machine check counts entries and compares the total to the declared count; it cannot see that two
+  entries describe one defect, so a rediscovery inflates the count and splits the record of one
+  thing across two places. Two independent routes to the same site is evidence the site is real --
+  it is not a second finding.
+- **Tests:** `netlab_refport_flow_gate` ratchets the two sites, under K34.
+
+### K45 — OUR GCC-only suppression failed the Clang build of the entire tree
 
 - **Module:** refport
 - **Status:** open 2026-12-21, VERIFIED -- fixed the same day and recorded because the class is
@@ -9599,3 +9631,4 @@ should not spend it again.
 - **Tests:** none directly -- a build configuration cannot be asserted from inside the build it
   configures. What covers it is that the Clang build is now run and green: `netlab_refport_tests`,
   2750 assertions in 91 cases, under clang 21.1.8 as well as GCC 15.2.0.
+
