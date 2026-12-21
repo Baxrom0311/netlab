@@ -1054,8 +1054,8 @@ double op_pk_stamp_time_get(const ::Packet* p) {
 }
 
 // ---- op_sar_* ---------------------------------------------------------------------------------
-// The five tr/tr_mac_op_v2.pr.c reaches (:3099 creates the reassembly buffer in `init`'s connected
-// branch, :1224-1229 use it). They stood among the procedures "with no analogue" below, which was
+// The five tr/tr_mac_op_v2.pr.c reaches (:3098 creates the reassembly buffer in `init`'s connected
+// branch, :1220-1225 use it). They stood among the procedures "with no analogue" below, which was
 // false: kp::op_sar_* has implemented them since the SAR wave. The other thirteen stay there until
 // a ported file reaches one, because two of the option bits are numbered the other way round in
 // opnet.h and in sar.hpp (FLUSH_AUTO / FLUSH_TIMED) and nothing here has had to settle which.
@@ -1086,7 +1086,7 @@ np::Sbhandle sb(::Sbhandle h) {
     return r->get();
 }
 ::Boolean op_sar_pk_is_segment(const ::Packet* pkptr) { return pkptr && kp::op_sar_pk_is_segment(*pk(pkptr)); }
-// The buffer takes the segment: tr_mac_op_v2.pr.c:1226 never touches data_pkptr again.
+// The buffer takes the segment: tr/tr_mac_op_v2.pr.c:1222 never touches data_pkptr again.
 ::Compcode op_sar_rsmbuf_seg_insert(::Sbhandle buf, ::Packet* pkptr) {
     if (buf == nullptr || pkptr == nullptr) return OPC_COMPCODE_FAILURE;
     std::unique_ptr<npk::Packet> owned(pk(pkptr));
@@ -1220,7 +1220,7 @@ OpT_Pro_Id op_pro_id(::Prohandle h) { return kp::op_pro_id(in_ph(h)).value_or(np
 // (SimT_Objid mod_objid)`); kp::op_pro_root takes a process handle and is a different question.
 // A module's root handle is fixed when the module is created, so reading another module's -- which
 // is what a MAC registering itself in the process registry does with its own objid
-// (tr/tr_mac_op_v2.pr.c:3111) and what a neighbour does with someone else's -- reads nothing a
+// (tr/tr_mac_op_v2.pr.c:3107) and what a neighbour does with someone else's -- reads nothing a
 // running partition writes.
 ::Prohandle op_pro_root(::Objid module_objid) {
     auto m = kp::op_kp_module_of(oid(module_objid));

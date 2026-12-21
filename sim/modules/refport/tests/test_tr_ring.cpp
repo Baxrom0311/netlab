@@ -1,6 +1,6 @@
 // The reference's token-ring MAC on a network that HAS a transmitter, a receiver and a link
 // (finding K43). PROVENANCE: ours; what is asserted is what ref/src/tr_mac_op_v2.pr.c does, cited
-// by line.
+// by line: OUR COPY's lines, which run four later than the extraction's.
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstdint>
@@ -86,14 +86,14 @@ Station add_station(Network& net, const std::string& name, const Cfg& c, kernel:
     ModuleAttrs a;
     a.process_model = c.mac_model;
     // A queue, because the reference tells a directly connected MAC from a hub port by asking the
-    // far receiver for a QUEUE (tr_mac_op_v2.pr.c:1632-1638).
+    // far receiver for a QUEUE (ref/src/tr_mac_op_v2.pr.c:1636-1641).
     s.mac = *net.add_module(s.node, "mac", ModuleKind::Queue, a);
     a.process_model = "test_relay";
     s.tx = *net.add_module(s.node, "pt_0", ModuleKind::PtTx, a);
     s.rx = *net.add_module(s.node, "pr_0", ModuleKind::PtRx, a);
     net.set_attr(s.tx, "data rate", AttrValue{1.6e7});
     net.set_attr(s.rx, "data rate", AttrValue{1.6e7});
-    // PHY_OUT_STRM and PHY_IN_STRM are both 0 (:88, :91).
+    // PHY_OUT_STRM and PHY_IN_STRM are both 0 (:91, :88).
     REQUIRE(net.add_stream(s.mac, s.tx, StreamAttrs{.src_index = 0, .dest_index = 0}).has_value());
     REQUIRE(net.add_stream(s.rx, s.mac, StreamAttrs{.src_index = 0, .dest_index = 0}).has_value());
     if (c.mac_parameters) {
@@ -187,7 +187,7 @@ private:
             if (static_cast<Objid>((*g_stations)[i].node) == own_node) break;
         Walk& w = (*g_walks)[i];
         const Objid mac = static_cast<Objid>((*g_stations)[i].mac);
-        // `init`, ref/src/tr_mac_op_v2.pr.c:3080 and :3083.
+        // `init`, ref/src/tr_mac_op_v2.pr.c:3078 and :3081.
         w.txs = ::op_topo_assoc_count(mac, OPC_TOPO_ASSOC_OUT, OPC_OBJTYPE_PTTX);
         w.tx = ::op_topo_assoc(mac, OPC_TOPO_ASSOC_OUT, OPC_OBJTYPE_PTTX, 0);
         w.links = ::op_topo_assoc_count(w.tx, OPC_TOPO_ASSOC_OUT, OPC_OBJMTYPE_LINK);
@@ -195,13 +195,13 @@ private:
         // neighbourhood that was asked for as queues.
         w.nodes = ::op_topo_object_count(OPC_OBJMTYPE_NODE);
         w.in_modules = ::op_topo_assoc_count(mac, OPC_TOPO_ASSOC_IN, OPC_OBJMTYPE_MODULE);
-        // `shared_init`, :2716-2723: the transmitter's channel and its data rate.
+        // `shared_init`, :2714-2721: the transmitter's channel and its data rate.
         Objid comp = OPC_OBJID_INVALID;
         (void)::op_ima_obj_attr_get(w.tx, "channel", &comp);
         w.tx_channel = ::op_topo_child(comp, OPC_OBJTYPE_PTTXCH, 0);
         w.bps_ok = ::op_ima_obj_attr_get(w.tx_channel, "data rate", &w.bps) == OPC_COMPCODE_SUCCESS;
         if (w.links == 0) return;
-        // `ring_reg`, :2496-2502, then get_next_node_id's :1621-1638 and the loop's :2540-2544.
+        // `ring_reg`, :2496-2502, then get_next_node_id's :1621-1641 and the loop's :2538-2544.
         w.link = ::op_topo_assoc(w.tx, OPC_TOPO_ASSOC_OUT, OPC_OBJMTYPE_LINK, 0);
         w.next_node = ::op_topo_assoc(w.link, OPC_TOPO_ASSOC_OUT, OPC_OBJTYPE_NDFIX, 0);
         if (w.next_node == own_node) w.next_node = ::op_topo_assoc(w.link, OPC_TOPO_ASSOC_OUT, OPC_OBJTYPE_NDFIX, 1);
@@ -269,18 +269,18 @@ TEST_CASE("K43 the reference's walk from a MAC to its transmitter, link and neig
         const Walk& w = r.walks[i];
         const Station& own = r.st[i];
         const Station& far = r.st[1 - i];
-        // :3080 finds the transmitter and :3083 counts ONE link, so :3086's `== 0` is false.
+        // :3078 finds the transmitter and :3081 counts ONE link, so :3086's `== 0` is false.
         CHECK(w.txs == 1);
         CHECK(w.tx == static_cast<Objid>(own.tx));
         CHECK(w.links == 1);
         CHECK(w.next_node == static_cast<Objid>(far.node));
         CHECK(w.node_link == w.link);
         CHECK(w.rx == static_cast<Objid>(far.rx));
-        // :1632-1638: no processor behind the far receiver and one queue -- a directly connected MAC.
+        // :1636-1641: no processor behind the far receiver and one queue -- a directly connected MAC.
         CHECK(w.procs == 0);
         CHECK(w.queues == 1);
         CHECK(w.far_mac == static_cast<Objid>(far.mac));
-        // :2723 reads the ring's bit rate off the transmitter's channel.
+        // :2721 reads the ring's bit rate off the transmitter's channel.
         CHECK(w.bps_ok);
         CHECK(w.bps == 1.6e7);
         // K48: two nodes, not one network; one module feeds the MAC, its receiver.
@@ -335,7 +335,7 @@ TEST_CASE("K43 the walk answers the same in every partitioning and thread count"
 // unreachable -- ref/src/tr_mac_op_v2.pr.c:3091-3128 -- and runs it as far as the registration at
 // :3123-3127, whose third triple is `"auto address handle", OMSC_PR_POINTER, oms_aa_handle`. Our
 // process registry has no pointer attribute (src/ref_ip_support.cpp, oms_pr_attr_set), and refuses
-// by name. Run by the ctest entry netlab_refport_tr_ring_next_blocker, which requires that message
+// by name -- finding K49. Run by the ctest entry netlab_refport_tr_ring_next_blocker, which requires that message
 // and no other: op_sar_buf_create (:3102) and op_pro_root (:3111) are on the way and each aborted
 // in its own name before this change answered it.
 TEST_CASE("K43 init on a connected station runs its connected branch up to the pointer attribute",

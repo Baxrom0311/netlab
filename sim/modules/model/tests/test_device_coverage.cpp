@@ -610,7 +610,7 @@ TEST_CASE("a link between two library devices is what each port's MAC finds", "[
 
     using V = std::vector<process::ObjId>;
     const auto out = process::TopoAssoc::Out;
-    // The reference's walk, tr/tr_mac_op_v2.pr.c:3078-3081 and :2536-2541, over the library's own
+    // The reference's walk, tr/tr_mac_op_v2.pr.c:3074-3077 and :2534-2540, over the library's own
     // wiring: port 0's MAC reaches its transmitter, the link, the far receiver and the far MAC.
     CHECK(net.associations(a->module("mac_0"), out, process::ObjType::PtTx) == V{a->module("phy_tx_0")});
     CHECK(net.associations(a->module("phy_tx_0"), out, process::ObjType::MetaLink) == V{*lk});

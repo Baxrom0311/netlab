@@ -1,7 +1,9 @@
 // Finding K43: point transmitters and receivers, their channels, and the simplex and duplex
 // point-to-point links that join them, as objects -- and what op_topo_assoc, op_topo_child and the
 // reference's op_topo_connect answer between them. Every association asserted here names the
-// reference call site it was read from; sim/docs/process.md has the table.
+// reference call site it was read from, in the numbering of the extraction at ~/opnet_std/std/
+// (our verbatim copies under refport/ref/src carry a header and run four lines later);
+// sim/docs/process.md 8.1 has the table.
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstdint>
@@ -115,14 +117,14 @@ TEST_CASE("K43 a duplex link's associations, each as a reference call site reads
     CHECK(net.link_of(c.tx) == std::nullopt);
 
     const auto in = TopoAssoc::In, out = TopoAssoc::Out, thru = TopoAssoc::Through;
-    // tr/tr_mac_op_v2.pr.c:3078 and :3081 -- the MAC finds its transmitter, the transmitter its link.
+    // tr/tr_mac_op_v2.pr.c:3074 and :3077 -- the MAC finds its transmitter, the transmitter its link.
     CHECK(net.associations(a.mac, out, ObjType::PtTx) == V{a.tx});
     CHECK(net.associations(a.tx, out, ObjType::MetaLink) == V{lk});
     CHECK(net.associations(a.tx, out, ObjType::LinkDuplex) == V{lk});  // ethernet/ethernet_mac_v2.pr.c:503
     CHECK(net.associations(a.tx, out, ObjType::LinkSimplex).empty());
     CHECK(net.associations(c.mac, out, ObjType::PtTx) == V{c.tx});
-    CHECK(net.associations(c.tx, out, ObjType::MetaLink).empty());     // :3084, the unconnected branch
-    // bridges/bridge_gw.ex.c:156-160 -- the module finds its receivers, a receiver its link by IN.
+    CHECK(net.associations(c.tx, out, ObjType::MetaLink).empty());     // :3082, the unconnected branch
+    // bridges/bridge_gw.ex.c:156-164 -- the module finds its receivers, a receiver its link by IN.
     CHECK(net.associations(a.mac, in, ObjType::PtRx) == V{a.rx});
     CHECK(net.associations(a.rx, in, ObjType::MetaLink) == V{lk});
     CHECK(net.associations(a.rx, out, ObjType::MetaLink).empty());
@@ -131,7 +133,7 @@ TEST_CASE("K43 a duplex link's associations, each as a reference call site reads
     CHECK(net.associations(a.tx, out, ObjType::PtRx) == V{b.rx});
     CHECK(net.associations(b.tx, out, ObjType::MetaRecv) == V{a.rx});
     CHECK(net.associations(b.rx, out, ObjType::MetaQps) == V{b.mac});
-    CHECK(net.associations(b.rx, out, ObjType::Queue) == V{b.mac});    // tr_mac_op_v2.pr.c:1638
+    CHECK(net.associations(b.rx, out, ObjType::Queue) == V{b.mac});    // tr_mac_op_v2.pr.c:1637
     CHECK(net.associations(b.rx, out, ObjType::Processor).empty());    // :1632
     CHECK(net.associations(b.rx, out, ObjType::MetaModule) == V{b.mac});  // ethernet_mac_v2.pr.c:3319
     CHECK(net.associations(a.tx, in, ObjType::MetaModule) == V{a.mac});   // oms_pipeline.ex.c:183
@@ -141,13 +143,13 @@ TEST_CASE("K43 a duplex link's associations, each as a reference call site reads
     CHECK(net.associations(lk, out, ObjType::MetaRecv) == V{a.rx, b.rx});  // atm/ams_atm_sw_v3.pr.c:923
     CHECK(net.associations(b.rx, out, ObjType::Stream) == V{b.from_rx});
     CHECK(net.associations(b.from_rx, out, ObjType::MetaModule) == V{b.mac});
-    CHECK(net.associations(b.from_rx, in, ObjType::MetaModule) == V{b.rx});  // atm/ams_support_v2.ex.c:247
+    CHECK(net.associations(b.from_rx, in, ObjType::MetaModule) == V{b.rx});  // atm/ams_support_v2.ex.c:243
     // oms_tan.ex.c:190 -- a STREAM's far end, asked for as a transmitter.
     CHECK(net.associations(a.to_tx, out, ObjType::PtTx) == V{a.tx});
-    // tr_mac_op_v2.pr.c:1684-1686 and frelay/frms_frad_mgr_v2.pr.c:462 -- link to its transmitters.
+    // tr_mac_op_v2.pr.c:1684-1686 and frelay/frms_frad_mgr_v2.pr.c:465 -- link to its transmitters.
     CHECK(net.associations(lk, in, ObjType::PtTx) == V{a.tx, b.tx});
     CHECK(net.associations(lk, in, ObjType::MetaXmit) == V{a.tx, b.tx});
-    // tr_mac_op_v2.pr.c:2497-2502 ("two possible outbound associations for duplex links"),
+    // tr_mac_op_v2.pr.c:2493-2498 ("two possible outbound associations for duplex links"),
     // ethernet/ethernet_notif_log_support.ex.c:775-776 (IN) and rsvp/rsvp.pr.c:4805-4806 (THROUGH).
     CHECK(net.associations(lk, out, ObjType::Node) == V{a.node, b.node});
     CHECK(net.associations(lk, in, ObjType::Node) == V{a.node, b.node});
@@ -156,7 +158,7 @@ TEST_CASE("K43 a duplex link's associations, each as a reference call site reads
     CHECK(net.associations(a.node, out, ObjType::LinkDuplex) == V{lk});
     CHECK(net.associations(b.node, in, ObjType::MetaLink) == V{lk});
     CHECK(net.associations(c.node, out, ObjType::MetaLink).empty());
-    // tr_mac_op_v2.pr.c:1621, :1789-1795 -- the reference's op_topo_connect between two NODES.
+    // tr_mac_op_v2.pr.c:1617, :1785-1791 -- the reference's op_topo_connect between two NODES.
     CHECK(net.connections(a.node, b.node, ObjType::MetaLink) == V{lk});
     CHECK(net.connections(b.node, a.node, ObjType::MetaLink) == V{lk});
     CHECK(net.connections(a.node, c.node, ObjType::MetaLink).empty());
@@ -170,7 +172,7 @@ TEST_CASE("K43 a duplex link's associations, each as a reference call site reads
     CHECK(net.link(lk)->carrier_ab != kInvalidObjId);
     CHECK(net.object(net.link(lk)->carrier_ab).parent == lk);
     CHECK(net.associations(a.tx, out, ObjType::Stream).empty());
-    CHECK(net.associations(a.tx, in, ObjType::Stream) == V{a.to_tx});  // frms_frad_mgr_v2.pr.c:481
+    CHECK(net.associations(a.tx, in, ObjType::Stream) == V{a.to_tx});  // frms_frad_mgr_v2.pr.c:484
     CHECK(net.associations(b.rx, in, ObjType::Stream).empty());
     // The far receiver IS an out-association of the transmitter (fc_supp.ex.c:2350 again), so a
     // caller asking for modules gets it, and nothing else.
@@ -189,7 +191,7 @@ TEST_CASE("K43 a duplex link's associations, each as a reference call site reads
     CHECK(!net.attr(lk, "packet formats").has_value());  // not stated, so not answered
 
     // The same walk through the KP layer, from inside a process: oms_tan_destination_info_obtain's
-    // whole chain (oms_tan.ex.c:169-135), meta types included.
+    // whole chain (oms_tan.ex.c:169-197, then :108-134), meta types included.
     struct Seen {
         ObjId tx = kInvalidObjId, link = kInvalidObjId, rx = kInvalidObjId, dest = kInvalidObjId;
         ObjId ch = kInvalidObjId, node_link = kInvalidObjId, obj_link = kInvalidObjId;
@@ -257,7 +259,7 @@ TEST_CASE("K43 a simplex link runs one way, and its associations say which", "[l
     const auto in = TopoAssoc::In, out = TopoAssoc::Out;
 
     CHECK(net.object(ab).type == ObjType::LinkSimplex);
-    CHECK(net.associations(a.tx, out, ObjType::LinkSimplex) == V{ab});  // frelay/frms_topo_support.ex.c:309
+    CHECK(net.associations(a.tx, out, ObjType::LinkSimplex) == V{ab});  // frelay/frms_topo_support.ex.c:310
     CHECK(net.associations(a.tx, out, ObjType::LinkDuplex).empty());
     CHECK(net.associations(ab, in, ObjType::PtTx) == V{a.tx});
     CHECK(net.associations(ab, out, ObjType::PtRx) == V{b.rx});
@@ -268,7 +270,7 @@ TEST_CASE("K43 a simplex link runs one way, and its associations say which", "[l
     CHECK(net.associations(a.node, in, ObjType::MetaLink).empty());
     CHECK(net.associations(b.node, in, ObjType::MetaLink) == V{ab});
     CHECK(net.associations(b.node, out, ObjType::MetaLink).empty());
-    // tr_mac_op_v2.pr.c:1789-1795 asks one direction and then the other for exactly this reason.
+    // tr_mac_op_v2.pr.c:1785-1791 asks one direction and then the other for exactly this reason.
     CHECK(net.connections(a.node, b.node, ObjType::MetaLink) == V{ab});
     CHECK(net.connections(b.node, a.node, ObjType::MetaLink).empty());
     CHECK(net.attr(ab, "transmitter b") == std::nullopt);
