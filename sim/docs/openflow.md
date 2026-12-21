@@ -159,9 +159,9 @@ Development build: Debug, unoptimised, ASan + UBSan, GCC 15.2.0, on this machine
 
 | figure | value |
 |---|---|
-| `netlab_openflow_tests`, GCC 15.2.0 | **113,528 assertions over 38 cases, all passed** |
-| `netlab_openflow_tests`, Clang 21.1.8 | **113,528 assertions over 38 cases, all passed** - the same count, built and run, not just syntax-checked |
-| round trip | **143 of 143** byte-exact |
+| `netlab_openflow_tests`, GCC 15.2.0 | **113,559 assertions over 38 cases, all passed** |
+| `netlab_openflow_tests`, Clang 21.1.8 | **113,559 assertions over 38 cases, all passed** - the same count, built and run, not just syntax-checked |
+| round trip | **143 of 143** byte-exact, across all **30** message types |
 | round-trip sensitivity | 31,690 single-byte mutations, all caught |
 | Open vSwitch corpus, OpenFlow 1.3 vectors | 42, of which 3 negative; **all 39 well-formed decode**, all 3 refused |
 | Open vSwitch corpus, other wire versions | refused as `OFPBRC_BAD_VERSION` (or earlier, for the truncated ones) |
@@ -237,7 +237,16 @@ Not "our ordering is free", which was the easy and wrong answer.
 
 `encode(decode(bytes)) == bytes`, byte for byte, over **143 of the 146** OpenFlow 1.3 vectors (39
 well-formed Open vSwitch + 104 intact Ryu; the 3 negative OF1.3 vectors and the deliberately
-truncated Ryu file are refused at decode and so have nothing to re-encode). **All 143 are exact.**
+truncated Ryu file are refused at decode and so have nothing to re-encode). **All 143 are exact,
+across all 30 OpenFlow 1.3 message types** - every type is represented, and the per-type counts are
+asserted individually so that "143 of 143" cannot be carried by a few crowded types:
+
+`FLOW_MOD` 32, `MULTIPART_REQUEST` 25, `MULTIPART_REPLY` 25, `EXPERIMENTER` 7, `PACKET_IN` 5,
+`FEATURES_REPLY` 4, `ERROR`/`FLOW_REMOVED`/`METER_MOD`/`PORT_MOD`/`TABLE_MOD` 3 each,
+`BARRIER_REQUEST`/`BARRIER_REPLY`/`ECHO_REQUEST`/`ECHO_REPLY`/`GET_CONFIG_REPLY`/`HELLO`/
+`PACKET_OUT`/`PORT_STATUS`/`QUEUE_GET_CONFIG_REPLY`/`SET_ASYNC`/`SET_CONFIG` 2 each, and
+`FEATURES_REQUEST`/`GET_ASYNC_REQUEST`/`GET_ASYNC_REPLY`/`GET_CONFIG_REQUEST`/`GROUP_MOD`/
+`QUEUE_GET_CONFIG_REQUEST`/`ROLE_REQUEST`/`ROLE_REPLY` 1 each.
 
 Because a green test that cannot go red is not evidence, the gate is shown to be sensitive three
 ways:

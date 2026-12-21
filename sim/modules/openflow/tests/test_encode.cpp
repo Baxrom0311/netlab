@@ -103,7 +103,11 @@ Diff compare(std::span<const std::byte> a, std::span<const std::byte> b) {
 TEST_CASE("the round trip is byte-exact over every OpenFlow 1.3 vector", "[openflow][encode][roundtrip]") {
     std::size_t tried = 0, exact = 0;
     std::vector<std::string> inexact;
-    std::map<std::string, std::size_t> by_type;  // ordered, never hashed
+    // Per message type: how many were tried and how many were exact. Ordered, never hashed - the
+    // determinism rule applies to a test's own containers too, because a figure this test prints
+    // ends up in a document. Printed so the per-type table in the pull request is measured rather
+    // than assembled by hand.
+    std::map<std::string, std::pair<std::size_t, std::size_t>> by_type;
 
     const auto attempt = [&](const std::string& id, const std::string& title,
                              std::span<const std::byte> bytes) {
@@ -112,7 +116,9 @@ TEST_CASE("the round trip is byte-exact over every OpenFlow 1.3 vector", "[openf
         ++tried;
         const auto again = encode(*decoded);
         const Diff d = compare(bytes, again);
-        by_type[std::string(to_string(decoded->type))] += d.equal ? 0 : 1;
+        auto& slot = by_type[std::string(to_string(decoded->type))];
+        ++slot.first;
+        if (d.equal) ++slot.second;
         if (d.equal) {
             ++exact;
             return;
@@ -135,11 +141,21 @@ TEST_CASE("the round trip is byte-exact over every OpenFlow 1.3 vector", "[openf
     }
 
     for (const std::string& s : inexact) UNSCOPED_INFO("inexact: " << s);
+    for (const auto& [name, counts] : by_type)
+        UNSCOPED_INFO("per-type " << name << " " << counts.second << "/" << counts.first);
     UNSCOPED_INFO("round-tripped " << exact << " of " << tried);
     // 39 well-formed OpenFlow 1.3 vectors in the Open vSwitch corpus plus 104 intact Ryu ones.
     CHECK(tried == 143);
     CHECK(inexact.empty());
     CHECK(exact == tried);
+    // Every one of the 30 OpenFlow 1.3 message types is represented in the corpus and every one
+    // round-trips. Pinned, because "143 of 143" would be a much weaker claim if the vectors were
+    // concentrated in a handful of types.
+    CHECK(by_type.size() == 30);
+    for (const auto& [name, counts] : by_type) {
+        INFO(name << ": " << counts.second << " of " << counts.first);
+        CHECK(counts.first == counts.second);
+    }
 }
 
 TEST_CASE("the round-trip comparison can fail: one corrupted byte is caught",
