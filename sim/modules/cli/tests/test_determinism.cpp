@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "netlab/testing/bytes.hpp"
 #include "helpers.hpp"
 #include "netlab/results/reader.hpp"
 
@@ -144,7 +145,7 @@ TEST_CASE("results are independent of the partition count and the thread count")
             for (const auto& rel : a) {
                 if (rel == "manifest.json") continue;
                 CAPTURE(rel);
-                CHECK(read_bytes(std::filesystem::path(out) / rel) == read_bytes(tmp / "ref" / rel));
+                CHECK(netlab::testing::bytes_cmp(read_bytes(std::filesystem::path(out) / rel), read_bytes(tmp / "ref" / rel)) == "equal");
             }
         }
     }
@@ -246,7 +247,7 @@ TEST_CASE("a json model and the equivalent nlm model give identical results") {
     const auto json = write_model(m, tmp / "chain.json");
     REQUIRE(run_cli({"run", nlm, "--out", (tmp / "a").string()}).code == cli::ExitCode::Ok);
     REQUIRE(run_cli({"run", json, "--out", (tmp / "b").string()}).code == cli::ExitCode::Ok);
-    CHECK(read_bytes(tmp / "a" / "scalars.bin") == read_bytes(tmp / "b" / "scalars.bin"));
+    CHECK(netlab::testing::bytes_cmp(read_bytes(tmp / "a" / "scalars.bin"), read_bytes(tmp / "b" / "scalars.bin")) == "equal");
     // Same model, same configuration => same hash, whatever the file format it came from.
     auto ma = results::read_meta(tmp / "a" / "meta.bin");
     auto mb = results::read_meta(tmp / "b" / "meta.bin");

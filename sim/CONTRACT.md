@@ -134,6 +134,14 @@ Root CMake auto-adds every module. Each module defines library `netlab_<name>` a
 `netlab_<name>_tests` (Catch2). Touch only your own module (plus a new `docs/<name>.md`).
 Depend on other modules only through their public headers. `core` is shared (SimTime).
 
+**Two directories are not modules and are added by name**, before the module glob: `sim/ui/`, which
+holds the Qt interface and is governed by the Qt clauses above, and `sim/testing/` (added
+2026-12-21), which holds headers the test suites share and defines no tests of its own. A third is
+not to be invented casually — if work needs a place that is neither a module nor one of these two,
+say so in the pull request rather than widening this line quietly. `sim/testing/` exists because the
+fix for the `catch2 -s` aborts had to be used by four suites in four different modules, and
+"touch only your own module" gave it nowhere to live.
+
 ## Engineering rules
 - C++23, no modules, no exceptions across module APIs (use std::expected), no raw owning pointers.
 - Builds with -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror and ASan+UBSan by default.

@@ -3,6 +3,7 @@
 #include <iterator>
 
 #include "json_codec.hpp"
+#include "netlab/testing/bytes.hpp"
 #include "test_helpers.hpp"
 
 using namespace netlab::model;
@@ -20,7 +21,7 @@ TEST_CASE("model -> json -> model is lossless and byte-identical", "[model][json
     auto back = json::from_json(text);
     REQUIRE(back.has_value());
     CHECK(*back == m);
-    CHECK(*write(*back) == *write(m));
+    CHECK(netlab::testing::bytes_cmp(*write(*back), *write(m)) == "equal");
     CHECK(json::to_json(*back) == text);
 }
 
