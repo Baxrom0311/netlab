@@ -13,6 +13,7 @@
 #include "netlab/isis/processes.hpp"
 #include "netlab/mpls/processes.hpp"
 #include "netlab/multicast/node.hpp"
+#include "netlab/openflow/datapath.hpp"
 #include "netlab/ospf/processes.hpp"
 #include "netlab/process/models.hpp"
 #include "netlab/refport/ref_process.hpp"
@@ -52,6 +53,7 @@ RegisterResult register_all_process_models(process::Network& net, apps::EnvPtr e
     ip::register_models(net);
     isis::register_models(net);
     multicast::register_models(net);
+    openflow::register_models(net);
     rip::register_models(net);
     tcp::register_tcp(net);
     wireless::register_models(net);
