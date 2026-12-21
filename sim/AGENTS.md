@@ -135,6 +135,19 @@ facts and published test vectors are free.
   pulls **143 of 204 `lib` objects**, plus a Python generator for its 162 KB of generated bodies.
   A library's cost is its closure, not its line count.
 
+## 8a. The work queue is GitHub Issues (added 2026-12-21)
+
+Your task has an issue. **Update it as you go and put `Closes #N` in the pull request**, because the
+owner reads the board rather than asking, and three sessions ending abruptly on 2026-12-21 each cost
+a hand reconstruction of who was doing what.
+
+`state: owner` means a decision is needed and no amount of work moves it. `type: refusal` is for
+work deliberately not done — open one and close it with the reason, rather than leaving the reason
+in a commit message where nobody looks for it.
+
+**Do not put findings in issues.** They go in `sim/docs/reference-findings.md`, which is the only
+file the count gate checks; an issue may point at one.
+
 ## 9. Determinism is a contract
 
 Results are bit-identical across thread counts and partitionings. Anything that draws from the rng,
