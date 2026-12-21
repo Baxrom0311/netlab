@@ -64,6 +64,7 @@
 # sim/docs/wireless.md: 14 rows, completed: section 11 was read in full in round 1 (7 rows); the other 1354 lines are a signal-filtered read on 1c8e1136, rows grouped.
 # sim/docs/kernel.md: 3 rows, completed: benchmark blocks read in round 1 (4 rows); the rest is a signal-filtered read on 1c8e1136.
 # sim/docs/netaddr.md: 0 rows, completed: benchmark block read in round 1 (1 row); the rest is a signal-filtered read on 1c8e1136 that found no further measured block (the :254 raw output belongs to the same benchmark row).
+# sim/docs/model.md: 0 rows, completed: one cost block (1 row, round 1); signal-filtered read of the other lines on 1c8e1136 found no further measured block.
 sim/AGENTS.md	8	C	outside-tree,nodate	reference census: 383 .ex.c, 172 .pr.c, 525 headers; 199 kernel headers	counts over ~/opnet_std/, outside the tree; no command recorded (a find | wc would do)
 sim/AGENTS.md	37	C	nodate	register quality tallies: 30+ wrong citations, eleven findings refuted, 23 tests rewritten, four of the last five closed by a vanished blocker	hand tallies over the register's history; no script
 sim/AGENTS.md	75	B	stale	figure-provenance sweep: 60 figure blocks across 16 documents with no producer; one stale MD5 after 17 commits	sim/tools/audit/figure_provenance.py; the 60/16 is the round-1 partial count and is superseded by this ledger's totals
