@@ -61,6 +61,11 @@ enum class LoadErrc {
     // its own registry, so the ordinary edit-compile-run loop never meets this.
     AlreadyRegistered,
     Generate,       // the generator refused the model before a compiler was ever involved
+    // The artefact asks the loader for a sanitizer runtime this process has not loaded - a model
+    // built by g++ with -fsanitize=address, opened by a binary Clang built. Refused before
+    // dlopen, because the second runtime's initialiser kills the process rather than failing the
+    // load (K47 in sim/docs/reference-findings.md).
+    SanitizerMismatch,
 };
 std::string_view to_string(LoadErrc e);
 
@@ -89,8 +94,11 @@ struct Toolchain {
 // anything here having to deduce it.
 std::vector<std::string> host_flags();
 
-// Where the compiler is looked for, in this order: $NETLAB_MODEL_CXX, $CXX, then `c++`, `g++`,
-// `clang++` on $PATH. Fails with LoadErrc::NoCompiler, whose message names every one of those.
+// Where the compiler is looked for, in this order: $NETLAB_MODEL_CXX, $CXX, the compiler family
+// this binary was itself built with (`clang++-N`, `clang++` or `g++-N`, `g++`), then `c++`, `g++`,
+// `clang++` on $PATH. The family comes before `c++` because `host_flags()` carries sanitizer
+// options, and which runtime those mean is the compiler's own business (K47). Fails with
+// LoadErrc::NoCompiler, whose message names every one of those.
 std::expected<Toolchain, LoadError> find_toolchain();
 
 // The include path the emitted unit is compiled against - the directories holding
