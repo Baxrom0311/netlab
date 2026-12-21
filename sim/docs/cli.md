@@ -448,7 +448,22 @@ inside a `netmodel::ProcessBehaviour`, blocked on two disjoint stream graphs. Re
   `netmodel::Network`. Wireless likewise uses netmodel only for stage functions and geometry
   (`netmodel::stages`, `distance`, `kReferencePropagationVelocity`) and not for the graph.
 
-**Measured, 2026-12-21, Debug + ASan/UBSan, GCC 15.2.0, from the CLI's own output.**
+**Measured, 2026-12-21, Debug + ASan/UBSan, from the CLI's own output.** The table is GCC 15.2.0;
+every suite below was run under Clang 21.1.8 as well and agreed assertion for assertion.
+
+| suite | GCC 15.2.0 | Clang 21.1.8 |
+|---|---|---|
+| `netlab_registry_tests` | 200 assertions / 15 cases | 200 / 15 |
+| `netlab_model_tests` | 181,775 assertions / 53 cases | 181,714 / 52 (before the stream-rules case) |
+| `netlab_cli_tests` | 8,720 assertions / 129 cases | 8,720 / 129 |
+| `netlab_ui_core_tests` | 8,684 assertions / 293 cases | 8,684 / 293 |
+
+`ctest -E "collisions|validate_suite"` on the finished tree: **41 of 41, 0 failed, 1566.15 s**, one
+run. An earlier run of the same suite reported `netlab_refport_flow_gate_cxx` failed at 205 s; that
+was mine, not the tree's -- I had rebuilt targets in the same build directory while the suite was
+running, and that gate compiles against the build tree. It passes in isolation in 195.52 s and
+passes in the clean run above. The lesson is the one already in `CLAUDE.md` about merged trees,
+one level down: do not build into a directory a test run is reading.
 
 | | before | after |
 |---|---|---|
