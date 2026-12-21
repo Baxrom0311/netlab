@@ -996,6 +996,46 @@ TEST_CASE("attribute defaults and symbolic values come from the process model") 
     CHECK(thousands);  // OPNET stores "9,600" next to the number; the separator still parses
 }
 
+TEST_CASE("every object answers its own `name`, which is the attribute the reference reads most") {
+    // 177 of the single-line `op_ima_obj_attr_get (<obj>, "<attr>", ...)` call sites in the 555
+    // reference sources read "name" -- more than three times the next attribute -- and every one of
+    // them answered KpError::NotFound until this was added, because `name` was the one intrinsic
+    // attribute Network did not publish. `ip/ip_arp_v4.pr.c:3178` is the idiom checked below.
+    Network net({.seed = 1});
+    auto probe = add_scripted(net, "probe");
+    const ObjId pm = add_proc(net, "station", "mac", "probe");
+    const ObjId node = *net.find_child(0, ObjType::Node, "station");
+
+    // Outside a process, through the Network itself: node, module, the root, and a subqueue.
+    CHECK(*net.attr(node, "name") == AttrValue{std::string("station")});
+    CHECK(*net.attr(pm, "name") == AttrValue{std::string("mac")});
+    CHECK(*net.attr(0, "name") == AttrValue{std::string("top")});
+    CHECK(net.attr_exists(pm, "name"));
+    // An object id the network does not have falls through to the store, which does not have it
+    // either: a non-existent object must not acquire a name.
+    CHECK_FALSE(net.attr(static_cast<ObjId>(1u << 20), "name").has_value());
+    CHECK_FALSE(net.attr_exists(static_cast<ObjId>(1u << 20), "name"));
+    // Nothing is shadowed: the other intrinsics still read from the store.
+    CHECK(*net.attr(pm, "process model") == AttrValue{std::string("probe")});
+
+    std::string own, parent, from_str;
+    bool exists = false, is_str = false;
+    probe->on_init = [&](Process&) {
+        const ObjId self = *op_id_self();
+        is_str = op_ima_obj_attr_get(self, "name", own).has_value();
+        // The reference's own idiom: the containing node's name through op_topo_parent.
+        (void)op_ima_obj_attr_get(*op_topo_parent(self), "name", parent);
+        exists = *op_ima_obj_attr_exists(self, "name");
+        from_str = op_ima_obj_attr_get_str(self, "name").value_or("<none>");
+    };
+    REQUIRE(net.run_until(sec(1)));
+    CHECK(is_str);
+    CHECK(own == "mac");
+    CHECK(parent == "station");
+    CHECK(exists);
+    CHECK(from_str == "mac");
+}
+
 TEST_CASE("simple_source statistics, interarrival default and size rounding") {
     Network net({.seed = 4});
     models::register_std_models(net.models());
