@@ -15,6 +15,7 @@
 # sim/docs/multicast.md: 2 rows, signal-filtered read of all 408 lines on 1c8e1136.
 # sim/docs/openflow.md: 8 rows, signal-filtered read of all 560 lines on 1c8e1136.
 # sim/docs/cli.md: 6 rows, signal-filtered read of all 678 lines on 1c8e1136.
+# sim/validation/cases/README.md: 0 rows, signal-filtered read of all 73 lines on 1c8e1136; no measured figure block found (two catalogue tables, no run output).
 sim/docs/atm.md	21	D	selfdeclared,stale,nodate	clean-room check: 11,199,230 bytes scanned; 271 long literals, 27 occur in reference; 54 8-gram hits	doc line 29: 'run from a scratch script, not committed'; sim/tools/opnet/cleanroom_scan.py exists but is not what produced this; line 37 says counts are not a current census; restore: rederive-from cleanroom_scan.py
 sim/docs/atm.md	32	D	selfdeclared,nodate	review re-ran the check: 334 long literals against 271	same uncommitted scratch check, different threshold, no script or command; restore: rederive-from cleanroom_scan.py or label-as-dated
 sim/docs/atm.md	284	A	-	tagging: six of ten cells tagged while the class CLR stays zero	sim/modules/atm/tests/test_switching.cpp:293 CHECK(upc_tags == 6), :303 CHECK(clp1 == 6)
