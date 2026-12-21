@@ -258,6 +258,10 @@ public:
     ProHandle root() const { return root_; }
     Process* current() const { return cur_proc_; }
     void* modmem() const { return modmem_; }
+    // Keeps `p` alive for as long as this module lives. For a resource a model holds through a
+    // handle that cannot own it -- the refport shim's Sbhandle is a bare pointer, and the
+    // reference's models never destroy the buffers they create.
+    void keep_alive(std::shared_ptr<void> p) { kept_.push_back(std::move(p)); }
     void set_modmem(void* m) { modmem_ = m; }
     std::size_t live_processes() const;
 
@@ -414,6 +418,7 @@ private:
     std::vector<std::uint32_t> dead_;  // slots destroyed during the current dispatch
     ProHandle root_{};
     void* modmem_ = nullptr;
+    std::vector<std::shared_ptr<void>> kept_;
     std::uint64_t pro_counter_ = 0;  // RNG substream of the next process (never reused)
 
     std::vector<InStream> in_;

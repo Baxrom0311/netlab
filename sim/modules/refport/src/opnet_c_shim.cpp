@@ -68,6 +68,59 @@ static_assert(static_cast<np::ObjId>(OPC_OBJID_INVALID) == np::kInvalidObjId);
 static_assert(static_cast<np::ObjId>(OPC_OBJID_UNIVERSAL) != np::kInvalidObjId);
 static_assert(static_cast<np::ObjId>(OPC_OBJID_KERNEL) != np::kInvalidObjId);
 static_assert(static_cast<np::ObjId>(OPC_OBJID_NULL) != np::kInvalidObjId);
+// Every object type and meta type the reference's sources name is passed to the KP layer by a
+// cast, so the two numberings are one or the cast is wrong. Finding K48 is what happened when
+// eleven of these were not checked.
+#define NETLAB_SAME_OBJTYPE(c, e) static_assert(static_cast<np::ObjType>(c) == np::ObjType::e)
+NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_INVALID, Invalid);
+NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_NDFIX, Node);
+NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_PROC, Processor);
+NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_QUEUE, Queue);
+NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_STRM, Stream);
+NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_STATWIRE, Statwire);
+NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_SUBQ, Subqueue);
+NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_GENERIC, Generic);
+NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_NDMOB, NodeMobile);
+NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_NDSAT, NodeSat);
+NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_SUBNET_FIX, SubnetFix);
+NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_SUBNET_MOB, SubnetMobile);
+NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_SUBNET_SAT, SubnetSat);
+NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_LKSIMP, LinkSimplex);
+NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_LKDUP, LinkDuplex);
+NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_LKBUS, LinkBus);
+NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_LKTAP, LinkTap);
+NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_PTTX, PtTx);
+NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_PTRX, PtRx);
+NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_PTTXCH, PtTxCh);
+NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_PTRXCH, PtRxCh);
+NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_RATX, RaTx);
+NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_RARX, RaRx);
+NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_RATXCH, RaTxCh);
+NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_RARXCH, RaRxCh);
+NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_BUTX, BusTx);
+NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_BURX, BusRx);
+NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_BUTXCH, BusTxCh);
+NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_BURXCH, BusRxCh);
+NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_ANT, Antenna);
+NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_COMP, Compound);
+NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_PATH, Path);
+NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_DEMAND_FLOW, DemandFlow);
+NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_DEMAND_CONN, DemandConn);
+NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_WDOMAIN, WDomain);
+NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_CGEN, CGen);
+NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_IGEN, IGen);
+NETLAB_SAME_OBJTYPE(OPC_OBJMTYPE_SITE, MetaSite);
+NETLAB_SAME_OBJTYPE(OPC_OBJMTYPE_NODE, MetaNode);
+NETLAB_SAME_OBJTYPE(OPC_OBJMTYPE_LINK, MetaLink);
+NETLAB_SAME_OBJTYPE(OPC_OBJMTYPE_MODULE, MetaModule);
+NETLAB_SAME_OBJTYPE(OPC_OBJMTYPE_QPS, MetaQps);
+NETLAB_SAME_OBJTYPE(OPC_OBJMTYPE_XMIT, MetaXmit);
+NETLAB_SAME_OBJTYPE(OPC_OBJMTYPE_RECV, MetaRecv);
+NETLAB_SAME_OBJTYPE(OPC_OBJMTYPE_CONN, MetaConn);
+NETLAB_SAME_OBJTYPE(OPC_OBJMTYPE_SUBNET, MetaSubnet);
+NETLAB_SAME_OBJTYPE(OPC_OBJMTYPE_DEMAND, MetaDemand);
+NETLAB_SAME_OBJTYPE(OPC_OBJMTYPE_ALL, MetaAll);
+#undef NETLAB_SAME_OBJTYPE
 static_assert(OPC_DBL_INFINITY == np::kInfiniteDouble);
 static_assert(OPC_DBL_INVALID == np::kDisabledDouble);
 
@@ -444,39 +497,17 @@ int op_topo_assoc_count(::Objid objid, int assoc, int objtype) {
 // oms_tan_neighbor_streams_find could never find a stream pair: it saw 0 in both directions and
 // returned OPC_COMPCODE_FAILURE for every argument. Finding K26.
 //
-// What they mean here is the reference's meaning, walked over the associations: the streams out of
-// `objid` whose far end is `module_objid`. ip/encap_support.cpp, arp/ip_arp_v4.cpp and
-// udp/topo_util.cpp each hand-roll this same walk, which is the sign that it belonged in the shim.
-// extern "C++" because this block is inside extern "C" and the return type is a C++ one; Clang
-// refuses -Wreturn-type-c-linkage for it and GCC accepts it, so without this the tree builds under
-// one compiler and not the other.
-extern "C++" {
-namespace {
-
-std::vector<np::ObjId> connecting_objects(::Objid from, ::Objid to, int objtype) {
-    std::vector<np::ObjId> found;
-    const int n = kp::op_topo_assoc_count(oid(from), np::TopoAssoc::Out,
-                                          static_cast<np::ObjType>(objtype)).value_or(0);
-    for (int k = 0; k < n; ++k) {
-        auto obj = kp::op_topo_assoc(oid(from), np::TopoAssoc::Out,
-                                     static_cast<np::ObjType>(objtype), k);
-        if (!obj) continue;
-        if (kp::op_topo_connect(*obj, oid(from)).value_or(np::kInvalidObjId) != oid(to)) continue;
-        found.push_back(*obj);
-    }
-    return found;
-}
-
-}  // namespace
-}  // extern "C++"
-
+// What they mean here is the reference's meaning, and it lives in the process layer now
+// (Network::connections), because since finding K43 it has to answer for links between two nodes
+// as well as for streams between two modules.
 ::Objid op_topo_connect(::Objid objid, ::Objid module_objid, int objtype, int index) {
-    const auto found = connecting_objects(objid, module_objid, objtype);
-    if (index < 0 || static_cast<std::size_t>(index) >= found.size()) return OPC_OBJID_INVALID;
-    return cid(found[static_cast<std::size_t>(index)]);
+    const auto found = kp::topo_connecting(oid(objid), oid(module_objid), static_cast<np::ObjType>(objtype));
+    if (!found || index < 0 || static_cast<std::size_t>(index) >= found->size()) return OPC_OBJID_INVALID;
+    return cid((*found)[static_cast<std::size_t>(index)]);
 }
 int op_topo_connect_count(::Objid objid, ::Objid module_objid, int objtype) {
-    return static_cast<int>(connecting_objects(objid, module_objid, objtype).size());
+    const auto found = kp::topo_connecting(oid(objid), oid(module_objid), static_cast<np::ObjType>(objtype));
+    return found ? static_cast<int>(found->size()) : 0;
 }
 ::Objid op_topo_object(int objtype, int index) {
     return cid(kp::op_topo_object(static_cast<np::ObjType>(objtype), index).value_or(np::kInvalidObjId));
@@ -1022,6 +1053,56 @@ double op_pk_stamp_time_get(const ::Packet* p) {
     return r ? cpk(new npk::Packet(std::move(*r))) : nullptr;
 }
 
+// ---- op_sar_* ---------------------------------------------------------------------------------
+// The five tr/tr_mac_op_v2.pr.c reaches (:3099 creates the reassembly buffer in `init`'s connected
+// branch, :1224-1229 use it). They stood among the procedures "with no analogue" below, which was
+// false: kp::op_sar_* has implemented them since the SAR wave. The other thirteen stay there until
+// a ported file reaches one, because two of the option bits are numbered the other way round in
+// opnet.h and in sar.hpp (FLUSH_AUTO / FLUSH_TIMED) and nothing here has had to settle which.
+//
+// An Sbhandle is a bare pointer on this side and a std::shared_ptr on the other, and the
+// reference's models never destroy a buffer, so the module that created it keeps it alive.
+extern "C++" {
+namespace {
+np::Sbhandle sb(::Sbhandle h) {
+    return np::Sbhandle(std::shared_ptr<void>(), static_cast<np::SarBuffer*>(h));  // non-owning
+}
+}  // namespace
+}  // extern "C++"
+::Sbhandle op_sar_buf_create(int buf_type, int options) {
+    auto* m = kp::op_kp_module();
+    if (m == nullptr || buf_type < OPC_SAR_BUF_TYPE_SEGMENT || buf_type > OPC_SAR_BUF_TYPE_RESEGMENT) return nullptr;
+    if ((options & ~(OPC_SAR_BUF_OPT_PK_BNDRY | OPC_SAR_BUF_OPT_SEG_PAD)) != 0) unimplemented("op_sar_buf_create (flush options)");
+    // PK_BNDRY and SEG_PAD are bits 0 and 1 on both sides (sar.hpp:42-43), and nothing else gets
+    // this far. opnet.h's macros shadow the process layer's constants of the same names in this
+    // file, so the agreement is stated here and not asserted.
+    const unsigned o = static_cast<unsigned>(options);
+    np::SarBufType type = np::SarBufType::Segment;
+    if (buf_type == OPC_SAR_BUF_TYPE_REASSEMBLY) type = np::SarBufType::Reassembly;
+    if (buf_type == OPC_SAR_BUF_TYPE_RESEGMENT) type = np::SarBufType::Resegment;
+    auto r = kp::op_sar_buf_create(type, o);
+    if (!r) return nullptr;
+    m->keep_alive(*r);
+    return r->get();
+}
+::Boolean op_sar_pk_is_segment(const ::Packet* pkptr) { return pkptr && kp::op_sar_pk_is_segment(*pk(pkptr)); }
+// The buffer takes the segment: tr_mac_op_v2.pr.c:1226 never touches data_pkptr again.
+::Compcode op_sar_rsmbuf_seg_insert(::Sbhandle buf, ::Packet* pkptr) {
+    if (buf == nullptr || pkptr == nullptr) return OPC_COMPCODE_FAILURE;
+    std::unique_ptr<npk::Packet> owned(pk(pkptr));
+    return ok_fail(kp::op_sar_rsmbuf_seg_insert(sb(buf), *owned).has_value());
+}
+int op_sar_rsmbuf_pk_count(::Sbhandle buf) {
+    if (buf == nullptr) return 0;
+    auto r = kp::op_sar_rsmbuf_pk_count(sb(buf));
+    return r ? static_cast<int>(*r) : 0;
+}
+::Packet* op_sar_rsmbuf_pk_remove(::Sbhandle buf) {
+    if (buf == nullptr) return nullptr;
+    auto r = kp::op_sar_rsmbuf_pk_remove(sb(buf));
+    return r ? cpk(new npk::Packet(std::move(*r))) : nullptr;
+}
+
 // ---- op_ici_* ---------------------------------------------------------------------------------
 ::Ici* op_ici_create(const char* format_name) {
     auto r = kp::op_ici_create(sv(format_name));
@@ -1135,8 +1216,15 @@ OpT_Pro_Id op_pro_id(::Prohandle h) { return kp::op_pro_id(in_ph(h)).value_or(np
     auto r = kp::op_pro_parent(in_ph(h));
     return r ? out_ph(*r) : out_ph(np::ProHandle{});
 }
-::Prohandle op_pro_root(::Objid /*module_objid*/) {
-    netlab::refport::unimplemented("op_pro_root (addressed by module Objid)");
+// The reference's takes a MODULE (kernel_include/pro_prim_prototypes.h:63, `prim_pro_root
+// (SimT_Objid mod_objid)`); kp::op_pro_root takes a process handle and is a different question.
+// A module's root handle is fixed when the module is created, so reading another module's -- which
+// is what a MAC registering itself in the process registry does with its own objid
+// (tr/tr_mac_op_v2.pr.c:3111) and what a neighbour does with someone else's -- reads nothing a
+// running partition writes.
+::Prohandle op_pro_root(::Objid module_objid) {
+    auto m = kp::op_kp_module_of(oid(module_objid));
+    return m ? out_ph((*m)->root()) : out_ph(np::ProHandle{});
 }
 ::Boolean op_pro_valid(::Prohandle h) { return kp::op_pro_valid(in_ph(h)); }
 ::Boolean op_pro_equal(::Prohandle a, ::Prohandle b) { return kp::op_pro_equal(in_ph(a), in_ph(b)); }
@@ -1604,18 +1692,13 @@ NETLAB_NO_ANALOGUE(::Qwhandle, op_dist_qwait_mg1_handle_create,
 NETLAB_NO_ANALOGUE(void, op_anim_ime_nobj_update, (int, ...))
 NETLAB_NO_ANALOGUE(::Compcode, op_subq_priority_set, (int, double))
 NETLAB_NO_ANALOGUE(::Compcode, op_subq_sort, (int, OpT_Compare_Proc))
-NETLAB_NO_ANALOGUE(::Sbhandle, op_sar_buf_create, (int, int))
 NETLAB_NO_ANALOGUE(void, op_sar_buf_destroy, (::Sbhandle))
 NETLAB_NO_ANALOGUE(::Compcode, op_sar_buf_options_set, (::Sbhandle, int, double))
 NETLAB_NO_ANALOGUE(OpT_Sar_Size, op_sar_buf_size, (::Sbhandle))
-NETLAB_NO_ANALOGUE(::Boolean, op_sar_pk_is_segment, (const ::Packet*))
 NETLAB_NO_ANALOGUE(::Compcode, op_sar_segbuf_pk_insert, (::Sbhandle, ::Packet*, int))
 NETLAB_NO_ANALOGUE(::Packet*, op_sar_srcbuf_seg_remove, (::Sbhandle, int))
 NETLAB_NO_ANALOGUE(::Packet*, op_sar_srcbuf_seg_access, (::Sbhandle, int))
 NETLAB_NO_ANALOGUE(::Compcode, op_sar_srcbuf_bits_flush, (::Sbhandle, double, double))
-NETLAB_NO_ANALOGUE(::Compcode, op_sar_rsmbuf_seg_insert, (::Sbhandle, ::Packet*))
-NETLAB_NO_ANALOGUE(::Packet*, op_sar_rsmbuf_pk_remove, (::Sbhandle))
-NETLAB_NO_ANALOGUE(int, op_sar_rsmbuf_pk_count, (::Sbhandle))
 NETLAB_NO_ANALOGUE(::Compcode, op_sar_rsmbuf_pk_flush, (::Sbhandle, double))
 NETLAB_NO_ANALOGUE(int, op_anim_macro_create, (const char*))
 NETLAB_NO_ANALOGUE(::Anvid, op_anim_lprobe_anvid, (const char*))
