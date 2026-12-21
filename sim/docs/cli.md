@@ -430,8 +430,9 @@ can already be put on a single kernel today with no change to either. Two things
      *invoked* from netmodel and still could not exchange a packet with the topology around it.
 
 A partial adapter was looked for and there is not one. `ModuleContext` — everything a
-`ProcessBehaviour` is handed — offers `now`, `send`, `schedule_self`, `cancel`, `stat_write`, `rng`,
-`ids` and `position`, and nothing else: no attributes, no objids or topology, no ICIs, no
+`ProcessBehaviour` is handed (`netmodel/include/netlab/netmodel/network.hpp`) — offers `now`,
+`node`/`module`, `node_name`/`module_name`, `network`, `ids`, `rng`, `position`, `send`,
+`schedule_self`, `cancel` and `stat_write`, and nothing else: no attributes, no objids, no ICIs, no
 subqueues, no packet-format registry, no process discovery, no remote interrupts, no
 failure/recovery, no dimensioned statistics and no child processes. **37 of the 88 declare at least
 one attribute**, so `op_ima_obj_attr_get` alone rules those out, and the class that needs none of
