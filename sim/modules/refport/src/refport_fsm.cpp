@@ -88,7 +88,7 @@ std::deque<Obtype>& obtypes() {
 // once when it loads the model, not once per process; calling it per process would define the
 // same object type again for every module in the network.
 struct ModelInit {
-    void* obtype = nullptr;
+    ::VosT_Poolmem_Class_Desc* obtype = nullptr;
     int init_block = -1;
 };
 const ModelInit& model_init(const RefModel& model) {
@@ -113,7 +113,7 @@ RefProcess::RefProcess(const RefModel& model) : model_(model) {
     // file and a mismatch would mean the table was read wrong.
     const ModelInit& loaded = model_init(model_);
     const int init_block = loaded.init_block;
-    void* const obtype = loaded.obtype;
+    ::VosT_Poolmem_Class_Desc* const obtype = loaded.obtype;
     if (!obtype) {
         fail("_op_" + std::string(model_.name) + "_init returned no object type");
         return;

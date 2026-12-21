@@ -20,6 +20,14 @@
 #include "netlab/process/fsm.hpp"
 #include "netlab/process/process.hpp"
 
+// ref/include/vos.h:1490-1491 and include/opnet.h:134-135: `VosT_Obtype` is a pointer to this
+// incomplete struct and NOT `void*`. The generated entry points below are declared with it, so the
+// function-pointer types here have to use it too -- calling a function through a pointer of a
+// different type is undefined behaviour even when the two are the same width, and Clang's
+// -fsanitize=function says so at run time. It did, at refport_fsm.cpp:101 and :133, from the first
+// Clang build this tree ever completed; GCC has no equivalent check. Finding K46.
+struct VosT_Poolmem_Class_Desc;
+
 namespace netlab::refport {
 
 // Thrown by the C boundary's op_sim_end, which does not return -- the reference's does not either
@@ -46,8 +54,8 @@ struct RefModel {
     const char* name = nullptr;
     const process::FsmDef* def = nullptr;
     void (*invoke)() = nullptr;
-    void* (*init)(int* init_block_ptr) = nullptr;
-    void* (*alloc)(void* obtype, int init_block) = nullptr;
+    ::VosT_Poolmem_Class_Desc* (*init)(int* init_block_ptr) = nullptr;
+    void* (*alloc)(::VosT_Poolmem_Class_Desc* obtype, int init_block) = nullptr;
     void (*terminate)() = nullptr;
     void (*diagnostic)() = nullptr;
     void (*svar)(void* state, const char* name, void** out) = nullptr;

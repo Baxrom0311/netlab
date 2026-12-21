@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 34
+    open findings: 35
 
 ## Settled by a reading, and NOT a finding
 
@@ -9632,3 +9632,43 @@ should not spend it again.
   configures. What covers it is that the Clang build is now run and green: `netlab_refport_tests`,
   2750 assertions in 91 cases, under clang 21.1.8 as well as GCC 15.2.0.
 
+
+### K46 — OUR function-pointer types for the generated entry points were wrong, and it is UB
+
+- **Module:** refport
+- **Status:** open 2026-12-21, VERIFIED -- fixed the same day; open because the rest of the
+  generated interface has not been re-checked the same way
+- **Reference:** `ref/include/vos.h:1490-1491` (`typedef struct VosT_Poolmem_Class_Desc
+  VosT_Poolmem_Class_Desc; typedef VosT_Poolmem_Class_Desc* VosT_Obtype;`), `vos.h:1147`
+  (`typedef void* VosT_Address;`), and the generated declarations, e.g.
+  `ip/ip_encap_v4.pr.c:189` and `:192`
+- **Ours:** `sim/modules/refport/include/netlab/refport/ref_process.hpp`,
+  `sim/modules/refport/src/refport_models.cpp`, `sim/modules/refport/src/refport_fsm.cpp:101`
+  and `:133`, `sim/modules/refport/tests/test_chain_mode.cpp`
+- **What differs:** ours. `RefModel` declared the two entry points we call through as
+  `void* (*init)(int*)` and `void* (*alloc)(void*, int)`, and a comment in `refport_models.cpp`
+  asserted that "VosT_Obtype and VosT_Address are both void* in include/opnet.h". Half of that was
+  true: `VosT_Address` is `void*`, `VosT_Obtype` is **not** -- it is `VosT_Poolmem_Class_Desc*`, and
+  `include/opnet.h:134-135` has said so since the round that corrected it. The generated `.pr.c`
+  compiles its own `_op_<model>_init` and `_op_<model>_alloc` with the real type, so every call
+  through our pointers was a call through a pointer of the wrong function type. That is undefined
+  behaviour whatever the widths are, and the widths being equal is exactly why it worked.
+- **Observable:** `clang++ 21.1.8` with `-fsanitize=undefined`, which includes
+  `-fsanitize=function`, reports it at run time: `refport_fsm.cpp:101:20: runtime error: call to
+  function _op_ip_encap_v4_init through pointer to incorrect function type 'void *(*)(int *)'`, and
+  the same at `:133` for `_op_<model>_alloc`, once per model registered. **GCC 15.2 has no
+  equivalent check and reports nothing**, which is why this survived every green run until the
+  first Clang build of the tree completed. It is not cosmetic: it **failed
+  `netlab_cli_tests`**, which runs the CLI as a subprocess and asserts on its stderr, so the tree
+  was red under Clang in a second place behind the one that stopped the build (K45).
+- **How it was fixed:** the pointer types now name the real type. `ref_process.hpp` forward-declares
+  `struct VosT_Poolmem_Class_Desc;` at global scope -- the tag and the typedef name are the same in
+  `vos.h`, so the forward declaration is the same type, and no part of `vos.h`, which cannot be
+  compiled as C++ at all, is needed. **The compiler then found two more of the same mistake by
+  itself**, in `tests/test_chain_mode.cpp`'s own declarations of `_op_chain_probe_*` and
+  `_op_dead_end_*`, as hard errors rather than as run-time reports -- which is the argument for
+  typing the interface rather than suppressing the sanitizer.
+- **Tests:** `netlab_refport_tests` under Clang goes from 2 of these reports per registered model to
+  **none** (the only `runtime error` left in that binary is K16's `255 << 24`, which both compilers
+  report and which is the reference's). `netlab_cli_tests` passes under Clang: 8720 assertions in
+  129 cases.

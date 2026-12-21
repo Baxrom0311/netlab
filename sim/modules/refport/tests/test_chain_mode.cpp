@@ -33,8 +33,8 @@ using namespace netlab::process;
 
 extern "C" {
 void chain_probe(void);
-void* _op_chain_probe_init(int* init_block_ptr);
-void* _op_chain_probe_alloc(void* obtype, int init_block);
+::VosT_Poolmem_Class_Desc* _op_chain_probe_init(int* init_block_ptr);
+void* _op_chain_probe_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
 void _op_chain_probe_terminate(void);
 void _op_chain_probe_diag(void);
 void _op_chain_probe_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
@@ -44,8 +44,8 @@ extern const int chain_probe_code_count;
 
 // The second machine in the same fixture file: the one whose states can fail to find a transition.
 void dead_end(void);
-void* _op_dead_end_init(int* init_block_ptr);
-void* _op_dead_end_alloc(void* obtype, int init_block);
+::VosT_Poolmem_Class_Desc* _op_dead_end_init(int* init_block_ptr);
+void* _op_dead_end_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
 void _op_dead_end_terminate(void);
 void _op_dead_end_diag(void);
 void _op_dead_end_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
