@@ -1,6 +1,7 @@
 // Editing a state machine. Every case applies the command, reverts it, and requires the whole
 // model to compare equal to what it started as - the state table included, which is the part
 // that is easy to get wrong because it is a value tree and not a list of records.
+#include "netlab/testing/bytes.hpp"
 #include <catch2/catch_test_macros.hpp>
 
 #include <limits>
@@ -439,7 +440,7 @@ TEST_CASE("an arranged machine is valid and its bytes are canonical") {
     REQUIRE(a.has_value());
     model::Model other = with_fsm();
     REQUIRE(ui::ArrangeFsm("src_proc").apply(other) == EditError::Ok);
-    CHECK(*model::write(other) == *a);
+    CHECK(netlab::testing::bytes_cmp(*model::write(other), *a) == "equal");
     // And a save and a reload gives the same machine back, positions included.
     const auto back = model::load(*a);
     REQUIRE(back.has_value());

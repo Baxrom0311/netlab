@@ -1,4 +1,5 @@
 // The node-model command set: modules, their kinds, their process models, and the wiring.
+#include "netlab/testing/bytes.hpp"
 #include <catch2/catch_test_macros.hpp>
 
 #include <limits>
@@ -471,5 +472,5 @@ TEST_CASE("arrange leaves the document valid and the bytes canonical") {
     // a pure function of the model and nothing about it depends on this machine or this run.
     model::Model other = sample();
     REQUIRE(ui::ArrangeNodeModel("station").apply(other) == EditError::Ok);
-    CHECK(*model::write(other) == *a);
+    CHECK(netlab::testing::bytes_cmp(*model::write(other), *a) == "equal");
 }

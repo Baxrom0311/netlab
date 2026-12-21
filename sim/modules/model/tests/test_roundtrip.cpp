@@ -7,9 +7,11 @@
 
 #include <unistd.h>
 
+#include "netlab/testing/bytes.hpp"
 #include "test_helpers.hpp"
 
 using namespace netlab::model;
+using netlab::testing::bytes_cmp;
 
 TEST_CASE("write/load round trip preserves the model", "[model][roundtrip]") {
     const Model m = nlmtest::make_sample_model();
@@ -26,11 +28,11 @@ TEST_CASE("canonical writer is byte-identical and idempotent", "[model][determin
     auto b = write(m);
     REQUIRE(a.has_value());
     REQUIRE(b.has_value());
-    CHECK(*a == *b);
+    CHECK(bytes_cmp(*a, *b) == "equal");
     // write(load(write(m))) == write(m)
     auto again = write(*load(*a));
     REQUIRE(again.has_value());
-    CHECK(*again == *a);
+    CHECK(bytes_cmp(*again, *a) == "equal");
     // Identifier is the NLM1 magic.
     REQUIRE(a->size() > 8);
     CHECK(std::string(a->begin() + 4, a->begin() + 8) == "NLM1");
@@ -46,7 +48,7 @@ TEST_CASE("named attribute assignment order does not change the bytes", "[model]
     auto b = write(m2);
     REQUIRE(a.has_value());
     REQUIRE(b.has_value());
-    CHECK(*a == *b);
+    CHECK(bytes_cmp(*a, *b) == "equal");
 }
 
 TEST_CASE("negative zero and extreme values survive", "[model][roundtrip]") {
@@ -160,10 +162,10 @@ TEST_CASE("positions do not break canonical bytes", "[model][determinism]") {
     const auto b = write(m);
     REQUIRE(a.has_value());
     REQUIRE(b.has_value());
-    CHECK(*a == *b);
+    CHECK(bytes_cmp(*a, *b) == "equal");
     const auto again = write(*load(*a));
     REQUIRE(again.has_value());
-    CHECK(*again == *a);
+    CHECK(bytes_cmp(*again, *a) == "equal");
     // The same model built a second time, module by module, produces the same bytes: nothing in
     // the writer depends on the order the positions were assigned in.
     Model other = nlmtest::make_sample_model();
@@ -173,7 +175,7 @@ TEST_CASE("positions do not break canonical bytes", "[model][determinism]") {
     other.node_models[0].modules[0].has_position = true;
     other.node_models[0].modules[0].y = 96.25;
     other.node_models[0].modules[0].x = -412.5;
-    CHECK(*write(other) == *a);
+    CHECK(bytes_cmp(*write(other), *a) == "equal");
 }
 
 TEST_CASE("this build stamps format minor 1 whatever the model says", "[model][roundtrip]") {

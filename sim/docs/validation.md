@@ -1272,13 +1272,49 @@ assertions are **ratios with additive slack** rather than absolute times
 `ui/core/tests/test_scale.cpp:228,229`) - already the hardened form, and `test_cost.cpp:4` states
 that doctrine in the file's own header.
 
-**One unrelated defect found while measuring, reported rather than fixed here.** Running
-`netlab_cli_tests` or `netlab_model_tests` with `-s` **aborts** (exit 134) at
-`cli/tests/test_determinism.cpp:147` and `model/tests/test_roundtrip.cpp:29`; both suites pass
-normally (8720 assertions in 129 cases, and 181580 in 52). `-s` makes Catch2 stringify the
-expansion of *passing* assertions, and these compare very large byte vectors. It matters because
-`-s` is how every six-digit figure in this document is read, so the one flag an auditor reaches for
-is the one that breaks two suites.
+**One unrelated defect found while measuring, since fixed.** Running `netlab_cli_tests` or
+`netlab_model_tests` with `-s` **aborted** (exit 134) at `cli/tests/test_determinism.cpp:147` and
+`model/tests/test_roundtrip.cpp:29`, while both suites passed normally. It mattered because `-s`
+is how every six-digit figure in this document is read, so the one flag an auditor reaches for was
+the one that broke two suites - and the natural conclusion on hitting it is that our figures are
+invented rather than that Catch2 chokes. Section 7.2 records the mechanism and the repair.
+
+### 7.2 Why byte vectors are compared through a helper (fixed 2026-12-21)
+
+The mechanism, established before the fix rather than guessed. Catch2 stringifies a container
+element by element, and for `std::uint8_t` that runs `StringMaker<unsigned char>` ->
+`StringMaker<char>` -> `StringMaker<signed char>`, whose last branch is
+`char chstr[] = "' '"; chstr[1] = value;`. Every byte >= 0x80 is negative as a `signed char`, so it
+takes that branch and the **raw byte** lands in the expansion, which is then not valid UTF-8. Under
+`-s` Catch2 word-wraps that expansion through `TextFlow::AnsiSkippingString`, whose column
+arithmetic assumes walkable text; on those bytes its iterator unadvances past the start and trips
+Catch2's own assertion at `src/catch2/internal/catch_textflow.cpp:127`, aborting the suite with
+SIGABRT. **It is Catch2's bug, not ours** - but our tests were the ones provoking it.
+
+Measured against Catch2 v3.7.1 on the real 6272-byte model serialisation, bisected: with the high
+bytes present the abort begins at **109 bytes of payload and 108 is fine**; with every byte >= 0x80
+replaced by `'A'` the same vector is fine at **every** length up to all 6272. So both conditions are
+necessary - a raw non-ASCII byte *and* enough text to need wrapping. Neither alone does it: a short
+vector containing 0xEF is fine, and 20 000 bytes of 0x41 are fine. It is an `assert()`, so it fires
+only where `NDEBUG` is undefined: the Debug build aborts and an optimised build stays quiet, which
+is why it went unnoticed until the suites were read with `-s`.
+
+The repair is `sim/testing/include/netlab/testing/bytes.hpp`: `bytes_cmp` returns `"equal"` if and
+only if the two ranges are equal, so `CHECK(bytes_cmp(a, b) == "equal")` is **exactly as strong as**
+`CHECK(a == b)` - the same total comparison, no tolerance, nothing skipped - while handing Catch2 a
+short string. On a difference it says `differ at byte 1234 of 6272: 0x00 vs 0x01`, which is what a
+reader needs and what kilobytes of wrapped hex never gave them.
+
+**Scope was wider than the two suites the issue named.** Running every suite under `-s` found
+`netlab_kernel_tests` (`kernel/tests/test_trace.cpp:97`) and `netlab_ui_core_tests`
+(`ui/core/tests/test_fsm_commands.cpp:442`, `test_node_model_commands.cpp:474`) aborting the same
+way - four suites, twelve call sites. **All 35 suites now pass under `-s`, zero aborts**, under both
+GCC 15.2.0 and Clang 21.1.8, with assertion counts identical with and without `-s` (model 181580 in
+52, cli 8720 in 129, kernel 235741 in 73, ui/core 8666 in 292).
+
+Reading the figures under `-s` afterwards changed no published number, and confirmed one that could
+not previously be read at all: `sim/docs/cli.md`'s claim that the end-to-end delay is *exactly*
+`1024/10^6 + 10^-3 = 2.024 ms` for every packet now shows mean, min and max all at `0.002024`.
 
 ## 8. Adding a case
 

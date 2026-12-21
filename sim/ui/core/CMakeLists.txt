@@ -48,7 +48,7 @@ add_executable(netlab_ui_core_tests
   tests/test_scale.cpp
   tests/test_scenario_commands.cpp
   tests/test_selection.cpp)
-target_link_libraries(netlab_ui_core_tests PRIVATE netlab_ui_core netlab_warnings Catch2::Catch2WithMain)
+target_link_libraries(netlab_ui_core_tests PRIVATE netlab_ui_core netlab_warnings Catch2::Catch2WithMain netlab_testing)
 # The run driver starts a REAL simulation, so the test needs the real binary and the model
 # format's writer. This is a test-only dependency on another part of the tree: the library
 # itself knows nothing about the CLI beyond the shape of its command line.
