@@ -109,6 +109,10 @@ bool forget_c_owned_ici(const void* p) {
 // One definition, shared with the prg shim; see netlab/refport/unimplemented.hpp.
 using netlab::refport::unimplemented;
 
+// The same abort, reachable from C. src/oma_ot_shim.c has to be C -- oma_ot.h includes the
+// reference's own vos.h, which does not compile as C++ -- so it cannot call the inline C++ one.
+extern "C" [[noreturn]] void netlab_refport_unimplemented(const char* name) { unimplemented(name); }
+
 // Registered ICI structure-attribute print procedures; see op_ici_format_print_proc_set.
 std::vector<std::tuple<std::string, std::string, ::SimT_Ici_Struct_Print_Meth>>& ici_print_procs() {
     static std::vector<std::tuple<std::string, std::string, ::SimT_Ici_Struct_Print_Meth>> t;
@@ -226,7 +230,13 @@ OpT_Sim_Context* op_sim_context_ptr(void) {
 void* op_prg_mem_alloc(size_t size) { return kp::op_prg_mem_alloc(size); }
 void* op_prg_mem_realloc(void* ptr, size_t size) { return kp::op_prg_mem_realloc(ptr, size); }
 void op_prg_mem_free(void* ptr) { kp::op_prg_mem_free(ptr); }
-void op_prg_mem_copy(void* dest, const void* src, size_t size) { kp::op_prg_mem_copy(dest, src, size); }
+// FROM first, TO second -- the reference's order, which is the OPPOSITE of memcpy's and was
+// reversed here until finding K33. kernel_include/op_kp_cover.h:1474 is
+// `#define op_prg_mem_copy(fptr, tptr, size) Vos_Copy_Memory ((fptr), (tptr), (size))` and
+// kernel_include/prg_prim_prototypes.h:105 names the parameters `from_ptr` and `to_ptr`. Our
+// own kp::op_prg_mem_copy keeps destination-first, which is this project's convention for its
+// C++ API, so the swap belongs at this boundary and nowhere else.
+void op_prg_mem_copy(const void* from, void* to, size_t size) { kp::op_prg_mem_copy(to, from, size); }
 void* op_prg_mem_copy_create(const void* src, unsigned size) { return kp::op_prg_mem_copy_create(src, size); }
 
 char* op_prg_string_copy(const char* string) {
@@ -327,6 +337,27 @@ void op_sim_error(int severity, const char* l1, const char* l2) {
     (void) kp::op_sim_error(error_kind(severity), sv(l1), sv(l2));
 }
 ::Boolean op_sim_debug(void) { return kp::op_sim_debug(); }
+
+// op_sim_info_get was NETLAB_NO_ANALOGUE here while kp::op_sim_info_get was fully implemented
+// (process/src/kp.cpp:1284, reading the `output file name` simulation attribute) -- finding K35.
+// The reference's prototype is kernel_include/sim_prim_prototypes.h:74, `prim_sim_info_get
+// (OpT_Value_Type, SimT_Info_Type, void*)`, and it passes no buffer length: every one of the eight
+// call sites in the studied installation asks for OPC_SIM_INFO_OUTPUT_FILE_NAME into a char array
+// it sized itself, and the SMALLEST of those is 128 bytes (applications/gna_support.ex.c's
+// temp_str). With no length to work from, a name that does not fit in 128 is refused rather than
+// written -- truncating would hand the caller a wrong file name and copying would overflow its
+// buffer, and the callers that check anything check this return.
+::Compcode op_sim_info_get(int info_value_type, int info_type, void* value_ptr) {
+    if (value_ptr == nullptr) return OPC_COMPCODE_FAILURE;
+    if (info_value_type != OPC_STRING) return OPC_COMPCODE_FAILURE;
+    if (info_type != OPC_SIM_INFO_OUTPUT_FILE_NAME) return OPC_COMPCODE_FAILURE;
+    auto name = kp::op_sim_info_get(kp::SimInfo::OutputFileName);
+    if (!name) return OPC_COMPCODE_FAILURE;
+    constexpr std::size_t kSmallestEvidencedCallerBuffer = 128;
+    if (name->size() + 1 > kSmallestEvidencedCallerBuffer) return OPC_COMPCODE_FAILURE;
+    std::memcpy(value_ptr, name->c_str(), name->size() + 1);
+    return OPC_COMPCODE_SUCCESS;
+}
 
 // ---- op_stat_* --------------------------------------------------------------------------------
 ::Stathandle op_stat_reg(const char* stat_name, int index, int stat_mode) {
@@ -1516,7 +1547,6 @@ NETLAB_NO_ANALOGUE(OpT_uInt64, op_ici_id, (const ::Ici*))
 NETLAB_NO_ANALOGUE(::Boolean, op_sim_anim, (void))
 NETLAB_NO_ANALOGUE(::Boolean, op_sim_at_end, (void))
 NETLAB_NO_ANALOGUE(double, op_sim_base_time_get, (void))
-NETLAB_NO_ANALOGUE(::Compcode, op_sim_info_get, (int, int, void*))
 NETLAB_NO_ANALOGUE(::Compcode, op_prg_list_map, (::List*, void*, void*))
 NETLAB_NO_ANALOGUE(void, op_prg_log_entry_write_t, (::Log_Handle, double, const char*))
 NETLAB_NO_ANALOGUE(void, op_prg_log_entry_write_options, (::Log_Handle, int, const char*, ...))

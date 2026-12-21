@@ -53,3 +53,48 @@ tcp_support.ex.c
 oms_tan.ex.c
 oms_sv.ex.c
 oms_ext_file_support.ex.c
+
+# Components 2, 3, 4, 6 and 8, ported 2026-12-21. Two of the five carry sites this gate was built
+# for, and Clang is the only thing in this project that sees either -- GCC 15 at -O0, -O1 and -O2
+# reports neither.
+#   oms_dist_support.ex.c:191 and :305 -- oms_dist_load_from_string and its scaled twin assign
+#     dist_handle only inside `if (dist_arg_count == 1)` on the "scripted" branch, then read it at
+#     :243 and return it at :253. "scripted" with no argument, or with two, returns an
+#     indeterminate pointer that the caller dereferences. Finding K34. The test does not drive it:
+#     reading an indeterminate pointer on purpose demonstrates nothing.
+#   ams_support_v2.ex.c:189 -- stream_index may be read unset in ams_neighbor_data_build.
+# A THIRD site of the same kind is in apptrack_support.ex.c and this gate does NOT see it, because
+# the object is an ARRAY: apptrack_init_core writes char apptrack_dir [1024] only inside
+# `if (op_ima_sim_attr_exists ("Application Tracking Directory"))` at :98 and then strcmps it at
+# :102, and reads char apptrack_base_name [1024] at :114 whether or not :111 filled it. Measured on
+# this machine with a twelve-line probe: Clang reports the SCALAR shape of exactly that code and is
+# silent on the identical array shape, and GCC 15 at -O2 is silent on both. ASan cannot see an
+# uninitialised read at all and MSan is unavailable here (finding K21), so nothing in this project
+# detects it. Finding K31 records that as a limit of this gate, not only as a defect of theirs.
+apptrack_support.ex.c
+oms_sim_attr_cache.ex.c
+oms_ot_support.ex.c
+oms_dist_support.ex.c      sometimes-uninitialized=2
+ams_support_v2.ex.c        conditional-uninitialized=1
+#
+# The token-ring subtree, added 2026-12-21. `tr_notif_log_support.ex.c` and `tr_support.ex.c` carry
+# no site of any of the four classes; the other four do, and two of them matter beyond the count.
+# `oms_pr.ex.c` is listed with no site, as it must be: this gate measures every reference file in
+# ref/src and not only the compiled ones, and that file is deliberately out of the build (finding
+# K42, and the comment in CMakeLists.txt). Leaving it out of the list would make the gate report it
+# as unlisted, which is the gate working.
+#   * tr_mac_op_v2.pr.c:2530 -- `next_mac_node_objid` and `next_node_objid` may be read unset in
+#     `ring_reg`'s enter block. That is the CALLER side of finding K42: `get_next_node_id` declares
+#     `Objid next_node_id;` at :1598, calls tr_mac_error at :1646 with no return after it, and falls
+#     off the end, so what it hands back is indeterminate. Clang cannot see across the call and
+#     flags the two variables the caller keeps instead, which is the same defect from the other end
+#     and is what makes the traversal at :2566 loop without bound in this product.
+#   * tr_addr_resolve_sup.ex.c has five, the most of any file in this list, and :199 and :529 are
+#     the same `list_created` shape twice in two procedures.
+oms_pr.ex.c
+oms_auto_addr_support.ex.c conditional-uninitialized=1
+oms_pkt_analyzer.ex.c      conditional-uninitialized=1
+tr_addr_resolve_sup.ex.c   conditional-uninitialized=5
+tr_notif_log_support.ex.c
+tr_support.ex.c
+tr_mac_op_v2.pr.c          conditional-uninitialized=2 sometimes-uninitialized=1

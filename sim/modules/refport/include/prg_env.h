@@ -87,12 +87,23 @@ PrgT_Env_Attr_Type;
  */
 extern PrgT_Compcode    prg_env_attr_value_get (PrgT_Env_Attr_Type attr_type, const char* attr_name,
                                                 void* value_ptr);
-extern const char*      prg_env_release_get (int which);
-extern PrgT_Compcode    prg_env_db_write (void);
-extern PrgT_Compcode    prg_preference_value_get (const char* group, const char* name, int type,
-                                                  void* value_ptr, int size, int options);
-extern PrgT_Compcode    prg_preference_value_set (const char* group, const char* name, int type,
-                                                  const void* value_ptr, int size, int options);
+/* All four of these were reconstructed wrongly and are corrected from the reference's own
+ * kernel_include/prg_env.h:25-48, which is the authority: prg_env_release_get WRITES into a
+ * caller's buffer and returns nothing (:44-45), prg_env_db_write returns nothing (:47-48), and
+ * both preference procedures take the attribute TYPE first and a description string fourth, where
+ * ours had the group first and no description at all (:25-28, :33-37). No caller in this product
+ * reaches any of them, so nothing changes behaviour -- which is the point: nm -u cannot see a wrong
+ * argument order, and a stub that links is not a stub that is right. */
+extern void             prg_env_release_get (char* buffer);
+extern void             prg_env_db_write (void);
+extern PrgT_Compcode    prg_preference_value_get (PrgT_Env_Attr_Type attr_type,
+                                                  const char* group_name, const char* attr_name,
+                                                  const char* description_string, int options,
+                                                  void* value_ptr);
+extern PrgT_Compcode    prg_preference_value_set (PrgT_Env_Attr_Type attr_type,
+                                                  const char* group_name, const char* attr_name,
+                                                  const char* description_string, int options,
+                                                  void* value_ptr);
 
 #if defined(__cplusplus)
 }

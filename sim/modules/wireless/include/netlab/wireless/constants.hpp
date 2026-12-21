@@ -131,6 +131,13 @@ SimTime eifs(const PhyParams& p);
 // the 802.11g signal extension included. `control` selects the control-frame preamble.
 SimTime frame_tx_time(const PhyParams& p, std::uint64_t bits, double rate_bps, bool control);
 
+// Whether a frame sent at `rate_bps` by a station with these PHY parameters carries the 802.11g
+// signal extension, and so whether the 6 us is part of its air time. Named once because two
+// places need the same answer: `frame_tx_time`, which adds the time, and `charge_air_time`,
+// which tells the receiver about it. The reference carries the equivalent in the frame's 0-bit
+// `PHY Info` field and tests it against `WlanC_ERP_OFDM_11g` (`wlan_mac.pr.m:4289-4292`).
+bool carries_signal_extension(const PhyParams& p, double rate_bps);
+
 // ---- 802.11b/g channel plan ------------------------------------------------------------------
 // MEASURED: 22 MHz channel bandwidth, 5 MHz spacing, 11 channels, channel 1 starting at
 // 2401 MHz and channel 11 ending at 2473 MHz.

@@ -25,6 +25,7 @@ add_library(netlab_refport
   src/refport_fsm.cpp
   src/refport_models.cpp
   src/ref_ip_support.cpp
+  src/oma_ot_shim.c
   src/struct_fields.cpp
   ref/src/oms_stat_support.ex.c
   ref/src/oms_gw.ex.c
@@ -39,7 +40,18 @@ add_library(netlab_refport
   ref/src/tcp_support.ex.c
   ref/src/oms_tan.ex.c
   ref/src/oms_sv.ex.c
-  ref/src/oms_ext_file_support.ex.c)
+  ref/src/oms_ext_file_support.ex.c
+  ref/src/apptrack_support.ex.c
+  ref/src/oms_sim_attr_cache.ex.c
+  ref/src/oms_ot_support.ex.c
+  ref/src/oms_dist_support.ex.c
+  ref/src/ams_support_v2.ex.c
+  ref/src/tr_support.ex.c
+  ref/src/tr_notif_log_support.ex.c
+  ref/src/oms_pkt_analyzer.ex.c
+  ref/src/oms_auto_addr_support.ex.c
+  ref/src/tr_addr_resolve_sup.ex.c
+  ref/src/tr_mac_op_v2.pr.c)
 
 target_include_directories(netlab_refport PUBLIC include ref/include)
 # vos.h:31 is `#error ** Missing host type definition **` unless one host macro is set; of the
@@ -157,6 +169,17 @@ set_source_files_properties(
   ref/src/nato.ex.c
   ref/src/tcp_support.ex.c
   ref/src/oms_sv.ex.c
+  ref/src/apptrack_support.ex.c
+  ref/src/oms_sim_attr_cache.ex.c
+  ref/src/oms_ot_support.ex.c
+  ref/src/oms_dist_support.ex.c
+  ref/src/ams_support_v2.ex.c
+  ref/src/tr_support.ex.c
+  ref/src/tr_notif_log_support.ex.c
+  ref/src/oms_pkt_analyzer.ex.c
+  ref/src/oms_auto_addr_support.ex.c
+  ref/src/tr_addr_resolve_sup.ex.c
+  ref/src/tr_mac_op_v2.pr.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 
@@ -169,6 +192,56 @@ set_source_files_properties(
 set_source_files_properties(ref/src/oms_tan.ex.c TARGET_DIRECTORY netlab_refport PROPERTIES
   COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-address;-Wno-tautological-pointer-compare")
 
+# ref/src/apptrack_support.ex.c and ref/src/ams_support_v2.ex.c each carry the same defect K24 is,
+# in their own buffers, and GCC refuses both without being asked. Neither is patched (sim/AGENTS.md
+# section 7).
+#   * apptrack_support.ex.c:357 and :372 print `char name [1000]` through `%s` into `char msg
+#     [1000]` behind a 12-byte literal prefix, so 999 bytes of name go into 988. Finding K29. Both
+#     sites are inside `if (ltrace_apptrack_full_active)`, so only a trace run reaches them.
+#   * ams_support_v2.ex.c:915 prints `char error_string2 [256]` into `char error_string1 [256]`
+#     (:891, :892) behind 45 bytes of literal, so 255 bytes go into 241. Finding K30. It is on the
+#     path that reports a second neighbour notification and then terminates the simulation.
+# AddressSanitizer is in every development build and would stop the run at either write, which is
+# the mitigation rather than a fix. The tests drive neither: overflowing a buffer on purpose tests
+# nothing.
+set_source_files_properties(ref/src/apptrack_support.ex.c ref/src/ams_support_v2.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-format-overflow")
+
+# The token-ring subtree adds two more of K24's kind, both the same shape and neither patched:
+#   * oms_auto_addr_support.ex.c:333 and :372 print char temp_obj_name_str [1024] (:175) through
+#     %s into char err_msg2 [128] (:173, :411) behind 43 bytes of literal, so 1023 bytes go into
+#     85. Both are on the path that reports a duplicate explicit MAC address and ends the run.
+#   * oms_pkt_analyzer.ex.c:174 builds char new_file_name [256] (:134) from char model_name [256]
+#     (:130) and char node_name [OMSC_HNAME_MAX_LEN] (:132, 1024) with no bound at all.
+# Finding K41.
+set_source_files_properties(ref/src/oms_auto_addr_support.ex.c ref/src/oms_pkt_analyzer.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-format-overflow")
+
+# ref/src/tr_addr_resolve_sup.ex.c and ref/src/tr_mac_op_v2.pr.c: the reference's OWN header
+# contradicts the reference's OWN callers. ref/include/tr_addr_resolve_sup.h:120 and :123 declare
+# `const char attr_name [256]`, and ref/include/oms_auto_addr_support.h:99 declares two
+# `const char [128]` parameters; in C those sizes are a promise that the caller supplies that many
+# bytes, which GCC 15 checks as -Wstringop-overread. Every call site in the library passes a string
+# literal -- "Ring ID" is 8 bytes, "MAC Address" is 12 -- so the header asks for 256 and the
+# reference's own code supplies 8. The procedures read only as far as the terminator, so nothing is
+# actually over-read; the declaration is simply wrong. sim/AGENTS.md section 7 forbids bending a
+# reference header to fit, and here the header IS the defect, so neither it nor the sources are
+# touched. Finding K40.
+set_source_files_properties(ref/src/tr_addr_resolve_sup.ex.c ref/src/tr_mac_op_v2.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-stringop-overread")
+
+# ref/src/oms_pr.ex.c IS NOT COMPILED IN, and the reason is measured rather than chosen. It was,
+# for one commit on 2026-12-21, and ip_encap_v4 then DEADLOCKED: its INIT state calls oms_pr_attr_set
+# (ip_encap_v4.pr.c:604), which spins forever in prg_mt_spinlock_acquire at oms_pr.ex.c:578 because
+# the record's spinlock is still held from oms_pr_attr_get, which takes it at :735 and on the
+# attribute-type-mismatch path at :765 calls oms_pr_error -> op_sim_end with no release, relying on
+# that call not returning. Ours returns (finding K42). The file stays in ref/src with its provenance
+# so that the day K42 is resolved it is one line here to put it back; src/ref_ip_support.cpp says
+# the same at the five procedures it keeps. Its two -Wno-format sites, one of them finding K39's
+# OpT_Pro_Id formatting, are recorded in that comment and will be needed again then.
 # ref/src/oms_ext_file_support.ex.c needs two classes the block above does not cover, and BOTH are
 # defects in the reference rather than styles. Neither is patched (sim/AGENTS.md section 7).
 #   * -Wformat-security, four sites (:232, :264, :318, :414): each passes a CALLER'S string as
@@ -313,9 +386,40 @@ add_executable(netlab_refport_tests
   tests/test_tpal_support.cpp
   tests/test_oms_tan.cpp
   tests/test_oms_sv.cpp
-  tests/test_oms_ext_file.cpp)
+  tests/test_oms_ext_file.cpp
+  tests/test_ams_support.cpp
+  tests/test_oms_dist_attr.cpp
+  tests/test_apptrack_support.cpp
+  tests/test_oms_ot_support.cpp
+  tests/test_tr_mac_op_v2.cpp)
 target_link_libraries(netlab_refport_tests PRIVATE netlab_refport Catch2::Catch2WithMain)
 add_test(NAME netlab_refport_tests COMMAND netlab_refport_tests)
+
+# The one test in this module that is MEANT to abort. src/oma_ot_shim.c gives the five Oma_Ot_*
+# procedures oms_ot_support.ex.c reaches a body that aborts naming itself, because the `.ot` output
+# format is described nowhere on this machine; the rule in sim/AGENTS.md section 7 is that such a
+# procedure is never a silent no-op. A refusal nothing ever runs is a claim, so this runs it and
+# requires the message to name the procedure AND requires the process not to have exited normally.
+# It goes through tests/oma_ot_refusal.cmake rather than PASS_REGULAR_EXPRESSION because ctest
+# reports a process killed by SIGABRT as "Subprocess aborted" whatever its output said, so the
+# regular expression never gets to decide. The case is tagged [.ot_abort] and so is hidden from
+# netlab_refport_tests above.
+add_test(NAME netlab_refport_oma_ot_refusal
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/oma_ot_refusal.cmake)
+set_tests_properties(netlab_refport_oma_ot_refusal PROPERTIES TIMEOUT 120)
+
+# Requires EVERY object in this library to resolve. An ordinary link does not: a static archive
+# contributes an object only when a symbol in it is wanted, so a reference file compiled in here can
+# carry an undefined symbol and never make a link fail. tests/whole_archive_link.cmake says which
+# file that happened to.
+add_test(NAME netlab_refport_whole_archive_link
+  COMMAND ${CMAKE_COMMAND}
+          -DNETLAB_CXX=${CMAKE_CXX_COMPILER}
+          -DNETLAB_ARCHIVE=$<TARGET_FILE:netlab_refport>
+          "-DNETLAB_LIBS=$<JOIN:$<TARGET_FILE:netlab_process>|$<TARGET_FILE:netlab_kernel>|$<TARGET_FILE:netlab_packet>|$<TARGET_FILE:netlab_core>|$<TARGET_FILE:netlab_rng>|$<TARGET_FILE:netlab_results>|$<TARGET_FILE:netlab_ip>|$<TARGET_FILE:netlab_netaddr>|$<TARGET_FILE:netlab_udp>,>"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/whole_archive_link.cmake)
+set_tests_properties(netlab_refport_whole_archive_link PROPERTIES TIMEOUT 600)
 
 # ---- the flow-analysis gate ------------------------------------------------------------------
 # Finding K14 is that ASan and UBSan, which this tree builds with and leans on, are both blind to

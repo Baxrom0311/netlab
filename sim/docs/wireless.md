@@ -933,7 +933,31 @@ whose results looked wrong and going back to check.
     frequency 2401 MHz, channel 11 maximum 2473 MHz, chip rate 11 Mcps, minimum mandatory
     1 Mbit/s, and a non-overlapping channel step of `ceil(bandwidth / spacing)` = 5. For 11a:
     20 MHz bandwidth and spacing, first channel 5170 MHz, 12 channels.
-20. The 802.11g signal extension applies above 5.5 Mbit/s but NOT at 11 Mbit/s.
+20. The 802.11g signal extension applies above 5.5 Mbit/s but NOT at 11 Mbit/s. **And a frame the
+    receiver could not decode never carried it** (finding W18's 11g half, shipped 2026-12-21).
+    `wlan_mac.pr.m:4285-4313`, verbatim in structure: `if (accept && phy_type == WlanC_11g_PHY)`,
+    then the frame's own 0-bit `PHY Info` field being `WlanC_ERP_OFDM_11g`, and then
+    `if (wlan_flags->rcvd_bad_packet == OPC_TRUE) disable_signal_extension = OPC_TRUE;` -- after
+    which `rcv_idle_time = current_time` becomes
+    `else if (rcv_idle_time < current_time - WLANC_11g_SIGNAL_EXTENSION) rcv_idle_time =
+    current_time - WLANC_11g_SIGNAL_EXTENSION`. Three things in that are worth stating because
+    the register's summary of it had them wrong until the source was read:
+    * The outer guard is **`accept` TRUE**. The rollback is for a frame the ecc stage ACCEPTED and
+      that only `rcvd_bad_packet` spoiled -- so it belongs to W18's overlap flag, not to the ecc
+      path, and a frame the ecc stage rejected gets no rollback at all.
+    * The condition is on the **frame's** PHY, not the receiver's. This module carries that in a
+      0-bit `signal_extension` field set by `charge_air_time` from
+      `carries_signal_extension(phy, rate)` -- the same predicate that decides whether to ADD the
+      6 us, named once so the two cannot disagree. The reference carries the PHY name and tests
+      it; we carry the consequence, for the same reason `air_ps` carries the quotient rather than
+      the rate.
+    * The rollback is a **floor, not an assignment**: the `else if` only moves the stamp forward
+      to `current_time - EXT`, never past it and never backwards from a later value.
+    MEASURED, two runs: the DCF curve and the saturated-broadcast case are **both unchanged** --
+    0.859557, 0.839751, 0.804101 with 38, 158 and 273 simultaneous starts, and 623 frames at a
+    50 000 000 ps minimum gap. Neither CAN see it: both are 802.11b DSSS, where
+    `signal_extension` is zero and the rollback can never fire. The two `[w18g]` cases are what
+    sees it, and reverting the rollback alone takes their count to `0 > 0`.
 21. Statistic names: local under `"Wireless Lan."`, the eight globals under `"Wireless LAN."` -
     the capitalisation genuinely differs, confirmed by which registrations carry the global
     scope flag. Seven are undimensioned:

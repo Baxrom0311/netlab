@@ -238,12 +238,17 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     // quietly, with no statement of what it was counted against, is what cost this project the
     // most, twice. If you are reading this because the check failed, the fix is to update 2a's
     // census table and these three numbers together - not to loosen the check.
-    CHECK(have.size() == 90);           // process models in the assembled registry
-    CHECK(c.model_complete == 33);      // D1
-    CHECK(c.buildable == 30);           // D2
-    CHECK(one_short == 95);             // devices exactly one process model short
+    // Moved 2026-12-21 by tr_mac_op_v2 landing, which is the move section 2a predicted to the
+    // device: D1 33 -> 47 and D2 30 -> 44, fourteen Token Ring devices, measured here rather than
+    // taken from that prediction. one_short fell 95 -> 87 and one_short_d2 80 -> 72 because those
+    // fourteen are no longer one model short of anything; one_short_txfree is unchanged at 36,
+    // since none of them was transceiver-free.
+    CHECK(have.size() == 91);           // process models in the assembled registry
+    CHECK(c.model_complete == 47);      // D1
+    CHECK(c.buildable == 44);           // D2
+    CHECK(one_short == 87);             // devices exactly one process model short
     CHECK(one_short_txfree == 36);      // ...of which transceiver-free (the pre-mapping D2 route)
-    CHECK(one_short_d2 == 80);          // ...of which D2 the moment that model lands, under the mapping
+    CHECK(one_short_d2 == 72);          // ...of which D2 the moment that model lands, under the mapping
     // The relationships, which must hold whatever those three become.
     CHECK(c.devices == 401);
     CHECK(c.module_less == 4);
@@ -467,7 +472,7 @@ TEST_CASE("every buildable device instantiates", "[devices][coverage]") {
     // The figure the document publishes for D2. It moves only when a transceiver mapping or a new
     // model lands, and when it moves this line is what makes somebody say so.
     CHECK(buildable.size() == c.buildable);
-    CHECK(c.buildable == 30);  // pinned with the census above and with node-models.md 2a
+    CHECK(c.buildable == 44);  // pinned with the census above and with node-models.md 2a
 }
 
 TEST_CASE("a buildable device is exercised, not merely constructed", "[devices][coverage]") {
@@ -541,8 +546,12 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
         }
         ++ran;
     }
-    // The 22 the mapping unlocked: 30 buildable less the 8 that have no transceivers.
-    CHECK(ran == 22);
+    // The 36 the mapping unlocked: 44 buildable less the 8 that have no transceivers. It was 22
+    // against a D2 of 30 until 2026-12-21; the fourteen tr_mac_op_v2 added all have transceivers,
+    // so every one of them is instantiated and RUN here -- the reference's own token-ring MAC
+    // through this kernel in fourteen devices of the library, for a simulated second each, with the
+    // live point-to-point transmitter and receiver statistics asked of the running modules.
+    CHECK(ran == 36);
 }
 
 TEST_CASE("a frame reaches a library hub through its own receiver", "[devices][coverage][transceiver]") {

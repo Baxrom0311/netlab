@@ -187,25 +187,35 @@ prints the whole census, so these figures are reproduced by running it.
 |---|---|
 | in the library | **401** |
 | **D0** module-less | **4** |
-| **D1** model-complete | **33** |
-| **D2** buildable today | **30** (was 8 before the transceiver mapping, below) |
-| **D3** exercised by a test | **30** |
-| partially covered | 271 |
+| **D1** model-complete | **47** (was 33 before `tr_mac_op_v2`) |
+| **D2** buildable today | **44** (was 30; 8 before the transceiver mapping, below) |
+| **D3** exercised by a test | **44** |
+| partially covered | 257 |
 | no model at all | 97 |
 
-The registry, assembled from **every** registration entry point in the tree, holds **90** process
+The registry, assembled from **every** registration entry point in the tree, holds **91** process
 models; the 401 devices name **165** distinct ones between them.
 
 **What these figures measure, stated plainly (2026-12-21).** They are counted against that
-90-name `netlab::process::ProcessModelRegistry`, which **no product code reaches**: every call of
+91-name `netlab::process::ProcessModelRegistry`, which **no product code reaches**: every call of
 `register_ref_models` and all 7 calls of `instantiate_device` are in tests, and `netlab info`
-lists the three `netmodel::ProcessRegistry` factories instead, none of the 90 among them. So D1,
+lists the three `netmodel::ProcessRegistry` factories instead, none of the 91 among them. So D1,
 D2 and D3 state **what a test can instantiate, not what `netlab run` can run**. They are measured
 and they are correct; they are narrower than they read. The two-registry split is described under
 "The two registries" below and is being closed separately - when it is, these figures should be
 re-measured rather than carried over.
 
-**The 33 that are model-complete** are the 4 module-less nodes, 4 single-processor configuration
+**The 2026-12-21 move is `tr_mac_op_v2`**, and it is the one this section predicted to the device:
+D1 33 -> 47 and D2 30 -> 44, the fourteen Token Ring bridges, switches and layer-4 switches, every
+one of them `ptp` with one channel. All fourteen are D3 as well, not merely D2:
+`netlab_device_coverage_tests` instantiates each and runs it through the kernel for a simulated
+second, asking the running modules for their point-to-point transmitter and receiver statistics, and
+`ran` went 22 -> 36 there. What the model does inside those devices is its unconnected branch and
+only that, because nothing in this product creates a link object (finding K43), so the figure is
+honest about reach: the devices build and run, and the ring does not form.
+
+**The 47 that are model-complete** are the 33 named here plus the fourteen Token Ring devices
+`tr_mac_op_v2` completed on 2026-12-21. The 33 are the 4 module-less nodes, 4 single-processor configuration
 nodes (`gna_attrib_definer_adv`, `gna_custom_task_config_adv`, `gna_profile_config_adv`,
 `mpls_config`), 24 ethernet hubs, switches, bridges, layer-4 switches and the switched packet
 analyser, and `ethernet_station_adv`. The last one is the first *host* in the library to be
@@ -213,10 +223,11 @@ model-complete; it needs `bursty_source`, `ethernet_mac_interface`, `ethernet_ma
 and what the figure 28 was missing was `bursty_source`, which the `apps` module registers. That is
 the whole character of the correction: 28 was not measured, it was a list, and the list was short.
 
-**The 30 that are buildable** are the 4 module-less nodes, the 4 configuration nodes, and 22 of
-the 25 devices that have transceivers - the ethernet hubs, switches, bridges and layer-4 switches.
-Until 2026-12-21 the figure was 8 and all 25 were refused; the next subsection is what
-changed and why.
+**The 44 that are buildable** are the 4 module-less nodes, the 4 configuration nodes, 22 of the 25
+ethernet devices that have transceivers - hubs, switches, bridges and layer-4 switches - and the
+fourteen Token Ring devices `tr_mac_op_v2` added on 2026-12-21. Earlier the same day the figure was
+30, and before the transceiver mapping it was 8 with all 25 ethernet devices refused; the next
+subsection is what changed and why.
 
 ### The transceiver mapping, and a correction this section had to make
 
@@ -339,12 +350,14 @@ else did* - the devices that are **exactly one model short**:
 | `wlan_dispatch` | 2 | 0 | 0 |
 | 44 further models | 1 each | 34 of the 44 | 37 of the 44 |
 
-**95 of the 401 devices are exactly one model short.** Before the transceiver mapping only **36** of
-them had no transceivers and so could reach D2 the moment their model landed; **under the mapping
-that is 80 of the 95**, because a device whose only transceivers are single-channel `ptp` no longer
-counts against it. That is the clearest single measure of what the mapping bought: it did not only
-move D2 from 8 to 30 today, it moved what the *next* model is worth. `tr_mac_op_v2` alone now
-carries 14 devices all the way to buildable where before it carried them only to model-complete.
+**87 of the 401 devices are exactly one model short** (95 before `tr_mac_op_v2` landed and took
+fourteen of them off the list). Before the transceiver mapping only **36** of them had no
+transceivers and so could reach D2 the moment their model landed; **under the mapping that is 72 of
+the 87**, because a device whose only transceivers are single-channel `ptp` no longer counts against
+it. The 36 is unchanged by `tr_mac_op_v2`, since none of the fourteen was transceiver-free, which is
+why that one number did not move with the other two. That is the clearest single measure of what the
+mapping bought: it did not only move D2 from 8 to 30, it moved what the *next* model is worth, and
+`tr_mac_op_v2` is the model that collected on it.
 (The per-model column is `n/m`: 14/14 for `tr_mac_op_v2`, 8/8 `fddi_mac_v4`, 6/6 `telecom_switch`,
 4/4 for each of the three hub models, 2/2 `ip_vpn_config`, 1/2 `oms_resource_manager`, and **0/5
 `eth_mac_v2`, 0/2 `wlan_dispatch`** - those last two are the devices whose transceivers the mapping
@@ -399,13 +412,13 @@ same. That contrast is the whole reason the two rankings are kept apart in this 
 chosen by how many devices it blocks is a model that, on its own, moves no figure at all, because
 the devices it blocks are blocked by a dozen others as well.
 
-**The recommendation, measured.** `tr_mac_op_v2` is the one model that is reachable *and*
-completing: it compiles clean, and on its own it takes D1 from 33 to 47 and **D2 from 30 to 44** -
+**The recommendation, now history.** `tr_mac_op_v2` was the one model that was reachable *and*
+completing, and it landed on 2026-12-21: it took D1 from 33 to 47 and **D2 from 30 to 44**, the
 fourteen Token Ring bridges, switches and layer-4 switches, every one of them `ptp` with one
-channel, so every one buildable and exercisable the day the model lands. Nothing else available
-comes close. `oms_resource_manager` adds one more buildable device (`ethernet_lan_probe_adv`).
+channel, so every one buildable and exercised. The prediction and the measurement agree exactly.
+Nothing else available comes close. `oms_resource_manager` adds one more buildable device (`ethernet_lan_probe_adv`).
 
-**And what the whole reachable set buys.** If all 18 land, D1 goes 33 -> **125** and 122 of those
+**And what the whole reachable set buys.** If the remaining 17 land, D1 goes 47 -> **125** and 122 of those
 125 are buildable under the mapping above. That is the prize, and it is a *set* rather than a
 sequence: the sixteen that individually complete nothing are exactly what makes the other
 ninety-odd devices complete. Porting them one at a time and judging each by the census it moves
@@ -450,7 +463,7 @@ There are **two** process-model mechanisms in this tree and they are not connect
 A `process::FsmDef` is not a `ProcessBehaviour`, and the adapter between them does not exist:
 `sim/docs/cli.md` section "Where an FSM process model plugs in" names the seam
 (`ProcessModelInfo::factory`) and `sim/modules/framerelay/src/registration.cpp` says the same at the
-top of the file. So "the product's registry answers 5" and "the product's registry answers 90" are
+top of the file. So "the product's registry answers 5" and "the product's registry answers 91" are
 both true, of different registries, and that is the deeper version of the same drift this section
 exists to stop. `instantiate_device` deliberately goes to `process::Network` rather than through
 netmodel, because that is the registry the models are actually in.
@@ -553,7 +566,7 @@ stream index, not by name (`spec-ethernet-arp.md` section 5.4) -- so this is not
 
 **Scope, and which figures here are superseded.** This section is the reading of the **thirty-one
 devices of the first extraction batch**, not of the 401, and its "we have 19 of them" is a count
-from before section 2a measured the registry by building it (the registry holds 90 names, not 19).
+from before section 2a measured the registry by building it (the registry holds 91 names, not 19).
 The per-model "how many devices need each" column below is a count over those thirty-one devices
 only. For the whole library use section 2a: it has the measured census, both rankings and a test
 behind every figure. What is still worth reading here is the *reading* - what each missing model is,
