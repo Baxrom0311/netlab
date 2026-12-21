@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 34
+    open findings: 35
 
 ## Settled by a reading, and NOT a finding
 
@@ -1484,6 +1484,32 @@ should not spend it again.
 - **Test:** `tests/test_switching.cpp` "F1 a FRAD wired ports-first dispatches on the frame's
   format, not the stream number", with `add_access_ports_first` and `link_streams` added to the
   harness to wire a node the reference's way.
+
+### F11 — the utilization percentage associates its arithmetic the other way round from the reference
+
+- **Module:** framerelay
+- **Status:** open 2026-12-22, VERIFIED -- both cited sides read by hand during the #246 document audit
+- **Reference:** `frms_frad_conn_v2.pr.c:1681` --
+  `op_stat_write (*util_shandle_ptr, 100.0 * (pk_size/drate_for_util_calc));`
+- **Ours:** `sim/modules/framerelay/src/access.cpp:601` (outbound) and `:803` (inbound) --
+  `100.0 * static_cast<double>(bits) / p.drate_for_util`
+- **What differs:** The reference divides first and then multiplies, `100.0 * (bits/rate)`. Ours
+  multiplies first and then divides, `(100.0 * bits) / rate`. Both are the same real number and
+  neither is a mistake in isolation; they are not the same floating-point expression, and C++ is
+  not free to reassociate them.
+- **Observable:** For this module's own published case -- a 1000-bit frame on a T1, 1 544 000 bit/s
+  -- the reference's association gives `0.06476683937823835` and ours gives
+  `0.06476683937823834`: one ulp apart. At the six significant figures `framerelay.md` section 7
+  publishes (0.064767 %) they agree, so no published figure of ours is wrong, and the difference
+  cannot change a discrete decision because the value is only ever written to a statistic, never
+  compared. It would show in a sample-by-sample comparison against the reference's own output at
+  full precision, which is the comparison the statistic names exist for.
+- **Why it is recorded and not fixed:** `framerelay.md` section 11 called these "the same
+  expression" while that same paragraph discusses one- and two-ulp differences at 17 digits, so the
+  document asserted an agreement that does not hold. The document is corrected. Changing
+  `access.cpp` to the reference's association is a one-token edit, but it is a fidelity decision
+  about what the validation harness compares, not a documentation fix, so it is left to whoever
+  owns that comparison. Note that it would also move this module's published determinism digest.
 
 ### F3 — the FRAD's global Residual Error Rate divides by the wrong total, and disagrees with our own switch
 
