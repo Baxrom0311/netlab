@@ -44,6 +44,7 @@
 # sim/docs/apps.md: 3 rows, signal-filtered read of all lines on 1c8e1136 (tables and measurement lines), 264 lines.
 # sim/docs/arp.md: 2 rows, signal-filtered read of all lines on 1c8e1136 (tables and measurement lines), 222 lines.
 # sim/docs/udp.md: 3 rows, signal-filtered read of all lines on 1c8e1136 (tables and measurement lines), 273 lines.
+# sim/docs/rtesupport.md: 1 rows, signal-filtered read of all lines on 1c8e1136 (tables and measurement lines), 187 lines.
 sim/docs/apps.md	226	B	nodate	ctest -R netlab_apps_tests: 77 test cases, 1586 assertions	command recorded; no build, compiler or date in the block
 sim/docs/apps.md	242	C	vm,outside-tree,dup	open items measured against the reference while making udp-app-throughput correspond, 2026-12-10	restates the case document; capture tooling outside the tree
 sim/docs/apps.md	254	B	-	run-stats --seed 17001 is byte-identical with and without the frame	netlab-validate run-stats udp-app-throughput --seed 17001; the 'without' side is an uncommitted variant
@@ -444,6 +445,7 @@ sim/docs/rip.md	420	C	vm,outside-tree	r4 mean 0.274 s below prediction over 60 r
 sim/docs/rip.md	443	B	dup,vm	restates: the 60 exact metrics rule out any difference in what each router learns	restates :297 without a pointer; same committed opnet.ref samples + netlab-validate run rip-convergence
 sim/docs/rng.md	21	C	vm,outside-tree	one generator per simulation, measured: pb's first eight draws were pa's draws 8..15	vectors at ~/netlab-oracles/opnet/ema/refroot/rng-n2-n3-n6/ (named, outside the tree); see reference-findings N6
 sim/docs/rng.md	87	A	-	published chi-square quantiles (3.841459 at dof 1 ...) and draw counts per sample asserted	doc says the tests assert them with a 1e-12 tolerance; sim/modules/rng/tests not opened by me in this round
+sim/docs/rtesupport.md	122	C	nodate	netlab_rtesupport_tests, 165 cases	no build or date; grep -c TEST_CASE over sim/modules/rtesupport/tests is printed in this commit's run log, see the ledger header's running list
 sim/docs/spec-bgp.md	22	D	selfdeclared,nodate	header n-gram figure: the earlier '36 of 31 976' was not reproducible and has been replaced with the measured one	the document itself says the earlier figure could not be reproduced; the replacement names no command (sim/tools/opnet/cleanroom_scan.py is the likely producer)
 sim/docs/spec-bgp.md	107	U	auto,outside-tree,nodate	 [pk] bgp/bgp_open_packet.pk.m , bgp_update_packet.pk.m , bgp_keepalive_packet.pk.m , bgp_notification_packet.pk.m binary; decoded with strings -n 1 -	auto-recorded from the signal, not read in context: the claim rests on a grep/strings/xxd over the reference corpus at ~/opnet_std/std/, outside the tree; the exact command is not recorded
 sim/docs/spec-bgp.md	108	U	auto,outside-tree,nodate	 [attr] bgp/bgp.pr.m , bgp/bgp_conn.pr.m (binary) attribute interface decoded with strings -t d + xxd 	auto-recorded from the signal, not read in context: the claim rests on a grep/strings/xxd over the reference corpus at ~/opnet_std/std/, outside the tree; the exact command is not recorded
