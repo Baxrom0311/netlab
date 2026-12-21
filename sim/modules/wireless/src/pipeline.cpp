@@ -135,7 +135,8 @@ double band_centre_hz(double min_frequency_hz, double bandwidth_hz) {
 
 double free_space_pathloss_db(double distance_m, double frequency_hz) {
     if (!(distance_m > 0.0) || !(frequency_hz > 0.0)) return 0.0;
-    const double lambda = netmodel::kSpeedOfLight / frequency_hz;
+    // Finding W21: the reference's radio stages use 3.0E+08, not the physical constant.
+    const double lambda = netmodel::kReferencePropagationVelocity / frequency_hz;
     return 20.0 * std::log10(4.0 * std::numbers::pi * distance_m / lambda);
 }
 

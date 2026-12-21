@@ -146,15 +146,16 @@ TEST_CASE("W8: Queue Size counts the MSDU in service and is written again when i
     // The count returns to zero when the MSDU COMPLETES - when its ACK arrives - and not when it
     // enters service. The medium has been idle since the run began and the NAV is long expired by
     // 0.1 s, so the frame goes out at the instant the MSDU arrives: 8408 bits at 11 Mbit/s behind
-    // a 192 us preamble is 956.3636 us on the air, b is 5 m away so each crossing takes 16 678 ps,
-    // and the 304 us ACK follows a SIFS after the last bit reaches b.
-    //   0.1 s + 956 363 636 + 16 678 + 10 000 000 + 304 000 000 + 16 678 ps
+    // a 192 us preamble is 956.3636 us on the air, b is 5 m away so each crossing takes 16 667 ps
+    // (finding W21, 2026-12-21: 5 m / 3.0e8, the reference's PROP_VELOCITY; it was 16 678 ps at
+    // the physical constant), and the 304 us ACK follows a SIFS after the last bit reaches b.
+    //   0.1 s + 956 363 636 + 16 667 + 10 000 000 + 304 000 000 + 16 667 ps
     CHECK(samples[2].second == 0.0);
-    CHECK(samples[2].first == 101'270'396'992);
+    CHECK(samples[2].first == 101'270'396'970);  // W21: was 101 270 396 992
     // The old code wrote that zero at the instant the MSDU went INTO service, which here is the
-    // instant it arrived - so the statistic read zero for the whole 1 270 396 992 ps the station
+    // instant it arrived - so the statistic read zero for the whole 1 270 396 970 ps the station
     // was busy with an MSDU it still held.
-    CHECK(samples[2].first - samples[1].first == 1'270'396'992);
+    CHECK(samples[2].first - samples[1].first == 1'270'396'970);  // W21: was 1 270 396 992
 }
 
 // ---- W5: what an ACK reserves -----------------------------------------------------------------
@@ -573,8 +574,8 @@ TEST_CASE("W2: a traffic-volume sample pair spans the frame's air time",
     // 112 bits at the 1 Mbit/s minimum mandatory rate behind the same preamble.
     CHECK(air_b[0].second.ps() - air_b[0].first.ps() == 304'000'000);
 
-    // b is 5 m away, so every bit crosses in 16 678 ps.
-    const std::int64_t prop = 16'678;
+    // b is 5 m away, so every bit crosses in 16 667 ps.
+    const std::int64_t prop = 16'667;  // W21: 5 m / 3.0e8; was 16 678 at the physical constant
 
     auto pair_of = [&s](ObjId mod, std::string_view name) {
         const auto* series = s.n().local_stat(mod, name);
@@ -654,8 +655,12 @@ TEST_CASE("W7: a backoff expiring in the same picosecond as a reception transmit
     //
     // Two saturated stations with the propagation delay stage replaced by a zero-delay one, so
     // that every station sees a medium change in the very picosecond it happens and the
-    // coincidence is reachable at all. At 5 m and the speed of light it is not: a crossing takes
-    // 16 678 ps and a slot is 20 000 000 ps, so no whole number of slots can ever equal it.
+    // coincidence is reachable at all. At 5 m it is not: a crossing takes 16 667 ps and a slot is
+    // 20 000 000 ps, so no whole number of slots can ever equal it. (Finding W21, 2026-12-21: the
+    // crossing was 16 678 ps under the physical constant. Note that the UNROUNDED figure at the
+    // reference velocity, 5 / 3.0e8 = 16 666.67 ps, divides 20 us exactly 1200 times, where
+    // 16 678.2 does not divide it at all -- picosecond rounding is the only thing standing
+    // between this scenario and commensurability.)
     Scenario s;
     const Stage base = stages::propdel();
     REQUIRE(s.s()

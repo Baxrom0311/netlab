@@ -73,6 +73,19 @@ Transmitter side (attributes in this order: `rxgroup model`, `txdel model`, `clo
 `power model`, `bkgnoise model`, `inoise model`, `snr model`, `ber model`, `error model`,
 `ecc model`).
 
+**The radio pipeline propagates at 3.0e8 m/s, not at the speed of light** (finding W21, shipped
+2026-12-21). `geometry.hpp` carries it as `kReferencePropagationVelocity`, separately from
+`kSpeedOfLight`, and the `propdel` and `power` stages above read it. Six of the reference's stage
+files hard-code it -- `dra_propdel.ps.c:19` and `wimax_propdel.ps.c:24` as `PROP_VELOCITY`,
+`dra_power.ps.c:25`, `dra_power_no_rxstate.ps.c:25`, `mil_power.ps.c:29` and
+`mil_power_jam.ps.c:29` as `C`, and `wlan_propdel.ps.c:20` -- and it is not a rounding they get
+away with, because `wlan_propdel.ps.c:23-24` builds the 802.11 300 m rule on
+`/* i.e. PROP_VELOCITY * 1 usec = 300 m */`, an identity that is exact at 3.0e8 and false at
+299 792 458. The two constants are named separately and deliberately: a wired link's velocity is
+an attribute the reference reads from the model, so its fallback stays physical. Measured
+consequences, two runs: 300 m of flight is exactly 1 000 000 ps where it was 1 000 692, and
+received power rises by 0.0060 dB (`(3.0e8 / 299792458)^2 = 1.001385`).
+
 | # | Stage | Side | Default behaviour (ours) | Writes |
 |---|---|---|---|---|
 | 0 | `rxgroup` | tx, once at start | every radio receiver channel in the network is a candidate (option: exclude same-node receivers) | receiver group |
@@ -109,7 +122,7 @@ their own tables by name.
 | `data rate` | bits/s | from the link model `rate_bps` | 0 means "use the transmitter channel rate" |
 | `delay` | seconds | link model `delay`; *distance based* when the link attribute `distance based` is true, when `delay` is the string `Distance Based`, or when the numeric delay is the sentinel `1e15` s **[verified: pipeline support header]** | bus: seconds per metre |
 | `ber` | probability | link model `error_rate` when `error_kind == BitErrorRate`, else 0 | |
-| `propagation speed` | m/s | 299 792 458 (c) **[inferred default]** | used by distance-based delay; the OPNET link models spell the attribute `Propagation Speed` **[verified]**, which `instantiate()` accepts as well |
+| `propagation speed` | m/s | 299 792 458 (c) **[inferred default]** | used by distance-based delay on a WIRED link; the OPNET link models spell the attribute `Propagation Speed` **[verified]**, which `instantiate()` accepts as well. The default is still the physical constant and finding W21 deliberately left it there: the reference hard-codes no velocity for a link at all, it reads this attribute off the link object (`std/utilities/oms/oms_pipeline.ex.c:119-120`), so our fallback stands in for the attribute's default and not for the radio pipeline's `PROP_VELOCITY`. **The RADIO pipeline is a different constant** -- see below |
 | `channel count` | int | 1 | number of parallel channels |
 | `packet formats` | list of names | empty = any | packets with other formats are rejected at the transmitter |
 | `simplex` | bool | false | duplex links carry both directions |

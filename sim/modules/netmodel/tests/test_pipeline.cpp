@@ -71,7 +71,10 @@ TEST_CASE("band overlap and Friis helper", "[pipeline]") {
     REQUIRE(stages::band_overlap(100, 0, 95, 10) == 1.0);
     REQUIRE(stages::band_overlap(100, 0, 101, 10) == 0.0);
     const double f = 2.4e9, d = 1000.0, pt = 0.1;
-    const double lambda = kSpeedOfLight / f;
+    // Finding W21: the Friis stage takes lambda from the reference's PROP_VELOCITY
+    // (`dra_power.ps.c:25,94`), so the expectation must too. Against the physical constant the
+    // two differ by the ratio squared, 1.001385, which is +0.0060 dB.
+    const double lambda = kReferencePropagationVelocity / f;
     const double expect = pt * std::pow(lambda / (4 * std::numbers::pi * d), 2);
     REQUIRE_THAT(stages::friis_power_w(pt, 0, 0, f, d), WithinRel(expect, 1e-12));
     REQUIRE_THAT(stages::friis_power_w(pt, 3.0, 3.0, f, d), WithinRel(expect * std::pow(10.0, 0.6), 1e-12));

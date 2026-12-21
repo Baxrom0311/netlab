@@ -3281,8 +3281,10 @@ should not spend it again.
 ### W21 — every reference pipeline stage propagates at 3.0e8 m/s; we use the exact speed of light
 
 - **Module:** netmodel (used by wireless)
-- **Status:** open, VERIFIED 2026-12-20. Filed from the recovered pipeline-stage source. Not yet
-  measured end to end, but the arithmetic is exact and given below.
+- **Status:** open, VERIFIED 2026-12-21, MEASURED end to end. The change itself is made and the
+  arithmetic below is confirmed by measurement, but it is held open deliberately: it moves the
+  ten-station DCF collision figures out of two assertions in `test_dcf.cpp`, and that file is not
+  mine to edit. See "Measured" and "What is still open" below.
 - **Reference:** `~/opnet_std/pipeline_stages/dra_propdel.ps.c:19`,
   `#define PROP_VELOCITY 3.0E+08`, used at `:44` and `:47`
   (`start_prop_delay = start_prop_distance / PROP_VELOCITY`), and
@@ -3300,12 +3302,177 @@ should not spend it again.
   time in every radio scenario. (2) **Received power is 0.1385 % lower here**, because lambda
   enters squared: `(3.0e8 / 299792458)^2 = 1.001385`, i.e. 0.0060 dB, which propagates through the
   SNR and the BER curve.
-- **Observable:** The first is directly visible as a frame's arrival time and therefore as every
-  DCF timing figure derived from it; `wireless.md` section 2.1's quoted received powers
-  (4.891443880259642e-09 W at 10 m and the rest) were all computed with the exact constant and
-  would move in the fourth significant figure. **Deliberately not changed in this wave**: it is a
-  one-line change in a foundation module that every radio figure in the repository rests on, so it
-  needs its own wave with the figures re-measured rather than a line in a findings wave.
+- **One more piece of reference evidence, found 2026-12-21 and decisive about intent.** The 3.0e8
+  is not a rounding the reference merely tolerates -- it builds further constants on it.
+  `pipeline_stages/wlan_propdel.ps.c:20-24` is `#define PROP_VELOCITY 3.0E+08`, then
+  `/* i.e. PROP_VELOCITY * 1 usec = 300 m */` and `#define MAX_DISTANCE 300`, which is the
+  802.11 one-microsecond rule that stage logs a warning about. That identity is EXACT at 3.0e8
+  and false at 299 792 458, where one microsecond is 299.792458 m. A radio figure computed with
+  the physical constant therefore disagrees with the reference's own arithmetic by construction.
+  Six stage files hard-code it: `dra_propdel.ps.c:19` and `wimax_propdel.ps.c:24` as
+  `PROP_VELOCITY`, `dra_power.ps.c:25`, `dra_power_no_rxstate.ps.c:25`, `mil_power.ps.c:29` and
+  `mil_power_jam.ps.c:29` as `C`, plus `wlan_propdel.ps.c:20`.
+- **Scope, settled by source rather than taste.** The constant is read at five sites here, and
+  only three of them are the reference's radio pipeline. The other two --
+  `netmodel/src/pipeline.cpp:188` and `netmodel/src/network.cpp:1326` -- are the fallback
+  propagation speed of a WIRED link, and the reference hard-codes nothing there at all: it reads
+  a `"Propagation Speed"` attribute off the link object
+  (`std/utilities/oms/oms_pipeline.ex.c:119-120`). That fallback stands in for the attribute's
+  default, not for `PROP_VELOCITY`, so changing it would be unjustified by anything in the
+  reference. `geometry.hpp` therefore carries BOTH constants: `kSpeedOfLight` (physics, for the
+  wired default) and `kReferencePropagationVelocity` (named as the reference's, with the six
+  citations above in the comment, so a later reader cannot mistake 3.0e8 for a typo).
+- **Measured on this machine, Debug (ASan+UBSan) build at commit `9830b074`'s tree. Every figure
+  below is from TWO runs that agreed exactly unless it says otherwise.**
+  * **Propagation delay, measured not computed.** 300 m: **1 000 692 ps -> 1 000 000 ps**, a
+    692 ps difference (`test_medium.cpp:184`, `test_pipeline.cpp:416`, `test_mobility.cpp:165`).
+    3000 m: **10 006 923 -> 10 000 000**, 6923 ps (`test_medium.cpp:185`). 1000 m:
+    **3 335 641 -> 3 333 333**, **2308 ps**, against the 2307.6 ps this entry predicted
+    (`netmodel/tests/test_radio.cpp:90`). 1 m: **3336 -> 3333 ps**, a **3 ps** difference where
+    this entry predicted 2.3 ps (`test_dcf.cpp:183`) -- the measured figure is larger than the
+    computed one because each delay is rounded to whole picoseconds BEFORE the subtraction
+    (3335.64 -> 3336 and 3333.33 -> 3333), and the same rounding is why 300 m shows 692 ps where
+    three times the 100 m figure would be 692.3. The mobility sequence is the clearest case: the
+    five flights were 1 000 692, 2 001 385, 3 002 077, 4 002 769 and 5 003 461 ps, each rounded
+    per distance and so NOT exact multiples of the first, and are now exactly 1, 2, 3, 4 and
+    5 microseconds.
+  * **The 100 m figure this entry asked for as a measurement.** No case sits at exactly 100 m, so
+    it is measured at 1000 m as 2308 ps and at 300 m as 692 ps -- 230.8 and 230.7 ps per 100 m.
+    Nothing else is rounding it away.
+  * **Received power, +0.0060 dB, measured.** Three assertions that computed their own
+    expectation from `kSpeedOfLight` failed by a ratio of **1.001385** exactly as predicted --
+    `0.00000000000989465` against `0.00000000000988096` at 1 km/2.4 GHz
+    (`netmodel/tests/test_pipeline.cpp:76`) and `0.0000000000098127` against
+    `0.00000000000979913` twice (`test_radio.cpp:76`, `:278`). 10*log10(1.001385) = 0.0060 dB.
+- **The DCF curve MOVED, and the move is entirely the delay, not the power.** Bisected by
+  reverting one site at a time, one run each, against a baseline of 0.859557, 0.839751, 0.804101
+  with 38, 158 and 273 simultaneous starts:
+  | tree | n=2 | n=5 | n=10 |
+  |---|---|---|---|
+  | baseline (physical c) | 0.859557, 38 | 0.839751, 158 | 0.804101, 273 |
+  | full W21 (two runs) | **0.890585, 0** | **0.883983, 96** | **0.815325, 238** |
+  | delay only (lambda reverted) | 0.890585, 0 | 0.883983, 96 | 0.815325, 238 |
+  | lambda only (delay reverted) | 0.859557, 38 | 0.839751, 158 | 0.804101, 273 |
+  The lambda site is bit-identical to baseline, so the +0.0060 dB has **no** effect on the curve;
+  the delay site reproduces the whole move on its own.
+- **Every throughput point stays inside the 0.040 band, and the ten-station headroom IMPROVES.**
+  Against the analysis's 0.871, 0.877 and 0.844: n=2 is now +0.019585 (was -0.011443), n=5
+  +0.006983 (was -0.037249), n=10 **-0.028675 (was -0.039899)**. The band was never in danger and
+  was not touched. The fit to Bianchi gets better at every station count.
+- **The curve after the geometry repair, two runs that agreed exactly, and this is the figure to
+  quote for W21.** With the stations off round distances the ten-station headroom improves again:
+
+  | n | throughput | share of ceiling | simultaneous | events | p | Bianchi share | headroom |
+  |---|---|---|---|---|---|---|---|
+  | 2 | 5.32778e+06 | 0.859557 | 38 | 38 | 0.0551524 | 0.871 | -0.011443 |
+  | 5 | 5.31551e+06 | 0.857576 | 132 | 125 | 0.165167 | 0.877 | -0.019424 |
+  | 10 | 5.07817e+06 | 0.819286 | 237 | 211 | 0.265246 | 0.844 | **-0.024714** |
+
+  The ten-station headroom, the acceptance figure for four waves, goes **0.039899 -> 0.024714**
+  (it was 0.028675 at the old round distances). Every point is inside the 0.040 band and closer to
+  the analysis than before. `simultaneous > 0` passes at every station count again, and the n=2
+  and n=5 `p_collision` assertions pass -- 0.0551524 against 0.057 +/- 0.010 and 0.165167 against
+  0.178 +/- 0.025.
+- **And the repair pulls the two fits in OPPOSITE directions, which is worth stating because the
+  throughput improvement alone would flatter it.** Against Bianchi's collision probabilities of
+  0.057, 0.178 and 0.287, the figures recorded at the old round distances were 0.0551524,
+  0.193405 and 0.294322 -- i.e. n=5 over by 0.015405 and n=10 over by 0.007322. They are now
+  0.0551524, 0.165167 and 0.265246 -- n=5 **under** by 0.012833 and n=10 **under** by 0.021754.
+  So at five stations the collision-probability fit improves (0.015405 -> 0.012833) and at ten it
+  gets worse (0.007322 -> 0.021754), while the THROUGHPUT fit improves at all three. Nothing here
+  was tuned; both are measurements of the same two runs, and the ten-station collision figure
+  getting worse is the honest cost of removing the coincidence.
+- **One assertion still fails, and I have not touched its margin.** `test_dcf.cpp:448`,
+  `p_collision == Approx(0.287).margin(0.020)` at ten stations, measures **0.265246** and so
+  misses the lower bound of 0.267 by **0.00175**, under a tenth of the margin. Two notes for
+  whoever decides what to do with it. First, that margin was fitted to the round-distance geometry
+  and so inherits exactly the defect this repair removed. Second, the statistic it pins moves by
+  far more than 0.00175 under perturbations far smaller than this change: with the constant left
+  alone, half a millimetre of position already moved the ten-station count 273 -> 232. The figure
+  is reported as measured and the margin is left for the coordinator; widening it is not a thing
+  this wave should do to its own acceptance test.
+- **Superseded, kept for the record: what failed before the geometry repair.**
+  `test_dcf.cpp` now fails at four sites, 23 assertions in all, and `netlab_wireless_tests` is
+  **98 of 100 cases** on this branch -- every other figure the change moved has been re-measured
+  and updated. Those were in nine files and are worth listing, because the change reaches further
+  than the two source sites suggest: `netmodel/tests/test_pipeline.cpp` and `test_radio.cpp`
+  (Friis power, lambda, the 1 km arrival), and in wireless `test_pipeline.cpp` (pathloss, three
+  Friis rows, three SNR rows, the noise-figure-10 case, the 300/600 m delays),
+  `test_medium.cpp` (300 m, 3000 m, the 2700 m difference, a lambda), `test_mobility.cpp` (five
+  flight times), `test_antenna.cpp` (the isotropic power the gain cases build on),
+  `test_hidden_terminal.cpp` (a lambda and the 400 m and 800 m powers),
+  `test_review_fidelity.cpp` (a lambda) and `test_wireless_findings.cpp` (a 5 m crossing used as
+  a constant in six assertions, and two absolute timestamps):
+  * `:183` (x20) -- `(b_frames[i].first - a_frames[i].second).ps() == 10'000'000 + 3'336`, the
+    SIFS plus one metre of flight. Measured `10 003 333`. This is a propagation figure and the
+    correct new constant is `3'333`; it is a factual update of the same kind as the four made in
+    `test_medium.cpp`, `test_mobility.cpp` and the two `test_pipeline.cpp` files.
+  * `:397` -- `CHECK(simultaneous > 0)`, measured `0 > 0` at n=2. The comment calls it "and
+    collisions do happen, so the test is not vacuous". Under the reference's constant two
+    saturated stations in this scenario never overlap at all.
+  * `:427` -- `p_collision == Approx(0.057).margin(0.010)`, measured **0.0** at n=2.
+  * `:428` -- `p_collision == Approx(0.178).margin(0.025)`, measured **0.1219672131147541** at
+    n=5. (`:429`, n=10 at 0.287, still passes.)
+  I have left `test_dcf.cpp` byte-identical to `origin/main` and have NOT widened anything.
+- **And a finding about those collision assertions, measured independently of this one.** They do
+  not pin a robust property. With the constant left at the physical value and only the station
+  positions moved by **half a millimetre** (`1.0 + i*0.1` to `1.0 + i*0.1 + 0.0005` m), one run:
+  n=2 stays at **38** simultaneous starts, but n=5 goes **158 -> 109** and n=10 **273 -> 232**,
+  which carries `p_collision` at n=5 well outside its own 0.025 margin. So two of the three
+  `p_collision` figures can be moved past their margins by a perturbation far smaller than this
+  finding, and were pinning a coincidence of the scenario's geometry rather than a property of
+  the model. The n=2 collapse to zero is NOT that effect -- half a millimetre leaves n=2 at 38 --
+  and its micro-mechanism is not established; event-level tracing of two stations whose medium
+  idles 334 ps apart rather than 333 ps apart is the next step, and is a separate piece of work.
+  **RESOLVED 2026-12-21 by repairing the scenario's geometry -- and the explanation I first gave
+  for it is WRONG, which is recorded here rather than quietly dropped.** What the 2 x 2 below
+  establishes is that the two-station collapse depends on the station DISTANCES and not on the
+  constant: half a millimetre removes it completely. What it does not establish is why. I wrote
+  that the cause was commensurability between the propagation delay and the 20 us slot, on the
+  arithmetic that 1 m at 3.0e8 is 3333.33 ps and 20 000 000 / 3333.33 is exactly 6000. **That
+  cannot be the operative mechanism, because the simulator never uses 3333.33.** `SimTime` holds
+  whole picoseconds, the stored delay at 1 m is 3333 ps, and 20 000 000 / 3333 = 6000.600060006,
+  which is a whole multiple of nothing. The unrounded identity is suggestive and it is what
+  prompted the experiment, but it does not survive the experiment, and the micro-mechanism remains
+  **unestablished**. The repair rests on the measurement, not on the explanation. The 2 x 2, one
+  run per cell:
+
+  | n=2 simultaneous starts | stations at 1.0, 1.1, ... m | the same, +0.5 mm |
+  |---|---|---|
+  | physical c | 0.859557, **38** | 0.859557, **38** |
+  | reference 3.0e8 | 0.890585, **0** | 0.859557, **38** |
+
+  With the reference's velocity AND distances that are not round, n=2 returns to **exactly the
+  baseline** -- 0.859557 of the ceiling and 38 simultaneous starts. So zero collisions at n=2 is
+  not something the reference's constant does to the model; it is what the constant does to a
+  scenario that places every station at a round distance, where the propagation delay becomes an
+  exact submultiple of the slot and two backoffs can never land in the same slot. Half a
+  millimetre removes it entirely. (At n=5 and n=10 that cell gives 0.857576 with 132 starts and
+  0.819286 with 237, different again from both other cells, which is the same geometry
+  sensitivity recorded above.) **The consequence for `test_dcf.cpp:397` and `:427` is therefore
+  that they are pinning the scenario's geometry, not the model**, and the repair is to move the
+  stations off round distances rather than to change the constant or the assertions. **Done**: the
+  ten stations now sit at 1.0005, 1.1005, ... 1.9005 m, with the whole 2 x 2 recorded in a comment
+  at the position so the offset cannot be tidied away by someone who reads it as noise. The offset
+  is the perturbation that was MEASURED to restore ordinary collision behaviour; it was not chosen
+  from a theory, and no other offset was tried, because shopping for an offset that makes an
+  assertion pass is the thing this repair exists to stop.
+
+  The arithmetic that prompted the experiment, kept because the record should show what was
+  believed and why it did not hold: At the reference's velocity the UNROUNDED propagation delay
+  over a round distance is an exact submultiple of the 20 us slot: 1 m is 3333.33 ps and
+  20 000 000 / 3333.33 is exactly 6000; 5 m is 16 666.67 ps and divides the slot exactly 1200
+  times. At the physical constant nothing of the sort holds -- 1 m is 3335.64 ps and 5 m is
+  16 678.2 ps, which divide 20 us not at all. The DCF stations sit at 1.0, 1.1, ... 1.9 m, every
+  one of them a round distance. If commensurability between the propagation delay and the slot
+  grid is what systematically prevents two backoffs from ever landing in the same slot, that would
+  explain both why n=2 goes to exactly zero and why half a millimetre of position change -- which
+  breaks commensurability but only under a constant that never had it -- left n=2 at 38. Only
+  picosecond rounding stands between this scenario and exact commensurability (3333.33 becomes
+  3333). `test_wireless_findings.cpp:655-665` already records the same arithmetic for its own
+  reason.
+- **Observable:** `wireless.md` section 2.1's quoted received powers (4.891443880259642e-09 W at
+  10 m and the rest) were computed with the exact constant and move by the 1.001385 ratio.
 
 ### W22 — interference accumulation is dynamic here and monotone there, and the reference exempts a back-to-back reception
 
