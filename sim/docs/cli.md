@@ -641,6 +641,14 @@ what we deliberately did differently:
   (`--progress`), which is exactly why it is not part of the run directory.
 * `netlab info --fsm` only works for process models that supply an FSM-table function; the
   reference `builtin.*` models are plain behaviours and do not.
+* **An inter-node stream has no editor.** The format expresses it, the loader and the validator
+  check it, `netlab run` runs it, and the node and module commands keep it consistent -- a deleted
+  or renamed node or module takes its streams with it. But there is no `ObjectKind::Stream`, so a
+  stream is not drawn on the canvas and cannot be selected, added or edited there: a process
+  network is written as JSON and packed. Drawing one belongs with the node editor, not here.
+* **`--trace` is the netmodel event trace only.** A model that runs on the process graph has no
+  per-node trace vectors to merge; its own log goes to the results. `netlab run` says so on stderr
+  rather than silently writing nothing.
 * There is no `--ef`-style overlay file for parameter sweeps over model attributes: a sweep
   varies the seed only. Attribute sweeps belong to the scenario/override layer of the model
   format and are not exposed by the CLI yet.
