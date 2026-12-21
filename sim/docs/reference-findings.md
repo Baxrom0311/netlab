@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 35
+    open findings: 36
 
 ## Settled by a reading, and NOT a finding
 
@@ -9672,3 +9672,38 @@ should not spend it again.
   **none** (the only `runtime error` left in that binary is K16's `255 << 24`, which both compilers
   report and which is the reference's). `netlab_cli_tests` passes under Clang: 8720 assertions in
   129 cases.
+
+### K47 — netlab_process_tests cannot pass under Clang: an authored model's .so and ASan
+
+- **Module:** process (routed there; found from refport's side and not ours to fix)
+- **Status:** open 2026-12-21, VERIFIED -- reproduced, cause narrowed, two explanations ruled out
+- **Reference:** none applies. The authored-model feature is this product's own; the reference
+  compiles process models ahead of time into the simulation binary and never loads one at run time,
+  which is why there is no reference behaviour to compare against here.
+- **Ours:** `sim/modules/process/src/compile.cpp:194` (`host_flags`, which forwards every
+  `-fsanitize*` option off `netlab_warnings` to the model it compiles), `:212-232`
+  (`find_toolchain`), `sim/modules/process/CMakeLists.txt:32-45`,
+  `sim/modules/process/tests/test_compile.cpp:239` ("an authored model compiles, loads and runs")
+- **What differs:** ours, and it is a build fact rather than a model fact. `netlab_process_tests`
+  **fails under clang 21.1.8** and passes under GCC 15.2.0. It stops at the first test that compiles
+  an authored model and `dlopen`s it, immediately after
+  `test_compile.cpp:237` passes, with one line and nothing else:
+  `Your application is linked against incompatible ASan runtimes.` The binary links no refport code
+  and no `sim/modules/process` source is involved beyond the two named above, so this is independent
+  of the `op_sim_end` work that found it.
+- **Observable:** `./modules/process/netlab_process_tests` in a
+  `-DCMAKE_CXX_COMPILER=clang++` build directory, 4.40 s, exit non-zero, the message above as the
+  whole output. Under GCC the same test passes. **Ruled out, measured:** (1) the compiler the model
+  is built with -- `NETLAB_MODEL_CXX=clang++` gives the identical failure, so it is not
+  `find_toolchain` picking `c++` and getting g++; (2) the obvious static-vs-shared ASan shape -- a
+  probe that compiles an instrumented `.so` with `clang++ -fPIC -fsanitize=address,undefined
+  -shared` and `dlopen`s it from an executable built with the same sanitizers runs correctly and
+  reports no mismatch, under both compilers, so the plain dlopen case is not it. What is left is
+  something specific to the flags or the link of the artefact this module builds, which its owner is
+  better placed to find than a reader from outside it.
+- **Why it matters beyond one test:** `sim/CONTRACT.md:203` requires both compilers, and until this
+  is resolved the Clang suite is **42 of 43** rather than 43. It had never been seen because the
+  tree would not build under Clang at all (K45), so the first complete Clang run of this project is
+  also the first time this test has ever been attempted with it.
+- **Tests:** none to add here -- `netlab_process_tests` IS the test, and it currently reports the
+  defect. Anything claiming a green Clang suite must either name this exclusion or fix it.
