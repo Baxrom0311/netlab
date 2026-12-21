@@ -12,6 +12,7 @@
 # sim/docs/process.md: 7 rows, signal-filtered read of all 677 lines on 1c8e1136.
 # sim/docs/results.md: 2 rows, signal-filtered read of all 166 lines on 1c8e1136.
 # sim/docs/rng.md: 2 rows, signal-filtered read of all 91 lines on 1c8e1136.
+# sim/docs/multicast.md: 2 rows, signal-filtered read of all 408 lines on 1c8e1136.
 sim/docs/atm.md	21	D	selfdeclared,stale,nodate	clean-room check: 11,199,230 bytes scanned; 271 long literals, 27 occur in reference; 54 8-gram hits	doc line 29: 'run from a scratch script, not committed'; sim/tools/opnet/cleanroom_scan.py exists but is not what produced this; line 37 says counts are not a current census; restore: rederive-from cleanroom_scan.py
 sim/docs/atm.md	32	D	selfdeclared,nodate	review re-ran the check: 334 long literals against 271	same uncommitted scratch check, different threshold, no script or command; restore: rederive-from cleanroom_scan.py or label-as-dated
 sim/docs/atm.md	284	A	-	tagging: six of ten cells tagged while the class CLR stays zero	sim/modules/atm/tests/test_switching.cpp:293 CHECK(upc_tags == 6), :303 CHECK(clp1 == 6)
@@ -162,6 +163,8 @@ sim/docs/mpls.md	230	B	-	test-case count: netlab_mpls_tests, 123 cases	ctest nam
 sim/docs/mpls.md	271	A	-	M8: one failure-and-recovery cycle on a three-node LSP yields three notifications, not two	sim/modules/mpls/tests/test_processes.cpp:1024-1025 CHECK(sent_count(Notification) == 3) in the [ldp][m8] case at :943
 sim/docs/mpls.md	359	A	-	LSP.Utilization: two head-end samples of 0.1032 per cent each, none at transit (Debug build stated)	sim/modules/mpls/tests/test_processes.cpp:640-641 CHECK(value == Approx(0.1032))
 sim/docs/mpls.md	378	A	-	CR-LDP LSP starting at 20 s over four 1 ms links establishes at 20.004 s; series carries 0.004 sample	sim/modules/mpls/tests/test_processes.cpp:657-658 and :778-779 CHECK(time == sec(20.004)), CHECK(value == Approx(0.004))
+sim/docs/multicast.md	326	C	stale,nodate	netlab_multicast_tests, 173 cases	no build or date; grep -c TEST_CASE over sim/modules/multicast/tests gives 186 on 1c8e1136 (a source count, not a run)
+sim/docs/multicast.md	389	D	nodate,nobuild	PimBodyStore mutex cost on a structural replica: 60 ns per put+get uncontended, ~1.1 us with 8 threads, ceiling ~0.9 M per second	the replica is not in the tree (no bench directory under sim/modules/multicast; nothing named); restore: commit as [.][measure] case or label-as-dated
 sim/docs/netaddr.md	103	B	-	LPM benchmark table and raw output: 36.3/90.6/206.6 ns per lookup; 1001/99281/865796 prefixes, 1983/186379/1477529 trie nodes	sim/modules/netaddr/bench/bench_lpm.cpp, netlab_netaddr_bench, Release sanitizers off GCC 15 recorded; re-run 2026-12-22: prefix and node counts identical, timings 46.8/136.6 under load
 sim/docs/netmodel.md	634	D	-	ours (before) column for seed 1415 of ptp-link-throughput-delay	built from a scratch copy of ee621684 with one unrecorded line added; commit named, edit not; restore: record the line or label-as-dated
 sim/docs/ospf.md	208	B	-	clean-room scan: allow file holds 254 identifier windows; run is clean today	sim/tools/opnet/cleanroom_scan.py + full command at ospf.md:203-205 (corpus ~/opnet_std/std/ospf outside tree); cleanroom_allow_ospf.txt has 255 non-comment lines now, so 254 has drifted by one
