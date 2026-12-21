@@ -403,6 +403,10 @@ int op_topo_assoc_count(::Objid objid, int assoc, int objtype) {
 // What they mean here is the reference's meaning, walked over the associations: the streams out of
 // `objid` whose far end is `module_objid`. ip/encap_support.cpp, arp/ip_arp_v4.cpp and
 // udp/topo_util.cpp each hand-roll this same walk, which is the sign that it belonged in the shim.
+// extern "C++" because this block is inside extern "C" and the return type is a C++ one; Clang
+// refuses -Wreturn-type-c-linkage for it and GCC accepts it, so without this the tree builds under
+// one compiler and not the other.
+extern "C++" {
 namespace {
 
 std::vector<np::ObjId> connecting_objects(::Objid from, ::Objid to, int objtype) {
@@ -420,6 +424,7 @@ std::vector<np::ObjId> connecting_objects(::Objid from, ::Objid to, int objtype)
 }
 
 }  // namespace
+}  // extern "C++"
 
 ::Objid op_topo_connect(::Objid objid, ::Objid module_objid, int objtype, int index) {
     const auto found = connecting_objects(objid, module_objid, objtype);
