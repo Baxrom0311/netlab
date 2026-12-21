@@ -52,6 +52,7 @@
 # sim/docs/ui-process.md: 5 rows, signal-filtered read of all 1043 lines on 1c8e1136 (tables and measurement lines); cost tables grouped.
 # sim/docs/ui-frame.md: 4 rows, signal-filtered read of all lines on 1c8e1136 (measurement lines, with context where needed), 511 lines.
 # sim/docs/ui-frame-robustness.md: 3 rows, signal-filtered read of all lines on 1c8e1136 (measurement lines, with context where needed), 261 lines.
+# sim/docs/spec-ui.md: 0 rows, signal-filtered read of all lines on 1c8e1136 (measurement lines, with context where needed), 215 lines; no measured figure block found (study notes and screenshots are outside the repository in ~/netlab-oracles/opnet-study/).
 sim/docs/apps.md	226	B	nodate	ctest -R netlab_apps_tests: 77 test cases, 1586 assertions	command recorded; no build, compiler or date in the block
 sim/docs/apps.md	242	C	vm,outside-tree,dup	open items measured against the reference while making udp-app-throughput correspond, 2026-12-10	restates the case document; capture tooling outside the tree
 sim/docs/apps.md	254	B	-	run-stats --seed 17001 is byte-identical with and without the frame	netlab-validate run-stats udp-app-throughput --seed 17001; the 'without' side is an uncommitted variant
