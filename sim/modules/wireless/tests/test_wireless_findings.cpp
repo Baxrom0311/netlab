@@ -1013,3 +1013,71 @@ TEST_CASE("W18: a station still waits a DIFS after its OWN transmission, with no
     INFO("frames " << air.size() << "  min inter-frame gap ps = " << min_gap);
     CHECK(min_gap >= 50'000'000);  // 802.11b DIFS = SIFS + 2 * slot = 10 + 40 us
 }
+
+TEST_CASE("W18 (11g): a spoiled ERP-OFDM reception rolls the idle time back by the signal extension",
+          "[findings][w18][w18g]") {
+    // `wlan_mac.pr.m:4285-4313`. An 11g frame above 5.5 Mbit/s and not at 11 Mbit/s carries a 6 us
+    // signal extension at the end of its air time. If the receiving station could not decode the
+    // frame -- and specifically if the ecc stage ACCEPTED it and only `rcvd_bad_packet` spoiled it,
+    // which is the reference's own guard -- then that extension was never on the air, so the
+    // receiver went idle 6 us before the frame reached the MAC. The reference stamps
+    // `rcv_idle_time = current_time - WLANC_11g_SIGNAL_EXTENSION` instead of `current_time`.
+    //
+    // Two saturated 11g stations in range of each other at 54 Mbit/s: when both draw the same
+    // backoff slot each is transmitting when the other's frame arrives, which sets the overlap
+    // flag without the ecc stage rejecting anything -- exactly the case the rollback is for.
+    Scenario s;
+    StationOptions left = station(0.0, 1, 2, 54'000'000.0);
+    StationOptions right = station(5.0, 2, 1, 54'000'000.0);
+    left.phy = PhyType::ErpOfdm11g;
+    right.phy = PhyType::ErpOfdm11g;
+    left.interarrival = "constant (0.0005)";
+    right.interarrival = "constant (0.0005)";
+    auto a = s.b().add_station("a", left);
+    auto b = s.b().add_station("b", right);
+    REQUIRE(s.n().run_until(SimTime::from_seconds(1.0)).has_value());
+    CHECK(s.n().errors().empty());
+
+    WlanMac* ma = s.mac_of(a);
+    WlanMac* mb = s.mac_of(b);
+    REQUIRE(ma != nullptr);
+    REQUIRE(mb != nullptr);
+    // The overlap happens, as it must for this case to be testing anything.
+    REQUIRE(ma->self_overlap_discards() + mb->self_overlap_discards() > 0);
+    // And every one of those that the ecc stage had accepted rolled the idle time back. The
+    // rollback count cannot exceed the overlap count, because the rollback is a strict subset:
+    // it also requires the frame to have carried the extension and the ecc stage to have accepted.
+    CHECK(ma->sigext_rollbacks() + mb->sigext_rollbacks() > 0);
+    CHECK(ma->sigext_rollbacks() <= ma->self_overlap_discards());
+    CHECK(mb->sigext_rollbacks() <= mb->self_overlap_discards());
+}
+
+TEST_CASE("W18 (11g): the rollback is confined to 11g, and to rates that carry the extension",
+          "[findings][w18][w18g]") {
+    // The same two stations on 802.11b DSSS cannot roll anything back: `signal_extension` is zero
+    // for that PHY, so `carries_signal_extension` is false at every rate and the frame says so.
+    Scenario s;
+    StationOptions left = station(0.0, 1, 2);
+    StationOptions right = station(5.0, 2, 1);
+    left.interarrival = "constant (0.001)";
+    right.interarrival = "constant (0.001)";
+    auto a = s.b().add_station("a", left);
+    auto b = s.b().add_station("b", right);
+    REQUIRE(s.n().run_until(SimTime::from_seconds(1.0)).has_value());
+    WlanMac* ma = s.mac_of(a);
+    WlanMac* mb = s.mac_of(b);
+    REQUIRE(ma != nullptr);
+    REQUIRE(mb != nullptr);
+    REQUIRE(ma->self_overlap_discards() + mb->self_overlap_discards() > 0);
+    CHECK(ma->sigext_rollbacks() == 0);
+    CHECK(mb->sigext_rollbacks() == 0);
+
+    // And 11g at 11 Mbit/s is a DSSS rate the ERP station keeps, so it carries no extension
+    // either -- the predicate, directly.
+    const PhyParams g = phy_params(PhyType::ErpOfdm11g, 54'000'000.0);
+    CHECK(carries_signal_extension(g, 54'000'000.0));
+    CHECK(carries_signal_extension(g, 6'000'000.0));
+    CHECK_FALSE(carries_signal_extension(g, 11'000'000.0));
+    CHECK_FALSE(carries_signal_extension(g, 5'500'000.0));
+    CHECK_FALSE(carries_signal_extension(phy_params(PhyType::DsssLong, 11'000'000.0), 11'000'000.0));
+}

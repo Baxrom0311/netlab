@@ -110,6 +110,14 @@ inline constexpr std::string_view kOriginAddr = "origin_addr";
 // The association bit (0x01) of a minimal association exchange. Its own field, because
 // `Accept` belongs to the ecc stage.
 inline constexpr std::string_view kAssociation = "association";
+// Whether this frame went out with the 802.11g signal extension on the air. The reference's
+// equivalent is the 0-bit `PHY Info` field, which the receive path reads with
+// `op_pk_nfd_get_int32 (..., "PHY Info", &rcvd_frame_phy_char)` and tests against
+// `WlanC_ERP_OFDM_11g` (`wlan_mac.pr.m:4289-4292`). This module carries the CONSEQUENCE rather
+// than the PHY name, for the same reason `kAirPs` carries the quotient rather than the rate: the
+// one thing a receiver does with it is decide whether 6 us of the reception it just failed to
+// decode was never on the air at all.
+inline constexpr std::string_view kSignalExtension = "signal_extension";
 }  // namespace fd
 
 // Field names of `wlan_control`.
@@ -126,6 +134,8 @@ inline constexpr std::string_view kAirBits = "air_bits";
 inline constexpr std::string_view kAirPs = "air_ps";
 // MEASURED (fact 32): the control format carries an `Accept` field too, for the same reason.
 inline constexpr std::string_view kAccept = "Accept";
+// See `fd::kSignalExtension`.
+inline constexpr std::string_view kSignalExtension = "signal_extension";
 }  // namespace cfd
 
 // MAC header bits of a data/management frame, FCS and the 6-bit Type field included: 224, which
