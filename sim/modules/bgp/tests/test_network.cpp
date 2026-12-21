@@ -991,3 +991,88 @@ TEST_CASE("14.2.3 a route redistributed before the start time still reaches the 
     CHECK(l2->loc_rib.find(mp("10.8.0.0/16")) == nullptr);
     CHECK(net.net().errors().empty());
 }
+
+// Acceptance test 20, the Restart timer. This was the one item of section 20 besides the reference
+// comparison (test 75) that no assertion read: `RESTART_TIMER_VALUE` is 60.0 in constants.hpp and
+// nothing checked that it is the interval actually waited, nor that the passive side stays down.
+// 4.4 and 5: the timer is armed ONLY when this node was the active opener, and the collision-close
+// branch arms none, which is why the surviving connection is found by `locally_initiated`.
+// Acceptance test 20, the Restart timer. Until this test `RESTART_TIMER_VALUE` (60.0, in
+// constants.hpp) was a constant no assertion read: nothing checked that 60 s is the interval
+// actually waited, nor the second half of the claim, that the side which did not actively open
+// never restarts on its own. 4.4 and 5: the timer is armed ONLY when this node was the active
+// opener, which is why the two ends below behave differently although their configuration is
+// symmetric.
+//
+// The measured timeline, hold timer 3 s and start time 1.0 (both ends configured, so the collision
+// of acceptance test 24 happens first): r2 sends its first OPEN at 1.02 and both ends send a Cease
+// at 1.04; the surviving session is established and dies of hold-timer expiry, r1 sending that
+// NOTIFICATION with error code 3 at 4.05; r2, the active opener, re-opens at **61.02**, which is
+// 1.02 + 60.0 exactly. r1 never opens at all, in the whole 70 s.
+TEST_CASE("20.3 test 20 a hold-timer expiry restarts the active opener 60 s later, and only it") {
+    BgpNet net;
+    for (const auto& row : std::vector<std::tuple<std::string, std::string, AsNumber, std::string,
+                                                  AsNumber, std::string>>{
+             {"r1", "10.0.0.1", 65001, "10.0.0.2", 65002, "192.168.0.0/16"},
+             {"r2", "10.0.0.2", 65002, "10.0.0.1", 65001, "172.16.0.0/16"}}) {
+        BgpSetup s = speaker_setup(std::get<2>(row), {std::get<5>(row)});
+        s.config.router.start_time = 1.0;
+        s.config.router.hold_timer = 3.0;
+        s.config.neighbors.push_back(peer_row(std::get<3>(row), std::get<4>(row)));
+        net.add(std::get<0>(row), std::get<1>(row), std::move(s));
+    }
+    net.link("r1", "r2", SimTime::from_ms(10));
+    net.wake_all();
+
+    // Part one: at 30 s the session is long dead, and ONLY the active opener is holding a Restart
+    // timer. r1 is the end that recorded the hold expiry and it is the end that arms nothing.
+    REQUIRE(net.run(30.0, /*final=*/false));
+    BgpConn* c1 = net.child("r1", "10.0.0.2");
+    BgpConn* c2 = net.child("r2", "10.0.0.1");
+    REQUIRE(c1 != nullptr);
+    REQUIRE(c2 != nullptr);
+    CHECK_FALSE(c1->restart_timer_set());
+    CHECK(c2->restart_timer_set());
+    CHECK(c1->active_opens() == 0);
+    CHECK(c2->active_opens() == 1);
+    bool r1_saw_hold_expiry = false;
+    for (const ConnInfoPtr& c : net.local("r1")->conn_list)
+        if (c->error_code == ErrorCode::HoldTimeExpiry) r1_saw_hold_expiry = true;
+    CHECK(r1_saw_hold_expiry);
+
+    // Part two: the interval is RESTART_TIMER_VALUE exactly. The child processes are destroyed and
+    // remade across a restart (3.8), so c1 and c2 must not be reused past this point.
+    c1 = nullptr;
+    c2 = nullptr;
+    // r2's own sent-packet times carry the interval: its first OPEN and its restart OPEN are
+    // 60.0 s apart, to the tick.
+    REQUIRE(net.run(70.0));
+    // Compared as SimTime, not as seconds: SimTime is an integer tick count, so the interval is
+    // exact, whereas 61.02 - 1.02 in double is 59.99999999999999289.
+    std::vector<SimTime> r2_sent;
+    for (const process::Sample& x :
+         net.stat("r2", "BGP.Traffic Sent (packets/sec)", BGPC_TRAF_STAT_INDEX_TOTAL))
+        if (x.value != 0.0) r2_sent.push_back(x.time);
+    REQUIRE(r2_sent.size() >= 2);
+    const SimTime first_open = r2_sent.front();
+    // The restart OPEN is the first thing r2 sends after the long silence.
+    SimTime restart_open{};
+    for (SimTime t : r2_sent) {
+        if (t > first_open + SimTime::from_seconds(30.0)) {
+            restart_open = t;
+            break;
+        }
+    }
+    REQUIRE(restart_open > SimTime{});
+    CHECK(first_open == SimTime::from_ms(1020));
+    CHECK(restart_open == SimTime::from_ms(61020));
+    CHECK(restart_open - first_open == SimTime::from_seconds(RESTART_TIMER_VALUE));
+    BgpConn* c1_end = net.child("r1", "10.0.0.2");
+    BgpConn* c2_end = net.child("r2", "10.0.0.1");
+    REQUIRE(c1_end != nullptr);
+    REQUIRE(c2_end != nullptr);
+    CHECK(c2_end->active_opens() == 2);
+    // And the passive end still has not opened once, which is the claim's second half.
+    CHECK(c1_end->active_opens() == 0);
+    CHECK_FALSE(c1_end->restart_timer_set());
+}
