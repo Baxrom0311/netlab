@@ -2979,7 +2979,7 @@ the order IS-IS already sits at the top of.
 | `ip_rte_support_per_prefix_admin_weights_parse` | **to be added** to `routing_api.hpp`: a per-prefix administrative-distance table shared by the routing protocols |
 | `ip_rte_map_callbacks_register`, `ip_rte_rpl_callbacks_register`, `ip_rte_print_proc_register`, `Ip_Rte_Policy_Info_Get` | **out of scope** for the port: route maps and route policies have no effect on the simulation for IS-IS except through the redistribution metric, so our redistribution reads the metric and ignores the policy label, with a log line when one is configured |
 | `ip_te_significant_change_notify_register`, `cspf_*`, `ip_te_support` | **out of scope**: the TE and delay graphs (`IsisC_TE_Metric`, `IsisC_Delay`) and the `SIG_CHANGE` path are not ported; the `SIG_CHANGE` transition exists and logs |
-| `ip_rte_proto_intf_attr_objid_table_build` | our config helper maps `Interface Information` rows to interface indices by name before the run, the way `sim/modules/ip/config.hpp` already does for IP's own tables |
+| `ip_rte_proto_intf_attr_objid_table_build` | our config helper maps `Interface Information` rows to interface indices by name before the run, the way `sim/modules/ip/include/netlab/ip/config.hpp` already does for IP's own tables |
 
 Sending a PDU is the mechanism `sim/docs/ip.md` already documents: set `out_intf_index` in the
 `ip_encap_req_v4` ICI and IP bypasses the lookup, takes the destination as the next hop and sets the

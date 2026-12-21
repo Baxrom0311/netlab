@@ -71,6 +71,13 @@ that run. Never `git add -A`. Never `git add -u` on a merge you have not re-read
 marker has been committed that way. **Build and run the merge, not just your branch**: four times
 across two waves a defect appeared only on the merged tree while both branches passed.
 
+**A figure's producer is committed, or the figure is labelled** (`CONTRACT.md`, "Figures in
+documents"). The sweep for #267 on 2026-12-22 found 60 figure blocks across 16 documents with no
+producer in the tree - two cost harnesses kept outside the repository, "throwaway" programs, a
+1000-seed sweep, scratch copies - and one published MD5 that 17 later commits to the module had
+made stale without anything noticing. Put the harness in a `[.][measure]` case or `bench/`, record
+the command, and never publish a hash that no test asserts and no committed program prints.
+
 ## 6. What a number means
 
 - **preprocesses** → every header was found. Nothing about declarations.

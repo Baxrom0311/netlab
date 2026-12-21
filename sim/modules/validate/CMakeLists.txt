@@ -86,6 +86,14 @@ target_compile_definitions(netlab_reference_findings_tests PRIVATE
 target_link_libraries(netlab_reference_findings_tests PRIVATE Catch2::Catch2WithMain)
 add_test(NAME netlab_reference_findings_tests COMMAND netlab_reference_findings_tests)
 
+# What the documents cite, held to the tree: a named file or target exists, and every published
+# digest has a committed producer or an open finding (sim/CONTRACT.md, "Figures in documents").
+add_executable(netlab_doc_citation_tests tests/test_doc_citations.cpp)
+target_compile_definitions(netlab_doc_citation_tests PRIVATE
+  NETLAB_DOCS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../docs")
+target_link_libraries(netlab_doc_citation_tests PRIVATE Catch2::Catch2WithMain)
+add_test(NAME netlab_doc_citation_tests COMMAND netlab_doc_citation_tests)
+
 # The validation suite itself, as a test: every ready case over its full seed list against the
 # checked-in reference numbers. This is the one that would notice a protocol regression, so it runs
 # in ctest and not only by hand. Exit status 0 = every compared statistic passed.
