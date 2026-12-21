@@ -532,6 +532,14 @@ at night, and a test that fails for a reason that is not in the code gets switch
   no warning, and the longest gate `netlab_validate_case_eth_coax_collisions` at 1239 s - so the
   changes to `sim/ui/core` cost the rest of the tree nothing, which is the point of re-running a
   whole tree for a change to one widget.
+  > **A repository-wide suite size in a per-module document is stale by construction** (noted
+  > 2026-12-22, #244). The count above is of its date and is no longer current: `ctest -N` reports
+  > **43 tests** on `c33069f9`. Nothing in this module changed -- the figure moved because *some other
+  > module added a test*, which is a thing this document cannot see and no assertion can check,
+  > because no assertion reads prose. The reading is kept as the reading it was; it is not restated
+  > as current, and a later reader should run `ctest -N` rather than trust a number here. The same
+  > correction was applied to `framerelay.md` and `ui-canvas.md`, which carried 30 and 35.
+
 
 ### 8.3 The cost review's figures
 

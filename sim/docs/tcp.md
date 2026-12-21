@@ -366,13 +366,75 @@ differ by amounts that are accounted for:
 | `TCP.Delay (sec)` (global) | max | 4.9649520000000376 s | 4.9649520000000003 s | 1e-10 s |
 | the transfer's response time | mean | 5.6807449998710746 s | 5.6807439999999998 s | 1e-5 s |
 
-\* **The 405 does not reproduce.** Re-measured 2026-12-21 by running `NLTCP-xfer` on the VM
-directly, same seed, `-kernel_type optimized`, at 15 s and at 30 s: the count is **407** both
-times, while the `max` 840360, the mean 548352.03703703708 and the variance 29123470044.761536 are
-bit-identical to this table's scenario. The cause is not established -- it points at the export or
-the reduction rather than the model, since only the count moves -- and `validation.md` section 31
-records it in full. The case's verdict is not in question, because 405 is applied to both sides and
-they agree; the number itself is.
+\* **405 is right, and the 407 was the export header. Settled 2026-12-22 (#244).** This footnote
+said "the 405 does not reproduce" from 2026-12-21, because asking the VM directly returned **407**.
+Both numbers are real and they count different things.
+
+`op_cvov`'s `Number of values` header **is not the number of samples**. The exported vector for this
+exact statistic and this exact connection -- `NLTCPRser-s1.4.txt`, pattern
+`...server.TCP Connection.Sent Segment Sequence Number <Conn 1 [Ftp]: (Port 20) <-> Logical_Network_client (Port 1024)>`
+-- declares `Number of values 407` in its header and then holds **405 numeric samples**, framed by a
+leading `0 Undefined` placeholder and a trailing `15 Vector end` terminator. 405 + 1 + 1 = 407. The
+rule is systematic across all seven series exported for this case: header = numeric samples + 1 for
+the `Vector end` marker + 1 for the `Undefined` row where there is one. `NLTCPRser-s1.6.txt` is the
+control that proves the decomposition -- it has **no** `Undefined` row and its header is numeric + 1,
+not + 2.
+
+**All four published quantities come from the 405 real samples, and all four were re-derived from
+that file on this machine (2026-12-22):** count 405, `max` 840360, mean 548352.0370370371 -- which is
+exactly 222082575/405, and no sum of 407 integers divided by 407 gives it -- and variance
+29123470044.761536, which reproduces **bit-for-bit** as `sum_sq/n - mean*mean` over those 405, the
+reference's own round-off-prone form. And `netlab-validate run tcp-transfer` on this machine gives
+**405 on both sides on all ten seeds, sd = 0, verdict PASS** (GCC 15.2.0, Debug + ASan/UBSan).
+
+So nothing diverged and nothing was corrected-on-one-side-only: the earlier reading was the header
+field, and the quantity this table compares is the sample count. **The sentence that gave the game
+away was "only the COUNT differs, by exactly two" while the mean stayed bit-identical** -- a 407-
+sample series of integers cannot have a mean of 222082575/405, so the two figures could never have
+come from the same set of values. `validation.md` section 31 is corrected to match.
+
+**And this project had already diagnosed this exact artefact, in this same document, 230 lines
+above.** Issue 14's parenthesis records that an earlier version of its own table published the
+reference cwnd mean as `60702.242857142854`, and identifies it as "the sum of the 208 samples
+divided by 210 -- the sample count plus the converter's `0 Undefined` and `Vector end` rows".
+That is 12747471/210, exactly, against the correct 12747471/208 = 61285.918269230766. The cwnd
+series was 208 samples read as 210; the sequence-number series was 405 samples read as 407. **Same
+converter, same two framing rows, same +2** -- caught and written down for one statistic, and then
+walked into again for another and filed as an unexplained discrepancy in two documents for a year.
+
+**The harness already knew too, in code.** `sim/modules/validate/src/opnet_export.cpp:130-139`
+carries a comment measured on 2026-12-10 that states the rule exactly -- both words "count towards
+the declared `Number of values`" and "treating either word as a sample ... would corrupt every
+reduction, so they are recognised by name" -- and `:524` *enforces* it: the parse fails unless the
+declared count equals `samples + undefined buckets + terminator`, with a message that spells the
+decomposition out. There is a test fixture for it, `tests/data/export_no_sample_header.txt`.
+
+So the fix anyone would propose here is already built, and that is the finding. The knowledge
+existed in three places -- the importer's code, the importer's comment, and issue 14's parenthesis
+in this document -- and the 2026-12-21 reading reached none of them, **because it bypassed the
+importer**: it was a figure read by eye off a converter's header on the VM rather than a figure
+taken through the parser that already refuses exactly this confusion. Nothing was wrong with the
+tooling. What was wrong is that a number obtained by hand was published beside numbers obtained by
+machine, with no mark distinguishing them, and then treated as evidence against the machine's.
+
+The rule this leaves behind is narrower and more useful than a new check: **a reference figure read
+by hand is not comparable with one taken through `opnet_export`, and should not be tabled next to
+one.** Run it through the parser, or label it as a header reading. `netlab-validate inspect-export`
+exists for exactly this and would have printed the decomposition.
+
+**Our own side has the same trap, and it is worth knowing before someone falls into it.**
+`netlab-validate run-stats tcp-transfer --seed 1` reports this series as **406 rows**, not 405,
+because `run-stats` prints raw recorded rows while `reduce()` skips the non-finite ones
+(`modules/validate/src/reduction.cpp:64`). The proof that the extra row is framing and not data is
+in the same output: `run-stats` prints the mean as 548352.03703703708, which is 222082575/**405**.
+So the shapes match across the fence -- our recorded series is 1 placeholder + 405 samples, the
+reference's export is 1 `Undefined` + 405 samples + 1 `Vector end`, and both reduce to 405. A
+reader comparing `run-stats`' 406 against this table's 405 would reproduce the whole confusion on
+our side of the comparison.
+
+Measured at the same time, and it settles the other count in this section: the client's series is
+213 rows, so 212 samples, and the global `TCP.Segment Delay (sec)` is **617 rows** starting at
+t = 1.025408 s with no placeholder row at all -- which is 405 + 212 exactly, as claimed above.
 
 Eight comparisons are not eight independent agreements, and the difference is worth stating
 because the headline number is the one people quote. The client's `TCP.Traffic Received

@@ -624,10 +624,17 @@ Clang  100% tests passed, 0 tests failed out of 30   Total Test time (real) = 16
 ```
 
 **Those two lines are of their date and are no longer the suite.** `ctest -N` reports **43 tests**
-on `d9358e54` (2026-12-22), so "out of 30" describes a repository that has since grown by thirteen
+on `c33069f9` (2026-12-22), so "out of 30" describes a repository that has since grown by thirteen
 targets; the same applies to every "of 30" in section 11. They are kept as the reading they were,
-not restated as current. Nothing in this module changed in between -- the figure moved because the
-repository did.
+not restated as current.
+
+**And this is a defect by construction, not an oversight** (generalised 2026-12-22, #244). A
+repository-wide suite size inside a per-module document goes stale whenever *any other* module adds
+a test -- an event this document cannot observe and no assertion can catch, because no assertion
+reads prose. Three documents carried one: `atm.md` (30, three times), this one (30) and
+`ui-canvas.md` (35). All three now say so beside the number. The durable fix is not to re-measure
+them but to stop quoting a tree-wide count in a module document at all: what belongs here is this
+module's own suite, which an assertion *can* pin, plus a pointer to run `ctest -N`.
 
 Both from build directories configured and built from scratch on this branch. The wall times are
 not comparable with anything: this machine runs several builds at once and its load average was
