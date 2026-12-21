@@ -349,10 +349,11 @@ KpResult<Evhandle> op_ev_current() {
     if (!m->current_interrupt()) return kp_fail(KpError::NoContext);
     return m->current_evhandle();
 }
-KpStatus op_ev_state_install(void* state, void* /*print_proc*/) {
+KpResult<void*> op_ev_state_install(void* state, void* /*print_proc*/) {
     NETLAB_KP_CTX(m);
+    void* const previous = m->installed_state();
     m->install_state(state);
-    return {};
+    return previous;
 }
 namespace {
 struct EvRecord {

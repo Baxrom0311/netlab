@@ -59,7 +59,7 @@ const std::vector<KpCoverageRow> kRows = {
     {"ev", "op_ev_id", I, true, 4, ""},
     {"ev", "op_ev_equal", I, true, 16, ""},
     {"ev", "op_ev_current", I, true, 41, ""},
-    {"ev", "op_ev_state_install", A, true, 156, "print procedure ignored; state stays installed until replaced"},
+    {"ev", "op_ev_state_install", A, true, 156, "print procedure ignored; returns the previously installed pointer"},
     {"ev", "op_ev_state", I, true, 21, "the state installed when the event was scheduled"},
     {"ev", "op_ev_src_id", I, true, 2, ""},
     {"ev", "op_ev_ici", I, true, 12, "the ICI installed when the event was scheduled"},

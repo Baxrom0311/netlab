@@ -548,8 +548,9 @@ OpT_uInt64 op_ev_id(::Evhandle h) { const auto e = in_ev(h); return kp::op_ev_id
     auto r = kp::op_ev_current();
     return r ? out_ev(*r) : out_ev(np::Evhandle{});
 }
-::Compcode op_ev_state_install(void* state_ptr, void* print_proc) {
-    return ok_fail(kp::op_ev_state_install(state_ptr, print_proc).has_value());
+void* op_ev_state_install(void* state_ptr, void* print_proc) {
+    auto r = kp::op_ev_state_install(state_ptr, print_proc);
+    return r ? *r : nullptr;
 }
 void op_ev_id_str_get(::Evhandle h, char* id_str) {
     const auto e = in_ev(h);
