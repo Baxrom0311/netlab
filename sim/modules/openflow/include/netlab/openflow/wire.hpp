@@ -149,6 +149,19 @@ enum class BadActionCode : std::uint16_t {
     BadSetArgument = 15,
 };
 
+// A.4.4 ofp_flow_mod_failed_code. Added for the datapath: the decoder never needed it, because a
+// flow-mod that decodes is a flow-mod the TABLE then judges, and these are the table's verdicts.
+enum class FlowModFailedCode : std::uint16_t {
+    Unknown = 0,
+    TableFull = 1,
+    BadTableId = 2,
+    Overlap = 3,
+    EPerm = 4,
+    BadTimeout = 5,
+    BadCommand = 6,
+    BadFlags = 7,
+};
+
 enum class BadInstructionCode : std::uint16_t {
     UnknownInst = 0,
     UnsupInst = 1,

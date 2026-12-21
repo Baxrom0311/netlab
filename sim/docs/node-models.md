@@ -193,13 +193,16 @@ prints the whole census, so these figures are reproduced by running it.
 | partially covered | 257 |
 | no model at all | 97 |
 
-The registry, assembled from **every** registration entry point in the tree, holds **91** process
-models; the 401 devices name **165** distinct ones between them.
+The registry, assembled from **every** registration entry point in the tree, holds **92** process
+models; the 401 devices name **165** distinct ones between them. It was 91 until 2026-12-21, when
+`of_datapath_v13` landed with the OpenFlow module. That one is **not** a reference node model, so it
+makes no device model-complete and D1 and D2 do not move with it - which is why only the registry
+count changed in `test_device_coverage.cpp` and the other five figures there did not.
 
 **What these figures measure, stated plainly (2026-12-21).** They are counted against that
-91-name `netlab::process::ProcessModelRegistry`, which **no product code reaches**: every call of
+92-name `netlab::process::ProcessModelRegistry`, which **no product code reaches**: every call of
 `register_ref_models` and all 7 calls of `instantiate_device` are in tests, and `netlab info`
-lists the three `netmodel::ProcessRegistry` factories instead, none of the 91 among them. So D1,
+lists the three `netmodel::ProcessRegistry` factories instead, none of the 92 among them. So D1,
 D2 and D3 state **what a test can instantiate, not what `netlab run` can run**. They are measured
 and they are correct; they are narrower than they read. The two-registry split is described under
 "The two registries" below and is being closed separately - when it is, these figures should be
