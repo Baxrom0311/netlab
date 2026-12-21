@@ -9677,9 +9677,11 @@ should not spend it again.
 
 - **Module:** process (routed there; found from refport's side and not ours to fix)
 - **Status:** open 2026-12-21, VERIFIED -- reproduced, cause narrowed, two explanations ruled out
-- **Reference:** none applies. The authored-model feature is this product's own; the reference
-  compiles process models ahead of time into the simulation binary and never loads one at run time,
-  which is why there is no reference behaviour to compare against here.
+- **Reference:** `ip/ip_encap_v4.pr.c` and every other one of the 172 generated models, and the
+  **absence** of any run-time loader beside them -- the reference compiles a `.pr.c` ahead of time
+  into the simulation binary, and nothing in the 555 sources or the 199 kernel headers opens a model
+  at run time. That absence is the citation: there is no reference behaviour to match here, so the
+  authored-model feature is this product's own and this defect is entirely ours.
 - **Ours:** `sim/modules/process/src/compile.cpp:194` (`host_flags`, which forwards every
   `-fsanitize*` option off `netlab_warnings` to the model it compiles), `:212-232`
   (`find_toolchain`), `sim/modules/process/CMakeLists.txt:32-45`,
