@@ -396,7 +396,8 @@ add_executable(netlab_refport_tests
   tests/test_ams_support.cpp
   tests/test_oms_dist_attr.cpp
   tests/test_apptrack_support.cpp
-  tests/test_oms_ot_support.cpp)
+  tests/test_oms_ot_support.cpp
+  tests/test_tr_mac_op_v2.cpp)
 target_link_libraries(netlab_refport_tests PRIVATE netlab_refport Catch2::Catch2WithMain)
 add_test(NAME netlab_refport_tests COMMAND netlab_refport_tests)
 
@@ -413,6 +414,18 @@ add_test(NAME netlab_refport_oma_ot_refusal
   COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/oma_ot_refusal.cmake)
 set_tests_properties(netlab_refport_oma_ot_refusal PROPERTIES TIMEOUT 120)
+
+# Requires EVERY object in this library to resolve. An ordinary link does not: a static archive
+# contributes an object only when a symbol in it is wanted, so a reference file compiled in here can
+# carry an undefined symbol and never make a link fail. tests/whole_archive_link.cmake says which
+# file that happened to.
+add_test(NAME netlab_refport_whole_archive_link
+  COMMAND ${CMAKE_COMMAND}
+          -DNETLAB_CXX=${CMAKE_CXX_COMPILER}
+          -DNETLAB_ARCHIVE=$<TARGET_FILE:netlab_refport>
+          "-DNETLAB_LIBS=$<JOIN:$<TARGET_FILE:netlab_process>|$<TARGET_FILE:netlab_kernel>|$<TARGET_FILE:netlab_packet>|$<TARGET_FILE:netlab_core>|$<TARGET_FILE:netlab_rng>|$<TARGET_FILE:netlab_results>|$<TARGET_FILE:netlab_ip>|$<TARGET_FILE:netlab_netaddr>|$<TARGET_FILE:netlab_udp>,>"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/whole_archive_link.cmake)
+set_tests_properties(netlab_refport_whole_archive_link PROPERTIES TIMEOUT 600)
 
 # ---- the flow-analysis gate ------------------------------------------------------------------
 # Finding K14 is that ASan and UBSan, which this tree builds with and leans on, are both blind to

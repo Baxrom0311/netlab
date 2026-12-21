@@ -29,6 +29,15 @@ void* _op_ip_encap_v4_alloc(void* obtype, int init_block);
 void _op_ip_encap_v4_terminate(void);
 void _op_ip_encap_v4_diag(void);
 void _op_ip_encap_v4_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+
+// The entry points ref/src/tr_mac_op_v2.pr.c defines.
+void tr_mac_op_v2(void);
+void* _op_tr_mac_op_v2_init(int* init_block_ptr);
+void* _op_tr_mac_op_v2_alloc(void* obtype, int init_block);
+void _op_tr_mac_op_v2_terminate(void);
+void _op_tr_mac_op_v2_diag(void);
+void _op_tr_mac_op_v2_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+
 }
 
 namespace netlab::refport {
@@ -148,6 +157,129 @@ const RefModel kIpEncapV4{"ip_encap_v4",
                           &_op_ip_encap_v4_diag,
                           &_op_ip_encap_v4_svar};
 
+// tr/tr_mac_op_v2.pr.c, the token-ring MAC: twelve states, and the model 214 of the library's 401
+// device models would need before a token ring runs. The table below was read out of the generated
+// file by sim/tools/opnet/pr_fsm_table.py and then checked against the file by hand, because what
+// matters about it is not the state list but which states carry a DEFAULT.
+//
+// Four of the six states that evaluate conditions have none -- `strip`, `await MA`, `ring_reg` and
+// `init` -- and `repeat` and `tx frs` are the only two that do. That is the shape this model was
+// ported to exercise. `init`'s pair is `!UNCONNECTED` then `UNCONNECTED`, exactly complementary, so
+// one of them is always true and its missing default can never be reached; `ring_reg`'s pair is
+// `SWITCHED_MODE` then `SHARED_MODE`, which are complementary only if a MAC is always in one mode or
+// the other; and `strip`'s three are `GO_REPEAT`, `RCV_FRAME`, `FORWARD_TOKEN`, which are not
+// exhaustive at all. So `ring_reg` and `strip` are where a defaultless state can actually be
+// reached with nothing true, and tests/test_tr_mac_op_v2.cpp drives both.
+//
+// The reference's answer when that happens is to stop: kernel_include/p_fsm_dec.h:292-294 makes
+// FSM_TEST_LOGIC `if (_op_num_true_cond != 1) sim_pro_err_transit (st_name_str,
+// _op_num_true_cond);`, which fires for ZERO true conditions exactly as it does for more than one,
+// and :297-298 gives a dedicated FSM_TRANSIT_MISSING for the same purpose. This engine reaches the
+// same verdict by its own route -- FsmEngine::choose returns NoTransition and RefProcess's
+// op_netlab_fsm_select answers -1, which the generated `switch` has no case for -- rather than
+// falling to ordinal 0, which is what would send a shared-mode station down the switched-mode path.
+//
+// Statistics: the model holds seven Stathandles and tr/tr_mac_op_v2.pr.m declares them, but this
+// list is left empty. FsmDef::statistics is a DECLARATION list that nothing is generated from and
+// that only op_stat_dim_size_get consults; decoding seven records out of a 117 200-byte binary .pr.m
+// is a separate job from porting the machine, and leaving it empty cannot make a transition wrong.
+const FsmDef& tr_mac_op_v2_table() {
+    static const FsmDef def = [] {
+        FsmDef d;
+        d.model = "tr_mac_op_v2";
+        d.initial = "init";
+        d.states = {
+            {"repeat", false, "e0", "x0", "hold the ring: repeat what arrives, or take the token"},
+            {"tx frs", false, "e1", "x1", "transmitting frames"},
+            {"strip", false, "e2", "x2", "strip own frames off the ring -- NO DEFAULT"},
+            {"restack", true, "e3", "", "pop the priority and reservation stacks"},
+            {"mstacks", false, "e4", "x4", "modify the stacks"},
+            {"await MA", false, "e5", "x5", "wait for the address-match flag -- NO DEFAULT"},
+            {"shared", false, "e6", "x6", "shared-mode operation"},
+            {"ring_reg", false, "e7", "x7", "register in the ring, then branch on mode -- NO DEFAULT"},
+            {"switched", false, "e8", "x8", "switched-mode operation"},
+            {"init", false, "e9", "x9", "read attributes and decide whether this MAC is used -- NO DEFAULT"},
+            {"mac_not_used", false, "e10", "x10", "the MAC is unconnected and does nothing"},
+            {"shared_init", false, "e11", "x11", "shared-mode initialisation"},
+        };
+        // In the order the generated condition chains evaluate them, each named with the
+        // condition's OWN text from the generated FSM_INIT_COND / FSM_TEST_COND -- so a reader of
+        // this table sees what the reference tests, not an ordinal. In chain mode the engine takes
+        // the truth values from the generated chain by position and the name is documentation, but
+        // it is the name tests/test_tr_mac_op_v2.cpp asserts against.
+        d.transitions = {
+            {"repeat", "mstacks", "RESTACK_OP", "", ""},
+            {"repeat", "tx frs", "READY_TO_XMT", "", ""},
+            {"repeat", "repeat", "FORWARD_TOKEN", "", ""},
+            {"repeat", "repeat", "default", "", ""},
+            {"tx frs", "await MA", "TX_DONE && !TK_XMIT", "", ""},
+            {"tx frs", "tx frs", "RCV_FRAME", "", ""},
+            {"tx frs", "strip", "TX_DONE && TK_XMIT", "", ""},
+            {"tx frs", "tx frs", "default", "", ""},
+            {"strip", "repeat", "GO_REPEAT", "", ""},
+            {"strip", "strip", "RCV_FRAME", "", ""},
+            {"strip", "strip", "FORWARD_TOKEN", "", ""},
+            {"restack", "repeat", "default", "", ""},
+            {"mstacks", "restack", "default", "", ""},
+            {"await MA", "strip", "(RCV_FRAME)", "", ""},
+            {"shared", "repeat", "default", "", ""},
+            {"ring_reg", "switched", "SWITCHED_MODE", "", ""},
+            {"ring_reg", "shared_init", "SHARED_MODE", "", ""},
+            {"switched", "switched", "default", "", ""},
+            {"init", "ring_reg", "!UNCONNECTED", "", ""},
+            {"init", "mac_not_used", "UNCONNECTED", "", ""},
+            {"mac_not_used", "mac_not_used", "default", "", ""},
+            {"shared_init", "shared", "default", "", ""},
+        };
+        d.state_vars = {
+            "double Tr_THT", "int Tr_F_MA", "int Tr_R_Pr", "int Tr_R_Rr", "List* Tr_S_Sr",
+            "List* Tr_S_Sx", "Packet* Tr_Token", "Packet* Tr_Pkptr", "int Tr_R_Sr", "int Tr_R_Sx",
+            "Objid Tr_My_Objid", "OpT_Int64 Tr_My_Address", "int Tr_My_Ring_Index",
+            "Evhandle init_evh", "Ici* Tr_To_Llc_Ici_Ptr", "int Tr_Tk_Prio", "int Tr_Pm",
+            "double Tr_PDU_Xmt_Time", "Evhandle Tr_I_Flag_Hndl", "int Tr_I_Flag_Hndl_OK",
+            "int Tr_Ring_ID", "double Tr_THT_Exp", "double Tr_Mod_Stacks_Time", "int promiscuous",
+            "TrT_Ring_Attrs* tr_attrs_ptr", "Stathandle packet_thru_handle",
+            "Stathandle bit_thru_handle", "Stathandle packet_sec_thru_handle",
+            "Stathandle bit_sec_thru_handle", "Stathandle ete_handle", "Stathandle global_ete_handle",
+            "Objid hub_objid", "TrT_Mac_Oper_Mode mac_operational_mode", "Objid dest_mac_objid",
+            "int dest_strm_index", "OmsT_Pr_Handle own_process_record_handle",
+            "Boolean mac_is_part_of_bridge", "TrT_Sim_Eff_Mode tr_sim_eff_mode",
+            "List* phys_layer_pkt_list_ptr", "Stathandle mac_delay_gstathandle",
+            "int strm_to_higher_layer", "int strm_from_higher_layer", "int strm_to_ipx",
+            "int strm_from_ipx", "Objid own_node_objid", "Boolean mac_port_of_a_gateway_node",
+            "List* ring_mod_objid_list", "OmsT_Aa_Address_Handle oms_aa_handle",
+            "Sbhandle reassembly_buffer", "OmsT_Pkt_Analyzer_Info* pkt_capture_info_ptr",
+            "Objid mac_comp_objid", "Objid mac_attr_objid", "HsrpT_Info* hsrp_info_ptr",
+        };
+        d.temp_vars = {
+            "int spawn_token", "int spawn_station", "double prop_delay", "int st_latency",
+            "Evhandle evh", "int status", "int lowest_addr", "Objid next_mac_node_objid",
+            "Objid next_node_objid", "Objid next_link_objid", "Objid rx_objid",
+            "Objid* mac_objid_ptr", "Objid tx_objid", "Objid tx_comp_attr_objid",
+            "Objid tx_channel_objid", "Prohandle mac_prohandle", "int number_of_links_connected",
+            "Boolean mode", "Objid neighbor_op_mode", "Boolean accept",
+            "List* proc_record_handle_list_ptr", "OmsT_Pr_Handle proc_record_handle",
+            "Objid mod_objid", "Boolean tr_ltrace_active", "Boolean continue_traversing",
+            "double current_time", "double last_transmission", "double tx_delay",
+            "double tr_pk_size", "int list_size", "Objid dest_mac_comp_objid",
+            "Objid dest_mac_attr_objid", "List proc_record_list", "int integer_mac_address",
+        };
+        d.intrpts.begsim = true;
+        d.doc = "The reference's own token-ring MAC, generated from tr/tr_mac_op_v2.pr.m, driven by this engine.";
+        return d;
+    }();
+    return def;
+}
+
+const RefModel kTrMacOpV2{"tr_mac_op_v2",
+                          &tr_mac_op_v2_table(),
+                          &tr_mac_op_v2,
+                          &_op_tr_mac_op_v2_init,
+                          &_op_tr_mac_op_v2_alloc,
+                          &_op_tr_mac_op_v2_terminate,
+                          &_op_tr_mac_op_v2_diag,
+                          &_op_tr_mac_op_v2_svar};
+
 const RefModel kSink{"sink",          &sink_table(),  &sink,         &_op_sink_init,
                      &_op_sink_alloc, &_op_sink_terminate, &_op_sink_diag, &_op_sink_svar};
 
@@ -155,6 +287,7 @@ const RefModel kSink{"sink",          &sink_table(),  &sink,         &_op_sink_i
 
 const RefModel& sink_model() { return kSink; }
 const RefModel& ip_encap_v4_model() { return kIpEncapV4; }
+const RefModel& tr_mac_op_v2_model() { return kTrMacOpV2; }
 
 process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
     // Every model's status is reported. ProcessModelRegistry::add REFUSES a duplicate rather than
@@ -171,7 +304,7 @@ process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
     // NEVER REGISTERED -- leaving the 213 devices that name it blocked while the registry looked
     // as though it held the model. A duplicate of one model must not be able to hide the rest.
     process::KpStatus first_failure{};
-    for (const RefModel* m : {&kSink, &kIpEncapV4}) {
+    for (const RefModel* m : {&kSink, &kIpEncapV4, &kTrMacOpV2}) {
         if (auto r = add(*m); !r && first_failure) first_failure = r;
     }
     return first_failure;
