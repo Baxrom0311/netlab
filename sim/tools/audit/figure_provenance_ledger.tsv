@@ -65,6 +65,7 @@
 # sim/docs/kernel.md: 3 rows, completed: benchmark blocks read in round 1 (4 rows); the rest is a signal-filtered read on 1c8e1136.
 # sim/docs/netaddr.md: 0 rows, completed: benchmark block read in round 1 (1 row); the rest is a signal-filtered read on 1c8e1136 that found no further measured block (the :254 raw output belongs to the same benchmark row).
 # sim/docs/model.md: 0 rows, completed: one cost block (1 row, round 1); signal-filtered read of the other lines on 1c8e1136 found no further measured block.
+# sim/docs/model-authoring.md: 4 rows, completed: section 4b read in round 1 (1 row); the rest is a signal-filtered read on 1c8e1136.
 sim/AGENTS.md	8	C	outside-tree,nodate	reference census: 383 .ex.c, 172 .pr.c, 525 headers; 199 kernel headers	counts over ~/opnet_std/, outside the tree; no command recorded (a find | wc would do)
 sim/AGENTS.md	37	C	nodate	register quality tallies: 30+ wrong citations, eleven findings refuted, 23 tests rewritten, four of the last five closed by a vanished blocker	hand tallies over the register's history; no script
 sim/AGENTS.md	75	B	stale	figure-provenance sweep: 60 figure blocks across 16 documents with no producer; one stale MD5 after 17 commits	sim/tools/audit/figure_provenance.py; the 60/16 is the round-1 partial count and is superseded by this ledger's totals
@@ -239,7 +240,11 @@ sim/docs/kernel.md	273	B	hash	trace hashes work b852c836, raw 24225f5c; 400 and 
 sim/docs/kernel.md	284	D	nodate	gprof profile: ~11 comparisons per event, half of kernel time in heap sift/insert/run_before; 56-byte inline Function	doc: -pg build in a scratch directory; no profile script or flags in tree; restore: label-as-dated
 sim/docs/kernel.md	304	B	nodate	kernel test suite wall time: ASan+UBSan ~30 s ...	netlab_kernel_tests; undated
 sim/docs/kernel.md	324	B	-	M/M/1 measured deviations (GCC, this branch): rho 0.5, L 0.0025 vs 4SE 0.024, W 0.0049 vs ...	the kernel's M/M/1 test prints and bounds them by 4 SE; test in sim/modules/kernel/tests
+sim/docs/model-authoring.md	209	B	-	suite totals: 87 cases / 3897 assertions; 97 cases / 4123 assertions with the artefact at -O2 and under -fsanitize=thread, no race	netlab_process_tests under the named builds
+sim/docs/model-authoring.md	210	D	nodate	separately and by hand, not as a test: the emitted unit compiled with -Wall -Wextra -Werror to confirm it is C++	the document says by hand; test_compile.cpp now compiles authored models, which may supersede it
+sim/docs/model-authoring.md	610	B	treewide	netlab_ui_core_tests 220 cases / 7756 assertions; All 38 ctest suites pass on this branch	suites named; the 38 is a tree-wide count in a module-level document
 sim/docs/model-authoring.md	634	B	-	compile/cache/invocation cost table, both builds: 0.77 ms vs 0.083 ms, 21.97 us vs 0.382 us, 3.19 vs 4.57 us	sim/modules/process/tests/test_compile.cpp:497 [.][measure]; command netlab_process_tests "[measure]" recorded with machine and compiler
+sim/docs/model-authoring.md	819	B	-	what a 200-module model now looks like, measured by netlab_ui_core_tests	suite named
 sim/docs/model.md	132	B	-	5000 nodes + 10000 links, 2.4 MB, best of 7 loads: ~4.6 ms Release, ~90 ms ASan	doc says a test asserts < 100 ms / < 300 ms (band, not the value); producer is the model test suite; command not spelled out beyond the suite
 sim/docs/mpls.md	36	C	nodate	clean-room scan result: nine literal-string hits, twenty 8-gram hits vs reference mpls/ rsvp/ include/	sim/tools/opnet/cleanroom_scan.py exists but block names no tool, no command, no arguments; reference corpus outside tree (~/opnet_std). Missing: recorded invocation
 sim/docs/mpls.md	230	B	-	test-case count: netlab_mpls_tests, 123 cases	ctest name netlab_mpls_tests (sim/modules/mpls/CMakeLists.txt:40); not asserted; grep TEST_CASE modules/mpls/tests now gives 180, so the figure has drifted
