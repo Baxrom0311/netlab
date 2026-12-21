@@ -992,11 +992,6 @@ TEST_CASE("14.2.3 a route redistributed before the start time still reaches the 
     CHECK(net.net().errors().empty());
 }
 
-// Acceptance test 20, the Restart timer. This was the one item of section 20 besides the reference
-// comparison (test 75) that no assertion read: `RESTART_TIMER_VALUE` is 60.0 in constants.hpp and
-// nothing checked that it is the interval actually waited, nor that the passive side stays down.
-// 4.4 and 5: the timer is armed ONLY when this node was the active opener, and the collision-close
-// branch arms none, which is why the surviving connection is found by `locally_initiated`.
 // Acceptance test 20, the Restart timer. Until this test `RESTART_TIMER_VALUE` (60.0, in
 // constants.hpp) was a constant no assertion read: nothing checked that 60 s is the interval
 // actually waited, nor the second half of the claim, that the side which did not actively open
