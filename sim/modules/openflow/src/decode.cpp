@@ -150,6 +150,17 @@ std::expected<Action, DecodeError> decode_action(Reader& r) {
                                                    "set_field carries a mask"});
             }
             a.field = std::move(*tlv);
+            // "Exactly ((oxm_len + 4) + 7)/8*8 - (oxm_len + 4) (between 0 and 7) bytes of
+            // all-zero bytes" (A.2.5). Consumed explicitly, because the exactness check below
+            // would otherwise refuse every legitimate set_field - which is exactly what happened
+            // when that check was first added.
+            {
+                const std::size_t oxm_len = 4 + a.field->value.size() + a.field->mask.size() +
+                                            (a.field->oxm_class == OxmClass::Experimenter ? 4 : 0);
+                const std::size_t padding = (8 - ((4 + oxm_len) % 8)) % 8;
+                body.pad(padding);
+                if (!body.ok()) return std::unexpected(*body.error());
+            }
             break;
         }
         case ActionType::Experimenter:
@@ -170,6 +181,20 @@ std::expected<Action, DecodeError> decode_action(Reader& r) {
                                                "action type " + std::to_string(type)});
     }
     if (!body.ok()) return std::unexpected(*body.error());
+    // The declared len must be the structure's own length and no more. Every action in this
+    // specification has a fixed size, asserted by the specification itself - OFPAT_OUTPUT
+    // "Length is 16" with OFP_ASSERT(sizeof(struct ofp_action_output) == 16), the rest
+    // "Length is 8" - and OFPAT_SET_FIELD's padding is given by an exact formula (A.2.5). An
+    // over-long len would leave bytes inside the action undecoded, which means two different wire
+    // messages decoding to the same Action. That is the defect the round trip found: 8 bytes of
+    // trailing content after a 16-byte OFPAT_OUTPUT declaring len 24 were silently dropped.
+    // OFPAT_EXPERIMENTER is exempt by construction, because its body IS the remainder.
+    if (!body.empty()) {
+        return std::unexpected(DecodeError{
+            ErrType::BadAction, static_cast<std::uint16_t>(BadActionCode::BadLen),
+            std::string(to_string(a.type)) + " declares len " + std::to_string(a.len) + " but leaves " +
+                std::to_string(body.remaining()) + " bytes undecoded"});
+    }
     (void)start;
     return a;
 }
@@ -243,6 +268,16 @@ std::expected<std::vector<Instruction>, DecodeError> decode_instructions(Reader&
                     "instruction type " + std::to_string(type)});
         }
         if (!body.ok()) return std::unexpected(*body.error());
+        // As for actions: OFP_ASSERT fixes every instruction's size (goto_table 8, write_metadata
+        // 24, meter 8; the action-carrying ones are bounded by their action list), so an
+        // over-long len leaves bytes undecoded inside the instruction. OFPIT_EXPERIMENTER is
+        // exempt by construction.
+        if (!body.empty()) {
+            return std::unexpected(DecodeError{
+                ErrType::BadInstruction, static_cast<std::uint16_t>(BadInstructionCode::BadLen),
+                std::string(to_string(ins.type)) + " declares len " + std::to_string(ins.len) +
+                    " but leaves " + std::to_string(body.remaining()) + " bytes undecoded"});
+        }
         out.push_back(std::move(ins));
     }
     if (!r.ok()) return std::unexpected(*r.error());
@@ -548,6 +583,15 @@ std::expected<Body, DecodeError> decode_body(MsgType t, Reader& r) {
                             "band type " + std::to_string(bt)});
                 }
                 if (!body.ok()) return std::unexpected(*body.error());
+                // OFP_ASSERT fixes every band at 16 bytes in this specification
+                // (ofp_meter_band_drop, _dscp_remark and _experimenter all assert 16).
+                if (!body.empty()) {
+                    return std::unexpected(DecodeError{
+                        ErrType::MeterModFailed,
+                        static_cast<std::uint16_t>(MeterModFailedCode::BadBand),
+                        "band declares len " + std::to_string(b.len) + " but leaves " +
+                            std::to_string(body.remaining()) + " bytes undecoded"});
+                }
                 m.bands.push_back(b);
             }
             return Body{std::move(m)};
