@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 33
+    open findings: 34
 
 ## Settled by a reading, and NOT a finding
 
@@ -9409,6 +9409,18 @@ should not spend it again.
   `tr_mac_error ("Unable to locate neighbor node", ...)` at `:1646` inside a branch with **no return
   of any kind after it**, and falls off the end of the function; and `ring_reg`'s enter block calls
   `tr_mac_error` at `:2550` and carries straight on into the traversal that calls it.
+- **A third site, found by Clang on 2026-12-21 and missed by reading.**
+  `tr_mac_op_v2.pr.c:2207` writes `prop_delay` only inside the right-hand operand of a
+  short-circuiting `||`:
+  `if (op_ima_obj_attr_get (..., "Station Latency", &st_latency) == OPC_COMPCODE_FAILURE || op_ima_obj_attr_get (..., "Hop Propagation Delay", &prop_delay) == OPC_COMPCODE_FAILURE)`.
+  When the **first** call fails the second never runs, `prop_delay` is never written, and `:2214`
+  reads it into `tr_attrs_ptr->Tk_Hop_Delay [Tr_My_Ring_Index]`. The reference is correct here
+  **only because `tr_mac_error` -> `op_sim_end` does not return.** Ours returns, so the read
+  happens. That makes this the same root as the unreleased spinlock above in a different shape --
+  an unwritten variable rather than an unreleased lock -- and it is the shape that generalises:
+  any `op_sim_end` on an error path may be guarding a value the following code reads.
+  **`clang++ 21.1.8` reports it at `-Wsometimes-uninitialized`; GCC 15.2 reports it at no
+  optimisation level**, and this site was not in the list above, which was built by reading.
 - **Observable:** measured on this machine under `gdb`, driving `tr_mac_op_v2` into `ring_reg` with
   no link present: the stack is `get_next_node_id` -> `tr_mac_error` -> `op_sim_end` ->
   `Network::end_simulation` -> `Network::hname`, repeating without bound; the run never returns.
@@ -9460,3 +9472,25 @@ should not spend it again.
 - **Tests:** `netlab_refport_tests "[tr]"` asserts the absence (`find_child` for `PtTx` and
   `LinkDuplex` returns nothing) in the case named for it, so that the day links exist the case has
   to be rewritten rather than quietly keep passing.
+### K44 — oms_dist_support reads dist_handle without ever writing it
+
+- **Module:** refport
+- **Status:** open 2026-12-21, VERIFIED by compiling with Clang 21.1.8
+- **Reference:** `oms/oms_dist_support.ex.c:191` and `:305`, both in the `strcmp (dist_name,
+  "scripted") == 0` branch
+- **Ours:** `sim/modules/refport/ref/src/oms_dist_support.ex.c` (carried verbatim, not patched);
+  the suppression and its reasoning are at `sim/modules/refport/CMakeLists.txt:243-253`
+- **What differs:** theirs. `dist_handle` is assigned only inside `if (dist_arg_count == 1)`, and
+  the branch goes on to use it when that condition is false. A `"scripted"` distribution declared
+  with no filename argument, or with two, reads a variable that was never written.
+- **Observable:** `clang++ 21.1.8` reports it at `-Wsometimes-uninitialized`, which is inside
+  `-Wall`, at **every** optimisation level. **GCC 15.2 reports it at none of `-O0`, `-O1` or `-O2`** --
+  the same measurement #223 made for this exact conditional shape, and the reason
+  `netlab_refport_flow_gate` exists at all. So the defect was in the tree from the moment the file
+  landed and the GCC-only build could not see it.
+- **Tests:** none added. The two sites are unreachable from any test we can write today, because
+  nothing in this product declares a `"scripted"` distribution; `netlab_refport_flow_gate` covers
+  the class, and a Clang build of the whole tree is what found this instance. **That is the finding
+  behind the finding: the tree had stopped being built with Clang, so the one compiler that reports
+  this class was not being run.**
+
