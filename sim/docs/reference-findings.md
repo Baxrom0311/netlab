@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 37
+    open findings: 38
 
 ## Settled by a reading, and NOT a finding
 
@@ -1526,6 +1526,38 @@ should not spend it again.
   `access.cpp` to the reference's association is a one-token edit, but it is a fidelity decision
   about what the validation harness compares, not a documentation fix, so it is left to whoever
   owns that comparison. Note that it would also move this module's published determinism digest.
+
+### F12 — the module's two published determinism MD5s have no producer in the tree, and are stale
+
+- **Module:** framerelay
+- **Status:** open 2026-12-22, VERIFIED -- searched for the producer, counted the commits since (#267)
+- **Reference:** `frms_frad_conn_v2.pr.c:1681` -- the utilization write F11 is about, and the only
+  tie to the reference this entry has: the reference publishes no digest and makes no
+  partition-invariance claim, so there is nothing on its side to match. The defect is in OUR
+  evidence, and it is here because a hash is the one figure nobody can check by eye.
+- **Ours:** `sim/docs/framerelay.md` section 11 publishes `ec170fcbc0ec0a12234ec8e0893074b2` (36
+  runs) and `0690526e26c876d8f69a981df742c95d` (9 fast-math runs) in the present tense;
+  `sim/modules/framerelay/tests/test_review_determinism.cpp` holds the in-suite comparison, which
+  asserts that digests AGREE and pins no value
+- **What differs:** The hashes came from a standalone program that was never committed. The commit
+  that published them, `63d99926` (2026-12-10), changes `framerelay.md` and nothing else.
+  `git grep` finds neither hash outside the documents, and no source file under `/home/user` reads
+  `VmHWM`, which the same program did. Since `63d99926`, **17 commits have changed
+  `sim/modules/framerelay/src` or `include`, 13 of them `policer.cpp` or `access.cpp`**
+  (`git log --oneline 63d99926..e36f0fb8 -- <paths> | wc -l`), among them F4, F5, F7, F8, the
+  variance divisor and the Residual Error Rate total, each of which changes a statistic the digest
+  printed at 17 digits. The published value is therefore almost certainly not the current code's --
+  that is an inference from those commits, not a measurement, because nothing can produce the
+  current one. F11's fix will move it again.
+- **Observable:** none in the simulator. In the document: a reader takes "All 36 digests are
+  byte-identical, MD5 `ec170f...`" as a checkable claim about this tree and it is not checkable.
+- **To close:** commit the digest program as a `[.][measure]` case or a `bench/` target beside
+  `test_review_determinism.cpp`, re-take both hashes, and move this entry's two rows in
+  `sim/modules/validate/tests/test_doc_citations.cpp` from `OpenFinding` to `Producer`; or mark the
+  two values `UNREPRODUCIBLE (2026-12-10, 63d99926)` where they stand. Do not delete them.
+- **Tests:** `netlab_doc_citation_tests` fails if either hash is published while this entry is
+  closed and no producer is declared. Measured: with this entry absent it fails on exactly those
+  two values (25 of 27 assertions pass), GCC 15.2.0 Debug + ASan/UBSan, one run.
 
 ### F3 — the FRAD's global Residual Error Rate divides by the wrong total, and disagrees with our own switch
 
