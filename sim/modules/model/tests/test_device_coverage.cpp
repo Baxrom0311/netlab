@@ -31,32 +31,21 @@
 #include "netlab/model/device_instance.hpp"
 #include "netlab/model/model.hpp"
 
-// Every module in this tree that publishes a process model under a name. This list IS the
-// measurement: if a module registers models and is not here, the census under-reports, which is
-// the failure mode that produced "28".
+// The product's own assembly of every process model this build has. The per-module include list
+// that used to stand here moved to modules/registry with the registration calls themselves: a
+// module that publishes models is added THERE, and this test cannot under-report by forgetting
+// one.
 #include "netlab/apps/config.hpp"
+#include "netlab/registry/all_models.hpp"
+// Four cases below build a DELIBERATELY PARTIAL registry -- `register_std_models` alone, `apps`
+// alone, `ethernet` alone -- to show what a device census says against one, and two of them need
+// EthShared installed because the hub and bridge models read it at init. Those are the only
+// per-module includes left here, and each is used by a case that is making a point about that one
+// module rather than about the assembly.
 #include "netlab/apps/register.hpp"
-#include "netlab/arp/models.hpp"
-#include "netlab/atm/processes.hpp"
-#include "netlab/bgp/processes.hpp"
-#include "netlab/eigrp/processes.hpp"
 #include "netlab/ethernet/builder.hpp"
-#include "netlab/ethernet/formats.hpp"
 #include "netlab/ethernet/shared.hpp"
-#include "netlab/ethernet/station.hpp"
-#include "netlab/framerelay/models.hpp"
-#include "netlab/ip/processes.hpp"
-#include "netlab/isis/processes.hpp"
-#include "netlab/mpls/processes.hpp"
-#include "netlab/multicast/node.hpp"
-#include "netlab/ospf/processes.hpp"
 #include "netlab/process/models.hpp"
-#include "netlab/refport/ref_process.hpp"
-#include "netlab/rip/rip_v3.hpp"
-#include "netlab/rtesupport/processes.hpp"
-#include "netlab/tcp/tcp.hpp"
-#include "netlab/udp/tpal.hpp"
-#include "netlab/wireless/builder.hpp"
 
 namespace fs = std::filesystem;
 using namespace netlab;
@@ -98,43 +87,22 @@ std::vector<const NodeModel*> devices_of(const std::vector<model::Model>& lib) {
     return v;
 }
 
-// Build the product's process-model registry by calling every registration entry point there is.
-// Each module registers into a live Network because several of them register packet formats and
-// shared state at the same time; only the model names are read back.
-//
-// ORDER MATTERS, and getting it wrong is how a model goes missing. ProcessModelRegistry::add
-// REFUSES a duplicate rather than replacing it, and `register_ref_models` reports the first
-// refusal and stops - so with refport anywhere after `ethernet::register_models` (which calls
-// `register_std_models`, which publishes `sink`) the ported `ip_encap_v4` is never reached and
-// never registered. That is not hypothetical: it is what this test caught on its first run.
-// refport therefore goes first, and the case below asserts `ip_encap_v4` is present.
-//
-// `udp` goes before `apps` for the same reason: BOTH publish a `tpal_v3`, and `udp::register_udp`
-// REPORTS the clash and stops, where `apps::register_models` discards its own addition quietly and
-// carries on. udp first therefore costs nothing and apps first would cost udp's `tpal_intf_udp`.
-// The two implementations of `tpal_v3` are a real reconciliation item (udp_app_bridge.hpp), not an
-// artefact of this test: a scenario can register one of them, and this census counts the NAME as
-// available because a device that asks for `tpal_v3` is answered either way.
+// Build the product's process-model registry. The list of entry points USED TO LIVE HERE, and
+// that was the finding that moved it: `register_all_process_models` is the product's own assembly
+// (modules/registry), and this test now calls it instead of keeping a second copy. Before, the
+// only place every entry point was called together was this file, so the figure below was a
+// property of the test rather than of the product, and a module that started publishing models
+// and was not added here made the census under-report -- which is the failure mode that produced
+// "28". The two orderings that silently lose a model (refport before register_std_models, udp
+// before apps) are documented and asserted in modules/registry, not here.
 void register_everything(process::Network& net, const std::shared_ptr<apps::AppsEnv>& env) {
-    REQUIRE(refport::register_ref_models(net.models()).has_value());
-    REQUIRE(udp::register_udp(net).has_value());
-    apps::register_models(net, env);
-    arp::register_arp(net);
-    atm::register_models(net);
-    eigrp::register_models(net);
-    ethernet::register_models(net);
-    framerelay::register_models(net);
-    ip::register_models(net);
-    isis::register_models(net);
-    multicast::register_models(net);
-    rip::register_models(net);
-    tcp::register_tcp(net);
-    wireless::register_models(net);
-    bgp::register_models(net.models());
-    mpls::register_models(net.models());
-    ospf::register_models(net.models());
-    rtesupport::register_models(net.models());
-    process::models::register_std_models(net.models());
+    const auto r = netlab::registry::register_all_process_models(net, env);
+    INFO([&r] {
+        std::string s;
+        for (const std::string& x : r.refusals) s += "\n  " + x;
+        return s;
+    }());
+    REQUIRE(r.refusals.empty());
 }
 
 AvailableModels product_models() {
