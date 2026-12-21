@@ -61,8 +61,14 @@ These are the properties the module is built and tested against; they are not me
 
 ## netlab run
 
-Loads a model, instantiates the network (`netlab::netmodel` + the registered process models),
-runs the simulation on the partitioned parallel kernel and writes a results run directory.
+Loads a model, instantiates the network, runs the simulation on the partitioned parallel kernel and
+writes a results run directory.
+
+**Which graph it runs on comes from the model, not from a flag.** A model with inter-node streams
+(`Model::streams`) is a network of FSM process models and runs on `process::Network`; one with
+links runs on `netlab::netmodel` with the registered `ProcessBehaviour` factories, as it always
+did. One with both is refused. See "Which graph a model runs on" at the end of this document;
+`--trace` applies to the netmodel path only, and says so when a model takes the other one.
 
 | Option | Meaning |
 |---|---|
@@ -208,8 +214,12 @@ Validates a model and reports every problem with the path of the offending field
 
 1. the file format (identifier, version, structural verification, nesting limits),
 2. the semantic validation of `netlab::model` (names, references, types, ranges),
-3. this build's registry: every process model a node model names must be registered **and** have
-   a factory, every node must name a known node model.
+3. this build's registry: every process model a node model names must be registered, every node
+   must name a known node model, and -- for a model that runs on the **netmodel** graph -- every
+   process model must have a `netmodel::ProcessFactory`. A model with inter-node streams runs on
+   the process graph, where `add_module` resolves the model through the process registry and no
+   factory is involved, so a missing one is not reported against it; what is reported there
+   instead is a transceiver module, which that graph has none of.
 
 Severity `error` means the model cannot be run; `warning` means it can, but something is missing
 (for example a model with no scenario, which needs `--duration`). `--strict` makes warnings
@@ -226,6 +236,13 @@ reference tool's order wherever it differs — see the note below). `--what KIND
 `--fsm MODEL` prints the FSM table of one process model as JSON. Registry problems (for example
 a name registered twice by two modules) are printed as `problem:` lines, so a misconfigured build
 is visible instead of silently losing a model.
+
+The `process_models` section's **`graph`** column says which of the two network graphs a model runs
+on: `process` (an FSM process model, run by `netlab run` on `process::Network` when the model file
+has inter-node streams), `netmodel` (a `netmodel::ProcessFactory`, for a model with links),
+`both`, or `neither` -- and for `neither`, `netlab verify` says why per module. It replaced a
+`runnable` boolean in #241; see "Which graph a model runs on" below for what that boolean was
+actually measuring and why it read `no` for 92 of 96 models that do run.
 
 The distribution table is `netlab::rng`'s own (documented in `sim/docs/rng.md`), and its
 parameterisation deliberately differs from the reference tool's `op_dist_load` table in nine
@@ -389,62 +406,113 @@ records a deliberate subset of OPNET's sink: two statistics, local only, where t
 model registers five (`Traffic Received` in bits, bits/sec, packets, packets/sec and the delay),
 each local and global.
 
-### Where an FSM process model plugs in
+### Which graph a model runs on (#241, settled 2026-12-21)
 
-`netlab run` instantiates a model through `netmodel::instantiate`, which asks the registry for a
-`netmodel::ProcessFactory` per module, i.e. for a `netmodel::ProcessBehaviour`. A protocol model
-written on `netlab::process` (an `FsmDef` driven by `FsmEngine` through the `op_*` KP layer) is
-*not* a `ProcessBehaviour`: it lives in a `process::Network` with its own kernel, objects,
-streams, ICIs and statistics. The adapter that hosts a `process::ProcessorModule` inside a
-`netmodel::ProcessBehaviour` — forwarding stream arrivals, self interrupts and statwires in one
-direction and `op_pk_send` in the other — does not exist yet; it belongs to the
-process/netmodel boundary, not to the CLI. `ProcessModelInfo::factory` is the seam it plugs
-into: once that adapter exists, a protocol module registers
-`factory = [](const ProcessSpec& s) { return make_fsm_behaviour(s, MyModel::table()); }` and
-nothing in the CLI changes. Until then `netlab run` can instantiate only models whose modules
-are registered with a `ProcessBehaviour` factory, and `netlab verify` says so per module.
+There are two network graphs in this product and **they are not two implementations of one idea**:
 
-**What `netlab info` now lists, and what that does and does not mean.** `netlab_registry` is the
-product's assembly of every process model this build has (modules/registry); its CLI plugin
-publishes all of them, so the listing went from **6 process models to 94** — measured from
-`netlab info --what processes --format csv`, not from the source. The `runnable` column did **not**
-move: **4 before and 4 after**, and one of those four is `demo.counter`, the plugin-discovery
-fixture, so the product's real runnable set is the three `builtin.*` models. Every one of the 88
-the registry publishes says `runnable: no`. That is deliberate — an inert `ProcessBehaviour`
-factory would make the column claim a capability the product has not got — and it is the whole
-point of publishing them: the gap is now in the product's own output instead of only in this
-document.
+| | `netmodel::Network` | `process::Network` |
+|---|---|---|
+| models | the exterior: transmitters, receivers, ptp and bus links, pipeline stages, radio | the interior: processor and queue modules, packet streams, statistic wires, ICIs, attributes, statistics, the ODB |
+| `ModuleKind` | `{Processor, Queue, Transmitter, Receiver, Generator, Sink, Other}` | `{Processor, Queue}` (`process/types.hpp:216`) |
+| behaviours written against it | **5** (`PeriodicSource`, `Forwarder`, `Sink`, the validate case's `PoissonSource`, and `InertBehaviour`) | **92** |
+| non-test users of the graph type | 3: `cli/src/run.cpp`, `validate/src/runner.cpp`, `validate/src/case_aloha_bus_collisions.cpp` | every protocol module |
 
-**Where exactly the adapter is blocked, measured 2026-12-21.** It is *not* blocked on kernel
-ownership, which is what it looks like from the type signatures. `process::Network::sim()` returns
-`kernel::Simulation&` (module.hpp:445) and `netmodel::Network::attach` takes one, so the two layers
-can already be put on a single kernel today with no change to either. Two things stop it:
+A model file now says which one it is for, and `netlab run` and `netlab verify` read that from the
+file rather than from a flag: **inter-node streams (`Model::streams`, format minor 2) are the
+process graph; links are netmodel's.** One file always runs one way. A model carrying both is
+refused by name, because running it would need the two graphs to be one and they are not.
 
-  1. **Two run drivers.** `process::Network::run_until` posts the begsim interrupts and finishes
-     the run; `netmodel::Network::run` posts its own begin interrupts and is one-shot
-     (`netmodel/src/network.cpp:1441`). Neither has a "set up but do not run" entry, so only one of
-     them can drive a kernel they share.
-  2. **Two disjoint stream graphs, and this is the one that decides.** A model's `op_pk_send (pk,
-     strm)` resolves `strm` against `process::Network`'s own stream table; a netmodel link or
-     stream is not in it, and a netmodel module is not in it either. So a hosted model could be
-     *invoked* from netmodel and still could not exchange a packet with the topology around it.
+**What was actually blocking this, and it was not what was written here before.** The entry that
+stood here until today said the missing piece was an adapter hosting a `process::ProcessorModule`
+inside a `netmodel::ProcessBehaviour`, blocked on two disjoint stream graphs. Re-measured:
 
-A partial adapter was looked for and there is not one. `ModuleContext` — everything a
-`ProcessBehaviour` is handed (`netmodel/include/netlab/netmodel/network.hpp`) — offers `now`,
-`node`/`module`, `node_name`/`module_name`, `network`, `ids`, `rng`, `position`, `send`,
-`schedule_self`, `cancel` and `stat_write`, and nothing else: no attributes, no objids, no ICIs, no
-subqueues, no packet-format registry, no process discovery, no remote interrupts, no
-failure/recovery, no dimensioned statistics and no child processes. **37 of the 88 declare at least
-one attribute**, so `op_ima_obj_attr_get` alone rules those out, and the class that needs none of
-the rest either is the configuration node, which needs attributes most of all. So this is refused
-by name rather than shipped half-working, in the way `Prohandle` and `Oma_Ot_*` are.
+* The **adapter is still refused**, and the `ModuleContext` argument below still holds. What was
+  wrong was the conclusion drawn from it -- that the 92 models were therefore unrunnable.
+* On `process::Network` **there is no factory to supply at all.** `add_module` resolves a module's
+  process model through `net.models()`, the registry `register_all_process_models` fills
+  (`process/src/network.cpp:62`). `ProcessModelInfo::factory` is a netmodel seam and the process
+  graph never reaches for it.
+* The real gap was one level up, in the **model format**: a file's only inter-node connectivity was
+  a `Link` between transceivers, and the process graph has none. Yet
+  `process::Network::add_stream` has **always** joined modules in different nodes -- it parents
+  such a stream to the network rather than to a node (`network.cpp:133`) and charges a
+  cross-partition one its delay as the kernel's lookahead (`:125-126`). So a network of FSM process
+  models was expressible in the engine and not in a file. That is why `netlab run` could run four
+  of ninety-six models.
+* **"netmodel is needed for a physical medium" is false**, and the product already disproved it.
+  `ethernet::EthBuilder::add_bus` builds a shared coax medium -- collisions, carrier sense,
+  deference, per-tap propagation -- entirely on `process::Network`, out of the `eth_bus_medium`,
+  `eth_bus_tx`, `eth_bus_rx` and `eth_defer_v2` process models, `add_stream` delays and
+  `add_statwire` carrier/collision signalling (`ethernet/src/builder.cpp:200-285`). That is the
+  hardest medium in this repository and the longest gate in the suite, and it uses no
+  `netmodel::Network`. Wireless likewise uses netmodel only for stage functions and geometry
+  (`netmodel::stages`, `distance`, `kReferencePropagationVelocity`) and not for the graph.
 
-**And what the 90-name registry figure means.** `register_all_process_models` makes the 90 a
-product capability of the *registration* path — `process::Network::add_module` and
-`model::instantiate_device` can both reach them. It does not make them reachable from `netlab run`.
-Any figure counted against `process::ProcessModelRegistry` — including the device census's D1, D2
-and D3 — says what that path can instantiate, which is narrower than those names read. Both
-`register_ref_models` and `instantiate_device` had, until this module, no product caller at all.
+**Measured, 2026-12-21, Debug + ASan/UBSan, GCC 15.2.0, from the CLI's own output.**
+
+| | before | after |
+|---|---|---|
+| `netlab info --what processes` lists | 96 | 96 |
+| of which `netlab run` can run | **4** (3 `builtin.*` + `demo.counter`) | **96** |
+| the column | `runnable`: 4 yes / 92 no | `graph`: 92 process, 3 netmodel, 1 both |
+
+`of_datapath_v13` was `runnable: no` and is now `graph: process`. Two of them joined by two
+inter-node streams run under `netlab run` to exit 0; `simple_source` to `sink` across two nodes
+gives 203 events and 14 statistics; and that model's **run directory is byte-identical across 1 and
+2 partitions by 1, 2 and 4 threads** (`manifest.json` excluded, because it records the *requested*
+configuration). `registry/tests/test_instantiate.cpp` re-measures the same thing without the CLI,
+comparing every sample of every statistic, and asserts the partition and thread counts it got
+before comparing anything -- a comparison across six runs that all collapsed to one partition would
+pass without exercising what it claims.
+
+**The `runnable` column became `graph`** because the boolean answered the wrong question. It
+reported whether a model had a `netmodel::ProcessFactory`, so all 92 FSM models read
+`runnable: no` while being perfectly runnable on the other graph. A column that says "no" about 92
+of 96 models that do run is worse than no column: it told the reader the model library was
+unusable.
+
+**One defect found by running this rather than reading it.** An attribute whose declared kind is a
+distribution *string* -- `simple_source`'s "Packet Interarrival Time" defaults to
+`"constant (1.0)"` -- set from a *number* by a model file gave the model an interarrival of zero
+and an **unbounded run**: packets forever at one simulation time, not an error.
+`process::AttrValue` is a variant, so nothing downstream can tell a double from the string that
+belonged there; the declared default is the only statement of intent available, so
+`registry::instantiate` compares against it and refuses a mismatch by name.
+
+### The adapter, still refused
+
+This part of the entry is unchanged, because nothing about it was wrong -- only the conclusion
+drawn from it. `ModuleContext`, which is everything a `netmodel::ProcessBehaviour` is handed
+(`netmodel/include/netlab/netmodel/network.hpp`), offers `now`, `node`/`module`,
+`node_name`/`module_name`, `network`, `ids`, `rng`, `position`, `send`, `schedule_self`, `cancel`
+and `stat_write`, and nothing else: no attributes, no objids, no ICIs, no subqueues, no
+packet-format registry, no process discovery, no remote interrupts, no failure/recovery, no
+dimensioned statistics and no child processes. **37 of the models declare at least one attribute**,
+so `op_ima_obj_attr_get` alone rules those out, and the class that needs none of the rest either is
+the configuration node, which needs attributes most of all. Two further facts, still true:
+
+  1. **Two run drivers.** `process::Network::run_until` posts the begsim interrupts and finishes the
+     run; `netmodel::Network::run` posts its own and is one-shot (`netmodel/src/network.cpp:1441`).
+     Neither has a "set up but do not run" entry, so only one of them can drive a shared kernel.
+  2. **Two disjoint stream graphs.** A model's `op_pk_send(pk, strm)` resolves `strm` against
+     `process::Network`'s own table (`process/src/module.cpp:664`); a netmodel module is not in it.
+     A hosted model could be *invoked* from netmodel and still could not exchange a packet with the
+     topology around it.
+
+So the adapter stays refused by name, as `Prohandle` and `Oma_Ot_*` are -- and **#241 is closed
+without it**, because it was never the thing in the way.
+
+**What is NOT claimed.** The two graphs are still two, and this round did not merge them. Merging
+them means re-expressing links, transceivers, pipelines and radio as process models -- which the
+Ethernet bus shows is possible and is a wave of work, not an issue -- or re-expressing the
+292-name KP object model on netmodel, which is worse. What closed here is the user-visible gap: a
+network of FSM process models can now be written down, verified and run.
+
+**And what the registry figure means.** `register_all_process_models` makes the 96 a product
+capability of the registration path, and now of `netlab run` as well. Figures counted against
+`process::ProcessModelRegistry` -- including the device census's D1, D2 and D3 -- say what that
+path can instantiate; that is no longer narrower than `netlab run`'s reach for a model made of
+process models, though it remains so for anything needing a link.
 
 ## THE REFERENCE TOOL
 
