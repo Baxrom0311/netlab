@@ -590,16 +590,12 @@ void ipnl_protwarn_mcast_no_major_port_specified(::Packet*, ::InetT_Address dest
 void oms_pr_print_registry(::Objid node_id) { (void)oms::oms_pr_print_registry(oid(node_id)); }
 
 // ---- oms_tan.h ------------------------------------------------------------------------------
-// The stream pair between two modules of one node: the association walk
-// netlab::ip::IpEncap::demux_enter already does, asked one neighbour at a time.
-::Compcode oms_tan_neighbor_streams_find(::Objid module_objid, ::Objid neighbor_objid,
-                                         int* in_strm_ptr, int* out_strm_ptr) {
-    std::int32_t in_strm = -1;
-    std::int32_t out_strm = -1;
-    const bool found = netlab::ip::encap_support::neighbour_streams(oid(module_objid), oid(neighbor_objid), in_strm, out_strm);
-    if (in_strm_ptr != nullptr) *in_strm_ptr = in_strm;
-    if (out_strm_ptr != nullptr) *out_strm_ptr = out_strm;
-    return found ? OPC_COMPCODE_SUCCESS : OPC_COMPCODE_FAILURE;
-}
+// oms_tan_neighbor_streams_find was OURS here until 2026-12-21, written for ip_encap_v4 over
+// netlab::ip::encap_support::neighbour_streams. ref/src/oms_tan.ex.c is now the reference's own and
+// defines it, so this analogue is gone: a real implementation beats a reconstruction, the same way
+// a real header does (sim/AGENTS.md section 7). The two are not identical -- the reference writes
+// OMSC_TAN_STRM_INVALID into the direction that has no stream and still returns SUCCESS when the
+// other direction has one, where ours reported a pair -- and making the reference's work is what
+// exposed finding K26 in src/opnet_c_shim.cpp's op_topo_connect pair.
 
 }  // extern "C"
