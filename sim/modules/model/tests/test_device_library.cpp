@@ -132,7 +132,15 @@ TEST_CASE("every device library document loads and round-trips through the binar
         REQUIRE(bytes.has_value());
         auto back = load(*bytes);
         REQUIRE(back.has_value());
-        CHECK(*back == l.model);
+        // "Read the old, write the new": the writer always stamps the CURRENT format minor, which
+        // test_roundtrip.cpp asserts directly. These documents declare minor 1 and carry nothing
+        // from a later one, so the stamp is the one field a round trip is expected to change, and
+        // comparing it made this case pass only for as long as the current minor happened to be
+        // theirs. It is checked explicitly and then normalised, instead of being left to coincide.
+        CHECK(back->format_minor == kFormatMinor);
+        Model want = l.model;
+        want.format_minor = kFormatMinor;
+        CHECK(*back == want);
         devices += l.model.node_models.size();
     }
     // The library is the reference's device census, not a handful of samples.

@@ -371,3 +371,28 @@ TEST_CASE("an interface that no ARP serves leaves the module idle", "[arp][resol
     CHECK(h.mac_hooks->sent.empty());
     CHECK(!fx.net().sim_ended());
 }
+
+// ---- the ODB trace label, end to end through a real module (#256) -----------------------------
+// `IpArpV4::trace_data()` (`ip_arp_v4.cpp:610`) is `op_prg_odb_ltrace_active("arp")`. Until #256
+// that KP was an unconditional false, so the line at `:656` could not be produced by any scenario.
+// This runs the SAME resolution twice and differs only in the registry, which is what makes it a
+// falsification: the first half must be empty or the second half proves nothing.
+TEST_CASE("the arp trace label switches the request line on", "[arp][resolution][odb]") {
+    const auto broadcast_lines = [](bool debug, bool label) {
+        TwoHosts t;
+        if (debug) t.fx.net().set_debug_mode(true);
+        if (label) t.fx.net().enable_trace_label("arp");
+        t.fx.script(*t.a, {IpRequest{sec(1.0), ip("10.0.0.2"), 1000}});
+        REQUIRE(t.fx.run(sec(1.0) + SimTime::from_ps(t.delay.ps() / 2)));
+        std::size_t n = 0;
+        for (const std::string& l : t.fx.net().logs())
+            if (l.find("broadcasting a request for 10.0.0.2") != std::string::npos) ++n;
+        // The request itself must happen either way: the gate changes the TRACE, not the protocol.
+        CHECK(t.fx.arp_of(*t.a)->counters().requests_sent == 1);
+        return n;
+    };
+    CHECK(broadcast_lines(false, false) == 0);  // the default, and the reference's non-ODB build
+    CHECK(broadcast_lines(false, true) == 0);   // registry hit, debug off: still nothing (SimE_Debug)
+    CHECK(broadcast_lines(true, false) == 0);   // debug on, label absent: still nothing
+    CHECK(broadcast_lines(true, true) == 1);    // both: the line appears where none did before
+}

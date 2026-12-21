@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 36
+    open findings: 37
 
 ## Settled by a reading, and NOT a finding
 
@@ -77,6 +77,22 @@ should not spend it again.
   declaration at `:149` and its definition, nothing else. Our omission is parity, not a gap, and the
   long-standing `mpls.md` open item asking for its sampling rule is answered: there isn't one.
 - **RIPv2 authentication is absent on both sides.** Parity, not a gap.
+- **`op_prg_odb_ltrace_active` returning a constant false was the reference's OWN definition, not a
+  deviation.** The dead trace gate (#256) looked like a bare gap in our KP layer, and the fix for it
+  was real, but it was never a disagreement with the reference and no finding was ever owed.
+  `kernel_include/op_kp_cover.h:1543-1547` defines, for a build without `OPD_ALLOW_ODB`,
+  `#define op_prg_odb_trace_active() (OPC_FALSE)` and `#define op_prg_odb_ltrace_active(label)
+  (OPC_FALSE)` -- the literal constant, exactly what `process/src/kp.cpp:1457` held. The ODB build
+  at `:1558-1565` is the other arm, and it tests the run-time global `SimE_Debug`
+  (`p_fsm_dec.h:76`) BEFORE consulting the registry. So the reference ships both behaviours and
+  ours matched the non-debug one; #256 added the debug arm rather than correcting an error.
+  The registry itself cannot be read from the sources at all: `prim_prg_odb_ltrace_active` is a
+  `SIM_EXPORT` declaration only (`prg_prim_prototypes.h:141-142`), and its contents live in the
+  closed kernel binary, in neither the 555 reference sources nor the 199 kernel headers. What the
+  headers do settle is its shape -- a label-keyed predicate under a global debug flag, with a global
+  all-events flag beside it (`SimI_Debug_Global_Trace`, `p_debug_dec.h:28`) and per-module overrides
+  (`event_mod_trace`, `debug_pro_trace`, `p_debug_dec.h:34-43`) -- and that shape is what was built.
+  **Checked 2026-12-22.**
 - **`tpal.h:58`'s `int net_id` is not a defect: in this release `Objid` IS `int`.** The brief that
   raised it had `TpalT_Service::net_id` declared `int` while the field is assigned an `Objid`
   (`tpal/tpal_v3.pr.c:764` and `:868`, both `trans_rec_ptr->net_id = op_topo_parent (op_topo_parent
@@ -1510,6 +1526,38 @@ should not spend it again.
   `access.cpp` to the reference's association is a one-token edit, but it is a fidelity decision
   about what the validation harness compares, not a documentation fix, so it is left to whoever
   owns that comparison. Note that it would also move this module's published determinism digest.
+
+### F12 — the module's two published determinism MD5s have no producer in the tree, and are stale
+
+- **Module:** framerelay
+- **Status:** open 2026-12-22, VERIFIED -- searched for the producer, counted the commits since (#267)
+- **Reference:** `frms_frad_conn_v2.pr.c:1681` -- the utilization write F11 is about, and the only
+  tie to the reference this entry has: the reference publishes no digest and makes no
+  partition-invariance claim, so there is nothing on its side to match. The defect is in OUR
+  evidence, and it is here because a hash is the one figure nobody can check by eye.
+- **Ours:** `sim/docs/framerelay.md` section 11 publishes `ec170fcbc0ec0a12234ec8e0893074b2` (36
+  runs) and `0690526e26c876d8f69a981df742c95d` (9 fast-math runs) in the present tense;
+  `sim/modules/framerelay/tests/test_review_determinism.cpp` holds the in-suite comparison, which
+  asserts that digests AGREE and pins no value
+- **What differs:** The hashes came from a standalone program that was never committed. The commit
+  that published them, `63d99926` (2026-12-10), changes `framerelay.md` and nothing else.
+  `git grep` finds neither hash outside the documents, and no source file under `/home/user` reads
+  `VmHWM`, which the same program did. Since `63d99926`, **17 commits have changed
+  `sim/modules/framerelay/src` or `include`, 13 of them `policer.cpp` or `access.cpp`**
+  (`git log --oneline 63d99926..e36f0fb8 -- <paths> | wc -l`), among them F4, F5, F7, F8, the
+  variance divisor and the Residual Error Rate total, each of which changes a statistic the digest
+  printed at 17 digits. The published value is therefore almost certainly not the current code's --
+  that is an inference from those commits, not a measurement, because nothing can produce the
+  current one. F11's fix will move it again.
+- **Observable:** none in the simulator. In the document: a reader takes "All 36 digests are
+  byte-identical, MD5 `ec170f...`" as a checkable claim about this tree and it is not checkable.
+- **To close:** commit the digest program as a `[.][measure]` case or a `bench/` target beside
+  `test_review_determinism.cpp`, re-take both hashes, and move this entry's two rows in
+  `sim/modules/validate/tests/test_doc_citations.cpp` from `OpenFinding` to `Producer`; or mark the
+  two values `UNREPRODUCIBLE (2026-12-10, 63d99926)` where they stand. Do not delete them.
+- **Tests:** `netlab_doc_citation_tests` fails if either hash is published while this entry is
+  closed and no producer is declared. Measured: with this entry absent it fails on exactly those
+  two values (25 of 27 assertions pass), GCC 15.2.0 Debug + ASan/UBSan, one run.
 
 ### F3 — the FRAD's global Residual Error Rate divides by the wrong total, and disagrees with our own switch
 

@@ -9,7 +9,8 @@
 # added here and nowhere else.
 add_library(netlab_registry
   src/all_models.cpp
-  src/cli_plugin.cpp)
+  src/cli_plugin.cpp
+  src/instantiate.cpp)
 target_include_directories(netlab_registry PUBLIC include)
 target_link_libraries(netlab_registry PUBLIC
   netlab_process netlab_model netlab_netmodel netlab_cli_registry netlab_warnings
@@ -30,6 +31,7 @@ set_property(GLOBAL APPEND PROPERTY NETLAB_CLI_PLUGINS
 
 add_executable(netlab_registry_tests
   tests/test_all_models.cpp
-  tests/test_cli_plugin.cpp)
+  tests/test_cli_plugin.cpp
+  tests/test_instantiate.cpp)
 target_link_libraries(netlab_registry_tests PRIVATE netlab_registry Catch2::Catch2WithMain)
 add_test(NAME netlab_registry_tests COMMAND netlab_registry_tests)

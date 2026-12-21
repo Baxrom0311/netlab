@@ -134,7 +134,8 @@ const std::vector<std::string_view>& odb_tags() {
 
 bool odb_trace_active(std::string_view tag) {
     // The umbrella tag `rip` switches on the four blocks of the header's macros as well
-    // (spec 16.3). Our engine answers false to every tag.
+    // (spec 16.3). Since #256 the KP answers from `Network`'s label registry: enable the tag and
+    // `set_debug_mode(true)`. Off by default, which is the reference's own non-ODB build.
     return op_prg_odb_ltrace_active(tag) || op_prg_odb_ltrace_active(odb::rip);
 }
 
