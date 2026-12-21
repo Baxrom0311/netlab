@@ -130,13 +130,27 @@ Five passes, each answering a different question, and they are not the same ques
 | `arity` | how many arguments does the reference pass to a named `op_*`? | — |
 
 **A file is ported when it is compiled into the product and a test exercises it**, not when it
-clears a pass here. Nineteen files are, all under `sim/modules/refport/ref/src/`:
+clears a pass here. Twenty files are, all under `sim/modules/refport/ref/src/`:
 `oms_stat_support.ex.c`, `oms_gw.ex.c`, `isakmp_support.ex.c`, `sink.pr.c`, `ip_addr_v4.ex.c`,
 `ip_encap_v4.pr.c`, `oms_string_support.ex.c`, `oms_data_def.ex.c`, `nato.ex.c`, `oms_dt.ex.c`,
 `tcp_support.ex.c`, `oms_tan.ex.c`, `oms_sv.ex.c`, `oms_ext_file_support.ex.c`,
-`apptrack_support.ex.c`, `oms_sim_attr_cache.ex.c`, `oms_ot_support.ex.c`, `oms_dist_support.ex.c`
-and `ams_support_v2.ex.c` -- components 1 through 8 of the closure below, less component 5's
-companion, which has none. The shim
+`apptrack_support.ex.c`, `oms_sim_attr_cache.ex.c`, `oms_ot_support.ex.c`, `oms_dist_support.ex.c`,
+`ams_support_v2.ex.c` -- components 1 through 8 of the closure below, less component 5's
+companion, which has none -- and `tr_mac_op_v2.pr.c`.
+
+**Six more are compiled in and are NOT counted**, because nothing exercises them:
+`oms_pr.ex.c`, `oms_auto_addr_support.ex.c`, `tr_addr_resolve_sup.ex.c`, `oms_pkt_analyzer.ex.c`,
+`tr_notif_log_support.ex.c` and `tr_support.ex.c`. They are the include closure `tr_mac_op_v2.pr.c`
+needed to compile and link, and each one's procedures sit on the connected branch of that model --
+which finding K43 makes unreachable in this product, because nothing creates a link object. Writing
+a test that merely calls one of them would move this figure and tell a reader nothing, so the figure
+stays at twenty and the six are named here instead. **An ordinary link is not evidence either**: a
+static archive contributes an object only when a symbol in it is wanted, so one of these files sat
+in the library with an undefined `inet_address_to_nodename` while every test binary linked and `nm`
+found the symbol nowhere at all. `netlab_refport_whole_archive_link` is the ctest entry that
+force-links every object and is the measurement that means something.
+
+The shim
 defines every procedure with no analogue in this product as an abort that names itself, exactly so
 that a file which clears `syntax` and then calls one stops loudly rather than returning a
 plausible zero. A count from this tool is an upper bound on work done, never a claim about it.
@@ -151,7 +165,7 @@ measured per file over all 555 sources, zero timeouts:
 | pass | clear of 555 |
 |---|---|
 | `syntax` | **475** -- 316 of 383 `.ex.c`, 159 of 172 `.pr.c` |
-| ported -- compiled in **and** exercised by a test | **19** |
+| ported -- compiled in **and** exercised by a test | **20** |
 
 The history of this figure, each step measured rather than inferred. It was 473 (315 `.ex.c`, 158
 `.pr.c`) when this section was first written. **#224 took it to 474** by correcting

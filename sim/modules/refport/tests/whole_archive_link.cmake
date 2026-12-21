@@ -46,4 +46,28 @@ if(result STREQUAL "0")
   message(FATAL_ERROR "the link returned 0 with no main; this gate is not measuring what it thinks.\n${all}")
 endif()
 
+# The missing main must be the ONLY thing wrong. Reading just the undefined references and then
+# accepting any non-zero result is how the first version of this gate passed on 2026-12-21 while the
+# link was failing for a different reason entirely: ref/src/oms_pr.ex.c and src/ref_ip_support.cpp
+# defined the same five oms_pr_* procedures, and the full build -- not this gate, and not
+# netlab_refport_tests, which linked and passed with both present -- is what reported it. Any
+# diagnostic line that is not about main fails here now.
+string(REPLACE "\n" ";" lines "${all}")
+set(noise "")
+foreach(line ${lines})
+  # `collect2: error: ld returned 1 exit status` is the summary line the missing main always
+  # produces, so it is not noise; anything else that says error, warning, multiple definition or
+  # undefined and does not name main is.
+  if(line MATCHES "(error|warning|multiple definition|undefined)"
+     AND NOT line MATCHES "main"
+     AND NOT line MATCHES "collect2: error: ld returned")
+    list(APPEND noise "${line}")
+  endif()
+endforeach()
+if(noise)
+  message(FATAL_ERROR
+    "the link of the whole refport archive must report nothing but the missing main; it reported:\n"
+    "  ${noise}")
+endif()
+
 message(STATUS "every object in the refport archive resolves; only `main` is undefined")

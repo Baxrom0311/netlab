@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 27
+    open findings: 32
 
 ## Settled by a reading, and NOT a finding
 
@@ -9078,3 +9078,116 @@ should not spend it again.
   `Oms_Ot_File_Close_Eos`, because here that would abort.
 - **Tests:** `netlab_refport_tests "[omsot]"` pins the surrounding state and names this finding at
   the line.
+
+### K39 — `OpT_Pro_Id` is ours, not the reference's, and 40 reference lines format it with `%d`
+
+- **Module:** refport, and the decision belongs to process
+- **Status:** open 2026-12-21, VERIFIED
+- **Reference:** `kernel_include/pro_prim_prototypes.h:36-37`, `utilities/oms/oms_pr.ex.c:1169`
+- **Ours:** `sim/modules/refport/include/opnet.h:80`,
+  `sim/modules/process/include/netlab/process/types.hpp:150`
+- **What differs:** ours. `OpT_Pro_Id` **does not exist in the reference at all**: `prim_pro_id`
+  returns a plain `int`, and the eleven places the library keeps a process id store it in an `int`.
+  This product's `opnet.h:80` invents the name and declares it `int64_t`, because
+  `netlab::process::ProId` is `(module << 20) | slot` and a module index above 2047 does not fit in
+  an `int`. So `sprintf (value_str, "%d", op_pro_id (...))` at `oms_pr.ex.c:1169` is correct against
+  the reference's kernel and wrong only against ours.
+- **Observable:** `-Werror=format` on that line. 74 of the 555 sources call `op_pro_id` and 40 of
+  those lines format it with `%d`, so this recurs with every port that touches one. Narrowing
+  `OpT_Pro_Id` to `int` would be wrong in the other direction -- it silently truncates a module
+  index above 2047 -- so this is not resolved at the boundary. `-Wno-format` is set on
+  `ref/src/oms_pr.ex.c` alone, with the finding named at the line, and the encoding question is
+  routed to `sim/modules/process`'s owner.
+- **Tests:** none yet. The warning is suppressed per file, not globally, so a second file wanting it
+  has to say so.
+
+### K40 — the reference's own header promises 256 bytes its own callers do not supply
+
+- **Module:** refport
+- **Status:** open 2026-12-21, VERIFIED
+- **Reference:** `include/tr_addr_resolve_sup.h:120` and `:123`, `include/oms_auto_addr_support.h:99`
+- **Ours:** `sim/modules/refport/ref/include/` copies of those three headers, unchanged
+- **What differs:** nothing of ours. `tr_ring_id_resolve` and `tr_address_resolve` both declare a
+  parameter `const char attr_name [256]`, and `oms_aa_address_handle_get` declares two
+  `const char [128]`. In C an array size in a parameter is a promise that the caller supplies that
+  many bytes, which GCC 15 checks as `-Wstringop-overread`. Every call site in the library passes a
+  string **literal**: `tr_addr_resolve_sup.ex.c:43` passes `"Ring ID"`, 8 bytes with its
+  terminator, and `tr_mac_op_v2.pr.c:3096` passes `"MAC Addresses"` and `"Address"`, 14 and 8. The
+  header asks for 256 and the reference's own code supplies 8.
+- **Observable:** four diagnostics in `tr_addr_resolve_sup.ex.c` and `tr_mac_op_v2.pr.c`. Nothing is
+  actually over-read -- each procedure stops at the terminator -- so the declaration is simply
+  wrong. `sim/AGENTS.md` section 7 forbids bending a reference header to fit, and here the header
+  **is** the defect rather than the source, so neither is touched: `-Wno-stringop-overread` is set
+  on those two files with the finding named.
+- **Tests:** none. Suppressed per file.
+
+### K41 — two more fixed buffers written past their end by `sprintf`
+
+- **Module:** refport
+- **Status:** open 2026-12-21, VERIFIED
+- **Reference:** `utilities/oms/oms_auto_addr_support.ex.c:333` and `:372`,
+  `utilities/oms/oms_pkt_analyzer.ex.c:174`
+- **Ours:** the verbatim copies under `sim/modules/refport/ref/src/`
+- **What differs:** nothing of ours; this is K24's kind again, in two more files.
+  `oms_auto_addr_support.ex.c` prints `char temp_obj_name_str [1024]` (`:175`) through `%s` into
+  `char err_msg2 [128]` (`:173`, `:411`) behind 43 bytes of literal, so up to 1023 bytes go into 85.
+  Both sites are on the path that reports a duplicate explicit MAC address and ends the run.
+  `oms_pkt_analyzer.ex.c:174` builds `char new_file_name [256]` (`:134`) out of
+  `char model_name [256]` (`:130`) and `char node_name [OMSC_HNAME_MAX_LEN]` (`:132`, 1024) with no
+  bound at all.
+- **Observable:** `-Werror=format-overflow` on three lines. Suppressed per file with the finding
+  named; not patched.
+- **Tests:** none. Neither path is reachable from a test that does not end the run.
+
+### K42 — `op_sim_end` returns here and does not return in the reference
+
+- **Module:** refport, and the decision belongs to process
+- **Status:** open 2026-12-21, VERIFIED BY RUNNING IT
+- **Reference:** `tr/tr_mac_op_v2.pr.c:1553-1562` (`tr_mac_error`: "Print an error message and exit
+  the simulation"), its call sites at `:1646` and `:2550`, and `get_next_node_id` at `:1598`
+- **Ours:** `sim/modules/refport/src/opnet_c_shim.cpp:332`,
+  `sim/modules/process/src/kp.cpp:1248`, `Network::end_simulation` in
+  `sim/modules/process/src/network.cpp:502`
+- **What differs:** ours, and it is a control-flow difference rather than a value. Our `op_sim_end`
+  records the end time and the message and **returns to its caller**; the run then stops at the next
+  event boundary, which is what `NetworkConfig::end_lookahead` documents and is right as far as it
+  goes. The reference's does not come back at all, and its own library is written on that
+  assumption. `get_next_node_id` declares `Objid next_node_id;` uninitialised at `:1598`, calls
+  `tr_mac_error ("Unable to locate neighbor node", ...)` at `:1646` inside a branch with **no return
+  of any kind after it**, and falls off the end of the function; and `ring_reg`'s enter block calls
+  `tr_mac_error` at `:2550` and carries straight on into the traversal that calls it.
+- **Observable:** measured on this machine under `gdb`, driving `tr_mac_op_v2` into `ring_reg` with
+  no link present: the stack is `get_next_node_id` -> `tr_mac_error` -> `op_sim_end` ->
+  `Network::end_simulation` -> `Network::hname`, repeating without bound; the run never returns.
+  749 call sites in 235 of the 555 sources call `op_sim_end`, so any of them in a procedure that
+  relies on not coming back behaves this way. Not resolved here: making the call not return is a
+  change to `sim/modules/process`'s KP contract and to every model in the build, and it has to be
+  reconciled with determinism across partitionings, which is why it is routed rather than patched.
+- **Tests:** `netlab_refport_tests "[tr]"`, the case named
+  "the same defaultless chain takes its FIRST transition when the mode says connected", which
+  states what it would assert and why it cannot run it.
+
+### K43 — no link, point transmitter or point receiver object exists in this product
+
+- **Module:** process, found from refport
+- **Status:** open 2026-12-21, VERIFIED
+- **Reference:** `tr/tr_mac_op_v2.pr.c:3076` and `:3080`, `:2550`, `:2555-2556`
+- **Ours:** `sim/modules/process/include/netlab/process/types.hpp:38-60`,
+  `Network::add_node` / `add_module` / `add_stream` / `add_statwire` / `add_compound` / `add_row`
+- **What differs:** ours, and it is a gap rather than a disagreement. `ObjType` names
+  `LinkSimplex`, `LinkDuplex`, `LinkBus`, `LinkTap`, `PtTx`, `PtRx`, `PtTxCh`, `PtRxCh` and the
+  radio and bus families, and the comment above them says so in its own words: "**Nothing creates
+  them yet.**" `Network` can create nodes, modules, streams, statistic wires, compound attributes
+  and rows, and nothing else. Every inter-node topology in the reference's node models is built out
+  of the types nothing creates.
+- **Observable:** `op_topo_assoc (Tr_My_Objid, OPC_TOPO_ASSOC_OUT, OPC_OBJTYPE_PTTX, 0)` finds
+  nothing and `op_topo_assoc_count (tx_objid, OPC_TOPO_ASSOC_OUT, OPC_OBJMTYPE_LINK)` is zero for
+  every module this product can build, so `tr_mac_op_v2`'s `init` can only ever take its unconnected
+  branch (`:3084-3088`) and the whole ring-operating half of its machine -- `ring_reg`, `shared`,
+  `switched`, `repeat`, `tx frs`, `strip`, `await MA` -- is unreachable in principle and not merely
+  untested. This is the real blocker for the token-ring subtree. It is also why K42 is reachable at
+  all: the first thing a connected MAC does is count its links, and the reference's answer to a count
+  of zero is to end the run.
+- **Tests:** `netlab_refport_tests "[tr]"` asserts the absence (`find_child` for `PtTx` and
+  `LinkDuplex` returns nothing) in the case named for it, so that the day links exist the case has
+  to be rewritten rather than quietly keep passing.

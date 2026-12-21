@@ -76,3 +76,22 @@ oms_sim_attr_cache.ex.c
 oms_ot_support.ex.c
 oms_dist_support.ex.c      sometimes-uninitialized=2
 ams_support_v2.ex.c        conditional-uninitialized=1
+#
+# The token-ring subtree, added 2026-12-21. `oms_pr.ex.c`, `tr_notif_log_support.ex.c` and
+# `tr_support.ex.c` carry no site of any of the four classes; the other four do, and two of them
+# matter beyond the count:
+#   * tr_mac_op_v2.pr.c:2530 -- `next_mac_node_objid` and `next_node_objid` may be read unset in
+#     `ring_reg`'s enter block. That is the CALLER side of finding K42: `get_next_node_id` declares
+#     `Objid next_node_id;` at :1598, calls tr_mac_error at :1646 with no return after it, and falls
+#     off the end, so what it hands back is indeterminate. Clang cannot see across the call and
+#     flags the two variables the caller keeps instead, which is the same defect from the other end
+#     and is what makes the traversal at :2566 loop without bound in this product.
+#   * tr_addr_resolve_sup.ex.c has five, the most of any file in this list, and :199 and :529 are
+#     the same `list_created` shape twice in two procedures.
+oms_pr.ex.c
+oms_auto_addr_support.ex.c conditional-uninitialized=1
+oms_pkt_analyzer.ex.c      conditional-uninitialized=1
+tr_addr_resolve_sup.ex.c   conditional-uninitialized=5
+tr_notif_log_support.ex.c
+tr_support.ex.c
+tr_mac_op_v2.pr.c          conditional-uninitialized=2 sometimes-uninitialized=1
