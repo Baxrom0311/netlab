@@ -134,6 +134,11 @@ using KpResult = std::expected<T, KpError>;
 using KpStatus = std::expected<void, KpError>;
 inline std::unexpected<KpError> kp_fail(KpError e) { return std::unexpected(e); }
 
+// These three words are the identity, and `gen` is load-bearing: it distinguishes a restarted
+// process from the one it replaced. The reference's Prohandle instead carries a process-descriptor
+// address and an id (p_pro_type.h:22-30), and aliasing its two names over these three is REFUSED --
+// the alias compiles and passes the layout assert, and still makes two handles differing only in
+// `gen` compare equal. See the note at the Prohandle typedef in refport/include/opnet.h.
 struct ProHandle {
     ObjId module = kInvalidObjId;
     std::uint32_t slot = 0;

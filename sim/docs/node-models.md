@@ -196,6 +196,15 @@ prints the whole census, so these figures are reproduced by running it.
 The registry, assembled from **every** registration entry point in the tree, holds **90** process
 models; the 401 devices name **165** distinct ones between them.
 
+**What these figures measure, stated plainly (2026-12-21).** They are counted against that
+90-name `netlab::process::ProcessModelRegistry`, which **no product code reaches**: every call of
+`register_ref_models` and all 7 calls of `instantiate_device` are in tests, and `netlab info`
+lists the three `netmodel::ProcessRegistry` factories instead, none of the 90 among them. So D1,
+D2 and D3 state **what a test can instantiate, not what `netlab run` can run**. They are measured
+and they are correct; they are narrower than they read. The two-registry split is described under
+"The two registries" below and is being closed separately - when it is, these figures should be
+re-measured rather than carried over.
+
 **The 33 that are model-complete** are the 4 module-less nodes, 4 single-processor configuration
 nodes (`gna_attrib_definer_adv`, `gna_custom_task_config_adv`, `gna_profile_config_adv`,
 `mpls_config`), 24 ethernet hubs, switches, bridges, layer-4 switches and the switched packet

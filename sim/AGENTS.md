@@ -96,11 +96,25 @@ may be used in full. The one condition is marking the provenance.**
   body creates a model that does not compile; porting it publishes something that looks like it
   unblocks 158 devices and does nothing. Same for `tpal_v3` while its interfaces do not build.
 
-## 8. Third party, unchanged and non-negotiable
+## 8. Third party — the copyleft rule was lifted on 2026-12-21
 
-Never ns-3, OMNeT++, INET, FRR, BIRD, Quagga, or the Linux kernel — all copyleft. Permissive
-(BSD/ISC/MIT/Apache-2) only as an isolated `sim/third_party/<name>/`. RFC, IEEE and ITU facts and
-published test vectors are free. **Riverbed can permit Riverbed's code and nothing else.**
+**Any openly published source may be copied, in full.** ns-3, OMNeT++, INET, FRR, BIRD, Quagga and
+the Linux kernel included. The owner's instruction, given twice and reaffirmed once the
+consequence was stated; `sim/CONTRACT.md` records both. **Do not re-raise it** — it is settled, and
+an agent spending a round re-litigating it is spending the owner's tokens on a closed question.
+
+The one condition is the one Riverbed's code carries: **mark the provenance**.
+
+Permissive (BSD/ISC/MIT/Apache-2) code still goes in as an isolated `sim/third_party/<name>/` with
+`LICENSE` and `NOTICE` intact — it costs nothing and keeps the boundary readable. RFC, IEEE and ITU
+facts and published test vectors are free.
+
+**Two engineering rules survive the licence change and matter more than it did:**
+- **An oracle beats an import.** Byte-level known answers against a second architecture to
+  reconcile. `ovs-ofctl -mmmmm parse-flow` and ns-3 at `~/netlab-oracles/ns3/` are the pattern.
+- **Measure the link closure first.** Open vSwitch's OpenFlow codec reads as 24 liftable files and
+  pulls **143 of 204 `lib` objects**, plus a Python generator for its 162 KB of generated bodies.
+  A library's cost is its closure, not its line count.
 
 ## 9. Determinism is a contract
 

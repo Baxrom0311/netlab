@@ -2,6 +2,7 @@
 #include <limits>
 #include <map>
 #include <set>
+#include <string_view>
 #include <utility>
 
 #include "envelope.hpp"
@@ -9,6 +10,10 @@
 #include "netlab/process/module.hpp"
 
 namespace netlab::process {
+namespace {
+// The one attribute name the kernel owns rather than the store; see Network::attr below.
+constexpr std::string_view kObjectNameAttr = "name";
+}  // namespace
 
 Network::Network(NetworkConfig cfg) : cfg_(cfg) {
     if (cfg_.partitions == 0) cfg_.partitions = 1;
@@ -248,8 +253,32 @@ void Network::apply_stream_attr(ObjId stream_id, std::string_view name, const At
         it->second.attrs.method = o.method;
     }
 }
-std::optional<AttrValue> Network::attr(ObjId obj, std::string_view name) const { return attrs_->get(obj, name); }
-bool Network::attr_exists(ObjId obj, std::string_view name) const { return attrs_->exists(obj, name); }
+// `name` is every object's own name, not something a caller stored. The reference answers it for
+// every object there is, and the corpus reads it more than any other attribute: 177 of the
+// single-line `op_ima_obj_attr_get (<obj>, "<attr>", ...)` call sites in the 555 reference sources
+// name it, against 56 for the next (`process model`), across 65 files -- among them `tpal_v3.pr.c`,
+// `tcp_manager_v3.pr.c` and `ip_arp_v4.pr.c`, which are the first, fifth and eighth entries of the
+// device library's ranked-missing list (214, 203 and 173 devices). Every other intrinsic attribute
+// of an object is written into the store when the object is created -- `process model`,
+// `begsim intrpt`, `src stream`, `delay` and the rest, all in add_module/add_stream/add_statwire
+// above -- and `name` alone was not, so `op_ima_obj_attr_get (node, "name", buf)` answered
+// KpError::NotFound for all 177.
+//
+// It is answered HERE rather than written into the store at creation so that this and the object's
+// actual name cannot disagree: the name is the object's identity (find_child, hname and the
+// statistic owners are all built from it), and a stored copy is a second truth. Measured, both
+// directions: no process model in this tree declares an attribute called `name` and nothing in the
+// tree sets one, and the reference corpus sets it nowhere either -- 0 `op_ima_obj_attr_set*(...,
+// "name", ...)` call sites in all 555 sources -- so nothing is shadowed and nothing is dropped.
+// A rename at simulation time has no analogue here and the reference does not perform one.
+std::optional<AttrValue> Network::attr(ObjId obj, std::string_view name) const {
+    if (name == kObjectNameAttr && valid(obj)) return AttrValue{objects_[obj].name};
+    return attrs_->get(obj, name);
+}
+bool Network::attr_exists(ObjId obj, std::string_view name) const {
+    if (name == kObjectNameAttr && valid(obj)) return true;
+    return attrs_->exists(obj, name);
+}
 std::optional<double> Network::attr_symbol(ObjId obj, std::string_view name, std::string_view text) const {
     const ProcessorModule* m = module(obj);
     if (!m) return std::nullopt;

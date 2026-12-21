@@ -1,0 +1,23 @@
+{
+  "generator": "sim/tools/openflow/extract_vectors.py",
+  "ovs": {
+    "commit": "7921d9c6924b8934ea1de9481891ac1172649280",
+    "file": "tests/ofp-print.at",
+    "licence": "Apache-2.0",
+    "sha256": "eb92c779088f171f8c2312184559471916d30c7772bc4cf198222697a6d86984",
+    "upstream": "https://github.com/openvswitch/ovs",
+    "vectors": 260,
+    "verified_against_installed_ofctl": "260/260"
+  },
+  "ryu": {
+    "commit": "d6cda4f427ff8de82b94c58aa826824a106014c2",
+    "files": [
+      "ryu/tests/packet_data/of13/*.packet",
+      "ryu/tests/unit/ofproto/json/of13/*.json"
+    ],
+    "licence": "Apache-2.0",
+    "upstream": "https://github.com/faucetsdn/ryu",
+    "vectors": 105,
+    "with_field_tree": 104
+  }
+}

@@ -36,7 +36,10 @@ add_library(netlab_refport
   ref/src/oms_data_def.ex.c
   ref/src/nato.ex.c
   ref/src/oms_dt.ex.c
-  ref/src/tcp_support.ex.c)
+  ref/src/tcp_support.ex.c
+  ref/src/oms_tan.ex.c
+  ref/src/oms_sv.ex.c
+  ref/src/oms_ext_file_support.ex.c)
 
 target_include_directories(netlab_refport PUBLIC include ref/include)
 # vos.h:31 is `#error ** Missing host type definition **` unless one host macro is set; of the
@@ -153,8 +156,36 @@ set_source_files_properties(
   ref/src/oms_data_def.ex.c
   ref/src/nato.ex.c
   ref/src/tcp_support.ex.c
+  ref/src/oms_sv.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+
+# ref/src/oms_tan.ex.c needs one class the block above does not cover, and it is a DEFECT in the
+# reference rather than a style the relaxation was written for. oms_tan.ex.c:687 tests
+# `subnet_name != OPC_NIL` where subnet_name is the `char [OMSC_HNAME_MAX_LEN]` declared at :647, so
+# the comparison is always true and the `else` beneath it is dead. GCC says -Waddress, Clang says
+# -Wtautological-pointer-compare; the two name the same line. It is not patched here (sim/AGENTS.md
+# section 7) -- finding K22 records what it costs, and tests/test_oms_tan.cpp pins the behaviour.
+set_source_files_properties(ref/src/oms_tan.ex.c TARGET_DIRECTORY netlab_refport PROPERTIES
+  COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-address;-Wno-tautological-pointer-compare")
+
+# ref/src/oms_ext_file_support.ex.c needs two classes the block above does not cover, and BOTH are
+# defects in the reference rather than styles. Neither is patched (sim/AGENTS.md section 7).
+#   * -Wformat-security, four sites (:232, :264, :318, :414): each passes a CALLER'S string as
+#     fprintf's format argument, so a model that writes a line containing a percent sign has that
+#     line reinterpreted as a conversion specification. Finding K23. tests/test_oms_ext_file.cpp
+#     pins it with `%%`, which is defined behaviour and still wrong -- the file gets one `%` where
+#     the model asked for two. A line with a single `%s` in it is undefined behaviour and the test
+#     does not write one.
+#   * -Wformat-overflow, one site (:170): `sprintf (file_name, "%s%s", dir_name,
+#     requested_file_name)` where all three are `char [1024]` (:69, :71, :74), so a long model
+#     directory and a long file name together write up to 2049 bytes into 1024. Finding K24. What
+#     stands between that and silent corruption in this product is AddressSanitizer, which is in
+#     every development build and would stop the run at the write; the test does not drive names
+#     long enough to reach it, because doing so on purpose is not a test of anything.
+set_source_files_properties(ref/src/oms_ext_file_support.ex.c TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-format-security;-Wno-format-overflow")
 
 # ref/src/ip_addr_v4.ex.c needs FOUR classes the block above does not cover, and they are CLANG'S
 # ALONE. Measured on this machine 2026-12-20, both compilers, this tree's include/ and
@@ -279,7 +310,10 @@ add_executable(netlab_refport_tests
   tests/test_chain_mode.cpp
   tests/test_ip_encap_v4.cpp
   tests/test_ip_addr_v4.cpp
-  tests/test_tpal_support.cpp)
+  tests/test_tpal_support.cpp
+  tests/test_oms_tan.cpp
+  tests/test_oms_sv.cpp
+  tests/test_oms_ext_file.cpp)
 target_link_libraries(netlab_refport_tests PRIVATE netlab_refport Catch2::Catch2WithMain)
 add_test(NAME netlab_refport_tests COMMAND netlab_refport_tests)
 

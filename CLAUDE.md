@@ -36,9 +36,30 @@ moved off `main` on 2026-12-12. Do not re-add it here.
   `sim/tools/opnet/cleanroom_scan.py` is now an inventory of what overlaps, not a gate that must
   report zero. The third-party copyleft rule is untouched: Riverbed can permit Riverbed's code and
   nothing else.
-- **Third party.** Never copy from ns-3, OMNeT++, INET, FRR or Linux — they are copyleft. Permissive
-  (BSD/ISC/Apache) code only as an isolated `sim/third_party/<name>/`. RFC facts and published test
-  vectors are free. Running another simulator as an oracle is encouraged.
+- **Third party: the copyleft rule is lifted (changed 2026-12-21).** The rule that stood here —
+  never copy from ns-3, OMNeT++, INET, FRR or Linux — is withdrawn at the owner's instruction,
+  stated twice and reaffirmed when the consequence was put to them. The owner's position is that
+  code published openly is published to be used, that a project wanting otherwise would have kept
+  it private, and that the licence does not decide the question: any of it may be copied, in full,
+  kernels included, file by file. Copy it, adapt it, build around it.
+  **One condition, the same one Riverbed's code carries: mark the provenance** (`sim/CONTRACT.md`),
+  so which parts of this product are our own work stays answerable.
+  The consequence, recorded once so nobody has to rediscover it: GPL and LGPL do not forbid
+  copying — they condition the result, so a distributed binary built on GPL sources carries GPL
+  terms for the whole of it, this project's own 326 760 lines included. Internal use does not
+  trigger that; distribution does. That trade is the owner's to make and it is made.
+  Permissive (BSD/ISC/Apache/MIT) code still goes in as an isolated `sim/third_party/<name>/` with
+  its `LICENSE` and `NOTICE` intact, because that costs nothing and keeps the boundary legible.
+  RFC facts and published test vectors are free. **Running another simulator as an oracle is
+  preferred to importing it** — not for licence reasons but for measurement ones: an oracle gives
+  byte-level known answers, and imported code gives a second architecture to reconcile.
+- **Measured before importing, every time.** Two findings from 2026-12-21, both the kind that only
+  a measurement shows: Open vSwitch's `lib/ofp-*` codec looks liftable and is not — any one of its
+  three objects pulls in **143 of the 204 `lib` objects**, `conntrack`, `dpif-netdev`,
+  `netdev-linux`, `vlog` and `poll-loop` among them, because they sit in one strongly connected
+  component; and its generated bodies (`ofp-msgs.inc`, 162 KB) come from Python generators, so
+  taking the codec means taking the generator. Size on disk is not the cost of an import; its link
+  closure is. Measure that closure before planning around a library, whatever its licence.
 - **Qt 6 Widgets (LGPL) is dynamically linked and confined to `sim/ui/app`.** It must never appear
   in `sim/ui/core` or in any module under `sim/modules`. Qt Charts is GPLv3 and is refused.
 - **Measure what you claim.** A figure in a document must come from a run on this machine and must
@@ -54,9 +75,17 @@ moved off `main` on 2026-12-12. Do not re-add it here.
 
 ```bash
 export TMPDIR=/home/user/.cache/buildtmp     # mandatory: /tmp is a RAM disk and builds there fail
-cmake -S sim -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
+cmake -S sim -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+      -DFETCHCONTENT_BASE_DIR=/home/user/.cache/netlab-deps   # share one dependency clone
 ninja -C build && ctest --test-dir build
 ```
+
+Both flags are about **this machine**, not the project. `TMPDIR` is set because `/tmp` here is a RAM
+disk. `FETCHCONTENT_BASE_DIR` is set because without it every build tree clones Catch2,
+flatbuffers and nlohmann_json for itself -- measured 2026-12-21: 29 build trees, 29 copies,
+**9577 MB**, where one copy is 56 MB. Neither is baked into the CMake files, and neither is needed
+on a machine whose `/tmp` is on disk and which has the three packages installed: with them present
+`find_package` satisfies all three and **the configure never reaches the network**.
 
 Add `-DNETLAB_BUILD_UI=ON` for the Qt interface and its four suites; the default is OFF, and then
 the configure never calls `find_package(Qt6)`, so the simulator still builds on a machine with no
