@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 14
+    open findings: 20
 
 ## Settled by a reading, and NOT a finding
 
@@ -8714,3 +8714,143 @@ should not spend it again.
   ctest's skip code. Its first real catch was the next file ported: `oms_dt.ex.c` arrived with two
   `-Wsometimes-uninitialized` at `:214`, which its own `-Wno-sometimes-uninitialized` relaxation
   would otherwise have hidden with nothing recording that they were there.
+
+### K22 — oms_tan compares an array against NIL, so "no common subnet name" is length 1
+
+- **Module:** refport
+- **Status:** open 2026-12-21, VERIFIED
+- **Reference:** `utilities/oms/oms_tan.ex.c:687`, with the declaration at `:647`
+- **Ours:** `sim/modules/refport/ref/src/oms_tan.ex.c`,
+  `sim/modules/refport/tests/test_oms_tan.cpp`
+- **What differs:** nothing of ours differs; this is the reference's own defect, carried verbatim.
+  `oms_tan_common_subnet_name_length_get` ends in `if (strcmp (subnet_name, "top") == 0) ... else
+  if (subnet_name != OPC_NIL) common_name_length = strlen (subnet_name) + 1; else
+  common_name_length = 0;` and `subnet_name` is the `char [OMSC_HNAME_MAX_LEN]` declared at `:647`.
+  The address of an array is never null, so the second test is always true and the `else` that
+  would answer 0 is unreachable.
+- **Observable:** a network whose top subnet has no hierarchical name gets length **1** where 0 is
+  the answer the dead branch was written to give, and the length is what
+  `oms_tan_common_subnet_name_remove` skips, so every name it is handed loses its first character:
+  `"router_a"` comes back `"outer_a"`. Measured in the product, not reasoned about. GCC reports it
+  as `-Waddress` and Clang as `-Wtautological-pointer-compare`; both are outside the authorised
+  relaxation and are suppressed per file in `sim/modules/refport/CMakeLists.txt` with this finding
+  named, rather than the source being patched (`sim/AGENTS.md` section 7).
+- **Tests:** `netlab_refport_tests "[tan]"`, the case named for this finding.
+
+### K23 — oms_ext_file_support passes a caller's line as fprintf's format string
+
+- **Module:** refport
+- **Status:** open 2026-12-21, VERIFIED
+- **Reference:** `utilities/oms/oms_ext_file_support.ex.c:232`, `:264`, `:318`, `:414`
+- **Ours:** `sim/modules/refport/ref/src/oms_ext_file_support.ex.c`,
+  `sim/modules/refport/tests/test_oms_ext_file.cpp`
+- **What differs:** nothing of ours. Each of the four sites is `fprintf (fp, line_item_str)` where
+  `line_item_str` is the string the calling model asked to have written. Any conversion
+  specification in a model's output line is therefore interpreted rather than written.
+- **Observable:** a line containing `%%` reaches the file as a single `%` — the model asked for two
+  and got one. That much is defined behaviour and is what the test asserts. A line containing a
+  single `%s`, `%d` or `%n` is undefined: the call reads an argument that was never passed, and
+  `%n` would write through it. The test deliberately does not write one. GCC and Clang both report
+  `-Wformat-security`, which is outside the authorised relaxation and is suppressed per file with
+  this finding named.
+- **Tests:** `netlab_refport_tests "[extfile]"`, the case named for this finding.
+
+### K24 — oms_ext_file_support concatenates two 1024-byte buffers into one
+
+- **Module:** refport
+- **Status:** open 2026-12-21, VERIFIED
+- **Reference:** `utilities/oms/oms_ext_file_support.ex.c:170`, with the declarations at `:69`,
+  `:71` and `:74`
+- **Ours:** `sim/modules/refport/ref/src/oms_ext_file_support.ex.c`,
+  `sim/modules/refport/CMakeLists.txt`
+- **What differs:** nothing of ours. `Oms_Ext_File_Handle_Get` ends with `sprintf (file_name,
+  "%s%s", dir_name, requested_file_name)` where all three are `char [1024]`, so a long model
+  directory and a long requested name together write up to 2049 bytes into 1024.
+- **Observable:** GCC 15 reports it without being asked, as
+  `-Wformat-overflow=`: "'%s' directive writing up to 1023 bytes into a region of size between 1
+  and 1024". It is a buffer overflow, not a style complaint, and the file would not compile at this
+  project's bar without `-Wno-format-overflow`, which is applied per file with this finding named.
+  What stands between it and silent corruption in this product is AddressSanitizer, which is in
+  every development build and stops the run at the write; `sim/AGENTS.md` section 7 forbids
+  patching the reference, so that is the mitigation rather than a fix. No test drives it, because
+  overflowing a buffer on purpose tests nothing.
+- **Tests:** none for the overflow itself. `netlab_refport_tests "[extfile]"` exercises every other
+  entry point of the file.
+
+### K25 — oms_tan accepts any fourth octet in a multicast name
+
+- **Module:** refport
+- **Status:** open 2026-12-21, VERIFIED
+- **Reference:** `utilities/oms/oms_tan.ex.c`, `oms_tan_name_is_ip_mcast_addr`
+- **Ours:** `sim/modules/refport/ref/src/oms_tan.ex.c`,
+  `sim/modules/refport/tests/test_oms_tan.cpp`
+- **What differs:** nothing of ours. The procedure walks the string and range-checks a component
+  only when it meets the `.` that ends it — the first against 224..239, the others against 0..255.
+  The fourth component is ended by the terminator and not by a separator, so it is never converted
+  and never checked; the loop's only remaining test is that exactly three separators were seen.
+- **Observable:** `"224.0.0.999"`, `"224.0.0.-7"`, `"224.0.0.not_a_number"` and `"224.0.0."` are
+  all reported as multicast addresses. Measured. Nothing in either compiler's bar sees it.
+- **Tests:** `netlab_refport_tests "[tan]"`, the case named for this finding.
+
+### K26 — OUR shim's op_topo_connect pair forwarded to KPs that mean something else
+
+- **Module:** refport
+- **Status:** closed 2026-12-21, VERIFIED
+- **Reference:** `utilities/oms/oms_tan.ex.c`, `oms_tan_neighbor_streams_find`;
+  `kernel_include/p_topo_prototypes.h` for the pair's own signatures
+- **Ours:** `sim/modules/refport/src/opnet_c_shim.cpp`, `sim/modules/refport/src/ref_ip_support.cpp`
+- **What differs:** this one is ours, not the reference's. `op_topo_connect (objid,
+  module_objid, objtype, index)` and `op_topo_connect_count (objid, module_objid, objtype)` were
+  forwarded to `kp::op_topo_connect` and `kp::op_topo_connect_count`, whose meaning is different:
+  the KP pair takes a **stream** and answers which module is at its far end, while the reference's
+  pair takes **two modules** and answers how many objects of a type run between them. So the shim
+  passed a module where a stream was expected — which fails `InvalidObject` and reads as 0 — and
+  dropped `module_objid` entirely. The comment above them asserted the extra arguments could be
+  "accepted and ignored", which is true of `objtype` and false of `module_objid`.
+- **Observable:** the reference's own `oms_tan_neighbor_streams_find` could not find a stream pair
+  at all: it saw 0 in both directions and returned `OPC_COMPCODE_FAILURE` for every argument. Found
+  the first time a reference file that calls the pair was compiled into the product. Both now walk
+  the associations for the reference's meaning. `ip/encap_support.cpp`, `arp/ip_arp_v4.cpp` and
+  `udp/topo_util.cpp` each hand-roll the same walk, which is the sign it belonged in the shim.
+- **Tests:** `netlab_refport_tests "[ip]"` drives `ip_encap_v4`'s DECAP over the reference's
+  `oms_tan_neighbor_streams_find`, which replaced our own analogue of it in `ref_ip_support.cpp`.
+
+### K27 — oms_sv's bounds tables are one initialiser short, so the Number package parses only zero
+
+- **Module:** refport
+- **Status:** open 2026-12-21, VERIFIED
+- **Reference:** `utilities/oms/oms_sv.ex.c:150`, `:151`, with the enum in `include/oms_sv.h`
+- **Ours:** `sim/modules/refport/ref/src/oms_sv.ex.c`,
+  `sim/modules/refport/tests/test_oms_sv.cpp`
+- **What differs:** nothing of ours. `oms_sv_max_numbers` and `oms_sv_min_numbers` are declared
+  `[OmsC_Sv_Package_Num_Types]`, which is six — Port, Protocol, Dscp, Tos, Precedence, Number — and
+  each is given **five** initialisers. The Number package's bounds are therefore both the zero the
+  missing initialiser leaves behind, and `oms_string_to_int` rejects everything outside 0..0.
+- **Observable:** `oms_sv_range_parse (s, OmsC_Sv_Package_Type_Number)`, which the reference's own
+  `oms_sv_number_range_parse` macro at `oms_sv.h:119` is, answers `OMSC_SV_NUMBER_INVALID` for
+  `"1"`, `"80"` and `"1-10"`, and 0 only for `"0"`. The control is Tos and Precedence, which got
+  the last initialiser that was written: the same inputs parse correctly there. Nothing in either
+  compiler's bar at this project's settings reports a short array initialiser, so nothing in this
+  tree would have caught it.
+- **Tests:** `netlab_refport_tests "[sv]"`, the case named for this finding.
+
+### K28 — Oms_Ext_File_Info_Prepend duplicates the last byte and overwrites the name's last character
+
+- **Module:** refport
+- **Status:** open 2026-12-21, VERIFIED
+- **Reference:** `utilities/oms/oms_ext_file_support.ex.c`, `Oms_Ext_File_Info_Prepend`
+- **Ours:** `sim/modules/refport/ref/src/oms_ext_file_support.ex.c`,
+  `sim/modules/refport/tests/test_oms_ext_file.cpp`
+- **What differs:** nothing of ours. Two defects in one procedure. First, both of its copy loops
+  are `while (!feof (fp)) { fscanf (fp, "%c", &buffer); fprintf (out, "%c", buffer); }` — the
+  textbook `feof` misuse, since `feof` becomes true only after a read has already failed, so the
+  last iteration reprints the previous character. Second, the temporary file's name is formed by
+  `temp_filename [char_count - 1] = '$'`, which **overwrites** the name's last character instead of
+  appending, so the temporary for `pre.gdf` is `pre.gd$`.
+- **Observable:** prepending `"header\n"` to a file holding `"body\n"` leaves
+  `"header\nbody\n\n\n"` — the body's final newline three times, once per copy pass plus the
+  original. Predicted from the control flow before the test was written and confirmed by it. For a
+  one-character file name the `$` lands at index 0, and for an empty name at index -1, a write
+  before the buffer; AddressSanitizer is what stands between that and quiet corruption here, and
+  the test does not drive it.
+- **Tests:** `netlab_refport_tests "[extfile]"`, the case named for this finding.
