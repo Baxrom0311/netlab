@@ -159,8 +159,8 @@ Development build: Debug, unoptimised, ASan + UBSan, GCC 15.2.0, on this machine
 
 | figure | value |
 |---|---|
-| `netlab_openflow_tests`, GCC 15.2.0 | **114,059 assertions over 100 cases, all passed** |
-| `netlab_openflow_tests`, Clang 21.1.8 | **114,059 assertions over 100 cases, all passed** - the same count, built and run, not just syntax-checked |
+| `netlab_openflow_tests`, GCC 15.2.0 | **114,064 assertions over 100 cases, all passed** |
+| `netlab_openflow_tests`, Clang 21.1.8 | **114,064 assertions over 100 cases, all passed** - the same count, built and run, not just syntax-checked |
 | `ctest -E "collisions\|validate_suite"`, GCC 15.2.0 | **41 of 41 passed**, 1519.82 s |
 | round trip | **143 of 143** byte-exact, across all **30** message types |
 | round-trip sensitivity | 31,690 single-byte mutations, all caught |
@@ -366,7 +366,7 @@ echo timer: a second module would exist only to be messaged by the first. A seco
 necessary when 6.3.4's multiple controllers or 6.3.6's auxiliary connections land, because then
 there are several channels per datapath. Neither is in this round.
 
-### 8.2 The three rules the specification fixes that an implementation is likely to get wrong
+### 8.2 Four rules the specification fixes that an implementation is likely to get wrong
 
 **Table miss is a DROP, not a packet-in.** 5.4: the table-miss flow entry "does not exist by default
 in a flow table", and "If the table-miss flow entry does not exist, by default packets unmatched by
@@ -439,7 +439,35 @@ Two more that are properties of this product's packet model rather than choices:
   not exist on a simulated packet; `FlowTable::matches` already refuses a match naming a field the
   packet lacks, so such an entry fails to match rather than matching wrongly.
 
-### 8.4 Determinism, and the two races that writing this found
+### 8.4 The logs, through this product's own facility
+
+The four events are traced by name, with no second logging system: the gate is
+`op_prg_odb_ltrace_active`, the sink is `op_prg_odb_print_minor`, and the lines come back from
+`Network::logs()` tagged with the module and the simulation time, which is what every scenario and
+every test in this repository already reads.
+
+| tag | when |
+|---|---|
+| `of_packet_in:` | every packet-in, with the ingress port, the reason and the table |
+| `of_flow_mod:` | every flow-mod: added, deleted with a count, or refused with the reason |
+| `of_flow_expired:` | every entry the sweep removes, whether or not the controller is told |
+| `of_packet_out:` | every packet-out, including one refused and why |
+| `of_pipeline:` | a packet the pipeline refused, naming the action or instruction |
+| `of_channel:` | the hello and its negotiated version, each echo, and the loss of contact |
+| `of_datapath:` | the configuration at startup, the connection and each reconnection attempt |
+
+These are **counted** in `test_datapath.cpp`, not merely looked for: the end-to-end scenario asserts
+exactly 8 `of_packet_in:` lines (four per switch), 2 `of_flow_mod:` and 2 connections. "There is a
+packet-in line" and "there is a packet-in line per packet-in" are different claims and only the
+second is worth making.
+
+One qualification, and it belongs to the product rather than to this module: the label gate
+`op_prg_odb_ltrace_active` returns an unconditional `false` in this build, so a scenario cannot turn
+a label on. This model therefore gates on its own `OpenFlow Parameters.Trace` attribute **as well
+as** the label, so the lines can be turned on today and will also answer the label gate on the day
+it exists. See section 9.
+
+### 8.5 Determinism, and the two races that writing this found
 
 Two switches reaching one controller in the same simulated picosecond resolve identically whatever
 the partitioning. What makes that true:
@@ -469,11 +497,13 @@ real races, both fixed:
   sequence and times are. Each endpoint now records its own and the outcome concatenates in switch
   order, which is the shape `arp/tests/test_determinism.cpp` already used.
 
-## 9. What writing #240 found outside this module
+## 9. What writing #240 found, inside this module and out
 
-Four things, none of them OpenFlow's, all measured here on 2026-12-21. The first two are reported
-rather than fixed, because `sim/modules/process/` and `sim/modules/tcp/` are not this round's to
-change.
+Five things, all measured here on 2026-12-21. Three belong to the product rather than to OpenFlow,
+and the first two of those are reported rather than fixed, because `sim/modules/process/` and
+`sim/modules/tcp/` are not this round's to change. The last two are defects of our own, and both
+were found by reading rather than by a test going red - which is the honest way to say that the
+tests we had could not have caught them.
 
 **1. `op_prg_odb_ltrace_active` is `return false`, unconditionally.** `process/src/kp.cpp:1457`, and
 `op_prg_odb_trace_active()` beside it is the same. The product's trace *sink* works -

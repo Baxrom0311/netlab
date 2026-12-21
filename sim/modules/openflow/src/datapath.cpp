@@ -519,6 +519,8 @@ void OfDatapath::idle_exit() {
         const int status = static_cast<int>(in.ici->get_int("status").value_or(0));
         if (status == tcp::TCPC_IND_ESTAB) {
             connecting_ = false;
+            log1("of_datapath: connected to the controller at " + controller_.to_string() + ":" +
+                 std::to_string(chan_cfg_.controller_port));
             // 6.3.1: the hello goes out the moment the connection is up.
             drive(chan_.connected(now_ns()));
             (void)tcp_.receive(conn_, 1);

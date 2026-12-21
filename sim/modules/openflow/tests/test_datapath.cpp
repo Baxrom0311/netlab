@@ -636,6 +636,25 @@ TEST_CASE("an OpenFlow switch completes the handshake and is given a flow entry 
         CHECK(port == 2);
         CHECK(type == 0x0800);
     }
+
+    // AND EVERY ONE OF THE FOUR EVENTS IS IN THE TRACE, through this product's own facility - the
+    // `op_prg_odb_print_minor` sink, read back from `Network::logs()`. Counted rather than merely
+    // looked for, because "there is at least one PACKET_IN line" and "there is a PACKET_IN line
+    // per packet-in" are different claims and only the second is worth making.
+    auto count = [&r](std::string_view tag) {
+        std::size_t n = 0;
+        for (const std::string& l : r.logs)
+            if (l.find(tag) != std::string::npos) ++n;
+        return n;
+    };
+    CHECK(count("of_packet_in:") == 8);    // four per switch
+    CHECK(count("of_flow_mod:") == 2);     // one per switch
+    CHECK(count("of_datapath: connected") == 2);
+    CHECK(count("of_channel: hello") >= 2);
+    // A flow-table change is traced whichever way it happens, and the entry added here outlives
+    // the run, so its only trace is the flow-mod above. The expiry line is exercised by
+    // test_channel.cpp's sweep cases, which can reach it without a six-second scenario.
+    CHECK(count("of_flow_expired:") == 0);
 }
 
 TEST_CASE("the result is bit-identical across partitionings and thread counts",
