@@ -848,7 +848,17 @@ GCC 15: `100% tests passed, 0 tests failed out of 30`, 1962.69 s. Clang 21.1.8:
 `100% tests passed, 0 tests failed out of 30`, 1618.57 s. Re-measured on the review branch in two
 fresh build trees of its own, after the fixes above: GCC 15
 `100% tests passed, 0 tests failed out of 30`, 1981.71 s; Clang 21.1.8 the same verdict,
-1569.61 s; and `netlab_atm_tests` alone, through ctest on the final code, 97.30 s. Both builds are warning-free under
+1569.61 s; and `netlab_atm_tests` alone, through ctest on the final code, 97.30 s.
+
+> **A repository-wide suite size in a per-module document is stale by construction** (noted
+> 2026-12-22, #244). The count above is of its date and is no longer current: `ctest -N` reports
+> **43 tests** on `c33069f9`. Nothing in this module changed -- the figure moved because *some other
+> module added a test*, which is a thing this document cannot see and no assertion can check,
+> because no assertion reads prose. The reading is kept as the reading it was; it is not restated
+> as current, and a later reader should run `ctest -N` rather than trust a number here. The same
+> correction was applied to `framerelay.md` and `ui-canvas.md`, which carried 30 and 35.
+
+Both builds are warning-free under
 `-Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror` with ASan and UBSan on. The per-test
 wall-clock limit was raised from ctest's default 1500 s to 4000 s for those two runs, because
 the machine was carrying a load average near 50 from other work; that limit is a stopwatch, not

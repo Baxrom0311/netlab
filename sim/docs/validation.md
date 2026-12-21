@@ -4802,12 +4802,31 @@ is the right one**: its `max` is 840360, bit-identical to the published table, a
 548352.03703703708 and variance 29123470044.761536 across all three runs. Only the COUNT differs,
 by exactly two.
 
-That points away from the model and towards the export or the reduction -- the published figure
-came through `-vector_patterns` and then the harness's own `count`, and two samples could be lost
-at either step -- but **the cause is not established and nothing here should be read as settling
-it.** It is recorded because `HANDOFF.md`'s "what keeps going wrong" names exactly this: two
-figures for the same thing, published on different days, with nothing downstream safe until they
-agree. The `tcp-transfer` case passes its comparison with 405 on BOTH sides, so whatever the cause
-is, it is applied consistently to the reference and to us and the case's verdict is not in
-question -- but the number in the table is not the number the reference produces when asked
-directly, and the next person to quote 405 should settle this first.
+**Settled 2026-12-22 (#244): 405 is right and 407 is `op_cvov`'s header, not a sample count.**
+The paragraph that stood here said the cause was not established and asked the next person to
+settle it. It is settled, and the clue was in the sentence above: a mean of 548352.03703703708 is
+exactly 222082575/405, and no series of 407 integers has it, so the count and the mean could never
+have described the same set of values.
+
+`Number of values` in an `op_cvov` export counts the vector's framing rows. `NLTCPRser-s1.4.txt`
+declares 407 and holds **405 numeric samples**, opened by a `0 Undefined` placeholder and closed by
+a `15 Vector end` terminator; 405 + 1 + 1 = 407. Checked across all seven series exported for this
+case, header = numeric + 1 for `Vector end` + 1 for `Undefined` where present, and
+`NLTCPRser-s1.6.txt` -- the one with no `Undefined` row -- is header = numeric + 1, which is what
+makes the decomposition a measurement rather than a guess.
+
+Re-derived from that file on this machine on 2026-12-22, the 405 samples give count 405, `max`
+840360, mean 548352.0370370371 and variance 29123470044.761536, the last of these reproducing
+**bit-for-bit** as `sum_sq/n - mean*mean` -- the reference's own form. `netlab-validate run
+tcp-transfer` (GCC 15.2.0, Debug + ASan/UBSan) gives 405 on both sides on all ten seeds with
+sd = 0 and verdict PASS. The published table was never wrong; the re-measurement read a different
+field of the same file.
+
+**This project already knew, in three places, and the reading reached none of them.**
+`modules/validate/src/opnet_export.cpp:130-139` states the rule in a comment measured 2026-12-10,
+and `:524` refuses any export whose declared count is not `samples + undefined + terminator`;
+`tcp.md`'s issue 14 records the same artefact for the cwnd series, where an earlier mean of
+60702.242857142854 turned out to be 12747471/**210** for 208 samples. The 2026-12-21 figure
+bypassed all of it by being read off a converter header by eye on the VM. The operative lesson is
+not a new check -- the check exists -- but that **a reference figure read by hand is not comparable
+with one taken through `opnet_export` and must not be tabled beside one unlabelled.**
