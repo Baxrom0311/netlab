@@ -20,7 +20,22 @@ elseif(NETLAB_SANITIZE)
 endif()
 
 include(FetchContent)
-FetchContent_Declare(Catch2 GIT_REPOSITORY https://github.com/catchorg/Catch2.git GIT_TAG v3.7.1)
+# `-DFETCHCONTENT_BASE_DIR=<dir>` points every dependency clone at one shared directory, so N
+# build trees share one copy instead of each carrying its own. NOT defaulted to a path here: a
+# default under $ENV{HOME} is exactly the machine-specific assumption this file avoids, so the
+# choice stays with whoever configures. Measured on the development machine on 2026-12-21: 29
+# build trees held 29 copies of the same three dependencies, 9577 MB, where one copy is 56 MB.
+#
+# FIND_PACKAGE_ARGS makes FetchContent try find_package() FIRST and clone only if that fails, so a
+# machine with Catch2 installed -- or with no network at all -- configures. Without it the
+# configure cannot start without reaching github.com: on 2026-12-21 a build here died after three
+# clone attempts for a dependency that was already in another build directory on the same disk.
+# Requires CMake 3.24; this project requires 3.25.
+FetchContent_Declare(Catch2
+  GIT_REPOSITORY https://github.com/catchorg/Catch2.git
+  GIT_TAG v3.7.1
+  GIT_SHALLOW ON
+  FIND_PACKAGE_ARGS 3.7 NAMES Catch2)
 FetchContent_MakeAvailable(Catch2)
 enable_testing()
 
