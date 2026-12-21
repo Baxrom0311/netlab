@@ -126,5 +126,8 @@ process::KpStatus register_ref_models(process::ProcessModelRegistry& reg);
 // The models themselves, for tests that want the table without a network.
 const RefModel& sink_model();
 const RefModel& ip_encap_v4_model();
+// tr/tr_mac_op_v2.pr.c, the token-ring MAC. Twelve states, four of them with no default
+// transition, which is what tests/test_tr_mac_op_v2.cpp is for.
+const RefModel& tr_mac_op_v2_model();
 
 }  // namespace netlab::refport

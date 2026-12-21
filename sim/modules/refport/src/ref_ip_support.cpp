@@ -41,6 +41,8 @@ extern "C" {
 #include "ip_rte_v4.h"
 #include "oms_pr.h"
 #include "oms_tan.h"
+#include "nato.h"
+#include "ip_support.h"
 }
 
 namespace kp = netlab::process::kp;
@@ -410,6 +412,19 @@ void ipnl_protwarn_mcast_no_major_port_specified(::Packet*, ::InetT_Address dest
 }
 
 // ---- oms_pr.h -------------------------------------------------------------------------------
+// THESE FIVE STAY OURS, and the reference's own ref/src/oms_pr.ex.c is out of the build because of
+// a measurement, not a preference. Swapping to it was tried on 2026-12-21 -- a real implementation
+// beats a reconstruction (sim/AGENTS.md section 7), which is the call the oms_tan.h note below
+// records -- and it HANGS. Measured under gdb: ip_encap_v4's INIT state calls oms_pr_attr_set
+// (ip_encap_v4.pr.c:604), which spins forever in prg_mt_spinlock_acquire at oms_pr.ex.c:578
+// because the record's spinlock is already held. It is held because oms_pr_attr_get acquires it at
+// :735 and, when a caller asks for an attribute whose stored type differs, calls oms_pr_error at
+// :765 -- which goes to op_sim_end -- with NO RELEASE on that path, because the reference's
+// op_sim_end does not return. Ours does (finding K42), so the lock is never given back. That is the
+// same finding the token-ring subtree found at tr_mac_op_v2.pr.c:1646 and :2550, in a second
+// reference file and with a worse consequence: there it loops, here it deadlocks a procedure
+// ip_encap_v4 uses on every run. The swap is blocked on K42 and not on anything in this file.
+//
 // utilities/oms/oms_pr.ex.c sets four attributes on every record it creates -- "node objid",
 // "module objid", "process handle" and "process name" -- and its own models read them back
 // (ip_encap_v4's STRM_DEMUX asks for "module objid", and discovers by "node objid"). This
@@ -597,5 +612,39 @@ void oms_pr_print_registry(::Objid node_id) { (void)oms::oms_pr_print_registry(o
 // OMSC_TAN_STRM_INVALID into the direction that has no stream and still returns SUCCESS when the
 // other direction has one, where ours reported a pair -- and making the reference's work is what
 // exposed finding K26 in src/opnet_c_shim.cpp's op_topo_connect pair.
+
+// ---- ip_support.h ---------------------------------------------------------------------------
+// The reference defines both of these in ip/ip_support.ex.c, which is inside the 23-file cycle
+// sim/tools/opnet/README.md calls component 26 and which cannot be ported one file at a time. They
+// are written here instead, over the reference's OWN node address table (ref/src/nato.ex.c, ported
+// and exercised by tests/test_tpal_support.cpp), in the same three steps ip_support.ex.c:78-100
+// takes: address to table index, index to node objid, node objid to its `name` attribute, and the
+// literal string "Unknown" when the address is not in the table.
+//
+// WHAT THIS CANNOT DO YET, stated because a caller cannot tell from the answer. The table is the
+// one named "ip_table", and nothing in this product builds it: the reference builds it in
+// ip/ip_rte_support.ex.c:10543 and ip/ip_dispatch.pr.c:4883, both unported. So in a simulation
+// today every address is absent and the answer is always "Unknown" -- which is the reference's own
+// answer for an absent address, not an invented one, and is why this is an implementation rather
+// than an abort. The day either of those files is ported it starts answering for real, with no
+// change here. A test builds the table itself and so drives both outcomes.
+::Objid inet_support_node_id_from_ip_address_get(::InetT_Address node_ip_addr) {
+    ::NatoT_Table_Handle table = nato_table_handle_get("ip_table");
+    if (table == nullptr) return OPC_OBJID_INVALID;
+    const int index = nato_table_inet_address_to_index(table, &node_ip_addr, 0);
+    if (index < 0) return OPC_OBJID_INVALID;
+    return nato_table_address_node_objid_get(table, index);
+}
+
+char* inet_address_to_nodename(const ::InetT_Address ip_address, char* node_name) {
+    if (node_name == nullptr) return node_name;
+    const ::Objid node_id = inet_support_node_id_from_ip_address_get(ip_address);
+    if (node_id == OPC_OBJID_INVALID) {
+        std::strcpy(node_name, "Unknown");
+    } else {
+        op_ima_obj_attr_get_str(node_id, "name", OMSC_HNAME_MAX_LEN, node_name);
+    }
+    return node_name;
+}
 
 }  // extern "C"

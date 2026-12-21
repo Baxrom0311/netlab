@@ -1050,7 +1050,8 @@ extern Compcode     op_prg_list_map (List* list_ptr, void* proc, void* arg);
 extern void*        op_prg_mem_alloc (size_t size);
 extern void*        op_prg_mem_realloc (void* ptr, size_t size);
 extern void         op_prg_mem_free (void* ptr);
-extern void         op_prg_mem_copy (void* dest, const void* src, size_t size);
+/* FROM first, TO second: op_kp_cover.h:1474 and prg_prim_prototypes.h:105. Finding K33. */
+extern void         op_prg_mem_copy (const void* from_ptr, void* to_ptr, size_t size);
 extern void*        op_prg_mem_copy_create (const void* src, unsigned size);
 extern List*        op_prg_str_decomp (const char* string, const char* delimiters);
 extern Log_Handle   op_prg_log_handle_create (Log_Category category, const char* class_name,
