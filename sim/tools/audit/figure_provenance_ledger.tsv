@@ -14,6 +14,7 @@
 # sim/docs/rng.md: 2 rows, signal-filtered read of all 91 lines on 1c8e1136.
 # sim/docs/multicast.md: 2 rows, signal-filtered read of all 408 lines on 1c8e1136.
 # sim/docs/openflow.md: 8 rows, signal-filtered read of all 560 lines on 1c8e1136.
+# sim/docs/cli.md: 6 rows, signal-filtered read of all 678 lines on 1c8e1136.
 sim/docs/atm.md	21	D	selfdeclared,stale,nodate	clean-room check: 11,199,230 bytes scanned; 271 long literals, 27 occur in reference; 54 8-gram hits	doc line 29: 'run from a scratch script, not committed'; sim/tools/opnet/cleanroom_scan.py exists but is not what produced this; line 37 says counts are not a current census; restore: rederive-from cleanroom_scan.py
 sim/docs/atm.md	32	D	selfdeclared,nodate	review re-ran the check: 334 long literals against 271	same uncommitted scratch check, different threshold, no script or command; restore: rederive-from cleanroom_scan.py or label-as-dated
 sim/docs/atm.md	284	A	-	tagging: six of ten cells tagged while the class CLR stays zero	sim/modules/atm/tests/test_switching.cpp:293 CHECK(upc_tags == 6), :303 CHECK(clp1 == 6)
@@ -57,6 +58,12 @@ sim/docs/atm.md	1142	C	nodate	open item 18: TSAN run of the module suite, zero w
 sim/docs/atm.md	1274	D	nodate,nobuild	reverted one-line optimisation: 0.96 M vs 0.93 M events/s and 17.08 vs 17.31 MB	the measured code variant was deliberately reverted (line 1274) and is not in the tree; test_cost.cpp exists but cannot produce the 'with change' side; no commit id; label-as-dated
 sim/docs/bgp.md	119	B	-	test-case count: netlab_bgp_tests, 188 cases	ctest name netlab_bgp_tests exists (sim/modules/bgp/CMakeLists.txt:37); running it prints the count. Not asserted; grep TEST_CASE in modules/bgp/tests now gives 197, so figure has likely drifted
 sim/docs/bgp.md	282	D	nobuild,nodate	before/after timings of quadratic paths: 1974 ms -> 131 ms (8000-prefix dump), 2222 -> 16 ms, 2491 -> 1 ms	no bench dir in modules/bgp (git ls-files modules/bgp: tests only); grep 8000 modules/bgp/tests: nothing; doc says pinned by equivalence tests not timing. Restore: commit-producer or label-as-dated
+sim/docs/cli.md	260	C	nodate	a unit error of a factor of 101	cited to builtins.cpp:122-123; context not opened beyond the line
+sim/docs/cli.md	451	B	-	suite table, 2026-12-21, Debug + ASan/UBSan: registry 200/15, model 181,775/53 (Clang 181,714/52), cli 8,720/129, ui_core 8,684/293	suites named, build and both compilers stated
+sim/docs/cli.md	461	B	treewide	ctest 41 of 41, 0 failed, 1566.15 s, one run; flow gate 195.52 s in isolation	ctest -E command recorded; a tree-wide count in a module document
+sim/docs/cli.md	468	B	-	before/after: netlab info --what processes lists 96; netlab run can run 4 then 96	command recorded; the before column needs the pre-change commit
+sim/docs/cli.md	479	A	-	identical results across partition and thread counts for registered models	doc: registry/tests/test_instantiate.cpp compares every sample and asserts the counts it got (file exists on 1c8e1136; lines not opened)
+sim/docs/cli.md	676	C	nodate,nobuild	peak RSS about four times the size of trace.txt (was about ten times)	no scenario, command or build recorded
 sim/docs/eigrp.md	216	B	-	test-case count: netlab_eigrp_tests, 125 cases	ctest name netlab_eigrp_tests (sim/modules/eigrp/CMakeLists.txt:34); not asserted; grep TEST_CASE gives 140 now
 sim/docs/ethernet.md	245	A	-	hub non-MAC table rows 1-2: feeder transmitted 20, peer/drain received 20	sim/modules/ethernet/tests/test_hub_nonmac.cpp:65-66,87-88 CHECK(sent==20)/CHECK(got==20)
 sim/docs/ethernet.md	247	C	-	hub non-MAC table row 3: 16 collisions, drain received 40	test [hub][nonmac] exists (test_hub_nonmac.cpp:93) but asserts only colls>0 and got>0 (:117-118); 16/40 appear only in INFO, not printed on pass; restore: assert the literals
