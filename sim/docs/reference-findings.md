@@ -1907,7 +1907,12 @@ should not spend it again.
   integrates `bits x air_time` where ours integrated zero. Timestamps differ by up to a whole
   frame -- MEASURED at c8e67d0a, a 1023-octet MSDU at 11 Mbit/s put its receive-side pair at
   100 956 380 314 ps where the reference's first sample belongs at 100 000 016 678 ps, a gap of
-  956 363 636 ps (8408 bits at 11 Mbit/s behind a 192 us preamble). Twelve local statistics.
+  956 363 636 ps (8408 bits at 11 Mbit/s behind a 192 us preamble). **Re-measured for issue #243 on
+  2026-12-21** (Debug build with ASan and UBSan, GCC 15.2.0, on this machine): that second figure
+  is now **100 000 016 667 ps**, because finding W21 moved the radio pipeline onto the reference's
+  `PROP_VELOCITY` and the 5 m crossing in this scenario went 16 678 -> 16 667 ps. The gap is
+  unchanged at 956 363 636 ps, which is air time and does not depend on the propagation velocity.
+  The c8e67d0a figures above are kept as the measurement they were. Twelve local statistics.
   **Deviation shipped with the fix:** the reference's span is `total_pk_size / rate`, which
   EXCLUDES the preamble -- it charges the preamble as pipeline-stage time and carries only the
   57-bit `WLANC_DEFAULT_PLCP_OVERHEAD` in the packet (`include/wlan_support.h:58-60`) -- while
@@ -2090,9 +2095,12 @@ should not spend it again.
   backoff-elapsed self interrupt scheduled for T is delivered before a receiver-busy statistic
   written at T, so the station transmits and `freeze_backoff` is never reached with no slots left.
   MEASURED at c8e67d0a + W2, two saturated ad-hoc stations over 2 s with the propagation-delay
-  stage replaced by a zero-delay one (at 5 m a crossing takes 16 678 ps and a slot is
-  20 000 000 ps, so no whole number of slots can equal it and the coincidence is otherwise
-  unreachable): 1398 frames each, **35 instants at which BOTH stations began transmitting** --
+  stage replaced by a zero-delay one (at 5 m a crossing takes 16 667 ps as of finding W21 and
+  16 678 ps when this was measured at c8e67d0a -- re-measured for issue #243 on 2026-12-21, Debug
+  build with ASan and UBSan, GCC 15.2.0 -- against a slot of 20 000 000 ps, so no whole number of
+  slots can equal it at either value and the coincidence is otherwise unreachable; note that the
+  UNROUNDED 16 666.67 ps at the reference's velocity WOULD divide the slot exactly 1200 times, and
+  only picosecond rounding stops it, which is why this scenario still needs the zero-delay stage): 1398 frames each, **35 instants at which BOTH stations began transmitting** --
   neither deferred, which is exactly what `forced_bk_end` buys the reference -- and the smallest
   remainder ever seen at a freeze was **20 000 000 ps, one whole slot**, across 702 and 661
   freezes. Implementing `forced_bk_end` and `rcvd_bad_packet` faithfully left every one of those

@@ -307,8 +307,12 @@ function is implemented with nine states and twenty transitions under the refere
 names, RTS/CTS to the picosecond, fragmentation with per-source reassembly, binary exponential
 backoff with freeze and resume, the 802.11b and 802.11a channel plans, the physical-layer rate
 constants, and a real medium that posts two propagated interrupts per transmission so that carrier
-sense rises strictly later at the farther station (measured: 1 000 692 ps at 300 m, 10 006 923 ps at
-3 000 m).
+sense rises strictly later at the farther station (**re-measured for issue #243 on 2026-12-21,
+Debug build with ASan and UBSan, GCC 15.2.0, on this machine: 1 000 000 ps at 300 m and
+10 000 000 ps at 3 000 m**, read off `netlab_wireless_tests "[medium]" -s`. They were 1 000 692 and
+10 006 923 ps: finding W21 moved the radio pipeline onto the reference's `PROP_VELOCITY` of
+3.0e8 m/s, at which 300 m is exactly one microsecond of flight -- which is the identity the
+reference itself builds the 802.11 300 m rule on, `wlan_propdel.ps.c:23-24`).
 
 What is missing is the harness connection and two small repairs:
 
