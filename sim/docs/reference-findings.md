@@ -9156,6 +9156,18 @@ should not spend it again.
   `tr_mac_error ("Unable to locate neighbor node", ...)` at `:1646` inside a branch with **no return
   of any kind after it**, and falls off the end of the function; and `ring_reg`'s enter block calls
   `tr_mac_error` at `:2550` and carries straight on into the traversal that calls it.
+- **A third site, found by Clang on 2026-12-21 and missed by reading.**
+  `tr_mac_op_v2.pr.c:2207` writes `prop_delay` only inside the right-hand operand of a
+  short-circuiting `||`:
+  `if (op_ima_obj_attr_get (..., "Station Latency", &st_latency) == OPC_COMPCODE_FAILURE || op_ima_obj_attr_get (..., "Hop Propagation Delay", &prop_delay) == OPC_COMPCODE_FAILURE)`.
+  When the **first** call fails the second never runs, `prop_delay` is never written, and `:2214`
+  reads it into `tr_attrs_ptr->Tk_Hop_Delay [Tr_My_Ring_Index]`. The reference is correct here
+  **only because `tr_mac_error` -> `op_sim_end` does not return.** Ours returns, so the read
+  happens. That makes this the same root as the unreleased spinlock above in a different shape --
+  an unwritten variable rather than an unreleased lock -- and it is the shape that generalises:
+  any `op_sim_end` on an error path may be guarding a value the following code reads.
+  **`clang++ 21.1.8` reports it at `-Wsometimes-uninitialized`; GCC 15.2 reports it at no
+  optimisation level**, and this site was not in the list above, which was built by reading.
 - **Observable:** measured on this machine under `gdb`, driving `tr_mac_op_v2` into `ring_reg` with
   no link present: the stack is `get_next_node_id` -> `tr_mac_error` -> `op_sim_end` ->
   `Network::end_simulation` -> `Network::hname`, repeating without bound; the run never returns.

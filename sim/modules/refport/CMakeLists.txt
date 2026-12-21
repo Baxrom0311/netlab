@@ -237,7 +237,15 @@ set_source_files_properties(ref/src/oms_auto_addr_support.ex.c ref/src/oms_pkt_a
 set_source_files_properties(ref/src/tr_addr_resolve_sup.ex.c ref/src/tr_mac_op_v2.pr.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS
-    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>")
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+# The Clang half of the line above is a THIRD site for K42, not a second instance of K44.
+# tr_mac_op_v2.pr.c:2207 reads `prop_delay` at :2214 after writing it only inside the right-hand
+# operand of a short-circuiting `||`: if the FIRST op_ima_obj_attr_get fails, the second never runs
+# and the variable is never written. In the reference that is safe, because the error path calls
+# tr_mac_error -> op_sim_end and op_sim_end does not return. In ours op_sim_end returns, so the read
+# happens. Same root as the unreleased spinlock K42 records, a different shape of it, and found by
+# Clang rather than by reading -- the register's own site list for K42 had :1646 and :2550 and
+# missed this one.
 
 # ref/src/oms_dist_support.ex.c: `dist_handle` is genuinely read uninitialised. In the "scripted"
 # branch it is assigned only inside `if (dist_arg_count == 1)` (:191 and :305), and the branch
