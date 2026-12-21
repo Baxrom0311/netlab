@@ -25,6 +25,7 @@ add_library(netlab_refport
   src/refport_fsm.cpp
   src/refport_models.cpp
   src/ref_ip_support.cpp
+  src/oma_ot_shim.c
   src/struct_fields.cpp
   ref/src/oms_stat_support.ex.c
   ref/src/oms_gw.ex.c
@@ -39,7 +40,12 @@ add_library(netlab_refport
   ref/src/tcp_support.ex.c
   ref/src/oms_tan.ex.c
   ref/src/oms_sv.ex.c
-  ref/src/oms_ext_file_support.ex.c)
+  ref/src/oms_ext_file_support.ex.c
+  ref/src/apptrack_support.ex.c
+  ref/src/oms_sim_attr_cache.ex.c
+  ref/src/oms_ot_support.ex.c
+  ref/src/oms_dist_support.ex.c
+  ref/src/ams_support_v2.ex.c)
 
 target_include_directories(netlab_refport PUBLIC include ref/include)
 # vos.h:31 is `#error ** Missing host type definition **` unless one host macro is set; of the
@@ -157,6 +163,11 @@ set_source_files_properties(
   ref/src/nato.ex.c
   ref/src/tcp_support.ex.c
   ref/src/oms_sv.ex.c
+  ref/src/apptrack_support.ex.c
+  ref/src/oms_sim_attr_cache.ex.c
+  ref/src/oms_ot_support.ex.c
+  ref/src/oms_dist_support.ex.c
+  ref/src/ams_support_v2.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 
@@ -168,6 +179,22 @@ set_source_files_properties(
 # section 7) -- finding K22 records what it costs, and tests/test_oms_tan.cpp pins the behaviour.
 set_source_files_properties(ref/src/oms_tan.ex.c TARGET_DIRECTORY netlab_refport PROPERTIES
   COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-address;-Wno-tautological-pointer-compare")
+
+# ref/src/apptrack_support.ex.c and ref/src/ams_support_v2.ex.c each carry the same defect K24 is,
+# in their own buffers, and GCC refuses both without being asked. Neither is patched (sim/AGENTS.md
+# section 7).
+#   * apptrack_support.ex.c:357 and :372 print `char name [1000]` through `%s` into `char msg
+#     [1000]` behind a 12-byte literal prefix, so 999 bytes of name go into 988. Finding K29. Both
+#     sites are inside `if (ltrace_apptrack_full_active)`, so only a trace run reaches them.
+#   * ams_support_v2.ex.c:915 prints `char error_string2 [256]` into `char error_string1 [256]`
+#     (:891, :892) behind 45 bytes of literal, so 255 bytes go into 241. Finding K30. It is on the
+#     path that reports a second neighbour notification and then terminates the simulation.
+# AddressSanitizer is in every development build and would stop the run at either write, which is
+# the mitigation rather than a fix. The tests drive neither: overflowing a buffer on purpose tests
+# nothing.
+set_source_files_properties(ref/src/apptrack_support.ex.c ref/src/ams_support_v2.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-format-overflow")
 
 # ref/src/oms_ext_file_support.ex.c needs two classes the block above does not cover, and BOTH are
 # defects in the reference rather than styles. Neither is patched (sim/AGENTS.md section 7).
@@ -313,7 +340,8 @@ add_executable(netlab_refport_tests
   tests/test_tpal_support.cpp
   tests/test_oms_tan.cpp
   tests/test_oms_sv.cpp
-  tests/test_oms_ext_file.cpp)
+  tests/test_oms_ext_file.cpp
+  tests/test_ams_support.cpp)
 target_link_libraries(netlab_refport_tests PRIVATE netlab_refport Catch2::Catch2WithMain)
 add_test(NAME netlab_refport_tests COMMAND netlab_refport_tests)
 
