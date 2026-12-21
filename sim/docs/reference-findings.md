@@ -57,11 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-<<<<<<< HEAD
     open findings: 21
-=======
-    open findings: 21
->>>>>>> origin/main
 
 ## Settled by a reading, and NOT a finding
 
