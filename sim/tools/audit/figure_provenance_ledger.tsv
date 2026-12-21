@@ -8,6 +8,7 @@
 # and lines carrying a measurement or producer word; not every prose line). The 37 A rows of round 1
 # were audited against the tests they cite: 35 stand, 2 became B, 1 was narrowed and split.
 # sim/docs/tcp.md: 12 rows, signal-filtered read of all 500 lines on 1c8e1136, context opened for every block.
+# sim/docs/ip.md: 6 rows, signal-filtered read of all 344 lines on 1c8e1136.
 sim/docs/atm.md	21	D	selfdeclared,stale,nodate	clean-room check: 11,199,230 bytes scanned; 271 long literals, 27 occur in reference; 54 8-gram hits	doc line 29: 'run from a scratch script, not committed'; sim/tools/opnet/cleanroom_scan.py exists but is not what produced this; line 37 says counts are not a current census; restore: rederive-from cleanroom_scan.py
 sim/docs/atm.md	32	D	selfdeclared,nodate	review re-ran the check: 334 long literals against 271	same uncommitted scratch check, different threshold, no script or command; restore: rederive-from cleanroom_scan.py or label-as-dated
 sim/docs/atm.md	284	A	-	tagging: six of ten cells tagged while the class CLR stays zero	sim/modules/atm/tests/test_switching.cpp:293 CHECK(upc_tags == 6), :303 CHECK(clp1 == 6)
@@ -140,6 +141,12 @@ sim/docs/framerelay.md	1033	D	-	defect 1 before fix: FRAD first 30/15/55 and cou
 sim/docs/framerelay.md	1043	D	-	defect 2 before fix: 293 congestion-status samples alternating per frame on a three-port switch	pre-fix measurement; current test (test_review_determinism.cpp:467-478) checks the fixed shape; no commit id for the defective tree; label-as-dated
 sim/docs/framerelay.md	1071	C	outside-tree	search of whole reference suite for LMI / Q.933 / Annex D: three unrelated hits, none in Frame Relay	grep over ~/opnet_std (outside tree); no command recorded; rederive-from grep of the extract
 sim/docs/framerelay.md	1089	C	-	plain op_pk_send: three calls in the whole module	re-derivable by grep (grep -c op_pk_send src/*.cpp gives access.cpp 3 lines, fr_switch.cpp 1 line incl. possible comments, so the count needs re-checking); no command recorded
+sim/docs/ip.md	178	A	dup	ip-forward-chain: ten paired seeds, seven statistics, all pass; 99.86 % of 20.894 ms is a constant	netlab_validate_suite --require-pass 141 (7 from this case); restates validation.md section 14
+sim/docs/ip.md	195	D	dup	interfaces set back to LowerLayer::Unspecified leaves the verdict unchanged	restates vc/ip-forward-chain.md:90; the modified build is not in the tree
+sim/docs/ip.md	208	C	vm,outside-tree	table of ten things MEASURED about the reference IP model	VM capture by nlipchain.em.c under ~/netlab-oracles/opnet/ema/src/, outside the tree
+sim/docs/ip.md	244	C	vm	I-V2: no capture puts a datagram at a bit rate in that scenario, MEASURED 2026-12-10	VM observation recorded in prose, no command
+sim/docs/ip.md	255	D	dup	both framing sites mutation-checked: disabling either fails test_ppp_framing.cpp	restates vc/ip-forward-chain.md:108; the mutants are hand edits, not in the tree
+sim/docs/ip.md	327	B	-	ip_encap width loss measured on the development build (bmerged, Debug, ASan/UBSan): addresses from 128.0.0.0 up lost	now held by netlab_format_agreement_tests (third case); the before-state needs the pre-fix declaration
 sim/docs/isis.md	171	B	-	netlab_isis_tests, 122 cases, 1511 assertions (no build or date stated)	ctest name netlab_isis_tests (sim/modules/isis/CMakeLists.txt:36); not asserted; grep TEST_CASE gives 126 now
 sim/docs/kernel.md	113	C	nodate,nobuild	583 MB for a 2 s / 4 M event probe vs 6.6 MB; 2 threads 1.4x..1.9x faster; 803 MB at P=1024, 2.5 ms per window	probe not named; plausibly netlab_kernel_bench -b N but the command is not recorded
 sim/docs/kernel.md	254	B	-	ring benchmark table, events/s and speed-up for work/raw/hetero/cancel at 1..8 threads; before = commit 59b1179	sim/modules/kernel/bench/bench_kernel.cpp, target netlab_kernel_bench, Release -DNETLAB_SANITIZE=OFF recorded; re-run 2026-12-22 on e36f0fb8
