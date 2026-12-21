@@ -399,6 +399,31 @@ std::string kp_coverage_markdown() {
                " | " + std::string(r.kernel_name ? "yes" : "no") + " | " + std::to_string(r.install_uses) + " | " +
                std::string(r.note) + " |\n";
     }
+    out += "\n## Not in the table at all: the External System Interface\n\n";
+    out += "The table is a bijection with the `op_*` declared in `kp.hpp`, enforced by "
+           "`netlab_process_tests`, so a procedure this product has never declared cannot appear in it as a row. "
+           "One family is in that position and is recorded here so the next person does not go looking for it.\n\n";
+    out += "**`op_esys_interface_*` stands at zero.** It is OPNET's External System Interface, the kernel's own door "
+           "to real software and what SITL is built on, and it appears nowhere under `sim/`: not declared, not "
+           "stubbed, no `KpError::Unimplemented` row, and `ModuleKind` has no esys kind to put one on. On the "
+           "reference side the six are macros over `prim_esys_interface_*` at `op_kp_cover.h:332-341`, prototyped "
+           "in a 48-line `esys_prim_prototypes.h` with the types `Esys_Interface` and `Esys_Compcode`:\n\n";
+    out += "| procedure | reference prototype |\n|---|---|\n";
+    out += "| `op_esys_interface_value_get` | `(Esys_Interface, void* value, int index)` |\n";
+    out += "| `op_esys_interface_value_set` | `(Esys_Interface, double schedule_time, ...)` |\n";
+    out += "| `op_esys_interface_array_get` | `(Esys_Interface, void* array, ...)` |\n";
+    out += "| `op_esys_interface_array_set` | `(Esys_Interface, double schedule_time, array, start_offset)` |\n";
+    out += "| `op_esys_interface_vector_get` | `(Esys_Interface, SimT_Vvec_Vector, ...)` |\n";
+    out += "| `op_esys_interface_vector_set` | `(Esys_Interface, double schedule_time, vector, offset)` |\n";
+    out += "| `op_intrpt_esys_interface` | `()` - `op_kp_cover.h:652` |\n\n";
+    out += "**There are seven, not six.** `op_intrpt_esys_interface()` is the interrupt-side accessor: it is how a "
+           "process learns which external interface an arriving event came from, so the six setters and getters are "
+           "not usable without it. A census that lists only the six understates the work.\n\n";
+    out += "**And there is no worked example to port.** A grep for `esys` over the whole studied model library finds "
+           "**zero** of the 555 shipped sources using any of the seven: the family is kernel API that no model in "
+           "the library calls. Whoever implements it writes the first caller, and the usual method of this project - "
+           "read what the reference's own models do with a KP and match that - has nothing to read. The decision "
+           "about its semantics would have to come from the kernel headers and the SITL documentation instead.\n";
     return out;
 }
 
