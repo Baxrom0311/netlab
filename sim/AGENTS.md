@@ -72,7 +72,7 @@ marker has been committed that way. **Build and run the merge, not just your bra
 across two waves a defect appeared only on the merged tree while both branches passed.
 
 **A figure's producer is committed, or the figure is labelled** (`CONTRACT.md`, "Figures in
-documents"). The sweep for #267 on 2026-12-22 found 60 figure blocks across 16 documents with no
+documents"). The sweep for #267 on 2026-12-22 found 87 figure blocks across 29 documents with no
 producer in the tree - two cost harnesses kept outside the repository, "throwaway" programs, a
 1000-seed sweep, scratch copies - and one published MD5 that 17 later commits to the module had
 made stale without anything noticing. Put the harness in a `[.][measure]` case or `bench/`, record

@@ -29,7 +29,8 @@
 #   sim/docs/results.md:153 - write ~30 Msamples/s, scan ~430 Msamples/s, CRC verify 0.16 s, "Apple M-series"; untouched.
 # RUNNING LIST, test-case counts that disagree with grep -c TEST_CASE over the module tests (a source count, not a run):
 #   sim/docs/tcp.md:484 says 76, source has 93.   sim/docs/multicast.md:326 says 173, source has 186.
-# Only the documents swept in rounds 3-4 were checked for this; the others were not.
+#   sim/docs/apps.md:226 says 77, source has 106.   sim/docs/rtesupport.md:122 says 165, source has 166.
+# Checked for tcp, multicast, apps and rtesupport only; no other module document was compared with its source.
 # sim/validation/cases/ptp-link-throughput-delay.md: 8 rows, signal-filtered read of all 359 lines on 1c8e1136 (tables and measurement lines); rows grouped by section.
 # sim/validation/cases/rip-convergence.md: 9 rows, signal-filtered read of all 430 lines on 1c8e1136 (tables and measurement lines); rows grouped by section.
 # sim/validation/cases/tcp-transfer.md: 8 rows, signal-filtered read of all 527 lines on 1c8e1136 (tables and measurement lines); rows grouped by section.
@@ -79,7 +80,7 @@
 # sim/docs/isis.md: 1 rows, full read attempted in round 1 by a reader that was cut off by the usage limit; highest line recorded 171 of 260, so the tail may be unread. Line numbers are against 1181571f.
 # sim/docs/mpls.md: 5 rows, full read attempted in round 1 by a reader that was cut off by the usage limit; highest line recorded 378 of 439, so the tail may be unread. Line numbers are against 1181571f.
 # sim/docs/ospf.md: 15 rows, full read attempted in round 1 by a reader that was cut off by the usage limit; highest line recorded 468 of 485, so the tail may be unread. Line numbers are against 1181571f.
-# sim/docs/packet.md: 1 rows, full read attempted in round 1 by a reader that was cut off by the usage limit; highest line recorded 143 of 167, so the tail may be unread. Line numbers are against 1181571f.
+# sim/docs/packet.md: 1 rows; only the benchmark block was read (round 1, re-taken in round 2); the other lines got a signal grep on 1c8e1136 that found no further measured block.
 # sim/docs/reference-findings.md: 180 rows, full read attempted in round 1 by a reader that was cut off by the usage limit; highest line recorded 9731 of 9777, so the tail may be unread. Line numbers are against 1181571f.
 # sim/docs/rip.md: 20 rows, full read attempted in round 1 by a reader that was cut off by the usage limit; highest line recorded 443 of 464, so the tail may be unread. Line numbers are against 1181571f.
 # sim/docs/spec-eigrp.md: 10 rows, signal-guided read (not a full read) in round 1 by a reader that was cut off by the usage limit; highest line recorded 3904 of 3983, so the tail may be unread. Line numbers are against 1181571f.
@@ -100,7 +101,7 @@
 # sim/validation/cases/wlan-dcf-two-station.md: 7 rows, full read attempted in round 1 by a reader that was cut off by the usage limit; highest line recorded 329 of 439, so the tail may be unread. Line numbers are against 1181571f.
 sim/AGENTS.md	8	C	outside-tree,nodate	reference census: 383 .ex.c, 172 .pr.c, 525 headers; 199 kernel headers	counts over ~/opnet_std/, outside the tree; no command recorded (a find | wc would do)
 sim/AGENTS.md	37	C	nodate	register quality tallies: 30+ wrong citations, eleven findings refuted, 23 tests rewritten, four of the last five closed by a vanished blocker	hand tallies over the register's history; no script
-sim/AGENTS.md	75	B	stale	figure-provenance sweep: 60 figure blocks across 16 documents with no producer; one stale MD5 after 17 commits	sim/tools/audit/figure_provenance.py; the 60/16 is the round-1 partial count and is superseded by this ledger's totals
+sim/AGENTS.md	75	B	-	figure-provenance sweep: 87 figure blocks across 29 documents with no producer; one stale MD5 after 17 commits	python3 sim/tools/audit/figure_provenance.py prints both; updated from the round-1 partial count (60 / 16) when the sweep finished
 sim/AGENTS.md	119	C	-	measured over all twenty -Wno-* flags refport passes: one is GCC-only	source of K45; no command recorded here
 sim/AGENTS.md	196	B	treewide,nodate	long gates: validate suite ~800 s, collisions ~1200 s	ctest names given; a tree-level document, which is where a tree-wide figure belongs, but undated
 sim/CONTRACT.md	197	C	outside-tree	reference installation table, measured 2026-12-18: files and sizes per extension (383 .ex.c 15 MB, 172 .pr.c, 525 .h, 353 .pr.m, 404 .nd.m, 205 .pk.m, 138 .ic.m)	counts over ~/opnet_std/std/, outside the tree; dated, no command recorded
