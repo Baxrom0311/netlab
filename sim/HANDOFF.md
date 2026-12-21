@@ -23,7 +23,11 @@ Everything is decided; do not re-open design questions. Decisions (all confirmed
   wireless. Each gated by tests. Then SDN: S1 OpenFlow switch model + own controllers,
   S2 real Ryu/os_ken bridge (real-time pacing), S3 ONOS, S4 virtual-time lockstep.
 - UI: Qt 6 desktop (owner chose it; web only if ever needed). Later waves.
-- Repo is PRIVATE now. GitHub Actions removed; one workflow at the very end.
+- **Repo is PUBLIC.** This line said PRIVATE until 2026-12-21 and was wrong: GitHub reports
+  `visibility: public`. Corrected rather than deleted, because the project planned around the wrong
+  value. The root `LICENSE` declares Apache-2.0, the tree carries 54 reference headers and 7
+  reference sources verbatim, and every pull-request body quotes more — so whether it stays public
+  is a decision, tracked as issue #235. GitHub Actions removed; one workflow at the very end.
 - Use the strongest models for all agents (owner: "hamma modellarni yaxshilaridan foydalan").
 - Never push/merge/PR without the owner's explicit ok. Never install AI models on the server.
 
@@ -179,6 +183,43 @@ Of the 54 still open, **27 are VERIFIED** (reference side confirmed, fix pending
 The remaining MPLS work is no longer finding-by-finding: M4, M5 and M20 are **one unit of work**
 blocked on `mplsnet.hpp`'s `Scenario` building no `ip` module at all, so no MPLS test node has a
 FIB to announce from.
+
+## The work queue (added 2026-12-21)
+
+**GitHub Issues is the task board. `sim/docs/reference-findings.md` is not, and was once described
+here as if it were.** That register tracks *defects* and machine-checks exactly one property — that
+its declared `open findings:` count matches the number of `- **Status:** open` lines — which is
+valuable and narrow. It checks nothing about whether a finding is real, correctly described, or
+genuinely closed, and at 8537 lines **no human can audit it by eye**. Saying it was "stronger than
+Jira" overstated one count gate into a whole system; it is corrected here so nobody inherits that.
+
+What Issues adds is the thing neither the register nor this document had: **what is being worked on
+right now, by whom, and what is next.** Three sessions ended abruptly on 2026-12-21 and that state
+was reconstructed by hand each time.
+
+Labels, and the one that matters most is `state:`
+
+| label | meaning |
+|---|---|
+| `state: owner` | **needs a decision, not work.** Nobody but the owner can move it. Read these first. |
+| `state: in flight` | an agent is on it now |
+| `state: queued` | next, nobody on it |
+| `state: blocked` | waiting on something the issue names |
+
+`type:` is port / finding / feature / measurement / infra / **refusal** — the last for work recorded
+as deliberately not-to-be-done, with its reason, so a later reader does not mistake it for an
+oversight. `area:` names the module. Three labels exist because losing them is expensive:
+**`machine`** (the hardware's own faults, so the real ten stay separable from the false four),
+**`determinism`** (anything touching the bit-identical contract), **`provenance`** (reference code
+that must be marked).
+
+Rules, so the board stays worth reading:
+- **An agent given work updates its issue, and the PR that closes it says `Closes #N`.** An issue
+  nobody updates is worse than no issue.
+- **A refusal gets an issue too**, labelled `type: refusal`, closed with the reasoning in it. All
+  three current refusals (`Oma_Ot_*`, `Prohandle`, `MissingTransceiverSupport`) predate the board.
+- **Do not duplicate the register.** A finding belongs in `reference-findings.md`; an issue points
+  at it. The count gate only works against one file.
 
 ## How waves are run
 

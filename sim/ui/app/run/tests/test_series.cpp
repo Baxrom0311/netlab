@@ -218,6 +218,8 @@ TEST_CASE("a long series costs what the limit says it costs", "[scale]") {
         samples.emplace_back(static_cast<std::int64_t>(i) * 1000,
                              static_cast<double>(i % 977) * 0.5);
     }
+    // WALL CLOCK, TIMING ONLY: this duration is reported and never asserted on, so nothing
+    // here can depend on how fast the machine ran (issue #242, audited 2026-12-21).
     const auto write_start = std::chrono::steady_clock::now();
     write_series_run(dir.path() / "run", "n1.proc", "throughput", samples);
     const auto written = std::chrono::steady_clock::now();

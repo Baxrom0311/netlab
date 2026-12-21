@@ -93,6 +93,26 @@ finding W18 (`~/opnet_std/pipeline_stages/`, fact 36) include all fourteen `dra_
 and the WLAN overrides, so every bullet below is now a reading of source. Six disagreements came
 out of the check and are findings **W19 to W24**; each bullet says which.
 
+**Every figure in this section was re-measured on 2026-12-21 for issue #243**, after finding W21
+moved the radio pipeline onto the reference's propagation velocity. Two of them were not merely
+stale, and both were wrong in the same way, which is worth naming because **no test can catch
+either: no assertion reads prose.**
+
+* **A number that is right as a value and wrong as a label.** The BkgNoise bullet read "the thermal
+  floor is 8.798042e-14 W and the ambient term adds 2.2e-19 W". That total is correct and the code
+  was always correct, but 8.798042e-14 **is** the sum of the two terms, so the sentence named the
+  total as one of its parts and then added the other part to it a second time. It got there because
+  an earlier correction to the bullet supplied the right total and left the old label sitting on
+  it -- the repair and the defect were in the same edit.
+* **A bullet that disagrees with the bullet it cites.** The Snr bullet ended "with the figures
+  above" while carrying pre-W21 SNRs, after the powers above it had been updated. The cross
+  reference is what made it wrong: had it simply quoted numbers, it would only have been stale.
+
+Both survived because a document's internal arithmetic is unchecked. When a figure here changes,
+the thing to re-derive is not only the figure but every sentence that claims a relationship to it
+-- "is the sum of", "adds", "with the figures above" -- because those are the parts that rot
+silently.
+
 * **RxGroup** filters every receiver channel in the network by the criteria of fact 3: same-node
   include or exclude (**our default is now EXCLUDE, as `wlan_rxgroup.ps.c:116-120` has it
   unconditionally** -- changed 2026-12-21 by finding W18, fact 36; the Exclude/Consider attribute
@@ -149,8 +169,14 @@ out of the check and are findings **W19 to W24**; each bullet says which.
   that threshold in the ecc stage instead. **[W21, FIXED 2026-12-21]** Lambda now uses the
   reference's `C = 3.0E+08` (`dra_power.ps.c:25`, used at `:94`) rather than the physical
   constant. At 5 mW and 2.412 GHz ours is **4.89821877679862e-09 W at 10 m,
-  4.898218776798618e-11 W at 100 m and 5.442465307554022e-12 W at 300 m**; the free-space loss is
-  **40.089318255410944 dB at 1 m** and 6.020599913279625 dB per doubling. Those powers were
+  4.8982187767986183e-11 W at 100 m and 5.4424653075540218e-12 W at 300 m**; the free-space loss
+  is **40.089318255410944 dB at 1 m**, 60.089318255410959 at 10 m, 80.089318255410959 at 100 m,
+  100.08931825541096 at 1000 m, and 6.0205999132796251 dB per doubling. (Issue #243: re-measured
+  2026-12-21 on this machine, Debug build with ASan and UBSan, GCC 15.2.0, by calling
+  `stages::friis_power_w` and `stages::free_space_pathloss_db` directly at seventeen significant
+  figures -- the suite's own assertions confirm these only to 1e-12 relative, which is fewer
+  digits than were being published. The 100 m and 300 m powers and the per-doubling figure gained
+  a digit; nothing moved.) Those powers were
   4.891443880259642e-09, 4.891443880259643e-11 and 5.434937644732937e-12 W and the 1 m loss was
   40.09532929124565 dB, so the change is a factor of 1.001385 in power and
   **0.006011035834703193 dB** in loss and in SNR. It was measured four independent ways in
@@ -160,8 +186,16 @@ out of the check and are findings **W19 to W24**; each bullet says which.
 * **BkgNoise** is `F * T0 * k * B + 1.0e-26 * B` -- thermal plus an ambient term -- with
   `k = 1.379e-23` and `T0 = 290 K`, all three taken from `dra_bkgnoise.ps.c:19-21` and `:44-50`,
   which our `background_noise_w` matches exactly. At 290 K over 22 MHz with a 1.0 noise figure the
-  thermal floor is 8.798042e-14 W and the ambient term adds 2.2e-19 W. The earlier wording of this
-  bullet gave the thermal term alone and omitted the ambient one; the code always had both.
+  **thermal term is 8.7980199999999997e-14 W, the ambient term is 2.1999999999999998e-19 W, and
+  `background_noise_w(1.0, 22e6)` returns 8.7980419999999995e-14 W**, which is their sum. (Issue
+  #243, re-measured 2026-12-21 on this machine, Debug build with ASan and UBSan, GCC 15.2.0, by
+  calling `background_noise_w` directly. **The wording this replaces was wrong, and only
+  measurement showed it.** It read "the thermal floor is 8.798042e-14 W and the ambient term adds
+  2.2e-19 W" -- but 8.798042e-14 is the SUM, not the thermal term, so the sentence named the total
+  as the thermal floor and then added the ambient to it a second time. The thermal term alone is
+  8.79802e-14. The number was never wrong in the code or as a total; the label was. An earlier
+  correction to this bullet had put the right total in and left the old label on it, which is how
+  it survived.)
   `std::max(noise_figure, 1.0)` is ours and has no counterpart there.
 * **INoise** does nothing *here*. `RadioReceiver` is what sums the other receptions' powers at
   this receiver into `noise_accum_w` before the segment chain runs, because it is the only party
@@ -174,8 +208,18 @@ out of the check and are findings **W19 to W24**; each bullet says which.
   interferer still spoils a valid reception, and nothing ever subtracts. Ours recomputes the
   accumulation every time the active set changes, so it falls again when an interferer ends; the
   reference's only rises.
-* **Snr** is `10 log10(signal / (background + interference))`. 47.45051044335249 dB at 10 m,
-  27.450510443352492 dB at 100 m, 17.908085348959247 dB at 300 m with the figures above.
+* **Snr** is `10 log10(signal / (background + interference))`. **47.45652147918719521 dB at 10 m,
+  27.45652147918719166 dB at 100 m and 17.91409638479394317 dB at 300 m** with the figures above.
+  (Issue #243, re-measured 2026-12-21: Debug build, ASan+UBSan, GCC 15.2.0, on this machine, read
+  off `netlab_wireless_tests "background noise and SNR match the formula" -s`. These were
+  47.45051044335249, 27.450510443352492 and 17.908085348959247 dB -- **this bullet still carried
+  the pre-W21 figures while the powers it says it derives from had already been updated**, so the
+  section disagreed with itself. Each is 0.006011035834703193 dB higher, which is the lambda
+  change of finding W21 and nothing else. They are the MEASURED values rather than the recomputed
+  ones, and they differ from the recomputed ones in the last two or three digits -- 100 m measures
+  ...19166 against a computed ...19521, and 300 m ...94317 against ...95028 -- because the
+  pipeline reaches the figure through the Friis power and the noise sum rather than by adding a
+  constant.)
 * **Ber** is the modulation curve's value at that SNR. The WLAN default modulation is `dpsk`
   (fact 4), not the kernel's `bpsk`.
 * **Error** draws a binomial count over the bits the segment carries, from the receiver's own
@@ -229,7 +273,9 @@ the carrier strictly earlier than one further away, with no ordering rule to get
 
 `test_medium.cpp` measures it: with a transmitter at the origin, a station at 300 m sees its
 power rise **1 000 000 ps** after the transmitter's own busy statistic rises, and a station at
-3000 m sees it **10 000 000 ps** after - nine microseconds later, which in 802.11b is almost half a
+3000 m sees it **10 000 000 ps** after (issue #243: both re-measured 2026-12-21 on this machine,
+Debug build with ASan and UBSan, GCC 15.2.0, off `netlab_wireless_tests "[medium]" -s`, along with
+the 9 000 000 ps between them) - nine microseconds later, which in 802.11b is almost half a
 slot time. (Finding W21, 2026-12-21: these were 1 000 692 and 10 006 923 ps until the radio
 pipeline moved to the reference's `PROP_VELOCITY` of 3.0e8 m/s. The exact microsecond at 300 m is
 the reference's own identity -- `wlan_propdel.ps.c:23-24` builds the standard's 300 m rule on
@@ -525,7 +571,8 @@ Mobility does not threaten determinism because a position is a pure function of 
 the order it is asked in. `test_mobility.cpp` pins that directly and then pins its consequence - a
 node receding at 300 m/s shows flight times of **1 000 000, 2 000 000, 3 000 000, 4 000 000 and
 5 000 000 ps** on five successive frames, each `d / 3.0e8` rounded to the nearest picosecond per
-distance. (Finding W21: these were 1 000 692, 2 001 385, 3 002 077, 4 002 769 and 5 003 461 ps
+distance. (Issue #243: re-measured 2026-12-21 on this machine, Debug build with ASan and UBSan,
+GCC 15.2.0, off `netlab_wireless_tests "[mobility]" -s`.) (Finding W21: these were 1 000 692, 2 001 385, 3 002 077, 4 002 769 and 5 003 461 ps
 under the physical constant, where the per-distance rounding made them NOT exact multiples of the
 first; under the reference's constant they are.)
 
