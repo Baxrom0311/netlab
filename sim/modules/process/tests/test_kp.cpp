@@ -1006,7 +1006,10 @@ TEST_CASE("every object answers its own `name`, which is the attribute the refer
     const ObjId pm = add_proc(net, "station", "mac", "probe");
     const ObjId node = *net.find_child(0, ObjType::Node, "station");
 
-    // Outside a process, through the Network itself: node, module, the root, and a subqueue.
+    // Outside a process, through the Network itself: node, module and the root. REQUIRE on the
+    // first, so that a regression reports a missing attribute rather than aborting on an empty
+    // optional -- which is what it did when this was negative-tested against the old behaviour.
+    REQUIRE(net.attr(node, "name").has_value());
     CHECK(*net.attr(node, "name") == AttrValue{std::string("station")});
     CHECK(*net.attr(pm, "name") == AttrValue{std::string("mac")});
     CHECK(*net.attr(0, "name") == AttrValue{std::string("top")});
