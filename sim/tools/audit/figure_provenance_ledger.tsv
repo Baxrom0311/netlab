@@ -21,6 +21,13 @@
 # sim/docs/validation.md: 6 rows, added for the text main gained (section 12.3 and the #244 settlement), read in full on 1c8e1136; the 96 earlier rows were re-anchored: 42 unchanged, 54 moved by +89, none inside a changed hunk.
 # sim/validation/cases/eth-coax-collisions.md: 13 rows, signal-filtered read of all 886 lines on 1c8e1136 (tables and measurement lines only); rows grouped by section, coarser than one per table.
 # sim/validation/cases/mm1-queue.md: 7 rows, signal-filtered read of all 359 lines on 1c8e1136 (tables and measurement lines only); rows grouped by section.
+# RUNNING LIST for the repair round, not-this-machine figures (grep for apple|arm64|m-series|darwin over all 82
+# documents on 1c8e1136 finds only these two; a Mac-era figure that does not say so is not findable this way):
+#   sim/docs/packet.md - re-taken and labelled in ddfdd0ee; owes a quiet-machine re-take.
+#   sim/docs/results.md:153 - write ~30 Msamples/s, scan ~430 Msamples/s, CRC verify 0.16 s, "Apple M-series"; untouched.
+# RUNNING LIST, test-case counts that disagree with grep -c TEST_CASE over the module tests (a source count, not a run):
+#   sim/docs/tcp.md:484 says 76, source has 93.   sim/docs/multicast.md:326 says 173, source has 186.
+# Only the documents swept in rounds 3-4 were checked for this; the others were not.
 sim/docs/atm.md	21	D	selfdeclared,stale,nodate	clean-room check: 11,199,230 bytes scanned; 271 long literals, 27 occur in reference; 54 8-gram hits	doc line 29: 'run from a scratch script, not committed'; sim/tools/opnet/cleanroom_scan.py exists but is not what produced this; line 37 says counts are not a current census; restore: rederive-from cleanroom_scan.py
 sim/docs/atm.md	32	D	selfdeclared,nodate	review re-ran the check: 334 long literals against 271	same uncommitted scratch check, different threshold, no script or command; restore: rederive-from cleanroom_scan.py or label-as-dated
 sim/docs/atm.md	284	A	-	tagging: six of ten cells tagged while the class CLR stays zero	sim/modules/atm/tests/test_switching.cpp:293 CHECK(upc_tags == 6), :303 CHECK(clp1 == 6)
