@@ -49,6 +49,7 @@
 # sim/docs/process-kp-coverage.md: 1 rows, signal-filtered read of all lines on 1c8e1136 (tables and measurement lines), 368 lines.
 # sim/docs/opnet-parity-roadmap.md: 0 rows, signal-filtered read of all lines on 1c8e1136 (tables and measurement lines), 102 lines; one qualitative table, no measured figure block found.
 # sim/docs/ui-node.md: 7 rows, signal-filtered read of all 1090 lines on 1c8e1136 (tables and measurement lines); cost tables grouped, coarser than one row per table.
+# sim/docs/ui-process.md: 5 rows, signal-filtered read of all 1043 lines on 1c8e1136 (tables and measurement lines); cost tables grouped.
 sim/docs/apps.md	226	B	nodate	ctest -R netlab_apps_tests: 77 test cases, 1586 assertions	command recorded; no build, compiler or date in the block
 sim/docs/apps.md	242	C	vm,outside-tree,dup	open items measured against the reference while making udp-app-throughput correspond, 2026-12-10	restates the case document; capture tooling outside the tree
 sim/docs/apps.md	254	B	-	run-stats --seed 17001 is byte-identical with and without the frame	netlab-validate run-stats udp-app-throughput --seed 17001; the 'without' side is an uncommitted variant
@@ -632,6 +633,11 @@ sim/docs/ui-node.md	587	C	-	dimension / measured / shape table (5 rows) and befo
 sim/docs/ui-node.md	629	C	-	per-operation cost table (13 rows), development vs optimised; builds stated at :626	same [cost] cases; the tests assert growth factors, not these milliseconds; command not recorded at the table
 sim/docs/ui-node.md	653	B	-	best of five consecutive runs of the one cost case: typical 29 ms before, 13 ms after; optimised 0.21 ms	case and build named; the 'before' side needs the pre-fix commit
 sim/docs/ui-node.md	748	C	-	review cost tables (9, 5, 5, 5, 5 rows): dev before/after and -O2 before/after, medians of several rounds	builds stated at :740; [review-cost] tag named at :545; the 'before' columns need pre-fix commits that are not identified
+sim/docs/ui-process.md	422	C	-	cost tables (12, 5 and 7 rows), development vs optimised; builds defined at :408-410	produced by sim/ui/app/process/tests/test_process_cost.cpp; the invocation is not recorded beside the tables
+sim/docs/ui-process.md	487	B	-	all five interface suites pass through ctest; netlab_ui_process_tests 54 cases / 1149 assertions, same result each time	suites, compiler and build named
+sim/docs/ui-process.md	496	B	treewide	the whole tree in the development build: 35 of 35 ctest suites pass	tree-wide count in a module document
+sim/docs/ui-process.md	544	C	-	independent cost review (test_process_review_cost.cpp, 9 cases, 167 assertions): before/after table (7 rows), hub table (6 rows)	test file named and present; 'before' columns need the pre-fix commit; command not recorded
+sim/docs/ui-process.md	681	B	-	59 test cases, 1286 assertions (45 and 982 as built); ui_core from 134 cases / 6892 assertions to 147 / 7119	measured by running the binaries; offscreen platform stated
 sim/docs/ui-run.md	432	C	-	netlab_ui_core_tests went from 125 cases / 6658 assertions to 128 / 6728	existing suite, counts of an unrecorded earlier revision (ui-core.md now says 292/8666); no commit id; label-as-dated
 sim/docs/ui-run.md	438	B	-	netlab_ui_run_tests 46 test cases, 9823 assertions on the merged tree; 22 cases / 985 as first written	ctest name netlab_ui_run_tests (sim/ui/app/run/CMakeLists.txt:63), 'measured by running the binary on the merged tree'; no commit id; earlier count not rerunnable
 sim/docs/ui-run.md	520	B	dup	one notification on a campus document 875 ms dev, 772 ms optimised: ratio 1.1 not 30	restates 7.4 table (line 627, 'dev before'/'opt before' cells) while pointing at '7.5'; these are BEFORE figures of pre-fix code
