@@ -23,8 +23,21 @@ passes one, the expected exit status, and the expected stdout and stderr.
 234 `AT_SETUP` cases hold 270 `ofp-print` checks, of which 260 are distinct by
 `(hex, verbosity, stdout)`. By wire version: OF1.0 96, OF1.3 42, OF1.4 40,
 OF1.2 38, OF1.1 19, OF1.5 18, 6 with an unassigned version byte, 1 empty.
-**15 are negative vectors** - truncated messages, bad enum values, decode
-errors - which are worth more than the well-formed ones.
+**17 are negative vectors** - truncated messages, bad enum values, decode
+errors - which are worth more than the well-formed ones. (This figure said 15
+until 2026-12-21. The 15 came from scanning the expected output for
+`***decode error` and `truncated to` only; `ovs-0000` is reported as "OpenFlow
+message is empty" and `ovs-0004` as "only uses 9 bytes out of 10", so both were
+missed. The scan is now five markers wide, and
+`sim/modules/openflow/tests/test_corpus.cpp` rediscovers the set from the
+corpus on every run and fails if its own table and the corpus disagree, so the
+figure cannot drift again without a test failing.)
+
+Of the 17, only three are OpenFlow 1.3 bodies - `ovs-0145`, `ovs-0146` and
+`ovs-0147`, all `OFPT_METER_MOD`. Five are version-independent framing, and the
+remaining nine are OF1.0, 1.1, 1.2, 1.4 and 1.5, which a 1.3-only decoder
+refuses on the version byte without reading a body. What each one must do is
+stated vector by vector in `test_corpus.cpp`'s `kNegatives` table.
 
 **All 260 replay byte-identically** through the installed `ovs-ofctl` 3.7.1 on
 this machine. That is a check on the extractor, not on Open vSwitch: a
