@@ -43,6 +43,7 @@
 # sim/docs/spec-udp-apps.md: 3 rows, signal-guided, NOT a full read, of 2519 lines on 1c8e1136: 3 grep-claim rows auto-recorded (an upper bound - a line that merely mentions grep is counted), 0 rows from reading every measurement-word hit in context.
 # sim/docs/apps.md: 3 rows, signal-filtered read of all lines on 1c8e1136 (tables and measurement lines), 264 lines.
 # sim/docs/arp.md: 2 rows, signal-filtered read of all lines on 1c8e1136 (tables and measurement lines), 222 lines.
+# sim/docs/udp.md: 3 rows, signal-filtered read of all lines on 1c8e1136 (tables and measurement lines), 273 lines.
 sim/docs/apps.md	226	B	nodate	ctest -R netlab_apps_tests: 77 test cases, 1586 assertions	command recorded; no build, compiler or date in the block
 sim/docs/apps.md	242	C	vm,outside-tree,dup	open items measured against the reference while making udp-app-throughput correspond, 2026-12-10	restates the case document; capture tooling outside the tree
 sim/docs/apps.md	254	B	-	run-stats --seed 17001 is byte-identical with and without the frame	netlab-validate run-stats udp-app-throughput --seed 17001; the 'without' side is an uncommitted variant
@@ -561,6 +562,9 @@ sim/docs/tcp.md	387	B	-	405 on both sides on all ten seeds, sd = 0, PASS (GCC 15
 sim/docs/tcp.md	426	B	-	run-stats reports the series as 406 rows, not 405; client series count	netlab-validate run-stats tcp-transfer --seed 1 recorded; reduction.cpp:64 cited
 sim/docs/tcp.md	470	C	vm	reference response time minus ours over the ten runs: mean 1.000e-6 s	derived from both sides' samples; no reducing command
 sim/docs/tcp.md	484	C	stale	netlab_tcp_tests, 76 cases	no build or date; grep -c TEST_CASE over sim/modules/tcp/tests gives 93 on 1c8e1136 (a source count, not a run)
+sim/docs/udp.md	81	D	nodate	registrations moved onto the clients' open time produced five different result digests over the partition counts (measured by one of the reviews)	a variant of the module that was not kept; no digest values published, no commit id
+sim/docs/udp.md	166	C	vm,outside-tree,dup	the reference's UDP counts the datagram and then discards it, measured 2026-12-10	from the udp-app-throughput capture; tooling outside the tree
+sim/docs/udp.md	235	D	dup,stale	measured on the development build (bmerged): TPAL format readings before the fix	same uncommitted probe as ethernet.md:1587 and validation.md section 26
 sim/docs/ui-canvas.md	277	C	nodate	count of assertions failing against pre-fix code: 5, two of them 'another object is still clickable'	producer sim/ui/app/canvas/tests/test_canvas_review_fidelity.cpp exists; the pre-fix revision/mutation is not recorded (no commit id); rederive by reverting kCoordLimit guard
 sim/docs/ui-canvas.md	362	B	-	netlab_ui_core_tests 131 cases / 6822 assertions; history 125/6658, 128/6770	ctest name netlab_ui_core_tests (sim/ui/core/tests); current count rerunnable, the historical counts have no commit id; not asserted anywhere
 sim/docs/ui-canvas.md	372	B	-	netlab_ui_canvas_tests 47 test cases, 1540 assertions; 25/617 earlier	ctest name netlab_ui_canvas_tests (sim/ui/app/canvas/CMakeLists.txt:38), 'measured by running the binary at this revision'; earlier count has no commit id
