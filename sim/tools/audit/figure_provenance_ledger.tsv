@@ -51,6 +51,7 @@
 # sim/docs/ui-node.md: 7 rows, signal-filtered read of all 1090 lines on 1c8e1136 (tables and measurement lines); cost tables grouped, coarser than one row per table.
 # sim/docs/ui-process.md: 5 rows, signal-filtered read of all 1043 lines on 1c8e1136 (tables and measurement lines); cost tables grouped.
 # sim/docs/ui-frame.md: 4 rows, signal-filtered read of all lines on 1c8e1136 (measurement lines, with context where needed), 511 lines.
+# sim/docs/ui-frame-robustness.md: 3 rows, signal-filtered read of all lines on 1c8e1136 (measurement lines, with context where needed), 261 lines.
 sim/docs/apps.md	226	B	nodate	ctest -R netlab_apps_tests: 77 test cases, 1586 assertions	command recorded; no build, compiler or date in the block
 sim/docs/apps.md	242	C	vm,outside-tree,dup	open items measured against the reference while making udp-app-throughput correspond, 2026-12-10	restates the case document; capture tooling outside the tree
 sim/docs/apps.md	254	B	-	run-stats --seed 17001 is byte-identical with and without the frame	netlab-validate run-stats udp-app-throughput --seed 17001; the 'without' side is an uncommitted variant
@@ -627,6 +628,9 @@ sim/docs/ui-core.md	818	C	-	measurements cost the suite 11 of its 30 s with sani
 sim/docs/ui-core.md	823	B	-	visible() copies the list: 52 us for 8000 entries; 60 Hz hit-test = about a tenth of a core	sim/ui/core/tests/test_scale.cpp:282 'scale: the palette' [scale] prints 'visible() x100 over N entries' (303); build for this figure not restated (section says pairs; which build is 52 us is unstated)
 sim/docs/ui-core.md	831	B	-	1000 AddNode = 0.7 MB RSS optimised, 440 MB under ASan; FSM edit 334 KiB resident, footprint() estimate 592 KiB	sim/ui/core/tests/test_scale.cpp:92 (rss print 157) and :232 'scale: what a thousand edits cost in memory' [scale] (275 prints rss and history bytes per edit); builds stated; not asserted
 sim/docs/ui-core.md	866	C	-	tree-walk format_width: 2.5 ms for 16 formats, 12 ms for 18, 59 ms for 20; depth 60 did not finish in ten minutes	sim/ui/core/tests/test_scale.cpp:307 prints format_width ms per depth 12-20 but these are of the OLD tree-walking code (no commit id); build unstated; depth-60 answer 2^60 is asserted at sim/ui/core/tests/test_hostile.cpp:387
+sim/docs/ui-frame-robustness.md	89	D	nodate	end to end, outside the test suite: a real 6 MB .nlm with a 100 000-element list attribute, 190 ms to open, 138 ms to select, 257 rows; three hours before the fix	the document says outside the test suite; the 6 MB file and the driving steps are not in the tree
+sim/docs/ui-frame-robustness.md	128	B	-	per-edit costs 46.9 ms to 9.6 ms; 1041.3 ms assertion; 10.8 ms for one validate at 2000 nodes	sim/ui/app/frame/tests/test_robustness.cpp, 14 cases, named with machine, compiler, build and load (:9-13); before-side needs the pre-fix commit
+sim/docs/ui-frame-robustness.md	258	B	-	suite totals after this work: 3375 assertions (up from 17 cases and 259)	the frame's test binary, named
 sim/docs/ui-frame.md	325	B	-	netlab_ui_frame_tests: 43 test cases, 4533 assertions, measured by running the binary	binary named; offscreen platform stated
 sim/docs/ui-frame.md	379	D	nodate	mutation: replacing the undo menu's text with a constant fails 3 assertions in 2 test cases	hand mutation, not in the tree
 sim/docs/ui-frame.md	385	B	treewide	whole suite: ctest -j2 --timeout 9000, 34/34, 0 failed, 1637 s; validate suite 792 s, collisions 1259 s; frame tests 0.16 s	command recorded; tree-wide count in a module document
