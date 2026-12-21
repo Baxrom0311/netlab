@@ -131,7 +131,20 @@ EditError DeleteNode::apply(Model& m) {
     for (std::size_t i = 0; i < m.links.size(); ++i) {
         if (m.links[i].a == name_ || m.links[i].b == name_) links_.emplace_back(i, m.links[i]);
     }
+    // AND the inter-node streams that touched it, by exactly the same argument as the links. A
+    // stream naming a node the model no longer holds is refused outright by the validator
+    // ("unknown node"), so leaving them would make deleting a node produce a document that cannot
+    // be saved or run. Added with `Model::streams` in format minor 2; before it, a model's only
+    // inter-node connectivity was a link and this list was the whole story.
+    streams_.clear();
+    for (std::size_t i = 0; i < m.streams.size(); ++i) {
+        if (m.streams[i].src_node == name_ || m.streams[i].dst_node == name_)
+            streams_.emplace_back(i, m.streams[i]);
+    }
     // Erase from the back so each recorded index still names the right element as we go.
+    for (auto r = streams_.rbegin(); r != streams_.rend(); ++r) {
+        m.streams.erase(m.streams.begin() + static_cast<std::ptrdiff_t>(r->first));
+    }
     for (auto r = links_.rbegin(); r != links_.rend(); ++r) {
         m.links.erase(m.links.begin() + static_cast<std::ptrdiff_t>(r->first));
     }
@@ -155,6 +168,9 @@ void DeleteNode::revert(Model& m) {
     // Ascending, so every earlier link is already back before a later index is used.
     for (const auto& [index, link] : links_) {
         m.links.insert(m.links.begin() + static_cast<std::ptrdiff_t>(index), link);
+    }
+    for (const auto& [index, stream] : streams_) {
+        m.streams.insert(m.streams.begin() + static_cast<std::ptrdiff_t>(index), stream);
     }
     restore_overrides(m, overrides_);
 }

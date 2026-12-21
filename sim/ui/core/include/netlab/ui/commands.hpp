@@ -61,6 +61,10 @@ private:
     // Each removed link with the index it came from, ascending, so revert can put them back by
     // inserting from the front.
     std::vector<std::pair<std::size_t, model::Link>> links_;
+    // The same, for the inter-node streams that touched it (format minor 2). A stream naming a
+    // node the model no longer holds is refused by the validator, so they go with the node and
+    // come back with it.
+    std::vector<std::pair<std::size_t, model::Stream>> streams_;
     // The overrides that named this node or one of the links that went with it: the scenario it
     // was in, the position it held there, and the override itself. Ascending in both indices.
     std::vector<RemovedOverride> overrides_;
