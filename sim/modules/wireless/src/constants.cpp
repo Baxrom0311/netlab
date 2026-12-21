@@ -169,11 +169,14 @@ SimTime frame_tx_time(const PhyParams& p, std::uint64_t bits, double rate_bps, b
     if (!(rate_bps > 0.0)) return SimTime{};
     SimTime t = netmodel::stages::transmission_delay(bits, rate_bps);
     t = t + plcp_overhead(p, bits, rate_bps, control);
+    if (carries_signal_extension(p, rate_bps)) t = t + p.signal_extension;
+    return t;
+}
+
+bool carries_signal_extension(const PhyParams& p, double rate_bps) {
     // MEASURED: the 802.11g signal extension applies above 5.5 Mbit/s but not at 11 Mbit/s,
     // because 11 Mbit/s is a DSSS rate the ERP station keeps.
-    if (p.signal_extension.ps() != 0 && rate_bps > 5'500'000.0 && rate_bps != 11'000'000.0)
-        t = t + p.signal_extension;
-    return t;
+    return p.signal_extension.ps() != 0 && rate_bps > 5'500'000.0 && rate_bps != 11'000'000.0;
 }
 
 double dsss_channel_min_freq_hz(int channel) {

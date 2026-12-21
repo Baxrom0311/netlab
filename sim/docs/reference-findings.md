@@ -2564,9 +2564,30 @@ should not spend it again.
   `test_determinism_review.cpp` (a's own power statistic written by a's own transmissions), and
   `test_wireless_findings.cpp` -- **W16's own case, whose parenthetical this entry had already
   corrected in the wave before**.
-  **Residual, left open as part of W17's half:** the 11g signal-extension rollback at lines
-  4285-4313 still has no counterpart, so `rcv_idle_time` after an undecodable ERP-OFDM frame is
-  6 us later here than there. It is an 11g-only path and independent of everything above.
+  **Residual: SHIPPED 2026-12-21, and the note that stood here was wrong about it twice.** It said
+  "left open as part of W17's half" -- it is not W17's, it is this finding's, and W17's genuine
+  open half is `non_erp_present`. It also said the rollback is for "an undecodable ERP-OFDM
+  frame". Reading `wlan_mac.pr.m:4285-4313` instead of summarising it: the outer guard is
+  `if (accept && phy_type == WlanC_11g_PHY)` with `accept` **TRUE**, and the inner test is
+  `rcvd_bad_packet`. So the rollback is for a frame the ecc stage **accepted** and that only this
+  finding's own overlap flag spoiled -- a frame the ecc stage rejected gets none -- which is why
+  it belongs here and could not have been done before the flag existed. The condition is also on
+  the **frame's** `PHY Info`, not the receiver's PHY, and the rollback is a floor rather than an
+  assignment (`else if (rcv_idle_time < current_time - EXT)`).
+  **Shipped**: a 0-bit `signal_extension` field on both frame formats, set by `charge_air_time`
+  from a newly named `carries_signal_extension(phy, rate)` -- the same predicate that decides
+  whether to ADD the 6 us, so the two cannot disagree -- and read on the bad-frame path, where
+  `note_bad_frame` now takes the idle-time basis and computes the EIFS target from it.
+  **Falsified**: reverting the rollback alone takes the new `[w18g]` cases to `0 > 0` on
+  `sigext_rollbacks()`. **Measured, two runs each**: the DCF curve and the saturated-broadcast
+  case are both **unchanged** -- 0.859557, 0.839751, 0.804101 with 38, 158, 273 simultaneous
+  starts, and 623 frames at a 50 000 000 ps minimum gap -- and neither CAN see it, because both
+  are 802.11b DSSS where `signal_extension` is zero and the rollback can never fire.
+  `netlab_wireless_tests` 17385 assertions in 102 cases, up from 17366 in 100.
+  One thing deliberately NOT taken: the reference also does
+  `op_ima_obj_attr_set (mac_strm_objid, "delay", 0.0)` for every accepted 11g ERP-OFDM frame,
+  which cancels a stream delay it uses to model the extension. This module adds the extension to
+  the frame's air time instead of to a stream delay, so there is no delay to cancel.
 - **Reference:** `wlan_mac.pr.m`
   (and, for the radio chain, `~/opnet_std/pipeline_stages/wlan_rxgroup.ps.c:116-120`,
   `wlan_chanmatch.ps.c:29-57`, `wlan_inoise.ps.c:62-77`, `wlan_ecc.ps.c`), read with

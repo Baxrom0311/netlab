@@ -72,6 +72,7 @@ FormatDef wlan_mac_format() {
         FieldDef::real(std::string(fd::kArrivalTime)),
         FieldDef::uint_(std::string(fd::kAirBits), 0),
         FieldDef::uint_(std::string(fd::kAirPs), 0),
+        FieldDef::uint_(std::string(fd::kSignalExtension), 0),
         FieldDef::packet(std::string(fd::kFrameBody)),
     };
     return d;
@@ -91,6 +92,7 @@ FormatDef wlan_control_format() {
         FieldDef::uint_(std::string(cfd::kAirBits), 0),
         FieldDef::uint_(std::string(cfd::kAirPs), 0),
         FieldDef::int_(std::string(cfd::kAccept), 0),
+        FieldDef::uint_(std::string(cfd::kSignalExtension), 0),
     };
     return d;
 }
@@ -166,6 +168,10 @@ void charge_air_time(packet::Packet& pk, const PhyParams& phy, std::uint64_t mac
     // Finding W2: the receiving MAC needs the frame's air time to date the start of a reception,
     // and the only thing it can read it off is the frame itself.
     (void)pk.set_uint(control_fmt ? cfd::kAirPs : fd::kAirPs, static_cast<std::uint64_t>(t.ps()));
+    // Finding W18's 11g half: and whether 6 us of that air time is the signal extension, which a
+    // receiver needs to roll its idle time back by when it could not decode the frame.
+    (void)pk.set_uint(control_fmt ? cfd::kSignalExtension : fd::kSignalExtension,
+                      carries_signal_extension(phy, frame_rate_bps) ? 1u : 0u);
 }
 
 }  // namespace netlab::wireless
