@@ -524,6 +524,7 @@ TEST_CASE("what a big machine costs to lay out") {
     REQUIRE(def.transitions.size() == 4 * kStates);
 
     const auto time_it = [](auto&& fn) {
+        // WALL CLOCK, TIMING ONLY: reported, never asserted on (issue #242, audited 2026-12-21).
         const auto start = std::chrono::steady_clock::now();
         fn();
         return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
