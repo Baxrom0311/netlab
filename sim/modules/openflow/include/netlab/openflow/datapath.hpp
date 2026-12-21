@@ -144,6 +144,7 @@ class OfDatapath final : public process::Process, private FrameCodec {
     std::vector<std::byte> txbuf_;      // bytes waiting to go to TCP, like a socket's send buffer
     bool connecting_ = false;
     bool trace_ = false;
+    TimeNs echo_armed_ = 0;  // the wake already scheduled, 0 = none
 };
 
 // Registers the format and the model. The one entry point `register_all_process_models` calls.

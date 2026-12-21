@@ -373,10 +373,20 @@ void OfDatapath::try_connect() {
          std::to_string(chan_cfg_.controller_port));
 }
 
+// ONE PENDING ECHO WAKE AT A TIME. `drive` is called for every message the controller sends, and
+// an unconditional re-arm would schedule a new self interrupt on each one without cancelling the
+// last - so the event queue would grow linearly with controller traffic for the whole run. Each
+// extra wake is harmless on its own, because `ControllerChannel::tick` only acts when something is
+// due, which is exactly why the growth would not have shown up as a wrong answer.
 void OfDatapath::arm_echo() {
-    const TimeNs next = chan_.next_wake(now_ns());
-    if (next == 0) return;
     const TimeNs now = now_ns();
+    const TimeNs next = chan_.next_wake(now);
+    if (next == 0) {
+        echo_armed_ = 0;
+        return;
+    }
+    if (echo_armed_ != 0 && echo_armed_ == next) return;  // already waiting for exactly this
+    echo_armed_ = next;
     const SimTime at =
         module().now() + SimTime::from_ps(static_cast<std::int64_t>((next > now ? next - now : 0) * 1000));
     (void)op_intrpt_schedule_self(at, kEcho);
@@ -390,7 +400,18 @@ void OfDatapath::arm_sweep() {
 }
 
 void OfDatapath::flush() {
-    if (txbuf_.empty() || tcp_stream_ < 0 || !conn_.valid()) return;
+    if (txbuf_.empty()) return;
+    if (tcp_stream_ < 0 || !conn_.valid()) {
+        // 6.3.2 fail-secure: "packets and messages destined to the controllers are dropped". The
+        // buffer is DISCARDED and not held: a switch that queued every reply for a controller that
+        // may never return would grow that queue for the whole run, and the replies would be
+        // answers to requests the controller has long forgotten by the time it reconnected.
+        log1("of_channel: " + std::to_string(txbuf_.size()) +
+             " bytes for the controller dropped, no connection (" +
+             std::string(to_string(chan_cfg_.fail_mode)) + ", 6.3.2)");
+        txbuf_.clear();
+        return;
+    }
     // One application packet per flush, holding every byte queued since the last one - which is
     // what a socket write does, and why the receiver needs the framer: this packet may carry
     // several OpenFlow messages.
@@ -444,6 +465,7 @@ void OfDatapath::on_self(int code) {
             // unexpected one is not silently taken for an echo.
             break;
         case kEcho:
+            echo_armed_ = 0;  // this wake has fired; the next one is armed by `drive`
             drive(chan_.tick(now_ns()));
             break;
         case kSweep:

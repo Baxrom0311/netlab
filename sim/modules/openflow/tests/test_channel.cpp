@@ -12,6 +12,7 @@
 #include "netlab/openflow/channel.hpp"
 #include "netlab/openflow/encode.hpp"
 #include "netlab/openflow/switch.hpp"
+#include "netlab/packet/packet.hpp"
 
 using namespace netlab::openflow;
 
@@ -394,4 +395,302 @@ TEST_CASE("every message in one read is handled, in the order it arrived",
     CHECK(sw.counters().flow_mods == 5);
     CHECK(sw.counters().flows_added == 5);
     CHECK(sw.tables().at(0).size() == 5);
+}
+
+// =================================================================================================
+// 5.  the datapath's own answers, with no kernel
+// =================================================================================================
+
+namespace {
+
+Message flow_mod_msg(FlowModCommand cmd, std::uint16_t priority, std::uint16_t flags = 0,
+                     std::uint8_t table = 0, std::uint32_t buffer = kBufferNone) {
+    FlowMod fm;
+    fm.command = cmd;
+    fm.priority = priority;
+    fm.flags = flags;
+    fm.table_id = table;
+    fm.buffer_id = buffer;
+    return msg(MsgType::FlowMod, 1, fm);
+}
+
+const ErrorMsg* error_of(const std::vector<Message>& out) {
+    return out.size() == 1 ? out[0].get<ErrorMsg>() : nullptr;
+}
+
+std::vector<Message> give(OfSwitch& sw, const Message& m, TimeNs now = kSec) {
+    std::vector<std::string> log;
+    return sw.on_controller_message(m, now, log);
+}
+
+}  // namespace
+
+TEST_CASE("a flow-mod naming a buffer is refused, because this switch reports no buffers",
+          "[openflow][switch]") {
+    // A switch that reports n_buffers = 0 and then accepts a buffer id is lying to its controller.
+    OfSwitch sw{SwitchConfigAttrs{}};
+    const auto out = give(sw, flow_mod_msg(FlowModCommand::Add, 1, 0, 0, 7));
+    const ErrorMsg* e = error_of(out);
+    REQUIRE(e != nullptr);
+    CHECK(e->type == static_cast<std::uint16_t>(ErrType::BadRequest));
+    CHECK(e->code == static_cast<std::uint16_t>(BadRequestCode::BufferUnknown));
+    CHECK(sw.counters().flows_added == 0);
+}
+
+TEST_CASE("a flow-mod naming a table this switch does not have is OFPFMFC_BAD_TABLE_ID",
+          "[openflow][switch]") {
+    // 6.4: "the switch should send an ofp_error_msg with OFPET_FLOW_MOD_FAILED type and
+    // OFPFMFC_BAD_TABLE_ID code".
+    OfSwitch sw{SwitchConfigAttrs{}};  // one table, id 0
+    const auto out = give(sw, flow_mod_msg(FlowModCommand::Add, 1, 0, 5));
+    const ErrorMsg* e = error_of(out);
+    REQUIRE(e != nullptr);
+    CHECK(e->type == static_cast<std::uint16_t>(ErrType::FlowModFailed));
+    CHECK(e->code == static_cast<std::uint16_t>(FlowModFailedCode::BadTableId));
+}
+
+TEST_CASE("OFPTT_ALL is a delete-only table id, and an add naming it is refused",
+          "[openflow][switch]") {
+    OfSwitch sw{SwitchConfigAttrs{}};
+    const auto add = give(sw, flow_mod_msg(FlowModCommand::Add, 1, 0, kTableAll));
+    REQUIRE(error_of(add) != nullptr);
+    // A delete across every table is legal and is not an error even when it matches nothing.
+    const auto del = give(sw, flow_mod_msg(FlowModCommand::Delete, 0, 0, kTableAll));
+    CHECK(del.empty());
+}
+
+TEST_CASE("OFPFF_CHECK_OVERLAP is answered with OFPFMFC_OVERLAP", "[openflow][switch]") {
+    // 6.4 names this pair exactly. The table decides; the datapath turns its verdict into the
+    // error the specification asks for.
+    OfSwitch sw{SwitchConfigAttrs{}};
+    CHECK(give(sw, flow_mod_msg(FlowModCommand::Add, 10)).empty());
+    const auto out = give(sw, flow_mod_msg(FlowModCommand::Add, 10, kFlowModCheckOverlap));
+    const ErrorMsg* e = error_of(out);
+    REQUIRE(e != nullptr);
+    CHECK(e->type == static_cast<std::uint16_t>(ErrType::FlowModFailed));
+    CHECK(e->code == static_cast<std::uint16_t>(FlowModFailedCode::Overlap));
+}
+
+TEST_CASE("OFPFC_MODIFY is refused rather than approximated with delete-then-add",
+          "[openflow][switch]") {
+    // A.3.4.1 preserves a modified entry's counters and duration. Delete-then-add resets both, so
+    // the approximation would be wrong in a way a controller reading flow stats would see.
+    OfSwitch sw{SwitchConfigAttrs{}};
+    const auto out = give(sw, flow_mod_msg(FlowModCommand::Modify, 1));
+    const ErrorMsg* e = error_of(out);
+    REQUIRE(e != nullptr);
+    CHECK(e->code == static_cast<std::uint16_t>(FlowModFailedCode::BadCommand));
+}
+
+TEST_CASE("a flow entry whose instructions this switch cannot execute is refused at INSTALL time",
+          "[openflow][switch]") {
+    // 5.9: "A switch may reject a flow entry if it is unable to execute the instructions associated
+    // with the flow entry. In this case, the switch must return an unsupported flow error." Doing
+    // it here rather than at packet time is the point: a controller should be told when it installs
+    // the entry, not discover it when a packet is silently dropped a second later.
+    OfSwitch sw{SwitchConfigAttrs{}};
+    FlowMod fm;
+    fm.command = FlowModCommand::Add;
+    Instruction in;
+    in.type = InstructionType::ApplyActions;
+    Action g;
+    g.type = ActionType::Group;
+    in.actions = {g};
+    fm.instructions = {in};
+    const auto out = give(sw, msg(MsgType::FlowMod, 1, fm));
+    const ErrorMsg* e = error_of(out);
+    REQUIRE(e != nullptr);
+    CHECK(e->type == static_cast<std::uint16_t>(ErrType::BadAction));
+    CHECK(e->code == static_cast<std::uint16_t>(BadActionCode::BadOutGroup));
+    CHECK(sw.tables().at(0).empty());  // and nothing was installed
+}
+
+TEST_CASE("a barrier is answered, and a multipart request is refused rather than faked",
+          "[openflow][switch]") {
+    OfSwitch sw{SwitchConfigAttrs{}};
+    const auto barrier = give(sw, msg(MsgType::BarrierRequest, 55));
+    REQUIRE(barrier.size() == 1);
+    CHECK(barrier[0].type == MsgType::BarrierReply);
+    CHECK(barrier[0].header.xid == 55);
+
+    Multipart mp;
+    const auto stats = give(sw, msg(MsgType::MultipartRequest, 56, mp));
+    const ErrorMsg* e = error_of(stats);
+    REQUIRE(e != nullptr);
+    CHECK(e->code == static_cast<std::uint16_t>(BadRequestCode::BadMultipart));
+}
+
+TEST_CASE("set-config is stored and get-config reports it back", "[openflow][switch]") {
+    OfSwitch sw{SwitchConfigAttrs{}};
+    netlab::openflow::SwitchConfig c;
+    c.flags = 1;
+    c.miss_send_len = 256;
+    CHECK(give(sw, msg(MsgType::SetConfig, 1, c)).empty());  // A.3.2 has no reply
+    const auto out = give(sw, msg(MsgType::GetConfigRequest, 2));
+    REQUIRE(out.size() == 1);
+    const netlab::openflow::SwitchConfig* got = out[0].get<netlab::openflow::SwitchConfig>();
+    REQUIRE(got != nullptr);
+    CHECK(got->flags == 1);
+    CHECK(got->miss_send_len == 256);
+}
+
+TEST_CASE("a flow removal is reported only when the entry asked for it",
+          "[openflow][switch][timeout]") {
+    // A.4.3's OFPFF_SEND_FLOW_REM. An entry without it expires silently, which is what the flag
+    // being a flag means.
+    SwitchConfigAttrs cfg;
+    OfSwitch sw{cfg};
+    sw.set_connected(true);
+    CHECK(give(sw, [] {
+              FlowMod fm;
+              fm.command = FlowModCommand::Add;
+              fm.priority = 1;
+              fm.idle_timeout = 1;
+              fm.cookie = 0xaaaa;
+              fm.flags = kFlowModSendFlowRem;
+              return msg(MsgType::FlowMod, 1, fm);
+          }(), 0)
+              .empty());
+    CHECK(give(sw, [] {
+              FlowMod fm;
+              fm.command = FlowModCommand::Add;
+              fm.priority = 2;
+              fm.idle_timeout = 1;
+              fm.cookie = 0xbbbb;
+              return msg(MsgType::FlowMod, 2, fm);  // no OFPFF_SEND_FLOW_REM
+          }(), 0)
+              .empty());
+    REQUIRE(sw.tables().at(0).size() == 2);
+
+    const SwitchActions acts = sw.sweep(2 * kSec);
+    CHECK(sw.tables().at(0).empty());         // both expired
+    REQUIRE(acts.to_controller.size() == 1);  // one reported
+    const FlowRemoved* fr = acts.to_controller[0].get<FlowRemoved>();
+    REQUIRE(fr != nullptr);
+    CHECK(fr->cookie == 0xaaaa);
+    CHECK(fr->reason == static_cast<std::uint8_t>(RemovedReason::IdleTimeout));
+    CHECK(fr->duration_sec == 2);
+    CHECK(acts.log.size() == 2);  // both traced, whatever the controller was told
+}
+
+TEST_CASE("with no controller nothing is sent, and the flow entries still expire",
+          "[openflow][switch][timeout]") {
+    // 6.3.2 fail-secure: "the only change to switch behavior is that packets and messages destined
+    // to the controllers are dropped. Flow entries should continue to expire according to their
+    // timeouts in 'fail secure mode'." Both halves of that sentence are checked here.
+    OfSwitch sw{SwitchConfigAttrs{}};
+    sw.set_connected(false);
+    FlowMod fm;
+    fm.command = FlowModCommand::Add;
+    fm.priority = 1;
+    fm.idle_timeout = 1;
+    fm.flags = kFlowModSendFlowRem;
+    (void)give(sw, msg(MsgType::FlowMod, 1, fm), 0);
+    REQUIRE(sw.tables().at(0).size() == 1);
+
+    const SwitchActions acts = sw.sweep(2 * kSec);
+    CHECK(sw.tables().at(0).empty());       // expired: the first half
+    CHECK(acts.to_controller.empty());      // and told nobody: the second half
+    CHECK_FALSE(acts.log.empty());          // but it is in the trace
+}
+
+TEST_CASE("a packet-out whose data cannot be made into a frame is refused, not dropped silently",
+          "[openflow][switch]") {
+    // With no FrameCodec installed there is nothing to materialise the controller's bytes with, and
+    // a packet-out that vanishes is indistinguishable to a controller from one that was sent.
+    OfSwitch sw{SwitchConfigAttrs{}};
+    PacketOut po;
+    po.in_port = kPortController;
+    const auto out = give(sw, msg(MsgType::PacketOut, 9, po));
+    const ErrorMsg* e = error_of(out);
+    REQUIRE(e != nullptr);
+    CHECK(e->code == static_cast<std::uint16_t>(BadRequestCode::BadPacket));
+    CHECK(sw.counters().packet_outs == 1);
+}
+
+TEST_CASE("a message this datapath does not implement is refused by name", "[openflow][switch]") {
+    OfSwitch sw{SwitchConfigAttrs{}};
+    std::vector<std::string> log;
+    const auto out = sw.on_controller_message(msg(MsgType::GroupMod, 1, GroupMod{}), kSec, log);
+    const ErrorMsg* e = error_of(out);
+    REQUIRE(e != nullptr);
+    CHECK(e->code == static_cast<std::uint16_t>(BadRequestCode::BadType));
+    REQUIRE_FALSE(log.empty());
+    CHECK(log[0].find("OFPT_GROUP_MOD") != std::string::npos);
+}
+
+namespace {
+
+// A FrameCodec that makes an abstract packet of the right size. Enough to exercise the packet-out
+// path without a kernel: the datapath's real one builds an ethernet_v2 frame, which needs a format
+// registry, and the point here is what the SWITCH does with the frame, not how it was made.
+class SizedFrames final : public FrameCodec {
+  public:
+    std::optional<netlab::packet::Packet> frame_from_bytes(
+        std::span<const std::byte> data) override {
+        if (data.size() < 14) return std::nullopt;
+        return netlab::packet::Packet::abstract(ids_, netlab::SimTime{}, data.size() * 8);
+    }
+    std::vector<std::byte> frame_to_bytes(const netlab::packet::Packet&) override { return {}; }
+
+  private:
+    netlab::packet::PacketIdGenerator ids_;
+};
+
+}  // namespace
+
+TEST_CASE("a packet-out action this switch does not implement is refused, not skipped",
+          "[openflow][switch]") {
+    // The same rule as the pipeline's: a frame emitted with the push_vlan silently dropped is not
+    // the frame the controller asked to emit, and nothing downstream can tell.
+    SizedFrames frames;
+    OfSwitch sw{SwitchConfigAttrs{}};
+    sw.set_frame_codec(&frames);
+    sw.add_port(1);
+    sw.add_port(2);
+    SwitchActions pending;
+    sw.set_pending(&pending);
+
+    PacketOut po;
+    po.in_port = 1;
+    po.data.assign(64, std::byte{0});
+    Action push;
+    push.type = ActionType::PushVlan;
+    push.ethertype = 0x8100;
+    Action out2;
+    out2.type = ActionType::Output;
+    out2.port = 2;
+    po.actions = {push, out2};
+    std::vector<std::string> log;
+    const auto refused = sw.on_controller_message(msg(MsgType::PacketOut, 9, po), kSec, log);
+    REQUIRE(refused.size() == 1);
+    const ErrorMsg* e = refused[0].get<ErrorMsg>();
+    REQUIRE(e != nullptr);
+    CHECK(e->type == static_cast<std::uint16_t>(ErrType::BadAction));
+    CHECK(pending.out.empty());  // and nothing was emitted
+}
+
+TEST_CASE("a packet-out that only outputs emits one frame per resolved port",
+          "[openflow][switch]") {
+    SizedFrames frames;
+    OfSwitch sw{SwitchConfigAttrs{}};
+    sw.set_frame_codec(&frames);
+    for (std::uint32_t p = 1; p <= 4; ++p) sw.add_port(p);
+    SwitchActions pending;
+    sw.set_pending(&pending);
+
+    PacketOut po;
+    po.in_port = 1;
+    po.data.assign(64, std::byte{0});
+    Action flood;
+    flood.type = ActionType::Output;
+    flood.port = kPortFlood;  // 4.5: every port except the ingress
+    po.actions = {flood};
+    std::vector<std::string> log;
+    CHECK(sw.on_controller_message(msg(MsgType::PacketOut, 9, po), kSec, log).empty());
+    REQUIRE(pending.out.size() == 3);
+    CHECK(pending.out[0].port == 2);
+    CHECK(pending.out[1].port == 3);
+    CHECK(pending.out[2].port == 4);
+    CHECK(sw.counters().packet_outs == 1);
 }

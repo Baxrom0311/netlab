@@ -159,8 +159,9 @@ Development build: Debug, unoptimised, ASan + UBSan, GCC 15.2.0, on this machine
 
 | figure | value |
 |---|---|
-| `netlab_openflow_tests`, GCC 15.2.0 | **113,572 assertions over 39 cases, all passed** |
-| `netlab_openflow_tests`, Clang 21.1.8 | **113,572 assertions over 39 cases, all passed** - the same count, built and run, not just syntax-checked |
+| `netlab_openflow_tests`, GCC 15.2.0 | **114,059 assertions over 100 cases, all passed** |
+| `netlab_openflow_tests`, Clang 21.1.8 | **114,059 assertions over 100 cases, all passed** - the same count, built and run, not just syntax-checked |
+| `ctest -E "collisions\|validate_suite"`, GCC 15.2.0 | **41 of 41 passed**, 1519.82 s |
 | round trip | **143 of 143** byte-exact, across all **30** message types |
 | round-trip sensitivity | 31,690 single-byte mutations, all caught |
 | Open vSwitch corpus, OpenFlow 1.3 vectors | 42, of which 3 negative; **all 39 well-formed decode**, all 3 refused |
@@ -168,7 +169,7 @@ Development build: Debug, unoptimised, ASan + UBSan, GCC 15.2.0, on this machine
 | Ryu corpus | 105 vectors; **104 decode**, 1 (deliberately truncated) refused |
 | Ryu field-tree agreement | **485 scalars, 142 basic OXM fields, 54 actions** compared and equal; 31 non-basic OXM fields compared by position and mask only |
 | negative vectors driven | **17** (the corpus README said 15 before this round; see §5) |
-| `clang++ 21.1.8 -fsyntax-only` at the full warning bar, all 9 files | 0 diagnostics, after one real fix (below) |
+| `clang++ 21.1.8 -fsyntax-only` at the full warning bar, all 13 files | 0 diagnostics, after one real fix (below) |
 | corpus regeneration | both halves re-extracted from upstream and `diff`-identical |
 
 The four Ryu agreement figures are **pinned in the test**, so a change that stops comparing
@@ -388,6 +389,22 @@ Both are right: the encoder reproduces a message, the pipeline executes a set.
 except input port **and those blocked or link down**"; ALL is "All physical ports except input
 port". The blocked/link-down exclusion is the whole difference, so collapsing them loses it.
 
+**A table miss discards the action set; an entry with no goto executes it.** 5.1 draws the
+distinction in two adjacent paragraphs, and they are easy to read as one rule:
+
+> "If the matching flow entry does not direct packets to another flow table, pipeline processing
+> stops at this table. When pipeline processing stops, the packet is processed with its associated
+> action set and usually forwarded (see 5.10)."
+
+> "If a packet does not match a flow entry in a flow table, this is a table miss." ... "If the
+> table-miss flow entry does not exist, by default packets unmatched by flow entries are dropped
+> (discarded)." (5.4)
+
+So the action set executes when an **entry** stopped the pipeline, not when a **miss** did. It
+matters because an entry in table 0 may have written an output into the set before its goto, and
+executing that set after a miss in table 1 forwards a packet the specification says to discard.
+This pipeline did exactly that until it was read back against 5.1; see section 9.
+
 ### 8.3 What is refused by name rather than approximated
 
 A refusal names itself and the packet is not forwarded. The principle is that forwarding a packet
@@ -491,6 +508,13 @@ Adding the table showed the 1 was wrong: the decoder refused an unknown flow-mod
 1, `OFPFMFC_TABLE_FULL`, under a comment calling 1 `OFPFMFC_UNKNOWN` - which is 0. Three different
 things in one line, and none of them visible while the code was printed as a number. It is now
 `OFPFMFC_BAD_COMMAND` (6), whose own comment in A.4.4 is "Unsupported or unknown command".
+
+**5. A second defect of our own, found by reading the code back against 5.1.** The pipeline executed
+the accumulated action set after a table miss, so a packet whose table-0 entry had written
+`output:2` into the set and then gone to table 1 was forwarded out port 2 when table 1 matched
+nothing - a packet 5.4 says to discard. Nothing in the corpus or the single-table tests could see
+it, because it needs two tables and a write-actions before the goto. `test_pipeline.cpp` now pins
+both halves of the distinction, so a pipeline that simply never executes an inherited set fails too.
 
 ## 10. Not in this round
 

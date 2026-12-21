@@ -479,3 +479,53 @@ TEST_CASE("the pipeline reports an ambiguous lookup rather than hiding it",
     const PipelineResult r = run_pipeline_on(tables, ctx, kSec, PipelineConfig{}, kFourPorts);
     CHECK(r.ambiguous);
 }
+
+TEST_CASE("a table miss discards the action set it inherited, rather than forwarding on it",
+          "[openflow][pipeline][miss]") {
+    // 5.1 draws the distinction in two sentences. An ENTRY that stops the pipeline executes the
+    // action set - "When pipeline processing stops, the packet is processed with its associated
+    // action set and usually forwarded". A MISS does not: 5.4's "packets unmatched by flow entries
+    // are dropped (discarded)".
+    //
+    // Table 0 writes output:2 into the set and goes to table 1, which matches nothing. Executing
+    // the inherited set there would forward out port 2 a packet the specification says to discard,
+    // which is what this pipeline did until 2026-12-21.
+    std::map<std::uint8_t, FlowTable> tables;
+    for (std::uint8_t i = 0; i < 2; ++i) tables.emplace(i, FlowTable{i});
+    tables.at(0).add(entry(1, Match{}, {write({output(2)}), goto_table(1)}), 0);
+    // table 1: empty
+
+    PipelineContext ctx = ctx_with(1, {});
+    const PipelineResult r = run_pipeline_on(tables, ctx, kSec, PipelineConfig{}, kFourPorts);
+    CHECK(r.table_miss);
+    CHECK(r.last_table == 1);
+    CHECK(r.outcome == PipelineOutcome::Dropped);
+    CHECK(r.outputs.empty());
+
+    // And with the miss configured to reach the controller, the controller is the ONLY output:
+    // the inherited port-2 output is still discarded.
+    PipelineConfig to_ctl;
+    to_ctl.miss = MissBehaviour::Controller;
+    PipelineContext ctx2 = ctx_with(1, {});
+    const PipelineResult r2 = run_pipeline_on(tables, ctx2, kSec, to_ctl, kFourPorts);
+    REQUIRE(r2.outputs.size() == 1);
+    CHECK(r2.outputs[0].controller());
+    CHECK(r2.outcome == PipelineOutcome::ToController);
+}
+
+TEST_CASE("an entry with no goto DOES execute the action set it inherited",
+          "[openflow][pipeline][miss]") {
+    // The other half of the same sentence, so that the test above cannot pass by a pipeline that
+    // simply never executes an inherited set.
+    std::map<std::uint8_t, FlowTable> tables;
+    for (std::uint8_t i = 0; i < 2; ++i) tables.emplace(i, FlowTable{i});
+    tables.at(0).add(entry(1, Match{}, {write({output(2)}), goto_table(1)}), 0);
+    tables.at(1).add(entry(1, Match{}, {}), 0);  // matches, and does not goto
+
+    PipelineContext ctx = ctx_with(1, {});
+    const PipelineResult r = run_pipeline_on(tables, ctx, kSec, PipelineConfig{}, kFourPorts);
+    CHECK_FALSE(r.table_miss);
+    CHECK(r.outcome == PipelineOutcome::Forwarded);
+    REQUIRE(r.outputs.size() == 1);
+    CHECK(r.outputs[0].port == 2);
+}

@@ -296,8 +296,8 @@ class TestController final : public Process {
 
     void record(int conn_id, const packet::Bytes& data) {
         for (const std::byte b : data) log_->bytes.emplace_back(conn_id, std::to_integer<unsigned>(b));
-        // Frame what arrived and answer what has to be answered.
-        buf_[conn_id].insert(buf_[conn_id].end(), data.begin(), data.end());
+        // Frame what arrived and answer what has to be answered. One framer per connection: the
+        // framer does the buffering, so there is nothing to keep beside it.
         StreamFramer& f = framer_[conn_id];
         f.feed(std::span<const std::byte>(data.data(), data.size()));
         std::vector<Message> replies;
@@ -392,7 +392,6 @@ class TestController final : public Process {
     tcp::TcpApi tcp_;
     std::map<int, tcp::TcpApi::Connection> conns_;  // ordered, keyed by conn_id
     std::uint32_t listeners_ = 0;
-    std::map<int, std::vector<std::byte>> buf_;
     std::map<int, StreamFramer> framer_;
     std::map<int, bool> installed_;
 };

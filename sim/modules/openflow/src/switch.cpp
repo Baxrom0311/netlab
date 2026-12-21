@@ -412,8 +412,22 @@ std::vector<Message> OfSwitch::on_controller_message(const Message& m, TimeNs no
                     for (const OutputTarget& t : sub.outputs) res.outputs.push_back(t);
                     continue;
                 }
+                if (a.type != ActionType::Output) {
+                    // A.4.2's actions are an action list, and every type the pipeline refuses is
+                    // refused here for the same reason: a packet-out whose set-field or push was
+                    // ignored emits a frame that is not the one the controller asked to emit, and
+                    // nothing downstream can tell. Silently skipping them is what this did until
+                    // it was read back on 2026-12-21.
+                    out.push_back(err(m, ErrType::BadAction,
+                                      static_cast<std::uint16_t>(BadActionCode::BadType),
+                                      std::string(to_string(a.type)) +
+                                          " in a packet-out: this switch implements OFPAT_OUTPUT "
+                                          "there and nothing else"));
+                    log.emplace_back("of_packet_out: refused, " + std::string(to_string(a.type)));
+                    return out;
+                }
                 for (const std::uint32_t p : resolve_output(a.port, po->in_port, ports_))
-                    if (a.type == ActionType::Output) res.outputs.push_back(OutputTarget{p, a.max_len});
+                    res.outputs.push_back(OutputTarget{p, a.max_len});
             }
             std::size_t sent = 0;
             for (const OutputTarget& t : res.outputs) {

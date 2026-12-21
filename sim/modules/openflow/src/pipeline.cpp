@@ -330,6 +330,23 @@ PipelineResult run_pipeline_on(std::map<std::uint8_t, FlowTable>& tables, Pipeli
             // 5.4. The table-miss flow entry does not exist, so the configured default applies.
             r.table_miss = true;
             r.reason = PacketInReason::NoMatch;
+            // THE ACTION SET IS DISCARDED, and 5.1 is what settles it. Two different sentences
+            // describe two different ways the pipeline stops:
+            //
+            //   "If the matching flow entry does not direct packets to another flow table,
+            //    pipeline processing stops at this table. When pipeline processing stops, the
+            //    packet is processed with its associated action set and usually forwarded"
+            //
+            //   "If a packet does not match a flow entry in a flow table, this is a table miss."
+            //    ... "If the table-miss flow entry does not exist, by default packets unmatched by
+            //    flow entries are dropped (discarded)." (5.4)
+            //
+            // So the action set executes when an ENTRY stopped the pipeline, and not when a MISS
+            // did: a miss drops the packet. This mattered because an entry in table 0 may have
+            // written an output into the set before a goto, and executing that set after a miss in
+            // table 1 would forward a packet the specification says to discard. It is what this
+            // function did until it was read back against 5.1 on 2026-12-21.
+            set.clear();
             if (cfg.miss == MissBehaviour::Controller)
                 r.outputs.push_back(OutputTarget{kPortController, cfg.miss_max_len});
             break;
