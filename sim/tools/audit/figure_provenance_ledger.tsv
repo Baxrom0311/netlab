@@ -62,6 +62,7 @@
 # sim/CONTRACT.md: 3 rows, signal-filtered read of all lines on 1c8e1136; rows grouped.
 # sim/HANDOFF.md: 9 rows, signal-filtered read of all lines on 1c8e1136 (805 lines at round 1, re-counted by the script); a session-history document whose figures mostly restate module documents; rows grouped.
 # sim/docs/wireless.md: 14 rows, completed: section 11 was read in full in round 1 (7 rows); the other 1354 lines are a signal-filtered read on 1c8e1136, rows grouped.
+# sim/docs/kernel.md: 3 rows, completed: benchmark blocks read in round 1 (4 rows); the rest is a signal-filtered read on 1c8e1136.
 sim/AGENTS.md	8	C	outside-tree,nodate	reference census: 383 .ex.c, 172 .pr.c, 525 headers; 199 kernel headers	counts over ~/opnet_std/, outside the tree; no command recorded (a find | wc would do)
 sim/AGENTS.md	37	C	nodate	register quality tallies: 30+ wrong citations, eleven findings refuted, 23 tests rewritten, four of the last five closed by a vanished blocker	hand tallies over the register's history; no script
 sim/AGENTS.md	75	B	stale	figure-provenance sweep: 60 figure blocks across 16 documents with no producer; one stale MD5 after 17 commits	sim/tools/audit/figure_provenance.py; the 60/16 is the round-1 partial count and is superseded by this ledger's totals
@@ -230,9 +231,12 @@ sim/docs/ip.md	255	D	dup	both framing sites mutation-checked: disabling either f
 sim/docs/ip.md	327	B	-	ip_encap width loss measured on the development build (bmerged, Debug, ASan/UBSan): addresses from 128.0.0.0 up lost	now held by netlab_format_agreement_tests (third case); the before-state needs the pre-fix declaration
 sim/docs/isis.md	171	B	-	netlab_isis_tests, 122 cases, 1511 assertions (no build or date stated)	ctest name netlab_isis_tests (sim/modules/isis/CMakeLists.txt:36); not asserted; grep TEST_CASE gives 126 now
 sim/docs/kernel.md	113	C	nodate,nobuild	583 MB for a 2 s / 4 M event probe vs 6.6 MB; 2 threads 1.4x..1.9x faster; 803 MB at P=1024, 2.5 ms per window	probe not named; plausibly netlab_kernel_bench -b N but the command is not recorded
+sim/docs/kernel.md	156	C	-	ring of one module per partition, 1001 windows, Release, 8 threads: 36 us/window at P=128 ...; 803 MB at P=1024 before	plausibly netlab_kernel_bench with other arguments; the invocation is not recorded
 sim/docs/kernel.md	254	B	-	ring benchmark table, events/s and speed-up for work/raw/hetero/cancel at 1..8 threads; before = commit 59b1179	sim/modules/kernel/bench/bench_kernel.cpp, target netlab_kernel_bench, Release -DNETLAB_SANITIZE=OFF recorded; re-run 2026-12-22 on e36f0fb8
 sim/docs/kernel.md	273	B	hash	trace hashes work b852c836, raw 24225f5c; 400 and 199 windows	netlab_kernel_bench prints them; REGENERATED 2026-12-22 Release GCC 15.2 on e36f0fb8, both match, one run
 sim/docs/kernel.md	284	D	nodate	gprof profile: ~11 comparisons per event, half of kernel time in heap sift/insert/run_before; 56-byte inline Function	doc: -pg build in a scratch directory; no profile script or flags in tree; restore: label-as-dated
+sim/docs/kernel.md	304	B	nodate	kernel test suite wall time: ASan+UBSan ~30 s ...	netlab_kernel_tests; undated
+sim/docs/kernel.md	324	B	-	M/M/1 measured deviations (GCC, this branch): rho 0.5, L 0.0025 vs 4SE 0.024, W 0.0049 vs ...	the kernel's M/M/1 test prints and bounds them by 4 SE; test in sim/modules/kernel/tests
 sim/docs/model-authoring.md	634	B	-	compile/cache/invocation cost table, both builds: 0.77 ms vs 0.083 ms, 21.97 us vs 0.382 us, 3.19 vs 4.57 us	sim/modules/process/tests/test_compile.cpp:497 [.][measure]; command netlab_process_tests "[measure]" recorded with machine and compiler
 sim/docs/model.md	132	B	-	5000 nodes + 10000 links, 2.4 MB, best of 7 loads: ~4.6 ms Release, ~90 ms ASan	doc says a test asserts < 100 ms / < 300 ms (band, not the value); producer is the model test suite; command not spelled out beyond the suite
 sim/docs/mpls.md	36	C	nodate	clean-room scan result: nine literal-string hits, twenty 8-gram hits vs reference mpls/ rsvp/ include/	sim/tools/opnet/cleanroom_scan.py exists but block names no tool, no command, no arguments; reference corpus outside tree (~/opnet_std). Missing: recorded invocation
