@@ -31,11 +31,15 @@ using ObjId = std::uint32_t;
 // registration. `opnet_c_shim.cpp` asserts both the match and the separation.
 inline constexpr ObjId kInvalidObjId = static_cast<ObjId>(-2147483647);  // 0x80000001
 
-// Object types. The first group is what this module creates; the rest exist so that a ported
-// model can name the topology objects the real kernel knows (its own name list has
-// OPC_OBJTYPE_NODE_FIX/MOB/SAT, SUBNET_*, LKSIMP/LKDUP/LKBUS/LKTAP, PTTX/PTRX/PTTXCH/PTRXCH,
-// RATX/RARX/RATXCH/RARXCH, BUTX/BURX/BUTXCH/BURXCH, ANT, COMP, PATH, DEMAND_FLOW/CONN, WDOMAIN;
-// the model library writes NDFIX for NODE_FIX). Nothing creates them yet.
+// Object types. Network creates Network, Node, Processor, Queue, Stream, Statwire, Subqueue,
+// Generic, and since finding K43 PtTx, PtRx, PtTxCh, PtRxCh, LinkSimplex and LinkDuplex. The rest
+// exist so that a ported model can name the topology objects the real kernel knows; nothing
+// creates the bus, tap, radio, antenna, subnet, path, demand or wireless-domain types.
+//
+// The Meta* values are the reference's object META types (`kernel_include/p_obj_mtype_const.h:
+// 29-39`, which numbers them straight after the last object type for the same reason they sit at
+// the end here): a class of types that op_topo_assoc / op_topo_child accept wherever a type is
+// accepted. `matches` below is the membership test. No object ever HAS a meta type.
 enum class ObjType : std::uint8_t {
     Invalid = 0,
     Network,  // our addition: the top-level object (the kernel has no OPC_OBJTYPE_NETWORK)
@@ -73,8 +77,27 @@ enum class ObjType : std::uint8_t {
     DemandFlow,
     DemandConn,
     WDomain,
+    // The reference's two traffic-generator module types. Named so that the numbering a ported
+    // model sees is continuous (refport's opnet.h gives them these two values); nothing is one.
+    CGen,
+    IGen,
+    MetaSite,
+    MetaNode,
+    MetaLink,
+    MetaModule,
+    MetaQps,
+    MetaXmit,
+    MetaRecv,
+    MetaConn,
+    MetaSubnet,
+    MetaDemand,
+    MetaAll,
 };
 std::string_view to_string(ObjType t);
+// True when an object of type `actual` is what a caller asking for `wanted` means: the same type,
+// or a member of the meta type. Module is every node-domain module (processor, queue, transceiver,
+// antenna), Qps the two that run a process, Conn a stream or statistic wire.
+bool matches(ObjType actual, ObjType wanted);
 
 enum class IntrptType : std::uint8_t {
     Invalid = 0,
@@ -213,7 +236,10 @@ std::optional<FailMode> fail_mode_from(std::string_view s);
 enum class Compcode : std::uint8_t { Success, Failure };
 enum class TopoAssoc : std::uint8_t { In, Out, Through };
 enum class IntrptMethod : std::uint8_t { Scheduled, Forced };
-enum class ModuleKind : std::uint8_t { Processor, Queue };
+// PtTx and PtRx are the reference's point-to-point transmitter and receiver: a distinct object type
+// with channel children, which a link attaches to (Network::add_link). Here each still runs a
+// process model, because this product's transceiver pipeline is one.
+enum class ModuleKind : std::uint8_t { Processor, Queue, PtTx, PtRx };
 enum class SimErrorKind : std::uint8_t { Abort, Warning, Recover, Diagnostic };
 
 // OPNET's double sentinels. Verified in the shipped files: the `intrpt interval` attribute's

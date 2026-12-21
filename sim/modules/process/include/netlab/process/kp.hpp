@@ -116,6 +116,20 @@ inline constexpr ObjType OPC_OBJTYPE_PATH = ObjType::Path;
 inline constexpr ObjType OPC_OBJTYPE_DEMAND_FLOW = ObjType::DemandFlow;
 inline constexpr ObjType OPC_OBJTYPE_DEMAND_CONN = ObjType::DemandConn;
 inline constexpr ObjType OPC_OBJTYPE_WDOMAIN = ObjType::WDomain;
+inline constexpr ObjType OPC_OBJTYPE_CGEN = ObjType::CGen;
+inline constexpr ObjType OPC_OBJTYPE_IGEN = ObjType::IGen;
+// Object meta types (kernel_include/p_obj_mtype_const.h:29-39).
+inline constexpr ObjType OPC_OBJMTYPE_SITE = ObjType::MetaSite;
+inline constexpr ObjType OPC_OBJMTYPE_NODE = ObjType::MetaNode;
+inline constexpr ObjType OPC_OBJMTYPE_LINK = ObjType::MetaLink;
+inline constexpr ObjType OPC_OBJMTYPE_MODULE = ObjType::MetaModule;
+inline constexpr ObjType OPC_OBJMTYPE_QPS = ObjType::MetaQps;
+inline constexpr ObjType OPC_OBJMTYPE_XMIT = ObjType::MetaXmit;
+inline constexpr ObjType OPC_OBJMTYPE_RECV = ObjType::MetaRecv;
+inline constexpr ObjType OPC_OBJMTYPE_CONN = ObjType::MetaConn;
+inline constexpr ObjType OPC_OBJMTYPE_SUBNET = ObjType::MetaSubnet;
+inline constexpr ObjType OPC_OBJMTYPE_DEMAND = ObjType::MetaDemand;
+inline constexpr ObjType OPC_OBJMTYPE_ALL = ObjType::MetaAll;
 // our addition: the top-level object. UNVERIFIED as OPNET vocabulary -- neither the kernel's
 // name list nor the model library has OPC_OBJTYPE_NETWORK.
 inline constexpr ObjType OPC_OBJTYPE_NETWORK = ObjType::Network;
@@ -602,12 +616,17 @@ KpResult<bool> op_id_check(ObjId obj);  // true if the id names an object
 KpResult<ObjId> op_topo_parent(ObjId obj);
 KpResult<ObjId> op_topo_child(ObjId parent, ObjType type, int index);
 KpResult<int> op_topo_child_count(ObjId parent, ObjType type);
-// Streams/statwires attached to `module`: In = arriving, Out = leaving, Through = both.
-KpResult<ObjId> op_topo_assoc(ObjId module, TopoAssoc assoc, ObjType type, int index);
-KpResult<int> op_topo_assoc_count(ObjId module, TopoAssoc assoc, ObjType type);
+// The objects of `type` (a type or a meta type) associated with `obj`: In = arriving, Out =
+// leaving, Through = both. Any object -- module, stream, transceiver, link, node.
+KpResult<ObjId> op_topo_assoc(ObjId obj, TopoAssoc assoc, ObjType type, int index);
+KpResult<int> op_topo_assoc_count(ObjId obj, TopoAssoc assoc, ObjType type);
 // Far end of a stream/statwire seen from `module`.
 KpResult<ObjId> op_topo_connect(ObjId stream_or_wire, ObjId module);
 KpResult<int> op_topo_connect_count(ObjId stream_or_wire);  // always 1 for streams/wires
+// The reference's op_topo_connect pair under a name of our own, because the two KPs above took
+// the reference's names for a different question (finding K26): the objects matching `type` that
+// run from `from` to `to` -- streams between two modules, links between two nodes.
+KpResult<std::vector<ObjId>> topo_connecting(ObjId from, ObjId to, ObjType type);
 KpResult<ObjId> op_topo_object(ObjType type, int index);
 KpResult<int> op_topo_object_count(ObjType type);
 

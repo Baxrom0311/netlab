@@ -1,5 +1,6 @@
 #include "netlab/process/types.hpp"
 
+#include <initializer_list>
 #include <limits>
 
 namespace netlab::process {
@@ -42,8 +43,51 @@ std::string_view to_string(ObjType t) {
         case ObjType::DemandFlow: return "demand_flow";
         case ObjType::DemandConn: return "demand_conn";
         case ObjType::WDomain: return "wdomain";
+        case ObjType::CGen: return "cgen";
+        case ObjType::IGen: return "igen";
+        case ObjType::MetaSite: return "mtype_site";
+        case ObjType::MetaNode: return "mtype_node";
+        case ObjType::MetaLink: return "mtype_link";
+        case ObjType::MetaModule: return "mtype_module";
+        case ObjType::MetaQps: return "mtype_qps";
+        case ObjType::MetaXmit: return "mtype_xmit";
+        case ObjType::MetaRecv: return "mtype_recv";
+        case ObjType::MetaConn: return "mtype_conn";
+        case ObjType::MetaSubnet: return "mtype_subnet";
+        case ObjType::MetaDemand: return "mtype_demand";
+        case ObjType::MetaAll: return "mtype_all";
     }
     return "?";
+}
+
+bool matches(ObjType actual, ObjType wanted) {
+    if (actual == wanted) return true;
+    const auto any = [actual](std::initializer_list<ObjType> set) {
+        for (ObjType t : set)
+            if (t == actual) return true;
+        return false;
+    };
+    switch (wanted) {
+        case ObjType::MetaNode: return any({ObjType::Node, ObjType::NodeMobile, ObjType::NodeSat});
+        case ObjType::MetaSubnet:
+            return any({ObjType::SubnetFix, ObjType::SubnetMobile, ObjType::SubnetSat});
+        case ObjType::MetaSite:
+            return any({ObjType::Node, ObjType::NodeMobile, ObjType::NodeSat, ObjType::SubnetFix,
+                        ObjType::SubnetMobile, ObjType::SubnetSat});
+        case ObjType::MetaLink:
+            return any({ObjType::LinkSimplex, ObjType::LinkDuplex, ObjType::LinkBus, ObjType::LinkTap});
+        case ObjType::MetaQps: return any({ObjType::Processor, ObjType::Queue});
+        case ObjType::MetaXmit: return any({ObjType::PtTx, ObjType::BusTx, ObjType::RaTx});
+        case ObjType::MetaRecv: return any({ObjType::PtRx, ObjType::BusRx, ObjType::RaRx});
+        case ObjType::MetaModule:
+            return any({ObjType::Processor, ObjType::Queue, ObjType::PtTx, ObjType::PtRx, ObjType::BusTx,
+                        ObjType::BusRx, ObjType::RaTx, ObjType::RaRx, ObjType::Antenna, ObjType::CGen,
+                        ObjType::IGen});
+        case ObjType::MetaConn: return any({ObjType::Stream, ObjType::Statwire});
+        case ObjType::MetaDemand: return any({ObjType::DemandFlow, ObjType::DemandConn});
+        case ObjType::MetaAll: return actual != ObjType::Invalid && actual < ObjType::MetaSite;
+        default: return false;
+    }
 }
 
 std::string_view to_string(IntrptType t) {

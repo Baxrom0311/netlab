@@ -77,6 +77,32 @@ struct ModuleAttrs {
     std::uint32_t subqueues = 1;               // queue modules
     std::uint64_t pk_capacity = Subqueue::kInfinite;
     std::uint64_t bit_capacity = Subqueue::kInfinite;
+    std::uint32_t channels = 1;                // PtTx / PtRx modules: channel children
+};
+
+// A point-to-point link (finding K43). What is written here becomes the link object's attributes
+// under the reference's own names; a member left at its "not stated" value writes no attribute, so
+// a model that reads it gets the failure the reference's own error path is written for and not a
+// plausible number.
+struct LinkAttrs {
+    double data_rate = 0.0;       // "data rate", bits/sec; 0 = not stated
+    SimTime delay{};              // "delay", written in seconds
+    double ber = 0.0;             // "ber"
+    bool condition = true;        // "condition": enabled
+    std::uint32_t channel_count = 1;
+    std::string packet_formats;   // "packet formats"; empty = not stated
+    // Whether the link also carries packets: a stream from each transmitter's output 0 to the
+    // far receiver's input 0 with `delay`, owned by the link and NOT reported as a stream
+    // association of either transceiver (the reference's transmitter has no output stream).
+    bool carry = true;
+};
+// The transceivers a link joins. A simplex link runs tx_a -> rx_b and leaves the other two
+// invalid; a duplex link names all four, tx_a and rx_a in one node and tx_b and rx_b in another.
+struct LinkEnds {
+    ObjId tx_a = kInvalidObjId;
+    ObjId rx_a = kInvalidObjId;
+    ObjId tx_b = kInvalidObjId;
+    ObjId rx_b = kInvalidObjId;
 };
 
 struct NetworkConfig {
@@ -454,6 +480,9 @@ public:
     // Compound attribute `name` of `owner`: a Generic object whose rows are Generic children.
     KpResult<ObjId> add_compound(ObjId owner, std::string name);
     KpResult<ObjId> add_row(ObjId compound);
+    // A simplex or duplex point-to-point link between PtTx / PtRx modules: an object of type
+    // LinkSimplex / LinkDuplex under the top-level object. Each transceiver joins at most one link.
+    KpResult<ObjId> add_link(std::string name, LinkEnds ends, LinkAttrs attrs = {});
 
     // attributes
     // Writing an attribute of a stream or statistic wire updates the live object (its triggers,
@@ -606,8 +635,24 @@ public:
     };
     const StreamRec* stream(ObjId id) const;
     const WireRec* statwire(ObjId id) const;
-    // Streams (ObjType::Stream) or statwires (ObjType::Statwire) attached to `module`, by objid.
-    std::vector<ObjId> associations(ObjId module, TopoAssoc assoc, ObjType type) const;
+    struct LinkRec {
+        LinkEnds ends;
+        ObjId node_a = kInvalidObjId, node_b = kInvalidObjId;
+        bool duplex = false;
+        ObjId carrier_ab = kInvalidObjId, carrier_ba = kInvalidObjId;
+    };
+    const LinkRec* link(ObjId id) const;
+    // The link a transmitter or receiver is attached to, or nullopt.
+    std::optional<ObjId> link_of(ObjId transceiver) const;
+    // What op_topo_assoc answers: the objects matching `type` (a type or a meta type) associated
+    // with `obj` in that direction, each once. The table of who is associated with whom, and the
+    // reference call site each row was read from, is in sim/docs/process.md ("Topology
+    // associations"). Order is a property of the objects alone: connections in objid order, a
+    // link's `a` end before its `b` end.
+    std::vector<ObjId> associations(ObjId obj, TopoAssoc assoc, ObjType type) const;
+    // What the reference's op_topo_connect pair answers (NOT kp::op_topo_connect, see finding
+    // K26): the objects matching `type` that run from `from` to `to`.
+    std::vector<ObjId> connections(ObjId from, ObjId to, ObjType type) const;
 
     // statistics (deterministic order)
     const std::vector<Sample>* local_stat(ObjId module, std::string_view name, int index = kStatIndexNone) const;
@@ -643,6 +688,8 @@ private:
     KpStatus post_failure(ObjId obj, SimTime at, bool recover);
     void apply_statwire_attr(ObjId wire, std::string_view name, const AttrValue& v);
     void apply_stream_attr(ObjId stream, std::string_view name, const AttrValue& v);
+    void apply_channel_attr(ObjId obj, std::string_view name, const AttrValue& v);
+    bool is_carrier(ObjId stream) const;
 
     NetworkConfig cfg_;
     std::unique_ptr<kernel::Simulation> sim_;
@@ -658,6 +705,8 @@ private:
     std::map<ObjId, kernel::PartitionId> node_part_;
     std::map<ObjId, StreamRec> streams_;
     std::map<ObjId, WireRec> wires_;
+    std::map<ObjId, LinkRec> links_;
+    std::map<ObjId, ObjId> link_of_;  // transceiver -> link
     std::map<std::pair<kernel::ModuleId, kernel::ModuleId>, SimTime> lookahead_;
     std::vector<packet::PacketIdGenerator> pk_ids_;
     // Statistic collection policy (findings U1/K5). Two ordered lists rather than a set, because
