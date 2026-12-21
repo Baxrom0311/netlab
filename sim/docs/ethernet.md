@@ -229,6 +229,72 @@ file written at endsim. The dispatch keeps the hooks (BPDU classification by des
 grouped-port send, the QoS branch in `send_entity`) so they can be added without reshaping the
 module.
 
+## 6a. A hub client that is not a MAC (2026-12-21)
+
+A defect was routed here from #219: a hub port whose peer module is not a MAC was said to make the
+run spin at a fixed simulation time, because `read_attributes` discovers clients behind its ports
+and accepts whatever it finds, then writes that module's deference cells and schedules
+`kDeferenceOff` / `kCollisionOn` at it through `op_intrpt_schedule_remote` (`collsn_enter`,
+`dfr_off_enter`, `hold_exit`).
+
+**It does not reproduce.** Three constructions, each asserting that frames actually crossed:
+
+| case | result |
+|---|---|
+| control -- a MAC on both ports, 20-frame burst | feeder transmitted 20, peer received **20** |
+| feeder plus a non-MAC drain, 20-frame burst | feeder transmitted 20, drain received **20** |
+| two stations colliding plus a non-MAC drain | **16 collisions**, drain received **40** |
+
+The third is the one that matters: with 16 real collisions the hub scheduled `kCollisionOn` at a
+bare `eth_sink_v2` forty times and nothing went wrong. The three cases are kept as
+`[hub][nonmac]` -- they are this module's first coverage of a non-MAC client, and they would catch
+a regression even though they did not catch this.
+
+**The first attempt at this reproduction passed while proving nothing**, because it called
+`set_injector` (which only configures) without `inject` (which posts), so no frames were sent at
+all. It was caught only by adding the control and asserting the counts: the control gave the same
+figure as the case. A hub case that passes because the scenario did no work is not evidence, which
+is why every case above asserts a frame count rather than only that the run completed.
+
+### Why the hub must tolerate this rather than refuse it
+
+The first instinct was to refuse a non-MAC client by name, as this module already does for five
+other invalid topologies (concatenated hubs, mismatched rates, 10G, a cross-partition client).
+**The device library refutes that.** Measured over the 401 node models in
+`sim/modules/model/library/devices/`:
+
+- **4837 point-to-point transmitters and 4837 receivers, 0 unpeered.** 24 distinct process models
+  sit directly behind a ptp transmitter.
+- **2098 of those feeds are a MAC and 2769 are not -- 57% non-MAC.** `ip_dispatch` alone accounts
+  for 1110 feeds across 109 devices: layer 3 straight onto a PPP/SLIP serial port, which is right,
+  because a point-to-point serial line has no MAC.
+- **Three devices place a pure consumer directly on a transceiver with no MAC in the node at all**:
+  `Packet Discarder` (`oms_packet_discarder`, 2 ptp pairs, sole module), `tcp_traffic_analyzer`
+  (1 pair, sole module), and `starburst_edge` (`Starburst_edge` behind the tx, `starburst_sink` in
+  front of the rx).
+
+So joining `ethernet4_hub_adv` to `Packet Discarder` is a network in which **every module comes from
+the library and every one is a real device**, and the hub meets a non-MAC peer by the legitimate
+route -- across the link rather than inside its own node. Refusing by name would refuse a
+configuration the reference ships devices for. **The hub tolerates a non-MAC client; the cases
+above pin that it does.**
+
+Two supporting figures. All **7** devices containing `ethernet_hub_v2` contain *only*
+`ethernet_hub_v2` -- 8 to 512 transceivers and no sibling module -- so a client is always across a
+link. And **`eth_sink_v2` appears in 0 of the 401 node models**: the reference's own `sink` appears
+in 7 station devices and in every one sits behind a MAC *interface* processor (`eth_mac_intf`,
+`fddi_mac_intf`, `tr_mac_interface`, `srp_mac_intf`, `tdma_mac_intf`, `wlan_mac_intf`), never on a
+transceiver -- its documentation ("receives data from the MAC layer") confirmed by placement. The
+only library sink directly on a transceiver is `starburst_sink`, a different model in a non-Ethernet
+family, which is why "the library never does this" would have been the wrong conclusion to draw
+from the `sink` evidence alone.
+
+**Open:** the original hang is unexplained, not refuted. The probe that produced it has been asked
+for; until it is in hand, the honest statement is that it does not reproduce in these three shapes,
+not that it cannot happen. The census covers 401 of 404 node models -- the 3 absent are
+`skipped.tsv`'s `Ema_Model_Code_Gen` crashes, so a device placing a non-MAC on a transceiver could
+in principle hide in those three.
+
 ## 7. Validation against the reference simulator (status 2026-12-10, second session)
 
 `sim/validation` has three Ethernet cases, all built through `EthBuilder`. Two of them sit at a
