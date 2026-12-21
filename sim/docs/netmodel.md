@@ -84,7 +84,9 @@ away with, because `wlan_propdel.ps.c:23-24` builds the 802.11 300 m rule on
 299 792 458. The two constants are named separately and deliberately: a wired link's velocity is
 an attribute the reference reads from the model, so its fallback stays physical. Measured
 consequences, two runs: 300 m of flight is exactly 1 000 000 ps where it was 1 000 692, and
-received power rises by 0.0060 dB (`(3.0e8 / 299792458)^2 = 1.001385`).
+received power rises by 0.0060 dB (`(3.0e8 / 299792458)^2 = 1.001385`). (Issue #243: both
+re-measured 2026-12-21 on this machine, Debug build with ASan and UBSan, GCC 15.2.0. Section 2.1
+of `sim/docs/wireless.md` carries the full-precision powers, pathlosses and SNRs.)
 
 | # | Stage | Side | Default behaviour (ours) | Writes |
 |---|---|---|---|---|
