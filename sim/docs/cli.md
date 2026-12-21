@@ -460,7 +460,8 @@ inside a `netmodel::ProcessBehaviour`, blocked on two disjoint stream graphs. Re
 inter-node streams run under `netlab run` to exit 0; `simple_source` to `sink` across two nodes
 gives 203 events and 14 statistics; and that model's **run directory is byte-identical across 1 and
 2 partitions by 1, 2 and 4 threads** (`manifest.json` excluded, because it records the *requested*
-configuration). `registry/tests/test_instantiate.cpp` re-measures the same thing without the CLI,
+configuration) -- and byte-identical between the **GCC 15.2.0 and Clang 21.1.8 builds** as well,
+which is more than the determinism contract asks for and was worth measuring once. `registry/tests/test_instantiate.cpp` re-measures the same thing without the CLI,
 comparing every sample of every statistic, and asserts the partition and thread counts it got
 before comparing anything -- a comparison across six runs that all collapsed to one partition would
 pass without exercising what it claims.
