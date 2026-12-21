@@ -427,6 +427,10 @@ output that the reference does not have, which would break the comparison the na
 Every figure here came out of a run of this branch's tests; nothing is estimated.
 
 **Audited 2026-12-22 (#246), on `d9358e54`, GCC 15.2.0 and Clang 21.1.8, Debug + ASan/UBSan.**
+`netlab_framerelay_tests`: **118 151 assertions in 102 cases**, identical under both compilers and
+across three `--order rand` seeds. `ctest -E "collisions|validate_suite"` on the audited tree:
+**41 of 41, 0 failed, 1409.54 s**, one run, with no build running into that directory while it read
+it.
 **Eighty-four** figures and claims in this document were checked against a run on this machine or
 against the reference's own source: 24 source citations by line or byte offset, 14 reference
 attribute readings, 12 packet-format field widths, 11 compile-time or code constants, 9
