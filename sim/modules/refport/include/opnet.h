@@ -223,6 +223,22 @@ typedef struct {
     unsigned int    gen;
 } Stathandle;
 
+/* REFUSED, not missing. p_pro_type.h:22-30 gives the reference's Prohandle two members,
+ * `VosT_Address process_desc_ptr` and `int process_id`, and this has our own three identity words
+ * instead. Do not add the reference's names here.
+ *
+ * It looks closeable and it is not. ip/ip_rte_distrib_cpu.pr.c:432-433 is the ONLY source in all
+ * 555 that names either field, and it only COMPARES them, so no pointer is ever dereferenced and
+ * the names could be aliased over these words with a union. Probed on 2026-12-21: such a union
+ * compiles and keeps sizeof 12 / alignof 4, so the layout static_assert in src/opnet_c_shim.cpp
+ * still passes. It is wrong anyway. Identity here is (module, slot, gen) and the reference's test
+ * reads two fields, so two handles differing only in `gen` -- a restarted process and the one it
+ * replaced -- compare EQUAL under that test and unequal under ours. The file's whole job is
+ * deciding whether a packet arrived from its own parent process.
+ *
+ * So the cost of refusing is one .pr.c, and the cost of accepting is a process-identity test that
+ * compiles, passes, and quietly answers wrongly. Closing it properly means giving
+ * netlab::process::ProHandle the reference's own two members, not aliasing ours. */
 typedef struct {
     unsigned int    module;
     unsigned int    slot;
@@ -820,11 +836,8 @@ extern int          op_ev_type (Evhandle evhandle);
 extern OpT_uInt64   op_ev_id (Evhandle evhandle);
 extern Boolean      op_ev_equal (Evhandle a, Evhandle b);
 extern Evhandle     op_ev_current (void);
-/* DEVIATION. ev_prim_prototypes.h:58 returns the PREVIOUS client state pointer and this returns a
- * completion code, because netlab::process::kp::op_ev_state_install does not report the previous
- * pointer and inventing one would be a plausible wrong answer. dhcp/dhcp_client.pr.c:877,988 read
- * that return and so do not compile; closing it needs a change in the process module's KP. */
-extern Compcode     op_ev_state_install (void* client_state_ptr, void* state_print_proc);
+/* ev_prim_prototypes.h:58 -- returns the client state pointer that was installed before this call. */
+extern void*        op_ev_state_install (void* client_state_ptr, void* state_print_proc);
 extern void*        op_ev_state (Evhandle evhandle);
 extern Objid        op_ev_src_id (Evhandle evhandle);
 extern Ici*         op_ev_ici (Evhandle evhandle);

@@ -52,7 +52,7 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | ev | `op_ev_id` | implemented | yes | 4 |  |
 | ev | `op_ev_equal` | implemented | yes | 16 |  |
 | ev | `op_ev_current` | implemented | yes | 41 |  |
-| ev | `op_ev_state_install` | adapted | yes | 156 | print procedure ignored; state stays installed until replaced |
+| ev | `op_ev_state_install` | adapted | yes | 156 | print procedure ignored; returns the previously installed pointer |
 | ev | `op_ev_state` | implemented | yes | 21 | the state installed when the event was scheduled |
 | ev | `op_ev_src_id` | implemented | yes | 2 |  |
 | ev | `op_ev_ici` | implemented | yes | 12 | the ICI installed when the event was scheduled |

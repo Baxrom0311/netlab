@@ -25,6 +25,7 @@ add_executable(netlab_ethernet_tests
   tests/test_csmacd.cpp
   tests/test_burst.cpp
   tests/test_hub.cpp
+  tests/test_hub_nonmac.cpp
   tests/test_bus.cpp
   tests/test_bridge.cpp
   tests/test_stp.cpp
