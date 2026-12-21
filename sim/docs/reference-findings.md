@@ -2443,16 +2443,42 @@ should not spend it again.
   10 + 2 * 20 us against 10 + 2 * 9 us. An 11g station with a BSS identifier stays at
   28 000 000 ps either way, so an all-ERP infrastructure BSS does not move. Pinned by
   `W17: an 802.11g MAC outside an infrastructure BSS uses the 20 us slot`.
-- **Still open, and what it would take.** The `non_erp_present` half is not shipped: the same
-  raise *inside* a BSS, CWmin 31, `control_data_rate` at the 11b minimum mandatory rate, and
-  `operational_speed` capped at 11 or 5.5 Mbit/s against a non-ERP AP. Driving it needs three
-  things this module does not have, in this order: (1) the PHY type and BSS identifier of each
-  radio in `RadioRegistration`, so a MAC can discover a `Direct Sequence` peer in its own BSS the
-  way the reference's init walk does at lines 7691-7695 -- the MAC has no access to
-  `WirelessShared` at all today; (2) a non-ERP bit in the beacon body, which currently carries
-  only timestamp, interval, DS parameter set and supported rates, and the station-side response
-  at lines 4946-4975; (3) a non-ERP associate count at the access point (lines 3575-3595), which
-  is what makes the bit change during a run. Only (1) is needed for a static mixed BSS.
+- **Still open, and what it would take. The prerequisite this entry called blocking does not
+  block (checked 2026-12-21).** The `non_erp_present` half is not shipped: the same raise *inside*
+  a BSS, CWmin 31, `control_data_rate` at the 11b minimum mandatory rate, and `operational_speed`
+  capped at 11 or 5.5 Mbit/s against a non-ERP AP. What the entry said it needed, in order:
+  (1) the PHY type and BSS identifier of each radio in `RadioRegistration`, so a MAC can discover
+  a `Direct Sequence` peer in its own BSS the way the reference's init walk does at lines
+  7691-7695 -- "the MAC has no access to `WirelessShared` at all today"; (2) a non-ERP bit in the
+  beacon body, which currently carries only timestamp, interval, DS parameter set and supported
+  rates, and the station-side response at lines 4946-4975; (3) a non-ERP associate count at the
+  access point (lines 3575-3595), which is what makes the bit change during a run. Only (1) was
+  said to be needed for a static mixed BSS.
+  **(1) is true about `WirelessShared` and irrelevant, because the reference does not use anything
+  of the kind either -- it WALKS THE NETWORK, and we have that.** `op_topo_object` and
+  `op_topo_object_count` enumerate every object of a type (`process/src/kp.cpp:1941-1950`, both
+  `implemented` in `process-kp-coverage.md` with 55 and 62 existing uses), and
+  `op_ima_obj_attr_get` reads any attribute of any object. `WlanMac::read_attributes`
+  (`wireless/src/mac.cpp:200-207`) already reads its OWN `Physical Characteristics` and
+  `BSS Identifier` with exactly those calls through `op_id_self()`. A MAC can therefore read a
+  peer's PHY type and BSS identifier today, with tools this module already uses and no access to
+  `WirelessShared` at all -- which is precisely how the reference's init walk does it. **The
+  static mixed BSS is unblocked**; the remaining work is the behaviour, not the plumbing.
+  **And the reference ships an oracle for it.**
+  `models/std/example_networks/WLAN-11b_11g_coexistence.nt.m` is a mixed BSS by construction:
+  **4 nodes at `Direct Sequence` and 11 at `Extended Rate PHY (802.11g)`** (counted 2026-12-21
+  from `Ema_Model_Code_Gen`'s dump of it; the four are `OBJ_NT_NODE_FIXED` and the eleven
+  `OBJ_NT_NODE_MOBILE`). Promoting the four to 11g gives the same topology with the flag off, so
+  the pair isolates `non_erp_present` the way T19's no-failure control isolated the timeout.
+  **One obstacle is recorded so the next attempt does not pay for it twice:** a WLAN node's
+  promoted attributes are not materialised when `Ema_Model_Read` runs with no `-mod_dirs`, so
+  every `Ema_Object_Attr_Get (o, "Physical Characteristics", COMP_CONTENTS_SYMBOL, ...)` fails --
+  MEASURED, 0 of 15 nodes found -- and passing `-mod_dirs` over
+  `models\std\wireless_lan` aborts `Ema_Init`, which is the same abort the EMA corpus already
+  records for the built-in directory list. The flip program is written
+  (`~/netlab-oracles/opnet/ema/src/NLW17mk.em.c`, builds and runs) and is blocked only on that
+  read path. Note that the measurement is CORROBORATION, not a precondition: the reference's
+  behaviour here is already VERIFIED from its own source.
 
 ### W18 — a reception that overlaps our own transmission is spoiled at the MAC there, at the PHY here
 
