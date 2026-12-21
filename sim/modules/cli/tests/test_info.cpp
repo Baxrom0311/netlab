@@ -57,7 +57,10 @@ TEST_CASE("listings are stable and sorted") {
     CHECK(a.out == b.out);
     const auto csv = run_cli({"info", "--what", "processes", "--format", "csv"});
     REQUIRE(csv.code == cli::ExitCode::Ok);
-    CHECK(csv.out.starts_with("section,name,provider,runnable,attributes,statistics,description\n"));
+    // `graph`, not `runnable`: the column answers which of the two network graphs a model runs
+    // on, because a boolean that read "no" for every FSM process model in the build was answering
+    // "does it have a netmodel factory", which is not the same question (see cmd_info.cpp).
+    CHECK(csv.out.starts_with("section,name,provider,graph,attributes,statistics,description\n"));
     // Sorted by name: builtin.forwarder < builtin.sink < builtin.source < demo.counter.
     const auto fwd = csv.out.find("builtin.forwarder");
     const auto sink = csv.out.find("builtin.sink");

@@ -69,10 +69,25 @@ std::vector<Section> collect(const Registry& reg, const std::string& what) {
     std::vector<Section> out;
     const bool all = what == "all";
     if (all || what == "processes") {
-        Section s{"process_models", {"name", "provider", "runnable", "attributes", "statistics", "description"}, {}};
-        for (const auto* p : reg.process_models())
-            s.rows.push_back({p->name, p->provider, p->factory ? "yes" : "no",
-                              fmt_u64(p->attributes.size()), fmt_u64(p->statistics.size()), p->description});
+        // `graph` replaced a `runnable` column that answered the wrong question. It reported
+        // whether a model had a `netmodel::ProcessFactory`, so every FSM process model in the
+        // build read "runnable: no" -- while being perfectly runnable, on the other graph, which
+        // needs no factory at all. A column that says "no" about 92 of 96 models that do run is
+        // worse than no column: it told the reader the library was unusable.
+        //
+        //   netmodel  a factory: it runs in a model with links and transceivers.
+        //   process   an FSM process model: it runs in a model with inter-node streams.
+        //   both      a factory AND an FSM table.
+        //   neither   listed only; `netlab verify` says why.
+        Section s{"process_models", {"name", "provider", "graph", "attributes", "statistics", "description"}, {}};
+        const bool have_process_graph = reg.process_instantiator() != nullptr;
+        for (const auto* p : reg.process_models()) {
+            const bool nm = static_cast<bool>(p->factory);
+            const bool pr = static_cast<bool>(p->fsm_json) && have_process_graph;
+            const char* graph = nm && pr ? "both" : nm ? "netmodel" : pr ? "process" : "neither";
+            s.rows.push_back({p->name, p->provider, graph, fmt_u64(p->attributes.size()),
+                              fmt_u64(p->statistics.size()), p->description});
+        }
         out.push_back(std::move(s));
     }
     if (all || what == "nodes") {
