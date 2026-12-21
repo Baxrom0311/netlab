@@ -37,6 +37,15 @@
 // one.
 #include "netlab/apps/config.hpp"
 #include "netlab/registry/all_models.hpp"
+// Four cases below build a DELIBERATELY PARTIAL registry -- `register_std_models` alone, `apps`
+// alone, `ethernet` alone -- to show what a device census says against one, and two of them need
+// EthShared installed because the hub and bridge models read it at init. Those are the only
+// per-module includes left here, and each is used by a case that is making a point about that one
+// module rather than about the assembly.
+#include "netlab/apps/register.hpp"
+#include "netlab/ethernet/builder.hpp"
+#include "netlab/ethernet/shared.hpp"
+#include "netlab/process/models.hpp"
 
 namespace fs = std::filesystem;
 using namespace netlab;
