@@ -229,9 +229,28 @@ set_source_files_properties(ref/src/oms_auto_addr_support.ex.c ref/src/oms_pkt_a
 # actually over-read; the declaration is simply wrong. sim/AGENTS.md section 7 forbids bending a
 # reference header to fit, and here the header IS the defect, so neither it nor the sources are
 # touched. Finding K40.
+# -Wno-stringop-overread is a GCC spelling and Clang rejects it as an unknown warning option,
+# which -Werror turns into a hard error -- so the unconditional form broke the Clang build of the
+# whole tree, not just these two files. Guarded by compiler, measured on 2026-12-21 after the tree
+# would not configure under clang++ 21.1.8 at all. CONTRACT.md requires both compilers, so a
+# GCC-only flag must never be spelled unconditionally here again.
 set_source_files_properties(ref/src/tr_addr_resolve_sup.ex.c ref/src/tr_mac_op_v2.pr.c
   TARGET_DIRECTORY netlab_refport
-  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-stringop-overread")
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>")
+
+# ref/src/oms_dist_support.ex.c: `dist_handle` is genuinely read uninitialised. In the "scripted"
+# branch it is assigned only inside `if (dist_arg_count == 1)` (:191 and :305), and the branch
+# falls through to use it when that condition is false. Clang reports it as
+# -Wsometimes-uninitialized at every optimisation level; GCC's -Wmaybe-uninitialized reports it at
+# none, which is the measurement #223 already made for this exact conditional shape and the reason
+# netlab_refport_flow_gate exists. The header is not the defect here and neither is our build --
+# the reference reads a variable it never wrote. Finding K44, and the suppression is Clang-only
+# because GCC has nothing to suppress.
+set_source_files_properties(ref/src/oms_dist_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
 
 # ref/src/oms_pr.ex.c IS NOT COMPILED IN, and the reason is measured rather than chosen. It was,
 # for one commit on 2026-12-21, and ip_encap_v4 then DEADLOCKED: its INIT state calls oms_pr_attr_set

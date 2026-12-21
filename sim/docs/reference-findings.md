@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 32
+    open findings: 33
 
 ## Settled by a reading, and NOT a finding
 
@@ -9207,3 +9207,25 @@ should not spend it again.
 - **Tests:** `netlab_refport_tests "[tr]"` asserts the absence (`find_child` for `PtTx` and
   `LinkDuplex` returns nothing) in the case named for it, so that the day links exist the case has
   to be rewritten rather than quietly keep passing.
+### K44 — oms_dist_support reads dist_handle without ever writing it
+
+- **Module:** refport
+- **Status:** open 2026-12-21, VERIFIED by compiling with Clang 21.1.8
+- **Reference:** `oms/oms_dist_support.ex.c:191` and `:305`, both in the `strcmp (dist_name,
+  "scripted") == 0` branch
+- **Ours:** `sim/modules/refport/ref/src/oms_dist_support.ex.c` (carried verbatim, not patched);
+  the suppression and its reasoning are at `sim/modules/refport/CMakeLists.txt:243-253`
+- **What differs:** theirs. `dist_handle` is assigned only inside `if (dist_arg_count == 1)`, and
+  the branch goes on to use it when that condition is false. A `"scripted"` distribution declared
+  with no filename argument, or with two, reads a variable that was never written.
+- **Observable:** `clang++ 21.1.8` reports it at `-Wsometimes-uninitialized`, which is inside
+  `-Wall`, at **every** optimisation level. **GCC 15.2 reports it at none of `-O0`, `-O1` or `-O2`** --
+  the same measurement #223 made for this exact conditional shape, and the reason
+  `netlab_refport_flow_gate` exists at all. So the defect was in the tree from the moment the file
+  landed and the GCC-only build could not see it.
+- **Tests:** none added. The two sites are unreachable from any test we can write today, because
+  nothing in this product declares a `"scripted"` distribution; `netlab_refport_flow_gate` covers
+  the class, and a Clang build of the whole tree is what found this instance. **That is the finding
+  behind the finding: the tree had stopped being built with Clang, so the one compiler that reports
+  this class was not being run.**
+
