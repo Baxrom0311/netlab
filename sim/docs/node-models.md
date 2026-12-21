@@ -196,6 +196,15 @@ prints the whole census, so these figures are reproduced by running it.
 The registry, assembled from **every** registration entry point in the tree, holds **91** process
 models; the 401 devices name **165** distinct ones between them.
 
+**What these figures measure, stated plainly (2026-12-21).** They are counted against that
+91-name `netlab::process::ProcessModelRegistry`, which **no product code reaches**: every call of
+`register_ref_models` and all 7 calls of `instantiate_device` are in tests, and `netlab info`
+lists the three `netmodel::ProcessRegistry` factories instead, none of the 91 among them. So D1,
+D2 and D3 state **what a test can instantiate, not what `netlab run` can run**. They are measured
+and they are correct; they are narrower than they read. The two-registry split is described under
+"The two registries" below and is being closed separately - when it is, these figures should be
+re-measured rather than carried over.
+
 **The 2026-12-21 move is `tr_mac_op_v2`**, and it is the one this section predicted to the device:
 D1 33 -> 47 and D2 30 -> 44, the fourteen Token Ring bridges, switches and layer-4 switches, every
 one of them `ptp` with one channel. All fourteen are D3 as well, not merely D2:
