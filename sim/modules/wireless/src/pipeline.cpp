@@ -213,9 +213,12 @@ Stage chanmatch() {
         }
         const bool same_band = tx->min_frequency_hz == rx->min_frequency_hz && tx->bandwidth_hz == rx->bandwidth_hz;
         td.match = same_band ? MatchStatus::Valid : MatchStatus::Noise;
-        // A half-duplex radio cannot decode its own transmitter. The reception is kept as Noise
-        // so its power still reaches the carrier sense, but it is never delivered.
-        if (td.match == MatchStatus::Valid && td.rx.node == td.tx.node) td.match = MatchStatus::Noise;
+        // Finding W18: the same-node demotion that used to sit here is gone. `wlan_chanmatch` has
+        // no same-node test of any kind, because `wlan_rxgroup` has already excluded the station's
+        // own transmission from its own receiver group; demoting it to Noise here put its power
+        // into the receiver's accumulation, where the reference has none of it. The MAC learns
+        // that it was transmitting from its own transmitter-busy statistic, not from hearing
+        // itself (`WlanMac::self_overlap_`).
     };
 }
 

@@ -60,11 +60,13 @@ TEST_CASE("two ad-hoc nodes exchange frames and the ACK closes the handshake",
     CHECK(ma->retries() == 0);
 
     CHECK(s.s().receptions_accepted() > 0);
-    // Each station also receives its OWN transmission (the measured receiver-group default
-    // includes same-node receivers, which is how a station senses its own carrier). Those are
-    // marked Noise by the channel-match stage and so are counted as rejected: two per frame
-    // here, one data and one ACK, never fewer.
-    CHECK(s.s().receptions_rejected() == mb->msdus_delivered() + mb->acks_sent());
+    // Finding W18, 2026-12-21: REWRITTEN. This asserted that each station also receives its OWN
+    // transmission and that those self-receptions are counted as rejected, two per frame. They no
+    // longer exist: `wlan_rxgroup.ps.c:116-120` excludes a station's own receiver from its own
+    // group, so nothing of the kind is ever begun and nothing is rejected in a clean two-station
+    // exchange. The reference's station learns that it was transmitting from its own transmitter,
+    // not by hearing itself.
+    CHECK(s.s().receptions_rejected() == 0);
 
     // The statistics the validation harness compares, under the measured names.
     CHECK(s.stat_count(b.mac, stat::kThroughput) > 0);
@@ -226,9 +228,11 @@ TEST_CASE("a receiver out of the group is never reached at all", "[wireless][med
     REQUIRE(rxb != nullptr);
     CHECK(rxb->accepted() == 0);
     CHECK(rxb->rejected() == 0);
-    // The sender's OWN receiver is still in its group (the measured default includes same-node
-    // receivers), so the network as a whole did begin receptions - just not at b.
-    CHECK(s.s().receptions_begun() > 0);
+    // Finding W18, 2026-12-21: REWRITTEN. This asserted that the network as a whole still began
+    // receptions because the sender's own receiver was in its group. It is not any more
+    // (`wlan_rxgroup.ps.c:116-120`), and b is out of the group, so with no other receiver reachable
+    // not one reception begins anywhere.
+    CHECK(s.s().receptions_begun() == 0);
 }
 
 TEST_CASE("two overlapping transmissions interfere and both are lost", "[wireless][medium]") {

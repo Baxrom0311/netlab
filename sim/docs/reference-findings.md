@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 16
+    open findings: 14
 
 ## Settled by a reading, and NOT a finding
 
@@ -2483,8 +2483,9 @@ should not spend it again.
 ### W18 — a reception that overlaps our own transmission is spoiled at the MAC there, at the PHY here
 
 - **Module:** wireless
-- **Status:** open, **VERIFIED 2026-12-20 -- the blocker is gone and the answer is the opposite of
-  the one that would have closed this.** The entry said the reference's radio pipeline stages "are
+- **Status:** closed 2026-12-21, VERIFIED -- **fixed in three parts, each falsified on its own.**
+  VERIFIED 2026-12-20 first, when the blocker went and the answer came out the opposite of the one
+  that would have closed this. The entry said the reference's radio pipeline stages "are
   not in this extraction" and that until they were found it was undecidable whether the ecc stage
   also sets `accept` false for a self-overlapped reception, "which is exactly what would make its
   first disjunct true and collapse the EIFS difference to nothing". **The stages exist and are now
@@ -2521,13 +2522,51 @@ should not spend it again.
   unconditionally. This also corrects the parenthetical in the closed entry **W16**, "its own
   node's receiver is a member either way, `include_same_node` defaulting to true": it is a member
   here and is not one there.
-  **Still open, and now decidable rather than guessed.** The fix is two changes that must land
-  together, because either alone is worse than neither: exclude same-node receivers at `rxgroup`
-  as `wlan_rxgroup` does, which removes the self-interference, AND give the MAC the
-  `rcvd_bad_packet` equivalent, because without it a reception that overlapped our transmission
-  would now be ACCEPTED and delivered. That is a `medium` + `mac` + carrier-sense change in this
-  module, with `netlab_wireless_tests` and the collisions gate behind it, and it was not attempted
-  in a wave carrying five other findings (`sim/AGENTS.md` section 5).
+  **Fixed 2026-12-21, in one commit, in the three parts the entry predicted plus one it did not.**
+  1. `RxGroupCriteria::include_same_node` now defaults to **false**, and the same-node demotion is
+     gone from `stages::chanmatch`, which is where the reference has nothing of the kind.
+     **Falsified**: reverted alone, W16's case reads `2 == 1` on both receiver groups and the
+     station's own receiver is back in its own group.
+  2. `WlanMac::self_overlap_` is the `rcvd_bad_packet` equivalent, set at both of the reference's
+     sites -- a receiver's power rising above threshold while this station transmits, guarded to
+     at most one reception per transmission as `wlan_frame_transmit:1902-1906` guards it, and a
+     frame handed up while the transmitter is still busy -- and consumed in `accept_from_phy` as
+     one disjunction with the ecc stage's verdict, exactly as line 4360 writes it.
+     **Falsified**: reverted alone, `self_overlap_discards()` falls to **0** and two colliding
+     saturated stations deliver each other's frames, because with part 1 in place nothing spoils
+     the SNR any more. This is the part that makes part 1 safe.
+  3. The third part was NOT in the entry's list and is the one with teeth. Carrier sense derived
+     "we have stopped transmitting" from the self-reception's power falling, which stamped
+     `rcv_idle_time_`; part 1 takes that away. For a UNICAST sender nothing shows, because the
+     ACK that follows restamps the clock -- which is why **the DCF curve does not move at all**.
+     For a saturated BROADCAST sender there is no ACK and no response timeout: **MEASURED**, with
+     the stamp 623 frames in 0.5 s and a minimum inter-frame gap of 50 000 000 ps, exactly one
+     DIFS, which is what `origin/main` at 99b87c4d measured before any of W18; with the stamp
+     alone reverted, **679 frames and a minimum gap of ZERO**. The stamp is now taken from the
+     transmitter-busy statistic going low. That control -- the untouched tree measuring the same
+     50 000 000 ps as the fixed one -- is what shows the fix preserves the behaviour rather than
+     inventing it.
+  4. And line 4360's own gate, which the "What differs" paragraph below listed as a fourth
+     difference: the EIFS is armed unconditionally when the ecc stage rejected the frame, but for
+     one spoiled only by the flag it needs `expected_frame_type == WlanC_None` and an idle
+     transmitter. `note_bad_frame(bool arm_eifs)` now carries that test, so a station awaiting an
+     ACK or a CTS no longer arms an EIFS for a reception its own transmission spoiled. The 314 us
+     observable the entry derived is therefore gone too.
+  **Measured, this build** (Debug, ASan+UBSan, GCC 15): `netlab_wireless_tests` **17366 assertions
+  in 100 cases**, up from 17352 in 98 -- two new `[findings][w18]` cases. The saturated-BSS curve
+  is **bit-for-bit unchanged**: 0.859557, 0.839751, 0.804101 at 2, 5 and 10 stations, so the
+  ten-station headroom is still **0.039899** below 0.844 against the test's 0.040 band, and
+  `test_dcf.cpp` was not touched.
+  **Six existing cases had to be rewritten**, every one of them an assertion that had pinned the
+  mechanism this finding refutes rather than any behaviour: `test_pipeline.cpp` (the
+  default-constructed criteria), `test_medium.cpp` (self-receptions counted as rejected, two per
+  frame, and the lone sender's own group), `test_review_fidelity.cpp`,
+  `test_determinism_review.cpp` (a's own power statistic written by a's own transmissions), and
+  `test_wireless_findings.cpp` -- **W16's own case, whose parenthetical this entry had already
+  corrected in the wave before**.
+  **Residual, left open as part of W17's half:** the 11g signal-extension rollback at lines
+  4285-4313 still has no counterpart, so `rcv_idle_time` after an undecodable ERP-OFDM frame is
+  6 us later here than there. It is an 11g-only path and independent of everything above.
 - **Reference:** `wlan_mac.pr.m`
   (and, for the radio chain, `~/opnet_std/pipeline_stages/wlan_rxgroup.ps.c:116-120`,
   `wlan_chanmatch.ps.c:29-57`, `wlan_inoise.ps.c:62-77`, `wlan_ecc.ps.c`), read with
@@ -2554,12 +2593,15 @@ should not spend it again.
   lines 4285-4313 an ERP-OFDM reception marked bad sets `disable_signal_extension`, so
   `rcv_idle_time` is rolled back to `current_time - WLANC_11g_SIGNAL_EXTENSION` instead of being
   set to `current_time`: a frame that could not be decoded cannot have carried the 6 us extension.
-- **Ours:** `sim/modules/wireless/src/pipeline.cpp:194-202` (`stages::chanmatch`) and `:153`
-  (the `include_same_node` test in `stages::rxgroup`);
-  `sim/modules/wireless/include/netlab/wireless/pipeline.hpp:115` (the default);
-  `sim/modules/wireless/src/medium.cpp` `RadioReceiver::refresh_noise`;
-  `sim/modules/wireless/src/mac.cpp` `note_bad_frame`
-- **What differs:** This module has no such flag. Our medium folds the node's own transmitter into
+- **Ours:** `sim/modules/wireless/src/pipeline.cpp` (`stages::chanmatch`, the demotion removed) and
+  the `include_same_node` test in `stages::rxgroup`;
+  `sim/modules/wireless/include/netlab/wireless/pipeline.hpp` (`RxGroupCriteria`, the default);
+  `sim/modules/wireless/src/mac.cpp` `note_bad_frame`, `accept_from_phy`,
+  `handle_common_interrupt` and `send_frame`;
+  `sim/modules/wireless/include/netlab/wireless/mac.hpp` (`self_overlap_`,
+  `self_overlap_armable_`, `self_overlap_discards_`)
+- **What differs:** *(as filed; all four of these are now fixed -- see the status)* This module has
+  no such flag. Our medium folds the node's own transmitter into
   the interference of a concurrent reception instead -- `chanmatch` demotes a same-node
   transmission to `MatchStatus::Noise` so its power still reaches the noise accumulator -- and the
   reception is therefore rejected by the ecc stage, handed up with `Accept` 0, and turned into
@@ -3454,7 +3496,10 @@ should not spend it again.
 ### T19 — the window-availability helper runs Nagle's clock, and in one mode cancels a go-back-N resend
 
 - **Module:** tcp
-- **Status:** open, VERIFIED (2026-12-20) on the reading, NOT MEASURED against the reference --
+- **Status:** closed 2026-12-21 REFUTED, VERIFIED -- **refuted by running the reference**, which
+  is the only thing that could settle it. Measured on the OPNET
+  14.5.A VM; probe, scenarios and figures at `~/netlab-oracles/opnet/t19-nagle-gobackn/`.
+  Was: open, VERIFIED (2026-12-20) on the reading, NOT MEASURED --
   split out of T18, which named this site and was half wrong about it. `tcp_snd_total_data_size`
   (`:4978-5145`) is a window-availability function, and its tail runs the Nagle arm/write block
   (`:5082-5110`) once per CALL, with no segment-size test of any kind -- unlike
@@ -3475,12 +3520,43 @@ should not spend it again.
     arms the clock and returns 0, `bytes_to_be_resent == 0`, and `tcp_una_buf_process` returns at
     `:4574-4577` **without resending anything**. A go-back-N retransmission is abandoned because
     Nagle's algorithm refused a segment size that was never asked for.
-  **Why it is not fixed.** The second consequence is a behaviour change, not a statistic, and it
-  reads as a defect of the reference's own model rather than an intended rule -- which is exactly
-  the class AGENTS.md section 2 says to measure rather than read. Settling it needs a reference run
-  with `Nagle = Per-Send`, no SACK, and a timeout-driven go-back-N; no probe under
-  `~/netlab-oracles/opnet/ema/` covers TCP yet. Filed with the reading explicit so the run has
-  something to confirm or refute.
+  **The run was made and it refutes both consequences.** The entry asked for "a reference run with
+  `Nagle = Per-Send`, no SACK, and a timeout-driven go-back-N" and said no probe covered TCP.
+  **The blocker was false**: `~/netlab-oracles/opnet/ema/src/nltcp.em.c` and `nltcp_capture.sh`
+  were already a complete TCP probe carrying `Sent Segment Sequence Number`, `Congestion Window
+  Size`, `Flight Size` and `Retransmission Count`. `NLT19mk.em.c` extends it with the two TCP
+  attributes (both enumerated INTEGERS, not toggles -- `COMP_TOGGLE` is refused -- and both read
+  back after setting) and a `Failure Recovery` node that fails the link over a window. A total
+  link failure is the point: it destroys every segment AND every ACK in flight, so no duplicate
+  ACK can arrive, the duplicate-ACK threshold is never met, and recovery can only come from the
+  retransmission timer. A bit error rate would not do, because the ACKs after a single dropped
+  segment are duplicates and that is the fast-retransmit path this finding is not about.
+  **MEASURED 2026-12-21**, seed 1, 30 s, `-kernel_type optimized`, failure window 2.0-2.3 s with
+  the transfer starting at 1.0 s. Server-side sent-segment samples and retransmission samples:
+  **no failure 407 and an EMPTY retransmission series; Nagle Disabled 415 and 10; Enabled_RFC 415
+  and 10; Enabled_Optimized 415 and 10.** The no-failure control is what makes the rest mean
+  anything -- without it there are no retransmissions at all, so the 10 are the timeout-driven
+  go-back-N this finding is about. **The three Nagle settings are byte-identical**, and not only in
+  those two columns: the whole `-vector_header` export of all nineteen probed statistics matches
+  between the three runs once the run name is normalised, down to the server sent-sequence mean
+  543296.83050847461 and variance 29853369724.678223. `Send Delay (Nagle's)` has **zero samples in
+  all four runs on both hosts**.
+  **Why, and the entry's own citation is what refutes it.** (1) `unacked_data_exist` is
+  `unacked_data_exist_before_send_started`, computed at `:4371` as `tcp_seq_lt (snd_una, snd_nxt)`.
+  The argument this entry makes for the RFC half -- "`tcp_timeout_retrans` has just set
+  `snd_nxt = snd_una`, so `tcp_seq_gt (snd_nxt, snd_una)` is false" -- makes
+  `tcp_seq_lt (snd_una, snd_nxt)` false by the identical fact. The entry applied it to one branch
+  of the disjunction and not the other. `tcp_new_reno_retransmit` is blunter: it calls
+  `tcp_una_buf_process (OPC_FALSE)` with the flag hard-coded (`:7955`). (2) Even where the flag is
+  true, after a timeout there is one segment of window and the Nagle block has nothing to gate:
+  `tcp_timeout_retrans` sets `cwnd = snd_mss` (`:2577`) and then sends the first retransmitted
+  segment itself through `tcp_seg_send_ext` (`:2666`). (3) The RFC consequence fails separately:
+  the write at `:5107` is guarded by `nagle_limit_time > 0.0`, so the stopwatch is read only if it
+  was started, and it starts only when the block previously REFUSED to send. A bulk transfer of
+  full 1460-byte segments never gives Nagle anything to refuse. The entry's reading of the else
+  branch omits that guard.
+  **Nothing is implemented and nothing needs to be.** Our go-back-N sweep already behaves as the
+  reference's measurably does.
 - **Reference:** `tcp_conn_v3.pr.c:4978-5145` (`tcp_snd_total_data_size`), `:5082-5110` (the Nagle
   block in its tail), `:4999-5002` and `:5014-5051` (the two early returns that keep the
   retransmission paths out of it), `:4572` and `:4574-4577` (the go-back-N call and the abandon),
@@ -3491,10 +3567,13 @@ should not spend it again.
 - **What differs:** Our go-back-N sweep is gated on the send and congestion windows directly and
   never runs Nagle's test, so it neither writes a Nagle sample at the retransmission nor can be
   cancelled by one.
-- **Observable:** With `Nagle = Enabled_RFC`, one extra `TCP Connection.Send Delay (Nagle's) (sec)`
-  sample per timeout-driven go-back-N there and none here. With `Per-Send`, the reference sends
-  nothing at all on that timeout and recovers only on the next one, so its transfer takes at least
-  one further RTO; ours resends immediately. Not measured either side.
+- **Observable:** *(as filed, and both halves are now measured and false)* With
+  `Nagle = Enabled_RFC`, one extra `TCP Connection.Send Delay (Nagle's) (sec)` sample per
+  timeout-driven go-back-N there and none here. With `Per-Send`, the reference sends nothing at all
+  on that timeout and recovers only on the next one, so its transfer takes at least one further
+  RTO; ours resends immediately. **Measured 2026-12-21: the reference writes NO Nagle sample in
+  either mode and resends immediately in both, identically to Nagle switched off.** There is no
+  observable, and therefore nothing for this module to reproduce.
 
 ### R1 — the convergence statistics are written per event here and per convergence cycle in the reference
 
