@@ -93,7 +93,7 @@ TEST_CASE("the distance cliff: delivery falls off a precipice, and SNR is what s
     // MEASURED by this test's own sweep (40 MSDUs offered at each distance, seed 1):
     //   100-750 m: 40 of 40 delivered.  800-850 m: 40 of 40.  900 m: 36.  1000 m: 6.
     //   1200 m and beyond: 0, although the receptions still begin.
-    const double lambda = netmodel::kSpeedOfLight / 2'412'000'000.0;
+    const double lambda = netmodel::kReferencePropagationVelocity  /* W21 */ / 2'412'000'000.0;
     const double thresh = std::pow(10.0, -95.0 / 10.0) / 1000.0;
     const double power_cliff = (lambda / (4.0 * 3.14159265358979323846)) * std::sqrt(0.005 / thresh);
     CHECK(power_cliff == Approx(1244.0).margin(5.0));
@@ -177,16 +177,20 @@ TEST_CASE("carrier is sensed only after the signal has propagated", "[wireless][
 
     // The transmission starts at t = 1 s (the source's first packet at its start time, which
     // the MAC sends after finding the medium idle for a DIFS).
-    const SimTime start = tn - SimTime::from_seconds(300.0 / netmodel::kSpeedOfLight);
-    CHECK(tf == start + SimTime::from_seconds(3000.0 / netmodel::kSpeedOfLight));
-    // 300 m is 1 000 692 ps of flight and 3000 m is 10 006 922 ps.
-    // 300 m is 1 000 692 ps of flight (300 / 299 792 458 s) and 3000 m is 10 006 923 ps.
-    CHECK((tn - start).ps() == 1'000'692);
-    CHECK((tf - start).ps() == 10'006'923);
+    const SimTime start = tn - SimTime::from_seconds(300.0 / netmodel::kReferencePropagationVelocity);
+    CHECK(tf == start + SimTime::from_seconds(3000.0 / netmodel::kReferencePropagationVelocity));
+    // Finding W21, 2026-12-21: the reference's radio stages divide by `PROP_VELOCITY = 3.0E+08`,
+    // not by the physical constant, so 300 m is a flight of EXACTLY one microsecond and 3000 m of
+    // exactly ten. That is not a coincidence of this test: `wlan_propdel.ps.c:23-24` builds the
+    // standard's 300 m / 1 us rule on the identity (`/* i.e. PROP_VELOCITY * 1 usec = 300 m */`),
+    // which holds only at 3.0E+08. These figures were 1 000 692 and 10 006 923 ps.
+    CHECK((tn - start).ps() == 1'000'000);
+    CHECK((tf - start).ps() == 10'000'000);
     CHECK(tf > tn);
     // Nine microseconds of difference, which in 802.11b is almost half a slot time: enough for
     // the nearer station to win a contention the further one is still blind to.
-    CHECK((tf - tn).ps() == 9'006'231);
+    // W21: 2700 m at the reference's 3.0e8 is exactly 9 us; it was 9 006 231 ps.
+    CHECK((tf - tn).ps() == 9'000'000);
 
     // And the sender's own transmitter busy statistic rose at `start`, before either receiver.
     const auto* busy = s.n().local_stat(a.tx, stat::kRadioTxBusy);
