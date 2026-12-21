@@ -64,6 +64,11 @@ std::string read_file(const fs::path& p) {
     return ss.str();
 }
 
+// Measured by the D3 case below and pinned here so that a device gaining or losing a transceiver
+// object is a change somebody has to make on purpose.
+constexpr std::size_t kPtTxObjects = 1264;
+constexpr std::size_t kPtRxObjects = 1264;
+
 std::vector<model::Model> load_library() {
     std::vector<fs::path> files;
     for (const auto& e : fs::directory_iterator(library_dir()))
@@ -513,7 +518,7 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
     const auto have = product_models();
     const auto c = model::census(devices, have);
 
-    std::size_t ran = 0;
+    std::size_t ran = 0, pttx = 0, ptrx = 0;
     for (const auto& d : c.per_device) {
         if (!d.buildable() || d.shape.transceivers == 0) continue;  // the 8 already covered above
         const NodeModel* nm = nullptr;
@@ -531,6 +536,22 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
         auto inst = model::instantiate_device(net, *nm);
         REQUIRE(inst.has_value());
         REQUIRE(inst->modules.size() == d.shape.processors + d.shape.transceivers);
+        // Each transceiver is the reference's own object type with its one channel under a
+        // `channel` compound (finding K43), and none is a processor any more.
+        for (const auto& m : nm->modules) {
+            if (model::medium_of(m) == model::Medium::None) continue;
+            const process::ObjId id = inst->module(m.name);
+            const bool is_tx = m.kind == netlab::model::ModuleKind::Transmitter;
+            REQUIRE(net.object(id).type == (is_tx ? process::ObjType::PtTx : process::ObjType::PtRx));
+            const auto comp = net.attr(id, "channel");
+            REQUIRE(comp.has_value());
+            const auto& chans = net.object(std::get<process::ObjId>(*comp)).children;
+            REQUIRE(chans.size() == 1);
+            REQUIRE(net.object(chans[0]).type == (is_tx ? process::ObjType::PtTxCh : process::ObjType::PtRxCh));
+            // A device on its own has no link, which is why its token-ring MACs stay unconnected.
+            REQUIRE(net.link_of(id) == std::nullopt);
+            ++(is_tx ? pttx : ptrx);
+        }
         // Instantiating is not the claim. The claim is that the device's own models run: begsim
         // reaches every module, the transceivers register their statistics, the statistic wires
         // the document describes deliver, and the run completes without the FSM engine aborting.
@@ -556,6 +577,52 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
     // through this kernel in fourteen devices of the library, for a simulated second each, with the
     // live point-to-point transmitter and receiver statistics asked of the running modules.
     CHECK(ran == 36);
+    // The point transmitter and receiver objects those 36 devices hold between them.
+    CHECK(pttx == kPtTxObjects);
+    CHECK(ptrx == kPtRxObjects);
+}
+
+// ---- two library devices joined by a link (finding K43) ----------------------------------------
+
+TEST_CASE("a link between two library devices is what each port's MAC finds", "[devices][coverage][transceiver][links]") {
+    const auto lib = load_library();
+    const auto devices = devices_of(lib);
+    const NodeModel* nm = nullptr;
+    for (const auto* x : devices)
+        if (x->name == "tr2_switch_adv") nm = x;
+    REQUIRE(nm != nullptr);
+
+    process::Network net(process::NetworkConfig{});
+    auto env = std::make_shared<apps::AppsEnv>();
+    register_everything(net, env);
+    ethernet::EthShared shared;
+    ethernet::EthShared::install(net, shared);
+    auto a = model::instantiate_device(net, *nm, "sw_a");
+    auto b = model::instantiate_device(net, *nm, "sw_b");
+    REQUIRE(a.has_value());
+    REQUIRE(b.has_value());
+    process::LinkAttrs la;
+    la.data_rate = 1.6e7;
+    la.delay = SimTime::from_us(1);
+    const auto lk = net.add_link("a0_b0", process::LinkEnds{a->module("phy_tx_0"), a->module("phy_rx_0"),
+                                                             b->module("phy_tx_0"), b->module("phy_rx_0")}, la);
+    REQUIRE(lk.has_value());
+
+    using V = std::vector<process::ObjId>;
+    const auto out = process::TopoAssoc::Out;
+    // The reference's walk, tr/tr_mac_op_v2.pr.c:3078-3081 and :2536-2541, over the library's own
+    // wiring: port 0's MAC reaches its transmitter, the link, the far receiver and the far MAC.
+    CHECK(net.associations(a->module("mac_0"), out, process::ObjType::PtTx) == V{a->module("phy_tx_0")});
+    CHECK(net.associations(a->module("phy_tx_0"), out, process::ObjType::MetaLink) == V{*lk});
+    CHECK(net.associations(*lk, out, process::ObjType::PtRx) == V{a->module("phy_rx_0"), b->module("phy_rx_0")});
+    CHECK(net.associations(b->module("phy_rx_0"), out, process::ObjType::MetaQps) == V{b->module("mac_0")});
+    CHECK(net.connections(a->node, b->node, process::ObjType::MetaLink) == V{*lk});
+    // Port 1 of each device has no link and is still the unconnected port.
+    CHECK(net.associations(a->module("mac_1"), out, process::ObjType::PtTx) == V{a->module("phy_tx_1")});
+    CHECK(net.associations(a->module("phy_tx_1"), out, process::ObjType::MetaLink).empty());
+    // NOT RUN, and that is the honest limit of this case: with a link attached, tr_mac_op_v2's
+    // `init` takes its connected branch and stops at the process registry's pointer attribute
+    // (finding K49; netlab_refport_tr_ring_next_blocker is the gate). D3 does not move.
 }
 
 TEST_CASE("a frame reaches a library hub through its own receiver", "[devices][coverage][transceiver]") {
