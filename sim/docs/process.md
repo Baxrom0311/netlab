@@ -440,12 +440,114 @@ simulation attributes. Object types: the model library writes `OPC_OBJTYPE_NDFIX
 own name list has `OPC_OBJTYPE_NODE_FIX`; both are offered, together with the mobile/satellite
 node and subnet types, `LKSIMP/LKDUP/LKBUS/LKTAP`, `PTTX/PTRX/PTTXCH/PTRXCH`,
 `RATX/RARX/RATXCH/RARXCH`, `BUTX/BURX/BUTXCH/BURXCH`, `ANT`, `COMP`, `PATH`,
-`DEMAND_FLOW/DEMAND_CONN` and `WDOMAIN`, so a ported model can name them (nothing creates them
-yet). `OPC_OBJTYPE_NETWORK` is **ours** (**UNVERIFIED**: it is in neither name list).
+`DEMAND_FLOW/DEMAND_CONN` and `WDOMAIN`, so a ported model can name them. Of those, the
+point-to-point family is created (section 8.1); nothing creates the rest.
+`OPC_OBJTYPE_NETWORK` is **ours** (**UNVERIFIED**: it is in neither name list).
 Topology: `op_id_self` (module), `op_topo_parent` (node), `op_topo_child(_count)`
-by type, `op_topo_assoc(_count)` with `OPC_TOPO_ASSOC_IN/OUT/THROUGH` over streams and statwires,
-`op_topo_connect(stream, module)` (far end), `op_id_from_name`, `op_id_to_type`, `op_topo_object(_count)`,
-`op_ima_obj_hname_get` (`node.module`).
+by type or meta type, `op_topo_assoc(_count)` with `OPC_TOPO_ASSOC_IN/OUT/THROUGH` from any
+object (section 8.1 has the table), `op_topo_connect(stream, module)` (far end - **not** the
+reference's meaning, which is `topo_connecting(from, to, type)`; finding K26), `op_id_from_name`,
+`op_id_to_type`, `op_topo_object(_count)`, `op_ima_obj_hname_get` (`node.module`).
+
+### 8.1 Point transceivers, links and topology associations (finding K43, 2026-12-22)
+
+Until this section, `Network` created nodes, modules, streams, statistic wires and compound
+attributes, and every inter-node object the reference's models walk was a name with nothing behind
+it. It now creates the point-to-point family. Bus (`LKBUS`, `LKTAP`, `BUTX/BURX`), radio
+(`RATX/RARX`, `ANT`), subnets, paths and demands are **not** created; a walk that asks for one
+gets the empty answer.
+
+**The object model, as the reference's own code reads it.** Line numbers are the extraction's
+(`~/opnet_std/std/`); our verbatim copies under `refport/ref/src/` carry a header and run a few
+lines later.
+
+| object | type | parent | how reference code reaches it |
+|---|---|---|---|
+| point transmitter | `OPC_OBJTYPE_PTTX` (17 in `kernel_include/p_objtype_const.h:54`) | the node | `op_topo_assoc (mac, OUT, PTTX, 0)`, `tr/tr_mac_op_v2.pr.c:3074`; `op_topo_parent (tx)` is the node, `utilities/oms/oms_pipeline.ex.c:182` |
+| point receiver | `OPC_OBJTYPE_PTRX` (18) | the node | `op_topo_assoc (mac, IN, PTRX, i)`, `bridges/bridge_gw.ex.c:161` |
+| the `channel` compound | compound attribute object | the transceiver | `op_ima_obj_attr_get (tx, "channel", &comp)`, 16 call sites in 8 files; `op_topo_parent (comp)` is the transmitter, `oms_pipeline.ex.c:181` |
+| transmitter / receiver channel | `OPC_OBJTYPE_PTTXCH` (28) / `PTRXCH` (27) | **the compound**, not the transceiver | `op_topo_child (comp, PTTXCH, i)`: all nine `PTTXCH` child calls in the 555 sources pass the compound; `oms_pipeline.ex.c:180` walks back up |
+| simplex / duplex link | `OPC_OBJTYPE_LKSIMP` (6) / `LKDUP` (7) | the subnet (here the top-level object) | `op_topo_assoc (tx, OUT, OPC_OBJMTYPE_LINK, 0)`, `tr_mac_op_v2.pr.c:2492` |
+
+`ModuleKind::PtTx` / `PtRx` create the first two (still a module that runs a process, because this
+product's transceiver pipeline is one), with `ModuleAttrs::channels` children under a `channel`
+compound. `Network::add_link (name, LinkEnds, LinkAttrs)` creates the last: `LinkEnds{tx_a, rx_b}`
+is simplex, all four is duplex. A link also carries packets unless `LinkAttrs::carry` is off: one
+stream per direction from the transmitter's output 0 to the far receiver's input 0 with the link's
+delay, owned by the link and **not** reported as a stream of either transceiver.
+
+**Object meta types.** `OPC_OBJMTYPE_SITE/NODE/LINK/MODULE/QPS/XMIT/RECV/CONN/SUBNET/DEMAND/ALL`
+(`kernel_include/p_obj_mtype_const.h:29-39`) are `ObjType::Meta*`, accepted wherever a type is
+(`matches (actual, wanted)` in `types.hpp`). `MODULE` is taken to be every node-domain module and
+`QPS` the processor and the queue; the header gives the names and not the membership, so those two
+are a reading (**UNVERIFIED** against a run).
+
+**What `op_topo_assoc (obj, direction, type)` answers** (`Network::associations`). Each row is one
+the reference's code asks, with the site it was read from; each is asserted in
+`process/tests/test_links.cpp`.
+
+| from | direction | asked for | answer | read from |
+|---|---|---|---|---|
+| module | OUT / IN | `STRM`, `STATWIRE` | its streams / wires, objid order | as before |
+| module | OUT | `PTTX`, `XMIT`, `QPS`, `MODULE`, `PROC`, `QUEUE` | the modules of that type at the far end of its out streams and wires, each once | `tr_mac_op_v2.pr.c:3074`, `:1694-1703` ("the built-in association ordering") |
+| module | IN | `PTRX`, `RECV`, `MODULE`, ... | the same, inbound | `bridge_gw.ex.c:156`, `atm/ams_support_v2.ex.c:83-102` (which says a neighbour may be joined by statistic wires alone) |
+| stream | OUT / IN | a module type | the module at its destination / source | `oms_tan.ex.c:134`, `:190`, `ams_support_v2.ex.c:243` |
+| transmitter | OUT | `LINK`, `LKDUP`, `LKSIMP` | the link it feeds | `tr_mac_op_v2.pr.c:3077`, `ethernet/ethernet_mac_v2.pr.c:503`, `frelay/frms_topo_support.ex.c:310` |
+| transmitter | OUT | `PTRX`, `RECV` | the receiver at the **far** end of its link | `fc/fc_supp.ex.c:2350-2355`, `tr_mac_op_v2.pr.c:1734` |
+| receiver | IN | `LINK` | the link that feeds it | `bridge_gw.ex.c:164` |
+| receiver | OUT | `QPS`, `PROC`, `QUEUE`, `MODULE`, `STRM` | its module, its stream | `tr_mac_op_v2.pr.c:1632`, `:1637`, `:2540`; `oms_tan.ex.c:121-130` |
+| link | IN | `PTTX`, `XMIT` | its transmitters: one, or two on a duplex link | `atm/ams_atm_sw_v3.pr.c:922` (`!= 2`), `tr_mac_op_v2.pr.c:1684-1686` |
+| link | OUT | `PTRX`, `RECV` | its receivers: one, or two | `ams_atm_sw_v3.pr.c:923`, `oms_tan.ex.c:108-117` |
+| link | OUT / IN / THROUGH | `NDFIX` | duplex: both nodes in every direction; simplex: source IN, destination OUT | `tr_mac_op_v2.pr.c:2493-2498` ("two possible outbound associations for duplex links"), `ethernet/ethernet_notif_log_support.ex.c:775-776`, `rsvp/rsvp.pr.c:4805-4806` |
+| node | OUT / IN | `LINK`, `LKDUP`, `LKSIMP` | its links; a simplex link only in its own direction | `isis/isis_gw.ex.c:141`, `fc_supp.ex.c:63`, `:80`, `ams_atm_sw_v3.pr.c:1116` |
+
+`op_topo_connect (a, b, type, i)` in the reference's meaning (finding K26) is
+`Network::connections`: the objects that are an OUT association of `a` and an IN association of
+`b` - streams between two modules, and links between two **nodes**
+(`tr_mac_op_v2.pr.c:1617`, `:1785-1791`, which asks one direction and then the other).
+
+**Read from usage, not measured.** Every row above is what reference code *expects*; none was
+obtained by running the reference and printing the answer. Three things in particular are choices:
+a duplex link's `a` end is index 0 (every caller found tests both indices, so no call site
+depends on it); a module asked for neighbour modules gets each **once** however many connections
+join them; and a receiver asked for `IN, PTTX` gets nothing, because no reference source asks. A
+probe process model run in the reference installation would settle all three and has not been
+written.
+
+**Attributes.** Counted over the 555 sources: `op_ima_obj_attr_*` calls whose object argument is
+named for a transceiver, channel or link (the classification is by variable name, so it is a
+ranking and not a census).
+
+| attribute | read (sites / files) | written | on | here |
+|---|---|---|---|---|
+| `name` | 19 / 9 | 0 | link, receiver, node | answered for every object (`Network::attr`) |
+| `channel` | 16 / 8 | 0 | transmitter, receiver | the compound's objid |
+| `data rate` | 13 / 10 | 3 | channel, link | the channel's and its module's are one value (`set_attr` keeps them in step, because this product's transceiver models read channel 0's rate off the module); the link's is `LinkAttrs::data_rate`, unwritten when 0 |
+| `condition` | 12 / 10 | 2 | link | 1 unless `LinkAttrs::condition` is false. **Stored, not acted on**: a link set to 0 still carries |
+| `channel count` | 3 / 2 | 0 | transmitter, receiver, link | written |
+| `delay` | 3 / 2 | 3 | link | seconds. **A write after creation does not move the carrier's delay** |
+| `Propagation Speed` | 3 / 2 | 0 | link model | not written |
+| `transmitter b` (and `a`, `receiver a/b`) | 2 / 1 | 0 | link | `<node>.<module>`, which is what `atm/ams_atm_signaling.pr.c:412-415` searches for `pt_` |
+| `txdel model` | 2 / 1 | 0 | link | not written |
+| `packet formats` | 1 / 1 | 0 | link | `LinkAttrs::packet_formats`, unwritten when empty |
+| `min frequency`, `bandwidth` | 6 / 2 each | 2 (`min frequency`) | radio channel | out of scope |
+
+An attribute that is not written answers `KpError::NotFound`, which the reference's callers treat
+as the error it is; none answers a default nobody stated.
+
+**Not done, by name.**
+
+* A link cannot be failed or recovered: `Network::fail` / `recover` take a node or a module, so
+  what `rip.md`, `spec-eigrp.md` and `spec-ip-icmp.md` 25 say about link failure still holds.
+* A link registers no statistics (`point-to-point.throughput (bits/sec) -->` and the rest live on
+  the link in the reference, `validation.md`).
+* Nothing checks a link's `data rate` or `channel count` against its transceivers' (the reference's
+  "link consistency"); only channel 0 has a rate at all.
+* `ethernet::EthBuilder` and the wireless and frame-relay builders still join their transceivers
+  with streams of their own and create no link object, and `registry::instantiate` - the graph
+  `netlab run` uses - still refuses a node model that carries a transmitter or a receiver. The
+  objects are reachable from `process::Network` and from `model::instantiate_device`, which no
+  product code calls yet (`node-models.md` 2a, "What these figures measure").
 
 ## 9. Distributions and utilities
 

@@ -293,7 +293,7 @@ const std::vector<KpCoverageRow> kRows = {
     {"topo", "op_topo_parent", I, true, 998, ""},
     {"topo", "op_topo_child", I, true, 1725, ""},
     {"topo", "op_topo_child_count", I, true, 607, ""},
-    {"topo", "op_topo_assoc", I, true, 585, "streams and statwires of a module"},
+    {"topo", "op_topo_assoc", I, true, 585, "any object, any type or meta type; point-to-point links and transceivers since K43"},
     {"topo", "op_topo_assoc_count", I, true, 321, ""},
     {"topo", "op_topo_connect", A, true, 100, "far end of a stream/statwire seen from a module"},
     {"topo", "op_topo_connect_count", A, true, 41, ""},
