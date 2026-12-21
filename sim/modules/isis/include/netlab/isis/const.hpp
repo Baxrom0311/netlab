@@ -242,8 +242,9 @@ inline constexpr std::uint32_t kMaxHoldingTime = 65535;
 inline constexpr double kMaxRetransmitInterval = 65535.0;
 
 // ---- trace keys (spec 20.4) -------------------------------------------------------------------
-// `op_prg_odb_ltrace_active` is always false in our engine; the keys are kept so the same
-// diagnostics can be switched on from the CLI.
+// Nothing in this module consults `op_prg_odb_ltrace_active` -- these keys only name the labels
+// (`id.cpp:225-230`), so ISIS was never in the dead gate's blast radius. Since #256 the KP does
+// answer from `Network`'s label registry, so these names are the ones to enable there.
 enum class Trace : std::uint8_t {
     Isis,
     IntfFsm,

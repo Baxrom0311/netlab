@@ -136,8 +136,9 @@ TEST_CASE("U5 the dimension ceiling is enforced and every write past it is disca
     }
     CHECK(net.object_stat(m, m, "Flow.Delay (sec)", 3) == nullptr);
     CHECK(net.object_stat(m, m, "Flow.Delay (sec)", 4) == nullptr);
-    // The refusal is said out loud, because `op_sim_debug()` is false in this tree and the ODB
-    // trace the reference prints it under (`:405-410`) cannot be switched on.
+    // The refusal is said out loud, because `op_sim_debug()` is false unless a test turns debug
+    // mode on, and the ODB trace the reference prints it under (`:405-410`) is off with it. Since
+    // #256 it CAN be switched on (`Network::set_debug_mode`); this test leaves it off.
     const auto lines = net.logs();
     int refusals = 0;
     for (const auto& l : lines)

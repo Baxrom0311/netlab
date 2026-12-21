@@ -334,7 +334,8 @@ TEST_CASE("spec 16.3: the ten ODB trace tags exist and every one of them is inac
     CHECK(tags[7] == "ip_redist");
     CHECK(tags[8] == "udp");
     CHECK(tags[9] == "per_prefix_distance");
-    // Our engine answers false to every tag, so every trace block is dead by construction.
+    // With debug mode off every tag answers false, so every trace block is inert here; since #256
+    // `Network::set_debug_mode(true)` plus the tag switches them on. Dead by construction.
     for (const std::string_view tag : tags) CHECK_FALSE(odb_trace_active(tag));
 }
 

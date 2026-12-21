@@ -463,10 +463,11 @@ packet-in line" and "there is a packet-in line per packet-in" are different clai
 second is worth making.
 
 One qualification, and it belongs to the product rather than to this module: the label gate
-`op_prg_odb_ltrace_active` returns an unconditional `false` in this build, so a scenario cannot turn
-a label on. This model therefore gates on its own `OpenFlow Parameters.Trace` attribute **as well
-as** the label, so the lines can be turned on today and will also answer the label gate on the day
-it exists. See section 9.
+`op_prg_odb_ltrace_active` returned an unconditional `false` when this was written, so a scenario
+could not turn a label on. **Closed by #256** -- it now answers from `Network`'s label registry
+behind a debug-mode flag. This model gates on its own `OpenFlow Parameters.Trace` attribute **as
+well as** the label, which is why its tracing kept working throughout; both routes are live and the
+pair is kept. See section 9.
 
 ### 8.5 Determinism, and the two races that writing this found
 
@@ -506,14 +507,23 @@ and the first two of those are reported rather than fixed, because `sim/modules/
 were found by reading rather than by a test going red - which is the honest way to say that the
 tests we had could not have caught them.
 
-**1. `op_prg_odb_ltrace_active` is `return false`, unconditionally.** `process/src/kp.cpp:1457`, and
-`op_prg_odb_trace_active()` beside it is the same. The product's trace *sink* works -
-`op_prg_odb_print_minor` tags the line with (module, time) and puts it in `Network::logs()` - but
-the *gate* cannot be opened, so every model in this build that gates tracing on a label (arp, rip,
-eigrp, mpls and isis among them) emits nothing and there is no way to turn one on. This model gates
-on its own `OpenFlow Parameters.Trace` attribute as well and keeps the label check beside it, so the
-lines can be turned on today and will also answer the label gate the day it exists. No second
-logging system was built.
+**1. `op_prg_odb_ltrace_active` was `return false`, unconditionally. FIXED by #256 (issue #256).**
+`process/src/kp.cpp:1457`, with `op_prg_odb_trace_active()` beside it the same. The product's trace
+*sink* worked - `op_prg_odb_print_minor` tags the line with (module, time) and puts it in
+`Network::logs()` - but the *gate* could not be opened, so a model that gated tracing on a label
+emitted nothing and there was no way to turn one on. This model gates on its own
+`OpenFlow Parameters.Trace` attribute as well and keeps the label check beside it, so no second
+logging system was built and its tracing never went quiet.
+
+Two corrections to this entry, both measured when #256 counted the blast radius before fixing it.
+The list "arp, rip, eigrp, mpls and isis among them" had **the wrong two entries**: ISIS makes no
+call to the gate at all - its `Trace` enum only names labels (`isis/src/id.cpp:225-230`) - and OSPF
+carries its own tag set (`ospf/log.hpp`), so neither was ever affected, while **multicast** was and
+is not named. The measured radius was **33 emission sites across five modules** (eigrp 17, rip 6,
+mpls 6, arp 3, multicast 1). And there was a **second gate behind this one**: `op_sim_debug()` was
+also an unconditional `return false` (`kp.cpp:1273`), which is what `eigrp/src/processes.cpp:241`
+assigns to `mm.debug_mode`, so 12 of eigrp's 17 sites would have stayed dark even with the label
+gate fixed. #256 wired both.
 
 **2. `tcp_manager_v3` allows one listener per port, so a single-port multi-client server is not
 expressible.** `advance_next_port` sets `next_port = local_port + 1` for any port at or above the
