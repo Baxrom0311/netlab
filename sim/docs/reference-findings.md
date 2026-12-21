@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 33
+    open findings: 34
 
 ## Settled by a reading, and NOT a finding
 
@@ -9395,9 +9395,13 @@ should not spend it again.
 ### K42 — `op_sim_end` returns here and does not return in the reference
 
 - **Module:** refport, and the decision belongs to process
-- **Status:** open 2026-12-21, VERIFIED BY RUNNING IT
+- **Status:** open 2026-12-21, VERIFIED BY RUNNING IT -- fixed at the C boundary the same day and
+  still open for two measured reasons: the 174 wrapper procedures Clang cannot see through, and the
+  pooled memory the unwind abandons
 - **Reference:** `tr/tr_mac_op_v2.pr.c:1553-1562` (`tr_mac_error`: "Print an error message and exit
-  the simulation"), its call sites at `:1646` and `:2550`, and `get_next_node_id` at `:1598`
+  the simulation"), its call sites at `:1646`, `:2207` and `:2550`, `get_next_node_id` at `:1598`,
+  and `atm/ams_support_v2.ex.c:177-189` (`ams_sup_error`); the kernel's own declaration is
+  `kernel_include/sim_prim_prototypes.h:64`
 - **Ours:** `sim/modules/refport/src/opnet_c_shim.cpp:332`,
   `sim/modules/process/src/kp.cpp:1248`, `Network::end_simulation` in
   `sim/modules/process/src/network.cpp:502`
@@ -9412,10 +9416,6 @@ should not spend it again.
 - **Observable:** measured on this machine under `gdb`, driving `tr_mac_op_v2` into `ring_reg` with
   no link present: the stack is `get_next_node_id` -> `tr_mac_error` -> `op_sim_end` ->
   `Network::end_simulation` -> `Network::hname`, repeating without bound; the run never returns.
-  749 call sites in 235 of the 555 sources call `op_sim_end`, so any of them in a procedure that
-  relies on not coming back behaves this way. Not resolved here: making the call not return is a
-  change to `sim/modules/process`'s KP contract and to every model in the build, and it has to be
-  reconciled with determinism across partitionings, which is why it is routed rather than patched.
 - **Second site, and the one that costs most.** `utilities/oms/oms_pr.ex.c` depends on the same
   thing and deadlocks on it. `oms_pr_attr_get` acquires the process record's own spinlock at `:735`
   and, when a caller asks for an attribute whose stored type differs, calls `oms_pr_error` at `:765`
@@ -9431,10 +9431,86 @@ should not spend it again.
   it would have replaced and in `CMakeLists.txt`, and putting it back is one line the day this
   finding is resolved. **This is what makes K42 a blocker rather than a note**: it is not one model's
   error path, it is a lock the library's own registry leaves held.
-- **Tests:** `netlab_refport_tests "[tr]"`, the case named
-  "the same defaultless chain takes its FIRST transition when the mode says connected", which
-  states what it would assert and why it cannot run it. The `oms_pr` site has no test, because a
-  test that reaches it does not finish.
+- **How big it is, measured 2026-12-21 over all 555 sources with comments and string literals
+  blanked** (`sim/tools/opnet/` has no tool for this; the method is in the PR). The register said
+  749 sites in 235 files and that is wrong on the first number: there are **741 direct call sites
+  in 235 files**, which is what `include/opnet.h:1020` already said. The direct count is also not
+  the population. **174 of the reference's own procedures reach `op_sim_end` on every path through
+  them** -- the `op_sim_end` call sits at brace depth 1 of the body, so no condition can avoid it --
+  and they are called **1798 times in 161 files**. `tr_mac_error` and `oms_pr_error`, the two names
+  in this finding, are both of them. So the population that relies on not coming back is **2539
+  sites in 255 of the 555 sources**, and each was classified by what runs after it, bounded by the
+  enclosing function:
+  - **2057 (81.0%) CONTINUE** -- ordinary code runs after the call in this product and did not in
+    the reference. 489 of the direct sites and 1568 of the wrapper sites.
+  - **465 (18.3%) TERMINATE** -- the next token is `FOUT`, `FRET`, `return`, `break` or `continue`,
+    so the reference's own code already ends the function and a returning call costs nothing.
+  - **17 (0.7%) FALL OFF** the end of a function that returns nothing: harmless.
+  The expectation on record was that the harmless case would dominate. It does not: four sites in
+  five continue. What the classification does **not** say is that all 2057 are wrong -- continuing
+  is only wrong where the continuation depends on the failed call -- and the provable subset is
+  small: over the 26 files in `ref/src`, Clang's four flow classes find 30 sites and **six** of them
+  are caused by this finding (`oms_dt.ex.c:225` twice, `tr_mac_op_v2.pr.c:2207`, `:2530` twice,
+  `ams_support_v2.ex.c:189`). The honest summary is that 2057 sites are unverified, not that they
+  are broken.
+- **Shape (b), the lock, is rare and badly placed.** Across all 555 sources only **three** sites
+  reach `op_sim_end` with a spinlock held: `oms_pr.ex.c:149` and `:761` (above) and
+  `tpal/tpal_api.ex.c:484`. Only eight files in the library use a lock at all, with 26 acquires
+  between them. The third site is in `tpal_api`, whose package is named by 214 of the 401 devices,
+  the highest in the library -- so the one hang-shaped instance outside `oms_pr` is in the file the
+  most devices depend on.
+- **WHY THE REFERENCE'S OWN COMPILER COULD NOT SEE IT EITHER, and it is the root of the class.**
+  `kernel_include/sim_prim_prototypes.h:64` declares `SIM_EXPORT void prim_sim_end (const char*,
+  const char*, const char*, const char*)` with **no attribute**, and those 199 kernel headers have
+  no `noreturn` convention at all -- `vos.h:67-70` defines `OP_GCC_ATTRIBUTE` and uses it only for
+  printf-format and deprecated. So the reference's own build gets the same diagnostics this one
+  does, and its code is correct at run time without being provable at compile time.
+- **WHAT WAS DONE, 2026-12-21, and where the line is drawn.** Three different objects were being
+  conflated:
+  1. `netlab::process::kp::op_sim_end` **still returns, and must.** Ours is a simulation *time*:
+     `Network::end_simulation` (`process/src/network.cpp:531`) takes the **minimum** over every call
+     with a module-id tie-break that the determinism contract rests on, so it has to be callable
+     repeatedly and has to come back. `sim/modules/process/tests/test_streams.cpp:484` is a test
+     whose whole subject is that it returns -- "op_sim_end does not refuse interrupts of its own
+     time", asserting that an interrupt scheduled after the call at the same simulation time is
+     still delivered, because "the end is a time, not a latch". 65 of our own C++ sites call it, and
+     8 do real work afterwards on purpose: three packet destructions in `multicast`, the
+     `DistSymbol::Absent` fallback at `apps/src/dist.cpp:71`, the bridge address at
+     `ethernet/src/bridge.cpp:392`. Making this one `[[noreturn]]` would delete a documented kernel
+     semantic to fix a boundary problem.
+  2. **The C boundary shim does not return any more.** `refport/src/opnet_c_shim.cpp:332` records
+     the end through `kp::op_sim_end` exactly as before and then throws
+     `netlab::refport::SimEnded`. That boundary is the only place the reference's C ever reaches
+     this procedure, so the two meanings part there and nowhere else, and our own kernel semantics
+     are untouched. `RefProcess::run_invocation` catches it at the one place a generated model is
+     entered and restores the thread-local frame; a reference *support* procedure called straight
+     from a test unwinds into that test, which is loud and is the point.
+  3. **The declaration now says so.** `include/opnet.h` declares `op_sim_end`
+     `__attribute__((noreturn))`. Measured: that removes exactly the two **direct**-call sites
+     (`oms_dt.ex.c:225`) from the flow gate, 30 to 28, and **none** of the four that go through a
+     wrapper, because Clang does not propagate noreturn through the reference's own error
+     procedures. Behaviour is fixed at all six; the diagnostic survives at four, and the gate's
+     baseline carries them as the record.
+  Unwinding out of the reference's C was measured feasible before it was relied on: a probe shaped
+  like `:2207` was compiled in all eight combinations of {gcc, clang} x {-O0, -O2} x {with, without
+  `-fexceptions`} and the error path did not run on in any of them.
+- **What is NOT resolved.** The unwind abandons whatever the reference's error path had allocated:
+  88 bytes in 3 allocations from `op_prg_list_create` at `tr_mac_op_v2.pr.c:2466`, measured by the
+  `ring_reg` case. The reference abandons the same three and never reports it because it is exiting,
+  so this is its own leak made visible rather than a new one, and the only deallocation in that
+  3719-line file is `Vos_Poolmem_Dealloc (op_sv_ptr)` in its termination block. It is suppressed by
+  template in `tests/test_ip_encap_v4.cpp` beside the two that were already there, and the real fix
+  is the kernel-side pool freed at teardown that the first of those templates has been asking for
+  since 2026-12-20. The 1798 wrapper sites are also not resolved in any sense except that the
+  procedure they end in no longer returns: whether each of them was *relying* on that is unread.
+- **Tests:** `netlab_refport_tests "[tr]"`, the case named "the same defaultless chain takes its
+  FIRST transition, and ring_reg ends the run" -- which until this change **could not be run at
+  all** and is now an ordinary case: it drives `init` to ordinal 0, enters `ring_reg`, and asserts
+  that exactly one invocation left through `op_sim_end` (`RefProcess::generated_ends()`), that it
+  was not the only invocation, and that no network error and no driver error was recorded.
+  `netlab_refport_flow_gate` carries the six sites. The `oms_pr` site still has no test: that file
+  is still out of the build, because the lock it leaves held is released by nothing even when the
+  caller does not return -- the unwind passes straight over `prg_mt_spinlock_release`.
 
 ### K43 — no link, point transmitter or point receiver object exists in this product
 
@@ -9460,3 +9536,38 @@ should not spend it again.
 - **Tests:** `netlab_refport_tests "[tr]"` asserts the absence (`find_child` for `PtTx` and
   `LinkDuplex` returns nothing) in the case named for it, so that the day links exist the case has
   to be rewritten rather than quietly keep passing.
+
+### K44 — OUR GCC-only suppression failed the Clang build of the entire tree
+
+- **Module:** refport
+- **Status:** open 2026-12-21, VERIFIED -- fixed the same day and recorded because the class is
+  bigger than the instance
+- **Reference:** none. This one is entirely ours.
+- **Ours:** `sim/modules/refport/CMakeLists.txt:232-237` and the rule now in `sim/AGENTS.md`
+- **What differs:** `-Wno-stringop-overread` is **GCC's spelling** and Clang does not know that
+  warning name. Clang diagnoses an unrecognised one as `-Wunknown-warning-option`, which `-Werror`
+  turns into a hard error, so a suppression written to relax **two** reference files instead failed
+  every Clang compile of those files and with them every target that links `libnetlab_refport`.
+  `sim/CONTRACT.md:203` requires both compilers to pass.
+- **Observable:** measured on `main` at `48bb6205`: `ninja netlab_refport` with
+  `CC=clang CXX=clang++` stops with exactly two errors, one per file, and **no other diagnostic is
+  reached** -- which is the part that matters, because the two real defects Clang alone can see in
+  this library (`oms_dist_support.ex.c:191` and `:305`, finding K34) were behind it. A build that
+  cannot start reports clean on everything it never compiled.
+- **The class, measured rather than assumed.** All twenty `-Wno-*` flags this module passes were
+  probed against both compilers on this machine the same day. `-Wno-stringop-overread` is the
+  **only** one of the twenty Clang rejects; the other nineteen, Clang's own
+  `-Wno-sometimes-uninitialized`, `-Wno-tautological-overlap-compare` and the rest included, are
+  accepted silently by both. The asymmetry is the rule: GCC ignores an unknown `-Wno-` option, and
+  Clang refuses it, so a GCC-only spelling is the dangerous direction and a Clang-only spelling is
+  not. It is guarded with `$<$<C_COMPILER_ID:GNU>:...>`, which is where a compiler-specific flag
+  belongs.
+- **It also hid a second thing, and that is the reason this is a finding and not a commit note.**
+  My own sweep script repeated the defect: it collected diagnostics by matching `file:line:col:`
+  and a driver error has no such prefix, so the two files that failed to compile were counted as
+  having **zero** sites. `tests/flow_gate.py` has guarded against exactly this since it was written
+  ("a hard error means the gate measured nothing, which must not read as clean") and the ad-hoc
+  script did not. The sweep was rerun with that check added and `tr_mac_op_v2.pr.c:2207` appeared.
+- **Tests:** none directly -- a build configuration cannot be asserted from inside the build it
+  configures. What covers it is that the Clang build is now run and green: `netlab_refport_tests`,
+  2750 assertions in 91 cases, under clang 21.1.8 as well as GCC 15.2.0.

@@ -212,10 +212,23 @@ void RefProcess::run_invocation(std::size_t state_index, bool entering) {
     // One call, one whole invocation: the generated code enters at `block` and its own `goto`s
     // walk the rest of the chain, so every temporary it declares lives until this returns.
     ++calls_;
-    model_.invoke();
+    // op_sim_end does not return at the C boundary (finding K42), so an invocation can leave
+    // through an exception. The frame has to be put back either way: it is thread-local and the
+    // next invocation on this thread would otherwise run against this one's. The end is already
+    // recorded in Network::end_simulation, so nothing here reports it a second time.
+    bool ended = false;
+    try {
+        model_.invoke();
+    } catch (const SimEnded&) {
+        ended = true;
+    }
     const bool started = phase_started_;
     g_frame = saved;
     block_ = -1;
+    if (ended) {
+        ++ends_;
+        return;
+    }
 
     if (!started)
         fail("block " + std::to_string(block) + " ('" + model_.def->states[state_index].name + "' " +
