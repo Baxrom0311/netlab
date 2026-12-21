@@ -59,11 +59,15 @@
 # sim/modules/model/library/devices/README.md: 0 rows, signal-filtered read of all lines on 1c8e1136 (measurement lines, with context where needed), 21 lines; no measured figure block found.
 # sim/validation/reference/README.md: 0 rows, signal-filtered read of all lines on 1c8e1136 (measurement lines, with context where needed), 19 lines; no measured figure block found.
 # sim/AGENTS.md: 5 rows, signal-filtered read of all lines on 1c8e1136; tree-level rules document, rows grouped.
+# sim/CONTRACT.md: 3 rows, signal-filtered read of all lines on 1c8e1136; rows grouped.
 sim/AGENTS.md	8	C	outside-tree,nodate	reference census: 383 .ex.c, 172 .pr.c, 525 headers; 199 kernel headers	counts over ~/opnet_std/, outside the tree; no command recorded (a find | wc would do)
 sim/AGENTS.md	37	C	nodate	register quality tallies: 30+ wrong citations, eleven findings refuted, 23 tests rewritten, four of the last five closed by a vanished blocker	hand tallies over the register's history; no script
 sim/AGENTS.md	75	B	stale	figure-provenance sweep: 60 figure blocks across 16 documents with no producer; one stale MD5 after 17 commits	sim/tools/audit/figure_provenance.py; the 60/16 is the round-1 partial count and is superseded by this ledger's totals
 sim/AGENTS.md	119	C	-	measured over all twenty -Wno-* flags refport passes: one is GCC-only	source of K45; no command recorded here
 sim/AGENTS.md	196	B	treewide,nodate	long gates: validate suite ~800 s, collisions ~1200 s	ctest names given; a tree-level document, which is where a tree-wide figure belongs, but undated
+sim/CONTRACT.md	159	C	outside-tree	reference installation table, measured 2026-12-18: files and sizes per extension (383 .ex.c 15 MB, 172 .pr.c, 525 .h, 353 .pr.m, 404 .nd.m, 205 .pk.m, 138 .ic.m)	counts over ~/opnet_std/std/, outside the tree; dated, no command recorded
+sim/CONTRACT.md	190	C	outside-tree,nodate	utilities/oms/ holds 48 .ex.c files, 1.9 MB; oms_qm.ex.c 185 KB	same corpus; no command
+sim/CONTRACT.md	300	C	nodate	Open vSwitch tests/ofp-print.at ships 234 ready-made vector cases	upstream checkout outside the tree; the vectors README records 260 extracted
 sim/docs/apps.md	226	B	nodate	ctest -R netlab_apps_tests: 77 test cases, 1586 assertions	command recorded; no build, compiler or date in the block
 sim/docs/apps.md	242	C	vm,outside-tree,dup	open items measured against the reference while making udp-app-throughput correspond, 2026-12-10	restates the case document; capture tooling outside the tree
 sim/docs/apps.md	254	B	-	run-stats --seed 17001 is byte-identical with and without the frame	netlab-validate run-stats udp-app-throughput --seed 17001; the 'without' side is an uncommitted variant
