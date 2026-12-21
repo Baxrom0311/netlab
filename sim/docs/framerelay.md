@@ -227,7 +227,11 @@ Nothing from either is reproduced here.
 **F1 — the frame format.** The fields are, in declaration order: begin flag (8), DLCI (10, signed,
 default −1), command/response (1), extended address (2 — **both** EA bits as one field), FECN (1),
 BECN (1), DE (1), control (8), PAD (8, unset), NLPID (8), information (packet, inherited), FCS
-(16), end flag (8). The sum is **72 bits**. Flags **are** charged and the FCS is 16 bits — the
+(16), end flag (8). The sum is **72 bits**. **Re-verified field by field 2026-12-22 (#246)**
+against `frms_frame_fmt.pk.m`: exactly these twelve fields, in this order, with these widths,
+summing to 72; `Extended Address` really is one 2-bit field rather than two 1-bit ones, `DLCI`
+really is declared signed with default −1, and there really is no SNAP field anywhere in the
+format -- which is what makes FR-D2 ours and FR-D1's "signed, default −1" the reference's. Flags **are** charged and the FCS is 16 bits — the
 question the task flagged as likely to bite, answered. Only the **two-octet** address form exists:
 there is no 3- or 4-octet form anywhere in the suite, so the DLCI is always 10 bits. There are no
 SNAP fields at all.
@@ -269,9 +273,13 @@ count, **no** FECN/BECN count and **no** queue-size statistic. BECN, FECN and DE
 series written once per arriving frame, and loss appears only as a residual error rate. The task's
 assumed list of statistics is not the reference's list; section 6 says what was done about that.
 
-**F8 — the link types. Not re-confirmed; treat it as unchecked.** The claim is that the reference
-ships six Frame Relay point-to-point link models (DS0, DS1, E1, E3, T1, T3) plus an advanced one,
-with a `DLC Identifier` link attribute defaulting to −1. A review pass could not reproduce it. The
+**F8 — the link types. Half of it is now confirmed, half is still unchecked (2026-12-22, #246).**
+The claim is that the reference ships six Frame Relay point-to-point link models (DS0, DS1, E1, E3,
+T1, T3) plus an advanced one, with a `DLC Identifier` link attribute defaulting to −1. **The
+`DLC Identifier` link attribute is real**: `frms_frad_mgr_v2.pr.c:427` reads it with
+`op_ima_obj_attr_get (link_objid, "DLC Identifier", ...)` and `:442` and `:459` write it back, the
+FRADs on both sides of a link using it to keep DLCIs locally unique -- so it is an attribute of the
+LINK, exactly as claimed. The **six rate variants** are what a review pass could not reproduce. The
 local read-only extract contains no link model at all (39 files, none `.lk.m`), and a directory
 listing on the VM found exactly **one** `.lk.m` anywhere under the model tree whose path mentions
 Frame Relay — the advanced one. The follow-up that would have read that file's attributes came
@@ -285,10 +293,16 @@ nothing. PVC setup is done with proprietary in-band administrative frames that b
 tables at run time. Static PVCs from the model are therefore the faithful design, not a shortcut —
 but this module does not implement the administrative-frame mechanism either (open item 1).
 
-**F10 — the DLCI range.** Auto-assign is −1, the absolute minimum is 16, the user maximum is 4096
-and auto-assignment starts at 16; an out-of-range configured value is logged and auto-assigned.
-4096 exceeds the 10-bit field because the reference's field widths charge size but do not bound
-values. Ours do bound values — deviation FR-D1.
+**F10 — the DLCI range. The 4096 half is withdrawn (2026-12-22, #246).** Confirmed by reading:
+`fr_pvc_conf.pr.c:47` defines `FRC_DLCI_MIN 16` and `:48` `FRC_DLCI_AUTO_ASSIGN -1`, so auto-assign
+is −1 and auto-assignment starts at 16. **The "user maximum is 4096" is not substantiated.** There
+is no `FRC_DLCI_MAX`, no DLCI maximum in any attribute record, and the only 4096 anywhere in the
+suite is `frms_frad_conn_v2.pr.c:504`, the FCS-robustness warning on `Maximum Frame Size` **in
+bytes** -- a different attribute measuring a different thing. What the reference actually does is
+weaker and stranger than a bound: `frms_frad_mgr_v2.pr.c:431` assigns
+`max_dlci_value_in_use + 1` with **no upper limit at all**, so a long enough chain of
+auto-assignments walks past 1023 and off the 10-bit field. The deviation FR-D1 rests on this fact
+and is restated there.
 
 **F11 — the FSM shapes.** The access model is init → idle with idle looping back through
 to-application, enqueue, timer-reset and to-network branches; the switch model is init → idle with
@@ -413,15 +427,26 @@ output that the reference does not have, which would break the comparison the na
 Every figure here came out of a run of this branch's tests; nothing is estimated.
 
 **Audited 2026-12-22 (#246), on `d9358e54`, GCC 15.2.0 and Clang 21.1.8, Debug + ASan/UBSan.**
-**Sixty-eight** figures and claims in this document were checked against a run on this machine or
-against the reference's own source: 20 source citations by line or byte offset, 14 reference
-attribute readings, 11 compile-time or code constants, 9 assertion-pinned test figures, 10 pieces of
-internal arithmetic, and 4 counts re-run here. **Twelve were wrong** and are corrected in place,
-each dated and each saying what it said before. Fifty-six were right, including every one of the
-six congestion thresholds, the buffer capacity, `Maximum Frame Size`'s default and both of its
-bounds, all three `static_assert`ed frame sizes, the 17/12/6/35 statistic counts, and 19 of the 20
-reference citations. Three classes could *not* be re-measured, and are left standing rather than deleted,
-because deleting a measured figure loses more than a dated one does:
+**Eighty-four** figures and claims in this document were checked against a run on this machine or
+against the reference's own source: 24 source citations by line or byte offset, 14 reference
+attribute readings, 12 packet-format field widths, 11 compile-time or code constants, 9
+pinned test figures, 10 pieces of internal arithmetic, and 4 counts re-run here. **Thirteen were
+wrong**, in fourteen places (one wrong fact is stated twice), and are corrected in place, each dated
+and each saying what it said before. Seventy-one were right, including all twelve of the reference
+frame's field widths and their declaration order, every one of the six congestion thresholds, the
+buffer capacity, `Maximum Frame Size`'s default and both of its bounds, all three `static_assert`ed
+frame sizes, the 17/12/6/35 statistic counts, `FRC_DLCI_MIN`, `FRC_DLCI_AUTO_ASSIGN`, and 23 of the
+24 reference citations -- including all four byte offsets into `frms_switch_v2.pr.m`, which FR-D10
+rests on and which are exact.
+
+Two of the thirteen are facts about the reference rather than figures about us, and they are the
+ones worth reading: **F10's "user maximum is 4096" does not exist** -- the reference bounds the DLCI
+nowhere, and 4096 belongs to `Maximum Frame Size` in bytes -- and **FR-D1 repeats it**. One is a
+module divergence and is in the register as **F11**. The other ten are ours: stale counts, a units
+error, a false relationship, two wrong pointers and two superseded policy framings.
+
+Three classes could *not* be re-measured, and are left standing rather than deleted, because
+deleting a measured figure loses more than a dated one does:
 
 * **Section 7.1's cost tables** (events, peak `VmHWM`, sample counts, µs-per-frame) came from a
   release build driven by a 180-line measuring program that **is not in this repository**. Nothing
@@ -640,8 +665,10 @@ The module adds no `op_*` or `OPC_*` name of its own: every one it uses is alrea
 ## 8. Deviations from the reference
 
 * **FR-D1 — the DLCI is an unsigned 10-bit field, range 16..1007 for user PVCs.** The reference
-  declares it signed with a default of −1 and accepts configured values up to 4096, because its
-  field widths charge size without bounding values. This repository's `packet::Record` enforces a
+  declares it signed with a default of −1 and **bounds it nowhere at all** -- not at 4096, which is
+  what this bullet said until 2026-12-22 and which belongs to a different attribute entirely (fact
+  F10): its field widths charge size without bounding values, and its auto-assignment simply takes
+  `max_dlci_value_in_use + 1` without a ceiling. This repository's `packet::Record` enforces a
   declared width, so a DLCI outside 0..1023 is refused at the point of setting rather than
   silently truncated. `kDlciAutoAssign = -1` still exists as a configuration value; it never
   reaches a frame.
