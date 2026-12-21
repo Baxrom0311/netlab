@@ -1,5 +1,5 @@
-// spec-bgp.md 20.6, 20.7, 20.10 and 20.11: real topologies, teardown and determinism, driven
-// through the two process models over the real TCP module.
+// spec-bgp.md 20.3 test 20, 20.6, 20.7, 20.10 and 20.11: real topologies, teardown and
+// determinism, driven through the two process models over the real TCP module.
 //
 // An UPDATE's prefixes and path attributes are a field of the packet (7.4), so a message dropped
 // by the network, by a dead transport or by a teardown cannot lose them: the leak check these
