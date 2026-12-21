@@ -430,19 +430,26 @@ Every figure here came out of a run of this branch's tests; nothing is estimated
 **Eighty-four** figures and claims in this document were checked against a run on this machine or
 against the reference's own source: 24 source citations by line or byte offset, 14 reference
 attribute readings, 12 packet-format field widths, 11 compile-time or code constants, 9
-pinned test figures, 10 pieces of internal arithmetic, and 4 counts re-run here. **Thirteen were
-wrong**, in fourteen places (one wrong fact is stated twice), and are corrected in place, each dated
-and each saying what it said before. Seventy-one were right, including all twelve of the reference
+pinned test figures, 10 pieces of internal arithmetic, and 4 counts re-run here. **Fourteen were
+wrong**, in fifteen places (one wrong fact is stated twice), and are corrected in place, each dated
+and each saying what it said before. Seventy were right, including all twelve of the reference
 frame's field widths and their declaration order, every one of the six congestion thresholds, the
 buffer capacity, `Maximum Frame Size`'s default and both of its bounds, all three `static_assert`ed
 frame sizes, the 17/12/6/35 statistic counts, `FRC_DLCI_MIN`, `FRC_DLCI_AUTO_ASSIGN`, and 23 of the
 24 reference citations -- including all four byte offsets into `frms_switch_v2.pr.m`, which FR-D10
 rests on and which are exact.
 
-Two of the thirteen are facts about the reference rather than figures about us, and they are the
+One of the fourteen is the kind this audit existed to find. The discard-ladder row said "3 refused
+at 9000 bits, 10 queued" where the test asserts `dropped_total() == 2` and `frames_out == 11`.
+**Both terms were wrong and their sum was right** -- 3 + 10 and 2 + 11 are both the 13 frames
+offered -- so the row's own arithmetic checked out while neither number did. A reader verifying the
+row by adding it up would have confirmed it. That is precisely how a document's internal arithmetic
+rots silently: the relationship survives a correction that the operands did not.
+
+Two of the fourteen are facts about the reference rather than figures about us, and they are the
 ones worth reading: **F10's "user maximum is 4096" does not exist** -- the reference bounds the DLCI
 nowhere, and 4096 belongs to `Maximum Frame Size` in bytes -- and **FR-D1 repeats it**. One is a
-module divergence and is in the register as **F11**. The other ten are ours: stale counts, a units
+module divergence and is in the register as **F11**. The other eleven are ours: stale counts, a units
 error, a false relationship, two wrong pointers and two superseded policy framings.
 
 Three classes could *not* be re-measured, and are left standing rather than deleted, because
@@ -483,7 +490,7 @@ now dated where they have drifted.
 | IP over FR frame size | 4000 payload + 160 IP + 72 FR = 4232 bits | `tests/test_ip_over_fr.cpp` |
 | Largest payload at the default `Maximum Frame Size` of 4032 octets | 32 184 bits; one bit more is refused and counted | `tests/test_review_fidelity.cpp` |
 | Per-PVC `Residual Error Rate`, 20 frames offered into Bc 6400 / Be 3200 | 20 samples, rising from 0 to 11/20; an oversize payload is in neither term | `tests/test_policing.cpp`, `tests/test_review_fidelity.cpp` |
-| Discard ladder, buffer 10 000 bits, 1000-bit frames, 13 offered | 3 refused at 9000 bits, 10 queued, 3 marked DE by the network; the 13th is accepted at 8000 bits, which hysteresis would have refused | `tests/test_review_fidelity.cpp` |
+| Discard ladder, buffer 10 000 bits, 1000-bit frames, 13 offered | **2 refused** at 9000 bits, **11 queued**, 3 marked DE by the network; the 13th is accepted at 8000 bits, which hysteresis would have refused | `tests/test_review_fidelity.cpp` |
 | Zero-CIR PVC with traffic shaping configured | 20 offered, 20 sent, all DE, none queued for ever | `tests/test_review_fidelity.cpp` |
 | PVC delay with the source 4 ms above its FRAD | 4 ms + two 1000-bit T1 serialisations, exact to the picosecond | `tests/test_review_fidelity.cpp` |
 | `Outbound Utilization` of a 1000-bit frame on a 64 kbit/s CIR | 1.5625 %, as a wave 647 668 **ns** wide | `tests/test_policing.cpp` |
