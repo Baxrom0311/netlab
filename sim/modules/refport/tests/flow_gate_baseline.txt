@@ -46,3 +46,10 @@ oms_data_def.ex.c
 nato.ex.c
 oms_dt.ex.c          sometimes-uninitialized=2
 tcp_support.ex.c
+
+# Components 1, 5 and 7 of the 56-source closure, ported 2026-12-21. All three are clean in all
+# four classes -- measured, not assumed; their own defects (K22-K25, K27, K28) are of kinds this
+# gate does not look for, which is why the gate passing is not a clean bill of health.
+oms_tan.ex.c
+oms_sv.ex.c
+oms_ext_file_support.ex.c
