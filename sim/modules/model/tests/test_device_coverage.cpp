@@ -243,7 +243,11 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     // taken from that prediction. one_short fell 95 -> 87 and one_short_d2 80 -> 72 because those
     // fourteen are no longer one model short of anything; one_short_txfree is unchanged at 36,
     // since none of them was transceiver-free.
-    CHECK(have.size() == 91);           // process models in the assembled registry
+    // Moved 2026-12-21 a second time by `of_datapath_v13` landing with the OpenFlow module:
+    // 91 -> 92. It is the only one of the six that moves, because that model is not a reference
+    // node model and so makes no device model-complete - D1, D2 and the three "one short" figures
+    // are properties of the 404 reference models and this is not one of them.
+    CHECK(have.size() == 92);           // process models in the assembled registry
     CHECK(c.model_complete == 47);      // D1
     CHECK(c.buildable == 44);           // D2
     CHECK(one_short == 87);             // devices exactly one process model short

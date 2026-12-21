@@ -343,12 +343,163 @@ print as bare brackets - and it was fixed before the corpus was committed. **No 
 corpus has `header.length != byte count`**, measured over all 146. Divergence class 2 therefore has
 zero members here, and the encoder's recomputation is insurance rather than a fix.
 
-## 8. Not in this round
+## 8. The datapath and the controller channel (#240)
 
-No encoder, no controller, no datapath FSM, and no device in the node library. Those are named
-here so the absence is a decision on the record rather than a gap.
+`of_datapath_v13` is an OpenFlow 1.3 switch as a process model of this product, registered through
+`openflow::register_models` in `registry/src/all_models.cpp` like the other entry points. The
+registry went from 91 names to 92; `sim/docs/node-models.md` section 2a carries that, and D1/D2 did
+not move because this is not a reference node model.
 
-One thing that is **not** an openflow problem and must not be read as one: an OpenFlow datapath
-registered as an `FsmDef` in `netlab::process::ProcessModelRegistry` would land listed but not
-`runnable`, exactly where all 88 other models land. That is the product-wide position settled in
-PR #231, not something this module introduces.
+### 8.1 The pieces, and why the channel is a class rather than a second model
+
+| file | what it is | needs the kernel |
+|---|---|---|
+| `pipeline.{hpp,cpp}` | ingress -> lookup -> instructions -> action set -> output | no |
+| `channel.{hpp,cpp}` | `StreamFramer`, the 6.3.1 handshake, the 6.3.5 echo and its timeout | no |
+| `switch.{hpp,cpp}` | `OfSwitch`: the tables, the ports, what a controller message does | no |
+| `datapath.{hpp,cpp}` | `of_datapath_v13` and `OfShared`, over `tcp::TcpApi` | yes |
+
+Only the last needs a kernel, which is why the first three are tested without one. The channel is a
+class and not a second process model because an OpenFlow channel has no schedule of its own but the
+echo timer: a second module would exist only to be messaged by the first. A second model becomes
+necessary when 6.3.4's multiple controllers or 6.3.6's auxiliary connections land, because then
+there are several channels per datapath. Neither is in this round.
+
+### 8.2 The three rules the specification fixes that an implementation is likely to get wrong
+
+**Table miss is a DROP, not a packet-in.** 5.4: the table-miss flow entry "does not exist by default
+in a flow table", and "If the table-miss flow entry does not exist, by default packets unmatched by
+flow entries are dropped (discarded). A switch configuration ... may override this default and
+specify another behaviour." OpenFlow 1.0 had a per-table miss configuration whose usual value sent
+the packet to the controller, so a 1.0-shaped implementation sends a packet-in where a 1.3 one
+drops. `MissBehaviour` is therefore an attribute whose default is `Drop`. A packet-in on a miss
+happens because the controller installed a priority-0 match-all entry outputting to
+OFPP_CONTROLLER - and then the reason must be OFPR_NO_MATCH and not OFPR_ACTION, which 5.4's last
+paragraph and A.4.1 require and which `test_pipeline.cpp` pins in both directions.
+
+**Instruction order is the specification's, not the wire's.** 5.9: "The instructions of the set
+execute in the order specified by this above list" - Meter, Apply-Actions, Clear-Actions,
+Write-Actions, Write-Metadata, Goto-Table - and "a maximum of one instruction of each type". So the
+pipeline sorts by type and never trusts the decoded order, which is the exact opposite of the
+encoder's rule in section 6, where replaying the wire order is what makes the round trip byte-exact.
+Both are right: the encoder reproduces a message, the pipeline executes a set.
+
+**OFPP_FLOOD and OFPP_ALL differ by exactly one thing.** 4.5: FLOOD is "All physical ports in VLAN,
+except input port **and those blocked or link down**"; ALL is "All physical ports except input
+port". The blocked/link-down exclusion is the whole difference, so collapsing them loses it.
+
+### 8.3 What is refused by name rather than approximated
+
+A refusal names itself and the packet is not forwarded. The principle is that forwarding a packet
+whose headers were supposed to change and did not is worse than not forwarding it, because nothing
+downstream can tell.
+
+| refused | why, in the specification's terms |
+|---|---|
+| `OFPAT_GROUP` | 5.6's group table is not implemented, and 5.10 makes a group action **override** an output action - so ignoring it would forward the packet exactly where the controller said not to |
+| `OFPIT_METER` | 5.7's meter table is not implemented, and "the packet may be dropped" as a result of metering, so ignoring it would forward a packet the controller metered away |
+| push/pop VLAN, MPLS, PBB | this simulator's packets carry no tag stack to push onto or pop from |
+| the four TTL actions | there is no MPLS shim on these packets, and the IPv4 TTL is not an OXM field in 1.3, so the pipeline cannot reach it |
+| `OFPAT_OUTPUT` to OFPP_TABLE | 4.5: "can only be used in packet-out messages" - and it **is** implemented there |
+| `OFPAT_OUTPUT` to OFPP_NORMAL | 5.1: this is an OpenFlow-only switch, not a hybrid one, so it has no normal L2/L3 pipeline to hand the packet to |
+| `OFPFC_MODIFY` | A.3.4.1 preserves a modified entry's counters and duration; delete-then-add would reset them, so it is refused rather than approximated |
+| multipart (statistics) | an empty flow-stats reply is indistinguishable from a switch with no flows and would make a controller believe a lie |
+| a buffer id | `n_buffers` is 0 and every packet-in says OFP_NO_BUFFER; a switch that reports zero buffers and then accepts a buffer id is lying to its controller |
+| groups, meters, roles, auxiliary connections | not implemented; named here rather than silently absent |
+
+Two more that are properties of this product's packet model rather than choices:
+
+* **A packet-in's `data` is not the frame's bytes.** `packet::Packet::to_bytes` "fails with
+  not_serializable for ... nested-packet fields", and an `ethernet_v2` frame carrying a datagram is
+  exactly that, so a faithful byte image does not exist for most simulated frames. `total_len` is
+  the true length and `data` carries the 14-byte ethernet header. In this product the controller is
+  inside the simulation, so the simulated packet itself is the accurate path and a byte copy is the
+  lossy one.
+* **Which OXM fields a packet can be matched on is a property of the simulator, not the
+  specification.** `extract_fields` reads in_port, in_phy_port, eth_dst, eth_src, eth_type,
+  vlan_vid, vlan_pcp and - from an encapsulated `ip_dgram_v4` - ipv4_src, ipv4_dst, ip_proto,
+  ip_dscp and ip_ecn. A flow matching tcp_src or icmpv4_type never matches, because those bytes do
+  not exist on a simulated packet; `FlowTable::matches` already refuses a match naming a field the
+  packet lacks, so such an entry fails to match rather than matching wrongly.
+
+### 8.4 Determinism, and the two races that writing this found
+
+Two switches reaching one controller in the same simulated picosecond resolve identically whatever
+the partitioning. What makes that true:
+
+1. **Every container is ordered.** `std::map` throughout; zero `unordered_map` and zero `std::hash`
+   in the module. The action set is keyed by (5.10 rank, action type, set-field field key), so a
+   duplicate collides exactly as the specification says and iteration is in the specification's
+   order regardless of arrival.
+2. **Xids come from a per-switch counter.** An address-derived or globally-counted xid would make
+   the controller's view of which switch spoke first depend on the partitioning.
+3. **No clock but the simulation's.** Every function in `channel.hpp` and `pipeline.hpp` takes
+   `now` from its caller, so the channel cannot observe anything the simulation did not give it.
+
+`test_datapath.cpp` runs the two-switch scenario at 1, 2 and 3 partitions by 1, 2, 4 and 8 threads -
+twelve configurations - and compares the bytes the controller received from each switch in order,
+every frame that left a port with its time, and all thirty counters. Writing that test found two
+real races, both fixed:
+
+* **`OfShared::switch_for` mutated a shared `std::map` from two partitions.** Each datapath creates
+  its own switch in its own initialisation, and two partitions run those on two threads. Now guarded
+  by a mutex. Determinism was never at risk - the map is keyed by node id and ordered, so the
+  insertion order is not observable - but a race is a race whether or not it is observable today.
+* **The test's own egress log was one vector appended from two partitions.** That is both a data
+  race and a recorded order that depends on the interleaving, and it is what made the first run fail
+  at three partitions with the right eight frames in the wrong order. The interleaving of two
+  independent modules across partitions is not something the simulation defines; each switch's own
+  sequence and times are. Each endpoint now records its own and the outcome concatenates in switch
+  order, which is the shape `arp/tests/test_determinism.cpp` already used.
+
+## 9. What writing #240 found outside this module
+
+Four things, none of them OpenFlow's, all measured here on 2026-12-21. The first two are reported
+rather than fixed, because `sim/modules/process/` and `sim/modules/tcp/` are not this round's to
+change.
+
+**1. `op_prg_odb_ltrace_active` is `return false`, unconditionally.** `process/src/kp.cpp:1457`, and
+`op_prg_odb_trace_active()` beside it is the same. The product's trace *sink* works -
+`op_prg_odb_print_minor` tags the line with (module, time) and puts it in `Network::logs()` - but
+the *gate* cannot be opened, so every model in this build that gates tracing on a label (arp, rip,
+eigrp, mpls and isis among them) emits nothing and there is no way to turn one on. This model gates
+on its own `OpenFlow Parameters.Trace` attribute as well and keeps the label check beside it, so the
+lines can be turned on today and will also answer the label gate the day it exists. No second
+logging system was built.
+
+**2. `tcp_manager_v3` allows one listener per port, so a single-port multi-client server is not
+expressible.** `advance_next_port` sets `next_port = local_port + 1` for any port at or above the
+ephemeral base, so opening a listener on 6653 moves `next_port` to 6654; the next open of 6653 then
+satisfies `local_port > kEphemeralPortBase && local_port < next_port` and is refused with "local
+port 6653 is held by another connection" (`manager.cpp:479-482`). A real OpenFlow controller listens
+once on 6653 and accepts every switch there. The test fixture gives each switch its own port
+instead, which changes nothing about what is measured - two switches still reach one controller
+process at the same instant.
+
+**3. A command issued in a module's begsim invocation is swallowed.** `tcp_manager_v3` leaves its
+`init` state on the first interrupt it receives after begsim, and that transition **consumes** the
+interrupt - so an OPEN issued at the first instant of the run is answered with conn_id 0. Which
+module is created first then decides whether a connection ever happens. `OfDatapath::try_connect`
+answers this by retrying on a configured interval, which is also what a real switch does and what
+6.3.2 assumes when it says "Upon connecting to a controller again, the existing flow entries
+remain". Relatedly, `TcpApi::attach()` must be retried for the same reason: it discovers the node's
+TCP module through the process registry, and TCP registers itself in its own begsim.
+
+**4. A defect of our own, found by naming the error codes.** `err_symbol` had no name table for
+`OFPET_FLOW_MOD_FAILED`, so it printed `OFPET_FLOW_MOD_FAILED/1` and a test asserted that string.
+Adding the table showed the 1 was wrong: the decoder refused an unknown flow-mod command with code
+1, `OFPFMFC_TABLE_FULL`, under a comment calling 1 `OFPFMFC_UNKNOWN` - which is 0. Three different
+things in one line, and none of them visible while the code was printed as a number. It is now
+`OFPFMFC_BAD_COMMAND` (6), whose own comment in A.4.4 is "Unsupported or unknown command".
+
+## 10. Not in this round
+
+No controller logic - no learning switch and no routing; the owner may want Ryu's own code imported
+for it. No group table, no meter table, no multipart statistics, no auxiliary connections, no role
+other than OFPCR_ROLE_EQUAL, and no device in the node library. Those are named here so the absence
+is a decision on the record rather than a gap.
+
+One thing that is **not** an openflow problem and must not be read as one: `of_datapath_v13` is
+registered in `netlab::process::ProcessModelRegistry` and lands listed but not `runnable`, exactly
+where all 88 other models land. That is the product-wide position settled in PR #231, not something
+this module introduces.

@@ -40,6 +40,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -62,6 +63,14 @@ void register_formats(packet::FormatRegistry& reg);
 
 // One simulation's OpenFlow switches: one `OfSwitch` per node that has a datapath module.
 // Installed on the network the way `EthShared` is, so a model finds it without a global.
+//
+// THE MAP IS GUARDED, AND THAT IS NOT OPTIONAL. Each datapath creates its own switch in its own
+// initialisation, and two datapaths in two partitions run those initialisations on two threads: an
+// unguarded `std::map::emplace` from both is a data race, found here on 2026-12-21 by running the
+// determinism test at three partitions. The lock covers creation and lookup only; the `OfSwitch`
+// itself is touched by exactly one process and needs none. Determinism is unaffected either way,
+// because the map is keyed by node id and ordered, so the order two partitions happened to insert
+// in is not observable - but a race is a race whether or not it is observable today.
 class OfShared {
   public:
     OfShared() = default;
@@ -75,9 +84,12 @@ class OfShared {
     // The switch of `node`, created on first use with `cfg`.
     OfSwitch& switch_for(process::ObjId node, const SwitchConfigAttrs& cfg);
     OfSwitch* find(process::ObjId node);
-    const std::map<process::ObjId, std::unique_ptr<OfSwitch>>& switches() const { return switches_; }
+    // The nodes that have a datapath, in node order. Copied out rather than exposed by reference,
+    // because the map is guarded and a reference would escape the lock.
+    std::vector<process::ObjId> nodes() const;
 
   private:
+    mutable std::mutex mu_;
     std::map<process::ObjId, std::unique_ptr<OfSwitch>> switches_;
 };
 

@@ -14,6 +14,7 @@
 // flow entry and nothing else. Controller logic is explicitly not part of this round.
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
 #include <map>
 #include <memory>
 #include <span>
@@ -38,7 +39,22 @@ using namespace netlab::process::kp;
 
 namespace {
 
-constexpr std::uint16_t kCtlPort = kControllerPortIana;
+// ONE LISTENER PER PORT, WHICH IS A PROPERTY OF OUR TCP AND NOT OF OPENFLOW.
+//
+// A real controller listens once on 6653 and accepts every switch there. `tcp_manager_v3` cannot:
+// `advance_next_port` sets `next_port = local_port + 1` for any port at or above the ephemeral
+// base, so opening a listener on 6653 moves `next_port` to 6654, and the next open of 6653 then
+// satisfies `local_port > kEphemeralPortBase && local_port < next_port` and is refused with
+// "local port 6653 is held by another connection" (manager.cpp:479-482). A listening TCB is also
+// bound to the connection whose SYN it matches, so even a re-armed listener is a new one.
+//
+// The consequence is that a single-port multi-client server is not expressible in this product
+// today, and an OpenFlow controller is exactly that. It is a TCP finding, recorded in
+// sim/docs/openflow.md section 9 and routed rather than fixed here - sim/modules/tcp/ is not this
+// round's to change. The fixture gives each switch its own port instead, which changes nothing
+// about what is being measured: two switches still reach ONE controller process at the same
+// simulated instant, which is what the determinism requirement is about.
+constexpr std::uint16_t kCtlPortBase = kControllerPortIana;
 
 // What one run produced. Everything an observer of the simulation could see.
 struct Outcome {
@@ -198,21 +214,45 @@ class TestController final : public Process {
 
   private:
     void init_enter() {
-        (void)tcp_.attach();
-        // ONE listener, re-armed on every accepted connection. A second passive open on the same
-        // local port is refused, and that is correct: a listening TCB is BOUND to the connection
-        // whose SYN it matched, so a server that wants another connection must ask for another
-        // listener. This follows `Bgp::passive_transport_conn_open`, which does exactly that and
-        // counts its re-arms. Opening n listeners up front - which the first draft of this fixture
-        // did - leaves the controller with one usable connection and silently loses the rest.
-        listen();
+        // `tcp_.attach()` is NOT called here. It discovers the node's TCP module through the
+        // process registry, and TCP registers itself in its own begsim invocation - so an attach
+        // from this module's begsim succeeds or fails purely on which module was created first.
+        // On this node the app is created before TCP, so it fails, and a TcpApi that failed to
+        // attach refuses every later command with NotFound. Attaching on each attempt instead is
+        // what `OfDatapath::try_connect` does, and it is why the switch side recovers and this
+        // fixture did not until it was measured. 2026-12-21.
+        //
+        // The first listen is DEFERRED to a self interrupt rather than issued here. A command
+        // issued from inside this begsim invocation is the first interrupt `tcp_manager_v3`
+        // receives after its own begsim, and its `init` -> `active` transition CONSUMES that
+        // interrupt - so the listener is silently never created and the switch's SYN is answered
+        // with a reset. Measured here on 2026-12-21; the switch side has the same hazard and
+        // answers it by retrying (see OfDatapath::try_connect).
+        (void)op_intrpt_schedule_self(module().now(), 0);
     }
 
     void listen() {
+        if (auto a = tcp_.attach(); !a) {
+            (void)op_intrpt_schedule_self(module().now() + SimTime::from_seconds(0.25), 0);
+            return;
+        }
         tcp::TcpApi::OpenOptions o;
-        o.local_port = kCtlPort;
+        o.local_port = static_cast<int>(kCtlPortBase) + static_cast<int>(listeners_);
         o.rem_port = tcp::TCPC_PORT_UNSPEC;
-        if (auto c = tcp_.open(/*active=*/false, o)) ++listeners_;
+        const auto c = tcp_.open(/*active=*/false, o);
+        if (c && c->valid()) {
+            // KEEP THE WHOLE Connection, not just its id. Every TCP command carries both conn_id
+            // AND local_key, and a command built from an id alone leaves local_key 0 and is
+            // refused - silently, because the reply goes into an ICI nobody reads. A passive open
+            // keeps its conn_id when a SYN binds the listening TCB (the reference does the same),
+            // so the id the indications carry is this listener's and this map resolves it.
+            conns_[c->conn_id] = *c;
+            ++listeners_;
+            if (listeners_ < n_) (void)op_intrpt_schedule_self(module().now(), 0);
+            return;
+        }
+        // Refused: try again shortly, the way a real server would rather than giving up.
+        (void)op_intrpt_schedule_self(module().now() + SimTime::from_seconds(0.25), 0);
     }
 
     void event_exit() {
@@ -224,21 +264,20 @@ class TestController final : public Process {
             return;
         }
         if (in.type == IntrptType::Remote && in.code == tcp::TCPC_IND_CONNECT_REQUEST && in.ici) {
-            // A SYN matched the listener, so the listener is now that connection's. Ask for
-            // another one, at this instant but outside this invocation.
-            --listeners_;
-            (void)op_intrpt_schedule_self(module().now(), 0);
+            // A SYN matched a listener, which is now that connection's. Nothing to re-arm: every
+            // switch has its own port here, for the reason at the top of this file.
             return;
         }
         if (in.type == IntrptType::Remote && in.ici) {
             const int status = static_cast<int>(in.ici->get_int("status").value_or(0));
             if (status == tcp::TCPC_IND_ESTAB) {
                 const int id = static_cast<int>(in.ici->get_int("conn_id").value_or(0));
-                tcp::TcpApi::Connection c;
-                c.conn_id = id;
-                (void)tcp_.receive(c, 1);
-                live_.push_back(c);
-                send_to(c, {hello(), features_request()});
+                const auto it = conns_.find(id);
+                if (it == conns_.end()) return;
+                (void)tcp_.receive(it->second, 1);
+                // 6.3.1: both sides send a hello at once, and the controller then asks for the
+                // features. A switch waits to be asked.
+                send_to(it->second, {hello(), features_request()});
             }
             return;
         }
@@ -246,15 +285,13 @@ class TestController final : public Process {
         int count = 1;
         if (in.ici) count = static_cast<int>(in.ici->get_int("packet count").value_or(1));
         const int conn_id = in.ici ? static_cast<int>(in.ici->get_int("conn_id").value_or(0)) : 0;
-        tcp::TcpApi::Connection c;
-        c.conn_id = conn_id;
         for (int i = 0; i < count; ++i) {
             auto pk = op_pk_get(in.strm);
             if (!pk) break;
             if (const auto data = pk->get_bytes(kChannelDataField); data) record(conn_id, *data);
             (void)op_pk_destroy(*pk);
         }
-        (void)tcp_.receive(c, 1);
+        if (const auto it = conns_.find(conn_id); it != conns_.end()) (void)tcp_.receive(it->second, 1);
     }
 
     void record(int conn_id, const packet::Bytes& data) {
@@ -281,11 +318,8 @@ class TestController final : public Process {
                 replies.push_back(flow_mod());
             }
         }
-        if (!replies.empty()) {
-            tcp::TcpApi::Connection c;
-            c.conn_id = conn_id;
-            send_to(c, replies);
-        }
+        if (!replies.empty())
+            if (const auto it = conns_.find(conn_id); it != conns_.end()) send_to(it->second, replies);
     }
 
     static Message hello() {
@@ -356,7 +390,7 @@ class TestController final : public Process {
     std::shared_ptr<ControllerLog> log_;
     std::uint32_t n_;
     tcp::TcpApi tcp_;
-    std::vector<tcp::TcpApi::Connection> live_;
+    std::map<int, tcp::TcpApi::Connection> conns_;  // ordered, keyed by conn_id
     std::uint32_t listeners_ = 0;
     std::map<int, std::vector<std::byte>> buf_;
     std::map<int, StreamFramer> framer_;
@@ -364,8 +398,18 @@ class TestController final : public Process {
 };
 
 // ---- the frame source and the egress sink ------------------------------------------------------
+// ONE VECTOR PER SWITCH, NOT ONE SHARED VECTOR.
+//
+// The two port endpoints live in two nodes, which a multi-partition run executes on two threads.
+// Appending to one shared std::vector from both is a data race, and it also makes the recorded
+// ORDER depend on the interleaving - which is what the first version of this test did, and it
+// failed at three partitions with the right eight frames in a different order. The interleaving of
+// two independent modules across partitions is not something the simulation defines; each switch's
+// own sequence and times are. So each records its own, and the outcome concatenates them in switch
+// order. This is the same shape arp/tests/test_determinism.cpp uses for its per-host state.
 struct EgressLog {
-    std::vector<std::tuple<int, std::int64_t, std::uint32_t, std::int64_t, std::int64_t, std::int64_t>> frames;
+    using Frame = std::tuple<std::int64_t, std::uint32_t, std::int64_t, std::int64_t, std::int64_t>;
+    std::array<std::vector<Frame>, 2> per_switch;
 };
 
 class PortEndpoint final : public Process {
@@ -413,10 +457,10 @@ class PortEndpoint final : public Process {
         if (in.type != IntrptType::Stream) return;
         auto pk = op_pk_get(in.strm);
         if (!pk) return;
-        log_->frames.emplace_back(index_, module().now().ps(), static_cast<std::uint32_t>(in.strm) + 1,
-                                  pk->get_int("dst_addr").value_or(-1),
-                                  pk->get_int("src_addr").value_or(-1),
-                                  pk->get_int("type").value_or(-1));
+        log_->per_switch[static_cast<std::size_t>(index_)].emplace_back(
+            module().now().ps(), static_cast<std::uint32_t>(in.strm) + 1,
+            pk->get_int("dst_addr").value_or(-1), pk->get_int("src_addr").value_or(-1),
+            pk->get_int("type").value_or(-1));
         (void)op_pk_destroy(*pk);
     }
 
@@ -508,7 +552,8 @@ Outcome run_scenario(std::uint32_t partitions, std::uint32_t threads, std::uint6
         net.set_attr(*dp, "OpenFlow Parameters.Port Count", AttrValue{std::int64_t{2}});
         net.set_attr(*dp, "OpenFlow Parameters.Table Count", AttrValue{std::int64_t{1}});
         net.set_attr(*dp, "OpenFlow Parameters.Controller Address", AttrValue{ctl_addr.to_string()});
-        net.set_attr(*dp, "OpenFlow Parameters.Controller Port", AttrValue{std::int64_t{kCtlPort}});
+        net.set_attr(*dp, "OpenFlow Parameters.Controller Port",
+                     AttrValue{static_cast<std::int64_t>(kCtlPortBase) + i});
         net.set_attr(*dp, "OpenFlow Parameters.Trace", AttrValue{std::int64_t{1}});
         net.set_attr(*dp, "OpenFlow Parameters.Echo Interval", AttrValue{1.0});
         net.set_attr(*dp, "OpenFlow Parameters.Echo Timeout", AttrValue{5.0});
@@ -540,7 +585,9 @@ Outcome run_scenario(std::uint32_t partitions, std::uint32_t threads, std::uint6
     o.logs = net.logs();
     for (const auto& e : net.errors()) o.logs.push_back("ERROR: " + e.message);
     o.controller_bytes = clog->bytes;
-    o.egress = elog->frames;
+    for (std::size_t i = 0; i < elog->per_switch.size(); ++i)
+        for (const auto& [t, port, dst, src, type] : elog->per_switch[i])
+            o.egress.emplace_back(static_cast<int>(i), t, port, dst, src, type);
     for (int i = 0; i < 2; ++i)
         if (const OfSwitch* s = shared.find(sw[i].node)) push_counters(o.counters, s->counters());
     o.errors = net.errors().size();

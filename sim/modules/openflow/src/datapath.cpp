@@ -110,16 +110,31 @@ OfShared* OfShared::of(process::Network& net) {
 }
 
 OfSwitch& OfShared::switch_for(process::ObjId node, const SwitchConfigAttrs& cfg) {
+    std::lock_guard lk(mu_);
     const auto it = switches_.find(node);
     if (it != switches_.end()) return *it->second;
     auto [pos, added] = switches_.emplace(node, std::make_unique<OfSwitch>(cfg));
     (void)added;
+    // The `unique_ptr` is what makes handing out a reference safe: the OfSwitch does not move when
+    // another node inserts, so a datapath may keep the pointer for the whole run.
     return *pos->second;
 }
 
 OfSwitch* OfShared::find(process::ObjId node) {
+    std::lock_guard lk(mu_);
     const auto it = switches_.find(node);
     return it == switches_.end() ? nullptr : it->second.get();
+}
+
+std::vector<process::ObjId> OfShared::nodes() const {
+    std::lock_guard lk(mu_);
+    std::vector<process::ObjId> out;
+    out.reserve(switches_.size());
+    for (const auto& [node, sw] : switches_) {
+        (void)sw;
+        out.push_back(node);
+    }
+    return out;
 }
 
 // ---- the process model --------------------------------------------------------------------

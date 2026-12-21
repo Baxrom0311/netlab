@@ -394,8 +394,14 @@ std::expected<Body, DecodeError> decode_body(MsgType t, Reader& r) {
             r.pad(2);
             if (!r.ok()) return std::unexpected(*r.error());
             if (command > static_cast<std::uint8_t>(FlowModCommand::DeleteStrict)) {
-                return std::unexpected(DecodeError{ErrType::FlowModFailed, 1 /* OFPFMFC_UNKNOWN */,
-                                                   "flow_mod command " + std::to_string(command)});
+                // OFPFMFC_BAD_COMMAND, whose own comment in A.4.4 is "Unsupported or unknown
+                // command" - which is exactly this. It was the literal 1 until 2026-12-21, with a
+                // comment calling 1 OFPFMFC_UNKNOWN; 1 is OFPFMFC_TABLE_FULL and OFPFMFC_UNKNOWN is
+                // 0, so the code was wrong AND its comment named a third thing. Neither was visible
+                // while `err_symbol` had no name table for this error type and printed the number.
+                return std::unexpected(DecodeError{
+                    ErrType::FlowModFailed, static_cast<std::uint16_t>(FlowModFailedCode::BadCommand),
+                    "flow_mod command " + std::to_string(command)});
             }
             f.command = static_cast<FlowModCommand>(command);
             // table_id OFPTT_ALL is legal only for a delete (A.3.4.1).
