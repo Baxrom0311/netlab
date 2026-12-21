@@ -218,13 +218,26 @@ std::expected<std::vector<std::uint8_t>, Error> write(const Model& m) {
     }
     auto links_off = b.CreateVector(links);
 
+    std::vector<Off<fb::Stream>> streams;
+    streams.reserve(m.streams.size());
+    for (const auto& st : m.streams) {
+        auto nm = str(b, st.name);
+        auto sn = str(b, st.src_node);
+        auto sm = str(b, st.src_module);
+        auto dn = str(b, st.dst_node);
+        auto dm = str(b, st.dst_module);
+        streams.push_back(fb::CreateStream(b, nm, sn, sm, st.src_index, dn, dm, st.dst_index,
+                                           st.delay.ps(), st.forced));
+    }
+    auto streams_off = b.CreateVector(streams);
+
     auto scen = vec_of(b, m.scenarios, w_scenario);
     auto ext = w_named(b, m.extensions);
 
     // The writer always emits the current minor version (unknown fields from newer minors are
     // never carried; see docs/model.md).
     auto root = fb::CreateModel(b, kFormatMajor, kFormatMinor, name, desc, nms, pms, lms, pfs, sn_off, nodes_off,
-                                links_off, scen, ext);
+                                links_off, scen, ext, streams_off);
     b.Finish(root, "NLM1");
     return std::vector<std::uint8_t>(b.GetBufferPointer(), b.GetBufferPointer() + b.GetSize());
 }
