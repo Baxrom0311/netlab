@@ -68,6 +68,12 @@ constexpr std::array<std::string_view, 9> kBadInstruction{
     "OFPBIC_UNSUP_METADATA_MASK", "OFPBIC_BAD_EXPERIMENTER", "OFPBIC_BAD_EXP_TYPE",
     "OFPBIC_BAD_LEN", "OFPBIC_EPERM"};
 
+// A.4.4 ofp_flow_mod_failed_code. The datapath's verdicts on a flow-mod, which the decoder never
+// needed: a flow-mod that decodes is one the flow TABLE then judges.
+constexpr std::array<std::string_view, 8> kFlowMod{
+    "OFPFMFC_UNKNOWN", "OFPFMFC_TABLE_FULL", "OFPFMFC_BAD_TABLE_ID", "OFPFMFC_OVERLAP",
+    "OFPFMFC_EPERM", "OFPFMFC_BAD_TIMEOUT", "OFPFMFC_BAD_COMMAND", "OFPFMFC_BAD_FLAGS"};
+
 template <std::size_t N>
 std::string_view pick(const std::array<std::string_view, N>& a, std::uint16_t code) {
     return code < N ? a[code] : std::string_view("<unknown code>");
@@ -111,6 +117,7 @@ std::string err_symbol(ErrType t, std::uint16_t code) {
         case ErrType::BadMatch: return std::string(pick(kBadMatch, code));
         case ErrType::BadAction: return std::string(pick(kBadAction, code));
         case ErrType::BadInstruction: return std::string(pick(kBadInstruction, code));
+        case ErrType::FlowModFailed: return std::string(pick(kFlowMod, code));
         default: break;
     }
     return std::string(err_type_name(t)) + "/" + std::to_string(code);
