@@ -9452,7 +9452,13 @@ should not spend it again.
   small: over the 26 files in `ref/src`, Clang's four flow classes find 30 sites and **six** of them
   are caused by this finding (`oms_dt.ex.c:225` twice, `tr_mac_op_v2.pr.c:2207`, `:2530` twice,
   `ams_support_v2.ex.c:189`). The honest summary is that 2057 sites are unverified, not that they
-  are broken.
+  are broken. A hand check of a sample of the CONTINUE verdicts found two that are more severe than
+  an unwritten scalar and that no flow analysis reports, because the object is written through a
+  pointer: `tr_mac_op_v2.pr.c:476-481` is `if (value_ptr == OPC_NIL) tr_mac_error (...);` followed
+  immediately by `*value_ptr = value;` -- a **null dereference** if the call returns, in a file this
+  product compiles -- and `ethernet/ethernet_mac_v2.pr.c:595-600` calls `ethernet_mac_error` for an
+  invalid transmitter-channel objid and then reads an attribute off that same objid on the next
+  line. Both are now unreachable at the boundary; neither was found by a compiler.
 - **Shape (b), the lock, is rare and badly placed.** Across all 555 sources only **three** sites
   reach `op_sim_end` with a spinlock held: `oms_pr.ex.c:149` and `:761` (above) and
   `tpal/tpal_api.ex.c:484`, where `tpal_support_error` sits between the acquire at `:439` and the
@@ -9510,8 +9516,22 @@ should not spend it again.
   that exactly one invocation left through `op_sim_end` (`RefProcess::generated_ends()`), that it
   was not the only invocation, and that no network error and no driver error was recorded.
   `netlab_refport_flow_gate` carries the six sites. The `oms_pr` site still has no test: that file
-  is still out of the build, because the lock it leaves held is released by nothing even when the
-  caller does not return -- the unwind passes straight over `prg_mt_spinlock_release`.
+  is still out of the build. **The obvious experiment was run on 2026-12-21 and was INVALID, which
+  is worth more than the result would have been.** `oms_pr.ex.c` was compiled back in with the
+  relaxation and two `-Wno-format` flags it needs, our five analogues were left in place, and
+  `netlab_refport_tests` passed -- 2750 assertions in 91 cases, no deadlock, where the same swap in
+  the morning had gone from four minutes to past twenty-five. It proves nothing: `nm` on the archive
+  shows **both** definitions present and `nm` on the binary shows only one, and `OmsI_Pr_Spinlock`,
+  which only `oms_pr.ex.c` defines, is **absent from the binary entirely**. A static archive
+  contributes an object only when a symbol in it is still wanted, so the linker took
+  `ref_ip_support.cpp.o` and never pulled the reference's file: the code under test never ran.
+  `netlab_refport_whole_archive_link` names all five collisions with their reference line numbers
+  while that same binary links and passes, which is the gate doing the job it was built for against
+  a real case rather than a planted one. The valid experiment needs our five analogues **removed**
+  first, and it is worth doing, because the mechanism is no longer obvious: the unwind passes
+  straight over `prg_mt_spinlock_release` at `:855`, so the lock is still never released -- but the
+  run is ending, and whether another module at the same timestamp still spins on that record's lock
+  is a question about scheduling that only the valid experiment answers.
 
 ### K43 — no link, point transmitter or point receiver object exists in this product
 
@@ -9543,7 +9563,10 @@ should not spend it again.
 - **Module:** refport
 - **Status:** open 2026-12-21, VERIFIED -- fixed the same day and recorded because the class is
   bigger than the instance
-- **Reference:** none. This one is entirely ours.
+- **Reference:** `tr/tr_addr_resolve_sup.h:120` and `:123` and
+  `utilities/oms/oms_auto_addr_support.h:99` -- the reference declarations whose defect (K40)
+  is the only reason this suppression exists at all. The defect is theirs; the flag that
+  silences it was spelled wrongly by us.
 - **Ours:** `sim/modules/refport/CMakeLists.txt:232-237` and the rule now in `sim/AGENTS.md`
 - **What differs:** `-Wno-stringop-overread` is **GCC's spelling** and Clang does not know that
   warning name. Clang diagnoses an unrecognised one as `-Wunknown-warning-option`, which `-Werror`
