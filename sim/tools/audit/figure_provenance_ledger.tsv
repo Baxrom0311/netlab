@@ -30,6 +30,7 @@
 # Only the documents swept in rounds 3-4 were checked for this; the others were not.
 # sim/validation/cases/ptp-link-throughput-delay.md: 8 rows, signal-filtered read of all 359 lines on 1c8e1136 (tables and measurement lines); rows grouped by section.
 # sim/validation/cases/rip-convergence.md: 9 rows, signal-filtered read of all 430 lines on 1c8e1136 (tables and measurement lines); rows grouped by section.
+# sim/validation/cases/tcp-transfer.md: 8 rows, signal-filtered read of all 527 lines on 1c8e1136 (tables and measurement lines); rows grouped by section.
 sim/docs/atm.md	21	D	selfdeclared,stale,nodate	clean-room check: 11,199,230 bytes scanned; 271 long literals, 27 occur in reference; 54 8-gram hits	doc line 29: 'run from a scratch script, not committed'; sim/tools/opnet/cleanroom_scan.py exists but is not what produced this; line 37 says counts are not a current census; restore: rederive-from cleanroom_scan.py
 sim/docs/atm.md	32	D	selfdeclared,nodate	review re-ran the check: 334 long literals against 271	same uncommitted scratch check, different threshold, no script or command; restore: rederive-from cleanroom_scan.py or label-as-dated
 sim/docs/atm.md	284	A	-	tagging: six of ten cells tagged while the class CLR stays zero	sim/modules/atm/tests/test_switching.cpp:293 CHECK(upc_tags == 6), :303 CHECK(clp1 == 6)
@@ -795,6 +796,14 @@ sim/validation/cases/rip-convergence.md	258	C	vm,outside-tree	r2 install lag ove
 sim/validation/cases/rip-convergence.md	298	C	-	decidability table (7 rows): se of the difference at n = 60, decidable bound, observed |d|	derived from the run's printed spreads; no command
 sim/validation/cases/rip-convergence.md	333	C	vm,outside-tree	capture by nlrip_capture.sh; duration grid that fixed 95 s	script named, outside the tree
 sim/validation/cases/rip-convergence.md	388	B	-	re-convergence times on the current capture, seed 1415	netlab-validate run-stats rip-convergence --seed 1415 recorded (:400)
+sim/validation/cases/tcp-transfer.md	45	B	-	our side is bit-identical across the ten seeds, MEASURED 2026-12-10	netlab-validate run / run-stats tcp-transfer (command form recorded elsewhere in the document)
+sim/validation/cases/tcp-transfer.md	104	C	vm,outside-tree	the reference server's service time is not zero: overhead measured over the ten captured runs	from staged series; generator nltcp.em.c outside this repository (doc :272)
+sim/validation/cases/tcp-transfer.md	151	C	vm,outside-tree	row-by-row table (9 rows), reference value vs ours	reference from the capture, ours from run output; no reducing command
+sim/validation/cases/tcp-transfer.md	244	C	vm,outside-tree,dup	congestion-window write counts over all ten seeds of both sides	owns or restates tcp.md:166; per-seed -vector_header summaries outside the tree
+sim/validation/cases/tcp-transfer.md	380	C	vm,outside-tree,selfdeclared	70 conversions staged outside the repository	doc says so; nltcp_capture.sh under ~/netlab-oracles/opnet/ema/src/
+sim/validation/cases/tcp-transfer.md	394	C	vm,outside-tree	two trajectories side by side, seed 1 (14 rows), reduced by hand from the staged series and from ours	by hand; staged series outside the tree; ours via run-stats --seed 1
+sim/validation/cases/tcp-transfer.md	484	A	-	verdict table, ours side, 8 statistics	netlab_validate_suite --require-pass 141 (8 from this case)
+sim/validation/cases/tcp-transfer.md	484	C	vm,outside-tree	verdict table, reference (10 runs)	reduced values committed in opnet.ref; capture tooling outside the tree
 sim/validation/cases/wlan-dcf-two-station.md	19	C	outside-tree,nodate	census: wireless_lan/ holds 4 process models, wireless/ 4 more; ours 5	No listing command recorded; input is /home/user/opnet_std/std (outside tree). rederive-from ls *.pr.m
 sim/validation/cases/wlan-dcf-two-station.md	29	C	outside-tree,nodate	WLAN station pipeline: 12 of 14 stages assigned, 9 WLAN overrides; same in every WLAN-family node model (9 in WLAN tree + others); generic set 14 names	Read off node models, no command recorded; input is /home/user/opnet_std/std (outside tree). rederive-from grep of stage attributes in *.nd.m
 sim/validation/cases/wlan-dcf-two-station.md	55	C	outside-tree,nodate	search of the whole filesystem for the pipeline-stage source extension returns nothing	No find command recorded (points at sim/docs/wireless.md fact 28 for the same result); machine state, outside tree. rederive-from find
