@@ -1,7 +1,8 @@
 // spec-bgp.md acceptance test 75: the four scenarios to compare against the reference simulator.
 //
-// Acceptance test 75 is the ONE item of the seventy-seven in section 20 that no assertion pins,
-// and it is the only one marked **(reference)** rather than **(computed)**: it asks for four
+// Of the seventy-seven acceptance tests in section 20, two were pinned by no assertion: test 20,
+// the Restart timer, which test_network.cpp now covers, and this one. Test 75 is also the only
+// item of the seventy-seven marked **(reference)** rather than **(computed)**: it asks for four
 // scenarios, twenty seeds each, compared against numbers captured from the real simulator. The
 // capture needs the VM, so what can be built here is the half that does not: the four scenarios
 // themselves, the four quantities section 20.12 names, and the measurement of whether those
@@ -273,12 +274,18 @@ Measurement scenario_d(std::uint64_t seed) {
 // sim/docs/validation.md 12.3 is: the first twenty four-digit decimal blocks of pi. Acceptance
 // test 75 asks for twenty seeds, and this is which twenty. A disjoint list built by the same rule
 // (pi's blocks 21-40) is checked below to be sure the answer does not depend on the choice.
+//
+// Both lists were re-derived on this machine from a Machin-formula pi rather than copied, which is
+// the whole point of validation.md 12.3: the first draft of the DISJOINT list was written from
+// memory and was wrong from block 29 on (823, 664, 7446, ... where pi has 8230, 6647, 938, ...),
+// so its stated rule and its contents disagreed. A seed list whose provenance is a claim rather
+// than a derivation is worth nothing, and this one was caught only by recomputing it.
 const std::vector<std::uint64_t> kSeeds = {1415, 9265, 3589, 7932, 3846, 2643, 3832,
                                            7950, 2884, 1971, 6939, 9375, 1058, 2097,
                                            4944, 5923, 781,  6406, 2862, 899};
-const std::vector<std::uint64_t> kDisjointSeeds = {8628, 348, 2534, 2117, 679, 8214, 8086,
-                                                   5132, 823, 664,  7446, 2485, 4933, 5466,
-                                                   4821, 339, 3600, 1133, 530, 5488};
+const std::vector<std::uint64_t> kDisjointSeeds = {8628, 348,  2534, 2117, 679,  8214, 8086,
+                                                   5132, 8230, 6647, 938,  4460, 9550, 5822,
+                                                   3172, 5359, 4081, 2848, 1117, 4502};
 
 void sweep(const char* label, Measurement (*run)(std::uint64_t),
            const std::vector<std::uint64_t>& seeds) {
