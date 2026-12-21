@@ -404,6 +404,48 @@ into: once that adapter exists, a protocol module registers
 nothing in the CLI changes. Until then `netlab run` can instantiate only models whose modules
 are registered with a `ProcessBehaviour` factory, and `netlab verify` says so per module.
 
+**What `netlab info` now lists, and what that does and does not mean.** `netlab_registry` is the
+product's assembly of every process model this build has (modules/registry); its CLI plugin
+publishes all of them, so the listing went from **6 process models to 94** — measured from
+`netlab info --what processes --format csv`, not from the source. The `runnable` column did **not**
+move: **4 before and 4 after**, and one of those four is `demo.counter`, the plugin-discovery
+fixture, so the product's real runnable set is the three `builtin.*` models. Every one of the 88
+the registry publishes says `runnable: no`. That is deliberate — an inert `ProcessBehaviour`
+factory would make the column claim a capability the product has not got — and it is the whole
+point of publishing them: the gap is now in the product's own output instead of only in this
+document.
+
+**Where exactly the adapter is blocked, measured 2026-12-21.** It is *not* blocked on kernel
+ownership, which is what it looks like from the type signatures. `process::Network::sim()` returns
+`kernel::Simulation&` (module.hpp:445) and `netmodel::Network::attach` takes one, so the two layers
+can already be put on a single kernel today with no change to either. Two things stop it:
+
+  1. **Two run drivers.** `process::Network::run_until` posts the begsim interrupts and finishes
+     the run; `netmodel::Network::run` posts its own begin interrupts and is one-shot
+     (`netmodel/src/network.cpp:1441`). Neither has a "set up but do not run" entry, so only one of
+     them can drive a kernel they share.
+  2. **Two disjoint stream graphs, and this is the one that decides.** A model's `op_pk_send (pk,
+     strm)` resolves `strm` against `process::Network`'s own stream table; a netmodel link or
+     stream is not in it, and a netmodel module is not in it either. So a hosted model could be
+     *invoked* from netmodel and still could not exchange a packet with the topology around it.
+
+A partial adapter was looked for and there is not one. `ModuleContext` — everything a
+`ProcessBehaviour` is handed (`netmodel/include/netlab/netmodel/network.hpp`) — offers `now`,
+`node`/`module`, `node_name`/`module_name`, `network`, `ids`, `rng`, `position`, `send`,
+`schedule_self`, `cancel` and `stat_write`, and nothing else: no attributes, no objids, no ICIs, no
+subqueues, no packet-format registry, no process discovery, no remote interrupts, no
+failure/recovery, no dimensioned statistics and no child processes. **37 of the 88 declare at least
+one attribute**, so `op_ima_obj_attr_get` alone rules those out, and the class that needs none of
+the rest either is the configuration node, which needs attributes most of all. So this is refused
+by name rather than shipped half-working, in the way `Prohandle` and `Oma_Ot_*` are.
+
+**And what the 90-name registry figure means.** `register_all_process_models` makes the 90 a
+product capability of the *registration* path — `process::Network::add_module` and
+`model::instantiate_device` can both reach them. It does not make them reachable from `netlab run`.
+Any figure counted against `process::ProcessModelRegistry` — including the device census's D1, D2
+and D3 — says what that path can instantiate, which is narrower than those names read. Both
+`register_ref_models` and `instantiate_device` had, until this module, no product caller at all.
+
 ## THE REFERENCE TOOL
 
 `op_runsim` of OPNET Modeler 14.5 was studied for this module (notes in

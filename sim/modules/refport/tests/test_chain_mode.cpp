@@ -20,6 +20,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <initializer_list>
 #include <memory>
 #include <string>
 #include <vector>
@@ -40,6 +41,21 @@ void _op_chain_probe_svar(void* gen_ptr, const char* var_name, void** var_p_ptr)
 // The codes the model schedules for itself, read from the model rather than repeated here.
 extern const int chain_probe_codes[];
 extern const int chain_probe_code_count;
+
+// The second machine in the same fixture file: the one whose states can fail to find a transition.
+void dead_end(void);
+void* _op_dead_end_init(int* init_block_ptr);
+void* _op_dead_end_alloc(void* obtype, int init_block);
+void _op_dead_end_terminate(void);
+void _op_dead_end_diag(void);
+void _op_dead_end_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+extern const int dead_end_code_only;
+extern const int dead_end_code_dead;
+extern const int dead_end_code_park;
+extern const int dead_end_code_none;
+extern const double dead_end_reached_only;
+extern const double dead_end_reached_dead;
+extern const double dead_end_reached_park;
 }
 
 namespace {
@@ -170,6 +186,69 @@ bool reported(const Network& net, std::string_view needle) {
     for (const RunError& e : net.errors())
         if (e.message.find(needle) != std::string::npos) return true;
     return false;
+}
+
+// ---- the second machine: a state with no transition to take -----------------------------------
+//
+// dead_end's table, read off its own FSM_* macros exactly as probe_table() is read off
+// chain_probe's. `gate` has three tested conditions and NO default, `only` has one and no default,
+// and `dead` has no transition in the table at all -- so this table is the assertion that the
+// three dead ends really are dead ends and not an omission in our reading.
+FsmDef dead_end_table_base() {
+    FsmDef d;
+    d.model = "dead_end";
+    d.initial = "init";
+    d.states = {
+        {"gate", false, "e0", "x0", "blocks; the interrupt code picks the branch, and there is no default"},
+        {"init", true, "e1", "", "registers the statistic"},
+        {"only", false, "e2", "x2", "one conditional transition, through FSM_TRANSIT_ONLY, and no default"},
+        {"dead", true, "e3", "", "no transition at all, through FSM_TRANSIT_MISSING"},
+        {"park", false, "e4", "x4", "the branch that goes on working"},
+    };
+    d.transitions = {
+        {"gate", "only", "c0_0", "", "tr_0"},
+        {"gate", "dead", "c0_1", "", "tr_1"},
+        {"gate", "park", "c0_2", "", "tr_2"},
+        {"init", "gate", "default", "", "tr_3"},
+        {"only", "park", "c2_0", "", "tr_4"},
+        {"park", "gate", "default", "", "tr_5"},
+    };
+    d.state_vars = {"Stathandle reached_stathandle", "int arrivals"};
+    d.temp_vars = {"int code"};
+    d.statistics.push_back(StatDef{"Dead End", "Reached", StatScope::Local, 0, ""});
+    d.intrpts.begsim = true;
+    return d;
+}
+
+const FsmDef& dead_end_table() {
+    static const FsmDef d = dead_end_table_base();
+    return d;
+}
+
+const refport::RefModel& dead_end_model() {
+    static const refport::RefModel m = [] {
+        refport::RefModel r;
+        r.name = dead_end_table().model.c_str();
+        r.def = &dead_end_table();
+        r.invoke = &dead_end;
+        r.init = &_op_dead_end_init;
+        r.alloc = &_op_dead_end_alloc;
+        r.terminate = &_op_dead_end_terminate;
+        r.diagnostic = &_op_dead_end_diag;
+        r.svar = &_op_dead_end_svar;
+        return r;
+    }();
+    return m;
+}
+
+constexpr std::string_view kReached = "Dead End.Reached";
+
+std::vector<double> reached(const Network& net, ObjId module) {
+    std::vector<double> out;
+    const std::vector<Sample>* s = net.local_stat(module, kReached);
+    if (s)
+        for (const Sample& sample : *s) out.push_back(sample.value);
+    return out;
 }
 
 }  // namespace
@@ -316,3 +395,92 @@ TEST_CASE("the chained model is bit-identical across thread counts", "[refport][
         }
     }
 }
+
+
+// Four runs of the same machine, told apart by the interrupt codes the test posts. The first is the
+// control; the other three are the three spellings a state with no transition to take has in the
+// generated form. The engine's own refusal is already tested in process/tests/test_fsm.cpp; what
+// was never executed is the path THROUGH the generated code, where `op_netlab_fsm_select` hands
+// back -1 and the switch the generator emitted has case labels 0..n and no `default:`.
+TEST_CASE("a generated state that finds no transition fails the process, in all three forms",
+          "[refport][pr][chain]") {
+    // One node, one dead_end module, and the codes the test chooses to post.
+    struct Run {
+        Network net{NetworkConfig{.seed = 1}};
+        ObjId module = kInvalidObjId;
+        refport::RefProcess* ref = nullptr;
+    };
+    auto start = [](Run& r, std::initializer_list<int> codes) {
+        (void)r.net.models().add("de", [] {
+            return std::unique_ptr<Process>(std::make_unique<refport::RefProcess>(dead_end_model()));
+        });
+        const ObjId node = *r.net.add_node("n");
+        ModuleAttrs a;
+        a.process_model = "de";
+        r.module = *r.net.add_module(node, "de", ModuleKind::Processor, a);
+        r.ref = ref_of(r.net, r.module);
+        REQUIRE(r.ref != nullptr);
+        REQUIRE(r.ref->engine().chain_mode());
+        double at = 1.0;
+        for (int code : codes) {
+            REQUIRE(r.net.post_remote(r.module, SimTime::from_seconds(at), code));
+            at += 1.0;
+        }
+        REQUIRE(r.net.run_until(SimTime::from_seconds(10)));
+    };
+
+    SECTION("the control: a code the switch has a case for goes on working") {
+        Run r;
+        start(r, {dead_end_code_park});
+        CHECK(r.net.errors().empty());
+        CHECK(r.ref->driver_errors().empty());
+        CHECK_FALSE(r.ref->engine().failed());
+        CHECK(r.ref->engine().state_name() == "park");
+        CHECK(reached(r.net, r.module) == std::vector<double>{dead_end_reached_park});
+    }
+
+    SECTION("FSM_TRANSIT_SWITCH with no FSM_DFLT_COND: -1 matches no case") {
+        Run r;
+        start(r, {dead_end_code_none});
+        // `gate` evaluated three conditions and all three were false. The engine has no default to
+        // fall back on, so it refuses, and the state it names is the one the generated code was in.
+        CHECK(r.ref->engine().failed());
+        CHECK_FALSE(r.net.errors().empty());
+        CHECK(reported(r.net, "state 'gate' has no transition for this interrupt"));
+        // Nothing was entered after `gate`, so the statistic carries no sample at all.
+        CHECK(reached(r.net, r.module).empty());
+        // Not the ambiguity count's business: zero true conditions is a different failure from more
+        // than one, and finding K11 keeps the second non-fatal. This must not be counted as one.
+        CHECK(r.ref->engine().ambiguous_transitions() == 0);
+    }
+
+    SECTION("FSM_TRANSIT_ONLY with a false condition returns without blocking") {
+        Run r;
+        // Into `only` first, then a code its one condition is false for.
+        start(r, {dead_end_code_only, dead_end_code_none});
+        CHECK(r.ref->engine().failed());
+        CHECK_FALSE(r.net.errors().empty());
+        CHECK(reported(r.net, "state 'only' has no transition for this interrupt"));
+        // It did reach `only` and record it: the failure is on the way OUT, one interrupt later.
+        CHECK(reached(r.net, r.module) == std::vector<double>{dead_end_reached_only});
+    }
+
+    SECTION("FSM_TRANSIT_MISSING: a state the table gives no way out of") {
+        Run r;
+        start(r, {dead_end_code_dead});
+        CHECK(r.ref->engine().failed());
+        CHECK_FALSE(r.net.errors().empty());
+        CHECK(reported(r.net, "state 'dead' has no transition for this interrupt"));
+        // `dead` is forced: its enter executives ran, and the dead end is reached in the same
+        // invocation, so the sample it wrote is there and the one `park` would have written is not.
+        CHECK(reached(r.net, r.module) == std::vector<double>{dead_end_reached_dead});
+    }
+}
+
+// The reference does the same thing, and this records where it says so. `FSM_TEST_LOGIC(st)` calls
+// `sim_pro_err_transit (st, _op_num_true_cond)` whenever the count is not exactly one
+// (kernel_include/p_fsm_dec.h:292-294) -- zero included, not only "more than one", which is the
+// half finding K11's quote covered -- and the generator emits FSM_TRANSIT_MISSING(st), which is
+// `sim_pro_err_transit (st, 0)`, for a state with no way out at all. So failing the process on
+// zero is agreement with the reference, where failing it on more than one would be the divergence
+// K11 records that we keep on purpose. The four sections above are what executes that agreement.
