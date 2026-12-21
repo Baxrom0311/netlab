@@ -60,6 +60,7 @@
 # sim/validation/reference/README.md: 0 rows, signal-filtered read of all lines on 1c8e1136 (measurement lines, with context where needed), 19 lines; no measured figure block found.
 # sim/AGENTS.md: 5 rows, signal-filtered read of all lines on 1c8e1136; tree-level rules document, rows grouped.
 # sim/CONTRACT.md: 3 rows, signal-filtered read of all lines on 1c8e1136; rows grouped.
+# sim/HANDOFF.md: 9 rows, signal-filtered read of all lines on 1c8e1136 (805 lines at round 1, re-counted by the script); a session-history document whose figures mostly restate module documents; rows grouped.
 sim/AGENTS.md	8	C	outside-tree,nodate	reference census: 383 .ex.c, 172 .pr.c, 525 headers; 199 kernel headers	counts over ~/opnet_std/, outside the tree; no command recorded (a find | wc would do)
 sim/AGENTS.md	37	C	nodate	register quality tallies: 30+ wrong citations, eleven findings refuted, 23 tests rewritten, four of the last five closed by a vanished blocker	hand tallies over the register's history; no script
 sim/AGENTS.md	75	B	stale	figure-provenance sweep: 60 figure blocks across 16 documents with no producer; one stale MD5 after 17 commits	sim/tools/audit/figure_provenance.py; the 60/16 is the round-1 partial count and is superseded by this ledger's totals
@@ -68,6 +69,15 @@ sim/AGENTS.md	196	B	treewide,nodate	long gates: validate suite ~800 s, collision
 sim/CONTRACT.md	159	C	outside-tree	reference installation table, measured 2026-12-18: files and sizes per extension (383 .ex.c 15 MB, 172 .pr.c, 525 .h, 353 .pr.m, 404 .nd.m, 205 .pk.m, 138 .ic.m)	counts over ~/opnet_std/std/, outside the tree; dated, no command recorded
 sim/CONTRACT.md	190	C	outside-tree,nodate	utilities/oms/ holds 48 .ex.c files, 1.9 MB; oms_qm.ex.c 185 KB	same corpus; no command
 sim/CONTRACT.md	300	C	nodate	Open vSwitch tests/ofp-print.at ships 234 ready-made vector cases	upstream checkout outside the tree; the vectors README records 260 extracted
+sim/HANDOFF.md	69	C	nodate	findings wave tallies: 145 open to 54; 91 closed (68 by a fix, nine refuted, six no observable, eight declined); 25 claims corrected	hand tallies over the register's history; the register's current count is asserted by netlab_reference_findings_tests, the history is not
+sim/HANDOFF.md	119	B	dup	DCF curve 0.859557 / 0.841732 / 0.808063, re-measured on the merged tree, bit-identical; hidden-terminal 0.1436	restates wireless.md / validation.md section 30 (netlab_wireless_tests command there)
+sim/HANDOFF.md	170	C	nodate	killed runs: 76 of 77 and 47 of 48 cases passed; clean alone in 161.75 s and 412.83 s	which suites is given in context only; no command
+sim/HANDOFF.md	264	C	treewide,stale	measured 2026-12-21: 326 760 lines of our own C++ and headers; 44 ctest suites; whole suite about 3150 s (756 s and 1158 s for the two gates)	no counting command recorded; ctest -N gave 43 on 1181571f and 44 on this branch with its new test
+sim/HANDOFF.md	318	B	dup	UI cost-lens table: 337 624 ms to 6189 ms, 575 to 52 ms, 1631 to 39 ms, 875 ms; 35 ms click, 430 s list	restates the ui-* documents, whose [cost] cases are in the tree
+sim/HANDOFF.md	441	A	dup,stale	validation status table of 2026-12-10: per-case pass counts (4, 6/0/4, 6, 7, 9, 8, 72, 8, 9, 12, 6)	current state pinned by netlab_validate_suite --require-pass 141 and the collisions regex; the 6/0/4 row is superseded by 4/0/6
+sim/HANDOFF.md	466	B	dup,stale	E-V6 history: 6.5x fewer collisions, -85 % to -2 %; 572 s, 768 s, 2364 s / 1706 s, 3200 s gate times	restates ethernet.md and validation.md; ctest names given, dated
+sim/HANDOFF.md	632	B	dup	propagation: 0.0692 %, 2.3 ps at 1 m, 230.8 ps at 100 m, 2307.6 ps at 1 km	restates wireless finding W21; asserted in sim/modules/wireless/tests/test_medium.cpp for the current constant
+sim/HANDOFF.md	778	C	vm,dup	mm1 and coax figures restated: 1.8e-15 s over 30 406 packets; 0.07 % at all three loads; 0.159 % above M/M/1	restates validation.md and the case documents
 sim/docs/apps.md	226	B	nodate	ctest -R netlab_apps_tests: 77 test cases, 1586 assertions	command recorded; no build, compiler or date in the block
 sim/docs/apps.md	242	C	vm,outside-tree,dup	open items measured against the reference while making udp-app-throughput correspond, 2026-12-10	restates the case document; capture tooling outside the tree
 sim/docs/apps.md	254	B	-	run-stats --seed 17001 is byte-identical with and without the frame	netlab-validate run-stats udp-app-throughput --seed 17001; the 'without' side is an uncommitted variant
