@@ -1,6 +1,6 @@
 # openflow module (netlab::openflow)
 
-OpenFlow 1.3 (wire protocol 0x04) message decoding and the flow table. Library
+OpenFlow 1.3 (wire protocol 0x04) message decoding, encoding and the flow table. Library
 `netlab_openflow`, tests `netlab_openflow_tests`. Depends on nothing but the standard library
 and `netlab_warnings`.
 
@@ -150,7 +150,8 @@ its hard timeout did so regardless of use.
 | D2 | `OFPT_HELLO` elements, `OFPT_QUEUE_GET_CONFIG_REPLY` queue properties and every multipart body are kept raw | not needed this round; framed and length-checked, so adding them is additive |
 | D3 | `ovs-0002` (version 0, type 187): Open vSwitch answers `OFPBRC_BAD_TYPE`, this decoder answers `OFPBRC_BAD_VERSION` | Open vSwitch decodes six wire versions and knows no version in which 187 is a type; this decoder is 1.3-only and refuses the version first. Both refuse; which code is right depends on what the decoder claims to support |
 | D4 | Meter flags naming **neither** `OFPMF_KBPS` nor `OFPMF_PKTPS` are accepted | measured: `ovs-0145` carries flags `0x0000` and Open vSwitch reads past them to the band. Both set together is still refused (`ovs-0147`). A meter with no rate unit is a question for the switch's meter table, not for the wire format |
-| D5 | No encoder | decode first, because that is where the corpus is strongest; the encoder is the next round |
+| D5 | Non-zero reserved padding is re-emitted as zero, so such a message does not round-trip | see §7 |
+| D6 | No controller, no datapath FSM, no OpenFlow device in the node library | §6 |
 
 ## 4. Measured, and from which build
 
@@ -158,13 +159,17 @@ Development build: Debug, unoptimised, ASan + UBSan, GCC 15.2.0, on this machine
 
 | figure | value |
 |---|---|
-| `netlab_openflow_tests` | **112,558 assertions over 28 cases, all passed**, one run |
+| `netlab_openflow_tests`, GCC 15.2.0 | **113,572 assertions over 39 cases, all passed** |
+| `netlab_openflow_tests`, Clang 21.1.8 | **113,572 assertions over 39 cases, all passed** - the same count, built and run, not just syntax-checked |
+| round trip | **143 of 143** byte-exact, across all **30** message types |
+| round-trip sensitivity | 31,690 single-byte mutations, all caught |
 | Open vSwitch corpus, OpenFlow 1.3 vectors | 42, of which 3 negative; **all 39 well-formed decode**, all 3 refused |
 | Open vSwitch corpus, other wire versions | refused as `OFPBRC_BAD_VERSION` (or earlier, for the truncated ones) |
 | Ryu corpus | 105 vectors; **104 decode**, 1 (deliberately truncated) refused |
 | Ryu field-tree agreement | **485 scalars, 142 basic OXM fields, 54 actions** compared and equal; 31 non-basic OXM fields compared by position and mask only |
 | negative vectors driven | **17** (the corpus README said 15 before this round; see §5) |
-| `clang++ 21.1.8 -fsyntax-only` at the full warning bar, all 7 files | 0 diagnostics |
+| `clang++ 21.1.8 -fsyntax-only` at the full warning bar, all 9 files | 0 diagnostics, after one real fix (below) |
+| corpus regeneration | both halves re-extracted from upstream and `diff`-identical |
 
 The four Ryu agreement figures are **pinned in the test**, so a change that stops comparing
 something fails rather than passing quietly.
@@ -185,12 +190,160 @@ Recorded because each was wrong in a way that a green suite would not have caugh
    comes first. `ovs-0022` and `ovs-0024` are complete frames and so reach the version check.
 4. **The meter-flags rule was too strict** - see D4.
 
+5. **A Clang-only defect GCC accepted.** `t.field << 1` promotes `uint8_t` to `int`, and ORing an
+   unsigned literal into it changes signedness; `-Wsign-conversion` catches it and GCC does not.
+   The expression is a bit pattern, so it is now unsigned throughout. This is why the Clang build
+   is run and not merely assumed.
+
 And one test-harness defect worth naming, because it produced two *false* failures that looked
 like decoder bugs: the corpus test's JSON reader parsed numbers as `double`, and the corpus
 carries 64-bit cookies. `0x123456789abcdef0` came back as `0x123456789abcdf00` and
 `0xffffffffffffffff` as 0. Integer tokens are now parsed exactly.
 
-## 6. Not in this round
+## 6. The encoder, and the round trip (#239)
+
+`encode(const Message&, OxmOrder) -> std::vector<std::byte>`. Two rules decide what it emits, and
+both are the specification's rather than the convenient ones.
+
+**Padding is emitted as zero.** The specification requires exactly that of the two padded regions
+it describes in prose - `ofp_match` is *"Exactly ((length + 7)/8\*8 - length) (between 0 and 7)
+bytes of all-zero bytes"* (A.2.3.1) and `ofp_action_set_field` the same (A.2.5). For every plain
+`uint8_t pad[N]` member it says only that *"All structures are packed with padding and 8-byte
+aligned"* (A.1) and comments each one `/* Align to 64 bits. */`, placing **no requirement on the
+value at all**. There is no clause anywhere telling a receiver to ignore padding, so a receiver
+that cares is not forbidden - which is why re-emitting zero over a non-zero pad byte is reported
+as a divergence and not hidden.
+
+**Length fields are recomputed, never copied.** A length is derived data. An input whose length
+field disagrees with its own content therefore does not round-trip, and that is the encoder being
+right rather than a defect.
+
+### 6.1 What the specification says about order
+
+Not "our ordering is free", which was the easy and wrong answer.
+
+| structure | clause | consequence |
+|---|---|---|
+| OXM TLVs in a match | A.2.3.6: *"An OXM TLV that has prerequisite restrictions must appear after the OXM TLVs for its prerequisites. Ordering of OXM TLVs within an OpenFlow match is not otherwise constrained."* | **Partially constrained.** "Not otherwise" concedes the prerequisite rule. An encoder that reordered freely could emit `ipv4_src` before the `eth_type` that licenses it |
+| actions, Apply-Actions | A.2.4: *"For the Apply-Actions instruction, the actions field is treated as a list and the actions are applied to the packet in-order."* | **Constrained.** Order is load-bearing |
+| actions, Write-Actions | A.2.4: *"For the Write-Actions instruction, the actions field is treated as a set"*; 5.10: applied *"in the order specified below, regardless of the order that they were added"* | Semantically free, still preserved |
+| instructions | 5.9: *"The instruction set ... contains a maximum of one instruction of each type. The instructions of the set execute in the order specified by this above list."* | Execution order follows the type, not the wire. Semantically free, still preserved |
+
+`OxmOrder::AsDecoded` replays `Match::wire_order`, which is what makes the round trip exact.
+`OxmOrder::Canonical` emits ascending `(class, field, has_mask)` for a match built by hand - and
+`canonical_order_is_safe()` gates it, because of §7.1.
+
+### 6.2 The gate
+
+`encode(decode(bytes)) == bytes`, byte for byte, over **143 of the 146** OpenFlow 1.3 vectors (39
+well-formed Open vSwitch + 104 intact Ryu; the 3 negative OF1.3 vectors and the deliberately
+truncated Ryu file are refused at decode and so have nothing to re-encode). **All 143 are exact,
+across all 30 OpenFlow 1.3 message types** - every type is represented, and the per-type counts are
+asserted individually so that "143 of 143" cannot be carried by a few crowded types:
+
+`FLOW_MOD` 32, `MULTIPART_REQUEST` 25, `MULTIPART_REPLY` 25, `EXPERIMENTER` 7, `PACKET_IN` 5,
+`FEATURES_REPLY` 4, `ERROR`/`FLOW_REMOVED`/`METER_MOD`/`PORT_MOD`/`TABLE_MOD` 3 each,
+`BARRIER_REQUEST`/`BARRIER_REPLY`/`ECHO_REQUEST`/`ECHO_REPLY`/`GET_CONFIG_REPLY`/`HELLO`/
+`PACKET_OUT`/`PORT_STATUS`/`QUEUE_GET_CONFIG_REPLY`/`SET_ASYNC`/`SET_CONFIG` 2 each, and
+`FEATURES_REQUEST`/`GET_ASYNC_REQUEST`/`GET_ASYNC_REPLY`/`GET_CONFIG_REQUEST`/`GROUP_MOD`/
+`QUEUE_GET_CONFIG_REQUEST`/`ROLE_REQUEST`/`ROLE_REPLY` 1 each.
+
+Because a green test that cannot go red is not evidence, the gate is shown to be sensitive three
+ways:
+
+* **31,690 single-byte mutations** of encoder output, one per byte of every vector, plus a
+  truncation and an extension of each. Every one is detected: `caught == mutated` is asserted.
+* **Four deliberate encoder defects**, each of which turns the gate red. The blast radius is the
+  measurement that makes each divergence class concrete:
+
+  | injected defect | vectors still exact |
+  |---|---|
+  | none (baseline) | 143 of 143 |
+  | padding emitted as `0xff` | 33 of 143 |
+  | `ofp_match` padded to 4 instead of 8 | 125 of 143 |
+  | OXM emitted in canonical rather than wire order | 127 of 143 |
+  | nested `len` copied from the input instead of recomputed | **143 of 143** |
+
+  That last row is itself the answer to one of the four divergence classes: no vector in this
+  corpus carries a nested length field that differs from the canonical one, so recomputing changes
+  nothing here. It is kept because an input that *did* disagree must not be laundered.
+* **A weaker property asserted separately**: decode, encode, decode again agree. A divergence that
+  survives that is real information loss and not a formatting choice.
+* **The branches the corpus does not reach.** 143 of 143 is only as good as the paths those 143
+  happen to take, so the decode/encode pairs most able to disagree unnoticed are constructed by
+  hand: `OFPET_EXPERIMENTER`'s conditional extra `u32`, `set_field` padding at all three widths
+  (16-byte payload needing none, 6-byte needing two, 4-byte needing four), an experimenter OXM
+  whose `oxm_length` counts the embedded identifier, all three meter band types, the three raw-kept
+  bodies, and the deprecated `OFPMT_STANDARD` match type being preserved rather than rewritten to
+  OXM. All round-trip.
+
+A fifth attempted mutation is worth recording because it produced a *false* measurement before it
+produced a true one. Replacing the order test with `if (false)` makes the `order` parameter unused,
+`-Werror=unused-parameter` fails the build, and a `ninja >/dev/null` swallowed it - so the stale
+binary from the previous mutant was measured and reported the previous mutant's number. Both
+mutants "agreed" at 33 of 143, which is what gave it away. Build failure is now fatal in that
+harness.
+
+## 7. What cannot round-trip, and why
+
+The table the round trip exists to produce. A type that cannot round-trip is not a failure of this
+round; a type that cannot and was not noticed would be.
+
+| class | affected | status | why |
+|---|---|---|---|
+| **Non-zero reserved padding** | any message with a `pad[N]`, an `ofp_match` or an `ofp_action_set_field` - 110 of 143 contain padding at all | **legitimate divergence, reported** | The encoder emits zero. The specification demands zero for `ofp_match` and `set_field` padding and says nothing about the value of a `pad[N]` member; no clause tells a receiver to ignore padding. **Zero vectors in the corpus do this** - an independent scan of all 146 found no non-zero reserved pad field - so the three cases in `test_encode.cpp` are constructed, and each is shown to lose padding only: re-decoding the re-encoded bytes gives the same message |
+| **A length field disagreeing with its content** | **zero in this corpus** | n/a here, handled anyway | Recomputing is "us right, input wrong". The 88-byte `NXT_CT_FLUSH` message whose length field said 24 was an *extractor* artefact fixed before the corpus was committed - see §7.2; it is not a vector, and scanning all 146 finds no `header.length != byte count` |
+| **Order** | 16 of 143 carry OXM TLVs not in ascending `(class, field, has_mask)` | **no divergence** - wire order is replayed | 12 are a Nicira class-`0x0001` field after the basic fields; 4 are `eth_type` before `eth_dst`/`eth_src`. Both legal: see §6.1 and §7.1 |
+| **Lossy decode** | 4 nested structures | **was a real defect, now refused** | §7.1 |
+
+### 7.1 The two things the round trip found
+
+**A real decoder defect: an over-long nested `len` silently discarded trailing bytes.** The decoder
+bounded each nested structure by its declared length and then never checked the bound was reached,
+so an `OFPAT_OUTPUT` declaring `len` 24 had 8 bytes dropped and **two different wire messages
+decoded to the same `Message`**. The specification fixes each of these sizes with its own
+`OFP_ASSERT` - `ofp_action_output` 16, `ofp_instruction_goto_table` 8,
+`ofp_instruction_write_metadata` 24, `ofp_meter_band_drop` 16 - so an over-long length is
+malformed. Four sites now refuse it: actions (`OFPBAC_BAD_LEN`), instructions
+(`OFPBIC_BAD_LEN`), meter bands (`OFPMMFC_BAD_BAND`) and, already, group buckets and
+`PACKET_OUT`'s `actions_len` by action-list exhaustion. `OFPAT_EXPERIMENTER` and
+`OFPIT_EXPERIMENTER` are exempt by construction - *"Length is a multiple of 8"* and *"the rest of
+the body is experimenter-defined"* (A.2.5) - so their trailing bytes are content and are kept.
+
+This is the error class already refused at the top level ("body left N bytes undecoded") and for
+duplicate OXM fields. It was missing inside nested TLVs until `encode(decode(x)) == x` asked for
+it, which is the whole argument for the round trip.
+
+The first attempt at the fix **broke every legitimate `OFPAT_SET_FIELD`**: requiring the nested
+reader to be exhausted refused them all, because `set_field`'s padding had never been consumed
+explicitly - the decoder read the OXM TLV and left the pad bytes sitting in the sub-reader. The
+padding is now consumed by the specification's own formula.
+
+**A design defect in `OxmOrder::Canonical`.** The canonical key is
+`(class << 16) | (field << 1) | has_mask`, so Nicira class `0x0001` sorts **before** basic class
+`0x8000`: canonical order would hoist an extension field above the basic fields it may depend on.
+A.2.3.6: *"New match fields defined by members (in member classes or as experimenter fields) may
+provide alternate prerequisites to already specified match fields."* A member sets its own
+prerequisites and this encoder cannot know them, so `canonical_order_is_safe()` now returns false
+for any match containing a non-basic field and `Canonical` falls back to the decoded order. The 12
+corpus vectors of exactly that shape - `ryu-0068, 0070, 0072, 0077, 0082, 0085, 0086, 0087, 0092,
+0095, 0103, 0104` - are why this was found rather than reasoned about.
+
+For the basic class the claim is proved, not assumed: `test_encode.cpp` carries the specification's
+prerequisite relation as 29 edges and asserts every edge points from a lower `oxm_field` number to
+a higher one, so ascending field number really is a topological order of it.
+
+### 7.2 A figure corrected
+
+The `NXT_CT_FLUSH` message "whose length field said 24 while the message was 88 bytes" is cited in
+this project's notes as an example of an input disagreeing with its own length. It is not one. It
+was produced by the *extractor* when bracket-depth counting ran away and swallowed four later
+vectors into one - a decode dump's ASCII column reproduces the packet's own bytes, so `0x5b`/`0x5d`
+print as bare brackets - and it was fixed before the corpus was committed. **No vector in the
+corpus has `header.length != byte count`**, measured over all 146. Divergence class 2 therefore has
+zero members here, and the encoder's recomputation is insurance rather than a fix.
+
+## 8. Not in this round
 
 No encoder, no controller, no datapath FSM, and no device in the node library. Those are named
 here so the absence is a decision on the record rather than a gap.
