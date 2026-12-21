@@ -442,7 +442,7 @@ TEST_CASE("the ecc stage uses each receiver's own reception-power threshold",
     // lambda = c / f = 0.1242503... m, which is 1.9565...e-10 W, i.e. -67.08 dBm. So the shipped
     // -95 dBm threshold is well below it and the link works; a threshold above it must stop
     // every reception, whatever the bit errors say.
-    const double lambda = netmodel::kSpeedOfLight / 2.412e9;
+    const double lambda = netmodel::kReferencePropagationVelocity  /* W21 */ / 2.412e9;
     const double at_50m = 0.005 * std::pow(lambda / (4.0 * 3.14159265358979323846 * 50.0), 2.0);
     CHECK(10.0 * std::log10(at_50m * 1000.0) == Approx(-67.085).margin(0.01));
     CHECK(delivered(-120.0) > 0);   // far below the received power: the link works

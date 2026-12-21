@@ -68,7 +68,8 @@ TEST_CASE("radio two-node link budget equals Friis; SNR from thermal noise", "[r
     REQUIRE(run_network(net, SimTime::from_seconds(1)));
 
     const double centre = 2.4e9 + 10e6;
-    const double lambda = kSpeedOfLight / centre;
+    // Finding W21: the reference's radio stages use 3.0E+08 (`dra_power.ps.c:25`).
+    const double lambda = kReferencePropagationVelocity / centre;
     const double expect = pt * std::pow(lambda / (4 * std::numbers::pi * d), 2);
     auto* pw = net.stats().find("B.rx.channel [0]", "radio receiver.received power (W)");
     REQUIRE(pw != nullptr);
@@ -85,8 +86,10 @@ TEST_CASE("radio two-node link budget equals Friis; SNR from thermal noise", "[r
     REQUIRE(net.rx_channel(b.node, b.rx, 0).packets_accepted == 5);
     REQUIRE(net.rx_channel(a.node, a.rx, 0).packets_received == 0);
     REQUIRE(b.rec->arrivals.size() == 5);
-    // arrival = start + 8 ms + d/c (1000 m / c = 3.3356409520 us -> 3335641 ps)
-    REQUIRE(b.rec->arrivals[0] == SimTime::from_ms(9) + SimTime::from_ps(3'335'641));
+    // arrival = start + 8 ms + d/PROP_VELOCITY. Finding W21, 2026-12-21: 1000 m at the
+    // reference's 3.0E+08 is 3 333 333.33 ps, where at the physical constant it was
+    // 3.3356409520 us -> 3 335 641 ps. The 2308 ps between them is this finding at 1 km.
+    REQUIRE(b.rec->arrivals[0] == SimTime::from_ms(9) + SimTime::from_ps(3'333'333));
     auto* cl = net.stats().find("A.tx.channel [0]", "radio transmitter.% of receiver channels passing closure stage");
     REQUIRE(cl != nullptr);
     REQUIRE(cl->samples().mean() == 100.0);
@@ -99,7 +102,7 @@ TEST_CASE("radio: low SNR produces bit errors via the modulation curve", "[radio
     // Choose a noise figure so that SNR lands near 4 dB: BPSK BER ~ 1.25e-2 -> 8000-bit packets are rejected.
     Network net(32);
     const double pt = 1e-2, d = 1000.0;
-    const double centre = 2.41e9, lambda = kSpeedOfLight / centre;
+    const double centre = 2.41e9, lambda = kReferencePropagationVelocity / centre;  // W21
     const double prx = pt * std::pow(lambda / (4 * std::numbers::pi * d), 2);
     const double target_snr_lin = std::pow(10.0, 0.4);
     const double noise_w = prx / target_snr_lin;
@@ -270,7 +273,8 @@ TEST_CASE("radio receiver statwires carry received power and busy transitions", 
     REQUIRE(run_network(net, SimTime::from_seconds(1)));
 
     const double centre = 2.4e9 + 10e6;
-    const double expect = pt * std::pow(kSpeedOfLight / centre / (4 * std::numbers::pi * d), 2);
+    const double expect =
+        pt * std::pow(kReferencePropagationVelocity / centre / (4 * std::numbers::pi * d), 2);  // W21
     std::vector<Recorder::Sample> power, busy;
     for (const auto& s : mac->wires) (s.wire == 0 ? power : busy).push_back(s);
     REQUIRE(power.size() == 2);  // one per valid reception start

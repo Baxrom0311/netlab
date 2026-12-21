@@ -603,7 +603,7 @@ void WlanMac::write_load(std::uint64_t bits) {
 
 // ---- reception -------------------------------------------------------------------------------
 
-void WlanMac::note_bad_frame(bool arm_eifs) {
+void WlanMac::note_bad_frame(bool arm_eifs, SimTime extension_not_on_air) {
     // MEASURED (fact 32): a reception the ecc stage could not accept makes the station defer for
     // an EIFS rather than a DIFS (802.11 9.2.3.4: the EIFS protects the ACK that may follow a
     // frame this station could not decode). The reference sets a flag AND pushes the NAV to
@@ -616,12 +616,22 @@ void WlanMac::note_bad_frame(bool arm_eifs) {
     // WlanC_None` and the transmitter to be idle -- a station awaiting an ACK or a CTS does NOT
     // arm an EIFS for a reception its own transmission spoiled, because its response timeout is
     // already going to handle the failure. `arm_eifs` carries that test in from the caller.
+    // The frame is handed up at the instant its last bit arrived, which is the instant the
+    // receiver's power falls, so `now` is the receiver's idle time -- EXCEPT for an 11g frame
+    // whose signal extension was never on the air, where the reference rolls the idle time back
+    // to `current_time - WLANC_11g_SIGNAL_EXTENSION`. Its rollback is a floor, not an assignment:
+    // `else if (rcv_idle_time < current_time - EXT) rcv_idle_time = current_time - EXT;` only
+    // moves the stamp FORWARD to that instant, never past it and never backwards from a later
+    // value, so the max below is the same expression.
+    const SimTime idle = module().now() - extension_not_on_air;
+    if (extension_not_on_air.ps() != 0) {
+        if (idle > rcv_idle_time_) rcv_idle_time_ = idle;
+        ++sigext_rollbacks_;
+    }
     if (!arm_eifs) return;
     wait_eifs_ = true;
     ++eifs_arms_;
-    // The frame is handed up at the instant its last bit arrived, which is the instant the
-    // receiver's power falls, so `now` is the receiver's idle time.
-    const SimTime target = module().now() + eifs(phy_) - phy_.difs();
+    const SimTime target = idle + eifs(phy_) - phy_.difs();
     if (target > nav_) nav_ = target;
 }
 
@@ -647,7 +657,19 @@ void WlanMac::accept_from_phy() {
     const bool rejected_by_ecc = pk.get_int(accept_field).value_or(1) == 0;
     if (overlapped || rejected_by_ecc) {
         if (overlapped) ++self_overlap_discards_;
-        note_bad_frame(rejected_by_ecc || (expected_ == FrameType::None && !tx_busy_));
+        // Finding W18's 11g half, `wlan_mac.pr.m:4285-4313`. The reference's guard is
+        // `if (accept && phy_type == WlanC_11g_PHY)`, then the frame's own `PHY Info` being
+        // `WlanC_ERP_OFDM_11g`, and then `rcvd_bad_packet == OPC_TRUE` -- so the rollback is for a
+        // frame the ecc stage ACCEPTED and only the overlap flag spoiled, which is why it belongs
+        // to W18 and not to the ecc path. "The packet could not be decoded, which disables the
+        // signal extension": the last 6 us of the reception were never on the air, so the receiver
+        // went idle 6 us before the frame was handed up.
+        const bool roll_back = overlapped && !rejected_by_ecc && phy_.signal_extension.ps() != 0 &&
+                               pk.get_uint(fmt_of_pk == fmt_name::kWlanControl ? cfd::kSignalExtension
+                                                                              : fd::kSignalExtension)
+                                       .value_or(0) != 0;
+        note_bad_frame(rejected_by_ecc || (expected_ == FrameType::None && !tx_busy_),
+                       roll_back ? phy_.signal_extension : SimTime{});
         op_pk_destroy(pk);
         return;
     }

@@ -160,13 +160,16 @@ TEST_CASE("the propagation delay follows the node as it moves", "[wireless][mobi
         CHECK(step < 1'100'000);
     }
     // And the absolute values. The first frame goes at t = 1 s when b is at 300 m, and each
-    // figure is d / 299 792 458 s rounded to the nearest picosecond - rounded per distance, so
-    // the sequence is not exactly five times the first.
-    CHECK(flights[0] == 1'000'692);  //  300 m: 1 000 692.2856 ps
-    CHECK(flights[1] == 2'001'385);  //  600 m: 2 001 384.5712 ps
-    CHECK(flights[2] == 3'002'077);  //  900 m: 3 002 076.8568 ps
-    CHECK(flights[3] == 4'002'769);  // 1200 m: 4 002 769.1424 ps
-    CHECK(flights[4] == 5'003'461);  // 1500 m: 5 003 461.4280 ps
+    // figure is d / 3.0e8 s rounded to the nearest picosecond. Finding W21, 2026-12-21: with the
+    // reference's `PROP_VELOCITY` these are exact multiples of a microsecond, where with the
+    // physical constant they were 1 000 692, 2 001 385, 3 002 077, 4 002 769 and 5 003 461 and
+    // were NOT exactly five times the first, because each was rounded per distance. The 692 ps
+    // that has gone from the first figure is this finding's whole observable at 300 m.
+    CHECK(flights[0] == 1'000'000);  //  300 m
+    CHECK(flights[1] == 2'000'000);  //  600 m
+    CHECK(flights[2] == 3'000'000);  //  900 m
+    CHECK(flights[3] == 4'000'000);  // 1200 m
+    CHECK(flights[4] == 5'000'000);  // 1500 m
 }
 
 TEST_CASE("a node moving towards the transmitter gains the link", "[wireless][mobility]") {

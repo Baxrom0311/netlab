@@ -150,7 +150,9 @@ double band_overlap(double tx_min, double tx_bw, double rx_min, double rx_bw) {
 double friis_power_w(double tx_power_w, double tx_gain_db, double rx_gain_db, double frequency_hz, double distance_m) {
     const double gains = std::pow(10.0, (tx_gain_db + rx_gain_db) / 10.0);
     if (distance_m <= 0.0 || frequency_hz <= 0.0) return tx_power_w * gains;
-    const double lambda = kSpeedOfLight / frequency_hz;
+    // Finding W21: the reference's `dra_power.ps.c:94` is `lambda = C / tx_center_freq` with
+    // `C = 3.0E+08`, so lambda here is the reference's lambda and not the physical one.
+    const double lambda = kReferencePropagationVelocity / frequency_hz;
     const double ratio = lambda / (4.0 * std::numbers::pi * distance_m);
     return tx_power_w * gains * ratio * ratio;
 }
@@ -289,8 +291,10 @@ Stage radio_propdel() {
     return [](TransmissionData& td, const StageContext&) {
         td.distance_m = distance(td.tx_pos, td.rx_pos);
         td.end_distance_m = distance(td.tx_pos_end, td.rx_pos_end);
-        td.prop_delay = SimTime::from_seconds(td.distance_m / kSpeedOfLight);
-        td.end_prop_delay = SimTime::from_seconds(td.end_distance_m / kSpeedOfLight);
+        // Finding W21: `dra_propdel.ps.c:44,47` and `wlan_propdel.ps.c:49,52` both divide by
+        // `PROP_VELOCITY = 3.0E+08`.
+        td.prop_delay = SimTime::from_seconds(td.distance_m / kReferencePropagationVelocity);
+        td.end_prop_delay = SimTime::from_seconds(td.end_distance_m / kReferencePropagationVelocity);
     };
 }
 

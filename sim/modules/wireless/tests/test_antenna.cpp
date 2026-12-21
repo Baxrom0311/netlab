@@ -146,7 +146,9 @@ TEST_CASE("the tagain and ragain stages apply the mounted pattern", "[wireless][
     CHECK(td.tx_gain_db == Approx(6.0));
     CHECK(td.rx_gain_db == Approx(6.0));
     // 12 dB of combined gain is a factor of 10^1.2 on the isotropic power at 100 m.
-    const double iso = 4.891443880259643e-11;
+    // Finding W21, 2026-12-21: lambda now comes from the reference's 3.0e8, so the isotropic
+    // power is 1.001385 times what it was (4.891443880259643e-11 W).
+    const double iso = 4.898218776798618e-11;
     CHECK(td.rcvd_power_w == Approx(iso * std::pow(10.0, 1.2)).epsilon(1e-10));
 
     // Turning the receiver round costs it 36 dB (from +6 to -30).

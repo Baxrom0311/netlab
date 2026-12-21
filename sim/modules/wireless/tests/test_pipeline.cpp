@@ -130,11 +130,15 @@ TEST_CASE("txdel is size over the transmitter rate, in exact picoseconds", "[wir
 }
 
 TEST_CASE("free-space pathloss and Friis power at known distances", "[wireless][pipeline]") {
-    // Independently computed: FSPL = 20 log10(4 pi d / lambda), lambda = c / 2.412 GHz.
-    CHECK(stages::free_space_pathloss_db(1.0, kF) == Approx(40.09532929124565).epsilon(1e-12));
-    CHECK(stages::free_space_pathloss_db(10.0, kF) == Approx(60.09532929124565).epsilon(1e-12));
-    CHECK(stages::free_space_pathloss_db(100.0, kF) == Approx(80.09532929124563).epsilon(1e-12));
-    CHECK(stages::free_space_pathloss_db(1000.0, kF) == Approx(100.09532929124563).epsilon(1e-12));
+    // Independently computed: FSPL = 20 log10(4 pi d / lambda), lambda = PROP_VELOCITY / 2.412 GHz.
+    // Finding W21, 2026-12-21: lambda now comes from the reference's 3.0e8 (`dra_power.ps.c:25,94`)
+    // and not from the physical constant, so every figure here fell by 0.006011035834703193 dB --
+    // they were 40.09532929124565, 60.09532929124565, 80.09532929124563 and 100.09532929124563.
+    // Less loss means more received power, which is the +0.0060 dB that finding predicted.
+    CHECK(stages::free_space_pathloss_db(1.0, kF) == Approx(40.089318255410944).epsilon(1e-12));
+    CHECK(stages::free_space_pathloss_db(10.0, kF) == Approx(60.08931825541096).epsilon(1e-12));
+    CHECK(stages::free_space_pathloss_db(100.0, kF) == Approx(80.08931825541096).epsilon(1e-12));
+    CHECK(stages::free_space_pathloss_db(1000.0, kF) == Approx(100.08931825541096).epsilon(1e-12));
     // Doubling the distance costs exactly 6.0206 dB.
     CHECK(stages::free_space_pathloss_db(200.0, kF) - stages::free_space_pathloss_db(100.0, kF) ==
           Approx(6.020599913279624).epsilon(1e-12));
@@ -152,10 +156,12 @@ TEST_CASE("free-space pathloss and Friis power at known distances", "[wireless][
     struct Row {
         double d, power;
     };
-    // P_rx = 0.005 * (lambda / (4 pi d))^2, computed independently.
-    const Row rows[] = {{10.0, 4.891443880259642e-09},
-                        {100.0, 4.891443880259643e-11},
-                        {300.0, 5.434937644732937e-12}};
+    // P_rx = 0.005 * (lambda / (4 pi d))^2, computed independently. Finding W21: lambda is the
+    // reference's 3.0e8 / 2.412 GHz, so each of these is 1.001385 times what it was --
+    // 4.891443880259642e-09, 4.891443880259643e-11 and 5.434937644732937e-12.
+    const Row rows[] = {{10.0, 4.89821877679862e-09},
+                        {100.0, 4.898218776798618e-11},
+                        {300.0, 5.442465307554022e-12}};
     for (const Row& row : rows) {
         TransmissionData td = pair_at(row.d, t, r);
         p.run_tx_side(td, c);
@@ -181,7 +187,9 @@ TEST_CASE("background noise and SNR match the formula", "[wireless][pipeline]") 
     struct Row {
         double d, snr;
     };
-    const Row rows[] = {{10.0, 47.45051044335249}, {100.0, 27.450510443352492}, {300.0, 17.908085348959247}};
+    // Finding W21: each SNR is 0.006011035834703193 dB higher than it was (47.45051044335249,
+    // 27.450510443352492 and 17.908085348959247), the received-power half of that finding.
+    const Row rows[] = {{10.0, 47.456521479187195}, {100.0, 27.456521479187195}, {300.0, 17.91409638479395}};
     for (const Row& row : rows) {
         TransmissionData td = pair_at(row.d, t, r);
         p.run_tx_side(td, c);
@@ -201,7 +209,7 @@ TEST_CASE("background noise and SNR match the formula", "[wireless][pipeline]") 
     CHECK(td.bkg_noise_w == Approx(floor10).epsilon(1e-12));
     td.segment_bits = 0;
     p.run_segment(td, c);
-    CHECK(td.snr_db == Approx(27.450510443352492 - 9.99997).epsilon(1e-5));
+    CHECK(td.snr_db == Approx(27.456521479187195 - 9.99997).epsilon(1e-5));  // W21
 }
 
 TEST_CASE("interference pulls the segment SNR down by the expected amount", "[wireless][pipeline]") {
@@ -410,10 +418,12 @@ TEST_CASE("propdel is distance over c at both ends of the transmission", "[wirel
     p.run_tx_side(td, c);
     CHECK(td.distance_m == Approx(300.0));
     CHECK(td.end_distance_m == Approx(600.0));
-    CHECK(td.prop_delay.ps() == SimTime::from_seconds(300.0 / netmodel::kSpeedOfLight).ps());
-    CHECK(td.end_prop_delay.ps() == SimTime::from_seconds(600.0 / netmodel::kSpeedOfLight).ps());
-    // 300 m is 1.000692... us of flight; the pipeline must not round it to zero.
-    CHECK(td.prop_delay.ps() == 1'000'692);
+    CHECK(td.prop_delay.ps() == SimTime::from_seconds(300.0 / netmodel::kReferencePropagationVelocity).ps());
+    CHECK(td.end_prop_delay.ps() ==
+          SimTime::from_seconds(600.0 / netmodel::kReferencePropagationVelocity).ps());
+    // Finding W21: 300 m is exactly 1 us of flight at the reference's PROP_VELOCITY, and was
+    // 1 000 692 ps at the physical constant. The pipeline must not round it to zero either way.
+    CHECK(td.prop_delay.ps() == 1'000'000);
 }
 
 TEST_CASE("the receiver group honours distance and pathloss thresholds", "[wireless][pipeline]") {

@@ -100,13 +100,14 @@ TEST_CASE("the two senders really are hidden from each other", "[wireless][hidde
         out.erase(std::unique(out.begin(), out.end()), out.end());
         return out;
     };
-    const double lambda = netmodel::kSpeedOfLight / 2'412'000'000.0;
+    const double lambda = netmodel::kReferencePropagationVelocity  /* W21 */ / 2'412'000'000.0;
     const double at_400 = 0.005 * std::pow(lambda / (4.0 * 3.14159265358979323846 * 400.0), 2.0);
     const double at_800 = 0.005 * std::pow(lambda / (4.0 * 3.14159265358979323846 * 800.0), 2.0);
-    // lambda = 299 792 458 / 2.412e9 = 0.12429206... m, so lambda / (4 pi * 400) = 2.47286e-5,
-    // squared 6.1150e-10, times 5 mW = 3.0575e-12 W. At 800 m it is a quarter of that.
-    CHECK(at_400 == Approx(3.057152425162276e-12).epsilon(1e-9));
-    CHECK(at_800 == Approx(7.64288106290569e-13).epsilon(1e-9));
+    // Finding W21, 2026-12-21: lambda = 3.0e8 / 2.412e9 = 0.12437810945273632 m, the reference's
+    // PROP_VELOCITY and not the physical constant, so these powers are 1.001385 times what they
+    // were (3.057152425162276e-12 and 7.64288106290569e-13 W). At 800 m it is a quarter of 400 m.
+    CHECK(at_400 == Approx(3.061386735499136e-12).epsilon(1e-9));
+    CHECK(at_800 == Approx(7.65346683874784e-13).epsilon(1e-9));
 
     for (const ObjId rx : {t.a.rx, t.b.rx}) {
         const auto seen = levels(rx);
