@@ -55,12 +55,17 @@ endif()
 string(REPLACE "\n" ";" lines "${all}")
 set(noise "")
 foreach(line ${lines})
-  # `collect2: error: ld returned 1 exit status` is the summary line the missing main always
-  # produces, so it is not noise; anything else that says error, warning, multiple definition or
-  # undefined and does not name main is.
+  # The driver's own summary line is not noise: the missing main always produces one, and the two
+  # compilers word it differently -- GCC's is `collect2: error: ld returned 1 exit status` and
+  # Clang's is `clang++: error: linker command failed with exit code 1`. Matching only GCC's made
+  # this gate FAIL under Clang on 2026-12-21, in the first Clang run it ever had, with its own
+  # message quoting that line as the only thing it had to complain about. That is finding K45's
+  # class one level up: a check written against one toolchain's wording. Anything else that says
+  # error, warning, multiple definition or undefined and does not name main is noise.
   if(line MATCHES "(error|warning|multiple definition|undefined)"
      AND NOT line MATCHES "main"
-     AND NOT line MATCHES "collect2: error: ld returned")
+     AND NOT line MATCHES "collect2: error: ld returned"
+     AND NOT line MATCHES "error: linker command failed")
     list(APPEND noise "${line}")
   endif()
 endforeach()
