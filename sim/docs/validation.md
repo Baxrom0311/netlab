@@ -2247,6 +2247,95 @@ agreement with the other.
 
 ---
 
+### 12.3 Where every seed list came from, and whether a different sample would do (2026-12-22)
+
+All figures: Debug build, ASan+UBSan, GCC 15.2.0, `netlab-validate run <case>` on this machine,
+one run per cell unless a second is named.
+
+**Provenance, measured rather than taken on trust.** Eleven cases are `ready` and every one of them
+carries an explicit seed list; none inherits a default and **none is hand-picked**. Two
+constructions account for all of them, and both were re-derived here from the constants themselves
+rather than read off the comments: pi via a Machin formula and e via its series, cut into four-digit
+decimal blocks. **The first ten blocks of pi reproduce the committed `ptp-link` and `rip-convergence`
+heads exactly, and the first ten of e reproduce the committed `aloha` and `mm1` heads exactly** - so
+the stated provenance is true and anyone can regenerate the lists.
+
+| case | n | list |
+|---|---|---|
+| `aloha-bus-collisions` | 24 | e, blocks 1-24 - sampled |
+| `mm1-queue` | 60 | e, blocks 1-60 - sampled |
+| `rip-convergence` | 60 | pi, blocks 1-60 - sampled |
+| `ptp-link-throughput-delay` | 10 | pi, blocks 1-10 - sampled |
+| `eth-coax-collisions` | 20 | 1 + 4000k - arithmetic, justified |
+| `eth-coax-bus-csmacd`, `eth-switched-lan`, `ospf-convergence`, `tcp-transfer`, `udp-app-throughput` | 10 each | 1 + 8000k - arithmetic, justified |
+| `ip-forward-chain` | 10 | 2 + 8000k - arithmetic, justified |
+
+The arithmetic lists are not an oversight: `validate()` refuses one for any case with a reference
+scenario unless `seeds_arithmetic_ok` says why it cannot matter, and each of those strings is
+case-specific rather than boilerplate. Six of them say the compared statistics have **zero spread on
+both sides**, so the seeds prove reproducibility instead of estimating a distribution - which makes
+the sampling question moot, not dodged.
+
+**Question 3, how few is too few: no ready case has fewer than ten seeds**, and `validate()` already
+refuses fewer than two. The nine case documents that are *not* in the catalogue
+(`atm-aal5-pvc-switching` among them, whose text mentions a seed list of three) all declare
+themselves specifications for cases that do not exist yet - checked, all nine carry the marker - so
+no shipped number rests on a three-seed sample.
+
+**Question 2, does the result survive a different sample.** For each stochastic case the list was
+replaced by a **disjoint list of the same size built by the same construction** - the next blocks of
+the same constant - declared before it was run:
+
+| case | statistics with spread | published sample | disjoint sample | verdict |
+|---|---|---|---|---|
+| `ospf-convergence` | 3 of 8 | -0.817 %, -0.862 %, +1.002 % | pi 11-20: -0.654 %, -0.690 %, +0.835 %; e 11-20: 0 %, 0 %, +0.835 % | 8 pass in all three |
+| `mm1-queue` | 6 of 6 | +0.065/+0.319/+0.504/+0.242/-0.075/+0.977 % | e 61-120: +0.193/+0.033/+0.186/-0.154/-0.195/+0.520 % | 6 pass both |
+| `aloha-bus-collisions` | 12 of 12 | max |diff| 0.310 % | e 25-48: max |diff| 0.575 % | 12 pass both |
+| `rip-convergence` | 5 of 72 | -2.457/-2.094/-6.396/-5.670/-3.747 % | pi 61-120: +0.238/+1.215/-1.664/+0.170/-0.668 % | 72 pass both |
+
+**No published figure moves outside its band on seeds nobody chose.** In every case tested the
+shipped sample is the *less* flattering one, which is the opposite of a band fitted to a sample.
+
+**The sharpest result is `rip-convergence`, and it is worth stating on its own.** Its five
+convergence times are the only figures in the suite whose band is estimated from a sample of runs
+that actually vary. On the shipped pi 1-60 list all five differences are **negative** (-2.1 % to
+-6.4 %, mean absolute 4.07 %); on the disjoint pi 61-120 list they are mixed and five times smaller
+(mean absolute 0.79 %). The per-sample spreads agree closely (sd 2.65/1.96/1.28/1.96/2.84 against
+2.44/1.86/1.25/2.09/2.79), so sixty seeds do estimate the spread reliably. And the shipped sample is
+the harsher one in the way that matters: its difference test for `r2` returns **p = 0.0111, below
+alpha = 0.05**, where the disjoint sample returns p = 0.499 and nothing below 0.49. The case passes
+equivalence on both - which is what it claims - but the list we ship is the one that most nearly
+catches us out. Five same-sign deviations across routers sharing a run is more consistent with a
+small real timing difference the 2.5 s band absorbs than with sampling noise, and that is a better
+question than the one #247 asked.
+
+**Falsification: the method can detect a fitted sample.** `mm1-queue`'s occupancy was measured over
+**300 individual seeds** (per-seed min 2.57462, median 2.97235, max 3.72032, sd 0.19310 against a
+reference of 3.00477 and a 4 % band): **150 of the 300 single seeds fall outside the band**. Taking
+the 60 highest of that pool as a seed list - changing nothing else - and running the real comparison
+gives **3 pass, 3 fail, verdict FAIL**, with the end-to-end delay at +8.138 % against a 5 % band,
+received traffic at +1.103 % against 1 %, and occupancy at **+9.149 % against 4 %**; the 60 lowest
+give -8.754 % on occupancy. So a cherry-picked list of the same size as the shipped one does move
+these figures far outside their bands, the test for it works, and the shipped list is nevertheless
+honest.
+
+**One thing found that is not about sampling.** `eth-coax-collisions` was re-run here and returns
+**4 pass, 0 fail, 6 inconclusive** (exit 2 - a completed run, not a timeout; `b2.mac` frame delay is
+-12.1277 % and inconclusive rather than failing). That **agrees exactly** with section 8 of the case
+document and with the regex pinned in `sim/modules/validate/CMakeLists.txt:192`, both of which record
+the move to 4/0/6 on 2026-12-17 - so the documents are current and the gate is honest.
+
+What was stale is the case's own `seeds_arithmetic_ok` string, written when the verdict was 4/5/1.
+It told a future re-capture to *"check that the verdict is the same 4 pass / 5 fail / 1
+inconclusive"* and added that *"the four passes and the one inconclusive verdict are the parts to
+distrust; the five failures are not close calls."* **Both halves had inverted:** there are no
+failures left to trust, and the parts to distrust are now the six inconclusive results. Whoever
+performed that re-capture would have been checking against a verdict the tree stopped producing two
+weeks earlier. The string now names the current verdict, says what it used to say and when it
+stopped being true. The open item itself stands and cannot be settled from here: it asks for the
+*reference* side to be re-captured over a sampled list, which needs the VM, not a seed change on
+ours.
+
 ## 13. Building the comparable scenario BY PROGRAM: the EMA recipe (2026-12-10)
 
 Section 12 ended with one blocker: no shipped scenario can be reproduced with our modules, and no
