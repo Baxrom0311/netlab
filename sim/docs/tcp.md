@@ -360,11 +360,19 @@ differ by amounts that are accounted for:
 | `TCP.Traffic Received (bytes)` at the client | sum | 584008 | 584008 | 0.5 |
 | `TCP.Traffic Received (bytes/sec)` at the client | sum/time | 40276.413793103449 | the same | 1e-6 |
 | `TCP.Load (bytes)` at the server | sum | 584008 | 584008 | 0.5 |
-| `TCP Connection.Sent Segment Sequence Number` at the server | count | 405 | 405 | 0.5 |
+| `TCP Connection.Sent Segment Sequence Number` at the server | count | 405 | 405 | 0.5 |*
 | `TCP Connection.Sent Segment Sequence Number` at the server | max | 840360 | 840360 | 0.5 |
 | `TCP Connection.Congestion Window Size (bytes)` at the server | max | 70622 | 70622 | 0.5 |
 | `TCP.Delay (sec)` (global) | max | 4.9649520000000376 s | 4.9649520000000003 s | 1e-10 s |
 | the transfer's response time | mean | 5.6807449998710746 s | 5.6807439999999998 s | 1e-5 s |
+
+\* **The 405 does not reproduce.** Re-measured 2026-12-21 by running `NLTCP-xfer` on the VM
+directly, same seed, `-kernel_type optimized`, at 15 s and at 30 s: the count is **407** both
+times, while the `max` 840360, the mean 548352.03703703708 and the variance 29123470044.761536 are
+bit-identical to this table's scenario. The cause is not established -- it points at the export or
+the reduction rather than the model, since only the count moves -- and `validation.md` section 31
+records it in full. The case's verdict is not in question, because 405 is applied to both sides and
+they agree; the number itself is.
 
 Eight comparisons are not eight independent agreements, and the difference is worth stating
 because the headline number is the one people quote. The client's `TCP.Traffic Received
