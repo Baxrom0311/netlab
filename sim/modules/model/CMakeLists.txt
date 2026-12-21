@@ -101,10 +101,11 @@ target_link_libraries(netlab_devices PUBLIC netlab_model netlab_process netlab_w
 add_executable(netlab_device_coverage_tests tests/test_device_coverage.cpp)
 target_compile_definitions(netlab_device_coverage_tests PRIVATE
   NLM_DEVICE_LIB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/library/devices")
+# The eighteen protocol modules that used to be listed here come in through netlab_registry, which
+# is the product's own assembly of them: the test calls register_all_process_models rather than
+# keeping its own list, so the two cannot drift. netlab_registry is a leaf above every module, and
+# nothing under modules/ may depend on it -- a TEST may, which is what this is.
 target_link_libraries(netlab_device_coverage_tests PRIVATE
-  netlab_devices netlab_model_json
-  netlab_apps netlab_arp netlab_atm netlab_bgp netlab_eigrp netlab_ethernet netlab_framerelay
-  netlab_ip netlab_isis netlab_mpls netlab_multicast netlab_ospf netlab_rip netlab_udp
-  netlab_refport netlab_rtesupport netlab_tcp netlab_wireless
+  netlab_devices netlab_model_json netlab_registry
   Catch2::Catch2WithMain)
 add_test(NAME netlab_device_coverage_tests COMMAND netlab_device_coverage_tests)
