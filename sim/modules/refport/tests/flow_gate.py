@@ -21,11 +21,17 @@ COVERS: every .c under ref/src/ -- the reference C compiled into this product --
                                run it, and it finds four sites in this tree that nothing else did
   -Wreturn-type                a non-void path with no return
 
+ALSO COVERS, in --cxx mode: every C++ translation unit in the build's compile_commands.json, with
+that unit's own real flags and the four classes above, at zero -- no baseline, because the whole
+product measures clean.  The claim that stood here until 2026-12-21, that GCC's
+-Wmaybe-uninitialized in -Wextra was "the equivalent check for those files", is FALSE and was never
+measured.  GCC 15 on this machine, -Wall -Wextra, real codegen, reports `int p; if (c) p = 1;
+return p;` at NO optimisation level, -O0 -O1 or -O2 alike; Clang reports it at all three
+(-Wsometimes-uninitialized).  GCC catches only the unconditional `int p; return p;`.  So the
+conditional shape -- which is the shape of all eleven K14 sites -- has had no check at all over our
+own C++, and --cxx is now its only one.
+
 DOES NOT COVER:
-  * our own C++.  GCC's -Wmaybe-uninitialized is in -Wextra and therefore already in the project's
-    -Werror bar, which is the equivalent check for those files; Clang's -Wconditional-uninitialized
-    over the module's C++ is measured clean and is not gated here, because it is not part of either
-    compiler's default bar and a gate nobody can reproduce from the build is worse than none.
   * a read the compiler cannot see at all -- through a pointer, across a translation unit, or out of
     a union.  Flow analysis is intraprocedural.  Only MSan closes that, and MSan is unavailable.
   * anything about whether the reference's answer is RIGHT.  This is about reading a variable that
@@ -157,6 +163,131 @@ def self_test(measured, expected, present, clang, src_dir):
     return broken
 
 
+# ---- --cxx: the same four classes over our own C++ ---------------------------------------------
+# Driven from compile_commands.json so every unit is measured with the flags it is really built
+# with, which is also why this reproduces from the build rather than from a list someone keeps.
+
+CXX_STRIP_PREFIXES = ('-W', '-fsanitize', '-fno-sanitize')
+
+
+def cxx_command(entry, clang):
+    """That unit's real compile line, re-aimed at clang's flow analysis. None if it is not C++."""
+    import shlex
+    if not entry['file'].endswith(('.cpp', '.cc', '.cxx')):
+        return None
+    parts = shlex.split(entry['command']) if 'command' in entry else list(entry['arguments'])
+    out, skip = [], False
+    for i, part in enumerate(parts):
+        if skip:
+            skip = False
+            continue
+        if part == '-o':
+            skip = True
+            continue
+        if part == '-c' or part == '-Werror' or part.startswith(CXX_STRIP_PREFIXES):
+            continue
+        if i == 0:
+            out.append(clang)       # the build's g++ cannot run clang's analysis
+            continue
+        out.append(part)
+    out.insert(1, '-fsyntax-only')
+    return out + FLAGS
+
+
+def cxx_counts(entry, clang):
+    cmd = cxx_command(entry, clang)
+    proc = subprocess.run(cmd, cwd=entry['directory'], capture_output=True, text=True,
+                          env=dict(os.environ, LC_ALL='C'))
+    found = {}
+    for tag in re.findall(r'\[-W([a-z-]+)\]', proc.stderr):
+        if tag in CLASSES:
+            found[tag] = found.get(tag, 0) + 1
+    if 'error:' in proc.stderr:
+        return None, proc.stderr
+    return found, proc.stderr
+
+
+def cxx_sweep(clang, build_dir, jobs=4):
+    """Every C++ unit, at zero. Returns (failures, units measured)."""
+    import concurrent.futures
+    import json
+    with open(os.path.join(build_dir, 'compile_commands.json'), encoding='utf-8') as fh:
+        entries = [e for e in json.load(fh) if cxx_command(e, clang) is not None]
+    failures = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
+        for entry, (got, err) in zip(entries, pool.map(lambda e: cxx_counts(e, clang), entries)):
+            name = entry['file']
+            if got is None:
+                first = next((l for l in err.splitlines() if 'error:' in l), '')
+                failures.append('%s: did not compile, so nothing was measured -- %s'
+                                % (name, first.strip()[:160]))
+                continue
+            for tag in CLASSES:
+                if got.get(tag, 0):
+                    for line in err.splitlines():
+                        if 'warning:' in line:
+                            failures.append('    ' + line.strip())
+                    failures.append('%s: -W%s %d, and our own C++ is held at zero'
+                                    % (name, tag, got[tag]))
+                    break
+    return failures, len(entries)
+
+
+def cxx_self_test(clang, build_dir):
+    """Can the C++ phase go RED? Compiled for real, with a real unit's own flags."""
+    import json
+    import tempfile
+    with open(os.path.join(build_dir, 'compile_commands.json'), encoding='utf-8') as fh:
+        entries = [e for e in json.load(fh) if cxx_command(e, clang) is not None]
+    if not entries:
+        return ['compile_commands.json names no C++ unit, so the sweep measured nothing']
+    with tempfile.TemporaryDirectory() as tmp:
+        probe = os.path.join(tmp, 'flow_gate_probe.cpp')
+        with open(probe, 'w', encoding='utf-8') as fh:
+            fh.write('extern int side(int);\n'
+                     'int flow_gate_probe(bool c) { int p; if (c) p = 1; return side(p); }\n')
+        entry = dict(entries[0])
+        entry['file'] = probe
+        if 'command' in entry:
+            import shlex
+            parts = shlex.split(entry['command'])
+            entry['command'] = ' '.join(shlex.quote(probe if p == entries[0]['file'] else p)
+                                        for p in parts)
+        else:
+            entry['arguments'] = [probe if p == entries[0]['file'] else p
+                                  for p in entry['arguments']]
+        got, err = cxx_counts(entry, clang)
+    if got is None:
+        return ['the probe did not compile, so the C++ phase proved nothing: '
+                + next((l for l in err.splitlines() if 'error:' in l), '').strip()[:160]]
+    if not got.get('sometimes-uninitialized'):
+        return ['a conditionally uninitialised read was measured as clean, so a zero from this '
+                'phase means nothing']
+    return []
+
+
+def main_cxx():
+    clang, build_dir = sys.argv[2], sys.argv[3]
+    if not clang or subprocess.run([clang, '--version'], capture_output=True).returncode != 0:
+        print('flow_gate: no clang, skipping')
+        return 77  # ctest SKIP_RETURN_CODE
+    if not os.path.exists(os.path.join(build_dir, 'compile_commands.json')):
+        print('flow_gate: %s has no compile_commands.json; the gate measured nothing'
+              % build_dir, file=sys.stderr)
+        return 1
+    broken = cxx_self_test(clang, build_dir)
+    if broken:
+        print('flow_gate --cxx: the gate itself cannot fail, which makes its pass meaningless:\n  '
+              + '\n  '.join(broken))
+        return 1
+    failures, units = cxx_sweep(clang, build_dir)
+    if failures:
+        print('flow_gate --cxx: FAILED\n  ' + '\n  '.join(failures))
+        return 1
+    print('flow_gate --cxx: %d C++ units, 0 sites in 4 classes; the phase still goes red' % units)
+    return 0
+
+
 def main():
     clang, src_dir, baseline, includes, defines = (
         sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4].split(';'), sys.argv[5].split(';'))
@@ -193,4 +324,4 @@ def main():
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    sys.exit(main_cxx() if len(sys.argv) > 1 and sys.argv[1] == '--cxx' else main())
