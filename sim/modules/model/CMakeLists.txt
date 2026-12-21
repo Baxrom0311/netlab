@@ -1,6 +1,17 @@
 # netlab_model: model/scenario file format (.nlm, FlatBuffers), builder, validator, loader, writer.
 include(FetchContent)
-option(NETLAB_USE_SYSTEM_FLATBUFFERS "Use find_package(Flatbuffers)+flatc from PATH instead of FetchContent" OFF)
+# Default ON when a system flatbuffers AND flatc are both present, so an offline machine with the
+# package installed configures without being told to set anything. Explicitly set it either way to
+# override. The two must agree: a system library with no flatc (or the reverse) cannot build the
+# generated header, so the probe requires both before defaulting the option ON.
+find_package(Flatbuffers QUIET)
+find_program(NETLAB_FLATC_PROBE flatc)
+if(Flatbuffers_FOUND AND NETLAB_FLATC_PROBE)
+  set(NETLAB_SYSTEM_FB_DEFAULT ON)
+else()
+  set(NETLAB_SYSTEM_FB_DEFAULT OFF)
+endif()
+option(NETLAB_USE_SYSTEM_FLATBUFFERS "Use find_package(Flatbuffers)+flatc from PATH instead of FetchContent" ${NETLAB_SYSTEM_FB_DEFAULT})
 
 if(NETLAB_USE_SYSTEM_FLATBUFFERS)
   find_package(Flatbuffers REQUIRED)
@@ -51,10 +62,13 @@ target_link_libraries(netlab_model PUBLIC netlab_core netlab_warnings PRIVATE ${
 # --- CLI tools: the only place nlohmann/json is used (never linked into netlab_model) ----
 set(JSON_BuildTests OFF CACHE INTERNAL "")
 set(JSON_Install OFF CACHE INTERNAL "")
+# FIND_PACKAGE_ARGS: prefer an installed nlohmann_json, clone only if there is none. See the note
+# beside Catch2 in sim/CMakeLists.txt for why the configure must not require github.com.
 FetchContent_Declare(nlohmann_json
   GIT_REPOSITORY https://github.com/nlohmann/json.git
   GIT_TAG v3.11.3
-  GIT_SHALLOW ON)
+  GIT_SHALLOW ON
+  FIND_PACKAGE_ARGS 3.11 NAMES nlohmann_json)
 FetchContent_MakeAvailable(nlohmann_json)
 
 add_library(netlab_model_json STATIC tools/json_codec.cpp)
@@ -101,10 +115,11 @@ target_link_libraries(netlab_devices PUBLIC netlab_model netlab_process netlab_w
 add_executable(netlab_device_coverage_tests tests/test_device_coverage.cpp)
 target_compile_definitions(netlab_device_coverage_tests PRIVATE
   NLM_DEVICE_LIB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/library/devices")
+# The eighteen protocol modules that used to be listed here come in through netlab_registry, which
+# is the product's own assembly of them: the test calls register_all_process_models rather than
+# keeping its own list, so the two cannot drift. netlab_registry is a leaf above every module, and
+# nothing under modules/ may depend on it -- a TEST may, which is what this is.
 target_link_libraries(netlab_device_coverage_tests PRIVATE
-  netlab_devices netlab_model_json
-  netlab_apps netlab_arp netlab_atm netlab_bgp netlab_eigrp netlab_ethernet netlab_framerelay
-  netlab_ip netlab_isis netlab_mpls netlab_multicast netlab_ospf netlab_rip netlab_udp
-  netlab_refport netlab_rtesupport netlab_tcp netlab_wireless
+  netlab_devices netlab_model_json netlab_registry
   Catch2::Catch2WithMain)
 add_test(NAME netlab_device_coverage_tests COMMAND netlab_device_coverage_tests)

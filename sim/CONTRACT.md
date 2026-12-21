@@ -18,10 +18,12 @@ assumed, so that a later reader knows exactly what the basis is.
 - Quote reference code in commit messages, pull requests and comments.
 
 **What does NOT change, and must not be assumed to.**
-- **The third-party section below stands exactly as written.** Riverbed can permit the use of
-  Riverbed's code and nothing else. ns-3 (GPLv2), OMNeT++, INET (LGPL), FRR/BIRD/Quagga and the
-  Linux kernel are still forbidden as sources, and the permissive-only
-  `sim/third_party/<name>/` rule still governs everything that is neither ours nor OPNET's.
+- ~~**The third-party section below stands exactly as written.**~~ **Superseded 2026-12-21** --
+  this clause said the copyleft rule could not be relaxed alongside the OPNET one, and the owner
+  has since relaxed it directly. See the third-party section below, which now records the current
+  instruction. This line is kept rather than deleted because it was the explicit guard against
+  exactly the change that was later made, and a reader should see that the change was made
+  knowingly and not by drift.
 - Qt 6 Widgets stays LGPL, dynamically linked and confined to `sim/ui/app`. Qt Charts is refused.
 - `sim/docs/validation.md` is untouched: a figure still has to come from a run on this machine and
   say which build, and determinism is still bit-identical across thread counts and partitionings.
@@ -68,16 +70,34 @@ Two decisions made under the old rule are NOT reverted by this one:
   it on its merits if the reference's split turns out to be better, not because copying is allowed.
 
 ## Third-party and open-source code (non-negotiable)
-Other simulators and stacks are mature and tempting. The rule is: **study and test against them,
-never copy from them.**
-- **Never** take code, model code or documentation text from ns-3 (GPLv2), OMNeT++ (Academic
-  Public License, commercial use needs OMNEST), INET (LGPL), FRR/BIRD/Quagga, the Linux kernel or
-  any other copyleft project. Copying would force this product to be released under their licence
-  or make it unlicensable. Reading them for understanding carries a clean-room discipline of its
-  own - facts yes, expression no - and that discipline is now UNIQUE to them. It used to be
-  described here as "the same as OPNET"; since 2026-12-18 there is no OPNET clean-room to be the
-  same as, so the rule stands on its own terms and must not be read as having been relaxed
-  alongside the other one. The permission the owner obtained covers Riverbed's code. It cannot
+**Changed 2026-12-21: copying is permitted.** The owner instructs that any openly published
+source may be copied in full -- kernels included, file by file -- on the stated reasoning that code
+published openly is published to be used, that a project wanting otherwise would have kept it
+private, and that the licence does not decide the question. The instruction was given, the
+consequence below was put to the owner, and the instruction was reaffirmed. It therefore stands as
+a decision and not as an oversight, and no agent is to re-raise it.
+
+- **ns-3, OMNeT++, INET, FRR/BIRD/Quagga and the Linux kernel may be used as sources.** Mark the
+  provenance, as Riverbed's code is marked. That is the only condition.
+- **The consequence, recorded once.** GPL and LGPL do not forbid copying; they condition the
+  result. A binary distributed from sources that include GPL code carries GPL terms for the whole
+  work, this project's own 326 760 lines included, and the copyright holders of those sources are
+  not parties the owner can release. Internal use does not trigger it; distribution does. The
+  owner has accepted that trade. It is written here so that a future reader finds the decision and
+  its price together, not so that it is argued again.
+- **Prefer an oracle to an import, for measurement reasons rather than licence ones.** Running
+  another simulator yields byte-level known answers; importing its code yields a second
+  architecture to reconcile with OPNET's, which is what this product is held to. Where both are
+  available, the oracle is the better engineering, and 2026-12-21 produced the worked example:
+  `ovs-ofctl -mmmmm parse-flow` emits deterministic OpenFlow 1.3 wire bytes with no root and no
+  daemon, and `tests/ofp-print.at` ships 234 ready-made vector cases -- against a codec whose link
+  closure is 143 of Open vSwitch's 204 `lib` objects.
+- **Measure the link closure before planning around any library.** Size on disk is not the cost of
+  an import. See `sim/docs/node-models.md` and the Open vSwitch figures above.
+
+The clean-room paragraph that stood here is withdrawn with the rule it served. For the record, it
+read: reading for understanding carried a facts-yes-expression-no discipline unique to copyleft
+sources, and the permission the owner obtained covers Riverbed's code; it cannot
   cover anyone else's, whatever the repository it sits in and whoever can read it.
 - Permissively licensed sources (BSD, ISC, MIT, Apache-2: FreeBSD's stack, lwIP, OpenBGPD,
   Open vSwitch) may be used ONLY as isolated files under `sim/third_party/<name>/` with the

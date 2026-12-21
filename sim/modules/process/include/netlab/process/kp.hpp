@@ -197,8 +197,11 @@ std::uint64_t op_ev_id(const Evhandle& h);
 bool op_ev_equal(const Evhandle& a, const Evhandle& b);
 KpResult<Evhandle> op_ev_current();
 // The state pointer and ICI installed here are attached to every interrupt scheduled afterwards
-// by this module (until replaced / cleared with nullptr).
-KpStatus op_ev_state_install(void* state, void* print_proc = nullptr);
+// by this module (until replaced / cleared with nullptr). Returns the pointer that WAS installed,
+// as ev_prim_prototypes.h:58 does, because save-and-restore is how the idiom is used: a model
+// overrides the module's state for one scheduled interrupt and puts the old one back
+// (dhcp/dhcp_client.pr.c:877 with :883, and again at :988 with :991).
+KpResult<void*> op_ev_state_install(void* state, void* print_proc = nullptr);
 // The three below read the event's OWN record rather than the handle: the envelope the kernel is
 // still carrying while the event is pending, and the current interrupt once it has fired (the
 // reference's `op_ev_state (op_ev_current ())` idiom). KpError::NotFound for an event that has
