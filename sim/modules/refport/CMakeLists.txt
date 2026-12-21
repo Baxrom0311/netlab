@@ -342,9 +342,25 @@ add_executable(netlab_refport_tests
   tests/test_oms_sv.cpp
   tests/test_oms_ext_file.cpp
   tests/test_ams_support.cpp
-  tests/test_oms_dist_attr.cpp)
+  tests/test_oms_dist_attr.cpp
+  tests/test_apptrack_support.cpp
+  tests/test_oms_ot_support.cpp)
 target_link_libraries(netlab_refport_tests PRIVATE netlab_refport Catch2::Catch2WithMain)
 add_test(NAME netlab_refport_tests COMMAND netlab_refport_tests)
+
+# The one test in this module that is MEANT to abort. src/oma_ot_shim.c gives the five Oma_Ot_*
+# procedures oms_ot_support.ex.c reaches a body that aborts naming itself, because the `.ot` output
+# format is described nowhere on this machine; the rule in sim/AGENTS.md section 7 is that such a
+# procedure is never a silent no-op. A refusal nothing ever runs is a claim, so this runs it and
+# requires the message to name the procedure AND requires the process not to have exited normally.
+# It goes through tests/oma_ot_refusal.cmake rather than PASS_REGULAR_EXPRESSION because ctest
+# reports a process killed by SIGABRT as "Subprocess aborted" whatever its output said, so the
+# regular expression never gets to decide. The case is tagged [.ot_abort] and so is hidden from
+# netlab_refport_tests above.
+add_test(NAME netlab_refport_oma_ot_refusal
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/oma_ot_refusal.cmake)
+set_tests_properties(netlab_refport_oma_ot_refusal PROPERTIES TIMEOUT 120)
 
 # ---- the flow-analysis gate ------------------------------------------------------------------
 # Finding K14 is that ASan and UBSan, which this tree builds with and leans on, are both blind to
