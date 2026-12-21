@@ -233,8 +233,8 @@ depends on it: the end is the *minimum* over every call, so the procedure has to
 than once, and `op_sim_end does not refuse interrupts of its own time`
 (`tests/test_streams.cpp:483`) is the test of exactly that. The reference's does not come back at
 all, and its own library is written on the assumption - measured over all 555 sources, 741 direct
-call sites in 235 files plus 174 of its own error procedures that reach it on every path, called
-1798 times, and **81% of those 2539 sites have ordinary code after the call**. So
+call sites in 235 files plus 159 of its own error procedures that reach it on every path, called
+1774 times, and **80.9% of those 2515 sites have ordinary code after the call**. So
 `sim/modules/refport`'s C shim, which is the only place the reference's C reaches this procedure,
 records the end through `kp::op_sim_end` and then throws `netlab::refport::SimEnded`, caught where a
 generated model is entered. Nothing in `sim/modules/process` changed and no model of ours is

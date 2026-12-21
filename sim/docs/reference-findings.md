@@ -9435,19 +9435,23 @@ should not spend it again.
   blanked** (`sim/tools/opnet/` has no tool for this; the method is in the PR). The register said
   749 sites in 235 files and that is wrong on the first number: there are **741 direct call sites
   in 235 files**, which is what `include/opnet.h:1020` already said. The direct count is also not
-  the population. **174 of the reference's own procedures reach `op_sim_end` on every path through
-  them** -- the `op_sim_end` call sits at brace depth 1 of the body, so no condition can avoid it --
-  and they are called **1798 times in 161 files**. `tr_mac_error` and `oms_pr_error`, the two names
-  in this finding, are both of them. So the population that relies on not coming back is **2539
-  sites in 255 of the 555 sources**, and each was classified by what runs after it, bounded by the
-  enclosing function:
-  - **2057 (81.0%) CONTINUE** -- ordinary code runs after the call in this product and did not in
-    the reference. 489 of the direct sites and 1568 of the wrapper sites.
-  - **465 (18.3%) TERMINATE** -- the next token is `FOUT`, `FRET`, `return`, `break` or `continue`,
+  the population. **159 of the reference's own procedures reach `op_sim_end` on every path through
+  them** -- the `op_sim_end` call sits at brace depth 1 of the body and no `FOUT`, `FRET` or
+  `return` precedes it, so no condition can avoid it -- and they are called **1774 times in 155
+  files**. 113 of the 159 are named `*_error` or `*_fatal_*`; `tr_mac_error` and `oms_pr_error`, the
+  two names in this finding, are both of them. (The first pass found 174 and the count was checked
+  rather than published: **15 of the 174 have an early return before the call**, so those can come
+  back legitimately and are excluded. Removing them moves the population by 24 sites and the
+  percentage below by 0.1, which is the reassurance that the figure is not an artefact of the
+  detector.) So the population that relies on not coming back is **2515 sites in 254 of the 555
+  sources**, and each was classified by what runs after it, bounded by the enclosing function:
+  - **2035 (80.9%) CONTINUE** -- ordinary code runs after the call in this product and did not in
+    the reference. 489 of the direct sites and 1546 of the wrapper sites.
+  - **463 (18.4%) TERMINATE** -- the next token is `FOUT`, `FRET`, `return`, `break` or `continue`,
     so the reference's own code already ends the function and a returning call costs nothing.
   - **17 (0.7%) FALL OFF** the end of a function that returns nothing: harmless.
   The expectation on record was that the harmless case would dominate. It does not: four sites in
-  five continue. What the classification does **not** say is that all 2057 are wrong -- continuing
+  five continue. The verdicts were hand-checked on a sample of ten rather than trusted. What the classification does **not** say is that all 2057 are wrong -- continuing
   is only wrong where the continuation depends on the failed call -- and the provable subset is
   small: over the 26 files in `ref/src`, Clang's four flow classes find 30 sites and **six** of them
   are caused by this finding (`oms_dt.ex.c:225` twice, `tr_mac_op_v2.pr.c:2207`, `:2530` twice,
