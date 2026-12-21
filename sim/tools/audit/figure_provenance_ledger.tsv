@@ -11,6 +11,7 @@
 # sim/docs/ip.md: 6 rows, signal-filtered read of all 344 lines on 1c8e1136.
 # sim/docs/process.md: 7 rows, signal-filtered read of all 677 lines on 1c8e1136.
 # sim/docs/results.md: 2 rows, signal-filtered read of all 166 lines on 1c8e1136.
+# sim/docs/rng.md: 2 rows, signal-filtered read of all 91 lines on 1c8e1136.
 sim/docs/atm.md	21	D	selfdeclared,stale,nodate	clean-room check: 11,199,230 bytes scanned; 271 long literals, 27 occur in reference; 54 8-gram hits	doc line 29: 'run from a scratch script, not committed'; sim/tools/opnet/cleanroom_scan.py exists but is not what produced this; line 37 says counts are not a current census; restore: rederive-from cleanroom_scan.py
 sim/docs/atm.md	32	D	selfdeclared,nodate	review re-ran the check: 334 long literals against 271	same uncommitted scratch check, different threshold, no script or command; restore: rederive-from cleanroom_scan.py or label-as-dated
 sim/docs/atm.md	284	A	-	tagging: six of ten cells tagged while the class CLR stays zero	sim/modules/atm/tests/test_switching.cpp:293 CHECK(upc_tags == 6), :303 CHECK(clp1 == 6)
@@ -388,6 +389,8 @@ sim/docs/rip.md	410	C	vm,outside-tree	reference re-convergence instants over 60 
 sim/docs/rip.md	414	C	vm,outside-tree	one-hop means within 1.1 se, sds within 2 %; 160 one-hop draws span [1.005, 4.978] s	derived from the uncommitted reference InsertTime data of the two captures; no reducing script or command recorded
 sim/docs/rip.md	420	C	vm,outside-tree	r4 mean 0.274 s below prediction over 60 runs (1.5 se), 0.309 s over first 20 (0.8 se); sd 13 % below; 180 captured runs	same uncommitted reference data as :410; hand reduction, no command
 sim/docs/rip.md	443	B	dup,vm	restates: the 60 exact metrics rule out any difference in what each router learns	restates :297 without a pointer; same committed opnet.ref samples + netlab-validate run rip-convergence
+sim/docs/rng.md	21	C	vm,outside-tree	one generator per simulation, measured: pb's first eight draws were pa's draws 8..15	vectors at ~/netlab-oracles/opnet/ema/refroot/rng-n2-n3-n6/ (named, outside the tree); see reference-findings N6
+sim/docs/rng.md	87	A	-	published chi-square quantiles (3.841459 at dof 1 ...) and draw counts per sample asserted	doc says the tests assert them with a 1e-12 tolerance; sim/modules/rng/tests not opened by me in this round
 sim/docs/spec-eigrp.md	22	C	outside-tree,nodate	source-tag table: reference file line counts and one byte size (eigrp.h 737 lines, eigrp_as.pr.c 7673, eigrp.pr.m 274 829 bytes; 13 figures)	bare counts, no command; ~/opnet_std/std outside tree; re-ran wc -l on 5 and ls -l on eigrp.pr.m: 737, 62, 2731, 7673, 1918, 274829 all match; rederive-from wc -l
 sim/docs/spec-eigrp.md	564	C	outside-tree,nodate	grep census: queue_plptr has no reference other than its nil assignment in eigrp_neighbor_add (zero other hits)	symbol named, no command or scope; re-ran grep -r queue_plptr eigrp include: 2 lines (declaration + the assignment), consistent
 sim/docs/spec-eigrp.md	1047	C	outside-tree,nodate	reference file sizes: igrp process model '599 lines of .pr.m, 6540 lines of generated C'	bare counts, no command; re-ran wc -l igrp/igrp.pr.m igrp/igrp.pr.c: 599 and 6540 (match); corpus outside tree
