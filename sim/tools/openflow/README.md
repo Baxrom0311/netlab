@@ -110,3 +110,18 @@ byte-level known answers for our own code instead.
 OPNET's External System Interface, which SITL is built on, is the in-corpus
 analogue of talking to real software, and it stands at **zero** in this tree.
 See `sim/docs/process-kp-coverage.md` for the gap and the seventh KP.
+
+## The codec that these vectors judge
+
+`sim/modules/openflow/` holds this product's own OpenFlow 1.3 decoder and flow
+table, written after the corpus and measured against it. Its module document is
+`sim/docs/openflow.md`. The acceptance gate is `netlab_openflow_tests`, which
+reads `vectors/*.ndjson` as data on every run: the test rediscovers which
+vectors are negative rather than listing their ids, so the corpus and the
+expectations cannot drift apart without a failure.
+
+The LPM finding above is what the flow table is built on: it is a
+priority-ordered `std::map`, not a trie, an equal-highest-priority tie is
+reported through `Lookup::ambiguous` rather than resolved, and
+`OFPFF_CHECK_OVERLAP` is the flag by which a controller asks the switch to
+refuse an overlap up front.
