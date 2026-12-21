@@ -5,12 +5,14 @@ add_library(netlab_openflow
     src/wire.cpp
     src/oxm.cpp
     src/decode.cpp
+    src/encode.cpp
     src/flow_table.cpp)
 target_include_directories(netlab_openflow PUBLIC include)
 target_link_libraries(netlab_openflow PUBLIC netlab_warnings)
 
 add_executable(netlab_openflow_tests
     tests/test_decode.cpp
+    tests/test_encode.cpp
     tests/test_corpus.cpp
     tests/test_flow_table.cpp)
 target_link_libraries(netlab_openflow_tests PRIVATE netlab_openflow Catch2::Catch2WithMain)
