@@ -458,10 +458,8 @@ TEST_CASE("the reference's ip_encap_v4 gives the same answer on every partitioni
 // reads the reference's IpT_Dgram_Fields and IpT_Rte_Ind_Ici_Fields through the shim and this
 // product keeps carrying named fields and a 64-bit handle underneath.
 //
-// The transport here registers as "icmp", not "udp": ip_higher_layer_proto_id_find reports
-// inet_address_supported FALSE for it, so DECAP builds the ip_encap_ind_v4 ICI this product
-// declares. The inet_encap_ind branch (:792-830) stays uncovered because this product declares no
-// `inet_encap_ind` format; that is the next gap, named here rather than left to be found.
+// Both of DECAP's ICI branches are covered: the fixture's transport stand-in registers as "icmp"
+// for the ip_encap_ind_v4 branch and as "udp" for inet_encap_ind, which udp's module declares.
 namespace {
 
 constexpr std::uint32_t kDecapPdu = 2048;
