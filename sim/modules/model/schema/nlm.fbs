@@ -145,6 +145,28 @@ table Link {
   attrs:[NamedValue];
 }
 
+// AN INTER-NODE PACKET STREAM. The model format could express connectivity between two nodes
+// only as a `Link` between transmitter and receiver modules, which is what `netmodel::Network`
+// terminates a link on. `process::Network` has no transceiver -- its `ModuleKind` is
+// {Processor, Queue} -- but its `add_stream` already joins two modules in DIFFERENT nodes and
+// already costs a cross-partition one its delay as the kernel's lookahead
+// (process/src/network.cpp:119-138). So the graph could do this and the file could not say it.
+//
+// `delay_ps` is the propagation delay. A stream whose endpoints end up in different partitions
+// must have a positive one, because that delay IS the lookahead; the instantiator refuses a
+// zero-delay cross-partition stream rather than silently moving the nodes together.
+table Stream {
+  name:string;
+  src_node:string;
+  src_module:string;
+  src_index:int;
+  dst_node:string;
+  dst_module:string;
+  dst_index:int;
+  delay_ps:long;
+  forced:bool = false;
+}
+
 table Override {
   target_kind:TargetKind;
   target:string;
@@ -186,6 +208,9 @@ table Model {
   links:[Link];
   scenarios:[Scenario];
   extensions:[NamedValue];
+  // Appended, so every file written before this one still loads: an absent vector is an empty
+  // one and a model with no inter-node streams is unchanged.
+  streams:[Stream];
 }
 
 root_type Model;

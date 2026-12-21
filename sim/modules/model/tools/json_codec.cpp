@@ -333,6 +333,19 @@ std::string to_json(const Model& m, int indent) {
                         {"overrides", std::move(ov)}, {"statistics", std::move(st)}});
     }
     r["scenarios"] = std::move(scs);
+
+    J streams = J::array();
+    for (const auto& st : m.streams)
+        streams.push_back(J{{"name", st.name},
+                            {"src_node", st.src_node},
+                            {"src_module", st.src_module},
+                            {"src_index", st.src_index},
+                            {"dst_node", st.dst_node},
+                            {"dst_module", st.dst_module},
+                            {"dst_index", st.dst_index},
+                            {"delay_ps", st.delay.ps()},
+                            {"forced", st.forced}});
+    r["streams"] = std::move(streams);
     r["extensions"] = named_j(m.extensions);
     return r.dump(indent);
 }
@@ -347,7 +360,8 @@ std::expected<Model, Error> from_json(std::string_view text) {
     try {
         const std::string p;
         const J& o = as_obj(root, p, {"format_major", "format_minor", "name", "description", "node_models", "process_models", "link_models",
-                                      "packet_formats", "subnets", "nodes", "links", "scenarios", "extensions"});
+                                      "packet_formats", "subnets", "nodes", "links", "scenarios", "extensions",
+                                      "streams"});
         const J empty = J::array();
         Model m;
         const auto major = find(o, "format_major") ? get_u32(o, "format_major", p) : std::uint32_t{kFormatMajor};
@@ -498,6 +512,25 @@ std::expected<Model, Error> from_json(std::string_view text) {
             l.b_module = get_str(n, "b_module", ip);
             l.attrs = parse_named(get_arr(n, "attrs", ip, empty), sub(ip, "attrs"), 0);
             m.links.push_back(std::move(l));
+        }
+
+        const J& sts = get_arr(o, "streams", p, empty);
+        for (std::size_t i = 0; i < sts.size(); ++i) {
+            const auto ip = idx("streams", i);
+            const J& n = as_obj(sts[i], ip,
+                                {"name", "src_node", "src_module", "src_index", "dst_node", "dst_module",
+                                 "dst_index", "delay_ps", "forced"});
+            Stream st;
+            st.name = get_str(n, "name", ip);
+            st.src_node = get_str(n, "src_node", ip);
+            st.src_module = get_str(n, "src_module", ip);
+            st.src_index = static_cast<std::int32_t>(get_i64(n, "src_index", ip, 0));
+            st.dst_node = get_str(n, "dst_node", ip);
+            st.dst_module = get_str(n, "dst_module", ip);
+            st.dst_index = static_cast<std::int32_t>(get_i64(n, "dst_index", ip, 0));
+            st.delay = SimTime::from_ps(get_i64(n, "delay_ps", ip, 0));
+            st.forced = get_bool(n, "forced", ip, false);
+            m.streams.push_back(std::move(st));
         }
 
         const J& scs = get_arr(o, "scenarios", p, empty);

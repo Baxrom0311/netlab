@@ -51,7 +51,11 @@ private:
     std::string nm_, module_;
     model::Module removed_;
     std::size_t index_ = 0;
-    std::vector<std::pair<std::size_t, model::Connection>> conns_;  // ascending by index
+    std::vector<std::pair<std::size_t, model::Connection>> conns_;
+    // The inter-node streams that named this module, with the index each came from. A stream's
+    // module name is required, so unlike a link end there is nothing to clear: the stream goes
+    // with the module and comes back with it.
+    std::vector<std::pair<std::size_t, model::Stream>> streams_;  // ascending by index
     // (link index, which end) of every link endpoint that named this module.
     std::vector<std::pair<std::size_t, bool>> endpoints_;  // bool: true = the `b` end
 };
@@ -67,10 +71,11 @@ public:
 
     std::size_t connections_rewritten() const { return conns_; }
     std::size_t endpoints_rewritten() const { return endpoints_; }
+    std::size_t stream_ends_rewritten() const { return stream_ends_; }
 
 private:
     std::string nm_, from_, to_;
-    std::size_t conns_ = 0, endpoints_ = 0;
+    std::size_t conns_ = 0, endpoints_ = 0, stream_ends_ = 0;
 };
 
 // Changing a module's kind can invalidate what is already wired to it: a transmitter has no

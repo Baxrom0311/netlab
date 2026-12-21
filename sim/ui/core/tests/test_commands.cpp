@@ -65,6 +65,22 @@ model::Model sample() {
     }
     m.links[0].attrs.push_back(model::NamedValue{"cost", model::Value::integer(7)});
 
+    // Inter-node streams (format minor 2), also out of node order, and one of them NOT touching
+    // the node the delete case removes -- so a command that took the whole list instead of the
+    // streams that end on the node would be caught.
+    const std::pair<const char*, std::pair<const char*, const char*>> strms[] = {
+        {"s-bc", {"b", "c"}}, {"s-ac", {"a", "c"}}, {"s-ab", {"a", "b"}}};
+    for (const auto& [name, ends] : strms) {
+        model::Stream st;
+        st.name = name;
+        st.src_node = ends.first;
+        st.src_module = "proc";
+        st.dst_node = ends.second;
+        st.dst_module = "proc";
+        st.delay = SimTime::from_seconds(1e-6);
+        m.streams.push_back(st);
+    }
+
     model::Scenario sc;
     sc.name = "base";
     model::Override ov;
@@ -104,7 +120,7 @@ TEST_CASE("every command reverts to exactly the model it was given", "[ui][comma
         CHECK(after.nodes.back().name == "d");
         CHECK(after.nodes.back().x == 5.0);
     }
-    SECTION("delete a node, and the links that end on it") {
+    SECTION("delete a node, and the links and streams that end on it") {
         ui::DeleteNode c("b");
         const model::Model after = round_trip(c);
         CHECK(after.nodes.size() == 2);
@@ -112,6 +128,12 @@ TEST_CASE("every command reverts to exactly the model it was given", "[ui][comma
         REQUIRE(after.links.size() == 1);
         CHECK(after.links[0].name == "ac");
         CHECK(c.links_removed() == 2);
+        // And the same for the inter-node streams: a stream naming a node the model no longer
+        // holds is refused outright by the validator, so deleting a node had to take them with it
+        // once the format could express them at all. `round_trip` has already required that the
+        // revert put the list back exactly, in order.
+        REQUIRE(after.streams.size() == 1);
+        CHECK(after.streams[0].name == "s-ac");
     }
     SECTION("move a node") {
         ui::MoveNode c("a", 11.0, 12.0);
@@ -140,6 +162,15 @@ TEST_CASE("every command reverts to exactly the model it was given", "[ui][comma
         CHECK(c.links_rewritten() == 2);
         CHECK(c.overrides_rewritten() == 1);
         CHECK(c.statistics_rewritten() == 1);
+        // And the inter-node streams, by the same argument: a stream still naming "b" after the
+        // rename names a node the model does not hold, which the validator refuses. The fixture's
+        // s-bc starts at "b" and s-ab ends at it, so one of each end is rewritten and s-ac is left
+        // alone -- a command that rewrote the whole list would be caught here.
+        CHECK(after.streams[0].src_node == "server");  // s-bc
+        CHECK(after.streams[2].dst_node == "server");  // s-ab
+        CHECK(after.streams[1].src_node == "a");       // s-ac, untouched
+        CHECK(after.streams[1].dst_node == "c");
+        CHECK(c.streams_rewritten() == 2);
     }
     SECTION("add a link") {
         ui::AddLink c("ca", "10baseT", "c", "a");

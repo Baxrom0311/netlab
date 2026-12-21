@@ -57,6 +57,18 @@ struct Problem {
 
 std::vector<Problem> registry_problems(const model::Model& m, const Registry& reg) {
     std::vector<Problem> out;
+    // Which graph this model is for, by the same rule `netlab run` uses: inter-node streams mean
+    // the process graph, links mean netmodel's. The model decides, never a flag.
+    const bool process_graph = !m.streams.empty();
+    if (process_graph && !m.links.empty())
+        out.push_back({"error", "streams",
+                       "this model has both links and inter-node streams: a link is terminated by a "
+                       "transmitter and a receiver on the netmodel graph, an inter-node stream joins "
+                       "processors and queues on the process graph, and the two are not one graph"});
+    if (process_graph && reg.process_instantiator() == nullptr)
+        out.push_back({"error", "streams",
+                       "this model runs on the process graph and this build has no process-graph "
+                       "builder registered"});
     for (std::size_t i = 0; i < m.node_models.size(); ++i) {
         const auto& nm = m.node_models[i];
         for (std::size_t k = 0; k < nm.modules.size(); ++k) {
@@ -73,9 +85,19 @@ std::vector<Problem> registry_problems(const model::Model& m, const Registry& re
                 out.push_back({"error", path + ".process_model",
                                "process model '" + mod.process_model +
                                    "' is not registered in this build (netlab info lists what is)"});
-            } else if (!info->factory) {
+            } else if (!info->factory && !process_graph) {
+                // A missing `netmodel::ProcessFactory` is only a problem for a model that runs on
+                // the netmodel graph. A model with inter-node streams runs on `process::Network`,
+                // where `add_module` resolves the process model through the process registry and
+                // no factory is involved at all -- so reporting one missing here would condemn
+                // every FSM model in the build for lacking something its graph never asks for.
                 out.push_back({"error", path + ".process_model",
                                "process model '" + mod.process_model + "' is registered without a factory"});
+            } else if (process_graph && mod.kind != model::ModuleKind::Processor &&
+                       mod.kind != model::ModuleKind::Queue) {
+                out.push_back({"error", path + ".kind",
+                               "this model runs on the process graph (it has inter-node streams), which has "
+                               "no transmitters or receivers"});
             }
         }
     }

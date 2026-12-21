@@ -174,6 +174,68 @@ TEST_CASE("module and connection rules", "[model][validate]") {
                    "node_models[0].connections[2].src_stat", "source statistic");
 }
 
+TEST_CASE("inter-node stream rules", "[model][validate]") {
+    // Format minor 2. `gen` output 0 and `sink` input 0 are already taken by the node model's own
+    // connections, so a legal inter-node stream uses index 1 at both ends.
+    const auto good = [] {
+        Stream st;
+        st.name = "h1_h2";
+        st.src_node = "h1";
+        st.src_module = "gen";
+        st.src_index = 1;
+        st.dst_node = "h2";
+        st.dst_module = "sink";
+        st.dst_index = 1;
+        st.delay = netlab::SimTime::from_us(2);
+        return st;
+    };
+    {
+        Model m = nlmtest::make_sample_model();
+        m.streams.push_back(good());
+        INFO("a legal inter-node stream must validate, or every refusal below proves nothing");
+        REQUIRE(validate(m).has_value());
+    }
+    const auto with = [&good](const std::function<void(Stream&)>& f) {
+        return [&good, f](Model& m) {
+            Stream st = good();
+            f(st);
+            m.streams.push_back(st);
+        };
+    };
+    expect_invalid(with([](Stream& st) { st.src_node = "nope"; }), "streams[0].src_node", "unknown node");
+    expect_invalid(with([](Stream& st) { st.dst_node = "nope"; }), "streams[0].dst_node", "unknown node");
+    expect_invalid(with([](Stream& st) { st.src_module = "zz"; }), "streams[0].src_module", "has no module");
+    expect_invalid(with([](Stream& st) { st.dst_module = "zz"; }), "streams[0].dst_module", "has no module");
+    expect_invalid(with([](Stream& st) { st.delay = netlab::SimTime::from_ps(-5); }), "streams[0].delay_ps",
+                   "must not be negative");
+    expect_invalid(with([](Stream& st) { st.src_index = -1; }), "streams[0].src_index", "must not be negative");
+    expect_invalid(with([](Stream& st) { st.dst_index = -1; }), "streams[0].dst_index", "must not be negative");
+    // A transceiver is what a LINK terminates on; naming one here has confused the two kinds of
+    // connectivity, which is the confusion this record exists to resolve, so it is refused by name.
+    expect_invalid(with([](Stream& st) { st.dst_module = "rx"; }), "streams[0].dst_module", "is a transceiver");
+    // A port already occupied -- by the node model's own connection, or by another stream.
+    expect_invalid(with([](Stream& st) { st.src_index = 0; }), "streams[0].src_index", "already connected");
+    expect_invalid(with([](Stream& st) { st.dst_index = 0; }), "streams[0].dst_index", "already connected");
+    expect_invalid(
+        [&good](Model& m) {
+            m.streams.push_back(good());
+            Stream dup = good();
+            dup.name = "other";
+            m.streams.push_back(dup);
+        },
+        "streams[1].src_index", "already connected");
+    // And two streams may not share a name, as every other record kind may not.
+    expect_invalid(
+        [&good](Model& m) {
+            m.streams.push_back(good());
+            Stream dup = good();
+            dup.src_index = 2;
+            dup.dst_index = 2;
+            m.streams.push_back(dup);
+        },
+        "streams[1].name", "duplicate");
+}
+
 TEST_CASE("link model, subnet and scenario rules", "[model][validate]") {
     expect_invalid([](Model& m) { m.link_models[0].rate_bps = 0; }, "link_models[0].rate_bps", "> 0");
     expect_invalid([](Model& m) { m.link_models[0].delay = netlab::SimTime::from_ps(-1); }, "link_models[0].delay_ps", ">= 0");

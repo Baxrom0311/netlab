@@ -136,6 +136,19 @@ EditError DeleteModule::apply(Model& m) {
 
     endpoints_.clear();
     const detail::ByName<model::Node> nodes(m.nodes);  // nothing below changes `m.nodes`
+    // A LINK END is cleared because it is optional; a STREAM END is not, so a stream naming the
+    // module that just went has to go with it or the model stops validating ("node model has no
+    // module"). Removed from the back and restored from the front, as the connections above are.
+    streams_.clear();
+    for (std::size_t i = 0; i < m.streams.size(); ++i) {
+        const model::Stream& st = m.streams[i];
+        if (endpoint_names(nodes, nm_, st.src_node, st.src_module, module_) ||
+            endpoint_names(nodes, nm_, st.dst_node, st.dst_module, module_))
+            streams_.emplace_back(i, st);
+    }
+    for (auto r = streams_.rbegin(); r != streams_.rend(); ++r) {
+        m.streams.erase(m.streams.begin() + static_cast<std::ptrdiff_t>(r->first));
+    }
     for (std::size_t i = 0; i < m.links.size(); ++i) {
         model::Link& l = m.links[i];
         if (endpoint_names(nodes, nm_, l.a, l.a_module, module_)) {
@@ -166,6 +179,9 @@ void DeleteModule::revert(Model& m) {
             m.links[index].a_module = module_;
         }
     }
+    for (const auto& [index, stream] : streams_) {
+        m.streams.insert(m.streams.begin() + static_cast<std::ptrdiff_t>(index), stream);
+    }
 }
 
 // --- RenameModule ------------------------------------------------------------------------
@@ -183,7 +199,7 @@ EditError RenameModule::apply(Model& m) {
     if (mod == nullptr) return EditError::NoSuchObject;
     if (to_ != from_ && find_by_name(nm->modules, to_) != nullptr) return EditError::NameInUse;
 
-    conns_ = endpoints_ = 0;
+    conns_ = endpoints_ = stream_ends_ = 0;
     mod->name = to_;
     for (model::Connection& c : nm->connections) {
         if (c.src_module == from_) { c.src_module = to_; ++conns_; }
@@ -193,6 +209,19 @@ EditError RenameModule::apply(Model& m) {
     for (model::Link& l : m.links) {
         if (endpoint_names(nodes, nm_, l.a, l.a_module, from_)) { l.a_module = to_; ++endpoints_; }
         if (endpoint_names(nodes, nm_, l.b, l.b_module, from_)) { l.b_module = to_; ++endpoints_; }
+    }
+    // And the inter-node streams (format minor 2), which name a module of a node the same way a
+    // link end does. Unlike a link end, a stream's module name is REQUIRED, so there is nothing to
+    // clear: it is rewritten here and removed outright by DeleteModule.
+    for (model::Stream& st : m.streams) {
+        if (endpoint_names(nodes, nm_, st.src_node, st.src_module, from_)) {
+            st.src_module = to_;
+            ++stream_ends_;
+        }
+        if (endpoint_names(nodes, nm_, st.dst_node, st.dst_module, from_)) {
+            st.dst_module = to_;
+            ++stream_ends_;
+        }
     }
     return EditError::Ok;
 }
@@ -209,6 +238,10 @@ void RenameModule::revert(Model& m) {
     for (model::Link& l : m.links) {
         if (endpoint_names(nodes, nm_, l.a, l.a_module, to_)) l.a_module = from_;
         if (endpoint_names(nodes, nm_, l.b, l.b_module, to_)) l.b_module = from_;
+    }
+    for (model::Stream& st : m.streams) {
+        if (endpoint_names(nodes, nm_, st.src_node, st.src_module, to_)) st.src_module = from_;
+        if (endpoint_names(nodes, nm_, st.dst_node, st.dst_module, to_)) st.dst_module = from_;
     }
 }
 

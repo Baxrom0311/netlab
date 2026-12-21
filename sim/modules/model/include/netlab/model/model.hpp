@@ -10,16 +10,24 @@
 namespace netlab::model {
 
 inline constexpr std::uint16_t kFormatMajor = 1;
+// Raised to 2 when the format learnt to say what the engine could always do: a packet stream
+// between modules of two DIFFERENT nodes (`Model::streams`). Before it, a file's only inter-node
+// connectivity was a `Link` between transceivers, which `process::Network` has none of, so a
+// network of FSM process models could not be written down at all.
+//
 // Raised to 1 when a module learnt to carry the position the node editor draws it at. Fields are
 // only ever appended, so a minor is forward-readable in both directions: this build opens a
 // minor-0 document (its modules simply carry no position) and an older build opens one of ours
 // (it does not see the two coordinates). The writer always stamps the CURRENT minor, which is
 // what "read the old, write the new" means here - see sim/docs/model-authoring.md 4a.
-inline constexpr std::uint16_t kFormatMinor = 1;
+inline constexpr std::uint16_t kFormatMinor = 2;
 // The first minor in which `Module::has_position` means anything. A document that declares a
 // minor below this and carries a placed module is REFUSED by the loader rather than patched: the
 // version and the fields have to agree, which is the rule `kFsmEncodingVersion` lives by.
 inline constexpr std::uint16_t kModulePositionMinor = 1;
+// The first minor in which `Model::streams` means anything, by the same rule: a document that
+// declares a lower minor and carries an inter-node stream is refused rather than patched.
+inline constexpr std::uint16_t kInterNodeStreamMinor = 2;
 
 // Hard limits enforced by validator/loader (hostile-input protection).
 inline constexpr int kMaxValueDepth = 32;
@@ -197,6 +205,32 @@ struct Node {
     bool operator==(const Node&) const = default;
 };
 
+// AN INTER-NODE PACKET STREAM, the one thing `process::Network`'s graph could always do and this
+// format could not say. `Connection` joins two modules of ONE node model; `Link` joins two nodes
+// through transmitter and receiver modules, which is what `netmodel::Network` terminates a link
+// on. `process::Network` has no transceiver -- `process::ModuleKind` is {Processor, Queue} -- but
+// `process::Network::add_stream` has always joined modules in different nodes, and parents such a
+// stream to the network rather than to a node (process/src/network.cpp:133). So a network of FSM
+// process models was expressible in the engine and not in a file, which is the real reason
+// `netlab run` could run four of ninety-six models. Measured 2026-12-21; see sim/docs/cli.md.
+struct Stream {
+    std::string name;
+    std::string src_node;
+    std::string src_module;
+    std::int32_t src_index = 0;
+    std::string dst_node;
+    std::string dst_module;
+    std::int32_t dst_index = 0;
+    // The propagation delay. A cross-partition stream needs a positive one, because that delay is
+    // what the kernel uses as its lookahead; the instantiator refuses a zero-delay cross-partition
+    // stream rather than quietly putting the two nodes in one partition.
+    SimTime delay;
+    // `IntrptMethod::Forced` rather than `Scheduled`: the destination runs inside the sender's
+    // call. Never legal across a partition, for the same reason.
+    bool forced = false;
+    bool operator==(const Stream&) const = default;
+};
+
 struct Link {
     std::string name;
     std::string link_model;
@@ -253,6 +287,7 @@ struct Model {
     std::vector<Link> links;
     std::vector<Scenario> scenarios;
     std::vector<NamedValue> extensions;
+    std::vector<Stream> streams;
     bool operator==(const Model&) const = default;
 };
 
