@@ -53,6 +53,8 @@ struct Cost {
 
 Cost measure(const ScenarioConfig& cfg) {
     const std::uint64_t before = rss_kib();
+    // WALL CLOCK, TIMING ONLY: this duration is reported and never asserted on, so nothing
+    // here can depend on how fast the machine ran (issue #242, audited 2026-12-21).
     const auto t0 = std::chrono::steady_clock::now();
     const ScenarioResult r = run_scenario(cfg);
     const auto t1 = std::chrono::steady_clock::now();
