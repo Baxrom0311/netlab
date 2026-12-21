@@ -1,5 +1,6 @@
 // Deterministic event trace: hash and file independent of the thread count, file canonical
 // comparison independent of the partitioning, first divergence reported, format validated.
+#include "netlab/testing/bytes.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <cstdint>
 #include <cstdio>
@@ -94,7 +95,8 @@ TEST_CASE("trace file: byte-identical across thread counts, canonical diff acros
     cfg.trace_file = tmp("ring_t4.nltrc");
     const RingResult b = run_ring(cfg);
     REQUIRE(b.errors == 0);
-    CHECK(slurp(tmp("ring_t1.nltrc")) == slurp(tmp("ring_t4.nltrc")));  // same windows, same order
+    CHECK(netlab::testing::bytes_cmp(slurp(tmp("ring_t1.nltrc")), slurp(tmp("ring_t4.nltrc"))) ==
+          "equal");  // same windows, same order
 
     auto ra = read_trace(tmp("ring_t1.nltrc"));
     REQUIRE(ra);

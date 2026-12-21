@@ -4,6 +4,7 @@
 #include <fstream>
 #include <string>
 
+#include "netlab/testing/bytes.hpp"
 #include "helpers.hpp"
 #include "netlab/model/io.hpp"
 
@@ -30,7 +31,7 @@ TEST_CASE("dump and pack round-trip to the same canonical bytes") {
     const auto packed = (tmp / "again.nlm").string();
     REQUIRE(run_cli({"pack", json_path, "--out", packed}).code == cli::ExitCode::Ok);
     // The writer is canonical, so the round trip is byte-exact.
-    CHECK(read_bytes(packed) == read_bytes(nlm));
+    CHECK(netlab::testing::bytes_cmp(read_bytes(packed), read_bytes(nlm)) == "equal");
     // ... and dumping the repacked file gives the same JSON again.
     CHECK(run_cli({"dump", packed}).out == dumped.out);
 }

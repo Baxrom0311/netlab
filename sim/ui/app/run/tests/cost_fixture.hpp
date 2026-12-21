@@ -28,6 +28,8 @@ namespace netlab::ui::run::test {
 
 // --- the clock --------------------------------------------------------------------------------
 
+// WALL CLOCK, TIMING ONLY: every caller of this helper reports the duration and asserts
+// nothing on it, so no result depends on machine speed (issue #242, audited 2026-12-21).
 inline double ms_since(const std::chrono::steady_clock::time_point& t0) {
     return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
 }

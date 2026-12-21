@@ -14,7 +14,8 @@ target_include_directories(netlab_registry PUBLIC include)
 target_link_libraries(netlab_registry PUBLIC
   netlab_process netlab_model netlab_netmodel netlab_cli_registry netlab_warnings
   netlab_apps netlab_arp netlab_atm netlab_bgp netlab_eigrp netlab_ethernet netlab_framerelay
-  netlab_ip netlab_isis netlab_mpls netlab_multicast netlab_ospf netlab_refport netlab_rip
+  netlab_ip netlab_isis netlab_mpls netlab_multicast netlab_openflow_model netlab_ospf
+  netlab_refport netlab_rip
   netlab_rtesupport netlab_tcp netlab_udp netlab_wireless)
 
 # ORDER AMONG CLI PLUGINS IS LOAD-BEARING and is pinned by a test rather than by hope.

@@ -5,6 +5,7 @@
 #include <random>
 
 #include "json_codec.hpp"
+#include "netlab/testing/bytes.hpp"
 #include "test_helpers.hpp"
 
 using namespace netlab::model;
@@ -69,7 +70,7 @@ TEST_CASE("embedded NUL in strings survives binary and JSON round trips", "[mode
     CHECK(back->description.size() == 3);
     auto j = json::from_json(json::to_json(*back));
     REQUIRE(j.has_value());
-    CHECK(*write(*j) == *bytes);
+    CHECK(netlab::testing::bytes_cmp(*write(*j), *bytes) == "equal");
 }
 
 TEST_CASE("json fuzz never throws or crashes", "[model][adversarial][fuzz]") {
@@ -108,7 +109,7 @@ TEST_CASE("trailing garbage after a valid file is either rejected or harmless", 
     auto bytes = *write(nlmtest::make_sample_model());
     bytes.insert(bytes.end(), 64, 0xAB);
     auto r = load(bytes);
-    if (r) CHECK(*write(*r) == *write(nlmtest::make_sample_model()));
+    if (r) CHECK(netlab::testing::bytes_cmp(*write(*r), *write(nlmtest::make_sample_model())) == "equal");
 }
 
 TEST_CASE("int range check is exact at int64 extremes", "[model][adversarial]") {

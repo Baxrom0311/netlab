@@ -1169,6 +1169,153 @@ that gates CI runs the parallel engine rather than only the serial one. Every nu
 bit-identical to the single-threaded one - that is the contract - so it costs nothing in
 confidence.
 
+### 7.1 Wall-clock reads in the test suite, audited (issue #242, 2026-12-21)
+
+Every figure below: Debug build, ASan+UBSan, GCC 15.2.0, on this machine, read off the suites'
+own `-s` assertion expansions.
+
+**The headline is a refutation.** #242 was raised on the premise that a simulator contracted to
+bit-identical determinism should not have 17 test files reading wall-clock time. The audit found
+**no determinism bug at all** - not one wall-clock read anywhere in `sim/` feeds a seed, an
+identifier, a filename or any other state a result depends on. The issue was overstated, and the
+honest result is that there is nothing in class (c) to fix.
+
+How that is established rather than asserted:
+
+* **Both directions of the search come back empty.** No match for a clock value flowing into
+  `seed`/`srand`/`rng`/`unique`/`tmp`/`file`/`name`/`id`, and none for a clock value flowing into
+  `seed`/`srand`/`%`/`hash`.
+* **Every clock read is a duration.** Each `now()` is paired with a subtraction. The three sites
+  that take an *absolute* `time_since_epoch()` were read individually and are all benign:
+  `ui/core/src/run_driver.cpp:25` polls a stopping child (and already carries a comment saying it
+  measures nothing a result depends on); `netaddr/bench/bench_lpm.cpp:49` is a benchmark helper
+  whose value is only ever differenced; and `process/src/compile.cpp:163` is **not a clock read at
+  all** - it is `fs::last_write_time`, the newest header mtime, forming the "which headers was it
+  built against" part of the model cache key. That one is the closest thing in the repository to
+  class (c), and it is correct: it is a function of the source tree rather than of when the run
+  happened, and it must change when the headers change or a stale artefact crashes the loader.
+  Finding it took a second, broader sweep - the first pass searched for `now()` and missed it,
+  which is the argument for searching on `time_since_epoch` rather than on clock names.
+* **Measured.** `netlab_cli_tests`, `netlab_model_tests`, `netlab_multicast_tests`,
+  `netlab_netmodel_tests` and `netlab_results_tests` were each run **twice** with the same seed and
+  declaration order, and their output diffed with only the reported timings stripped:
+  **0 differing lines in all five.**
+
+**Two of the 19 files the grep matched are not clock reads at all**, which is where the issue's
+count of 17 comes from. `process/tests/test_compile.cpp:443` and `ui/core/tests/test_diagnostics.cpp:288`
+pass the *string* `std::time(nullptr)` to `lint_determinism` - they are tests **of** the determinism
+linter, which exists precisely to flag a wall-clock read in authored process code. The grep found
+the project's own defence against this bug class and counted it as an instance of it.
+
+**Class (b), deadline assertions, is real and is 19 assertions over 9 files.** None is a
+correctness property; each asserts that the machine was fast enough. Measured headroom, actual
+against bound:
+
+| site | assertion | measured | bound | headroom |
+|---|---|---|---|---|
+| `model/tests/test_scale.cpp:45` | `best < kLimitMs` | **138.02 ms** | **300 (ASan)** | **2.2x** |
+| `ui/app/run/tests/test_cost.cpp:183` | `clicked < 400.0` | 66.38 ms | 400 | 6.0x |
+| `ui/app/run/tests/test_cost.cpp:184` | `undone < 200.0` | 28.95 ms | 200 | 6.9x |
+| `multicast/tests/test_mroute.cpp:385` | `seconds < 2.0` | 0.197 s | 2.0 | 10x |
+| `ui/app/run/tests/test_cost.cpp:204` | `change < 150.0` | 13.15 ms | 150 | 11.4x |
+| `ui/app/run/tests/test_cost.cpp:256` | `ms < 5.0` | 0.426 ms | 5.0 | 11.7x |
+| `ui/app/run/tests/test_cost.cpp:136` | `reloaded < 400.0` | 31.68 ms | 400 | 12.6x |
+| `netmodel/tests/test_statistics.cpp:232` | `secs < 20.0` | 1.40 s | 20.0 | 14x |
+| `model/tests/test_adversarial.cpp:35` | `ms < 2000.0` | 124.90 ms | 2000 | 16x |
+| `ui/app/run/tests/test_cost.cpp:334` | `step < 20.0` | 1.07 ms | 20.0 | 18.7x |
+| `results/tests/test_throughput.cpp:54` | `wr > 3.0e5` | 5.64e6 /s | 3.0e5 | 18.8x |
+| `ui/app/run/tests/test_cost.cpp:133` | `edited < 120.0` | 5.18 ms | 120 | 23x |
+| `model/tests/test_adversarial.cpp:58` | `ms < 2000.0` | 85.63 ms | 2000 | 23x |
+| `cli/tests/test_args.cpp:217` | `ms < 2000.0` | 35.51 ms | 2000 | 56x |
+| `results/tests/test_throughput.cpp:55` | `rd > 2.0e6` | 1.248e8 /s | 2.0e6 | 62x |
+| `cli/tests/test_run.cpp:302` | `elapsed < 2000` | 22 ms | 2000 | 91x |
+| `ui/frame/tests/test_robustness.cpp:786` | `show_ms < 5000.0` | 28.87 ms | 5000 | 173x |
+| `model/tests/test_hostile.cpp:98` | `ms < 2000` | 8.73 ms | 2000 | 229x |
+| `model/tests/test_hostile.cpp:118` | `ms < 2000` | 0.216 ms | 2000 | 9268x |
+
+**What they protect, and whether they have fired.** Most of these guard against an algorithmic
+blow-up rather than slowness: a deep subnet chain validating in quadratic time, a DAG bomb
+expanding exponentially, a seed list parsed with a quadratic scan, quadratic statistic
+registration. Those are defensible - a bound that turns an effective hang into a failure is worth
+its flakiness, and at 16x to 9268x headroom they will catch a complexity regression long before a
+slow machine trips them.
+
+**Two have fired, and the repository already recorded the right repair both times.**
+
+* `b1aac1b6` - `test_scale.cpp`'s 100 ms budget **was enforced against a ThreadSanitizer build,
+  where the load takes ~270 ms, so the model suite was red on every TSan build**. Not a flake: it
+  failed standalone and blocked the verification the contract requires before a merge. Fixed with a
+  TSan branch at 1500 ms. That commit message also states the conclusion this audit reaches
+  independently: *"the honest fix is to move wall-clock budgets out of the correctness suite into
+  an opt-in benchmark."*
+* `957448e5` - a UI memory-and-timing claim **flaked once in twelve randomized runs under Clang**.
+  The repair is the pattern worth copying: the clock-dependent claim was replaced by an exact one
+  (the model compares byte-for-byte equal after a thousand undos), and the surviving timing
+  comparison was turned into a **ratio measured under the same load** - "the last hundred cost what
+  the first hundred cost" - which needs no quiet machine.
+
+**So the recommendation, proposed and not applied.** `test_scale.cpp:45` is the one to change: at
+**2.2x** it has by far the least headroom, it is the only one that has ever failed, and its margin
+is already a three-way `#if` over sanitizer builds that differ by 30x. The repository's own two
+precedents say what to do - make it a ratio against a smaller instance of the same work measured in
+the same run, or move it to an opt-in benchmark - and either removes the sanitizer branching
+entirely. Nothing here was changed unilaterally, because an assertion that has caught a real hang
+is worth its flakiness and the choice belongs with whoever owns the budget.
+
+**Class (a), timing only, is the rest** - the duration is printed and never asserted on. Four files
+that had no assertion of any kind now say so at the clock-read site, so the next audit does not
+re-derive it: `atm/tests/test_cost.cpp`, `ui/app/run/tests/cost_fixture.hpp`,
+`ui/app/run/tests/test_series.cpp` and `ui/core/tests/test_fsm_layout.cpp`. A further fourteen
+assertions are **ratios with additive slack** rather than absolute times
+(`test_robustness.cpp:232,258,513,514,576`, `test_process_cost.cpp:179`,
+`test_process_review_cost.cpp:187,226,461,503,605`, `test_cost.cpp:239,289`,
+`ui/core/tests/test_scale.cpp:228,229`) - already the hardened form, and `test_cost.cpp:4` states
+that doctrine in the file's own header.
+
+**One unrelated defect found while measuring, since fixed.** Running `netlab_cli_tests` or
+`netlab_model_tests` with `-s` **aborted** (exit 134) at `cli/tests/test_determinism.cpp:147` and
+`model/tests/test_roundtrip.cpp:29`, while both suites passed normally. It mattered because `-s`
+is how every six-digit figure in this document is read, so the one flag an auditor reaches for was
+the one that broke two suites - and the natural conclusion on hitting it is that our figures are
+invented rather than that Catch2 chokes. Section 7.2 records the mechanism and the repair.
+
+### 7.2 Why byte vectors are compared through a helper (fixed 2026-12-21)
+
+The mechanism, established before the fix rather than guessed. Catch2 stringifies a container
+element by element, and for `std::uint8_t` that runs `StringMaker<unsigned char>` ->
+`StringMaker<char>` -> `StringMaker<signed char>`, whose last branch is
+`char chstr[] = "' '"; chstr[1] = value;`. Every byte >= 0x80 is negative as a `signed char`, so it
+takes that branch and the **raw byte** lands in the expansion, which is then not valid UTF-8. Under
+`-s` Catch2 word-wraps that expansion through `TextFlow::AnsiSkippingString`, whose column
+arithmetic assumes walkable text; on those bytes its iterator unadvances past the start and trips
+Catch2's own assertion at `src/catch2/internal/catch_textflow.cpp:127`, aborting the suite with
+SIGABRT. **It is Catch2's bug, not ours** - but our tests were the ones provoking it.
+
+Measured against Catch2 v3.7.1 on the real 6272-byte model serialisation, bisected: with the high
+bytes present the abort begins at **109 bytes of payload and 108 is fine**; with every byte >= 0x80
+replaced by `'A'` the same vector is fine at **every** length up to all 6272. So both conditions are
+necessary - a raw non-ASCII byte *and* enough text to need wrapping. Neither alone does it: a short
+vector containing 0xEF is fine, and 20 000 bytes of 0x41 are fine. It is an `assert()`, so it fires
+only where `NDEBUG` is undefined: the Debug build aborts and an optimised build stays quiet, which
+is why it went unnoticed until the suites were read with `-s`.
+
+The repair is `sim/testing/include/netlab/testing/bytes.hpp`: `bytes_cmp` returns `"equal"` if and
+only if the two ranges are equal, so `CHECK(bytes_cmp(a, b) == "equal")` is **exactly as strong as**
+`CHECK(a == b)` - the same total comparison, no tolerance, nothing skipped - while handing Catch2 a
+short string. On a difference it says `differ at byte 1234 of 6272: 0x00 vs 0x01`, which is what a
+reader needs and what kilobytes of wrapped hex never gave them.
+
+**Scope was wider than the two suites the issue named.** Running every suite under `-s` found
+`netlab_kernel_tests` (`kernel/tests/test_trace.cpp:97`) and `netlab_ui_core_tests`
+(`ui/core/tests/test_fsm_commands.cpp:442`, `test_node_model_commands.cpp:474`) aborting the same
+way - four suites, twelve call sites. **All 35 suites now pass under `-s`, zero aborts**, under both
+GCC 15.2.0 and Clang 21.1.8, with assertion counts identical with and without `-s` (model 181580 in
+52, cli 8720 in 129, kernel 235741 in 73, ui/core 8666 in 292).
+
+Reading the figures under `-s` afterwards changed no published number, and confirmed one that could
+not previously be read at all: `sim/docs/cli.md`'s claim that the end-to-end delay is *exactly*
+`1024/10^6 + 10^-3 = 2.024 ms` for every packet now shows mean, min and max all at `0.002024`.
+
 ## 8. Adding a case
 
 1. **Write a builder** in `src/runner.cpp`: a `CaseRunner` that, given a case, a seed and a

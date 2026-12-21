@@ -231,7 +231,12 @@ TEST_CASE("OFPTT_ALL is accepted only on a delete", "[openflow][negative]") {
     CHECK(refusal(with("ff01")) == "OFPBRC_BAD_TABLE_ID");  // with OFPFC_MODIFY
     CHECK(refusal(with("ff03")) == "<accepted>");           // with OFPFC_DELETE
     CHECK(refusal(with("ff04")) == "<accepted>");           // with OFPFC_DELETE_STRICT
-    CHECK(refusal(with("0005")) == "OFPET_FLOW_MOD_FAILED/1");  // command 5 does not exist
+    // A.4.4's OFPFMFC_BAD_COMMAND, "Unsupported or unknown command". This read
+    // "OFPET_FLOW_MOD_FAILED/1" until 2026-12-21, because `err_symbol` had no name table for this
+    // error type and printed the raw number - and the number was wrong. Naming the codes is what
+    // found it: a reader can tell OFPFMFC_BAD_COMMAND from OFPFMFC_TABLE_FULL and cannot tell 6
+    // from 1.
+    CHECK(refusal(with("0005")) == "OFPFMFC_BAD_COMMAND");  // command 5 does not exist
 }
 
 TEST_CASE("instructions are length-checked, and OFPIT_CLEAR_ACTIONS carries no actions",
