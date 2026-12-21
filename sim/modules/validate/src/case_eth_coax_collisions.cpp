@@ -348,8 +348,13 @@ ValidationCase eth_coax_collisions_case() {
         "bias section 12.1 measured. What is NOT excluded is a correlation between runs in the "
         "later draws, which nothing has measured either way, so the right fix stands as an open "
         "item: re-capture these 20 runs over a sampled seed list and check that the verdict is "
-        "the same 4 pass / 5 fail / 1 inconclusive. Until then the four passes and the one "
-        "inconclusive verdict are the parts to distrust; the five failures are not close calls.";
+        "the one section 8 of the case document currently records - 4 pass, 0 fail, 6 "
+        "inconclusive, pinned in this module's CMakeLists.txt and measured again on 2026-12-22. "
+        "This sentence named 4 pass / 5 fail / 1 inconclusive until then, which was the verdict "
+        "when it was written and stopped being so on 2026-12-17; the guidance that followed it - "
+        "distrust the passes, the failures are not close calls - inverted with it, because there "
+        "are no failures left to trust. What to distrust now is every one of the six "
+        "inconclusive results, which is also what the re-capture is for.";
     c.duration_s = 30.0;
     c.warmup_s = 5.0;
     c.partitions = 2;
