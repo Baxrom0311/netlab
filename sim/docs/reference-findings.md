@@ -9455,7 +9455,8 @@ should not spend it again.
   are broken.
 - **Shape (b), the lock, is rare and badly placed.** Across all 555 sources only **three** sites
   reach `op_sim_end` with a spinlock held: `oms_pr.ex.c:149` and `:761` (above) and
-  `tpal/tpal_api.ex.c:484`. Only eight files in the library use a lock at all, with 26 acquires
+  `tpal/tpal_api.ex.c:484`, where `tpal_support_error` sits between the acquire at `:439` and the
+  release at `:494`. Only eight files in the library use a lock at all, with 26 acquires
   between them. The third site is in `tpal_api`, whose package is named by 214 of the 401 devices,
   the highest in the library -- so the one hang-shaped instance outside `oms_pr` is in the file the
   most devices depend on.
@@ -9470,7 +9471,7 @@ should not spend it again.
   1. `netlab::process::kp::op_sim_end` **still returns, and must.** Ours is a simulation *time*:
      `Network::end_simulation` (`process/src/network.cpp:531`) takes the **minimum** over every call
      with a module-id tie-break that the determinism contract rests on, so it has to be callable
-     repeatedly and has to come back. `sim/modules/process/tests/test_streams.cpp:484` is a test
+     repeatedly and has to come back. `sim/modules/process/tests/test_streams.cpp:483` is a test
      whose whole subject is that it returns -- "op_sim_end does not refuse interrupts of its own
      time", asserting that an interrupt scheduled after the call at the same simulation time is
      still delivered, because "the end is a time, not a latch". 65 of our own C++ sites call it, and

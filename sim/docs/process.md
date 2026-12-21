@@ -225,7 +225,20 @@ reference simulator's parallel event-execution time window:
 
 In the reference model library `op_sim_end` is only ever a *fatal configuration error* exit (RIP
 with zero or several UDP processes attached, an unknown H.323 device role, a missing packet info),
-never a normal stop condition - a normal run ends at the configured duration. The exact default
+never a normal stop condition - a normal run ends at the configured duration.
+
+**It returns here and it does not return in the reference, and since 2026-12-21 that difference
+lives at one boundary instead of everywhere.** `kp::op_sim_end` returns, because everything above
+depends on it: the end is the *minimum* over every call, so the procedure has to be callable more
+than once, and `op_sim_end does not refuse interrupts of its own time`
+(`tests/test_streams.cpp:483`) is the test of exactly that. The reference's does not come back at
+all, and its own library is written on the assumption - measured over all 555 sources, 741 direct
+call sites in 235 files plus 174 of its own error procedures that reach it on every path, called
+1798 times, and **81% of those 2539 sites have ordinary code after the call**. So
+`sim/modules/refport`'s C shim, which is the only place the reference's C reaches this procedure,
+records the end through `kp::op_sim_end` and then throws `netlab::refport::SimEnded`, caught where a
+generated model is entered. Nothing in `sim/modules/process` changed and no model of ours is
+affected. Finding K42 has the measurement and the three sites it still does not cover. The exact default
 therefore costs nothing where it matters, and a model that is known to end at a fixed horizon can
 set `end_lookahead = SimTime::max()` to get the kernel's unbounded run-ahead back.
 
