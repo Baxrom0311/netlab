@@ -21,7 +21,7 @@
 add_library(netlab_cli_registry src/registry.cpp src/builtins.cpp)
 target_include_directories(netlab_cli_registry PUBLIC include)
 target_link_libraries(netlab_cli_registry PUBLIC
-  netlab_core netlab_model netlab_netmodel netlab_warnings)
+  netlab_core netlab_model netlab_netmodel netlab_process netlab_warnings)
 
 add_library(netlab_cli
   src/args.cpp

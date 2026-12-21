@@ -16,6 +16,7 @@
 // (see sim/modules/cli/CMakeLists.txt). Registry::global() calls every such function once, in
 // an order fixed by sorting, so listings and diagnostics never depend on link or build order.
 #include <cstdint>
+#include <expected>
 #include <functional>
 #include <map>
 #include <memory>
@@ -27,6 +28,7 @@
 #include "netlab/cli/common.hpp"
 #include "netlab/model/model.hpp"
 #include "netlab/netmodel/instantiate.hpp"
+#include "netlab/process/module.hpp"
 
 namespace netlab::cli {
 
@@ -77,6 +79,46 @@ struct DistributionInfo {
     std::string opnet_note;
 };
 
+// ---- the process graph ------------------------------------------------------------------------
+// There are two network graphs in this product and they model two different things:
+// `netmodel::Network` is the exterior (transceivers, links, pipelines, radio) and
+// `process::Network` is the interior (processor and queue modules, packet streams, statistic
+// wires, ICIs, the whole `op_*` KP object model). `netlab run` drove only the first, so the 92
+// FSM process models of this build were listed by `netlab info` and refused by `netlab run`.
+//
+// A model file says which graph it is for: inter-node streams (`model::Model::streams`, format
+// minor 2) are the process graph; links are netmodel's. The CLI reads that itself. What it
+// cannot do is BUILD a process network, because the registry that holds the process models is a
+// leaf target that depends on every protocol module and must not be depended on from here. So
+// the builder is a hook, installed by that module's own CLI plugin exactly as its models are.
+//
+// This is NOT a second `netlab run`: one file always runs one way, and the choice comes from the
+// file rather than from a flag.
+struct ProcessInstanceOptions {
+    std::string scenario;
+    std::uint64_t seed = 0;
+    std::uint32_t partitions = 1;
+    std::uint32_t threads = 1;
+    bool allow_missing_processes = false;
+};
+
+struct ProcessInstance {
+    // shared_ptr rather than unique_ptr so the hook's std::function stays copyable.
+    std::shared_ptr<process::Network> network;
+    std::size_t nodes = 0;
+    // Partitions the assignment REALLY used, which can be fewer than asked for: nodes joined by a
+    // stream the kernel cannot carry across a boundary share one (see registry/instantiate.hpp).
+    std::uint32_t partitions = 1;
+    std::size_t modules = 0;
+    std::size_t streams = 0;
+    std::size_t statwires = 0;
+    // "node.module (process model)" for each module left out; never silent.
+    std::vector<std::string> inert;
+};
+
+using ProcessInstantiator =
+    std::function<std::expected<ProcessInstance, std::string>(const model::Model&, const ProcessInstanceOptions&)>;
+
 class Registry {
 public:
     Registry() = default;
@@ -119,12 +161,21 @@ public:
     // `netlab run --allow-missing-processes` wants.
     netmodel::ProcessRegistry netmodel_registry(bool kind_fallbacks = false) const;
 
+    // The process-graph builder, if this build has one. Null in a build with no protocol modules,
+    // and then a model with inter-node streams is refused by name rather than run on the wrong
+    // graph. Set once; a second call is refused and recorded in problems().
+    bool set_process_instantiator(ProcessInstantiator f);
+    const ProcessInstantiator* process_instantiator() const {
+        return process_instantiator_ ? &process_instantiator_ : nullptr;
+    }
+
 private:
     std::map<std::string, ProcessModelInfo, std::less<>> processes_;
     std::map<std::string, NodeModelInfo, std::less<>> nodes_;
     std::map<std::string, LinkModelInfo, std::less<>> links_;
     std::map<std::string, DistributionInfo, std::less<>> dists_;
     std::vector<std::string> problems_;
+    ProcessInstantiator process_instantiator_;
 };
 
 // Built-in registrations (always present): the small demo process models of the CLI itself and
