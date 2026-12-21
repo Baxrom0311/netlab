@@ -130,35 +130,45 @@ Five passes, each answering a different question, and they are not the same ques
 | `arity` | how many arguments does the reference pass to a named `op_*`? | — |
 
 **A file is ported when it is compiled into the product and a test exercises it**, not when it
-clears a pass here. Eleven files are, all under `sim/modules/refport/ref/src/`:
+clears a pass here. Nineteen files are, all under `sim/modules/refport/ref/src/`:
 `oms_stat_support.ex.c`, `oms_gw.ex.c`, `isakmp_support.ex.c`, `sink.pr.c`, `ip_addr_v4.ex.c`,
-`ip_encap_v4.pr.c`, `oms_string_support.ex.c`, `oms_data_def.ex.c`, `nato.ex.c`, `oms_dt.ex.c` and
-`tcp_support.ex.c`. The shim
+`ip_encap_v4.pr.c`, `oms_string_support.ex.c`, `oms_data_def.ex.c`, `nato.ex.c`, `oms_dt.ex.c`,
+`tcp_support.ex.c`, `oms_tan.ex.c`, `oms_sv.ex.c`, `oms_ext_file_support.ex.c`,
+`apptrack_support.ex.c`, `oms_sim_attr_cache.ex.c`, `oms_ot_support.ex.c`, `oms_dist_support.ex.c`
+and `ams_support_v2.ex.c` -- components 1 through 8 of the closure below, less component 5's
+companion, which has none. The shim
 defines every procedure with no analogue in this product as an abort that names itself, exactly so
 that a file which clears `syntax` and then calls one stops loudly rather than returning a
 plausible zero. A count from this tool is an upper bound on work done, never a claim about it.
 
-### Current figures, measured 2026-12-21 on `1ba82d78` (#221), one of which #224 has since moved
+### Current figures, measured 2026-12-21 on `f02de6f6`
 
 **These are the live numbers. Every table below this one is dated history and is kept only to show
 where the figure came from -- do not quote one of them as current.** GCC 15.2.0, `-std=gnu11 -w`,
 `--include sim/modules/refport/include:sim/modules/refport/ref/include`, `HOST_DEFINES` as above,
-measured per file over all 555 sources and **reproduced by a second identical run**, zero timeouts:
+measured per file over all 555 sources, zero timeouts:
 
 | pass | clear of 555 |
 |---|---|
-| `syntax` | **474** -- 316 of 383 `.ex.c`, 158 of 172 `.pr.c` |
-| ported -- compiled in **and** exercised by a test | **11** |
+| `syntax` | **475** -- 316 of 383 `.ex.c`, 159 of 172 `.pr.c` |
+| ported -- compiled in **and** exercised by a test | **19** |
 
-`syntax` was 473 (315 `.ex.c`) when this section was measured, and **#224 took it to 474** by
-correcting `op_apptrack_destroy`'s return type from `void` to `Compcode` in `include/opnet.h:1235`
--- the one error that kept `applications/apptrack_support.ex.c` from compiling, documented at the
-end of this file. The `.pr.c` column did not move and neither did `ported`. Everything else in this
-section was re-checked against #224's tree and still holds.
+The history of this figure, each step measured rather than inferred. It was 473 (315 `.ex.c`, 158
+`.pr.c`) when this section was first written. **#224 took it to 474** by correcting
+`op_apptrack_destroy`'s return type from `void` to `Compcode` in `include/opnet.h:1235` -- the one
+error that kept `applications/apptrack_support.ex.c` from compiling, documented at the end of this
+file. The `.pr.c` column then moved by one, to 159, somewhere between #224 and `f02de6f6`.
 
-Note that **`syntax` is now one ABOVE the 473 ceiling**, and neither number is wrong: the ceiling is
-the count with the reference's OWN `sys/include`, and the two sets are not nested. Five sources
-clear against our headers that the reference's own reject, and four of ours still fail that it
+**It was not the seven headers this branch copied in, and it was not the four `prg_env` signature
+corrections**: both were A/B measured here against the same corpus, each by rebuilding the include
+set without them, and **each moved the figure by exactly zero** -- 475/316/159 either way. That is
+the same answer #220's 71 headers gave, and it is worth stating twice: a header can be necessary to
+compile a file into the product and still change nothing here, because this tool always adds
+`-I <reference>/include` and so already had it.
+
+Note that **`syntax` is now two ABOVE the 473 ceiling**, and no number here is wrong: the ceiling is
+the count with the reference's OWN `sys/include`, and the two sets are not nested. Several sources
+clear against our headers that the reference's own reject, and several of ours still fail that it
 accepts. The ceiling was never a maximum.
 
 Two figures disagreed with this one on 2026-12-21 and both are accounted for:
@@ -171,12 +181,14 @@ Two figures disagreed with this one on 2026-12-21 and both are accounted for:
   `prg_file_funcs.h` (`prg_tfile_name_list_get`'s return type) unblocks
   `utilities/oms/oms_dist_support.ex.c`. A figure from a tree that is not the tree under test,
   which is `sim/AGENTS.md` section 5's first bullet.
-* **475** is this corpus with `-I/usr/include/libxml2` added: `mainframe/mframe_supp.ex.c` and
-  `servers/server_import.ex.c` each go from 1 error to 0, and nothing else moves. Measured again
-  here, both ways, after #216 first reported it. libxml2 **ships inside the reference's own
-  `kernel_include/libxml/` at 2.4.20 and must not be copied under `ref/`**: it is Daniel Veillard's
-  code, not Riverbed's, so `sim/CONTRACT.md`'s permission does not reach it. Depending on the
-  system copy instead is an owner decision, not a port.
+* **477** is this corpus with `-I/usr/include/libxml2` added -- re-measured on `f02de6f6`, and it
+  was 475 against the 473 of the day #216 first reported it, so the gap has been two throughout.
+  `mainframe/mframe_supp.ex.c` and `servers/server_import.ex.c` each go from 1 error to 0 and
+  nothing else moves. libxml2 **ships inside the reference's own `kernel_include/libxml/` at 2.4.20
+  and must not be copied under `ref/`**: it is Daniel Veillard's code, not Riverbed's, so
+  `sim/CONTRACT.md`'s permission does not reach it. Depending on the system copy instead is an owner
+  decision, not a port. Note that this bullet's number used to equal the live `syntax` figure by
+  coincidence; it does not now, and it never meant the same thing.
 
 Two things a `syntax` pass does not tell you, beyond the table above:
 
@@ -229,7 +241,27 @@ After all 56, exactly **21 symbols remain unresolved, all of them `Oma_Ot_*`**, 
 56: `ip/ip_ot_support.ex.c` (all 21), `utilities/oms/oms_bgutil.ex.c` (8),
 `utilities/oms/oms_ot_support.ex.c` (5) and `utilities/oms/oms_routing_convergence.ex.c` (4).
 `sim/modules/refport/CMakeLists.txt` records what that family does and why implementing it is
-refused. Nothing else is missing -- not one `op_*`, `prg_*`, `inet_*` or `nato_*`.
+refused. Nothing else is missing -- not one `op_*`, `prg_*`, `inet_*` or `nato_*`. The five that
+`oms_ot_support.ex.c` reaches now have bodies, in `sim/modules/refport/src/oma_ot_shim.c`, each
+aborting in its own name; `netlab_refport_oma_ot_refusal` is the ctest entry that runs one of them
+on purpose and fails unless the abort names the procedure. The other sixteen stay undeclared, and
+get bodies the day their first caller is ported.
+
+**`Prohandle` is the second standing refusal, and it is the one that looks closeable.**
+`kernel_include/p_pro_type.h:23-30` gives the reference's process handle two members,
+`VosT_Address process_desc_ptr` and `int process_id`; ours is three identity words, `(module, slot,
+gen)`. Exactly one source in all 555 names either field --
+`ip/ip_rte_distrib_cpu.pr.c:432-433` -- and it only COMPARES them, so no pointer is ever
+dereferenced and the two names could be aliased over our words with a union. That was probed on
+2026-12-21: the union compiles and keeps `sizeof` 12 and `alignof` 4, so the layout
+`static_assert` in `src/opnet_c_shim.cpp` still passes. It is refused anyway. The reference's test
+reads two fields where ours has three, so two handles differing only in `gen` -- a restarted
+process and the one it replaced -- compare EQUAL under the reference's test and unequal under ours,
+and that file's whole job is deciding whether a packet came from its own parent process. The cost
+of refusing is one `.pr.c`; the cost of accepting is a process-identity test that compiles, passes
+and quietly answers wrongly. Closing it means giving `netlab::process::ProHandle` the reference's
+own two members, not aliasing ours. The refusal is written out at
+`sim/modules/refport/include/opnet.h:226-241`.
 
 An earlier count of this closure said 25 symbols in two families. The other four were
 `apptrack_init_core`, `apptrack_destroy`, `apptrack_pk_type_info_get` and `apptrack_type_name_get`,
@@ -239,7 +271,8 @@ compile on one error, `:252:24 invalid use of void expression`, because
 reference's own `kernel_include/apptrack_prim_prototypes.h:42` returns `Compcode` and
 `kernel_include/op_kp_cover.h:269` gives the macro form the value `(OPC_COMPCODE_FAILURE)`. One word
 in our reconstruction, measured: with `Compcode` the file goes to 0 errors, `syntax` becomes 474,
-and the four symbols close. The header is not this round's to change.
+and the four symbols close. #224 made that change, and `applications/apptrack_support.ex.c` is now
+ported -- compiled in and exercised -- so this paragraph is history rather than a gap.
 
 ### Baseline, measured 2026-12-20 on this machine
 

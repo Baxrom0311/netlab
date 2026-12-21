@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 20
+    open findings: 27
 
 ## Settled by a reading, and NOT a finding
 
@@ -8854,3 +8854,227 @@ should not spend it again.
   before the buffer; AddressSanitizer is what stands between that and quiet corruption here, and
   the test does not drive it.
 - **Tests:** `netlab_refport_tests "[extfile]"`, the case named for this finding.
+
+### K29 — apptrack_support prints a 1000-byte name into a 1000-byte buffer behind a prefix
+
+- **Module:** refport
+- **Status:** open 2026-12-21, VERIFIED
+- **Reference:** `applications/apptrack_support.ex.c:357` and `:372`, with the declarations at
+  `:328` and `:354`
+- **Ours:** `sim/modules/refport/ref/src/apptrack_support.ex.c`,
+  `sim/modules/refport/CMakeLists.txt`
+- **What differs:** nothing of ours; the reference's own, carried verbatim. Both sites are
+  `sprintf (msg, "Node Name = %s, ...", name, ...)` where `msg` is `char [1000]` and `name` is the
+  `char [1000]` that `apptrack_instance_create` filled from the node's `name` attribute. The
+  literal prefix is twelve bytes, so a 999-byte node name writes up to 1011 into 1000.
+- **Observable:** GCC 15 reports it without being asked, as `-Wformat-overflow=`: "'%s' directive
+  writing up to 999 bytes into a region of size 988". Both sites are inside
+  `if (ltrace_apptrack_full_active)`, so only a run with the `apptrack_full` trace active reaches
+  them. The file would not compile at this project's bar without `-Wno-format-overflow`, applied
+  per file with this finding named; AddressSanitizer is in every development build and would stop
+  the run at the write. No test drives it, for the same reason K24's is not driven.
+- **Tests:** none for the overflow. `netlab_refport_tests "[apptrack]"` drives the procedure that
+  fills `name`.
+
+### K30 — ams_support_v2 prints one 256-byte buffer into another behind 45 bytes of literal
+
+- **Module:** refport
+- **Status:** open 2026-12-21, VERIFIED
+- **Reference:** `atm/ams_support_v2.ex.c:915`, with the declarations at `:891` and `:892`
+- **Ours:** `sim/modules/refport/ref/src/ams_support_v2.ex.c`,
+  `sim/modules/refport/CMakeLists.txt`
+- **What differs:** nothing of ours. `sprintf (error_string1, "of AMS module (%s).  Only one module
+  of that type", error_string2)` with both `char [256]`; the literals are 45 bytes, leaving 241 for
+  a string that can be 255.
+- **Observable:** GCC reports "'%s' directive writing up to 255 bytes into a region of size 241".
+  It is on the path that reports a second neighbour notification of the same type and then
+  terminates the simulation, so it is reached only by a misconfigured ATM topology -- which is
+  exactly the input a model is least careful about. Suppressed per file with this finding named,
+  not patched.
+- **Tests:** none for the overflow. `netlab_refport_tests "[ams]"` drives `ams_amstype_convert`,
+  which is what fills `error_string2` at `:914`.
+
+### K31 — the flow gate cannot see an uninitialised ARRAY, and apptrack_init_core reads two
+
+- **Module:** refport
+- **Status:** open 2026-12-21, VERIFIED
+- **Reference:** `applications/apptrack_support.ex.c:98-102` and `:111-114`
+- **Ours:** `sim/modules/refport/tests/flow_gate.py`,
+  `sim/modules/refport/tests/flow_gate_baseline.txt`
+- **What differs:** this is half ours. **Theirs:** `apptrack_init_core` writes
+  `char apptrack_dir [1024]` only inside `if (op_ima_sim_attr_exists ("Application Tracking
+  Directory") == OPC_TRUE)` at `:98`, and then `strcmp`s it at `:102` whether or not that branch
+  was taken; it then calls `op_ima_sim_attr_get_str ("net_name", ..., apptrack_base_name)` at
+  `:111` without checking the result and passes `apptrack_base_name` to `op_apptrack_create` at
+  `:114`. Both are uninitialised reads of live automatic objects, which is K14's class.
+  **Ours:** nothing in this project detects either, and that is a limit of the gate K21 built, not
+  only a defect of theirs.
+- **Observable:** measured on this machine with a twelve-line probe holding the two shapes side by
+  side -- `char buf[1024]; if (exists()) fill(buf); strcmp("<X>", buf);` and `int v; if (exists())
+  v = 1; return v;`. Clang 21 reports the **scalar** as `-Wsometimes-uninitialized` and says
+  nothing at all about the **array**. GCC 15 at `-O0`, `-O1` and `-O2` says nothing about either.
+  AddressSanitizer cannot see an uninitialised read of any shape, and MSan is unavailable here for
+  the reason K21 records. So the four classes
+  `netlab_refport_flow_gate` ratchets -- `uninitialized`, `sometimes-uninitialized`,
+  `conditional-uninitialized`, `return-type` -- are all scalar-only, and a reference file can enter
+  this product with an uninitialised array read and pass every gate it has. The baseline file says
+  so at the entry for this file, so the next reader is not misled by a clean row.
+- **Tests:** `netlab_refport_flow_gate` passes `apptrack_support.ex.c` with zero in all four
+  classes, which is the point.
+
+### K32 — ams_qos_class_char_to_index_convert leaves an unmatched name unwritten
+
+- **Module:** refport
+- **Status:** open 2026-12-21, VERIFIED
+- **Reference:** `atm/ams_support_v2.ex.c:1243-1268`
+- **Ours:** `sim/modules/refport/ref/src/ams_support_v2.ex.c`,
+  `sim/modules/refport/tests/test_ams_support.cpp`
+- **What differs:** nothing of ours. The procedure's own comment says "If there is no match, then
+  the value AMSC_QOS_CLASS_UNDEF is set in the class index". Its `strcmp` chain tests `"CBR"`,
+  `"RT_VBR"`, `"NRT_VBR"`, `"ABR"`, `"UBR"` and `"None"` and has **no final `else`**, so only the
+  literal `"None"` writes UNDEF and every other string leaves `*class_index_ptr` exactly as the
+  caller left it.
+- **Observable:** with a sentinel in the caller's variable, `"not a class"` and `"cbr"` -- the
+  comparison is case sensitive -- both leave the sentinel untouched. Measured. A caller that
+  declared its index uninitialised, which the comment invites, reads an indeterminate value and
+  then indexes an array of `AMSC_QOS_CLASS_COUNT` with it. Neither compiler reports a missing
+  `else`, and the reference ships five arrays dimensioned by that constant
+  (`ams_atm_interfaces_v3.h:311-318`).
+- **Tests:** `netlab_refport_tests "[ams]"`, the case named for this finding.
+
+### K33 — OUR op_prg_mem_copy had its arguments the wrong way round
+
+- **Module:** refport
+- **Status:** closed 2026-12-21, VERIFIED
+- **Reference:** `kernel_include/op_kp_cover.h:1474` and `kernel_include/prg_prim_prototypes.h:105`
+- **Ours:** `sim/modules/refport/src/opnet_c_shim.cpp`, `sim/modules/refport/include/opnet.h`
+- **What differs:** ours, not the reference's. Both the declaration and the definition were
+  `op_prg_mem_copy (void* dest, const void* src, size_t size)` -- memcpy's order. The reference's
+  is the opposite and says so twice: the inline form is `#define op_prg_mem_copy(fptr, tptr, size)
+  Vos_Copy_Memory ((fptr), (tptr), (size))` and the out-of-line prototype names its parameters
+  `prim_prg_mem_copy (VosT_Address from_ptr, VosT_Address to_ptr, size_t size)`. Source first.
+- **Observable:** every reference file that copies a packet's fields calls it -- `udp`'s and
+  `ethernet`'s field-copy procedures, `ip`'s datagram options, PIM's hello message, and
+  `arp`'s three-way VLAN-table swap, which reads correctly only with source first. Each would have
+  copied the wrong way, overwriting the source with the destination's contents. It was latent only
+  because `atm/ams_support_v2.ex.c` is the first ported file to call it, and it was found there the
+  first time its test ran: `ams_array_elements_add` grew a three-element array and the three
+  elements came back zero. The swap is now at the shim boundary only.
+  `kp::op_prg_mem_copy` keeps destination-first, which is this project's convention for its own C++
+  API and is used by `sim/modules/process` itself; that divergence is deliberate and is noted at
+  the shim.
+- **Tests:** `netlab_refport_tests "[ams]"`, the `ams_array_elements_add` case.
+
+### K34 — oms_dist_support returns an indeterminate handle for a scripted distribution
+
+- **Module:** refport
+- **Status:** open 2026-12-21, VERIFIED
+- **Reference:** `utilities/oms/oms_dist_support.ex.c:191` and `:305`, with the declaration at
+  `:134` and the use at `:243`
+- **Ours:** `sim/modules/refport/ref/src/oms_dist_support.ex.c`,
+  `sim/modules/refport/tests/flow_gate_baseline.txt`
+- **What differs:** nothing of ours. On the `"scripted"` branch `oms_dist_load_from_string` assigns
+  `dist_handle` only inside `if (dist_arg_count == 1)`; with no argument or with two it falls
+  through to `:243`, which tests `dist_handle == OPC_NIL`, and then returns it at `:253`.
+  `oms_dist_scaled_load_from_string` repeats it at `:305`.
+- **Observable:** Clang 21 reports both as `-Wsometimes-uninitialized`; GCC 15 reports neither at
+  `-O0`, `-O1` or `-O2`. A caller asking for `"scripted"` with the wrong argument count receives
+  whatever was on the stack: if it happens to be null the reference calls `op_sim_end` and the run
+  stops with a message, and if it does not the handle is dereferenced by
+  `oms_dist_name_get`, which returns `dist_handle->const_dist_name` with no check at all. No test
+  drives it -- reading an indeterminate pointer on purpose demonstrates nothing -- and the gate's
+  baseline carries both counts so they cannot grow unnoticed.
+- **Tests:** `netlab_refport_flow_gate` ratchets the two sites.
+  `netlab_refport_tests "[omsdist]"` drives the eight procedures of this file that can run.
+
+### K35 — OUR op_sim_info_get was refused by name while its KP was implemented
+
+- **Module:** refport
+- **Status:** closed 2026-12-21, VERIFIED
+- **Reference:** `kernel_include/sim_prim_prototypes.h:74`;
+  `utilities/oms/oms_sim_attr_cache.ex.c:70`, `utilities/oms/oms_ext_file_support.ex.c:83`
+  and `:364`
+- **Ours:** `sim/modules/refport/src/opnet_c_shim.cpp`, `sim/modules/process/src/kp.cpp:1284`
+- **What differs:** ours. `op_sim_info_get` was declared `NETLAB_NO_ANALOGUE` in the kernel shim --
+  an abort naming itself -- while `kp::op_sim_info_get` has been fully implemented, reading the
+  `output file name` simulation attribute. So the one thing the reference ever asks it for was
+  available and the shim refused it.
+- **Observable:** `Oms_Sim_Attr_Run_Name_Get` aborted on its first call, which is how this was
+  found; `oms_ext_file_support.ex.c`, in this product since #230, would have done the same at `:83`
+  and `:364`. It is implemented now. The reference passes **no buffer length** with it: all eight
+  call sites in the studied installation ask for `OPC_SIM_INFO_OUTPUT_FILE_NAME` into an array they
+  sized themselves, and those sizes are 128, 256, 512 and 1024 -- measured, not assumed. With no
+  length to work from, a name that does not fit the smallest of them is refused rather than
+  written, because truncating would hand a model a wrong file name and copying would overflow a
+  caller's buffer. That bound is recorded at the implementation.
+- **Tests:** `netlab_refport_tests "[simattr]"` asserts the run name the attribute was set to,
+  which is only reachable because of this fix.
+
+### K36 — apptrack_profile_info_insert reports failure after a successful insert
+
+- **Module:** refport
+- **Status:** open 2026-12-21, VERIFIED
+- **Reference:** `applications/apptrack_support.ex.c:857`, with the other return at `:852`
+- **Ours:** `sim/modules/refport/ref/src/apptrack_support.ex.c`,
+  `sim/modules/refport/tests/test_apptrack_support.cpp`
+- **What differs:** nothing of ours. The procedure creates the hash table if needed, builds the key
+  `"<node_objid>/<profile_name>"`, calls `prg_string_hash_table_item_insert`, and then returns
+  `OPC_COMPCODE_FAILURE`. Its only other return is the `OPC_COMPCODE_FAILURE` at `:852` for a hash
+  table that could not be created. There is no path on which it reports success.
+- **Observable:** the test inserts a profile, is told the insert failed, and then reads the same
+  pointer back out through `apptrack_profile_info_access` -- so the insert plainly worked.
+  Measured. A caller that checks the return concludes application tracking is unavailable for that
+  profile while its record is sitting in the table.
+- **Tests:** `netlab_refport_tests "[apptrack]"`, the case named for this finding.
+
+### K37 — OUR sorted inserts used qsort's comparator convention, not the reference's
+
+- **Module:** refport
+- **Status:** closed 2026-12-21, VERIFIED
+- **Reference:** `utilities/oms/oms_ot_support.ex.c:475-496` (and its comment at `:484`),
+  `utilities/oms/oms_sv.ex.c:949-971`, `atm/ams_support_v2.ex.c:429-441`,
+  `h323/h323_reporting.ex.c:1153-1165`, `servers/server_cpu.pr.c:628-638`
+- **Ours:** `sim/modules/refport/src/prg_c_shim.cpp`
+- **What differs:** ours. `prg_list_insert_sorted`, `prg_list_sort` and `prg_vector_sort` all
+  tested `compare_proc (a, b) < 0` -- qsort's convention, where a negative answer means the first
+  argument sorts first. The reference's convention is the **opposite**: a POSITIVE answer puts the
+  first argument nearer the head of the list. Five independent comparators in the library agree and
+  every one of them is literally `(a < b) ? 1 : -1`, and `oms_sim_time_compare_proc` says it in
+  words at `:484` -- "Pointer a should be included closer to the head of the list" on the branch
+  that returns 1.
+- **Observable:** every sorted insert and every sort a reference file asked for came out reversed.
+  That includes `oms_sv.ex.c:940`, which has been compiled into this product since #230 and builds
+  the reverse port/protocol mapping its `oms_sv_app_symbol_for_port_get` searches, and
+  `oms_ot_support.ex.c:375`, which builds the list of output-table export times that
+  `Oms_Ot_Export_Intrpt_Schedule` then drains from the head -- so the OT writer would have been
+  scheduled from the last export time backwards. The three procedures are fixed; `op_prg_list_sort`
+  and `op_prg_list_insert_sorted` forward to them, so the kernel spelling is covered by the same
+  change. `kp::op_prg_list_insert_sorted` and `kp::op_prg_list_sort` in `sim/modules/process` keep
+  qsort's convention for this project's own C++ callers, which is deliberate; nothing routes a
+  reference comparator through them.
+- **Tests:** `netlab_refport_tests "[omsot]"`, the case named for this finding, which inserts five
+  times through `op_prg_list_insert_sorted` with a comparator in the reference's convention and
+  requires the list to come out ascending, then requires `op_prg_list_sort` to agree.
+
+### K38 — Oms_Ot_File_Close_Eos closes the writer above the guard that checks it exists
+
+- **Module:** refport
+- **Status:** open 2026-12-21, VERIFIED
+- **Reference:** `utilities/oms/oms_ot_support.ex.c:218` and the guard at `:224`
+- **Ours:** `sim/modules/refport/ref/src/oms_ot_support.ex.c`,
+  `sim/modules/refport/tests/test_oms_ot_support.cpp`
+- **What differs:** nothing of ours. The procedure's purpose is to close the output-table file when
+  the simulation ends early -- an abort or a user stop -- and on that path it calls
+  `Oma_Ot_Writer_Close (ot_writer_ptr)` and returns. The `if (ot_writer_ptr == OPC_NIL) FOUT;`
+  that would have protected it sits **below** that branch, guarding only the ordinary path. So an
+  end-of-simulation arriving before the configured duration, with no output-table file ever opened,
+  closes a null writer.
+- **Observable:** the branch is taken when `op_sim_time () < Oms_Sim_Attr_Duration_Get ()` and the
+  file's `eos_scheduled` flag is false, which is its initial state. In the reference that is a null
+  pointer handed to the OT library; in this product `Oma_Ot_Writer_Close` is one of the five
+  refused procedures, so it aborts naming itself instead -- which is the better of the two and is
+  still not what the model asked for. The test calls `Oms_Ot_EndSim_Close` and checks no writer
+  exists, which is the state that makes the defect reachable; it does not call
+  `Oms_Ot_File_Close_Eos`, because here that would abort.
+- **Tests:** `netlab_refport_tests "[omsot]"` pins the surrounding state and names this finding at
+  the line.

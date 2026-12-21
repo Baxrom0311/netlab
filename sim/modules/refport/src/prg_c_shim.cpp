@@ -1221,12 +1221,13 @@ NETLAB_NO_ANALOGUE(::PrgT_Compcode, prg_date_from_string_convert, (const char*, 
 NETLAB_NO_ANALOGUE(::PrgT_Compcode, prg_date_from_standard_convert, (const char*, PrgT_Date*))
 
 NETLAB_NO_ANALOGUE(::PrgT_Compcode, prg_env_attr_value_get, (PrgT_Env_Attr_Type, const char*, void*))
-NETLAB_NO_ANALOGUE(const char*, prg_env_release_get, (int))
-NETLAB_NO_ANALOGUE(::PrgT_Compcode, prg_env_db_write, (void))
+// Corrected against the reference's kernel_include/prg_env.h:25-48; see include/prg_env.h.
+NETLAB_NO_ANALOGUE(void, prg_env_release_get, (char*))
+NETLAB_NO_ANALOGUE(void, prg_env_db_write, (void))
 NETLAB_NO_ANALOGUE(::PrgT_Compcode, prg_preference_value_get,
-                   (const char*, const char*, int, void*, int, int))
+                   (PrgT_Env_Attr_Type, const char*, const char*, const char*, int, void*))
 NETLAB_NO_ANALOGUE(::PrgT_Compcode, prg_preference_value_set,
-                   (const char*, const char*, int, const void*, int, int))
+                   (PrgT_Env_Attr_Type, const char*, const char*, const char*, int, void*))
 
 NETLAB_NO_ANALOGUE(::PrgT_Compcode, prg_dl_shobj_load, (const char*, PrgT_Dl_Shobj*))
 NETLAB_NO_ANALOGUE(void*, prg_dl_sym_get, (PrgT_Dl_Shobj*, const char*))

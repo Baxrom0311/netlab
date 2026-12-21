@@ -53,3 +53,26 @@ tcp_support.ex.c
 oms_tan.ex.c
 oms_sv.ex.c
 oms_ext_file_support.ex.c
+
+# Components 2, 3, 4, 6 and 8, ported 2026-12-21. Two of the five carry sites this gate was built
+# for, and Clang is the only thing in this project that sees either -- GCC 15 at -O0, -O1 and -O2
+# reports neither.
+#   oms_dist_support.ex.c:191 and :305 -- oms_dist_load_from_string and its scaled twin assign
+#     dist_handle only inside `if (dist_arg_count == 1)` on the "scripted" branch, then read it at
+#     :243 and return it at :253. "scripted" with no argument, or with two, returns an
+#     indeterminate pointer that the caller dereferences. Finding K34. The test does not drive it:
+#     reading an indeterminate pointer on purpose demonstrates nothing.
+#   ams_support_v2.ex.c:189 -- stream_index may be read unset in ams_neighbor_data_build.
+# A THIRD site of the same kind is in apptrack_support.ex.c and this gate does NOT see it, because
+# the object is an ARRAY: apptrack_init_core writes char apptrack_dir [1024] only inside
+# `if (op_ima_sim_attr_exists ("Application Tracking Directory"))` at :98 and then strcmps it at
+# :102, and reads char apptrack_base_name [1024] at :114 whether or not :111 filled it. Measured on
+# this machine with a twelve-line probe: Clang reports the SCALAR shape of exactly that code and is
+# silent on the identical array shape, and GCC 15 at -O2 is silent on both. ASan cannot see an
+# uninitialised read at all and MSan is unavailable here (finding K21), so nothing in this project
+# detects it. Finding K31 records that as a limit of this gate, not only as a defect of theirs.
+apptrack_support.ex.c
+oms_sim_attr_cache.ex.c
+oms_ot_support.ex.c
+oms_dist_support.ex.c      sometimes-uninitialized=2
+ams_support_v2.ex.c        conditional-uninitialized=1
