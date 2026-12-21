@@ -538,3 +538,51 @@ TEST_CASE("non-zero padding does not round-trip, and is reported rather than nor
     CHECK(first->get<TableMod>()->table_id == second->get<TableMod>()->table_id);
     CHECK(first->get<TableMod>()->config == second->get<TableMod>()->config);
 }
+
+TEST_CASE("the branches the corpus does not reach also round-trip", "[openflow][encode][roundtrip]") {
+    // 143 of 143 is only as good as the paths those 143 happen to take. These are the decode/encode
+    // pairs where the two sides could most easily disagree and the corpus would not notice: a
+    // conditional field, a padding width that depends on a payload size, a length that counts an
+    // embedded identifier. Each is constructed, and each must round-trip.
+    const std::string fm =
+        "0000000000000000" "0000000000000000" "0000" "00000000" "0000"
+        "ffffffff" "ffffffff" "ffffffff" "00000000";
+
+    SECTION("OFPET_EXPERIMENTER carries an extra u32 that an ordinary error does not") {
+        CHECK(outcome(wire_msg(1, "ffff" "0007" "00002320" "deadbeef")) == "round-trips");
+        CHECK(outcome(wire_msg(1, "0001" "0006" "0401000800000002")) == "round-trips");
+    }
+    SECTION("set_field padding depends on the payload width") {
+        // ipv6_src, 16 bytes: 4 + 4 + 16 = 24, already a multiple of 8, so no padding.
+        CHECK(outcome(wire_msg(13, "ffffffff" "00000001" "0018" "000000000000"
+                                   "00190018" "80003410"
+                                   "000102030405060708090a0b0c0d0e0f")) == "round-trips");
+        // eth_dst, 6 bytes: 4 + 4 + 6 = 14, padded to 16 with two bytes.
+        CHECK(outcome(wire_msg(13, "ffffffff" "00000001" "0010" "000000000000"
+                                   "00190010" "80000606" "001122334455" "0000")) == "round-trips");
+        // ipv4_dst, 4 bytes: 4 + 4 + 4 = 12, padded to 16 with four bytes.
+        CHECK(outcome(wire_msg(13, "ffffffff" "00000001" "0010" "000000000000"
+                                   "00190010" "80001804" "0a000001" "00000000")) == "round-trips");
+    }
+    SECTION("an experimenter OXM's oxm_length counts the experimenter id (A.2.3.4)") {
+        // class 0xffff, oxm_length 6 = 4 bytes of experimenter id + 2 of payload.
+        CHECK(outcome(wire_msg(14, fm + "0001000e" "ffff0006" "00002320" "1234" "0000")) ==
+              "round-trips");
+    }
+    SECTION("all three meter band types") {
+        CHECK(outcome(wire_msg(29, "0000" "0001" "00000001" "00010010" "00000064" "000003e8"
+                                   "00000000")) == "round-trips");  // DROP
+        CHECK(outcome(wire_msg(29, "0000" "0001" "00000001" "00020010" "00000064" "000003e8"
+                                   "07000000")) == "round-trips");  // DSCP_REMARK
+        CHECK(outcome(wire_msg(29, "0000" "0001" "00000001" "ffff0010" "00000064" "000003e8"
+                                   "00002320")) == "round-trips");  // EXPERIMENTER
+    }
+    SECTION("the bodies this decoder keeps raw come back unchanged") {
+        CHECK(outcome(wire_msg(19, "0001" "0001" "00000000" "deadbeefcafebabe")) == "round-trips");
+        CHECK(outcome(wire_msg(0, "0001" "0008" "00000012")) == "round-trips");  // hello bitmap
+        CHECK(outcome(wire_msg(23, "00000001" "00000000" "deadbeef")) == "round-trips");  // queue cfg
+    }
+    SECTION("the deprecated OFPMT_STANDARD match type is preserved, not rewritten to OXM") {
+        CHECK(outcome(wire_msg(14, fm + "00000004" "00000000")) == "round-trips");
+    }
+}

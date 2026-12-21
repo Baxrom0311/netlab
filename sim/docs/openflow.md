@@ -159,8 +159,8 @@ Development build: Debug, unoptimised, ASan + UBSan, GCC 15.2.0, on this machine
 
 | figure | value |
 |---|---|
-| `netlab_openflow_tests`, GCC 15.2.0 | **113,559 assertions over 38 cases, all passed** |
-| `netlab_openflow_tests`, Clang 21.1.8 | **113,559 assertions over 38 cases, all passed** - the same count, built and run, not just syntax-checked |
+| `netlab_openflow_tests`, GCC 15.2.0 | **113,572 assertions over 39 cases, all passed** |
+| `netlab_openflow_tests`, Clang 21.1.8 | **113,572 assertions over 39 cases, all passed** - the same count, built and run, not just syntax-checked |
 | round trip | **143 of 143** byte-exact, across all **30** message types |
 | round-trip sensitivity | 31,690 single-byte mutations, all caught |
 | Open vSwitch corpus, OpenFlow 1.3 vectors | 42, of which 3 negative; **all 39 well-formed decode**, all 3 refused |
@@ -269,6 +269,13 @@ ways:
   nothing here. It is kept because an input that *did* disagree must not be laundered.
 * **A weaker property asserted separately**: decode, encode, decode again agree. A divergence that
   survives that is real information loss and not a formatting choice.
+* **The branches the corpus does not reach.** 143 of 143 is only as good as the paths those 143
+  happen to take, so the decode/encode pairs most able to disagree unnoticed are constructed by
+  hand: `OFPET_EXPERIMENTER`'s conditional extra `u32`, `set_field` padding at all three widths
+  (16-byte payload needing none, 6-byte needing two, 4-byte needing four), an experimenter OXM
+  whose `oxm_length` counts the embedded identifier, all three meter band types, the three raw-kept
+  bodies, and the deprecated `OFPMT_STANDARD` match type being preserved rather than rewritten to
+  OXM. All round-trip.
 
 A fifth attempted mutation is worth recording because it produced a *false* measurement before it
 produced a true one. Replacing the order test with `if (false)` makes the `order` parameter unused,
