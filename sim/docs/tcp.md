@@ -366,9 +366,9 @@ differ by amounts that are accounted for:
 | `TCP.Delay (sec)` (global) | max | 4.9649520000000376 s | 4.9649520000000003 s | 1e-10 s |
 | the transfer's response time | mean | 5.6807449998710746 s | 5.6807439999999998 s | 1e-5 s |
 
-\* **405 is right, and the 407 was the export header. Settled 2026-12-22 (#244).** For a year this
-footnote said "the 405 does not reproduce", because asking the VM directly returned **407**. Both
-numbers are real and they count different things.
+\* **405 is right, and the 407 was the export header. Settled 2026-12-22 (#244).** This footnote
+said "the 405 does not reproduce" from 2026-12-21, because asking the VM directly returned **407**.
+Both numbers are real and they count different things.
 
 `op_cvov`'s `Number of values` header **is not the number of samples**. The exported vector for this
 exact statistic and this exact connection -- `NLTCPRser-s1.4.txt`, pattern
@@ -381,8 +381,8 @@ control that proves the decomposition -- it has **no** `Undefined` row and its h
 not + 2.
 
 **All four published quantities come from the 405 real samples, and all four were re-derived from
-that file on this machine (2026-12-22):** count 405, `max` 840360, mean 548352.0370370371 (which is
-exactly 222082575/405 -- it is not expressible as a sum of 407 integers over 407) and variance
+that file on this machine (2026-12-22):** count 405, `max` 840360, mean 548352.0370370371 -- which is
+exactly 222082575/405, and no sum of 407 integers divided by 407 gives it -- and variance
 29123470044.761536, which reproduces **bit-for-bit** as `sum_sq/n - mean*mean` over those 405, the
 reference's own round-off-prone form. And `netlab-validate run tcp-transfer` on this machine gives
 **405 on both sides on all ten seeds, sd = 0, verdict PASS** (GCC 15.2.0, Debug + ASan/UBSan).
@@ -393,7 +393,7 @@ away was "only the COUNT differs, by exactly two" while the mean stayed bit-iden
 sample series of integers cannot have a mean of 222082575/405, so the two figures could never have
 come from the same set of values. `validation.md` section 31 is corrected to match.
 
-**And this project had already diagnosed this exact artefact, in this exact document, 230 lines
+**And this project had already diagnosed this exact artefact, in this same document, 230 lines
 above.** Issue 14's parenthesis records that an earlier version of its own table published the
 reference cwnd mean as `60702.242857142854`, and identifies it as "the sum of the 208 samples
 divided by 210 -- the sample count plus the converter's `0 Undefined` and `Vector end` rows".
