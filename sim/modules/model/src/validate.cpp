@@ -1,7 +1,9 @@
 // Semantic validation of a Model. Reports the first problem with a precise path.
 #include <cmath>
 #include <optional>
+#include <set>
 #include <string_view>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -619,6 +621,58 @@ std::expected<void, Error> validate(const Model& m) {
             if (auto e = check_port("a_module", l.a_module, a->second)) return e;
             if (auto e = check_port("b_module", l.b_module, b->second)) return e;
             if (auto e = check_instance_attrs(p, l.attrs, m.link_models[lm->second].attributes, "link model", l.link_model)) return e;
+        }
+
+        // Inter-node streams. Every problem is caught HERE, with the path of the offending
+        // stream, rather than at instantiation where the only report is one refused run.
+        if (auto e = check_unique_names(kRoot, "streams", m.streams)) return e;
+        {
+            // Two streams must not share an endpoint port: `process::Network::add_stream` refuses
+            // a duplicate with KpError::Duplicate (network.cpp:127-132), and an intra-node
+            // `Connection` occupies the same ports, so both are counted together.
+            std::set<std::tuple<std::string, std::string, std::int32_t, bool>> taken;
+            for (std::size_t ni = 0; ni < m.nodes.size(); ++ni) {
+                const auto& nm = m.node_models[nm_idx.at(std::string_view(m.nodes[ni].node_model))];
+                for (const auto& c : nm.connections) {
+                    if (c.kind != ConnKind::Stream) continue;
+                    taken.emplace(m.nodes[ni].name, c.src_module, c.src_index, true);
+                    taken.emplace(m.nodes[ni].name, c.dst_module, c.dst_index, false);
+                }
+            }
+            for (std::size_t i = 0; i < m.streams.size(); ++i) {
+                const auto& st = m.streams[i];
+                const auto p = at(kRoot, "streams", i);
+                if (st.delay.ps() < 0) return fail(dot(p, "delay_ps"), "delay must not be negative");
+                if (st.src_index < 0) return fail(dot(p, "src_index"), "stream index must not be negative");
+                if (st.dst_index < 0) return fail(dot(p, "dst_index"), "stream index must not be negative");
+                auto end = [&](const char* nfield, const char* mfield, const std::string& node,
+                               const std::string& module, std::int32_t index, bool out) -> Res {
+                    auto n = node_idx.find(std::string_view(node));
+                    if (n == node_idx.end()) return fail(dot(p, nfield), "unknown node '" + node + "'");
+                    const auto& nm = m.node_models[nm_idx.at(std::string_view(m.nodes[n->second].node_model))];
+                    const Module* found = nullptr;
+                    for (const auto& mo : nm.modules)
+                        if (mo.name == module) found = &mo;
+                    if (found == nullptr)
+                        return fail(dot(p, mfield), "node model '" + nm.name + "' has no module '" + module + "'");
+                    // The process graph streams between processors and queues. A transceiver is
+                    // what a LINK terminates on, and naming one here is a model that has confused
+                    // the two kinds of connectivity - which is exactly the confusion this field
+                    // was added to resolve, so it is refused by name.
+                    if (found->kind != ModuleKind::Processor && found->kind != ModuleKind::Queue)
+                        return fail(dot(p, mfield),
+                                    "module '" + module +
+                                        "' is a transceiver: an inter-node stream joins processors and "
+                                        "queues, and a transmitter or receiver is joined by a link");
+                    if (!taken.emplace(node, module, index, out).second)
+                        return fail(dot(p, out ? "src_index" : "dst_index"),
+                                    "stream index " + std::to_string(index) + " of '" + node + "." + module +
+                                        "' is already connected");
+                    return std::nullopt;
+                };
+                if (auto e = end("src_node", "src_module", st.src_node, st.src_module, st.src_index, true)) return e;
+                if (auto e = end("dst_node", "dst_module", st.dst_node, st.dst_module, st.dst_index, false)) return e;
+            }
         }
 
         // Scenarios.

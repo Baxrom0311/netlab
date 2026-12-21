@@ -173,6 +173,30 @@ inline model::Model sample() {
     }
     m.links[0].attrs.push_back(model::NamedValue{"cost", model::Value::integer(7)});
 
+    // Inter-node streams (format minor 2). They name a module of a node the way a link end does,
+    // and unlike a link end that name is REQUIRED -- so a module rename has to follow them and a
+    // module delete has to take them. Stream indices 1 and 2 because the node model's own
+    // connections already hold `proc`'s index 0 in both directions, and the validator refuses a
+    // port that is connected twice.
+    const struct {
+        const char* name;
+        const char* src;
+        const char* dst;
+        std::int32_t index;
+    } streams[] = {{"a_c_proc", "a", "c", 1}, {"c_a_proc", "c", "a", 2}};
+    for (const auto& st : streams) {
+        model::Stream s2;
+        s2.name = st.name;
+        s2.src_node = st.src;
+        s2.src_module = "proc";
+        s2.src_index = st.index;
+        s2.dst_node = st.dst;
+        s2.dst_module = "proc";
+        s2.dst_index = st.index;
+        s2.delay = SimTime::from_us(2);
+        m.streams.push_back(s2);
+    }
+
     model::Scenario base;
     base.name = "base";
     base.seed = 7;

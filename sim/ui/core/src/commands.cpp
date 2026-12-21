@@ -131,7 +131,20 @@ EditError DeleteNode::apply(Model& m) {
     for (std::size_t i = 0; i < m.links.size(); ++i) {
         if (m.links[i].a == name_ || m.links[i].b == name_) links_.emplace_back(i, m.links[i]);
     }
+    // AND the inter-node streams that touched it, by exactly the same argument as the links. A
+    // stream naming a node the model no longer holds is refused outright by the validator
+    // ("unknown node"), so leaving them would make deleting a node produce a document that cannot
+    // be saved or run. Added with `Model::streams` in format minor 2; before it, a model's only
+    // inter-node connectivity was a link and this list was the whole story.
+    streams_.clear();
+    for (std::size_t i = 0; i < m.streams.size(); ++i) {
+        if (m.streams[i].src_node == name_ || m.streams[i].dst_node == name_)
+            streams_.emplace_back(i, m.streams[i]);
+    }
     // Erase from the back so each recorded index still names the right element as we go.
+    for (auto r = streams_.rbegin(); r != streams_.rend(); ++r) {
+        m.streams.erase(m.streams.begin() + static_cast<std::ptrdiff_t>(r->first));
+    }
     for (auto r = links_.rbegin(); r != links_.rend(); ++r) {
         m.links.erase(m.links.begin() + static_cast<std::ptrdiff_t>(r->first));
     }
@@ -155,6 +168,9 @@ void DeleteNode::revert(Model& m) {
     // Ascending, so every earlier link is already back before a later index is used.
     for (const auto& [index, link] : links_) {
         m.links.insert(m.links.begin() + static_cast<std::ptrdiff_t>(index), link);
+    }
+    for (const auto& [index, stream] : streams_) {
+        m.streams.insert(m.streams.begin() + static_cast<std::ptrdiff_t>(index), stream);
     }
     restore_overrides(m, overrides_);
 }
@@ -215,12 +231,23 @@ EditError RenameNode::apply(Model& m) {
     if (to_ != from_ && find_by_name(m.nodes, to_) != nullptr) return EditError::NameInUse;
 
     link_refs_.clear();
+    stream_refs_.clear();
     override_refs_.clear();
     stat_refs_.clear();
     find_by_name(m.nodes, from_)->name = to_;
     for (std::size_t i = 0; i < m.links.size(); ++i) {
         if (m.links[i].a == from_) { m.links[i].a = to_; link_refs_.push_back(LinkRef{i, false}); }
         if (m.links[i].b == from_) { m.links[i].b = to_; link_refs_.push_back(LinkRef{i, true}); }
+    }
+    for (std::size_t i = 0; i < m.streams.size(); ++i) {
+        if (m.streams[i].src_node == from_) {
+            m.streams[i].src_node = to_;
+            stream_refs_.push_back(StreamRef{i, false});
+        }
+        if (m.streams[i].dst_node == from_) {
+            m.streams[i].dst_node = to_;
+            stream_refs_.push_back(StreamRef{i, true});
+        }
     }
     for (std::size_t si = 0; si < m.scenarios.size(); ++si) {
         model::Scenario& s = m.scenarios[si];
@@ -239,6 +266,7 @@ EditError RenameNode::apply(Model& m) {
         }
     }
     links_ = link_refs_.size();
+    streams_ = stream_refs_.size();
     overrides_ = override_refs_.size();
     stats_ = stat_refs_.size();
     return EditError::Ok;
@@ -252,6 +280,14 @@ void RenameNode::revert(Model& m) {
             m.links[r.index].b = from_;
         } else {
             m.links[r.index].a = from_;
+        }
+    }
+    for (const StreamRef& r : stream_refs_) {
+        if (r.index >= m.streams.size()) continue;
+        if (r.dst) {
+            m.streams[r.index].dst_node = from_;
+        } else {
+            m.streams[r.index].src_node = from_;
         }
     }
     for (const ScenarioRef& r : override_refs_) {

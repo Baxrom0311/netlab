@@ -398,7 +398,9 @@ TEST_CASE("the discard decision is taken from the buffer's occupancy and from no
     // seen is the switch's own and no frame ever arrives at the switch already marked.
     //
     // A offers 1000-bit frames 1 us apart, which is faster than the T1 can serialise them
-    // (647 668 ps each) and far faster than the DS0 drains them (15.625 ms each). The frame being
+    // (647 668 ns each: 1000 bits / 1 544 000 bit/s = 647.668 us) and far faster than the DS0
+    // drains them (15.625 ms each). This comment said "647 668 ps" until 2026-12-22, a factor of
+    // 1000 out, and the three absolute times below were computed from the wrong figure. The frame being
     // serialised is held OUTSIDE the buffer, as the reference holds it (finding F2), so the very
     // first frame is taken out again at once and the occupancy the n-th frame sees is
     // (n - 2) * 1000 bits from the second one on:
@@ -407,10 +409,10 @@ TEST_CASE("the discard decision is taken from the buffer's occupancy and from no
     //   frame  9      sees 7000      -> queued, DE set by the network
     //   frame  10     sees 8000      -> not marked on arrival, so queued, DE set by the network
     //   frames 11, 12 see 9000       -> discarded, buffer full
-    // The first frame finishes on the DS0 at 15.625647668 ms, which puts the second frame on the
-    // wire and takes the occupancy back to 8000; the second finishes at 31.250647668 ms. A
-    // thirteenth frame offered at 20 ms therefore
-    // reaches the switch at 20.000647668 ms with the buffer at 8000 - inside the band between
+    // The first frame reaches the switch at 0.647668 ms and finishes on the DS0 at 16.272668 ms,
+    // which puts the second frame on the wire and takes the occupancy back to 8000; the second
+    // finishes at 31.897668 ms. A thirteenth frame offered at 20 ms therefore
+    // reaches the switch at 20.647668 ms with the buffer at 8000 - inside the band between
     // `Start discarding DE frames` and `Start discarding all frames`. Without hysteresis it is
     // queued and marked DE; with hysteresis on the discard-everything state it would be thrown
     // away, because the buffer has not been under 7000 since it passed 9000.

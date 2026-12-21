@@ -11,6 +11,7 @@
 
 #include "netlab/process/json.hpp"
 #include "netlab/registry/all_models.hpp"
+#include "netlab/registry/instantiate.hpp"
 
 namespace netlab::registry {
 namespace {
@@ -79,4 +80,34 @@ PublishResult publish_process_models(cli::Registry& r) {
 
 void netlab_register_registry(netlab::cli::Registry& r);
 
-void netlab_register_registry(netlab::cli::Registry& r) { (void)netlab::registry::publish_process_models(r); }
+void netlab_register_registry(netlab::cli::Registry& r) {
+    (void)netlab::registry::publish_process_models(r);
+    // AND THE BUILDER FOR THE OTHER GRAPH. The models above are published without a
+    // `netmodel::ProcessFactory`, which is right: an FSM process model is not a
+    // `netmodel::ProcessBehaviour` and wrapping one in the other was refused by name in #231. What
+    // was wrong was the conclusion that they were therefore unrunnable. On `process::Network`
+    // there is no factory to supply - `add_module` resolves a module's process model through
+    // `net.models()`, the registry `register_all_process_models` fills - so a model file made of
+    // process models needed no adapter, only a run that goes to the graph they are written for.
+    (void)r.set_process_instantiator(
+        [](const netlab::model::Model& m,
+           const netlab::cli::ProcessInstanceOptions& o) -> std::expected<netlab::cli::ProcessInstance, std::string> {
+            netlab::registry::InstantiateOptions io;
+            io.seed = o.seed;
+            io.partitions = o.partitions;
+            io.threads = o.threads;
+            io.allow_missing_processes = o.allow_missing_processes;
+            auto inst = netlab::registry::instantiate(m, o.scenario, io);
+            if (!inst) return std::unexpected(inst.error());
+            netlab::cli::ProcessInstance out;
+            out.network = std::shared_ptr<netlab::process::Network>(std::move(inst->network));
+            out.nodes = inst->nodes.size();
+            out.partitions = inst->partitions;
+            out.modules = inst->modules;
+            out.streams = inst->streams;
+            out.statwires = inst->statwires;
+            for (const auto& i : inst->inert)
+                out.inert.push_back(i.node + "." + i.module + " (" + i.process_model + ")");
+            return out;
+        });
+}
