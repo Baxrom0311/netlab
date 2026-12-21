@@ -41,6 +41,8 @@ extern "C" {
 #include "ip_rte_v4.h"
 #include "oms_pr.h"
 #include "oms_tan.h"
+#include "nato.h"
+#include "ip_support.h"
 }
 
 namespace kp = netlab::process::kp;
@@ -597,5 +599,39 @@ void oms_pr_print_registry(::Objid node_id) { (void)oms::oms_pr_print_registry(o
 // OMSC_TAN_STRM_INVALID into the direction that has no stream and still returns SUCCESS when the
 // other direction has one, where ours reported a pair -- and making the reference's work is what
 // exposed finding K26 in src/opnet_c_shim.cpp's op_topo_connect pair.
+
+// ---- ip_support.h ---------------------------------------------------------------------------
+// The reference defines both of these in ip/ip_support.ex.c, which is inside the 23-file cycle
+// sim/tools/opnet/README.md calls component 26 and which cannot be ported one file at a time. They
+// are written here instead, over the reference's OWN node address table (ref/src/nato.ex.c, ported
+// and exercised by tests/test_tpal_support.cpp), in the same three steps ip_support.ex.c:78-100
+// takes: address to table index, index to node objid, node objid to its `name` attribute, and the
+// literal string "Unknown" when the address is not in the table.
+//
+// WHAT THIS CANNOT DO YET, stated because a caller cannot tell from the answer. The table is the
+// one named "ip_table", and nothing in this product builds it: the reference builds it in
+// ip/ip_rte_support.ex.c:10543 and ip/ip_dispatch.pr.c:4883, both unported. So in a simulation
+// today every address is absent and the answer is always "Unknown" -- which is the reference's own
+// answer for an absent address, not an invented one, and is why this is an implementation rather
+// than an abort. The day either of those files is ported it starts answering for real, with no
+// change here. A test builds the table itself and so drives both outcomes.
+::Objid inet_support_node_id_from_ip_address_get(::InetT_Address node_ip_addr) {
+    ::NatoT_Table_Handle table = nato_table_handle_get("ip_table");
+    if (table == nullptr) return OPC_OBJID_INVALID;
+    const int index = nato_table_inet_address_to_index(table, &node_ip_addr, 0);
+    if (index < 0) return OPC_OBJID_INVALID;
+    return nato_table_address_node_objid_get(table, index);
+}
+
+char* inet_address_to_nodename(const ::InetT_Address ip_address, char* node_name) {
+    if (node_name == nullptr) return node_name;
+    const ::Objid node_id = inet_support_node_id_from_ip_address_get(ip_address);
+    if (node_id == OPC_OBJID_INVALID) {
+        std::strcpy(node_name, "Unknown");
+    } else {
+        op_ima_obj_attr_get_str(node_id, "name", OMSC_HNAME_MAX_LEN, node_name);
+    }
+    return node_name;
+}
 
 }  // extern "C"

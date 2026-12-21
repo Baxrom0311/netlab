@@ -45,7 +45,14 @@ add_library(netlab_refport
   ref/src/oms_sim_attr_cache.ex.c
   ref/src/oms_ot_support.ex.c
   ref/src/oms_dist_support.ex.c
-  ref/src/ams_support_v2.ex.c)
+  ref/src/ams_support_v2.ex.c
+  ref/src/oms_pr.ex.c
+  ref/src/tr_support.ex.c
+  ref/src/tr_notif_log_support.ex.c
+  ref/src/oms_pkt_analyzer.ex.c
+  ref/src/oms_auto_addr_support.ex.c
+  ref/src/tr_addr_resolve_sup.ex.c
+  ref/src/tr_mac_op_v2.pr.c)
 
 target_include_directories(netlab_refport PUBLIC include ref/include)
 # vos.h:31 is `#error ** Missing host type definition **` unless one host macro is set; of the
@@ -168,6 +175,13 @@ set_source_files_properties(
   ref/src/oms_ot_support.ex.c
   ref/src/oms_dist_support.ex.c
   ref/src/ams_support_v2.ex.c
+  ref/src/oms_pr.ex.c
+  ref/src/tr_support.ex.c
+  ref/src/tr_notif_log_support.ex.c
+  ref/src/oms_pkt_analyzer.ex.c
+  ref/src/oms_auto_addr_support.ex.c
+  ref/src/tr_addr_resolve_sup.ex.c
+  ref/src/tr_mac_op_v2.pr.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 
@@ -195,6 +209,44 @@ set_source_files_properties(ref/src/oms_tan.ex.c TARGET_DIRECTORY netlab_refport
 set_source_files_properties(ref/src/apptrack_support.ex.c ref/src/ams_support_v2.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-format-overflow")
+
+# The token-ring subtree adds two more of K24's kind, both the same shape and neither patched:
+#   * oms_auto_addr_support.ex.c:333 and :372 print char temp_obj_name_str [1024] (:175) through
+#     %s into char err_msg2 [128] (:173, :411) behind 43 bytes of literal, so 1023 bytes go into
+#     85. Both are on the path that reports a duplicate explicit MAC address and ends the run.
+#   * oms_pkt_analyzer.ex.c:174 builds char new_file_name [256] (:134) from char model_name [256]
+#     (:130) and char node_name [OMSC_HNAME_MAX_LEN] (:132, 1024) with no bound at all.
+# Finding K41.
+set_source_files_properties(ref/src/oms_auto_addr_support.ex.c ref/src/oms_pkt_analyzer.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-format-overflow")
+
+# ref/src/tr_addr_resolve_sup.ex.c and ref/src/tr_mac_op_v2.pr.c: the reference's OWN header
+# contradicts the reference's OWN callers. ref/include/tr_addr_resolve_sup.h:120 and :123 declare
+# `const char attr_name [256]`, and ref/include/oms_auto_addr_support.h:99 declares two
+# `const char [128]` parameters; in C those sizes are a promise that the caller supplies that many
+# bytes, which GCC 15 checks as -Wstringop-overread. Every call site in the library passes a string
+# literal -- "Ring ID" is 8 bytes, "MAC Address" is 12 -- so the header asks for 256 and the
+# reference's own code supplies 8. The procedures read only as far as the terminator, so nothing is
+# actually over-read; the declaration is simply wrong. sim/AGENTS.md section 7 forbids bending a
+# reference header to fit, and here the header IS the defect, so neither it nor the sources are
+# touched. Finding K40.
+set_source_files_properties(ref/src/tr_addr_resolve_sup.ex.c ref/src/tr_mac_op_v2.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-stringop-overread")
+
+# ref/src/oms_pr.ex.c needs -Wno-format for two sites in one debug printer, and they are not the
+# same kind of thing:
+#   * :1169 is `sprintf (value_str, "%d", op_pro_id (...))`, which is correct against the
+#     reference's kernel -- kernel_include/pro_prim_prototypes.h:36-37 returns `int` -- and wrong
+#     only against OUR include/opnet.h:80, which invents OpT_Pro_Id as int64_t. 74 of the 555
+#     sources call op_pro_id and 40 of those lines format it with %d, so this will recur with every
+#     port. Finding K39 states what resolving it costs; it is not resolved here because the answer
+#     is netlab::process::ProId's encoding, which this module does not own.
+#   * :1165 is `sprintf (value_str, "%p", ...)` on a `List*` rather than a `void*`. That one is the
+#     reference's own and is harmless on every target this project builds for.
+set_source_files_properties(ref/src/oms_pr.ex.c TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-format")
 
 # ref/src/oms_ext_file_support.ex.c needs two classes the block above does not cover, and BOTH are
 # defects in the reference rather than styles. Neither is patched (sim/AGENTS.md section 7).
