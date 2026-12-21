@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 33
+    open findings: 34
 
 ## Settled by a reading, and NOT a finding
 
