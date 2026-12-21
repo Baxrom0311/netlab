@@ -341,7 +341,8 @@ add_executable(netlab_refport_tests
   tests/test_oms_tan.cpp
   tests/test_oms_sv.cpp
   tests/test_oms_ext_file.cpp
-  tests/test_ams_support.cpp)
+  tests/test_ams_support.cpp
+  tests/test_oms_dist_attr.cpp)
 target_link_libraries(netlab_refport_tests PRIVATE netlab_refport Catch2::Catch2WithMain)
 add_test(NAME netlab_refport_tests COMMAND netlab_refport_tests)
 

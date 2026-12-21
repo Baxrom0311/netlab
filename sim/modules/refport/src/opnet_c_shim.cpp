@@ -338,6 +338,27 @@ void op_sim_error(int severity, const char* l1, const char* l2) {
 }
 ::Boolean op_sim_debug(void) { return kp::op_sim_debug(); }
 
+// op_sim_info_get was NETLAB_NO_ANALOGUE here while kp::op_sim_info_get was fully implemented
+// (process/src/kp.cpp:1284, reading the `output file name` simulation attribute) -- finding K35.
+// The reference's prototype is kernel_include/sim_prim_prototypes.h:74, `prim_sim_info_get
+// (OpT_Value_Type, SimT_Info_Type, void*)`, and it passes no buffer length: every one of the eight
+// call sites in the studied installation asks for OPC_SIM_INFO_OUTPUT_FILE_NAME into a char array
+// it sized itself, and the SMALLEST of those is 128 bytes (applications/gna_support.ex.c's
+// temp_str). With no length to work from, a name that does not fit in 128 is refused rather than
+// written -- truncating would hand the caller a wrong file name and copying would overflow its
+// buffer, and the callers that check anything check this return.
+::Compcode op_sim_info_get(int info_value_type, int info_type, void* value_ptr) {
+    if (value_ptr == nullptr) return OPC_COMPCODE_FAILURE;
+    if (info_value_type != OPC_STRING) return OPC_COMPCODE_FAILURE;
+    if (info_type != OPC_SIM_INFO_OUTPUT_FILE_NAME) return OPC_COMPCODE_FAILURE;
+    auto name = kp::op_sim_info_get(kp::SimInfo::OutputFileName);
+    if (!name) return OPC_COMPCODE_FAILURE;
+    constexpr std::size_t kSmallestEvidencedCallerBuffer = 128;
+    if (name->size() + 1 > kSmallestEvidencedCallerBuffer) return OPC_COMPCODE_FAILURE;
+    std::memcpy(value_ptr, name->c_str(), name->size() + 1);
+    return OPC_COMPCODE_SUCCESS;
+}
+
 // ---- op_stat_* --------------------------------------------------------------------------------
 ::Stathandle op_stat_reg(const char* stat_name, int index, int stat_mode) {
     auto r = kp::op_stat_reg(sv(stat_name), index,
@@ -1526,7 +1547,6 @@ NETLAB_NO_ANALOGUE(OpT_uInt64, op_ici_id, (const ::Ici*))
 NETLAB_NO_ANALOGUE(::Boolean, op_sim_anim, (void))
 NETLAB_NO_ANALOGUE(::Boolean, op_sim_at_end, (void))
 NETLAB_NO_ANALOGUE(double, op_sim_base_time_get, (void))
-NETLAB_NO_ANALOGUE(::Compcode, op_sim_info_get, (int, int, void*))
 NETLAB_NO_ANALOGUE(::Compcode, op_prg_list_map, (::List*, void*, void*))
 NETLAB_NO_ANALOGUE(void, op_prg_log_entry_write_t, (::Log_Handle, double, const char*))
 NETLAB_NO_ANALOGUE(void, op_prg_log_entry_write_options, (::Log_Handle, int, const char*, ...))
