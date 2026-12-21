@@ -29,6 +29,8 @@ target_link_libraries(netlab_process PUBLIC ${CMAKE_DL_LIBS})
 # rather than restated here, so that -DNETLAB_SANITIZE=OFF or -DNETLAB_TSAN=ON cannot leave the
 # two disagreeing. The warning options themselves are deliberately NOT passed on: -Werror over an
 # author's own code would turn a warning in their model into a refusal to run it.
+# The COMPILER that goes with these flags is not baked in here (no path of this machine enters the
+# library): find_toolchain() prefers the family this library was built with, by name. See K47.
 set(NETLAB_MODEL_HOST_FLAGS "-std=c++23 -fPIC -Wall")
 get_target_property(_netlab_warn_opts netlab_warnings INTERFACE_COMPILE_OPTIONS)
 if(_netlab_warn_opts)
