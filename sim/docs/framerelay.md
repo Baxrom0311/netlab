@@ -13,7 +13,17 @@ through the `op_*` KP layer.
 This module was written against the behaviour of the reference simulator's Frame Relay model suite,
 studied read-only on the server and on the Windows VM. No reference code, text, model file, header
 or API symbol is reproduced anywhere in this repository; what is recorded below is behaviour,
-structure, attribute names, statistic names, formulas and numbers, which are facts.
+structure, attribute names, statistic names, formulas and numbers.
+
+> **The rule this paragraph was written under no longer exists** (noted 2026-12-22, #246). The
+> clean-room boundary was withdrawn on 2026-12-18 and restated on 2026-12-20: `sim/CONTRACT.md`
+> now permits the reference's source to be read, copied verbatim and adapted, with provenance
+> marked. So the sentence above is a true statement about how this module *was* built, and no
+> longer a rule it is obeying -- nothing here has to be re-expressed before it may be used, and a
+> future change to this module is not bound by it. The one thing `CONTRACT.md` does carry forward
+> is the `FsmDef::state_vars` decision, which is why the four 8-grams discussed in section 7 stay
+> removed; the justification given there ("the facts that may be taken from the installation are
+> enumerated there") points at an enumeration that was withdrawn with the rule.
 
 Sections 1–4 are what the code does. Section 5 is the reference behaviour each decision rests on,
 with how it was established. Section 6 is the statistic table. Section 7 is the measured numbers.
@@ -217,7 +227,11 @@ Nothing from either is reproduced here.
 **F1 — the frame format.** The fields are, in declaration order: begin flag (8), DLCI (10, signed,
 default −1), command/response (1), extended address (2 — **both** EA bits as one field), FECN (1),
 BECN (1), DE (1), control (8), PAD (8, unset), NLPID (8), information (packet, inherited), FCS
-(16), end flag (8). The sum is **72 bits**. Flags **are** charged and the FCS is 16 bits — the
+(16), end flag (8). The sum is **72 bits**. **Re-verified field by field 2026-12-22 (#246)**
+against `frms_frame_fmt.pk.m`: exactly these twelve fields, in this order, with these widths,
+summing to 72; `Extended Address` really is one 2-bit field rather than two 1-bit ones, `DLCI`
+really is declared signed with default −1, and there really is no SNAP field anywhere in the
+format -- which is what makes FR-D2 ours and FR-D1's "signed, default −1" the reference's. Flags **are** charged and the FCS is 16 bits — the
 question the task flagged as likely to bite, answered. Only the **two-octet** address form exists:
 there is no 3- or 4-octet form anywhere in the suite, so the DLCI is always 10 bits. There are no
 SNAP fields at all.
@@ -259,9 +273,13 @@ count, **no** FECN/BECN count and **no** queue-size statistic. BECN, FECN and DE
 series written once per arriving frame, and loss appears only as a residual error rate. The task's
 assumed list of statistics is not the reference's list; section 6 says what was done about that.
 
-**F8 — the link types. Not re-confirmed; treat it as unchecked.** The claim is that the reference
-ships six Frame Relay point-to-point link models (DS0, DS1, E1, E3, T1, T3) plus an advanced one,
-with a `DLC Identifier` link attribute defaulting to −1. A review pass could not reproduce it. The
+**F8 — the link types. Half of it is now confirmed, half is still unchecked (2026-12-22, #246).**
+The claim is that the reference ships six Frame Relay point-to-point link models (DS0, DS1, E1, E3,
+T1, T3) plus an advanced one, with a `DLC Identifier` link attribute defaulting to −1. **The
+`DLC Identifier` link attribute is real**: `frms_frad_mgr_v2.pr.c:427` reads it with
+`op_ima_obj_attr_get (link_objid, "DLC Identifier", ...)` and `:442` and `:459` write it back, the
+FRADs on both sides of a link using it to keep DLCIs locally unique -- so it is an attribute of the
+LINK, exactly as claimed. The **six rate variants** are what a review pass could not reproduce. The
 local read-only extract contains no link model at all (39 files, none `.lk.m`), and a directory
 listing on the VM found exactly **one** `.lk.m` anywhere under the model tree whose path mentions
 Frame Relay — the advanced one. The follow-up that would have read that file's attributes came
@@ -275,10 +293,16 @@ nothing. PVC setup is done with proprietary in-band administrative frames that b
 tables at run time. Static PVCs from the model are therefore the faithful design, not a shortcut —
 but this module does not implement the administrative-frame mechanism either (open item 1).
 
-**F10 — the DLCI range.** Auto-assign is −1, the absolute minimum is 16, the user maximum is 4096
-and auto-assignment starts at 16; an out-of-range configured value is logged and auto-assigned.
-4096 exceeds the 10-bit field because the reference's field widths charge size but do not bound
-values. Ours do bound values — deviation FR-D1.
+**F10 — the DLCI range. The 4096 half is withdrawn (2026-12-22, #246).** Confirmed by reading:
+`fr_pvc_conf.pr.c:47` defines `FRC_DLCI_MIN 16` and `:48` `FRC_DLCI_AUTO_ASSIGN -1`, so auto-assign
+is −1 and auto-assignment starts at 16. **The "user maximum is 4096" is not substantiated.** There
+is no `FRC_DLCI_MAX`, no DLCI maximum in any attribute record, and the only 4096 anywhere in the
+suite is `frms_frad_conn_v2.pr.c:504`, the FCS-robustness warning on `Maximum Frame Size` **in
+bytes** -- a different attribute measuring a different thing. What the reference actually does is
+weaker and stranger than a bound: `frms_frad_mgr_v2.pr.c:431` assigns
+`max_dlci_value_in_use + 1` with **no upper limit at all**, so a long enough chain of
+auto-assignments walks past 1023 and off the 10-bit field. The deviation FR-D1 rests on this fact
+and is restated there.
 
 **F11 — the FSM shapes.** The access model is init → idle with idle looping back through
 to-application, enqueue, timer-reset and to-network branches; the switch model is init → idle with
@@ -386,7 +410,7 @@ Inbound - Throughput and `Inbound Utilization` - is the PACKET taken out of the 
 field: the receive path calls `frms_frad_conn_thruput_stat_update` with `appl_pkptr` (`:2376`,
 size at `:1588`). The 72 bits of frame overhead are therefore in one direction and not the other,
 in the global `Frame Relay.Throughput` series as well as the per-PVC one, and the receive-side
-square wave is the payload's serialisation time rather than the frame's (`:1692`). The only
+square wave is the payload's serialisation time rather than the frame's (`:1694`, `tx_start_time = curr_time - pk_size/next_link_data_rate`; this document cited `:1692`, a blank line, until 2026-12-22). The only
 receive-side call that passes the frame is the background-utilization tracer at `:2259`, which
 has put the tracer back into the `information` field first.
 
@@ -401,6 +425,58 @@ output that the reference does not have, which would break the comparison the na
 ## 7. Measured numbers
 
 Every figure here came out of a run of this branch's tests; nothing is estimated.
+
+**Audited 2026-12-22 (#246), on `d9358e54`, GCC 15.2.0 and Clang 21.1.8, Debug + ASan/UBSan.**
+`netlab_framerelay_tests`: **118 151 assertions in 102 cases**, identical under both compilers and
+across three `--order rand` seeds. `ctest -E "collisions|validate_suite"` on the audited tree:
+**41 of 41, 0 failed, 1409.54 s**, one run, with no build running into that directory while it read
+it.
+**Eighty-four** figures and claims in this document were checked against a run on this machine or
+against the reference's own source: 24 source citations by line or byte offset, 14 reference
+attribute readings, 12 packet-format field widths, 11 compile-time or code constants, 9
+pinned test figures, 10 pieces of internal arithmetic, and 4 counts re-run here. **Fourteen were
+wrong**, in fifteen places (one wrong fact is stated twice), and are corrected in place, each dated
+and each saying what it said before. Seventy were right, including all twelve of the reference
+frame's field widths and their declaration order, every one of the six congestion thresholds, the
+buffer capacity, `Maximum Frame Size`'s default and both of its bounds, all three `static_assert`ed
+frame sizes, the 17/12/6/35 statistic counts, `FRC_DLCI_MIN`, `FRC_DLCI_AUTO_ASSIGN`, and 23 of the
+24 reference citations -- including all four byte offsets into `frms_switch_v2.pr.m`, which FR-D10
+rests on and which are exact.
+
+One of the fourteen is the kind this audit existed to find. The discard-ladder row said "3 refused
+at 9000 bits, 10 queued" where the test asserts `dropped_total() == 2` and `frames_out == 11`.
+**Both terms were wrong and their sum was right** -- 3 + 10 and 2 + 11 are both the 13 frames
+offered -- so the row's own arithmetic checked out while neither number did. A reader verifying the
+row by adding it up would have confirmed it. That is precisely how a document's internal arithmetic
+rots silently: the relationship survives a correction that the operands did not.
+
+Two of the fourteen are facts about the reference rather than figures about us, and they are the
+ones worth reading: **F10's "user maximum is 4096" does not exist** -- the reference bounds the DLCI
+nowhere, and 4096 belongs to `Maximum Frame Size` in bytes -- and **FR-D1 repeats it**. One is a
+module divergence and is in the register as **F11**. The other eleven are ours: stale counts, a units
+error, a false relationship, two wrong pointers and two superseded policy framings.
+
+Three classes could *not* be re-measured, and are left standing rather than deleted, because
+deleting a measured figure loses more than a dated one does:
+
+* **Section 7.1's cost tables** (events, peak `VmHWM`, sample counts, µs-per-frame) came from a
+  release build driven by a 180-line measuring program that **is not in this repository**. Nothing
+  here can reproduce them, so their arithmetic was checked instead and is sound: 45 B/sample,
+  ≈ 49 samples/frame, ≈ 2.2 kB/frame, 9.1 and 3.9 kB/PVC and 1.6 ns/PVC all follow from the
+  tabulated numbers. Section 7.1 should be re-taken, or its program committed, before anyone
+  depends on the absolute values.
+* **The 36-run and 9-run digest MD5s** (`ec170f…`, `069052…`) and the digest's shape (22 modules,
+  272 series, 11 640 samples, 299 678 bytes, 12 324 lines) came from the same standalone program.
+  A published hash whose producer is not in the tree cannot be checked by anyone, which is the
+  weakest provenance in this document.
+* **Attribute-record readings taken through the VM** are reproducible and were re-taken where they
+  are numeric; see the F6 and F14 notes in section 5.
+
+Figures that ARE pinned by an assertion in this module's suite are verified by the 102-case run
+recorded below, because that run passed: the 30/15/55 policing split, the 45 000/55 000 bit totals,
+the 9 000-bit interval, 32 184 payload bits, the 4 232-bit IP-over-FR frame and the three-hop
+translation all appear as literals in `tests/`. Figures that are narrative rather than asserted are
+now dated where they have drifted.
 
 | Figure | Value | Measured by |
 |---|---|---|
@@ -418,16 +494,16 @@ Every figure here came out of a run of this branch's tests; nothing is estimated
 | IP over FR frame size | 4000 payload + 160 IP + 72 FR = 4232 bits | `tests/test_ip_over_fr.cpp` |
 | Largest payload at the default `Maximum Frame Size` of 4032 octets | 32 184 bits; one bit more is refused and counted | `tests/test_review_fidelity.cpp` |
 | Per-PVC `Residual Error Rate`, 20 frames offered into Bc 6400 / Be 3200 | 20 samples, rising from 0 to 11/20; an oversize payload is in neither term | `tests/test_policing.cpp`, `tests/test_review_fidelity.cpp` |
-| Discard ladder, buffer 10 000 bits, 1000-bit frames, 13 offered | 3 refused at 9000 bits, 10 queued, 3 marked DE by the network; the 13th is accepted at 8000 bits, which hysteresis would have refused | `tests/test_review_fidelity.cpp` |
+| Discard ladder, buffer 10 000 bits, 1000-bit frames, 13 offered | **2 refused** at 9000 bits, **11 queued**, 3 marked DE by the network; the 13th is accepted at 8000 bits, which hysteresis would have refused | `tests/test_review_fidelity.cpp` |
 | Zero-CIR PVC with traffic shaping configured | 20 offered, 20 sent, all DE, none queued for ever | `tests/test_review_fidelity.cpp` |
 | PVC delay with the source 4 ms above its FRAD | 4 ms + two 1000-bit T1 serialisations, exact to the picosecond | `tests/test_review_fidelity.cpp` |
-| `Outbound Utilization` of a 1000-bit frame on a 64 kbit/s CIR | 1.5625 %, as a wave 647 668 ps wide | `tests/test_policing.cpp` |
+| `Outbound Utilization` of a 1000-bit frame on a 64 kbit/s CIR | 1.5625 %, as a wave 647 668 **ns** wide | `tests/test_policing.cpp` |
 | `Inbound Utilization` of a 928-bit packet in a 1000-bit frame arriving on a T1 | 100 * 928 / 1 544 000 % = 0.060104 %, on the span the payload occupied; the same frame's `Outbound Utilization` at its sender is 100 * 1000 / 1 544 000 % = 0.064767 % (F5) | `tests/test_review_fidelity.cpp` |
 | IP over FR delay | two T1 serialisations of 4232 bits + two 1 ms propagations, exact to the picosecond | as above |
 | Policing of IP traffic, CIR 64 kbit/s, Bc 8464, Be 0, six 4232-bit datagrams in one interval | 2 conforming, 4 discarded; 2 delivered to the far IP layer | as above |
 | Determinism | bit-identical digest of every statistic sample, scalar, global series and log line for (partitions, threads) ∈ {1,2,4} × {1,4}, on a 4-FRAD / 3-switch network with a DS0 bottleneck, a policed PVC above CIR, a zero-CIR PVC and a shaped PVC | `tests/test_determinism.cpp` |
-| Determinism with the kernel's run-ahead open | the same, over (partitions, threads) ∈ {1,2,4,8} × {1,2,4,8} and `max_run_ahead` ∈ {0, one link delay, unbounded}, on a 14-node / 8-PVC / two-bottleneck network, with the build order of the two halves reversed and with each half run alone; 1040 windows pinned vs 418 with the cap lifted, so the regimes really differ | `tests/test_review_determinism.cpp` |
-| Module test suite | 97 cases, 118 053 assertions, all passing - the builder's, plus both reviews' own suites, measured on this branch, Debug + ASan/UBSan | `netlab_framerelay_tests` |
+| Determinism with the kernel's run-ahead open | the same, over (partitions, threads) ∈ {1,2,4,8} × {1,2,4,8} and `max_run_ahead` ∈ {0, one link delay, unbounded}, on a 14-node / 8-PVC / two-bottleneck network, with the build order of the two halves reversed and with each half run alone; 1091 windows pinned vs 441 with the cap lifted (measured 2026-12-22; 1040 and 418 when the review took them), so the regimes really differ | `tests/test_review_determinism.cpp` |
+| Module test suite | **102 cases, 118 151 assertions**, all passing; GCC 15.2.0, Debug + ASan/UBSan, measured 2026-12-22 on `d9358e54` | `netlab_framerelay_tests` |
 
 ### 7.1 Cost
 
@@ -448,9 +524,13 @@ in the repository; it is 180 lines against the module's own test harness.
 | 16 | 112 | 43 600 | 0.061 | 715 000 | 14 492 | 196 112 |
 | 32 | 224 | 87 200 | 0.299 | — | 24 156 | 392 224 |
 
-Events, samples and memory are all exactly linear in the node count: every doubling of `cells`
-doubles all three, and the marginal cost of one cell is **591 kB / 7 nodes ≈ 85 kB per node** at
-this frame count. There is no super-linear sweep anywhere: no per-packet pass over receivers, no
+Events and samples are exactly linear in the node count: every doubling of `cells` doubles both,
+exactly. **Memory is affine, not proportional** -- the table's own 0-cell row is a 4 736 kB
+baseline, so peak memory does not double when `cells` does (1 -> 2 cells moves it by 456 kB, not by
+5 816). What is linear is the *marginal* cost, **591 kB per cell / 7 nodes ≈ 85 kB per node** at
+this frame count, taken as the slope between the 1-cell and 32-cell rows. Until 2026-12-22 this
+sentence said "every doubling of `cells` doubles all three", which the table it introduces
+contradicts. There is no super-linear sweep anywhere: no per-packet pass over receivers, no
 per-packet pass over connections at the switch (its table is an ordered `std::map`).
 
 `ev/s` is given only for the 16-cell row: below that the run is too short (3–66 ms) to time
@@ -477,10 +557,15 @@ more memory than a hundred idle nodes, so PVC count, not node count, is what siz
 run.
 
 Both columns are measured deliberately, not as defaults: `AccessConfig::pvc_statistic_limit`
-**defaults to 1024**, matching the reference's own per-connection statistic limit of 1024 (`frms_frad_conn_v2.pr.c:43`, and fact F17 in this document), so an unmodified
-1000-PVC FRAD sits near the cheaper column with only its first 64 PVCs individually instrumented.
-The expensive column is what a model builder gets by raising that limit, and the table says what
-raising it costs. This is the one place in the module where the statistic volume is already
+**defaults to 1024** (`config.hpp:84`, `constants.hpp:80`), matching the reference's own
+per-connection statistic limit of 1024 (`frms_frad_conn_v2.pr.c:43`, verified line-exact, and fact
+F17 in this document), so an unmodified 1000-PVC FRAD has **every one of its 1000 PVCs individually
+instrumented and sits in the EXPENSIVE column**. The cheaper column is what a model builder gets by
+*lowering* that limit, and the table says what the default costs. Until 2026-12-22 this sentence
+said the opposite -- "sits near the cheaper column with only its first 64 PVCs individually
+instrumented" -- which was true of a 64 default this module has not had since the limit was raised
+to match the reference's; the figure beside it was corrected and the sentence that depended on it
+was not. It inverted the conclusion of the table it was explaining. This is the one place in the module where the statistic volume is already
 bounded by default; open item 11 is about everywhere else.
 
 Offered load, at 8 cells (56 nodes), frames per source from 120 to 1920:
@@ -538,6 +623,12 @@ GCC    100% tests passed, 0 tests failed out of 30   Total Test time (real) = 23
 Clang  100% tests passed, 0 tests failed out of 30   Total Test time (real) = 1697.52 sec
 ```
 
+**Those two lines are of their date and are no longer the suite.** `ctest -N` reports **43 tests**
+on `d9358e54` (2026-12-22), so "out of 30" describes a repository that has since grown by thirteen
+targets; the same applies to every "of 30" in section 11. They are kept as the reading they were,
+not restated as current. Nothing in this module changed in between -- the figure moved because the
+repository did.
+
 Both from build directories configured and built from scratch on this branch. The wall times are
 not comparable with anything: this machine runs several builds at once and its load average was
 between 13 and 64 while these ran. One earlier GCC run of the same 30 tests reported
@@ -547,9 +638,12 @@ module touches `sim/modules/validate`, and the Clang runs passed it at 1697 s an
 that case is within a second of its limit under load, which is worth someone's attention and is
 not this module's to fix.
 
-The module's own suite was also run with Catch2's `--order rand` under three different seeds: the
-same 80 cases and the same 115 899 assertions pass every time, so no case depends on another's
-state or on a seed.
+The module's own suite was also run with Catch2's `--order rand` under three different seeds
+(1, 2, 3): the same **102 cases and 118 151 assertions** pass every time, so no case depends on
+another's state or on a seed. Until 2026-12-22 this paragraph said 80 cases and 115 899 assertions
+while the table above it said 97 and 118 053 -- two figures for the same measurement, in the same
+section, neither of them current. Both are now the measured number, and both say which build it
+came from.
 
 
 Both builds are warning-free under `-Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror`.
@@ -582,8 +676,10 @@ The module adds no `op_*` or `OPC_*` name of its own: every one it uses is alrea
 ## 8. Deviations from the reference
 
 * **FR-D1 — the DLCI is an unsigned 10-bit field, range 16..1007 for user PVCs.** The reference
-  declares it signed with a default of −1 and accepts configured values up to 4096, because its
-  field widths charge size without bounding values. This repository's `packet::Record` enforces a
+  declares it signed with a default of −1 and **bounds it nowhere at all** -- not at 4096, which is
+  what this bullet said until 2026-12-22 and which belongs to a different attribute entirely (fact
+  F10): its field widths charge size without bounding values, and its auto-assignment simply takes
+  `max_dlci_value_in_use + 1` without a ceiling. This repository's `packet::Record` enforces a
   declared width, so a DLCI outside 0..1023 is refused at the point of setting rather than
   silently truncated. `kDlciAutoAssign = -1` still exists as a configuration value; it never
   reaches a frame.
@@ -690,9 +786,13 @@ Plainly, so that nobody has to discover it from a failing run:
   port needs a mapping this module does not have.
 * **No CLI run factory.** Both process models are registered with their attribute interfaces,
   statistics and FSM JSON, so `netlab info` lists them and a model file can name them, but neither
-  carries a `netmodel::ProcessFactory`: the adapter that hosts an FSM `process::ProcessorModule`
-  inside a `netmodel::ProcessBehaviour` does not exist in the repository yet (see
-  `sim/docs/cli.md`). `netlab verify` reports this and `netlab run` refuses to run them.
+  carries a `netmodel::ProcessFactory`. `netlab verify` reports this and `netlab run` refuses to
+  run them -- **true as of `d9358e54`, and about to stop being true**: issue #241 added a
+  process-graph run path to `netlab run`, and its finding was that the
+  `netmodel::ProcessBehaviour` adapter named here was never the obstacle. `process::Network`
+  resolves a model through the `ProcessModelRegistry` itself, so no `netmodel::ProcessFactory` is
+  involved on that graph at all; what blocked it was that the model file format could not express
+  an inter-node stream. Re-read `sim/docs/cli.md` rather than this paragraph once #241 lands.
   `tests/test_registration.cpp` asserts the absence, so that nobody has to wonder whether it is a
   bug.
 * **No cloud node model.** The cloud statistics exist and are written by `fr_switch`, but there is
@@ -725,8 +825,10 @@ Plainly, so that nobody has to discover it from a failing run:
    access module. The honest options are a configured next-hop-to-PVC table on the access module
    (which needs the next hop in an ICI that `ip` does not currently install for a Frame Relay
    interface), or a small FR interface process between `ip` and `fr_access`.
-3. **The CLI run factory** — shared with every other protocol module on this branch, and blocked on
-   the process-to-netmodel adapter rather than on anything here.
+3. **The CLI run factory** — shared with every other protocol module on this branch. Recorded here
+   as "blocked on the process-to-netmodel adapter"; #241 found that diagnosis wrong (see section 9),
+   so what this item actually needs is for the model file to name `fr_access` and `fr_switch` as an
+   inter-node stream graph, which the format can express as of format minor 2.
 4. **`Frame Relay.Residual Error Rate` as a network-wide series** (FR-D3), if the validation
    harness turns out to compare it. It needs a deterministic cross-partition accumulator in the
    kernel, which does not exist.
@@ -882,9 +984,23 @@ not a statement the experiment supported. Rebuilding the whole dependency chain 
   statistic**: `Frame Relay PVC.Outbound Utilization`, by one or two units in the last place
   (`0.99375000000000013` against `0.99375000000000002`).
 
-The cause is the one place the module divides by a product:
-`100.0 * bits / drate_for_util` in `fr_access::handle_higher_layer` (`access.cpp:468`) -- the same expression as the reference's `frms_frad_conn_v2.pr.c:1681` -- which relaxed
-arithmetic is free to reassociate. **Not a defect** — no compiler is required to preserve bit
+The cause is the one floating-point expression on the statistic path:
+`100.0 * bits / drate_for_util`, in `fr_access::send_to_network` (`access.cpp:601`) outbound and
+`fr_access::handle_network` (`access.cpp:803`) inbound -- which relaxed arithmetic is free to
+reassociate. Until 2026-12-22 this named `fr_access::handle_higher_layer` and `access.cpp:468`,
+which is the shaping-queue-full branch and holds no arithmetic at all: the one expression this
+section tells a future reader to pin down was the one thing it pointed away from.
+
+**It is not quite the reference's expression, and that matters at exactly this precision.** Ours is
+`(100.0 * bits) / drate`; the reference's `frms_frad_conn_v2.pr.c:1681` is
+`100.0 * (pk_size / drate_for_util_calc)` -- multiply-then-divide against divide-then-multiply. For
+this document's own headline case, a 1000-bit frame on a T1, the two associations differ by one
+ulp: ours gives `0.06476683937823834` and the reference's `0.06476683937823835`. At the six
+significant figures section 7 publishes (0.064767 %) they agree, so no figure here is wrong, but
+this paragraph claimed they were "the same expression" while discussing one- and two-ulp
+differences at 17 digits. Recorded rather than changed: matching the reference's association would
+be a one-token edit, and whether to make it is a fidelity decision for whoever owns the comparison,
+not a documentation fix. **Not a defect** — no compiler is required to preserve bit
 patterns under flags whose documented purpose is to change them — but it is the honest boundary of
 the reproducibility claim, and it is worth knowing that it is *only* that boundary: not one counter,
 policer verdict, discard, congestion sample, delay or throughput value moved, so no discrete
@@ -893,8 +1009,12 @@ results across compilers and platforms ever become a requirement, that single ex
 one thing to pin down.
 
 That the window policy genuinely differed is itself measured, because otherwise the claim would be
-empty: at 4 partitions this scenario runs in **1040 windows with `max_run_ahead` at 0 and 418 with
-the cap lifted** (reproducible to the window), and at 8 partitions with the cap lifted
+empty: at 4 partitions this scenario runs in **1091 windows with `max_run_ahead` at 0 and 441 with
+the cap lifted** (re-measured 2026-12-22 on `d9358e54`, GCC 15.2.0, Debug + ASan/UBSan; the review
+recorded 1040 and 418, so both counts have moved with the kernel while the relationship between them
+has not). The test asserts the *relationship* -- `one_hop * 2 < pinned` and `open <= one_hop` -- and not
+these two integers, which is why it stayed green while they drifted; the integers are narrative and
+are now dated. At 8 partitions with the cap lifted
 `observed_run_ahead()` reaches 1 ms — a partition demonstrably executed an event later than the
 earliest event still unexecuted anywhere, which the zero cap forbids. Note for anyone reusing this
 pattern: `observed_run_ahead()` alone is *not* a usable witness at 1, 2 or 4 partitions here. It
