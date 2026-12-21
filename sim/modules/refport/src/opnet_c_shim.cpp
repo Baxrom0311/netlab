@@ -390,17 +390,44 @@ int op_topo_assoc_count(::Objid objid, int assoc, int objtype) {
         .value_or(0);
 }
 // The objtype and index arguments were missing from the declaration of both of these; the KP
-// layer takes neither, so they are accepted and ignored, which is what the reference's own
-// behaviour reduces to when every call site passes OPC_OBJTYPE_STRM.
+// layer's two KPs of the same name mean something ELSE, and until 2026-12-21 this forwarded to
+// them and was wrong in both directions. kp::op_topo_connect_count takes a STREAM and answers how
+// many modules it joins (always 1); kp::op_topo_connect takes a stream and a module and answers
+// which module is at the other end. The reference's pair takes TWO MODULES and answers how many
+// objects of a type run from the first to the second, and which one is at a given index -- so the
+// old forwarding passed a module where a stream was expected, which fails InvalidObject and reads
+// as 0, and dropped module_objid entirely. The effect was that the reference's own
+// oms_tan_neighbor_streams_find could never find a stream pair: it saw 0 in both directions and
+// returned OPC_COMPCODE_FAILURE for every argument. Finding K26.
+//
+// What they mean here is the reference's meaning, walked over the associations: the streams out of
+// `objid` whose far end is `module_objid`. ip/encap_support.cpp, arp/ip_arp_v4.cpp and
+// udp/topo_util.cpp each hand-roll this same walk, which is the sign that it belonged in the shim.
+namespace {
+
+std::vector<np::ObjId> connecting_objects(::Objid from, ::Objid to, int objtype) {
+    std::vector<np::ObjId> found;
+    const int n = kp::op_topo_assoc_count(oid(from), np::TopoAssoc::Out,
+                                          static_cast<np::ObjType>(objtype)).value_or(0);
+    for (int k = 0; k < n; ++k) {
+        auto obj = kp::op_topo_assoc(oid(from), np::TopoAssoc::Out,
+                                     static_cast<np::ObjType>(objtype), k);
+        if (!obj) continue;
+        if (kp::op_topo_connect(*obj, oid(from)).value_or(np::kInvalidObjId) != oid(to)) continue;
+        found.push_back(*obj);
+    }
+    return found;
+}
+
+}  // namespace
+
 ::Objid op_topo_connect(::Objid objid, ::Objid module_objid, int objtype, int index) {
-    (void) objtype;
-    (void) index;
-    return cid(kp::op_topo_connect(oid(objid), oid(module_objid)).value_or(np::kInvalidObjId));
+    const auto found = connecting_objects(objid, module_objid, objtype);
+    if (index < 0 || static_cast<std::size_t>(index) >= found.size()) return OPC_OBJID_INVALID;
+    return cid(found[static_cast<std::size_t>(index)]);
 }
 int op_topo_connect_count(::Objid objid, ::Objid module_objid, int objtype) {
-    (void) module_objid;
-    (void) objtype;
-    return kp::op_topo_connect_count(oid(objid)).value_or(0);
+    return static_cast<int>(connecting_objects(objid, module_objid, objtype).size());
 }
 ::Objid op_topo_object(int objtype, int index) {
     return cid(kp::op_topo_object(static_cast<np::ObjType>(objtype), index).value_or(np::kInvalidObjId));
