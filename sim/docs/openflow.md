@@ -161,7 +161,7 @@ Development build: Debug, unoptimised, ASan + UBSan, GCC 15.2.0, on this machine
 |---|---|
 | `netlab_openflow_tests`, GCC 15.2.0 | **114,064 assertions over 100 cases, all passed** |
 | `netlab_openflow_tests`, Clang 21.1.8 | **114,064 assertions over 100 cases, all passed** - the same count, built and run, not just syntax-checked |
-| `ctest -E "collisions\|validate_suite"`, GCC 15.2.0 | **41 of 41 passed**, 1519.82 s |
+| `ctest -E "collisions\|validate_suite"`, GCC 15.2.0 | **41 of 41 passed, 0 failed.** On the tree with the datapath registered: one whole run, 1519.82 s. On the final tree, in two parts after the shell running it was killed mid-suite - 35 of 41, then the remaining 6 (586.75 s) - with no failure in either |
 | the determinism cases under Clang 21.1.8 as well as GCC | the same 12 configurations, both |
 | round trip | **143 of 143** byte-exact, across all **30** message types |
 | round-trip sensitivity | 31,690 single-byte mutations, all caught |
