@@ -98,22 +98,30 @@ may be used in full. The one condition is marking the provenance.**
 
 ## 7a. Both compilers, or the bar is not the bar (added 2026-12-21)
 
-`sim/CONTRACT.md` requires Clang 21 and GCC 15. On 2026-12-21 the tree **would not configure under
-Clang at all** -- a `-Wno-stringop-overread` suppression, correct for GCC and written for two files,
-is an unknown warning option to Clang, and `-Werror` makes that fatal for the whole build rather than
-for the two files it was meant to relax. It had been merged and nobody noticed, because the round
-that added it did not re-run Clang -- and that round said so itself.
+`sim/CONTRACT.md:203` requires Clang 21 and GCC 15. On 2026-12-21 the tree **would not configure
+under Clang at all** -- a `-Wno-stringop-overread` suppression, correct for GCC and written for two
+files, is an unknown warning option to Clang, and `-Werror` makes that fatal for the whole build
+rather than for the two files it was meant to relax. It had been merged and nobody noticed, because
+the round that added it did not re-run Clang -- and that round said so itself.
 
-Two rules out of that:
+Three rules out of that:
 
 - **Never spell a compiler-specific flag unconditionally.** Guard it:
   `$<$<C_COMPILER_ID:GNU>:-Wno-...>`. One unguarded flag takes the whole tree down for the other
-  compiler, not just the file it was aimed at.
+  compiler, not just the file it was aimed at. **A GCC-only spelling is the dangerous direction**:
+  measured over all twenty `-Wno-*` flags `refport` passes, `-Wno-stringop-overread` is the only one
+  Clang rejects, and Clang's own `-Wno-sometimes-uninitialized` and the rest are accepted silently by
+  both. Check rather than assume, with `clang -Werror -Wno-<name> -c` on a trivial file.
 - **Run Clang before calling a round verified, and if you did not, say which compiler the figures
   came from.** Clang has now caught three things GCC accepted: `ip_addr_pkg_ready` (#209), a
-  `std::vector` returned from inside an `extern "C"` block (#230), and **K44, a genuine
-  uninitialised read in reference code that GCC does not report at any optimisation level** -- which
-  sat in the tree from the moment the file landed.
+  `std::vector` returned from inside an `extern "C"` block (#230), and a genuine uninitialised read
+  in reference code that GCC does not report at any optimisation level (**K34**, `oms_dist_support`)
+  -- which sat in the tree from the moment the file landed.
+- **The same trap is in any ad-hoc diagnostic sweep you write.** A build or a compile that FAILED
+  must never read as zero diagnostics. `tests/flow_gate.py` guards this explicitly ("a hard error
+  means the gate measured nothing, which must not read as clean"); a sweep script written beside it
+  on 2026-12-21 did not, matched only `file:line:col:` diagnostics, and reported the two files that
+  could not compile as clean. Finding K45.
 
 ## 8. Third party — the copyleft rule was lifted on 2026-12-21
 

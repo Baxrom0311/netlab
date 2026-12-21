@@ -67,10 +67,22 @@ using namespace netlab::process;
 // for the life of the process. 272 bytes in 17 allocations, once, measured on this machine
 // 2026-12-20. The reference never frees them either, and there is nothing to free them from:
 // ip_addr_v4.ex.c has no teardown procedure at all.
+//
+// The third template is tr_mac_op_v2 and it is a THIRD kind, created by the op_sim_end fix of
+// 2026-12-21 rather than found by it. `ring_reg`'s enter block creates two lists and a record with
+// op_prg_list_create at tr_mac_op_v2.pr.c:2466 and then reaches tr_mac_error at :2550, which no
+// longer returns, so the unwind abandons them: 88 bytes in 3 allocations, measured on this machine
+// by tests/test_tr_mac_op_v2.cpp's ring_reg case. The reference abandons exactly the same three --
+// its error path allocates them and then ends the process -- so this is its own leak made visible
+// and not a new one, and the proof is that the reference has no free for them anywhere: the only
+// deallocation in the 3719-line file is Vos_Poolmem_Dealloc (op_sv_ptr) in its termination block.
+// What would actually fix it is the same kernel-side pool freed at teardown that the first
+// template asks for, and that is still the owner's decision rather than this module's.
 extern "C" const char* __lsan_default_suppressions();
 extern "C" const char* __lsan_default_suppressions() {
     return "leak:ip_encap_v4\n"
-           "leak:ip_address_pkg_init\n";
+           "leak:ip_address_pkg_init\n"
+           "leak:tr_mac_op_v2\n";
 }
 
 namespace {

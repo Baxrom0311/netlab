@@ -34,6 +34,7 @@
 #include <vector>
 
 #include "netlab/process/kp.hpp"
+#include "netlab/refport/ref_process.hpp"
 #include "netlab/refport/unimplemented.hpp"
 #include "struct_fields.hpp"
 
@@ -329,8 +330,20 @@ void op_prg_log_entry_write(::Log_Handle handle, const char* format, ...) {
 
 // ---- op_sim_* ---------------------------------------------------------------------------------
 double op_sim_time(void) { return kp::op_sim_time_sec().value_or(0.0); }
+// Records the end, then DOES NOT RETURN -- finding K42. kp::op_sim_end keeps returning, because
+// ours is a simulation TIME chosen as the minimum over every call (Network::end_simulation, with
+// a module-id tie-break that the determinism contract rests on) and because our own C++ uses it
+// that way at 65 sites. This boundary is the only place the reference's C reaches it, and there
+// the reference's assumption is the opposite, so the two meanings part here and nowhere else.
 void op_sim_end(const char* l1, const char* l2, const char* l3, const char* l4) {
     (void) kp::op_sim_end(sv(l1), sv(l2), sv(l3), sv(l4));
+    std::string text;
+    for (const char* part : {l1, l2, l3, l4}) {
+        if (part == nullptr || *part == '\0') continue;
+        if (!text.empty()) text += ' ';
+        text += part;
+    }
+    throw netlab::refport::SimEnded{std::move(text)};
 }
 void op_sim_message(const char* l1, const char* l2) { (void) kp::op_sim_message(sv(l1), sv(l2)); }
 void op_sim_error(int severity, const char* l1, const char* l2) {
