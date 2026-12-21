@@ -162,6 +162,7 @@ Development build: Debug, unoptimised, ASan + UBSan, GCC 15.2.0, on this machine
 | `netlab_openflow_tests`, GCC 15.2.0 | **114,064 assertions over 100 cases, all passed** |
 | `netlab_openflow_tests`, Clang 21.1.8 | **114,064 assertions over 100 cases, all passed** - the same count, built and run, not just syntax-checked |
 | `ctest -E "collisions\|validate_suite"`, GCC 15.2.0 | **41 of 41 passed**, 1519.82 s |
+| the determinism cases under Clang 21.1.8 as well as GCC | the same 12 configurations, both |
 | round trip | **143 of 143** byte-exact, across all **30** message types |
 | round-trip sensitivity | 31,690 single-byte mutations, all caught |
 | Open vSwitch corpus, OpenFlow 1.3 vectors | 42, of which 3 negative; **all 39 well-formed decode**, all 3 refused |
