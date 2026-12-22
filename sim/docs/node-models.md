@@ -214,8 +214,10 @@ one of them `ptp` with one channel. All fourteen are D3 as well, not merely D2:
 `netlab_device_coverage_tests` instantiates each and runs it through the kernel for a simulated
 second, asking the running modules for their point-to-point transmitter and receiver statistics, and
 `ran` went 22 -> 36 there. What the model does inside those devices is its unconnected branch and
-only that, because nothing in this product creates a link object (finding K43), so the figure is
-honest about reach: the devices build and run, and the ring does not form.
+only that. On 2026-12-21 the reason was that nothing in this product created a link object
+(finding K43); since 2026-12-22 one can be created and the reason is that a device on its own has
+none - see "Links exist" below. Either way the figure is honest about reach: the devices build and
+run, and the ring does not form.
 
 **The 47 that are model-complete** are the 33 named here plus the fourteen Token Ring devices
 `tr_mac_op_v2` completed on 2026-12-21. The 33 are the 4 module-less nodes, 4 single-processor configuration
@@ -231,6 +233,50 @@ ethernet devices that have transceivers - hubs, switches, bridges and layer-4 sw
 fourteen Token Ring devices `tr_mac_op_v2` added on 2026-12-21. Earlier the same day the figure was
 30, and before the transceiver mapping it was 8 with all 25 ethernet devices refused; the next
 subsection is what changed and why.
+
+### Links exist; the census does not move, and why (2026-12-22)
+
+`process::Network` creates point transmitters, point receivers, their channels and simplex and
+duplex point-to-point links (finding K43, `sim/docs/process.md` 8.1), and `instantiate_device`
+creates a library device's `ptp` transceivers as those objects. Measured by
+`netlab_device_coverage_tests`, GCC 15.2.0, the development build, tree at the tip of
+`sim/k43-link-objects`:
+
+| | before | after |
+|---|---|---|
+| **D1** model-complete | 47 | **47** |
+| **D2** buildable | 44 | **44** |
+| **D3** devices with transceivers that run | 36 | **36** |
+| devices one model short | 87 | **87** |
+| registry | 92 | **92** |
+| point transmitter / receiver objects in those 36 devices | 0 / 0 | **1264 / 1264** |
+
+**Nothing moved, and that is the right answer rather than a disappointing one.** D1 counts process
+models and none was added. D2 and D3 are properties of one device on its own, and a link is not
+part of a device - it joins two. The five figures above the last row are the control: they were
+expected not to move and did not. The last row is what did: every one of the 2528 transceivers in
+the 36 devices was a processor the day before and is the reference's own object type now, each
+with one channel under a `channel` compound, which the D3 case asserts for all of them.
+
+**What a link buys, and what it does not yet.** Two `tr2_switch_adv` devices joined by a duplex
+link on port 0 are built by the `[links]` case: port 0's MAC reaches its transmitter, the link, the
+far receiver and the far MAC by the reference's own walk, and port 1 of each is still the
+unconnected port. The case **does not run them**, and says so: with a link attached,
+`tr_mac_op_v2`'s `init` takes its connected branch and stops at the process registry's pointer
+attribute (finding K49). So the fourteen Token Ring devices are D3 exactly as before - they build
+and run, each alone, on their unconnected branch - and a ring still does not form. The obstacle
+has moved from "no link can exist" to one named attribute type.
+
+**How much of the library this sits under.** Counted over the 555 reference sources on 2026-12-22:
+209 `op_topo_*` calls name a point transceiver, a channel or a point-to-point link type, in 34
+files, 13 of them process models; **302 of the 401 devices** name at least one of those 13
+(`tpal_v3` 214, `ip_dispatch` 213, `rsvp` 180, `igrp` 148, `ethernet_mac_v2` 118,
+`ams_atm_signaling` 70, `ams_atm_sw_v3` 70, `bridge_dispatch_v2` 57, `tr_mac_op_v2` 54,
+`frms_frad_mgr_v2` 35). It is a lower bound - only 38 of the 165 models the library names ship as
+`.pr.c` - and structurally the ceiling is the **357** devices that carry at least one transceiver.
+Bus and radio are not covered: 33 more calls name a bus, tap, radio or antenna type, 3 of their
+files outside the 34, and the 134 `bus` and 179 `radio` transceivers of the library are refused
+exactly as before.
 
 ### The transceiver mapping, and a correction this section had to make
 

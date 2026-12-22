@@ -2,9 +2,11 @@
 // Notification-log entries, warnings and the trace lines of the OSPF model
 // (spec-ospf.md section 15).
 //
-// The reference model gates every trace line on `op_prg_odb_ltrace_active(<tag>)`. Our KP layer
-// answers that predicate with a constant false, so the module carries its own trace-tag set
-// (spec 17.5): a test enables the tags it wants and reads the recorded lines back. The literal
+// The reference model gates every trace line on `op_prg_odb_ltrace_active(<tag>)`. This module
+// carries its own trace-tag set (spec 17.5): a test enables the tags it wants and reads the
+// recorded lines back. That was written when the KP answered a constant false; since #256 it
+// answers from `Network`'s label registry, so the KP route works too and this set is now a second
+// way in rather than the only one. It is kept because the tests read lines back through it. The literal
 // texts below are observable outputs an acceptance test matches on, so they are data.
 #include <cstddef>
 #include <cstdint>

@@ -1270,7 +1270,11 @@ KpStatus op_sim_error(SimErrorKind kind, std::string_view line1, std::string_vie
     }
     return {};
 }
-bool op_sim_debug() { return false; }
+// SimE_Debug (`p_fsm_dec.h:76`): the flag both ODB trace gates test before the registry.
+bool op_sim_debug() {
+    ProcessorModule* m = ::netlab::process::kp::cur();
+    return m != nullptr && m->network().debug_mode();
+}
 // Semantics from `ip/ip_ot_support.ex.c:215`, which names its report table "at End of Simulation"
 // when this is true and "at <n> seconds" otherwise.
 bool op_sim_at_end() {
@@ -1454,8 +1458,18 @@ KpStatus op_prg_odb_print_minor(std::string_view line1, std::string_view line2, 
     m->network().log_at(*m, m->hname() + ":   " + join({line1, line2, line3}));
     return {};
 }
-bool op_prg_odb_ltrace_active(std::string_view) { return false; }
-bool op_prg_odb_trace_active() { return false; }
+// Both answer from the network's ODB state, which gates on debug mode first exactly as
+// `op_kp_cover.h:1564-1565` gates on `SimE_Debug`. Out of context they answer false rather than
+// failing: the reference's are macros that expand to an expression, so there is no call for a
+// context to be missing from, and a trace gate is the one predicate a caller cannot check.
+bool op_prg_odb_ltrace_active(std::string_view label) {
+    ProcessorModule* m = ::netlab::process::kp::cur();
+    return m != nullptr && m->network().trace_label_active(label);
+}
+bool op_prg_odb_trace_active() {
+    ProcessorModule* m = ::netlab::process::kp::cur();
+    return m != nullptr && m->network().global_trace_active();
+}
 bool op_prg_odb_pktrace_active(const packet::Packet& pk) { return pk.valid() && pk.tracing(); }
 void op_prg_odb_bkpt(std::string_view) {}
 KpStatus op_prg_odb_command_register(std::string_view label, std::string_view command, std::string_view help,
@@ -1890,7 +1904,7 @@ KpResult<ObjId> op_topo_child(ObjId parent, ObjType type, int index) {
     if (!m->network().valid(parent) || index < 0) return kp_fail(KpError::InvalidObject);
     int n = 0;
     for (ObjId c : m->network().object(parent).children) {
-        if (m->network().object(c).type != type) continue;
+        if (!matches(m->network().object(c).type, type)) continue;
         if (n == index) return c;
         ++n;
     }
@@ -1901,22 +1915,26 @@ KpResult<int> op_topo_child_count(ObjId parent, ObjType type) {
     if (!m->network().valid(parent)) return kp_fail(KpError::InvalidObject);
     int n = 0;
     for (ObjId c : m->network().object(parent).children)
-        if (m->network().object(c).type == type) ++n;
+        if (matches(m->network().object(c).type, type)) ++n;
     return n;
 }
-KpResult<ObjId> op_topo_assoc(ObjId module, TopoAssoc assoc, ObjType type, int index) {
+// Any object and any type or meta type since finding K43; Network::associations holds the table.
+KpResult<ObjId> op_topo_assoc(ObjId obj, TopoAssoc assoc, ObjType type, int index) {
     NETLAB_KP_CTX(m);
-    if (!m->network().module(module)) return kp_fail(KpError::InvalidObject);
-    if (type != ObjType::Stream && type != ObjType::Statwire) return kp_fail(KpError::InvalidArgument);
-    auto v = m->network().associations(module, assoc, type);
+    if (!m->network().valid(obj)) return kp_fail(KpError::InvalidObject);
+    auto v = m->network().associations(obj, assoc, type);
     if (index < 0 || static_cast<std::size_t>(index) >= v.size()) return kp_fail(KpError::NotFound);
     return v[static_cast<std::size_t>(index)];
 }
-KpResult<int> op_topo_assoc_count(ObjId module, TopoAssoc assoc, ObjType type) {
+KpResult<int> op_topo_assoc_count(ObjId obj, TopoAssoc assoc, ObjType type) {
     NETLAB_KP_CTX(m);
-    if (!m->network().module(module)) return kp_fail(KpError::InvalidObject);
-    if (type != ObjType::Stream && type != ObjType::Statwire) return kp_fail(KpError::InvalidArgument);
-    return static_cast<int>(m->network().associations(module, assoc, type).size());
+    if (!m->network().valid(obj)) return kp_fail(KpError::InvalidObject);
+    return static_cast<int>(m->network().associations(obj, assoc, type).size());
+}
+KpResult<std::vector<ObjId>> topo_connecting(ObjId from, ObjId to, ObjType type) {
+    NETLAB_KP_CTX(m);
+    if (!m->network().valid(from) || !m->network().valid(to)) return kp_fail(KpError::InvalidObject);
+    return m->network().connections(from, to, type);
 }
 KpResult<ObjId> op_topo_connect(ObjId stream_or_wire, ObjId module) {
     NETLAB_KP_CTX(m);

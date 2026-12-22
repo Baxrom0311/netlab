@@ -120,7 +120,9 @@ inline constexpr int kExportImportNonDet = -1;
 
 // ---- spec 16.3: the ODB trace tags -------------------------------------------------------------
 // The ten tag strings the reference tests, in the order section 16.3 lists them. Our engine's
-// `op_prg_odb_ltrace_active` is always false (sim/docs/process-kp-coverage.md), so every trace
+// `op_prg_odb_ltrace_active` answers from `Network`'s label registry since #256 -- it needs
+// `set_debug_mode(true)` and the label enabled, and is off by default. Before that it was an
+// unconditional false (sim/docs/process-kp-coverage.md), so every trace
 // block is dead by construction; the tags are kept so that a future debugger can switch them on
 // under the same names.
 namespace odb {

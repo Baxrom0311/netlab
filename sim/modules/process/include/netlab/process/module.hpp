@@ -77,6 +77,32 @@ struct ModuleAttrs {
     std::uint32_t subqueues = 1;               // queue modules
     std::uint64_t pk_capacity = Subqueue::kInfinite;
     std::uint64_t bit_capacity = Subqueue::kInfinite;
+    std::uint32_t channels = 1;                // PtTx / PtRx modules: channel children
+};
+
+// A point-to-point link (finding K43). What is written here becomes the link object's attributes
+// under the reference's own names; a member left at its "not stated" value writes no attribute, so
+// a model that reads it gets the failure the reference's own error path is written for and not a
+// plausible number.
+struct LinkAttrs {
+    double data_rate = 0.0;       // "data rate", bits/sec; 0 = not stated
+    SimTime delay{};              // "delay", written in seconds
+    double ber = 0.0;             // "ber"
+    bool condition = true;        // "condition": enabled
+    std::uint32_t channel_count = 1;
+    std::string packet_formats;   // "packet formats"; empty = not stated
+    // Whether the link also carries packets: a stream from each transmitter's output 0 to the
+    // far receiver's input 0 with `delay`, owned by the link and NOT reported as a stream
+    // association of either transceiver (the reference's transmitter has no output stream).
+    bool carry = true;
+};
+// The transceivers a link joins. A simplex link runs tx_a -> rx_b and leaves the other two
+// invalid; a duplex link names all four, tx_a and rx_a in one node and tx_b and rx_b in another.
+struct LinkEnds {
+    ObjId tx_a = kInvalidObjId;
+    ObjId rx_a = kInvalidObjId;
+    ObjId tx_b = kInvalidObjId;
+    ObjId rx_b = kInvalidObjId;
 };
 
 struct NetworkConfig {
@@ -232,6 +258,10 @@ public:
     ProHandle root() const { return root_; }
     Process* current() const { return cur_proc_; }
     void* modmem() const { return modmem_; }
+    // Keeps `p` alive for as long as this module lives. For a resource a model holds through a
+    // handle that cannot own it -- the refport shim's Sbhandle is a bare pointer, and the
+    // reference's models never destroy the buffers they create.
+    void keep_alive(std::shared_ptr<void> p) { kept_.push_back(std::move(p)); }
     void set_modmem(void* m) { modmem_ = m; }
     std::size_t live_processes() const;
 
@@ -388,6 +418,7 @@ private:
     std::vector<std::uint32_t> dead_;  // slots destroyed during the current dispatch
     ProHandle root_{};
     void* modmem_ = nullptr;
+    std::vector<std::shared_ptr<void>> kept_;
     std::uint64_t pro_counter_ = 0;  // RNG substream of the next process (never reused)
 
     std::vector<InStream> in_;
@@ -454,6 +485,9 @@ public:
     // Compound attribute `name` of `owner`: a Generic object whose rows are Generic children.
     KpResult<ObjId> add_compound(ObjId owner, std::string name);
     KpResult<ObjId> add_row(ObjId compound);
+    // A simplex or duplex point-to-point link between PtTx / PtRx modules: an object of type
+    // LinkSimplex / LinkDuplex under the top-level object. Each transceiver joins at most one link.
+    KpResult<ObjId> add_link(std::string name, LinkEnds ends, LinkAttrs attrs = {});
 
     // attributes
     // Writing an attribute of a stream or statistic wire updates the live object (its triggers,
@@ -545,6 +579,35 @@ public:
     // called under the lock: a print procedure may itself log.
     FieldPrintProc field_print_proc(std::string_view format, std::string_view field) const;
 
+    // ---- ODB debug state: op_sim_debug, op_prg_odb_trace_active, op_prg_odb_ltrace_active ----
+    // The reference builds this gate TWICE. Without `OPD_ALLOW_ODB` every one of the three is the
+    // literal constant `OPC_FALSE` (`op_kp_cover.h:1543-1547`); with it, each first tests the
+    // run-time global `SimE_Debug` (`p_fsm_dec.h:76`) and only then consults the kernel's label
+    // registry -- `(SimE_Debug == OPC_FALSE ? OPC_FALSE : prim_prg_odb_ltrace_active (label))`,
+    // `op_kp_cover.h:1564-1565`. So the two levels are the reference's own structure, not ours:
+    // debug off answers false whatever the registry holds, and that is why the default here is off
+    // and why `op_sim_debug()` returning false by default is correct rather than missing.
+    //
+    // `prim_prg_odb_ltrace_active` itself is a `SIM_EXPORT` declaration only
+    // (`prg_prim_prototypes.h:141-142`) -- the registry's contents live in the closed kernel
+    // binary and are in neither the 555 reference sources nor the 199 kernel headers. What the
+    // headers do settle is its SHAPE: a label-keyed predicate (`const char* label`), read under a
+    // global debug flag, with a global all-events flag beside it
+    // (`SimI_Debug_Global_Trace`, `p_debug_dec.h:28`) and per-module overrides
+    // (`event_mod_trace`, `debug_pro_trace`, `p_debug_dec.h:34-43`). This is that shape: a set of
+    // enabled labels plus the two flags. Ordered and never hashed, like `odb_cmds_` beside it,
+    // because what a trace prints must not depend on a container's iteration order.
+    void set_debug_mode(bool on);
+    bool debug_mode() const;
+    void set_global_trace(bool on);
+    void enable_trace_label(std::string label);
+    void disable_trace_label(std::string_view label);
+    // op_prg_odb_ltrace_active: debug_mode() AND the label is enabled.
+    bool trace_label_active(std::string_view label) const;
+    // op_prg_odb_trace_active: debug_mode() AND the global event-trace flag.
+    bool global_trace_active() const;
+    std::vector<std::string> trace_labels() const;  // enabled labels, sorted
+
     // op_prg_odb_command_register: the debugger commands models have offered, by command name.
     // The reference's interactive debugger calls them; nothing in a run does.
     using OdbCommand = std::function<int(std::string_view, void*)>;
@@ -606,8 +669,24 @@ public:
     };
     const StreamRec* stream(ObjId id) const;
     const WireRec* statwire(ObjId id) const;
-    // Streams (ObjType::Stream) or statwires (ObjType::Statwire) attached to `module`, by objid.
-    std::vector<ObjId> associations(ObjId module, TopoAssoc assoc, ObjType type) const;
+    struct LinkRec {
+        LinkEnds ends;
+        ObjId node_a = kInvalidObjId, node_b = kInvalidObjId;
+        bool duplex = false;
+        ObjId carrier_ab = kInvalidObjId, carrier_ba = kInvalidObjId;
+    };
+    const LinkRec* link(ObjId id) const;
+    // The link a transmitter or receiver is attached to, or nullopt.
+    std::optional<ObjId> link_of(ObjId transceiver) const;
+    // What op_topo_assoc answers: the objects matching `type` (a type or a meta type) associated
+    // with `obj` in that direction, each once. The table of who is associated with whom, and the
+    // reference call site each row was read from, is in sim/docs/process.md ("Topology
+    // associations"). Order is a property of the objects alone: connections in objid order, a
+    // link's `a` end before its `b` end.
+    std::vector<ObjId> associations(ObjId obj, TopoAssoc assoc, ObjType type) const;
+    // What the reference's op_topo_connect pair answers (NOT kp::op_topo_connect, see finding
+    // K26): the objects matching `type` that run from `from` to `to`.
+    std::vector<ObjId> connections(ObjId from, ObjId to, ObjType type) const;
 
     // statistics (deterministic order)
     const std::vector<Sample>* local_stat(ObjId module, std::string_view name, int index = kStatIndexNone) const;
@@ -643,6 +722,8 @@ private:
     KpStatus post_failure(ObjId obj, SimTime at, bool recover);
     void apply_statwire_attr(ObjId wire, std::string_view name, const AttrValue& v);
     void apply_stream_attr(ObjId stream, std::string_view name, const AttrValue& v);
+    void apply_channel_attr(ObjId obj, std::string_view name, const AttrValue& v);
+    bool is_carrier(ObjId stream) const;
 
     NetworkConfig cfg_;
     std::unique_ptr<kernel::Simulation> sim_;
@@ -658,6 +739,8 @@ private:
     std::map<ObjId, kernel::PartitionId> node_part_;
     std::map<ObjId, StreamRec> streams_;
     std::map<ObjId, WireRec> wires_;
+    std::map<ObjId, LinkRec> links_;
+    std::map<ObjId, ObjId> link_of_;  // transceiver -> link
     std::map<std::pair<kernel::ModuleId, kernel::ModuleId>, SimTime> lookahead_;
     std::vector<packet::PacketIdGenerator> pk_ids_;
     // Statistic collection policy (findings U1/K5). Two ordered lists rather than a set, because
@@ -685,6 +768,9 @@ private:
         void* state = nullptr;
     };
     std::map<std::string, OdbEntry, std::less<>> odb_cmds_;  // guarded by mu_; ordered, never hashed
+    std::set<std::string, std::less<>> trace_labels_;       // guarded by mu_; ordered, never hashed
+    bool debug_mode_ = false;                                // SimE_Debug
+    bool global_trace_ = false;                              // SimI_Debug_Global_Trace
     std::vector<RunError> errors_;
     std::vector<LogEntry> log_;
     mutable std::size_t logs_capped_ = 0;
