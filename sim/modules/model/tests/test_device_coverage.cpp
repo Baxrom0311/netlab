@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <map>
 #include <memory>
@@ -71,8 +72,9 @@ std::string read_file(const fs::path& p) {
 // 1264 -> 1266 on 2026-12-22: ethernet_lan_probe_adv and tr_pkt_analyzer_adv, one of each apiece.
 // 1267 -> 1552 on the merge of the same day: the four token-ring hubs (60 of each), the four
 // FDDI hubs (60) and the six telecom devices (165).
-constexpr std::size_t kPtTxObjects = 1552;
-constexpr std::size_t kPtRxObjects = 1552;
+// 1552 -> 1554 with the tail: `Packet Discarder`'s two of each.
+constexpr std::size_t kPtTxObjects = 1554;
+constexpr std::size_t kPtRxObjects = 1554;
 
 // The reference's CPU never frees what a CPU is made of (finding K53 (f)): 610 bytes in 12
 // allocations over the two devices below that carry one, measured in this binary on 2026-12-22.
@@ -319,12 +321,22 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     // tr_mac_interface's one device and the hub and telecom models' fourteen share no device, so
     // the merge is the sum of the moves -- registry 102, D1 65, D2 61, one short 76, one-short D2
     // 60, partial 254, uncovered 82 -- and that it IS the sum was found by running it.
-    CHECK(have.size() == 102);          // process models in the assembled registry
-    CHECK(c.model_complete == 65);      // D1
-    CHECK(c.buildable == 61);           // D2
-    CHECK(one_short == 76);             // devices exactly one process model short
-    CHECK(one_short_txfree == 36);      // ...of which transceiver-free (the pre-mapping D2 route)
-    CHECK(one_short_d2 == 60);          // ...of which D2 the moment that model lands, under the mapping
+    // Moved 2026-12-22 by the tail (refport/src/refport_tail_models.cpp): eight generated models,
+    // each the only model one device lacked -- test_flow_parameters, no_attributes (lightweight_node),
+    // at_attribute_definer (Reachability_Info_Config), dist_source (Dist Outcome Visualizer),
+    // jam_pulse_proc (jam_pulsed_adv), simple_jammer_source (jam_sb_adv), oms_packet_discarder
+    // (Packet Discarder) and pnni_overload_proc (PNNI Overload). Registry 102 -> 110, D1 65 -> 73,
+    // D2 61 -> 67 (the jammers have radio transmitters and are refused by name below), one short
+    // 76 -> 68 and one_short_d2 60 -> 54, the same devices leaving and none joining, uncovered
+    // 82 -> 74. one_short_txfree 36 -> 31 IS THE CONTROL MOVING, AND BY EXACTLY ITS OWN MEMBERS:
+    // five of the eight devices are transceiver-free configuration objects that were on that list,
+    // and they left it by becoming complete; no device joined it. 36 - 5 = 31.
+    CHECK(have.size() == 110);          // process models in the assembled registry
+    CHECK(c.model_complete == 73);      // D1
+    CHECK(c.buildable == 67);           // D2
+    CHECK(one_short == 68);             // devices exactly one process model short
+    CHECK(one_short_txfree == 31);      // ...of which transceiver-free (the pre-mapping D2 route)
+    CHECK(one_short_d2 == 54);          // ...of which D2 the moment that model lands, under the mapping
     // The relationships, which must hold whatever those three become.
     CHECK(c.devices == 401);
     CHECK(c.module_less == 4);
@@ -334,7 +346,7 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     // The two remaining rows of the census table in node-models.md. The identity above fixes
     // their sum and not the split, so the table was published with two rows nothing asserted.
     CHECK(c.partial == 254);
-    CHECK(c.uncovered == 82);
+    CHECK(c.uncovered == 74);
     // Every model-complete device has an empty missing list and every other device has a non-empty
     // one: the predicate and the list say the same thing.
     std::size_t complete = 0;
@@ -481,7 +493,16 @@ TEST_CASE("what the mapping refuses, it refuses by name", "[devices][coverage][t
         if (d.model_complete() && !d.buildable()) refused.emplace(d.name, d.unbuildable);
     // Four since 2026-12-22: `ethernet_pkt_analyzer_adv` became model-complete with
     // `oms_resource_manager` and has the station's four-channel transceivers.
-    REQUIRE(refused.size() == 4);
+    // Six since the tail: the two jammers, whose transmitters are radios.
+    REQUIRE(refused.size() == 6);
+    for (const char* jammer : {"jam_pulsed_adv", "jam_sb_adv"}) {
+        REQUIRE(refused.count(jammer) == 1);
+        // jam_pulsed_adv is refused twice: the radio, and the statistic wire from it to the
+        // source (`radio transmitter.busy`, which jam_pulse_proc waits for). jam_sb_adv once.
+        bool radio = false;
+        for (const auto& why : refused[jammer]) radio = radio || why.find("is a radio") != std::string::npos;
+        CHECK(radio);
+    }
     CHECK(refused.count("ethernet_pkt_analyzer_adv") == 1);
     CHECK(refused["ethernet_pkt_analyzer_adv"].front().find("4 channels") != std::string::npos);
     CHECK(refused.count("ethernet_station_adv") == 1);
@@ -556,7 +577,7 @@ TEST_CASE("every buildable device instantiates", "[devices][coverage]") {
     // The figure the document publishes for D2. It moves only when a transceiver mapping or a new
     // model lands, and when it moves this line is what makes somebody say so.
     CHECK(buildable.size() == c.buildable);
-    CHECK(c.buildable == 61);  // pinned with the census above and with node-models.md 2a
+    CHECK(c.buildable == 67);  // pinned with the census above and with node-models.md 2a
 }
 
 TEST_CASE("a buildable device is exercised, not merely constructed", "[devices][coverage]") {
@@ -659,7 +680,9 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
     // this file; here it only starts, finds no link behind any port and waits.
     // 52 since `fddi_hub_proc` and `telecom_switch`: four FDDI hubs with 60 ports and six telecom
     // devices with 165, which is the 1326 -> 1551. 53 and 1552 on the merge of the two branches.
-    CHECK(ran == 53);
+    // 54 since the tail: `Packet Discarder`, two point-to-point transmitters and two receivers,
+    // which is the 1552 -> 1554.
+    CHECK(ran == 54);
     // The point transmitter and receiver objects those 36 devices hold between them.
     CHECK(pttx == kPtTxObjects);
     CHECK(ptrx == kPtRxObjects);
@@ -718,6 +741,124 @@ TEST_CASE("the devices oms_resource_manager completed run the reference's CPU",
         const auto handle = entry->pointers.find("resource handle");
         REQUIRE(handle != entry->pointers.end());
         CHECK(handle->second != nullptr);
+    }
+}
+
+// ---- D3 for the devices the tail models completed (2026-12-22) ---------------------------------
+// Each is one process from refport/src/refport_tail_models.cpp, the reference's own generated C.
+// What each case asserts is what that model's source says it does; four of the six are
+// configuration objects with one state and no traffic, and the cases say so rather than claim
+// an exchange. The two jammers (`jam_pulsed_adv`, `jam_sb_adv`) are D1 and not D2: their radio
+// transmitters are radios, which the transceiver mapping refuses by name (the case above).
+
+namespace {
+struct TailRun {
+    process::ObjId module = process::kInvalidObjId;
+    std::string state;
+    std::uint64_t invocations = 0;
+    bool ended = false;
+    std::string end_message;
+    std::vector<std::string> errors;
+};
+TailRun run_tail_device(const char* device, const char* module_name, const char* model, double seconds,
+                        const std::function<void(process::Network&, process::ObjId)>& before,
+                        const std::function<void(process::Network&, const TailRun&)>& after) {
+    const auto lib = load_library();
+    const NodeModel* nm = nullptr;
+    for (const auto* x : devices_of(lib))
+        if (x->name == device) nm = x;
+    REQUIRE(nm != nullptr);
+    process::Network net(process::NetworkConfig{});
+    auto env = std::make_shared<apps::AppsEnv>();
+    register_everything(net, env);
+    auto inst = model::instantiate_device(net, *nm);
+    REQUIRE(inst.has_value());
+    TailRun r;
+    r.module = inst->module(module_name);
+    REQUIRE(net.attr(r.module, "process model") == process::AttrValue{std::string(model)});
+    if (before) before(net, r.module);
+    (void)net.run_until(SimTime::from_seconds(seconds), false);
+    r.ended = net.sim_ended();
+    r.end_message = net.end_message();
+    for (const auto& e : net.errors()) r.errors.push_back(e.message);
+    process::ProcessorModule* m = net.module(r.module);
+    REQUIRE(m != nullptr);
+    process::Process* root = m->process(m->root());
+    REQUIRE(root != nullptr);
+    r.state = std::string(root->engine().state_name());
+    r.invocations = root->engine().invocations();
+    if (after) after(net, r);
+    return r;
+}
+}  // namespace
+
+TEST_CASE("the library devices the tail models completed run, and do what their model says",
+          "[devices][coverage][tail]") {
+    SECTION("test_flow_parameters: one state, begsim off, nothing ever enters it") {
+        const auto r = run_tail_device("test_flow_parameters", "p_0", "test_flow_parameters", 1.0, {}, {});
+        CHECK(r.errors.empty());
+        CHECK(r.invocations == 0);
+    }
+    SECTION("lightweight_node: no_attributes ends the run at time zero, in the reference's words") {
+        const auto r = run_tail_device("lightweight_node", "no_attrs", "no_attributes", 1.0, {}, {});
+        CHECK(r.ended);
+        CHECK(r.invocations == 1);
+        CHECK(r.end_message.find("This network contains special nodes that do not support discrete event simulations.") !=
+              std::string::npos);
+    }
+    SECTION("Reachability_Info_Config: publishes `RA Export Status` 0, the .pr.m's default") {
+        std::optional<process::AttrValue> status;
+        const auto r = run_tail_device(
+            "Reachability_Info_Config", "attribute_definer", "at_attribute_definer", 1.0, {},
+            [&](process::Network& net, const TailRun& t) {
+                for (const auto& e : net.registry().entries_of(net.object(t.module).parent))
+                    if (e.name == "Reachability Analysis" && e.module == t.module)
+                        if (auto it = e.attrs.find("RA Export Status"); it != e.attrs.end()) status = it->second;
+            });
+        CHECK(r.errors.empty());
+        CHECK(r.state == "Init");
+        REQUIRE(status.has_value());
+        CHECK(*status == process::AttrValue{0.0});
+    }
+    SECTION("Dist Outcome Visualizer: ten thousand outcomes of uniform (10, 100), its declared default") {
+        std::size_t n = 0;
+        double lo = 1e9, hi = -1e9;
+        const auto r = run_tail_device("Dist Outcome Visualizer", "dist_source", "dist_source", 1.0, {},
+                                       [&](process::Network& net, const TailRun& t) {
+                                           if (const auto* s = net.local_stat(t.module, "Distribution.Distribution Outcomes", 0)) {
+                                               n = s->size();
+                                               for (const auto& x : *s) {
+                                                   lo = std::min(lo, x.value);
+                                                   hi = std::max(hi, x.value);
+                                               }
+                                           }
+                                       });
+        CHECK(r.errors.empty());
+        CHECK(n == 10000);
+        CHECK(lo >= 10.0);
+        CHECK(hi < 100.0);
+    }
+    SECTION("PNNI Overload: with PNNI routing and no rows it reaches `Init` and schedules nothing") {
+        // The simulation attribute is set because the model reads it uninitialised when it is
+        // absent (finding K87 (a)).
+        const auto r = run_tail_device("PNNI Overload", "overload_config", "pnni_overload_proc", 1.0,
+                                       [](process::Network& net, process::ObjId) {
+                                           net.set_sim_attr("ATM Dynamic Routing Protocol", process::AttrValue{std::int64_t{1}});
+                                       },
+                                       {});
+        CHECK(r.errors.empty());
+        CHECK(r.state == "Init");
+        CHECK(r.invocations == 2);  // begsim into `wait`, its own self interrupt into `Init`
+    }
+    SECTION("Packet Discarder: alone, it runs INIT and waits for a packet") {
+        // INIT makes the channel of each of its transmitters that is attached to a link infinitely
+        // fast (ref/src/oms_packet_discarder.pr.c:150-160, the test at :153). Alone the device's
+        // two transmitters are attached to none, so nothing changes; what it does with packets is
+        // netlab_refport_tests [oms_packet_discarder].
+        const auto r = run_tail_device("Packet Discarder", "pkt_dropper", "oms_packet_discarder", 1.0, {}, {});
+        CHECK(r.errors.empty());
+        CHECK(r.state == "WAIT");
+        CHECK(r.invocations == 1);
     }
 }
 
