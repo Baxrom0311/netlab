@@ -613,7 +613,11 @@ struct ObjPos {
 };
 KpResult<ObjPos> op_ima_obj_pos_get(ObjId obj);
 KpStatus op_ima_obj_pos_notification_register();    // Unimplemented
-KpStatus op_ima_obj_command();                      // Unimplemented
+// `command` on a transceiver or one of its channels, delivered to the transceiver's process as a
+// forced remote interrupt with the code the transceiver's process model declares for it
+// (FsmDef::commands). The reference's `abort` on a transmitter channel is the one this tree
+// declares. NotFound otherwise.
+KpStatus op_ima_obj_command(ObjId obj, std::string_view command);
 KpStatus op_ima_obj_event_notify();                 // Unimplemented
 // One opaque pointer per topology object, for state a model keeps outside the module that owns the
 // object (a transceiver channel's pipeline state, a receiver's). Not owned by the kernel.

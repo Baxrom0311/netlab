@@ -32,9 +32,10 @@ using ObjId = std::uint32_t;
 inline constexpr ObjId kInvalidObjId = static_cast<ObjId>(-2147483647);  // 0x80000001
 
 // Object types. Network creates Network, Node, Processor, Queue, Stream, Statwire, Subqueue,
-// Generic, and since finding K43 PtTx, PtRx, PtTxCh, PtRxCh, LinkSimplex and LinkDuplex. The rest
-// exist so that a ported model can name the topology objects the real kernel knows; nothing
-// creates the bus, tap, radio, antenna, subnet, path, demand or wireless-domain types.
+// Generic, since finding K43 PtTx, PtRx, PtTxCh, PtRxCh, LinkSimplex and LinkDuplex, and since
+// finding K79 BusTx, BusRx, BusTxCh, BusRxCh, LinkBus and LinkTap. The rest exist so that a ported
+// model can name the topology objects the real kernel knows; nothing creates the radio, antenna,
+// subnet, path, demand or wireless-domain types.
 //
 // The Meta* values are the reference's object META types (`kernel_include/p_obj_mtype_const.h:
 // 29-39`, which numbers them straight after the last object type for the same reason they sit at
@@ -240,7 +241,7 @@ enum class IntrptMethod : std::uint8_t { Scheduled, Forced };
 // PtTx and PtRx are the reference's point-to-point transmitter and receiver: a distinct object type
 // with channel children, which a link attaches to (Network::add_link). Here each still runs a
 // process model, because this product's transceiver pipeline is one.
-enum class ModuleKind : std::uint8_t { Processor, Queue, PtTx, PtRx };
+enum class ModuleKind : std::uint8_t { Processor, Queue, PtTx, PtRx, BuTx, BuRx };
 enum class SimErrorKind : std::uint8_t { Abort, Warning, Recover, Diagnostic };
 
 // OPNET's double sentinels. Verified in the shipped files: the `intrpt interval` attribute's

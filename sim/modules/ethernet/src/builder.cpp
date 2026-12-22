@@ -206,6 +206,30 @@ BusNode EthBuilder::add_bus(const std::string& name, int taps, double rate, kern
     net_->set_attr(bus.medium, "data rate", process::AttrValue{rate});
     bus.taps = taps;
     for (int i = 0; i < taps; ++i) net_->set_attr(bus.medium, std::format("tap {} offset", i), process::AttrValue{0.0});
+    if (!buses_) {
+        buses_ = std::make_shared<std::vector<PendingBus>>();
+        // The reference's objects for what was built here: a bus link per medium, and per station
+        // a bus transmitter, a bus receiver and the tap that joins them to the bus.
+        net_->before_start([pending = buses_](process::Network& n) -> process::KpStatus {
+            for (const PendingBus& b : *pending) {
+                process::BusAttrs ba;
+                ba.data_rate = b.rate;
+                ba.medium = b.medium;
+                auto id = n.add_bus(b.name, ba);
+                if (!id) return process::kp_fail(id.error());
+                for (const PendingBus::Tap& t : b.taps) {
+                    if (auto r = n.make_bus_transceiver(t.tx, process::ModuleKind::BuTx); !r) return r;
+                    if (auto r = n.make_bus_transceiver(t.rx, process::ModuleKind::BuRx); !r) return r;
+                    auto tap = n.add_tap(std::format("{}_tap_{}", b.name, t.index), *id, process::TapEnds{t.tx, t.rx});
+                    // A station in another partition gets no tap, and the medium ends the run
+                    // saying so when it starts (BusMedium::init_enter).
+                    if (!tap && tap.error() != process::KpError::CrossPartition) return process::kp_fail(tap.error());
+                }
+            }
+            return {};
+        });
+    }
+    buses_->push_back(PendingBus{name, bus.medium, rate, {}});
     return bus;
 }
 
@@ -225,7 +249,7 @@ CoaxStation EthBuilder::add_coax_station(const std::string& name, const BusNode&
     }();
 
     process::ModuleAttrs mac_attrs;
-    mac_attrs.process_model = "ethernet_mac_v2";
+    mac_attrs.process_model = opt.mac_model;
     mac_attrs.subqueues = 1;
     st.mac = *net_->add_module(st.node, "mac", process::ModuleKind::Queue, mac_attrs);
     net_->set_attr(st.mac, "MAC Parameters.Address", process::AttrValue{opt.address});
@@ -235,7 +259,7 @@ CoaxStation EthBuilder::add_coax_station(const std::string& name, const BusNode&
                    process::AttrValue{static_cast<std::int64_t>(opt.promiscuous ? 1 : 0)});
 
     // A tap is always connected to its segment.
-    shared_->addresses().register_mac(st.mac, opt.address, true, false);
+    if (opt.mac_model == "ethernet_mac_v2") shared_->addresses().register_mac(st.mac, opt.address, true, false);
 
     process::ModuleAttrs tx_attrs;
     tx_attrs.process_model = "eth_bus_tx";
@@ -282,6 +306,10 @@ CoaxStation EthBuilder::add_coax_station(const std::string& name, const BusNode&
     (void)net_->add_statwire(st.mac, st.defer,
                              process::StatwireAttrs{"Ethcoax.Frame Waiting", kDeferFrameWaitingInstat,
                                                     SimTime{}, process::IntrptMethod::Scheduled, {}});
+
+    if (buses_)
+        for (PendingBus& b : *buses_)
+            if (b.medium == bus.medium) b.taps.push_back(PendingBus::Tap{tap, st.tx, st.rx});
 
     if (opt.with_traffic_stack) {
         process::ModuleAttrs if_attrs;

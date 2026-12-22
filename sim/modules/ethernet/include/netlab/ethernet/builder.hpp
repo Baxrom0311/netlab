@@ -4,6 +4,7 @@
 // (`ethernet_station_adv`, `ethernet<N>_hub_adv`, `ethernet<N>_switch_adv`) on a
 // process::Network, so a scenario is written in a few lines.
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -84,6 +85,10 @@ struct StationOptions {
     std::string interarrival = "constant (1.0)";
     std::string packet_size = "constant (1024)";
     double start_time = 10.0;
+    // The MAC's process model, for add_coax_station only. Anything but this module's own is
+    // wired exactly the same way and left out of this module's address registration: the
+    // reference's `eth_mac_v2` (refport) resolves its address through the reference's package.
+    std::string mac_model = "ethernet_mac_v2";
 };
 
 // The switch node models of the studied library write `Fast Start Mode = Disabled` into the port
@@ -122,6 +127,22 @@ public:
 
 private:
     Port add_transceivers(ObjId node, const std::string& prefix, int index);
+
+    // What the bus and tap objects of finding K79 will be made from when the run starts. They are
+    // not made as the builder goes: a module's random stream is keyed by its object id, so an
+    // object added between two stations would move every stochastic figure of every case built
+    // here. Network::before_start adds them after everything else has its id.
+    struct PendingBus {
+        std::string name;
+        ObjId medium = process::kInvalidObjId;
+        double rate = 0.0;
+        struct Tap {
+            int index = 0;
+            ObjId tx = process::kInvalidObjId, rx = process::kInvalidObjId;
+        };
+        std::vector<Tap> taps;
+    };
+    std::shared_ptr<std::vector<PendingBus>> buses_;
 
     process::Network* net_;
     EthShared* shared_;

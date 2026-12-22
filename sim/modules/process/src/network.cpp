@@ -120,9 +120,10 @@ KpResult<ObjId> Network::add_module(ObjId node, std::string name, ModuleKind kin
     if (started_) return kp_fail(KpError::Running);
     if (!valid(node) || objects_[node].type != ObjType::Node) return kp_fail(KpError::InvalidObject);
     if (name.empty()) return kp_fail(KpError::InvalidArgument);
-    for (ObjType t : {ObjType::Processor, ObjType::Queue, ObjType::PtTx, ObjType::PtRx})
+    for (ObjType t : {ObjType::Processor, ObjType::Queue, ObjType::PtTx, ObjType::PtRx, ObjType::BusTx, ObjType::BusRx})
         if (find_child(node, t, name)) return kp_fail(KpError::Duplicate);
-    const bool transceiver = kind == ModuleKind::PtTx || kind == ModuleKind::PtRx;
+    const bool transceiver = kind == ModuleKind::PtTx || kind == ModuleKind::PtRx || kind == ModuleKind::BuTx ||
+                             kind == ModuleKind::BuRx;
     if (transceiver && attrs.channels == 0) return kp_fail(KpError::InvalidArgument);
     const ProcessFactory* f = models_.find(attrs.process_model);
     if (!f) return kp_fail(KpError::NotFound);
@@ -139,6 +140,8 @@ KpResult<ObjId> Network::add_module(ObjId node, std::string name, ModuleKind kin
     if (kind == ModuleKind::Queue) otype = ObjType::Queue;
     if (kind == ModuleKind::PtTx) otype = ObjType::PtTx;
     if (kind == ModuleKind::PtRx) otype = ObjType::PtRx;
+    if (kind == ModuleKind::BuTx) otype = ObjType::BusTx;
+    if (kind == ModuleKind::BuRx) otype = ObjType::BusRx;
     const ObjId id = new_object(otype, std::move(name), node);
     auto mod = std::make_unique<ProcessorModule>(*this, id, node, kind, attrs, intr);
     ProcessorModule* raw = mod.get();
@@ -168,24 +171,109 @@ KpResult<ObjId> Network::add_module(ObjId node, std::string name, ModuleKind kin
                 AttrValue{intr.interval > SimTime{} ? intr.interval.seconds() : kDisabledDouble});
     attrs_->set(id, "priority", AttrValue{static_cast<std::int64_t>(intr.priority)});
     attrs_->set(id, "super priority", AttrValue{static_cast<std::int64_t>(intr.super_priority ? 1 : 0)});
-    if (transceiver) {
-        // The reference's shape, read off its own walk in utilities/oms/oms_pipeline.ex.c:180-182
-        // (channel -> op_topo_parent -> the compound -> op_topo_parent -> the transmitter) and off
-        // the nine `op_topo_child (<compound>, OPC_OBJTYPE_PTTXCH, i)` call sites, every one of
-        // which reaches the compound through `op_ima_obj_attr_get (tx, "channel", &comp)`.
-        const ObjId comp = new_object(ObjType::Generic, "channel", id);
-        attrs_->set(id, "channel", AttrValue{comp});
-        attrs_->set(id, "channel count", AttrValue{static_cast<std::int64_t>(attrs.channels)});
-        const ObjType ch = kind == ModuleKind::PtTx ? ObjType::PtTxCh : ObjType::PtRxCh;
-        for (std::uint32_t i = 0; i < attrs.channels; ++i) new_object(ch, "channel_" + std::to_string(i), comp);
-        // `data rate` is the CHANNEL's attribute in the reference and the module's in this
-        // product's own transceiver models, which read channel 0's rate off themselves. One value
-        // under both names, kept in step by set_attr.
-        if (auto v = attrs_->get(id, "data rate")) attrs_->set(objects_[comp].children.front(), "data rate", *v);
-    }
+    if (transceiver) add_channels(id, kind, attrs.channels);
     mod_index_[id] = mods_.size();
     mods_.push_back(std::move(mod));
     if (auto r = raw->init_root(); !r) return kp_fail(r.error());
+    return id;
+}
+
+// The reference's shape, read off its own walk in utilities/oms/oms_pipeline.ex.c:180-182
+// (channel -> op_topo_parent -> the compound -> op_topo_parent -> the transmitter) and off the nine
+// `op_topo_child (<compound>, OPC_OBJTYPE_PTTXCH, i)` call sites, every one of which reaches the
+// compound through `op_ima_obj_attr_get (tx, "channel", &comp)`. A bus transmitter is walked the
+// same way: ethcoax/eth_mac_v2.pr.m as op_mko generates it, :768-776 (`channel`, then
+// `op_topo_child (comp, OPC_OBJTYPE_BUTXCH, 0)`).
+void Network::add_channels(ObjId id, ModuleKind kind, std::uint32_t channels) {
+    const ObjId comp = new_object(ObjType::Generic, "channel", id);
+    attrs_->set(id, "channel", AttrValue{comp});
+    attrs_->set(id, "channel count", AttrValue{static_cast<std::int64_t>(channels)});
+    ObjType ch = ObjType::PtRxCh;
+    if (kind == ModuleKind::PtTx) ch = ObjType::PtTxCh;
+    if (kind == ModuleKind::BuTx) ch = ObjType::BusTxCh;
+    if (kind == ModuleKind::BuRx) ch = ObjType::BusRxCh;
+    for (std::uint32_t i = 0; i < channels; ++i) new_object(ch, "channel_" + std::to_string(i), comp);
+    // `data rate` is the CHANNEL's attribute in the reference and the module's in this product's
+    // own transceiver models, which read channel 0's rate off themselves. One value under both
+    // names, kept in step by set_attr.
+    if (auto v = attrs_->get(id, "data rate")) attrs_->set(objects_[comp].children.front(), "data rate", *v);
+}
+
+KpStatus Network::make_bus_transceiver(ObjId id, ModuleKind kind, std::uint32_t channels) {
+    if (started_) return kp_fail(KpError::Running);
+    ProcessorModule* m = module(id);
+    if (!m || objects_[id].type != ObjType::Processor) return kp_fail(KpError::InvalidObject);
+    if ((kind != ModuleKind::BuTx && kind != ModuleKind::BuRx) || channels == 0) return kp_fail(KpError::InvalidArgument);
+    objects_[id].type = kind == ModuleKind::BuTx ? ObjType::BusTx : ObjType::BusRx;
+    m->kind_ = kind;
+    m->attrs_.channels = channels;
+    add_channels(id, kind, channels);
+    return {};
+}
+
+void Network::before_start(StartHook hook) {
+    if (hook) start_hooks_.push_back(std::move(hook));
+}
+
+std::optional<std::pair<ObjId, int>> Network::command(ObjId obj, std::string_view command) const {
+    if (!valid(obj)) return std::nullopt;
+    // A channel's transceiver is two parents up: the channel, the `channel` compound, the module.
+    ObjId owner = obj;
+    for (int up = 0; up < 2 && module(owner) == nullptr && valid(objects_[owner].parent); ++up)
+        owner = objects_[owner].parent;
+    const ProcessorModule* m = module(owner);
+    if (!m || !matches(objects_[owner].type, ObjType::MetaXmit)) return std::nullopt;
+    const Process* p = m->process(m->root());
+    if (!p) return std::nullopt;
+    for (const auto& [name, code] : p->fsm().commands)
+        if (name == command) return std::pair{owner, code};
+    return std::nullopt;
+}
+
+KpResult<ObjId> Network::add_bus(std::string name, BusAttrs attrs) {
+    if (started_) return kp_fail(KpError::Running);
+    if (name.empty()) return kp_fail(KpError::InvalidArgument);
+    if (find_child(0, ObjType::LinkBus, name)) return kp_fail(KpError::Duplicate);
+    BusRec rec;
+    if (attrs.medium != kInvalidObjId) {
+        const ProcessorModule* m = module(attrs.medium);
+        if (!m) return kp_fail(KpError::InvalidObject);
+        for (const auto& [id, b] : buses_)
+            if (b.medium == attrs.medium) return kp_fail(KpError::Duplicate);
+        rec.medium = attrs.medium;
+        rec.partition = m->part_;
+    }
+    const ObjId id = new_object(ObjType::LinkBus, std::move(name), 0);
+    if (attrs.data_rate > 0) attrs_->set(id, "data rate", AttrValue{attrs.data_rate});
+    attrs_->set(id, "condition", AttrValue{static_cast<std::int64_t>(attrs.condition ? 1 : 0)});
+    if (!attrs.packet_formats.empty()) attrs_->set(id, "packet formats", AttrValue{attrs.packet_formats});
+    buses_[id] = std::move(rec);
+    return id;
+}
+
+KpResult<ObjId> Network::add_tap(std::string name, ObjId bus_id, TapEnds e) {
+    if (started_) return kp_fail(KpError::Running);
+    auto b = buses_.find(bus_id);
+    if (name.empty() || b == buses_.end()) return kp_fail(KpError::InvalidObject);
+    const auto is = [this](ObjId o, ObjType t) { return valid(o) && objects_[o].type == t; };
+    if (e.tx == kInvalidObjId && e.rx == kInvalidObjId) return kp_fail(KpError::InvalidArgument);
+    if (e.tx != kInvalidObjId && !is(e.tx, ObjType::BusTx)) return kp_fail(KpError::InvalidObject);
+    if (e.rx != kInvalidObjId && !is(e.rx, ObjType::BusRx)) return kp_fail(KpError::InvalidObject);
+    const ObjId node = objects_[e.tx != kInvalidObjId ? e.tx : e.rx].parent;
+    if (e.tx != kInvalidObjId && e.rx != kInvalidObjId && objects_[e.rx].parent != node)
+        return kp_fail(KpError::InvalidArgument);
+    for (ObjId o : {e.tx, e.rx})
+        if (o != kInvalidObjId && tap_of_.contains(o)) return kp_fail(KpError::Duplicate);
+    if (find_child(0, ObjType::LinkTap, name)) return kp_fail(KpError::Duplicate);
+    // One partition for a bus and everything on it: the first tap (or the medium) fixes it.
+    const kernel::PartitionId part = partition_of_node(node);
+    if (b->second.partition && *b->second.partition != part) return kp_fail(KpError::CrossPartition);
+    b->second.partition = part;
+    const ObjId id = new_object(ObjType::LinkTap, std::move(name), 0);
+    for (ObjId o : {e.tx, e.rx})
+        if (o != kInvalidObjId) tap_of_[o] = id;
+    taps_[id] = TapRec{bus_id, e, node};
+    b->second.taps.push_back(id);
     return id;
 }
 
@@ -390,12 +478,12 @@ void Network::set_attr(ObjId obj, std::string_view name, AttrValue v) {
 void Network::apply_channel_attr(ObjId obj, std::string_view name, const AttrValue& v) {
     if (name != "data rate") return;
     const ObjType t = objects_[obj].type;
-    if (t == ObjType::PtTx || t == ObjType::PtRx) {
+    if (t == ObjType::PtTx || t == ObjType::PtRx || t == ObjType::BusTx || t == ObjType::BusRx) {
         if (auto comp = attrs_->get(obj, "channel"); comp && comp->index() == 3) {
             const auto& ch = objects_[std::get<3>(*comp)].children;
             if (!ch.empty()) attrs_->set(ch.front(), name, v);
         }
-    } else if (t == ObjType::PtTxCh || t == ObjType::PtRxCh) {
+    } else if (t == ObjType::PtTxCh || t == ObjType::PtRxCh || t == ObjType::BusTxCh || t == ObjType::BusRxCh) {
         const ObjId comp = objects_[obj].parent;
         if (valid(comp) && !objects_[comp].children.empty() && objects_[comp].children.front() == obj)
             attrs_->set(objects_[comp].parent, name, v);
@@ -602,6 +690,10 @@ KpStatus Network::run_until(SimTime end, bool final) {
     if (end < sim_->now()) return kp_fail(KpError::InvalidArgument);
     const SimTime entered_at = sim_->now();
     if (!started_) {
+        // Objects a builder left until every module had its id (Network::before_start).
+        for (std::size_t i = 0; i < start_hooks_.size(); ++i)
+            if (auto r = start_hooks_[i](*this); !r) return r;
+        start_hooks_.clear();
         // Compound attribute defaults (ProcessModelRegistry::add_declarer), in module creation
         // order, before anything runs and while the object tree may still grow.
         for (std::size_t i = 0; i < mods_.size(); ++i) {
@@ -1032,7 +1124,32 @@ std::optional<ObjId> Network::link_of(ObjId transceiver) const {
     if (it == link_of_.end()) return std::nullopt;
     return it->second;
 }
-bool Network::is_carrier(ObjId stream) const { return links_.contains(objects_[stream].parent); }
+const Network::BusRec* Network::bus(ObjId id) const {
+    auto it = buses_.find(id);
+    return it == buses_.end() ? nullptr : &it->second;
+}
+const Network::TapRec* Network::tap(ObjId id) const {
+    auto it = taps_.find(id);
+    return it == taps_.end() ? nullptr : &it->second;
+}
+std::optional<ObjId> Network::tap_of(ObjId transceiver) const {
+    auto it = tap_of_.find(transceiver);
+    if (it == tap_of_.end()) return std::nullopt;
+    return it->second;
+}
+// A point link's own stream, or a stream between a tapped bus transceiver and its bus's medium.
+bool Network::is_carrier(ObjId stream) const {
+    if (links_.contains(objects_[stream].parent)) return true;
+    if (tap_of_.empty()) return false;
+    const auto s = streams_.find(stream);
+    if (s == streams_.end()) return false;
+    const auto medium_of = [this](ObjId trx) {
+        const auto t = tap_of_.find(trx);
+        return t == tap_of_.end() ? kInvalidObjId : buses_.at(taps_.at(t->second).bus).medium;
+    };
+    const ObjId a = medium_of(s->second.from), b = medium_of(s->second.to);
+    return (a != kInvalidObjId && a == s->second.to) || (b != kInvalidObjId && b == s->second.from);
+}
 
 std::vector<ObjId> Network::associations(ObjId obj, TopoAssoc assoc, ObjType type) const {
     std::vector<ObjId> out;
@@ -1081,6 +1198,16 @@ std::vector<ObjId> Network::associations(ObjId obj, TopoAssoc assoc, ObjType typ
                 add(obj == rec.ends.rx_a ? rec.ends.tx_b : rec.ends.tx_a);  // the far transmitter
             }
         }
+        // A bus transceiver, finding K79: its tap and the bus the tap joins. Read from
+        // bridges/bridge_dispatch_v2.pr.c:1933 (tx OUT LKTAP), bridges/bridge_gw.ex.c:170
+        // (IN LKTAP of what it took from an IN association) and docsis/docsis_support.ex.c:338-342
+        // (tx OUT LKBUS).
+        if (auto tp = tap_of_.find(obj); tp != tap_of_.end()) {
+            if ((self == ObjType::BusTx && want_out) || (self == ObjType::BusRx && want_in)) {
+                add(tp->second);
+                add(taps_.at(tp->second).bus);
+            }
+        }
     } else if (const auto* s = stream(obj)) {
         if (want_in) add(s->from);
         if (want_out) add(s->to);
@@ -1105,11 +1232,38 @@ std::vector<ObjId> Network::associations(ObjId obj, TopoAssoc assoc, ObjType typ
             if (want_in) add(l->node_a);
             if (want_out) add(l->node_b);
         }
+    } else if (const auto* tp = tap(obj)) {
+        // A READING: no reference source asks anything of a tap.
+        if (want_in) add(tp->ends.tx);
+        if (want_out) add(tp->ends.rx);
+        add(tp->bus);
+    } else if (const auto* bu = bus(obj)) {
+        // Taps, transceivers and nodes, each in object-id order: transmitting ones IN, receiving
+        // ones OUT. `op_topo_connect_count (tx, bus, LKTAP)` and `(bus, rx, LKTAP)` at
+        // ip/ip_auto_addr_sup_v4.ex.c:1877 and :1892 are the two the sources ask.
+        std::vector<ObjId> found;
+        for (ObjId t : bu->taps) {
+            const TapRec& r = taps_.at(t);
+            if (want_in && r.ends.tx != kInvalidObjId) found.insert(found.end(), {t, r.ends.tx, r.node});
+            if (want_out && r.ends.rx != kInvalidObjId) found.insert(found.end(), {t, r.ends.rx, r.node});
+        }
+        std::sort(found.begin(), found.end());
+        for (ObjId x : found) add(x);
     } else if (self == ObjType::Node) {
         for (const auto& [id, rec] : links_) {
             const bool a = rec.node_a == obj, b = rec.node_b == obj;
             if (rec.duplex ? (a || b) : ((want_out && a) || (want_in && b))) add(id);
         }
+        // Its buses and NOT its taps: ip/ip_auto_addr_sup_v4.ex.c:4876-4899 ("this finds all types
+        // of links except taps") and :1971, which expects a bus among what that walk returned.
+        std::vector<ObjId> found;
+        for (const auto& [id, rec] : taps_) {
+            if (rec.node != obj) continue;
+            if ((want_out && rec.ends.tx != kInvalidObjId) || (want_in && rec.ends.rx != kInvalidObjId))
+                found.push_back(rec.bus);
+        }
+        std::sort(found.begin(), found.end());
+        for (ObjId x : found) add(x);
     }
     return out;
 }

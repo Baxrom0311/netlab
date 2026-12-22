@@ -7,9 +7,9 @@ Status: **implemented** = same name and observable semantics; **adapted** = C++-
 | status | count |
 |---|---|
 | implemented | 243 |
-| adapted | 66 |
+| adapted | 67 |
 | partial | 3 |
-| unimplemented | 18 |
+| unimplemented | 17 |
 | total | 330 |
 
 Provenance (so that name fidelity is not taken on trust): `kernel name` is yes when the simulation kernel of the studied installation exports that name (704 of them); `model uses` counts the call sites in the shipped model library. A procedure that is not a kernel name is ours, and its note says so.
@@ -255,8 +255,8 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | ima | `op_ima_obj_hname_get` | implemented | yes | 16 | node.module |
 | ima | `op_ima_obj_pos_get` | adapted | yes | 66 | from the position attributes of the object or an ancestor; x/y/z are metres, no geocentric transform |
 | ima | `op_ima_obj_pos_notification_register` | unimplemented | yes | 2 | nothing moves a process-module object, so no callback could ever fire |
-| ima | `op_ima_obj_command` | unimplemented | yes | 3 | commands a transceiver channel ("abort"); those objects live in netmodel |
-| ima | `op_ima_obj_event_notify` | unimplemented | yes | 7 | as op_ima_obj_command |
+| ima | `op_ima_obj_command` | adapted | yes | 3 | a command the transmitter's process model declares (FsmDef::commands) arrives as a forced remote interrupt; "abort" on a bus transmitter channel is the one declared |
+| ima | `op_ima_obj_event_notify` | unimplemented | yes | 7 | notifies a transceiver channel of an event; no model here takes one |
 | ima | `op_ima_obj_state_get` | implemented | yes | 25 | one opaque pointer per topology object, not owned |
 | ima | `op_ima_obj_state_set` | implemented | yes | 24 |  |
 | ima | `op_ima_obj_svar_get` | adapted | yes | 30 | the model exposes its own state variables (Process::svar); the reference resolves them from its symbol table |
