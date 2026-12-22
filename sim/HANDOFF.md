@@ -404,6 +404,16 @@ numbered it K73, which is main's); and the generator's driver now refuses
 a batch the VM did not finish instead of recording its models as having no output, which is how
 its first run lost 36.
 
+`fddi_mac_v4`, the FDDI MAC, followed (generated the same way; it wanted `OPC_TIME_INVALID`,
+added through the constants tool): registry 103, D1 77, D2 73, one short 65, control 36 --
+the eight FDDI bridges and switches and the four `eth*_fddi*_tr*_switch_adv`. The MAC is run on
+rings of its own and behind the reference's FDDI hub (`refport/tests/test_fddi_ring.cpp`); the
+twelve devices joined to their twins bring their linked MACs up and do NOT complete a spanning
+tree (finding K81: our packet layer refuses the bridge identifier in FDDI's 16-bit address
+field; the four FDDI switches stop earlier in our bridge, not looked into). Findings K80 (what
+the MAC keeps at file scope, and `op_ev_time` now answering `OPC_TIME_INVALID` for a handle
+`op_ev_valid` rejects -- read, not measured) and K81 are open.
+
 **Open, and worth knowing before the next tier.** The twelve files add file-scope state of their own -- the protocol
 table, the route-record callback table, the path tables, the first-call caches in
 `ip_sim_attr_cache` -- which is K50's subject and was left to the change that owns it.

@@ -364,3 +364,18 @@ fddi_notif_log_support.ex.c	log_message_written.0	network	this run already wrote
 fddi_notif_log_support.ex.c	log_message_written.1	network	this run already wrote that log message: the other of :362 and :478
 fddi_support.ex.c	Fddi_Tx_Accelerate	config	the simulation attribute "FDDI Transmission Efficiency", written at :27 and nowhere else; default OPC_TRUE (:17)
 fddi_support.ex.c	first_time.0	constant	meant as a once-flag and never cleared: :21 initialises it OPC_TRUE, :24 reads it and nothing writes it, so every call re-reads the attribute
+fddi_addr_resolve_sup_v4.ex.c	fddi_list_init	handle	once-flag: fddi_ring_list has still to be created (:199-205, :557-563)
+fddi_addr_resolve_sup_v4.ex.c	fddi_ring_list	network	the table of FDDI rings, and the next ring id and address to hand out
+fddi_addr_resolve_sup_v4.ex.c	max_address.0	network	the table of FDDI rings, and the next ring id and address to hand out
+fddi_addr_resolve_sup_v4.ex.c	max_ring_id.1	network	the table of FDDI rings, and the next ring id and address to hand out
+fddi_mac_v4.pr.c	Fddi_Prop_Delay	config	the simulation attribute "FDDI Hop Propagation Delay" or 3.3e-06, read once behind an invalid-value test (:4103-4112)
+fddi_mac_v4.pr.c	Fddi_St_Latency	config	the simulation attribute "FDDI Station Latency" or 100e-09, read once behind an invalid-value test (:4087-4096)
+fddi_mac_v4.pr.c	Fddi_Tk_Accelerate	constant	token acceleration: 1 in its declaration (:172) and assigned the same 1 at :2194; the attribute that would change it is commented out (:2199-2201)
+fddi_mac_v4.pr.c	Fddi_Tk_Hop_Delay	config	the sum of the two above, written by every MAC with the same value (:4116)
+fddi_mac_v4.pr.c	mac_delay_measurement	network	ONE media-access-delay measurement in progress for every FDDI MAC of every ring in the run (:1914-1931): file scope in the reference, not per ring
+fddi_mac_v4.pr.c	sim_attr_val.0	config	the simulation attribute "FDDI Spawn Station Offset", read once (:1939-1962)
+fddi_mac_v4.pr.c	str0	handle	scratch for one trace line, written and printed within one call (e.g. :763-765); holds nothing between calls
+fddi_mac_v4.pr.c	str1	handle	scratch for one trace line, written and printed within one call; holds nothing between calls
+fddi_mac_v4.pr.c	token_wait_start_time	network	when that one measurement began (:1917, :1931)
+fddi_mac_v4.pr.c	total_packets_in_system	network	frames queued at every FDDI MAC of every ring in the run, one count (:3241, :3372, :3518): file scope in the reference, not per ring
+fddi_mac_v4.pr.c	val_already_obtained.1	handle	once-flag for sim_attr_val (:1947-1950)

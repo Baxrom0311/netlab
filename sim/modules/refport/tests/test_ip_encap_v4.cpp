@@ -100,6 +100,15 @@ extern "C" const char* __lsan_default_suppressions() {
            "leak:tr_hub_proc\n"
            // the same table in the FDDI hub, ref/src/fddi_hub_proc.pr.c:411
            "leak:fddi_hub_proc\n"
+           // The FDDI MAC frees nothing it allocates for the life of the run. Measured by
+           // tests/test_fddi_ring.cpp with this line removed (GCC 15 Debug, 2026-12-22): 36572 bytes
+           // in 490 allocations over its seven cases, every direct one under fddi_mac_v4 -- its
+           // `fddi_mac_ind` ICI, one per connected MAC (ref/src/fddi_mac_v4.pr.c:4127), and with
+           // it the ICI's attributes; the THT timer of each shared MAC (:571); the switched
+           // MAC's frame list (:3971); and the cell of a one-element list that
+           // fddi_ring_register_status_get releases with op_prg_mem_free instead of emptying it
+           // first (ref/src/fddi_addr_resolve_sup_v4.ex.c:159-162), once per call.
+           "leak:fddi_mac_v4\n"
            "leak:oms_simple_cpu\n"
            "leak:oms_resource_manager\n"
            // a file distribution is kept for the run and never released: oms_dist_support.ex.c:441, :465

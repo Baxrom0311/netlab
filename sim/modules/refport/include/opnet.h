@@ -393,6 +393,10 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
 #define OPC_DBL_INVALID         (3 * 1.0E100)
 #define OPC_DBL_UNDEF           (2 * 1.0E100)
 #define OPC_INFINITY            OPC_DBL_INFINITY
+/* What op_ev_time answers for a handle that names no event: kernel_include/p_ev_const.h:36,
+ * (-VOSC_DBL_INFINITY), and vos.h:261,351 make that -1e100. Not OPC_DBL_NEG_INFINITY, which is
+ * -2e100. Added for fddi/fddi_mac_v4.pr.m, whose fddi_tk_block compares against it. */
+#define OPC_TIME_INVALID        (-OPC_DBL_INFINITY)
 
 #define OPC_INT_INFINITY        2147483647
 #define OPC_INT_INVALID         (-2147483645)

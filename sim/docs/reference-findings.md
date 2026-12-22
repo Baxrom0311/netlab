@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 49
+    open findings: 51
 
 ## Settled by a reading, and NOT a finding
 
@@ -11186,3 +11186,95 @@ should not spend it again.
   from one client to the next connected port": the hop is the link's 1 us plus 1 ms, and was
   160 us on this branch before the merge. "a token-ring port's cost follows the link's rate"
   (main's) pins the same fix through the spanning-tree cost.
+
+### K80 — what the FDDI MAC keeps at file scope, promises in its header, prints and reads uninitialised, and one answer of ours that was read and not measured
+
+- **Module:** refport (fddi)
+- **Status:** open 2026-12-22, VERIFIED for (a)-(c) and (e) -- the reference's own code, compiled
+  and not patched, (e) as Clang reports it; (d) is ours and UNMEASURED
+- **Reference:** `fddi/fddi_mac_v4.pr.m` (shipped as a `.pr.m` only; the line numbers below are
+  those of `sim/modules/refport/ref/src/fddi_mac_v4.pr.c`, the reference's own `op_mko` output
+  with a ten-line provenance header) and `include/fddi_addr_resolve_sup_v4.h` (our copy's lines,
+  five on from the reference's).
+  (a) `fddi_mac_v4.pr.c:222-224` -- `mac_delay_measurement`, `token_wait_start_time` and
+  `total_packets_in_system` are `static` at FILE scope, where everything else the MACs of a ring
+  share sits in one `FddiT_Ring_Attrs` per ring (`:151-214`). `:1914-1931` starts and ends one
+  media-access-delay measurement with them and `:3241`, `:3372`, `:3518` count queued frames.
+  (b) `fddi_addr_resolve_sup_v4.h:118`, `:121`, `:122` declare `const char attr_name [256]` for
+  `fddi_ring_id_resolve`, `fddi_address_resolve` and `fddi_sync_bandwidth_assign`; every caller
+  passes a literal (`fddi_mac_v4.pr.c:3935`, `:3940`, `:3952`). Finding K40's defect in a second
+  header.
+  (c) `fddi_mac_v4.pr.c:832` -- `sprintf (str0, "adjusting state of station (%d)",
+  FDDI_ADDR_DENORM (i))`; the macro (`:196`) adds `Fddi_Min_Station`, an `OpT_Int64`.
+  (d) `fddi_mac_v4.pr.c:789-792` -- `fddi_tk_block` asks `op_ev_time` for each station's TRT
+  expiry and ends the simulation if the answer is `OPC_TIME_INVALID`
+  (`kernel_include/p_ev_const.h:36`).
+  (e) The flow gate's sites (`netlab_refport_flow_gate`, Clang 21): in `fddi_mac_v4.pr.c`,
+  conditional-uninitialized at :1473, :1474, :2417, :2448, :2549, :2801, :3155, :3156, :3775 and
+  :3891 (twice), sometimes-uninitialized at :2438 and :2492; in `fddi_addr_resolve_sup_v4.ex.c`,
+  conditional-uninitialized at :295, :331, :595, :599 and :707, the five of
+  `tr_addr_resolve_sup.ex.c` in the same procedures. One of them is reached: `fddi_trace_active`
+  is assigned only under `op_sim_debug ()` (:3716) and read at :3775 and :3802 on the paths that
+  change a MAC's operational mode.
+- **Ours:** `sim/modules/refport/ref/src/fddi_mac_v4.pr.c` and
+  `sim/modules/refport/ref/include/fddi_addr_resolve_sup_v4.h` (verbatim);
+  `sim/modules/refport/CMakeLists.txt` (the warning classes of (b) and (c), silenced for the two
+  files with the reason); `sim/tools/opnet/ref_state_kinds.tsv` (the three objects of (a), kind
+  `network`); `sim/modules/refport/src/opnet_c_shim.cpp` (`op_ev_time`, for (d));
+  `sim/modules/refport/include/opnet.h` (`OPC_TIME_INVALID`, -1e100, checked against the kernel's
+  header by `sim/tools/opnet/census/constants_vs_kernel.py`)
+- **What differs:** for (a)-(c) nothing; it is the reference's code and it runs here as it is
+  written. For (d): our `op_ev_time` answers `OPC_TIME_INVALID` for a handle `op_ev_valid` calls
+  invalid -- never assigned, executed, or cancelled (finding K56's measurement) -- and the time
+  otherwise. That the reference's kernel draws the line in the same place was READ from the
+  constant's name and this one caller, not measured: no probe has asked the reference's
+  `op_ev_time` about an executed or a cancelled event. Until 2026-12-22 ours answered the time
+  the handle was issued for, whatever had become of the event.
+- **Observable:** (a) with two FDDI rings in one network the reference itself mixes them: a
+  frame queued on ring A starts the measurement, a token captured on ring B ends it, and
+  "FDDI.Media Access Delay (sec)" -- a GLOBAL statistic -- records the difference; with one ring
+  it is exact. (e) at :3775/:3802 whether the "Changing operational mode" trace is printed when
+  not debugging depends on what the stack held; nothing else depends on it. :1473-1474 and
+  :3155-3156 are read under the test they were assigned under; :2438 and :2492 are entry labels
+  of forced states the FSM is never resumed at; the other six were not read. Here the three objects also make the model one that keeps network-wide state, so
+  it is refused in more than one partition. (b) nothing at run time: the procedures read to the
+  terminator. (c) under the `fddi_tk` trace the station number printed is the low 32 bits of the
+  address. (d) if the reference answers a time for an executed TRT event where we answer
+  invalid, a ring whose token is blocked in the instant a TRT has just expired ends here with
+  "Unable to retrieve time of TRT expiration." and continues there.
+- **Tests:** `netlab_refport_tests [fddi]` (`tests/test_fddi_ring.cpp`) runs a ring whose token is
+  blocked and re-injected three times and none ends, which exercises (d)'s valid side only; the
+  invalid side has no test, and taking the `op_ev_valid` line out of `op_ev_time` leaves every
+  case green (tried 2026-12-22). `tests/kernel_constants.inc`, static assertions compiled into
+  `netlab_refport_tests`, pins the constant. (a) has no test of the mixing: the two-ring case
+  sends on both rings and asserts delivery, not the global statistic; the refusal of two rings in
+  two partitions is the ctest entry `netlab_refport_refuses_fddi_ring_two_partitions`.
+
+### K81 — OUR packet layer refuses an integer wider than its field's declared size, and an FDDI bridge's first BPDU ends the run on it
+
+- **Module:** packet (field values), refport (fddi), ethernet (our bridge)
+- **Status:** open 2026-12-22, VERIFIED on our side by running it; the reference's side is READ,
+  not measured
+- **Reference:** `fddi/fddi_mac_fr.pk.m` declares `src_addr` and `dest_addr` as `integer`,
+  16 bits (`sim/modules/refport/src/fddi_formats.cpp`). `fddi_mac_v4.pr.c:1436-1456` (our copy's
+  lines): a MAC that is a bridge port takes `src_addr` from the request ICI and sets it into the
+  frame with `op_pk_nfd_set`, and ends the simulation with "Unable to set field in new MAC frame."
+  if any of six sets fails. Nothing in the reference's headers says a set fails for a value wider
+  than the field's size, and no reference model observed here relies on one failing; that the
+  reference STORES such a value (the size being what the packet is charged, not a range) is read,
+  not measured.
+- **Ours:** `sim/modules/packet/src/record.cpp` (`Record::set_at`: an `Int` field of 1-63 bits
+  refuses a value outside its signed range, `Errc::out_of_range`); `sim/modules/ethernet/src/stp.cpp`
+  (the BPDU request's `src_addr` is the bridge identifier, priority in the top 16 bits).
+- **What differs:** an FDDI bridge or switch whose bridge sends a BPDU through `fddi_mac_v4` ends
+  the run at the first one. Which of the six sets fails was established by elimination, not by a
+  probe: `svc_class`, `type` and `last_sent_MAC_ID` are 0-bit fields (no range), `data` a packet,
+  `dest_addr` is -2 (`kBridgeBroadcastAddr`), which fits, and `src_addr` is the bridge identifier,
+  which does not fit 16 bits. The token-ring formats declare their addresses 0 bits wide, which is
+  why the same bridge works over `tr_mac_op_v2`.
+- **Observable:** yes: no FDDI bridge or switch of the library completes a spanning tree here.
+- **Tests:** `netlab_device_coverage_tests`, "each of the twelve FDDI bridges and switches brings
+  up the MAC its twin is linked to", pins the end message for the eight devices that reach the
+  first BPDU, as known wrong. The four `fddi*_switch_adv`/`fddi*_layer4_switch_adv` stop earlier,
+  in our bridge ("Bridge: duplicate bridge address", both bridges at -3); that is not this
+  finding and was not looked into.

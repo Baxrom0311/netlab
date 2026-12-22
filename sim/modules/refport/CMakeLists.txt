@@ -27,6 +27,7 @@ add_library(netlab_refport
   src/ref_ip_support.cpp
   src/ref_state.cpp
   src/tr_formats.cpp
+  src/fddi_formats.cpp
   src/oma_ot_shim.c
   src/struct_fields.cpp
   ref/src/oms_stat_support.ex.c
@@ -89,6 +90,8 @@ add_library(netlab_refport
   ref/src/fddi_hub_proc.pr.c
   ref/src/fddi_notif_log_support.ex.c
   ref/src/fddi_support.ex.c
+  ref/src/fddi_addr_resolve_sup_v4.ex.c
+  ref/src/fddi_mac_v4.pr.c
   ref/src/telecom_switch.pr.c)
 
 target_include_directories(netlab_refport PUBLIC include ref/include)
@@ -464,6 +467,32 @@ set_source_files_properties(ref/src/tr_mac_op_v2.pr.c
   PROPERTIES COMPILE_OPTIONS
     "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
 
+# ref/src/fddi_addr_resolve_sup_v4.ex.c and ref/src/fddi_mac_v4.pr.c, 2026-12-22 (finding K80).
+#   * -Wstringop-overread, GCC alone: K40's defect in a second header.
+#     ref/include/fddi_addr_resolve_sup_v4.h declares `const char attr_name [256]` for
+#     fddi_ring_id_resolve, fddi_address_resolve and fddi_sync_bandwidth_assign, and every caller
+#     passes a literal ("Ring ID", "Address", "Synchronous Bandwidth"): the support file's own
+#     :139 and :161, the model's :3935, :3940, :3952, and :4473 for oms_aa_address_handle_get.
+#   * -Wformat at fddi_mac_v4.pr.c:832, both compilers: `sprintf (str0, "adjusting state of
+#     station (%d)", FDDI_ADDR_DENORM (i))`, and FDDI_ADDR_DENORM adds Fddi_Min_Station, an
+#     OpT_Int64, so a 64-bit value is passed for %d. Only under the `fddi_tk` trace. There is no
+#     narrower spelling than -Wno-format for a type mismatch; measured, it hides this one site
+#     in the file and nothing else (the file has no other format diagnostic under -Wall -Wextra).
+#   * -Wsometimes-uninitialized at :2438 (`tk_usable`) and :2492 (`pkptr`), Clang alone: "used
+#     uninitialized whenever switch case is taken". The case labels are the generated FSM's entry
+#     points for the enter blocks of two FORCED states, ISSUE_TK and RCV_TK; a process never
+#     blocks in a forced state, so it is never resumed at either label, and every transition INTO
+#     them comes from a block that assigned the variable (:2256, :2344). An artefact of the
+#     generated form and not a defect; the flow gate's baseline carries both sites.
+set_source_files_properties(ref/src/fddi_addr_resolve_sup_v4.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>")
+set_source_files_properties(ref/src/fddi_mac_v4.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-format;$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+
 # ref/src/tr_mac_interface.pr.c: -Wsometimes-uninitialized at :558, Clang alone, and the same shape
 # as the file above: when reading `low dest address` fails, `high dest address` is not read (`||`
 # short-circuits) and tr_gen_error is called, which ends the simulation through op_sim_end behind a
@@ -655,6 +684,7 @@ add_executable(netlab_refport_tests
   tests/test_apptrack_support.cpp
   tests/test_oms_ot_support.cpp
   tests/test_tr_mac_op_v2.cpp
+  tests/test_fddi_ring.cpp
   tests/test_tr_ring.cpp
   tests/test_pr_pointer.cpp
   tests/test_placeholder_models.cpp
@@ -771,6 +801,13 @@ add_test(NAME netlab_refport_refuses_tr_ring_two_partitions
           "-DNETLAB_MESSAGE=tr_mac_op_v2 in more than one partition (it keeps network-wide state in file-scope variables)"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_tr_ring_two_partitions PROPERTIES TIMEOUT 120)
+# fddi_mac_v4 keeps network-wide state too (finding K80 (a)): two FDDI rings in two partitions.
+add_test(NAME netlab_refport_refuses_fddi_ring_two_partitions
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.fddi_two_abort]
+          "-DNETLAB_MESSAGE=fddi_mac_v4 in more than one partition (it keeps network-wide state in file-scope variables)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_fddi_ring_two_partitions PROPERTIES TIMEOUT 120)
 # Finding K50, the lifetime half: one set of reference statics per process, so reference processes
 # in a Network that began while another was alive are refused (src/ref_state.cpp).
 add_test(NAME netlab_refport_refuses_second_live_network

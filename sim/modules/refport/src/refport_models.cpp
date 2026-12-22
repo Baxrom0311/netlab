@@ -113,6 +113,13 @@ void _op_fddi_hub_proc_terminate(void);
 void _op_fddi_hub_proc_diag(void);
 void _op_fddi_hub_proc_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
 
+// The entry points ref/src/fddi_mac_v4.pr.c defines.
+void fddi_mac_v4(void);
+::VosT_Poolmem_Class_Desc* _op_fddi_mac_v4_init(int* init_block_ptr);
+void* _op_fddi_mac_v4_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_fddi_mac_v4_terminate(void);
+void _op_fddi_mac_v4_diag(void);
+void _op_fddi_mac_v4_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
 // The entry points ref/src/telecom_switch.pr.c defines.
 void telecom_switch(void);
 ::VosT_Poolmem_Class_Desc* _op_telecom_switch_init(int* init_block_ptr);
@@ -699,6 +706,109 @@ const FsmDef& telecom_switch_table() {
     return def;
 }
 
+// fddi/fddi_mac_v4.pr.m: the FDDI MAC, the process 12 of the library's 401 device models were one
+// short of. The installation ships it as a .pr.m only; ref/src/fddi_mac_v4.pr.c is what the
+// reference's own `op_mko -type pr` makes of it (the file's header names its manifest row). The
+// table is sim/tools/opnet/pr_fsm_table.py's reading of that file.
+//
+// It is tr_mac_op_v2's sibling and was plainly written from the same outline: START (is there a
+// link behind the transmitter? ref/src/fddi_mac_v4.pr.c:4450-4454), REG (the ring registration
+// through fddi_addr_resolve_sup_v4.ex.c and oms_auto_addr_support.ex.c, :3743-3952), then CLAIM
+// for a shared-mode MAC and SWITCHED for a switched one. START's pair is `!UNCONNECTED` /
+// `UNCONNECTED`, complementary; REG's is `SHARED_MODE` / `SWITCHED_MODE` with no default, and
+// :3748 makes the mode one or the other, so its missing default is not reachable either.
+//
+// What differs from token ring, and is the model's: the token is CREATED by one station per ring
+// (INIT, `spawn_token`, :2227-2233), the ring's shared values -- T_Opr, the TRT timers and their event
+// handles, the registered count -- live in one FddiT_Ring_Attrs per ring that every MAC of the
+// ring points at (:151-214), and by default the token is not circulated at all while nobody has
+// anything to send: `Fddi_Tk_Accelerate` is 1 at :172, ISSUE_TK then BLOCKS the token and
+// cancels every station's TRT (fddi_tk_block, :751-804), and the next packet from above
+// re-injects it where it would have been (fddi_tk_unblock). So an idle FDDI ring schedules
+// nothing, which is why this model's rings are cheap and why op_ev_time had to learn
+// OPC_TIME_INVALID (:790).
+//
+// Statistics: eleven Stathandles, left undeclared for the reason given at tr_mac_op_v2 above.
+const FsmDef& fddi_mac_v4_table() {
+    static const FsmDef def = [] {
+        FsmDef d;
+        d.model = "fddi_mac_v4";
+        d.initial = "START";
+        d.states = {
+            {"INIT", true, "e0", "", "allocate the timers, start TRT, decide whether to spawn the token"},
+            {"IDLE", false, "e1", "x1", "wait: a token, a frame, a TRT expiry or a packet from above"},
+            {"ISSUE_TK", true, "e2", "", "send the token on (or block it, under token acceleration)"},
+            {"RCV_TK", true, "e3", "", "take the token: is it usable?"},
+            {"FR_RCV", true, "e4", "", "a frame arrived: mine to strip?"},
+            {"FR_STRIP", true, "e5", "", "strip my own frame off the ring"},
+            {"FR_REPEAT", true, "e6", "", "copy up if addressed here, and repeat"},
+            {"TRT_EXP", true, "e7", "", "TRT expired: count it late"},
+            {"ENCAP", true, "e8", "", "encapsulate a packet from above and queue it"},
+            {"TX_DATA", true, "e9", "", "send queued frames while the timers allow"},
+            {"CLAIM", false, "e10", "x10", "register the station and bid for T_Opr"},
+            {"REG", false, "e11", "x11", "register in the ring, then branch on mode -- NO DEFAULT"},
+            {"SWITCHED", false, "e12", "x12", "switched-mode operation"},
+            {"START", false, "e13", "x13", "is there a link? register the process -- NO DEFAULT"},
+            {"UNCONN", false, "e14", "x14", "the MAC is unconnected and does nothing"},
+        };
+        d.transitions = {
+            {"INIT", "ISSUE_TK", "spawn_token", "", ""},
+            {"INIT", "IDLE", "default", "", ""},
+            {"IDLE", "RCV_TK", "TK_RECEIVED", "", ""},
+            {"IDLE", "FR_RCV", "RC_FRAME", "", ""},
+            {"IDLE", "TRT_EXP", "TRT_EXPIRE", "", ""},
+            {"IDLE", "ENCAP", "FRAME_ARRIVAL", "", ""},
+            {"IDLE", "IDLE", "default", "", ""},
+            {"ISSUE_TK", "IDLE", "default", "", ""},
+            {"RCV_TK", "TX_DATA", "tk_usable", "", ""},
+            {"RCV_TK", "ISSUE_TK", "default", "", ""},
+            {"FR_RCV", "FR_STRIP", "STRIP", "", ""},
+            {"FR_RCV", "FR_REPEAT", "default", "", ""},
+            {"FR_STRIP", "IDLE", "default", "", ""},
+            {"FR_REPEAT", "IDLE", "default", "", ""},
+            {"TRT_EXP", "IDLE", "default", "", ""},
+            {"ENCAP", "IDLE", "default", "", ""},
+            {"TX_DATA", "ISSUE_TK", "default", "", ""},
+            {"CLAIM", "INIT", "default", "", ""},
+            {"REG", "CLAIM", "SHARED_MODE", "", "tr_113"},
+            {"REG", "SWITCHED", "SWITCHED_MODE", "", "tr_190"},
+            {"SWITCHED", "SWITCHED", "default", "", "tr_192"},
+            {"START", "REG", "!UNCONNECTED", "", "tr_194"},
+            {"START", "UNCONN", "UNCONNECTED", "", "tr_115"},
+            {"UNCONN", "UNCONN", "default", "", "tr_116"},
+        };
+        d.state_vars = {
+            "int ring_id", "FddiT_Timer* THT", "double T_Req", "double T_Pri[8]", "Objid my_objid",
+            "int spawn_token", "OpT_Int64 my_address", "FddiT_Mac_Oper_Mode mac_operational_mode",
+            "Packet* tk_pkptr", "double sync_bandwidth", "double sync_pc", "int restricted",
+            "OpT_Int64 res_peer", "int tk_registered", "Ici* to_llc_ici_ptr", "int tk_trace_on",
+            "int promiscuous", "int separate_sync_queueing", "FddiT_Ring_Attrs* fddi_attrs_ptr",
+            "Stathandle packet_load_handle", "Stathandle bit_load_handle",
+            "Stathandle packet_sec_load_handle", "Stathandle bit_sec_load_handle",
+            "Stathandle packet_thru_handle", "Stathandle bit_thru_handle",
+            "Stathandle packet_sec_thru_handle", "Stathandle bit_sec_thru_handle",
+            "Stathandle ete_handle", "Stathandle global_ete_handle", "Boolean efficient_strip",
+            "Objid dest_mac_objid", "int dest_strm_index",
+            "OmsT_Pr_Handle own_process_record_handle", "double txn_channel_idle_time",
+            "double last_transmission", "Boolean mac_is_bridge_port", "List* fddi_frame_list_ptr",
+            "Boolean t_opr_value_changed", "double total_sync_bandwidth",
+            "Stathandle mac_delay_gstathandle", "int strm_to_higher_layer",
+            "int strm_from_higher_layer", "int strm_to_ipx", "int strm_from_ipx",
+            "Objid own_node_objid", "Boolean mac_port_of_a_gateway_node",
+            "List* ring_mod_objid_list", "OmsT_Aa_Address_Handle oms_aa_handle",
+            "Sbhandle reassembly_buffer", "Objid mac_comp_objid", "Objid mac_attr_objid",
+            "HsrpT_Info* hsrp_info_ptr",
+        };
+        // fddi/fddi_mac_v4.pr.m sets `begsim intrpt`: the sixteen bytes after the attribute's
+        // name end `0000000a 00000001`, as sink's and tr_mac_op_v2's do.
+        d.intrpts.begsim = true;
+        d.doc = "The reference's own FDDI MAC, generated from fddi/fddi_mac_v4.pr.m by the reference's own "
+                "op_mko, driven by this engine.";
+        return d;
+    }();
+    return def;
+}
+
 // tr/tr_mac_interface.pr.m: the layer between a traffic source and the token-ring MAC in
 // `tr_station_adv` -- it picks a destination address and a priority for every packet the source
 // hands it, and passes what the MAC delivers on to stream 0 (the sink). The installation ships it
@@ -780,6 +890,7 @@ NETLAB_REF_MODEL(kTrHubProc, tr_hub_proc);
 NETLAB_REF_MODEL(kFddiHubProc, fddi_hub_proc);
 NETLAB_REF_MODEL(kTelecomSwitch, telecom_switch);
 NETLAB_REF_MODEL(kTrMacInterface, tr_mac_interface);
+NETLAB_REF_MODEL(kFddiMacV4, fddi_mac_v4);
 #undef NETLAB_REF_MODEL
 
 // oms_resource_manager keeps network-wide state (finding K50) on behalf of the child it spawns:
@@ -819,6 +930,7 @@ const RefModel& tr_hub_proc_model() { return kTrHubProc; }
 const RefModel& fddi_hub_proc_model() { return kFddiHubProc; }
 const RefModel& telecom_switch_model() { return kTelecomSwitch; }
 const RefModel& tr_mac_interface_model() { return kTrMacInterface; }
+const RefModel& fddi_mac_v4_model() { return kFddiMacV4; }
 
 process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
     // Every model's status is reported. ProcessModelRegistry::add REFUSES a duplicate rather than
@@ -838,13 +950,15 @@ process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
     for (const RefModel* m : {&kSink, &kIpEncapV4, &kTrMacOpV2, &kIpSystemManagement, &kLegacyProtocols,
                               &kRouterSecurity, &kOmsResourceManager, &kOmsSimpleCpu,
                               &kTrLlcInterfaceV2, &kTrHubProc, &kFddiHubProc, &kTelecomSwitch,
-                              &kTrMacInterface}) {
+                              &kTrMacInterface, &kFddiMacV4}) {
         if (auto r = add(*m); !r && first_failure) first_failure = r;
     }
     // oms_resource_manager's two compound model attributes: see declare_model_attributes.
     if (auto r = reg.add_declarer("oms_resource_manager", &declare_model_attributes); !r && first_failure)
         first_failure = r;
     if (auto r = reg.add_declarer("tr_mac_op_v2", &declare_model_attributes); !r && first_failure)
+        first_failure = r;
+    if (auto r = reg.add_declarer("fddi_mac_v4", &declare_model_attributes); !r && first_failure)
         first_failure = r;
     return first_failure;
 }
@@ -975,12 +1089,62 @@ process::KpStatus declare_tr_mac_attributes(process::Network& net, process::ObjI
     net.set_attr(*row, "THT Duration", AttrValue{0.01});
     return {};
 }
+
+// fddi/fddi_mac_v4.pr.m declares ONE compound model attribute, `MAC Parameters`, one row, read
+// unconditionally once the port has a link (ref/src/fddi_mac_v4.pr.c:3743-3747). Decoded from
+// the .pr.m the way tr_mac_op_v2's was (each symbol is a length-prefixed name, a type word and
+// the value). The model's own default is the symbol "Default (Host)":
+//        Address                        -2      symbol "Auto Assigned" (OMSC_AA_AUTO_ASSIGN)
+//        Operational Mode               1       symbol "Switched"; the map is Switched = 1,
+//                                               Shared = 0, and :3748 reads it as a truth value
+//        Promiscuous Mode               0       symbol "Disabled"; Enabled = 1
+//        Requested TTRT                 0.004   seconds, symbol "4 msec" (3F70624DD2F1A9FC)
+//        Ring ID                        -2      symbol "Auto Assigned" (RING_NUMBER_DYNAMIC,
+//                                               ref/include/fddi_addr_resolve_sup_v4.h:23)
+//        Separate Synchronous Queuing   0       symbol "Disabled"; Enabled = 1
+//        Synchronous Bandwidth          -1.0    symbol "Auto Calculated" (BFF0000000000000)
+// and "Default (Switch)" is the same row with Promiscuous Mode "Enabled" -- the same single
+// difference as the token-ring MAC's two presets, and chosen the same way, by the device
+// (`MAC Parameters preset`, library/devices/module_attr_presets.tsv).
+// The three simulation attributes the .pr.m also declares are NOT declared here, and need not
+// be: the model asks op_ima_sim_attr_exists first and its own fallbacks are the declared
+// defaults -- FDDI Station Latency 1E-07 (:4095), FDDI Hop Propagation Delay 3.3E-06 (:4111),
+// FDDI Spawn Station Offset 0 (:1953-1957).
+//
+// NOT REFUSED HERE, and that is a measurement still owed: tr_mac_op_v2's refusal of several
+// rings with a multi-MAC node (finding K72) rests on a crash measured for token ring. This
+// model registers through the same address package in the same zero-delay steps, so the same
+// order dependence is to be expected; sim/docs/node-models.md says what was and was not run.
+process::KpStatus declare_fddi_mac_attributes(process::Network& net, process::ObjId module) {
+    if (net.attr_exists(module, "MAC Parameters")) return {};
+    bool promiscuous = false;
+    if (const auto preset = net.attr(module, "MAC Parameters preset");
+        preset && std::holds_alternative<std::string>(*preset)) {
+        const std::string& s = std::get<std::string>(*preset);
+        if (s == "Default (Switch)") promiscuous = true;
+        else if (s != "Default (Host)") return process::kp_fail(process::KpError::InvalidArgument);
+    }
+    auto params = net.add_compound(module, "MAC Parameters");
+    if (!params) return process::kp_fail(params.error());
+    auto row = net.add_row(*params);
+    if (!row) return process::kp_fail(row.error());
+    using process::AttrValue;
+    net.set_attr(*row, "Address", AttrValue{std::int64_t{-2}});
+    net.set_attr(*row, "Operational Mode", AttrValue{std::int64_t{1}});
+    net.set_attr(*row, "Promiscuous Mode", AttrValue{std::int64_t{promiscuous ? 1 : 0}});
+    net.set_attr(*row, "Requested TTRT", AttrValue{0.004});
+    net.set_attr(*row, "Ring ID", AttrValue{std::int64_t{-2}});
+    net.set_attr(*row, "Separate Synchronous Queuing", AttrValue{std::int64_t{0}});
+    net.set_attr(*row, "Synchronous Bandwidth", AttrValue{-1.0});
+    return {};
+}
 }  // namespace
 
 process::KpStatus declare_model_attributes(process::Network& net, process::ObjId module) {
     const auto model = net.attr(module, "process model");
     if (!model || !std::holds_alternative<std::string>(*model)) return process::kp_fail(process::KpError::InvalidObject);
     if (std::get<std::string>(*model) == "tr_mac_op_v2") return declare_tr_mac_attributes(net, module);
+    if (std::get<std::string>(*model) == "fddi_mac_v4") return declare_fddi_mac_attributes(net, module);
     if (std::get<std::string>(*model) != "oms_resource_manager") return {};
     // utilities/oms/oms_resource_manager.pr.m declares three model attributes. `Resource Type` is
     // a scalar and is in the table above. The other two are compound, and their declared defaults

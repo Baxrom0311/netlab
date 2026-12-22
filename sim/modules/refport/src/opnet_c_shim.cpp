@@ -907,7 +907,17 @@ int op_intrpt_clear_self(void) { return static_cast<int>(kp::op_intrpt_clear_sel
     const auto e = in_ev(h);
     return ok_fail(kp::op_ev_cancel_if_valid(e).has_value());
 }
-double op_ev_time(::Evhandle h) { const auto e = in_ev(h); return kp::op_ev_time(e).seconds(); }
+// A handle that names no event the kernel holds answers OPC_TIME_INVALID, which is what the
+// constant is for (kernel_include/p_ev_const.h:36) and what fddi_mac_v4's fddi_tk_block tests
+// for before it cancels a station's timer. "Holds" is op_ev_valid's meaning (finding K56).
+// READ FROM THE HEADER AND THE CALLER, NOT MEASURED on the reference: no probe has asked
+// op_ev_time about an executed or cancelled event. Until this the answer was the time the handle
+// was issued for, whatever had become of the event.
+double op_ev_time(::Evhandle h) {
+    const auto e = in_ev(h);
+    if (!kp::op_ev_valid(e)) return OPC_TIME_INVALID;
+    return kp::op_ev_time(e).seconds();
+}
 int op_ev_code(::Evhandle h) { const auto e = in_ev(h); return kp::op_ev_code(e); }
 int op_ev_type(::Evhandle h) { const auto e = in_ev(h); return c_intrpt(kp::op_ev_type(e)); }
 OpT_uInt64 op_ev_id(::Evhandle h) { const auto e = in_ev(h); return kp::op_ev_id(e); }
