@@ -61,7 +61,7 @@ public:
         }();
         return def;
     }
-    void bind(Binder& b) {
+    void bind(Binder& b) override {
         b.exec("publish", &Peer::publish);
         b.exec("read", &Peer::read);
     }
