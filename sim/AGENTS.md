@@ -185,9 +185,18 @@ are both recorded as deviations for this reason.
 
 ```bash
 export TMPDIR=/home/user/.cache/buildtmp     # mandatory: /tmp is a RAM disk
-cmake -S sim -B <your-own-dir> -G Ninja -DCMAKE_BUILD_TYPE=Debug
+D=/home/user/.cache/netlab-deps
+cmake -S sim -B <your-own-dir> -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+      -DFETCHCONTENT_SOURCE_DIR_CATCH2=$D/catch2-src \
+      -DFETCHCONTENT_SOURCE_DIR_FLATBUFFERS=$D/flatbuffers-src \
+      -DFETCHCONTENT_SOURCE_DIR_NLOHMANN_JSON=$D/nlohmann_json-src
 ninja -C <your-own-dir> && ctest --test-dir <your-own-dir>
 ```
+
+- **Share dependency sources, never `-DFETCHCONTENT_BASE_DIR` across trees.** `BASE_DIR` shares the
+  dependencies' build directories too: measured 2026-12-22, a GCC tree and a Clang tree both wrote
+  `$D/catch2-build/src/libCatch2d.a`, and the second build replaced the archive the first had
+  linked. That is a figure from a tree that is not the tree under test (section 5), by another route.
 
 - **Work in your own worktree.** Two agents in one checkout destroyed each other's work once.
 - **Never push, never open a PR, never touch `main`** (`CONTRACT.md:127`). Commit on your branch and
@@ -205,6 +214,10 @@ ninja -C <your-own-dir> && ctest --test-dir <your-own-dir>
   Skip with `-E "collisions|validate_suite"` while iterating; run them before merging anything that
   touches a module or reference file.
 - **Disk fills.** Other agents share it. Remove your build directory when you finish.
+- A one-off test SIGSEGV under GCC ASan: save the output before rerunning, and do not read the
+  address. `SEGV on unknown address 0x03e8…` is `si_uid`/`si_pid` from Catch2 re-raising the signal
+  (measured 2026-12-22). `sim/CMakeLists.txt` now sets `CATCH_CONFIG_NO_POSIX_SIGNALS`; an older tree still shows the artefact.
+  Rate measured that day: 5 in 319 runs of the kernel, apps and validate suites; cause not attributed.
 - A GCC internal compiler error is most likely the machine — retry once. But two `ar` failures with
   no diagnostic turned out to be two `ninja` runs in one build directory, so check that first.
 
