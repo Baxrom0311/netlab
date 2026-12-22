@@ -129,8 +129,30 @@ whatever its size. The interval lattice is anchored at the process's start time,
 frame, and is advanced by integer picosecond division
 (`k = (now - interval_start) / interval`), so it cannot drift with the partition or thread count.
 
-Two things drive the lattice: the per-PVC Tc self-interrupt, and `offer()` itself, which closes
-any interval the timer has not got to (the reference's timer-efficiency mode). Both can land on
+**Which of two things drives the lattice is the run's `FR Sim Efficiency Mode`** (finding F13,
+2026-12-22), a simulation attribute with the reference's four values and the reference's default:
+
+| value | a policing PVC | a shaping PVC | a zero-CIR PVC |
+|---|---|---|---|
+| "Timer Management Efficiency" (the default, also when the attribute is absent) and "All Sim Efficiencies" | no Tc timer. `Policer::offer_lazy` closes the interval when the next frame is tested | a Tc timer (ours: F15) | no timer |
+| "No Sim Efficiency", "Transmission Efficiency", and **any other string** | a Tc timer every interval; `Policer::offer` and `close_interval` | a Tc timer | no timer (F14) |
+
+Without a timer the conformance test of a frame that finds a boundary behind it writes the
+`Bit Usage Counter` the interval reached, **dated at that boundary** and not at the present,
+recomputes the lattice from the start time and resets the counter; this is the reference's
+`frms_frad_conn_v2.pr.c:1181-1197` and `:1318-1363`, ported, with the lattice in whole picoseconds
+where the reference divides doubles. Three consequences, all the reference's and all asserted in
+`tests/test_sim_efficiency.cpp`: an idle PVC executes nothing; an interval is reported only if a
+later frame is tested, so a run of empty intervals writes no zeros and the last active interval
+of a run is never written; and the boundary test is strict, so a frame at exactly `start + k*T` is
+the last frame of the interval ending there. What the two modes do **not** differ in, when no frame
+is tested exactly on a boundary, is anything else: the two-mode case compares every series of
+every module and finds only the policing PVCs' `Bit Usage Counter` different. The reference's
+"Transmission Efficiency" - delivering frames without the links - has no counterpart here; the two
+values that name it select only what they say about the timer.
+
+With a timer, two things drive the lattice: the per-PVC Tc self-interrupt, and `offer()` itself,
+which closes any interval the timer has not got to. Both can land on
 the same picosecond, because a frame can be offered at exactly a boundary, and which of the two
 interrupts the kernel delivers first depends on the module's object id. `close_interval` therefore
 has to recognise an interval `offer()` has already closed: it reports what that interval reached,
@@ -144,8 +166,8 @@ Each reference connection process owns its own `frames_to_be_transmitted_lptr`; 
 only "am I transmitting" and the list of connections that found it busy, and a completion grants
 the port to the head of that list, one frame per grant. A PVC registers once per frame it could not
 send, so for ordinary traffic that produces the same order a single port queue would -- the two
-part company where the port stalls, because the thing that restarts it is a measurement timer that
-belongs to one PVC and sends that PVC's own frame, not the port's oldest. `tests/test_policing.cpp`
+part company where the port stalls, because the thing that restarts it is a frame from above, which
+belongs to one PVC and sends that PVC's own head, not the port's oldest frame. `tests/test_policing.cpp`
 measures a case where the orders differ.
 
 **When the test runs** (finding F4, fixed 2026-12-20): at **transmission start**, not when the
@@ -158,9 +180,12 @@ interval is current when the line is given to it, which for a burst on a slow li
 than it arrived in. A frame that is going to be discarded still occupies queue space and still
 delays the frames behind it. And the discard itself ends the reference's handler, leaving the port
 free and the queue stalled, so a backlog moves again only on the next thing that calls the handler:
-another frame from above, a transmission completing, or the measurement interval's own timer. The
-frame on the line is held in `in_flight_`, out of every queue, in the same way the switch holds
-its own.
+another frame from above or a transmission completing. **Not the measurement interval's timer**
+(finding F14, corrected 2026-12-22; this paragraph and the code said otherwise): in the reference
+that timer calls the handler for a shaping connection only, and a policing PVC's backlog - with
+every PVC registered behind it for the port - waits for the next frame from above, for ever if
+none comes. The frame on the line is held in `in_flight_`, out of every queue, in the same way the
+switch holds its own.
 
 Parameter classification (`classify()`), matching fact F4:
 
@@ -663,6 +688,7 @@ Three things, none of which the section said before:
   runs a Tc timer on every PVC only under `FR Sim Efficiency Mode` = "No Sim Efficiency". Its
   default is "Timer Management Efficiency", under which a policing PVC schedules no timer at all
   and closes its interval lazily when the next frame arrives, so an idle PVC there costs nothing.
+  **Fixed 2026-12-22**: that mode is implemented and is the default; see the end of this section.
 * **The lookup is not what grows, and the table above does not measure it** (settled 2026-12-22;
   what stood here said the lookup cost 43 ns per PVC above 256 PVCs, "a cache effect is the obvious
   candidate; that was not investigated"). `netlab_framerelay_tests "[measure][lookup]"` runs the
@@ -696,11 +722,58 @@ Three things, none of which the section said before:
   it is 13 ms at 256 PVCs and nobody would have seen it below that. **It is not fixed here** - an
   index in `stat_reg` is a change to every model's start-up and belongs in its own pull request.
   Open item 12 is corrected to match.
+  **Fixed 2026-12-22** in that pull request; the figures after it are at the end of this section.
 * **The policed column's first row is 6.2 µs where the zero-CIR column's is 3.4 µs for the same
   work** (140 815 events against 140 005). The same policed row read 3.4 µs in the first
   invocation, when it ran before the 992-PVC scenarios instead of after them. So the absolute level
   of this table moves by a factor of two with what the process did earlier, and only the shape
   within a column is offered as a result.
+
+**Both of those were fixed on 2026-12-22, and this is the same measurement after.** The tables and
+the three readings above are kept as the record of what was found; they describe `afcd41ae`.
+
+*The statistic registration is indexed.* `ProcessorModule::stat_reg`, `stat_obj_reg`, `find_stat`
+and `find_obj_stat` look the (owner, name, index, scope) tuple up in an `unordered_map` beside the
+vector instead of walking the vector; the vector is still the only order there is, so handles,
+the results file and every digest are what they were (byte-identical before and after: this
+module's two-cell digest, `netlab-validate`'s JSON and CI reports for the ten suite cases, and
+`run-stats` for all eleven cases). `netlab_framerelay_tests "[measure][lookup]"`, Release build
+without sanitizers, GCC 15.2.0, five runs each, one invocation each; "before" is `afcd41ae` at load
+average 35.3 to 45.3 and "after" is `b87c9b6c` at 23.3 to 24.8, both on 32 cores with
+other agents' work running, so the "before" column is not the quiet-machine table above re-read
+but the same case re-run on the day:
+
+| PVCs | per-PVC statistics registered on each FRAD | no traffic, before: wall ms min / median / max | after | µs per frame, traffic on last PVC, before | after | on first PVC, before | after |
+|---|---|---|---|---|---|---|---|
+| 256 | 4 352 | 15.024 / 15.108 / 18.183 | 3.280 / 3.384 / 3.693 | 4.081 | 3.483 | 3.907 | 3.293 |
+| 384 | 6 528 | 32.312 / 32.453 / 32.543 | 4.923 / 4.935 / 5.034 | 5.003 | 3.642 | 4.767 | 3.413 |
+| 512 | 8 704 | 56.124 / 57.125 / 57.527 | 7.231 / 7.335 / 7.383 | 6.280 | 3.807 | 5.964 | 3.482 |
+| 640 | 10 880 | 96.793 / 101.076 / 105.739 | 9.530 / 9.546 / 9.551 | 8.660 | 3.959 | 8.206 | 3.596 |
+| 768 | 13 056 | 185.320 / 196.129 / 199.828 | 11.223 / 11.258 / 11.395 | 12.775 | 4.109 | 12.354 | 3.688 |
+| 896 | 15 232 | 317.494 / 321.982 / 327.330 | 13.122 / 13.217 / 13.642 | 19.482 | 4.257 | 19.410 | 3.774 |
+| 992 | 16 864 | 453.465 / 454.126 / 463.224 | 15.904 / 15.998 / 16.094 | 26.638 | 4.403 | 26.101 | 3.892 |
+
+Start-up at 992 PVCs went from 454 ms to 16.0 ms, and it is now linear in the statistic count as
+far as this measures (3.9 times the PVCs cost 4.7 times as long; with statistics off it is 5.6 ms,
+unchanged). The per-frame figure, which was that start-up divided by 20 000 frames, is 3.9 to
+4.4 µs at 992 PVCs where it read 26 - and the 0.5 µs between the first PVC and the last, the scan
+itself, is what it was.
+
+*An idle policed PVC is free.* The default is now the reference's "Timer Management Efficiency"
+(finding F13, section 4), in which a policing PVC has no Tc timer. `"[measure][cost]"`, same
+build, on `89d72806`:
+
+| PVCs on the FRAD | zero-CIR PVCs: events | policed PVCs: events, before | after |
+|---|---|---|---|
+| 1 | 140 005 | 140 815 | 140 005 |
+| 8 | 140 005 | 146 485 | 140 005 |
+| 64 | 140 005 | 191 845 | 140 005 |
+| 256 | 140 005 | 347 365 | 140 005 |
+| 992 | 140 005 | 943 525 | 140 005 |
+
+The event counts are exact and do not depend on the machine. The µs-per-frame figures of that
+invocation are not published: it ran at load average 70 beside two of this branch's own builds,
+and read 8 to 14 µs where a quiet machine reads 3.4.
 
 UNREPRODUCIBLE (2026-12-10, `9dc2ba13`): everything quoted below is this section as it stood
 before, from a 180-line measuring program that was not committed (`VmHWM` peaks, one scenario per
@@ -938,15 +1011,16 @@ The module adds no `op_*` or `OPC_*` name of its own: every one it uses is alrea
   the site under `Enable congestion status` passes FALSE while the flag that drives FECN and BECN
   stays TRUE, so the statistic and the flag disagree there on purpose. The value is now that band.
 * **FR-D6 — there is no destination-to-DLCI resolution.** See open item 2.
-* **FR-D7 — a frame offered at exactly a Tc boundary lands in the interval that is opening, not
-  the one that is closing.** The reference runs either a Tc timer *or* the lazy
-  timer-efficiency path, never both, and the lazy path tests `now > boundary` strictly, so a
-  frame on the boundary is counted against the interval that is ending. This module runs the
-  timer and keeps the lazy path as a backstop, and the lazy path tests `now >= boundary`. When
-  the timer is delivered first — which is what happens in every network this module's own tests
-  build — the two agree; when the frame is delivered first, this module puts its bits in the new
-  interval and the reference would have put them in the old one. One frame per boundary, and
-  only for a frame that falls on a boundary exactly. Open item 12.
+* **FR-D7 — with a Tc timer, a frame offered at exactly a Tc boundary can land in the interval
+  that is opening.** *Narrowed 2026-12-22 (finding F13).* The reference runs either a Tc timer
+  *or* the lazy timer-efficiency path, never both, and the lazy path tests `now > boundary`
+  strictly. This module now does the same: in the default mode there is no timer and
+  `Policer::offer_lazy` tests strictly, so the deviation is gone there. What is left is "No Sim
+  Efficiency", where the timer runs and `offer()` is kept as a backstop testing `now >= boundary`:
+  when the frame's interrupt is delivered before the timer's at the same picosecond, this module
+  puts the frame in the new interval, which is also where the timer-first order puts it. Whether
+  the reference's kernel can deliver the frame first there, and so count it in the old interval,
+  has not been measured. One frame per boundary, and only for a frame that falls on one exactly.
 * **FR-D8 — `Frame Relay.Residual Error Rate` is written on a drop, not on a reception.** The
   reference writes the network-wide series when a FRAD receives a frame (fact F16), so its sample
   times are receptions and its last sample is the final ratio. This module writes a sample
@@ -1071,6 +1145,7 @@ Plainly, so that nobody has to discover it from a failing run:
     respectively unreproducible and wrong: the second was the one-off cost of registering 16 864
     statistics, divided by the number of frames. **That** cost is the thing an `fr_access` with
     hundreds of PVCs meets first, and it is `ProcessorModule::stat_reg`'s, not this module's.
+    (Indexed on 2026-12-22: 454 ms became 16 ms at 992 PVCs; section 7.1.)
 13. **`Frame Relay.Network Congestion Status` is per switch, not per network** — and, since
     finding F7 was fixed on 2026-12-20, per evaluated buffer within a switch, which is what the
     reference writes. Each `fr_switch` writes into the shared global statistic the band of the one
@@ -1195,13 +1270,13 @@ The case runs all **eleven** configurations of the list above (six pairs at unbo
 and (8,8) and (2,4) at each of three run-aheads, which share one entry with the six).
 Built five ways with GCC 15.2.0 on `1a0b67d8` plus that case, one run each:
 
-| build | `policer.cpp` compiled with | runs | bytes | MD5 |
-|---|---|---|---|---|
-| Debug, ASan + UBSan (the development build) | `-g` (no `-O`) and the sanitizers | 11 | 485 885 | `f14a8cf8e82bd72e62c047f85cf4de8d` |
-| no sanitizers | `-O0` | 11 | 485 885 | `f14a8cf8e82bd72e62c047f85cf4de8d` |
-| no sanitizers | `-O2 -DNDEBUG` | 11 | 485 885 | `f14a8cf8e82bd72e62c047f85cf4de8d` |
-| no sanitizers | `-O3 -DNDEBUG` | 11 | 485 885 | `f14a8cf8e82bd72e62c047f85cf4de8d` |
-| no sanitizers, the whole dependency chain | `-O2 -DNDEBUG -ffp-contract=fast -funsafe-math-optimizations -fexcess-precision=fast` | 11 | 485 891 | `fb6cb81fce9efd0188d2a9db1aef77e0` |
+| build | `policer.cpp` compiled with | runs | bytes | MD5 | status |
+|---|---|---|---|---|---|
+| Debug, ASan + UBSan (the development build) | `-g` (no `-O`) and the sanitizers | 11 | 485 885 | `f14a8cf8e82bd72e62c047f85cf4de8d` | superseded 2026-12-22 |
+| no sanitizers | `-O0` | 11 | 485 885 | `f14a8cf8e82bd72e62c047f85cf4de8d` | superseded 2026-12-22 |
+| no sanitizers | `-O2 -DNDEBUG` | 11 | 485 885 | `f14a8cf8e82bd72e62c047f85cf4de8d` | superseded 2026-12-22 |
+| no sanitizers | `-O3 -DNDEBUG` | 11 | 485 885 | `f14a8cf8e82bd72e62c047f85cf4de8d` | superseded 2026-12-22 |
+| no sanitizers, the whole dependency chain | `-O2 -DNDEBUG -ffp-contract=fast -funsafe-math-optimizations -fexcess-precision=fast` | 11 | 485 891 | `fb6cb81fce9efd0188d2a9db1aef77e0` | superseded 2026-12-22 |
 
 So **44 digests in four ordinary builds are byte-identical**, and the eleven of the fast-math build
 are byte-identical to each other. The digest is 22 modules, 272 statistic series, 17 438 sample
@@ -1216,6 +1291,32 @@ The fast-math build differs from the ordinary one in **132 of the 22 222 lines, 
 which the paragraphs below are about, no longer differs at all.** Why it no longer does was not
 investigated - finding F11, which is about that very expression, is still open - so the paragraphs
 below are kept as the reading they were and are not a description of the current build.
+
+**Re-taken again on 2026-12-22, after findings F13 and F14 changed what the module does** - the
+table above is the module as it was on `1a0b67d8`, and every value in it is superseded. The case
+now runs the eleven configurations in **both** timer modes and writes a file for each:
+`framerelay-two-cell-digest.txt` in the default ("Timer Management Efficiency") and
+`framerelay-two-cell-digest-no-sim-efficiency.txt`. Same command. GCC 15.2.0 on `89d72806`, one
+run per build, load average 65 to 75 (digests do not depend on it):
+
+| build | compiled with | runs | default mode: bytes | MD5 | "No Sim Efficiency": bytes | MD5 |
+|---|---|---|---|---|---|---|
+| Debug, ASan + UBSan (the development build) | `-g` (no `-O`) and the sanitizers | 22 | 476 971 | `5c5fcc3bde51356f36a5ac9f963da976` | 481 447 | `3983ceed118680793e9330e571a3898d` |
+| no sanitizers | `-O0` | 22 | 476 971 | `5c5fcc3bde51356f36a5ac9f963da976` | 481 447 | `3983ceed118680793e9330e571a3898d` |
+| no sanitizers | `-O2 -DNDEBUG` | 22 | 476 971 | `5c5fcc3bde51356f36a5ac9f963da976` | 481 447 | `3983ceed118680793e9330e571a3898d` |
+| no sanitizers | `-O3 -DNDEBUG` | 22 | 476 971 | `5c5fcc3bde51356f36a5ac9f963da976` | 481 447 | `3983ceed118680793e9330e571a3898d` |
+| no sanitizers, the whole dependency chain | `-O2 -DNDEBUG -ffp-contract=fast -funsafe-math-optimizations -fexcess-precision=fast` | 22 | 476 959 | `1f68cf58eb72dad1b9ea770a3ce4086b` | 481 429 | `4bd8c415b0da54be06f190cdd96ef004` |
+
+So **88 digests in four ordinary builds are byte-identical within each mode**, and the fast-math
+build's 22 are byte-identical within each mode too. The default mode's digest is 22 modules, 272
+statistic series, 17 278 sample lines, 22 036 lines; "No Sim Efficiency" is 17 268 sample lines
+and 22 010 lines. The fast-math build differs from the ordinary one in 126 lines of the default
+mode's file and 132 of the other's, every one of them in a `Delay Variance` series.
+
+What moved the "No Sim Efficiency" value from the table above, since it is the same mode: F14
+only. With F13 alone and the default forced to that mode the file was byte-identical to the old
+one (485 885 bytes, Release build, 2026-12-22); F14 then stopped the timer restarting a stalled
+policing queue, and the scenario has one.
 
 SUPERSEDED (published 2026-12-10 in `63d99926`, from a standalone program that was never
 committed; the text from here to the end of the fast-math discussion is that reading):

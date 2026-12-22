@@ -188,13 +188,20 @@ bool says_it_is_not_current(const std::string& text) {
 const std::map<std::string, Digest> kDigests = {
     {"b852c8364c769527", {Kind::Producer, "netlab_kernel_bench"}},  // kernel.md, `work`
     {"24225f5c72838f87", {Kind::Producer, "netlab_kernel_bench"}},  // kernel.md, `raw`
-    // framerelay.md section 11: `md5sum` of the file the hidden "[measure][digest]" case of the
-    // module's suite writes, in an ordinary build and in a whole-chain fast-math build.
-    {"f14a8cf8e82bd72e62c047f85cf4de8d", {Kind::Producer, "netlab_framerelay_tests"}},
-    {"fb6cb81fce9efd0188d2a9db1aef77e0", {Kind::Producer, "netlab_framerelay_tests"}},
-    // The two values those replaced (finding F12, closed): from a program that was never committed.
-    {"ec170fcbc0ec0a12234ec8e0893074b2", {Kind::Superseded, "f14a8cf8e82bd72e62c047f85cf4de8d"}},
-    {"0690526e26c876d8f69a981df742c95d", {Kind::Superseded, "fb6cb81fce9efd0188d2a9db1aef77e0"}},
+    // framerelay.md section 11: `md5sum` of the two files the hidden "[measure][digest]" case of
+    // the module's suite writes -- the default timer mode and "No Sim Efficiency" (finding F13) --
+    // in an ordinary build and in a whole-chain fast-math build.
+    {"5c5fcc3bde51356f36a5ac9f963da976", {Kind::Producer, "netlab_framerelay_tests"}},
+    {"3983ceed118680793e9330e571a3898d", {Kind::Producer, "netlab_framerelay_tests"}},
+    {"1f68cf58eb72dad1b9ea770a3ce4086b", {Kind::Producer, "netlab_framerelay_tests"}},
+    {"4bd8c415b0da54be06f190cdd96ef004", {Kind::Producer, "netlab_framerelay_tests"}},
+    // What the same case wrote before findings F13 and F14 changed the module (2026-12-22): one
+    // file, in what is now called "No Sim Efficiency", so that mode's values are what replaced them.
+    {"f14a8cf8e82bd72e62c047f85cf4de8d", {Kind::Superseded, "3983ceed118680793e9330e571a3898d"}},
+    {"fb6cb81fce9efd0188d2a9db1aef77e0", {Kind::Superseded, "4bd8c415b0da54be06f190cdd96ef004"}},
+    // The two values THOSE replaced (finding F12, closed): from a program that was never committed.
+    {"ec170fcbc0ec0a12234ec8e0893074b2", {Kind::Superseded, "3983ceed118680793e9330e571a3898d"}},
+    {"0690526e26c876d8f69a981df742c95d", {Kind::Superseded, "4bd8c415b0da54be06f190cdd96ef004"}},
     {"7921d9c6924b8934ea1de9481891ac1172649280", {Kind::NotADigest, "Open vSwitch upstream commit id"}},
     {"d6cda4f427ff8de82b94c58aa826824a106014c2", {Kind::NotADigest, "Ryu upstream commit id"}},
     {"bff0000000000000", {Kind::NotADigest, "the bit pattern of the double -1.0"}},

@@ -191,7 +191,7 @@ TEST_CASE("F13 with no timer a frame exactly on a boundary belongs to the interv
     // there, and it is destroyed. With a timer the interval was closed at 0.1 s and the same frame
     // is the first of the next one. This is the one place the two modes decide a frame
     // differently, and the reference's comment that the mode "has not impact on results"
-    // (frms_support_v2.ex.c:55-56) does not cover it.
+    // (frms_support_v2.ex.c:53-54) does not cover it.
     const AccessPvc p = pvc(16, 64'000, 6400, 0);
     const std::vector<SendSpec> sends = {SendSpec{0.05, 6, 0.001, 928, 0}, SendSpec{0.1, 1, 0, 928, 0},
                                          SendSpec{0.1001, 1, 0, 928, 0}};
