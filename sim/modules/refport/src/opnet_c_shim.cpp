@@ -942,6 +942,17 @@ void* op_intrpt_state_ptr_get(void) { return kp::op_intrpt_state_ptr_get().value
     auto r = kp::op_intrpt_schedule_process(in_ph(prohandle), time, code);
     return r ? out_ev(*r) : out_ev(np::Evhandle{});
 }
+// A scheduled procedure runs outside any process invocation, so an op_sim_end inside it
+// (ams_atm_ima_support.ex.c:701, :749) unwinds past RefProcess::run_invocation, the one place
+// that caught it, and out of the kernel. The end is already recorded (op_sim_end above), so the
+// unwind stops here, as it does there.
+void run_scheduled_call(OpT_Sched_Call_Proc proc, void* a, int code) {
+    if (!proc) return;
+    try {
+        proc(a, code);
+    } catch (const netlab::refport::SimEnded&) {
+    }
+}
 ::Evhandle op_intrpt_schedule_call(double time, int code, OpT_Sched_Call_Proc proc, void* state_ptr) {
     // The end-of-simulation marker is not a time (finding K54). No event exists for it until the
     // run ends, so the handle returned is the invalid one; none of the reference's 52 sites keeps
@@ -951,13 +962,13 @@ void* op_intrpt_state_ptr_get(void) { return kp::op_intrpt_state_ptr_get().value
         // `Cannot schedule endsim procedure call during delivery of ENDSIM interrupts` and goes
         // on (measured; Network::run_until has the provenance). The process layer has recorded
         // that as a run error, so it is not swallowed here either.
-        if (!kp::schedule_call_at_endsim(code, [proc, code](void* a) { if (proc) proc(a, code); }, state_ptr) &&
+        if (!kp::schedule_call_at_endsim(code, [proc, code](void* a) { run_scheduled_call(proc, a, code); }, state_ptr) &&
             !kp::op_sim_at_end())
             unimplemented("op_intrpt_schedule_call (OPC_INTRPT_SCHED_CALL_ENDSIM outside a running simulation)");
         return out_ev(np::Evhandle{});
     }
     auto r = kp::op_intrpt_schedule_call(time, code,
-                                         [proc, code](void* a) { if (proc) proc(a, code); },
+                                         [proc, code](void* a) { run_scheduled_call(proc, a, code); },
                                          state_ptr);
     return r ? out_ev(*r) : out_ev(np::Evhandle{});
 }

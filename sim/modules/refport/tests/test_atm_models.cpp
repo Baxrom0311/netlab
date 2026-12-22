@@ -5,6 +5,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstring>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <string>
 #include <vector>
@@ -145,6 +146,7 @@ struct EndSeen {
     int arrived[4]{};
     std::vector<std::pair<int, int>> vpi_vci[4];
     std::vector<std::int64_t> at_ps[4];
+    std::string ended;  // an op_sim_end reached from an end station's C half
 };
 EndSeen* g_end_seen = nullptr;
 int g_end_vpi = 0;
@@ -165,9 +167,18 @@ public:
     void bind(process::Binder& b) override { b.exec("take", &AtmEnd::take); }
 
 private:
-    // Module "end" counts what arrives; module "layer" registers as the node's ATM layer at
-    // begsim and sends the cells its self interrupts ask for (code = VCI, VPI from g_end_vpi).
+    // The C half can reach op_sim_end, which leaves through SimEnded (finding K42); a RefProcess
+    // catches it, and so must this, which is not one.
     void take() {
+        try {
+            take_();
+        } catch (const netlab::refport::SimEnded& e) {
+            if (g_end_seen) g_end_seen->ended = e.message;
+        }
+    }
+    // Module "end" counts what arrives; module "layer" registers as the node's ATM layer at
+    // begsim and sends the cells its remote interrupts ask for (code = VCI, VPI from g_end_vpi).
+    void take_() {
         namespace kp = process::kp;
         const process::Interrupt& in = intrpt();
         const auto self = *kp::op_id_self();
@@ -191,6 +202,66 @@ private:
         g_end_seen->at_ps[port].push_back(kp::op_sim_time()->ps());
     }
 };
+
+// The default row of `ATM Parameters` -> `Per-Port Configuration`, added again for ports 1..n-1,
+// read from the decoder's ops the way ref_prm_defaults.cpp builds a compound.
+void add_port_rows(process::Network& net, process::ObjId layer, std::size_t model, int ports) {
+    namespace prm = netlab::refport::prm;
+    using process::AttrValue;
+    const auto ops = prm::ops_at(model);
+    std::size_t k = 0;
+    while (k < ops.size() && !(ops[k].op == prm::Op::Compound && std::string_view(ops[k].name) == "Per-Port Configuration")) ++k;
+    REQUIRE(k < ops.size());
+    REQUIRE(ops[k].i == 1);
+    const int row_depth = ops[k].depth + 1;
+    const std::size_t first = k + 2;  // past the Row op
+    std::size_t end = first;
+    while (end < ops.size() && ops[end].depth > row_depth) ++end;
+    const auto value_of = [](const prm::PrmOp& o) {
+        if (o.op == prm::Op::Int) return AttrValue{o.i};
+        if (o.op == prm::Op::Dbl) return AttrValue{o.d};
+        return AttrValue{std::string(o.str ? o.str : "")};
+    };
+    // Fields one level below the row; a nested compound and its rows, recursively.
+    std::function<std::size_t(process::ObjId, std::size_t, int)> fill = [&](process::ObjId owner, std::size_t i, int depth) {
+        while (i < end && ops[i].depth == depth) {
+            if (ops[i].op == prm::Op::Compound) {
+                const auto comp = net.add_compound(owner, ops[i].name);
+                REQUIRE(comp.has_value());
+                const std::int64_t rows = ops[i].i;
+                ++i;
+                for (std::int64_t r = 0; r < rows; ++r) {
+                    const int field_depth = ops[i].depth + 1;
+                    ++i;  // the Row op
+                    const auto row = net.add_row(*comp);
+                    REQUIRE(row.has_value());
+                    i = fill(*row, i, field_depth);
+                }
+            } else if (ops[i].op == prm::Op::Symbol) {
+                ++i;
+            } else {
+                net.set_attr(owner, ops[i].name, value_of(ops[i]));
+                ++i;
+            }
+        }
+        return i;
+    };
+    const auto params = net.find_child(layer, process::ObjType::Generic, "ATM Parameters");
+    REQUIRE(params.has_value());
+    REQUIRE_FALSE(net.object(*params).children.empty());
+    const process::ObjId params_row = net.object(*params).children.front();
+    const auto table = net.find_child(params_row, process::ObjType::Generic, "Per-Port Configuration");
+    REQUIRE(table.has_value());
+    REQUIRE_FALSE(net.object(*table).children.empty());
+    net.set_attr(net.object(*table).children.front(), "Port Name", AttrValue{std::string("P0")});
+    for (int p = 1; p < ports; ++p) {
+        const auto row = net.add_row(*table);
+        REQUIRE(row.has_value());
+        (void)fill(*row, first, ops[first].depth);
+        net.set_attr(*row, "Port Number", AttrValue{std::int64_t{p}});
+        net.set_attr(*row, "Port Name", AttrValue{"P" + std::to_string(p)});
+    }
+}
 
 SwitchNode build_switch_node(process::Network& net, process::ObjId node) {
     using process::ModuleKind;
@@ -253,11 +324,17 @@ SwitchNode build_switch_node(process::Network& net, process::ObjId node) {
     }
     constexpr auto layer_prm = netlab::refport::prm::index_of("ams_atm_layer_v3");
     REQUIRE(netlab::refport::prm::declare_compounds_at(net, n.layer, layer_prm).has_value());
+    // atm4_crossconn_adv's node model gives `Per-Port Configuration` four rows where the .pr.m's
+    // default has one (EMA export, obj [134]: count 4), each at the declared defaults but for
+    // `Port Number` i and `Port Name` "P<i>" (obj [135], [140], [152], [164]).
+    add_port_rows(net, n.layer, layer_prm, 4);
     return n;
 }
 }  // namespace
 
 TEST_CASE("the reference switch node configures", "[refport][atm][atmrun]") {
+    EndSeen seen{};
+    g_end_seen = &seen;
     Script script;
     script.setup = [](process::Network& net, process::ObjId node, process::ObjId) {
         REQUIRE(netlab::refport::register_atm_formats(net.formats()).has_value());
@@ -266,9 +343,16 @@ TEST_CASE("the reference switch node configures", "[refport][atm][atmrun]") {
         (void)build_switch_node(net, node);
     };
     script.seconds = 1.0;
-    const ScriptRun run = run_script(script);
+    ScriptRun run;
+    try {
+        run = run_script(script);
+    } catch (const netlab::refport::SimEnded& e) {
+        seen.ended = "escaped run_script: " + e.message;
+    }
+    g_end_seen = nullptr;
     INFO("run errors: " << joined(run.errors));
     INFO("logs: " << joined(run.logs));
+    CHECK(seen.ended == "");
     CHECK(run.errors.empty());
 }
 
@@ -296,9 +380,15 @@ TEST_CASE("the call-control stand-in cross-connects a PVC in the switch's VC tab
         for (int k = 0; k < 10; ++k)
             (void)process::kp::op_intrpt_schedule_remote(0.002 + 1e-5 * k, 33, n.elayer[0]);
     };
-    const ScriptRun run = run_script(script);
+    ScriptRun run;
+    try {
+        run = run_script(script);
+    } catch (const netlab::refport::SimEnded& e) {
+        seen.ended = "escaped run_script: " + e.message;
+    }
     g_end_seen = nullptr;
     INFO("run errors: " << joined(run.errors));
+    CHECK(seen.ended == "");
     CHECK(run.errors.empty());
     REQUIRE(s.state_found == 1);
     CHECK(s.out_vc_allocated == 1);
