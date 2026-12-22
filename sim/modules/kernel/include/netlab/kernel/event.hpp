@@ -46,6 +46,9 @@ struct EventOrd {
     std::uint32_t b = 0;
 };
 inline constexpr std::uint64_t kOrdRef = 1ull << 63;
+// EventOrd::a of an event posted from outside the simulation (Simulation::post): above every rank
+// and every instant, below kOrdRef.
+inline constexpr std::uint64_t kOrdExternal = 1ull << 62;
 
 // Set in EventHandle::owner for a handle to a cross-partition event. Such a handle is owned by
 // the *sending* partition (owner & ~kRemoteHandleBit) and refers to its remote-event record, not

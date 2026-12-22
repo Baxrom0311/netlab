@@ -85,10 +85,11 @@ public:
     const Logged* log_front() const { return log_head_ < log_.size() ? &log_[log_head_] : nullptr; }
     void log_rank_front(std::uint64_t rank);  // gives the front its rank and steps past it
     void log_trim();                          // after a ranking pass: frees what nothing refers to
-    // (0, rank) once ranked, (1, local sequence) before: comparable inside one partition always,
-    // across partitions only between two ranked values.
+    // (0, rank) once ranked, (1, local sequence) before, (2, number) for a post from outside:
+    // comparable inside one partition always, across partitions unless both are (1, ...).
     std::pair<std::uint32_t, std::uint64_t> resolve(std::uint64_t a) const {
-        if ((a & kOrdRef) == 0) return {0u, a};
+        // An event posted from outside comes after every scheduled one, ranked or not yet.
+        if ((a & kOrdRef) == 0) return {a >= kOrdExternal ? 2u : 0u, a};
         const Rec& r = recs_[static_cast<std::size_t>(a & ~kOrdRef)];
         return r.ranked ? std::pair<std::uint32_t, std::uint64_t>{0u, r.rank}
                         : std::pair<std::uint32_t, std::uint64_t>{1u, r.lseq};

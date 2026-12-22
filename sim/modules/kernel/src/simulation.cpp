@@ -487,7 +487,7 @@ void Simulation::Impl::rank_before(std::int64_t limit_ps) {
         const Scheduler::Logged* l = parts[i]->sched.log_front();
         if (l == nullptr || l->time.ps() >= limit_ps) return;
         const auto r = parts[i]->sched.resolve(l->ord.a);
-        if (r.first != 0) std::abort();  // a scheduling event without its rank: kernel bug
+        if (r.first == 1) std::abort();  // a scheduling event without its rank: kernel bug
         heads.push_back(Head{l->time.ps(), l->priority, r.second, l->ord.b, i});
         std::push_heap(heads.begin(), heads.end(), later);
     };
@@ -819,7 +819,14 @@ std::expected<EventHandle, Error> Simulation::post(ModuleId to, SimTime at, Mess
     if (at < now_) return std::unexpected(Error::PastTime);
     msg.from = kExternalSource;
     Partition* p = impl_->parts[impl_->modules[to].part].get();
-    return p->sched.insert(EventKey{at, prio, kExternalSource, impl_->ext_seq++},
+    // An event posted from outside has no scheduling event, so no place the reference would give
+    // it. It keeps the place it always had here: behind every event of its time and priority
+    // that the simulation itself scheduled, and among its own kind in the order posted.
+    const std::uint64_t n = impl_->ext_seq++;
+    EventOrd ord{};
+    if (impl_->cfg.order == EventOrder::Bounded) ord = EventOrd{kOrdExternal, 0};
+    if (impl_->cfg.order == EventOrder::Lineage) ord = EventOrd{kOrdExternal + n, 0};
+    return p->sched.insert(EventKey{at, prio, kExternalSource, n}, ord,
                            [p, to, m = std::move(msg)] { p->deliver(to, m); });
 }
 

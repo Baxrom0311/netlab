@@ -49,6 +49,9 @@ struct RingConfig {
     bool trace = false;             // enable the kernel event trace (hash; file if trace_file is set)
     std::filesystem::path trace_file;
     EventOrder order = default_event_order();
+    // Also post, before the run, tokens for instants at which events scheduled inside the run
+    // arrive: a post from outside against scheduled events of the same time and priority.
+    bool colliding_posts = false;
 };
 
 inline SimTime ring_link_lookahead(const RingConfig& cfg, std::uint32_t i, std::uint32_t j) {
@@ -159,6 +162,12 @@ inline RingResult run_ring(const RingConfig& cfg) {
         for (std::uint32_t t = 0; t < cfg.tokens_per_module; ++t) {
             const SimTime at = SimTime::from_ps(quantum.ps() * static_cast<std::int64_t>(1 + r.next() % 4));
             if (!sim.post(i, at, Message{0, 0, static_cast<std::uint64_t>(i) * 1000 + t, 0, nullptr})) errors++;
+        }
+        if (cfg.colliding_posts) {
+            const SimTime at = cfg.lookahead + SimTime::from_ps(quantum.ps() * static_cast<std::int64_t>(3 + r.next() % 5));
+            if (!sim.post(i, at, Message{0, 0, static_cast<std::uint64_t>(i) * 1000 + 999, 0, nullptr},
+                          static_cast<Priority>(r.next() % 3) - 1))
+                errors++;
         }
     }
     if (cfg.trace && !sim.set_trace(TraceConfig{cfg.trace_file, SimTime{}, SimTime::max()})) errors++;
