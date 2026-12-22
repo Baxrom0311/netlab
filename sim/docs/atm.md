@@ -1430,3 +1430,67 @@ address pool (`ams_atm_address_resolve`, `max_address`, `address_list`), the cal
 K50 marks a model that reaches them network-wide, and a network-wide model is refused in two
 partitions. In practice a network built from the reference's ATM models runs in one partition, on
 any number of threads; this module's own `atm_switch` and `atm_uni` carry no such restriction.
+
+## 18. The translator, the switch and the layer in `refport` (2026-12-23)
+
+`ams_atm_trans_v3`, `ams_atm_sw_v3` and `ams_atm_layer_v3` are compiled into the product verbatim
+and registered (`sim/modules/refport/src/refport_models.cpp`). Their tables were read off the
+generated macros by `sim/tools/opnet/pr_fsm_table.py`: 6, 10 and 9 states. `begsim intrpt` is on
+for all three, and `endsim intrpt` only for the switch. Each of the 29 compiler diagnostics and 13
+flow-gate sites was read. The CMake comment and `tests/flow_gate_baseline.txt` give each one;
+three are reference defects, K90 (h)-(j). The state audit marks all three models network-wide:
+each reaches the run-wide cell totals of `ams_atm_support_v3.ex.c` (`ams_atm_total_cells_sent`,
+`_discarded`). The switch also reaches two SAR buffers that every switch shares
+(`ams_atm_sw_v3.pr.c:2622-2623`). So none of the three runs in two partitions.
+
+**The cell.** The reference's cell is `ams_atm_cell`, declared in
+`sim/modules/refport/src/atm_formats.cpp` under its own name. Its layout is not our `atm_cell`'s:
+the reference keeps the header as one structure field, and that struct also carries the output
+port, the three input values and a call reference. The struct is plain data, so it is carried as
+its bytes, and a model that writes through `op_pk_nfd_access`'s pointer writes the field
+(`src/struct_fields.hpp`, `register_pk_carried_struct`). The translator translates VPI and VCI
+exactly that way (`ams_atm_trans_v3.pr.c:454-486`, copy lines). `tests/test_atm_models.cpp
+[atmcell]` checks the following:
+- sizes: 384 bits fresh and 424 once the header is set;
+- the struct form: the packet adopts the caller's struct;
+- copies: a write lands in the field, and a copy taken before a later write does not see that write;
+- the get form: it strips the field.
+
+**What does not run yet, and why.** A device built on these three models stops before its first
+cell, for reasons that are on our side:
+
+1. `ams_atm_layer_v3.pr.c:258` asks the node's `Vendor` self-description characteristic, and
+   `op_ima_obj_selfdesc_characteristic_get` is refused by name (`src/opnet_c_shim.cpp:2537`). Every
+   layer instance stops at t=0. The answer it needs is narrow: of the installation's 384 node
+   models, only four carry a `Vendor` or `vendor` characteristic, all `Cisco Systems` and all in
+   `srp/`. The layer only tests for `Nortel` (`:260`).
+2. The models read the compound `ATM Parameters` attribute of the layer module (`:254`) and
+   their own children of it. That tree takes in `Processing Parameters`, `Per-Port Configuration`
+   with each port's `QoS Parameters` for five classes, `Policing Parameters`, `Queue
+   Configuration`, `Buffer Configuration` and `Address`. Its defaults sit in
+   `atm/ams_atm_layer_v3.pr.m`, and no part of the product declares them yet. For example,
+   `Switching Speed` defaults to the symbol `Infinity`, which is -1.0, and `VC Lookup Delay`
+   defaults to 1e-10 s. Both were read from the .pr.m bytes.
+3. A cell is switched along the VC table that call control fills in: the PVC cross-connect at
+   `atm/ams_atm_call_control.pr.c:1225-1304` (reference lines) allocates both legs and sets
+   `next_output_port/vpi/vci`. Call control is not ported (it needs the IP group, below). A
+   scenario would need a test process to make those calls in its place.
+
+So the comparison of one reference switch with `sim/modules/atm`'s, cell for cell, has not been
+run. Every difference such a run finds becomes a finding against ours.
+
+**What supplying the IP group would cost** (measured from `sim/tools/opnet/census/atm_closure/`):
+- The two TSVs differ by 25 files and 74,681 lines: 16 in `ip/`, 5 in `mobile_ip/`, 3 in `mpls/`
+  and one in `utilities/`. Porting them means taking on 22 more KPs that are refused today: the
+  `op_anim_*` drawing, `op_pk_fd_*_ptr`, `op_sar_rsgbuf_seg_insert`, `prg_dl_*` and
+  `prg_string_regexp_match`.
+- Call control and signaling call none of the 28 symbols directly. Four files reach them:
+  `ams_ipif_v4.pr.c` (8), `atm_spvx_conf.pr.c` (6), `oms_basetraf_src.pr.c` (11) and
+  `oms_devices.ex.c` (2).
+- They are defined in `ip_support.ex.c` (14), `ip_rte_support.ex.c` (8), `ip_rtab_sup_v4.ex.c` and
+  `ip_dgram_sup.ex.c` (2 each), and `ip_vrf_table.ex.c` (1).
+- A shim would be 28 procedures on our side. Several of them hand back the reference's IP module
+  data (`ip_support_module_data_get`), so a shim means mapping onto `sim/modules/ip`'s own state,
+  not just supplying stubs.
+- With the symbols supplied, call control closes over 4 files (14,286 lines) and signaling over 7
+  (18,967).

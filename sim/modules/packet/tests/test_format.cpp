@@ -500,3 +500,34 @@ TEST_CASE("K73 a format carrying the reference's set tokens charges only the fie
     Record all{*g};
     CHECK(all.size_bits() == 248);
 }
+
+// The reference's `structure` field: charged its declared width, holding a value of any length.
+// `atm/ams_atm_cell.pk.m` declares `header fields` as structure, 40 bits, unset, over a 40-byte C
+// struct; a port carries the struct's bytes (refport/src/struct_fields.hpp).
+TEST_CASE("a structure field is charged its declared width whatever it holds", "[format][structure]") {
+    FormatDef d{"cell_like", {FieldDef::structure_("header fields", 40), FieldDef::int_("payload_bits", 384, 0)}};
+    d.unset_fields_are_free = true;
+    auto f = Format::make(d);
+    REQUIRE(f);
+    CHECK_FALSE((*f)->serializable());
+    Record r{*f};
+    CHECK(r.size_bits() == 384);
+    REQUIRE(r.set_bytes("header fields", Bytes(40, std::byte{7})));
+    CHECK(r.size_bits() == 424);
+    auto back = r.get_bytes("header fields");
+    REQUIRE(back);
+    CHECK(back->size() == 40);
+
+    // A plain bytes field of the same width still refuses a value longer than it.
+    auto g = Format::make({"bytes_like", {FieldDef::bytes("header fields", 40)}});
+    REQUIRE(g);
+    Record s{*g};
+    CHECK_FALSE(s.set_bytes("header fields", Bytes(40, std::byte{7})));
+
+    // And two declarations that differ only there disagree.
+    FormatRegistry reg;
+    REQUIRE(reg.add_shared(d));
+    FormatDef other{"cell_like", {FieldDef::bytes("header fields", 40), FieldDef::int_("payload_bits", 384, 0)}};
+    other.unset_fields_are_free = true;
+    CHECK_FALSE(reg.add_shared(other));
+}

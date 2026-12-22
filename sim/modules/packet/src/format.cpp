@@ -89,6 +89,11 @@ Result<std::shared_ptr<const Format>> Format::make(FormatDef def) {
                 // `app name` -- is a fixed contribution of zero, so the format keeps a fixed width
                 // even though it cannot be packed into bits.
                 if (fd.bits == 0) ser = false;
+                if (fd.structure) {
+                    if (fd.sizing != FieldSizing::Declared)
+                        return bad("a structure field is bytes of a declared width");
+                    ser = false;
+                }
                 break;
             case FieldKind::Packet:
                 // `inherited` (`FromValue`): the field is charged whatever packet it holds, so the
@@ -151,6 +156,8 @@ std::optional<std::string> definition_disagreement(const FormatDef& a, const For
             return std::format("field '{}' is charged its declared {} bits in one and what its value occupies"
                                " in the other",
                                a.fields[i].name, a.fields[i].bits);
+        if (a.fields[i].structure != bf[i].structure)
+            return std::format("field '{}' is a structure in one and not in the other", a.fields[i].name);
     }
     if (a.fields.size() != bf.size()) {
         const bool a_longer = a.fields.size() > bf.size();

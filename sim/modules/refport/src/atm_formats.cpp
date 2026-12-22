@@ -42,7 +42,7 @@ packet::Status register_atm_formats(packet::FormatRegistry& reg) {
     using packet::FormatDef;
     FormatDef cell;
     cell.name = "ams_atm_cell";
-    cell.fields = {FieldDef::bytes("header fields", 40), FieldDef::packet("payload"),
+    cell.fields = {FieldDef::structure_("header fields", 40), FieldDef::packet("payload"),
                    FieldDef::int_("payload_bits", 384, 0)};
     cell.unset_fields_are_free = true;
     FormatDef notify;
