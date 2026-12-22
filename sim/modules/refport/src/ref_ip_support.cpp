@@ -28,6 +28,7 @@
 #include "netlab/ip/formats.hpp"
 #include "netlab/process/kp.hpp"
 #include "netlab/udp/formats.hpp"
+#include "netlab/refport/ref_state.hpp"
 #include "netlab/refport/unimplemented.hpp"
 #include "struct_fields.hpp"
 
@@ -73,9 +74,18 @@ namespace {
 // it from ip_dispatch.pr.c, which this product does not port, so it is called here on first use of
 // anything in this file that reads one of those globals. Once per process is what the reference
 // gets too: the handles and the globals are file-scope in ip_addr_v4.ex.c.
+// Once per IMAGE of the reference's statics, not once per process (finding K50): when a Network
+// begins on a fresh image the handles and the globals are nil again, and a flag of ours that still
+// said "done" left ip_encap_v4 allocating from OPC_PMO_INVALID -- measured, it was the first thing
+// the reset broke.
 void ip_addr_pkg_ready() {
-    static std::once_flag once;
-    std::call_once(once, [] { ::ip_address_pkg_init(); });
+    static std::mutex mu;
+    static std::uint64_t done_for = 0;  // epochs start at 1
+    std::lock_guard lk(mu);
+    const std::uint64_t now = netlab::refport::reference_state_epoch();
+    if (done_for == now) return;
+    ::ip_address_pkg_init();
+    done_for = now;
 }
 
 using netlab::refport::unimplemented;

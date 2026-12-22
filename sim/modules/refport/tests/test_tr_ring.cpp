@@ -7,6 +7,7 @@
 #include <unistd.h>
 
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <memory>
 #include <string>
@@ -16,6 +17,7 @@
 #include "netlab/process/kp.hpp"
 #include "netlab/process/module.hpp"
 #include "netlab/refport/ref_process.hpp"
+#include "netlab/refport/ref_state.hpp"
 
 extern "C" {
 #include "opnet.h"
@@ -109,6 +111,13 @@ Station add_station(Network& net, const std::string& name, const Cfg& c, kernel:
     REQUIRE(net.add_stream(s.mac, s.tx, StreamAttrs{.src_index = 0, .dest_index = 0}).has_value());
     REQUIRE(net.add_stream(s.rx, s.mac, StreamAttrs{.src_index = 0, .dest_index = 0}).has_value());
     if (c.mac_parameters) {
+        // "pkt_capture_mode", with no rows: no capture. The model reads it unconditionally
+        // (ref/src/tr_mac_op_v2.pr.c:3252 -> ref/src/oms_pkt_analyzer.ex.c:54) into an Objid it
+        // does not initialise, so WITHOUT the attribute the row count at :57 is taken of whatever
+        // the stack held. Found when these cases stopped running in a process each (finding K50):
+        // after enough other cases the garbage named an object with children, and the model went
+        // on to open a capture file through prg_env_attr_value_get.
+        REQUIRE(net.add_compound(s.mac, "pkt_capture_mode").has_value());
         const ObjId comp = *net.add_compound(s.mac, "MAC Parameters");
         s.row = *net.add_row(comp);
         net.set_attr(s.row, "Operational Mode", AttrValue{std::int64_t{c.mode == kSwitched ? 1 : 0}});
@@ -222,16 +231,17 @@ Ran run_ring_here(const Cfg& c) {
     return r;
 }
 
-// ONE RING NETWORK PER PROCESS, and this is why (finding K50). The reference keeps its address
+// A RING NETWORK IN A PROCESS OF ITS OWN: what every case here had to use until finding K50's
+// lifetime half was fixed, and now only the ORACLE for that fix. The reference keeps its address
 // pools at file scope (ref/src/oms_auto_addr_support.ex.c) and they outlive the network that
-// filled them: measured, the second ring network built in one process ends in `init` with "Error
-// reported by the OMS Auto-Addressing Support (oms_aa) package" whatever it is, because the first
-// one's addresses are still registered. The reference never meets this -- it runs one simulation
-// per process -- and nothing of ours can reset a static in a file we do not edit. So every run
-// here is made in a NEW process -- this binary executed again with the hidden case
-// [.tr_ring_child], the configuration in the environment -- and its result read back through a
-// pipe. A fork alone is not enough: measured, a forked child inherits whatever the cases before it
-// left in those statics, and the same case passed alone and aborted after the others.
+// filled them: measured then, the second ring network built in one process ended in `init` with
+// "Error reported by the OMS Auto-Addressing Support (oms_aa) package", because the first one's
+// addresses were still registered. The statics are now put back when a Network begins
+// (src/ref_state.cpp), the cases below build their networks in this process, and run_ring -- this
+// binary executed again with the hidden case [.tr_ring_child], the configuration in the
+// environment, the result read back through a pipe -- is what "the same as two processes" is
+// measured against. A fork alone would not do for that: a forked child inherits this process's
+// statics, and the oracle has to be a process that has built nothing else.
 void put(std::string& o, const std::string& s) { o += std::to_string(s.size()) + ":" + s; }
 void put(std::string& o, std::int64_t v) { put(o, std::to_string(v)); }
 struct Reader {
@@ -509,7 +519,7 @@ TEST_CASE("K43 the same stations without a link are the unconnected case, in the
     }
     // The reference's own `init` on those stations: :3086 is true, :3088 writes Not_Connected and
     // the machine leaves by its second transition. The control for the last case in this file.
-    const Ran r = run_ring(c);
+    const Ran r = run_ring_here(c);
     REQUIRE(r.st.size() == 2);
     for (const StationState& s : r.st) {
         CHECK(s.state == "mac_not_used");
@@ -561,7 +571,7 @@ TEST_CASE("K49 a shared-mode ring registers, takes SHARED_MODE and stops creatin
     for (int n : {2, 3}) {
         Cfg c;
         c.stations = n;
-        const Ran r = run_ring(c);
+        const Ran r = run_ring_here(c);
         INFO("stations " << n);
         REQUIRE(r.st.size() == static_cast<std::size_t>(n));
         for (const StationState& s : r.st) {
@@ -589,7 +599,7 @@ TEST_CASE("K49 a shared-mode ring registers, takes SHARED_MODE and stops creatin
 TEST_CASE("K49 a switched-mode pair takes SWITCHED_MODE and stops at the same child", "[refport][pr][tr][k49]") {
     Cfg c;
     c.mode = kSwitched;
-    const Ran r = run_ring(c);
+    const Ran r = run_ring_here(c);
     REQUIRE(r.st.size() == 2);
     for (const StationState& s : r.st) {
         // ring_reg's transition action SW_MODE_INIT creates the child, so the machine is in
@@ -617,7 +627,7 @@ TEST_CASE("K49 leaving ring_reg's enter block early does not reach its defaultle
           "[refport][pr][tr][k49]") {
     Cfg c;
     c.ring_row = false;
-    const Ran r = run_ring(c);
+    const Ran r = run_ring_here(c);
     REQUIRE(r.st.size() == 2);
     for (const StationState& s : r.st) {
         CHECK(s.state == "ring_reg");
@@ -663,7 +673,7 @@ TEST_CASE("K49 rings kept in one partition answer the same in every partitioning
         // would let that topology be built is not known.
         c.stations = mode == kShared ? 3 : 2;
         c.one_partition = true;
-        const Ran base = run_ring(c);
+        const Ran base = run_ring_here(c);
         REQUIRE(base.st.size() == static_cast<std::size_t>(2 * c.stations));
         CHECK(base.end_message == kNoLlcChild);
         for (auto [parts, threads] :
@@ -671,13 +681,103 @@ TEST_CASE("K49 rings kept in one partition answer the same in every partitioning
             c.partitions = parts;
             c.threads = threads;
             INFO("mode " << mode << " partitions " << parts << " threads " << threads);
-            CHECK(same_ring(base, run_ring(c)));
+            CHECK(same_ring(base, run_ring_here(c)));
         }
     }
 }
 
+// FINDING K50, the lifetime half. Before src/ref_state.cpp the second of these networks died in
+// `init`; and every case above ran each of its networks in a process of its own to hide that.
+TEST_CASE("K50 a second, third and fourth ring network in one process each give what a process of its own gives",
+          "[refport][pr][tr][k50]") {
+    Cfg shared3;
+    shared3.stations = 3;
+    Cfg switched2;
+    switched2.mode = kSwitched;
+    switched2.stations = 2;
+    Cfg two_rings;
+    two_rings.rings = 2;
+    two_rings.stations = 3;
+    two_rings.one_partition = true;
+    two_rings.partitions = 2;
+    two_rings.threads = 4;
+
+    // The oracle: each configuration in a process that has built nothing else.
+    const Ran alone_shared = run_ring(shared3);
+    const Ran alone_switched = run_ring(switched2);
+    const Ran alone_two = run_ring(two_rings);
+    REQUIRE(alone_shared.st.size() == 3);
+    REQUIRE(alone_switched.st.size() == 2);
+    REQUIRE(alone_two.st.size() == 6);
+    CHECK(alone_shared.end_message == kNoLlcChild);
+    // Not vacuous: the three differ from each other, so "the same" below cannot be an accident of
+    // every run giving one answer.
+    CHECK_FALSE(same_ring(alone_shared, alone_switched));
+    CHECK_FALSE(same_ring(alone_shared, alone_two));
+
+    // The same six networks here, one after another in this process, in an order that puts every
+    // configuration after a DIFFERENT one and one of them after itself.
+    const std::uint64_t before = refport::reference_state_info().resets;
+    CHECK(same_ring(alone_shared, run_ring_here(shared3)));
+    CHECK(same_ring(alone_switched, run_ring_here(switched2)));
+    CHECK(same_ring(alone_two, run_ring_here(two_rings)));
+    CHECK(same_ring(alone_shared, run_ring_here(shared3)));
+    CHECK(same_ring(alone_shared, run_ring_here(shared3)));
+    CHECK(same_ring(alone_switched, run_ring_here(switched2)));
+    CHECK(refport::reference_state_info().resets == before + 6);
+    CHECK(refport::reference_state_info().live == 0);
+}
+
+TEST_CASE("K50 the ring identifiers a network hands out start again for the next network",
+          "[refport][pr][tr][k50]") {
+    // The sharpest single symptom: `max_ring_id` is a function static in
+    // ref/src/tr_addr_resolve_sup.ex.c (:86 there), which nothing outside that function can name.
+    // If it survived, the second network's rings would be numbered on from the first's.
+    Cfg c;
+    c.rings = 2;
+    c.stations = 3;
+    c.one_partition = true;
+    const Ran first = run_ring_here(c);
+    const Ran second = run_ring_here(c);
+    REQUIRE(first.st.size() == 6);
+    REQUIRE(second.st.size() == 6);
+    for (std::size_t i = 0; i < 6; ++i) {
+        INFO("station " << i);
+        CHECK(first.st[i].ring_id >= 0);
+        CHECK(second.st[i].ring_id == first.st[i].ring_id);
+        CHECK(second.st[i].address == first.st[i].address);
+    }
+    CHECK(first.st[0].ring_id != first.st[3].ring_id);  // two rings, two identifiers
+}
+
+// What the reset costs in memory, printed and not asserted. The first two are fixed by the build;
+// `kept` grows by at most the two together for every network that ran reference code.
+TEST_CASE("K50 measure: bytes of reference statics saved, and kept per finished network", "[.][measure][k50]") {
+    const refport::RefStateInfo a = refport::reference_state_info();
+    Cfg c;
+    c.stations = 3;
+    for (int i = 0; i < 10; ++i) (void)run_ring_here(c);
+    const refport::RefStateInfo b = refport::reference_state_info();
+    std::printf("K50 statics: data %zu bytes, bss %zu bytes; kept before %zu, after 10 networks %zu; resets %llu\n",
+                a.data_bytes, a.bss_bytes, a.kept_bytes, b.kept_bytes,
+                static_cast<unsigned long long>(b.resets - a.resets));
+    SUCCEED();
+}
+
 // Hidden: each ends in an abort, on purpose, and each has a ctest entry that requires its message.
 //
+// Two Networks alive AT ONCE cannot each have the reference's statics, there being one set in the
+// address space; the one that began second is refused in its model's name before its first
+// executive.
+TEST_CASE("K50 reference processes in a second Network while another is alive are refused",
+          "[.second_network_abort]") {
+    const Network first{NetworkConfig{}};
+    Cfg c;
+    (void)run_ring_here(c);
+    FAIL("a reference process ran in a second live Network");
+}
+
+// The partition half.
 // A ring split over two partitions, and two WHOLE rings in a partition each, are both refused
 // before the model's first executive (RefModel::network_wide_state, finding K50). Measured before
 // the refusal existed, at this tip: the split three-station ring ended in `init` on one station

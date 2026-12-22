@@ -25,6 +25,7 @@ add_library(netlab_refport
   src/refport_fsm.cpp
   src/refport_models.cpp
   src/ref_ip_support.cpp
+  src/ref_state.cpp
   src/oma_ot_shim.c
   src/struct_fields.cpp
   ref/src/oms_stat_support.ex.c
@@ -54,6 +55,13 @@ add_library(netlab_refport
   ref/src/tr_mac_op_v2.pr.c)
 
 target_include_directories(netlab_refport PUBLIC include ref/include)
+
+# Finding K50: every C object of this library has its .data and .bss moved into two named sections
+# after it is compiled, so that src/ref_state.cpp can put the reference's statics back to their
+# load-time image when a Network begins. The launcher and its reasons: cmake/cc_ref_state_sections.sh.
+find_program(NETLAB_OBJCOPY NAMES objcopy llvm-objcopy REQUIRED)
+set_target_properties(netlab_refport PROPERTIES
+  C_COMPILER_LAUNCHER "${CMAKE_COMMAND};-E;env;NETLAB_OBJCOPY=${NETLAB_OBJCOPY};${CMAKE_CURRENT_SOURCE_DIR}/cmake/cc_ref_state_sections.sh")
 # vos.h:31 is `#error ** Missing host type definition **` unless one host macro is set; of the
 # ones it accepts this is the one that matches this machine. Without it 255 of the 555 reference
 # sources stop at the preprocessor.
@@ -481,6 +489,21 @@ add_test(NAME netlab_refport_refuses_tr_ring_two_partitions
           "-DNETLAB_MESSAGE=tr_mac_op_v2 in more than one partition (it keeps network-wide state in file-scope variables)"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_tr_ring_two_partitions PROPERTIES TIMEOUT 120)
+# Finding K50, the lifetime half: one set of reference statics per process, so reference processes
+# in a Network that began while another was alive are refused (src/ref_state.cpp).
+add_test(NAME netlab_refport_refuses_second_live_network
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.second_network_abort]
+          "-DNETLAB_MESSAGE=tr_mac_op_v2 in a second Network while another is alive (the reference library's state is one per process)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_second_live_network PROPERTIES TIMEOUT 120)
+# The audit of the reference's static objects is current: every object has a declared kind, none
+# that holds state sits in a section the reset does not put back, and the committed table and the
+# generated list of models that reach network-wide state are what the script prints today.
+add_test(NAME netlab_refport_state_audit
+  COMMAND ${CMAKE_COMMAND} -E env python3 -I
+          ${CMAKE_SOURCE_DIR}/tools/opnet/ref_state_audit.py --check)
+set_tests_properties(netlab_refport_state_audit PROPERTIES TIMEOUT 300)
 set_tests_properties(netlab_refport_oma_ot_refusal PROPERTIES TIMEOUT 120)
 
 # Requires EVERY object in this library to resolve. An ordinary link does not: a static archive

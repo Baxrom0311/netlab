@@ -1,4 +1,6 @@
 #include <algorithm>
+#include <array>
+#include <atomic>
 #include <limits>
 #include <map>
 #include <set>
@@ -34,6 +36,39 @@ Network::Network(NetworkConfig cfg) : cfg_(cfg) {
 }
 
 Network::~Network() = default;
+
+namespace {
+struct LifeHooks {
+    std::array<std::pair<Network::LifeHook, Network::LifeHook>, 8> hooks{};
+    std::atomic<std::size_t> count{0};
+};
+// Function-local, so an observer registering from another translation unit's static initialiser
+// finds it constructed.
+LifeHooks& life_hooks() {
+    static LifeHooks h;
+    return h;
+}
+}  // namespace
+
+void Network::observe_lifetimes(LifeHook created, LifeHook destroyed) {
+    LifeHooks& h = life_hooks();
+    const std::size_t i = h.count.load();
+    if (i >= h.hooks.size()) return;
+    h.hooks[i] = {created, destroyed};
+    h.count.store(i + 1);
+}
+
+Network::Life::Life(const Network* n) : net(n) {
+    LifeHooks& h = life_hooks();
+    for (std::size_t i = 0; i < h.count.load(); ++i)
+        if (h.hooks[i].first) h.hooks[i].first(net);
+}
+
+Network::Life::~Life() {
+    LifeHooks& h = life_hooks();
+    for (std::size_t i = h.count.load(); i-- > 0;)
+        if (h.hooks[i].second) h.hooks[i].second(net);
+}
 
 ObjId Network::new_object(ObjType t, std::string name, ObjId parent) {
     const auto id = static_cast<ObjId>(objects_.size());

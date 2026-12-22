@@ -463,6 +463,13 @@ private:
 class Network {
 public:
     explicit Network(NetworkConfig cfg);
+    // Observers of every Network's lifetime in this process (finding K50). A library that keeps
+    // state OUTSIDE the network -- the ported reference files keep theirs in C statics -- registers
+    // here to learn when a network begins and when it is completely gone. `id` identifies the
+    // network and is not to be dereferenced: at `created` nothing of it exists yet. At most
+    // eight; registered during static initialisation or before the first Network, never after.
+    using LifeHook = void (*)(const void* id);
+    static void observe_lifetimes(LifeHook created, LifeHook destroyed);
     ~Network();
     Network(const Network&) = delete;
     Network& operator=(const Network&) = delete;
@@ -725,6 +732,16 @@ private:
     void apply_channel_attr(ObjId obj, std::string_view name, const AttrValue& v);
     bool is_carrier(ObjId stream) const;
 
+    // First member on purpose: constructed before anything else of the network and destroyed
+    // after everything else, so an observer hears of a network before its first object exists and
+    // of its end only when its last process is gone.
+    struct Life {
+        explicit Life(const Network* n);
+        ~Life();
+        Life(const Life&) = delete;
+        Life& operator=(const Life&) = delete;
+        const Network* net;
+    } life_{this};
     NetworkConfig cfg_;
     std::unique_ptr<kernel::Simulation> sim_;
     ProcessModelRegistry models_;

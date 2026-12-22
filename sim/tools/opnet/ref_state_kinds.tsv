@@ -1,0 +1,139 @@
+# file	object	kind	why  -- the judgement half of ref_state_audit.py; one row per object, and the script
+# fails for an object with none. Kinds: lock constant handle config network (see the script).
+ams_support_v2.ex.c	pvx_list_ptr	network	the list of permanent virtual circuits of the network
+apptrack_support.ex.c	apptrack_hash_table_ptr	network	application-tracking instances of this run
+apptrack_support.ex.c	apptrack_hndl	handle	the application tracker handle
+apptrack_support.ex.c	ltrace_apptrack_full_active	config	a trace flag read once
+apptrack_support.ex.c	ltrace_apptrack_info_active	config	a trace flag read once
+apptrack_support.ex.c	num_apptrack_inst	network	application-tracking instances of this run
+ip_addr_v4.ex.c	InetI_Addr_Htable_Cmh	handle	a pool or category handle from the kernel shim
+ip_addr_v4.ex.c	InetI_Addr_Pmh	handle	a pool or category handle from the kernel shim
+ip_addr_v4.ex.c	InetI_Addr_Range_Invalid	constant	a well-known address, mask table or name table filled by the package initialisation
+ip_addr_v4.ex.c	InetI_Addr_Range_Pmh	handle	a pool or category handle from the kernel shim
+ip_addr_v4.ex.c	InetI_Addr_Str_Pmh	handle	a pool or category handle from the kernel shim
+ip_addr_v4.ex.c	InetI_Broadcast_v4_Addr	constant	a well-known address, mask table or name table filled by the package initialisation
+ip_addr_v4.ex.c	InetI_Default_v4_Addr	constant	a well-known address, mask table or name table filled by the package initialisation
+ip_addr_v4.ex.c	InetI_Default_v6_Addr	constant	a well-known address, mask table or name table filled by the package initialisation
+ip_addr_v4.ex.c	InetI_Invalid_Addr	constant	a well-known address, mask table or name table filled by the package initialisation
+ip_addr_v4.ex.c	InetI_Invalid_v4_Addr	constant	a well-known address, mask table or name table filled by the package initialisation
+ip_addr_v4.ex.c	InetI_Ipv6_All_Nodes_LL_Mcast_Addr	constant	a well-known address, mask table or name table filled by the package initialisation
+ip_addr_v4.ex.c	InetI_Ipv6_All_Nodes_NL_Mcast_Addr	constant	a well-known address, mask table or name table filled by the package initialisation
+ip_addr_v4.ex.c	InetI_Ipv6_All_Routers_LL_Mcast_Addr	constant	a well-known address, mask table or name table filled by the package initialisation
+ip_addr_v4.ex.c	InetI_Ipv6_All_Routers_NL_Mcast_Addr	constant	a well-known address, mask table or name table filled by the package initialisation
+ip_addr_v4.ex.c	InetI_Ipv6_All_Routers_SL_Mcast_Addr	constant	a well-known address, mask table or name table filled by the package initialisation
+ip_addr_v4.ex.c	IpI_Broadcast_Addr	constant	a well-known address, mask table or name table filled by the package initialisation
+ip_addr_v4.ex.c	IpI_Default_Addr	constant	a well-known address, mask table or name table filled by the package initialisation
+ip_addr_v4.ex.c	IpI_Interface_ID	constant	initialised in its declaration and never assigned in this file
+ip_addr_v4.ex.c	Ipv6I_Addr_Pmh	handle	a pool or category handle from the kernel shim
+ip_addr_v4.ex.c	Next_Mcast_Addr.2	network	the next multicast address to hand out
+ip_addr_v4.ex.c	OspfI_IPv6_All_Dr_Routers	constant	a well-known address, mask table or name table filled by the package initialisation
+ip_addr_v4.ex.c	OspfI_IPv6_All_Spf_Routers	constant	a well-known address, mask table or name table filled by the package initialisation
+ip_addr_v4.ex.c	addr_family_strings	constant	a well-known address, mask table or name table filled by the package initialisation
+ip_addr_v4.ex.c	first_time.1	handle	once-flag of the package initialisation
+ip_addr_v4.ex.c	initial.3	handle	once-flag of the package initialisation
+ip_addr_v4.ex.c	initialized.8	handle	once-flag of the package initialisation
+ip_addr_v4.ex.c	ip_addr_initialization_complete	handle	once-flag of the package initialisation
+ip_addr_v4.ex.c	ip_mask_lengths	constant	a well-known address, mask table or name table filled by the package initialisation
+ip_addr_v4.ex.c	ip_subnet_masks	constant	a well-known address, mask table or name table filled by the package initialisation
+ip_addr_v4.ex.c	ipv6_cmh.0	handle	a pool or category handle from the kernel shim
+ip_addr_v4.ex.c	smask_class_A.7	constant	a well-known address, mask table or name table filled by the package initialisation
+ip_addr_v4.ex.c	smask_class_B.6	constant	a well-known address, mask table or name table filled by the package initialisation
+ip_addr_v4.ex.c	smask_class_C.5	constant	a well-known address, mask table or name table filled by the package initialisation
+ip_addr_v4.ex.c	smask_invalid.4	constant	a well-known address, mask table or name table filled by the package initialisation
+ip_addr_v4.ex.c	std_ipv6_addresses	constant	a well-known address, mask table or name table filled by the package initialisation
+ip_encap_v4.pr.c	ip_encap_ici_print_procs_set	handle	once-flag: the ICI print procedures were registered
+isakmp_support.ex.c	ISAKMP_Delete_Payload_Pmh	handle	a pool or category handle from the kernel shim
+isakmp_support.ex.c	ISAKMP_Hash_Payload_Pmh	handle	a pool or category handle from the kernel shim
+isakmp_support.ex.c	ISAKMP_ID_Payload_Pmh	handle	a pool or category handle from the kernel shim
+isakmp_support.ex.c	ISAKMP_Key_Exchange_Payload_Pmh	handle	a pool or category handle from the kernel shim
+isakmp_support.ex.c	ISAKMP_Message_Header_Pmh	handle	a pool or category handle from the kernel shim
+isakmp_support.ex.c	ISAKMP_Nonce_Payload_Pmh	handle	a pool or category handle from the kernel shim
+isakmp_support.ex.c	ISAKMP_Payload_Header_Pmh	handle	a pool or category handle from the kernel shim
+isakmp_support.ex.c	ISAKMP_Proposal_Payload_Pmh	handle	a pool or category handle from the kernel shim
+isakmp_support.ex.c	ISAKMP_SA_Attr_Ext_Data_Pmh	handle	a pool or category handle from the kernel shim
+isakmp_support.ex.c	ISAKMP_SA_Attr_Pmh	handle	a pool or category handle from the kernel shim
+isakmp_support.ex.c	ISAKMP_SA_Payload_Pmh	handle	a pool or category handle from the kernel shim
+isakmp_support.ex.c	ISAKMP_Transform_Payload_Pmh	handle	a pool or category handle from the kernel shim
+isakmp_support.ex.c	ISAKMP_Vendor_ID_Payload_Pmh	handle	a pool or category handle from the kernel shim
+isakmp_support.ex.c	Package_Init_Flag.0	handle	once-flag of the package initialisation
+nato.ex.c	nato_global_spinlock	lock	the reference's own lock
+nato.ex.c	nato_num_ipv6_dynamic_addrs	network	the NAT tables of the network and a count of addresses handed out
+nato.ex.c	nato_table_list_ptr	network	the NAT tables of the network and a count of addresses handed out
+oms_auto_addr_support.ex.c	OmsT_Aa_Address_Handle_Table	network	every address pool of the network, by name
+oms_data_def.ex.c	OmsI_Data_Category_Hash_Ptr	network	the data categories models registered during this run
+oms_data_def.ex.c	OmsI_Data_Spinlock	lock	the reference's own lock
+oms_dist_support.ex.c	builtin_dist_name_lptr.6	handle	once-built list of the built-in distribution names, and the flag for a pool
+oms_dist_support.ex.c	builtin_pdf_list_size.5	handle	once-built list of the built-in distribution names, and the flag for a pool
+oms_dist_support.ex.c	dist_poolmem_created.1	handle	once-built list of the built-in distribution names, and the flag for a pool
+oms_dist_support.ex.c	dist_poolmem_handle.0	handle	a pool or category handle from the kernel shim
+oms_dist_support.ex.c	known_dist_handle_mapping	network	distribution handles loaded during this run, by name
+oms_dist_support.ex.c	last_hit_index.4	handle	where the last name lookup hit; speeds the next one
+oms_dist_support.ex.c	max_count.2	config	a retry bound read once from a simulation attribute
+oms_dist_support.ex.c	max_count.3	config	a retry bound read once from a simulation attribute
+oms_dt.ex.c	key_pmo_hndl.0	handle	a pool or category handle from the kernel shim
+oms_dt.ex.c	key_pmo_hndl.1	handle	a pool or category handle from the kernel shim
+oms_ext_file_support.ex.c	ext_file_poolmem_handle.0	handle	a pool or category handle from the kernel shim
+oms_ext_file_support.ex.c	model_name.1	config	the model and network name, read once
+oms_ext_file_support.ex.c	model_name.3	config	the model and network name, read once
+oms_ext_file_support.ex.c	ntwk_name.2	config	the model and network name, read once
+oms_ext_file_support.ex.c	oms_ext_file_hash_table_ptr.4	config	external files already parsed, by name
+oms_ot_support.ex.c	end_of_sim_call_scheduled.1	network	per-run state of the output-table writer: what is open and what is scheduled
+oms_ot_support.ex.c	eos_scheduled	network	per-run state of the output-table writer: what is open and what is scheduled
+oms_ot_support.ex.c	file_already_open.2	network	per-run state of the output-table writer: what is open and what is scheduled
+oms_ot_support.ex.c	file_initialized.0	network	per-run state of the output-table writer: what is open and what is scheduled
+oms_ot_support.ex.c	ot_file_open_scheduled_counter	network	per-run state of the output-table writer: what is open and what is scheduled
+oms_ot_support.ex.c	ot_writer_ptr	network	per-run state of the output-table writer: what is open and what is scheduled
+oms_pkt_analyzer.ex.c	detailed_tcp_header_capture.0	config	a simulation attribute or the model name, read once
+oms_pkt_analyzer.ex.c	filemap_listptr.3	network	the capture files of this run
+oms_pkt_analyzer.ex.c	model_name.1	config	a simulation attribute or the model name, read once
+oms_pkt_analyzer.ex.c	model_name_already_read.2	config	a simulation attribute or the model name, read once
+oms_pr.ex.c	OmsI_Pr_Process_Registry	network	the reference's own process registry (not in the build: ours stands in for it)
+oms_pr.ex.c	OmsI_Pr_Spinlock	lock	the reference's own lock
+oms_pr.ex.c	Oms_Pr_Hash_Table	network	the reference's own process registry (not in the build: ours stands in for it)
+oms_pr.ex.c	const_module_objid_str.2	handle	an interned attribute name
+oms_pr.ex.c	const_module_objid_str.3	handle	an interned attribute name
+oms_pr.ex.c	const_node_objid_str.4	handle	an interned attribute name
+oms_pr.ex.c	pr_attr_pmo.0	handle	a pool or category handle from the kernel shim
+oms_pr.ex.c	pr_rec_pmo.1	handle	a pool or category handle from the kernel shim
+oms_sim_attr_cache.ex.c	sim_attr_val.2	config	a simulation attribute, read once and kept
+oms_sim_attr_cache.ex.c	sim_attr_val.3	config	a simulation attribute, read once and kept
+oms_sim_attr_cache.ex.c	sim_duration.1	config	a simulation attribute, read once and kept
+oms_sim_attr_cache.ex.c	traffic_scaling_factor.0	config	a simulation attribute, read once and kept
+oms_sv.ex.c	app_mapping_array	config	service and protocol mappings parsed from data files, and when
+oms_sv.ex.c	dscp_symbol_mapping_table	constant	a const table; in .data only because it holds pointers
+oms_sv.ex.c	first_time.0	handle	once-flag
+oms_sv.ex.c	first_time.4	handle	once-flag
+oms_sv.ex.c	hash_table_array	config	service and protocol mappings parsed from data files, and when
+oms_sv.ex.c	last_parse_timestamp.1	config	service and protocol mappings parsed from data files, and when
+oms_sv.ex.c	num_app_mapping_entries	config	service and protocol mappings parsed from data files, and when
+oms_sv.ex.c	number_array	config	service and protocol mappings parsed from data files, and when
+oms_sv.ex.c	oms_sv_gdf_file_names	constant	a const table; in .data only because it holds pointers
+oms_sv.ex.c	oms_sv_range_spec_pmh	handle	a pool or category handle from the kernel shim
+oms_sv.ex.c	oms_sv_range_spec_pmh_init	handle	once-flag
+oms_sv.ex.c	path_name.2	config	service and protocol mappings parsed from data files, and when
+oms_sv.ex.c	pmh.3	handle	a pool or category handle from the kernel shim
+oms_sv.ex.c	redist_proto_symbol_mapping_table	constant	a const table; in .data only because it holds pointers
+oms_tan.ex.c	common_name_length.0	network	the subnet-name prefix common to this network's nodes
+oms_tan.ex.c	common_subnet_name_ptr.1	network	the subnet-name prefix common to this network's nodes
+tr_addr_resolve_sup.ex.c	max_address.0	network	the table of rings, and the next ring id and address to hand out
+tr_addr_resolve_sup.ex.c	max_ring_id.1	network	the table of rings, and the next ring id and address to hand out
+tr_addr_resolve_sup.ex.c	tr_list_init	network	the table of rings, and the next ring id and address to hand out
+tr_addr_resolve_sup.ex.c	tr_ring_list	network	the table of rings, and the next ring id and address to hand out
+tr_notif_log_support.ex.c	log_message_written.0	network	this run already wrote that log message
+tr_notif_log_support.ex.c	log_message_written.1	network	this run already wrote that log message
+tr_notif_log_support.ex.c	log_message_written.2	network	this run already wrote that log message
+tr_notif_log_support.ex.c	tr_config_error_loghndl	handle	a log handle from the kernel shim
+tr_notif_log_support.ex.c	tr_config_warning_loghndl	handle	a log handle from the kernel shim
+tr_notif_log_support.ex.c	tr_hub_link_drate_change_loghndl	handle	a log handle from the kernel shim
+tr_notif_log_support.ex.c	tr_notif_log_handles_init.3	handle	once-flag: the log handles were created
+tr_notif_log_support.ex.c	tr_pkt_drop_loghndl	handle	a log handle from the kernel shim
+tr_notif_log_support.ex.c	tr_prot_error_loghndl	handle	a log handle from the kernel shim
+tr_notif_log_support.ex.c	tr_prot_warning_loghndl	handle	a log handle from the kernel shim
+tr_notif_log_support.ex.c	tr_results_warn_loghndl	handle	a log handle from the kernel shim
+tr_support.ex.c	Tr_Tx_Accelerate	config	a simulation attribute, read once and kept
+tr_support.ex.c	Tx_efficiency_read	config	a simulation attribute, read once and kept
+tr_support.ex.c	tr_mac_delay_measurement	config	a simulation attribute, read once and kept
+tr_support.ex.c	tr_sim_eff_mode.0	config	a simulation attribute, read once and kept
+tr_support.ex.c	tr_sim_eff_mode_determined.1	config	a simulation attribute, read once and kept
+tr_support.ex.c	tr_token_wait_start_time	network	run-wide token-ring accounting
+tr_support.ex.c	tr_total_packets_in_system	network	run-wide token-ring accounting

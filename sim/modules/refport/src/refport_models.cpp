@@ -9,6 +9,7 @@
 // address of the state block).
 
 #include <memory>
+#include <string_view>
 
 #include "netlab/refport/ref_process.hpp"
 
@@ -149,6 +150,20 @@ const FsmDef& ip_encap_v4_table() {
     return def;
 }
 
+// Whether a model may run in one partition only is NOT written here by hand (finding K50). It is
+// what sim/tools/opnet/ref_state_audit.py found: the model's entry point reaches, through the
+// functions it names, at least one static object that holds something about the simulated
+// network. The audit writes ref_network_wide_models.inc, the ctest entry
+// netlab_refport_state_audit fails when that file is stale, and a model the audit has no row for
+// does not compile -- the throw below is not a constant expression.
+consteval bool keeps_network_wide_state(std::string_view model) {
+#define NETLAB_REF_MODEL_STATE(name, objects) \
+    if (model == name) return (objects) > 0;
+#include "ref_network_wide_models.inc"
+#undef NETLAB_REF_MODEL_STATE
+    throw "this model has no row in ref_network_wide_models.inc: run ref_state_audit.py --write";
+}
+
 const RefModel kIpEncapV4{"ip_encap_v4",
                           &ip_encap_v4_table(),
                           &ip_encap_v4,
@@ -156,7 +171,8 @@ const RefModel kIpEncapV4{"ip_encap_v4",
                           &_op_ip_encap_v4_alloc,
                           &_op_ip_encap_v4_terminate,
                           &_op_ip_encap_v4_diag,
-                          &_op_ip_encap_v4_svar};
+                          &_op_ip_encap_v4_svar,
+                          keeps_network_wide_state("ip_encap_v4")};
 
 // tr/tr_mac_op_v2.pr.c, the token-ring MAC: twelve states, and the model 214 of the library's 401
 // device models would need before a token ring runs. The table below was read out of the generated
@@ -280,15 +296,16 @@ const RefModel kTrMacOpV2{"tr_mac_op_v2",
                           &_op_tr_mac_op_v2_terminate,
                           &_op_tr_mac_op_v2_diag,
                           &_op_tr_mac_op_v2_svar,
-                          // tr_addr_resolve_sup.ex.c keeps the table of rings and `max_ring_id`
-                          // (:86), oms_auto_addr_support.ex.c the address pools, and tr_support
-                          // the per-ring attribute blocks, all at file scope. Measured before
-                          // this flag: two whole rings in two partitions ended three different
-                          // ways in six runs at 2 and 8 threads.
-                          true};
+                          // Seven objects, from the audit: the table of rings, `max_ring_id` and
+                          // `max_address` in tr_addr_resolve_sup.ex.c, the address pools of
+                          // oms_auto_addr_support.ex.c, and three more. Measured before this
+                          // flag existed: two whole rings in two partitions ended three
+                          // different ways in six runs at 2 and 8 threads.
+                          keeps_network_wide_state("tr_mac_op_v2")};
 
 const RefModel kSink{"sink",          &sink_table(),  &sink,         &_op_sink_init,
-                     &_op_sink_alloc, &_op_sink_terminate, &_op_sink_diag, &_op_sink_svar};
+                     &_op_sink_alloc, &_op_sink_terminate, &_op_sink_diag, &_op_sink_svar,
+                     keeps_network_wide_state("sink")};
 
 }  // namespace
 
