@@ -328,7 +328,7 @@ heading is an item a reader of the list never sees, which is how 15 went unnotic
 `include/netlab/tcp/cc.hpp`, `src/cc.cpp`. Everything that sets the slow-start threshold or grows
 the window now asks a `cc::CongestionOps`, shaped after Linux's `struct tcp_congestion_ops`
 (`include/net/tcp.h`, `net/ipv4/tcp_cong.c`) and ns-3's `TcpCongestionOps`
-(`src/internet/model/tcp-congestion-ops.h`), in bytes as the model keeps the window:
+(ns-3's src/internet/model/tcp-congestion-ops.h), in bytes as the model keeps the window:
 
 | operation | Linux / ns-3 | where `conn.cpp` calls it |
 |---|---|---|
@@ -411,7 +411,7 @@ against RFC 9438's 3 (1 - beta) / (1 + beta) = 0.529.
 
 ### PRR (RFC 6937, RFC 9937)
 
-`src/cc_prr.cpp`, ported from ns-3's `src/internet/model/tcp-prr-recovery.cc` at ns-3-dev
+`src/cc_prr.cpp`, ported from ns-3's src/internet/model/tcp-prr-recovery.cc at ns-3-dev
 `8e24dcabcfe202dd00184eb362b56cfc3064fcd9` (GPL-2.0-only, Copyright (c) 2018 NITK Surathkal). That
 commit is newer than the ns-3.46 release and carries the RFC 9937 corrections: RecoverFS from
 SND.NXT - SND.UNA with the SACK refinement, the one-segment-per-duplicate-ACK estimate only
