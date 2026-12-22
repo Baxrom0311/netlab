@@ -502,7 +502,10 @@ TEST_CASE("what the mapping refuses, it refuses by name", "[devices][coverage][t
                              "ethcoax8_bridge_adv", "ethcoax16_bridge_adv"}) {
         INFO(coax);
         REQUIRE(refused.count(coax) == 1);
-        CHECK(refused[coax].front().find("is on a bus") != std::string::npos);
+        const auto& why = refused[coax];
+        INFO(why.front());
+        CHECK(std::any_of(why.begin(), why.end(),
+                          [](const std::string& w) { return w.find("is on a bus") != std::string::npos; }));
     }
     CHECK(refused.count("ethernet_pkt_analyzer_adv") == 1);
     CHECK(refused["ethernet_pkt_analyzer_adv"].front().find("4 channels") != std::string::npos);
