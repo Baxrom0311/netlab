@@ -292,9 +292,16 @@ def main():
     n, lines, nocomp, st, ref, fm, ic, tn, xp = totals(rows)
     print('%-22s %-5s %6d %7d %8d %6s %7d %8d %7d %5d %7d %6d' %
           ('UNION', '', n, lines, nocomp, '', len(ref), st, len(fm), len(ic), len(tn), xp))
-    c_all = totals(rows, need_only=False)
-    print('(with the %d files the product already carries: %d files, %d lines)'
-          % (c_all[0] - n, c_all[0], c_all[1]))
+    # The closure never contains a file the product carries: a symbol the product defines is
+    # resolved there and pulls nothing in. What it leans on instead is counted here -- the
+    # reference files, already compiled into the product, that define a symbol a closure file needs.
+    leaned = set()
+    for p in union:
+        for nme in needs.get(p, ()):
+            if nme in product:
+                leaned.update(w for w in definers.get(nme, ()) if carried(w))
+    print('(beyond these, the closure calls into %d reference files the product already carries, %d lines)'
+          % (len(leaned), sum(text_of(w).count('\n') + 1 for w in leaned)))
     print()
     all_unres = sorted(set().union(*[c['unres'] for _n, c in per_root if c]))
     all_missing = sorted(set().union(*[c['missing'] for _n, c in per_root if c]))

@@ -105,7 +105,10 @@ add_library(netlab_refport
   ref/src/ams_atm_notif_log_support_v2.ex.c
   ref/src/ams_atm_support_v3.ex.c
   ref/src/ams_tm_support.ex.c
-  ref/src/ams_atm_address_support.ex.c)
+  ref/src/ams_atm_address_support.ex.c
+  ref/src/ams_atm_trans_v3.pr.c
+  ref/src/ams_atm_sw_v3.pr.c
+  ref/src/ams_atm_layer_v3.pr.c)
 
 target_include_directories(netlab_refport PUBLIC include ref/include)
 
@@ -438,6 +441,44 @@ set_source_files_properties(ref/src/ams_atm_support_v3.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS
     "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+# The ATM family's three process models, 2026-12-23: ams_atm_trans_v3, ams_atm_sw_v3 and
+# ams_atm_layer_v3, each needing only its own file. Every diagnostic below was read; counts are this
+# machine's GCC 15.2 and Clang 21.1, and none of the files is patched.
+#
+# ref/src/ams_atm_sw_v3.pr.c
+#   * -Wformat-overflow, GCC alone, 18 sites. Eight are the configuration-error messages at :819,
+#     :933, :1046, :1063, :1168, :1182, :1194 and :1204: a node `name` read into char [128] and
+#     printed with a fixed prefix into another char [128]. Only a node name longer than 100 to 122
+#     characters (by site) overflows, and each sits on a path that ends in op_sim_end. Harmless at
+#     any name this product's devices carry. Ten are the statistic renames at :4629-:4713: a 16-byte
+#     queue scheme and a 1024-byte annotation into char [1024]. The annotation is a port and queue
+#     label well under 900 bytes. Harmless.
+#   * -Wmisleading-indentation, Clang alone, :3965: the preceding `if` at :3953 is indented with
+#     spaces and its body with eight, and :3965 is one tab. The code does what it means. Harmless.
+# ref/src/ams_atm_trans_v3.pr.c -- -Wsometimes-uninitialized, Clang alone, four sites, at the case
+#   labels of the forced states `ATM cell` (:896) and `control cell` (:944). The engine never resumes
+#   at a forced state's enter block (include/opnet_fsm.h), so those labels are entered only by the
+#   `goto` from the state before, which wrote the variables. Read in tests/flow_gate_baseline.txt.
+# ref/src/ams_atm_layer_v3.pr.c
+#   * -Wsometimes-uninitialized, Clang alone, three sites, at the forced states `AAL int` (:1024)
+#     and `from mgmt` (:1053). Same shape as the translator's.
+#   * -Waddress, GCC alone, :1362: `&pdesc_ptr->vp_data.vp_array[vpi_value] == OPC_NIL` is the
+#     address of an array element and is never nil, so the check never fires. A reference defect,
+#     finding K86 (h).
+#   * -Wstringop-overread, GCC alone, two sites at :233: oms_aa_address_handle_get declares its two
+#     parameters `const char [128]` and is passed 12- and 8-byte literals. It reads them with strcmp
+#     and strcpy only (ref/src/oms_auto_addr_support.ex.c), up to the terminator. Harmless.
+set_source_files_properties(ref/src/ams_atm_sw_v3.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:Clang>:-Wno-misleading-indentation>")
+set_source_files_properties(ref/src/ams_atm_trans_v3.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+set_source_files_properties(ref/src/ams_atm_layer_v3.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-address>;$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
 set_source_files_properties(
   ref/src/mpls_notif_log_support.ex.c
   ref/src/oms_buffer_pk.ex.c

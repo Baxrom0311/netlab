@@ -129,6 +129,30 @@ void _op_oms_simple_cpu_terminate(void);
 void _op_oms_simple_cpu_diag(void);
 void _op_oms_simple_cpu_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
 
+// The entry points ref/src/ams_atm_trans_v3.pr.c defines.
+void ams_atm_trans_v3(void);
+::VosT_Poolmem_Class_Desc* _op_ams_atm_trans_v3_init(int* init_block_ptr);
+void* _op_ams_atm_trans_v3_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_ams_atm_trans_v3_terminate(void);
+void _op_ams_atm_trans_v3_diag(void);
+void _op_ams_atm_trans_v3_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+
+// The entry points ref/src/ams_atm_sw_v3.pr.c defines.
+void ams_atm_sw_v3(void);
+::VosT_Poolmem_Class_Desc* _op_ams_atm_sw_v3_init(int* init_block_ptr);
+void* _op_ams_atm_sw_v3_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_ams_atm_sw_v3_terminate(void);
+void _op_ams_atm_sw_v3_diag(void);
+void _op_ams_atm_sw_v3_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+
+// The entry points ref/src/ams_atm_layer_v3.pr.c defines.
+void ams_atm_layer_v3(void);
+::VosT_Poolmem_Class_Desc* _op_ams_atm_layer_v3_init(int* init_block_ptr);
+void* _op_ams_atm_layer_v3_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_ams_atm_layer_v3_terminate(void);
+void _op_ams_atm_layer_v3_diag(void);
+void _op_ams_atm_layer_v3_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+
 }
 
 namespace netlab::refport {
@@ -767,6 +791,262 @@ const FsmDef& tr_mac_interface_table() {
     return def;
 }
 
+// atm/ams_atm_trans_v3, ams_atm_sw_v3 and ams_atm_layer_v3: the three processes every ATM switch
+// and gateway of the reference carries (atm*_crossconn_adv, atm*_cloud_adv, the ATM gateways), read
+// off the generated FSM_ macros by sim/tools/opnet/pr_fsm_table.py, each condition named with its
+// own text. `begsim intrpt` is on for all three and `endsim intrpt` for the switch alone (the .pr.m
+// bytes after each name end `0000000a 00000001`; trans and layer carry `0000000a 00000000` and
+// `00000002 00000000` for endsim).
+const FsmDef& ams_atm_trans_v3_table() {
+    static const FsmDef def = [] {
+        FsmDef d;
+        d.model = "ams_atm_trans_v3";
+        d.initial = "INIT";
+        d.states = {
+            {"INIT", true, "e0", "", ""},
+            {"wait", false, "e1", "x1", ""},
+            {"ATM cell", true, "e2", "", ""},
+            {"control cell", true, "e3", "", ""},
+            {"data cell", true, "e4", "", ""},
+            {"config", false, "e5", "x5", ""},
+        };
+        d.transitions = {
+            {"INIT", "config", "default", "", ""},
+            {"wait", "wait", "EVENT_STORED", "", ""},
+            {"wait", "ATM cell", "default", "", ""},
+            {"ATM cell", "control cell", "CONTROL_CELL", "", ""},
+            {"ATM cell", "data cell", "default", "", ""},
+            {"control cell", "wait", "default", "", ""},
+            {"data cell", "wait", "default", "", ""},
+            {"config", "wait", "NOTIFY_COMPLETE", "", ""},
+            {"config", "config", "default", "", ""},
+        };
+        d.state_vars = {
+            "AtmT_ATM_State* atm_state_ptr", "char pid_string[64]", "Objid my_id",
+            "AmsT_Neighbor_Data* nbr_data_ptr", "List stored_event_list",
+            "int stored_event_pending", "Objid layer_module_id", "Objid sw_module_id",
+            "int to_layer_stream_index", "double vp_vc_delay", "double vp_delay",
+            "List switch_list", "AtmT_Switch_Info* switch_array", "int switch_count",
+            "Boolean debug_mode", "Boolean log_written", "Boolean tag_log_written",
+            "AtmT_UPC_Config* cbr_upc_ptr", "AtmT_UPC_Config* vbr_upc_ptr",
+            "AtmT_UPC_Config* abr_upc_ptr", "AtmT_UPC_Config* ubr_upc_ptr",
+            "Boolean UPC_function_option",
+        };
+        d.temp_vars = {
+            "Packet* atm_cell_pkptr", "int payload_type", "int vci_value", "int vpi_value",
+            "int port_value", "char msg_string[256]", "Boolean stored_event_flag",
+            "AmsT_Event_Info* event_ptr", "AtmT_Port_Desc* pdesc_ptr", "AtmT_VP_Desc* vp_ptr",
+            "AtmT_VC_Desc* vc_ptr", "int intrpt_strm", "int upc_status", "Evhandle evh",
+            "AtmT_Cell_Header_Fields* atm_cell_pk_fd_ptr", "AmsT_Traf_Contract* traf_contract_ptr",
+            "AtmT_Call_Desc* call_desc_ptr", "AtmT_UPC_Config* upc_ptr", "int upc_config_option",
+            "int the_class", "int call_ref",
+        };
+        d.intrpts.begsim = true;
+        d.doc = "The reference's own ATM translator: per-port UPC and VPI/VCI translation, from atm/ams_atm_trans_v3.pr.c.";
+        return d;
+    }();
+    return def;
+}
+
+const FsmDef& ams_atm_sw_v3_table() {
+    static const FsmDef def = [] {
+        FsmDef d;
+        d.model = "ams_atm_sw_v3";
+        d.initial = "Init";
+        d.states = {
+            {"Init", true, "e0", "", ""},
+            {"Wait", false, "e1", "x1", ""},
+            {"Config", false, "e2", "x2", ""},
+            {"VD/D", true, "e3", "", ""},
+            {"Source_R1", true, "e4", "", ""},
+            {"Fabric Delay", true, "e5", "", ""},
+            {"Enqueue", true, "e6", "", ""},
+            {"Dequeue", true, "e7", "", ""},
+            {"Cell_Arrival", true, "e8", "", ""},
+            {"Cloud", false, "e9", "x9", ""},
+        };
+        d.transitions = {
+            {"Init", "Config", "default", "", ""},
+            {"Wait", "Enqueue", "END_FABRIC_DELAY", "", ""},
+            {"Wait", "Dequeue", "CELL_TRANSMIT", "", ""},
+            {"Wait", "Cell_Arrival", "!ATM_CLOUD && CELL_ARRIVAL", "", ""},
+            {"Wait", "Wait", "EVENT_STORED", "", ""},
+            {"Wait", "Wait", "ENDSIM", "", ""},
+            {"Wait", "Cloud", "ATM_CLOUD && CELL_ARRIVAL", "", ""},
+            {"Config", "Config", "!NOTIFY_COMPLETE", "", ""},
+            {"Config", "Wait", "default", "", ""},
+            {"VD/D", "Source_R1", "default", "", ""},
+            {"Source_R1", "Dequeue", "SEND_BRM", "", ""},
+            {"Source_R1", "Fabric Delay", "default", "", ""},
+            {"Fabric Delay", "Wait", "!ZERO_FABRIC_DELAY", "", ""},
+            {"Fabric Delay", "Enqueue", "ZERO_FABRIC_DELAY", "", ""},
+            {"Enqueue", "Wait", "default", "", ""},
+            {"Dequeue", "Wait", "default", "", ""},
+            {"Cell_Arrival", "VD/D", "LK_TRAF && VSVD_ON && !SIG_CELL", "", ""},
+            {"Cell_Arrival", "Source_R1", "APP_TRAFFIC && !SIG_CELL", "", ""},
+            {"Cell_Arrival", "Fabric Delay", "(LK_TRAF && !VSVD_ON) || (SIG_CELL)", "", ""},
+            {"Cloud", "Wait", "ENDSIM || EVENT_STORED", "", ""},
+            {"Cloud", "Cloud", "CELL_ARRIVAL", "", ""},
+        };
+        d.state_vars = {
+            "char pid_string[128] ; /* State variables for frequently used internal info. */",
+            "Objid my_id",
+            "AmsT_Neighbor_Data* nbr_data_ptr ; /* State variables for neighbor notification. */",
+            "List stored_event_list", "int stored_event_pending",
+            "Objid layer_module_id ; /* Variables initialized after neighbor notification */",
+            "Objid tlx_module_id", "int from_layer_stream_index", "int from_tlx_stream_index",
+            "AtmT_ATM_State* atm_state_ptr ; /* Pointer that contains all state information */",
+            "Boolean debug_mode ; /* Debug mode indicator for trace information */",
+            "double fabric_delay ; /* Fabric delay value for this switch in seconds */",
+            "Evhandle evh ; /* Generic event handle for scheduled event checking */",
+            "List* pkt_list ; /* List that stores packets waiting to be switched */",
+            "/* through the switch fabric */",
+            "Boolean vsvd_mode ; /* Feedback scheme and VSVD mode for ABR */",
+            "int feedback_scheme ; /* Type of ABR feedback scheme - ERICA or EFCI */",
+            "OmsT_Dim_Stat_Handle acr_handle[AMSC_ATM_MAX_DIMENSION_INDEX] ; /* Statistic handles for standard statistics */",
+            "Boolean acr_stat_reg_status[AMSC_ATM_MAX_DIMENSION_INDEX]",
+            "int vpi_value ; /* Cell information obtain from the ATM cell header */",
+            "int vci_value", "int port_value", "int pt_index",
+            "AtmT_Port_Desc* pdesc_ptr ; /* Pointers for port information, VP and VC information */",
+            "AtmT_VP_Desc* vp_ptr", "AtmT_VC_Desc* vc_ptr",
+            "AtmT_Port_Desc* input_pdesc_ptr ; /* Input port descriptors and VP/VC information */",
+            "AtmT_VP_Desc* input_vp_ptr", "AtmT_VC_Desc* input_vc_ptr",
+            "AtmT_Call_Desc* call_dsptr ; /* Call description pointer */",
+            "Boolean rm_cell_flag ; /* Flag that indicates that this is an RM cell */",
+            "int cell_count ; /* Cell count for compound cell mode and the buffer */",
+            "/* where the cell belongs */",
+            "int input_port ; /* Input port information for the arriving cell */", "int input_vpi",
+            "int input_vci", "Boolean sim_efficiency ; /* Simulation efficiency mode */",
+            "AtmT_Trace_Info tr_info ; /* Trace information pointer */",
+            "char debug_string[25] ; /* String for displaying ABR port trace */",
+            "int direc ; /* Direction of the RM cell and CCR from the RM cell */",
+            "double ccr_new", "List* call_info_lptr", "List* queue_info_lptr",
+            "short int log_written ; /* Flag that indicates that a log has been written */",
+            "/* This variable tracks two logs and they are */",
+            "/* 1. Cell Loss due to inadequate buffer & */",
+            "/* 2. No EPD/PPD support for bgutil traffic. */",
+            "/* It sets BIT 0 (LSB) for cell loss log and sets */",
+            "/* BIT 1 (LSB + 1) for other log. */", "double curr_sim_time",
+            "Boolean acr_log_written ; /* Flag that indicates if the ACR less than TCR log has been written. */",
+            "double* port_last_txn_end_time ; /* Array of scheduled transmission times for cells in each port */",
+            "double cell_loss_ratio ; /* The ratio of cells discarded to the th total number of cells submitted to this cloud */",
+            "OmsT_Dist_Handle cell_latency_dhandle ; /* Distribution Handle to obtain PDF outcomes for cell latency cloud nodes */",
+            "Boolean atm_cloud_flag ; /* A flag to indicate if the surrounding node is an ATM Cloud */",
+            "int clp_value", "int call_ref_in_pkt",
+            "Boolean record_atm_vc_shandle ; /* Flag that indicates that the ATM VC Statistics Handles need to */",
+            "/* be setup on this node. */",
+            "AtmT_Connection_Handle atm_connection_handle ; /* Connection handle of the current packet */",
+            "OmsT_Qm_Queue_Info* queue_info_ptr ; /* Pointer to the Queue info struture for a given queue in the port */",
+            "Boolean apply_ABR_rules ; /* Flag set to TRUE when the ABR rules need to be applied */",
+            "/* but the process is busy */",
+            "Stathandle cloud_cell_latency_shandle ; /* Stathandles for Cloud node */",
+            "Stathandle cloud_cells_fwd_shandle", "Stathandle cloud_bits_fwd_shandle",
+            "Stathandle cloud_cells_rcvd_shandle", "Stathandle cloud_bits_rcvd_shandle",
+            "Stathandle cloud_cells_dropped_shandle",
+        };
+        d.temp_vars = {
+            "Boolean stored_event_flag", "AmsT_Event_Info* event_ptr", "double pcr", "double mcr",
+            "int intrpt_type", "int intrpt_code", "int intrpt_strm", "int CI", "int NI", "int BN",
+            "double ER", "double CCR", "double MCR", "Boolean cell_destination",
+            "Boolean cell_source", "Packet* payload_pkptr", "Packet* atm_cell_pkptr",
+            "AtmT_Frame_Fields* pk_fd_ptr", "char disp_string[512]", "int stream_index",
+            "double tx_delay", "double latency", "OmsT_Qm_Queue_Pool* pool_ptr",
+            "OmsT_Qm_Info* qm_info", "OmsT_Qm_Queue_Info* q_info_ptr", "Ici* qos_ici_ptr",
+            "int queue_index", "double pkt_deq_t", "double extra_time_for_next_cell_send",
+            "Boolean dequeue_ok",
+        };
+        d.intrpts.begsim = true;
+        d.intrpts.endsim = true;
+        d.doc = "The reference's own ATM switch fabric: queueing, scheduling and ABR rate control, from atm/ams_atm_sw_v3.pr.c.";
+        return d;
+    }();
+    return def;
+}
+
+const FsmDef& ams_atm_layer_v3_table() {
+    static const FsmDef def = [] {
+        FsmDef d;
+        d.model = "ams_atm_layer_v3";
+        d.initial = "init";
+        d.states = {
+            {"init", true, "e0", "", ""},
+            {"wait", false, "e1", "x1", ""},
+            {"AAL int", true, "e2", "", ""},
+            {"from mgmt", true, "e3", "", ""},
+            {"to AAL", true, "e4", "", ""},
+            {"notif", false, "e5", "x5", ""},
+            {"MGMT int", true, "e6", "", ""},
+            {"from AAL", true, "e7", "", ""},
+            {"reg", false, "e8", "x8", ""},
+        };
+        d.transitions = {
+            {"init", "notif", "default", "", ""},
+            {"wait", "AAL int", "AAL_INTRPT", "", ""},
+            {"wait", "from mgmt", "MGMT_CELL", "", ""},
+            {"wait", "to AAL", "TLX_CELL", "", ""},
+            {"wait", "MGMT int", "MGMT_INTRPT", "", ""},
+            {"wait", "from AAL", "AAL_CELL", "", ""},
+            {"wait", "wait", "EVENT_STORED", "", ""},
+            {"wait", "wait", "default", "", ""},
+            {"AAL int", "wait", "default", "", ""},
+            {"from mgmt", "wait", "default", "", ""},
+            {"to AAL", "wait", "default", "", ""},
+            {"notif", "reg", "NOTIFY_COMPLETE", "", ""},
+            {"notif", "notif", "default", "", ""},
+            {"MGMT int", "wait", "default", "", ""},
+            {"from AAL", "wait", "default", "", ""},
+            {"reg", "wait", "ATM_ADDR_RESOLVED", "", ""},
+            {"reg", "reg", "default", "", ""},
+        };
+        d.state_vars = {
+            "AtmT_ATM_State atm_state ; /* State variables for VP/VC tracking. */",
+            "int my_address ; /* State variables for frequently used internal info. */",
+            "char pid_string[64]", "Objid my_id", "Objid own_node_objid",
+            "Boolean atm_address_resolved ; /* Boolean flag to indicate that the ATM */",
+            "/* address has been resolved */", "OmsT_Aa_Address_Handle oms_addr_handle",
+            "Boolean atm_address_registered ; /* Boolean flag to indicate that the ATM */",
+            "/* address has been registered */",
+            "AmsT_Neighbor_Data* nbr_data_ptr ; /* State variables for neighbor notification. */",
+            "List stored_event_list", "int stored_event_pending",
+            "Objid aal_module_id ; /* State variables for AAL module object IDs */",
+            "/* and stream indices. */",
+            "Ici* to_aal_conn_iciptr ; /* ICI to communicate with the AAL layer */",
+            "/* There are no signals exchanged between AAL */",
+            "/* and the ATM Layer and the primitives are */",
+            "/* always Data Indication prmitives. */", "int to_aal_stream_index",
+            "int from_aal_stream_index",
+            "OmsT_Pr_Handle own_process_record_handle ; /* State variable for the model-wide registry. */",
+            "Objid mgmt_module_id ; /* State variables for tracking neighbors. */",
+            "Objid tlx_module_id", "List switch_list", "AtmT_Switch_Info* switch_array",
+            "int switch_count", "Evhandle notif_evh", "Evhandle addr_evh",
+            "Stathandle ete_delay_local_shandle ; /* Define statistic collection handles. */",
+            "Stathandle ete_delay_global_shandle", "Stathandle CDV_local_shandle",
+            "Stathandle CDV_global_shandle",
+            "Stathandle ete_delay_qos_shandle[AMSC_QOS_CLASS_COUNT]",
+            "Stathandle ete_delay_qos_local_shandle[AMSC_QOS_CLASS_COUNT]",
+            "Stathandle CDV_qos_shandle[AMSC_QOS_CLASS_COUNT]",
+            "Stathandle CDV_qos_local_shandle[AMSC_QOS_CLASS_COUNT]",
+        };
+        d.temp_vars = {
+            "int class_index", "Packet* user_data_pkptr", "Packet* atm_cell_pkptr",
+            "int cell_count", "int vci_value", "int vpi_value", "int port_value",
+            "Ici* vc_handle_ptr", "int aal_type", "Packet* bgutil_pkptr", "int out_stream_index",
+            "int payload_type", "Evhandle evh", "AtmT_Call_Desc* call_desc_ptr",
+            "AtmT_Port_Desc* pdesc_ptr", "AtmT_VP_Desc* vp_ptr", "AtmT_VC_Desc* vc_ptr",
+            "AtmT_Connection_Handle atm_connection_handle",
+            "AtmT_Conn_Stat_Handles* per_vc_stat_handles_ptr", "AtmT_Conn_Status conn_status",
+            "AmsT_Event_Info* event_ptr", "int stored_event_flag", "int intrpt_type",
+            "Objid intrpt_source", "int intrpt_code", "int intrpt_strm", "Ici* intrpt_ici",
+            "Prohandle own_prohandle", "char proc_model_name[128]",
+            "AtmT_Cell_Header_Fields* atm_cell_fd_ptr",
+        };
+        d.intrpts.begsim = true;
+        d.doc = "The reference's own ATM layer: owns the node's ATM state and joins the AAL to the switch, from atm/ams_atm_layer_v3.pr.c.";
+        return d;
+    }();
+    return def;
+}
+
 #define NETLAB_REF_MODEL(ident, name)                                                           \
     const RefModel ident{#name,           &name##_table(),        &name,            &_op_##name##_init, \
                          &_op_##name##_alloc, &_op_##name##_terminate, &_op_##name##_diag, &_op_##name##_svar, \
@@ -780,6 +1060,9 @@ NETLAB_REF_MODEL(kTrHubProc, tr_hub_proc);
 NETLAB_REF_MODEL(kFddiHubProc, fddi_hub_proc);
 NETLAB_REF_MODEL(kTelecomSwitch, telecom_switch);
 NETLAB_REF_MODEL(kTrMacInterface, tr_mac_interface);
+NETLAB_REF_MODEL(kAmsAtmTransV3, ams_atm_trans_v3);
+NETLAB_REF_MODEL(kAmsAtmSwV3, ams_atm_sw_v3);
+NETLAB_REF_MODEL(kAmsAtmLayerV3, ams_atm_layer_v3);
 #undef NETLAB_REF_MODEL
 
 // oms_resource_manager keeps network-wide state (finding K50) on behalf of the child it spawns:
@@ -819,6 +1102,9 @@ const RefModel& tr_hub_proc_model() { return kTrHubProc; }
 const RefModel& fddi_hub_proc_model() { return kFddiHubProc; }
 const RefModel& telecom_switch_model() { return kTelecomSwitch; }
 const RefModel& tr_mac_interface_model() { return kTrMacInterface; }
+const RefModel& ams_atm_trans_v3_model() { return kAmsAtmTransV3; }
+const RefModel& ams_atm_sw_v3_model() { return kAmsAtmSwV3; }
+const RefModel& ams_atm_layer_v3_model() { return kAmsAtmLayerV3; }
 
 process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
     // Every model's status is reported. ProcessModelRegistry::add REFUSES a duplicate rather than
@@ -838,7 +1124,7 @@ process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
     for (const RefModel* m : {&kSink, &kIpEncapV4, &kTrMacOpV2, &kIpSystemManagement, &kLegacyProtocols,
                               &kRouterSecurity, &kOmsResourceManager, &kOmsSimpleCpu,
                               &kTrLlcInterfaceV2, &kTrHubProc, &kFddiHubProc, &kTelecomSwitch,
-                              &kTrMacInterface}) {
+                              &kTrMacInterface, &kAmsAtmTransV3, &kAmsAtmSwV3, &kAmsAtmLayerV3}) {
         if (auto r = add(*m); !r && first_failure) first_failure = r;
     }
     // oms_resource_manager's two compound model attributes: see declare_model_attributes.

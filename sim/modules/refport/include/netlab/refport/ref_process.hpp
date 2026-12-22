@@ -206,5 +206,9 @@ const RefModel& tr_hub_proc_model();
 // empty process of the six telecom_* devices.
 const RefModel& fddi_hub_proc_model();
 const RefModel& telecom_switch_model();
+// atm/ams_atm_trans_v3, ams_atm_sw_v3 and ams_atm_layer_v3: the ATM translator, switch fabric and layer.
+const RefModel& ams_atm_trans_v3_model();
+const RefModel& ams_atm_sw_v3_model();
+const RefModel& ams_atm_layer_v3_model();
 
 }  // namespace netlab::refport

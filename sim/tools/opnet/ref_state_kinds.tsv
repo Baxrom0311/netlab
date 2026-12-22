@@ -497,3 +497,14 @@ ams_atm_support_v3.ex.c	qos_class_name.16	constant	five literals, initialised in
 ams_atm_support_v3.ex.c	bw_alloc_scheme.15	constant	{"DYNAMIC", "FIXED"}, initialised in the declaration (:2767) and never assigned
 ams_atm_support_v3.ex.c	values_init.12	handle	once-flag of ams_atm_cell_field_indices_get (:4935-4943)
 ams_atm_support_v3.ex.c	vc_desc_pmh.23	handle	a pooled-memory handle defined once (:223-234)
+ams_atm_layer_v3.pr.c	ams_atm_CDV_global_stat_name	constant	statistic names, a string table of ams_atm_interfaces_v3.h:366, never written
+ams_atm_layer_v3.pr.c	ams_atm_CDV_local_stat_name	constant	statistic names, a string table of ams_atm_interfaces_v3.h, never written
+ams_atm_layer_v3.pr.c	ams_atm_ETE_global_stat_name	constant	statistic names, a string table of ams_atm_interfaces_v3.h:348, never written
+ams_atm_layer_v3.pr.c	ams_atm_ETE_local_stat_name	constant	statistic names, a string table of ams_atm_interfaces_v3.h, never written
+ams_atm_layer_v3.pr.c	do_bgutil	config	whether the run routes background demands (oms_basetraf_set_bgutil_for_demands, :841-852), written by every instance with the run's one value
+ams_atm_trans_v3.pr.c	do_bgutil	config	whether the run routes background demands (oms_basetraf_set_bgutil_for_demands, :758-765), written by every instance with the run's one value
+ams_atm_sw_v3.pr.c	do_bgutil	config	whether the run routes background demands (oms_basetraf_set_bgutil_for_demands), written by every instance at Init with the run's one value
+ams_atm_sw_v3.pr.c	generic_log_written	handle	once-flag of the simplex-link notice (:824-830), one log entry per run
+ams_atm_sw_v3.pr.c	buffers_created.2	handle	once-flag of the two SAR buffers below (:2679-2683)
+ams_atm_sw_v3.pr.c	segm_buffer.1	network	one segmentation buffer shared by every switch of the run, which carries the background-utilisation cell being re-segmented (:2681, :2715)
+ams_atm_sw_v3.pr.c	reassembly_buffer.0	network	one reassembly buffer shared by every switch of the run, into which each inserts the cell it transmits (:2682, :2688-2692)
