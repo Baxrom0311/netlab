@@ -9,6 +9,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -262,6 +263,173 @@ TEST_CASE("F13 the lazy lattice is the one a timer would have walked", "[framere
     Policer z(PvcRate{0, 0, 0}, start);
     CHECK(z.offer_lazy(sec(5.0), 1000, closed) == PolicerVerdict::Excess);
     CHECK_FALSE(closed.has_value());
+}
+
+namespace {
+
+// Every statistic series of every module, as text, keyed by "module / statistic [index]".
+std::map<std::string, std::string> all_series(Net& net) {
+    std::map<std::string, std::string> out;
+    for (const auto& m : net.network().modules()) {
+        for (const auto& st : m->stats()) {
+            std::string body;
+            for (const auto& sm : st.samples) body += std::to_string(sm.time.ps()) + " " + std::to_string(sm.value) + "\n";
+            out[m->hname() + " / " + st.name + " [" + std::to_string(st.dim_index) + "]"] = std::move(body);
+        }
+    }
+    return out;
+}
+
+// Two FRADs and a switch, five PVCs covering every rate-enforcement mode, traffic both ways, and
+// NO frame tested on a measurement-interval boundary: every Tc here is 0.1 s or 1 s, every source
+// starts 0.37 ms after a multiple of 10 ms and sends on a 5 ms or 10 ms grid, and a frame that
+// waits for the line is tested a whole number of 647.67 us or 1295.3 us frame times later.
+struct TwoWay {
+    Net net;
+    ObjId a = kInvalidObjId, b = kInvalidObjId;
+
+    explicit TwoWay(SimEfficiency mode) {
+        AccessConfig ca;
+        AccessPvc shaped = pvc(19, 64'000, 6400, 3200, 0, "shaped");
+        shaped.traffic_shaping = true;
+        shaped.shaping_queue_frames = 8;
+        ca.pvcs = {pvc(16, 64'000, 6400, 3200, 0, "tags and drops"), pvc(17, 0, 0, 0, 0, "zero CIR"),
+                   pvc(18, 0, 8000, 8000, 0, "zero CIR with a burst"), shaped,
+                   pvc(20, 64'000, 6400, 0, 0, "bursts and stalls")};
+        ca.default_rate_bps = kRateT1;
+        AccessConfig cb;
+        cb.pvcs = {pvc(116, 1'000'000, 100'000, 0, 0, "generous"), pvc(117, 0, 0, 0, 0), pvc(118, 0, 0, 0, 0),
+                   pvc(119, 0, 0, 0, 0), pvc(120, 64'000, 6400, 3200, 0, "idle")};
+        cb.default_rate_bps = kRateT1;
+        SwitchConfig cs;
+        cs.port_count = 2;
+        cs.default_rate_bps = kRateT1;
+        for (std::int32_t k = 0; k < 5; ++k) {
+            cs.table.push_back({0, 16 + k, 1, 116 + k});
+            cs.table.push_back({1, 116 + k, 0, 16 + k});
+        }
+        a = net.add_access("a", ca, 1,
+                           {SendSpec{1.00037, 300, 0.005, 928, 0},  // 3.1x CIR for 1.5 s, then idle
+                            SendSpec{1.00137, 100, 0.01, 1928, 1},
+                            SendSpec{1.00237, 100, 0.01, 428, 2},
+                            SendSpec{1.00337, 60, 0.02, 928, 3},
+                            SendSpec{1.05037, 10, 0, 928, 4},        // a burst that stalls ...
+                            SendSpec{1.25037, 10, 0, 928, 4},        // ... and is moved on by the next
+                            SendSpec{4.00037, 20, 0.005, 928, 0}})   // after 1.5 s of silence
+                .fr;
+        b = net.add_access("b", cb, 1, {SendSpec{1.00437, 200, 0.005, 428, 0}}).fr;
+        const ObjId s = net.add_switch("s", cs);
+        REQUIRE(net.link(a, 0, s, 0, sec(0.001)));
+        REQUIRE(net.link(s, 1, b, 0, sec(0.001)));
+        set_sim_efficiency(net.network(), mode);
+    }
+};
+
+}  // namespace
+
+TEST_CASE("F13 the two modes differ in the Bit Usage Counter of a policing PVC and in nothing else",
+          "[framerelay][efficiency]") {
+    TwoWay timed(SimEfficiency::None);
+    REQUIRE(timed.net.run(sec(6.0)));
+    TwoWay lazy(SimEfficiency::TimerManagement);
+    REQUIRE(lazy.net.run(sec(6.0)));
+
+    const auto t = all_series(timed.net);
+    const auto l = all_series(lazy.net);
+    REQUIRE(t.size() == l.size());
+    // 2 FRADs x 5 PVCs x 17 per-PVC statistics, the 11 network-wide ones on each FRAD, and the
+    // switch's own: the comparison is over all of them, not a sample.
+    CHECK(t.size() >= 2 * 5 * 17 + 2 * 11);
+
+    std::vector<std::string> differ;
+    std::size_t non_empty = 0;
+    for (const auto& [name, body] : t) {
+        REQUIRE(l.count(name) == 1);
+        if (!body.empty()) non_empty += 1;
+        if (l.at(name) != body) differ.push_back(name);
+    }
+    CHECK(non_empty >= 100);
+    // The three policing PVCs that are not shaped: a's "tags and drops" and "bursts and stalls",
+    // b's "generous". (b's "idle" one has no sample in the lazy mode and a zero per interval with
+    // a timer, so it differs too.) The zero-CIR PVCs count nothing in either mode, and the shaped
+    // one keeps its timer in both (F15).
+    const std::string buc(stat_name::kPvcBitUsageCounter);
+    CHECK(differ == std::vector<std::string>{"a.fr / " + buc + " [0]", "a.fr / " + buc + " [4]",
+                                             "b.fr / " + buc + " [0]", "b.fr / " + buc + " [4]"});
+
+    // And how they differ: every sample the lazy mode wrote is in the timer's series, same instant
+    // and same value; what the timer wrote besides is zeros and, at most, the one interval the
+    // lazy mode never closed because no frame came after it.
+    for (const std::string& name : differ) {
+        INFO(name);
+        std::vector<std::string> ts, ls;
+        for (std::size_t i = 0, j; i < t.at(name).size(); i = j + 1) {
+            j = t.at(name).find('\n', i);
+            ts.push_back(t.at(name).substr(i, j - i));
+        }
+        for (std::size_t i = 0, j; i < l.at(name).size(); i = j + 1) {
+            j = l.at(name).find('\n', i);
+            ls.push_back(l.at(name).substr(i, j - i));
+        }
+        CHECK(ls.size() < ts.size());
+        std::size_t extra_non_zero = 0;
+        for (const std::string& x : ls) CHECK(std::count(ts.begin(), ts.end(), x) == 1);
+        for (const std::string& x : ts) {
+            if (std::count(ls.begin(), ls.end(), x) == 0 && !x.ends_with(" 0.000000")) extra_non_zero += 1;
+        }
+        CHECK(extra_non_zero <= 1);
+    }
+
+    // The counters no statistic carries agree as well, PVC by PVC, and so does what arrived.
+    for (const char* node : {"a", "b"}) {
+        for (std::size_t k = 0; k < 5; ++k) {
+            INFO(node << " PVC " << k);
+            const PolicerCounters& tc = timed.net.access_process(node)->policer_counters(k);
+            const PolicerCounters& lc = lazy.net.access_process(node)->policer_counters(k);
+            CHECK(tc.frames_offered == lc.frames_offered);
+            CHECK(tc.frames_conforming == lc.frames_conforming);
+            CHECK(tc.frames_tagged == lc.frames_tagged);
+            CHECK(tc.frames_discarded == lc.frames_discarded);
+            CHECK(tc.bits_forwarded == lc.bits_forwarded);
+        }
+        CHECK(timed.net.access(node).hooks->rx.size() == lazy.net.access(node).hooks->rx.size());
+    }
+    // The scenario does what its comment says: drops, tags, a stall, and traffic both ways.
+    const PolicerCounters& hot = lazy.net.access_process("a")->policer_counters(0);
+    CHECK(hot.frames_discarded > 100);
+    CHECK(hot.frames_tagged > 30);
+    CHECK(lazy.net.access_process("a")->policer_counters(4).frames_discarded >= 1);
+    CHECK(lazy.net.access("a").hooks->rx.size() == 200);
+
+    // What the mode buys. With a timer: a's two policing PVCs and b's two, 59 intervals each in
+    // 6 s less the start-up one... counted, not derived: one timer per 0.1 s per policing PVC.
+    const std::uint64_t shaped_only = lazy.net.access_process("a")->interval_timers_scheduled();
+    CHECK(lazy.net.access_process("b")->interval_timers_scheduled() == 0);
+    CHECK(shaped_only == 61);  // the shaped PVC's, at 0.1 s .. 6.0 s, and the one armed for 6.1 s
+    CHECK(timed.net.access_process("a")->interval_timers_scheduled() == 3 * 61);
+    CHECK(timed.net.access_process("b")->interval_timers_scheduled() == 2 * 61);
+    CHECK(timed.net.network().sim().events_executed() ==
+          lazy.net.network().sim().events_executed() + 4 * 60);
+}
+
+TEST_CASE("F14 a zero-CIR PVC has no Tc timer in either mode, burst configured or not",
+          "[framerelay][efficiency]") {
+    // The reference schedules a connection's first timer inside `if (zero_cir_approach_used !=
+    // OPC_TRUE)` (frms_frad_conn_v2.pr.c:1988), and CIR == 0 with a burst sets that flag just as
+    // the all-zero case does (`:776-787`), although it is given a 1 s interval. We ran a timer on
+    // it, and it wrote a zero to `Bit Usage Counter` every second.
+    for (const std::string_view mode : {kSimEffTimerManagement, kSimEffNone}) {
+        INFO(mode);
+        Rig r(pvc(16, 0, 8000, 8000), {SendSpec{0.5003, 20, 0.01, 928, 0}}, std::string(mode));
+        REQUIRE(r.net.run(sec(5.05)));
+        REQUIRE(r.acc() != nullptr);
+        CHECK(r.acc()->policer(0)->mode() == RateMode::ZeroCir);
+        CHECK(r.acc()->policer(0)->interval() == sec(1.0));
+        CHECK(r.acc()->interval_timers_scheduled() == 0);
+        CHECK(r.buc().empty());
+        CHECK(r.acc()->policer_counters(0).frames_tagged == 20);
+        CHECK(r.net.access("b").hooks->rx.size() == 20);
+    }
 }
 
 TEST_CASE("F15 a shaping PVC keeps its Tc timer in every mode", "[framerelay][efficiency]") {

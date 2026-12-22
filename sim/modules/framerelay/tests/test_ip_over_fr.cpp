@@ -187,32 +187,33 @@ TEST_CASE("the PVC's CIR policing acts on IP traffic too", "[framerelay][ip]") {
     // two 4232-bit frames (4000 payload + 160 of IP + 72 of frame); the third does not fit.
     // Six datagrams 1 ms apart.
     //
-    // **Rewritten on 2026-12-20 for finding F4.** This case used to assert 2 conforming and 4
-    // discarded, which is what comes out when a frame is charged on arrival: all six land in one
-    // interval. The reference charges a frame when the line is given to it, and a 4232-bit frame
-    // holds a T1 for 2.74 ms, which is longer than the 1 ms spacing - so the six are tested in
-    // sequence, two conform, the third is dropped and leaves the queue stalled, and the three that
-    // are still queued are tested against the next interval, where two more conform and one is
-    // dropped. What this case is about is unchanged: policing acts on IP traffic, and only the
-    // frames that got through reach the far IP layer.
-    IpOverFr n({ipt::SendSpec{1.0, "10.0.0.2", "", 4000, 0, netlab::ip::kTtlUnset, false,
-                              netlab::ip::kIfaceInvalid, -1, 1024, 80, 6, 0.001}},
-               {}, 64'000, 8464, 0);
-    // The three frames behind the dropped one are moved on by the Tc TIMER, so this case asks for
-    // one: the reference's default, timer management efficiency, runs none on a policing PVC
-    // (finding F13, tests/test_sim_efficiency.cpp).
-    set_sim_efficiency(n.topo.net(), SimEfficiency::None);
-    REQUIRE(n.topo.run(fsec(2.0)));
-    const FrAccess* a1 = n.access(n.fr1);
-    REQUIRE(a1 != nullptr);
-    const PolicerCounters& pc = a1->policer_counters(0);
-    CHECK(pc.frames_offered == 6);
-    CHECK(pc.frames_conforming == 4);
-    CHECK(pc.frames_tagged == 0);
-    CHECK(pc.frames_discarded == 2);
-    // Only the conforming four were delivered to the far IP layer: the Frame Relay layer dropped
-    // the rest, and IP never saw them again.
-    CHECK(n.topo.node("r2").hooks->rx.size() == 4);
+    // **Rewritten on 2026-12-20 for finding F4 and on 2026-12-22 for F14.** The reference charges
+    // a frame when the line is given to it, and a 4232-bit frame holds a T1 for 2.74 ms, which is
+    // longer than the 1 ms spacing - so the six are tested in sequence: two conform, and the third
+    // is dropped at 1.00548 s, after the sixth was handed down. The reference's handler ends at
+    // the drop with the port free, and a policing connection's measurement timer does not call it
+    // again (frms_frad_conn_v2.pr.c:2614-2629), so the three frames behind the dropped one are
+    // still queued at the end of the run. (The 2026-12-20 version had the timer move them on and
+    // asserted four conforming and two dropped.) What this case is about is unchanged: policing
+    // acts on IP traffic, and only the frames that got through reach the far IP layer.
+    for (const SimEfficiency mode : {SimEfficiency::TimerManagement, SimEfficiency::None}) {
+        INFO(to_string(mode));
+        IpOverFr n({ipt::SendSpec{1.0, "10.0.0.2", "", 4000, 0, netlab::ip::kTtlUnset, false,
+                                  netlab::ip::kIfaceInvalid, -1, 1024, 80, 6, 0.001}},
+                   {}, 64'000, 8464, 0);
+        set_sim_efficiency(n.topo.net(), mode);
+        REQUIRE(n.topo.run(fsec(2.0)));
+        const FrAccess* a1 = n.access(n.fr1);
+        REQUIRE(a1 != nullptr);
+        const PolicerCounters& pc = a1->policer_counters(0);
+        CHECK(pc.frames_offered == 3);  // tested; three more were handed down and never were
+        CHECK(a1->counters(0).frames_offered == 6);
+        CHECK(pc.frames_conforming == 2);
+        CHECK(pc.frames_tagged == 0);
+        CHECK(pc.frames_discarded == 1);
+        // Only the conforming two were delivered to the far IP layer.
+        CHECK(n.topo.node("r2").hooks->rx.size() == 2);
+    }
 }
 
 TEST_CASE("the access module tells the higher layer which PVC a datagram came from",

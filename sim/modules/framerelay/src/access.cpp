@@ -208,6 +208,12 @@ void FrAccess::init_enter() {
 bool FrAccess::runs_interval_timer(const PvcState& p) const {
     const SimTime tc = p.policer.interval();
     if (tc == SimTime::max() || tc.ps() <= 0) return false;
+    // A zero-CIR connection has no timer in ANY mode: the reference schedules the first one
+    // inside `if (zero_cir_approach_used != OPC_TRUE)` (frms_frad_conn_v2.pr.c:1988), and that
+    // flag is set for CIR == 0 with a burst configured (`:776-787`) exactly as it is for the
+    // all-zero case, although the former is given a 1 s interval. We ran a timer on it, which
+    // wrote a zero to `Bit Usage Counter` every second on a PVC that counts nothing. Finding F14.
+    if (p.policer.mode() != RateMode::Policed) return false;
     if (!timer_efficiency(sim_eff_)) return true;
     // Timer management efficiency. A policing PVC has no timer: `Policer::offer_lazy` closes its
     // intervals when a frame is tested. A shaping PVC with a real CIR keeps its timer HERE, and
@@ -693,8 +699,8 @@ FrAccess::TxResult FrAccess::transmit_attempt(std::size_t index) {
             // The reference's handler ends here: the frame is destroyed, the port is left free,
             // and nothing retries - not even this PVC's own next frame. Whatever is still queued
             // waits for the next thing that calls the handler: another frame from the layer
-            // above, the measurement interval's timer, or a transmission completing (`:2492`,
-            // `:2542`, `:2612`, `:2666-2687`).
+            // above or a transmission completing (`:2492`, `:2542`, `:2666-2687`) -- and, for a
+            // SHAPING connection only, the measurement interval's timer (`:2612`). Finding F14.
             serving_[k] = false;
             return TxResult::Discarded;
         }
@@ -753,11 +759,15 @@ void FrAccess::handle_interval(std::size_t which) {
         if (p.credit_bytes > p.traffic_limit) p.credit_bytes = p.traffic_limit;
         shape(p, which);
     }
-    // The reference calls the transmit handler from its `timer_reset` state as well
-    // (frms_frad_conn_v2.pr.c:2612, "Call the transmit handler to send the next packet"), which
-    // is what lets a queue that stalled on a non-conforming frame move again once the
-    // measurement interval has rolled over (F4).
-    transmit_handler(which);
+    // The reference calls the transmit handler from its `timer_reset` state for a SHAPING
+    // connection only: `frms_frame_transmit_handler ()` at frms_frad_conn_v2.pr.c:2612 is inside
+    // `if (fr_traffic_shaping == OPC_BOOLINT_ENABLED)` (`:2584-2613`), and the `else` branch
+    // (`:2614-2629`) resets the counter, schedules the next timer and does nothing else. So a
+    // policing PVC whose queue stalled on a non-conforming frame is NOT moved by the interval
+    // rolling over; it waits for the next frame from above or the next grant of the port. This
+    // called the handler for every PVC until 2026-12-22, on a misreading of `:2612` that F4's
+    // repair carried in. Finding F14.
+    if (p.cfg.traffic_shaping) transmit_handler(which);
     if (runs_interval_timer(p)) schedule_interval(which, now + p.policer.interval());
 }
 
