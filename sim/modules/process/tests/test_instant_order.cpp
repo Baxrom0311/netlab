@@ -236,7 +236,7 @@ struct Shape {
 };
 
 const char* const kBegsimReference = "IJHACEGBDF";
-const char* const kBegsimOurs = "ABCDEFGHIJ";
+const char* const kBegsimOurs = "IJHACEGBDF";
 
 const Shape kShapes[] = {
     {"E1 one future instant, scheduled from five earlier ones against object order", 1.0,

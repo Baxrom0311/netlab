@@ -5,6 +5,7 @@
 #include <map>
 #include <set>
 #include <string_view>
+#include <tuple>
 #include <utility>
 
 #include "envelope.hpp"
@@ -624,12 +625,27 @@ KpStatus Network::run_until(SimTime end, bool final) {
         started_ = true;
         const SimTime t0 = sim_->now();
         run_start_ = t0;
+        // The order of the begin-simulation interrupts. MEASURED on the reference in three
+        // networks (finding K72; ~/netlab-oracles/opnet/ema/README.md, modes 0, 4 and 5): node
+        // priority, then module priority, higher first; then every PROCESSOR before every QUEUE;
+        // then object id. Until 2026-12-22 this was module creation order and nothing else. A
+        // transceiver has no process in the reference and so no place in that measurement; here
+        // one may run a model, and it goes after the queues, in creation order -- OURS, a choice.
+        std::vector<ProcessorModule*> first;
+        for (auto& m : mods_)
+            if (!m->disabled_ && m->intrpts_.begsim) first.push_back(m.get());
+        const auto rank = [](const ProcessorModule* m) {
+            const int kind = m->kind() == ModuleKind::Processor ? 0 : m->kind() == ModuleKind::Queue ? 1 : 2;
+            return std::tuple{-m->node_priority(), -m->intrpts().priority, kind};
+        };
+        std::stable_sort(first.begin(), first.end(),
+                         [&rank](const ProcessorModule* a, const ProcessorModule* b) { return rank(a) < rank(b); });
+        for (ProcessorModule* m : first)
+            if (auto r = post_type(*m, t0, IntrptType::BeginSim, 0, kInvalidObjId, std::numeric_limits<kernel::Priority>::min()); !r)
+                return r;
         for (auto& m : mods_) {
-            if (m->disabled_) continue;
-            if (m->intrpts_.begsim) {
-                if (auto r = post_type(*m, t0, IntrptType::BeginSim, 0, kInvalidObjId, std::numeric_limits<kernel::Priority>::min()); !r)
-                    return r;
-            } else if (m->intrpts_.interval > SimTime{}) {
+            if (m->disabled_ || m->intrpts_.begsim) continue;
+            if (m->intrpts_.interval > SimTime{}) {
                 if (auto r = post_type(*m, t0 + m->intrpts_.interval, IntrptType::Regular, 0, kInvalidObjId, 0); !r) return r;
             }
         }
