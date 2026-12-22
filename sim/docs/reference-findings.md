@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 52
+    open findings: 53
 
 ## Settled by a reading, and NOT a finding
 
@@ -11246,3 +11246,27 @@ should not spend it again.
   (c) memory only.
 - **Tests:** `netlab_refport_tests [pnni_overload_proc]` always sets the simulation attribute, so
   (a) is not exercised; `netlab_refport_flow_gate` counts (a) and (b).
+
+### K92 — docsis_attribute_definer's "Suppress Ethernet" symbol has the value of "Not Suppressed"
+
+- **Module:** refport (docsis)
+- **Status:** open 2026-12-23, VERIFIED -- read out of the reference's model file by
+  `sim/tools/opnet/prm_attrs.py`, and the bytes read by hand
+- **Reference:** `docsis/docsis_attribute_definer.pr.m`: in `PHS Profiles`, the row compound
+  `Suppression Details` has a toggle `Ethernet Header` whose two symbols are "Suppress Ethernet"
+  and "Not Suppressed", and both are stored with the value 0. The two neighbouring fields do
+  differ: `Internet Protocol Header` has "Suppress IP" 1 and "Not Suppressed" 0, `Transport
+  Protocol Header` "Suppress TCP" 1, "Suppress UDP" 2, "Not Suppressed" 3. The definer's C adds
+  the 14-byte Ethernet header only when the toggle reads true
+  (`sim/modules/refport/ref/src/docsis_attribute_definer.pr.c:236-239`).
+- **Ours:** `sim/modules/refport/ref/src/docsis_attribute_definer.pr.c` (verbatim, generated);
+  `sim/modules/refport/src/ref_prm_defaults.inc` (the defaults, generated from the .pr.m)
+- **What differs:** nothing; both sides read the same value. What is NOT known is whether the
+  reference's attribute editor writes "Suppress Ethernet" as 0 in a scenario too, or only in this
+  model file's own symbol table and the profiles built from it. Not measured in the reference (the
+  VM was not used this round).
+- **Observable:** every PHS profile that selects "Suppress Ethernet", among them the declared
+  default row "Suppress All", suppresses no Ethernet header: "Suppress All" is 320 bits (TCP and
+  IP), not 432.
+- **Tests:** `netlab_refport_tests "docsis_attribute_definer publishes its declared profiles*"`
+  pins "Suppress All" at 320 bits.

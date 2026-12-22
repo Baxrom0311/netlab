@@ -3,6 +3,7 @@
 #include <opnet.h>
 #include <oms_data_def.h>
 #include <smart_mac_support.h>
+#include <oms_data_def_ds_defs.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -109,4 +110,51 @@ void tail_smac_domain_probe(const void* domain, TailSmacSeen* s)
     s->ack_overhead = d->ack_overhead;
     s->max_retransmission_count = d->max_retransmission_count;
     s->phy_chnl_data_rate = d->phy_chnl_data_rate;
+    }
+
+static double tail_phs_bits(const char* name)
+    {
+    const DocsisT_PHS_Profile_Info* p = (const DocsisT_PHS_Profile_Info*) oms_data_def_entry_access("PHS Profiles", name);
+    return p != OPC_NIL ? p->header_suppress_size : -1.0;
+    }
+
+void tail_docsis_probe(const char* long_name_prefix, TailDocsisSeen* s)
+    {
+    const DocsisT_PMD_Ohd_Profile_Info* req;
+    const DocsisT_PMD_Ohd_Profile_Info* req_data;
+    const DocsisT_PMD_Ohd_Profile_Info* shrt;
+    const DocsisT_PMD_Ohd_Profile_Info* lng;
+    const DocsisT_Modulation_Profile_Info* mod;
+    const DocsisT_Dnstrm_Ch_Profile_Info* dn;
+    const DocsisT_PHS_Profile_Info* longp;
+
+    memset(s, 0, sizeof *s);
+    s->phs_default = tail_phs_bits("Default");
+    s->phs_all = tail_phs_bits("Suppress All");
+    s->phs_tcp = tail_phs_bits("Suppress TCP Only");
+    s->phs_udp = tail_phs_bits("Suppress UDP Only");
+    s->phs_fallback = tail_phs_bits("DefaultPHS#");
+    req = (const DocsisT_PMD_Ohd_Profile_Info*) oms_data_def_entry_access("Physical Media Overhead Profiles", "Request Frames Overhead");
+    req_data = (const DocsisT_PMD_Ohd_Profile_Info*) oms_data_def_entry_access("Physical Media Overhead Profiles", "Request/Data Frames Overhead");
+    shrt = (const DocsisT_PMD_Ohd_Profile_Info*) oms_data_def_entry_access("Physical Media Overhead Profiles", "Short Data Frames Overhead");
+    lng = (const DocsisT_PMD_Ohd_Profile_Info*) oms_data_def_entry_access("Physical Media Overhead Profiles", "Long Data Frames Overhead");
+    s->pmd_req_preamble = req != OPC_NIL ? req->preamble : -1;
+    s->pmd_long_codeword = lng != OPC_NIL ? lng->FEC_codeword : -1;
+    mod = (const DocsisT_Modulation_Profile_Info*) oms_data_def_entry_access("Modulation Profiles", "Default");
+    s->mod_points_at_pmd = mod != OPC_NIL && req != OPC_NIL && mod->req_frames_ohd == req &&
+                           mod->req_data_frames_ohd == req_data && mod->short_data_frames_ohd == shrt &&
+                           mod->long_data_frames_ohd == lng;
+    dn = (const DocsisT_Dnstrm_Ch_Profile_Info*) oms_data_def_entry_access("Downstream Channel Profiles", "64QAM");
+    s->dn_64qam_rate = dn != OPC_NIL ? dn->dnstrm_data_rate : -1.0;
+    s->dn_64qam_width = dn != OPC_NIL ? dn->dnstrm_channel_width : -1.0;
+    s->long_name_bits = -1.0;
+    if (long_name_prefix != OPC_NIL)
+        {
+        longp = (const DocsisT_PHS_Profile_Info*) oms_data_def_entry_access("PHS Profiles", long_name_prefix);
+        if (longp != OPC_NIL)
+            {
+            strncpy(s->long_name, longp->profile_name, sizeof s->long_name - 1);
+            s->long_name_bits = longp->header_suppress_size;
+            }
+        }
     }

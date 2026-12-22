@@ -172,6 +172,7 @@ struct Plan {
     std::uint64_t seed = 1;
     std::function<void(Network&, ObjId module)> setup{};
     std::function<void(Network&, const Run&)> after{};
+    bool final = false;  // end the run (endsim interrupts), not only stop at `seconds`
 };
 
 Run run(const Plan& plan) {
@@ -222,7 +223,7 @@ Run run(const Plan& plan) {
     REQUIRE(p != nullptr);
     auto* rp = dynamic_cast<refport::RefProcess*>(p);
     REQUIRE(rp != nullptr);
-    (void)net.run_until(SimTime::from_seconds(plan.seconds), false);
+    (void)net.run_until(SimTime::from_seconds(plan.seconds), plan.final);
     r.state = std::string(p->engine().state_name());
     r.invocations = p->engine().invocations();
     r.calls = rp->generated_calls();
@@ -832,7 +833,7 @@ TEST_CASE("oms_bgutil_attr_definer publishes the background traffic configuratio
     CHECK(seen.congestion_areas_enabled == 0);
     CHECK(seen.report_time_bucket == 300.0);
     CHECK(seen.match_all == 0);
-    CHECK(seen.utilization == 0.7);
+    CHECK(seen.utilization == 70.0 * 0.01);  // :257-258, the percentage times 0.01
     CHECK(seen.num_flows == 10);
 }
 
@@ -866,7 +867,7 @@ TEST_CASE("oms_bgutil_attr_definer reads what a scenario sets instead", "[refpor
     CHECK(seen.pk_min == 800.0);
     CHECK(seen.pk_variance == 800.0);
     // What the scenario did not set is still the declared default.
-    CHECK(seen.utilization == 0.7);
+    CHECK(seen.utilization == 70.0 * 0.01);  // :257-258, the percentage times 0.01
 }
 
 // ---- oms_buffer_pool_demo -----------------------------------------------------------------------
@@ -990,7 +991,8 @@ TEST_CASE("starburst_end_sim_info prints its benchmark line at the end of the ru
         r = run({.model = "starburst_end_sim_info",
                  .seconds = 5.0,
                  .catcher = true,
-                 .setup = [](Network& net, ObjId) { net.set_sim_attr("bench_title", AttrValue{std::string("star")}); }});
+                 .setup = [](Network& net, ObjId) { net.set_sim_attr("bench_title", AttrValue{std::string("star")}); },
+                 .final = true});
     });
     INFO(out << " | " << joined(r.errors) << " | " << joined(r.driver_errors));
     CHECK(r.errors.empty());
@@ -1003,7 +1005,8 @@ TEST_CASE("starburst_end_sim_info falls back on net_name, and prints the same ho
     const std::string a = captured_stdout([] {
         (void)run({.model = "starburst_end_sim_info",
                    .seconds = 5.0,
-                   .setup = [](Network& net, ObjId) { net.set_sim_attr("net_name", AttrValue{std::string("hub")}); }});
+                   .setup = [](Network& net, ObjId) { net.set_sim_attr("net_name", AttrValue{std::string("hub")}); },
+                   .final = true});
     });
     CHECK(a.rfind("BENCHMARK\thub\t0\t", 0) == 0);
     for (std::uint32_t threads : {1u, 2u, 4u, 8u}) {
@@ -1012,9 +1015,11 @@ TEST_CASE("starburst_end_sim_info falls back on net_name, and prints the same ho
                   (void)run({.model = "starburst_end_sim_info",
                              .seconds = 5.0,
                              .threads = threads,
-                             .setup = [](Network& net, ObjId) {
-                                 net.set_sim_attr("net_name", AttrValue{std::string("hub")});
-                             }});
+                             .setup =
+                                 [](Network& net, ObjId) {
+                                     net.set_sim_attr("net_name", AttrValue{std::string("hub")});
+                                 },
+                             .final = true});
               }) == a);
     }
 }
@@ -1022,7 +1027,7 @@ TEST_CASE("starburst_end_sim_info falls back on net_name, and prints the same ho
 // Two partitions: the executed-event count read at one partition's endsim depends on how far the
 // other has got, so op_sim_info_get refuses it by name (ctest netlab_refport_refuses_starburst_two).
 TEST_CASE("starburst_end_sim_info in a run of two partitions is refused by name", "[.starburst_two_abort]") {
-    (void)run({.model = "starburst_end_sim_info", .seconds = 1.0, .partitions = 2, .threads = 2});
+    (void)run({.model = "starburst_end_sim_info", .seconds = 1.0, .partitions = 2, .threads = 2, .final = true});
 }
 
 // ---- smart_mac_config ---------------------------------------------------------------------------
@@ -1187,4 +1192,77 @@ TEST_CASE("smart_mac_config builds the same domain at every partitioning and thr
             REQUIRE(g_smac_seen.has_value());
             CHECK(std::memcmp(&*g_smac_seen, &base, sizeof base) == 0);
         }
+}
+
+// ---- docsis_attribute_definer -------------------------------------------------------------------
+
+TEST_CASE("docsis_attribute_definer publishes its declared profiles in oms_data_def",
+          "[refport][tail][docsis_attribute_definer]") {
+    TailDocsisSeen s{};
+    const Run r = run({.model = "docsis_attribute_definer", .seconds = 1.0,
+                       .after = [&](Network&, const Run&) { tail_docsis_probe(nullptr, &s); }});
+    INFO(joined(r.errors) << " | " << joined(r.driver_errors) << " | " << r.end_message);
+    CHECK(r.errors.empty());
+    CHECK(r.end_message.empty());
+    CHECK(r.state == "parse");
+    // ref/src/docsis_attribute_definer.pr.c:224-241: 20 bytes for TCP, 8 for UDP, 20 for IP, 14
+    // for Ethernet, in bits. "Suppress All" is TCP and IP and not Ethernet: the .pr.m gives the
+    // Ethernet Header toggle's symbol "Suppress Ethernet" the value 0, the same as "Not
+    // Suppressed" (finding K92).
+    CHECK(s.phs_default == 0.0);
+    CHECK(s.phs_all == 320.0);
+    CHECK(s.phs_tcp == 160.0);
+    CHECK(s.phs_udp == 64.0);
+    CHECK(s.phs_fallback == 0.0);  // :250-259, the entry for a name no row has
+    CHECK(s.pmd_req_preamble == 56);
+    CHECK(s.pmd_long_codeword == 226);
+    // :985-988 and :998-1062: the modulation profile points at the overhead profiles it names.
+    CHECK(s.mod_points_at_pmd == 1);
+    CHECK(s.dn_64qam_rate == 31200000.0);
+    CHECK(s.dn_64qam_width == 6000000.0);
+}
+
+TEST_CASE("docsis_attribute_definer truncates a profile name past its limit", "[refport][tail][docsis_attribute_definer]") {
+    // :176-192: a name longer than DOCSISC_MAX_PROFILE_NAME_LENGTH (80) is cut to 79 characters.
+    // The warning it writes (docsis_log_support.ex.c:900) goes to a log handle only docsis_cmts
+    // creates (docsis_notif_log_handles_init, :463), so with no CMTS in the network it is lost:
+    // the reference's own order dependence, and nothing is logged here.
+    const std::string long_name(85, 'p');
+    TailDocsisSeen s{};
+    std::size_t logs = 0;
+    const Run r = run({.model = "docsis_attribute_definer", .seconds = 1.0,
+                       .setup =
+                           [&](Network& net, ObjId mod) {
+                               REQUIRE((*net.models().declarer("docsis_attribute_definer"))(net, mod).has_value());
+                               const ObjId phs = std::get<ObjId>(*net.attr(mod, "PHS Profiles"));
+                               const ObjId row = net.object(phs).children.at(1);  // "Suppress All"
+                               net.set_attr(row, "Profile Name", AttrValue{long_name});
+                           },
+                       .after =
+                           [&](Network& net, const Run&) {
+                               tail_docsis_probe(long_name.substr(0, 79).c_str(), &s);
+                               logs = net.logs().size();
+                           }});
+    INFO(joined(r.errors) << " | " << joined(r.driver_errors));
+    CHECK(r.errors.empty());
+    CHECK(std::string(s.long_name) == long_name.substr(0, 79));
+    CHECK(s.long_name_bits == 320.0);
+    CHECK(s.phs_all == -1.0);
+    CHECK(logs == 0);
+}
+
+TEST_CASE("docsis_attribute_definer publishes the same at every thread count",
+          "[refport][tail][docsis_attribute_definer][determinism]") {
+    auto once = [](std::uint32_t threads) {
+        TailDocsisSeen s{};
+        (void)run({.model = "docsis_attribute_definer", .seconds = 1.0, .threads = threads,
+                   .after = [&](Network&, const Run&) { tail_docsis_probe(nullptr, &s); }});
+        return s;
+    };
+    const TailDocsisSeen base = once(1);
+    for (std::uint32_t threads : {2u, 4u, 8u}) {
+        INFO("threads " << threads);
+        const TailDocsisSeen got = once(threads);
+        CHECK(std::memcmp(&got, &base, sizeof base) == 0);
+    }
 }

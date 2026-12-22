@@ -122,6 +122,13 @@ void* _op_smart_mac_config_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_blo
 void _op_smart_mac_config_terminate(void);
 void _op_smart_mac_config_diag(void);
 void _op_smart_mac_config_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+// The entry points ref/src/docsis_attribute_definer.pr.c defines.
+void docsis_attribute_definer(void);
+::VosT_Poolmem_Class_Desc* _op_docsis_attribute_definer_init(int* init_block_ptr);
+void* _op_docsis_attribute_definer_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_docsis_attribute_definer_terminate(void);
+void _op_docsis_attribute_definer_diag(void);
+void _op_docsis_attribute_definer_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
 }  // extern "C"
 
 namespace netlab::refport {
@@ -209,6 +216,34 @@ const FsmDef& oms_buffer_pool_demo_table() {
         from_prm(d, prm::index_of("oms_buffer_pool_demo"));
         d.doc = "The reference's own oms_buffer_pool_demo, generated from utilities/oms/oms_buffer_pool_demo.pr.m "
                 "by the reference's op_mko: a shared oms buffer pool serving one buffer per input stream.";
+        return d;
+    }();
+    return def;
+}
+
+// docsis/docsis_attribute_definer: the one process of the DOCSIS_Attribute_Config device, an
+// attribute definer. Its one state, `parse`, reads the six profile tables -- PHS, upstream
+// physical, MAP, physical-media overhead, modulation and downstream channel -- and inserts each
+// row, and a default entry per table, into the network-wide oms_data_def database for the DOCSIS
+// stations to read (ref/src/docsis_attribute_definer.pr.c:1288-1338). A modulation profile holds
+// pointers to the overhead profiles it names, looked up in that database, with
+// "Default_PMD_Ohd" for a name it does not hold (:998-1062). The stations are not ported.
+const FsmDef& docsis_attribute_definer_table() {
+    static const FsmDef def = [] {
+        // Read from ref/src/docsis_attribute_definer.pr.c by sim/tools/opnet/pr_fsm_table.py.
+        FsmDef d;
+        d.model = "docsis_attribute_definer";
+        d.initial = "parse";
+        d.states = {
+            {"parse", false, "e0", "x0", ""},
+        };
+        d.transitions = {
+        };
+        d.state_vars = {"Objid my_objid"};
+        // The .pr.m's interrupt settings and declared defaults (ref_prm_defaults.inc).
+        from_prm(d, prm::index_of("docsis_attribute_definer"));
+        d.doc = "The reference's own docsis_attribute_definer, generated from docsis/docsis_attribute_definer.pr.m "
+                "by the reference's op_mko: the DOCSIS profile tables, published in oms_data_def.";
         return d;
     }();
     return def;
@@ -537,6 +572,7 @@ NETLAB_REF_MODEL(kOmsBgutilAttrDefiner, oms_bgutil_attr_definer);
 NETLAB_REF_MODEL(kOmsBufferPoolDemo, oms_buffer_pool_demo);
 NETLAB_REF_MODEL(kStarburstEndSimInfo, starburst_end_sim_info);
 NETLAB_REF_MODEL(kSmartMacConfig, smart_mac_config);
+NETLAB_REF_MODEL(kDocsisAttributeDefiner, docsis_attribute_definer);
 #undef NETLAB_REF_MODEL
 
 // A model's compound attributes, with the default rows its .pr.m declares, on a module that does
@@ -556,7 +592,7 @@ process::KpStatus register_tail_models(process::ProcessModelRegistry& reg) {
     for (const RefModel* m : {&kTestFlowParameters, &kNoAttributes, &kAtAttributeDefiner, &kDistSource,
                               &kJamPulseProc, &kSimpleJammerSource, &kOmsPacketDiscarder, &kPnniOverloadProc,
                               &kOmsBgutilAttrDefiner, &kOmsBufferPoolDemo, &kStarburstEndSimInfo,
-                              &kSmartMacConfig}) {
+                              &kSmartMacConfig, &kDocsisAttributeDefiner}) {
         auto r = reg.add(m->name, [m] { return std::unique_ptr<process::Process>(std::make_unique<RefProcess>(*m)); });
         if (!r && first_failure) first_failure = r;
     }
@@ -571,6 +607,7 @@ process::KpStatus register_tail_models(process::ProcessModelRegistry& reg) {
         {"pnni_overload_proc", &declare_from_prm<prm::index_of("pnni_overload_proc")>},
         {"oms_bgutil_attr_definer", &declare_from_prm<prm::index_of("oms_bgutil_attr_definer")>},
         {"smart_mac_config", &declare_from_prm<prm::index_of("smart_mac_config")>},
+        {"docsis_attribute_definer", &declare_from_prm<prm::index_of("docsis_attribute_definer")>},
     };
     for (const Declarer& dc : kDeclarers)
         if (auto r = reg.add_declarer(dc.model, dc.fn); !r && first_failure) first_failure = r;

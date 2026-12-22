@@ -44,7 +44,9 @@ add_library(netlab_refport
   ref/src/oms_buffer_pool_demo.pr.c
   ref/src/starburst_end_sim_info.pr.c
   ref/src/smart_mac_config.pr.c
+  ref/src/docsis_attribute_definer.pr.c
   ref/src/smart_mac_support.ex.c
+  ref/src/docsis_log_support.ex.c
   ref/src/oms_stat_support.ex.c
   ref/src/oms_gw.ex.c
   ref/src/isakmp_support.ex.c
@@ -381,6 +383,7 @@ set(NETLAB_REFPORT_TAIL_MODELS
   ref/src/oms_buffer_pool_demo.pr.c
   ref/src/starburst_end_sim_info.pr.c
   ref/src/smart_mac_config.pr.c
+  ref/src/docsis_attribute_definer.pr.c
 )
 set_source_files_properties(${NETLAB_REFPORT_TAIL_MODELS}
   TARGET_DIRECTORY netlab_refport
@@ -398,11 +401,12 @@ set_source_files_properties(ref/src/pnni_overload_proc.pr.c
 #   was (:192); :306 is over the enqueue verdict and names every value but
 #   OmsC_Buffer_Enqueue_Memory_Alloc_Failed, which our oms_buffer.ex.c returns only when an
 #   allocation fails. The reference's code, kept as written.
-# ref/src/smart_mac_support.ex.c -- nothing beyond the relaxation block.
+# ref/src/smart_mac_support.ex.c, ref/src/docsis_log_support.ex.c -- nothing beyond the relaxation
+#   block; measured, each also compiles clean without it.
 set_source_files_properties(ref/src/oms_buffer_pool_demo.pr.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-switch")
-set_source_files_properties(ref/src/smart_mac_support.ex.c
+set_source_files_properties(ref/src/smart_mac_support.ex.c ref/src/docsis_log_support.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 set_source_files_properties(

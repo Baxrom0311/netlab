@@ -3,6 +3,7 @@
 // entry netlab_refport_state_audit fails when this file is not what the script prints.
 NETLAB_REF_MODEL_STATE("at_attribute_definer", 0)
 NETLAB_REF_MODEL_STATE("dist_source", 1)
+NETLAB_REF_MODEL_STATE("docsis_attribute_definer", 1)
 NETLAB_REF_MODEL_STATE("fddi_hub_proc", 3)
 NETLAB_REF_MODEL_STATE("ip_encap_v4", 0)
 NETLAB_REF_MODEL_STATE("ip_system_management", 0)

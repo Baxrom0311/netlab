@@ -379,3 +379,10 @@ smart_mac_support.ex.c	higher_layer_buffer_entries_pmh	handle	a pool handle from
 smart_mac_support.ex.c	higher_layer_buffer_entries_ready_flag	handle	once-flag: the pool handle was created; set only by smart_mac (not ported)
 smart_mac_support.ex.c	sim_perfomance_log_handle	handle	a log handle from the kernel shim; created only by smart_mac (not ported)
 smart_mac_support.ex.c	sim_perfomance_log_handle_ready_flag	handle	once-flag: the log handle was created; set only by smart_mac (not ported)
+docsis_log_support.ex.c	already_printed.0	handle	once-flag: one of this file's three of the name (:1039-1045, :1086-1092, :1125-1134), each letting one log entry be written once a run; a second network in one process gets no entry
+docsis_log_support.ex.c	already_printed.1	handle	once-flag: one of this file's three of the name (:1039-1045, :1086-1092, :1125-1134), each letting one log entry be written once a run; a second network in one process gets no entry
+docsis_log_support.ex.c	already_printed.2	handle	once-flag: one of this file's three of the name (:1039-1045, :1086-1092, :1125-1134), each letting one log entry be written once a run; a second network in one process gets no entry
+docsis_log_support.ex.c	docsis_config_error_loghndl	handle	a log handle from the kernel shim, created by docsis_notif_log_handles_init (:463-495), which only docsis_cmts calls
+docsis_log_support.ex.c	docsis_notif_log_handles_init.3	handle	once-flag: the log handles were created
+docsis_log_support.ex.c	docsis_results_loghndl	handle	a log handle from the kernel shim, created by docsis_notif_log_handles_init (:463-495), which only docsis_cmts calls
+docsis_log_support.ex.c	docsis_results_warn_loghndl	handle	a log handle from the kernel shim, created by docsis_notif_log_handles_init (:463-495), which only docsis_cmts calls

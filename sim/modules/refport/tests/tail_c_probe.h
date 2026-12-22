@@ -77,6 +77,24 @@ typedef struct TailSmacSeen {
 
 void tail_smac_domain_probe(const void* domain, TailSmacSeen* out);
 
+/* What docsis_attribute_definer inserted into oms_data_def; -1 for an entry that is absent. */
+typedef struct TailDocsisSeen {
+    double phs_default;          /* "PHS Profiles" "Default" header_suppress_size, in bits */
+    double phs_all;              /* "Suppress All" */
+    double phs_tcp;              /* "Suppress TCP Only" */
+    double phs_udp;              /* "Suppress UDP Only" */
+    double phs_fallback;         /* "DefaultPHS#", the entry the definer adds itself */
+    int pmd_req_preamble;        /* "Physical Media Overhead Profiles" "Request Frames Overhead" */
+    int pmd_long_codeword;       /* "Long Data Frames Overhead" FEC_codeword */
+    int mod_points_at_pmd;       /* "Modulation Profiles" "Default" points at those very entries */
+    double dn_64qam_rate;        /* "Downstream Channel Profiles" "64QAM" */
+    double dn_64qam_width;
+    char long_name[96];          /* the name of the PHS entry stored for a too-long row name */
+    double long_name_bits;
+} TailDocsisSeen;
+
+void tail_docsis_probe(const char* long_name_prefix, TailDocsisSeen* out);
+
 #if defined(__cplusplus)
 }
 #endif
