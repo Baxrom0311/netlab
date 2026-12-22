@@ -214,7 +214,9 @@ std::string fingerprint(std::uint32_t partitions, std::uint32_t threads) {
     DumbbellOpts o = opts(2, 10, false);
     o.stop = sec(30);
     o.config = NetworkConfig{.seed = 3, .partitions = partitions, .threads = threads, .end_lookahead = {}};
-    o.partition = [partitions](int node) { return static_cast<kernel::PartitionId>(node % partitions); };
+    o.partition = [partitions](int node) {
+        return static_cast<kernel::PartitionId>(static_cast<std::uint32_t>(node) % partitions);
+    };
     auto d = make_dumbbell(o);
     REQUIRE(d->b->run(o.stop));
     REQUIRE(d->b->net().errors().empty());
