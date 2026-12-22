@@ -26,6 +26,11 @@ product already supplies does not drag in the reference's file for it), then aga
 reference's objects. A symbol with two reference definers is resolved to the first in path order
 and the model is flagged `ambiguous` so nobody plans around the figure without looking.
 
+WHAT THE CLOSURE CANNOT SEE: a model created BY NAME. `op_pro_create ("oms_simple_cpu", ...)` is a
+string, not a symbol, so oms_resource_manager's `+files` read 0 while the model it spawns needed
+five files and eight Oma_Ot_* names of its own. Read a model's `op_pro_create` calls before
+believing a 0; `--closure-of <child>` then gives the child's closure.
+
 A source that does not compile contributes no object: a closure that needs a symbol only such a
 file defines reports the symbol under `unres`, which is the honest answer -- it cannot link today.
 

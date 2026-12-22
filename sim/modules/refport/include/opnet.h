@@ -880,21 +880,21 @@ extern Compcode     op_pk_total_size_set (Packet* pkptr, OpT_Packet_Size size_bi
 extern OpT_Packet_Size op_pk_bulk_size_get (const Packet* pkptr);
 extern Compcode     op_pk_bulk_size_set (Packet* pkptr, OpT_Packet_Size size_bits);
 extern Compcode     op_pk_format (const Packet* pkptr, char* format_name);
-/* The print procedure a structured field registers. Both sites cast to it rather than declaring
- * the procedure with this type (ip/ip_icmp_pk_support.ex.c:514,
- * applications/gna_support.ex.c:287), and ip_icmp_pk_support.ex.c:79 declares the procedure it
- * casts as `void (const void*, PrgT_List*)` -- it appends one list element per line of output,
- * which ip_icmp_pk_support.ex.c:204-209 then walks and prints. */
-typedef void (*Pk_Fd_Struct_Print_Proc) (const void* field_ptr, PrgT_List* dest_lptr);
-/* The third parameter is a FUNCTION pointer, not `void*`: kernel_include/pk_prim_prototypes.h:383-385
- * declares it `SimT_Pk_Fd_Struct_Print_Meth print_proc`, and kernel_include/p_pk_type.h:75 is
- * `typedef void (*SimT_Pk_Fd_Struct_Print_Meth) (void *structure_ptr, PrgT_List *dest_lptr);`.
- * It said `void*` here until 2026-12-22, which made utilities/oms/oms_basetraf.ex.c:1820-1821 --
- * a call that passes a procedure of exactly the reference's type, with no cast -- an ISO C
- * violation under -Wpedantic. The two older call sites cast to Pk_Fd_Struct_Print_Proc above,
- * whose `const void*` first parameter is their own spelling and not the kernel's; converting
- * that to this type is the reference's own mismatch and is theirs to carry. Finding K52. */
+/* The print procedure a structured field registers, as the kernel declares it:
+ * kernel_include/p_pk_type.h:75 is
+ *     typedef void (*SimT_Pk_Fd_Struct_Print_Meth) (void *structure_ptr, PrgT_List *dest_lptr);
+ * and :77 makes Pk_Fd_Struct_Print_Proc the SAME type. kernel_include/pk_prim_prototypes.h:383-385
+ * gives op_pk_format_print_proc_set that type for its third parameter.
+ *
+ * Until 2026-12-22 both were reconstructions here and both were wrong: Pk_Fd_Struct_Print_Proc
+ * took `const void*` first, read off the procedure ip/ip_icmp_pk_support.ex.c:79 declares rather
+ * than off the type :514 CASTS it to, and the parameter was `void*`. That compiled the two sites
+ * that cast (the other is applications/gna_support.ex.c:287) and made the one that does not --
+ * utilities/oms/oms_basetraf.ex.c:1820-1821, which passes a procedure of exactly the kernel's type
+ * -- an ISO C violation under -Wpedantic. Finding K52. The procedure appends one list element per
+ * line of output, which ip_icmp_pk_support.ex.c:204-209 then walks and prints. */
 typedef void (*SimT_Pk_Fd_Struct_Print_Meth) (void* structure_ptr, PrgT_List* dest_lptr);
+typedef SimT_Pk_Fd_Struct_Print_Meth Pk_Fd_Struct_Print_Proc;
 extern Compcode     op_pk_format_print_proc_set (const char* format_name, const char* field_name,
                                                  SimT_Pk_Fd_Struct_Print_Meth print_proc);
 extern void         op_pk_print (const Packet* pkptr);

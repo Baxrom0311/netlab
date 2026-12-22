@@ -9975,7 +9975,7 @@ should not spend it again.
 - **Reference:** `utilities/oms/oms_resource_support.ex.c:66` and `:161`;
   `utilities/oms/oms_bgutil.ex.c:2483`, `:4548`, `:4653`, `:5813`, `:5952`, `:8513`, `:11385`,
   `:8073`, `:11303-11304`, `:8142`, `:4374`; `utilities/oms/oms_basetraf.ex.c:161`, `:453`;
-  `utilities/oms/oms_resource_manager.pr.c:130-134`; `utilities/oms/oms_simple_cpu.pr.c:146`
+  `utilities/oms/oms_resource_manager.pr.c:130-134`; `utilities/oms/oms_simple_cpu.pr.c:146`, `:247`
 - **Ours:** `sim/modules/refport/tests/flow_gate_baseline.txt`,
   `sim/modules/refport/CMakeLists.txt` (the per-file flags), `sim/modules/refport/tests/test_ip_encap_v4.cpp`
   (the leak suppressions)
@@ -9997,6 +9997,10 @@ should not spend it again.
   resource of zero elements when `Resource Parameters` is absent, and says nothing.
   (f) Neither model frees what a CPU is made of, and `oms_resource_support.ex.c` has no procedure
   that destroys a resource.
+  (g) Four first-call caches live in function-scope statics (`oms_bgutil.ex.c:8099-8102`,
+  `:4338-4339`; `oms_resource_support.ex.c:1186-1187`; `oms_simple_cpu.pr.c:247`). They are K50's
+  subject in a milder form: the first CPU in the PROCESS fixes `traffic_growth_factor` and the
+  statistic update interval for every later network built in it.
 - **Observable:** (a) and (c)-(d) not here: no ported caller passes a long type name, and the
   three `sprintf`s are in report procedures that need a link. (b) is counted by
   `netlab_refport_flow_gate` (38 sites in 36 files, was 28 in 26). (e) is why
@@ -10006,7 +10010,9 @@ should not spend it again.
   `heap-buffer-overflow` at `oms_resource_support.ex.c:299`. (f) is 12404 bytes in 274 allocations over
   the 36 CPUs `tests/test_oms_resource.cpp` builds, measured by LeakSanitizer on this machine,
   GCC 15.2 Debug, every one under `oms_simple_cpu` or `oms_resource_manager`; suppressed by those
-  two names, as `ip_encap_v4`'s are.
+  two names, as `ip_encap_v4`'s are. (g) is refused across partitions by name
+  (`netlab_refport_refuses_cpu_two_partitions`); across two networks in one process it is not
+  refused and not measured -- no test here sets `Traffic Scaling Factor`.
 - **Tests:** `netlab_refport_flow_gate`; `netlab_refport_tests "[resource]"`, the bare-CPU case for (e).
 
 ### K54 — OUR end-of-simulation marker was a value of our own and no procedure looked for it
