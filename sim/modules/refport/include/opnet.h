@@ -499,17 +499,22 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
 #define OPC_OBJTYPE_CGEN        36
 #define OPC_OBJTYPE_IGEN        37
 
-/* Object-class masks, used by the failure/recovery and topology walks. */
-#define OPC_OBJMTYPE_NODE       0x0001
-#define OPC_OBJMTYPE_LINK       0x0002
-#define OPC_OBJMTYPE_MODULE     0x0004
-#define OPC_OBJMTYPE_SUBNET     0x0008
-#define OPC_OBJMTYPE_XMIT       0x0010
-#define OPC_OBJMTYPE_RECV       0x0020
-#define OPC_OBJMTYPE_QPS        0x0040
-#define OPC_OBJMTYPE_CONN       0x0080
-#define OPC_OBJMTYPE_SITE       0x0100
-#define OPC_OBJMTYPE_ALL        0xFFFF
+/* Object META types. The kernel numbers them straight after the last object type
+ * (kernel_include/p_obj_mtype_const.h:29-39, `OPC_OBJTYPE_COUNT + n`) and so do we: each is the
+ * value of the netlab::process::ObjType::Meta* it means, asserted in opnet_c_shim.cpp. Until
+ * finding K48 these were bit masks handed to the KP layer as TYPES, and six of them were the
+ * number of an unrelated object type -- LINK was a node, MODULE a queue, NODE the network. */
+#define OPC_OBJMTYPE_SITE       38
+#define OPC_OBJMTYPE_NODE       39
+#define OPC_OBJMTYPE_LINK       40
+#define OPC_OBJMTYPE_MODULE     41
+#define OPC_OBJMTYPE_QPS        42
+#define OPC_OBJMTYPE_XMIT       43
+#define OPC_OBJMTYPE_RECV       44
+#define OPC_OBJMTYPE_CONN       45
+#define OPC_OBJMTYPE_SUBNET     46
+#define OPC_OBJMTYPE_DEMAND     47
+#define OPC_OBJMTYPE_ALL        48
 
 /* Attribute (model-interface) value types. */
 #define OPC_IMA_INTEGER         0

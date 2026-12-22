@@ -271,7 +271,7 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | topo | `op_topo_parent` | implemented | yes | 998 |  |
 | topo | `op_topo_child` | implemented | yes | 1725 |  |
 | topo | `op_topo_child_count` | implemented | yes | 607 |  |
-| topo | `op_topo_assoc` | implemented | yes | 585 | streams and statwires of a module |
+| topo | `op_topo_assoc` | implemented | yes | 585 | any object, any type or meta type; point-to-point links and transceivers since K43 |
 | topo | `op_topo_assoc_count` | implemented | yes | 321 |  |
 | topo | `op_topo_connect` | adapted | yes | 100 | far end of a stream/statwire seen from a module |
 | topo | `op_topo_connect_count` | adapted | yes | 41 |  |

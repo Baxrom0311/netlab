@@ -433,7 +433,8 @@ add_executable(netlab_refport_tests
   tests/test_oms_dist_attr.cpp
   tests/test_apptrack_support.cpp
   tests/test_oms_ot_support.cpp
-  tests/test_tr_mac_op_v2.cpp)
+  tests/test_tr_mac_op_v2.cpp
+  tests/test_tr_ring.cpp)
 target_link_libraries(netlab_refport_tests PRIVATE netlab_refport Catch2::Catch2WithMain)
 add_test(NAME netlab_refport_tests COMMAND netlab_refport_tests)
 
@@ -449,6 +450,15 @@ add_test(NAME netlab_refport_tests COMMAND netlab_refport_tests)
 add_test(NAME netlab_refport_oma_ot_refusal
   COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/oma_ot_refusal.cmake)
+
+# How far the reference's token-ring MAC gets on a network that has a link (finding K43), as a
+# gate: `init`'s connected branch must run up to the process-registry pointer attribute and stop
+# THERE, in that procedure's name. An earlier refusal, a later one, or a normal return all fail it.
+add_test(NAME netlab_refport_tr_ring_next_blocker
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.tr_ring_abort]
+          "-DNETLAB_MESSAGE=oms_pr_attr_set (attribute type with no analogue)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_oma_ot_refusal PROPERTIES TIMEOUT 120)
 
 # Requires EVERY object in this library to resolve. An ordinary link does not: a static archive
