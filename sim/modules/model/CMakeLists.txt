@@ -91,6 +91,11 @@ target_include_directories(netlab_model_tests SYSTEM PRIVATE ${NLM_GEN_DIR} ${NL
 target_link_libraries(netlab_model_tests PRIVATE netlab_model_json Catch2::Catch2WithMain netlab_testing)
 add_test(NAME netlab_model_tests COMMAND netlab_model_tests)
 
+# The device library's importer refuses a node model that holds an External System module, in that
+# kind's name (issue #249). It is a Python tool with no C++ behind it, so the test is one too.
+add_test(NAME netlab_nodelib_import_refuses_esys
+  COMMAND python3 -I ${CMAKE_CURRENT_SOURCE_DIR}/../../tools/opnet/test_nodelib_import.py)
+
 add_test(NAME netlab_model_cli_roundtrip
   COMMAND ${CMAKE_COMMAND}
     -DNLMPACK=$<TARGET_FILE:nlmpack> -DNLMDUMP=$<TARGET_FILE:nlmdump>
