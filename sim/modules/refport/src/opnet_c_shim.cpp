@@ -544,14 +544,29 @@ int op_topo_object_count(int objtype) {
     if (value_ptr) *value_ptr = *r ? OPC_TRUE : OPC_FALSE;
     return OPC_COMPCODE_SUCCESS;
 }
+// Finding K50. Reference code writes attributes of objects it does not own: tr_ring_id_resolve
+// sets "Ring ID" on every MAC of a ring from whichever station registers first
+// (tr/tr_addr_resolve_sup.ex.c:304). Inside one partition that is one write after another in a
+// fixed order. Across two it is a write into memory another thread is running on, at a moment no
+// rule fixes -- measured, a three-station ring split over two partitions ended differently from
+// the same ring in one. So the write is refused in the procedure's name, before it happens.
+namespace {
+void refuse_foreign_write(::Objid objid) {
+    auto mine = kp::object_in_callers_partition(oid(objid));
+    if (mine && !*mine) unimplemented("op_ima_obj_attr_set (object of another partition)");
+}
+}  // namespace
 ::Compcode op_ima_obj_attr_set_dbl(::Objid objid, const char* attr_name, double value) {
+    refuse_foreign_write(objid);
     return ok_fail(kp::op_ima_obj_attr_set_dbl(oid(objid), sv(attr_name), value).has_value());
 }
 ::Compcode op_ima_obj_attr_set_int32(::Objid objid, const char* attr_name, OpT_Int32 value) {
+    refuse_foreign_write(objid);
     return ok_fail(kp::op_ima_obj_attr_set(oid(objid), sv(attr_name), np::AttrValue{static_cast<std::int64_t>(value)})
                        .has_value());
 }
 ::Compcode op_ima_obj_attr_set_str(::Objid objid, const char* attr_name, const char* value) {
+    refuse_foreign_write(objid);
     return ok_fail(kp::op_ima_obj_attr_set_str(oid(objid), sv(attr_name), sv(value)).has_value());
 }
 ::Boolean op_ima_obj_attr_exists(::Objid objid, const char* attr_name) {
@@ -1575,6 +1590,7 @@ void* op_pro_modmem_access(void) { return kp::op_pro_modmem_access().value_or(nu
 }
 
 ::Compcode op_ima_obj_attr_set(::Objid objid, const char* attr_name, ...) {
+    refuse_foreign_write(objid);
     auto current = kp::op_ima_obj_attr_get(oid(objid), sv(attr_name));
     if (!current) return OPC_COMPCODE_FAILURE;
     std::va_list ap;

@@ -461,6 +461,19 @@ void ipnl_protwarn_mcast_no_major_port_specified(::Packet*, ::InetT_Address dest
             case OMSC_PR_NUMBER: v = np::AttrValue{va_arg(ap, double)}; break;
             case OMSC_PR_INT32: v = np::AttrValue{static_cast<std::int64_t>(va_arg(ap, int))}; break;
             case OMSC_PR_INT64: v = np::AttrValue{static_cast<std::int64_t>(va_arg(ap, long long))}; break;
+            // Finding K49. The reference stores the address and nothing else (oms_pr.ex.c keeps
+            // a void* per attribute); so do we, under the partition rule in kp.hpp. A set from
+            // another partition has no deterministic meaning and is refused by name.
+            case OMSC_PR_POINTER: {
+                void* p = va_arg(ap, void*);
+                auto s = oms::oms_pr_pointer_set(h, sv(name), p);
+                if (!s && s.error() == np::KpError::CrossPartition) {
+                    va_end(ap);
+                    unimplemented("oms_pr_attr_set (OMSC_PR_POINTER on a record of another partition)");
+                }
+                if (!s) rc = OPC_COMPCODE_FAILURE;
+                continue;
+            }
             default:
                 va_end(ap);
                 unimplemented("oms_pr_attr_set (attribute type with no analogue)");
@@ -532,6 +545,18 @@ void ipnl_protwarn_mcast_no_major_port_specified(::Packet*, ::InetT_Address dest
             if (r && out != nullptr) {
                 if (const auto* i = std::get_if<std::int64_t>(&*r)) { *out = *i; rc = OPC_COMPCODE_SUCCESS; }
             }
+            break;
+        }
+        // Finding K49: the address the owner published, for the caller to dereference. Refused
+        // by name when the owner is in another partition -- see the rule in kp.hpp.
+        case OMSC_PR_POINTER: {
+            auto** out = va_arg(ap, void**);
+            auto p = oms::oms_pr_pointer_get(h, sv(attr_name));
+            if (!p && p.error() == np::KpError::CrossPartition) {
+                va_end(ap);
+                unimplemented("oms_pr_attr_get (OMSC_PR_POINTER on a record of another partition)");
+            }
+            if (p && out != nullptr) { *out = *p; rc = OPC_COMPCODE_SUCCESS; }
             break;
         }
         default:

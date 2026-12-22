@@ -31,6 +31,7 @@
 
 #include "netlab/process/kp.hpp"
 #include "netlab/process/module.hpp"
+#include "netlab/refport/unimplemented.hpp"
 
 extern "C" {
 #include "opnet.h"
@@ -209,6 +210,19 @@ void RefProcess::run_invocation(std::size_t state_index, bool entering) {
     conds_valid_ = false;
     conds_.clear();
     dflt_index_ = -1;
+    // Finding K50: decided from the network as built, not from who ran first, so the refusal is
+    // the same in every partitioning that would have needed it and at every thread count.
+    if (calls_ == 0 && model_.network_wide_state) {
+        const process::ProcessorModule& self = module();
+        for (const auto& other : self.network().modules()) {
+            if (other->attrs().process_model == model_.name && other->partition() != self.partition()) {
+                static thread_local std::string what;
+                what = std::string(model_.name) +
+                       " in more than one partition (it keeps network-wide state in file-scope variables)";
+                unimplemented(what.c_str());
+            }
+        }
+    }
     // One call, one whole invocation: the generated code enters at `block` and its own `goto`s
     // walk the rest of the chain, so every temporary it declares lives until this returns.
     ++calls_;
