@@ -205,6 +205,10 @@ before, arp      first: fields=5  hsrp_info declared=yes  set_uint -> ok
 after,  either:         fields=5  hsrp_info declared=yes  set_uint -> ok
 ```
 
+UNREPRODUCIBLE (2026-12-17, `b87bd553`): the program that printed these readings was a probe that
+was never committed, and the code it read has since been fixed; what the formats declare now is
+asserted by `netlab_format_agreement_tests`.
+
 `ethernet` now declares the attribute, as the same opaque handle this module uses — never a pointer
 value (`sim/CONTRACT.md`). Both declarations also dropped the bit widths from their four plain
 integer attributes, for the reason section 24 of `sim/docs/validation.md` measured: an ICI of the

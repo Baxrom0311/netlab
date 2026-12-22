@@ -212,6 +212,8 @@ with something in all six blocks was compiled by GCC 15.2.0 against the real hea
 `-Wall -Wextra -Werror`, to confirm that the text is not merely as expected but is C++. It compiles
 clean.
 
+UNREPRODUCIBLE (2026-12-14, `c377ce3d`): done by hand, as the text says; no command was recorded.
+
 The `#line` claim was then checked the only way it can be: by breaking the author's code on
 purpose. A syntax error introduced into one transition's condition block was reported by the
 compiler as

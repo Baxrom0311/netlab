@@ -150,7 +150,16 @@ results_dump [--json] --aggregate [--level L] <run_dir>...
 ```
 
 ## Performance (10M-sample vector, `test_throughput.cpp`)
-Release, no sanitizers (Apple M-series): write ~30 Msamples/s, zero-copy scan ~430 Msamples/s, full CRC verify 0.16 s.
+Release, no sanitizers (`-DCMAKE_BUILD_TYPE=Release -DNETLAB_SANITIZE=OFF`), GCC 15.2.0, on
+`79de9380`, re-taken 2026-12-22 with `netlab_results_tests "10M-sample vector*"`, seven consecutive
+runs at a load average of 5.2 on 32 cores (min / median / max): write 83.3 / 87.3 / 89.4
+Msamples/s, zero-copy scan 747 / 861 / 870 Msamples/s, full CRC verify 0.08 s in all seven (the
+test prints two decimals). The scan figure is bimodal - three runs near 750, four near 865.
+
+NOT THIS MACHINE (published 2026-12-08 in `ed5cf493`): this line read "Release, no sanitizers
+(Apple M-series): write ~30 Msamples/s, zero-copy scan ~430 Msamples/s, full CRC verify 0.16 s" -
+the owner's Mac, where the work was before it moved here; kept as what was seen there.
+
 With ASan+UBSan the test only asserts loose floors (write > 0.3 M/s, scan > 2 M/s).
 
 ## `SampleStat::variance()` is the unbiased one, on purpose (2026-12-20)

@@ -92,6 +92,9 @@ through the window's `File > Open` and the node selected - 190 ms to open, 138 m
 rows. The same selection before the fix would have been in the region of three hours (the cost
 was quadratic, and 20 000 took seven minutes).
 
+UNREPRODUCIBLE (2026-12-11, `a199c4cc`): done outside the test suite; the 6 MB file and the steps
+that drove it are not in the tree.
+
 ### 1.4 The property sheet was also quadratic in the SCHEMA (fixed)
 
 The same shape of defect, one layer up, and unlike a 20 000-element list this one is authored

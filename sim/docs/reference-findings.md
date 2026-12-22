@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 38
+    open findings: 37
 
 ## Settled by a reading, and NOT a finding
 
@@ -1530,13 +1530,14 @@ should not spend it again.
 ### F12 — the module's two published determinism MD5s have no producer in the tree, and are stale
 
 - **Module:** framerelay
-- **Status:** open 2026-12-22, VERIFIED -- searched for the producer, counted the commits since (#267)
+- **Status:** closed 2026-12-22, VERIFIED -- the producer is committed and both hashes are re-taken from it, 55 runs in five builds (#267)
 - **Reference:** `frms_frad_conn_v2.pr.c:1681` -- the utilization write F11 is about, and the only
   tie to the reference this entry has: the reference publishes no digest and makes no
   partition-invariance claim, so there is nothing on its side to match. The defect is in OUR
   evidence, and it is here because a hash is the one figure nobody can check by eye.
-- **Ours:** `sim/docs/framerelay.md` section 11 publishes `ec170fcbc0ec0a12234ec8e0893074b2` (36
-  runs) and `0690526e26c876d8f69a981df742c95d` (9 fast-math runs) in the present tense;
+- **Ours:** `sim/docs/framerelay.md` section 11 published the two superseded values
+  `ec170fcbc0ec0a12234ec8e0893074b2` (36 runs) and `0690526e26c876d8f69a981df742c95d` (9 fast-math
+  runs) in the present tense;
   `sim/modules/framerelay/tests/test_review_determinism.cpp` holds the in-suite comparison, which
   asserts that digests AGREE and pins no value
 - **What differs:** The hashes came from a standalone program that was never committed. The commit
@@ -1555,6 +1556,19 @@ should not spend it again.
   `test_review_determinism.cpp`, re-take both hashes, and move this entry's two rows in
   `sim/modules/validate/tests/test_doc_citations.cpp` from `OpenFinding` to `Producer`; or mark the
   two values `UNREPRODUCIBLE (2026-12-10, 63d99926)` where they stand. Do not delete them.
+- **Closed by:** the hidden case `MEASURE: the two-cell digest, every configuration, written out`
+  at the end of `sim/modules/framerelay/tests/test_review_determinism.cpp`. The command is
+  `NETLAB_MEASURE_DIR=<dir> netlab_framerelay_tests "[measure][digest]" && md5sum
+  <dir>/framerelay-two-cell-digest.txt`. Measured 2026-12-22 with GCC 15.2.0, one run per build:
+  `f14a8cf8e82bd72e62c047f85cf4de8d` in the Debug ASan+UBSan build and at `-O0`, `-O2` and `-O3`
+  without sanitizers (eleven configurations each, 44 runs, 485 885 bytes), and
+  `fb6cb81fce9efd0188d2a9db1aef77e0` with the whole dependency chain built `-O2 -ffp-contract=fast
+  -funsafe-math-optimizations -fexcess-precision=fast` (eleven runs, 485 891 bytes; 132 of 22 222
+  lines differ from the ordinary build, all in `Delay Variance`, by at most 2.9e-16 relative). The
+  inference above was right: the digest now holds 17 438 sample lines where the old one held
+  11 640. The two old values stay in `framerelay.md`, labelled as superseded, and are declared
+  `Superseded` in `test_doc_citations.cpp`, which fails if either is printed without that label
+  within four lines.
 - **Tests:** `netlab_doc_citation_tests` fails if either hash is published while this entry is
   closed and no producer is declared. Measured: with this entry absent it fails on exactly those
   two values (25 of 27 assertions pass), GCC 15.2.0 Debug + ASan/UBSan, one run.
@@ -2127,6 +2141,9 @@ should not spend it again.
   10 + 304 + 10 + 18848 + 10 + 304 = **19 486 us**, under a third of the 65 535 us ceiling. So the
   clamp was **dead code**, not a live defect. Its removal still ships, because it is the same two
   lines as the rounding, but **W6 rests on the rounding half alone** and that half is measured.
+  UNREPRODUCIBLE (2026-12-20, `3c7e89c2`): the clamp measurement came from a test that was retired
+  and, as this entry says, does not run on the merged tree; the CTS figure above is asserted by the
+  wireless suite.
 
 ### W7 — the tie-break that lets a backoff expiring into a reception win is absent
 
@@ -7698,6 +7715,9 @@ should not spend it again.
   | `mpls_session_mgr` | initialized | 10 |
   | `ip_dispatch` | cmn_rte_tbl | 1 |
 
+  UNREPRODUCIBLE (2026-12-20, `3b503856`): the per-model clash table came from an instrumented
+  `FsmEngine` that was not committed.
+
   (`amb`/b, 1, is the synthetic model in `test_fsm.cpp` that exercises this line on purpose and is
   not a shipped model.) `netlab_apps_tests` reports none at all. Failing the process on a clash
   would therefore stop almost every scenario in the tree, so the fix is not in this function: each
@@ -9557,6 +9577,8 @@ should not spend it again.
   product compiles -- and `ethernet/ethernet_mac_v2.pr.c:595-600` calls `ethernet_mac_error` for an
   invalid transmitter-channel objid and then reads an attribute off that same objid on the next
   line. Both are now unreachable at the boundary; neither was found by a compiler.
+  UNREPRODUCIBLE (2026-12-21, `4ce589e8`): the census has no tool in the tree; the method is
+  described in the pull request only.
 - **Shape (b), the lock, is rare and badly placed.** Across all 555 sources only **three** sites
   reach `op_sim_end` with a spinlock held: `oms_pr.ex.c:149` and `:761` (above) and
   `tpal/tpal_api.ex.c:484`, where `tpal_support_error` sits between the acquire at `:439` and the

@@ -609,6 +609,8 @@ of 1901), on the new one it reads 5.7 ms for 250 attributes and 25.0 ms for 1000
 3.5, 5.9, 12.0 and 23.4 ms hidden. `setUpdatesEnabled(false)` does not help (11.9 s at 2000 rows);
 a fixed column width instead of `ResizeToContents` only halves it.
 
+UNREPRODUCIBLE (2026-12-11, `0a4c9e22`): from a throwaway program that was not committed.
+
 **The fix is four lines and no behaviour.** The sheet is built with the tree hidden and shown again
 on every way out of `rebuild()` (`BuiltHidden` in `sim/ui/app/frame/src/inspector.cpp`), inside one
 call with no event processed in between, so nothing repaints in the middle. The same throwaway
@@ -616,6 +618,8 @@ program checked that every editor is in the right cell afterwards - 2000 of 2000
 misplaced - and the frame's case asserts that the last row's editor exists, is visible and still
 edits the model. What it does cost: a keyboard focus inside the tree moves out, which it was going
 to do anyway, because the rows are destroyed and rebuilt here.
+
+UNREPRODUCIBLE (2026-12-11, `0a4c9e22`): from the same throwaway program, which was not committed.
 
 This is the one fix of this review outside the canvas's own directory, and it is reported as such.
 
@@ -689,6 +693,8 @@ One entry naming 5908 objects accounts for **1738 KiB** against the document's 2
 a throwaway program that ran fifty whole-sheet deletes and undos grew the whole process by 5.5 MB,
 so the budget's estimate is the right order and `trim_history` is still what bounds a long session.
 
+UNREPRODUCIBLE (2026-12-11, `0a4c9e22`): from a throwaway program that was not committed.
+
 ### 8.7 The run part, and determinism
 
 There is no run part in this piece, and that is a measurement rather than an assumption:
@@ -746,6 +752,8 @@ The first wave's list, plus what this review added:
   across at 1:1, and its corners are ink - which is exactly the part of it the hit test used to
   miss. The nodes beside it are circles. `netlab-studio --version` still prints `NetLab 0.1` and
   exits 0.
+  UNREPRODUCIBLE (2026-12-11, `20753fca`): done by hand, with a throwaway rendering program that was
+  not committed.
 
 ## 9. What is NOT done
 

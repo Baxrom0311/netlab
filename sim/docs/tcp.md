@@ -338,6 +338,9 @@ identical delivered bytes in every row:
 | 16000 x 500-byte segments, receiver never drained | 1767 ms | 88 ms |
 | the same with the receiver draining | 344 ms | 107 ms |
 
+UNREPRODUCIBLE (2026-12-10, `a5bfba40`): no measuring program was committed, and the "before" code
+is gone.
+
 The module draws no random numbers. All timers are integer picosecond times: the slow-timer
 quantisation and the delayed-ACK grid are computed with integer division on `SimTime`, never with
 doubles, and the only doubles are the attribute values and the RTT estimator state (per

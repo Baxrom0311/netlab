@@ -327,47 +327,84 @@ progression and the reference's seeding is affine in the seed, so its twenty sta
 an arithmetic progression modulo the uniform(5, 10) support rather than a sample of it
 (`sim/docs/validation.md` section 12.1 measures this).
 
+UNREPRODUCIBLE (2026-12-10, `57176b3e`): the 20-seed lattice capture these ratios were measured
+against is not in the tree - the reference file holds the 60-run recapture - and the claim is
+withdrawn below.
+
 **Re-measured properly.** The reference was re-captured over a structureless, pre-declared seed
 list, 60 runs a side:
 
-| router | reference sd (n=60) | our sd (n=60) | ours / theirs | our sd (n=1000) |
+| router | reference sd (n=60) | our sd (n=60) | ours / theirs | our sd (n=10 000) |
 |---|---|---|---|---|
-| `r0` | 2.683 | 2.650 | 0.99 | 2.611 |
-| `r1` | 1.876 | 1.961 | 1.05 | 1.964 |
-| `r2` | 1.034 | 1.277 | 1.24 | 1.130 |
-| `r3` | 1.784 | 1.964 | 1.10 | 1.956 |
-| `r4` | 2.517 | 2.838 | 1.13 | 2.550 |
+| `r0` | 2.683 | 2.650 | 0.99 | 2.585 |
+| `r1` | 1.876 | 1.961 | 1.05 | 1.975 |
+| `r2` | 1.034 | 1.277 | 1.24 | 1.185 |
+| `r3` | 1.784 | 1.964 | 1.10 | 1.966 |
+| `r4` | 2.517 | 2.838 | 1.13 | 2.593 |
 
 Ours is now the **larger** spread at four of the five, the one variance ratio near significance is
 `r2`'s 1.52 (F(59,59), p about 0.06) and it points the other way, and our own spread is pinned to
-4 % by 1000 runs. The 5-of-5 pattern does not survive a reference sample that is a sample. Closed.
+1.4 % by 10 000 runs (twice `sd / sqrt(2(n-1))`). The 5-of-5 pattern does not survive a reference
+sample that is a sample. Closed.
+
+**Where the n = 10 000 figures come from (re-taken 2026-12-22, issue #267).** Every "ours over many
+runs" figure in this section - the last column above, the table below, the closed-form and the
+symmetry checks - is one command, over **every seed a four-digit block can be**, so the case's own
+list (pi's first sixty blocks) is a sample of exactly this population:
+
+    netlab-validate sweep rip-convergence --seeds range:0-9999 --jobs 12 \
+        --stat 'convergence time' \
+        --diff 'r4.ip|Harness.RIP convergence,r0.ip|Harness.RIP convergence' \
+        --diff 'r3.ip|Harness.RIP convergence,r1.ip|Harness.RIP convergence'
+
+Release build without sanitizers, GCC 15.2.0, on `da99cef6`, one run, 2 min 12 s at load average
+60 (the time is not a figure; the numbers do not depend on the build - the Debug ASan+UBSan build
+prints `--seeds pi:1-12 --per-seed` byte for byte the same - nor on `--jobs`). The n = 60 columns
+are `netlab-validate run rip-convergence`.
+
+UNREPRODUCIBLE (2026-12-10, `57176b3e`): this section first carried figures "over 1000 runs" taken
+with a driver that was never committed, over a seed list that was never recorded; `range:1-1000`,
+`range:0-999`, `range:1000-1999`, `range:1001-2000`, `range:1-3997:4`, `range:1-7992001:8000` and
+`pi:1-1000` were tried and none returns them. They are kept here because they were published, and
+nothing above or below rests on them: sd 2.611 / 1.964 / 1.130 / 1.956 / 2.550; mean 12.303 /
+9.727 / 8.371 / 9.741 / 12.318 (differences from the reference +0.000 / +0.027 / +0.188 / +0.423 /
++0.362, in reference standard errors 0.0 / 0.1 / 1.4 / 1.8 / 1.1); `r2` 8.3709 (+1.05 se), sd 1.130
+(ratio 0.96); symmetry +0.015 (t = 0.12) and +0.014 (t = 0.16); "pinned to 4 % by 1000 runs".
 
 **The means, which is what is left of it, and they agree too.** The 60-versus-60 comparison shows
 all five of our means 0.20 to 0.58 s *below* theirs, which looks like the same kind of pattern -
-but our own 1000-run estimate shows that it is our 60-run sample that sits low (the five numbers
+but our own 10 000-run estimate shows that it is our 60-run sample that sits low (the five numbers
 of one run share that run's five start draws, so one fluctuation moves all five). Against the
-1000-run estimate the reference's 60-run means are:
+10 000-run estimate the reference's 60-run means are:
 
-| router | reference mean (n=60) | ours (n=1000) | difference | reference se | in se |
+| router | reference mean (n=60) | ours (n=10 000) | difference | reference se | in se |
 |---|---|---|---|---|---|
-| `r0` | 12.303 | 12.303 | +0.000 | 0.346 | 0.0 |
-| `r1` | 9.754 | 9.727 | +0.027 | 0.242 | 0.1 |
-| `r2` | 8.559 | 8.371 | +0.188 | 0.134 | 1.4 |
-| `r3` | 10.164 | 9.741 | +0.423 | 0.230 | 1.8 |
-| `r4` | 12.680 | 12.318 | +0.362 | 0.325 | 1.1 |
+| `r0` | 12.303 | 12.273 | +0.029 | 0.346 | 0.1 |
+| `r1` | 9.754 | 9.710 | +0.043 | 0.242 | 0.2 |
+| `r2` | 8.559 | 8.334 | +0.225 | 0.134 | 1.7 |
+| `r3` | 10.164 | 9.716 | +0.448 | 0.230 | 1.9 |
+| `r4` | 12.680 | 12.283 | +0.397 | 0.325 | 1.2 |
 
-Nothing above 1.8 standard errors. Two further checks of the same data, because "no disagreement
+Nothing above 1.9 standard errors (the sweep's own Welch tests: p = 0.93, 0.86, 0.099, 0.057,
+0.23). Two further checks of the same data, because "no disagreement
 detected" is worth as much as the checks behind it:
 
 * **the closed form.** `r2`'s convergence time is the maximum of the two neighbours' uniform(5, 10)
   start draws - mean 25/3 = 8.3333 s, sd 1.1785 - because its two RIP routes are one hop each and
-  the reference's install lag was measured at +0.00012 s (n = 40, worst 0.00054 s). Ours over 1000
-  runs: 8.3709 (+1.05 se), sd 1.130 (ratio 0.96). The reference over 60: 8.559 (+1.69 se), sd
-  1.034. Both sides agree with theory;
+  the reference's install lag was measured at +0.00012 s (n = 40, worst 0.00054 s). Ours over all
+  10 000 four-digit seeds: 8.3341 (+0.06 se), sd 1.1852 (ratio 1.006). The reference over 60: 8.559
+  (+1.69 se), sd 1.034. Both sides agree with theory. A sample of ours can sit as far off as theirs
+  does, and one did: `--seeds pi:1-1000` (951 distinct blocks, 49 repeats dropped) gives 8.4221,
+  which is **+2.40 se**, sd 1.140 - and `range:10000-19999`, a second ten thousand, gives 8.3346
+  (+0.11 se), sd 1.1740. So the +2.40 is that sample and not the model;
+  UNREPRODUCIBLE (2026-12-10, `57176b3e`): the reference's install lag (+0.00012 s, n = 40) was
+  measured by a start-draw probe run in the reference VM that is kept outside the tree
+  (`~/netlab-oracles/opnet/ema/src/nlrip_startdraw_probe.sh`); every other figure in this bullet
+  has its command above;
 * **the symmetry.** The pre-break line is symmetric under i -> 4-i, so `r4 - r0` and `r3 - r1`
-  must have mean zero. Ours, paired per run over 1000 runs: +0.015 (t = 0.12) and +0.014
-  (t = 0.16). Theirs over 60: +0.378 (t = 0.90) and +0.411 (t = 1.49). Our model is symmetric to
-  15 ms; theirs is consistent with symmetry at the resolution 60 runs give.
+  must have mean zero. Ours, paired per run over 10 000 runs: +0.010 (t = 0.26) and +0.006
+  (t = 0.23). Theirs over 60: +0.378 (t = 0.90) and +0.411 (t = 1.49). Our model is symmetric to
+  10 ms; theirs is consistent with symmetry at the resolution 60 runs give.
 
 **What would still be worth measuring.** `r2`'s variance ratio of 1.52 is the only number in this
 issue that has not settled, and it needs reference runs rather than argument: 240 of them would

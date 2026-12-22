@@ -28,9 +28,11 @@
 #include <algorithm>
 #include <cstdint>
 #include <cmath>
+#include <cstdio>
 #include <limits>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <catch2/catch_approx.hpp>
@@ -161,13 +163,17 @@ std::string fingerprint(Scenario& s, const std::vector<StationNode>& nodes) {
 constexpr std::uint32_t kFillerPairs = 4;
 constexpr SimTime kFillerDelay = SimTime::from_ps(1'000'000'000);  // 1 ms
 
-std::size_t add_real_cross_partition_load(Scenario& s, std::uint32_t partitions) {
+// `pairs` and `split` exist for the hidden measurement at the end of this file, which has to show
+// what the load looked like BEFORE it was split (both ends of a pair in one node) beside what it
+// looks like now. Every test calls it with the defaults.
+std::size_t add_real_cross_partition_load(Scenario& s, std::uint32_t partitions,
+                                          std::uint32_t pairs = kFillerPairs, bool split = true) {
     std::size_t added = 0;
-    for (std::uint32_t i = 0; i < kFillerPairs; ++i) {
+    for (std::uint32_t i = 0; i < pairs; ++i) {
         const auto src_pid = static_cast<kernel::PartitionId>((2 * i) % partitions);
         const auto snk_pid = static_cast<kernel::PartitionId>((2 * i + 1) % partitions);
         auto src_node = s.n().add_node("fsrc" + std::to_string(i), src_pid);
-        auto snk_node = s.n().add_node("fsnk" + std::to_string(i), snk_pid);
+        auto snk_node = split ? s.n().add_node("fsnk" + std::to_string(i), snk_pid) : src_node;
         if (!src_node || !snk_node) continue;
         process::ModuleAttrs src;
         src.process_model = "simple_source";
@@ -836,4 +842,59 @@ TEST_CASE("a radio in another partition than the medium is reported, not silentl
     for (const auto& e : net.errors())
         if (e.message.find("must share the medium's partition") != std::string::npos) ++named;
     CHECK(named == 2);
+}
+
+// ---- the measurement behind sim/docs/wireless.md section 5 ------------------------------------
+// The only place in this file that prints numbers instead of asserting them, and hidden (`[.]`)
+// so ctest never runs it. The window table and the lookahead figures of section 5 come from
+//
+//     netlab_wireless_tests "[measure][windows]"
+//
+// Every figure it prints is a count - events, windows, a lookahead in picoseconds - so it is the
+// same in any build and under any load.
+TEST_CASE("MEASURE: the window structure a partition sweep walks through", "[.][measure][windows]") {
+    const auto ps = [](SimTime t) {
+        return t == SimTime::max() ? std::string("SimTime::max()") : std::to_string(t.ps()) + " ps";
+    };
+    // 1. What the filler load gives the kernel to work with, before and after it was split.
+    for (const bool split : {false, true}) {
+        for (const std::uint32_t partitions : {1u, 2u, 4u, 8u}) {
+            Scenario s(1, partitions, partitions);
+            REQUIRE(add_real_cross_partition_load(s, partitions, 3, split) == 3);
+            Shape shape;
+            shape.stations = 6;
+            shape.seconds = 0.5;
+            build_stations(s, shape);
+            const SimTime lookahead = s.n().sim().min_cross_lookahead();
+            REQUIRE(s.n().run_until(SimTime::from_seconds(shape.seconds)).has_value());
+            std::ostringstream line;
+            line << "3 filler pairs, " << (split ? "each split over two nodes" : "both ends in one node")
+                 << ", 6 stations, 0.5 s, " << partitions << " partition(s): min_cross_lookahead "
+                 << ps(lookahead) << ", " << s.n().sim().events_executed() << " events, "
+                 << s.n().sim().windows_executed() << " windows";
+            // stdout and not WARN: Catch2 folds a WARN at 80 columns.
+            std::printf("MEASURE %s\n", line.str().c_str());
+        }
+    }
+    // 2. The table: events and windows against partitions and the run-ahead cap.
+    for (const auto& [stations, seconds] : {std::pair{6, 0.6}, std::pair{8, 1.0}}) {
+        for (const std::uint32_t partitions : {1u, 2u, 4u, 8u}) {
+            for (const SimTime cap : {SimTime{}, kFillerDelay}) {
+                Scenario s(1, partitions, partitions, cap);
+                REQUIRE(add_real_cross_partition_load(s, partitions) == kFillerPairs);
+                Shape shape;
+                shape.stations = stations;
+                shape.seconds = seconds;
+                build_stations(s, shape);
+                REQUIRE(s.n().run_until(SimTime::from_seconds(seconds)).has_value());
+                const std::uint64_t ev = s.n().sim().events_executed();
+                const std::uint64_t w = s.n().sim().windows_executed();
+                std::ostringstream line;
+                line << stations << " stations, " << seconds << " s, " << partitions << " partition(s), cap "
+                     << ps(cap) << ": " << ev << " events, " << w << " windows, "
+                     << static_cast<double>(ev) / static_cast<double>(w) << " events per window";
+                std::printf("MEASURE %s\n", line.str().c_str());
+            }
+        }
+    }
 }
