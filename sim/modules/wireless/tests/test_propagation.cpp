@@ -76,7 +76,9 @@ TEST_CASE("a default propagation config is netmodel's radio_power, bit for bit",
     const netmodel::Stage reference = netmodel::stages::radio_power();
     const netmodel::Stage from_seam = prop::power_stage(prop::Config{});
     const RadioPipeline standard = RadioPipeline::standard();
-    const RadioPipeline explicit_default = RadioPipeline::standard(PipelineDefaults{.propagation = prop::Config{}});
+    PipelineDefaults explicit_cfg;
+    explicit_cfg.propagation = prop::Config{};
+    const RadioPipeline explicit_default = RadioPipeline::standard(explicit_cfg);
     std::size_t compared = 0;
     for (const double d : {0.0, 0.5, 1.0, 10.0, 99.9, 100.0, 300.0, 1234.5, 1e5}) {
         for (const double gain : {0.0, -3.0, 7.5}) {
@@ -109,12 +111,19 @@ TEST_CASE("an invalid propagation config is refused and the pipeline is left as 
     c.fading->nakagami.m1 = 0.0;
     CHECK_FALSE(prop::validate(c).has_value());
     prop::Config f;
-    f.loss = prop::Friis{.params = {.system_loss = 0.5}};
+    prop::Friis lossy;
+    lossy.params.system_loss = 0.5;
+    f.loss = lossy;
     CHECK_FALSE(prop::validate(f).has_value());
     prop::ThreeGpp z;
     z.shadowing_update_period = SimTime{};
-    CHECK_FALSE(prop::validate(prop::Config{.loss = z}).has_value());
-    CHECK(prop::validate(prop::Config{.loss = prop::ThreeGpp{}, .fading = prop::Fading{}}).has_value());
+    prop::Config zc;
+    zc.loss = z;
+    CHECK_FALSE(prop::validate(zc).has_value());
+    prop::Config ok;
+    ok.loss = prop::ThreeGpp{};
+    ok.fading = prop::Fading{};
+    CHECK(prop::validate(ok).has_value());
 }
 
 // ---- Friis: ns-3's against the reference's (finding W26) -------------------------------------------
@@ -125,22 +134,26 @@ TEST_CASE("ns-3's Friis and the reference's differ by exactly the propagation co
     // with 3.0e8 (dra_power.ps.c:25, finding W21). Over ns-3's own Friis vectors the ratio of the
     // two received powers is (3.0e8 / 299 792 458)^2 to 1e-12 relative, i.e. 0.0060110 dB, and
     // ours therefore FAILS ns-3's known answers by about 1.385e-3 relative where ns-3's tolerance
-    // is about 1e-6 relative. Finding W26.
+    // is 1e-6 to 4e-6 relative. Finding W26.
     const double tx_w = 0.05035702;
     const double f = 2398339664.0;
     ns3::FriisParams p;
     p.frequency_hz = f;
     const double ratio = (3.0e8 / 299792458.0) * (3.0e8 / 299792458.0);
-    const std::vector<std::pair<double, double>> v = {
-        {100, 4.98265e-10}, {500, 1.99306e-11}, {1000, 4.98265e-12}, {2000, 1.24566e-12}};
-    for (const auto& [d, pr] : v) {
+    // ns-3's vectors and absolute tolerances (propagation-loss-model-test-suite.cc:96-118).
+    struct V {
+        double d, pr, tol;
+    };
+    const std::vector<V> v = {
+        {100, 4.98265e-10, 5e-16}, {500, 1.99306e-11, 5e-17}, {1000, 4.98265e-12, 5e-18}, {2000, 1.24566e-12, 5e-18}};
+    for (const auto& [d, pr, tol] : v) {
         const double ns3_w = std::pow(10.0, ns3::friis_rx_dbm(p, 10 * std::log10(tx_w) + 30, d) / 10.0) / 1000;
         const double ours_w = netmodel::stages::friis_power_w(tx_w, 0.0, 0.0, f, d);
         INFO("d " << d << ": ns-3 " << ns3_w << " W, ours " << ours_w << " W");
         CHECK(std::abs(ours_w / ns3_w / ratio - 1.0) < 1e-12);
         CHECK(std::abs(10 * std::log10(ours_w / ns3_w) - 0.006011035834703193) < 1e-9);
-        CHECK(std::abs(ours_w - pr) / pr > 1e-3);     // outside ns-3's known answer ...
-        CHECK(std::abs(ns3_w - pr) / pr < 1.1e-6);    // ... which the imported model meets
+        CHECK(std::abs(ours_w - pr) > 100 * tol);  // ours is far outside ns-3's known answer ...
+        CHECK(std::abs(ns3_w - pr) <= tol);        // ... which the imported model meets
     }
     // At zero distance both return the transmit power unattenuated (ns-3: tx - MinLoss, MinLoss 0).
     CHECK(ns3::friis_rx_dbm(p, 17.0, 0.0) == 17.0);
@@ -149,7 +162,9 @@ TEST_CASE("ns-3's Friis and the reference's differ by exactly the propagation co
 
 TEST_CASE("the imported Friis in the pipeline differs from the reference's stage by the constant only",
           "[wireless][propagation][friis]") {
-    const netmodel::Stage ns3_friis = prop::power_stage(prop::Config{.loss = prop::Friis{}});
+    prop::Config fc;
+    fc.loss = prop::Friis{};
+    const netmodel::Stage ns3_friis = prop::power_stage(fc);
     const netmodel::Stage reference = netmodel::stages::radio_power();
     for (const double d : {1.0, 10.0, 100.0, 1000.0}) {
         const double a = power_of(ns3_friis, Link(d));
@@ -199,9 +214,16 @@ TEST_CASE("fading and shadowing values do not depend on the order links are aske
             if (a != b)
                 for (int k = 0; k < 5; ++k)
                     qs.push_back({a, b, 20.0 + 15.0 * a + 7.0 * b, SimTime::from_ms(3 + 31 * k)});
-    auto run = [&](std::vector<std::size_t> order) {
+    // Twice: with no position function (each query's own positions, no memo), and with one (the
+    // medium's case: the shadowing history follows the nodes and the memo is used).
+    auto run = [&](std::vector<std::size_t> order, bool positions) {
         prop::RunContext ctx;
         ctx.seed = 99;
+        if (positions)
+            ctx.position = [](std::uint64_t node, SimTime at) {
+                const double n = static_cast<double>(node);
+                return Position{12.0 * n + 3.0 * at.seconds(), 5.0 * n - 2.0 * at.seconds(), node == 0 ? 10.0 : 1.5};
+            };
         const netmodel::Stage s = prop::power_stage(c, [&ctx] { return &ctx; });
         std::map<std::size_t, std::uint64_t> out;
         for (const std::size_t i : order) {
@@ -217,10 +239,13 @@ TEST_CASE("fading and shadowing values do not depend on the order links are aske
     for (std::size_t i = 0; i < fwd.size(); i += 2) mixed.push_back(i);
     for (std::size_t i = 1; i < fwd.size(); i += 2) mixed.push_back(fwd.size() - i);
     std::sort(mixed.begin(), mixed.end(), [](std::size_t a, std::size_t b) { return (a * 7919) % 101 < (b * 7919) % 101; });
-    const auto a = run(fwd);
-    REQUIRE(a.size() == qs.size());
-    CHECK(run(back) == a);
-    CHECK(run(mixed) == a);
+    for (const bool positions : {false, true}) {
+        INFO("position function " << positions);
+        const auto a = run(fwd, positions);
+        REQUIRE(a.size() == qs.size());
+        CHECK(run(back, positions) == a);
+        CHECK(run(mixed, positions) == a);
+    }
     // And a query asked twice gives the same answer the second time.
     prop::RunContext ctx;
     ctx.seed = 99;
@@ -302,8 +327,11 @@ TEST_CASE("Nakagami draws have mean P and variance P^2 / m", "[wireless][propaga
 TEST_CASE("fading in the pipeline: a fresh draw per transmission, or one per coherence interval",
           "[wireless][propagation][nakagami]") {
     prop::RunContext ctx;
-    prop::Config per_tx{.loss = prop::LogDistance{}, .fading = prop::Fading{}};
-    prop::Config block{.loss = prop::LogDistance{}, .fading = prop::Fading{.coherence_time = SimTime::from_ms(10)}};
+    prop::Config per_tx;
+    per_tx.loss = prop::LogDistance{};
+    per_tx.fading = prop::Fading{};
+    prop::Config block = per_tx;
+    block.fading->coherence_time = SimTime::from_ms(10);
     const netmodel::Stage a = prop::power_stage(per_tx, [&ctx] { return &ctx; });
     const netmodel::Stage b = prop::power_stage(block, [&ctx] { return &ctx; });
     const double a1 = power_of(a, Link(50, 0, 1, SimTime::from_ms(1)));

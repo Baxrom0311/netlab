@@ -35,7 +35,7 @@ prop::Config fading_config() {
 }
 
 std::string run_once(std::uint32_t partitions, std::uint32_t threads, bool extra = false,
-                     std::uint64_t seed = 1, bool fading = true) {
+                     std::uint64_t seed = 1, bool fading = true, bool with_medium = true) {
     Scenario s(seed, partitions, threads);
     add_cross_partition_load(s, partitions);
     if (fading) {
@@ -49,7 +49,7 @@ std::string run_once(std::uint32_t partitions, std::uint32_t threads, bool extra
     CHECK(s.n().errors().empty());
     if (partitions > 1) CHECK(s.n().sim().windows_executed() > 1);
     CHECK(s.n().late_cancels() == 0);
-    return fingerprint(s, nodes);
+    return fingerprint(s, nodes, with_medium);
 }
 
 void report_divergence(const std::string& reference, const std::string& got, const std::string& what) {
@@ -84,8 +84,9 @@ TEST_CASE("a listener added behind the stations does not move any of their propa
     // receiver group and so adds a power-stage evaluation, a fading draw and a shadowing link to
     // every frame -- changes nothing the six stations see. A generator drawn in call order fails
     // this: the listener's draws are interleaved with theirs and shift every one after the first.
-    const std::string without = run_once(1, 1, false);
-    const std::string with = run_once(1, 1, true);
+    // The medium's network-wide counters are left out: they count the listener's receptions too.
+    const std::string without = run_once(1, 1, false, 1, true, false);
+    const std::string with = run_once(1, 1, true, 1, true, false);
     REQUIRE(without.size() > 10'000);
     if (with != without) report_divergence(without, with, "with the listener");
     CHECK(with == without);
@@ -153,6 +154,10 @@ TEST_CASE("Rayleigh fading on a comfortable link costs retransmissions that free
     };
     const Out plain = run(false);
     const Out faded = run(true);
+    // Printed for sim/docs/wireless.md section 12.8.
+    WARN("Rayleigh scenario, 4 s: without fading " << plain.retries << " retries, " << plain.delivered
+                                                   << " delivered, " << plain.rejected << " rejected; with: "
+                                                   << faded.retries << ", " << faded.delivered << ", " << faded.rejected);
     INFO("without fading: " << plain.retries << " retries, " << plain.delivered << " delivered, " << plain.rejected
                             << " rejected; with: " << faded.retries << ", " << faded.delivered << ", " << faded.rejected);
     REQUIRE(plain.delivered > 300);

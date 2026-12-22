@@ -24,7 +24,9 @@ inline void append_bits(std::ostringstream& out, double v) {
 // Everything the radio decides: every sample of the receiver's power and SNR statistics with its
 // picosecond, the MAC's counters and drawn backoffs, the receiver's accept/reject split, the
 // sinks, the globals and the medium's counters.
-inline std::string fingerprint(Scenario& s, const std::vector<StationNode>& nodes) {
+// `with_medium` adds the medium's network-wide counters, which count every receiver's receptions
+// and so are left out when comparing runs that differ by a listener.
+inline std::string fingerprint(Scenario& s, const std::vector<StationNode>& nodes, bool with_medium = true) {
     std::ostringstream out;
     auto dump = [&](ObjId module, const std::string& tag, std::string_view name) {
         const auto* samples = s.n().local_stat(module, name);
@@ -64,7 +66,7 @@ inline std::string fingerprint(Scenario& s, const std::vector<StationNode>& node
         }
         out << '\n';
     }
-    out << "medium " << s.s().transmissions() << ' ' << s.s().receptions_begun() << ' '
+    if (with_medium) out << "medium " << s.s().transmissions() << ' ' << s.s().receptions_begun() << ' '
         << s.s().receptions_accepted() << ' ' << s.s().receptions_rejected() << '\n';
     out << "errors " << s.n().errors().size() << '\n';
     return out.str();

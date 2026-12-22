@@ -199,9 +199,14 @@ double ThreeGppModel::shadowing_db(RunContext& ctx, std::uint64_t na, std::uint6
     // consistency: a new condition draws an independent value, otherwise the value is correlated
     // with the previous one through R = exp(-|displacement| / correlation distance). ns-3 steps at
     // every query; this steps on the grid j = 0..k, so the value is a function of (seed, pair, k).
+    // Without a position function the grid's history can only be the query's own positions, and a
+    // memo would carry one query's positions into another's history: the value would depend on
+    // which query came first. So then the memo is neither read nor written, and the value is a
+    // function of (seed, pair, k, the query's positions) alone.
+    const bool use_memo = static_cast<bool>(ctx.position);
     ShadowState s;
     std::uint64_t j = 0;
-    auto it = ctx.shadow_memo.find(key);
+    auto it = use_memo ? ctx.shadow_memo.find(key) : ctx.shadow_memo.end();
     if (it != ctx.shadow_memo.end() && it->second.k <= k) {
         s = it->second;
         j = s.k + 1;
@@ -231,7 +236,7 @@ double ThreeGppModel::shadowing_db(RunContext& ctx, std::uint64_t na, std::uint6
         s.cond = g.cond;
         s.delta = g.delta;
     }
-    ctx.shadow_memo[key] = s;
+    if (use_memo) ctx.shadow_memo[key] = s;
     return s.value_db;
 }
 
