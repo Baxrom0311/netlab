@@ -230,6 +230,33 @@ arithmetic gives, under contention, a speed multiplier, a multi-tasking table, a
 a background load. It is NOT yet worth anything to a device, because no client of it is ported:
 `server_mgr`, `gna_*` and `ip_dispatch`'s own CPU path are what submit jobs in the reference.
 
+**The second 2026-12-22 move is the support tier, and it moves no figure in the table above** --
+which is what it should do, and the reason the table is repeated here rather than left to be
+assumed: D1 **50**, D2 **46**, D3 **46**, one short **91**, transceiver-free one short **36**,
+registry **97**, before and after, from `netlab_device_coverage_tests` and
+`sim/tools/opnet/port_rank.py` on the same tree. The census counts process models, and the twelve
+files of this tier are the reference's support code, not models: `ip_higher_layer_proto_reg_sup`,
+`ip_mcast_support`, `ip_rte_slot`, `ip_sim_attr_cache`, `umts_gtp_support`, `oms_buffer`,
+`oms_dim_stat_support`, `oms_dl`, `oms_log_support`, `oms_path_support`, `oms_ptree` and `oms_rr`,
+each compiled verbatim into `refport` and each run by a test (`netlab_refport_tests [tier4]` and
+`[ptree]`). What they change is the DISTANCE to the next model, measured by the same tool:
+
+| model | completes | brings to one short | files its closure still needs | unresolved symbols |
+|---|---:|---:|---:|---:|
+| `igrp` | 1 | 10 | 43 -> **33** | 8 |
+| `dhcp_mgr` | 0 | 35 | 41 -> **33** | 8 |
+
+The left-hand figures are the first tier's, from the tool as it was; the right-hand ones are from
+the tool as it is, which now also follows models created by name (`op_pro_create` with a string
+literal), and `igrp`'s 33 include two such children the old count could not see (`mipv6_mgr`,
+created in `mobile_ip/mipv6_sup.ex.c`, and the `mipv6_mn` it creates in turn). 43 - 12 + 2 = 33.
+**`igrp` is not within reach**: what is left is the IP support layer itself (`ip_cmn_rte_table`,
+`ip_rte_support`, `ip_support`, `ip_qos_support`, `ip_acl_support`, sixteen files of it), four
+`mpls` and five `mobile_ip` files, `oms_qm`, `oms_devices`, `oms_micro_sim`, `oms_buffer_pk`,
+`oms_routing_convergence`, its own three `igrp_*` files, and the same eight `Oma_Ot_*` procedures
+nothing defines. Nineteen support files link against the product as it stands with nothing
+added; the tool lists them.
+
 **What these figures measure, stated plainly (2026-12-21).** They are counted against that
 92-name `netlab::process::ProcessModelRegistry`, which **no product code reaches**: every call of
 `register_ref_models` and all 7 calls of `instantiate_device` are in tests, and `netlab info`
