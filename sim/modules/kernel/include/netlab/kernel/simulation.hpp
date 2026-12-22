@@ -112,6 +112,10 @@ struct Config {
     // simulator's parallel default); a value near the model's smallest link delay recovers windows
     // of the size the old global `Tmin + Lmin` rule gave.
     SimTime max_run_ahead = SimTime::max();
+    // The rule that orders events of one time and priority (scheduler.hpp). Results are the same
+    // for every partitioning and thread count under each of the three. Last, because callers
+    // initialise this structure positionally.
+    EventOrder order = default_event_order();
 };
 
 class Simulation {
@@ -197,6 +201,12 @@ public:
     // construction. Must not grow with the length of the run; Config::max_events_per_window and
     // the model's per-event fan-out bound it.
     std::size_t max_outbox_events() const;
+    // EventOrder::Lineage with more than one partition: how many handed-over events had to wait
+    // at their destination because their scheduling event had no rank yet, and how many events
+    // have been given a rank at a barrier. Diagnostics; a test uses the first to know that the
+    // path it means to exercise ran.
+    std::uint64_t lineage_held() const;
+    std::uint64_t lineage_ranked() const;
 
 private:
     friend class Context;

@@ -73,7 +73,10 @@ bool check_medium_partition(process::ProcessorModule& me, const WirelessShared& 
 // ---- WirelessShared --------------------------------------------------------------------------
 
 WirelessShared::WirelessShared() : modulations_(ModulationTable::standard()) {
-    install_standard_pipeline(PipelineDefaults{});
+    prop_run_.position = [this](std::uint64_t node, SimTime t) {
+        return position_of_node(static_cast<ObjId>(node), t);
+    };
+    (void)install_standard_pipeline(PipelineDefaults{});
 }
 
 WirelessShared::~WirelessShared() {
@@ -82,7 +85,9 @@ WirelessShared::~WirelessShared() {
         if (e == this) e = nullptr;
 }
 
-void WirelessShared::install_standard_pipeline(PipelineDefaults d) {
+std::expected<void, std::string> WirelessShared::install_standard_pipeline(PipelineDefaults d) {
+    if (auto v = propagation::validate(d.propagation); !v) return v;
+    if (!d.propagation_run) d.propagation_run = [this] { return &prop_run_; };
     d.antennas = &antennas_;
     // The reception-power threshold is the RECEIVER's, not the network's (fact 7): the reference
     // copies each MAC's "Packet Reception-Power Threshold" into its own receiver channel's
@@ -98,6 +103,7 @@ void WirelessShared::install_standard_pipeline(PipelineDefaults d) {
         };
     }
     pipeline_ = RadioPipeline::standard(d);
+    return {};
 }
 
 void WirelessShared::reset() {
@@ -108,6 +114,7 @@ void WirelessShared::reset() {
     groups_.clear();
     rx_states_.clear();
     rx_rngs_.clear();
+    prop_run_.shadow_memo.clear();
     medium_ = process::kInvalidObjId;
     installed_in_ = nullptr;
     reception_counter_ = 0;

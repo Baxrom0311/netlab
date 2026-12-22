@@ -1280,6 +1280,33 @@ the same run, or move it to an opt-in benchmark - and either removes the sanitiz
 entirely. Nothing here was changed unilaterally, because an assertion that has caught a real hang
 is worth its flakiness and the choice belongs with whoever owns the budget.
 
+**Applied 2026-12-22, after it failed again** (349 ms and 537 ms against 300, on three branches in
+one day, load about 90). The row for `test_scale.cpp:45` in the table above is the state before
+this. What the measurement said, GCC 15.2.0 Debug + ASan/UBSan, 80 artificial busy processes on 32
+cores for the duration of the check and stopped after it:
+
+| what is asserted | quiet (load 29-32) | loaded (load 89-100), 20 runs | a planted 5x slower `load`, loaded |
+|---|---|---|---|
+| wall clock, best of 7, `< 300 ms` (the old bound) | 141-143 ms | 287-985 ms | - |
+| processor time of the thread, best of 7, `< 300 ms` | 141-143 ms | 262-304 ms: **16 of 20 pass** | 1320-1536 ms |
+| processor time of `load` over processor time of `write`, same run, `< 2.5` | 0.95-0.97 | 0.85-0.96: **20 of 20 pass** | 4.74-4.99: **5 of 5 fail** |
+
+Processor time (`CLOCK_THREAD_CPUTIME_ID`) removes the time the thread spent waiting for a core,
+which is what made the wall reading unbounded, but it does not remove the cost of sharing one: at
+this load the same work was given twice the processor time it takes on a quiet machine, and a
+2.1x margin does not survive a 2x effect. So the absolute bound now reads processor time and is a
+hang guard under a sanitizer (1500 ms for any of them; 100 ms, the stated requirement, in a plain
+build, where the load takes 3.8 ms), and the regression is caught by the ratio, which is the
+hardened form the paragraph above recommends: the yardstick is `write` of the same model in the
+same loop. The ratio is 0.60-0.65 in a Release build (planted: 3.15-3.19, fails) and 0.83-0.84
+under ThreadSanitizer, five runs each. Its known cost is stated in the test: a `write` made three
+times faster trips it.
+
+The planted regression in the last column was an edit to `loader.cpp` that was reverted, which is
+not a producer. What it showed is therefore kept as a case beside the bound: `the load/write bound
+still bites: a load five times slower is over it` times five loads against one write and requires
+the ratio to be over the same 2.5, in every run of the suite.
+
 **Class (a), timing only, is the rest** - the duration is printed and never asserted on. Four files
 that had no assertion of any kind now say so at the clock-read site, so the next audit does not
 re-derive it: `atm/tests/test_cost.cpp`, `ui/app/run/tests/cost_fixture.hpp`,

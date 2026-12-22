@@ -63,6 +63,7 @@ add_executable(netlab_process_tests
   tests/test_processes.cpp
   tests/test_kp.cpp
   tests/test_kp_more.cpp
+  tests/test_instant_order.cpp
   tests/test_links.cpp
   tests/test_bus_objects.cpp
   tests/test_dim_stat.cpp

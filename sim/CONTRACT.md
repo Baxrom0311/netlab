@@ -85,7 +85,17 @@ a decision and not as an oversight, and no agent is to re-raise it.
   not parties the owner can release. Internal use does not trigger it; distribution does. The
   owner has accepted that trade. It is written here so that a future reader finds the decision and
   its price together, not so that it is argued again.
-- **Prefer an oracle to an import, for measurement reasons rather than licence ones.** Running
+- **The aim is the updated OPNET, not only the 1:1 one (owner, 2026-12-22).** The owner's words:
+  speed must not cost quality; use any open repository and existing tools, and import models from
+  them as needed; the kernel need not be 1:1 with OPNET; the aim is a very strong tool, "the updated
+  version of OPNET". Read with the rest of this contract, that means: **1:1 with the reference stays
+  the measure wherever the reference has the feature and a reference run can check it**, and every
+  figure, determinism and provenance rule binds imported code exactly as it binds ours. Where the
+  reference has nothing (802.11n onward, LTE and NR, CUBIC/BBR, QUIC, VXLAN, segment routing,
+  fading models) import is the expected route, not a last resort. The import map, ranked by value
+  per unit of work, is on issues #293 to #298.
+- **Prefer an oracle to an import, for measurement reasons rather than licence ones.** This bullet
+  governs features the reference has; for those beyond it see the bullet above. Running
   another simulator yields byte-level known answers; importing its code yields a second
   architecture to reconcile with OPNET's, which is what this product is held to. Where both are
   available, the oracle is the better engineering, and 2026-12-21 produced the worked example:

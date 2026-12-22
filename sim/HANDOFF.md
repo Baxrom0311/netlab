@@ -399,9 +399,20 @@ with it, because their one process is empty in the reference.
 On the merge with the token-ring devices' work (`tr_mac_interface`, one device) the census was
 measured again, not added: registry 102, D1 65, D2 61, one short 76, control 36. The hub cases'
 arrival pin went from 160 us to the link's 1 ms on that merge, because `Network::add_link` now
-gives the link's rate to a transceiver that states none; and the generator's driver now refuses
+gives the link's rate to a transceiver that states none (finding K79, closed; the branch had
+numbered it K73, which is main's); and the generator's driver now refuses
 a batch the VM did not finish instead of recording its models as having no output, which is how
 its first run lost 36.
+
+`fddi_mac_v4`, the FDDI MAC, followed (generated the same way; it wanted `OPC_TIME_INVALID`,
+added through the constants tool): registry 103, D1 77, D2 73, one short 65, control 36 --
+the eight FDDI bridges and switches and the four `eth*_fddi*_tr*_switch_adv`. The MAC is run on
+rings of its own and behind the reference's FDDI hub (`refport/tests/test_fddi_ring.cpp`); the
+twelve devices joined to their twins bring their linked MACs up and do NOT complete a spanning
+tree (finding K81: our packet layer refuses the bridge identifier in FDDI's 16-bit address
+field; the four FDDI switches stop earlier in our bridge, not looked into). Findings K80 (what
+the MAC keeps at file scope, and `op_ev_time` now answering `OPC_TIME_INVALID` for a handle
+`op_ev_valid` rejects -- read, not measured) and K81 are open.
 
 **Open, and worth knowing before the next tier.** The twelve files add file-scope state of their own -- the protocol
 table, the route-record callback table, the path tables, the first-call caches in
@@ -458,8 +469,11 @@ easy to mistake for it. `sim/tools/opnet/port_gap.py` measures all of them and *
 match `CMakeLists.txt`** -- they are defaults in the tool, not `--cflags`, precisely so the tool
 and the build cannot describe different trees; that invariant has broken twice.
 
-**The KP layer:** 243 implemented, 66 adapted, 3 partial, 18 unimplemented of 330
-(`sim/docs/process-kp-coverage.md`).
+**The KP layer:** 243 implemented, 66 adapted, 4 partial, 25 unimplemented of 338
+(`sim/docs/process-kp-coverage.md`). Seven of the 25 are the External System Interface, which is
+**refused by name, not pending** (#249, 2026-12-22): 0 of the 555 reference sources call it and 0
+of the 404 node models hold an esys module. `sim/docs/process.md` section 13.1 has the counts, the
+five places the refusal stands and what implementing it would take.
 
 **The device library:** 404 node models read; `have.size()==90` process models, **D1 33**
 model-complete, **D2 30** buildable, **D3 30** exercised. 95 devices are exactly one model short

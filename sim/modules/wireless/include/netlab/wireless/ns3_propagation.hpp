@@ -1,0 +1,144 @@
+#pragma once
+// PROVENANCE: adapted from ns-3, https://gitlab.com/nsnam/ns-3-dev, commit
+// 8e24dcabcfe202dd00184eb362b56cfc3064fcd9 (2026-12-22), files
+//   src/propagation/model/propagation-loss-model.{h,cc}
+//     Copyright (c) 2005,2006,2007 INRIA; authors Mathieu Lacage, Timo Bingmann, Tom Hewer
+//   src/propagation/model/three-gpp-propagation-loss-model.{h,cc}
+//     Copyright (c) 2019 SIGNET Lab, Department of Information Engineering, University of Padova
+//   src/propagation/model/channel-condition-model.{h,cc}
+//     Copyright (c) 2019 SIGNET Lab, Department of Information Engineering, University of Padova
+// SPDX-License-Identifier: GPL-2.0-only (the licence of every file above). Used under the
+// third-party rule of sim/CONTRACT.md (2026-12-21), which permits copying with provenance marked.
+//
+// What was changed: the arithmetic of each model's DoCalcRxPower / GetLossLos / GetLossNlos /
+// GetShadowingStd / GetShadowingCorrelationDistance / ComputePlos is kept term for term, including
+// the ns-3 speed of light (299 792 458 m/s) and ns-3's attribute defaults. Removed: ns-3's Object,
+// TypeId, attribute and Ptr<MobilityModel> machinery (positions are passed as values), logging,
+// the NS_ASSERT/NS_ABORT range checks (validated once, in netlab::wireless::propagation::validate),
+// every RandomVariableStream (a model that draws takes an rng::Rng chosen by the caller, see
+// propagation.hpp for how that stream is keyed), the caches (m_shadowingMap,
+// m_channelConditionMap, m_environmentHeightMap), O2I penetration and vehicular losses, NLOSv,
+// the inter-UE spatial-consistency fields and every NTN and V2V model. The per-function comments
+// name the ns-3 function each one replaces. sim/docs/wireless.md section 12 is the account.
+#include <cstdint>
+
+#include "netlab/netmodel/geometry.hpp"
+#include "netlab/rng/generator.hpp"
+
+namespace netlab::wireless::ns3 {
+
+using netmodel::Position;
+
+// ns-3 writes the speed of light as 299792458.0 in FriisPropagationLossModel::SetFrequency,
+// TwoRayGroundPropagationLossModel::SetFrequency and three-gpp-propagation-loss-model.cc's M_C.
+// It is NOT the reference's 3.0e8 (finding W21); finding W26 records the consequence.
+inline constexpr double kSpeedOfLight = 299792458.0;
+
+// ns-3's Vector::GetLength / CalculateDistance (x, y, z), and ThreeGpp*::Calculate2dDistance.
+double distance_3d(const Position& a, const Position& b);
+double distance_2d(const Position& a, const Position& b);
+
+// ---- FriisPropagationLossModel ----------------------------------------------------------------
+struct FriisParams {
+    double frequency_hz = 5.150e9;  // "Frequency"
+    double system_loss = 1.0;       // "SystemLoss", linear, >= 1
+    double min_loss_db = 0.0;       // "MinLoss"
+};
+// FriisPropagationLossModel::DoCalcRxPower.
+double friis_rx_dbm(const FriisParams& p, double tx_dbm, double distance_m);
+
+// ---- TwoRayGroundPropagationLossModel ---------------------------------------------------------
+struct TwoRayGroundParams {
+    double frequency_hz = 5.150e9;  // "Frequency"
+    double system_loss = 1.0;       // "SystemLoss"
+    double min_distance_m = 0.5;    // "MinDistance"
+    double height_above_z_m = 0.0;  // "HeightAboveZ"
+};
+// TwoRayGroundPropagationLossModel::DoCalcRxPower. The antenna heights are the two altitudes plus
+// `height_above_z_m`.
+double two_ray_ground_rx_dbm(const TwoRayGroundParams& p, double tx_dbm, const Position& a,
+                             const Position& b);
+
+// ---- LogDistancePropagationLossModel ----------------------------------------------------------
+struct LogDistanceParams {
+    double exponent = 3.0;              // "Exponent"
+    double reference_distance_m = 1.0;  // "ReferenceDistance"
+    double reference_loss_db = 46.6777; // "ReferenceLoss" (Friis at 1 m and 5.15 GHz)
+};
+// LogDistancePropagationLossModel::DoCalcRxPower.
+double log_distance_rx_dbm(const LogDistanceParams& p, double tx_dbm, double distance_m);
+
+// ---- NakagamiPropagationLossModel -------------------------------------------------------------
+struct NakagamiParams {
+    double distance1_m = 80.0;   // "Distance1"
+    double distance2_m = 200.0;  // "Distance2"
+    double m0 = 1.5;             // "m0"
+    double m1 = 0.75;            // "m1"
+    double m2 = 0.75;            // "m2"
+};
+// The m parameter NakagamiPropagationLossModel::DoCalcRxPower selects for a distance.
+double nakagami_m(const NakagamiParams& p, double distance_m);
+// NakagamiPropagationLossModel::DoCalcRxPower, in watts: an Erlang(m, P/m) draw when m is an
+// integer and a Gamma(m, P/m) draw otherwise, mean P. ns-3 converts dBm to W and back around the
+// draw; the pipeline works in watts, so the two conversions are dropped. Draws from `r` only.
+double nakagami_rx_w(const NakagamiParams& p, double mean_rx_w, double distance_m, rng::Rng& r);
+
+// ---- 3GPP TR 38.901 ----------------------------------------------------------------------------
+enum class LosCondition : std::uint8_t { Los = 0, Nlos };
+
+// ThreeGppPropagationLossModel::GetBsUtDistancesAndHeights, with ns-3's fallback of
+// ChannelConditionModel::GetBsAndUt for a link that is not known to be BS-UT: the higher node is
+// the BS. This simulator has no notion of a site device, so the fallback is the rule.
+struct BsUt {
+    double distance_2d = 0.0;
+    double distance_3d = 0.0;
+    double h_bs = 0.0;
+    double h_ut = 0.0;
+};
+BsUt bs_ut(const Position& a, const Position& b);
+
+// ThreeGppRmaPropagationLossModel. `h` and `w` are "AvgBuildingHeight" (5 m) and
+// "AvgStreetWidth" (20 m).
+double rma_bp_distance(double frequency_hz, double h_a, double h_b);  // GetBpDistance
+double rma_pl1(double frequency_hz, double distance_3d, double h);    // Pl1
+double rma_loss_los(double frequency_hz, const BsUt& g, double h);    // GetLossLos
+double rma_loss_nlos(double frequency_hz, const BsUt& g, double h, double w);  // GetLossNlos
+// GetShadowingStd: needs the raw altitudes, because ns-3 computes this breakpoint from
+// a->GetPosition().z and b->GetPosition().z rather than from the BS/UT split.
+double rma_shadowing_std(LosCondition c, double frequency_hz, const Position& a, const Position& b);
+double rma_shadowing_correlation_distance(LosCondition c);
+
+// ThreeGppUmaPropagationLossModel. The breakpoint distance draws hE from two uniforms that ns-3
+// keeps per link in m_environmentHeightMap; here the caller supplies them.
+double uma_bp_distance(double frequency_hz, const BsUt& g, double ground_draw, double height_draw);
+double uma_loss_los(double frequency_hz, const BsUt& g, double distance_bp);
+double uma_loss_nlos(double frequency_hz, const BsUt& g, double distance_bp);
+double uma_shadowing_std(LosCondition c);
+double uma_shadowing_correlation_distance(LosCondition c);
+
+// ThreeGppUmiStreetCanyonPropagationLossModel.
+double umi_bp_distance(double frequency_hz, double h_ut, double h_bs);
+double umi_loss_los(double frequency_hz, const BsUt& g);
+double umi_loss_nlos(double frequency_hz, const BsUt& g);
+double umi_shadowing_std(LosCondition c);
+double umi_shadowing_correlation_distance(LosCondition c);
+
+// ThreeGppIndoorOfficePropagationLossModel (3D distance only).
+double inh_loss_los(double frequency_hz, double distance_3d);
+double inh_loss_nlos(double frequency_hz, double distance_3d);
+double inh_shadowing_std(LosCondition c);
+double inh_shadowing_correlation_distance(LosCondition c);
+
+// The LOS probabilities of TR 38.901 Table 7.4.2-1, as the ns-3 channel condition models compute
+// them (ComputePlos, with no O2I indoor distance).
+double rma_plos(const Position& a, const Position& b);          // ThreeGppRmaChannelConditionModel
+double uma_plos(const Position& a, const Position& b);          // ThreeGppUmaChannelConditionModel
+double umi_plos(const Position& a, const Position& b);          // ...UmiStreetCanyon...
+double inh_mixed_office_plos(const Position& a, const Position& b);  // ...IndoorMixedOffice...
+double inh_open_office_plos(const Position& a, const Position& b);   // ...IndoorOpenOffice...
+
+// ThreeGppPropagationLossModel::GetVectorDifference: the position difference oriented by node
+// identity, so that the shadowing displacement is reciprocal.
+Position vector_difference(std::uint64_t id_a, const Position& a, std::uint64_t id_b, const Position& b);
+
+}  // namespace netlab::wireless::ns3
