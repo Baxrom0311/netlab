@@ -157,7 +157,11 @@ TEST_CASE("F13 the Bit Usage Counter is written by the next frame and dated at t
     REQUIRE(timed.net.run(sec(2.0)));
     const auto every = timed.buc();
     const auto few = lazy.buc();
-    REQUIRE(every.size() == 20);
+    // 19, not 20: the timer writes at 0.1 s .. 1.9 s. The one due at 2.0 s, exactly the duration,
+    // is never executed (finding K60: the reference runs no event at the duration), so the
+    // interval ending there is not written. It was 20 until K60 landed, and the twentieth was a
+    // zero -- which is why the count of zeros below went from 17 to 16 and nothing else moved.
+    REQUIRE(every.size() == 19);
     // Every sample the lazy mode wrote is one the timer wrote too, same instant, same value ...
     for (const auto& sample : few) CHECK(std::count(every.begin(), every.end(), sample) == 1);
     // ... and what the timer wrote besides is a zero for each idle interval and the one interval
@@ -167,7 +171,7 @@ TEST_CASE("F13 the Bit Usage Counter is written by the next frame and dated at t
         if (sample.second != 0.0 && std::count(few.begin(), few.end(), sample) == 0) extra.push_back(sample);
     }
     CHECK(extra == std::vector{at_ms(1000, 1000.0)});
-    CHECK(std::count_if(every.begin(), every.end(), [](const auto& x) { return x.second == 0.0; }) == 17);
+    CHECK(std::count_if(every.begin(), every.end(), [](const auto& x) { return x.second == 0.0; }) == 16);
 
     // What was decided about each frame is the same.
     const PolicerCounters& lc = lazy.acc()->policer_counters(0);
@@ -405,11 +409,16 @@ TEST_CASE("F13 the two modes differ in the Bit Usage Counter of a policing PVC a
     // 6 s less the start-up one... counted, not derived: one timer per 0.1 s per policing PVC.
     const std::uint64_t shaped_only = lazy.net.access_process("a")->interval_timers_scheduled();
     CHECK(lazy.net.access_process("b")->interval_timers_scheduled() == 0);
-    CHECK(shaped_only == 61);  // the shaped PVC's, at 0.1 s .. 6.0 s, and the one armed for 6.1 s
-    CHECK(timed.net.access_process("a")->interval_timers_scheduled() == 3 * 61);
-    CHECK(timed.net.access_process("b")->interval_timers_scheduled() == 2 * 61);
+    // K60 moved all four figures, and by exactly its rule. A timer due at 6.0 s, the duration, is
+    // armed and never executed, so it does not arm the one for 6.1 s: 60 are scheduled per PVC
+    // (0.1 s .. 6.0 s) where 61 were, and 59 execute (0.1 s .. 5.9 s) where 60 did. The shaped
+    // PVC loses its 6.0 s timer in both modes, so the difference between the modes is the four
+    // policing PVCs' 59 each.
+    CHECK(shaped_only == 60);  // the shaped PVC's, armed for 0.1 s .. 6.0 s; the last never runs
+    CHECK(timed.net.access_process("a")->interval_timers_scheduled() == 3 * 60);
+    CHECK(timed.net.access_process("b")->interval_timers_scheduled() == 2 * 60);
     CHECK(timed.net.network().sim().events_executed() ==
-          lazy.net.network().sim().events_executed() + 4 * 60);
+          lazy.net.network().sim().events_executed() + 4 * 59);
 }
 
 TEST_CASE("F14 a zero-CIR PVC has no Tc timer in either mode, burst configured or not",
