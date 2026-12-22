@@ -4435,6 +4435,42 @@ the computed part only.
     **(reference)** — these are the numbers to capture, and the four scenarios are the ones to build
     first inside the reference simulator.
 
+**Our half of test 75 is built and pinned (2026-12-22).**
+`sim/modules/bgp/tests/test_reference_scenarios.cpp` constructs the four scenarios and records the
+four quantities; the capture from the reference simulator is still outstanding, and until it exists
+nothing here is a comparison. Measured on this tree, Debug (GCC 15.2.0, ASan+UBSan), over a seed
+list built from a stated rule — the first twenty four-digit decimal blocks of pi, with blocks 21–40
+as a disjoint check, the rule `validation.md` §12.3 settled:
+
+| quantity | verdict |
+|---|---|
+| UPDATEs sent per router | seed-independent in all four scenarios; compared exactly |
+| final Loc-RIB size per router | seed-independent in all four scenarios; compared exactly |
+| `BGP.Traffic Sent (bits/sec)` | **seed-dependent, by exactly one KEEPALIVE**; compared with the keepalive term removed |
+| convergence duration | **not produced at all**; asserted absent instead of compared |
+
+The bits/sec result is the one that decides the shape of the comparison. In scenario (c) r3 sent
+2968 bits under seed 1415 and 3120 under seed 9265 — 152 bits apart, which is one KEEPALIVE exactly
+(test 5) — with keepalive counts of 6 and 7 over those two runs, and nothing else moved. The cause
+is the KeepAlive jitter of test 18: the jitter decides whether the next keepalive falls inside the
+measurement window or just past its end, so a finite window holds a seed-dependent *number* of
+keepalives. That is a property of where the window ends, not of BGP's routing, so comparing the raw
+total against the reference as an exact number would be a false precision the reference would fail
+for no reason. The compared quantity is therefore the bits minus the keepalive contribution.
+
+The convergence duration cannot be compared by anyone yet, and this is the known gap of §19.5 item 2
+and §21.1 item 5 rather than a new defect: the four names of §16.3 are declared in
+`sim/modules/bgp/include/netlab/bgp/stats.hpp` and are registered and written by nobody, because they
+belong to `oms_routing_convergence`, which does not exist under `sim/modules`. BGP's own half is
+implemented and pinned — the four trigger sites of §9.8 fire and test 72 asserts their count. The
+test asserts the series is **empty**, deliberately, so that implementing the package turns it red.
+
+The absolute numbers are pinned as well as the agreement between seeds, because a sweep that
+compares runs against each other cannot catch a systematic error. They reconcile exactly against the
+computed packet sizes of §20.2: scenario (a) r1 is 2 OPEN × 232 + 1 NOTIFICATION × 320 +
+3 KEEPALIVE × 152 + 10 UPDATE × 440 = 5640 bits, where the two OPENs and the single Cease are the
+collision of test 24, and 440 is the figure test 9 names for the row-17 compatibility switch **off**.
+
 ### 20.13 Export batching
 
 76. **Withdrawals ride on the first UPDATE of a batch.** A batch of 3 new Adj-RIB-Out routes and 2

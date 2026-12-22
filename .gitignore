@@ -25,6 +25,13 @@ __pycache__/
 # Build trees an agent named something other than build*. The pre-commit hook in
 # sim/tools/hooks/ is the real guard -- it catches any directory by its CMake contents,
 # whatever it is called -- and these are the names this project has actually used.
-b[a-z]/
-b[a-z][a-z]/
-bld/
+#
+# ANCHORED TO THE ROOT, and they must stay that way: unanchored, `b[a-z][a-z]/` matches a
+# directory of that shape at ANY depth, and the one in this repository is `sim/modules/bgp/`.
+# The whole BGP module was therefore ignored. Files already tracked stay tracked, so nothing
+# vanished and no test broke, but every NEW file under sim/modules/bgp/ was invisible to
+# `git add -A` -- found on 2026-12-22 when a new test file committed clean and was simply not
+# in the commit. Build trees are made at the repository root, so anchoring loses nothing.
+/b[a-z]/
+/b[a-z][a-z]/
+/bld/
