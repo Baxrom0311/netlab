@@ -100,7 +100,14 @@ extern "C" const char* __lsan_default_suppressions() {
            "leak:fddi_hub_proc\n"  // the same table, fddi_hub_proc.pr.c:411
            "leak:oms_resource_manager\n"
            "leak:tr_mac_op_v2\n"
-           "leak:tr_mac_interface\n";
+           "leak:tr_mac_interface\n"
+           // the tail models' tables, kept for the run; the same names as
+           // refport/tests/test_ip_encap_v4.cpp, which says where each is allocated
+           "leak:dist_source_sv_init\n"
+           "leak:oms_pkt_discard_sv_init\n"
+           "leak:oms_pkt_discard_record_init\n"
+           "leak:pnni_overload_obtain_pnni_pr_handle\n"
+           "leak:pnni_overload_comp_attr_obtain\n";
 }
 
 std::vector<model::Model> load_library() {
