@@ -265,6 +265,24 @@ netlab-validate parse-export --map '<pattern>=<owner>|<name>|<reduction>' \
                              --window <a>:<b> --out <file> <staging file>...
 ```
 
+A figure taken over a seed list the case does not ship - a many-run estimate of a spread, a
+disjoint sample, the pool a cherry-picked list is drawn from - has one producer, and the command is
+the whole description of the sample because the list is named by a rule (added 2026-12-22, issue
+#267; `sim/modules/validate/include/netlab/validate/sweep.hpp`, tests in
+`sim/modules/validate/tests/test_sweep.cpp`):
+
+```sh
+netlab-validate sweep <case> --seeds pi:A-B|e:A-B|range:A-B[:step]|list:a,b,c|case
+                             [--stat <text>] [--diff <A>,<B>] [--per-seed] [--tsv <file>] [--jobs <n>]
+netlab-validate sweep <case> --seeds <rule> --compare    # the case's real comparison over that list
+```
+
+`pi` and `e` are four-digit blocks of the constant's fractional digits, computed and not
+transcribed, and the test pins them twice: against the published expansions, and against the four
+sampled cases' own lists, which are exactly `pi:1-60`, `pi:1-10`, `e:1-60` and `e:1-24`. A value a
+rule repeats is dropped and counted. The numbers do not depend on `--jobs`, which forks one process
+per job.
+
 `capture-reference` runs `fetch_reference.sh` once per seed. Each invocation runs the scenario,
 converts the result container to text inside the VM, and writes a **staging file**: the converter's
 output, unmodified, behind a provenance block of ours that records the exact command and - crucially
@@ -2146,17 +2164,30 @@ The re-capture produced a result that no amount of rewording can soften: **the v
 convergence-time comparisons depends on which twenty seeds the reference side is captured over.**
 Three captures of the same scenario, 20 runs each, read identically:
 
-| statistic | arithmetic list (a lattice) | pi list, slip in 4 of 20 | pi list, corrected | ours, 200 runs |
+| statistic | arithmetic list (a lattice) | pi list, slip in 4 of 20 | pi list, corrected | ours, 10 000 runs |
 |---|---|---|---|---|
-| `r0` mean | 13.088 | 12.329 | 12.587 | 12.373 (se 0.178) |
-| `r1` mean | 10.270 | 9.840 | 9.955 | 9.751 (se 0.128) |
-| `r2` mean | 8.288 | 8.776 | 8.762 | 8.211 (se 0.088) |
-| `r3` mean | 9.641 | 10.345 | 10.719 | 9.615 (se 0.147) |
-| `r4` mean | 11.955 | 12.941 | 13.615 | 12.174 (se 0.197) |
-| `r4` sd | 2.870 | 2.638 | 2.657 | 2.789 (CI 2.53-3.08) |
+| `r0` mean | 13.088 | 12.329 | 12.587 | 12.273 (se 0.026) |
+| `r1` mean | 10.270 | 9.840 | 9.955 | 9.710 (se 0.020) |
+| `r2` mean | 8.288 | 8.776 | 8.762 | 8.334 (se 0.012) |
+| `r3` mean | 9.641 | 10.345 | 10.719 | 9.716 (se 0.020) |
+| `r4` mean | 11.955 | 12.941 | 13.615 | 12.283 (se 0.026) |
+| `r4` sd | 2.870 | 2.638 | 2.657 | 2.593 (se 0.018) |
 | verdict of the five | 5 pass | 5 pass | **4 pass, 1 inconclusive** | - |
 
-The three reference estimates of `r4` straddle ours (11.96, 12.94, 13.62 against 12.17) and their
+The last column was re-taken on 2026-12-22 (issue #267) over every seed a four-digit block can be,
+with the command recorded in `sim/docs/rip.md` under R-V1 (`netlab-validate sweep rip-convergence
+--seeds range:0-9999 --stat 'convergence time'`; Release build without sanitizers, GCC 15.2.0, on
+`da99cef6`, one run; the numbers are the same in the Debug build). The standard error given for
+the sd is `sd / sqrt(2(n-1))`.
+
+UNREPRODUCIBLE (2026-12-10, `10c434c4`): the column first read "ours, 200 runs" and was taken with
+a driver that was never committed, over a seed list that was never recorded (`pi:1-200`,
+`range:1-200`, `range:0-199`, `range:201-400`, `range:61-260` and `range:100-299` were tried and
+none returns it). Kept because it was published; the three reference columns beside it are
+unaffected: 12.373 (se 0.178), 9.751 (se 0.128), 8.211 (se 0.088), 9.615 (se 0.147), 12.174
+(se 0.197), `r4` sd 2.789 (CI 2.53-3.08).
+
+The three reference estimates of `r4` straddle ours (11.96, 12.94, 13.62 against 12.28) and their
 spread is what 20 runs of a quantity with sd 2.7 does: the standard error of each is 0.59 s.
 Nothing is wrong with any of the captures. What is wrong is the claim that twenty runs a side
 settle this comparison, and the arithmetic that says so was always available:
@@ -2203,8 +2234,9 @@ inconclusive.**
 What the extra replications bought, in the two places it matters:
 
 * **`r4` is decided.** Its point estimate was 1.70 s at twenty runs and is 0.475 s at sixty -
-  which is what the 200-run estimate of our own side had already said the gap was. The 20-run
-  reading was three quarters noise.
+  which is the size the many-run estimate of our own side puts the gap at (0.40 s against the
+  10 000-run mean above; 0.51 s against the unrecorded 200-run one). The 20-run reading was three
+  quarters noise.
 * **Issue R-V1 does not survive.** Our standard deviation is now the LARGER one at four of the
   five routers (ratios ours/theirs 0.99, 1.05, 1.24, 1.10, 1.13) where the lattice capture had it
   smaller at all five (0.60, 0.85, 0.65, 0.75, 0.93). The only ratio near significance is `r2`'s
@@ -2240,7 +2272,7 @@ distribution is the maximum of two independent uniform(5, 10) draws: **mean 25/3
 | closed form | 8.3333 | 1.1785 |
 | reference, n = 60 | 8.559 (+1.69 se) | 1.034 (-1.3 se) |
 | ours, n = 60 | 8.012 (-1.95 se) | 1.277 (+0.9 se) |
-| ours, n = 1000 | see `sim/docs/rip.md` R-V1 | |
+| ours, n = 10 000 (every four-digit seed; command in `sim/docs/rip.md` R-V1) | 8.334 (+0.06 se) | 1.185 (+0.8 se) |
 
 Both sides straddle the same third number, which is a better statement than either side's
 agreement with the other.
@@ -2293,6 +2325,19 @@ the same constant - declared before it was run:
 | `aloha-bus-collisions` | 12 of 12 | max |diff| 0.310 % | e 25-48: max |diff| 0.575 % | 12 pass both |
 | `rip-convergence` | 5 of 72 | -2.457/-2.094/-6.396/-5.670/-3.747 % | pi 61-120: +0.238/+1.215/-1.664/+0.170/-0.668 % | 72 pass both |
 
+**The command for every cell, added 2026-12-22 (issue #267).** The table was first taken with a
+driver that was not committed. It is now `netlab-validate sweep <case> --seeds <rule> --compare`,
+which runs the case's real comparison with the seed list replaced by the one the rule names, and
+it **returns every figure above to the digit printed**: `--seeds case` for the published sample,
+and `pi:11-20`, `e:11-20`, `e:25-48`, `pi:61-120` for the disjoint ones. One cell needed its label
+corrected rather than its numbers: the `mm1-queue` list is `e:61-121`, not 61-120 - block 115 of e
+is 4499 and so is block 74, the same seed twice is the same run twice and
+`validate()` refuses it, so sixty distinct seeds take sixty-one blocks; `e:61-120` is 59 seeds and
+reads +0.185/+0.036/+0.271/-0.143/-0.187/+0.613 %, 6 pass. Release build without sanitizers, GCC
+15.2.0, on `da99cef6`, one run per cell; the Debug ASan+UBSan build was checked to print the same
+per-seed values byte for byte on three of the four cases (`sweep ... --per-seed` over
+`rip-convergence pi:1-12`, `mm1-queue range:1-3`, `aloha-bus-collisions e:25-26`).
+
 **No published figure moves outside its band on seeds nobody chose.** In every case tested the
 shipped sample is the *less* flattering one, which is the opposite of a band fitted to a sample.
 
@@ -2318,6 +2363,22 @@ received traffic at +1.103 % against 1 %, and occupancy at **+9.149 % against 4 
 give -8.754 % on occupancy. So a cherry-picked list of the same size as the shipped one does move
 these figures far outside their bands, the test for it works, and the shipped list is nevertheless
 honest.
+
+The commands, added 2026-12-22 (issue #267) - the pool is seeds 1 to 300, which was not written
+down and was recovered by trying rules until one returned the published minimum, median, maximum
+and count exactly:
+
+    netlab-validate sweep mm1-queue --seeds range:1-300 --jobs 8 --stat 'Mean number' --tsv pool.tsv
+    hi=$(tail -n +2 pool.tsv | sort -t "$(printf '\t')" -k2,2g | tail -60 | cut -f1 | paste -sd,)
+    lo=$(tail -n +2 pool.tsv | sort -t "$(printf '\t')" -k2,2g | head -60 | cut -f1 | paste -sd,)
+    netlab-validate sweep mm1-queue --seeds "list:$hi" --compare      # 3 pass, 3 fail, exit 1
+    netlab-validate sweep mm1-queue --seeds "list:$lo" --compare      # 1 pass, 3 fail, 2 inconclusive
+
+Release build without sanitizers, GCC 15.2.0, on `da99cef6`, one run. Every figure in the
+paragraph above is returned as printed, with two things to read beside it: the sweep prints the
+standard deviation with the n-1 divisor, **0.19342**, and the 0.19310 above is the same pool with
+the divisor n; and the 60 lowest give 1 pass, 3 fail, 2 inconclusive, which the paragraph did not
+say.
 
 **One thing found that is not about sampling.** `eth-coax-collisions` was re-run here and returns
 **4 pass, 0 fail, 6 inconclusive** (exit 2 - a completed run, not a timeout; `b2.mac` frame delay is
