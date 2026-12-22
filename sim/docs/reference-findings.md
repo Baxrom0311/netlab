@@ -11165,8 +11165,10 @@ should not spend it again.
 - **Module:** refport (atm, pnni)
 - **Status:** open 2026-12-22, VERIFIED -- the reference's, compiled and not patched; (b), (c) and
   (d) by running them under ASan, (a) by the flow gate and a reading, (e) by LeakSanitizer
-- **Reference:** line numbers are our copies' under `sim/modules/refport/ref/src`, four ahead of
-  the reference's own.
+- **Reference:** `atm/ams_atm_ima_support.ex.c`, `pnni/pnni_gbl_support.ex.c`,
+  `atm/ams_sscop_support.ex.c`, `atm/ams_atm_gw.ex.c`, `atm/ams_atm_notif_log_support_v2.ex.c`,
+  `atm/ams_atm_support_v3.ex.c`. Line numbers below are our copies' under
+  `sim/modules/refport/ref/src`, four ahead of the reference's own.
   (a) `atm/ams_atm_ima_support.ex.c:806-817` -- `ams_atm_ima_num_active_ports_get` assigns
   `num_active_ports` only when the member port bandwidth is above zero (`:811-814`) and returns it
   either way (`:817`).
