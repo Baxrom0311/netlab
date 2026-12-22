@@ -1285,7 +1285,7 @@ bool op_sim_at_end() {
     ProcessorModule* m = cur();
     if (!m) return false;
     const Interrupt* in = m->current_interrupt();
-    return (in && in->type == IntrptType::EndSim) || m->network().finished();
+    return (in && in->type == IntrptType::EndSim) || m->in_end_call() || m->network().finished();
 }
 // `utilities/oms/oms_ext_file_support.ex.c:83` asks for OPC_SIM_INFO_OUTPUT_FILE_NAME and builds a
 // file name from it; the value is a simulation attribute here, as it is there.

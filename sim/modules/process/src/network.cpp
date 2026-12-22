@@ -520,6 +520,13 @@ KpStatus Network::run_until(SimTime end, bool final) {
     if (finished_) return kp_fail(KpError::SimEnded);
     if (end < sim_->now()) return kp_fail(KpError::InvalidArgument);
     if (!started_) {
+        // Compound attribute defaults (ProcessModelRegistry::add_declarer), in module creation
+        // order, before anything runs and while the object tree may still grow.
+        for (std::size_t i = 0; i < mods_.size(); ++i) {
+            const auto* declare = models_.declarer(mods_[i]->attrs().process_model);
+            if (!declare) continue;
+            if (auto r = (*declare)(*this, mods_[i]->objid()); !r) return r;
+        }
         started_ = true;
         const SimTime t0 = sim_->now();
         run_start_ = t0;

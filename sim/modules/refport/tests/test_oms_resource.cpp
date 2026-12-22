@@ -84,6 +84,7 @@ struct Observed {
     std::map<int, bool> terminate_ok;
     std::map<int, std::intptr_t> terminate_data;
     int own_jobs_at_last_submit = -1;
+    int broken = 0;  // expectations a handler found broken (see Client::act)
 };
 
 // One script and one record per client MODULE, keyed by the module's objid, so that several
@@ -122,8 +123,8 @@ private:
 
     void init() {
         self_ = static_cast<std::uint64_t>(op_id_self());
-        script_ = &scripts()[self_];
-        seen_ = &observed()[self_];
+        script_ = &scripts().at(self_);
+        seen_ = &observed().at(self_);
         job_ids_.assign(script_->jobs.size(), nullptr);
         for (std::size_t i = 0; i < script_->jobs.size(); ++i) {
             const Job& j = script_->jobs[i];
@@ -161,19 +162,29 @@ private:
             seen_->terminate_ok[index] = rc == OPC_COMPCODE_SUCCESS;
             seen_->terminate_data[index] = reinterpret_cast<std::intptr_t>(data);
         } else if (type == OPC_INTRPT_PROCESS && code == kJobComplete) {
+            // No Catch2 macro in here: a handler of a partitioned run executes on a worker
+            // thread and the macros are not thread safe. A broken expectation is counted and the
+            // case asserts the count after the run.
             Ici* ici = op_intrpt_ici();
-            REQUIRE(ici != nullptr);
+            if (ici == nullptr) {
+                ++seen_->broken;
+                return;
+            }
             void* data = nullptr;
             // The untyped read, as the reference's own clients spell it
             // (applications/gna_phase_mcast_cli.pr.c:368).
-            REQUIRE(op_ici_attr_get(ici, "job data", &data) == OPC_COMPCODE_SUCCESS);
+            if (op_ici_attr_get(ici, "job data", &data) != OPC_COMPCODE_SUCCESS) ++seen_->broken;
             const int index = static_cast<int>(reinterpret_cast<std::intptr_t>(data)) - 1;
             seen_->completed_at[index] = op_sim_time();
             seen_->completion_order.push_back(index);
             // "It is now upon the calling process to free the job ID" (:757-759).
             void* id = nullptr;
-            REQUIRE(op_ici_attr_get(ici, "job id", &id) == OPC_COMPCODE_SUCCESS);
-            CHECK(id == job_ids_[static_cast<std::size_t>(index)]);
+            if (op_ici_attr_get(ici, "job id", &id) != OPC_COMPCODE_SUCCESS) ++seen_->broken;
+            if (index < 0 || static_cast<std::size_t>(index) >= job_ids_.size() ||
+                id != job_ids_[static_cast<std::size_t>(index)]) {
+                ++seen_->broken;
+                return;
+            }
             op_prg_mem_free(id);
             op_ici_destroy(ici);
         }
@@ -194,6 +205,9 @@ struct CpuConfig {
     std::vector<std::pair<int, double>> multi_tasking;
     // (time, percent) rows of the module's `background utilization`, in the order given.
     std::vector<std::pair<double, double>> background;
+    // Give the CPU module NO attributes at all, as a module built from a device document has
+    // none: what it runs with is then what the model's attribute declarer builds.
+    bool bare = false;
 };
 
 // One server node: the `CPU` module with the attributes oms_resource_manager and oms_simple_cpu
@@ -202,29 +216,32 @@ struct Server {
     ObjId cpu = kInvalidObjId;
     ObjId client = kInvalidObjId;
 };
-Server add_server(Network& net, const std::string& name, const CpuConfig& cfg, Script script) {
-    const ObjId node = *net.add_node(name);
+Server add_server(Network& net, const std::string& name, const CpuConfig& cfg, Script script,
+                  kernel::PartitionId partition = 0) {
+    const ObjId node = *net.add_node(name, partition);
     ModuleAttrs a;
     a.process_model = "oms_resource_manager";
     const ObjId cpu = *net.add_module(node, "CPU", ModuleKind::Processor, a);
-    net.set_attr(cpu, "Resource Type", AttrValue{std::string("CPU")});           // oms_resource_manager.pr.c:130
-    const ObjId params = *net.add_compound(cpu, "Resource Parameters");          // oms_simple_cpu.pr.c:146
-    const ObjId row = *net.add_row(params);
-    net.set_attr(row, "Number of Resources", AttrValue{std::int64_t{cfg.resources}});
-    net.set_attr(row, "Processing Speed Multiplier", AttrValue{cfg.speed});
-    net.set_attr(row, "Task Contention Mode", AttrValue{std::int64_t{cfg.contention}});
-    const ObjId table = *net.add_compound(row, "Multi-tasking Performance Table");  // :199
-    for (const auto& [tasks, fraction] : cfg.multi_tasking) {
-        const ObjId r = *net.add_row(table);
-        net.set_attr(r, "Number of Tasks", AttrValue{std::int64_t{tasks}});
-        net.set_attr(r, "Performance Fraction", AttrValue{fraction});
-        net.set_attr(r, "Interpolation Mode", AttrValue{std::int64_t{0}});
-    }
-    const ObjId bg = *net.add_compound(cpu, "background utilization");           // oms_bgutil.ex.c:4367
-    for (const auto& [time, percent] : cfg.background) {
-        const ObjId r = *net.add_row(bg);
-        net.set_attr(r, "time", AttrValue{time});
-        net.set_attr(r, "background utilization", AttrValue{percent});
+    if (!cfg.bare) {
+        net.set_attr(cpu, "Resource Type", AttrValue{std::string("CPU")});           // oms_resource_manager.pr.c:130
+        const ObjId params = *net.add_compound(cpu, "Resource Parameters");          // oms_simple_cpu.pr.c:146
+        const ObjId row = *net.add_row(params);
+        net.set_attr(row, "Number of Resources", AttrValue{std::int64_t{cfg.resources}});
+        net.set_attr(row, "Processing Speed Multiplier", AttrValue{cfg.speed});
+        net.set_attr(row, "Task Contention Mode", AttrValue{std::int64_t{cfg.contention}});
+        const ObjId table = *net.add_compound(row, "Multi-tasking Performance Table");  // :199
+        for (const auto& [tasks, fraction] : cfg.multi_tasking) {
+            const ObjId r = *net.add_row(table);
+            net.set_attr(r, "Number of Tasks", AttrValue{std::int64_t{tasks}});
+            net.set_attr(r, "Performance Fraction", AttrValue{fraction});
+            net.set_attr(r, "Interpolation Mode", AttrValue{std::int64_t{0}});
+        }
+        const ObjId bg = *net.add_compound(cpu, "background utilization");           // oms_bgutil.ex.c:4367
+        for (const auto& [time, percent] : cfg.background) {
+            const ObjId r = *net.add_row(bg);
+            net.set_attr(r, "time", AttrValue{time});
+            net.set_attr(r, "background utilization", AttrValue{percent});
+        }
     }
     a.process_model = "test_resource_client";
     const ObjId client = *net.add_module(node, "client", ModuleKind::Processor, a);
@@ -256,12 +273,15 @@ Result run_one(const CpuConfig& cfg, Script script, double until = 100.0) {
     const Server server = add_server(net, "server", cfg, std::move(script));
     const ObjId client = server.client;
     const ObjId cpu = server.cpu;
-    (void)net.run_until(SimTime::from_seconds(until), false);
+    // To the END of the run, so that the procedure oms_resource_support.ex.c:132 schedules for
+    // OPC_INTRPT_SCHED_CALL_ENDSIM runs too.
+    (void)net.run_until(SimTime::from_seconds(until), true);
     Result r;
     r.seen = observed()[static_cast<std::uint64_t>(client)];
+    CHECK(r.seen.broken == 0);
     for (const auto& e : net.errors()) {
         r.errors.push_back(e.message);
-        std::fprintf(stderr, "network error: %s\n", e.message.c_str());
+        UNSCOPED_INFO("network error: " << e.message);
     }
     ProcessorModule* m = net.module(cpu);
     REQUIRE(m != nullptr);
@@ -409,4 +429,108 @@ TEST_CASE("terminating a job gives its data back and speeds up the other", "[ref
     REQUIRE(r.seen.completed_at.count(0) == 1);
     CHECK(r.seen.completed_at.at(0) == 6.0);
     CHECK(r.seen.completed_at.count(1) == 0);
+}
+
+TEST_CASE("a CPU module with no attributes runs with the defaults the .pr.m declares",
+          "[refport][pr][resource]") {
+    // What a library device gives its CPU module: a process model and nothing else. The model's
+    // attribute declarer (refport::declare_model_attributes, run by Network::run_until) builds
+    // `Resource Parameters` as the .pr.m's default symbol "Single Processor" -- one resource,
+    // "Simulate Contention", speed multiplier 1.0, no multi-tasking entries -- and an empty
+    // `background utilization`. So two jobs of 2 s and 4 s submitted together at t=1 share one
+    // processor: 5.0 and 7.0. Without the declarer oms_simple_cpu reads `Resource Parameters`
+    // unchecked (oms_simple_cpu.pr.c:146), creates a resource of ZERO elements and no job ever
+    // completes.
+    CpuConfig cfg;
+    cfg.bare = true;
+    const Result r = run_one(cfg, Script{{{1.0, 2.0}, {1.0, 4.0}}, "CPU"});
+    CHECK(r.errors.empty());
+    REQUIRE(r.seen.completed_at.size() == 2);
+    CHECK(r.seen.completed_at.at(0) == 5.0);
+    CHECK(r.seen.completed_at.at(1) == 7.0);
+}
+
+TEST_CASE("background utilization stretches a job by the reference's stochastic multiplier",
+          "[refport][ex][resource][bgutil]") {
+    // The CPU module's `background utilization` rows, given OUT OF ORDER: 0% from t=10 first,
+    // 50% from t=0 second. oms_bgutil_static_cpu_attr_get (oms_bgutil.ex.c:4209-4262) reads each
+    // row's `time` and percent, divides by 100 and inserts into a list sorted by
+    // oms_bgutil_static_info_comp_proc (:4392-4416), which answers 1 when a is EARLIER -- the
+    // reference's comparator convention (finding K37). Sorted the other way the head would be
+    // t=10, the procedure would add a zero element for t=0 (:4275-4292), the CPU would be idle at
+    // t=1 and job 0 would complete at exactly 3.0.
+    CpuConfig cfg;
+    cfg.background = {{10.0, 0.0}, {0.0, 50.0}};
+    // Job 0: 2 s of work at t=1 under 50%. oms_bgutil_dist_utilization (:7290-7340) turns 0.5
+    // into the multiplier 1/(1-0.5) = 2, takes OMSC_BGUTIL_DIST_FACTOR = 0.2 of it and draws
+    // uniformly in [2 - 0.4, 2 + 0.4]; oms_resource_support.ex.c:595-597 gives the job
+    // (1 - utilization) of the processor. So it takes between 3.2 s and 4.8 s.
+    // Job 1: 2 s at t=20, after the change to 0% at t=10: exactly 2 s.
+    const Result r = run_one(cfg, Script{{{1.0, 2.0}, {20.0, 2.0}}, "CPU"});
+    CHECK(r.errors.empty());
+    REQUIRE(r.seen.completed_at.size() == 2);
+    CHECK(r.seen.completed_at.at(0) >= 1.0 + 3.2);
+    CHECK(r.seen.completed_at.at(0) <= 1.0 + 4.8);
+    CHECK(r.seen.completed_at.at(0) != 5.0);  // the multiplier is drawn, not the bare 1/(1-u)
+    CHECK(r.seen.completed_at.at(1) == 22.0);
+    // The same seed draws the same multiplier.
+    const Result again = run_one(cfg, Script{{{1.0, 2.0}, {20.0, 2.0}}, "CPU"});
+    CHECK(again.seen.completed_at == r.seen.completed_at);
+}
+
+namespace {
+
+// Two servers, each with a background load and contending jobs, both in partition `where` of
+// `partitions`; a third node elsewhere so that the other partition is not empty.
+std::map<std::string, std::map<int, double>> run_pair(std::uint32_t partitions, unsigned threads,
+                                                      kernel::PartitionId where, kernel::PartitionId second) {
+    scripts().clear();
+    observed().clear();
+    Network net({.seed = 7, .partitions = partitions, .threads = threads});
+    prepare(net);
+    CpuConfig loaded;
+    loaded.background = {{0.0, 30.0}, {6.0, 60.0}};
+    CpuConfig fast;
+    fast.speed = 2.0;
+    fast.background = {{0.0, 10.0}};
+    const Server a = add_server(net, "a", loaded, Script{{{1.0, 2.0}, {1.5, 1.0}, {7.0, 1.0}}, "CPU"}, where);
+    const Server b = add_server(net, "b", fast, Script{{{1.0, 4.0}, {2.0, 4.0}, {2.0, 1.0}}, "CPU"}, second);
+    // A node of the reference's placeholder model in the other partition.
+    const ObjId idle = *net.add_node("idle", partitions > 1 ? (where == 0 ? 1 : 0) : 0);
+    ModuleAttrs attrs;
+    attrs.process_model = "ip_system_management";
+    REQUIRE(net.add_module(idle, "mgmt", ModuleKind::Processor, attrs).has_value());
+    (void)net.run_until(SimTime::from_seconds(100.0), true);
+    for (const auto& e : net.errors()) FAIL_CHECK("network error: " << e.message);
+    std::map<std::string, std::map<int, double>> out;
+    CHECK(observed()[static_cast<std::uint64_t>(a.client)].broken == 0);
+    CHECK(observed()[static_cast<std::uint64_t>(b.client)].broken == 0);
+    out["a"] = observed()[static_cast<std::uint64_t>(a.client)].completed_at;
+    out["b"] = observed()[static_cast<std::uint64_t>(b.client)].completed_at;
+    return out;
+}
+
+}  // namespace
+
+TEST_CASE("the CPU's completion times do not depend on partitions or threads",
+          "[refport][pr][resource][determinism]") {
+    const auto base = run_pair(1, 1, 0, 0);
+    REQUIRE(base.at("a").size() == 3);
+    REQUIRE(base.at("b").size() == 3);
+    for (std::uint32_t partitions : {1u, 2u}) {
+        for (kernel::PartitionId where = 0; where < partitions; ++where) {
+            for (unsigned threads : {1u, 2u, 4u, 8u}) {
+                INFO("partitions " << partitions << " servers in " << where << " threads " << threads);
+                CHECK(run_pair(partitions, threads, where, where) == base);
+            }
+        }
+    }
+}
+
+// Hidden: it must abort, and netlab_refport_refuses_cpu_two_partitions requires the abort to be
+// in this name. Why a CPU in each of two partitions is refused is at kOmsResourceManager in
+// src/refport_models.cpp.
+TEST_CASE("K50 a CPU in each of two partitions is refused by the model's name", "[.cpu_two_abort]") {
+    (void)run_pair(2, 2, 0, 1);
+    FAIL("a CPU ran in each of two partitions");
 }

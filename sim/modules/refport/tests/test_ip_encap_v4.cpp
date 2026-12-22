@@ -78,11 +78,25 @@ using namespace netlab::process;
 // deallocation in the 3719-line file is Vos_Poolmem_Dealloc (op_sv_ptr) in its termination block.
 // What would actually fix it is the same kernel-side pool freed at teardown that the first
 // template asks for, and that is still the owner's decision rather than this module's.
+//
+// The fourth and fifth are the CPU resource (2026-12-22) and they are the FIRST kind again, larger.
+// oms_resource_manager's Spawn state allocates its parsed attributes (oms_resource_manager.pr.c:91)
+// and oms_simple_cpu's Init allocates everything a CPU is -- the resource and its elements
+// (oms_resource_support.ex.c:60, :66, :76, :86), the background-utilisation state and array
+// (oms_bgutil.ex.c:8127, :4308), the multi-tasking table (oms_simple_cpu.pr.c:214, :220) and its
+// own parsed attributes (:129) -- for the life of the simulation. Neither file frees any of it:
+// oms_simple_cpu.pr.c's only deallocations are the call record at :426 and Vos_Poolmem_Dealloc of
+// the state block, and oms_resource_support.ex.c has no procedure that destroys a resource at
+// all. Measured by tests/test_oms_resource.cpp on this machine: 12404 bytes in 274 allocations
+// over the 36 CPUs its cases build, every one under one of the two names below. As with the
+// first template, the suppression names the reference's procedures and nothing of ours.
 extern "C" const char* __lsan_default_suppressions();
 extern "C" const char* __lsan_default_suppressions() {
     return "leak:ip_encap_v4\n"
            "leak:ip_address_pkg_init\n"
-           "leak:tr_mac_op_v2\n";
+           "leak:tr_mac_op_v2\n"
+           "leak:oms_simple_cpu\n"
+           "leak:oms_resource_manager\n";
 }
 
 namespace {

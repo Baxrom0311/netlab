@@ -19,6 +19,7 @@
 
 namespace netlab::process {
 
+class Network;
 class ProcessorModule;
 
 // The event that caused the current invocation (same for every process invoked during it,
@@ -137,8 +138,19 @@ public:
     const ProcessFactory* find(std::string_view name) const;
     std::vector<std::string> names() const;
 
+    // A model's COMPOUND attribute defaults. FsmDef::attributes carries a model's scalar defaults
+    // and Network::add_module applies them; a compound default -- rows of a table -- is objects,
+    // not a value, so it is built by a procedure of the model's own. Network::run_until calls it
+    // once per module of that model, at the start of the run and before the first begsim
+    // interrupt: late enough that whoever built the network has set what they meant to set, so
+    // the procedure creates only what is still missing. One per model; a second is refused.
+    using AttrDeclarer = std::function<KpStatus(Network&, ObjId module)>;
+    KpStatus add_declarer(std::string model, AttrDeclarer d);
+    const AttrDeclarer* declarer(std::string_view model) const;
+
 private:
     std::map<std::string, ProcessFactory, std::less<>> m_;
+    std::map<std::string, AttrDeclarer, std::less<>> declarers_;
 };
 
 // Attribute kinds the library's registry knows (oms_pr.h's OmsC_Attr_Type). StringList is

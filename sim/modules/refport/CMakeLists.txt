@@ -527,7 +527,8 @@ foreach(gate
     "pr_pointer_cross_partition|[.pr_pointer_abort]|oms_pr_attr_get (OMSC_PR_POINTER on a record of another partition)"
     "attr_write_cross_partition|[.attr_write_abort]|op_ima_obj_attr_set (object of another partition)"
     "tr_ring_split|[.tr_ring_split_abort]|tr_mac_op_v2 in more than one partition (it keeps network-wide state in file-scope variables)"
-    "tr_ring_two_partitions|[.tr_ring_two_abort]|tr_mac_op_v2 in more than one partition (it keeps network-wide state in file-scope variables)")
+    "tr_ring_two_partitions|[.tr_ring_two_abort]|tr_mac_op_v2 in more than one partition (it keeps network-wide state in file-scope variables)"
+    "cpu_two_partitions|[.cpu_two_abort]|oms_resource_manager in more than one partition (it keeps network-wide state in file-scope variables)")
   string(REPLACE "|" ";" parts "${gate}")
   list(GET parts 0 gate_name)
   list(GET parts 1 gate_case)

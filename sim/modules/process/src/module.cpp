@@ -605,7 +605,10 @@ void ProcessorModule::handle(kernel::Context& ctx, const kernel::Message& msg) {
             // between the schedule and the firing leaves `process()` null and the callback then
             // runs exactly as it did before. Finding K8.
             if (Process* p = process(env->target)) cur_proc_ = p;
+            const bool outer = in_end_call_;
+            in_end_call_ = env->at_end;
             if (env->fn) env->fn(env->arg);
+            in_end_call_ = outer;
             break;
         }
         case IntrptType::Stat: {

@@ -655,7 +655,20 @@ void* op_intrpt_state_ptr_get(void) { return kp::op_intrpt_state_ptr_get().value
 int op_intrpt_clear_self(void) { return static_cast<int>(kp::op_intrpt_clear_self().value_or(0)); }
 
 // ---- op_ev_* ----------------------------------------------------------------------------------
-::Boolean op_ev_valid(::Evhandle h) { const auto e = in_ev(h); return kp::op_ev_valid(e); }
+// op_ev_valid is FALSE for an event that has already executed or been cancelled, and for the one
+// executing now. kp::op_ev_valid answers "was this handle ever issued", which stays true for
+// ever, and until 2026-12-22 this procedure passed that through. The reference's own source
+// settles which it is: utilities/oms/oms_resource_support.ex.c keeps the handle of a CPU's next
+// completion and never clears it, and on the next job it runs (:390-394)
+//     if (op_ev_valid (next_due_evhandle)) { op_ev_cancel (...); op_prg_mem_free (..._infoptr); }
+// where `_infoptr` is the block utilities/oms/oms_simple_cpu.pr.c:426 ALREADY freed when that
+// completion executed. Were the handle of an executed event still valid, every server in the
+// reference would free that block twice on its second job; here it did, under ASan, the first
+// time a job followed a completed one (finding K56). So: issued AND still pending.
+::Boolean op_ev_valid(::Evhandle h) {
+    const auto e = in_ev(h);
+    return kp::op_ev_valid(e) && kp::op_ev_pending(e).value_or(false);
+}
 ::Boolean op_ev_pending(::Evhandle h) { const auto e = in_ev(h); return kp::op_ev_pending(e).value_or(false); }
 ::Compcode op_ev_cancel(::Evhandle h) { const auto e = in_ev(h); return ok_fail(kp::op_ev_cancel(e).has_value()); }
 ::Compcode op_ev_cancel_if_pending(::Evhandle h) {

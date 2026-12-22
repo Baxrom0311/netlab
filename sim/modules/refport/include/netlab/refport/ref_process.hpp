@@ -173,6 +173,9 @@ process::KpStatus register_ref_formats(packet::FormatRegistry& reg);
 // processors and says nothing -- so a module built from a device document, which carries no
 // attributes at all today (sim/docs/node-models.md section 2), must be given them before the run
 // starts. A module running any other model is left alone and the call succeeds.
+// NOBODY NEEDS TO CALL THIS: register_ref_models registers it as the model's attribute declarer
+// (process::ProcessModelRegistry::add_declarer), and Network::run_until runs it for every module
+// of the model at the start of the run. It is declared for the tests that check what it builds.
 process::KpStatus declare_model_attributes(process::Network& net, process::ObjId module);
 
 // The models themselves, for tests that want the table without a network.

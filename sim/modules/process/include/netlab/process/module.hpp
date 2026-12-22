@@ -304,6 +304,9 @@ public:
     // end phase runs in a further round of the same phase. Nothing in the reference's sources
     // states its kernel's order, and no model ported so far depends on it (finding K54).
     KpStatus schedule_call_at_end(int code, std::function<void(void*)> fn, void* arg);
+    // True while one of those procedures is running: it is the end-of-simulation phase although
+    // the interrupt in hand is a procedure and not an endsim (what op_sim_at_end asks).
+    bool in_end_call() const { return in_end_call_; }
     KpStatus force_remote(int code, ObjId module);
     bool ev_pending(const Evhandle& h) const;
     // The envelope of a still-pending event of this module's own counter, or nullptr. What
@@ -473,6 +476,7 @@ private:
         ProHandle target{};
     };
     std::vector<EndCall> end_calls_;  // schedule_call_at_end, in the order scheduled
+    bool in_end_call_ = false;
     std::uint32_t log_ids_ = 0;
     std::uint32_t nesting_ = 0;
     std::uint64_t handled_ = 0;
