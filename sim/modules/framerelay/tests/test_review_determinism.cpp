@@ -163,6 +163,10 @@ struct RunSpec {
     SimTime run_ahead{};  // NetworkConfig::end_lookahead, i.e. kernel::Config::max_run_ahead
     int cells = 2;
     bool reverse_order = false;
+    // The reference's default (finding F13). The scenario puts frames exactly on Tc boundaries to
+    // provoke the frame-versus-timer tie, and only `None` has a timer to tie with, so the cases
+    // that are about that tie ask for it by name.
+    SimEfficiency mode = SimEfficiency::TimerManagement;
 };
 
 // Evidence, from the kernel itself, about how the last `run()` was cut into windows. A parallel
@@ -185,6 +189,7 @@ std::string run(const RunSpec& r, const std::string& only_prefix = {}) {
         Cell cell(net, tags[k], part, cell_index * 7);
         (void)cell;
     }
+    set_sim_efficiency(net.network(), r.mode);
     REQUIRE(net.run(sec(1.0)));
     // A refused cancellation is a result that could depend on the partitioning even if these runs
     // happen to agree.
@@ -307,6 +312,33 @@ TEST_CASE("the result is bit-identical for 1, 2, 4 and 8 partitions and threads,
     }
 }
 
+TEST_CASE("the result is bit-identical across partitions and threads with a Tc timer on every policing PVC",
+          "[framerelay][determinism]") {
+    // The case above runs in the reference's default mode, where a policing PVC has no Tc timer
+    // (finding F13) -- and so no timer for the frames this scenario puts exactly on a boundary to
+    // tie with. That tie is the hardest thing the module asks of the kernel's ordering, so it is
+    // run here in the mode that has it: every (partitions, threads) pair with the run-ahead
+    // unbounded, and the two most different pairs at each of the other two run-aheads.
+    const auto timed = [](std::uint32_t partitions, std::uint32_t threads, SimTime run_ahead) {
+        return run(RunSpec{partitions, threads, run_ahead, 2, false, SimEfficiency::None});
+    };
+    const std::string base = timed(1, 1, SimTime::max());
+    REQUIRE(base.size() >= 50'000);
+    // It is a different result from the default mode's, or this case is the one above again.
+    CHECK(base != run(RunSpec{1, 1, SimTime::max(), 2, false}));
+    for (const std::uint32_t partitions : {1u, 2u, 4u, 8u}) {
+        for (const std::uint32_t threads : {1u, 2u, 4u, 8u}) {
+            INFO("partitions=" << partitions << " threads=" << threads);
+            CHECK(timed(partitions, threads, SimTime::max()) == base);
+        }
+    }
+    for (const SimTime run_ahead : {SimTime{}, sec(0.001)}) {
+        INFO("run_ahead=" << run_ahead.ps());
+        CHECK(timed(8, 8, run_ahead) == base);
+        CHECK(timed(2, 4, run_ahead) == base);
+    }
+}
+
 TEST_CASE("the configurations run in a different order still agree", "[framerelay][determinism]") {
     // Nothing may be cached across runs inside one process: the same six configurations, visited
     // in two different sequences, have to produce the same six digests.
@@ -394,25 +426,33 @@ TEST_CASE("the order the FRAD and the module above it were registered in changes
     // of them in each interval, and the frames at 0.100, 0.200, 0.300 and 0.400 s land exactly on
     // a Tc boundary. At each of those four instants the FRAD sees its own Tc self interrupt and
     // the frame from the module above at the same picosecond, in the order their module ids give.
+    //
+    // That tie exists only where there is a Tc timer, which since finding F13 is the "No Sim
+    // Efficiency" mode; the first two runs ask for it. The last two are the reference's default,
+    // where a policing PVC has no timer and so nothing to tie with, and they have to agree with
+    // each other just the same.
     const AccessPvc p = pvc(16, 64'000, 6400, 3200);
     const std::vector<SendSpec> sends = {SendSpec{0.0, 100, 0.005, 928, 0}};
     std::vector<std::string> shapes;
     std::vector<std::vector<double>> buc;
-    for (const bool app_first : {false, true}) {
-        OrderRig r(app_first, p, sends);
-        REQUIRE(r.net.run_until(sec(0.6), true));
-        const FrAccess* a = r.access();
-        REQUIRE(a != nullptr);
-        const PolicerCounters& c = a->policer_counters(0);
-        shapes.push_back(std::format("offered {} conforming {} tagged {} discarded {} forwarded {} lattice {}",
-                                     c.frames_offered, c.frames_conforming, c.frames_tagged, c.frames_discarded,
-                                     c.bits_forwarded, a->policer(0)->interval_start().ps()));
-        std::vector<double> v;
-        const auto* s = r.net.local_stat(r.fr, stat_name::kPvcBitUsageCounter, 0);
-        if (s != nullptr) {
-            for (const auto& sm : *s) v.push_back(sm.value);
+    for (const SimEfficiency mode : {SimEfficiency::None, SimEfficiency::TimerManagement}) {
+        for (const bool app_first : {false, true}) {
+            OrderRig r(app_first, p, sends);
+            set_sim_efficiency(r.net, mode);
+            REQUIRE(r.net.run_until(sec(0.6), true));
+            const FrAccess* a = r.access();
+            REQUIRE(a != nullptr);
+            const PolicerCounters& c = a->policer_counters(0);
+            shapes.push_back(std::format("offered {} conforming {} tagged {} discarded {} forwarded {} lattice {}",
+                                         c.frames_offered, c.frames_conforming, c.frames_tagged, c.frames_discarded,
+                                         c.bits_forwarded, a->policer(0)->interval_start().ps()));
+            std::vector<double> v;
+            const auto* s = r.net.local_stat(r.fr, stat_name::kPvcBitUsageCounter, 0);
+            if (s != nullptr) {
+                for (const auto& sm : *s) v.push_back(sm.value);
+            }
+            buc.push_back(std::move(v));
         }
-        buc.push_back(std::move(v));
     }
     INFO("fr first:  " << shapes[0]);
     INFO("app first: " << shapes[1]);
@@ -422,6 +462,17 @@ TEST_CASE("the order the FRAD and the module above it were registered in changes
     // five intervals the traffic covers, whichever order the tie came out in.
     REQUIRE(buc[0].size() >= 5);
     for (std::size_t k = 0; k < 5; ++k) CHECK(buc[0][k] == 20'000.0);
+
+    // The same two orders with no timer. The boundary test is strict there
+    // (frms_frad_conn_v2.pr.c:1181), so the frame AT 0.100 s still belongs to the interval ending
+    // at 0.100 s: 21 frames in the first interval and 20 in each of the next three. Each is
+    // written when the first frame after it is tested, and the last one -- 0.400 to 0.500 s, 19
+    // frames -- never is, because no frame comes after it.
+    INFO("no timer, fr first:  " << shapes[2]);
+    INFO("no timer, app first: " << shapes[3]);
+    CHECK(shapes[2] == shapes[3]);
+    CHECK(buc[2] == buc[3]);
+    CHECK(buc[2] == std::vector<double>{21'000.0, 20'000.0, 20'000.0, 20'000.0});
 }
 
 // ---- the switch's congestion status describes the buffer that was just evaluated --------------
@@ -983,37 +1034,47 @@ TEST_CASE("MEASURE: the two-cell digest, every configuration, written out", "[.]
         {4, 1, SimTime::max()}, {1, 8, SimTime::max()}, {2, 4, SimTime::max()}, {8, 8, SimTime{}},
         {2, 4, SimTime{}},      {8, 8, sec(0.001)},     {2, 4, sec(0.001)},
     };
-    std::string base;
-    for (const Config& c : configs) {
-        const std::string d = run(RunSpec{c.partitions, c.threads, c.run_ahead, 2, false});
-        if (base.empty()) base = d;
-        INFO("partitions " << c.partitions << " threads " << c.threads << " run-ahead " << c.run_ahead.ps());
-        REQUIRE(d == base);
-    }
-    REQUIRE_FALSE(base.empty());
-    const auto count_of = [&base](std::string_view needle) {
-        std::size_t n = 0;
-        for (std::size_t at = base.find(needle); at != std::string::npos; at = base.find(needle, at + needle.size()))
-            ++n;
-        return n;
+    // Both modes of finding F13, each its own file: the reference's default, in which a policing
+    // PVC has no Tc timer, and "No Sim Efficiency", in which every one has.
+    const std::pair<SimEfficiency, const char*> modes[] = {
+        {SimEfficiency::TimerManagement, "framerelay-two-cell-digest.txt"},
+        {SimEfficiency::None, "framerelay-two-cell-digest-no-sim-efficiency.txt"},
     };
-    // FNV-1a over the bytes: enough to see at a glance whether two builds agree. The MD5 the
-    // document publishes is `md5sum` of the file written below, so that it can be checked with a
-    // tool this project did not write.
-    std::uint64_t h = 1469598103934665603ULL;
-    for (const char ch : base) {
-        h ^= static_cast<unsigned char>(ch);
-        h *= 1099511628211ULL;
-    }
-    emit(std::format("two-cell digest, {} configurations byte-identical: {} modules, {} statistic series, {} sample "
-                     "lines, {} lines, {} bytes, FNV-1a {:016x}",
-                     configs.size(), count_of("module "), count_of("  stat "), count_of("\n    "),
-                     count_of("\n"), base.size(), h));
-    if (const char* dir = std::getenv("NETLAB_MEASURE_DIR"); dir != nullptr && *dir != '\0') {
-        const std::string path = std::string(dir) + "/framerelay-two-cell-digest.txt";
-        std::ofstream out(path, std::ios::binary | std::ios::trunc);
-        out.write(base.data(), static_cast<std::streamsize>(base.size()));
-        REQUIRE(out.good());
-        emit("written to " + path);
+    for (const auto& [mode, file] : modes) {
+        std::string base;
+        for (const Config& c : configs) {
+            const std::string d = run(RunSpec{c.partitions, c.threads, c.run_ahead, 2, false, mode});
+            if (base.empty()) base = d;
+            INFO(to_string(mode) << ": partitions " << c.partitions << " threads " << c.threads << " run-ahead "
+                                 << c.run_ahead.ps());
+            REQUIRE(d == base);
+        }
+        REQUIRE_FALSE(base.empty());
+        const auto count_of = [&base](std::string_view needle) {
+            std::size_t n = 0;
+            for (std::size_t at = base.find(needle); at != std::string::npos;
+                 at = base.find(needle, at + needle.size()))
+                ++n;
+            return n;
+        };
+        // FNV-1a over the bytes: enough to see at a glance whether two builds agree. The MD5 the
+        // document publishes is `md5sum` of the file written below, so that it can be checked with
+        // a tool this project did not write.
+        std::uint64_t h = 1469598103934665603ULL;
+        for (const char ch : base) {
+            h ^= static_cast<unsigned char>(ch);
+            h *= 1099511628211ULL;
+        }
+        emit(std::format("two-cell digest, \"{}\", {} configurations byte-identical: {} modules, {} statistic "
+                         "series, {} sample lines, {} lines, {} bytes, FNV-1a {:016x}",
+                         to_string(mode), configs.size(), count_of("module "), count_of("  stat "),
+                         count_of("\n    "), count_of("\n"), base.size(), h));
+        if (const char* dir = std::getenv("NETLAB_MEASURE_DIR"); dir != nullptr && *dir != '\0') {
+            const std::string path = std::string(dir) + "/" + file;
+            std::ofstream out(path, std::ios::binary | std::ios::trunc);
+            out.write(base.data(), static_cast<std::streamsize>(base.size()));
+            REQUIRE(out.good());
+            emit("written to " + path);
+        }
     }
 }

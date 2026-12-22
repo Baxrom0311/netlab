@@ -3,6 +3,7 @@
 // installation read-only (its frame format, its switch attribute records, its access-model
 // source) or taken from ITU-T Q.922 Annex A / ANSI T1.606a / RFC 2427. sim/docs/framerelay.md
 // section 3 says which, per value, and what was measured where.
+#include <string_view>
 #include <cstdint>
 
 namespace netlab::framerelay {
@@ -97,6 +98,19 @@ inline constexpr double kRateT1 = 1'544'000.0;
 inline constexpr double kRateE1 = 2'048'000.0;
 inline constexpr double kRateE3 = 34'368'000.0;
 inline constexpr double kRateT3 = 44'736'000.0;
+
+// ---- simulation efficiency ---------------------------------------------------------------------
+// The simulation attribute the reference's Frame Relay models read once per run, and the four
+// values it takes. PROVENANCE: the attribute name is the string `frms_sim_eff_mode_determine`
+// passes to `op_ima_sim_attr_exists` (frelay/frms_support_v2.ex.c:76), and the four values are
+// `FRMSC_TIMER_MGMT_EFF_ON`, `FRMSC_TRANSMISSION_EFF_ON`, `FRMSC_ALL_SIM_EFF_MODES_ON` and
+// `FRMSC_ALL_SIM_EFF_MODES_OFF` (include/frms_interfaces_v2.h:440-443), copied as they stand
+// because a scenario written for the reference names them.
+inline constexpr std::string_view kSimAttrEfficiencyMode = "FR Sim Efficiency Mode";
+inline constexpr std::string_view kSimEffTimerManagement = "Timer Management Efficiency";
+inline constexpr std::string_view kSimEffTransmission = "Transmission Efficiency";
+inline constexpr std::string_view kSimEffAll = "All Sim Efficiencies";
+inline constexpr std::string_view kSimEffNone = "No Sim Efficiency";
 
 // ---- interrupt codes ---------------------------------------------------------------------------
 // Ours; nothing depends on them matching the reference's. Each base owns a block, and the block

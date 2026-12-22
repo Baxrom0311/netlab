@@ -13,6 +13,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -445,6 +446,15 @@ private:
     std::vector<InStream> in_;
     std::vector<OutStream> out_;
     std::vector<StatRec> stats_;
+    // Where each registration lives in `stats_`, keyed by (owner, scope, index, name). An INDEX
+    // and nothing else: it is looked up and never iterated, so the order statistics are registered
+    // in - which is the order of `stats_`, of every handle's index and of the results file - is
+    // exactly what it was when `stat_reg` found an existing registration by walking the vector.
+    // That walk made registering n statistics cost n^2 / 2 string comparisons: 460 ms for the
+    // 16 864 of a 992-PVC Frame Relay access module (sim/docs/framerelay.md section 7.1).
+    std::unordered_map<std::string, std::uint32_t> stat_index_;
+    static std::string stat_key(ObjId owner, std::string_view name, int index, StatScope scope);
+    std::optional<std::uint32_t> stat_lookup(ObjId owner, std::string_view name, int index, StatScope scope) const;
     std::vector<OutStatwire> wires_out_;
     std::vector<InStatwire> instat_;
     std::vector<Subqueue> subq_;

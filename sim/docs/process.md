@@ -394,6 +394,39 @@ and scalars in module order. Bucketing and the OPNET collection modes (`sum`, `s
 `sample mean`) are the reader's job (`results::BucketCollector`). The paired writes of the sink
 (`v` then `0.0` for the `/sec` statistics) are reproduced as written.
 
+**Registration is a lookup, not a walk** (2026-12-22). `ProcessorModule::stat_reg`,
+`stat_obj_reg`, `find_stat` and `find_obj_stat` used to find an existing registration by walking
+the module's statistics and comparing owner, name, index and scope, which made registering n
+statistics on one module cost n^2 / 2 string comparisons: 454 ms for the 16 864 a 992-PVC Frame
+Relay access module registers, against 16.0 ms now (Release, GCC 15.2.0, medians of five, load
+average 37 and 23; `sim/docs/framerelay.md` section 7.1 has the whole table and the command).
+The index is an `unordered_map` from those four to the record's position. It is only ever looked
+up, never iterated: the vector is still the one order there is, a handle's index is still the
+position of the first registration (`a statistic's handle is its first registration's position,
+whatever else is registered` in `tests/test_processes.cpp`), and the results file and every determinism digest came out byte-identical before and
+after.
+
+The same shape elsewhere in this module, counted on `b87c9b6c` and **left alone** because none of
+them shows in that measurement (start-up is linear in the statistic count after the fix) - nine
+sites in `sim/modules/process/src` find something by walking a container and comparing a name:
+
+| where | walks | once per |
+|---|---|---|
+| `ProcessorModule::stat_reg`, binding waiting statistic wires | the module's outgoing statwires | registration |
+| `ProcessorModule::add_out_statwire` | the module's statistics, for the first of that name | statwire added |
+| `ProcessorModule::declared_stat_dim` (two loops) | the module's declarations, then each running model's | `op_stat_dim_size_get` / dimensioned registration |
+| `Network::declared_stat_dim` | the network's declarations, then every module | the same, when the module has none |
+| `Network::statistic_collected` (`listed`, twice) | the suppressed and the requested selections | registration |
+| `Network::find_child` | the parent's children | topology lookup by name |
+| `op_prg_pmo_define` and `op_prg_cmo_define` (`kp.cpp`, two) | the pooled / categorised memory definitions, process-wide | definition |
+
+Six of the nine are on a statistic path. **Attribute lookup by name is not among them**: the
+attribute store is a `std::map` keyed by (object, name) and the simulation attributes are a
+`std::map` by name, so both are logarithmic. Across all of `sim/modules/*/src` and `include` a
+grep for the same shape (`if (x.name == name)` inside a loop) finds 55 lines in 15 modules - model
+11, process 8, netmodel 7, apps 5, ip and multicast 4 each - which is a count of candidates and
+not an audit: most are over a handful of interfaces or table rows.
+
 **What a series opens with (the E-V8 family, 2026-12-12).** A model's statistic is attached to an
 object - the module that registered it, or the topology object of an `op_stat_obj_reg` - and such a
 statistic's vector opens with exactly one row at the run's start carrying **no value**, which the

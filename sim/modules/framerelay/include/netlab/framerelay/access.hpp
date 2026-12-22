@@ -77,6 +77,10 @@ public:
     // accessors only resolve inside a simulation context, so this is how a test sees what a
     // model file or a builder call actually produced.
     const AccessConfig& config() const { return cfg_; }
+    // The simulation efficiency mode this process read in `init` (finding F13), and how many Tc
+    // self interrupts it has scheduled since: none, ever, for a policing PVC in the default mode.
+    SimEfficiency sim_efficiency() const { return sim_eff_; }
+    std::uint64_t interval_timers_scheduled() const { return tc_scheduled_; }
 
 private:
     struct PvcState {
@@ -151,7 +155,13 @@ private:
     // paths, and an administrative-frame value this model has no frame for (F1).
     enum class Arrived : std::uint8_t { None, DataFrame, ApplData };
 
+    // Whether PVC `p` has a Tc timer at all in the mode this run is in.
+    bool runs_interval_timer(const PvcState& p) const;
+    void schedule_interval(std::size_t pvc, SimTime at);
+
     AccessConfig cfg_{};
+    SimEfficiency sim_eff_ = SimEfficiency::TimerManagement;
+    std::uint64_t tc_scheduled_ = 0;
     std::vector<PvcState> pvcs_{};
     std::vector<bool> serving_{};
     // The frame a port is transmitting: the reference removes it from the PVC's transmit list
