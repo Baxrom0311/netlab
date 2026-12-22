@@ -10,6 +10,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <cerrno>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -185,6 +186,10 @@ TEST_CASE("with no compiler the whole set is refused, naming every model that ne
     // A toolchain that cannot exist. find_toolchain() looks at NETLAB_MODEL_CXX first, so this is
     // how the no-compiler machine is simulated on a machine that has one.
     o.toolchain.reset();
+    // Saved and put back, not unset: unsetting it made a whole-suite run ignore the caller's
+    // NETLAB_MODEL_CXX from here on, which is how K47 was measured wrongly once.
+    const char* old_model_cxx = std::getenv("NETLAB_MODEL_CXX");
+    const std::string saved_model_cxx = old_model_cxx != nullptr ? old_model_cxx : "";
     ::setenv("NETLAB_MODEL_CXX", "/nonexistent/no-such-compiler", 1);
     const char* old_cxx = std::getenv("CXX");
     const std::string saved_cxx = old_cxx != nullptr ? old_cxx : "";
@@ -196,7 +201,11 @@ TEST_CASE("with no compiler the whole set is refused, naming every model that ne
 
     auto r = load_models({&a, &plain, &b}, reg, o);
 
-    ::unsetenv("NETLAB_MODEL_CXX");
+    if (old_model_cxx == nullptr) {
+        ::unsetenv("NETLAB_MODEL_CXX");
+    } else {
+        ::setenv("NETLAB_MODEL_CXX", saved_model_cxx.c_str(), 1);
+    }
     if (saved_cxx.empty()) {
         ::unsetenv("CXX");
     } else {
@@ -302,6 +311,107 @@ TEST_CASE("an authored model compiles, loads and runs", "[authoring][toolchain]"
         if (has(l, "seen=" + std::to_string(seen->size()))) printed = true;
     }
     CHECK(printed);
+}
+
+// Whether THIS binary is instrumented, asked of its own compiler and not of host_flags(): a change
+// that took the sanitizer out of the flags a model is built with must fail the test below, not
+// skip it.
+#if defined(__SANITIZE_ADDRESS__)
+constexpr bool kHostHasAsan = true;
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+constexpr bool kHostHasAsan = true;
+#else
+constexpr bool kHostHasAsan = false;
+#endif
+#else
+constexpr bool kHostHasAsan = false;
+#endif
+
+TEST_CASE("AddressSanitizer is live inside an authored model's own code",
+          "[authoring][toolchain][sanitizer]") {
+    if (toolchain() == nullptr) SKIP("no C++ compiler on this machine");
+    if (!kHostHasAsan) SKIP("this build carries no AddressSanitizer");
+    ScratchCache cache("asan");
+    FsmDef def = counter_model("authored_overflow");
+    // One int past the end of a four-int block, behind a volatile index so nothing folds it away.
+    def.states[0].enter_code +=
+        "\n    { int* block = new int[4]; volatile int past = 4; block[past] = 1; delete[] block; }";
+
+    int fds[2] = {-1, -1};
+    REQUIRE(::pipe(fds) == 0);
+    const ::pid_t child = ::fork();
+    REQUIRE(child >= 0);
+    if (child == 0) {
+        // The sanitizer's report is the only thing this process is for; it never returns to Catch2.
+        ::close(fds[0]);
+        ::dup2(fds[1], STDERR_FILENO);
+        Network net({.seed = 1, .partitions = 1, .threads = 1});
+        models::register_std_models(net.models());
+        auto loaded = load_model(def, net.models(), opts_for(cache));
+        if (!loaded) {
+            const std::string why = "load failed: " + why_not(loaded) + "\n";
+            (void)!::write(STDERR_FILENO, why.data(), why.size());
+            ::_exit(70);
+        }
+        ModuleAttrs a;
+        a.process_model = "authored_overflow";
+        (void)net.add_module(*net.add_node("n", 0), "m", ModuleKind::Processor, a);
+        (void)net.run_until(SimTime::from_seconds(1));
+        ::_exit(0);
+    }
+    ::close(fds[1]);
+    std::string report;
+    char buf[4096];
+    for (;;) {
+        const ssize_t n = ::read(fds[0], buf, sizeof buf);
+        if (n > 0) {
+            report.append(buf, static_cast<std::size_t>(n));
+            continue;
+        }
+        if (n < 0 && errno == EINTR) continue;
+        break;
+    }
+    ::close(fds[0]);
+    int status = 0;
+    while (::waitpid(child, &status, 0) < 0 && errno == EINTR) {
+    }
+    {
+        std::error_code ec;
+        fs::remove_all(cache.dir, ec);  // the child's _exit ran no destructor
+    }
+    INFO(report);
+    // Had the model been built without the sanitizer the write would land in a redzone nobody
+    // checks, the run would finish and the child would exit 0.
+    CHECK(WIFEXITED(status));
+    CHECK(WEXITSTATUS(status) != 0);
+    CHECK(WEXITSTATUS(status) != 70);
+    CHECK(has(report, "AddressSanitizer: heap-buffer-overflow"));
+    CHECK(has(report, "WRITE of size 4"));
+}
+
+TEST_CASE("a model that would bring a second sanitizer runtime is refused, not fatal",
+          "[authoring][toolchain][sanitizer]") {
+#if defined(__clang__)
+    if (!kHostHasAsan) SKIP("this build carries no AddressSanitizer");
+    // g++ links libasan.so into the shared object; this binary has Clang's runtime inside it.
+    if (std::system("g++ --version >/dev/null 2>&1") != 0) SKIP("no g++ on this machine");
+
+    ScratchCache cache("foreign");
+    CompileOptions o = opts_for(cache);
+    o.toolchain = Toolchain{"g++", "g++ (the other family)", host_flags()};
+    ProcessModelRegistry reg;
+    auto loaded = load_model(counter_model("authored_foreign"), reg, o);
+    // Reaching this line at all is the point: before K47 was fixed the process died in dlopen.
+    REQUIRE_FALSE(loaded.has_value());
+    INFO(loaded.error().message << "\n" << loaded.error().output);
+    CHECK(loaded.error().code == LoadErrc::SanitizerMismatch);
+    CHECK(has(loaded.error().message, "libasan.so"));
+    CHECK(has(loaded.error().message, "NETLAB_MODEL_CXX"));
+    CHECK(reg.find("authored_foreign") == nullptr);
+#else
+    SKIP("only a binary Clang built keeps its sanitizer runtime to itself");
+#endif
 }
 
 TEST_CASE("loading over a model that is already registered is refused, not ignored",

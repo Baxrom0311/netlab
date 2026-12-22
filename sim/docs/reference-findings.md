@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 38
+    open findings: 37
 
 ## Settled by a reading, and NOT a finding
 
@@ -9796,42 +9796,70 @@ should not spend it again.
   C++ at all (`vos.h:1771`, `:1779`). The gate is what checks that, by resolving both spellings
   through the header rather than trusting either. **Nothing in #261 is left to do.**
 
-### K47 — netlab_process_tests cannot pass under Clang: an authored model's .so and ASan
+### K47 — netlab_process_tests could not pass under Clang: an authored model's .so and ASan
 
-- **Module:** process (routed there; found from refport's side and not ours to fix)
-- **Status:** open 2026-12-21, VERIFIED -- reproduced, cause narrowed, two explanations ruled out
+- **Module:** process
+- **Status:** closed 2026-12-22, VERIFIED -- mechanism measured, fixed, falsified three ways
 - **Reference:** `ip/ip_encap_v4.pr.c` and every other one of the 172 generated models, and the
   **absence** of any run-time loader beside them -- the reference compiles a `.pr.c` ahead of time
   into the simulation binary, and nothing in the 555 sources or the 199 kernel headers opens a model
   at run time. That absence is the citation: there is no reference behaviour to match here, so the
   authored-model feature is this product's own and this defect is entirely ours.
-- **Ours:** `sim/modules/process/src/compile.cpp:194` (`host_flags`, which forwards every
-  `-fsanitize*` option off `netlab_warnings` to the model it compiles), `:212-232`
-  (`find_toolchain`), `sim/modules/process/CMakeLists.txt:32-45`,
-  `sim/modules/process/tests/test_compile.cpp:239` ("an authored model compiles, loads and runs")
-- **What differs:** ours, and it is a build fact rather than a model fact. `netlab_process_tests`
-  **fails under clang 21.1.8** and passes under GCC 15.2.0. It stops at the first test that compiles
-  an authored model and `dlopen`s it, immediately after
-  `test_compile.cpp:237` passes, with one line and nothing else:
-  `Your application is linked against incompatible ASan runtimes.` The binary links no refport code
-  and no `sim/modules/process` source is involved beyond the two named above, so this is independent
-  of the `op_sim_end` work that found it.
-- **Observable:** `./modules/process/netlab_process_tests` in a
-  `-DCMAKE_CXX_COMPILER=clang++` build directory, 4.40 s, exit non-zero, the message above as the
-  whole output. Under GCC the same test passes. **Ruled out, measured:** (1) the compiler the model
-  is built with -- `NETLAB_MODEL_CXX=clang++` gives the identical failure, so it is not
-  `find_toolchain` picking `c++` and getting g++; (2) the obvious static-vs-shared ASan shape -- a
-  probe that compiles an instrumented `.so` with `clang++ -fPIC -fsanitize=address,undefined
-  -shared` and `dlopen`s it from an executable built with the same sanitizers runs correctly and
-  reports no mismatch, under both compilers, so the plain dlopen case is not it. What is left is
-  something specific to the flags or the link of the artefact this module builds, which its owner is
-  better placed to find than a reader from outside it.
-- **Why it matters beyond one test:** `sim/CONTRACT.md:203` requires both compilers, and until this
-  is resolved the Clang suite is **42 of 43** rather than 43. It had never been seen because the
-  tree would not build under Clang at all (K45), so the first complete Clang run of this project is
-  also the first time this test has ever been attempted with it.
-- **Tests:** none to add here -- `netlab_process_tests` IS the test, and it currently reports the
-  defect. Anything claiming a green Clang suite must either name this exclusion or fix it.
+- **Ours:** `sim/modules/process/src/compile.cpp` (`find_toolchain`, `host_family_compilers`,
+  `foreign_sanitizer_runtime`, `load_model`), `sim/modules/process/tests/test_compile.cpp`
+- **What differs:** ours; a build fact. `find_toolchain` fell through to `c++`, which on this
+  machine is g++ 15.2, whatever compiler built the binary. The two families put the ASan runtime
+  in different places, measured with `readelf -d` and `nm -D` on the real test binary and on the
+  real generated unit built both ways:
+
+  | object | built by | ASan runtime | evidence |
+  |---|---|---|---|
+  | `netlab_process_tests` | clang 21.1.8 | static, inside the executable | no sanitizer `NEEDED`; 172 `__asan_*` and 52 `__ubsan_*` dynamic symbols defined, `__asan_rt_version` among them |
+  | `netlab_process_tests` | g++ 15.2.0 | shared | `NEEDED libasan.so.8`, `libubsan.so.1`; 0 `__asan_*` defined |
+  | authored model `.so` | clang++ | none of its own | no sanitizer `NEEDED`; 27 `__asan_*` undefined, bound to the host at load |
+  | authored model `.so` | g++ | shared | `NEEDED libasan.so.8`, `libubsan.so.1` |
+
+  So Clang host + g++ model is the one pair of four that loads a second runtime. `dlopen` runs
+  `libasan.so.8`'s initialiser; its `__asan_rt_version` resolves to the one the Clang executable
+  exports, already set to "static"; it prints the message and calls `Die`. A `gdb` backtrace at
+  `__sanitizer::Die` puts the report in GCC's runtime, not LLVM's:
+  `__asan::AsanCheckIncompatibleRT () at libsanitizer/asan/asan_linux.cpp:228`, from `call_init`.
+  A 2-file probe (executable by clang++, `.so` by g++, same flags) reproduces it; the other three
+  pairs run and each reports a planted heap-buffer-overflow.
+- **Both earlier "ruled out" entries were wrong, and why:** (1) `NETLAB_MODEL_CXX=clang++` "failed
+  identically" because `test_compile.cpp`'s no-compiler case ended with
+  `unsetenv("NETLAB_MODEL_CXX")` before the suite's toolchain was first looked up, so the override
+  never reached a compile -- `strace -f -e execve` on that run shows `c++ -shared ...`. Run alone,
+  the failing case passed with the override. (2) The standalone probe built both halves with
+  clang++, which is the pair that works.
+- **Observable:** before, `./modules/process/netlab_process_tests` under Clang: exit 1, one line.
+  After: `All tests passed (4714 assertions in 149 test cases)`.
+- **The fix, and the two not taken:** `find_toolchain` tries the family the binary was built with
+  (`clang++-N`, `clang++` / `g++-N`, `g++`) before `c++`; and `load_model` reads the artefact's
+  `DT_NEEDED` and returns `LoadErrc::SanitizerMismatch` for a sanitizer runtime the process has not
+  loaded, so an explicit `NETLAB_MODEL_CXX=g++` under a Clang host is an error value and not a dead
+  process. Sanitizers stay on, on both sides, under both compilers. **Not taken:**
+  `-shared-libasan` for the Clang build -- measured in the probe, a g++ model then dies with
+  `Shadow memory range interleaves with an existing memory mapping`, because LLVM's shared runtime
+  and GCC's are still two runtimes. **Not taken:** linking a g++-built model with no runtime so it
+  binds to Clang's -- it loads and catches the planted overflow in the probe, but it rests on GCC's
+  instrumentation ABI matching LLVM's runtime, which neither vendor promises. **Refused by name:**
+  dropping `-fsanitize` from the model's flags. It makes the old suite green and the model
+  unchecked; the new test below fails on it.
+- **Tests:** `netlab_process_tests`, two new cases tagged `[sanitizer]`. "AddressSanitizer is live
+  inside an authored model's own code" plants a write one `int` past a 4-`int` block in a state's
+  enter executive and requires ASan's `heap-buffer-overflow` / `WRITE of size 4` from a forked
+  child; it decides whether to run from the test binary's own instrumentation, not from
+  `host_flags()`, so removing the flags cannot skip it. "a model that would bring a second
+  sanitizer runtime is refused, not fatal" builds with g++ under a Clang host. Falsified under
+  clang 21.1.8, one production change at a time: preference off -> 4 of 149 cases fail, each with
+  the `SanitizerMismatch` message; guard off as well -> exit 1 with the original line; sanitizers
+  stripped from the model's flags -> 2 of 149 fail, the child exits 0 with no report.
+- **Found on the way, not fixed here:** `-DFETCHCONTENT_BASE_DIR=<shared>` shares Catch2's
+  *binary* directory as well as its clone: two build trees of different compilers write the same
+  `<shared>/catch2-build/src/libCatch2d.a`. The figures here come from trees configured with
+  `-DFETCHCONTENT_SOURCE_DIR_CATCH2=<shared>/catch2-src` (and the other two) instead, which shares
+  the clone and keeps each tree's objects its own.
 
 ### K48 — OUR shim handed the reference's object meta types to the KP layer as object types
 
