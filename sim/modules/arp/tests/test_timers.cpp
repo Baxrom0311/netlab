@@ -59,8 +59,9 @@ TEST_CASE("the sweeps fall on multiples of the granularity from time zero",
     REQUIRE(h.fx.run(sec(20.0)));
     IpArpV4* a = h.fx.arp_of(*h.a);
     REQUIRE(a);
-    // Sweeps at 0, 5, 10, 15, 20.
-    CHECK(a->counters().sweeps == 5);
+    // Sweeps at 0, 5, 10, 15. The one at 20 is at exactly the duration and never runs:
+    // the reference never executes an event at exactly the duration (finding K60). Until 2026-12-22 this was 5.
+    CHECK(a->counters().sweeps == 4);
 }
 
 TEST_CASE("an unanswered request is retried on the sweep boundaries and then given up",

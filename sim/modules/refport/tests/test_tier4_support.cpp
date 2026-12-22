@@ -682,6 +682,152 @@ TEST_CASE("oms_rr: a route-record update reaches the callback registered for the
     CHECK(s.calls_unregistered == 1);
 }
 
+// The reference probe ~/netlab-oracles/opnet/ema/src/NLENCmk.em.c, mode for mode (finding K62).
+// Every expectation below is a line that probe printed on OPNET Modeler 14.5.A, 2026-12-22; the
+// captures are beside it under refroot/encap-access-k62/. The one line this product cannot
+// reproduce is asserted as what it does instead, and says so.
+TEST_CASE("op_pk_encap_pk_access and _get: what the reference kernel answers, case by case", "[refport][tier4][encap_probe]") {
+    struct Asked {
+        int rc = 99;
+        bool nil = true, expected = false, outer = false, same_twice = false;
+        std::string format;
+    };
+    struct {
+        Asked field_name, format_in_field, field_name_tracer, self, two_deep, same_format_inside, three_deep;
+        Asked other_format, no_such_name, flagged_field_name, after_get;
+        int get_rc = 99;
+        bool get_is_original = true, data_still_set = false;
+        std::string get_format;
+        int get_n = -1;
+        bool copy_same_pointer = true;
+    } s;
+    Script script;
+    script.setup = [](process::Network& net, process::ObjId, process::ObjId) {
+        (void)net.formats().add(packet::FormatDef{"t4_enc_tracer", {packet::FieldDef::uint_("n", 8)}});
+        (void)net.formats().add(packet::FormatDef{"t4_enc_other", {packet::FieldDef::uint_("n", 8)}});
+        (void)net.formats().add(packet::FormatDef{"t4_enc_dgram", {packet::FieldDef::packet("data")}});
+    };
+    script.begin = [&s] {
+        const auto ask = [](Packet* outer, const char* name, const Packet* expect) {
+            Asked a;
+            Packet* p1 = OPC_NIL;
+            a.rc = op_pk_encap_pk_access(outer, name, &p1);
+            a.nil = p1 == OPC_NIL;
+            a.expected = expect != OPC_NIL && p1 == expect;
+            a.outer = p1 == outer;
+            if (a.rc == OPC_COMPCODE_SUCCESS && p1 != OPC_NIL) {
+                char fmt[128] = "";
+                op_pk_format(p1, fmt);
+                a.format = fmt;
+                Packet* p2 = OPC_NIL;
+                a.same_twice = op_pk_encap_pk_access(outer, name, &p2) == OPC_COMPCODE_SUCCESS && p1 == p2;
+            }
+            return a;
+        };
+        // What a packet holds in a field is found again through the outer packet, so `expect` is
+        // asked for by format once and the handle compared from then on.
+        {  // mode 1: a field's name, an unformatted packet in the field
+            Packet* ip = op_pk_create_fmt("t4_enc_dgram");
+            op_pk_nfd_set_pkt(ip, "data", op_pk_create(64));
+            s.field_name = ask(ip, "data", OPC_NIL);
+            op_pk_destroy(ip);
+        }
+        {  // modes 2, 7 and 8: the tracer in the data field
+            Packet* ip = op_pk_create_fmt("t4_enc_dgram");
+            Packet* tr = op_pk_create_fmt("t4_enc_tracer");
+            op_pk_nfd_set(tr, "n", 41);
+            op_pk_nfd_set_pkt(ip, "data", tr);
+            Packet* held = OPC_NIL;
+            (void)op_pk_encap_pk_access(ip, "t4_enc_tracer", &held);
+            s.format_in_field = ask(ip, "t4_enc_tracer", held);
+            s.field_name_tracer = ask(ip, "data", held);
+            s.other_format = ask(ip, "t4_enc_other", OPC_NIL);
+            s.no_such_name = ask(ip, "t4_enc_no_such_thing", OPC_NIL);
+            op_pk_encap_flag_set(ip, 31);
+            s.flagged_field_name = ask(ip, "data", held);
+            // mode 6: the get form
+            Packet* got = OPC_NIL;
+            s.get_rc = op_pk_encap_pk_get(ip, "t4_enc_tracer", &got);
+            s.get_is_original = got == held;
+            s.data_still_set = op_pk_nfd_is_set(ip, "data") == OPC_TRUE;
+            if (got != OPC_NIL) {
+                char fmt[128] = "";
+                op_pk_format(got, fmt);
+                s.get_format = fmt;
+                op_pk_nfd_get(got, "n", &s.get_n);
+                op_pk_destroy(got);  // the caller's: destroying it leaves the original where it was
+            }
+            s.after_get = ask(ip, "t4_enc_tracer", held);
+            // mode 5: a copy of the outer packet. The reference's copy holds its own inner packet
+            // (same_pointer=0). Here the two share it -- the open part of K62, pinned as ours.
+            Packet* cp = op_pk_copy(ip);
+            Packet* in_copy = OPC_NIL;
+            (void)op_pk_encap_pk_access(cp, "t4_enc_tracer", &in_copy);
+            Packet* in_original = OPC_NIL;
+            (void)op_pk_encap_pk_access(ip, "t4_enc_tracer", &in_original);
+            s.copy_same_pointer = in_copy == in_original;
+            op_pk_destroy(cp);
+            op_pk_destroy(ip);
+        }
+        {  // mode 3: a packet that IS of the format
+            Packet* tr = op_pk_create_fmt("t4_enc_tracer");
+            s.self = ask(tr, "t4_enc_tracer", OPC_NIL);
+            op_pk_destroy(tr);
+        }
+        {  // mode 4: through a numbered field of an unformatted packet, and a datagram in a datagram
+            Packet* tr = op_pk_create_fmt("t4_enc_tracer");
+            Packet* mid = op_pk_create(0);
+            op_pk_fd_set_pkt(mid, 0, tr, 32);
+            Packet* ip = op_pk_create_fmt("t4_enc_dgram");
+            op_pk_nfd_set_pkt(ip, "data", mid);
+            Packet* held = OPC_NIL;
+            (void)op_pk_encap_pk_access(ip, "t4_enc_tracer", &held);
+            s.two_deep = ask(ip, "t4_enc_tracer", held);
+            Packet* ip2 = op_pk_create_fmt("t4_enc_dgram");
+            op_pk_nfd_set_pkt(ip2, "data", ip);
+            Packet* inner_dgram = OPC_NIL;
+            (void)op_pk_encap_pk_access(ip2, "t4_enc_dgram", &inner_dgram);
+            s.same_format_inside = ask(ip2, "t4_enc_dgram", inner_dgram);
+            Packet* deep = OPC_NIL;
+            (void)op_pk_encap_pk_access(ip2, "t4_enc_tracer", &deep);
+            s.three_deep = ask(ip2, "t4_enc_tracer", deep);
+            op_pk_destroy(ip2);
+        }
+    };
+    const ScriptRun run = run_script(script);
+    INFO("run errors: " << joined(run.errors));
+    CHECK(run.errors.empty());
+    const auto failed = [](const Asked& a) { return a.rc == OPC_COMPCODE_FAILURE && a.nil; };
+    const auto found = [](const Asked& a, const char* format) {
+        return a.rc == OPC_COMPCODE_SUCCESS && !a.nil && a.expected && !a.outer && a.same_twice && a.format == format;
+    };
+    // mode 1 line 4, mode 2 line 8, mode 8 line 9: `rc=0 (success is -1) nil=1`
+    CHECK(failed(s.field_name));
+    CHECK(failed(s.field_name_tracer));
+    CHECK(failed(s.flagged_field_name));
+    // mode 2 lines 4-6: `rc=-1 ... is_expected=1 is_outer=0`, `second call rc=-1 same_pointer=1`
+    CHECK(found(s.format_in_field, "t4_enc_tracer"));
+    // mode 3 line 4: a packet of the format does not answer for itself
+    CHECK(failed(s.self));
+    // mode 4 lines 4-14
+    CHECK(found(s.two_deep, "t4_enc_tracer"));
+    CHECK(found(s.same_format_inside, "t4_enc_dgram"));
+    CHECK(found(s.three_deep, "t4_enc_tracer"));
+    // mode 7 lines 4 and 6
+    CHECK(failed(s.other_format));
+    CHECK(failed(s.no_such_name));
+    // mode 6 lines 4-9: `rc=-1 nil=0 is_tracer=0`, `data field is_set=1`, and the access form
+    // still finds the original afterwards
+    CHECK(s.get_rc == OPC_COMPCODE_SUCCESS);
+    CHECK_FALSE(s.get_is_original);
+    CHECK(s.get_format == "t4_enc_tracer");
+    CHECK(s.get_n == 41);
+    CHECK(s.data_still_set);
+    CHECK(found(s.after_get, "t4_enc_tracer"));
+    // mode 5 line 4 is `same_pointer=0` in the reference. OURS, and open: the copies share it.
+    CHECK(s.copy_same_pointer);
+}
+
 // ---- oms_path_support ------------------------------------------------------------------------------
 
 namespace {

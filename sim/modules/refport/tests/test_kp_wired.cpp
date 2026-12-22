@@ -104,6 +104,13 @@ struct Seen {
     int    sar_flush_rc = -1;
     int    rsm_count_before = -1, rsm_count_after = -1;
     bool   sar_is_segment = false;
+    // the kernel's numbers across the C boundary (finding K57)
+    int    type_self = -1, type_node = -1, type_top = -1, type_queue = -1, type_invalid = -1;
+    Objid  by_name = OPC_OBJID_INVALID;
+    int    list_head = -1, list_tail = -1, list_first = -1;
+    long long fd_size_set = -1, fd_size_missing = -1;
+    int    q_head = -1, q_tail = -1;
+    double q_pksize = -1.0, q_bitsize = -1.0, subq_pksize = -1.0, subq_free = -1.0, q_not_a_stat = 0.0;
 };
 Seen g;
 
@@ -163,8 +170,45 @@ private:
     }
 };
 
+// A queue module's process: fills its subqueue from both ends and reads the statistics back
+// under the kernel's numbers.
+class QueueProbe final : public Process {
+public:
+    static const FsmDef& table() {
+        static const FsmDef def = [] {
+            FsmDef d;
+            d.model = "test_wired_queue";
+            d.initial = "wait";
+            d.states = {{"wait", false, "probe", "", ""}};
+            d.transitions = {{"wait", "wait", "", "", "tr_0"}};
+            d.intrpts.begsim = true;
+            return d;
+        }();
+        return def;
+    }
+    const FsmDef& fsm() const override { return table(); }
+    void bind(Binder& b) override { b.exec("probe", &QueueProbe::probe); }
+
+private:
+    void probe() {
+        if (op_intrpt_type() != OPC_INTRPT_BEGSIM) return;
+        g.type_queue = op_id_to_type(op_id_self());
+        // 100 bits in at the tail, then 200 at the HEAD: the head is the 200.
+        (void)op_subq_pk_insert(0, op_pk_create(100), OPC_QPOS_TAIL);
+        (void)op_subq_pk_insert(0, op_pk_create(200), OPC_QPOS_HEAD);
+        if (Packet* h = op_subq_pk_access(0, OPC_QPOS_HEAD)) g.q_head = static_cast<int>(op_pk_total_size_get(h));
+        if (Packet* t = op_subq_pk_access(0, OPC_QPOS_TAIL)) g.q_tail = static_cast<int>(op_pk_total_size_get(t));
+        g.subq_pksize = op_subq_stat(0, OPC_QSTAT_PKSIZE);
+        g.subq_free = op_subq_stat(0, OPC_QSTAT_FREE_PKSIZE);
+        g.q_pksize = op_q_stat(OPC_QSTAT_PKSIZE);
+        g.q_bitsize = op_q_stat(OPC_QSTAT_BITSIZE);
+        g.q_not_a_stat = op_q_stat(99);
+    }
+};
+
 constexpr int kProbeCode = 11;
 Objid g_driver_module = OPC_OBJID_INVALID;
+Objid g_queue_module = OPC_OBJID_INVALID;
 
 class Driver final : public Process {
 public:
@@ -254,6 +298,28 @@ private:
         op_prg_list_map(list, map_proc, list);
         g.map_size_after = op_prg_list_size(list);
         op_prg_mem_free(list);
+
+        // -- the kernel's numbers across the C boundary (finding K57) ----------------------------
+        g.type_self = op_id_to_type(op_id_self());
+        g.type_node = op_id_to_type(op_topo_parent(op_id_self()));
+        g.type_top = op_id_to_type(op_topo_parent(op_topo_parent(op_id_self())));
+        g.type_invalid = op_id_to_type(OPC_OBJID_INVALID);
+        g.by_name = op_id_from_name(op_topo_parent(op_id_self()), OPC_OBJTYPE_QUEUE, "queue");
+        static int ends[2] = {1, 2};
+        List* order = op_prg_list_create();
+        (void)op_prg_list_insert(order, &ends[0], OPC_LISTPOS_TAIL);
+        (void)op_prg_list_insert(order, &ends[1], OPC_LISTPOS_HEAD);
+        g.list_head = *static_cast<int*>(op_prg_list_access(order, OPC_LISTPOS_HEAD));
+        g.list_tail = *static_cast<int*>(op_prg_list_access(order, OPC_LISTPOS_TAIL));
+        g.list_first = *static_cast<int*>(op_prg_list_access(order, 0));
+        (void)op_prg_list_remove(order, OPC_LISTPOS_HEAD);
+        (void)op_prg_list_remove(order, OPC_LISTPOS_HEAD);
+        op_prg_mem_free(order);
+        Packet* sized = op_pk_create_fmt("test_wired_inner");
+        (void)op_pk_nfd_set(sized, "n", 5);
+        g.fd_size_set = op_pk_nfd_size(sized, "n");
+        g.fd_size_missing = op_pk_nfd_size(sized, "no such field");
+        op_pk_destroy(sized);
 
         // -- log entries -------------------------------------------------------------------------
         Log_Handle h = op_prg_log_handle_create(OpC_Log_Category_Protocol, "wired", "probe", 10);
@@ -404,6 +470,7 @@ Ran run_once() {
     REQUIRE(net.models().add("test_wired_driver", [] { return std::unique_ptr<Process>(std::make_unique<Driver>()); }));
     REQUIRE(net.models().add("test_wired_child", [] { return std::unique_ptr<Process>(std::make_unique<Child>()); }));
     REQUIRE(net.models().add("test_wired_sender", [] { return std::unique_ptr<Process>(std::make_unique<Sender>()); }));
+    REQUIRE(net.models().add("test_wired_queue", [] { return std::unique_ptr<Process>(std::make_unique<QueueProbe>()); }));
     REQUIRE(net.formats().add(packet::FormatDef{"test_wired_inner", {packet::FieldDef::uint_("n", 8)}}));
     REQUIRE(net.formats().add(packet::FormatDef{"test_wired_outer", {packet::FieldDef::packet("data")}}));
     REQUIRE(net.formats().add(packet::FormatDef{"test_wired_ici", {packet::FieldDef::int_("n", 32)}}));
@@ -418,6 +485,11 @@ Ran run_once() {
     a.process_model = "test_wired_driver";
     const ObjId driver = *net.add_module(node, "driver", ModuleKind::Processor, a);
     g_driver_module = static_cast<Objid>(driver);
+    ModuleAttrs q;
+    q.process_model = "test_wired_queue";
+    q.subqueues = 1;
+    const ObjId queue = *net.add_module(node, "queue", ModuleKind::Queue, q);
+    g_queue_module = static_cast<Objid>(queue);
     REQUIRE(net.add_stream(sender, driver, StreamAttrs{}));
     REQUIRE(net.run_until(SimTime::from_seconds(10.0)));
     Ran r;
@@ -582,6 +654,45 @@ TEST_CASE("a segmentation buffer is measured, read, drained and destroyed", "[re
     CHECK(r.seen.rsm_count_after == 0);
     // :36-37 -- a destroyed buffer has no size to report.
     CHECK(r.seen.sar_after_destroy == 0);
+}
+
+TEST_CASE("object types, positions, sizes and queue statistics cross the C boundary as the kernel's numbers",
+          "[refport][wired][constants]") {
+    // Finding K57. Each of these was translated by a cast -- an object type by
+    // static_cast<int>(ObjType), a position passed through as a number -- so a model that
+    // compared the answer with a kernel constant, or passed one in, met this product's number.
+    const Ran r = run_once();
+    // kernel_include/p_objtype_const.h:37,50,51,128, as literals.
+    CHECK(r.seen.type_self == 13);          // OPC_OBJTYPE_PROC
+    CHECK(r.seen.type_queue == 14);         // OPC_OBJTYPE_QUEUE
+    CHECK(r.seen.type_node == 3);           // OPC_OBJTYPE_NDFIX
+    CHECK(r.seen.type_invalid == 2147483647);
+    // OURS, and open (finding K70): the object above a node here is the Network, which the
+    // reference does not have -- there it is a subnet, OPC_OBJTYPE_SUBNET_FIX (0). 1000 is a
+    // number no kernel constant has, so that a comparison with one cannot pass by accident.
+    CHECK(r.seen.type_top == 1000);
+    // A type passed IN is translated too: the queue is found by the kernel's number for a queue.
+    CHECK(r.seen.by_name == g_queue_module);
+    // p_prg_const.h:52-55: HEAD and TAIL were exchanged, so an insert at the head appended.
+    CHECK(r.seen.list_head == 2);
+    CHECK(r.seen.list_first == 2);
+    CHECK(r.seen.list_tail == 1);
+    // p_q_const.h:44-46, the same for a subqueue.
+    CHECK(r.seen.q_head == 200);
+    CHECK(r.seen.q_tail == 100);
+    // p_q_const.h:86-92: PKSIZE is 0 and BITSIZE is 3 (it was 1, which is the kernel's
+    // IN_PKSIZE); FREE_PKSIZE is 2 (it was BITSIZE_MAX here).
+    CHECK(r.seen.subq_pksize == 2.0);
+    CHECK(r.seen.q_pksize == 2.0);
+    CHECK(r.seen.q_bitsize == 300.0);
+    CHECK(r.seen.subq_free > 1e9);  // an unlimited subqueue
+    CHECK(r.seen.q_not_a_stat == OPC_DBL_INVALID);
+    // A field's size is a 64-bit number and the failure value is the kernel's 64-bit sentinel
+    // (vos.h:262), not an int that a size could equal.
+    static_assert(sizeof(op_pk_nfd_size(nullptr, "")) == 8);
+    static_assert(sizeof(op_pk_fd_size(nullptr, 0)) == 8);
+    CHECK(r.seen.fd_size_set == 8);
+    CHECK(r.seen.fd_size_missing == 0x7FFFFFFFFFFFFFFDLL);
 }
 
 TEST_CASE("the wired procedures answer the same in every run", "[refport][wired][determinism]") {

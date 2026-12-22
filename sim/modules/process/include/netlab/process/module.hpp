@@ -611,6 +611,10 @@ public:
     // True while the endsim interrupts are being delivered: an end-of-simulation procedure cannot
     // be scheduled from inside one (Network::run_until says what the reference does).
     bool delivering_endsim() const { return delivering_endsim_.load(std::memory_order_relaxed); }
+    // True from the moment the end phase begins. An interrupt that is neither an endsim interrupt
+    // nor an end-of-simulation procedure and is delivered after that was scheduled for exactly the
+    // end of the run, and the reference never executes one (finding K60).
+    bool end_phase() const { return end_phase_.load(std::memory_order_relaxed); }
     // Ask a module's live processes (or every module's) to run their diagnostic block. This is
     // the caller that the reference's debugger is: the block says what the model wants to say
     // about itself, through the log. Nothing in a run calls it.
@@ -849,6 +853,7 @@ private:
     bool started_ = false;
     bool finished_ = false;
     std::atomic<bool> delivering_endsim_{false};
+    std::atomic<bool> end_phase_{false};  // set once, when the end phase begins (finding K60)
     // The instant the run began, which is where every object-attached statistic's series opens.
     SimTime run_start_{};
 };

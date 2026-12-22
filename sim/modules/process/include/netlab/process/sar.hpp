@@ -41,8 +41,10 @@ enum class SarBufType : std::uint8_t { Segment, Reassembly, Resegment };
 inline constexpr unsigned OPC_SAR_BUF_OPT_DEFAULT = 0u;
 inline constexpr unsigned OPC_SAR_BUF_OPT_PK_BNDRY = 1u << 0;    // a segment never spans two SDUs
 inline constexpr unsigned OPC_SAR_BUF_OPT_SEG_PAD = 1u << 1;     // a short segment is padded out
-inline constexpr unsigned OPC_SAR_BUF_OPT_FLUSH_TIMED = 1u << 2;  // partials expire after a timeout
-inline constexpr unsigned OPC_SAR_BUF_OPT_FLUSH_AUTO = 1u << 3;   // the expiry is checked on insert
+// The kernel's bits (p_sr_const.h:34-35): AUTO is 4 and TIMED is 8. They were the other way round
+// here until finding K57, with a translation at the C boundary.
+inline constexpr unsigned OPC_SAR_BUF_OPT_FLUSH_AUTO = 1u << 2;   // the expiry is checked on insert
+inline constexpr unsigned OPC_SAR_BUF_OPT_FLUSH_TIMED = 1u << 3;  // partials expire after a timeout
 
 class SarBuffer {
 public:

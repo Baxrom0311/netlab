@@ -575,6 +575,7 @@ std::optional<int> Network::declared_stat_dim(ObjId module_id, std::string_view 
 KpStatus Network::run_until(SimTime end, bool final) {
     if (finished_) return kp_fail(KpError::SimEnded);
     if (end < sim_->now()) return kp_fail(KpError::InvalidArgument);
+    const SimTime entered_at = sim_->now();
     if (!started_) {
         // Compound attribute defaults (ProcessModelRegistry::add_declarer), in module creation
         // order, before anything runs and while the object tree may still grow.
@@ -596,7 +597,22 @@ KpStatus Network::run_until(SimTime end, bool final) {
             }
         }
     }
-    auto r = sim_->run_until(end);
+    // The last step of a run stops short of `end`: the reference ends a run when its clock would
+    // have to ADVANCE to a time at or past the duration, so an event at exactly the duration is
+    // never executed. MEASURED on the reference kernel with the K54 probe
+    // (~/netlab-oracles/opnet/ema/src/NLENDmk.em.c): a self interrupt for t = 1.0 under
+    // -duration 1 (modes 0 and 1), for 0.5 under -duration 0.5 and for 0.25 under -duration 0.25
+    // (mode 3) each produce no line, while the interrupt before each does, and the event count is
+    // the same with the first of them and without. Until finding K60 this ran such an event and
+    // then the end phase, so everything periodic whose period divides the duration fired once
+    // more than the reference's. A step that is not the last (`final == false`) still includes
+    // its bound, because the run goes on from there.
+    // A run of NO duration is the same rule and looks like the opposite: the clock never has to
+    // advance, so everything at the starting instant runs. Under -duration 0 both begsim
+    // interrupts and a self interrupt one of them scheduled for the current time all printed
+    // (mode 9), then the end.
+    const bool zero_length = final && end == entered_at;
+    auto r = (final && !zero_length) ? sim_->run_before(end) : sim_->run_until(end);
     if (!r) {
         report(RunError{RunError::Kind::Kernel, kInvalidObjId, std::string("kernel: ") + std::string(kernel::to_string(r.error()))});
         return kp_fail(KpError::Kernel);
@@ -617,11 +633,20 @@ KpStatus Network::run_until(SimTime end, bool final) {
         //   4. one scheduled from inside an endsim interrupt is refused (`Cannot schedule endsim
         //      procedure call during delivery of ENDSIM interrupts`), never runs, and the run goes
         //      on to the next module's endsim interrupt.
-        // Ours in two respects. The tie between two modules scheduling at the same instant is
+        //   5. the NUMBER of things the end runs is fixed when the end begins: the procedures
+        //      pending at that moment plus the endsim interrupts. Every procedure of (2) therefore
+        //      takes the place of something at the back of the line -- first the endsim
+        //      interrupts, from the end of the module order, and once those are gone the later
+        //      procedures of (2) themselves. Measured in five modes of the same probe: one late
+        //      procedure and the second module's endsim interrupt is never delivered (mode 2); two
+        //      and neither module gets one (mode 5); three or four and the third and fourth never
+        //      run either (modes 7 and 8); the event count is 14 in every one. It reads as a
+        //      defect of the reference kernel, and it is what the reference does, so it is what
+        //      this does (finding K59; until 2026-12-22 every procedure ran and every interrupt
+        //      was delivered here).
+        // Ours in one respect. The tie between two modules scheduling at the same instant is
         // module creation order here; the reference's is the order their events executed, which
-        // a partitioned run does not have. And the reference kernel LOSES one endsim interrupt,
-        // from the end of the module order, for every procedure of (2) -- with two of them a
-        // two-module network got no endsim interrupt at all. That is not reproduced (K59).
+        // a partitioned run does not have.
         //
         // Each procedure is posted and run to completion before the next is posted: the
         // reference's models share file-scope state across modules in these procedures (the OT
@@ -643,16 +668,24 @@ KpStatus Network::run_until(SimTime end, bool final) {
                              [](const PendingCall& x, const PendingCall& y) { return x.call.at < y.call.at; });
             return pending;
         };
+        // From here on the kernel is only stepped at `t` to run what the end phase posts. What the
+        // models themselves left queued for `t` is still in those queues and comes out first; each
+        // module drops it unexecuted (ProcessorModule::handle), which is the reference's behaviour.
+        end_phase_.store(true, std::memory_order_relaxed);
         bool kernel_ok = true;
+        // (5): how many things the end may still run. Counted in the first round, before any
+        // procedure has had the chance to schedule another.
+        std::size_t end_budget = 0;
+        for (auto& m : mods_)
+            if (!m->disabled_ && m->intrpts_.endsim) ++end_budget;
         for (int round = 0; kernel_ok; ++round) {
             auto pending = take_end_calls();
             if (pending.empty()) break;
-            if (round == 64) {
-                report(RunError{RunError::Kind::Kp, kInvalidObjId,
-                                "end-of-simulation procedures kept scheduling more of themselves; stopped after 64 rounds", t});
-                break;
-            }
+            if (round == 0) end_budget += pending.size();
+            if (end_budget == 0) break;  // (5): the rest never run; take_end_calls has discarded them
             for (auto& p : pending) {
+                if (end_budget == 0) break;
+                --end_budget;
                 auto& c = p.call;
                 auto env = std::make_shared<ProcessorModule::Envelope>();
                 env->type = IntrptType::Procedure;
@@ -675,14 +708,20 @@ KpStatus Network::run_until(SimTime end, bool final) {
         }
         if (kernel_ok) {
             delivering_endsim_.store(true, std::memory_order_relaxed);
+            std::size_t posted = 0;
             for (auto& m : mods_) {
                 if (m->disabled_ || !m->intrpts_.endsim) continue;
+                if (end_budget == 0) break;  // (5): lost, from the end of the module order
+                --end_budget;
                 if (auto p = post_type(*m, t, IntrptType::EndSim, 0, kInvalidObjId, std::numeric_limits<kernel::Priority>::max()); !p) {
                     delivering_endsim_.store(false, std::memory_order_relaxed);
                     return p;
                 }
+                ++posted;
             }
-            kernel_ok = static_cast<bool>(sim_->run_until(t));
+            // With nothing posted the kernel is not stepped at all: what the models left queued
+            // for `t` stays queued, unexecuted, and the run costs no window for it.
+            if (posted != 0) kernel_ok = static_cast<bool>(sim_->run_until(t));
             delivering_endsim_.store(false, std::memory_order_relaxed);
             // Refused, and said so; nothing is left behind to run in a later call.
             for (auto& m : mods_) m->end_calls_.clear();

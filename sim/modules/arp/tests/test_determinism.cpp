@@ -128,7 +128,7 @@ TEST_CASE("ARP results are identical for 1/2/4 partitions and 1/2/4/8 threads",
     CHECK(base.counters[13] == 4);  // entries_created with a cache of two: replacement happened
     CHECK(base.counters[14] == 1);  // entries_expired
     CHECK(base.counters[15] == 1);  // entries_failed: the next hop nobody owns was given up
-    CHECK(base.counters[16] == 19);  // sweeps
+    CHECK(base.counters[16] == 18);  // sweeps; 19 until K60: the one at exactly the duration never runs
     REQUIRE(!base.frames.empty());
     REQUIRE(!base.up.empty());
     REQUIRE(!base.cache.empty());

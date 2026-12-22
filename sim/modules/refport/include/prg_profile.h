@@ -26,9 +26,9 @@ typedef struct PrgT_Profile_Data_Entry {
 } PrgT_Profile_Data_Entry;
 
 #define PRGC_NIL_PROFILE_HANDLE                     ((PrgT_Profile_Handle) 0)
-#define PRGC_PROFILE_DATA_VALUE_UNDEFINED           (-1e100)
-#define PRGC_PROFILE_DATA_OPT_INCLUDE_INITIAL       0x1
-#define PRGC_PROFILE_DATA_OPT_INCLUDE_UNDEFINED     0x2
+#define PRGC_PROFILE_DATA_VALUE_UNDEFINED           2e+100
+#define PRGC_PROFILE_DATA_OPT_INCLUDE_INITIAL       2
+#define PRGC_PROFILE_DATA_OPT_INCLUDE_UNDEFINED     4
 #define PRGC_PROFILE_MERGE_OPT_START_TIME_FORCED    (1<<1)  /* prg_profile.h:94 -- not 0x1 */
 
 /* prg_profile_funcs.h:42 -- the array parameter decays, so this is a const char*. */

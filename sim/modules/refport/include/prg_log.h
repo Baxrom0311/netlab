@@ -28,9 +28,9 @@ typedef enum PrgT_Log_Severity_Type {
 } PrgT_Log_Severity_Type;
 
 typedef enum PrgT_Log_Value_Type {
-    PrgC_Log_Value_Type_String = 0,
-    PrgC_Log_Value_Type_Integer = 1,
-    PrgC_Log_Value_Type_Severity = 2
+    PrgC_Log_Value_Type_String = 2,
+    PrgC_Log_Value_Type_Integer = 0,
+    PrgC_Log_Value_Type_Severity = 3
 } PrgT_Log_Value_Type;
 
 typedef enum PrgT_Log_Store_Status {
@@ -38,14 +38,14 @@ typedef enum PrgT_Log_Store_Status {
     PrgC_Log_Store_Failure = 1
 } PrgT_Log_Store_Status;
 
-#define PrgC_Log_Store_Read                     1
+#define PrgC_Log_Store_Read                     0
 #define PrgC_Log_Col_Name_Severity              "Severity"
-#define PRGC_LOG_OPEN_OPT_WRITE                 0x1
-#define PRGC_LOG_OPEN_OPT_HIDE_DATE             0x2
-#define PRGC_LOG_OPEN_OPT_INCLUDE_SEVERITY      0x4
+#define PRGC_LOG_OPEN_OPT_WRITE                 2
+#define PRGC_LOG_OPEN_OPT_HIDE_DATE             8
+#define PRGC_LOG_OPEN_OPT_INCLUDE_SEVERITY      16
 #define PRGC_LOG_WRITE_OPT_COLUMN_NAME          0x1
-#define PRGC_LOG_ENTRY_WRITE_IGNORE_LIMIT       0x2
-#define PRGC_LOG_SIZE_NO_LIMIT                  (-1)
+#define PRGC_LOG_ENTRY_WRITE_IGNORE_LIMIT       1
+#define PRGC_LOG_SIZE_NO_LIMIT                  2147483647
 
 extern PrgT_Log_Store_Handle    prg_log_open (const char* name, const char* subname, int options,
                                               PrgT_Log_Store_Status* status_ptr);

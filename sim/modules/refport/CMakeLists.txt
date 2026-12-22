@@ -582,6 +582,7 @@ add_executable(netlab_refport_tests
   tests/test_placeholder_models.cpp
   tests/test_oms_resource.cpp
   tests/test_kp_wired.cpp
+  tests/test_kernel_constants.cpp
   tests/test_oms_ptree.cpp
   tests/tier4_c_probe.c
   tests/test_tier4_support.cpp)
