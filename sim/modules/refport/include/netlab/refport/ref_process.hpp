@@ -210,5 +210,9 @@ const RefModel& fddi_hub_proc_model();
 const RefModel& telecom_switch_model();
 // fddi/fddi_mac_v4.pr.m, the FDDI MAC (C form made by op_mko).
 const RefModel& fddi_mac_v4_model();
+// fddi/fddi_mac_interface.pr.m, the layer above the MAC in fddi_station_adv (C form made by op_mko).
+const RefModel& fddi_mac_interface_model();
+// tutorial_req/module/hla/Plane.pr.m, the one process of the tutorial's `Plane` node (C form made by op_mko).
+const RefModel& Plane_model();
 
 }  // namespace netlab::refport

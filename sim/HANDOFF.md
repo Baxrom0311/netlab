@@ -417,6 +417,13 @@ Findings K80 (what the MAC keeps at file scope, and `op_ev_time` now answering `
 for a handle `op_ev_valid` rejects -- read, not measured) and K82 (a 32-bit read of a 64-bit field,
 found by the same probe) are open.
 
+Two more on 2026-12-23, generated the same way: `fddi_mac_interface` completes `fddi_station_adv`
+(registry 104, D1 78, D2 74, control 36; two stations on a link deliver each other's packets
+after 14.9 us, the source's arithmetic), and `Plane` completes the HLA tutorial's `Plane` node
+(registry 105, D1 79, D2 75, uncovered 81, **control 35** -- the first move of that figure: the
+device has no transceiver). `Plane` runs until its first regular interrupt at 1 s, whose one
+action, `op_ima_obj_pos_get`, is refused by name (`docs/node-models.md` 2a).
+
 **Open, and worth knowing before the next tier.** The twelve files add file-scope state of their own -- the protocol
 table, the route-record callback table, the path tables, the first-call caches in
 `ip_sim_attr_cache` -- which is K50's subject and was left to the change that owns it.

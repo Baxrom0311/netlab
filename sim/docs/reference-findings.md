@@ -11375,7 +11375,11 @@ should not spend it again.
   conditional-uninitialized at :295, :331, :595, :599 and :707, the five of
   `tr_addr_resolve_sup.ex.c` in the same procedures. One of them is reached: `fddi_trace_active`
   is assigned only under `op_sim_debug ()` (:3716) and read at :3775 and :3802 on the paths that
-  change a MAC's operational mode.
+  change a MAC's operational mode. And in `fddi_mac_interface.pr.c` (ported 2026-12-23, the layer
+  above the MAC in `fddi_station_adv`), sometimes-uninitialized at :575: `high_dest_addr` is the
+  second operand of an `||` whose first call failing skips it, and the branch taken on that failure
+  is `fddi_gen_error`, which is `op_sim_end`, which does not return here (finding K42) -- the
+  site of `tr_mac_interface.pr.c:558`, in the same procedure of the twin model. Not reached.
 - **Ours:** `sim/modules/refport/ref/src/fddi_mac_v4.pr.c` and
   `sim/modules/refport/ref/include/fddi_addr_resolve_sup_v4.h` (verbatim);
   `sim/modules/refport/CMakeLists.txt` (the warning classes of (b) and (c), silenced for the two

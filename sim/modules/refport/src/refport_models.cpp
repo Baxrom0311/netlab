@@ -113,6 +113,20 @@ void _op_fddi_hub_proc_terminate(void);
 void _op_fddi_hub_proc_diag(void);
 void _op_fddi_hub_proc_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
 
+// The entry points ref/src/Plane.pr.c defines.
+void Plane(void);
+::VosT_Poolmem_Class_Desc* _op_Plane_init(int* init_block_ptr);
+void* _op_Plane_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_Plane_terminate(void);
+void _op_Plane_diag(void);
+void _op_Plane_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+// The entry points ref/src/fddi_mac_interface.pr.c defines.
+void fddi_mac_interface(void);
+::VosT_Poolmem_Class_Desc* _op_fddi_mac_interface_init(int* init_block_ptr);
+void* _op_fddi_mac_interface_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_fddi_mac_interface_terminate(void);
+void _op_fddi_mac_interface_diag(void);
+void _op_fddi_mac_interface_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
 // The entry points ref/src/fddi_mac_v4.pr.c defines.
 void fddi_mac_v4(void);
 ::VosT_Poolmem_Class_Desc* _op_fddi_mac_v4_init(int* init_block_ptr);
@@ -877,6 +891,97 @@ const FsmDef& tr_mac_interface_table() {
     return def;
 }
 
+// fddi/fddi_mac_interface.pr.m: the FDDI twin of tr_mac_interface above, between the source and
+// fddi_mac_v4 in `fddi_station_adv`. Shipped as a .pr.m only; ref/src/fddi_mac_interface.pr.c is
+// what the reference's own op_mko makes of it. The FSM is tr_mac_interface's -- the same six
+// states, the same seven transitions, the same tr_ labels (ref/src/fddi_mac_interface.pr.c:272-675)
+// -- and the code differs in four places: no priority distribution (every frame is `pri` 0), a
+// service class drawn per frame from op_dist_uniform (1.0) against the model's own `async mix`
+// (asynchronous when the draw is <= the mix, :432-447), `tk_class` always non-restricted, and the
+// branch that tr_mac_interface leaves at -4 (finding K76) seeds its variable with the
+// destination before the call here (:409-413). `async mix` is the model's third attribute; its default is the symbol
+// "50%", 0.5 (the map in the .pr.m: 0% 0.0, 25% 0.25, 50% 0.5, 75% 0.75, 100% 1.0).
+const FsmDef& fddi_mac_interface_table() {
+    static const FsmDef def = [] {
+        FsmDef d;
+        d.model = "fddi_mac_interface";
+        d.initial = "init";
+        d.states = {
+            {"init", false, "e0", "x0", "register at mac_if, install the request ICI, self interrupt"},
+            {"reg", false, "e1", "x1", "let the MAC register: one more self interrupt"},
+            {"idle", false, "e2", "x2", "wait for a packet from the source or from the MAC -- NO DEFAULT"},
+            {"appl layer arrival", true, "e3", "x3", "choose destination and service class, send to the MAC"},
+            {"mac layer arrival", true, "e4", "x4", "pass the delivered packet to stream 0"},
+            {"wait", false, "e5", "x5", "discover the MAC, read its address and ring, resolve the destination range"},
+        };
+        d.transitions = {
+            {"init", "reg", "default", "", "tr_0"},
+            {"reg", "wait", "default", "", "tr_12"},
+            {"idle", "appl layer arrival", "APPL_LAYER_PKT_ARRVL", "", "tr_4"},
+            {"idle", "mac layer arrival", "MAC_LAYER_PKT_ARRVL", "", "tr_9"},
+            {"appl layer arrival", "idle", "default", "", "tr_5"},
+            {"mac layer arrival", "idle", "default", "", "tr_10"},
+            {"wait", "idle", "default", "", "tr_13"},
+        };
+        d.state_vars = {
+            "Objid my_id", "Objid own_node_objid", "Objid subnet_objid", "Prohandle own_prohandle",
+            "char proc_model_name[20]", "OmsT_Pr_Handle own_process_record_handle", "int outstrm_to_mac",
+            "int instrm_from_mac", "Ici* intf_mac_req_iciptr", "int low_dest_index", "int high_dest_index",
+            "OpT_Int64 station_addr", "Packet* pkptr", "Objid ring_id", "double async_mix",
+            "OpT_Int64 destination_address", "OmsT_Aa_Address_Handle oms_aa_handle", "Objid mac_comp_objid",
+            "Objid mac_attr_objid",
+        };
+        d.temp_vars = {
+            "List* proc_record_handle_list_ptr", "int record_handle_list_size", "OmsT_Pr_Handle process_record_handle",
+            "Objid mac_module_objid", "int intrpt_type", "int intrpt_strm", "OpT_Int64 dest_addr", "int num_tries",
+            "double dval", "int svc_type", "char err_msg[128]", "int low_dest_addr", "int high_dest_addr",
+            "int integer_station_addr",
+        };
+        d.attributes = {
+            {"low dest address", process::AttrValue{std::int64_t{-2}}, "", "Minimum Dest Address (-2); Broadcast is -1", {}},
+            {"high dest address", process::AttrValue{std::int64_t{-2}}, "", "Maximum Dest Address (-2); Broadcast is -1", {}},
+            {"async mix", process::AttrValue{0.5}, "", "symbol 50%: the share of frames sent asynchronous", {}},
+        };
+        // fddi/fddi_mac_interface.pr.m sets `begsim intrpt`, as tr_mac_interface.pr.m does.
+        d.intrpts.begsim = true;
+        d.doc = "The reference's own fddi_mac_interface, generated from fddi/fddi_mac_interface.pr.m by the "
+                "reference's op_mko, driven by this engine.";
+        return d;
+    }();
+    return def;
+}
+
+// tutorial_req/module/hla/Plane.pr.m: the process of the HLA tutorial's `Plane` node, shipped as
+// a .pr.m only (ref/src/Plane.pr.c is op_mko's). Two states (ref/src/Plane.pr.c:121-161): `init`,
+// forced, keeps the node's object id; `wait`, unforced, returns to itself on every interrupt, and
+// on a REGULAR one reads the node's position "to have animation updated" (:153) and throws it away. The
+// .pr.m sets `begsim intrpt` (the bytes of tr_mac_interface.pr.m's) and an `intrpt interval` of
+// 1.0 s, so the first regular interrupt comes at 1 s -- and op_ima_obj_pos_get is REFUSED by name
+// here (src/opnet_c_shim.cpp: its last three results are geocentric x, y, z, which this product
+// does not compute). The model runs until then and stops there, by name.
+const FsmDef& Plane_table() {
+    static const FsmDef def = [] {
+        FsmDef d;
+        d.model = "Plane";
+        d.initial = "init";
+        d.states = {
+            {"init", true, "e0", "", "keep the parent node's object id"},
+            {"wait", false, "", "x1", "on a regular interrupt, read the node's position and discard it"},
+        };
+        d.transitions = {
+            {"init", "wait", "default", "", "tr_0"},
+            {"wait", "wait", "default", "", "tr_1"},
+        };
+        d.state_vars = {"Objid parent_id"};
+        d.intrpts.begsim = true;
+        d.intrpts.interval = SimTime::from_seconds(1.0);
+        d.doc = "The reference's own Plane (the HLA tutorial's node process), generated from its .pr.m by the "
+                "reference's op_mko, driven by this engine.";
+        return d;
+    }();
+    return def;
+}
+
 #define NETLAB_REF_MODEL(ident, name)                                                           \
     const RefModel ident{#name,           &name##_table(),        &name,            &_op_##name##_init, \
                          &_op_##name##_alloc, &_op_##name##_terminate, &_op_##name##_diag, &_op_##name##_svar, \
@@ -891,6 +996,8 @@ NETLAB_REF_MODEL(kFddiHubProc, fddi_hub_proc);
 NETLAB_REF_MODEL(kTelecomSwitch, telecom_switch);
 NETLAB_REF_MODEL(kTrMacInterface, tr_mac_interface);
 NETLAB_REF_MODEL(kFddiMacV4, fddi_mac_v4);
+NETLAB_REF_MODEL(kFddiMacInterface, fddi_mac_interface);
+NETLAB_REF_MODEL(kPlane, Plane);
 #undef NETLAB_REF_MODEL
 
 // oms_resource_manager keeps network-wide state (finding K50) on behalf of the child it spawns:
@@ -931,6 +1038,8 @@ const RefModel& fddi_hub_proc_model() { return kFddiHubProc; }
 const RefModel& telecom_switch_model() { return kTelecomSwitch; }
 const RefModel& tr_mac_interface_model() { return kTrMacInterface; }
 const RefModel& fddi_mac_v4_model() { return kFddiMacV4; }
+const RefModel& fddi_mac_interface_model() { return kFddiMacInterface; }
+const RefModel& Plane_model() { return kPlane; }
 
 process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
     // Every model's status is reported. ProcessModelRegistry::add REFUSES a duplicate rather than
@@ -950,7 +1059,7 @@ process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
     for (const RefModel* m : {&kSink, &kIpEncapV4, &kTrMacOpV2, &kIpSystemManagement, &kLegacyProtocols,
                               &kRouterSecurity, &kOmsResourceManager, &kOmsSimpleCpu,
                               &kTrLlcInterfaceV2, &kTrHubProc, &kFddiHubProc, &kTelecomSwitch,
-                              &kTrMacInterface, &kFddiMacV4}) {
+                              &kTrMacInterface, &kFddiMacV4, &kFddiMacInterface, &kPlane}) {
         if (auto r = add(*m); !r && first_failure) first_failure = r;
     }
     // oms_resource_manager's two compound model attributes: see declare_model_attributes.
