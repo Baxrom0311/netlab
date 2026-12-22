@@ -111,7 +111,15 @@ extern "C" const char* __lsan_default_suppressions() {
            "leak:oms_pkt_discard_sv_init\n"
            "leak:oms_pkt_discard_record_init\n"
            "leak:pnni_overload_obtain_pnni_pr_handle\n"
-           "leak:pnni_overload_comp_attr_obtain\n";
+           "leak:pnni_overload_comp_attr_obtain\n"
+           // the second round's, the same as refport/tests/test_ip_encap_v4.cpp, which says why
+           // (finding K93 for the buffer-pool demo); the pool's own storage is kept for the run
+           "leak:attr_def_bgutil_traf_config_parse\n"
+           "leak:oms_buffer_pool_demo.pr.c\n"
+           "leak:oms_buffer_pool_create_storage\n"
+           "leak:oms_buffer_create_storage\n"
+           "leak:smart_mac_config.pr.c\n"
+           "leak:docsis_attribute_definer.pr.c\n";
 }
 
 std::vector<model::Model> load_library() {
@@ -944,10 +952,13 @@ TEST_CASE("the library devices the tail models completed run, and do what their 
         CHECK(pmd != nullptr);       // a declared default row
     }
     SECTION("smac_config: alone, it finds no SMART MAC module and ends the run in the reference's words") {
+        // The search is init's exit executive (ref/src/smart_mac_config.pr.c:548-549), so the run
+        // ends while the process is leaving `init`, after its one self interrupt.
         const auto r = run_tail_device("smac_config", "smac_config", "smart_mac_config", 1.0, {}, {});
         CHECK(r.ended);
         CHECK(r.end_message.find("No Smart MAC modules/nodes located in the network.") != std::string::npos);
-        CHECK(r.state == "idle");
+        CHECK(r.state == "init");
+        CHECK(r.invocations == 2);
     }
     SECTION("starburst_end_sim_info: prints its benchmark line at the end of the run") {
         // Elapsed time 0 (a run reads no wall clock), one executed event -- the endsim interrupt
@@ -962,18 +973,26 @@ TEST_CASE("the library devices the tail models completed run, and do what their 
         CHECK(out == "BENCHMARK\t\t0\t1\t0\n");
     }
     SECTION("oms_buffer_pool_demo: three simple sources into the pool, each stream's delay recorded") {
+        // The sources' declared defaults: a 1024-bit packet a second from 10 s. Each stream has a
+        // buffer of its own and is served at `Byte Processing Rate` (10000 bytes a second), 12.8
+        // ms a packet, well inside a second: so every packet is served on arrival, delay 0, and
+        // ten arrive on each stream between 10 s and 19.5 s.
         std::vector<std::size_t> samples;
-        const auto r = run_tail_device("oms_buffer_pool_demo", "buffer_pool_demo", "oms_buffer_pool_demo", 10.0, {},
+        double worst = -1.0;
+        const auto r = run_tail_device("oms_buffer_pool_demo", "buffer_pool_demo", "oms_buffer_pool_demo", 19.5, {},
                                        [&](process::Network& net, const TailRun& t) {
                                            for (int k = 0; k < 3; ++k) {
                                                const auto* st = net.local_stat(t.module, "Strm Queuing Delay", k);
                                                samples.push_back(st ? st->size() : 0);
+                                               if (st)
+                                                   for (const auto& x : *st) worst = std::max(worst, x.value);
                                            }
                                        });
-        INFO("samples " << samples[0] << " " << samples[1] << " " << samples[2]);
+        INFO("samples " << samples[0] << " " << samples[1] << " " << samples[2] << ", worst " << worst);
         CHECK(r.errors.empty());
         CHECK(r.state == "wait");
         CHECK(samples == std::vector<std::size_t>{10, 10, 10});
+        CHECK(worst == 0.0);
     }
 }
 
