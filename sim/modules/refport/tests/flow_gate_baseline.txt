@@ -145,16 +145,31 @@ oms_pipeline.ex.c
 oms_basetraf.ex.c          conditional-uninitialized=1 sometimes-uninitialized=1
 oms_bgutil.ex.c            conditional-uninitialized=5 sometimes-uninitialized=3
 
-# The support tier, 2026-12-22: twelve files, no site in any of them under Clang 21.1.8.
+# The support tier, 2026-12-22: twelve files, three sites in two of them under Clang 21.1.8. (This
+# line said "no site in any of them" for an hour; that was measured with the files' -Werror
+# compile lines, which do not carry -Wconditional-uninitialized, and the gate itself said
+# otherwise the first time it ran.) Each was read:
+#   oms_buffer.ex.c:1744 `del_dev` -- REAL, finding K68. oms_buffer_dequeue computes it only when
+#                        the BUFFER collects the delay-deviation statistic (:1724-1734) and then
+#                        writes it to every POOL above that collects it (:1736-1748), so a pool
+#                        that collects it over a buffer that does not is written an
+#                        uninitialised double.
+#   oms_ptree.ex.c:1531 and :1645 `curr_node_ptr` -- not reachable. Both follow
+#                        `while (entry_index->stack_size)` and read what the loop assigned; with
+#                        an empty stack on entry they would read nothing assigned. The two
+#                        procedures are static and their only callers (:2551, :2565, :2582, :2592,
+#                        all in oms_ptree_entry_access) push the root first when the stack is
+#                        empty (:2520-2528). The compiler cannot see that; the count stays as the
+#                        record of where the class lives.
 ip_higher_layer_proto_reg_sup.ex.c
 ip_mcast_support.ex.c
 ip_rte_slot.ex.c
 ip_sim_attr_cache.ex.c
 umts_gtp_support.ex.c
-oms_buffer.ex.c
+oms_buffer.ex.c            conditional-uninitialized=1
 oms_dim_stat_support.ex.c
 oms_dl.ex.c
 oms_log_support.ex.c
 oms_path_support.ex.c
-oms_ptree.ex.c
+oms_ptree.ex.c             conditional-uninitialized=2
 oms_rr.ex.c

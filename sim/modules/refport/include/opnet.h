@@ -96,7 +96,16 @@ typedef OpT_Sar_Size    SimT_Sar_Size;
 #ifdef __cplusplus
 typedef void*           (*SimT_Pk_Fd_Struct_Copy_Proc) (void* org_ptr, size_t size);
 #else
+/* An open parameter list is exactly what -Wstrict-prototypes exists to refuse, and it is meant
+ * here; Clang has the warning on for this module's own C, GCC does not. */
+#  if defined(__clang__)
+#    pragma clang diagnostic push
+#    pragma clang diagnostic ignored "-Wstrict-prototypes"
+#  endif
 typedef void*           (*SimT_Pk_Fd_Struct_Copy_Proc) ();
+#  if defined(__clang__)
+#    pragma clang diagnostic pop
+#  endif
 #endif
 typedef struct SimT_Apptrack_State* Apptrackhandle;
 typedef void*           Modulation_Handle;

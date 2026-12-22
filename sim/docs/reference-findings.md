@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 47
+    open findings: 48
 
 ## Settled by a reading, and NOT a finding
 
@@ -10425,6 +10425,10 @@ should not spend it again.
   * The handle is for reading. A nested packet is shared between the copies of its outer packet
     here, where the reference copies deeply, so a write through it would reach every copy.
   * The get form with a format name is refused by name (`unimplemented`), having no caller.
+- **Observable:** before the fix, every reference caller that asked for the tracer inside a
+  packet was told there was none -- `oms_rr`'s route record never reached its callback, and
+  `oms_bgutil`'s tracer handling took its "unable to get the tracer" branches. No ported model
+  reached either; the first caller that ran was this tier's.
 - **Tests:** `netlab_refport_tests [omsrr]` -- oms_rr_info_update finds the flagged packet by its
   format through `oms_rr_route_pkt_get` and calls the registered callback with it.
 
@@ -10486,7 +10490,7 @@ should not spend it again.
 - **How it was found:** `utilities/oms/oms_ptree.ex.c` moves its route arrays with it on every
   insertion past the second; the first [ptree] case died in `oms_ptree_entry_add` on a node with
   no route.
-- **Observable (before):** an IPv6 address built from an array was zeros and the array was
+- **Observable:** before the fix, an IPv6 address built from an array was zeros and the array was
   overwritten; an `oms_dt` table lost its contents when it grew. Whether any figure in a
   document rested on either is not known; none of the validation cases uses IPv6 or grows a
   table past its first allocation that I could establish, and that is a reading, not a run.
@@ -10507,6 +10511,9 @@ should not spend it again.
   comment that said no reference site frees one. The first site that ran,
   `oms_rr_info_update`, freed the inside of a `std::string` (AddressSanitizer: attempting free on
   address which was not malloc()-ed).
+- **Observable:** before the fix, a bad free in the first reference caller that freed a key (an
+  abort under AddressSanitizer, heap corruption without it); for a caller that only read the
+  keys, nothing.
 - **Tests:** `netlab_refport_tests [omsrr]`. Falsified by restoring the old body.
 
 ### K67 — the reference's oms_buffer leaks three list headers for every pool and buffer it destroys
@@ -10526,3 +10533,24 @@ should not spend it again.
 - **Observable:** memory only. Measured by `netlab_refport_tests [omsbuffer]` under
   LeakSanitizer: 120 bytes in 3 allocations for the one pool and one buffer the case builds.
 - **Tests:** `netlab_refport_tests [omsbuffer]`.
+
+### K68 — the reference's oms_buffer_dequeue writes an uninitialised delay deviation to a pool
+
+- **Module:** refport (utilities/oms)
+- **Status:** open 2026-12-22, VERIFIED -- the reference's, compiled and not patched; found by the
+  flow gate, read by hand
+- **Reference:** `utilities/oms/oms_buffer.ex.c:1676-1740` (`:1680-1744` in our copy). `del_dev`
+  is assigned at `:1725` only inside `if (buffer_ptr->stats [OmsC_Buffer_Stat_Queuing_Delay_Dev]
+  .used)`, and `:1739-1740` then writes it with `OMS_STAT_WRITE_T` to every pool above the buffer
+  that has that statistic in use.
+- **Ours:** `sim/modules/refport/ref/src/oms_buffer.ex.c` (verbatim),
+  `sim/modules/refport/tests/flow_gate_baseline.txt` (the site, counted and explained)
+- **What differs:** nothing between the two sides; it is the reference's own code. A pool that
+  collects the queuing-delay deviation over a buffer that does not is written whatever was on the
+  stack.
+- **Observable:** one garbage sample per dequeue in that pool's "queuing delay deviation"
+  statistic, in that configuration only. Not reproduced by a test here: no ported model builds
+  such a pool, and the tier's own case passes no statistics at all. The two other sites the gate
+  counted in this tier (`oms_ptree.ex.c:1531`, `:1645` in our copy) were read and are not
+  reachable; the baseline file says why.
+- **Tests:** `netlab_refport_flow_gate` counts the site and fails if the count moves.
