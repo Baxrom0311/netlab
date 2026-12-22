@@ -399,7 +399,8 @@ with it, because their one process is empty in the reference.
 On the merge with the token-ring devices' work (`tr_mac_interface`, one device) the census was
 measured again, not added: registry 102, D1 65, D2 61, one short 76, control 36. The hub cases'
 arrival pin went from 160 us to the link's 1 ms on that merge, because `Network::add_link` now
-gives the link's rate to a transceiver that states none; and the generator's driver now refuses
+gives the link's rate to a transceiver that states none (finding K79, closed; the branch had
+numbered it K73, which is main's); and the generator's driver now refuses
 a batch the VM did not finish instead of recording its models as having no output, which is how
 its first run lost 36.
 

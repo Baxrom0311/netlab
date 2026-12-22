@@ -11159,3 +11159,30 @@ should not spend it again.
   two objects, each writing its own zero. `netlab_refport_flow_gate` counts the sites of (d) and
   (e) and fails if the count moves. (b) and (c) have no test: the case here registers no queue
   statistics and asks for no convergence file.
+
+### K79 — a library transceiver that leaves its rate to the link ran at our model's 100 Mbit/s whatever the link said
+
+- **Module:** process (link set-up), model (device instantiation)
+- **Status:** closed 2026-12-22, VERIFIED on the merge of this branch with `origin/main` (#291):
+  the token-ring devices' work fixed the same defect in `Network::add_link` independently, and
+  measured the reference's side twice (see there). Taken on `sim/k58-and-igrp` as "K73" before
+  main's K71-K76 existed; that number is main's ("the reference charges a packet only for the
+  fields that are set"), the merge dropped this entry, and it is recorded here under its own id.
+  The commit that found it (`589441b9`) still says K73 in its message; that commit message is the
+  only place the old number survives.
+- **Reference:** `pipeline_stages/dpt_txdel.ps.c:39-45` -- a point-to-point transmission takes the
+  packet's length divided by the TRANSMITTER CHANNEL's data rate (`OPC_TDA_PT_TX_DRATE`). The
+  node models leave that rate unset on most transceivers: all 120 of the four `tr*_hub_adv`
+  devices' do, and 9735 of the library's 9987 transceivers state none.
+- **Ours:** `sim/modules/process/src/network.cpp` (`Network::add_link`: a transceiver whose rate
+  nobody stated takes the link's, `rate_stated_`); `sim/modules/model/src/device_instance.cpp`
+  (copies a rate only when the document has one).
+- **What differed:** on a 16 Mbit/s link a 16000-bit frame reached a library token-ring hub's
+  process 160 us after its first bit -- the receiver model's 100 Mbit/s default -- where
+  16000 / 1.6e7 is 1 ms.
+- **Observable:** every delay through a library device whose transceivers state no rate, on a link
+  whose rate is not 100 Mbit/s. Nothing published depended on it.
+- **Tests:** `netlab_device_coverage_tests`, "each library token-ring and FDDI hub passes a frame
+  from one client to the next connected port": the hop is the link's 1 us plus 1 ms, and was
+  160 us on this branch before the merge. "a token-ring port's cost follows the link's rate"
+  (main's) pins the same fix through the spanning-tree cost.

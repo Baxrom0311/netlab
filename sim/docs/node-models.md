@@ -214,7 +214,8 @@ clients on its first, second and last port and asserts where each client's frame
 and what the hub's own `Traffic Forwarded` statistic recorded -- port 0 to port 1, port 1 past
 every unconnected port to the last, the last wrapping to port 0, each hop the link's 1 us and
 the 1 ms a 16000-bit frame takes at the link's 16 Mbit/s. (On the branch alone that pin was
-160 us: a library transceiver that states no rate ran at the receiver model's 100 Mbit/s. The
+160 us: a library transceiver that states no rate ran at the receiver model's 100 Mbit/s,
+finding K79, now closed. The
 token-ring devices' work found and fixed the same thing in `Network::add_link` first, and on
 the merge the pin became the 1 ms without a line of the hub changing.) One limit, asserted
 rather than left out: a hub with a client in another partition is refused by name
