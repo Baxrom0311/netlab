@@ -139,12 +139,14 @@ TEST_CASE("ip_sim_attr_cache reads each simulation attribute once", "[refport][e
     // case in the binary that may call these two getters: a second network would be told the
     // first one's values (K50).
     struct {
-        Boolean igmp_first = OPC_FALSE, igmp_second = OPC_FALSE;
+        Boolean igmp_first = OPC_TRUE, igmp_second = OPC_TRUE;
         int imp_exp_first = -1, imp_exp_second = -1;
     } s;
     Script script;
     script.setup = [](process::Network& net, process::ObjId, process::ObjId) {
-        net.set_sim_attr("IGMP Sim Efficiency", process::AttrValue{std::int64_t{1}});
+        // Both values are the opposite of the file's own defaults (:28 OPC_TRUE, :30 0), so an
+        // answer that came from the default and not from the attribute is seen.
+        net.set_sim_attr("IGMP Sim Efficiency", process::AttrValue{std::int64_t{0}});
         net.set_sim_attr("IP Routing Table Export/Import", process::AttrValue{std::int64_t{2}});
     };
     script.begin = [&s] {
@@ -156,9 +158,9 @@ TEST_CASE("ip_sim_attr_cache reads each simulation attribute once", "[refport][e
     const ScriptRun run = run_script(script);
     INFO("run errors: " << joined(run.errors));
     CHECK(run.errors.empty());
-    CHECK(s.igmp_first == OPC_TRUE);
+    CHECK(s.igmp_first == OPC_FALSE);
     CHECK(s.imp_exp_first == 2);
-    CHECK(s.igmp_second == OPC_TRUE);
+    CHECK(s.igmp_second == OPC_FALSE);
     CHECK(s.imp_exp_second == 2);
 }
 
