@@ -1701,6 +1701,9 @@ structure contents.
 Every `.pk.m` below was decoded from the binary with a length-prefixed-string tokeniser plus `xxd`.
 **VERIFIED** `[pk]`.
 
+UNREPRODUCIBLE (2026-12-09, `f9012764`): the tokeniser was not committed. The names can be re-read with `strings` and the widths with
+`xxd` at the offsets, by hand; no script in the tree does it.
+
 ### 7.1 Common header accounting
 
 **VERIFIED** `[pk]`, and `[msg.ex]` (`ospf_message_dd_header_size`, `ospf_message_lsr_header_size`,
@@ -3029,7 +3032,7 @@ simulation aborts with a fatal error. Its children:
 
 | child | notes |
 |---|---|
-| `Processes` | a table; one row per OSPF process. The children `[v2.c]` reads from each row are `Process Tag` (string, default **`1`** — **VERIFIED** `[attr]`), `Instance ID` (int32), `VRF Name` (64-char string, default **`None`** — **VERIFIED** `[attr]`), `Version` and `Process Parameters` (§12.3). **`Instance ID` and `Version` are read by `[v2.c]` line 2925/2929 but are not declared anywhere in `ospf_v2.pr.m`** — a grep for the string `Instance ID` over all of `~/opnet_std/std` matches only `[v2.c]` and `[msg.ex]` — so they must be promoted into the OSPF attribute tree from a model file that is not in the extracted library. **Their defaults and symbol maps are therefore UNVERIFIED**; only the fact that the model reads them, and that the version value is compared against `OspfC_Version_2`/`_3`, is verified |
+| `Processes` | a table; one row per OSPF process. The children `[v2.c]` reads from each row are `Process Tag` (string, default **`1`** — **VERIFIED** `[attr]`), `Instance ID` (int32), `VRF Name` (64-char string, default **`None`** — **VERIFIED** `[attr]`), `Version` and `Process Parameters` (§12.3). **`Instance ID` and `Version` are read by `[v2.c]` line 2925/2929 but are not declared anywhere in `ospf_v2.pr.m`** — a grep for the string `Instance ID` over all of `~/opnet_std/std` matches only `[v2.c]` and `[msg.ex]` — so they must be promoted into the OSPF attribute tree from a model file that is not in the extracted library. **Their defaults and symbol maps are therefore UNVERIFIED**; only the fact that the model reads them, and that the version value is compared against `OspfC_Version_2`/`_3`, is verified **CORRECTED 2026-12-22 (#267): the sentence above is wrong, and so is its conclusion.** Both names are in `ospf_v2.pr.m`: `strings -n 3 ospf/ospf_v2.pr.m` prints `Instance ID` followed by `Not Configured` twice and the text "Specifies the Instance ID that will be used by the interfaces running this particular OSPF process", and `Version` followed by "Identifies the version of OSPF the process ... Default value is v2". A plain `grep -r` reports a binary file as a match without printing a line, which is the likely reason the original search listed only the two C files; `grep -rlaF 'Instance ID' ~/opnet_std/std` lists `ospf/ospf_v2.pr.c`, `ospf/ospf_msg_v2.ex.c` and `ospf/ospf_v2.pr.m`. So the attributes are declared in the extracted library, `Instance ID` defaults to the symbol `Not Configured` and `Version` to v2; the numeric value behind `Not Configured` was not decoded here |
 | `Interface Information` | the per-interface table (§12.4); its help text says the defaults were taken from RFC 2328 |
 | `Loopback Interfaces` | per-loopback `Name` and `Area ID` |
 

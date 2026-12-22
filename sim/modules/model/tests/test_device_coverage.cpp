@@ -286,6 +286,10 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     CHECK(c.model_complete >= c.module_less);   // D1 contains D0
     CHECK(c.buildable <= c.model_complete);     // D2 is a subset of D1
     CHECK(c.model_complete + c.partial + c.uncovered == c.devices);
+    // The two remaining rows of the census table in node-models.md. The identity above fixes
+    // their sum and not the split, so the table was published with two rows nothing asserted.
+    CHECK(c.partial == 257);
+    CHECK(c.uncovered == 97);
     // Every model-complete device has an empty missing list and every other device has a non-empty
     // one: the predicate and the list say the same thing.
     std::size_t complete = 0;

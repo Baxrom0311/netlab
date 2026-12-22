@@ -489,7 +489,7 @@ and a quadratic cost would be 8.
   `netlab_ui_frame_tests` 54 s, `netlab_ui_run_tests` 21 s).
 - **Clang 21.1.8 + ASan/UBSan**, separate build directory: the same five suites pass (process 19 s).
   Re-run after the cost review: `netlab_ui_process_tests` 54 cases / 1149 assertions and
-  `netlab_ui_core_tests` 147 / 7119 both pass under Clang + ASan/UBSan.
+  `netlab_ui_core_tests` 147 / 7119 both pass under Clang + ASan/UBSan. (Count recorded 2026-12-12 in `7e1b7985`.)
 - **GCC optimised, no sanitizers**: `netlab_ui_process_tests` and `netlab_ui_core_tests` pass, and
   are where the right-hand column of 8.1 comes from.
 - **TSAN** is not applicable: nothing in this library starts a thread.
@@ -497,7 +497,7 @@ and a quadratic cost would be 8.
   but the two gates below. Re-run after the cost review: 35 of 35, 509 s wall with `-j4`.
 - The process suite was run **three times in each build** after the review, because a cost test
   that is flaky is worse than none: 54 cases and 1149 assertions, same result each time, in the
-  development build, the optimised one and under Clang.
+  development build, the optimised one and under Clang. (Count recorded 2026-12-12 in `7e1b7985`.)
 - The two long validation gates (`netlab_validate_suite`,
   `netlab_validate_case_eth_coax_collisions`, about 40 minutes between them) were not re-run:
   nothing here touches a module they cover.
@@ -548,7 +548,7 @@ state has a transition out - **no warnings at all**, so three real costs in this
 multiplied by zero in its own cost test. All four figures below are the median of five to nine
 timings inside one run, on the project server (32 cores, shared with other agents building at the
 time), both columns GCC 15.2, the left unoptimised with ASan and UBSan and the right
-`-DNETLAB_SANITIZE=OFF -DCMAKE_BUILD_TYPE=Release`.
+`-DNETLAB_SANITIZE=OFF -DCMAKE_BUILD_TYPE=Release`. (Count recorded 2026-12-12 in `7e1b7985`.)
 
 | | development, before | development, after | optimised, before | optimised, after |
 |---|---|---|---|---|
@@ -682,7 +682,7 @@ first widget), `QT_QPA_PLATFORM=offscreen`. **59 test cases, 1286 assertions** -
 built, and the rest from the two independent reviews of it.
 `netlab_ui_core_tests` for the layout, the order arithmetic, the warnings and the two new commands,
 which took that suite from 134 cases and 6892 assertions to 147 and 7119 (measured by
-building it without the new file and with it).
+building it without the new file and with it). (Counts recorded 2026-12-12 in `5283c6b3`.)
 
 Gestures are **real Qt events** - `QMouseEvent`, `QWheelEvent`, `QKeyEvent` sent through
 `QApplication::sendEvent` to the widget that would receive them, which for the pointer is the

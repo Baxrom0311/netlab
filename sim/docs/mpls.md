@@ -227,7 +227,7 @@ object id, so each reads the interface off its own module over its own copy -- w
 
 ## Tests
 
-`netlab_mpls_tests`, 123 cases. The acceptance tests of spec 25 are named after their numbers:
+`netlab_mpls_tests`, 123 cases. The acceptance tests of spec 25 are named after their numbers: (Count recorded 2026-12-10 in `a6a5a414`.)
 
 | Tests | File |
 |---|---|

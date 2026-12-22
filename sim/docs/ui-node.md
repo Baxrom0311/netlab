@@ -38,7 +38,7 @@ Neither view owns any geometry. Where a box is, where a wire runs and what is un
 `sim/ui/core`, computed over the model with no widget in sight — so the arithmetic that decides
 what a click lands on is checked in a suite that needs no display (`netlab_ui_core_tests`, 23
 cases of it). That is `sim/docs/ui-canvas.md` 3.3's rule, and section 3 below is why it matters
-more here than it did there.
+more here than it did there. (Count recorded 2026-12-12 in `dde43494`.)
 
 ## 2. The interaction model
 
@@ -480,7 +480,7 @@ so that there is one spelling of "queue" and a status line and a combo box canno
 revision. Catch2 with its own `main()` (a `QApplication` has to exist before the first widget),
 `QT_QPA_PLATFORM=offscreen` on the ctest test and defaulted in the binary. Plus **25 cases, 180
 assertions** in `netlab_ui_core_tests` for the layout and the new command. (The review that
-followed this piece added 8 cases here and 2 there; it was 71/1074 and 23/169 when it started.)
+followed this piece added 8 cases here and 2 there; it was 71/1074 and 23/169 when it started.) (Counts recorded 2026-12-12 in `81c14234`.)
 
 Everything is driven by posting real Qt events at the views — `QApplication::sendEvent` to the
 scroll areas' viewports, which is where a `QAbstractScrollArea` receives them — or by the widgets'
@@ -555,7 +555,7 @@ and the next. The two measurements are now interleaved and the ratio taken per r
 
 | | |
 |---|---|
-| GCC 15.2, development build | `netlab_ui_node_tests` (79 cases), `netlab_ui_core_tests` (159 cases), `netlab_ui_frame_tests` (43), `netlab_ui_canvas_tests` (47), `netlab_ui_run_tests` (46) - all pass |
+| GCC 15.2, development build | `netlab_ui_node_tests` (79 cases), `netlab_ui_core_tests` (159 cases), `netlab_ui_frame_tests` (43), `netlab_ui_canvas_tests` (47), `netlab_ui_run_tests` (46) - all pass (Counts recorded 2026-12-12 in `d5eec650`.) |
 | GCC 15.2, optimised (`-DNETLAB_SANITIZE=OFF -DCMAKE_BUILD_TYPE=Release`) | `netlab_ui_node_tests`, `netlab_ui_core_tests` - all pass |
 | Clang 21.1, development build (ASan+UBSan) | `netlab_ui_node_tests`, `netlab_ui_core_tests` - all pass |
 | `netlab-studio` | rebuilt, and both checks of section 8 re-run: the packed fixture opens with no diagnostic and the negative control is still refused by name |
