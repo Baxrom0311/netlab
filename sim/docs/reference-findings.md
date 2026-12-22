@@ -10443,9 +10443,9 @@ should not spend it again.
   the tree before the change (`6e907fb4`), and `netlab_validate_case_eth_coax_collisions`
   printed the same 70 lines as before; every case compares a window that ends before the
   duration or a statistic the last instant does not feed. What moved is in the module suites:
-  ten assertions in six of them had counted the firing at the last instant (arp 3, rip 2, tcp
-  1, apps 1, cli 1, framerelay 1 by way of its run length, process 1) and each is changed with
-  its reason beside it.
+  nineteen assertions in seven of them had counted the firing at the last instant (wireless 8,
+  arp 3, rip 2, apps 2, tcp 1, cli 1, framerelay 1 by way of its run length, process 1) and
+  each is changed with its reason beside it.
 - **Tests:** `netlab_process_tests "an interrupt scheduled for exactly the duration is never
   executed, as in the reference"` (it also steps a run in two and checks that the first step
   includes its bound); `netlab_atm_tests "a run of no duration carries nothing off the node it

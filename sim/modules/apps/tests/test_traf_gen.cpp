@@ -70,10 +70,12 @@ TEST_CASE("simple_source with the shipped defaults", "[trafgen]") {
     const auto ia = g.stat("Generator.Packet Interarrival Time (secs)");
     REQUIRE(ia.size() == times.size());
     for (std::size_t i = 0; i < ia.size(); ++i) CHECK_THAT(ia[i].value, WithinAbs(1.0, 1e-12));
-    // every packet but the last reached the sink before the run ended (1 ms link delay)
+    // Every packet reached the sink before the run ended (1 ms link delay). Until 2026-12-22
+    // this was "every packet but the last": the last was the one generated at exactly the
+    // duration, which is no longer generated (finding K60).
     const auto* received = g.net.local_stat(g.sink, "Traffic Sink.Traffic Received (packets)");
     REQUIRE(received);
-    CHECK(received->size() == times.size() - 1);
+    CHECK(received->size() == times.size());
 }
 
 TEST_CASE("simple_source Stop Time and the Infinity symbol", "[trafgen]") {

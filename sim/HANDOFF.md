@@ -342,7 +342,7 @@ the end executes a fixed number of things, so a procedure scheduled during it co
 its endsim interrupt (K59, closed), and **an event scheduled for exactly the duration is never
 executed** (K60, closed) -- `kernel::Simulation::run_before` is the exclusive bound both front
 ends use for their last step. K60 changes what every run executes: anything periodic whose
-period divides the duration fires once less than it did, and ten assertions in six suites that
+period divides the duration fires once less than it did, and nineteen assertions in seven suites that
 had counted that last firing were changed, each with its reason beside it. `kp::op_ev_valid`
 means pending or executing (K56, closed); a test that asks from outside a process asks the
 module instead.
