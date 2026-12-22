@@ -180,20 +180,37 @@ configuration models and a dozen others.
 ### The census (2026-12-22)
 
 Measured by `netlab_device_coverage_tests` on this machine, GCC 15.2.0, the development build
-(`-DCMAKE_BUILD_TYPE=Debug`, ASan and UBSan on), tree at `3e82bf15`. The test prints the whole
-census, so these figures are reproduced by running it.
+(`-DCMAKE_BUILD_TYPE=Debug`, ASan and UBSan on). The left-hand column is the branch
+`sim/k58-and-igrp` with `tr_hub_proc` added on top of `d0f2a247`; the middle one is tree
+`3e82bf15`. The test prints the whole census, so these figures are reproduced by running it.
 
-| | devices | on 2026-12-21, tree `21cbca89` |
-|---|---|---|
-| in the library | **401** | 401 |
-| **D0** module-less | **4** | 4 |
-| **D1** model-complete | **50** | 47 (33 before `tr_mac_op_v2`) |
-| **D2** buildable today | **46** | 44 (30; 8 before the transceiver mapping, below) |
-| **D3** exercised by a test | **46** | 44 |
-| partially covered | 255 | 257 |
-| no model at all | 96 | 97 |
-| exactly one model short | 91 | 87 |
-| ...of which transceiver-free | **36** | **36** |
+| | devices | earlier on 2026-12-22, tree `3e82bf15` | on 2026-12-21, tree `21cbca89` |
+|---|---|---|---|
+| in the library | **401** | 401 | 401 |
+| **D0** module-less | **4** | 4 | 4 |
+| **D1** model-complete | **54** | 50 | 47 (33 before `tr_mac_op_v2`) |
+| **D2** buildable today | **50** | 46 | 44 (30; 8 before the transceiver mapping, below) |
+| **D3** exercised by a test | **50** | 46 | 44 |
+| partially covered | 255 | 255 | 257 |
+| no model at all | 92 | 96 | 97 |
+| exactly one model short | 87 | 91 | 87 |
+| ...of which transceiver-free | **36** | **36** | **36** |
+
+**The third 2026-12-22 move is `tr_hub_proc`, and it is the first model ported from C the
+reference's own tool generated** (see "The models that ship without C" below). It is the only
+process of the four `tr*_hub_adv` devices, which is the whole move: D1 50 -> 54, D2 46 -> 50,
+no model at all 96 -> 92, one short 91 -> 87 with nothing joining the list because no other
+device names the model, and the registry 98 -> 99. **The control did not move**: 36
+transceiver-free one-short devices before and after, as it must be when every device that moved
+has transceivers. D3 46 -> 50 is claimed on an exchange and not on a run: a case of
+`netlab_device_coverage_tests` joins each of the four library hubs by duplex links to three
+clients on its first, second and last port and asserts where each client's frame arrives, when,
+and what the hub's own `Traffic Forwarded` statistic recorded -- port 0 to port 1, port 1 past
+every unconnected port to the last, the last wrapping to port 0. Two limits, both asserted
+rather than left out: the arrival time is 160 us where the link's rate says 1 ms (finding K73,
+our receiver's default rate, not the hub's doing), and a hub with a client in another partition
+is refused by name (`refport/tests/test_tr_hub.cpp`), because under the reference's default
+"transmission efficiency" the hub hands a frame to the far module directly.
 
 The registry, assembled from **every** registration entry point in the tree, holds **97** process
 models; the 401 devices name **165** distinct ones between them. It was 91 until 2026-12-21, when
@@ -273,6 +290,62 @@ together or not at all, and what that costs is known: 338 file-scope objects to 
 classify (98 of them in `ip_notif_log_support`), nine stand-ins to retire with the tests that
 were written against them, seven more refusals by name, and a test that runs each file.
 
+### The models that ship without C (2026-12-22)
+
+Of the library's 353 `.pr.m` files 181 ship with no `.pr.c`, and until now a model in that set
+could be read and not ported. The reference's own `op_mko -type pr -m <model>` turns a `.pr.m`
+into the C form (found by the token-ring work; its notes are with the probe drivers). All 181
+were put through it in the reference VM:
+
+- **175 of 181 generated.** The six that did not are refused by the tool itself with "No states
+  are defined in the process model": `bursty_multi_source`, `bursty_multi_source_child`,
+  `srp_mac_interface_v2`, `srp_mac_v2`, `zigbee_application`, `zigbee_network`.
+- **The control: eight models that DO ship a `.pr.c`** (`tr_llc_interface_v2`, `ip_encap_v4`,
+  `sink`, `igrp`, `oms_simple_cpu`, `tr_mac_op_v2`, `ethernet_mac_v2`, `tcp_manager_v3`) were
+  regenerated the same way, and each differs from the shipped file in exactly one line, line 7,
+  the stamp that carries the time and the machine. So the generated C is the C the reference
+  would have shipped.
+- The tool was run with `-mod_dirs` on a copy of each `.pr.m` in a directory of its own, so that
+  it writes beside the copy and not into the installation.
+- **Where it is.** Outside this repository, pending the owner's decision on the probe sources:
+  `~/netlab-oracles/opnet/generated-pr/`, laid out like the reference tree, with a
+  `manifest.tsv` of one row per model (the `.pr.m` and its sha256, the generator command, the
+  output and its sha256), the tool's log per model, and the eight controls. The driver is
+  `~/netlab-oracles/opnet/ema/src/nlgenpr_generate.py`; its `--check` re-verifies every checksum.
+  A generated file ported into `refport/ref/src` names its manifest row in its header.
+
+`sim/tools/opnet/port_rank.py --generated <dir>` reads them, and the ranking changes shape: **125
+of the 132 missing models now have C to port**, where it was the handful that ship a `.pr.c`.
+Measured against the GCC 15 Debug archives of this branch at `d0f2a247` (registry 99, D1 50
+before `tr_hub_proc` was added); 136 of the 175 generated files compile against this product's
+headers as they stand. The top fifteen by devices completed:
+
+| model | devices naming it | completes | brings to one short | source | compiles | files its closure needs | unresolved | children by name |
+|---|---:|---:|---:|---|---|---:|---:|---:|
+| `fddi_mac_v4` | 46 | 12 | 1 | generated | no | - | - | - |
+| `telecom_switch` | 6 | 6 | 0 | generated | yes | 0 | 0 | 0 |
+| `eth_mac_v2` | 24 | 5 | 0 | generated | yes | 0 | 0 | 0 |
+| `fddi_hub_proc` | 4 | 4 | 0 | generated | yes | 2 | 0 | 0 |
+| `serial_hub` | 4 | 4 | 0 | generated | yes | 30 | 7 | 2 |
+| `tr_hub_proc` | 4 | 4 | 0 | generated | yes | 0 | 0 | 0 |
+| `rpg_dispatcher` | 3 | 3 | 0 | generated | yes | 4 | 0 | 4 |
+| `tdma_mac` | 8 | 2 | 1 | generated | no | - | - | - |
+| `wlan_dispatch` | 17 | 2 | 0 | generated | yes | 0 | 1 | 0 |
+| `ip_traf_gen` | 2 | 2 | 0 | generated | yes | 0 | 0 | 0 |
+| `ip_vpn_config` | 2 | 2 | 0 | generated | yes | 2 | 0 | 0 |
+| `igrp` | 148 | 1 | 10 | shipped | yes | 27 | 7 | 2 |
+| `x25_rte` | 2 | 1 | 0 | generated | no | - | - | - |
+| `Plane` | 1 | 1 | 0 | generated | yes | 0 | 0 | 0 |
+| `Starburst_hub` | 1 | 1 | 0 | none (`.pr.m` only, not in the 181's output) | - | - | - | - |
+
+`fddi_mac_v4` does not compile for ONE reason, and it is ours: `OPC_TIME_INVALID` is not in our
+`opnet.h`. It has to come from the constants tool and not from a typed number (finding K57).
+`tdma_mac` wants pointer types `op_pk_nfd_get_ptr` does not take here and an undeclared
+`prg_vector_find_and_remove`; `x25_rte` an unknown type `Route`. "Compiles and links with nothing
+added" is where a port STARTS: `tr_hub_proc` was that row, and landing it still took reading its
+`.pr.m` for the begin-simulation interrupt, a leak suppression for a table the model never
+frees, a refusal across partitions and finding K73.
+
 **What these figures measure, stated plainly (2026-12-21).** They are counted against that
 92-name `netlab::process::ProcessModelRegistry`, which **no product code reaches**: every call of
 `register_ref_models` and all 7 calls of `instantiate_device` are in tests, and `netlab info`
@@ -293,9 +366,9 @@ only that. On 2026-12-21 the reason was that nothing in this product created a l
 none - see "Links exist" below. Either way the figure is honest about reach: the devices build and
 run, and the ring does not form.
 
-**The 50 that are model-complete** are the 33 named here, the fourteen Token Ring devices
-`tr_mac_op_v2` completed on 2026-12-21 and the three `oms_resource_manager` completed on
-2026-12-22. The 33 are the 4 module-less nodes, 4 single-processor configuration
+**The 54 that are model-complete** are the 33 named here, the fourteen Token Ring devices
+`tr_mac_op_v2` completed on 2026-12-21, the three `oms_resource_manager` completed on
+2026-12-22 and the four Token Ring hubs `tr_hub_proc` completed the same day. The 33 are the 4 module-less nodes, 4 single-processor configuration
 nodes (`gna_attrib_definer_adv`, `gna_custom_task_config_adv`, `gna_profile_config_adv`,
 `mpls_config`), 24 ethernet hubs, switches, bridges, layer-4 switches and the switched packet
 analyser, and `ethernet_station_adv`. The last one is the first *host* in the library to be

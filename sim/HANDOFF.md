@@ -384,6 +384,19 @@ files' own code gets wrong. Nothing in their tests leaned on the end-of-run orde
 that K60 and K57 changed: the one end-of-run dependence is the MPLS summary entry, written from
 an `OPC_INTRPT_SCHED_CALL_ENDSIM` call, and it is asserted as it runs today.
 
+**The 181 models that ship without C can be ported now** (2026-12-22, same branch). The
+reference's own `op_mko -type pr` turns a `.pr.m` into its C form; 175 of the 181 were generated
+in the VM (six have no states and the tool refuses them), and eight models that do ship a
+`.pr.c` came out identical but for the stamp line. The files and their manifest are OUTSIDE the
+repository, at `~/netlab-oracles/opnet/generated-pr/`, pending the owner's decision on the probe
+sources; `port_rank.py --generated` reads them, and 125 of the 132 missing models now have C to
+port (`sim/docs/node-models.md` section 2a has the top fifteen). `tr_hub_proc` is the first one
+in: the four token-ring hubs are D1, D2 and D3 -- D1 54, D2 50, D3 50, one short 87,
+transceiver-free one short still 36 -- with D3 claimed on frames a test follows from one client
+through the library hub to the next. It also found K73 (a library transceiver that leaves its
+rate to the link runs at 100 Mbit/s here whatever the link says), which every delay through a
+linked library device depends on and which wants a measurement on the reference first.
+
 **Open, and worth knowing before the next tier.** The twelve files add file-scope state of their own -- the protocol
 table, the route-record callback table, the path tables, the first-call caches in
 `ip_sim_attr_cache` -- which is K50's subject and was left to the change that owns it.

@@ -87,6 +87,14 @@ void _op_tr_llc_interface_v2_terminate(void);
 void _op_tr_llc_interface_v2_diag(void);
 void _op_tr_llc_interface_v2_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
 
+// The entry points ref/src/tr_hub_proc.pr.c defines.
+void tr_hub_proc(void);
+::VosT_Poolmem_Class_Desc* _op_tr_hub_proc_init(int* init_block_ptr);
+void* _op_tr_hub_proc_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_tr_hub_proc_terminate(void);
+void _op_tr_hub_proc_diag(void);
+void _op_tr_hub_proc_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+
 // The entry points ref/src/oms_simple_cpu.pr.c defines.
 void oms_simple_cpu(void);
 ::VosT_Poolmem_Class_Desc* _op_oms_simple_cpu_init(int* init_block_ptr);
@@ -548,6 +556,57 @@ const FsmDef& tr_llc_interface_v2_table() {
     return def;
 }
 
+// tr/tr_hub_proc: the token-ring hub, the one process of the reference's four `tr*_hub` node
+// models. The library ships it as a .pr.m only; ref/src/tr_hub_proc.pr.c is what the reference's
+// own op_mko wrote from it (the file's header names the manifest row). Three states, read off the
+// generated FSM_ macros (ref/src/tr_hub_proc.pr.c:368-629):
+//   init   unforced   ENTER: efficiency mode, statistics, log handles, a self interrupt for now.
+//                     EXIT (on that interrupt): one port per point-to-point transmitter -- the
+//                     duplex link behind its receiver, the link's data rate (the first one found
+//                     is imposed on the rest), the module and stream at the far end, its MAC
+//                     address
+//   wait   unforced   PK_ARRIVAL -- NO DEFAULT
+//   arrv   forced     count the frame if it is entering the ring here, and pass it to the next
+//                     CONNECTED port: op_pk_deliver to the far module under transmission
+//                     efficiency, op_pk_send to the transmitter otherwise
+// `wait` has one transition and no default (FSM_TRANSIT_ONLY at :557): an interrupt that is not
+// a stream interrupt stops the model, as in the reference.
+const FsmDef& tr_hub_proc_table() {
+    static const FsmDef def = [] {
+        FsmDef d;
+        d.model = "tr_hub_proc";
+        d.initial = "init";
+        d.states = {
+            {"init", false, "e0", "x0", "mode, statistics, log handles; on the self interrupt, the port table"},
+            {"wait", false, "e1", "x1", "wait for a frame on any port -- NO DEFAULT"},
+            {"arrv", true, "e2", "x2", "count the frame and pass it to the next connected port"},
+        };
+        d.transitions = {
+            {"init", "wait", "default", "", "tr_0"},
+            {"wait", "arrv", "PK_ARRIVAL", "", "tr_2"},
+            {"arrv", "wait", "default", "", "tr_3"},
+        };
+        d.state_vars = {
+            "int transceiver_count", "Tr_Hub_Port_Info* tr_hub_port_info", "Stathandle tr_ring_util_lshandle",
+            "Stathandle tr_ring_thru_bps_lshandle", "Stathandle tr_ring_thru_pps_lshandle",
+            "TrT_Sim_Eff_Mode tr_sim_eff_mode", "double tr_hub_data_rate",
+        };
+        d.temp_vars = {
+            "Objid my_id", "Objid node_objid", "double link_rate", "Packet* pkptr", "int i",
+            "Objid tx_objid", "Objid rx_objid", "Objid link_objid", "Objid tx_strm_objid", "Objid rx_strm_objid",
+            "int tx_strm_index", "int rx_strm_index", "Objid client_node_objid", "List* pr_discovery_list",
+        };
+        // tr/tr_hub_proc.pr.m sets `begsim intrpt`: the sixteen bytes after the attribute name end
+        // `0000000a 00000001`, as sink's and tr_mac_op_v2's do. Without it the first frame to
+        // reach a hub is the interrupt that ENTERS `init`, and is never taken off its stream.
+        d.intrpts.begsim = true;
+        d.doc = "The reference's own tr_hub_proc, generated from tr/tr_hub_proc.pr.m by the reference's "
+                "op_mko, driven by this engine.";
+        return d;
+    }();
+    return def;
+}
+
 #define NETLAB_REF_MODEL(ident, name)                                                           \
     const RefModel ident{#name,           &name##_table(),        &name,            &_op_##name##_init, \
                          &_op_##name##_alloc, &_op_##name##_terminate, &_op_##name##_diag, &_op_##name##_svar, \
@@ -557,6 +616,7 @@ NETLAB_REF_MODEL(kLegacyProtocols, legacy_protocols);
 NETLAB_REF_MODEL(kRouterSecurity, router_security);
 NETLAB_REF_MODEL(kOmsSimpleCpu, oms_simple_cpu);
 NETLAB_REF_MODEL(kTrLlcInterfaceV2, tr_llc_interface_v2);
+NETLAB_REF_MODEL(kTrHubProc, tr_hub_proc);
 #undef NETLAB_REF_MODEL
 
 // oms_resource_manager keeps network-wide state (finding K50) on behalf of the child it spawns:
@@ -592,6 +652,7 @@ const RefModel& router_security_model() { return kRouterSecurity; }
 const RefModel& oms_resource_manager_model() { return kOmsResourceManager; }
 const RefModel& oms_simple_cpu_model() { return kOmsSimpleCpu; }
 const RefModel& tr_llc_interface_v2_model() { return kTrLlcInterfaceV2; }
+const RefModel& tr_hub_proc_model() { return kTrHubProc; }
 
 process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
     // Every model's status is reported. ProcessModelRegistry::add REFUSES a duplicate rather than
@@ -610,7 +671,7 @@ process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
     process::KpStatus first_failure{};
     for (const RefModel* m : {&kSink, &kIpEncapV4, &kTrMacOpV2, &kIpSystemManagement, &kLegacyProtocols,
                               &kRouterSecurity, &kOmsResourceManager, &kOmsSimpleCpu,
-                              &kTrLlcInterfaceV2}) {
+                              &kTrLlcInterfaceV2, &kTrHubProc}) {
         if (auto r = add(*m); !r && first_failure) first_failure = r;
     }
     // oms_resource_manager's two compound model attributes: see declare_model_attributes.

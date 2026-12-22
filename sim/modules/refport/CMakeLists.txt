@@ -83,7 +83,8 @@ add_library(netlab_refport
   ref/src/igrp_notif_log_support.ex.c
   ref/src/oms_routing_convergence.ex.c
   ref/src/oms_micro_sim.ex.c
-  ref/src/oms_qm.ex.c)
+  ref/src/oms_qm.ex.c
+  ref/src/tr_hub_proc.pr.c)
 
 target_include_directories(netlab_refport PUBLIC include ref/include)
 
@@ -331,6 +332,13 @@ set_source_files_properties(ref/src/oms_buffer.ex.c
 #   * -Wformat-security, 4 sites (:593, :1120, :1133, :1146): the same shape as oms_qm.ex.c:3501.
 #   * -Wformat-overflow, 1 site (:205), GCC alone: sprintf of a node name of up to 255 bytes and a
 #     suffix of 25 or more into `char fname_ext [256]`. K72 (c).
+# Process models GENERATED from the reference's .pr.m by the reference's own op_mko (each file's
+# header names its manifest row), 2026-12-22. They are the same generated form as a shipped
+# .pr.c and take the same relaxation.
+set_source_files_properties(
+  ref/src/tr_hub_proc.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 set_source_files_properties(
   ref/src/mpls_notif_log_support.ex.c
   ref/src/oms_buffer_pk.ex.c
@@ -638,7 +646,8 @@ add_executable(netlab_refport_tests
   tests/tier4_c_probe.c
   tests/test_tier4_support.cpp
   tests/igrp_tier_c_probe.c
-  tests/test_igrp_tier_support.cpp)
+  tests/test_igrp_tier_support.cpp
+  tests/test_tr_hub.cpp)
 # tests/tier4_c_probe.c is OURS and is C because it has to include ref/include/ip_rte_support.h,
 # which no C++ file can (tests/tier4_c_probe.h says why). It gets the reference's relaxation for
 # the same reason a ref/src file does: the diagnostics it would raise are all in the reference

@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 46
+    open findings: 47
 
 ## Settled by a reading, and NOT a finding
 
@@ -10954,3 +10954,34 @@ should not spend it again.
   two objects, each writing its own zero. `netlab_refport_flow_gate` counts the sites of (d) and
   (e) and fails if the count moves. (b) and (c) have no test: the case here registers no queue
   statistics and asks for no convergence file.
+
+### K73 — a library transceiver that leaves its rate to the link runs at our model's 100 Mbit/s whatever the link says
+
+- **Module:** ethernet (transceiver), model (device instantiation)
+- **Status:** open 2026-12-22, VERIFIED BY RUNNING IT on our side -- found by the first case that
+  joined a library hub to clients by a link and asserted an arrival time; the reference's side is
+  read, not measured
+- **Reference:** `pipeline_stages/dpt_txdel.ps.c:39-45` -- a point-to-point transmission takes
+  the packet's length divided by the TRANSMITTER CHANNEL's data rate (`OPC_TDA_PT_TX_DRATE`), and
+  there is one such delay, applied once. The node models leave that rate unset on most
+  transceivers: all 120 of the four `tr*_hub_adv` devices' do, and
+  `sim/modules/model/src/device_instance.cpp:125-128` counts 252 of the library's 9987 that
+  state one.
+- **Ours:** `sim/modules/ethernet/src/transceiver.cpp` (`PtpReceiver::idle_exit` holds a frame for
+  its length over the RECEIVER's `data rate`, which `init` reads with a fallback of `kRate100M`;
+  the transmitter forwards the frame at once); `sim/modules/model/src/device_instance.cpp`
+  (copies a rate only when the document has one);
+  `sim/modules/model/tests/test_device_coverage.cpp` (the token-ring hub case, which asserts the
+  160 us and says why it is wrong)
+- **What differs:** on a 16 Mbit/s link a 16000-bit frame reaches a library token-ring hub's
+  process 160 us after its first bit, where 16000 / 1.6e7 is 1 ms. Two things are wrong at once:
+  the rate used is the receiver's and a default, not the transmitting channel's; and a
+  transceiver whose document leaves the rate open does not take the link's. What the reference
+  does with a channel whose rate the node model leaves unset and a link that states one was NOT
+  measured -- it may adopt the link's, or refuse the link as inconsistent -- so the fix is a
+  measurement on the reference VM first and a change second.
+- **Observable:** yes. Every delay through a library device on a link whose rate is not
+  100 Mbit/s: the four token-ring hubs at 4 and 16 Mbit/s, and any other device of the 9735
+  transceivers that state no rate. Nothing published so far depends on it -- the devices run
+  until now were run without links, and `refport/tests/test_tr_ring.cpp` builds its own
+  transceivers.

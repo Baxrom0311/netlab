@@ -213,3 +213,6 @@ oms_buffer_pk.ex.c
 oms_micro_sim.ex.c
 oms_qm.ex.c                conditional-uninitialized=3 sometimes-uninitialized=3
 oms_routing_convergence.ex.c sometimes-uninitialized=1
+
+# Process models generated from the reference's .pr.m by the reference's own op_mko, 2026-12-22.
+tr_hub_proc.pr.c
