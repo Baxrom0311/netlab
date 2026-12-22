@@ -1688,7 +1688,9 @@ should not spend it again.
   acts on IP traffic too` in `tests/test_ip_over_fr.cpp`); their new figures were worked out from
   the source before the run and the run agreed. `F14 a zero-CIR PVC has no Tc timer in either
   mode` pins the second half. This changes "No Sim Efficiency" output: its two-cell digest was
-  `f14a8cf8...` and is `3983ceed118680793e9330e571a3898d` (`sim/docs/framerelay.md` section 11).
+  `f14a8cf8...` and became `3983ceed118680793e9330e571a3898d`, itself superseded the same day by
+  `c3418a66332cdd464575b9bff120f20b` when K60 removed the samples dated at the duration
+  (`sim/docs/framerelay.md` section 11).
 - **Why it matters beyond the count:** it is the reference's behaviour and it looks like a
   defect in it -- one discard can idle a port with traffic queued. It is modelled because the
   contract is 1:1, and it is the first thing to measure when a Frame Relay scenario exists in the

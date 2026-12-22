@@ -1299,13 +1299,13 @@ now runs the eleven configurations in **both** timer modes and writes a file for
 `framerelay-two-cell-digest-no-sim-efficiency.txt`. Same command. GCC 15.2.0 on `89d72806`, one
 run per build, load average 65 to 75 (digests do not depend on it):
 
-| build | compiled with | runs | default mode: bytes | MD5 | "No Sim Efficiency": bytes | MD5 |
-|---|---|---|---|---|---|---|
-| Debug, ASan + UBSan (the development build) | `-g` (no `-O`) and the sanitizers | 22 | 476 971 | `5c5fcc3bde51356f36a5ac9f963da976` | 481 447 | `3983ceed118680793e9330e571a3898d` |
-| no sanitizers | `-O0` | 22 | 476 971 | `5c5fcc3bde51356f36a5ac9f963da976` | 481 447 | `3983ceed118680793e9330e571a3898d` |
-| no sanitizers | `-O2 -DNDEBUG` | 22 | 476 971 | `5c5fcc3bde51356f36a5ac9f963da976` | 481 447 | `3983ceed118680793e9330e571a3898d` |
-| no sanitizers | `-O3 -DNDEBUG` | 22 | 476 971 | `5c5fcc3bde51356f36a5ac9f963da976` | 481 447 | `3983ceed118680793e9330e571a3898d` |
-| no sanitizers, the whole dependency chain | `-O2 -DNDEBUG -ffp-contract=fast -funsafe-math-optimizations -fexcess-precision=fast` | 22 | 476 959 | `1f68cf58eb72dad1b9ea770a3ce4086b` | 481 429 | `4bd8c415b0da54be06f190cdd96ef004` |
+| build | compiled with | runs | default mode: bytes | MD5 | "No Sim Efficiency": bytes | MD5 | status |
+|---|---|---|---|---|---|---|---|
+| Debug, ASan + UBSan (the development build) | `-g` (no `-O`) and the sanitizers | 22 | 476 971 | `5c5fcc3bde51356f36a5ac9f963da976` | 481 447 | `3983ceed118680793e9330e571a3898d` | superseded 2026-12-22 by K60 |
+| no sanitizers | `-O0` | 22 | 476 971 | `5c5fcc3bde51356f36a5ac9f963da976` | 481 447 | `3983ceed118680793e9330e571a3898d` | superseded 2026-12-22 by K60 |
+| no sanitizers | `-O2 -DNDEBUG` | 22 | 476 971 | `5c5fcc3bde51356f36a5ac9f963da976` | 481 447 | `3983ceed118680793e9330e571a3898d` | superseded 2026-12-22 by K60 |
+| no sanitizers | `-O3 -DNDEBUG` | 22 | 476 971 | `5c5fcc3bde51356f36a5ac9f963da976` | 481 447 | `3983ceed118680793e9330e571a3898d` | superseded 2026-12-22 by K60 |
+| no sanitizers, the whole dependency chain | `-O2 -DNDEBUG -ffp-contract=fast -funsafe-math-optimizations -fexcess-precision=fast` | 22 | 476 959 | `1f68cf58eb72dad1b9ea770a3ce4086b` | 481 429 | `4bd8c415b0da54be06f190cdd96ef004` | superseded 2026-12-22 by K60 |
 
 So **88 digests in four ordinary builds are byte-identical within each mode**, and the fast-math
 build's 22 are byte-identical within each mode too. The default mode's digest is 22 modules, 272
@@ -1315,6 +1315,35 @@ mode's file and 132 of the other's, every one of them in a `Delay Variance` seri
 
 What moved the "No Sim Efficiency" value from the table above, since it is the same mode: F14
 only. F14 stopped the timer restarting a stalled policing queue, and the scenario has one.
+
+**Re-taken a third time on 2026-12-22, after main's finding K60 was merged into this work** - every
+value in the table above is superseded by the one below. K60 is a kernel rule, not a change to this
+module: an event scheduled for exactly the run's duration is not executed, because the reference
+does not execute one. The digest scenario runs for exactly 1.0 s and Tc is 0.1 s, so the last
+Tc timer of every PVC that has one fell on the duration. Same case, same command. GCC 15.2.0 on
+`87c0d960`, one run per build, load average 14 to 28 (digests do not depend on it):
+
+| build | compiled with | runs | default mode: bytes | MD5 | "No Sim Efficiency": bytes | MD5 |
+|---|---|---|---|---|---|---|
+| Debug, ASan + UBSan (the development build) | `-g` (no `-O`) and the sanitizers | 22 | 476 931 | `87c6c64e263c5986b89f4af5d477c329` | 481 327 | `c3418a66332cdd464575b9bff120f20b` |
+| no sanitizers | `-O0` | 22 | 476 931 | `87c6c64e263c5986b89f4af5d477c329` | 481 327 | `c3418a66332cdd464575b9bff120f20b` |
+| no sanitizers | `-O2 -DNDEBUG` | 22 | 476 931 | `87c6c64e263c5986b89f4af5d477c329` | 481 327 | `c3418a66332cdd464575b9bff120f20b` |
+| no sanitizers | `-O3 -DNDEBUG` | 22 | 476 931 | `87c6c64e263c5986b89f4af5d477c329` | 481 327 | `c3418a66332cdd464575b9bff120f20b` |
+| no sanitizers, the whole dependency chain | `-O2 -DNDEBUG -ffp-contract=fast -funsafe-math-optimizations -fexcess-precision=fast` | 22 | 476 919 | `688a3be1ecd1fdfe10944215bdecfec9` | 481 309 | `c34d7ad9b0446bd05b15422dc0784541` |
+
+Still 88 digests byte-identical within each mode in the four ordinary builds, and the fast-math
+build's 22 within each mode. The default mode's digest is now 17 276 sample lines and 22 034
+lines; "No Sim Efficiency" is 17 262 and 22 004. The fast-math build still differs from the
+ordinary one in 126 lines of the default mode's file and 132 of the other's.
+
+**K60 explains the whole of the move, line for line.** `diff` of each old file against its new one
+shows lines removed and none added or changed, and every removed line is the same one: a Bit
+Usage Counter sample of zero dated `1000000000000` ps, the duration. The default mode's file loses
+2 (40 bytes: FRADs `x0c` and `x1c`, the two with a shaping PVC, which is the only kind that keeps
+a timer in that mode) and "No Sim Efficiency" loses 6 (120 bytes: `x0a`, `x0c`, `x1a`, `x1c`,
+`x0d`, `x1d`); the two fast-math files lose the same 2 and 6. The old files held 2 and 6 samples
+dated at the duration and the new ones hold none, so nothing dated there survived and nothing
+dated anywhere else moved.
 
 UNREPRODUCIBLE (2026-12-22, `53f7046e`): that F13 alone left this mode's file byte-identical to the
 old one (485 885 bytes, Release build) was checked with a one-line edit forcing the default to "No
