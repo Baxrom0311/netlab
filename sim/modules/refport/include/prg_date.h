@@ -17,9 +17,9 @@ extern "C" {
  * exchanges with the kernel. */
 typedef double          PrgT_Date;
 
-#define PRGC_DATE_VALUE_UNDEFINED                       (-1e100)
+#define PRGC_DATE_VALUE_UNDEFINED                       (-2e+100)
 #define PRGC_DATE_OPT_USE_TIMEZONE_PREF                 0x1
-#define PRGC_DATE_OPT_INCLUDE_TIMEZONE_STR_USE_PREF     0x2
+#define PRGC_DATE_OPT_INCLUDE_TIMEZONE_STR_USE_PREF     4
 #define PrgC_Date_String_Format_Standard                0
 
 extern PrgT_Compcode    prg_date_current_get (PrgT_Date* date_ptr);

@@ -38,6 +38,29 @@
 #include "netlab/refport/unimplemented.hpp"
 #include "struct_fields.hpp"
 
+// The KP layer's constants that cross this boundary AS NUMBERS, captured before opnet.h's macros
+// of the same names shadow them for the rest of this file. Each is asserted equal to the header's
+// below (finding K57).
+namespace netlab_kp_number {
+namespace k = netlab::process::kp;
+inline constexpr double dbl_invalid = k::OPC_DBL_INVALID;
+inline constexpr double dbl_undef = k::OPC_DBL_UNDEF;
+inline constexpr double dbl_infinity = k::OPC_DBL_INFINITY;
+inline constexpr double dbl_neg_infinity = k::OPC_DBL_NEG_INFINITY;
+inline constexpr int qpos_head = k::OPC_QPOS_HEAD;
+inline constexpr int qpos_tail = k::OPC_QPOS_TAIL;
+inline constexpr int qpos_prio = k::OPC_QPOS_PRIO;
+inline constexpr int listpos_head = k::OPC_LISTPOS_HEAD;
+inline constexpr int listpos_tail = k::OPC_LISTPOS_TAIL;
+inline constexpr unsigned log_no_event = k::OPC_LOG_ENTRY_OPTION_NO_EVENT;
+inline constexpr unsigned log_no_time = k::OPC_LOG_ENTRY_OPTION_NO_TIME;
+inline constexpr unsigned log_no_node = k::OPC_LOG_ENTRY_OPTION_NO_NODE;
+inline constexpr unsigned sar_pk_bndry = netlab::process::OPC_SAR_BUF_OPT_PK_BNDRY;
+inline constexpr unsigned sar_seg_pad = netlab::process::OPC_SAR_BUF_OPT_SEG_PAD;
+inline constexpr unsigned sar_flush_auto = netlab::process::OPC_SAR_BUF_OPT_FLUSH_AUTO;
+inline constexpr unsigned sar_flush_timed = netlab::process::OPC_SAR_BUF_OPT_FLUSH_TIMED;
+}  // namespace netlab_kp_number
+
 extern "C" {
 #include "opnet.h"
 #include "prg.h"
@@ -68,61 +91,112 @@ static_assert(static_cast<np::ObjId>(OPC_OBJID_INVALID) == np::kInvalidObjId);
 static_assert(static_cast<np::ObjId>(OPC_OBJID_UNIVERSAL) != np::kInvalidObjId);
 static_assert(static_cast<np::ObjId>(OPC_OBJID_KERNEL) != np::kInvalidObjId);
 static_assert(static_cast<np::ObjId>(OPC_OBJID_NULL) != np::kInvalidObjId);
-// Every object type and meta type the reference's sources name is passed to the KP layer by a
-// cast, so the two numberings are one or the cast is wrong. Finding K48 is what happened when
-// eleven of these were not checked.
-#define NETLAB_SAME_OBJTYPE(c, e) static_assert(static_cast<np::ObjType>(c) == np::ObjType::e)
-NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_INVALID, Invalid);
-NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_NDFIX, Node);
-NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_PROC, Processor);
-NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_QUEUE, Queue);
-NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_STRM, Stream);
-NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_STATWIRE, Statwire);
-NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_SUBQ, Subqueue);
-NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_GENERIC, Generic);
-NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_NDMOB, NodeMobile);
-NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_NDSAT, NodeSat);
-NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_SUBNET_FIX, SubnetFix);
-NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_SUBNET_MOB, SubnetMobile);
-NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_SUBNET_SAT, SubnetSat);
-NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_LKSIMP, LinkSimplex);
-NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_LKDUP, LinkDuplex);
-NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_LKBUS, LinkBus);
-NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_LKTAP, LinkTap);
-NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_PTTX, PtTx);
-NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_PTRX, PtRx);
-NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_PTTXCH, PtTxCh);
-NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_PTRXCH, PtRxCh);
-NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_RATX, RaTx);
-NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_RARX, RaRx);
-NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_RATXCH, RaTxCh);
-NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_RARXCH, RaRxCh);
-NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_BUTX, BusTx);
-NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_BURX, BusRx);
-NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_BUTXCH, BusTxCh);
-NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_BURXCH, BusRxCh);
-NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_ANT, Antenna);
-NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_COMP, Compound);
-NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_PATH, Path);
-NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_DEMAND_FLOW, DemandFlow);
-NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_DEMAND_CONN, DemandConn);
-NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_WDOMAIN, WDomain);
-NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_CGEN, CGen);
-NETLAB_SAME_OBJTYPE(OPC_OBJTYPE_IGEN, IGen);
-NETLAB_SAME_OBJTYPE(OPC_OBJMTYPE_SITE, MetaSite);
-NETLAB_SAME_OBJTYPE(OPC_OBJMTYPE_NODE, MetaNode);
-NETLAB_SAME_OBJTYPE(OPC_OBJMTYPE_LINK, MetaLink);
-NETLAB_SAME_OBJTYPE(OPC_OBJMTYPE_MODULE, MetaModule);
-NETLAB_SAME_OBJTYPE(OPC_OBJMTYPE_QPS, MetaQps);
-NETLAB_SAME_OBJTYPE(OPC_OBJMTYPE_XMIT, MetaXmit);
-NETLAB_SAME_OBJTYPE(OPC_OBJMTYPE_RECV, MetaRecv);
-NETLAB_SAME_OBJTYPE(OPC_OBJMTYPE_CONN, MetaConn);
-NETLAB_SAME_OBJTYPE(OPC_OBJMTYPE_SUBNET, MetaSubnet);
-NETLAB_SAME_OBJTYPE(OPC_OBJMTYPE_DEMAND, MetaDemand);
-NETLAB_SAME_OBJTYPE(OPC_OBJMTYPE_ALL, MetaAll);
+// Every object type and meta type the kernel names, against this product's own enumeration.
+// The two numberings are NOT one and cannot be: the kernel's run 0..59 with OPC_OBJTYPE_INVALID
+// at INT_MAX (p_objtype_const.h:27-128, p_obj_mtype_const.h:29-39), ObjType is a dense uint8_t
+// with a member the kernel has no name for. Until finding K57 the header carried ObjType's
+// numbers under the kernel's names and every crossing was a cast, which is how K48 happened.
+// Now the header has the kernel's numbers and these two switches are the only crossing; a
+// duplicate on either side is a compile error.
+#define NETLAB_OBJTYPES(X) \
+    X(OPC_OBJTYPE_NDFIX, Node) \
+    X(OPC_OBJTYPE_PROC, Processor) \
+    X(OPC_OBJTYPE_QUEUE, Queue) \
+    X(OPC_OBJTYPE_STRM, Stream) \
+    X(OPC_OBJTYPE_STATWIRE, Statwire) \
+    X(OPC_OBJTYPE_SUBQ, Subqueue) \
+    X(OPC_OBJTYPE_GENERIC, Generic) \
+    X(OPC_OBJTYPE_NDMOB, NodeMobile) \
+    X(OPC_OBJTYPE_NDSAT, NodeSat) \
+    X(OPC_OBJTYPE_SUBNET_FIX, SubnetFix) \
+    X(OPC_OBJTYPE_SUBNET_MOB, SubnetMobile) \
+    X(OPC_OBJTYPE_SUBNET_SAT, SubnetSat) \
+    X(OPC_OBJTYPE_LKSIMP, LinkSimplex) \
+    X(OPC_OBJTYPE_LKDUP, LinkDuplex) \
+    X(OPC_OBJTYPE_LKBUS, LinkBus) \
+    X(OPC_OBJTYPE_LKTAP, LinkTap) \
+    X(OPC_OBJTYPE_PTTX, PtTx) \
+    X(OPC_OBJTYPE_PTRX, PtRx) \
+    X(OPC_OBJTYPE_PTTXCH, PtTxCh) \
+    X(OPC_OBJTYPE_PTRXCH, PtRxCh) \
+    X(OPC_OBJTYPE_RATX, RaTx) \
+    X(OPC_OBJTYPE_RARX, RaRx) \
+    X(OPC_OBJTYPE_RATXCH, RaTxCh) \
+    X(OPC_OBJTYPE_RARXCH, RaRxCh) \
+    X(OPC_OBJTYPE_BUTX, BusTx) \
+    X(OPC_OBJTYPE_BURX, BusRx) \
+    X(OPC_OBJTYPE_BUTXCH, BusTxCh) \
+    X(OPC_OBJTYPE_BURXCH, BusRxCh) \
+    X(OPC_OBJTYPE_ANT, Antenna) \
+    X(OPC_OBJTYPE_COMP, Compound) \
+    X(OPC_OBJTYPE_PATH, Path) \
+    X(OPC_OBJTYPE_DEMAND_FLOW, DemandFlow) \
+    X(OPC_OBJTYPE_DEMAND_CONN, DemandConn) \
+    X(OPC_OBJTYPE_WDOMAIN, WDomain) \
+    X(OPC_OBJTYPE_CGEN, CGen) \
+    X(OPC_OBJTYPE_IGEN, IGen) \
+    X(OPC_OBJMTYPE_SITE, MetaSite) \
+    X(OPC_OBJMTYPE_NODE, MetaNode) \
+    X(OPC_OBJMTYPE_LINK, MetaLink) \
+    X(OPC_OBJMTYPE_MODULE, MetaModule) \
+    X(OPC_OBJMTYPE_QPS, MetaQps) \
+    X(OPC_OBJMTYPE_XMIT, MetaXmit) \
+    X(OPC_OBJMTYPE_RECV, MetaRecv) \
+    X(OPC_OBJMTYPE_CONN, MetaConn) \
+    X(OPC_OBJMTYPE_SUBNET, MetaSubnet) \
+    X(OPC_OBJMTYPE_DEMAND, MetaDemand) \
+    X(OPC_OBJMTYPE_ALL, MetaAll)
+// ObjType::Network is this product's top object. The kernel has no such type (its top object is
+// a subnet), so it is given a number no kernel constant has rather than one of theirs: a ported
+// model that asks the type of the top object matches nothing, as it did before (finding K69).
+constexpr int kObjTypeNetworkC = 1000;
+np::ObjType objtype_of(int c) {
+    switch (c) {
+#define X(c_name, e) case c_name: return np::ObjType::e;
+        NETLAB_OBJTYPES(X)
+#undef X
+        case kObjTypeNetworkC: return np::ObjType::Network;
+        default: return np::ObjType::Invalid;
+    }
+}
+int objtype_c(np::ObjType t) {
+    switch (t) {
+#define X(c_name, e) case np::ObjType::e: return c_name;
+        NETLAB_OBJTYPES(X)
+#undef X
+        case np::ObjType::Network: return kObjTypeNetworkC;
+        case np::ObjType::Invalid: break;
+    }
+    return OPC_OBJTYPE_INVALID;
+}
+// The two spellings of the three node types are one number each (p_objtype_const.h:33-39).
+static_assert(OPC_OBJTYPE_NODE_FIX == OPC_OBJTYPE_NDFIX && OPC_OBJTYPE_NODE_MOB == OPC_OBJTYPE_NDMOB &&
+              OPC_OBJTYPE_NODE_SAT == OPC_OBJTYPE_NDSAT);
 #undef NETLAB_SAME_OBJTYPE
 static_assert(OPC_DBL_INFINITY == np::kInfiniteDouble);
-static_assert(OPC_DBL_INVALID == np::kDisabledDouble);
+// The KP layer answers with its own OPC_DBL_INVALID (an unread statistic, kp.cpp), and that number
+// reaches a ported model, which compares it with the header's. They are one value, the kernel's
+// (p_kp_const.h:36); np::kDisabledDouble is a different thing and a different number.
+static_assert(OPC_DBL_INVALID == netlab_kp_number::dbl_invalid);
+static_assert(OPC_DBL_UNDEF == netlab_kp_number::dbl_undef);
+static_assert(OPC_DBL_NEG_INFINITY == netlab_kp_number::dbl_neg_infinity);
+static_assert(OPC_DBL_INFINITY == netlab_kp_number::dbl_infinity);
+static_assert(OPC_DBL_INVALID != OPC_DBL_UNDEF && OPC_DBL_UNDEF != OPC_DBL_NEG_INFINITY);
+static_assert(OPC_INT_INVALID != OPC_INT_UNDEF);
+// Positions travel as plain ints through op_subq_pk_* and op_prg_list_*, and the log options as
+// plain bits through op_prg_log_entry_write_options.
+static_assert(OPC_QPOS_HEAD == netlab_kp_number::qpos_head && OPC_QPOS_TAIL == netlab_kp_number::qpos_tail &&
+              OPC_QPOS_PRIO == netlab_kp_number::qpos_prio);
+static_assert(OPC_LISTPOS_HEAD == netlab_kp_number::listpos_head &&
+              OPC_LISTPOS_TAIL == netlab_kp_number::listpos_tail);
+static_assert(OPC_SAR_BUF_OPT_PK_BNDRY == netlab_kp_number::sar_pk_bndry &&
+              OPC_SAR_BUF_OPT_SEG_PAD == netlab_kp_number::sar_seg_pad &&
+              OPC_SAR_BUF_OPT_FLUSH_AUTO == netlab_kp_number::sar_flush_auto &&
+              OPC_SAR_BUF_OPT_FLUSH_TIMED == netlab_kp_number::sar_flush_timed);
+static_assert(OPC_LOG_ENTRY_OPTION_NO_EVENT == netlab_kp_number::log_no_event &&
+              OPC_LOG_ENTRY_OPTION_NO_TIME == netlab_kp_number::log_no_time &&
+              OPC_LOG_ENTRY_OPTION_NO_NODE == netlab_kp_number::log_no_node);
+static_assert(OPC_LISTPOS_HEAD == PRGC_LISTPOS_HEAD && OPC_LISTPOS_TAIL == PRGC_LISTPOS_TAIL);
 
 namespace {
 
@@ -553,26 +627,26 @@ double op_stat_local_read(int instat_index) { return kp::op_stat_local_read(inst
 ::Objid op_id_parent(::Objid objid) { return cid(kp::op_id_parent(oid(objid)).value_or(np::kInvalidObjId)); }
 int op_id_to_type(::Objid objid) {
     auto r = kp::op_id_to_type(oid(objid));
-    return r ? static_cast<int>(*r) : OPC_OBJTYPE_INVALID;
+    return r ? objtype_c(*r) : OPC_OBJTYPE_INVALID;
 }
 ::Objid op_id_from_name(::Objid parent_objid, int objtype, const char* name) {
-    return cid(kp::op_id_from_name(oid(parent_objid), static_cast<np::ObjType>(objtype), sv(name))
+    return cid(kp::op_id_from_name(oid(parent_objid), objtype_of(objtype), sv(name))
         .value_or(np::kInvalidObjId));
 }
 ::Boolean op_id_check(::Objid objid) { return kp::op_id_check(oid(objid)).value_or(false); }
 ::Objid op_topo_parent(::Objid objid) { return cid(kp::op_topo_parent(oid(objid)).value_or(np::kInvalidObjId)); }
 ::Objid op_topo_child(::Objid parent_objid, int objtype, int index) {
-    return cid(kp::op_topo_child(oid(parent_objid), static_cast<np::ObjType>(objtype), index).value_or(np::kInvalidObjId));
+    return cid(kp::op_topo_child(oid(parent_objid), objtype_of(objtype), index).value_or(np::kInvalidObjId));
 }
 int op_topo_child_count(::Objid parent_objid, int objtype) {
-    return kp::op_topo_child_count(oid(parent_objid), static_cast<np::ObjType>(objtype)).value_or(0);
+    return kp::op_topo_child_count(oid(parent_objid), objtype_of(objtype)).value_or(0);
 }
 ::Objid op_topo_assoc(::Objid objid, int assoc, int objtype, int index) {
-    return cid(kp::op_topo_assoc(oid(objid), static_cast<np::TopoAssoc>(assoc), static_cast<np::ObjType>(objtype), index)
+    return cid(kp::op_topo_assoc(oid(objid), static_cast<np::TopoAssoc>(assoc), objtype_of(objtype), index)
         .value_or(np::kInvalidObjId));
 }
 int op_topo_assoc_count(::Objid objid, int assoc, int objtype) {
-    return kp::op_topo_assoc_count(oid(objid), static_cast<np::TopoAssoc>(assoc), static_cast<np::ObjType>(objtype))
+    return kp::op_topo_assoc_count(oid(objid), static_cast<np::TopoAssoc>(assoc), objtype_of(objtype))
         .value_or(0);
 }
 // The objtype and index arguments were missing from the declaration of both of these; the KP
@@ -590,19 +664,19 @@ int op_topo_assoc_count(::Objid objid, int assoc, int objtype) {
 // (Network::connections), because since finding K43 it has to answer for links between two nodes
 // as well as for streams between two modules.
 ::Objid op_topo_connect(::Objid objid, ::Objid module_objid, int objtype, int index) {
-    const auto found = kp::topo_connecting(oid(objid), oid(module_objid), static_cast<np::ObjType>(objtype));
+    const auto found = kp::topo_connecting(oid(objid), oid(module_objid), objtype_of(objtype));
     if (!found || index < 0 || static_cast<std::size_t>(index) >= found->size()) return OPC_OBJID_INVALID;
     return cid((*found)[static_cast<std::size_t>(index)]);
 }
 int op_topo_connect_count(::Objid objid, ::Objid module_objid, int objtype) {
-    const auto found = kp::topo_connecting(oid(objid), oid(module_objid), static_cast<np::ObjType>(objtype));
+    const auto found = kp::topo_connecting(oid(objid), oid(module_objid), objtype_of(objtype));
     return found ? static_cast<int>(found->size()) : 0;
 }
 ::Objid op_topo_object(int objtype, int index) {
-    return cid(kp::op_topo_object(static_cast<np::ObjType>(objtype), index).value_or(np::kInvalidObjId));
+    return cid(kp::op_topo_object(objtype_of(objtype), index).value_or(np::kInvalidObjId));
 }
 int op_topo_object_count(int objtype) {
-    return kp::op_topo_object_count(static_cast<np::ObjType>(objtype)).value_or(0);
+    return kp::op_topo_object_count(objtype_of(objtype)).value_or(0);
 }
 
 // ---- op_ima_* ---------------------------------------------------------------------------------
@@ -817,12 +891,33 @@ int op_subq_pk_insert(int subq_index, ::Packet* pkptr, int position) {
 }
 ::Boolean op_subq_empty(int subq_index) { return kp::op_subq_empty(subq_index).value_or(true); }
 ::Compcode op_subq_flush(int subq_index) { return ok_fail(kp::op_subq_flush(subq_index).has_value()); }
+// The kernel's eight statistics (p_q_const.h:85-92) against QStat, which is this product's own and
+// has no "in" pair: the kernel's IN_PKSIZE and IN_BITSIZE have no reference caller in the studied
+// installation and no stated meaning in the header, so they are refused by name rather than
+// guessed at. Anything else is not a statistic and answers OPC_DBL_INVALID.
+std::optional<np::QStat> qstat_of(int stat, const char* who) {
+    switch (stat) {
+        case OPC_QSTAT_PKSIZE: return np::QStat::PkSize;
+        case OPC_QSTAT_BITSIZE: return np::QStat::BitSize;
+        case OPC_QSTAT_FREE_PKSIZE: return np::QStat::FreePkSize;
+        case OPC_QSTAT_FREE_BITSIZE: return np::QStat::FreeBitSize;
+        case OPC_QSTAT_DELAY: return np::QStat::Delay;
+        case OPC_QSTAT_OVERFLOWS: return np::QStat::Overflows;
+        case OPC_QSTAT_IN_PKSIZE:
+        case OPC_QSTAT_IN_BITSIZE: unimplemented(who);
+        default: return std::nullopt;
+    }
+}
 double op_subq_stat(int subq_index, int stat) {
-    return kp::op_subq_stat(subq_index, static_cast<np::QStat>(stat)).value_or(OPC_DBL_INVALID);
+    const auto s = qstat_of(stat, "op_subq_stat (OPC_QSTAT_IN_PKSIZE / OPC_QSTAT_IN_BITSIZE)");
+    return s ? kp::op_subq_stat(subq_index, *s).value_or(OPC_DBL_INVALID) : OPC_DBL_INVALID;
 }
 ::Boolean op_q_empty(void) { return kp::op_q_empty().value_or(true); }
 ::Compcode op_q_flush(void) { return ok_fail(kp::op_q_flush().has_value()); }
-double op_q_stat(int stat) { return kp::op_q_stat(static_cast<np::QStat>(stat)).value_or(OPC_DBL_INVALID); }
+double op_q_stat(int stat) {
+    const auto s = qstat_of(stat, "op_q_stat (OPC_QSTAT_IN_PKSIZE / OPC_QSTAT_IN_BITSIZE)");
+    return s ? kp::op_q_stat(*s).value_or(OPC_DBL_INVALID) : OPC_DBL_INVALID;
+}
 double op_q_insert_time(const ::Packet* pkptr) {
     if (!pkptr) return OPC_DBL_INVALID;
     auto r = kp::op_q_insert_time(*pk(pkptr));
@@ -980,10 +1075,10 @@ void op_pk_print(const ::Packet* pkptr) { if (pkptr) (void) kp::op_pk_print(*pk(
     return p ? ok_fail(kp::op_pk_nfd_strip(*pk(p), sv(f)).has_value()) : OPC_COMPCODE_FAILURE;
 }
 // Returns the size, not a completion code: all 12 reference call sites use the value.
-int op_pk_nfd_size(const ::Packet* p, const char* f) {
+::OpT_Packet_Size op_pk_nfd_size(const ::Packet* p, const char* f) {
     if (!p) return OPC_FIELD_SIZE_INVALID;
     auto r = kp::op_pk_nfd_size(*pk(p), sv(f));
-    return r ? static_cast<int>(*r) : OPC_FIELD_SIZE_INVALID;
+    return r ? static_cast<::OpT_Packet_Size>(*r) : OPC_FIELD_SIZE_INVALID;
 }
 int op_pk_nfd_name_to_index(const ::Packet* p, const char* f) {
     if (!p) return OPC_FIELD_INDEX_INVALID;
@@ -1080,10 +1175,10 @@ int op_pk_fd_max_index(const ::Packet* p) {
     auto r = kp::op_pk_fd_max_index(*pk(p));
     return r ? static_cast<int>(*r) : OPC_FIELD_INDEX_INVALID;
 }
-int op_pk_fd_size(const ::Packet* p, int i) {
+::OpT_Packet_Size op_pk_fd_size(const ::Packet* p, int i) {
     if (!p || i < 0) return OPC_FIELD_SIZE_INVALID;
     auto r = kp::op_pk_fd_size(*pk(p), static_cast<size_t>(i));
-    return r ? static_cast<int>(*r) : OPC_FIELD_SIZE_INVALID;
+    return r ? static_cast<::OpT_Packet_Size>(*r) : OPC_FIELD_SIZE_INVALID;
 }
 ::Compcode op_pk_fd_strip(::Packet* p, int i) {
     return (p && i >= 0) ? ok_fail(kp::op_pk_fd_strip(*pk(p), static_cast<size_t>(i)).has_value())
@@ -1136,14 +1231,20 @@ const npk::Packet* encapsulated_of_format(const npk::Packet& outer, std::string_
 }
 }  // namespace
 
-// REMOVING an encapsulated packet by format has no call site in the 555 sources, and what it
-// should leave behind in the field it came out of is not something a header settles. With a
-// format name it is refused by name; with none it is this product's own payload form.
+// The get form with a format name is NOT a removal. MEASURED 2026-12-22 on the reference kernel
+// (probe ~/netlab-oracles/opnet/ema/src/NLENCmk.em.c, mode 6): it succeeds, the packet it hands
+// back is not the encapsulated one, the outer packet's field is still set, and the access form
+// asked afterwards still finds the original in place. So it is a copy for the caller to own, and
+// the search is the access form's. No reference source calls it. With no name it is this
+// product's own payload form.
 ::Compcode op_pk_encap_pk_get(::Packet* p, const char* f, ::Packet** out) {
     if (!p) return OPC_COMPCODE_FAILURE;
-    if (f && *f)
-        unimplemented("op_pk_encap_pk_get (with a format name) -- no reference source calls it, and what the "
-                      "outer packet's field holds afterwards is unknown");
+    if (f && *f) {
+        const npk::Packet* found = encapsulated_of_format(*pk(p), f);
+        if (found == nullptr) return OPC_COMPCODE_FAILURE;
+        if (out) *out = cpk(new npk::Packet(*found));
+        return OPC_COMPCODE_SUCCESS;
+    }
     auto r = kp::op_pk_encap_pk_get(*pk(p));
     if (!r) return OPC_COMPCODE_FAILURE;
     if (out) *out = cpk(new npk::Packet(std::move(*r)));
@@ -1151,9 +1252,19 @@ const npk::Packet* encapsulated_of_format(const npk::Packet& outer, std::string_
 }
 // What comes back is the encapsulated packet IN PLACE, as in the reference: no handle is
 // created, nothing is for the caller to destroy (none of the 24 callers destroys it), and it is
-// good for as long as the outer packet is. It is for READING. A nested packet is shared between
-// the copies of its outer packet and immutable here (packet/value.hpp), where the reference
-// copies deeply, so a write through this handle would reach every copy -- the open part of K62.
+// good for as long as the outer packet is. MEASURED 2026-12-22 on the reference kernel (probe
+// ~/netlab-oracles/opnet/ema/src/NLENCmk.em.c, eight modes; finding K62 has the lines):
+//   * the name is a FORMAT and nothing else. A field's name ("data", which
+//     ip/ip_qos_support.ex.c:1146 passes) fails, with or without the encapsulation flag;
+//   * a packet that IS of the format does not answer for itself, only for what it encapsulates,
+//     so a datagram in a datagram answers with the inner one;
+//   * the search goes through a packet field of a formatted packet and through a numbered field
+//     of an unformatted one, three levels down at least;
+//   * two calls give the same pointer; a name that matches nothing fails and reports no error.
+// All of which this does. One thing it does not: in the reference a COPY of the outer packet
+// holds its own inner packet, and a write through the handle is not seen by the copy. A nested
+// packet is shared between the copies of its outer packet here (packet/value.hpp), so this
+// handle is for READING -- the part of K62 that is still open.
 ::Compcode op_pk_encap_pk_access(const ::Packet* p, const char* f, ::Packet** out) {
     if (!p) return OPC_COMPCODE_FAILURE;
     if (f && *f) {
@@ -1593,7 +1704,7 @@ void* op_pro_modmem_access(void) { return kp::op_pro_modmem_access().value_or(nu
             rc = ok_fail(kp::op_pk_fd_set_int32(*pk(p), i, v, static_cast<unsigned>(bits < 0 ? 0 : bits)).has_value());
             break;
         }
-        case OPC_FIELD_TYPE_INTEGER64: {
+        case OPC_FIELD_TYPE_INT64: {
             const long long v = va_arg(ap, long long);
             const int bits = va_arg(ap, int);
             rc = ok_fail(kp::op_pk_fd_set_int64(*pk(p), i, v, static_cast<unsigned>(bits < 0 ? 0 : bits)).has_value());
@@ -1605,7 +1716,7 @@ void* op_pro_modmem_access(void) { return kp::op_pro_modmem_access().value_or(nu
             rc = ok_fail(kp::op_pk_fd_set_dbl(*pk(p), i, v, static_cast<unsigned>(bits < 0 ? 0 : bits)).has_value());
             break;
         }
-        case OPC_FIELD_TYPE_OBJID: {
+        case OPC_FIELD_TYPE_OBJECT_ID: {
             const ::Objid v = va_arg(ap, ::Objid);
             const int bits = va_arg(ap, int);
             rc = ok_fail(
@@ -1645,7 +1756,7 @@ void* op_pro_modmem_access(void) { return kp::op_pro_modmem_access().value_or(nu
             if (r && out) { *out = *r; rc = OPC_COMPCODE_SUCCESS; }
             break;
         }
-        case OPC_FIELD_TYPE_INTEGER64: {
+        case OPC_FIELD_TYPE_INT64: {
             auto r = kp::op_pk_fd_get_int64(*pk(p), i);
             auto* out = va_arg(ap, long long*);
             if (r && out) { *out = *r; rc = OPC_COMPCODE_SUCCESS; }
@@ -1657,7 +1768,7 @@ void* op_pro_modmem_access(void) { return kp::op_pro_modmem_access().value_or(nu
             if (r && out) { *out = *r; rc = OPC_COMPCODE_SUCCESS; }
             break;
         }
-        case OPC_FIELD_TYPE_OBJID: {
+        case OPC_FIELD_TYPE_OBJECT_ID: {
             auto r = kp::op_pk_fd_get_objid(*pk(p), i);
             auto* out = va_arg(ap, ::Objid*);
             if (r && out) { *out = cid(*r); rc = OPC_COMPCODE_SUCCESS; }
@@ -1935,13 +2046,10 @@ void op_prg_list_map(::List* l, ::PrgT_List_Map_Proc mapfun, void* state) {
     va_start(ap, format);
     const std::string text = vformat(format, ap);
     va_end(ap);
-    // opnet.h's macros shadow the process layer's constants of the same names in this file, so
-    // the process layer's bits are written as numbers: kp.hpp has NO_EVENT 1<<0, NO_TIME 1<<1,
-    // NO_NODE 1<<2.
-    unsigned o = 0;
-    if ((options & OPC_LOG_ENTRY_OPTION_NO_EVENT) != 0) o |= 1u << 0;
-    if ((options & OPC_LOG_ENTRY_OPTION_NO_TIME) != 0) o |= 1u << 1;
-    if ((options & OPC_LOG_ENTRY_OPTION_NO_NODE) != 0) o |= 1u << 2;
+    // The KP layer's three bits are the kernel's (asserted at the top of this file); the fourth,
+    // NO_SEVERITY, the KP layer does not have and it is dropped here as it was before.
+    const unsigned o = static_cast<unsigned>(options) &
+                       (netlab_kp_number::log_no_event | netlab_kp_number::log_no_time | netlab_kp_number::log_no_node);
     return ok_fail(kp::op_prg_log_entry_write_options(log_table()[handle.id - 1], o, text).has_value());
 }
 // The reference's handle carries its severity BY VALUE (p_prg_type.h:55-61), so this changes the
@@ -2057,18 +2165,13 @@ double op_dist_qwait_est(double est_end_time, double est_job_arrival_rate, void*
 void op_sar_buf_destroy(::Sbhandle buf) {
     if (buf != nullptr) (void) kp::op_sar_buf_destroy(sb(buf));
 }
-// The two flush bits are the other way round on the two sides: p_sr_const.h:34-35 has
-// FLUSH_AUTO 0x4 and FLUSH_TIMED 0x8, sar.hpp has FLUSH_TIMED 1<<2 and FLUSH_AUTO 1<<3. Passing
-// the integer through, which is what op_sar_buf_create does for the two low bits that DO agree,
-// would have armed the wrong one. opnet.h's macros shadow the process layer's constants of the
-// same names in this file, so the process layer's are written as numbers.
+// The four option bits are the kernel's on both sides (p_sr_const.h:32-35; asserted at the top of
+// this file), so the integer passes through. Until finding K57 the two flush bits were exchanged
+// in sar.hpp and translated here.
 void op_sar_buf_options_set(::Sbhandle buf, int options, double flush_time) {
     if (buf == nullptr) return;
-    unsigned o = 0;
-    if ((options & OPC_SAR_BUF_OPT_PK_BNDRY) != 0) o |= 1u << 0;
-    if ((options & OPC_SAR_BUF_OPT_SEG_PAD) != 0) o |= 1u << 1;
-    if ((options & OPC_SAR_BUF_OPT_FLUSH_TIMED) != 0) o |= 1u << 2;
-    if ((options & OPC_SAR_BUF_OPT_FLUSH_AUTO) != 0) o |= 1u << 3;
+    const unsigned o = static_cast<unsigned>(options) & (netlab_kp_number::sar_pk_bndry | netlab_kp_number::sar_seg_pad |
+                                                         netlab_kp_number::sar_flush_auto | netlab_kp_number::sar_flush_timed);
     (void) kp::op_sar_buf_options_set(sb(buf), o, flush_time);
 }
 OpT_Sar_Size op_sar_buf_size(::Sbhandle buf) {

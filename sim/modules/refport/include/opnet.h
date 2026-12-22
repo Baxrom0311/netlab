@@ -389,14 +389,14 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
 /* Doubles. The reference's sentinels are the exact values +-1e100, not the IEEE infinities;
  * netlab::process::kInfiniteDouble / kDisabledDouble are the same two values. */
 #define OPC_DBL_INFINITY        1e100
-#define OPC_DBL_NEG_INFINITY    (-1e100)
-#define OPC_DBL_INVALID         (-1e100)
-#define OPC_DBL_UNDEF           (-1e100)
+#define OPC_DBL_NEG_INFINITY    (-2.0E100)
+#define OPC_DBL_INVALID         (3 * 1.0E100)
+#define OPC_DBL_UNDEF           (2 * 1.0E100)
 #define OPC_INFINITY            OPC_DBL_INFINITY
 
 #define OPC_INT_INFINITY        2147483647
-#define OPC_INT_INVALID         (-2147483647 - 1)
-#define OPC_INT_UNDEF           (-2147483647 - 1)
+#define OPC_INT_INVALID         (-2147483645)
+#define OPC_INT_UNDEF           2147483646
 #define OPC_INT64_MIN           (-9223372036854775807LL - 1)
 #define OPC_UINT64_INVALID      0xFFFFFFFFFFFFFFFFULL
 
@@ -430,28 +430,31 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
 #define OPC_COND_ENABLED        1
 
 /* List positions. */
-#define OPC_LISTPOS_HEAD        (-1)
-#define OPC_LISTPOS_TAIL        (-2)
+#define OPC_LISTPOS_HEAD        -2
+#define OPC_LISTPOS_TAIL        -1
 
 /* Queue positions / insertion results / queue statistics. */
-#define OPC_QPOS_HEAD           (-1)
-#define OPC_QPOS_TAIL           (-2)
+#define OPC_QPOS_HEAD           -2
+#define OPC_QPOS_TAIL           -1
 #define OPC_QPOS_PRIO           (-3)
 #define OPC_QINS_OK             0
 #define OPC_QINS_FAIL           1
+/* p_q_const.h:79-92, all eight and the two bounds. This list had seven names the kernel does not
+ * have (PKSIZE_MAX, BITSIZE_MAX, PKSIZE_AVG, BITSIZE_AVG, UNDERFLOWS, DELAY_MAX, UTIL); no
+ * reference source can name them, and with the kernel's numbers adopted they would have aliased
+ * the real ones (finding K57). */
+#define OPC_QSTAT_MAX           7
+#define OPC_QSTAT_MIN           0
+#define OPC_SUBQSTAT_MAX        7
+#define OPC_SUBQSTAT_MIN        0
+#define OPC_QSTAT_IN_PKSIZE     1
+#define OPC_QSTAT_IN_BITSIZE    4
 #define OPC_QSTAT_PKSIZE        0
-#define OPC_QSTAT_BITSIZE       1
-#define OPC_QSTAT_PKSIZE_MAX    2
-#define OPC_QSTAT_BITSIZE_MAX   3
-#define OPC_QSTAT_PKSIZE_AVG    4
-#define OPC_QSTAT_BITSIZE_AVG   5
-#define OPC_QSTAT_OVERFLOWS     6
-#define OPC_QSTAT_UNDERFLOWS    7
-#define OPC_QSTAT_DELAY         8
-#define OPC_QSTAT_DELAY_MAX     9
-#define OPC_QSTAT_FREE_PKSIZE   10
-#define OPC_QSTAT_FREE_BITSIZE  11
-#define OPC_QSTAT_UTIL          12
+#define OPC_QSTAT_BITSIZE       3
+#define OPC_QSTAT_OVERFLOWS     7
+#define OPC_QSTAT_DELAY         6
+#define OPC_QSTAT_FREE_PKSIZE   2
+#define OPC_QSTAT_FREE_BITSIZE  5
 
 /* Interrupt types, with the kernel's numbers: kernel_include/p_irpt_const.h:22-45, and :55 for
  * INVALID, which is -VOSC_INT_INFINITY and not a member of the enumeration.
@@ -500,9 +503,9 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
 #define OPC_INTRPT_NETWORK_WIDE     2
 #define OPC_INTRPT_SCHED_CALL_ENDSIM    -1
 
-#define OPC_PROINV_INDIRECT     0
-#define OPC_PROINV_DIRECT       1
-#define OPC_PROINV_ERROR        2
+#define OPC_PROINV_INDIRECT     1
+#define OPC_PROINV_DIRECT       0
+#define OPC_PROINV_ERROR        -1
 #define OPC_PRO_DESTROY_OPT_NONE    0
 #define OPC_PRO_ID_INVALID      (-1)
 
@@ -512,77 +515,73 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
 #define OPC_TOPO_ASSOC_OUT      1
 #define OPC_TOPO_ASSOC_THROUGH  2
 
-#define OPC_OBJTYPE_INVALID     0
-#define OPC_OBJTYPE_NETWORK     1
-#define OPC_OBJTYPE_NDFIX       2
-#define OPC_OBJTYPE_NODE_FIX    2
-#define OPC_OBJTYPE_PROC        3
-#define OPC_OBJTYPE_QUEUE       4
-#define OPC_OBJTYPE_STRM        5
-#define OPC_OBJTYPE_STATWIRE    6
-#define OPC_OBJTYPE_SUBQ        7
-#define OPC_OBJTYPE_GENERIC     8
-#define OPC_OBJTYPE_NDMOB       9
-#define OPC_OBJTYPE_NODE_MOB    9
-#define OPC_OBJTYPE_NDSAT       10
-#define OPC_OBJTYPE_NODE_SAT    10
-#define OPC_OBJTYPE_SUBNET_FIX  11
-#define OPC_OBJTYPE_SUBNET_MOB  12
-#define OPC_OBJTYPE_SUBNET_SAT  13
-#define OPC_OBJTYPE_LKSIMP      14
-#define OPC_OBJTYPE_LKDUP       15
-#define OPC_OBJTYPE_LKBUS       16
-#define OPC_OBJTYPE_LKTAP       17
-#define OPC_OBJTYPE_PTTX        18
-#define OPC_OBJTYPE_PTRX        19
-#define OPC_OBJTYPE_PTTXCH      20
-#define OPC_OBJTYPE_PTRXCH      21
-#define OPC_OBJTYPE_RATX        22
-#define OPC_OBJTYPE_RARX        23
-#define OPC_OBJTYPE_RATXCH      24
-#define OPC_OBJTYPE_RARXCH      25
-#define OPC_OBJTYPE_BUTX        26
-#define OPC_OBJTYPE_BURX        27
-#define OPC_OBJTYPE_BUTXCH      28
+#define OPC_OBJTYPE_INVALID     2147483647
+#define OPC_OBJTYPE_NDFIX       3
+#define OPC_OBJTYPE_NODE_FIX    3
+#define OPC_OBJTYPE_PROC        13
+#define OPC_OBJTYPE_QUEUE       14
+#define OPC_OBJTYPE_STRM        24
+#define OPC_OBJTYPE_STATWIRE    25
+#define OPC_OBJTYPE_SUBQ        26
+#define OPC_OBJTYPE_GENERIC     45
+#define OPC_OBJTYPE_NDMOB       4
+#define OPC_OBJTYPE_NODE_MOB    4
+#define OPC_OBJTYPE_NDSAT       5
+#define OPC_OBJTYPE_NODE_SAT    5
+#define OPC_OBJTYPE_SUBNET_FIX  0
+#define OPC_OBJTYPE_SUBNET_MOB  1
+#define OPC_OBJTYPE_SUBNET_SAT  2
+#define OPC_OBJTYPE_LKSIMP      6
+#define OPC_OBJTYPE_LKDUP       7
+#define OPC_OBJTYPE_LKBUS       8
+#define OPC_OBJTYPE_LKTAP       9
+#define OPC_OBJTYPE_PTTX        17
+#define OPC_OBJTYPE_PTRX        18
+#define OPC_OBJTYPE_PTTXCH      28
+#define OPC_OBJTYPE_PTRXCH      27
+#define OPC_OBJTYPE_RATX        21
+#define OPC_OBJTYPE_RARX        22
+#define OPC_OBJTYPE_RATXCH      32
+#define OPC_OBJTYPE_RARXCH      31
+#define OPC_OBJTYPE_BUTX        19
+#define OPC_OBJTYPE_BURX        20
+#define OPC_OBJTYPE_BUTXCH      30
 #define OPC_OBJTYPE_BURXCH      29
-#define OPC_OBJTYPE_ANT         30
-#define OPC_OBJTYPE_COMP        31
-#define OPC_OBJTYPE_PATH        32
-#define OPC_OBJTYPE_DEMAND_FLOW 33
-#define OPC_OBJTYPE_DEMAND_CONN 34
-#define OPC_OBJTYPE_WDOMAIN     35
+#define OPC_OBJTYPE_ANT         23
+#define OPC_OBJTYPE_COMP        44
+#define OPC_OBJTYPE_PATH        10
+#define OPC_OBJTYPE_DEMAND_FLOW 12
+#define OPC_OBJTYPE_DEMAND_CONN 11
+#define OPC_OBJTYPE_WDOMAIN     48
 /* Traffic generators: the reference has them, this product does not model them as objects. */
-#define OPC_OBJTYPE_CGEN        36
-#define OPC_OBJTYPE_IGEN        37
+#define OPC_OBJTYPE_CGEN        16
+#define OPC_OBJTYPE_IGEN        15
 
 /* Object META types. The kernel numbers them straight after the last object type
  * (kernel_include/p_obj_mtype_const.h:29-39, `OPC_OBJTYPE_COUNT + n`) and so do we: each is the
  * value of the netlab::process::ObjType::Meta* it means, asserted in opnet_c_shim.cpp. Until
  * finding K48 these were bit masks handed to the KP layer as TYPES, and six of them were the
  * number of an unrelated object type -- LINK was a node, MODULE a queue, NODE the network. */
-#define OPC_OBJMTYPE_SITE       38
-#define OPC_OBJMTYPE_NODE       39
-#define OPC_OBJMTYPE_LINK       40
-#define OPC_OBJMTYPE_MODULE     41
-#define OPC_OBJMTYPE_QPS        42
-#define OPC_OBJMTYPE_XMIT       43
-#define OPC_OBJMTYPE_RECV       44
-#define OPC_OBJMTYPE_CONN       45
-#define OPC_OBJMTYPE_SUBNET     46
-#define OPC_OBJMTYPE_DEMAND     47
-#define OPC_OBJMTYPE_ALL        48
+#define OPC_OBJMTYPE_SITE       49
+#define OPC_OBJMTYPE_NODE       50
+#define OPC_OBJMTYPE_LINK       51
+#define OPC_OBJMTYPE_MODULE     52
+#define OPC_OBJMTYPE_QPS        53
+#define OPC_OBJMTYPE_XMIT       54
+#define OPC_OBJMTYPE_RECV       55
+#define OPC_OBJMTYPE_CONN       56
+#define OPC_OBJMTYPE_SUBNET     57
+#define OPC_OBJMTYPE_DEMAND     58
+#define OPC_OBJMTYPE_ALL        59
 
 /* Attribute (model-interface) value types. */
 #define OPC_IMA_INTEGER         0
 #define OPC_IMA_DOUBLE          1
 #define OPC_IMA_STRING          2
 #define OPC_IMA_TOGGLE          3
-#define OPC_IMA_OBJID           4
-#define OPC_IMA_COMPOUND        5
-#define OPC_IMA_INTEGER64       6
 #define OPC_IMA_NOTIFY_ONLY_WHEN_CHANGED    1
 #define OPC_IMA_PTTXCH_EVENT_PK_DEQUEUE     0
-#define OPC_SELFDESC_CHARACTERISTIC_CONTAINS 0
+#define OPC_SELFDESC_CHARACTERISTIC_CONTAINS 3
 #define OPC_STRING              OPC_IMA_STRING
 
 /* Statistic registration. */
@@ -591,30 +590,35 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
 #define OPC_STAT_INDEX_NONE     (-1)
 
 /* Packet fields. */
-#define OPC_FIELD_TYPE_UNSPEC   0
-#define OPC_FIELD_TYPE_INTEGER  1
-#define OPC_FIELD_TYPE_INTEGER64 2
-#define OPC_FIELD_TYPE_DOUBLE   3
-#define OPC_FIELD_TYPE_STRUCT   4
-#define OPC_FIELD_TYPE_PACKET   5
-#define OPC_FIELD_TYPE_OBJID    6
-#define OPC_FIELD_TYPE_PACKET_ID 7
-#define OPC_FIELD_INDEX_INVALID (-1)
-#define OPC_FIELD_SIZE_INVALID  (-1)
-#define OPC_FIELD_SIZE_UNCHANGED (-2)
+#define OPC_FIELD_TYPE_UNSPEC   0x0FFFFFF
+#define OPC_FIELD_TYPE_INTEGER  0
+#define OPC_FIELD_TYPE_DOUBLE   1
+#define OPC_FIELD_TYPE_STRUCT   2
+#define OPC_FIELD_TYPE_PACKET   4
+#define OPC_FIELD_TYPE_PACKET_ID 6
+/* p_pk_const.h:25-33. INTEGER64 and OBJID stood here; the kernel's names are INT64 and OBJECT_ID
+ * and their numbers are not the ones those two had (finding K57). */
+#define OPC_FIELD_TYPE_FLOATING_POINT 1
+#define OPC_FIELD_TYPE_INFO     3
+#define OPC_FIELD_TYPE_INT64    5
+#define OPC_FIELD_TYPE_OBJECT_ID 7
+#define OPC_FIELD_TYPE_COUNT    8
+#define OPC_FIELD_INDEX_INVALID (-2147483647)
+#define OPC_FIELD_SIZE_INVALID  ((OpT_Packet_Size) 0x7FFFFFFFFFFFFFFDLL)
+#define OPC_FIELD_SIZE_UNCHANGED ((OpT_Packet_Size) 0x7FFFFFFFFFFFFFFELL)
 
 /* Streams. */
-#define OPC_STRM_INVALID        (-1)
-#define OPC_STRM_ALL            (-2)
+#define OPC_STRM_INVALID        (-2147483647)
+#define OPC_STRM_ALL            -1
 #define OPC_PORT_TYPE_STRM      0    /* p_objtype_const.h:132-133 */
 #define OPC_PORT_TYPE_STAT      1
 
 /* Simulation errors and messages. */
-#define OPC_SIM_ERROR_ABORT         0
-#define OPC_SIM_ERROR_WARNING       1
+#define OPC_SIM_ERROR_ABORT         1
+#define OPC_SIM_ERROR_WARNING       3
 #define OPC_SIM_ERROR_RECOVER       2
-#define OPC_SIM_ERROR_DIAGNOSTIC    3
-#define OPC_SIM_INFO_OUTPUT_FILE_NAME   0
+#define OPC_SIM_ERROR_DIAGNOSTIC    4
+#define OPC_SIM_INFO_OUTPUT_FILE_NAME   8
 
 /* Logging. */
 /* kernel_include/p_prg_const.h:52-55. NO_EVENT, NO_NODE and NO_TIME were 0x1, 0x2 and 0x4 here
@@ -635,19 +639,19 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
 #define OPC_SAR_BUF_OPT_FLUSH_TIMED     0x8
 
 /* Transceiver-pipeline transmission-data-attribute indices. */
-#define OPC_TDA_PT_LINK_OBJID           0
-#define OPC_TDA_PT_TX_CH_OBJID          1
-#define OPC_TDA_PT_PK_INSERT_TIME       2
-#define OPC_TDA_RA_TX_CH_OBJID          3
-#define OPC_TDA_RA_RX_OBJID             4
-#define OPC_TDA_RA_MATCH_STATUS         5
-#define OPC_TDA_RA_MATCH_NOISE          6
-#define OPC_TDA_RA_MATCH_VALID          7
-#define OPC_TDA_BU_MAX_INDEX            8
+#define OPC_TDA_PT_LINK_OBJID           15
+#define OPC_TDA_PT_TX_CH_OBJID          16
+#define OPC_TDA_PT_PK_INSERT_TIME       12
+#define OPC_TDA_RA_TX_CH_OBJID          68
+#define OPC_TDA_RA_RX_OBJID             64
+#define OPC_TDA_RA_MATCH_STATUS         15
+#define OPC_TDA_RA_MATCH_NOISE          1
+#define OPC_TDA_RA_MATCH_VALID          0
+#define OPC_TDA_BU_MAX_INDEX            20
 
 /* Application-track handles. */
-#define OPC_APPTRACK_APP_INSTANCE_INVALID   (-1)
-#define OPC_APPTRACK_APP_TYPE_INVALID       (-1)
+#define OPC_APPTRACK_APP_INSTANCE_INVALID   0xFFFFFFFF
+#define OPC_APPTRACK_APP_TYPE_INVALID       0xFFFFFFFF
 #define OPC_PMO_INVALID                     OPC_NIL
 #define OPC_CMO_INVALID                     OPC_NIL
 #define OPC_PRO_HANDLE_INVALID              { OPC_OBJID_INVALID, 0u, 0u }
@@ -656,35 +660,35 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
  * Animation. This product has no animation subsystem; the constants exist so that a model which
  * only mentions them still compiles, and every op_anim_* below aborts if actually called.
  * ---------------------------------------------------------------------------------------- */
-#define OPC_ANIM_ANVID_NONE     (-1)
-#define OPC_ANIM_ID_NIL         (-1)
+#define OPC_ANIM_ANVID_NONE     -4
+#define OPC_ANIM_ID_NIL         (-2)
 #define OPC_ANIM_DEFPROPS       0
-#define OPC_ANIM_RETAIN         0x10000
-#define OPC_ANIM_ERASE_MODE_XOR 0
-#define OPC_ANIM_PIXOP_XOR      0
+#define OPC_ANIM_RETAIN         262144
+#define OPC_ANIM_ERASE_MODE_XOR 2
+#define OPC_ANIM_PIXOP_XOR      6
 #define OPC_ANIM_STYLE_SOLID    0
-#define OPC_ANIM_STYLE_DOTS     1
-#define OPC_ANIM_FONT_OPEN_18   0
-#define OPC_ANIM_ALIGNH_CENTER  0
-#define OPC_ANIM_ALIGNV_BOTTOM  0
+#define OPC_ANIM_STYLE_DOTS     3145728
+#define OPC_ANIM_FONT_OPEN_18   805306368
+#define OPC_ANIM_ALIGNH_CENTER  16777216
+#define OPC_ANIM_ALIGNV_BOTTOM  134217728
 #define OPC_ANIM_COLOR_BLACK    0
-#define OPC_ANIM_COLOR_RED      1
-#define OPC_ANIM_COLOR_GREEN    2
-#define OPC_ANIM_COLOR_BLUE     3
-#define OPC_ANIM_COLOR_CYAN     4
-#define OPC_ANIM_COLOR_YELLOW   5
-#define OPC_ANIM_COLOR_VIOLET   6
-#define OPC_ANIM_COLOR_RGB123   7
-#define OPC_ANIM_COLOR_RGB131   8
-#define OPC_ANIM_COLOR_RGB221   9
-#define OPC_ANIM_COLOR_RGB323   10
+#define OPC_ANIM_COLOR_RED      768
+#define OPC_ANIM_COLOR_GREEN    192
+#define OPC_ANIM_COLOR_BLUE     48
+#define OPC_ANIM_COLOR_CYAN     240
+#define OPC_ANIM_COLOR_YELLOW   960
+#define OPC_ANIM_COLOR_VIOLET   624
+#define OPC_ANIM_COLOR_RGB123   432
+#define OPC_ANIM_COLOR_RGB131   464
+#define OPC_ANIM_COLOR_RGB221   656
+#define OPC_ANIM_COLOR_RGB323   944
 #define OPC_ANIM_MODTYPE_NETWORK    0
 #define OPC_ANIM_MOD_OPTION_NONE    0
-#define OPC_ANIM_OBJTYPE_NODE       0
-#define OPC_ANIM_OBJTYPE_SUBNET     1
+#define OPC_ANIM_OBJTYPE_NODE       1
+#define OPC_ANIM_OBJTYPE_SUBNET     0
 #define OPC_ANIM_OBJTYPE_SIMPLINK   2
 #define OPC_ANIM_OBJTYPE_DUPLINK    3
-#define OPC_ANIM_OBJTYPE_TAPLINK    4
+#define OPC_ANIM_OBJTYPE_TAPLINK    5
 #define OPC_ANIM_OBJ_ATTR_COLOR     0
 #define OPC_ANIM_OBJ_ATTR_ICON      1
 #define OPC_ANIM_OBJ_ATTR_XPOS      2
@@ -984,7 +988,7 @@ extern Compcode     op_pk_nfd_access_read_only_ptr (const Packet* pkptr, const c
 extern Boolean      op_pk_nfd_is_set (const Packet* pkptr, const char* field_name);
 extern Boolean      op_pk_nfd_exists (const Packet* pkptr, const char* field_name);
 extern Compcode     op_pk_nfd_strip (Packet* pkptr, const char* field_name);
-extern int          op_pk_nfd_size (const Packet* pkptr, const char* field_name);
+extern OpT_Packet_Size op_pk_nfd_size (const Packet* pkptr, const char* field_name);   /* pk_prim_prototypes.h:296-297 */
 extern Compcode     op_pk_nfd_size_set (Packet* pkptr, const char* field_name, int size_bits);
 extern int          op_pk_nfd_name_to_index (const Packet* pkptr, const char* field_name);
 extern int          op_pk_nfd_type (const Packet* pkptr, const char* field_name);
@@ -1020,7 +1024,7 @@ extern Compcode     op_pk_fd_access_read_only_ptr (const Packet* pkptr, int inde
                                                    const void** value_ptr);
 extern Boolean      op_pk_fd_is_set (const Packet* pkptr, int index);
 extern int          op_pk_fd_max_index (const Packet* pkptr);
-extern int          op_pk_fd_size (const Packet* pkptr, int index);
+extern OpT_Packet_Size op_pk_fd_size (const Packet* pkptr, int index);                /* pk_prim_prototypes.h:193-194 */
 extern Compcode     op_pk_fd_strip (Packet* pkptr, int index);
 extern Compcode     op_pk_bcast_unique (Packet* pkptr);
 /* Encapsulation. */

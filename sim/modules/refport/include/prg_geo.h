@@ -11,8 +11,8 @@ extern "C" {
 #endif
 
 typedef int             PrgT_Distance_Units_Type;
-#define PrgC_Unit_Meters_Type           0
-#define PrgC_Geocentric_Left_Sphere     0
+#define PrgC_Unit_Meters_Type           2
+#define PrgC_Geocentric_Left_Sphere     1
 
 /* Six arguments: three for each end point -- latitude, longitude and altitude. manet/grp_rte.pr.c
  * calls it with (-90.0, 0.0, 0.0, 0.0, 0.0, 0.0)-shaped literals, which is what fixes the grouping

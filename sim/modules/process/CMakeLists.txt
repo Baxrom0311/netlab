@@ -59,6 +59,7 @@ add_executable(netlab_process_tests
   tests/test_json.cpp
   tests/test_subqueue.cpp
   tests/test_streams.cpp
+  tests/test_kernel_constants.cpp
   tests/test_processes.cpp
   tests/test_kp.cpp
   tests/test_kp_more.cpp
