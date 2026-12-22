@@ -249,11 +249,15 @@ TEST_CASE("an address range is an address and a mask and answers membership",
     CHECK(inet_address_range_check(inet_address_create("10.0.0.16", InetC_Addr_Family_v4), &small) == OPC_FALSE);
 
     // The next subnet of the same length: inet_address_subnet_next advances the range in place.
+    // It is declared Compcode and returns a PrgT_Compcode (ip_addr_v4.ex.c:4291, :4314-4323), and
+    // the two families do not share a SUCCESS value (finding K55): what comes back is
+    // PrgC_Compcode_Success. These two lines compared with OPC_COMPCODE_SUCCESS while our headers
+    // had invented both pairs as 0/1.
     InetT_Address_Range walk = small;
-    CHECK(inet_address_subnet_next(&walk) == OPC_COMPCODE_SUCCESS);
+    CHECK(inet_address_subnet_next(&walk) == PrgC_Compcode_Success);
     CHECK(printed(inet_address_range_network_addr_get(&walk)) == "10.0.0.16");
     CHECK(walk.subnet_mask == 28);
-    CHECK(inet_address_subnet_next(&walk) == OPC_COMPCODE_SUCCESS);
+    CHECK(inet_address_subnet_next(&walk) == PrgC_Compcode_Success);
     CHECK(printed(inet_address_range_network_addr_get(&walk)) == "10.0.0.32");
 }
 

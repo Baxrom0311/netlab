@@ -29,6 +29,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstdint>
+#include <cstdio>
 #include <map>
 #include <memory>
 #include <string>
@@ -163,13 +164,15 @@ private:
             Ici* ici = op_intrpt_ici();
             REQUIRE(ici != nullptr);
             void* data = nullptr;
-            REQUIRE(op_ici_attr_get_ptr(ici, "job data", &data) == OPC_COMPCODE_SUCCESS);
+            // The untyped read, as the reference's own clients spell it
+            // (applications/gna_phase_mcast_cli.pr.c:368).
+            REQUIRE(op_ici_attr_get(ici, "job data", &data) == OPC_COMPCODE_SUCCESS);
             const int index = static_cast<int>(reinterpret_cast<std::intptr_t>(data)) - 1;
             seen_->completed_at[index] = op_sim_time();
             seen_->completion_order.push_back(index);
             // "It is now upon the calling process to free the job ID" (:757-759).
             void* id = nullptr;
-            REQUIRE(op_ici_attr_get_ptr(ici, "job id", &id) == OPC_COMPCODE_SUCCESS);
+            REQUIRE(op_ici_attr_get(ici, "job id", &id) == OPC_COMPCODE_SUCCESS);
             CHECK(id == job_ids_[static_cast<std::size_t>(index)]);
             op_prg_mem_free(id);
             op_ici_destroy(ici);
@@ -256,7 +259,10 @@ Result run_one(const CpuConfig& cfg, Script script, double until = 100.0) {
     (void)net.run_until(SimTime::from_seconds(until), false);
     Result r;
     r.seen = observed()[static_cast<std::uint64_t>(client)];
-    for (const auto& e : net.errors()) r.errors.push_back(e.message);
+    for (const auto& e : net.errors()) {
+        r.errors.push_back(e.message);
+        std::fprintf(stderr, "network error: %s\n", e.message.c_str());
+    }
     ProcessorModule* m = net.module(cpu);
     REQUIRE(m != nullptr);
     Process* p = m->process(m->root());

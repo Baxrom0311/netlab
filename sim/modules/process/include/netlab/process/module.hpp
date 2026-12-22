@@ -292,6 +292,18 @@ public:
     KpResult<Evhandle> schedule_remote(SimTime at, int code, ObjId module);
     KpResult<Evhandle> schedule_process(ProHandle h, SimTime at, int code);
     KpResult<Evhandle> schedule_call(SimTime at, int code, std::function<void(void*)> fn, void* arg);
+    // The reference's `op_intrpt_schedule_call (OPC_INTRPT_SCHED_CALL_ENDSIM, code, proc, state)`:
+    // run `fn(arg)` once, in the end-of-simulation phase, as the process that scheduled it. The
+    // marker is `-1` in place of a time (kernel_include/p_irpt_const.h:52), so it cannot go
+    // through schedule_call, which would refuse it as a time in the past. 52 call sites in the
+    // 555 sources, none of which keeps the event handle, so none is returned.
+    //
+    // WHAT IS OURS AND NOT MEASURED AGAINST THE REFERENCE: the order. Network::run_until delivers
+    // every module's endsim interrupt first and then these calls, each module's in the order it
+    // scheduled them, modules in creation order within a partition. A call scheduled DURING the
+    // end phase runs in a further round of the same phase. Nothing in the reference's sources
+    // states its kernel's order, and no model ported so far depends on it (finding K54).
+    KpStatus schedule_call_at_end(int code, std::function<void(void*)> fn, void* arg);
     KpStatus force_remote(int code, ObjId module);
     bool ev_pending(const Evhandle& h) const;
     // The envelope of a still-pending event of this module's own counter, or nullptr. What
@@ -454,6 +466,13 @@ private:
     };
     std::map<std::uint64_t, Pending> pending_;  // Evhandle ids still pending (ordered: scan order)
     std::uint64_t ev_ids_ = 0;
+    struct EndCall {
+        int code = 0;
+        std::function<void(void*)> fn;
+        void* arg = nullptr;
+        ProHandle target{};
+    };
+    std::vector<EndCall> end_calls_;  // schedule_call_at_end, in the order scheduled
     std::uint32_t log_ids_ = 0;
     std::uint32_t nesting_ = 0;
     std::uint64_t handled_ = 0;

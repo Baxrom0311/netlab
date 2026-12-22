@@ -14,7 +14,9 @@
 #include <variant>
 
 #include "netlab/packet/format.hpp"
+#include "netlab/process/kp.hpp"
 #include "netlab/process/module.hpp"
+#include "struct_fields.hpp"
 #include "netlab/refport/ref_process.hpp"
 
 extern "C" {
@@ -551,16 +553,46 @@ process::KpStatus declare_model_attributes(process::Network& net, process::ObjId
     return {};
 }
 
+namespace {
+
+// The two attributes of `oms_job_data` are STRUCTURE attributes, and what the reference puts in
+// each is a pointer, through the untyped op_ici_attr_set (oms_resource_support.ex.c:748-749) and
+// back out through the untyped op_ici_attr_get (applications/gna_phase_mcast_cli.pr.c:368). The
+// shim's untyped pair decides what the caller pushed from the attribute's declared type, and for
+// an integer attribute it reads an `int` -- half of a pointer. Registering the pair here is what
+// tells it these two take a pointer.
+//
+// UNLIKE the other entries of this registry (src/struct_fields.hpp), the attribute holds the
+// POINTER ITSELF and not a handle minted by the seam: the job data is the submitter's own pointer
+// coming back to it, and the job id is the block Oms_Resource_Job_Insert returned to it, which it
+// must free (oms_resource_support.ex.c:757-759). Both ends are processes of ONE NODE, and a node
+// is one partition: the only way to a resource handle is Oms_Resource_Handle_Get, whose
+// OMSC_PR_POINTER read aborts by name from another partition (finding K49). Neither value reaches
+// a result.
+void* job_attr_materialise(const packet::Ici& ici, std::string_view attr) {
+    return process::kp::op_ici_attr_get_ptr(ici, attr).value_or(nullptr);
+}
+bool job_attr_store(packet::Ici& ici, std::string_view attr, const void* p) {
+    return process::kp::op_ici_attr_set_ptr(ici, attr, const_cast<void*>(p)).has_value();
+}
+const bool job_structs_registered = [] {
+    for (const char* attr : {"job data", "job id"})
+        register_ici_struct("oms_job_data", attr, &job_attr_materialise, &job_attr_store);
+    return true;
+}();
+
+}  // namespace
+
 process::KpStatus register_ref_formats(packet::FormatRegistry& reg) {
     // utilities/oms/oms_job_data.ic.m, the ICI oms_resource_job_completed installs on the
-    // OMSC_JOB_COMPLETE interrupt (ref/src/oms_resource_support.ex.c:739-742). The format file
+    // OMSC_JOB_COMPLETE interrupt (ref/src/oms_resource_support.ex.c:744-750). The format file
     // declares two attributes, `job data@structure@@` and `job id@structure@@` -- both structures,
-    // both with an EMPTY default -- and the model stores a pointer in each. A pointer attribute is
-    // a 64-bit integer here (kp::op_ici_attr_set_ptr), which is what the transports' own handle
-    // attributes are (udp/src/formats.cpp). Neither value can reach a result: the receiver uses
-    // them to find its own job and to free the id.
+    // both with an EMPTY default. A pointer attribute is a 64-bit unsigned integer here
+    // (kp::op_ici_attr_set_ptr), which is what the transports' own handle attributes are
+    // (udp/src/formats.cpp); job_attr_store above is how the model's pointers get into them.
+    (void)job_structs_registered;
     using packet::FieldDef;
-    auto r = reg.add_shared({"oms_job_data", {FieldDef::int_("job data", 64, 0), FieldDef::int_("job id", 64, 0)}});
+    auto r = reg.add_shared({"oms_job_data", {FieldDef::uint_("job data", 64, 0), FieldDef::uint_("job id", 64, 0)}});
     if (!r) return process::kp_fail(process::KpError::InvalidArgument);
     return {};
 }

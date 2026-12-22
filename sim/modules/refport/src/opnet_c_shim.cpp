@@ -628,6 +628,14 @@ void* op_intrpt_state_ptr_get(void) { return kp::op_intrpt_state_ptr_get().value
     return r ? out_ev(*r) : out_ev(np::Evhandle{});
 }
 ::Evhandle op_intrpt_schedule_call(double time, int code, OpT_Sched_Call_Proc proc, void* state_ptr) {
+    // The end-of-simulation marker is not a time (finding K54). No event exists for it until the
+    // run ends, so the handle returned is the invalid one; none of the reference's 52 sites keeps
+    // it. A refusal is NOT swallowed: the procedure would silently never run.
+    if (time == static_cast<double>(OPC_INTRPT_SCHED_CALL_ENDSIM)) {
+        if (!kp::schedule_call_at_endsim(code, [proc, code](void* a) { if (proc) proc(a, code); }, state_ptr))
+            unimplemented("op_intrpt_schedule_call (OPC_INTRPT_SCHED_CALL_ENDSIM outside a running simulation)");
+        return out_ev(np::Evhandle{});
+    }
     auto r = kp::op_intrpt_schedule_call(time, code,
                                          [proc, code](void* a) { if (proc) proc(a, code); },
                                          state_ptr);

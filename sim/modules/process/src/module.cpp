@@ -363,6 +363,14 @@ KpResult<Evhandle> ProcessorModule::schedule_call(SimTime at, int code, std::fun
     return post(*this, at, std::move(env));
 }
 
+KpStatus ProcessorModule::schedule_call_at_end(int code, std::function<void(void*)> fn, void* arg) {
+    if (!fn) return kp_fail(KpError::InvalidArgument);
+    // Once the run has finished nothing will ever deliver it; saying so is better than keeping it.
+    if (net_->finished()) return kp_fail(KpError::SimEnded);
+    end_calls_.push_back(EndCall{code, std::move(fn), arg, cur_proc_ ? cur_proc_->self() : root_});
+    return {};
+}
+
 KpStatus ProcessorModule::force_remote(int code, ObjId module) {
     ProcessorModule* dest = net_->module(module);
     if (!dest) return kp_fail(KpError::InvalidObject);
@@ -554,7 +562,7 @@ void ProcessorModule::handle(kernel::Context& ctx, const kernel::Message& msg) {
         if (owner && owner->part_ == part_) owner->mark_delivered(env->ev_id);
     }
     if (disabled_) return;
-    if (env->type != IntrptType::EndSim && net_->after_end(ctx.now())) return;
+    if (env->type != IntrptType::EndSim && !env->at_end && net_->after_end(ctx.now())) return;
     // A disabled interrupt is dropped, but a packet is still deposited in its input stream.
     const bool enabled = intrpt_enabled(env->type, env->index);
     if (!enabled && env->type != IntrptType::Stream) return;
@@ -571,7 +579,7 @@ void ProcessorModule::handle(kernel::Context& ctx, const kernel::Message& msg) {
     in.stat_value = env->stat_value;
     // An endsim interrupt after op_sim_end is reported at the time the simulation ended, not at
     // the horizon the kernel was still running towards.
-    if (env->type == IntrptType::EndSim && net_->sim_ended()) {
+    if ((env->type == IntrptType::EndSim || env->at_end) && net_->sim_ended()) {
         in.time = net_->end_time();
         now_ovr_ = in.time;
     }

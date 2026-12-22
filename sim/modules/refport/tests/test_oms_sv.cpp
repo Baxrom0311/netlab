@@ -146,7 +146,8 @@ TEST_CASE("oms_sv_range_list_parse splits on space and keeps an entry for an inv
     auto* copy = static_cast<OmsT_Sv_Range_Spec*>(oms_sv_range_spec_copy(const_cast<OmsT_Sv_Range_Spec*>(third)));
     REQUIRE(copy != nullptr);
     CHECK(copy->number_range.start_value == 46);
-    CHECK(oms_sv_range_spec_free(copy) == OPC_COMPCODE_SUCCESS);
+    // oms_sv.ex.c:380 returns PrgC_Compcode_Success, which is not OPC_COMPCODE_SUCCESS (K55).
+    CHECK(oms_sv_range_spec_free(copy) == PrgC_Compcode_Success);
     CHECK(third->number_range.start_value == 46);
 
     for (int i = 0; i < prg_vector_size(v); ++i)

@@ -391,8 +391,15 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
 #define OPC_OBJID_KERNEL        ((Objid) -2)
 #define OPC_OBJID_NULL          ((Objid) -3)
 
-#define OPC_COMPCODE_SUCCESS    0
-#define OPC_COMPCODE_FAILURE    1
+/* SUCCESS is -1 and FAILURE is 0, as kernel_include/p_kp_type.h:25-30 has them:
+ *     typedef enum Compcode { OPC_COMPCODE_SUCCESS = -1, OPC_COMPCODE_FAILURE = 0 } Compcode;
+ * They were 0 and 1 here until 2026-12-22 -- values of ours, and INVERTED IN TRUTH VALUE. The
+ * reference tests a completion code as a condition wherever it likes, and each such site ran the
+ * wrong arm: utilities/oms/oms_resource_support.ex.c:213-220 assigns oms_pr_process_discover's
+ * result to a Boolean and takes "no resource of that type on this node" when one WAS found, which
+ * is how this was caught. Finding K55 has the count of such sites in the files already ported. */
+#define OPC_COMPCODE_SUCCESS    (-1)
+#define OPC_COMPCODE_FAILURE    0
 
 #define OPC_BOOLINT_DISABLED    0
 #define OPC_BOOLINT_ENABLED     1
@@ -439,10 +446,19 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
 #define OPC_INTRPT_PROCEDURE    12
 #define OPC_INTRPT_MCAST        13
 /* `failure intrpts` / `recovery intrpts` scope, and the end-of-simulation time marker that
- * op_intrpt_schedule_call takes in place of a time (52 call sites). */
+ * op_intrpt_schedule_call takes in place of a time (52 call sites).
+ *
+ * The marker is -1, as kernel_include/p_irpt_const.h:52 defines it. It was OPC_DBL_INFINITY here
+ * until 2026-12-22, a value of ours, and nothing on our side looked for either: the shim's
+ * op_intrpt_schedule_call converted the "time" to picoseconds and asked for an event then, which
+ * the process module refused as "interrupt scheduled in the past" -- so every one of the six
+ * sites already ported (apptrack_support.ex.c:119, oms_ot_support.ex.c:131, tr_mac_op_v2.pr.c:3257
+ * among them) logged an error and its end-of-simulation procedure NEVER RAN. Finding K54.
+ * oms_ot_support.ex.c:444 also stores the marker in a double and :399/:408 compare a list of
+ * times against OPC_DBL_INFINITY, so the two values are distinct in the reference too. */
 #define OPC_INTRPT_LOCAL_ONLY       0
 #define OPC_INTRPT_NETWORK_WIDE     1
-#define OPC_INTRPT_SCHED_CALL_ENDSIM    OPC_DBL_INFINITY
+#define OPC_INTRPT_SCHED_CALL_ENDSIM    -1
 
 #define OPC_PROINV_INDIRECT     0
 #define OPC_PROINV_DIRECT       1
