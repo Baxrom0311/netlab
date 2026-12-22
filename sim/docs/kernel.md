@@ -91,8 +91,10 @@ front of everything at a lower priority. A link's delivery takes its place when 
    F, F' if A's id is the lower -- A' is F's *sibling in time* and jumps it.
 2. *`priority` is one number*, the destination module's (`ProcessorModule::kernel_priority`).
    The node's `priority` attribute is not read and `op_intrpt_priority_set` does not exist here.
-   No model in the reference library calls the latter; 4 of the 404 node models set a non-zero
-   module priority.
+   No source under `~/opnet_std/std` calls the latter (`grep -rl op_intrpt_priority_set`: 0
+   files); 4 of the 402 node models decompiled under `~/netlab-oracles/opnet/ema/nodes/` carry a
+   non-zero `priority` on some object (`tdma_station_adv`, `wlan_station_adv` and two utility
+   nodes).
 3. *A link's delivery is keyed by the sender*, so where it falls among the receiver's other
    events of the arrival instant is the sender's id against theirs, not the time of the send.
 
