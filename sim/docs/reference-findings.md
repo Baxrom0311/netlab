@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 38
+    open findings: 37
 
 ## Settled by a reading, and NOT a finding
 
@@ -1514,13 +1514,14 @@ should not spend it again.
 ### F12 — the module's two published determinism MD5s have no producer in the tree, and are stale
 
 - **Module:** framerelay
-- **Status:** open 2026-12-22, VERIFIED -- searched for the producer, counted the commits since (#267)
+- **Status:** closed 2026-12-22, VERIFIED -- the producer is committed and both hashes are re-taken from it, 55 runs in five builds (#267)
 - **Reference:** `frms_frad_conn_v2.pr.c:1681` -- the utilization write F11 is about, and the only
   tie to the reference this entry has: the reference publishes no digest and makes no
   partition-invariance claim, so there is nothing on its side to match. The defect is in OUR
   evidence, and it is here because a hash is the one figure nobody can check by eye.
-- **Ours:** `sim/docs/framerelay.md` section 11 publishes `ec170fcbc0ec0a12234ec8e0893074b2` (36
-  runs) and `0690526e26c876d8f69a981df742c95d` (9 fast-math runs) in the present tense;
+- **Ours:** `sim/docs/framerelay.md` section 11 published the two superseded values
+  `ec170fcbc0ec0a12234ec8e0893074b2` (36 runs) and `0690526e26c876d8f69a981df742c95d` (9 fast-math
+  runs) in the present tense;
   `sim/modules/framerelay/tests/test_review_determinism.cpp` holds the in-suite comparison, which
   asserts that digests AGREE and pins no value
 - **What differs:** The hashes came from a standalone program that was never committed. The commit
@@ -1539,6 +1540,19 @@ should not spend it again.
   `test_review_determinism.cpp`, re-take both hashes, and move this entry's two rows in
   `sim/modules/validate/tests/test_doc_citations.cpp` from `OpenFinding` to `Producer`; or mark the
   two values `UNREPRODUCIBLE (2026-12-10, 63d99926)` where they stand. Do not delete them.
+- **Closed by:** the hidden case `MEASURE: the two-cell digest, every configuration, written out`
+  at the end of `sim/modules/framerelay/tests/test_review_determinism.cpp`. The command is
+  `NETLAB_MEASURE_DIR=<dir> netlab_framerelay_tests "[measure][digest]" && md5sum
+  <dir>/framerelay-two-cell-digest.txt`. Measured 2026-12-22 with GCC 15.2.0, one run per build:
+  `f14a8cf8e82bd72e62c047f85cf4de8d` in the Debug ASan+UBSan build and at `-O0`, `-O2` and `-O3`
+  without sanitizers (eleven configurations each, 44 runs, 485 885 bytes), and
+  `fb6cb81fce9efd0188d2a9db1aef77e0` with the whole dependency chain built `-O2 -ffp-contract=fast
+  -funsafe-math-optimizations -fexcess-precision=fast` (eleven runs, 485 891 bytes; 132 of 22 222
+  lines differ from the ordinary build, all in `Delay Variance`, by at most 2.9e-16 relative). The
+  inference above was right: the digest now holds 17 438 sample lines where the old one held
+  11 640. The two old values stay in `framerelay.md`, labelled as superseded, and are declared
+  `Superseded` in `test_doc_citations.cpp`, which fails if either is printed without that label
+  within four lines.
 - **Tests:** `netlab_doc_citation_tests` fails if either hash is published while this entry is
   closed and no producer is declared. Measured: with this entry absent it fails on exactly those
   two values (25 of 27 assertions pass), GCC 15.2.0 Debug + ASan/UBSan, one run.
