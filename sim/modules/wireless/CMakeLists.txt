@@ -34,7 +34,8 @@ add_executable(netlab_wireless_tests
   tests/test_propagation.cpp
   tests/test_propagation_ns3.cpp
   tests/test_propagation_network.cpp
-  tests/test_propagation_defaults.cpp)
+  tests/test_propagation_defaults.cpp
+  tests/test_mobility_wireless.cpp)
 target_include_directories(netlab_wireless_tests PRIVATE tests)
 # The ns-3.46 oracle numbers the "[oracle]" case compares against (sim/docs/wireless.md 12.6).
 target_compile_definitions(netlab_wireless_tests PRIVATE
