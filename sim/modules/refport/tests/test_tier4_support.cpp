@@ -551,6 +551,60 @@ TEST_CASE("oms_buffer: a pool's limits, FIFO order, and what an overflow answers
     CHECK(t4_destroyed == 0);  // everything was dequeued before the buffer went
 }
 
+namespace {
+// Smallest value at the head. Asked about one existing element at a time, from the tail towards
+// the head (:1426-1432): "keep going" while the new one is smaller, "after" at the first that is
+// not. Two values are special so that the other two answers are exercised: 25 asks to go BEFORE
+// the element it is first compared with, and 99 asks to be ignored.
+OmsT_Buffer_Insert t4_sorted_criteria(OmsT_Buffer_Handle, void* insert, void* existing, double, void*) {
+    const double v = *static_cast<double*>(insert);
+    if (v == 99.0) return OmsC_Buffer_Insert_Ignore_Element;
+    if (existing == nullptr) return OmsC_Buffer_Insert_After;  // :1352-1355, the empty buffer
+    if (v == 25.0) return OmsC_Buffer_Insert_Before;
+    return v < *static_cast<double*>(existing) ? OmsC_Buffer_Insert_Continue : OmsC_Buffer_Insert_After;
+}
+}  // namespace
+
+TEST_CASE("oms_buffer: an insertion-criteria procedure decides where an element goes", "[refport][ex][tier4][omsbuffer]") {
+    // The first case cannot see this path: a buffer created with the pool's own criteria
+    // procedure takes the pool's (:1054-1055), a pool created with it has none (:244-245), and
+    // :1348 then skips the whole search.
+    static double e10 = 10, e20 = 20, e25 = 25, e30 = 30, e99 = 99;
+    struct {
+        std::vector<int> enq;
+        std::vector<double> order;
+        double elements = -1;
+    } s;
+    Script script;
+    script.begin = [&s] {
+        OmsT_Buffer_Create status = OmsC_Buffer_Create_Memory_Alloc_Failed;
+        OmsT_Buffer_Pool_Handle pool = oms_buffer_pool_create(
+            OmsC_Buffer_Infinite, OmsC_Buffer_Infinite, oms_buffer_pool_criteria_proc, t4_element_size, OPC_NIL,
+            OPC_NIL, OPC_NIL, "t4 sorted pool", "element", "elements", "unit", "units", OPC_NIL, &status);
+        OmsT_Buffer_Handle buf = oms_buffer_create(pool, OmsC_Buffer_Infinite, OmsC_Buffer_Infinite,
+                                                   t4_sorted_criteria, OPC_NIL, "t4 sorted", OPC_NIL, &status, OPC_NIL);
+        for (double* e : {&e30, &e10, &e20, &e99, &e25}) s.enq.push_back(oms_buffer_enqueue(buf, e, OPC_NIL, 0.0));
+        s.elements = oms_buffer_num_elements_get(buf);
+        while (oms_buffer_is_empty(buf) != OPC_TRUE) {
+            void* out = oms_buffer_dequeue(buf, 0, 0.0);
+            if (out == nullptr) break;
+            s.order.push_back(*static_cast<double*>(out));
+        }
+        oms_buffer_destroy(buf);
+        oms_buffer_pool_destroy(pool);
+    };
+    const ScriptRun run = run_script(script);
+    INFO("run errors: " << joined(run.errors));
+    CHECK(run.errors.empty());
+    CHECK(s.enq == std::vector<int>{OmsC_Buffer_Enqueue_Success, OmsC_Buffer_Enqueue_Success,
+                                    OmsC_Buffer_Enqueue_Success, OmsC_Buffer_Enqueue_Insert_Criteria_Ignore,
+                                    OmsC_Buffer_Enqueue_Success});
+    CHECK(s.elements == 4.0);
+    // 30; 10 keeps going past 30 to the head; 20 keeps going past 30 and stops after 10; 99 is
+    // ignored; 25 is compared with the tail, 30, and asks to go before it.
+    CHECK(s.order == std::vector<double>{10.0, 20.0, 25.0, 30.0});
+}
+
 // ---- oms_rr ----------------------------------------------------------------------------------------
 
 namespace {
