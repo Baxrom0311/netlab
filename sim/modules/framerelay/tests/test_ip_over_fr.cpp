@@ -183,7 +183,7 @@ TEST_CASE("traffic flows both ways over the same PVC", "[framerelay][ip]") {
 }
 
 TEST_CASE("the PVC's CIR policing acts on IP traffic too", "[framerelay][ip]") {
-    // CIR = 64 kbit/s, Bc = 8232 bits, Be = 0, so T = 0.128625 s and an interval holds exactly
+    // CIR = 64 kbit/s, Bc = 8464 bits, Be = 0, so T = 0.13225 s and an interval holds exactly
     // two 4232-bit frames (4000 payload + 160 of IP + 72 of frame); the third does not fit.
     // Six datagrams 1 ms apart.
     //

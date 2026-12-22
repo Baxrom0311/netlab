@@ -429,7 +429,7 @@ Three, each because an edit this editor needs could not be expressed. They are i
    `Disabled` mode, or `enabled = false` — and remove it neither, so a scope typed wrong stayed in
    the saved document for good.
 
-`netlab_ui_core_tests` went from 125 cases / 6658 assertions to **128 / 6728**.
+`netlab_ui_core_tests` went from 125 cases / 6658 assertions to **128 / 6728**. (Count recorded 2026-12-11 in `0d43f0a1`.)
 
 ## 6. Tests
 
@@ -441,7 +441,7 @@ tree. 22 cases and 985 assertions as first written; the correctness review added
 `tests/test_cost.cpp` with `tests/cost_fixture.hpp` (section 7.4) - ten of its cases tagged
 `[cost]`, which measure, and three untagged, which are about what happens when something
 goes wrong. Both are in the ordinary run rather than behind a tag filter, because a
-measurement nobody runs is a measurement that stops being true.
+measurement nobody runs is a measurement that stops being true. (Counts recorded 2026-12-11 in `a1bad7fd`.)
 
 They are driven by **posting real Qt events** — `tests/qt_events.hpp` has `click`, `click_at`,
 `press_key` and `type_into`, built from `QMouseEvent` and `QKeyEvent` — and not by calling slots.
@@ -549,10 +549,10 @@ Nothing is paid per row displayed: the table is virtual.
 
 | | development (GCC) | optimised (GCC) | development (Clang) |
 |---|---|---|---|
-| `netlab_ui_run_tests` (22 cases, 985 assertions, 4 real simulations asked for - and, before the correctness review of section 10, several more that nobody asked for) | **5.3 s** | **1.2 s** | 3.7 s |
-| the same, with the cost suite (35 cases, 9323 assertions, 7 real simulations) | **21.3 s** | **8.0 s** | 18.8 s |
+| `netlab_ui_run_tests` (22 cases, 985 assertions, 4 real simulations asked for - and, before the correctness review of section 10, several more that nobody asked for) | **5.3 s** | **1.2 s** | 3.7 s (Count recorded 2026-12-11 in `a1bad7fd`.) |
+| the same, with the cost suite (35 cases, 9323 assertions, 7 real simulations) | **21.3 s** | **8.0 s** | 18.8 s (Count recorded 2026-12-11 in `1387cee3`.) |
 | `netlab_ui_frame_tests` | 47.6 s (44.2 s) | — | 33.5 s (31.5 s) |
-| `netlab_ui_core_tests` (128 cases, 6728 assertions) | 32 s (27.3 s) | — | 31 s (19.3 s) |
+| `netlab_ui_core_tests` (128 cases, 6728 assertions) | 32 s (27.3 s) | — | 31 s (19.3 s) (Count recorded 2026-12-11 in `1387cee3`.) |
 
 Run through `ctest -R netlab_ui` in both compilers' build directories: 3 of 3 passed in each,
 both before the cost review and after it (the figures in brackets are the review's own run, in
@@ -565,9 +565,9 @@ machine, `ctest -R netlab_ui` again, 3 of 3 passed with each compiler:
 
 | | development (GCC 15) | development (Clang 21) |
 |---|---|---|
-| `netlab_ui_run_tests` (33 cases, 1477 assertions) | **4.9 s** | **3.8 s** |
+| `netlab_ui_run_tests` (33 cases, 1477 assertions) | **4.9 s** | **3.8 s** (Count recorded 2026-12-11 in `3392852d`.) |
 | `netlab_ui_frame_tests` | 44.1 s | 31.3 s |
-| `netlab_ui_core_tests` (128 cases, 6728 assertions) | 27.3 s | 19.3 s |
+| `netlab_ui_core_tests` (128 cases, 6728 assertions) | 27.3 s | 19.3 s (Count recorded 2026-12-11 in `3392852d`.) |
 
 Both builds are warning-free at `-Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror`; the GCC
 one carries ASan and UBSan, and the suite produces no sanitizer output (which is an assertion in
@@ -578,7 +578,7 @@ new work on the hot path is one comparison per statistic row.
 `netlab_ui_run_tests` was also run six more times in the GCC development build — five with
 `--order rand` and one with `--order decl`, 32 cases / 1466 assertions each without the `[scale]`
 tag — with no failure and no flake, and `netlab-studio --version` still prints `NetLab 0.1` and
-exits 0.
+exits 0. (Count recorded 2026-12-11 in `3392852d`.)
 
 `netlab_ui_run_tests` was run **20 times consecutively**, plus `--order decl` and `--order rand`
 twice: no failure and no flake. With the cost suite added: 8 consecutive runs plus both orders,
@@ -720,7 +720,7 @@ thread count in it on purpose, as a diagnostic of how the run was driven, and sa
 **21 s** in the development build and 8.0 s optimised (Clang, development: 19 s). Most of that is
 building campus-sized models - `model::ModelBuilder::build()` validates, and the suite builds
 about twenty of them, the largest 4000 nodes - and three more real simulations for the
-determinism and the outlived-run cases. The ctest timeout of 300 s was already far above both.
+determinism and the outlived-run cases. The ctest timeout of 300 s was already far above both. (Count recorded 2026-12-11 in `1387cee3`.)
 
 Run 8 consecutive times in the development build, plus `--order rand` and `--order decl`: no
 failure. One assertion flaked before that and was changed rather than relaxed: it compared two
@@ -807,7 +807,7 @@ author of the code under it. Its tests are `tests/test_review_fidelity.cpp`, eve
 driven by posting real Qt events, and **each one failed before the change beside it** — the first
 run of the file failed 7 cases on 15 assertions. The two changes whose tests could still pass for
 the wrong reason were checked by mutation: taking the rebuild out of `report_refusal` fails 2
-assertions in 1 case, and `if (false && …)` in front of the no-op comparison fails 3.
+assertions in 1 case, and `if (false && …)` in front of the no-op comparison fails 3. (Count recorded 2026-12-11 in `3392852d`.)
 
 What it found, each one written up where the decision lives rather than only here:
 
@@ -872,7 +872,7 @@ was:
   (`RunRequest::command_line`); `netmodel::instantiate` really does request a vector for every
   enabled, non-`Disabled` selection (`instantiate.cpp:551`), so `--stats` really is unnecessary;
   and `kMaxRunOutputBytes` really is 4 MiB. Nothing in section 7.3's by-hand paragraph was
-  re-done: it is a render, and a reviewer cannot re-read a picture.
+  re-done: it is a render, and a reviewer cannot re-read a picture. (Counts recorded 2026-12-11 in `3392852d`.)
 
 Open, and deliberately not fixed here:
 

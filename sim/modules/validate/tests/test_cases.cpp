@@ -484,6 +484,31 @@ TEST_CASE("every ready case has a runner, every pending case names the module it
                                    "rip-convergence", "tcp-transfer", "udp-app-throughput"});
 }
 
+TEST_CASE("each case compares the number of statistics the documents say it does", "[validate][cases]") {
+    // netlab_validate_suite pins a TOTAL (--require-pass 141) and that nothing fails. A total does
+    // not pin its terms: a statistic moved from one case to another leaves 141 where it was. The
+    // per-case counts are what sim/docs/validation.md section 6 and every case document publish
+    // ("9 pass", "72 pass"), so they are pinned here, and a count that moves has to move those
+    // documents in the same commit. Together with the gate - every listed case, every statistic,
+    // verdict pass - this is what makes a published "N pass, 0 fail" an asserted figure.
+    const CaseCatalogue cat = builtin_cases();
+    const std::map<std::string, std::size_t> published = {
+        {"aloha-bus-collisions", 12}, {"eth-coax-bus-csmacd", 4},  {"eth-coax-collisions", 10},
+        {"eth-switched-lan", 6},      {"ip-forward-chain", 7},     {"mm1-queue", 6},
+        {"ospf-convergence", 8},      {"ptp-link-throughput-delay", 9},
+        {"rip-convergence", 72},      {"tcp-transfer", 8},         {"udp-app-throughput", 9}};
+    std::size_t in_the_suite = 0;
+    for (const auto& c : cat.all()) {
+        INFO(c.id);
+        const auto it = published.find(c.id);
+        REQUIRE(it != published.end());
+        CHECK(c.stats.size() == it->second);
+        // eth-coax-collisions has a gate of its own (4 pass, 0 fail, 6 inconclusive of these 10).
+        if (c.id != "eth-coax-collisions") in_the_suite += c.stats.size();
+    }
+    CHECK(in_the_suite == 141);  // the number CMakeLists.txt passes to --require-pass
+}
+
 TEST_CASE("the checked-in analytic numbers are the closed forms of the case parameters",
           "[validate][cases]") {
     const CaseCatalogue cat = builtin_cases();

@@ -153,6 +153,20 @@ TEST_CASE("the ALOHA seed list is a sample and not a ladder", "[validate][cases]
     INFO("largest order-statistic gap " << worst << " of the support");
     CHECK(worst <= 0.30);
     CHECK(worst > 0.20);  // 0.21, the figure the case notes quote
+
+    // Spearman's rank correlation between a seed's value and its position in the list, which
+    // sim/docs/validation.md publishes as -0.04 beside the two criteria above. No ties (checked
+    // above), so rho = 1 - 6 sum d^2 / (n (n^2 - 1)).
+    const double n = static_cast<double>(c.seeds.size());
+    double d2 = 0;
+    for (std::size_t i = 0; i < c.seeds.size(); ++i) {
+        const auto rank = static_cast<double>(std::lower_bound(uniq.begin(), uniq.end(), c.seeds[i]) - uniq.begin());
+        d2 += (rank - static_cast<double>(i)) * (rank - static_cast<double>(i));
+    }
+    const double rho = 1.0 - 6.0 * d2 / (n * (n * n - 1.0));
+    INFO("Spearman rho " << rho);
+    CHECK(rho > -0.045);
+    CHECK(rho < -0.035);
 }
 
 TEST_CASE("the ALOHA capture is paired with our seeds and sized the bands", "[validate][cases][aloha][opnet]") {

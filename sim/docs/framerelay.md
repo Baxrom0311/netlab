@@ -502,7 +502,7 @@ now dated where they have drifted.
 | Policing split, 200 kbit/s into CIR 64 kbit/s, Bc 6400, Be 3200, 100 frames of 1000 bits over five intervals | 30 conforming, 15 tagged, 55 discarded; 45 000 bits forwarded, 55 000 discarded | `tests/test_policing.cpp` |
 | Forwarded bits per interval under the above | 9000 = Bc + Be − 600 | as above |
 | First-interval allowance | 6 conforming, 3 tagged, 3 discarded from a 12-frame burst at t = 0 | as above |
-| Hard interval boundary | 7 frames at 0.099 s and 7 at 0.101 s with Bc 6400, Be 0 → 12 through, 2 dropped | as above |
+| Hard interval boundary | 7 frames at 0.099 s and 7 at 0.101 s with Bc 6400, Be 0 → **13 conforming, 1 discarded** (this row read "12 through, 2 dropped" until 2026-12-22: the test was rewritten for finding F4 on 2026-12-20, when frames began to be charged as the line takes them, and the row was not) | as above |
 | No refund of discarded bits | a 72-bit frame is still discarded after the counter reaches 3200 against Bc 2000 | as above |
 | Shaping drain, 30 frames of 125 bytes, auto increment 800 bytes/interval | last frame delivered between 0.4 s and 0.7 s against a burst that ended at 0.145 s | as above |
 | Bounded shaping queue of 4 against a 20-frame burst | 4 sent, 16 refused, 0 policed | as above |
@@ -516,7 +516,7 @@ now dated where they have drifted.
 | `Outbound Utilization` of a 1000-bit frame on a 64 kbit/s CIR | 1.5625 %, as a wave 647 668 **ns** wide | `tests/test_policing.cpp` |
 | `Inbound Utilization` of a 928-bit packet in a 1000-bit frame arriving on a T1 | 100 * 928 / 1 544 000 % = 0.060104 %, on the span the payload occupied; the same frame's `Outbound Utilization` at its sender is 100 * 1000 / 1 544 000 % = 0.064767 % (F5) | `tests/test_review_fidelity.cpp` |
 | IP over FR delay | two T1 serialisations of 4232 bits + two 1 ms propagations, exact to the picosecond | as above |
-| Policing of IP traffic, CIR 64 kbit/s, Bc 8464, Be 0, six 4232-bit datagrams in one interval | 2 conforming, 4 discarded; 2 delivered to the far IP layer | as above |
+| Policing of IP traffic, CIR 64 kbit/s, Bc 8464, Be 0, six 4232-bit datagrams 1 ms apart | **4 conforming, 2 discarded; 4 delivered to the far IP layer** (this row read "2 conforming, 4 discarded; 2 delivered" until 2026-12-22; same F4 rewrite of 2026-12-20, same omission) | as above |
 | Determinism | bit-identical digest of every statistic sample, scalar, global series and log line for (partitions, threads) ∈ {1,2,4} × {1,4}, on a 4-FRAD / 3-switch network with a DS0 bottleneck, a policed PVC above CIR, a zero-CIR PVC and a shaped PVC | `tests/test_determinism.cpp` |
 | Determinism with the kernel's run-ahead open | the same, over (partitions, threads) ∈ {1,2,4,8} × {1,2,4,8} and `max_run_ahead` ∈ {0, one link delay, unbounded}, on a 14-node / 8-PVC / two-bottleneck network, with the build order of the two halves reversed and with each half run alone; 1091 windows pinned vs 441 with the cap lifted (measured 2026-12-22; 1040 and 418 when the review took them), so the regimes really differ | `tests/test_review_determinism.cpp` |
 | Module test suite | **102 cases, 118 151 assertions**, all passing; GCC 15.2.0, Debug + ASan/UBSan, measured 2026-12-22 on `d9358e54` | `netlab_framerelay_tests` |
@@ -1108,16 +1108,16 @@ This module's own suite, with the review's changes, in four configurations:
 
 | build | result |
 |---|---|
-| GCC + ASan/UBSan | 73 cases, 117 179 assertions, all passed |
+| GCC + ASan/UBSan | 73 cases, 117 179 assertions, all passed (Count recorded 2026-12-10 in `8a72df76`.) |
 | Clang + ASan/UBSan | passed (57 s in the repository run) |
-| GCC + TSAN | 73 cases, 117 179 assertions, all passed, no race reported |
-| GCC `-O2 -DNDEBUG`, no sanitizers | 73 cases, 117 179 assertions, all passed |
+| GCC + TSAN | 73 cases, 117 179 assertions, all passed, no race reported (Count recorded 2026-12-10 in `8a72df76`.) |
+| GCC `-O2 -DNDEBUG`, no sanitizers | 73 cases, 117 179 assertions, all passed (Count recorded 2026-12-10 in `8a72df76`.) |
 
 The builder's figure was 61 cases / 115 674 assertions. Nothing was removed, weakened or
 re-banded; the twelve extra cases are additions. All three sanitizer builds compile the module
 with zero warnings under `-Werror -Wconversion`. Six consecutive runs of the module suite in
 randomised case order (`--order rand`, seeds 1–6) gave the same 117 179 assertions each time, so
-none of the new cases depends on another having run first.
+none of the new cases depends on another having run first. (Count recorded 2026-12-10 in `8e086c72`.)
 
 **The determinism evidence was taken in the easiest mode.** `tests/test_determinism.cpp` builds
 its network with `NetworkConfig::end_lookahead` left at zero, which sets the kernel's
@@ -1143,7 +1143,10 @@ and error lists, keyed by module name. That program was built four ways and run 
 
 UNREPRODUCIBLE (2026-12-10, `63d99926`): the standalone program of the paragraph above was never committed, so
 its 11 640 samples and 299 678 bytes cannot be re-taken; the list of builds and configurations is
-kept because the re-take below runs the same list.
+kept because the re-take below runs the same list. **"Nine ways" does not match that list, which
+names eleven distinct configurations** (six pairs at unbounded run-ahead, plus (8,8) and (2,4) at
+each of three run-aheads, one of which is already among the six); the 36 digests published below
+are four builds times nine, so two of the eleven were not run, and which two was not recorded.
 
 **Re-taken 2026-12-22 from a committed program (issue #267; finding F12, now closed).** The digest
 is written by a hidden case at the end of `sim/modules/framerelay/tests/test_review_determinism.cpp`,
@@ -1153,8 +1156,8 @@ give the same bytes, and writes them out:
     NETLAB_MEASURE_DIR=<dir> netlab_framerelay_tests "[measure][digest]"
     md5sum <dir>/framerelay-two-cell-digest.txt
 
-The list above is **eleven** distinct configurations, not nine - six pairs at unbounded run-ahead
-and (8,8) and (2,4) at each of three run-aheads share one entry - and the case runs all eleven.
+The case runs all **eleven** configurations of the list above (six pairs at unbounded run-ahead,
+and (8,8) and (2,4) at each of three run-aheads, which share one entry with the six).
 Built five ways with GCC 15.2.0 on `1a0b67d8` plus that case, one run each:
 
 | build | `policer.cpp` compiled with | runs | bytes | MD5 |

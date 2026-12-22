@@ -600,23 +600,23 @@ moot, which is why that restriction exists rather than being a convenience.
 
 **On the merged tree: 80 test cases, 16 638 assertions, all passing** - the builder's suite
 plus both reviews' own, measured after the two reviews were merged into the trunk (GCC,
-`RelWithDebInfo`, 11 December 2026).
+`RelWithDebInfo`, 11 December 2026). (Count recorded 2026-12-11 in `40f2d3bc`.)
 
 The three-configuration table below was measured by the determinism review ON ITS OWN
 BRANCH, before that merge, which is why its counts are the smaller 66 cases and 12 088
 assertions. The wall-clock, memory and race findings are what it is here for, and those do not
 change with the extra cases; the counts are left as measured rather than restated, because
-nobody has re-run Clang and TSAN on the merged tree.
+nobody has re-run Clang and TSAN on the merged tree. (Count recorded 2026-12-11 in `40f2d3bc`.)
 
 **66 test cases, 12 088 assertions, all passing under all three configurations the house rules
 ask for.** MEASURED at the review's final revision on the shared build machine (32 cores, every
-build at `-O0` because the project sets no `CMAKE_BUILD_TYPE`):
+build at `-O0` because the project sets no `CMAKE_BUILD_TYPE`): (Count recorded 2026-12-11 in `da70e799`.)
 
 | configuration | wall | peak resident | result |
 |---|---|---|---|
-| GCC 15 + ASan/UBSan | 247 s | 600 MB | 12 088 assertions in 66 cases, 0 failed |
-| Clang 21 + ASan/UBSan | 179 s | 555 MB | 12 088 assertions in 66 cases, 0 failed |
-| GCC 15 + TSAN (`-DNETLAB_SANITIZE=OFF -DNETLAB_TSAN=ON`) | 547 s | 167 MB | 12 088 assertions in 66 cases, 0 failed, **no data race reported** |
+| GCC 15 + ASan/UBSan | 247 s | 600 MB | 12 088 assertions in 66 cases, 0 failed (Count recorded 2026-12-11 in `da70e799`.) |
+| Clang 21 + ASan/UBSan | 179 s | 555 MB | 12 088 assertions in 66 cases, 0 failed (Count recorded 2026-12-11 in `da70e799`.) |
+| GCC 15 + TSAN (`-DNETLAB_SANITIZE=OFF -DNETLAB_TSAN=ON`) | 547 s | 167 MB | 12 088 assertions in 66 cases, 0 failed, **no data race reported** (Count recorded 2026-12-11 in `da70e799`.) |
 
 The whole 30-suite `ctest` passes in each of the three: 30/30 in 1418 s (GCC), 1136 s (Clang) and
 2440 s (TSAN). Earlier measurements of the same suite on a machine carrying three sibling agents'
@@ -654,7 +654,7 @@ difference is the TSAN build's own partition sweep), 190 s under Clang and 366 s
 three other builds competing for the machine. The kernel suite under TSAN is 73 cases and
 235 741 assertions. ASan's leak detector is on in the first two rows, and the reassembly test
 deliberately ends a run with fragments still held in a reassembly buffer, so nothing leaks on
-teardown either.
+teardown either. (Counts recorded 2026-12-11 in `94d1676a`.)
 | `test_determinism.cpp` | the fingerprint invariant over partitions and threads, with real cross-partition load (`min_cross_lookahead`, `windows_executed` and `late_cancels` asserted) |
 | `test_determinism_review.cpp` | the same invariant over 1/2/4/8 partitions by 1/2/4/8 threads on the largest scenario and on a BSS, over every statistic the module registers; the same again with the run-ahead cap raised so the partitions leave lockstep, and the window counts that prove they do; order independence; per-stream isolation; a one-ulp perturbation of `ber` absorbed; the receiver group frozen at the first transmission; a radio in the wrong partition reported rather than silently dropped; a `WirelessShared` refused for a second run |
 
