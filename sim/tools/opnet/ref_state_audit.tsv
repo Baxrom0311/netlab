@@ -99,7 +99,7 @@ mpls_notif_log_support.ex.c	yes	single_hop_lsp_lh.0	function static	.bss	8	560	h
 nato.ex.c	yes	nato_global_spinlock	file scope	.bss	4	86	lock	no	yes, on purpose	-	static PrgT_Mt_Spinlock nato_global_spinlock = PRGC_MT_SPINLOCK_INIT;	the reference's own lock
 nato.ex.c	yes	nato_num_ipv6_dynamic_addrs	file scope	.bss	4	84	network	YES	YES	-	int nato_num_ipv6_dynamic_addrs = 0;	the NAT tables of the network and a count of addresses handed out
 nato.ex.c	yes	nato_table_list_ptr	file scope	.bss	8	85	network	YES	YES	-	static List* nato_table_list_ptr = OPC_NIL;	the NAT tables of the network and a count of addresses handed out
-oms_auto_addr_support.ex.c	yes	OmsT_Aa_Address_Handle_Table	file scope	.bss	8	92	network	YES	YES	tr_mac_op_v2	static List* OmsT_Aa_Address_Handle_Table = OPC_NIL;	every address pool of the network, by name
+oms_auto_addr_support.ex.c	yes	OmsT_Aa_Address_Handle_Table	file scope	.bss	8	92	network	YES	YES	eth_mac_v2,tr_mac_op_v2	static List* OmsT_Aa_Address_Handle_Table = OPC_NIL;	every address pool of the network, by name
 oms_basetraf.ex.c	yes	OmsI_Basetraf_Dest_To_Src_Map	file scope	.bss	16	76	network	YES	YES	-	OmsT_Basetraf_Dest_To_Src_Map OmsI_Basetraf_Dest_To_Src_Map;	the map from traffic destinations to sources of this network
 oms_basetraf.ex.c	yes	OmsI_Basetraf_Node_Addr_List_Array	file scope	.bss	8	75	network	YES	YES	-	Prg_List** OmsI_Basetraf_Node_Addr_List_Array = OPC_NIL;	per protocol, the sorted list binding node objids to addresses (:270-297)
 oms_basetraf.ex.c	yes	bgutil_is_set	file scope	.bss	4	77	network	YES	YES	fddi_hub_proc,tr_hub_proc	static Boolean bgutil_is_set = OPC_FALSE;	set when any demand of the network asks for background utilisation (:207)

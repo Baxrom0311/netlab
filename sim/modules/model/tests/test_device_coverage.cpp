@@ -98,7 +98,12 @@ extern "C" const char* __lsan_default_suppressions() {
            "leak:fddi_hub_proc\n"  // the same table, fddi_hub_proc.pr.c:411
            "leak:oms_resource_manager\n"
            "leak:tr_mac_op_v2\n"
-           "leak:tr_mac_interface\n";
+           "leak:tr_mac_interface\n"
+           // The coax MAC's `eth_mac_ind` ICI, created once at ref/src/eth_mac_v2.pr.c:804 and kept
+           // for the run; the model has no termination block (:1627-1637 frees the state block and
+           // nothing else). Measured in this binary 2026-12-22 with tests/test_eth_coax_mac.cpp's
+           // first three-station run: 120 bytes in 3 allocations directly, one per MAC.
+           "leak:eth_mac_v2\n";
 }
 
 std::vector<model::Model> load_library() {

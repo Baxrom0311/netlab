@@ -112,7 +112,7 @@ target_link_libraries(netlab_devices PUBLIC netlab_model netlab_process netlab_w
 # memory. It is deliberately separate from netlab_model_tests, which must stay a test of the file
 # format and the library documents and must not acquire a dependency on every protocol module.
 # Its counterpart is netlab_format_agreement_tests, which exists for the same reason.
-add_executable(netlab_device_coverage_tests tests/test_device_coverage.cpp)
+add_executable(netlab_device_coverage_tests tests/test_device_coverage.cpp tests/test_eth_coax_mac.cpp)
 target_compile_definitions(netlab_device_coverage_tests PRIVATE
   NLM_DEVICE_LIB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/library/devices")
 # The eighteen protocol modules that used to be listed here come in through netlab_registry, which

@@ -355,6 +355,7 @@ public:
     // interrupt enabling (op_intrpt_disable/enable): index -1 = every index of that type
     void set_intrpt_enabled(IntrptType t, int index, bool on);
     bool intrpt_enabled(IntrptType t, int index) const;
+    void note_masked_stat(int index, double value);
     void enable_all_intrpts() { disabled_intrpts_.clear(); }
 
     // streams
