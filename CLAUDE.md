@@ -75,17 +75,28 @@ moved off `main` on 2026-12-12. Do not re-add it here.
 
 ```bash
 export TMPDIR=/home/user/.cache/buildtmp     # mandatory: /tmp is a RAM disk and builds there fail
+D=/home/user/.cache/netlab-deps              # the shared dependency CLONES, sources only
 cmake -S sim -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug \
-      -DFETCHCONTENT_BASE_DIR=/home/user/.cache/netlab-deps   # share one dependency clone
+      -DFETCHCONTENT_SOURCE_DIR_CATCH2=$D/catch2-src \
+      -DFETCHCONTENT_SOURCE_DIR_FLATBUFFERS=$D/flatbuffers-src \
+      -DFETCHCONTENT_SOURCE_DIR_NLOHMANN_JSON=$D/nlohmann_json-src
 ninja -C build && ctest --test-dir build
 ```
 
-Both flags are about **this machine**, not the project. `TMPDIR` is set because `/tmp` here is a RAM
-disk. `FETCHCONTENT_BASE_DIR` is set because without it every build tree clones Catch2,
-flatbuffers and nlohmann_json for itself -- measured 2026-12-21: 29 build trees, 29 copies,
-**9577 MB**, where one copy is 56 MB. Neither is baked into the CMake files, and neither is needed
-on a machine whose `/tmp` is on disk and which has the three packages installed: with them present
-`find_package` satisfies all three and **the configure never reaches the network**.
+These flags are about **this machine**, not the project. `TMPDIR` is set because `/tmp` here is a
+RAM disk. The three `FETCHCONTENT_SOURCE_DIR_*` are set because without them every build tree
+clones Catch2, flatbuffers and nlohmann_json for itself -- measured 2026-12-21: 29 build trees, 29
+copies, **9577 MB**, where one copy is 56 MB. None is baked into the CMake files, and none is
+needed on a machine whose `/tmp` is on disk and which has the three packages installed: with them
+present `find_package` satisfies all three and **the configure never reaches the network**.
+
+**Never `-DFETCHCONTENT_BASE_DIR=<shared>` across build trees.** It was the instruction here until
+2026-12-22 and it shares the dependencies' *binary* directories as well as their clones. Measured:
+a GCC tree and a Clang tree configured that way both had
+`/home/user/.cache/netlab-deps/catch2-build/src/libCatch2d.a` as a build output, and the GCC build
+overwrote the archive the Clang tree had already linked against -- one tree's test binaries link
+another compiler's Catch2, and two `ninja` runs write the same objects. With `SOURCE_DIR` the same
+`build.ninja` names no path under the shared directory's `*-build`.
 
 Add `-DNETLAB_BUILD_UI=ON` for the Qt interface and its four suites; the default is OFF, and then
 the configure never calls `find_package(Qt6)`, so the simulator still builds on a machine with no
@@ -103,6 +114,14 @@ way to skip it is to skip that whole suite.
 
 - **A GCC internal compiler error on this machine is most likely the machine.** It has logged
   hardware machine-check events. Retry once before investigating.
+- **A one-off SIGSEGV in a test under GCC ASan is not yet attributed, and its report misleads.**
+  Measured 2026-12-22: 5 failures in 319 full runs of `netlab_kernel_tests`, `netlab_apps_tests`
+  and `netlab_validate_tests` (1.6 %, 95 % interval 0.5-3.6 %), every one on the main thread, four
+  of them while the simulation had one thread; TSan under both compilers reported nothing in 363
+  runs. The line `SEGV on unknown address 0x03e8…` is not the fault address: Catch2's handler
+  re-raises the signal, so ASan prints `si_uid`/`si_pid` (0x3e8 is uid 1000, the low half is the
+  pid). `sim/CMakeLists.txt` now builds Catch2 with `CATCH_CONFIG_NO_POSIX_SIGNALS`, so a tree
+  configured after 2026-12-22 reports the real one. Save `Testing/Temporary/LastTest.log` before rerunning.
 - **A branch's own green suite is not evidence.** Four times across two waves, a defect appeared
   only on the *merged* tree while both branches passed — twice from git merging plausibly and
   wrongly, once from one review's optimisation undoing another's fix, once from a resolution of
