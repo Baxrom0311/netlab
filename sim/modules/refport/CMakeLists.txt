@@ -314,10 +314,17 @@ set_source_files_properties(ref/src/oms_buffer.ex.c
 #   hash_init has a case for ten of OmsT_Convergence_Object_Type's twelve values and none for
 #   OmsC_Protocol_ISIS or OmsC_Protocol_IGRP, and no default; for those two it falls out of the
 #   switch to the FRET (OPC_NIL) beneath. K72 (a).
+#   -Wsometimes-uninitialized, 1 site (:1045), Clang alone. Recorded in
+#   tests/flow_gate_baseline.txt and K72 (e).
 # ref/src/oms_qm.ex.c
 #   * -Wimplicit-fallthrough, 1 site (:3651): in oms_qm_statistics_update's switch the
 #     OmsC_Qm_Dropped_Packet case has no break and runs on into OmsC_Qm_Queued_Packet, so a
 #     dropped packet is written to the received statistics too. Kept as it runs. K72 (b).
+#   * -Wlogical-not-parentheses, 1 site (:1817), Clang alone: `if (!qpool_ptr->
+#     total_active_weight == 0)`. It parses as `(!w) == 0`, which is `w != 0`, which is what the
+#     division beneath it needs. Style.
+#   * -Wsometimes-uninitialized, 3 sites (:1334, :4754, :4810), Clang alone. Recorded in
+#     tests/flow_gate_baseline.txt, each read there; :4810 is K72 (d).
 #   * -Wformat-security, 1 site (:3501): a line this file has just sprintf'd from its own literal
 #     format and a double is handed to fprintf as the format. No percent sign can be in it.
 # ref/src/oms_micro_sim.ex.c
@@ -332,11 +339,12 @@ set_source_files_properties(
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 set_source_files_properties(ref/src/oms_routing_convergence.ex.c
   TARGET_DIRECTORY netlab_refport
-  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-switch")
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-switch;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
 set_source_files_properties(ref/src/oms_qm.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS
-    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-implicit-fallthrough;-Wno-format-security")
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-implicit-fallthrough;-Wno-format-security;$<$<C_COMPILER_ID:Clang>:-Wno-logical-not-parentheses>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
 set_source_files_properties(ref/src/oms_micro_sim.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS
