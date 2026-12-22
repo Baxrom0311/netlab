@@ -356,8 +356,12 @@ void BridgeDispatch::build_port_map() {
         const ObjId ref_row = has_mac && *has_mac ? process::kInvalidObjId : mac_parameters_row(s.module);
         if ((!has_mac || !*has_mac) && ref_row == process::kInvalidObjId) continue;  // not a MAC: unconnected or an RSM port
         auto tx = out_stream_to_transceiver(s.module);
-        const bool connected = tx && peer_receiver_of(tx->module) != process::kInvalidObjId;
-        if (tx) p.peer_node = node_of(peer_receiver_of(tx->module));
+        // A port on a coax segment is connected when its transmitter is tapped onto a bus: the
+        // reference counts the transmitter's taps (bridges/bridge_dispatch_v2.pr.c:1903-1931,
+        // `op_topo_assoc_count (tx_id, OUT, LKTAP)`), and a bus has no single peer.
+        const bool tapped = tx && m->network().tap_of(tx->module).has_value();
+        const bool connected = tx && (tapped || peer_receiver_of(tx->module) != process::kInvalidObjId);
+        if (tx && !tapped) p.peer_node = node_of(peer_receiver_of(tx->module));
         const std::string prefix = std::format("Port Configuration.{}.", s.index);
         p.enabled = attr_int(self_, prefix + "Status", 1) != 0;
         p.oper_up = attr_int(self_, prefix + "Operational Status", 1) != 0;
@@ -385,6 +389,10 @@ void BridgeDispatch::build_port_map() {
         // The reference's token-ring MAC writes the mode it settled on back onto its row
         // (Switched = 1, Shared = 0; tr/tr_mac_op_v2.pr.c:2379-2383).
         if (ref_row != process::kInvalidObjId) duplex = attr_int(ref_row, "Operational Mode", 1);
+        // A tap is a shared segment whatever the MAC says: the reference's RSTP port set-up treats
+        // a TAP_CONNECTED port as shared (bridge_dispatch_v2.pr.c:1127-1136), and the coax MAC's
+        // row has no `Operational Mode` to read (ethcoax/eth_mac_v2.pr.m).
+        if (tapped) duplex = 0;
         p.full_duplex = duplex != 0;
         if (tx) p.link_speed = attr_dbl(tx->module, "data rate", 0.0);
         if (shared_->eth != nullptr)

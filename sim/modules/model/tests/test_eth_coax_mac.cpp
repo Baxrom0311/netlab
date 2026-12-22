@@ -178,7 +178,7 @@ struct Coax {
     // transmitter writes at the start of the run is left out).
     std::vector<SimTime> edges(int i, double level) const {
         std::vector<SimTime> out;
-        for (const auto& s : stat(at_(i).tx, ethernet::stat_name::kTxBusy))
+        for (const auto& s : stat(at_(i).tx, ethernet::stat_name::kBusTxBusy))
             if (s.value == level && s.time > SimTime{}) out.push_back(s.time);
         return out;
     }
