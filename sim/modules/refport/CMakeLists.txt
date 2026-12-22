@@ -687,6 +687,7 @@ add_executable(netlab_refport_tests
   tests/test_fddi_ring.cpp
   tests/test_tr_ring.cpp
   tests/test_pr_pointer.cpp
+  tests/test_esys_refusal.cpp
   tests/test_placeholder_models.cpp
   tests/test_oms_resource.cpp
   tests/test_kp_wired.cpp
