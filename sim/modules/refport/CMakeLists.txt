@@ -455,22 +455,32 @@ add_test(NAME netlab_refport_oma_ot_refusal
 # Refusals that keep the determinism contract (findings K49 and K50), each as a gate: the case is
 # hidden, must abort, and must abort in the name given. A normal return, or an abort in any other
 # name, fails. What each refuses, and what was measured before it did, is at the case.
-foreach(gate
-    "pr_pointer_cross_partition|[.pr_pointer_abort]|oms_pr_attr_get (OMSC_PR_POINTER on a record of another partition)"
-    "attr_write_cross_partition|[.attr_write_abort]|op_ima_obj_attr_set (object of another partition)"
-    "tr_ring_split|[.tr_ring_split_abort]|tr_mac_op_v2 in more than one partition (it keeps network-wide state in file-scope variables)"
-    "tr_ring_two_partitions|[.tr_ring_two_abort]|tr_mac_op_v2 in more than one partition (it keeps network-wide state in file-scope variables)")
-  string(REPLACE "|" ";" parts "${gate}")
-  list(GET parts 0 gate_name)
-  list(GET parts 1 gate_case)
-  list(GET parts 2 gate_message)
-  add_test(NAME netlab_refport_refuses_${gate_name}
-    COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
-            "-DNETLAB_CASE=${gate_case}"
-            "-DNETLAB_MESSAGE=${gate_message}"
-            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
-  set_tests_properties(netlab_refport_refuses_${gate_name} PROPERTIES TIMEOUT 120)
-endforeach()
+# Written out one by one, not in a loop: netlab_doc_citation_tests looks a cited target's name up
+# in this text, and a name assembled from a variable is not in it.
+add_test(NAME netlab_refport_refuses_pr_pointer_cross_partition
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.pr_pointer_abort]
+          "-DNETLAB_MESSAGE=oms_pr_attr_get (OMSC_PR_POINTER on a record of another partition)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_pr_pointer_cross_partition PROPERTIES TIMEOUT 120)
+add_test(NAME netlab_refport_refuses_attr_write_cross_partition
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.attr_write_abort]
+          "-DNETLAB_MESSAGE=op_ima_obj_attr_set (object of another partition)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_attr_write_cross_partition PROPERTIES TIMEOUT 120)
+add_test(NAME netlab_refport_refuses_tr_ring_split
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.tr_ring_split_abort]
+          "-DNETLAB_MESSAGE=tr_mac_op_v2 in more than one partition (it keeps network-wide state in file-scope variables)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_tr_ring_split PROPERTIES TIMEOUT 120)
+add_test(NAME netlab_refport_refuses_tr_ring_two_partitions
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.tr_ring_two_abort]
+          "-DNETLAB_MESSAGE=tr_mac_op_v2 in more than one partition (it keeps network-wide state in file-scope variables)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_tr_ring_two_partitions PROPERTIES TIMEOUT 120)
 set_tests_properties(netlab_refport_oma_ot_refusal PROPERTIES TIMEOUT 120)
 
 # Requires EVERY object in this library to resolve. An ordinary link does not: a static archive

@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 38
+    open findings: 39
 
 ## Settled by a reading, and NOT a finding
 
@@ -9652,7 +9652,8 @@ should not spend it again.
   `op_topo_connect` answers between two nodes. The table of associations, each with the reference
   call site it was read from, is `sim/docs/process.md` 8.1. **Left out by name:** bus and tap links,
   bus and radio transceivers, antennas, subnets, paths and demands.
-- **Blast radius, counted 2026-12-22 over the 555 sources:** 209 calls of the `op_topo_*` family
+- **Blast radius, counted 2026-12-22 over the 555 sources** (`python3 sim/tools/opnet/census/topo_calls.py`
+  and `topo_devices.py` beside it)**:** 209 calls of the `op_topo_*` family
   name a point transceiver, a channel or a point-to-point link type, in **34 files** (21 `.ex.c`,
   13 `.pr.c`); 10 of the 13 process models are named by library devices, and **302 of the 401
   devices** name at least one of them (`tpal_v3` 214, `ip_dispatch` 213, `rsvp` 180, `igrp` 148,
@@ -9669,7 +9670,8 @@ should not spend it again.
   device. What changed inside them: 1264 transmitters and 1264 receivers are `PtTx` / `PtRx`
   objects rather than processors.
 - **Tests:** `netlab_process_tests "[links]"` (six cases), `netlab_refport_tests "[k43]"` (three),
-  `netlab_device_coverage_tests "[links]"`, and the gate `netlab_refport_tr_ring_next_blocker`.
+  `netlab_device_coverage_tests "[links]"`. The ctest gate that pinned where `init` stopped went with
+  K49: `init` finishes now.
 
 ### K44 — withdrawn: this is K34, found a second time by Clang
 
@@ -9833,29 +9835,97 @@ should not spend it again.
   reads 1 against 2 and the module neighbourhood 0 against 1.
 - **Tests:** `netlab_refport_tests "[k43]"`, the walk case (`w.nodes`, `w.in_modules`, `w.links`).
 
-### K49 — the process registry has no pointer attribute, and it is what stops the token-ring MAC
+### K49 — the process registry had no pointer attribute, and it stopped the token-ring MAC
 
-- **Module:** refport, and the decision belongs to process
-- **Status:** open 2026-12-22, VERIFIED BY RUNNING IT
+- **Module:** refport and process
+- **Status:** closed 2026-12-22, VERIFIED -- the attribute exists under a partition rule, and the
+  MAC's next stop is a model that is not ported, which is not a disagreement
 - **Reference:** `tr/tr_mac_op_v2.pr.c:3119-3123` (`"auto address handle", OMSC_PR_POINTER,
-  oms_aa_handle`), `:2671`; `include/oms_pr.h:37` for the enumerator
-- **Ours:** `sim/modules/refport/src/ref_ip_support.cpp` (`oms_pr_attr_set`, `oms_pr_attr_get`,
-  `oms_pr_process_discover`: each aborts by name on an attribute type it has no case for),
-  `sim/modules/process/include/netlab/process/process.hpp:146`
-- **What differs:** ours. A process-registry attribute here is an `AttrValue` -- integer, double,
-  string or objid -- and the shim's three variadic procedures have cases for `OMSC_PR_STRING`,
-  `_OBJID`, `_NUMBER`, `_INT32` and `_INT64` only. The reference's registry also carries
-  `OMSC_PR_POINTER`, and uses it heavily: **121 occurrences** in the 555 sources against 312 for
-  STRING and 304 for OBJID, which makes it the third most used of the six types that occur at all. What is behind the
-  pointer is another module's memory -- here the network-wide MAC address pool handle -- so answering
-  it is a decision about what one partition may read of another's, not a missing `case`.
-- **Observable:** with a transmitter, a receiver and a link (K43), the reference's token-ring MAC
-  leaves its unconnected branch and runs `init`'s connected one: `tr_notif_log_handles_init`,
-  `oms_aa_address_handle_get`, `op_sar_buf_create`, `op_pro_root`, `oms_pr_process_register`, and
-  then the registration's third triple, where the run aborts with `reference code called
-  oms_pr_attr_set (attribute type with no analogue)`. It does not reach `ring_reg`. Two refusals on
-  the way were false and are gone: `op_sar_buf_create` with four more `op_sar_*`, and `op_pro_root`
-  by module objid, both stood among the shim's procedures "with no analogue" while the KP layer
-  implemented them.
-- **Tests:** the ctest entry `netlab_refport_tr_ring_next_blocker`, which requires that abort and
-  no other, so that an earlier refusal, a later one or a normal return each fail it.
+  oms_aa_handle`), `:2669`; `include/oms_pr.h:37` for the enumerator; `utilities/oms/oms_pr.ex.c`
+  for what is stored, which is the address and nothing else
+- **Ours:** `sim/modules/process/include/netlab/process/process.hpp` (`ProcessRegistry::Entry::pointers`),
+  `sim/modules/process/src/kp.cpp` (`oms_pr_pointer_set`, `oms_pr_pointer_get`),
+  `sim/modules/refport/src/ref_ip_support.cpp` (the `OMSC_PR_POINTER` cases of `oms_pr_attr_set`
+  and `oms_pr_attr_get`)
+- **What differs:** nothing in what is stored; one thing, on purpose, in who may ask. It was ours:
+  a registry attribute was an integer, a double, a string or an objid, and the shim's variadic
+  procedures aborted by name on any other type. The reference uses the pointer type for 48 sets
+  and 68 gets (`python3 sim/tools/opnet/census/pr_pointer_triples.py`), never as a discovery
+  filter, and 289 of the 401 library devices name a model that has one. The registry now keeps
+  the address, apart from the scalar attributes, and never compares, orders, matches or prints it.
+  **The deliberate difference:** a set or a get is answered only when the caller and the record's
+  node are in one partition, and aborts in the procedure's name otherwise. 60 of the 68 gets are
+  same-node and are unaffected; 8, in 6 files, cross nodes by construction and work only when the
+  nodes are placed together (`sim/docs/process.md` 8.2 names them). `OMSC_PR_POINTER` as an
+  `oms_pr_process_discover` filter still aborts by name: no reference source does it.
+- **Observable:** two processes of one node publish `&cell` and read and write each other's through
+  the registry, with the same sums at 1 and 2 partitions and 1, 2, 4 and 8 threads; the same read
+  across two nodes in one partition gives 406, 410, 414, 418 and then 422 everywhere; across two
+  partitions it aborts with `oms_pr_attr_get (OMSC_PR_POINTER on a record of another partition)`.
+  **How far the token-ring MAC gets now:** `init` finishes; `ring_reg` walks the ring, resolves
+  the ring id and the addresses and takes `SHARED_MODE` or `SWITCHED_MODE`; a shared station runs
+  `shared_init` and the enter executives of `shared`. Both modes then stop at the same call,
+  `op_pro_create ("tr_llc_interface_v2", share)` at `tr/tr_mac_op_v2.pr.c:423`, because
+  `tr/tr_llc_interface_v2.pr.c` (1021 lines) is not ported; the reference's own `tr_mac_error`
+  ends the run at `:426`. To get there the test had to supply three formats no module of this
+  product declares (`tr_mac_tk`, `tr_mac_fr`, `tr_mac_ind`) and eight attributes of the MAC's row
+  whose defaults are in a `.pr.m` this project cannot read.
+- **Tests:** `netlab_refport_tests "[k49]"` (seven cases in `tests/test_pr_pointer.cpp` and
+  `tests/test_tr_ring.cpp`) and the gate `netlab_refport_refuses_pr_pointer_cross_partition`.
+
+### K50 — reference models keep network-wide state in file-scope C variables
+
+- **Module:** refport
+- **Status:** open 2026-12-22, VERIFIED BY RUNNING IT -- three symptoms measured, two refused by
+  name, one not solved
+- **Reference:** `tr/tr_addr_resolve_sup.ex.c:82` (`static int max_ring_id`) and `:304` (the write
+  of `"Ring ID"` onto every MAC of the ring); `utilities/oms/oms_auto_addr_support.ex.c:495` and
+  `:627` (the address array and where it is sized)
+- **Ours:** `sim/modules/refport/src/refport_fsm.cpp` (`RefProcess::run_invocation`, the
+  `network_wide_state` refusal), `sim/modules/refport/src/refport_models.cpp` (`kTrMacOpV2`),
+  `sim/modules/refport/src/opnet_c_shim.cpp` (`refuse_foreign_write`),
+  `sim/modules/process/src/kp.cpp` (`object_in_callers_partition`)
+- **What differs:** the reference is one simulation per process on one thread of events, so a
+  table of rings or a pool of addresses kept in a `static` is simply the network's. Here the same
+  C objects are shared by every partition's thread and by every `Network` the process ever builds,
+  with nothing of ours in between. This is not a porting error -- the files are verbatim -- and it
+  is not K49: the registry's pointer rule cannot see state that is reached without the registry.
+- **Observable:** measured on the token-ring MAC at commit `8f43e919`, GCC 15.2.0, Debug, before
+  the refusals. (1) A three-station ring with its stations in two partitions ended in `init` on
+  one station with "Error reported by the OMS Auto-Addressing Support (oms_aa) package" where the
+  same ring in one partition reached `shared` on all three; in switched mode it overran a heap
+  block at `oms_auto_addr_support.ex.c:495`. (2) Two WHOLE rings, a partition each, ended three
+  different ways in six runs at 2 and 8 threads. (3) The second ring network built in one process
+  ends in `init` with the same oms_aa error, whatever it is. UNREPRODUCIBLE (2026-12-22,
+  8f43e919): (1) and (2) were seen with a probe case that the refusals then replaced.
+  **Refused now:** a model marked `network_wide_state` with modules in two partitions aborts in the
+  model's name before its first executive, and reference code writing an attribute of an object
+  in another partition aborts in `op_ima_obj_attr_set`'s. **Open:** only `tr_mac_op_v2` is marked
+  and the mark is by hand -- none of the other ported files has been examined; a cross-partition
+  attribute READ is not refused; and (3) has no fix, so a process may run one such network.
+- **Tests:** the gates `netlab_refport_refuses_tr_ring_split`,
+  `netlab_refport_refuses_tr_ring_two_partitions` and
+  `netlab_refport_refuses_attr_write_cross_partition`; `netlab_refport_tests "[k50]"`; and
+  `tests/test_tr_ring.cpp`, whose `run_ring` executes the binary again for every ring because of (3).
+
+### K51 — a packet format cannot declare an integer field wider than 64 bits
+
+- **Module:** packet, found from refport
+- **Status:** open 2026-12-22, VERIFIED -- the refusal was run; the count is of candidates
+- **Reference:** `tr/tr_llc_interface_v2.pr.c:590` creates the frame, and its format file
+  `tr/tr_mac_fr.pk.m` declares `type` an integer of 168 bits with default 1, as `tr/tr_llc_fr.pk.m` does;
+  nine `.pk.m` files in all, listed by `python3 sim/tools/opnet/census/pk_wide_integers.py`
+- **Ours:** `sim/modules/packet/src/format.cpp:53` (`integer width must be 0..64`)
+- **What differs:** in the reference a field's size is what it adds to the packet and is
+  independent of the value it holds: the token-ring frame's `type` holds 1 and is charged 168
+  bits, which is the frame's header. Our `FieldDef` uses one number for both and refuses an
+  integer above 64. `packet.md` already records that size and kind are independent for nested
+  packets and strings (findings K4, K7, K10); the integer case was not reached until a token-ring
+  frame was declared.
+- **Observable:** `FormatRegistry::add` of `tr_mac_fr` with `FieldDef::int_ ("type", 168, 1)` fails.
+  `refport/tests/test_tr_ring.cpp` declares the field at 64 bits to get on, so a frame built from
+  it would be 104 bits short; no assertion there depends on a frame's size, and no frame is sent
+  before the run stops (K49). The census lists 11 such fields in 9 of 205 format files, among them
+  `bgp/bgp_notification_packet.pk.m` and `lane/LE_Control.pk.m`; it reads printable strings out of
+  a binary file and is a list of candidates, of which only the two token-ring ones were opened.
+- **Tests:** none yet -- the workaround is in `tests/test_tr_ring.cpp` (`add_tr_formats`).

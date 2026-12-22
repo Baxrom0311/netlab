@@ -621,8 +621,9 @@ TEST_CASE("a link between two library devices is what each port's MAC finds", "[
     CHECK(net.associations(a->module("mac_1"), out, process::ObjType::PtTx) == V{a->module("phy_tx_1")});
     CHECK(net.associations(a->module("phy_tx_1"), out, process::ObjType::MetaLink).empty());
     // NOT RUN, and that is the honest limit of this case: with a link attached, tr_mac_op_v2's
-    // `init` takes its connected branch and stops at the process registry's pointer attribute
-    // (finding K49; netlab_refport_tr_ring_next_blocker is the gate). D3 does not move.
+    // `init` takes its connected branch, registers the ring and stops creating its LLC child,
+    // tr_llc_interface_v2, a model that is not ported (finding K49's closing note;
+    // refport/tests/test_tr_ring.cpp asserts where). D3 does not move.
 }
 
 TEST_CASE("a frame reaches a library hub through its own receiver", "[devices][coverage][transceiver]") {
