@@ -497,3 +497,23 @@ finding K42 in `sim/docs/reference-findings.md` says so.
 ```sh
 python3 sim/tools/opnet/port_gap.py ~/opnet_std/std --mode arity --names op_pk_nfd_set,op_sim_end
 ```
+
+## `vm_image_find.py`: looking inside the VM's backup image without the VM
+
+Added 2026-12-22 for #265. It answers "is this file in the oracle VM, and where" from a backup
+image under `/home/user/hdd/backup/opnet-vm/`, read-only and without mounting anything: a loop
+mount needs root, which this machine does not give, and the running VM is shared with whatever
+else is measuring on it. It walks the image's NTFS `$MFT` directly and prints the paths that match
+a regular expression, with sizes and timestamps; `--contains` answers yes or no for strings in a
+matched file and never prints the file. Its first line is the record count and the count of failed
+fixups, which are the figures the backup's own `RESTORE.md` reports, so each run checks itself
+against that document.
+
+```sh
+python3 -I sim/tools/opnet/vm_image_find.py /home/user/hdd/backup/opnet-vm/data.img.running-copy \
+  '^\\OPNET_license(\\|$)|\.lic$|\\sys\\license(\\|$)'
+```
+
+What it was written to settle is in `RESTORE.md` beside the image, section "The licence": where
+the installation's licence material is, how it got there, and that whether it depends on the VM's
+MAC address has never been tested. The limits of the reader are in the tool's own header.
