@@ -1904,7 +1904,7 @@ KpResult<ObjId> op_topo_child(ObjId parent, ObjType type, int index) {
     if (!m->network().valid(parent) || index < 0) return kp_fail(KpError::InvalidObject);
     int n = 0;
     for (ObjId c : m->network().object(parent).children) {
-        if (m->network().object(c).type != type) continue;
+        if (!matches(m->network().object(c).type, type)) continue;
         if (n == index) return c;
         ++n;
     }
@@ -1915,22 +1915,36 @@ KpResult<int> op_topo_child_count(ObjId parent, ObjType type) {
     if (!m->network().valid(parent)) return kp_fail(KpError::InvalidObject);
     int n = 0;
     for (ObjId c : m->network().object(parent).children)
-        if (m->network().object(c).type == type) ++n;
+        if (matches(m->network().object(c).type, type)) ++n;
     return n;
 }
-KpResult<ObjId> op_topo_assoc(ObjId module, TopoAssoc assoc, ObjType type, int index) {
+// Any object and any type or meta type since finding K43; Network::associations holds the table.
+KpResult<ObjId> op_topo_assoc(ObjId obj, TopoAssoc assoc, ObjType type, int index) {
     NETLAB_KP_CTX(m);
-    if (!m->network().module(module)) return kp_fail(KpError::InvalidObject);
-    if (type != ObjType::Stream && type != ObjType::Statwire) return kp_fail(KpError::InvalidArgument);
-    auto v = m->network().associations(module, assoc, type);
+    if (!m->network().valid(obj)) return kp_fail(KpError::InvalidObject);
+    auto v = m->network().associations(obj, assoc, type);
     if (index < 0 || static_cast<std::size_t>(index) >= v.size()) return kp_fail(KpError::NotFound);
     return v[static_cast<std::size_t>(index)];
 }
-KpResult<int> op_topo_assoc_count(ObjId module, TopoAssoc assoc, ObjType type) {
+KpResult<int> op_topo_assoc_count(ObjId obj, TopoAssoc assoc, ObjType type) {
     NETLAB_KP_CTX(m);
-    if (!m->network().module(module)) return kp_fail(KpError::InvalidObject);
-    if (type != ObjType::Stream && type != ObjType::Statwire) return kp_fail(KpError::InvalidArgument);
-    return static_cast<int>(m->network().associations(module, assoc, type).size());
+    if (!m->network().valid(obj)) return kp_fail(KpError::InvalidObject);
+    return static_cast<int>(m->network().associations(obj, assoc, type).size());
+}
+KpResult<bool> object_in_callers_partition(ObjId obj) {
+    NETLAB_KP_CTX(m);
+    const Network& net = m->network();
+    if (!net.valid(obj)) return kp_fail(KpError::InvalidObject);
+    for (ObjId o = obj; net.valid(o); o = net.object(o).parent) {
+        if (matches(net.object(o).type, ObjType::MetaNode)) return net.partition_of_node(o) == m->partition();
+        if (net.object(o).parent == o) break;
+    }
+    return true;
+}
+KpResult<std::vector<ObjId>> topo_connecting(ObjId from, ObjId to, ObjType type) {
+    NETLAB_KP_CTX(m);
+    if (!m->network().valid(from) || !m->network().valid(to)) return kp_fail(KpError::InvalidObject);
+    return m->network().connections(from, to, type);
 }
 KpResult<ObjId> op_topo_connect(ObjId stream_or_wire, ObjId module) {
     NETLAB_KP_CTX(m);
@@ -2149,6 +2163,34 @@ KpResult<AttrValue> oms_pr_attr_get(ProHandle h, std::string_view attr, PrAttrTy
             break;
         default: break;  // Invalid = no type check
     }
+    return *v;
+}
+
+namespace {
+// The partition test of the pointer rule in kp.hpp. NotFound for a handle nobody registered.
+KpStatus pr_same_partition(ProcessorModule& m, ProHandle h) {
+    auto e = m.network().registry().entry(h);
+    if (!e) return kp_fail(KpError::NotFound);
+    if (m.network().partition_of_node(e->node) != m.partition()) return kp_fail(KpError::CrossPartition);
+    return {};
+}
+}  // namespace
+
+KpStatus oms_pr_pointer_set(ProHandle h, std::string_view attr, void* p) {
+    ProcessorModule* m = omscur();
+    if (!m) return kp_fail(KpError::NoContext);
+    if (attr.empty()) return kp_fail(KpError::InvalidArgument);
+    if (auto ok = pr_same_partition(*m, h); !ok) return ok;
+    if (!m->network().registry().set_pointer(h, attr, p)) return kp_fail(KpError::NotFound);
+    return {};
+}
+
+KpResult<void*> oms_pr_pointer_get(ProHandle h, std::string_view attr) {
+    ProcessorModule* m = omscur();
+    if (!m) return kp_fail(KpError::NoContext);
+    if (auto ok = pr_same_partition(*m, h); !ok) return std::unexpected(ok.error());
+    auto v = m->network().registry().get_pointer(h, attr);
+    if (!v) return kp_fail(m->network().registry().get_attr(h, attr) ? KpError::TypeMismatch : KpError::NotFound);
     return *v;
 }
 

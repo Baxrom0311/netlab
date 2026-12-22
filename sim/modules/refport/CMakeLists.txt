@@ -500,6 +500,8 @@ add_executable(netlab_refport_tests
   tests/test_apptrack_support.cpp
   tests/test_oms_ot_support.cpp
   tests/test_tr_mac_op_v2.cpp
+  tests/test_tr_ring.cpp
+  tests/test_pr_pointer.cpp
   tests/test_placeholder_models.cpp
   tests/test_oms_resource.cpp)
 target_link_libraries(netlab_refport_tests PRIVATE netlab_refport Catch2::Catch2WithMain)
@@ -517,6 +519,26 @@ add_test(NAME netlab_refport_tests COMMAND netlab_refport_tests)
 add_test(NAME netlab_refport_oma_ot_refusal
   COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/oma_ot_refusal.cmake)
+
+# Refusals that keep the determinism contract (findings K49 and K50), each as a gate: the case is
+# hidden, must abort, and must abort in the name given. A normal return, or an abort in any other
+# name, fails. What each refuses, and what was measured before it did, is at the case.
+foreach(gate
+    "pr_pointer_cross_partition|[.pr_pointer_abort]|oms_pr_attr_get (OMSC_PR_POINTER on a record of another partition)"
+    "attr_write_cross_partition|[.attr_write_abort]|op_ima_obj_attr_set (object of another partition)"
+    "tr_ring_split|[.tr_ring_split_abort]|tr_mac_op_v2 in more than one partition (it keeps network-wide state in file-scope variables)"
+    "tr_ring_two_partitions|[.tr_ring_two_abort]|tr_mac_op_v2 in more than one partition (it keeps network-wide state in file-scope variables)")
+  string(REPLACE "|" ";" parts "${gate}")
+  list(GET parts 0 gate_name)
+  list(GET parts 1 gate_case)
+  list(GET parts 2 gate_message)
+  add_test(NAME netlab_refport_refuses_${gate_name}
+    COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+            "-DNETLAB_CASE=${gate_case}"
+            "-DNETLAB_MESSAGE=${gate_message}"
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+  set_tests_properties(netlab_refport_refuses_${gate_name} PROPERTIES TIMEOUT 120)
+endforeach()
 set_tests_properties(netlab_refport_oma_ot_refusal PROPERTIES TIMEOUT 120)
 
 # Requires EVERY object in this library to resolve. An ordinary link does not: a static archive

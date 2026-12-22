@@ -57,8 +57,10 @@ KpResult<ObjId> Network::add_module(ObjId node, std::string name, ModuleKind kin
     if (started_) return kp_fail(KpError::Running);
     if (!valid(node) || objects_[node].type != ObjType::Node) return kp_fail(KpError::InvalidObject);
     if (name.empty()) return kp_fail(KpError::InvalidArgument);
-    if (find_child(node, ObjType::Processor, name) || find_child(node, ObjType::Queue, name))
-        return kp_fail(KpError::Duplicate);
+    for (ObjType t : {ObjType::Processor, ObjType::Queue, ObjType::PtTx, ObjType::PtRx})
+        if (find_child(node, t, name)) return kp_fail(KpError::Duplicate);
+    const bool transceiver = kind == ModuleKind::PtTx || kind == ModuleKind::PtRx;
+    if (transceiver && attrs.channels == 0) return kp_fail(KpError::InvalidArgument);
     const ProcessFactory* f = models_.find(attrs.process_model);
     if (!f) return kp_fail(KpError::NotFound);
     InterruptSettings intr;
@@ -70,7 +72,11 @@ KpResult<ObjId> Network::add_module(ObjId node, std::string name, ModuleKind kin
         intr = probe->fsm().intrpts;
     }
     const kernel::PartitionId part = partition_of_node(node);
-    const ObjId id = new_object(kind == ModuleKind::Queue ? ObjType::Queue : ObjType::Processor, std::move(name), node);
+    ObjType otype = ObjType::Processor;
+    if (kind == ModuleKind::Queue) otype = ObjType::Queue;
+    if (kind == ModuleKind::PtTx) otype = ObjType::PtTx;
+    if (kind == ModuleKind::PtRx) otype = ObjType::PtRx;
+    const ObjId id = new_object(otype, std::move(name), node);
     auto mod = std::make_unique<ProcessorModule>(*this, id, node, kind, attrs, intr);
     ProcessorModule* raw = mod.get();
     auto kid = sim_->add_module(part, [raw](kernel::Context& c, const kernel::Message& m) { raw->handle(c, m); });
@@ -99,6 +105,21 @@ KpResult<ObjId> Network::add_module(ObjId node, std::string name, ModuleKind kin
                 AttrValue{intr.interval > SimTime{} ? intr.interval.seconds() : kDisabledDouble});
     attrs_->set(id, "priority", AttrValue{static_cast<std::int64_t>(intr.priority)});
     attrs_->set(id, "super priority", AttrValue{static_cast<std::int64_t>(intr.super_priority ? 1 : 0)});
+    if (transceiver) {
+        // The reference's shape, read off its own walk in utilities/oms/oms_pipeline.ex.c:180-182
+        // (channel -> op_topo_parent -> the compound -> op_topo_parent -> the transmitter) and off
+        // the nine `op_topo_child (<compound>, OPC_OBJTYPE_PTTXCH, i)` call sites, every one of
+        // which reaches the compound through `op_ima_obj_attr_get (tx, "channel", &comp)`.
+        const ObjId comp = new_object(ObjType::Generic, "channel", id);
+        attrs_->set(id, "channel", AttrValue{comp});
+        attrs_->set(id, "channel count", AttrValue{static_cast<std::int64_t>(attrs.channels)});
+        const ObjType ch = kind == ModuleKind::PtTx ? ObjType::PtTxCh : ObjType::PtRxCh;
+        for (std::uint32_t i = 0; i < attrs.channels; ++i) new_object(ch, "channel_" + std::to_string(i), comp);
+        // `data rate` is the CHANNEL's attribute in the reference and the module's in this
+        // product's own transceiver models, which read channel 0's rate off themselves. One value
+        // under both names, kept in step by set_attr.
+        if (auto v = attrs_->get(id, "data rate")) attrs_->set(objects_[comp].children.front(), "data rate", *v);
+    }
     mod_index_[id] = mods_.size();
     mods_.push_back(std::move(mod));
     if (auto r = raw->init_root(); !r) return kp_fail(r.error());
@@ -186,6 +207,87 @@ KpResult<ObjId> Network::add_compound(ObjId owner, std::string name) {
     return id;
 }
 
+KpResult<ObjId> Network::add_link(std::string name, LinkEnds e, LinkAttrs attrs) {
+    if (started_) return kp_fail(KpError::Running);
+    if (name.empty() || attrs.channel_count == 0 || attrs.delay < SimTime{}) return kp_fail(KpError::InvalidArgument);
+    const auto is = [this](ObjId o, ObjType t) { return valid(o) && objects_[o].type == t; };
+    const bool duplex = e.rx_a != kInvalidObjId || e.tx_b != kInvalidObjId;
+    if (!is(e.tx_a, ObjType::PtTx) || !is(e.rx_b, ObjType::PtRx)) return kp_fail(KpError::InvalidObject);
+    if (duplex && (!is(e.rx_a, ObjType::PtRx) || !is(e.tx_b, ObjType::PtTx))) return kp_fail(KpError::InvalidObject);
+    LinkRec rec;
+    rec.ends = e;
+    rec.duplex = duplex;
+    rec.node_a = objects_[e.tx_a].parent;
+    rec.node_b = objects_[e.rx_b].parent;
+    if (duplex && (objects_[e.rx_a].parent != rec.node_a || objects_[e.tx_b].parent != rec.node_b))
+        return kp_fail(KpError::InvalidArgument);
+    for (ObjId o : {e.tx_a, e.rx_a, e.tx_b, e.rx_b})
+        if (o != kInvalidObjId && link_of_.contains(o)) return kp_fail(KpError::Duplicate);
+    for (ObjType t : {ObjType::LinkSimplex, ObjType::LinkDuplex})
+        if (find_child(0, t, name)) return kp_fail(KpError::Duplicate);
+    if (attrs.carry) {
+        // Checked before anything is created, so a refused link leaves no object behind.
+        const auto can = [this, &attrs](ObjId tx, ObjId rx) -> KpStatus {
+            const ProcessorModule* a = module(tx);
+            const ProcessorModule* b = module(rx);
+            if (!a || !b) return kp_fail(KpError::InvalidObject);
+            if (a->part_ != b->part_ && attrs.delay <= SimTime{}) return kp_fail(KpError::CrossPartition);
+            if (!a->out_.empty() && a->out_[0].stream != kInvalidObjId) return kp_fail(KpError::Duplicate);
+            if (!b->in_.empty() && b->in_[0].stream != kInvalidObjId) return kp_fail(KpError::Duplicate);
+            return {};
+        };
+        if (auto r = can(e.tx_a, e.rx_b); !r) return kp_fail(r.error());
+        if (duplex)
+            if (auto r = can(e.tx_b, e.rx_a); !r) return kp_fail(r.error());
+    }
+    const ObjId id = new_object(duplex ? ObjType::LinkDuplex : ObjType::LinkSimplex, std::move(name), 0);
+    for (ObjId o : {e.tx_a, e.rx_a, e.tx_b, e.rx_b})
+        if (o != kInvalidObjId) link_of_[o] = id;
+    // The built-in attributes the reference's models read off a link, most-read first (the count
+    // is in sim/docs/process.md): `name` is answered by Network::attr for every object.
+    const auto end_name = [this](ObjId o) { return AttrValue{hname(o)}; };
+    if (attrs.data_rate > 0) attrs_->set(id, "data rate", AttrValue{attrs.data_rate});
+    attrs_->set(id, "condition", AttrValue{static_cast<std::int64_t>(attrs.condition ? 1 : 0)});
+    attrs_->set(id, "delay", AttrValue{attrs.delay.seconds()});
+    attrs_->set(id, "channel count", AttrValue{static_cast<std::int64_t>(attrs.channel_count)});
+    attrs_->set(id, "ber", AttrValue{attrs.ber});
+    if (!attrs.packet_formats.empty()) attrs_->set(id, "packet formats", AttrValue{attrs.packet_formats});
+    // `<node>.<module>`, which is what atm/ams_atm_signaling.pr.c:412-415 searches for "pt_" in.
+    attrs_->set(id, "transmitter a", end_name(e.tx_a));
+    attrs_->set(id, "receiver b", end_name(e.rx_b));
+    if (duplex) {
+        attrs_->set(id, "receiver a", end_name(e.rx_a));
+        attrs_->set(id, "transmitter b", end_name(e.tx_b));
+    }
+    if (attrs.carry) {
+        const auto carry = [this, id, &attrs](ObjId tx, ObjId rx) -> KpResult<ObjId> {
+            ProcessorModule* a = module(tx);
+            ProcessorModule* b = module(rx);
+            const ObjId s = new_object(ObjType::Stream, "strm_" + std::to_string(objects_.size()), id);
+            const StreamAttrs sa{0, 0, attrs.delay, IntrptMethod::Scheduled};
+            if (auto r = a->add_out_stream(0, s, rx, 0, sa.delay, sa.method); !r) return kp_fail(r.error());
+            if (auto r = b->add_in_stream(0, s, tx, 0); !r) return kp_fail(r.error());
+            streams_[s] = StreamRec{tx, rx, sa};
+            attrs_->set(s, "src stream", AttrValue{std::int64_t{0}});
+            attrs_->set(s, "dest stream", AttrValue{std::int64_t{0}});
+            attrs_->set(s, "delay", AttrValue{sa.delay.seconds()});
+            attrs_->set(s, "interrupt method", AttrValue{std::string("scheduled")});
+            if (auto r = connect_kernel(*a, *b, sa.delay); !r) return kp_fail(r.error());
+            return s;
+        };
+        auto ab = carry(e.tx_a, e.rx_b);
+        if (!ab) return kp_fail(ab.error());
+        rec.carrier_ab = *ab;
+        if (duplex) {
+            auto ba = carry(e.tx_b, e.rx_a);
+            if (!ba) return kp_fail(ba.error());
+            rec.carrier_ba = *ba;
+        }
+    }
+    links_[id] = rec;
+    return id;
+}
+
 KpResult<ObjId> Network::add_row(ObjId compound) {
     if (started_) return kp_fail(KpError::Running);
     if (!valid(compound) || objects_[compound].type != ObjType::Generic) return kp_fail(KpError::InvalidObject);
@@ -200,6 +302,23 @@ void Network::set_attr(ObjId obj, std::string_view name, AttrValue v) {
     if (!valid(obj)) return;
     if (objects_[obj].type == ObjType::Statwire) apply_statwire_attr(obj, name, v);
     if (objects_[obj].type == ObjType::Stream) apply_stream_attr(obj, name, v);
+    apply_channel_attr(obj, name, v);
+}
+
+// `data rate` of a point transceiver and of its channel 0 are one value (see add_module).
+void Network::apply_channel_attr(ObjId obj, std::string_view name, const AttrValue& v) {
+    if (name != "data rate") return;
+    const ObjType t = objects_[obj].type;
+    if (t == ObjType::PtTx || t == ObjType::PtRx) {
+        if (auto comp = attrs_->get(obj, "channel"); comp && comp->index() == 3) {
+            const auto& ch = objects_[std::get<3>(*comp)].children;
+            if (!ch.empty()) attrs_->set(ch.front(), name, v);
+        }
+    } else if (t == ObjType::PtTxCh || t == ObjType::PtRxCh) {
+        const ObjId comp = objects_[obj].parent;
+        if (valid(comp) && !objects_[comp].children.empty() && objects_[comp].children.front() == obj)
+            attrs_->set(objects_[comp].parent, name, v);
+    }
 }
 
 // Statistic-wire attributes a model may read or rewrite at run time (the WLAN and Ethernet MAC
@@ -321,8 +440,7 @@ KpStatus Network::post_type(ProcessorModule& m, SimTime at, IntrptType t, int co
 KpStatus Network::post_failure(ObjId obj, SimTime at, bool recover) {
     if (!valid(obj)) return kp_fail(KpError::InvalidObject);
     const Object& o = objects_[obj];
-    if (o.type != ObjType::Node && o.type != ObjType::Processor && o.type != ObjType::Queue)
-        return kp_fail(KpError::InvalidObject);
+    if (o.type != ObjType::Node && module(obj) == nullptr) return kp_fail(KpError::InvalidObject);
     const ObjId src_node = o.type == ObjType::Node ? obj : o.parent;
     for (auto& m : mods_) {
         const FailMode mode = recover ? m->intrpts_.recovery : m->intrpts_.failure;
@@ -673,7 +791,7 @@ std::optional<ObjId> Network::find_child(ObjId parent, ObjType type, std::string
 std::vector<ObjId> Network::objects_of(ObjType type) const {
     std::vector<ObjId> out;
     for (ObjId i = 0; i < objects_.size(); ++i)
-        if (objects_[i].type == type) out.push_back(i);
+        if (matches(objects_[i].type, type)) out.push_back(i);
     return out;
 }
 
@@ -700,18 +818,91 @@ const Network::WireRec* Network::statwire(ObjId id) const {
     return it == wires_.end() ? nullptr : &it->second;
 }
 
-std::vector<ObjId> Network::associations(ObjId module_id, TopoAssoc assoc, ObjType type) const {
+const Network::LinkRec* Network::link(ObjId id) const {
+    auto it = links_.find(id);
+    return it == links_.end() ? nullptr : &it->second;
+}
+std::optional<ObjId> Network::link_of(ObjId transceiver) const {
+    auto it = link_of_.find(transceiver);
+    if (it == link_of_.end()) return std::nullopt;
+    return it->second;
+}
+bool Network::is_carrier(ObjId stream) const { return links_.contains(objects_[stream].parent); }
+
+std::vector<ObjId> Network::associations(ObjId obj, TopoAssoc assoc, ObjType type) const {
     std::vector<ObjId> out;
+    if (!valid(obj)) return out;
     const bool want_in = assoc == TopoAssoc::In || assoc == TopoAssoc::Through;
     const bool want_out = assoc == TopoAssoc::Out || assoc == TopoAssoc::Through;
-    if (type == ObjType::Stream) {
-        for (const auto& [id, rec] : streams_)
-            if ((want_in && rec.to == module_id) || (want_out && rec.from == module_id)) out.push_back(id);
-    } else if (type == ObjType::Statwire) {
-        for (const auto& [id, rec] : wires_)
-            if ((want_in && rec.to == module_id) || (want_out && rec.from == module_id)) out.push_back(id);
+    const auto add = [&](ObjId x) {
+        if (x == kInvalidObjId || !matches(objects_[x].type, type)) return;
+        if (std::find(out.begin(), out.end(), x) == out.end()) out.push_back(x);
+    };
+    const ObjType self = objects_[obj].type;
+    if (module(obj) != nullptr) {
+        // Its connections and the module at the far end of each; a link's own carrier is neither.
+        for (const auto& [id, rec] : streams_) {
+            if (is_carrier(id)) continue;
+            if (want_in && rec.to == obj) {
+                add(id);
+                add(rec.from);
+            }
+            if (want_out && rec.from == obj) {
+                add(id);
+                add(rec.to);
+            }
+        }
+        for (const auto& [id, rec] : wires_) {
+            if (want_in && rec.to == obj) {
+                add(id);
+                add(rec.from);
+            }
+            if (want_out && rec.from == obj) {
+                add(id);
+                add(rec.to);
+            }
+        }
+        if (auto l = link_of_.find(obj); l != link_of_.end()) {
+            const LinkRec& rec = links_.at(l->second);
+            if (self == ObjType::PtTx && want_out) {
+                add(l->second);
+                add(obj == rec.ends.tx_a ? rec.ends.rx_b : rec.ends.rx_a);  // the far receiver
+            }
+            if (self == ObjType::PtRx && want_in) add(l->second);
+        }
+    } else if (const auto* s = stream(obj)) {
+        if (want_in) add(s->from);
+        if (want_out) add(s->to);
+    } else if (const auto* w = statwire(obj)) {
+        if (want_in) add(w->from);
+        if (want_out) add(w->to);
+    } else if (const auto* l = link(obj)) {
+        if (want_in) {
+            add(l->ends.tx_a);
+            add(l->ends.tx_b);
+        }
+        if (want_out) {
+            add(l->ends.rx_a);
+            add(l->ends.rx_b);
+        }
+        // A duplex link's two nodes are each both of its ends; a simplex link runs a -> b.
+        if (want_in || l->duplex) add(l->node_a);
+        if (want_out || l->duplex) add(l->node_b);
+    } else if (self == ObjType::Node) {
+        for (const auto& [id, rec] : links_) {
+            const bool a = rec.node_a == obj, b = rec.node_b == obj;
+            if (rec.duplex ? (a || b) : ((want_out && a) || (want_in && b))) add(id);
+        }
     }
-    return out;  // map order == objid order
+    return out;
+}
+
+std::vector<ObjId> Network::connections(ObjId from, ObjId to, ObjType type) const {
+    std::vector<ObjId> out;
+    const std::vector<ObjId> into = associations(to, TopoAssoc::In, type);
+    for (ObjId x : associations(from, TopoAssoc::Out, type))
+        if (std::find(into.begin(), into.end(), x) != into.end()) out.push_back(x);
+    return out;
 }
 
 // ---- statistics -------------------------------------------------------------------------------

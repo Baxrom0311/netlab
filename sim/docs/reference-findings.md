@@ -9631,30 +9631,45 @@ should not spend it again.
   run is ending, and whether another module at the same timestamp still spins on that record's lock
   is a question about scheduling that only the valid experiment answers.
 
-### K43 — no link, point transmitter or point receiver object exists in this product
+### K43 — no link, point transmitter or point receiver object existed in this product
 
 - **Module:** process, found from refport
-- **Status:** open 2026-12-21, VERIFIED
-- **Reference:** `tr/tr_mac_op_v2.pr.c:3076` and `:3080`, `:2550`, `:2555-2556`
-- **Ours:** `sim/modules/process/include/netlab/process/types.hpp:38-60`,
-  `Network::add_node` / `add_module` / `add_stream` / `add_statwire` / `add_compound` / `add_row`
-- **What differs:** ours, and it is a gap rather than a disagreement. `ObjType` names
-  `LinkSimplex`, `LinkDuplex`, `LinkBus`, `LinkTap`, `PtTx`, `PtRx`, `PtTxCh`, `PtRxCh` and the
-  radio and bus families, and the comment above them says so in its own words: "**Nothing creates
-  them yet.**" `Network` can create nodes, modules, streams, statistic wires, compound attributes
-  and rows, and nothing else. Every inter-node topology in the reference's node models is built out
-  of the types nothing creates.
-- **Observable:** `op_topo_assoc (Tr_My_Objid, OPC_TOPO_ASSOC_OUT, OPC_OBJTYPE_PTTX, 0)` finds
-  nothing and `op_topo_assoc_count (tx_objid, OPC_TOPO_ASSOC_OUT, OPC_OBJMTYPE_LINK)` is zero for
-  every module this product can build, so `tr_mac_op_v2`'s `init` can only ever take its unconnected
-  branch (`:3084-3088`) and the whole ring-operating half of its machine -- `ring_reg`, `shared`,
-  `switched`, `repeat`, `tx frs`, `strip`, `await MA` -- is unreachable in principle and not merely
-  untested. This is the real blocker for the token-ring subtree. It is also why K42 is reachable at
-  all: the first thing a connected MAC does is count its links, and the reference's answer to a count
-  of zero is to end the run.
-- **Tests:** `netlab_refport_tests "[tr]"` asserts the absence (`find_child` for `PtTx` and
-  `LinkDuplex` returns nothing) in the case named for it, so that the day links exist the case has
-  to be rewritten rather than quietly keep passing.
+- **Status:** closed 2026-12-22, VERIFIED -- the objects exist and the reference's own walk finds
+  them; what stops `tr_mac_op_v2` next is K49, not this
+- **Reference:** `tr/tr_mac_op_v2.pr.c:3074` and `:3077`, `:3082`, `:2485-2498`, `:2534-2540`;
+  `utilities/oms/oms_pipeline.ex.c:180-183` for which object is whose parent;
+  `atm/ams_atm_sw_v3.pr.c:922-923` for a duplex link's two transmitters IN and two receivers OUT
+- **Ours:** `sim/modules/process/src/network.cpp` (`Network::add_module` for `ModuleKind::PtTx` /
+  `PtRx`, `Network::add_link`, `Network::associations`, `Network::connections`),
+  `sim/modules/process/include/netlab/process/types.hpp` (`ObjType::Meta*`, `matches`),
+  `sim/modules/model/src/device_instance.cpp`
+- **What differs:** nothing any more; it was ours, and a gap rather than a disagreement. `ObjType` named
+  `LinkSimplex`, `LinkDuplex`, `PtTx`, `PtRx`, `PtTxCh`, `PtRxCh` and nothing created them;
+  `op_topo_assoc` refused every type but a stream and a statistic wire and every object but a
+  module. `Network` now creates a point transmitter and receiver with channel children under a
+  `channel` compound, and simplex and duplex links between them; `op_topo_assoc`, `op_topo_child`
+  and `op_topo_object` answer for any object and for the reference's meta types; the reference's
+  `op_topo_connect` answers between two nodes. The table of associations, each with the reference
+  call site it was read from, is `sim/docs/process.md` 8.1. **Left out by name:** bus and tap links,
+  bus and radio transceivers, antennas, subnets, paths and demands.
+- **Blast radius, counted 2026-12-22 over the 555 sources:** 209 calls of the `op_topo_*` family
+  name a point transceiver, a channel or a point-to-point link type, in **34 files** (21 `.ex.c`,
+  13 `.pr.c`); 10 of the 13 process models are named by library devices, and **302 of the 401
+  devices** name at least one of them (`tpal_v3` 214, `ip_dispatch` 213, `rsvp` 180, `igrp` 148,
+  `ethernet_mac_v2` 118). That is a lower bound: 127 of the 165 models the library names ship
+  without a `.pr.c` and could not be scanned.
+- **Observable:** on two stations joined by a duplex link, `op_topo_assoc (mac, OUT, PTTX, 0)` is
+  the transmitter and `op_topo_assoc_count (tx, OUT, OPC_OBJMTYPE_LINK)` is 1, so `init`'s test at
+  `:3082` is false and the reference's MAC takes its connected branch; without the link the same
+  stations count 0 and go to `mac_not_used` as before. Identical across 2 partitions and 1/2/4/8
+  threads. **Read from usage, not measured:** every association is what reference code expects, and
+  none was obtained by running the reference -- a duplex link's end order and whether a neighbour
+  module is reported once per connection are choices, recorded as such in `process.md` 8.1.
+- **Census:** D1 47, D2 44 and the 36 devices that run are unchanged -- a link is not part of a
+  device. What changed inside them: 1264 transmitters and 1264 receivers are `PtTx` / `PtRx`
+  objects rather than processors.
+- **Tests:** `netlab_process_tests "[links]"` (six cases), `netlab_refport_tests "[k43]"` (three),
+  `netlab_device_coverage_tests "[links]"`, and the gate `netlab_refport_tr_ring_next_blocker`.
 
 ### K44 — withdrawn: this is K34, found a second time by Clang
 
@@ -9791,3 +9806,56 @@ should not spend it again.
   also the first time this test has ever been attempted with it.
 - **Tests:** none to add here -- `netlab_process_tests` IS the test, and it currently reports the
   defect. Anything claiming a green Clang suite must either name this exclusion or fix it.
+
+### K48 — OUR shim handed the reference's object meta types to the KP layer as object types
+
+- **Module:** refport
+- **Status:** closed 2026-12-22, VERIFIED
+- **Reference:** `utilities/oms/oms_pr.ex.c`, `oms_pr_process_hash_create`
+  (`op_topo_object_count (OPC_OBJMTYPE_NODE)`); `atm/ams_support_v2.ex.c:83`, `:112`;
+  `tr/tr_mac_op_v2.pr.c:3077`; the kernel's own numbering is `kernel_include/p_obj_mtype_const.h:29-39`
+- **Ours:** `sim/modules/refport/include/opnet.h`, `sim/modules/refport/src/opnet_c_shim.cpp`
+- **What differs:** this one is ours, and it is K26's mistake in a second place.
+  `OPC_OBJMTYPE_NODE`, `_LINK`, `_MODULE`, `_SUBNET`, `_XMIT`, `_RECV`, `_QPS`, `_CONN`, `_SITE` and
+  `_ALL` were defined in our `opnet.h` as bit masks (`0x0001` ... `0xFFFF`), and every `op_topo_*`
+  procedure in the shim passes its type argument on with `static_cast<np::ObjType>`. Six of the
+  masks are the number of an unrelated object type: NODE was `ObjType::Network`, LINK was `Node`,
+  MODULE was `Queue`, SUBNET was `Generic`, XMIT was `LinkBus`, RECV was `Path`; the other four
+  named no type at all. The kernel does not use masks -- it numbers the meta types straight after
+  the last object type -- and nothing asserted either numbering against the other.
+- **Observable:** `op_topo_object_count (OPC_OBJMTYPE_NODE)` answered **1** for every network,
+  the count of top-level objects, where the reference's `oms_pr` sizes its node array from it;
+  `op_topo_assoc_count (module, IN, OPC_OBJMTYPE_MODULE)` answered 0 for every module; and
+  `op_topo_assoc_count (tx, OUT, OPC_OBJMTYPE_LINK)` would have answered 0 with a link attached,
+  which is the call K43's proof rests on. The meta types are `ObjType::Meta*` now, `opnet.h` carries
+  those values, and `opnet_c_shim.cpp` `static_assert`s every one of the 48 type and meta-type
+  constants against the enumerator it means. Falsified by putting the masks back: the node count
+  reads 1 against 2 and the module neighbourhood 0 against 1.
+- **Tests:** `netlab_refport_tests "[k43]"`, the walk case (`w.nodes`, `w.in_modules`, `w.links`).
+
+### K49 — the process registry has no pointer attribute, and it is what stops the token-ring MAC
+
+- **Module:** refport, and the decision belongs to process
+- **Status:** open 2026-12-22, VERIFIED BY RUNNING IT
+- **Reference:** `tr/tr_mac_op_v2.pr.c:3119-3123` (`"auto address handle", OMSC_PR_POINTER,
+  oms_aa_handle`), `:2671`; `include/oms_pr.h:37` for the enumerator
+- **Ours:** `sim/modules/refport/src/ref_ip_support.cpp` (`oms_pr_attr_set`, `oms_pr_attr_get`,
+  `oms_pr_process_discover`: each aborts by name on an attribute type it has no case for),
+  `sim/modules/process/include/netlab/process/process.hpp:146`
+- **What differs:** ours. A process-registry attribute here is an `AttrValue` -- integer, double,
+  string or objid -- and the shim's three variadic procedures have cases for `OMSC_PR_STRING`,
+  `_OBJID`, `_NUMBER`, `_INT32` and `_INT64` only. The reference's registry also carries
+  `OMSC_PR_POINTER`, and uses it heavily: **121 occurrences** in the 555 sources against 312 for
+  STRING and 304 for OBJID, which makes it the third most used of the six types that occur at all. What is behind the
+  pointer is another module's memory -- here the network-wide MAC address pool handle -- so answering
+  it is a decision about what one partition may read of another's, not a missing `case`.
+- **Observable:** with a transmitter, a receiver and a link (K43), the reference's token-ring MAC
+  leaves its unconnected branch and runs `init`'s connected one: `tr_notif_log_handles_init`,
+  `oms_aa_address_handle_get`, `op_sar_buf_create`, `op_pro_root`, `oms_pr_process_register`, and
+  then the registration's third triple, where the run aborts with `reference code called
+  oms_pr_attr_set (attribute type with no analogue)`. It does not reach `ring_reg`. Two refusals on
+  the way were false and are gone: `op_sar_buf_create` with four more `op_sar_*`, and `op_pro_root`
+  by module objid, both stood among the shim's procedures "with no analogue" while the KP layer
+  implemented them.
+- **Tests:** the ctest entry `netlab_refport_tr_ring_next_blocker`, which requires that abort and
+  no other, so that an earlier refusal, a later one or a normal return each fail it.

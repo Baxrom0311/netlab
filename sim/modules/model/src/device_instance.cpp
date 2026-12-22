@@ -110,7 +110,13 @@ std::expected<DeviceInstance, DeviceError> instantiate_device(process::Network& 
     for (const Module& m : nm.modules) {
         process::ModuleAttrs a;
         a.process_model = model_of[m.name];
-        const auto kind = m.kind == ModuleKind::Queue ? process::ModuleKind::Queue : process::ModuleKind::Processor;
+        // A transmitter or receiver that got this far is point-to-point with one channel
+        // (transceiver_model refuses the rest above), and is created as the reference's own object
+        // type so that a model walking from a MAC to its transmitter to its link finds one.
+        auto kind = process::ModuleKind::Processor;
+        if (m.kind == ModuleKind::Queue) kind = process::ModuleKind::Queue;
+        if (m.kind == ModuleKind::Transmitter) kind = process::ModuleKind::PtTx;
+        if (m.kind == ModuleKind::Receiver) kind = process::ModuleKind::PtRx;
         auto id = net.add_module(*node, m.name, kind, a);
         if (!id)
             return fail(DeviceErrc::Network, nm.name,

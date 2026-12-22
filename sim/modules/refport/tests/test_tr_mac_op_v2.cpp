@@ -15,13 +15,13 @@
 //
 // WHAT IT FOUND, and it is not what was expected. `init`'s pair is exhaustive by construction and
 // the last case drives both of its branches through the real generated code. `ring_reg` and `strip`
-// COULD NOT BE DRIVEN, and the reason is neither of the two blockers that were named for this model
-// and neither is the missing default: this product creates no link, no point transmitter and no
-// point receiver -- netlab::process::ObjType names all of them and
-// process/include/netlab/process/types.hpp:38 says "Nothing creates them yet" -- so
-// `op_topo_assoc_count (tx_objid, OPC_TOPO_ASSOC_OUT, OPC_OBJMTYPE_LINK)` is zero for every module
-// this harness can build. Findings K42 and K43 in sim/docs/reference-findings.md state the measured
-// consequence; the case named for it below records it where a reader of this model will look.
+// could not be driven from here, and when this file was written the reason was finding K43: this
+// product created no link, no point transmitter and no point receiver, so
+// `op_topo_assoc_count (tx_objid, OPC_TOPO_ASSOC_OUT, OPC_OBJMTYPE_LINK)` was zero for every module
+// any harness could build. That is no longer so -- process::Network creates all three -- and
+// test_tr_ring.cpp is where a CONNECTED station is driven and where what stops it next is pinned.
+// The cases here keep the bare module on purpose: a MAC with no transmitter at all is the
+// reference's unconnected port, and it is still how an unused port on a multi-port device comes up.
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstdint>
@@ -111,8 +111,8 @@ private:
     }
 };
 
-// One bare module running the reference's MAC, with no transmitter and no link. That is the only
-// configuration of this model this product can build (K43), and it is a real one:
+// One bare module running the reference's MAC, with no transmitter and no link. It was once the
+// only configuration of this model this product could build (K43); it is still a real one:
 // tr_mac_op_v2.pr.c:3084-3088 is the branch `init` takes when op_topo_assoc_count finds no link,
 // and it is how an unused port on a multi-port device comes up.
 Ran run_unconnected(int mode_override) {
@@ -303,19 +303,17 @@ TEST_CASE("the same defaultless chain takes its FIRST transition, and ring_reg e
     // the generated switch and every transition target agrees with the table.
     CHECK(r.driver_errors.empty());
 
-    // What made it unreachable is still true and is still the reason the ring half of this
-    // machine cannot be driven past its first step: no link type can be created, so the MAC's
-    // transmitter cannot be found and no link can be counted from it (finding K43, and
-    // process/include/netlab/process/types.hpp:38 in its own words, "Nothing creates them yet").
-    // Both answers below are the reference's own "nothing there" answers, and they are what
-    // op_topo_assoc_count at :2550 is reporting.
+    // Why :2550 counts zero HERE: this station has no transmitter, so :2489's op_topo_assoc finds
+    // nothing and nothing can be counted from nothing. That is this harness and no longer the
+    // product (finding K43, closed): a station built with a PtTx, a PtRx and a link is in
+    // test_tr_ring.cpp.
     Network net({.seed = 1});
     const ObjId node = *net.add_node("station");
     ModuleAttrs a;
     a.process_model = "tr_mac_op_v2";
     REQUIRE(refport::register_ref_models(net.models()).has_value());
     const ObjId mac = *net.add_module(node, "tr_mac", ModuleKind::Processor, a);
-    CHECK(net.find_child(node, ObjType::PtTx, "tx") == std::nullopt);
-    CHECK(net.find_child(node, ObjType::LinkDuplex, "link") == std::nullopt);
+    CHECK(net.associations(mac, TopoAssoc::Out, ObjType::PtTx).empty());
+    CHECK(net.objects_of(ObjType::MetaLink).empty());
     CHECK(net.module(mac) != nullptr);
 }
