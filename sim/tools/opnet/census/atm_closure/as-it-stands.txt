@@ -1,12 +1,12 @@
 reference /home/user/opnet_std/std; generated /home/user/netlab-oracles/opnet/generated-pr; compiler gcc
-sources 730, 611 compile, 119 do not; product archives 37 (111549 symbols); registry 102 names
+sources 730, 611 compile, 119 do not; product archives 37 (111585 symbols); registry 105 names
 
 == per root model: the closure it needs beyond what the product carries
 root                   src    files   lines  no-comp  unres refused  statics formats  icis  bus/ra   xptr
-ams_atm_sw_v3          pr.c       1    6841        0      0       0        5       0     1       0      1
+ams_atm_sw_v3          pr.c       0       0        0      0       0        0       0     0       0      0
 ams_atm_signaling      pr.c      32   93648        0      7      25      297       1     2       0     12
-ams_atm_trans_v3       pr.c       1    1588        0      0       0        1       0     0       0      0
-ams_atm_layer_v3       pr.c       1    1866        0      0       1        5       1     0       0      1
+ams_atm_trans_v3       pr.c       0       0        0      0       0        0       0     0       0      0
+ams_atm_layer_v3       pr.c       0       0        0      0       0        0       0     0       0      0
 ams_atm_call_control   pr.c      29   88967        0      7      23      302       3     3       0      9
 ams_aal_disp_v3        pr.c       6   12628        0      0       1       11       9     5       0      0
 ams_atm_rte            gen       15   43122        1      0       2       51       6     3       0     11
@@ -14,14 +14,14 @@ ams_traf_gen_v3        gen        1    2578        0      0       0        2    
 ams_traf_sink_v3       gen        1     621        0      0       0        0       0     0       0      0
 ams_atm_dr_v3          gen        7   13514        0      0       2       43       1     0       0      4
 ams_ipif_v4            pr.c      29   86826        0      7      25      301       1     1       0     14
-UNION                            60  177371        1             27      383      19    18       0     28
-(with the 0 files the product already carries: 60 files, 177371 lines)
+UNION                            57  167076        1             26      372      18    17       0     26
+(beyond these, the closure calls into 50 reference files the product already carries, 68512 lines)
 
 unresolved symbols (7): Oma_Ot_Reader_Close Oma_Ot_Reader_Open Oma_Ot_Reader_Table_Get Oma_Ot_Table_Cell_Value_Get Oma_Ot_Table_Row_Count_Get Oma_Ot_Table_Template_Get Oma_Ot_Template_Column_Count_Get
 children created by name with nothing to follow (0): -
-refused procedures called (27): op_anim_igp_circle_draw op_anim_igp_drawing_erase op_anim_igp_line_draw op_anim_igp_rect_draw op_anim_igp_text_draw op_anim_ime_gen_pos op_anim_ime_nmod_draw op_anim_ime_nobj_update op_anim_lprobe_anvid op_ima_obj_pos_get op_ima_obj_selfdesc_characteristic_get op_pk_fd_access_ptr op_pk_fd_access_read_only_ptr op_pk_fd_get_ptr op_pk_fd_set_info op_pk_nfd_get_ptr op_rte_topo_from_objids_mask op_rte_topo_print op_sar_buf_print op_sar_rsgbuf_seg_insert op_sar_seg_parent_packets_access prg_dl_shobj_load prg_dl_sym_get prg_profile_load prg_profile_unload prg_string_regexp_match prg_tfile_path_get
-formats no source of ours names (19): Pnni_Database_Summary Pnni_Hello Pnni_PTSE_Ack Pnni_PTSE_Request Pnni_PTSP ams_aal1_sar_p_pdu ams_aal1_sar_pdu ams_aal1_sar_sdu ams_aal2_cps_packet ams_aal2_sar_pdu ams_aal34_cpcs_pdu ams_aal34_sar_pdu ams_aal5_cpcs_pdu ams_atm_cell ams_atm_dr ams_sscop_pdu ams_tracer_encap fc_tracer_encap ip_gre
-ICIs no source of ours names (18): ams_aal1_parms ams_aal2_parms ams_aal34_parms ams_aal_handle ams_aal_request ams_atm_handle ams_if_ici_v2 ams_ipif_handle ams_qos ams_saal_ici ams_sscop_ici ams_traf_src_handle lgn_horz_link_ici oms_atm_pvx_config oms_atm_spvx_config pnni_change_ici pnni_hello_handle pnni_nhl_ici
+refused procedures called (26): op_anim_igp_circle_draw op_anim_igp_drawing_erase op_anim_igp_line_draw op_anim_igp_rect_draw op_anim_igp_text_draw op_anim_ime_gen_pos op_anim_ime_nmod_draw op_anim_ime_nobj_update op_anim_lprobe_anvid op_ima_obj_pos_get op_pk_fd_access_ptr op_pk_fd_access_read_only_ptr op_pk_fd_get_ptr op_pk_fd_set_info op_pk_nfd_get_ptr op_rte_topo_from_objids_mask op_rte_topo_print op_sar_buf_print op_sar_rsgbuf_seg_insert op_sar_seg_parent_packets_access prg_dl_shobj_load prg_dl_sym_get prg_profile_load prg_profile_unload prg_string_regexp_match prg_tfile_path_get
+formats no source of ours names (18): Pnni_Database_Summary Pnni_Hello Pnni_PTSE_Ack Pnni_PTSE_Request Pnni_PTSP ams_aal1_sar_p_pdu ams_aal1_sar_pdu ams_aal1_sar_sdu ams_aal2_cps_packet ams_aal2_sar_pdu ams_aal34_cpcs_pdu ams_aal34_sar_pdu ams_aal5_cpcs_pdu ams_atm_dr ams_sscop_pdu ams_tracer_encap fc_tracer_encap ip_gre
+ICIs no source of ours names (17): ams_aal1_parms ams_aal2_parms ams_aal34_parms ams_aal_handle ams_aal_request ams_atm_handle ams_if_ici_v2 ams_ipif_handle ams_saal_ici ams_sscop_ici ams_traf_src_handle lgn_horz_link_ici oms_atm_pvx_config oms_atm_spvx_config pnni_change_ici pnni_hello_handle pnni_nhl_ici
 bus/radio object types named (0): -
 
 == landing order: tiers of files that need only the product and the tiers above them
@@ -34,10 +34,7 @@ bus/radio object types named (0): -
    tier 1  atm/ams_aal_sscop.pr.c[3500]  
    tier 1  ip/ip_acl_support.ex.c[4615] ip/ip_cmn_rte_table.ex.c[8495] ip/ip_dgram_sup.ex.c[1270] ip/ip_firewall.ex.c[6576] ip/ip_notif_log_support.ex.c[6975] ip/ip_ot_support.ex.c[2233] ip/ip_qos_notif_log_support.ex.c[1039] ip/ip_qos_support.ex.c[7461] ip/ip_rtab_sup_v4.ex.c[376] ip/ip_rte_map_support.ex.c[4225] ip/ip_rte_support.ex.c[12280] ip/ip_rte_table_v4.ex.c[926] ip/ip_support.ex.c[2015] ip/ip_te_support.ex.c[474] ip/ip_vrf_table.ex.c[1099] ip/ipv6_extension_headers_sup.ex.c[821] mobile_ip/mipv6_signaling_sup.ex.c[871] mobile_ip/mipv6_sup.ex.c[639] mobile_ip/mobile_ip_support.ex.c[1571] mpls/mpls_lib_support.ex.c[2183] mpls/mpls_path_support.ex.c[1996] mpls/mpls_support.ex.c[2146] utilities/oms/oms_devices.ex.c[417]  together (23 files, 70703 lines)  UNRESOLVED: Oma_Ot_Reader_Close Oma_Ot_Reader_Open Oma_Ot_Reader_Table_Get Oma_Ot_Table_Cell_Value_Get Oma_Ot_Table_Row_Count_Get Oma_Ot_Table_Template_Get Oma_Ot_Template_Column_Count_Get
    tier 1  pnni/pnni_rte_djk.ex.c[1106] pnni/pnni_rte_support.ex.c[974] pnni/pnni_sig_support.ex.c[3896]  together (3 files, 5976 lines)
-   tier 1  atm/ams_atm_layer_v3.pr.c[1866]  
    tier 1  atm/ams_atm_signaling.pr.c[2052]  
-   tier 1  atm/ams_atm_sw_v3.pr.c[6841]  
-   tier 1  atm/ams_atm_trans_v3.pr.c[1588]  
    tier 1  atm/ams_basetraf.pr.c[951]  
    tier 1  pnni/pnni_support.ex.c[3189] pnni/pnni_tdb_api.ex.c[1112] pnni/pnni_tdb_translate.ex.c[735]  together (3 files, 5036 lines)
    tier 1  generated:atm/ams_traf_gen_v3.pr.c[2578]  

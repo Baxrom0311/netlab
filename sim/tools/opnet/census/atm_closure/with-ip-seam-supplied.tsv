@@ -9,10 +9,10 @@ atm/ams_atm_call_control.pr.c	3641	no	yes	-	-	DEMAND_CONN DEMAND_FLOW STRM	-	4	-
 atm/ams_atm_call_dst_v3.pr.c	2149	no	yes	-	-	-	-	0	-	-	ams_atm_handle pnni_change_ici	ams_atm_handle pnni_change_ici	0	ams_atm_signaling	atm/ams_atm_signaling.pr.c	op_pro_create "ams_atm_call_dst_v3"	0	0	0
 atm/ams_atm_call_net_v3.pr.c	5307	no	yes	-	-	-	-	0	-	-	pnni_change_ici	pnni_change_ici	0	ams_atm_signaling	atm/ams_atm_signaling.pr.c	op_pro_create "ams_atm_call_net_v3"	0	0	0
 atm/ams_atm_call_src_v3.pr.c	3483	no	yes	-	-	-	-	0	-	-	ams_atm_handle pnni_change_ici	ams_atm_handle pnni_change_ici	0	ams_atm_signaling	atm/ams_atm_signaling.pr.c	op_pro_create "ams_atm_call_src_v3"	0	0	0
-atm/ams_atm_layer_v3.pr.c	1866	no	yes	-	op_ima_obj_selfdesc_characteristic_get	GENERIC	-	5	ams_atm_cell	ams_atm_cell	atm_conn_ici	-	1	ams_atm_layer_v3	root	-	0	0	0
+atm/ams_atm_layer_v3.pr.c	1866	yes	yes	-	op_ima_obj_selfdesc_characteristic_get	GENERIC	-	5	ams_atm_cell	-	atm_conn_ici	-	1	ams_atm_layer_v3	root	-	0	0	0
 atm/ams_atm_signaling.pr.c	2052	no	yes	-	-	GENERIC LKDUP NODE_FIX PTRX STRM	-	1	-	-	-	-	1	ams_atm_signaling	root	-	0	0	0
-atm/ams_atm_sw_v3.pr.c	6841	no	yes	-	-	GENERIC LINK LKSIMP PTRX PTTX QPS RECV STRM XMIT	-	5	-	-	ams_qos	ams_qos	1	ams_atm_sw_v3	root	-	0	0	0
-atm/ams_atm_trans_v3.pr.c	1588	no	yes	-	-	GENERIC	-	1	-	-	-	-	0	ams_atm_trans_v3	root	-	0	0	0
+atm/ams_atm_sw_v3.pr.c	6841	yes	yes	-	-	GENERIC LINK LKSIMP PTRX PTTX QPS RECV STRM XMIT	-	5	-	-	ams_qos	-	1	ams_atm_sw_v3	root	-	0	0	0
+atm/ams_atm_trans_v3.pr.c	1588	yes	yes	-	-	GENERIC	-	1	-	-	-	-	0	ams_atm_trans_v3	root	-	0	0	0
 atm/ams_basetraf.pr.c	951	no	yes	-	-	-	-	0	-	-	atm_conn_ici	-	0	ams_atm_call_control	atm/ams_atm_call_control.pr.c	op_pro_create "ams_basetraf"	0	0	0
 atm/ams_ipif_v4.pr.c	6169	no	yes	-	-	GENERIC	-	5	-	-	ams_ipif_handle ip_arp_ind_v4	ams_ipif_handle	3	ams_ipif_v4	root	-	0	0	0
 atm/atm_spvx_conf.pr.c	6561	no	yes	-	-	DEMAND_CONN GENERIC NDFIX PROC STRM	-	2	-	-	oms_atm_pvx_config oms_atm_spvx_config	oms_atm_pvx_config oms_atm_spvx_config	0	ams_atm_call_control	atm/ams_atm_call_control.pr.c	op_pro_create "atm_spvx_conf"	0	0	0

@@ -1,12 +1,12 @@
 reference /home/user/opnet_std/std; generated /home/user/netlab-oracles/opnet/generated-pr; compiler gcc
-sources 730, 611 compile, 119 do not; product archives 37 (111576 symbols); registry 102 names
+sources 730, 611 compile, 119 do not; product archives 37 (111612 symbols); registry 105 names
 
 == per root model: the closure it needs beyond what the product carries
 root                   src    files   lines  no-comp  unres refused  statics formats  icis  bus/ra   xptr
-ams_atm_sw_v3          pr.c       1    6841        0      0       0        5       0     1       0      1
+ams_atm_sw_v3          pr.c       0       0        0      0       0        0       0     0       0      0
 ams_atm_signaling      pr.c       7   18967        0      0       2       16       0     2       0      4
-ams_atm_trans_v3       pr.c       1    1588        0      0       0        1       0     0       0      0
-ams_atm_layer_v3       pr.c       1    1866        0      0       1        5       1     0       0      1
+ams_atm_trans_v3       pr.c       0       0        0      0       0        0       0     0       0      0
+ams_atm_layer_v3       pr.c       0       0        0      0       0        0       0     0       0      0
 ams_atm_call_control   pr.c       4   14286        0      0       1       21       2     3       0      1
 ams_aal_disp_v3        pr.c       6   12628        0      0       1       11       9     5       0      0
 ams_atm_rte            gen       15   43122        1      0       2       51       6     3       0     11
@@ -14,14 +14,14 @@ ams_traf_gen_v3        gen        1    2578        0      0       0        2    
 ams_traf_sink_v3       gen        1     621        0      0       0        0       0     0       0      0
 ams_atm_dr_v3          gen        7   13514        0      0       2       43       1     0       0      4
 ams_ipif_v4            pr.c       4   12145        0      0       2       20       0     1       0      6
-UNION                            35  102690        1              5      102      18    18       0     20
-(with the 0 files the product already carries: 35 files, 102690 lines)
+UNION                            32   92395        1              4       91      17    17       0     18
+(beyond these, the closure calls into 35 reference files the product already carries, 59428 lines)
 
 unresolved symbols (0): -
 children created by name with nothing to follow (0): -
-refused procedures called (5): op_ima_obj_selfdesc_characteristic_get op_rte_topo_from_objids_mask op_rte_topo_print op_sar_buf_print prg_profile_unload
-formats no source of ours names (18): Pnni_Database_Summary Pnni_Hello Pnni_PTSE_Ack Pnni_PTSE_Request Pnni_PTSP ams_aal1_sar_p_pdu ams_aal1_sar_pdu ams_aal1_sar_sdu ams_aal2_cps_packet ams_aal2_sar_pdu ams_aal34_cpcs_pdu ams_aal34_sar_pdu ams_aal5_cpcs_pdu ams_atm_cell ams_atm_dr ams_sscop_pdu ams_tracer_encap fc_tracer_encap
-ICIs no source of ours names (18): ams_aal1_parms ams_aal2_parms ams_aal34_parms ams_aal_handle ams_aal_request ams_atm_handle ams_if_ici_v2 ams_ipif_handle ams_qos ams_saal_ici ams_sscop_ici ams_traf_src_handle lgn_horz_link_ici oms_atm_pvx_config oms_atm_spvx_config pnni_change_ici pnni_hello_handle pnni_nhl_ici
+refused procedures called (4): op_rte_topo_from_objids_mask op_rte_topo_print op_sar_buf_print prg_profile_unload
+formats no source of ours names (17): Pnni_Database_Summary Pnni_Hello Pnni_PTSE_Ack Pnni_PTSE_Request Pnni_PTSP ams_aal1_sar_p_pdu ams_aal1_sar_pdu ams_aal1_sar_sdu ams_aal2_cps_packet ams_aal2_sar_pdu ams_aal34_cpcs_pdu ams_aal34_sar_pdu ams_aal5_cpcs_pdu ams_atm_dr ams_sscop_pdu ams_tracer_encap fc_tracer_encap
+ICIs no source of ours names (17): ams_aal1_parms ams_aal2_parms ams_aal34_parms ams_aal_handle ams_aal_request ams_atm_handle ams_if_ici_v2 ams_ipif_handle ams_saal_ici ams_sscop_ici ams_traf_src_handle lgn_horz_link_ici oms_atm_pvx_config oms_atm_spvx_config pnni_change_ici pnni_hello_handle pnni_nhl_ici
 bus/radio object types named (0): -
 
 == landing order: tiers of files that need only the product and the tiers above them
@@ -35,10 +35,7 @@ bus/radio object types named (0): -
    tier 1  atm/ams_atm_call_control.pr.c[3641]  
    tier 1  atm/ams_atm_call_dst_v3.pr.c[2149]  
    tier 1  pnni/pnni_rte_djk.ex.c[1106] pnni/pnni_rte_support.ex.c[974] pnni/pnni_sig_support.ex.c[3896]  together (3 files, 5976 lines)
-   tier 1  atm/ams_atm_layer_v3.pr.c[1866]  
    tier 1  atm/ams_atm_signaling.pr.c[2052]  
-   tier 1  atm/ams_atm_sw_v3.pr.c[6841]  
-   tier 1  atm/ams_atm_trans_v3.pr.c[1588]  
    tier 1  atm/ams_basetraf.pr.c[951]  
    tier 1  atm/atm_spvx_conf.pr.c[6561]  
    tier 1  pnni/pnni_support.ex.c[3189] pnni/pnni_tdb_api.ex.c[1112] pnni/pnni_tdb_translate.ex.c[735]  together (3 files, 5036 lines)
