@@ -67,6 +67,64 @@ source's partition touches. `(source, seq)` is therefore unique and the order is
 insertion order, thread count and OS scheduling. A zero-delay event scheduled from a handler is ordered by
 key like any other (it may run before other already-queued events of the same instant if its key is smaller).
 
+### The reference's order of one instant, measured (2026-12-22, finding K72)
+
+The study above read three priority mechanisms out of the documentation. They were then measured
+in the reference (`~/netlab-oracles/opnet/ema/src/NLTRmk.em.c` mode 5, eleven shapes; the table of
+what was scheduled and what ran is in `~/netlab-oracles/opnet/ema/README.md`, the raw output in
+`~/netlab-oracles/opnet/ema/refroot/tr-k43-k72/o-mode5.txt`). The rule the measurements support:
+
+> one queue, ordered by **(time, node priority, module priority, interrupt priority, order of
+> insertion)** -- the priorities are the *destination's*, higher first, and "order of insertion"
+> is the order in which the scheduling calls were made over the whole simulation.
+
+Self, remote, stream (`op_pk_send`, `op_pk_send_delayed` with 0) and procedure
+(`op_intrpt_schedule_call`) interrupts are all entries in that one queue. An event scheduled for
+the current instant goes behind everything already pending for it at the same priorities, and in
+front of everything at a lower priority. A link's delivery takes its place when the packet is
+*sent*; the receiving module's stream interrupt is inserted when that delivery runs.
+
+**This kernel's key is `(time, priority, source, seq)` and it differs in three ways.**
+1. *Insertion order is replaced by `(source, seq)`.* The smallest measured example (shape E5):
+   F and A each have an event pending for t = 5, F's scheduled first. Each, when it runs,
+   schedules a self interrupt for now. The reference runs F, A, F', A'. This kernel runs A, A',
+   F, F' if A's id is the lower -- A' is F's *sibling in time* and jumps it.
+2. *`priority` is one number*, the destination module's (`ProcessorModule::kernel_priority`).
+   The node's `priority` attribute is not read and `op_intrpt_priority_set` does not exist here.
+   No model in the reference library calls the latter; 4 of the 404 node models set a non-zero
+   module priority.
+3. *A link's delivery is keyed by the sender*, so where it falls among the receiver's other
+   events of the arrival instant is the sender's id against theirs, not the time of the send.
+
+**What the rule means for a partitioned run.** "Order of insertion" is a property of the whole
+simulation's execution order. It is nevertheless a function of each event's causal history and
+of nothing else, so it does not depend on the partitioning *in principle*: event `e` was inserted
+before `f` exactly when `e`'s scheduling event ran before `f`'s, or they are the same event and
+`e`'s call came first. Unfolded, the reference's key is
+
+    K(e) = (time, priorities, K(parent(e)), index of the call within the parent)
+
+with begsim interrupts as the roots (measured root order: node priority, module priority,
+processors before queues, object id). In one partition `K` collapses to a single counter. In
+several it does not: **`K` has no fixed size.** Comparing two events of one instant in different
+partitions means comparing their parents, and if those ran at the same instant too, *their*
+parents, as far back as the ties go -- which for two modules running timers of the same period
+from the same start is to the first event of the run.
+
+So the two can both hold, but not behind a key of fixed width:
+
+| option | reference's order | same at every partitioning | cost |
+|---|---|---|---|
+| **A** a global insertion counter | exact | **no** -- there is no global counter across partitions | none |
+| **B** lineage: each event keeps a link to its parent's record; comparison walks both chains; the barrier renumbers what is pending and frees the chains | exact | yes | a comparison is no longer O(1); every barrier gains a sequential pass over the pending events; a record per event |
+| **C** a bounded key, `(time, priority, time scheduled at, round within the instant, source, seq)` | **not exact**: gets the rounds, and events scheduled at different instants, right; orders one round by source where the reference orders it by the parents' order (shape E5 again) | yes | two more words in the key |
+
+Nothing is implemented. A is what a sequential simulator does and is refused by the contract as
+soon as there is a second partition; a kernel that used A for one partition and anything else
+for more would give results that depend on the partition count. B is the only one that is both;
+C is cheap, fixes the token ring (its initialisation needs the rounds and nothing finer), and
+leaves a named, smaller disagreement.
+
 ## Queue
 `Scheduler` = array binary min-heap (`std::push_heap`) over `Entry{key, slot, gen}` plus a slot table that
 holds the callable. Chosen over a pairing heap for contiguous memory and no per-event allocation; since keys are

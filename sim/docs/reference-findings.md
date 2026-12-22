@@ -10927,6 +10927,18 @@ should not spend it again.
   (`declare_tr_mac_attributes`). One ring of any devices runs, and so do several rings of
   single-MAC stations; that the boundary is the multi-MAC node is what the measurements fit, not
   something derived.
+- **The rule, pinned down (2026-12-22, second probe,** `NLTRmk.em.c` mode 5, output
+  `~/netlab-oracles/opnet/ema/refroot/tr-k43-k72/o-mode5.txt`**):** eleven shapes -- one future
+  instant scheduled from five earlier ones against object order, `op_intrpt_priority_set`, a
+  prioritised event scheduled for now, module and node `priority`, all three together, the
+  priority of a remote or stream interrupt's destination, zero-delay streams, remote interrupts,
+  rounds with the higher object first, `op_intrpt_schedule_call`, and a packet over a link. All
+  are consistent with ONE queue ordered by (time, node priority, module priority, interrupt
+  priority, order of insertion), priorities being the destination's and higher first.
+  `sim/docs/kernel.md` ("The reference's order of one instant, measured") has the three ways this
+  kernel's key differs, why the reference's key has no fixed size once there is a second
+  partition, and the three options. Nothing is implemented: which option is the owner's
+  decision, because the exact one changes what a comparison costs and the cheap one is not exact.
 - **What closing it needs:** an order of one instant that puts an event scheduled *for now*
   behind everything already scheduled for now, and that is still the same for every partitioning.
   A key of `(time, priority, time it was scheduled at, round, source, seq)` -- `round` being one
