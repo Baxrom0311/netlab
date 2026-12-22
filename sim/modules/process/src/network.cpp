@@ -5,6 +5,7 @@
 #include <map>
 #include <set>
 #include <string_view>
+#include <tuple>
 #include <utility>
 
 #include "envelope.hpp"
@@ -602,15 +603,49 @@ KpStatus Network::run_until(SimTime end, bool final) {
             if (!declare) continue;
             if (auto r = (*declare)(*this, mods_[i]->objid()); !r) return r;
         }
+        // The node's and the module's `priority`, as they stand now. Out of what the kernel's one
+        // number can pack is refused rather than clamped: a clamped priority is a wrong order.
+        for (auto& m : mods_) {
+            std::int64_t np = 0;
+            if (const auto v = attr(m->node(), "priority"); v && std::holds_alternative<std::int64_t>(*v))
+                np = std::get<std::int64_t>(*v);
+            const std::int64_t mp = m->intrpts_.priority;
+            if (np < -ProcessorModule::kNodePriorityLimit || np > ProcessorModule::kNodePriorityLimit ||
+                mp < -ProcessorModule::kModulePriorityLimit || mp > ProcessorModule::kModulePriorityLimit) {
+                report(RunError{RunError::Kind::Kp, m->objid(),
+                                m->hname() + ": node priority " + std::to_string(np) + " or module priority " +
+                                    std::to_string(mp) + " is outside what this kernel packs (+-" +
+                                    std::to_string(ProcessorModule::kNodePriorityLimit) + ", +-" +
+                                    std::to_string(ProcessorModule::kModulePriorityLimit) + ")",
+                                sim_->now()});
+                return kp_fail(KpError::InvalidArgument);
+            }
+            m->node_priority_ = static_cast<std::int32_t>(np);
+        }
         started_ = true;
         const SimTime t0 = sim_->now();
         run_start_ = t0;
+        // The order of the begin-simulation interrupts. MEASURED on the reference in three
+        // networks (finding K72; ~/netlab-oracles/opnet/ema/README.md, modes 0, 4 and 5): node
+        // priority, then module priority, higher first; then every PROCESSOR before every QUEUE;
+        // then object id. Until 2026-12-22 this was module creation order and nothing else. A
+        // transceiver has no process in the reference and so no place in that measurement; here
+        // one may run a model, and it goes after the queues, in creation order -- OURS, a choice.
+        std::vector<ProcessorModule*> first;
+        for (auto& m : mods_)
+            if (!m->disabled_ && m->intrpts_.begsim) first.push_back(m.get());
+        const auto rank = [](const ProcessorModule* m) {
+            const int kind = m->kind() == ModuleKind::Processor ? 0 : m->kind() == ModuleKind::Queue ? 1 : 2;
+            return std::tuple{-m->node_priority(), -m->intrpts().priority, kind};
+        };
+        std::stable_sort(first.begin(), first.end(),
+                         [&rank](const ProcessorModule* a, const ProcessorModule* b) { return rank(a) < rank(b); });
+        for (ProcessorModule* m : first)
+            if (auto r = post_type(*m, t0, IntrptType::BeginSim, 0, kInvalidObjId, std::numeric_limits<kernel::Priority>::min()); !r)
+                return r;
         for (auto& m : mods_) {
-            if (m->disabled_) continue;
-            if (m->intrpts_.begsim) {
-                if (auto r = post_type(*m, t0, IntrptType::BeginSim, 0, kInvalidObjId, std::numeric_limits<kernel::Priority>::min()); !r)
-                    return r;
-            } else if (m->intrpts_.interval > SimTime{}) {
+            if (m->disabled_ || m->intrpts_.begsim) continue;
+            if (m->intrpts_.interval > SimTime{}) {
                 if (auto r = post_type(*m, t0 + m->intrpts_.interval, IntrptType::Regular, 0, kInvalidObjId, 0); !r) return r;
             }
         }

@@ -11005,7 +11005,8 @@ should not spend it again.
 
 - **Module:** kernel, process; found from refport
 - **Status:** open 2026-12-22, VERIFIED BY RUNNING IT -- measured on the reference, three
-  consequences measured here, one of them refused by name; the kernel is not changed
+  consequences measured here, one of them refused by name; the reference's order is built
+  and measured behind a switch, and the default is not changed
 - **Reference:** `tr/tr_mac_op_v2.pr.c:2229`, `:2605`, `:3132`, `:3244` are the shape -- a state
   that ends with `op_intrpt_schedule_self (op_sim_time (), 0)` to reach the next step of the
   initialisation "after everybody else has done this one"; `:1478-1497` sums what every station
@@ -11046,15 +11047,55 @@ should not spend it again.
   (`declare_tr_mac_attributes`). One ring of any devices runs, and so do several rings of
   single-MAC stations; that the boundary is the multi-MAC node is what the measurements fit, not
   something derived.
-- **What closing it needs:** an order of one instant that puts an event scheduled *for now*
-  behind everything already scheduled for now, and that is still the same for every partitioning.
-  A key of `(time, priority, time it was scheduled at, round, source, seq)` -- `round` being one
-  more than the scheduling event's when both are at the same instant, else zero -- gives the
-  rounds and stays a property of an event's causal history, so it does not depend on where the
-  partitions are cut; inside one round it still orders by source, where the reference orders by
-  insertion. It was NOT prototyped: it moves the order of every same-instant pair in every
-  module, and every pinned figure and validation case has to be run against it.
-- **Tests:** `netlab_device_coverage_tests "[k72]"` (the three refused topologies);
+- **The rule, pinned down (2026-12-22, second probe,** `NLTRmk.em.c` mode 5, output
+  `~/netlab-oracles/opnet/ema/refroot/tr-k43-k72/o-mode5.txt`**):** eleven shapes -- one future
+  instant scheduled from five earlier ones against object order, `op_intrpt_priority_set`, a
+  prioritised event scheduled for now, module and node `priority`, all three together, the
+  priority of a remote or stream interrupt's destination, zero-delay streams, remote interrupts,
+  rounds with the higher object first, `op_intrpt_schedule_call`, and a packet over a link. All
+  are consistent with ONE queue ordered by (time, node priority, module priority, interrupt
+  priority, order of insertion), priorities being the destination's and higher first.
+  `sim/docs/kernel.md` ("The reference's order of one instant, measured") has the three ways this
+  kernel's key differs, why the reference's key has no fixed size once there is a second
+  partition, and the three options. Nothing is implemented: which option is the owner's
+  decision, because the exact one changes what a comparison costs and the cheap one is not exact.
+- **Built and measured, behind a switch (2026-12-22, branch `sim/k72-instant-order`):** the
+  kernel has three orders (`EventOrder` in `sim/modules/kernel/include/netlab/kernel/event.hpp`);
+  the default is still the old one and `NETLAB_EVENT_ORDER` selects another for a whole process.
+  `lineage` is the reference's rule and gives one result at every partitioning (`sim/docs/kernel.md`
+  has how, and what it costs). Separately and by default: an interrupt is queued with its
+  destination's node, module and interrupt priority in that order, `op_intrpt_priority_set`
+  exists for self interrupts, and begin-simulation interrupts go out in the measured order.
+  Under `lineage`, GCC 15.2.0 Debug ASan/UBSan, one run of each:
+  (a) all 15 measured shapes of `sim/modules/process/tests/test_instant_order.cpp` equal the
+  reference (3 under the default, 13 under `bounded`);
+  (b) the two shared-ring arrival times of observable (1) are the reference's to the nanosecond
+  (100017899 and 100016099 ns);
+  (c) the refused topology st -- sw -- sw -- st runs one second, every MAC switched, one root
+  bridge, no fault -- the refusal is now conditional on the default order;
+  (d) two token-ring results recorded as unexplained change: the second bridge counts all three
+  of the root's BPDUs (2 was pinned "as measured, not as right"), and a station on a switch port
+  no longer ends the run at the first BPDU;
+  (e) `sim/modules/arp/tests/test_timers.cpp`'s "request issued in the same instant as a sweep"
+  sends one request, which that test's own comment says is the reference's behaviour;
+  (f) **no validation statistic moves**: `sim/tools/opnet/validation_moves.py` on the suite's
+  report and the loaded-coax report against the same tree under the default, 0 of 141 and 0 of
+  10 -- so the order of one instant is not what stands behind `rip-convergence`'s five same-sign
+  deviations (its run is 513 events and has no tie that matters);
+  (g) **what breaks, and is ours to repair before the default can change:** `netlab_bgp_tests`
+  (a triangle of speakers started at the same instant establishes one session of two at two of
+  them; the four scenarios' pinned figures move -- they are our measurements, there is no
+  reference capture of them), `netlab_apps_tests` (six cases: HTTP over four parallel connections
+  downloads 5 objects of 8, email receives none of three, the server-load gauge, a Previous Phase
+  phase, a voice CLOSE, one TPAL count), `netlab_wireless_tests` finding W7's three measured
+  counts. None was diagnosed. The reference's own BGP and applications run under the reference's
+  order, so each is an assumption of ours about which same-instant event runs first.
+- **What closing it needs:** the repairs of (g); the kernel cases that pin `(source, seq)` and
+  the feed-forward window count rewritten; the default changed and the switch, `Bounded` and the
+  conditional refusal deleted; every pin of (b)-(e) moved to the reference's figure.
+- **Tests:** `netlab_kernel_tests "[order]"` (each order on one queue, and one result at every
+  partitioning and thread count); `netlab_process_tests "[k72]"` (the measured shapes, ours beside
+  the reference's); `netlab_device_coverage_tests "[k72]"` (the three refused topologies);
   `netlab_refport_tests "[k69]"` pins the two shared-ring figures as known-wrong, with the
   reference's beside them.
 
