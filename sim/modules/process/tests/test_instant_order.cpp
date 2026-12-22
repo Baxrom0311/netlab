@@ -45,7 +45,7 @@ Probe run_probe(std::uint32_t parts = 1, std::uint32_t threads = 1) {
     auto trx = add_scripted(net, "trx");
     trx->take_packets = false;
     std::vector<ObjId> mod(10), tx(5), rx(5), node(5);
-    for (int i = 0; i < 5; ++i) {
+    for (std::size_t i = 0; i < 5; ++i) {
         node[i] = *net.add_node("n" + std::to_string(i));
         ModuleAttrs a;
         a.process_model = "probe";
