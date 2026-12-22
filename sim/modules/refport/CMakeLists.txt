@@ -371,11 +371,18 @@ set(NETLAB_REFPORT_TAIL_MODELS
   ref/src/jam_pulse_proc.pr.c
   ref/src/simple_jammer_source.pr.c
   ref/src/oms_packet_discarder.pr.c
-  ref/src/pnni_overload_proc.pr.c
 )
 set_source_files_properties(${NETLAB_REFPORT_TAIL_MODELS}
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+# ref/src/pnni_overload_proc.pr.c -- -Wsometimes-uninitialized, 2 sites (:345, :428), Clang alone.
+#   Recorded in tests/flow_gate_baseline.txt and as finding K87 (a) and (b): `rte_protocol` is read
+#   when the simulation has no `ATM Dynamic Routing Protocol`, `pnni_pr_handle` returned when
+#   discovery does not find one PNNI process. Kept as the reference wrote them.
+set_source_files_properties(ref/src/pnni_overload_proc.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
 set_source_files_properties(
   ref/src/mpls_notif_log_support.ex.c
   ref/src/oms_buffer_pk.ex.c
