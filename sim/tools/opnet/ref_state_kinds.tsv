@@ -364,3 +364,5 @@ fddi_notif_log_support.ex.c	log_message_written.0	network	this run already wrote
 fddi_notif_log_support.ex.c	log_message_written.1	network	this run already wrote that log message: the other of :362 and :478
 fddi_support.ex.c	Fddi_Tx_Accelerate	config	the simulation attribute "FDDI Transmission Efficiency", written at :27 and nowhere else; default OPC_TRUE (:17)
 fddi_support.ex.c	first_time.0	constant	meant as a once-flag and never cleared: :21 initialises it OPC_TRUE, :24 reads it and nothing writes it, so every call re-reads the attribute
+pnni_overload_proc.pr.c	start_time.1	network	a row's overload start, read into a function static (:128) and used in the same row; a row whose read fails keeps the previous row's value, and two instances in two partitions would share it
+pnni_overload_proc.pr.c	stop_time.0	network	a row's overload stop, read into a function static (:129) and used in the same row; a row whose read fails keeps the previous row's value, and two instances in two partitions would share it

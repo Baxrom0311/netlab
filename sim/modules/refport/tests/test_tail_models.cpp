@@ -621,3 +621,117 @@ TEST_CASE("oms_packet_discarder sorts only when a row starts before the FIRST ro
                                                "device.proc: interrupt scheduled in the past"});
     CHECK(r.arrivals == passed({{3'500'000'000, 1}, {8'000'000'000, 1}}));
 }
+
+// ---- pnni_overload_proc -------------------------------------------------------------------------
+
+namespace {
+// Where a node's PNNI process would be: registered in the process registry under protocol "pnni"
+// with its module, and recording the remote interrupts it is sent.
+std::vector<std::pair<std::int64_t, int>> g_remote;
+class PnniTarget final : public Process {
+public:
+    const FsmDef& fsm() const override {
+        static const FsmDef def = [] {
+            FsmDef d;
+            d.model = "test_tail_pnni";
+            d.initial = "init";
+            d.states = {{"init", true, "init", "", "register as pnni"}, {"idle", false, "", "", "record"}};
+            d.transitions = {{"init", "idle", "", "", "tr_0"}, {"idle", "idle", "", "on", "tr_1"}};
+            d.intrpts.begsim = true;
+            return d;
+        }();
+        return def;
+    }
+    void bind(Binder& b) override {
+        b.exec("init", &PnniTarget::init);
+        b.exec("on", &PnniTarget::on);
+    }
+
+private:
+    void init() {
+        const ObjId module = kp::op_id_self().value_or(kInvalidObjId);
+        const ObjId node = kp::op_id_parent(module).value_or(kInvalidObjId);
+        auto h = oms::oms_pr_process_register(node, module, self(), "pnni");
+        if (!h) return;
+        (void)oms::oms_pr_attr_set(*h, "protocol", AttrValue{std::string("pnni")});
+        (void)oms::oms_pr_attr_set(*h, "node objid", AttrValue{node});
+        (void)oms::oms_pr_attr_set(*h, "module objid", AttrValue{module});
+    }
+    void on() {
+        const Interrupt& in = intrpt();
+        if (in.type == IntrptType::Remote) g_remote.emplace_back((kp::op_sim_time()->ps() + 500) / 1000, in.code);
+    }
+};
+
+void overload_row(Network& net, ObjId table, const char* node, double start, double stop) {
+    const ObjId row = *net.add_row(table);
+    net.set_attr(row, "Node Name", AttrValue{std::string(node)});
+    net.set_attr(row, "Overload Start Time", AttrValue{start});
+    net.set_attr(row, "Overload Stop Time", AttrValue{stop});
+}
+
+// The overload object on its own node, the PNNI target on a node named "target".
+std::vector<std::pair<std::int64_t, int>> overload_run(std::int64_t routing, bool rows, Run* out = nullptr,
+                                                       std::uint32_t partitions = 1, std::uint32_t threads = 1) {
+    g_remote.clear();
+    const Run r = run({.model = "pnni_overload_proc", .seconds = 20.0, .partitions = partitions, .threads = threads,
+                       .setup = [&](Network& net, ObjId mod) {
+                           REQUIRE(net.models()
+                                       .add("test_tail_pnni",
+                                            [] { return std::unique_ptr<Process>(std::make_unique<PnniTarget>()); })
+                                       .has_value());
+                           const ObjId t = *net.add_node("target");
+                           ModuleAttrs a;
+                           a.process_model = "test_tail_pnni";
+                           REQUIRE(net.add_module(t, "atm_rte", ModuleKind::Processor, a).has_value());
+                           if (routing >= 0) net.set_sim_attr("ATM Dynamic Routing Protocol", AttrValue{routing});
+                           if (!rows) return;
+                           const ObjId c = *net.add_compound(mod, "PNNI Overload Config");
+                           overload_row(net, c, "target", 2.0, 4.0);
+                           overload_row(net, c, "target", 3.0, 5.0);     // starts inside 2-4: refused
+                           overload_row(net, c, "target", 1.0, 3.0);     // ends inside 2-4: refused
+                           overload_row(net, c, "Unassigned", 6.0, 7.0); // the row's default: skipped
+                           overload_row(net, c, "nosuch", 6.0, 7.0);     // no such node: skipped
+                           overload_row(net, c, "target", 10.0, -2.0);   // "End of Simulation": no stop
+                       }});
+    if (out) *out = r;
+    return g_remote;
+}
+}  // namespace
+
+TEST_CASE("pnni_overload_proc schedules each valid row's start and stop at the node's PNNI module",
+          "[refport][tail][pnni_overload_proc]") {
+    // AmsC_Rte_Protocol_Exp_PNNI is 1. Codes 20 and 21 are PNNI_OVERLOAD_START and _STOP (pnni.h).
+    Run r;
+    const auto got = overload_run(1, true, &r);
+    INFO(joined(r.errors) << " | " << joined(r.driver_errors));
+    CHECK(r.errors.empty());
+    CHECK(r.state == "Init");
+    CHECK(got == std::vector<std::pair<std::int64_t, int>>{{2'000'000'000, 20}, {4'000'000'000, 21}, {10'000'000'000, 20}});
+}
+
+TEST_CASE("pnni_overload_proc schedules nothing unless the routing protocol is PNNI",
+          "[refport][tail][pnni_overload_proc]") {
+    // ref/src/pnni_overload_proc.pr.c:428-438: the rows are not even read.
+    Run r;
+    CHECK(overload_run(0, true, &r).empty());
+    CHECK(r.errors.empty());
+    CHECK(r.state == "Init");
+}
+
+TEST_CASE("pnni_overload_proc with nothing configured schedules nothing", "[refport][tail][pnni_overload_proc]") {
+    // The .pr.m's default for `PNNI Overload Config` is "None", which the declarer creates empty.
+    Run r;
+    CHECK(overload_run(1, false, &r).empty());
+    CHECK(r.errors.empty());
+}
+
+TEST_CASE("pnni_overload_proc schedules the same at every thread count", "[refport][tail][pnni_overload_proc][determinism]") {
+    const auto base = overload_run(1, true);
+    REQUIRE(base.size() == 3);
+    for (std::uint32_t partitions : {1u, 2u})
+        for (std::uint32_t threads : {1u, 2u, 4u, 8u}) {
+            INFO("partitions " << partitions << ", threads " << threads);
+            CHECK(overload_run(1, true, nullptr, partitions, threads) == base);
+        }
+}

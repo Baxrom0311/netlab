@@ -108,6 +108,11 @@ extern "C" const char* __lsan_default_suppressions() {
            // :300 is not freed either
            "leak:oms_pkt_discard_sv_init\n"
            "leak:oms_pkt_discard_record_init\n"
+           // pnni_overload_proc frees the list of discovered processes with op_prg_mem_free, which
+           // leaves its cells (ref/src/pnni_overload_proc.pr.c:341-347), and its overload list with
+           // op_prg_list_free, which leaves the list itself (:115, :155): finding K87 (c)
+           "leak:pnni_overload_obtain_pnni_pr_handle\n"
+           "leak:pnni_overload_comp_attr_obtain\n"
            "leak:oms_simple_cpu\n"
            "leak:oms_resource_manager\n"
            // a file distribution is kept for the run and never released: oms_dist_support.ex.c:441, :465

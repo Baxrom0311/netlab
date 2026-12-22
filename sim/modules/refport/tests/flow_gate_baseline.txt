@@ -240,3 +240,7 @@ simple_jammer_source.pr.c
 #   inside the row loop, read after it. Harmless: when no row is kept, the list it would sort
 #   is empty.
 oms_packet_discarder.pr.c  conditional-uninitialized=1
+# pnni_overload_proc.pr.c:428 `rte_protocol` and :345 `pnni_pr_handle` -- REAL, finding K87: the
+#   first is read when the simulation has no `ATM Dynamic Routing Protocol`, the second returned
+#   when process discovery does not find exactly one PNNI process.
+pnni_overload_proc.pr.c  sometimes-uninitialized=2

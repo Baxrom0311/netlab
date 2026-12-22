@@ -77,6 +77,13 @@ void _op_oms_packet_discarder_terminate(void);
 void _op_oms_packet_discarder_diag(void);
 void _op_oms_packet_discarder_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
 
+// The entry points ref/src/pnni_overload_proc.pr.c defines.
+void pnni_overload_proc(void);
+::VosT_Poolmem_Class_Desc* _op_pnni_overload_proc_init(int* init_block_ptr);
+void* _op_pnni_overload_proc_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_pnni_overload_proc_terminate(void);
+void _op_pnni_overload_proc_diag(void);
+void _op_pnni_overload_proc_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
 }  // extern "C"
 
 namespace netlab::refport {
@@ -327,6 +334,40 @@ const FsmDef& oms_packet_discarder_table() {
     return def;
 }
 
+// pnni/pnni_overload_proc: the one process of `PNNI Overload`, a configuration object. Its initial
+// state `wait` schedules a self interrupt at the current time and goes on it to `Init`
+// (ref/src/pnni_overload_proc.pr.c:464-480), which reads the simulation attribute `ATM Dynamic
+// Routing Protocol` and, only if that is PNNI, every row of `PNNI Overload Config`: for each row
+// naming one node, with both times given and no overlap with an earlier row for that node, it
+// finds the node's process registered under protocol "pnni" and schedules remote interrupts 20
+// (start) and 21 (stop, unless "End of Simulation") at that process's module (:93-158, :161-200,
+// :424-440).
+// `Init` has no transition. Finding K87 is two uninitialised reads on its paths.
+const FsmDef& pnni_overload_proc_table() {
+    static const FsmDef def = [] {
+        // Read from ref/src/pnni_overload_proc.pr.c by sim/tools/opnet/pr_fsm_table.py.
+        FsmDef d;
+        d.model = "pnni_overload_proc";
+        d.initial = "wait";
+        d.states = {
+            {"Init", false, "e0", "x0", ""},
+            {"wait", false, "e1", "x1", ""},
+        };
+        d.transitions = {
+            {"wait", "Init", "default", "", "tr_0"},
+        };
+        d.temp_vars = {"int rte_protocol"};
+        // pnni/pnni_overload_proc.pr.m: `begsim intrpt` on, `endsim intrpt` off.
+        d.intrpts.begsim = true;
+        // `PNNI Overload Config` is compound and its default is the symbol "None", no rows: see
+        // declare_pnni_overload_proc.
+        d.doc = "The reference's own pnni_overload_proc, generated from pnni/pnni_overload_proc.pr.m by the "
+                "reference's op_mko: schedules each configured node's PNNI overload start and stop.";
+        return d;
+    }();
+    return def;
+}
+
 #define NETLAB_REF_MODEL(ident, name)                                                           \
     const RefModel ident{#name,           &name##_table(),        &name,            &_op_##name##_init, \
                          &_op_##name##_alloc, &_op_##name##_terminate, &_op_##name##_diag, &_op_##name##_svar, \
@@ -338,6 +379,7 @@ NETLAB_REF_MODEL(kDistSource, dist_source);
 NETLAB_REF_MODEL(kJamPulseProc, jam_pulse_proc);
 NETLAB_REF_MODEL(kSimpleJammerSource, simple_jammer_source);
 NETLAB_REF_MODEL(kOmsPacketDiscarder, oms_packet_discarder);
+NETLAB_REF_MODEL(kPnniOverloadProc, pnni_overload_proc);
 #undef NETLAB_REF_MODEL
 
 // base/dist_source.pr.m declares `Distribution Specification` as a compound attribute whose
@@ -365,18 +407,23 @@ process::KpStatus declare_no_rows(process::Network& net, process::ObjId module, 
 process::KpStatus declare_oms_packet_discarder(process::Network& net, process::ObjId module) {
     return declare_no_rows(net, module, "Packet Discard Configuration");
 }
+process::KpStatus declare_pnni_overload_proc(process::Network& net, process::ObjId module) {
+    return declare_no_rows(net, module, "PNNI Overload Config");
+}
 
 }  // namespace
 
 process::KpStatus register_tail_models(process::ProcessModelRegistry& reg) {
     process::KpStatus first_failure{};
     for (const RefModel* m : {&kTestFlowParameters, &kNoAttributes, &kAtAttributeDefiner, &kDistSource,
-                              &kJamPulseProc, &kSimpleJammerSource, &kOmsPacketDiscarder}) {
+                              &kJamPulseProc, &kSimpleJammerSource, &kOmsPacketDiscarder, &kPnniOverloadProc}) {
         auto r = reg.add(m->name, [m] { return std::unique_ptr<process::Process>(std::make_unique<RefProcess>(*m)); });
         if (!r && first_failure) first_failure = r;
     }
     if (auto r = reg.add_declarer("dist_source", &declare_dist_source); !r && first_failure) first_failure = r;
     if (auto r = reg.add_declarer("oms_packet_discarder", &declare_oms_packet_discarder); !r && first_failure)
+        first_failure = r;
+    if (auto r = reg.add_declarer("pnni_overload_proc", &declare_pnni_overload_proc); !r && first_failure)
         first_failure = r;
     return first_failure;
 }

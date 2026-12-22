@@ -38,6 +38,7 @@ add_library(netlab_refport
   ref/src/jam_pulse_proc.pr.c
   ref/src/simple_jammer_source.pr.c
   ref/src/oms_packet_discarder.pr.c
+  ref/src/pnni_overload_proc.pr.c
   ref/src/oms_stat_support.ex.c
   ref/src/oms_gw.ex.c
   ref/src/isakmp_support.ex.c
@@ -370,6 +371,7 @@ set(NETLAB_REFPORT_TAIL_MODELS
   ref/src/jam_pulse_proc.pr.c
   ref/src/simple_jammer_source.pr.c
   ref/src/oms_packet_discarder.pr.c
+  ref/src/pnni_overload_proc.pr.c
 )
 set_source_files_properties(${NETLAB_REFPORT_TAIL_MODELS}
   TARGET_DIRECTORY netlab_refport
