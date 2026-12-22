@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <map>
+#include <set>
 #include <functional>
 #include <optional>
 #include <utility>
@@ -56,6 +57,7 @@ struct ModuleRec {
 // One cross-partition event waiting in a sender's outbox buffer.
 struct Outgoing {
     EventKey key;
+    EventOrd ord;  // Lineage: refers to a record of the SENDER until the barrier settles it
     ModuleId to;
     Message msg;
     bool dead = false;  // cancelled before it was handed over
@@ -141,6 +143,13 @@ struct Simulation::Impl {
     std::unique_ptr<WorkerPool> pool;
     std::uint64_t ext_seq = 0;
     std::atomic<bool> running{false};
+    // EventOrder::Lineage. One rank counter for every partition; with more than one partition an
+    // executed event gets its rank at a barrier (rank_before), never inside a window.
+    std::uint64_t grank = 0;
+    bool lineage_records = false;
+    std::vector<std::int64_t> hold_min;  // per partition: earliest event it may not run yet
+    void rank_before(std::int64_t limit_ps);
+    void settle_handed(std::uint32_t prev);
 
     // Partition graph and per-partition lookahead distances, rebuilt lazily after any structural
     // change. Everything here is proportional to the number of *linked partition pairs*, except
@@ -208,6 +217,33 @@ struct Partition {
     std::vector<std::uint32_t> rfree;
     std::vector<RemoteExpiry> rexp;          // min-heap by event time
     std::map<PartitionId, InBox> inbox;      // destination side, created per sender with traffic
+    // Lineage: an event handed over whose scheduling event has no rank yet. It cannot be compared
+    // with what is in the queue, so it waits here, and this partition does not run as far as its
+    // time until the barrier has settled it (Impl::settle_handed).
+    struct Held {
+        EventKey key;
+        EventOrd ord;
+        PartitionId sender = 0;
+        ModuleId to = 0;
+        Message msg;
+        std::uint64_t batch = 0;
+        std::uint32_t index = 0;
+        bool dead = false;
+        bool settled = false;
+    };
+    std::map<std::uint32_t, Held> held;      // by arrival number
+    // The same, earliest first. A barrier only ever looks at the front of this: ranks are given
+    // in time order, so what can be settled is a prefix, and the first that cannot is all the
+    // window bound needs. (Walking every held event at every barrier made a receiver that is far
+    // behind its sender quadratic.)
+    std::set<std::pair<std::int64_t, std::uint32_t>> held_by_time;
+    std::int64_t held_front() const {  // earliest live held event, kInf if none
+        for (const auto& [t, hid] : held_by_time)
+            if (!held.at(hid).dead) return t;
+        return kInf;
+    }
+    std::uint32_t held_seq = 0;
+    std::uint64_t held_total = 0;
     std::vector<TraceRecord> tbuf;
     std::uint64_t traced = 0;
     std::uint64_t remote_cancels = 0;
@@ -342,7 +378,36 @@ struct Partition {
         const auto it = box->second.live.find(batch);
         if (it == box->second.live.end()) return false;  // all its events are in the past
         const Batch& b = it->second;
-        return index < b.handles.size() && sched.cancel(b.handles[index]);
+        if (index >= b.handles.size()) return false;
+        const EventHandle h = b.handles[index];
+        if (h.owner == kHeldOwner) {  // not in the queue yet
+            const auto hit = held.find(h.slot);
+            if (hit == held.end() || hit->second.dead) return false;
+            hit->second.dead = true;
+            return true;
+        }
+        return sched.cancel(h);
+    }
+    // Start of a window: what the barrier settled goes into the queue.
+    void insert_held() {
+        for (auto bt = held_by_time.begin(); bt != held_by_time.end();) {
+            const auto it = held.find(bt->second);
+            Held& h = it->second;
+            if (!h.settled) {
+                if (!h.dead) break;  // the bound stops short of this one; nothing behind it is due
+                ++bt;                // cancelled, its reference not given back yet: stays
+                continue;
+            }
+            if (!h.dead) {
+                auto r = sched.insert(h.key, h.ord, [pp = this, to = h.to, m = std::move(h.msg)] { pp->deliver(to, m); });
+                if (!r) std::abort();  // this partition ran past an event it was holding: kernel bug
+                if (const auto box = inbox.find(h.sender); box != inbox.end())
+                    if (const auto b = box->second.live.find(h.batch); b != box->second.live.end())
+                        b->second.handles[h.index] = *r;
+            }
+            held.erase(it);
+            bt = held_by_time.erase(bt);
+        }
     }
 
     // ---- window tasks (run on a pool thread, one task per partition per window) ----------------
@@ -368,11 +433,21 @@ struct Partition {
                 Batch b;
                 b.handles.reserve(buf.events.size());
                 for (Outgoing& o : buf.events) {
+                    if (impl.lineage_records && (o.ord.a & kOrdRef) != 0) {
+                        const std::uint32_t hid = ++held_seq;
+                        ++held_total;
+                        const auto index = static_cast<std::uint32_t>(b.handles.size());
+                        held.emplace(hid, Held{o.key, o.ord, e.sp, o.to, std::move(o.msg), buf.batch_id, index, o.dead, false});
+                        held_by_time.emplace(o.key.time.ps(), hid);
+                        b.handles.push_back(EventHandle{hid, 1, kHeldOwner});
+                        if (o.key.time > b.max_time) b.max_time = o.key.time;
+                        continue;
+                    }
                     if (o.dead) {
                         b.handles.push_back(EventHandle{});
                         continue;
                     }
-                    auto r = sched.insert(o.key, [pp = this, to = o.to, m = std::move(o.msg)] { pp->deliver(to, m); });
+                    auto r = sched.insert(o.key, o.ord, [pp = this, to = o.to, m = std::move(o.msg)] { pp->deliver(to, m); });
                     if (!r) std::abort();  // lookahead invariant broken: kernel bug
                     b.handles.push_back(*r);
                     if (o.key.time > b.max_time) b.max_time = o.key.time;
@@ -384,6 +459,74 @@ struct Partition {
         }
     }
 };
+
+// The global rank of every event executed before `limit_ps` that scheduled something: a k-way
+// merge of the partitions' logs, each already in its own order of execution, by (time, priority,
+// rank of the scheduling event, call index). That is the order one queue would have run them in:
+// the next event of the whole simulation is the next of some partition, and it is the least of
+// those by exactly this key. A head's scheduling event always has its rank by the time the head
+// is compared -- it ran at an earlier instant (ranked in this pass or an earlier one, since the
+// pass goes in time order) or earlier in the same partition at the same instant (already popped).
+// `limit_ps` is the earliest event still to run anywhere, so every instant below it is complete.
+void Simulation::Impl::rank_before(std::int64_t limit_ps) {
+    struct Head {
+        std::int64_t time;
+        Priority priority;
+        std::uint64_t parent;
+        std::uint32_t index;
+        std::uint32_t part;
+    };
+    const auto later = [](const Head& a, const Head& b) {
+        if (a.time != b.time) return a.time > b.time;
+        if (a.priority != b.priority) return a.priority > b.priority;
+        if (a.parent != b.parent) return a.parent > b.parent;
+        return a.index > b.index;
+    };
+    std::vector<Head> heads;
+    const auto push = [&](std::uint32_t i) {
+        const Scheduler::Logged* l = parts[i]->sched.log_front();
+        if (l == nullptr || l->time.ps() >= limit_ps) return;
+        const auto r = parts[i]->sched.resolve(l->ord.a);
+        if (r.first != 0) std::abort();  // a scheduling event without its rank: kernel bug
+        heads.push_back(Head{l->time.ps(), l->priority, r.second, l->ord.b, i});
+        std::push_heap(heads.begin(), heads.end(), later);
+    };
+    for (std::uint32_t i = 0; i < parts.size(); ++i) push(i);
+    bool any = false;
+    while (!heads.empty()) {
+        std::pop_heap(heads.begin(), heads.end(), later);
+        const std::uint32_t i = heads.back().part;
+        heads.pop_back();
+        parts[i]->sched.log_rank_front(++grank);
+        any = true;
+        push(i);
+    }
+    if (any)
+        for (auto& p : parts) p->sched.log_trim();
+}
+
+// After a ranking pass: every event handed over in the last window, and every one held since an
+// earlier one, gets its scheduling event's rank if that exists now. What is left decides how far
+// its destination may run.
+void Simulation::Impl::settle_handed(std::uint32_t prev) {
+    hold_min.assign(parts.size(), kInf);
+    for (auto& q : parts)
+        for (std::size_t k = 0; k < q->out_buf.size(); ++k)
+            for (Outgoing& o : q->out_buf[k][prev].events)
+                if (!q->sched.settle(o.ord) && !o.dead) {
+                    std::int64_t& m = hold_min[q->out_dest[k]];
+                    m = std::min(m, o.key.time.ps());
+                }
+    for (auto& p : parts)
+        for (const auto& [t, hid] : p->held_by_time) {
+            Partition::Held& h = p->held.at(hid);
+            if (!h.settled) h.settled = parts[h.sender]->sched.settle(h.ord);
+            if (!h.settled && !h.dead) {
+                hold_min[p->id] = std::min(hold_min[p->id], t);
+                break;
+            }
+        }
+}
 
 SimTime Simulation::Impl::min_cross() const {
     SimTime m = SimTime::max();
@@ -536,7 +679,7 @@ std::expected<EventHandle, Error> Context::send(ModuleId to, SimTime delay, Mess
     if (delay < it->lookahead) return std::unexpected(Error::LookaheadViolation);
     OutBuf& buf = p.out_buf[static_cast<std::size_t>(it->out_slot)][impl.parity];
     const auto index = static_cast<std::uint32_t>(buf.events.size());
-    buf.events.push_back(Outgoing{EventKey{at, prio, self_, me.seq++}, to, std::move(msg), false});
+    buf.events.push_back(Outgoing{EventKey{at, prio, self_, me.seq++}, p.sched.child_order(at), to, std::move(msg), false});
     if (at < buf.min_time) buf.min_time = at;
     return p.add_remote(dp, buf.batch_id, at, index, self_, to);
 }
@@ -549,9 +692,12 @@ Simulation::Simulation(Config cfg) : impl_(std::make_unique<Impl>()) {
     cfg.partitions = std::min(cfg.partitions, kRemoteHandleBit - 1);
     if (cfg.max_run_ahead < SimTime{}) cfg.max_run_ahead = SimTime{};  // a negative cap would stall
     impl_->cfg = cfg;
+    impl_->lineage_records = cfg.order == EventOrder::Lineage && cfg.partitions > 1;
     for (PartitionId i = 0; i < cfg.partitions; ++i) {
         impl_->parts.push_back(std::make_unique<Partition>(*impl_, i));
         impl_->parts.back()->sched.set_owner(i);
+        impl_->parts.back()->sched.set_order(cfg.order);
+        impl_->parts.back()->sched.set_lineage(&impl_->grank, impl_->lineage_records);
     }
     impl_->pool = std::make_unique<WorkerPool>(std::min(cfg.threads, cfg.partitions));
 }
@@ -611,6 +757,13 @@ std::size_t Simulation::max_outbox_events() const {
     for (const auto& p : impl_->parts) n = std::max(n, p->max_outbox);
     return n;
 }
+
+std::uint64_t Simulation::lineage_held() const {
+    std::uint64_t n = 0;
+    for (const auto& p : impl_->parts) n += p->held_total;
+    return n;
+}
+std::uint64_t Simulation::lineage_ranked() const { return impl_->lineage_records ? impl_->grank : 0; }
 
 std::size_t Simulation::remote_records_live() const {
     std::size_t n = 0;
@@ -776,10 +929,17 @@ std::expected<void, Error> Simulation::run_loop(SimTime t, bool to_completion, b
             std::int64_t v = nt ? nt->ps() : kInf;
             for (const Partition::InEdge& e : I.parts[p]->ins)
                 v = std::min(v, I.parts[e.sp]->out_buf[e.slot][prev].min_time.ps());
+            v = std::min(v, I.parts[p]->held_front());
             te[p] = v;
             tmin = std::min(tmin, v);
         }
         if (tmin >= bound_ps) break;
+        // Lineage across partitions: everything below the earliest event still to run is complete
+        // everywhere, so it can be ranked, and the events waiting on those ranks released.
+        if (I.lineage_records) {
+            I.rank_before(tmin);
+            I.settle_handed(prev);
+        }
         {  // run-ahead actually used so far, for the invariant the cap below promises
             std::int64_t hi = 0;
             for (std::size_t p = 0; p < P; ++p) hi = std::max(hi, I.parts[p]->sched.now().ps());
@@ -811,23 +971,36 @@ std::expected<void, Error> Simulation::run_loop(SimTime t, bool to_completion, b
             const std::int64_t cap = sat_add_ps(sat_add_ps(tmin, run_ahead_cap), 1);  // exclusive
             for (std::size_t p = 0; p < P; ++p) bd[p] = std::min(bd[p], cap);
         }
+        // A partition does not run as far as an event it is holding. The partition with the
+        // earliest event of all is never stopped by this: an event held for it was scheduled at
+        // least a lookahead before its time, which is before `tmin`, and so has just been settled.
+        if (I.lineage_records)
+            for (std::size_t p = 0; p < P; ++p) bd[p] = std::min(bd[p], I.hold_min[p]);
         ++I.window_id;
         I.pool->run(P, [&, cur, prev](std::size_t i) {
             Partition& p = *I.parts[i];
             p.prologue(cur);
             p.merge_inbound(prev);
+            if (I.lineage_records) p.insert_held();
             p.expire_remote(std::min({te[i], bd[i], t_ps}));
-            p.sched.run_before(SimTime::from_ps(bd[i]), p.sends_cross ? budget : 0);
+            // With records every partition is cut by the budget, not only one that sends: a
+            // record lives until the barrier ranks it, so a window's length bounds their number.
+            p.sched.run_before(SimTime::from_ps(bd[i]), (p.sends_cross || I.lineage_records) ? budget : 0);
         });
         I.parity ^= 1u;
         ++windows_;
     }
     {  // hand over what the last window produced, then reset the buffers for the next run
         const std::uint32_t cur = I.parity, prev = cur ^ 1u;
+        if (I.lineage_records) {  // nothing is running: every executed event can have its rank
+            I.rank_before(kInf);
+            I.settle_handed(prev);
+        }
         ++I.window_id;
         I.pool->run(P, [&, cur, prev](std::size_t i) {
             I.parts[i]->prologue(cur);
             I.parts[i]->merge_inbound(prev);
+            if (I.lineage_records) I.parts[i]->insert_held();
         });
         ++I.window_id;
         for (auto& p : I.parts)

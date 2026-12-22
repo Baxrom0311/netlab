@@ -28,10 +28,32 @@ struct EventKey {
     constexpr auto operator<=>(const EventKey&) const = default;
 };
 
+// Which rule orders events of one time and priority (scheduler.hpp says what each is).
+enum class EventOrder : std::uint8_t { Source, Bounded, Lineage };
+inline constexpr EventOrder kDefaultEventOrder = EventOrder::Source;
+// The order a Scheduler or a Config starts with: kDefaultEventOrder, unless the environment
+// variable NETLAB_EVENT_ORDER is `source`, `bounded` or `lineage` (read once per process; any
+// other value aborts). The variable is the K72 measuring switch -- it lets one build run every
+// suite under each rule -- and goes when one rule has landed.
+EventOrder default_event_order();
+
+// An event's place among those of its time and priority, under EventOrder::Bounded or ::Lineage.
+// Bounded: a = the instant it was scheduled at (ps), b = its round within that instant.
+// Lineage: a = the rank of its scheduling event, or kOrdRef | a record of it while the rank is
+// not known yet; b = the index of the scheduling call within that event.
+struct EventOrd {
+    std::uint64_t a = 0;
+    std::uint32_t b = 0;
+};
+inline constexpr std::uint64_t kOrdRef = 1ull << 63;
+
 // Set in EventHandle::owner for a handle to a cross-partition event. Such a handle is owned by
 // the *sending* partition (owner & ~kRemoteHandleBit) and refers to its remote-event record, not
 // to a queue slot; Scheduler::cancel/pending ignore it, Context/Simulation::cancel resolve it.
 inline constexpr std::uint32_t kRemoteHandleBit = 0x80000000u;
+// EventHandle::owner of a handed-over event its destination is still holding (EventOrder::Lineage);
+// never a partition id, which is below kRemoteHandleBit - 1.
+inline constexpr std::uint32_t kHeldOwner = 0x7FFFFFFFu;
 
 // Handle to a scheduled event. Value-type; becomes stale once the event ran or was cancelled.
 struct EventHandle {
