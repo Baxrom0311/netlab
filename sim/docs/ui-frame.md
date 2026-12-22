@@ -379,6 +379,8 @@ One check worth repeating when you touch the frame: the tests were confirmed non
 mutation - replacing the undo menu's text with a constant `"Undo"` fails 3 assertions in 2 test
 cases.
 
+UNREPRODUCIBLE (2026-12-11, `25d371e3`): a hand mutation that is not in the tree.
+
 ### 6.1 What was measured, and with what
 
 - GCC 15, `-DNETLAB_BUILD_UI=ON`, ASan+UBSan, `-Wall -Wextra -Wpedantic -Wshadow -Wconversion
@@ -418,6 +420,8 @@ cases.
   with a valid `.nlm` it opens the document and stays up; with a file that is not a model it
   exits 2 and prints `netlab-studio: <path> could not be opened: not an .nlm file (missing
   identifier)`.
+  UNREPRODUCIBLE (2026-12-11, `23d1517a`): done by hand, with a throwaway rendering program that was
+  not committed.
 
 ## 7. Clean room
 

@@ -4,10 +4,12 @@
 #include <filesystem>
 #include <fstream>
 #include <ios>
+#include <cmath>
 #include <map>
 #include <string>
 #include <vector>
 
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include "netlab/results/reader.hpp"
@@ -15,6 +17,7 @@
 #include "netlab/validate/opnet_rtable.hpp"
 #include "netlab/validate/report.hpp"
 #include "netlab/validate/runner.hpp"
+#include "netlab/validate/sweep.hpp"
 #include "netlab/validate/vm.hpp"
 
 #ifndef NETLAB_VALIDATE_REFERENCE_DIR
@@ -47,6 +50,9 @@ int usage() {
         "  inspect-rtable <staging file>...  what an OT routing-table export holds, per object\n"
         "  run-stats <case> [--seed <n>]   run one seed and list every statistic it recorded,\n"
         "                                  including the values its runner derived\n"
+        "  sweep <case> --seeds <rule>     our model over a seed list named by a rule: per statistic\n"
+        "                                  the summary of the per-seed values, and how many single\n"
+        "                                  seeds fall outside the case's band\n"
         "\n"
         "options for run:\n"
         "  --reference-root <dir>   checked-in reference numbers (default: the build-time path)\n"
@@ -60,6 +66,18 @@ int usage() {
         "                           turns every comparison into 'no-reference')\n"
         "  --no-reference-is-failure  exit 1 when a ready case has a comparison without a reference\n"
         "\n"
+        "options for sweep:\n"
+        "  --seeds <rule>           case (default) | pi:A-B | e:A-B (four-digit blocks A to B of the\n"
+        "                           constant's fractional digits) | range:A-B[:step] | list:a,b,c;\n"
+        "                           a value the rule repeats is dropped and counted\n"
+        "  --compare                instead: run the case's real comparison over that list and print\n"
+        "                           the ordinary report (exit status as for run)\n"
+        "  --per-seed               also print one row per seed, every value at 17 digits\n"
+        "  --tsv <file>             write those rows to a file\n"
+        "  --stat <text>            only statistics whose key contains the text (repeatable)\n"
+        "  --diff <A>,<B>           the paired per-seed difference of two statistics (repeatable)\n"
+        "  --jobs <n>               n processes; the numbers do not depend on n\n"
+        "  --reference-root, --work-dir, --keep-runs as for run\n"
         "options for determinism: --work-dir <dir>, --reference-root <dir>\n"
         "options for parse-rtables: --merge adds to the reference file instead of replacing it\n"
         "options for capture-reference: --reference-root <dir>\n"
@@ -435,6 +453,286 @@ int cmd_run_stats(const CaseCatalogue& cat, const std::vector<std::string>& args
     return 0;
 }
 
+// Which of the case's statistics a pattern names: the exact key, else the only key containing it.
+const std::string* match_stat(const std::vector<std::string>& stats, const std::string& pattern) {
+    const std::string* hit = nullptr;
+    for (const auto& s : stats) {
+        if (s == pattern) return &s;
+        if (s.find(pattern) != std::string::npos) {
+            if (hit) return nullptr;
+            hit = &s;
+        }
+    }
+    return hit;
+}
+
+// `sweep`: a case over a seed list named by a rule (netlab/validate/sweep.hpp says why).
+//
+// Without --compare it prints what OUR model does over that list - per statistic the summary of
+// the per-seed values, and where the case has a reference number for the statistic, how many
+// single seeds land outside the case's band on their own. With --compare it runs the case's real
+// comparison with the seed list replaced and prints the ordinary report, which is how "does the
+// verdict survive a different sample" is asked.
+int cmd_sweep(const CaseCatalogue& cat, const std::vector<std::string>& args) {
+    RunOptions opt;
+    opt.reference_root = default_reference_root();
+    std::string rule = "case", reference_root, work_arg, tsv_out, jobs_arg;
+    std::vector<std::string> stat_filters, diffs;
+    bool compare = false, per_seed = false;
+    Options o;
+    o.value("--seeds", &rule);
+    o.value("--reference-root", &reference_root);
+    o.value("--work-dir", &work_arg);
+    o.value("--tsv", &tsv_out);
+    o.value("--jobs", &jobs_arg);
+    o.repeated("--stat", &stat_filters);
+    o.repeated("--diff", &diffs);
+    o.flag("--compare", &compare);
+    o.flag("--per-seed", &per_seed);
+    o.flag("--keep-runs", &opt.keep_runs);
+    if (!o.parse(args)) return 64;
+    if (o.positional().size() != 1) return usage();
+    if (!reference_root.empty()) opt.reference_root = reference_root;
+    const ValidationCase* c = cat.find(o.positional()[0]);
+    if (!c) {
+        std::fprintf(stderr, "netlab-validate: no case '%s'\n", o.positional()[0].c_str());
+        return 64;
+    }
+    long jobs = 1;
+    if (!jobs_arg.empty()) {
+        char* end = nullptr;
+        jobs = std::strtol(jobs_arg.c_str(), &end, 10);
+        if (end == nullptr || *end != '\0' || jobs < 1 || jobs > 256) {
+            std::fprintf(stderr, "netlab-validate: --jobs needs a number from 1 to 256, got '%s'\n", jobs_arg.c_str());
+            return 64;
+        }
+    }
+    auto list = seeds_from_rule(rule, c->seeds);
+    if (!list) return die(list.error());
+    // Resolved before anything runs: a mistyped pair must not cost a sweep to find out.
+    std::vector<std::string> case_stats;
+    for (const auto& t : c->stats) case_stats.push_back(t.key.to_string());
+    std::vector<std::pair<std::string, std::string>> diff_pairs;
+    for (const auto& d : diffs) {
+        const std::size_t comma = d.find(',');
+        const std::string* a = comma == std::string::npos ? nullptr : match_stat(case_stats, d.substr(0, comma));
+        const std::string* b = comma == std::string::npos ? nullptr : match_stat(case_stats, d.substr(comma + 1));
+        if (!a || !b) {
+            std::fprintf(stderr, "netlab-validate: --diff '%s': needs A,B, each naming exactly one statistic\n",
+                         d.c_str());
+            return 64;
+        }
+        diff_pairs.emplace_back(*a, *b);
+    }
+    const RunnerRegistry runners = builtin_runners();
+
+    std::printf("sweep %s  seeds %s: %zu seed(s)", c->id.c_str(), list->rule.c_str(), list->seeds.size());
+    if (list->repeats_dropped != 0)
+        std::printf(", %zu repeated value(s) of the rule dropped", list->repeats_dropped);
+    std::printf("\n  first %llu, last %llu; longest arithmetic run %zu\n",
+                static_cast<unsigned long long>(list->seeds.front()),
+                static_cast<unsigned long long>(list->seeds.back()), longest_arithmetic_run(list->seeds));
+
+    if (compare) {
+        if (!diffs.empty() || !stat_filters.empty() || per_seed || !tsv_out.empty() || jobs != 1) {
+            std::fprintf(stderr, "netlab-validate: --compare prints the case report and takes none of "
+                                 "--stat, --diff, --per-seed, --tsv, --jobs\n");
+            return 64;
+        }
+        ValidationCase replaced = *c;
+        replaced.seeds = list->seeds;
+        if (!work_arg.empty()) opt.work_dir = work_arg;
+        auto r = run_case(replaced, runners, opt);
+        if (!r) return die(r.error());
+        std::vector<CaseResult> results;
+        results.push_back(std::move(*r));
+        const SuiteResult suite = summarize_suite(std::move(results));
+        const std::string text = render_text(suite);
+        std::fwrite(text.data(), 1, text.size(), stdout);
+        return suite_exit_code(suite, SuiteGate{});
+    }
+
+    std::error_code ec;
+    const fs::path work = work_arg.empty()
+                              ? fs::temp_directory_path(ec) / ("netlab-sweep-" + std::to_string(::getpid()))
+                              : fs::path(work_arg);
+    fs::create_directories(work, ec);
+    SweepResult sweep;
+    if (jobs == 1) {
+        RunOptions one = opt;
+        one.work_dir = work / "job-0";
+        auto r = sweep_case(*c, runners, list->seeds, one);
+        if (!r) return die(r.error());
+        sweep = std::move(*r);
+    } else {
+        // One process per job, forked before anything here has started a thread: the runs of a
+        // sweep share nothing, and a process boundary is the one form of "in parallel" that cannot
+        // let two runs see each other. Job j takes the seeds whose index is j modulo the job
+        // count and writes its values to a file at 17 significant digits, which round-trips a
+        // double exactly - so the merged sweep is the same numbers whatever --jobs is.
+        std::fflush(stdout);
+        std::vector<pid_t> children;
+        for (long j = 0; j < jobs; ++j) {
+            const pid_t pid = ::fork();
+            if (pid < 0) {
+                std::fprintf(stderr, "netlab-validate: cannot fork job %ld\n", j);
+                for (pid_t p : children) ::waitpid(p, nullptr, 0);
+                return 1;
+            }
+            if (pid == 0) {
+                std::vector<std::uint64_t> mine;
+                for (std::size_t i = static_cast<std::size_t>(j); i < list->seeds.size();
+                     i += static_cast<std::size_t>(jobs))
+                    mine.push_back(list->seeds[i]);
+                RunOptions one = opt;
+                one.work_dir = work / ("job-" + std::to_string(j));
+                int status = 0;
+                if (!mine.empty()) {
+                    auto r = sweep_case(*c, runners, mine, one);
+                    if (!r) {
+                        std::fprintf(stderr, "netlab-validate: job %ld: %s\n", j, r.error().to_string().c_str());
+                        status = 1;
+                    } else {
+                        std::string body;
+                        char buf[64];
+                        for (std::size_t k = 0; k < r->stats.size(); ++k)
+                            for (double v : r->values[r->stats[k]]) {
+                                std::snprintf(buf, sizeof buf, "%zu\t%.17g\n", k, v);
+                                body += buf;
+                            }
+                        if (!write_file(work / ("part-" + std::to_string(j) + ".tsv"), body)) status = 1;
+                    }
+                }
+                std::fflush(nullptr);
+                ::_exit(status);
+            }
+            children.push_back(pid);
+        }
+        bool ok = true;
+        for (pid_t p : children) {
+            int st = 0;
+            if (::waitpid(p, &st, 0) < 0 || !WIFEXITED(st) || WEXITSTATUS(st) != 0) ok = false;
+        }
+        if (!ok) {
+            std::fprintf(stderr, "netlab-validate: a sweep job failed; nothing is reported\n");
+            return 1;
+        }
+        sweep.seeds = list->seeds;
+        for (const auto& t : c->stats) sweep.stats.push_back(t.key.to_string());
+        for (const auto& s : sweep.stats) sweep.values[s].assign(list->seeds.size(), 0.0);
+        for (long j = 0; j < jobs; ++j) {
+            if (static_cast<std::size_t>(j) >= list->seeds.size()) break;
+            std::ifstream in(work / ("part-" + std::to_string(j) + ".tsv"));
+            std::vector<std::size_t> next(sweep.stats.size(), 0);
+            std::size_t k = 0;
+            std::string token;
+            std::size_t rows = 0;
+            while (in >> k >> token) {
+                if (k >= sweep.stats.size()) return 1;
+                const std::size_t idx = static_cast<std::size_t>(j) + next[k]++ * static_cast<std::size_t>(jobs);
+                if (idx >= list->seeds.size()) return 1;
+                sweep.values[sweep.stats[k]][idx] = std::strtod(token.c_str(), nullptr);
+                ++rows;
+            }
+            const std::size_t mine = (list->seeds.size() - static_cast<std::size_t>(j) +
+                                      static_cast<std::size_t>(jobs) - 1) / static_cast<std::size_t>(jobs);
+            if (rows != mine * sweep.stats.size()) {
+                std::fprintf(stderr, "netlab-validate: job %ld wrote %zu values, expected %zu\n", j, rows,
+                             mine * sweep.stats.size());
+                return 1;
+            }
+        }
+    }
+    if (work_arg.empty() && !opt.keep_runs) fs::remove_all(work, ec);
+
+    const auto shown = [&](const std::string& s) {
+        if (stat_filters.empty()) return true;
+        for (const auto& f : stat_filters)
+            if (s.find(f) != std::string::npos) return true;
+        return false;
+    };
+
+    // The reference, for the one question a sweep asks of it: where does each single seed fall
+    // against the band the case declares. A case without a reference tree simply has no such column.
+    auto bundle = load_reference_bundle(opt.reference_root, c->id);
+    for (const auto& t : c->stats) {
+        const std::string key = t.key.to_string();
+        if (!shown(key)) continue;
+        const std::vector<double>& v = sweep.values[key];
+        auto sum = summarize(v, c->level);
+        if (!sum) return die(sum.error());
+        std::printf("%s\n", key.c_str());
+        std::printf("    n %zu  mean %.9g  sd %.9g  se %.9g", sum->n, sum->mean, sum->stddev, sum->stderr_mean);
+        // The standard error of a standard deviation under normal theory, sd / sqrt(2(n-1)): an
+        // indication of how well the spread is pinned, not an interval.
+        if (sum->n > 1)
+            std::printf("  se(sd) %.9g", sum->stddev / std::sqrt(2.0 * static_cast<double>(sum->n - 1)));
+        std::printf("\n    min %.9g  q1 %.9g  median %.9g  q3 %.9g  max %.9g\n", sum->min, sum->q1, sum->median,
+                    sum->q3, sum->max);
+        if (!bundle) continue;
+        const ReferenceSet* ref = bundle->best_for(key);
+        const ReferenceEntry* e = ref ? ref->find(key) : nullptr;
+        if (!e) continue;
+        Comparison cmp;
+        if (!e->samples.empty() && ref->kind == ReferenceKind::Opnet) {
+            auto rs = reference_summary(*e, c->level);
+            if (!rs) continue;
+            cmp = compare_to_reference(key, *sum, *rs, t.band, c->level);
+            std::printf("    reference (%s, n %zu) mean %.9g  sd %.9g", std::string(to_string(ref->kind)).c_str(),
+                        rs->n, rs->mean, rs->stddev);
+        } else if (e->value) {
+            cmp = compare_to_analytic(key, *sum, *e->value, t.band, c->level);
+            std::printf("    reference (%s) %.9g", std::string(to_string(ref->kind)).c_str(), *e->value);
+        } else {
+            continue;
+        }
+        std::size_t outside = 0;
+        for (double x : v)
+            if (std::fabs(x - cmp.reference_value) > cmp.band) ++outside;
+        std::printf("  band +-%.9g\n    mean - reference %+.9g (%+.3f %%)", cmp.band, cmp.difference,
+                    100.0 * cmp.relative_difference);
+        if (cmp.difference_test.defined) std::printf("  difference-test p %.4g", cmp.difference_test.p_two_sided);
+        if (cmp.equivalence_test.defined) std::printf("  equivalence p %.4g", cmp.equivalence_test.p);
+        std::printf("\n    single seeds outside the band: %zu of %zu\n", outside, v.size());
+    }
+
+    // Paired differences: two statistics of the SAME run share that run's draws, so their
+    // difference is summarized per seed, not as a difference of two means.
+    for (const auto& [sa, sb] : diff_pairs) {
+        const std::string* a = &sa;
+        const std::string* b = &sb;
+        std::vector<double> diff;
+        for (std::size_t i = 0; i < sweep.seeds.size(); ++i) diff.push_back(sweep.values[*a][i] - sweep.values[*b][i]);
+        auto sum = summarize(diff, c->level);
+        if (!sum) return die(sum.error());
+        std::printf("paired difference  %s  -  %s\n    n %zu  mean %+.9g  sd %.9g  se %.9g", a->c_str(), b->c_str(),
+                    sum->n, sum->mean, sum->stddev, sum->stderr_mean);
+        if (sum->stderr_mean > 0) std::printf("  t %.4f", sum->mean / sum->stderr_mean);
+        std::printf("\n");
+    }
+
+    std::string table = "seed";
+    for (const auto& s : sweep.stats)
+        if (shown(s)) table += "\t" + s;
+    table += "\n";
+    for (std::size_t i = 0; i < sweep.seeds.size(); ++i) {
+        table += std::to_string(sweep.seeds[i]);
+        char buf[40];
+        for (const auto& s : sweep.stats) {
+            if (!shown(s)) continue;
+            std::snprintf(buf, sizeof buf, "\t%.17g", sweep.values[s][i]);
+            table += buf;
+        }
+        table += "\n";
+    }
+    if (per_seed) std::fwrite(table.data(), 1, table.size(), stdout);
+    if (!tsv_out.empty() && !write_file(tsv_out, table)) {
+        std::fprintf(stderr, "netlab-validate: cannot write %s\n", tsv_out.c_str());
+        return 1;
+    }
+    return 0;
+}
+
 // What a staging file holds, before any case exists for it. This is the step that makes the next
 // case cheap: it prints the hierarchical names the export actually carries, so a case's
 // `opnet_pattern` can be written against observed names instead of guessed ones.
@@ -743,6 +1041,7 @@ int main(int argc, char** argv) {
     if (cmd == "inspect-rtable") return cmd_inspect_rtable(rest);
     if (cmd == "inspect-export") return cmd_inspect_export(rest);
     if (cmd == "run-stats") return rest.empty() ? usage() : cmd_run_stats(cat, rest);
+    if (cmd == "sweep") return rest.empty() ? usage() : cmd_sweep(cat, rest);
     if (cmd == "-h" || cmd == "--help" || cmd == "help") {
         usage();
         return 0;

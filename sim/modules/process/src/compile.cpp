@@ -3,6 +3,7 @@
 #include "netlab/process/compile.hpp"
 
 #include <dlfcn.h>
+#include <link.h>
 #include <spawn.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -17,6 +18,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <iterator>
 #include <system_error>
 #include <utility>
 
@@ -167,6 +169,79 @@ std::string header_stamp(const std::vector<fs::path>& dirs) {
     return std::to_string(newest);
 }
 
+// The compiler family this binary was built with, most specific name first. The sanitizer flags in
+// NETLAB_MODEL_HOST_FLAGS mean a different runtime to each family (K47), so the compiler that goes
+// with them is this one and not whatever `c++` happens to be.
+std::vector<std::string> host_family_compilers() {
+#if defined(__clang__)
+    return {"clang++-" + std::to_string(__clang_major__), "clang++"};
+#elif defined(__GNUC__)
+    return {"g++-" + std::to_string(__GNUC__), "g++"};
+#else
+    return {};
+#endif
+}
+
+// The DT_NEEDED names of a shared object, read through its section headers. Empty for anything
+// that is not an ELF object of this machine's class, which dlopen then reports in its own words.
+std::vector<std::string> needed_libraries(const fs::path& so) {
+    std::vector<std::string> out;
+    std::ifstream f(so, std::ios::binary);
+    const std::string b((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    const auto at = [&b](std::uint64_t off, auto& v) {
+        if (off > b.size() || b.size() - off < sizeof v) return false;
+        std::memcpy(&v, b.data() + off, sizeof v);
+        return true;
+    };
+    ElfW(Ehdr) eh;
+    if (!at(0, eh) || std::memcmp(eh.e_ident, ELFMAG, SELFMAG) != 0 ||
+        eh.e_ident[EI_CLASS] != (sizeof(void*) == 8 ? ELFCLASS64 : ELFCLASS32)) {
+        return out;
+    }
+    const auto section = [&](std::uint64_t i, ElfW(Shdr)& sh) {
+        return i < eh.e_shnum && at(eh.e_shoff + i * eh.e_shentsize, sh);
+    };
+    for (std::uint64_t i = 0; i < eh.e_shnum; ++i) {
+        ElfW(Shdr) dyn;
+        ElfW(Shdr) str;
+        if (!section(i, dyn) || dyn.sh_type != SHT_DYNAMIC || !section(dyn.sh_link, str)) continue;
+        for (std::uint64_t k = 0; k < dyn.sh_size / sizeof(ElfW(Dyn)); ++k) {
+            ElfW(Dyn) d;
+            if (!at(dyn.sh_offset + k * sizeof d, d) || d.d_tag == DT_NULL) break;
+            if (d.d_tag != DT_NEEDED || d.d_un.d_val >= str.sh_size) continue;
+            const std::uint64_t from = str.sh_offset + d.d_un.d_val;
+            if (from >= b.size()) continue;
+            const std::size_t end = b.find('\0', static_cast<std::size_t>(from));
+            if (end == std::string::npos) continue;
+            out.push_back(b.substr(static_cast<std::size_t>(from),
+                                   end - static_cast<std::size_t>(from)));
+        }
+    }
+    return out;
+}
+
+bool is_sanitizer_runtime(std::string_view lib) {
+    for (std::string_view p : {"libasan.so", "libtsan.so", "libubsan.so", "liblsan.so",
+                               "libhwasan.so", "libclang_rt."}) {
+        if (lib.starts_with(p)) return true;
+    }
+    return false;
+}
+
+// K47. The sanitizer runtime an artefact would bring into this process with it, or empty. An
+// artefact may use the runtime the host already has and may not arrive with another: GCC links
+// libasan.so into a shared object, Clang keeps its runtime inside the executable, and GCC's
+// runtime aborts the whole process from its initialiser when it finds Clang's already there.
+std::string foreign_sanitizer_runtime(const fs::path& so) {
+    for (const std::string& lib : needed_libraries(so)) {
+        if (!is_sanitizer_runtime(lib)) continue;
+        void* h = ::dlopen(lib.c_str(), RTLD_LAZY | RTLD_NOLOAD);
+        if (h == nullptr) return lib;
+        ::dlclose(h);
+    }
+    return {};
+}
+
 LoadError gen_error(const FsmDef& def, const GenError& e) {
     return LoadError{LoadErrc::Generate,
                      "the model \"" + def.model + "\" cannot be generated: " + e.message, "",
@@ -187,6 +262,8 @@ std::string_view to_string(LoadErrc e) {
         case LoadErrc::NotRegistered: return "the artefact registered no model of that name";
         case LoadErrc::AlreadyRegistered: return "a model of that name is already registered";
         case LoadErrc::Generate: return "the model cannot be generated";
+        case LoadErrc::SanitizerMismatch:
+            return "the artefact carries a sanitizer runtime this program does not";
     }
     return "?";
 }
@@ -215,6 +292,7 @@ std::expected<Toolchain, LoadError> find_toolchain() {
         const std::string v = env_or(var, "");
         if (!v.empty()) candidates.push_back(v);
     }
+    for (std::string& c : host_family_compilers()) candidates.push_back(std::move(c));
     for (const char* c : {"c++", "g++", "clang++"}) candidates.emplace_back(c);
 
     std::string tried;
@@ -386,6 +464,15 @@ std::expected<LoadedModel, LoadError> load_model(const FsmDef& def, ProcessModel
     // the failure can be reported with the model's name on it, rather than at the first
     // invocation in the middle of a run. RTLD_LOCAL: one model's symbols are not offered to the
     // next one's, so two models may each have a helper called `checksum`.
+    if (const std::string rt = foreign_sanitizer_runtime(art->artefact); !rt.empty()) {
+        return std::unexpected(LoadError{
+            LoadErrc::SanitizerMismatch,
+            "the artefact of \"" + def.model + "\" needs the sanitizer runtime " + rt +
+                ", which this program does not carry, and two sanitizer runtimes cannot share a "
+                "process: build the model with the compiler this program was built with (" +
+                __VERSION__ + ") by setting NETLAB_MODEL_CXX",
+            art->compiler_output, def.model});
+    }
     ::dlerror();
     void* handle = ::dlopen(art->artefact.c_str(), RTLD_NOW | RTLD_LOCAL);
     if (handle == nullptr) {

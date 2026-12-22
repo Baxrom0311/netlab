@@ -288,6 +288,9 @@ rate variants live somewhere these two searches did not reach, or they do not ex
 settles it, nothing in this module should rest on F8. Nothing currently does: link data rates here
 come from the module's own `port rate` attribute (section 9, open item 13), not from a link model.
 
+UNREPRODUCIBLE (2026-12-10, `926e326f`): an interactive directory listing in the reference VM; the
+command was not recorded.
+
 **F9 — there is no LMI.** A search across every file of the suite for LMI, Q.933 and Annex D found
 nothing. PVC setup is done with proprietary in-band administrative frames that build the switching
 tables at run time. Static PVCs from the model are therefore the faithful design, not a shortcut —
@@ -378,6 +381,9 @@ unbiased form gives 0.5, 1, 1.667, 2.5, 3.5. Ours used to divide by n-1, so it w
 n/(n-1) too large: **2x at the second frame, 1.5x at the third, 10 % at the tenth, under 1 % past
 the hundredth**.
 
+UNREPRODUCIBLE (2026-12-20, `8c000a45`): printed by a probe program run in the reference VM
+(`NLRNGmk.em.c`) that is not in the tree.
+
 One thing is deliberately **not** copied: the reference's summation,
 `sample_sq_sum/n - average*average`. The same probe fed it `1000.0 + 1e-6*i` for i = 0..3 and got
 **-1.1641532182693481e-10** -- a negative variance, two orders of magnitude outside the
@@ -385,6 +391,9 @@ One thing is deliberately **not** copied: the reference's summation,
 variance of 1.25e-12. We keep Welford's summation, so we match its value and not its round-off.
 `sim/modules/atm/src/stats.cpp:32-39` already divided by n and clamped; framerelay was the odd one
 out. See `reference-findings.md` U3.
+
+UNREPRODUCIBLE (2026-12-20, `8c000a45`): printed by the same probe program (`NLRNGmk.em.c`), which
+is not in the tree.
 
 Cloud, local (6): `Frame Relay Cloud.Packet Latency (sec)`, `.Traffic Dropped (packets/sec)`,
 `.Traffic Received (bits/sec)`, `.Traffic Forwarded (bits/sec)`,
@@ -443,6 +452,9 @@ frame sizes, the 17/12/6/35 statistic counts, `FRC_DLCI_MIN`, `FRC_DLCI_AUTO_ASS
 24 reference citations -- including all four byte offsets into `frms_switch_v2.pr.m`, which FR-D10
 rests on and which are exact.
 
+UNREPRODUCIBLE (2026-12-22, `053a319f`): the tally of this audit was kept by hand; the list of the
+84 items is not in the tree.
+
 One of the fourteen is the kind this audit existed to find. The discard-ladder row said "3 refused
 at 9000 bits, 10 queued" where the test asserts `dropped_total() == 2` and `frames_out == 11`.
 **Both terms were wrong and their sum was right** -- 3 + 10 and 2 + 11 are both the 13 frames
@@ -464,11 +476,15 @@ deleting a measured figure loses more than a dated one does:
   here can reproduce them, so their arithmetic was checked instead and is sound: 45 B/sample,
   ≈ 49 samples/frame, ≈ 2.2 kB/frame, 9.1 and 3.9 kB/PVC and 1.6 ns/PVC all follow from the
   tabulated numbers. Section 7.1 should be re-taken, or its program committed, before anyone
-  depends on the absolute values.
+  depends on the absolute values. **Done 2026-12-22 (#267): the program is committed as hidden
+  cases of this module's suite and section 7.1 is re-taken from it; the old tables are kept there,
+  labelled.**
 * **The 36-run and 9-run digest MD5s** (`ec170f…`, `069052…`) and the digest's shape (22 modules,
   272 series, 11 640 samples, 299 678 bytes, 12 324 lines) came from the same standalone program.
   A published hash whose producer is not in the tree cannot be checked by anyone, which is the
-  weakest provenance in this document.
+  weakest provenance in this document. **Done 2026-12-22 (#267, finding F12 closed): the digest is
+  written by a hidden case of this module's suite, both hashes are re-taken in section 11, and the
+  two old values stand there labelled as superseded.**
 * **Attribute-record readings taken through the VM** are reproducible and were re-taken where they
   are numeric; see the F6 and F14 notes in section 5.
 
@@ -507,54 +523,69 @@ now dated where they have drifted.
 
 ### 7.1 Cost
 
-Measured on the project server (32 shared cores, load average 49–54 during these runs, so the
-absolute rates are a floor and not a best case), with a release build and **no** sanitizers —
-`-DNETLAB_SANITIZE=OFF -DCMAKE_BUILD_TYPE=Release`, one scenario per process, `VmHWM` for the
-peak. The scenario is the same cell as the determinism test (4 FRADs, 3 switches, 4 PVCs, a DS0
-bottleneck), replicated `cells` times, over 2 s of simulated time. The measuring program is not
-in the repository; it is 180 lines against the module's own test harness.
+**Where every figure here comes from (re-taken 2026-12-22, issue #267).** The measuring program is
+five hidden cases at the end of `sim/modules/framerelay/tests/test_review_determinism.cpp`, beside
+the scenario they measure:
 
-| cells | nodes | events | wall s | ev/s | peak kB | statistic samples |
+    netlab_framerelay_tests "[measure][cost]"
+
+built with `-DCMAKE_BUILD_TYPE=Release -DNETLAB_SANITIZE=OFF`, GCC 15.2.0, on `1a0b67d8` plus that
+file. It replaces a 180-line standalone program that was never committed; what that program
+printed is kept at the end of this section, labelled. The scenario is the determinism test's cell
+(4 FRADs, 3 switches, 4 PVCs, a DS0 bottleneck), replicated `cells` times, over 2 s of simulated
+time, in one partition unless a row says otherwise.
+
+**What to trust.** Events and statistic samples are exact: each scenario is run five times and
+required to give the same counts, and three invocations agreed. Resident growth is
+`/proc/self/statm` across one run after `malloc_trim(0)`, so it is what that run touched and not a
+process peak; it repeated **to the kibibyte** across the three invocations in every row but the
+1-cell one (1 640, 1 700 and 1 704 kB). **The rates are not
+trustworthy to better than a factor of two, and the partitioned ones not at all**: every rate is
+min / median / max of five runs inside one invocation, and the figures below are from the third
+invocation (load average 26 to 30), but the second, taken while two builds of mine were starting,
+read the 16-cell serial rate at half and the partitioned rates at a sixteenth of what is printed
+here. The runs are also short - 1.4 ms to 90 ms - which no timer on a shared machine resolves
+well.
+
+| cells | nodes | events | statistic samples | wall ms, min / median / max | events/s, median | resident growth |
 |---|---|---|---|---|---|---|
-| 0 (no network) | 0 | 0 | — | — | 4 736 | 0 |
-| 1 | 7 | 2 725 | 0.003 | — | 5 816 | 12 257 |
-| 2 | 14 | 5 450 | 0.008 | — | 6 272 | 24 514 |
-| 4 | 28 | 10 900 | 0.037 | — | 7 120 | 49 028 |
-| 8 | 56 | 21 800 | 0.066 | — | 9 620 | 98 056 |
-| 16 | 112 | 43 600 | 0.061 | 715 000 | 14 492 | 196 112 |
-| 32 | 224 | 87 200 | 0.299 | — | 24 156 | 392 224 |
+| 1 | 7 | 1 811 | 8 749 | 1.4 / 1.4 / 1.5 | 1.29 M | 1 704 kB |
+| 2 | 14 | 3 622 | 17 498 | 2.9 / 2.9 / 3.0 | 1.25 M | 676 kB |
+| 4 | 28 | 7 244 | 34 996 | 6.3 / 6.3 / 6.4 | 1.15 M | 1 480 kB |
+| 8 | 56 | 14 488 | 69 992 | 14.6 / 14.9 / 15.1 | 0.98 M | 3 196 kB |
+| 16 | 112 | 28 976 | 139 984 | 34.9 / 37.0 / 37.7 | 0.78 M | 6 908 kB |
+| 32 | 224 | 57 952 | 279 968 | 86.7 / 89.8 / 92.5 | 0.64 M | 14 700 kB |
 
 Events and samples are exactly linear in the node count: every doubling of `cells` doubles both,
-exactly. **Memory is affine, not proportional** -- the table's own 0-cell row is a 4 736 kB
-baseline, so peak memory does not double when `cells` does (1 -> 2 cells moves it by 456 kB, not by
-5 816). What is linear is the *marginal* cost, **591 kB per cell / 7 nodes ≈ 85 kB per node** at
-this frame count, taken as the slope between the 1-cell and 32-cell rows. Until 2026-12-22 this
-sentence said "every doubling of `cells` doubles all three", which the table it introduces
-contradicts. There is no super-linear sweep anywhere: no per-packet pass over receivers, no
-per-packet pass over connections at the switch (its table is an ordered `std::map`).
-
-`ev/s` is given only for the 16-cell row: below that the run is too short (3–66 ms) to time
-against this machine's noise.
+exactly. Memory is linear in its *marginal* cost from two cells up - **467 kB per cell, 67 kB per
+node** at this frame count, the slope between the 2-cell and 32-cell rows - and the 1-cell row
+sits above that line because it is the first network the process builds (5 548 kB is resident
+before any network is). The rate falls by half from 1 cell to 32 in this invocation; in the first
+it fell to 0.94 M at 16 cells and then read 1.25 M at 32, so **no trend in the rate column is
+claimed**. There is no super-linear
+sweep in the event count anywhere: no per-packet pass over receivers, no per-packet pass over
+connections at the switch (its table is an ordered `std::map`).
 
 Memory per *connection*, with the node count held fixed, is the other half of the picture and the
 half that dominates a realistic cloud. Two FRADs facing one switch, N PVCs configured on each
-side, no traffic, so this is what *configuring* a PVC costs before it carries anything (one
-process per row, `VmHWM`, baseline 4096 kB with no network built):
+side, no traffic, so this is what *configuring* a PVC costs before it carries anything (resident
+growth, median of five; the minimum and maximum are within 1.3 % of it at 256 and 992 PVCs, and
+the medians were the same in all three invocations):
 
-| PVCs per FRAD | peak kB, per-PVC statistics on | peak kB, off |
+| PVCs per FRAD | growth kB, per-PVC statistics on (limit 1024) | growth kB, off (limit 0) |
 |---|---|---|
-| 1 | 4 880 | 4 860 |
-| 8 | 4 932 | 4 992 |
-| 64 | 5 900 | 5 372 |
-| 256 | 9 456 | 6 940 |
-| 992 | 22 856 | 12 584 |
+| 1 | 8 | 4 |
+| 8 | 92 | 8 |
+| 64 | 1 064 | 248 |
+| 256 | 5 224 | 1 812 |
+| 992 | 21 380 | 8 156 |
 
 Linear in both modes. Each PVC is configured on both FRADs, so the marginal cost is
-**≈ 9.1 kB per configured PVC with its own statistic set and ≈ 3.9 kB without** — the per-PVC
-statistic limit is worth about 5 kB per PVC, and it is the one cost knob a model builder has here.
-Note the scale against the node figure above: a FRAD pair at the module's 1024-PVC ceiling costs
-more memory than a hundred idle nodes, so PVC count, not node count, is what sizes a Frame Relay
-run.
+**≈ 10.8 kB per configured PVC with its own statistic set and ≈ 4.1 kB without** - the per-PVC
+statistic limit is worth about 6.7 kB per PVC, and it is the one cost knob a model builder has
+here. Note the scale against the node figure above: a FRAD pair at the module's 1024-PVC ceiling
+costs as much memory as three hundred nodes of the cell above, so PVC count, not node count, is what sizes a
+Frame Relay run.
 
 Both columns are measured deliberately, not as defaults: `AccessConfig::pvc_statistic_limit`
 **defaults to 1024** (`config.hpp:84`, `constants.hpp:80`), matching the reference's own
@@ -568,53 +599,195 @@ to match the reference's; the figure beside it was corrected and the sentence th
 was not. It inverted the conclusion of the table it was explaining. This is the one place in the module where the statistic volume is already
 bounded by default; open item 11 is about everywhere else.
 
-Offered load, at 8 cells (56 nodes), frames per source from 120 to 1920:
+Offered load, at 8 cells (56 nodes), every source's frame count multiplied by 1 to 16 (the column
+is the busiest source's; a cell offers 300 frames at the first row):
 
-| frames/source | events | peak kB | statistic samples |
-|---|---|---|---|
-| 120 | 21 800 | 9 592 | 98 056 |
-| 240 | 37 480 | 11 768 | 161 600 |
-| 480 | 67 824 | 16 328 | 281 784 |
-| 960 | 125 032 | 26 096 | 503 328 |
-| 1920 | 206 320 | 42 836 | 853 304 |
+| frames/source | events | statistic samples | resident growth | events/s, min / median / max |
+|---|---|---|---|---|
+| 120 | 14 488 | 69 992 | 3 408 kB | 1.81 / 1.83 / 1.85 M |
+| 240 | 24 912 | 117 152 | 5 168 kB | 1.73 / 1.75 / 1.75 M |
+| 480 | 42 544 | 189 904 | 7 880 kB | 1.63 / 1.64 / 1.65 M |
+| 960 | 77 792 | 335 776 | 14 244 kB | 1.53 / 1.54 / 1.55 M |
+| 1920 | 147 368 | 621 808 | 26 664 kB | 1.40 / 1.45 / 1.46 M |
 
-Sixteen times the offered frames gives 9.5 times the events, because the policers and the DS0
-drop the excess — that is the model working, not a saving. Memory follows the **sample count**, at
-45 bytes per stored sample (a `Sample` is 16 bytes; the rest is vector growth and the per-record
-name and index).
+Sixteen times the offered frames gives 10.2 times the events, because the policers and the DS0
+drop the excess - that is the model working, not a saving. Memory follows the **sample count**, at
+43 bytes per stored sample between the first row and the last (a `Sample` is 16 bytes; the rest is
+vector growth and the per-record name and index). (The first row is the 8-cell row of the table
+above run again later in the same process, and its rate reads 1.83 M here against 0.98 M there:
+that is the factor of two the rates are not good to.)
 
 The number that governs the memory of a long run is therefore the sample rate, and it is high:
-**≈ 49 statistic samples per frame delivered end to end** (98 056 samples for 2 008 frames through
-the first switch), i.e. about **2.2 kB of statistic storage per frame, retained for the whole
-run**. Two thirds of that is structural rather than chosen: the reference publishes both the
-absolute and the per-second form of every load and throughput statistic, and the per-second form
-is written as a value followed by a zero at the same instant, so one frame on one PVC writes six
-local samples on the way out and six more globally, and the same again on the way in, plus the
-switch's six cloud samples per hop. Nothing is downsampled or bucketed, and nothing is written out
-and freed during a run. A run thirty times as long as this one with traffic throughout would hold
-on the order of a gigabyte of samples. Open item 11.
+**29 statistic samples per frame offered** (69 992 samples for the 2 400 frames eight cells offer),
+retained for the whole run. Much of that is structural rather than chosen: the reference publishes
+both the absolute and the per-second form of every load and throughput statistic, and the
+per-second form is written as a value followed by a zero at the same instant. Nothing is
+downsampled or bucketed, and nothing is written out and freed during a run. Open item 11.
 
-Parallel execution does not pay at this scale: 16 cells give 715 000 ev/s at one partition,
-838 000 at (4 partitions, 4 threads) and 559 000 at (8, 8) — best of three each, on a loaded
-machine. 43 600 events spread over 112 nodes and 2 simulated seconds is too little work per YAWNS
-window for the barrier to amortise. This is a property of the scenario size, not of the module;
-the point of the partitioned runs here is determinism, and that they deliver.
+Parallel execution does not pay at this scale, and on a contended machine it costs. 16 cells,
+run-ahead unbounded, events/s min / median / max of five:
 
-The one linear per-packet sweep the module does have is the inbound PVC lookup: `fr_access`
-resolves an arriving frame's `(port, DLCI)` by scanning its PVC list, where the switch would use
-an ordered map. Measured with the traffic deliberately on the LAST configured PVC, 20 000 frames,
-best of three:
+| partitions, threads | windows | this invocation (load 27.5) | first invocation (load 23.9) | second, during two builds (load 21.2) |
+|---|---|---|---|---|
+| 1, 1 | 1 | 1.61 / 1.63 / 1.64 M | 1.62 / 1.63 / 1.64 M | 0.78 / 0.80 / 0.81 M |
+| 4, 4 | 451 | 1.51 / 1.56 / 1.91 M | 1.41 / 1.61 / 1.71 M | 0.08 / 0.10 / 0.16 M |
+| 8, 8 | 405 | 1.65 / 1.69 / 1.81 M | 1.44 / 1.59 / 1.75 M | 0.08 / 0.11 / 0.21 M |
 
-| PVCs on the FRAD | µs per frame |
-|---|---|
-| 1 | 5.35 |
-| 8 | 5.36 |
-| 64 | 5.50 |
-| 256 | 5.82 |
-| 992 | 6.99 |
+28 976 events spread over 112 nodes and 2 simulated seconds is too little work per YAWNS window
+for the barrier to amortise, and when the threads have to wait for a core the barrier is all there
+is. This is a property of the scenario size, not of the module; the point of the partitioned runs
+here is determinism, and that they deliver.
 
-That is **1.6 ns per PVC scanned**, so at the module's own ceiling of 1024 PVCs the scan is about
-a quarter of the per-frame cost and below a hundred PVCs it is not measurable. Open item 12.
+The one linear per-packet sweep the module has is the inbound PVC lookup: `fr_access` resolves an
+arriving frame's `(port, DLCI)` by scanning its PVC list, where the switch would use an ordered
+map. Measured with the traffic deliberately on the LAST configured PVC, 20 000 frames, µs per
+frame as min / median / max of five - twice, because the first form of this measurement turned out
+to be measuring something else:
+
+| PVCs on the FRAD | zero-CIR PVCs: events | µs per frame | policed PVCs: events | µs per frame |
+|---|---|---|---|---|
+| 1 | 140 005 | 3.37 / 3.38 / 3.41 | 140 815 | 6.05 / 6.17 / 6.24 |
+| 8 | 140 005 | 3.36 / 3.37 / 3.39 | 146 485 | 6.35 / 6.43 / 6.44 |
+| 64 | 140 005 | 3.47 / 3.47 / 3.48 | 191 845 | 7.48 / 7.52 / 7.77 |
+| 256 | 140 005 | 4.27 / 4.30 / 5.08 | 347 365 | 12.5 / 13.5 / 15.8 |
+| 992 | 140 005 | 35.6 / 36.0 / 37.2 | 943 525 | 60.5 / 61.6 / 64.1 |
+
+Three things, none of which the section said before:
+
+* **An idle policed PVC is not free.** A PVC with a CIR runs its interval timer whether or not it
+  carries a frame: the event count grows by exactly 20 per PVC per simulated second (two FRADs, ten
+  100 ms intervals each; `(943 525 - 140 815) / (991 x 40.5 s)`), so at 992 PVCs 85 % of the events
+  of this run are timers of PVCs that carried nothing. With zero-CIR PVCs, which have no interval,
+  the event count is the same at every size and what is left is the lookup.
+* **The lookup is not linear in the PVC count on this machine.** From 1 to 256 PVCs it costs
+  0.9 µs a frame, 3.6 ns per PVC; from 256 to 992 it costs another 31.7 µs, 43 ns per PVC. The
+  first invocation read the same shape (3.31, 3.30, 3.43, 4.22, 29.6). The per-PVC state the scan
+  walks is large when every PVC has its own statistic set (10.8 kB each, above), so a cache effect
+  is the obvious candidate; **that was not investigated**, and until it is, "below a hundred PVCs
+  the scan is not measurable" is the part of the old conclusion that stands. Open item 12.
+* **The policed column's first row is 6.2 µs where the zero-CIR column's is 3.4 µs for the same
+  work** (140 815 events against 140 005). The same policed row read 3.4 µs in the first
+  invocation, when it ran before the 992-PVC scenarios instead of after them. So the absolute level
+  of this table moves by a factor of two with what the process did earlier, and only the shape
+  within a column is offered as a result.
+
+UNREPRODUCIBLE (2026-12-10, `9dc2ba13`): everything quoted below is this section as it stood
+before, from a 180-line measuring program that was not committed (`VmHWM` peaks, one scenario per
+process). Its event and sample counts per cell are half again as large as the committed harness
+measures on the current code (2 725 and 12 257 against 1 811 and 8 749), so its scenario or the
+module differs; the derived figures in it (591 kB per cell, 85 kB per node, 9.1 and 3.9 kB per PVC,
+45 bytes per sample, 49 samples per delivered frame, 2.2 kB per frame, 715 000 / 838 000 / 559 000
+events/s, 1.6 ns per PVC scanned) follow from its own tables and from nothing that can be run.
+Kept because it was published; nothing above rests on it.
+
+> Measured on the project server (32 shared cores, load average 49–54 during these runs, so the
+> absolute rates are a floor and not a best case), with a release build and **no** sanitizers —
+> `-DNETLAB_SANITIZE=OFF -DCMAKE_BUILD_TYPE=Release`, one scenario per process, `VmHWM` for the
+> peak. The scenario is the same cell as the determinism test (4 FRADs, 3 switches, 4 PVCs, a DS0
+> bottleneck), replicated `cells` times, over 2 s of simulated time. The measuring program is not
+> in the repository; it is 180 lines against the module's own test harness.
+>
+> | cells | nodes | events | wall s | ev/s | peak kB | statistic samples |
+> |---|---|---|---|---|---|---|
+> | 0 (no network) | 0 | 0 | — | — | 4 736 | 0 |
+> | 1 | 7 | 2 725 | 0.003 | — | 5 816 | 12 257 |
+> | 2 | 14 | 5 450 | 0.008 | — | 6 272 | 24 514 |
+> | 4 | 28 | 10 900 | 0.037 | — | 7 120 | 49 028 |
+> | 8 | 56 | 21 800 | 0.066 | — | 9 620 | 98 056 |
+> | 16 | 112 | 43 600 | 0.061 | 715 000 | 14 492 | 196 112 |
+> | 32 | 224 | 87 200 | 0.299 | — | 24 156 | 392 224 |
+>
+> Events and samples are exactly linear in the node count: every doubling of `cells` doubles both,
+> exactly. **Memory is affine, not proportional** -- the table's own 0-cell row is a 4 736 kB
+> baseline, so peak memory does not double when `cells` does (1 -> 2 cells moves it by 456 kB, not by
+> 5 816). What is linear is the *marginal* cost, **591 kB per cell / 7 nodes ≈ 85 kB per node** at
+> this frame count, taken as the slope between the 1-cell and 32-cell rows. Until 2026-12-22 this
+> sentence said "every doubling of `cells` doubles all three", which the table it introduces
+> contradicts. There is no super-linear sweep anywhere: no per-packet pass over receivers, no
+> per-packet pass over connections at the switch (its table is an ordered `std::map`).
+>
+> `ev/s` is given only for the 16-cell row: below that the run is too short (3–66 ms) to time
+> against this machine's noise.
+>
+> Memory per *connection*, with the node count held fixed, is the other half of the picture and the
+> half that dominates a realistic cloud. Two FRADs facing one switch, N PVCs configured on each
+> side, no traffic, so this is what *configuring* a PVC costs before it carries anything (one
+> process per row, `VmHWM`, baseline 4096 kB with no network built):
+>
+> | PVCs per FRAD | peak kB, per-PVC statistics on | peak kB, off |
+> |---|---|---|
+> | 1 | 4 880 | 4 860 |
+> | 8 | 4 932 | 4 992 |
+> | 64 | 5 900 | 5 372 |
+> | 256 | 9 456 | 6 940 |
+> | 992 | 22 856 | 12 584 |
+>
+> Linear in both modes. Each PVC is configured on both FRADs, so the marginal cost is
+> **≈ 9.1 kB per configured PVC with its own statistic set and ≈ 3.9 kB without** — the per-PVC
+> statistic limit is worth about 5 kB per PVC, and it is the one cost knob a model builder has here.
+> Note the scale against the node figure above: a FRAD pair at the module's 1024-PVC ceiling costs
+> more memory than a hundred idle nodes, so PVC count, not node count, is what sizes a Frame Relay
+> run.
+>
+> Both columns are measured deliberately, not as defaults: `AccessConfig::pvc_statistic_limit`
+> **defaults to 1024** (`config.hpp:84`, `constants.hpp:80`), matching the reference's own
+> per-connection statistic limit of 1024 (`frms_frad_conn_v2.pr.c:43`, verified line-exact, and fact
+> F17 in this document), so an unmodified 1000-PVC FRAD has **every one of its 1000 PVCs individually
+> instrumented and sits in the EXPENSIVE column**. The cheaper column is what a model builder gets by
+> *lowering* that limit, and the table says what the default costs. Until 2026-12-22 this sentence
+> said the opposite -- "sits near the cheaper column with only its first 64 PVCs individually
+> instrumented" -- which was true of a 64 default this module has not had since the limit was raised
+> to match the reference's; the figure beside it was corrected and the sentence that depended on it
+> was not. It inverted the conclusion of the table it was explaining. This is the one place in the module where the statistic volume is already
+> bounded by default; open item 11 is about everywhere else.
+>
+> Offered load, at 8 cells (56 nodes), frames per source from 120 to 1920:
+>
+> | frames/source | events | peak kB | statistic samples |
+> |---|---|---|---|
+> | 120 | 21 800 | 9 592 | 98 056 |
+> | 240 | 37 480 | 11 768 | 161 600 |
+> | 480 | 67 824 | 16 328 | 281 784 |
+> | 960 | 125 032 | 26 096 | 503 328 |
+> | 1920 | 206 320 | 42 836 | 853 304 |
+>
+> Sixteen times the offered frames gives 9.5 times the events, because the policers and the DS0
+> drop the excess — that is the model working, not a saving. Memory follows the **sample count**, at
+> 45 bytes per stored sample (a `Sample` is 16 bytes; the rest is vector growth and the per-record
+> name and index).
+>
+> The number that governs the memory of a long run is therefore the sample rate, and it is high:
+> **≈ 49 statistic samples per frame delivered end to end** (98 056 samples for 2 008 frames through
+> the first switch), i.e. about **2.2 kB of statistic storage per frame, retained for the whole
+> run**. Two thirds of that is structural rather than chosen: the reference publishes both the
+> absolute and the per-second form of every load and throughput statistic, and the per-second form
+> is written as a value followed by a zero at the same instant, so one frame on one PVC writes six
+> local samples on the way out and six more globally, and the same again on the way in, plus the
+> switch's six cloud samples per hop. Nothing is downsampled or bucketed, and nothing is written out
+> and freed during a run. A run thirty times as long as this one with traffic throughout would hold
+> on the order of a gigabyte of samples. Open item 11.
+>
+> Parallel execution does not pay at this scale: 16 cells give 715 000 ev/s at one partition,
+> 838 000 at (4 partitions, 4 threads) and 559 000 at (8, 8) — best of three each, on a loaded
+> machine. 43 600 events spread over 112 nodes and 2 simulated seconds is too little work per YAWNS
+> window for the barrier to amortise. This is a property of the scenario size, not of the module;
+> the point of the partitioned runs here is determinism, and that they deliver.
+>
+> The one linear per-packet sweep the module does have is the inbound PVC lookup: `fr_access`
+> resolves an arriving frame's `(port, DLCI)` by scanning its PVC list, where the switch would use
+> an ordered map. Measured with the traffic deliberately on the LAST configured PVC, 20 000 frames,
+> best of three:
+>
+> | PVCs on the FRAD | µs per frame |
+> |---|---|
+> | 1 | 5.35 |
+> | 8 | 5.36 |
+> | 64 | 5.50 |
+> | 256 | 5.82 |
+> | 992 | 6.99 |
+>
+> That is **1.6 ns per PVC scanned**, so at the module's own ceiling of 1024 PVCs the scan is about
+> a quarter of the per-frame cost and below a hundred PVCs it is not measurable. Open item 12.
 
 The whole repository's test suite, from this branch, with ASan and UBSan on (the default):
 
@@ -968,6 +1141,46 @@ and error lists, keyed by module name. That program was built four ways and run 
 * (partitions, threads) of (1,1), (2,2), (4,4), (8,8), (4,1) and (1,8), at unbounded run-ahead,
   plus (8,8) and (2,4) at each of `max_run_ahead` 0, 1 ms and unbounded.
 
+UNREPRODUCIBLE (2026-12-10, `63d99926`): the standalone program of the paragraph above was never committed, so
+its 11 640 samples and 299 678 bytes cannot be re-taken; the list of builds and configurations is
+kept because the re-take below runs the same list.
+
+**Re-taken 2026-12-22 from a committed program (issue #267; finding F12, now closed).** The digest
+is written by a hidden case at the end of `sim/modules/framerelay/tests/test_review_determinism.cpp`,
+which runs the suite's own two-cell scenario over the list above, requires every configuration to
+give the same bytes, and writes them out:
+
+    NETLAB_MEASURE_DIR=<dir> netlab_framerelay_tests "[measure][digest]"
+    md5sum <dir>/framerelay-two-cell-digest.txt
+
+The list above is **eleven** distinct configurations, not nine - six pairs at unbounded run-ahead
+and (8,8) and (2,4) at each of three run-aheads share one entry - and the case runs all eleven.
+Built five ways with GCC 15.2.0 on `1a0b67d8` plus that case, one run each:
+
+| build | `policer.cpp` compiled with | runs | bytes | MD5 |
+|---|---|---|---|---|
+| Debug, ASan + UBSan (the development build) | `-g` (no `-O`) and the sanitizers | 11 | 485 885 | `f14a8cf8e82bd72e62c047f85cf4de8d` |
+| no sanitizers | `-O0` | 11 | 485 885 | `f14a8cf8e82bd72e62c047f85cf4de8d` |
+| no sanitizers | `-O2 -DNDEBUG` | 11 | 485 885 | `f14a8cf8e82bd72e62c047f85cf4de8d` |
+| no sanitizers | `-O3 -DNDEBUG` | 11 | 485 885 | `f14a8cf8e82bd72e62c047f85cf4de8d` |
+| no sanitizers, the whole dependency chain | `-O2 -DNDEBUG -ffp-contract=fast -funsafe-math-optimizations -fexcess-precision=fast` | 11 | 485 891 | `fb6cb81fce9efd0188d2a9db1aef77e0` |
+
+So **44 digests in four ordinary builds are byte-identical**, and the eleven of the fast-math build
+are byte-identical to each other. The digest is 22 modules, 272 statistic series, 17 438 sample
+lines, 22 222 lines. This digest prints a double in its shortest round-trip form (the suite's own
+`digest()`), where the standalone program printed 17 significant digits, so even on unchanged
+sources the bytes would not be the old ones; the sample count is not the old one either (17 438
+against 11 640), so the sources are not unchanged.
+
+The fast-math build differs from the ordinary one in **132 of the 22 222 lines, all of them in
+`Delay Variance`** - the per-PVC, the per-FRAD and the global series, 44 lines each - by at most
+2.9e-16 relative (`4.641015625e-05` against `4.641015625000001e-05`). **`Outbound Utilization`,
+which the paragraphs below are about, no longer differs at all.** Why it no longer does was not
+investigated - finding F11, which is about that very expression, is still open - so the paragraphs
+below are kept as the reading they were and are not a description of the current build.
+
+SUPERSEDED (published 2026-12-10 in `63d99926`, from a standalone program that was never
+committed; the text from here to the end of the fast-math discussion is that reading):
 **All 36 digests are byte-identical**, MD5 `ec170fcbc0ec0a12234ec8e0893074b2` — re-taken on the
 final sources after the last policer change, since a change to what an interval reports could have
 moved it and a published hash is worth nothing if it is not the one the code produces. The digest
@@ -983,7 +1196,7 @@ not a statement the experiment supported. Rebuilding the whole dependency chain 
 `-ffp-contract=fast -funsafe-math-optimizations -fexcess-precision=fast` (verified present on
 `policer.cpp`'s own command line) and re-running all nine configurations gives:
 
-* the nine fast-math runs are **byte-identical to each other** (MD5
+* the nine fast-math runs are **byte-identical to each other** (MD5, superseded as above,
   `0690526e26c876d8f69a981df742c95d`), so partition- and thread-invariance holds just as completely
   in that build — which is what `sim/CONTRACT.md` actually requires ("no floating-point-order
   dependence across threads");
@@ -1044,6 +1257,8 @@ when they are free to diverge. Treating that 0 as proof of lockstep would be wro
    published figure, so the published figure was the lucky order. `advance_to` now records the
    boundary it crossed and the total the interval ending there reached, and `close_interval`
    reports that instead of advancing again. Both orders now agree and both give 20 000.
+   UNREPRODUCIBLE (2026-12-10, `9dc2ba13`): the behaviour of the code before the fix, which no
+   commit id identifies; the suite asserts the fixed behaviour.
 2. `fr_switch::write_congestion` wrote the verdict for whichever output port the frame in hand was
    bound for, not the switch's state, so a frame bound for a quiet port cleared
    `Frame Relay.Network Congestion Status` while another port was still over its threshold.
@@ -1052,6 +1267,8 @@ when they are free to diverge. Treating that 0 as proof of lockstep would be wro
    OR over the switch's own ports, and the arrival path's "below Enable congestion status" branch
    no longer implies an exit from the congested state — the ladder's exit is `Disable congestion
    status`, which only the falling edge tests.
+   UNREPRODUCIBLE (2026-12-10, `9dc2ba13`): a measurement of the code before the fix, which no
+   commit id identifies; the suite asserts the fixed shape.
 3. A frame offered to a PVC whose DLCI does not fit the 10-bit field was destroyed without
    touching any counter and without a log line, while `frames_offered` had already been
    incremented — so the module's own accounting did not add up and the loss was invisible. The

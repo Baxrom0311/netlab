@@ -283,6 +283,9 @@ carries eighteen numbers rather than twenty.
   one frame's worth of busy time in the window is `1072 / (1.544e6 x 90)` = 7.7e-6 of the link,
   i.e. 7.7e-4 percentage points. A band between the noise and the smallest real effect, by orders
   either way.
+  UNREPRODUCIBLE (2026-12-17, `2f106eef`): restates the 2026-12-10 digest comparison of
+  `sim/docs/framerelay.md` section 11, whose program was never committed. That section now carries
+  the re-taken one: 132 of 22 222 lines, all in `Delay Variance`.
 
 ## 7. What makes this case inconclusive rather than failing
 
@@ -317,6 +320,10 @@ fourteen-node, eight-PVC, two-bottleneck scenario dumped as 22 modules, 272 seri
 and 299 678 bytes at seventeen significant digits, built four ways and run nine ways each -
 **thirty-six byte-identical digests**. The one qualification is the relaxed-floating-point result
 quoted in section 6, which moves eighteen utilization samples by one to two ulp and nothing else.
+
+UNREPRODUCIBLE (2026-12-17, `2f106eef`): restates the 2026-12-10 digest shape of
+`sim/docs/framerelay.md` section 11, whose program was never committed. That section now carries the
+re-taken one: 22 modules, 272 series, 17 438 sample lines, 485 885 bytes.
 
 The kernel gives each partition its own packet-id generator seeded from the partition number, so
 packet ids **are** partition-dependent by design; the module never writes an id into a statistic, a

@@ -143,20 +143,25 @@ Depends only on `core` (SimTime). Behaviour requirements only were taken from th
 `netlab_packet_bench` (`sim/modules/packet/bench/bench_pool.cpp`), built with
 `-DCMAKE_BUILD_TYPE=Release -DNETLAB_SANITIZE=OFF` and run with no arguments.
 
-**On this machine the pool's advantage is not measurable under load.** Re-taken 2026-12-22 on
-`02dd31eb`, GCC 15.2.0, 32 cores, **15 consecutive runs with the load average at 44** (other agents'
-full suites were running; no quiet window was available):
+**On this machine the pool is not faster.** Re-taken 2026-12-22 on `79de9380`, GCC 15.2.0, 32
+cores, **15 consecutive runs in the quietest window the day offered - load average 5.3 before and
+after**, so about a sixth of the cores busy with other work, not an idle machine:
 
 | | min | median | max |
 |---|---|---|---|
-| default allocator, ns/packet | 79.0 | 136.8 | 186.6 |
-| packet pool, ns/packet | 74.5 | 102.8 | 188.8 |
-| speed-up the program printed | 0.80x | 1.06x | 1.63x |
+| default allocator, ns/packet | 44.7 | 45.1 | 49.6 |
+| packet pool, ns/packet | 45.6 | 46.0 | 46.3 |
+| speed-up the program printed | 0.97x | 0.98x | 1.08x |
 
-The pool was faster in 9 of the 15 runs. The minima, which are the least disturbed runs, give
-74.5 against 79.0 ns - 1.06x. A single earlier run the same day printed 71.3 against 74.3 ns,
-0.96x, and is inside this spread, so it shows nothing on its own. **This table has to be re-taken
-on a quiet machine before it supports a claim either way.**
+The pool was faster in 3 of the 15 runs and slower in 12; medians 46.0 against 45.1 ns, i.e. the
+pool is 2 % slower, which is inside the 11 % the default allocator's own column spans. What this
+supports: **no speed-up from the pool on this machine with this benchmark**, and no slow-down
+larger than a few per cent. It does not support the 1.32x below.
+
+SUPERSEDED (2026-12-22, `02dd31eb`): the same program, 15 runs at a load average of 44, read
+default 79.0 / 136.8 / 186.6 ns, pool 74.5 / 102.8 / 188.8 ns, speed-up 0.80x / 1.06x / 1.63x, pool
+faster in 9 of 15; an earlier single run read 71.3 against 74.3 ns. Those were measurements of the
+load, as that text said, and are kept as what was seen.
 
 NOT THIS MACHINE (published 2026-12-08 in `3804a5b0`): the figure this section
 published until 2026-12-22 was default allocator 72.7 ns/packet, pool 54.9 ns/packet (1.32x),

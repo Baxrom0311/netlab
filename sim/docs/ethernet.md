@@ -592,6 +592,9 @@ with the fix as shipped:
 | coax `Load (packets/sec)` | 1.0 at the accept instant, 0.0 at the instant the frame's transmission **completes**: exactly 820.8 us for 123 of 172 frames and 847.2 us to 2.8159 ms for the other 49, which are the ones that deferred or collided. Pairs interleave. Nothing at `t = duration`, and a 2.9995 s run of the same scenario simply loses the last frame's 0.0 rather than flushing it | yes |
 | station `Load (packets)` | **two** rows per frame, 1.0 then 0.0, at the same instant - the packet twin of the bits variant, and NOT the coax single-row shape | yes |
 
+UNREPRODUCIBLE (2026-12-10, `6a75a486`): an ad hoc probe of the reference in its VM; neither the
+command nor the exports were kept.
+
 The middle row is the one that mattered: it rules out "accept plus one frame time" as the rule and
 establishes completion, which is what `FRM_END` is. The third refutes a plausible guess - that the
 cumulative `(packets)` variant is a single row everywhere - and confines that shape to the coax MAC.
@@ -687,6 +690,9 @@ the condition, and `test_stat_shape.cpp` has a case for each side of it.
 Measured on the reference install, 2026-12-10, on the `(packets/sec)` twin the original capture
 did not probe: **three rows per received frame, 1.0 then 0.0 then 0.0, all at the same instant** -
 101 triples, none malformed. The row count and the shape are exactly the fix's.
+
+UNREPRODUCIBLE (2026-12-10, `6a75a486`): an ad hoc probe of the reference in its VM; neither the
+command nor the exports were kept.
 
 Three rows per frame on `(bits/sec)` and `(packets/sec)`, two on `(bits)` and `(packets)`, all at
 the same instant - the statistic is an impulse on both sides, and only its row count differed. The
@@ -812,6 +818,9 @@ third row belongs to the decapsulation branch. And `Ethcoax.Load (packets)` / `(
 the flush carries a phantom **packet count of one** per MAC per group. That is a wart of the reference's, not of ours, and we reproduce it because this is a
 1:1 rebuild; it is called out here because a reader who sums a packet count over a window that
 *includes* `duration` would otherwise be one packet out and blame the generator.
+
+UNREPRODUCIBLE (2026-12-10, `6a75a486`): an ad hoc probe of the reference in its VM; neither the
+command lines nor the exports were kept.
 
 **It cannot reach a compared number, and that is now a test rather than an argument.** Every
 measurement window in `sim/validation` is half-open at the top (`sim/docs/validation.md` section 1),
@@ -1102,6 +1111,9 @@ had been passing for the wrong reason. Both were real:
 The first of these is why a saturated four-station segment delivered 20 of its 80 frames while
 the fix was half done; with both, it delivers all 80 again, now with collisions on roughly every
 other frame instead of one or two in the whole run.
+
+UNREPRODUCIBLE (2026-12-11, `fafcefcd`): the 20-of-80 reading came from an intermediate tree that
+was never committed; the 80 is what the module's suite asserts.
 
 What did NOT change, and is worth saying because it is the other half of the rule: a station whose
 frame arrives while the medium is **already** busy still defers. It is not timing a gap at all, so
@@ -1588,6 +1600,9 @@ before, ethernet first: fields=4  hsrp_info declared=NO   set_uint -> REFUSED
 before, arp      first: fields=5  hsrp_info declared=yes  set_uint -> ok
 after,  either:         fields=5  hsrp_info declared=yes  set_uint -> ok
 ```
+
+UNREPRODUCIBLE (2026-12-17, `b87bd553`): the program that printed these lines was never committed,
+and the "before" code is gone.
 
 The attribute is now declared here too, as the same opaque handle `arp` uses — a handle into the
 owning module's pool, never a pointer value (`sim/CONTRACT.md`). The four plain integers of both

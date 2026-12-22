@@ -637,6 +637,9 @@ The "ours (before)" column is a real run too, not a deduction: the tree at `ee62
 a scratch copy with the one line that selects this vector added to `build_ptp_model`, and
 `netlab-validate run-stats ptp-link-throughput-delay --seed 1415` printed it.
 
+UNREPRODUCIBLE (2026-12-12, `77f6dd79`): built from a scratch copy of `ee621684` with one added line
+that was not recorded.
+
 | | reference | ours (before) | ours (after) |
 |---|---|---|---|
 | rows in the series | 10002 | 10000 | 10000 |

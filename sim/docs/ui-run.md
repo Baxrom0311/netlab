@@ -595,6 +595,9 @@ A two-station model (`builtin.source` → simplex point-to-point link → `built
 seed 7) packed with `netlab pack`, run with `netlab run --progress`: 1182 events, 39 statistics,
 and the scenario's one statistic selection produced a 194-sample series.
 
+UNREPRODUCIBLE (2026-12-11, `0d43f0a1`): done by hand; the model file and the exact command were not
+recorded.
+
 - `netlab-studio --version` prints `NetLab 0.1` and exits 0; with that model it opens the document
   and stays up (offscreen, 10 s), with the Run tab beside the Outline tab.
 - The tab and the dialog were **rendered to PNGs once and looked at**, with a throwaway program
@@ -604,6 +607,8 @@ and the scenario's one statistic selection produced a 194-sample series.
   min 1, max 1, sum 194 over `[0.002024, 0.199656) s = [2024000000, 199656000001) ps`, the plot
   draws the flat series between its two value labels, and the sample table's first row is
   `0 | 2024000000 | 0.0020239999999999998 | 1`.
+  UNREPRODUCIBLE (2026-12-11, `0d43f0a1`): read off a picture rendered by a throwaway program that
+  was not committed.
 - Three things the render fixed, which no assertion would have caught: the statistic list's owner
   and sample columns were off the edge (the columns now size to their contents and the splitter
   starts at 480/720), the sample table's second column elided its own number, and the duration
