@@ -17,8 +17,14 @@
 #include <string>
 #include <vector>
 
+#include "netlab/packet/format.hpp"
 #include "netlab/process/fsm.hpp"
 #include "netlab/process/process.hpp"
+#include "netlab/process/types.hpp"
+
+namespace netlab::process {
+class Network;
+}
 
 // ref/include/vos.h:1490-1491 and include/opnet.h:134-135: `VosT_Obtype` is a pointer to this
 // incomplete struct and NOT `void*`. The generated entry points below are declared with it, so the
@@ -153,11 +159,37 @@ private:
 // same name, this would otherwise do nothing at all and say nothing.
 process::KpStatus register_ref_models(process::ProcessModelRegistry& reg);
 
+// Declares the ICI formats the ported models create and no other module of this product owns.
+// Today that is one: `oms_job_data`, which ref/src/oms_resource_support.ex.c installs on the
+// interrupt that tells a process its job on the CPU has completed. A network that runs
+// oms_resource_manager and submits a job needs it; op_ici_create fails by name without it.
+process::KpStatus register_ref_formats(packet::FormatRegistry& reg);
+
+// Gives `module` the COMPOUND model attributes its ported process model declares, with the
+// defaults the .pr.m declares, wherever the module does not already carry them. Scalar model
+// attributes need no call: they are in the model's FsmDef and Network::add_module applies them. A
+// compound default is rows of a table, which an AttrDef cannot state, and the reference's models
+// read them unchecked -- oms_simple_cpu with no `Resource Parameters` comes up with ZERO
+// processors and says nothing -- so a module built from a device document, which carries no
+// attributes at all today (sim/docs/node-models.md section 2), must be given them before the run
+// starts. A module running any other model is left alone and the call succeeds.
+// NOBODY NEEDS TO CALL THIS: register_ref_models registers it as the model's attribute declarer
+// (process::ProcessModelRegistry::add_declarer), and Network::run_until runs it for every module
+// of the model at the start of the run. It is declared for the tests that check what it builds.
+process::KpStatus declare_model_attributes(process::Network& net, process::ObjId module);
+
 // The models themselves, for tests that want the table without a network.
 const RefModel& sink_model();
 const RefModel& ip_encap_v4_model();
 // tr/tr_mac_op_v2.pr.c, the token-ring MAC. Twelve states, four of them with no default
 // transition, which is what tests/test_tr_mac_op_v2.cpp is for.
 const RefModel& tr_mac_op_v2_model();
+// The three one-state placeholders (src/refport_models.cpp says how they differ).
+const RefModel& ip_system_management_model();
+const RefModel& legacy_protocols_model();
+const RefModel& router_security_model();
+// utilities/oms/oms_resource_manager.pr.c and the child it spawns, utilities/oms/oms_simple_cpu.pr.c.
+const RefModel& oms_resource_manager_model();
+const RefModel& oms_simple_cpu_model();
 
 }  // namespace netlab::refport

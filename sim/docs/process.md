@@ -183,6 +183,19 @@ Types used in the library (constants are public vocabulary): `OPC_INTRPT_BEGSIM`
 | fail / recover | failure/recovery of a node or module, if the module's `failure intrpts` / `recovery intrpts` is `local only` (own node/module only) or `network wide` (every failing object); `op_intrpt_source()` is the failing object's node | routing protocols use `network wide` and compare the source with their own node |
 | regular | module attribute `intrpt interval` | periodic wake-up |
 | procedure | `op_intrpt_schedule_call(time, code, fn, arg)` | TCP/OSPF timers (no FSM involvement) |
+| procedure, at the end | `schedule_call_at_endsim(code, fn, arg)` | the reference's `op_intrpt_schedule_call (OPC_INTRPT_SCHED_CALL_ENDSIM, ...)`: a last statistic update, closing a report (52 call sites) |
+
+**End-of-simulation procedures (finding K54, 2026-12-22).** The reference passes a marker, `-1`
+(`kernel_include/p_irpt_const.h:52`), where `op_intrpt_schedule_call` takes its time. Here that is
+a procedure of its own, `kp::schedule_call_at_endsim`, so that a time and the marker cannot be
+taken for each other; the C shim maps the one onto the other. `Network::run_until(end, final)`
+runs such procedures in its end phase, at the end time, as the process that scheduled them, with
+`op_intrpt_type()` = procedure and `op_sim_at_end()` true; one that is never reached because the
+run is not final stays scheduled. **The order is ours:** every module's endsim interrupt first,
+then the procedures in module creation order and, within a module, the order they were scheduled;
+a procedure that schedules another for the end gets a further round, and 64 rounds is reported as
+an error. Nothing in the reference's sources states its kernel's order and it has not been
+measured on the reference. No event handle is returned, because none of the 52 sites keeps one.
 
 `op_intrpt_disable(type, index, ...)` / `op_intrpt_enable` / `op_intrpt_enable_all` (the Ethernet
 deference model disables its statistic-wire interrupts during the interframe gap): a disabled
@@ -620,6 +633,38 @@ token-ring network built in the same process inherits the first one's address po
 reason). Nothing of ours can reset a static in a file we do not edit. A product that runs two
 such simulations in one process - a parameter sweep, the interface - is affected, and K50 is open
 for it.
+
+**The CPU resource is marked too, for a different reason (2026-12-22).** `oms_resource_manager`
+carries the same mark on behalf of the `oms_simple_cpu` it spawns. What those files share is not a
+table but four first-call caches in function-scope statics (`oms_bgutil.ex.c:8099-8102` and
+`:4338-4339`, `oms_resource_support.ex.c:1186-1187`, `oms_simple_cpu.pr.c:247`), written by
+whichever CPU initialises first. The values do not depend on who writes them, so results would not
+differ; two partitions initialising at t=0 on two threads would be an unsynchronised write to one
+C object, which is undefined, and that is what is refused.
+`netlab_refport_refuses_cpu_two_partitions` runs the refusal, and
+`netlab_refport_tests "[determinism]"` runs two CPUs together in either partition of two at
+1, 2, 4 and 8 threads against the single-partition result. The second half of "what is not solved"
+applies as well: `traffic_growth_factor` is read from the `Traffic Scaling Factor` simulation
+attribute by the FIRST network in the process to build a CPU, and every later network in that
+process gets the same value whatever its own attribute says (finding K53).
+
+### 8.3 Compound attribute defaults: a model's attribute declarer (2026-12-22)
+
+`FsmDef::attributes` carries a model's scalar attribute defaults and `Network::add_module` applies
+them. A compound default is not a value - it is a compound object with rows - and the reference's
+models read theirs unchecked. `ProcessModelRegistry::add_declarer(model, fn)` registers one
+procedure per model; `Network::run_until` calls it for every module of that model at the start of
+the run, in module creation order, before the first begsim interrupt. It runs that late on
+purpose: whoever built the network has by then set what they meant to set, and the procedure
+creates only what is still missing. A second declarer for the same model is refused.
+
+The one user so far is `oms_resource_manager` (`refport::declare_model_attributes`), whose
+`.pr.m` declares `Resource Parameters` with the default symbol "Single Processor" - one row: one
+resource, "Simulate Contention", speed multiplier 1.0, an empty multi-tasking table - and
+`background utilization` with the default "None". A device document carries no attributes at all,
+so without this the reference's CPU would be created with zero elements and the first job
+submitted to it would index an empty array (measured; finding K53). The defaults were decoded from
+the `.pr.m` and are stated at the procedure.
 
 ## 9. Distributions and utilities
 

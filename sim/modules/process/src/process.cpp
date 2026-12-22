@@ -23,6 +23,17 @@ KpStatus ProcessModelRegistry::add(std::string name, ProcessFactory f) {
     return {};
 }
 
+KpStatus ProcessModelRegistry::add_declarer(std::string model, AttrDeclarer d) {
+    if (model.empty() || !d) return kp_fail(KpError::InvalidArgument);
+    if (!declarers_.emplace(std::move(model), std::move(d)).second) return kp_fail(KpError::Duplicate);
+    return {};
+}
+
+const ProcessModelRegistry::AttrDeclarer* ProcessModelRegistry::declarer(std::string_view model) const {
+    auto it = declarers_.find(model);
+    return it == declarers_.end() ? nullptr : &it->second;
+}
+
 const ProcessFactory* ProcessModelRegistry::find(std::string_view name) const {
     auto it = m_.find(name);
     return it == m_.end() ? nullptr : &it->second;

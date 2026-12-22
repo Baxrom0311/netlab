@@ -520,6 +520,13 @@ KpStatus Network::run_until(SimTime end, bool final) {
     if (finished_) return kp_fail(KpError::SimEnded);
     if (end < sim_->now()) return kp_fail(KpError::InvalidArgument);
     if (!started_) {
+        // Compound attribute defaults (ProcessModelRegistry::add_declarer), in module creation
+        // order, before anything runs and while the object tree may still grow.
+        for (std::size_t i = 0; i < mods_.size(); ++i) {
+            const auto* declare = models_.declarer(mods_[i]->attrs().process_model);
+            if (!declare) continue;
+            if (auto r = (*declare)(*this, mods_[i]->objid()); !r) return r;
+        }
         started_ = true;
         const SimTime t0 = sim_->now();
         run_start_ = t0;
@@ -545,7 +552,48 @@ KpStatus Network::run_until(SimTime end, bool final) {
             if (auto p = post_type(*m, t, IntrptType::EndSim, 0, kInvalidObjId, std::numeric_limits<kernel::Priority>::max()); !p)
                 return p;
         }
+        // The procedures scheduled for the end of the simulation (schedule_call_at_end), behind
+        // the endsim interrupts at the same time and priority. A procedure may schedule another
+        // for the end while it runs; that one gets a further round, and a model that does it
+        // without end is reported rather than looped on.
+        auto post_end_calls = [&]() -> KpResult<std::size_t> {
+            std::size_t posted = 0;
+            for (auto& m : mods_) {
+                std::vector<ProcessorModule::EndCall> calls;
+                calls.swap(m->end_calls_);
+                if (m->disabled_) continue;
+                for (auto& c : calls) {
+                    auto env = std::make_shared<ProcessorModule::Envelope>();
+                    env->type = IntrptType::Procedure;
+                    env->code = c.code;
+                    env->target = c.target;
+                    env->fn = std::move(c.fn);
+                    env->arg = c.arg;
+                    env->at_end = true;
+                    kernel::Message msg;
+                    msg.kind = static_cast<std::uint32_t>(IntrptType::Procedure);
+                    msg.a = static_cast<std::uint64_t>(static_cast<std::uint32_t>(c.code));
+                    msg.payload = std::move(env);
+                    if (!sim_->post(m->kid_, t, std::move(msg), std::numeric_limits<kernel::Priority>::max()))
+                        return kp_fail(KpError::Kernel);
+                    ++posted;
+                }
+            }
+            return posted;
+        };
+        if (auto p = post_end_calls(); !p) return kp_fail(p.error());
         auto r2 = sim_->run_until(t);
+        for (int round = 0; r2; ++round) {
+            auto p = post_end_calls();
+            if (!p) return kp_fail(p.error());
+            if (*p == 0) break;
+            if (round == 64) {
+                report(RunError{RunError::Kind::Kp, kInvalidObjId,
+                                "end-of-simulation procedures kept scheduling more of themselves; stopped after 64 rounds", t});
+                break;
+            }
+            r2 = sim_->run_until(t);
+        }
         finished_ = true;
         // The termination blocks, after the last endsim interrupt and before anything reads the
         // results: a model's end-of-run obligation is the last thing the run does. The order is
