@@ -1001,7 +1001,12 @@ double op_q_wait_time(const ::Packet* pkptr) {
 
 // ---- op_dist_* --------------------------------------------------------------------------------
 ::Distribution* op_dist_load(const char* name, double arg0, double arg1) {
-    auto r = kp::op_dist_load(sv(name), arg0, arg1);
+    // "powerfunction" is the spelling oms_dist_load_from_string gives `power function` before it
+    // loads it (ref/src/oms_dist_support.ex.c:157-158); the KP knows it with the blank or the
+    // underscore.
+    std::string_view n = sv(name);
+    if (n == "powerfunction") n = "power_function";
+    auto r = kp::op_dist_load(n, arg0, arg1);
     if (!r) return nullptr;
     return reinterpret_cast<::Distribution*>(new netlab::rng::Distribution(std::move(*r)));
 }
