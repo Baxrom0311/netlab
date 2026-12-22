@@ -13,7 +13,7 @@ here = pathlib.Path(__file__).resolve().parent
 root = here.parents[2]
 rows = [l.rstrip("\n").split("\t") for l in open(here / "figure_provenance_ledger.tsv")
         if l.strip() and not l.startswith("#")]
-assert all(len(r) == 6 and r[2] in "ABCD" for r in rows)
+assert all(len(r) == 6 and r[2] in "ABCDU" for r in rows)
 
 if "--class" in sys.argv:
     want = sys.argv[sys.argv.index("--class") + 1]
@@ -29,15 +29,16 @@ top = collections.defaultdict(int)
 for r in rows:
     per[r[0]][r[2]] += 1
     top[r[0]] = max(top[r[0]], int(r[1]))
-print(f"{'document':56} {'A':>4} {'B':>4} {'C':>4} {'D':>4} {'all':>5}  read-to/lines")
+print(f"{'document':56} {'A':>4} {'B':>4} {'C':>4} {'D':>4} {'U':>4} {'all':>5}  read-to/lines")
 tot = collections.Counter()
 for d in sorted(per):
     c = per[d]
     tot.update(c)
     n = sum(1 for _ in open(root / d))
-    print(f"{d:56} {c['A']:4} {c['B']:4} {c['C']:4} {c['D']:4} {sum(c.values()):5}  {top[d]}/{n}")
+    print(f"{d:56} {c['A']:4} {c['B']:4} {c['C']:4} {c['D']:4} {c['U']:4} {sum(c.values()):5}  {top[d]}/{n}")
 print(f"{'TOTAL (' + str(len(per)) + ' documents)':56} {tot['A']:4} {tot['B']:4} {tot['C']:4} "
-      f"{tot['D']:4} {sum(tot.values()):5}")
+      f"{tot['D']:4} {tot['U']:4} {sum(tot.values()):5}")
+print("U = machine-recorded, not read in context; it is not a provenance class")
 flags = collections.Counter(f for r in rows for f in r[3].split(",") if f != "-")
 print("flags:", ", ".join(f"{k}={v}" for k, v in sorted(flags.items())))
 print("documents with a D row:", sum(1 for d in per if per[d]["D"]))
