@@ -1348,3 +1348,85 @@ reference's header types and identifiers. `sim/CONTRACT.md`'s clean-room rule en
 be taken from the installation and a declaration is not on that list. The convention is in
 `sim/docs/model-authoring.md`; the change and what it was measured against are in
 `sim/docs/validation.md` section 28.
+
+## 17. The reference's own ATM models in `refport` (2026-12-22)
+
+This module is written from the reference's behaviour. Separately, `sim/modules/refport` compiles
+the reference's own ATM C into the product. This section says how far that has got, and where the
+two meet. Line numbers are the reference's own (our copies' are four more).
+
+**The cost, measured.** `sim/tools/opnet/census/atm_closure.py` costs the reference's ATM models
+with `port_rank.py`'s closure rule; its outputs are committed beside it
+(`census/atm_closure/as-it-stands.*`, and `with-ip-seam-supplied.*` for the what-if in which the
+product supplies the 28 IP procedures the ATM files reach). The census puts six models
+(`ams_atm_layer_v3`, `ams_atm_sw_v3`, `ams_atm_trans_v3`, `ams_aal_disp_v3`,
+`ams_atm_call_control`, `ams_atm_signaling`) in front of the same 70 devices. Re-measured on this
+branch after the two support tiers below landed (GCC 15.2 Debug archives, registry 102 names):
+
+| root | files still needed | lines | unresolved | refused | with the IP seam supplied |
+|---|---|---|---|---|---|
+| `ams_atm_sw_v3` | 1 | 6841 | 0 | 0 | 1 file, 6841 lines |
+| `ams_atm_trans_v3` | 1 | 1588 | 0 | 0 | 1 file, 1588 lines |
+| `ams_atm_layer_v3` | 1 | 1866 | 0 | 1 | 1 file, 1866 lines |
+| `ams_aal_disp_v3` | 6 | 12628 | 0 | 1 | the same |
+| `ams_atm_call_control` | 29 | 88967 | 7 | 23 | 4 files, 14286 lines |
+| `ams_atm_signaling` | 32 | 93648 | 7 | 25 | 7 files, 18967 lines |
+
+The seven unresolved symbols are the `Oma_Ot_*` table reader the IP group calls; the 23-25 refused
+procedures are animation, raw-pointer packet fields (finding K6) and dynamic loading, also all
+reached through the IP group. No file of the closure names a bus or radio object type.
+
+**What has landed**, verbatim with provenance under `sim/modules/refport/ref/src`: sixteen support
+files, 20574 lines -- tier 1, ten files (`ams_atm_gw`, `ams_atm_sim_attr_cache`, `ams_pk_support`,
+`ams_qm_support`, `ams_sscop_support`, `ams_atm_ima_support`, `ams_atm_rte_support`,
+`oms_atm_pvc_notif_log_support`, `pnni_gbl_support`, `pnni_rte_notif_log_support`), and tier 2, six
+(`ams_atm_api`, `ams_atm_global_support`, `ams_atm_notif_log_support_v2`, `ams_atm_support_v3`,
+`ams_tm_support`, `ams_atm_address_support`). Each is driven from a process by
+`tests/test_atm_tier1.cpp` and `tests/test_atm_tier2.cpp` (seventeen cases, 224 assertions). One
+procedure is refused by name: `ip_support_traf_characteristic_destroy`
+(`src/ref_ip_support.cpp`), reached from `ams_atm_api.ex.c:227` and `:230` only for a connection
+carrying IP traffic characteristics. The reference's own defects found on the way are finding
+K86. **No reference ATM process model runs yet**, so no device moves: each of the three cheapest
+roots still needs its `FsmDef` table, its attributes (the switch's port and buffer configuration are
+compound), the `ams_atm_cell` format -- which this module calls `atm_cell` -- and its ICIs.
+`ams_atm_trans_v3.pr.c` compiles under both compilers with no diagnostic; `ams_atm_sw_v3.pr.c`
+raises 18 `-Wformat-overflow` and one `-Wmisleading-indentation` under GCC and four
+`-Wsometimes-uninitialized` under Clang, none of them read yet.
+
+**Where the two can be run on the same input, they agree.** The reference's `ams_atm_vc_gcra`
+(`ams_atm_support_v3.ex.c:6379`) and this module's `LeakyBucket` were run on one nine-cell
+sequence with I = 0.25 s and L = 0.125 s, three cells landing exactly on the limit: the same
+answer for every cell, `1 0 1 0 1 0 0 1 1`; the standard's inclusive form gives
+`1 1 0 1 1 0 1 0 1` (`[atmgcra]`). That is fact F9 confirmed by running the reference's code
+rather than by reading it. No disagreement with this module was found, so none is recorded.
+
+**What a partitioned ATM network means for the reference's models (finding K49).** The process
+registry answers a pointer attribute only when the caller and the record's node are in one
+partition, and aborts by name otherwise. Three reads in the ATM closure take a pointer from a
+record found by a discovery:
+
+* `ams_atm_sw_v3.pr.c:4059`, in `ams_atm_sw_nbr_atm_address_find`, runs while the switch configures
+  each port (`:1071`, `:1082`, `:1106`): it walks the port's link to the receiver in the
+  NEIGHBOURING node, finds that node's `atm_layer` record and reads its `atm_state`. Every ATM
+  switch does this for every link at configuration. And it keeps the answer: `:1242` stores
+  `&nbr_atm_state_ptr->atm_address` in the port descriptor, and
+  `ams_atm_support_v3.ex.c:4754` and `:4770` (`ams_atm_is_direct_neighbor`) dereference it during
+  the run -- a read of another node's memory that no registry call mediates.
+* `ams_atm_support_v3.ex.c:1361` and `:1390` (`ams_atm_state_info_get`) read the `atm_state` of the
+  record found by a discovery filtered on the node of the module passed in. Every caller in the
+  installation passes its own module (`ams_atm_call_control.pr.c:2626`, `ams_aal_disp_v3.pr.c:479`,
+  `ams_atm_signaling.pr.c:1390`, `ams_ipif_v4.pr.c:5438`) or the connection's application module
+  (`ams_atm_api.ex.c:338`), which is on the caller's node. So these two cross nodes only by what the
+  procedure allows, not by what its callers do; `[k49]` runs it within one node.
+
+So: with the reference's switch, **every pair of ATM nodes joined by a link must be in one
+partition**. A placement that cuts an ATM link stops at t = 0 with
+`oms_pr_attr_get (OMSC_PR_POINTER on a record of another partition)`. Lifting that refusal would not
+be enough, because of the stored pointer above. And independently of the registry, the support
+code keeps network state at file scope that every ATM node writes during the run -- the dynamic
+address pool (`ams_atm_address_resolve`, `max_address`, `address_list`), the call-reference counter
+`AmsI_Call_Count`, the network cell totals behind the cell loss ratio, the call counters
+(`sim/tools/opnet/ref_state_kinds.tsv`, 14 objects of kind `network` in the second tier): finding
+K50 marks a model that reaches them network-wide, and a network-wide model is refused in two
+partitions. In practice a network built from the reference's ATM models runs in one partition, on
+any number of threads; this module's own `atm_switch` and `atm_uni` carry no such restriction.
