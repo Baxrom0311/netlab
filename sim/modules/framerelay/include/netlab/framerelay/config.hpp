@@ -6,6 +6,7 @@
 // same tree can come from a model file instead (sim/docs/framerelay.md section 9).
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "netlab/framerelay/constants.hpp"
@@ -86,5 +87,32 @@ struct AccessConfig {
 
 void apply_config(Network& net, ObjId access_module, const AccessConfig& cfg);
 AccessConfig read_access_config(ObjId access_module);
+
+// ---- simulation efficiency (finding F13) -------------------------------------------------------
+// `FrmsT_Sim_Eff_Mode` (include/frms_interfaces_v2.h:447-454), without its "unset" member: the
+// reference caches the answer in a function-static and needs a value for "not asked yet"; here
+// each access process asks in its own `init`.
+enum class SimEfficiency : std::uint8_t {
+    TimerManagement,  // the default: no Tc timer on a policing PVC, the interval is closed lazily
+    Transmission,     // the reference bypasses its links; nothing here does (see framerelay.md)
+    All,              // both
+    None,             // a Tc timer on every PVC that has a measurement interval
+};
+
+// What the reference's `frms_sim_eff_mode_determine` (frelay/frms_support_v2.ex.c:40-112) makes
+// of the attribute's string. Its last branch is an `else`, so ANY string that is not one of the
+// other three -- a misspelling included -- is "No Sim Efficiency", and an attribute that is not
+// set at all is "Timer Management Efficiency". Both are kept.
+SimEfficiency parse_sim_efficiency(std::string_view value);
+std::string_view to_string(SimEfficiency m);
+// Whether the measurement interval is closed lazily instead of by a timer: the two modes the
+// reference tests for at frms_frad_conn_v2.pr.c:1178-1179 and :1990-1991.
+constexpr bool timer_efficiency(SimEfficiency m) {
+    return m == SimEfficiency::TimerManagement || m == SimEfficiency::All;
+}
+// Writes the simulation attribute, for a caller that builds a network in code.
+void set_sim_efficiency(Network& net, SimEfficiency m);
+// Reads it the way the model does. Only resolves inside a simulation context.
+SimEfficiency sim_efficiency_determine();
 
 }  // namespace netlab::framerelay

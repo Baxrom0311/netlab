@@ -777,6 +777,28 @@ results::SeriesBounds series_bounds_for(StatScope scope) {
     return scope == StatScope::Global ? results::SeriesBounds::global() : results::SeriesBounds::attached_undefined();
 }
 
+// The four things two registrations must share to be the same statistic, as one string: the
+// fixed-width part first, so a name cannot be mistaken for part of it.
+std::string ProcessorModule::stat_key(ObjId owner, std::string_view name, int index, StatScope scope) {
+    std::string k;
+    k.reserve(name.size() + 40);
+    k += std::to_string(static_cast<std::uint64_t>(owner));
+    k += '/';
+    k += std::to_string(static_cast<int>(scope));
+    k += '/';
+    k += std::to_string(index);
+    k += '/';
+    k += name;
+    return k;
+}
+
+std::optional<std::uint32_t> ProcessorModule::stat_lookup(ObjId owner, std::string_view name, int index,
+                                                          StatScope scope) const {
+    const auto it = stat_index_.find(stat_key(owner, name, index, scope));
+    if (it == stat_index_.end()) return std::nullopt;
+    return it->second;
+}
+
 KpResult<Stathandle> ProcessorModule::stat_obj_reg(ObjId obj, std::string_view name, int index, StatScope scope) {
     if (name.empty()) return kp_fail(KpError::InvalidArgument);
     if (!net_->valid(obj)) return kp_fail(KpError::InvalidObject);
@@ -784,10 +806,8 @@ KpResult<Stathandle> ProcessorModule::stat_obj_reg(ObjId obj, std::string_view n
     // names, not to the module that registered it, and that is the owner a selection matches and
     // the owner the results file prints. Findings U1 and K5.
     if (!net_->statistic_collected(obj, name, scope)) return Stathandle{};
-    for (std::size_t i = 0; i < stats_.size(); ++i)
-        if (stats_[i].owner == obj && stats_[i].name == name && stats_[i].dim_index == index &&
-            stats_[i].scope == scope)
-            return Stathandle{self_, static_cast<std::uint32_t>(i), 1};
+    std::string key = stat_key(obj, name, index, scope);
+    if (const auto it = stat_index_.find(key); it != stat_index_.end()) return Stathandle{self_, it->second, 1};
     StatRec rec;
     rec.name = std::string(name);
     rec.scope = scope;
@@ -795,14 +815,15 @@ KpResult<Stathandle> ProcessorModule::stat_obj_reg(ObjId obj, std::string_view n
     rec.owner = obj;
     rec.bounds = series_bounds_for(scope);
     stats_.push_back(std::move(rec));
-    return Stathandle{self_, static_cast<std::uint32_t>(stats_.size() - 1), 1};
+    const auto idx = static_cast<std::uint32_t>(stats_.size() - 1);
+    stat_index_.emplace(std::move(key), idx);
+    return Stathandle{self_, idx, 1};
 }
 
 const ProcessorModule::StatRec* ProcessorModule::find_obj_stat(ObjId obj, std::string_view name, int index,
                                                                StatScope scope) const {
-    for (const StatRec& rec : stats_)
-        if (rec.owner == obj && rec.name == name && rec.dim_index == index && rec.scope == scope) return &rec;
-    return nullptr;
+    const auto i = stat_lookup(obj, name, index, scope);
+    return i ? &stats_[*i] : nullptr;
 }
 
 KpResult<Stathandle> ProcessorModule::stat_reg(std::string_view name, int index, StatScope scope) {
@@ -815,10 +836,8 @@ KpResult<Stathandle> ProcessorModule::stat_reg(std::string_view name, int index,
     // default, so this returns early only under the scenario switch or an explicit suppression.
     // Findings U1 and K5.
     if (net_ != nullptr && !net_->statistic_collected(self_, name, scope)) return Stathandle{};
-    for (std::size_t i = 0; i < stats_.size(); ++i)
-        if (stats_[i].owner == kInvalidObjId && stats_[i].name == name && stats_[i].dim_index == index &&
-            stats_[i].scope == scope)
-            return Stathandle{self_, static_cast<std::uint32_t>(i), 1};
+    std::string key = stat_key(kInvalidObjId, name, index, scope);
+    if (const auto it = stat_index_.find(key); it != stat_index_.end()) return Stathandle{self_, it->second, 1};
     StatRec rec;
     rec.name = std::string(name);
     rec.scope = scope;
@@ -826,6 +845,7 @@ KpResult<Stathandle> ProcessorModule::stat_reg(std::string_view name, int index,
     rec.bounds = series_bounds_for(scope);
     stats_.push_back(std::move(rec));
     const auto idx = static_cast<std::uint32_t>(stats_.size() - 1);
+    stat_index_.emplace(std::move(key), idx);
     for (auto& w : wires_out_)
         if (w.stat_index == kStatIndexNone && w.src_stat == name) w.stat_index = static_cast<int>(idx);
     return Stathandle{self_, idx, 1};
@@ -860,9 +880,8 @@ KpStatus ProcessorModule::stat_rename(const Stathandle& h, std::string_view disp
 }
 
 const ProcessorModule::StatRec* ProcessorModule::find_stat(std::string_view name, int index, StatScope scope) const {
-    for (const auto& s : stats_)
-        if (s.owner == kInvalidObjId && s.name == name && s.dim_index == index && s.scope == scope) return &s;
-    return nullptr;
+    const auto i = stat_lookup(kInvalidObjId, name, index, scope);
+    return i ? &stats_[*i] : nullptr;
 }
 
 KpResult<double> ProcessorModule::instat(int index) const {
