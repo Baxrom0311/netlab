@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 50
+    open findings: 51
 
 ## Settled by a reading, and NOT a finding
 
@@ -11167,7 +11167,8 @@ should not spend it again.
   (d) by running them under ASan, (a) by the flow gate and a reading, (e) by LeakSanitizer
 - **Reference:** `atm/ams_atm_ima_support.ex.c`, `pnni/pnni_gbl_support.ex.c`,
   `atm/ams_sscop_support.ex.c`, `atm/ams_atm_gw.ex.c`, `atm/ams_atm_notif_log_support_v2.ex.c`,
-  `atm/ams_atm_support_v3.ex.c`. Line numbers below are our copies' under
+  `atm/ams_atm_support_v3.ex.c`, `atm/ams_atm_layer_v3.pr.c`, `atm/ams_atm_sw_v3.pr.c`. Line
+  numbers below are our copies' under
   `sim/modules/refport/ref/src`, four ahead of the reference's own.
   (a) `atm/ams_atm_ima_support.ex.c:806-817` -- `ams_atm_ima_num_active_ports_get` assigns
   `num_active_ports` only when the member port bandwidth is above zero (`:811-814`) and returns it
@@ -11191,7 +11192,16 @@ should not spend it again.
   (g) `atm/ams_atm_support_v3.ex.c:7721-7734` -- `ams_atm_trunk_report_print` assigns `port_num`
   only for a receiver of the trunk's link that is in the trunk's source node, and indexes the port
   array with it either way.
-- **Ours:** the sixteen files verbatim; `sim/modules/refport/tests/flow_gate_baseline.txt` (the
+  (h) `atm/ams_atm_layer_v3.pr.c:1362` -- the check `&pdesc_ptr->vp_data.vp_array[vpi_value] ==
+  OPC_NIL` compares the address of an array element with nil, so it never fires (GCC -Waddress);
+  `:1364-1365` then index the VP and VC arrays without a bound.
+  (i) `atm/ams_atm_sw_v3.pr.c:2614-2721` -- `ams_atm_sw_transmit_bgutil_cell` declares
+  `bgutil_pkptr` without an initialiser, writes it only when a PDU came out of the reassembly
+  buffer (`:2699-2702`), and tests it against OPC_NIL either way (`:2721`). The comment at
+  `:2719-2720` says it "will be NIL" in that case.
+  (j) `atm/ams_atm_sw_v3.pr.c:5796` -- the `Source_R1` state prints the temporary `CCR`, which only
+  `VD/D` writes (`:5580`); `Cell_Arrival` also enters `Source_R1` directly (case 1, APP_TRAFFIC).
+- **Ours:** the sixteen files and the three process models verbatim; `sim/modules/refport/tests/flow_gate_baseline.txt` (the
   sites of (a), (f) and (g), counted and read); `sim/modules/refport/tests/test_ip_encap_v4.cpp` (the LeakSanitizer
   suppression for (e), which is global to the test executable)
 - **What differs:** nothing between the two sides in the text. Whether the reference's kernel
@@ -11203,7 +11213,30 @@ should not spend it again.
   ASan, `attempting double-free` from `prg_list_free`). (e) 168 bytes in seven cells over the
   `[atmgw]` case. (f) whatever was on the stack, in a log no reference model writes. (g) a trunk
   report for a link not attached to the trunk's source node indexes the port array with whatever
-  was on the stack.
+  was on the stack. (h) an AAL cell on a VPI past the port's VP array reads past it. (i) a
+  background-utilisation cell whose PDU did not reassemble at once is tested against whatever was
+  on the stack. (j) the `abr_rules_port_<n>` trace prints whatever was on the stack.
 - **Tests:** `netlab_refport_tests "[atm]"` drives all sixteen files (seventeen cases, 224
   assertions) and stays off (a)-(d), (f) and (g) on purpose; `netlab_refport_flow_gate` counts
-  (a), (f) and (g).
+  (a), (f), (g), (i) and (j), and the build reads (h) (GCC -Waddress, recorded in
+  `sim/modules/refport/CMakeLists.txt`). (h)-(j) were read, not run.
+
+### K91 — two ATM formats named `atm_conn_ici`, ours and the reference's, with different fields
+
+- **Module:** atm, refport
+- **Status:** open 2026-12-23, VERIFIED -- read from both declarations
+- **Reference:** `atm/atm_conn_ici.ic.m` declares `primitive` (integer, -1), `atm conn handle`
+  (structure), `payload type` (integer), `failed port` (integer, -1) and `failed link` (integer,
+  OPC_INT_INVALID). `atm/ams_atm_layer_v3.pr.c:1149` creates it, as `AMSC_CONN_ICI`
+  (`ams_atm_api.h:29`), for the data it hands up to the AAL, and sets `primitive` at once
+  (`:1152`); `atm/ams_atm_support_v3.ex.c:8342` creates one for a failure signal.
+- **Ours:** `sim/modules/atm/src/formats.cpp:58-66` declares a format of the same name with
+  `conn_id`, `vpi`, `vci`, `category`, `clp` and `port`.
+- **What differs:** the name is the same and the layout is not, and one format registry holds one
+  declaration per name. With both modules in one network, the reference's
+  `op_ici_create ("atm_conn_ici")` gets ours, and its first `op_ici_attr_set (..., "primitive", ...)`
+  fails. `sim/modules/refport/src/atm_formats.cpp` does not declare the reference's.
+- **Observable:** no run reaches it yet. The ported models create it only on the AAL side of the
+  ATM layer, and no ported model drives that side.
+- **Tests:** none. The format is undeclared on our side, so there is nothing to run.
+

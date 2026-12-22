@@ -299,3 +299,33 @@ ams_atm_notif_log_support_v2.ex.c  conditional-uninitialized=1 sometimes-uniniti
 ams_atm_support_v3.ex.c    conditional-uninitialized=11 sometimes-uninitialized=3
 ams_tm_support.ex.c        conditional-uninitialized=1
 ams_atm_address_support.ex.c  sometimes-uninitialized=1
+
+# The ATM family's three process models, 2026-12-23. Thirteen sites, each read:
+#   ams_atm_trans_v3.pr.c:896 `intrpt_strm`, :944 `atm_cell_pkptr`, `port_value` and
+#                        `atm_cell_pk_fd_ptr` (sometimes-uninitialized) -- not reachable: each is the
+#                        case label of a FORCED state (`ATM cell`, `control cell`), and the engine
+#                        never resumes at a forced state's enter block (include/opnet_fsm.h). The
+#                        labels are entered by the `goto` from the state before, which wrote them.
+#   ams_atm_trans_v3.pr.c:991 `vpi_value`, :996 `vci_value` -- not reachable, the same shape:
+#                        `data cell` is forced and `ATM cell` writes both at :907-908.
+#   ams_atm_layer_v3.pr.c:1024 `intrpt_ici` and `intrpt_code`, :1053 `intrpt_strm`
+#                        (sometimes-uninitialized) -- not reachable, the same shape: `AAL int` and
+#                        `from mgmt` are forced, and `wait`'s exit executives write all three.
+#   ams_atm_sw_v3.pr.c:1177 `ptrx_objid` -- not reachable: the duplex arm assigns it at :1071 or
+#                        :1082, the simplex arm in every pass of the loop at :1132, and a simplex
+#                        link with no neighbour link ends the run at :1147.
+#   ams_atm_sw_v3.pr.c:2236 `num_queues` -- not reachable: :2215 assigns it for one pool and
+#                        :2232 inside the loop for several.
+#   ams_atm_sw_v3.pr.c:2721 `bgutil_pkptr` -- REAL, finding K90 (i). It is declared without an
+#                        initialiser (:2614) and written only when a PDU came out of the reassembly
+#                        buffer (:2699-2702), and :2721 tests it against OPC_NIL either way.
+#   ams_atm_sw_v3.pr.c:4921 `assoc_slot_offset`, :4943 `assoc_slot_credit` -- not reachable:
+#                        written under the flag `slot_offset_init` (:4908-4911) or with
+#                        `final_abr_parms` (:4851-4853), and read only once one of them is set.
+#   ams_atm_sw_v3.pr.c:5796 `CCR` -- REAL, finding K90 (j). `Source_R1` is entered from `VD/D`,
+#                        which writes CCR at :5580, and also straight from `Cell_Arrival` (case 1,
+#                        APP_TRAFFIC), which does not. It is read only by the `abr_rules_port_*`
+#                        trace line.
+ams_atm_trans_v3.pr.c      conditional-uninitialized=2 sometimes-uninitialized=4
+ams_atm_layer_v3.pr.c      sometimes-uninitialized=3
+ams_atm_sw_v3.pr.c         conditional-uninitialized=6

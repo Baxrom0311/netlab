@@ -802,7 +802,9 @@ add_executable(netlab_refport_tests
   tests/atm_tier1_c_probe.c
   tests/test_atm_tier1.cpp
   tests/atm_tier2_c_probe.c
-  tests/test_atm_tier2.cpp)
+  tests/test_atm_tier2.cpp
+  tests/atm_models_c_probe.c
+  tests/test_atm_models.cpp)
 # tests/tier4_c_probe.c is OURS and is C because it has to include ref/include/ip_rte_support.h,
 # which no C++ file can (tests/tier4_c_probe.h says why). It gets the reference's relaxation for
 # the same reason a ref/src file does: the diagnostics it would raise are all in the reference
@@ -818,6 +820,8 @@ set_source_files_properties(tests/igrp_tier_c_probe.c
 set_source_files_properties(tests/atm_tier1_c_probe.c
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 set_source_files_properties(tests/atm_tier2_c_probe.c
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+set_source_files_properties(tests/atm_models_c_probe.c
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 # netlab_atm: tests/test_atm_tier2.cpp runs the reference's GCRA and ours on one cell sequence.
 target_link_libraries(netlab_refport_tests PRIVATE netlab_refport netlab_atm Catch2::Catch2WithMain)
