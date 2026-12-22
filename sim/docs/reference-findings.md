@@ -10001,7 +10001,9 @@ should not spend it again.
   three `sprintf`s are in report procedures that need a link. (b) is counted by
   `netlab_refport_flow_gate` (38 sites in 36 files, was 28 in 26). (e) is why
   `refport::declare_model_attributes` exists: a CPU module built from a device document carries no
-  attributes and would otherwise run with no processor. (f) is 12404 bytes in 274 allocations over
+  attributes. Measured by removing the declarer: the resource is created with zero elements and
+  the first `Oms_Resource_Job_Insert` reads element 0 of that empty array -- AddressSanitizer,
+  `heap-buffer-overflow` at `oms_resource_support.ex.c:299`. (f) is 12404 bytes in 274 allocations over
   the 36 CPUs `tests/test_oms_resource.cpp` builds, measured by LeakSanitizer on this machine,
   GCC 15.2 Debug, every one under `oms_simple_cpu` or `oms_resource_manager`; suppressed by those
   two names, as `ip_encap_v4`'s are.
