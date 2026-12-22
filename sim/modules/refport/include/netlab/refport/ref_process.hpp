@@ -164,6 +164,10 @@ process::KpStatus register_ref_models(process::ProcessModelRegistry& reg);
 // an identical declaration by someone else is accepted, a different one is the refusal returned.
 packet::Status register_tr_formats(packet::FormatRegistry& reg);
 
+// The formats the ported ATM translator, switch and layer create -- ams_atm_cell,
+// ams_neighbor_notify, ams_qos -- from the reference's format files (src/atm_formats.cpp).
+packet::Status register_atm_formats(packet::FormatRegistry& reg);
+
 // Declares the ICI formats the ported models create and no other module of this product owns.
 // Today that is one: `oms_job_data`, which ref/src/oms_resource_support.ex.c installs on the
 // interrupt that tells a process its job on the CPU has completed. A network that runs

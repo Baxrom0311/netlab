@@ -27,6 +27,7 @@ add_library(netlab_refport
   src/ref_ip_support.cpp
   src/ref_state.cpp
   src/tr_formats.cpp
+  src/atm_formats.cpp
   src/oma_ot_shim.c
   src/struct_fields.cpp
   ref/src/oms_stat_support.ex.c

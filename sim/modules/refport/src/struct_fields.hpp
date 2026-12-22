@@ -13,6 +13,7 @@
 // Nothing opaque is ever stored in a packet or an ICI. Registration is per (format, field), from
 // the module that owns the struct -- src/ref_ip_support.cpp for the two ip_encap_v4 needs -- so
 // this file knows no protocol.
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -44,6 +45,20 @@ void register_pk_struct(std::string format, std::string field, PkStructMateriali
 void register_ici_struct(std::string format, std::string attr, IciStructMaterialiser get,
                          IciStructStore set);
 
+// A structure field whose struct is PLAIN DATA -- no pointer in it, the reference's own copy
+// procedure a byte copy and its destroy procedure op_prg_mem_free -- is CARRIED instead: the format
+// declares the field as `bytes` of the reference's bit size, and the field's value is the struct's
+// bytes, which copy and compare like any other value. The reference hands out a pointer the model
+// writes through (ref/src/ams_atm_trans_v3.pr.c:454-486 translates a cell's VPI and VCI that way),
+// so op_pk_nfd_access gives the model a view: storage holding the bytes, written back into the
+// field before the packet crosses any other KP, and freed when the packet is consumed or the
+// invocation that made the view returns (src/opnet_c_shim.cpp). `bytes` is the struct's size.
+void register_pk_carried_struct(std::string format, std::string field, std::size_t bytes);
+// 0 when (format of `pk`, field) is not a carried structure field.
+std::size_t carried_struct_size(const packet::Packet& pk, std::string_view field);
+// The views of carried fields made from this point on are released by struct_views_release(mark).
+std::size_t struct_views_mark();
+void struct_views_release(std::size_t mark);
 // nullptr when no materialiser is registered for that (format, field).
 void* materialise_pk_struct(const packet::Packet& pk, std::string_view field);
 // True when a materialiser is registered for that (packet format, field). op_pk_nfd_access asks

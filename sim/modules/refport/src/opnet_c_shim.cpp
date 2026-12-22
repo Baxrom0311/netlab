@@ -292,8 +292,57 @@ std::vector<std::tuple<std::string, std::string, ::SimT_Ici_Struct_Print_Meth>>&
 
 // Handle conversions. The C side sees opaque structs; the C++ objects live on the heap and the
 // pointer is the handle.
-npk::Packet* pk(::Packet* p) { return reinterpret_cast<npk::Packet*>(p); }
-const npk::Packet* pk(const ::Packet* p) { return reinterpret_cast<const npk::Packet*>(p); }
+//
+// A carried structure field's view (struct_fields.hpp, register_pk_carried_struct) is storage the
+// model writes through. Every conversion of a handle to the packet writes the views of that handle
+// back first, so whatever KP looks at the packet next sees what the model wrote; `take` also frees
+// them, for the KPs that consume the handle. One table per thread, because an invocation runs on
+// one thread and each view dies with the invocation that made it (struct_views_release).
+struct CarriedView {
+    const void* handle;
+    std::string field;
+    void* data;
+    std::size_t size;
+    void (*destroy)(void*);
+};
+thread_local std::vector<CarriedView> t_views;
+
+void view_free(CarriedView& v) {
+    if (v.destroy != nullptr) v.destroy(v.data);
+    else ::op_prg_mem_free(v.data);
+}
+
+void views_flush(const void* handle) {
+    for (CarriedView& v : t_views) {
+        if (v.handle != handle) continue;
+        auto* p = const_cast<npk::Packet*>(reinterpret_cast<const npk::Packet*>(handle));
+        const auto* b = static_cast<const std::byte*>(v.data);
+        (void) p->set_bytes(v.field, npk::Bytes(b, b + v.size));
+    }
+}
+
+void views_drop(const void* handle) {
+    std::erase_if(t_views, [handle](CarriedView& v) {
+        if (v.handle != handle) return false;
+        view_free(v);
+        return true;
+    });
+}
+
+npk::Packet* pk(::Packet* p) {
+    if (!t_views.empty()) views_flush(p);
+    return reinterpret_cast<npk::Packet*>(p);
+}
+const npk::Packet* pk(const ::Packet* p) {
+    if (!t_views.empty()) views_flush(p);
+    return reinterpret_cast<const npk::Packet*>(p);
+}
+// For the KPs that consume the handle: written back, then the views die with it.
+npk::Packet* take(::Packet* p) {
+    npk::Packet* r = pk(p);
+    if (!t_views.empty()) views_drop(p);
+    return r;
+}
 ::Packet* cpk(npk::Packet* p) { return reinterpret_cast<::Packet*>(p); }
 npk::Ici* ici(::Ici* p) { return reinterpret_cast<npk::Ici*>(p); }
 const npk::Ici* ici(const ::Ici* p) { return reinterpret_cast<const npk::Ici*>(p); }
@@ -464,6 +513,18 @@ std::string join_lines(const char* first, std::va_list ap) {
 }
 
 }  // namespace
+
+namespace netlab::refport {
+std::size_t struct_views_mark() { return t_views.size(); }
+void struct_views_release(std::size_t mark) {
+    while (t_views.size() > mark) {
+        CarriedView& v = t_views.back();
+        views_flush(v.handle);
+        view_free(v);
+        t_views.pop_back();
+    }
+}
+}  // namespace netlab::refport
 
 extern "C" {
 
@@ -941,7 +1002,7 @@ int op_strm_max_index_out(void) { return kp::op_strm_max_index_out().value_or(-1
 // ---- op_subq_* / op_q_* -------------------------------------------------------------------------
 int op_subq_pk_insert(int subq_index, ::Packet* pkptr, int position) {
     if (!pkptr) return OPC_QINS_FAIL;
-    std::unique_ptr<npk::Packet> owned(pk(pkptr));
+    std::unique_ptr<npk::Packet> owned(take(pkptr));
     auto r = kp::op_subq_pk_insert(subq_index, std::move(*owned), position);
     if (!r) return OPC_QINS_FAIL;
     return *r == np::QIns::Ok ? OPC_QINS_OK : OPC_QINS_FAIL;
@@ -1024,7 +1085,7 @@ void op_dist_unload(::Distribution* d) { delete reinterpret_cast<netlab::rng::Di
 }
 void op_pk_destroy(::Packet* pkptr) {
     if (!pkptr) return;
-    std::unique_ptr<npk::Packet> owned(pk(pkptr));
+    std::unique_ptr<npk::Packet> owned(take(pkptr));
     (void) kp::op_pk_destroy(*owned);
 }
 ::Packet* op_pk_copy(const ::Packet* pkptr) {
@@ -1099,7 +1160,7 @@ void op_pk_print(const ::Packet* pkptr) { if (pkptr) (void) kp::op_pk_print(*pk(
 }
 ::Compcode op_pk_nfd_set_pkt(::Packet* p, const char* f, ::Packet* inner) {
     if (!p || !inner) return OPC_COMPCODE_FAILURE;
-    std::unique_ptr<npk::Packet> owned(pk(inner));
+    std::unique_ptr<npk::Packet> owned(take(inner));
     return ok_fail(kp::op_pk_nfd_set_pkt(*pk(p), sv(f), std::move(*owned)).has_value());
 }
 ::Compcode op_pk_nfd_get_int32(const ::Packet* p, const char* f, OpT_Int32* out) {
@@ -1222,7 +1283,7 @@ unsigned field_bits(::OpT_Packet_Size size_bits, const char* who) {
 }
 ::Compcode op_pk_fd_set_pkt(::Packet* p, int i, ::Packet* inner, ::OpT_Packet_Size size_bits) {
     if (!p || !inner || i < 0) return OPC_COMPCODE_FAILURE;
-    std::unique_ptr<npk::Packet> owned(pk(inner));
+    std::unique_ptr<npk::Packet> owned(take(inner));
     return ok_fail(kp::op_pk_fd_set_pkt(*pk(p), static_cast<size_t>(i), std::move(*owned),
                                         field_bits(size_bits, "op_pk_fd_set_pkt"))
                        .has_value());
@@ -1394,7 +1455,7 @@ double op_pk_stamp_time_get(const ::Packet* p) {
 // is dead. On failure the kernel has destroyed it too, so the wrapper is freed either way.
 #define NETLAB_PK_CONSUME(_expr)                               \
     if (!pkptr) return OPC_COMPCODE_FAILURE;                   \
-    std::unique_ptr<npk::Packet> owned(pk(pkptr));             \
+    std::unique_ptr<npk::Packet> owned(take(pkptr));             \
     return ok_fail((_expr).has_value())
 
 ::Compcode op_pk_send(::Packet* pkptr, int outstrm_index) {
@@ -1468,7 +1529,7 @@ np::Sbhandle sb(::Sbhandle h) {
 // The buffer takes the segment: tr/tr_mac_op_v2.pr.c:1222 never touches data_pkptr again.
 ::Compcode op_sar_rsmbuf_seg_insert(::Sbhandle buf, ::Packet* pkptr) {
     if (buf == nullptr || pkptr == nullptr) return OPC_COMPCODE_FAILURE;
-    std::unique_ptr<npk::Packet> owned(pk(pkptr));
+    std::unique_ptr<npk::Packet> owned(take(pkptr));
     return ok_fail(kp::op_sar_rsmbuf_seg_insert(sb(buf), *owned).has_value());
 }
 int op_sar_rsmbuf_pk_count(::Sbhandle buf) {
@@ -1700,6 +1761,28 @@ bool wide_value(const npk::Packet& p, const char* field_name, std::uint64_t bits
 }  // namespace
 ::Compcode op_pk_nfd_set(::Packet* p, const char* field_name, ...) {
     if (!p) return OPC_COMPCODE_FAILURE;
+    if (const std::size_t carried = netlab::refport::carried_struct_size(*pk(p), sv(field_name)); carried != 0) {
+        // The struct form: value, copy procedure, destroy procedure, size. The packet takes the
+        // value, as the reference's does, so it becomes this handle's view of the field and the
+        // destroy procedure frees it.
+        std::va_list cap;
+        va_start(cap, field_name);
+        void* value = va_arg(cap, void*);
+        (void) va_arg(cap, void (*)(void*));
+        auto destroy = va_arg(cap, void (*)(void*));
+        const auto size = static_cast<std::uint32_t>(va_arg(cap, std::size_t));
+        va_end(cap);
+        if (value == nullptr || size != carried) return OPC_COMPCODE_FAILURE;
+        std::erase_if(t_views, [p, field_name](CarriedView& v) {
+            if (v.handle != p || v.field != field_name) return false;
+            view_free(v);
+            return true;
+        });
+        const auto* b = static_cast<const std::byte*>(value);
+        if (!pk(p)->set_bytes(sv(field_name), npk::Bytes(b, b + carried))) return OPC_COMPCODE_FAILURE;
+        t_views.push_back(CarriedView{p, field_name, value, carried, destroy});
+        return OPC_COMPCODE_SUCCESS;
+    }
     auto kind = kp::op_pk_nfd_type(*pk(p), sv(field_name));
     if (!kind) return OPC_COMPCODE_FAILURE;
     const auto bits = kp::op_pk_nfd_size(*pk(p), sv(field_name)).value_or(32);
@@ -1720,7 +1803,7 @@ bool wide_value(const npk::Packet& p, const char* field_name, std::uint64_t bits
         case npk::FieldKind::Packet: {
             auto* inner = va_arg(ap, ::Packet*);
             if (inner) {
-                std::unique_ptr<npk::Packet> owned(pk(inner));
+                std::unique_ptr<npk::Packet> owned(take(inner));
                 rc = ok_fail(kp::op_pk_nfd_set_pkt(*pk(p), sv(field_name), std::move(*owned)).has_value());
             }
             break;
@@ -1738,6 +1821,26 @@ bool wide_value(const npk::Packet& p, const char* field_name, std::uint64_t bits
 
 ::Compcode op_pk_nfd_get(const ::Packet* p, const char* field_name, ...) {
     if (!p) return OPC_COMPCODE_FAILURE;
+    if (const std::size_t carried = netlab::refport::carried_struct_size(*pk(p), sv(field_name)); carried != 0) {
+        // The get form hands the caller a copy it owns, and the reference strips the field.
+        auto bytes = pk(p)->get_bytes(sv(field_name));
+        if (!bytes || bytes->size() != carried) return OPC_COMPCODE_FAILURE;
+        std::va_list gap;
+        va_start(gap, field_name);
+        auto** out = va_arg(gap, void**);
+        va_end(gap);
+        if (out == nullptr) return OPC_COMPCODE_FAILURE;
+        *out = ::op_prg_mem_alloc(carried);
+        std::memcpy(*out, bytes->data(), carried);
+        // The get form removes the value from the packet; the views of it go with it.
+        std::erase_if(t_views, [p, field_name](CarriedView& v) {
+            if (v.handle != p || v.field != field_name) return false;
+            view_free(v);
+            return true;
+        });
+        (void) kp::op_pk_nfd_strip(*const_cast<npk::Packet*>(pk(p)), sv(field_name));
+        return OPC_COMPCODE_SUCCESS;
+    }
     auto kind = kp::op_pk_nfd_type(*pk(p), sv(field_name));
     if (!kind) return OPC_COMPCODE_FAILURE;
     const auto bits = kp::op_pk_nfd_size(*pk(p), sv(field_name)).value_or(32);
@@ -1782,6 +1885,26 @@ bool wide_value(const npk::Packet& p, const char* field_name, std::uint64_t bits
     // The reference's access form differs from the get form only for packet and struct fields,
     // where the field stays in the packet. For the scalar kinds it is the same read.
     if (!p) return OPC_COMPCODE_FAILURE;
+    if (const std::size_t carried = netlab::refport::carried_struct_size(*pk(p), sv(field_name)); carried != 0) {
+        std::va_list cap;
+        va_start(cap, field_name);
+        auto** out = va_arg(cap, void**);
+        va_end(cap);
+        if (out == nullptr) return OPC_COMPCODE_FAILURE;
+        for (CarriedView& v : t_views) {
+            if (v.handle == p && v.field == field_name) {
+                *out = v.data;
+                return OPC_COMPCODE_SUCCESS;
+            }
+        }
+        auto bytes = pk(p)->get_bytes(sv(field_name));
+        if (!bytes || bytes->size() != carried) return OPC_COMPCODE_FAILURE;
+        void* data = ::op_prg_mem_alloc(carried);
+        std::memcpy(data, bytes->data(), carried);
+        t_views.push_back(CarriedView{p, field_name, data, carried, nullptr});
+        *out = data;
+        return OPC_COMPCODE_SUCCESS;
+    }
     // A materialised structure field first: it is not declared in the format (struct_fields.hpp).
     if (netlab::refport::has_pk_struct(*pk(p), sv(field_name))) {
         void* built = netlab::refport::materialise_pk_struct(*pk(p), sv(field_name));
@@ -1871,7 +1994,7 @@ bool wide_value(const npk::Packet& p, const char* field_name, std::uint64_t bits
             auto* inner = va_arg(ap, ::Packet*);
             const int bits = va_arg(ap, int);
             if (inner) {
-                std::unique_ptr<npk::Packet> owned(pk(inner));
+                std::unique_ptr<npk::Packet> owned(take(inner));
                 rc = ok_fail(kp::op_pk_fd_set_pkt(*pk(p), i, std::move(*owned),
                                                   field_bits(bits, "op_pk_fd_set")).has_value());
             }
@@ -2361,7 +2484,7 @@ OpT_Sar_Size op_sar_buf_size(::Sbhandle buf) {
 void op_sar_segbuf_pk_insert(::Sbhandle buf, ::Packet* pkptr, VosT_Int64 label) {
     if (buf == nullptr || pkptr == nullptr) return;
     if (label < 0) unimplemented("op_sar_segbuf_pk_insert (a negative label)");
-    std::unique_ptr<npk::Packet> owned(pk(pkptr));
+    std::unique_ptr<npk::Packet> owned(take(pkptr));
     (void) kp::op_sar_segbuf_pk_insert(sb(buf), std::move(*owned), static_cast<npk::PacketId>(label));
 }
 ::Packet* op_sar_srcbuf_seg_remove(::Sbhandle buf, SimT_Sar_Size num_bits) {

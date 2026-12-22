@@ -20,6 +20,7 @@
 // state the generated code is about to `goto` is checked against the one the table sends it to.
 
 #include "netlab/refport/ref_process.hpp"
+#include "struct_fields.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -240,11 +241,13 @@ void RefProcess::run_invocation(std::size_t state_index, bool entering) {
     // next invocation on this thread would otherwise run against this one's. The end is already
     // recorded in Network::end_simulation, so nothing here reports it a second time.
     bool ended = false;
+    const std::size_t views = struct_views_mark();
     try {
         model_.invoke();
     } catch (const SimEnded&) {
         ended = true;
     }
+    struct_views_release(views);
     const bool started = phase_started_;
     g_frame = saved;
     block_ = -1;

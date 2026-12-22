@@ -46,6 +46,24 @@ void register_ici_struct(std::string format, std::string attr, IciStructMaterial
     ici_registry()[Key{std::move(format), std::move(attr)}] = IciEntry{get, set};
 }
 
+static std::map<Key, std::size_t>& carried_registry() {
+    static std::map<Key, std::size_t> r;
+    return r;
+}
+
+void register_pk_carried_struct(std::string format, std::string field, std::size_t bytes) {
+    const std::lock_guard lk(registry_mutex());
+    carried_registry()[Key{std::move(format), std::move(field)}] = bytes;
+}
+
+std::size_t carried_struct_size(const packet::Packet& pk, std::string_view field) {
+    const auto& fmt = pk.format();
+    if (!fmt) return 0;
+    const std::lock_guard lk(registry_mutex());
+    const auto it = carried_registry().find(Key{fmt->name(), std::string(field)});
+    return it == carried_registry().end() ? 0 : it->second;
+}
+
 bool has_pk_struct(const packet::Packet& pk, std::string_view field) {
     auto fmt = kp::op_pk_format(pk);
     if (!fmt) return false;

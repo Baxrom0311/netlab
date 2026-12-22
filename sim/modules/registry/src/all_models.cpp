@@ -44,6 +44,7 @@ RegisterResult register_all_process_models(process::Network& net, apps::EnvPtr e
     // See the header for why refport is first and udp is before apps.
     note(r.refusals, "refport::register_ref_models", refport::register_ref_models(net.models()));
     note(r.refusals, "refport::register_tr_formats", refport::register_tr_formats(net.formats()));
+    note(r.refusals, "refport::register_atm_formats", refport::register_atm_formats(net.formats()));
     note(r.refusals, "udp::register_udp", udp::register_udp(net));
     apps::register_models(net, env);
     arp::register_arp(net);
