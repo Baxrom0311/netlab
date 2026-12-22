@@ -660,15 +660,33 @@ One thing of ours had to follow: `ip_addr_pkg_ready` remembered "initialised" on
 now remembers it per image.
 
 **What it costs.** Measured by `netlab_refport_tests "K50 measure*"` (the hidden case in
-`refport/tests/test_tr_ring.cpp`), GCC 15.2.0, Debug with ASan and UBSan, one run: the two ranges
-are 15 744 and 8 898 bytes, held once; an empty `Network` built and destroyed takes 359
-microseconds, which bounds the reset from above. **And memory that is never given back:** for
-every network that ran reference code, a copy of the ranges as it left them (221 778 bytes after
-ten three-station rings, which is nine copies) and every block its reference code allocated and
-did not free. The copies are kept so that those blocks stay reachable; the reference frees none of
-them either, its process ends. One run costs what it always did; a sweep of N runs in one process
-holds N runs' worth. Reclaiming it needs the kernel shim to track every block and handle it gives
-reference code, which it does not.
+`refport/tests/test_tr_ring.cpp`), Debug with ASan and UBSan, one run each, 2026-12-22:
+
+| | GCC 15.2.0 | Clang 21.1.8 |
+|---|---|---|
+| initialised statics saved at load, bytes | 15 744 | 58 688 |
+| zero-initialised statics saved at load, bytes | 8 898 | 5 760 |
+| an empty `Network`, built and destroyed, microseconds (bounds the reset from above) | 10.4 | 35.5 |
+| kept after ten three-station rings, bytes (nine copies of the two ranges) | 221 778 | 580 032 |
+
+The sizes are the sanitizers' as much as the reference's: the 137 objects themselves are 4 908
+bytes by the audit's size column, the rest is redzone and padding. A range nothing has written since the last image is compared and
+left alone, so a `Network` that runs no reference code pays one comparison.
+**And memory that is never given back:** for every network that ran reference code, a copy of the
+ranges as it left them and every block its reference code allocated and did not free. The copies
+are kept so that those blocks stay reachable; the reference frees none of them either, its
+process ends. One run costs what it always did; a sweep of N runs in one process holds N runs'
+worth. Reclaiming it needs the kernel shim to track every block and handle it gives reference
+code, which it does not.
+
+**The two compilers lay the objects out differently, and the launcher follows both.** GCC puts a
+file's objects in `.data` and `.bss`. Clang with ASan gives each global a section of its own and
+keeps in the plain `.data` what is the sanitizers' - UBSan's record of which source locations it
+has reported. Measured on the way: with the plain sections moved under Clang as well, every
+network rewound that record, one shift at `ip_addr_v4.ex.c:1561` was reported once per network,
+and `netlab_refport_tests` took 125 s under ctest. So when an object has per-object sections the
+plain two are left, and the launcher fails the compile, by name, for any data object found in
+them that is not a sanitizer's.
 
 **What it does not do.** There is one set of statics in the address space, so two networks that
 are alive *at the same time* cannot have one each. The first to begin while none was alive owns

@@ -61,8 +61,10 @@ target_include_directories(netlab_refport PUBLIC include ref/include)
 # after it is compiled, so that src/ref_state.cpp can put the reference's statics back to their
 # load-time image when a Network begins. The launcher and its reasons: cmake/cc_ref_state_sections.sh.
 find_program(NETLAB_OBJCOPY NAMES objcopy llvm-objcopy REQUIRED)
+find_program(NETLAB_READELF NAMES readelf llvm-readelf REQUIRED)
+find_program(NETLAB_OBJDUMP NAMES objdump llvm-objdump REQUIRED)
 set_target_properties(netlab_refport PROPERTIES
-  C_COMPILER_LAUNCHER "${CMAKE_COMMAND};-E;env;NETLAB_OBJCOPY=${NETLAB_OBJCOPY};${CMAKE_CURRENT_SOURCE_DIR}/cmake/cc_ref_state_sections.sh")
+  C_COMPILER_LAUNCHER "${CMAKE_COMMAND};-E;env;NETLAB_OBJCOPY=${NETLAB_OBJCOPY};NETLAB_READELF=${NETLAB_READELF};NETLAB_OBJDUMP=${NETLAB_OBJDUMP};${CMAKE_CURRENT_SOURCE_DIR}/cmake/cc_ref_state_sections.sh")
 # vos.h:31 is `#error ** Missing host type definition **` unless one host macro is set; of the
 # ones it accepts this is the one that matches this machine. Without it 255 of the 555 reference
 # sources stop at the preprocessor.

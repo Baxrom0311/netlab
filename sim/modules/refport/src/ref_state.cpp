@@ -51,31 +51,41 @@ struct Range {
     std::vector<unsigned char> image;
 };
 
-// Byte loops, uninstrumented: under ASan the ranges contain the redzones between the reference's
-// globals, and memcpy's interceptor would report the copy for crossing them. The redzone BYTES
-// are application memory nobody reads; only the shadow says they are poisoned, and the shadow is
-// not touched.
-__attribute__((no_sanitize("address"), noinline)) void save(Range& r) {
-    const std::size_t n = static_cast<std::size_t>(r.end - r.begin);
-    r.image.resize(n);
-    unsigned char* out = r.image.data();
-    for (std::size_t i = 0; i < n; ++i) out[i] = r.begin[i];
-}
-__attribute__((no_sanitize("address"), noinline)) void restore(const Range& r) {
-    const std::size_t n = r.image.size();
-    const unsigned char* in = r.image.data();
-    for (std::size_t i = 0; i < n; ++i) r.begin[i] = in[i];
-}
+// Word loops, uninstrumented, and deliberately not memcpy / memcmp. Under ASan the ranges contain
+// the redzones between the reference's globals, and the interceptors of those two would report
+// the copy for crossing them. The redzone BYTES are application memory nobody reads; only the
+// shadow says they are poisoned, and the shadow is not touched. Eight bytes at a time because the
+// development build does not optimise and the ranges are not small: byte loops made an empty
+// Network cost 4.0 ms under Clang when the ranges there were 250 kilobytes.
+using Word = std::uint64_t __attribute__((may_alias, aligned(1)));
 
-// Whether the range still is its load-time image, and a copy of it as it stands.
-__attribute__((no_sanitize("address"), noinline)) bool pristine(const Range& r) {
-    for (std::size_t i = 0; i < r.image.size(); ++i)
-        if (r.begin[i] != r.image[i]) return false;
+__attribute__((no_sanitize("address"), noinline)) void copy_range(unsigned char* to, const unsigned char* from,
+                                                                  std::size_t n) {
+    std::size_t i = 0;
+    for (; i + sizeof(Word) <= n; i += sizeof(Word))
+        *reinterpret_cast<Word*>(to + i) = *reinterpret_cast<const Word*>(from + i);
+    for (; i < n; ++i) to[i] = from[i];
+}
+__attribute__((no_sanitize("address"), noinline)) bool same_range(const unsigned char* a, const unsigned char* b,
+                                                                  std::size_t n) {
+    std::size_t i = 0;
+    for (; i + sizeof(Word) <= n; i += sizeof(Word))
+        if (*reinterpret_cast<const Word*>(a + i) != *reinterpret_cast<const Word*>(b + i)) return false;
+    for (; i < n; ++i)
+        if (a[i] != b[i]) return false;
     return true;
 }
-__attribute__((no_sanitize("address"), noinline)) std::vector<unsigned char> copy_of(const Range& r) {
+
+void save(Range& r) {
+    r.image.resize(static_cast<std::size_t>(r.end - r.begin));
+    copy_range(r.image.data(), r.begin, r.image.size());
+}
+void restore(const Range& r) { copy_range(r.begin, r.image.data(), r.image.size()); }
+// Whether the range still is its load-time image, and a copy of it as it stands.
+bool pristine(const Range& r) { return same_range(r.begin, r.image.data(), r.image.size()); }
+std::vector<unsigned char> copy_of(const Range& r) {
     std::vector<unsigned char> out(r.image.size());
-    for (std::size_t i = 0; i < out.size(); ++i) out[i] = r.begin[i];
+    copy_range(out.data(), r.begin, out.size());
     return out;
 }
 
@@ -104,10 +114,13 @@ void created(const void* id) {
     State& s = state();
     std::lock_guard lk(s.mu);
     if (s.live++ == 0) {
-        if (!pristine(s.data)) s.left_behind.push_back(copy_of(s.data));
-        if (!pristine(s.bss)) s.left_behind.push_back(copy_of(s.bss));
-        restore(s.data);
-        restore(s.bss);
+        // A range nothing has written since the last image is left alone: most Networks of most
+        // programs run no reference code at all, and for them this is one comparison.
+        for (Range* r : {&s.data, &s.bss}) {
+            if (pristine(*r)) continue;
+            s.left_behind.push_back(copy_of(*r));
+            restore(*r);
+        }
         s.owner = id;
         ++s.resets;
     }
