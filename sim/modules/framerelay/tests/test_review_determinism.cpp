@@ -394,25 +394,33 @@ TEST_CASE("the order the FRAD and the module above it were registered in changes
     // of them in each interval, and the frames at 0.100, 0.200, 0.300 and 0.400 s land exactly on
     // a Tc boundary. At each of those four instants the FRAD sees its own Tc self interrupt and
     // the frame from the module above at the same picosecond, in the order their module ids give.
+    //
+    // That tie exists only where there is a Tc timer, which since finding F13 is the "No Sim
+    // Efficiency" mode; the first two runs ask for it. The last two are the reference's default,
+    // where a policing PVC has no timer and so nothing to tie with, and they have to agree with
+    // each other just the same.
     const AccessPvc p = pvc(16, 64'000, 6400, 3200);
     const std::vector<SendSpec> sends = {SendSpec{0.0, 100, 0.005, 928, 0}};
     std::vector<std::string> shapes;
     std::vector<std::vector<double>> buc;
-    for (const bool app_first : {false, true}) {
-        OrderRig r(app_first, p, sends);
-        REQUIRE(r.net.run_until(sec(0.6), true));
-        const FrAccess* a = r.access();
-        REQUIRE(a != nullptr);
-        const PolicerCounters& c = a->policer_counters(0);
-        shapes.push_back(std::format("offered {} conforming {} tagged {} discarded {} forwarded {} lattice {}",
-                                     c.frames_offered, c.frames_conforming, c.frames_tagged, c.frames_discarded,
-                                     c.bits_forwarded, a->policer(0)->interval_start().ps()));
-        std::vector<double> v;
-        const auto* s = r.net.local_stat(r.fr, stat_name::kPvcBitUsageCounter, 0);
-        if (s != nullptr) {
-            for (const auto& sm : *s) v.push_back(sm.value);
+    for (const SimEfficiency mode : {SimEfficiency::None, SimEfficiency::TimerManagement}) {
+        for (const bool app_first : {false, true}) {
+            OrderRig r(app_first, p, sends);
+            set_sim_efficiency(r.net, mode);
+            REQUIRE(r.net.run_until(sec(0.6), true));
+            const FrAccess* a = r.access();
+            REQUIRE(a != nullptr);
+            const PolicerCounters& c = a->policer_counters(0);
+            shapes.push_back(std::format("offered {} conforming {} tagged {} discarded {} forwarded {} lattice {}",
+                                         c.frames_offered, c.frames_conforming, c.frames_tagged, c.frames_discarded,
+                                         c.bits_forwarded, a->policer(0)->interval_start().ps()));
+            std::vector<double> v;
+            const auto* s = r.net.local_stat(r.fr, stat_name::kPvcBitUsageCounter, 0);
+            if (s != nullptr) {
+                for (const auto& sm : *s) v.push_back(sm.value);
+            }
+            buc.push_back(std::move(v));
         }
-        buc.push_back(std::move(v));
     }
     INFO("fr first:  " << shapes[0]);
     INFO("app first: " << shapes[1]);
@@ -422,6 +430,17 @@ TEST_CASE("the order the FRAD and the module above it were registered in changes
     // five intervals the traffic covers, whichever order the tie came out in.
     REQUIRE(buc[0].size() >= 5);
     for (std::size_t k = 0; k < 5; ++k) CHECK(buc[0][k] == 20'000.0);
+
+    // The same two orders with no timer. The boundary test is strict there
+    // (frms_frad_conn_v2.pr.c:1181), so the frame AT 0.100 s still belongs to the interval ending
+    // at 0.100 s: 21 frames in the first interval and 20 in each of the next three. Each is
+    // written when the first frame after it is tested, and the last one -- 0.400 to 0.500 s, 19
+    // frames -- never is, because no frame comes after it.
+    INFO("no timer, fr first:  " << shapes[2]);
+    INFO("no timer, app first: " << shapes[3]);
+    CHECK(shapes[2] == shapes[3]);
+    CHECK(buc[2] == buc[3]);
+    CHECK(buc[2] == std::vector<double>{21'000.0, 20'000.0, 20'000.0, 20'000.0});
 }
 
 // ---- the switch's congestion status describes the buffer that was just evaluated --------------

@@ -198,6 +198,10 @@ TEST_CASE("the PVC's CIR policing acts on IP traffic too", "[framerelay][ip]") {
     IpOverFr n({ipt::SendSpec{1.0, "10.0.0.2", "", 4000, 0, netlab::ip::kTtlUnset, false,
                               netlab::ip::kIfaceInvalid, -1, 1024, 80, 6, 0.001}},
                {}, 64'000, 8464, 0);
+    // The three frames behind the dropped one are moved on by the Tc TIMER, so this case asks for
+    // one: the reference's default, timer management efficiency, runs none on a policing PVC
+    // (finding F13, tests/test_sim_efficiency.cpp).
+    set_sim_efficiency(n.topo.net(), SimEfficiency::None);
     REQUIRE(n.topo.run(fsec(2.0)));
     const FrAccess* a1 = n.access(n.fr1);
     REQUIRE(a1 != nullptr);

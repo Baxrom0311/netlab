@@ -56,6 +56,9 @@ TEST_CASE("a source above CIR is tagged and then dropped, exactly where the arit
     // 0.5 s: five whole measurement intervals of 20 frames each.
     const AccessPvc p = pvc(16, 64'000, 6400, 3200, 0, "policed");
     Rig r(p, {SendSpec{1.0, 100, 0.005, 928, 0}});
+    // This case is about the Tc TIMER, so it asks for one: the reference's default, timer
+    // management efficiency, runs none on a policing PVC (finding F13, tests/test_sim_efficiency.cpp).
+    set_sim_efficiency(r.net.network(), SimEfficiency::None);
     REQUIRE(r.net.run(sec(2.0)));
 
     const FrAccess* acc = r.acc();
@@ -130,6 +133,9 @@ TEST_CASE("the measurement interval is a hard boundary, not a sliding window",
     // would not have let the frames after the stall through either.
     const AccessPvc p = pvc(16, 64'000, 6400, 0);
     Rig r(p, {SendSpec{0.099, 7, 0, 928, 0}, SendSpec{0.101, 7, 0, 928, 0}});
+    // This case is about the Tc TIMER, so it asks for one: the reference's default, timer
+    // management efficiency, runs none on a policing PVC (finding F13, tests/test_sim_efficiency.cpp).
+    set_sim_efficiency(r.net.network(), SimEfficiency::None);
     REQUIRE(r.net.run(sec(1.0)));
     const PolicerCounters& pc = r.acc()->policer_counters(0);
     CHECK(pc.frames_offered == 14);
@@ -173,6 +179,9 @@ TEST_CASE("the Bit Usage Counter statistic is the value each interval reached",
     // at the end of each interval it runs in.
     const AccessPvc p = pvc(16, 64'000, 6400, 3200);
     Rig r(p, {SendSpec{0.0, 100, 0.005, 928, 0}});
+    // This case is about the Tc TIMER, so it asks for one: the reference's default, timer
+    // management efficiency, runs none on a policing PVC (finding F13, tests/test_sim_efficiency.cpp).
+    set_sim_efficiency(r.net.network(), SimEfficiency::None);
     REQUIRE(r.net.run(sec(0.6)));
     const auto samples = r.net.stat(r.a, stat_name::kPvcBitUsageCounter, 0);
     REQUIRE(samples.size() >= 5);
@@ -294,6 +303,9 @@ TEST_CASE("F4 a frame is charged to the interval the line is given to it, not th
     // 647.7 us and the ten cannot all be tested at 1.05.
     const AccessPvc p = pvc(16, 64'000, 6400, 0, 0, "policed");
     Rig r(p, {SendSpec{1.05, 10, 0, 928, 0}});
+    // This case is about the Tc TIMER, so it asks for one: the reference's default, timer
+    // management efficiency, runs none on a policing PVC (finding F13, tests/test_sim_efficiency.cpp).
+    set_sim_efficiency(r.net.network(), SimEfficiency::None);
     REQUIRE(r.net.run(sec(2.0)));
     const PolicerCounters& pc = r.acc()->policer_counters(0);
     CHECK(pc.frames_offered == 10);
@@ -350,6 +362,9 @@ TEST_CASE("F8 two PVCs on one port arbitrate for it, they do not share one queue
     const ObjId s = net.add_switch("s", cs);
     REQUIRE(net.link(a, 0, s, 0, SimTime{}));
     REQUIRE(net.link(s, 1, b, 0, SimTime{}));
+    // This case is about the Tc TIMER, so it asks for one: the reference's default, timer
+    // management efficiency, runs none on a policing PVC (finding F13, tests/test_sim_efficiency.cpp).
+    set_sim_efficiency(net.network(), SimEfficiency::None);
     REQUIRE(net.run(sec(2.0)));
 
     // Both PVCs get nine frames through and lose one to the policer either way: what differs is

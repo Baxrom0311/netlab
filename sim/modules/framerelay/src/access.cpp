@@ -124,6 +124,9 @@ const Policer* FrAccess::policer(std::size_t pvc) const {
 void FrAccess::init_enter() {
     const ObjId self = op_id_self().value_or(kInvalidObjId);
     cfg_ = read_access_config(self);
+    // `fr_sim_eff_mode = frad_ptc_mem_ptr1->sim_eff_status` (frms_frad_conn_v2.pr.c:1981), which
+    // the manager filled from `frms_sim_eff_mode_determine`. Finding F13.
+    sim_eff_ = sim_efficiency_determine();
     stream_ports_init();
     const SimTime now = op_sim_time().value_or(SimTime{});
 
@@ -172,11 +175,12 @@ void FrAccess::init_enter() {
         p.credit_bytes = 0;
         register_pvc_stats(p, k);
         // The first Tc interrupt is one interval after the process starts, which anchors the
-        // interval lattice at the start of the run rather than at the first frame (fact F3).
+        // interval lattice at the start of the run rather than at the first frame (fact F3). With
+        // timer management efficiency on there is none: the reference records the boundary and
+        // the start time and schedules nothing (frms_frad_conn_v2.pr.c:1990-2002), and the
+        // lattice is anchored by `Policer`'s own start time just the same. Finding F13.
         const SimTime tc = p.policer.interval();
-        if (tc != SimTime::max() && tc.ps() > 0) {
-            (void)op_intrpt_schedule_self(now + tc, kIntervalCodeBase + static_cast<int>(k));
-        }
+        if (runs_interval_timer(p)) schedule_interval(k, now + tc);
     }
 
     std::int32_t ports = 1;
@@ -199,6 +203,23 @@ void FrAccess::init_enter() {
     if (auto h = op_stat_reg(stat_name::kThroughputPacketsSec, OPC_STAT_INDEX_NONE, OPC_STAT_GLOBAL))
         g_tput_pkts_sec_ = *h;
     if (auto h = op_stat_reg(stat_name::kResidualErrorRate, OPC_STAT_INDEX_NONE, OPC_STAT_GLOBAL)) g_rer_ = *h;
+}
+
+bool FrAccess::runs_interval_timer(const PvcState& p) const {
+    const SimTime tc = p.policer.interval();
+    if (tc == SimTime::max() || tc.ps() <= 0) return false;
+    if (!timer_efficiency(sim_eff_)) return true;
+    // Timer management efficiency. A policing PVC has no timer: `Policer::offer_lazy` closes its
+    // intervals when a frame is tested. A shaping PVC with a real CIR keeps its timer HERE, and
+    // that is ours, not the reference's: there the credit is brought up to date lazily
+    // (`frms_frad_conn_credit_info_update`, `:1004-1057`) and the timer is scheduled only while a
+    // frame is waiting for credit (`:936-942`). Finding F15 says what that leaves different.
+    return p.cfg.traffic_shaping && p.policer.mode() == RateMode::Policed;
+}
+
+void FrAccess::schedule_interval(std::size_t pvc, SimTime at) {
+    tc_scheduled_ += 1;
+    (void)op_intrpt_schedule_self(at, kIntervalCodeBase + static_cast<int>(pvc));
 }
 
 void FrAccess::register_pvc_stats(PvcState& p, std::size_t index) {
@@ -648,7 +669,16 @@ FrAccess::TxResult FrAccess::transmit_attempt(std::size_t index) {
     // reference's shaping branch; it is not conformance-tested as well.
     const bool credit_governed = p.cfg.traffic_shaping && p.policer.mode() == RateMode::Policed;
     if (!credit_governed) {
-        const PolicerVerdict v = p.policer.offer(now, bits);
+        // With no Tc timer the conformance test closes the interval itself, and what it closed is
+        // written where the reference writes it: `op_stat_write_t (frms_buc_lhandle, (double)
+        // bit_usage_counter, next_meas_intvl_start_time)` (frms_frad_conn_v2.pr.c:1184-1188) --
+        // one sample, dated at the boundary that went by and not at the present. Finding F13.
+        std::optional<ClosedInterval> closed;
+        const PolicerVerdict v =
+            timer_efficiency(sim_eff_) ? p.policer.offer_lazy(now, bits, closed) : p.policer.offer(now, bits);
+        if (closed && op_stat_valid(p.buc)) {
+            (void)op_stat_write_t(p.buc, static_cast<double>(closed->reached), closed->at);
+        }
         // The reference writes the per-PVC residual error rate once for every frame that went
         // through the conformance test - not only for the ones it dropped - and the ratio is
         // over the frames that were tested, so a frame refused earlier (an oversize payload)
@@ -728,10 +758,7 @@ void FrAccess::handle_interval(std::size_t which) {
     // is what lets a queue that stalled on a non-conforming frame move again once the
     // measurement interval has rolled over (F4).
     transmit_handler(which);
-    const SimTime tc = p.policer.interval();
-    if (tc != SimTime::max() && tc.ps() > 0) {
-        (void)op_intrpt_schedule_self(now + tc, kIntervalCodeBase + static_cast<int>(which));
-    }
+    if (runs_interval_timer(p)) schedule_interval(which, now + p.policer.interval());
 }
 
 // ---- inbound -----------------------------------------------------------------------------------
