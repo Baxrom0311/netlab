@@ -229,9 +229,9 @@ telecom_switch.pr.c
 fddi_notif_log_support.ex.c
 fddi_support.ex.c
 
-# The ATM family's first tier, 2026-12-22 (sim/tools/opnet/census/atm_closure.py; finding K86).
+# The ATM family's first tier, 2026-12-22 (sim/tools/opnet/census/atm_closure.py; finding K90).
 # Six sites in two files, each read:
-#   ams_atm_ima_support.ex.c:811 `num_active_ports` -- REAL, finding K86 (a).
+#   ams_atm_ima_support.ex.c:811 `num_active_ports` -- REAL, finding K90 (a).
 #                        ams_atm_ima_num_active_ports_get assigns it only when the member port
 #                        bandwidth is above zero (:811-814) and returns it either way (:817).
 #   ams_atm_ima_support.ex.c:184 `tmp_entry_ptr` -- not reachable. :152 assigns it when the cache
@@ -264,7 +264,7 @@ ams_atm_rte_support.ex.c
 #   ams_atm_notif_log_support_v2.ex.c:886 `pcr` -- not reachable from the reference's callers.
 #                        :802-810 assign it when rev_dir_flag is OPC_FALSE and :812-820 when it
 #                        is OPC_TRUE; the flag is a Boolean every caller passes as one of the two.
-#   ams_atm_notif_log_support_v2.ex.c:1315 `protocol_str` -- REAL, finding K86 (f).
+#   ams_atm_notif_log_support_v2.ex.c:1315 `protocol_str` -- REAL, finding K90 (f).
 #                        ams_ipif_bgutil_over_non_pvc_log_write assigns it only for a non-nil
 #                        pvx_matching_info_ptr (:1315-1333) and prints it either way (:1336).
 #                        Nothing in the installation calls the procedure.
@@ -284,7 +284,7 @@ ams_atm_rte_support.ex.c
 #                        :6692-6706 assign the status for each.
 #   ams_atm_support_v3.ex.c:7400 `pvx_info` -- not reachable: the arm runs only when the loop at
 #                        :7377-7382 broke, after assigning it.
-#   ams_atm_support_v3.ex.c:7734 `port_num` -- REAL, finding K86 (g). ams_atm_trunk_report_print
+#   ams_atm_support_v3.ex.c:7734 `port_num` -- REAL, finding K90 (g). ams_atm_trunk_report_print
 #                        assigns it only for a receiver of the link that is in the trunk's source
 #                        node (:7721-7731) and indexes the port array with it either way (:7734).
 #   ams_tm_support.ex.c:1137 `per_vc_queue_index` -- not reachable from the reference's caller:

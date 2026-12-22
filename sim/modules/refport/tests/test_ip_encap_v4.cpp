@@ -95,7 +95,7 @@ extern "C" const char* __lsan_default_suppressions() {
     return "leak:ip_encap_v4\n"
            // ams_atm_gw.ex.c:296 frees each visited record, and :301 -> :699 then frees the LIST with
            // op_prg_mem_free, which leaves its cells: 24 bytes per module walked, per call. The
-           // reference's own defect (finding K86 (e)).
+           // reference's own defect (finding K90 (e)).
            "leak:ams_atm_gw_neighbor_query\n"
            "leak:ip_address_pkg_init\n"
            "leak:tr_mac_op_v2\n"

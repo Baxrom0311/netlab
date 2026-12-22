@@ -133,7 +133,7 @@ TEST_CASE("ams_atm_route_lookup: the n-th best next hop of a class, or the one t
 TEST_CASE("pnni_gbl_support hands out one of each network-wide table, and one topology database per node",
           "[refport][ex][atm][pnnigbl]") {
     // NOT driven: pnni_gbl_support_load_balancing_scheme_get for a node nobody set, once the table
-    // exists. :110 gets a nil item and :114 dereferences it (finding K86 (b)).
+    // exists. :110 gets a nil item and :114 dereferences it (finding K90 (b)).
     A1GblSeen s{};
     Script script;
     script.begin = [&s] { a1_gbl_probe(&s); };
@@ -255,7 +255,7 @@ TEST_CASE("ams_sscop_support: PDU names, parameter blocks by kind, and the retra
 TEST_CASE("ams_atm_ima_support: round robin over the working member ports, and a flow's outgoing identity per port",
           "[refport][ex][atm][atmima]") {
     // NOT driven: ams_atm_ima_num_active_ports_get with a member bandwidth of zero, which returns
-    // a value nothing assigned (:811-818, finding K86 (a)); and the procedures that read a port
+    // a value nothing assigned (:811-818, finding K90 (a)); and the procedures that read a port
     // configuration table, which need the switch's compound attributes.
     A1ImaSeen s{};
     Script script;

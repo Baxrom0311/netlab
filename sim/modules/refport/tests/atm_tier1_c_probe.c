@@ -129,7 +129,7 @@ void a1_gbl_probe(A1GblSeen* s)
     s->lb_after_a = pnni_gbl_support_load_balancing_scheme_get(node_a);
     s->lb_after_b = pnni_gbl_support_load_balancing_scheme_get(node_b);
     /* A node's scheme is NOT set a second time here: :93-95 allocate a new int and hand the hash
-     * package an `old_contents` nothing reads, so the replaced one is lost (finding K86 (c)). */
+     * package an `old_contents` nothing reads, so the replaced one is lost (finding K90 (c)). */
     /* :130-148 one database per NODE of the caller, created empty on first request */
     tdb = pnni_gbl_support_djk_tdb_get();
     s->tdb_same = tdb != OPC_NIL && tdb == pnni_gbl_support_djk_tdb_get();
@@ -298,7 +298,7 @@ void a1_sscop_probe(A1SscopSeen* s)
     s->stat_copy_first = s->stat_copy_size > 0 ? *(int*)op_prg_list_access(st_copy->elem_list_ptr, 0) : -1;
     /* :608 op_prg_list_elems_copy puts the SAME element pointers in the copy's list, and :541
      * frees a list's elements with it; so destroying a STAT and its copy through the file's own
-     * procedure frees each element twice (finding K86 (d), run once: AddressSanitizer stops at
+     * procedure frees each element twice (finding K90 (d), run once: AddressSanitizer stops at
      * :541). The copy is emptied by hand here so that only the original frees them. */
     s->stat_copy_shares_elements = op_prg_list_access(st_copy->elem_list_ptr, 0) == (void*)elem;
     while (op_prg_list_size(st_copy->elem_list_ptr) > 0) op_prg_list_remove(st_copy->elem_list_ptr, OPC_LISTPOS_HEAD);

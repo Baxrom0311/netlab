@@ -11160,7 +11160,7 @@ should not spend it again.
   (e) and fails if the count moves. (b) and (c) have no test: the case here registers no queue
   statistics and asks for no convergence file.
 
-### K86 — what the ATM family's support files get wrong in their own code
+### K90 — what the ATM family's support files get wrong in their own code
 
 - **Module:** refport (atm, pnni)
 - **Status:** open 2026-12-22, VERIFIED -- the reference's, compiled and not patched; (b), (c) and

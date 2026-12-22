@@ -464,7 +464,7 @@ set_source_files_properties(ref/src/ams_atm_support_v3.ex.c
 #     and `from mgmt` (:1053). Same shape as the translator's.
 #   * -Waddress, GCC alone, :1362: `&pdesc_ptr->vp_data.vp_array[vpi_value] == OPC_NIL` is the
 #     address of an array element and is never nil, so the check never fires. A reference defect,
-#     finding K86 (h).
+#     finding K90 (h).
 #   * -Wstringop-overread, GCC alone, two sites at :233: oms_aa_address_handle_get declares its two
 #     parameters `const char [128]` and is passed 12- and 8-byte literals. It reads them with strcmp
 #     and strcpy only (ref/src/oms_auto_addr_support.ex.c), up to the terminator. Harmless.

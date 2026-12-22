@@ -1386,7 +1386,7 @@ files, 20574 lines -- tier 1, ten files (`ams_atm_gw`, `ams_atm_sim_attr_cache`,
 procedure is refused by name: `ip_support_traf_characteristic_destroy`
 (`src/ref_ip_support.cpp`), reached from `ams_atm_api.ex.c:227` and `:230` only for a connection
 carrying IP traffic characteristics. The reference's own defects found on the way are finding
-K86. **No reference ATM process model runs yet**, so no device moves: each of the three cheapest
+K90. **No reference ATM process model runs yet**, so no device moves: each of the three cheapest
 roots still needs its `FsmDef` table, its attributes (the switch's port and buffer configuration are
 compound), the `ams_atm_cell` format -- which this module calls `atm_cell` -- and its ICIs.
 `ams_atm_trans_v3.pr.c` compiles under both compilers with no diagnostic; `ams_atm_sw_v3.pr.c`
