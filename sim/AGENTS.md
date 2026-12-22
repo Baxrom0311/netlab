@@ -75,7 +75,10 @@ across two waves a defect appeared only on the merged tree while both branches p
 documents"). The sweep for #267 on 2026-12-22 found 87 figure blocks across 29 documents with no
 producer in the tree - two cost harnesses kept outside the repository, "throwaway" programs, a
 1000-seed sweep, scratch copies - and one published MD5 that 17 later commits to the module had
-made stale without anything noticing. Put the harness in a `[.][measure]` case or `bench/`, record
+made stale without anything noticing. The repair round committed producers for the widest of them
+(`netlab-validate sweep`, and `[.][measure]` cases in the wireless and framerelay suites); the
+ledger now holds 73 such rows in 29 documents, and every one is labelled in place
+(`python3 sim/tools/audit/figure_provenance.py` prints the current count). Put the harness in a `[.][measure]` case or `bench/`, record
 the command, and never publish a hash that no test asserts and no committed program prints.
 
 ## 6. What a number means

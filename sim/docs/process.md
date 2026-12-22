@@ -255,6 +255,9 @@ affected. Finding K42 has the measurement and the three sites it still does not 
 therefore costs nothing where it matters, and a model that is known to end at a fixed horizon can
 set `end_lookahead = SimTime::max()` to get the kernel's unbounded run-ahead back.
 
+UNREPRODUCIBLE (2026-12-21, `617b6544`): a census taken by a method that has no tool in the tree;
+finding K42 in `sim/docs/reference-findings.md` says so.
+
 The earlier design derived the grace from `Simulation::min_cross_lookahead()`, i.e. from a property
 of the *partitioning* (and zero for a single partition), and never capped the run-ahead; the
 delivered set then differed between one and several partitions. Regression tests:

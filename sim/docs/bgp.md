@@ -297,6 +297,8 @@ recovery interrupt posted at exactly the start time always loses the event-order
   hand-off drains erased the head of a vector per route (2222 ms -> 16 ms), and
   `all_exchanged_rte_withdraw` did it twice over (2491 ms -> 1 ms). All four are linear now, with
   the same contents and the same order.
+  UNREPRODUCIBLE (2026-12-10, `2f56fbeb`): no measuring program was committed (the module has no
+  bench and no test prints these), and the "before" code is gone.
 
 ### A "model limitation" that turned out to be ours
 

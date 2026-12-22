@@ -82,6 +82,8 @@ the partition count. (Measured by one of the reviews: the module's own determini
 the registrations moved onto the clients' open time produced five different result digests over a
 1/2/4-partition x 1/2/4/8-thread matrix.)
 
+UNREPRODUCIBLE (2026-12-09, `db8f36d7`): measured on a variant of the module that was not kept.
+
 Every entry therefore carries the `SimTime` of its write, and the lookups model code uses
 (`services(at)`, `address_by_name(name, at)`, `address_by_ip(ip, at)`) answer only with entries
 written **strictly before** `at`. Visibility is then a function of simulation time alone: identical
@@ -239,6 +241,9 @@ before, apps first: fields=13  RSVP Parameters=NO   Want Indication=NO   set_int
 before, udp  first: fields=15  RSVP Parameters=yes  Want Indication=yes  set_int(0) -> ok       transport sees want_indication=0
 after,  either:     fields=15  RSVP Parameters=yes  Want Indication=yes  set_int(0) -> ok       transport sees want_indication=0
 ```
+
+UNREPRODUCIBLE (2026-12-17, `a1f378f8`): the program that printed these readings was never committed
+(the same probe as in `sim/docs/ethernet.md`), and the "before" code is gone.
 
 `RSVP Parameters` is written only as nil, by this module alone, so losing it cost nothing at run
 time — but it is the reference's attribute and `apps` lacking it was still a gap. `apps` now declares

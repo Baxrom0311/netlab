@@ -4,14 +4,95 @@
     python3 sim/tools/audit/figure_provenance.py            # per-document table, totals, coverage
     python3 sim/tools/audit/figure_provenance.py --class D  # the rows of one class
 
+    python3 sim/tools/audit/figure_provenance.py --reanchor # move every row's line number to the
+                                                            # working tree; rewrites the ledger
+
 Reads figure_provenance_ledger.tsv beside it. Coverage is the highest line a reader recorded
 against the document's length: a lower bound on how far the reader got, not proof it read it all.
+
+Line numbers. A row points at a line of its document AS OF THE COMMIT THAT LAST CHANGED THE LEDGER
+(the `# anchored:` header line says so). Editing a document therefore owes a `--reanchor` in the
+same commit: it diffs each document at that commit against the working tree and moves every row
+whose line survived; a row whose line was itself changed is moved with the nearest surviving line
+above it and listed, because only a reader can say where it belongs now. Run it once per commit
+and before editing any row; it refuses when the ledger already has uncommitted changes.
 """
-import collections, pathlib, subprocess, sys
+import collections, difflib, pathlib, re, subprocess, sys
 
 here = pathlib.Path(__file__).resolve().parent
 root = here.parents[2]
-rows = [l.rstrip("\n").split("\t") for l in open(here / "figure_provenance_ledger.tsv")
+ledger = here / "figure_provenance_ledger.tsv"
+MARK = "# anchored: every line number is against the commit that last changed this file"
+
+
+def reanchor():
+    # Rows are against the ledger's last commit only while the ledger itself is unchanged since
+    # then. Run twice between commits and every row would move twice, so refuse.
+    dirty = subprocess.run(["git", "-C", str(root), "diff", "--quiet", "HEAD", "--", str(ledger)]).returncode
+    if dirty and "--force" not in sys.argv:
+        sys.exit("the ledger has uncommitted changes, so its rows may already be re-anchored: run "
+                 "--reanchor FIRST, before editing rows, once per commit (or pass --force)")
+    text = ledger.read_text().split("\n")
+    marked = any(l.startswith(MARK) for l in text)
+    last = subprocess.check_output(["git", "-C", str(root), "log", "-1", "--format=%H", "--", str(ledger)],
+                                   text=True).strip()
+    # Before the marker existed each document's header named the commit its rows were taken on.
+    legacy = {}
+    for l in text:
+        if l.startswith("# sim/"):
+            found = re.findall(r"(?:on|against) ([0-9a-f]{8})", l)
+            if found:
+                legacy[l[2:].split(":")[0]] = found[-1]
+    maps = {}
+
+    def mapping(doc):
+        if doc not in maps:
+            base = last if marked else legacy.get(doc, "1181571f")
+            old = subprocess.check_output(["git", "-C", str(root), "show", f"{base}:{doc}"], text=True).split("\n")
+            new = (root / doc).read_text().split("\n")
+            m = {}
+            for a, b, size in difflib.SequenceMatcher(None, old, new, autojunk=False).get_matching_blocks():
+                for k in range(size):
+                    m[a + k] = b + k
+            maps[doc] = m
+        return maps[doc]
+
+    same = moved = 0
+    orphans = []
+    out = []
+    for l in text:
+        if not l.strip() or l.startswith("#"):
+            out.append(l)
+            continue
+        f = l.split("\t")
+        m = mapping(f[0])
+        i = int(f[1]) - 1
+        if i in m:
+            j = m[i]
+        else:
+            k = i
+            while k >= 0 and k not in m:
+                k -= 1
+            j = (m[k] + 1) if k >= 0 else 0
+            orphans.append(f"{f[0]}:{f[1]} -> {j + 1}  {f[4][:70]}")
+        same += j == i
+        moved += j != i
+        f[1] = str(j + 1)
+        out.append("\t".join(f))
+    if not marked:
+        out.insert(1, MARK + " (see figure_provenance.py --reanchor).")
+    ledger.write_text("\n".join(out))
+    print(f"re-anchored: {same} rows unchanged, {moved} moved, of which {len(orphans)} sat on a line that "
+          f"was itself changed and were moved with the line above:")
+    for o in orphans:
+        print("  " + o)
+
+
+if "--reanchor" in sys.argv:
+    reanchor()
+    sys.exit(0)
+
+rows = [l.rstrip("\n").split("\t") for l in open(ledger)
         if l.strip() and not l.startswith("#")]
 assert all(len(r) == 6 and r[2] in "ABCDU" for r in rows)
 

@@ -24,7 +24,11 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
 #include <format>
+#include <fstream>
 #include <memory>
 #include <string>
 #include <tuple>
@@ -34,6 +38,10 @@
 #include "frnet.hpp"
 #include "ipnet.hpp"
 #include "netlab/ip/types.hpp"
+
+#if defined(__GLIBC__)
+#include <malloc.h>
+#endif
 
 using namespace netlab;
 using namespace netlab::framerelay;
@@ -86,7 +94,10 @@ std::string digest(process::Network& net, const std::string& only_prefix = {}) {
 struct Cell {
     ObjId a{}, b{}, c{}, d{}, s1{}, s2{}, s3{};
 
-    Cell(Net& net, const std::string& tag, const std::vector<std::uint32_t>& part, std::size_t base) {
+    // `scale` multiplies the number of frames every source offers. It is 1 for every test; the
+    // hidden cost measurement at the end of this file raises it.
+    Cell(Net& net, const std::string& tag, const std::vector<std::uint32_t>& part, std::size_t base,
+         int scale = 1) {
         auto P = [&](std::size_t i) { return part[(base + i) % part.size()]; };
 
         AccessConfig ca;  // policed well above its CIR: tags and drops
@@ -110,10 +121,10 @@ struct Cell {
         // The send instants are deliberately chosen so that some of them land exactly on a Tc
         // boundary (Tc is 100 ms for a, c and d): 0.100 s for a, 0.200 s for c and for d. That is
         // the frame-versus-timer tie the policer has to survive.
-        a = net.add_access(tag + "a", ca, 1, {SendSpec{0.10, 120, 0.0005, 928, 0}}, P(0)).fr;
-        b = net.add_access(tag + "b", cb, 1, {SendSpec{0.12, 80, 0.001, 1928, 0}}, P(1)).fr;
-        c = net.add_access(tag + "c", cc, 1, {SendSpec{0.15, 40, 0.002, 928, 0}}, P(2)).fr;
-        d = net.add_access(tag + "d", cd, 1, {SendSpec{0.17, 60, 0.001, 428, 0}}, P(3)).fr;
+        a = net.add_access(tag + "a", ca, 1, {SendSpec{0.10, 120 * scale, 0.0005, 928, 0}}, P(0)).fr;
+        b = net.add_access(tag + "b", cb, 1, {SendSpec{0.12, 80 * scale, 0.001, 1928, 0}}, P(1)).fr;
+        c = net.add_access(tag + "c", cc, 1, {SendSpec{0.15, 40 * scale, 0.002, 928, 0}}, P(2)).fr;
+        d = net.add_access(tag + "d", cd, 1, {SendSpec{0.17, 60 * scale, 0.001, 428, 0}}, P(3)).fr;
 
         SwitchConfig c1;
         c1.port_count = 3;
@@ -666,4 +677,298 @@ TEST_CASE("the run-ahead settings the determinism cases use are actually differe
     // A partition demonstrably executed an event later than the earliest event still unexecuted
     // anywhere - which is the thing `max_run_ahead == 0` forbids and this configuration allows.
     CHECK(open8.ahead > SimTime{});
+}
+
+// ================================================================================================
+// The measurements behind sim/docs/framerelay.md sections 7.1 and 11.
+//
+// Everything below is HIDDEN (`[.]`): ctest never runs it. These are the two programs that were
+// written for the review as standalone files and never committed - a 180-line cost harness and a
+// digest printer - which left a section of cost tables and two published MD5s that nobody could
+// regenerate (issue #267, finding F12 of sim/docs/reference-findings.md). They are here, beside
+// the scenario they measure, so that the documents can say a command instead of a provenance.
+//
+//     netlab_framerelay_tests "[measure][cost]"
+//     NETLAB_MEASURE_DIR=<dir> netlab_framerelay_tests "[measure][digest]" && md5sum <dir>/*
+//
+// The cost cases read the wall clock and /proc/self/statm and assert nothing about either. Their
+// counts (events, samples) are exact in any build; take the rates and the memory from a build
+// configured with -DCMAKE_BUILD_TYPE=Release -DNETLAB_SANITIZE=OFF and record the load average.
+// The digest case asserts what the suite's own cases assert - that every configuration agrees -
+// and additionally writes the bytes out, so that agreement ACROSS builds can be checked too.
+namespace {
+
+std::uint64_t rss_kib() {
+    std::FILE* f = std::fopen("/proc/self/statm", "r");
+    if (f == nullptr) return 0;
+    unsigned long long size = 0, resident = 0;
+    const int n = std::fscanf(f, "%llu %llu", &size, &resident);
+    std::fclose(f);
+    if (n != 2) return 0;
+    return static_cast<std::uint64_t>(resident) * 4u;  // 4 KiB pages
+}
+
+double load_average() {
+    std::FILE* f = std::fopen("/proc/loadavg", "r");
+    if (f == nullptr) return -1.0;
+    double one = -1.0;
+    const int n = std::fscanf(f, "%lf", &one);
+    std::fclose(f);
+    return n == 1 ? one : -1.0;
+}
+
+// Hands the allocator's free pages back first, so that the growth read afterwards is what the
+// run that follows touched and not what an earlier run in this process left mapped.
+std::uint64_t rss_baseline_kib() {
+#if defined(__GLIBC__)
+    ::malloc_trim(0);
+#endif
+    return rss_kib();
+}
+
+struct Measured {
+    std::uint64_t events = 0, windows = 0, samples = 0, delivered = 0;
+    double wall_s = 0;
+    std::int64_t rss_growth_kib = 0;
+};
+
+std::uint64_t sample_count(const process::Network& net) {
+    std::uint64_t n = 0;
+    for (const auto& m : net.modules())
+        for (const auto& st : m->stats()) n += st.samples.size();
+    return n;
+}
+
+// `cells` copies of the determinism scenario's cell, over 2 s of simulated time.
+Measured measure_cells(int cells, int scale, std::uint32_t partitions, std::uint32_t threads, SimTime run_ahead) {
+    Measured m;
+    const std::uint64_t before = rss_baseline_kib();
+    {
+        std::vector<std::uint32_t> part(14);
+        for (std::size_t i = 0; i < part.size(); ++i) part[i] = static_cast<std::uint32_t>(i) % partitions;
+        Net net(process::NetworkConfig{7, partitions, threads, run_ahead});
+        for (int k = 0; k < cells; ++k) {
+            Cell cell(net, std::format("x{}", k), part, static_cast<std::size_t>(k) * 7, scale);
+            (void)cell;
+        }
+        // WALL CLOCK, TIMING ONLY: reported and never asserted on (issue #242).
+        const auto t0 = std::chrono::steady_clock::now();
+        REQUIRE(net.run(sec(2.0)));
+        const auto t1 = std::chrono::steady_clock::now();
+        m.wall_s = std::chrono::duration<double>(t1 - t0).count();
+        m.rss_growth_kib = static_cast<std::int64_t>(rss_kib()) - static_cast<std::int64_t>(before);
+        m.events = net.network().sim().events_executed();
+        m.windows = net.network().sim().windows_executed();
+        m.samples = sample_count(net.network());
+    }
+    return m;
+}
+
+// Two FRADs facing one switch with `pvcs` PVCs configured on each side. With `frames` zero
+// nothing is sent, so the run is what CONFIGURING the PVCs costs; otherwise `frames` frames go
+// down the LAST configured PVC, which is the worst case for a lookup that scans the list.
+// `policed` chooses between a PVC with a CIR, which runs an interval timer whether or not it
+// carries anything, and a zero-CIR PVC, which has no interval to time.
+Measured measure_pvcs(int pvcs, std::int32_t statistic_limit, int frames, bool policed) {
+    Measured m;
+    const std::uint64_t before = rss_baseline_kib();
+    {
+        Net net;
+        AccessConfig ca, cb;
+        SwitchConfig sw;
+        sw.port_count = 2;
+        sw.default_rate_bps = kRateT1;
+        for (int i = 0; i < pvcs; ++i) {
+            const std::int32_t dlci = 16 + i;
+            const double cir = policed ? 1'000'000 : 0, bc = policed ? 100'000 : 0;
+            ca.pvcs.push_back(pvc(dlci, cir, bc, 0, 0, std::format("a{}", i)));
+            cb.pvcs.push_back(pvc(dlci, cir, bc, 0, 0, std::format("b{}", i)));
+            sw.table.push_back({0, dlci, 1, dlci});
+            sw.table.push_back({1, dlci, 0, dlci});
+        }
+        ca.default_rate_bps = cb.default_rate_bps = kRateT1;
+        ca.pvc_statistic_limit = cb.pvc_statistic_limit = statistic_limit;
+        std::vector<SendSpec> sends;
+        if (frames > 0) sends.push_back(SendSpec{0.1, frames, 0.002, 928, pvcs - 1});
+        const ObjId a = net.add_access("a", ca, 1, sends).fr;
+        const ObjId b = net.add_access("b", cb, 1).fr;
+        const ObjId s = net.add_switch("s", sw);
+        REQUIRE(net.link(a, 0, s, 0, sec(0.001)));
+        REQUIRE(net.link(b, 0, s, 1, sec(0.001)));
+        const auto t0 = std::chrono::steady_clock::now();  // timing only, as above
+        REQUIRE(net.run(sec(0.5 + 0.002 * frames)));
+        const auto t1 = std::chrono::steady_clock::now();
+        m.wall_s = std::chrono::duration<double>(t1 - t0).count();
+        m.rss_growth_kib = static_cast<std::int64_t>(rss_kib()) - static_cast<std::int64_t>(before);
+        m.events = net.network().sim().events_executed();
+        m.samples = sample_count(net.network());
+        m.delivered = net.access("b").hooks->rx.size();
+    }
+    return m;
+}
+
+struct Spread {
+    double min = 0, median = 0, max = 0;
+};
+Spread spread(std::vector<double> v) {
+    std::sort(v.begin(), v.end());
+    return Spread{v.front(), v[v.size() / 2], v.back()};
+}
+
+// One line per measurement on stdout and not WARN: Catch2 folds a WARN at 80 columns, and a
+// line that is going to be copied into a table has to stay a line.
+void emit(const std::string& line) {
+    std::printf("MEASURE %s\n", line.c_str());
+    std::fflush(stdout);
+}
+
+constexpr int kRepeats = 5;
+
+}  // namespace
+
+TEST_CASE("MEASURE: Frame Relay cost against the number of cells", "[.][measure][cost]") {
+    emit(std::format("no network built: resident {} KiB", rss_baseline_kib()));
+    for (const int cells : {1, 2, 4, 8, 16, 32}) {
+        std::vector<double> wall, rate;
+        Measured first;
+        for (int i = 0; i < kRepeats; ++i) {
+            const Measured m = measure_cells(cells, 1, 1, 1, SimTime{});
+            if (i == 0) first = m;
+            REQUIRE(m.events == first.events);    // the same run, every time
+            REQUIRE(m.samples == first.samples);
+            wall.push_back(m.wall_s);
+            rate.push_back(static_cast<double>(m.events) / m.wall_s);
+        }
+        const Spread w = spread(wall), r = spread(rate);
+        emit(std::format("{} cells, {} nodes, 2 s: {} events, {} statistic samples; wall s min {:.4f} median {:.4f} "
+                         "max {:.4f}; events/s min {:.0f} median {:.0f} max {:.0f} over {} runs; resident growth "
+                         "{:+} KiB; load average {:.1f}",
+                         cells, cells * 7, first.events, first.samples, w.min, w.median, w.max, r.min, r.median,
+                         r.max, kRepeats, first.rss_growth_kib, load_average()));
+    }
+}
+
+TEST_CASE("MEASURE: Frame Relay memory per configured PVC", "[.][measure][cost]") {
+    for (const int pvcs : {1, 8, 64, 256, 992}) {
+        std::vector<double> on, off;
+        for (int i = 0; i < kRepeats; ++i) {
+            on.push_back(static_cast<double>(measure_pvcs(pvcs, 1024, 0, true).rss_growth_kib));
+            off.push_back(static_cast<double>(measure_pvcs(pvcs, 0, 0, true).rss_growth_kib));
+        }
+        const Spread a = spread(on), b = spread(off);
+        emit(std::format("{} PVCs per FRAD, no traffic: resident growth KiB, per-PVC statistics on (limit 1024) min "
+                         "{:.0f} median {:.0f} max {:.0f}; off (limit 0) min {:.0f} median {:.0f} max {:.0f}; {} "
+                         "runs; load average {:.1f}",
+                         pvcs, a.min, a.median, a.max, b.min, b.median, b.max, kRepeats, load_average()));
+    }
+}
+
+TEST_CASE("MEASURE: Frame Relay cost against the offered load", "[.][measure][cost]") {
+    for (const int scale : {1, 2, 4, 8, 16}) {
+        std::vector<double> rate;
+        Measured first;
+        for (int i = 0; i < kRepeats; ++i) {
+            const Measured m = measure_cells(8, scale, 1, 1, SimTime{});
+            if (i == 0) first = m;
+            REQUIRE(m.events == first.events);
+            rate.push_back(static_cast<double>(m.events) / m.wall_s);
+        }
+        const Spread r = spread(rate);
+        emit(std::format("8 cells, {} frames from the busiest source, 2 s: {} events, {} statistic samples; "
+                         "events/s min {:.0f} median {:.0f} max {:.0f} over {} runs; resident growth {:+} KiB; load "
+                         "average {:.1f}",
+                         120 * scale, first.events, first.samples, r.min, r.median, r.max, kRepeats,
+                         first.rss_growth_kib, load_average()));
+    }
+}
+
+TEST_CASE("MEASURE: what a partitioned Frame Relay run buys", "[.][measure][cost]") {
+    for (const auto& [partitions, threads] : {std::pair{1u, 1u}, std::pair{4u, 4u}, std::pair{8u, 8u}}) {
+        std::vector<double> rate;
+        Measured first;
+        for (int i = 0; i < kRepeats; ++i) {
+            const Measured m = measure_cells(16, 1, partitions, threads, SimTime::max());
+            if (i == 0) first = m;
+            REQUIRE(m.events == first.events);
+            rate.push_back(static_cast<double>(m.events) / m.wall_s);
+        }
+        const Spread r = spread(rate);
+        emit(std::format("16 cells, 2 s, {} partition(s), {} thread(s), run-ahead unbounded: {} events in {} "
+                         "windows; events/s min {:.0f} median {:.0f} max {:.0f} over {} runs; load average {:.1f}",
+                         partitions, threads, first.events, first.windows, r.min, r.median, r.max, kRepeats,
+                         load_average()));
+    }
+}
+
+TEST_CASE("MEASURE: the inbound PVC lookup against the number of PVCs", "[.][measure][cost]") {
+    constexpr int kFrames = 20'000;
+    // Twice: with zero-CIR PVCs, where the idle ones schedule nothing and the event count is the
+    // same at every size, so what grows is the lookup; and with policed PVCs, where every idle PVC
+    // runs its interval timer and that, not the lookup, is what a large PVC count costs.
+    for (const bool policed : {false, true}) {
+        for (const int pvcs : {1, 8, 64, 256, 992}) {
+            std::vector<double> us;
+            Measured first;
+            for (int i = 0; i < kRepeats; ++i) {
+                const Measured m = measure_pvcs(pvcs, 1024, kFrames, policed);
+                if (i == 0) first = m;
+                REQUIRE(m.events == first.events);
+                REQUIRE(m.delivered == static_cast<std::uint64_t>(kFrames));  // or the lookup was not exercised
+                us.push_back(1e6 * m.wall_s / kFrames);
+            }
+            const Spread u = spread(us);
+            emit(std::format("{} {} PVCs on the FRAD, {} frames on the last one: {} events; microseconds per frame "
+                             "min {:.3f} median {:.3f} max {:.3f} over {} runs; load average {:.1f}",
+                             pvcs, policed ? "policed" : "zero-CIR", kFrames, first.events, u.min, u.median, u.max,
+                             kRepeats, load_average()));
+        }
+    }
+}
+
+TEST_CASE("MEASURE: the two-cell digest, every configuration, written out", "[.][measure][digest]") {
+    struct Config {
+        std::uint32_t partitions, threads;
+        SimTime run_ahead;
+    };
+    // The list sim/docs/framerelay.md section 11 gives: six (partitions, threads) pairs with the
+    // run-ahead unbounded, and (8,8) and (2,4) at each of 0, 1 ms and unbounded. That is eleven
+    // distinct configurations ((8,8) unbounded is in both halves).
+    const std::vector<Config> configs = {
+        {1, 1, SimTime::max()}, {2, 2, SimTime::max()}, {4, 4, SimTime::max()}, {8, 8, SimTime::max()},
+        {4, 1, SimTime::max()}, {1, 8, SimTime::max()}, {2, 4, SimTime::max()}, {8, 8, SimTime{}},
+        {2, 4, SimTime{}},      {8, 8, sec(0.001)},     {2, 4, sec(0.001)},
+    };
+    std::string base;
+    for (const Config& c : configs) {
+        const std::string d = run(RunSpec{c.partitions, c.threads, c.run_ahead, 2, false});
+        if (base.empty()) base = d;
+        INFO("partitions " << c.partitions << " threads " << c.threads << " run-ahead " << c.run_ahead.ps());
+        REQUIRE(d == base);
+    }
+    REQUIRE_FALSE(base.empty());
+    const auto count_of = [&base](std::string_view needle) {
+        std::size_t n = 0;
+        for (std::size_t at = base.find(needle); at != std::string::npos; at = base.find(needle, at + needle.size()))
+            ++n;
+        return n;
+    };
+    // FNV-1a over the bytes: enough to see at a glance whether two builds agree. The MD5 the
+    // document publishes is `md5sum` of the file written below, so that it can be checked with a
+    // tool this project did not write.
+    std::uint64_t h = 1469598103934665603ULL;
+    for (const char ch : base) {
+        h ^= static_cast<unsigned char>(ch);
+        h *= 1099511628211ULL;
+    }
+    emit(std::format("two-cell digest, {} configurations byte-identical: {} modules, {} statistic series, {} sample "
+                     "lines, {} lines, {} bytes, FNV-1a {:016x}",
+                     configs.size(), count_of("module "), count_of("  stat "), count_of("\n    "),
+                     count_of("\n"), base.size(), h));
+    if (const char* dir = std::getenv("NETLAB_MEASURE_DIR"); dir != nullptr && *dir != '\0') {
+        const std::string path = std::string(dir) + "/framerelay-two-cell-digest.txt";
+        std::ofstream out(path, std::ios::binary | std::ios::trunc);
+        out.write(base.data(), static_cast<std::streamsize>(base.size()));
+        REQUIRE(out.good());
+        emit("written to " + path);
+    }
 }

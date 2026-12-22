@@ -93,6 +93,8 @@ MEASURED on this branch, 2026-12-10: with the case's interfaces set back to
 still 7 pass / 0 fail and `netlab_validate_tests "[ipchain]"` still passes every assertion it had
 at the time (1808; the file has one test case more since). So:
 
+UNREPRODUCIBLE (2026-12-10, `bf490d8d`): the modified source this was taken on is not in the tree.
+
 * the PPP declaration and the serialisation term of our model are **invisible to this case**. What
   moved our number when the capture disagreed was the closed form's `frame_bits`, not the
   declaration;
@@ -111,6 +113,7 @@ at the time (1808; the file has one test case more since). So:
   every one of the three runs nothing else fails: not the rest of the 113-case ip suite, not this
   case's seven comparisons, not its `[ipchain]` assertions. That is the paragraph above, measured
   from the other side.
+  UNREPRODUCIBLE (2026-12-10, `6e92d80b`): the mutants were hand edits and are not in the tree.
 
 What the delay comparison *does* test, in the terms above: that our chain delivers over exactly
 four hops and three forwarding services and that no queue forms anywhere. The magnitude of a

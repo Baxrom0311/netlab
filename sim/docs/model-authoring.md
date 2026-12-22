@@ -212,6 +212,8 @@ with something in all six blocks was compiled by GCC 15.2.0 against the real hea
 `-Wall -Wextra -Werror`, to confirm that the text is not merely as expected but is C++. It compiles
 clean.
 
+UNREPRODUCIBLE (2026-12-14, `c377ce3d`): done by hand, as the text says; no command was recorded.
+
 The `#line` claim was then checked the only way it can be: by breaking the author's code on
 purpose. A syntax error introduced into one transition's condition block was reported by the
 compiler as
@@ -248,7 +250,13 @@ load_model       the object registers the model   dlopen, then one extern "C" en
 a module whose `process model` attribute names it starts as any other module does and the engine
 never learns that the callable came from a file compiled ten milliseconds earlier.
 
-**The compiler.** `$NETLAB_MODEL_CXX`, then `$CXX`, then `c++`, `g++`, `clang++` on `$PATH`. The
+**The compiler.** `$NETLAB_MODEL_CXX`, then `$CXX`, then the family the loading binary was itself
+built with (`clang++-N`, `clang++`, or `g++-N`, `g++`), then `c++`, `g++`, `clang++` on `$PATH`.
+The family is tried before `c++` because the flags below carry `-fsanitize=`, and which runtime
+that means is the compiler's own: g++ links `libasan.so` into the artefact, Clang leaves the
+artefact without one and keeps the runtime inside the executable. An artefact that asks for a
+sanitizer runtime the process has not already loaded is refused before `dlopen` with
+`LoadErrc::SanitizerMismatch` (K47 in `reference-findings.md` has the measurements). The
 first that answers `--version` wins, and its first output line is its *identity*, which goes into
 the cache key: the same model built by a different compiler is a different artefact.
 

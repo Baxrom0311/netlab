@@ -13,6 +13,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -164,19 +165,35 @@ TEST_CASE("every file and target a document cites is in the tree", "[docs]") {
 
 namespace {
 
-enum class Kind { Producer, OpenFinding, NotADigest };
+enum class Kind { Producer, OpenFinding, Superseded, NotADigest };
 struct Digest {
     Kind kind;
-    std::string what;  // Producer: a CMake target. OpenFinding: a register id. NotADigest: the reason.
+    // Producer: a CMake target. OpenFinding: a register id. Superseded: what replaced it.
+    // NotADigest: the reason.
+    std::string what;
 };
+
+// A superseded value stays published - a figure is labelled, never deleted - but it may not be
+// read as current: every place that prints it has to say so within this many lines above it, on
+// its own line or on the next one.
+constexpr std::size_t kLabelWindow = 4;
+bool says_it_is_not_current(const std::string& text) {
+    return text.find("superseded") != std::string::npos || text.find("SUPERSEDED") != std::string::npos ||
+           text.find("UNREPRODUCIBLE") != std::string::npos;
+}
 
 // Every digest-shaped value published in a document. A new one fails until it is declared here with
 // the committed program that prints it; one with no such program needs an OPEN finding saying so.
 const std::map<std::string, Digest> kDigests = {
     {"b852c8364c769527", {Kind::Producer, "netlab_kernel_bench"}},  // kernel.md, `work`
     {"24225f5c72838f87", {Kind::Producer, "netlab_kernel_bench"}},  // kernel.md, `raw`
-    {"ec170fcbc0ec0a12234ec8e0893074b2", {Kind::OpenFinding, "F12"}},
-    {"0690526e26c876d8f69a981df742c95d", {Kind::OpenFinding, "F12"}},
+    // framerelay.md section 11: `md5sum` of the file the hidden "[measure][digest]" case of the
+    // module's suite writes, in an ordinary build and in a whole-chain fast-math build.
+    {"f14a8cf8e82bd72e62c047f85cf4de8d", {Kind::Producer, "netlab_framerelay_tests"}},
+    {"fb6cb81fce9efd0188d2a9db1aef77e0", {Kind::Producer, "netlab_framerelay_tests"}},
+    // The two values those replaced (finding F12, closed): from a program that was never committed.
+    {"ec170fcbc0ec0a12234ec8e0893074b2", {Kind::Superseded, "f14a8cf8e82bd72e62c047f85cf4de8d"}},
+    {"0690526e26c876d8f69a981df742c95d", {Kind::Superseded, "fb6cb81fce9efd0188d2a9db1aef77e0"}},
     {"7921d9c6924b8934ea1de9481891ac1172649280", {Kind::NotADigest, "Open vSwitch upstream commit id"}},
     {"d6cda4f427ff8de82b94c58aa826824a106014c2", {Kind::NotADigest, "Ryu upstream commit id"}},
     {"bff0000000000000", {Kind::NotADigest, "the bit pattern of the double -1.0"}},
@@ -206,6 +223,18 @@ std::vector<std::string> digest_shaped(const std::string& line) {
     return out;
 }
 
+// `add_executable(<name>` followed by white space: the sources may start on the same line or on
+// the next, and a longer target name that merely starts with this one is a different target.
+bool is_executable_target(const std::string& name) {
+    const std::string& cmake = tree().cmake;
+    const std::string head = "add_executable(" + name;
+    for (std::size_t at = cmake.find(head); at != std::string::npos; at = cmake.find(head, at + 1)) {
+        const std::size_t end = at + head.size();
+        if (end < cmake.size() && std::isspace(static_cast<unsigned char>(cmake[end])) != 0) return true;
+    }
+    return false;
+}
+
 bool finding_is_open(const std::string& id) {
     std::ifstream in(std::string(NETLAB_DOCS_DIR) + "/reference-findings.md");
     std::string line;
@@ -221,17 +250,42 @@ bool finding_is_open(const std::string& id) {
 
 TEST_CASE("every published digest has a committed producer or an open finding", "[docs]") {
     std::set<std::string> seen;
+    // The lines just read, for the Superseded rule, and the superseded values still waiting for
+    // the line AFTER the one that printed them.
+    std::string current_doc;
+    std::vector<std::string> recent;
+    std::vector<std::pair<std::string, std::string>> awaiting;  // (where, value)
     for_each_line([&](const std::string& doc, int n, const std::string& line) {
+        if (doc != current_doc) {
+            for (const auto& [where, value] : awaiting) FAIL_CHECK(where << " prints " << value << " as if current");
+            awaiting.clear();
+            recent.clear();
+            current_doc = doc;
+        }
+        if (says_it_is_not_current(line)) awaiting.clear();
+        for (const auto& [where, value] : awaiting) FAIL_CHECK(where << " prints " << value << " as if current");
+        awaiting.clear();
+        recent.push_back(line);
+        if (recent.size() > kLabelWindow) recent.erase(recent.begin());
         for (const std::string& d : digest_shaped(line)) {
             INFO(doc << ":" << n << " publishes " << d);
             seen.insert(d);
             const auto it = kDigests.find(d);
             REQUIRE(it != kDigests.end());
-            if (it->second.kind == Kind::Producer)
-                CHECK(tree().cmake.find("add_executable(" + it->second.what + " ") != std::string::npos);
+            if (it->second.kind == Kind::Producer) CHECK(is_executable_target(it->second.what));
             if (it->second.kind == Kind::OpenFinding) CHECK(finding_is_open(it->second.what));
+            if (it->second.kind == Kind::Superseded) {
+                // What replaced it has to be a declared value with a producer, or "superseded" is
+                // a label with nothing behind it.
+                const auto by = kDigests.find(it->second.what);
+                REQUIRE(by != kDigests.end());
+                CHECK(by->second.kind == Kind::Producer);
+                const bool labelled = std::any_of(recent.begin(), recent.end(), says_it_is_not_current);
+                if (!labelled) awaiting.emplace_back(doc + ":" + std::to_string(n), d);
+            }
         }
     });
+    for (const auto& [where, value] : awaiting) FAIL_CHECK(where << " prints " << value << " as if current");
     for (const auto& [value, d] : kDigests) {
         INFO("declared but no longer published: " << value);
         CHECK(seen.count(value) != 0);

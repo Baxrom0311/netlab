@@ -18,6 +18,7 @@ add_library(netlab_validate
   src/case_ospf_convergence.cpp
   src/run_support.cpp
   src/runner.cpp
+  src/sweep.cpp
   src/report.cpp
   src/vm.cpp)
 target_include_directories(netlab_validate PUBLIC include)
@@ -44,6 +45,7 @@ target_compile_definitions(netlab-validate PRIVATE
 
 add_executable(netlab_validate_tests
   tests/test_stats.cpp
+  tests/test_sweep.cpp
   tests/test_reference.cpp
   tests/test_opnet_export.cpp
   tests/test_opnet_rtable.cpp

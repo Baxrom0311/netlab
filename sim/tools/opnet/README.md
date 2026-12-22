@@ -491,6 +491,9 @@ while `op_prg_log_entry_write` is printf-style — one format string carrying `%
 arguments. Any count over this corpus that does not skip literals is wrong in one direction: it
 inflates the arity of every procedure that takes prose.
 
+UNREPRODUCIBLE (2026-12-20, `dc52064c`): a census taken by a method that has no tool in the tree;
+finding K42 in `sim/docs/reference-findings.md` says so.
+
 ```sh
 python3 sim/tools/opnet/port_gap.py ~/opnet_std/std --mode arity --names op_pk_nfd_set,op_sim_end
 ```

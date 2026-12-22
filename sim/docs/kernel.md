@@ -287,6 +287,9 @@ most of the rest; nothing per-event takes a lock or allocates (`Function` target
 inline, 56 bytes). Hardware `perf` is not permitted on the server (`perf_event_paranoid = 4`), so the
 profile comes from a `-pg` build in a scratch directory.
 
+UNREPRODUCIBLE (2026-12-08, `82360e4a`): a `-pg` build in a scratch directory; neither its flags nor
+a profiling script are in the tree.
+
 ## Tests (`netlab_kernel_tests`)
 Ordering/tie-break, cancellation, stale handles, randomized scheduler-vs-reference, lookahead/zero-lookahead
 validation, cross-partition delivery, ring workload hash equality for 1/2/4/8 threads and 50 repeats, partition

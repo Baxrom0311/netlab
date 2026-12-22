@@ -200,6 +200,9 @@ its delay (see the capture's decomposition). The case also reaches no queue at a
 forwarding-CPU queue, no output interface queue, no QoS discipline, no drop - no fragmentation, no
 TTL expiry, no ICMP and no multipath.
 
+UNREPRODUCIBLE (2026-12-10, `bf490d8d`): taken on a hand-modified build that is not in the tree;
+`sim/validation/cases/ip-forward-chain.md` carries the same figure and the same label.
+
 ### What was MEASURED about the reference IP model
 
 Each of these was read off a real run rather than inferred, and each one is a fact our own model or
@@ -256,6 +259,7 @@ Consequences, all of them limits on what may be claimed rather than wrong behavi
   nothing else, the ip-forward-chain comparison included.
   Whether that queue's service time counts the 56 bits is not compared with the reference
   simulator at all;
+  UNREPRODUCIBLE (2026-12-10, `0f41ffdd`): the mutants were hand edits and are not in the tree.
 * a reference comparison of the *forwarding-CPU queue* needs the link rate raised or the payload
   cut together with the interarrival, and a comparison of a *link or output-interface queue* needs
   the transmitter module (or a per-hop output queue) first;

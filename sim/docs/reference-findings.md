@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 43
+    open findings: 41
 
 ## Settled by a reading, and NOT a finding
 
@@ -1530,13 +1530,14 @@ should not spend it again.
 ### F12 — the module's two published determinism MD5s have no producer in the tree, and are stale
 
 - **Module:** framerelay
-- **Status:** open 2026-12-22, VERIFIED -- searched for the producer, counted the commits since (#267)
+- **Status:** closed 2026-12-22, VERIFIED -- the producer is committed and both hashes are re-taken from it, 55 runs in five builds (#267)
 - **Reference:** `frms_frad_conn_v2.pr.c:1681` -- the utilization write F11 is about, and the only
   tie to the reference this entry has: the reference publishes no digest and makes no
   partition-invariance claim, so there is nothing on its side to match. The defect is in OUR
   evidence, and it is here because a hash is the one figure nobody can check by eye.
-- **Ours:** `sim/docs/framerelay.md` section 11 publishes `ec170fcbc0ec0a12234ec8e0893074b2` (36
-  runs) and `0690526e26c876d8f69a981df742c95d` (9 fast-math runs) in the present tense;
+- **Ours:** `sim/docs/framerelay.md` section 11 published the two superseded values
+  `ec170fcbc0ec0a12234ec8e0893074b2` (36 runs) and `0690526e26c876d8f69a981df742c95d` (9 fast-math
+  runs) in the present tense;
   `sim/modules/framerelay/tests/test_review_determinism.cpp` holds the in-suite comparison, which
   asserts that digests AGREE and pins no value
 - **What differs:** The hashes came from a standalone program that was never committed. The commit
@@ -1555,6 +1556,19 @@ should not spend it again.
   `test_review_determinism.cpp`, re-take both hashes, and move this entry's two rows in
   `sim/modules/validate/tests/test_doc_citations.cpp` from `OpenFinding` to `Producer`; or mark the
   two values `UNREPRODUCIBLE (2026-12-10, 63d99926)` where they stand. Do not delete them.
+- **Closed by:** the hidden case `MEASURE: the two-cell digest, every configuration, written out`
+  at the end of `sim/modules/framerelay/tests/test_review_determinism.cpp`. The command is
+  `NETLAB_MEASURE_DIR=<dir> netlab_framerelay_tests "[measure][digest]" && md5sum
+  <dir>/framerelay-two-cell-digest.txt`. Measured 2026-12-22 with GCC 15.2.0, one run per build:
+  `f14a8cf8e82bd72e62c047f85cf4de8d` in the Debug ASan+UBSan build and at `-O0`, `-O2` and `-O3`
+  without sanitizers (eleven configurations each, 44 runs, 485 885 bytes), and
+  `fb6cb81fce9efd0188d2a9db1aef77e0` with the whole dependency chain built `-O2 -ffp-contract=fast
+  -funsafe-math-optimizations -fexcess-precision=fast` (eleven runs, 485 891 bytes; 132 of 22 222
+  lines differ from the ordinary build, all in `Delay Variance`, by at most 2.9e-16 relative). The
+  inference above was right: the digest now holds 17 438 sample lines where the old one held
+  11 640. The two old values stay in `framerelay.md`, labelled as superseded, and are declared
+  `Superseded` in `test_doc_citations.cpp`, which fails if either is printed without that label
+  within four lines.
 - **Tests:** `netlab_doc_citation_tests` fails if either hash is published while this entry is
   closed and no producer is declared. Measured: with this entry absent it fails on exactly those
   two values (25 of 27 assertions pass), GCC 15.2.0 Debug + ASan/UBSan, one run.
@@ -2127,6 +2141,9 @@ should not spend it again.
   10 + 304 + 10 + 18848 + 10 + 304 = **19 486 us**, under a third of the 65 535 us ceiling. So the
   clamp was **dead code**, not a live defect. Its removal still ships, because it is the same two
   lines as the rounding, but **W6 rests on the rounding half alone** and that half is measured.
+  UNREPRODUCIBLE (2026-12-20, `3c7e89c2`): the clamp measurement came from a test that was retired
+  and, as this entry says, does not run on the merged tree; the CTS figure above is asserted by the
+  wireless suite.
 
 ### W7 — the tie-break that lets a backoff expiring into a reception win is absent
 
@@ -7698,6 +7715,9 @@ should not spend it again.
   | `mpls_session_mgr` | initialized | 10 |
   | `ip_dispatch` | cmn_rte_tbl | 1 |
 
+  UNREPRODUCIBLE (2026-12-20, `3b503856`): the per-model clash table came from an instrumented
+  `FsmEngine` that was not committed.
+
   (`amb`/b, 1, is the synthetic model in `test_fsm.cpp` that exercises this line on purpose and is
   not a shipped model.) `netlab_apps_tests` reports none at all. Failing the process on a clash
   would therefore stop almost every scenario in the tree, so the fix is not in this function: each
@@ -9557,6 +9577,8 @@ should not spend it again.
   product compiles -- and `ethernet/ethernet_mac_v2.pr.c:595-600` calls `ethernet_mac_error` for an
   invalid transmitter-channel objid and then reads an attribute off that same objid on the next
   line. Both are now unreachable at the boundary; neither was found by a compiler.
+  UNREPRODUCIBLE (2026-12-21, `4ce589e8`): the census has no tool in the tree; the method is
+  described in the pull request only.
 - **Shape (b), the lock, is rare and badly placed.** Across all 555 sources only **three** sites
   reach `op_sim_end` with a spinlock held: `oms_pr.ex.c:149` and `:761` (above) and
   `tpal/tpal_api.ex.c:484`, where `tpal_support_error` sits between the acquire at `:439` and the
@@ -9798,42 +9820,70 @@ should not spend it again.
   C++ at all (`vos.h:1771`, `:1779`). The gate is what checks that, by resolving both spellings
   through the header rather than trusting either. **Nothing in #261 is left to do.**
 
-### K47 — netlab_process_tests cannot pass under Clang: an authored model's .so and ASan
+### K47 — netlab_process_tests could not pass under Clang: an authored model's .so and ASan
 
-- **Module:** process (routed there; found from refport's side and not ours to fix)
-- **Status:** open 2026-12-21, VERIFIED -- reproduced, cause narrowed, two explanations ruled out
+- **Module:** process
+- **Status:** closed 2026-12-22, VERIFIED -- mechanism measured, fixed, falsified three ways
 - **Reference:** `ip/ip_encap_v4.pr.c` and every other one of the 172 generated models, and the
   **absence** of any run-time loader beside them -- the reference compiles a `.pr.c` ahead of time
   into the simulation binary, and nothing in the 555 sources or the 199 kernel headers opens a model
   at run time. That absence is the citation: there is no reference behaviour to match here, so the
   authored-model feature is this product's own and this defect is entirely ours.
-- **Ours:** `sim/modules/process/src/compile.cpp:194` (`host_flags`, which forwards every
-  `-fsanitize*` option off `netlab_warnings` to the model it compiles), `:212-232`
-  (`find_toolchain`), `sim/modules/process/CMakeLists.txt:32-45`,
-  `sim/modules/process/tests/test_compile.cpp:239` ("an authored model compiles, loads and runs")
-- **What differs:** ours, and it is a build fact rather than a model fact. `netlab_process_tests`
-  **fails under clang 21.1.8** and passes under GCC 15.2.0. It stops at the first test that compiles
-  an authored model and `dlopen`s it, immediately after
-  `test_compile.cpp:237` passes, with one line and nothing else:
-  `Your application is linked against incompatible ASan runtimes.` The binary links no refport code
-  and no `sim/modules/process` source is involved beyond the two named above, so this is independent
-  of the `op_sim_end` work that found it.
-- **Observable:** `./modules/process/netlab_process_tests` in a
-  `-DCMAKE_CXX_COMPILER=clang++` build directory, 4.40 s, exit non-zero, the message above as the
-  whole output. Under GCC the same test passes. **Ruled out, measured:** (1) the compiler the model
-  is built with -- `NETLAB_MODEL_CXX=clang++` gives the identical failure, so it is not
-  `find_toolchain` picking `c++` and getting g++; (2) the obvious static-vs-shared ASan shape -- a
-  probe that compiles an instrumented `.so` with `clang++ -fPIC -fsanitize=address,undefined
-  -shared` and `dlopen`s it from an executable built with the same sanitizers runs correctly and
-  reports no mismatch, under both compilers, so the plain dlopen case is not it. What is left is
-  something specific to the flags or the link of the artefact this module builds, which its owner is
-  better placed to find than a reader from outside it.
-- **Why it matters beyond one test:** `sim/CONTRACT.md:203` requires both compilers, and until this
-  is resolved the Clang suite is **42 of 43** rather than 43. It had never been seen because the
-  tree would not build under Clang at all (K45), so the first complete Clang run of this project is
-  also the first time this test has ever been attempted with it.
-- **Tests:** none to add here -- `netlab_process_tests` IS the test, and it currently reports the
-  defect. Anything claiming a green Clang suite must either name this exclusion or fix it.
+- **Ours:** `sim/modules/process/src/compile.cpp` (`find_toolchain`, `host_family_compilers`,
+  `foreign_sanitizer_runtime`, `load_model`), `sim/modules/process/tests/test_compile.cpp`
+- **What differs:** ours; a build fact. `find_toolchain` fell through to `c++`, which on this
+  machine is g++ 15.2, whatever compiler built the binary. The two families put the ASan runtime
+  in different places, measured with `readelf -d` and `nm -D` on the real test binary and on the
+  real generated unit built both ways:
+
+  | object | built by | ASan runtime | evidence |
+  |---|---|---|---|
+  | `netlab_process_tests` | clang 21.1.8 | static, inside the executable | no sanitizer `NEEDED`; 172 `__asan_*` and 52 `__ubsan_*` dynamic symbols defined, `__asan_rt_version` among them |
+  | `netlab_process_tests` | g++ 15.2.0 | shared | `NEEDED libasan.so.8`, `libubsan.so.1`; 0 `__asan_*` defined |
+  | authored model `.so` | clang++ | none of its own | no sanitizer `NEEDED`; 27 `__asan_*` undefined, bound to the host at load |
+  | authored model `.so` | g++ | shared | `NEEDED libasan.so.8`, `libubsan.so.1` |
+
+  So Clang host + g++ model is the one pair of four that loads a second runtime. `dlopen` runs
+  `libasan.so.8`'s initialiser; its `__asan_rt_version` resolves to the one the Clang executable
+  exports, already set to "static"; it prints the message and calls `Die`. A `gdb` backtrace at
+  `__sanitizer::Die` puts the report in GCC's runtime, not LLVM's:
+  `__asan::AsanCheckIncompatibleRT () at libsanitizer/asan/asan_linux.cpp:228`, from `call_init`.
+  A 2-file probe (executable by clang++, `.so` by g++, same flags) reproduces it; the other three
+  pairs run and each reports a planted heap-buffer-overflow.
+- **Both earlier "ruled out" entries were wrong, and why:** (1) `NETLAB_MODEL_CXX=clang++` "failed
+  identically" because `test_compile.cpp`'s no-compiler case ended with
+  `unsetenv("NETLAB_MODEL_CXX")` before the suite's toolchain was first looked up, so the override
+  never reached a compile -- `strace -f -e execve` on that run shows `c++ -shared ...`. Run alone,
+  the failing case passed with the override. (2) The standalone probe built both halves with
+  clang++, which is the pair that works.
+- **Observable:** before, `./modules/process/netlab_process_tests` under Clang: exit 1, one line.
+  After: `All tests passed (4714 assertions in 149 test cases)`.
+- **The fix, and the two not taken:** `find_toolchain` tries the family the binary was built with
+  (`clang++-N`, `clang++` / `g++-N`, `g++`) before `c++`; and `load_model` reads the artefact's
+  `DT_NEEDED` and returns `LoadErrc::SanitizerMismatch` for a sanitizer runtime the process has not
+  loaded, so an explicit `NETLAB_MODEL_CXX=g++` under a Clang host is an error value and not a dead
+  process. Sanitizers stay on, on both sides, under both compilers. **Not taken:**
+  `-shared-libasan` for the Clang build -- measured in the probe, a g++ model then dies with
+  `Shadow memory range interleaves with an existing memory mapping`, because LLVM's shared runtime
+  and GCC's are still two runtimes. **Not taken:** linking a g++-built model with no runtime so it
+  binds to Clang's -- it loads and catches the planted overflow in the probe, but it rests on GCC's
+  instrumentation ABI matching LLVM's runtime, which neither vendor promises. **Refused by name:**
+  dropping `-fsanitize` from the model's flags. It makes the old suite green and the model
+  unchecked; the new test below fails on it.
+- **Tests:** `netlab_process_tests`, two new cases tagged `[sanitizer]`. "AddressSanitizer is live
+  inside an authored model's own code" plants a write one `int` past a 4-`int` block in a state's
+  enter executive and requires ASan's `heap-buffer-overflow` / `WRITE of size 4` from a forked
+  child; it decides whether to run from the test binary's own instrumentation, not from
+  `host_flags()`, so removing the flags cannot skip it. "a model that would bring a second
+  sanitizer runtime is refused, not fatal" builds with g++ under a Clang host. Falsified under
+  clang 21.1.8, one production change at a time: preference off -> 4 of 149 cases fail, each with
+  the `SanitizerMismatch` message; guard off as well -> exit 1 with the original line; sanitizers
+  stripped from the model's flags -> 2 of 149 fail, the child exits 0 with no report.
+- **Found on the way, not fixed here:** `-DFETCHCONTENT_BASE_DIR=<shared>` shares Catch2's
+  *binary* directory as well as its clone: two build trees of different compilers write the same
+  `<shared>/catch2-build/src/libCatch2d.a`. The figures here come from trees configured with
+  `-DFETCHCONTENT_SOURCE_DIR_CATCH2=<shared>/catch2-src` (and the other two) instead, which shares
+  the clone and keeps each tree's objects its own.
 
 ### K48 — OUR shim handed the reference's object meta types to the KP layer as object types
 
