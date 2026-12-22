@@ -268,8 +268,21 @@ registers and reaches `shared` or `switched` before it stops at
 `op_pro_create ("tr_llc_interface_v2", ...)` (`tr/tr_mac_op_v2.pr.c:423`), a second process model
 that is not ported. So the fourteen Token Ring devices are D3 exactly as before - they build and
 run, each alone, on their unconnected branch - and a ring still does not form. What stands in the
-way now is one model of 1021 lines, three packet formats no module declares, and a placement rule:
-every token-ring MAC of a network in one partition, and one such network per process (K50).
+way now is that one model and a placement rule: every token-ring MAC of a network in one
+partition, and one such network alive at a time (K50; networks that follow one another in a
+process are fine since 2026-12-22, `process.md` section 8.3). The three formats the MAC creates
+are declared by the product now (`sim/modules/refport/src/tr_formats.cpp`).
+
+**What porting `tr_llc_interface_v2` needs**, measured by
+`python3 sim/tools/opnet/census/port_needs.py tr/tr_llc_interface_v2.pr.c <build>/modules/refport/libnetlab_refport.a`
+(GCC 15.2.0, Debug archive of 2026-12-22): 1021 lines, five states (`init`, `pkt_arr`, `shared`,
+`switched`, `txn_end`); it compiles against the headers already in the tree, taking none from the
+reference; of the 59 symbols it leaves undefined, 3 are not defined by `netlab_refport` - the
+`oms_vlan_mac_pk_tagstruct_*` procedures of `utilities/oms/oms_vlan_support.ex.c`, 135 lines, which
+itself leaves nothing undefined but calls `op_pk_format_print_proc_set`, declared with no analogue
+and so an abort when reached. So the port is those two files, that one shim procedure, the model's
+state table in `sim/modules/refport/src/refport_models.cpp`, and rows in the audit of section 8.3
+of `process.md` for whatever statics the two bring. It was not done in this round.
 
 **How much of the library this sits under.** Counted over the 555 reference sources on 2026-12-22
 by `python3 sim/tools/opnet/census/topo_calls.py` and `topo_devices.py`:

@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 39
+    open findings: 38
 
 ## Settled by a reading, and NOT a finding
 
@@ -9902,56 +9902,82 @@ should not spend it again.
 ### K50 — reference models keep network-wide state in file-scope C variables
 
 - **Module:** refport
-- **Status:** open 2026-12-22, VERIFIED BY RUNNING IT -- three symptoms measured, two refused by
-  name, one not solved
-- **Reference:** `tr/tr_addr_resolve_sup.ex.c:82` (`static int max_ring_id`) and `:304` (the write
-  of `"Ring ID"` onto every MAC of the ring); `utilities/oms/oms_auto_addr_support.ex.c:495` and
-  `:627` (the address array and where it is sized)
-- **Ours:** `sim/modules/refport/src/refport_fsm.cpp` (`RefProcess::run_invocation`, the
-  `network_wide_state` refusal), `sim/modules/refport/src/refport_models.cpp` (`kTrMacOpV2`),
-  `sim/modules/refport/src/opnet_c_shim.cpp` (`refuse_foreign_write`),
-  `sim/modules/process/src/kp.cpp` (`object_in_callers_partition`)
+- **Status:** open 2026-12-22, VERIFIED BY RUNNING IT -- audited by a script; the lifetime half is
+  fixed for networks that follow one another; two networks alive at once and a model in two
+  partitions are refused by name; three things remain open and are listed
+- **Reference:** `tr/tr_addr_resolve_sup.ex.c:82` (`static int max_ring_id`, a function static) and
+  `:304` (the write of `"Ring ID"` onto every MAC of the ring);
+  `utilities/oms/oms_auto_addr_support.ex.c:495` and `:627` (the address array and where it is
+  sized); and every other object in `sim/tools/opnet/ref_state_audit.tsv`
+- **Ours:** `sim/tools/opnet/ref_state_audit.py` (the audit) with
+  `sim/tools/opnet/ref_state_kinds.tsv` (the judgement per object);
+  `sim/modules/refport/src/ref_state.cpp` and `sim/modules/refport/cmake/cc_ref_state_sections.sh`
+  (the reset); `sim/modules/process/src/network.cpp` (`Network::observe_lifetimes`);
+  `sim/modules/refport/src/refport_fsm.cpp` (`RefProcess::run_invocation`, both refusals);
+  `sim/modules/refport/src/refport_models.cpp` (`keeps_network_wide_state`, read from the
+  generated `sim/modules/refport/src/ref_network_wide_models.inc`);
+  `sim/modules/refport/src/opnet_c_shim.cpp` (`refuse_foreign_write`)
 - **What differs:** the reference is one simulation per process on one thread of events, so a
   table of rings or a pool of addresses kept in a `static` is simply the network's. Here the same
   C objects are shared by every partition's thread and by every `Network` the process ever builds,
   with nothing of ours in between. This is not a porting error -- the files are verbatim -- and it
   is not K49: the registry's pointer rule cannot see state that is reached without the registry.
-- **Observable:** measured on the token-ring MAC at commit `8f43e919`, GCC 15.2.0, Debug, before
-  the refusals. (1) A three-station ring with its stations in two partitions ended in `init` on
-  one station with "Error reported by the OMS Auto-Addressing Support (oms_aa) package" where the
-  same ring in one partition reached `shared` on all three; in switched mode it overran a heap
-  block at `oms_auto_addr_support.ex.c:495`. (2) Two WHOLE rings, a partition each, ended three
-  different ways in six runs at 2 and 8 threads. (3) The second ring network built in one process
-  ends in `init` with the same oms_aa error, whatever it is. UNREPRODUCIBLE (2026-12-22,
-  8f43e919): (1) and (2) were seen with a probe case that the refusals then replaced.
-  **Refused now:** a model marked `network_wide_state` with modules in two partitions aborts in the
-  model's name before its first executive, and reference code writing an attribute of an object
-  in another partition aborts in `op_ima_obj_attr_set`'s. **Open:** only `tr_mac_op_v2` is marked
-  and the mark is by hand -- none of the other ported files has been examined; a cross-partition
-  attribute READ is not refused; and (3) has no fix, so a process may run one such network.
-- **Tests:** the gates `netlab_refport_refuses_tr_ring_split`,
-  `netlab_refport_refuses_tr_ring_two_partitions` and
-  `netlab_refport_refuses_attr_write_cross_partition`; `netlab_refport_tests "[k50]"`; and
-  `tests/test_tr_ring.cpp`, whose `run_ring` executes the binary again for every ring because of (3).
+- **Observable:** the audit, `python3 sim/tools/opnet/ref_state_audit.py` (host `cc`, GCC 15.2.0,
+  no optimiser, no sanitizer): 137 mutable objects with static storage in 20 of the 26 files under
+  `refport/ref/src`, 82 at file scope and 55 function statics; by declared kind 29 `network`,
+  26 `config`, 52 `handle`, 27 `constant`, 3 `lock`. Measured on the token-ring MAC at commit
+  `8f43e919`, GCC 15.2.0, Debug, before anything was done: (1) a three-station ring with its
+  stations in two partitions ended in `init` on one station with "Error reported by the OMS
+  Auto-Addressing Support (oms_aa) package" where the same ring in one partition reached `shared`
+  on all three; in switched mode it overran a heap block at `oms_auto_addr_support.ex.c:495`.
+  (2) Two WHOLE rings, a partition each, ended three different ways in six runs at 2 and 8
+  threads. (3) The second ring network built in one process ended in `init` with the same oms_aa
+  error, whatever it was. UNREPRODUCIBLE (2026-12-22, 8f43e919): (1) and (2) were seen with a
+  probe case that the refusals then replaced. (3) is reproduced by taking the two `restore` calls
+  out of `created` in `ref_state.cpp`: 5 of the 6 comparisons of
+  `netlab_refport_tests "[k50]"` then fail, and 6 cases of the whole binary.
+  **Fixed:** (3), for networks that follow one another -- the statics are put back to their
+  load-time image when a `Network` begins while no other is alive (`process.md` section 8.3 says
+  how and what it costs).
+  **Refused by name:** a reference process in a `Network` that began while another was alive; a
+  model the audit finds reaching a `network` object, with modules in two partitions (today
+  `tr_mac_op_v2`, 10 such objects; `ip_encap_v4` and `sink` reach none); reference code writing an
+  attribute of an object in another partition.
+  **Open:** (a) a cross-partition attribute READ is not refused. (b) The audit's reachability is
+  static: a procedure reached only through a pointer held in data, and an object reached only
+  through a pointer another function stored, are not seen, so a model can be unmarked wrongly.
+  (c) Memory: what a finished network's reference code allocated is never given back
+  (`process.md` section 8.3). (d) Two networks alive at once cannot both run reference models.
+- **Tests:** `netlab_refport_state_audit` (the audit is current and complete);
+  `netlab_refport_tests "[k50]"` (six networks in one process each equal to a process of its own;
+  ring identifiers start again); the gates `netlab_refport_refuses_second_live_network`,
+  `netlab_refport_refuses_tr_ring_split`, `netlab_refport_refuses_tr_ring_two_partitions` and
+  `netlab_refport_refuses_attr_write_cross_partition`; and the determinism case of
+  `tests/test_tr_ring.cpp`, which now builds its networks in one process.
 
-### K51 — a packet format cannot declare an integer field wider than 64 bits
+### K51 — a packet format could not declare an integer field wider than 64 bits
 
 - **Module:** packet, found from refport
-- **Status:** open 2026-12-22, VERIFIED -- the refusal was run; the count is of candidates
+- **Status:** closed 2026-12-22, VERIFIED -- a signed integer field takes any width; the count is of
+  candidates
 - **Reference:** `tr/tr_llc_interface_v2.pr.c:590` creates the frame, and its format file
   `tr/tr_mac_fr.pk.m` declares `type` an integer of 168 bits with default 1, as `tr/tr_llc_fr.pk.m` does;
   nine `.pk.m` files in all, listed by `python3 sim/tools/opnet/census/pk_wide_integers.py`
-- **Ours:** `sim/modules/packet/src/format.cpp:53` (`integer width must be 0..64`)
-- **What differs:** in the reference a field's size is what it adds to the packet and is
-  independent of the value it holds: the token-ring frame's `type` holds 1 and is charged 168
-  bits, which is the frame's header. Our `FieldDef` uses one number for both and refuses an
-  integer above 64. `packet.md` already records that size and kind are independent for nested
-  packets and strings (findings K4, K7, K10); the integer case was not reached until a token-ring
-  frame was declared.
-- **Observable:** `FormatRegistry::add` of `tr_mac_fr` with `FieldDef::int_ ("type", 168, 1)` fails.
-  `refport/tests/test_tr_ring.cpp` declares the field at 64 bits to get on, so a frame built from
-  it would be 104 bits short; no assertion there depends on a frame's size, and no frame is sent
-  before the run stops (K49). The census lists 11 such fields in 9 of 205 format files, among them
-  `bgp/bgp_notification_packet.pk.m` and `lane/LE_Control.pk.m`; it reads printable strings out of
-  a binary file and is a list of candidates, of which only the two token-ring ones were opened.
-- **Tests:** none yet -- the workaround is in `tests/test_tr_ring.cpp` (`add_tr_formats`).
+- **Ours:** `sim/modules/packet/src/format.cpp` (`Format::make`, the integer case),
+  `sim/modules/refport/src/tr_formats.cpp` (the three token-ring formats, declared for the product)
+- **What differs:** nothing any more for a signed integer. In the reference a field's size is what
+  it adds to the packet and is independent of the value it holds: the token-ring frame's `type`
+  holds 1 and is charged 168 bits, which is the frame's header. `FieldDef` used one number for
+  both and refused an integer above 64. Now a field of kind `Int` may declare any width: the value
+  is still an int64, the width is charged in full, and a format with such a field is not
+  serializable, there being no rule for the bits above the 64th. `UInt` is this product's own kind
+  and keeps its bound of 64, as does a real.
+- **Observable:** `FormatRegistry::add` of `tr_mac_fr` with `FieldDef::int_ ("type", 168, 1)` failed
+  and now succeeds; the record's size is 168 bits. The census lists 11 such fields in 9 of 205
+  format files, among them `bgp/bgp_notification_packet.pk.m` and `lane/LE_Control.pk.m`; it reads
+  printable strings out of a binary file and is a list of candidates, of which only the two
+  token-ring ones were opened. **Not done:** the numbered-field form (`Record::set_sparse`, behind
+  `op_pk_fd_set`) still refuses an integer above 64 bits, and so does the model-file schema
+  (`sim/modules/model/src/validate.cpp`); no reference call that needs either has been met.
+- **Tests:** `netlab_packet_tests "[k51]"`; `refport/tests/test_tr_ring.cpp` runs every ring with
+  the frame format declared at 168 bits.

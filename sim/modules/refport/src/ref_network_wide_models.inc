@@ -3,4 +3,4 @@
 // entry netlab_refport_state_audit fails when this file is not what the script prints.
 NETLAB_REF_MODEL_STATE("ip_encap_v4", 0)
 NETLAB_REF_MODEL_STATE("sink", 0)
-NETLAB_REF_MODEL_STATE("tr_mac_op_v2", 7)
+NETLAB_REF_MODEL_STATE("tr_mac_op_v2", 10)

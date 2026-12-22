@@ -17,6 +17,7 @@
 #include <string>
 #include <vector>
 
+#include "netlab/packet/format.hpp"
 #include "netlab/process/fsm.hpp"
 #include "netlab/process/process.hpp"
 
@@ -152,6 +153,11 @@ private:
 // netlab::process::models::register_std_models has already published a hand-written model of the
 // same name, this would otherwise do nothing at all and say nothing.
 process::KpStatus register_ref_models(process::ProcessModelRegistry& reg);
+
+// The packet and ICI formats the ported token-ring MAC creates -- tr_mac_tk, tr_mac_fr,
+// tr_mac_ind -- field for field from the reference's format files (src/tr_formats.cpp). Shared:
+// an identical declaration by someone else is accepted, a different one is the refusal returned.
+packet::Status register_tr_formats(packet::FormatRegistry& reg);
 
 // The models themselves, for tests that want the table without a network.
 const RefModel& sink_model();

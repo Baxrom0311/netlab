@@ -7,8 +7,10 @@ no sanitizer) and reads the objects: `nm -S` gives every object in .data / .bss 
 variables and function statics alike, the latter as `name.N` -- with its size, and the relocations
 of each function's section (`readelf -rW`) give exactly which functions and objects that function
 names. Reachability from a model's entry point is the closure of that relation over all the files.
-It is static reachability: a call through a function pointer is not followed, and an object reached
-only through a pointer some other function stored is not seen.
+It is static reachability, and errs on one side in each direction. A function whose ADDRESS a
+reached function takes counts as reached, called or not. A function reached only through a pointer
+held in data (a table of procedures), and an object reached only through a pointer some other
+function stored, are not seen.
 
 It answers for the sources as THIS script compiles them (the host cc, position independent as the
 host defaults, no sanitizer). The product's own objects differ in padding and in the sanitizer's
@@ -114,8 +116,9 @@ def relations(o):
             p = l.split()
             if len(p) >= 5:
                 s = p[4]
-                # a local object is relocated through its own section: .bss.name / .data.name
-                s = re.sub(r"^\.(?:bss|data)\.", "", s)
+                # a LOCAL object or function is relocated through its own section, which
+                # -fdata-sections / -ffunction-sections name after it: .bss.x, .data.rel.local.x, .text.f
+                s = re.sub(r"^\.(?:bss|text|data\.rel\.ro\.local|data\.rel\.ro|data\.rel\.local|data\.rel|data)\.", "", s)
                 rel[cur].add(s)
     return rel
 

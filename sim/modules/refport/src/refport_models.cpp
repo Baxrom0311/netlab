@@ -296,9 +296,9 @@ const RefModel kTrMacOpV2{"tr_mac_op_v2",
                           &_op_tr_mac_op_v2_terminate,
                           &_op_tr_mac_op_v2_diag,
                           &_op_tr_mac_op_v2_svar,
-                          // Seven objects, from the audit: the table of rings, `max_ring_id` and
-                          // `max_address` in tr_addr_resolve_sup.ex.c, the address pools of
-                          // oms_auto_addr_support.ex.c, and three more. Measured before this
+                          // From the audit: the table of rings, `max_ring_id` and `max_address`
+                          // in tr_addr_resolve_sup.ex.c, the address pools of
+                          // oms_auto_addr_support.ex.c, and more. Measured before this
                           // flag existed: two whole rings in two partitions ended three
                           // different ways in six runs at 2 and 8 threads.
                           keeps_network_wide_state("tr_mac_op_v2")};

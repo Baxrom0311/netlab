@@ -6,6 +6,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -139,40 +140,13 @@ Station add_station(Network& net, const std::string& name, const Cfg& c, kernel:
     return s;
 }
 
-// The three formats the ring-operating half creates (ref/src/tr_mac_op_v2.pr.c:2276 the token,
-// :2706 the indication to the LLC, and the frame). NO MODULE OF THIS PRODUCT DECLARES THEM -- there
-// is no token-ring module -- so they are declared here, field for field from the reference's own
-// tr/tr_mac_tk.pk.m, tr/tr_mac_fr.pk.m and tr/tr_mac_ind.ic.m (`strings -n 1`: name, type, size,
-// default, set flag). A library device carrying this MAC needs them from the product.
-void add_tr_formats(packet::FormatRegistry& reg) {
-    using packet::FieldDef;
-    using packet::FormatDef;
-    FormatDef tk;
-    tk.name = "tr_mac_tk";
-    tk.fields = {FieldDef::int_("priority", 0, 0), FieldDef::int_("reserve", 0, 0), FieldDef::int_("type", 24, 0),
-                 FieldDef::int_("src_addr", 0, -98)};
-    REQUIRE(reg.add(std::move(tk)).has_value());
-    FormatDef fr;
-    fr.name = "tr_mac_fr";
-    fr.fields = {FieldDef::int_("priority", 0, 0),  FieldDef::int_("reserve", 0, 0),
-                 FieldDef::int_("dest_addr", 0, 0), FieldDef::int_("src_addr", 0, 0),
-                 FieldDef::int_("protocol_type", 0, 0), FieldDef::packet("data"),
-                 FieldDef::int_("type", 64, 1),     FieldDef::int_("last_sent_MAC_ID", 0),
-                 FieldDef::bytes("tag", 80)};
-    REQUIRE(reg.add(std::move(fr)).has_value());
-    FormatDef ind;
-    ind.name = "tr_mac_ind";
-    ind.fields = {FieldDef::int_("src_addr", 0, 0), FieldDef::int_("dest_addr", 0, 0),
-                  FieldDef::int_("protocol_type", 0, -1), FieldDef::int_("vlan_id", 0, 0)};
-    REQUIRE(reg.add(std::move(ind)).has_value());
-}
-
 Ran run_ring_here(const Cfg& c) {
     Ran r;
     Network net({.seed = 1, .partitions = c.partitions, .threads = c.threads});
     REQUIRE(refport::register_ref_models(net.models()).has_value());
     REQUIRE(net.models().add("test_relay", [] { return std::unique_ptr<Process>(std::make_unique<Relay>()); }).has_value());
-    add_tr_formats(net.formats());
+    // tr_mac_tk, tr_mac_fr, tr_mac_ind: declared by the product now (src/tr_formats.cpp).
+    REQUIRE(refport::register_tr_formats(net.formats()).has_value());
     std::vector<Station> st;
     for (int ring = 0; ring < c.rings; ++ring) {
         const std::size_t base = st.size();
@@ -761,6 +735,15 @@ TEST_CASE("K50 measure: bytes of reference statics saved, and kept per finished 
     std::printf("K50 statics: data %zu bytes, bss %zu bytes; kept before %zu, after 10 networks %zu; resets %llu\n",
                 a.data_bytes, a.bss_bytes, a.kept_bytes, b.kept_bytes,
                 static_cast<unsigned long long>(b.resets - a.resets));
+    // An upper bound on the time of one reset: a Network with nothing in it, built and destroyed,
+    // which is the reset and whatever else an empty Network costs.
+    constexpr int kEmpty = 2000;
+    const auto t0 = std::chrono::steady_clock::now();
+    for (int i = 0; i < kEmpty; ++i) {
+        const Network n{NetworkConfig{}};
+    }
+    const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count();
+    std::printf("K50 an empty Network, built and destroyed: %.1f us each over %d\n", us / kEmpty, kEmpty);
     SUCCEED();
 }
 

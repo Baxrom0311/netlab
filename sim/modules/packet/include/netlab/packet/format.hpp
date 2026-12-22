@@ -63,7 +63,9 @@ struct FieldDef {
     // unrestricted range or length and adds nothing to the packet's size (such a format is not
     // serializable). With `sizing == FromValue` the field is charged what its value occupies and
     // `bits`, where it is allowed at all, is an upper bound rather than a contribution.
-    // UInt/Int: 0..64, always Declared. Double: 64 (0 is normalised to 64), always Declared.
+    // UInt: 0..64, always Declared. Int: any width, always Declared; wider than 64 the value is
+    // still an int64, the width is what the field is charged, and the format is not serializable
+    // (finding K51). Double: 64 (0 is normalised to 64), always Declared.
     // String/Bytes: a multiple of 8; FromValue is the variable-length field and is not
     // serializable. Packet: FromValue is the reference's `inherited` and requires `bits == 0`;
     // not serializable either way.

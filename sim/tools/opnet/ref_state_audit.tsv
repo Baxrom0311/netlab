@@ -23,18 +23,18 @@ ip_addr_v4.ex.c	yes	InetI_Ipv6_All_Routers_SL_Mcast_Addr	file scope	.bss	16	140	
 ip_addr_v4.ex.c	yes	IpI_Broadcast_Addr	file scope	.data	4	128	constant	no	no	tr_mac_op_v2	IpT_Address IpI_Broadcast_Addr = IPC_ADDR_INVALID;	a well-known address, mask table or name table filled by the package initialisation
 ip_addr_v4.ex.c	yes	IpI_Default_Addr	file scope	.data	4	129	constant	no	no	tr_mac_op_v2	IpT_Address IpI_Default_Addr = IPC_ADDR_INVALID;	a well-known address, mask table or name table filled by the package initialisation
 ip_addr_v4.ex.c	yes	IpI_Interface_ID	file scope	.data	4	160	constant	no	no	-	unsigned int IpI_Interface_ID = 0x9C840000;	initialised in its declaration and never assigned in this file
-ip_addr_v4.ex.c	yes	Ipv6I_Addr_Pmh	file scope	.bss	8	171	handle	unless reset	once-flag race only	tr_mac_op_v2	static Pmohandle Ipv6I_Addr_Pmh;	a pool or category handle from the kernel shim
+ip_addr_v4.ex.c	yes	Ipv6I_Addr_Pmh	file scope	.bss	8	171	handle	unless reset	once-flag race only	ip_encap_v4,tr_mac_op_v2	static Pmohandle Ipv6I_Addr_Pmh;	a pool or category handle from the kernel shim
 ip_addr_v4.ex.c	yes	Next_Mcast_Addr.2	function static	.bss	4	1053	network	YES	YES	-	static IpT_Address Next_Mcast_Addr;	the next multicast address to hand out
 ip_addr_v4.ex.c	yes	OspfI_IPv6_All_Dr_Routers	file scope	.bss	16	144	constant	no	no	tr_mac_op_v2	InetT_Address OspfI_IPv6_All_Dr_Routers;	a well-known address, mask table or name table filled by the package initialisation
 ip_addr_v4.ex.c	yes	OspfI_IPv6_All_Spf_Routers	file scope	.bss	16	143	constant	no	no	tr_mac_op_v2	InetT_Address OspfI_IPv6_All_Spf_Routers;	a well-known address, mask table or name table filled by the package initialisation
 ip_addr_v4.ex.c	yes	addr_family_strings	file scope	.data.rel.local	32	164	constant	no	no	-	const char* addr_family_strings [] = {"IPv4", "IPv6", "Unspecified", "Invalid"};	a well-known address, mask table or name table filled by the package initialisation
-ip_addr_v4.ex.c	yes	first_time.1	function static	.data	4	1849	handle	unless reset	once-flag race only	-	static PrgT_Boolean first_time = PRGC_TRUE;	once-flag of the package initialisation
+ip_addr_v4.ex.c	yes	first_time.1	function static	.data	4	1849	handle	unless reset	once-flag race only	tr_mac_op_v2	static PrgT_Boolean first_time = PRGC_TRUE;	once-flag of the package initialisation
 ip_addr_v4.ex.c	yes	initial.3	function static	.bss	4	1054	handle	unless reset	once-flag race only	-	static PrgT_Boolean initial = PRGC_FALSE;	once-flag of the package initialisation
 ip_addr_v4.ex.c	yes	initialized.8	function static	.bss	4	889	handle	unless reset	once-flag race only	-	static PrgT_Boolean initialized = PRGC_FALSE;	once-flag of the package initialisation
 ip_addr_v4.ex.c	yes	ip_addr_initialization_complete	file scope	.bss	4	176	handle	unless reset	once-flag race only	tr_mac_op_v2	PrgT_Boolean ip_addr_initialization_complete = PRGC_FALSE;	once-flag of the package initialisation
 ip_addr_v4.ex.c	yes	ip_mask_lengths	file scope	.bss	256	153	constant	no	no	tr_mac_op_v2	unsigned char ip_mask_lengths [256];	a well-known address, mask table or name table filled by the package initialisation
 ip_addr_v4.ex.c	yes	ip_subnet_masks	file scope	.bss	132	149	constant	no	no	tr_mac_op_v2	IpT_Address ip_subnet_masks [33];	a well-known address, mask table or name table filled by the package initialisation
-ip_addr_v4.ex.c	yes	ipv6_cmh.0	function static	.bss	8	1850	handle	unless reset	once-flag race only	-	static Cmohandle ipv6_cmh;	a pool or category handle from the kernel shim
+ip_addr_v4.ex.c	yes	ipv6_cmh.0	function static	.bss	8	1850	handle	unless reset	once-flag race only	tr_mac_op_v2	static Cmohandle ipv6_cmh;	a pool or category handle from the kernel shim
 ip_addr_v4.ex.c	yes	smask_class_A.7	function static	.bss	4	890	constant	no	no	-	static IpT_Address smask_class_A;	a well-known address, mask table or name table filled by the package initialisation
 ip_addr_v4.ex.c	yes	smask_class_B.6	function static	.bss	4	891	constant	no	no	-	static IpT_Address smask_class_B;	a well-known address, mask table or name table filled by the package initialisation
 ip_addr_v4.ex.c	yes	smask_class_C.5	function static	.bss	4	892	constant	no	no	-	static IpT_Address smask_class_C;	a well-known address, mask table or name table filled by the package initialisation
@@ -82,7 +82,7 @@ oms_ot_support.ex.c	yes	file_already_open.2	function static	.bss	4	50	network	YE
 oms_ot_support.ex.c	yes	file_initialized.0	function static	.bss	4	155	network	YES	YES	-	static Boolean file_initialized = OPC_FALSE;	per-run state of the output-table writer: what is open and what is scheduled
 oms_ot_support.ex.c	yes	ot_file_open_scheduled_counter	file scope	.bss	4	35	network	YES	YES	-	static int ot_file_open_scheduled_counter = 0;	per-run state of the output-table writer: what is open and what is scheduled
 oms_ot_support.ex.c	yes	ot_writer_ptr	file scope	.bss	8	34	network	YES	YES	-	static OmaT_Ot_Writer* ot_writer_ptr = OPC_NIL;	per-run state of the output-table writer: what is open and what is scheduled
-oms_pkt_analyzer.ex.c	yes	detailed_tcp_header_capture.0	function static	.data	4	331	config	YES	no	-	static int detailed_tcp_header_capture = -1;	a simulation attribute or the model name, read once
+oms_pkt_analyzer.ex.c	yes	detailed_tcp_header_capture.0	function static	.data	4	331	config	YES	no	tr_mac_op_v2	static int detailed_tcp_header_capture = -1;	a simulation attribute or the model name, read once
 oms_pkt_analyzer.ex.c	yes	filemap_listptr.3	function static	.bss	8	128	network	YES	YES	tr_mac_op_v2	static List* filemap_listptr = OPC_NIL;	the capture files of this run
 oms_pkt_analyzer.ex.c	yes	model_name.1	function static	.bss	256	130	config	YES	no	tr_mac_op_v2	static char model_name [256];	a simulation attribute or the model name, read once
 oms_pkt_analyzer.ex.c	yes	model_name_already_read.2	function static	.bss	4	131	config	YES	no	tr_mac_op_v2	static Boolean model_name_already_read = OPC_FALSE;	a simulation attribute or the model name, read once
@@ -131,8 +131,8 @@ tr_notif_log_support.ex.c	yes	tr_prot_warning_loghndl	file scope	.bss	4	34	handl
 tr_notif_log_support.ex.c	yes	tr_results_warn_loghndl	file scope	.bss	4	38	handle	unless reset	once-flag race only	tr_mac_op_v2	Log_Handle tr_results_warn_loghndl;	a log handle from the kernel shim
 tr_support.ex.c	yes	Tr_Tx_Accelerate	file scope	.data	4	25	config	YES	no	tr_mac_op_v2	int Tr_Tx_Accelerate = 1;	a simulation attribute, read once and kept
 tr_support.ex.c	yes	Tx_efficiency_read	file scope	.bss	4	26	config	YES	no	tr_mac_op_v2	Boolean Tx_efficiency_read = OPC_FALSE;	a simulation attribute, read once and kept
-tr_support.ex.c	yes	tr_mac_delay_measurement	file scope	.bss	4	29	config	YES	no	-	Boolean tr_mac_delay_measurement = OPC_FALSE;	a simulation attribute, read once and kept
+tr_support.ex.c	yes	tr_mac_delay_measurement	file scope	.bss	4	29	network	YES	YES	tr_mac_op_v2	Boolean tr_mac_delay_measurement = OPC_FALSE;	a delay measurement is in progress somewhere on the network (tr_support.ex.c:126-142)
 tr_support.ex.c	yes	tr_sim_eff_mode.0	function static	.bss	4	40	config	YES	no	tr_mac_op_v2	static TrT_Sim_Eff_Mode tr_sim_eff_mode;	a simulation attribute, read once and kept
 tr_support.ex.c	yes	tr_sim_eff_mode_determined.1	function static	.bss	4	39	config	YES	no	tr_mac_op_v2	static Boolean tr_sim_eff_mode_determined = OPC_FALSE;	a simulation attribute, read once and kept
-tr_support.ex.c	yes	tr_token_wait_start_time	file scope	.bss	8	30	network	YES	YES	-	double tr_token_wait_start_time = 0.0;	run-wide token-ring accounting
-tr_support.ex.c	yes	tr_total_packets_in_system	file scope	.bss	8	31	network	YES	YES	-	double tr_total_packets_in_system = 0.0;	run-wide token-ring accounting
+tr_support.ex.c	yes	tr_token_wait_start_time	file scope	.bss	8	30	network	YES	YES	tr_mac_op_v2	double tr_token_wait_start_time = 0.0;	run-wide token-ring accounting
+tr_support.ex.c	yes	tr_total_packets_in_system	file scope	.bss	8	31	network	YES	YES	tr_mac_op_v2	double tr_total_packets_in_system = 0.0;	run-wide token-ring accounting

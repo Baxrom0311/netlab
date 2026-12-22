@@ -132,7 +132,7 @@ tr_notif_log_support.ex.c	tr_prot_warning_loghndl	handle	a log handle from the k
 tr_notif_log_support.ex.c	tr_results_warn_loghndl	handle	a log handle from the kernel shim
 tr_support.ex.c	Tr_Tx_Accelerate	config	a simulation attribute, read once and kept
 tr_support.ex.c	Tx_efficiency_read	config	a simulation attribute, read once and kept
-tr_support.ex.c	tr_mac_delay_measurement	config	a simulation attribute, read once and kept
+tr_support.ex.c	tr_mac_delay_measurement	network	a delay measurement is in progress somewhere on the network (tr_support.ex.c:126-142)
 tr_support.ex.c	tr_sim_eff_mode.0	config	a simulation attribute, read once and kept
 tr_support.ex.c	tr_sim_eff_mode_determined.1	config	a simulation attribute, read once and kept
 tr_support.ex.c	tr_token_wait_start_time	network	run-wide token-ring accounting
