@@ -210,3 +210,27 @@ TEST_CASE("MEASURE: what mounting an antenna pattern costs", "[.][measure][cost]
         }
     }
 }
+
+// Section 11's node-scaling table has receptions begun at exactly (N - 1) x transmissions from
+// four stations up and 1 094 against 1 096 at two. The two are not lost: a transmission is counted
+// when its first bit leaves and a reception when that bit ARRIVES, 80 m / c = 267 ns later, and at
+// two stations the medium is idle at the last instant of the run, so both stations start the frame
+// their sources hand them at exactly t = 1 s and the run ends before either arrives. Stopping just
+// before that instant, or just after it, closes the gap; from four stations up the medium is
+// saturated and nobody is free to start a frame at that instant.
+TEST_CASE("MEASURE: a transmission begun at the last instant has no reception yet",
+          "[.][measure][cost][ends]") {
+    for (const double seconds : {0.9999, 1.0, 1.0001}) {
+        Ring r;
+        r.stations = 2;
+        r.seconds = seconds;
+        const Cost c = run_ring(r, false);
+        std::printf("MEASURE two stations, run to %.4f s: %llu transmissions, %llu receptions begun\n", seconds,
+                    static_cast<unsigned long long>(c.transmissions), static_cast<unsigned long long>(c.receptions));
+        // A reception is begun for every transmission except those still in flight to the other
+        // station, and that is at most one per station.
+        CHECK(c.receptions <= c.transmissions);
+        CHECK(c.transmissions - c.receptions <= 2);
+    }
+    std::fflush(stdout);
+}

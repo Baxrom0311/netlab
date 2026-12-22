@@ -32,6 +32,9 @@ timer formula and preset value quoted below was re-checked against the files nam
 length-prefixed tokenizer over the binary `.pr.m`; the doubles in the preset tables were decoded from their IEEE-754 big-endian
 words. Corrections made in that pass are marked `(corrected)`.
 
+UNREPRODUCIBLE (2026-12-08, `64e8816a`): the length-prefixed tokenizer of this pass was not committed, and the pass recorded no
+commands.
+
 Implementation pass (2026-12-09, `sim/modules/tcp`): every mechanism below was ported to
 `netlab::tcp` (`tcp_manager_v3`, `tcp_conn_v3`) on the process-model engine and covered by tests.
 Corrections the port found are marked `(port)`; the module's own notes, its deviations from this

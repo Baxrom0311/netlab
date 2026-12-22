@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 37
+    open findings: 38
 
 ## Settled by a reading, and NOT a finding
 
@@ -1572,6 +1572,58 @@ should not spend it again.
 - **Tests:** `netlab_doc_citation_tests` fails if either hash is published while this entry is
   closed and no producer is declared. Measured: with this entry absent it fails on exactly those
   two values (25 of 27 assertions pass), GCC 15.2.0 Debug + ASan/UBSan, one run.
+
+### F13 — every policed PVC runs a Tc timer here; in the reference's default mode none does
+
+- **Module:** framerelay
+- **Status:** open 2026-12-22, VERIFIED -- the reference side read by hand in three files and in
+  the attribute records of two `.pr.m` files; not run in the VM. Ours measured.
+- **Reference:** `frms_frad_conn_v2.pr.c:1985-2020` -- at start-up a non-zero-CIR connection
+  schedules `FRMSC_MEAS_INT_TIMER_CODE` only in the `else` branch of
+  `(fr_sim_eff_mode == FrmsC_All_Sim_Eff_Modes_On) || (fr_sim_eff_mode == FrmsC_Timer_Mgmt_Sim_Eff_On)`;
+  with either efficiency mode on it records `next_meas_intvl_start_time` and schedules nothing.
+  `:1178-1197` is the lazy close that replaces the timer: when a frame is tested and
+  `curr_time > next_meas_intvl_start_time` it writes the bit usage counter with
+  `op_stat_write_t (..., next_meas_intvl_start_time)`, recomputes the boundary and resets the
+  counter. `frms_support_v2.ex.c:40-64` (`frms_sim_eff_mode_determine`) initialises the mode
+  string to `FRMSC_TIMER_MGMT_EFF_ON` before it looks for the simulation attribute
+  `FR Sim Efficiency Mode`, and the attribute's own record in `frelay/frms_frad_mgr_v2.pr.m` and
+  `frelay/fr_pvc_conf.pr.m` gives "Timer Management Efficiency" as its default
+  (`include/frms_interfaces_v2.h:440-443` for the four strings).
+- **Ours:** `sim/modules/framerelay/src/access.cpp:174-179` (`init_enter` schedules
+  `kIntervalCodeBase + k` for every PVC whose policer has an interval) and `:712-735`
+  (`handle_interval` writes the `Bit Usage Counter` sample and re-arms, every interval, for ever).
+  There is no `FR Sim Efficiency Mode` attribute in this module.
+- **What differs:** This module always behaves as the reference does under "No Sim Efficiency",
+  which is not the reference's default. Under the default, "Timer Management Efficiency", a
+  policing PVC has no periodic timer: an interval is closed when the next frame is tested, and a
+  PVC that carries nothing executes nothing. (A shaping PVC schedules the timer on demand, when it
+  has data and no credit: `:936-942`.) `sim/docs/framerelay.md` FR-D7 already says this module
+  "runs the timer and keeps the lazy path as a backstop"; what it did not say is which of the two
+  the reference runs when nobody sets the attribute.
+- **Observable:** Two things. **Cost:** 20 events per policed PVC per simulated second in a
+  two-FRAD network with a 100 ms interval (ten timers a second at each end), carrying or not -
+  `netlab_framerelay_tests "[measure][cost]"`, 943 525 events at 992 policed PVCs against 140 815
+  at one, where 992 zero-CIR PVCs cost 140 005 at every size (Release, GCC 15.2.0, 2026-12-22,
+  counts; `sim/docs/framerelay.md` section 7.1). **Samples:** `Frame Relay PVC.Bit Usage Counter`
+  gets one sample per interval per PVC here. In the reference's default mode it gets one sample
+  per interval *in which a later frame was tested*, stamped at the boundary by `op_stat_write_t`,
+  and none for a run of empty intervals - the lazy close writes once and jumps the boundary
+  forward (`frms_next_meas_intvl_start_time_calculate`). So the sample count of that statistic
+  differs from the reference's default on any PVC that is ever idle for an interval, and its
+  time average with it. The reference's own attribute text says the mode "has no impact on
+  simulation results"; for this statistic that is not what its code does. Not compared against
+  a run: the `framerelay-pvc-cir-policing` case is a specification and has no capture.
+- **Why it is recorded and not fixed:** It is a decision about which reference mode this module
+  models, and it reaches `Bit Usage Counter`'s sample set and FR-D7's boundary rule (the lazy
+  path tests `curr_time > boundary` strictly), not only the event count. The honest options are
+  the attribute with the reference's default, or a documented choice of "No Sim Efficiency"
+  with the capture taken in that mode. Found while asking why an idle PVC cost anything (#267).
+- **Aside, read and not run:** the reference tests `TIMER_EFF_ON == OPC_FALSE` and
+  `TIMER_EFF_ON == OPC_TRUE` where `TIMER_EFF_ON` is the unparenthesised macro
+  `(m == All) || (m == Timer)` (`frms_frad_conn_v2.pr.c:53-54`), so the comparison binds to the
+  second operand only. For the two modes that matter here the result is what was meant; under
+  "All Sim Efficiencies" both tests are true at once (`:938`, `:1021`, `:2592`).
 
 ### F3 — the FRAD's global Residual Error Rate divides by the wrong total, and disagrees with our own switch
 

@@ -1404,7 +1404,12 @@ simulated time:
 | 64 | 907 079 | 1.72 / 1.95 / 1.98 M | 2 572 | 162 036 | 1 140 | 1 177 489 | 33.4 MB | 30.4 |
 
 **Receptions begun is exactly `(stations - 1) x transmissions` at every size from 4 up** (at two
-stations it is 1 094 against 1 096, which was not chased), and events per transmission goes 13,
+stations it is 1 094 against 1 096, and the two are not lost: a transmission is counted when its
+first bit leaves and a reception when that bit arrives 267 ns later, the medium at two stations is
+idle at the last instant of the run, so both stations start the frame their sources hand them at
+exactly t = 1 s and the run ends first - `netlab_wireless_tests "[measure][ends]"` stops at
+0.9999 s, 1 s and 1.0001 s and reads 1 094 / 1 094, 1 096 / 1 094 and 1 096 / 1 096; Debug build,
+ASan + UBSan, GCC 15.2.0, 2026-12-22, counts), and events per transmission goes 13,
 24, 48, 94, 183, 353 - about `5.5N`. That is the shape of open item 16: with the shipped defaults
 nothing is pruned by distance, so every frame costs events at every other station (reception
 boundaries and statistic-wire interrupts into that station's MAC), one deep packet copy and one

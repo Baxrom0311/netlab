@@ -77,7 +77,8 @@ producer in the tree - two cost harnesses kept outside the repository, "throwawa
 1000-seed sweep, scratch copies - and one published MD5 that 17 later commits to the module had
 made stale without anything noticing. The repair round committed producers for the widest of them
 (`netlab-validate sweep`, and `[.][measure]` cases in the wireless and framerelay suites); the
-ledger now holds 73 such rows in 29 documents, and every one is labelled in place
+ledger held 73 such rows in 29 documents after that round and 76 in 32 after the next (three
+uncommitted tokenizers found by reading the rows nobody had read), every one labelled in place
 (`python3 sim/tools/audit/figure_provenance.py` prints the current count). Put the harness in a `[.][measure]` case or `bench/`, record
 the command, and never publish a hash that no test asserts and no committed program prints.
 

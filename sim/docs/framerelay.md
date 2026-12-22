@@ -659,12 +659,43 @@ Three things, none of which the section said before:
   100 ms intervals each; `(943 525 - 140 815) / (991 x 40.5 s)`), so at 992 PVCs 85 % of the events
   of this run are timers of PVCs that carried nothing. With zero-CIR PVCs, which have no interval,
   the event count is the same at every size and what is left is the lookup.
-* **The lookup is not linear in the PVC count on this machine.** From 1 to 256 PVCs it costs
-  0.9 µs a frame, 3.6 ns per PVC; from 256 to 992 it costs another 31.7 µs, 43 ns per PVC. The
-  first invocation read the same shape (3.31, 3.30, 3.43, 4.22, 29.6). The per-PVC state the scan
-  walks is large when every PVC has its own statistic set (10.8 kB each, above), so a cache effect
-  is the obvious candidate; **that was not investigated**, and until it is, "below a hundred PVCs
-  the scan is not measurable" is the part of the old conclusion that stands. Open item 12.
+  **This is ours and not the reference's default** (read 2026-12-22, finding F13): the reference
+  runs a Tc timer on every PVC only under `FR Sim Efficiency Mode` = "No Sim Efficiency". Its
+  default is "Timer Management Efficiency", under which a policing PVC schedules no timer at all
+  and closes its interval lazily when the next frame arrives, so an idle PVC there costs nothing.
+* **The lookup is not what grows, and the table above does not measure it** (settled 2026-12-22;
+  what stood here said the lookup cost 43 ns per PVC above 256 PVCs, "a cache effect is the obvious
+  candidate; that was not investigated"). `netlab_framerelay_tests "[measure][lookup]"` runs the
+  same network three more ways: with the traffic on the FIRST PVC, which the scan finds at once;
+  with per-PVC statistics off (`pvc_statistic_limit` 0); and with no traffic at all. Release build
+  without sanitizers, GCC 15.2.0, on `a333df24` plus that case, median of five runs each, load
+  average 7.8 to 8.6 on 32 cores, the second of two invocations (the first, at load 11 to 13, read
+  the same to 3 %):
+
+  | PVCs | no traffic, statistics on: wall ms min / median / max | no traffic, statistics off: ms | µs per frame, traffic on first PVC | on last PVC | on last PVC less the no-traffic run | statistics off: first | last |
+  |---|---|---|---|---|---|---|---|
+  | 256 | 13.092 / 13.154 / 14.246 | 0.860 | 3.781 | 3.944 | 3.29 | 2.967 | 3.159 |
+  | 384 | 27.921 / 28.230 / 28.540 | 1.424 | 4.515 | 4.790 | 3.38 | 3.000 | 3.235 |
+  | 512 | 49.532 / 50.630 / 52.772 | 2.025 | 5.596 | 5.916 | 3.38 | 3.029 | 3.322 |
+  | 640 | 88.611 / 91.097 / 92.269 | 2.768 | 7.935 | 8.227 | 3.67 | 3.079 | 3.442 |
+  | 768 | 173.674 / 175.327 / 183.304 | 3.615 | 11.969 | 12.292 | 3.53 | 3.075 | 3.487 |
+  | 896 | 303.120 / 307.481 / 315.193 | 4.532 | 19.001 | 19.362 | 3.99 | 3.200 | 3.607 |
+  | 992 | 448.844 / 460.181 / 463.836 | 5.410 | 25.994 | 26.776 | 3.77 | 3.208 | 3.704 |
+
+  Three readings. **The scan costs about 0.5 µs a frame at 992 PVCs** - the difference between the
+  traffic being on the last PVC and on the first, 0.78 µs with statistics on and 0.50 with them off
+  - which is 0.5 to 0.8 ns per PVC and linear. **What grows is paid once, before the first frame:**
+  the same network with no traffic takes 460 ms at 992 PVCs, which over 20 000 frames is 23.0 of
+  the 26.8 "µs per frame", and taking it off leaves 3.3 to 4.0 µs at every size. **And that one-off
+  cost is registering the statistics**: with them off it is 5.4 ms. It is worse than quadratic in
+  the statistic count - 3.9 times the PVCs cost 35 times as long - and the cause is in the kernel
+  layer, not here: `ProcessorModule::stat_reg` (`sim/modules/process/src/module.cpp`) looks for an
+  existing registration by walking every statistic the module already has and comparing owner,
+  name, index and scope, so registering n statistics makes n^2 / 2 string comparisons, and a FRAD
+  with 992 PVCs registers 16 864. Any module that registers statistics per connection pays this;
+  it is 13 ms at 256 PVCs and nobody would have seen it below that. **It is not fixed here** - an
+  index in `stat_reg` is a change to every model's start-up and belongs in its own pull request.
+  Open item 12 is corrected to match.
 * **The policed column's first row is 6.2 µs where the zero-CIR column's is 3.4 µs for the same
   work** (140 815 events against 140 005). The same policed row read 3.4 µs in the first
   invocation, when it ran before the 992-PVC scenarios instead of after them. So the absolute level
@@ -1032,10 +1063,14 @@ Plainly, so that nobody has to discover it from a failing run:
     `netlab::results` / `netlab::process` as a windowed or write-through sample store, not here.
     Nothing in this module should start dropping samples on its own.
 12. **The inbound PVC lookup is a linear scan.** `fr_access::pvc_by_port_dlci` walks the PVC list
-    for every arriving frame, measured at 1.6 ns per PVC scanned (section 7.1), where the switch
-    resolves `(port, DLCI)` through an ordered `std::map`. It is a quarter of the per-frame cost at
-    the module's ceiling of 1024 PVCs and immeasurable below a hundred, so it is recorded rather
-    than fixed; an `fr_access` that is ever given hundreds of PVCs wants the same ordered map.
+    for every arriving frame, where the switch resolves `(port, DLCI)` through an ordered
+    `std::map`. Measured on 2026-12-22 at 0.5 to 0.8 ns per PVC scanned (section 7.1,
+    `"[measure][lookup]"`): 0.5 to 0.8 µs of a 3.7 µs frame at 992 PVCs, and not measurable below
+    a few hundred. So it is recorded rather than fixed. The figures that stood here - "1.6 ns per
+    PVC" from the uncommitted program, and section 7.1's later "43 ns per PVC above 256" - were
+    respectively unreproducible and wrong: the second was the one-off cost of registering 16 864
+    statistics, divided by the number of frames. **That** cost is the thing an `fr_access` with
+    hundreds of PVCs meets first, and it is `ProcessorModule::stat_reg`'s, not this module's.
 13. **`Frame Relay.Network Congestion Status` is per switch, not per network** — and, since
     finding F7 was fixed on 2026-12-20, per evaluated buffer within a switch, which is what the
     reference writes. Each `fr_switch` writes into the shared global statistic the band of the one
