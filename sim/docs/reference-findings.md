@@ -11177,7 +11177,7 @@ should not spend it again.
 - **Ours:** `sim/modules/process/src/network.cpp` (`Network::add_link`: a transceiver whose rate
   nobody stated takes the link's, `rate_stated_`); `sim/modules/model/src/device_instance.cpp`
   (copies a rate only when the document has one).
-- **What differed:** on a 16 Mbit/s link a 16000-bit frame reached a library token-ring hub's
+- **What differs:** nothing since the merge. Until it, on a 16 Mbit/s link a 16000-bit frame reached a library token-ring hub's
   process 160 us after its first bit -- the receiver model's 100 Mbit/s default -- where
   16000 / 1.6e7 is 1 ms.
 - **Observable:** every delay through a library device whose transceivers state no rate, on a link
@@ -11255,11 +11255,11 @@ should not spend it again.
 - **Module:** packet (field values), refport (fddi), ethernet (our bridge)
 - **Status:** open 2026-12-22, VERIFIED on our side by running it; the reference's side is READ,
   not measured
-- **Reference:** `fddi/fddi_mac_fr.pk.m` declares `src_addr` and `dest_addr` as `integer`,
-  16 bits (`sim/modules/refport/src/fddi_formats.cpp`). `fddi_mac_v4.pr.c:1436-1456` (our copy's
-  lines): a MAC that is a bridge port takes `src_addr` from the request ICI and sets it into the
-  frame with `op_pk_nfd_set`, and ends the simulation with "Unable to set field in new MAC frame."
-  if any of six sets fails. Nothing in the reference's headers says a set fails for a value wider
+- **Reference:** `fddi_mac_v4.pr.c:1436-1456` (our copy's lines): a MAC that is a bridge port
+  takes `src_addr` from the request ICI and sets it into the frame with `op_pk_nfd_set`, and ends
+  the simulation with "Unable to set field in new MAC frame." if any of six sets fails.
+  `fddi/fddi_mac_fr.pk.m` declares `src_addr` and `dest_addr` as `integer`, 16 bits
+  (`sim/modules/refport/src/fddi_formats.cpp`). Nothing in the reference's headers says a set fails for a value wider
   than the field's size, and no reference model observed here relies on one failing; that the
   reference STORES such a value (the size being what the packet is charged, not a range) is read,
   not measured.

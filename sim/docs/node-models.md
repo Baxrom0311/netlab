@@ -384,7 +384,7 @@ were put through it in the reference VM:
   `tr_sink.pr.c`, `tr_sink.dev32.i0.pr.obj`, `tr_hub_proc.pr.c` and `tr_hub_proc.dev32.i0.pr.obj`
   into the installation's `models\std\tr`. They were ADDITIONS, not overwrites: the backup image
   of 2026-12-21 (`/home/user/hdd/backup/opnet-vm/2026-12-21-stopped/data.img`, read with
-  `sim/tools/opnet/vm_image_find.py` from main, read-only) holds the four models' `.pr.m` and no
+  the read-only MFT reader written for issue #265, commit 3394c865, which is not on this branch) holds the four models' `.pr.m` and no
   other file of any of them anywhere on the volume. A delete of exactly those four files was sent
   to the VM at 21:47; its answer was not kept, so that the installation is clean again is NOT
   verified. The driver now rejects a staging directory under the installation, and lists every
