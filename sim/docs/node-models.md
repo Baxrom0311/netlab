@@ -180,23 +180,31 @@ configuration models and a dozen others.
 ### The census (2026-12-22)
 
 Measured by `netlab_device_coverage_tests` on this machine, GCC 15.2.0, the development build
-(`-DCMAKE_BUILD_TYPE=Debug`, ASan and UBSan on), tree at `3e82bf15`. The test prints the whole
-census, so these figures are reproduced by running it.
+(`-DCMAKE_BUILD_TYPE=Debug`, ASan and UBSan on), tree at `14d76db8` (the left column; it was
+`3e82bf15` until `tr_mac_interface` landed, and the paragraph after the table says what that
+moved). The test prints the whole census, so these figures are reproduced by running it.
 
 | | devices | on 2026-12-21, tree `21cbca89` |
 |---|---|---|
 | in the library | **401** | 401 |
 | **D0** module-less | **4** | 4 |
-| **D1** model-complete | **50** | 47 (33 before `tr_mac_op_v2`) |
-| **D2** buildable today | **46** | 44 (30; 8 before the transceiver mapping, below) |
-| **D3** exercised by a test | **46** | 44 |
-| partially covered | 255 | 257 |
+| **D1** model-complete | **51** | 47 (33 before `tr_mac_op_v2`) |
+| **D2** buildable today | **47** | 44 (30; 8 before the transceiver mapping, below) |
+| **D3** exercised by a test | **47** | 44 |
+| partially covered | 254 | 257 |
 | no model at all | 96 | 97 |
-| exactly one model short | 91 | 87 |
+| exactly one model short | 90 | 87 |
 | ...of which transceiver-free | **36** | **36** |
 
-The registry, assembled from **every** registration entry point in the tree, holds **97** process
-models; the 401 devices name **165** distinct ones between them. It was 91 until 2026-12-21, when
+**The last move, 2026-12-22, is one model and one device.** `tr_mac_interface`, the layer above
+the MAC in `tr_station_adv` and the only model that device lacked, is ported (how is in "The
+token-ring devices on a link" below). D1 50 -> 51, D2 46 -> 47, D3 46 -> 47, partially covered
+255 -> 254, one short 91 -> 90, registry 98 -> 99. **The control held: transceiver-free one-short
+devices, 36 before and 36 after** -- `tr_station_adv` has a transmitter and a receiver, and no
+other device names the model.
+
+The registry, assembled from **every** registration entry point in the tree, held **97** process
+models when the resource tier landed (98 with `tr_llc_interface_v2`, 99 now); the 401 devices name **165** distinct ones between them. It was 91 until 2026-12-21, when
 `of_datapath_v13` landed with the OpenFlow module. That one is **not** a reference node model, so it
 makes no device model-complete and D1 and D2 do not move with it - which is why only the registry
 count changed in `test_device_coverage.cpp` and the other five figures there did not. It was 92
@@ -340,11 +348,26 @@ GCC 15.2.0, Debug with ASan and UBSan, 2026-12-22):
 * With a layer above each MAC, registered the way the MAC looks for one, a 1000-bit packet handed
   to station 0 at 0.1 s is encapsulated by the LLC child in a `tr_mac_fr`, the parked token is
   released, station 0 transmits on receiving it, and station 1's MAC hands the packet up with
-  station 0's address in the `tr_mac_ind` indication: at 0.100030099 s on three shared stations,
-  0.100026799 s on two, 0.100078000 s on a switched pair. A third station repeats the frame and
+  station 0's address in the `tr_mac_ind` indication. A third station repeats the frame and
   hands nothing up. The same at 1 and 2 declared partitions and 1, 2, 4 and 8 threads.
-* **Not compared with the reference.** Those times are this build's. No run of the reference's
-  own token ring exists in the validation suite, so the ring is shown to *work*, not to be 1:1.
+* **Compared with the reference, 2026-12-22** (`~/netlab-oracles/opnet/ema/src/NLTRmk.em.c` modes
+  1 to 3: `tr_station_adv` with the process above its MAC replaced by one that sends the same
+  packet at the same time and prints the arrival; `netlab_refport_tests "[k69]"` here, GCC 15.2.0,
+  Debug):
+
+  | ring | reference | here | |
+  |---|---|---|---|
+  | switched, two stations | 0.100073000 s | 0.100073000 s | **equal** |
+  | shared, two stations | 0.100017899375 s | 0.100021799 s | 3.9 us late |
+  | shared, three stations | 0.100016099375 s | 0.100025099 s | 9.0 us late |
+
+  The switched figure was 0.100078 here until the same day: the frame weighed 248 bits instead of
+  168 because an unset field was charged (finding K73). The two shared figures are wrong for a
+  reason that is not in the MAC at all: the ring's round-trip time is summed one zero-delay step
+  after every station has stored its hop delay, the reference's kernel runs the events of one
+  instant in the order they were scheduled, and this kernel runs them module by module, so the
+  sum is taken before the other stations have stored anything (finding K72, which works the
+  reference's two figures out from the model's own arithmetic).
 
 Two defects of ours were found by getting this far, both in how the kernel shim's untyped packet
 accessors chose between four bytes and eight (finding K69), and two shim procedures the model
@@ -352,26 +375,112 @@ needs are there: `op_intrpt_port_register`, one of the 33 finding K52 wired, and
 `op_pk_format_print_proc_set`, which K52 left refused and of which only the registration is kept
 here - the procedure is recorded and never called, because nothing prints a structure field.
 
-**What is still not done:** the fourteen Token Ring *library devices* have not been run on a
-link. They build, and each runs alone on its unconnected branch, exactly as before, so they are
-D3 as before. Running two of them joined needs their own higher layers above the MAC (the
-devices' `.nd.m` put `arp` and the IP stack there), which is the component tier's work and not
-the MAC's. The placement rule stands: every token-ring MAC of a network in one partition, and one
-network that runs reference models alive at a time (K50; `process.md` section 8.3). The three
-formats the MAC and its child create are declared by the product
-(`sim/modules/refport/src/tr_formats.cpp`).
+The placement rule stands: every token-ring MAC of a network in one partition, and one network
+that runs reference models alive at a time (K50; `process.md` section 8.3). The three formats the
+MAC and its child create are declared by the product (`sim/modules/refport/src/tr_formats.cpp`).
 
-**How much of the library this sits under.** Counted over the 555 reference sources on 2026-12-22
-by `python3 sim/tools/opnet/census/topo_calls.py` and `topo_devices.py`:
-209 `op_topo_*` calls name a point transceiver, a channel or a point-to-point link type, in 34
-files, 13 of them process models; **302 of the 401 devices** name at least one of those 13
-(`tpal_v3` 214, `ip_dispatch` 213, `rsvp` 180, `igrp` 148, `ethernet_mac_v2` 118,
-`ams_atm_signaling` 70, `ams_atm_sw_v3` 70, `bridge_dispatch_v2` 57, `tr_mac_op_v2` 54,
-`frms_frad_mgr_v2` 35). It is a lower bound - only 38 of the 165 models the library names ship as
-`.pr.c` - and structurally the ceiling is the **357** devices that carry at least one transceiver.
-Bus and radio are not covered: 33 more calls name a bus, tap, radio or antenna type, 3 of their
-files outside the 34, and the 134 `bus` and 179 `radio` transceivers of the library are refused
-exactly as before.
+### The token-ring devices on a link (2026-12-22)
+
+Token ring is the first medium whose library devices went from "build, and run alone on the
+unconnected branch" to exchanging frames with each other. Measured by
+`netlab_device_coverage_tests "[tr][links]"`, GCC 15.2.0, Debug with ASan and UBSan, tree at
+`14d76db8`. Every device comes from its own document; the link is 16 Mbit/s and 1 us; nothing
+is configured except what is named.
+
+**What each device has above its MAC, and whether this tree has it.** Read from the library
+documents with `sim/tools/opnet/port_rank.py`'s registry list:
+
+| devices | above the MAC | here |
+|---|---|---|
+| the fourteen bridges and switches: `tr{2,4,8,16}_bridge_adv`, `tr{2,4,8,16,64}_switch_adv`, `tr{4,8,16,64}_layer4_switch_adv`, `tr8_switched_pkt_analyzer_adv` | `bridge_dispatch_v2` and the spanning-tree entity it creates | **ours**, the Ethernet module's bridge, not the reference's C; it had to learn that a `tr_mac_op_v2` is a port |
+| `tr_station_adv` | `tr_mac_interface`, a source (`bursty_gen`) and a `sink` | **ported this round**; the other two were there |
+| `tr_pkt_analyzer_adv` | `oms_resource_manager`, an analyzer | model-complete; its MAC's preset is not one of the two the model declares, and the extractor refuses it by name |
+| `tr{4,8,16,32}_hub_adv` | `tr_hub_proc` | **missing.** One model short. Its C can be generated (below) and was not ported |
+| `tr_wkstn_adv`, `tr_server_adv`, `tr_printer_adv` | `arp`, the IP stack, and `dhcp_mgr`, `server_mgr` | two models short, neither a token-ring model |
+| the gateways, routers and firewalls | the same and `igrp`, `rrp_mgr`, and for some the FDDI, ATM, Frame Relay and LANE models | not token ring's to supply |
+| `eth*_fddi*_tr*_switch_adv` | `fddi_mac_v4` | one model short |
+
+**What runs.**
+
+* **Each of the fourteen bridges and switches, joined to its twin by one link.** The linked
+  port's MAC registers, resolves ring and address and rests in `switched` with its LLC child;
+  every other MAC of both devices is the unconnected port. The bridge finds the MAC as its one
+  connected port, takes the port's address from the MAC's registry record and the path cost
+  from the link's rate -- 62 at 16 Mbit/s and 250 at 4. Three BPDUs go each way in the first
+  second, each framed by the LLC child from a `mac_request` and handed up at the far end with
+  `tr_mac_ind`; the device created first is the root, the other reaches it through its port at
+  cost 62, and both ports are forwarding. All three of the second bridge's BPDUs are counted at
+  the root and two of the root's three at the second bridge -- which one is not, and why, was
+  not looked into. **Not compared with the reference**: no reference run of two token-ring
+  switches exists.
+* **Two `tr_station_adv` on one link, and this one IS compared.** In the reference
+  (`NLTRmk.em.c` mode 4: the installation's own `tr_mac_interface` and MAC, the source and sink
+  replaced by a process that sends and prints) both stations send and **nothing arrives** at the
+  model's default destination range, and with "Highest Destination Address" set to 1 a packet
+  sent at 0.1 s arrives at 0.100073 s and one sent back at 0.2 s at 0.200073 s. Here: nothing at
+  the default, and with `high dest address` 1 every one of 150 packets each way arrives 73 us
+  after it was sent. The default's silence is the reference model's own defect, reproduced and
+  not repaired (finding K76).
+* The same results with a second partition declared and at 1, 2, 4 and 8 threads.
+
+**What does not run, and why.**
+
+* **More than one ring with a bridge or a switch among them is refused by name** (finding K72):
+  a station, two switches and a station in a row; the same less a link; two switches joined
+  twice. Each was a segmentation fault inside the reference's address package before the
+  refusal, for the reason the shared ring's timing is wrong -- the order of one instant. So
+  **a frame has not crossed a token-ring switch from one station to another here.**
+* **A station on a switch port** (one ring, so not refused) ends the run at the first BPDU, with
+  "Unable to extract data from frame" from the station's MAC. Recorded as a defect and pinned by
+  a test; whether a reference station accepts a BPDU was not measured, and where ours goes wrong
+  was not looked into.
+* The four hubs, the three IP end stations and everything with a router in it: missing models,
+  as the table says.
+
+**Three things had to be true that were not, all ours.** A link's rate did not reach a
+transceiver that states none, and 9735 of the library's 9987 transceiver modules state none, so
+a 16 Mbit/s port cost 19, the cost of the transceiver model's own 100 Mbit/s default
+(`Network::add_link`; that an unstated channel follows its link is measured). The device
+library carries structure and no attribute values, so every MAC was a host's; which of its two
+presets each of the 304 token-ring MACs in 53 node models is given is now read from the `.nd.m`
+files by `sim/tools/opnet/census/nd_mac_parameter_presets.py` and committed as
+`sim/modules/model/library/devices/module_attr_presets.tsv` (46 host, 258 switch, one refused;
+`netlab_device_mac_presets_current` checks it). And an installed ICI carried what it held when
+it was installed (finding K75).
+
+**`.pr.m` is not the end of the road: the reference's own `op_mko` turns one into C.** This
+document and `port_rank.py` treat a model that ships only as `.pr.m` as "binary only: nothing to
+port". `tr_mac_interface` shipped that way. In the reference installation,
+`op_mko -type pr -m <model>` writes the `.pr.c` the product itself compiles from it; the control
+was to regenerate `tr_llc_interface_v2`, whose `.pr.c` does ship, and compare: one line differs,
+the generation stamp. Of the 353 `.pr.m` files under `~/opnet_std/std`, 181 have no `.pr.c`
+beside them (2026-12-22: `find . -name "*.pr.m"`, and for each whether the same path ending
+`.pr.c` exists). The generated files for `tr_mac_interface`,
+`tr_hub_proc`, `tr_ring_out_proc` and `tr_sink` are kept outside the repository under
+`~/netlab-oracles/opnet/generated-pr-c/tr/`; only the first is in the tree, with its provenance
+in its header. Nothing was added to `~/opnet_std/std`, which other censuses read.
+
+**What that does to the ranking.** `port_rank.py` on this tree (2026-12-22, `14d76db8`, GCC
+15.2.0 Debug archives; the command is in the script's header, with `--top 12` and the registry
+line of `netlab_device_coverage_tests "the census against the product's own registry"`):
+registry 99, missing 131, D1 51, one short 90 of which 36 transceiver-free. Its first eleven
+rows are **all `.pr.m`**, the column the script reads as "nothing to port":
+
+| model | devices it completes alone | brings to one short |
+|---|---|---|
+| `fddi_mac_v4` | 12 | 1 |
+| `telecom_switch` | 6 | 0 |
+| `eth_mac_v2` | 5 | 0 |
+| `fddi_hub_proc`, `serial_hub`, `tr_hub_proc` | 4 each | 0 |
+| `rpg_dispatcher` | 3 | 0 |
+| `tdma_mac`, `wlan_dispatch`, `ip_traf_gen`, `ip_vpn_config` | 2 each | 1, 0, 0, 0 |
+
+The first model that ships as C is `igrp`: one device, 33 further files, 8 unresolved symbols.
+So the cheap half of the census is behind `op_mko`, not behind the `.pr.c` list, and the script
+cannot cost any of it -- it has no generated file to compile. **Not done here:** generating the
+181 and teaching `port_rank.py` to read them; the figures above are the script's as it stands.
+`tr_hub_proc` is the token-ring one (four hubs, each one model short) and is the next port on
+this medium.
 
 ### The transceiver mapping, and a correction this section had to make
 

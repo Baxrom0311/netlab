@@ -14,6 +14,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -67,6 +68,11 @@ struct Seen {
     int    self_id = -2;
     int    ev_ici_value = -1;
     bool   ev_ici_distinct = false;
+    // findings K74 and K75
+    int    k75_written_after_install = -1;
+    bool   k74_pointer_round_trip = false;
+    int    k74_small = -1;
+    bool   k74_small_guard_intact = false;
     int    ev_type_of_self = -1;
     void*  ev_state_after = &ev_state;   // any non-NIL value: must be overwritten with NIL
     // packets
@@ -274,6 +280,42 @@ private:
         }
         op_ici_destroy(ici);
 
+        // -- finding K75: an installed ICI is the model's own object ------------------------------
+        // tr_mac_interface.pr.c:271-272 installs its ICI once, in its init state, and :430 and
+        // :437 write the destination and the priority into it before every send. What the event
+        // carries is what the object holds when the event is scheduled.
+        Ici* live = op_ici_create("test_wired_ici");
+        (void)op_ici_attr_set_int32(live, "n", 1);
+        (void)op_ici_install(live);
+        (void)op_ici_attr_set_int32(live, "n", 2);  // no second install
+        ::Evhandle late = op_intrpt_schedule_self(op_sim_time() + 50.0, kProbeCode);
+        if (Ici* carried = op_ev_ici(late)) {
+            OpT_Int32 n = -1;
+            (void)op_ici_attr_get_int32(carried, "n", &n);
+            g.k75_written_after_install = n;
+        }
+        (void)op_ev_cancel(late);
+        (void)op_ici_install(OPC_NIL);
+        op_ici_destroy(live);
+
+        // -- finding K74: the untyped pair moves eight bytes for a 64-bit attribute ----------------
+        // ip_encap_v4.pr.c:485 and :494 pass a structure pointer through them.
+        Ici* wide = op_ici_create("test_wired_wide");
+        void* handed = &state_block_;
+        (void)op_ici_attr_set(wide, "handle", handed);
+        void* back = reinterpret_cast<void*>(static_cast<std::uintptr_t>(0x5a5a5a5a5a5a5a5aull));
+        (void)op_ici_attr_get(wide, "handle", &back);
+        g.k74_pointer_round_trip = (back == handed);
+        struct {
+            int value;
+            int guard;
+        } four{-1, 0x1234567};
+        (void)op_ici_attr_set(wide, "small", 41);
+        (void)op_ici_attr_get(wide, "small", &four.value);
+        g.k74_small = four.value;
+        g.k74_small_guard_intact = (four.guard == 0x1234567);
+        op_ici_destroy(wide);
+
         // -- encapsulation flags ----------------------------------------------------------------
         Packet* inner = op_pk_create_fmt("test_wired_inner");
         g.flag_plain = op_pk_encap_flag_is_set(inner, 31);
@@ -474,6 +516,8 @@ Ran run_once() {
     REQUIRE(net.formats().add(packet::FormatDef{"test_wired_inner", {packet::FieldDef::uint_("n", 8)}}));
     REQUIRE(net.formats().add(packet::FormatDef{"test_wired_outer", {packet::FieldDef::packet("data")}}));
     REQUIRE(net.formats().add(packet::FormatDef{"test_wired_ici", {packet::FieldDef::int_("n", 32)}}));
+    REQUIRE(net.formats().add(packet::FormatDef{
+        "test_wired_wide", {packet::FieldDef::int_("handle", 64, 0), packet::FieldDef::int_("small", 32, 0)}}));
     const ObjId node = *net.add_node("n");
     ModuleAttrs s;
     s.process_model = "sink";
@@ -538,6 +582,24 @@ TEST_CASE("a pending event answers for its state, its source and its ICI", "[ref
     CHECK(r.seen.ev_type_of_self == 3);
     // Once it has executed the handle names nothing, and the answer is OPC_NIL.
     CHECK(r.seen.ev_state_after == nullptr);
+}
+
+TEST_CASE("K75 what an installed ICI carries is what it holds when the event is scheduled", "[refport][wired][k75]") {
+    const Ran r = run_once();
+    // 1 was written before the install and 2 after it, with no second install. Until K75 the
+    // event carried 1: the copy taken at the install.
+    CHECK(r.seen.k75_written_after_install == 2);
+}
+
+TEST_CASE("K74 the untyped ICI accessors move a pointer whole and an int as four bytes", "[refport][wired][k74]") {
+    const Ran r = run_once();
+    // Until K74 both moved four bytes for every integer attribute: the pointer was cut to its low
+    // half on the way in, and only the low half of the caller's variable was written on the way
+    // out, so it came back with 0x5a5a5a5a above it.
+    CHECK(r.seen.k74_pointer_round_trip);
+    // A 32-bit attribute is still four: the int beside it is untouched.
+    CHECK(r.seen.k74_small == 41);
+    CHECK(r.seen.k74_small_guard_intact);
 }
 
 TEST_CASE("an encapsulation flag is seen through a packet-valued field", "[refport][wired]") {

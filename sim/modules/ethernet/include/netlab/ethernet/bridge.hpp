@@ -204,6 +204,13 @@ private:
     };
     std::vector<VlanStats> vlan_stats_;
     std::vector<PortInfo*> targets_;  // reused by flood(), never outlives one frame
+    // How the packet in hand is addressed: by its own fields when it is a whole `ethernet_v2`
+    // frame, by the port MAC's indication when it is a payload (process_pkt). One frame's worth.
+    struct Addressing {
+        bool whole_frame = true;
+        std::int64_t src = 0, dst = 0, type = 0;
+    };
+    Addressing relayed_;
 };
 
 }  // namespace netlab::ethernet

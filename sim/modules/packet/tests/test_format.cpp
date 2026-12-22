@@ -469,3 +469,34 @@ TEST_CASE("K51 a signed integer field may be declared wider than 64 bits", "[for
     CHECK(Format::make({"x", {FieldDef::uint_("a", 65)}}).error().code == Errc::invalid_format);
     CHECK(Format::make({"x", {FieldDef{"d", FieldKind::Double, 65, {}}}}).error().code == Errc::invalid_format);
 }
+
+// FINDING K73, measured on the reference 2026-12-22 with ~/netlab-oracles/opnet/ema/src/NLTRmk.em.c
+// (the "NLTU SIZE" lines of ~/netlab-oracles/opnet/ema/refroot/tr-k43-k72/tr-mode3.txt): a fresh
+// `tr_mac_fr` weighs 168 bits, which is its `type` field alone -- declared set, 168 bits -- and
+// not the 248 that its unset 80-bit `tag` would make it; with `type` stripped it weighs 0, and
+// with `type` set again 168. The format below is that shape.
+TEST_CASE("K73 a format carrying the reference's set tokens charges only the fields that are set", "[format][k73]") {
+    FormatDef d{"k73_frame",
+                {FieldDef::int_("priority", 0, 0), FieldDef::int_("type", 168, 1), FieldDef::bytes("tag", 80)}};
+    d.unset_fields_are_free = true;
+    auto f = Format::make(d);
+    REQUIRE(f);
+    CHECK((*f)->unset_fields_are_free());
+    Record r{*f};
+    CHECK(r.size_bits() == 168);  // fresh: `type` only
+    r.clear_set(1);               // what a strip does to the flag
+    CHECK(r.size_bits() == 0);
+    REQUIRE(r.set_int("type", 1));
+    CHECK(r.size_bits() == 168);
+    REQUIRE(r.set_bytes("tag", Bytes(10, std::byte{0})));
+    CHECK(r.size_bits() == 248);  // and the tag once it is written
+
+    // A format that does not say so is charged as every format was before K73: each declared
+    // field, set or not. The formats written before `initially_set` existed depend on it.
+    d.name = "k73_frame_all";
+    d.unset_fields_are_free = false;
+    auto g = Format::make(d);
+    REQUIRE(g);
+    Record all{*g};
+    CHECK(all.size_bits() == 248);
+}

@@ -201,6 +201,16 @@ struct FieldDef {
 struct FormatDef {
     std::string name;
     std::vector<FieldDef> fields;
+    // THE REFERENCE'S RULE FOR WHAT A PACKET WEIGHS (finding K73, measured 2026-12-22): only a
+    // field that is SET is charged its size. A fresh `tr_mac_fr` weighs 168 bits -- its `type`
+    // field, which the format file declares set -- and not the 248 the unset 80-bit `tag` would
+    // add; strip `type` and it weighs 0. A format says so here when its fields' `initially_set`
+    // ARE the reference file's set/unset tokens. Left false, every declared field is charged
+    // whether set or not, which is what every format in this tree did until K73 and what the
+    // formats written before `initially_set` existed still depend on: they declare no defaults,
+    // so under the reference's rule a packet of theirs would weigh nothing until each field was
+    // written. Moving a format over means transcribing its tokens first.
+    bool unset_fields_are_free = false;
 };
 
 // Validated, immutable format. Shared via shared_ptr<const Format>.
@@ -210,6 +220,7 @@ public:
 
     const std::string& name() const { return def_.name; }
     const std::vector<FieldDef>& fields() const { return def_.fields; }
+    bool unset_fields_are_free() const { return def_.unset_fields_are_free; }
     std::optional<std::size_t> index_of(std::string_view field) const;
     // True if every field has a fixed width and a bit-packable kind.
     bool serializable() const { return serializable_; }

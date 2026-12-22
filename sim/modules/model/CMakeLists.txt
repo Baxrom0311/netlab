@@ -123,3 +123,11 @@ target_link_libraries(netlab_device_coverage_tests PRIVATE
   netlab_devices netlab_model_json netlab_registry
   Catch2::Catch2WithMain)
 add_test(NAME netlab_device_coverage_tests COMMAND netlab_device_coverage_tests)
+# library/devices/module_attr_presets.tsv is what sim/tools/opnet/census/nd_mac_parameter_presets.py
+# reads out of the reference's .nd.m files today: which of its two `MAC Parameters` presets each
+# token-ring MAC of each node model is given. Skipped (77) on a machine without the reference
+# library, where there is nothing to read it from.
+add_test(NAME netlab_device_mac_presets_current
+  COMMAND ${CMAKE_COMMAND} -E env python3 -I
+          ${CMAKE_SOURCE_DIR}/tools/opnet/census/nd_mac_parameter_presets.py --check)
+set_tests_properties(netlab_device_mac_presets_current PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)

@@ -34,6 +34,11 @@ packet::Status register_tr_formats(packet::FormatRegistry& reg) {
                  FieldDef::int_("protocol_type", 0, 0), FieldDef::packet("data"),
                  FieldDef::int_("type", 168, 1),        FieldDef::int_("last_sent_MAC_ID", 0),
                  FieldDef::bytes("tag", 80)};
+    // Both carry the reference files' set/unset tokens, so both weigh what the reference's do
+    // (finding K73): a fresh token 24 bits, a fresh frame 168 -- measured, NLTRmk.em.c -- where the
+    // frame weighed 248 here while its unset `tag` was charged.
+    tk.unset_fields_are_free = true;
+    fr.unset_fields_are_free = true;
     FormatDef ind;
     ind.name = "tr_mac_ind";
     ind.fields = {FieldDef::int_("src_addr", 0, 0), FieldDef::int_("dest_addr", 0, 0),
