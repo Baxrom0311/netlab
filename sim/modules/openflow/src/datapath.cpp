@@ -40,26 +40,28 @@ std::uint64_t be_read(std::span<const std::byte> b, std::size_t off, std::size_t
     return v;
 }
 
-// THE TRACE GATE, AND A GAP IN THE PRODUCT WORTH NAMING.
+// THE TRACE GATE. The gap this block named is CLOSED as of #256; the text is kept because the
+// design decision it records is still the right one and the history is worth keeping.
 //
 // The product's own trace facility is `op_prg_odb_ltrace_active(label)` as the gate and
 // `op_prg_odb_print_minor` as the sink, and that is what this model uses - nothing new is built
 // here. The sink works: `op_prg_odb_print_minor` tags the line with (module, time) and puts it in
 // `Network::logs()`, which is what every test and every scenario reads.
 //
-// The GATE does not. `sim/modules/process/src/kp.cpp:1457` is
+// The GATE did not. `sim/modules/process/src/kp.cpp:1457` was
 //
 //     bool op_prg_odb_ltrace_active(std::string_view) { return false; }
 //
-// an unconditional false, and `op_prg_odb_trace_active()` beside it is the same. So every model in
-// this build that gates its tracing on a label - arp, rip, eigrp, mpls, isis among them - emits
-// nothing, whatever a scenario asks for: there is no way to turn a label on, because there is
-// nowhere to turn it on. That is a product gap and not an OpenFlow one, and it is recorded in
-// sim/docs/openflow.md section 9 rather than worked around by building a second logging system.
+// an unconditional false, with `op_prg_odb_trace_active()` beside it the same, so no scenario could
+// switch a label on. #256 wired both to `Network`'s label registry behind a debug-mode flag, which
+// is the reference's own two-level structure (`op_kp_cover.h:1564-1565` against `:1546`).
+// Measured there: 33 emission sites across five modules were inert, not the five named here --
+// ISIS never consulted the gate at all and multicast did, so this list had the wrong two entries.
 //
-// What this model does instead is gate on its OWN attribute and keep the label check beside it, so
-// that the lines can be turned on today by configuration and will also answer to the label gate the
-// day it is implemented. The sink is still the product's.
+// What this model does is gate on its OWN attribute and keep the label check beside it, so the
+// lines can be turned on by configuration AND by the label gate. That `trace_ ||` is why OpenFlow
+// kept working while the other five went quiet, and it is why the pair is kept now rather than
+// reduced to the label alone. The sink is still the product's.
 constexpr std::string_view kTrace = "openflow";
 
 }  // namespace

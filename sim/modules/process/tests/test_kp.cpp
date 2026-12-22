@@ -1743,3 +1743,80 @@ TEST_CASE("op_dist_qwait_estimate refuses a non-advancing mini-sim instead of sp
     CHECK(op_dist_qwait_estimate(std::nan(""), 1.0, &st2, 0.0, true, 0.0, *h3).error() ==
           KpError::InvalidArgument);
 }
+
+// ---- the ODB trace gate (#256) ----------------------------------------------------------------
+// Falsification, not assertion: each section first shows that NOTHING is emitted, then switches one
+// flag and shows the SAME model emitting. Before the gate was wired these sections' second halves
+// failed -- `op_prg_odb_ltrace_active` was `return false` unconditionally
+// (`kp.cpp:1457` as it stood), so no scenario could make a trace appear.
+TEST_CASE("the ODB trace gate answers from the network's label registry") {
+    const auto run_with = [](bool debug, bool label, bool global) {
+        Network net({.seed = 1});
+        auto h = add_scripted(net, "m");
+        h->on_init = [](Process&) {
+            // Exactly the shape the reference's models use: gate, then print.
+            if (kp::op_prg_odb_ltrace_active("mytag")) (void)kp::op_prg_odb_print_minor("tagged line");
+            if (kp::op_prg_odb_trace_active()) (void)kp::op_prg_odb_print_minor("global line");
+            if (kp::op_sim_debug()) (void)kp::op_prg_odb_print_minor("debug line");
+        };
+        const ObjId node = *net.add_node("r");
+        ModuleAttrs ma;
+        ma.process_model = "m";
+        (void)net.add_module(node, "p", ModuleKind::Processor, ma);
+        if (debug) net.set_debug_mode(true);
+        if (label) net.enable_trace_label("mytag");
+        if (global) net.set_global_trace(true);
+        (void)net.run_until(sec(1));
+        std::vector<std::string> hits;
+        for (const std::string& l : net.logs()) {
+            if (l.find("tagged line") != std::string::npos) hits.emplace_back("tagged");
+            if (l.find("global line") != std::string::npos) hits.emplace_back("global");
+            if (l.find("debug line") != std::string::npos) hits.emplace_back("debug");
+        }
+        std::sort(hits.begin(), hits.end());
+        return hits;
+    };
+
+    SECTION("nothing is emitted by default, which is the reference's !OPD_ALLOW_ODB build") {
+        CHECK(run_with(false, false, false).empty());
+    }
+    SECTION("a label alone is not enough: debug mode gates it, as SimE_Debug does") {
+        // op_kp_cover.h:1564-1565 tests SimE_Debug BEFORE the registry, so a registry hit with the
+        // debug flag off must still answer false. This is the half that keeps the two levels apart.
+        CHECK(run_with(false, true, true).empty());
+    }
+    SECTION("debug mode alone is not enough either: the label must be registered") {
+        CHECK(run_with(true, false, false) == std::vector<std::string>{"debug"});
+    }
+    SECTION("debug mode and the label together emit, where nothing did before") {
+        CHECK(run_with(true, true, false) == std::vector<std::string>{"debug", "tagged"});
+    }
+    SECTION("the global event-trace flag is separate from any label") {
+        CHECK(run_with(true, false, true) == std::vector<std::string>{"debug", "global"});
+    }
+    SECTION("all three") {
+        CHECK(run_with(true, true, true) == std::vector<std::string>{"debug", "global", "tagged"});
+    }
+}
+
+TEST_CASE("the trace-label registry is ordered, and disabling is exact") {
+    Network net({.seed = 1});
+    net.enable_trace_label("zeta");
+    net.enable_trace_label("alpha");
+    net.enable_trace_label("mu");
+    // Sorted, never hashed: a trace's output must not depend on iteration order.
+    CHECK(net.trace_labels() == std::vector<std::string>{"alpha", "mu", "zeta"});
+    net.disable_trace_label("mu");
+    CHECK(net.trace_labels() == std::vector<std::string>{"alpha", "zeta"});
+    net.disable_trace_label("not-there");  // a no-op, not an error
+    CHECK(net.trace_labels() == std::vector<std::string>{"alpha", "zeta"});
+    // Enabling twice is idempotent.
+    net.enable_trace_label("alpha");
+    CHECK(net.trace_labels() == std::vector<std::string>{"alpha", "zeta"});
+    // The gate still needs debug mode.
+    CHECK(!net.trace_label_active("alpha"));
+    net.set_debug_mode(true);
+    CHECK(net.trace_label_active("alpha"));
+    CHECK(!net.trace_label_active("mu"));
+    CHECK(net.debug_mode());
+}

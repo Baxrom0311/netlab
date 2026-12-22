@@ -579,6 +579,35 @@ public:
     // called under the lock: a print procedure may itself log.
     FieldPrintProc field_print_proc(std::string_view format, std::string_view field) const;
 
+    // ---- ODB debug state: op_sim_debug, op_prg_odb_trace_active, op_prg_odb_ltrace_active ----
+    // The reference builds this gate TWICE. Without `OPD_ALLOW_ODB` every one of the three is the
+    // literal constant `OPC_FALSE` (`op_kp_cover.h:1543-1547`); with it, each first tests the
+    // run-time global `SimE_Debug` (`p_fsm_dec.h:76`) and only then consults the kernel's label
+    // registry -- `(SimE_Debug == OPC_FALSE ? OPC_FALSE : prim_prg_odb_ltrace_active (label))`,
+    // `op_kp_cover.h:1564-1565`. So the two levels are the reference's own structure, not ours:
+    // debug off answers false whatever the registry holds, and that is why the default here is off
+    // and why `op_sim_debug()` returning false by default is correct rather than missing.
+    //
+    // `prim_prg_odb_ltrace_active` itself is a `SIM_EXPORT` declaration only
+    // (`prg_prim_prototypes.h:141-142`) -- the registry's contents live in the closed kernel
+    // binary and are in neither the 555 reference sources nor the 199 kernel headers. What the
+    // headers do settle is its SHAPE: a label-keyed predicate (`const char* label`), read under a
+    // global debug flag, with a global all-events flag beside it
+    // (`SimI_Debug_Global_Trace`, `p_debug_dec.h:28`) and per-module overrides
+    // (`event_mod_trace`, `debug_pro_trace`, `p_debug_dec.h:34-43`). This is that shape: a set of
+    // enabled labels plus the two flags. Ordered and never hashed, like `odb_cmds_` beside it,
+    // because what a trace prints must not depend on a container's iteration order.
+    void set_debug_mode(bool on);
+    bool debug_mode() const;
+    void set_global_trace(bool on);
+    void enable_trace_label(std::string label);
+    void disable_trace_label(std::string_view label);
+    // op_prg_odb_ltrace_active: debug_mode() AND the label is enabled.
+    bool trace_label_active(std::string_view label) const;
+    // op_prg_odb_trace_active: debug_mode() AND the global event-trace flag.
+    bool global_trace_active() const;
+    std::vector<std::string> trace_labels() const;  // enabled labels, sorted
+
     // op_prg_odb_command_register: the debugger commands models have offered, by command name.
     // The reference's interactive debugger calls them; nothing in a run does.
     using OdbCommand = std::function<int(std::string_view, void*)>;
@@ -739,6 +768,9 @@ private:
         void* state = nullptr;
     };
     std::map<std::string, OdbEntry, std::less<>> odb_cmds_;  // guarded by mu_; ordered, never hashed
+    std::set<std::string, std::less<>> trace_labels_;       // guarded by mu_; ordered, never hashed
+    bool debug_mode_ = false;                                // SimE_Debug
+    bool global_trace_ = false;                              // SimI_Debug_Global_Trace
     std::vector<RunError> errors_;
     std::vector<LogEntry> log_;
     mutable std::size_t logs_capped_ = 0;

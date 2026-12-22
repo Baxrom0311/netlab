@@ -187,7 +187,7 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | sim | `op_sim_end` | implemented | yes | 1367 | interrupts after end time + end lookahead are dropped, then endsim |
 | sim | `op_sim_message` | implemented | yes | 71 | network log |
 | sim | `op_sim_error` | implemented | yes | 136 | abort ends the simulation; others log/report |
-| sim | `op_sim_debug` | adapted | yes | 336 | always false |
+| sim | `op_sim_debug` | adapted | yes | 336 | SimE_Debug, as a Network flag rather than a -debug option; off by default |
 | sim | `op_sim_at_end` | implemented | yes | 2 | endsim phase or the termination blocks |
 | sim | `op_sim_info_get` | adapted | yes | 17 | only OPC_SIM_INFO_OUTPUT_FILE_NAME, from the simulation attribute of that name |
 | sim | `op_sim_base_time_get` | implemented | yes | 2 | `base time` simulation attribute; negative when unset |
@@ -218,8 +218,8 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | prg | `op_prg_log_handle_severity_set` | implemented | yes | 29 |  |
 | prg | `op_prg_odb_print_major` | adapted | yes | 4966 | network log |
 | prg | `op_prg_odb_print_minor` | adapted | yes | 3428 | network log |
-| prg | `op_prg_odb_ltrace_active` | adapted | yes | 3648 | always false (no debugger) |
-| prg | `op_prg_odb_trace_active` | adapted | yes | 184 | always false |
+| prg | `op_prg_odb_ltrace_active` | adapted | yes | 3648 | debug mode AND the label is enabled in Network; no interactive debugger to set it |
+| prg | `op_prg_odb_trace_active` | adapted | yes | 184 | debug mode AND Network's global event-trace flag |
 | prg | `op_prg_odb_pktrace_active` | adapted | yes | 15 | true for packets with tracing enabled |
 | prg | `op_prg_odb_bkpt` | adapted | yes | 56 | no-op |
 | prg | `op_prg_odb_command_register` | adapted | yes | 3 | registered network-wide; Network::run_odb_command calls it, we have no interactive debugger |

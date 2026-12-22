@@ -154,6 +154,40 @@ fix for the `catch2 -s` aborts had to be used by four suites in four different m
 - Every feature ships with tests (theory/analytic where possible). No feature is "done" untested.
 - Commit on your own branch with small, descriptive commits. Never push. Never touch main.
 
+## Figures in documents (added 2026-12-22, issue #267)
+**Measure what you claim.** A figure in a document must come from a run on this machine and must
+say which build it came from. Until this section that sentence lived in `CLAUDE.md` and was only
+alluded to here, and it constrained the figure while saying nothing about the program. So:
+
+- **The producer is in the tree, and the figure says how to run it.** A measured figure - a timing,
+  a count out of a run, a memory peak, a statistic, a digest - names a program that is committed
+  (a test, a `[.][measure]` Catch2 case, a `bench/` target, a script under `sim/tools/`) and records
+  the command, the build type and the compiler. "Measured by a standalone harness" is not a
+  provenance; neither is a scratch copy, a throwaway program or an edit that was reverted.
+- **A measuring program belongs in the tree even though it reads the wall clock.** The no-wall-clock
+  rule above governs what affects results. A hidden `[.][measure]` case or a `bench/` executable
+  affects none, `ctest` never runs it, and `kernel`, `netaddr`, `packet` and `process` already keep
+  theirs that way. Keeping one outside the repository "because it reads the clock" is how
+  `wireless.md` section 11 and `framerelay.md` section 7.1 became uncheckable.
+- **A figure whose producer cannot be committed is labelled, not deleted.** A pre-fix measurement,
+  a figure read off the reference in its VM, a tally made by hand: write
+  `UNREPRODUCIBLE (YYYY-MM-DD, <commit>): <why>` beside it. A dated figure honestly labelled is
+  evidence of what was once seen; an unlabelled one reads as a present-tense fact. A producer that
+  exists only outside the tree (`~/netlab-oracles/`, the VM's model directory) is named by its full
+  path and counts as archived, not as committed.
+- **A published hash is asserted by a test or printed by a committed program, or it is not
+  published.** A digest is the one figure nobody can sanity-check by eye, so a stale one is
+  indistinguishable from a correct one. Every digest-shaped value in a document is declared in
+  `sim/modules/validate/tests/test_doc_citations.cpp` with its producer, or with the open finding
+  in `sim/docs/reference-findings.md` that records it as unreproducible.
+- **A module document does not publish a tree-wide figure in the present tense.** "30 of 30
+  suites", a whole-suite wall time, a target count: each goes stale when any other module adds a
+  test, which the document cannot observe. A module document states its own suite's cases and
+  assertions; a whole-tree run is recorded as `N of N on <commit>, <compiler>, <date>`, which stays
+  true. The current total is `ctest -N` and is written down nowhere.
+- **A cited file exists.** `netlab_doc_citation_tests` fails when a document names a `sim/` file, a
+  module-relative `tests/`, `src/` or `bench/` file, or a `netlab_*` target that is not in the tree.
+
 ## The reference installation: what is actually in it
 A real OPNET Modeler 14.5 installation is on the server. Everything in it may be read and used
 (see the section above). Measured 2026-12-18, the extraction at `~/opnet_std/std/` holds:

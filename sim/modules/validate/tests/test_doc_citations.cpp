@@ -1,0 +1,239 @@
+// A document may not cite a file or a target that is not in the tree, and may not publish a digest
+// nobody can regenerate (sim/CONTRACT.md, "Figures in documents"; issue #267).
+//
+// What this does NOT do: it does not run any recorded command and does not check that a figure is
+// right. It checks the two things that can be checked without a false alarm -- the thing named
+// exists, and every digest-shaped value has a declared producer or a declared open finding.
+// Its exceptions are declared by name below and must stay needed, so the list can only shrink.
+#include <algorithm>
+#include <cctype>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <set>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include <catch2/catch_test_macros.hpp>
+
+namespace {
+namespace fs = std::filesystem;
+
+fs::path repo_root() {
+    return fs::path(NETLAB_DOCS_DIR).lexically_normal().parent_path().parent_path();
+}
+
+bool ends_with(const std::string& s, const std::string& x) {
+    return s.size() >= x.size() && s.compare(s.size() - x.size(), x.size(), x) == 0;
+}
+
+struct Tree {
+    std::vector<std::string> files;  // repo-relative, generic
+    std::vector<std::string> docs;
+    std::string cmake;               // every CMakeLists.txt and .cmake, concatenated
+};
+
+const Tree& tree() {
+    static const Tree t = [] {
+        Tree out;
+        const fs::path root = repo_root();
+        for (auto it = fs::recursive_directory_iterator(root / "sim"); it != fs::recursive_directory_iterator(); ++it) {
+            const std::string name = it->path().filename().string();
+            if (it->is_directory()) {
+                // Build trees and fetched dependencies are not the repository.
+                if (name.rfind("build", 0) == 0 || name == "_deps" || name == "third_party" || name[0] == '.')
+                    it.disable_recursion_pending();
+                continue;
+            }
+            const std::string rel = it->path().lexically_relative(root).generic_string();
+            out.files.push_back(rel);
+            if (ends_with(rel, ".md")) out.docs.push_back(rel);
+            if (name == "CMakeLists.txt" || ends_with(name, ".cmake")) {
+                std::ifstream in(it->path());
+                std::stringstream ss;
+                ss << in.rdbuf();
+                out.cmake += ss.str() + "\n";
+            }
+        }
+        std::sort(out.docs.begin(), out.docs.end());
+        return out;
+    }();
+    return t;
+}
+
+struct Cite {
+    std::string doc;
+    int line;
+    std::string token;
+};
+
+// A name cited on purpose although it is not in the tree. Each must still be needed: the day the
+// file appears, or the document stops citing it, the entry fails until it is removed.
+const std::map<std::string, std::string> kDeclaredMissing = {
+    {"src/case_isis_convergence.cpp", "planned: the not-ready isis case names the file it will add"},
+    {"netlab_mcast", "spec-ip-multicast 25.1 proposed the name; 29.5 records it became netlab_multicast"},
+    {"src/nlipchain_capture.sh", "archived outside the tree at ~/netlab-oracles/opnet/ema/src/; #267"},
+};
+
+std::vector<std::string> backticked_tokens(const std::string& line) {
+    std::vector<std::string> out;
+    std::size_t i = 0;
+    while ((i = line.find('`', i)) != std::string::npos) {
+        const std::size_t end = line.find('`', i + 1);
+        if (end == std::string::npos) break;
+        std::string span = line.substr(i + 1, end - i - 1);
+        i = end + 1;
+        for (char& c : span)
+            if (c == ',' || c == ';' || c == '(' || c == ')' || c == '"' || c == '\'') c = ' ';
+        std::istringstream ss(span);
+        for (std::string tok; ss >> tok;) out.push_back(tok);
+    }
+    return out;
+}
+
+bool has_source_ext(const std::string& p) {
+    for (const char* ext : {".cpp", ".hpp", ".h", ".c", ".py", ".sh", ".md", ".txt", ".cmake", ".json", ".tsv"})
+        if (ends_with(p, ext)) return true;
+    return false;
+}
+
+// "path:123" and "path:12-34" cite a place in the file; the file is what must exist.
+std::string strip_line_suffix(std::string p) {
+    const std::size_t colon = p.find(':');
+    if (colon != std::string::npos) p.erase(colon);
+    while (!p.empty() && (p.back() == '.' || p.back() == '/')) p.pop_back();
+    return p;
+}
+
+template <typename F>
+void for_each_line(F&& f) {
+    for (const std::string& doc : tree().docs) {
+        std::ifstream in(repo_root() / doc);
+        std::string line;
+        for (int n = 1; std::getline(in, line); ++n) f(doc, n, line);
+    }
+}
+
+}  // namespace
+
+TEST_CASE("every file and target a document cites is in the tree", "[docs]") {
+    const Tree& t = tree();
+    const std::set<std::string> files(t.files.begin(), t.files.end());
+    std::set<std::string> missing_seen;
+    std::size_t checked = 0;
+
+    for_each_line([&](const std::string& doc, int n, const std::string& line) {
+        for (const std::string& raw : backticked_tokens(line)) {
+            if (raw.find_first_of("<>*{}[]$") != std::string::npos || raw.find("...") != std::string::npos) continue;
+            const std::string p = strip_line_suffix(raw);
+            bool cited = false;
+            bool found = false;
+            if (p.rfind("sim/", 0) == 0 && p.rfind("sim/build", 0) != 0 && has_source_ext(p)) {
+                cited = true;
+                found = files.count(p) != 0;
+            } else if ((p.rfind("tests/", 0) == 0 || p.rfind("src/", 0) == 0 || p.rfind("bench/", 0) == 0) &&
+                       p.rfind("src/catch2/", 0) != 0 && has_source_ext(p) && !ends_with(p, ".md")) {
+                // Module-relative. `include/` is left out on purpose: the reference's own headers are
+                // cited as `include/<name>.h` and are not ours.
+                cited = true;
+                found = std::any_of(t.files.begin(), t.files.end(),
+                                    [&](const std::string& f) { return ends_with(f, "/" + p); });
+            } else if (raw.rfind("netlab_", 0) == 0 &&
+                       std::all_of(raw.begin(), raw.end(), [](unsigned char c) {
+                           return std::islower(c) != 0 || std::isdigit(c) != 0 || c == '_';
+                       })) {
+                // A prefix is accepted, because `ctest -R netlab_ui` is a pattern and not a name.
+                cited = true;
+                found = t.cmake.find(raw) != std::string::npos;
+            }
+            if (!cited) continue;
+            ++checked;
+            if (found) continue;
+            INFO(doc << ":" << n << " cites `" << raw << "`, which is not in the tree");
+            missing_seen.insert(p);
+            CHECK(kDeclaredMissing.count(p) != 0);
+        }
+    });
+    for (const auto& [name, why] : kDeclaredMissing) {
+        INFO("declared missing but no longer cited-and-missing: " << name << " (" << why << ")");
+        CHECK(missing_seen.count(name) != 0);
+    }
+    CHECK(checked > 2000);  // the parser has not silently stopped finding citations
+}
+
+namespace {
+
+enum class Kind { Producer, OpenFinding, NotADigest };
+struct Digest {
+    Kind kind;
+    std::string what;  // Producer: a CMake target. OpenFinding: a register id. NotADigest: the reason.
+};
+
+// Every digest-shaped value published in a document. A new one fails until it is declared here with
+// the committed program that prints it; one with no such program needs an OPEN finding saying so.
+const std::map<std::string, Digest> kDigests = {
+    {"b852c8364c769527", {Kind::Producer, "netlab_kernel_bench"}},  // kernel.md, `work`
+    {"24225f5c72838f87", {Kind::Producer, "netlab_kernel_bench"}},  // kernel.md, `raw`
+    {"ec170fcbc0ec0a12234ec8e0893074b2", {Kind::OpenFinding, "F12"}},
+    {"0690526e26c876d8f69a981df742c95d", {Kind::OpenFinding, "F12"}},
+    {"7921d9c6924b8934ea1de9481891ac1172649280", {Kind::NotADigest, "Open vSwitch upstream commit id"}},
+    {"d6cda4f427ff8de82b94c58aa826824a106014c2", {Kind::NotADigest, "Ryu upstream commit id"}},
+    {"bff0000000000000", {Kind::NotADigest, "the bit pattern of the double -1.0"}},
+};
+
+// Runs of 16 or more lowercase hex digits holding both a digit and a letter. The digits of a
+// printed double followed by its exponent's `e` have that shape too and are not a digest.
+std::vector<std::string> digest_shaped(const std::string& line) {
+    std::vector<std::string> out;
+    auto hex = [](unsigned char c) { return std::isdigit(c) != 0 || (c >= 'a' && c <= 'f'); };
+    for (std::size_t i = 0; i < line.size();) {
+        if (!hex(static_cast<unsigned char>(line[i])) ||
+            (i > 0 && std::isalnum(static_cast<unsigned char>(line[i - 1])) != 0)) {
+            ++i;
+            continue;
+        }
+        std::size_t j = i;
+        while (j < line.size() && hex(static_cast<unsigned char>(line[j]))) ++j;
+        const std::string tok = line.substr(i, j - i);
+        const bool word_end = j == line.size() || std::isalnum(static_cast<unsigned char>(line[j])) == 0;
+        const auto letters = std::count_if(tok.begin(), tok.end(), [](unsigned char c) { return std::isalpha(c) != 0; });
+        const bool float_tail = letters == 1 && tok.back() == 'e';
+        if (word_end && tok.size() >= 16 && letters > 0 && letters < static_cast<long>(tok.size()) && !float_tail)
+            out.push_back(tok);
+        i = j;
+    }
+    return out;
+}
+
+bool finding_is_open(const std::string& id) {
+    std::ifstream in(std::string(NETLAB_DOCS_DIR) + "/reference-findings.md");
+    std::string line;
+    bool inside = false;
+    while (std::getline(in, line)) {
+        if (line.rfind("### ", 0) == 0) inside = line.rfind("### " + id + " ", 0) == 0;
+        else if (inside && line.rfind("- **Status:** ", 0) == 0) return line.rfind("- **Status:** open", 0) == 0;
+    }
+    return false;
+}
+
+}  // namespace
+
+TEST_CASE("every published digest has a committed producer or an open finding", "[docs]") {
+    std::set<std::string> seen;
+    for_each_line([&](const std::string& doc, int n, const std::string& line) {
+        for (const std::string& d : digest_shaped(line)) {
+            INFO(doc << ":" << n << " publishes " << d);
+            seen.insert(d);
+            const auto it = kDigests.find(d);
+            REQUIRE(it != kDigests.end());
+            if (it->second.kind == Kind::Producer)
+                CHECK(tree().cmake.find("add_executable(" + it->second.what + " ") != std::string::npos);
+            if (it->second.kind == Kind::OpenFinding) CHECK(finding_is_open(it->second.what));
+        }
+    });
+    for (const auto& [value, d] : kDigests) {
+        INFO("declared but no longer published: " << value);
+        CHECK(seen.count(value) != 0);
+    }
+}

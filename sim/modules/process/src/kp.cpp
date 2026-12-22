@@ -1270,7 +1270,11 @@ KpStatus op_sim_error(SimErrorKind kind, std::string_view line1, std::string_vie
     }
     return {};
 }
-bool op_sim_debug() { return false; }
+// SimE_Debug (`p_fsm_dec.h:76`): the flag both ODB trace gates test before the registry.
+bool op_sim_debug() {
+    ProcessorModule* m = ::netlab::process::kp::cur();
+    return m != nullptr && m->network().debug_mode();
+}
 // Semantics from `ip/ip_ot_support.ex.c:215`, which names its report table "at End of Simulation"
 // when this is true and "at <n> seconds" otherwise.
 bool op_sim_at_end() {
@@ -1454,8 +1458,18 @@ KpStatus op_prg_odb_print_minor(std::string_view line1, std::string_view line2, 
     m->network().log_at(*m, m->hname() + ":   " + join({line1, line2, line3}));
     return {};
 }
-bool op_prg_odb_ltrace_active(std::string_view) { return false; }
-bool op_prg_odb_trace_active() { return false; }
+// Both answer from the network's ODB state, which gates on debug mode first exactly as
+// `op_kp_cover.h:1564-1565` gates on `SimE_Debug`. Out of context they answer false rather than
+// failing: the reference's are macros that expand to an expression, so there is no call for a
+// context to be missing from, and a trace gate is the one predicate a caller cannot check.
+bool op_prg_odb_ltrace_active(std::string_view label) {
+    ProcessorModule* m = ::netlab::process::kp::cur();
+    return m != nullptr && m->network().trace_label_active(label);
+}
+bool op_prg_odb_trace_active() {
+    ProcessorModule* m = ::netlab::process::kp::cur();
+    return m != nullptr && m->network().global_trace_active();
+}
 bool op_prg_odb_pktrace_active(const packet::Packet& pk) { return pk.valid() && pk.tracing(); }
 void op_prg_odb_bkpt(std::string_view) {}
 KpStatus op_prg_odb_command_register(std::string_view label, std::string_view command, std::string_view help,
