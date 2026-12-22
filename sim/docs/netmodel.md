@@ -202,7 +202,8 @@ build order. The test "a node's motion depends on (seed, node key) and on nothin
 other nodes between two builds of one node and requires the same bits.
 
 **Partitions.** Nothing changes. A moving node's links get the constraints any trajectory gets
-(§5.1): only a fixed-delay point-to-point link lets two moving nodes sit in different partitions.
+(§5.1, and the constraints listed in §7): only a fixed-delay point-to-point link lets two moving nodes sit in
+different partitions.
 The test "moving nodes in different partitions" places eight nodes on such a chain, each moving
 under one of the models above. Each node samples every node's position (its own partition's and
 the others') every 7 ms and forwards a packet down the chain. Every sample of every series, and
