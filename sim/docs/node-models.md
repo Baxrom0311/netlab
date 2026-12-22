@@ -257,6 +257,22 @@ created in `mobile_ip/mipv6_sup.ex.c`, and the `mipv6_mn` it creates in turn). 4
 nothing defines. Nineteen support files link against the product as it stands with nothing
 added; the tool lists them.
 
+**Six of those 33 landed on 2026-12-22 (third round)**: `oms_qm`, `oms_buffer_pk`,
+`oms_micro_sim`, `oms_routing_convergence`, `igrp_notif_log_support` and
+`mpls_notif_log_support` -- the ones the tool said link as the product stands -- so `igrp`'s
+closure is **27 files and 7 unresolved `Oma_Ot_*`** by the same tool (GCC 15, Debug, this branch).
+The 27 were then measured rather than estimated, outside the tree and not committed: all 27
+compile against this product's headers with warnings off, and linked against the archive they
+leave exactly those seven `Oma_Ot_Reader_*` / `Oma_Ot_Table_*` names undefined and **nine
+duplicate definitions** -- `ip_dgram_create`, `ip_dgram_fdstruct_create`, `ip_dgram_fields_set`,
+`ip_dgram_option_name_find`, `ip_rte_ind_ici_fdstruct_create`, `ip_rte_ind_ici_fdstruct_destroy`,
+`ipnl_protwarn_mcast_no_major_port_specified`, `inet_support_node_id_from_ip_address_get` and
+`inet_address_to_nodename`, each a stand-in of ours in `sim/modules/refport/src/ref_ip_support.cpp`
+for a procedure the reference's own file now brings. They are mutually dependent, so they land
+together or not at all, and what that costs is known: 338 file-scope objects to read and
+classify (98 of them in `ip_notif_log_support`), nine stand-ins to retire with the tests that
+were written against them, seven more refusals by name, and a test that runs each file.
+
 **What these figures measure, stated plainly (2026-12-21).** They are counted against that
 92-name `netlab::process::ProcessModelRegistry`, which **no product code reaches**: every call of
 `register_ref_models` and all 7 calls of `instantiate_device` are in tests, and `netlab info`

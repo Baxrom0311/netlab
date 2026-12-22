@@ -287,3 +287,69 @@ oms_rr.ex.c	init_done	handle	once-flag: the table and the pool were created (:14
 oms_rr.ex.c	pmh.0	handle	a pool handle from the kernel shim (:203-205)
 oms_rr.ex.c	rr_callback_info_pmh	handle	a pool handle from the kernel shim (:160)
 umts_gtp_support.ex.c	hlr_dbase_hash_table	network	the HLR database of this network's subscribers, by address (read at :266; filled by a model not ported)
+igrp_notif_log_support.ex.c	igrp_attr_setting_log_handle	handle	a log handle from the kernel shim, created once in igrp_notif_log_init (:60-100) and only passed to op_prg_log_entry_write after
+igrp_notif_log_support.ex.c	igrp_conf_log_handle	handle	a log handle from the kernel shim, created once in igrp_notif_log_init (:60-100) and only passed to op_prg_log_entry_write after
+igrp_notif_log_support.ex.c	igrp_results_log_handle	handle	a log handle from the kernel shim, created once in igrp_notif_log_init (:60-100) and only passed to op_prg_log_entry_write after
+igrp_notif_log_support.ex.c	igrp_rte_import_log_handle	handle	a log handle from the kernel shim, created once in igrp_notif_log_init (:60-100) and only passed to op_prg_log_entry_write after
+igrp_notif_log_support.ex.c	igrp_timeout_log_handle	handle	a log handle from the kernel shim, created once in igrp_notif_log_init (:60-100) and only passed to op_prg_log_entry_write after
+igrp_notif_log_support.ex.c	igrp_notif_log_initialized.2	handle	once-flag: the five log handles were created (:60-63)
+igrp_notif_log_support.ex.c	igrp_sim_eff_attr_log_displayed.1	handle	once-flag: the simulation-efficiency attribute entry is written once a run (:120-139); a second network in one process gets no entry
+igrp_notif_log_support.ex.c	igrp_sim_eff_log_displayed.0	handle	once-flag: the simulation-efficiency entry is written once a run (:410-413); a second network in one process gets no entry
+mpls_notif_log_support.ex.c	message_printed.1	handle	once-flag: one of this file's four of the name (:214-220, :242-254, :277-286, :496-503), each letting one log entry be written once a run; a second network in one process gets no entry
+mpls_notif_log_support.ex.c	message_printed.2	handle	once-flag: one of this file's four of the name (:214-220, :242-254, :277-286, :496-503), each letting one log entry be written once a run; a second network in one process gets no entry
+mpls_notif_log_support.ex.c	message_printed.3	handle	once-flag: one of this file's four of the name (:214-220, :242-254, :277-286, :496-503), each letting one log entry be written once a run; a second network in one process gets no entry
+mpls_notif_log_support.ex.c	message_printed.4	handle	once-flag: one of this file's four of the name (:214-220, :242-254, :277-286, :496-503), each letting one log entry be written once a run; a second network in one process gets no entry
+mpls_notif_log_support.ex.c	mpls_conf_log_handle	handle	a log handle from the kernel shim, created once in mpls_notif_log_init and only passed to op_prg_log_entry_write after
+mpls_notif_log_support.ex.c	mpls_signaling_protocol_log_handle	handle	a log handle from the kernel shim, created once in mpls_notif_log_init (:71) and only passed to op_prg_log_entry_write after
+mpls_notif_log_support.ex.c	mpls_notif_log_initialized.5	handle	once-flag: the log handles were created (:53-56)
+mpls_notif_log_support.ex.c	single_hop_lsp_lh.0	handle	an oms log handle created on first use (:568-579); the names appended to it are held by the log, not here
+oms_buffer_pk.ex.c	trace_buffer.0	handle	scratch for one packet id, rewritten by every call and returned to the caller that prints it (:127-134); holds nothing between calls, and no kind here names that -- two partitions tracing at once could garble one ODB line and nothing else
+oms_micro_sim.ex.c	cgence_file_create.5	config	whether the simulation attribute convergence_data_file_write exists, read once (:192-197) and kept
+oms_micro_sim.ex.c	dir_name_get_flag.3	handle	once-flag: the model directory name was read (:232-243)
+oms_micro_sim.ex.c	dir_name_l.2	config	the primary model directory, read once from the scenario (:236-241) and copied out on every call
+oms_micro_sim.ex.c	node_name_l.4	handle	scratch: the calling node's own hierarchical name, rewritten by EVERY call from op_id_self (:228-229) and copied out at :247; holds nothing between calls, and no kind here names that -- two partitions inside the procedure at once could hand one node the other's name for its convergence file
+oms_micro_sim.ex.c	mu_sim_pmhandle.6	handle	a pool handle from the kernel shim (:133-143)
+oms_micro_sim.ex.c	mu_sim_vars_pmhandle.1	handle	a pool handle from the kernel shim (:263-273)
+oms_micro_sim.ex.c	time_array_pmh.0	handle	a pool handle from the kernel shim (:1516-1528)
+oms_qm.ex.c	IP_QOS_DEFAULT_PROPERTY	constant	the default QoS property, written once with fixed values by the package initialisation (:5369-5376) and never after
+oms_qm.ex.c	OmsI_Arch_Specific_Func_Table	constant	procedure addresses, one row per client architecture; defined at :43, read here through the macros at oms_qm.h:911-942, and WRITTEN by each client's own initialisation -- in the reference ip_qos_support.ex.c:645-669, ip_output_iface.pr.c:236 and bridge_mac_relay_entity_v2.pr.c:2248, none of which this product carries yet, so today only a test writes it; the values do not depend on the network. Re-read when the first writer lands
+oms_qm.ex.c	OmsI_Qscheme_Specific_Func_Table	constant	the queuing schemes' procedure table: addresses of this file's own procedures, written once behind qscheme_funcs_regd (:248-453) and only read after
+oms_qm.ex.c	already_initialized.0	handle	once-flag of the default-property initialisation (:5369-5376)
+oms_qm.ex.c	cnvg_warning_printed.7	handle	once-flag: one of this file's two of the name (:4271-4280, :4440-4449), each letting one convergence warning be logged once a run; a second network in one process gets no entry
+oms_qm.ex.c	cnvg_warning_printed.8	handle	once-flag: one of this file's two of the name (:4271-4280, :4440-4449), each letting one convergence warning be logged once a run; a second network in one process gets no entry
+oms_qm.ex.c	convergence_info_read	handle	once-flag: the three convergence tolerances below were read (:216-218)
+oms_qm.ex.c	gbl_cnvg_interval_incr_limit	config	the micro-simulation's interval-increment limit, read once from the traffic configuration (:231) and kept
+oms_qm.ex.c	gbl_mean_value_tolerance	config	the micro-simulation's mean tolerance, read once from the traffic configuration (:227) and kept
+oms_qm.ex.c	gbl_std_dev_value_tolerance	config	the micro-simulation's deviation tolerance, read once from the traffic configuration (:228) and kept
+oms_qm.ex.c	loghndl_initialized.5	handle	once-flag: one of this file's two of the name (:4754-4760, :4810-4816) saying a log handle was created -- and the handle it guards is an AUTOMATIC variable (:4744, :4802), finding K72 (d)
+oms_qm.ex.c	loghndl_initialized.6	handle	once-flag: one of this file's two of the name (:4754-4760, :4810-4816) saying a log handle was created -- and the handle it guards is an AUTOMATIC variable (:4744, :4802), finding K72 (d)
+oms_qm.ex.c	q_pool_pmh.2	handle	a pool handle from the kernel shim: defined on first use and passed only to op_prg_pmo_alloc
+oms_qm.ex.c	qinfo_pmh.1	handle	a pool handle from the kernel shim: defined on first use and passed only to op_prg_pmo_alloc
+oms_qm.ex.c	qm_info_pmh.16	handle	a pool handle from the kernel shim: defined on first use and passed only to op_prg_pmo_alloc
+oms_qm.ex.c	qos_attribs_pmh.4	handle	a pool handle from the kernel shim: defined on first use and passed only to op_prg_pmo_alloc
+oms_qm.ex.c	qos_string_64_pmh.3	handle	a pool handle from the kernel shim: defined on first use and passed only to op_prg_pmo_alloc
+oms_qm.ex.c	qscheme_dwrr_mdrr_mwrr_vars_pmh.11	handle	a pool handle from the kernel shim: defined on first use and passed only to op_prg_pmo_alloc
+oms_qm.ex.c	qscheme_vars_pmh.13	handle	a pool handle from the kernel shim: defined on first use and passed only to op_prg_pmo_alloc
+oms_qm.ex.c	qscheme_vars_pmh.14	handle	a pool handle from the kernel shim: defined on first use and passed only to op_prg_pmo_alloc
+oms_qm.ex.c	qscheme_wrr_vars_pmh.12	handle	a pool handle from the kernel shim: defined on first use and passed only to op_prg_pmo_alloc
+oms_qm.ex.c	red_vars_pmhandle.9	handle	a pool handle from the kernel shim: defined on first use and passed only to op_prg_pmo_alloc
+oms_qm.ex.c	qsch_name.10	constant	the queuing schemes' names, a const table (:3029) only read
+oms_qm.ex.c	qscheme_funcs_regd.15	handle	once-flag: the procedure table above was filled (:248-250)
+oms_routing_convergence.ex.c	OmsI_Convergence_Timer	config	the convergence quiet period, read once from a simulation attribute (:194-202) and kept
+oms_routing_convergence.ex.c	OmsI_Routing_Convg_BGP_Hash_Table_Ptr	network	the convergence objects of every process of this protocol in the network, by name (:827-892); created on first use by oms_routing_convergence_hash_init (:928) and written by every registration
+oms_routing_convergence.ex.c	OmsI_Routing_Convg_Custom_Hash_Table_Ptr	network	the convergence objects of every process of this protocol in the network, by name (:827-892); created on first use by oms_routing_convergence_hash_init (:928) and written by every registration
+oms_routing_convergence.ex.c	OmsI_Routing_Convg_EIGRP_Hash_Table_Ptr	network	the convergence objects of every process of this protocol in the network, by name (:827-892); created on first use by oms_routing_convergence_hash_init (:928) and written by every registration
+oms_routing_convergence.ex.c	OmsI_Routing_Convg_GDC_Hash_Table_Ptr	network	the convergence objects of every process of this protocol in the network, by name (:827-892); created on first use by oms_routing_convergence_hash_init (:928) and written by every registration
+oms_routing_convergence.ex.c	OmsI_Routing_Convg_HAIPE_LEPT_Hash_Table_Ptr	network	the convergence objects of every process of this protocol in the network, by name (:827-892); created on first use by oms_routing_convergence_hash_init (:928) and written by every registration
+oms_routing_convergence.ex.c	OmsI_Routing_Convg_HAIPE_PEPT_Hash_Table_Ptr	network	the convergence objects of every process of this protocol in the network, by name (:827-892); created on first use by oms_routing_convergence_hash_init (:928) and written by every registration
+oms_routing_convergence.ex.c	OmsI_Routing_Convg_IKE_Hash_Table_Ptr	network	the convergence objects of every process of this protocol in the network, by name (:827-892); created on first use by oms_routing_convergence_hash_init (:928) and written by every registration
+oms_routing_convergence.ex.c	OmsI_Routing_Convg_IP_Hash_Table_Ptr	network	the convergence objects of every process of this protocol in the network, by name (:827-892); created on first use by oms_routing_convergence_hash_init (:928) and written by every registration
+oms_routing_convergence.ex.c	OmsI_Routing_Convg_Ospf_Hash_Table_Ptr	network	the convergence objects of every process of this protocol in the network, by name (:827-892); created on first use by oms_routing_convergence_hash_init (:928) and written by every registration
+oms_routing_convergence.ex.c	OmsI_Routing_Convg_PIMSM_Hash_Table_Ptr	network	the convergence objects of every process of this protocol in the network, by name (:827-892); created on first use by oms_routing_convergence_hash_init (:928) and written by every registration
+oms_routing_convergence.ex.c	OmsI_Routing_Convg_RIP_Hash_Table_Ptr	network	the convergence objects of every process of this protocol in the network, by name (:827-892); created on first use by oms_routing_convergence_hash_init (:928) and written by every registration
+oms_routing_convergence.ex.c	convg_definition_timer_read.3	handle	once-flag: the quiet period above was read (:194-202)
+oms_routing_convergence.ex.c	is_access_open.0	network	whether a network-wide convergence cycle is pending on the one output table (:696-735); written by whichever process triggers or ends a cycle
+oms_routing_convergence.ex.c	oms_routing_convg_table_column_names	constant	the output table's column names, a const table (:119) only read
+oms_routing_convergence.ex.c	oms_routing_convg_table_column_number	constant	the output table's column count, initialised to 6 (:118) and never written
+oms_routing_convergence.ex.c	ot_routing_convg_table_ptr.1	network	per-run state of the output-table writer: the one convergence table of this run (:677-685)
+oms_routing_convergence.ex.c	ot_table_created.2	network	per-run state of the output-table writer: the convergence table was created and its close scheduled (:677-685)

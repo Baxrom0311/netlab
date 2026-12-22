@@ -77,7 +77,13 @@ add_library(netlab_refport
   ref/src/oms_log_support.ex.c
   ref/src/oms_path_support.ex.c
   ref/src/oms_ptree.ex.c
-  ref/src/oms_rr.ex.c)
+  ref/src/oms_rr.ex.c
+  ref/src/mpls_notif_log_support.ex.c
+  ref/src/oms_buffer_pk.ex.c
+  ref/src/igrp_notif_log_support.ex.c
+  ref/src/oms_routing_convergence.ex.c
+  ref/src/oms_micro_sim.ex.c
+  ref/src/oms_qm.ex.c)
 
 target_include_directories(netlab_refport PUBLIC include ref/include)
 
@@ -299,6 +305,42 @@ set_source_files_properties(
 set_source_files_properties(ref/src/oms_buffer.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-switch")
+# The first six files of igrp's 33-file link closure, 2026-12-22: the ones sim/tools/opnet/
+# port_rank.py says link as the product stands. Three need nothing beyond the block above. Counts
+# are from this machine's GCC 15.2 build of the target; each class below is the reference's code,
+# not patched (sim/AGENTS.md section 7), and the ones that are defects are finding K72.
+#
+# ref/src/oms_routing_convergence.ex.c -- -Wswitch, 1 switch (:934): oms_routing_convergence_
+#   hash_init has a case for ten of OmsT_Convergence_Object_Type's twelve values and none for
+#   OmsC_Protocol_ISIS or OmsC_Protocol_IGRP, and no default; for those two it falls out of the
+#   switch to the FRET (OPC_NIL) beneath. K72 (a).
+# ref/src/oms_qm.ex.c
+#   * -Wimplicit-fallthrough, 1 site (:3651): in oms_qm_statistics_update's switch the
+#     OmsC_Qm_Dropped_Packet case has no break and runs on into OmsC_Qm_Queued_Packet, so a
+#     dropped packet is written to the received statistics too. Kept as it runs. K72 (b).
+#   * -Wformat-security, 1 site (:3501): a line this file has just sprintf'd from its own literal
+#     format and a double is handed to fprintf as the format. No percent sign can be in it.
+# ref/src/oms_micro_sim.ex.c
+#   * -Wformat-security, 4 sites (:593, :1120, :1133, :1146): the same shape as oms_qm.ex.c:3501.
+#   * -Wformat-overflow, 1 site (:205), GCC alone: sprintf of a node name of up to 255 bytes and a
+#     suffix of 25 or more into `char fname_ext [256]`. K72 (c).
+set_source_files_properties(
+  ref/src/mpls_notif_log_support.ex.c
+  ref/src/oms_buffer_pk.ex.c
+  ref/src/igrp_notif_log_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+set_source_files_properties(ref/src/oms_routing_convergence.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-switch")
+set_source_files_properties(ref/src/oms_qm.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-implicit-fallthrough;-Wno-format-security")
+set_source_files_properties(ref/src/oms_micro_sim.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-format-security;$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>")
 # ref/src/ip_higher_layer_proto_reg_sup.ex.c defines ip_higher_layer_proto_id_find, and so does
 # src/ref_ip_support.cpp, which asks the reference's table first and answers from this product's
 # own table for a label no process registered (finding K63; the reason is there). The reference's
@@ -586,12 +628,18 @@ add_executable(netlab_refport_tests
   tests/test_kernel_constants.cpp
   tests/test_oms_ptree.cpp
   tests/tier4_c_probe.c
-  tests/test_tier4_support.cpp)
+  tests/test_tier4_support.cpp
+  tests/igrp_tier_c_probe.c
+  tests/test_igrp_tier_support.cpp)
 # tests/tier4_c_probe.c is OURS and is C because it has to include ref/include/ip_rte_support.h,
 # which no C++ file can (tests/tier4_c_probe.h says why). It gets the reference's relaxation for
 # the same reason a ref/src file does: the diagnostics it would raise are all in the reference
 # headers it includes, not in its own sixty lines.
 set_source_files_properties(tests/tier4_c_probe.c
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+# tests/igrp_tier_c_probe.c is OURS and is C for the same reason (tests/igrp_tier_c_probe.h), and
+# gets the same relaxation for the same reason.
+set_source_files_properties(tests/igrp_tier_c_probe.c
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 target_link_libraries(netlab_refport_tests PRIVATE netlab_refport Catch2::Catch2WithMain)
 add_test(NAME netlab_refport_tests COMMAND netlab_refport_tests)

@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 45
+    open findings: 46
 
 ## Settled by a reading, and NOT a finding
 
@@ -10904,3 +10904,53 @@ should not spend it again.
   attribute across partitions, as K58 does for the ICI.
 - **Tests:** `netlab_refport_tests [tier4]` (the slot case) destroys the handle itself and says
   why in a comment.
+
+### K72 — five things the reference's queue manager and convergence package get wrong in their own code
+
+- **Module:** refport (utilities/oms)
+- **Status:** open 2026-12-22, VERIFIED -- the reference's, compiled and not patched; (a) by
+  running it, (d) and (e) found by the flow gate and read by hand, (b) and (c) from the compiler
+- **Reference:** `utilities/oms/oms_routing_convergence.ex.c` and `utilities/oms/oms_qm.ex.c`,
+  `utilities/oms/oms_micro_sim.ex.c`. Line numbers below are our copies', four ahead of the
+  reference's own.
+  (a) `oms_routing_convergence.ex.c:934` -- `oms_routing_convergence_hash_init` has a case for
+  ten of the twelve `OmsT_Convergence_Object_Type` values and none for `OmsC_Protocol_ISIS` or
+  `OmsC_Protocol_IGRP`, so for those it answers a nil table; `:266` then stores the new object
+  through `prg_string_hash_table_item_insert` on that nil table. `isis/isis.pr.c:256` registers
+  with `OmsC_Protocol_ISIS`.
+  (b) `oms_qm.ex.c:3640-3656` -- in `oms_qm_statistics_update` the `OmsC_Qm_Dropped_Packet` case
+  has no `break` and runs on into `OmsC_Qm_Queued_Packet`.
+  (c) `oms_micro_sim.ex.c:205` -- `sprintf (fname_ext, "%s-convergence_data_IF%d.gdf", ...)`
+  into `char fname_ext [256]` from `char node_name [256]` (`:183`), which `:247` has itself
+  filled by `strcpy` from a buffer of `OMSC_HNAME_MAX_LEN`, 1024 bytes.
+  (d) `oms_qm.ex.c:4802-4816` -- `oms_qm_nl_static_bgutil_queue_not_found` keeps its log handle
+  in an AUTOMATIC variable and the flag that says it was created in a STATIC one.
+  (e) `oms_routing_convergence.ex.c:1045-1073` --
+  `oms_routing_convg_stathandles_from_statnames_get` fills its local handle only for a statistic
+  name that is not `""` and copies it into the caller's array either way; the caller tests
+  `.used` at `:250` and `:301`.
+- **Ours:** `sim/modules/refport/ref/src/oms_routing_convergence.ex.c`,
+  `sim/modules/refport/ref/src/oms_qm.ex.c`, `sim/modules/refport/ref/src/oms_micro_sim.ex.c`
+  (all verbatim); `sim/modules/refport/tests/flow_gate_baseline.txt` (the sites of (d) and (e),
+  counted and explained); `sim/modules/refport/CMakeLists.txt` (the warning classes of (a), (b)
+  and (c), each silenced for its one file with the reason)
+- **What differs:** nothing between the two sides in the text; it is the reference's own code.
+  What is NOT known is what the reference's kernel does with (a): our
+  `prg_string_hash_table_item_insert` refuses a nil table and returns, and the reference's was
+  not measured. If it refuses too, the two sides agree; if it does anything else they differ,
+  and only on IS-IS.
+- **Observable:** (a) here, an IS-IS router's convergence object is stored nowhere, so a second
+  registration from the same router makes a second object and no two routers ever share the
+  network-level parent: "ISIS.Network Convergence Duration" is written once per ROUTER where
+  every other protocol writes it once per network. (b) a dropped packet is also counted in the
+  queue's "traffic received" statistics, in packets and in bits. (c) when the convergence data file is
+  asked for, a hierarchical node name of 230 bytes or more overruns `fname_ext`, and one of 256
+  or more has already overrun `node_name`. (d) the
+  second queuing system that has link background load and no default queue writes its warning
+  through whatever was on the stack. (e) a caller that passes an empty statistic name has an
+  indeterminate `.used` decide whether an object is created; none of the reference's six
+  callers passes one.
+- **Tests:** `netlab_refport_tests [convergence]` pins (a) as it runs here -- two registrations,
+  two objects, each writing its own zero. `netlab_refport_flow_gate` counts the sites of (d) and
+  (e) and fails if the count moves. (b) and (c) have no test: the case here registers no queue
+  statistics and asks for no convergence file.

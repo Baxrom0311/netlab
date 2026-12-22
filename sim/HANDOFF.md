@@ -369,6 +369,21 @@ and a destroy or a write through it -- or a sender's write while the copy is in 
 refused by name. A native C++ receiver under a ported sender still cannot destroy the sender's
 block, and a `Packet*` handed over inside an ICI is still a copy (K71, open).
 
+**Six files of `igrp`'s closure, and how far the rest is** (2026-12-22, branch
+`sim/k58-and-igrp`): `oms_qm`, `oms_buffer_pk`, `oms_micro_sim`, `oms_routing_convergence`,
+`igrp_notif_log_support` and `mpls_notif_log_support` are in `ref/src`, verbatim. Five are run by
+`netlab_refport_tests [igrp_tier]` through a process -- a queuing system built the way the
+reference's client builds one, FIFO and priority, with a pool that fills and drops; a
+convergence that a second trigger extends; the two notification logs. `oms_micro_sim` is linked
+because `oms_qm` calls it and is NOT counted as ported: all of it is behind background traffic
+on a queue. No census figure moves. `igrp` now needs 27 files and 7 `Oma_Ot_*` names, and those
+27 were compiled and linked outside the tree to find out what they cost
+(`sim/docs/node-models.md` section 2a): they compile, and the link wants seven refusals and the
+retirement of nine stand-ins of ours in `ref_ip_support.cpp`. Finding K72 holds what the six
+files' own code gets wrong. Nothing in their tests leaned on the end-of-run order or a constant
+that K60 and K57 changed: the one end-of-run dependence is the MPLS summary entry, written from
+an `OPC_INTRPT_SCHED_CALL_ENDSIM` call, and it is asserted as it runs today.
+
 **Open, and worth knowing before the next tier.** The twelve files add file-scope state of their own -- the protocol
 table, the route-record callback table, the path tables, the first-call caches in
 `ip_sim_attr_cache` -- which is K50's subject and was left to the change that owns it.
