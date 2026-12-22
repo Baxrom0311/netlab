@@ -10,7 +10,8 @@ names. Reachability from a model's entry point is the closure of that relation o
 It is static reachability, and errs on one side in each direction. A function whose ADDRESS a
 reached function takes counts as reached, called or not. A function reached only through a pointer
 held in data (a table of procedures), and an object reached only through a pointer some other
-function stored, are not seen.
+function stored, are not seen. A model is also charged with what the child models it creates reach
+(`op_pro_create ("name", ...)`, read from the source text).
 
 It answers for the sources as THIS script compiles them (the host cc, position independent as the
 host defaults, no sanitizer). The product's own objects differ in padding and in the sanitizer's
@@ -202,6 +203,22 @@ def main():
     for f in sorted(built):
         if f.endswith(".pr.c"):
             models[f[:-5]] = reach(f, f[:-5])
+    # A model also answers for the child models it creates: RefProcess checks the mark of a
+    # module's ROOT model, and a child is never a root. The one thing here that is read from the C
+    # text rather than from the object: the model name in `op_pro_create ("name", ...)`, which the
+    # object holds only as a string. A name built at run time is not seen.
+    children = {}
+    for m in models:
+        text = open(os.path.join(src, m + ".pr.c"), errors="replace").read()
+        children[m] = sorted(set(re.findall(r'op_pro_create\s*\(\s*"([^"]+)"', text)) & set(models))
+    changed = True
+    while changed:
+        changed = False
+        for m in models:
+            for c in children[m]:
+                if not models[c] <= models[m]:
+                    models[m] |= models[c]
+                    changed = True
     reached_by = collections.defaultdict(list)
     for m, hit in models.items():
         for k in hit:
@@ -210,7 +227,7 @@ def main():
     if "--propose" in sys.argv:
         for r in rows:
             if (r[0], r[1]) not in kinds:
-                print("%s\t%s\t?\t%s" % (r[0], r[1], r[6]))
+                print("%s\t%s\t?\t%s\t%s" % (r[0], r[1], r[6], r[5]))
         return
     table = ("#file\tin build\tobject\tscope\tsection\tbytes\tline\tkind\tsecond Network sees it (before the reset)\t"
              "second partition sees it\treached by models\tdeclaration\twhy\n")

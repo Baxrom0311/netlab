@@ -86,7 +86,7 @@ oms_ot_support.ex.c	ot_writer_ptr	network	per-run state of the output-table writ
 oms_pkt_analyzer.ex.c	detailed_tcp_header_capture.0	config	a simulation attribute or the model name, read once
 oms_pkt_analyzer.ex.c	filemap_listptr.3	network	the capture files of this run
 oms_pkt_analyzer.ex.c	model_name.1	config	a simulation attribute or the model name, read once
-oms_pkt_analyzer.ex.c	model_name_already_read.2	config	a simulation attribute or the model name, read once
+oms_pkt_analyzer.ex.c	model_name_already_read.2	handle	once-flag guarding the read of the output file name (:160-163)
 oms_pr.ex.c	OmsI_Pr_Process_Registry	network	the reference's own process registry (not in the build: ours stands in for it)
 oms_pr.ex.c	OmsI_Pr_Spinlock	lock	the reference's own lock
 oms_pr.ex.c	Oms_Pr_Hash_Table	network	the reference's own process registry (not in the build: ours stands in for it)
@@ -113,11 +113,11 @@ oms_sv.ex.c	oms_sv_range_spec_pmh_init	handle	once-flag
 oms_sv.ex.c	path_name.2	config	service and protocol mappings parsed from data files, and when
 oms_sv.ex.c	pmh.3	handle	a pool or category handle from the kernel shim
 oms_sv.ex.c	redist_proto_symbol_mapping_table	constant	a const table; in .data only because it holds pointers
-oms_tan.ex.c	common_name_length.0	network	the subnet-name prefix common to this network's nodes
-oms_tan.ex.c	common_subnet_name_ptr.1	network	the subnet-name prefix common to this network's nodes
+oms_tan.ex.c	common_name_length.0	config	the length of the subnet-name prefix common to the scenario, computed once from the topology (:656)
+oms_tan.ex.c	common_subnet_name_ptr.1	config	the subnet-name prefix common to the scenario, computed once from the topology (:603)
 tr_addr_resolve_sup.ex.c	max_address.0	network	the table of rings, and the next ring id and address to hand out
 tr_addr_resolve_sup.ex.c	max_ring_id.1	network	the table of rings, and the next ring id and address to hand out
-tr_addr_resolve_sup.ex.c	tr_list_init	network	the table of rings, and the next ring id and address to hand out
+tr_addr_resolve_sup.ex.c	tr_list_init	handle	once-flag: tr_ring_list has still to be created (:104-110)
 tr_addr_resolve_sup.ex.c	tr_ring_list	network	the table of rings, and the next ring id and address to hand out
 tr_notif_log_support.ex.c	log_message_written.0	network	this run already wrote that log message
 tr_notif_log_support.ex.c	log_message_written.1	network	this run already wrote that log message
@@ -131,9 +131,110 @@ tr_notif_log_support.ex.c	tr_prot_error_loghndl	handle	a log handle from the ker
 tr_notif_log_support.ex.c	tr_prot_warning_loghndl	handle	a log handle from the kernel shim
 tr_notif_log_support.ex.c	tr_results_warn_loghndl	handle	a log handle from the kernel shim
 tr_support.ex.c	Tr_Tx_Accelerate	config	a simulation attribute, read once and kept
-tr_support.ex.c	Tx_efficiency_read	config	a simulation attribute, read once and kept
+tr_support.ex.c	Tx_efficiency_read	handle	once-flag guarding Tr_Tx_Accelerate (tr_mac_op_v2.pr.c:2688-2693)
 tr_support.ex.c	tr_mac_delay_measurement	network	a delay measurement is in progress somewhere on the network (tr_support.ex.c:126-142)
 tr_support.ex.c	tr_sim_eff_mode.0	config	a simulation attribute, read once and kept
-tr_support.ex.c	tr_sim_eff_mode_determined.1	config	a simulation attribute, read once and kept
+tr_support.ex.c	tr_sim_eff_mode_determined.1	handle	once-flag guarding tr_sim_eff_mode (:57-61)
 tr_support.ex.c	tr_token_wait_start_time	network	run-wide token-ring accounting
 tr_support.ex.c	tr_total_packets_in_system	network	run-wide token-ring accounting
+ams_basetraf_supp.ex.c	atm_results_log_handle.0	handle	a log handle from the kernel shim
+ams_basetraf_supp.ex.c	log_handle_created.1	handle	once-flag: the log handle was created
+oms_basetraf.ex.c	OmsI_Basetraf_Dest_To_Src_Map	network	the map from traffic destinations to sources of this network
+oms_basetraf.ex.c	OmsI_Basetraf_Node_Addr_List_Array	network	per protocol, the sorted list binding node objids to addresses (:270-297)
+oms_basetraf.ex.c	bgutil_is_set	network	set when any demand of the network asks for background utilisation (:207)
+oms_basetraf.ex.c	crt_index.14	network	a counter that hands out the next index (:250-252)
+oms_basetraf.ex.c	demand_bgutil_probed.15	network	the demands of the network were probed once (:234-239)
+oms_basetraf.ex.c	demand_list.6	network	the demand states collected during this run (:1718-1772)
+oms_basetraf.ex.c	first_call.7	handle	once-flag: demand_list was initialised (:1716-1725)
+oms_basetraf.ex.c	first_time.11	handle	once-flag guarding the read of a simulation or environment attribute
+oms_basetraf.ex.c	first_time.13	handle	once-flag guarding the read of a simulation or environment attribute
+oms_basetraf.ex.c	first_time.3	handle	once-flag guarding the read of a simulation or environment attribute
+oms_basetraf.ex.c	first_time.9	handle	once-flag guarding the read of a simulation or environment attribute
+oms_basetraf.ex.c	generation_index.16	network	the tracer-packet generation index, handed out by address (:189)
+oms_basetraf.ex.c	include_traffic.10	config	a "Traffic from ..." simulation attribute, read once
+oms_basetraf.ex.c	include_traffic.12	config	a "Traffic from ..." simulation attribute, read once
+oms_basetraf.ex.c	include_traffic.8	config	a "Traffic from ..." simulation attribute, read once
+oms_basetraf.ex.c	network_base_time.0	config	the simulation base time, read once (:2341)
+oms_basetraf.ex.c	network_base_time_obtained.1	handle	once-flag for network_base_time
+oms_basetraf.ex.c	segm_info_pmh.4	handle	a pool handle from the kernel shim
+oms_basetraf.ex.c	tracer_pk_pmh.5	handle	a pool handle from the kernel shim
+oms_basetraf.ex.c	undefined_behavior.2	config	an environment attribute, read once (:2318)
+oms_bgutil.ex.c	OmsI_Bgutil_Negative_Outcomes_from_IA_Pdf	network	this run already logged a negative inter-arrival outcome (:5282-5286)
+oms_bgutil.ex.c	OmsI_Bgutil_Negative_Outcomes_from_PK_Size_Pdf	network	this run already logged a negative packet-size outcome
+oms_bgutil.ex.c	OmsI_Bgutil_Results_Log_Limit	constant	initialised to 30 in its declaration and only compared
+oms_bgutil.ex.c	OmsI_Bgutil_Results_Logs_Reported	network	how many result logs this run has written (:5627)
+oms_bgutil.ex.c	OmsI_Bgutil_Results_Warn_Loghndl	handle	a log handle from the kernel shim
+oms_bgutil.ex.c	OmsT_Bgutil_Notif_Log_Handles_Inited	handle	once-flag: the log handles were created
+oms_bgutil.ex.c	already_called.27	handle	once-flag guarding the read of the traffic growth factor (:4349)
+oms_bgutil.ex.c	already_called.4	network	this run already logged the hybrid-efficiency warning (:8757)
+oms_bgutil.ex.c	apptrack_pmh	handle	a pool handle from the kernel shim
+oms_bgutil.ex.c	atm_flow_mixing_mode.13	config	a flow-mixing mode read once from the traffic configuration
+oms_bgutil.ex.c	bucket_length.1	config	simulation duration over a bucket count, computed once (:11914-11917)
+oms_bgutil.ex.c	channel_state_pmo_handle.37	handle	a pool handle from the kernel shim
+oms_bgutil.ex.c	config_info_ptr.15	config	the parsed traffic configuration object, built once (:7532-7549)
+oms_bgutil.ex.c	desired_seconds_per_stat_update.5	config	computed once from the simulation duration (:8165-8185)
+oms_bgutil.ex.c	dummy_state_ptr.6	network	one state block shared by every caller that has none of its own (:8117-8122)
+oms_bgutil.ex.c	endsim_interrupts_scheduled.39	network	the end-of-simulation interrupts of this run were scheduled (:717-726)
+oms_bgutil.ex.c	first_call.36	handle	once-flag guarding the congestion-area status (:1689-1702)
+oms_bgutil.ex.c	first_time.25	handle	once-flag guarding the read of "Traffic from Link Loads" (:4383)
+oms_bgutil.ex.c	flow_mixing_enabled.38	config	copied once from the traffic configuration (:1431)
+oms_bgutil.ex.c	global_link_report_column_names_array	constant	a table of column names, never assigned
+oms_bgutil.ex.c	global_link_usage_ot_ptr	network	this run's link-usage output table (:6863, written at :10412)
+oms_bgutil.ex.c	global_template_ptr.21	handle	an output-table template created once and reused
+oms_bgutil.ex.c	include_traffic.24	config	the "Traffic from Link Loads" simulation attribute, read once
+oms_bgutil.ex.c	int_array.0	constant	one invalid application type, pointed at and never assigned (:12273)
+oms_bgutil.ex.c	ip_flow_mixing_mode.14	config	a flow-mixing mode read once from the traffic configuration
+oms_bgutil.ex.c	link_report_apps_column_names_array	constant	a table of column names, never assigned
+oms_bgutil.ex.c	link_report_apps_template_ptr	handle	an output-table template created once and reused
+oms_bgutil.ex.c	link_report_atm_column_names_array	constant	a table of column names, never assigned
+oms_bgutil.ex.c	link_report_atm_template_ptr	handle	an output-table template created once and reused
+oms_bgutil.ex.c	link_report_atm_types_column_names_array	constant	a table of column names, never assigned
+oms_bgutil.ex.c	link_report_atm_types_template_ptr	handle	an output-table template created once and reused
+oms_bgutil.ex.c	link_report_cos_column_names_array	constant	a table of column names, never assigned
+oms_bgutil.ex.c	link_report_cos_template_ptr	handle	an output-table template created once and reused
+oms_bgutil.ex.c	link_report_flows_column_names_array	constant	a table of column names, never assigned
+oms_bgutil.ex.c	link_report_flows_template_ptr	handle	an output-table template created once and reused
+oms_bgutil.ex.c	link_report_ip_column_names_array	constant	a table of column names, never assigned
+oms_bgutil.ex.c	link_report_ip_template_ptr	handle	an output-table template created once and reused
+oms_bgutil.ex.c	link_report_setting.3	config	a simulation attribute, read once (:10033-10041)
+oms_bgutil.ex.c	link_report_summary_column_names_array	constant	a table of column names, never assigned
+oms_bgutil.ex.c	link_report_summary_template_ptr	handle	an output-table template created once and reused
+oms_bgutil.ex.c	link_report_types_column_names_array	constant	a table of column names, never assigned
+oms_bgutil.ex.c	link_report_types_template_ptr	handle	an output-table template created once and reused
+oms_bgutil.ex.c	link_report_vc_flows_column_names_array	constant	a table of column names, never assigned
+oms_bgutil.ex.c	link_report_vc_flows_template_ptr	handle	an output-table template created once and reused
+oms_bgutil.ex.c	long_interval_end_num.18	config	copied once from the traffic configuration (:7450)
+oms_bgutil.ex.c	long_interval_num.19	config	copied once from the traffic configuration (:7449)
+oms_bgutil.ex.c	ltrace_apptrack_active	config	a trace flag read once (:713)
+oms_bgutil.ex.c	ltrace_peakinfo_active	config	a trace flag read once
+oms_bgutil.ex.c	network_base_time.28	config	the simulation base time, read once
+oms_bgutil.ex.c	network_base_time_obtained.29	handle	once-flag for network_base_time
+oms_bgutil.ex.c	num_bgutil_links_in_network	network	a count of the links registered and not yet released (:6781-6835)
+oms_bgutil.ex.c	pmohandle.11	handle	a pool handle from the kernel shim
+oms_bgutil.ex.c	pmohandle.20	handle	a pool handle from the kernel shim
+oms_bgutil.ex.c	pmohandle.22	handle	a pool handle from the kernel shim
+oms_bgutil.ex.c	pmohandle.30	handle	a pool handle from the kernel shim
+oms_bgutil.ex.c	pmohandle.32	handle	a pool handle from the kernel shim
+oms_bgutil.ex.c	pmohandle.7	handle	a pool handle from the kernel shim
+oms_bgutil.ex.c	pmohandle.9	handle	a pool handle from the kernel shim
+oms_bgutil.ex.c	pmohandle_defined.10	handle	once-flag: the pool was defined
+oms_bgutil.ex.c	pmohandle_defined.12	handle	once-flag: the pool was defined
+oms_bgutil.ex.c	pmohandle_defined.23	handle	once-flag: the pool was defined
+oms_bgutil.ex.c	pmohandle_defined.31	handle	once-flag: the pool was defined
+oms_bgutil.ex.c	pmohandle_defined.33	handle	once-flag: the pool was defined
+oms_bgutil.ex.c	pmohandle_defined.8	handle	once-flag: the pool was defined
+oms_bgutil.ex.c	report_processing_scheduled.34	network	report processing of this run was scheduled (:1840-1849)
+oms_bgutil.ex.c	routed_state_ptr.16	network	the one routed-traffic state of the network (:7488-7512)
+oms_bgutil.ex.c	routed_state_ptr.17	network	the one routed-traffic state of the network (:7488-7512)
+oms_bgutil.ex.c	status.35	config	whether a congestion area is configured, determined once (:1699)
+oms_bgutil.ex.c	traffic_growth_factor.26	config	a simulation attribute, read once
+oms_bgutil.ex.c	values_per_statistic.2	config	a simulation attribute, read once (:11779)
+oms_pipeline.ex.c	channel_state_pmo_handle.4	handle	a pool handle from the kernel shim
+oms_pipeline.ex.c	ethernet_results_log_handle	handle	a log handle from the kernel shim
+oms_pipeline.ex.c	first_call.3	handle	once-flag guarding routed_bgutil_possible (:271-276)
+oms_pipeline.ex.c	log_message_written.0	network	this run already wrote that log message (:407-410)
+oms_pipeline.ex.c	notif_logs_initialized.1	handle	once-flag: the log handles were created
+oms_pipeline.ex.c	routed_bgutil_possible.2	config	whether any demand asks for background utilisation, determined once (:274)
+oms_resource_support.ex.c	are_intervals_fixed.1	handle	once-flag guarding update_intv_length (:1222-1244)
+oms_resource_support.ex.c	update_intv_length.0	config	simulation duration over values per statistic, computed once (:1243)
+oms_simple_cpu.pr.c	message_logged.0	network	this run already logged the message (:251-269)

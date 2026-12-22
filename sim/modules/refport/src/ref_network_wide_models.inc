@@ -2,5 +2,10 @@
 // that reach an object of kind `network` (ref_state_kinds.tsv), with how many. The ctest
 // entry netlab_refport_state_audit fails when this file is not what the script prints.
 NETLAB_REF_MODEL_STATE("ip_encap_v4", 0)
+NETLAB_REF_MODEL_STATE("ip_system_management", 0)
+NETLAB_REF_MODEL_STATE("legacy_protocols", 0)
+NETLAB_REF_MODEL_STATE("oms_resource_manager", 3)
+NETLAB_REF_MODEL_STATE("oms_simple_cpu", 3)
+NETLAB_REF_MODEL_STATE("router_security", 0)
 NETLAB_REF_MODEL_STATE("sink", 0)
-NETLAB_REF_MODEL_STATE("tr_mac_op_v2", 10)
+NETLAB_REF_MODEL_STATE("tr_mac_op_v2", 9)

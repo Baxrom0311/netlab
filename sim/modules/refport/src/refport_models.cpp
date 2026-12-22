@@ -491,27 +491,26 @@ const FsmDef& oms_simple_cpu_table() {
 
 #define NETLAB_REF_MODEL(ident, name)                                                           \
     const RefModel ident{#name,           &name##_table(),        &name,            &_op_##name##_init, \
-                         &_op_##name##_alloc, &_op_##name##_terminate, &_op_##name##_diag, &_op_##name##_svar}
+                         &_op_##name##_alloc, &_op_##name##_terminate, &_op_##name##_diag, &_op_##name##_svar, \
+                         keeps_network_wide_state(#name)}
 NETLAB_REF_MODEL(kIpSystemManagement, ip_system_management);
 NETLAB_REF_MODEL(kLegacyProtocols, legacy_protocols);
 NETLAB_REF_MODEL(kRouterSecurity, router_security);
 NETLAB_REF_MODEL(kOmsSimpleCpu, oms_simple_cpu);
 #undef NETLAB_REF_MODEL
 
-// oms_resource_manager is flagged as keeping network-wide state (finding K50), on behalf of the
-// child it spawns: RefProcess checks the flag against a module's ROOT model, and oms_simple_cpu is
-// never a root. What is shared is not a table but four "first call" caches, each a function-scope
-// `static` written by whichever CPU in the network initialises first and read by all of them:
-//   oms_bgutil.ex.c:8099-8102   pmohandle_defined, pmohandle, dummy_state_ptr
-//   oms_bgutil.ex.c:4338-4339   already_called, traffic_growth_factor
-//   oms_resource_support.ex.c:1186-1187   are_intervals_fixed, update_intv_length
-//   oms_simple_cpu.pr.c:247     message_logged
+// oms_resource_manager keeps network-wide state (finding K50) on behalf of the child it spawns:
+// RefProcess checks the mark against a module's ROOT model, and oms_simple_cpu is never a root.
+// The mark is the audit's, not a hand's: sim/tools/opnet/ref_state_audit.py charges a model with
+// what the children it creates reach, and oms_simple_cpu reaches three objects of kind `network`
+// -- its own `message_logged` (oms_simple_cpu.pr.c:247), the shared `dummy_state_ptr`
+// (oms_bgutil.ex.c:8102) and the once-per-run warning flag at oms_bgutil.ex.c:8750 -- beside the
+// "first call" caches the port first named (oms_bgutil.ex.c:8099-8102 and :4338-4339,
+// oms_resource_support.ex.c:1186-1187), which the audit classes as handles and configuration.
 // Every CPU initialises at t=0, and two partitions run t=0 on two threads, so with a CPU in each
-// those are unsynchronised writes to one C object. The values written do not depend on who writes
-// them, so this is NOT K50's order-dependent result; it is a data race, which is undefined, and
-// the refusal is by name for the same reason. tests/test_oms_resource.cpp runs both sides: CPUs
-// together in either partition of two give identical results at 1/2/4/8 threads, and a CPU in
-// each is refused.
+// those are unsynchronised writes to one C object: a data race, refused by name.
+// tests/test_oms_resource.cpp runs both sides: CPUs together in either partition of two give
+// identical results at 1/2/4/8 threads, and a CPU in each is refused.
 const RefModel kOmsResourceManager{"oms_resource_manager",
                                    &oms_resource_manager_table(),
                                    &oms_resource_manager,
@@ -520,7 +519,7 @@ const RefModel kOmsResourceManager{"oms_resource_manager",
                                    &_op_oms_resource_manager_terminate,
                                    &_op_oms_resource_manager_diag,
                                    &_op_oms_resource_manager_svar,
-                                   true};
+                                   keeps_network_wide_state("oms_resource_manager")};
 
 }  // namespace
 
