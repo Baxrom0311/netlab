@@ -1056,7 +1056,15 @@ than the lookahead being refused deterministically while the event still fires.
   the reference, with consequences** (finding K72): the reference runs the events of one instant
   in the order they were scheduled, whichever module owns them, and its token-ring MAC is written
   to that. A shared ring's timing is wrong here because of it, and a network of token-ring
-  bridges on more than one ring is refused by name.
+  bridges on more than one ring is refused by name. The reference's order is built in the kernel
+  as `EventOrder::Lineage` and measured, but is not the default (`sim/docs/kernel.md`, "The
+  reference's order of one instant, measured"). What this module does by default since
+  2026-12-22: an interrupt carries its destination's node, module and interrupt priority, in
+  that order (`ProcessorModule::kernel_priority`; `op_intrpt_priority_set` for self interrupts
+  only), and begin-simulation interrupts go out by node priority, module priority, processors
+  before queues, then object id -- the measured order. A transceiver that runs a model starts
+  after the queues, which is ours: the reference's has no process. `Network::post_remote` and
+  the failure and recovery interrupts are posted from outside and take priority 0.
 * `StateDef::x`, `::y` and `::has_position` (added 2026-12-17, `sim/docs/model-authoring.md` 4a)
   are **where the process editor draws the state**, and nothing in this module reads them. They
   live on `StateDef` rather than beside it because the editor's commands, the state-table encoding

@@ -41,6 +41,7 @@ const std::vector<KpCoverageRow> kRows = {
     {"intrpt", "op_intrpt_schedule_call", I, true, 437, "runs as the scheduling process; no FSM transition; the ENDSIM marker is schedule_call_at_endsim"},
     {"intrpt", "op_intrpt_force_remote", I, true, 98, "nested; same partition only"},
     {"intrpt", "op_intrpt_disable", A, true, 32, "third argument (discard pending) ignored"},
+    {"intrpt", "op_intrpt_priority_set", P, true, 0, "self interrupts only; any other type is refused by name (K72)"},
     {"intrpt", "op_intrpt_enable", I, true, 35, ""},
     {"intrpt", "op_intrpt_enable_all", I, true, 2, ""},
     {"intrpt", "op_intrpt_port_register", I, true, 31, "stream ports only (the only OPC_PORT_TYPE_* the library uses)"},
