@@ -172,18 +172,18 @@ TEST_CASE("ns-3 ThreeGppUmaPropagationLossModelTestCase", "[wireless][propagatio
 
 TEST_CASE("ns-3 ThreeGppUmiPropagationLossModelTestCase, all eight vectors",
           "[wireless][propagation][ns3][3gpp]") {
-    // :408-522, hBS 10 m. Finding W27: ns-3's own case never adds six of these eight vectors to
-    // m_testVectors (the `m_testVectors.Add` after :442, :448, :454, :460, :466 and :472 is
-    // missing), so upstream only the first two are checked. All eight are checked here.
+    // :408-522, hBS 10 m. ns-3's own case adds only the first two of these eight vectors to
+    // m_testVectors (:429, :436); the other six are assigned and never added, so upstream checks
+    // two (sim/docs/wireless.md section 12.9). All eight are checked here.
     check_3gpp_vectors(ThreeGppScenario::UMiStreetCanyon, 10.0,
-                       {{10.0, true, -69.8591},     // :423-429
-                        {100.0, true, -88.4122},    // :430-436
-                        {1000.0, true, -119.3114},  // :437-442, never added upstream
-                        {5000.0, true, -147.2696},  // :443-448, never added upstream
-                        {10.0, false, -76.7563},    // :449-454, never added upstream
-                        {100.0, false, -107.9432},  // :455-460, never added upstream
-                        {1000.0, false, -143.1886}, // :461-466, never added upstream
-                        {5000.0, false, -167.8617}});// :467-472, never added upstream
+                       {{10.0, true, -69.8591},     // :424-429
+                        {100.0, true, -88.4122},    // :431-436
+                        {1000.0, true, -119.3114},  // :438-442, never added upstream
+                        {5000.0, true, -147.2696},  // :444-448, never added upstream
+                        {10.0, false, -76.7563},    // :450-454, never added upstream
+                        {100.0, false, -107.9432},  // :456-460, never added upstream
+                        {1000.0, false, -143.1886}, // :462-466, never added upstream
+                        {5000.0, false, -167.8617}});// :468-472, never added upstream
 }
 
 TEST_CASE("ns-3 ThreeGppIndoorOfficePropagationLossModelTestCase", "[wireless][propagation][ns3][3gpp]") {

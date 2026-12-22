@@ -67,6 +67,7 @@ TEST_CASE("with 3GPP shadowing and Nakagami fading on, a run is bit-identical ov
           "[wireless][propagation][determinism]") {
     const std::string reference = run_once(1, 1);
     REQUIRE(reference.size() > 10'000);
+    WARN("fingerprint of the reference configuration: " << reference.size() << " bytes");  // section 12.5
     // The fading is really there: a different seed gives a different run.
     REQUIRE(run_once(1, 1, false, 2) != reference);
     for (const std::uint32_t p : {1u, 2u, 4u})
@@ -113,11 +114,11 @@ TEST_CASE("installing the default propagation config explicitly changes nothing"
 TEST_CASE("Rayleigh fading on a comfortable link costs retransmissions that free space never does",
           "[wireless][propagation][nakagami]") {
     // Two stations 30 m apart under log-distance (exponent 3, 46.6777 dB at 1 m): 5 mW arrives at
-    // 6.99 - 46.68 - 44.31 = -84.0 dBm, 11 dB above the -95 dBm reception threshold and about
-    // 16 dB above the thermal floor. Without fading nothing is ever lost. With Nakagami m = 1
-    // (Rayleigh) the power falls below the threshold with probability 1 - exp(-10^(-1.1)) = 7.6 %
-    // per frame, and each such data frame or ACK costs a retry. Jensen's inequality says which way
-    // the delivery must move when the mean sits above the cliff: down.
+    // 6.99 - 46.68 - 44.31 = -84.0 dBm, 11 dB above the -95 dBm reception threshold. Without
+    // fading nothing is ever lost. With Nakagami m = 1 (Rayleigh) the power falls below the
+    // threshold with probability 1 - exp(-10^(-1.1)) = 7.6 % per frame, and a deep fade above it
+    // can still corrupt bits, so data frames and ACKs are lost and retried. With the mean above
+    // the cliff, fading can only cost: more retries and rejections, and no more delivered.
     struct Out {
         std::uint64_t retries, delivered, rejected;
     };
