@@ -100,6 +100,14 @@ extern "C" const char* __lsan_default_suppressions() {
            "leak:tr_hub_proc\n"
            // the same table in the FDDI hub, ref/src/fddi_hub_proc.pr.c:411
            "leak:fddi_hub_proc\n"
+           // dist_source's table of distributions, allocated once at ref/src/dist_source.pr.c:137; the
+           // model has no termination block
+           "leak:dist_source_sv_init\n"
+           // oms_packet_discarder's list of discard windows (ref/src/oms_packet_discarder.pr.c:126) and
+           // each window's record (:191): no termination block, and a record taken off the list at
+           // :300 is not freed either
+           "leak:oms_pkt_discard_sv_init\n"
+           "leak:oms_pkt_discard_record_init\n"
            "leak:oms_simple_cpu\n"
            "leak:oms_resource_manager\n"
            // a file distribution is kept for the run and never released: oms_dist_support.ex.c:441, :465

@@ -1,0 +1,623 @@
+// The reference process models that each complete one or two devices of the library, compiled
+// into this product and run through its kernel (src/refport_tail_models.cpp).
+//
+// PROVENANCE: ours. Nothing here is copied from the reference. What each case asserts is what the
+// reference's generated file says must hold, and the line numbers name where in OUR copy
+// (ref/src/<model>.pr.c, ten lines on from the generated file's own numbering).
+//
+// Several of these are configuration objects with one state, and the cases say so: such a model
+// is run and what it publishes is read back, and nothing is claimed about traffic.
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "netlab/process/kp.hpp"
+#include "netlab/process/module.hpp"
+#include "netlab/refport/ref_process.hpp"
+
+using namespace netlab;
+using namespace netlab::process;
+
+namespace {
+
+struct Arrival {
+    std::int64_t ns = 0;
+    std::int64_t bits = 0;
+    bool jammer_flag = false;
+    int strm = 0;  // the Catcher's input stream
+    bool operator==(const Arrival&) const = default;
+};
+std::ostream& operator<<(std::ostream& os, const Arrival& a) {
+    return os << "{" << a.ns << " ns, " << a.bits << " bits, flag " << a.jammer_flag << ", strm " << a.strm
+              << "}";
+}
+
+// What stands where a device's transmitter would: it takes each packet off stream 0, records it,
+// and -- as a transmitter's busy statistic does -- writes a 1 on its own "busy" statistic and a 0
+// one transmission time later, at `g_rate` bits per second. One instance per run.
+std::vector<Arrival> g_arrivals;
+double g_rate = 1.0e6;
+ObjId g_kick_target = kInvalidObjId;
+std::vector<double> g_kick_times;
+
+class Catcher final : public Process {
+public:
+    const FsmDef& fsm() const override {
+        static const FsmDef def = [] {
+            FsmDef d;
+            d.model = "test_tail_catcher";
+            d.initial = "init";
+            d.states = {{"init", true, "init", "", "register the statistic, schedule the kicks"},
+                        {"idle", false, "", "", "record what arrives"}};
+            d.transitions = {{"init", "idle", "", "", "tr_0"}, {"idle", "idle", "", "on", "tr_1"}};
+            d.intrpts.begsim = true;
+            return d;
+        }();
+        return def;
+    }
+    void bind(Binder& b) override {
+        b.exec("init", &Catcher::init);
+        b.exec("on", &Catcher::on);
+    }
+
+private:
+    void init() {
+        busy_ = *kp::op_stat_reg("test.busy", kStatIndexNone, StatScope::Local);
+        for (std::size_t i = 0; i < g_kick_times.size(); ++i)
+            (void)kp::op_intrpt_schedule_remote(g_kick_times[i], 100 + static_cast<int>(i), g_kick_target);
+    }
+    void on() {
+        const Interrupt& in = intrpt();
+        if (in.type == IntrptType::Stream) {
+            auto pk = kp::op_pk_get(in.strm);
+            if (!pk) return;
+            const auto bits = static_cast<std::int64_t>(*kp::op_pk_total_size_get(*pk));
+            Arrival a{(kp::op_sim_time()->ps() + 500) / 1000, bits,
+                      kp::op_pk_encap_flag_is_set(*pk, 24).value_or(false), in.strm};
+            g_arrivals.push_back(a);
+            (void)kp::op_pk_destroy(*pk);
+            (void)kp::op_stat_write(busy_, 1.0);
+            (void)kp::op_intrpt_schedule_self(kp::op_sim_time()->seconds() + static_cast<double>(bits) / g_rate, 7);
+        } else if (in.type == IntrptType::Self) {
+            (void)kp::op_stat_write(busy_, 0.0);
+        }
+    }
+    Stathandle busy_{};
+};
+
+// What stands where a device's receiver or lower layer would: it sends the planned packets into
+// the model.
+struct Feed {
+    double at = 0.0;
+    int strm = 0;
+    std::uint64_t bits = 0;
+};
+std::vector<Feed> g_feeds;
+
+class Feeder final : public Process {
+public:
+    const FsmDef& fsm() const override {
+        static const FsmDef def = [] {
+            FsmDef d;
+            d.model = "test_tail_feeder";
+            d.initial = "init";
+            d.states = {{"init", true, "init", "", "schedule the feeds"}, {"idle", false, "", "", "send one"}};
+            d.transitions = {{"init", "idle", "", "", "tr_0"}, {"idle", "idle", "", "on", "tr_1"}};
+            d.intrpts.begsim = true;
+            return d;
+        }();
+        return def;
+    }
+    void bind(Binder& b) override {
+        b.exec("init", &Feeder::init);
+        b.exec("on", &Feeder::on);
+    }
+
+private:
+    void init() {
+        for (std::size_t i = 0; i < g_feeds.size(); ++i) (void)kp::op_intrpt_schedule_self(g_feeds[i].at, static_cast<int>(i));
+    }
+    void on() {
+        const Interrupt& in = intrpt();
+        if (in.type != IntrptType::Self) return;
+        const Feed& f = g_feeds[static_cast<std::size_t>(in.code)];
+        auto pk = kp::op_pk_create(f.bits);
+        if (!pk) return;
+        (void)kp::op_pk_send(std::move(*pk), f.strm);
+    }
+};
+
+struct Run {
+    std::string state;
+    std::uint64_t invocations = 0;
+    std::uint64_t calls = 0;
+    std::uint64_t ends = 0;
+    std::vector<std::string> driver_errors;
+    std::vector<std::string> errors;
+    std::string end_message;
+    std::vector<Arrival> arrivals;
+    ObjId node = kInvalidObjId;
+    ObjId module = kInvalidObjId;
+};
+
+struct Plan {
+    const char* model = "";
+    double seconds = 10.0;
+    std::vector<double> kicks{};          // remote interrupts sent to the model, by time
+    bool catcher = false;                 // stream 0 of the model into a Catcher
+    bool busy_wire = false;               // and the Catcher's busy statistic back to the model
+    bool falling_only = false;
+    bool catch_both = false;              // stream 1 of the model into the Catcher's stream 1 as well
+    std::vector<Feed> feeds{};            // packets sent into the model, feeder stream k to model stream k
+    std::uint32_t partitions = 1;
+    std::uint32_t threads = 1;
+    std::uint64_t seed = 1;
+    std::function<void(Network&, ObjId module)> setup{};
+    std::function<void(Network&, const Run&)> after{};
+};
+
+Run run(const Plan& plan) {
+    Run r;
+    g_arrivals.clear();
+    g_kick_times = plan.kicks;
+    g_feeds = plan.feeds;
+    Network net({.seed = plan.seed, .partitions = plan.partitions, .threads = plan.threads});
+    REQUIRE(refport::register_ref_models(net.models()).has_value());
+    REQUIRE(net.models()
+                .add("test_tail_catcher", [] { return std::unique_ptr<Process>(std::make_unique<Catcher>()); })
+                .has_value());
+    REQUIRE(net.models()
+                .add("test_tail_feeder", [] { return std::unique_ptr<Process>(std::make_unique<Feeder>()); })
+                .has_value());
+    r.node = *net.add_node("device");
+    ModuleAttrs a;
+    a.process_model = plan.model;
+    r.module = *net.add_module(r.node, "proc", ModuleKind::Processor, a);
+    g_kick_target = r.module;
+    if (plan.catcher || !plan.kicks.empty()) {
+        a.process_model = "test_tail_catcher";
+        const ObjId c = *net.add_module(r.node, "catcher", ModuleKind::Processor, a);
+        if (plan.catcher)
+            REQUIRE(net.add_stream(r.module, c, StreamAttrs{.src_index = 0, .dest_index = 0}).has_value());
+        if (plan.catch_both)
+            REQUIRE(net.add_stream(r.module, c, StreamAttrs{.src_index = 1, .dest_index = 1}).has_value());
+        if (plan.busy_wire) {
+            StatwireAttrs w;
+            w.src_stat = "test.busy";
+            w.triggers.rising = !plan.falling_only;
+            REQUIRE(net.add_statwire(c, r.module, w).has_value());
+        }
+    }
+    if (!plan.feeds.empty()) {
+        a.process_model = "test_tail_feeder";
+        const ObjId f = *net.add_module(r.node, "feeder", ModuleKind::Processor, a);
+        int widest = 0;
+        for (const Feed& x : plan.feeds) widest = std::max(widest, x.strm);
+        for (int k = 0; k <= widest; ++k)
+            REQUIRE(net.add_stream(f, r.module, StreamAttrs{.src_index = k, .dest_index = k}).has_value());
+    }
+    if (plan.setup) plan.setup(net, r.module);
+
+    ProcessorModule* m = net.module(r.module);
+    REQUIRE(m != nullptr);
+    Process* p = m->process(m->root());
+    REQUIRE(p != nullptr);
+    auto* rp = dynamic_cast<refport::RefProcess*>(p);
+    REQUIRE(rp != nullptr);
+    (void)net.run_until(SimTime::from_seconds(plan.seconds), false);
+    r.state = std::string(p->engine().state_name());
+    r.invocations = p->engine().invocations();
+    r.calls = rp->generated_calls();
+    r.ends = rp->generated_ends();
+    r.driver_errors = rp->driver_errors();
+    for (const auto& e : net.errors()) r.errors.push_back(e.message);
+    r.end_message = net.end_message();
+    r.arrivals = g_arrivals;
+    if (plan.after) plan.after(net, r);
+    g_kick_target = kInvalidObjId;
+    return r;
+}
+
+std::string joined(const std::vector<std::string>& v) {
+    std::string s;
+    for (const auto& x : v) s += x + " | ";
+    return s;
+}
+
+}  // namespace
+
+// ---- test_flow_parameters -----------------------------------------------------------------------
+
+TEST_CASE("test_flow_parameters is never entered in its device, and has no way out of its one state",
+          "[refport][tail][test_flow_parameters]") {
+    {
+        // begsim is off in the .pr.m and the node has no stream: nothing ever invokes it.
+        const Run r = run({.model = "test_flow_parameters"});
+        CHECK(r.invocations == 0);
+        CHECK(r.calls == 0);
+        CHECK(r.errors.empty());
+    }
+    {
+        const Run r = run({.model = "test_flow_parameters", .kicks = {1.0}});
+        CHECK(r.invocations == 1);
+        CHECK(r.state == "st_1");
+        CHECK(r.driver_errors.empty());
+        CHECK(r.errors.empty());
+    }
+    {
+        // test_flow_parameters.pr.c:120 is FSM_TRANSIT_MISSING ("st_1"): a second interrupt stops
+        // the reference, and is reported by the state's name here.
+        const Run r = run({.model = "test_flow_parameters", .kicks = {1.0, 2.0}});
+        CHECK(r.calls == 2);
+        bool named = false;
+        for (const auto& e : r.errors)
+            if (e.find("st_1") != std::string::npos) named = true;
+        CHECK(named);
+    }
+}
+
+// ---- no_attributes ------------------------------------------------------------------------------
+
+TEST_CASE("no_attributes ends the simulation at the start of the run, in the reference's words",
+          "[refport][tail][no_attributes]") {
+    // no_attributes.pr.c:112-114, and `begsim intrpt` is on in the .pr.m.
+    const Run r = run({.model = "no_attributes"});
+    CHECK(r.invocations == 1);
+    CHECK(r.ends == 1);
+    INFO(r.end_message);
+    CHECK(r.end_message.find("This network contains special nodes that do not support discrete event simulations.") !=
+          std::string::npos);
+    CHECK(r.end_message.find("Please remove such nodes from the network before attempting to run a simulation.") !=
+          std::string::npos);
+    CHECK(r.driver_errors.empty());
+}
+
+// ---- at_attribute_definer -----------------------------------------------------------------------
+
+namespace {
+std::optional<AttrValue> ra_export_status(Network& net, const Run& r) {
+    for (const auto& e : net.registry().entries_of(r.node))
+        if (e.name == "Reachability Analysis" && e.module == r.module) {
+            const auto it = e.attrs.find("RA Export Status");
+            if (it != e.attrs.end()) return it->second;
+        }
+    return std::nullopt;
+}
+}  // namespace
+
+TEST_CASE("at_attribute_definer publishes its export toggle in the process registry",
+          "[refport][tail][at_attribute_definer]") {
+    // at_attribute_definer.pr.c:127-136: registered as "Reachability Analysis", and the toggle
+    // published as a NUMBER.
+    std::optional<AttrValue> off, on;
+    const Run a = run({.model = "at_attribute_definer",
+                       .after = [&](Network& net, const Run& r) { off = ra_export_status(net, r); }});
+    CHECK(a.invocations == 1);
+    CHECK(a.state == "Init");
+    CHECK(a.errors.empty());
+    CHECK(a.driver_errors.empty());
+    REQUIRE(off.has_value());
+    CHECK(*off == AttrValue{0.0});  // the .pr.m's default: off
+
+    const Run b = run({.model = "at_attribute_definer",
+                       .setup = [](Network& net, ObjId mod) {
+                           net.set_attr(mod, "Reachability Info Export", AttrValue{std::int64_t{1}});
+                       },
+                       .after = [&](Network& net, const Run& r) { on = ra_export_status(net, r); }});
+    CHECK(b.errors.empty());
+    REQUIRE(on.has_value());
+    CHECK(*on == AttrValue{1.0});
+}
+
+// ---- dist_source --------------------------------------------------------------------------------
+
+TEST_CASE("dist_source writes each configured distribution's outcomes to its own statistic index",
+          "[refport][tail][dist_source]") {
+    // dist_source.pr.c:160-184 and :228-250. Two rows: a constant, and a uniform that is not
+    // restricted to positive outcomes.
+    std::vector<Sample> first, second;
+    const Run r = run({.model = "dist_source",
+                       .setup =
+                           [](Network& net, ObjId mod) {
+                               net.set_attr(mod, "Number of Samples/Distribution", AttrValue{std::int64_t{1000}});
+                               const ObjId spec = *net.add_compound(mod, "Distribution Specification");
+                               const ObjId r0 = *net.add_row(spec);
+                               net.set_attr(r0, "Distribution Parameters", AttrValue{std::string("constant (7.5)")});
+                               net.set_attr(r0, "Restriction on Outcome Values", AttrValue{std::int64_t{0}});
+                               const ObjId r1 = *net.add_row(spec);
+                               net.set_attr(r1, "Distribution Parameters", AttrValue{std::string("uniform (-3, -1)")});
+                               net.set_attr(r1, "Restriction on Outcome Values", AttrValue{std::int64_t{1}});
+                           },
+                       .after =
+                           [&](Network& net, const Run& rr) {
+                               if (const auto* s = net.local_stat(rr.module, "Distribution.Distribution Outcomes", 0))
+                                   first = *s;
+                               if (const auto* s = net.local_stat(rr.module, "Distribution.Distribution Outcomes", 1))
+                                   second = *s;
+                           }});
+    INFO(joined(r.errors));
+    CHECK(r.errors.empty());
+    CHECK(r.driver_errors.empty());
+    CHECK(r.invocations == 1);
+    CHECK(r.state == "init");
+    REQUIRE(first.size() == 1000);
+    REQUIRE(second.size() == 1000);
+    bool all_const = true, in_range = true, all_at_zero = true;
+    for (const Sample& s : first) {
+        if (s.value != 7.5) all_const = false;
+        if (s.time != SimTime{}) all_at_zero = false;
+    }
+    for (const Sample& s : second)
+        if (!(s.value >= -3.0 && s.value < -1.0)) in_range = false;
+    CHECK(all_const);
+    CHECK(all_at_zero);  // every sample is written in the begsim invocation
+    CHECK(in_range);     // negative outcomes pass when the row allows them (:241-245)
+}
+
+TEST_CASE("dist_source with nothing set runs the .pr.m's defaults: ten thousand of uniform (10, 100)",
+          "[refport][tail][dist_source]") {
+    std::vector<Sample> out;
+    const Run r = run({.model = "dist_source", .after = [&](Network& net, const Run& rr) {
+                           if (const auto* s = net.local_stat(rr.module, "Distribution.Distribution Outcomes", 0))
+                               out = *s;
+                       }});
+    CHECK(r.errors.empty());
+    REQUIRE(out.size() == 10000);
+    double lo = 1e9, hi = -1e9, sum = 0;
+    for (const Sample& s : out) {
+        lo = std::min(lo, s.value);
+        hi = std::max(hi, s.value);
+        sum += s.value;
+    }
+    CHECK(lo >= 10.0);
+    CHECK(hi < 100.0);
+    CHECK(std::abs(sum / 10000.0 - 55.0) < 1.0);
+}
+
+TEST_CASE("dist_source draws the same outcomes at every thread count", "[refport][tail][dist_source][determinism]") {
+    auto outcomes = [](std::uint32_t partitions, std::uint32_t threads) {
+        std::vector<Sample> out;
+        const Run r = run({.model = "dist_source", .partitions = partitions, .threads = threads,
+                           .after = [&](Network& net, const Run& rr) {
+                               if (const auto* s = net.local_stat(rr.module, "Distribution.Distribution Outcomes", 0))
+                                   out = *s;
+                           }});
+        CHECK(r.errors.empty());
+        return out;
+    };
+    const auto base = outcomes(1, 1);
+    REQUIRE(base.size() == 10000);
+    for (std::uint32_t partitions : {1u, 2u})
+        for (std::uint32_t threads : {1u, 2u, 4u, 8u}) {
+            INFO("partitions " << partitions << ", threads " << threads);
+            CHECK(outcomes(partitions, threads) == base);
+        }
+}
+
+// ---- jam_pulse_proc -----------------------------------------------------------------------------
+
+TEST_CASE("jam_pulse_proc sends one flagged packet per pulse, a silence after the transmitter falls idle",
+          "[refport][tail][jam_pulse_proc]") {
+    // Defaults of the .pr.m: on 1.0 s, off 2.0 s. jam_pulse_proc.pr.c:174 schedules the end of
+    // the first silence at 2.0; :183 sizes the packet for 1 Mbit/s, 1000000 bits; :218 sets flag
+    // 24; :246 schedules the next pulse a silence after the transmitter's statistic interrupt.
+    // The Catcher is busy for 1 s per packet, so pulses start at 2, 5 and 8.
+    const Run r = run({.model = "jam_pulse_proc", .catcher = true, .busy_wire = true, .falling_only = true});
+    INFO(joined(r.errors));
+    CHECK(r.errors.empty());
+    CHECK(r.driver_errors.empty());
+    CHECK(r.arrivals == std::vector<Arrival>{{2'000'000'000, 1'000'000, true},
+                                             {5'000'000'000, 1'000'000, true},
+                                             {8'000'000'000, 1'000'000, true}});
+    CHECK(r.state == "TX_OFF");
+}
+
+TEST_CASE("jam_pulse_proc follows its two attributes", "[refport][tail][jam_pulse_proc]") {
+    const Run r = run({.model = "jam_pulse_proc", .seconds = 1.9, .catcher = true, .busy_wire = true,
+                       .falling_only = true, .setup = [](Network& net, ObjId mod) {
+                           net.set_attr(mod, "pulse on time", AttrValue{0.25});
+                           net.set_attr(mod, "pulse off time", AttrValue{0.5});
+                       }});
+    CHECK(r.errors.empty());
+    CHECK(r.arrivals == std::vector<Arrival>{{500'000'000, 250'000, true}, {1'250'000'000, 250'000, true}});
+}
+
+TEST_CASE("jam_pulse_proc has no default: an interrupt its state does not wait for stops it by name",
+          "[refport][tail][jam_pulse_proc]") {
+    // `wait for first pulse` waits for a SELF interrupt only (FSM_TRANSIT_ONLY at :287); a remote
+    // one at t=1, before the first pulse, is the reference's "no true transition".
+    const Run r = run({.model = "jam_pulse_proc", .kicks = {1.0}, .catcher = true});
+    bool named = false;
+    for (const auto& e : r.errors)
+        if (e.find("wait for first pulse") != std::string::npos) named = true;
+    INFO(joined(r.errors));
+    CHECK(named);
+}
+
+// ---- simple_jammer_source -----------------------------------------------------------------------
+
+TEST_CASE("simple_jammer_source generates flagged packets from its start time at its interarrival",
+          "[refport][tail][simple_jammer_source]") {
+    // Defaults of the .pr.m: start 10.0, stop Infinity, constant (1.0) apart, constant (1024)
+    // bits. simple_jammer_source.pr.c:260 schedules SSC_START at 10; the START transition runs
+    // ss_packet_generate (:121-156); `generate` schedules the next one interarrival later (:323).
+    std::vector<Sample> size, pps;
+    const Run r = run({.model = "simple_jammer_source", .seconds = 13.5, .catcher = true,
+                       .after = [&](Network& net, const Run& rr) {
+                           if (const auto* s = net.local_stat(rr.module, "Generator.Packet Size (bits)")) size = *s;
+                           if (const auto* s = net.local_stat(rr.module, "Generator.Traffic Sent (packets/sec)")) pps = *s;
+                       }});
+    INFO(joined(r.errors));
+    CHECK(r.errors.empty());
+    CHECK(r.driver_errors.empty());
+    CHECK(r.arrivals == std::vector<Arrival>{{10'000'000'000, 1024, true},
+                                             {11'000'000'000, 1024, true},
+                                             {12'000'000'000, 1024, true},
+                                             {13'000'000'000, 1024, true}});
+    CHECK(r.state == "generate");
+    REQUIRE(size.size() == 4);
+    CHECK(size[0].value == 1024.0);
+    REQUIRE(pps.size() == 8);  // a 1 and a 0 per packet (:143-144)
+    CHECK(pps[0].value == 1.0);
+    CHECK(pps[1].value == 0.0);
+}
+
+TEST_CASE("simple_jammer_source stops at its stop time and stays stopped", "[refport][tail][simple_jammer_source]") {
+    // :267 schedules SSC_STOP; `stop` cancels the pending packet (:374-377) and has no way out.
+    const Run r = run({.model = "simple_jammer_source", .seconds = 10.0, .catcher = true,
+                       .setup = [](Network& net, ObjId mod) {
+                           net.set_attr(mod, "Start Time", AttrValue{1.0});
+                           net.set_attr(mod, "Stop Time", AttrValue{3.5});
+                           net.set_attr(mod, "Packet Size", AttrValue{std::string("constant (99.2)")});
+                       }});
+    CHECK(r.errors.empty());
+    // ceil of the size outcome (:132): 99.2 -> 100 bits.
+    CHECK(r.arrivals == std::vector<Arrival>{{1'000'000'000, 100, true}, {2'000'000'000, 100, true}, {3'000'000'000, 100, true}});
+    CHECK(r.state == "stop");
+}
+
+TEST_CASE("simple_jammer_source whose stop is not after its start never sends", "[refport][tail][simple_jammer_source]") {
+    // :239-256: the source disables itself and goes to `stop` through SSC_STOP at once.
+    const Run r = run({.model = "simple_jammer_source", .catcher = true, .setup = [](Network& net, ObjId mod) {
+                           net.set_attr(mod, "Start Time", AttrValue{5.0});
+                           net.set_attr(mod, "Stop Time", AttrValue{5.0});
+                       }});
+    CHECK(r.errors.empty());
+    CHECK(r.arrivals.empty());
+    CHECK(r.state == "stop");
+}
+
+TEST_CASE("simple_jammer_source sends the same packets at every thread count",
+          "[refport][tail][simple_jammer_source][determinism]") {
+    auto go = [](std::uint32_t partitions, std::uint32_t threads) {
+        const Run r = run({.model = "simple_jammer_source", .seconds = 40.0, .catcher = true,
+                           .partitions = partitions, .threads = threads, .setup = [](Network& net, ObjId mod) {
+                               net.set_attr(mod, "Start Time", AttrValue{0.5});
+                               net.set_attr(mod, "Packet Interarrival Time", AttrValue{std::string("exponential (1.0)")});
+                               net.set_attr(mod, "Packet Size", AttrValue{std::string("uniform (100, 2000)")});
+                           }});
+        CHECK(r.errors.empty());
+        return r.arrivals;
+    };
+    const auto base = go(1, 1);
+    REQUIRE(base.size() > 20);
+    for (std::uint32_t partitions : {1u, 2u})
+        for (std::uint32_t threads : {1u, 2u, 4u, 8u}) {
+            INFO("partitions " << partitions << ", threads " << threads);
+            CHECK(go(partitions, threads) == base);
+        }
+}
+
+// ---- oms_packet_discarder -----------------------------------------------------------------------
+
+namespace {
+// One row of `Packet Discard Configuration`.
+void discard_row(Network& net, ObjId table, double start, double end, std::int64_t count) {
+    const ObjId row = *net.add_row(table);
+    net.set_attr(row, "Start Time", AttrValue{start});
+    net.set_attr(row, "End Time", AttrValue{end});
+    net.set_attr(row, "Discard Count", AttrValue{count});
+}
+std::vector<Arrival> passed(std::initializer_list<std::pair<std::int64_t, int>> at_ns_and_strm) {
+    std::vector<Arrival> v;
+    for (const auto& [ns, strm] : at_ns_and_strm) v.push_back({ns, 800, false, strm});
+    return v;
+}
+}  // namespace
+
+TEST_CASE("oms_packet_discarder with nothing configured crosses every packet to the other stream",
+          "[refport][tail][oms_packet_discarder]") {
+    // The .pr.m's defaults: `Packet Discard Modeling` Enabled, no row. oms_packet_discarder.pr.c
+    // :488-496: what comes in on stream 0 leaves on stream 1, and stream 1 leaves on stream 0.
+    const Run r = run({.model = "oms_packet_discarder", .catcher = true, .catch_both = true,
+                       .feeds = {{1.0, 0, 800}, {2.0, 1, 800}, {3.0, 0, 800}}});
+    INFO(joined(r.errors));
+    CHECK(r.errors.empty());
+    CHECK(r.driver_errors.empty());
+    CHECK(r.arrivals == passed({{1'000'000'000, 1}, {2'000'000'000, 0}, {3'000'000'000, 1}}));
+    CHECK(r.state == "WAIT");
+}
+
+TEST_CASE("oms_packet_discarder destroys the configured count inside the row's window and no more",
+          "[refport][tail][oms_packet_discarder]") {
+    // :346-349 schedule the window's two ends; :449 and :454 raise and lower the flag; :522-535
+    // destroy while the count lasts; :538-545 forward once it is used up, window still open.
+    const Run r = run({.model = "oms_packet_discarder", .catcher = true, .catch_both = true,
+                       .feeds = {{1.0, 0, 800}, {2.5, 0, 800}, {3.0, 1, 800}, {3.5, 0, 800}, {5.0, 0, 800}},
+                       .setup = [](Network& net, ObjId mod) {
+                           const ObjId t = *net.add_compound(mod, "Packet Discard Configuration");
+                           discard_row(net, t, 2.0, 4.0, 2);
+                       }});
+    INFO(joined(r.errors));
+    CHECK(r.errors.empty());
+    CHECK(r.arrivals == passed({{1'000'000'000, 1}, {3'500'000'000, 1}, {5'000'000'000, 1}}));
+}
+
+TEST_CASE("oms_packet_discarder: the symbol All is a negative count, and discards the whole window",
+          "[refport][tail][oms_packet_discarder]") {
+    // `Discard Count`'s symbol "All" is -1 in the .pr.m; :522 tests `< 0 || > 0`.
+    const Run r = run({.model = "oms_packet_discarder", .catcher = true, .catch_both = true,
+                       .feeds = {{1.0, 0, 800}, {2.5, 0, 800}, {3.0, 0, 800}, {3.5, 0, 800}, {5.0, 0, 800}},
+                       .setup = [](Network& net, ObjId mod) {
+                           const ObjId t = *net.add_compound(mod, "Packet Discard Configuration");
+                           discard_row(net, t, 2.0, 4.0, -1);
+                       }});
+    CHECK(r.errors.empty());
+    CHECK(r.arrivals == passed({{1'000'000'000, 1}, {5'000'000'000, 1}}));
+}
+
+TEST_CASE("oms_packet_discarder puts rows given out of order into time order, and skips a row that ends before it starts",
+          "[refport][tail][oms_packet_discarder]") {
+    // :203-207 skip the row; :217-233 and :240-246 sort. Taken in the order given, the second window
+    // would be scheduled at t=7 for t=2, in the past.
+    const Run r = run({.model = "oms_packet_discarder", .catcher = true, .catch_both = true,
+                       .feeds = {{3.0, 0, 800}, {5.0, 0, 800}, {6.5, 0, 800}, {8.0, 0, 800}},
+                       .setup = [](Network& net, ObjId mod) {
+                           const ObjId t = *net.add_compound(mod, "Packet Discard Configuration");
+                           discard_row(net, t, 6.0, 7.0, 1);
+                           discard_row(net, t, 4.5, 1.0, -1);
+                           discard_row(net, t, 2.0, 4.0, 1);
+                       }});
+    INFO(joined(r.errors));
+    CHECK(r.errors.empty());
+    CHECK(r.arrivals == passed({{5'000'000'000, 1}, {8'000'000'000, 1}}));
+}
+
+TEST_CASE("oms_packet_discarder with modeling disabled ignores its rows", "[refport][tail][oms_packet_discarder]") {
+    // :404 reads the toggle and :421 guards everything else on it.
+    const Run r = run({.model = "oms_packet_discarder", .catcher = true, .catch_both = true,
+                       .feeds = {{3.0, 0, 800}},
+                       .setup = [](Network& net, ObjId mod) {
+                           net.set_attr(mod, "Packet Discard Modeling", AttrValue{std::int64_t{0}});
+                           const ObjId t = *net.add_compound(mod, "Packet Discard Configuration");
+                           discard_row(net, t, 2.0, 4.0, -1);
+                       }});
+    CHECK(r.errors.empty());
+    CHECK(r.arrivals == passed({{3'000'000'000, 1}}));
+}
+
+TEST_CASE("oms_packet_discarder sorts only when a row starts before the FIRST row (finding K86)",
+          "[refport][tail][oms_packet_discarder]") {
+    // ref/src/oms_packet_discarder.pr.c:217-233 compare every row with `previous_start_time`, which
+    // only the first row sets: rows starting at 1, 5, 3 are never sorted. :240 reads
+    // `list_reordering_required`, assigned only inside the loop.
+    const Run r = run({.model = "oms_packet_discarder", .catcher = true, .catch_both = true,
+                       .feeds = {{1.5, 0, 800}, {3.5, 0, 800}, {5.5, 0, 800}, {8.0, 0, 800}},
+                       .setup = [](Network& net, ObjId mod) {
+                           const ObjId t = *net.add_compound(mod, "Packet Discard Configuration");
+                           discard_row(net, t, 1.0, 2.0, 1);
+                           discard_row(net, t, 5.0, 6.0, 1);
+                           discard_row(net, t, 3.0, 4.0, 1);
+                       }});
+    // Taken as given, the third window (3-4) is scheduled when the second closes, at t=6: both of
+    // its interrupts are in the past, and the packet at 3.5 crosses. Sorted, it would be destroyed.
+    CHECK(r.errors == std::vector<std::string>{"device.proc: interrupt scheduled in the past",
+                                               "device.proc: interrupt scheduled in the past"});
+    CHECK(r.arrivals == passed({{3'500'000'000, 1}, {8'000'000'000, 1}}));
+}

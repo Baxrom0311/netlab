@@ -228,3 +228,15 @@ fddi_hub_proc.pr.c
 telecom_switch.pr.c
 fddi_notif_log_support.ex.c
 fddi_support.ex.c
+
+# The tail: models that each complete one or two devices, generated the same way, 2026-12-22.
+test_flow_parameters.pr.c
+no_attributes.pr.c
+at_attribute_definer.pr.c
+dist_source.pr.c
+jam_pulse_proc.pr.c
+simple_jammer_source.pr.c
+# oms_packet_discarder.pr.c:240 `list_reordering_required` -- REAL, finding K86 (b): assigned only
+#   inside the row loop, read after it. Harmless: when no row is kept, the list it would sort
+#   is empty.
+oms_packet_discarder.pr.c  conditional-uninitialized=1

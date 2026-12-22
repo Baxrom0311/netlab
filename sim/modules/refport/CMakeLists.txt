@@ -24,11 +24,20 @@ add_library(netlab_refport
   src/prg_c_shim.cpp
   src/refport_fsm.cpp
   src/refport_models.cpp
+  src/refport_tail_models.cpp
   src/ref_ip_support.cpp
   src/ref_state.cpp
   src/tr_formats.cpp
   src/oma_ot_shim.c
   src/struct_fields.cpp
+  # the tail, src/refport_tail_models.cpp: models that each complete one or two devices
+  ref/src/test_flow_parameters.pr.c
+  ref/src/no_attributes.pr.c
+  ref/src/at_attribute_definer.pr.c
+  ref/src/dist_source.pr.c
+  ref/src/jam_pulse_proc.pr.c
+  ref/src/simple_jammer_source.pr.c
+  ref/src/oms_packet_discarder.pr.c
   ref/src/oms_stat_support.ex.c
   ref/src/oms_gw.ex.c
   ref/src/isakmp_support.ex.c
@@ -349,6 +358,22 @@ set_source_files_properties(
   ref/src/fddi_support.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+
+# The tail models are GENERATED from the reference's .pr.m by the reference's own op_mko (each
+# file's header names its manifest row). They are the same generated form as a shipped .pr.c and
+# take the same relaxation.
+set(NETLAB_REFPORT_TAIL_MODELS
+  ref/src/test_flow_parameters.pr.c
+  ref/src/no_attributes.pr.c
+  ref/src/at_attribute_definer.pr.c
+  ref/src/dist_source.pr.c
+  ref/src/jam_pulse_proc.pr.c
+  ref/src/simple_jammer_source.pr.c
+  ref/src/oms_packet_discarder.pr.c
+)
+set_source_files_properties(${NETLAB_REFPORT_TAIL_MODELS}
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 set_source_files_properties(
   ref/src/mpls_notif_log_support.ex.c
   ref/src/oms_buffer_pk.ex.c
@@ -667,7 +692,8 @@ add_executable(netlab_refport_tests
   tests/test_tier4_support.cpp
   tests/igrp_tier_c_probe.c
   tests/test_igrp_tier_support.cpp
-  tests/test_tr_hub.cpp)
+  tests/test_tr_hub.cpp
+  tests/test_tail_models.cpp)
 # tests/tier4_c_probe.c is OURS and is C because it has to include ref/include/ip_rte_support.h,
 # which no C++ file can (tests/tier4_c_probe.h says why). It gets the reference's relaxation for
 # the same reason a ref/src file does: the diagnostics it would raise are all in the reference
