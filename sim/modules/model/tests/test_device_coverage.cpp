@@ -100,9 +100,10 @@ extern "C" const char* __lsan_default_suppressions() {
            "leak:tr_mac_op_v2\n"
            "leak:tr_mac_interface\n"
            // The coax MAC's `eth_mac_ind` ICI, created once at ref/src/eth_mac_v2.pr.c:804 and kept
-           // for the run; the model has no termination block (:1627-1637 frees the state block and
-           // nothing else). Measured in this binary 2026-12-22 with tests/test_eth_coax_mac.cpp's
-           // first three-station run: 120 bytes in 3 allocations directly, one per MAC.
+           // for the run; the model has no termination block (:1630-1641 frees the state block and
+           // nothing else). Measured in this binary 2026-12-22 (tests/test_eth_coax_mac.cpp, the
+           // late-collision case alone): 712 bytes in 10 blocks for its two MACs, 356 bytes in 5
+           // blocks per MAC counting what each ICI holds.
            "leak:eth_mac_v2\n";
 }
 
@@ -324,10 +325,18 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     // tr_mac_interface's one device and the hub and telecom models' fourteen share no device, so
     // the merge is the sum of the moves -- registry 102, D1 65, D2 61, one short 76, one-short D2
     // 60, partial 254, uncovered 82 -- and that it IS the sum was found by running it.
-    CHECK(have.size() == 102);          // process models in the assembled registry
-    CHECK(c.model_complete == 65);      // D1
+    // Moved 2026-12-22 by `eth_mac_v2`, the coax MAC generated from the reference's .pr.m by its
+    // op_mko (branch sim/bus-objects): registry 102 -> 103, D1 65 -> 70 -- `ethcoax_station_adv`
+    // and the four `ethcoax<N>_bridge_adv`, whose last missing model it was -- and D2 unchanged
+    // at 61, because every one of the five carries bus transceivers and a bus device cannot be
+    // instantiated on its own (src/coverage.cpp, transceiver_model, the Medium::Bus case). That is
+    // the 0/5 the "by model" line printed for it. one_short 76 -> 71 and partial 254 -> 249, the
+    // same five leaving; one_short_d2 unchanged at 60 for the same reason as D2. one_short_txfree
+    // DID NOT MOVE, 36: the control, every one of the five having transceivers.
+    CHECK(have.size() == 103);          // process models in the assembled registry
+    CHECK(c.model_complete == 70);      // D1
     CHECK(c.buildable == 61);           // D2
-    CHECK(one_short == 76);             // devices exactly one process model short
+    CHECK(one_short == 71);             // devices exactly one process model short
     CHECK(one_short_txfree == 36);      // ...of which transceiver-free (the pre-mapping D2 route)
     CHECK(one_short_d2 == 60);          // ...of which D2 the moment that model lands, under the mapping
     // The relationships, which must hold whatever those three become.
@@ -338,7 +347,7 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     CHECK(c.model_complete + c.partial + c.uncovered == c.devices);
     // The two remaining rows of the census table in node-models.md. The identity above fixes
     // their sum and not the split, so the table was published with two rows nothing asserted.
-    CHECK(c.partial == 254);
+    CHECK(c.partial == 249);
     CHECK(c.uncovered == 82);
     // Every model-complete device has an empty missing list and every other device has a non-empty
     // one: the predicate and the list say the same thing.
@@ -485,8 +494,16 @@ TEST_CASE("what the mapping refuses, it refuses by name", "[devices][coverage][t
     for (const auto& d : c.per_device)
         if (d.model_complete() && !d.buildable()) refused.emplace(d.name, d.unbuildable);
     // Four since 2026-12-22: `ethernet_pkt_analyzer_adv` became model-complete with
-    // `oms_resource_manager` and has the station's four-channel transceivers.
-    REQUIRE(refused.size() == 4);
+    // `oms_resource_manager` and has the station's four-channel transceivers. Nine since
+    // `eth_mac_v2` landed the same day (branch sim/bus-objects): the five coax devices it
+    // completed, every one refused for its bus transceivers.
+    REQUIRE(refused.size() == 9);
+    for (const char* coax : {"ethcoax_station_adv", "ethcoax2_bridge_adv", "ethcoax4_bridge_adv",
+                             "ethcoax8_bridge_adv", "ethcoax16_bridge_adv"}) {
+        INFO(coax);
+        REQUIRE(refused.count(coax) == 1);
+        CHECK(refused[coax].front().find("is on a bus") != std::string::npos);
+    }
     CHECK(refused.count("ethernet_pkt_analyzer_adv") == 1);
     CHECK(refused["ethernet_pkt_analyzer_adv"].front().find("4 channels") != std::string::npos);
     CHECK(refused.count("ethernet_station_adv") == 1);

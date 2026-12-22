@@ -194,7 +194,7 @@ const std::vector<KpCoverageRow> kRows = {
     // oms_dim_stat_support.ex.c:381-400). Findings U1 and K5, both VERIFIED and both blocked on a
     // design decision the register states in full.
     {"stat", "op_stat_valid", A, true, 288, "true for any handle that parses; \"requested\" is not a concept here (U1/K5)"},
-    {"stat", "op_stat_local_read", I, true, 32, "OPC_DBL_INVALID before the first delivery"},
+    {"stat", "op_stat_local_read", I, true, 32, "OPC_DBL_INVALID before the first delivery; 0.0, and the level of a masked wire, under reference code (K89)"},
     {"stat", "op_stat_obj_reg", I, true, 109, "statistic owned by a topology object, not by the module"},
     {"stat", "op_stat_dim_size_get", A, true, 111, "declared dimension of a statistic; returns the number instead of writing through an int* (U5)"},
     {"stat", "op_stat_obj_dim_size_get", A, true, 3, "the same for one object, local declarations only, as the reference's does (U5)"},

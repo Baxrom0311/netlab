@@ -6,7 +6,7 @@
 // Ethernet module (the bus medium, the bus transceivers, the deference process) and the reference
 // port. Each case asserts what the model's SOURCE says must hold and cites the line; where the
 // two MACs differ the difference is asserted too, so that it cannot change unnoticed, and
-// sim/docs/ethernet.md section 12 lists every one.
+// sim/docs/ethernet.md section 9 lists every one.
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -210,7 +210,12 @@ struct Coax {
             for (const SimTime t : edges(k, 1.0)) os << ' ' << t.ps();
             os << " down";
             for (const SimTime t : edges(k, 0.0)) os << ' ' << t.ps();
-            for (const char* n : {"Ethcoax.Collision Count", "Ethcoax.Frame Waiting", "Ethcoax.Transmission Attempts"}) {
+            // Every local statistic ethcoax/eth_mac_v2 registers (ref/src/eth_mac_v2.pr.c:689-711).
+            for (const char* n : {"Ethcoax.Load (packets)", "Ethcoax.Load (bits)", "Ethcoax.Load (packets/sec)",
+                                  "Ethcoax.Load (bits/sec)", "Ethcoax.Collision Count",
+                                  "Ethcoax.Traffic Received (packets)", "Ethcoax.Traffic Received (bits)",
+                                  "Ethcoax.Traffic Received (packets/sec)", "Ethcoax.Traffic Received (bits/sec)",
+                                  "Ethcoax.Delay (sec)", "Ethcoax.Transmission Attempts", "Ethcoax.Frame Waiting"}) {
                 os << " | " << n;
                 for (const auto& s : stat(at_(k).mac, n)) os << ' ' << s.time.ps() << '=' << s.value;
             }
@@ -218,6 +223,9 @@ struct Coax {
             for (const auto& r : rx(k)) os << ' ' << r.time.ps() << ':' << r.bits << ':' << r.src << ':' << r.type;
             os << '\n';
         }
+        os << "global Delay";
+        for (const auto& s : net->global_stat("Ethcoax.Delay (sec)")) os << ' ' << s.time.ps() << '=' << s.value;
+        os << '\n';
         return os.str();
     }
 };

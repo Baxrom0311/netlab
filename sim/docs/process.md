@@ -324,7 +324,12 @@ kernel's external source, so at the end time every model event runs before endsi
   them, and the node-model records store the edge triggers explicitly, so the stored files do not
   settle the default). Delivery is scheduled after the wire delay or forced (nested).
   `op_stat_local_read(index)` returns the last delivered value, `OPC_DBL_INVALID` = **-1e100**
-  before the first delivery (the deference model tests for exactly that value).
+  before the first delivery (the deference model tests for exactly that value). **Except under
+  the reference's own code (finding K89, 2026-12-22):** a module whose root process is a ported
+  reference model reads **0.0** from a wire nothing has written, and a statistic interrupt it
+  has disabled still updates the level it reads (`Process::unwritten_instat_reads_zero`,
+  `Process::polls_masked_stat_wires`). `ethcoax/eth_mac_v2` needs both; this product's own
+  models are built around the other answer and keep it.
   **Sentinels:** OPNET's doubles for "disabled"/"no value" and "unlimited"/"infinite" are the
   exact numbers -1e100 and +1e100 (`OPC_DBL_INVALID`, `OPC_DBL_INFINITY` — 235 call sites,
   against one `OPC_INFINITY` inside a comment), not the IEEE infinities; routing models define
@@ -469,7 +474,7 @@ own name list has `OPC_OBJTYPE_NODE_FIX`; both are offered, together with the mo
 node and subnet types, `LKSIMP/LKDUP/LKBUS/LKTAP`, `PTTX/PTRX/PTTXCH/PTRXCH`,
 `RATX/RARX/RATXCH/RARXCH`, `BUTX/BURX/BUTXCH/BURXCH`, `ANT`, `COMP`, `PATH`,
 `DEMAND_FLOW/DEMAND_CONN` and `WDOMAIN`, so a ported model can name them. Of those, the
-point-to-point family is created (section 8.1); nothing creates the rest.
+point-to-point and bus families are created (sections 8.1, 8.1a); nothing creates the rest.
 The top object is a fixed subnet named `top` (`OPC_OBJTYPE_SUBNET_FIX`), as the reference's is --
 measured on the reference kernel, finding K70; the `OPC_OBJTYPE_NETWORK` of our own that stood
 here until 2026-12-22 is gone.
@@ -483,7 +488,7 @@ reference's meaning, which is `topo_connecting(from, to, type)`; finding K26), `
 
 Until this section, `Network` created nodes, modules, streams, statistic wires and compound
 attributes, and every inter-node object the reference's models walk was a name with nothing behind
-it. It now creates the point-to-point family. Bus (`LKBUS`, `LKTAP`, `BUTX/BURX`), radio
+it. It now creates the point-to-point family, and since 8.1a the bus family. Radio
 (`RATX/RARX`, `ANT`), subnets, paths and demands are **not** created; a walk that asks for one
 gets the empty answer.
 
@@ -603,6 +608,92 @@ as the error it is; none answers a default nobody stated.
   `netlab run` uses - still refuses a node model that carries a transmitter or a receiver. The
   objects are reachable from `process::Network` and from `model::instantiate_device`, which no
   product code calls yet (`node-models.md` 2a, "What these figures measure").
+
+### 8.1a Bus links, taps and bus transceivers (finding K88, 2026-12-22)
+
+Section 8.1 refused these by name; they are created now, beside the point-to-point family and
+in the same shape. `ModuleKind::BuTx` / `BuRx` make `OPC_OBJTYPE_BUTX` (19) / `BURX` (20) modules
+with `BUTXCH` (30) / `BURXCH` (29) channels under a `channel` compound;
+`Network::add_bus (name, BusAttrs)` makes an `LKBUS` (8) and `Network::add_tap (name, bus,
+TapEnds{tx, rx})` an `LKTAP` (9), either end of a tap optional (a receive-only tap is a
+listener). `Network::make_bus_transceiver` turns an existing processor into a bus transceiver,
+for a builder that must not move object ids: `ethernet::EthBuilder` registers a bus per
+`add_bus` and a tap per `add_coax_station` from a `Network::before_start` hook, so the new
+objects take ids after every module and no module's random stream (keyed by its object id)
+moves. A stream between a tapped transceiver and its bus's `BusAttrs::medium` is the bus's
+carrier and, like a point link's, is not reported as a stream association of either end.
+`op_ima_obj_command (channel or transceiver, "abort")` reaches the transceiver whose process
+model declares the command in `FsmDef::commands`; `eth_bus_tx` declares `abort`.
+
+**How much reference code names them.** `python3 sim/tools/opnet/census/bus_calls.py
+[--generated ~/netlab-oracles/opnet/generated-pr] [--sites]`, run 2026-12-22 on this branch:
+
+| over | `op_topo_*` calls naming a bus type | other uses (comparisons, case labels) | attribute and command calls on a bus-typed variable | devices naming a model that names one |
+|---|---|---|---|---|
+| the 555 sources | **16** in 5 files | 13 in 6 files | 0 | 269 of 401 (`tpal_v3` 214, `ospf_v2` 148, `isis` 145, `bridge_dispatch_v2` 57) |
+| the 175 generated models | **16** in 8 files | 0 | 3, all in `eth_mac_v2` (`channel`, `data rate`, `abort`) | 276 with those added (`eth_mac_v2` 24, `docsis_cmts` 4, `docsis_cm` 3, five `ovis_anim_*` 1 each) |
+
+A type passed through a variable is not seen, so every figure is a lower bound.
+
+**The object model.** Extraction line numbers (`~/opnet_std/std/`), or the op_mko output
+(`~/netlab-oracles/opnet/generated-pr/`) where it says "generated".
+
+| object | parent | reached by | read from |
+|---|---|---|---|
+| bus transmitter `BUTX` | the node | `op_topo_assoc (mac, OUT, BUTX, 0)`; `op_topo_child (node, BUTX, i)` | `ethcoax/eth_mac_v2.pr.c:758` (generated), `bridges/bridge_dispatch_v2.pr.c:1906-1918`, `ip/ip_auto_addr_sup_v4.ex.c:1868-1874` |
+| bus receiver `BURX` | the node | `op_topo_child (node, BURX, i)` | `ip/ip_auto_addr_sup_v4.ex.c:1883-1889` |
+| transmitter channel `BUTXCH` | the `channel` compound | `op_ima_obj_attr_get (tx, "channel", &comp)`, `op_topo_child (comp, BUTXCH, 0)`, then its `data rate` | `ethcoax/eth_mac_v2.pr.c:768-784` (generated) |
+| receiver channel `BURXCH` | the `channel` compound | nothing in the sources asks | **a reading**, by symmetry with the transmitter |
+| bus `LKBUS` | the top-level subnet | `op_topo_assoc (tx, OUT, LKBUS, 0)` | `docsis/docsis_support.ex.c:338-342`; `docsis_cm.pr.c:225` (generated). The parent is **a reading**, as a point link's |
+| tap `LKTAP` | the top-level subnet | `op_topo_assoc_count (tx, OUT, LKTAP)`; `(rx, IN, LKTAP)` | `bridges/bridge_dispatch_v2.pr.c:1933`, `bridges/bridge_gw.ex.c:145`, `:170`. The parent is **a reading** |
+
+| question | answer here | from |
+|---|---|---|
+| a MAC's bus transmitter | its out stream's far end, `BUTX`, `XMIT` | `eth_mac_v2.pr.c:758` (generated) |
+| a stream's bus transmitter | its destination | `docsis/docsis_support.ex.c:329-334` |
+| a transmitter's tap / bus (OUT) | its tap / the tap's bus | `bridge_dispatch_v2.pr.c:1933`, `docsis_support.ex.c:338` |
+| a receiver's tap (IN) | its tap | `bridge_gw.ex.c:170` |
+| a receiver's bus (IN) | the tap's bus | **a reading**, the mirror of the row above |
+| `op_topo_connect (tx, bus, LKTAP)` / `(bus, rx, LKTAP)` | the tap | `ip/ip_auto_addr_sup_v4.ex.c:1877`, `:1892` |
+| a node's links (OUT / IN, `LINK` meta type) | its buses and **not** its taps: OUT if it transmits onto one, IN if it listens | `ip_auto_addr_sup_v4.ex.c:4876-4899` ("finds all types of links except taps"), `:1971` |
+| `op_topo_connect (node_a, node_b, LINK)` | the bus, from a node that transmits onto it to one that listens | `ip_auto_addr_sup_v4.ex.c:4323` |
+| a bus's or a tap's own ends (transceivers, nodes, taps) | transmitting ends IN, receiving ends OUT, object-id order | **a reading**: no source asks; by analogy with the point link measured in 8.1 |
+
+`process/tests/test_bus_objects.cpp` asserts every row. `bridges/bridge_gw.ex.c:139-145` deserves
+a note: for a tap-connected port it asks a transmitter found as `OUT, PTTX` -- a point
+transmitter -- for `OUT, LKTAP`, so read as written it finds no bus transmitter at all; that walk
+is the fallback after `bridge_dispatch_v2.pr.c:1906` found none directly, and no ported model
+reaches it.
+
+**One partition per bus.** A bus and every transceiver tapped onto it are in one partition:
+`add_tap` answers `KpError::CrossPartition` for a node in another. The product's bus medium
+exchanges zero-delay events with its taps, which `Network::add_stream` already refuses across
+partitions; until this section a coax station built in another partition from its bus was
+silently left with no stream to the medium, because `EthBuilder` ignored that refusal and the
+medium's own check never saw the stream. The tap refusal now ends `run_until` before anything
+runs. Asserted by `model/tests/test_eth_coax_mac.cpp`; determinism of the walk and the carriage
+at 1 and 2 partitions, 1/2/4/8 threads, by `test_bus_objects.cpp` `[determinism]`.
+
+**What a VM probe would settle (not run; the VM is not used this round).** The rows marked as
+readings, and the parents. The probe is `NLTRmk.em.c`'s mode 0 extended
+(`~/netlab-oracles/opnet/ema/src/`): a node model with a queue `mac`, a bus transmitter and a bus
+receiver (streams `mac -> bus_tx`, `bus_rx -> mac`), a second node of the same model, a
+receive-only third node, one bus link and three taps -- the first node's `a` end created after
+the second's, as 8.1's probe did for duplex links. Each module prints `op_topo_parent` of
+itself, of its channels and of every link object; `op_topo_assoc_count` and each
+`op_topo_assoc` for OUT, IN and THROUGH against `BUTX`, `BURX`, `BUTXCH`, `LKBUS`, `LKTAP`,
+`LINK`, `NDFIX`, `STRM`, `XMIT`, `RECV`; and `op_topo_connect_count` for every ordered pair of
+{each node, each transceiver, the bus} against `LKTAP` and `LINK`. It also prints
+`op_stat_local_read` of an input statistic nothing has written yet (finding K89), and, with
+that wire's interrupt disabled, its value after the source writes it.
+
+**Not done, by name.** A device document still cannot carry a bus transceiver:
+`model/src/coverage.cpp` (`transceiver_model`, the `Medium::Bus` case) refuses it, because the
+medium is a network object the document has no way to hold, so the five coax devices
+`eth_mac_v2` completes are D1 and not D2 (`node-models.md`). A bus registers no statistics of its
+own, cannot be failed, and its `condition` is stored and not acted on, as for point links.
+`op_topo_object (OPC_OBJTYPE_BUTXCH, i)`, which five generated `ovis_anim_*` models call, is not
+tested here.
 
 ### 8.2 Pointer attributes in the process registry, and what one partition may touch of another (findings K49, K50; 2026-12-22)
 

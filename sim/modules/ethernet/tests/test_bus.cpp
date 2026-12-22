@@ -195,7 +195,7 @@ TEST_CASE("the bus medium recycles its boundary interrupt codes", "[bus]") {
 // Finding K88: the reference's objects for a coax segment built here -- a bus link per medium, and
 // per station a bus transmitter, a bus receiver and the tap between them -- exist once the run has
 // started, and are added after everything else so that no module's object id moves.
-TEST_CASE("a coax segment is a bus link with a tap per station once the run starts", "[bus][k79]") {
+TEST_CASE("a coax segment is a bus link with a tap per station once the run starts", "[bus][k88]") {
     using process::ObjType;
     using process::TopoAssoc;
     BusNet b(3, us(1));
@@ -250,7 +250,7 @@ TEST_CASE("a coax segment is a bus link with a tap per station once the run star
     CHECK(net.object(b.bus.node).type == ObjType::Node);
 }
 
-TEST_CASE("two coax segments in two partitions are two buses", "[bus][k79]") {
+TEST_CASE("two coax segments in two partitions are two buses", "[bus][k88]") {
     Scenario s(1, 2, 1);
     auto bus0 = s.build->add_bus("coax0", 2, kRate10M, 0);
     auto bus1 = s.build->add_bus("coax1", 2, kRate10M, 1);
