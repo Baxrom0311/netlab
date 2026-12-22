@@ -198,6 +198,33 @@ test prints the whole census, so these figures are reproduced by running it.
 | exactly one model short | 76 | 91 | 87 |
 | ...of which transceiver-free | **36** | **36** | **36** |
 
+**2026-12-23, branch `sim/atm-closure`: `ams_atm_trans_v3`, `ams_atm_sw_v3` and
+`ams_atm_layer_v3`.** Measured by `netlab_device_coverage_tests` on that branch's tree (GCC 15.2.0,
+Debug, ASan and UBSan), from the left-hand column above:
+
+- **Registry:** 102 -> 105.
+- **Coverage:** partially covered 254 -> 272, no model at all 82 -> 64.
+- **Did not move:** D1 65, D2 61, D3 61, one short 76, and transceiver-free one short **36**,
+  the control.
+
+Seventy devices name the three models, each of them all three:
+- the ATM switches, clouds, stations and gateways;
+- the LANE devices;
+- the UMTS node B, RNC, SGSN and GGSN;
+- the DSL, WiMAX and multi-protocol routers that carry an ATM port.
+
+Eighteen of the seventy had no model of theirs in the registry before, and now have three; the
+other 52 were partial already. None is complete, because every one of the seventy still needs
+ATM call control, signaling and `ams_aal_disp_v3`, and most need more besides. Per model:
+
+| model | devices naming it | completes | brings to one short |
+|---|---|---|---|
+| `ams_atm_trans_v3` | 70 | 0 | 0 |
+| `ams_atm_sw_v3` | 70 | 0 | 0 |
+| `ams_atm_layer_v3` | 70 | 0 | 0 |
+
+None of the seventy is D3: the three models do not run yet (`atm.md` section 18).
+
 The three paragraphs that follow each describe one branch's move from the middle column, with
 that branch's own intermediate figures (54, 64 and 51 for D1); the left-hand column is what the
 two give together, 50 + 14 + 1.
@@ -982,7 +1009,7 @@ twenty-five we lack, with how many of them need each:
 | `ip_system_management` | 5 | the `sysmgt` module of the gateways and layer-3 switches |
 | `legacy_protocols` | 4 | the `legacy` module of the same devices |
 | `rrp_mgr` | 3 | the `rrp` module of the same devices |
-| `ams_atm_layer_v3`, `ams_atm_sw_v3`, `ams_atm_trans_v3`, `ams_aal_disp_v3`, `ams_atm_call_control`, `ams_atm_signaling` | 3 each | the ATM stack of the gateway, the cross-connect and the ATM cloud |
+| `ams_atm_layer_v3`, `ams_atm_sw_v3`, `ams_atm_trans_v3`, `ams_aal_disp_v3`, `ams_atm_call_control`, `ams_atm_signaling` | 3 each | the ATM stack of the gateway, the cross-connect and the ATM cloud; the first three have been registered since 2026-12-23 (section 2a) |
 | `ams_atm_rte` | 2 | ATM routing, on the cross-connect and the cloud |
 | `ams_ipif_v4` | 1 | the ATM gateway's IP interface |
 | `frms_frad_mgr_v2`, `frms_traf_gen` | 1 each | the Frame Relay station's FRAD and generator |
