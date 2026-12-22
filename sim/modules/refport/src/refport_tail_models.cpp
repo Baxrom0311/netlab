@@ -19,6 +19,7 @@
 #include "netlab/process/kp.hpp"
 #include "netlab/process/module.hpp"
 #include "netlab/refport/ref_process.hpp"
+#include "ref_prm_defaults.hpp"
 #include "ref_tail_models.hpp"
 
 extern "C" {
@@ -84,6 +85,29 @@ void* _op_pnni_overload_proc_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_b
 void _op_pnni_overload_proc_terminate(void);
 void _op_pnni_overload_proc_diag(void);
 void _op_pnni_overload_proc_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+// The entry points ref/src/oms_bgutil_attr_definer.pr.c defines.
+void oms_bgutil_attr_definer(void);
+::VosT_Poolmem_Class_Desc* _op_oms_bgutil_attr_definer_init(int* init_block_ptr);
+void* _op_oms_bgutil_attr_definer_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_oms_bgutil_attr_definer_terminate(void);
+void _op_oms_bgutil_attr_definer_diag(void);
+void _op_oms_bgutil_attr_definer_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+
+// The entry points ref/src/oms_buffer_pool_demo.pr.c defines.
+void oms_buffer_pool_demo(void);
+::VosT_Poolmem_Class_Desc* _op_oms_buffer_pool_demo_init(int* init_block_ptr);
+void* _op_oms_buffer_pool_demo_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_oms_buffer_pool_demo_terminate(void);
+void _op_oms_buffer_pool_demo_diag(void);
+void _op_oms_buffer_pool_demo_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+
+// The entry points ref/src/tcp_traffic_analyzer.pr.c defines.
+void tcp_traffic_analyzer(void);
+::VosT_Poolmem_Class_Desc* _op_tcp_traffic_analyzer_init(int* init_block_ptr);
+void* _op_tcp_traffic_analyzer_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_tcp_traffic_analyzer_terminate(void);
+void _op_tcp_traffic_analyzer_diag(void);
+void _op_tcp_traffic_analyzer_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
 }  // extern "C"
 
 namespace netlab::refport {
@@ -94,12 +118,86 @@ using process::FsmDef;
 
 // The audit's mark, as in refport_models.cpp: a model with no row in the generated list does not
 // compile, so a model cannot be added here without ref_state_audit.py having seen it.
+void from_prm(FsmDef& d, std::size_t k) {
+    d.intrpts.begsim = prm::begsim_at(k);
+    d.intrpts.endsim = prm::endsim_at(k);
+    d.attributes = prm::attr_defs_at(k);
+}
+
 consteval bool keeps_network_wide_state(std::string_view model) {
 #define NETLAB_REF_MODEL_STATE(name, objects) \
     if (model == name) return (objects) > 0;
 #include "ref_network_wide_models.inc"
 #undef NETLAB_REF_MODEL_STATE
     throw "this model has no row in ref_network_wide_models.inc: run ref_state_audit.py --write";
+}
+
+// utilities/oms/oms_bgutil_attr_definer: the one process of `oms_bgutil_attrib_definer_adv`, a
+// configuration object. Its one state `parse`, unforced and with no transition
+// (ref/src/oms_bgutil_attr_definer.pr.c:509-512, FSM_TRANSIT_MISSING), reads the background
+// traffic configuration -- four compound attributes, two distribution strings and a toggle -- and
+// leaves one OmsT_Bgutil_Traf_Config_Info in the network-wide attribute database under
+// "Bgutil Traffic Config" (:280), for the background-utilization code of other models.
+const FsmDef& oms_bgutil_attr_definer_table() {
+    static const FsmDef def = [] {
+        // Read from ref/src/oms_bgutil_attr_definer.pr.c by sim/tools/opnet/pr_fsm_table.py.
+        FsmDef d;
+        d.model = "oms_bgutil_attr_definer";
+        d.initial = "parse";
+        d.states = {
+            {"parse", false, "e0", "x0", ""},
+        };
+        d.transitions = {
+        };
+        d.state_vars = {"Objid my_objid"};
+        // The .pr.m's interrupt settings and declared defaults (ref_prm_defaults.inc).
+        from_prm(d, prm::index_of("oms_bgutil_attr_definer"));
+        d.doc = "The reference's own oms_bgutil_attr_definer, generated from utilities/oms/oms_bgutil_attr_definer.pr.m "
+                "by the reference's op_mko: publishes the background traffic configuration.";
+        return d;
+    }();
+    return def;
+}
+
+// utilities/oms/oms_buffer_pool_demo: the one model of its own device `oms_buffer_pool_demo`,
+// whose three simple_source modules feed it on streams 0-2. `init` (forced) reads the criteria
+// and the processing rate and schedules its own destruction if `Destruction Time` is positive;
+// on the way to `wait` it creates an oms buffer pool of `Buffer Size` and one buffer per input
+// stream, each allowed half the pool (:122-235). In `wait` a packet is enqueued in its stream's
+// buffer -- small ones (<= `Packet Priority Size`) ahead of big ones, over `Maximum Allowed Packet
+// Size` refused (:243-283) -- and a buffer that is idle starts serving it at once: the head is
+// dequeued and destroyed, and the buffer is busy for size / `Byte Processing Rate` (:337-361).
+// TERMINATE takes it to `end`, which deletes the pool and loops on itself.
+// `max_packet_size` is an OpT_Packet_Size (64 bits) filled by op_ima_obj_attr_get from an integer
+// attribute, which writes 32: the upper half is what the state block held, zero here because
+// Vos_Alloc_Object returns it zeroed (refport_fsm.cpp).
+const FsmDef& oms_buffer_pool_demo_table() {
+    static const FsmDef def = [] {
+        // Read from ref/src/oms_buffer_pool_demo.pr.c by sim/tools/opnet/pr_fsm_table.py.
+        FsmDef d;
+        d.model = "oms_buffer_pool_demo";
+        d.initial = "init";
+        d.states = {
+            {"init", true, "e0", "", ""},
+            {"wait", false, "e1", "x1", ""},
+            {"end", false, "e2", "x2", ""},
+        };
+        d.transitions = {
+            {"init", "wait", "default", "", "tr_1"},
+            {"wait", "wait", "INCOMING_PACKET", "", "tr_2"},
+            {"wait", "wait", "TIMER_EXPIRED", "", "tr_4"},
+            {"wait", "end", "TERMINATE", "", "tr_7"},
+            {"end", "end", "default", "", "tr_11"},
+        };
+        d.state_vars = {"OmsT_Buffer_Pool_Handle buffer_pool", "ObdT_Criteria criteria_info", "int processing_rate",
+                        "int intrpt_type", "Objid proc_id", "int intrpt_code"};
+        // The .pr.m's interrupt settings and declared defaults (ref_prm_defaults.inc).
+        from_prm(d, prm::index_of("oms_buffer_pool_demo"));
+        d.doc = "The reference's own oms_buffer_pool_demo, generated from utilities/oms/oms_buffer_pool_demo.pr.m "
+                "by the reference's op_mko: a shared oms buffer pool serving one buffer per input stream.";
+        return d;
+    }();
+    return def;
 }
 
 // base/test_flow_parameters: the one process of the `test_flow_parameters` node, and a model with
@@ -117,7 +215,8 @@ const FsmDef& test_flow_parameters_table() {
         };
         d.transitions = {
         };
-        // base/test_flow_parameters.pr.m: `begsim intrpt` off, `endsim intrpt` off.
+        // The .pr.m's interrupt settings and declared defaults (ref_prm_defaults.inc).
+        from_prm(d, prm::index_of("test_flow_parameters"));
         d.doc = "The reference's own test_flow_parameters, generated from base/test_flow_parameters.pr.m by "
                 "the reference's op_mko: one state with no way out, never entered.";
         return d;
@@ -140,8 +239,8 @@ const FsmDef& no_attributes_table() {
         };
         d.transitions = {
         };
-        // utilities/import/vnes/no_attributes.pr.m: `begsim intrpt` on, `endsim intrpt` off.
-        d.intrpts.begsim = true;
+        // The .pr.m's interrupt settings and declared defaults (ref_prm_defaults.inc).
+        from_prm(d, prm::index_of("no_attributes"));
         d.doc = "The reference's own no_attributes, generated from utilities/import/vnes/no_attributes.pr.m by "
                 "the reference's op_mko: it ends the simulation at the start of the run.";
         return d;
@@ -166,10 +265,8 @@ const FsmDef& at_attribute_definer_table() {
         };
         d.transitions = {
         };
-        // atv/at_attribute_definer.pr.m: `begsim intrpt` on, `endsim intrpt` off.
-        d.intrpts.begsim = true;
-        // `Reachability Info Export`: a toggle, default 0 (atv/at_attribute_definer.pr.m).
-        d.attributes = {{"Reachability Info Export", AttrValue{std::int64_t{0}}, "", "toggle; off", {}}};
+        // The .pr.m's interrupt settings and declared defaults (ref_prm_defaults.inc).
+        from_prm(d, prm::index_of("at_attribute_definer"));
         d.doc = "The reference's own at_attribute_definer, generated from atv/at_attribute_definer.pr.m by the "
                 "reference's op_mko: publishes `RA Export Status` in the process registry.";
         return d;
@@ -195,12 +292,8 @@ const FsmDef& dist_source_table() {
         };
         d.state_vars = {"char pid_string [64]", "Boolean debug_mode", "int sample_count", "int dist_count", "Dist_Source_Params* dist_source_params", "int dist_outcome_type"};
         d.temp_vars = {"int i_th_sample", "int i_th_dist", "double dist_outcome"};
-        // base/dist_source.pr.m: `begsim intrpt` on, `endsim intrpt` off.
-        d.intrpts.begsim = true;
-        // `Number of Samples/Distribution`: integer, default the symbol "Ten Thousand" (10000);
-        // the map is One Thousand, Ten Thousand, Hundred Thousand, One/Ten/Hundred Million.
-        // `Distribution Specification` is compound: see declare_dist_source.
-        d.attributes = {{"Number of Samples/Distribution", AttrValue{std::int64_t{10000}}, "", "Ten Thousand", {}}};
+        // The .pr.m's interrupt settings and declared defaults (ref_prm_defaults.inc).
+        from_prm(d, prm::index_of("dist_source"));
         // The .pr.m declares the statistic with a dimension of 100 (the int32 after its name).
         d.statistics = {{"Distribution", "Distribution Outcomes", process::StatScope::Local, 100, ""}};
         d.doc = "The reference's own dist_source, generated from base/dist_source.pr.m by the reference's "
@@ -237,10 +330,8 @@ const FsmDef& jam_pulse_proc_table() {
         };
         d.state_vars = {"double pulse_dur", "double silence_dur", "int pk_len"};
         d.temp_vars = {"Packet* pkptr", "Evhandle evh"};
-        // jammers/jam_pulse_proc.pr.m: `begsim intrpt` on, `endsim intrpt` off.
-        d.intrpts.begsim = true;
-        // jammers/jam_pulse_proc.pr.m: `pulse on time` 1.0 s and `pulse off time` 2.0 s.
-        d.attributes = {{"pulse on time", AttrValue{1.0}, "sec", "", {}}, {"pulse off time", AttrValue{2.0}, "sec", "", {}}};
+        // The .pr.m's interrupt settings and declared defaults (ref_prm_defaults.inc).
+        from_prm(d, prm::index_of("jam_pulse_proc"));
         d.doc = "The reference's own jam_pulse_proc, generated from jammers/jam_pulse_proc.pr.m by the "
                 "reference's op_mko: a pulsed jammer's packet source.";
         return d;
@@ -275,15 +366,8 @@ const FsmDef& simple_jammer_source_table() {
         };
         d.state_vars = {"Objid own_id", "double start_time", "double stop_time", "OmsT_Dist_Handle interarrival_dist_ptr", "OmsT_Dist_Handle pksize_dist_ptr", "Evhandle next_pk_evh", "double next_intarr_time", "Stathandle bits_sent_hndl", "Stathandle packets_sent_hndl", "Stathandle packet_size_hndl", "Stathandle interarrivals_hndl"};
         d.temp_vars = {"char interarrival_str [128]", "char size_str [128]", "int intrpt_code"};
-        // jammers/simple_jammer_source.pr.m: `begsim intrpt` on, `endsim intrpt` off.
-        d.intrpts.begsim = true;
-        // jammers/simple_jammer_source.pr.m; "Infinity" is -1.0 on both times (SSC_INFINITE_TIME).
-        d.attributes = {
-            {"Packet Interarrival Time", AttrValue{std::string("constant (1.0)")}, "seconds", "", {}},
-            {"Packet Size", AttrValue{std::string("constant (1024)")}, "bits", "", {}},
-            {"Start Time", AttrValue{10.0}, "secs", "", {{"Infinity", -1.0}}},
-            {"Stop Time", AttrValue{-1.0}, "secs", "Infinity", {{"Infinity", -1.0}}},
-        };
+        // The .pr.m's interrupt settings and declared defaults (ref_prm_defaults.inc).
+        from_prm(d, prm::index_of("simple_jammer_source"));
         d.doc = "The reference's own simple_jammer_source, generated from jammers/simple_jammer_source.pr.m by "
                 "the reference's op_mko: a single-band jammer's packet source.";
         return d;
@@ -321,12 +405,8 @@ const FsmDef& oms_packet_discarder_table() {
         };
         d.state_vars = {"List* pkt_discard_list_ptr", "Boolean pkt_discard_modeling", "int num_pkts_to_discard"};
         d.temp_vars = {"Objid my_objid", "Objid packet_discard_comp_attr_objid", "Packet* pkptr", "int intrpt_type = OPC_INT_UNDEF", "int intrpt_strm = OPC_INT_UNDEF", "int intrpt_code = OPC_INT_UNDEF", "char debug_string [128]"};
-        // utilities/oms/oms_packet_discarder.pr.m: `begsim intrpt` on, `endsim intrpt` off.
-        d.intrpts.begsim = true;
-        // utilities/oms/oms_packet_discarder.pr.m: `Packet Discard Modeling` is a toggle whose
-        // default is the symbol "Enabled" (1). `Packet Discard Configuration` is compound, default
-        // "None": see declare_no_rows.
-        d.attributes = {{"Packet Discard Modeling", AttrValue{std::int64_t{1}}, "", "Enabled", {}}};
+        // The .pr.m's interrupt settings and declared defaults (ref_prm_defaults.inc).
+        from_prm(d, prm::index_of("oms_packet_discarder"));
         d.doc = "The reference's own oms_packet_discarder, generated from utilities/oms/oms_packet_discarder.pr.m "
                 "by the reference's op_mko: forwards between two streams and destroys the packets it is told to.";
         return d;
@@ -357,10 +437,8 @@ const FsmDef& pnni_overload_proc_table() {
             {"wait", "Init", "default", "", "tr_0"},
         };
         d.temp_vars = {"int rte_protocol"};
-        // pnni/pnni_overload_proc.pr.m: `begsim intrpt` on, `endsim intrpt` off.
-        d.intrpts.begsim = true;
-        // `PNNI Overload Config` is compound and its default is the symbol "None", no rows: see
-        // declare_pnni_overload_proc.
+        // The .pr.m's interrupt settings and declared defaults (ref_prm_defaults.inc).
+        from_prm(d, prm::index_of("pnni_overload_proc"));
         d.doc = "The reference's own pnni_overload_proc, generated from pnni/pnni_overload_proc.pr.m by the "
                 "reference's op_mko: schedules each configured node's PNNI overload start and stop.";
         return d;
@@ -380,35 +458,18 @@ NETLAB_REF_MODEL(kJamPulseProc, jam_pulse_proc);
 NETLAB_REF_MODEL(kSimpleJammerSource, simple_jammer_source);
 NETLAB_REF_MODEL(kOmsPacketDiscarder, oms_packet_discarder);
 NETLAB_REF_MODEL(kPnniOverloadProc, pnni_overload_proc);
+NETLAB_REF_MODEL(kOmsBgutilAttrDefiner, oms_bgutil_attr_definer);
+NETLAB_REF_MODEL(kOmsBufferPoolDemo, oms_buffer_pool_demo);
 #undef NETLAB_REF_MODEL
 
-// base/dist_source.pr.m declares `Distribution Specification` as a compound attribute whose
-// default is one row of the row's own defaults: `Distribution Parameters` "uniform (10, 100)" and
-// `Restriction on Outcome Values` 0, the symbol "Only Positive Outcomes" (the other symbol,
-// "None (i.e., Allow Negative Outcomes)", is 1). Created only if the module does not carry it.
-process::KpStatus declare_dist_source(process::Network& net, process::ObjId module) {
-    if (net.attr_exists(module, "Distribution Specification")) return {};
-    auto spec = net.add_compound(module, "Distribution Specification");
-    if (!spec) return process::kp_fail(spec.error());
-    auto row = net.add_row(*spec);
-    if (!row) return process::kp_fail(row.error());
-    net.set_attr(*row, "Distribution Parameters", AttrValue{std::string("uniform (10, 100)")});
-    net.set_attr(*row, "Restriction on Outcome Values", AttrValue{std::int64_t{0}});
-    return {};
-}
-
-// A compound attribute whose declared default is a symbol with no rows ("None"): created empty,
-// and only if the module does not carry it.
-process::KpStatus declare_no_rows(process::Network& net, process::ObjId module, const char* attr) {
-    if (net.attr_exists(module, attr)) return {};
-    if (auto c = net.add_compound(module, attr); !c) return process::kp_fail(c.error());
-    return {};
-}
-process::KpStatus declare_oms_packet_discarder(process::Network& net, process::ObjId module) {
-    return declare_no_rows(net, module, "Packet Discard Configuration");
-}
-process::KpStatus declare_pnni_overload_proc(process::Network& net, process::ObjId module) {
-    return declare_no_rows(net, module, "PNNI Overload Config");
+// A model's compound attributes, with the default rows its .pr.m declares, on a module that does
+// not already carry them (ref_prm_defaults.inc): dist_source's `Distribution Specification` is
+// one row of the row's own defaults, `Distribution Parameters` "uniform (10, 100)" and
+// `Restriction on Outcome Values` 0 ("Only Positive Outcomes"); oms_packet_discarder's and
+// pnni_overload_proc's are the symbol "None", no rows.
+template <std::size_t K>
+process::KpStatus declare_from_prm(process::Network& net, process::ObjId module) {
+    return prm::declare_compounds_at(net, module, K);
 }
 
 }  // namespace
@@ -416,15 +477,24 @@ process::KpStatus declare_pnni_overload_proc(process::Network& net, process::Obj
 process::KpStatus register_tail_models(process::ProcessModelRegistry& reg) {
     process::KpStatus first_failure{};
     for (const RefModel* m : {&kTestFlowParameters, &kNoAttributes, &kAtAttributeDefiner, &kDistSource,
-                              &kJamPulseProc, &kSimpleJammerSource, &kOmsPacketDiscarder, &kPnniOverloadProc}) {
+                              &kJamPulseProc, &kSimpleJammerSource, &kOmsPacketDiscarder, &kPnniOverloadProc,
+                              &kOmsBgutilAttrDefiner, &kOmsBufferPoolDemo}) {
         auto r = reg.add(m->name, [m] { return std::unique_ptr<process::Process>(std::make_unique<RefProcess>(*m)); });
         if (!r && first_failure) first_failure = r;
     }
-    if (auto r = reg.add_declarer("dist_source", &declare_dist_source); !r && first_failure) first_failure = r;
-    if (auto r = reg.add_declarer("oms_packet_discarder", &declare_oms_packet_discarder); !r && first_failure)
-        first_failure = r;
-    if (auto r = reg.add_declarer("pnni_overload_proc", &declare_pnni_overload_proc); !r && first_failure)
-        first_failure = r;
+    struct Declarer {
+        const char* model;
+        process::KpStatus (*fn)(process::Network&, process::ObjId);
+    };
+    static constexpr Declarer kDeclarers[] = {
+        {"at_attribute_definer", &declare_from_prm<prm::index_of("at_attribute_definer")>},
+        {"dist_source", &declare_from_prm<prm::index_of("dist_source")>},
+        {"oms_packet_discarder", &declare_from_prm<prm::index_of("oms_packet_discarder")>},
+        {"pnni_overload_proc", &declare_from_prm<prm::index_of("pnni_overload_proc")>},
+        {"oms_bgutil_attr_definer", &declare_from_prm<prm::index_of("oms_bgutil_attr_definer")>},
+    };
+    for (const Declarer& dc : kDeclarers)
+        if (auto r = reg.add_declarer(dc.model, dc.fn); !r && first_failure) first_failure = r;
     return first_failure;
 }
 

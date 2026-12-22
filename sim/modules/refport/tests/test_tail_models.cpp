@@ -7,6 +7,7 @@
 //
 // Several of these are configuration objects with one state, and the cases say so: such a model
 // is run and what it publishes is read back, and nothing is claimed about traffic.
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -14,12 +15,15 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include "netlab/process/kp.hpp"
 #include "netlab/process/module.hpp"
 #include "netlab/refport/ref_process.hpp"
+#include "tail_c_probe.h"
 
 using namespace netlab;
 using namespace netlab::process;
@@ -733,5 +737,209 @@ TEST_CASE("pnni_overload_proc schedules the same at every thread count", "[refpo
         for (std::uint32_t threads : {1u, 2u, 4u, 8u}) {
             INFO("partitions " << partitions << ", threads " << threads);
             CHECK(overload_run(1, true, nullptr, partitions, threads) == base);
+        }
+}
+
+// ---- the .pr.m defaults (src/ref_prm_defaults.inc) ---------------------------------------------
+
+namespace {
+// The value of `name` on `obj`, as an int64; nullopt if absent or not an integer.
+std::optional<std::int64_t> int_attr(const Network& net, ObjId obj, std::string_view name) {
+    auto v = net.attr(obj, name);
+    if (!v) return std::nullopt;
+    if (const auto* i = std::get_if<std::int64_t>(&*v)) return *i;
+    return std::nullopt;
+}
+}  // namespace
+
+TEST_CASE("a compound attribute's declared default rows are created from the .pr.m, nested included",
+          "[refport][tail][prm]") {
+    // atv/at_attribute_definer.pr.m declares `OSPF Config` with one row whose `Fill Length` is 25
+    // and whose `Range File` has no default; round 1 declared only `Reachability Info Export`.
+    run({.model = "at_attribute_definer", .seconds = 1.0, .after = [](Network& net, const Run& rr) {
+             auto c = net.attr(rr.module, "OSPF Config");
+             REQUIRE(c);
+             const ObjId comp = std::get<ObjId>(*c);
+             REQUIRE(net.object(comp).children.size() == 1);
+             const ObjId row = net.object(comp).children[0];
+             CHECK(int_attr(net, row, "Fill Length") == 25);
+             CHECK(int_attr(net, row, "Fill Holes") == 1);
+             CHECK(net.attr(row, "Range File") == std::optional<AttrValue>{AttrValue{std::string()}});
+             CHECK(int_attr(net, rr.module, "Include Default Route") == 1);
+         }});
+    // oms_bgutil_attr_definer.pr.m: `Congestion Areas` is one row holding a compound of its own.
+    run({.model = "oms_bgutil_attr_definer", .seconds = 1.0, .after = [](Network& net, const Run& rr) {
+             const ObjId areas = std::get<ObjId>(*net.attr(rr.module, "Congestion Areas"));
+             REQUIRE(net.object(areas).children.size() == 1);
+             const ObjId area = net.object(areas).children[0];
+             const ObjId th = std::get<ObjId>(*net.attr(area, "Congestion Thresholds"));
+             REQUIRE(net.object(th).children.size() == 1);
+             CHECK(int_attr(net, net.object(th).children[0], "Number of Flows") == 10);
+         }});
+}
+
+TEST_CASE("a compound attribute the module already carries is left as it is", "[refport][tail][prm]") {
+    run({.model = "at_attribute_definer",
+         .seconds = 1.0,
+         .setup = [](Network& net, ObjId mod) { REQUIRE(net.add_compound(mod, "OSPF Config").has_value()); },
+         .after = [](Network& net, const Run& rr) {
+             CHECK(net.object(std::get<ObjId>(*net.attr(rr.module, "OSPF Config"))).children.empty());
+         }});
+}
+
+// ---- oms_bgutil_attr_definer --------------------------------------------------------------------
+
+TEST_CASE("oms_bgutil_attr_definer publishes the background traffic configuration its attributes say",
+          "[refport][tail][oms_bgutil_attr_definer]") {
+    TailBgutilSeen seen{};
+    const Run r = run({.model = "oms_bgutil_attr_definer", .seconds = 1.0,
+                       .after = [&](Network&, const Run&) { tail_bgutil_probe(&seen); }});
+    INFO(joined(r.errors) << " | " << joined(r.driver_errors));
+    CHECK(r.errors.empty());
+    CHECK(r.state == "parse");
+    CHECK(r.invocations == 1);
+    REQUIRE(seen.found == 1);
+    // The declared defaults, as ref/src/oms_bgutil_attr_definer.pr.c:130-262 turns them into the
+    // record: thresholds as they are (150 is not BGUTILC_USE_MICROSIM, and is not below 100),
+    // tolerances divided by 100 with the std-dev's -1.0 meaning "the mean's", the PDFs parsed from
+    // "exponential (Auto_Calculated, Not_Used)" -- the name trimmed of its last character, which
+    // is the space before `(` -- so variance over mean squared is 1, the congestion utilization a
+    // fraction, and the flow count kept because 10 is not negative.
+    CHECK(seen.long_duration == 150);
+    CHECK(seen.micro_duration == 100);
+    CHECK(seen.cnvg_intvl_incr_limit == 17);
+    CHECK(seen.mean_tolerance == 0.1);
+    CHECK(seen.std_dev_tolerance == 0.1);
+    CHECK(seen.do_scaling == 1);
+    CHECK(seen.ip_flow_mixing_enabled == 1);
+    CHECK(seen.atm_flow_mixing_enabled == 0);
+    CHECK(seen.flow_mixing_enabled == 0);
+    CHECK(std::string(seen.pk_pdf_name) == "exponential");
+    CHECK(std::string(seen.ia_pdf_name) == "exponential");
+    CHECK(seen.pk_pdf_is_exponential == 1);
+    CHECK(seen.ia_pdf_is_exponential == 1);
+    CHECK(seen.pk_var_over_mean_sq == 1.0);
+    CHECK(seen.ia_var_over_mean_sq == 1.0);
+    CHECK(seen.pk_variance == -1.0);
+    CHECK(seen.congestion_areas_enabled == 0);
+    CHECK(seen.report_time_bucket == 300.0);
+    CHECK(seen.match_all == 0);
+    CHECK(seen.utilization == 0.7);
+    CHECK(seen.num_flows == 10);
+}
+
+TEST_CASE("oms_bgutil_attr_definer reads what a scenario sets instead", "[refport][tail][oms_bgutil_attr_definer]") {
+    // `Analytical Threshold` -1 is BGUTILC_USE_MICROSIM, read as OPC_INT_INFINITY (:154-157); a
+    // uniform packet size gives its minimum in bits (:395-410); a std-dev tolerance of 20 is 0.2.
+    TailBgutilSeen seen{};
+    const Run r = run({.model = "oms_bgutil_attr_definer",
+                       .seconds = 1.0,
+                       .setup = [](Network& net, ObjId mod) {
+                           const ObjId c = *net.add_compound(mod, "Traffic Modeling Approach");
+                           const ObjId row = *net.add_row(c);
+                           net.set_attr(row, "Analytical Threshold", AttrValue{std::int64_t{-1}});
+                           net.set_attr(row, "Micro-simulation Interval", AttrValue{std::int64_t{100}});
+                           const ObjId v = *net.add_compound(mod, "Convergence Detection");
+                           const ObjId vr = *net.add_row(v);
+                           net.set_attr(vr, "Mean Value Tolerance", AttrValue{5.0});
+                           net.set_attr(vr, "Std Dev Value Tolerance", AttrValue{20.0});
+                           net.set_attr(vr, "Number of Attempts", AttrValue{std::int64_t{3}});
+                           net.set_attr(mod, "Packet Size Variability", AttrValue{std::string("uniform (100, 900)")});
+                       },
+                       .after = [&](Network&, const Run&) { tail_bgutil_probe(&seen); }});
+    INFO(joined(r.errors) << " | " << joined(r.driver_errors));
+    CHECK(r.errors.empty());
+    REQUIRE(seen.found == 1);
+    CHECK(seen.long_duration == 2147483647);  // OPC_INT_INFINITY
+    CHECK(seen.mean_tolerance == 0.05);
+    CHECK(seen.std_dev_tolerance == 0.2);
+    CHECK(seen.cnvg_intvl_incr_limit == 3);
+    CHECK(std::string(seen.pk_pdf_name) == "uniform");
+    CHECK(seen.pk_min == 800.0);
+    CHECK(seen.pk_variance == 800.0);
+    // What the scenario did not set is still the declared default.
+    CHECK(seen.utilization == 0.7);
+}
+
+// ---- oms_buffer_pool_demo -----------------------------------------------------------------------
+
+namespace {
+std::vector<std::pair<std::int64_t, double>> samples_ns(const std::vector<Sample>* s) {
+    std::vector<std::pair<std::int64_t, double>> out;
+    if (s)
+        for (const Sample& x : *s) out.emplace_back((x.time.ps() + 500) / 1000, x.value);
+    return out;
+}
+Plan buffer_plan() {
+    // On stream 0, at the declared 10000 bit/s: A (2000 bits, "big" against the 1024 of
+    // `Packet Priority Size`) is served at once and holds the buffer until 1.2 s; B (3000, big)
+    // and then C (500, small) wait, and C is put AHEAD of B (small_packets_first, walking from
+    // the tail, ref/src/oms_buffer_pool_demo.pr.c:244-283); D (12000) is over the 10000 of
+    // `Maximum Allowed Packet Size` and is refused. C is served at 1.2 s, B at 1.25 s.
+    return Plan{.model = "oms_buffer_pool_demo",
+                .seconds = 3.0,
+                .feeds = {{1.00, 0, 2000}, {1.05, 0, 3000}, {1.10, 0, 500}, {1.15, 0, 12000}, {2.0, 1, 700}}};
+}
+}  // namespace
+
+TEST_CASE("oms_buffer_pool_demo serves small packets ahead of big ones and refuses oversized ones",
+          "[refport][tail][oms_buffer_pool_demo]") {
+    std::vector<std::pair<std::int64_t, double>> delay0, delay1;
+    std::vector<std::string> logs;
+    Plan plan = buffer_plan();
+    plan.after = [&](Network& net, const Run& rr) {
+        delay0 = samples_ns(net.local_stat(rr.module, "Strm Queuing Delay", 0));
+        delay1 = samples_ns(net.local_stat(rr.module, "Strm Queuing Delay", 1));
+        logs = net.logs();
+    };
+    const Run r = run(plan);
+    INFO(joined(r.errors) << " | " << joined(r.driver_errors) << " | " << joined(logs));
+    CHECK(r.errors.empty());
+    CHECK(r.state == "wait");
+    // A waited 0, C 1.2 - 1.1, B 1.25 - 1.05: C left before B although it came after it.
+    REQUIRE(delay0.size() == 3);
+    CHECK(delay0[0] == std::pair<std::int64_t, double>{1'000'000'000, 0.0});
+    CHECK(delay0[1].first == 1'200'000'000);
+    CHECK(delay0[1].second == Catch::Approx(0.1));
+    CHECK(delay0[2].first == 1'250'000'000);
+    CHECK(delay0[2].second == Catch::Approx(0.2));
+    // Stream 1 has its own buffer, idle when the packet arrives.
+    CHECK(delay1 == std::vector<std::pair<std::int64_t, double>>{{2'000'000'000, 0.0}});
+    const auto refused = std::count_if(logs.begin(), logs.end(), [](const std::string& l) {
+        return l.find("not queued to queue #0") != std::string::npos &&
+               l.find("larger than maximum allowed (10000)") != std::string::npos;
+    });
+    CHECK(refused == 1);
+}
+
+TEST_CASE("oms_buffer_pool_demo deletes its pool at a positive Destruction Time", "[refport][tail][oms_buffer_pool_demo]") {
+    Plan plan = buffer_plan();
+    std::vector<std::string> logs;
+    plan.setup = [](Network& net, ObjId mod) { net.set_attr(mod, "Destruction Time", AttrValue{1.5}); };
+    plan.after = [&](Network& net, const Run&) { logs = net.logs(); };
+    const Run r = run(plan);
+    INFO(joined(r.errors) << " | " << joined(r.driver_errors));
+    CHECK(r.state == "end");
+    CHECK(std::count_if(logs.begin(), logs.end(),
+                        [](const std::string& l) { return l.find("Deleting buffer pool") != std::string::npos; }) == 1);
+}
+
+TEST_CASE("oms_buffer_pool_demo serves the same at every thread count",
+          "[refport][tail][oms_buffer_pool_demo][determinism]") {
+    auto delays = [](std::uint32_t partitions, std::uint32_t threads) {
+        std::vector<std::pair<std::int64_t, double>> d;
+        Plan plan = buffer_plan();
+        plan.partitions = partitions;
+        plan.threads = threads;
+        plan.after = [&](Network& net, const Run& rr) { d = samples_ns(net.local_stat(rr.module, "Strm Queuing Delay", 0)); };
+        (void)run(plan);
+        return d;
+    };
+    const auto base = delays(1, 1);
+    REQUIRE(base.size() == 3);
+    for (std::uint32_t partitions : {1u, 2u})
+        for (std::uint32_t threads : {1u, 2u, 4u, 8u}) {
+            INFO("partitions " << partitions << ", threads " << threads);
+            CHECK(delays(partitions, threads) == base);
         }
 }

@@ -25,6 +25,7 @@ add_library(netlab_refport
   src/refport_fsm.cpp
   src/refport_models.cpp
   src/refport_tail_models.cpp
+  src/ref_prm_defaults.cpp
   src/ref_ip_support.cpp
   src/ref_state.cpp
   src/tr_formats.cpp
@@ -39,6 +40,8 @@ add_library(netlab_refport
   ref/src/simple_jammer_source.pr.c
   ref/src/oms_packet_discarder.pr.c
   ref/src/pnni_overload_proc.pr.c
+  ref/src/oms_bgutil_attr_definer.pr.c
+  ref/src/oms_buffer_pool_demo.pr.c
   ref/src/oms_stat_support.ex.c
   ref/src/oms_gw.ex.c
   ref/src/isakmp_support.ex.c
@@ -371,6 +374,8 @@ set(NETLAB_REFPORT_TAIL_MODELS
   ref/src/jam_pulse_proc.pr.c
   ref/src/simple_jammer_source.pr.c
   ref/src/oms_packet_discarder.pr.c
+  ref/src/oms_bgutil_attr_definer.pr.c
+  ref/src/oms_buffer_pool_demo.pr.c
 )
 set_source_files_properties(${NETLAB_REFPORT_TAIL_MODELS}
   TARGET_DIRECTORY netlab_refport
@@ -702,6 +707,7 @@ add_executable(netlab_refport_tests
   tests/igrp_tier_c_probe.c
   tests/test_igrp_tier_support.cpp
   tests/test_tr_hub.cpp
+  tests/tail_c_probe.c
   tests/test_tail_models.cpp)
 # tests/tier4_c_probe.c is OURS and is C because it has to include ref/include/ip_rte_support.h,
 # which no C++ file can (tests/tier4_c_probe.h says why). It gets the reference's relaxation for
@@ -712,6 +718,10 @@ set_source_files_properties(tests/tier4_c_probe.c
 # tests/igrp_tier_c_probe.c is OURS and is C for the same reason (tests/igrp_tier_c_probe.h), and
 # gets the same relaxation for the same reason.
 set_source_files_properties(tests/igrp_tier_c_probe.c
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+# tests/tail_c_probe.c is OURS and is C for the same reason (tests/tail_c_probe.h), and gets the
+# same relaxation for the same reason.
+set_source_files_properties(tests/tail_c_probe.c
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 target_link_libraries(netlab_refport_tests PRIVATE netlab_refport Catch2::Catch2WithMain)
 add_test(NAME netlab_refport_tests COMMAND netlab_refport_tests)
@@ -821,6 +831,13 @@ add_test(NAME netlab_refport_state_audit
   COMMAND ${CMAKE_COMMAND} -E env python3 -I
           ${CMAKE_SOURCE_DIR}/tools/opnet/ref_state_audit.py --check)
 set_tests_properties(netlab_refport_state_audit PROPERTIES TIMEOUT 300)
+# src/ref_prm_defaults.inc is what sim/tools/opnet/prm_attrs.py reads out of the reference's .pr.m
+# files today, the decoder still reproduces the defaults known another way, and the files it
+# cannot read through are exactly the ones it names. Skipped (77) without the reference library.
+add_test(NAME netlab_refport_prm_defaults_current
+  COMMAND ${CMAKE_COMMAND} -E env python3 -I
+          ${CMAKE_SOURCE_DIR}/tools/opnet/prm_attrs.py --check)
+set_tests_properties(netlab_refport_prm_defaults_current PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 add_test(NAME netlab_refport_refuses_cpu_two_partitions
   COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
           -DNETLAB_CASE=[.cpu_two_abort]
