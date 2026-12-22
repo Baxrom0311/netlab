@@ -11225,11 +11225,12 @@ should not spend it again.
 
 - **Module:** atm, refport
 - **Status:** open 2026-12-23, VERIFIED -- read from both declarations
-- **Reference:** `atm/atm_conn_ici.ic.m` declares `primitive` (integer, -1), `atm conn handle`
-  (structure), `payload type` (integer), `failed port` (integer, -1) and `failed link` (integer,
-  OPC_INT_INVALID). `atm/ams_atm_layer_v3.pr.c:1149` creates it, as `AMSC_CONN_ICI`
+- **Reference:** `atm/ams_atm_layer_v3.pr.c:1149` creates `atm_conn_ici`, as `AMSC_CONN_ICI`
   (`ams_atm_api.h:29`), for the data it hands up to the AAL, and sets `primitive` at once
-  (`:1152`); `atm/ams_atm_support_v3.ex.c:8342` creates one for a failure signal.
+  (`:1152`); `atm/ams_atm_support_v3.ex.c:8342` creates one for a failure signal. The format,
+  `atm/atm_conn_ici.ic.m`, declares `primitive` (integer, -1), `atm conn handle` (structure),
+  `payload type` (integer), `failed port` (integer, -1) and `failed link` (integer,
+  OPC_INT_INVALID).
 - **Ours:** `sim/modules/atm/src/formats.cpp:58-66` declares a format of the same name with
   `conn_id`, `vpi`, `vci`, `category`, `clp` and `port`.
 - **What differs:** the name is the same and the layout is not, and one format registry holds one
