@@ -393,6 +393,18 @@ set_source_files_properties(ref/src/pnni_overload_proc.pr.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS
     "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+# ref/src/oms_buffer_pool_demo.pr.c -- -Wswitch, 2 switches, GCC 15.2 of this tree. :174 is over the
+#   pool's creation status and names three of its values, then ends the run whatever the status
+#   was (:192); :306 is over the enqueue verdict and names every value but
+#   OmsC_Buffer_Enqueue_Memory_Alloc_Failed, which our oms_buffer.ex.c returns only when an
+#   allocation fails. The reference's code, kept as written.
+# ref/src/smart_mac_support.ex.c -- nothing beyond the relaxation block.
+set_source_files_properties(ref/src/oms_buffer_pool_demo.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-switch")
+set_source_files_properties(ref/src/smart_mac_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 set_source_files_properties(
   ref/src/mpls_notif_log_support.ex.c
   ref/src/oms_buffer_pk.ex.c
