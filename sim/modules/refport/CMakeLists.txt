@@ -543,3 +543,16 @@ add_test(NAME netlab_refport_flow_gate_cxx
           "$<IF:$<BOOL:${NETLAB_CLANG}>,${NETLAB_CLANG},>"
           ${CMAKE_BINARY_DIR})
 set_tests_properties(netlab_refport_flow_gate_cxx PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 1200)
+
+# Every generated entry point our C++ names must carry the type `vos.h` gives it. Calling through a
+# function pointer of a different type is undefined behaviour at equal widths too, GCC has no check
+# for it, and clang's -fsanitize=function reports it only at run time and only when a test actually
+# calls the pointer. That asymmetry is how `VosT_Obtype` written as `void*` survived in four places
+# through every green GCC round this project has had: finding K46, issue #261. `vos.h` became the
+# layout authority in e4d5059c; this test is what makes that answerable instead of conventional. It
+# reads the typedefs out of `vos.h` and each signature out of the generated file that defines it,
+# so it asserts no type of its own, and it exits 3 rather than 0 if it extracted nothing.
+add_test(NAME netlab_refport_entry_point_types
+  COMMAND ${CMAKE_COMMAND} -E env python3 -I
+          ${CMAKE_CURRENT_SOURCE_DIR}/tests/entry_point_types.py
+          ${CMAKE_CURRENT_SOURCE_DIR})

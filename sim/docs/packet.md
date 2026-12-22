@@ -140,4 +140,28 @@ Depends only on `core` (SimTime). Behaviour requirements only were taken from th
   (`op_pk_nfd_is_set` as a flag rather than a test against zero) needs.
 
 ## Benchmark
-`netlab_packet_bench` (Release, sanitizers off, Apple clang, arm64): default allocator 72.7 ns/packet, pool 54.9 ns/packet (1.32x). Fields are held in a pmr vector so the body, control block and values all come from the pool; individual String/Bytes values still use the heap.
+`netlab_packet_bench` (`sim/modules/packet/bench/bench_pool.cpp`), built with
+`-DCMAKE_BUILD_TYPE=Release -DNETLAB_SANITIZE=OFF` and run with no arguments.
+
+**On this machine the pool's advantage is not measurable under load.** Re-taken 2026-12-22 on
+`02dd31eb`, GCC 15.2.0, 32 cores, **15 consecutive runs with the load average at 44** (other agents'
+full suites were running; no quiet window was available):
+
+| | min | median | max |
+|---|---|---|---|
+| default allocator, ns/packet | 79.0 | 136.8 | 186.6 |
+| packet pool, ns/packet | 74.5 | 102.8 | 188.8 |
+| speed-up the program printed | 0.80x | 1.06x | 1.63x |
+
+The pool was faster in 9 of the 15 runs. The minima, which are the least disturbed runs, give
+74.5 against 79.0 ns - 1.06x. A single earlier run the same day printed 71.3 against 74.3 ns,
+0.96x, and is inside this spread, so it shows nothing on its own. **This table has to be re-taken
+on a quiet machine before it supports a claim either way.**
+
+NOT THIS MACHINE (published 2026-12-08 in `3804a5b0`): the figure this section
+published until 2026-12-22 was default allocator 72.7 ns/packet, pool 54.9 ns/packet (1.32x),
+measured with Apple clang on arm64 - the owner's Mac, where the work was before it moved here. It
+is kept as what was seen there; it was never a measurement of this machine and `sim/CONTRACT.md`
+asks for one.
+
+Fields are held in a pmr vector so the body, control block and values all come from the pool; individual String/Bytes values still use the heap.

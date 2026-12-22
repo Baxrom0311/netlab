@@ -116,8 +116,21 @@ One structural divergence remains, with no protocol effect:
 
 ## Tests
 
-`netlab_bgp_tests`, 188 cases. Every acceptance test of spec 20 has one except test 75, the
-run against the real simulator (an open item).
+`netlab_bgp_tests`, 205 cases. All 77 acceptance tests of spec 20 are now cited by number in a file
+header or a case title; counted on 2026-12-22, 75 of the 77 were, and the two that were not were
+test 20 and test 75.
+
+- **Test 20**, the Restart timer, is covered by `test_network.cpp`: `RESTART_TIMER_VALUE` was 60.0
+  in `constants.hpp` with no assertion reading it. Both halves of the claim are pinned now.
+- **Test 75**, the run against the real simulator, is the only item marked **(reference)** rather
+  than **(computed)**, and it is **half open**. `test_reference_scenarios.cpp` builds the four
+  scenarios and pins our side of the three quantities a comparison can use; the capture from the
+  reference simulator needs the VM and has not been taken, so nothing in the file is yet a
+  comparison. Of spec 20.12's four compared quantities, the UPDATE counts and the Loc-RIB sizes are
+  seed-independent and compared exactly, `BGP.Traffic Sent (bits/sec)` is seed-dependent by exactly
+  one KEEPALIVE and is compared with the keepalive term removed, and the convergence duration is not
+  produced at all, because the `oms_routing_convergence` package that owns it does not exist here
+  (spec 19.5 item 2, 21.1 item 5). See spec 20.12 for the measurements.
 
 | File | Covers |
 |---|---|
@@ -132,8 +145,9 @@ run against the real simulator (an open item).
 | `test_import.cpp` | spec 9.4–9.6, 4.4, 5.4; acceptance tests 15–17, 41–43 |
 | `test_speaker.cpp` | spec 9.7–9.11, 12.4, 14; acceptance tests 35, 36, 57–62, 68, 72 |
 | `test_fsm.cpp` | spec 3.2, 4.2; acceptance tests 1–4 |
-| `test_session.cpp` | session establishment on the real FSMs over the real TCP module; acceptance tests 19, 23–26, 28 |
-| `test_network.cpp` | real topologies, teardown and determinism; acceptance tests 63–65, 67, 73, 74 |
+| `test_session.cpp` | session establishment on the real FSMs over the real TCP module; acceptance tests 14, 18, 19, 23–28, 66 |
+| `test_network.cpp` | real topologies, teardown and determinism; acceptance tests 20, 63–65, 67, 73, 74 |
+| `test_reference_scenarios.cpp` | spec 20.12; our half of acceptance test 75, over a seed list built from pi's decimal blocks |
 
 The network tests put two or more real speakers on the real `tcp` module with a minimal IP relay
 (see the open items). Everything above the transport — both FSMs, the timers, the collision
