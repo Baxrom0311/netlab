@@ -11,7 +11,9 @@ Two rankings, kept apart on purpose (sim/docs/node-models.md section 2a says why
                 names      devices that name it
                 completes  devices it would make model-complete if it landed alone
                 to-1       devices it would bring to exactly one model short if it landed alone
-                source     pr.c (ships as generated C) or pr.m (binary only: nothing to port)
+                source     pr.c (ships as generated C), gen (ships as .pr.m only, and --generated
+                           holds the .pr.c the reference's own op_mko wrote from it) or pr.m
+                           (ships as .pr.m only and nothing was generated: cannot be costed)
                 compiles   whether that .pr.c compiles to an object against our headers
                 +files     reference sources its LINK closure needs that the product does not
                            already carry (the model's own file not counted)
@@ -37,6 +39,15 @@ whose name is a variable (`op_pro_create (proc_model_name, ...)`); `--closure-of
 call by file and line so that it is read rather than assumed away, and the model table marks the
 row `dynamic`.
 
+GENERATED MODELS. 181 of the library's 353 process models ship as .pr.m with no .pr.c. Until
+2026-12-22 this script printed `pr.m` for them and stopped, which put every one of the cheapest
+census moves in the column it could not cost. `op_mko -type pr -m <model>` in the reference
+installation writes the .pr.c the product itself compiles; `--generated DIR` names a directory of
+such files (kept OUTSIDE the repository, with a manifest; ~/netlab-oracles/opnet/ema/src/
+nlgenpr_generate.py produces both) and they join the sources like any other. A reference file of
+the same name wins, and a `_control` subdirectory is never read. Paths of generated files print
+as `generated:<path under DIR>`.
+
 A source that does not compile contributes no object: a closure that needs a symbol only such a
 file defines reports the symbol under `unres`, which is the honest answer -- it cannot link today.
 
@@ -44,7 +55,8 @@ Usage:
     python3 -I sim/tools/opnet/port_rank.py ~/opnet_std/std \\
         --include sim/modules/refport/include:sim/modules/refport/ref/include \\
         --index sim/modules/model/library/devices/index.tsv \\
-        --registry registry.txt --build build --objdir /some/scratch --top 15
+        --registry registry.txt --build build --objdir /some/scratch --top 15 \\
+        --generated ~/netlab-oracles/opnet/generated-pr
 
 `--registry` is one model name per line or whitespace separated; the `registry:` line that
 netlab_device_coverage_tests prints is exactly that list. `--build` is a build directory; every
@@ -165,6 +177,9 @@ def main(argv=None):
     parser.add_argument('--land', action='append', default=[], metavar='MODEL[,MODEL...]',
                         help='what the census becomes if exactly these models are added to the '
                              'registry (repeatable: each use is its own what-if)')
+    parser.add_argument('--generated', default='', metavar='DIR',
+                        help='a directory of .pr.c files op_mko generated from .pr.m-only models, '
+                             'laid out like the reference root')
     parser.add_argument('--closure-of', default='',
                         help='comma-separated model or file base names: print each link closure in full')
     args = parser.parse_args(argv)
@@ -191,6 +206,26 @@ def main(argv=None):
     sources = port_gap.find_sources(root)
     work = [(p, os.path.join(args.objdir, os.path.relpath(p, root) + '.o'),
              include_dirs, reference_include, args.compiler) for p in sources]
+    generated = set()
+    gen_root = os.path.abspath(os.path.expanduser(args.generated)) if args.generated else ''
+    if gen_root:
+        shipped = set(os.path.basename(p) for p in sources)
+        control = os.path.join(gen_root, '_control') + os.sep
+        for p in port_gap.find_sources(gen_root):
+            if p.startswith(control) or os.path.basename(p) in shipped:
+                continue
+            generated.add(p)
+            # A generated file sits where its .pr.m sits in the reference, so a header beside the
+            # .pr.m is found by adding that directory.
+            beside = os.path.join(root, os.path.dirname(os.path.relpath(p, gen_root)))
+            work.append((p, os.path.join(args.objdir, '_generated', os.path.relpath(p, gen_root) + '.o'),
+                         include_dirs + [beside], reference_include, args.compiler))
+        sources = sources + sorted(generated)
+
+    def shown(path):
+        if path in generated:
+            return 'generated:' + os.path.relpath(path, gen_root)
+        return os.path.relpath(path, root)
     objects, failed = {}, []
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
         for path, obj, code in pool.map(compile_object, work):
@@ -282,6 +317,9 @@ def main(argv=None):
 
     print('reference root   %s' % root)
     print('sources          %d, %d compile to an object, %d do not' % (len(sources), len(objects), len(failed)))
+    if gen_root:
+        print('generated        %d read from %s, %d compile to an object'
+              % (len(generated), gen_root, sum(1 for p in generated if p in objects)))
     print('product archives %d, defining %d external symbols' % (len(archives), len(product)))
     print('registry         %d names; library names %d across %d devices; missing %d'
           % (len(have), len(required), len(devices), len(missing)))
@@ -295,14 +333,15 @@ def main(argv=None):
         if path is None:
             rows.append((m, 'pr.m', '-', None, None, '', None))
             continue
+        kind = 'gen' if path in generated else 'pr.c'
         if path not in objects:
-            rows.append((m, 'pr.c', 'no', None, None, '', None))
+            rows.append((m, kind, 'no', None, None, '', None))
             continue
         files, unresolved, ambiguous = closure(path)
         new = [f for f in files if not carried(f)]
         model_closure[m] = (path, new, unresolved)
         dynamic = any(dynamic_calls.get(f) for f in [path] + files)
-        rows.append((m, 'pr.c', 'yes', len(new), len(unresolved),
+        rows.append((m, kind, 'yes', len(new), len(unresolved),
                      ('  ambiguous' if ambiguous else '') + ('  dynamic' if dynamic else ''),
                      len(by_name[path])))
     rows.sort(key=lambda r: (-completes[r[0]], -to_one[r[0]], -names[r[0]], r[0]))
@@ -320,9 +359,9 @@ def main(argv=None):
 
     show('== missing models, by devices completed, then brought to one short, then named (top %d)' % args.top,
          rows[:args.top])
-    portable = [r for r in rows if r[1] == 'pr.c']
+    portable = [r for r in rows if r[1] in ('pr.c', 'gen')]
     portable.sort(key=lambda r: (-completes[r[0]], -to_one[r[0]], -names[r[0]], r[0]))
-    show('== of those, every one that ships as .pr.c (%d)' % len(portable), portable)
+    show('== of those, every one with C to port: shipped as .pr.c, or generated (%d)' % len(portable), portable)
 
     # Components: which unported reference file sits in the most missing models' closures.
     in_models = collections.defaultdict(set)
@@ -337,7 +376,7 @@ def main(argv=None):
                            if n not in product and n not in host and n not in LINKER_SYMBOLS and n not in defines[f]
                            and not definers.get(n))
         deps = [x for x in _files if not carried(x)]
-        comp_rows.append((len(devs), len(models), os.path.relpath(f, root), len(deps), own_unres))
+        comp_rows.append((len(devs), len(models), shown(f), len(deps), own_unres))
     comp_rows.sort(key=lambda r: (-r[0], -r[1], r[3], r[2]))
     print('== unported support components, by devices behind the models that need them (top %d)' % args.top)
     print('   %7s %6s %6s  %-46s %s' % ('devices', 'models', '+deps', 'reference source', 'own unresolved symbols'))
@@ -381,19 +420,19 @@ def main(argv=None):
             continue
         files, unresolved, ambiguous = closure(path)
         print('== closure of %s: %d files, %d not carried, %d unresolved'
-              % (os.path.relpath(path, root), len(files), sum(1 for f in files if not carried(f)), len(unresolved)))
+              % (shown(path), len(files), sum(1 for f in files if not carried(f)), len(unresolved)))
         for f in files:
-            print('   %s %s' % ('carried ' if carried(f) else 'NEEDED  ', os.path.relpath(f, root)))
+            print('   %s %s' % ('carried ' if carried(f) else 'NEEDED  ', shown(f)))
         for child, where in sorted(by_name[path].items()):
-            print('   by name     %s, created in %s' % (child, os.path.relpath(where, root)))
+            print('   by name     %s, created in %s' % (child, shown(where)))
         for f in [path] + files:
             for line, text in dynamic_calls.get(f, ()):
                 print('   NOT FOLLOWED %s:%d op_pro_create (%s, ...): the name is not a literal'
-                      % (os.path.relpath(f, root), line, text))
+                      % (shown(f), line, text))
         for name in sorted(unresolved):
             print('   unresolved  %s' % name)
         for name in sorted(ambiguous):
-            print('   ambiguous   %s: %s' % (name, ' '.join(os.path.relpath(p, root) for p in definers[name])))
+            print('   ambiguous   %s: %s' % (name, ' '.join(shown(p) for p in definers[name])))
         print()
     return 0
 

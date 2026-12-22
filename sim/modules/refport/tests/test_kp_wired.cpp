@@ -67,7 +67,7 @@ struct Seen {
     int    ev_src = -1;
     int    self_id = -2;
     int    ev_ici_value = -1;
-    bool   ev_ici_distinct = false;
+    bool   ev_ici_is_the_block = false;
     // findings K74 and K75
     int    k75_written_after_install = -1;
     bool   k74_pointer_round_trip = false;
@@ -112,6 +112,8 @@ struct Seen {
     bool   sar_is_segment = false;
     // the kernel's numbers across the C boundary (finding K57)
     int    type_self = -1, type_node = -1, type_top = -1, type_queue = -1, type_invalid = -1;
+    std::string top_name;
+    int    fixed_subnets = -1, top_child_nodes = -1;
     Objid  by_name = OPC_OBJID_INVALID;
     int    list_head = -1, list_tail = -1, list_first = -1;
     long long fd_size_set = -1, fd_size_missing = -1;
@@ -276,7 +278,7 @@ private:
             OpT_Int32 n = -1;
             (void)op_ici_attr_get_int32(carried, "n", &n);
             g.ev_ici_value = n;
-            g.ev_ici_distinct = (carried != ici);
+            g.ev_ici_is_the_block = (carried == ici);
         }
         op_ici_destroy(ici);
 
@@ -345,6 +347,14 @@ private:
         g.type_self = op_id_to_type(op_id_self());
         g.type_node = op_id_to_type(op_topo_parent(op_id_self()));
         g.type_top = op_id_to_type(op_topo_parent(op_topo_parent(op_id_self())));
+        {
+            const Objid top = op_topo_parent(op_topo_parent(op_id_self()));
+            char name[64] = "";
+            (void)op_ima_obj_attr_get(top, "name", name);
+            g.top_name = name;
+            g.fixed_subnets = op_topo_object_count(OPC_OBJTYPE_SUBNET_FIX);
+            g.top_child_nodes = op_topo_child_count(top, OPC_OBJMTYPE_NODE);
+        }
         g.type_invalid = op_id_to_type(OPC_OBJID_INVALID);
         g.by_name = op_id_from_name(op_topo_parent(op_id_self()), OPC_OBJTYPE_QUEUE, "queue");
         static int ends[2] = {1, 2};
@@ -576,9 +586,11 @@ TEST_CASE("a pending event answers for its state, its source and its ICI", "[ref
     CHECK(r.seen.ev_state != nullptr);
     // :81 -- the object that scheduled it.
     CHECK(r.seen.ev_src == r.seen.self_id);
-    // :54 -- the ICI installed then, with what was in it. It is the event's own copy here.
+    // :54 -- the ICI installed then, with what was in it: the very block the scheduler created,
+    // as in the reference. Until finding K58 was closed this line pinned the opposite, "it is
+    // the event's own copy here".
     CHECK(r.seen.ev_ici_value == 77);
-    CHECK(r.seen.ev_ici_distinct);
+    CHECK(r.seen.ev_ici_is_the_block);
     CHECK(r.seen.ev_type_of_self == 3);
     // Once it has executed the handle names nothing, and the answer is OPC_NIL.
     CHECK(r.seen.ev_state_after == nullptr);
@@ -729,10 +741,14 @@ TEST_CASE("object types, positions, sizes and queue statistics cross the C bound
     CHECK(r.seen.type_queue == 14);         // OPC_OBJTYPE_QUEUE
     CHECK(r.seen.type_node == 3);           // OPC_OBJTYPE_NDFIX
     CHECK(r.seen.type_invalid == 2147483647);
-    // OURS, and open (finding K70): the object above a node here is the Network, which the
-    // reference does not have -- there it is a subnet, OPC_OBJTYPE_SUBNET_FIX (0). 1000 is a
-    // number no kernel constant has, so that a comparison with one cannot pass by accident.
-    CHECK(r.seen.type_top == 1000);
+    // The object above a node is a fixed subnet named "top", as the reference's is (finding K70,
+    // measured: probe mode 10 printed parent_type=0 for a node's subnet and for object 0, and
+    // counted the top subnet among the fixed ones). Until then this line pinned 1000, a number
+    // of ours for an object type of ours.
+    CHECK(r.seen.type_top == 0);  // OPC_OBJTYPE_SUBNET_FIX, p_objtype_const.h:27
+    CHECK(r.seen.top_name == "top");
+    CHECK(r.seen.fixed_subnets == 1);
+    CHECK(r.seen.top_child_nodes == 1);
     // A type passed IN is translated too: the queue is found by the kernel's number for a queue.
     CHECK(r.seen.by_name == g_queue_module);
     // p_prg_const.h:52-55: HEAD and TAIL were exchanged, so an insert at the head appended.
