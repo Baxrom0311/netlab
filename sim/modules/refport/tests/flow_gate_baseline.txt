@@ -244,3 +244,13 @@ oms_packet_discarder.pr.c  conditional-uninitialized=1
 #   first is read when the simulation has no `ATM Dynamic Routing Protocol`, the second returned
 #   when process discovery does not find exactly one PNNI process.
 pnni_overload_proc.pr.c  sometimes-uninitialized=2
+
+# The tail's second round, 2026-12-23: five generated models and two support files, each with no
+# site (clang 21.1.8, the gate's own run on this branch).
+oms_bgutil_attr_definer.pr.c
+oms_buffer_pool_demo.pr.c
+starburst_end_sim_info.pr.c
+smart_mac_config.pr.c
+smart_mac_support.ex.c
+docsis_attribute_definer.pr.c
+docsis_log_support.ex.c
