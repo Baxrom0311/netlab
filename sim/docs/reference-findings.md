@@ -11148,7 +11148,8 @@ should not spend it again.
   the reference's); `netlab_device_coverage_tests "[k72]"` (the three refused topologies);
   `netlab_refport_tests "[k69]"` pins the two shared-ring figures as known-wrong, with the
   reference's beside them.
-  `netlab_device_coverage_fddi_twins_lineage` and `_bounded` run the FDDI twins under each order,
+  `netlab_device_coverage_fddi_twins_lineage` and `netlab_device_coverage_fddi_twins_bounded`
+  run the FDDI twins under each order,
   and the same case under the default pins the four switches at -3 as known-wrong.
 
 ### K73 — the reference charges a packet only for the fields that are set; here every declared field was charged

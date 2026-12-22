@@ -1506,7 +1506,8 @@ TEST_CASE("each of the fourteen token-ring bridges and switches exchanges BPDUs 
 // under NETLAB_EVENT_ORDER=lineage and =bounded (finding K72's two orders that run the rounds of
 // an instant in turn) the four complete the same spanning tree as the eight, every assertion
 // below, and nothing in the eight changes. The ctest entries
-// netlab_device_coverage_fddi_twins_{lineage,bounded} run this case under each.
+// netlab_device_coverage_fddi_twins_lineage and netlab_device_coverage_fddi_twins_bounded run
+// this case under each.
 TEST_CASE("each of the twelve FDDI bridges and switches brings up the MAC its twin is linked to",
           "[devices][coverage][fddi][links]") {
     struct Twin {
