@@ -203,7 +203,9 @@ inline constexpr int kStatIndexNone = -1;
 inline constexpr int kAnyStatIndex = -2;
 
 // Queue positions: negative values are symbolic, non-negative values are explicit indices.
-enum class QPos : std::int32_t { Head = -1, Tail = -2, Prio = -3 };
+// The kernel's numbers (p_q_const.h:73-75). Head and Tail were exchanged here until finding K57;
+// the position is an int at every KP, so a model that writes the number sees it.
+enum class QPos : std::int32_t { Tail = -1, Head = -2, Prio = -3 };
 enum class QIns : std::uint8_t { Ok, Fail };
 enum class QStat : std::uint8_t {
     PkSize,

@@ -143,6 +143,11 @@ public:
     // Runs every event with time <= t, then now() == t. t == SimTime::max() runs every event
     // with time < max (an event at exactly SimTime::max() means "never" and is unreachable).
     std::expected<void, Error> run_until(SimTime t);
+    // Runs every event with time < t, then now() == t. An event at exactly t stays pending and is
+    // not executed by this call. This is how a run ENDS in the reference: an event scheduled for
+    // exactly the duration is never executed (measured, finding K60), so the two front ends use
+    // this for their last step and run_until for every step before it.
+    std::expected<void, Error> run_before(SimTime t);
     // Runs until no (reachable) event is left anywhere. now() ends at the time of the last
     // executed event (unchanged if nothing ran) and is returned. A model that keeps rearming
     // timers never completes; use run_until for such models.
@@ -201,7 +206,7 @@ private:
     SimTime now_{};
     std::uint64_t windows_ = 0;
     std::uint64_t trace_events_ = 0;
-    std::expected<void, Error> run_loop(SimTime bound, bool to_completion);
+    std::expected<void, Error> run_loop(SimTime bound, bool to_completion, bool inclusive = true);
 };
 
 }  // namespace netlab::kernel

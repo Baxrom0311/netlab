@@ -733,13 +733,14 @@ std::uint64_t Simulation::trace_hash() const {
 }
 
 std::expected<void, Error> Simulation::run_until(SimTime t) { return run_loop(t, false); }
+std::expected<void, Error> Simulation::run_before(SimTime t) { return run_loop(t, false, false); }
 
 std::expected<SimTime, Error> Simulation::run_to_completion() {
     if (auto r = run_loop(SimTime::max(), true); !r) return std::unexpected(r.error());
     return now_;
 }
 
-std::expected<void, Error> Simulation::run_loop(SimTime t, bool to_completion) {
+std::expected<void, Error> Simulation::run_loop(SimTime t, bool to_completion, bool inclusive) {
     Impl& I = *impl_;
     if (I.running) return std::unexpected(Error::Running);
     if (t < now_) return std::unexpected(Error::PastTime);
@@ -748,7 +749,9 @@ std::expected<void, Error> Simulation::run_loop(SimTime t, bool to_completion) {
     if (I.trace_on) I.mod_hash.resize(I.modules.size(), kTraceHashSeed);
 
     const std::size_t P = I.parts.size();
-    const std::int64_t bound_ps = (t == SimTime::max()) ? kInf : t.ps() + 1;  // exclusive
+    // The bound is exclusive. run_until adds one picosecond so that events AT t run; run_before
+    // does not, and they stay in their queues.
+    const std::int64_t bound_ps = (t == SimTime::max()) ? kInf : t.ps() + (inclusive ? 1 : 0);
     const std::int64_t t_ps = t.ps();
     const std::int64_t run_ahead_cap = I.cfg.max_run_ahead.ps();  // kInf == unbounded
     auto& te = I.t_eff;

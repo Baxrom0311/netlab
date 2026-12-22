@@ -197,11 +197,17 @@ the captures): the procedures first, one at a time, in the order they were sched
 whole run and not grouped by module; one scheduled from inside a procedure behind all of those;
 then every module's endsim interrupt; and one scheduled from inside an endsim interrupt is
 refused with the kernel's own sentence and never runs. Until that measurement the interrupts ran
-first here. Three things remain ours and are named: two modules scheduling at the same instant
-are ordered by module creation; 64 rounds of procedures scheduling procedures is reported as an
-error; and the reference loses one endsim interrupt per procedure scheduled during the end,
-which is not reproduced (K59). An event at exactly the duration is K60. No event handle is
-returned, because none of the 52 sites keeps one.
+first here. One thing remains ours and is named: two modules scheduling at the same instant are
+ordered by module creation. The end executes a FIXED number of things -- the procedures already
+scheduled when it begins plus one endsim interrupt per module that enabled it -- and a procedure
+scheduled during it takes the place of whatever is last in line, so a module can lose its endsim
+interrupt to another module's late procedure. That is the reference kernel's behaviour, measured
+in five probe modes and reproduced since 2026-12-22 (K59); it replaced a 64-round limit of our
+own. **An event scheduled for exactly the duration is never executed** (K60, same date, same
+probe): the last step of `run_until(end)` runs events before `end` and then the end phase, where
+until then it ran the events at `end` too. A step that is not final still includes its bound, and
+a run of no duration executes everything at its starting instant, which is also measured. No
+event handle is returned, because none of the 52 sites keeps one.
 
 `op_intrpt_disable(type, index, ...)` / `op_intrpt_enable` / `op_intrpt_enable_all` (the Ethernet
 deference model disables its statistic-wire interrupts during the interframe gap): a disabled

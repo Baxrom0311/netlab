@@ -27,9 +27,11 @@ namespace {
 // propagation delay -> one sink, 1 s of simulated time.
 //   transmission delay = 1024 bit / 1e6 bit/s = 1.024 ms, propagation 1 ms
 //   => a packet sent at t arrives at t + 2.024 ms
-//   sends at t = 0, 0.01, ..., 1.00                        -> 101 packets
+//   sends at t = 0, 0.01, ..., 0.99                        -> 100 packets: the one at t = 1.00 is
+//       at exactly the duration, and the reference never executes an event there (finding K60;
+//       until 2026-12-22 this was 101)
 //   arrivals with t + 0.002024 <= 1.0, i.e. t <= 0.99      -> 100 packets
-constexpr int kSends = 101;
+constexpr int kSends = 100;
 constexpr int kArrivals = 100;
 constexpr double kDelayS = 0.002024;
 

@@ -325,8 +325,9 @@ twelve is a process model. `igrp`'s closure went from 43 files to 33 and is not 
   `op_` spelling and left this one). `ip_addr_v4.ex.c` and `oms_dt.ex.c` were already calling it.
 - `prg_string_hash_table_keys_get` handed out the table's own strings. The kernel's header says
   copies, and the callers free them (K66).
-- `op_pk_encap_pk_access` took its second argument for a field name. It is a format name (K62,
-  open for two things only the reference's kernel can answer).
+- `op_pk_encap_pk_access` took its second argument for a field name. It is a format name (K62;
+  the points only the reference's kernel could answer were measured on 2026-12-22 and matched,
+  and what is left is that copies of an outer packet share the nested one here).
 
 **What is kept on purpose.** `ip_higher_layer_proto_id_find` asks the reference's table first and
 this product's own for a label nobody registered, because the native transports do not register
@@ -335,18 +336,32 @@ name and a test checks that this is what a caller gets.
 
 **The end of a run is now the reference's, measured** (K54, closed): end-of-simulation procedures
 first, in the order they were scheduled across the whole network, then the endsim interrupts;
-scheduling one from inside an endsim interrupt is the reference's recoverable error. Two things
-the same probe measured are NOT reproduced and are open: the reference loses an endsim interrupt
-per procedure scheduled during the end phase (K59), and it never executes an event scheduled for
-exactly the duration, where this product does (K60). `kp::op_ev_valid` means pending or executing
-(K56, closed); a test that asks from outside a process asks the module instead.
+scheduling one from inside an endsim interrupt is the reference's recoverable error. The two
+things the same probe measured and the first round left alone are reproduced since 2026-12-22:
+the end executes a fixed number of things, so a procedure scheduled during it costs some module
+its endsim interrupt (K59, closed), and **an event scheduled for exactly the duration is never
+executed** (K60, closed) -- `kernel::Simulation::run_before` is the exclusive bound both front
+ends use for their last step. K60 changes what every run executes: anything periodic whose
+period divides the duration fires once less than it did, and nineteen assertions in seven suites that
+had counted that last firing were changed, each with its reason beside it. `kp::op_ev_valid`
+means pending or executing (K56, closed); a test that asks from outside a process asks the
+module instead.
 
 **K52 is closed by reading**: of the 52 procedures the shim refused although a KP of that name
 existed, 33 are wired, 17 are refused each with its reason, 2 were never the reference's.
 `sim/tools/opnet/census/no_analogue_vs_kp.py` prints all of them.
 
-**Open, and worth knowing before the next tier.** The reference's constants and ours differ in
-157 places (K57). An installed ICI reaches the receiver as a copy, so a model that leaves the
+**The reference's constants are the kernel's since 2026-12-22** (K57, closed): 157 of the 338
+names `opnet.h` and the `prg_*.h` headers share with the kernel's headers carried a number of
+ours, and now none does. `sim/tools/opnet/census/constants_vs_kernel.py --table` prints every
+name with its kernel header and line, both values, who names it and a class; `--emit-asserts`
+and `--emit-kp-asserts` generate the two blocks of static assertions that hold the values. The
+KP layer keeps `enum class` numbering of its own for seven families and the shim translates
+each by name; nothing crosses by cast any more. Do not add a constant to those headers by
+writing a number: run the tool. The object above a node is a Network here and has no kernel
+type (K70, open).
+
+**Open, and worth knowing before the next tier.** An installed ICI reaches the receiver as a copy, so a model that leaves the
 receiver to destroy it leaks one block per packet here (K58; `ip_rte_slot_forward` is the first
 ported caller that does). The twelve files add file-scope state of their own -- the protocol
 table, the route-record callback table, the path tables, the first-call caches in

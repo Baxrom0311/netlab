@@ -22,7 +22,7 @@ extern "C" {
  * IpT_Address, which ip_addr_v4.h declares as `unsigned int`. */
 typedef unsigned int    PrgT_IP_Address_Value;
 
-#define PRGC_IP_ADDRESS_INVALID_VALUE   ((PrgT_IP_Address_Value) 0xFFFFFFFFu)
+#define PRGC_IP_ADDRESS_INVALID_VALUE   4278124286U
 
 /* The six enumerators are every one in the reference. `Auto`, `Unnumbered` and `No_IP_Address`
  * are the three states that carry no value, and ip_addr_v4.ex.c:4259 branches on exactly those. */
@@ -30,9 +30,9 @@ typedef enum PrgT_IP_Address_Type {
     PrgC_IP_Address_Type_Invalid = 0,
     PrgC_IP_Address_Type_Host = 1,
     PrgC_IP_Address_Type_Subnet = 2,
-    PrgC_IP_Address_Type_Auto = 3,
-    PrgC_IP_Address_Type_Unnumbered = 4,
-    PrgC_IP_Address_Type_No_IP_Address = 5
+    PrgC_IP_Address_Type_Auto = 4,
+    PrgC_IP_Address_Type_Unnumbered = 5,
+    PrgC_IP_Address_Type_No_IP_Address = 6
 } PrgT_IP_Address_Type;
 
 /* A VALUE type, not a handle: ip_addr_v4.ex.c:4220 returns one by value, :4223 declares one as a

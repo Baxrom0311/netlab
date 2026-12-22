@@ -145,12 +145,18 @@ inline constexpr ObjId OPC_OBJID_INVALID = kInvalidObjId;
 // the spelling the standard library uses (235 call sites); OPC_INFINITY occurs once, in a
 // comment, and is kept only as an alias.
 inline constexpr double OPC_DBL_INFINITY = kInfiniteDouble;
-inline constexpr double OPC_DBL_NEG_INFINITY = -kInfiniteDouble;
-inline constexpr double OPC_DBL_INVALID = kDisabledDouble;
-inline constexpr double OPC_DBL_UNDEF = kDisabledDouble;  // UNVERIFIED: value not confirmed
+// The kernel's three other sentinels are three DIFFERENT numbers (p_kp_const.h:35-38 through
+// vos.h's VOSC_NA_DBL_*): until finding K57 all three were -1e100 here, so a model that tested
+// for one could not tell it from the others, nor from an attribute that is merely "disabled"
+// (kDisabledDouble, which is -1e100 because the shipped attribute files say so and is not a
+// kernel constant at all).
+// Written as the kernel writes them (vos.h:261-264): 3 * 1.0E100 is not the double 3e100.
+inline constexpr double OPC_DBL_NEG_INFINITY = -2.0E100;
+inline constexpr double OPC_DBL_INVALID = 3 * 1.0E100;
+inline constexpr double OPC_DBL_UNDEF = 2 * 1.0E100;
 inline constexpr double OPC_INFINITY = OPC_DBL_INFINITY;  // deprecated spelling
-inline constexpr int OPC_LISTPOS_HEAD = -1;
-inline constexpr int OPC_LISTPOS_TAIL = -2;
+inline constexpr int OPC_LISTPOS_HEAD = -2;  // p_prg_const.h:27; exchanged with TAIL until K57
+inline constexpr int OPC_LISTPOS_TAIL = -1;  // p_prg_const.h:26
 inline constexpr std::nullptr_t OPC_NIL = nullptr;
 
 // ---- context (our additions) -----------------------------------------------------------------
@@ -482,9 +488,10 @@ KpStatus op_prg_log_entry_write_t(const ProcessorModule::LogHandle& h, SimTime a
 // What op_prg_log_entry_write_options may suppress. Our log entry keeps the time and the event
 // outside the line's text, so only NO_NODE changes what is written.
 inline constexpr unsigned OPC_LOG_ENTRY_OPTION_NONE = 0u;
-inline constexpr unsigned OPC_LOG_ENTRY_OPTION_NO_EVENT = 1u << 0;
-inline constexpr unsigned OPC_LOG_ENTRY_OPTION_NO_TIME = 1u << 1;
-inline constexpr unsigned OPC_LOG_ENTRY_OPTION_NO_NODE = 1u << 2;
+// The kernel's bits (p_prg_const.h:52-55); NO_SEVERITY, its 1, has no effect here.
+inline constexpr unsigned OPC_LOG_ENTRY_OPTION_NO_EVENT = 4u;
+inline constexpr unsigned OPC_LOG_ENTRY_OPTION_NO_TIME = 2u;
+inline constexpr unsigned OPC_LOG_ENTRY_OPTION_NO_NODE = 8u;
 KpStatus op_prg_log_entry_write_options(const ProcessorModule::LogHandle& h, unsigned options,
                                         std::string_view text);
 KpStatus op_prg_log_handle_severity_set(ProcessorModule::LogHandle& h, int severity);

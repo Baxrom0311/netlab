@@ -501,9 +501,11 @@ TEST_CASE("T14: a zero-window update restarts the persist timer") {
     // puts probes 1.5 s apart. The server's segments at 5, 7 and 9 s each arrive while a persist
     // timer is pending and re-advertise a zero window, so each cancels that timer and re-arms it
     // from its own arrival: the spacing after 4.5 s becomes 2.0 s and the twelve-second run holds
-    // seven probes instead of eight. (Its 3 s segment coincides with a probe and changes
-    // nothing.)
-    const std::vector<double> expect{1.5, 3.0, 4.5, 6.5, 8.5, 10.5, 12.0};
+    // six probes instead of eight. (Its 3 s segment coincides with a probe and changes
+    // nothing.) The slow-timer tick at 12.0 s is at exactly the duration and never runs --
+    // the reference never executes an event at exactly the duration (finding K60) -- so the
+    // seventh probe this list held until 2026-12-22, at 12.0, is not sent.
+    const std::vector<double> expect{1.5, 3.0, 4.5, 6.5, 8.5, 10.5};
     REQUIRE(probes.size() == expect.size());
     for (std::size_t i = 0; i < expect.size(); ++i) CHECK_THAT(probes[i].seconds(), WithinAbs(expect[i], 1e-9));
 }

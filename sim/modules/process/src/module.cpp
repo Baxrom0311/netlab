@@ -563,6 +563,9 @@ KpStatus ProcessorModule::deliver_now(ProcessorModule& dest, Interrupt in, packe
 void ProcessorModule::handle(kernel::Context& ctx, const kernel::Message& msg) {
     const auto* env = static_cast<const Envelope*>(msg.payload.get());
     if (!env) return;
+    // Scheduled for exactly the end of the run: never executed, not counted, and still pending as
+    // far as its handle can tell (finding K60; Network::run_until has the measurement).
+    if (env->type != IntrptType::EndSim && !env->at_end && net_->end_phase()) return;
     ++handled_;
     if (env->ev_id != 0 && env->ev_owner != kInvalidObjId) {
         ProcessorModule* owner = env->ev_owner == self_ ? this : net_->module(env->ev_owner);
