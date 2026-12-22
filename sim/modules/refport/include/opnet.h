@@ -84,7 +84,29 @@ typedef OpT_Int64       OpT_Sar_Size;    /* p_sr_type.h:37 */
 typedef int             Anmid;
 typedef int             Andid;
 typedef OpT_Sar_Size    SimT_Sar_Size;
+/* The kernel's type is `void* (*) (void* org_ptr, size_t size)` (p_pk_type.h:79). The reference's
+ * own copy procedures are NOT of that type on this host: oms_rr.ex.c:399 is
+ * `(void*, unsigned)`, as are gna_apptrack_id_copy, wlan_pk_dhstruct_copy and tdma_pk_dhstruct_copy,
+ * and sip_call_info_fdstruct_copy_proc takes no size at all. On the 32-bit host they were written
+ * for `size_t` IS `unsigned`; here it is not, and with the prototype spelled out five reference
+ * sources stop compiling (port_gap --mode syntax 475 -> 471, measured 2026-12-22). So in C the
+ * parameter list is left open, which is what the reference's sources actually require of it.
+ * Nothing calls through this type yet (finding K6); whatever does must know which of the three
+ * shapes it was handed. */
+#ifdef __cplusplus
 typedef void*           (*SimT_Pk_Fd_Struct_Copy_Proc) (void* org_ptr, size_t size);
+#else
+/* An open parameter list is exactly what -Wstrict-prototypes exists to refuse, and it is meant
+ * here; Clang has the warning on for this module's own C, GCC does not. */
+#  if defined(__clang__)
+#    pragma clang diagnostic push
+#    pragma clang diagnostic ignored "-Wstrict-prototypes"
+#  endif
+typedef void*           (*SimT_Pk_Fd_Struct_Copy_Proc) ();
+#  if defined(__clang__)
+#    pragma clang diagnostic pop
+#  endif
+#endif
 typedef struct SimT_Apptrack_State* Apptrackhandle;
 typedef void*           Modulation_Handle;
 typedef void*           Pattern_Handle;
@@ -160,13 +182,14 @@ typedef void*           VosT_Fun;
  * state variables (79 occurrences, e.g. ethernet/ethernet_mac_v2.pr.c:231). */
 typedef void*           Sbhandle;
 
-/* Log categories. The four enumerators below are every one that occurs in the reference
- * (Configuration 115, Protocol 68, Results 42, Lowlevel 34). */
+/* Log categories, in the kernel's order: kernel_include/p_prg_type.h:46-53. Lowlevel and Results
+ * were the other way round here until 2026-12-22 (finding K57) and Unknown was missing. */
 typedef enum {
     OpC_Log_Category_Configuration = 0,
     OpC_Log_Category_Protocol = 1,
-    OpC_Log_Category_Results = 2,
-    OpC_Log_Category_Lowlevel = 3
+    OpC_Log_Category_Lowlevel = 2,
+    OpC_Log_Category_Results = 3,
+    OpC_Log_Category_Unknown = 4
 } Log_Category;
 
 /* The reference brackets its C declarations with these in 215 places. */
@@ -366,14 +389,14 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
 /* Doubles. The reference's sentinels are the exact values +-1e100, not the IEEE infinities;
  * netlab::process::kInfiniteDouble / kDisabledDouble are the same two values. */
 #define OPC_DBL_INFINITY        1e100
-#define OPC_DBL_NEG_INFINITY    (-1e100)
-#define OPC_DBL_INVALID         (-1e100)
-#define OPC_DBL_UNDEF           (-1e100)
+#define OPC_DBL_NEG_INFINITY    (-2.0E100)
+#define OPC_DBL_INVALID         (3 * 1.0E100)
+#define OPC_DBL_UNDEF           (2 * 1.0E100)
 #define OPC_INFINITY            OPC_DBL_INFINITY
 
 #define OPC_INT_INFINITY        2147483647
-#define OPC_INT_INVALID         (-2147483647 - 1)
-#define OPC_INT_UNDEF           (-2147483647 - 1)
+#define OPC_INT_INVALID         (-2147483645)
+#define OPC_INT_UNDEF           2147483646
 #define OPC_INT64_MIN           (-9223372036854775807LL - 1)
 #define OPC_UINT64_INVALID      0xFFFFFFFFFFFFFFFFULL
 
@@ -407,44 +430,64 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
 #define OPC_COND_ENABLED        1
 
 /* List positions. */
-#define OPC_LISTPOS_HEAD        (-1)
-#define OPC_LISTPOS_TAIL        (-2)
+#define OPC_LISTPOS_HEAD        -2
+#define OPC_LISTPOS_TAIL        -1
 
 /* Queue positions / insertion results / queue statistics. */
-#define OPC_QPOS_HEAD           (-1)
-#define OPC_QPOS_TAIL           (-2)
+#define OPC_QPOS_HEAD           -2
+#define OPC_QPOS_TAIL           -1
 #define OPC_QPOS_PRIO           (-3)
 #define OPC_QINS_OK             0
 #define OPC_QINS_FAIL           1
+/* p_q_const.h:79-92, all eight and the two bounds. This list had seven names the kernel does not
+ * have (PKSIZE_MAX, BITSIZE_MAX, PKSIZE_AVG, BITSIZE_AVG, UNDERFLOWS, DELAY_MAX, UTIL); no
+ * reference source can name them, and with the kernel's numbers adopted they would have aliased
+ * the real ones (finding K57). */
+#define OPC_QSTAT_MAX           7
+#define OPC_QSTAT_MIN           0
+#define OPC_SUBQSTAT_MAX        7
+#define OPC_SUBQSTAT_MIN        0
+#define OPC_QSTAT_IN_PKSIZE     1
+#define OPC_QSTAT_IN_BITSIZE    4
 #define OPC_QSTAT_PKSIZE        0
-#define OPC_QSTAT_BITSIZE       1
-#define OPC_QSTAT_PKSIZE_MAX    2
-#define OPC_QSTAT_BITSIZE_MAX   3
-#define OPC_QSTAT_PKSIZE_AVG    4
-#define OPC_QSTAT_BITSIZE_AVG   5
-#define OPC_QSTAT_OVERFLOWS     6
-#define OPC_QSTAT_UNDERFLOWS    7
-#define OPC_QSTAT_DELAY         8
-#define OPC_QSTAT_DELAY_MAX     9
-#define OPC_QSTAT_FREE_PKSIZE   10
-#define OPC_QSTAT_FREE_BITSIZE  11
-#define OPC_QSTAT_UTIL          12
+#define OPC_QSTAT_BITSIZE       3
+#define OPC_QSTAT_OVERFLOWS     7
+#define OPC_QSTAT_DELAY         6
+#define OPC_QSTAT_FREE_PKSIZE   2
+#define OPC_QSTAT_FREE_BITSIZE  5
 
-/* Interrupt types. */
-#define OPC_INTRPT_INVALID      0
-#define OPC_INTRPT_BEGSIM       1
-#define OPC_INTRPT_ENDSIM       2
-#define OPC_INTRPT_STRM         3
-#define OPC_INTRPT_SELF         4
-#define OPC_INTRPT_REMOTE       5
-#define OPC_INTRPT_PROCESS      6
-#define OPC_INTRPT_STAT         7
-#define OPC_INTRPT_ACCESS       8
-#define OPC_INTRPT_FAIL         9
-#define OPC_INTRPT_RECOVER      10
-#define OPC_INTRPT_REGULAR      11
-#define OPC_INTRPT_PROCEDURE    12
-#define OPC_INTRPT_MCAST        13
+/* Interrupt types, with the kernel's numbers: kernel_include/p_irpt_const.h:22-45, and :55 for
+ * INVALID, which is -VOSC_INT_INFINITY and not a member of the enumeration.
+ *
+ * Until 2026-12-22 these were 0..13 in an order of our own, chosen to equal
+ * netlab::process::IntrptType so that the shim could cast one to the other. Every one of the
+ * fourteen differed from the reference (finding K57). A model that only compares
+ * op_intrpt_type() against the symbol cannot tell; one that prints the number, indexes with it
+ * or orders two of them can, and OPC_INTRPT_INVALID being 0 made it equal to the reference's
+ * OPC_INTRPT_RECOVER. The shim now translates in both directions (c_intrpt / k_intrpt in
+ * src/opnet_c_shim.cpp) and casts nothing. The six kinds this product never raises are listed so
+ * that a model naming one compiles; k_intrpt refuses them. */
+#define OPC_INTRPT_RECOVER              0
+#define OPC_INTRPT_FAIL                 1
+#define OPC_INTRPT_PROCEDURE            2
+#define OPC_INTRPT_SELF                 3
+#define OPC_INTRPT_STRM                 4
+#define OPC_INTRPT_REGULAR              5
+#define OPC_INTRPT_STAT                 6
+#define OPC_INTRPT_REMOTE               7
+#define OPC_INTRPT_BEGSIM               8
+#define OPC_INTRPT_ENDSIM               9
+#define OPC_INTRPT_ESYS_DIRECT          10
+#define OPC_INTRPT_ACCESS               11
+#define OPC_INTRPT_MCAST                12
+#define OPC_INTRPT_PROCESS              13
+#define OPC_INTRPT_ESYS_INTERFACE       14
+#define OPC_INTRPT_ESYS_INTERFACE_EXT   15
+#define OPC_INTRPT_REMOTE_START_RCV     16
+#define OPC_INTRPT_REMOTE_END_RCV       17
+#define OPC_INTRPT_REMOTE_START_XMT     18
+#define OPC_INTRPT_SELF_END_XMT         19
+#define OPC_INTRPT_INVALID              (-2147483647)
 /* `failure intrpts` / `recovery intrpts` scope, and the end-of-simulation time marker that
  * op_intrpt_schedule_call takes in place of a time (52 call sites).
  *
@@ -456,13 +499,13 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
  * among them) logged an error and its end-of-simulation procedure NEVER RAN. Finding K54.
  * oms_ot_support.ex.c:444 also stores the marker in a double and :399/:408 compare a list of
  * times against OPC_DBL_INFINITY, so the two values are distinct in the reference too. */
-#define OPC_INTRPT_LOCAL_ONLY       0
-#define OPC_INTRPT_NETWORK_WIDE     1
+#define OPC_INTRPT_LOCAL_ONLY       1    /* p_irpt_const.h: 1 and 2; 0 and 1 here until K57 */
+#define OPC_INTRPT_NETWORK_WIDE     2
 #define OPC_INTRPT_SCHED_CALL_ENDSIM    -1
 
-#define OPC_PROINV_INDIRECT     0
-#define OPC_PROINV_DIRECT       1
-#define OPC_PROINV_ERROR        2
+#define OPC_PROINV_INDIRECT     1
+#define OPC_PROINV_DIRECT       0
+#define OPC_PROINV_ERROR        -1
 #define OPC_PRO_DESTROY_OPT_NONE    0
 #define OPC_PRO_ID_INVALID      (-1)
 
@@ -472,77 +515,73 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
 #define OPC_TOPO_ASSOC_OUT      1
 #define OPC_TOPO_ASSOC_THROUGH  2
 
-#define OPC_OBJTYPE_INVALID     0
-#define OPC_OBJTYPE_NETWORK     1
-#define OPC_OBJTYPE_NDFIX       2
-#define OPC_OBJTYPE_NODE_FIX    2
-#define OPC_OBJTYPE_PROC        3
-#define OPC_OBJTYPE_QUEUE       4
-#define OPC_OBJTYPE_STRM        5
-#define OPC_OBJTYPE_STATWIRE    6
-#define OPC_OBJTYPE_SUBQ        7
-#define OPC_OBJTYPE_GENERIC     8
-#define OPC_OBJTYPE_NDMOB       9
-#define OPC_OBJTYPE_NODE_MOB    9
-#define OPC_OBJTYPE_NDSAT       10
-#define OPC_OBJTYPE_NODE_SAT    10
-#define OPC_OBJTYPE_SUBNET_FIX  11
-#define OPC_OBJTYPE_SUBNET_MOB  12
-#define OPC_OBJTYPE_SUBNET_SAT  13
-#define OPC_OBJTYPE_LKSIMP      14
-#define OPC_OBJTYPE_LKDUP       15
-#define OPC_OBJTYPE_LKBUS       16
-#define OPC_OBJTYPE_LKTAP       17
-#define OPC_OBJTYPE_PTTX        18
-#define OPC_OBJTYPE_PTRX        19
-#define OPC_OBJTYPE_PTTXCH      20
-#define OPC_OBJTYPE_PTRXCH      21
-#define OPC_OBJTYPE_RATX        22
-#define OPC_OBJTYPE_RARX        23
-#define OPC_OBJTYPE_RATXCH      24
-#define OPC_OBJTYPE_RARXCH      25
-#define OPC_OBJTYPE_BUTX        26
-#define OPC_OBJTYPE_BURX        27
-#define OPC_OBJTYPE_BUTXCH      28
+#define OPC_OBJTYPE_INVALID     2147483647
+#define OPC_OBJTYPE_NDFIX       3
+#define OPC_OBJTYPE_NODE_FIX    3
+#define OPC_OBJTYPE_PROC        13
+#define OPC_OBJTYPE_QUEUE       14
+#define OPC_OBJTYPE_STRM        24
+#define OPC_OBJTYPE_STATWIRE    25
+#define OPC_OBJTYPE_SUBQ        26
+#define OPC_OBJTYPE_GENERIC     45
+#define OPC_OBJTYPE_NDMOB       4
+#define OPC_OBJTYPE_NODE_MOB    4
+#define OPC_OBJTYPE_NDSAT       5
+#define OPC_OBJTYPE_NODE_SAT    5
+#define OPC_OBJTYPE_SUBNET_FIX  0
+#define OPC_OBJTYPE_SUBNET_MOB  1
+#define OPC_OBJTYPE_SUBNET_SAT  2
+#define OPC_OBJTYPE_LKSIMP      6
+#define OPC_OBJTYPE_LKDUP       7
+#define OPC_OBJTYPE_LKBUS       8
+#define OPC_OBJTYPE_LKTAP       9
+#define OPC_OBJTYPE_PTTX        17
+#define OPC_OBJTYPE_PTRX        18
+#define OPC_OBJTYPE_PTTXCH      28
+#define OPC_OBJTYPE_PTRXCH      27
+#define OPC_OBJTYPE_RATX        21
+#define OPC_OBJTYPE_RARX        22
+#define OPC_OBJTYPE_RATXCH      32
+#define OPC_OBJTYPE_RARXCH      31
+#define OPC_OBJTYPE_BUTX        19
+#define OPC_OBJTYPE_BURX        20
+#define OPC_OBJTYPE_BUTXCH      30
 #define OPC_OBJTYPE_BURXCH      29
-#define OPC_OBJTYPE_ANT         30
-#define OPC_OBJTYPE_COMP        31
-#define OPC_OBJTYPE_PATH        32
-#define OPC_OBJTYPE_DEMAND_FLOW 33
-#define OPC_OBJTYPE_DEMAND_CONN 34
-#define OPC_OBJTYPE_WDOMAIN     35
+#define OPC_OBJTYPE_ANT         23
+#define OPC_OBJTYPE_COMP        44
+#define OPC_OBJTYPE_PATH        10
+#define OPC_OBJTYPE_DEMAND_FLOW 12
+#define OPC_OBJTYPE_DEMAND_CONN 11
+#define OPC_OBJTYPE_WDOMAIN     48
 /* Traffic generators: the reference has them, this product does not model them as objects. */
-#define OPC_OBJTYPE_CGEN        36
-#define OPC_OBJTYPE_IGEN        37
+#define OPC_OBJTYPE_CGEN        16
+#define OPC_OBJTYPE_IGEN        15
 
 /* Object META types. The kernel numbers them straight after the last object type
  * (kernel_include/p_obj_mtype_const.h:29-39, `OPC_OBJTYPE_COUNT + n`) and so do we: each is the
  * value of the netlab::process::ObjType::Meta* it means, asserted in opnet_c_shim.cpp. Until
  * finding K48 these were bit masks handed to the KP layer as TYPES, and six of them were the
  * number of an unrelated object type -- LINK was a node, MODULE a queue, NODE the network. */
-#define OPC_OBJMTYPE_SITE       38
-#define OPC_OBJMTYPE_NODE       39
-#define OPC_OBJMTYPE_LINK       40
-#define OPC_OBJMTYPE_MODULE     41
-#define OPC_OBJMTYPE_QPS        42
-#define OPC_OBJMTYPE_XMIT       43
-#define OPC_OBJMTYPE_RECV       44
-#define OPC_OBJMTYPE_CONN       45
-#define OPC_OBJMTYPE_SUBNET     46
-#define OPC_OBJMTYPE_DEMAND     47
-#define OPC_OBJMTYPE_ALL        48
+#define OPC_OBJMTYPE_SITE       49
+#define OPC_OBJMTYPE_NODE       50
+#define OPC_OBJMTYPE_LINK       51
+#define OPC_OBJMTYPE_MODULE     52
+#define OPC_OBJMTYPE_QPS        53
+#define OPC_OBJMTYPE_XMIT       54
+#define OPC_OBJMTYPE_RECV       55
+#define OPC_OBJMTYPE_CONN       56
+#define OPC_OBJMTYPE_SUBNET     57
+#define OPC_OBJMTYPE_DEMAND     58
+#define OPC_OBJMTYPE_ALL        59
 
 /* Attribute (model-interface) value types. */
 #define OPC_IMA_INTEGER         0
 #define OPC_IMA_DOUBLE          1
 #define OPC_IMA_STRING          2
 #define OPC_IMA_TOGGLE          3
-#define OPC_IMA_OBJID           4
-#define OPC_IMA_COMPOUND        5
-#define OPC_IMA_INTEGER64       6
 #define OPC_IMA_NOTIFY_ONLY_WHEN_CHANGED    1
 #define OPC_IMA_PTTXCH_EVENT_PK_DEQUEUE     0
-#define OPC_SELFDESC_CHARACTERISTIC_CONTAINS 0
+#define OPC_SELFDESC_CHARACTERISTIC_CONTAINS 3
 #define OPC_STRING              OPC_IMA_STRING
 
 /* Statistic registration. */
@@ -551,39 +590,48 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
 #define OPC_STAT_INDEX_NONE     (-1)
 
 /* Packet fields. */
-#define OPC_FIELD_TYPE_UNSPEC   0
-#define OPC_FIELD_TYPE_INTEGER  1
-#define OPC_FIELD_TYPE_INTEGER64 2
-#define OPC_FIELD_TYPE_DOUBLE   3
-#define OPC_FIELD_TYPE_STRUCT   4
-#define OPC_FIELD_TYPE_PACKET   5
-#define OPC_FIELD_TYPE_OBJID    6
-#define OPC_FIELD_TYPE_PACKET_ID 7
-#define OPC_FIELD_INDEX_INVALID (-1)
-#define OPC_FIELD_SIZE_INVALID  (-1)
-#define OPC_FIELD_SIZE_UNCHANGED (-2)
+#define OPC_FIELD_TYPE_UNSPEC   0x0FFFFFF
+#define OPC_FIELD_TYPE_INTEGER  0
+#define OPC_FIELD_TYPE_DOUBLE   1
+#define OPC_FIELD_TYPE_STRUCT   2
+#define OPC_FIELD_TYPE_PACKET   4
+#define OPC_FIELD_TYPE_PACKET_ID 6
+/* p_pk_const.h:25-33. INTEGER64 and OBJID stood here; the kernel's names are INT64 and OBJECT_ID
+ * and their numbers are not the ones those two had (finding K57). */
+#define OPC_FIELD_TYPE_FLOATING_POINT 1
+#define OPC_FIELD_TYPE_INFO     3
+#define OPC_FIELD_TYPE_INT64    5
+#define OPC_FIELD_TYPE_OBJECT_ID 7
+#define OPC_FIELD_TYPE_COUNT    8
+#define OPC_FIELD_INDEX_INVALID (-2147483647)
+#define OPC_FIELD_SIZE_INVALID  ((OpT_Packet_Size) 0x7FFFFFFFFFFFFFFDLL)
+#define OPC_FIELD_SIZE_UNCHANGED ((OpT_Packet_Size) 0x7FFFFFFFFFFFFFFELL)
 
 /* Streams. */
-#define OPC_STRM_INVALID        (-1)
-#define OPC_STRM_ALL            (-2)
-#define OPC_PORT_TYPE_STRM      0
+#define OPC_STRM_INVALID        (-2147483647)
+#define OPC_STRM_ALL            -1
+#define OPC_PORT_TYPE_STRM      0    /* p_objtype_const.h:132-133 */
+#define OPC_PORT_TYPE_STAT      1
 
 /* Simulation errors and messages. */
-#define OPC_SIM_ERROR_ABORT         0
-#define OPC_SIM_ERROR_WARNING       1
+#define OPC_SIM_ERROR_ABORT         1
+#define OPC_SIM_ERROR_WARNING       3
 #define OPC_SIM_ERROR_RECOVER       2
-#define OPC_SIM_ERROR_DIAGNOSTIC    3
-#define OPC_SIM_INFO_OUTPUT_FILE_NAME   0
+#define OPC_SIM_ERROR_DIAGNOSTIC    4
+#define OPC_SIM_INFO_OUTPUT_FILE_NAME   8
 
 /* Logging. */
-#define OPC_LOG_ENTRY_OPTION_NO_EVENT   0x1
-#define OPC_LOG_ENTRY_OPTION_NO_NODE    0x2
-#define OPC_LOG_ENTRY_OPTION_NO_TIME    0x4
+/* kernel_include/p_prg_const.h:52-55. NO_EVENT, NO_NODE and NO_TIME were 0x1, 0x2 and 0x4 here
+ * until 2026-12-22 and NO_SEVERITY was missing (finding K57). */
+#define OPC_LOG_ENTRY_OPTION_NO_SEVERITY    (0x1 << 0)
+#define OPC_LOG_ENTRY_OPTION_NO_TIME        (0x1 << 1)
+#define OPC_LOG_ENTRY_OPTION_NO_EVENT       (0x1 << 2)
+#define OPC_LOG_ENTRY_OPTION_NO_NODE        (0x1 << 3)
 
 /* Segmentation-and-reassembly buffers. */
 #define OPC_SAR_BUF_TYPE_SEGMENT        0
-#define OPC_SAR_BUF_TYPE_REASSEMBLY     1
-#define OPC_SAR_BUF_TYPE_RESEGMENT      2
+#define OPC_SAR_BUF_TYPE_RESEGMENT      1    /* p_sr_const.h:25-27; these two were swapped (K57) */
+#define OPC_SAR_BUF_TYPE_REASSEMBLY     2
 #define OPC_SAR_BUF_OPT_DEFAULT         0x0
 #define OPC_SAR_BUF_OPT_PK_BNDRY        0x1
 #define OPC_SAR_BUF_OPT_SEG_PAD         0x2
@@ -591,19 +639,19 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
 #define OPC_SAR_BUF_OPT_FLUSH_TIMED     0x8
 
 /* Transceiver-pipeline transmission-data-attribute indices. */
-#define OPC_TDA_PT_LINK_OBJID           0
-#define OPC_TDA_PT_TX_CH_OBJID          1
-#define OPC_TDA_PT_PK_INSERT_TIME       2
-#define OPC_TDA_RA_TX_CH_OBJID          3
-#define OPC_TDA_RA_RX_OBJID             4
-#define OPC_TDA_RA_MATCH_STATUS         5
-#define OPC_TDA_RA_MATCH_NOISE          6
-#define OPC_TDA_RA_MATCH_VALID          7
-#define OPC_TDA_BU_MAX_INDEX            8
+#define OPC_TDA_PT_LINK_OBJID           15
+#define OPC_TDA_PT_TX_CH_OBJID          16
+#define OPC_TDA_PT_PK_INSERT_TIME       12
+#define OPC_TDA_RA_TX_CH_OBJID          68
+#define OPC_TDA_RA_RX_OBJID             64
+#define OPC_TDA_RA_MATCH_STATUS         15
+#define OPC_TDA_RA_MATCH_NOISE          1
+#define OPC_TDA_RA_MATCH_VALID          0
+#define OPC_TDA_BU_MAX_INDEX            20
 
 /* Application-track handles. */
-#define OPC_APPTRACK_APP_INSTANCE_INVALID   (-1)
-#define OPC_APPTRACK_APP_TYPE_INVALID       (-1)
+#define OPC_APPTRACK_APP_INSTANCE_INVALID   0xFFFFFFFF
+#define OPC_APPTRACK_APP_TYPE_INVALID       0xFFFFFFFF
 #define OPC_PMO_INVALID                     OPC_NIL
 #define OPC_CMO_INVALID                     OPC_NIL
 #define OPC_PRO_HANDLE_INVALID              { OPC_OBJID_INVALID, 0u, 0u }
@@ -612,35 +660,35 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
  * Animation. This product has no animation subsystem; the constants exist so that a model which
  * only mentions them still compiles, and every op_anim_* below aborts if actually called.
  * ---------------------------------------------------------------------------------------- */
-#define OPC_ANIM_ANVID_NONE     (-1)
-#define OPC_ANIM_ID_NIL         (-1)
+#define OPC_ANIM_ANVID_NONE     -4
+#define OPC_ANIM_ID_NIL         (-2)
 #define OPC_ANIM_DEFPROPS       0
-#define OPC_ANIM_RETAIN         0x10000
-#define OPC_ANIM_ERASE_MODE_XOR 0
-#define OPC_ANIM_PIXOP_XOR      0
+#define OPC_ANIM_RETAIN         262144
+#define OPC_ANIM_ERASE_MODE_XOR 2
+#define OPC_ANIM_PIXOP_XOR      6
 #define OPC_ANIM_STYLE_SOLID    0
-#define OPC_ANIM_STYLE_DOTS     1
-#define OPC_ANIM_FONT_OPEN_18   0
-#define OPC_ANIM_ALIGNH_CENTER  0
-#define OPC_ANIM_ALIGNV_BOTTOM  0
+#define OPC_ANIM_STYLE_DOTS     3145728
+#define OPC_ANIM_FONT_OPEN_18   805306368
+#define OPC_ANIM_ALIGNH_CENTER  16777216
+#define OPC_ANIM_ALIGNV_BOTTOM  134217728
 #define OPC_ANIM_COLOR_BLACK    0
-#define OPC_ANIM_COLOR_RED      1
-#define OPC_ANIM_COLOR_GREEN    2
-#define OPC_ANIM_COLOR_BLUE     3
-#define OPC_ANIM_COLOR_CYAN     4
-#define OPC_ANIM_COLOR_YELLOW   5
-#define OPC_ANIM_COLOR_VIOLET   6
-#define OPC_ANIM_COLOR_RGB123   7
-#define OPC_ANIM_COLOR_RGB131   8
-#define OPC_ANIM_COLOR_RGB221   9
-#define OPC_ANIM_COLOR_RGB323   10
+#define OPC_ANIM_COLOR_RED      768
+#define OPC_ANIM_COLOR_GREEN    192
+#define OPC_ANIM_COLOR_BLUE     48
+#define OPC_ANIM_COLOR_CYAN     240
+#define OPC_ANIM_COLOR_YELLOW   960
+#define OPC_ANIM_COLOR_VIOLET   624
+#define OPC_ANIM_COLOR_RGB123   432
+#define OPC_ANIM_COLOR_RGB131   464
+#define OPC_ANIM_COLOR_RGB221   656
+#define OPC_ANIM_COLOR_RGB323   944
 #define OPC_ANIM_MODTYPE_NETWORK    0
 #define OPC_ANIM_MOD_OPTION_NONE    0
-#define OPC_ANIM_OBJTYPE_NODE       0
-#define OPC_ANIM_OBJTYPE_SUBNET     1
+#define OPC_ANIM_OBJTYPE_NODE       1
+#define OPC_ANIM_OBJTYPE_SUBNET     0
 #define OPC_ANIM_OBJTYPE_SIMPLINK   2
 #define OPC_ANIM_OBJTYPE_DUPLINK    3
-#define OPC_ANIM_OBJTYPE_TAPLINK    4
+#define OPC_ANIM_OBJTYPE_TAPLINK    5
 #define OPC_ANIM_OBJ_ATTR_COLOR     0
 #define OPC_ANIM_OBJ_ATTR_ICON      1
 #define OPC_ANIM_OBJ_ATTR_XPOS      2
@@ -841,9 +889,11 @@ extern Compcode     op_intrpt_disable (int intrpt_type, int index, Boolean disca
 extern Compcode     op_intrpt_enable (int intrpt_type, int index);
 extern Compcode     op_intrpt_enable_all (void);
 extern int          op_intrpt_clear_self (void);
-extern Compcode     op_intrpt_port_register (int port_type, int port_index, Prohandle prohandle);
-extern Compcode     op_intrpt_port_deregister (int port_type, int port_index);
-extern Compcode     op_intrpt_type_register (int intrpt_type, Prohandle prohandle);
+/* All three return void in the kernel: irpt_prim_prototypes.h:83-87 and :116-117. They were
+ * declared Compcode here, and refused by the shim, until 2026-12-22 (finding K52). */
+extern void         op_intrpt_port_register (int port_type, int port_index, Prohandle prohandle);
+extern void         op_intrpt_port_deregister (int port_type, int port_index);
+extern void         op_intrpt_type_register (int intrpt_type, Prohandle prohandle);
 
 /* ---- op_ev_* ---- */
 extern Boolean      op_ev_valid (Evhandle evhandle);
@@ -920,8 +970,12 @@ extern Compcode     op_pk_nfd_set_dbl (Packet* pkptr, const char* field_name, do
 extern Compcode     op_pk_nfd_set_objid (Packet* pkptr, const char* field_name, Objid value);
 extern Compcode     op_pk_nfd_set_pkid (Packet* pkptr, const char* field_name, OpT_Packet_Id value);
 extern Compcode     op_pk_nfd_set_pkt (Packet* pkptr, const char* field_name, Packet* value);
+/* pk_prim_prototypes.h:291-294. The two procedures were `void*` here until 2026-12-22, which no
+ * caller noticed because the callers ported so far use the variadic form; oms_rr.ex.c:352 passes
+ * functions, and ISO C does not convert those to `void*` (finding K52). */
 extern Compcode     op_pk_nfd_set_ptr (Packet* pkptr, const char* field_name, void* value,
-                                       void* copy_proc, void* destroy_proc, unsigned size_bytes);
+                                       SimT_Pk_Fd_Struct_Copy_Proc copy_proc,
+                                       SimT_Pk_Fd_Struct_Dealloc_Proc dealloc_proc, int alloc_size);
 extern Compcode     op_pk_nfd_get_int32 (const Packet* pkptr, const char* field_name, OpT_Int32* value_ptr);
 extern Compcode     op_pk_nfd_get_int64 (const Packet* pkptr, const char* field_name, OpT_Int64* value_ptr);
 extern Compcode     op_pk_nfd_get_dbl (const Packet* pkptr, const char* field_name, double* value_ptr);
@@ -934,22 +988,27 @@ extern Compcode     op_pk_nfd_access_read_only_ptr (const Packet* pkptr, const c
 extern Boolean      op_pk_nfd_is_set (const Packet* pkptr, const char* field_name);
 extern Boolean      op_pk_nfd_exists (const Packet* pkptr, const char* field_name);
 extern Compcode     op_pk_nfd_strip (Packet* pkptr, const char* field_name);
-extern int          op_pk_nfd_size (const Packet* pkptr, const char* field_name);
+extern OpT_Packet_Size op_pk_nfd_size (const Packet* pkptr, const char* field_name);   /* pk_prim_prototypes.h:296-297 */
 extern Compcode     op_pk_nfd_size_set (Packet* pkptr, const char* field_name, int size_bits);
 extern int          op_pk_nfd_name_to_index (const Packet* pkptr, const char* field_name);
 extern int          op_pk_nfd_type (const Packet* pkptr, const char* field_name);
 extern int          op_pk_name_to_index (const char* format_name, const char* field_name);
 /* Indexed fields. The 8-argument op_pk_fd_set is (pkptr, index, type, value, size_bits,
  * copy_proc, destroy_proc, size_bytes); the 5-argument form drops the three struct arguments. */
-extern Compcode     op_pk_fd_set_int32 (Packet* pkptr, int index, OpT_Int32 value, int size_bits);
-extern Compcode     op_pk_fd_set_int64 (Packet* pkptr, int index, OpT_Int64 value, int size_bits);
-extern Compcode     op_pk_fd_set_dbl (Packet* pkptr, int index, double value, int size_bits);
-extern Compcode     op_pk_fd_set_objid (Packet* pkptr, int index, Objid value, int size_bits);
-extern Compcode     op_pk_fd_set_pkid (Packet* pkptr, int index, OpT_Packet_Id value, int size_bits);
-extern Compcode     op_pk_fd_set_pkt (Packet* pkptr, int index, Packet* value, int size_bits);
-extern Compcode     op_pk_fd_set_ptr (Packet* pkptr, int index, void* value, int size_bits,
-                                      void* copy_proc, void* destroy_proc, unsigned size_bytes);
-extern Compcode     op_pk_fd_set_info (Packet* pkptr, int index, void* value);
+extern Compcode     op_pk_fd_set_int32 (Packet* pkptr, int index, OpT_Int32 value, OpT_Packet_Size size_bits);
+extern Compcode     op_pk_fd_set_int64 (Packet* pkptr, int index, OpT_Int64 value, OpT_Packet_Size size_bits);
+extern Compcode     op_pk_fd_set_dbl (Packet* pkptr, int index, double value, OpT_Packet_Size size_bits);
+extern Compcode     op_pk_fd_set_objid (Packet* pkptr, int index, Objid value, OpT_Packet_Size size_bits);
+extern Compcode     op_pk_fd_set_pkid (Packet* pkptr, int index, OpT_Packet_Id value, OpT_Packet_Size size_bits);
+extern Compcode     op_pk_fd_set_pkt (Packet* pkptr, int index, Packet* value, OpT_Packet_Size size_bits);
+/* pk_prim_prototypes.h:188-191. */
+extern Compcode     op_pk_fd_set_ptr (Packet* pkptr, int index, void* value, OpT_Packet_Size field_size,
+                                      SimT_Pk_Fd_Struct_Copy_Proc copy_proc,
+                                      SimT_Pk_Fd_Struct_Dealloc_Proc dealloc_proc, int alloc_size);
+/* The third argument is a SIZE, not a value: pk_prim_prototypes.h:180-181 is
+ * `prim_pk_fd_set_info (SimT_Packet*, int field_index, OpT_Packet_Size field_size)`, and the one
+ * call site passes 0 (ip/ip_rte_support.ex.c:2140). It was `void* value` here (finding K52). */
+extern Compcode     op_pk_fd_set_info (Packet* pkptr, int field_index, OpT_Packet_Size field_size);
 extern Compcode     op_pk_fd_get_int32 (const Packet* pkptr, int index, OpT_Int32* value_ptr);
 extern Compcode     op_pk_fd_get_int64 (const Packet* pkptr, int index, OpT_Int64* value_ptr);
 extern Compcode     op_pk_fd_get_dbl (const Packet* pkptr, int index, double* value_ptr);
@@ -965,11 +1024,11 @@ extern Compcode     op_pk_fd_access_read_only_ptr (const Packet* pkptr, int inde
                                                    const void** value_ptr);
 extern Boolean      op_pk_fd_is_set (const Packet* pkptr, int index);
 extern int          op_pk_fd_max_index (const Packet* pkptr);
-extern int          op_pk_fd_size (const Packet* pkptr, int index);
+extern OpT_Packet_Size op_pk_fd_size (const Packet* pkptr, int index);                /* pk_prim_prototypes.h:193-194 */
 extern Compcode     op_pk_fd_strip (Packet* pkptr, int index);
 extern Compcode     op_pk_bcast_unique (Packet* pkptr);
 /* Encapsulation. */
-extern Compcode     op_pk_encap_flag_set (Packet* pkptr, int flag_index);
+extern void         op_pk_encap_flag_set (Packet* pkptr, int flag_index);    /* pk_prim_prototypes.h:125-126 */
 extern Boolean      op_pk_encap_flag_is_set (const Packet* pkptr, int flag_index);
 extern Compcode     op_pk_encap_pk_access (const Packet* pkptr, const char* field_name, Packet** inner_ptr);
 extern Compcode     op_pk_encap_pk_get (Packet* pkptr, const char* field_name, Packet** inner_ptr);
@@ -1091,7 +1150,11 @@ extern Compcode     op_prg_list_sort (List* list_ptr, OpT_Compare_Proc cmp);
 extern void*        op_prg_list_elem_find (const List* list_ptr, OpT_Compare_Proc compare_proc,
                                            const void* key, int* low_pos_ptr, int* high_pos_ptr);
 extern Compcode     op_prg_list_elems_copy (const List* from, List* to);
-extern Compcode     op_prg_list_map (List* list_ptr, void* proc, void* arg);
+/* prg_prim_prototypes.h:77-79 and prg.h:61: returns nothing, and the procedure is called as
+ * mapfun (state, element) -- the state FIRST. */
+typedef int (*PrgT_List_Map_Proc) (void* state, void* element);
+typedef PrgT_List_Map_Proc List_Map_Proc;
+extern void         op_prg_list_map (List* list_ptr, PrgT_List_Map_Proc mapfun, void* state);
 extern void*        op_prg_mem_alloc (size_t size);
 extern void*        op_prg_mem_realloc (void* ptr, size_t size);
 extern void         op_prg_mem_free (void* ptr);
@@ -1106,11 +1169,13 @@ extern Log_Handle   op_prg_log_handle_create (Log_Category category, const char*
  * %s). The two log procedures and the two odb procedures above therefore differ in kind, which
  * only the call sites say. */
 extern void         op_prg_log_entry_write (Log_Handle handle, const char* format, ...);
-extern void         op_prg_log_entry_write_t (Log_Handle handle, double time, const char* text);
-extern void         op_prg_log_entry_write_options (Log_Handle handle, int options, const char* text, ...);
+/* Both are printf-style and return a Compcode: prg_prim_prototypes.h:197-203. write_t took a
+ * fixed text and both returned void here until 2026-12-22 (finding K52). */
+extern Compcode     op_prg_log_entry_write_t (Log_Handle handle, double tval, const char* format, ...);
+extern Compcode     op_prg_log_entry_write_options (Log_Handle handle, int options, const char* format, ...);
 /* By address, unlike the rest of the family: utilities/oms/oms_log_support.ex.c:325 passes
  * `&(oms_loghandle->loghandle)` while op_prg_log_entry_write takes the handle by value. */
-extern void         op_prg_log_handle_severity_set (Log_Handle* handle_ptr, int severity);
+extern Compcode     op_prg_log_handle_severity_set (Log_Handle* handle_ptr, int severity);    /* :205-207 */
 extern void         op_prg_log_handle_destroy (Log_Handle handle);
 /* A NIL-terminated list of lines: 2427 of the 2455 op_prg_odb_print_major calls end in OPC_NIL,
  * and the arity runs from 1 to 8. */
@@ -1121,8 +1186,17 @@ extern Boolean      op_prg_odb_trace_active (void);
 extern Boolean      op_prg_odb_pktrace_active (const Packet* pkptr);
 extern void         op_prg_odb_bkpt (const char* label);
 /* Eight arguments, not three: both reference call sites pass eight. */
-extern Compcode     op_prg_odb_command_register (const char* name, const char* help, void* proc,
-                                                 void* a4, void* a5, void* a6, void* a7, void* a8);
+/* prg_prim_prototypes.h:135-139 and p_prg_type.h:40-41. Eight untyped pointers here until
+ * 2026-12-22 (finding K52). */
+typedef int  (*SimT_Prg_Odb_Command_Callback) (const char* arguments, void* state_ptr);
+typedef void (*SimT_Prg_Odb_State_Destroy) (void* state_ptr);
+typedef SimT_Prg_Odb_Command_Callback   Prg_Odb_Command_Callback;
+typedef SimT_Prg_Odb_State_Destroy      Prg_Odb_State_Destroy;
+extern Compcode     op_prg_odb_command_register (const char* command_name, const char* usage,
+                                                 const char* category, const char* short_desc,
+                                                 const char* long_desc,
+                                                 SimT_Prg_Odb_Command_Callback callback, void* state_ptr,
+                                                 SimT_Prg_Odb_State_Destroy destroy_callback);
 extern Pmohandle    op_prg_pmo_define (const char* name, unsigned size, int capacity);
 extern void*        op_prg_pmo_alloc (Pmohandle handle);
 extern void         op_prg_pmo_dealloc (void* ptr);
@@ -1136,13 +1210,20 @@ extern Cmohandle    op_prg_cmo_define (const char* name);
 extern void*        op_prg_cmo_alloc (Cmohandle handle, size_t size);
 extern void         op_prg_cmo_dealloc (void* ptr);
 extern List*        op_prg_gdf_read (const char* file_name);
-extern Compcode     op_prg_insert_sorted (List* list_ptr, void* element, OpT_Compare_Proc cmp);
-extern void         op_prg_mt_global_lock (void);
-extern void         op_prg_mt_global_unlock (void);
-extern void*        op_prg_mt_mutex_create (void);
-extern void         op_prg_mt_mutex_lock (void* mutex);
-extern void         op_prg_mt_mutex_unlock (void* mutex);
-extern void*        op_prg_random_gen_create (OpT_Int32 seed);
+/* `op_prg_insert_sorted` was declared here until 2026-12-22. It is not a kernel procedure: no
+ * kernel header names it, and its one occurrence in the 555 sources is a COMMENT
+ * (ip/ip_rte_support.ex.c:2775, which means op_prg_list_insert_sorted). Finding K52.
+ *
+ * The lock procedures as prg_prim_prototypes.h:114-130 has them. The two global ones return a
+ * Compcode; the mutex ones take options and a rank at creation and an option when locking, none
+ * of which our declarations had. No reference source calls a mutex procedure at all. */
+typedef struct PrgT_Mutex PrgT_Mutex;
+extern Compcode     op_prg_mt_global_lock (void);
+extern Compcode     op_prg_mt_global_unlock (void);
+extern PrgT_Mutex*  op_prg_mt_mutex_create (int options, int rank, const char* description);
+extern Compcode     op_prg_mt_mutex_lock (PrgT_Mutex* mutex_ptr, int option);
+extern Compcode     op_prg_mt_mutex_unlock (PrgT_Mutex* mutex_ptr);
+extern void*        op_prg_random_gen_create (int seed);    /* :169-170 */
 /* One argument: the single reference call site passes the generator alone. */
 extern OpT_Int32    op_prg_random_integer_gen (void* gen);
 extern double       op_prg_random_double_gen (void* gen);
@@ -1263,8 +1344,11 @@ extern Packet*      op_subq_pk_access (int subq_index, int position);
 extern Boolean      op_subq_empty (int subq_index);
 extern Compcode     op_subq_flush (int subq_index);
 extern double       op_subq_stat (int subq_index, int stat);
-extern Compcode     op_subq_priority_set (int subq_index, double priority);
-extern Compcode     op_subq_sort (int subq_index, OpT_Compare_Proc cmp);
+/* `op_subq_priority_set` was declared here until 2026-12-22. No kernel header names it and no
+ * reference source calls it. `op_subq_sort` takes the subqueue alone and returns nothing
+ * (q_prim_prototypes.h:68-69, op_kp_cover.h:2107-2108); ours took a comparison procedure the
+ * reference has no parameter for. No reference source calls it either. Finding K52. */
+extern void         op_subq_sort (int subq_index);
 extern Boolean      op_q_empty (void);
 extern Compcode     op_q_flush (void);
 extern double       op_q_stat (int stat);
@@ -1276,18 +1360,23 @@ extern double       op_q_wait_time (const Packet* pkptr);
  * with its own name when called, so a passing build is never mistaken for working behaviour.
  * Signatures are the observed arities; argument types are the best reading of the call sites. */
 extern Sbhandle     op_sar_buf_create (int buf_type, int options);
-extern void         op_sar_buf_destroy (Sbhandle buf);
-extern Compcode     op_sar_buf_options_set (Sbhandle buf, int options, double flush_interval);
+/* sar_prim_prototypes.h, each at the line given. Seven of these nine had a return type or a
+ * parameter type of our own until 2026-12-22 (finding K52): sizes are SimT_Sar_Size, which is a
+ * 64-bit integer (p_sr_type.h:37-38) and was `int` or `double` here, and the label of a segmented
+ * packet is a VosT_Int64. */
+extern void         op_sar_buf_destroy (Sbhandle sb_hndl);                                  /* :36 */
+extern void         op_sar_buf_options_set (Sbhandle sb_hndl, int options, double flush_time);   /* :65 */
 extern OpT_Sar_Size op_sar_buf_size (Sbhandle buf);
 extern Boolean      op_sar_pk_is_segment (const Packet* pkptr);
-extern Compcode     op_sar_segbuf_pk_insert (Sbhandle buf, Packet* pkptr, int size);
-extern Packet*      op_sar_srcbuf_seg_remove (Sbhandle buf, int size);
-extern Packet*      op_sar_srcbuf_seg_access (Sbhandle buf, int size);
-extern Compcode     op_sar_srcbuf_bits_flush (Sbhandle buf, double from_bit, double to_bit);
+extern void         op_sar_segbuf_pk_insert (Sbhandle sb_hndl, Packet* parpk_ptr, VosT_Int64 label);   /* :112 */
+extern Packet*      op_sar_srcbuf_seg_remove (Sbhandle sb_hndl, SimT_Sar_Size num_bits);        /* :120 */
+extern Packet*      op_sar_srcbuf_seg_access (Sbhandle sb_hndl, SimT_Sar_Size num_bits);        /* :109 */
+extern Compcode     op_sar_srcbuf_bits_flush (Sbhandle sb_hndl, SimT_Sar_Size first_bit,
+                                              SimT_Sar_Size num_bits);                           /* :116 */
 extern Compcode     op_sar_rsmbuf_seg_insert (Sbhandle buf, Packet* pkptr);
 extern Packet*      op_sar_rsmbuf_pk_remove (Sbhandle buf);
 extern int          op_sar_rsmbuf_pk_count (Sbhandle buf);
-extern Compcode     op_sar_rsmbuf_pk_flush (Sbhandle buf, double age);
+extern void         op_sar_rsmbuf_pk_flush (Sbhandle sb_hndl, double flush_time);              /* :106 */
 /* sys/include/anim_prim_prototypes.h:77 -- `void prim_anim_ime_nobj_update (int anvid, ...)`,
  * which op_kp_cover.h:156 is the cover macro for. Variadic, terminated by OPC_EOL
  * (utilities/oms/oms_failrec_support.ex.c:727-728). */

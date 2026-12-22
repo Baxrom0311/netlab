@@ -230,6 +230,33 @@ arithmetic gives, under contention, a speed multiplier, a multi-tasking table, a
 a background load. It is NOT yet worth anything to a device, because no client of it is ported:
 `server_mgr`, `gna_*` and `ip_dispatch`'s own CPU path are what submit jobs in the reference.
 
+**The second 2026-12-22 move is the support tier, and it moves no figure in the table above** --
+which is what it should do, and the reason the table is repeated here rather than left to be
+assumed: D1 **50**, D2 **46**, D3 **46**, one short **91**, transceiver-free one short **36**,
+registry **97**, before and after, from `netlab_device_coverage_tests` and
+`sim/tools/opnet/port_rank.py` on the same tree. The census counts process models, and the twelve
+files of this tier are the reference's support code, not models: `ip_higher_layer_proto_reg_sup`,
+`ip_mcast_support`, `ip_rte_slot`, `ip_sim_attr_cache`, `umts_gtp_support`, `oms_buffer`,
+`oms_dim_stat_support`, `oms_dl`, `oms_log_support`, `oms_path_support`, `oms_ptree` and `oms_rr`,
+each compiled verbatim into `refport` and each run by a test (`netlab_refport_tests [tier4]` and
+`[ptree]`). What they change is the DISTANCE to the next model, measured by the same tool:
+
+| model | completes | brings to one short | files its closure still needs | unresolved symbols |
+|---|---:|---:|---:|---:|
+| `igrp` | 1 | 10 | 43 -> **33** | 8 |
+| `dhcp_mgr` | 0 | 35 | 41 -> **33** | 8 |
+
+The left-hand figures are the first tier's, from the tool as it was; the right-hand ones are from
+the tool as it is, which now also follows models created by name (`op_pro_create` with a string
+literal), and `igrp`'s 33 include two such children the old count could not see (`mipv6_mgr`,
+created in `mobile_ip/mipv6_sup.ex.c`, and the `mipv6_mn` it creates in turn). 43 - 12 + 2 = 33.
+**`igrp` is not within reach**: what is left is the IP support layer itself (`ip_cmn_rte_table`,
+`ip_rte_support`, `ip_support`, `ip_qos_support`, `ip_acl_support`, sixteen files of it), four
+`mpls` and five `mobile_ip` files, `oms_qm`, `oms_devices`, `oms_micro_sim`, `oms_buffer_pk`,
+`oms_routing_convergence`, its own three `igrp_*` files, and the same eight `Oma_Ot_*` procedures
+nothing defines. Nineteen support files link against the product as it stands with nothing
+added; the tool lists them.
+
 **What these figures measure, stated plainly (2026-12-21).** They are counted against that
 92-name `netlab::process::ProcessModelRegistry`, which **no product code reaches**: every call of
 `register_ref_models` and all 7 calls of `instantiate_device` are in tests, and `netlab info`
@@ -294,15 +321,45 @@ with one channel under a `channel` compound, which the D3 case asserts for all o
 **What a link buys, and what it does not yet.** Two `tr2_switch_adv` devices joined by a duplex
 link on port 0 are built by the `[links]` case: port 0's MAC reaches its transmitter, the link, the
 far receiver and the far MAC by the reference's own walk, and port 1 of each is still the
-unconnected port. The case **does not run them**, and says so: with a link attached,
-`tr_mac_op_v2`'s `init` takes its connected branch. On 2026-12-22 it stopped at the process
-registry's pointer attribute (finding K49); that is answered, and a ring of test stations now
-registers and reaches `shared` or `switched` before it stops at
-`op_pro_create ("tr_llc_interface_v2", ...)` (`tr/tr_mac_op_v2.pr.c:423`), a second process model
-that is not ported. So the fourteen Token Ring devices are D3 exactly as before - they build and
-run, each alone, on their unconnected branch - and a ring still does not form. What stands in the
-way now is one model of 1021 lines, three packet formats no module declares, and a placement rule:
-every token-ring MAC of a network in one partition, and one such network per process (K50).
+unconnected port. The case **does not run them**, and says so. It is no longer a model that
+stands in the way. With a link attached, `tr_mac_op_v2`'s `init` takes its connected branch; on
+2026-12-22 that stopped first at the process registry's pointer attribute (finding K49), then at
+`op_pro_create ("tr_llc_interface_v2", ...)` (`tr/tr_mac_op_v2.pr.c:423`), and both are answered:
+the LLC interface is ported (`tr/tr_llc_interface_v2.pr.c`, 1021 lines, five states, with
+`utilities/oms/oms_vlan_support.ex.c`, 135 lines, verbatim under
+`sim/modules/refport/ref/src` with their provenance marked).
+
+**How far a ring gets now**, on hand-built stations (`sim/modules/refport/tests/test_tr_ring.cpp`;
+GCC 15.2.0, Debug with ASan and UBSan, 2026-12-22):
+
+* A quiet shared ring of two or three stations registers, resolves its ring id and addresses,
+  creates an LLC child per station and comes to rest in `repeat` after five invocations a
+  station: one station spawns the token and the reference parks it, because nobody has a frame
+  (`Tk_Block_Base_Station`, `tr/tr_mac_op_v2.pr.c:678-683`). A switched pair rests in `switched`
+  after three. Nothing ends the run.
+* With a layer above each MAC, registered the way the MAC looks for one, a 1000-bit packet handed
+  to station 0 at 0.1 s is encapsulated by the LLC child in a `tr_mac_fr`, the parked token is
+  released, station 0 transmits on receiving it, and station 1's MAC hands the packet up with
+  station 0's address in the `tr_mac_ind` indication: at 0.100030099 s on three shared stations,
+  0.100026799 s on two, 0.100078000 s on a switched pair. A third station repeats the frame and
+  hands nothing up. The same at 1 and 2 declared partitions and 1, 2, 4 and 8 threads.
+* **Not compared with the reference.** Those times are this build's. No run of the reference's
+  own token ring exists in the validation suite, so the ring is shown to *work*, not to be 1:1.
+
+Two defects of ours were found by getting this far, both in how the kernel shim's untyped packet
+accessors chose between four bytes and eight (finding K69), and two shim procedures the model
+needs are there: `op_intrpt_port_register`, one of the 33 finding K52 wired, and
+`op_pk_format_print_proc_set`, which K52 left refused and of which only the registration is kept
+here - the procedure is recorded and never called, because nothing prints a structure field.
+
+**What is still not done:** the fourteen Token Ring *library devices* have not been run on a
+link. They build, and each runs alone on its unconnected branch, exactly as before, so they are
+D3 as before. Running two of them joined needs their own higher layers above the MAC (the
+devices' `.nd.m` put `arp` and the IP stack there), which is the component tier's work and not
+the MAC's. The placement rule stands: every token-ring MAC of a network in one partition, and one
+network that runs reference models alive at a time (K50; `process.md` section 8.3). The three
+formats the MAC and its child create are declared by the product
+(`sim/modules/refport/src/tr_formats.cpp`).
 
 **How much of the library this sits under.** Counted over the 555 reference sources on 2026-12-22
 by `python3 sim/tools/opnet/census/topo_calls.py` and `topo_devices.py`:

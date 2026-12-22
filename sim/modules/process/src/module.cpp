@@ -367,7 +367,14 @@ KpStatus ProcessorModule::schedule_call_at_end(int code, std::function<void(void
     if (!fn) return kp_fail(KpError::InvalidArgument);
     // Once the run has finished nothing will ever deliver it; saying so is better than keeping it.
     if (net_->finished()) return kp_fail(KpError::SimEnded);
-    end_calls_.push_back(EndCall{code, std::move(fn), arg, cur_proc_ ? cur_proc_->self() : root_});
+    if (net_->delivering_endsim()) {
+        // The reference kernel's own words, and its behaviour: a recoverable error, the procedure
+        // never runs, the run goes on (measured; Network::run_until has the provenance).
+        net_->report(RunError{RunError::Kind::Kp, self_,
+                              "Cannot schedule endsim procedure call during delivery of ENDSIM interrupts", now()});
+        return kp_fail(KpError::SimEnded);
+    }
+    end_calls_.push_back(EndCall{code, std::move(fn), arg, cur_proc_ ? cur_proc_->self() : root_, now()});
     return {};
 }
 
@@ -556,6 +563,9 @@ KpStatus ProcessorModule::deliver_now(ProcessorModule& dest, Interrupt in, packe
 void ProcessorModule::handle(kernel::Context& ctx, const kernel::Message& msg) {
     const auto* env = static_cast<const Envelope*>(msg.payload.get());
     if (!env) return;
+    // Scheduled for exactly the end of the run: never executed, not counted, and still pending as
+    // far as its handle can tell (finding K60; Network::run_until has the measurement).
+    if (env->type != IntrptType::EndSim && !env->at_end && net_->end_phase()) return;
     ++handled_;
     if (env->ev_id != 0 && env->ev_owner != kInvalidObjId) {
         ProcessorModule* owner = env->ev_owner == self_ ? this : net_->module(env->ev_owner);

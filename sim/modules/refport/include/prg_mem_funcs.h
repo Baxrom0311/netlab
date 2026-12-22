@@ -16,7 +16,10 @@ extern "C" {
 extern void*    prg_mem_alloc (size_t size);
 extern void*    prg_mem_realloc (void* ptr, size_t size);
 extern void     prg_mem_free (void* ptr);
-extern void     prg_mem_copy (void* dest, const void* src, size_t size);
+/* SOURCE FIRST: prg_mem_funcs.h:71 of the reference's kernel headers is
+ * `prg_mem_copy (void * from_ptr, void * to_ptr, size_t size)`. Until 2026-12-22 this line and its
+ * definition had the destination first, so every reference caller copied the wrong way (K65). */
+extern void     prg_mem_copy (void* from_ptr, void* to_ptr, size_t size);
 extern void*    prg_mem_copy_create (const void* src, size_t size);
 
 /* Pooled memory objects. prg_pmo_define takes (name, element size, capacity) and hands back the

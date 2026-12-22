@@ -14,6 +14,12 @@ KpError::Unimplemented counts as not implemented, any other body as implemented.
 signature can carry what the reference's call passes is NOT checked -- several of these stand
 refused for that reason and correctly -- so the list is of names to look at, not of defects.
 
+The 52 this found on 2026-12-22 were then read one by one against the kernel's prototypes and the
+reference's call sites. A name that stays refused AFTER that reading is declared NETLAB_REFUSED,
+with the reason in the message it aborts with; those are listed separately, reason and all, and
+are not counted as "refused while implemented" again -- the reading is what the count asked for.
+A name under NETLAB_NO_ANALOGUE with a body in kp.cpp is therefore NEW since the reading.
+
 Reads this tree only. Run:  python3 sim/tools/opnet/census/no_analogue_vs_kp.py
 """
 import glob
@@ -47,6 +53,48 @@ def refused():
             if len(args) >= 2 and re.fullmatch(r"\s*[A-Za-z_0-9]+\s*", args[1]):
                 names.add(args[1].strip())
     return sorted(names)
+
+
+def refused_with_reason():
+    """[(name, reason)] for every NETLAB_REFUSED (ret, name, params, why) in the shim."""
+    out = []
+    src = os.path.join(MODULES, "refport", "src")
+    for f in sorted(glob.glob(os.path.join(src, "*.cpp"))):
+        text = open(f).read()
+        macros = dict((m.group(1), " ".join(re.findall(r'"((?:[^"\\]|\\.)*)"', m.group(2))))
+                      for m in re.finditer(r"^#define (NETLAB_K[0-9A-Z_]+)((?:.*\\\n)*.*)$", text, re.M))
+        for m in re.finditer(r"^NETLAB_REFUSED\(", text, re.M):
+            # split the macro's arguments at top-level commas; a string literal is opaque
+            depth, i, args, in_string = 1, m.end(), [""], False
+            while depth and i < len(text):
+                c = text[i]
+                if in_string:
+                    if c == "\\":
+                        args[-1] += text[i:i + 2]
+                        i += 2
+                        continue
+                    in_string = c != '"'
+                elif c == '"':
+                    in_string = True
+                elif c == "(":
+                    depth += 1
+                elif c == ")":
+                    depth -= 1
+                elif c == "," and depth == 1:
+                    args.append("")
+                    i += 1
+                    continue
+                if depth:
+                    args[-1] += c
+                i += 1
+            if len(args) < 4:
+                continue
+            tail = ",".join(args[3:])
+            reason = "".join(re.findall(r'"((?:[^"\\]|\\.)*)"', tail))
+            for word in re.findall(r"NETLAB_K[0-9A-Z_]+", re.sub(r'"(?:[^"\\]|\\.)*"', "", tail)):
+                reason += macros.get(word, word)
+            out.append((args[1].strip(), reason))
+    return sorted(out)
 
 
 def bodies(kp, name):
@@ -90,6 +138,11 @@ def main():
     print()
     for n, line in implemented:
         print("  %-44s kp.cpp:%d" % (n, line))
+    reasoned = refused_with_reason()
+    print()
+    print("refused by name after being read (NETLAB_REFUSED), each with its reason: %d" % len(reasoned))
+    for n, why in reasoned:
+        print("  %-40s %s" % (n, why))
 
 
 if __name__ == "__main__":

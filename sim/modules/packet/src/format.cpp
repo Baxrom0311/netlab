@@ -50,7 +50,15 @@ Result<std::shared_ptr<const Format>> Format::make(FormatDef def) {
             case FieldKind::UInt:
             case FieldKind::Int:
                 if (fd.sizing != FieldSizing::Declared) return bad("an integer field has no value-derived width");
-                if (fd.bits > 64) return bad("integer width must be 0..64");
+                // A SIGNED integer may be declared wider than 64 bits (finding K51): the reference
+                // separates what a field holds from what it adds to the packet, and its own
+                // tr/tr_mac_fr.pk.m declares `type` an integer of 168 bits. The value is still an
+                // int64 with no range narrower than that; the width is charged in full; and such
+                // a format is not serializable, there being no rule for the bits above the 64th.
+                // UInt is this product's own kind and no reference format reaches it, so it keeps
+                // its bound.
+                if (fd.bits > 64 && fd.kind == FieldKind::UInt) return bad("unsigned integer width must be 0..64");
+                if (fd.bits > 64) ser = false;
                 // Width 0 is a pseudo field: it carries a value of unrestricted range but adds
                 // nothing to the packet's size, the way the application-layer packet formats of
                 // the reference library declare every field. Such a format is not serializable.

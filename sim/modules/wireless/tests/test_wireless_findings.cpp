@@ -332,16 +332,19 @@ TEST_CASE("W11: an oversized or zero-length MSDU is refused and counted as a buf
         WlanMac* mb = s.mac_of(b);
         REQUIRE(ma != nullptr);
         // Every MSDU offered is refused, nothing reaches the air, and nothing is delivered.
-        CHECK(ma->dropped_overflow() == 41);
+        // 40 MSDUs: one every 10 ms from 0.1 s, and the one due at 0.5 s, exactly the duration,
+        // is never generated -- the reference never executes an event there (finding K60).
+        // Until 2026-12-22 the three sections of this case counted it: 41, and 82 samples.
+        CHECK(ma->dropped_overflow() == 40);
         CHECK(ma->fragments_sent() == 0);
         CHECK(mb->msdus_delivered() == 0);
         // And each refusal is a 24000-bit sample under the buffer-overflow statistic, which is
         // where the reference puts a size refusal - not under a statistic of its own.
         const auto drops = s.stat_values(a.mac, stat::kDroppedOverflowBits);
-        REQUIRE(drops.size() == 82);          // one value and one zero per refusal
+        REQUIRE(drops.size() == 80);          // one value and one zero per refusal
         double sum = 0.0;
         for (const double v : drops) sum += v;
-        CHECK(sum == 41.0 * 24000.0);
+        CHECK(sum == 40.0 * 24000.0);
     }
 
     SECTION("over the maximum, with Large Packet Processing enabled and a legal fragment: carried") {
@@ -378,7 +381,7 @@ TEST_CASE("W11: an oversized or zero-length MSDU is refused and counted as a buf
 
         WlanMac* ma = s.mac_of(a);
         WlanMac* mb = s.mac_of(b);
-        CHECK(ma->dropped_overflow() == 41);
+        CHECK(ma->dropped_overflow() == 40);  // 41 until K60; see the first section
         CHECK(ma->fragments_sent() == 0);
         CHECK(mb->msdus_delivered() == 0);
     }
@@ -399,7 +402,7 @@ TEST_CASE("W11: an oversized or zero-length MSDU is refused and counted as a buf
 
         WlanMac* ma = s.mac_of(a);
         WlanMac* mb = s.mac_of(b);
-        CHECK(ma->dropped_overflow() == 41);
+        CHECK(ma->dropped_overflow() == 40);  // 41 until K60; see the first section
         CHECK(ma->fragments_sent() == 0);
         CHECK(mb->msdus_delivered() == 0);
     }
@@ -533,12 +536,14 @@ TEST_CASE("W12: Wireless LAN.Network Load is registered per BSS and written on e
 
     // And it really is keyed on the BSS: nothing was written under another BSS's key.
     CHECK(s.n().global_stat(stat::kGlobalNetworkLoad, 9).empty());
-    // The run is deterministic, so the counts are exact: 91 MSDUs offered in the 0.9 s the
-    // source is running, 182 samples, 91 * 8184 = 744 744 bits. Before the fix the series did
-    // not exist at all and every one of these read zero.
-    CHECK(nonzero == 91);
-    CHECK(per_bss.size() == 182);
-    CHECK(net_sum == 744'744.0);
+    // The run is deterministic, so the counts are exact: 90 MSDUs offered in the 0.9 s the
+    // source is running, 180 samples, 90 * 8184 = 736 560 bits. Before the fix the series did
+    // not exist at all and every one of these read zero. (91, 182 and 744 744 until
+    // 2026-12-22: the 91st was the MSDU due at exactly the duration, which the reference never
+    // generates -- finding K60.)
+    CHECK(nonzero == 90);
+    CHECK(per_bss.size() == 180);
+    CHECK(net_sum == 736'560.0);
 }
 
 // ---- W2: the twelve traffic-volume statistics are rectangles, not impulses --------------------

@@ -59,7 +59,9 @@ TEST_CASE("simple_source with the shipped defaults", "[trafgen]") {
     g.run(20);
     CHECK(g.net.errors().empty());
     const auto times = g.send_times();
-    REQUIRE(times.size() == 11);  // t = 10, 11, ... 20
+    // t = 10, 11, ... 19. The packet due at t = 20 is at exactly the duration and is never
+    // generated: the reference never executes an event at exactly the duration (finding K60). 11 until 2026-12-22.
+    REQUIRE(times.size() == 10);
     for (std::size_t i = 0; i < times.size(); ++i) CHECK_THAT(times[i], WithinAbs(10.0 + static_cast<double>(i), 1e-9));
     for (const auto& s : g.stat("Generator.Packet Size (bits)")) CHECK(s.value == 1024);
     // The interarrival statistic is written by the transition executive from the value the
@@ -68,10 +70,12 @@ TEST_CASE("simple_source with the shipped defaults", "[trafgen]") {
     const auto ia = g.stat("Generator.Packet Interarrival Time (secs)");
     REQUIRE(ia.size() == times.size());
     for (std::size_t i = 0; i < ia.size(); ++i) CHECK_THAT(ia[i].value, WithinAbs(1.0, 1e-12));
-    // every packet but the last reached the sink before the run ended (1 ms link delay)
+    // Every packet reached the sink before the run ended (1 ms link delay). Until 2026-12-22
+    // this was "every packet but the last": the last was the one generated at exactly the
+    // duration, which is no longer generated (finding K60).
     const auto* received = g.net.local_stat(g.sink, "Traffic Sink.Traffic Received (packets)");
     REQUIRE(received);
-    CHECK(received->size() == times.size() - 1);
+    CHECK(received->size() == times.size());
 }
 
 TEST_CASE("simple_source Stop Time and the Infinity symbol", "[trafgen]") {

@@ -28,11 +28,11 @@ typedef struct PrgT_Graph_Edge      PrgT_Graph_Edge;
 typedef int                         PrgT_Graph_State_ID;
 
 typedef enum PrgT_Graph_Element_Type {
-    PrgC_Graph_Element_Graph = 0,
-    PrgC_Graph_Element_Vertex = 1,
-    PrgC_Graph_Element_Edge = 2,
-    PrgC_Graph_Element_Set_All = 3,
-    PrgC_Graph_Element_Set_Outgoing = 4
+    PrgC_Graph_Element_Graph = 2,
+    PrgC_Graph_Element_Vertex = 0,
+    PrgC_Graph_Element_Edge = 1,
+    PrgC_Graph_Element_Set_All = 0,
+    PrgC_Graph_Element_Set_Outgoing = 1
 } PrgT_Graph_Element_Type;
 
 /* Simplex is the only edge kind any reference call site asks for. */

@@ -37,11 +37,11 @@ extern PrgT_List*       prg_str_decomp (const char* string, const char* delimite
 /* Formatting. Five arguments: value, field width, number of decimals, destination buffer, and an
  * option mask of the PRGC_STRING_FROM_* flags below. */
 #define PRGC_STRING_FROM_DOUBLE_NONE                    0x0
-#define PRGC_STRING_FROM_DOUBLE_PAD_LEAD_SPACES         0x1
-#define PRGC_STRING_FROM_DOUBLE_PAD_TRAIL_ZEROS         0x2
-#define PRGC_STRING_FROM_DOUBLE_REMOVE_TRAIL_ZEROS      0x4
-#define PRGC_STRING_FROM_DOUBLE_NO_THOUSAND_SEPARATOR   0x8
-#define PRGC_STRING_FROM_INT_PAD_LEAD_SPACES            0x1
+#define PRGC_STRING_FROM_DOUBLE_PAD_LEAD_SPACES         8
+#define PRGC_STRING_FROM_DOUBLE_PAD_TRAIL_ZEROS         32
+#define PRGC_STRING_FROM_DOUBLE_REMOVE_TRAIL_ZEROS      128
+#define PRGC_STRING_FROM_DOUBLE_NO_THOUSAND_SEPARATOR   1
+#define PRGC_STRING_FROM_INT_PAD_LEAD_SPACES            8
 
 extern PrgT_Compcode    prg_string_double_format (double value, int width, int decimals,
                                                   char* out_string, int options);
@@ -70,7 +70,7 @@ extern PrgT_Compcode    prg_string_double_unlocalize (char* string);
 
 /* Regular expressions. Five arguments: subject, pattern, options, and two out parameters for the
  * matched range, both passed as OPC_NIL at all six reference sites. */
-#define PRGC_STR_REGEXP_OPT_IGNORE_CASE     0x1
+#define PRGC_STR_REGEXP_OPT_IGNORE_CASE     16
 extern PrgT_Boolean     prg_string_regexp_match (const char* string, const char* pattern, int options,
                                                  int* start_ptr, int* length_ptr);
 

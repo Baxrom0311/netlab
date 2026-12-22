@@ -145,12 +145,18 @@ inline constexpr ObjId OPC_OBJID_INVALID = kInvalidObjId;
 // the spelling the standard library uses (235 call sites); OPC_INFINITY occurs once, in a
 // comment, and is kept only as an alias.
 inline constexpr double OPC_DBL_INFINITY = kInfiniteDouble;
-inline constexpr double OPC_DBL_NEG_INFINITY = -kInfiniteDouble;
-inline constexpr double OPC_DBL_INVALID = kDisabledDouble;
-inline constexpr double OPC_DBL_UNDEF = kDisabledDouble;  // UNVERIFIED: value not confirmed
+// The kernel's three other sentinels are three DIFFERENT numbers (p_kp_const.h:35-38 through
+// vos.h's VOSC_NA_DBL_*): until finding K57 all three were -1e100 here, so a model that tested
+// for one could not tell it from the others, nor from an attribute that is merely "disabled"
+// (kDisabledDouble, which is -1e100 because the shipped attribute files say so and is not a
+// kernel constant at all).
+// Written as the kernel writes them (vos.h:261-264): 3 * 1.0E100 is not the double 3e100.
+inline constexpr double OPC_DBL_NEG_INFINITY = -2.0E100;
+inline constexpr double OPC_DBL_INVALID = 3 * 1.0E100;
+inline constexpr double OPC_DBL_UNDEF = 2 * 1.0E100;
 inline constexpr double OPC_INFINITY = OPC_DBL_INFINITY;  // deprecated spelling
-inline constexpr int OPC_LISTPOS_HEAD = -1;
-inline constexpr int OPC_LISTPOS_TAIL = -2;
+inline constexpr int OPC_LISTPOS_HEAD = -2;  // p_prg_const.h:27; exchanged with TAIL until K57
+inline constexpr int OPC_LISTPOS_TAIL = -1;  // p_prg_const.h:26
 inline constexpr std::nullptr_t OPC_NIL = nullptr;
 
 // ---- context (our additions) -----------------------------------------------------------------
@@ -186,8 +192,8 @@ KpResult<Evhandle> op_intrpt_schedule_call(double at_seconds, int code, std::fun
 // `op_intrpt_schedule_call (OPC_INTRPT_SCHED_CALL_ENDSIM, code, proc, state)`. The reference
 // spells it as a TIME ARGUMENT of -1 (kernel_include/p_irpt_const.h:52); here it is its own
 // procedure, so that a time and the marker cannot be mistaken for each other. Not an op_* name
-// because the reference has none for it. ProcessorModule::schedule_call_at_end says what the
-// ordering is and that it is ours.
+// because the reference has none for it. Network::run_until says what the ordering is and how
+// it was measured on the reference.
 KpStatus schedule_call_at_endsim(int code, std::function<void(void*)> fn, void* arg);
 KpStatus op_intrpt_force_remote(int code, ObjId module);
 KpStatus op_intrpt_disable(IntrptType type, int index, bool discard_pending = false);
@@ -482,9 +488,10 @@ KpStatus op_prg_log_entry_write_t(const ProcessorModule::LogHandle& h, SimTime a
 // What op_prg_log_entry_write_options may suppress. Our log entry keeps the time and the event
 // outside the line's text, so only NO_NODE changes what is written.
 inline constexpr unsigned OPC_LOG_ENTRY_OPTION_NONE = 0u;
-inline constexpr unsigned OPC_LOG_ENTRY_OPTION_NO_EVENT = 1u << 0;
-inline constexpr unsigned OPC_LOG_ENTRY_OPTION_NO_TIME = 1u << 1;
-inline constexpr unsigned OPC_LOG_ENTRY_OPTION_NO_NODE = 1u << 2;
+// The kernel's bits (p_prg_const.h:52-55); NO_SEVERITY, its 1, has no effect here.
+inline constexpr unsigned OPC_LOG_ENTRY_OPTION_NO_EVENT = 4u;
+inline constexpr unsigned OPC_LOG_ENTRY_OPTION_NO_TIME = 2u;
+inline constexpr unsigned OPC_LOG_ENTRY_OPTION_NO_NODE = 8u;
 KpStatus op_prg_log_entry_write_options(const ProcessorModule::LogHandle& h, unsigned options,
                                         std::string_view text);
 KpStatus op_prg_log_handle_severity_set(ProcessorModule::LogHandle& h, int severity);
@@ -639,6 +646,18 @@ KpResult<std::vector<ObjId>> topo_connecting(ObjId from, ObjId to, ObjType type)
 // it is what the refport shim asks before it lets reference code WRITE an attribute of an object
 // it does not own (finding K50).
 KpResult<bool> object_in_callers_partition(ObjId obj);
+// Whether the calling process may READ an attribute of `obj` (finding K50): always, for an object
+// of its own partition; for another partition's, only if nothing has written the object's
+// attributes during this run -- and the read is recorded, so that a later write is refused
+// instead (Network::note_foreign_read). op_ima_obj_attr_set answers KpError::CrossPartition for
+// that later write. Not a reference procedure: the refport shim asks it before every attribute
+// read reference code makes.
+KpResult<bool> attr_read_allowed(ObjId obj);
+// The other side: records a write during the run and answers false when another partition has
+// already read the object. op_ima_obj_attr_set asks it itself; the shim asks first to refuse by name.
+KpResult<bool> attr_write_allowed(ObjId obj);
+// Network::note_shared_state_use for the calling process's partition. Not a reference procedure.
+KpResult<bool> shared_state_use_allowed(std::string_view name, bool write);
 KpResult<ObjId> op_topo_object(ObjType type, int index);
 KpResult<int> op_topo_object_count(ObjType type);
 

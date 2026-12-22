@@ -196,7 +196,10 @@ TEST_CASE("the Bit Usage Counter statistic is the value each interval reached",
     // This case is about the Tc TIMER, so it asks for one: the reference's default, timer
     // management efficiency, runs none on a policing PVC (finding F13, tests/test_sim_efficiency.cpp).
     set_sim_efficiency(r.net.network(), SimEfficiency::None);
-    REQUIRE(r.net.run(sec(0.6)));
+    // 0.65 s and not 0.6: the interval timer due at exactly the duration never runs (the
+    // reference never executes an event there, finding K60), and the sample this case ends on
+    // is the one written at 0.6. Until 2026-12-22 the run was 0.6 s long and relied on it.
+    REQUIRE(r.net.run(sec(0.65)));
     const auto samples = r.net.stat(r.a, stat_name::kPvcBitUsageCounter, 0);
     REQUIRE(samples.size() >= 5);
     for (std::size_t k = 0; k < 5; ++k) {
