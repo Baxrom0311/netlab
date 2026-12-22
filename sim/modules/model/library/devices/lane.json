@@ -1,6 +1,6 @@
 {
  "format_major": 1,
- "format_minor": 1,
+ "format_minor": 3,
  "name": "opnet_lane_devices",
  "description": "Device structures of the OPNET Modeler 14.5 lane node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
  "node_models": [
@@ -810,7 +810,19 @@
      "dst_stat": "1"
     }
    ],
-   "description": "Ethernet Lane Bridge"
+   "description": "Ethernet Lane Bridge",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "bridge"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethernet_ethlane2_router_adv",
@@ -1916,7 +1928,19 @@
      "dst_stat": "1"
     }
    ],
-   "description": "IP Router"
+   "description": "IP Router",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethlane_server_adv",
@@ -2394,7 +2418,19 @@
      "dst_index": 3
     }
    ],
-   "description": "Ethernet Lane Server"
+   "description": "Ethernet Lane Server",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "server"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethlane_service_adv",
@@ -2656,7 +2692,19 @@
      "dst_index": 0
     }
    ],
-   "description": "Ethernet Lane Service"
+   "description": "Ethernet Lane Service",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "lane service"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethlane_wkstn_adv",
@@ -3134,7 +3182,19 @@
      "dst_index": 3
     }
    ],
-   "description": "Ethernet Lane Workstation"
+   "description": "Ethernet Lane Workstation",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "workstation"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "tr2_trlane2_bridge_adv",
@@ -3862,7 +3922,19 @@
      "dst_index": 0
     }
    ],
-   "description": "Token-Ring Lane Bridge"
+   "description": "Token-Ring Lane Bridge",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "bridge"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "tr_trlane2_router_adv",
@@ -4928,7 +5000,19 @@
      "dst_index": 0
     }
    ],
-   "description": "IP Router"
+   "description": "IP Router",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "trlane_server_adv",
@@ -5406,7 +5490,19 @@
      "dst_index": 3
     }
    ],
-   "description": "Token Ring Lane Server"
+   "description": "Token Ring Lane Server",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "server"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "trlane_service_adv",
@@ -5668,7 +5764,19 @@
      "dst_index": 0
     }
    ],
-   "description": "Token Ring Lane Service"
+   "description": "Token Ring Lane Service",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "server"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "trlane_wkstn_adv",
@@ -6146,7 +6254,19 @@
      "dst_index": 3
     }
    ],
-   "description": "Token Ring Lane Workstation"
+   "description": "Token Ring Lane Workstation",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "workstation"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   }
  ],
  "process_models": [

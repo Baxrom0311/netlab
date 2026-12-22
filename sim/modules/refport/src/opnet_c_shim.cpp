@@ -883,6 +883,30 @@ void refuse_foreign_write(::Objid objid) {
     std::snprintf(name, static_cast<size_t>(size), "%s", r->c_str());
     return OPC_COMPCODE_SUCCESS;
 }
+// The node model's self description (sim/docs/node-models.md 1b). A name the node does not carry
+// is OPC_COMPCODE_FAILURE with neither buffer touched: the kernel headers document only the
+// Compcode (ima_prim_prototypes.h:133-135), and every caller in the reference reads the buffers
+// only after SUCCESS (ip_dispatch.pr.c:909, ams_atm_layer_v3.pr.c:254). The stored comparator is
+// the type written through the fifth argument; the headers leave three cases open, refused here.
+::Compcode op_ima_obj_selfdesc_characteristic_get(::Objid objid, const char* characteristic_name, int dest_buffer_len,
+                                                  char* dest_buffer_str,
+                                                  OpT_Sim_Selfdesc_Characteristic_Type* dest_characteristic_type) {
+    auto r = kp::op_ima_obj_selfdesc_characteristic_get(oid(objid), sv(characteristic_name));
+    if (!r && r.error() == netlab::process::KpError::Unimplemented)
+        unimplemented("op_ima_obj_selfdesc_characteristic_get (an object that is not a node: a module, link or "
+                      "demand self description is not carried)");
+    if (!r) return OPC_COMPCODE_FAILURE;
+    if (r->comparator > OPC_SELFDESC_CHARACTERISTIC_CONTAINS)
+        unimplemented("op_ima_obj_selfdesc_characteristic_get (a characteristic stored with the `is` comparator, "
+                      "opnet_constants.h:288, which OpT_Sim_Selfdesc_Characteristic_Type has no member for, "
+                      "p_ima_const.h:49-56)");
+    if (dest_buffer_str == nullptr || dest_buffer_len <= 0 || r->value.size() >= static_cast<std::size_t>(dest_buffer_len))
+        unimplemented("op_ima_obj_selfdesc_characteristic_get (a value that does not fit dest_buffer_len; what the "
+                      "reference writes then is not documented, ima_prim_prototypes.h:133-135)");
+    std::memcpy(dest_buffer_str, r->value.c_str(), r->value.size() + 1);
+    if (dest_characteristic_type != nullptr) *dest_characteristic_type = r->comparator;
+    return OPC_COMPCODE_SUCCESS;
+}
 
 // ---- op_intrpt_* ------------------------------------------------------------------------------
 int op_intrpt_type(void) {
@@ -2534,9 +2558,6 @@ NETLAB_REFUSED(::Compcode, op_pk_fd_set_info, (::Packet*, int, OpT_Packet_Size),
 // product prints a structure field.
 NETLAB_REFUSED(::Compcode, op_ima_obj_pos_get, (::Objid, double*, double*, double*, double*, double*, double*),
                "the reference's last three results are GEOCENTRIC x, y, z (ima_prim_prototypes.h:26-28 names them geo_xptr, geo_yptr, geo_zptr); the KP of this name answers the subnet x and y positions and repeats the altitude as z")
-NETLAB_REFUSED(::Compcode, op_ima_obj_selfdesc_characteristic_get,
-               (::Objid, const char*, int, char*, OpT_Sim_Selfdesc_Characteristic_Type*),
-               "the reference writes the characteristic's TYPE through its fifth argument (p_ima_const.h:49-56, four kinds); the KP of this name reads an attribute and knows no type, and two of the five call sites keep what is written")
 NETLAB_REFUSED(void, op_subq_sort, (int),
                "the reference sorts by the subqueue's own configured order and takes no comparison (q_prim_prototypes.h:68-69); the KP of this name needs one, and no reference source calls it")
 NETLAB_REFUSED(::PrgT_Mutex*, op_prg_mt_mutex_create, (int, int, const char*),

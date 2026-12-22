@@ -104,6 +104,11 @@ std::expected<DeviceInstance, DeviceError> instantiate_device(process::Network& 
     auto node = net.add_node(node_name);
     if (!node) return fail(DeviceErrc::Network, nm.name, "device '" + nm.name + "': add_node refused");
 
+    std::vector<process::SelfdescCharacteristic> sd;
+    for (const auto& c : nm.selfdesc) sd.push_back({c.name, static_cast<int>(c.comparator), c.value});
+    if (!net.set_selfdesc(*node, std::move(sd)))
+        return fail(DeviceErrc::Network, nm.name, "device '" + nm.name + "': set_selfdesc refused");
+
     DeviceInstance inst;
     inst.node = *node;
     std::map<std::string, process::ObjId, std::less<>> by_name;

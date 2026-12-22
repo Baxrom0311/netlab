@@ -55,6 +55,25 @@ TEST_CASE("regenerate sample.json", "[.][regen]") {
     REQUIRE(f.good());
 }
 
+TEST_CASE("json carries a node model's self description, and refuses one the version cannot hold",
+          "[model][json][selfdesc]") {
+    Model m = nlmtest::make_sample_model();
+    m.node_models[0].selfdesc = {{"machine type", SelfdescComparator::Equals, "router"},
+                                 {"Model Attributes", SelfdescComparator::Is, ""}};
+    const auto back = json::from_json(json::to_json(m));
+    REQUIRE(back.has_value());
+    CHECK(*back == m);
+    const auto bin = load(*write(m));
+    REQUIRE(bin.has_value());
+    CHECK(bin->node_models[0].selfdesc == m.node_models[0].selfdesc);
+
+    m.format_minor = kSelfdescMinor - 1;
+    const auto refused = json::from_json(json::to_json(m));
+    REQUIRE_FALSE(refused.has_value());
+    CHECK(refused.error().path == "node_models[0].selfdesc");
+    CHECK(refused.error().message.find("predates it") != std::string::npos);
+}
+
 TEST_CASE("json carries a module's position, and refuses one the version cannot hold",
           "[model][json]") {
     Model m = nlmtest::make_sample_model();

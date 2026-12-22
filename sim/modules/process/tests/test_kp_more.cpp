@@ -463,7 +463,9 @@ TEST_CASE("op_ima_obj_state_*, op_ima_obj_svar_get, op_pro_svar_get and the self
     ModuleAttrs mb;
     mb.process_model = "svar";
     const ObjId bm = *net.add_module(node, "ip", ModuleKind::Processor, mb);
-    net.set_attr(node, "Vendor", AttrValue{std::string("netlab")});
+    net.set_attr(node, "Vendor", AttrValue{std::string("an attribute, not a characteristic")});
+    REQUIRE(net.set_selfdesc(node, {{"machine type", 0, "router"}, {"Vendor", 0, "Cisco Systems"}, {"Model Attributes", 4, "14.5.A"}}).has_value());
+    REQUIRE(net.set_selfdesc(am, {}).error() == KpError::InvalidObject);
     net.set_attr(node, "x position", AttrValue{10.0});
     net.set_attr(node, "y position", AttrValue{-4.0});
     net.set_attr(node, "altitude", AttrValue{std::int64_t{3}});
@@ -490,9 +492,15 @@ TEST_CASE("op_ima_obj_state_*, op_ima_obj_svar_get, op_pro_svar_get and the self
         check(*static_cast<int*>(*op_pro_svar_get(kid, "passive")) == 7);
         check(op_pro_svar_get(kid, "nope").error() == KpError::NotFound);
         check(op_pro_svar_get(ProHandle{}, "x").error() == KpError::InvalidObject);
-        // Self-description characteristics come from the object or an ancestor.
-        check(*op_ima_obj_selfdesc_characteristic_get(am, "Vendor") == "netlab");
-        check(op_ima_obj_selfdesc_characteristic_get(am, "machine type").error() == KpError::NotFound);
+        // Self-description characteristics come from the node's self description, never from an
+        // attribute, by exact name; a module's is refused rather than borrowed from its node.
+        check(op_ima_obj_selfdesc_characteristic_get(node, "Vendor")->value == "Cisco Systems");
+        check(op_ima_obj_selfdesc_characteristic_get(node, "Vendor")->comparator == 0);
+        check(op_ima_obj_selfdesc_characteristic_get(node, "Model Attributes")->comparator == 4);
+        check(op_ima_obj_selfdesc_characteristic_get(node, "vendor").error() == KpError::NotFound);
+        check(op_ima_obj_selfdesc_characteristic_get(node, "System Object ID").error() == KpError::NotFound);
+        check(op_ima_obj_selfdesc_characteristic_get(am, "Vendor").error() == KpError::Unimplemented);
+        check(op_ima_obj_selfdesc_characteristic_get(9999, "Vendor").error() == KpError::InvalidObject);
         // Position: metres, inherited from the node.
         auto p = *op_ima_obj_pos_get(am);
         check(p.x == 10.0 && p.y == -4.0 && p.altitude == 3.0 && p.z == 3.0);

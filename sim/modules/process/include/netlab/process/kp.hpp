@@ -622,10 +622,11 @@ KpStatus op_ima_obj_state_set(ObjId obj, void* state);
 // Address of a named state variable of a module's ROOT process. The model decides what it exposes
 // (Process::svar); KpError::NotFound when it exposes nothing by that name.
 KpResult<void*> op_ima_obj_svar_get(ObjId module, std::string_view name);
-// A characteristic of a device's self-description ("Vendor", "System Object ID", "machine type").
-// Read from the object's attributes, or the nearest ancestor's: our device models declare them
-// there rather than in a separate self-description file.
-KpResult<std::string> op_ima_obj_selfdesc_characteristic_get(ObjId obj, std::string_view characteristic);
+// A characteristic of a node's self description ("Vendor", "System Object ID", "machine type"), as
+// its node model stores it (Network::set_selfdesc): value and comparator. The name is matched
+// exactly. NotFound when the node has no characteristic by that name; Unimplemented for an
+// object that is not a node, whose self description (a link's, a demand's) is not carried.
+KpResult<SelfdescCharacteristic> op_ima_obj_selfdesc_characteristic_get(ObjId obj, std::string_view characteristic);
 
 // ---- op_id_* / op_topo_* ---------------------------------------------------------------------
 KpResult<ObjId> op_id_self();

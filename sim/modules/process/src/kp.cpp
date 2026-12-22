@@ -1887,10 +1887,8 @@ KpResult<std::string> op_ima_obj_hname_get(ObjId obj) {
     return m->network().hname(obj);
 }
 namespace {
-// An attribute of `obj`, or of the nearest ancestor that declares it. Both op_ima_obj_pos_get and
-// op_ima_obj_selfdesc_characteristic_get search upwards because the reference's callers pass a
-// module or a node interchangeably (`ip/ip_dispatch.pr.c:909` passes the node,
-// `bridges/bridge_dispatch_v2.pr.c:1721` passes op_topo_parent of a module).
+// An attribute of `obj`, or of the nearest ancestor that declares it. op_ima_obj_pos_get searches
+// upwards because a module's position is its node's.
 std::optional<AttrValue> attr_inherited(Network& net, ObjId obj, std::string_view name) {
     for (ObjId o = obj; o != kInvalidObjId && net.valid(o); o = net.object(o).parent)
         if (auto v = net.attr(o, name)) return v;
@@ -1940,15 +1938,15 @@ KpResult<void*> op_ima_obj_svar_get(ObjId module, std::string_view name) {
     if (v == nullptr) return kp_fail(KpError::NotFound);
     return v;
 }
-KpResult<std::string> op_ima_obj_selfdesc_characteristic_get(ObjId obj, std::string_view characteristic) {
+KpResult<SelfdescCharacteristic> op_ima_obj_selfdesc_characteristic_get(ObjId obj, std::string_view characteristic) {
     NETLAB_KP_CTX(m);
     Network& net = m->network();
     if (!net.valid(obj)) return kp_fail(KpError::InvalidObject);
-    auto v = attr_inherited(net, obj, characteristic);
-    if (!v) return kp_fail(KpError::NotFound);
-    if (v->index() == 2) return std::get<2>(*v);
-    if (v->index() == 0) return std::to_string(std::get<0>(*v));
-    return kp_fail(KpError::TypeMismatch);
+    const Object& o = net.object(obj);
+    if (o.type != ObjType::Node) return kp_fail(KpError::Unimplemented);
+    for (const auto& c : o.selfdesc)
+        if (c.name == characteristic) return c;
+    return kp_fail(KpError::NotFound);
 }
 
 // ---- ids / topology ----------------------------------------------------------------------------

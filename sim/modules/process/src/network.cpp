@@ -865,6 +865,11 @@ KpStatus Network::set_object_state(ObjId id, void* state) {
     objects_[id].state = state;
     return {};
 }
+KpStatus Network::set_selfdesc(ObjId node, std::vector<SelfdescCharacteristic> characteristics) {
+    if (!valid(node) || objects_[node].type != ObjType::Node) return kp_fail(KpError::InvalidObject);
+    objects_[node].selfdesc = std::move(characteristics);
+    return {};
+}
 
 // ---- errors / messages ------------------------------------------------------------------------
 

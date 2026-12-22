@@ -581,6 +581,15 @@ TEST_CASE("a buildable device is exercised, not merely constructed", "[devices][
     REQUIRE(inst->modules.size() == 1);
     CHECK(inst->modules[0].first == "profile config");
     CHECK(std::get<std::string>(*net.attr(inst->module("profile config"), "process model")) == "profile_config");
+    // The node takes the document's self description, comparator code and all.
+    CHECK(net.object(inst->node).selfdesc ==
+          std::vector<process::SelfdescCharacteristic>{{"machine type", 0, "Utilities"},
+                                                       {"Model Attributes", 4, "14.5.A-January18-2008"}});
+    NodeModel bare = *dev;
+    bare.selfdesc.clear();
+    auto bare_inst = model::instantiate_device(net, bare, "bare");
+    REQUIRE(bare_inst.has_value());
+    CHECK(net.object(bare_inst->node).selfdesc.empty());
 
     // It runs: the begsim interrupt reaches the process and the run completes. The device carries
     // no promoted attributes yet (nothing is extracted field by field), so there is no profile for
