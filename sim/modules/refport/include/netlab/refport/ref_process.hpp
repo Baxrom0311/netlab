@@ -196,5 +196,7 @@ const RefModel& router_security_model();
 // utilities/oms/oms_resource_manager.pr.c and the child it spawns, utilities/oms/oms_simple_cpu.pr.c.
 const RefModel& oms_resource_manager_model();
 const RefModel& oms_simple_cpu_model();
+// tr/tr_llc_interface_v2.pr.c, the child tr_mac_op_v2 creates for the layer above it.
+const RefModel& tr_llc_interface_v2_model();
 
 }  // namespace netlab::refport

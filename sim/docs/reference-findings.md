@@ -9945,7 +9945,8 @@ should not spend it again.
   `tr/tr_llc_interface_v2.pr.c` (1021 lines) is not ported; the reference's own `tr_mac_error`
   ends the run at `:426`. To get there the test had to supply three formats no module of this
   product declares (`tr_mac_tk`, `tr_mac_fr`, `tr_mac_ind`) and eight attributes of the MAC's row
-  whose defaults are in a `.pr.m` this project cannot read.
+  whose defaults are in a `.pr.m` this project cannot read. (Later the same day the LLC interface
+  was ported and a frame crosses the ring; finding K69 says how far that goes.)
 - **Tests:** `netlab_refport_tests "[k49]"` (seven cases in `tests/test_pr_pointer.cpp` and
   `tests/test_tr_ring.cpp`) and the gate `netlab_refport_refuses_pr_pointer_cross_partition`.
 
@@ -9954,7 +9955,8 @@ should not spend it again.
 - **Module:** refport
 - **Status:** open 2026-12-22, VERIFIED BY RUNNING IT -- audited by a script; the lifetime half is
   fixed for networks that follow one another; two networks alive at once and a model in two
-  partitions are refused by name; three things remain open and are listed
+  partitions are refused by name; a cross-partition attribute read is decided; three things
+  remain open and are listed
 - **Reference:** `tr/tr_addr_resolve_sup.ex.c:82` (`static int max_ring_id`, a function static) and
   `:304` (the write of `"Ring ID"` onto every MAC of the ring);
   `utilities/oms/oms_auto_addr_support.ex.c:495` and `:627` (the address array and where it is
@@ -9966,16 +9968,28 @@ should not spend it again.
   `sim/modules/refport/src/refport_fsm.cpp` (`RefProcess::run_invocation`, both refusals);
   `sim/modules/refport/src/refport_models.cpp` (`keeps_network_wide_state`, read from the
   generated `sim/modules/refport/src/ref_network_wide_models.inc`);
-  `sim/modules/refport/src/opnet_c_shim.cpp` (`refuse_foreign_write`)
+  `sim/modules/refport/src/opnet_c_shim.cpp` (`refuse_foreign_write`, `refuse_read_of_written`);
+  `sim/modules/process/src/network.cpp` (`Network::note_foreign_read`, `note_runtime_write`)
 - **What differs:** the reference is one simulation per process on one thread of events, so a
   table of rings or a pool of addresses kept in a `static` is simply the network's. Here the same
   C objects are shared by every partition's thread and by every `Network` the process ever builds,
   with nothing of ours in between. This is not a porting error -- the files are verbatim -- and it
   is not K49: the registry's pointer rule cannot see state that is reached without the registry.
 - **Observable:** the audit, `python3 sim/tools/opnet/ref_state_audit.py` (host `cc`, GCC 15.2.0,
-  no optimiser, no sanitizer): 137 mutable objects with static storage in 20 of the 26 files under
-  `refport/ref/src`, 82 at file scope and 55 function statics; by declared kind 29 `network`,
-  26 `config`, 52 `handle`, 27 `constant`, 3 `lock`. Measured on the token-ring MAC at commit
+  no optimiser, no sanitizer), recounted 2026-12-22 after the component tier's files and the
+  token-ring LLC joined the build: 240 mutable objects with static storage in 27 of the 38 files
+  under `refport/ref/src`, 118 at file scope and 122 function statics; by declared kind
+  47 `network`, 47 `config`, 104 `handle`, 39 `constant`, 3 `lock`. (At the first count, 26
+  files: 137 objects, 29 `network`, 26 `config`.) **The kinds first assigned by rule were then
+  read use by use:** of those 55 `network` and `config` rows, 6 changed --
+  `model_name_already_read.2` of `oms_pkt_analyzer.ex.c`, and `tr_sim_eff_mode_determined.1` and
+  `Tx_efficiency_read` of `tr_support.ex.c`, `config` to `handle` (each is the once-flag, not the
+  value it guards); `tr_list_init` of `tr_addr_resolve_sup.ex.c`, `network` to `handle` (the
+  same); `common_name_length.0` and `common_subnet_name_ptr.1` of `oms_tan.ex.c`, `network` to
+  `config` (a name prefix worked out once from the scenario, the same for every partition). The
+  49 others stand, and every row's reason now cites the lines read. The component tier's 101
+  objects were classified the same way, by reading: 20 `network`, 23 `config`, 46 `handle`,
+  12 `constant`. Measured on the token-ring MAC at commit
   `8f43e919`, GCC 15.2.0, Debug, before anything was done: (1) a three-station ring with its
   stations in two partitions ended in `init` on one station with "Error reported by the OMS
   Auto-Addressing Support (oms_aa) package" where the same ring in one partition reached `shared`
@@ -9990,20 +10004,47 @@ should not spend it again.
   load-time image when a `Network` begins while no other is alive (`process.md` section 8.3 says
   how and what it costs).
   **Refused by name:** a reference process in a `Network` that began while another was alive; a
-  model the audit finds reaching a `network` object, with modules in two partitions (today
-  `tr_mac_op_v2`, 10 such objects; `ip_encap_v4` and `sink` reach none); reference code writing an
-  attribute of an object in another partition.
-  **Open:** (a) a cross-partition attribute READ is not refused. (b) The audit's reachability is
-  static: a procedure reached only through a pointer held in data, and an object reached only
-  through a pointer another function stored, are not seen, so a model can be unmarked wrongly.
-  (c) Memory: what a finished network's reference code allocated is never given back
-  (`process.md` section 8.3). (d) Two networks alive at once cannot both run reference models.
+  model the audit finds reaching a `network` object, with modules in two partitions -- today
+  `tr_mac_op_v2` (9 such objects), its child `tr_llc_interface_v2` (3), and `oms_resource_manager`
+  and `oms_simple_cpu` (3 each: the function statics at `oms_bgutil.ex.c:8746` and `:8098` and
+  `oms_simple_cpu.pr.c:243`), while `ip_encap_v4` and four more reach none; a model is charged
+  with what the children it names in `op_pro_create` reach. `oms_resource_manager` had been
+  marked by hand when it was ported; the mark is now the generated table's, a model with no row
+  there does not compile, and the gate `netlab_refport_refuses_cpu_two_partitions` holds on it.
+  Reference code writing an attribute of an object in another partition is refused as before.
+  **The cross-partition attribute read, decided (2026-12-22):** it is not refused outright,
+  because it is safe whenever nothing writes the object during the run -- the value was fixed
+  when the network was built, every partition reads the same one in any order, and the
+  reference's topology discovery does exactly that on every device. What is unsafe is a read and
+  a run-time write of ONE object, and those now exclude each other for the whole run, in
+  whichever order they come: the read of an object written during the run aborts with
+  `op_ima_obj_attr_get (object of another partition, written during the run)`, and the write of
+  an object another partition has read aborts with `op_ima_obj_attr_set (object another
+  partition has read during the run)`; a native process gets `KpError::CrossPartition` from the
+  write. Under one partition neither arises and both orders are allowed. An object under no node
+  -- a link -- is still not covered.
+  **Do the tier's CPU models survive two networks in one process? Yes, because of the reset, and
+  measured:** `oms_resource_support.ex.c:1182-1183` keeps the statistic's sample spacing in a
+  function static worked out from the first network's duration, so without the reset a 2000 s
+  CPU network built after a 20 s one is sampled at the 20 s network's spacing. With the two
+  `restore` calls taken out of `created`, the case named below fails at 2 of its assertions; the
+  tier's own twelve `[resource]` cases pass either way, so they were no evidence on the point.
+  **Open:** (a) The audit's reachability is static: a procedure reached only through a pointer
+  held in data, and an object reached only through a pointer another function stored, are not
+  seen, so a model can be unmarked wrongly. (b) Memory: what a finished network's reference code
+  allocated is never given back (`process.md` section 8.3). (c) Two networks alive at once cannot
+  both run reference models. (d) A link's attributes are outside both attribute refusals.
 - **Tests:** `netlab_refport_state_audit` (the audit is current and complete);
-  `netlab_refport_tests "[k50]"` (six networks in one process each equal to a process of its own;
-  ring identifiers start again); the gates `netlab_refport_refuses_second_live_network`,
-  `netlab_refport_refuses_tr_ring_split`, `netlab_refport_refuses_tr_ring_two_partitions` and
-  `netlab_refport_refuses_attr_write_cross_partition`; and the determinism case of
-  `tests/test_tr_ring.cpp`, which now builds its networks in one process.
+  `netlab_refport_tests "[k50]"` (six networks in one process each equal to a process of its own,
+  now with a frame crossing each ring; ring identifiers start again; a CPU network after another
+  of a different duration, in `tests/test_oms_resource.cpp`; an unwritten attribute read from
+  either partition at 1, 2, 4 and 8 threads, in `tests/test_pr_pointer.cpp`); the gates
+  `netlab_refport_refuses_second_live_network`, `netlab_refport_refuses_tr_ring_split`,
+  `netlab_refport_refuses_tr_ring_two_partitions`, `netlab_refport_refuses_cpu_two_partitions`,
+  `netlab_refport_refuses_attr_write_cross_partition`,
+  `netlab_refport_refuses_attr_read_of_written` and
+  `netlab_refport_refuses_attr_write_after_read`; and the determinism case of
+  `tests/test_tr_ring.cpp`, which builds its networks in one process.
 
 ### K51 — a packet format could not declare an integer field wider than 64 bits
 
@@ -10199,3 +10240,45 @@ should not spend it again.
   results are pinned; whether they depend on the old meaning has not been examined. Finding W7
   quotes `wlan_mac` guarding a cancel with `op_ev_valid` in the same way.
 - **Tests:** `netlab_refport_tests "[bgutil]"`, which is the sequence that double-freed.
+
+### K69 — OUR shim chose four bytes or eight for an untyped packet field by its width, and the reference chooses by its type
+
+- **Module:** refport, packet
+- **Status:** closed 2026-12-22, VERIFIED BY RUNNING IT -- found by porting the token-ring LLC
+  interface, which is what first put a frame on a ring
+- **Reference:** `tr/tr_mac_op_v2.pr.c:560` and `:593` (`tr_pk_info` reads `type` through the
+  untyped `op_pk_nfd_get` into an `int`), `:605` and `:634` (`tr_pk_info_int64` reads `dest_addr`
+  and `src_addr` into an `OpT_Int64`); the format `tr/tr_mac_fr.pk.m` declares `type` as
+  `integer` of 168 bits and the two addresses as `integer (64 bit)` of 0 bits, and
+  `tr/tr_mac_tk.pk.m` declares `src_addr` as `integer (64 bit)`. Counted with `strings -n 1` over
+  the 204 `*/*.pk.m`: 25 fields in 16 formats are `integer (64 bit)`.
+- **Ours:** `sim/modules/refport/src/opnet_c_shim.cpp` (`wide_value`, used by `op_pk_nfd_get` and
+  `op_pk_nfd_set`); `sim/modules/packet/include/netlab/packet/format.hpp`
+  (`FieldDef::int64_type`, `FieldDef::int64_`); `sim/modules/refport/src/tr_formats.cpp`
+- **What differs:** the reference's untyped accessors pass an `int` or a 64-bit integer according
+  to the field's declared TYPE, which is independent of its size. Ours had no slot for that type
+  and decided by width: more than 32 bits meant eight bytes. Both ways of being wrong were live in
+  one format. `type`, 168 bits wide and a plain `integer`, was written as eight bytes into the
+  four of an `int` -- ASan stopped the first frame a station received
+  (stack-buffer-overflow in `op_pk_nfd_get`, called from `tr_pk_info`). `dest_addr`, 0 bits wide
+  and `integer (64 bit)`, was written as four bytes into an `OpT_Int64` whose upper half stayed
+  whatever was on the stack, so no station recognised its own address and the frame went round
+  the ring uncopied; nothing reported that.
+- **Observable:** fixed. A format can now say a field is the reference's `integer (64 bit)`, the
+  shim believes it, and where a format does not say, 33 to 64 bits is taken as the 64-bit type
+  and anything wider is not. With the LLC interface ported (`tr/tr_llc_interface_v2.pr.c`, with
+  `utilities/oms/oms_vlan_support.ex.c`), a 1000-bit packet handed to station 0's MAC by the
+  layer above it comes out of station 1's MAC to the layer above that, with station 0's address
+  in the indication, at 0.100030099 s on a three-station shared ring, 0.100026799 s on a
+  two-station one and 0.100078000 s on a switched pair (sent at 0.1 s; 16 Mbit/s; GCC 15.2.0,
+  Debug with ASan and UBSan; `netlab_refport_tests "[k69]"`). Those times are this build's, pinned
+  for regression and determinism: **no run of the reference's own token ring has been compared**,
+  so nothing here says they are the reference's. Falsified: with the two addresses of `tr_mac_fr`
+  declared plain `integer` again the case fails at five assertions per configuration, the first
+  being that station 1's higher layer received nothing.
+  **Still wrong, and not known to matter:** the formats declared before the slot existed do not
+  say which type their integers are, so one of them that is `integer (64 bit)` at 32 bits or
+  fewer, or at more than 64, is still passed as four bytes. The same question for an ICI
+  attribute read through the untyped `op_ici_attr_get` has not been looked at.
+- **Tests:** `netlab_refport_tests "[k69]"` in `tests/test_tr_ring.cpp`; the determinism case
+  there, which now carries a frame across each ring and compares its arrival to the nanosecond.

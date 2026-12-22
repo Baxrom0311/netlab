@@ -841,7 +841,7 @@ extern Compcode     op_intrpt_disable (int intrpt_type, int index, Boolean disca
 extern Compcode     op_intrpt_enable (int intrpt_type, int index);
 extern Compcode     op_intrpt_enable_all (void);
 extern int          op_intrpt_clear_self (void);
-extern Compcode     op_intrpt_port_register (int port_type, int port_index, Prohandle prohandle);
+extern void         op_intrpt_port_register (int port_type, int port_index, Prohandle prohandle);
 extern Compcode     op_intrpt_port_deregister (int port_type, int port_index);
 extern Compcode     op_intrpt_type_register (int intrpt_type, Prohandle prohandle);
 

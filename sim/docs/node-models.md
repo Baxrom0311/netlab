@@ -294,28 +294,45 @@ with one channel under a `channel` compound, which the D3 case asserts for all o
 **What a link buys, and what it does not yet.** Two `tr2_switch_adv` devices joined by a duplex
 link on port 0 are built by the `[links]` case: port 0's MAC reaches its transmitter, the link, the
 far receiver and the far MAC by the reference's own walk, and port 1 of each is still the
-unconnected port. The case **does not run them**, and says so: with a link attached,
-`tr_mac_op_v2`'s `init` takes its connected branch. On 2026-12-22 it stopped at the process
-registry's pointer attribute (finding K49); that is answered, and a ring of test stations now
-registers and reaches `shared` or `switched` before it stops at
-`op_pro_create ("tr_llc_interface_v2", ...)` (`tr/tr_mac_op_v2.pr.c:423`), a second process model
-that is not ported. So the fourteen Token Ring devices are D3 exactly as before - they build and
-run, each alone, on their unconnected branch - and a ring still does not form. What stands in the
-way now is that one model and a placement rule: every token-ring MAC of a network in one
-partition, and one such network alive at a time (K50; networks that follow one another in a
-process are fine since 2026-12-22, `process.md` section 8.3). The three formats the MAC creates
-are declared by the product now (`sim/modules/refport/src/tr_formats.cpp`).
+unconnected port. The case **does not run them**, and says so. It is no longer a model that
+stands in the way. With a link attached, `tr_mac_op_v2`'s `init` takes its connected branch; on
+2026-12-22 that stopped first at the process registry's pointer attribute (finding K49), then at
+`op_pro_create ("tr_llc_interface_v2", ...)` (`tr/tr_mac_op_v2.pr.c:423`), and both are answered:
+the LLC interface is ported (`tr/tr_llc_interface_v2.pr.c`, 1021 lines, five states, with
+`utilities/oms/oms_vlan_support.ex.c`, 135 lines, verbatim under
+`sim/modules/refport/ref/src` with their provenance marked).
 
-**What porting `tr_llc_interface_v2` needs**, measured by
-`python3 sim/tools/opnet/census/port_needs.py tr/tr_llc_interface_v2.pr.c <build>/modules/refport/libnetlab_refport.a`
-(GCC 15.2.0, Debug archive of 2026-12-22): 1021 lines, five states (`init`, `pkt_arr`, `shared`,
-`switched`, `txn_end`); it compiles against the headers already in the tree, taking none from the
-reference; of the 59 symbols it leaves undefined, 3 are not defined by `netlab_refport` - the
-`oms_vlan_mac_pk_tagstruct_*` procedures of `utilities/oms/oms_vlan_support.ex.c`, 135 lines, which
-itself leaves nothing undefined but calls `op_pk_format_print_proc_set`, declared with no analogue
-and so an abort when reached. So the port is those two files, that one shim procedure, the model's
-state table in `sim/modules/refport/src/refport_models.cpp`, and rows in the audit of section 8.3
-of `process.md` for whatever statics the two bring. It was not done in this round.
+**How far a ring gets now**, on hand-built stations (`sim/modules/refport/tests/test_tr_ring.cpp`;
+GCC 15.2.0, Debug with ASan and UBSan, 2026-12-22):
+
+* A quiet shared ring of two or three stations registers, resolves its ring id and addresses,
+  creates an LLC child per station and comes to rest in `repeat` after five invocations a
+  station: one station spawns the token and the reference parks it, because nobody has a frame
+  (`Tk_Block_Base_Station`, `tr/tr_mac_op_v2.pr.c:678-683`). A switched pair rests in `switched`
+  after three. Nothing ends the run.
+* With a layer above each MAC, registered the way the MAC looks for one, a 1000-bit packet handed
+  to station 0 at 0.1 s is encapsulated by the LLC child in a `tr_mac_fr`, the parked token is
+  released, station 0 transmits on receiving it, and station 1's MAC hands the packet up with
+  station 0's address in the `tr_mac_ind` indication: at 0.100030099 s on three shared stations,
+  0.100026799 s on two, 0.100078000 s on a switched pair. A third station repeats the frame and
+  hands nothing up. The same at 1 and 2 declared partitions and 1, 2, 4 and 8 threads.
+* **Not compared with the reference.** Those times are this build's. No run of the reference's
+  own token ring exists in the validation suite, so the ring is shown to *work*, not to be 1:1.
+
+Two defects of ours were found by getting this far, both in how the kernel shim's untyped packet
+accessors chose between four bytes and eight (finding K69), and two shim procedures the model
+needs were wired: `op_intrpt_port_register`, taken as it stands on the branch that is working
+finding K52, and `op_pk_format_print_proc_set`, of which only the registration is kept - the
+procedure is recorded and never called, because nothing here prints a structure field.
+
+**What is still not done:** the fourteen Token Ring *library devices* have not been run on a
+link. They build, and each runs alone on its unconnected branch, exactly as before, so they are
+D3 as before. Running two of them joined needs their own higher layers above the MAC (the
+devices' `.nd.m` put `arp` and the IP stack there), which is the component tier's work and not
+the MAC's. The placement rule stands: every token-ring MAC of a network in one partition, and one
+network that runs reference models alive at a time (K50; `process.md` section 8.3). The three
+formats the MAC and its child create are declared by the product
+(`sim/modules/refport/src/tr_formats.cpp`).
 
 **How much of the library this sits under.** Counted over the 555 reference sources on 2026-12-22
 by `python3 sim/tools/opnet/census/topo_calls.py` and `topo_devices.py`:

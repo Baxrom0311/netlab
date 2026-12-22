@@ -97,6 +97,14 @@ struct FieldDef {
     // defaulted to `Default`, whose numeric value is the one `PacketFieldSize::Inherited` had, so
     // that they keep their present meaning unchanged.
     FieldSizing sizing = FieldSizing::Default;
+    // The reference's field type `integer (64 bit)`, as opposed to its `integer`: 25 fields in 16
+    // of the 204 `*/*.pk.m` say so, and the type is independent of the declared size --
+    // `tr/tr_mac_fr.pk.m` declares `dest_addr` and `src_addr` as `integer (64 bit)` of 0 bits.
+    // Nothing in this module reads it: an Int holds an int64 either way. It is here because the
+    // reference's UNTYPED accessors (`op_pk_nfd_get (pk, name, &v)`) write four bytes or eight
+    // according to this type, and a port of reference C has nowhere else to learn which
+    // (finding K69). Declared last, for the same reason as `sizing`.
+    bool int64_type = false;
 
     static FieldDef uint_(std::string n, unsigned bits, std::optional<std::uint64_t> init = {}) {
         FieldDef d{std::move(n), FieldKind::UInt, bits, {}};
@@ -112,6 +120,12 @@ struct FieldDef {
             d.initial = FieldDefault{std::in_place_index<1>, *init};
             d.initially_set = true;
         }
+        return d;
+    }
+    // The reference's `integer (64 bit)`; see `int64_type`.
+    static FieldDef int64_(std::string n, unsigned bits, std::optional<std::int64_t> init = {}) {
+        FieldDef d = int_(std::move(n), bits, init);
+        d.int64_type = true;
         return d;
     }
     static FieldDef real(std::string n, std::optional<double> init = {}) {

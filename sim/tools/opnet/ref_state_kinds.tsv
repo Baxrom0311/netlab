@@ -238,3 +238,5 @@ oms_pipeline.ex.c	routed_bgutil_possible.2	config	whether any demand asks for ba
 oms_resource_support.ex.c	are_intervals_fixed.1	handle	once-flag guarding update_intv_length (:1222-1244)
 oms_resource_support.ex.c	update_intv_length.0	config	simulation duration over values per statistic, computed once (:1243)
 oms_simple_cpu.pr.c	message_logged.0	network	this run already logged the message (:251-269)
+oms_vlan_support.ex.c	pk_tagstruct_pmh	handle	a pool handle from the kernel shim
+oms_vlan_support.ex.c	pk_tagstruct_pmo_defined	handle	once-flag: the pool was defined and the tag print procedure registered (:54-57)

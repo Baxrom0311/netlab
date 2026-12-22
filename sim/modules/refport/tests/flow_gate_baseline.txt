@@ -144,3 +144,7 @@ ams_basetraf_supp.ex.c
 oms_pipeline.ex.c
 oms_basetraf.ex.c          conditional-uninitialized=1 sometimes-uninitialized=1
 oms_bgutil.ex.c            conditional-uninitialized=5 sometimes-uninitialized=3
+
+# The token-ring LLC child and its tag helper, 2026-12-22: the gate measured no site in either.
+tr_llc_interface_v2.pr.c
+oms_vlan_support.ex.c

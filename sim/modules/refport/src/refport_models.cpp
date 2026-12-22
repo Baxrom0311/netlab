@@ -79,6 +79,14 @@ void _op_oms_resource_manager_terminate(void);
 void _op_oms_resource_manager_diag(void);
 void _op_oms_resource_manager_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
 
+// The entry points ref/src/tr_llc_interface_v2.pr.c defines.
+void tr_llc_interface_v2(void);
+::VosT_Poolmem_Class_Desc* _op_tr_llc_interface_v2_init(int* init_block_ptr);
+void* _op_tr_llc_interface_v2_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_tr_llc_interface_v2_terminate(void);
+void _op_tr_llc_interface_v2_diag(void);
+void _op_tr_llc_interface_v2_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+
 // The entry points ref/src/oms_simple_cpu.pr.c defines.
 void oms_simple_cpu(void);
 ::VosT_Poolmem_Class_Desc* _op_oms_simple_cpu_init(int* init_block_ptr);
@@ -489,6 +497,57 @@ const FsmDef& oms_simple_cpu_table() {
     return def;
 }
 
+// tr/tr_llc_interface_v2.pr.c: the token-ring MAC's interface to the layer above, a CHILD process --
+// tr_mac_op_v2 creates one at ref/src/tr_mac_op_v2.pr.c:427 with a TrT_Share block as parent
+// memory and invokes it for every interrupt that is not the ring's own. Five states, read off the
+// generated FSM_ macros (ref/src/tr_llc_interface_v2.pr.c:476-869, four lines on from the
+// reference's own numbering):
+//   init      forced     reads the share block, registers five statistics; SHARED_MODE / SWITCHED_MODE
+//   shared    unforced   its EXIT execs take a higher-layer packet and queue it as a tr_mac_fr
+//   switched  unforced   PKT_ARRIVAL / TXN_END -- NO DEFAULT
+//   pkt_arr   forced     build the frame and send it to the peer MAC, or queue it
+//   txn_end   forced     the transmission ended: send the next queued frame
+// `init`'s pair is exhaustive only while the parent's mode is one of the two, which the parent
+// guarantees by creating the child in `shared_init` or `switched` only. `switched` has no default:
+// an interrupt that is neither a stream nor a self interrupt stops the model, as in the reference.
+const FsmDef& tr_llc_interface_v2_table() {
+    static const FsmDef def = [] {
+        FsmDef d;
+        d.model = "tr_llc_interface_v2";
+        d.initial = "init";
+        d.states = {
+            {"init", true, "e0", "x0", "read the parent's share block, register the statistics"},
+            {"shared", false, "e1", "x1", "shared mode: queue what the higher layer sends"},
+            {"switched", false, "e2", "x2", "switched mode: wait for a packet or the end of a transmission -- NO DEFAULT"},
+            {"pkt_arr", true, "e3", "x3", "frame the packet and send or queue it"},
+            {"txn_end", true, "e4", "x4", "the channel is free: send the next queued frame"},
+        };
+        d.transitions = {
+            {"init", "shared", "SHARED_MODE", "", "tr_1"},
+            {"init", "switched", "SWITCHED_MODE", "", "tr_19"},
+            {"shared", "shared", "default", "", "tr_2"},
+            {"switched", "pkt_arr", "PKT_ARRIVAL", "", "tr_23"},
+            {"switched", "txn_end", "TXN_END", "", "tr_27"},
+            {"pkt_arr", "switched", "default", "", "tr_25"},
+            {"txn_end", "switched", "default", "", "tr_29"},
+        };
+        d.state_vars = {
+            "TrT_Share* Tr_Share", "Stathandle packet_load_handle", "Stathandle bit_load_handle",
+            "Stathandle packet_sec_load_handle", "Stathandle bit_sec_load_handle", "Stathandle comp_ind_handle",
+            "double txn_channel_idle_time", "Evhandle txn_channel_idle_time_evh",
+            "TrT_Sim_Eff_Mode tr_sim_eff_mode", "Objid dest_mac_objid", "int dest_strm_index",
+        };
+        d.temp_vars = {
+            "char pk_format[255]", "Packet* pdu_pkt_ptr", "Packet* mac_frame_ptr", "Evhandle evh",
+            "double bit_load", "double current_time", "int intrpt_type",
+        };
+        d.doc = "The reference's own tr_llc_interface_v2, generated from tr/tr_llc_interface_v2.pr.m, "
+                "driven by this engine.";
+        return d;
+    }();
+    return def;
+}
+
 #define NETLAB_REF_MODEL(ident, name)                                                           \
     const RefModel ident{#name,           &name##_table(),        &name,            &_op_##name##_init, \
                          &_op_##name##_alloc, &_op_##name##_terminate, &_op_##name##_diag, &_op_##name##_svar, \
@@ -497,6 +556,7 @@ NETLAB_REF_MODEL(kIpSystemManagement, ip_system_management);
 NETLAB_REF_MODEL(kLegacyProtocols, legacy_protocols);
 NETLAB_REF_MODEL(kRouterSecurity, router_security);
 NETLAB_REF_MODEL(kOmsSimpleCpu, oms_simple_cpu);
+NETLAB_REF_MODEL(kTrLlcInterfaceV2, tr_llc_interface_v2);
 #undef NETLAB_REF_MODEL
 
 // oms_resource_manager keeps network-wide state (finding K50) on behalf of the child it spawns:
@@ -531,6 +591,7 @@ const RefModel& legacy_protocols_model() { return kLegacyProtocols; }
 const RefModel& router_security_model() { return kRouterSecurity; }
 const RefModel& oms_resource_manager_model() { return kOmsResourceManager; }
 const RefModel& oms_simple_cpu_model() { return kOmsSimpleCpu; }
+const RefModel& tr_llc_interface_v2_model() { return kTrLlcInterfaceV2; }
 
 process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
     // Every model's status is reported. ProcessModelRegistry::add REFUSES a duplicate rather than
@@ -548,7 +609,8 @@ process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
     // as though it held the model. A duplicate of one model must not be able to hide the rest.
     process::KpStatus first_failure{};
     for (const RefModel* m : {&kSink, &kIpEncapV4, &kTrMacOpV2, &kIpSystemManagement, &kLegacyProtocols,
-                              &kRouterSecurity, &kOmsResourceManager, &kOmsSimpleCpu}) {
+                              &kRouterSecurity, &kOmsResourceManager, &kOmsSimpleCpu,
+                              &kTrLlcInterfaceV2}) {
         if (auto r = add(*m); !r && first_failure) first_failure = r;
     }
     // oms_resource_manager's two compound model attributes: see declare_model_attributes.

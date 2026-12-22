@@ -1253,6 +1253,25 @@ void op_ici_print(const ::Ici* i) { if (i) (void) kp::op_ici_print(*ici(i)); }
     return OPC_COMPCODE_SUCCESS;
 }
 
+// The same for a structure field of a PACKET format, and for the same reason: recorded, with no
+// consumer, because what it changes is how ODB displays a field. It stood in the no-analogue
+// list until tr_llc_interface_v2 was ported: oms_vlan_mac_pk_tagstruct_create
+// (ref/src/oms_vlan_support.ex.c:43) registers the tag's print procedure the first time a frame
+// tag is created, which is for a frame whose ICI carries a "vlan_id" -- a path no test here takes
+// yet, so this body is compiled and linked and has not been run. ONLY THIS MUCH IS IMPLEMENTED:
+// kp::op_pk_format_print_proc_set exists and takes a procedure of another shape
+// (packet::Value -> string); adapting the reference's (structure pointer, list) procedure to it
+// is part of finding K52 and is not done here.
+::Compcode op_pk_format_print_proc_set(const char* format_name, const char* field_name,
+                                       ::SimT_Pk_Fd_Struct_Print_Meth print_proc) {
+    if (format_name == nullptr || field_name == nullptr || print_proc == nullptr) return OPC_COMPCODE_FAILURE;
+    static std::mutex mu;
+    static std::vector<std::tuple<std::string, std::string, ::SimT_Pk_Fd_Struct_Print_Meth>> procs;
+    std::lock_guard lk(mu);
+    procs.emplace_back(format_name, field_name, print_proc);
+    return OPC_COMPCODE_SUCCESS;
+}
+
 // ---- op_pro_* ---------------------------------------------------------------------------------
 ::Prohandle op_pro_create(const char* model_name, void* parmem) {
     auto r = kp::op_pro_create(sv(model_name), parmem);
@@ -1310,6 +1329,24 @@ void* op_pro_modmem_access(void) { return kp::op_pro_modmem_access().value_or(nu
 // field of 32 bits or fewer is read as int, a wider one as long long -- that is the default
 // argument promotion the caller performed, and the declared width is the only thing that says
 // which it was.
+
+// Whether the untyped op_pk_nfd_set / op_pk_nfd_get pass a 64-bit integer for this field
+// (finding K69). The reference decides by the field's TYPE, `integer` or `integer (64 bit)`, and a
+// format that says which is believed (packet::FieldDef::int64_type). The formats declared before
+// that slot existed do not say, so for them the width still decides: 33 to 64 bits is taken as
+// the 64-bit type. ABOVE 64 it is not -- the width is then only what the field adds to the packet
+// (finding K51): `type` of tr_mac_fr, 168 bits, is a plain `integer` that the reference reads
+// into an `int` (ref/src/tr_mac_op_v2.pr.c:564, :597). Measured before this rule: that read wrote
+// eight bytes into the four of `value`, and `dest_addr` -- `integer (64 bit)` of 0 bits -- was
+// written as four bytes into an eight-byte local whose upper half stayed stack garbage, so no
+// station ever recognised its own address.
+namespace {
+bool wide_value(const npk::Packet& p, const char* field_name, std::uint64_t bits) {
+    for (const npk::FieldDef& fd : p.format()->fields())
+        if (fd.name == field_name && fd.int64_type) return true;
+    return bits > 32 && bits <= 64;
+}
+}  // namespace
 ::Compcode op_pk_nfd_set(::Packet* p, const char* field_name, ...) {
     if (!p) return OPC_COMPCODE_FAILURE;
     auto kind = kp::op_pk_nfd_type(*pk(p), sv(field_name));
@@ -1321,7 +1358,7 @@ void* op_pro_modmem_access(void) { return kp::op_pro_modmem_access().value_or(nu
     switch (*kind) {
         case npk::FieldKind::UInt:
         case npk::FieldKind::Int:
-            rc = bits > 32 ? ok_fail(kp::op_pk_nfd_set_int64(*pk(p), sv(field_name),
+            rc = wide_value(*pk(p), field_name, bits) ? ok_fail(kp::op_pk_nfd_set_int64(*pk(p), sv(field_name),
                                                              va_arg(ap, long long)).has_value())
                            : ok_fail(kp::op_pk_nfd_set_int32(*pk(p), sv(field_name),
                                                              va_arg(ap, int)).has_value());
@@ -1359,7 +1396,7 @@ void* op_pro_modmem_access(void) { return kp::op_pro_modmem_access().value_or(nu
     switch (*kind) {
         case npk::FieldKind::UInt:
         case npk::FieldKind::Int:
-            if (bits > 32) {
+            if (wide_value(*pk(p), field_name, bits)) {
                 auto r = kp::op_pk_nfd_get_int64(*pk(p), sv(field_name));
                 auto* out = va_arg(ap, long long*);
                 if (r && out) { *out = *r; rc = OPC_COMPCODE_SUCCESS; }
@@ -1684,14 +1721,23 @@ void* op_pro_modmem_access(void) { return kp::op_pro_modmem_access().value_or(nu
 #define NETLAB_NO_ANALOGUE(_ret, _name, _params) \
     _ret _name _params { unimplemented(#_name); }
 
-NETLAB_NO_ANALOGUE(::Compcode, op_intrpt_port_register, (int, int, ::Prohandle))
+// Taken as it stands on sim/tier-components-4 (finding K52), so that the two merge to one body:
+// interrupts on a stream port routed to a child process. void in the kernel
+// (irpt_prim_prototypes.h:83-87). The process module refuses a handle that is not a live process of
+// this module; the reference's kernel has no return value to say so with, so that is an abort here
+// rather than a registration that silently did not happen. tr_mac_op_v2 needs it to hand the
+// higher layer's stream to its LLC child (ref/src/tr_mac_op_v2.pr.c:447).
+void op_intrpt_port_register(int port_type, int port_index, ::Prohandle prohandle) {
+    if (port_type != OPC_PORT_TYPE_STRM)
+        unimplemented("op_intrpt_port_register (OPC_PORT_TYPE_STAT: the process module routes stream ports only)");
+    if (!kp::op_intrpt_port_register(np::PortType::Stream, port_index, in_ph(prohandle)))
+        unimplemented("op_intrpt_port_register (refused: not a live process of this module, or a negative index)");
+}
 NETLAB_NO_ANALOGUE(::Compcode, op_intrpt_port_deregister, (int, int))
 NETLAB_NO_ANALOGUE(::Compcode, op_intrpt_type_register, (int, ::Prohandle))
 NETLAB_NO_ANALOGUE(void*, op_ev_state, (::Evhandle))
 NETLAB_NO_ANALOGUE(::Objid, op_ev_src_id, (::Evhandle))
 NETLAB_NO_ANALOGUE(::Ici*, op_ev_ici, (::Evhandle))
-NETLAB_NO_ANALOGUE(::Compcode, op_pk_format_print_proc_set,
-                   (const char*, const char*, ::SimT_Pk_Fd_Struct_Print_Meth))
 NETLAB_NO_ANALOGUE(::Compcode, op_pk_nfd_size_set, (::Packet*, const char*, int))
 NETLAB_NO_ANALOGUE(::Compcode, op_pk_nfd_set_ptr, (::Packet*, const char*, void*, void*, void*, unsigned))
 NETLAB_NO_ANALOGUE(::Compcode, op_pk_nfd_get_ptr, (const ::Packet*, const char*, void**))

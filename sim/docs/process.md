@@ -620,13 +620,25 @@ reaches another node's memory:
 
 * `op_ima_obj_attr_set` on an object whose node is in another partition is refused
   (`tr/tr_addr_resolve_sup.ex.c:304` writes `"Ring ID"` on every MAC of a ring from whichever
-  station registers first). A **read** is not refused, and an object under no node - a link - is
-  not covered.
+  station registers first). An object under no node - a link - is not covered.
+* A **read** of another partition's object is allowed exactly when nothing writes that object
+  during the run. The value was then fixed when the network was built, every partition reads the
+  same one in whatever order, and the reference's topology discovery depends on it on every
+  device. A read and a run-time write of one object exclude each other for the whole run, in
+  whichever order they come (`Network::note_foreign_read`, `Network::note_runtime_write`): the
+  read aborts with `op_ima_obj_attr_get (object of another partition, written during the run)`,
+  the write with `op_ima_obj_attr_set (object another partition has read during the run)`, and a
+  native process's `kp::op_ima_obj_attr_set` answers `KpError::CrossPartition`. Refusing by
+  order instead - "a read after a write" only - would have let the read win a race against a
+  write the other thread had not yet made, which is the partition-dependent answer this rule
+  exists to prevent. Under one partition both orders are allowed, as in the reference.
 * `RefModel::network_wide_state` marks a ported model that keeps network-wide state in file-scope
   C variables. Such a model may be placed in one partition of a network; with modules of it in two,
   the first to run refuses in the model's name, decided from the network as built. The mark is
-  not written by hand: it is what the audit of section 8.3 finds, and `tr_mac_op_v2` is the one
-  model it marks today.
+  not written by hand: it is what the audit of section 8.3 finds, a model with no row in the
+  generated table does not compile, and a model is charged with what the children it creates by
+  name reach. Four models are marked today: `tr_mac_op_v2`, its child `tr_llc_interface_v2`,
+  `oms_resource_manager` and `oms_simple_cpu`.
 
 ### 8.3 The reference's static state: the audit, and what happens to it between networks (finding K50; 2026-12-22)
 
@@ -641,28 +653,38 @@ one row per object with file, line, declaration, section, size, kind, the two ob
 answers and the models that reach it, is the committed `sim/tools/opnet/ref_state_audit.tsv`, and
 the ctest entry `netlab_refport_state_audit` fails when it is not what the script prints.
 
-Counted by that script on 2026-12-22 (host `cc`, GCC 15.2.0, no optimiser, no sanitizer): **137
-objects in 20 of the 26 files**, 82 at file scope and 55 function statics.
+Counted by that script on 2026-12-22 (host `cc`, GCC 15.2.0, no optimiser, no sanitizer), after
+the component tier's files and the token-ring LLC interface joined the build: **240 objects in 27
+of the 38 files**, 118 at file scope and 122 function statics. (The first count, over 26 files,
+was 137 objects, 82 and 55.)
 
 | kind | objects | what it is | a second `Network` in the process saw it | a second partition sees it |
 |---|---|---|---|---|
-| `network` | 29 | state about the simulated network: a table of rings, an address pool, a counter that hands out identifiers | yes | **yes** - unordered reads and writes |
-| `config` | 26 | a value read once from the scenario and kept: a simulation attribute, a model name, a parsed file | yes - the first network's value | no - one value |
-| `handle` | 52 | a once-flag, or a handle to a pool, category or log the kernel shim hands out | yes - stale | only as a race on the flag |
-| `constant` | 27 | written while a package initialises, with values that do not depend on the network | no | no |
+| `network` | 47 | state about the simulated network: a table of rings, an address pool, a counter that hands out identifiers | yes | **yes** - unordered reads and writes |
+| `config` | 47 | a value read once from the scenario and kept: a simulation attribute, a model name, a parsed file | yes - the first network's value | no - one value |
+| `handle` | 104 | a once-flag, or a handle to a pool, category or log the kernel shim hands out | yes - stale | only as a race on the flag |
+| `constant` | 39 | written while a package initialises, with values that do not depend on the network | no | no |
 | `lock` | 3 | the reference's own spinlock | no | yes, on purpose |
 
-By file, `network` objects: `oms_ot_support.ex.c` 6, `tr_addr_resolve_sup.ex.c` 4,
-`tr_notif_log_support.ex.c` 3, `tr_support.ex.c` 3, and 2 each in `apptrack_support.ex.c`,
-`nato.ex.c`, `oms_pr.ex.c` (which is in `ref/src` and not compiled in) and `oms_tan.ex.c`; one each
-in five more. By model: `tr_mac_op_v2` reaches 51 objects, 10 of them `network`; `ip_encap_v4`
-reaches 4, none `network`; `sink` reaches none. The reachability is static and errs in both
+**A kind is a judgement, and the judgements were read, not ruled.** The first 137 rows were
+assigned by a rule over the declaration and the name; the 55 of them that came out `network` or
+`config` were then read use by use, and 6 changed: three `config` and one `network` that are the
+once-flag guarding a value rather than the value (`handle`), and two `network` in `oms_tan.ex.c`
+that are a name prefix worked out once from the scenario (`config`). The tier's 101 objects were
+classified by reading from the start. Every row's reason cites the lines it rests on.
+
+By file, `network` objects: `oms_bgutil.ex.c` 11, `oms_basetraf.ex.c` 7, `oms_ot_support.ex.c` 6,
+3 each in `tr_addr_resolve_sup.ex.c`, `tr_notif_log_support.ex.c` and `tr_support.ex.c`, 2 each in
+`apptrack_support.ex.c`, `nato.ex.c` and `oms_pr.ex.c` (which is in `ref/src` and not compiled
+in), and one each in eight more. By model: `tr_mac_op_v2` reaches 53 objects, 9 of them
+`network`; `tr_llc_interface_v2` 10 and 3; `oms_resource_manager` and `oms_simple_cpu` 13 and 3
+each; `ip_encap_v4` 4 and none; the other four models none. The reachability is static and errs in both
 directions, and the script says how: a function whose address is taken counts as reached; a
 procedure reached only through a pointer held in data, or an object reached only through a
 pointer another function stored, is not seen.
 
 **The lifetime half, and the mechanism.** A reset procedure per ported file was the obvious
-design and the audit rules it out: 55 of the 137 objects are function statics, which no code
+design and the audit rules it out: 122 of the 240 objects are function statics, which no code
 outside their function can name, so such a procedure could not be written without editing the
 reference files. What is done instead names nothing. Every C object of `netlab_refport` has its
 `.data` and `.bss` moved into two sections of its own after it is compiled
@@ -670,8 +692,8 @@ reference files. What is done instead names nothing. Every C object of `netlab_r
 the linker defines the bounds of both; `sim/modules/refport/src/ref_state.cpp` copies the two
 ranges aside before `main` and copies them back when a `Network` begins while no other is alive
 (`Network::observe_lifetimes`, which the process module offers and knows nothing more about).
-The audit fails if an object that holds state sits in any other section; four objects do sit
-elsewhere (`.data.rel.local`, `.data.rel.ro.local`), all four constant tables of strings.
+The audit fails if an object that holds state sits in any other section; 14 objects do sit
+elsewhere (`.data.rel.local`, `.data.rel.ro.local`), every one a constant table of addresses.
 One thing of ours had to follow: `ip_addr_pkg_ready` remembered "initialised" once per process and
 now remembers it per image.
 
@@ -680,12 +702,12 @@ now remembers it per image.
 
 | | GCC 15.2.0 | Clang 21.1.8 |
 |---|---|---|
-| initialised statics saved at load, bytes | 15 744 | 58 688 |
-| zero-initialised statics saved at load, bytes | 8 898 | 5 760 |
-| an empty `Network`, built and destroyed, microseconds (bounds the reset from above) | 10.4 | 35.5 |
-| kept after ten three-station rings, bytes (nine copies of the two ranges) | 221 778 | 580 032 |
+| initialised statics saved at load, bytes | 26 976 | 58 688 |
+| zero-initialised statics saved at load, bytes | 13 536 | 5 760 |
+| an empty `Network`, built and destroyed, microseconds (bounds the reset from above) | 12.8 | 35.5 |
+| kept after ten three-station rings, bytes (nine copies of the two ranges) | 364 608 | 580 032 |
 
-The sizes are the sanitizers' as much as the reference's: the 137 objects themselves are 4 908
+The sizes are the sanitizers' as much as the reference's: the 240 objects themselves are 5 945
 bytes by the audit's size column, the rest is redzone and padding. A range nothing has written since the last image is compared and
 left alone, so a `Network` that runs no reference code pays one comparison.
 **And memory that is never given back:** for every network that ran reference code, a copy of the
