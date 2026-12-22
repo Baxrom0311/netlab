@@ -29,6 +29,9 @@ the per-class statistic-name tables. There is no prose, code or comment overlap,
 text, code or file is in the repository. The check was run from a scratch script, not committed;
 the paragraph above is enough to reproduce it.
 
+UNREPRODUCIBLE (2026-12-10, `02c56b2c`): the check ran from a scratch script that was not committed;
+`sim/tools/opnet/cleanroom_scan.py` is the committed scanner and is not what produced these counts.
+
 A review re-ran the same check independently, over the same four trees, before it changed
 anything: it counted the long literals slightly differently (334 against 271, a different
 threshold for what counts as one string) and reached the same conclusion — every hit is a
@@ -36,6 +39,9 @@ statistic name or the `Packet Interarrival Time` attribute, and nothing else ove
 re-checked its own additions: the literals, identifiers and comments this review added appear
 nowhere in the install. The counts above are the builder's and were not re-measured after those
 additions, so read them as the shape of the result rather than as a current census.
+
+UNREPRODUCIBLE (2026-12-11, `8876226c`): the same uncommitted scratch check, at a different
+threshold.
 
 ## 1. What is here, and what runs
 
@@ -719,6 +725,9 @@ destination's width before the cast; a time is bounded at **86400 seconds** of s
 their line numbers, together with a check that a day of simulated time and a 1024-port switch
 still parse, so the bounds cannot quietly tighten.
 
+UNREPRODUCIBLE (2026-12-11, `99adf700`): an observation of a killed run of the code before the fix;
+the parser now refuses the value, so this tree cannot produce it.
+
 A scenario in this form was checked against the equivalent C++: the same 503 PDUs, 1006 cells and
 zero loss, and bit-identical results under one, two and four partitions crossed with one and four
 threads. Nodes go round the partitions in declaration order, and the test checks that they really
@@ -971,6 +980,9 @@ own Windows VM, match the extracted copies exactly, at 54,110, 145,354 and 241,4
 file names are the reference library's own identifiers and are deliberately not written down
 here; the sizes are the fact that establishes provenance.)
 
+UNREPRODUCIBLE (2026-12-10, `02c56b2c`): a directory listing made by hand in the reference VM; no
+command was recorded and the file names were deliberately not written down.
+
 A later review re-read twelve of the eighteen against the install from scratch. Ten held exactly
 as written, including the 424-bit cell and its value-then-zero impulse, the AAL5 padding
 arithmetic, the 600-second reassembly flush, the strict `<` in the GCRA with its SCR limit of BT
@@ -991,6 +1003,9 @@ threshold is not in that library at all, but in `ams_tm_support.ex.c` around lin
 is computed as `efci_thres * q_size / 100` and compared with strict `>` against that queue's
 absolute cell count. Both items are settleable from source and were opened as findings rather
 than left as unknowns; the EFCI one is **finding A3, closed 2026-12-19** -- see section 7.
+
+UNREPRODUCIBLE (2026-12-11, `85864801`): a hand tally of a manual re-read of the installation; no
+checklist is in the tree.
 
 | | Fact | What was found |
 |---|---|---|
@@ -1285,6 +1300,8 @@ were found by both reviews and are recorded there once.
     17.31 MB, both inside the noise of a shared machine at load average 15, and an unmeasurable
     micro-optimisation to another agent's hot path is not what a review should leave behind. It is
     recorded here so the next person can take it with a proper measurement.
+    UNREPRODUCIBLE (2026-12-11, `f9235e29`): the measured variant was reverted and is not in the
+    tree, so its side of the comparison cannot be produced.
 35. ~~**Five of the eleven `ATM Switch.*` statistic names are ours, not the reference's.**~~
     **WITHDRAWN on 2026-12-17. The claim was wrong, and section 9.3 was right all along: all
     eleven names are the reference's, letter for letter.**

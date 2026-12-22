@@ -21,6 +21,7 @@ add_executable(netlab_wireless_tests
   tests/test_medium.cpp
   tests/test_phy.cpp
   tests/test_dcf.cpp
+  tests/test_cost.cpp
   tests/test_hidden_terminal.cpp
   tests/test_bss.cpp
   tests/test_mobility.cpp

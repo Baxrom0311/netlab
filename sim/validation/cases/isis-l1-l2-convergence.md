@@ -60,6 +60,8 @@ What was measured, and how:
   outside its embedded C block, at file offsets in the 392-394 kB range. The spec's own method - a
   `strings` pass - finds them; the earlier conclusion appears to have come from searching only the
   C block.
+  UNREPRODUCIBLE (2026-12-17, `2f106eef`): the decoder that read the declaration table is not in the
+  tree.
 * The declaration table was decoded and the decoding **cross-validated against a model whose answer
   is known independently**: the installation's `rsvp` process model, whose fifteen registration
   calls are countable in its C body and split 13 local / 2 global. Its table carries explicit count

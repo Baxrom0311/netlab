@@ -180,6 +180,9 @@ alluded to here, and it constrained the figure while saying nothing about the pr
   indistinguishable from a correct one. Every digest-shaped value in a document is declared in
   `sim/modules/validate/tests/test_doc_citations.cpp` with its producer, or with the open finding
   in `sim/docs/reference-findings.md` that records it as unreproducible.
+  When a hash is re-taken, the old value stays where it was, declared `Superseded` there and
+  labelled `superseded` or `UNREPRODUCIBLE` within four lines of every place that prints it; the
+  same test fails if it is printed as if current (added 2026-12-22 with the closing of F12).
 - **A module document does not publish a tree-wide figure in the present tense.** "30 of 30
   suites", a whole-suite wall time, a target count: each goes stale when any other module adds a
   test, which the document cannot observe. A module document states its own suite's cases and

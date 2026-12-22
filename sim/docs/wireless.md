@@ -517,11 +517,17 @@ that load is the whole point**. The first version put each source and its sink i
 which gave the network no cross-partition link at all: no message ever crossed a partition, so
 the sweep never touched the outbox, the message handover, the remote-handle table or the
 cross-partition cancellation rule, and the seven `Wireless LAN` globals the fingerprint compared
-were all written in partition 0. MEASURED with the review's cost harness, three filler pairs over
-a 0.5 s run: with both ends in one node `Simulation::min_cross_lookahead()` is `SimTime::max()` at
-1, 2, 4 and 8 partitions; with the pair split over two nodes it is the declared 1 ms at 2, 4 and
-8 partitions. (The window count is 4752 either way, because `NetworkConfig::end_lookahead`
-defaults to 0 - see below - so the lockstep cap, not the links, was cutting the windows.) Each
+were all written in partition 0. MEASURED, three filler pairs and six stations over a 0.5 s run
+(`netlab_wireless_tests "[measure][windows]"`, a hidden case at the end of
+`sim/modules/wireless/tests/test_determinism_review.cpp`; re-taken 2026-12-22 on `da99cef6` plus
+that case, and every figure it prints is a count, so the build and the load do not matter): with
+both ends in one node `Simulation::min_cross_lookahead()` is `SimTime::max()` at 1, 2, 4 and 8
+partitions; with the pair split over two nodes it is the declared 1 ms at 2, 4 and 8 partitions.
+The window count is 11 658 with the pairs unsplit and 11 813 with them split, at 2, 4 and 8
+partitions alike - nearly the same, because `NetworkConfig::end_lookahead` defaults to 0 (see
+below), so the lockstep cap, not the links, is cutting the windows. (UNREPRODUCIBLE (2026-12-11,
+`a39dcb9b`): this read "the window count is 4752 either way", from "the review's cost harness",
+which was not committed and whose station count was not recorded.) Each
 pair is now split; both tests assert that `min_cross_lookahead()` is exactly the declared delay,
 that more than one window ran, and that `late_cancels()` stayed 0, and the fillers' own globals
 are in the fingerprint, so the several-partition merge is actually compared.
@@ -533,8 +539,8 @@ anywhere: the partitions walk the simulated time line together and a YAWNS windo
 wide. A sweep run that way cannot catch the reordering the conservative algorithm exists to
 prevent. `test_determinism_review.cpp` therefore runs the sweep a third time with the cap raised to
 the filler links' 1 ms lookahead, and the answer is still the same bytes. MEASURED, 6 stations over
-0.6 s at 4 partitions and 4 threads: **15 511 windows with the cap at 0 against 480 with it at
-1 ms**, a factor of 32 - so the windows really are wider and the partitions really are not in
+0.6 s at 4 partitions and 4 threads: **15 494 windows with the cap at 0 against 480 with it at
+1 ms**, a factor of 32 (the same hidden case; 15 511 when first published on 2026-12-11) - so the windows really are wider and the partitions really are not in
 lockstep. Note that `Simulation::observed_run_ahead()` is *not* a usable probe for this topology
 and the review wasted a test on finding out: no partition here has an inbound cross-partition
 chain, so every partition gets the same window bound `Tmin + cap` and has reached it by the next
@@ -545,21 +551,30 @@ the four split filler pairs, 0.6 s:
 
 | stations, time | partitions | run-ahead cap | events executed | windows | events per window |
 |---|---|---|---|---|---|
-| 6, 0.6 s | 1 | 0 or 1 ms | 6 234 | 1 | 6 234 |
-| 6, 0.6 s | 2, 4, 8 | 0 (lockstep) | 14 289 | 9 237 | 1.5 |
-| 6, 0.6 s | 2, 4, 8 | 1 ms | 14 289 | 484 | 29.5 |
-| 8, 1.0 s | 1 | 0 or 1 ms | 14 488 | 1 | 14 488 |
-| 8, 1.0 s | 2, 4, 8 | 0 (lockstep) | 28 801 | 16 958 | 1.7 |
-| 8, 1.0 s | 2, 4, 8 | 1 ms | 28 801 | 868 | 33.2 |
+| 6, 0.6 s | 1 | 0 or 1 ms | 44 935 | 1 | 44 935 |
+| 6, 0.6 s | 2, 4, 8 | 0 (lockstep) | 44 935 | 15 494 | 2.9 |
+| 6, 0.6 s | 2, 4, 8 | 1 ms | 44 935 | 480 | 93.6 |
+| 8, 1.0 s | 1 | 0 or 1 ms | 103 155 | 1 | 103 155 |
+| 8, 1.0 s | 2, 4, 8 | 0 (lockstep) | 103 155 | 33 383 | 3.1 |
+| 8, 1.0 s | 2, 4, 8 | 1 ms | 103 155 | 866 | 119.1 |
 
-Four things fall out of that. The **event count is identical** at 2, 4 and 8 partitions and in
+Re-taken 2026-12-22 (issue #267) with `netlab_wireless_tests "[measure][windows]"`, Release build
+without sanitizers, GCC 15.2.0, on `da99cef6` plus that case, one run; all counts.
+
+UNREPRODUCIBLE (2026-12-11, `9c4e70b5`): as first published the six rows read 6 234 / 1 / 6 234;
+14 289 / 9 237 / 1.5; 14 289 / 484 / 29.5; 14 488 / 1 / 14 488; 28 801 / 16 958 / 1.7; 28 801 /
+868 / 33.2, from a driver that was not committed. Two things differ in kind and not only in size:
+the event count then was more than twice as large with several partitions as with one, and now it
+is the same number at 1, 2, 4 and 8.
+
+Four things fall out of that. The **event count is identical** at 1, 2, 4 and 8 partitions and in
 both run-ahead modes, which is an independent check that the work done does not depend on the
 partitioning - the fingerprint says the same about the results. The single-partition run executes
-the whole run in **one** window and the lockstep runs in **9 237** and **16 958**, four orders of
+the whole run in **one** window and the lockstep runs in **15 494** and **33 383**, four orders of
 magnitude apart, and the answers still match byte for byte. A single partition ignores
 `end_lookahead` entirely, as it must: there is no cross-partition constraint for the cap to relax.
 And `kernel::Config::max_events_per_window` (8 192) **did not cut any of these runs** - the
-8-station single-partition run executed 14 488 events in one window, well past the cap - so
+8-station single-partition run executed 103 155 events in one window, well past the cap - so
 whatever that setting governs, this sweep does not exercise it. (That was an inference the review
 wrote down and then measured; the measurement contradicted it.)
 
@@ -1353,87 +1368,141 @@ found independently.
 
 ## 11. Cost, measured
 
-Every figure here is MEASURED by a standalone harness
-(`wlcost.cpp`, kept outside the repository because it reads the wall clock and `/proc/self/statm`,
-which no part of the module may do) linked against a
-`-DCMAKE_BUILD_TYPE=Release -DNETLAB_SANITIZE=OFF` build of the libraries. That configuration is
-not one the project has: `sim/CMakeLists.txt` sets no build type and adds no `-O` flag, so every
-ctest timing in this repository is `-O0` with ASan/UBSan on top (open item 25). The machine was
-shared with other agents at a load average above 40 throughout, so wall times are a floor, not a
-benchmark; the event, reception, sample and memory counts are exact and load-independent.
+**Where every figure here comes from (re-taken 2026-12-22, issue #267).** The harness is
+`sim/modules/wireless/tests/test_cost.cpp`, five hidden cases of `netlab_wireless_tests`:
 
-**Node scaling at fixed per-station offered load.** An ad-hoc ring of radius 40 m, every station
-sending one 8000-bit MSDU every 5 ms to its neighbour at 11 Mbit/s, 1 s of simulated time:
+    netlab_wireless_tests "[measure][cost]"
 
-| stations | events | events/s | transmissions | receptions begun | MSDUs delivered | statistic samples | resident growth |
-|---|---|---|---|---|---|---|---|
-| 2 | 16 763 | 4.3 M | 979 | 1 958 | 359 | 22 434 | 1.1 MB |
-| 4 | 38 568 | 3.8 M | 1 347 | 5 388 | 645 | 58 598 | 1.6 MB |
-| 8 | 70 701 | 3.0 M | 1 366 | 10 928 | 617 | 108 281 | 2.9 MB |
-| 16 | 143 122 | 2.6 M | 1 492 | 23 872 | 680 | 217 476 | 4.9 MB |
-| 32 | 315 759 | 1.6 M | 1 801 | 57 632 | 832 | 443 791 | 9.9 MB |
-| 64 | 731 907 | 1.9 M | 2 259 | 144 576 | 1 024 | 929 219 | 19.8 MB |
+built with `-DCMAKE_BUILD_TYPE=Release -DNETLAB_SANITIZE=OFF`, GCC 15.2.0, on `da99cef6` plus that
+file. It was first a standalone `wlcost.cpp` "kept outside the repository because it reads the wall
+clock and `/proc/self/statm`, which no part of the module may do" - which was a rule about the
+module applied to the measurement, and its price was that this section could not be regenerated;
+the figures it produced are kept at the end of the section, labelled. The scenario is an ad-hoc
+ring, every station sending one 8000-bit MSDU at a constant interarrival to its neighbour at
+11 Mbit/s from t = 0, seed 1, every other attribute at its shipped default.
 
-**Receptions begun is exactly `stations x transmissions` at every size**, and events per
-transmission goes 17, 29, 52, 96, 175, 324 - about `5N`. That is the shape of open item 16: with
-the shipped defaults nothing is pruned by distance, so every frame costs four events per other
-station (two reception boundaries and two statistic-wire interrupts into that station's MAC),
-one deep packet copy and one `std::map` insertion, however far away that station is. Total work
-is linear in the station count per frame, i.e. quadratic in the station count at fixed
-per-station load; here the medium saturates before that shows in the total, which is why the
-transmission count barely moves.
+**What to trust.** The event, transmission, reception, delivery and sample counts are exact: the
+harness runs every scenario five times and requires the same event and sample count each time, and
+they were the same in three invocations. **The rates are not trustworthy to better than a factor
+of two.** Each is min / median / max of five runs inside one invocation at the load average shown,
+but the identical 8-station run read a median of 1.60, 2.88 and 1.64 M events/s as the first cases
+of three invocations and 2.89, 2.88 and 2.94 M as a later case of the same three - a spread no
+within-invocation minimum and maximum shows. The machine was shared at a load average of 28 to 48
+throughout. Resident growth is `/proc/self/statm` across the first of the five runs, after
+`malloc_trim(0)` so that it is what that run touched; it repeats to about 10 % between invocations.
 
-**The cost is paid whether or not anybody can decode.** The same ring spread over 4 km: at 8
-stations, 1 257 transmissions produce 10 056 receptions, 55 181 events and **zero** delivered
-MSDUs - no station is within range of the one it addresses, and the full fanout is paid anyway. At
-32 stations over 4 km: 4 869 transmissions, 155 808 receptions, 698 800 events, 1 694 MSDUs.
+**Node scaling at fixed per-station offered load.** Radius 40 m, one MSDU every 5 ms, 1 s of
+simulated time:
+
+| stations | events | events/s, min / median / max | transmissions | receptions begun | MSDUs delivered | statistic samples | resident growth | load average |
+|---|---|---|---|---|---|---|---|---|
+| 2 | 14 113 | 1.79 / 1.85 / 1.87 M | 1 096 | 1 094 | 400 | 31 794 | 2.6 MB | 31.8 |
+| 4 | 36 262 | 1.69 / 1.72 / 1.73 M | 1 494 | 4 482 | 720 | 80 913 | 2.1 MB | 31.8 |
+| 8 | 71 823 | 1.62 / 1.64 / 1.67 M | 1 494 | 10 458 | 681 | 145 285 | 3.7 MB | 31.8 |
+| 16 | 152 692 | 1.53 / 1.98 / 2.68 M | 1 622 | 24 330 | 752 | 285 909 | 7.3 MB | 31.8 |
+| 32 | 343 710 | 2.04 / 2.35 / 2.38 M | 1 874 | 58 094 | 842 | 563 407 | 15.5 MB | 30.4 |
+| 64 | 907 079 | 1.72 / 1.95 / 1.98 M | 2 572 | 162 036 | 1 140 | 1 177 489 | 33.4 MB | 30.4 |
+
+**Receptions begun is exactly `(stations - 1) x transmissions` at every size from 4 up** (at two
+stations it is 1 094 against 1 096, which was not chased), and events per transmission goes 13,
+24, 48, 94, 183, 353 - about `5.5N`. That is the shape of open item 16: with the shipped defaults
+nothing is pruned by distance, so every frame costs events at every other station (reception
+boundaries and statistic-wire interrupts into that station's MAC), one deep packet copy and one
+`std::map` insertion, however far away that station is. Total work is linear in the station count
+per frame, i.e. quadratic in the station count at fixed per-station load; here the medium saturates
+before that shows in the total, which is why the transmission count moves so little.
+
+**The cost is paid whether or not anybody can decode.** The same ring with a radius of 2 km: at 8
+stations, 210 transmissions produce 1 470 receptions, 17 467 events and **zero** delivered MSDUs -
+no station is within range of the one it addresses, and the full fanout is paid anyway. At 32
+stations: 4 014 transmissions, 124 434 receptions, 683 872 events, 1 323 MSDUs.
 
 **Doubling the offered load.** Eight stations, interarrival from 20 ms down to 1.25 ms:
-transmissions stay flat at 1 108, 1 375, 1 366, 1 365, 1 365 and delivered MSDUs at 360, 621, 617,
-630, 630, while events grow only from 51 711 to 83 795. The medium saturates and the surplus
-becomes queue depth rather than work, which is the right behaviour - but see the next paragraph
-for where the surplus goes.
+transmissions go 1 228, 1 492, 1 494, 1 491, 1 491 and delivered MSDUs 400, 675, 681, 681, 681,
+while events grow only from 54 407 to 86 097. The medium saturates and the surplus becomes queue
+depth rather than work, which is the right behaviour - but see the next paragraph for where the
+surplus goes.
 
 **Two things grow without bound with the length of the run.** With `Buffer Size` at its shipped
 default of 0, which this module documents as "unlimited", an overloaded station's higher-layer
-queue grows for ever. MEASURED, eight stations at a 0.2 ms interarrival (about sixty times the
-carried rate), resident growth against simulated time: 10.6 MB at 1 s, 35.4 MB at 2 s, 56.3 MB at
-4 s, 117.1 MB at 8 s - about 15 MB per simulated second, linear, with no asymptote. Part of that
-is the statistics: `op_stat_write` appends every sample to an in-memory vector and the module
-writes an impulse PAIR for most of them, so the 8 s run holds 2 471 259 samples. Both are design
-choices of the layers below, not bugs, but a long or overloaded wireless run needs a finite
-`Buffer Size` and a results sink. `WlanMac::drawn_backoffs_`, a `std::vector<double>` that exists
-only for the tests to read, also grows one entry per backoff draw for the whole run (about 96 KB
-per station in the 8 s run); it belongs behind a build flag or a bounded ring.
+queue grows for ever. Eight stations at a 0.2 ms interarrival, resident growth against simulated
+time: 29.5 MB at 1 s, 59.0 MB at 2 s, 117.7 MB at 4 s, 236.1 MB at 8 s - about 30 MB per simulated
+second, linear, with no asymptote. Part of that is the statistics: `op_stat_write` appends every
+sample to an in-memory vector, so the 8 s run holds 5 775 805 samples. Both are design choices of
+the layers below, not bugs, but a long or overloaded wireless run needs a finite `Buffer Size` and
+a results sink. `WlanMac::drawn_backoffs_`, a `std::vector<double>` that exists only for the tests
+to read, also grows one entry per backoff draw for the whole run (9 044 draws over the eight
+stations in the 8 s run, about 9 KB a station); it belongs behind a build flag or a bounded ring.
 
-**Memory per node.** At 64 stations the run grew resident by 19.8 MB, i.e. about 310 KB per
-station per simulated second, of which 929 219 statistic samples at 16 bytes account for 14.9 MB.
+**Memory per node.** At 64 stations the run grew resident by 33.4 MB, i.e. about 530 KB per
+station per simulated second, of which 1 177 489 statistic samples at 16 bytes account for 18.0 MB.
 Static per-node cost is small: two `RadioRegistration`s, one `RxState` and one `rng::Rng`. There is
 no per-pair state: `RxState::active` and `RxState::inbox` hold only receptions in flight, which is
 bounded by the number of concurrent transmissions and not by the station count squared.
 
-**The antenna-pattern lookup is the module's one real hot spot, and mounting a pattern used to
-cost a factor of twenty-four.** `AntennaPattern::gain_db` is a linear scan over the whole table
-picking the nearest tabulated direction, and `AntennaPattern::sector` builds 13 elevations x 73
-azimuths = 949 points. The `tagain` and `ragain` stages run it twice per (transmitter, receiver)
-pair per frame. MEASURED, the 8-station ring for 1 s: 3.1 M events/s with no pattern mounted
-against 128 k events/s with the sector pattern on every station - **24x**; at 16 stations,
-1.6 M against 108 k. The scan recomputed the degree-to-radian conversion, `sin` and `cos` of each
-TABLE entry on every candidate of every lookup, which is five transcendental calls per candidate
-for values that are constants of the table. Caching the three of them per point when the table is
-built leaves one `cos` and one `acos`: **2.0x faster** (128 k -> 258 k events/s at 8 stations,
-108 k -> 225 k at 16), and bit-identical - the 8- and 16-station runs execute 71 910 and 178 318
-events before and after, and `gain_db` evaluates the same expression on the same doubles in the
-same order, with `acos` deliberately kept so that which point wins a near-tie is unchanged. The
-remaining 13x against isotropic is the 949 `acos` calls per lookup; removing those needs an index
-over the direction grid, which is open item 20.
+**The antenna-pattern lookup is the module's one real hot spot.** `AntennaPattern::gain_db` is a
+linear scan over the whole table picking the nearest tabulated direction, and
+`AntennaPattern::sector` builds 13 elevations x 73 azimuths = 949 points. The `tagain` and `ragain`
+stages run it twice per (transmitter, receiver) pair per frame. The ring for 1 s with
+`AntennaPattern::sector(12, 60, -10)` on every station, events/s min / median / max of five runs
+at load average 28.9:
 
-**One allocation removed.** `RadioMedium::start_transmission` copied the cached receiver group
-into a local vector on every transmission - one allocation of O(number of receiver channels in the
-network) per frame. It now takes a reference, which is safe because the group lives in a
-`std::map` node and nothing in the fan-out loop touches `groups_`. Behaviour is unchanged to the
-event: the 64-station run executes 731 907 events before and after. The wall-clock effect is below
-the noise of this machine, so no speedup is claimed.
+| stations | no pattern | sector pattern | median against median | events, no pattern / pattern |
+|---|---|---|---|---|
+| 8 | 2.93 / 2.95 / 2.96 M | 160 / 222 / 309 k | 13x | 71 823 / 72 829 |
+| 16 | 2.55 / 2.65 / 2.68 M | 159 / 170 / 280 k | 16x | 152 692 / 149 523 |
+
+The pattern column moved by a factor of two inside five runs, so "an order of magnitude" is what
+this supports and 13 against 16 is not a difference. The cost is the 949 `acos` calls per lookup;
+removing those needs an index over the direction grid, which is open item 20.
+
+UNREPRODUCIBLE (2026-12-11, `a39dcb9b`): everything below this line in this section, down to
+"Suite cost", is the section as first published. It was produced by the standalone `wlcost.cpp`,
+which is not on this machine and whose seed, start time and antenna parameters were never written
+down; it has receptions begun at `N x` transmissions where the committed harness on the current
+code gives `(N-1) x`, so the scenario or the module differs from what is measured above; and the
+two before-and-after measurements are of code that no longer exists. Kept because it was published; nothing above rests on it.
+
+> Every figure here is MEASURED by a standalone harness (`wlcost.cpp`, kept outside the repository
+> because it reads the wall clock and `/proc/self/statm`, which no part of the module may do)
+> linked against a `-DCMAKE_BUILD_TYPE=Release -DNETLAB_SANITIZE=OFF` build of the libraries. The
+> machine was shared with other agents at a load average above 40 throughout, so wall times are a
+> floor, not a benchmark.
+>
+> | stations | events | events/s | transmissions | receptions begun | MSDUs delivered | statistic samples | resident growth |
+> |---|---|---|---|---|---|---|---|
+> | 2 | 16 763 | 4.3 M | 979 | 1 958 | 359 | 22 434 | 1.1 MB |
+> | 4 | 38 568 | 3.8 M | 1 347 | 5 388 | 645 | 58 598 | 1.6 MB |
+> | 8 | 70 701 | 3.0 M | 1 366 | 10 928 | 617 | 108 281 | 2.9 MB |
+> | 16 | 143 122 | 2.6 M | 1 492 | 23 872 | 680 | 217 476 | 4.9 MB |
+> | 32 | 315 759 | 1.6 M | 1 801 | 57 632 | 832 | 443 791 | 9.9 MB |
+> | 64 | 731 907 | 1.9 M | 2 259 | 144 576 | 1 024 | 929 219 | 19.8 MB |
+>
+> Events per transmission 17, 29, 52, 96, 175, 324, about `5N`. Over 4 km: at 8 stations, 1 257
+> transmissions, 10 056 receptions, 55 181 events and zero delivered MSDUs; at 32 stations, 4 869
+> transmissions, 155 808 receptions, 698 800 events, 1 694 MSDUs. Offered load, eight stations,
+> 20 ms down to 1.25 ms: transmissions 1 108, 1 375, 1 366, 1 365, 1 365, delivered MSDUs 360, 621,
+> 617, 630, 630, events from 51 711 to 83 795. Overload at 0.2 ms: 10.6 MB at 1 s, 35.4 MB at 2 s,
+> 56.3 MB at 4 s, 117.1 MB at 8 s, about 15 MB per simulated second; 2 471 259 samples in the 8 s
+> run; `drawn_backoffs_` about 96 KB per station in the 8 s run. Memory per node at 64 stations:
+> 19.8 MB, about 310 KB per station per simulated second, of which 929 219 samples at 16 bytes are
+> 14.9 MB.
+>
+> Antenna pattern, the 8-station ring for 1 s: 3.1 M events/s with no pattern against 128 k with
+> the sector pattern on every station - 24x; at 16 stations, 1.6 M against 108 k. The scan
+> recomputed the degree-to-radian conversion, `sin` and `cos` of each TABLE entry on every
+> candidate of every lookup; caching the three of them per point when the table is built leaves
+> one `cos` and one `acos`: 2.0x faster (128 k -> 258 k events/s at 8 stations, 108 k -> 225 k at
+> 16), and bit-identical - the 8- and 16-station runs execute 71 910 and 178 318 events before and
+> after, with `acos` deliberately kept so that which point wins a near-tie is unchanged. The
+> remaining 13x against isotropic is the 949 `acos` calls per lookup.
+>
+> One allocation removed. `RadioMedium::start_transmission` copied the cached receiver group into
+> a local vector on every transmission - one allocation of O(number of receiver channels in the
+> network) per frame. It now takes a reference, which is safe because the group lives in a
+> `std::map` node and nothing in the fan-out loop touches `groups_`. Behaviour is unchanged to the
+> event: the 64-station run executes 731 907 events before and after. The wall-clock effect is
+> below the noise of this machine, so no speedup is claimed.
 
 **Suite cost.** See the table in section 6 for the measured wall times and memory under all
 three configurations. The target carried no `TIMEOUT`, so it ran against ctest's 1500 s default;

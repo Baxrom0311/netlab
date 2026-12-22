@@ -333,6 +333,8 @@ neighbour schedules on reaching Full). All three are in spec §20.
    half of the same problem and the one that made *receiving* a database quadratic, is fixed.
    `lsa_neighbor_rxmt_list_purge` also still walks every interface's every neighbour's whole
    retransmission list on every `lsa_install`.
+   UNREPRODUCIBLE (2026-12-10, `a825b4b5`): no measuring program was committed and no command is
+   named.
 8. **The equal-cost tie-break on the ASBR's own cost (RFC 2328 §16.4 (6) (d)) is not
    implemented.** When two type-5 LSAs give a destination the same external cost, our port merges
    the two ASBRs' next hops; the reference first prefers the ASBR that is itself cheaper to reach

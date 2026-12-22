@@ -44,6 +44,9 @@ numeric defaults and packet-field bit widths were taken out of the binary with a
 dumper that prints the bytes around a name (`/tmp/.../scratchpad/parse_attr.py`, not part of the
 repo).
 
+UNREPRODUCIBLE (2026-12-09, `facf0dcd`): decoded by a scratchpad script that was not committed and
+no longer exists.
+
 Scope: IPv4 multicast only — group membership (IGMP), the per-node multicast route table, the RPF
 rule, PIM sparse mode in full, the "custom multicast routing protocol" hook, how a group address
 reaches the link layer, and every attribute, statistic and log message on that path. IPv6
@@ -4908,6 +4911,9 @@ whether the node is down before they build a message, write a statistic or notif
 membership change, which is our stand-in for the kernel disabling the module. Two consequences are
 worth stating, because the reference model has no failure code of its own to compare against:
 
+UNREPRODUCIBLE (2026-12-10, `9ac3e0e3`): the behaviour of the code before the fix; no commit id
+identifies that tree.
+
 * A periodic timer **re-arms** rather than being cancelled, so the process is querying again on
   its normal cadence once the node recovers, and a per-group membership timer that comes due while
   the node is down restarts its full `Group Membership Interval` rather than expiring the
@@ -4935,6 +4941,9 @@ scheduler serves first would otherwise empty the message for the rest. Measured 
 3-router LAN where one router advertises `Hello Holdtime` 70 s recorded 70 s at the first receiver
 and the hard-coded 105 s at the others, and a (*,G) Join addressed to a router sharing its segment
 with one bystander built no state at all.
+
+UNREPRODUCIBLE (2026-12-10, `41a68d56`): a measurement of the code before the fix; no commit id
+identifies that tree.
 
 The body is therefore owned by the sending module for a bounded window: each module keeps a ring
 of its `kMaxLiveBodiesPerModule` = 1024 most recent handles and evicts the oldest, which is also
@@ -4985,6 +4994,9 @@ datagram is counted and once per tick. Deviation 26.4j already refuses a non-pos
 period for exactly this reason, and the same reasoning applies here: with `interval = 0` and a
 threshold that is not `First Packet` the data-rate timer reschedules itself at the same simulated
 instant for ever, with no diagnostic (measured: the run never ends).
+
+UNREPRODUCIBLE (2026-12-10, `e2febc98`): an observation of the code before the fix; no commit id
+identifies that tree.
 
 So: `First Packet` keeps the first-packet path; anything else that is not a positive finite number
 of seconds -- which includes the `Infinity` symbolic value section 19.8 lists for the attribute --
