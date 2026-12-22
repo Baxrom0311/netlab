@@ -1,6 +1,6 @@
 # netlab_netmodel: nodes, links, transceivers and the OPNET-style transceiver pipeline.
 add_library(netlab_netmodel
-  src/geometry.cpp src/pipeline.cpp src/statistics.cpp src/partition.cpp
+  src/geometry.cpp src/ns3_mobility.cpp src/mobility.cpp src/pipeline.cpp src/statistics.cpp src/partition.cpp
   src/network.cpp src/instantiate.cpp src/behaviours.cpp)
 target_include_directories(netlab_netmodel PUBLIC include)
 target_link_libraries(netlab_netmodel PUBLIC
@@ -17,7 +17,9 @@ add_executable(netlab_netmodel_tests
   tests/test_progress.cpp
   tests/test_instantiate.cpp
   tests/test_statistics.cpp
-  tests/test_series_bounds.cpp)
+  tests/test_series_bounds.cpp
+  tests/test_mobility_ns3.cpp
+  tests/test_mobility.cpp)
 target_include_directories(netlab_netmodel_tests PRIVATE tests)
 target_link_libraries(netlab_netmodel_tests PRIVATE netlab_netmodel Catch2::Catch2WithMain)
 add_test(NAME netlab_netmodel_tests COMMAND netlab_netmodel_tests)

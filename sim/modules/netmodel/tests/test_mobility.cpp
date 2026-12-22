@@ -1,0 +1,417 @@
+// Mobility as a pure function of time (mobility.hpp): the trajectory search is the old one to the
+// bit, the draws are keyed per node and per variable, the imported models keep their bounds and
+// their known statistics, and a run with moving nodes in different partitions is bit-identical
+// over 1/2/4 partitions and 1/2/4/8 threads. sim/docs/wireless.md section 13.
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <fstream>
+#include <map>
+#include <memory>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include "netlab/netmodel/mobility.hpp"
+#include "test_helpers.hpp"
+
+using namespace nmtest;
+namespace mob = netlab::netmodel::mobility;
+
+namespace {
+
+SimTime sec(double s) { return SimTime::from_seconds(s); }
+std::uint64_t bits(double v) {
+    std::uint64_t b = 0;
+    std::memcpy(&b, &v, sizeof b);
+    return b;
+}
+bool same_bits(const Position& a, const Position& b) {
+    return bits(a.x) == bits(b.x) && bits(a.y) == bits(b.y) && bits(a.altitude) == bits(b.altitude);
+}
+
+// The linear scan Trajectory::at was before the binary search, verbatim.
+Position linear_at(const Trajectory& tr, SimTime t, const Position& initial) {
+    const auto& wps = tr.waypoints();
+    if (wps.empty() || t.ps() <= 0) return initial;
+    Position from = initial;
+    SimTime t_from;
+    for (const auto& w : wps) {
+        if (t <= w.time) {
+            const double span = static_cast<double>((w.time - t_from).ps());
+            const double f = span > 0.0 ? static_cast<double>((t - t_from).ps()) / span : 1.0;
+            return Position{from.x + (w.pos.x - from.x) * f, from.y + (w.pos.y - from.y) * f,
+                            from.altitude + (w.pos.altitude - from.altitude) * f};
+        }
+        from = w.pos;
+        t_from = w.time;
+    }
+    return wps.back().pos;
+}
+
+double speed_of(const Position& v) { return std::sqrt(v.x * v.x + v.y * v.y + v.altitude * v.altitude); }
+
+mob::RandomWaypoint rwp_square(double side, double vmin, double vmax, double pause) {
+    mob::RandomWaypoint r;
+    r.params.speed = ns3::Variable::uniform(vmin, vmax);
+    r.params.pause = ns3::Variable::constant(pause);
+    r.params.x = ns3::Variable::uniform(0, side);
+    r.params.y = ns3::Variable::uniform(0, side);
+    return r;
+}
+
+}  // namespace
+
+TEST_CASE("Trajectory::at by binary search is the linear scan it replaced, bit for bit", "[netmodel][mobility]") {
+    std::uint64_t compared = 0;
+    for (std::uint64_t key = 1; key <= 20; ++key) {
+        auto p = mob::place(rwp_square(300, 0.5, 9, key % 3 == 0 ? 0.0 : 1.5), {7, 11, 0}, 99, key, sec(4000));
+        REQUIRE(p.has_value());
+        REQUIRE(p->trajectory.waypoints().size() > 20);
+        rng::Rng r(5, key);
+        for (int i = 0; i < 500; ++i) {
+            const SimTime t = SimTime::from_ps(static_cast<std::int64_t>(r.below(4'500'000'000'000'000ULL)));
+            CHECK(same_bits(p->trajectory.at(t, p->initial), linear_at(p->trajectory, t, p->initial)));
+            ++compared;
+        }
+        // Exactly at every waypoint time, and one picosecond either side.
+        for (const auto& w : p->trajectory.waypoints())
+            for (const std::int64_t d : {-1, 0, 1}) {
+                const SimTime t = w.time + SimTime::from_ps(d);
+                CHECK(same_bits(p->trajectory.at(t, p->initial), linear_at(p->trajectory, t, p->initial)));
+                ++compared;
+            }
+    }
+    CHECK(compared > 10000);
+}
+
+TEST_CASE("a node's motion depends on (seed, node key) and on nothing else", "[netmodel][mobility][determinism]") {
+    const mob::Model models[] = {rwp_square(200, 1, 5, 2), mob::RandomWalk2d{}, mob::GaussMarkov{},
+                                 mob::SteadyStateRandomWaypoint{{0.3, 0.7, 0, 1, 0, 100, 0, 100, 0}}};
+    for (const auto& m : models) {
+        auto a1 = mob::place(m, {50, 50, 0}, 7, 1001, sec(300));
+        // Other nodes placed in between, in any order, change nothing about node 1001.
+        for (std::uint64_t k = 1; k < 50; ++k) REQUIRE(mob::place(m, {50, 50, 0}, 7, k, sec(300)).has_value());
+        auto a2 = mob::place(m, {50, 50, 0}, 7, 1001, sec(300));
+        auto other_key = mob::place(m, {50, 50, 0}, 7, 1002, sec(300));
+        auto other_seed = mob::place(m, {50, 50, 0}, 8, 1001, sec(300));
+        REQUIRE(a1.has_value());
+        REQUIRE(a2.has_value());
+        REQUIRE(other_key.has_value());
+        REQUIRE(other_seed.has_value());
+        const auto& w1 = a1->trajectory.waypoints();
+        const auto& w2 = a2->trajectory.waypoints();
+        REQUIRE(w1.size() == w2.size());
+        for (std::size_t i = 0; i < w1.size(); ++i) {
+            CHECK(w1[i].time == w2[i].time);
+            CHECK(same_bits(w1[i].pos, w2[i].pos));
+        }
+        CHECK(other_key->trajectory.at(sec(100), other_key->initial) != a1->trajectory.at(sec(100), a1->initial));
+        CHECK(other_seed->trajectory.at(sec(100), other_seed->initial) != a1->trajectory.at(sec(100), a1->initial));
+    }
+    CHECK(mob::key_of("st0") != mob::key_of("st1"));
+    CHECK(mob::key_of("st0") == mob::key_of("st0"));
+}
+
+TEST_CASE("random waypoint: pauses, destinations in the area, leg speeds in the speed range",
+          "[netmodel][mobility]") {
+    const auto m = rwp_square(100, 1, 5, 2);
+    auto p = mob::place(m, {10, 20, 0}, 3, 1, sec(2000));
+    REQUIRE(p.has_value());
+    const auto& w = p->trajectory.waypoints();
+    // The first course change: a 2 s pause where it stands (random-waypoint-mobility-model.cc:90-98).
+    REQUIRE(w.size() > 100);
+    CHECK(w[0].time == sec(2));
+    CHECK(w[0].pos == p->initial);
+    Position from = w[0].pos;
+    SimTime t_from = w[0].time;
+    std::size_t legs = 0, pauses = 0;
+    for (std::size_t i = 1; i < w.size(); ++i) {
+        const double dt = (w[i].time - t_from).seconds();
+        const double d = distance(from, w[i].pos);
+        CHECK(w[i].pos.x >= 0.0);
+        CHECK(w[i].pos.x <= 100.0);
+        CHECK(w[i].pos.y >= 0.0);
+        CHECK(w[i].pos.y <= 100.0);
+        if (d == 0.0) {
+            CHECK(std::abs(dt - 2.0) < 1e-9);
+            ++pauses;
+        } else {
+            const double v = d / dt;
+            CHECK(v >= 1.0 - 1e-6);
+            CHECK(v <= 5.0 + 1e-6);
+            ++legs;
+        }
+        from = w[i].pos;
+        t_from = w[i].time;
+    }
+    CHECK(legs > 50);
+    CHECK(pauses + 1 >= legs);
+}
+
+TEST_CASE("random waypoint's speed decay: the time-average speed is (vmax - vmin) / ln(vmax / vmin)",
+          "[netmodel][mobility][statistics]") {
+    // With no pause and the leg length independent of the speed, the fraction of time spent at
+    // speed v is proportional to L / v, so the time-average speed is 1 / E[1/v] = (b - a) / ln(b/a)
+    // for v ~ U[a, b] -- 2.4853 m/s for U[1, 5], below the 3 m/s mean of the speed drawn. This is
+    // the known bias of the model that the steady-state variant exists to remove.
+    const double a = 1, b = 5;
+    const double expected = (b - a) / std::log(b / a);
+    double total_distance = 0, total_time = 0;
+    for (std::uint64_t key = 1; key <= 200; ++key) {
+        auto p = mob::place(rwp_square(100, a, b, 0.0), {50, 50, 0}, 17, key, sec(2000));
+        REQUIRE(p.has_value());
+        Position from = p->initial;
+        SimTime t_from{};
+        for (const auto& w : p->trajectory.waypoints()) {
+            total_distance += distance(from, w.pos);
+            total_time += (w.time - t_from).seconds();
+            from = w.pos;
+            t_from = w.time;
+        }
+    }
+    const double average = total_distance / total_time;
+    INFO("time-average speed " << average << " m/s, expected " << expected);
+    CHECK(std::abs(average - expected) / expected < 0.01);
+}
+
+TEST_CASE("plain random waypoint converges to the steady-state model's distribution", "[netmodel][mobility][statistics]") {
+    // The same area and speeds: the plain model after 1500 s, and the steady-state model at time
+    // 0, must show the same non-uniform spatial distribution -- standard deviation of x well below
+    // a uniform's side / sqrt(12) -- and the same mean speed, within 4 standard errors.
+    const double side = 100, vmin = 1, vmax = 5;
+    mob::SteadyStateRandomWaypoint ss;
+    ss.params = {vmin, vmax, 0.0, 0.0, 0.0, side, 0.0, side, 0.0};
+    const std::uint32_t n = 4000;
+    std::vector<double> x_plain, x_steady, v_plain, v_steady;
+    for (std::uint32_t i = 0; i < n; ++i) {
+        auto pl = mob::place(rwp_square(side, vmin, vmax, 0.0), {side / 2, side / 2, 0}, 21, i + 1, sec(1600));
+        auto st = mob::place(ss, {}, 22, i + 1, sec(10));
+        REQUIRE(pl.has_value());
+        REQUIRE(st.has_value());
+        const SimTime at = sec(1500), at0 = sec(0.001);
+        x_plain.push_back(pl->trajectory.at(at, pl->initial).x);
+        x_steady.push_back(st->trajectory.at(at0, st->initial).x);
+        v_plain.push_back(speed_of(mob::velocity_at(pl->trajectory, pl->initial, at)));
+        v_steady.push_back(speed_of(mob::velocity_at(st->trajectory, st->initial, at0)));
+    }
+    auto mean = [](const std::vector<double>& v) {
+        double s = 0;
+        for (const double x : v) s += x;
+        return s / static_cast<double>(v.size());
+    };
+    auto sd = [&](const std::vector<double>& v) {
+        const double m = mean(v);
+        double s = 0;
+        for (const double x : v) s += (x - m) * (x - m);
+        return std::sqrt(s / static_cast<double>(v.size() - 1));
+    };
+    const double nn = static_cast<double>(n);
+    INFO("sd x plain " << sd(x_plain) << ", steady " << sd(x_steady) << "; mean speed plain " << mean(v_plain)
+                       << ", steady " << mean(v_steady) << " (uniform would be " << side / std::sqrt(12.0) << ")");
+    CHECK(sd(x_steady) < 0.93 * side / std::sqrt(12.0));
+    CHECK(std::abs(sd(x_plain) - sd(x_steady)) < 4 * sd(x_steady) / std::sqrt(2 * nn) * std::sqrt(2.0));
+    CHECK(std::abs(mean(v_plain) - mean(v_steady)) <
+          4 * std::sqrt(sd(v_plain) * sd(v_plain) / nn + sd(v_steady) * sd(v_steady) / nn));
+    CHECK(std::abs(mean(v_steady) - (vmax - vmin) / std::log(vmax / vmin)) < 4 * sd(v_steady) / std::sqrt(nn));
+}
+
+TEST_CASE("random walk 2-D: inside the bounds, speeds in range, both modes", "[netmodel][mobility]") {
+    for (const auto mode : {ns3::RandomWalk2dParams::Mode::Distance, ns3::RandomWalk2dParams::Mode::Time}) {
+        mob::RandomWalk2d w;
+        w.params.mode = mode;
+        w.params.bounds = {0, 30, 0, 20};
+        w.params.time = sec(2.5);
+        w.params.distance = 7;
+        for (std::uint64_t key = 1; key <= 10; ++key) {
+            auto p = mob::place(w, {15, 10, 0}, 31, key, sec(400));
+            REQUIRE(p.has_value());
+            REQUIRE(p->trajectory.waypoints().size() > 40);
+            for (int i = 0; i <= 4000; ++i) {
+                const Position q = p->trajectory.at(sec(0.1 * i), p->initial);
+                CHECK(q.x >= -1e-9);
+                CHECK(q.x <= 30 + 1e-9);
+                CHECK(q.y >= -1e-9);
+                CHECK(q.y <= 20 + 1e-9);
+                const double v = speed_of(mob::velocity_at(p->trajectory, p->initial, sec(0.1 * i + 0.05)));
+                if (v > 0) {
+                    CHECK(v >= 2.0 - 1e-6);
+                    CHECK(v <= 4.0 + 1e-6);
+                }
+            }
+        }
+    }
+    mob::RandomWalk2d outside;
+    CHECK_FALSE(mob::place(outside, {150, 50, 0}, 1, 1, sec(10)).has_value());
+}
+
+TEST_CASE("Gauss-Markov: alpha 1 keeps the mean velocity; any alpha stays in the box", "[netmodel][mobility]") {
+    mob::GaussMarkov g;  // ns-3's defaults: alpha 1, so the velocity is the drawn mean forever
+    auto p = mob::place(g, {0, 0, 50}, 41, 1, sec(20));
+    REQUIRE(p.has_value());
+    const double v0 = speed_of(mob::velocity_at(p->trajectory, p->initial, sec(0.5)));
+    CHECK(v0 > 0.0);
+    CHECK(v0 <= 1.0);
+    for (int k = 1; k < 20; ++k)
+        CHECK(std::abs(speed_of(mob::velocity_at(p->trajectory, p->initial, sec(k + 0.5))) - v0) < 1e-9);
+    g.params.alpha = 0.85;
+    g.params.bounds = {-20, 20, -20, 20, 0, 10};
+    g.params.mean_velocity = ns3::Variable::uniform(2, 4);
+    for (std::uint64_t key = 1; key <= 20; ++key) {
+        auto q = mob::place(g, {0, 0, 5}, 43, key, sec(300));
+        REQUIRE(q.has_value());
+        for (int i = 0; i <= 3000; ++i) {
+            const Position r = q->trajectory.at(sec(0.1 * i), q->initial);
+            // Reflection keeps the next step inside whenever |v| dt is below the box's width; the
+            // clamp at each step's start catches what it does not (gauss-markov-mobility-model.cc:155).
+            CHECK(r.x >= -20 - 25);
+            CHECK(r.x <= 20 + 25);
+            CHECK(r.altitude >= 0 - 25);
+            CHECK(r.altitude <= 10 + 25);
+        }
+        for (int k = 0; k <= 300; ++k) {
+            const Position r = q->trajectory.at(sec(k) + SimTime::from_ps(2), q->initial);  // just after a step's clamp
+            CHECK(r.x >= -20 - 1e-6);
+            CHECK(r.x <= 20 + 1e-6);
+            CHECK(r.y >= -20 - 1e-6);
+            CHECK(r.y <= 20 + 1e-6);
+        }
+    }
+}
+
+TEST_CASE("constant velocity, and an instantaneous jump becomes a one-picosecond leg", "[netmodel][mobility]") {
+    auto p = mob::place(mob::ConstantVelocity{{1.5, -2, 0.25}}, {1, 2, 3}, 1, 1, sec(100));
+    REQUIRE(p.has_value());
+    const Position at40 = p->trajectory.at(sec(40), p->initial);
+    CHECK(std::abs(at40.x - 61) < 1e-9);
+    CHECK(std::abs(at40.y - (-78)) < 1e-9);
+    CHECK(std::abs(at40.altitude - 13) < 1e-9);
+    auto j = mob::from_breakpoints({{SimTime{}, {0, 0, 0}}, {sec(5), {0, 0, 0}}, {sec(5), {10, 0, 0}}, {sec(10), {20, 0, 0}}});
+    REQUIRE(j.has_value());
+    CHECK(j->trajectory.at(sec(5), j->initial).x == 0.0);
+    CHECK(j->trajectory.at(sec(5) + SimTime::from_ps(1), j->initial).x == 10.0);
+    CHECK(std::abs(j->trajectory.at(sec(7.5), j->initial).x - 15.0) < 1e-6);
+}
+
+TEST_CASE("mobility parameters ns-3 asserts on are refused", "[netmodel][mobility]") {
+    CHECK_FALSE(mob::validate(rwp_square(10, 0.0, 1, 0)).has_value());
+    CHECK_FALSE(mob::validate(rwp_square(10, 1, 1, -1)).has_value());
+    mob::SteadyStateRandomWaypoint s;  // ns-3's own defaults: an empty area
+    CHECK_FALSE(mob::validate(s).has_value());
+    mob::GaussMarkov g;
+    g.params.alpha = 1.5;
+    CHECK_FALSE(mob::validate(g).has_value());
+    CHECK_FALSE(mob::place(mob::ConstantVelocity{}, {}, 1, 1, SimTime{}).has_value());
+    CHECK(mob::validate(mob::RandomWalk2d{}).has_value());
+}
+
+// ---- moving nodes in different partitions -----------------------------------------------------
+
+namespace {
+
+// Every 7 ms (+ a per-node offset) records its distance to every node of the network, read from
+// the trajectories at that instant -- nodes in other partitions included -- and forwards a packet
+// along the chain so that the partitions really exchange events.
+class Watcher : public ProcessBehaviour {
+public:
+    Watcher(const std::vector<NodeIndex>* all, bool right, SimTime period) : all_(all), right_(right), period_(period) {}
+    void setup(ModuleSetup& s) override {
+        dist_ = &s.stat("Watcher.Distance (m)", StatKind::Sample);
+        dist_->enable_vector(true);
+        got_ = &s.stat("Watcher.Received (packets)", StatKind::Sample);
+        got_->enable_vector(true);
+    }
+    void begin(ModuleContext& c) override { c.schedule_self(period_, 0); }
+    void on_self(ModuleContext& c, std::uint32_t, std::uint64_t) override {
+        const Position me = c.network().position(c.node(), c.now());
+        for (const NodeIndex n : *all_) dist_->record(c.now(), distance(me, c.network().position(n, c.now())));
+        if (right_) (void)c.send(0, packet::Packet::abstract(c.ids(), c.now(), 800));
+        c.schedule_self(period_, 0);
+    }
+    void on_packet(ModuleContext& c, unsigned, packet::Packet p) override {
+        got_->record(c.now(), distance(c.network().position(c.node(), c.now()), Position{}));
+        (void)p;
+    }
+
+private:
+    const std::vector<NodeIndex>* all_;
+    bool right_;
+    SimTime period_;
+    Statistic* dist_ = nullptr;
+    Statistic* got_ = nullptr;
+};
+
+std::string run_moving_chain(std::uint32_t partitions, std::uint32_t threads) {
+    Network net(2026);
+    std::vector<NodeIndex> nodes;
+    const std::size_t n_nodes = 8;
+    const mob::Model models[] = {rwp_square(500, 2, 12, 0.5), mob::RandomWalk2d{{{0, 500, 0, 500}}},
+                                 mob::GaussMarkov{}, mob::ConstantVelocity{{3, -1, 0}}};
+    std::vector<ModuleIndex> tx, rx;
+    for (std::size_t i = 0; i < n_nodes; ++i) {
+        const std::string name = "m" + std::to_string(i);
+        auto g = mob::GaussMarkov{};
+        g.params.alpha = 0.7;
+        g.params.bounds = {0, 500, 0, 500, 0, 50};
+        const mob::Model m = i % 4 == 2 ? mob::Model{g} : models[i % 4];
+        auto placed = mob::place(m, {50.0 + 40.0 * static_cast<double>(i), 60, 0}, net.seed(), mob::key_of(name), sec(2));
+        REQUIRE(placed.has_value());
+        auto node = net.add_node(name, placed->initial, placed->trajectory);
+        REQUIRE(node.has_value());
+        auto w = net.add_processor(*node, "watch",
+                                   std::make_unique<Watcher>(&nodes, i + 1 < n_nodes, SimTime::from_us(7000 + 113 * static_cast<std::int64_t>(i))));
+        REQUIRE(w.has_value());
+        TxChannelAttrs ta;
+        ta.data_rate_bps = 1e7;
+        auto t = net.add_transmitter(*node, "tx", LinkKind::PointToPoint, {ta});
+        auto r = net.add_receiver(*node, "rx", LinkKind::PointToPoint, {RxChannelAttrs{}});
+        REQUIRE(t.has_value());
+        REQUIRE(r.has_value());
+        REQUIRE(net.add_stream(*node, StreamSpec{*w, 0, *t, 0}));
+        REQUIRE(net.add_stream(*node, StreamSpec{*r, 0, *w, 0}));
+        nodes.push_back(*node);
+        tx.push_back(*t);
+        rx.push_back(*r);
+    }
+    for (std::size_t i = 0; i + 1 < n_nodes; ++i) {
+        LinkAttrs la;
+        la.delay = SimTime::from_us(300 + 11 * static_cast<std::int64_t>(i));  // fixed: partitions may split here
+        REQUIRE(net.add_ptp_link("l" + std::to_string(i), Endpoint{nodes[i], tx[i], kNone},
+                                 Endpoint{nodes[i + 1], kNone, rx[i + 1]}, la, false));
+    }
+    auto part = partition_network(net, partitions);
+    std::uint32_t used = 0;
+    for (auto p : part) used = std::max(used, p + 1);
+    REQUIRE(used == partitions);
+    kernel::Simulation sim(kernel::Config{used, threads});
+    REQUIRE(net.attach(sim, part));
+    REQUIRE(net.run(sim, sec(1.5)));
+    std::ostringstream out;
+    for (const auto& s : net.stats().all()) {
+        out << s->owner() << '|' << s->name() << '|' << s->series().size() << '\n';
+        for (const auto& [t, v] : s->series()) out << t.ps() << ':' << bits(v) << ' ';
+        out << '\n';
+    }
+    out << "events " << sim.events_executed() << '\n';
+    return out.str();
+}
+
+}  // namespace
+
+TEST_CASE("moving nodes in different partitions: bit-identical over 1/2/4 partitions and 1/2/4/8 threads",
+          "[netmodel][mobility][determinism]") {
+    // Eight nodes on a chain of fixed-delay links -- the one kind of link netmodel lets a moving
+    // node have across a partition boundary (docs/netmodel.md, partition constraints) -- each
+    // moving under one of the imported models, each sampling every node's position, its own
+    // partition's and the others', from the trajectories.
+    const std::string reference = run_moving_chain(1, 1);
+    REQUIRE(reference.size() > 20'000);
+    for (const std::uint32_t p : {1u, 2u, 4u})
+        for (const std::uint32_t t : {1u, 2u, 4u, 8u}) {
+            INFO("partitions " << p << " threads " << t);
+            CHECK(run_moving_chain(p, t) == reference);
+        }
+}
