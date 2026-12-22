@@ -28,8 +28,11 @@
 // contention and at +2 s and +4 s when it does not, and a speed multiplier of 2 halves both.
 #include <catch2/catch_test_macros.hpp>
 
+#include <unistd.h>
+
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <map>
 #include <memory>
 #include <string>
@@ -530,6 +533,90 @@ TEST_CASE("the CPU's completion times do not depend on partitions or threads",
 // Hidden: it must abort, and netlab_refport_refuses_cpu_two_partitions requires the abort to be
 // in this name. Why a CPU in each of two partitions is refused is at kOmsResourceManager in
 // src/refport_models.cpp.
+// ---- finding K50, the lifetime half, for the CPU ---------------------------------------------
+//
+// What a CPU network leaves in the reference's statics that the NEXT network would read:
+// oms_resource_support.ex.c:1186-1187 caches `duration / num_collect_values` the first time any
+// CPU backdates its utilization statistic and never again, and :1268 cuts every later idle period
+// into `50 * period / that` samples. So a second network with a different duration would write its
+// utilization statistic with the FIRST network's sample spacing. The digest below is the
+// completion times and every sample of "resource.Utilization (%)".
+namespace {
+std::string cpu_digest(double duration) {
+    scripts().clear();
+    observed().clear();
+    Network net({.seed = 7});
+    prepare(net);
+    net.set_sim_attr("duration", AttrValue{duration});
+    net.set_sim_attr("num_collect_values", AttrValue{std::int64_t{100}});
+    CpuConfig cfg;
+    cfg.background = {{0.0, 30.0}};
+    const Server s = add_server(net, "server", cfg, Script{{{1.0, 2.0}, {1.5, 1.0}, {9.0, 1.0}}, "CPU"});
+    (void)net.run_until(SimTime::from_seconds(duration), true);
+    std::string o;
+    char buf[96];
+    for (const auto& [job, at] : observed()[static_cast<std::uint64_t>(s.client)].completed_at) {
+        std::snprintf(buf, sizeof buf, "j%d@%a;", job, at);
+        o += buf;
+    }
+    const std::vector<Sample>* util = net.local_stat(s.cpu, "resource.Utilization (%)", 0);
+    o += "u" + std::to_string(util ? util->size() : 0) + ":";
+    // FNV-1a over the printed samples: the digest stays one short line and still names every bit.
+    std::uint64_t h = 1469598103934665603ull;
+    if (util)
+        for (const Sample& x : *util) {
+            const int n = std::snprintf(buf, sizeof buf, "%a=%a,", x.time.seconds(), x.value);
+            for (int i = 0; i < n; ++i) h = (h ^ static_cast<unsigned char>(buf[i])) * 1099511628211ull;
+        }
+    std::snprintf(buf, sizeof buf, "%016llx;", static_cast<unsigned long long>(h));
+    o += buf;
+    o += "e" + std::to_string(net.errors().size());
+    return o;
+}
+
+// The same network in a process that has built nothing else: this binary again, hidden case.
+std::string cpu_digest_alone(double duration) {
+    char self[4096];
+    const ::ssize_t len = ::readlink("/proc/self/exe", self, sizeof self - 1);  // the shell's own is not ours
+    REQUIRE(len > 0);
+    self[len] = '\0';
+    char cmd[4400];
+    std::snprintf(cmd, sizeof cmd, "NETLAB_CPU_DURATION=%a '%s' '[.cpu_child]' 2>/dev/null", duration, self);
+    std::FILE* f = ::popen(cmd, "r");
+    REQUIRE(f != nullptr);
+    std::string out, line;
+    char buf[4096];
+    while (std::fgets(buf, sizeof buf, f)) out += buf;
+    REQUIRE(::pclose(f) == 0);
+    const std::string tag = "CPU_DIGEST ";
+    const std::size_t at = out.find(tag);
+    REQUIRE(at != std::string::npos);
+    const std::size_t end = out.find('\n', at);
+    return out.substr(at + tag.size(), end - at - tag.size());
+}
+}  // namespace
+
+TEST_CASE("one CPU network, run for cpu_digest_alone in a process of its own", "[.cpu_child]") {
+    const char* d = std::getenv("NETLAB_CPU_DURATION");
+    REQUIRE(d != nullptr);
+    std::printf("CPU_DIGEST %s\n", cpu_digest(std::strtod(d, nullptr)).c_str());
+    std::fflush(stdout);
+}
+
+TEST_CASE("K50 a CPU network after another of a different duration gives what a process of its own gives",
+          "[refport][ex][resource][k50]") {
+    const std::string alone_short = cpu_digest_alone(20.0);
+    const std::string alone_long = cpu_digest_alone(2000.0);
+    REQUIRE(alone_short.find("u0:") == std::string::npos);  // the statistic was written
+    CHECK(alone_short != alone_long);
+    // long after short, short after long, and each after itself
+    CHECK(cpu_digest(20.0) == alone_short);
+    CHECK(cpu_digest(2000.0) == alone_long);
+    CHECK(cpu_digest(2000.0) == alone_long);
+    CHECK(cpu_digest(20.0) == alone_short);
+    CHECK(cpu_digest(20.0) == alone_short);
+}
+
 TEST_CASE("K50 a CPU in each of two partitions is refused by the model's name", "[.cpu_two_abort]") {
     (void)run_pair(2, 2, 0, 1);
     FAIL("a CPU ran in each of two partitions");
