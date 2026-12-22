@@ -21,5 +21,8 @@ add_executable(netlab_netmodel_tests
   tests/test_mobility_ns3.cpp
   tests/test_mobility.cpp)
 target_include_directories(netlab_netmodel_tests PRIVATE tests)
+# The ns-3.46 oracle numbers the mobility "[oracle]" case compares against (sim/docs/netmodel.md).
+target_compile_definitions(netlab_netmodel_tests PRIVATE
+  NETLAB_NETMODEL_NS3_MOBILITY_ORACLE="${CMAKE_CURRENT_SOURCE_DIR}/../../validation/reference/netmodel-mobility/ns3.ref")
 target_link_libraries(netlab_netmodel_tests PRIVATE netlab_netmodel Catch2::Catch2WithMain)
 add_test(NAME netlab_netmodel_tests COMMAND netlab_netmodel_tests)

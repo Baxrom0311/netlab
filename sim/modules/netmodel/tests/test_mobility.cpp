@@ -308,6 +308,122 @@ TEST_CASE("mobility parameters ns-3 asserts on are refused", "[netmodel][mobilit
     CHECK(mob::validate(mob::RandomWalk2d{}).has_value());
 }
 
+// ---- the ns-3.46 oracle ------------------------------------------------------------------------
+
+namespace {
+
+std::map<std::string, double> read_oracle() {
+    std::map<std::string, double> out;
+    std::ifstream in(NETLAB_NETMODEL_NS3_MOBILITY_ORACLE);
+    std::string line;
+    while (std::getline(in, line)) {
+        if (line.rfind("value \"", 0) != 0) continue;
+        const auto q = line.find('"', 7);
+        out[line.substr(7, q - 7)] = std::stod(line.substr(q + 1));
+    }
+    return out;
+}
+
+struct Moments {
+    double n = 0, mean_speed = 0, var_speed = 0, mean_x = 0, var_x = 0, m4_x = 0, mean_r = 0, var_r = 0;
+};
+
+// The probe's statistics, computed the probe's way (two passes, the same divisors).
+Moments moments_at(const std::vector<mob::Placed>& nodes, SimTime t, double side) {
+    std::vector<double> xs, vs, rs;
+    for (const auto& n : nodes) {
+        const Position p = n.trajectory.at(t, n.initial);
+        vs.push_back(speed_of(mob::velocity_at(n.trajectory, n.initial, t)));
+        xs.push_back(p.x);
+        rs.push_back(std::hypot(p.x - side / 2, p.y - side / 2));
+    }
+    Moments m;
+    m.n = static_cast<double>(xs.size());
+    for (std::size_t i = 0; i < xs.size(); ++i) {
+        m.mean_speed += vs[i];
+        m.mean_x += xs[i];
+        m.mean_r += rs[i];
+    }
+    m.mean_speed /= m.n;
+    m.mean_x /= m.n;
+    m.mean_r /= m.n;
+    for (std::size_t i = 0; i < xs.size(); ++i) {
+        m.var_speed += (vs[i] - m.mean_speed) * (vs[i] - m.mean_speed);
+        const double dx = xs[i] - m.mean_x;
+        m.var_x += dx * dx;
+        m.m4_x += dx * dx * dx * dx;
+        m.var_r += (rs[i] - m.mean_r) * (rs[i] - m.mean_r);
+    }
+    m.var_speed /= m.n - 1;
+    m.var_x /= m.n - 1;
+    m.m4_x /= m.n;
+    m.var_r /= m.n - 1;
+    return m;
+}
+
+}  // namespace
+
+TEST_CASE("random waypoint over time agrees with ns-3.46: the transient, the speed decay, the stationary state",
+          "[netmodel][mobility][oracle]") {
+    // sim/validation/reference/netmodel-mobility/ns3.ref, produced by
+    // ~/netlab-oracles/ns3/mobility/rwp_probe.cc against the installed ns-3.46: 20 000 nodes per
+    // configuration start at the centre of a 100 m square and move by random waypoint (speed
+    // U[1, 5] m/s, pause 0 or 2 s), and 20 000 by the steady-state variant; ten sample times from
+    // 0.5 s to 1280 s. The same ensembles here, from this simulator's streams, so the two agree in
+    // distribution, not draw for draw: each statistic must lie within 4 standard errors of the
+    // difference of the two independent estimates, each side's error from its own sample (the
+    // variance's from its fourth moment). 120 comparisons; the run is deterministic.
+    const auto ref = read_oracle();
+    REQUIRE(ref.size() == 240);
+    const double side = 100;
+    const std::vector<double> times = {0.5, 5, 10, 20, 40, 80, 160, 320, 640, 1280};
+    const std::uint32_t n = 20000;
+    struct Config {
+        std::string tag;
+        mob::Model model;
+    };
+    mob::SteadyStateRandomWaypoint ss;
+    ss.params = {1.0, 5.0, 0.0, 0.0, 0.0, side, 0.0, side, 0.0};
+    const std::vector<Config> configs = {{"rwp|pause=0", rwp_square(side, 1, 5, 0.0)},
+                                         {"rwp|pause=2", rwp_square(side, 1, 5, 2.0)},
+                                         {"ssrwp", ss}};
+    std::uint64_t key = 1;
+    std::size_t compared = 0;
+    for (const auto& c : configs) {
+        std::vector<mob::Placed> nodes;
+        nodes.reserve(n);
+        for (std::uint32_t i = 0; i < n; ++i) {
+            auto p = mob::place(c.model, {side / 2, side / 2, 0}, 1, key++, sec(times.back() + 1));
+            REQUIRE(p.has_value());
+            nodes.push_back(std::move(*p));
+        }
+        for (const double t : times) {
+            const Moments ours = moments_at(nodes, sec(t), side);
+            auto get = [&](const char* what) {
+                std::ostringstream k;
+                k << c.tag << "|t=" << t << '|' << what;
+                const auto it = ref.find(k.str());
+                REQUIRE(it != ref.end());
+                return it->second;
+            };
+            const double rn = get("n");
+            auto agree = [&](const char* what, double a, double b, double se_a2, double se_b2) {
+                const double tol = 4 * std::sqrt(se_a2 + se_b2);
+                INFO(c.tag << " t=" << t << " " << what << ": netlab " << a << ", ns-3 " << b << ", tolerance " << tol);
+                CHECK(std::abs(a - b) <= tol);
+                ++compared;
+            };
+            agree("mean_speed", ours.mean_speed, get("mean_speed"), ours.var_speed / ours.n, get("var_speed") / rn);
+            agree("mean_x", ours.mean_x, get("mean_x"), ours.var_x / ours.n, get("var_x") / rn);
+            agree("mean_r", ours.mean_r, get("mean_r"), ours.var_r / ours.n, get("var_r") / rn);
+            const double rv = get("var_x");
+            agree("var_x", ours.var_x, rv, std::max(0.0, ours.m4_x - ours.var_x * ours.var_x) / ours.n,
+                  std::max(0.0, get("m4_x") - rv * rv) / rn);
+        }
+    }
+    CHECK(compared == 120);
+}
+
 // ---- moving nodes in different partitions -----------------------------------------------------
 
 namespace {
