@@ -183,6 +183,14 @@ alluded to here, and it constrained the figure while saying nothing about the pr
   When a hash is re-taken, the old value stays where it was, declared `Superseded` there and
   labelled `superseded` or `UNREPRODUCIBLE` within four lines of every place that prints it; the
   same test fails if it is printed as if current (added 2026-12-22 with the closing of F12).
+- **A suite's case and assertion count is a dated record, never a present-tense fact.** "76
+  cases" is true on the day it is written and wrong after the next test is added, and the count a
+  suite prints cannot be derived from its sources (hidden cases, sections, templates; the
+  assertion count is a property of the run). So a document that states one states the date or the
+  commit it was recorded on in the same paragraph, bullet or table row, and the command for the
+  current figure is the suite itself. `netlab_doc_citation_tests` fails on a total with neither;
+  it checks the form and not the value. A `grep -c TEST_CASE` is a *source* count, a different
+  number, and is called that wherever it is quoted (added 2026-12-22, issue #267).
 - **A module document does not publish a tree-wide figure in the present tense.** "30 of 30
   suites", a whole-suite wall time, a target count: each goes stale when any other module adds a
   test, which the document cannot observe. A module document states its own suite's cases and

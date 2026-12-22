@@ -249,7 +249,7 @@ gave `Journal::set_limit` its first caller: before this change the limits were u
 
 ## 5. Tests
 
-`netlab_ospf_tests`, 150 cases. Three harnesses:
+`netlab_ospf_tests`, 150 cases. Three harnesses: (Count recorded 2026-12-10 in `ee9651b3`.)
 
 * `tests/ospffix.hpp` — `in_process(fn)` runs one function inside a real process invocation (the
   packet builders, the statistic writers and every KP need one); `in_process_at(script, until)`

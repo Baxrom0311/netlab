@@ -261,4 +261,4 @@ No flake: three runs with `--order rand` and one with `--order decl`, all 31 cas
 assertions, no failure. Leak-free under LeakSanitizer, which is on by default here and really
 works - a deliberately leaking two-line program built with the same flags reports its 16 bytes
 and exits 1. The whole frame suite is 31 cases and
-3375 assertions after this work, up from 17 and 259.
+3375 assertions after this work, up from 17 and 259. (Counts recorded 2026-12-11 in `a199c4cc`.)

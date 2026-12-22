@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <regex>
 #include <set>
 #include <sstream>
 #include <string>
@@ -290,4 +291,103 @@ TEST_CASE("every published digest has a committed producer or an open finding", 
         INFO("declared but no longer published: " << value);
         CHECK(seen.count(value) != 0);
     }
+}
+
+// ---- a suite's case and assertion count is a dated record --------------------------------------
+//
+// "netlab_tcp_tests, 76 cases" was true on the day it was written and read as a present-tense fact
+// for as long as it stood: the #267 sweep found the tcp, multicast, apps and rtesupport documents
+// all behind their own sources, and nothing could have noticed. The count a suite prints cannot be
+// derived from the sources without running it - hidden cases, sections, templates and generators
+// all move it, and the assertion count is a property of the run - so this gate does NOT check the
+// value. (`grep -c TEST_CASE` over a module's tests is a SOURCE count, a different number, and a
+// document that quotes one must call it that.) What it checks is exact and needs no run: every
+// place a document states a suite total carries, in the same paragraph, bullet or table row, the
+// date or the commit it was recorded on - or, in the findings register, sits in an entry that is
+// dated. A dated count is evidence of what was seen then; the command for the current one is the
+// suite itself.
+
+namespace {
+
+struct Unit {
+    int first = 0;      // 1-based line of the unit's first line
+    std::string text;   // its lines joined by single spaces
+};
+
+// A paragraph, a list item, or one table row. A table row is its own unit because a table of
+// results has one measurement per row.
+std::vector<Unit> units_of(const std::vector<std::string>& lines) {
+    auto blank = [](const std::string& s) { return s.find_first_not_of(" \t\r") == std::string::npos; };
+    auto ltrim = [](const std::string& s) {
+        const auto p = s.find_first_not_of(" \t");
+        return p == std::string::npos ? std::string() : s.substr(p);
+    };
+    auto is_row = [&](const std::string& s) { return ltrim(s).rfind("|", 0) == 0; };
+    auto starts_item = [&](const std::string& s) {
+        const std::string t = ltrim(s);
+        if (t.rfind("- ", 0) == 0 || t.rfind("* ", 0) == 0) return true;
+        std::size_t k = 0;
+        while (k < t.size() && std::isdigit(static_cast<unsigned char>(t[k]))) ++k;
+        return k > 0 && t.compare(k, 2, ". ") == 0;
+    };
+    std::vector<Unit> out;
+    for (std::size_t i = 0; i < lines.size();) {
+        if (blank(lines[i])) { ++i; continue; }
+        Unit u{static_cast<int>(i) + 1, ltrim(lines[i])};
+        std::size_t j = i;
+        if (!is_row(lines[i]))
+            while (j + 1 < lines.size() && !blank(lines[j + 1]) && !is_row(lines[j + 1]) && !starts_item(lines[j + 1]))
+                u.text += " " + ltrim(lines[++j]);
+        out.push_back(std::move(u));
+        i = j + 1;
+    }
+    return out;
+}
+
+const std::regex& suite_total() {
+    // "47 test cases, 1540 assertions", "97 cases / 4123 assertions", "4940 assertions in 115
+    // cases", and a count hung on a suite's name: "`netlab_tcp_tests` (Catch2), 76 cases".
+    static const std::regex re(
+        R"((\*\*)?[0-9][0-9, ]*(\*\*)? (test )?cases?(\*\*)?( /|,| and|;| with)? (\*\*)?[0-9][0-9, ]* assertions)"
+        R"(|[0-9][0-9, ]*(\*\*)? assertions?(\*\*)? (in|over|across) (\*\*)?[0-9][0-9, ]*(\*\*)? (test )?cases?)"
+        R"(|`netlab_[a-z0-9_]+`( \([A-Za-z0-9 ]*\))?,? \(?[0-9]+ (test )?cases)");
+    return re;
+}
+
+bool carries_a_date_or_commit(const std::string& text) {
+    static const std::regex re(R"(20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]|`[0-9a-f]{7,12}`)");
+    return std::regex_search(text, re);
+}
+
+}  // namespace
+
+TEST_CASE("a suite's case and assertion count is a dated record", "[docs]") {
+    std::size_t totals = 0;
+    std::vector<std::string> undated;
+    for (const std::string& doc : tree().docs) {
+        std::ifstream in(repo_root() / doc);
+        std::vector<std::string> lines;
+        for (std::string line; std::getline(in, line);) lines.push_back(line);
+        const bool is_register = ends_with(doc, "docs/reference-findings.md");
+        for (const Unit& u : units_of(lines)) {
+            if (!std::regex_search(u.text, suite_total())) continue;
+            ++totals;
+            if (carries_a_date_or_commit(u.text)) continue;
+            if (is_register) {
+                // An entry of the register is dated as a whole, by its status line.
+                std::size_t a = static_cast<std::size_t>(u.first) - 1, b = a;
+                while (a > 0 && lines[a].rfind("### ", 0) != 0) --a;
+                while (b + 1 < lines.size() && lines[b + 1].rfind("### ", 0) != 0) ++b;
+                std::string entry;
+                for (std::size_t k = a; k <= b; ++k) entry += lines[k] + " ";
+                if (lines[a].rfind("### ", 0) == 0 && carries_a_date_or_commit(entry)) continue;
+            }
+            undated.push_back(doc + ":" + std::to_string(u.first));
+        }
+    }
+    for (const std::string& where : undated)
+        FAIL_CHECK(where << " states a suite total with no date and no commit beside it");
+    // The pattern has to keep finding the totals that are there; 100 is well under the 140-odd
+    // present on 2026-12-22 and far above what a broken pattern would return.
+    CHECK(totals > 100);
 }

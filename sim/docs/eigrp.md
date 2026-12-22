@@ -213,7 +213,7 @@ default is the value it already fell back to, so publishing the interface change
 
 ## Tests
 
-`netlab_eigrp_tests`, 125 cases. The acceptance tests of §21 are named after their numbers.
+`netlab_eigrp_tests`, 125 cases. The acceptance tests of §21 are named after their numbers. (Count recorded 2026-12-10 in `6c9f1cf0`.)
 
 | File | What it covers |
 |---|---|

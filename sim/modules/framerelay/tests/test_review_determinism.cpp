@@ -769,7 +769,7 @@ Measured measure_cells(int cells, int scale, std::uint32_t partitions, std::uint
 // down the LAST configured PVC, which is the worst case for a lookup that scans the list.
 // `policed` chooses between a PVC with a CIR, which runs an interval timer whether or not it
 // carries anything, and a zero-CIR PVC, which has no interval to time.
-Measured measure_pvcs(int pvcs, std::int32_t statistic_limit, int frames, bool policed) {
+Measured measure_pvcs(int pvcs, std::int32_t statistic_limit, int frames, bool policed, int on_pvc = -1) {
     Measured m;
     const std::uint64_t before = rss_baseline_kib();
     {
@@ -789,7 +789,7 @@ Measured measure_pvcs(int pvcs, std::int32_t statistic_limit, int frames, bool p
         ca.default_rate_bps = cb.default_rate_bps = kRateT1;
         ca.pvc_statistic_limit = cb.pvc_statistic_limit = statistic_limit;
         std::vector<SendSpec> sends;
-        if (frames > 0) sends.push_back(SendSpec{0.1, frames, 0.002, 928, pvcs - 1});
+        if (frames > 0) sends.push_back(SendSpec{0.1, frames, 0.002, 928, on_pvc < 0 ? pvcs - 1 : on_pvc});
         const ObjId a = net.add_access("a", ca, 1, sends).fr;
         const ObjId b = net.add_access("b", cb, 1).fr;
         const ObjId s = net.add_switch("s", sw);
@@ -921,6 +921,51 @@ TEST_CASE("MEASURE: the inbound PVC lookup against the number of PVCs", "[.][mea
                              "min {:.3f} median {:.3f} max {:.3f} over {} runs; load average {:.1f}",
                              pvcs, policed ? "policed" : "zero-CIR", kFrames, first.events, u.min, u.median, u.max,
                              kRepeats, load_average()));
+        }
+    }
+}
+
+// Is the growth between 256 and 992 PVCs the scan? The scan stops at the PVC it is looking for, so
+// the same 992-PVC network with the traffic on the FIRST PVC scans one entry where the case above
+// scans 992. If the cost per frame stays, it is not the scan.
+TEST_CASE("MEASURE: where the per-frame cost of many PVCs comes from", "[.][measure][lookup]") {
+    constexpr int kFrames = 20'000;
+    for (const int pvcs : {256, 384, 512, 640, 768, 896, 992}) {
+        // And is it per frame at all? The same network with NO traffic, run for the same simulated
+        // time: what is left is what configuring the PVCs costs, once.
+        for (const std::int32_t limit : {1024, 0}) {
+            std::vector<double> ms;
+            for (int i = 0; i < kRepeats; ++i) {
+                Measured m;
+                {
+                    // measure_pvcs runs 0.5 s + 2 ms a frame; with no frames that is 0.5 s, and
+                    // zero-CIR PVCs schedule nothing, so the simulated length does not matter.
+                    m = measure_pvcs(pvcs, limit, 0, false);
+                }
+                ms.push_back(1e3 * m.wall_s);
+            }
+            const Spread u = spread(ms);
+            emit(std::format("{} zero-CIR PVCs, no traffic, per-PVC statistic limit {}: wall milliseconds min {:.3f} "
+                             "median {:.3f} max {:.3f} over {} runs; load average {:.1f}",
+                             pvcs, limit, u.min, u.median, u.max, kRepeats, load_average()));
+        }
+        for (const int on : {0, pvcs - 1}) {
+            for (const std::int32_t limit : {1024, 0}) {
+                std::vector<double> us;
+                Measured first;
+                for (int i = 0; i < kRepeats; ++i) {
+                    const Measured m = measure_pvcs(pvcs, limit, kFrames, false, on);
+                    if (i == 0) first = m;
+                    REQUIRE(m.events == first.events);
+                    REQUIRE(m.delivered == static_cast<std::uint64_t>(kFrames));
+                    us.push_back(1e6 * m.wall_s / kFrames);
+                }
+                const Spread u = spread(us);
+                emit(std::format("{} zero-CIR PVCs, traffic on PVC {}, per-PVC statistic limit {}: {} events; "
+                                 "microseconds per frame min {:.3f} median {:.3f} max {:.3f} over {} runs; load "
+                                 "average {:.1f}",
+                                 pvcs, on, limit, first.events, u.min, u.median, u.max, kRepeats, load_average()));
+            }
         }
     }
 }
