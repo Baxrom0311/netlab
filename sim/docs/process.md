@@ -716,14 +716,14 @@ One thing of ours had to follow: `ip_addr_pkg_ready` remembered "initialised" on
 now remembers it per image.
 
 **What it costs.** Measured by `netlab_refport_tests "K50 measure*"` (the hidden case in
-`refport/tests/test_tr_ring.cpp`), Debug with ASan and UBSan, one run each, 2026-12-22:
+`refport/tests/test_tr_ring.cpp`), Debug with ASan and UBSan, one run each, 2026-12-22, on the tree that carries both component tiers (commit `2353710b`):
 
 | | GCC 15.2.0 | Clang 21.1.8 |
 |---|---|---|
-| initialised statics saved at load, bytes | 31 456 | 58 688 |
-| zero-initialised statics saved at load, bytes | 17 312 | 5 760 |
-| an empty `Network`, built and destroyed, microseconds (bounds the reset from above) | 13.7 | 35.5 |
-| kept after ten three-station rings, bytes (nine copies of the two ranges) | 438 912 | 580 032 |
+| initialised statics saved at load, bytes | 31 456 | 75 072 |
+| zero-initialised statics saved at load, bytes | 17 312 | 10 624 |
+| an empty `Network`, built and destroyed, microseconds (bounds the reset from above) | 13.7 | 31.0 |
+| kept after ten three-station rings, bytes (nine copies of the two ranges) | 438 912 | 771 264 |
 
 The sizes are the sanitizers' as much as the reference's: the 287 objects themselves are 7 209
 bytes by the audit's size column, the rest is redzone and padding. A range nothing has written since the last image is compared and
