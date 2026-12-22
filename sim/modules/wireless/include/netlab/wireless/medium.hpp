@@ -132,8 +132,12 @@ public:
     AntennaRegistry& antennas() { return antennas_; }
     ModulationTable& modulations() { return modulations_; }
     const ModulationTable& modulations() const { return modulations_; }
-    // Rebuild the pipeline from `d`, with this object's antenna registry installed.
-    void install_standard_pipeline(PipelineDefaults d);
+    // Rebuild the pipeline from `d`, with this object's antenna registry installed and, unless
+    // `d.propagation_run` is set, this object's propagation run context. Refuses (and leaves the
+    // pipeline as it was) a propagation configuration `propagation::validate` refuses.
+    std::expected<void, std::string> install_standard_pipeline(PipelineDefaults d);
+    // The propagation models' per-run state: the seed, node positions, the shadowing memo.
+    propagation::RunContext& propagation_run() { return prop_run_; }
 
     void set_medium(ObjId m) { medium_ = m; }
     ObjId medium() const { return medium_; }
@@ -186,7 +190,10 @@ public:
     // the receiver, never from a global generator, so the bit errors of a reception do not
     // depend on what any other node did. Keyed by the receiver's dense radio index.
     rng::Rng& rx_rng(std::size_t radio);
-    void set_seed(std::uint64_t s) { seed_ = s; }
+    void set_seed(std::uint64_t s) {
+        seed_ = s;
+        prop_run_.seed = s;
+    }
 
     // Statistics / counters for the tests.
     std::uint64_t transmissions() const { return transmissions_; }
@@ -216,6 +223,7 @@ private:
     std::uint64_t transmissions_ = 0, receptions_begun_ = 0;
     std::uint64_t receptions_accepted_ = 0, receptions_rejected_ = 0;
     PendingTransmission pending_{};
+    propagation::RunContext prop_run_{};
 };
 
 // `wlan_radio_tx`: one radio transmitter channel. Input stream 0 from the MAC; no output stream
