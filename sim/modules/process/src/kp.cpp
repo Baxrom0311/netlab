@@ -1931,6 +1931,16 @@ KpResult<int> op_topo_assoc_count(ObjId obj, TopoAssoc assoc, ObjType type) {
     if (!m->network().valid(obj)) return kp_fail(KpError::InvalidObject);
     return static_cast<int>(m->network().associations(obj, assoc, type).size());
 }
+KpResult<bool> object_in_callers_partition(ObjId obj) {
+    NETLAB_KP_CTX(m);
+    const Network& net = m->network();
+    if (!net.valid(obj)) return kp_fail(KpError::InvalidObject);
+    for (ObjId o = obj; net.valid(o); o = net.object(o).parent) {
+        if (matches(net.object(o).type, ObjType::MetaNode)) return net.partition_of_node(o) == m->partition();
+        if (net.object(o).parent == o) break;
+    }
+    return true;
+}
 KpResult<std::vector<ObjId>> topo_connecting(ObjId from, ObjId to, ObjType type) {
     NETLAB_KP_CTX(m);
     if (!m->network().valid(from) || !m->network().valid(to)) return kp_fail(KpError::InvalidObject);
@@ -2153,6 +2163,34 @@ KpResult<AttrValue> oms_pr_attr_get(ProHandle h, std::string_view attr, PrAttrTy
             break;
         default: break;  // Invalid = no type check
     }
+    return *v;
+}
+
+namespace {
+// The partition test of the pointer rule in kp.hpp. NotFound for a handle nobody registered.
+KpStatus pr_same_partition(ProcessorModule& m, ProHandle h) {
+    auto e = m.network().registry().entry(h);
+    if (!e) return kp_fail(KpError::NotFound);
+    if (m.network().partition_of_node(e->node) != m.partition()) return kp_fail(KpError::CrossPartition);
+    return {};
+}
+}  // namespace
+
+KpStatus oms_pr_pointer_set(ProHandle h, std::string_view attr, void* p) {
+    ProcessorModule* m = omscur();
+    if (!m) return kp_fail(KpError::NoContext);
+    if (attr.empty()) return kp_fail(KpError::InvalidArgument);
+    if (auto ok = pr_same_partition(*m, h); !ok) return ok;
+    if (!m->network().registry().set_pointer(h, attr, p)) return kp_fail(KpError::NotFound);
+    return {};
+}
+
+KpResult<void*> oms_pr_pointer_get(ProHandle h, std::string_view attr) {
+    ProcessorModule* m = omscur();
+    if (!m) return kp_fail(KpError::NoContext);
+    if (auto ok = pr_same_partition(*m, h); !ok) return std::unexpected(ok.error());
+    auto v = m->network().registry().get_pointer(h, attr);
+    if (!v) return kp_fail(m->network().registry().get_attr(h, attr) ? KpError::TypeMismatch : KpError::NotFound);
     return *v;
 }
 

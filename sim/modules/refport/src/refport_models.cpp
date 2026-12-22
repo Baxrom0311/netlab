@@ -279,7 +279,13 @@ const RefModel kTrMacOpV2{"tr_mac_op_v2",
                           &_op_tr_mac_op_v2_alloc,
                           &_op_tr_mac_op_v2_terminate,
                           &_op_tr_mac_op_v2_diag,
-                          &_op_tr_mac_op_v2_svar};
+                          &_op_tr_mac_op_v2_svar,
+                          // tr_addr_resolve_sup.ex.c keeps the table of rings and `max_ring_id`
+                          // (:86), oms_auto_addr_support.ex.c the address pools, and tr_support
+                          // the per-ring attribute blocks, all at file scope. Measured before
+                          // this flag: two whole rings in two partitions ended three different
+                          // ways in six runs at 2 and 8 threads.
+                          true};
 
 const RefModel kSink{"sink",          &sink_table(),  &sink,         &_op_sink_init,
                      &_op_sink_alloc, &_op_sink_terminate, &_op_sink_diag, &_op_sink_svar};
