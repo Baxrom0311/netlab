@@ -390,13 +390,34 @@ void ip_rte_ind_ici_fdstruct_destroy(::IpT_Rte_Ind_Ici_Fields* fd_ptr) {
 
 // ---- ip_higher_layer_proto_reg_sup.h --------------------------------------------------------
 // The reference builds this table at run time: every higher-layer process registers its own label
-// through Ip_/Inet_Higher_Layer_Protocol_Register in its init state. The protocol NUMBER comes
-// from this product's own spec-7.1 table (netlab::ip::IpEncap::protocol_number), whose values
-// agree with IpT_Protocol_Type name for name. `inet_addr_supported` is which registration macro
-// the reference's own models use: the Inet_ form at rip/rip_udp_v3.pr.c:376 ("udp"),
-// tcp/tcp_manager_v3.pr.c:2421 ("tcp"), ospf/ospf_v2.pr.c:2774 ("ospf") and
-// isis/isis.pr.c:3278 ("isis"), and the Ip_ form everywhere else (14 call sites).
+// through Ip_/Inet_Higher_Layer_Protocol_Register in its init state, and ip_encap_v4 reads it
+// back by label (ip_encap_v4.pr.c:1043). Since 2026-12-22 the reference's own table is in the
+// build (ref/src/ip_higher_layer_proto_reg_sup.ex.c) and it is asked FIRST: a label some process
+// registered answers with what that process registered.
+//
+// What stays ours is the answer for a label NOBODY registered. This product's own udp, tcp, ospf
+// and the rest are C++ processes that never call the registration macro, so with the reference's
+// table alone a ported ip_encap_v4 above a native transport would read IpC_Protocol_Unspec for
+// every neighbour. For those the number comes, as before, from this product's spec-7.1 table
+// (netlab::ip::IpEncap::protocol_number), whose values agree with IpT_Protocol_Type name for
+// name, and `inet_addr_supported` from which registration macro the reference's own models use:
+// the Inet_ form at rip/rip_udp_v3.pr.c:376 ("udp"), tcp/tcp_manager_v3.pr.c:2421 ("tcp"),
+// ospf/ospf_v2.pr.c:2774 ("ospf") and isis/isis.pr.c:3278 ("isis"), the Ip_ form everywhere else
+// (14 call sites). Finding K63: the fallback is a deviation -- in the reference an unregistered
+// label IS unspecified -- and it goes when the last native higher layer registers itself.
+//
+// The reference file is compiled with its one definition of this name renamed (CMakeLists.txt,
+// COMPILE_DEFINITIONS on that file alone; the file itself is byte for byte the reference's), so
+// that every reference caller reaches the function below.
+extern "C" int netlab_ref_ip_higher_layer_proto_id_find(const char* protocol_label_ptr,
+                                                        ::Boolean* inet_addr_supported_ptr);
 int ip_higher_layer_proto_id_find(const char* protocol_label_ptr, ::Boolean* inet_addr_supported_ptr) {
+    ::Boolean registered_inet = OPC_FALSE;
+    const int registered = netlab_ref_ip_higher_layer_proto_id_find(protocol_label_ptr, &registered_inet);
+    if (registered != IpC_Protocol_Unspec) {
+        if (inet_addr_supported_ptr != nullptr) *inet_addr_supported_ptr = registered_inet;
+        return registered;
+    }
     const std::string_view label = sv(protocol_label_ptr);
     if (inet_addr_supported_ptr != nullptr)
         *inet_addr_supported_ptr = netlab::ip::encap_support::inet_address_supported(label) ? OPC_TRUE : OPC_FALSE;

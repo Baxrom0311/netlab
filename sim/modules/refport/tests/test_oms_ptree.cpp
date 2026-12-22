@@ -16,12 +16,23 @@
 
 #include <cstdint>
 #include <set>
+#include <string>
 #include <utility>
 #include <vector>
 
 extern "C" {
 #include "opnet.h"
 #include "oms_ptree.h"
+}
+
+TEST_CASE("prg_mem_copy copies from its first argument to its second", "[refport][ex][ptree][memcopy]") {
+    // Kernel prg_mem_funcs.h:71: prg_mem_copy (void * from_ptr, void * to_ptr, size_t size). The
+    // shim had it the other way round until this file's tree showed it (finding K65).
+    char from[4] = {'a', 'b', 'c', 0};
+    char to[4] = {'x', 'y', 'z', 0};
+    prg_mem_copy(from, to, 4);
+    CHECK(std::string(to) == "abc");
+    CHECK(std::string(from) == "abc");
 }
 
 namespace {
@@ -126,23 +137,24 @@ TEST_CASE("oms_ptree: an entry reports the address, length and source object it 
 TEST_CASE("oms_ptree: adding a prefix twice replaces it, or keeps it when asked to", "[refport][ex][ptree]") {
     OmsT_Ptree* t = five_prefixes();
 
-    // :556-563 -- "Unless the 'KEEP ROUTE' option is specified, replace the existing route", and
-    // the entry that was there comes back through the last argument for the caller to free.
+    // :588-600 -- a prefix that is already there is not added a second time. The entry that is
+    // in the tree comes back through the last argument, STILL IN THE TREE (it is not the
+    // caller's to free), and unless KEEP_ROUTE was asked for its source object is replaced in
+    // place (:595-598).
     OmsT_Ptree_Entry* old = nullptr;
-    add(t, ip(10, 1, 0, 0), 16, 6, 0, &old);
+    OmsT_Ptree_Entry* again = add(t, ip(10, 1, 0, 0), 16, 6, 0, &old);
     REQUIRE(old != nullptr);
-    CHECK(oms_ptree_entry_src_obj_get(old) == &tag[2]);
+    CHECK(again == old);
+    CHECK(oms_ptree_entry_src_obj_get(old) == &tag[6]);
     CHECK(lookup(t, ip(10, 1, 3, 3)) == 6);
     CHECK(oms_ptree_size(t) == 5);                  // :1922 -- counted only when nothing was there
-    int n = 0;
-    oms_ptree_entry_destroy(old, count_free, &n);
-    CHECK(n == 1);
 
     old = nullptr;
-    add(t, ip(10, 1, 0, 0), 16, 7, OMSC_PTREE_ADD_KEEP_ROUTE, &old);
+    again = add(t, ip(10, 1, 0, 0), 16, 7, OMSC_PTREE_ADD_KEEP_ROUTE, &old);
     REQUIRE(old != nullptr);
-    CHECK(oms_ptree_entry_src_obj_get(old) == &tag[6]);   // the one still in the tree
-    CHECK(lookup(t, ip(10, 1, 3, 3)) == 6);               // kept
+    CHECK(again == old);
+    CHECK(oms_ptree_entry_src_obj_get(old) == &tag[6]);   // kept
+    CHECK(lookup(t, ip(10, 1, 3, 3)) == 6);
     CHECK(oms_ptree_size(t) == 5);
 
     oms_ptree_destroy(t, count_free, &freed);

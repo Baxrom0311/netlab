@@ -23,6 +23,9 @@ namespace netlab::refport::testing {
 struct Script {
     std::function<void()> begin;   // the begsim invocation
     std::function<void()> intrpt;  // every later invocation, the endsim interrupt included
+    // Every invocation of a child process the script creates with
+    // op_pro_create ("test_script_child", ...), the first one included.
+    std::function<void()> child;
     // Before the run: declare formats, statistics, attributes, more modules. `module` is the
     // script's own.
     std::function<void(process::Network&, process::ObjId node, process::ObjId module)> setup;
@@ -48,10 +51,12 @@ inline const Script*& current_script() {
 
 class ScriptProcess final : public process::Process {
 public:
-    static const process::FsmDef& table(bool endsim) {
-        static const auto make = [](bool with_endsim) {
+    enum class Kind { Main, MainEndsim, Child };
+    static const process::FsmDef& table(Kind kind) {
+        static const auto make = [](Kind k) {
+            const bool with_endsim = k == Kind::MainEndsim;
             process::FsmDef d;
-            d.model = with_endsim ? "test_script_endsim" : "test_script";
+            d.model = k == Kind::Child ? "test_script_child" : with_endsim ? "test_script_endsim" : "test_script";
             d.initial = "init";
             d.states = {{"init", false, "begin", "", "the script's begsim closure"},
                         {"wait", false, "intrpt", "", "the script's closure for every later interrupt"}};
@@ -60,12 +65,13 @@ public:
             d.intrpts.endsim = with_endsim;
             return d;
         };
-        static const process::FsmDef plain = make(false);
-        static const process::FsmDef ending = make(true);
-        return endsim ? ending : plain;
+        static const process::FsmDef plain = make(Kind::Main);
+        static const process::FsmDef ending = make(Kind::MainEndsim);
+        static const process::FsmDef child = make(Kind::Child);
+        return kind == Kind::Child ? child : kind == Kind::MainEndsim ? ending : plain;
     }
-    explicit ScriptProcess(bool endsim) : endsim_(endsim) {}
-    const process::FsmDef& fsm() const override { return table(endsim_); }
+    explicit ScriptProcess(Kind kind) : kind_(kind) {}
+    const process::FsmDef& fsm() const override { return table(kind_); }
     void bind(process::Binder& b) override {
         b.exec("begin", &ScriptProcess::begin);
         b.exec("intrpt", &ScriptProcess::intrpt);
@@ -73,12 +79,17 @@ public:
 
 private:
     void begin() {
+        if (kind_ == Kind::Child) return child();
         if (current_script() && current_script()->begin) current_script()->begin();
     }
     void intrpt() {
+        if (kind_ == Kind::Child) return child();
         if (current_script() && current_script()->intrpt) current_script()->intrpt();
     }
-    bool endsim_;
+    void child() {
+        if (current_script() && current_script()->child) current_script()->child();
+    }
+    Kind kind_;
 };
 }  // namespace detail
 
@@ -92,9 +103,13 @@ inline ScriptRun run_script(const Script& script) {
         process::Network net({.seed = script.seed});
         bool ok = static_cast<bool>(register_ref_models(net.models()));
         const std::string model = script.endsim ? "test_script_endsim" : "test_script";
-        const bool endsim = script.endsim;
-        ok = ok && static_cast<bool>(net.models().add(model, [endsim] {
-            return std::unique_ptr<process::Process>(std::make_unique<detail::ScriptProcess>(endsim));
+        using Kind = detail::ScriptProcess::Kind;
+        const Kind kind = script.endsim ? Kind::MainEndsim : Kind::Main;
+        ok = ok && static_cast<bool>(net.models().add(model, [kind] {
+            return std::unique_ptr<process::Process>(std::make_unique<detail::ScriptProcess>(kind));
+        }));
+        ok = ok && static_cast<bool>(net.models().add("test_script_child", [] {
+            return std::unique_ptr<process::Process>(std::make_unique<detail::ScriptProcess>(Kind::Child));
         }));
         if (auto node = net.add_node("n"); ok && node) {
             out.node = *node;

@@ -1149,15 +1149,17 @@ const npk::Packet* encapsulated_of_format(const npk::Packet& outer, std::string_
     if (out) *out = cpk(new npk::Packet(std::move(*r)));
     return OPC_COMPCODE_SUCCESS;
 }
-// What comes back is a COPY of the encapsulated packet, as it is for op_pk_nfd_access_pkt: a
-// nested packet is immutable here (packet/value.hpp), so what a model writes through this handle
-// does not reach the outer packet. In the reference it does. Part of K62, and open.
+// What comes back is the encapsulated packet IN PLACE, as in the reference: no handle is
+// created, nothing is for the caller to destroy (none of the 24 callers destroys it), and it is
+// good for as long as the outer packet is. It is for READING. A nested packet is shared between
+// the copies of its outer packet and immutable here (packet/value.hpp), where the reference
+// copies deeply, so a write through this handle would reach every copy -- the open part of K62.
 ::Compcode op_pk_encap_pk_access(const ::Packet* p, const char* f, ::Packet** out) {
     if (!p) return OPC_COMPCODE_FAILURE;
     if (f && *f) {
         const npk::Packet* found = encapsulated_of_format(*pk(p), f);
         if (found == nullptr) return OPC_COMPCODE_FAILURE;
-        if (out) *out = cpk(new npk::Packet(*found));
+        if (out) *out = cpk(const_cast<npk::Packet*>(found));
         return OPC_COMPCODE_SUCCESS;
     }
     auto r = kp::op_pk_encap_pk_access(*pk(p));

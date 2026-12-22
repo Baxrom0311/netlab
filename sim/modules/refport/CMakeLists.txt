@@ -284,6 +284,13 @@ set_source_files_properties(
 set_source_files_properties(ref/src/oms_buffer.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-switch")
+# ref/src/ip_higher_layer_proto_reg_sup.ex.c defines ip_higher_layer_proto_id_find, and so does
+# src/ref_ip_support.cpp, which asks the reference's table first and answers from this product's
+# own table for a label no process registered (finding K63; the reason is there). The reference's
+# definition is renamed for this one translation unit; the file is not edited.
+set_source_files_properties(ref/src/ip_higher_layer_proto_reg_sup.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_DEFINITIONS "ip_higher_layer_proto_id_find=netlab_ref_ip_higher_layer_proto_id_find")
 set_source_files_properties(ref/src/oms_dl.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-pedantic>")
@@ -556,7 +563,15 @@ add_executable(netlab_refport_tests
   tests/test_placeholder_models.cpp
   tests/test_oms_resource.cpp
   tests/test_kp_wired.cpp
-  tests/test_oms_ptree.cpp)
+  tests/test_oms_ptree.cpp
+  tests/tier4_c_probe.c
+  tests/test_tier4_support.cpp)
+# tests/tier4_c_probe.c is OURS and is C because it has to include ref/include/ip_rte_support.h,
+# which no C++ file can (tests/tier4_c_probe.h says why). It gets the reference's relaxation for
+# the same reason a ref/src file does: the diagnostics it would raise are all in the reference
+# headers it includes, not in its own sixty lines.
+set_source_files_properties(tests/tier4_c_probe.c
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 target_link_libraries(netlab_refport_tests PRIVATE netlab_refport Catch2::Catch2WithMain)
 add_test(NAME netlab_refport_tests COMMAND netlab_refport_tests)
 
