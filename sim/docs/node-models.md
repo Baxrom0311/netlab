@@ -177,27 +177,58 @@ device in the library - it raises D1 by nothing at all. **28** was D1 of its day
 list of nine registered names that was itself incomplete; the list omitted the three `apps`
 configuration models and a dozen others.
 
-### The census (2026-12-21)
+### The census (2026-12-22)
 
 Measured by `netlab_device_coverage_tests` on this machine, GCC 15.2.0, the development build
-(`-DCMAKE_BUILD_TYPE=Debug`, ASan and UBSan on), tree at `99b87c4d` plus this change. The test
-prints the whole census, so these figures are reproduced by running it.
+(`-DCMAKE_BUILD_TYPE=Debug`, ASan and UBSan on), tree at `3e82bf15`. The test prints the whole
+census, so these figures are reproduced by running it.
 
-| | devices |
-|---|---|
-| in the library | **401** |
-| **D0** module-less | **4** |
-| **D1** model-complete | **47** (was 33 before `tr_mac_op_v2`) |
-| **D2** buildable today | **44** (was 30; 8 before the transceiver mapping, below) |
-| **D3** exercised by a test | **44** |
-| partially covered | 257 |
-| no model at all | 97 |
+| | devices | on 2026-12-21, tree `21cbca89` |
+|---|---|---|
+| in the library | **401** | 401 |
+| **D0** module-less | **4** | 4 |
+| **D1** model-complete | **50** | 47 (33 before `tr_mac_op_v2`) |
+| **D2** buildable today | **46** | 44 (30; 8 before the transceiver mapping, below) |
+| **D3** exercised by a test | **46** | 44 |
+| partially covered | 255 | 257 |
+| no model at all | 96 | 97 |
+| exactly one model short | 91 | 87 |
+| ...of which transceiver-free | **36** | **36** |
 
-The registry, assembled from **every** registration entry point in the tree, holds **92** process
+The registry, assembled from **every** registration entry point in the tree, holds **97** process
 models; the 401 devices name **165** distinct ones between them. It was 91 until 2026-12-21, when
 `of_datapath_v13` landed with the OpenFlow module. That one is **not** a reference node model, so it
 makes no device model-complete and D1 and D2 do not move with it - which is why only the registry
-count changed in `test_device_coverage.cpp` and the other five figures there did not.
+count changed in `test_device_coverage.cpp` and the other five figures there did not. It was 92
+until 2026-12-22, when five of the reference's own models landed together.
+
+**The 2026-12-22 move is the resource tier**: `oms_resource_manager`, the `oms_simple_cpu` it
+spawns, and the three placeholder models `ip_system_management`, `legacy_protocols` and
+`router_security`, all five the reference's own generated C compiled into `refport`. Both columns
+above were measured in one worktree, the right-hand one before the first file was added.
+
+- **D1 47 -> 50.** `ethernet_lan_probe_adv`, `ethernet_pkt_analyzer_adv` and `tr_pkt_analyzer_adv`
+  each lacked `oms_resource_manager` and nothing else. The three placeholders complete no device on
+  their own, as the ranking below said they would not.
+- **D2 44 -> 46, not 47.** `ethernet_pkt_analyzer_adv` has the station's four-channel transceivers
+  and is refused by name with it; the refusal case in the test now lists four devices.
+- **D3 44 -> 46.** Both new buildable devices are run, and a case of their own looks inside: the
+  manager's process is blocked in `Wait` after one invocation, and one process is registered on
+  the node under protocol `resource`, type `CPU`, with its resource handle. The device document
+  gives the `cpu` module no attributes; what it runs with is the `.pr.m`'s own defaults, built at
+  the start of the run by the model's attribute declarer (`process.md` section 8.3).
+- **One short 87 -> 91** is a net figure: three devices left the list by becoming complete and
+  seven joined it, devices that were two short and named one of the five. `igrp` is on it for the
+  first time (one device), and it is the first entry there that ships as `.pr.c`.
+- **The control did not move.** The 36 transceiver-free one-short devices name none of the five
+  models, so that figure had no reason to change, and it is 36 before and after. A change of this
+  kind that moved it would have been counting something else.
+
+What the CPU is worth beyond the census is in `sim/modules/refport/tests/test_oms_resource.cpp`:
+a job handed to `Oms_Resource_Job_Insert` comes back at the time the reference's processor-sharing
+arithmetic gives, under contention, a speed multiplier, a multi-tasking table, a terminated job and
+a background load. It is NOT yet worth anything to a device, because no client of it is ported:
+`server_mgr`, `gna_*` and `ip_dispatch`'s own CPU path are what submit jobs in the reference.
 
 **What these figures measure, stated plainly (2026-12-21).** They are counted against that
 92-name `netlab::process::ProcessModelRegistry`, which **no product code reaches**: every call of
@@ -219,8 +250,9 @@ only that. On 2026-12-21 the reason was that nothing in this product created a l
 none - see "Links exist" below. Either way the figure is honest about reach: the devices build and
 run, and the ring does not form.
 
-**The 47 that are model-complete** are the 33 named here plus the fourteen Token Ring devices
-`tr_mac_op_v2` completed on 2026-12-21. The 33 are the 4 module-less nodes, 4 single-processor configuration
+**The 50 that are model-complete** are the 33 named here, the fourteen Token Ring devices
+`tr_mac_op_v2` completed on 2026-12-21 and the three `oms_resource_manager` completed on
+2026-12-22. The 33 are the 4 module-less nodes, 4 single-processor configuration
 nodes (`gna_attrib_definer_adv`, `gna_custom_task_config_adv`, `gna_profile_config_adv`,
 `mpls_config`), 24 ethernet hubs, switches, bridges, layer-4 switches and the switched packet
 analyser, and `ethernet_station_adv`. The last one is the first *host* in the library to be
@@ -228,9 +260,10 @@ model-complete; it needs `bursty_source`, `ethernet_mac_interface`, `ethernet_ma
 and what the figure 28 was missing was `bursty_source`, which the `apps` module registers. That is
 the whole character of the correction: 28 was not measured, it was a list, and the list was short.
 
-**The 44 that are buildable** are the 4 module-less nodes, the 4 configuration nodes, 22 of the 25
-ethernet devices that have transceivers - hubs, switches, bridges and layer-4 switches - and the
-fourteen Token Ring devices `tr_mac_op_v2` added on 2026-12-21. Earlier the same day the figure was
+**The 46 that are buildable** are the 4 module-less nodes, the 4 configuration nodes, 22 of the 25
+ethernet devices that have transceivers - hubs, switches, bridges and layer-4 switches - the
+fourteen Token Ring devices `tr_mac_op_v2` added on 2026-12-21, and `ethernet_lan_probe_adv` and
+`tr_pkt_analyzer_adv` from 2026-12-22. Earlier the same day the figure was
 30, and before the transceiver mapping it was 8 with all 25 ethernet devices refused; the next
 subsection is what changed and why.
 
@@ -417,6 +450,16 @@ else did* - the devices that are **exactly one model short**:
 | `wlan_dispatch` | 2 | 0 | 0 |
 | 44 further models | 1 each | 34 of the 44 | 37 of the 44 |
 
+**That table is the list as it stood before `tr_mac_op_v2` landed, and it is kept as the record of
+what was predicted.** Re-measured on 2026-12-22 at `3e82bf15`, after both that model and the
+resource tier, `netlab_device_coverage_tests` prints: `fddi_mac_v4` 12 (12 of them D2 at once),
+`telecom_switch` 6 (6), `eth_mac_v2` 5 (0), `fddi_hub_proc` 4 (4), `serial_hub` 4 (4),
+`tr_hub_proc` 4 (4), `rpg_dispatcher` 3 (2), `ip_traf_gen` 2 (2), `ip_vpn_config` 2 (2),
+`tdma_mac` 2 (0), `wlan_dispatch` 2 (0), and 47 further models at one device each: **91 devices,
+36 of them transceiver-free, 75 D2 at once.** `fddi_mac_v4` reads 12 here against 8 above because
+four FDDI devices that also wanted `tr_mac_op_v2`'s neighbours came onto the list when it landed.
+Every model on the re-measured list but `igrp` is `.pr.m`-only.
+
 **87 of the 401 devices are exactly one model short** (95 before `tr_mac_op_v2` landed and took
 fourteen of them off the list). Before the transceiver mapping only **36** of them had no
 transceivers and so could reach D2 the moment their model landed; **under the mapping that is 72 of
@@ -479,11 +522,20 @@ same. That contrast is the whole reason the two rankings are kept apart in this 
 chosen by how many devices it blocks is a model that, on its own, moves no figure at all, because
 the devices it blocks are blocked by a dozen others as well.
 
+**What landed on 2026-12-22, against that table.** `oms_resource_manager` completed **3** devices
+and made 2 buildable, not 2 and 1: `tr_pkt_analyzer_adv` had become one short of it when
+`tr_mac_op_v2` landed, after the table was written. `ip_system_management`, `legacy_protocols` and
+`router_security` completed none, as predicted, and brought seven devices to one short. And the
+table's premise about `oms_resource_manager` was wrong in a way worth keeping: `sim/AGENTS.md` and
+`refport`'s build file refused it because "`oms_simple_cpu` does not compile". It compiles under
+both compilers with no diagnostic. What it lacked was a link closure of five files, and that is
+what `sim/tools/opnet/port_rank.py` now measures instead of anyone reading it (finding K52).
+
 **The recommendation, now history.** `tr_mac_op_v2` was the one model that was reachable *and*
 completing, and it landed on 2026-12-21: it took D1 from 33 to 47 and **D2 from 30 to 44**, the
 fourteen Token Ring bridges, switches and layer-4 switches, every one of them `ptp` with one
 channel, so every one buildable and exercised. The prediction and the measurement agree exactly.
-Nothing else available comes close. `oms_resource_manager` adds one more buildable device (`ethernet_lan_probe_adv`).
+Nothing else available came close; `oms_resource_manager` was next and is the paragraph above.
 
 **And what the whole reachable set buys.** If the remaining 17 land, D1 goes 47 -> **125** and 122 of those
 125 are buildable under the mapping above. That is the prize, and it is a *set* rather than a

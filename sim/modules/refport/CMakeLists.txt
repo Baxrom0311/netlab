@@ -53,7 +53,17 @@ add_library(netlab_refport
   ref/src/oms_pkt_analyzer.ex.c
   ref/src/oms_auto_addr_support.ex.c
   ref/src/tr_addr_resolve_sup.ex.c
-  ref/src/tr_mac_op_v2.pr.c)
+  ref/src/tr_mac_op_v2.pr.c
+  ref/src/ip_system_management.pr.c
+  ref/src/legacy_protocols.pr.c
+  ref/src/router_security.pr.c
+  ref/src/oms_resource_manager.pr.c
+  ref/src/oms_simple_cpu.pr.c
+  ref/src/oms_resource_support.ex.c
+  ref/src/ams_basetraf_supp.ex.c
+  ref/src/oms_basetraf.ex.c
+  ref/src/oms_bgutil.ex.c
+  ref/src/oms_pipeline.ex.c)
 
 target_include_directories(netlab_refport PUBLIC include ref/include)
 
@@ -191,8 +201,56 @@ set_source_files_properties(
   ref/src/oms_auto_addr_support.ex.c
   ref/src/tr_addr_resolve_sup.ex.c
   ref/src/tr_mac_op_v2.pr.c
+  ref/src/ip_system_management.pr.c
+  ref/src/legacy_protocols.pr.c
+  ref/src/router_security.pr.c
+  ref/src/oms_resource_manager.pr.c
+  ref/src/oms_simple_cpu.pr.c
+  ref/src/ams_basetraf_supp.ex.c
+  ref/src/oms_pipeline.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+
+# The resource tier's three files that need more than the block above. Every count below is from a
+# syntax-only pass on this machine, GCC 15.2 and Clang 21.1.8, 2026-12-22, with the target's own
+# include path and defines; each flag is spelled for the compiler that raises the class (K45).
+#
+# ref/src/oms_resource_support.ex.c
+#   * -Wswitch, 1 site, both compilers: the switch at :646 over OmsT_Resource_Recompute_Trigger has
+#     no case for OmsC_Resource_Recompute_Trigger_Bgutil_Update and no default. That is the
+#     reference's code and it is correct as written -- the trigger is handled by the `if` at
+#     :590-611 before the switch is reached -- so the class is silenced for this one file.
+#   * -Wstringop-overread, 4 diagnostics at 2 sites (:292, :1072), GCC alone: the file's own
+#     oms_resource_fatal_error declares its parameters `const char msg_str1 [128]` (:1371) and is
+#     handed string literals shorter than that. The same shape as oms_dist_support.ex.c below; the
+#     procedure passes them to op_sim_end, which reads them as strings, so nothing is over-read.
+#
+# ref/src/oms_basetraf.ex.c -- Clang alone, 2 sites:
+#   * -Wparentheses-equality at :2804, `if ((a == b))`. Style.
+#   * -Wsometimes-uninitialized at :453. RECORDED, not waved through: tests/flow_gate_baseline.txt
+#     counts it and finding K53 names it.
+#
+# ref/src/oms_bgutil.ex.c
+#   * -Wformat-overflow, 3 sites (:8073, :11303, :11304), GCC alone: sprintf of a 512- or 520-byte
+#     name into a buffer of the same size behind a fixed prefix. The reference's defect, K53.
+#   * the `%p` at :10234 is handed an `OmsT_Pipeline_Channel_State*` with no cast to void*. GCC
+#     reports it as -Wformat= under -Wpedantic and has no narrower switch than -Wno-pedantic or
+#     -Wno-format; measured, -Wno-pedantic hides this one site in the file and nothing else, and
+#     keeps the format checks. Clang names it -Wformat-pedantic.
+#   * -Wsometimes-uninitialized, 3 sites (:4548, :4653, :5952), Clang alone. Recorded in
+#     tests/flow_gate_baseline.txt and in K53.
+set_source_files_properties(ref/src/oms_resource_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-switch;$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>")
+set_source_files_properties(ref/src/oms_basetraf.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:Clang>:-Wno-parentheses-equality>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+set_source_files_properties(ref/src/oms_bgutil.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:GNU>:-Wno-pedantic>;$<$<C_COMPILER_ID:Clang>:-Wno-format-pedantic>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
 
 # ref/src/oms_tan.ex.c needs one class the block above does not cover, and it is a DEFECT in the
 # reference rather than a style the relaxation was written for. oms_tan.ex.c:687 tests
@@ -396,9 +454,17 @@ set_source_files_properties(
 # ip_higher_layer_proto_id_find reports inet_address_supported TRUE for. No part of the state is
 # left unrun.
 #
-# utilities/oms/oms_resource_manager.pr.c clears every bar and is still refused: its only job is to
-# spawn `oms_simple_cpu`, and that model does not compile, so porting it would register a model
-# that looks like it unblocks 158 devices and does nothing.
+# utilities/oms/oms_resource_manager.pr.c is PORTED (2026-12-22), with the model it spawns. The
+# paragraph that stood here refused it because "`oms_simple_cpu` does not compile". Re-measured,
+# that was false: oms_simple_cpu.pr.c compiles under both compilers with no diagnostic, and what it
+# lacked was its link closure -- oms_resource_support, oms_bgutil, oms_basetraf, oms_pipeline and
+# ams_basetraf_supp, plus eight more Oma_Ot_* names that oms_bgutil's report procedures reach
+# (src/oma_ot_shim.c, which aborts by name as it does for the first thirteen). Finding K52.
+# tests/test_oms_resource.cpp runs the pair: a job handed to Oms_Resource_Job_Insert comes back as
+# an OMSC_JOB_COMPLETE remote interrupt at the time the reference's processor-sharing arithmetic
+# says it must. oms_basetraf, oms_pipeline and ams_basetraf_supp are compiled and linked for that
+# closure and are NOT counted as ported: nothing here runs them, and what they model -- demands
+# and point-to-point channel state -- needs the link objects of finding K43.
 #
 # The Oma_Ot_* family -- 21 procedures -- is REFUSED, and this is a refusal to invent rather than a
 # refusal to port. It is the reference's output-table API, declared in kernel_include/oma_ot.h and
@@ -446,7 +512,9 @@ add_executable(netlab_refport_tests
   tests/test_oms_ot_support.cpp
   tests/test_tr_mac_op_v2.cpp
   tests/test_tr_ring.cpp
-  tests/test_pr_pointer.cpp)
+  tests/test_pr_pointer.cpp
+  tests/test_placeholder_models.cpp
+  tests/test_oms_resource.cpp)
 target_link_libraries(netlab_refport_tests PRIVATE netlab_refport Catch2::Catch2WithMain)
 add_test(NAME netlab_refport_tests COMMAND netlab_refport_tests)
 
@@ -507,6 +575,12 @@ add_test(NAME netlab_refport_state_audit
   COMMAND ${CMAKE_COMMAND} -E env python3 -I
           ${CMAKE_SOURCE_DIR}/tools/opnet/ref_state_audit.py --check)
 set_tests_properties(netlab_refport_state_audit PROPERTIES TIMEOUT 300)
+add_test(NAME netlab_refport_refuses_cpu_two_partitions
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.cpu_two_abort]
+          "-DNETLAB_MESSAGE=oms_resource_manager in more than one partition (it keeps network-wide state in file-scope variables)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_cpu_two_partitions PROPERTIES TIMEOUT 120)
 set_tests_properties(netlab_refport_oma_ot_refusal PROPERTIES TIMEOUT 120)
 
 # Requires EVERY object in this library to resolve. An ordinary link does not: a static archive

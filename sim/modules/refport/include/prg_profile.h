@@ -39,7 +39,10 @@ extern double                   prg_profile_volume_get (PrgT_Profile_Handle hand
                                                         PrgT_Date to, int options);
 extern PrgT_Profile_Data_Entry* prg_profile_all_data_entries_get_bt (PrgT_Profile_Handle handle,
                                                                      PrgT_Date base_time, int options,
-                                                                     int* num_entries_ptr);
+                                                                     unsigned int* num_entries_ptr);
+/* `unsigned int*`, as kernel_include/prg_profile_funcs.h:155-156 declares it. It said `int*` here
+ * until 2026-12-22; utilities/oms/oms_basetraf.ex.c:2274 declares the count `unsigned int` and
+ * passes its address at :2365 and :2404, as does utilities/oms/oms_bgutil.ex.c:4083. Finding K52. */
 extern PrgT_Compcode            prg_profile_avg_and_max_get (PrgT_Profile_Handle handle,
                                                              double* avg_ptr, double* max_ptr);
 typedef enum PrgT_Profile_Merge_Op

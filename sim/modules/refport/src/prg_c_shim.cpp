@@ -1257,7 +1257,7 @@ NETLAB_NO_ANALOGUE(void, prg_profile_unload, (PrgT_Profile_Handle))
 NETLAB_NO_ANALOGUE(PrgT_Date, prg_profile_start_time_get, (PrgT_Profile_Handle))
 NETLAB_NO_ANALOGUE(double, prg_profile_volume_get, (PrgT_Profile_Handle, PrgT_Date, PrgT_Date, int))
 NETLAB_NO_ANALOGUE(PrgT_Profile_Data_Entry*, prg_profile_all_data_entries_get_bt,
-                   (PrgT_Profile_Handle, PrgT_Date, int, int*))
+                   (PrgT_Profile_Handle, PrgT_Date, int, unsigned int*))
 NETLAB_NO_ANALOGUE(::PrgT_Compcode, prg_profile_avg_and_max_get,
                    (PrgT_Profile_Handle, double*, double*))
 NETLAB_NO_ANALOGUE(PrgT_Profile_Handle, prg_profiles_merge_bt,

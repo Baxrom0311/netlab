@@ -46,13 +46,18 @@ extern "C" {
 typedef int             PrgT_Boolean;
 typedef int             PrgT_Compcode;
 
-/* The two completion codes are given the kernel's own numeric values. No reference site reads a
- * prg completion code as a number, so the values are not observable from usage -- but three model
- * sources (ip_firewall.ex.c, ospf/cspf_support.ex.c, utilities/oms/oms_tan.ex.c) use OPC_COMPCODE_*
- * and PrgC_Compcode_* in the same file, and keeping the pairs equal is what makes it impossible
- * for the two spellings to disagree in such a file. */
-#define PrgC_Compcode_Success   0
-#define PrgC_Compcode_Failure   1
+/* Failure is 0 and Success is 1, as kernel_include/prg.h:48-52 has them:
+ *     typedef enum PrgT_Compcode { PrgC_Compcode_Failure = 0, PrgC_Compcode_Success = 1 } ...
+ * They were 0 for Success and 1 for Failure here until 2026-12-22. The comment that stood here
+ * said those were "the kernel's own numeric values" and that "no reference site reads a prg
+ * completion code as a number"; neither had been checked and the first was false (finding K55).
+ * The reference's two families agree on FAILURE (0, as OPC_COMPCODE_FAILURE) and NOT on success
+ * (1 here, -1 for OPC_COMPCODE_SUCCESS), and its sources mix them: ip/ip_addr_v4.ex.c's
+ * inet_address_subnet_next is declared Compcode and returns a PrgT_Compcode. A caller that asks
+ * "did it fail" is right with either; one that compares with the other family's SUCCESS is the
+ * reference's own mismatch and behaves here as it does there. */
+#define PrgC_Compcode_Failure   0
+#define PrgC_Compcode_Success   1
 
 /* `Prg_Compcode` and `Prg_List` are the reference's own older spellings and are still on the
  * declarations in include/dm_lsr_ers.h and include/ip_dgram_sup.h, the second of which is a model

@@ -393,6 +393,64 @@ TEST_CASE("op_intrpt_schedule_call runs a procedure with the interrupt attribute
     CHECK(seen_time == sec(1));
 }
 
+// The reference's op_intrpt_schedule_call (OPC_INTRPT_SCHED_CALL_ENDSIM, ...): 52 call sites, e.g.
+// utilities/oms/oms_resource_support.ex.c:132, which schedules the last update of a CPU's
+// utilization statistic this way. The marker is -1 in place of a time
+// (kernel_include/p_irpt_const.h:52), so it is its own procedure here.
+TEST_CASE("schedule_call_at_endsim runs a procedure once, in the end-of-simulation phase") {
+    Network net({.seed = 1});
+    std::vector<std::string> order;
+    auto a = add_scripted(net, "a");
+    a->endsim = true;
+    add_proc(net, "n", "a", "a");
+    int arg = 0;
+    int runs = 0;
+    int nested_runs = 0;
+    IntrptType seen_type = IntrptType::Invalid;
+    int seen_code = -1;
+    SimTime seen_time{};
+    bool at_end = false;
+    a->on_init = [&](Process&) {
+        REQUIRE(schedule_call_at_endsim(11,
+                                        [&](void* p) {
+                                            ++runs;
+                                            order.emplace_back("call");
+                                            *static_cast<int*>(p) = 42;
+                                            seen_type = op_intrpt_type().value_or(IntrptType::Invalid);
+                                            seen_code = op_intrpt_code().value_or(-1);
+                                            seen_time = op_sim_time().value_or(SimTime{});
+                                            at_end = op_sim_at_end();
+                                            // One scheduled from inside the end phase still runs.
+                                            (void)schedule_call_at_endsim(12, [&](void*) {
+                                                ++nested_runs;
+                                                order.emplace_back("nested");
+                                            }, nullptr);
+                                        },
+                                        &arg));
+        // A null procedure is refused rather than kept.
+        auto none = schedule_call_at_endsim(0, {}, nullptr);
+        REQUIRE(!none);
+        CHECK(none.error() == KpError::InvalidArgument);
+    };
+    a->on_intrpt = [&](Process&, const Interrupt& in) {
+        if (in.type == IntrptType::EndSim) order.emplace_back("endsim");
+    };
+    // Not the end of the run: nothing fires, however far the clock goes.
+    REQUIRE(net.run_until(sec(5), false));
+    CHECK(runs == 0);
+    REQUIRE(net.run_until(sec(9)));
+    CHECK(runs == 1);
+    CHECK(nested_runs == 1);
+    CHECK(arg == 42);
+    CHECK(seen_type == IntrptType::Procedure);
+    CHECK(seen_code == 11);
+    CHECK(seen_time == sec(9));
+    CHECK(at_end);
+    // Ours, and stated as ours at ProcessorModule::schedule_call_at_end: the endsim interrupt,
+    // then the procedures, then the ones they scheduled.
+    CHECK(order == std::vector<std::string>{"endsim", "call", "nested"});
+}
+
 TEST_CASE("begsim, regular, endsim, fail and recover interrupts") {
     Network net({.seed = 1});
     std::vector<Event> log;
