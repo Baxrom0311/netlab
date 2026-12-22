@@ -1453,6 +1453,7 @@ int op_sar_rsmbuf_pk_count(::Sbhandle buf) {
 void op_ici_destroy(::Ici* i) {
     if (!i) return;
     if (!forget_c_owned_ici(ici(i))) return;
+    kp::ici_forget_origin(i);  // its address may be handed out again (finding K75)
     std::unique_ptr<npk::Ici> owned(ici(i));
     (void) kp::op_ici_destroy(*owned);
 }
@@ -1476,24 +1477,39 @@ void op_ici_destroy(::Ici* i) {
 // never has it destroyed here, because the receiver's ICI is the event's copy and destroying
 // that is a no-op. One small block per such install stays allocated until the process exits. It
 // is reachable from the set above, so a leak checker does not report it; K58 stays open for it.
+// AN INSTALLED ICI IS THE MODEL'S OWN OBJECT IN THE REFERENCE (finding K75). tr_mac_interface
+// creates its `mac_request` once and installs it once, in its init state
+// (ref/src/tr_mac_interface.pr.c:271-272), and then writes `dest_addr` and `pri` into it before
+// every send (:430, :437) without installing again. Here an install takes a copy, so until K75
+// every frame that process sent carried the values the ICI had when it was installed -- the
+// format's defaults. Each write through this file to the object the calling module's installed
+// copy came from now takes the copy again, so an interrupt carries what the object holds when it
+// is scheduled. What a RECEIVER writes into the ICI it was handed still does not reach the sender
+// (finding K58's open half).
+namespace {
+::Compcode ici_written(::Ici* i, ::Compcode rc) {
+    if (i != nullptr && rc == OPC_COMPCODE_SUCCESS) kp::ici_refresh_installed(i, *ici(i));
+    return rc;
+}
+}  // namespace
 ::Compcode op_ici_install(::Ici* i) {
-    return i ? ok_fail(kp::op_ici_install(*ici(i)).has_value())
+    return i ? ok_fail(kp::ici_install_from(*ici(i), i).has_value())
              : ok_fail(kp::op_ici_install(std::nullopt).has_value());
 }
 ::Compcode op_ici_attr_set_int32(::Ici* i, const char* a, OpT_Int32 v) {
-    return i ? ok_fail(kp::op_ici_attr_set_int32(*ici(i), sv(a), v).has_value()) : OPC_COMPCODE_FAILURE;
+    return i ? ici_written(i, ok_fail(kp::op_ici_attr_set_int32(*ici(i), sv(a), v).has_value())) : OPC_COMPCODE_FAILURE;
 }
 ::Compcode op_ici_attr_set_int64(::Ici* i, const char* a, OpT_Int64 v) {
-    return i ? ok_fail(kp::op_ici_attr_set_int64(*ici(i), sv(a), v).has_value()) : OPC_COMPCODE_FAILURE;
+    return i ? ici_written(i, ok_fail(kp::op_ici_attr_set_int64(*ici(i), sv(a), v).has_value())) : OPC_COMPCODE_FAILURE;
 }
 ::Compcode op_ici_attr_set_dbl(::Ici* i, const char* a, double v) {
-    return i ? ok_fail(kp::op_ici_attr_set_dbl(*ici(i), sv(a), v).has_value()) : OPC_COMPCODE_FAILURE;
+    return i ? ici_written(i, ok_fail(kp::op_ici_attr_set_dbl(*ici(i), sv(a), v).has_value())) : OPC_COMPCODE_FAILURE;
 }
 ::Compcode op_ici_attr_set_ptr(::Ici* i, const char* a, void* v) {
-    return i ? ok_fail(kp::op_ici_attr_set_ptr(*ici(i), sv(a), v).has_value()) : OPC_COMPCODE_FAILURE;
+    return i ? ici_written(i, ok_fail(kp::op_ici_attr_set_ptr(*ici(i), sv(a), v).has_value())) : OPC_COMPCODE_FAILURE;
 }
 ::Compcode op_ici_attr_set_str(::Ici* i, const char* a, const char* v) {
-    return i ? ok_fail(kp::op_ici_attr_set_str(*ici(i), sv(a), sv(v)).has_value()) : OPC_COMPCODE_FAILURE;
+    return i ? ici_written(i, ok_fail(kp::op_ici_attr_set_str(*ici(i), sv(a), sv(v)).has_value())) : OPC_COMPCODE_FAILURE;
 }
 ::Compcode op_ici_attr_get_int32(const ::Ici* i, const char* a, OpT_Int32* out) {
     return i ? store(kp::op_ici_attr_get_int32(*ici(i), sv(a)), out) : OPC_COMPCODE_FAILURE;
@@ -1866,6 +1882,27 @@ bool wide_value(const npk::Packet& p, const char* field_name, std::uint64_t bits
     return rc;
 }
 
+// Whether the untyped op_ici_attr_set / op_ici_attr_get pass EIGHT bytes for this integer
+// attribute -- the interface-control analogue of finding K69 (finding K74). The reference is a
+// 32-bit product (sys/pc_intel_win32), where an int, a pointer and the argument slot of either are
+// the same four bytes, so its sources pass pointers through these two procedures freely:
+// ip_encap_v4.pr.c:485 and :494 (`RSVP Packet Route Info`, a structure pointer),
+// ams_support_v2.ex.c:503 and :670 (`data ptr`), oms_resource_support.ex.c:748 (`job data`). Here a
+// pointer is eight, and until K74 both procedures moved four for every integer attribute: a pointer
+// set was cut to its low half, and a pointer got had only its low half written, the rest staying
+// whatever the caller's variable held. The ICI format's declared width decides, exactly as a packet
+// format's does for op_pk_nfd_get: `integer (64 bit)` or 33 to 64 bits is eight bytes.
+namespace {
+bool ici_wide_value(const npk::Ici& ic, std::string_view attr) {
+    const auto& fmt = ic.format();
+    if (!fmt) return false;
+    const auto idx = fmt->index_of(attr);
+    if (!idx) return false;
+    const npk::FieldDef& fd = fmt->fields()[*idx];
+    return fd.int64_type || (fd.bits > 32 && fd.bits <= 64);
+}
+}  // namespace
+
 ::Compcode op_ici_attr_set(::Ici* i, const char* attr_name, ...) {
     // An ICI attribute carries a DECLARED type and a declared default (finding K1), so reading it
     // back is what says which argument the caller pushed.
@@ -1878,7 +1915,7 @@ bool wide_value(const npk::Packet& p, const char* field_name, std::uint64_t bits
         va_start(sap, attr_name);
         const void* fd = va_arg(sap, const void*);
         va_end(sap);
-        return ok_fail(netlab::refport::store_ici_struct(*ici(i), sv(attr_name), fd));
+        return ici_written(i, ok_fail(netlab::refport::store_ici_struct(*ici(i), sv(attr_name), fd)));
     }
     const auto kind = ici_attr_kind(*ici(i), sv(attr_name));
     if (!kind) return OPC_COMPCODE_FAILURE;
@@ -1891,7 +1928,9 @@ bool wide_value(const npk::Packet& p, const char* field_name, std::uint64_t bits
         const char* s = va_arg(ap, const char*);
         rc = ok_fail(kp::op_ici_attr_set_str(*ici(i), sv(attr_name), sv(s)).has_value());
     } else if (*kind == npk::FieldKind::UInt || *kind == npk::FieldKind::Int) {
-        rc = ok_fail(kp::op_ici_attr_set_int32(*ici(i), sv(attr_name), va_arg(ap, int)).has_value());
+        rc = ici_wide_value(*ici(i), sv(attr_name))
+                 ? ok_fail(kp::op_ici_attr_set_int64(*ici(i), sv(attr_name), va_arg(ap, long long)).has_value())
+                 : ok_fail(kp::op_ici_attr_set_int32(*ici(i), sv(attr_name), va_arg(ap, int)).has_value());
     } else if (*kind == npk::FieldKind::Packet) {
         // A `structure` attribute the product declares as a packet: ip/ip_rte_slot.ex.c:44 hands a
         // Packet* from one slot process to another this way (the installation's ip_rte_slot.ic.m
@@ -1906,7 +1945,7 @@ bool wide_value(const npk::Packet& p, const char* field_name, std::uint64_t bits
         unimplemented("op_ici_attr_set (structure attribute)");
     }
     va_end(ap);
-    return rc;
+    return ici_written(i, rc);
 }
 
 ::Compcode op_ici_attr_get(const ::Ici* i, const char* attr_name, ...) {
@@ -1934,11 +1973,21 @@ bool wide_value(const npk::Packet& p, const char* field_name, std::uint64_t bits
         auto* out = va_arg(ap, char*);
         if (out) { std::memcpy(out, s->c_str(), s->size() + 1); rc = OPC_COMPCODE_SUCCESS; }
     } else if (const auto* v = std::get_if<std::int64_t>(&*current)) {
-        auto* out = va_arg(ap, int*);
-        if (out) { *out = static_cast<int>(*v); rc = OPC_COMPCODE_SUCCESS; }
+        if (ici_wide_value(*ici(i), sv(attr_name))) {  // finding K74
+            auto* out = va_arg(ap, long long*);
+            if (out) { *out = static_cast<long long>(*v); rc = OPC_COMPCODE_SUCCESS; }
+        } else {
+            auto* out = va_arg(ap, int*);
+            if (out) { *out = static_cast<int>(*v); rc = OPC_COMPCODE_SUCCESS; }
+        }
     } else if (const auto* u = std::get_if<std::uint64_t>(&*current)) {
-        auto* out = va_arg(ap, int*);
-        if (out) { *out = static_cast<int>(*u); rc = OPC_COMPCODE_SUCCESS; }
+        if (ici_wide_value(*ici(i), sv(attr_name))) {  // finding K74
+            auto* out = va_arg(ap, unsigned long long*);
+            if (out) { *out = static_cast<unsigned long long>(*u); rc = OPC_COMPCODE_SUCCESS; }
+        } else {
+            auto* out = va_arg(ap, int*);
+            if (out) { *out = static_cast<int>(*u); rc = OPC_COMPCODE_SUCCESS; }
+        }
     } else if (const auto* nested = std::get_if<npk::NestedPacket>(&*current)) {
         // The receiving side of the packet attribute above: a handle of the receiver's own.
         auto** out = va_arg(ap, ::Packet**);

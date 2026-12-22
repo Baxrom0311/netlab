@@ -8,7 +8,10 @@
 // the two against each other at run time (the initial block, the transition targets and the
 // address of the state block).
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -86,6 +89,13 @@ void* _op_tr_llc_interface_v2_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_
 void _op_tr_llc_interface_v2_terminate(void);
 void _op_tr_llc_interface_v2_diag(void);
 void _op_tr_llc_interface_v2_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+// The entry points ref/src/tr_mac_interface.pr.c defines.
+void tr_mac_interface(void);
+::VosT_Poolmem_Class_Desc* _op_tr_mac_interface_init(int* init_block_ptr);
+void* _op_tr_mac_interface_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_tr_mac_interface_terminate(void);
+void _op_tr_mac_interface_diag(void);
+void _op_tr_mac_interface_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
 
 // The entry points ref/src/oms_simple_cpu.pr.c defines.
 void oms_simple_cpu(void);
@@ -548,6 +558,74 @@ const FsmDef& tr_llc_interface_v2_table() {
     return def;
 }
 
+// tr/tr_mac_interface.pr.m: the layer between a traffic source and the token-ring MAC in
+// `tr_station_adv` -- it picks a destination address and a priority for every packet the source
+// hands it, and passes what the MAC delivers on to stream 0 (the sink). The installation ships it
+// as a .pr.m only; ref/src/tr_mac_interface.pr.c is what the reference's own `op_mko -type pr`
+// makes of it (the file's header says how). Six states, read off the generated FSM_ macros
+// (ref/src/tr_mac_interface.pr.c, six lines on from the generated file's own numbering):
+//   init                unforced   register at "mac_if", create and INSTALL a `mac_request` ICI for
+//                                  the whole run, self interrupt at the current time
+//   reg                 unforced   one more self interrupt, so the MAC has registered
+//   wait                unforced   its EXIT execs discover the node's one "protocol" = "mac"
+//                                  process, read its address, ring and address handle, find the
+//                                  two streams, and resolve `low dest address`/`high dest address`
+//   idle                unforced   APPL_LAYER_PKT_ARRVL / MAC_LAYER_PKT_ARRVL -- NO DEFAULT
+//   appl layer arrival  forced     draw a priority and a destination, send to the MAC
+//   mac layer arrival   forced     send to stream 0
+// `idle` has no default: its EXIT execs call op_pk_get on whatever stream interrupted, and an
+// interrupt that is not a stream stops the model, as in the reference. The two attributes are the
+// model's own, both defaulting to the symbol that means -2 ("Minimum Dest Address" / "Maximum Dest
+// Address", MIN_DEST_ADDR and MAX_DEST_ADDR at ref/src/tr_mac_interface.pr.c:31-32; "Broadcast" is
+// -1): together they mean "any end-station MAC of the network, drawn per packet".
+const FsmDef& tr_mac_interface_table() {
+    static const FsmDef def = [] {
+        FsmDef d;
+        d.model = "tr_mac_interface";
+        d.initial = "init";
+        d.states = {
+            {"init", false, "e0", "x0", "register at mac_if, install the request ICI, self interrupt"},
+            {"reg", false, "e1", "x1", "let the MAC register: one more self interrupt"},
+            {"idle", false, "e2", "x2", "wait for a packet from the source or from the MAC -- NO DEFAULT"},
+            {"appl layer arrival", true, "e3", "x3", "choose priority and destination, send to the MAC"},
+            {"mac layer arrival", true, "e4", "x4", "pass the delivered packet to stream 0"},
+            {"wait", false, "e5", "x5", "discover the MAC, read its address and ring, resolve the destination range"},
+        };
+        d.transitions = {
+            {"init", "reg", "default", "", "tr_0"},
+            {"reg", "wait", "default", "", "tr_12"},
+            {"idle", "appl layer arrival", "APPL_LAYER_PKT_ARRVL", "", "tr_4"},
+            {"idle", "mac layer arrival", "MAC_LAYER_PKT_ARRVL", "", "tr_9"},
+            {"appl layer arrival", "idle", "default", "", "tr_5"},
+            {"mac layer arrival", "idle", "default", "", "tr_10"},
+            {"wait", "idle", "default", "", "tr_13"},
+        };
+        d.state_vars = {
+            "Objid my_id", "Objid own_node_objid", "Objid subnet_objid", "Prohandle own_prohandle",
+            "char proc_model_name[20]", "OmsT_Pr_Handle own_process_record_handle", "int outstrm_to_mac",
+            "int instrm_from_mac", "Ici* intf_mac_req_iciptr", "int low_dest_index", "int high_dest_index",
+            "OpT_Int64 station_addr", "Packet* pkptr", "Objid ring_id", "Distribution* prio_dist_ptr",
+            "OpT_uInt64 destination_address", "OmsT_Aa_Address_Handle oms_aa_handle",
+        };
+        d.temp_vars = {
+            "List* proc_record_handle_list_ptr", "int record_handle_list_size", "OmsT_Pr_Handle process_record_handle",
+            "Objid mac_module_objid", "Objid mac_comp_objid", "Objid mac_attr_objid", "int intrpt_type",
+            "int intrpt_strm", "OpT_Int64 dest_addr", "int num_tries", "double priority", "char err_msg[128]",
+            "int low_dest_addr", "int high_dest_addr", "int integer_mac_address",
+        };
+        d.attributes = {
+            {"low dest address", process::AttrValue{std::int64_t{-2}}, "", "Minimum Dest Address (-2); Broadcast is -1", {}},
+            {"high dest address", process::AttrValue{std::int64_t{-2}}, "", "Maximum Dest Address (-2); Broadcast is -1", {}},
+        };
+        // tr/tr_mac_interface.pr.m sets `begsim intrpt` (the same sixteen bytes as sink's).
+        d.intrpts.begsim = true;
+        d.doc = "The reference's own tr_mac_interface, generated from tr/tr_mac_interface.pr.m by the "
+                "reference's op_mko, driven by this engine.";
+        return d;
+    }();
+    return def;
+}
+
 #define NETLAB_REF_MODEL(ident, name)                                                           \
     const RefModel ident{#name,           &name##_table(),        &name,            &_op_##name##_init, \
                          &_op_##name##_alloc, &_op_##name##_terminate, &_op_##name##_diag, &_op_##name##_svar, \
@@ -557,6 +635,7 @@ NETLAB_REF_MODEL(kLegacyProtocols, legacy_protocols);
 NETLAB_REF_MODEL(kRouterSecurity, router_security);
 NETLAB_REF_MODEL(kOmsSimpleCpu, oms_simple_cpu);
 NETLAB_REF_MODEL(kTrLlcInterfaceV2, tr_llc_interface_v2);
+NETLAB_REF_MODEL(kTrMacInterface, tr_mac_interface);
 #undef NETLAB_REF_MODEL
 
 // oms_resource_manager keeps network-wide state (finding K50) on behalf of the child it spawns:
@@ -592,6 +671,7 @@ const RefModel& router_security_model() { return kRouterSecurity; }
 const RefModel& oms_resource_manager_model() { return kOmsResourceManager; }
 const RefModel& oms_simple_cpu_model() { return kOmsSimpleCpu; }
 const RefModel& tr_llc_interface_v2_model() { return kTrLlcInterfaceV2; }
+const RefModel& tr_mac_interface_model() { return kTrMacInterface; }
 
 process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
     // Every model's status is reported. ProcessModelRegistry::add REFUSES a duplicate rather than
@@ -610,18 +690,149 @@ process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
     process::KpStatus first_failure{};
     for (const RefModel* m : {&kSink, &kIpEncapV4, &kTrMacOpV2, &kIpSystemManagement, &kLegacyProtocols,
                               &kRouterSecurity, &kOmsResourceManager, &kOmsSimpleCpu,
-                              &kTrLlcInterfaceV2}) {
+                              &kTrLlcInterfaceV2, &kTrMacInterface}) {
         if (auto r = add(*m); !r && first_failure) first_failure = r;
     }
     // oms_resource_manager's two compound model attributes: see declare_model_attributes.
     if (auto r = reg.add_declarer("oms_resource_manager", &declare_model_attributes); !r && first_failure)
         first_failure = r;
+    if (auto r = reg.add_declarer("tr_mac_op_v2", &declare_model_attributes); !r && first_failure)
+        first_failure = r;
     return first_failure;
 }
+
+namespace {
+// tr/tr_mac_op_v2.pr.m declares two compound model attributes, and the model reads both
+// unconditionally once its port has a link. Decoded from that file (the symbol maps are in it as
+// a length-prefixed name followed by a type word and the value):
+//   `MAC Parameters`, one row. The model's own default is the symbol "Default (Host)":
+//        Address                  -2      symbol "Auto Assigned" (OMSC_AA_AUTO_ASSIGN)
+//        Hop Propagation Delay    3.3E-06 seconds
+//        Operational Mode         1       symbol "Switched"; the map is Switched = 1, Shared = 0
+//        Promiscuous Mode         0       symbol "Disabled"; Enabled = 1, Disabled = 0
+//        Ring ID                  -2      symbol "Auto Assigned" (RING_NUMBER_DYNAMIC)
+//        Spawn Station Offset     0
+//        Stack Modification Time  5E-06   seconds
+//        Station Latency          4       bits; symbols 4, 8, 16
+//        THT Duration             0.01    seconds
+//     and a second symbol, "Default (Switch)", is the same row with Promiscuous Mode "Enabled".
+//     Which of the two a MAC gets is the DEVICE's choice, not the model's: every port of the
+//     fourteen bridge and switch node models promotes `mac_N.MAC Parameters` with the value
+//     "Default (Switch)", and tr_station_adv leaves "Default (Host)". The device library does not
+//     carry module attributes, so the choice is read here from a module attribute of ours,
+//     `MAC Parameters preset`, which model::instantiate_device sets from
+//     sim/modules/model/library/devices/module_attr_presets.tsv. Absent, the model's own default.
+//   `pkt_capture_mode`: no rows, which is no capture (ref/src/oms_pkt_analyzer.ex.c:54-57).
+// Each is created only if the module does not already carry it.
+// HOW MANY TOKEN RINGS A NETWORK HAS: its tr_mac_op_v2 modules joined by links, counted as the
+// connected groups of two or more. Three stations on three simplex links are one ring; two
+// switches on one link are one; a station, two switches and a station in a row are three.
+std::size_t token_rings(const process::Network& net) {
+    using process::ObjId;
+    using process::ObjType;
+    using process::TopoAssoc;
+    std::map<ObjId, ObjId> group;  // MAC -> the lowest MAC id of its group; ordered, and only counted
+    for (ObjId q : net.objects_of(ObjType::MetaQps)) {
+        const auto model = net.attr(q, "process model");
+        if (model && std::holds_alternative<std::string>(*model) && std::get<std::string>(*model) == "tr_mac_op_v2")
+            group.emplace(q, q);
+    }
+    const auto root = [&](ObjId x) {
+        while (group.at(x) != x) x = group.at(x);
+        return x;
+    };
+    for (const auto& [mac, unused] : group) {
+        (void)unused;
+        for (ObjId tx : net.associations(mac, TopoAssoc::Out, ObjType::PtTx))
+            for (ObjId rx : net.associations(tx, TopoAssoc::Out, ObjType::PtRx))
+                for (ObjId peer : net.associations(rx, TopoAssoc::Out, ObjType::MetaQps)) {
+                    if (!group.contains(peer)) continue;
+                    const ObjId a = root(mac), b = root(peer);
+                    if (a != b) group[std::max(a, b)] = std::min(a, b);
+                }
+    }
+    std::map<ObjId, std::size_t> members;
+    for (const auto& [mac, unused] : group) {
+        (void)unused;
+        ++members[root(mac)];
+    }
+    std::size_t rings = 0;
+    for (const auto& [r, n] : members) {
+        (void)r;
+        if (n >= 2) ++rings;
+    }
+    return rings;
+}
+
+// Whether some node holds two or more tr_mac_op_v2 modules: a bridge or a switch does, a station
+// does not.
+bool has_multi_mac_node(const process::Network& net) {
+    std::map<process::ObjId, std::size_t> per_node;
+    for (process::ObjId q : net.objects_of(process::ObjType::MetaQps)) {
+        const auto model = net.attr(q, "process model");
+        if (model && std::holds_alternative<std::string>(*model) && std::get<std::string>(*model) == "tr_mac_op_v2")
+            if (++per_node[net.object(q).parent] >= 2) return true;
+    }
+    return false;
+}
+
+process::KpStatus declare_tr_mac_attributes(process::Network& net, process::ObjId module) {
+    // REFUSED BY NAME: more than one token ring in a network that has a node with several
+    // token-ring MACs -- a bridge or a switch (finding K72). tr_mac_op_v2 steps through its
+    // initialisation with zero-delay self interrupts and relies on EVERY MAC having run one step
+    // before any runs the next: the reference's kernel runs the events of one instant in the
+    // order they were scheduled, measured with NLTRmk.em.c mode 0. This kernel orders one instant
+    // by source module, so the MAC with the lowest object id runs all its steps first, and the
+    // address package it shares with the others sizes its array from the MACs counted so far
+    // (ref/src/oms_auto_addr_support.ex.c:190-198). MEASURED here before this refusal, each a
+    // segmentation fault at :859 of that file: two switches joined by two links (two rings); a
+    // station, two switches and a station in a row (three); the same without the last link (two).
+    // What is NOT refused, because it runs: one ring of any devices, and several rings of
+    // single-MAC stations (refport/tests/test_tr_ring.cpp builds two and three). That the
+    // boundary is the multi-MAC node is what those measurements fit, not something derived.
+    if (const std::size_t rings = token_rings(net); rings > 1 && has_multi_mac_node(net)) {
+        net.report(process::RunError{process::RunError::Kind::Kp, module,
+                                     "tr_mac_op_v2: this network has " + std::to_string(rings) +
+                                         " token rings and a node with more than one token-ring MAC, which is "
+                                         "refused: the reference's ring registration needs every MAC to run each "
+                                         "zero-delay step of its initialisation before any runs the next, and this "
+                                         "kernel orders one instant by source module (finding K72)",
+                                     SimTime{}});
+        return process::kp_fail(process::KpError::Unimplemented);
+    }
+    if (!net.attr_exists(module, "pkt_capture_mode")) {
+        if (auto c = net.add_compound(module, "pkt_capture_mode"); !c) return process::kp_fail(c.error());
+    }
+    if (net.attr_exists(module, "MAC Parameters")) return {};
+    bool promiscuous = false;
+    if (const auto preset = net.attr(module, "MAC Parameters preset");
+        preset && std::holds_alternative<std::string>(*preset)) {
+        const std::string& s = std::get<std::string>(*preset);
+        if (s == "Default (Switch)") promiscuous = true;
+        else if (s != "Default (Host)") return process::kp_fail(process::KpError::InvalidArgument);
+    }
+    auto params = net.add_compound(module, "MAC Parameters");
+    if (!params) return process::kp_fail(params.error());
+    auto row = net.add_row(*params);
+    if (!row) return process::kp_fail(row.error());
+    using process::AttrValue;
+    net.set_attr(*row, "Address", AttrValue{std::int64_t{-2}});
+    net.set_attr(*row, "Hop Propagation Delay", AttrValue{3.3e-6});
+    net.set_attr(*row, "Operational Mode", AttrValue{std::int64_t{1}});
+    net.set_attr(*row, "Promiscuous Mode", AttrValue{std::int64_t{promiscuous ? 1 : 0}});
+    net.set_attr(*row, "Ring ID", AttrValue{std::int64_t{-2}});
+    net.set_attr(*row, "Spawn Station Offset", AttrValue{std::int64_t{0}});
+    net.set_attr(*row, "Stack Modification Time", AttrValue{5.0e-6});
+    net.set_attr(*row, "Station Latency", AttrValue{std::int64_t{4}});
+    net.set_attr(*row, "THT Duration", AttrValue{0.01});
+    return {};
+}
+}  // namespace
 
 process::KpStatus declare_model_attributes(process::Network& net, process::ObjId module) {
     const auto model = net.attr(module, "process model");
     if (!model || !std::holds_alternative<std::string>(*model)) return process::kp_fail(process::KpError::InvalidObject);
+    if (std::get<std::string>(*model) == "tr_mac_op_v2") return declare_tr_mac_attributes(net, module);
     if (std::get<std::string>(*model) != "oms_resource_manager") return {};
     // utilities/oms/oms_resource_manager.pr.m declares three model attributes. `Resource Type` is
     // a scalar and is in the table above. The other two are compound, and their declared defaults

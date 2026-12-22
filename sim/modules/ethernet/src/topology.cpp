@@ -74,9 +74,24 @@ bool node_has_protocol(ObjId node, std::string_view protocol) {
 
 ObjId peer_receiver_of(ObjId transmitter) {
     std::int64_t v = -1;
-    if (auto r = op_ima_obj_attr_get(transmitter, "peer rx", v); !r) return process::kInvalidObjId;
-    if (v < 0) return process::kInvalidObjId;
-    return static_cast<ObjId>(v);
+    if (auto r = op_ima_obj_attr_get(transmitter, "peer rx", v); r && v >= 0) return static_cast<ObjId>(v);
+    // No `peer rx`: that attribute is how THIS module's own builder joins two ports. A network
+    // built with link objects (Network::add_link, finding K43) -- which is what the reference's
+    // token-ring MAC walks -- says the same thing through the link: the receiver on it that is
+    // not on the transmitter's node. More than one such receiver is a bus or a hub fan-out and is
+    // not a point-to-point peer.
+    auto m = op_kp_module();
+    if (m == nullptr) return process::kInvalidObjId;
+    const process::Network& net = m->network();
+    const auto link = net.link_of(transmitter);
+    if (!link) return process::kInvalidObjId;
+    ObjId peer = process::kInvalidObjId;
+    for (ObjId rx : net.associations(*link, process::TopoAssoc::Out, process::ObjType::PtRx)) {
+        if (node_of(rx) == node_of(transmitter)) continue;
+        if (peer != process::kInvalidObjId) return process::kInvalidObjId;
+        peer = rx;
+    }
+    return peer;
 }
 
 ObjId module_behind_receiver(ObjId receiver) {

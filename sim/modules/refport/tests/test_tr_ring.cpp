@@ -731,16 +731,40 @@ TEST_CASE("K49 a switched-mode pair takes SWITCHED_MODE, creates its LLC child a
 // `dest_addr`, an `integer (64 bit)` of 0 bits, was written as four into an OpT_Int64 whose upper
 // half stayed stack garbage, so no station recognised its own address and the frame went round
 // uncopied.
-// The arrival times are what this build measures, not figures from the reference product: no
-// run of the reference's own token ring has been compared (the validation suite has no token-ring
-// case), so they are asserted as a regression pin and for determinism, nothing more.
+// THE ARRIVAL TIMES AGAINST THE REFERENCE'S, measured 2026-12-22 with
+// ~/netlab-oracles/opnet/ema/src/NLTRmk.em.c modes 1, 2 and 3 (tr_station_adv with the process
+// above its MAC replaced by one that sends 1000 bits at t = 0.1 s and prints the arrival; the row
+// values are this test's; output in ~/netlab-oracles/opnet/ema/refroot/tr-k43-k72/tr-mode*.txt):
+//
+//   switched, two stations     reference 0.100073000 s     here 0.100073000 s    EQUAL
+//   shared, two stations       reference 0.100017899375 s  here 0.100021799 s    3.9 us late
+//   shared, three stations     reference 0.100016099375 s  here 0.100025099 s    9.0 us late
+//
+// The switched figure is 1168 bits at 16 Mbit/s: tr_llc_interface_v2.pr.c:301 delivers the frame
+// straight to the far MAC (the transmission-efficiency mode is on by default,
+// tr_support.ex.c:36-86) after Tr_Share->prop_delay, which nothing assigns and which reads 0, and
+// the receiving MAC waits the frame's own transmission time (tr_mac_op_v2.pr.c:3018). It was
+// 0.100078000 here until finding K73: the frame weighed 248 bits, not 168, because its unset
+// 80-bit `tag` was charged.
+//
+// The two shared figures are NOT the reference's, and finding K72 is why. Round_Trip_Time is the
+// sum of every station's Tk_Hop_Delay (tr_mac_op_v2.pr.c:1478-1497); the token-spawning station
+// computes it in one zero-delay step of its initialisation, after every station has stored its
+// own delay in the step before. The reference runs the events of one instant in the order they
+// were scheduled, so that holds there: 8.1 us for two stations (3.3 + 3.3 + the token's 24 bits),
+// 11.4 us for three -- and with those the token walk of tr_forward_token (:1436-1466) puts the
+// frame at station 1 at the reference's figures exactly (worked through in
+// sim/docs/reference-findings.md, K72). This kernel orders one instant by source module, the
+// spawning station runs all its steps before the others have run their first, and the sum is
+// 4.8 us: its own delay alone. Measured here with a debugger on this case, 2026-12-22.
+// The pins below are therefore regression pins of a KNOWN-WRONG figure and move when K72 closes.
 TEST_CASE("K69 a frame from the layer above one station reaches the layer above the next, in both modes",
           "[refport][pr][tr][k69]") {
     struct Want {
         int mode, stations;
         std::int64_t at_ns;
     };
-    for (const Want w : {Want{kShared, 3, 100030099}, Want{kShared, 2, 100026799}, Want{kSwitched, 2, 100078000}}) {
+    for (const Want w : {Want{kShared, 3, 100025099}, Want{kShared, 2, 100021799}, Want{kSwitched, 2, 100073000}}) {
         Cfg c;
         c.mode = w.mode;
         c.stations = w.stations;

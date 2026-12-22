@@ -57,6 +57,19 @@ struct DeviceInstance {
     process::ObjId module(std::string_view name) const;
 };
 
+// The device documents carry structure and no attribute values, and one value a node model gives
+// its modules decides whether a ring of library devices works at all: every token-ring port of a
+// bridge or switch promotes `MAC Parameters` as "Default (Switch)" (promiscuous), where the
+// process model's own default is "Default (Host)". `library/devices/module_attr_presets.tsv`
+// holds that choice per (device, module, attribute), read from the reference's .nd.m files by
+// sim/tools/opnet/census/nd_mac_parameter_presets.py. This applies the table's text to loaded
+// documents: each row becomes a string attribute `<attribute> preset` on the module, which
+// instantiate_device copies onto the running module for the model's attribute declarer to read.
+// Answers how many rows were applied, or the first row that names a device or module the
+// documents do not hold.
+std::expected<std::size_t, std::string> apply_module_attr_presets(std::vector<Model>& library,
+                                                                  std::string_view tsv_text);
+
 // Builds `nm` as one node of `net`, named `node_name` (its own name when empty). Every module,
 // every packet stream and every statistic wire the document holds, or nothing.
 std::expected<DeviceInstance, DeviceError> instantiate_device(process::Network& net, const NodeModel& nm,
