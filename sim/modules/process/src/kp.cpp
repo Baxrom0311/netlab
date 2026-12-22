@@ -1742,6 +1742,10 @@ KpResult<bool> op_ima_obj_attr_get_toggle(ObjId obj, std::string_view name) {
 KpStatus op_ima_obj_attr_set(ObjId obj, std::string_view name, AttrValue v) {
     NETLAB_KP_CTX(m);
     if (!m->network().valid(obj) || name.empty()) return kp_fail(KpError::InvalidObject);
+    // A write during the run of an object a process of another partition has already read is
+    // refused (finding K50, Network::note_runtime_write); any other write is recorded, so that
+    // such a read is refused from now on.
+    if (!m->network().note_runtime_write(obj)) return kp_fail(KpError::CrossPartition);
     m->network().set_attr(obj, name, std::move(v));
     return {};
 }
@@ -1944,6 +1948,18 @@ KpResult<bool> object_in_callers_partition(ObjId obj) {
         if (net.object(o).parent == o) break;
     }
     return true;
+}
+KpResult<bool> attr_write_allowed(ObjId obj) {
+    NETLAB_KP_CTX(m);
+    if (!m->network().valid(obj)) return kp_fail(KpError::InvalidObject);
+    return m->network().note_runtime_write(obj);
+}
+KpResult<bool> attr_read_allowed(ObjId obj) {
+    NETLAB_KP_CTX(m);
+    auto mine = object_in_callers_partition(obj);
+    if (!mine) return std::unexpected(mine.error());
+    if (*mine) return true;
+    return m->network().note_foreign_read(obj);
 }
 KpResult<std::vector<ObjId>> topo_connecting(ObjId from, ObjId to, ObjType type) {
     NETLAB_KP_CTX(m);

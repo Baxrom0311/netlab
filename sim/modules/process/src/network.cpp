@@ -37,6 +37,19 @@ Network::Network(NetworkConfig cfg) : cfg_(cfg) {
 
 Network::~Network() = default;
 
+bool Network::note_foreign_read(ObjId obj) {
+    std::lock_guard lk(attr_cross_mu_);
+    if (attr_runtime_written_.contains(obj)) return false;
+    attr_foreign_read_.insert(obj);
+    return true;
+}
+bool Network::note_runtime_write(ObjId obj) {
+    std::lock_guard lk(attr_cross_mu_);
+    if (attr_foreign_read_.contains(obj)) return false;
+    attr_runtime_written_.insert(obj);
+    return true;
+}
+
 namespace {
 struct LifeHooks {
     std::array<std::pair<Network::LifeHook, Network::LifeHook>, 8> hooks{};

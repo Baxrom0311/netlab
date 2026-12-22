@@ -548,6 +548,20 @@ add_test(NAME netlab_refport_refuses_attr_write_cross_partition
           "-DNETLAB_MESSAGE=op_ima_obj_attr_set (object of another partition)"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_attr_write_cross_partition PROPERTIES TIMEOUT 120)
+# Finding K50, the read: a cross-partition read and a run-time write of one object exclude each
+# other for the whole run, whichever comes first.
+add_test(NAME netlab_refport_refuses_attr_read_of_written
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.attr_read_abort]
+          "-DNETLAB_MESSAGE=op_ima_obj_attr_get (object of another partition, written during the run)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_attr_read_of_written PROPERTIES TIMEOUT 120)
+add_test(NAME netlab_refport_refuses_attr_write_after_read
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.attr_write_after_read_abort]
+          "-DNETLAB_MESSAGE=op_ima_obj_attr_set (object another partition has read during the run)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_attr_write_after_read PROPERTIES TIMEOUT 120)
 add_test(NAME netlab_refport_refuses_tr_ring_split
   COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
           -DNETLAB_CASE=[.tr_ring_split_abort]

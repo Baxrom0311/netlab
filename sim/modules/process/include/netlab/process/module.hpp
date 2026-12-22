@@ -525,6 +525,17 @@ public:
     void set_attr(ObjId obj, std::string_view name, AttrValue v);
     std::optional<AttrValue> attr(ObjId obj, std::string_view name) const;
     bool attr_exists(ObjId obj, std::string_view name) const;
+    // Attributes across partitions (finding K50). An attribute is plain memory, and a process in
+    // one partition reading what a process in another writes during the run would see a value that
+    // depends on which thread got there first. So the two are mutually exclusive per object for a
+    // whole run, whichever comes first: `note_foreign_read` answers false when the object has been
+    // written during the run, `note_runtime_write` answers false when a process of another
+    // partition has read it, and each records its own event before answering. One lock, so of a
+    // read and a write that race exactly one is told no, and it is told before it touches the
+    // value. Reads of attributes nobody writes after the build -- all of topology discovery --
+    // cost one set insertion per object and are never refused.
+    bool note_foreign_read(ObjId obj);
+    bool note_runtime_write(ObjId obj);
     void set_sim_attr(std::string_view name, AttrValue v);
     std::optional<AttrValue> sim_attr(std::string_view name) const;
     // Numeric value of a symbolic attribute value ("Infinity" -> -1.0 for the source's Start
@@ -773,6 +784,9 @@ private:
     ProcessRegistry registry_;
     std::shared_ptr<AttrStore> attrs_;
     std::map<std::string, AttrValue, std::less<>> sim_attrs_;
+    std::mutex attr_cross_mu_;
+    std::set<ObjId> attr_foreign_read_;
+    std::set<ObjId> attr_runtime_written_;
     std::vector<Object> objects_;
     std::vector<std::unique_ptr<ProcessorModule>> mods_;
     std::map<ObjId, std::size_t> mod_index_;

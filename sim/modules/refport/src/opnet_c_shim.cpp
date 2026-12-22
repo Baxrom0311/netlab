@@ -517,28 +517,45 @@ int op_topo_object_count(int objtype) {
 }
 
 // ---- op_ima_* ---------------------------------------------------------------------------------
+namespace {
+// The READ, decided 2026-12-22. A read of another partition's object is safe exactly when the
+// object's attributes are not written during the run, and that is most reads there are -- every
+// walk of the topology reads names and addresses set at build time. So it is not refused
+// outright; it is refused when the object HAS been written during the run, and recorded
+// otherwise so that a later write is the one refused (kp::attr_read_allowed).
+void refuse_read_of_written(::Objid objid) {
+    auto ok = kp::attr_read_allowed(oid(objid));
+    if (ok && !*ok) unimplemented("op_ima_obj_attr_get (object of another partition, written during the run)");
+}
+}  // namespace
 ::Compcode op_ima_obj_attr_get_dbl(::Objid objid, const char* attr_name, double* value_ptr) {
+    refuse_read_of_written(objid);
     return store(kp::op_ima_obj_attr_get_dbl(oid(objid), sv(attr_name)), value_ptr);
 }
 ::Compcode op_ima_obj_attr_get_int32(::Objid objid, const char* attr_name, OpT_Int32* value_ptr) {
+    refuse_read_of_written(objid);
     return store(kp::op_ima_obj_attr_get_int32(oid(objid), sv(attr_name)), value_ptr);
 }
 ::Compcode op_ima_obj_attr_get_int64(::Objid objid, const char* attr_name, OpT_Int64* value_ptr) {
+    refuse_read_of_written(objid);
     std::int64_t v = 0;
     if (!kp::op_ima_obj_attr_get(oid(objid), sv(attr_name), v)) return OPC_COMPCODE_FAILURE;
     if (value_ptr) *value_ptr = v;
     return OPC_COMPCODE_SUCCESS;
 }
 ::Compcode op_ima_obj_attr_get_str(::Objid objid, const char* attr_name, int size, char* value) {
+    refuse_read_of_written(objid);
     auto r = kp::op_ima_obj_attr_get_str(oid(objid), sv(attr_name));
     if (!r || !value || size <= 0) return OPC_COMPCODE_FAILURE;
     std::snprintf(value, static_cast<size_t>(size), "%s", r->c_str());
     return OPC_COMPCODE_SUCCESS;
 }
 ::Compcode op_ima_obj_attr_get_objid(::Objid objid, const char* attr_name, ::Objid* value_ptr) {
+    refuse_read_of_written(objid);
     return store_as(kp::op_ima_obj_attr_get_objid(oid(objid), sv(attr_name)), value_ptr);
 }
 ::Compcode op_ima_obj_attr_get_toggle(::Objid objid, const char* attr_name, ::Boolean* value_ptr) {
+    refuse_read_of_written(objid);
     auto r = kp::op_ima_obj_attr_get_toggle(oid(objid), sv(attr_name));
     if (!r) return OPC_COMPCODE_FAILURE;
     if (value_ptr) *value_ptr = *r ? OPC_TRUE : OPC_FALSE;
@@ -554,6 +571,11 @@ namespace {
 void refuse_foreign_write(::Objid objid) {
     auto mine = kp::object_in_callers_partition(oid(objid));
     if (mine && !*mine) unimplemented("op_ima_obj_attr_set (object of another partition)");
+    // Its own object, but one a process of another partition has already read during this run:
+    // that reader saw the value from before this write whatever the simulation times were.
+    auto free = kp::attr_write_allowed(oid(objid));
+    if (mine && free && !*free)
+        unimplemented("op_ima_obj_attr_set (object another partition has read during the run)");
 }
 }  // namespace
 ::Compcode op_ima_obj_attr_set_dbl(::Objid objid, const char* attr_name, double value) {
@@ -1594,6 +1616,7 @@ void* op_pro_modmem_access(void) { return kp::op_pro_modmem_access().value_or(nu
 }
 
 ::Compcode op_ima_obj_attr_get(::Objid objid, const char* attr_name, void* value_ptr) {
+    refuse_read_of_written(objid);
     auto v = kp::op_ima_obj_attr_get(oid(objid), sv(attr_name));
     if (!v || !value_ptr) return OPC_COMPCODE_FAILURE;
     if (const auto* d = std::get_if<double>(&*v)) {

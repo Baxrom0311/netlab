@@ -639,6 +639,16 @@ KpResult<std::vector<ObjId>> topo_connecting(ObjId from, ObjId to, ObjType type)
 // it is what the refport shim asks before it lets reference code WRITE an attribute of an object
 // it does not own (finding K50).
 KpResult<bool> object_in_callers_partition(ObjId obj);
+// Whether the calling process may READ an attribute of `obj` (finding K50): always, for an object
+// of its own partition; for another partition's, only if nothing has written the object's
+// attributes during this run -- and the read is recorded, so that a later write is refused
+// instead (Network::note_foreign_read). op_ima_obj_attr_set answers KpError::CrossPartition for
+// that later write. Not a reference procedure: the refport shim asks it before every attribute
+// read reference code makes.
+KpResult<bool> attr_read_allowed(ObjId obj);
+// The other side: records a write during the run and answers false when another partition has
+// already read the object. op_ima_obj_attr_set asks it itself; the shim asks first to refuse by name.
+KpResult<bool> attr_write_allowed(ObjId obj);
 KpResult<ObjId> op_topo_object(ObjType type, int index);
 KpResult<int> op_topo_object_count(ObjType type);
 
