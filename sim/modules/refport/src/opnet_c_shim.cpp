@@ -895,7 +895,9 @@ int op_subq_pk_insert(int subq_index, ::Packet* pkptr, int position) {
 // has no "in" pair: the kernel's IN_PKSIZE and IN_BITSIZE have no reference caller in the studied
 // installation and no stated meaning in the header, so they are refused by name rather than
 // guessed at. Anything else is not a statistic and answers OPC_DBL_INVALID.
-std::optional<np::QStat> qstat_of(int stat, const char* who) {
+// C++ linkage: it returns a C++ type, and Clang refuses that of a function with C linkage.
+extern "C++" {
+static std::optional<np::QStat> qstat_of(int stat, const char* who) {
     switch (stat) {
         case OPC_QSTAT_PKSIZE: return np::QStat::PkSize;
         case OPC_QSTAT_BITSIZE: return np::QStat::BitSize;
@@ -908,6 +910,7 @@ std::optional<np::QStat> qstat_of(int stat, const char* who) {
         default: return std::nullopt;
     }
 }
+}  // extern "C++"
 double op_subq_stat(int subq_index, int stat) {
     const auto s = qstat_of(stat, "op_subq_stat (OPC_QSTAT_IN_PKSIZE / OPC_QSTAT_IN_BITSIZE)");
     return s ? kp::op_subq_stat(subq_index, *s).value_or(OPC_DBL_INVALID) : OPC_DBL_INVALID;
@@ -1110,6 +1113,7 @@ int op_pk_name_to_index(const char* format_name, const char* field_name) {
 // constant was an int of ours, fell into "negative means zero" below and silently set the field's
 // size to nothing. The variadic op_pk_fd_set reads its size as an int -- a call site passes a
 // literal there -- so it is recognised by its low 32 bits as well.
+namespace {
 unsigned field_bits(::OpT_Packet_Size size_bits, const char* who) {
     if (size_bits == OPC_FIELD_SIZE_UNCHANGED || size_bits == static_cast<int>(OPC_FIELD_SIZE_UNCHANGED)) {
         static thread_local std::string name;
@@ -1118,6 +1122,7 @@ unsigned field_bits(::OpT_Packet_Size size_bits, const char* who) {
     }
     return static_cast<unsigned>(size_bits < 0 ? 0 : size_bits);
 }
+}  // namespace
 ::Compcode op_pk_fd_set_int32(::Packet* p, int i, OpT_Int32 v, ::OpT_Packet_Size size_bits) {
     if (!p || i < 0) return OPC_COMPCODE_FAILURE;
     return ok_fail(kp::op_pk_fd_set_int32(*pk(p), static_cast<size_t>(i), v,
