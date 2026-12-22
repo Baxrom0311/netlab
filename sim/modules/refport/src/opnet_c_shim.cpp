@@ -246,6 +246,95 @@ std::vector<np::ProcessorModule::LogHandle>& log_table() {
 // handed over as one; dropping all but the first would lose most of every trace message. It
 // lives out here and not beside its callers because a function inside `extern "C" {}` has C
 // linkage even in an anonymous namespace, and clang refuses one that returns std::string.
+// printf-style text for the three log-entry procedures. Out here for the reason join_lines is.
+std::string vformat(const char* format, std::va_list ap) {
+    std::va_list ap2;
+    va_copy(ap2, ap);
+    const int n = std::vsnprintf(nullptr, 0, format ? format : "", ap);
+    std::string text;
+    if (n > 0) {
+        text.resize(static_cast<size_t>(n));
+        std::vsnprintf(text.data(), static_cast<size_t>(n) + 1, format ? format : "", ap2);
+    }
+    va_end(ap2);
+    return text;
+}
+
+// The interrupt kinds, both ways. opnet.h carries the kernel's numbers (p_irpt_const.h:22-45) and
+// netlab::process::IntrptType carries ours; until finding K57 the header carried ours too and
+// this was a cast. A kind the reference names and this product never raises has no translation,
+// and the caller refuses it by name.
+int c_intrpt(np::IntrptType t) {
+    switch (t) {
+        case np::IntrptType::BeginSim: return OPC_INTRPT_BEGSIM;
+        case np::IntrptType::EndSim: return OPC_INTRPT_ENDSIM;
+        case np::IntrptType::Stream: return OPC_INTRPT_STRM;
+        case np::IntrptType::Self: return OPC_INTRPT_SELF;
+        case np::IntrptType::Remote: return OPC_INTRPT_REMOTE;
+        case np::IntrptType::Process: return OPC_INTRPT_PROCESS;
+        case np::IntrptType::Stat: return OPC_INTRPT_STAT;
+        case np::IntrptType::Access: return OPC_INTRPT_ACCESS;
+        case np::IntrptType::Fail: return OPC_INTRPT_FAIL;
+        case np::IntrptType::Recover: return OPC_INTRPT_RECOVER;
+        case np::IntrptType::Regular: return OPC_INTRPT_REGULAR;
+        case np::IntrptType::Procedure: return OPC_INTRPT_PROCEDURE;
+        case np::IntrptType::Mcast: return OPC_INTRPT_MCAST;
+        case np::IntrptType::Invalid: break;
+    }
+    return OPC_INTRPT_INVALID;
+}
+std::optional<np::IntrptType> k_intrpt(int t) {
+    switch (t) {
+        case OPC_INTRPT_BEGSIM: return np::IntrptType::BeginSim;
+        case OPC_INTRPT_ENDSIM: return np::IntrptType::EndSim;
+        case OPC_INTRPT_STRM: return np::IntrptType::Stream;
+        case OPC_INTRPT_SELF: return np::IntrptType::Self;
+        case OPC_INTRPT_REMOTE: return np::IntrptType::Remote;
+        case OPC_INTRPT_PROCESS: return np::IntrptType::Process;
+        case OPC_INTRPT_STAT: return np::IntrptType::Stat;
+        case OPC_INTRPT_ACCESS: return np::IntrptType::Access;
+        case OPC_INTRPT_FAIL: return np::IntrptType::Fail;
+        case OPC_INTRPT_RECOVER: return np::IntrptType::Recover;
+        case OPC_INTRPT_REGULAR: return np::IntrptType::Regular;
+        case OPC_INTRPT_PROCEDURE: return np::IntrptType::Procedure;
+        case OPC_INTRPT_MCAST: return np::IntrptType::Mcast;
+        default: return std::nullopt;
+    }
+}
+
+// Qwhandle is held BY VALUE in reference state (oms_bgutil.ex.c:1200 reads a member of one), so
+// it travels as its nine members, named, in both directions.
+np::kp::Qwhandle in_qw(const ::Qwhandle& h) {
+    np::kp::Qwhandle o;
+    o.est_start_time = h.est_start_time;
+    o.residual_work_in_q = h.residual_work_in_q;
+    o.prev_est_end_time = h.prev_est_end_time;
+    o.est_job_work_proc = h.est_job_work_proc;
+    o.est_job_inter_arrvl_proc = h.est_job_inter_arrvl_proc;
+    o.long_interval_work_proc = h.long_interval_work_proc;
+    o.long_interval_ia_num = h.long_interval_ia_num;
+    o.long_interval_single_job_num = h.long_interval_single_job_num;
+    o.status = h.status == SIMC_DIST_QWAIT_HANDLE_NEW    ? np::kp::QwaitStatus::New
+               : h.status == SIMC_DIST_QWAIT_HANDLE_USED ? np::kp::QwaitStatus::Used
+                                                         : np::kp::QwaitStatus::Invalid;
+    return o;
+}
+::Qwhandle out_qw(const np::kp::Qwhandle& h) {
+    ::Qwhandle o{};
+    o.est_start_time = h.est_start_time;
+    o.residual_work_in_q = h.residual_work_in_q;
+    o.prev_est_end_time = h.prev_est_end_time;
+    o.est_job_work_proc = h.est_job_work_proc;
+    o.est_job_inter_arrvl_proc = h.est_job_inter_arrvl_proc;
+    o.long_interval_work_proc = h.long_interval_work_proc;
+    o.long_interval_ia_num = h.long_interval_ia_num;
+    o.long_interval_single_job_num = h.long_interval_single_job_num;
+    o.status = h.status == np::kp::QwaitStatus::New    ? SIMC_DIST_QWAIT_HANDLE_NEW
+               : h.status == np::kp::QwaitStatus::Used ? SIMC_DIST_QWAIT_HANDLE_USED
+                                                       : SIMC_DIST_QWAIT_HANDLE_INVALID;
+    return o;
+}
+
 std::string join_lines(const char* first, std::va_list ap) {
     std::string out = first ? first : "";
     for (int i = 0; i < 64; ++i) {
@@ -598,7 +687,7 @@ void refuse_foreign_write(::Objid objid) {
 // ---- op_intrpt_* ------------------------------------------------------------------------------
 int op_intrpt_type(void) {
     auto r = kp::op_intrpt_type();
-    return r ? static_cast<int>(*r) : OPC_INTRPT_INVALID;
+    return r ? c_intrpt(*r) : OPC_INTRPT_INVALID;
 }
 int op_intrpt_code(void) { return kp::op_intrpt_code().value_or(OPC_INT_INVALID); }
 int op_intrpt_strm(void) { return kp::op_intrpt_strm().value_or(OPC_STRM_INVALID); }
@@ -645,11 +734,14 @@ void* op_intrpt_state_ptr_get(void) { return kp::op_intrpt_state_ptr_get().value
     return ok_fail(kp::op_intrpt_force_remote(code, oid(module_objid)).has_value());
 }
 ::Compcode op_intrpt_disable(int intrpt_type, int index, ::Boolean discard_pending) {
-    return ok_fail(
-        kp::op_intrpt_disable(static_cast<np::IntrptType>(intrpt_type), index, discard_pending != 0).has_value());
+    const auto t = k_intrpt(intrpt_type);
+    if (!t) unimplemented("op_intrpt_disable (an interrupt type this product never raises)");
+    return ok_fail(kp::op_intrpt_disable(*t, index, discard_pending != 0).has_value());
 }
 ::Compcode op_intrpt_enable(int intrpt_type, int index) {
-    return ok_fail(kp::op_intrpt_enable(static_cast<np::IntrptType>(intrpt_type), index).has_value());
+    const auto t = k_intrpt(intrpt_type);
+    if (!t) unimplemented("op_intrpt_enable (an interrupt type this product never raises)");
+    return ok_fail(kp::op_intrpt_enable(*t, index).has_value());
 }
 ::Compcode op_intrpt_enable_all(void) { return ok_fail(kp::op_intrpt_enable_all().has_value()); }
 int op_intrpt_clear_self(void) { return static_cast<int>(kp::op_intrpt_clear_self().value_or(0)); }
@@ -681,7 +773,7 @@ int op_intrpt_clear_self(void) { return static_cast<int>(kp::op_intrpt_clear_sel
 }
 double op_ev_time(::Evhandle h) { const auto e = in_ev(h); return kp::op_ev_time(e).seconds(); }
 int op_ev_code(::Evhandle h) { const auto e = in_ev(h); return kp::op_ev_code(e); }
-int op_ev_type(::Evhandle h) { const auto e = in_ev(h); return static_cast<int>(kp::op_ev_type(e)); }
+int op_ev_type(::Evhandle h) { const auto e = in_ev(h); return c_intrpt(kp::op_ev_type(e)); }
 OpT_uInt64 op_ev_id(::Evhandle h) { const auto e = in_ev(h); return kp::op_ev_id(e); }
 ::Boolean op_ev_equal(::Evhandle a, ::Evhandle b) {
     const auto ea = in_ev(a), eb = in_ev(b);
@@ -1107,7 +1199,9 @@ np::Sbhandle sb(::Sbhandle h) {
 }  // extern "C++"
 ::Sbhandle op_sar_buf_create(int buf_type, int options) {
     auto* m = kp::op_kp_module();
-    if (m == nullptr || buf_type < OPC_SAR_BUF_TYPE_SEGMENT || buf_type > OPC_SAR_BUF_TYPE_RESEGMENT) return nullptr;
+    if (m == nullptr || (buf_type != OPC_SAR_BUF_TYPE_SEGMENT && buf_type != OPC_SAR_BUF_TYPE_RESEGMENT &&
+                         buf_type != OPC_SAR_BUF_TYPE_REASSEMBLY))
+        return nullptr;
     if ((options & ~(OPC_SAR_BUF_OPT_PK_BNDRY | OPC_SAR_BUF_OPT_SEG_PAD)) != 0) unimplemented("op_sar_buf_create (flush options)");
     // PK_BNDRY and SEG_PAD are bits 0 and 1 on both sides (sar.hpp:42-43), and nothing else gets
     // this far. opnet.h's macros shadow the process layer's constants of the same names in this
@@ -1158,19 +1252,29 @@ void op_ici_destroy(::Ici* i) {
     std::unique_ptr<npk::Ici> owned(ici(i));
     (void) kp::op_ici_destroy(*owned);
 }
-// The reference's kernel takes the installed ICI by pointer and the RECEIVER destroys it;
+// The reference's kernel takes the installed ICI by pointer and it stays the MODEL'S object:
+// whoever holds the pointer may write through it, install it again, and destroy it.
 // kp::op_ici_install copies the value in instead (Ici is copy-on-write, so it is cheap), which
-// leaves the C handle with no owner. It is kept here rather than freed at once, because a model
-// may still write through the pointer after installing it -- that is how a command ICI returns a
-// status (see netlab/packet/ici.hpp on rec_shared_mut) -- and released at the next install on the
-// same thread, which is the first moment nothing can be reading it. thread_local, so no two
-// partitions share the slot and the release order cannot depend on the thread count.
+// leaves the C block exactly as the model left it.
+//
+// Until 2026-12-22 this procedure also took the block: it was freed at the next op_ici_install on
+// the same thread, on the argument that this was "the first moment nothing can be reading it".
+// That is false for the commonest shape in the reference -- an ICI created ONCE and installed for
+// every packet. tr/tr_mac_op_v2.pr.c:2706 creates Tr_To_Llc_Ici_Ptr in its init state and :1161
+// and :1267 install it on every frame, with `op_ici_install (OPC_NIL)` after each; the first NIL
+// freed the block and the second frame wrote through a dangling pointer. Re-installing the same
+// pointer freed it too. No test reached either line because the LLC interface those frames go to
+// is not ported, and the first test that did install, clear and destroy one ICI was a
+// heap-use-after-free under AddressSanitizer (finding K58).
+//
+// So the block is freed by op_ici_destroy and by nothing else. What that costs: a model that
+// creates an ICI per packet and leaves the RECEIVER to destroy it (ip_encap_v4.pr.c:429-435 does)
+// never has it destroyed here, because the receiver's ICI is the event's copy and destroying
+// that is a no-op. One small block per such install stays allocated until the process exits. It
+// is reachable from the set above, so a leak checker does not report it; K58 stays open for it.
 ::Compcode op_ici_install(::Ici* i) {
-    static thread_local std::unique_ptr<npk::Ici> installed;
-    const ::Compcode rc = i ? ok_fail(kp::op_ici_install(*ici(i)).has_value())
-                            : ok_fail(kp::op_ici_install(std::nullopt).has_value());
-    installed.reset(i ? ici(i) : nullptr);
-    return rc;
+    return i ? ok_fail(kp::op_ici_install(*ici(i)).has_value())
+             : ok_fail(kp::op_ici_install(std::nullopt).has_value());
 }
 ::Compcode op_ici_attr_set_int32(::Ici* i, const char* a, OpT_Int32 v) {
     return i ? ok_fail(kp::op_ici_attr_set_int32(*ici(i), sv(a), v).has_value()) : OPC_COMPCODE_FAILURE;
@@ -1661,54 +1765,324 @@ void* op_pro_modmem_access(void) { return kp::op_pro_modmem_access().value_or(nu
 #define NETLAB_NO_ANALOGUE(_ret, _name, _params) \
     _ret _name _params { unimplemented(#_name); }
 
-NETLAB_NO_ANALOGUE(::Compcode, op_intrpt_port_register, (int, int, ::Prohandle))
-NETLAB_NO_ANALOGUE(::Compcode, op_intrpt_port_deregister, (int, int))
-NETLAB_NO_ANALOGUE(::Compcode, op_intrpt_type_register, (int, ::Prohandle))
-NETLAB_NO_ANALOGUE(void*, op_ev_state, (::Evhandle))
-NETLAB_NO_ANALOGUE(::Objid, op_ev_src_id, (::Evhandle))
-NETLAB_NO_ANALOGUE(::Ici*, op_ev_ici, (::Evhandle))
-NETLAB_NO_ANALOGUE(::Compcode, op_pk_format_print_proc_set,
-                   (const char*, const char*, ::SimT_Pk_Fd_Struct_Print_Meth))
+
+// ---- finding K52: the 52 names this list refused while kp.cpp had a body for each ----------------
+// Read one by one on 2026-12-22 against the kernel's own prototype (kernel_include/*_prim_prototypes.h)
+// and the reference's call sites. Thirty-three are wired below. Seventeen stay refused, each with
+// the reason in the message it aborts with, because the KP of that name does NOT do what the
+// reference's prototype requires -- a body existing was never the question. Two were never the
+// reference's procedures at all and are gone from opnet.h. sim/docs/refport.md has the table.
+#define NETLAB_REFUSED(_ret, _name, _params, _why) \
+    _ret _name _params { unimplemented(#_name " -- " _why); }
+
+// -- interrupts routed to a child process. void in the kernel (irpt_prim_prototypes.h:83-87,
+// :116-117). The process module refuses a handle that is not a live process of this module; the
+// reference's kernel has no return value to say so with, so that is an abort here rather than a
+// registration that silently did not happen.
+void op_intrpt_port_register(int port_type, int port_index, ::Prohandle prohandle) {
+    if (port_type != OPC_PORT_TYPE_STRM)
+        unimplemented("op_intrpt_port_register (OPC_PORT_TYPE_STAT: the process module routes stream ports only)");
+    if (!kp::op_intrpt_port_register(np::PortType::Stream, port_index, in_ph(prohandle)))
+        unimplemented("op_intrpt_port_register (refused: not a live process of this module, or a negative index)");
+}
+// UNVERIFIED: what the reference does when nothing was registered for the port. Ours reports
+// NotFound and this drops it, since the one call site (bridges/lacp_l2.pr.c:3137) cannot look.
+void op_intrpt_port_deregister(int port_type, int port_index) {
+    if (port_type != OPC_PORT_TYPE_STRM)
+        unimplemented("op_intrpt_port_deregister (OPC_PORT_TYPE_STAT: the process module routes stream ports only)");
+    (void) kp::op_intrpt_port_deregister(np::PortType::Stream, port_index);
+}
+void op_intrpt_type_register(int intrpt_type, ::Prohandle prohandle) {
+    const auto t = k_intrpt(intrpt_type);
+    if (!t) unimplemented("op_intrpt_type_register (an interrupt type this product never raises)");
+    if (!kp::op_intrpt_type_register(*t, in_ph(prohandle)))
+        unimplemented("op_intrpt_type_register (refused: not a live process of this module)");
+}
+
+// -- what a pending or current event carries (ev_prim_prototypes.h:54, :69, :81). OPC_NIL and
+// OPC_OBJID_INVALID for a handle that names no event, which is what the reference's macro form
+// would dereference and its function form answers.
+// The ICI is the EVENT'S OWN COPY: this product installs an ICI by value (see op_ici_install), so
+// the pointer is not the one the scheduler passed to op_ici_install, and a write through it
+// reaches the handler of that event and nobody else. op_ici_destroy on it is a no-op, because it
+// is not in the set of ICIs the C side allocated.
+void* op_ev_state(::Evhandle h) { const auto e = in_ev(h); return kp::op_ev_state(e).value_or(nullptr); }
+::Objid op_ev_src_id(::Evhandle h) {
+    const auto e = in_ev(h);
+    return cid(kp::op_ev_src_id(e).value_or(np::kInvalidObjId));
+}
+::Ici* op_ev_ici(::Evhandle h) {
+    const auto e = in_ev(h);
+    auto r = kp::op_ev_ici(e);
+    return r ? reinterpret_cast<::Ici*>(const_cast<npk::Ici*>(*r)) : nullptr;
+}
+
+// -- encapsulation flags (pk_prim_prototypes.h:125-131). The kernel's inline form is
+// `flags |= 1 << index` with no check; an index outside 0..31 is undefined there and refused here.
+void op_pk_encap_flag_set(::Packet* p, int index) {
+    if (p == nullptr || !kp::op_pk_encap_flag_set(*pk(p), index))
+        unimplemented("op_pk_encap_flag_set (a NIL packet, or a flag index outside 0..31)");
+}
+::Boolean op_pk_encap_flag_is_set(const ::Packet* p, int index) {
+    if (p == nullptr) return OPC_FALSE;
+    return kp::op_pk_encap_flag_is_set(*pk(p), index).value_or(false) ? OPC_TRUE : OPC_FALSE;
+}
+
+// -- three questions about the run (sim_prim_prototypes.h:51, :55, :89; PrgT_Date is a double,
+// prg_date.h:22). Without OPD_SUPPORT_ANIMATION the kernel's op_sim_anim is the constant OPC_FALSE
+// (op_kp_cover.h:1808-1812); ours reads a simulation attribute that defaults to it.
+::Boolean op_sim_anim(void) { return kp::op_sim_anim() ? OPC_TRUE : OPC_FALSE; }
+::Boolean op_sim_at_end(void) { return kp::op_sim_at_end() ? OPC_TRUE : OPC_FALSE; }
+double op_sim_base_time_get(void) { return kp::op_sim_base_time_get(); }
+
+// -- op_prg_list_map (prg_prim_prototypes.h:77-79; prg.h:61 for the procedure type). The C List
+// IS PrgT_List (see op_prg_list_create), so kp::op_prg_list_map, which walks a kp::List, is NOT
+// what a C caller may reach: this walks the prg list. Over a snapshot, so the procedure may
+// remove the element it is handed -- the one call site's does
+// (ip/ip_cmn_rte_table.ex.c:4447-4448, `..._dest_src_table_entry_remove`).
+// UNVERIFIED: whether the reference stops the walk on a particular return value; the procedure
+// returns int and no header says what for. Every element is visited here.
+void op_prg_list_map(::List* l, ::PrgT_List_Map_Proc mapfun, void* state) {
+    if (l == nullptr || mapfun == nullptr) return;
+    const int n = prg_list_size(l);
+    std::vector<void*> snapshot;
+    snapshot.reserve(static_cast<size_t>(n > 0 ? n : 0));
+    for (int i = 0; i < n; ++i) snapshot.push_back(prg_list_access(l, i));
+    for (void* e : snapshot) (void) mapfun(state, e);
+}
+
+// -- log entries (prg_prim_prototypes.h:197-207). The kernel's option bits are not the process
+// layer's: p_prg_const.h:52-55 is NO_SEVERITY 1, NO_TIME 2, NO_EVENT 4, NO_NODE 8, and
+// kp.hpp has NO_EVENT 1, NO_TIME 2, NO_NODE 4 and no NO_SEVERITY, so they are translated by name.
+::Compcode op_prg_log_entry_write_t(::Log_Handle handle, double tval, const char* format, ...) {
+    if (handle.id == 0 || handle.id > log_table().size()) return OPC_COMPCODE_FAILURE;
+    std::va_list ap;
+    va_start(ap, format);
+    const std::string text = vformat(format, ap);
+    va_end(ap);
+    return ok_fail(kp::op_prg_log_entry_write_t(log_table()[handle.id - 1], netlab::SimTime::from_seconds(tval), text)
+                       .has_value());
+}
+::Compcode op_prg_log_entry_write_options(::Log_Handle handle, int options, const char* format, ...) {
+    if (handle.id == 0 || handle.id > log_table().size()) return OPC_COMPCODE_FAILURE;
+    std::va_list ap;
+    va_start(ap, format);
+    const std::string text = vformat(format, ap);
+    va_end(ap);
+    // opnet.h's macros shadow the process layer's constants of the same names in this file, so
+    // the process layer's bits are written as numbers: kp.hpp has NO_EVENT 1<<0, NO_TIME 1<<1,
+    // NO_NODE 1<<2.
+    unsigned o = 0;
+    if ((options & OPC_LOG_ENTRY_OPTION_NO_EVENT) != 0) o |= 1u << 0;
+    if ((options & OPC_LOG_ENTRY_OPTION_NO_TIME) != 0) o |= 1u << 1;
+    if ((options & OPC_LOG_ENTRY_OPTION_NO_NODE) != 0) o |= 1u << 2;
+    return ok_fail(kp::op_prg_log_entry_write_options(log_table()[handle.id - 1], o, text).has_value());
+}
+// The reference's handle carries its severity BY VALUE (p_prg_type.h:55-61), so this changes the
+// one handle whose address it is given. Ours is an index into a table, so every copy of the
+// handle made before the call changes with it. All seventeen call sites set the severity of a
+// file-scope handle straight after creating it, where the two cannot be told apart.
+::Compcode op_prg_log_handle_severity_set(::Log_Handle* handle_ptr, int severity) {
+    if (handle_ptr == nullptr || handle_ptr->id == 0 || handle_ptr->id > log_table().size())
+        return OPC_COMPCODE_FAILURE;
+    return ok_fail(kp::op_prg_log_handle_severity_set(log_table()[handle_ptr->id - 1], severity).has_value());
+}
+
+// -- a debugger command (prg_prim_prototypes.h:135-139). The process layer keeps a command, a
+// label and one line of help; `usage` and `long_desc` have nowhere to go and are dropped, which
+// loses help text and nothing else. A state-destroy procedure is refused: nothing here would
+// ever call it. Both reference call sites pass OPC_NIL for it.
+::Compcode op_prg_odb_command_register(const char* command_name, const char* /*usage*/, const char* category,
+                                       const char* short_desc, const char* /*long_desc*/,
+                                       ::SimT_Prg_Odb_Command_Callback callback, void* state_ptr,
+                                       ::SimT_Prg_Odb_State_Destroy destroy_callback) {
+    if (destroy_callback != nullptr) unimplemented("op_prg_odb_command_register (with a state-destroy procedure)");
+    if (callback == nullptr) return OPC_COMPCODE_FAILURE;
+    auto proc = [callback](std::string_view arguments, void* state) {
+        return callback(std::string(arguments).c_str(), state);
+    };
+    return ok_fail(
+        kp::op_prg_odb_command_register(sv(category), sv(command_name), sv(short_desc), proc, state_ptr).has_value());
+}
+
+// -- pooled and categorised memory. op_prg_pmo_alloc and op_prg_cmo_alloc are the prg shim's
+// (src/prg_c_shim.cpp), so the two frees are too. kp::op_prg_cmo_dealloc is NOT reachable from C
+// and must not become so: it steps back over a header that kp::op_prg_cmo_alloc writes in front
+// of the block, and a block from prg_cmo_alloc has none -- wiring "the KP of the same name" here
+// would have freed eight bytes before every block. op_prg_pmo_dealloc is not one of K52's 52 (the
+// KP layer answers Unimplemented for it) and is wired with its twin because it was refused for
+// the same non-reason.
+void op_prg_pmo_dealloc(void* ptr) { prg_pmo_dealloc(ptr); }
+void op_prg_cmo_dealloc(void* ptr) { prg_mem_free(ptr); }    // prg_mem_funcs.h:92-93: the same procedure
+
+// -- a generic data file as a list of its lines (prg_prim_prototypes.h:44-45). Each element is a
+// string the caller owns; the reference's callers free the list with op_prg_list_free.
+// The reference resolves `file_name` against its model directories (its own failure message says
+// so, oms_dist_support.ex.c:446-450). This product has none, so the name is opened as given and a
+// file that is not there is OPC_NIL -- the reference's own answer for a file it cannot find.
+// '#' lines and blank lines are dropped by the KP; that is measured against one shipped .gdf
+// (process-kp-coverage.md) and UNVERIFIED as a rule.
+::List* op_prg_gdf_read(const char* file_name) {
+    auto r = kp::op_prg_gdf_read(sv(file_name));
+    if (!r) return nullptr;
+    ::List* out = prg_list_create();
+    for (const std::string& line : *r) {
+        char* copy = static_cast<char*>(kp::op_prg_mem_alloc(line.size() + 1));
+        std::memcpy(copy, line.c_str(), line.size() + 1);
+        (void) prg_list_insert(out, copy, PRGC_LISTPOS_TAIL);
+    }
+    return out;
+}
+
+// -- the global lock (prg_prim_prototypes.h:126-130). One recursive mutex for the process, which
+// is what two reference files guard a first-call initialisation with (ospf/ospf_pkt_sup.ex.c:44-75,
+// wimax/wimax_phy_support.ex.c:2127-2135).
+::Compcode op_prg_mt_global_lock(void) { return ok_fail(kp::op_prg_mt_global_lock().has_value()); }
+::Compcode op_prg_mt_global_unlock(void) { return ok_fail(kp::op_prg_mt_global_unlock().has_value()); }
+
+// -- a state variable of another process, by name (pro_prim_prototypes.h:68-69,
+// ima_prim_prototypes.h:109-110). For a ported model the name is resolved by the model's own
+// generated `_svar` procedure, so it is the reference's table that answers. OPC_NIL for a name
+// the model does not have, and for a process in another partition, which the KP refuses.
+void* op_pro_svar_get(::Prohandle prohandle, const char* svar_name) {
+    return kp::op_pro_svar_get(in_ph(prohandle), sv(svar_name)).value_or(nullptr);
+}
+void* op_ima_obj_svar_get(::Objid objid, const char* svar_name) {
+    return kp::op_ima_obj_svar_get(oid(objid), sv(svar_name)).value_or(nullptr);
+}
+
+// -- the G/G/1 waiting-time estimator (dist_prim_prototypes.h:44-64; op_kp_cover.h:312-315 makes
+// op_dist_qwait_est the seven-argument procedure with OPC_TRUE and 0.0). The kernel's own body
+// is not in the installation; kp.cpp's is the reference's `oms_bgutil_qwait_estimate`
+// (oms_bgutil.ex.c:9340-9719) with the bgutil extras taken out, so it is the reference's
+// arithmetic by inference and UNVERIFIED against the kernel procedure itself.
+// A refused estimate answers OPC_DBL_INVALID and leaves the handle as it was.
+::Qwhandle op_dist_qwait_gg1_handle_create(double est_start_time, ::SimT_Qwait_Job_Work_Proc est_job_work_proc,
+                                           ::SimT_Qwait_Job_Inter_Arrvl_Proc est_job_inter_arrvl_proc,
+                                           ::SimT_Qwait_Long_Interval_Work_Proc long_interval_work_proc,
+                                           double pre_existing_work, int long_interval_ia_num,
+                                           int long_interval_single_job_num) {
+    auto r = kp::op_dist_qwait_gg1_handle_create(est_start_time, est_job_work_proc, est_job_inter_arrvl_proc,
+                                                 long_interval_work_proc, pre_existing_work, long_interval_ia_num,
+                                                 long_interval_single_job_num);
+    return out_qw(r ? *r : np::kp::Qwhandle{});
+}
+double op_dist_qwait_estimate(double est_end_time, double est_job_arrival_rate, void* est_job_work_proc_state,
+                              double new_work, ::Boolean outgoing_traffic, double processed_work,
+                              ::Qwhandle* qwait_handle_ptr) {
+    if (qwait_handle_ptr == nullptr) return OPC_DBL_INVALID;
+    np::kp::Qwhandle h = in_qw(*qwait_handle_ptr);
+    auto r = kp::op_dist_qwait_estimate(est_end_time, est_job_arrival_rate, est_job_work_proc_state, new_work,
+                                        outgoing_traffic != OPC_FALSE, processed_work, h);
+    if (!r) return OPC_DBL_INVALID;
+    *qwait_handle_ptr = out_qw(h);
+    return *r;
+}
+double op_dist_qwait_est(double est_end_time, double est_job_arrival_rate, void* est_job_work_proc_state,
+                         double new_work, ::Qwhandle* qwait_handle_ptr) {
+    return op_dist_qwait_estimate(est_end_time, est_job_arrival_rate, est_job_work_proc_state, new_work, OPC_TRUE,
+                                  0.0, qwait_handle_ptr);
+}
+
+// -- segmentation and reassembly buffers (sar_prim_prototypes.h, the lines opnet.h gives).
+// The module that created a buffer keeps it alive (op_sar_buf_create), so a destroyed handle
+// still points at an object and every procedure below refuses it rather than reading freed
+// memory. 55 call sites in 22 files destroy one.
+void op_sar_buf_destroy(::Sbhandle buf) {
+    if (buf != nullptr) (void) kp::op_sar_buf_destroy(sb(buf));
+}
+// The two flush bits are the other way round on the two sides: p_sr_const.h:34-35 has
+// FLUSH_AUTO 0x4 and FLUSH_TIMED 0x8, sar.hpp has FLUSH_TIMED 1<<2 and FLUSH_AUTO 1<<3. Passing
+// the integer through, which is what op_sar_buf_create does for the two low bits that DO agree,
+// would have armed the wrong one. opnet.h's macros shadow the process layer's constants of the
+// same names in this file, so the process layer's are written as numbers.
+void op_sar_buf_options_set(::Sbhandle buf, int options, double flush_time) {
+    if (buf == nullptr) return;
+    unsigned o = 0;
+    if ((options & OPC_SAR_BUF_OPT_PK_BNDRY) != 0) o |= 1u << 0;
+    if ((options & OPC_SAR_BUF_OPT_SEG_PAD) != 0) o |= 1u << 1;
+    if ((options & OPC_SAR_BUF_OPT_FLUSH_TIMED) != 0) o |= 1u << 2;
+    if ((options & OPC_SAR_BUF_OPT_FLUSH_AUTO) != 0) o |= 1u << 3;
+    (void) kp::op_sar_buf_options_set(sb(buf), o, flush_time);
+}
+OpT_Sar_Size op_sar_buf_size(::Sbhandle buf) {
+    if (buf == nullptr) return 0;
+    auto r = kp::op_sar_buf_size(sb(buf));
+    return r ? static_cast<OpT_Sar_Size>(*r) : 0;
+}
+// The buffer takes the packet. `label` is what op_sar_rsgbuf_lbl_seg_range_get later looks a
+// segmented packet up by; 27 of the 28 call sites pass 0 and one passes the packet's id.
+void op_sar_segbuf_pk_insert(::Sbhandle buf, ::Packet* pkptr, VosT_Int64 label) {
+    if (buf == nullptr || pkptr == nullptr) return;
+    if (label < 0) unimplemented("op_sar_segbuf_pk_insert (a negative label)");
+    std::unique_ptr<npk::Packet> owned(pk(pkptr));
+    (void) kp::op_sar_segbuf_pk_insert(sb(buf), std::move(*owned), static_cast<npk::PacketId>(label));
+}
+::Packet* op_sar_srcbuf_seg_remove(::Sbhandle buf, SimT_Sar_Size num_bits) {
+    if (buf == nullptr || num_bits < 0) return nullptr;
+    auto r = kp::op_sar_srcbuf_seg_remove(sb(buf), static_cast<std::uint64_t>(num_bits));
+    return r ? cpk(new npk::Packet(std::move(*r))) : nullptr;
+}
+::Packet* op_sar_srcbuf_seg_access(::Sbhandle buf, SimT_Sar_Size num_bits) {
+    if (buf == nullptr || num_bits < 0) return nullptr;
+    auto r = kp::op_sar_srcbuf_seg_access(sb(buf), static_cast<std::uint64_t>(num_bits));
+    return r ? cpk(new npk::Packet(std::move(*r))) : nullptr;
+}
+::Compcode op_sar_srcbuf_bits_flush(::Sbhandle buf, SimT_Sar_Size first_bit, SimT_Sar_Size num_bits) {
+    if (buf == nullptr || first_bit < 0 || num_bits < 0) return OPC_COMPCODE_FAILURE;
+    return ok_fail(kp::op_sar_srcbuf_bits_flush(sb(buf), static_cast<std::uint64_t>(first_bit),
+                                                static_cast<std::uint64_t>(num_bits))
+                       .has_value());
+}
+// UNVERIFIED: that `flush_time` is an AGE in seconds and not an absolute time. The header names
+// it as it names op_sar_buf_options_set's timeout, and the one call site passes 0.0 while tearing
+// a connection down (atm/ams_aal34_conn_v3.pr.c:673), which empties the buffer under the first
+// reading and does nothing under the second.
+void op_sar_rsmbuf_pk_flush(::Sbhandle buf, double flush_time) {
+    if (buf != nullptr) (void) kp::op_sar_rsmbuf_pk_flush(sb(buf), flush_time);
+}
+
+// -- the seventeen that stay refused. The KP of each name has a body; it is the wrong body for
+// the reference's prototype, and the reason is what the abort prints.
+#define NETLAB_K6 "finding K6: the reference's field owns the block through the copy and dealloc procedures it is given; the KP of this name stores a bare pointer and has neither, so a copied packet would share the block and two destroys would free it twice"
+NETLAB_REFUSED(::Compcode, op_pk_nfd_set_ptr, (::Packet*, const char*, void*, void*, void*, unsigned), NETLAB_K6)
+NETLAB_REFUSED(::Compcode, op_pk_nfd_get_ptr, (const ::Packet*, const char*, void**), NETLAB_K6)
+NETLAB_REFUSED(::Compcode, op_pk_nfd_access_read_only_ptr, (const ::Packet*, const char*, const void**), NETLAB_K6)
+NETLAB_REFUSED(::Compcode, op_pk_fd_set_ptr, (::Packet*, int, void*, int, void*, void*, unsigned), NETLAB_K6)
+NETLAB_REFUSED(::Compcode, op_pk_fd_get_ptr, (const ::Packet*, int, void**), NETLAB_K6)
+NETLAB_REFUSED(::Compcode, op_pk_fd_access_ptr, (const ::Packet*, int, void**), NETLAB_K6)
+NETLAB_REFUSED(::Compcode, op_pk_fd_access_read_only_ptr, (const ::Packet*, int, const void**), NETLAB_K6)
+#undef NETLAB_K6
+NETLAB_REFUSED(::Compcode, op_pk_fd_set_info, (::Packet*, int, OpT_Packet_Size),
+               "the reference's third argument is a field SIZE (pk_prim_prototypes.h:180-181); the KP of this name takes a pointer and stores it as the field's value")
+NETLAB_REFUSED(::Compcode, op_pk_format_print_proc_set, (const char*, const char*, ::SimT_Pk_Fd_Struct_Print_Meth),
+               "the reference's procedure is handed the field's STRUCTURE and a list to append lines to (p_pk_type.h:75); the KP of this name wants a procedure that renders a packet::Value, and a structure field is not a stored value here (src/struct_fields.hpp)")
+NETLAB_REFUSED(::Compcode, op_ima_obj_pos_get, (::Objid, double*, double*, double*, double*, double*, double*),
+               "the reference's last three results are GEOCENTRIC x, y, z (ima_prim_prototypes.h:26-28 names them geo_xptr, geo_yptr, geo_zptr); the KP of this name answers the subnet x and y positions and repeats the altitude as z")
+NETLAB_REFUSED(::Compcode, op_ima_obj_selfdesc_characteristic_get,
+               (::Objid, const char*, int, char*, OpT_Sim_Selfdesc_Characteristic_Type*),
+               "the reference writes the characteristic's TYPE through its fifth argument (p_ima_const.h:49-56, four kinds); the KP of this name reads an attribute and knows no type, and two of the five call sites keep what is written")
+NETLAB_REFUSED(void, op_subq_sort, (int),
+               "the reference sorts by the subqueue's own configured order and takes no comparison (q_prim_prototypes.h:68-69); the KP of this name needs one, and no reference source calls it")
+NETLAB_REFUSED(::PrgT_Mutex*, op_prg_mt_mutex_create, (int, int, const char*),
+               "the reference takes options and a lock RANK (prg_prim_prototypes.h:114-115); the KP of this name has neither, and no reference source calls it")
+NETLAB_REFUSED(::Compcode, op_prg_mt_mutex_lock, (::PrgT_Mutex*, int),
+               "see op_prg_mt_mutex_create; no reference source calls it")
+NETLAB_REFUSED(::Compcode, op_prg_mt_mutex_unlock, (::PrgT_Mutex*),
+               "see op_prg_mt_mutex_create; no reference source calls it")
+NETLAB_REFUSED(void*, op_prg_random_gen_create, (int),
+               "the one call site seeds it from the wall clock (h323/h323_mgr.pr.c:568, `time (OPC_NIL)`), which this product's determinism contract cannot honour; and the KP's generator is drawn through a `limit` the reference's op_prg_random_integer_gen has no parameter for")
+NETLAB_REFUSED(int, op_prg_random_integer_gen, (void*),
+               "see op_prg_random_gen_create: the reference returns a raw integer from the generator alone (prg_prim_prototypes.h:178-179); the KP of this name returns one below a limit it must be given")
+
 NETLAB_NO_ANALOGUE(::Compcode, op_pk_nfd_size_set, (::Packet*, const char*, int))
-NETLAB_NO_ANALOGUE(::Compcode, op_pk_nfd_set_ptr, (::Packet*, const char*, void*, void*, void*, unsigned))
-NETLAB_NO_ANALOGUE(::Compcode, op_pk_nfd_get_ptr, (const ::Packet*, const char*, void**))
-NETLAB_NO_ANALOGUE(::Compcode, op_pk_nfd_access_read_only_ptr, (const ::Packet*, const char*, const void**))
-NETLAB_NO_ANALOGUE(::Compcode, op_pk_fd_set_ptr, (::Packet*, int, void*, int, void*, void*, unsigned))
-NETLAB_NO_ANALOGUE(::Compcode, op_pk_fd_set_info, (::Packet*, int, void*))
-NETLAB_NO_ANALOGUE(::Compcode, op_pk_fd_get_ptr, (const ::Packet*, int, void**))
-NETLAB_NO_ANALOGUE(::Compcode, op_pk_fd_access_ptr, (const ::Packet*, int, void**))
-NETLAB_NO_ANALOGUE(::Compcode, op_pk_fd_access_read_only_ptr, (const ::Packet*, int, const void**))
-NETLAB_NO_ANALOGUE(::Compcode, op_pk_encap_flag_set, (::Packet*, int))
-NETLAB_NO_ANALOGUE(::Boolean, op_pk_encap_flag_is_set, (const ::Packet*, int))
 NETLAB_NO_ANALOGUE(::Compcode, op_pk_bcast_unique, (::Packet*))
 NETLAB_NO_ANALOGUE(int, op_strm_pksize, (int))
 NETLAB_NO_ANALOGUE(OpT_uInt64, op_ici_id, (const ::Ici*))
-NETLAB_NO_ANALOGUE(::Boolean, op_sim_anim, (void))
-NETLAB_NO_ANALOGUE(::Boolean, op_sim_at_end, (void))
-NETLAB_NO_ANALOGUE(double, op_sim_base_time_get, (void))
-NETLAB_NO_ANALOGUE(::Compcode, op_prg_list_map, (::List*, void*, void*))
-NETLAB_NO_ANALOGUE(void, op_prg_log_entry_write_t, (::Log_Handle, double, const char*))
-NETLAB_NO_ANALOGUE(void, op_prg_log_entry_write_options, (::Log_Handle, int, const char*, ...))
-NETLAB_NO_ANALOGUE(void, op_prg_log_handle_severity_set, (::Log_Handle*, int))
 NETLAB_NO_ANALOGUE(void, op_prg_log_handle_destroy, (::Log_Handle))
-NETLAB_NO_ANALOGUE(::Compcode, op_prg_odb_command_register,
-                  (const char*, const char*, void*, void*, void*, void*, void*, void*))
-NETLAB_NO_ANALOGUE(void, op_prg_pmo_dealloc, (void*))
-NETLAB_NO_ANALOGUE(void, op_prg_cmo_dealloc, (void*))
-NETLAB_NO_ANALOGUE(::List*, op_prg_gdf_read, (const char*))
-NETLAB_NO_ANALOGUE(::Compcode, op_prg_insert_sorted, (::List*, void*, OpT_Compare_Proc))
-NETLAB_NO_ANALOGUE(void, op_prg_mt_global_lock, (void))
-NETLAB_NO_ANALOGUE(void, op_prg_mt_global_unlock, (void))
-NETLAB_NO_ANALOGUE(void*, op_prg_mt_mutex_create, (void))
-NETLAB_NO_ANALOGUE(void, op_prg_mt_mutex_lock, (void*))
-NETLAB_NO_ANALOGUE(void, op_prg_mt_mutex_unlock, (void*))
-NETLAB_NO_ANALOGUE(void*, op_prg_random_gen_create, (OpT_Int32))
-NETLAB_NO_ANALOGUE(OpT_Int32, op_prg_random_integer_gen, (void*))
 NETLAB_NO_ANALOGUE(double, op_prg_random_double_gen, (void*))
 NETLAB_NO_ANALOGUE(::List*, op_prg_tfile_name_list_get, (int))
 NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_attr_get_color, (::Objid, int*))
-NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_pos_get,
-                  (::Objid, double*, double*, double*, double*, double*, double*))
 NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_pos_notification_register, (::Objid, ::OpT_Int32, int))
 NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_command, (::Objid, const char*))
 NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_event_notify, (::Objid, int, double, double, double, double))
@@ -1725,30 +2099,10 @@ NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_event_notify, (::Objid, int, double, d
 ::Compcode op_ima_obj_state_set(::Objid objid, ::VosT_Address state) {
     return ok_fail(kp::op_ima_obj_state_set(oid(objid), state).has_value());
 }
-NETLAB_NO_ANALOGUE(void*, op_ima_obj_svar_get, (::Objid, const char*))
-NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_selfdesc_characteristic_get,
-                  (::Objid, const char*, int, char*, OpT_Sim_Selfdesc_Characteristic_Type*))
-NETLAB_NO_ANALOGUE(void*, op_pro_svar_get, (::Prohandle, const char*))
-NETLAB_NO_ANALOGUE(double, op_dist_qwait_est, (double, double, void*, double, ::Qwhandle*))
-NETLAB_NO_ANALOGUE(double, op_dist_qwait_estimate,
-                  (double, double, void*, double, ::Boolean, double, ::Qwhandle*))
-NETLAB_NO_ANALOGUE(::Qwhandle, op_dist_qwait_gg1_handle_create,
-                  (double, SimT_Qwait_Job_Work_Proc, SimT_Qwait_Job_Inter_Arrvl_Proc,
-                   SimT_Qwait_Long_Interval_Work_Proc, double, int, int))
 NETLAB_NO_ANALOGUE(::Qwhandle, op_dist_qwait_mg1_handle_create,
                   (double, SimT_Qwait_Job_Work_Proc, SimT_Qwait_Long_Interval_Work_Proc, double,
                    int, int))
 NETLAB_NO_ANALOGUE(void, op_anim_ime_nobj_update, (int, ...))
-NETLAB_NO_ANALOGUE(::Compcode, op_subq_priority_set, (int, double))
-NETLAB_NO_ANALOGUE(::Compcode, op_subq_sort, (int, OpT_Compare_Proc))
-NETLAB_NO_ANALOGUE(void, op_sar_buf_destroy, (::Sbhandle))
-NETLAB_NO_ANALOGUE(::Compcode, op_sar_buf_options_set, (::Sbhandle, int, double))
-NETLAB_NO_ANALOGUE(OpT_Sar_Size, op_sar_buf_size, (::Sbhandle))
-NETLAB_NO_ANALOGUE(::Compcode, op_sar_segbuf_pk_insert, (::Sbhandle, ::Packet*, int))
-NETLAB_NO_ANALOGUE(::Packet*, op_sar_srcbuf_seg_remove, (::Sbhandle, int))
-NETLAB_NO_ANALOGUE(::Packet*, op_sar_srcbuf_seg_access, (::Sbhandle, int))
-NETLAB_NO_ANALOGUE(::Compcode, op_sar_srcbuf_bits_flush, (::Sbhandle, double, double))
-NETLAB_NO_ANALOGUE(::Compcode, op_sar_rsmbuf_pk_flush, (::Sbhandle, double))
 NETLAB_NO_ANALOGUE(int, op_anim_macro_create, (const char*))
 NETLAB_NO_ANALOGUE(::Anvid, op_anim_lprobe_anvid, (const char*))
 NETLAB_NO_ANALOGUE(void, op_anim_macro_close, (int))

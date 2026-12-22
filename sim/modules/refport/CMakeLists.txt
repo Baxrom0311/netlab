@@ -503,7 +503,8 @@ add_executable(netlab_refport_tests
   tests/test_tr_ring.cpp
   tests/test_pr_pointer.cpp
   tests/test_placeholder_models.cpp
-  tests/test_oms_resource.cpp)
+  tests/test_oms_resource.cpp
+  tests/test_kp_wired.cpp)
 target_link_libraries(netlab_refport_tests PRIVATE netlab_refport Catch2::Catch2WithMain)
 add_test(NAME netlab_refport_tests COMMAND netlab_refport_tests)
 

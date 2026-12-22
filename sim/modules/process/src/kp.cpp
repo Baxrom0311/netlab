@@ -942,6 +942,43 @@ KpResult<const packet::Packet*> op_pk_encap_pk_access(const packet::Packet& oute
     if (!outer.valid()) return kp_fail(KpError::InvalidArgument);
     return outer.payload();
 }
+namespace {
+// "Packets that have the OMSC_RR_ENCAP_FLAG_INDEX set on them (or packets that encapsulate such
+// packets) qualify" -- oms_rr.h:132-135. In the reference a packet encapsulates another by
+// carrying it in a FIELD (op_pk_nfd_set_pkt and its numbered form; 1 368 call sites), so the
+// search has to go through packet-valued fields, named and numbered, as well as through this
+// product's own payload chain. Until 2026-12-22 it followed the payload chain only, which no
+// ported reference model uses: a tracer packet inside an IP datagram's `data` field read as
+// unflagged from outside (finding K52).
+//
+// UNVERIFIED against the reference: whether its kernel answers this by searching, as here, or by
+// OR-ing the inner packet's flags into the outer one when the field is set
+// (op_kp_cover.h:924-925 reads one word of the outer packet's own body, which suggests the
+// latter). The two differ in one case only -- the flagged packet has since been taken OUT of the
+// field: a search then says false, an inherited flag would still say true. No ported caller asks
+// after a decapsulation; oms_pkt_analyzer.ex.c:286,341-343 and oms_bgutil.ex.c:1343 ask of a
+// packet they have just received.
+bool encap_flag_in(const packet::Packet& pk, std::uint32_t bit) {
+    if (!pk.valid()) return false;
+    if ((pk.attrs().encap_flags & bit) != 0) return true;
+    if (const packet::Packet* inner = pk.payload(); inner != nullptr && encap_flag_in(*inner, bit)) return true;
+    const auto nested_has = [bit](const packet::Value& v) {
+        if (v.index() != 5) return false;
+        const auto& n = std::get<5>(v);
+        return n && n->valid() && encap_flag_in(*n, bit);
+    };
+    if (pk.format()) {
+        const std::size_t count = pk.format()->fields().size();
+        for (std::size_t i = 0; i < count; ++i)
+            if (pk.format()->fields()[i].kind == packet::FieldKind::Packet && nested_has(pk.rec().at(i)))
+                return true;
+    }
+    for (const auto& s : pk.rec().sparse())
+        if (nested_has(s.value)) return true;
+    return false;
+}
+}  // namespace
+
 KpStatus op_pk_encap_flag_set(packet::Packet& pk, int index) {
     if (!pk.valid() || index < 0 || index > 31) return kp_fail(KpError::InvalidArgument);
     pk.attrs_mut().encap_flags |= (std::uint32_t{1} << index);
@@ -949,10 +986,7 @@ KpStatus op_pk_encap_flag_set(packet::Packet& pk, int index) {
 }
 KpResult<bool> op_pk_encap_flag_is_set(const packet::Packet& pk, int index) {
     if (!pk.valid() || index < 0 || index > 31) return kp_fail(KpError::InvalidArgument);
-    const std::uint32_t bit = std::uint32_t{1} << index;
-    for (const packet::Packet* p = &pk; p != nullptr; p = p->payload())
-        if ((p->attrs().encap_flags & bit) != 0) return true;
-    return false;
+    return encap_flag_in(pk, std::uint32_t{1} << index);
 }
 
 KpStatus op_pk_ici_set(packet::Packet& pk, packet::Ici ici) {

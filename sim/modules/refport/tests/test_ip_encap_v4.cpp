@@ -96,7 +96,9 @@ extern "C" const char* __lsan_default_suppressions() {
            "leak:ip_address_pkg_init\n"
            "leak:tr_mac_op_v2\n"
            "leak:oms_simple_cpu\n"
-           "leak:oms_resource_manager\n";
+           "leak:oms_resource_manager\n"
+           // a file distribution is kept for the run and never released: oms_dist_support.ex.c:441, :465
+           "leak:oms_dist_load_from_file\n";
 }
 
 namespace {
