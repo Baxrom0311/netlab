@@ -122,6 +122,12 @@ way to skip it is to skip that whole suite.
   re-raises the signal, so ASan prints `si_uid`/`si_pid` (0x3e8 is uid 1000, the low half is the
   pid). `sim/CMakeLists.txt` now builds Catch2 with `CATCH_CONFIG_NO_POSIX_SIGNALS`, so a tree
   configured after 2026-12-22 reports the real one. Save `Testing/Temporary/LastTest.log` before rerunning.
+  All five came while the CPU (an i9-13900K) ran with its power limits at the board's default of
+  4095 W, at 100 °C and throttling; after the limits were set to 125 W / 253 W the same day the
+  count was 0 in 545 runs at about 69 °C. That supports heat as the condition and does not prove
+  it. **The limit is not persistent**: after a reboot check
+  `/sys/class/powercap/intel-rapl:0/constraint_0_power_limit_uw`, and if it reads 4095000000 the
+  machine is back in the state those failures came from - tell the owner before trusting a figure.
 - **A branch's own green suite is not evidence.** Four times across two waves, a defect appeared
   only on the *merged* tree while both branches passed — twice from git merging plausibly and
   wrongly, once from one review's optimisation undoing another's fix, once from a resolution of
