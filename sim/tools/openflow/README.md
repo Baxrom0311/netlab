@@ -108,8 +108,10 @@ byte-level known answers for our own code instead.
 ## `op_esys_interface_*`: the reference's own door to real software
 
 OPNET's External System Interface, which SITL is built on, is the in-corpus
-analogue of talking to real software, and it stands at **zero** in this tree.
-See `sim/docs/process-kp-coverage.md` for the gap and the seventh KP.
+analogue of talking to real software. This product **refuses it by name**
+(#249, 2026-12-22): nothing in the reference's model library calls it and no
+node model holds the module it needs. `sim/docs/process.md` section 13.1 has
+the counts and every place the refusal stands.
 
 ## The codec that these vectors judge
 

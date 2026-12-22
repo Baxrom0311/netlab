@@ -1001,9 +1001,14 @@ than the lookahead being refused deterministically while the event still fires.
 
 ## 13. Known limits
 
-* 22 declared KPs return `KpError::Unimplemented`: `op_anim_*`, `op_apptrack_*`, `op_radio_*`,
-  `op_tbl_*`, `op_td_*`, `op_rte_topo_print`, the three `op_dist_qwait_*`, `op_pk_nfd_size_set`,
-  `op_pk_bcast_unique`, `op_ici_id`, `op_prg_gdf_read` and four `op_ima_obj_*`. Each row of
+* 25 declared KPs return `KpError::Unimplemented` (the count is the `unimplemented` line of
+  `process-kp-coverage.md`, which `netlab_process_tests` holds to `coverage.cpp`): two
+  `op_anim_*`, two `op_apptrack_*`, two `op_radio_*`, two `op_tbl_*`, two `op_td_*`,
+  `op_rte_topo_print`, `op_pk_nfd_size_set`, `op_pk_bcast_unique`, `op_ici_id`, four
+  `op_ima_obj_*`, and the seven of the External System Interface, which are a refusal rather than
+  a backlog (section 13.1). This sentence said 22 until 2026-12-22 and still listed the three
+  `op_dist_qwait_*` and `op_prg_gdf_read`, which had been implemented; it was 18 before the seven
+  were declared. Each row of
   `process-kp-coverage.md` carries its own reason; most want a subsystem this module may not
   depend on (netmodel's radios and tables, a packet's transmission data attributes, the ACE
   application tracker) or a slot in `packet::Record` / `packet::Ici` that only the packet module
@@ -1073,6 +1078,69 @@ than the lookahead being refused deterministically while the event still fires.
   and `FsmEngine::compile` all address a state the same way and a side-car keyed by name would be
   the only one of the three that a rename could get wrong. `FsmEngine` ignores them, and a machine
   that differs from another only in them compiles to the same program.
+
+### 13.1 The External System Interface is refused by name (issue #249, 2026-12-22)
+
+OPNET's External System Interface lets a process exchange values with co-simulated software
+through an `esys` module: six `op_esys_interface_*` procedures (`value`, `array` and `vector`,
+each `_get` and `_set`), the interrupt-side accessor `op_intrpt_esys_interface()` that tells a
+process which interface an event arrived from, three interrupt types, and a node-model object
+kind. It is what SITL is built on. **This product does not implement it and says so at every door
+it could come in by.** It was a choice between implementing and refusing, and the counts decided
+it.
+
+**Nothing in the studied installation uses it.** All figures below are from 2026-12-22, on the
+extracted installation at `~/opnet_std` and the node-model extraction at
+`~/netlab-oracles/opnet/ema` (both outside the tree; `sim/tools/opnet/README.md` and `sim/docs/node-models.md` say how they
+were made), with the command that produced each:
+
+| what was counted | result | command |
+|---|---|---|
+| shipped sources that name any part of the family | **0 of 555** | `grep -rlaE 'op_esys\|OPC_ESYS\|OPC_INTRPT_ESYS\|op_intrpt_esys\|Esys_\|esys_interface' std pipeline_stages \| wc -l` in `~/opnet_std`; the 555 is `find std -type f \( -name '*.pr.c' -o -name '*.ex.c' -o -name '*.ps.c' \) \| wc -l` |
+| files of any kind under `std` and `pipeline_stages` (2180 and 105, binary models included) containing `esys` in any case | 3, and **none of them is the word**: all three are the letter `E` followed by the attribute name `System Management` (`ip/ip_system_management.pr.m` and the two `umts/umts_node_b_6sector_*_adv.nd.m`) | `grep -rlai esys std pipeline_stages`, then `grep -rlaiP 'esys(?!tem)' std pipeline_stages \| wc -l`, which prints 0 |
+| node models holding an esys module (`OBJ_ND_ESYS`, `opnet_emadefs.h:91`) | **0 of the 402** that the reference's own extractor can read | `grep -l OBJ_ND_ESYS nodes/*.em.c \| wc -l` in `~/netlab-oracles/opnet/ema` |
+| the two of the 404 it cannot read (`pstn_switch_adv`, `pstn_traffic_region`; `node-models.md`) | 0 occurrences in either binary | `grep -caiP 'esys(?!tem)'` on each `.nd.m` |
+| kernel headers that declare it | 13 of 200 | `grep -rli esys kernel_include \| wc -l` |
+
+So the interface exists in the kernel's headers and nowhere else: no process model calls it, no
+node model holds the module it needs, and no scenario this project validates against can reach
+it. The count of module objects in the 402 extracted models, for scale, is 6374 processors, 1862
+queues, 9991 transceivers and 50 antennas, and no object of any other module kind (the tally of
+`modules[].kind` over the 402 files of `nd-json/`, which is what `nodelib_import.py` reads).
+
+**Why that means refuse, not implement.** This project's method is to read what the reference's
+own models do with a procedure and match it, then measure the match. Here there is no caller to
+read and no run to measure against: whoever implemented it would write the first caller and the
+only test, and both would be this project's guess at the behaviour. The far side of the interface
+is a co-simulator that is not on this machine. An implementation nobody can check against the
+reference is exactly what `sim/CONTRACT.md` forbids presenting as fidelity, and a stub that
+answered a default would be worse - the ODB trace predicates in section 13 are the worked example
+of what a silent default costs.
+
+**Where the refusal stands.** Each is a named answer, and each is run by a test:
+
+| door | what it answers | test |
+|---|---|---|
+| the KP layer, `kp.hpp` | the seven are declared and return `KpError::Unimplemented`; seven `esys` rows in `process-kp-coverage.md` | `netlab_process_tests` ("KPs outside an invocation report NoContext; unimplemented ones say so", and the coverage bijection) |
+| reference C, `sim/modules/refport/include/opnet.h` | the seven, their two types and their constants are declared with the reference's own signatures, so a file that mentions them compiles; each definition aborts naming itself. It does not return a failure code: a C caller that ignored one would carry on with an invalid `Evhandle` or an unwritten value | `netlab_refport_tests` ("each of the seven External System Interface procedures aborts in its own name"): seven child processes, one per procedure |
+| the three interrupt types | `OPC_INTRPT_ESYS_DIRECT`, `_ESYS_INTERFACE` and `_ESYS_INTERFACE_EXT` are defined, with the kernel's own numbers 10, 14 and 15 (finding K57 gave the whole list its reference values), so that code testing for them compiles. `op_intrpt_type()` never returns one: an interrupt of those types comes from an esys module and none can be loaded, and in the other direction a procedure handed one (`op_intrpt_enable`, `op_intrpt_disable`, `op_intrpt_type_register`) aborts in its own name with "an interrupt type this product never raises" | the same suite ("the External System Interface names compile with the reference's values") |
+| a model document, `sim/modules/model/tools/json_codec.cpp` | a module of kind `esys` is refused as "an External System (esys) module needs the External System Interface, which this product refuses by name", at the path of its `kind` field, not as one more unknown string | `netlab_model_tests` ("json refuses an External System module in its own name") |
+| the device library importer, `sim/tools/opnet/nodelib_import.py` | a node model holding one is left out and `skipped.tsv` gives that reason. Before this it would have stopped on a Python `KeyError` | `netlab_nodelib_import_refuses_esys` (`sim/tools/opnet/test_nodelib_import.py`) |
+
+Three places need nothing, and are listed so that nobody looks for a refusal in them:
+`process::ModuleKind` is `{Processor, Queue}` and `model::ModuleKind` has no esys member, so no
+esys module can be constructed through the API; the binary `.nlm` reader takes the kind as an
+enumeration with the same members; and the node editor offers only the kinds that enumeration
+has.
+
+**What implementing it would take**, for whoever reopens this with a caller in hand: an esys
+module kind in both `ModuleKind` enumerations and the `.nlm` schema, with its interface
+declarations (direction, type and dimension - the `OPC_ESYS_DIR_*` and `OPC_ESYS_TYPE_*` constants
+are already in `opnet.h`); the three interrupt types in `IntrptType` and in the kernel's ordering
+key; the value-vector type behind `SimT_Vvec_Vector`, of which only the handle is declared; a
+co-simulation boundary that is deterministic under partitioning, which is the hard part, since an
+external value arriving at a wall-clock moment is precisely what the determinism contract does
+not allow; and a reference run to measure it against, which means a co-simulation on the VM.
 
 ## 14. Open items from the validation captures
 
