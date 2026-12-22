@@ -77,10 +77,24 @@ constexpr std::size_t kPtRxObjects = 1267;
 // allocations over the two devices below that carry one, measured in this binary on 2026-12-22.
 // sim/modules/refport/tests/test_ip_encap_v4.cpp says why these are suppressed by the reference's
 // own procedure names rather than fixed; the same two names, for the same reason.
+//
+// The token-ring devices on a link (2026-12-22) add the reference's other never-freed kind, the one
+// test_ip_encap_v4.cpp calls its first template: what a model's initialisation allocates for the
+// life of the run. Measured in this binary by the first full GCC suite after those cases were
+// added, which failed on exactly this and nothing else (26216 assertions passed): 12712 bytes in
+// 289 allocations directly, every one under tr_mac_op_v2 (its `tr_mac_ind` ICI at
+// tr_mac_op_v2.pr.c:2706, the LLC child's argument block at :408 and :461, the ring record at
+// tr_addr_resolve_sup.ex.c:65) or under tr_mac_interface (its `mac_request` ICI at
+// tr_mac_interface.pr.c:271, its two distributions at :511 and :656), and 101273 bytes in 801
+// reachable only from those -- the ICIs' formats and the packets the LLC child still held. Neither model
+// has a free for any of it. The two names are the reference's procedures, so an allocation of
+// ours made outside them is still checked.
 extern "C" const char* __lsan_default_suppressions();
 extern "C" const char* __lsan_default_suppressions() {
     return "leak:oms_simple_cpu\n"
-           "leak:oms_resource_manager\n";
+           "leak:oms_resource_manager\n"
+           "leak:tr_mac_op_v2\n"
+           "leak:tr_mac_interface\n";
 }
 
 std::vector<model::Model> load_library() {
