@@ -327,6 +327,10 @@ progression and the reference's seeding is affine in the seed, so its twenty sta
 an arithmetic progression modulo the uniform(5, 10) support rather than a sample of it
 (`sim/docs/validation.md` section 12.1 measures this).
 
+UNREPRODUCIBLE (2026-12-10, `57176b3e`): the 20-seed lattice capture these ratios were measured
+against is not in the tree - the reference file holds the 60-run recapture - and the claim is
+withdrawn below.
+
 **Re-measured properly.** The reference was re-captured over a structureless, pre-declared seed
 list, 60 runs a side:
 
@@ -393,6 +397,10 @@ detected" is worth as much as the checks behind it:
   does, and one did: `--seeds pi:1-1000` (951 distinct blocks, 49 repeats dropped) gives 8.4221,
   which is **+2.40 se**, sd 1.140 - and `range:10000-19999`, a second ten thousand, gives 8.3346
   (+0.11 se), sd 1.1740. So the +2.40 is that sample and not the model;
+  UNREPRODUCIBLE (2026-12-10, `57176b3e`): the reference's install lag (+0.00012 s, n = 40) was
+  measured by a start-draw probe run in the reference VM that is kept outside the tree
+  (`~/netlab-oracles/opnet/ema/src/nlrip_startdraw_probe.sh`); every other figure in this bullet
+  has its command above;
 * **the symmetry.** The pre-break line is symmetric under i -> 4-i, so `r4 - r0` and `r3 - r1`
   must have mean zero. Ours, paired per run over 10 000 runs: +0.010 (t = 0.26) and +0.006
   (t = 0.23). Theirs over 60: +0.378 (t = 0.90) and +0.411 (t = 1.49). Our model is symmetric to

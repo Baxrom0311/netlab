@@ -2267,6 +2267,11 @@ i.e. zero to the last digit the `InsertTime` column prints (three decimals). The
 distribution is the maximum of two independent uniform(5, 10) draws: **mean 25/3 = 8.3333 s, sd
 5/sqrt(18) = 1.1785 s**, now carried in `analytic.ref` and recomputed by `test_cases.cpp`.
 
+UNREPRODUCIBLE (2026-12-10, `57176b3e`): the install lag over the twenty seeds was measured by a
+start-draw probe run in the reference VM that is kept outside the tree
+(`~/netlab-oracles/opnet/ema/src/nlrip_startdraw_probe.sh`); the closed form and both sides' rows
+in the table below do not depend on it.
+
 | | mean | sd |
 |---|---|---|
 | closed form | 8.3333 | 1.1785 |
@@ -2706,6 +2711,8 @@ independent quantities are really compared"):
   fact that nothing queues. Our own framing and serialisation are guarded where they are
   observable instead: `sim/modules/ip/tests/test_ppp_framing.cpp` pins the SIZE our IP puts on the
   wire on a PPP interface, add path and strip path separately.
+  UNREPRODUCIBLE (2026-12-10, `bf490d8d`): taken on a hand-modified build that is not in the tree;
+  `sim/validation/cases/ip-forward-chain.md` carries the same figure and the same label.
 
 ### What the capture was actually worth: two parameters that were wrong
 
@@ -3104,6 +3111,8 @@ line should be read, both measured after the capture and both recorded in the ca
   not on the nominal p. The restricted range does not explain the measured differences either: the
   reference's mean draw is 7.4962 s against 7.5, and the compared count rises 1.613 writes per
   second of phase, i.e. a bias of 1.2 bits where the measured difference is -192.
+  UNREPRODUCIBLE (2026-12-10, `8cbaa01e`): a hand analysis with no producer;
+  `sim/validation/cases/ospf-convergence.md` carries the same figures and the same label.
 
 The two convergence durations are deterministic on both sides - all ten runs of each give exactly
 5 s - so they take the exact branch of the verdict rule, no t-test involved, and the sampling
@@ -4387,6 +4396,9 @@ before, udp  first: fields=15  RSVP Parameters=yes  Want Indication=yes  set_int
 after,  either:     fields=15  RSVP Parameters=yes  Want Indication=yes  set_int(0) -> ok       transport sees want_indication=0
 ```
 
+UNREPRODUCIBLE (2026-12-17, `a1f378f8`): the program that printed these lines was never committed,
+and the "before" code is gone.
+
 `RSVP Parameters` is written only as nil, and only by `udp`, so losing it cost nothing at run time —
 but it is the reference's attribute and `apps` lacking it was still a gap.
 
@@ -4785,6 +4797,8 @@ constant -- and its mechanism **was** established by completing the 2 x 2, one r
 |---|---|---|
 | physical c | 0.859557, 38 starts | 0.859557, 38 starts |
 | reference 3.0e8 | **0.890585, 0 starts** | **0.859557, 38 starts** |
+
+UNREPRODUCIBLE (2026-12-21, `07490b7d`): measured on a variant of the test that was not committed.
 
 Under the reference's velocity the propagation delay over a round distance is an exact submultiple
 of the 20 us slot (1 m is 3333.33 ps and 20 000 000 / 3333.33 is exactly 6000), and the ten

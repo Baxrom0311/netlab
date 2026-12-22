@@ -401,6 +401,8 @@ and program families, plus the `oms_pr_` process registry.
     are inherent, so the store has to be globally reachable and synchronised. What would help, if
     the volume ever rose by some four orders of magnitude, is sharding the mutex by module objid,
     which the handle layout `(module << 32) | counter` already supports.
+    UNREPRODUCIBLE (2026-12-10, `b478a49a`): measured on a structural replica that is not in the
+    tree.
 12. **A failed node's IGMP timers re-arm rather than being cancelled.** See spec 29.11: the
     reference kernel disables the module, so the interrupt is never delivered and the reference
     model has no failure code of its own to compare against. PIM-SM cancels and restarts, the

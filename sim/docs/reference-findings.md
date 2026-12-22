@@ -2141,6 +2141,9 @@ should not spend it again.
   10 + 304 + 10 + 18848 + 10 + 304 = **19 486 us**, under a third of the 65 535 us ceiling. So the
   clamp was **dead code**, not a live defect. Its removal still ships, because it is the same two
   lines as the rounding, but **W6 rests on the rounding half alone** and that half is measured.
+  UNREPRODUCIBLE (2026-12-20, `3c7e89c2`): the clamp measurement came from a test that was retired
+  and, as this entry says, does not run on the merged tree; the CTS figure above is asserted by the
+  wireless suite.
 
 ### W7 — the tie-break that lets a backoff expiring into a reception win is absent
 
@@ -7712,6 +7715,9 @@ should not spend it again.
   | `mpls_session_mgr` | initialized | 10 |
   | `ip_dispatch` | cmn_rte_tbl | 1 |
 
+  UNREPRODUCIBLE (2026-12-20, `3b503856`): the per-model clash table came from an instrumented
+  `FsmEngine` that was not committed.
+
   (`amb`/b, 1, is the synthetic model in `test_fsm.cpp` that exercises this line on purpose and is
   not a shipped model.) `netlab_apps_tests` reports none at all. Failing the process on a clash
   would therefore stop almost every scenario in the tree, so the fix is not in this function: each
@@ -9571,6 +9577,8 @@ should not spend it again.
   product compiles -- and `ethernet/ethernet_mac_v2.pr.c:595-600` calls `ethernet_mac_error` for an
   invalid transmitter-channel objid and then reads an attribute off that same objid on the next
   line. Both are now unreachable at the boundary; neither was found by a compiler.
+  UNREPRODUCIBLE (2026-12-21, `4ce589e8`): the census has no tool in the tree; the method is
+  described in the pull request only.
 - **Shape (b), the lock, is rare and badly placed.** Across all 555 sources only **three** sites
   reach `op_sim_end` with a spinlock held: `oms_pr.ex.c:149` and `:761` (above) and
   `tpal/tpal_api.ex.c:484`, where `tpal_support_error` sits between the acquire at `:439` and the

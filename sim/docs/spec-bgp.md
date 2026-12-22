@@ -23,6 +23,8 @@ figure of "36 of 31 976" in this header was not reproducible and has been replac
 measured one. No OPNET text, code, comment, documentation sentence or model file is reproduced here
 or anywhere in this repository.
 
+UNREPRODUCIBLE (2026-12-09, `e2f929a4`): the replacement figure names no command.
+
 ## Fact-check record
 
 This document was written by one agent and then **independently fact-checked, claim by claim,

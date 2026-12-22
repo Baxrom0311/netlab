@@ -313,6 +313,7 @@ What follows, and what does not:
   1.443/0.907 - the ratio of the true phase spread to the swept one, which is the crudest
   defensible correction - moves the three TOST p-values to 1.3e-3, 2.1e-3 and 5.7e-5, still far
   below α = 0.05. This is a sensitivity check, not a confidence statement.
+  UNREPRODUCIBLE (2026-12-10, `8cbaa01e`): a hand analysis; no producer was committed.
 * **The restricted range does not explain the measured differences.** The reference's mean draw is
   7.4962 s against the distribution's 7.5, and the compared count rises 1.613 writes per second of
   phase, so the induced bias is 0.006 writes - 1.2 bits on a sum where the measured difference is
@@ -560,6 +561,9 @@ What it builds, and the four things that had to be measured to build it:
    report a cycle that closes at t = 125 s. Two mistakes, in one attribute-setting call (the
    generator API's own names for all of this are in `~/netlab-oracles/opnet/ema/README.md`, where
    the call-level recipe belongs; `sim/CONTRACT.md` keeps them out of this repository):
+
+UNREPRODUCIBLE (2026-12-10, `cfbbc720`): the first form of the generator was superseded and not
+kept, and no command was recorded.
 
    * `Failure/Recovery Modeling` was declared as a toggle **with** a symbol map and set by
      *contents*. The installed node model promotes it from the failure node's own

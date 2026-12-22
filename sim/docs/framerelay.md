@@ -288,6 +288,9 @@ rate variants live somewhere these two searches did not reach, or they do not ex
 settles it, nothing in this module should rest on F8. Nothing currently does: link data rates here
 come from the module's own `port rate` attribute (section 9, open item 13), not from a link model.
 
+UNREPRODUCIBLE (2026-12-10, `926e326f`): an interactive directory listing in the reference VM; the
+command was not recorded.
+
 **F9 — there is no LMI.** A search across every file of the suite for LMI, Q.933 and Annex D found
 nothing. PVC setup is done with proprietary in-band administrative frames that build the switching
 tables at run time. Static PVCs from the model are therefore the faithful design, not a shortcut —
@@ -378,6 +381,9 @@ unbiased form gives 0.5, 1, 1.667, 2.5, 3.5. Ours used to divide by n-1, so it w
 n/(n-1) too large: **2x at the second frame, 1.5x at the third, 10 % at the tenth, under 1 % past
 the hundredth**.
 
+UNREPRODUCIBLE (2026-12-20, `8c000a45`): printed by a probe program run in the reference VM
+(`NLRNGmk.em.c`) that is not in the tree.
+
 One thing is deliberately **not** copied: the reference's summation,
 `sample_sq_sum/n - average*average`. The same probe fed it `1000.0 + 1e-6*i` for i = 0..3 and got
 **-1.1641532182693481e-10** -- a negative variance, two orders of magnitude outside the
@@ -385,6 +391,9 @@ One thing is deliberately **not** copied: the reference's summation,
 variance of 1.25e-12. We keep Welford's summation, so we match its value and not its round-off.
 `sim/modules/atm/src/stats.cpp:32-39` already divided by n and clamped; framerelay was the odd one
 out. See `reference-findings.md` U3.
+
+UNREPRODUCIBLE (2026-12-20, `8c000a45`): printed by the same probe program (`NLRNGmk.em.c`), which
+is not in the tree.
 
 Cloud, local (6): `Frame Relay Cloud.Packet Latency (sec)`, `.Traffic Dropped (packets/sec)`,
 `.Traffic Received (bits/sec)`, `.Traffic Forwarded (bits/sec)`,
@@ -442,6 +451,9 @@ buffer capacity, `Maximum Frame Size`'s default and both of its bounds, all thre
 frame sizes, the 17/12/6/35 statistic counts, `FRC_DLCI_MIN`, `FRC_DLCI_AUTO_ASSIGN`, and 23 of the
 24 reference citations -- including all four byte offsets into `frms_switch_v2.pr.m`, which FR-D10
 rests on and which are exact.
+
+UNREPRODUCIBLE (2026-12-22, `053a319f`): the tally of this audit was kept by hand; the list of the
+84 items is not in the tree.
 
 One of the fourteen is the kind this audit existed to find. The discard-ladder row said "3 refused
 at 9000 bits, 10 queued" where the test asserts `dropped_total() == 2` and `frames_out == 11`.
@@ -1129,6 +1141,10 @@ and error lists, keyed by module name. That program was built four ways and run 
 * (partitions, threads) of (1,1), (2,2), (4,4), (8,8), (4,1) and (1,8), at unbounded run-ahead,
   plus (8,8) and (2,4) at each of `max_run_ahead` 0, 1 ms and unbounded.
 
+UNREPRODUCIBLE (2026-12-10, `63d99926`): the standalone program of the paragraph above was never committed, so
+its 11 640 samples and 299 678 bytes cannot be re-taken; the list of builds and configurations is
+kept because the re-take below runs the same list.
+
 **Re-taken 2026-12-22 from a committed program (issue #267; finding F12, now closed).** The digest
 is written by a hidden case at the end of `sim/modules/framerelay/tests/test_review_determinism.cpp`,
 which runs the suite's own two-cell scenario over the list above, requires every configuration to
@@ -1241,6 +1257,8 @@ when they are free to diverge. Treating that 0 as proof of lockstep would be wro
    published figure, so the published figure was the lucky order. `advance_to` now records the
    boundary it crossed and the total the interval ending there reached, and `close_interval`
    reports that instead of advancing again. Both orders now agree and both give 20 000.
+   UNREPRODUCIBLE (2026-12-10, `9dc2ba13`): the behaviour of the code before the fix, which no
+   commit id identifies; the suite asserts the fixed behaviour.
 2. `fr_switch::write_congestion` wrote the verdict for whichever output port the frame in hand was
    bound for, not the switch's state, so a frame bound for a quiet port cleared
    `Frame Relay.Network Congestion Status` while another port was still over its threshold.
@@ -1249,6 +1267,8 @@ when they are free to diverge. Treating that 0 as proof of lockstep would be wro
    OR over the switch's own ports, and the arrival path's "below Enable congestion status" branch
    no longer implies an exit from the congested state — the ladder's exit is `Disable congestion
    status`, which only the falling edge tests.
+   UNREPRODUCIBLE (2026-12-10, `9dc2ba13`): a measurement of the code before the fix, which no
+   commit id identifies; the suite asserts the fixed shape.
 3. A frame offered to a PVC whose DLCI does not fit the 10-bit field was destroyed without
    touching any counter and without a log line, while `frames_offered` had already been
    incremented — so the module's own accounting did not add up and the loss was invisible. The
