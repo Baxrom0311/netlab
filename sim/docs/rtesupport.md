@@ -125,7 +125,7 @@ by hand entry by entry, with hand-computed install times (`|i − j| × link del
 hand-computed convergence time of `(N−1) × link delay`, a redistribution scenario in which a second
 protocol takes every prefix over at distance 110 and leaves the first as the backup, a
 failure/recovery scenario that promotes a static backup and then loses the prefix again, and an
-interface failure that withdraws its connected and local routes.
+interface failure that withdraws its connected and local routes. (Count recorded 2026-12-10 in `20e1bb29`.)
 
 `test_regressions.cpp` holds one case per defect the module's three wave-4 reviewers found, each
 named after it and each written so that it fails on the code as it stood before the fix. Where the

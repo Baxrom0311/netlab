@@ -502,7 +502,7 @@ now dated where they have drifted.
 | Policing split, 200 kbit/s into CIR 64 kbit/s, Bc 6400, Be 3200, 100 frames of 1000 bits over five intervals | 30 conforming, 15 tagged, 55 discarded; 45 000 bits forwarded, 55 000 discarded | `tests/test_policing.cpp` |
 | Forwarded bits per interval under the above | 9000 = Bc + Be − 600 | as above |
 | First-interval allowance | 6 conforming, 3 tagged, 3 discarded from a 12-frame burst at t = 0 | as above |
-| Hard interval boundary | 7 frames at 0.099 s and 7 at 0.101 s with Bc 6400, Be 0 → 12 through, 2 dropped | as above |
+| Hard interval boundary | 7 frames at 0.099 s and 7 at 0.101 s with Bc 6400, Be 0 → **13 conforming, 1 discarded** (this row read "12 through, 2 dropped" until 2026-12-22: the test was rewritten for finding F4 on 2026-12-20, when frames began to be charged as the line takes them, and the row was not) | as above |
 | No refund of discarded bits | a 72-bit frame is still discarded after the counter reaches 3200 against Bc 2000 | as above |
 | Shaping drain, 30 frames of 125 bytes, auto increment 800 bytes/interval | last frame delivered between 0.4 s and 0.7 s against a burst that ended at 0.145 s | as above |
 | Bounded shaping queue of 4 against a 20-frame burst | 4 sent, 16 refused, 0 policed | as above |
@@ -516,7 +516,7 @@ now dated where they have drifted.
 | `Outbound Utilization` of a 1000-bit frame on a 64 kbit/s CIR | 1.5625 %, as a wave 647 668 **ns** wide | `tests/test_policing.cpp` |
 | `Inbound Utilization` of a 928-bit packet in a 1000-bit frame arriving on a T1 | 100 * 928 / 1 544 000 % = 0.060104 %, on the span the payload occupied; the same frame's `Outbound Utilization` at its sender is 100 * 1000 / 1 544 000 % = 0.064767 % (F5) | `tests/test_review_fidelity.cpp` |
 | IP over FR delay | two T1 serialisations of 4232 bits + two 1 ms propagations, exact to the picosecond | as above |
-| Policing of IP traffic, CIR 64 kbit/s, Bc 8464, Be 0, six 4232-bit datagrams in one interval | 2 conforming, 4 discarded; 2 delivered to the far IP layer | as above |
+| Policing of IP traffic, CIR 64 kbit/s, Bc 8464, Be 0, six 4232-bit datagrams 1 ms apart | **4 conforming, 2 discarded; 4 delivered to the far IP layer** (this row read "2 conforming, 4 discarded; 2 delivered" until 2026-12-22; same F4 rewrite of 2026-12-20, same omission) | as above |
 | Determinism | bit-identical digest of every statistic sample, scalar, global series and log line for (partitions, threads) ∈ {1,2,4} × {1,4}, on a 4-FRAD / 3-switch network with a DS0 bottleneck, a policed PVC above CIR, a zero-CIR PVC and a shaped PVC | `tests/test_determinism.cpp` |
 | Determinism with the kernel's run-ahead open | the same, over (partitions, threads) ∈ {1,2,4,8} × {1,2,4,8} and `max_run_ahead` ∈ {0, one link delay, unbounded}, on a 14-node / 8-PVC / two-bottleneck network, with the build order of the two halves reversed and with each half run alone; 1091 windows pinned vs 441 with the cap lifted (measured 2026-12-22; 1040 and 418 when the review took them), so the regimes really differ | `tests/test_review_determinism.cpp` |
 | Module test suite | **102 cases, 118 151 assertions**, all passing; GCC 15.2.0, Debug + ASan/UBSan, measured 2026-12-22 on `d9358e54` | `netlab_framerelay_tests` |
@@ -659,12 +659,43 @@ Three things, none of which the section said before:
   100 ms intervals each; `(943 525 - 140 815) / (991 x 40.5 s)`), so at 992 PVCs 85 % of the events
   of this run are timers of PVCs that carried nothing. With zero-CIR PVCs, which have no interval,
   the event count is the same at every size and what is left is the lookup.
-* **The lookup is not linear in the PVC count on this machine.** From 1 to 256 PVCs it costs
-  0.9 µs a frame, 3.6 ns per PVC; from 256 to 992 it costs another 31.7 µs, 43 ns per PVC. The
-  first invocation read the same shape (3.31, 3.30, 3.43, 4.22, 29.6). The per-PVC state the scan
-  walks is large when every PVC has its own statistic set (10.8 kB each, above), so a cache effect
-  is the obvious candidate; **that was not investigated**, and until it is, "below a hundred PVCs
-  the scan is not measurable" is the part of the old conclusion that stands. Open item 12.
+  **This is ours and not the reference's default** (read 2026-12-22, finding F13): the reference
+  runs a Tc timer on every PVC only under `FR Sim Efficiency Mode` = "No Sim Efficiency". Its
+  default is "Timer Management Efficiency", under which a policing PVC schedules no timer at all
+  and closes its interval lazily when the next frame arrives, so an idle PVC there costs nothing.
+* **The lookup is not what grows, and the table above does not measure it** (settled 2026-12-22;
+  what stood here said the lookup cost 43 ns per PVC above 256 PVCs, "a cache effect is the obvious
+  candidate; that was not investigated"). `netlab_framerelay_tests "[measure][lookup]"` runs the
+  same network three more ways: with the traffic on the FIRST PVC, which the scan finds at once;
+  with per-PVC statistics off (`pvc_statistic_limit` 0); and with no traffic at all. Release build
+  without sanitizers, GCC 15.2.0, on `a333df24` plus that case, median of five runs each, load
+  average 7.8 to 8.6 on 32 cores, the second of two invocations (the first, at load 11 to 13, read
+  the same to 3 %):
+
+  | PVCs | no traffic, statistics on: wall ms min / median / max | no traffic, statistics off: ms | µs per frame, traffic on first PVC | on last PVC | on last PVC less the no-traffic run | statistics off: first | last |
+  |---|---|---|---|---|---|---|---|
+  | 256 | 13.092 / 13.154 / 14.246 | 0.860 | 3.781 | 3.944 | 3.29 | 2.967 | 3.159 |
+  | 384 | 27.921 / 28.230 / 28.540 | 1.424 | 4.515 | 4.790 | 3.38 | 3.000 | 3.235 |
+  | 512 | 49.532 / 50.630 / 52.772 | 2.025 | 5.596 | 5.916 | 3.38 | 3.029 | 3.322 |
+  | 640 | 88.611 / 91.097 / 92.269 | 2.768 | 7.935 | 8.227 | 3.67 | 3.079 | 3.442 |
+  | 768 | 173.674 / 175.327 / 183.304 | 3.615 | 11.969 | 12.292 | 3.53 | 3.075 | 3.487 |
+  | 896 | 303.120 / 307.481 / 315.193 | 4.532 | 19.001 | 19.362 | 3.99 | 3.200 | 3.607 |
+  | 992 | 448.844 / 460.181 / 463.836 | 5.410 | 25.994 | 26.776 | 3.77 | 3.208 | 3.704 |
+
+  Three readings. **The scan costs about 0.5 µs a frame at 992 PVCs** - the difference between the
+  traffic being on the last PVC and on the first, 0.78 µs with statistics on and 0.50 with them off
+  - which is 0.5 to 0.8 ns per PVC and linear. **What grows is paid once, before the first frame:**
+  the same network with no traffic takes 460 ms at 992 PVCs, which over 20 000 frames is 23.0 of
+  the 26.8 "µs per frame", and taking it off leaves 3.3 to 4.0 µs at every size. **And that one-off
+  cost is registering the statistics**: with them off it is 5.4 ms. It is worse than quadratic in
+  the statistic count - 3.9 times the PVCs cost 35 times as long - and the cause is in the kernel
+  layer, not here: `ProcessorModule::stat_reg` (`sim/modules/process/src/module.cpp`) looks for an
+  existing registration by walking every statistic the module already has and comparing owner,
+  name, index and scope, so registering n statistics makes n^2 / 2 string comparisons, and a FRAD
+  with 992 PVCs registers 16 864. Any module that registers statistics per connection pays this;
+  it is 13 ms at 256 PVCs and nobody would have seen it below that. **It is not fixed here** - an
+  index in `stat_reg` is a change to every model's start-up and belongs in its own pull request.
+  Open item 12 is corrected to match.
 * **The policed column's first row is 6.2 µs where the zero-CIR column's is 3.4 µs for the same
   work** (140 815 events against 140 005). The same policed row read 3.4 µs in the first
   invocation, when it ran before the 992-PVC scenarios instead of after them. So the absolute level
@@ -1032,10 +1063,14 @@ Plainly, so that nobody has to discover it from a failing run:
     `netlab::results` / `netlab::process` as a windowed or write-through sample store, not here.
     Nothing in this module should start dropping samples on its own.
 12. **The inbound PVC lookup is a linear scan.** `fr_access::pvc_by_port_dlci` walks the PVC list
-    for every arriving frame, measured at 1.6 ns per PVC scanned (section 7.1), where the switch
-    resolves `(port, DLCI)` through an ordered `std::map`. It is a quarter of the per-frame cost at
-    the module's ceiling of 1024 PVCs and immeasurable below a hundred, so it is recorded rather
-    than fixed; an `fr_access` that is ever given hundreds of PVCs wants the same ordered map.
+    for every arriving frame, where the switch resolves `(port, DLCI)` through an ordered
+    `std::map`. Measured on 2026-12-22 at 0.5 to 0.8 ns per PVC scanned (section 7.1,
+    `"[measure][lookup]"`): 0.5 to 0.8 µs of a 3.7 µs frame at 992 PVCs, and not measurable below
+    a few hundred. So it is recorded rather than fixed. The figures that stood here - "1.6 ns per
+    PVC" from the uncommitted program, and section 7.1's later "43 ns per PVC above 256" - were
+    respectively unreproducible and wrong: the second was the one-off cost of registering 16 864
+    statistics, divided by the number of frames. **That** cost is the thing an `fr_access` with
+    hundreds of PVCs meets first, and it is `ProcessorModule::stat_reg`'s, not this module's.
 13. **`Frame Relay.Network Congestion Status` is per switch, not per network** — and, since
     finding F7 was fixed on 2026-12-20, per evaluated buffer within a switch, which is what the
     reference writes. Each `fr_switch` writes into the shared global statistic the band of the one
@@ -1108,16 +1143,16 @@ This module's own suite, with the review's changes, in four configurations:
 
 | build | result |
 |---|---|
-| GCC + ASan/UBSan | 73 cases, 117 179 assertions, all passed |
+| GCC + ASan/UBSan | 73 cases, 117 179 assertions, all passed (Count recorded 2026-12-10 in `8a72df76`.) |
 | Clang + ASan/UBSan | passed (57 s in the repository run) |
-| GCC + TSAN | 73 cases, 117 179 assertions, all passed, no race reported |
-| GCC `-O2 -DNDEBUG`, no sanitizers | 73 cases, 117 179 assertions, all passed |
+| GCC + TSAN | 73 cases, 117 179 assertions, all passed, no race reported (Count recorded 2026-12-10 in `8a72df76`.) |
+| GCC `-O2 -DNDEBUG`, no sanitizers | 73 cases, 117 179 assertions, all passed (Count recorded 2026-12-10 in `8a72df76`.) |
 
 The builder's figure was 61 cases / 115 674 assertions. Nothing was removed, weakened or
 re-banded; the twelve extra cases are additions. All three sanitizer builds compile the module
 with zero warnings under `-Werror -Wconversion`. Six consecutive runs of the module suite in
 randomised case order (`--order rand`, seeds 1–6) gave the same 117 179 assertions each time, so
-none of the new cases depends on another having run first.
+none of the new cases depends on another having run first. (Count recorded 2026-12-10 in `8e086c72`.)
 
 **The determinism evidence was taken in the easiest mode.** `tests/test_determinism.cpp` builds
 its network with `NetworkConfig::end_lookahead` left at zero, which sets the kernel's
@@ -1143,7 +1178,10 @@ and error lists, keyed by module name. That program was built four ways and run 
 
 UNREPRODUCIBLE (2026-12-10, `63d99926`): the standalone program of the paragraph above was never committed, so
 its 11 640 samples and 299 678 bytes cannot be re-taken; the list of builds and configurations is
-kept because the re-take below runs the same list.
+kept because the re-take below runs the same list. **"Nine ways" does not match that list, which
+names eleven distinct configurations** (six pairs at unbounded run-ahead, plus (8,8) and (2,4) at
+each of three run-aheads, one of which is already among the six); the 36 digests published below
+are four builds times nine, so two of the eleven were not run, and which two was not recorded.
 
 **Re-taken 2026-12-22 from a committed program (issue #267; finding F12, now closed).** The digest
 is written by a hidden case at the end of `sim/modules/framerelay/tests/test_review_determinism.cpp`,
@@ -1153,8 +1191,8 @@ give the same bytes, and writes them out:
     NETLAB_MEASURE_DIR=<dir> netlab_framerelay_tests "[measure][digest]"
     md5sum <dir>/framerelay-two-cell-digest.txt
 
-The list above is **eleven** distinct configurations, not nine - six pairs at unbounded run-ahead
-and (8,8) and (2,4) at each of three run-aheads share one entry - and the case runs all eleven.
+The case runs all **eleven** configurations of the list above (six pairs at unbounded run-ahead,
+and (8,8) and (2,4) at each of three run-aheads, which share one entry with the six).
 Built five ways with GCC 15.2.0 on `1a0b67d8` plus that case, one run each:
 
 | build | `policer.cpp` compiled with | runs | bytes | MD5 |

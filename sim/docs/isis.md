@@ -176,7 +176,7 @@ hand-computed event times and costs: T-1 to T-3, T-5 to T-10, T-12, T-12b, T-13 
 T-27, T-28 to T-33 and the determinism test T-34 over 1/2/4 partitions and 1/2/4/8 threads,
 plus the administrative weight with its per-prefix override, a redistribution interrupt that
 arrives before the start time, and a four-router diamond whose route table, failure time
-(60.000 + 0.1 + 0.5) and recovery are all hand-computed.
+(60.000 + 0.1 + 0.5) and recovery are all hand-computed. (Count recorded 2026-12-10 in `5a5b27b0`.)
 
 The regression cases the wave-4 review added, each named after the defect it would have caught:
 

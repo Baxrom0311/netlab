@@ -2388,8 +2388,10 @@ say.
 **One thing found that is not about sampling.** `eth-coax-collisions` was re-run here and returns
 **4 pass, 0 fail, 6 inconclusive** (exit 2 - a completed run, not a timeout; `b2.mac` frame delay is
 -12.1277 % and inconclusive rather than failing). That **agrees exactly** with section 8 of the case
-document and with the regex pinned in `sim/modules/validate/CMakeLists.txt:192`, both of which record
-the move to 4/0/6 on 2026-12-17 - so the documents are current and the gate is honest.
+document and with the `PASS_REGULAR_EXPRESSION` of the ctest `netlab_validate_case_eth_coax_collisions`
+in `sim/modules/validate/CMakeLists.txt` (this said `:192` until 2026-12-22, which was the test's
+`COMMAND` line and not the regex; the test is named here instead of a line, because the line has
+moved twice since), both of which record the move to 4/0/6 on 2026-12-17 - so the documents are current and the gate is honest.
 
 What was stale is the case's own `seeds_arithmetic_ok` string, written when the verdict was 4/5/1.
 It told a future re-capture to *"check that the verdict is the same 4 pass / 5 fail / 1
@@ -4349,7 +4351,7 @@ rule rather than for a bug. **5 disagreements became 4, and 16 agreements became
 orders, that the format has five attributes with `hsrp_info` last and unsigned, that the four
 integers are width-free, and that `arp`'s write round-trips. Checked by removing the attribute from
 `ethernet` again: the census case failed and named `ip_mac_req`, and the new case failed at the
-write. **81 assertions in 4 test cases** after the fix.
+write. **81 assertions in 4 test cases** after the fix. (Count recorded 2026-12-17 in `b87bd553`.)
 
 **Still open: `ip_arp_req_v4`.** Here `ip` is the faithful one. `ip/ip_arp_req_v4.ic.m` declares
 four attributes and `next_addr` is a `structure`, so `ip`'s single handle is the right shape and
@@ -4422,7 +4424,7 @@ orders, the three field counts (15, 8 and 5), the positions of `RSVP Parameters`
 `Application Type`, `Want Indication`, `interface received`, `Protocol` and `Server Type`, and that
 a written 0 for `Want Indication` reads back as 0. **110 assertions in 5 test cases.** Checked by
 removing `Want Indication` from `apps` again: the census case failed and named `tpal_req`, the new
-case failed, and `udp::formats::register_all` returned the conflict instead of yielding.
+case failed, and `udp::formats::register_all` returned the conflict instead of yielding. (Count recorded 2026-12-17 in `a1f378f8`.)
 
 **What is left.** `ip_arp_req_v4`, the one remaining pin, where `ip` is the faithful one and `arp`'s
 three flat address attributes are a decomposition of the reference's single `structure`. That is a
@@ -4491,7 +4493,7 @@ five, with the same condition and executive names and the same transition labels
 orders, the six attributes with their kinds in order, and that the handoff round-trips: family 4 in
 and 4 out, 192.168.0.1 in and out, `next_addr v6` unset. **145 assertions in 6 test cases.** Checked
 by putting `ip`'s `next_addr` back to `int_(..., 64)`: the census case named `ip_arp_req_v4` and the
-new case failed.
+new case failed. (Count recorded 2026-12-17 in `e8ac88ab`.)
 
 ---
 

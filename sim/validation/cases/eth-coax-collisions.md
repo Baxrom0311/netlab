@@ -829,7 +829,7 @@ and it moves in the direction section 10.4 predicted it would: our collision cou
 the reference's than the uncorrected file said. `netlab_validate_tests` passes whole (140 cases,
 24 753 assertions), including the band-sizing check in
 `test_case_eth_coax_collisions.cpp`, which is computed from the captured spread and therefore sees
-the new numbers.
+the new numbers. (Count recorded 2026-12-12 in `bc8f65eb`.)
 
 ## 13. The seven-state deference model, and what it did to this case (2026-12-17)
 
