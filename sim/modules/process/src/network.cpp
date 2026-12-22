@@ -484,6 +484,49 @@ KpResult<int> Network::run_odb_command(std::string_view command, std::string_vie
     return proc(arg, state);
 }
 
+// ---- ODB debug state ---------------------------------------------------------------------
+// Both predicates test debug_mode_ first, as `op_kp_cover.h:1564-1565` does with `SimE_Debug`.
+void Network::set_debug_mode(bool on) {
+    std::lock_guard lk(mu_);
+    debug_mode_ = on;
+}
+
+bool Network::debug_mode() const {
+    std::lock_guard lk(mu_);
+    return debug_mode_;
+}
+
+void Network::set_global_trace(bool on) {
+    std::lock_guard lk(mu_);
+    global_trace_ = on;
+}
+
+void Network::enable_trace_label(std::string label) {
+    std::lock_guard lk(mu_);
+    trace_labels_.insert(std::move(label));
+}
+
+void Network::disable_trace_label(std::string_view label) {
+    std::lock_guard lk(mu_);
+    if (auto it = trace_labels_.find(label); it != trace_labels_.end()) trace_labels_.erase(it);
+}
+
+bool Network::trace_label_active(std::string_view label) const {
+    std::lock_guard lk(mu_);
+    if (!debug_mode_) return false;
+    return trace_labels_.find(label) != trace_labels_.end();
+}
+
+bool Network::global_trace_active() const {
+    std::lock_guard lk(mu_);
+    return debug_mode_ && global_trace_;
+}
+
+std::vector<std::string> Network::trace_labels() const {
+    std::lock_guard lk(mu_);
+    return {trace_labels_.begin(), trace_labels_.end()};
+}
+
 std::vector<std::string> Network::odb_commands() const {
     std::lock_guard lk(mu_);
     std::vector<std::string> out;

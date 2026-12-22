@@ -212,3 +212,53 @@ TEST_CASE("the cache never depends on container iteration order", "[arp][determi
     const Outcome first = run_scenario(2, 4);
     for (int i = 0; i < 4; ++i) CHECK(run_scenario(2, 4).cache == first.cache);
 }
+
+// ---- tracing must not change what the run does, or depend on the thread count (#256) ----------
+// The ODB label gate became settable in #256, which makes trace output observable state, and the
+// determinism contract covers observable state. So it is measured rather than assumed: the same
+// scenario with the `arp` label on must give the same lines under every partition/thread pair.
+// The label is set BEFORE the run, which is the rule sim/docs/process.md section 13 states.
+TEST_CASE("an enabled trace label is deterministic across thread counts", "[arp][determinism][odb]") {
+    const auto traced_lines = [](std::uint32_t partitions, std::uint32_t threads) {
+        NetworkConfig cfg;
+        cfg.seed = 7;
+        cfg.partitions = partitions;
+        cfg.threads = threads;
+        Fixture fx(cfg);
+        // Without this ARP resolves in "simulation efficiency" mode and sends no request at all,
+        // so there is nothing to trace: the first draft of this test read as a trace-gate failure
+        // when it was a scenario that never exercised the traced path.
+        fx.set_sim_efficiency(false);
+        fx.net().set_debug_mode(true);
+        fx.net().enable_trace_label("arp");
+
+        const char* names[] = {"A", "B", "C"};
+        const char* addrs[] = {"10.0.0.1", "10.0.0.2", "10.0.0.3"};
+        for (std::size_t i = 0; i < 3; ++i) {
+            HostSpec s;
+            s.name = names[i];
+            s.ip = ip(addrs[i]);
+            s.mac = static_cast<int>(i) + 1;
+            s.partition = static_cast<kernel::PartitionId>(static_cast<std::uint32_t>(i) % partitions);
+            (void)fx.add_host(s);
+        }
+        fx.connect_all(us(20));
+        fx.script(fx.host(0), {IpRequest{sec(1.0), ip("10.0.0.2"), 500},
+                               IpRequest{sec(2.0), ip("10.0.0.3"), 600}});
+        fx.script(fx.host(1), {IpRequest{sec(1.5), ip("10.0.0.3"), 550}});
+        REQUIRE(fx.run(sec(10.0)));
+        std::vector<std::string> out;
+        for (const std::string& l : fx.net().logs())
+            if (l.find("arp: ") != std::string::npos) out.push_back(l);
+        return out;
+    };
+
+    const std::vector<std::string> base = traced_lines(1, 1);
+    // Without this the five comparisons below could all be empty == empty.
+    CHECK_FALSE(base.empty());
+    CHECK(traced_lines(1, 2) == base);
+    CHECK(traced_lines(1, 4) == base);
+    CHECK(traced_lines(2, 1) == base);
+    CHECK(traced_lines(2, 2) == base);
+    CHECK(traced_lines(3, 4) == base);
+}

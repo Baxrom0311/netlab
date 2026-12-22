@@ -611,6 +611,32 @@ than the lookahead being refused deterministically while the event still fires.
   subqueue reordering and the object state / state-variable lookups on 2026-12-21.
 * `op_dist_load` has no `chi_square`, `extreme`, `laplace`, `logistic`, `power function`,
   `rayleigh` or `scripted` (missing in the `rng` module).
+* **The ODB trace labels can be switched on, but only through the API** (#256, 2026-12-22).
+  `Network::set_debug_mode`, `enable_trace_label` and `set_global_trace` drive
+  `op_sim_debug`, `op_prg_odb_ltrace_active` and `op_prg_odb_trace_active`; nothing wires them to a
+  scenario key or a `netlab run` option yet, so a label is reachable from a test and from embedding
+  code and not from the command line. All three default to off, which is the reference's shipped
+  build (`op_kp_cover.h:1543-1547` defines the gate as the literal `(OPC_FALSE)` without
+  `OPD_ALLOW_ODB`), so nothing changes for a run that does not ask.
+
+  Until #256 the two trace predicates were an unconditional `return false`, and so was
+  `op_sim_debug()`. **A KP that silently answers `false` is worse than one that aborts**: a caller
+  cannot tell "this label is not traced" from "this gate is not implemented", so 33 emission sites
+  across five modules (eigrp 17, rip 6, mpls 6, arp 3, multicast 1) read as working code and emitted
+  nothing, and two of those modules had carried a comment saying the gate was dead for long enough
+  that the comment was quoted as the reason not to look. That is the argument for wiring the gate
+  rather than refusing it, and it is also why the remaining limit above is written as a limit rather
+  than left implied. `op_prg_odb_pktrace_active` was never in this class -- it has always answered
+  from the packet (`pk.tracing()`).
+
+  **Set the labels before the run, not during it.** The three setters take `mu_`, so concurrent use
+  is not a data race, but *when* a label changes relative to events is a model-level question and
+  the answer is not partition-independent: a label flipped mid-run would be read by different
+  partitions at different points in their own progress, so which trace lines exist -- and therefore
+  `Network::logs()` -- could differ by thread count, which the determinism contract forbids. Set
+  before `run_until` and the output is a pure function of the configuration, which is what the
+  tests do and what the reference's own `-debug`/`SimE_Debug` is (a flag fixed for the run). Nothing
+  enforces this yet; it is a rule, not a guard.
 * A cross-partition `Evhandle` is cancellable (`op_ev_cancel` hands the kernel an anti-message),
   but only while the cancellation can overtake the event: `now + D(sender partition, destination
   partition) <= event time`, `D` being the kernel's partition distance (see sim/docs/kernel.md).
