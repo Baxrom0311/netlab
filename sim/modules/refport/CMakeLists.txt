@@ -64,6 +64,10 @@ add_library(netlab_refport
   ref/src/tr_mac_interface.pr.c
   ref/src/fddi_mac_interface.pr.c
   ref/src/Plane.pr.c
+  ref/src/ip_traf_gen.pr.c
+  ref/src/ip_vpn_config.pr.c
+  ref/src/ip_vpn_support.ex.c
+  ref/src/ip_vpn_conf_log_support.ex.c
   ref/src/oms_vlan_support.ex.c
   ref/src/oms_resource_support.ex.c
   ref/src/ams_basetraf_supp.ex.c
@@ -241,6 +245,10 @@ set_source_files_properties(
   ref/src/tr_mac_interface.pr.c
   ref/src/fddi_mac_interface.pr.c
   ref/src/Plane.pr.c
+  ref/src/ip_traf_gen.pr.c
+  ref/src/ip_vpn_config.pr.c
+  ref/src/ip_vpn_support.ex.c
+  ref/src/ip_vpn_conf_log_support.ex.c
   ref/src/oms_vlan_support.ex.c
   ref/src/ams_basetraf_supp.ex.c
   ref/src/oms_pipeline.ex.c
@@ -514,6 +522,15 @@ set_source_files_properties(ref/src/fddi_mac_interface.pr.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS
     "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+# ref/src/ip_vpn_config.pr.c (generated, 2026-12-23):
+#   * -Wformat-overflow, 1 site (:208), GCC alone: sprintf of the two tunnel end names, each a
+#     `char [512]` read from the attribute, and 37 bytes of text into `char str0 [512]`, which two
+#     names longer than 474 bytes between them overrun. Under LTRACE_ACTIVE only, and only for a tunnel row;
+#     the model's default has none. The reference's own; kept as it is.
+set_source_files_properties(ref/src/ip_vpn_config.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>")
 
 # ref/src/oms_dist_support.ex.c: `dist_handle` is genuinely read uninitialised. In the "scripted"
 # branch it is assigned only inside `if (dist_arg_count == 1)` (:191 and :305), and the branch falls
@@ -712,7 +729,9 @@ add_executable(netlab_refport_tests
   tests/test_tr_hub.cpp
   tests/k81_field_width_probe.c
   tests/test_k81_field_width.cpp
-  tests/test_plane.cpp)
+  tests/test_plane.cpp
+  tests/test_ip_traf_gen.cpp
+  tests/test_ip_vpn_config.cpp)
 # tests/tier4_c_probe.c is OURS and is C because it has to include ref/include/ip_rte_support.h,
 # which no C++ file can (tests/tier4_c_probe.h says why). It gets the reference's relaxation for
 # the same reason a ref/src file does: the diagnostics it would raise are all in the reference
@@ -825,6 +844,14 @@ add_test(NAME netlab_refport_refuses_tr_ring_two_partitions
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_tr_ring_two_partitions PROPERTIES TIMEOUT 120)
 # fddi_mac_v4 keeps network-wide state too (finding K80 (a)): two FDDI rings in two partitions.
+# A flow of ip_traf_gen loads its distributions through oms_dist_load, whose first call asks for the
+# installation's PDF file names (ref/src/oms_dist_support.ex.c:525), refused by name.
+add_test(NAME netlab_refport_refuses_ip_traf_gen_flow
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.ip_traf_gen_flow_abort]
+          -DNETLAB_MESSAGE=prg_tfile_name_list_get
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_ip_traf_gen_flow PROPERTIES TIMEOUT 120)
 # Plane's first regular interrupt, at 1 s, reaches op_ima_obj_pos_get, which is refused by name
 # (src/opnet_c_shim.cpp); the refusal aborts, so it runs from a hidden case.
 add_test(NAME netlab_refport_refuses_plane_position

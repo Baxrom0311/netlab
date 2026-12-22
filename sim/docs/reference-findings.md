@@ -11126,6 +11126,20 @@ should not spend it again.
   phase, a voice CLOSE, one TPAL count), `netlab_wireless_tests` finding W7's three measured
   counts. None was diagnosed. The reference's own BGP and applications run under the reference's
   order, so each is an assumption of ours about which same-instant event runs first.
+- **A fourth observable, found 2026-12-23 (branch `sim/fddi-stp`): the four FDDI switches choose
+  bridge address -3.** In `fddi16_switch_adv`, `fddi64_switch_adv`, `fddi16_layer4_switch_adv`
+  and `fddi64_layer4_switch_adv` the bridge's dispatch module precedes the MACs. It reads its
+  ports' addresses in its `init` exit, its fourth invocation at t = 0
+  (`bridges/bridge_dispatch_v2.pr.c:1423-1507`; ours `sim/modules/ethernet/src/bridge.cpp`,
+  `choose_bridge_address`), and a MAC registers its address at its third
+  (`sim/modules/refport/ref/src/fddi_mac_v4.pr.c:4436-4508`, then `:3708-3982`, the record at
+  `:4050`). Under the default order the dispatch's four zero-delay steps all run before any
+  higher-numbered module's third, so both twins choose -3 and our bridge ends the run, "Bridge: duplicate bridge address". The
+  token-ring switches of #291 escaped only because their node models put the bridge after the
+  MACs. Measured under GCC 15.2.0 Debug: under `lineage` and under `bounded` the four complete
+  the same spanning tree as the eight FDDI bridges (bridge addresses 0xFFFF00000000 and ...01,
+  root path cost 19, both ports forwarding, three BPDUs each way in a second), and nothing else
+  in that case moves.
 - **What closing it needs:** the repairs of (g); the kernel cases that pin `(source, seq)` and
   the feed-forward window count rewritten; the default changed and the switch, `Bounded` and the
   conditional refusal deleted; every pin of (b)-(e) moved to the reference's figure.
@@ -11134,6 +11148,8 @@ should not spend it again.
   the reference's); `netlab_device_coverage_tests "[k72]"` (the three refused topologies);
   `netlab_refport_tests "[k69]"` pins the two shared-ring figures as known-wrong, with the
   reference's beside them.
+  `netlab_device_coverage_fddi_twins_lineage` and `_bounded` run the FDDI twins under each order,
+  and the same case under the default pins the four switches at -3 as known-wrong.
 
 ### K73 — the reference charges a packet only for the fields that are set; here every declared field was charged
 

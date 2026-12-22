@@ -46,6 +46,7 @@
 #include "netlab/ethernet/builder.hpp"
 #include "netlab/ethernet/shared.hpp"
 #include "netlab/ethernet/stp.hpp"
+#include "netlab/kernel/event.hpp"
 #include "netlab/process/models.hpp"
 
 namespace fs = std::filesystem;
@@ -72,8 +73,9 @@ std::string read_file(const fs::path& p) {
 // FDDI hubs (60) and the six telecom devices (165).
 // 1552 -> 1848 by `fddi_mac_v4`: the twelve FDDI bridges and switches, 296 of each between them.
 // 1848 -> 1849 by `fddi_mac_interface`: fddi_station_adv, one of each.
-constexpr std::size_t kPtTxObjects = 1849;
-constexpr std::size_t kPtRxObjects = 1849;
+// 1849 -> 1851 by `ip_traf_gen`: ethernet_ip_station_adv and ppp_ip_station_adv, one of each apiece.
+constexpr std::size_t kPtTxObjects = 1851;
+constexpr std::size_t kPtRxObjects = 1851;
 
 // The reference's CPU never frees what a CPU is made of (finding K53 (f)): 610 bytes in 12
 // allocations over the two devices below that carry one, measured in this binary on 2026-12-22.
@@ -108,7 +110,12 @@ extern "C" const char* __lsan_default_suppressions() {
            // list its MAC discovery creates (:520). Measured in this binary on 2026-12-23 by the
            // FDDI station pair with the suppression off: 4062 bytes in 32 allocations, every one
            // under one of those two lines.
-           "leak:fddi_mac_interface\n";
+           "leak:fddi_mac_interface\n"
+           // ip_traf_gen creates its ip_encap_req_v4 ICI once, in its state-variable initialiser
+           // (ref/src/ip_traf_gen.pr.c:139), reuses it for every packet and never destroys it;
+           // the model has no termination block. Measured 2026-12-23 with this line off: 160 bytes
+           // in 4 direct allocations under this line, 14216 bytes in all beneath them.
+           "leak:ip_traf_gen_dispatcher_sv_init\n";
 }
 
 std::vector<model::Model> load_library() {
@@ -346,12 +353,19 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     // no transceiver, so it was one of the 36 transceiver-free one-short devices, and completing
     // it is the only change to that set (measured: each model on its own moved the census by the
     // figures above, on the merge of this branch with origin/main of 2026-12-23).
-    CHECK(have.size() == 105);          // process models in the assembled registry
-    CHECK(c.model_complete == 79);      // D1
-    CHECK(c.buildable == 75);           // D2
-    CHECK(one_short == 63);             // devices exactly one process model short
-    CHECK(one_short_txfree == 35);      // ...of which transceiver-free (the pre-mapping D2 route)
-    CHECK(one_short_d2 == 47);          // ...of which D2 the moment that model lands, under the mapping
+    // Then `ip_traf_gen`, the raw-IP source and sink: registry -> 106, D1 -> 81, D2 -> 77 --
+    // ethernet_ip_station_adv and ppp_ip_station_adv, which lacked only it; one_short -> 61,
+    // one_short_d2 -> 45, partial -> 239, uncovered 81, the control 35 (both have transceivers).
+    // Then `ip_vpn_config`, the VPN configuration object: registry -> 107, D1 -> 83, D2 -> 79 --
+    // `ip_vpn_config` and `IP VPN Config`, one module each, so they had no model at all:
+    // uncovered 81 -> 79, partial 239 unchanged, one_short -> 59, one_short_d2 -> 43, and the
+    // control 35 -> 33 (neither has a transceiver).
+    CHECK(have.size() == 107);          // process models in the assembled registry
+    CHECK(c.model_complete == 83);      // D1
+    CHECK(c.buildable == 79);           // D2
+    CHECK(one_short == 59);             // devices exactly one process model short
+    CHECK(one_short_txfree == 33);      // ...of which transceiver-free (the pre-mapping D2 route)
+    CHECK(one_short_d2 == 43);          // ...of which D2 the moment that model lands, under the mapping
     // The relationships, which must hold whatever those three become.
     CHECK(c.devices == 401);
     CHECK(c.module_less == 4);
@@ -360,8 +374,8 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     CHECK(c.model_complete + c.partial + c.uncovered == c.devices);
     // The two remaining rows of the census table in node-models.md. The identity above fixes
     // their sum and not the split, so the table was published with two rows nothing asserted.
-    CHECK(c.partial == 241);
-    CHECK(c.uncovered == 81);
+    CHECK(c.partial == 239);
+    CHECK(c.uncovered == 79);
     // Every model-complete device has an empty missing list and every other device has a non-empty
     // one: the predicate and the list say the same thing.
     std::size_t complete = 0;
@@ -583,7 +597,7 @@ TEST_CASE("every buildable device instantiates", "[devices][coverage]") {
     // The figure the document publishes for D2. It moves only when a transceiver mapping or a new
     // model lands, and when it moves this line is what makes somebody say so.
     CHECK(buildable.size() == c.buildable);
-    CHECK(c.buildable == 75);  // pinned with the census above and with node-models.md 2a
+    CHECK(c.buildable == 79);  // pinned with the census above and with node-models.md 2a
 }
 
 TEST_CASE("a buildable device is exercised, not merely constructed", "[devices][coverage]") {
@@ -689,8 +703,9 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
     // 65 and 1848 since `fddi_mac_v4`: the twelve FDDI bridges and switches. Here each runs its
     // unconnected branch on every port; joined to its twin, the case at the end of this file.
     // 66 and 1849 since `fddi_mac_interface`: fddi_station_adv, one point transmitter and receiver.
-    // `Plane` has no transceiver and is exercised by the case after the next.
-    CHECK(ran == 66);
+    // `Plane` has no transceiver and is exercised by the case after the next. 68 and 1851 since
+    // `ip_traf_gen`: ethernet_ip_station_adv and ppp_ip_station_adv, one of each apiece.
+    CHECK(ran == 68);
     // The point transmitter and receiver objects those 36 devices hold between them.
     CHECK(pttx == kPtTxObjects);
     CHECK(ptrx == kPtRxObjects);
@@ -736,6 +751,71 @@ TEST_CASE("the tutorial's Plane device keeps its node and waits", "[devices][cov
     void* parent = root->svar("parent_id");
     REQUIRE(parent != nullptr);
     CHECK(static_cast<process::ObjId>(*static_cast<const int*>(parent)) == net.object(plane).parent);
+}
+
+// D3 for the two devices the reference's own ip_traf_gen completed (2026-12-23). Standing alone,
+// with the model's default of no flows, its `init` registers it with IP and the process registry
+// and it blocks in `wait` (refport/ref/src/ip_traf_gen.pr.c:418-447); nothing is sent, so no
+// statistic of it is written. A flow is refused by name (refport/tests/test_ip_traf_gen.cpp).
+TEST_CASE("the two IP stations ip_traf_gen completed run it to its wait state", "[devices][coverage]") {
+    const auto lib = load_library();
+    for (const char* name : {"ethernet_ip_station_adv", "ppp_ip_station_adv"}) {
+        INFO(name);
+        const NodeModel* nm = nullptr;
+        for (const auto* x : devices_of(lib))
+            if (x->name == name) nm = x;
+        REQUIRE(nm != nullptr);
+        process::Network net(process::NetworkConfig{});
+        auto env = std::make_shared<apps::AppsEnv>();
+        register_everything(net, env);
+        ethernet::EthShared shared;
+        ethernet::EthShared::install(net, shared);
+        auto inst = model::instantiate_device(net, *nm);
+        REQUIRE(inst.has_value());
+        const process::ObjId tg = inst->module("traf_gen");
+        REQUIRE(net.run_until(SimTime::from_seconds(1), false));
+        CHECK(net.errors().empty());
+        process::ProcessorModule* m = net.module(tg);
+        REQUIRE(m != nullptr);
+        process::Process* root = m->process(m->root());
+        REQUIRE(root != nullptr);
+        CHECK(root->engine().state_name() == "wait");
+        CHECK(root->engine().invocations() == 1);
+        const auto* sent = net.local_stat(tg, "IP Traffic Generator.Traffic Sent (packets/sec)");
+        CHECK((sent == nullptr || sent->empty()));
+    }
+}
+
+// D3 for the two VPN configuration objects the reference's own ip_vpn_config completed
+// (2026-12-23), `ip_vpn_config` and `IP VPN Config`, one module each. With the model's default of
+// no tunnel, the process waits five times for IP at t = 0 and settles in `parse`, which has no
+// transition (refport/ref/src/ip_vpn_config.pr.c:902-992); refport/tests/test_ip_vpn_config.cpp
+// asserts what it publishes there.
+TEST_CASE("the two VPN configuration objects run to their parse state", "[devices][coverage]") {
+    const auto lib = load_library();
+    for (const char* name : {"ip_vpn_config", "IP VPN Config"}) {
+        INFO(name);
+        const NodeModel* nm = nullptr;
+        for (const auto* x : devices_of(lib))
+            if (x->name == name) nm = x;
+        REQUIRE(nm != nullptr);
+        REQUIRE(nm->modules.size() == 1);
+        process::Network net(process::NetworkConfig{});
+        auto env = std::make_shared<apps::AppsEnv>();
+        register_everything(net, env);
+        auto inst = model::instantiate_device(net, *nm);
+        REQUIRE(inst.has_value());
+        REQUIRE(inst->modules.size() == 1);
+        const process::ObjId id = inst->modules[0].second;
+        REQUIRE(net.run_until(SimTime::from_seconds(1), false));
+        CHECK(net.errors().empty());
+        process::ProcessorModule* m = net.module(id);
+        REQUIRE(m != nullptr);
+        process::Process* root = m->process(m->root());
+        REQUIRE(root != nullptr);
+        CHECK(root->engine().state_name() == "parse");
+        CHECK(root->engine().invocations() == 6);
+    }
 }
 
 TEST_CASE("the devices oms_resource_manager completed run the reference's CPU",
@@ -1422,7 +1502,11 @@ TEST_CASE("each of the fourteen token-ring bridges and switches exchanges BPDUs 
 // before any MAC reaches the REG exit that registers its "address" (its third,
 // ref/src/fddi_mac_v4.pr.c:4436-4508 then :3708-3982, the record at :4050). The reference runs
 // the rounds of one instant in turn, every MAC's third before the dispatch's fourth. Pinned as
-// known wrong.
+// known wrong under this kernel's default order -- and the diagnosis is measured, not argued:
+// under NETLAB_EVENT_ORDER=lineage and =bounded (finding K72's two orders that run the rounds of
+// an instant in turn) the four complete the same spanning tree as the eight, every assertion
+// below, and nothing in the eight changes. The ctest entries
+// netlab_device_coverage_fddi_twins_{lineage,bounded} run this case under each.
 TEST_CASE("each of the twelve FDDI bridges and switches brings up the MAC its twin is linked to",
           "[devices][coverage][fddi][links]") {
     struct Twin {
@@ -1463,7 +1547,7 @@ TEST_CASE("each of the twelve FDDI bridges and switches brings up the MAC its tw
         CHECK(fddi >= 4);
         const auto& a = r.bridges[0];
         const auto& b = r.bridges[1];
-        if (t.switch_dev) {
+        if (t.switch_dev && kernel::default_event_order() == kernel::EventOrder::Source) {
             // Pinned, KNOWN WRONG (finding K72, above): the run ends at the first bridge's choice.
             CHECK(r.ended);
             CHECK(r.end_message == "Bridge: duplicate bridge address");
