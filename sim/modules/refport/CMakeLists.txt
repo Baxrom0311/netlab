@@ -99,7 +99,13 @@ add_library(netlab_refport
   ref/src/pnni_gbl_support.ex.c
   ref/src/pnni_rte_notif_log_support.ex.c
   ref/src/ams_atm_ima_support.ex.c
-  ref/src/ams_atm_rte_support.ex.c)
+  ref/src/ams_atm_rte_support.ex.c
+  ref/src/ams_atm_api.ex.c
+  ref/src/ams_atm_global_support.ex.c
+  ref/src/ams_atm_notif_log_support_v2.ex.c
+  ref/src/ams_atm_support_v3.ex.c
+  ref/src/ams_tm_support.ex.c
+  ref/src/ams_atm_address_support.ex.c)
 
 target_include_directories(netlab_refport PUBLIC include ref/include)
 
@@ -403,6 +409,35 @@ set_source_files_properties(ref/src/ams_qm_support.ex.c
 set_source_files_properties(ref/src/ams_atm_ima_support.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+# The ATM family's second tier, 2026-12-22: the five files atm_closure.py says land together
+# (ams_atm_api, ams_atm_global_support, ams_atm_notif_log_support_v2, ams_atm_support_v3,
+# ams_tm_support) and ams_atm_address_support. One symbol of theirs is outside the product,
+# ip_support_traf_characteristic_destroy, refused by name in src/ref_ip_support.cpp. Counts are
+# from this machine's GCC 15.2 and Clang 21.1; none of the files is patched.
+#
+# ref/src/ams_atm_support_v3.ex.c, GCC alone, -Wformat-overflow, 34 sites: `sprintf` of a
+#   hierarchical name (OMSC_HNAME_MAX_LEN, 1024 bytes) or of a 128- or 256-byte string into a
+#   smaller buffer -- the statistic-name builders at :5297-:5415 (twenty-four sites, 1024 into
+#   989-1007 bytes), :5688-:5775 (four, 1024 into 512), the report and trace prints at :1044,
+#   :4670, :7707, :7710, :7771 and :8039. The shape of K78 (c).
+# ref/src/ams_atm_support_v3.ex.c, ams_atm_notif_log_support_v2.ex.c and
+#   ams_atm_address_support.ex.c -- -Wsometimes-uninitialized, Clang alone, five sites, each
+#   read in tests/flow_gate_baseline.txt.
+set_source_files_properties(
+  ref/src/ams_atm_api.ex.c
+  ref/src/ams_atm_global_support.ex.c
+  ref/src/ams_tm_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+set_source_files_properties(
+  ref/src/ams_atm_notif_log_support_v2.ex.c
+  ref/src/ams_atm_address_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+set_source_files_properties(ref/src/ams_atm_support_v3.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
 set_source_files_properties(
   ref/src/mpls_notif_log_support.ex.c
   ref/src/oms_buffer_pk.ex.c
@@ -723,7 +758,9 @@ add_executable(netlab_refport_tests
   tests/test_igrp_tier_support.cpp
   tests/test_tr_hub.cpp
   tests/atm_tier1_c_probe.c
-  tests/test_atm_tier1.cpp)
+  tests/test_atm_tier1.cpp
+  tests/atm_tier2_c_probe.c
+  tests/test_atm_tier2.cpp)
 # tests/tier4_c_probe.c is OURS and is C because it has to include ref/include/ip_rte_support.h,
 # which no C++ file can (tests/tier4_c_probe.h says why). It gets the reference's relaxation for
 # the same reason a ref/src file does: the diagnostics it would raise are all in the reference
@@ -738,7 +775,10 @@ set_source_files_properties(tests/igrp_tier_c_probe.c
 # gets the same relaxation for the same reason.
 set_source_files_properties(tests/atm_tier1_c_probe.c
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
-target_link_libraries(netlab_refport_tests PRIVATE netlab_refport Catch2::Catch2WithMain)
+set_source_files_properties(tests/atm_tier2_c_probe.c
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+# netlab_atm: tests/test_atm_tier2.cpp runs the reference's GCRA and ours on one cell sequence.
+target_link_libraries(netlab_refport_tests PRIVATE netlab_refport netlab_atm Catch2::Catch2WithMain)
 add_test(NAME netlab_refport_tests COMMAND netlab_refport_tests)
 
 # The one test in this module that is MEANT to abort. src/oma_ot_shim.c gives the five Oma_Ot_*

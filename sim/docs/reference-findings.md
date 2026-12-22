@@ -11183,8 +11183,14 @@ should not spend it again.
   (e) `atm/ams_atm_gw.ex.c:296`, `:301` and `:699` -- every graph walk frees the records it
   visited, then frees the collection LIST with `op_prg_mem_free`, which leaves the list's cells:
   24 bytes per module walked, per walk.
-- **Ours:** the ten files verbatim; `sim/modules/refport/tests/flow_gate_baseline.txt` (the site of
-  (a), counted and read); `sim/modules/refport/tests/test_ip_encap_v4.cpp` (the LeakSanitizer
+  (f) `atm/ams_atm_notif_log_support_v2.ex.c:1315-1336` -- `ams_ipif_bgutil_over_non_pvc_log_write`
+  assigns `protocol_str` (and the four address and port strings) only for a non-nil
+  `pvx_matching_info_ptr` and prints them either way. No source in the installation calls it.
+  (g) `atm/ams_atm_support_v3.ex.c:7721-7734` -- `ams_atm_trunk_report_print` assigns `port_num`
+  only for a receiver of the trunk's link that is in the trunk's source node, and indexes the port
+  array with it either way.
+- **Ours:** the sixteen files verbatim; `sim/modules/refport/tests/flow_gate_baseline.txt` (the
+  sites of (a), (f) and (g), counted and read); `sim/modules/refport/tests/test_ip_encap_v4.cpp` (the LeakSanitizer
   suppression for (e), which is global to the test executable)
 - **What differs:** nothing between the two sides in the text. Whether the reference's kernel
   behaves differently on (b) -- a read of address zero -- was not measured.
@@ -11193,6 +11199,9 @@ should not spend it again.
   after another node set one, ends the run with a SEGV here (run: `pnni_gbl_support.ex.c:114`).
   (c) 4 bytes per repeated set (run: LeakSanitizer, allocated at `:93`). (d) a double free (run:
   ASan, `attempting double-free` from `prg_list_free`). (e) 168 bytes in seven cells over the
-  `[atmgw]` case.
-- **Tests:** `netlab_refport_tests "[atm]"` drives all ten files (ten cases, 150 assertions) and
-  stays off (a)-(d) on purpose, saying so at each site; `netlab_refport_flow_gate` counts (a).
+  `[atmgw]` case. (f) whatever was on the stack, in a log no reference model writes. (g) a trunk
+  report for a link not attached to the trunk's source node indexes the port array with whatever
+  was on the stack.
+- **Tests:** `netlab_refport_tests "[atm]"` drives all sixteen files (seventeen cases, 224
+  assertions) and stays off (a)-(d), (f) and (g) on purpose; `netlab_refport_flow_gate` counts
+  (a), (f) and (g).

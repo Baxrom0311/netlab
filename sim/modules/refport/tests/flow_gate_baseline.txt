@@ -255,3 +255,47 @@ pnni_gbl_support.ex.c
 pnni_rte_notif_log_support.ex.c
 ams_atm_ima_support.ex.c   conditional-uninitialized=4 sometimes-uninitialized=1
 ams_atm_rte_support.ex.c
+
+# The ATM family's second tier, 2026-12-22. Eighteen sites in four files, each read. Three of
+# the reference's error procedures end the run and do not return: ams_atm_error
+# (ams_atm_support_v3.ex.c:6746-6755), ams_tm_error (ams_tm_support.ex.c:1663) and atm_address_error
+# (ams_atm_address_support.ex.c:999-1002) -- each calls op_sim_end, which Clang does not see
+# through a call (the note above on the 174 error procedures).
+#   ams_atm_notif_log_support_v2.ex.c:886 `pcr` -- not reachable from the reference's callers.
+#                        :802-810 assign it when rev_dir_flag is OPC_FALSE and :812-820 when it
+#                        is OPC_TRUE; the flag is a Boolean every caller passes as one of the two.
+#   ams_atm_notif_log_support_v2.ex.c:1315 `protocol_str` -- REAL, finding K86 (f).
+#                        ams_ipif_bgutil_over_non_pvc_log_write assigns it only for a non-nil
+#                        pvx_matching_info_ptr (:1315-1333) and prints it either way (:1336).
+#                        Nothing in the installation calls the procedure.
+#   ams_atm_support_v3.ex.c:1901 `vp_ptr` -- not reachable. The loop at :1874-1895 assigns it
+#                        whenever the port has a VP, and every port has VPI 0: :2331 and the
+#                        rest of the file read vp_array [AMSC_ATM_DEFAULT_VPI] unconditionally.
+#   ams_atm_support_v3.ex.c:2334 `vp_ptr` -- not reachable. Unassigned only if avail_vp_count
+#                        is above zero (:2290) while vp_count is zero (:2301).
+#   ams_atm_support_v3.ex.c:2653 `pdesc_ptr` -- not reachable: the other arm is ams_atm_error.
+#   ams_atm_support_v3.ex.c:3101 `supports_traffic`, :4387 `timeout_value`, :4400 and :4510
+#                        `timer_string` -- not reachable: each switch's default is ams_atm_error.
+#   ams_atm_support_v3.ex.c:3137 and :3170, `exceeding_port` and `current_limit` twice -- not
+#                        reachable: assigned under the condition that sets `limit_reached`, and
+#                        read only when it is set.
+#   ams_atm_support_v3.ex.c:6709 `upc_status` -- not reachable: upc_action is always one of the
+#                        three AtmT_UPC_Action values (ams_atm_interfaces_v3.h:493-495), and
+#                        :6692-6706 assign the status for each.
+#   ams_atm_support_v3.ex.c:7400 `pvx_info` -- not reachable: the arm runs only when the loop at
+#                        :7377-7382 broke, after assigning it.
+#   ams_atm_support_v3.ex.c:7734 `port_num` -- REAL, finding K86 (g). ams_atm_trunk_report_print
+#                        assigns it only for a receiver of the link that is in the trunk's source
+#                        node (:7721-7731) and indexes the port array with it either way (:7734).
+#   ams_tm_support.ex.c:1137 `per_vc_queue_index` -- not reachable from the reference's caller:
+#                        :1041-1042 assign it when num_per_vc_queues is above zero, and
+#                        ams_tm_obtain_buffer_configuration counts that number (:576-577) from
+#                        the same rows :1133 reads.
+#   ams_atm_address_support.ex.c:979 `atm_layer_address` -- not reachable: the other arm is
+#                        atm_address_error.
+ams_atm_api.ex.c
+ams_atm_global_support.ex.c
+ams_atm_notif_log_support_v2.ex.c  conditional-uninitialized=1 sometimes-uninitialized=1
+ams_atm_support_v3.ex.c    conditional-uninitialized=11 sometimes-uninitialized=3
+ams_tm_support.ex.c        conditional-uninitialized=1
+ams_atm_address_support.ex.c  sometimes-uninitialized=1

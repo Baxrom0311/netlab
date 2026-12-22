@@ -766,4 +766,13 @@ char* inet_address_to_nodename(const ::InetT_Address ip_address, char* node_name
     return node_name;
 }
 
+// ip/ip_support.ex.c:996 is not ported (it needs eight procedures of ip_rte_support.ex.c and the
+// rest of the IP group). ref/src/ams_atm_api.ex.c:231 and :234 call it, through the macro
+// ams_ip_characteristics_destroy (ref/include/ams_interfaces_v2.h:439), on a connection whose
+// IP traffic characteristics ams_atm_call_control or ams_ipif_v4 set; a connection without them
+// never reaches it.
+void ip_support_traf_characteristic_destroy(::IpT_Traf_Characteristic_Desc*) {
+    unimplemented("ip_support_traf_characteristic_destroy (ip/ip_support.ex.c is not ported)");
+}
+
 }  // extern "C"
