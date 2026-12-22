@@ -391,8 +391,15 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
 #define OPC_OBJID_KERNEL        ((Objid) -2)
 #define OPC_OBJID_NULL          ((Objid) -3)
 
-#define OPC_COMPCODE_SUCCESS    0
-#define OPC_COMPCODE_FAILURE    1
+/* SUCCESS is -1 and FAILURE is 0, as kernel_include/p_kp_type.h:25-30 has them:
+ *     typedef enum Compcode { OPC_COMPCODE_SUCCESS = -1, OPC_COMPCODE_FAILURE = 0 } Compcode;
+ * They were 0 and 1 here until 2026-12-22 -- values of ours, and INVERTED IN TRUTH VALUE. The
+ * reference tests a completion code as a condition wherever it likes, and each such site ran the
+ * wrong arm: utilities/oms/oms_resource_support.ex.c:213-220 assigns oms_pr_process_discover's
+ * result to a Boolean and takes "no resource of that type on this node" when one WAS found, which
+ * is how this was caught. Finding K55 has the count of such sites in the files already ported. */
+#define OPC_COMPCODE_SUCCESS    (-1)
+#define OPC_COMPCODE_FAILURE    0
 
 #define OPC_BOOLINT_DISABLED    0
 #define OPC_BOOLINT_ENABLED     1
@@ -439,10 +446,19 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
 #define OPC_INTRPT_PROCEDURE    12
 #define OPC_INTRPT_MCAST        13
 /* `failure intrpts` / `recovery intrpts` scope, and the end-of-simulation time marker that
- * op_intrpt_schedule_call takes in place of a time (52 call sites). */
+ * op_intrpt_schedule_call takes in place of a time (52 call sites).
+ *
+ * The marker is -1, as kernel_include/p_irpt_const.h:52 defines it. It was OPC_DBL_INFINITY here
+ * until 2026-12-22, a value of ours, and nothing on our side looked for either: the shim's
+ * op_intrpt_schedule_call converted the "time" to picoseconds and asked for an event then, which
+ * the process module refused as "interrupt scheduled in the past" -- so every one of the six
+ * sites already ported (apptrack_support.ex.c:119, oms_ot_support.ex.c:131, tr_mac_op_v2.pr.c:3257
+ * among them) logged an error and its end-of-simulation procedure NEVER RAN. Finding K54.
+ * oms_ot_support.ex.c:444 also stores the marker in a double and :399/:408 compare a list of
+ * times against OPC_DBL_INFINITY, so the two values are distinct in the reference too. */
 #define OPC_INTRPT_LOCAL_ONLY       0
 #define OPC_INTRPT_NETWORK_WIDE     1
-#define OPC_INTRPT_SCHED_CALL_ENDSIM    OPC_DBL_INFINITY
+#define OPC_INTRPT_SCHED_CALL_ENDSIM    -1
 
 #define OPC_PROINV_INDIRECT     0
 #define OPC_PROINV_DIRECT       1
@@ -864,14 +880,23 @@ extern Compcode     op_pk_total_size_set (Packet* pkptr, OpT_Packet_Size size_bi
 extern OpT_Packet_Size op_pk_bulk_size_get (const Packet* pkptr);
 extern Compcode     op_pk_bulk_size_set (Packet* pkptr, OpT_Packet_Size size_bits);
 extern Compcode     op_pk_format (const Packet* pkptr, char* format_name);
-/* The print procedure a structured field registers. Both sites cast to it rather than declaring
- * the procedure with this type (ip/ip_icmp_pk_support.ex.c:514,
- * applications/gna_support.ex.c:287), and ip_icmp_pk_support.ex.c:79 declares the procedure it
- * casts as `void (const void*, PrgT_List*)` -- it appends one list element per line of output,
- * which ip_icmp_pk_support.ex.c:204-209 then walks and prints. */
-typedef void (*Pk_Fd_Struct_Print_Proc) (const void* field_ptr, PrgT_List* dest_lptr);
+/* The print procedure a structured field registers, as the kernel declares it:
+ * kernel_include/p_pk_type.h:75 is
+ *     typedef void (*SimT_Pk_Fd_Struct_Print_Meth) (void *structure_ptr, PrgT_List *dest_lptr);
+ * and :77 makes Pk_Fd_Struct_Print_Proc the SAME type. kernel_include/pk_prim_prototypes.h:383-385
+ * gives op_pk_format_print_proc_set that type for its third parameter.
+ *
+ * Until 2026-12-22 both were reconstructions here and both were wrong: Pk_Fd_Struct_Print_Proc
+ * took `const void*` first, read off the procedure ip/ip_icmp_pk_support.ex.c:79 declares rather
+ * than off the type :514 CASTS it to, and the parameter was `void*`. That compiled the two sites
+ * that cast (the other is applications/gna_support.ex.c:287) and made the one that does not --
+ * utilities/oms/oms_basetraf.ex.c:1820-1821, which passes a procedure of exactly the kernel's type
+ * -- an ISO C violation under -Wpedantic. Finding K52. The procedure appends one list element per
+ * line of output, which ip_icmp_pk_support.ex.c:204-209 then walks and prints. */
+typedef void (*SimT_Pk_Fd_Struct_Print_Meth) (void* structure_ptr, PrgT_List* dest_lptr);
+typedef SimT_Pk_Fd_Struct_Print_Meth Pk_Fd_Struct_Print_Proc;
 extern Compcode     op_pk_format_print_proc_set (const char* format_name, const char* field_name,
-                                                 void* print_proc);
+                                                 SimT_Pk_Fd_Struct_Print_Meth print_proc);
 extern void         op_pk_print (const Packet* pkptr);
 /* Named fields.
  *
@@ -1152,7 +1177,12 @@ extern Compcode     op_ima_obj_pos_notification_register (Objid objid, OpT_Int32
 extern Compcode     op_ima_obj_command (Objid objid, const char* command_name);
 extern Compcode     op_ima_obj_event_notify (Objid objid, int event_type, double begin_time,
                                              double end_time, double size, double load);
-extern int          op_ima_obj_state_get (Objid objid);
+/* Returns VosT_Address, NOT int: kernel_include/ima_prim_prototypes.h:81-82 is
+ * `SIM_EXPORT VosT_Address prim_ima_obj_state_get (SimT_Objid objid);`. This line said `int`
+ * until 2026-12-22, which on this host is half a pointer; nothing ported called it, so nothing
+ * noticed until utilities/oms/oms_bgutil.ex.c, whose nine call sites each cast the result to a
+ * structure pointer and so each raised -Wint-to-pointer-cast (:736 is the first). Finding K52. */
+extern VosT_Address op_ima_obj_state_get (Objid objid);
 extern Compcode     op_ima_obj_state_set (Objid objid, VosT_Address state);
 extern void*        op_ima_obj_svar_get (Objid objid, const char* name);
 extern Compcode     op_ima_obj_selfdesc_characteristic_get (Objid objid, const char* characteristic_name,

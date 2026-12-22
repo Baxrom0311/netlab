@@ -127,3 +127,20 @@ tr_addr_resolve_sup.ex.c   conditional-uninitialized=5
 tr_notif_log_support.ex.c
 tr_support.ex.c
 tr_mac_op_v2.pr.c          conditional-uninitialized=2 sometimes-uninitialized=1
+
+# The resource tier, 2026-12-22. Five of the ten files have no site. The ten sites in the other two
+# are the reference's, finding K53 names each, and NONE is on a path tests/test_oms_resource.cpp
+# runs: oms_basetraf.ex.c's two are in the demand loaders (:161, :453) and oms_bgutil.ex.c's eight
+# are in its link, tracer and ATM-report procedures (:2483, :4548, :4653, :5813 twice, :5952, :8513,
+# :11385), all of which need a link or a demand object (K43). They are recorded here so that the
+# day those paths become reachable the count is already on the page.
+ip_system_management.pr.c
+legacy_protocols.pr.c
+router_security.pr.c
+oms_resource_manager.pr.c
+oms_simple_cpu.pr.c
+oms_resource_support.ex.c
+ams_basetraf_supp.ex.c
+oms_pipeline.ex.c
+oms_basetraf.ex.c          conditional-uninitialized=1 sometimes-uninitialized=1
+oms_bgutil.ex.c            conditional-uninitialized=5 sometimes-uninitialized=3
