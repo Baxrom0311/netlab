@@ -20,6 +20,7 @@ target_link_libraries(netlab_bgp PUBLIC netlab_core netlab_kernel netlab_packet 
 
 add_executable(netlab_bgp_tests
     tests/test_attrs.cpp
+    tests/test_reference_scenarios.cpp
     tests/test_formats.cpp
     tests/test_rib.cpp
     tests/test_decision.cpp
