@@ -46,10 +46,45 @@ ProcessorModule::ProcessorModule(Network& net, ObjId self, ObjId node, ModuleKin
 
 ProcessorModule::~ProcessorModule() = default;
 
-kernel::Priority ProcessorModule::kernel_priority() const {
-    kernel::Priority p = -intrpts_.priority;
-    if (intrpts_.super_priority) p -= 1'000'000;
+kernel::Priority ProcessorModule::kernel_priority(IntrptType type, int code) const {
+    // 9 bits of node priority, 11 of module priority, 10 of interrupt priority, most significant
+    // first, each biased so that 0 is the middle of its field; the kernel runs the LOWER number
+    // first, so the packed value is negated. Everything at its default gives 0, as before.
+    std::int32_t intr = 0;
+    if (type == IntrptType::Self && !self_intrpt_priority_.empty())
+        if (auto it = self_intrpt_priority_.find(code); it != self_intrpt_priority_.end()) intr = it->second;
+    const auto clamp = [](std::int32_t v, std::int32_t lim) { return std::clamp(v, -lim, lim); };
+    const std::int32_t packed = clamp(node_priority_, kNodePriorityLimit) * (1 << 21) +
+                                clamp(intrpts_.priority, kModulePriorityLimit) * (1 << 10) +
+                                clamp(intr, kIntrptPriorityLimit);
+    kernel::Priority p = -packed;
+    if (intrpts_.super_priority) p -= (1 << 30);
     return p;
+}
+
+KpStatus ProcessorModule::set_intrpt_priority(IntrptType type, int code, std::int32_t priority) {
+    // REFUSED BY NAME for every type but SELF. A self interrupt is scheduled by the module it is
+    // delivered to, so its priority is read by the thread that wrote it. A stream or remote
+    // interrupt is scheduled by ANOTHER module, which would read this table from another
+    // partition's thread while this one writes it: a race, and an order that depends on the
+    // partitioning. Only the SELF case was measured on the reference in any event.
+    if (type != IntrptType::Self) {
+        net_->report(RunError{RunError::Kind::Kp, self_,
+                              hname_ + ": op_intrpt_priority_set is implemented for self interrupts only; for another "
+                                       "type the scheduling module would read this module's table across partitions "
+                                       "(finding K72)",
+                              now()});
+        return kp_fail(KpError::Unimplemented);
+    }
+    if (priority < -kIntrptPriorityLimit || priority > kIntrptPriorityLimit) {
+        net_->report(RunError{RunError::Kind::Kp, self_,
+                              hname_ + ": op_intrpt_priority_set: priority " + std::to_string(priority) +
+                                  " is outside the +-" + std::to_string(kIntrptPriorityLimit) + " this kernel packs",
+                              now()});
+        return kp_fail(KpError::InvalidArgument);
+    }
+    self_intrpt_priority_[code] = priority;
+    return {};
 }
 
 SimTime ProcessorModule::now() const {
@@ -310,7 +345,7 @@ KpResult<Evhandle> ProcessorModule::post(ProcessorModule& dest, SimTime at, std:
     const ProHandle target = env->target;
     std::shared_ptr<const Envelope> kept = env;
     msg.payload = std::move(env);
-    auto r = kctx_->send(dest.kid_, at - now, std::move(msg), dest.kernel_priority());
+    auto r = kctx_->send(dest.kid_, at - now, std::move(msg), dest.kernel_priority(type, code));
     if (!r) {
         net_->report(RunError{RunError::Kind::Kernel, self_,
                               hname_ + ": kernel refused to schedule: " + std::string(kernel::to_string(r.error())),
