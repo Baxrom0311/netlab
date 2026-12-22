@@ -65,3 +65,77 @@ TEST_CASE("the kernel's sentinels are distinct values, as the kernel has them", 
     CHECK(PRGC_LISTPOS_TAIL == -1);
     CHECK(OPC_QPOS_TAIL == -1);
 }
+
+// ---- the two things finding K57 turned from a silent answer into a refusal ---------------------
+//
+// Each is run in a child, because the refusal is an abort that names the procedure; what is
+// tested is that the parent sees the name and no clean exit.
+
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include <string>
+
+#include "netlab/packet/packet.hpp"
+
+TEST_CASE("constants child: a queue statistic this product does not keep", "[.constants_child_qstat]") {
+    // p_q_const.h:86,89. Until K57 the number 1 was OUR bit-size statistic, so a model asking the
+    // kernel's "packets inserted" was answered with a size in bits.
+    (void)op_q_stat(OPC_QSTAT_IN_PKSIZE);
+    SUCCEED("returned");
+}
+
+TEST_CASE("constants child: a field set with its size unchanged", "[.constants_child_unchanged]") {
+    netlab::packet::Packet raw;
+    (void)op_pk_fd_set_int32(reinterpret_cast<::Packet*>(&raw), 0, 7, OPC_FIELD_SIZE_UNCHANGED);
+    SUCCEED("returned");
+}
+
+namespace {
+struct Child {
+    int status = 0;
+    std::string output;
+};
+Child run_child(const char* tag_text) {
+    int fd[2];
+    REQUIRE(::pipe(fd) == 0);
+    const ::pid_t pid = ::fork();
+    REQUIRE(pid >= 0);
+    if (pid == 0) {
+        ::close(fd[0]);
+        ::dup2(fd[1], 1);
+        ::dup2(fd[1], 2);
+        char self[] = "/proc/self/exe";
+        std::string tag(tag_text);
+        char* const argv[] = {self, tag.data(), nullptr};
+        ::execv(self, argv);
+        ::_exit(5);
+    }
+    ::close(fd[1]);
+    Child c;
+    char buf[4096];
+    for (;;) {
+        const ::ssize_t n = ::read(fd[0], buf, sizeof buf);
+        if (n <= 0) break;
+        c.output.append(buf, static_cast<std::size_t>(n));
+    }
+    ::close(fd[0]);
+    REQUIRE(::waitpid(pid, &c.status, 0) == pid);
+    return c;
+}
+}  // namespace
+
+TEST_CASE("the kernel's inserted-packets statistic is refused by name, not answered with another",
+          "[refport][constants]") {
+    const Child c = run_child("[.constants_child_qstat]");
+    INFO("child status " << c.status << ", output: " << c.output);
+    CHECK_FALSE((WIFEXITED(c.status) && WEXITSTATUS(c.status) == 0));
+    CHECK(c.output.find("op_q_stat (OPC_QSTAT_IN_PKSIZE") != std::string::npos);
+}
+
+TEST_CASE("OPC_FIELD_SIZE_UNCHANGED is refused by name, not read as a size of nothing", "[refport][constants]") {
+    const Child c = run_child("[.constants_child_unchanged]");
+    INFO("child status " << c.status << ", output: " << c.output);
+    CHECK_FALSE((WIFEXITED(c.status) && WEXITSTATUS(c.status) == 0));
+    CHECK(c.output.find("op_pk_fd_set_int32 (OPC_FIELD_SIZE_UNCHANGED)") != std::string::npos);
+}

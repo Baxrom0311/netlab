@@ -995,12 +995,12 @@ extern int          op_pk_nfd_type (const Packet* pkptr, const char* field_name)
 extern int          op_pk_name_to_index (const char* format_name, const char* field_name);
 /* Indexed fields. The 8-argument op_pk_fd_set is (pkptr, index, type, value, size_bits,
  * copy_proc, destroy_proc, size_bytes); the 5-argument form drops the three struct arguments. */
-extern Compcode     op_pk_fd_set_int32 (Packet* pkptr, int index, OpT_Int32 value, int size_bits);
-extern Compcode     op_pk_fd_set_int64 (Packet* pkptr, int index, OpT_Int64 value, int size_bits);
-extern Compcode     op_pk_fd_set_dbl (Packet* pkptr, int index, double value, int size_bits);
-extern Compcode     op_pk_fd_set_objid (Packet* pkptr, int index, Objid value, int size_bits);
-extern Compcode     op_pk_fd_set_pkid (Packet* pkptr, int index, OpT_Packet_Id value, int size_bits);
-extern Compcode     op_pk_fd_set_pkt (Packet* pkptr, int index, Packet* value, int size_bits);
+extern Compcode     op_pk_fd_set_int32 (Packet* pkptr, int index, OpT_Int32 value, OpT_Packet_Size size_bits);
+extern Compcode     op_pk_fd_set_int64 (Packet* pkptr, int index, OpT_Int64 value, OpT_Packet_Size size_bits);
+extern Compcode     op_pk_fd_set_dbl (Packet* pkptr, int index, double value, OpT_Packet_Size size_bits);
+extern Compcode     op_pk_fd_set_objid (Packet* pkptr, int index, Objid value, OpT_Packet_Size size_bits);
+extern Compcode     op_pk_fd_set_pkid (Packet* pkptr, int index, OpT_Packet_Id value, OpT_Packet_Size size_bits);
+extern Compcode     op_pk_fd_set_pkt (Packet* pkptr, int index, Packet* value, OpT_Packet_Size size_bits);
 /* pk_prim_prototypes.h:188-191. */
 extern Compcode     op_pk_fd_set_ptr (Packet* pkptr, int index, void* value, OpT_Packet_Size field_size,
                                       SimT_Pk_Fd_Struct_Copy_Proc copy_proc,

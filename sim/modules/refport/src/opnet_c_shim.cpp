@@ -1104,41 +1104,55 @@ int op_pk_name_to_index(const char* format_name, const char* field_name) {
     return r ? static_cast<int>(*r) : OPC_FIELD_INDEX_INVALID;
 }
 
-::Compcode op_pk_fd_set_int32(::Packet* p, int i, OpT_Int32 v, int size_bits) {
+// A field size as the kernel's procedures take it (OpT_Packet_Size, pk_prim_prototypes.h:175-187).
+// OPC_FIELD_SIZE_UNCHANGED (p_pk_const.h:50, the size op_pk_fd_set2_* pass) asks for the size the
+// field already has. That is not implemented, and it is refused by name: until finding K57 the
+// constant was an int of ours, fell into "negative means zero" below and silently set the field's
+// size to nothing. The variadic op_pk_fd_set reads its size as an int -- a call site passes a
+// literal there -- so it is recognised by its low 32 bits as well.
+unsigned field_bits(::OpT_Packet_Size size_bits, const char* who) {
+    if (size_bits == OPC_FIELD_SIZE_UNCHANGED || size_bits == static_cast<int>(OPC_FIELD_SIZE_UNCHANGED)) {
+        static thread_local std::string name;
+        name = std::string(who) + " (OPC_FIELD_SIZE_UNCHANGED)";
+        unimplemented(name.c_str());
+    }
+    return static_cast<unsigned>(size_bits < 0 ? 0 : size_bits);
+}
+::Compcode op_pk_fd_set_int32(::Packet* p, int i, OpT_Int32 v, ::OpT_Packet_Size size_bits) {
     if (!p || i < 0) return OPC_COMPCODE_FAILURE;
     return ok_fail(kp::op_pk_fd_set_int32(*pk(p), static_cast<size_t>(i), v,
-                                          static_cast<unsigned>(size_bits < 0 ? 0 : size_bits))
+                                          field_bits(size_bits, "op_pk_fd_set_int32"))
                        .has_value());
 }
-::Compcode op_pk_fd_set_int64(::Packet* p, int i, OpT_Int64 v, int size_bits) {
+::Compcode op_pk_fd_set_int64(::Packet* p, int i, OpT_Int64 v, ::OpT_Packet_Size size_bits) {
     if (!p || i < 0) return OPC_COMPCODE_FAILURE;
     return ok_fail(kp::op_pk_fd_set_int64(*pk(p), static_cast<size_t>(i), v,
-                                          static_cast<unsigned>(size_bits < 0 ? 0 : size_bits))
+                                          field_bits(size_bits, "op_pk_fd_set_int64"))
                        .has_value());
 }
-::Compcode op_pk_fd_set_dbl(::Packet* p, int i, double v, int size_bits) {
+::Compcode op_pk_fd_set_dbl(::Packet* p, int i, double v, ::OpT_Packet_Size size_bits) {
     if (!p || i < 0) return OPC_COMPCODE_FAILURE;
     return ok_fail(kp::op_pk_fd_set_dbl(*pk(p), static_cast<size_t>(i), v,
-                                        static_cast<unsigned>(size_bits < 0 ? 0 : size_bits))
+                                        field_bits(size_bits, "op_pk_fd_set_dbl"))
                        .has_value());
 }
-::Compcode op_pk_fd_set_objid(::Packet* p, int i, ::Objid v, int size_bits) {
+::Compcode op_pk_fd_set_objid(::Packet* p, int i, ::Objid v, ::OpT_Packet_Size size_bits) {
     if (!p || i < 0) return OPC_COMPCODE_FAILURE;
     return ok_fail(kp::op_pk_fd_set_objid(*pk(p), static_cast<size_t>(i), oid(v),
-                                          static_cast<unsigned>(size_bits < 0 ? 0 : size_bits))
+                                          field_bits(size_bits, "op_pk_fd_set_objid"))
                        .has_value());
 }
-::Compcode op_pk_fd_set_pkid(::Packet* p, int i, OpT_Packet_Id v, int size_bits) {
+::Compcode op_pk_fd_set_pkid(::Packet* p, int i, OpT_Packet_Id v, ::OpT_Packet_Size size_bits) {
     if (!p || i < 0) return OPC_COMPCODE_FAILURE;
     return ok_fail(kp::op_pk_fd_set_pkid(*pk(p), static_cast<size_t>(i), static_cast<npk::PacketId>(v),
-                                         static_cast<unsigned>(size_bits < 0 ? 0 : size_bits))
+                                         field_bits(size_bits, "op_pk_fd_set_pkid"))
                        .has_value());
 }
-::Compcode op_pk_fd_set_pkt(::Packet* p, int i, ::Packet* inner, int size_bits) {
+::Compcode op_pk_fd_set_pkt(::Packet* p, int i, ::Packet* inner, ::OpT_Packet_Size size_bits) {
     if (!p || !inner || i < 0) return OPC_COMPCODE_FAILURE;
     std::unique_ptr<npk::Packet> owned(pk(inner));
     return ok_fail(kp::op_pk_fd_set_pkt(*pk(p), static_cast<size_t>(i), std::move(*owned),
-                                        static_cast<unsigned>(size_bits < 0 ? 0 : size_bits))
+                                        field_bits(size_bits, "op_pk_fd_set_pkt"))
                        .has_value());
 }
 ::Compcode op_pk_fd_get_int32(const ::Packet* p, int i, OpT_Int32* out) {
@@ -1701,26 +1715,26 @@ void* op_pro_modmem_access(void) { return kp::op_pro_modmem_access().value_or(nu
         case OPC_FIELD_TYPE_INTEGER: {
             const int v = va_arg(ap, int);
             const int bits = va_arg(ap, int);
-            rc = ok_fail(kp::op_pk_fd_set_int32(*pk(p), i, v, static_cast<unsigned>(bits < 0 ? 0 : bits)).has_value());
+            rc = ok_fail(kp::op_pk_fd_set_int32(*pk(p), i, v, field_bits(bits, "op_pk_fd_set")).has_value());
             break;
         }
         case OPC_FIELD_TYPE_INT64: {
             const long long v = va_arg(ap, long long);
             const int bits = va_arg(ap, int);
-            rc = ok_fail(kp::op_pk_fd_set_int64(*pk(p), i, v, static_cast<unsigned>(bits < 0 ? 0 : bits)).has_value());
+            rc = ok_fail(kp::op_pk_fd_set_int64(*pk(p), i, v, field_bits(bits, "op_pk_fd_set")).has_value());
             break;
         }
         case OPC_FIELD_TYPE_DOUBLE: {
             const double v = va_arg(ap, double);
             const int bits = va_arg(ap, int);
-            rc = ok_fail(kp::op_pk_fd_set_dbl(*pk(p), i, v, static_cast<unsigned>(bits < 0 ? 0 : bits)).has_value());
+            rc = ok_fail(kp::op_pk_fd_set_dbl(*pk(p), i, v, field_bits(bits, "op_pk_fd_set")).has_value());
             break;
         }
         case OPC_FIELD_TYPE_OBJECT_ID: {
             const ::Objid v = va_arg(ap, ::Objid);
             const int bits = va_arg(ap, int);
             rc = ok_fail(
-                kp::op_pk_fd_set_objid(*pk(p), i, oid(v), static_cast<unsigned>(bits < 0 ? 0 : bits))
+                kp::op_pk_fd_set_objid(*pk(p), i, oid(v), field_bits(bits, "op_pk_fd_set"))
                     .has_value());
             break;
         }
@@ -1730,7 +1744,7 @@ void* op_pro_modmem_access(void) { return kp::op_pro_modmem_access().value_or(nu
             if (inner) {
                 std::unique_ptr<npk::Packet> owned(pk(inner));
                 rc = ok_fail(kp::op_pk_fd_set_pkt(*pk(p), i, std::move(*owned),
-                                                  static_cast<unsigned>(bits < 0 ? 0 : bits)).has_value());
+                                                  field_bits(bits, "op_pk_fd_set")).has_value());
             }
             break;
         }
