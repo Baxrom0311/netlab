@@ -390,10 +390,12 @@ in the VM (six have no states and the tool refuses them), and eight models that 
 `.pr.c` came out identical but for the stamp line. The files and their manifest are OUTSIDE the
 repository, at `~/netlab-oracles/opnet/generated-pr/`, pending the owner's decision on the probe
 sources; `port_rank.py --generated` reads them, and 125 of the 132 missing models now have C to
-port (`sim/docs/node-models.md` section 2a has the top fifteen). `tr_hub_proc` is the first one
-in: the four token-ring hubs are D1, D2 and D3 -- D1 54, D2 50, D3 50, one short 87,
-transceiver-free one short still 36 -- with D3 claimed on frames a test follows from one client
-through the library hub to the next. It also found K73 (a library transceiver that leaves its
+port (`sim/docs/node-models.md` section 2a has the top fifteen). Three are in: `tr_hub_proc`,
+`fddi_hub_proc` (with `fddi_notif_log_support` and `fddi_support`) and `telecom_switch`.
+D1 50 -> 64, D2 46 -> 60, one short 91 -> 77, transceiver-free one short still 36, registry 101.
+Of the fourteen devices, the eight hubs are D3 on frames a test follows from one client through
+the library hub to the next; the six telecom devices run and take a frame in and do nothing
+with it, because their one process is empty in the reference. It also found K73 (a library transceiver that leaves its
 rate to the link runs at 100 Mbit/s here whatever the link says), which every delay through a
 linked library device depends on and which wants a measurement on the reference first.
 

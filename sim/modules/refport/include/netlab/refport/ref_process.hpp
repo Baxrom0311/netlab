@@ -200,5 +200,9 @@ const RefModel& oms_simple_cpu_model();
 const RefModel& tr_llc_interface_v2_model();
 // tr/tr_hub_proc, generated from the reference's .pr.m by the reference's op_mko: the token-ring hub.
 const RefModel& tr_hub_proc_model();
+// fddi/fddi_hub_proc and pricing/telecom_switch, generated the same way: the FDDI hub, and the
+// empty process of the six telecom_* devices.
+const RefModel& fddi_hub_proc_model();
+const RefModel& telecom_switch_model();
 
 }  // namespace netlab::refport

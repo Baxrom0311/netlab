@@ -98,6 +98,8 @@ extern "C" const char* __lsan_default_suppressions() {
            // the hub's port table, allocated once at ref/src/tr_hub_proc.pr.c:418 and kept for the
            // run: the model has no termination block and frees nothing but its discovery lists
            "leak:tr_hub_proc\n"
+           // the same table in the FDDI hub, ref/src/fddi_hub_proc.pr.c:411
+           "leak:fddi_hub_proc\n"
            "leak:oms_simple_cpu\n"
            "leak:oms_resource_manager\n"
            // a file distribution is kept for the run and never released: oms_dist_support.ex.c:441, :465

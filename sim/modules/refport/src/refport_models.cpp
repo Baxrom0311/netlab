@@ -95,6 +95,22 @@ void _op_tr_hub_proc_terminate(void);
 void _op_tr_hub_proc_diag(void);
 void _op_tr_hub_proc_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
 
+// The entry points ref/src/fddi_hub_proc.pr.c defines.
+void fddi_hub_proc(void);
+::VosT_Poolmem_Class_Desc* _op_fddi_hub_proc_init(int* init_block_ptr);
+void* _op_fddi_hub_proc_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_fddi_hub_proc_terminate(void);
+void _op_fddi_hub_proc_diag(void);
+void _op_fddi_hub_proc_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+
+// The entry points ref/src/telecom_switch.pr.c defines.
+void telecom_switch(void);
+::VosT_Poolmem_Class_Desc* _op_telecom_switch_init(int* init_block_ptr);
+void* _op_telecom_switch_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_telecom_switch_terminate(void);
+void _op_telecom_switch_diag(void);
+void _op_telecom_switch_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+
 // The entry points ref/src/oms_simple_cpu.pr.c defines.
 void oms_simple_cpu(void);
 ::VosT_Poolmem_Class_Desc* _op_oms_simple_cpu_init(int* init_block_ptr);
@@ -607,6 +623,72 @@ const FsmDef& tr_hub_proc_table() {
     return def;
 }
 
+// fddi/fddi_hub_proc: the FDDI hub, the one process of the reference's four `fddi*_hub_adv` node
+// models, generated like tr_hub_proc from a .pr.m the library ships without a .pr.c. The same
+// three states and the same ring of ports (ref/src/fddi_hub_proc.pr.c:358-585); what differs is
+// read, not assumed:
+//   * it never looks at the link's data rate except to read it (:434) -- there is no unifying of
+//     rates and no state variable for one; the statistics divide by a literal 100000000 (:253-261)
+//   * the efficiency switch is fddi_tx_accelerate (ref/src/fddi_support.ex.c), from the
+//     simulation attribute "FDDI Transmission Efficiency", on by default
+//   * a port whose address is still FDDIC_HUB_UNINIT_MAC_ADDR is looked up again at the first
+//     data frame (:228-244)
+// `wait` has one transition and no default (FSM_TRANSIT_ONLY at :514), as in the token-ring hub.
+const FsmDef& fddi_hub_proc_table() {
+    static const FsmDef def = [] {
+        FsmDef d;
+        d.model = "fddi_hub_proc";
+        d.initial = "init";
+        d.states = {
+            {"init", false, "e0", "x0", "statistics, log handles, the switch; on the self interrupt, the port table"},
+            {"wait", false, "e1", "x1", "wait for a frame on any port -- NO DEFAULT"},
+            {"arrv", true, "e2", "x2", "count the frame and pass it to the next connected port"},
+        };
+        d.transitions = {
+            {"init", "wait", "default", "", "tr_0"},
+            {"wait", "arrv", "PK_ARRIVAL", "", "tr_2"},
+            {"arrv", "wait", "default", "", "tr_3"},
+        };
+        d.state_vars = {
+            "Objid my_id", "int transceiver_count", "Fddi_Hub_Port_Info* fddi_hub_port_info",
+            "Stathandle fddi_ring_util_lshandle", "Stathandle fddi_ring_thru_bps_lshandle",
+            "Stathandle fddi_ring_thru_pps_lshandle",
+        };
+        d.temp_vars = {
+            "Objid node_objid", "double link_rate", "Packet* pkptr", "int i",
+            "Objid tx_objid", "Objid rx_objid", "Objid link_objid", "Objid tx_strm_objid", "Objid rx_strm_objid",
+            "int tx_strm_index", "int rx_strm_index", "Objid client_node_objid", "List* pr_discovery_list",
+        };
+        // fddi/fddi_hub_proc.pr.m sets `begsim intrpt` (the sixteen bytes after the attribute name
+        // end `0000000a 00000001`).
+        d.intrpts.begsim = true;
+        d.doc = "The reference's own fddi_hub_proc, generated from fddi/fddi_hub_proc.pr.m by the reference's "
+                "op_mko, driven by this engine.";
+        return d;
+    }();
+    return def;
+}
+
+// pricing/telecom_switch: the one process of six `telecom_*` node models, and a model with
+// nothing in it -- one unforced state `init` with no executives and a default transition back
+// to itself (ref/src/telecom_switch.pr.c:109-128), no state variables, no function block. The
+// devices exist for the reference's circuit-pricing views; in a simulation the process absorbs
+// every interrupt and takes no packet off a stream. Unlike the three placeholders above,
+// pricing/telecom_switch.pr.m DOES set `begsim intrpt` (`0000000a 00000001`), so it is entered
+// at the start of the run.
+const FsmDef& telecom_switch_table() {
+    static const FsmDef def = [] {
+        FsmDef d = placeholder_table(
+            "telecom_switch", "init", true,
+            "The reference's own telecom_switch, generated from pricing/telecom_switch.pr.m by the "
+            "reference's op_mko: one state that absorbs every interrupt.");
+        d.transitions = {{"init", "init", "default", "", "tr_0"}};
+        d.intrpts.begsim = true;
+        return d;
+    }();
+    return def;
+}
+
 #define NETLAB_REF_MODEL(ident, name)                                                           \
     const RefModel ident{#name,           &name##_table(),        &name,            &_op_##name##_init, \
                          &_op_##name##_alloc, &_op_##name##_terminate, &_op_##name##_diag, &_op_##name##_svar, \
@@ -617,6 +699,8 @@ NETLAB_REF_MODEL(kRouterSecurity, router_security);
 NETLAB_REF_MODEL(kOmsSimpleCpu, oms_simple_cpu);
 NETLAB_REF_MODEL(kTrLlcInterfaceV2, tr_llc_interface_v2);
 NETLAB_REF_MODEL(kTrHubProc, tr_hub_proc);
+NETLAB_REF_MODEL(kFddiHubProc, fddi_hub_proc);
+NETLAB_REF_MODEL(kTelecomSwitch, telecom_switch);
 #undef NETLAB_REF_MODEL
 
 // oms_resource_manager keeps network-wide state (finding K50) on behalf of the child it spawns:
@@ -653,6 +737,8 @@ const RefModel& oms_resource_manager_model() { return kOmsResourceManager; }
 const RefModel& oms_simple_cpu_model() { return kOmsSimpleCpu; }
 const RefModel& tr_llc_interface_v2_model() { return kTrLlcInterfaceV2; }
 const RefModel& tr_hub_proc_model() { return kTrHubProc; }
+const RefModel& fddi_hub_proc_model() { return kFddiHubProc; }
+const RefModel& telecom_switch_model() { return kTelecomSwitch; }
 
 process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
     // Every model's status is reported. ProcessModelRegistry::add REFUSES a duplicate rather than
@@ -671,7 +757,7 @@ process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
     process::KpStatus first_failure{};
     for (const RefModel* m : {&kSink, &kIpEncapV4, &kTrMacOpV2, &kIpSystemManagement, &kLegacyProtocols,
                               &kRouterSecurity, &kOmsResourceManager, &kOmsSimpleCpu,
-                              &kTrLlcInterfaceV2, &kTrHubProc}) {
+                              &kTrLlcInterfaceV2, &kTrHubProc, &kFddiHubProc, &kTelecomSwitch}) {
         if (auto r = add(*m); !r && first_failure) first_failure = r;
     }
     // oms_resource_manager's two compound model attributes: see declare_model_attributes.

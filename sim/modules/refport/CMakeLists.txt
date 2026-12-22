@@ -84,7 +84,11 @@ add_library(netlab_refport
   ref/src/oms_routing_convergence.ex.c
   ref/src/oms_micro_sim.ex.c
   ref/src/oms_qm.ex.c
-  ref/src/tr_hub_proc.pr.c)
+  ref/src/tr_hub_proc.pr.c
+  ref/src/fddi_hub_proc.pr.c
+  ref/src/fddi_notif_log_support.ex.c
+  ref/src/fddi_support.ex.c
+  ref/src/telecom_switch.pr.c)
 
 target_include_directories(netlab_refport PUBLIC include ref/include)
 
@@ -337,6 +341,10 @@ set_source_files_properties(ref/src/oms_buffer.ex.c
 # .pr.c and take the same relaxation.
 set_source_files_properties(
   ref/src/tr_hub_proc.pr.c
+  ref/src/fddi_hub_proc.pr.c
+  ref/src/telecom_switch.pr.c
+  ref/src/fddi_notif_log_support.ex.c
+  ref/src/fddi_support.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 set_source_files_properties(

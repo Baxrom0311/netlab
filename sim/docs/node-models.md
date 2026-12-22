@@ -181,19 +181,19 @@ configuration models and a dozen others.
 
 Measured by `netlab_device_coverage_tests` on this machine, GCC 15.2.0, the development build
 (`-DCMAKE_BUILD_TYPE=Debug`, ASan and UBSan on). The left-hand column is the branch
-`sim/k58-and-igrp` with `tr_hub_proc` added on top of `d0f2a247`; the middle one is tree
-`3e82bf15`. The test prints the whole census, so these figures are reproduced by running it.
+`sim/k58-and-igrp` with `tr_hub_proc`, `fddi_hub_proc` and `telecom_switch` added on top of
+`d0f2a247`; the middle one is tree `3e82bf15`. The test prints the whole census, so these figures are reproduced by running it.
 
 | | devices | earlier on 2026-12-22, tree `3e82bf15` | on 2026-12-21, tree `21cbca89` |
 |---|---|---|---|
 | in the library | **401** | 401 | 401 |
 | **D0** module-less | **4** | 4 | 4 |
-| **D1** model-complete | **54** | 50 | 47 (33 before `tr_mac_op_v2`) |
-| **D2** buildable today | **50** | 46 | 44 (30; 8 before the transceiver mapping, below) |
-| **D3** exercised by a test | **50** | 46 | 44 |
+| **D1** model-complete | **64** | 50 | 47 (33 before `tr_mac_op_v2`) |
+| **D2** buildable today | **60** | 46 | 44 (30; 8 before the transceiver mapping, below) |
+| **D3** exercised by a test | **60**, of which 8 on an asserted exchange and 6 that have none to make (below) | 46 | 44 |
 | partially covered | 255 | 255 | 257 |
-| no model at all | 92 | 96 | 97 |
-| exactly one model short | 87 | 91 | 87 |
+| no model at all | 82 | 96 | 97 |
+| exactly one model short | 77 | 91 | 87 |
 | ...of which transceiver-free | **36** | **36** | **36** |
 
 **The third 2026-12-22 move is `tr_hub_proc`, and it is the first model ported from C the
@@ -211,6 +211,28 @@ rather than left out: the arrival time is 160 us where the link's rate says 1 ms
 our receiver's default rate, not the hub's doing), and a hub with a client in another partition
 is refused by name (`refport/tests/test_tr_hub.cpp`), because under the reference's default
 "transmission efficiency" the hub hands a frame to the far module directly.
+
+**The fourth move, the same day, is `fddi_hub_proc` and `telecom_switch`**, both generated the
+same way: registry 99 -> 101, D1 54 -> 64, D2 50 -> 60, no model at all 92 -> 82, one short
+87 -> 77, and the control 36 -> **36**. Measured in two steps, each by
+`netlab_device_coverage_tests`, and the intermediate figures are the ones in the paragraph above.
+
+- **The four `fddi*_hub_adv` hubs are D3 on the same exchange as the token-ring ones** -- the
+  same case, the same three clients, the frame followed from port to port and the hub's
+  statistic read. `fddi_hub_proc` brought two of the reference's support files with it
+  (`fddi_notif_log_support`, `fddi_support`). What it is NOT is evidence about FDDI: there is no
+  `fddi_mac_v4` here, the clients are the test's and the frame is a format the test declares
+  with the one field the hub reads. It differs from the token-ring hub in one observable way,
+  asserted in `refport/tests/test_tr_hub.cpp`: its statistics divide by a literal 100 Mbit/s
+  and ignore the link's rate, which it reads and never uses.
+- **The six `telecom_*` devices are counted D3 by this document's definition and exchange
+  nothing, because in the reference they do nothing.** `telecom_switch` is one state with no
+  executives; the devices exist for the reference's pricing views. The case that runs them
+  sends a frame down a link into each and asserts that the device's own receiver takes it in,
+  that the process is invoked for it and ends where it began, and that nothing leaves. Anyone
+  reading "60 devices exercised" should subtract these six before concluding anything about
+  traffic: **the devices that pass traffic a test follows are the eight hubs.** The other 46
+  are as they were -- run standing alone.
 
 The registry, assembled from **every** registration entry point in the tree, holds **97** process
 models; the 401 devices name **165** distinct ones between them. It was 91 until 2026-12-21, when
@@ -344,7 +366,11 @@ headers as they stand. The top fifteen by devices completed:
 `prg_vector_find_and_remove`; `x25_rte` an unknown type `Route`. "Compiles and links with nothing
 added" is where a port STARTS: `tr_hub_proc` was that row, and landing it still took reading its
 `.pr.m` for the begin-simulation interrupt, a leak suppression for a table the model never
-frees, a refusal across partitions and finding K73.
+frees, a refusal across partitions and finding K73. Three rows of this table have landed:
+`tr_hub_proc`, `fddi_hub_proc` and `telecom_switch`. By devices completed the next are
+`fddi_mac_v4` (12, behind the one constant), `eth_mac_v2` (5, all of them on a bus, so D1 and
+not D2), `serial_hub` (4, behind the same IP support layer as `igrp`), `rpg_dispatcher` (3,
+four children created by name) and `ip_traf_gen` (2).
 
 **What these figures measure, stated plainly (2026-12-21).** They are counted against that
 92-name `netlab::process::ProcessModelRegistry`, which **no product code reaches**: every call of
@@ -366,9 +392,10 @@ only that. On 2026-12-21 the reason was that nothing in this product created a l
 none - see "Links exist" below. Either way the figure is honest about reach: the devices build and
 run, and the ring does not form.
 
-**The 54 that are model-complete** are the 33 named here, the fourteen Token Ring devices
+**The 64 that are model-complete** are the 33 named here, the fourteen Token Ring devices
 `tr_mac_op_v2` completed on 2026-12-21, the three `oms_resource_manager` completed on
-2026-12-22 and the four Token Ring hubs `tr_hub_proc` completed the same day. The 33 are the 4 module-less nodes, 4 single-processor configuration
+2026-12-22, and from generated C the same day the four Token Ring hubs (`tr_hub_proc`), the
+four FDDI hubs (`fddi_hub_proc`) and the six telecom devices (`telecom_switch`). The 33 are the 4 module-less nodes, 4 single-processor configuration
 nodes (`gna_attrib_definer_adv`, `gna_custom_task_config_adv`, `gna_profile_config_adv`,
 `mpls_config`), 24 ethernet hubs, switches, bridges, layer-4 switches and the switched packet
 analyser, and `ethernet_station_adv`. The last one is the first *host* in the library to be

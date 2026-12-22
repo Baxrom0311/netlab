@@ -67,8 +67,8 @@ std::string read_file(const fs::path& p) {
 // Measured by the D3 case below and pinned here so that a device gaining or losing a transceiver
 // object is a change somebody has to make on purpose.
 // 1264 -> 1266 on 2026-12-22: ethernet_lan_probe_adv and tr_pkt_analyzer_adv, one of each apiece.
-constexpr std::size_t kPtTxObjects = 1326;
-constexpr std::size_t kPtRxObjects = 1326;
+constexpr std::size_t kPtTxObjects = 1551;
+constexpr std::size_t kPtRxObjects = 1551;
 
 // The reference's CPU never frees what a CPU is made of (finding K53 (f)): 610 bytes in 12
 // allocations over the two devices below that carry one, measured in this binary on 2026-12-22.
@@ -79,6 +79,7 @@ extern "C" const char* __lsan_default_suppressions() {
     return "leak:oms_simple_cpu\n"
            // the hub's port table, kept for the run (refport/ref/src/tr_hub_proc.pr.c:418)
            "leak:tr_hub_proc\n"
+           "leak:fddi_hub_proc\n"  // the same table, fddi_hub_proc.pr.c:411
            "leak:oms_resource_manager\n";
 }
 
@@ -285,12 +286,17 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     // no other device names the model. one_short_txfree DID NOT MOVE, 36, and is the control again:
     // every hub has transceivers. Uncovered 96 -> 92 and partial unchanged at 255, because a hub
     // has one process model and so went from none of its models to all of them.
-    CHECK(have.size() == 99);           // process models in the assembled registry
-    CHECK(c.model_complete == 54);      // D1
-    CHECK(c.buildable == 50);           // D2
-    CHECK(one_short == 87);             // devices exactly one process model short
+    // Moved 2026-12-22 again by `fddi_hub_proc` and `telecom_switch`, generated the same way:
+    // registry 99 -> 101, D1 54 -> 64 and D2 50 -> 60 -- the four `fddi*_hub_adv` and the six
+    // `telecom_*` devices, each of which has that one process and point-to-point transceivers of
+    // one channel. one_short 87 -> 77 and one_short_d2 71 -> 61, the same ten leaving and nothing
+    // joining; uncovered 92 -> 82. one_short_txfree DID NOT MOVE, 36: the control a third time.
+    CHECK(have.size() == 101);          // process models in the assembled registry
+    CHECK(c.model_complete == 64);      // D1
+    CHECK(c.buildable == 60);           // D2
+    CHECK(one_short == 77);             // devices exactly one process model short
     CHECK(one_short_txfree == 36);      // ...of which transceiver-free (the pre-mapping D2 route)
-    CHECK(one_short_d2 == 71);          // ...of which D2 the moment that model lands, under the mapping
+    CHECK(one_short_d2 == 61);          // ...of which D2 the moment that model lands, under the mapping
     // The relationships, which must hold whatever those three become.
     CHECK(c.devices == 401);
     CHECK(c.module_less == 4);
@@ -300,7 +306,7 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     // The two remaining rows of the census table in node-models.md. The identity above fixes
     // their sum and not the split, so the table was published with two rows nothing asserted.
     CHECK(c.partial == 255);
-    CHECK(c.uncovered == 92);
+    CHECK(c.uncovered == 82);
     // Every model-complete device has an empty missing list and every other device has a non-empty
     // one: the predicate and the list say the same thing.
     std::size_t complete = 0;
@@ -522,7 +528,7 @@ TEST_CASE("every buildable device instantiates", "[devices][coverage]") {
     // The figure the document publishes for D2. It moves only when a transceiver mapping or a new
     // model lands, and when it moves this line is what makes somebody say so.
     CHECK(buildable.size() == c.buildable);
-    CHECK(c.buildable == 50);  // pinned with the census above and with node-models.md 2a
+    CHECK(c.buildable == 60);  // pinned with the census above and with node-models.md 2a
 }
 
 TEST_CASE("a buildable device is exercised, not merely constructed", "[devices][coverage]") {
@@ -622,7 +628,9 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
     // 42 since `tr_hub_proc`: the four token-ring hubs, 4 + 8 + 16 + 32 = 60 ports between them,
     // which is the 1266 -> 1326 below. What a hub does with a frame is the case at the end of
     // this file; here it only starts, finds no link behind any port and waits.
-    CHECK(ran == 42);
+    // 52 since `fddi_hub_proc` and `telecom_switch`: four FDDI hubs with 60 ports and six telecom
+    // devices with 165, which is the 1326 -> 1551.
+    CHECK(ran == 52);
     // The point transmitter and receiver objects those 36 devices hold between them.
     CHECK(pttx == kPtTxObjects);
     CHECK(ptrx == kPtRxObjects);
@@ -793,6 +801,7 @@ std::ostream& operator<<(std::ostream& os, const HubArrival& a) {
     return os << "{port " << a.port << " at " << a.at_ns << " ns, src " << a.src << ", " << a.bits << " bits}";
 }
 std::map<process::ObjId, int> g_hub_port_of;
+std::string g_hub_format;  // the frame a client sends; empty for an unformatted packet
 std::vector<HubArrival> g_hub_arrivals;
 
 // A station reduced to what the hub needs of one: it sends one frame carrying its own address at
@@ -827,16 +836,17 @@ private:
         const int port = g_hub_port_of.at(*process::kp::op_id_self());
         const process::Interrupt& in = intrpt();
         if (in.type == process::IntrptType::Self) {
-            auto pk = process::kp::op_pk_create_fmt("tr_mac_fr");
+            auto pk = g_hub_format.empty() ? process::kp::op_pk_create(0) : process::kp::op_pk_create_fmt(g_hub_format);
             REQUIRE(pk.has_value());
-            REQUIRE(process::kp::op_pk_nfd_set(*pk, "src_addr", packet::Value{std::int64_t{100 + port}}));
+            if (!g_hub_format.empty())
+                REQUIRE(process::kp::op_pk_nfd_set(*pk, "src_addr", packet::Value{std::int64_t{100 + port}}));
             REQUIRE(process::kp::op_pk_total_size_set(*pk, 16000));
             REQUIRE(process::kp::op_pk_send(std::move(*pk), 0));
         } else if (in.type == process::IntrptType::Stream) {
             auto pk = process::kp::op_pk_get(in.strm);
             REQUIRE(pk.has_value());
             g_hub_arrivals.push_back({port, (process::kp::op_sim_time()->ps() + 500) / 1000,
-                                      *process::kp::op_pk_nfd_get_int64(*pk, "src_addr"),
+                                      g_hub_format.empty() ? -1 : *process::kp::op_pk_nfd_get_int64(*pk, "src_addr"),
                                       static_cast<std::int64_t>(*process::kp::op_pk_total_size_get(*pk))});
             (void)process::kp::op_pk_destroy(*pk);
         }
@@ -845,23 +855,33 @@ private:
 
 }  // namespace
 
-TEST_CASE("each library token-ring hub passes a frame from one client to the next connected port",
-          "[devices][coverage][transceiver][tr_hub]") {
+TEST_CASE("each library token-ring and FDDI hub passes a frame from one client to the next connected port",
+          "[devices][coverage][transceiver][tr_hub][fddi_hub]") {
     const auto lib = load_library();
     const auto devices = devices_of(lib);
     // The library's own names: the two smaller hubs call the process `tr_hub` and number their
     // ports with one digit, the two larger call it `hub` and use two.
+    // The FDDI hubs are the same shape and are run the same way. FDDI has no frame format of the
+    // product's yet, and the hub reads one field of a frame, `src_addr`
+    // (fddi_hub_proc.pr.c:181), so its clients send a frame the test declares with that field.
     struct HubDevice {
         const char* name;
         int ports;
         const char* process;
         int digits;
+        const char* model;
+        const char* group;
+        const char* format;
     };
-    const HubDevice hubs[] = {{"tr4_hub_adv", 4, "tr_hub", 1},
-                              {"tr8_hub_adv", 8, "tr_hub", 1},
-                              {"tr16_hub_adv", 16, "hub", 2},
-                              {"tr32_hub_adv", 32, "hub", 2}};
-    for (const auto& [name, ports, process_name, digits] : hubs) {
+    const HubDevice hubs[] = {{"tr4_hub_adv", 4, "tr_hub", 1, "tr_hub_proc", "Token Ring", "tr_mac_fr"},
+                              {"tr8_hub_adv", 8, "tr_hub", 1, "tr_hub_proc", "Token Ring", "tr_mac_fr"},
+                              {"tr16_hub_adv", 16, "hub", 2, "tr_hub_proc", "Token Ring", "tr_mac_fr"},
+                              {"tr32_hub_adv", 32, "hub", 2, "tr_hub_proc", "Token Ring", "tr_mac_fr"},
+                              {"fddi4_hub_adv", 4, "hub", 1, "fddi_hub_proc", "FDDI", "test_fddi_fr"},
+                              {"fddi8_hub_adv", 8, "hub", 1, "fddi_hub_proc", "FDDI", "test_fddi_fr"},
+                              {"fddi16_hub_adv", 16, "hub", 2, "fddi_hub_proc", "FDDI", "test_fddi_fr"},
+                              {"fddi32_hub_adv", 32, "hub", 2, "fddi_hub_proc", "FDDI", "test_fddi_fr"}};
+    for (const auto& [name, ports, process_name, digits, model_name, group, format] : hubs) {
         INFO("device " << name);
         const NodeModel* nm = nullptr;
         for (const auto* x : devices)
@@ -869,10 +889,12 @@ TEST_CASE("each library token-ring hub passes a frame from one client to the nex
         REQUIRE(nm != nullptr);
         g_hub_port_of.clear();
         g_hub_arrivals.clear();
+        g_hub_format = format;
 
         process::Network net(process::NetworkConfig{});
         auto env = std::make_shared<apps::AppsEnv>();
         register_everything(net, env);
+        REQUIRE(net.formats().add(packet::FormatDef{"test_fddi_fr", {packet::FieldDef::int64_("src_addr", 64)}}));
         REQUIRE(net.models().add("test_tr_hub_client",
                                  [] { return std::unique_ptr<process::Process>(std::make_unique<HubClient>()); }));
         auto inst = model::instantiate_device(net, *nm);
@@ -883,7 +905,7 @@ TEST_CASE("each library token-ring hub passes a frame from one client to the nex
             if (digits == 2 && n.size() == 1) n.insert(0, "0");
             return stem + n;
         };
-        REQUIRE(net.attr(hub, "process model") == process::AttrValue{std::string("tr_hub_proc")});
+        REQUIRE(net.attr(hub, "process model") == process::AttrValue{std::string(model_name)});
 
         process::LinkAttrs la;
         la.data_rate = 1.6e7;
@@ -897,7 +919,7 @@ TEST_CASE("each library token-ring hub passes a frame from one client to the nex
             const process::ObjId mac = *net.add_module(node, "mac", process::ModuleKind::Processor, a);
             g_hub_port_of[mac] = port;
             // The hub reads each client's address from the first row of its "MAC Parameters"
-            // (tr_hub_proc.pr.c:146-153).
+            // (tr_hub_proc.pr.c:158-166).
             const process::ObjId row = *net.add_row(*net.add_compound(mac, "MAC Parameters"));
             net.set_attr(row, "Address", process::AttrValue{std::int64_t{100 + port}});
             // The client's transceivers run what the hub's own do: the model the mapping gave the
@@ -923,10 +945,10 @@ TEST_CASE("each library token-ring hub passes a frame from one client to the nex
         for (const auto& e : net.errors()) UNSCOPED_INFO("error: " << e.message);
         CHECK(net.errors().empty());
 
-        // tr_hub_proc.pr.c:576-606: the port after the one a frame came in on, or the first after
+        // tr_hub_proc.pr.c:579-611: the port after the one a frame came in on, or the first after
         // it that has a link, wrapping at the last. Port 0's frame goes to port 1; port 1's passes
         // every unconnected port to the last one; the last port's wraps to port 0. The hub hands a
-        // frame to the far module in the instant it has it (op_pk_deliver at :597, transmission
+        // frame to the far module in the instant it has it (op_pk_deliver at :600, transmission
         // efficiency being the default of ref/src/tr_support.ex.c:36-84), so a hop is the 1 us of
         // the link and the time the hub's own receiver takes over the frame.
         // THAT TIME IS 160 us AND SHOULD NOT BE TRUSTED (finding K73). The link says 16 Mbit/s,
@@ -938,11 +960,88 @@ TEST_CASE("each library token-ring hub passes a frame from one client to the nex
         CHECK(g_hub_arrivals == std::vector<HubArrival>{{1, 1'000'000 + hop, 100, 16000},
                                                         {last, 2'000'000 + hop, 101, 16000},
                                                         {0, 3'000'000 + hop, 100 + last, 16000}});
-        // :183-186 and :234-243: each frame entered the ring at this hub, so each is counted, and
+        // :197-202 and :256-273: each frame entered the ring at this hub, so each is counted, and
         // the count returns to zero one frame time later.
-        const auto* pps = net.local_stat(hub, "Token Ring.Traffic Forwarded (packets/sec)");
+        const auto* pps = net.local_stat(hub, std::string(group) + ".Traffic Forwarded (packets/sec)");
         REQUIRE(pps != nullptr);
         REQUIRE(pps->size() == 6);
         for (std::size_t i = 0; i < 6; ++i) CHECK((*pps)[i].value == (i % 2 == 0 ? 1.0 : 0.0));
+    }
+}
+
+// ---- the six telecom devices --------------------------------------------------------------------
+// Each is one process, `telecom_switch`, between point-to-point trunks, and that process is
+// EMPTY in the reference: one state, no executives (refport/ref/src/telecom_switch.pr.c:109-128).
+// The devices exist for the reference's pricing views. So there is no exchange to assert and
+// this case does not pretend to one: what it shows is that a frame sent down a link into a
+// library telecom device reaches the device's process through the device's own receiver and
+// stream, and that the process, as in the reference, does nothing with it.
+
+TEST_CASE("each library telecom device takes a frame in through its own receiver and does nothing with it",
+          "[devices][coverage][transceiver][telecom_switch]") {
+    const auto lib = load_library();
+    const auto devices = devices_of(lib);
+    const std::pair<const char*, const char*> telecom[] = {
+        {"telecom_cell_site", "trunk"}, {"telecom_mux", "trunk"}, {"telecom_optical_amp", "p"},
+        {"telecom_pbx", "trunk"},       {"telecom_switch", "trunk"}, {"telecom_wireless_node", "trunk"}};
+    for (const auto& [name, stem] : telecom) {
+        INFO("device " << name);
+        const NodeModel* nm = nullptr;
+        for (const auto* x : devices)
+            if (x->name == name) nm = x;
+        REQUIRE(nm != nullptr);
+        g_hub_port_of.clear();
+        g_hub_arrivals.clear();
+        g_hub_format.clear();
+
+        process::Network net(process::NetworkConfig{});
+        auto env = std::make_shared<apps::AppsEnv>();
+        register_everything(net, env);
+        REQUIRE(net.models().add("test_tr_hub_client",
+                                 [] { return std::unique_ptr<process::Process>(std::make_unique<HubClient>()); }));
+        auto inst = model::instantiate_device(net, *nm);
+        REQUIRE(inst.has_value());
+        const process::ObjId sw = inst->module("tcom_sw");
+        REQUIRE(net.attr(sw, "process model") == process::AttrValue{std::string("telecom_switch")});
+        const process::ObjId dev_tx = inst->module(std::string(stem) + "t_0");
+        const process::ObjId dev_rx = inst->module(std::string(stem) + "r_0");
+
+        const process::ObjId node = *net.add_node("client");
+        process::ModuleAttrs a{};
+        a.process_model = "test_tr_hub_client";
+        const process::ObjId mac = *net.add_module(node, "mac", process::ModuleKind::Processor, a);
+        g_hub_port_of[mac] = 0;
+        a.process_model = std::get<std::string>(*net.attr(dev_tx, "process model"));
+        const auto tx = net.add_module(node, "pt_0", process::ModuleKind::PtTx, a);
+        a.process_model = std::get<std::string>(*net.attr(dev_rx, "process model"));
+        const auto rx = net.add_module(node, "pr_0", process::ModuleKind::PtRx, a);
+        REQUIRE(tx.has_value());
+        REQUIRE(rx.has_value());
+        REQUIRE(net.add_stream(mac, *tx, process::StreamAttrs{.src_index = 0, .dest_index = 0}).has_value());
+        REQUIRE(net.add_stream(*rx, mac, process::StreamAttrs{.src_index = 0, .dest_index = 0}).has_value());
+        process::LinkAttrs la;
+        la.data_rate = 1.544e6;
+        la.delay = SimTime::from_us(1);
+        REQUIRE(net.add_link("l0", process::LinkEnds{*tx, *rx, dev_tx, dev_rx}, la).has_value());
+        REQUIRE(net.run_until(SimTime::from_ms(20)));
+        CHECK(net.errors().empty());
+
+        // The device's own receiver took the frame in...
+        const auto* busy = net.local_stat(dev_rx, "point-to-point receiver.busy");
+        REQUIRE(busy != nullptr);
+        CHECK(busy->size() == 3);  // 0 at the start, 1 while the frame arrives, 0 after
+        // ...and handed it to the process: the start of the run and one stream interrupt, each
+        // ending in `init`, which is all the model has.
+        process::ProcessorModule* m = net.module(sw);
+        REQUIRE(m != nullptr);
+        process::Process* root = m->process(m->root());
+        REQUIRE(root != nullptr);
+        CHECK(root->engine().state_name() == "init");
+        CHECK(root->engine().invocations() == 2);
+        // Nothing comes back, and nothing left on the paired transmitter.
+        CHECK(g_hub_arrivals.empty());
+        const auto* sent = net.local_stat(dev_tx, "point-to-point transmitter.busy");
+        REQUIRE(sent != nullptr);
+        CHECK(sent->size() == 1);  // the 0 written at the start and nothing since
     }
 }
