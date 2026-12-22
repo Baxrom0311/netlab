@@ -256,7 +256,7 @@ every future commit, including those made by agents in worktrees of this reposit
 ## The resource tier (2026-12-22): five reference models, and four things our headers had invented
 
 Branch `sim/tier-components-3`. Figures are from this machine, GCC 15.2.0, Debug with ASan and
-UBSan, tree `45f26471`, produced by `netlab_device_coverage_tests` and
+UBSan, tree `3e82bf15`, produced by `netlab_device_coverage_tests` and
 `sim/tools/opnet/port_rank.py`.
 
 **What landed.** The reference's `oms_resource_manager`, the `oms_simple_cpu` it spawns, and

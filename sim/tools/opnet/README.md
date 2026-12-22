@@ -196,7 +196,7 @@ measured per file over all 555 sources, zero timeouts:
 | `syntax` | **475** -- 316 of 383 `.ex.c`, 159 of 172 `.pr.c` |
 | ported -- compiled in **and** exercised by a test | **27** (20 until 2026-12-22) |
 
-**The seven added on 2026-12-22**, tree `45f26471`: the models `oms_resource_manager`,
+**The seven added on 2026-12-22**, tree `3e82bf15`: the models `oms_resource_manager`,
 `oms_simple_cpu`, `ip_system_management`, `legacy_protocols` and `router_security`, and the support
 files `oms_resource_support.ex.c` and `oms_bgutil.ex.c`. `syntax` is unchanged at 475 / 316 / 159,
 re-measured on that tree. **Read `oms_bgutil` as partly ported:** `tests/test_oms_resource.cpp`
