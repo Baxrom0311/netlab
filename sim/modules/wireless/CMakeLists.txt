@@ -39,11 +39,13 @@ add_executable(netlab_wireless_tests
   tests/test_propagation_network.cpp
   tests/test_propagation_defaults.cpp
   tests/test_mobility_wireless.cpp
-  tests/test_error_rate_ns3.cpp)
+  tests/test_error_rate_ns3.cpp
+  tests/test_error_rate.cpp)
 target_include_directories(netlab_wireless_tests PRIVATE tests)
 # The ns-3.46 oracle numbers the "[oracle]" case compares against (sim/docs/wireless.md 12.6).
 target_compile_definitions(netlab_wireless_tests PRIVATE
-  NETLAB_WIRELESS_NS3_ORACLE="${CMAKE_CURRENT_SOURCE_DIR}/../../validation/reference/wireless-propagation/ns3.ref")
+  NETLAB_WIRELESS_NS3_ORACLE="${CMAKE_CURRENT_SOURCE_DIR}/../../validation/reference/wireless-propagation/ns3.ref"
+  NETLAB_WIRELESS_NS3_ERROR_RATE_ORACLE="${CMAKE_CURRENT_SOURCE_DIR}/../../validation/reference/wireless-error-rate/ns3.ref")
 target_link_libraries(netlab_wireless_tests PRIVATE netlab_wireless Catch2::Catch2WithMain)
 add_test(NAME netlab_wireless_tests COMMAND netlab_wireless_tests)
 # MEASURED on the shared build machine at -O0 (the project sets no CMAKE_BUILD_TYPE): 247 s under
