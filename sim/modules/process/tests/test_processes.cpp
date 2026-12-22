@@ -316,6 +316,75 @@ TEST_CASE("op_stat_obj_reg owns its samples through the object, not the module")
     CHECK(net.object_stat(m, m, "LSP.Traffic In (bits/sec)") == nullptr);
 }
 
+// The registration lookup is an index and not a walk (it was a walk, and 16 864 registrations cost
+// 460 ms of start-up). What must not move with that: a handle's index is the position of the FIRST
+// registration of its (owner, name, index, scope), in registration order, whatever is registered
+// in between -- the results file is written in that order and every digest is taken over it.
+TEST_CASE("a statistic's handle is its first registration's position, whatever else is registered") {
+    Network net({.seed = 1});
+    auto h = add_scripted(net, "owner");
+    const ObjId m = add_proc(net, "n", "p", "owner");
+    const ObjId other = add_proc(net, "n", "q", "owner");
+    std::vector<Stathandle> got;
+    h->on_init = [&](Process& p) {
+        if (p.module().objid() != m) return;
+        auto reg = [&](std::string_view name, int index, StatScope scope) {
+            auto r = op_stat_reg(name, index, scope);
+            REQUIRE(r);
+            got.push_back(*r);
+        };
+        auto obj = [&](ObjId o, std::string_view name, int index, StatScope scope) {
+            auto r = op_stat_obj_reg(o, name, index, scope);
+            REQUIRE(r);
+            got.push_back(*r);
+        };
+        reg("G.S", OPC_STAT_INDEX_NONE, OPC_STAT_LOCAL);    // 0
+        reg("G.S", 0, OPC_STAT_LOCAL);                      // 1: an index is another statistic
+        reg("G.S", OPC_STAT_INDEX_NONE, OPC_STAT_GLOBAL);   // 2: so is a scope
+        obj(other, "G.S", OPC_STAT_INDEX_NONE, OPC_STAT_LOCAL);  // 3: and an owner
+        obj(m, "G.S", OPC_STAT_INDEX_NONE, OPC_STAT_LOCAL);      // 4: the module AS an object is not the module
+        reg("G.S", 1, OPC_STAT_LOCAL);                      // 5
+        reg("1/G.S", OPC_STAT_INDEX_NONE, OPC_STAT_LOCAL);  // 6: a name that looks like a key's prefix
+        // Every one of them again, in another order: nothing new, the same positions.
+        reg("G.S", 1, OPC_STAT_LOCAL);
+        obj(m, "G.S", OPC_STAT_INDEX_NONE, OPC_STAT_LOCAL);
+        reg("G.S", OPC_STAT_INDEX_NONE, OPC_STAT_GLOBAL);
+        reg("1/G.S", OPC_STAT_INDEX_NONE, OPC_STAT_LOCAL);
+        obj(other, "G.S", OPC_STAT_INDEX_NONE, OPC_STAT_LOCAL);
+        reg("G.S", 0, OPC_STAT_LOCAL);
+        reg("G.S", OPC_STAT_INDEX_NONE, OPC_STAT_LOCAL);
+        // Many more after it, and the first is still where it was.
+        for (int i = 2; i < 2000; ++i) reg("G.S", i, OPC_STAT_LOCAL);
+        reg("G.S", OPC_STAT_INDEX_NONE, OPC_STAT_LOCAL);
+        reg("G.S", 1999, OPC_STAT_LOCAL);
+        REQUIRE(op_stat_write(got[1], 11.0));
+        REQUIRE(op_stat_write(got[3], 33.0));
+    };
+    REQUIRE(net.run_until(sec(1)));
+
+    REQUIRE(got.size() == 7 + 7 + 1998 + 2);
+    for (std::uint32_t i = 0; i < 7; ++i) CHECK(got[i].index == i);
+    const std::uint32_t again[7] = {5, 4, 2, 6, 3, 1, 0};
+    for (std::size_t i = 0; i < 7; ++i) CHECK(got[7 + i].index == again[i]);
+    bool in_order = true;
+    for (std::uint32_t i = 2; i < 2000; ++i) in_order = in_order && got[14 + (i - 2)].index == 7 + (i - 2);
+    CHECK(in_order);
+    CHECK(got[2012].index == 0);
+    CHECK(got[2013].index == 7 + 1997);
+    // And the lookups a reader uses reach the same records.
+    const std::vector<Sample>* one = net.local_stat(m, "G.S", 0);
+    REQUIRE(one != nullptr);
+    REQUIRE(one->size() == 1);
+    CHECK((*one)[0].value == 11.0);
+    const std::vector<Sample>* o = net.object_stat(m, other, "G.S");
+    REQUIRE(o != nullptr);
+    REQUIRE(o->size() == 1);
+    CHECK((*o)[0].value == 33.0);
+    REQUIRE(net.local_stat(m, "G.S") != nullptr);
+    CHECK(net.local_stat(m, "G.S")->empty());
+    CHECK(net.local_stat(m, "G.S", 2000) == nullptr);
+}
+
 TEST_CASE("K8: a procedure interrupt runs as the process that scheduled it") {
     // The reference's procedure callbacks take no state pointer -- `tcp/tcp_conn_v3.pr.c:2487`
     // declares both parameters `PRG_ARG_UNUSED` and `:2413` schedules the handler with `OPC_NIL`

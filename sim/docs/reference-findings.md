@@ -1559,7 +1559,9 @@ should not spend it again.
 - **Closed by:** the hidden case `MEASURE: the two-cell digest, every configuration, written out`
   at the end of `sim/modules/framerelay/tests/test_review_determinism.cpp`. The command is
   `NETLAB_MEASURE_DIR=<dir> netlab_framerelay_tests "[measure][digest]" && md5sum
-  <dir>/framerelay-two-cell-digest.txt`. Measured 2026-12-22 with GCC 15.2.0, one run per build:
+  <dir>/framerelay-two-cell-digest.txt`. Measured 2026-12-22 with GCC 15.2.0, one run per build -- **both values
+  superseded later the same day**, when F13 and F14 changed the module; the current ones, and the
+  second file the case now writes, are in `sim/docs/framerelay.md` section 11. The superseded two:
   `f14a8cf8e82bd72e62c047f85cf4de8d` in the Debug ASan+UBSan build and at `-O0`, `-O2` and `-O3`
   without sanitizers (eleven configurations each, 44 runs, 485 885 bytes), and
   `fb6cb81fce9efd0188d2a9db1aef77e0` with the whole dependency chain built `-O2 -ffp-contract=fast
@@ -1573,11 +1575,11 @@ should not spend it again.
   closed and no producer is declared. Measured: with this entry absent it fails on exactly those
   two values (25 of 27 assertions pass), GCC 15.2.0 Debug + ASan/UBSan, one run.
 
-### F13 — every policed PVC runs a Tc timer here; in the reference's default mode none does
+### F13 — every policed PVC ran a Tc timer here; in the reference's default mode none does
 
 - **Module:** framerelay
-- **Status:** open 2026-12-22, VERIFIED -- the reference side read by hand in three files and in
-  the attribute records of two `.pr.m` files; not run in the VM. Ours measured.
+- **Status:** closed 2026-12-22, VERIFIED -- the reference side read by hand in three files and in
+  the attribute records of two `.pr.m` files; not run in the VM. Ours measured, both modes.
 - **Reference:** `frms_frad_conn_v2.pr.c:1985-2020` -- at start-up a non-zero-CIR connection
   schedules `FRMSC_MEAS_INT_TIMER_CODE` only in the `else` branch of
   `(fr_sim_eff_mode == FrmsC_All_Sim_Eff_Modes_On) || (fr_sim_eff_mode == FrmsC_Timer_Mgmt_Sim_Eff_On)`;
@@ -1590,40 +1592,146 @@ should not spend it again.
   `FR Sim Efficiency Mode`, and the attribute's own record in `frelay/frms_frad_mgr_v2.pr.m` and
   `frelay/fr_pvc_conf.pr.m` gives "Timer Management Efficiency" as its default
   (`include/frms_interfaces_v2.h:440-443` for the four strings).
-- **Ours:** `sim/modules/framerelay/src/access.cpp:174-179` (`init_enter` schedules
-  `kIntervalCodeBase + k` for every PVC whose policer has an interval) and `:712-735`
-  (`handle_interval` writes the `Bit Usage Counter` sample and re-arms, every interval, for ever).
-  There is no `FR Sim Efficiency Mode` attribute in this module.
-- **What differs:** This module always behaves as the reference does under "No Sim Efficiency",
-  which is not the reference's default. Under the default, "Timer Management Efficiency", a
-  policing PVC has no periodic timer: an interval is closed when the next frame is tested, and a
-  PVC that carries nothing executes nothing. (A shaping PVC schedules the timer on demand, when it
-  has data and no credit: `:936-942`.) `sim/docs/framerelay.md` FR-D7 already says this module
-  "runs the timer and keeps the lazy path as a backstop"; what it did not say is which of the two
-  the reference runs when nobody sets the attribute.
-- **Observable:** Two things. **Cost:** 20 events per policed PVC per simulated second in a
-  two-FRAD network with a 100 ms interval (ten timers a second at each end), carrying or not -
-  `netlab_framerelay_tests "[measure][cost]"`, 943 525 events at 992 policed PVCs against 140 815
-  at one, where 992 zero-CIR PVCs cost 140 005 at every size (Release, GCC 15.2.0, 2026-12-22,
-  counts; `sim/docs/framerelay.md` section 7.1). **Samples:** `Frame Relay PVC.Bit Usage Counter`
-  gets one sample per interval per PVC here. In the reference's default mode it gets one sample
-  per interval *in which a later frame was tested*, stamped at the boundary by `op_stat_write_t`,
-  and none for a run of empty intervals - the lazy close writes once and jumps the boundary
-  forward (`frms_next_meas_intvl_start_time_calculate`). So the sample count of that statistic
-  differs from the reference's default on any PVC that is ever idle for an interval, and its
-  time average with it. The reference's own attribute text says the mode "has no impact on
-  simulation results"; for this statistic that is not what its code does. Not compared against
-  a run: the `framerelay-pvc-cir-policing` case is a specification and has no capture.
-- **Why it is recorded and not fixed:** It is a decision about which reference mode this module
-  models, and it reaches `Bit Usage Counter`'s sample set and FR-D7's boundary rule (the lazy
-  path tests `curr_time > boundary` strictly), not only the event count. The honest options are
-  the attribute with the reference's default, or a documented choice of "No Sim Efficiency"
-  with the capture taken in that mode. Found while asking why an idle PVC cost anything (#267).
+- **Ours:** `sim/modules/framerelay/src/config.cpp` (`sim_efficiency_determine`,
+  `parse_sim_efficiency`), `sim/modules/framerelay/src/policer.cpp` (`Policer::offer_lazy`) and
+  `sim/modules/framerelay/src/access.cpp` (`FrAccess::runs_interval_timer`, and the
+  `op_stat_write_t` in `transmit_attempt`). Before 2026-12-22 `init_enter` scheduled
+  `kIntervalCodeBase + k` for every PVC whose policer had an interval and `handle_interval`
+  re-armed it for ever, and there was no `FR Sim Efficiency Mode` attribute in this module.
+- **What differs:** Nothing now, for a policing PVC. Until 2026-12-22 this module always behaved
+  as the reference does under "No Sim Efficiency", which is not the reference's default. Under the
+  default, "Timer Management Efficiency", a policing PVC has no periodic timer: an interval is
+  closed when the next frame is tested, and a PVC that carries nothing executes nothing.
+- **Observable:** Two things, both as they were before the fix. **Cost:** 20 events per policed
+  PVC per simulated second in a two-FRAD network with a 100 ms interval, carrying or not: 943 525
+  events at 992 policed PVCs against 140 815 at one (`netlab_framerelay_tests "[measure][cost]"`,
+  Release, GCC 15.2.0, on `afcd41ae`); it is 140 005 at every size on `89d72806`. **Samples:**
+  `Frame Relay PVC.Bit Usage Counter` got one sample per interval per PVC, where the reference's
+  default mode writes one per interval *in which a later frame was tested*, stamped at the
+  boundary, and none for a run of empty intervals. The reference's own comment says the mode has
+  no impact on results (`frms_support_v2.ex.c:53-54`); for this statistic, and for a frame exactly
+  on a boundary, that is not what its code does.
+- **Closed by:** the simulation attribute `FR Sim Efficiency Mode` with the reference's four
+  values and its default, read once by each access process. Under timer efficiency a policing PVC
+  schedules nothing; `Policer::offer_lazy` is the port of `:1181-1197` and `:1318-1363` (strict
+  `>` at the boundary, one sample however many intervals went by, lattice recomputed from the
+  start time, in whole picoseconds where the reference divides doubles), and the sample is written
+  with `op_stat_write_t` at the boundary that went by. "No Sim Efficiency" stays selectable.
+  Measured 2026-12-22, GCC 15.2.0, one run each:
+  * **"No Sim Efficiency" was not changed by this**, checked once and
+    UNREPRODUCIBLE (2026-12-22, `53f7046e`): with the default forced to it by a one-line edit that
+    was reverted, the suite as it stood passed (118 151 assertions in 102 cases) and the two-cell
+    digest was byte-identical to the one taken on `afcd41ae` (485 885 bytes; Release build). F14,
+    below, then changed that mode on purpose, so no later tree can re-take it.
+  * **What differs between the two modes is `Bit Usage Counter` and nothing else**, provided no
+    frame is tested exactly on a boundary: `F13 the two modes differ in the Bit Usage Counter of
+    a policing PVC and in nothing else` in `sim/modules/framerelay/tests/test_sim_efficiency.cpp`
+    runs five PVC kinds both ways for 6 s and compares every series of every module; four differ,
+    each a policing PVC's `Bit Usage Counter`, each a subset of the timer's series whose missing
+    samples are zeros and at most one unclosed interval. Every `PolicerCounters` field and both
+    receive counts agree.
+  * **Where they do differ in a decision**: a frame tested at exactly `start + k*Tc` is the last
+    of the interval ending there without a timer and the first of the next with one (`F13 with no
+    timer a frame exactly on a boundary belongs to the interval that ends there`: 7 conforming and
+    1 discarded against 8 and 0). That is the reference's strict `>`, and it is what FR-D7 said
+    this module did not do.
+  * **Cost**: an idle policed PVC executes no event (`F13 an idle policed PVC schedules nothing
+    and writes nothing`: 100 fewer events in 10.05 s at Tc 0.1 s, to the event);
+    `netlab_framerelay_tests "[measure][lookup]"` at 992 policed PVCs is in
+    `sim/docs/framerelay.md` section 7.1.
+- **Not done, and what the probe would be:** the reference side was not run. The VM answers
+  (`sim/tools/opnet/probe_vm.sh`, 2026-12-22) but holds no Frame Relay scenario, and building one
+  is a network model with two FRADs, a switch and a PVC table written through EMA, which is the
+  `framerelay-pvc-cir-policing` case's own unbuilt first step and not cheap. The probe, once that
+  exists: one policed PVC with Tc 1 s, a source that sends for 3 s and is silent for 97, the same
+  seed, run twice with `-"FR Sim Efficiency Mode"` set to "No Sim Efficiency" and to "Timer
+  Management Efficiency". The observable is the number of samples in that PVC's
+  `Frame Relay PVC.Bit Usage Counter`: about 100 in the first run and about 3 in the second, and
+  every other statistic of the PVC equal.
 - **Aside, read and not run:** the reference tests `TIMER_EFF_ON == OPC_FALSE` and
   `TIMER_EFF_ON == OPC_TRUE` where `TIMER_EFF_ON` is the unparenthesised macro
   `(m == All) || (m == Timer)` (`frms_frad_conn_v2.pr.c:53-54`), so the comparison binds to the
   second operand only. For the two modes that matter here the result is what was meant; under
   "All Sim Efficiencies" both tests are true at once (`:938`, `:1021`, `:2592`).
+
+### F14 — the Tc timer restarted a policing PVC's stalled queue, and ran on a zero-CIR PVC; the reference's does neither
+
+- **Module:** framerelay
+- **Status:** closed 2026-12-22, VERIFIED -- read by hand; not run in the VM
+- **Reference:** `frms_frad_conn_v2.pr.c:2584-2629` -- the `timer_reset` state. The call
+  `frms_frame_transmit_handler ()` at `:2612` is inside `if (fr_traffic_shaping ==
+  OPC_BOOLINT_ENABLED)` (`:2584-2613`); the `else` branch (`:2614-2629`) is `bit_usage_counter =
+  0` and the next `op_intrpt_schedule_self`, nothing else. The handler's other callers are the
+  `enqueue` state (`:2492`, `:2542`) and `to_network` (`:2666`, `:2679`, `:2687`), and
+  `frms_frame_discard` (`:1058-1072`) destroys the frame and returns. For the second half:
+  `:1988` guards the first timer with `if (zero_cir_approach_used != OPC_TRUE)`, and `:776-787`
+  set that flag for `cir == 0.0` with a burst configured, giving it `t_meas = 1.0`.
+- **Ours:** `sim/modules/framerelay/src/access.cpp` (`FrAccess::handle_interval`,
+  `FrAccess::runs_interval_timer`). Until 2026-12-22 `handle_interval` ended with
+  `transmit_handler(which)` for every PVC, under a comment citing the reference line above, and a zero-CIR PVC
+  with a burst ran a 1 s timer that wrote a zero to `Bit Usage Counter` each time.
+- **What differs:** Nothing now. When a policing PVC's frame fails the conformance test the reference's
+  handler ends with the port free and nothing retrying. F4's repair (2026-12-20) had the
+  measurement timer move the queue on at the next boundary; in the reference that is true of a
+  shaping connection only. A policing PVC's backlog, and every other PVC registered behind it on
+  that port, waits for a frame from above or a completion -- for ever, if none comes.
+- **Observable:** Ten 1000-bit frames at 1.05 s on a PVC with Bc 6400 and Tc 0.1 s, T1 line. We
+  delivered nine (the three behind the dropped seventh from 1.101295 s). The reference's source
+  delivers six, and the three wait: with an eleventh frame at 1.15 s they leave from 1.151295 s,
+  and without one they are still queued at the end of the run. Two PVCs on one port: PVC 1's
+  discard leaves PVC 0, which has a full allowance and a free line, sending nothing.
+- **Closed by:** `if (p.cfg.traffic_shaping) transmit_handler(which);` and a
+  `RateMode::Policed` test in `runs_interval_timer`. Four cases that had the timer do the
+  restarting are rewritten and run in both modes (`the measurement interval is a hard boundary`,
+  `F4 a frame is charged to the interval the line is given to it`, `F8 two PVCs on one port
+  arbitrate for it` in `sim/modules/framerelay/tests/test_policing.cpp`; `the PVC's CIR policing
+  acts on IP traffic too` in `tests/test_ip_over_fr.cpp`); their new figures were worked out from
+  the source before the run and the run agreed. `F14 a zero-CIR PVC has no Tc timer in either
+  mode` pins the second half. This changes "No Sim Efficiency" output: its two-cell digest was
+  `f14a8cf8...` and became `3983ceed118680793e9330e571a3898d`, itself superseded the same day by
+  `c3418a66332cdd464575b9bff120f20b` when K60 removed the samples dated at the duration
+  (`sim/docs/framerelay.md` section 11).
+- **Why it matters beyond the count:** it is the reference's behaviour and it looks like a
+  defect in it -- one discard can idle a port with traffic queued. It is modelled because the
+  contract is 1:1, and it is the first thing to measure when a Frame Relay scenario exists in the
+  VM: the observable above is a frame count.
+
+### F15 — a shaping PVC keeps a periodic Tc timer under timer efficiency; the reference schedules it on demand
+
+- **Module:** framerelay
+- **Status:** open 2026-12-22, PLAUSIBLE -- read by hand, not run; the credit arithmetic below is
+  a reading of floating-point code and needs a run to settle
+- **Reference:** `frms_frad_conn_v2.pr.c:936-942` -- a shaping connection with a frame and not
+  enough credit schedules `FRMSC_MEAS_INT_TIMER_CODE` at `next_credit_update_time`, only when
+  `(TIMER_EFF_ON == OPC_TRUE) && (op_ev_valid (meas_time_ev_handle) == OPC_FALSE)`.
+  `:1004-1057` (`frms_frad_conn_credit_info_update`) is called at the top of every transmit
+  attempt (`:878`) and adds `(int) (delta_time / fr_measurement_interval) * fr_byte_increment`,
+  capped at `fr_traffic_limit`, moving `last_credit_update_time` forward by the same number of
+  intervals. `:2584-2613` is what the timer does when it fires: add one increment, cap, re-arm
+  only `if (TIMER_EFF_ON == OPC_FALSE)`, call the transmit handler.
+- **Ours:** `sim/modules/framerelay/src/access.cpp` (`FrAccess::runs_interval_timer`,
+  `FrAccess::handle_interval`, `FrAccess::shape`): a shaping PVC with a real CIR runs its Tc timer
+  in every mode, the credit grows by one increment per firing, and `shape` moves what the credit
+  covers from the shaping queue to the transmit queue.
+- **What differs:** Three things. (1) **Cost**: an idle shaping PVC here still executes one event
+  per interval; in the reference's default mode it executes none. (2) **`Bit Usage Counter`**:
+  ours writes a sample (always 0 -- a shaping connection is never conformance-tested) every
+  interval; the reference writes one only when a demand-scheduled timer fires. (3) **Credit,
+  possibly**: when the demand-scheduled timer fires, `timer_reset` adds one increment and then
+  the transmit handler's `credit_info_update` computes `delta_time / fr_measurement_interval`
+  from a `last_credit_update_time` the timer did not advance -- which is one interval, so a second
+  increment, unless the double division lands just under 1.0. Read that way a shaping PVC under
+  timer efficiency earns up to two increments per interval it waits; under "No Sim Efficiency"
+  `credit_info_update` returns at once and it earns one. Under "All Sim Efficiencies" the
+  unparenthesised macro (F13's aside) makes both `TIMER_EFF_ON == OPC_TRUE` and `== OPC_FALSE`
+  true, so the timer re-arms itself and the lazy update is skipped.
+- **Observable:** `sim/modules/framerelay/tests/test_sim_efficiency.cpp`, `F15 a shaping PVC
+  keeps its Tc timer in every mode`: 11 timers scheduled and 10 `Bit Usage Counter` samples in
+  1.05 s at Tc 0.1 s with nothing sent, in the default mode. For (3), the departure times of a
+  burst larger than one increment on a shaping PVC, reference run in both modes.
+- **Why it is recorded and not fixed:** (1) and (2) are a port of about sixty lines; (3) decides
+  what that port has to compute, and a reading of `(int) (delta / interval)` at an exact multiple
+  is not evidence. It needs the same VM scenario F13's probe needs.
 
 ### F3 — the FRAD's global Residual Error Rate divides by the wrong total, and disagrees with our own switch
 
@@ -1739,6 +1847,10 @@ should not spend it again.
   changed and why.
 - **Test:** `tests/test_policing.cpp` "F4 a frame is charged to the interval the line is given to
   it, not the one it arrived in".
+- **Corrected 2026-12-22 (F14):** "`from the timer_reset state (:2612)`" above is true of a
+  SHAPING connection only -- `:2612` is inside `if (fr_traffic_shaping == OPC_BOOLINT_ENABLED)`
+  (`:2584-2613`) -- so the measurement-interval timer is not a pump for a policing PVC, and
+  `handle_interval` no longer calls the handler for one. Everything else in this entry stands.
 
 ### F5 — receive-side throughput and utilization count the frame, not the decapsulated packet
 
@@ -1914,6 +2026,13 @@ should not spend it again.
   that move.
 - **Test:** `tests/test_policing.cpp` "F8 two PVCs on one port arbitrate for it, they do not share
   one queue".
+- **Corrected 2026-12-22 (F14):** the restart in the measurement above was done by a measurement
+  timer, and a policing connection's timer does not call the transmit handler
+  (`frms_frad_conn_v2.pr.c:2614-2629`). The arbitration this finding is about stands and is still
+  what the case shows, with the restart done by a frame from above: with an extra frame for PVC 0
+  at 1.23 s the order is **111111011100000** (fifteen frames; PVC 0's seventh is dropped and four
+  stay queued) where one FIFO per port would give 111111111000000, and with the twenty frames alone
+  six frames of PVC 1 arrive and nothing else does.
 
 ### F9 — our switch adds every arriving frame to the Residual Error Rate denominator; the reference's never does
 
