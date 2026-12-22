@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 39
+    open findings: 43
 
 ## Settled by a reading, and NOT a finding
 
@@ -9929,3 +9929,163 @@ should not spend it again.
   `bgp/bgp_notification_packet.pk.m` and `lane/LE_Control.pk.m`; it reads printable strings out of
   a binary file and is a list of candidates, of which only the two token-ring ones were opened.
 - **Tests:** none yet -- the workaround is in `tests/test_tr_ring.cpp` (`add_tr_formats`).
+
+### K52 — OUR shim refuses 52 procedures the KP layer implements, and three declarations were wrong
+
+- **Module:** refport
+- **Status:** open 2026-12-22, VERIFIED -- two of the 52 and all three declarations are fixed; fifty
+  names are listed and not yet read one by one
+- **Reference:** `utilities/oms/oms_bgutil.ex.c:736` (the first of nine
+  `(OmsT_Pipeline_Channel_State*) op_ima_obj_state_get (tx_ch_objid)`),
+  `utilities/oms/oms_basetraf.ex.c:1820-1821`, `:2274`, `:2365`; the kernel's own declarations are
+  `kernel_include/ima_prim_prototypes.h:81-85`, `kernel_include/pk_prim_prototypes.h:383-385`,
+  `kernel_include/p_pk_type.h:75` and `kernel_include/prg_profile_funcs.h:155-156`
+- **Ours:** `sim/modules/refport/src/opnet_c_shim.cpp` (the `NETLAB_NO_ANALOGUE` list),
+  `sim/modules/refport/include/opnet.h`, `sim/modules/refport/include/prg_profile.h`,
+  `sim/modules/process/src/kp.cpp`
+- **What differs:** ours, in two ways, both found by compiling a file nothing had compiled before.
+  (1) Three declarations our headers had reconstructed did not match the kernel's:
+  `op_ima_obj_state_get` returned `int` where the kernel returns `VosT_Address` -- half a pointer on
+  this host; `op_pk_format_print_proc_set` took `void*` where the kernel takes the function-pointer
+  type `SimT_Pk_Fd_Struct_Print_Meth`; `prg_profile_all_data_entries_get_bt` took `int*` where the
+  kernel takes `unsigned int*`. Each compiled every file ported so far because none called it.
+  (2) `op_ima_obj_state_get` and `_set` stood in the shim's list of procedures "with no analogue",
+  aborting by name, while `kp::op_ima_obj_state_get` and `_set` were implemented over
+  `Network::object_state`. That is K35's shape, and K49 met it twice more on the same day
+  (`op_sar_buf_create`, `op_pro_root`). It is a class, so it was counted:
+  `python3 sim/tools/opnet/census/no_analogue_vs_kp.py` reads this tree and finds **207** names
+  refused, of which **52** have a `kp.cpp` procedure of the same name whose body does something,
+  18 answer `KpError::Unimplemented` and 137 have none.
+- **Observable:** before the fix `oms_bgutil.ex.c` raised nine `-Wint-to-pointer-cast`,
+  `oms_basetraf.ex.c` one `-Wpedantic` and two `-Wpointer-sign`, under both compilers, and the
+  obvious remedy -- three more `-Wno-*` flags on two reference files -- would have hidden a defect
+  of ours behind the reference's name. With the declarations corrected all twelve are gone and no
+  flag was added for them. The 52 are a list of names to read, not of defects: several stand
+  refused because the KP's signature cannot carry what the reference passes (`op_pk_nfd_set_ptr`'s
+  copy and destroy procedures, for one), and that is not checked by the script. What is true of
+  every one is that the abort message says "this product has no analogue for" something it has.
+- **Tests:** `netlab_refport_tests "[resource]"` reaches `oms_bgutil_static_state_create` through
+  the corrected headers; nothing yet runs `op_ima_obj_state_get` from reference code, because every
+  caller is a link procedure (K43).
+
+### K53 — the CPU resource's source: ten flow sites, an 8-byte name buffer, and what it never frees
+
+- **Module:** refport
+- **Status:** open 2026-12-22, VERIFIED -- the reference's, compiled and not patched
+- **Reference:** `utilities/oms/oms_resource_support.ex.c:66` and `:161`;
+  `utilities/oms/oms_bgutil.ex.c:2483`, `:4548`, `:4653`, `:5813`, `:5952`, `:8513`, `:11385`,
+  `:8073`, `:11303-11304`, `:8142`, `:4374`; `utilities/oms/oms_basetraf.ex.c:161`, `:453`;
+  `utilities/oms/oms_resource_manager.pr.c:130-134`; `utilities/oms/oms_simple_cpu.pr.c:146`
+- **Ours:** `sim/modules/refport/tests/flow_gate_baseline.txt`,
+  `sim/modules/refport/CMakeLists.txt` (the per-file flags), `sim/modules/refport/tests/test_ip_encap_v4.cpp`
+  (the leak suppressions)
+- **What differs:** nothing of ours; these are in the reference's text and are recorded because
+  compiling it verbatim makes them ours to know about.
+  (a) `resource_type = op_prg_mem_alloc (sizeof (strlen (resource_type)+1))` allocates
+  `sizeof (size_t)` -- 8 bytes -- and `strcpy`s the type name into it, at both `:66` and `:161`.
+  "CPU" fits; a type of eight characters or more overruns the block.
+  (b) Ten flow sites, eight in `oms_bgutil.ex.c` and two in `oms_basetraf.ex.c`: a variable read
+  after a `switch` whose `default` leaves it unassigned (`bg_pk_delay` at `:4548` and `:4653`,
+  `background_work_in_q` at `:5952`), and seven conditional ones. None is on a path the CPU takes.
+  (c) Three `sprintf`s of a 512- or 520-byte name into a buffer of the same size behind a fixed
+  prefix (`:8073`, `:11303`, `:11304`).
+  (d) `oms_bgutil_static_state_create` frees a block it took from `op_prg_pmo_alloc` with
+  `op_prg_mem_free` (`:8142`); and `oms_bgutil_static_attr_get` assigns `OPC_NIL` to its own
+  parameter `avg_pk_size_ptr` (`:4374`), which changes nothing the caller sees.
+  (e) Both models read attributes unchecked: `oms_resource_manager.pr.c:130-134` takes `strlen` of
+  a buffer `op_ima_obj_attr_get` may not have written, and `oms_simple_cpu.pr.c:146` builds a
+  resource of zero elements when `Resource Parameters` is absent, and says nothing.
+  (f) Neither model frees what a CPU is made of, and `oms_resource_support.ex.c` has no procedure
+  that destroys a resource.
+- **Observable:** (a) and (c)-(d) not here: no ported caller passes a long type name, and the
+  three `sprintf`s are in report procedures that need a link. (b) is counted by
+  `netlab_refport_flow_gate` (38 sites in 36 files, was 28 in 26). (e) is why
+  `refport::declare_model_attributes` exists: a CPU module built from a device document carries no
+  attributes and would otherwise run with no processor. (f) is 12404 bytes in 274 allocations over
+  the 36 CPUs `tests/test_oms_resource.cpp` builds, measured by LeakSanitizer on this machine,
+  GCC 15.2 Debug, every one under `oms_simple_cpu` or `oms_resource_manager`; suppressed by those
+  two names, as `ip_encap_v4`'s are.
+- **Tests:** `netlab_refport_flow_gate`; `netlab_refport_tests "[resource]"`, the bare-CPU case for (e).
+
+### K54 — OUR end-of-simulation marker was a value of our own and no procedure looked for it
+
+- **Module:** refport and process
+- **Status:** open 2026-12-22, VERIFIED BY RUNNING IT -- fixed; what stays open is the order, which
+  is ours and has not been measured against the reference
+- **Reference:** `utilities/oms/oms_resource_support.ex.c:132`
+  (`op_intrpt_schedule_call (OPC_INTRPT_SCHED_CALL_ENDSIM, OMSC_ENDSIM_ONLY_UPDATE, ...)`), one of
+  52 call sites; `kernel_include/p_irpt_const.h:52` (`#define OPC_INTRPT_SCHED_CALL_ENDSIM -1`);
+  `utilities/oms/apptrack_support.ex.c:119`, `utilities/oms/oms_ot_support.ex.c:131`,
+  `tr/tr_mac_op_v2.pr.c:3257`
+- **Ours:** `sim/modules/refport/include/opnet.h`, `sim/modules/refport/src/opnet_c_shim.cpp`
+  (`op_intrpt_schedule_call`), `sim/modules/process/src/module.cpp`
+  (`ProcessorModule::schedule_call_at_end`), `sim/modules/process/src/network.cpp` (`Network::run_until`)
+- **What differs:** ours. The reference schedules a procedure for the end of the simulation by
+  passing a marker where the time goes. Our `opnet.h` defined the marker as `OPC_DBL_INFINITY`, the
+  shim converted that "time" to picoseconds, and the process module refused the result as
+  `interrupt scheduled in the past`. Nothing aborted: the run logged an error and the procedure
+  **never ran**. That was true of every one of the six sites in files already ported, among them
+  the token-ring MAC's end-of-run procedure and `apptrack_destroy`.
+- **Observable:** the first run of `oms_simple_cpu` reported `server.CPU: interrupt scheduled in
+  the past` from `Oms_Resource_Handle_Create`. Now the marker is `-1`, the shim hands it to
+  `kp::schedule_call_at_endsim`, and `Network::run_until` runs such procedures in the
+  end-of-simulation phase as the process that scheduled them. Falsified by removing the shim's
+  branch: the error is back and `netlab_refport_tests "[resource]"` fails on `r.errors.empty()`.
+  **Still open:** this product delivers every module's endsim interrupt first and then the
+  procedures, and runs one scheduled during the end phase in a further round. Nothing in the 555
+  sources states the reference kernel's order, and no ported model depends on it yet.
+- **Tests:** `netlab_process_tests "schedule_call_at_endsim runs a procedure once, in the end-of-simulation phase"`;
+  `netlab_refport_tests "[resource]"`.
+
+### K55 — OUR completion codes were inverted in truth value, in both families
+
+- **Module:** refport
+- **Status:** closed 2026-12-22, VERIFIED BY RUNNING IT
+- **Reference:** `kernel_include/p_kp_type.h:25-30`
+  (`OPC_COMPCODE_SUCCESS = -1, OPC_COMPCODE_FAILURE = 0`) and `kernel_include/prg.h:48-52`
+  (`PrgC_Compcode_Failure = 0, PrgC_Compcode_Success = 1`);
+  `utilities/oms/oms_resource_support.ex.c:213-220`, where the result of `oms_pr_process_discover`
+  is assigned to a `Boolean` and tested
+- **Ours:** `sim/modules/refport/include/opnet.h`, `sim/modules/refport/include/prg_types.h`
+- **What differs:** ours. Both pairs were defined here as success 0, failure 1. In the reference
+  failure is 0 in both families and success is non-zero, so a completion code is usable as a
+  condition and the reference uses it as one. Every such site ran the wrong arm here. The comment
+  on the `PrgC_` pair said the values were "the kernel's own" and that no reference site reads one
+  as a number; neither had been checked.
+- **Observable:** `Oms_Resource_Handle_Get` reported "No resource of type CPU available" for a CPU
+  that had just registered, because `resource_available` was 0 on success. With the kernel's values
+  the handle is found. The whole refport suite was run across the change: three assertions in two
+  existing tests moved, all three because the reference returns a `PrgT_Compcode` from a procedure
+  declared `Compcode` (`ip/ip_addr_v4.ex.c:4291`, `utilities/oms/oms_sv.ex.c:380`) and the tests
+  compared it with `OPC_COMPCODE_SUCCESS`; they compare with `PrgC_Compcode_Success` now. Nothing
+  else moved, which says no test had pinned an inverted arm and does NOT say none was run: sites
+  that test a code as a condition were not counted, and counting them needs a parser, not a grep.
+  Read by hand and behind a refusal today: `utilities/oms/oms_ext_file_support.ex.c:131` and `:140`,
+  `utilities/oms/oms_pipeline.ex.c:192` and `:202`.
+- **Tests:** `netlab_refport_tests "[resource]"` (the handle is found; "a resource type nobody
+  registered is not found" is the other arm); `netlab_refport_tests "[ipaddr]"`.
+
+### K56 — `op_ev_valid` is false for an event that has executed, and ours said true
+
+- **Module:** refport, and the decision belongs to process
+- **Status:** open 2026-12-22, VERIFIED BY RUNNING IT -- fixed at the C boundary; `kp::op_ev_valid`
+  is unchanged and our own models call it
+- **Reference:** `utilities/oms/oms_resource_support.ex.c:390-394`, `:447-451`, `:560-564`
+  (`if (op_ev_valid (next_due_evhandle)) { op_ev_cancel (...); op_prg_mem_free (..._infoptr); }`),
+  `:632-633` (the only place the handle is assigned), and `utilities/oms/oms_simple_cpu.pr.c:426`
+  (the same block freed when the event executes)
+- **Ours:** `sim/modules/refport/src/opnet_c_shim.cpp` (`op_ev_valid`),
+  `sim/modules/process/src/kp.cpp:327`
+- **What differs:** `kp::op_ev_valid` is `handle.id != 0`: true for any handle ever issued, for
+  ever. The reference's source says otherwise without needing its kernel. The resource package
+  keeps the handle of a CPU's next completion, never clears it, and guards the cancel-and-free of
+  that event's call record with `op_ev_valid`; the CPU process has already freed the record when
+  the event executed. If an executed event's handle were still valid, every server in the
+  reference would free that block twice on the first job that follows a completed one.
+- **Observable:** it did here. AddressSanitizer reported `attempting double-free` in
+  `oms_resource_job_table_recompute` at `:450`, the first time a background-utilisation update
+  followed a completed job. The shim's `op_ev_valid` is now "issued and still pending". The KP
+  layer's is untouched because `sim/modules/wireless` and `sim/modules/tcp` call it and their
+  results are pinned; whether they depend on the old meaning has not been examined. Finding W7
+  quotes `wlan_mac` guarding a cancel with `op_ev_valid` in the same way.
+- **Tests:** `netlab_refport_tests "[bgutil]"`, which is the sequence that double-freed.
