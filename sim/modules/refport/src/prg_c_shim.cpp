@@ -1263,7 +1263,7 @@ NETLAB_NO_ANALOGUE(double, prg_geo_bearing_compute, (double, double, double, dou
 NETLAB_NO_ANALOGUE(int, prg_geo_geocentric_reference_get, (void))
 NETLAB_NO_ANALOGUE(double, Prg_Geo_Great_Circle_Distance_Get, (double, double, double, double))
 NETLAB_NO_ANALOGUE(void, Prg_Geo_Degrees_To_Distances_Convert,
-                   (double, double, double, PrgT_Distance_Units_Type, double*, double*, double*))
+                   (double, double, double, double, PrgT_Distance_Units_Type, double*, double*))
 
 NETLAB_NO_ANALOGUE(PrgT_Profile_Handle, prg_profile_load, (const PrgT_Profile_Spec))
 NETLAB_NO_ANALOGUE(void, prg_profile_unload, (PrgT_Profile_Handle))

@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 48
+    open findings: 46
 
 ## Settled by a reading, and NOT a finding
 
@@ -10264,46 +10264,86 @@ should not spend it again.
 - **Tests (second round):** `netlab_process_tests "op_ev_valid: pending and executing are valid,
   executed, cancelled and never assigned are not"`, the probe's five lines.
 
-### K57 — OUR reconstructed kernel constants: 157 of 338 comparable values are not the kernel's
+### K57 — OUR reconstructed kernel constants: 157 of 338 comparable values were not the kernel's
 
-- **Module:** refport
-- **Status:** open 2026-12-22, VERIFIED -- measured for every constant; four families are fixed
-  (27 values), the rest are listed by the tool and not yet changed
+- **Module:** refport and process
+- **Status:** closed 2026-12-22, VERIFIED -- measured for every constant before and after; all 157
+  now carry the kernel's value and a generated block of static assertions keeps them there. What
+  the change left open is K69 and two refusals, named below
 - **Reference:** `kernel_include/p_irpt_const.h:22-52` (the interrupt types), and with it
-  `kernel_include/opnet_constants.h`, `kernel_include/p_sar_const.h`, `kernel_include/p_pk_const.h`,
-  `kernel_include/prg_log_funcs.h` -- the kernel's own headers, which this product does not
+  `kernel_include/p_objtype_const.h`, `kernel_include/p_q_const.h`, `kernel_include/p_prg_const.h`,
+  `kernel_include/p_pk_const.h`, `kernel_include/vos.h:255-265` (the sentinels) and the
+  `kernel_include/prg_*.h` family -- the kernel's own headers, which this product does not
   compile against
-- **Ours:** `sim/modules/refport/include/opnet.h`, `sim/modules/refport/include/prg_log.h`,
-  `sim/modules/refport/include/prg_types.h`, `sim/tools/opnet/census/constants_vs_kernel.py`
-- **What differs:** ours. `opnet.h` and its companions were written from the NAMES the model
-  sources use, when the reference's headers were not to be read; the numbers were our own. The
-  kernel's headers compile standalone, so every constant can be printed from both sides:
-  `python3 -I sim/tools/opnet/census/constants_vs_kernel.py ~/opnet_std/kernel_include`
-  (GCC 15, this tree) reports **414 names defined by our headers; 181 the same value, 157
-  different, 45 not in the kernel's headers, 31 not scalars**. Before this round's fixes it was
-  400 names and 184 different. A wrong number is harmless while both sides of a call read the
-  same header, which is why nothing failed. It stops being harmless in four ways, each of which
-  occurs: (a) a number crosses to the process module as a number -- `op_intrpt_type_register
-  (OPC_INTRPT_REMOTE, ...)` named a different interrupt type there, found while reading K52;
-  (b) option BITS are or-ed and cast -- the SAR and log options of K52; (c) two names that the
-  reference keeps apart are one value here -- `OPC_DBL_INVALID`, `OPC_DBL_UNDEF` and
-  `OPC_DBL_NEG_INFINITY` are all `-1e100` (kernel: `3e100`, `2e100`, `-2e100`) and
-  `OPC_INT_INVALID` equals `OPC_INT_UNDEF` (kernel: `-2147483645` and `2147483646`), so a model
-  that tests for one cannot tell it from the other; (d) a value is written to or read from a
-  file the reference also reads.
-- **Observable:** fixed this round, with a translation at the shim where the process module
-  keeps its own numbering: all 14 `OPC_INTRPT_*` types and `OPC_INTRPT_INVALID`, the
-  `OPC_LOG_ENTRY_OPTION_*` bits, `OPC_SAR_BUF_TYPE_*`, and the log severity and category
-  enumerations. **Still different, by family:** `OPC_OBJTYPE_*` 39, `OPC_ANIM*` 22,
-  `OPC_OBJMTYPE_*` 11, `OPC_TDA_*` 9, `OPC_FIELD_*` 9, `OPC_QSTAT_*` 5, `OPC_SIM_*` 4,
-  `OPC_DBL_*` 3, `OPC_PROINV_*` 3, `OPC_INT_*` 2, `OPC_LISTPOS_*` / `OPC_QPOS_*` /
-  `PRGC_LISTPOS_*` (head and tail exchanged) 6, `OPC_STRM_*` 2, and 42 in the `Prg*` families.
-  The remedy is to adopt the kernel's values wholesale and translate at the shim; that changes
-  what every ported file compiles to, so it is its own change with its own full run, and (c) is
-  the part to do first.
-- **Tests:** `netlab_refport_tests "[wired]"` pins the fixed families as literals
-  (`static_assert (OPC_INTRPT_REMOTE == 7)` and its neighbours) and registers
-  `OPC_INTRPT_REMOTE` for a child through the C boundary, which delivered nothing before.
+- **Ours:** `sim/modules/refport/include/opnet.h` and ten headers of the prg family beside it
+  (`sim/modules/refport/include/prg_types.h` is the first),
+  `sim/modules/refport/src/opnet_c_shim.cpp`, `sim/modules/process/include/netlab/process/kp.hpp`,
+  `sim/modules/process/include/netlab/process/sar.hpp`,
+  `sim/modules/process/include/netlab/process/types.hpp`,
+  `sim/tools/opnet/census/constants_vs_kernel.py`
+- **What differs:** ours, until this date. `opnet.h` and its companions were written from the
+  NAMES the model sources use, when the reference's headers were not to be read; the numbers
+  were our own. The kernel's headers compile standalone, so every constant can be printed from
+  both sides. `python3 -I sim/tools/opnet/census/constants_vs_kernel.py
+  ~/opnet_std/kernel_include --table FILE` (GCC 15) writes one row per name: the kernel header
+  and line, its value, ours in the C headers, ours in the KP layer, who names it (reference
+  sources compiled here, the shim, the KP layer, native modules, tests) and a class. On the tree
+  before this change (`80176a73`; the table is
+  `sim/tools/opnet/census/constants_vs_kernel/before-80176a73.tsv`): **338 comparable names, 160
+  the same, 92 wrong and reachable** (named by a compiled reference source, the shim or a native
+  module), **69 wrong and unreachable** (named by nobody: 22 animation constants, the
+  transceiver-attribute numbers, most of the `Prg*` enumerations), **17 intentionally ours**. On
+  this tree (`table.tsv` beside it): **349 comparable, 271 the same, 0 wrong, 78 intentionally
+  ours**; the tool's own summary is 412 names, 349 the same, 0 different, 32 not in the kernel's
+  headers, 31 not scalars.
+  "Intentionally ours" is one thing only: the KP layer (`netlab::process::kp`) keeps an `enum
+  class` of its own for object types, object meta types, interrupt types, queue statistics,
+  completion codes, invocation modes and error severities, and each is translated by name at
+  the C boundary. The C headers carry the kernel's number for every one of them. Before this
+  change the object types and the queue statistics crossed by `static_cast`, which is what made
+  their wrong numbers reachable.
+  Wrong numbers were harmless while both sides of a call read the same header, which is why
+  nothing failed. They were not harmless in four ways, each of which occurred: (a) a number
+  crosses to the process module as a number -- queue and list positions (HEAD and TAIL were
+  exchanged in `OPC_QPOS_*`, `OPC_LISTPOS_*` and `PRGC_LISTPOS_*`, consistently on both sides, so
+  a model that wrote the kernel's `-1` for the tail inserted at the head), object types answered
+  by `op_id_to_type`, the SAR and log option bits; (b) two names the reference keeps apart were
+  one value -- `OPC_DBL_INVALID`, `OPC_DBL_UNDEF` and `OPC_DBL_NEG_INFINITY` were all `-1e100`
+  (kernel: `3 * 1e100`, `2 * 1e100`, `-2e100`) and `OPC_INT_INVALID` equalled `OPC_INT_UNDEF`;
+  (c) a name meant another of the kernel's -- our `OPC_QSTAT_BITSIZE` was 1, the kernel's
+  `OPC_QSTAT_IN_PKSIZE`; (d) twelve names were invented here and had no kernel counterpart
+  (`OPC_QSTAT_PKSIZE_MAX` and six more, `OPC_OBJTYPE_NETWORK`, `OPC_IMA_OBJID`,
+  `OPC_IMA_COMPOUND`, `OPC_IMA_INTEGER64`, `OPC_FIELD_TYPE_INTEGER64`, `OPC_FIELD_TYPE_OBJID`);
+  they are removed and the kernel's names added (`OPC_QSTAT_IN_PKSIZE`, `OPC_QSTAT_IN_BITSIZE`,
+  `OPC_FIELD_TYPE_INT64`, `OPC_FIELD_TYPE_OBJECT_ID` and their neighbours).
+- **Observable:** a ported model that compares an answer with a kernel constant, or passes one
+  in, now meets the kernel's number. Three things changed type or behaviour with the values:
+  `op_pk_fd_size` and `op_pk_nfd_size` return the kernel's 64-bit size, because
+  `OPC_FIELD_SIZE_INVALID` is a 64-bit sentinel a size in an `int` cannot hold; the typed
+  `op_pk_fd_set_*` take that type; and `kp::OPC_DBL_INVALID` is no longer the "disabled"
+  attribute value (`kDisabledDouble`, the shipped files' `-1e100`), which one existing assertion
+  had relied on. **Left open, each refused by name rather than answered:**
+  `OPC_FIELD_SIZE_UNCHANGED` (the size `op_pk_fd_set2_*` pass; until now it fell into "negative
+  means zero" and silently set the field's size to nothing -- no compiled source passes it;
+  `ip_dgram_sup.ex.c`, `ip_icmp_pk_support.ex.c` and `dhcp_pk_support.ex.c` will) and the
+  kernel's `OPC_QSTAT_IN_PKSIZE` / `OPC_QSTAT_IN_BITSIZE`, which this product does not keep.
+  **A wrong constant was hiding a wrong declaration:** `Prg_Geo_Degrees_To_Distances_Convert`
+  was declared here with seven arguments in an order of our own, and the one reference call
+  (`umts/umts_pathloss_file_support.ex.c:379`) compiled against it only because
+  `PrgC_Unit_Meters_Type` was 0 and a literal 0 is a null pointer. With the kernel's 2 the file
+  stopped compiling (`port_gap.py --mode syntax` fell from 475 to 474), and the declaration is
+  now the kernel's (`kernel_include/prg_geo.h:32-38`). The procedure is still refused by name.
+  The object above a node is K69. `prg_graph.h` keeps the kernel's two enumerations (element
+  kinds and edge sets) as one, with the kernel's numbers; `PrgC_Graph_Element_Set_Incoming` has
+  no caller and is not declared.
+- **Tests:** `netlab_refport_tests "[constants]"` -- `kernel_constants.inc`, 344 static
+  assertions GENERATED by the tool (`--emit-asserts`), one per name with the kernel's value as
+  a literal, so a header edit that moves a constant does not compile on a machine with no
+  reference; the object types, positions, sizes and queue statistics driven through the C
+  boundary from inside a process; the two refusals, each run in a child. `netlab_process_tests`
+  includes `kernel_constants_kp.inc` (26, `--emit-kp-asserts`). Seven mutations were each seen
+  red (a header value, a KP value, the type translation back to a cast, a statistic mapped to
+  its old neighbour, each refusal removed, the copy in K62's get form removed).
 
 ### K58 — OUR shim freed a model's ICI at the next install, and an ICI is still a copy here
 
@@ -10329,57 +10369,88 @@ should not spend it again.
 - **Observable:** (1) AddressSanitizer, `heap-use-after-free` on the first test that installed,
   cleared and destroyed one ICI. (2) is growth, not a wrong figure, until a ported model reads
   back through an ICI its peer wrote; none does yet.
+- **What (2) needs** (looked at 2026-12-22 and not started, because it is not a change to the
+  shim): the kernel message that carries an interrupt owns a COPY of the ICI's attributes, so
+  that an event crossing to another partition carries no pointer into the sender's memory. For
+  the receiver's `op_intrpt_ici ()` to be the sender's object, the event has to carry the object
+  -- a shared handle, with the block destroyed by whoever calls `op_ici_destroy` -- and the two
+  partitions' threads then read and write one block inside a window, which the determinism
+  contract does not allow without a rule. The honest shape is: share the object when sender and
+  receiver are in one partition, and refuse by name when a model destroys or writes an ICI that
+  arrived from another. That is a change to `sim/modules/process/src/kp.cpp`, the event
+  envelope and the shim's block table together, with its own determinism test.
 - **Tests:** `netlab_refport_tests "[wired]"` ("a pending event answers for its state, source and
   ICI" installs, clears, writes and installs the same ICI again).
 
 ### K59 — the reference kernel loses one endsim interrupt for every procedure scheduled during the end
 
 - **Module:** process
-- **Status:** open 2026-12-22, VERIFIED BY RUNNING IT -- measured in the reference; NOT reproduced
-  here, deliberately, and the decision is the owner's
+- **Status:** closed 2026-12-22, VERIFIED BY RUNNING IT -- measured in the reference in five probe
+  modes and reproduced here; the reference's behaviour looks like a defect of its kernel, and
+  reproducing it is one variable to take out again if the owner decides otherwise
 - **Reference:** `utilities/oms/oms_ot_support.ex.c:131` is the shape (a procedure scheduled with
   `OPC_INTRPT_SCHED_CALL_ENDSIM`); the behaviour is the kernel's and was measured with the K54
-  probe, `~/netlab-oracles/opnet/ema/src/NLENDmk.em.c`, modes 2, 3 and 5
-- **Ours:** `sim/modules/process/src/network.cpp` (`Network::run_until`)
-- **What differs:** the reference, and it looks like a defect of its kernel. Two modules, both
-  with the endsim interrupt enabled, six end-of-simulation procedures between them. Mode 3: six
-  procedures, then both endsim interrupts, 14 events. Mode 2, where the first procedure
-  schedules a seventh from inside itself: seven procedures, then `pa`'s endsim interrupt, and
-  `pb`'s is never delivered -- still 14 events. Mode 5, two scheduled from inside: eight
-  procedures, NO endsim interrupt at all, 14 events. The number of events at the end appears to
-  be fixed when the end begins, and each late procedure takes the place of an endsim interrupt
-  from the end of the module order. A second run of each mode gave the same lines, and a file
-  written from the interrupt (not standard output) agrees.
-- **Observable:** in the reference a module can silently miss its endsim interrupt -- and
-  whatever statistic it writes there -- because some other module scheduled a procedure from
-  inside an end-of-simulation procedure. Here every procedure runs and every endsim interrupt
-  is delivered. No file ported so far schedules one from inside another; a validation case that
-  did would differ from the reference by exactly the lost interrupts.
+  probe, `~/netlab-oracles/opnet/ema/src/NLENDmk.em.c`, modes 2, 3, 5, 7 and 8
+- **Ours:** `sim/modules/process/src/network.cpp` (`Network::run_until`, `end_budget`)
+- **What differs:** nothing now. Two modules, both with the endsim interrupt enabled, six
+  end-of-simulation procedures between them. Mode 3: six procedures, then both endsim
+  interrupts, 14 events. Mode 2, where the first procedure schedules a seventh from inside
+  itself: seven procedures, then `pa`'s endsim interrupt, and `pb`'s is never delivered -- still
+  14 events. Mode 5, two scheduled from inside: eight procedures, NO endsim interrupt, 14
+  events. Modes 7 and 8, a third scheduled from inside the first late one and a fourth from
+  inside the third: the same eight procedures and nothing else -- the third never runs, so the
+  fourth is never scheduled -- 14 events. The number of things the end executes is fixed when
+  the end begins (the procedures already scheduled plus one per module with the endsim
+  interrupt enabled), and whatever is scheduled during it takes the place of what is last in
+  line. Until this date every procedure ran and every interrupt was delivered here, and 64
+  rounds of procedures scheduling procedures was an error; that check is gone, since the budget
+  bounds the end by construction.
+- **Observable:** a module can miss its endsim interrupt -- and whatever statistic it writes
+  there -- because some other module scheduled a procedure from inside an end-of-simulation
+  procedure; now on both sides. No file ported so far schedules one from inside another.
 - **Tests:** `netlab_process_tests "the end of a run is in the reference's order: procedures as
-  scheduled, then endsim interrupts"` pins ours (`nested.endsim == {7, 7}`) beside a comment
-  naming this finding.
+  scheduled, then endsim interrupts"` -- modes 2, 5, 7 and 8 against the captures, and all six
+  modes identical in one partition and in two with 1, 2 and 4 threads. Three assertions that pinned every interrupt
+  arriving (`{7, 7}`, `{8, 8}`, `{"call", "nested", "endsim"}`) were changed.
 
-### K60 — an event scheduled for exactly the duration is not executed by the reference, and is here
+### K60 — an event scheduled for exactly the duration is not executed by the reference, and was here
 
-- **Module:** process and kernel
-- **Status:** open 2026-12-22, VERIFIED BY RUNNING IT -- measured on both sides; not changed
+- **Module:** process, netmodel and kernel
+- **Status:** closed 2026-12-22, VERIFIED BY RUNNING IT -- measured on the reference at four
+  durations, changed in the kernel, and the validation suite run before and after
 - **Reference:** `kernel_include/p_irpt_const.h:52` is the nearest source; the behaviour is the
   kernel's, measured with the K54 probe `~/netlab-oracles/opnet/ema/src/NLENDmk.em.c`: modes 0
-  and 1 schedule a self interrupt for t = 1.0 under `-duration 1`, modes 2 and 3 do not
-- **Ours:** `sim/modules/process/src/network.cpp` (`Network::run_until`),
-  `sim/modules/process/tests/test_streams.cpp`
-- **What differs:** ours. The reference never executes the event: no line from it in
-  `refroot/endsim-order-k54-k56/mode0.txt` or `mode1.txt`, and the event count is 14 with it and
-  14 without. Here `run_until (end)` executes events at `end` and then runs the end phase, so
-  the same model sees a self interrupt and then its endsim interrupt.
-- **Observable:** anything periodic whose period divides the duration fires once more here than
+  and 1 schedule a self interrupt for t = 1.0 under `-duration 1`, modes 2 and 3 do not; mode 3
+  under `-duration 0.5`, `0.25` and `0`; mode 9 (a self interrupt for the current instant from
+  the begsim interrupt) under `-duration 0` and `1`
+- **Ours:** `sim/modules/kernel/src/simulation.cpp` (`Simulation::run_before`),
+  `sim/modules/process/src/network.cpp` (`Network::run_until`),
+  `sim/modules/netmodel/src/network.cpp` (`Network::run`)
+- **What differs:** nothing now. The reference ends a run when its clock would have to ADVANCE
+  to a time at or past the duration. So an event at exactly the duration never executes: no line
+  from it under `-duration 1`, `0.5` or `0.25`, while the event before each prints, and the
+  event count is the same with it and without. And a run of NO duration executes everything at
+  its starting instant -- both begsim interrupts and the self interrupt one of them scheduled
+  for time zero all printed under `-duration 0` -- because the clock never has to move. Here
+  the last step of a run executed the events at its bound and then ran the end. It now stops
+  short of the bound (`run_before`, an exclusive bound in the kernel; the queued events stay
+  unexecuted), a step that is not the last still includes its bound, and a zero-length run is
+  the measured exception.
+- **Observable:** anything periodic whose period divides the duration fired once more here than
   in the reference -- a last statistic sample, a last hello, a last generated packet at
-  t = duration. Whether any validation case's figure moves is not measured; the cases compare
-  windows that mostly end before the duration. Changing it is a change to what every run
-  executes, so it is recorded and left for a decision.
-- **Tests:** `netlab_process_tests "an interrupt scheduled for exactly the duration: what this
-  product does, against the reference"` pins ours; it was written with the reference's answer
-  first and failed with `{ "self", "endsim" }`.
+  t = duration. **No validation figure moved:** `netlab_validate_suite` (ten cases, 141
+  compared statistics, GCC 15 Debug) printed a report identical line for line to the one from
+  the tree before the change (`6e907fb4`), and `netlab_validate_case_eth_coax_collisions`
+  printed the same 70 lines as before; every case compares a window that ends before the
+  duration or a statistic the last instant does not feed. What moved is in the module suites:
+  ten assertions in six of them had counted the firing at the last instant (arp 3, rip 2, tcp
+  1, apps 1, cli 1, framerelay 1 by way of its run length, process 1) and each is changed with
+  its reason beside it.
+- **Tests:** `netlab_process_tests "an interrupt scheduled for exactly the duration is never
+  executed, as in the reference"` (it also steps a run in two and checks that the first step
+  includes its bound); `netlab_atm_tests "a run of no duration carries nothing off the node it
+  started on"` and `netlab_framerelay_tests "a run of zero duration writes nothing and loses
+  nothing"` hold the zero-length rule and were red while it was missing.
 
 ### K61 — the reference's oms_ptree_values_print prints half of a pointer on a 64-bit host
 
@@ -10400,43 +10471,55 @@ should not spend it again.
 
 - **Module:** refport (the C shim)
 - **Status:** open 2026-12-22, VERIFIED BY RUNNING IT -- the format-name reading is fixed and
-  tested; two things about the reference's kernel remain unverified
+  every point the header could not settle is now measured on the reference kernel and matched,
+  the get form included; ONE thing is still ours: a nested packet is shared between the copies
+  of its outer packet
 - **Reference:** `kernel_include/pk_prim_prototypes.h:116-122` names the second argument
   `format_name` for both `prim_pk_encap_pk_get` and `prim_pk_encap_pk_access`. 24 call sites of the
   access form in the 555 sources: 20 pass `"bgutil_tracer"`, 2 `"demand_info"`,
   `utilities/oms/oms_rr.ex.c:239` a format a callback was registered for, and
-  `ip/ip_qos_support.ex.c:1146` passes `"data"`. No source calls the get form.
+  `ip/ip_qos_support.ex.c:1146` passes `"data"`. No source calls the get form. The kernel's
+  behaviour was measured with the probe `~/netlab-oracles/opnet/ema/src/NLENCmk.em.c`, modes 1
+  to 8, captures in `~/netlab-oracles/opnet/ema/refroot/encap-access-k62/`
 - **Ours:** `sim/modules/refport/src/opnet_c_shim.cpp` (`op_pk_encap_pk_access`,
-  `op_pk_encap_pk_get`, `encapsulated_of_format`)
-- **What differs:** ours, until this date. The shim read the name as a packet-valued FIELD of the
-  outer packet and returned that field's packet, so `"bgutil_tracer"` -- a format -- found
-  nothing unless a field happened to carry that name, and it returned a fresh handle that no
-  caller frees. Now it searches what the packet encapsulates, depth first (payload, then the
-  format's packet fields in declaration order, then numbered packet fields), for a packet OF that
-  format, and returns it in place.
-- **Still open, and why it is open:**
-  * `ip_qos_support.ex.c:1146` passes `"data"`, which is a field of `ip_dgram_v4` and not a
-    format the installation has (`bgutil_tracer.pk.m` and `demand_info.pk.m` exist under
-    `std/base`, no `data.pk.m` does). Read with the kernel's prototype that call always fails.
-    Whether the kernel accepts a field name too is not something a header settles; that file is
-    not ported, and the question wants a probe on the VM before it is.
-  * Whether a packet that IS of the named format answers for itself (the outer packet being the
-    tracer) is unverified; here only what it encapsulates is searched.
-  * The handle is for reading. A nested packet is shared between the copies of its outer packet
-    here, where the reference copies deeply, so a write through it would reach every copy.
-  * The get form with a format name is refused by name (`unimplemented`), having no caller.
+  `op_pk_encap_pk_get`, `encapsulated_of_format`), `sim/modules/packet/include/netlab/packet/packet.hpp`
+  (a copy shares its nested packets)
+- **What differs:** ours, until this date, in the reading of the name: the shim took it for a
+  packet-valued FIELD of the outer packet and returned a fresh handle no caller frees. Now it
+  searches what the packet encapsulates, depth first, for a packet OF that format and returns
+  it in place. **Measured on OPNET Modeler 14.5.A, and what each answer settled:**
+  * a FIELD name is not accepted: `"data"`, the name of the packet field that holds the inner
+    packet, fails -- return 0, nil, no error raised -- with the encapsulation flag set or not.
+    So `ip_qos_support.ex.c:1146` always fails in the reference, and does here;
+  * a packet that IS of the named format does not answer for itself; only what it encapsulates
+    is searched. Ours already did that;
+  * the search goes through a packet field of a formatted packet and through a numbered field
+    of an unformatted one, three deep; a datagram inside a datagram answers with the inner one;
+    two calls return the same pointer; a format nothing carries, or one that does not exist,
+    fails silently. All as here;
+  * `op_pk_encap_pk_get` with a format name succeeds and returns a packet that is NOT the one
+    inside -- a copy; the field stays set and an access afterwards still finds the original.
+    The shim refused this form by name; it now returns a copy the caller owns;
+  * a COPY of the outer packet holds an inner packet of its own (different pointer; a bulk size
+    written through the original's handle reads 0 through the copy's).
+- **Still open:** the last point. Here the copies of an outer packet share the nested packet,
+  so a write through the handle reaches every copy. No compiled reference source writes through
+  it; `oms_rr.ex.c` and `oms_bgutil.ex.c` read.
 - **Observable:** before the fix, every reference caller that asked for the tracer inside a
   packet was told there was none -- `oms_rr`'s route record never reached its callback, and
-  `oms_bgutil`'s tracer handling took its "unable to get the tracer" branches. No ported model
-  reached either; the first caller that ran was this tier's.
-- **Tests:** `netlab_refport_tests [omsrr]` -- oms_rr_info_update finds the flagged packet by its
-  format through `oms_rr_route_pkt_get` and calls the registered callback with it.
+  `oms_bgutil`'s tracer handling took its "unable to get the tracer" branches. What remains
+  would show as a field written in one copy of a packet appearing in its sibling.
+- **Tests:** `netlab_refport_tests "[encap_probe]"` mirrors the probe's modes case by case and
+  pins the open point as ours (`copy_same_pointer`); `netlab_refport_tests [omsrr]` reaches it
+  through `oms_rr_route_pkt_get` and the registered callback.
 
 ### K63 — a higher-layer protocol nobody registered still has a number here
 
 - **Module:** refport and ip
 - **Status:** open 2026-12-22, VERIFIED -- a deviation kept on purpose, with the condition for
-  removing it
+  removing it; looked at again the same day and nothing about it wants the reference's kernel:
+  `ip_higher_layer_proto_id_find` is model source, compiled here verbatim, and the fallback is
+  ours by construction
 - **Reference:** `ip/ip_higher_layer_proto_reg_sup.ex.c:244-279` (`ip_higher_layer_proto_id_find`
   walks the table the registrations built and returns `IpC_Protocol_Unspec` for a label that is
   not in it)
@@ -10461,7 +10544,9 @@ should not spend it again.
 ### K64 — the reference's Oms_Path_Support_Path_State_Set writes through the nil pointer it has just tested
 
 - **Module:** refport (utilities/oms)
-- **Status:** open 2026-12-22, VERIFIED -- the reference's, compiled and not patched
+- **Status:** open 2026-12-22, VERIFIED -- the reference's, compiled and not patched; it is model
+  source and not kernel, so the same four lines run on both sides and no probe is needed to say
+  what the reference does
 - **Reference:** `utilities/oms/oms_path_support.ex.c:306-309` (`:310-313` in our copy):
   `if (path_info_ptr != OPC_NIL) path_info_ptr->path_state_ptr = path_state_ptr; else
   path_info_ptr->path_state_ptr = OPC_NIL;`
@@ -10554,3 +10639,28 @@ should not spend it again.
   counted in this tier (`oms_ptree.ex.c:1531`, `:1645` in our copy) were read and are not
   reachable; the baseline file says why.
 - **Tests:** `netlab_refport_flow_gate` counts the site and fails if the count moves.
+
+### K69 — the object above a node is a Network here, and a subnet in the reference
+
+- **Module:** process and refport
+- **Status:** open 2026-12-22, VERIFIED -- found while replacing the object-type cast of K57;
+  answered with a number no kernel constant has, not with a guess
+- **Reference:** `kernel_include/p_objtype_const.h:27-29` (`OPC_OBJTYPE_SUBNET_FIX` 0,
+  `OPC_OBJTYPE_SUBNET_MOB` 1, `OPC_OBJTYPE_SUBNET_SAT` 2) and `:128` (`OPC_OBJTYPE_INVALID`); the
+  kernel has no object type for a network -- the top of every model is a subnet
+- **Ours:** `sim/modules/process/include/netlab/process/types.hpp` (`ObjType::Network`, "our
+  addition"), `sim/modules/refport/src/opnet_c_shim.cpp` (`kObjTypeNetworkC`, `objtype_c`)
+- **What differs:** ours. A node added to a `process::Network` without a subnet has the Network
+  as its parent, and `op_id_to_type (op_topo_parent (node))` has to answer something. Until K57
+  it answered `static_cast<int> (ObjType::Network)`, which was 1 -- the kernel's
+  `OPC_OBJTYPE_SUBNET_MOB`. It now answers 1000, which is no kernel constant, so that a
+  reference source comparing the answer with one cannot pass by accident; the header no longer
+  declares the invented `OPC_OBJTYPE_NETWORK`.
+- **Observable:** reference code that walks up from a node and tests for
+  `OPC_OBJTYPE_SUBNET_FIX` does not find one at the top here unless the model was built with a
+  subnet. `oms_tan` and the topology walks of `ip_rte_support` do this; none compiled so far
+  runs it against a top-level node in a test.
+- **Closes when:** the top object of a network is a fixed subnet, or every node is created
+  inside one, so that the kernel's 0 is the true answer.
+- **Tests:** `netlab_refport_tests "[constants]"` pins `type_top == 1000` beside a comment naming
+  this finding.
