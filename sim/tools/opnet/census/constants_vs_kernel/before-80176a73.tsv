@@ -1,0 +1,339 @@
+name	kernel header:line	kernel value	C headers	KP layer	named by	class	reason
+OPC_ANIM_ALIGNH_CENTER	p_an_const.h:253	int 16777216	int 0	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+OPC_ANIM_ALIGNV_BOTTOM	p_an_const.h:257	int 134217728	int 0	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+OPC_ANIM_ANVID_NONE	p_an_const.h:447	int -4	int -1	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+OPC_ANIM_COLOR_BLACK	p_an_const.h:118	int 0	int 0	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_COLOR_BLUE	p_an_const.h:119	int 48	int 3	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+OPC_ANIM_COLOR_CYAN	p_an_const.h:122	int 240	int 4	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+OPC_ANIM_COLOR_GREEN	p_an_const.h:121	int 192	int 2	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+OPC_ANIM_COLOR_RED	p_an_const.h:132	int 768	int 1	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+OPC_ANIM_COLOR_RGB123	p_an_const.h:78	int 432	int 7	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+OPC_ANIM_COLOR_RGB131	p_an_const.h:80	int 464	int 8	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+OPC_ANIM_COLOR_RGB221	p_an_const.h:93	int 656	int 9	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+OPC_ANIM_COLOR_RGB323	p_an_const.h:112	int 944	int 10	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+OPC_ANIM_COLOR_VIOLET	p_an_const.h:130	int 624	int 6	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+OPC_ANIM_COLOR_YELLOW	p_an_const.h:139	int 960	int 5	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+OPC_ANIM_DEFPROPS	p_an_const.h:26	int 0	int 0	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_ERASE_MODE_XOR	p_an_const.h:399	int 2	int 0	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+OPC_ANIM_FONT_OPEN_18	p_an_const.h:263	int 805306368	int 0	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+OPC_ANIM_ID_NIL	p_an_const.h:444	int -2	int -1	-	ref 0 shim 0 kp 1 native 0 tests 0	wrong-and-unreachable	
+OPC_ANIM_MODTYPE_NETWORK	opnet_adpdefs.h:31	int 0	int 0	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_MODTYPE_NODE	opnet_adpdefs.h:32	int 1	int 1	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_MODTYPE_NONE	opnet_adpdefs.h:29	int -2	int -2	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_MODTYPE_PROCESS	opnet_adpdefs.h:33	int 2	int 2	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_MOD_OPTION_NONE	p_an_const.h:410	int 0	int 0	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_OBJTYPE_DUPLINK	opnet_adpdefs.h:45	int 3	int 3	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_OBJTYPE_NODE	opnet_adpdefs.h:43	int 1	int 0	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+OPC_ANIM_OBJTYPE_SIMPLINK	opnet_adpdefs.h:44	int 2	int 2	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_OBJTYPE_SUBNET	opnet_adpdefs.h:42	int 0	int 1	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+OPC_ANIM_OBJTYPE_TAPLINK	opnet_adpdefs.h:47	int 5	int 4	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+OPC_ANIM_OBJ_ATTR_COLOR	p_an_const.h:403	int 0	int 0	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_OBJ_ATTR_ICON	p_an_const.h:404	int 1	int 1	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_OBJ_ATTR_XPOS	p_an_const.h:405	int 2	int 2	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_OBJ_ATTR_YPOS	p_an_const.h:406	int 3	int 3	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_PIXOP_XOR	p_an_const.h:32	int 6	int 0	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+OPC_ANIM_REG_A_INT	p_an_const.h:280	int -561577984	int -561577984	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_REG_B_INT	p_an_const.h:281	int -561577983	int -561577983	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_REG_C_INT	p_an_const.h:282	int -561577982	int -561577982	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_REG_D_INT	p_an_const.h:283	int -561577981	int -561577981	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_REG_E_INT	p_an_const.h:284	int -561577980	int -561577980	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_REG_F_INT	p_an_const.h:285	int -561577979	int -561577979	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_REG_G_INT	p_an_const.h:286	int -561577978	int -561577978	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_REG_H_INT	p_an_const.h:287	int -561577977	int -561577977	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_REG_I_INT	p_an_const.h:288	int -561577976	int -561577976	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_REG_J_INT	p_an_const.h:289	int -561577975	int -561577975	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_REG_K_INT	p_an_const.h:290	int -561577974	int -561577974	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_REG_L_INT	p_an_const.h:291	int -561577973	int -561577973	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_REG_M_INT	p_an_const.h:292	int -561577972	int -561577972	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_REG_N_INT	p_an_const.h:293	int -561577971	int -561577971	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_REG_O_INT	p_an_const.h:294	int -561577970	int -561577970	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_REG_P_INT	p_an_const.h:295	int -561577969	int -561577969	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_REG_Q_INT	p_an_const.h:296	int -561577968	int -561577968	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_REG_R_INT	p_an_const.h:297	int -561577967	int -561577967	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_REG_S_INT	p_an_const.h:298	int -561577966	int -561577966	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_REG_TYPE_INT	p_an_const.h:279	int -561577984	int -561577984	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_REG_TYPE_STR	p_an_const.h:309	int -561512448	int -561512448	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_REG_T_INT	p_an_const.h:299	int -561577965	int -561577965	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_REG_U_INT	p_an_const.h:300	int -561577964	int -561577964	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_REG_V_INT	p_an_const.h:301	int -561577963	int -561577963	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_REG_W_INT	p_an_const.h:302	int -561577962	int -561577962	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_REG_X_INT	p_an_const.h:303	int -561577961	int -561577961	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_REG_Y_INT	p_an_const.h:304	int -561577960	int -561577960	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_REG_Z_INT	p_an_const.h:305	int -561577959	int -561577959	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_ANIM_RETAIN	p_an_const.h:240	int 262144	int 65536	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+OPC_ANIM_STYLE_DOTS	p_an_const.h:249	int 3145728	int 1	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+OPC_ANIM_STYLE_SOLID	p_an_const.h:246	int 0	int 0	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_APPTRACK_APP_INSTANCE_INVALID	p_apptrack_const.h:23	int 4294967295	int -1	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+OPC_APPTRACK_APP_TYPE_INVALID	p_apptrack_const.h:22	int 4294967295	int -1	-	ref 2 shim 0 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_BOOLINT_DISABLED	p_attr_const.h:24	int 0	int 0	-	ref 3 shim 0 kp 0 native 0 tests 0	same	
+OPC_BOOLINT_ENABLED	p_attr_const.h:23	int 1	int 1	-	ref 1 shim 0 kp 0 native 0 tests 0	same	
+OPC_COMPCODE_FAILURE	p_kp_type.h:28	int 0	int 0	int 1	ref 135 shim 123 kp 1 native 2 tests 4	intentionally-ours	KpStatus is a std::expected; the C boundary's ok_fail() produces the kernel's two numbers (K55)
+OPC_COMPCODE_SUCCESS	p_kp_type.h:27	int -1	int -1	int 0	ref 27 shim 52 kp 0 native 2 tests 22	intentionally-ours	KpStatus is a std::expected; the C boundary's ok_fail() produces the kernel's two numbers (K55)
+OPC_COND_DISABLED	p_attr_const.h:29	int 0	int 0	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_COND_ENABLED	p_attr_const.h:30	int 1	int 1	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_DBL_INFINITY	p_kp_const.h:37	double 1e+100	double 1e+100	double 1e+100	ref 30 shim 1 kp 2 native 2 tests 3	same	
+OPC_DBL_INVALID	p_kp_const.h:36	double 3.0000000000000002e+100	double -1e+100	double -1e+100	ref 11 shim 23 kp 4 native 2 tests 11	wrong-and-reachable	
+OPC_DBL_NEG_INFINITY	p_kp_const.h:38	double -2e+100	double -1e+100	double -1e+100	ref 2 shim 0 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_DBL_UNDEF	p_kp_const.h:35	double 2e+100	double -1e+100	double -1e+100	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+OPC_FALSE	p_kp_const.h:31	int 0	int 0	-	ref 339 shim 14 kp 3 native 14 tests 59	same	
+OPC_FIELD_INDEX_INVALID	p_pk_const.h:46	int -2147483647	int -1	-	ref 0 shim 5 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_FIELD_SIZE_INVALID	p_pk_const.h:49	int 9223372036854775805	int -1	-	ref 0 shim 4 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_FIELD_SIZE_UNCHANGED	p_pk_const.h:50	int 9223372036854775806	int -2	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+OPC_FIELD_TYPE_DOUBLE	p_pk_const.h:26	int 1	int 3	-	ref 0 shim 3 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_FIELD_TYPE_INTEGER	p_pk_const.h:24	int 0	int 1	-	ref 0 shim 3 kp 1 native 0 tests 0	wrong-and-reachable	
+OPC_FIELD_TYPE_PACKET	p_pk_const.h:29	int 4	int 5	-	ref 0 shim 3 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_FIELD_TYPE_PACKET_ID	p_pk_const.h:31	int 6	int 7	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+OPC_FIELD_TYPE_STRUCT	p_pk_const.h:27	int 2	int 4	-	ref 0 shim 1 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_FIELD_TYPE_UNSPEC	p_pk_const.h:23	int 16777215	int 0	-	ref 0 shim 3 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_IMA_DOUBLE	p_ima_const.h:25	int 1	int 1	-	ref 6 shim 1 kp 0 native 0 tests 0	same	
+OPC_IMA_INTEGER	p_ima_const.h:26	int 0	int 0	-	ref 11 shim 1 kp 0 native 0 tests 0	same	
+OPC_IMA_NOTIFY_ONLY_WHEN_CHANGED	p_ima_const.h:33	int 1	int 1	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_IMA_PTTXCH_EVENT_PK_DEQUEUE	p_ima_type.h:28	int 0	int 0	-	ref 6 shim 0 kp 0 native 0 tests 0	same	
+OPC_IMA_STRING	p_ima_const.h:27	int 2	int 2	-	ref 2 shim 1 kp 0 native 0 tests 0	same	
+OPC_IMA_TOGGLE	p_ima_const.h:28	int 3	int 3	-	ref 8 shim 1 kp 0 native 0 tests 0	same	
+OPC_INT64_FMT	opnet_types.h:57	string %ld	string %ld	-	ref 7 shim 0 kp 0 native 0 tests 0	same	
+OPC_INT64_MIN	opnet_types.h:37	int -9223372036854775808	int -9223372036854775808	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_INTRPT_ACCESS	p_irpt_const.h:35	int 11	int 11	int 8	ref 0 shim 2 kp 1 native 0 tests 1	intentionally-ours	IntrptType is an enum class; opnet_c_shim.cpp intrpt_type_of() and its inverse translate all fourteen (K57, first round)
+OPC_INTRPT_BEGSIM	p_irpt_const.h:32	int 8	int 8	int 1	ref 0 shim 2 kp 0 native 0 tests 1	intentionally-ours	IntrptType is an enum class; opnet_c_shim.cpp intrpt_type_of() and its inverse translate all fourteen (K57, first round)
+OPC_INTRPT_ENDSIM	p_irpt_const.h:33	int 9	int 9	int 2	ref 0 shim 2 kp 0 native 0 tests 1	intentionally-ours	IntrptType is an enum class; opnet_c_shim.cpp intrpt_type_of() and its inverse translate all fourteen (K57, first round)
+OPC_INTRPT_ESYS_DIRECT	p_irpt_const.h:34	int 10	int 10	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_INTRPT_ESYS_INTERFACE	p_irpt_const.h:38	int 14	int 14	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_INTRPT_ESYS_INTERFACE_EXT	p_irpt_const.h:39	int 15	int 15	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_INTRPT_FAIL	p_irpt_const.h:25	int 1	int 1	int 9	ref 0 shim 2 kp 0 native 8 tests 1	intentionally-ours	IntrptType is an enum class; opnet_c_shim.cpp intrpt_type_of() and its inverse translate all fourteen (K57, first round)
+OPC_INTRPT_INVALID	p_irpt_const.h:55	int -2147483647	int -2147483647	int 0	ref 0 shim 2 kp 0 native 0 tests 1	intentionally-ours	IntrptType is an enum class; opnet_c_shim.cpp intrpt_type_of() and its inverse translate all fourteen (K57, first round)
+OPC_INTRPT_LOCAL_ONLY	p_irpt_const.h:72	int 1	int 1	-	ref 0 shim 0 kp 0 native 0 tests 1	same	
+OPC_INTRPT_MCAST	p_irpt_const.h:36	int 12	int 12	int 13	ref 0 shim 2 kp 0 native 0 tests 1	intentionally-ours	IntrptType is an enum class; opnet_c_shim.cpp intrpt_type_of() and its inverse translate all fourteen (K57, first round)
+OPC_INTRPT_NETWORK_WIDE	p_irpt_const.h:73	int 2	int 2	-	ref 0 shim 0 kp 0 native 0 tests 1	same	
+OPC_INTRPT_PROCEDURE	p_irpt_const.h:26	int 2	int 2	int 12	ref 0 shim 2 kp 0 native 0 tests 1	intentionally-ours	IntrptType is an enum class; opnet_c_shim.cpp intrpt_type_of() and its inverse translate all fourteen (K57, first round)
+OPC_INTRPT_PROCESS	p_irpt_const.h:37	int 13	int 13	int 6	ref 1 shim 2 kp 0 native 0 tests 3	intentionally-ours	IntrptType is an enum class; opnet_c_shim.cpp intrpt_type_of() and its inverse translate all fourteen (K57, first round)
+OPC_INTRPT_RECOVER	p_irpt_const.h:24	int 0	int 0	int 10	ref 0 shim 2 kp 0 native 8 tests 1	intentionally-ours	IntrptType is an enum class; opnet_c_shim.cpp intrpt_type_of() and its inverse translate all fourteen (K57, first round)
+OPC_INTRPT_REGULAR	p_irpt_const.h:29	int 5	int 5	int 11	ref 0 shim 2 kp 0 native 0 tests 1	intentionally-ours	IntrptType is an enum class; opnet_c_shim.cpp intrpt_type_of() and its inverse translate all fourteen (K57, first round)
+OPC_INTRPT_REMOTE	p_irpt_const.h:31	int 7	int 7	int 5	ref 4 shim 2 kp 0 native 1 tests 7	intentionally-ours	IntrptType is an enum class; opnet_c_shim.cpp intrpt_type_of() and its inverse translate all fourteen (K57, first round)
+OPC_INTRPT_REMOTE_END_RCV	p_irpt_const.h:41	int 17	int 17	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_INTRPT_REMOTE_START_RCV	p_irpt_const.h:40	int 16	int 16	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_INTRPT_REMOTE_START_XMT	p_irpt_const.h:42	int 18	int 18	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_INTRPT_SCHED_CALL_ENDSIM	p_irpt_const.h:52	int -1	int -1	-	ref 8 shim 2 kp 3 native 0 tests 4	same	
+OPC_INTRPT_SELF	p_irpt_const.h:27	int 3	int 3	int 4	ref 3 shim 2 kp 1 native 0 tests 8	intentionally-ours	IntrptType is an enum class; opnet_c_shim.cpp intrpt_type_of() and its inverse translate all fourteen (K57, first round)
+OPC_INTRPT_SELF_END_XMT	p_irpt_const.h:43	int 19	int 19	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_INTRPT_STAT	p_irpt_const.h:30	int 6	int 6	int 7	ref 0 shim 2 kp 0 native 0 tests 3	intentionally-ours	IntrptType is an enum class; opnet_c_shim.cpp intrpt_type_of() and its inverse translate all fourteen (K57, first round)
+OPC_INTRPT_STRM	p_irpt_const.h:28	int 4	int 4	int 3	ref 6 shim 2 kp 2 native 0 tests 8	intentionally-ours	IntrptType is an enum class; opnet_c_shim.cpp intrpt_type_of() and its inverse translate all fourteen (K57, first round)
+OPC_INT_INFINITY	p_kp_const.h:43	int 2147483647	int 2147483647	-	ref 2 shim 0 kp 0 native 4 tests 0	same	
+OPC_INT_INVALID	p_kp_const.h:42	int -2147483645	int -2147483648	-	ref 6 shim 2 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_INT_UNDEF	p_kp_const.h:41	int 2147483646	int -2147483648	-	ref 13 shim 0 kp 0 native 3 tests 0	wrong-and-reachable	
+OPC_LISTPOS_HEAD	p_prg_const.h:27	int -2	int -1	int -1	ref 77 shim 0 kp 3 native 0 tests 9	wrong-and-reachable	
+OPC_LISTPOS_TAIL	p_prg_const.h:26	int -1	int -2	int -2	ref 57 shim 0 kp 1 native 1 tests 10	wrong-and-reachable	
+OPC_LOG_ENTRY_OPTION_NO_EVENT	p_prg_const.h:54	int 4	int 4	int 1	ref 1 shim 1 kp 0 native 0 tests 1	wrong-and-reachable	
+OPC_LOG_ENTRY_OPTION_NO_NODE	p_prg_const.h:55	int 8	int 8	int 4	ref 1 shim 1 kp 1 native 0 tests 4	wrong-and-reachable	
+OPC_LOG_ENTRY_OPTION_NO_SEVERITY	p_prg_const.h:52	int 1	int 1	-	ref 0 shim 0 kp 0 native 0 tests 1	same	
+OPC_LOG_ENTRY_OPTION_NO_TIME	p_prg_const.h:53	int 2	int 2	int 2	ref 1 shim 1 kp 0 native 0 tests 1	same	
+OPC_NIL	opnet_constants.h:21	int 0	int 0	-	ref 1638 shim 20 kp 3 native 18 tests 113	same	
+OPC_OBJID_INVALID	p_objid_const.h:23	int -2147483647	int -2147483647	int 2147483649	ref 74 shim 11 kp 2 native 3 tests 17	intentionally-ours	ObjId is uint32_t and Objid is int: the same 32 bits, asserted in opnet_c_shim.cpp (K46)
+OPC_OBJID_KERNEL	p_objid_const.h:25	int -2	int -2	-	ref 0 shim 1 kp 0 native 0 tests 0	same	
+OPC_OBJID_NULL	p_objid_const.h:26	int -3	int -3	-	ref 6 shim 1 kp 2 native 0 tests 1	same	
+OPC_OBJID_UNIVERSAL	p_objid_const.h:24	int -1	int -1	-	ref 0 shim 1 kp 1 native 0 tests 0	same	
+OPC_OBJMTYPE_ALL	p_obj_mtype_const.h:39	int 59	int 48	int 48	ref 6 shim 1 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_OBJMTYPE_CONN	p_obj_mtype_const.h:36	int 56	int 45	int 45	ref 2 shim 1 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_OBJMTYPE_DEMAND	p_obj_mtype_const.h:38	int 58	int 47	int 47	ref 0 shim 1 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_OBJMTYPE_LINK	p_obj_mtype_const.h:31	int 51	int 40	int 40	ref 16 shim 1 kp 0 native 0 tests 10	wrong-and-reachable	
+OPC_OBJMTYPE_MODULE	p_obj_mtype_const.h:32	int 52	int 41	int 41	ref 8 shim 1 kp 0 native 0 tests 3	wrong-and-reachable	
+OPC_OBJMTYPE_NODE	p_obj_mtype_const.h:30	int 50	int 39	int 39	ref 1 shim 1 kp 0 native 0 tests 2	wrong-and-reachable	
+OPC_OBJMTYPE_QPS	p_obj_mtype_const.h:33	int 53	int 42	int 42	ref 3 shim 1 kp 0 native 0 tests 1	wrong-and-reachable	
+OPC_OBJMTYPE_RECV	p_obj_mtype_const.h:35	int 55	int 44	int 44	ref 0 shim 1 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_OBJMTYPE_SITE	p_obj_mtype_const.h:29	int 49	int 38	int 38	ref 0 shim 1 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_OBJMTYPE_SUBNET	p_obj_mtype_const.h:37	int 57	int 46	int 46	ref 0 shim 1 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_OBJMTYPE_XMIT	p_obj_mtype_const.h:34	int 54	int 43	int 43	ref 1 shim 1 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_OBJTYPE_ANT	p_objtype_const.h:60	int 23	int 30	int 30	ref 1 shim 1 kp 0 native 0 tests 1	wrong-and-reachable	
+OPC_OBJTYPE_BURX	p_objtype_const.h:57	int 20	int 27	int 27	ref 2 shim 1 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_OBJTYPE_BURXCH	p_objtype_const.h:68	int 29	int 29	int 29	ref 0 shim 1 kp 0 native 0 tests 0	same	
+OPC_OBJTYPE_BUTX	p_objtype_const.h:56	int 19	int 26	int 26	ref 2 shim 1 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_OBJTYPE_BUTXCH	p_objtype_const.h:69	int 30	int 28	int 28	ref 0 shim 1 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_OBJTYPE_CGEN	p_objtype_const.h:53	int 16	int 36	int 36	ref 1 shim 1 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_OBJTYPE_COMP	p_objtype_const.h:85	int 44	int 31	int 31	ref 2 shim 1 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_OBJTYPE_DEMAND_CONN	p_objtype_const.h:47	int 11	int 34	int 34	ref 7 shim 1 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_OBJTYPE_DEMAND_FLOW	p_objtype_const.h:48	int 12	int 33	int 33	ref 6 shim 1 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_OBJTYPE_GENERIC	p_objtype_const.h:86	int 45	int 8	int 8	ref 49 shim 1 kp 0 native 15 tests 3	wrong-and-reachable	
+OPC_OBJTYPE_IGEN	p_objtype_const.h:52	int 15	int 37	int 37	ref 1 shim 1 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_OBJTYPE_INVALID	p_objtype_const.h:128	int 2147483647	int 0	int 0	ref 2 shim 2 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_OBJTYPE_LKBUS	p_objtype_const.h:43	int 8	int 16	int 16	ref 0 shim 1 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_OBJTYPE_LKDUP	p_objtype_const.h:42	int 7	int 15	int 15	ref 1 shim 1 kp 0 native 1 tests 2	wrong-and-reachable	
+OPC_OBJTYPE_LKSIMP	p_objtype_const.h:41	int 6	int 14	int 14	ref 0 shim 1 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_OBJTYPE_LKTAP	p_objtype_const.h:44	int 9	int 17	int 17	ref 0 shim 1 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_OBJTYPE_NDFIX	p_objtype_const.h:37	int 3	int 2	int 2	ref 14 shim 1 kp 0 native 0 tests 3	wrong-and-reachable	
+OPC_OBJTYPE_NDMOB	p_objtype_const.h:38	int 4	int 9	int 9	ref 2 shim 1 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_OBJTYPE_NDSAT	p_objtype_const.h:39	int 5	int 10	int 10	ref 2 shim 1 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_OBJTYPE_NODE_FIX	p_objtype_const.h:33	int 3	int 2	int 2	ref 1 shim 0 kp 0 native 0 tests 2	wrong-and-reachable	
+OPC_OBJTYPE_NODE_MOB	p_objtype_const.h:34	int 4	int 9	int 9	ref 1 shim 0 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_OBJTYPE_NODE_SAT	p_objtype_const.h:35	int 5	int 10	int 10	ref 1 shim 0 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_OBJTYPE_PATH	p_objtype_const.h:46	int 10	int 32	int 32	ref 4 shim 1 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_OBJTYPE_PROC	p_objtype_const.h:50	int 13	int 3	int 3	ref 5 shim 1 kp 0 native 0 tests 2	wrong-and-reachable	
+OPC_OBJTYPE_PTRX	p_objtype_const.h:55	int 18	int 19	int 19	ref 12 shim 1 kp 0 native 0 tests 7	wrong-and-reachable	
+OPC_OBJTYPE_PTRXCH	p_objtype_const.h:66	int 27	int 21	int 21	ref 0 shim 1 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_OBJTYPE_PTTX	p_objtype_const.h:54	int 17	int 18	int 18	ref 18 shim 1 kp 0 native 0 tests 7	wrong-and-reachable	
+OPC_OBJTYPE_PTTXCH	p_objtype_const.h:67	int 28	int 20	int 20	ref 5 shim 1 kp 1 native 0 tests 3	wrong-and-reachable	
+OPC_OBJTYPE_QUEUE	p_objtype_const.h:51	int 14	int 4	int 4	ref 5 shim 1 kp 0 native 0 tests 4	wrong-and-reachable	
+OPC_OBJTYPE_RARX	p_objtype_const.h:59	int 22	int 23	int 23	ref 2 shim 1 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_OBJTYPE_RARXCH	p_objtype_const.h:70	int 31	int 25	int 25	ref 0 shim 1 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_OBJTYPE_RATX	p_objtype_const.h:58	int 21	int 22	int 22	ref 2 shim 1 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_OBJTYPE_RATXCH	p_objtype_const.h:71	int 32	int 24	int 24	ref 0 shim 1 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_OBJTYPE_STATWIRE	p_objtype_const.h:63	int 25	int 6	int 6	ref 0 shim 1 kp 0 native 0 tests 1	wrong-and-reachable	
+OPC_OBJTYPE_STRM	p_objtype_const.h:62	int 24	int 5	int 5	ref 22 shim 1 kp 0 native 15 tests 9	wrong-and-reachable	
+OPC_OBJTYPE_SUBNET_FIX	p_objtype_const.h:27	int 0	int 11	int 11	ref 4 shim 1 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_OBJTYPE_SUBNET_MOB	p_objtype_const.h:28	int 1	int 12	int 12	ref 4 shim 1 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_OBJTYPE_SUBNET_SAT	p_objtype_const.h:29	int 2	int 13	int 13	ref 4 shim 1 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_OBJTYPE_SUBQ	p_objtype_const.h:65	int 26	int 7	int 7	ref 0 shim 1 kp 0 native 0 tests 1	wrong-and-reachable	
+OPC_OBJTYPE_WDOMAIN	p_objtype_const.h:91	int 48	int 35	int 35	ref 0 shim 1 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_PACKET_ID_FMT	p_pk_base_type.h:38	string %lu	string %lu	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_PACKET_SIZE_FMT	p_pk_base_type.h:37	string %ld	string %ld	-	ref 3 shim 0 kp 0 native 0 tests 0	same	
+OPC_PMO_INVALID	p_prg_const.h:34	int 0	int 0	-	ref 9 shim 2 kp 0 native 0 tests 0	same	
+OPC_PORT_TYPE_STAT	p_objtype_const.h:133	int 1	int 1	-	ref 0 shim 2 kp 0 native 0 tests 0	same	
+OPC_PORT_TYPE_STRM	p_objtype_const.h:132	int 0	int 0	int 0	ref 2 shim 2 kp 1 native 0 tests 6	same	
+OPC_PROINV_DIRECT	p_pro_const.h:27	int 0	int 1	int 1	ref 0 shim 0 kp 0 native 5 tests 0	wrong-and-unreachable	
+OPC_PROINV_ERROR	p_pro_const.h:26	int -1	int 2	int 2	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+OPC_PROINV_INDIRECT	p_pro_const.h:28	int 1	int 0	int 0	ref 0 shim 0 kp 0 native 4 tests 0	wrong-and-unreachable	
+OPC_PRO_DESTROY_OPT_NONE	p_pro_const.h:31	int 0	int 0	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_PRO_ID_INVALID	p_pro_const.h:22	int -1	int -1	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_QINS_FAIL	p_q_const.h:66	int 1	int 1	int 1	ref 0 shim 3 kp 1 native 0 tests 1	same	
+OPC_QINS_OK	p_q_const.h:65	int 0	int 0	int 0	ref 0 shim 1 kp 1 native 4 tests 5	same	
+OPC_QPOS_HEAD	p_q_const.h:74	int -2	int -1	int -1	ref 2 shim 0 kp 3 native 6 tests 5	wrong-and-reachable	
+OPC_QPOS_PRIO	p_q_const.h:75	int -3	int -3	int -3	ref 0 shim 0 kp 1 native 0 tests 3	same	
+OPC_QPOS_TAIL	p_q_const.h:73	int -1	int -2	int -2	ref 0 shim 0 kp 2 native 4 tests 4	wrong-and-reachable	
+OPC_QSTAT_BITSIZE	p_q_const.h:88	int 3	int 1	int 1	ref 0 shim 0 kp 0 native 3 tests 2	wrong-and-unreachable	
+OPC_QSTAT_DELAY	p_q_const.h:91	int 6	int 8	int 8	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+OPC_QSTAT_FREE_BITSIZE	p_q_const.h:90	int 5	int 11	int 11	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+OPC_QSTAT_FREE_PKSIZE	p_q_const.h:87	int 2	int 10	int 10	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+OPC_QSTAT_OVERFLOWS	p_q_const.h:92	int 7	int 6	int 6	ref 0 shim 0 kp 0 native 0 tests 1	wrong-and-unreachable	
+OPC_QSTAT_PKSIZE	p_q_const.h:85	int 0	int 0	int 0	ref 1 shim 0 kp 0 native 0 tests 3	same	
+OPC_SAR_BUF_OPT_DEFAULT	p_sr_const.h:31	int 0	int 0	int 0	ref 1 shim 0 kp 1 native 0 tests 6	same	
+OPC_SAR_BUF_OPT_FLUSH_AUTO	p_sr_const.h:34	int 4	int 4	int 8	ref 0 shim 1 kp 1 native 0 tests 1	wrong-and-reachable	
+OPC_SAR_BUF_OPT_FLUSH_TIMED	p_sr_const.h:35	int 8	int 8	int 4	ref 0 shim 1 kp 1 native 0 tests 2	wrong-and-reachable	
+OPC_SAR_BUF_OPT_PK_BNDRY	p_sr_const.h:32	int 1	int 1	int 1	ref 0 shim 2 kp 1 native 0 tests 2	same	
+OPC_SAR_BUF_OPT_SEG_PAD	p_sr_const.h:33	int 2	int 2	int 2	ref 0 shim 2 kp 1 native 0 tests 1	same	
+OPC_SAR_BUF_TYPE_REASSEMBLY	p_sr_const.h:27	int 2	int 2	-	ref 1 shim 2 kp 0 native 0 tests 2	same	
+OPC_SAR_BUF_TYPE_RESEGMENT	p_sr_const.h:26	int 1	int 1	-	ref 0 shim 2 kp 0 native 0 tests 1	same	
+OPC_SAR_BUF_TYPE_SEGMENT	p_sr_const.h:25	int 0	int 0	-	ref 0 shim 1 kp 0 native 0 tests 2	same	
+OPC_SAR_SIZE_FMT	p_sr_type.h:41	string %ld	string %ld	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_SELFDESC_CHARACTERISTIC_CONTAINS	p_ima_const.h:54	int 3	int 0	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+OPC_SIM_ERROR_ABORT	sim_prim_prototypes.h:42	int 1	int 0	int 0	ref 4 shim 0 kp 0 native 13 tests 0	wrong-and-reachable	
+OPC_SIM_ERROR_DIAGNOSTIC	sim_prim_prototypes.h:45	int 4	int 3	int 3	ref 2 shim 1 kp 0 native 5 tests 0	wrong-and-reachable	
+OPC_SIM_ERROR_RECOVER	sim_prim_prototypes.h:43	int 2	int 2	int 2	ref 1 shim 1 kp 0 native 1 tests 0	same	
+OPC_SIM_ERROR_WARNING	sim_prim_prototypes.h:44	int 3	int 1	int 1	ref 8 shim 1 kp 0 native 14 tests 0	wrong-and-reachable	
+OPC_SIM_INFO_OUTPUT_FILE_NAME	sim_prim_prototypes.h:36	int 8	int 0	-	ref 4 shim 2 kp 3 native 0 tests 2	wrong-and-reachable	
+OPC_STAT_GLOBAL	p_stat_const.h:34	int 1	int 1	int 1	ref 8 shim 2 kp 6 native 63 tests 11	same	
+OPC_STAT_INDEX_NONE	p_stat_const.h:23	int -1	int -1	int -1	ref 17 shim 0 kp 5 native 126 tests 36	same	
+OPC_STAT_LOCAL	p_stat_const.h:33	int 0	int 0	int 0	ref 15 shim 1 kp 10 native 151 tests 63	same	
+OPC_STRING	p_kp_type.h:58	int 2	int 2	-	ref 4 shim 1 kp 0 native 0 tests 0	same	
+OPC_STRM_ALL	p_strm_const.h:22	int -1	int -2	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+OPC_STRM_INVALID	p_ev_const.h:33	int -2147483647	int -1	-	ref 0 shim 1 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_TDA_BU_MAX_INDEX	p_td_const.h:77	int 20	int 8	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+OPC_TDA_PT_LINK_OBJID	p_td_const.h:42	int 15	int 0	-	ref 3 shim 0 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_TDA_PT_PK_INSERT_TIME	p_td_const.h:39	int 12	int 2	-	ref 1 shim 0 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_TDA_PT_TX_CH_OBJID	p_td_const.h:43	int 16	int 1	-	ref 1 shim 0 kp 0 native 0 tests 0	wrong-and-reachable	
+OPC_TDA_RA_MATCH_NOISE	p_td_const.h:160	int 1	int 6	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+OPC_TDA_RA_MATCH_STATUS	p_td_const.h:98	int 15	int 5	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+OPC_TDA_RA_MATCH_VALID	p_td_const.h:159	int 0	int 7	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+OPC_TDA_RA_RX_OBJID	p_td_const.h:149	int 64	int 4	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+OPC_TDA_RA_TX_CH_OBJID	p_td_const.h:153	int 68	int 3	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+OPC_TOPO_ASSOC_IN	p_topo_const.h:23	int 0	int 0	int 0	ref 24 shim 0 kp 0 native 6 tests 4	same	
+OPC_TOPO_ASSOC_OUT	p_topo_const.h:24	int 1	int 1	int 1	ref 59 shim 0 kp 0 native 7 tests 31	same	
+OPC_TOPO_ASSOC_THROUGH	p_topo_const.h:25	int 2	int 2	int 2	ref 2 shim 0 kp 0 native 2 tests 1	same	
+OPC_TRUE	p_kp_const.h:30	int 1	int 1	-	ref 345 shim 7 kp 2 native 7 tests 76	same	
+OPC_UINT64_FMT	opnet_types.h:58	string %lu	string %lu	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_UINT64_INVALID	opnet_types.h:40	int -1	int -1	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OpC_Log_Category_Configuration	p_prg_type.h:48	int 0	int 0	-	ref 3 shim 0 kp 0 native 0 tests 0	same	
+OpC_Log_Category_Lowlevel	p_prg_type.h:50	int 2	int 2	-	ref 1 shim 0 kp 0 native 0 tests 1	same	
+OpC_Log_Category_Protocol	p_prg_type.h:49	int 1	int 1	-	ref 4 shim 0 kp 0 native 0 tests 2	same	
+OpC_Log_Category_Results	p_prg_type.h:51	int 3	int 3	-	ref 6 shim 0 kp 0 native 0 tests 1	same	
+OpC_Log_Category_Unknown	p_prg_type.h:52	int 4	int 4	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+PRGC_DATE_OPT_INCLUDE_TIMEZONE_STR_USE_PREF	prg_date.h:48	int 4	int 2	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+PRGC_DATE_OPT_USE_TIMEZONE_PREF	prg_date.h:46	int 1	int 1	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+PRGC_DATE_VALUE_UNDEFINED	prg_date.h:32	double -2e+100	double -1e+100	-	ref 16 shim 0 kp 0 native 0 tests 0	wrong-and-reachable	
+PRGC_DJK_PATH_GET_OPT_FIRST_FOUND	prg_djk.h:30	int 1	int 1	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+PRGC_FALSE	prg.h:96	int 0	int 0	-	ref 45 shim 9 kp 0 native 0 tests 1	same	
+PRGC_IP_ADDRESS_INVALID_VALUE	prg_ip_address.h:42	int 4278124286	int 4294967295	-	ref 0 shim 2 kp 0 native 0 tests 0	wrong-and-reachable	
+PRGC_LISTPOS_HEAD	prg.h:81	int -2	int -1	-	ref 9 shim 2 kp 0 native 0 tests 0	wrong-and-reachable	
+PRGC_LISTPOS_TAIL	prg.h:80	int -1	int -2	-	ref 4 shim 11 kp 0 native 0 tests 0	wrong-and-reachable	
+PRGC_LOG_ENTRY_WRITE_IGNORE_LIMIT	prg_log.h:190	int 1	int 2	-	ref 1 shim 0 kp 0 native 0 tests 0	wrong-and-reachable	
+PRGC_LOG_OPEN_OPT_HIDE_DATE	prg_log.h:43	int 8	int 2	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+PRGC_LOG_OPEN_OPT_INCLUDE_SEVERITY	prg_log.h:44	int 16	int 4	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+PRGC_LOG_OPEN_OPT_WRITE	prg_log.h:41	int 2	int 1	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+PRGC_LOG_SIZE_NO_LIMIT	prg_log.h:57	int 2147483647	int -1	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+PRGC_LOG_WRITE_OPT_COLUMN_NAME	prg_log.h:53	int 1	int 1	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+PRGC_MEM_DONT_CLEAR	prg.h:490	int 1	int 1	-	ref 0 shim 1 kp 0 native 0 tests 0	same	
+PRGC_MT_SPINLOCK_INIT	prg_mt.h:59	int 0	int 0	-	ref 7 shim 0 kp 0 native 0 tests 0	same	
+PRGC_PATH_SEPARATOR_CHAR	prg.h:103	int 47	int 47	-	ref 2 shim 0 kp 0 native 0 tests 0	same	
+PRGC_PREFERENCE_OPT_DIR	prg.h:465	int 16	int 16	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+PRGC_PREFERENCE_OPT_FILE	prg.h:464	int 8	int 8	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+PRGC_PREFERENCE_OPT_NEEDS_RESTART	prg.h:456	int 2	int 2	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+PRGC_PREFERENCE_OPT_NONE	prg.h:451	int 0	int 0	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+PRGC_PREFERENCE_OPT_SYNC_ENV_DB	prg.h:459	int 4	int 4	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+PRGC_PROFILE_DATA_OPT_INCLUDE_INITIAL	prg_profile.h:106	int 2	int 1	-	ref 3 shim 0 kp 0 native 0 tests 0	wrong-and-reachable	
+PRGC_PROFILE_DATA_OPT_INCLUDE_UNDEFINED	prg_profile.h:107	int 4	int 2	-	ref 5 shim 0 kp 0 native 0 tests 0	wrong-and-reachable	
+PRGC_PROFILE_DATA_VALUE_UNDEFINED	prg_profile.h:84	double 2e+100	double -1e+100	-	ref 2 shim 0 kp 0 native 0 tests 0	wrong-and-reachable	
+PRGC_PROFILE_MERGE_OPT_NONE	prg_profile.h:92	int 0	int 0	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+PRGC_PROFILE_MERGE_OPT_START_TIME_FORCED	prg_profile.h:94	int 2	int 2	-	ref 3 shim 0 kp 0 native 0 tests 0	same	
+PRGC_PROFILE_MERGE_OPT_USE_START_TIME	prg_profile.h:93	int 1	int 1	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+PRGC_PROFILE_SPEC_MAX_LENGTH	prg_profile.h:26	int 512	int 512	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+PRGC_STRING_FROM_DOUBLE_NONE	prg_string_funcs.h:34	int 0	int 0	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+PRGC_STRING_FROM_DOUBLE_NO_THOUSAND_SEPARATOR	prg_string_funcs.h:35	int 1	int 8	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+PRGC_STRING_FROM_DOUBLE_PAD_LEAD_SPACES	prg_string_funcs.h:38	int 8	int 1	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+PRGC_STRING_FROM_DOUBLE_PAD_TRAIL_ZEROS	prg_string_funcs.h:40	int 32	int 2	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+PRGC_STRING_FROM_DOUBLE_REMOVE_TRAIL_ZEROS	prg_string_funcs.h:42	int 128	int 4	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+PRGC_STRING_FROM_INT_PAD_LEAD_SPACES	prg_string_funcs.h:49	int 8	int 1	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+PRGC_STR_REGEXP_OPT_IGNORE_CASE	prg.h:115	int 16	int 1	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+PRGC_TRUE	prg.h:95	int 1	int 1	-	ref 31 shim 4 kp 0 native 0 tests 0	same	
+PRGC_VECTOR_INSERT_POS_TAIL	prg_vector.h:31	int -1	int -1	-	ref 0 shim 1 kp 0 native 0 tests 0	same	
+PrgC_Compcode_Failure	prg.h:50	int 0	int 0	-	ref 23 shim 33 kp 0 native 0 tests 0	same	
+PrgC_Compcode_Success	prg.h:51	int 1	int 1	-	ref 20 shim 32 kp 0 native 0 tests 5	same	
+PrgC_Date_String_Format_Standard	prg_date.h:27	int 0	int 0	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+PrgC_Djk_Consider_Accept	prg_djk.h:62	int 0	int 1	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+PrgC_Djk_Consider_Ignore	prg_djk.h:63	int 1	int 0	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+PrgC_Env_Attr_Boolean	prg.h:441	int 4	int 4	-	ref 1 shim 0 kp 0 native 0 tests 0	same	
+PrgC_Env_Attr_Color	prg.h:445	int 5	int 5	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+PrgC_Env_Attr_Double	prg.h:440	int 3	int 3	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+PrgC_Env_Attr_Font	prg.h:446	int 6	int 6	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+PrgC_Env_Attr_Integer	prg.h:439	int 2	int 2	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+PrgC_Env_Attr_List	prg.h:438	int 1	int 1	-	ref 1 shim 0 kp 0 native 0 tests 0	same	
+PrgC_Env_Attr_String	prg.h:437	int 0	int 0	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+PrgC_Geocentric_Left_Sphere	prg_geo.h:27	int 1	int 0	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+PrgC_Graph_Edge_Duplex	prg_graph.h:41	int 1	int 1	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+PrgC_Graph_Edge_Simplex	prg_graph.h:40	int 0	int 0	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+PrgC_Graph_Element_Edge	prg_graph.h:54	int 1	int 2	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+PrgC_Graph_Element_Graph	prg_graph.h:55	int 2	int 0	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+PrgC_Graph_Element_Set_All	prg_graph.h:46	int 0	int 3	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+PrgC_Graph_Element_Set_Outgoing	prg_graph.h:47	int 1	int 4	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+PrgC_Graph_Element_Vertex	prg_graph.h:53	int 0	int 1	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+PrgC_IP_Address_Type_Auto	prg_ip_address.h:66	int 4	int 3	-	ref 1 shim 2 kp 0 native 0 tests 0	wrong-and-reachable	
+PrgC_IP_Address_Type_Host	prg_ip_address.h:63	int 1	int 1	-	ref 1 shim 5 kp 0 native 0 tests 0	same	
+PrgC_IP_Address_Type_Invalid	prg_ip_address.h:62	int 0	int 0	-	ref 0 shim 2 kp 0 native 0 tests 0	same	
+PrgC_IP_Address_Type_No_IP_Address	prg_ip_address.h:68	int 6	int 5	-	ref 1 shim 2 kp 0 native 0 tests 0	wrong-and-reachable	
+PrgC_IP_Address_Type_Subnet	prg_ip_address.h:64	int 2	int 2	-	ref 1 shim 4 kp 0 native 0 tests 0	same	
+PrgC_IP_Address_Type_Unnumbered	prg_ip_address.h:67	int 5	int 4	-	ref 1 shim 2 kp 0 native 0 tests 0	wrong-and-reachable	
+PrgC_Log_Severity_Alert	prg_log.h:92	int 6	int 6	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+PrgC_Log_Severity_Critical	prg_log.h:91	int 5	int 5	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+PrgC_Log_Severity_Debug	prg_log.h:86	int 0	int 0	-	ref 0 shim 0 kp 0 native 0 tests 1	same	
+PrgC_Log_Severity_Emergency	prg_log.h:93	int 7	int 7	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+PrgC_Log_Severity_Error	prg_log.h:90	int 4	int 4	-	ref 0 shim 0 kp 0 native 0 tests 1	same	
+PrgC_Log_Severity_Information	prg_log.h:87	int 1	int 1	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+PrgC_Log_Severity_Notice	prg_log.h:88	int 2	int 2	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+PrgC_Log_Severity_Warning	prg_log.h:89	int 3	int 3	-	ref 0 shim 0 kp 0 native 0 tests 3	same	
+PrgC_Log_Store_Read	prg_log.h:197	int 0	int 1	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+PrgC_Log_Store_Success	prg_log.h:98	int 0	int 0	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+PrgC_Log_Value_Type_Integer	prg_log.h:75	int 0	int 1	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+PrgC_Log_Value_Type_Severity	prg_log.h:78	int 3	int 2	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+PrgC_Log_Value_Type_String	prg_log.h:77	int 2	int 0	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+PrgC_Path_Name_Is_Dir	prg.h:531	int 1	int 1	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+PrgC_Profile_Merge_Add	prg_profile.h:61	int 0	int 0	-	ref 3 shim 0 kp 0 native 0 tests 0	same	
+PrgC_Profile_Merge_Avg	prg_profile.h:64	int 3	int 3	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+PrgC_Profile_Merge_Max	prg_profile.h:63	int 2	int 2	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+PrgC_Profile_Merge_Min	prg_profile.h:62	int 1	int 1	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+PrgC_Tfile_Type_Cml	prg.h:216	int 55	int 3	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+PrgC_Tfile_Type_Gdf	prg.h:169	int 24	int 1	-	ref 3 shim 0 kp 0 native 0 tests 0	wrong-and-reachable	
+PrgC_Tfile_Type_Network	prg.h:141	int 4	int 0	-	ref 1 shim 0 kp 0 native 0 tests 0	wrong-and-reachable	
+PrgC_Tfile_Type_Outtables	prg.h:326	int 126	int 2	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+PrgC_Tfile_Type_Pdf_Sim	prg.h:159	int 18	int 5	-	ref 1 shim 0 kp 0 native 0 tests 1	wrong-and-reachable	
+PrgC_Tfile_Type_XML	prg.h:384	int 155	int 4	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+PrgC_Unit_Meters_Type	prg.h:521	int 2	int 0	-	ref 0 shim 0 kp 0 native 0 tests 0	wrong-and-unreachable	
+SIMC_DIST_QWAIT_HANDLE_INVALID	p_dist_type.h:52	int 77777	int 77777	-	ref 0 shim 1 kp 2 native 0 tests 1	same	
+SIMC_DIST_QWAIT_HANDLE_NEW	p_dist_type.h:53	int 88888	int 88888	-	ref 4 shim 2 kp 0 native 0 tests 2	same	
+SIMC_DIST_QWAIT_HANDLE_USED	p_dist_type.h:54	int 99999	int 99999	-	ref 2 shim 2 kp 0 native 0 tests 0	same	
+SIMC_PK_ID_FMT	p_pk_base_type.h:45	string %lu	string %lu	-	ref 17 shim 0 kp 0 native 0 tests 0	same	

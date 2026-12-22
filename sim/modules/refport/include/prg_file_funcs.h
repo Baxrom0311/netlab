@@ -14,12 +14,12 @@ extern "C" {
 
 /* The typed-file kinds the reference asks for by name. */
 typedef enum PrgT_Tfile_Type {
-    PrgC_Tfile_Type_Network = 0,
-    PrgC_Tfile_Type_Gdf = 1,
-    PrgC_Tfile_Type_Outtables = 2,
-    PrgC_Tfile_Type_Cml = 3,
-    PrgC_Tfile_Type_XML = 4,
-    PrgC_Tfile_Type_Pdf_Sim = 5
+    PrgC_Tfile_Type_Network = 4,
+    PrgC_Tfile_Type_Gdf = 24,
+    PrgC_Tfile_Type_Outtables = 126,
+    PrgC_Tfile_Type_Cml = 55,
+    PrgC_Tfile_Type_XML = 155,
+    PrgC_Tfile_Type_Pdf_Sim = 18
 } PrgT_Tfile_Type;
 
 #define PRGC_PATH_SEPARATOR_CHAR    '/'

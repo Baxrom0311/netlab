@@ -274,7 +274,9 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     // one_short_txfree DID NOT MOVE and is the control: not one of the 36 transceiver-free
     // one-short devices names any of the five models, so a change here that moved it would be
     // counting something else.
-    CHECK(have.size() == 97);           // process models in the assembled registry
+    // Moved 2026-12-22 once more by `tr_llc_interface_v2`, the token-ring MAC's child: 97 -> 98, and
+    // nothing else, because no device names it -- the MAC creates it by name at run time.
+    CHECK(have.size() == 98);           // process models in the assembled registry
     CHECK(c.model_complete == 50);      // D1
     CHECK(c.buildable == 46);           // D2
     CHECK(one_short == 91);             // devices exactly one process model short
@@ -708,10 +710,11 @@ TEST_CASE("a link between two library devices is what each port's MAC finds", "[
     // Port 1 of each device has no link and is still the unconnected port.
     CHECK(net.associations(a->module("mac_1"), out, process::ObjType::PtTx) == V{a->module("phy_tx_1")});
     CHECK(net.associations(a->module("phy_tx_1"), out, process::ObjType::MetaLink).empty());
-    // NOT RUN, and that is the honest limit of this case: with a link attached, tr_mac_op_v2's
-    // `init` takes its connected branch, registers the ring and stops creating its LLC child,
-    // tr_llc_interface_v2, a model that is not ported (finding K49's closing note;
-    // refport/tests/test_tr_ring.cpp asserts where). D3 does not move.
+    // NOT RUN, and that is the honest limit of this case. It is no longer the model that stops it:
+    // tr_llc_interface_v2 is ported and a hand-built ring carries a frame from one station's
+    // higher layer to the next (refport/tests/test_tr_ring.cpp, the K69 case). What has not been
+    // done is to run THESE library devices on this link, with their own higher layers above the
+    // MAC. D3 does not move.
 }
 
 TEST_CASE("a frame reaches a library hub through its own receiver", "[devices][coverage][transceiver]") {

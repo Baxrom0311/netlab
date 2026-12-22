@@ -3,6 +3,8 @@
 // fail/recover, priorities, op_sim_end, FSM errors through the module, partitions.
 #include <catch2/catch_test_macros.hpp>
 #include <algorithm>
+#include <functional>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <utility>
@@ -446,9 +448,214 @@ TEST_CASE("schedule_call_at_endsim runs a procedure once, in the end-of-simulati
     CHECK(seen_code == 11);
     CHECK(seen_time == sec(9));
     CHECK(at_end);
-    // Ours, and stated as ours at ProcessorModule::schedule_call_at_end: the endsim interrupt,
-    // then the procedures, then the ones they scheduled.
-    CHECK(order == std::vector<std::string>{"endsim", "call", "nested"});
+    // The reference's order, measured (Network::run_until has the provenance): the procedures,
+    // then the ones they scheduled, and only then the endsim interrupt. Until 2026-12-22 this
+    // line pinned {"endsim", "call", "nested"}, which was ours and wrong.
+    // And the nested one costs the module its endsim interrupt: the end runs as many things as
+    // were due when it began -- here two -- and a procedure scheduled from inside one takes the
+    // place of the last of them (finding K59, measured on the reference in five probe modes).
+    // Until that fix this line pinned {"call", "nested", "endsim"}.
+    CHECK(order == std::vector<std::string>{"call", "nested"});
+}
+
+namespace {
+// The reference probe ~/netlab-oracles/opnet/ema/src/NLENDmk.em.c, model for model: two modules
+// `pa` and `pb` that schedule end-of-simulation procedures at t = 0 (two each), `pb` a third at
+// 0.25 and `pa` a third at 0.5. `mode` is the probe's: 3 is the plain run, 2 adds a procedure
+// scheduled from inside procedure 10, 5 a second one from inside 20, 7 a third from inside the
+// first of those and 8 a fourth from inside the third; 6 one from inside each endsim interrupt.
+struct EndProbe {
+    std::vector<int> calls;            // procedure codes, in the order they ran
+    std::vector<int> selves;           // the module each ran as, by op_id_self
+    std::vector<std::size_t> endsim;   // per module: how many procedures had run when its endsim came
+    std::vector<std::string> errors;
+    bool all_at_end = true, all_procedure_type = true, scheduled = true;
+    auto operator<=>(const EndProbe&) const = default;
+};
+EndProbe run_end_probe(int mode, std::uint32_t parts, std::uint32_t threads) {
+    Network net({.seed = 1, .partitions = parts, .threads = threads});
+    EndProbe out;
+    out.endsim.assign(2, 99);
+    std::mutex mu;
+    ObjId ids[2] = {kInvalidObjId, kInvalidObjId};
+    std::function<void(int)> call = [&](int code) {
+        {
+            std::lock_guard lk(mu);
+            out.calls.push_back(code);
+            const ObjId self = op_id_self().value_or(kInvalidObjId);
+            out.selves.push_back(self == ids[0] ? 0 : self == ids[1] ? 1 : -1);
+            out.all_at_end = out.all_at_end && op_sim_at_end();
+            out.all_procedure_type = out.all_procedure_type &&
+                                     op_intrpt_type().value_or(IntrptType::Invalid) == IntrptType::Procedure &&
+                                     op_intrpt_code().value_or(-1) == code;
+        }
+        if (code == 10 && (mode == 2 || mode == 5 || mode >= 7))
+            (void)schedule_call_at_endsim(16, [&](void*) { call(16); }, nullptr);
+        if (code == 20 && (mode == 5 || mode >= 7)) (void)schedule_call_at_endsim(26, [&](void*) { call(26); }, nullptr);
+        if (code == 16 && mode >= 7) (void)schedule_call_at_endsim(17, [&](void*) { call(17); }, nullptr);
+        if (code == 17 && mode == 8) (void)schedule_call_at_endsim(18, [&](void*) { call(18); }, nullptr);
+    };
+    for (int i = 0; i < 2; ++i) {
+        const std::string name = i == 0 ? "pa" : "pb";
+        auto h = add_scripted(net, name);
+        h->endsim = true;
+        ids[i] = add_proc(net, "n" + name, name, name, parts > 1 ? static_cast<kernel::PartitionId>(i) : 0);
+        const int base = i == 0 ? 10 : 20;
+        h->on_init = [&, i, base](Process&) {
+            // No Catch macro in here: with two partitions this runs on a worker thread.
+            const bool ok = schedule_call_at_endsim(base, [&, base](void*) { call(base); }, nullptr).has_value() &&
+                            schedule_call_at_endsim(base + 1, [&, base](void*) { call(base + 1); }, nullptr).has_value() &&
+                            op_intrpt_schedule_self(sec(i == 0 ? 0.5 : 0.25), 1).has_value();
+            std::lock_guard lk(mu);
+            out.scheduled = out.scheduled && ok;
+        };
+        h->on_intrpt = [&, i, base](Process&, const Interrupt& in) {
+            if (in.type == IntrptType::Self) {
+                const bool ok = schedule_call_at_endsim(base + 2, [&, base](void*) { call(base + 2); }, nullptr).has_value();
+                std::lock_guard lk(mu);
+                out.scheduled = out.scheduled && ok;
+            } else if (in.type == IntrptType::EndSim) {
+                std::lock_guard lk(mu);
+                out.endsim[static_cast<std::size_t>(i)] = out.calls.size();
+                if (mode == 6) {
+                    const auto refused = schedule_call_at_endsim(base + 5, [&, base](void*) { call(base + 5); }, nullptr);
+                    out.all_at_end = out.all_at_end && !refused.has_value();
+                }
+            }
+        };
+    }
+    REQUIRE(net.run_until(sec(1)));
+    for (const auto& e : net.errors()) out.errors.push_back(e.message);
+    std::sort(out.errors.begin(), out.errors.end());
+    return out;
+}
+}  // namespace
+
+TEST_CASE("the end of a run is in the reference's order: procedures as scheduled, then endsim interrupts") {
+    // refroot/endsim-order-k54-k56/mode3.txt: CALL 10, 11, 20, 21, 22 (scheduled at 0.25), 12
+    // (scheduled at 0.5), each as the module that scheduled it, then ENDSIM-INTRPT pa, pb.
+    const EndProbe plain = run_end_probe(3, 1, 1);
+    CHECK(plain.calls == std::vector<int>{10, 11, 20, 21, 22, 12});
+    CHECK(plain.selves == std::vector<int>{0, 0, 1, 1, 1, 0});
+    CHECK(plain.endsim == std::vector<std::size_t>{6, 6});  // both interrupts came after all six
+    CHECK(plain.all_at_end);
+    CHECK(plain.all_procedure_type);
+    CHECK(plain.scheduled);
+    CHECK(plain.errors.empty());
+
+    // mode2.txt: the one scheduled from inside procedure 10 runs behind all the others, and
+    // still ahead of the endsim interrupts -- and `pb`'s endsim interrupt is then never
+    // delivered (99 is "never"). The end runs a fixed number of things, eight here, and every
+    // late procedure takes the place of whatever is last in line (finding K59). Until
+    // 2026-12-22 these lines pinned {7, 7} and {8, 8}: every interrupt delivered, which was ours.
+    const EndProbe nested = run_end_probe(2, 1, 1);
+    CHECK(nested.calls == std::vector<int>{10, 11, 20, 21, 22, 12, 16});
+    CHECK(nested.endsim == std::vector<std::size_t>{7, 99});
+    // mode5.txt: two late procedures, no endsim interrupt at all.
+    const EndProbe nested2 = run_end_probe(5, 1, 1);
+    CHECK(nested2.calls == std::vector<int>{10, 11, 20, 21, 22, 12, 16, 26});
+    CHECK(nested2.endsim == std::vector<std::size_t>{99, 99});
+    // mode7.txt and mode8.txt: with the interrupts gone the next late procedures are what is
+    // lost -- 17, scheduled from inside 16, never runs, and so never schedules 18.
+    for (int mode : {7, 8}) {
+        INFO("mode " << mode);
+        const EndProbe more = run_end_probe(mode, 1, 1);
+        CHECK(more.calls == std::vector<int>{10, 11, 20, 21, 22, 12, 16, 26});
+        CHECK(more.endsim == std::vector<std::size_t>{99, 99});
+        CHECK(more.errors.empty());
+    }
+
+    // mode6.txt: from inside an endsim interrupt the kernel refuses, in these words, once per
+    // module; neither procedure ever runs and both interrupts are delivered.
+    const EndProbe refused = run_end_probe(6, 1, 1);
+    CHECK(refused.calls == std::vector<int>{10, 11, 20, 21, 22, 12});
+    CHECK(refused.endsim == std::vector<std::size_t>{6, 6});
+    CHECK(refused.all_at_end);
+    CHECK(refused.errors == std::vector<std::string>(
+                                2, "Cannot schedule endsim procedure call during delivery of ENDSIM interrupts"));
+
+    // The order is the same however the two modules are partitioned and threaded.
+    for (int mode : {3, 2, 5, 6, 7, 8}) {
+        const EndProbe one = run_end_probe(mode, 1, 1);
+        for (std::uint32_t threads : {1u, 2u, 4u}) {
+            INFO("mode " << mode << " threads " << threads);
+            CHECK(run_end_probe(mode, 2, threads) == one);
+        }
+    }
+}
+
+TEST_CASE("an interrupt scheduled for exactly the duration is never executed, as in the reference") {
+    // refroot/endsim-order-k54-k56/mode0.txt and mode1.txt: `pa` schedules a self interrupt for
+    // t = 1.0 and the run is given -duration 1. The reference never executes it -- no
+    // SELF-AT-DURATION line, and the event count is the same 14 with it (modes 0, 1) and
+    // without it (modes 2, 3). Until 2026-12-22 this product executed it and then ran the end
+    // (finding K60); this case pinned that as { "self", "endsim" } and said so.
+    Network net({.seed = 1});
+    auto a = add_scripted(net, "a");
+    a->endsim = true;
+    add_proc(net, "n", "a", "a");
+    std::vector<std::string> order;
+    a->on_init = [&](Process&) { REQUIRE(op_intrpt_schedule_self(sec(1), 5)); };
+    a->on_intrpt = [&](Process&, const Interrupt& in) {
+        order.emplace_back(in.type == IntrptType::EndSim ? "endsim" : in.type == IntrptType::Self ? "self" : "other");
+    };
+    REQUIRE(net.run_until(sec(1)));
+    CHECK(order == std::vector<std::string>{"endsim"});
+    // The event is not lost track of either: nothing ran it, so it did not count as handled.
+    // And a step that is NOT the last one still includes its bound, because the run goes on.
+    Network two({.seed = 1});
+    auto b = add_scripted(two, "b");
+    b->endsim = true;
+    add_proc(two, "n", "b", "b");
+    std::vector<std::string> stepped;
+    b->on_init = [&](Process&) {
+        REQUIRE(op_intrpt_schedule_self(sec(1), 5));
+        REQUIRE(op_intrpt_schedule_self(sec(2), 6));
+    };
+    b->on_intrpt = [&](Process&, const Interrupt& in) {
+        stepped.emplace_back(in.type == IntrptType::EndSim ? "endsim" : "self@" + std::to_string(in.time.seconds()).substr(0, 1));
+    };
+    REQUIRE(two.run_until(sec(1), false));
+    CHECK(stepped == std::vector<std::string>{"self@1"});
+    REQUIRE(two.run_until(sec(2)));
+    CHECK(stepped == std::vector<std::string>{"self@1", "endsim"});
+}
+
+TEST_CASE("op_ev_valid: pending and executing are valid, executed, cancelled and never assigned are not") {
+    // refroot/endsim-order-k54-k56/mode*.txt, the five NLEV lines every mode prints:
+    //   never-assigned 0 | pending 1 | executing 1, current 1 | executed 0 | cancelled 0
+    Network net({.seed = 1});
+    auto a = add_scripted(net, "a");
+    add_proc(net, "n", "a", "a");
+    Evhandle never, exec, cancel;
+    int v_never = -1, v_pending = -1, v_executing = -1, v_current = -1, v_executed = -1, v_before_cancel = -1,
+        v_cancelled = -1;
+    a->on_init = [&](Process&) {
+        v_never = op_ev_valid(never);
+        exec = *op_intrpt_schedule_self(sec(0.125), 2);
+        cancel = *op_intrpt_schedule_self(sec(0.9), 3);
+        v_pending = op_ev_valid(exec);
+    };
+    a->on_intrpt = [&](Process&, const Interrupt& in) {
+        if (in.code == 2) {
+            v_executing = op_ev_valid(exec);
+            v_current = op_ev_valid(*op_ev_current());
+            REQUIRE(op_intrpt_schedule_self(sec(0.6), 4));
+        } else if (in.code == 4) {
+            v_executed = op_ev_valid(exec);
+            v_before_cancel = op_ev_valid(cancel);
+            REQUIRE(op_ev_cancel(cancel));
+            v_cancelled = op_ev_valid(cancel);
+        }
+    };
+    REQUIRE(net.run_until(sec(1)));
+    CHECK(v_never == 0);
+    CHECK(v_pending == 1);
+    CHECK(v_executing == 1);
+    CHECK(v_current == 1);
+    CHECK(v_executed == 0);
+    CHECK(v_before_cancel == 1);
+    CHECK(v_cancelled == 0);
 }
 
 TEST_CASE("begsim, regular, endsim, fail and recover interrupts") {
@@ -912,7 +1119,11 @@ TEST_CASE("statistic-wire triggers are attributes of the wire and can be rewritt
         // the destination configures the wire it reads, as the WLAN and Ethernet MACs do
         double before = 0;
         REQUIRE(op_ima_obj_attr_get(wire, "high threshold trigger", before));
-        CHECK(before == OPC_DBL_INVALID);
+        // The attribute's "disabled" default (kDisabledDouble, the shipped files' -1e100). This
+        // line compared it with OPC_DBL_INVALID while the two were one number here; the
+        // kernel's OPC_DBL_INVALID is 3 * 1e100 (finding K57).
+        CHECK(before == kDisabledDouble);
+        CHECK(before != OPC_DBL_INVALID);
         REQUIRE(op_ima_obj_attr_set_str(wire, "rising edge trigger", "disabled"));
         REQUIRE(op_ima_obj_attr_set_str(wire, "falling edge trigger", "disabled"));
         REQUIRE(op_ima_obj_attr_set_dbl(wire, "high threshold trigger", 1.0));

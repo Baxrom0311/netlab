@@ -48,7 +48,7 @@ const std::vector<KpCoverageRow> kRows = {
     {"intrpt", "op_intrpt_type_register", I, true, 25, "a port registration wins over a type one"},
     {"intrpt", "op_intrpt_clear_self", I, true, 1, "cancels the pending self interrupts of the current process"},
     // ev
-    {"ev", "op_ev_valid", I, true, 1037, ""},
+    {"ev", "op_ev_valid", I, true, 1037, "pending or executing; false once executed or cancelled (measured, K56)"},
     {"ev", "op_ev_pending", P, true, 329, "cross-partition: pending while the kernel can still revoke it"},
     {"ev", "op_ev_cancel", P, true, 631, "cross-partition: only while a cancellation can overtake the event"},
     {"ev", "op_ev_cancel_if_pending", I, true, 95, ""},
@@ -116,7 +116,7 @@ const std::vector<KpCoverageRow> kRows = {
     {"pk", "op_pk_encap_pk_get", I, true, 0, "removes and returns the payload (our op_pk_decap)"},
     {"pk", "op_pk_encap_pk_access", I, true, 41, ""},
     {"pk", "op_pk_encap_flag_set", I, true, 30, "bit index 0..31, on this layer"},
-    {"pk", "op_pk_encap_flag_is_set", I, true, 153, "true for this layer or any it encapsulates (oms_rr.h:132)"},
+    {"pk", "op_pk_encap_flag_is_set", I, true, 153, "true for this layer or any it encapsulates, through the payload or a packet-valued field (oms_rr.h:132)"},
     {"pk", "op_pk_ici_set", I, true, 117, ""},
     {"pk", "op_pk_ici_get", I, true, 301, ""},
     {"pk", "op_pk_priority_set", I, true, 23, ""},

@@ -120,8 +120,8 @@ typedef PrgT_List       Prg_List;
 /* List positions. The reference spells these both ways and model code mixes them freely --
  * `prg_list_insert (lptr, e, OPC_LISTPOS_TAIL)` occurs beside the PRGC_ spelling -- so the two
  * pairs have to be the same values. */
-#define PRGC_LISTPOS_HEAD       (-1)
-#define PRGC_LISTPOS_TAIL       (-2)
+#define PRGC_LISTPOS_HEAD       -2
+#define PRGC_LISTPOS_TAIL       -1
 
 /* Callback shapes. The `*`-or-not distinction below is the reference's, read off its casts:
  * `(PrgT_List_Dealloc_Proc*) melc_path_info_destroy` casts to a POINTER to the named type, so

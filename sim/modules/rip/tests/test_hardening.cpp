@@ -299,11 +299,13 @@ TEST_CASE("18.12r: a recovery posted to a healthy node does not multiply the upd
     // start a second chain beside it.
     REQUIRE(t.net().recover(t.node("R1").node, sec(100)).has_value());
     REQUIRE(t.run(sec(220)).has_value());
-    // One chain, rephased on the recovery: 130, 160, 190, 220. Two chains would give eight more
-    // (127 and 130, 157 and 160, ...).
-    CHECK(s->regular_updates_fired == before + 4);
+    // One chain, rephased on the recovery: 130, 160, 190. Two chains would give six or seven
+    // more (127 and 130, 157 and 160, ...). The update due at 220 is at exactly the duration and
+    // never runs: the reference never executes an event at exactly the duration (finding K60);
+    // until 2026-12-22 these two lines expected it.
+    CHECK(s->regular_updates_fired == before + 3);
     const std::vector<double> times = regular_update_times(*s);
-    CHECK(times == std::vector<double>{7.0, 37.0, 67.0, 97.0, 130.0, 160.0, 190.0, 220.0});
+    CHECK(times == std::vector<double>{7.0, 37.0, 67.0, 97.0, 130.0, 160.0, 190.0});
 }
 
 TEST_CASE("18.12r: every extra recovery still leaves exactly one regular-update chain") {

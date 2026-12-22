@@ -110,8 +110,8 @@ TEST_CASE("each of the seven External System Interface procedures aborts in its 
 }
 
 // What the header promises a reference file that mentions the family: the reference's own values
-// (p_esys_type.h:28-39, p_esys_const.h:24-32, opnet_constants.h:208-226), and three interrupt
-// types that are distinct from every type op_intrpt_type() can return.
+// (p_esys_type.h:28-39, p_esys_const.h:24-32, opnet_constants.h:208-226), and the three interrupt
+// types, which op_intrpt_type() never returns.
 TEST_CASE("the External System Interface names compile with the reference's values", "[refport][esys]") {
     static_assert(OPC_ESYS_SUCCESS == 0);
     static_assert(OPC_ESYS_BAD_SCHEDULE_TIME == 8);
@@ -123,7 +123,10 @@ TEST_CASE("the External System Interface names compile with the reference's valu
     static_assert(sizeof(::Esys_Interface) == sizeof(::Objid));
     CHECK(OPC_ESYS_NOTIFY_IMMEDIATELY == -3.0);
     CHECK(OPC_ESYS_NOTIFY_NEVER == -4.0);
-    static_assert(OPC_INTRPT_ESYS_DIRECT > OPC_INTRPT_MCAST);
-    static_assert(OPC_INTRPT_ESYS_INTERFACE > OPC_INTRPT_ESYS_DIRECT);
-    static_assert(OPC_INTRPT_ESYS_INTERFACE_EXT > OPC_INTRPT_ESYS_INTERFACE);
+    // The three interrupt types carry the kernel's own numbers (p_irpt_const.h:34,38,39), which
+    // finding K57 gave the whole list on main the same day; this branch had numbered them 14..16
+    // after our old order and the merge took main's.
+    static_assert(OPC_INTRPT_ESYS_DIRECT == 10);
+    static_assert(OPC_INTRPT_ESYS_INTERFACE == 14);
+    static_assert(OPC_INTRPT_ESYS_INTERFACE_EXT == 15);
 }

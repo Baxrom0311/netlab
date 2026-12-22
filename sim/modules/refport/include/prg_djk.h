@@ -15,8 +15,8 @@ extern "C" {
 #endif
 
 typedef enum PrgT_Djk_Consider_Result {
-    PrgC_Djk_Consider_Ignore = 0,
-    PrgC_Djk_Consider_Accept = 1
+    PrgC_Djk_Consider_Ignore = 1,
+    PrgC_Djk_Consider_Accept = 0
 } PrgT_Djk_Consider_Result;
 
 #define PRGC_DJK_PATH_GET_OPT_FIRST_FOUND   0x1

@@ -25,6 +25,8 @@ add_library(netlab_refport
   src/refport_fsm.cpp
   src/refport_models.cpp
   src/ref_ip_support.cpp
+  src/ref_state.cpp
+  src/tr_formats.cpp
   src/oma_ot_shim.c
   src/struct_fields.cpp
   ref/src/oms_stat_support.ex.c
@@ -57,13 +59,36 @@ add_library(netlab_refport
   ref/src/router_security.pr.c
   ref/src/oms_resource_manager.pr.c
   ref/src/oms_simple_cpu.pr.c
+  ref/src/tr_llc_interface_v2.pr.c
+  ref/src/oms_vlan_support.ex.c
   ref/src/oms_resource_support.ex.c
   ref/src/ams_basetraf_supp.ex.c
   ref/src/oms_basetraf.ex.c
   ref/src/oms_bgutil.ex.c
-  ref/src/oms_pipeline.ex.c)
+  ref/src/oms_pipeline.ex.c
+  ref/src/ip_higher_layer_proto_reg_sup.ex.c
+  ref/src/ip_mcast_support.ex.c
+  ref/src/ip_rte_slot.ex.c
+  ref/src/ip_sim_attr_cache.ex.c
+  ref/src/umts_gtp_support.ex.c
+  ref/src/oms_buffer.ex.c
+  ref/src/oms_dim_stat_support.ex.c
+  ref/src/oms_dl.ex.c
+  ref/src/oms_log_support.ex.c
+  ref/src/oms_path_support.ex.c
+  ref/src/oms_ptree.ex.c
+  ref/src/oms_rr.ex.c)
 
 target_include_directories(netlab_refport PUBLIC include ref/include)
+
+# Finding K50: every C object of this library has its .data and .bss moved into two named sections
+# after it is compiled, so that src/ref_state.cpp can put the reference's statics back to their
+# load-time image when a Network begins. The launcher and its reasons: cmake/cc_ref_state_sections.sh.
+find_program(NETLAB_OBJCOPY NAMES objcopy llvm-objcopy REQUIRED)
+find_program(NETLAB_READELF NAMES readelf llvm-readelf REQUIRED)
+find_program(NETLAB_OBJDUMP NAMES objdump llvm-objdump REQUIRED)
+set_target_properties(netlab_refport PROPERTIES
+  C_COMPILER_LAUNCHER "${CMAKE_COMMAND};-E;env;NETLAB_OBJCOPY=${NETLAB_OBJCOPY};NETLAB_READELF=${NETLAB_READELF};NETLAB_OBJDUMP=${NETLAB_OBJDUMP};${CMAKE_CURRENT_SOURCE_DIR}/cmake/cc_ref_state_sections.sh")
 # vos.h:31 is `#error ** Missing host type definition **` unless one host macro is set; of the
 # ones it accepts this is the one that matches this machine. Without it 255 of the 555 reference
 # sources stop at the preprocessor.
@@ -195,6 +220,8 @@ set_source_files_properties(
   ref/src/router_security.pr.c
   ref/src/oms_resource_manager.pr.c
   ref/src/oms_simple_cpu.pr.c
+  ref/src/tr_llc_interface_v2.pr.c
+  ref/src/oms_vlan_support.ex.c
   ref/src/ams_basetraf_supp.ex.c
   ref/src/oms_pipeline.ex.c
   TARGET_DIRECTORY netlab_refport
@@ -240,6 +267,56 @@ set_source_files_properties(ref/src/oms_bgutil.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS
     "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:GNU>:-Wno-pedantic>;$<$<C_COMPILER_ID:Clang>:-Wno-format-pedantic>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+
+# The support tier, 2026-12-22: twelve files that sit in every remaining model's link closure. Nine
+# need nothing beyond the block above. Counts are from a syntax-only pass on this machine, GCC 15.2
+# and Clang 21.1.8, with the target's own include path and defines.
+#
+# ref/src/oms_buffer.ex.c -- -Wswitch, 3 switches (:589, :1231, :1359), both compilers. The first
+#   two are over OmsT_Buffer_Stat_Type and leave out the standard-deviation statistic and the
+#   enumeration's own count; the third is over the insert procedure's verdict and leaves out the
+#   three values the loop above it has already acted on. The reference's code, correct as written.
+# ref/src/oms_dl.ex.c -- 6 sites (:108 .. :184), GCC alone, under -Wpedantic: the result of
+#   prg_dl_sym_get, a `void*`, cast to a procedure type. That is what a symbol lookup is, and ISO C
+#   has no other spelling for it. GCC has no narrower switch than -Wno-pedantic for this class;
+#   measured, it hides these six sites in the file and nothing else.
+# ref/src/oms_ptree.ex.c -- 1 site (:2753), both compilers under different names: a `void*`
+#   printed with `%x` through a cast to `unsigned int`. On the 32-bit host the reference was
+#   written for that is the whole pointer; here it is half of one, in a debugging print
+#   (oms_ptree_print) that returns nothing. The reference's defect, finding K61.
+set_source_files_properties(
+  ref/src/ip_higher_layer_proto_reg_sup.ex.c
+  ref/src/ip_mcast_support.ex.c
+  ref/src/ip_rte_slot.ex.c
+  ref/src/ip_sim_attr_cache.ex.c
+  ref/src/umts_gtp_support.ex.c
+  ref/src/oms_dim_stat_support.ex.c
+  ref/src/oms_log_support.ex.c
+  ref/src/oms_path_support.ex.c
+  ref/src/oms_rr.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+set_source_files_properties(ref/src/oms_buffer.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-switch")
+# ref/src/ip_higher_layer_proto_reg_sup.ex.c defines ip_higher_layer_proto_id_find, and so does
+# src/ref_ip_support.cpp, which asks the reference's table first and answers from this product's
+# own table for a label no process registered (finding K63; the reason is there). The reference's
+# definition is renamed for this one translation unit; the file is not edited.
+# Its two other procedures are renamed the same way since the audit of finding K50 named the table
+# they keep (`ip_higher_layer_protocol_id_table`, a C static every partition would share): all
+# three now go through src/ref_ip_support.cpp, which refuses the table to a second partition once
+# anything has registered in it.
+set_source_files_properties(ref/src/ip_higher_layer_proto_reg_sup.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_DEFINITIONS "ip_higher_layer_proto_id_find=netlab_ref_ip_higher_layer_proto_id_find;ip_higher_layer_proto_tbl_entry_add=netlab_ref_ip_higher_layer_proto_tbl_entry_add;ip_higher_layer_proto_name_find=netlab_ref_ip_higher_layer_proto_name_find")
+set_source_files_properties(ref/src/oms_dl.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-pedantic>")
+set_source_files_properties(ref/src/oms_ptree.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-pointer-to-int-cast>;$<$<C_COMPILER_ID:Clang>:-Wno-void-pointer-to-int-cast>")
 
 # ref/src/oms_tan.ex.c needs one class the block above does not cover, and it is a DEFECT in the
 # reference rather than a style the relaxation was written for. oms_tan.ex.c:687 tests
@@ -504,7 +581,18 @@ add_executable(netlab_refport_tests
   tests/test_pr_pointer.cpp
   tests/test_esys_refusal.cpp
   tests/test_placeholder_models.cpp
-  tests/test_oms_resource.cpp)
+  tests/test_oms_resource.cpp
+  tests/test_kp_wired.cpp
+  tests/test_kernel_constants.cpp
+  tests/test_oms_ptree.cpp
+  tests/tier4_c_probe.c
+  tests/test_tier4_support.cpp)
+# tests/tier4_c_probe.c is OURS and is C because it has to include ref/include/ip_rte_support.h,
+# which no C++ file can (tests/tier4_c_probe.h says why). It gets the reference's relaxation for
+# the same reason a ref/src file does: the diagnostics it would raise are all in the reference
+# headers it includes, not in its own sixty lines.
+set_source_files_properties(tests/tier4_c_probe.c
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 target_link_libraries(netlab_refport_tests PRIVATE netlab_refport Catch2::Catch2WithMain)
 add_test(NAME netlab_refport_tests COMMAND netlab_refport_tests)
 
@@ -538,6 +626,34 @@ add_test(NAME netlab_refport_refuses_attr_write_cross_partition
           "-DNETLAB_MESSAGE=op_ima_obj_attr_set (object of another partition)"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_attr_write_cross_partition PROPERTIES TIMEOUT 120)
+# Finding K50, the read: a cross-partition read and a run-time write of one object exclude each
+# other for the whole run, whichever comes first.
+add_test(NAME netlab_refport_refuses_attr_read_of_written
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.attr_read_abort]
+          "-DNETLAB_MESSAGE=op_ima_obj_attr_get (object of another partition, written during the run)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_attr_read_of_written PROPERTIES TIMEOUT 120)
+add_test(NAME netlab_refport_refuses_attr_write_after_read
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.attr_write_after_read_abort]
+          "-DNETLAB_MESSAGE=op_ima_obj_attr_set (object another partition has read during the run)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_attr_write_after_read PROPERTIES TIMEOUT 120)
+# The reference's higher-layer protocol table is a C static (ip_higher_layer_proto_reg_sup.ex.c):
+# written during the run and used from two partitions, it is refused in whichever order they come.
+add_test(NAME netlab_refport_refuses_proto_table_read_of_written
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.proto_table_read_abort]
+          "-DNETLAB_MESSAGE=ip_higher_layer_proto_id_find (the protocol table, registered in during this run and used from two partitions)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_proto_table_read_of_written PROPERTIES TIMEOUT 120)
+add_test(NAME netlab_refport_refuses_proto_table_write_after_read
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.proto_table_write_abort]
+          "-DNETLAB_MESSAGE=ip_higher_layer_proto_tbl_entry_add (the protocol table, registered in during this run and used from two partitions)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_proto_table_write_after_read PROPERTIES TIMEOUT 120)
 add_test(NAME netlab_refport_refuses_tr_ring_split
   COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
           -DNETLAB_CASE=[.tr_ring_split_abort]
@@ -550,6 +666,21 @@ add_test(NAME netlab_refport_refuses_tr_ring_two_partitions
           "-DNETLAB_MESSAGE=tr_mac_op_v2 in more than one partition (it keeps network-wide state in file-scope variables)"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_tr_ring_two_partitions PROPERTIES TIMEOUT 120)
+# Finding K50, the lifetime half: one set of reference statics per process, so reference processes
+# in a Network that began while another was alive are refused (src/ref_state.cpp).
+add_test(NAME netlab_refport_refuses_second_live_network
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.second_network_abort]
+          "-DNETLAB_MESSAGE=tr_mac_op_v2 in a second Network while another is alive (the reference library's state is one per process)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_second_live_network PROPERTIES TIMEOUT 120)
+# The audit of the reference's static objects is current: every object has a declared kind, none
+# that holds state sits in a section the reset does not put back, and the committed table and the
+# generated list of models that reach network-wide state are what the script prints today.
+add_test(NAME netlab_refport_state_audit
+  COMMAND ${CMAKE_COMMAND} -E env python3 -I
+          ${CMAKE_SOURCE_DIR}/tools/opnet/ref_state_audit.py --check)
+set_tests_properties(netlab_refport_state_audit PROPERTIES TIMEOUT 300)
 add_test(NAME netlab_refport_refuses_cpu_two_partitions
   COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
           -DNETLAB_CASE=[.cpu_two_abort]

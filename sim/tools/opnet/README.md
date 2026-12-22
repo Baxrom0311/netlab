@@ -120,10 +120,19 @@ how many more reference files its link closure needs and how many symbols nothin
 second table ranks unported support files the same way. `--land a,b` replays the census with
 those models added; `--closure-of name` lists one model's closure.
 
-Two limits, both met the hard way. It cannot see a model created by name (`op_pro_create`), so a
-spawner reads "+0 files" whatever its child needs. And it resolves a symbol against the product
-first, so a procedure this product supplies as an abort-by-name body counts as resolved: a clean
-row means "links", never "runs".
+**Models created by name are followed** (since 2026-12-22). A process that spawns a child calls
+`op_pro_create ("name", ...)`, and the child is a file the linker never asks for, so until this
+date a spawner read "+0 files" whatever its children needed. The tool now reads every source in a
+closure, with comments stripped, for `op_pro_create` whose first argument is a string literal;
+each such child that is not in the registry joins the closure with its own closure, and a child
+with no compilable `.pr.c` counts as an unresolved `model:<name>`. The `by-name` column says how
+many children a row pulled in. Measured over the 555 sources: 133 such calls, 124 distinct names.
+
+Two limits remain. A call whose model name is NOT a literal -- five in the corpus, each a variable
+read from an attribute -- cannot be followed; the row is flagged `dynamic` and `--closure-of`
+prints each such call as `NOT FOLLOWED file:line`. And the tool resolves a symbol against the
+product first, so a procedure this product supplies as an abort-by-name body counts as resolved:
+a clean row means "links", never "runs".
 
 ## `port_gap.py` — how much reference model source compiles against our kernel header
 
