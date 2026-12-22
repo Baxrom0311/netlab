@@ -1,0 +1,66 @@
+# netlab oracle numbers - see sim/docs/wireless.md section 12.6
+# Numbers only, from a run of ns-3.46 (a third-party simulator, not the reference). No ns-3 file is
+# in this directory; the meta lines below are the provenance of these numbers.
+version 1
+case wireless-propagation
+source ns3
+meta producer ~/netlab-oracles/ns3/propagation/logdistance_nakagami_probe.cc, outside this tree (an oracle), built with g++ 15.2.0 -O2 against the installed ns-3.46 (libns3-dev) and run on the netlab server on 2026-12-23 as ./logdistance_nakagami_probe (n = 200000, tx 20 dBm).
+meta models ns3::LogDistancePropagationLossModel chained (SetNext) with ns3::NakagamiPropagationLossModel, both at their default attributes as printed by the probe from the live objects: exponent 3, reference loss 46.677700000000002 dB at 1 m; Distance1 80 m, Distance2 200 m, m0 1.5, m1 0.75, m2 0.75. RngSeedManager seed 1 run 1, AssignStreams(1).
+meta columns per distance: logdistance_dbm = the deterministic log-distance received power; mean_w, var_w, m4_w = sample mean, unbiased variance and fourth central moment of the faded received power in watts over n draws; mean_dbm, var_dbm = sample mean and unbiased variance of the faded received power in dBm.
+meta checked-by sim/modules/wireless/tests/test_propagation.cpp, "[oracle]"
+value "d=10|n" 200000
+value "d=10|logdistance_dbm" -56.677700000000002
+value "d=10|mean_w" 2.145906801263948e-09
+value "d=10|var_w" 3.0735359030009494e-18
+value "d=10|m4_w" 6.7296560636335272e-35
+value "d=10|mean_dbm" -58.290424901529917
+value "d=10|var_dbm" 17.68501374878177
+value "d=50|n" 200000
+value "d=50|logdistance_dbm" -77.646800130080564
+value "d=50|mean_w" 1.7189663552970844e-11
+value "d=50|var_w" 1.9755463415241481e-22
+value "d=50|m4_w" 2.9105846213056734e-43
+value "d=50|mean_dbm" -79.248735896468972
+value "d=50|var_dbm" 17.603965674848613
+value "d=79|n" 200000
+value "d=79|logdistance_dbm" -83.606512738713235
+value "d=79|mean_w" 4.3560061666515253e-12
+value "d=79|var_w" 1.2709732658487151e-23
+value "d=79|m4_w" 1.1440834668858349e-45
+value "d=79|mean_dbm" -85.214151801865214
+value "d=79|var_dbm" 17.664320872132791
+value "d=100|n" 200000
+value "d=100|logdistance_dbm" -86.677700000000002
+value "d=100|mean_w" 2.1548769310237744e-12
+value "d=100|var_w" 6.1891716611769937e-24
+value "d=100|m4_w" 4.3134321489467832e-46
+value "d=100|mean_dbm" -90.137342319460998
+value "d=100|var_dbm" 47.974020977136242
+value "d=150|n" 200000
+value "d=150|logdistance_dbm" -91.960437771670442
+value "d=150|mean_w" 6.3722452799405007e-13
+value "d=150|var_w" 5.4408374092314818e-25
+value "d=150|m4_w" 3.5162601489694878e-48
+value "d=150|mean_dbm" -95.425399470531161
+value "d=150|var_dbm" 47.993470445156639
+value "d=199|n" 200000
+value "d=199|logdistance_dbm" -95.643292292291207
+value "d=199|mean_w" 2.7327358453214185e-13
+value "d=199|var_w" 1.0013706562494875e-25
+value "d=199|m4_w" 1.1162532846199683e-49
+value "d=199|mean_dbm" -99.109474968689526
+value "d=199|var_dbm" 47.939752679061208
+value "d=250|n" 200000
+value "d=250|logdistance_dbm" -98.615900260161126
+value "d=250|mean_w" 1.378653710029561e-13
+value "d=250|var_w" 2.5474601843698744e-26
+value "d=250|m4_w" 7.1167773719675901e-51
+value "d=250|mean_dbm" -102.08792820600274
+value "d=250|var_dbm" 48.106018712669282
+value "d=400|n" 200000
+value "d=400|logdistance_dbm" -104.73949973983888
+value "d=400|mean_w" 3.3622663484773637e-14
+value "d=400|var_w" 1.4995255426169213e-27
+value "d=400|m4_w" 2.4325018586502604e-53
+value "d=400|mean_dbm" -108.1873773900149
+value "d=400|var_dbm" 47.606285013753158

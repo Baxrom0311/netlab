@@ -207,4 +207,37 @@ AccessConfig read_access_config(ObjId access_module) {
     return cfg;
 }
 
+// ---- simulation efficiency (finding F13) -------------------------------------------------------
+
+SimEfficiency parse_sim_efficiency(std::string_view value) {
+    // The order and the catch-all are the reference's (frms_support_v2.ex.c:84-112).
+    if (value == kSimEffAll) return SimEfficiency::All;
+    if (value == kSimEffTimerManagement) return SimEfficiency::TimerManagement;
+    if (value == kSimEffTransmission) return SimEfficiency::Transmission;
+    return SimEfficiency::None;
+}
+
+std::string_view to_string(SimEfficiency m) {
+    switch (m) {
+        case SimEfficiency::TimerManagement: return kSimEffTimerManagement;
+        case SimEfficiency::Transmission: return kSimEffTransmission;
+        case SimEfficiency::All: return kSimEffAll;
+        case SimEfficiency::None: break;
+    }
+    return kSimEffNone;
+}
+
+void set_sim_efficiency(Network& net, SimEfficiency m) {
+    net.set_sim_attr(kSimAttrEfficiencyMode, process::AttrValue{std::string(to_string(m))});
+}
+
+SimEfficiency sim_efficiency_determine() {
+    // `strcpy (fr_sim_eff_status, FRMSC_TIMER_MGMT_EFF_ON)` and only then the look for the
+    // attribute (frms_support_v2.ex.c:72-80): unset means timer management efficiency.
+    if (!op_ima_sim_attr_exists(kSimAttrEfficiencyMode).value_or(false)) return SimEfficiency::TimerManagement;
+    const auto v = op_ima_sim_attr_get_str(kSimAttrEfficiencyMode);
+    // An attribute of that name that is not a string is not one of the three names either.
+    return v ? parse_sim_efficiency(*v) : SimEfficiency::None;
+}
+
 }  // namespace netlab::framerelay

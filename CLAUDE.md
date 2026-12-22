@@ -7,6 +7,11 @@ Guidance for Claude Code working in this repository.
 A from-scratch **C++23 discrete-event network simulator** with OPNET Modeler 14.5-level
 functionality, written as its own product. Everything is under `sim/`. `main` carries nothing else.
 
+The aim, in the owner's words of 2026-12-22, is "the updated version of OPNET": 1:1 with the
+reference wherever the reference has the feature and a run can check it, and beyond it with models
+imported from open source where it has nothing. Speed must not cost quality. See `sim/CONTRACT.md`
+(third-party section) and the import map on issues #293 to #298.
+
 The Python line that used to live here — NetLab Real Mode, Mininet/FRR/OVS, the studio, the
 analytics and ml trees — is on the branch **`legacy/python-netlab`**, complete and working. It was
 moved off `main` on 2026-12-12. Do not re-add it here.

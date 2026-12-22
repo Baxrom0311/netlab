@@ -41,6 +41,7 @@ const std::vector<KpCoverageRow> kRows = {
     {"intrpt", "op_intrpt_schedule_call", I, true, 437, "runs as the scheduling process; no FSM transition; the ENDSIM marker is schedule_call_at_endsim"},
     {"intrpt", "op_intrpt_force_remote", I, true, 98, "nested; same partition only"},
     {"intrpt", "op_intrpt_disable", A, true, 32, "third argument (discard pending) ignored"},
+    {"intrpt", "op_intrpt_priority_set", P, true, 0, "self interrupts only; any other type is refused by name (K72)"},
     {"intrpt", "op_intrpt_enable", I, true, 35, ""},
     {"intrpt", "op_intrpt_enable_all", I, true, 2, ""},
     {"intrpt", "op_intrpt_port_register", I, true, 31, "stream ports only (the only OPC_PORT_TYPE_* the library uses)"},
@@ -373,6 +374,14 @@ const std::vector<KpCoverageRow> kRows = {
     {"tbl", "op_tbl_pat_gain", U, true, 8, "antenna pattern gain belongs to netmodel"},
     {"td", "op_td_get_dbl", U, true, 3, "reads a transmission data attribute a pipeline stage wrote; packet::Packet carries no TDA array"},
     {"td", "op_td_get_int", U, true, 12, "as op_td_get_dbl"},
+    // esys: refused by name (issue #249). No caller and no esys module anywhere in the studied installation.
+    {"esys", "op_esys_interface_value_get", U, true, 0, "refused: the External System Interface needs an esys module and a co-simulation, and this product has neither"},
+    {"esys", "op_esys_interface_value_set", U, true, 0, "as op_esys_interface_value_get"},
+    {"esys", "op_esys_interface_array_get", U, true, 0, "as op_esys_interface_value_get"},
+    {"esys", "op_esys_interface_array_set", U, true, 0, "as op_esys_interface_value_get"},
+    {"esys", "op_esys_interface_vector_get", U, true, 0, "as op_esys_interface_value_get"},
+    {"esys", "op_esys_interface_vector_set", U, true, 0, "as op_esys_interface_value_get"},
+    {"esys", "op_intrpt_esys_interface", U, true, 0, "as op_esys_interface_value_get; no interrupt of an esys type is ever delivered"},
 };
 }  // namespace
 
@@ -400,31 +409,30 @@ std::string kp_coverage_markdown() {
                " | " + std::string(r.kernel_name ? "yes" : "no") + " | " + std::to_string(r.install_uses) + " | " +
                std::string(r.note) + " |\n";
     }
-    out += "\n## Not in the table at all: the External System Interface\n\n";
-    out += "The table is a bijection with the `op_*` declared in `kp.hpp`, enforced by "
-           "`netlab_process_tests`, so a procedure this product has never declared cannot appear in it as a row. "
-           "One family is in that position and is recorded here so the next person does not go looking for it.\n\n";
-    out += "**`op_esys_interface_*` stands at zero.** It is OPNET's External System Interface, the kernel's own door "
-           "to real software and what SITL is built on, and it appears nowhere under `sim/`: not declared, not "
-           "stubbed, no `KpError::Unimplemented` row, and `ModuleKind` has no esys kind to put one on. On the "
-           "reference side the six are macros over `prim_esys_interface_*` at `op_kp_cover.h:332-341`, prototyped "
-           "in a 48-line `esys_prim_prototypes.h` with the types `Esys_Interface` and `Esys_Compcode`:\n\n";
+    out += "\n## The External System Interface: refused by name\n\n";
+    out += "The seven `esys` rows above are a refusal, not a backlog (issue #249, decided 2026-12-22). "
+           "`op_esys_interface_*` is OPNET's External System Interface, the kernel's door to co-simulated software "
+           "and what SITL is built on. On the reference side six are macros over `prim_esys_interface_*` at "
+           "`op_kp_cover.h:332-341`, prototyped in `esys_prim_prototypes.h` with the types `Esys_Interface` and "
+           "`Esys_Compcode`, and the seventh, `op_intrpt_esys_interface()` at `op_kp_cover.h:652`, is how a process "
+           "learns which interface an event arrived from:\n\n";
     out += "| procedure | reference prototype |\n|---|---|\n";
-    out += "| `op_esys_interface_value_get` | `(Esys_Interface, void* value, int index)` |\n";
-    out += "| `op_esys_interface_value_set` | `(Esys_Interface, double schedule_time, ...)` |\n";
-    out += "| `op_esys_interface_array_get` | `(Esys_Interface, void* array, ...)` |\n";
-    out += "| `op_esys_interface_array_set` | `(Esys_Interface, double schedule_time, array, start_offset)` |\n";
-    out += "| `op_esys_interface_vector_get` | `(Esys_Interface, SimT_Vvec_Vector, ...)` |\n";
-    out += "| `op_esys_interface_vector_set` | `(Esys_Interface, double schedule_time, vector, offset)` |\n";
-    out += "| `op_intrpt_esys_interface` | `()` - `op_kp_cover.h:652` |\n\n";
-    out += "**There are seven, not six.** `op_intrpt_esys_interface()` is the interrupt-side accessor: it is how a "
-           "process learns which external interface an arriving event came from, so the six setters and getters are "
-           "not usable without it. A census that lists only the six understates the work.\n\n";
-    out += "**And there is no worked example to port.** A grep for `esys` over the whole studied model library finds "
-           "**zero** of the 555 shipped sources using any of the seven: the family is kernel API that no model in "
-           "the library calls. Whoever implements it writes the first caller, and the usual method of this project - "
-           "read what the reference's own models do with a KP and match that - has nothing to read. The decision "
-           "about its semantics would have to come from the kernel headers and the SITL documentation instead.\n";
+    out += "| `op_esys_interface_value_get` | `Esys_Compcode (Esys_Interface, void* value, int index)` |\n";
+    out += "| `op_esys_interface_value_set` | `Evhandle (Esys_Interface, double schedule_time, ...)` |\n";
+    out += "| `op_esys_interface_array_get` | `Esys_Compcode (Esys_Interface, void* array, int start_offset)` |\n";
+    out += "| `op_esys_interface_array_set` | `Evhandle (Esys_Interface, double schedule_time, void* array, int start_offset)` |\n";
+    out += "| `op_esys_interface_vector_get` | `Esys_Compcode (Esys_Interface, SimT_Vvec_Vector, int offset)` |\n";
+    out += "| `op_esys_interface_vector_set` | `Evhandle (Esys_Interface, double schedule_time, SimT_Vvec_Vector, int start_offset)` |\n";
+    out += "| `op_intrpt_esys_interface` | `Esys_Interface ()` |\n\n";
+    out += "**Why refused and not implemented.** Nothing in the studied installation uses it: the count, the "
+           "commands that produce it and the date are in `sim/docs/process.md`, section 13.1. With no caller there is "
+           "no behaviour to match and nothing to measure an implementation against, and the far side of the "
+           "interface is a co-simulator this product does not have.\n\n";
+    out += "**Where the refusal is.** Each door the family could come in by answers with its name: the seven "
+           "procedures here return `KpError::Unimplemented`; the C surface in `sim/modules/refport/include/opnet.h` "
+           "declares the seven and the shim aborts naming the one called; `sim/tools/opnet/nodelib_import.py` stops "
+           "on a node model that holds an esys module; and the model JSON reader refuses a module of kind `esys` "
+           "by that name. No interrupt of an esys type is ever delivered, because no esys module can be loaded.\n";
     return out;
 }
 

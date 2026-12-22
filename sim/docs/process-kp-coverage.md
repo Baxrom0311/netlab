@@ -7,10 +7,10 @@ Status: **implemented** = same name and observable semantics; **adapted** = C++-
 | status | count |
 |---|---|
 | implemented | 243 |
-| adapted | 67 |
-| partial | 3 |
-| unimplemented | 18 |
-| total | 331 |
+| adapted | 66 |
+| partial | 4 |
+| unimplemented | 25 |
+| total | 338 |
 
 Provenance (so that name fidelity is not taken on trust): `kernel name` is yes when the simulation kernel of the studied installation exports that name (704 of them); `model uses` counts the call sites in the shipped model library. A procedure that is not a kernel name is ours, and its note says so.
 
@@ -35,6 +35,7 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | intrpt | `op_intrpt_schedule_call` | implemented | yes | 437 | runs as the scheduling process; no FSM transition; the ENDSIM marker is schedule_call_at_endsim |
 | intrpt | `op_intrpt_force_remote` | implemented | yes | 98 | nested; same partition only |
 | intrpt | `op_intrpt_disable` | adapted | yes | 32 | third argument (discard pending) ignored |
+| intrpt | `op_intrpt_priority_set` | partial | yes | 0 | self interrupts only; any other type is refused by name (K72) |
 | intrpt | `op_intrpt_enable` | implemented | yes | 35 |  |
 | intrpt | `op_intrpt_enable_all` | implemented | yes | 2 |  |
 | intrpt | `op_intrpt_port_register` | implemented | yes | 31 | stream ports only (the only OPC_PORT_TYPE_* the library uses) |
@@ -189,8 +190,7 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | sim | `op_sim_error` | implemented | yes | 136 | abort ends the simulation; others log/report |
 | sim | `op_sim_debug` | adapted | yes | 336 | SimE_Debug, as a Network flag rather than a -debug option; off by default |
 | sim | `op_sim_at_end` | implemented | yes | 2 | endsim phase or the termination blocks |
-| sim | `op_sim_info_get` | adapted | yes | 17 | OPC_SIM_INFO_OUTPUT_FILE_NAME, from the simulation attribute of that name; the numeric kinds are op_sim_info_get_dbl |
-| sim | `op_sim_info_get_dbl` | adapted | no | 0 | our addition: the numeric kinds of op_sim_info_get. ELAPSED_TIME is the fixed 0.0 (no run reads the wall clock); EXECUTED_EVENTS the kernel's count, Unimplemented with more than one partition, as the reference's parallel kernel refuses its event counts |
+| sim | `op_sim_info_get` | adapted | yes | 17 | only OPC_SIM_INFO_OUTPUT_FILE_NAME, from the simulation attribute of that name |
 | sim | `op_sim_base_time_get` | implemented | yes | 2 | `base time` simulation attribute; negative when unset |
 | sim | `op_sim_anim` | implemented | yes | 33 | `animation` simulation attribute |
 | prg | `op_prg_list_create` | implemented | yes | 1818 | kp::List of void* elements |
@@ -347,23 +347,28 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | tbl | `op_tbl_pat_gain` | unimplemented | yes | 8 | antenna pattern gain belongs to netmodel |
 | td | `op_td_get_dbl` | unimplemented | yes | 3 | reads a transmission data attribute a pipeline stage wrote; packet::Packet carries no TDA array |
 | td | `op_td_get_int` | unimplemented | yes | 12 | as op_td_get_dbl |
+| esys | `op_esys_interface_value_get` | unimplemented | yes | 0 | refused: the External System Interface needs an esys module and a co-simulation, and this product has neither |
+| esys | `op_esys_interface_value_set` | unimplemented | yes | 0 | as op_esys_interface_value_get |
+| esys | `op_esys_interface_array_get` | unimplemented | yes | 0 | as op_esys_interface_value_get |
+| esys | `op_esys_interface_array_set` | unimplemented | yes | 0 | as op_esys_interface_value_get |
+| esys | `op_esys_interface_vector_get` | unimplemented | yes | 0 | as op_esys_interface_value_get |
+| esys | `op_esys_interface_vector_set` | unimplemented | yes | 0 | as op_esys_interface_value_get |
+| esys | `op_intrpt_esys_interface` | unimplemented | yes | 0 | as op_esys_interface_value_get; no interrupt of an esys type is ever delivered |
 
-## Not in the table at all: the External System Interface
+## The External System Interface: refused by name
 
-The table is a bijection with the `op_*` declared in `kp.hpp`, enforced by `netlab_process_tests`, so a procedure this product has never declared cannot appear in it as a row. One family is in that position and is recorded here so the next person does not go looking for it.
-
-**`op_esys_interface_*` stands at zero.** It is OPNET's External System Interface, the kernel's own door to real software and what SITL is built on, and it appears nowhere under `sim/`: not declared, not stubbed, no `KpError::Unimplemented` row, and `ModuleKind` has no esys kind to put one on. On the reference side the six are macros over `prim_esys_interface_*` at `op_kp_cover.h:332-341`, prototyped in a 48-line `esys_prim_prototypes.h` with the types `Esys_Interface` and `Esys_Compcode`:
+The seven `esys` rows above are a refusal, not a backlog (issue #249, decided 2026-12-22). `op_esys_interface_*` is OPNET's External System Interface, the kernel's door to co-simulated software and what SITL is built on. On the reference side six are macros over `prim_esys_interface_*` at `op_kp_cover.h:332-341`, prototyped in `esys_prim_prototypes.h` with the types `Esys_Interface` and `Esys_Compcode`, and the seventh, `op_intrpt_esys_interface()` at `op_kp_cover.h:652`, is how a process learns which interface an event arrived from:
 
 | procedure | reference prototype |
 |---|---|
-| `op_esys_interface_value_get` | `(Esys_Interface, void* value, int index)` |
-| `op_esys_interface_value_set` | `(Esys_Interface, double schedule_time, ...)` |
-| `op_esys_interface_array_get` | `(Esys_Interface, void* array, ...)` |
-| `op_esys_interface_array_set` | `(Esys_Interface, double schedule_time, array, start_offset)` |
-| `op_esys_interface_vector_get` | `(Esys_Interface, SimT_Vvec_Vector, ...)` |
-| `op_esys_interface_vector_set` | `(Esys_Interface, double schedule_time, vector, offset)` |
-| `op_intrpt_esys_interface` | `()` - `op_kp_cover.h:652` |
+| `op_esys_interface_value_get` | `Esys_Compcode (Esys_Interface, void* value, int index)` |
+| `op_esys_interface_value_set` | `Evhandle (Esys_Interface, double schedule_time, ...)` |
+| `op_esys_interface_array_get` | `Esys_Compcode (Esys_Interface, void* array, int start_offset)` |
+| `op_esys_interface_array_set` | `Evhandle (Esys_Interface, double schedule_time, void* array, int start_offset)` |
+| `op_esys_interface_vector_get` | `Esys_Compcode (Esys_Interface, SimT_Vvec_Vector, int offset)` |
+| `op_esys_interface_vector_set` | `Evhandle (Esys_Interface, double schedule_time, SimT_Vvec_Vector, int start_offset)` |
+| `op_intrpt_esys_interface` | `Esys_Interface ()` |
 
-**There are seven, not six.** `op_intrpt_esys_interface()` is the interrupt-side accessor: it is how a process learns which external interface an arriving event came from, so the six setters and getters are not usable without it. A census that lists only the six understates the work.
+**Why refused and not implemented.** Nothing in the studied installation uses it: the count, the commands that produce it and the date are in `sim/docs/process.md`, section 13.1. With no caller there is no behaviour to match and nothing to measure an implementation against, and the far side of the interface is a co-simulator this product does not have.
 
-**And there is no worked example to port.** A grep for `esys` over the whole studied model library finds **zero** of the 555 shipped sources using any of the seven: the family is kernel API that no model in the library calls. Whoever implements it writes the first caller, and the usual method of this project - read what the reference's own models do with a KP and match that - has nothing to read. The decision about its semantics would have to come from the kernel headers and the SITL documentation instead.
+**Where the refusal is.** Each door the family could come in by answers with its name: the seven procedures here return `KpError::Unimplemented`; the C surface in `sim/modules/refport/include/opnet.h` declares the seven and the shim aborts naming the one called; `sim/tools/opnet/nodelib_import.py` stops on a node model that holds an esys module; and the model JSON reader refuses a module of kind `esys` by that name. No interrupt of an esys type is ever delivered, because no esys module can be loaded.
