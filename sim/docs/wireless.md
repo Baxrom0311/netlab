@@ -892,8 +892,8 @@ Stated as plainly as what is.
   nothing reads. No terrain, no diffraction, no multipath. The path loss is free space by
   default; ns-3's Friis, two-ray ground and log-distance models, the 3GPP TR 38.901 RMa, UMa, UMi
   and InH models with LOS/NLOS conditions and shadowing, and Nakagami-m fading are selectable
-  through `PipelineDefaults::propagation` (section 12). The receiver groups are still formed on
-  free-space range.
+  through `PipelineDefaults::propagation` (section 12). The RxGroup stage's optional pathloss
+  threshold is still computed in free space.
 * **One radio medium per network**, and every radio node in its partition (section 5).
 * **An access point relays only over the air.** A data frame whose final address (address 3) is
   not the access point itself is put back on the air for that address, whatever it is. There is
@@ -1554,9 +1554,10 @@ else in the stage (centre frequency, band overlap, antenna gains) is the referen
 computed exactly as `radio_power` computes it; the model replaces `path_loss` only, and fading
 multiplies the result. `WirelessShared::install_standard_pipeline` refuses a configuration
 `propagation::validate` rejects and leaves the pipeline as it was. Two things are deliberately NOT
-moved: the receiver-group threshold (section 3) is still the free-space range, so a model with
-more loss than free space can only lose receivers, never add them; and the reception-power
-threshold is still applied in the ecc stage (W19) to whatever power this stage produced.
+moved: the RxGroup stage's optional pathloss threshold (section 2.1) is still computed in free
+space, so where one is configured, a receiver it excludes stays excluded even under a model with
+less loss than free space or an upward fade; and the reception-power threshold is still applied in
+the ecc stage (W19) to whatever power this stage produced.
 
 **What each ns-3 model used, and what replaced it.**
 
