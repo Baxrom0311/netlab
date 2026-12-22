@@ -1,0 +1,197 @@
+// BBRv1 on the dumbbell against ns-3.46's TcpBbr on the same dumbbell, and the determinism of a
+// paced BBR run across partitions and threads. Issue #298.
+//
+// The ns-3 numbers are sim/validation/reference/tcp-bbr-dumbbell/ns3.ref, produced by
+// ~/netlab-oracles/ns3/tcp-bbr-dumbbell/bbr_dumbbell.cc (an oracle kept outside the repository;
+// its header names the build). Every tolerance below is a measured difference with room, and
+// every difference that is not "the same within it" is a named finding in sim/docs/tcp.md,
+// "BBR: oracle comparison" - not tuned away. Hidden from the default run (`[.oracle]`); the
+// ctest entry netlab_tcp_cc_oracle runs them.
+#include <catch2/catch_test_macros.hpp>
+
+#include <cmath>
+#include <cstdio>
+#include <fstream>
+#include <map>
+#include <sstream>
+
+#include "dumbbell.hpp"
+
+using namespace netlab;
+using namespace netlab::tcp;
+using namespace netlab::tcp::testing;
+using namespace netlab::process;
+
+namespace {
+
+std::map<std::string, double> load_bbr_ref() {
+    const std::string path = std::string(NETLAB_TCP_REFERENCE_DIR) + "/tcp-bbr-dumbbell/ns3.ref";
+    std::ifstream in(path);
+    REQUIRE(in.good());
+    std::map<std::string, double> out;
+    std::string line;
+    bool source_ns3 = false;
+    while (std::getline(in, line)) {
+        if (line == "source ns3") source_ns3 = true;
+        if (line.rfind("value \"", 0) != 0) continue;
+        const auto q = line.find('"', 7);
+        out[line.substr(7, q - 7)] = std::stod(line.substr(q + 1));
+    }
+    CHECK(source_ns3);
+    return out;
+}
+
+DumbbellOpts bbr(int flows, bool sack) {
+    DumbbellOpts o;
+    o.flows = flows;
+    o.starts = {sec(1), sec(10)};
+    const std::string sk = sack ? "Enabled" : "Disabled";
+    o.sender_attrs = {{"TCP Parameters.Congestion Control Algorithm", AttrValue{std::string("BBR")}},
+                      {"TCP Parameters.Fast Retransmit", AttrValue{std::string("Enabled")}},
+                      {"TCP Parameters.Fast Recovery", AttrValue{std::string("New Reno")}},
+                      {"TCP Parameters.Selective ACK (SACK)", AttrValue{sk}},
+                      {"TCP Parameters.Slow-Start Initial Count", AttrValue{std::int64_t{10}}}};
+    o.receiver_attrs = {{"TCP Parameters.Selective ACK (SACK)", AttrValue{sk}}};
+    return o;
+}
+
+double rel(double ours, double theirs) { return std::abs(ours / theirs - 1); }
+
+struct Both {
+    FlowSummary f;
+    BbrSummary b;
+};
+
+Both report(const Dumbbell& d, const std::map<std::string, double>& ref, const std::string& label, int flow,
+            double start) {
+    Both r{summarise(d, flow, 20, 60), bbr_summarise(d, flow, start, 20, 60)};
+    const auto k = [&](const char* q) {
+        const auto it = ref.find(label + "|flow " + std::to_string(flow) + "|" + q);
+        REQUIRE(it != ref.end());
+        return it->second;
+    };
+    std::printf("%s flow %d goodput %.0f/%.0f mean_cwnd %.1f/%.1f max_cwnd %.0f/%.0f recoveries %d/%.0f rtos %d/%.0f "
+                "retrans %d/%.0f\n",
+                label.c_str(), flow, r.f.goodput_bps, k("goodput_bps"), r.f.mean_cwnd, k("mean_cwnd"), r.f.max_cwnd,
+                k("max_cwnd"), r.f.recoveries, k("recoveries"), r.f.rtos, k("rtos"), r.f.retrans, k("retrans"));
+    std::printf("%s flow %d t_drain %.6f/%.6f t_probe_bw %.6f/%.6f probe_rtts %d/%.0f cycle %.6f/%.6f cycles %d/%.0f "
+                "mean_rtt %.6f/%.6f min_rtt %.6f/%.6f max_rtt %.6f/%.6f mean_pacing %.0f/%.0f cruise %.0f/%.0f "
+                "pacing_startup %.0f/%.0f pacing_2_5 %.0f/%.0f\n",
+                label.c_str(), flow, r.b.t_drain, k("t_drain"), r.b.t_probe_bw, k("t_probe_bw"), r.b.probe_rtts,
+                k("probe_rtts"), r.b.cycle_mean, k("cycle_mean"), r.b.cycles, k("cycles"), r.b.mean_rtt, k("mean_rtt"),
+                r.b.min_rtt, k("min_rtt"), r.b.max_rtt, k("max_rtt"), r.b.mean_pacing, k("mean_pacing"),
+                r.b.cruise_pacing, k("cruise_pacing"), r.b.mean_pacing_startup, k("mean_pacing_startup"),
+                r.b.mean_pacing_2_5, k("mean_pacing_2_5"));
+    return r;
+}
+
+constexpr double kPayloadRate = 10e6 * 1460.0 / 1502.0;
+
+}  // namespace
+
+TEST_CASE("BBR against ns-3.46 TcpBbr: one flow, SACK", "[.oracle]") {
+    const auto ref = load_bbr_ref();
+    DumbbellOpts o = bbr(1, true);
+    auto d = make_dumbbell(o);
+    REQUIRE(d->b->run(o.stop));
+    REQUIRE(d->b->net().errors().empty());
+    const Both r = report(*d, ref, "1flow-sack", 0, 1);
+    const auto k = [&](const char* q) { return ref.at(std::string("1flow-sack|flow 0|") + q); };
+    // Goodput: the same within 0.1 %.
+    CHECK(rel(r.f.goodput_bps, k("goodput_bps")) < 0.001);
+    // STARTUP ends on the same round, DRAIN lasts as long.
+    CHECK(std::abs(r.b.t_drain - k("t_drain")) < 0.05);
+    CHECK(std::abs(r.b.t_probe_bw - k("t_probe_bw")) < 0.05);
+    CHECK(r.f.recoveries == static_cast<int>(k("recoveries")));
+    CHECK(r.f.rtos == static_cast<int>(k("rtos")));
+    // PROBE_RTT every 10 s of min_rtt filter, in both.
+    CHECK(r.b.probe_rtts == static_cast<int>(k("probe_rtts")));
+    // The gain cycle: eight phases, ours a few per cent longer (finding B2: the 1.25 phase lasts
+    // until inflight reaches 1.25 x BDP, which takes ours longer because ours is not
+    // cwnd-limited at the start of the phase).
+    CHECK(rel(r.b.cycle_mean, k("cycle_mean")) < 0.05);
+    // Pacing while cruising: ours at 99 % of the link's payload rate, ns-3's above the link
+    // (finding B1), so ns-3 keeps a standing queue and ours does not.
+    CHECK(r.b.cruise_pacing < kPayloadRate);
+    CHECK(r.b.cruise_pacing > 0.985 * kPayloadRate);
+    CHECK(k("cruise_pacing") > kPayloadRate);
+    CHECK(r.b.mean_rtt < k("mean_rtt"));
+    CHECK(r.b.mean_rtt - r.b.min_rtt < 0.5 * (k("mean_rtt") - k("min_rtt")));
+    CHECK(std::abs(r.b.min_rtt - k("min_rtt")) < 0.003);
+    CHECK(rel(r.b.mean_pacing_startup, k("mean_pacing_startup")) < 0.1);
+}
+
+TEST_CASE("BBR against ns-3.46 TcpBbr: one flow without SACK", "[.oracle]") {
+    const auto ref = load_bbr_ref();
+    DumbbellOpts o = bbr(1, false);
+    auto d = make_dumbbell(o);
+    REQUIRE(d->b->run(o.stop));
+    REQUIRE(d->b->net().errors().empty());
+    const Both r = report(*d, ref, "1flow-nosack", 0, 1);
+    const auto k = [&](const char* q) { return ref.at(std::string("1flow-nosack|flow 0|") + q); };
+    CHECK(rel(r.f.goodput_bps, k("goodput_bps")) < 0.01);
+    CHECK(r.b.probe_rtts == static_cast<int>(k("probe_rtts")));
+    CHECK(r.b.cruise_pacing < kPayloadRate);
+}
+
+TEST_CASE("BBR against ns-3.46 TcpBbr: two flows, the second from 10 s", "[.oracle]") {
+    const auto ref = load_bbr_ref();
+    DumbbellOpts o = bbr(2, true);
+    auto d = make_dumbbell(o);
+    REQUIRE(d->b->run(o.stop));
+    REQUIRE(d->b->net().errors().empty());
+    const Both a = report(*d, ref, "2flow-sack", 0, 1);
+    const Both b = report(*d, ref, "2flow-sack", 1, 10);
+    const double sum = a.f.goodput_bps + b.f.goodput_bps;
+    const double jain = sum * sum / (2 * (a.f.goodput_bps * a.f.goodput_bps + b.f.goodput_bps * b.f.goodput_bps));
+    std::printf("2flow-sack jain %.6f/%.6f sum %.0f/%.0f\n", jain, ref.at("2flow-sack|jain"), sum,
+                ref.at("2flow-sack|flow 0|goodput_bps") + ref.at("2flow-sack|flow 1|goodput_bps"));
+    CHECK(jain > 0.95);
+    CHECK(rel(sum, ref.at("2flow-sack|flow 0|goodput_bps") + ref.at("2flow-sack|flow 1|goodput_bps")) < 0.02);
+}
+
+namespace {
+
+// Everything a paced run produced, as text.
+std::string fingerprint(std::uint32_t partitions, std::uint32_t threads) {
+    DumbbellOpts o = bbr(2, true);
+    o.starts = {sec(1), sec(3)};
+    o.stop = sec(15);
+    o.config = NetworkConfig{.seed = 3, .partitions = partitions, .threads = threads, .end_lookahead = {}};
+    o.partition = [partitions](int node) {
+        return static_cast<kernel::PartitionId>(static_cast<std::uint32_t>(node) % partitions);
+    };
+    auto d = make_dumbbell(o);
+    REQUIRE(d->b->run(o.stop));
+    REQUIRE(d->b->net().errors().empty());
+    std::ostringstream os;
+    os.precision(17);
+    for (int i = 0; i < 2; ++i) {
+        for (const char* stat :
+             {"TCP Connection.Congestion Window Size (bytes)", "TCP Connection.Congestion Control State",
+              "TCP Connection.Pacing Rate (bits/sec)", "TCP Connection.BBR Mode", "TCP Connection.BBR Pacing Gain",
+              "TCP Connection.RTT Sample (sec)", "TCP Connection.Sent Segment Sequence Number"})
+            for (const Sample& s : d->b->stat(d->senders[static_cast<std::size_t>(i)], stat, 1))
+                os << i << ' ' << stat << ' ' << s.time.ps() << ' ' << s.value << '\n';
+        for (const Sample& s : d->b->stat(d->receivers[static_cast<std::size_t>(i)], "TCP.Traffic Received (bytes)"))
+            os << i << " rx " << s.time.ps() << ' ' << s.value << '\n';
+    }
+    os << "drops " << d->counters->drops.load() << '\n';
+    return os.str();
+}
+
+}  // namespace
+
+TEST_CASE("BBR with pacing: bit-identical at 1, 2 and 4 partitions and 1, 2, 4 and 8 threads", "[.oracle]") {
+    // The pacing release timer is a self-interrupt like the retransmission timer; it fires at
+    // the same simulated picosecond as ACK arrivals, so this is the case that would show an
+    // event order that depends on the partitioning.
+    const std::string base = fingerprint(1, 1);
+    REQUIRE(base.size() > 100000);
+    for (std::uint32_t p : {1U, 2U, 4U})
+        for (std::uint32_t t : {1U, 2U, 4U, 8U}) {
+            if (p == 1 && t == 1) continue;
+            INFO("partitions " << p << " threads " << t);
+            CHECK(fingerprint(p, t) == base);
+        }
+}
