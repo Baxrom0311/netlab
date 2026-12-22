@@ -33,6 +33,48 @@ and writes `sim/modules/model/library/devices/`, one `.nlm` JSON document per mo
 model** in the VM depending on the model's size, 393 models in about 35 minutes of VM time across
 14 jobs of 30, and the nine that needed a second attempt in one 6 s job.
 
+## 1b. The self description (2026-12-23)
+
+A node model also carries a *self description*: characteristics such as `machine type` and
+`Vendor`, each stored with a comparator code and a value. `op_ima_obj_selfdesc_characteristic_get`
+answers from it, and five reference sources ask (`ams_atm_layer_v3.pr.c:254`,
+`bridge_dispatch_v2.pr.c:1721`, `bridge_mac_relay_entity_v2.pr.c:3133`, `ospf_lsa_v3.ex.c:294`,
+`ip_dispatch.pr.c:909-916`).
+
+**Where it is.** In the EMA export the model attribute `selfdescription` names an
+`OBJ_ND_SELFDESC`, whose `selfdesc core` (`OBJ_SELFDESC_CORE`) lists `requirements`
+(`OBJ_SELFDESC_REQ`), each with `characteristic`, `comparator` and `value`. The port groups
+(`OBJ_ND_SELFDESC_PORTGROUP`, `interface type` and the like) are per port group and are not
+carried; the call takes a node and a name, not a port. `ndstruct.py` prints the core's
+requirements as `selfdesc`, `nodelib_import.py` writes them into the library as
+`NodeModel.selfdesc` (format minor 3), `instantiate_device` copies them onto the node
+(`process::Network::set_selfdesc`), and the KP and the refport shim read them there.
+
+**Checked against the bytes.** In the `.nd.m` the same block is a big-endian count followed by
+(length-prefixed name, u32 comparator, length-prefixed value). A scanner over all 384 `.nd.m`
+files agrees with the EMA reading on 381 of the 382 models that both cover. The one
+disagreement is the scanner's own: it looked only for lower-case `machine type`, and
+`Mainframe_Config` says `Machine Type`. 390 library models carry a self description and 11
+carry none (`zigbee_station_adv` among them). The four that carry a vendor are
+`ethernet4_slip4_srp_router_adv` and `atm_ethernet4_slip4_srp_router_adv` (`Vendor`), and
+`srp_station` and `srp_tos_station` (lower-case `vendor`); all four say `Cisco Systems`.
+
+**The comparator is the type.** The stored u32 is the comparator code: `ema.h:291-296` and
+`opnet_constants.h:284-289` give equals, one of, range, contains and is (0-4).
+`OpT_Sim_Selfdesc_Characteristic_Type` (`p_ima_const.h:49-56`) has the first four, in the same
+order. The library uses `equals` and `is`; `is` appears 326 times, mostly on `Model Attributes`
+and five times on an empty `machine type`.
+
+**What the headers do not settle, and what we do.**
+- *A missing characteristic.* `ima_prim_prototypes.h:133-135` documents only the Compcode. Every
+  caller reads the buffers only after SUCCESS, and `ip_dispatch.pr.c:909-916` writes `""` after
+  FAILURE. We answer FAILURE and touch neither buffer.
+- *Case.* The name is matched exactly. `srp_station` says `vendor`, and a `Vendor` lookup on it
+  fails. Whether the reference ignores case is not documented.
+- *Refused by name:* an object that is not a node; a characteristic stored with `is`, for which
+  the type enum has no member; and a value that does not fit `dest_buffer_len`, because the
+  reference's truncation is not documented.
+
 ## 2. The device census (2026-12-20)
 
 **401 of the 404 node models are in the library**, in `sim/modules/model/library/devices/`,

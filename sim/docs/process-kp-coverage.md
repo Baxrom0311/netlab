@@ -260,7 +260,7 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | ima | `op_ima_obj_state_get` | implemented | yes | 25 | one opaque pointer per topology object, not owned |
 | ima | `op_ima_obj_state_set` | implemented | yes | 24 |  |
 | ima | `op_ima_obj_svar_get` | adapted | yes | 30 | the model exposes its own state variables (Process::svar); the reference resolves them from its symbol table |
-| ima | `op_ima_obj_selfdesc_characteristic_get` | adapted | yes | 13 | read from the attributes of the object or an ancestor; no search-type out-parameter |
+| ima | `op_ima_obj_selfdesc_characteristic_get` | adapted | yes | 13 | the node model's self description (Network::set_selfdesc); answers value and comparator, the refport shim maps the comparator to the type out-parameter; a non-node object is refused |
 | ima | `op_ima_sim_attr_get_dbl` | implemented | yes | 1 |  |
 | ima | `op_ima_obj_attr_get_color` | unimplemented | yes | 12 | objects carry no colour |
 | id | `op_id_self` | implemented | yes | 939 |  |

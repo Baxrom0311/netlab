@@ -18,7 +18,8 @@ typedef struct AmCellSeen {
 void am_cell_probe(AmCellSeen* s);
 
 /* What the self-description lookups of ams_atm_layer_v3.pr.c:254 (sizeof 128), ospf_lsa_v3.ex.c:294
- * (20, lower-case "vendor") and ip_dispatch.pr.c:909-916 (64) are answered on the script's node. */
+ * (20, lower-case "vendor") and ip_dispatch.pr.c:909-916 (64) are answered on the script's node.
+ * Each *_rc is 1 for OPC_COMPCODE_SUCCESS and 0 for OPC_COMPCODE_FAILURE. */
 typedef struct AmSelfdescSeen {
     int vendor_rc, vendor_type;
     char vendor[128];

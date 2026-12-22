@@ -10224,6 +10224,10 @@ should not spend it again.
   | refused, no caller the product can honour (5) | `op_prg_mt_mutex_create`, `op_prg_mt_mutex_lock`, `op_prg_mt_mutex_unlock` (options and a lock rank the KP lacks; no reference source calls them), `op_prg_random_gen_create`, `op_prg_random_integer_gen` (the one call site, `h323/h323_mgr.pr.c:568`, seeds from the wall clock, and the KP draws below a limit the reference has no parameter for) |
   | never the reference's (2) | `op_prg_insert_sorted` (a word in a comment at `ip/ip_rte_support.ex.c:2775`), `op_subq_priority_set` -- both declarations are gone from `opnet.h` |
 
+  2026-12-23: `op_ima_obj_selfdesc_characteristic_get` is no longer refused. It answers from the
+  node model's self description and writes the stored comparator as the type
+  (`sim/docs/node-models.md` 1b). The signature refusals are four.
+
   The count of wired names is 34 with `op_prg_pmo_dealloc` and `op_prg_cmo_dealloc` both in it;
   the 52 were 33 + 17 + 2 because `op_sim_at_end` was wired in the first round (K54) and is
   listed here for completeness. Each refusal aborts with its reason

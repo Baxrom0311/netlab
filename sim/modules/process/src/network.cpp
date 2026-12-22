@@ -38,7 +38,7 @@ Network::Network(NetworkConfig cfg) : cfg_(cfg) {
     // finding K70 this was an object type of our own, ObjType::Network, which no kernel constant
     // names; the sources that ask (applications/gna_sup_lib.ex.c:696-716 climbs from a node until
     // the name is "top") found a parent of a type they could not match.
-    objects_.push_back(Object{ObjType::SubnetFix, "top", kInvalidObjId, {}});
+    objects_.push_back(Object{ObjType::SubnetFix, "top", kInvalidObjId, {}, nullptr, {}});
     for (std::uint32_t p = 0; p < cfg_.partitions; ++p) pk_ids_.emplace_back(static_cast<std::uint16_t>(p + 1));
 }
 
@@ -100,7 +100,7 @@ Network::Life::~Life() {
 
 ObjId Network::new_object(ObjType t, std::string name, ObjId parent) {
     const auto id = static_cast<ObjId>(objects_.size());
-    objects_.push_back(Object{t, std::move(name), parent, {}});
+    objects_.push_back(Object{t, std::move(name), parent, {}, nullptr, {}});
     if (parent != kInvalidObjId && parent < id) objects_[parent].children.push_back(id);
     return id;
 }

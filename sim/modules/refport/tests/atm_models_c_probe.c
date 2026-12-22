@@ -66,6 +66,11 @@ void am_cell_probe(AmCellSeen* s)
     op_pk_destroy (cell);
 }
 
+static int ok (Compcode rc)
+{
+    return rc == OPC_COMPCODE_SUCCESS ? 1 : (rc == OPC_COMPCODE_FAILURE ? 0 : -1);
+}
+
 void am_selfdesc_probe(AmSelfdescSeen* s)
 {
     Objid node = op_topo_parent (op_id_self ());
@@ -74,19 +79,19 @@ void am_selfdesc_probe(AmSelfdescSeen* s)
 
     /* ams_atm_layer_v3.pr.c:254-255. */
     type = -1;
-    s->vendor_rc = op_ima_obj_selfdesc_characteristic_get (node, "Vendor", sizeof (s->vendor), s->vendor, &type);
+    s->vendor_rc = ok (op_ima_obj_selfdesc_characteristic_get (node, "Vendor", sizeof (s->vendor), s->vendor, &type));
     s->vendor_type = type;
     /* ospf/ospf_lsa_v3.ex.c:294 asks in lower case. */
     type = -1;
-    s->lower_rc = op_ima_obj_selfdesc_characteristic_get (node, "vendor", 20, s->lower, &type);
+    s->lower_rc = ok (op_ima_obj_selfdesc_characteristic_get (node, "vendor", 20, s->lower, &type));
     s->lower_type = type;
     /* ip/ip_dispatch.pr.c:915. */
     type = -1;
-    s->mtype_rc = op_ima_obj_selfdesc_characteristic_get (node, "machine type", 64, s->mtype, &type);
+    s->mtype_rc = ok (op_ima_obj_selfdesc_characteristic_get (node, "machine type", 64, s->mtype, &type));
     s->mtype_type = type;
     /* ip/ip_dispatch.pr.c:912: no node model in the library carries it. */
     type = -7;
-    s->missing_rc = op_ima_obj_selfdesc_characteristic_get (node, "System Object ID", sizeof (keep), keep, &type);
+    s->missing_rc = ok (op_ima_obj_selfdesc_characteristic_get (node, "System Object ID", sizeof (keep), keep, &type));
     s->missing_type = type;
     s->missing_buffer_kept = (strcmp (keep, "keep") == 0);
 }
