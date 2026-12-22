@@ -136,7 +136,8 @@ namespace {
 struct SwitchNode {
     process::ObjId layer{}, sw{}, trans{};
     process::ObjId pr[4]{}, pt[4]{};
-    process::ObjId end[4]{};  // the far end of port i: an end station's processor
+    process::ObjId end[4]{};     // the far end of port i: counts the cells that arrive
+    process::ObjId elayer[4]{};  // and its stand-in ATM layer, which sends them
 };
 
 // An end station: sends what its script gives it, counts what arrives. PROVENANCE: ours.
@@ -146,6 +147,7 @@ struct EndSeen {
     std::vector<std::int64_t> at_ps[4];
 };
 EndSeen* g_end_seen = nullptr;
+int g_end_vpi = 0;
 class AtmEnd final : public process::Process {
 public:
     const process::FsmDef& fsm() const override {
@@ -153,7 +155,7 @@ public:
             process::FsmDef d;
             d.model = "test_atm_end";
             d.initial = "idle";
-            d.states = {{"idle", false, "", "take", "count an arriving cell"}};
+            d.states = {{"idle", false, "take", "", "register, send or count a cell"}};
             d.transitions = {{"idle", "idle", "", "", "tr_0"}};
             d.intrpts.begsim = true;
             return d;
@@ -163,16 +165,29 @@ public:
     void bind(process::Binder& b) override { b.exec("take", &AtmEnd::take); }
 
 private:
+    // Module "end" counts what arrives; module "layer" registers as the node's ATM layer at
+    // begsim and sends the cells its self interrupts ask for (code = VCI, VPI from g_end_vpi).
     void take() {
         namespace kp = process::kp;
         const process::Interrupt& in = intrpt();
-        if (in.type != process::IntrptType::Stream) return;
-        auto pk = kp::op_pk_get(in.strm);
-        if (!pk || !g_end_seen) return;
         const auto self = *kp::op_id_self();
-        const auto name = *kp::op_ima_obj_hname_get(self);
-        const int port = name[1] - '0';  // node "e<port>"
+        const std::string name = *kp::op_ima_obj_hname_get(self);  // "e<port>.end" / "e<port>.layer"
+        const int port = name[1] - '0';
+        const bool layer = name.ends_with(".layer");
+        if (in.type == process::IntrptType::BeginSim) {
+            if (layer) am_end_register(100 + port);
+            return;
+        }
+        if (layer && in.type == process::IntrptType::Remote) {
+            am_end_send_cell(g_end_vpi, in.code);
+            return;
+        }
+        if (in.type != process::IntrptType::Stream) return;
+        int vpi = -1, vci = -1;
+        const int got = am_end_take(in.strm, &vpi, &vci);
+        if (got != 1 || !g_end_seen) return;
         g_end_seen->arrived[port] += 1;
+        g_end_seen->vpi_vci[port].emplace_back(vpi, vci);
         g_end_seen->at_ps[port].push_back(kp::op_sim_time()->ps());
     }
 };
@@ -193,9 +208,13 @@ SwitchNode build_switch_node(process::Network& net, process::ObjId node) {
         REQUIRE(net.add_stream(a, b, s).has_value());
     };
     SwitchNode n;
-    n.layer = add("ATM_layer", "ams_atm_layer_v3", ModuleKind::Processor);
+    // The layer is created LAST. It waits for the switch to configure by rescheduling itself for
+    // the current instant (ams_atm_layer_v3.pr.c:330-372), which in the reference runs after every
+    // event already scheduled for that instant; this kernel orders an instant by source module
+    // (finding K72), so with the layer's id below the switch's the run never leaves t = 0.
     n.sw = add("ATM_switch", "ams_atm_sw_v3", ModuleKind::Processor);
     n.trans = add("ATM_trans", "ams_atm_trans_v3", ModuleKind::Processor);
+    n.layer = add("ATM_layer", "ams_atm_layer_v3", ModuleKind::Processor);
     for (int i = 0; i < 4; ++i) {
         n.pr[i] = add("pr_" + std::to_string(i), "eth_pt_rx", ModuleKind::PtRx);
         n.pt[i] = add("pt_" + std::to_string(i), "eth_pt_tx", ModuleKind::PtTx);
@@ -215,14 +234,17 @@ SwitchNode build_switch_node(process::Network& net, process::ObjId node) {
         process::ModuleAttrs a;
         a.process_model = "test_atm_end";
         auto end = net.add_module(*e, "end", ModuleKind::Processor, a);
+        auto elayer = net.add_module(*e, "layer", ModuleKind::Processor, a);
         a.process_model = "eth_pt_tx";
         auto tx = net.add_module(*e, "pt_0", ModuleKind::PtTx, a);
         a.process_model = "eth_pt_rx";
         auto rx = net.add_module(*e, "pr_0", ModuleKind::PtRx, a);
-        REQUIRE((end && tx && rx));
+        REQUIRE((end && elayer && tx && rx));
         n.end[i] = *end;
-        strm(*end, 0, *tx, 0);
+        n.elayer[i] = *elayer;
         strm(*rx, 0, *end, 0);
+        strm(*end, 0, *elayer, 0);
+        strm(*elayer, 0, *tx, 0);
         net.set_attr(n.pt[i], "data rate", process::AttrValue{la.data_rate});
         net.set_attr(n.pr[i], "data rate", process::AttrValue{la.data_rate});
         net.set_attr(*tx, "data rate", process::AttrValue{la.data_rate});
@@ -254,18 +276,28 @@ TEST_CASE("the reference switch node configures", "[refport][atm][atmrun]") {
 // atm/ams_atm_call_control.pr.c line by line). Port 0, VPI 2, VCI 33 in; port 2, VPI 0, VCI 44 out.
 TEST_CASE("the call-control stand-in cross-connects a PVC in the switch's VC table", "[refport][atm][atmpvc]") {
     AmPvcSeen s{};
+    EndSeen seen{};
+    SwitchNode n{};
+    g_end_seen = &seen;
+    g_end_vpi = 2;
     Script script;
-    script.setup = [](process::Network& net, process::ObjId node, process::ObjId) {
+    script.setup = [&n](process::Network& net, process::ObjId node, process::ObjId) {
         REQUIRE(netlab::refport::register_atm_formats(net.formats()).has_value());
         netlab::ethernet::register_transceiver_models(net.models());
         REQUIRE(net.models().add("test_atm_end", [] { return std::unique_ptr<process::Process>(std::make_unique<AtmEnd>()); }));
-        (void)build_switch_node(net, node);
+        n = build_switch_node(net, node);
     };
     // The layer registers its state at begsim and finishes neighbour notification within the
-    // first instant; the cross-connect runs 1 ms in, as a configuration-time PVC would.
+    // first instant; the cross-connect runs 1 ms in, as a configuration-time PVC would. Then
+    // e0 sends ten cells on VPI 2 / VCI 33, 10 us apart, from 2 ms.
     script.begin = [] { (void)process::kp::op_intrpt_schedule_self(0.001, 0); };
-    script.intrpt = [&s] { am_pvc_crossconnect(0, 2, 33, 2, 44, 1000.0, &s); };
+    script.intrpt = [&s, &n] {
+        am_pvc_crossconnect(0, 2, 33, 2, 44, 1000.0, &s);
+        for (int k = 0; k < 10; ++k)
+            (void)process::kp::op_intrpt_schedule_remote(0.002 + 1e-5 * k, 33, n.elayer[0]);
+    };
     const ScriptRun run = run_script(script);
+    g_end_seen = nullptr;
     INFO("run errors: " << joined(run.errors));
     CHECK(run.errors.empty());
     REQUIRE(s.state_found == 1);
@@ -290,4 +322,15 @@ TEST_CASE("the call-control stand-in cross-connects a PVC in the switch's VC tab
     CHECK(s.in_call_status == 10);  // AMSC_ATM_CALL_STATUS_ACTIVE, :115
     CHECK(s.in_port_calls == 1);
     CHECK(s.out_port_calls == 1);
+    // The cells cross: all ten reach e2, translated to VPI 0 / VCI 44, and nothing else arrives.
+    CHECK(seen.arrived[2] == 10);
+    CHECK(seen.arrived[0] == 0);
+    CHECK(seen.arrived[1] == 0);
+    CHECK(seen.arrived[3] == 0);
+    for (const auto& [vpi, vci] : seen.vpi_vci[2]) {
+        CHECK(vpi == 0);
+        CHECK(vci == 44);
+    }
+    INFO("arrival times (ps): " << [&] { std::string o; for (auto t : seen.at_ps[2]) o += std::to_string(t) + " "; return o; }());
+    CHECK(seen.at_ps[2].size() == 10);
 }

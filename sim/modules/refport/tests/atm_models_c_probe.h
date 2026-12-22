@@ -47,6 +47,16 @@ typedef struct AmPvcSeen {
  * Called from a process on the switch's node, after the ATM layer has registered its state. */
 void am_pvc_crossconnect(int in_port, int in_vpi, int in_vci, int out_port, int out_vci, double pcr, AmPvcSeen* s);
 
+/* The far end of a switch port, a stand-in for an ATM end system. The switch accepts a port only
+ * if the module behind the far receiver's first module is registered as `atm_layer` with an
+ * `atm_state` (ams_atm_sw_v3.pr.c ams_atm_sw_nbr_atm_address_find); am_end_register makes that
+ * registration with a state that holds nothing but the address. am_end_send_cell sends one cell
+ * built as the layer builds one (ams_atm_layer_v3.pr.c:1416-1435) on stream 0; am_end_take takes
+ * the cell on `strm` and reads its header. */
+void am_end_register(int atm_address);
+void am_end_send_cell(int vpi, int vci);
+int am_end_take(int strm, int* vpi, int* vci);
+
 #if defined(__cplusplus)
 }
 #endif

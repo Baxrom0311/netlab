@@ -4,6 +4,7 @@
 #include <ams_pk_support.h>
 #include <ams_atm_interfaces_v3.h>
 #include <ams_atm_api.h>
+#include <oms_pr.h>
 
 #include "atm_models_c_probe.h"
 
@@ -324,4 +325,49 @@ void am_pvc_crossconnect(int in_port, int in_vpi, int in_vci, int out_port, int 
         }
     s->in_port_calls = atm_state_ptr->port_data.port_array [in_port].current_call_count;
     s->out_port_calls = atm_state_ptr->port_data.port_array [out_port].current_call_count;
+}
+
+void am_end_register(int atm_address)
+{
+    AtmT_ATM_State* st = (AtmT_ATM_State*) op_prg_mem_alloc (sizeof (AtmT_ATM_State));
+    OmsT_Pr_Handle h;
+
+    memset (st, 0, sizeof (AtmT_ATM_State));
+    st->atm_address = atm_address;
+    /* As the layer registers itself, ams_atm_layer_v3.pr.c:867-878. */
+    h = oms_pr_process_register (op_topo_parent (op_id_self ()), op_id_self (), op_pro_self (), "test_atm_end");
+    oms_pr_attr_set (h, "protocol", OMSC_PR_STRING, AMSC_MOD_PROTO_ATM_LAYER, "atm_state", OMSC_PR_POINTER, st, OPC_NIL);
+}
+
+void am_end_send_cell(int vpi, int vci)
+{
+    Packet* cell = op_pk_create_fmt (AMSC_ATM_PKF_CELL);
+    AtmT_Cell_Header_Fields* fd = ams_atm_cell_fdstruct_create ();
+
+    fd->VPI = vpi;
+    fd->VCI = vci;
+    fd->PT = 0;
+    fd->CLP = 0;
+    fd->port = 0;
+    op_pk_nfd_set (cell, "header fields", fd, ams_atm_cell_fdstruct_copy, ams_atm_cell_fdstruct_destroy,
+                   sizeof (AtmT_Cell_Header_Fields));
+    op_pk_send (cell, 0);
+}
+
+int am_end_take(int strm, int* vpi, int* vci)
+{
+    Packet* cell = op_pk_get (strm);
+    AtmT_Cell_Header_Fields* fd = OPC_NIL;
+
+    if (cell == OPC_NIL)
+        return 0;
+    if (op_pk_nfd_access (cell, "header fields", &fd) != OPC_COMPCODE_SUCCESS || fd == OPC_NIL)
+        {
+        op_pk_destroy (cell);
+        return -1;
+        }
+    *vpi = fd->VPI;
+    *vci = fd->VCI;
+    op_pk_destroy (cell);
+    return 1;
 }

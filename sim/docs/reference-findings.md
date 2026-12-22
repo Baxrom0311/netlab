@@ -10966,7 +10966,16 @@ should not spend it again.
   (2): a network with more than one ring and a node holding several token-ring MACs
   (`declare_tr_mac_attributes`). One ring of any devices runs, and so do several rings of
   single-MAC stations; that the boundary is the multi-MAC node is what the measurements fit, not
-  something derived.
+  something derived. (4) **A livelock at t = 0** (2026-12-23, from the ATM family). The ATM layer
+  waits for the switch to configure by rescheduling itself for the current instant until the
+  switch sets `vp_state_configured` (`atm/ams_atm_layer_v3.pr.c:326-368`, copy numbers
+  :330-372). In the reference each reschedule runs after the switch's and the translator's
+  pending notifications. Here a layer whose module id is below the switch's always runs first,
+  and the run never leaves t = 0. The device library lists `atm4_crossconn_adv`'s modules
+  alphabetically, which puts `ATM_layer` before `ATM_switch`. Seen with ASan's stack at a
+  SIGABRT from `timeout` after 120 s (`ams_atm_layer_interrupt_steer` at `:368`, inside
+  `op_intrpt_schedule_self`). `netlab_refport_tests "[atmrun]"` creates the layer last, the one
+  order in which the next event of the instant is the one FIFO would run.
 - **What closing it needs:** an order of one instant that puts an event scheduled *for now*
   behind everything already scheduled for now, and that is still the same for every partitioning.
   A key of `(time, priority, time it was scheduled at, round, source, seq)` -- `round` being one
