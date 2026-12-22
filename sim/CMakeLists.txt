@@ -20,11 +20,13 @@ elseif(NETLAB_SANITIZE)
 endif()
 
 include(FetchContent)
-# `-DFETCHCONTENT_BASE_DIR=<dir>` points every dependency clone at one shared directory, so N
-# build trees share one copy instead of each carrying its own. NOT defaulted to a path here: a
-# default under $ENV{HOME} is exactly the machine-specific assumption this file avoids, so the
-# choice stays with whoever configures. Measured on the development machine on 2026-12-21: 29
-# build trees held 29 copies of the same three dependencies, 9577 MB, where one copy is 56 MB.
+# `-DFETCHCONTENT_SOURCE_DIR_CATCH2=<dir>/catch2-src` (and _FLATBUFFERS, _NLOHMANN_JSON) point a
+# build tree at one shared clone, so N trees share one copy of the sources and each keeps its own
+# objects. NOT defaulted to a path here: a default under $ENV{HOME} is exactly the machine-specific
+# assumption this file avoids. Measured on the development machine on 2026-12-21: 29 build trees
+# held 29 copies of the same three dependencies, 9577 MB, where one copy is 56 MB.
+# Do NOT share with `-DFETCHCONTENT_BASE_DIR=<dir>`: that shares `<dir>/catch2-build` as well, and
+# two trees of different compilers then write the same libCatch2d.a (measured 2026-12-22).
 #
 # FIND_PACKAGE_ARGS makes FetchContent try find_package() FIRST and clone only if that fails, so a
 # machine with Catch2 installed -- or with no network at all -- configures. Without it the

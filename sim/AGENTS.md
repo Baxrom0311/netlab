@@ -180,9 +180,18 @@ are both recorded as deviations for this reason.
 
 ```bash
 export TMPDIR=/home/user/.cache/buildtmp     # mandatory: /tmp is a RAM disk
-cmake -S sim -B <your-own-dir> -G Ninja -DCMAKE_BUILD_TYPE=Debug
+D=/home/user/.cache/netlab-deps
+cmake -S sim -B <your-own-dir> -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+      -DFETCHCONTENT_SOURCE_DIR_CATCH2=$D/catch2-src \
+      -DFETCHCONTENT_SOURCE_DIR_FLATBUFFERS=$D/flatbuffers-src \
+      -DFETCHCONTENT_SOURCE_DIR_NLOHMANN_JSON=$D/nlohmann_json-src
 ninja -C <your-own-dir> && ctest --test-dir <your-own-dir>
 ```
+
+- **Share dependency sources, never `-DFETCHCONTENT_BASE_DIR` across trees.** `BASE_DIR` shares the
+  dependencies' build directories too: measured 2026-12-22, a GCC tree and a Clang tree both wrote
+  `$D/catch2-build/src/libCatch2d.a`, and the second build replaced the archive the first had
+  linked. That is a figure from a tree that is not the tree under test (section 5), by another route.
 
 - **Work in your own worktree.** Two agents in one checkout destroyed each other's work once.
 - **Never push, never open a PR, never touch `main`** (`CONTRACT.md:127`). Commit on your branch and

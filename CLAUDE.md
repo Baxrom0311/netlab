@@ -75,17 +75,28 @@ moved off `main` on 2026-12-12. Do not re-add it here.
 
 ```bash
 export TMPDIR=/home/user/.cache/buildtmp     # mandatory: /tmp is a RAM disk and builds there fail
+D=/home/user/.cache/netlab-deps              # the shared dependency CLONES, sources only
 cmake -S sim -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug \
-      -DFETCHCONTENT_BASE_DIR=/home/user/.cache/netlab-deps   # share one dependency clone
+      -DFETCHCONTENT_SOURCE_DIR_CATCH2=$D/catch2-src \
+      -DFETCHCONTENT_SOURCE_DIR_FLATBUFFERS=$D/flatbuffers-src \
+      -DFETCHCONTENT_SOURCE_DIR_NLOHMANN_JSON=$D/nlohmann_json-src
 ninja -C build && ctest --test-dir build
 ```
 
-Both flags are about **this machine**, not the project. `TMPDIR` is set because `/tmp` here is a RAM
-disk. `FETCHCONTENT_BASE_DIR` is set because without it every build tree clones Catch2,
-flatbuffers and nlohmann_json for itself -- measured 2026-12-21: 29 build trees, 29 copies,
-**9577 MB**, where one copy is 56 MB. Neither is baked into the CMake files, and neither is needed
-on a machine whose `/tmp` is on disk and which has the three packages installed: with them present
-`find_package` satisfies all three and **the configure never reaches the network**.
+These flags are about **this machine**, not the project. `TMPDIR` is set because `/tmp` here is a
+RAM disk. The three `FETCHCONTENT_SOURCE_DIR_*` are set because without them every build tree
+clones Catch2, flatbuffers and nlohmann_json for itself -- measured 2026-12-21: 29 build trees, 29
+copies, **9577 MB**, where one copy is 56 MB. None is baked into the CMake files, and none is
+needed on a machine whose `/tmp` is on disk and which has the three packages installed: with them
+present `find_package` satisfies all three and **the configure never reaches the network**.
+
+**Never `-DFETCHCONTENT_BASE_DIR=<shared>` across build trees.** It was the instruction here until
+2026-12-22 and it shares the dependencies' *binary* directories as well as their clones. Measured:
+a GCC tree and a Clang tree configured that way both had
+`/home/user/.cache/netlab-deps/catch2-build/src/libCatch2d.a` as a build output, and the GCC build
+overwrote the archive the Clang tree had already linked against -- one tree's test binaries link
+another compiler's Catch2, and two `ninja` runs write the same objects. With `SOURCE_DIR` the same
+`build.ninja` names no path under the shared directory's `*-build`.
 
 Add `-DNETLAB_BUILD_UI=ON` for the Qt interface and its four suites; the default is OFF, and then
 the configure never calls `find_package(Qt6)`, so the simulator still builds on a machine with no
