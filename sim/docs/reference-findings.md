@@ -11250,31 +11250,75 @@ should not spend it again.
   sends on both rings and asserts delivery, not the global statistic; the refusal of two rings in
   two partitions is the ctest entry `netlab_refport_refuses_fddi_ring_two_partitions`.
 
-### K81 — OUR packet layer refuses an integer wider than its field's declared size, and an FDDI bridge's first BPDU ends the run on it
+### K81 — OUR packet layer refused an integer wider than its field's declared size, and an FDDI bridge's first BPDU ended the run on it
 
 - **Module:** packet (field values), refport (fddi), ethernet (our bridge)
-- **Status:** open 2026-12-22, VERIFIED on our side by running it; the reference's side is READ,
-  not measured
+- **Status:** closed 2026-12-23, VERIFIED on both sides: the reference's behaviour MEASURED by one
+  VM probe, ours made to match it and run against the probe's own code. Opened 2026-12-22 with the
+  reference's side read and not measured.
 - **Reference:** `fddi_mac_v4.pr.c:1436-1456` (our copy's lines): a MAC that is a bridge port
   takes `src_addr` from the request ICI and sets it into the frame with `op_pk_nfd_set`, and ends
   the simulation with "Unable to set field in new MAC frame." if any of six sets fails.
-  `fddi/fddi_mac_fr.pk.m` declares `src_addr` and `dest_addr` as `integer`, 16 bits
-  (`sim/modules/refport/src/fddi_formats.cpp`). Nothing in the reference's headers says a set fails for a value wider
-  than the field's size, and no reference model observed here relies on one failing; that the
-  reference STORES such a value (the size being what the packet is charged, not a range) is read,
-  not measured.
+  `fddi/fddi_mac_fr.pk.m` declares `src_addr` and `dest_addr` as `integer (64 bit)`, 16 bits, and
+  `fc` as `integer`, 8 bits (`sim/modules/refport/src/fddi_formats.cpp`). The bridge above it puts
+  its identifier there, priority in the top 16 bits (`bridges/bridge_dispatch_v2.pr.c:1610`,
+  `bridges/bridge_protocol_entity.pr.c:1169`), as ours does. MEASURED 2026-12-23 with
+  `sim/tools/opnet/probes/k81-field-width/NLFDmk.em.c`, one submission, output `run.txt` beside it:
+  the variadic `op_pk_nfd_set` and `op_pk_nfd_set_int64` stored 0x8000ffff00000003, 32768, 65535,
+  65536 and -40000 in `src_addr`, `op_pk_nfd_set_int32` stored 256, 70000 and -200 in `fc`, and
+  numbered fields of an unformatted packet stored 300 in 8 bits and the bridge identifier in 16;
+  every set returned success, every value read back unchanged, and the packet was charged the
+  declared sizes and no more (120 bits fresh, 136, 152, 160). The size is what a field is
+  charged, not a range. What the run created and removed in the VM is
+  `sim/tools/opnet/probes/k81-field-width/created.txt`.
 - **Ours:** `sim/modules/packet/src/record.cpp` (`Record::set_at`: an `Int` field of 1-63 bits
-  refuses a value outside its signed range, `Errc::out_of_range`); `sim/modules/ethernet/src/stp.cpp`
-  (the BPDU request's `src_addr` is the bridge identifier, priority in the top 16 bits).
-- **What differs:** an FDDI bridge or switch whose bridge sends a BPDU through `fddi_mac_v4` ends
-  the run at the first one. Which of the six sets fails was established by elimination, not by a
-  probe: `svc_class`, `type` and `last_sent_MAC_ID` are 0-bit fields (no range), `data` a packet,
-  `dest_addr` is -2 (`kBridgeBroadcastAddr`), which fits, and `src_addr` is the bridge identifier,
-  which does not fit 16 bits. The token-ring formats declare their addresses 0 bits wide, which is
-  why the same bridge works over `tr_mac_op_v2`.
-- **Observable:** yes: no FDDI bridge or switch of the library completes a spanning tree here.
-- **Tests:** `netlab_device_coverage_tests`, "each of the twelve FDDI bridges and switches brings
-  up the MAC its twin is linked to", pins the end message for the eight devices that reach the
-  first BPDU, as known wrong. The four `fddi*_switch_adv`/`fddi*_layer4_switch_adv` stop earlier,
-  in our bridge ("Bridge: duplicate bridge address", both bridges at -3); that is not this
-  finding and was not looked into.
+  refuses a value outside its signed range, `Errc::out_of_range`, unless its format says
+  `integers_hold_any_value`); `sim/modules/packet/include/netlab/packet/format.hpp`
+  (`FormatDef::integers_hold_any_value`, the measurement); `sim/modules/packet/src/packet.cpp`
+  (serialising refuses a value its field cannot carry rather than cutting it);
+  `sim/modules/refport/src/fddi_formats.cpp` and `sim/modules/refport/src/tr_formats.cpp` (the
+  six reference formats declared there say so).
+- **What differs:** nothing for the six formats the refport declares. Until 2026-12-23 an FDDI
+  bridge or switch whose bridge sent a BPDU through `fddi_mac_v4` ended the run at the first one
+  (which of the six sets failed was established by elimination: `src_addr`, the bridge
+  identifier). Every OTHER format of this tree still refuses an integer outside its declared
+  width; that is deliberate -- they are this tree's wire codecs, and a value that does not fit has
+  no wire form -- and a format that is the reference's moves over by setting the flag. No
+  reference model observed here relies on a set failing.
+- **Observable:** no longer. The eight FDDI bridges and mixed switches now complete a spanning
+  tree with their twins: root the device created first, the other's root port its one FDDI port
+  at cost 19, both ports forwarding, three BPDUs each way in the first second, all received.
+- **Tests:** `netlab_refport_tests`, "K81 an integer wider than its field is stored whole, as the
+  reference's kernel stores it" (`sim/modules/refport/tests/test_k81_field_width.cpp`): the probe's
+  process code compiled against our kernel (`sim/modules/refport/tests/k81_field_width_probe.c`),
+  every one of its 18 `NLFD` lines compared with the reference's `run.txt`; red without the fix
+  (11 lines differ). `netlab_packet_tests`, "K81 a format under the reference's rule holds an
+  integer wider than its field" and "K81 a value wider than its field is refused by
+  serialisation, not truncated" (both red without the fix). `netlab_device_coverage_tests`, "each
+  of the twelve FDDI bridges and switches brings up the MAC its twin is linked to": the spanning
+  tree of the eight, and the four `fddi*_switch_adv`/`fddi*_layer4_switch_adv`, which stop earlier
+  (finding K72, below that case's comment).
+
+### K82 — a 32-bit read of a 64-bit integer field: the reference refuses it by the field's type and raises a recoverable error; ours refuses only a value that does not fit, silently
+
+- **Module:** process (KP), refport (C shim)
+- **Status:** open 2026-12-23, VERIFIED on the reference by running it (one case); ours read and run
+- **Reference:** `pk_prim_prototypes.h:244` (`prim_pk_nfd_get_int32`, an `int *` target, behind
+  `op_kp_cover.h:1262`). Measured with the K81 probe, `sim/tools/opnet/probes/k81-field-width/NLFDmk.em.c` line E:
+  `op_pk_nfd_get_int32` of `fddi_mac_fr`'s `src_addr` (`integer (64 bit)`) holding
+  0x8000ffff00000003 returned failure, left its target unchanged, and printed the recoverable
+  error "Field (src_addr) of packet (0) is of type (OPC_FIELD_TYPE_INT64); can't get its value as
+  int." (`run.txt`). The message names the TYPE; that a value which fits 32 bits is refused the
+  same way is read from it, not measured.
+- **Ours:** `sim/modules/process/src/kp.cpp` (`op_pk_nfd_get_int32`: refuses a value outside the
+  32-bit range, whatever the field's type, and raises nothing); `FieldDef::int64_type` in
+  `sim/modules/packet/include/netlab/packet/format.hpp` is the type, and this accessor does not
+  read it.
+- **What differs:** for the measured value, only the recoverable error (failure code and the
+  untouched target agree). For a value that fits, ours answers it and, as read, the reference
+  refuses.
+- **Observable:** a reference model reading an `integer (64 bit)` field with the 32-bit accessor;
+  none is known among the ported models, and the recoverable error has no counterpart here.
+- **Tests:** `netlab_refport_tests`, "K81 an integer wider than its field is stored whole, as the
+  reference's kernel stores it": its E line agrees with the reference's and the run's error list
+  is pinned EMPTY, as known different.

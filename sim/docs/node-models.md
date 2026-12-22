@@ -260,12 +260,16 @@ alone. It brought one support file with it, `fddi_addr_resolve_sup_v4`.
 - **What D3 means for the twelve.** Each is instantiated and run through the kernel with its
   transceiver statistics asked of the running modules (`ran` 53 -> 65, 1552 -> 1848 point
   transmitters and receivers), and each is joined to its twin by a link on its first FDDI port,
-  where the linked MAC of both settles in `SWITCHED` and becomes its bridge's one port. **They
-  do not complete a spanning tree**, and the case pins why: in the eight that reach it, the
-  bridge's first BPDU ends the run in the MAC's own words ("Unable to set field in new MAC
-  frame.") because our packet layer refuses the bridge identifier in a 16-bit address field
-  (finding K81); in the four `fddi*_switch_adv`/`fddi*_layer4_switch_adv` our bridge stops first
-  with two bridges at the same address, not looked into.
+  where the linked MAC of both settles in `SWITCHED` and becomes its bridge's one port. **Eight
+  complete a spanning tree** with their twin (root, root port, cost 19, both ports forwarding,
+  three BPDUs each way in the first second) since 2026-12-23: until then the bridge's first BPDU
+  ended the run in the MAC's own words ("Unable to set field in new MAC frame.") because our
+  packet layer refused the bridge identifier in a 16-bit address field, which the reference
+  stores whole (finding K81, closed, measured by one VM probe). The four
+  `fddi*_switch_adv`/`fddi*_layer4_switch_adv` still stop first, in our bridge, with both bridges
+  at -3: their node models put the bridge module before the MACs, and under this kernel's order
+  of one instant (finding K72) the bridge reads its ports before any MAC has registered an
+  address.
 - **The FDDI hubs are now evidence about FDDI.** `refport/tests/test_fddi_ring.cpp` puts
   stations running the reference's MAC on the reference's hub, one duplex link per port: every
   MAC sees no `MAC Parameters` at the far end, turns itself Shared as the source says a MAC

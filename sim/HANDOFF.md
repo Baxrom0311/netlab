@@ -408,11 +408,14 @@ its first run lost 36.
 added through the constants tool): registry 103, D1 77, D2 73, one short 65, control 36 --
 the eight FDDI bridges and switches and the four `eth*_fddi*_tr*_switch_adv`. The MAC is run on
 rings of its own and behind the reference's FDDI hub (`refport/tests/test_fddi_ring.cpp`); the
-twelve devices joined to their twins bring their linked MACs up and do NOT complete a spanning
-tree (finding K81: our packet layer refuses the bridge identifier in FDDI's 16-bit address
-field; the four FDDI switches stop earlier in our bridge, not looked into). Findings K80 (what
-the MAC keeps at file scope, and `op_ev_time` now answering `OPC_TIME_INVALID` for a handle
-`op_ev_valid` rejects -- read, not measured) and K81 are open.
+twelve devices joined to their twins bring their linked MACs up. Eight complete a spanning
+tree since 2026-12-23 (finding K81, closed: one VM probe, `sim/tools/opnet/probes/k81-field-width/`,
+measured that the reference stores an integer wider than its field whole, and the six reference
+formats of the refport now do); the four FDDI switches stop earlier in our bridge at a duplicate
+address -3, which is finding K72 (the bridge module precedes the MACs in those node models).
+Findings K80 (what the MAC keeps at file scope, and `op_ev_time` now answering `OPC_TIME_INVALID`
+for a handle `op_ev_valid` rejects -- read, not measured) and K82 (a 32-bit read of a 64-bit field,
+found by the same probe) are open.
 
 **Open, and worth knowing before the next tier.** The twelve files add file-scope state of their own -- the protocol
 table, the route-record callback table, the path tables, the first-call caches in

@@ -697,7 +697,9 @@ add_executable(netlab_refport_tests
   tests/test_tier4_support.cpp
   tests/igrp_tier_c_probe.c
   tests/test_igrp_tier_support.cpp
-  tests/test_tr_hub.cpp)
+  tests/test_tr_hub.cpp
+  tests/k81_field_width_probe.c
+  tests/test_k81_field_width.cpp)
 # tests/tier4_c_probe.c is OURS and is C because it has to include ref/include/ip_rte_support.h,
 # which no C++ file can (tests/tier4_c_probe.h says why). It gets the reference's relaxation for
 # the same reason a ref/src file does: the diagnostics it would raise are all in the reference
@@ -708,6 +710,14 @@ set_source_files_properties(tests/tier4_c_probe.c
 # gets the same relaxation for the same reason.
 set_source_files_properties(tests/igrp_tier_c_probe.c
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+# tests/k81_field_width_probe.c is OURS: the process code of the K81 VM probe, compiled against
+# our kernel (tests/k81_field_width_probe.h). Same relaxation, same reason: what it would raise
+# is in the reference headers it includes.
+set_source_files_properties(tests/k81_field_width_probe.c
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+# What the reference printed for that probe, which the test compares against line for line.
+target_compile_definitions(netlab_refport_tests PRIVATE
+  NETLAB_K81_CAPTURE="${CMAKE_SOURCE_DIR}/tools/opnet/probes/k81-field-width/run.txt")
 target_link_libraries(netlab_refport_tests PRIVATE netlab_refport Catch2::Catch2WithMain)
 add_test(NAME netlab_refport_tests COMMAND netlab_refport_tests)
 

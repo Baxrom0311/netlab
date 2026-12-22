@@ -101,9 +101,7 @@ extern "C" const char* __lsan_default_suppressions() {
            "leak:tr_mac_op_v2\n"
            "leak:tr_mac_interface\n"
            // The FDDI MAC frees nothing it allocates for the life of the run (the reasons are at
-           // the same line of refport/tests/test_ip_encap_v4.cpp), and in the FDDI twin case it
-           // also ends the run holding the frame it could not complete (fddi_mac_v4.pr.c:1448,
-           // finding K81) and with it the bridge's BPDU inside.
+           // the same line of refport/tests/test_ip_encap_v4.cpp).
            "leak:fddi_mac_v4\n";
 }
 
@@ -1354,15 +1352,26 @@ TEST_CASE("each of the fourteen token-ring bridges and switches exchanges BPDUs 
 // .pr.m default), settles in SWITCHED; every other FDDI port is UNCONN; our bridge finds the
 // linked MAC as its one port at the cost of a 100 Mbit/s link (19).
 //
-// What does NOT hold, and is pinned so that it moves when it is fixed: the exchange. In the
-// eight bridges and the four mixed switches the bridge's first BPDU ends the run in the MAC's
-// own words, "Unable to set field in new MAC frame." (:1448-1456): the bridge hands down
-// `src_addr` = its bridge identifier, the MAC copies it into fddi_mac_fr's 16-bit `src_addr`,
-// and OUR packet layer refuses a value that does not fit the declared width (finding K81). In
-// the four fddi*_switch_adv and fddi*_layer4_switch_adv the run ends before that, in OUR bridge,
-// "Bridge: duplicate bridge address": both bridges choose -3 (kUninitAddr) because no port of
-// either has a non-negative MAC address when the bridge chooses. Why the FDDI switches differ
-// from the FDDI bridges there was not looked into.
+// The eight bridges and mixed switches complete a spanning tree with their twin. Until finding
+// K81 was closed they could not: the bridge hands down `src_addr` = its bridge identifier,
+// priority in the top 16 bits (as the reference's does, bridges/bridge_protocol_entity.pr.c:1169),
+// the MAC copies it into fddi_mac_fr's 16-bit `src_addr` (ref/src/fddi_mac_v4.pr.c:1451), and our
+// packet layer refused the value, so the first BPDU ended the run with "Unable to set field in new
+// MAC frame.". The reference stores it whole (measured, sim/tools/opnet/probes/k81-field-width/),
+// and so does fddi_mac_fr here now. The root is the device created first: its port MAC is
+// auto-addressed 0, the other's 1, and a bridge's address is its first port's plus the 16
+// "unknown OUI" bits (ethernet/src/bridge.cpp, choose_bridge_address).
+//
+// The four fddi*_switch_adv and fddi*_layer4_switch_adv still end the run before any BPDU, in OUR
+// bridge, "Bridge: duplicate bridge address": both bridges choose -3 (kUninitAddr) because neither
+// has read a port address when it chooses. That is finding K72, the order of one instant: in those
+// four node models the bridge module comes BEFORE the MACs, and here a module's chain of zero-delay
+// self interrupts runs ahead of every higher-numbered module's, so the dispatch reaches its `init`
+// exit (its fourth invocation at t = 0, ethernet/src/bridge.cpp, as bridge_dispatch_v2.pr.c:1423-1507)
+// before any MAC reaches the REG exit that registers its "address" (its third,
+// ref/src/fddi_mac_v4.pr.c:4436-4508 then :3708-3982, the record at :4050). The reference runs
+// the rounds of one instant in turn, every MAC's third before the dispatch's fourth. Pinned as
+// known wrong.
 TEST_CASE("each of the twelve FDDI bridges and switches brings up the MAC its twin is linked to",
           "[devices][coverage][fddi][links]") {
     struct Twin {
@@ -1391,7 +1400,6 @@ TEST_CASE("each of the twelve FDDI bridges and switches brings up the MAC its tw
         for (const auto& b : r.bridges) {
             REQUIRE(b.port_cost.size() == 1);  // the one connected FDDI MAC is the bridge's one port
             CHECK(b.port_cost[0] == 19);
-            CHECK(b.bpdus_received == 0);
         }
         std::size_t switched = 0, unconn = 0, fddi = 0;
         for (const std::string& s : r.mac_states) {
@@ -1402,14 +1410,32 @@ TEST_CASE("each of the twelve FDDI bridges and switches brings up the MAC its tw
         CHECK(switched == 2);
         CHECK(unconn == fddi - 2);
         CHECK(fddi >= 4);
-        // Pinned, KNOWN WRONG (see above): the run ends.
-        CHECK(r.ended);
+        const auto& a = r.bridges[0];
+        const auto& b = r.bridges[1];
         if (t.switch_dev) {
+            // Pinned, KNOWN WRONG (finding K72, above): the run ends at the first bridge's choice.
+            CHECK(r.ended);
             CHECK(r.end_message == "Bridge: duplicate bridge address");
-            CHECK(r.bridges[0].address == -3);
-        } else {
-            CHECK(r.end_message.find("Unable to set field in new MAC frame.") != std::string::npos);
-            CHECK(r.bridges[0].address != r.bridges[1].address);
+            CHECK(a.address == -3);
+            CHECK(a.bpdus_received == 0);
+            continue;
+        }
+        CHECK_FALSE(r.ended);
+        CHECK(r.errors.empty());
+        CHECK(a.address == 0x0000FFFF00000000LL);
+        CHECK(b.address == 0x0000FFFF00000001LL);
+        CHECK(a.port_address[0] == 0);
+        CHECK(b.port_address[0] == 1);
+        CHECK(a.root);
+        CHECK_FALSE(b.root);
+        CHECK(b.root_port == 1);
+        CHECK(b.root_path_cost == 19.0);
+        for (const auto* x : {&a, &b}) {
+            CHECK(x->port_state[0] == static_cast<int>(ethernet::PortState::Forwarding));
+            // Three hellos each way in the first second, every one received: unlike the
+            // token-ring twins above (two of three), nothing is lost on a switched FDDI port.
+            CHECK(x->bpdus_sent == 3);
+            CHECK(x->bpdus_received == 3);
         }
     }
 }
