@@ -346,7 +346,19 @@ were put through it in the reference VM:
   the stamp that carries the time and the machine. So the generated C is the C the reference
   would have shipped.
 - The tool was run with `-mod_dirs` on a copy of each `.pr.m` in a directory of its own, so that
-  it writes beside the copy and not into the installation.
+  it writes beside the copy and not into the installation. **Two hand runs before the driver
+  existed did not** (2026-12-22 19:29 and 19:30 VM time, `op_mko -type pr -m tr_sink` and
+  `-m tr_hub_proc`, kept in the VM poller's `done/` directory): without `-mod_dirs` the tool wrote
+  `tr_sink.pr.c`, `tr_sink.dev32.i0.pr.obj`, `tr_hub_proc.pr.c` and `tr_hub_proc.dev32.i0.pr.obj`
+  into the installation's `models\std\tr`. They were ADDITIONS, not overwrites: the backup image
+  of 2026-12-21 (`/home/user/hdd/backup/opnet-vm/2026-12-21-stopped/data.img`, read with
+  `sim/tools/opnet/vm_image_find.py` from main, read-only) holds the four models' `.pr.m` and no
+  other file of any of them anywhere on the volume. A delete of exactly those four files was sent
+  to the VM at 21:47; its answer was not kept, so that the installation is clean again is NOT
+  verified. The driver now rejects a staging directory under the installation, and lists every
+  `<model>.*` file of the installation before and after each `op_mko`, failing the batch if the
+  two lists differ -- a check that also covers the controls, whose shipped `.pr.c` the earlier
+  `.pr.c`-only check skipped. That guard has not yet run against the VM.
 - **Where it is.** Outside this repository, pending the owner's decision on the probe sources:
   `~/netlab-oracles/opnet/generated-pr/`, laid out like the reference tree, with a
   `manifest.tsv` of one row per model (the `.pr.m` and its sha256, the generator command, the
