@@ -442,9 +442,13 @@ attribute records -- model attributes, simulation attributes and the interrupt s
 nested compounds and their rows, symbol maps, a compound default given by a symbol -- and
 writes `refport/src/ref_prm_defaults.inc`, from which each tail model's table takes `begsim` and
 `endsim` and its declarer creates the declared default rows (`ref_prm_defaults.hpp`). It decodes
-332 of the library's 353 process models and holds 13 known answers; `ctest -R
-prm_defaults_current` fails when the generated file is stale. The eight first-round tables were
-moved onto it. What it does NOT settle: a compound's symbol value may omit a row field, and the
+332 of the library's 353 process models and holds 21 known answers, among them leaves five
+levels down `ams_atm_layer_v3`'s `ATM Parameters` tree; `ctest -R prm_defaults_current` fails
+when the generated file is stale, and `netlab_refport_tests [prm]` declares that tree and
+`oms_bgutil_attr_definer`'s on a module and reads them back. A model attribute recorded as
+`group\x07name` (42 files; `ATM\x07ATM Parameters`) is declared under the name its C asks for.
+The decoder is also its own commit, `7bde4ddf`, on this branch's base, for the ATM branch to
+merge alone; this branch merges it. The eight first-round tables were moved onto it. What it does NOT settle: a compound's symbol value may omit a row field, and the
 decoder gives an omitted field its definition's default. In `docsis_attribute_definer.pr.m` the
 symbol "Suppress IP" omits `Internet Protocol Header`, so "Suppress IP Only" reads as no
 suppression; whether the reference's editor reads it that way was not measured (no VM this round),
