@@ -582,6 +582,7 @@ add_executable(netlab_refport_tests
   tests/test_placeholder_models.cpp
   tests/test_oms_resource.cpp
   tests/test_kp_wired.cpp
+  tests/test_ici_identity.cpp
   tests/test_kernel_constants.cpp
   tests/test_oms_ptree.cpp
   tests/tier4_c_probe.c
@@ -625,6 +626,26 @@ add_test(NAME netlab_refport_refuses_attr_write_cross_partition
           "-DNETLAB_MESSAGE=op_ima_obj_attr_set (object of another partition)"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_attr_write_cross_partition PROPERTIES TIMEOUT 120)
+# Finding K58: an ICI that left its partition is a snapshot, and the three things that would
+# need it to be the sender's object are refused by name.
+add_test(NAME netlab_refport_refuses_ici_destroy_cross_partition
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.ici_destroy_abort]
+          "-DNETLAB_MESSAGE=op_ici_destroy (an ICI that arrived from another partition; finding K58)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_ici_destroy_cross_partition PROPERTIES TIMEOUT 120)
+add_test(NAME netlab_refport_refuses_ici_write_cross_partition
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.ici_write_abort]
+          "-DNETLAB_MESSAGE=op_ici_attr_set_int32 (an ICI that arrived from another partition; finding K58)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_ici_write_cross_partition PROPERTIES TIMEOUT 120)
+add_test(NAME netlab_refport_refuses_ici_write_in_flight
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.ici_in_flight_abort]
+          "-DNETLAB_MESSAGE=op_ici_attr_set_int32 (an ICI with a copy on its way to another partition; finding K58)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_ici_write_in_flight PROPERTIES TIMEOUT 120)
 # Finding K50, the read: a cross-partition read and a run-time write of one object exclude each
 # other for the whole run, whichever comes first.
 add_test(NAME netlab_refport_refuses_attr_read_of_written

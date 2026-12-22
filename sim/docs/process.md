@@ -470,7 +470,9 @@ node and subnet types, `LKSIMP/LKDUP/LKBUS/LKTAP`, `PTTX/PTRX/PTTXCH/PTRXCH`,
 `RATX/RARX/RATXCH/RARXCH`, `BUTX/BURX/BUTXCH/BURXCH`, `ANT`, `COMP`, `PATH`,
 `DEMAND_FLOW/DEMAND_CONN` and `WDOMAIN`, so a ported model can name them. Of those, the
 point-to-point family is created (section 8.1); nothing creates the rest.
-`OPC_OBJTYPE_NETWORK` is **ours** (**UNVERIFIED**: it is in neither name list).
+The top object is a fixed subnet named `top` (`OPC_OBJTYPE_SUBNET_FIX`), as the reference's is --
+measured on the reference kernel, finding K70; the `OPC_OBJTYPE_NETWORK` of our own that stood
+here until 2026-12-22 is gone.
 Topology: `op_id_self` (module), `op_topo_parent` (node), `op_topo_child(_count)`
 by type or meta type, `op_topo_assoc(_count)` with `OPC_TOPO_ASSOC_IN/OUT/THROUGH` from any
 object (section 8.1 has the table), `op_topo_connect(stream, module)` (far end - **not** the

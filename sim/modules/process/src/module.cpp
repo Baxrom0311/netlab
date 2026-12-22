@@ -301,6 +301,17 @@ KpResult<Evhandle> ProcessorModule::post(ProcessorModule& dest, SimTime at, std:
     }
     env->ev_owner = self_;
     env->ev_id = ++ev_ids_;
+    // An ICI that is an OBJECT (finding K58) is shared with whoever created it, and that is only
+    // sound inside one partition. Leaving for another, the event's copy -- and the copy a packet
+    // on it holds -- takes a record of its own here, on the sender's thread, before the kernel
+    // has the message. The receiver then reads what was sent and can see that it is not the
+    // sender's object (packet::Ici::Identity::Severed). Only the packet itself is looked at, not
+    // packets nested in its fields or its payload.
+    if (dest.part_ != part_) {
+        if (env->ici) env->ici->sever(at.ps());
+        if (env->pk.valid() && env->pk.ici() && env->pk.ici()->identity() == packet::Ici::Identity::Object)
+            env->pk.ici_mut()->sever(at.ps());
+    }
     kernel::Message msg;
     msg.kind = static_cast<std::uint32_t>(env->type);
     msg.a = static_cast<std::uint64_t>(static_cast<std::uint32_t>(env->code));

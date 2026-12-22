@@ -358,12 +358,18 @@ name with its kernel header and line, both values, who names it and a class; `--
 and `--emit-kp-asserts` generate the two blocks of static assertions that hold the values. The
 KP layer keeps `enum class` numbering of its own for seven families and the shim translates
 each by name; nothing crosses by cast any more. Do not add a constant to those headers by
-writing a number: run the tool. The object above a node is a Network here and has no kernel
-type (K70, open).
+writing a number: run the tool. The object above a node is a fixed subnet named "top", as the
+reference's is (K70, closed the same day after a count and a measurement; `ObjType::Network` is
+gone).
 
-**Open, and worth knowing before the next tier.** An installed ICI reaches the receiver as a copy, so a model that leaves the
-receiver to destroy it leaks one block per packet here (K58; `ip_rte_slot_forward` is the first
-ported caller that does). The twelve files add file-scope state of their own -- the protocol
+**An installed ICI is the sender's object** (K58, closed 2026-12-22): 149 reference sites in
+63 files destroy what `op_intrpt_ici ()` answered and 173 in 23 write to it, and inside a
+partition both now reach the block the sender created. Across partitions the copy is a snapshot,
+and a destroy or a write through it -- or a sender's write while the copy is in flight -- is
+refused by name. A native C++ receiver under a ported sender still cannot destroy the sender's
+block, and a `Packet*` handed over inside an ICI is still a copy (K71, open).
+
+**Open, and worth knowing before the next tier.** The twelve files add file-scope state of their own -- the protocol
 table, the route-record callback table, the path tables, the first-call caches in
 `ip_sim_attr_cache` -- which is K50's subject and was left to the change that owns it.
 

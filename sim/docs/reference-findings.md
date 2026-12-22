@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 46
+    open findings: 45
 
 ## Settled by a reading, and NOT a finding
 
@@ -10486,42 +10486,68 @@ should not spend it again.
   red (a header value, a KP value, the type translation back to a cast, a statistic mapped to
   its old neighbour, each refusal removed, the copy in K62's get form removed).
 
-### K58 — OUR shim freed a model's ICI at the next install, and an ICI is still a copy here
+### K58 — OUR shim freed a model's ICI at the next install, and an ICI was a copy here
 
-- **Module:** refport
-- **Status:** open 2026-12-22, VERIFIED BY RUNNING IT -- the use-after-free is fixed; an installed
-  ICI reaching its receiver as a copy, not as the sender's object, is not
+- **Module:** refport, process and packet
+- **Status:** closed 2026-12-22, VERIFIED BY RUNNING IT -- an installed ICI reaches its receiver
+  as the sender's own object inside a partition; across partitions it is a snapshot and the
+  three things that would need the object are refused by name. What is left is named below and
+  one part of it is K71
 - **Reference:** `tr/tr_mac_op_v2.pr.c:2706` (an ICI created once, in the init state), `:1161` and
   `:1267` (installed for every frame, `op_ici_install (OPC_NIL)` after each);
   `ip/ip_encap_v4.pr.c:429-435` (an ICI created per packet and left to the receiver to destroy)
-- **Ours:** `sim/modules/refport/src/opnet_c_shim.cpp` (`op_ici_install`, `op_ici_destroy`),
-  `sim/modules/process/src/kp.cpp` (`op_ici_install`)
-- **What differs:** ours, twice. (1) The shim freed the C block of an installed ICI at the next
-  `op_ici_install` on the same thread, on the argument that nothing could be reading it by
-  then. The reference's commonest shape is an ICI created once and installed for every packet:
-  the first `op_ici_install (OPC_NIL)` freed it and the next frame wrote through the dangling
-  pointer. No test reached those lines of the token-ring MAC because the interface the frames
-  go to is not ported. Fixed: the block is freed by `op_ici_destroy` and by nothing else.
-  (2) Not fixed: in the reference the receiver's `op_intrpt_ici ()` IS the object the sender
-  created, so the receiver can destroy it and the sender can see what the receiver wrote. Here
-  the event carries a copy. A model that creates one per packet and leaves the receiver to
-  destroy it therefore never has its block destroyed -- one small allocation per packet for the
-  length of the run, reachable, so no leak checker reports it.
-- **Observable:** (1) AddressSanitizer, `heap-use-after-free` on the first test that installed,
-  cleared and destroyed one ICI. (2) is growth, not a wrong figure, until a ported model reads
-  back through an ICI its peer wrote; none does yet.
-- **What (2) needs** (looked at 2026-12-22 and not started, because it is not a change to the
-  shim): the kernel message that carries an interrupt owns a COPY of the ICI's attributes, so
-  that an event crossing to another partition carries no pointer into the sender's memory. For
-  the receiver's `op_intrpt_ici ()` to be the sender's object, the event has to carry the object
-  -- a shared handle, with the block destroyed by whoever calls `op_ici_destroy` -- and the two
-  partitions' threads then read and write one block inside a window, which the determinism
-  contract does not allow without a rule. The honest shape is: share the object when sender and
-  receiver are in one partition, and refuse by name when a model destroys or writes an ICI that
-  arrived from another. That is a change to `sim/modules/process/src/kp.cpp`, the event
-  envelope and the shim's block table together, with its own determinism test.
-- **Tests:** `netlab_refport_tests "[wired]"` ("a pending event answers for its state, source and
-  ICI" installs, clears, writes and installs the same ICI again).
+  and `:491` (the receiving side destroying one)
+- **Ours:** `sim/modules/refport/src/opnet_c_shim.cpp` (`op_ici_create`, `op_ici_destroy`,
+  `op_intrpt_ici`, `op_ev_ici`, `op_pk_ici_get`, `c_block_of`, `refuse_severed`),
+  `sim/modules/packet/include/netlab/packet/ici.hpp` (`Ici::Identity`, `sever`),
+  `sim/modules/process/src/module.cpp` (`ProcessorModule::post`),
+  `sim/tools/opnet/census/ici_identity.py`
+- **What differs:** ours, twice, and both are fixed. (1) The shim freed the C block of an
+  installed ICI at the next `op_ici_install` on the same thread; the reference's commonest shape
+  is an ICI created once and installed for every packet, so the first `op_ici_install (OPC_NIL)`
+  freed it and the next frame wrote through the dangling pointer. The block is freed by
+  `op_ici_destroy` and by nothing else. (2) In the reference the receiver's `op_intrpt_ici ()`
+  IS the object the sender created. Here the event carried a copy, so a receiver's destroy was a
+  no-op and its writes reached nobody. **How many sites depend on that**
+  (`python3 -I sim/tools/opnet/census/ici_identity.py`, over the 555 sources, lower bounds
+  because names are not followed through calls): a receiver destroys what `op_intrpt_ici ()` or
+  `op_ev_ici ()` answered at **149 sites in 63 files**; it writes an attribute of it at **173
+  sites in 23 files**; a function reads back an ICI it created and installed at 19 sites in 10
+  files; the pointer is compared with something other than `OPC_NIL` at **0**. One destroy site
+  is in a file compiled here (`ip_encap_v4.pr.c:491`).
+  Now an ICI the C side creates is an object (`packet::Ici::Identity::Object`): the copy an
+  event or a packet carries shares its record, a write through any of them is a write to all,
+  and `op_intrpt_ici ()`, `op_ev_ici ()` and `op_pk_ici_get ()` answer with the very pointer
+  `op_ici_create` returned, which the receiver may destroy.
+- **Across partitions** that cannot be: two threads would hold one block. A copy leaving its
+  partition is severed on the sender's thread (a record of its own, marked `Severed`), the
+  receiver reads what was sent, and three things are refused by name, each an abort a test
+  expects: `op_ici_destroy` and `op_ici_attr_set*` through an ICI that arrived from another
+  partition, and a sender's `op_ici_attr_set*` on an object while a copy of it is still on its
+  way (at or before the copy's arrival time) -- the reference's receiver would read the new
+  value, a one-partition run here does, and a two-partition run would read the old one, so
+  answering would make the result depend on the partitioning. Modules of one node are always in
+  one partition, so this only meets an ICI on a remote interrupt or a stream between nodes.
+- **Observable:** a model that creates an ICI per packet and leaves the receiver to destroy it
+  no longer grows by one block per packet; a receiver's answer written into a command ICI is
+  read by the sender. **Still ours:** (a) a NATIVE receiver (a C++ process of this product
+  under a ported sender) reads the ICI as a value and has no procedure that destroys the
+  sender's block, so that pairing still keeps one block per packet -- 118 blocks in
+  `netlab_refport_tests`, all from `ip_encap_v4.pr.c:467`, `:795` and `:835` under the test
+  file's own native receivers; (b) only the packet an event carries has its ICI severed, not
+  packets nested in its fields; (c) a `Packet*` stored in a structure attribute of an ICI is
+  K71. Of the suppressions in `sim/modules/refport/tests/test_ip_encap_v4.cpp`,
+  `leak:ip_rte_slot_forward` is removed; `leak:ip_encap_v4` and `leak:tr_mac_op_v2` stay,
+  because each also covers the reference's own never-freed memory (the interface table; the ICI
+  `tr_mac_op_v2.pr.c:2706` creates once and never destroys) and, for the first, (a).
+- **Tests:** `netlab_refport_tests "[k58]"` -- the same pointer on a scheduled interrupt, in a
+  packet and on a forced interrupt; a value written after scheduling is the one read; the
+  sender reads the receiver's answer; no block is left (counted, because the tables keep every
+  block reachable and a leak checker cannot see one); two partitions at 1, 2 and 4 threads read
+  the same. `netlab_refport_refuses_ici_destroy_cross_partition`,
+  `netlab_refport_refuses_ici_write_cross_partition` and
+  `netlab_refport_refuses_ici_write_in_flight` are the refusals. One existing assertion pinned
+  the old behaviour ("it is the event's own copy here") and was changed.
 
 ### K59 — the reference kernel loses one endsim interrupt for every procedure scheduled during the end
 
@@ -10823,27 +10849,58 @@ should not spend it again.
 - **Tests:** `netlab_refport_tests "[k69]"` in `tests/test_tr_ring.cpp`; the determinism case
   there, which now carries a frame across each ring and compares its arrival to the nanosecond.
 
-### K70 — the object above a node is a Network here, and a subnet in the reference
+### K70 — the object above a node was a Network here, and is a subnet in the reference
 
 - **Module:** process and refport
-- **Status:** open 2026-12-22, VERIFIED -- found while replacing the object-type cast of K57;
-  answered with a number no kernel constant has, not with a guess
+- **Status:** closed 2026-12-22, VERIFIED BY RUNNING IT -- counted, measured on the reference
+  kernel, and changed: the top object is a fixed subnet named "top"
 - **Reference:** `kernel_include/p_objtype_const.h:27-29` (`OPC_OBJTYPE_SUBNET_FIX` 0,
-  `OPC_OBJTYPE_SUBNET_MOB` 1, `OPC_OBJTYPE_SUBNET_SAT` 2) and `:128` (`OPC_OBJTYPE_INVALID`); the
-  kernel has no object type for a network -- the top of every model is a subnet
-- **Ours:** `sim/modules/process/include/netlab/process/types.hpp` (`ObjType::Network`, "our
-  addition"), `sim/modules/refport/src/opnet_c_shim.cpp` (`kObjTypeNetworkC`, `objtype_c`)
-- **What differs:** ours. A node added to a `process::Network` without a subnet has the Network
-  as its parent, and `op_id_to_type (op_topo_parent (node))` has to answer something. Until K57
-  it answered `static_cast<int> (ObjType::Network)`, which was 1 -- the kernel's
-  `OPC_OBJTYPE_SUBNET_MOB`. It now answers 1000, which is no kernel constant, so that a
-  reference source comparing the answer with one cannot pass by accident; the header no longer
-  declares the invented `OPC_OBJTYPE_NETWORK`.
-- **Observable:** reference code that walks up from a node and tests for
-  `OPC_OBJTYPE_SUBNET_FIX` does not find one at the top here unless the model was built with a
-  subnet. `oms_tan` and the topology walks of `ip_rte_support` do this; none compiled so far
-  runs it against a top-level node in a test.
-- **Closes when:** the top object of a network is a fixed subnet, or every node is created
-  inside one, so that the kernel's 0 is the true answer.
-- **Tests:** `netlab_refport_tests "[constants]"` pins `type_top == 1000` beside a comment naming
-  this finding.
+  `OPC_OBJTYPE_SUBNET_MOB` 1, `OPC_OBJTYPE_SUBNET_SAT` 2); `applications/gna_sup_lib.ex.c:696-716`
+  (from a module to its node to the node's parent, then upward until the parent's "name" is
+  `"top"`); `utilities/oms/oms_tan.ex.c:440-450` and `:721-755` (subnets found by type)
+- **Ours:** `sim/modules/process/src/network.cpp` (the first object a `Network` creates),
+  `sim/modules/process/include/netlab/process/types.hpp` (`ObjType`),
+  `sim/tools/opnet/census/subnet_asks.py`
+- **What differs:** ours, until this date. The top object had a type of our own,
+  `ObjType::Network`, that no kernel constant names; K57 had made `op_id_to_type` answer 1000
+  for it instead of the kernel's number for a mobile subnet. **What the sources ask**
+  (`python3 -I sim/tools/opnet/census/subnet_asks.py`, 555 sources): a subnet type is named at
+  22 sites in 4 files; the parent of a node is taken at 24 sites in 20 files and
+  `op_topo_parent (op_topo_parent (...))` at 7 in 5; that parent's "name" is read at 7 sites in
+  5 files; 24 files in all, among them `ip_dispatch`, `ip_icmp`, `ip_arp_v4`, `tcp_manager_v3`,
+  `ethernet_mac_v2`, `rsvp`, `mpls_lsp_mgr` and `tpal_v3`. None compares a type for equality
+  except a `switch` in `oms_tan`; what they need is an object with a name, a subnet's type and
+  nodes as children. **What the reference answers** (OPNET Modeler 14.5.A, the probe
+  `~/netlab-oracles/opnet/ema/src/NLENDmk.em.c` mode 10, capture
+  `refroot/endsim-order-k54-k56/mode10-top-object-k70.txt`): a node's parent has type 0, so
+  does object 0, and `op_topo_object_count (OPC_OBJTYPE_SUBNET_FIX)` is 2 for the top subnet
+  and the one inside it -- the top one is counted. **What it cost:** the object was already
+  named "top" and already the parent of every node; the change is its type, and
+  `ObjType::Network` with its `OPC_OBJTYPE_NETWORK` is removed from the product.
+- **Observable:** `op_id_to_type (op_topo_parent (node))` is `OPC_OBJTYPE_SUBNET_FIX`, a count of
+  fixed subnets includes the top one, and the climb in `gna_sup_lib` ends at "top" on an object
+  whose type the caller can name. No existing assertion depended on the old type except the one
+  K57 added to pin it.
+- **Tests:** `netlab_refport_tests "[constants]"` -- the type, the name, one fixed subnet in a
+  flat network, and the node among its children, through the C boundary.
+
+### K71 — a packet handed over in an ICI's structure attribute is a copy here, and the sender's handle is never destroyed
+
+- **Module:** refport
+- **Status:** open 2026-12-22, VERIFIED -- split from K58 when the ICI itself became the sender's
+  object; not started
+- **Reference:** `ip/ip_rte_slot.ex.c:44-55` (`op_ici_attr_set (iciptr, "packet", pkptr)`, install,
+  schedule the slot; nothing in the sender touches the packet again, the receiving slot reads
+  the attribute and owns the packet)
+- **Ours:** `sim/modules/refport/src/opnet_c_shim.cpp` (`op_ici_attr_set`, the branch for an
+  attribute this product declares as a packet; `op_ici_attr_get` for the same)
+- **What differs:** ours. The reference stores the pointer, so the receiver gets the sender's
+  packet. Here the ICI stores a COPY of the packet and the receiver is handed a new handle to
+  it; the handle the sender passed stays the sender's, and reference code never destroys it.
+- **Observable:** one packet handle per packet forwarded through a rate-limited slot stays
+  allocated for the length of the run. No figure is wrong. Taking the sender's handle at the
+  set would free it while the sender may still legitimately read it before the interrupt is
+  delivered, so the remedy is to carry the handle itself inside a partition and to refuse the
+  attribute across partitions, as K58 does for the ICI.
+- **Tests:** `netlab_refport_tests [tier4]` (the slot case) destroys the handle itself and says
+  why in a comment.

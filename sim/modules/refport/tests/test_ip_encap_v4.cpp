@@ -105,10 +105,7 @@ extern "C" const char* __lsan_default_suppressions() {
            // each, per pool and per buffer destroyed. The reference's own defect (finding K67).
            "leak:oms_buffer_pool_create_storage\n"
            "leak:oms_buffer_create_storage\n"
-           // ip_rte_slot.ex.c:51 creates an ICI per forwarded packet and leaves the receiving slot
-           // to destroy it. Here the receiver's ICI is the event's copy, so the sender's block is
-           // never destroyed: K58's open half, and OURS to fix, not the reference's.
-           "leak:ip_rte_slot_forward\n";
+           ;
 }
 
 namespace {
