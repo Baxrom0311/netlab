@@ -1,6 +1,6 @@
 /* See tier4_c_probe.h for why this is C. PROVENANCE: ours; nothing here is copied from the
  * reference. Line numbers cite ref/src/ip_mcast_support.ex.c and ref/src/umts_gtp_support.ex.c
- * (five more than the reference's own, for the provenance header). */
+ * (a few lines ahead of the reference's own, for the provenance header). */
 #include <opnet.h>
 #include <ip_addr_v4.h>
 #include <ip_rte_support.h>

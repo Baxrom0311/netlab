@@ -10,7 +10,7 @@
 // (oms_ptree has its own file; oms_dl is in test_tier4_refusals.)
 //
 // PROVENANCE: ours. Nothing here is copied from the reference. Line numbers cite the copies under
-// ref/src (five more than the reference's own, for the provenance header). Each expected value
+// ref/src (a few lines ahead of the reference's own, for the provenance header). Each expected value
 // is what the cited lines say the procedure does, worked out by hand.
 //
 // THE FILES KEEP STATE AT FILE SCOPE (finding K50, which another change owns), and one test binary
@@ -684,7 +684,7 @@ TEST_CASE("oms_path_support: the LSP table is built by the caller's two parsers 
         s.state_nil_before = Oms_Path_Support_Path_State_Get(OmsC_Path_Type_Mpls_Lsp, g_path_name) == OPC_NIL;
         Oms_Path_Support_Path_State_Set(OmsC_Path_Type_Mpls_Lsp, g_path_name, &state_token);
         s.state_after = Oms_Path_Support_Path_State_Get(OmsC_Path_Type_Mpls_Lsp, g_path_name) == &state_token;
-        // NOT called: Oms_Path_Support_Path_State_Set for a name that is not in the table. :313-314
+        // NOT called: Oms_Path_Support_Path_State_Set for a name that is not in the table. :310-313
         // writes through the nil pointer it has just tested (finding K64).
     };
     g_path_file_calls = 0;

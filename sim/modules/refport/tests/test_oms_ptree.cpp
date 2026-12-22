@@ -5,7 +5,7 @@
 // PROVENANCE: ours. Nothing here is copied from the reference. The expected values are not read
 // off the implementation: longest-prefix matching has one right answer for a given set of
 // prefixes, and that answer is what each line states. Line numbers cite ref/src/oms_ptree.ex.c
-// (five more than the reference's own, for the provenance header).
+// (a few more than the reference's own -- four in this file -- for the provenance header).
 //
 // What is NOT driven here: oms_ptree_print and oms_ptree_values_print, which write to standard
 // output and whose one finding is recorded rather than tested (K61: :2753 prints half of a

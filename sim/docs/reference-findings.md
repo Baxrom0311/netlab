@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 42
+    open findings: 47
 
 ## Settled by a reading, and NOT a finding
 
@@ -10047,7 +10047,7 @@ should not spend it again.
 - **The reading, 2026-12-22 (second round).** "A body exists" was never the question; the
   question for each name was whether `kp.cpp`'s procedure does what the reference's prototype
   (`kernel_include/*_prim_prototypes.h`, `op_kp_cover.h`) and call sites require -- argument
-  order, return type, units, ownership. Reading them that way moved 31 declarations in
+  order, return type, units, ownership. Reading them that way moved 33 declarations in
   `sim/modules/refport/include/opnet.h` to the kernel's and found five things a wrapper written
   from the names alone would have got wrong:
   * `op_prg_cmo_dealloc` and `op_prg_pmo_dealloc` must NOT reach the KPs of those names. The C
@@ -10380,3 +10380,149 @@ should not spend it again.
 - **Tests:** `netlab_process_tests "an interrupt scheduled for exactly the duration: what this
   product does, against the reference"` pins ours; it was written with the reference's answer
   first and failed with `{ "self", "endsim" }`.
+
+### K61 — the reference's oms_ptree_values_print prints half of a pointer on a 64-bit host
+
+- **Module:** refport (utilities/oms)
+- **Status:** open 2026-12-22, VERIFIED -- the reference's, compiled and not patched
+- **Reference:** `utilities/oms/oms_ptree.ex.c:2749` (`:2753` in our copy):
+  `printf ("%s 0x%x\n", addr_str, (unsigned int) ith_entry_ptr->src_obj_ptr);`
+- **Ours:** `sim/modules/refport/ref/src/oms_ptree.ex.c` (verbatim),
+  `sim/modules/refport/CMakeLists.txt` (the two per-file flags that let the cast compile)
+- **What differs:** nothing between the two sides -- this is the reference's own line, and it is
+  right on the 32-bit host it was written for. On LP64 the cast drops the upper 32 bits of the
+  source-object pointer, so the debugging print shows a value that identifies nothing.
+- **Observable:** only in `oms_ptree_values_print`'s output, which no ported model calls. The
+  tree itself stores and returns the whole pointer (`netlab_refport_tests [ptree]` checks that).
+- **Tests:** none drives the print; the line is recorded, not tested.
+
+### K62 — OUR op_pk_encap_pk_access took its format name for a field name
+
+- **Module:** refport (the C shim)
+- **Status:** open 2026-12-22, VERIFIED BY RUNNING IT -- the format-name reading is fixed and
+  tested; two things about the reference's kernel remain unverified
+- **Reference:** `kernel_include/pk_prim_prototypes.h:116-122` names the second argument
+  `format_name` for both `prim_pk_encap_pk_get` and `prim_pk_encap_pk_access`. 24 call sites of the
+  access form in the 555 sources: 20 pass `"bgutil_tracer"`, 2 `"demand_info"`,
+  `utilities/oms/oms_rr.ex.c:239` a format a callback was registered for, and
+  `ip/ip_qos_support.ex.c:1146` passes `"data"`. No source calls the get form.
+- **Ours:** `sim/modules/refport/src/opnet_c_shim.cpp` (`op_pk_encap_pk_access`,
+  `op_pk_encap_pk_get`, `encapsulated_of_format`)
+- **What differs:** ours, until this date. The shim read the name as a packet-valued FIELD of the
+  outer packet and returned that field's packet, so `"bgutil_tracer"` -- a format -- found
+  nothing unless a field happened to carry that name, and it returned a fresh handle that no
+  caller frees. Now it searches what the packet encapsulates, depth first (payload, then the
+  format's packet fields in declaration order, then numbered packet fields), for a packet OF that
+  format, and returns it in place.
+- **Still open, and why it is open:**
+  * `ip_qos_support.ex.c:1146` passes `"data"`, which is a field of `ip_dgram_v4` and not a
+    format the installation has (`bgutil_tracer.pk.m` and `demand_info.pk.m` exist under
+    `std/base`, no `data.pk.m` does). Read with the kernel's prototype that call always fails.
+    Whether the kernel accepts a field name too is not something a header settles; that file is
+    not ported, and the question wants a probe on the VM before it is.
+  * Whether a packet that IS of the named format answers for itself (the outer packet being the
+    tracer) is unverified; here only what it encapsulates is searched.
+  * The handle is for reading. A nested packet is shared between the copies of its outer packet
+    here, where the reference copies deeply, so a write through it would reach every copy.
+  * The get form with a format name is refused by name (`unimplemented`), having no caller.
+- **Tests:** `netlab_refport_tests [omsrr]` -- oms_rr_info_update finds the flagged packet by its
+  format through `oms_rr_route_pkt_get` and calls the registered callback with it.
+
+### K63 — a higher-layer protocol nobody registered still has a number here
+
+- **Module:** refport and ip
+- **Status:** open 2026-12-22, VERIFIED -- a deviation kept on purpose, with the condition for
+  removing it
+- **Reference:** `ip/ip_higher_layer_proto_reg_sup.ex.c:244-279` (`ip_higher_layer_proto_id_find`
+  walks the table the registrations built and returns `IpC_Protocol_Unspec` for a label that is
+  not in it)
+- **Ours:** `sim/modules/refport/src/ref_ip_support.cpp` (`ip_higher_layer_proto_id_find`),
+  `sim/modules/refport/CMakeLists.txt` (the one-file rename)
+- **What differs:** ours. The reference's table is in the build since this date and is asked
+  first. For a label that is not in it the answer comes from this product's own table
+  (`netlab::ip::IpEncap::protocol_number`), because this product's udp, tcp, ospf and the rest
+  are C++ processes that never call `Ip_Higher_Layer_Protocol_Register`; with the reference's
+  table alone, a ported `ip_encap_v4` above a native transport would read every neighbour as
+  unspecified. The reference's definition is renamed for its own translation unit by a compile
+  definition so that every reference caller reaches the bridging function; the file is not edited.
+- **Observable:** a model that asks for a label no process registered gets a protocol number
+  where the reference gives `IpC_Protocol_Unspec` -- for the labels in this product's table only.
+  A label in neither table is unspecified on both sides.
+- **Closes when:** every native higher layer registers its label, at which point the fallback and
+  the rename go.
+- **Tests:** `netlab_refport_tests [higher_layer]` -- registered labels answer from the
+  reference's table (numbers, the Inet flag, both warnings), "udp" from ours, an unknown label
+  with `IpC_Protocol_Unspec`.
+
+### K64 — the reference's Oms_Path_Support_Path_State_Set writes through the nil pointer it has just tested
+
+- **Module:** refport (utilities/oms)
+- **Status:** open 2026-12-22, VERIFIED -- the reference's, compiled and not patched
+- **Reference:** `utilities/oms/oms_path_support.ex.c:306-309` (`:310-313` in our copy):
+  `if (path_info_ptr != OPC_NIL) path_info_ptr->path_state_ptr = path_state_ptr; else
+  path_info_ptr->path_state_ptr = OPC_NIL;`
+- **Ours:** `sim/modules/refport/ref/src/oms_path_support.ex.c` (verbatim)
+- **What differs:** nothing between the two sides. Setting the state of a path whose name is not
+  in the table dereferences nil in the reference as it does here.
+- **Observable:** a crash, in either product, for a caller that names a path that does not exist.
+  No ported model calls it yet.
+- **Tests:** `netlab_refport_tests [omspath]` drives the procedure for a path that exists and
+  says in a comment why it does not call it for one that does not.
+
+### K65 — OUR prg_mem_copy had its arguments the wrong way round
+
+- **Module:** refport (the prg shim)
+- **Status:** closed 2026-12-22, VERIFIED BY RUNNING IT
+- **Reference:** `kernel_include/prg_mem_funcs.h:71` --
+  `prg_mem_copy (void * from_ptr, void * to_ptr, size_t size)`. Source first, like
+  `op_prg_mem_copy` (K33, which fixed that spelling and left this one).
+- **Ours:** `sim/modules/refport/src/prg_c_shim.cpp`, `sim/modules/refport/include/prg_mem_funcs.h`
+- **What differs:** ours. The declaration and the definition had the destination first, so every
+  reference caller copied backwards. Callers that were already in the build:
+  `ip/ip_addr_v4.ex.c:1107`, `:1932`, `:4824`, `:4836` (IPv6 address arrays) and
+  `utilities/oms/oms_dt.ex.c:176-177` (growing a table: the old contents were overwritten with
+  the new, empty array instead of being carried into it). No test of either file reached those
+  lines.
+- **How it was found:** `utilities/oms/oms_ptree.ex.c` moves its route arrays with it on every
+  insertion past the second; the first [ptree] case died in `oms_ptree_entry_add` on a node with
+  no route.
+- **Observable (before):** an IPv6 address built from an array was zeros and the array was
+  overwritten; an `oms_dt` table lost its contents when it grew. Whether any figure in a
+  document rested on either is not known; none of the validation cases uses IPv6 or grows a
+  table past its first allocation that I could establish, and that is a reading, not a run.
+- **Tests:** `netlab_refport_tests [memcopy]` (direction), `[ptree]` (ten cases that go through
+  it). Falsified by restoring the old order.
+
+### K66 — OUR prg_string_hash_table_keys_get handed out the table's own key storage
+
+- **Module:** refport (the prg shim)
+- **Status:** closed 2026-12-22, VERIFIED BY RUNNING IT
+- **Reference:** `kernel_include/prg_string_hash_funcs.h:46-50` -- "The elements in the list are
+  copies of the original strings. Therefore, when freeing the returned list, the client should
+  also free the strings themselves." The callers do: `utilities/oms/oms_rr.ex.c:250`, `:321`
+  (one key freed at a time), `:254` and `utilities/oms/oms_sv.ex.c:753` (the list destroyed with
+  its contents).
+- **Ours:** `sim/modules/refport/src/prg_c_shim.cpp` (`prg_string_hash_table_keys_get`)
+- **What differs:** ours. The list held pointers into the table's own `std::string` keys, under a
+  comment that said no reference site frees one. The first site that ran,
+  `oms_rr_info_update`, freed the inside of a `std::string` (AddressSanitizer: attempting free on
+  address which was not malloc()-ed).
+- **Tests:** `netlab_refport_tests [omsrr]`. Falsified by restoring the old body.
+
+### K67 — the reference's oms_buffer leaks three list headers for every pool and buffer it destroys
+
+- **Module:** refport (utilities/oms)
+- **Status:** open 2026-12-22, VERIFIED BY RUNNING IT -- the reference's, compiled and not patched
+- **Reference:** `utilities/oms/oms_buffer.ex.c:2011`, `:2024`, `:2108` (`:2015`, `:2028`, `:2112`
+  in our copy) empty the subpool list, the buffer list and the element list with
+  `prg_list_free`; `kernel_include/prg_list_funcs.h:31` says of that family "empty the list,
+  without deallocating the list itself", and `prg_list_destroy` is the one that does both. The
+  lists come from `prg_list_create` (`:244`, `:245`, `:1057`).
+- **Ours:** `sim/modules/refport/ref/src/oms_buffer.ex.c` (verbatim),
+  `sim/modules/refport/tests/test_ip_encap_v4.cpp` (the leak suppression that names the two
+  creating procedures)
+- **What differs:** nothing between the two sides, if the kernel does what its header says:
+  40 bytes here per list header, three per pool-and-buffer pair destroyed.
+- **Observable:** memory only. Measured by `netlab_refport_tests [omsbuffer]` under
+  LeakSanitizer: 120 bytes in 3 allocations for the one pool and one buffer the case builds.
+- **Tests:** `netlab_refport_tests [omsbuffer]`.

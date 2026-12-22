@@ -220,8 +220,8 @@ TEST_CASE("T-8: when the last adjacency leaves Up the CSNP and PSNP timers are c
     REQUIRE(a->num_up_neighbors == 1);
     REQUIRE(t.run(sec(40.0)));
     CHECK(a->num_up_neighbors == 0);
-    CHECK(!netlab::process::kp::op_ev_valid(a->csnp_timer));
-    CHECK(!netlab::process::kp::op_ev_valid(a->psnp_timer));
+    CHECK(!t.ev_armed(a->csnp_timer));
+    CHECK(!t.ev_armed(a->psnp_timer));
     CHECK(t.errors().empty());
 }
 
@@ -332,8 +332,8 @@ TEST_CASE("T-15: every router on a LAN sends periodic CSNPs, not only the DIS") 
     for (const char* name : {"A", "B", "C"}) {
         IntfFsm* fsm = t.fsm(name, 0, Level::L1);
         REQUIRE(fsm != nullptr);
-        CHECK(netlab::process::kp::op_ev_valid(fsm->csnp_timer));
-        CHECK(netlab::process::kp::op_ev_valid(fsm->psnp_timer));
+        CHECK(t.ev_armed(fsm->csnp_timer));
+        CHECK(t.ev_armed(fsm->psnp_timer));
     }
     CHECK(t.fsm("A", 0, Level::L1)->state == IntfState::DisOther);
     CHECK(t.errors().empty());
