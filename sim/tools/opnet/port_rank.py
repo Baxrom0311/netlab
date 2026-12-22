@@ -26,10 +26,16 @@ product already supplies does not drag in the reference's file for it), then aga
 reference's objects. A symbol with two reference definers is resolved to the first in path order
 and the model is flagged `ambiguous` so nobody plans around the figure without looking.
 
-WHAT THE CLOSURE CANNOT SEE: a model created BY NAME. `op_pro_create ("oms_simple_cpu", ...)` is a
-string, not a symbol, so oms_resource_manager's `+files` read 0 while the model it spawns needed
-five files and eight Oma_Ot_* names of its own. Read a model's `op_pro_create` calls before
-believing a 0; `--closure-of <child>` then gives the child's closure.
+MODELS CREATED BY NAME are followed. `op_pro_create ("oms_simple_cpu", ...)` is a string, not a
+symbol, so `nm` cannot see it: until 2026-12-22 oms_resource_manager's `+files` read 0 while the
+model it spawns needed five files and eight Oma_Ot_* names of its own. Every source is now also
+read (comments removed) for `op_pro_create` with a string literal, and a child the registry does
+not hold joins the closure as its own .pr.c, with everything that needs; a child that ships only
+as .pr.m, or whose .pr.c does not compile, is reported under `unres` as `model:<name>`. The
+`by-name` column counts the children a closure pulled in this way. WHAT IS STILL NOT SEEN: a call
+whose name is a variable (`op_pro_create (proc_model_name, ...)`); `--closure-of` lists each such
+call by file and line so that it is read rather than assumed away, and the model table marks the
+row `dynamic`.
 
 A source that does not compile contributes no object: a closure that needs a symbol only such a
 file defines reports the symbol under `unres`, which is the honest answer -- it cannot link today.
@@ -50,6 +56,7 @@ import collections
 import concurrent.futures
 import glob
 import os
+import re
 import subprocess
 import sys
 
@@ -96,6 +103,26 @@ def nm_symbols(path, dynamic=False):
         elif kind in 'TDBRCGSVW' or kind in 'iu':
             defined.add(name)
     return defined, undefined
+
+
+_COMMENT = re.compile(r'/\*.*?\*/', re.S)
+_PRO_CREATE = re.compile(r'\bop_pro_create\s*\(\s*("([A-Za-z0-9_]+)"|[^,)]*)')
+
+
+def created_by_name(path):
+    """(literal child names, [(line, text) of calls whose name is not a literal]) for one source.
+
+    Comments are blanked first, keeping the line numbers, so a commented-out call is not a call."""
+    with open(path, encoding='latin-1') as handle:
+        text = handle.read()
+    text = _COMMENT.sub(lambda m: re.sub(r'[^\n]', ' ', m.group(0)), text)
+    literal, dynamic = set(), []
+    for match in _PRO_CREATE.finditer(text):
+        if match.group(2):
+            literal.add(match.group(2))
+        else:
+            dynamic.append((text.count('\n', 0, match.start()) + 1, match.group(1).strip()))
+    return literal, dynamic
 
 
 def host_symbols():
@@ -184,17 +211,39 @@ def main(argv=None):
     for path in sources:
         by_base.setdefault(os.path.basename(path), path)
 
+    children, dynamic_calls = {}, {}
+    for path in sources:
+        children[path], dynamic_calls[path] = created_by_name(path)
+
     def carried(path):
         # The product carries a reference file when every external it defines is in the product.
         d = defines.get(path)
         return bool(d) and d <= product
 
+    by_name = {}  # start -> {child model: the file whose op_pro_create names it}
+
     def closure(start):
-        """(files beyond `start`, unresolved symbols, ambiguous symbols) for one source."""
+        """(files beyond `start`, unresolved symbols, ambiguous symbols) for one source.
+
+        A child created by name that the registry lacks is followed as a file; `by_name[start]`
+        records which were, and one with nothing to follow is unresolved as `model:<name>`."""
         seen, files, unresolved, ambiguous = {start}, [], set(), set()
         stack = [start]
+        pulled = by_name.setdefault(start, {})
         while stack:
             cur = stack.pop()
+            for child in sorted(children.get(cur, ())):
+                if child in have:
+                    continue
+                target = by_base.get(child + '.pr.c')
+                if target is None or target not in objects:
+                    unresolved.add('model:' + child)
+                    continue
+                pulled.setdefault(child, cur)
+                if target not in seen:
+                    seen.add(target)
+                    files.append(target)
+                    stack.append(target)
             for name in sorted(needs.get(cur, ())):
                 if name in product or name in host or name in defines.get(cur, ()) or name in LINKER_SYMBOLS:
                     continue
@@ -244,26 +293,29 @@ def main(argv=None):
     for m in missing:
         path = by_base.get(m + '.pr.c')
         if path is None:
-            rows.append((m, 'pr.m', '-', None, None, False))
+            rows.append((m, 'pr.m', '-', None, None, '', None))
             continue
         if path not in objects:
-            rows.append((m, 'pr.c', 'no', None, None, False))
+            rows.append((m, 'pr.c', 'no', None, None, '', None))
             continue
         files, unresolved, ambiguous = closure(path)
         new = [f for f in files if not carried(f)]
         model_closure[m] = (path, new, unresolved)
-        rows.append((m, 'pr.c', 'yes', len(new), len(unresolved), bool(ambiguous)))
+        dynamic = any(dynamic_calls.get(f) for f in [path] + files)
+        rows.append((m, 'pr.c', 'yes', len(new), len(unresolved),
+                     ('  ambiguous' if ambiguous else '') + ('  dynamic' if dynamic else ''),
+                     len(by_name[path])))
     rows.sort(key=lambda r: (-completes[r[0]], -to_one[r[0]], -names[r[0]], r[0]))
 
     def show(title, selected):
         print(title)
-        print('   %-30s %5s %9s %5s %6s %8s %6s %5s' %
-              ('process model', 'names', 'completes', 'to-1', 'source', 'compiles', '+files', 'unres'))
-        for m, src, comp, nfiles, nunres, amb in selected:
-            print('   %-30s %5d %9d %5d %6s %8s %6s %5s%s' %
+        print('   %-30s %5s %9s %5s %6s %8s %6s %5s %7s' %
+              ('process model', 'names', 'completes', 'to-1', 'source', 'compiles', '+files', 'unres', 'by-name'))
+        for m, src, comp, nfiles, nunres, flags, nchildren in selected:
+            print('   %-30s %5d %9d %5d %6s %8s %6s %5s %7s%s' %
                   (m, names[m], completes[m], to_one[m], src, comp,
                    '-' if nfiles is None else nfiles, '-' if nunres is None else nunres,
-                   '  ambiguous' if amb else ''))
+                   '-' if nchildren is None else nchildren, flags))
         print()
 
     show('== missing models, by devices completed, then brought to one short, then named (top %d)' % args.top,
@@ -332,6 +384,12 @@ def main(argv=None):
               % (os.path.relpath(path, root), len(files), sum(1 for f in files if not carried(f)), len(unresolved)))
         for f in files:
             print('   %s %s' % ('carried ' if carried(f) else 'NEEDED  ', os.path.relpath(f, root)))
+        for child, where in sorted(by_name[path].items()):
+            print('   by name     %s, created in %s' % (child, os.path.relpath(where, root)))
+        for f in [path] + files:
+            for line, text in dynamic_calls.get(f, ()):
+                print('   NOT FOLLOWED %s:%d op_pro_create (%s, ...): the name is not a literal'
+                      % (os.path.relpath(f, root), line, text))
         for name in sorted(unresolved):
             print('   unresolved  %s' % name)
         for name in sorted(ambiguous):

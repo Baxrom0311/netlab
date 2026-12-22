@@ -1,4 +1,6 @@
 #include <algorithm>
+#include <array>
+#include <atomic>
 #include <limits>
 #include <map>
 #include <set>
@@ -34,6 +36,60 @@ Network::Network(NetworkConfig cfg) : cfg_(cfg) {
 }
 
 Network::~Network() = default;
+
+bool Network::note_foreign_read(ObjId obj) {
+    std::lock_guard lk(attr_cross_mu_);
+    if (attr_runtime_written_.contains(obj)) return false;
+    attr_foreign_read_.insert(obj);
+    return true;
+}
+bool Network::note_shared_state_use(std::string_view name, kernel::PartitionId partition, bool write) {
+    std::lock_guard lk(attr_cross_mu_);
+    auto it = shared_state_use_.find(name);
+    if (it == shared_state_use_.end()) it = shared_state_use_.emplace(std::string(name), SharedUse{}).first;
+    it->second.partitions.insert(partition);
+    it->second.written = it->second.written || write;
+    return !(it->second.written && it->second.partitions.size() > 1);
+}
+bool Network::note_runtime_write(ObjId obj) {
+    std::lock_guard lk(attr_cross_mu_);
+    if (attr_foreign_read_.contains(obj)) return false;
+    attr_runtime_written_.insert(obj);
+    return true;
+}
+
+namespace {
+struct LifeHooks {
+    std::array<std::pair<Network::LifeHook, Network::LifeHook>, 8> hooks{};
+    std::atomic<std::size_t> count{0};
+};
+// Function-local, so an observer registering from another translation unit's static initialiser
+// finds it constructed.
+LifeHooks& life_hooks() {
+    static LifeHooks h;
+    return h;
+}
+}  // namespace
+
+void Network::observe_lifetimes(LifeHook created, LifeHook destroyed) {
+    LifeHooks& h = life_hooks();
+    const std::size_t i = h.count.load();
+    if (i >= h.hooks.size()) return;
+    h.hooks[i] = {created, destroyed};
+    h.count.store(i + 1);
+}
+
+Network::Life::Life(const Network* n) : net(n) {
+    LifeHooks& h = life_hooks();
+    for (std::size_t i = 0; i < h.count.load(); ++i)
+        if (h.hooks[i].first) h.hooks[i].first(net);
+}
+
+Network::Life::~Life() {
+    LifeHooks& h = life_hooks();
+    for (std::size_t i = h.count.load(); i-- > 0;)
+        if (h.hooks[i].second) h.hooks[i].second(net);
+}
 
 ObjId Network::new_object(ObjType t, std::string name, ObjId parent) {
     const auto id = static_cast<ObjId>(objects_.size());
@@ -547,52 +603,89 @@ KpStatus Network::run_until(SimTime end, bool final) {
     }
     if (final || sim_ended()) {
         const SimTime t = sim_->now();
-        for (auto& m : mods_) {
-            if (m->disabled_ || !m->intrpts_.endsim) continue;
-            if (auto p = post_type(*m, t, IntrptType::EndSim, 0, kInvalidObjId, std::numeric_limits<kernel::Priority>::max()); !p)
-                return p;
-        }
-        // The procedures scheduled for the end of the simulation (schedule_call_at_end), behind
-        // the endsim interrupts at the same time and priority. A procedure may schedule another
-        // for the end while it runs; that one gets a further round, and a model that does it
-        // without end is reported rather than looped on.
-        auto post_end_calls = [&]() -> KpResult<std::size_t> {
-            std::size_t posted = 0;
+        // The end of a run, in the reference kernel's order. MEASURED 2026-12-22 on OPNET Modeler
+        // 14.5.A (development kernel, -duration 1 -seed 11) with a probe written for the purpose
+        // (~/netlab-oracles/opnet/ema/src/NLENDmk.em.c, seven modes; captures beside it under
+        // refroot/endsim-order-k54-k56/). Until then this ran the endsim interrupts FIRST, and
+        // that was wrong (finding K54):
+        //   1. every procedure scheduled with OPC_INTRPT_SCHED_CALL_ENDSIM, one after another, in
+        //      the order they were scheduled across the WHOLE simulation -- two modules' calls at
+        //      t = 0 in the order the modules ran, then one scheduled at 0.25 by the second
+        //      module, then one scheduled at 0.5 by the first;
+        //   2. one scheduled from INSIDE such a procedure runs too, behind all of those;
+        //   3. only then the endsim interrupts, in module order;
+        //   4. one scheduled from inside an endsim interrupt is refused (`Cannot schedule endsim
+        //      procedure call during delivery of ENDSIM interrupts`), never runs, and the run goes
+        //      on to the next module's endsim interrupt.
+        // Ours in two respects. The tie between two modules scheduling at the same instant is
+        // module creation order here; the reference's is the order their events executed, which
+        // a partitioned run does not have. And the reference kernel LOSES one endsim interrupt,
+        // from the end of the module order, for every procedure of (2) -- with two of them a
+        // two-module network got no endsim interrupt at all. That is not reproduced (K59).
+        //
+        // Each procedure is posted and run to completion before the next is posted: the
+        // reference's models share file-scope state across modules in these procedures (the OT
+        // file of utilities/oms/oms_ot_support.ex.c is opened by one node and closed by the
+        // last), so the order has to hold between partitions, not only within one.
+        struct PendingCall {
+            ProcessorModule* module;
+            ProcessorModule::EndCall call;
+        };
+        auto take_end_calls = [&]() {
+            std::vector<PendingCall> pending;
             for (auto& m : mods_) {
                 std::vector<ProcessorModule::EndCall> calls;
                 calls.swap(m->end_calls_);
                 if (m->disabled_) continue;
-                for (auto& c : calls) {
-                    auto env = std::make_shared<ProcessorModule::Envelope>();
-                    env->type = IntrptType::Procedure;
-                    env->code = c.code;
-                    env->target = c.target;
-                    env->fn = std::move(c.fn);
-                    env->arg = c.arg;
-                    env->at_end = true;
-                    kernel::Message msg;
-                    msg.kind = static_cast<std::uint32_t>(IntrptType::Procedure);
-                    msg.a = static_cast<std::uint64_t>(static_cast<std::uint32_t>(c.code));
-                    msg.payload = std::move(env);
-                    if (!sim_->post(m->kid_, t, std::move(msg), std::numeric_limits<kernel::Priority>::max()))
-                        return kp_fail(KpError::Kernel);
-                    ++posted;
-                }
+                for (auto& c : calls) pending.push_back(PendingCall{m.get(), std::move(c)});
             }
-            return posted;
+            std::stable_sort(pending.begin(), pending.end(),
+                             [](const PendingCall& x, const PendingCall& y) { return x.call.at < y.call.at; });
+            return pending;
         };
-        if (auto p = post_end_calls(); !p) return kp_fail(p.error());
-        auto r2 = sim_->run_until(t);
-        for (int round = 0; r2; ++round) {
-            auto p = post_end_calls();
-            if (!p) return kp_fail(p.error());
-            if (*p == 0) break;
+        bool kernel_ok = true;
+        for (int round = 0; kernel_ok; ++round) {
+            auto pending = take_end_calls();
+            if (pending.empty()) break;
             if (round == 64) {
                 report(RunError{RunError::Kind::Kp, kInvalidObjId,
                                 "end-of-simulation procedures kept scheduling more of themselves; stopped after 64 rounds", t});
                 break;
             }
-            r2 = sim_->run_until(t);
+            for (auto& p : pending) {
+                auto& c = p.call;
+                auto env = std::make_shared<ProcessorModule::Envelope>();
+                env->type = IntrptType::Procedure;
+                env->code = c.code;
+                env->target = c.target;
+                env->fn = std::move(c.fn);
+                env->arg = c.arg;
+                env->at_end = true;
+                kernel::Message msg;
+                msg.kind = static_cast<std::uint32_t>(IntrptType::Procedure);
+                msg.a = static_cast<std::uint64_t>(static_cast<std::uint32_t>(c.code));
+                msg.payload = std::move(env);
+                if (!sim_->post(p.module->kid_, t, std::move(msg), std::numeric_limits<kernel::Priority>::max()))
+                    return kp_fail(KpError::Kernel);
+                if (!sim_->run_until(t)) {
+                    kernel_ok = false;
+                    break;
+                }
+            }
+        }
+        if (kernel_ok) {
+            delivering_endsim_.store(true, std::memory_order_relaxed);
+            for (auto& m : mods_) {
+                if (m->disabled_ || !m->intrpts_.endsim) continue;
+                if (auto p = post_type(*m, t, IntrptType::EndSim, 0, kInvalidObjId, std::numeric_limits<kernel::Priority>::max()); !p) {
+                    delivering_endsim_.store(false, std::memory_order_relaxed);
+                    return p;
+                }
+            }
+            kernel_ok = static_cast<bool>(sim_->run_until(t));
+            delivering_endsim_.store(false, std::memory_order_relaxed);
+            // Refused, and said so; nothing is left behind to run in a later call.
+            for (auto& m : mods_) m->end_calls_.clear();
         }
         finished_ = true;
         // The termination blocks, after the last endsim interrupt and before anything reads the
@@ -601,7 +694,7 @@ KpStatus Network::run_until(SimTime end, bool final) {
         // of the partitioning, so it is the same for every thread count. They run even when the
         // kernel ended badly - a counter that has to be flushed still has to be flushed.
         for (auto& m : mods_) m->run_terminations();
-        if (!r2) return kp_fail(KpError::Kernel);
+        if (!kernel_ok) return kp_fail(KpError::Kernel);
     }
     return {};
 }

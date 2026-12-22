@@ -103,16 +103,16 @@ TEST_CASE("T-31: shutting the DIS's interface cancels its timers and kills its n
     REQUIRE(c != nullptr);
     CHECK(c->state == IntfState::Dis);
     CHECK(c->num_up_neighbors == 2);
-    CHECK(netlab::process::kp::op_ev_valid(c->csnp_timer));
+    CHECK(t.ev_armed(c->csnp_timer));
     REQUIRE(t.run(sec(60.0)));
     CHECK(c->state == IntfState::Down);
     CHECK(c->neighbors.empty());
     CHECK(c->num_up_neighbors == 0);
     // All four of this level's timers are cancelled (spec 5.2).
-    CHECK(!netlab::process::kp::op_ev_valid(c->lan_iih_timer));
-    CHECK(!netlab::process::kp::op_ev_valid(c->wait_timer));
-    CHECK(!netlab::process::kp::op_ev_valid(c->csnp_timer));
-    CHECK(!netlab::process::kp::op_ev_valid(c->psnp_timer));
+    CHECK(!t.ev_armed(c->lan_iih_timer));
+    CHECK(!t.ev_armed(c->wait_timer));
+    CHECK(!t.ev_armed(c->csnp_timer));
+    CHECK(!t.ev_armed(c->psnp_timer));
     CHECK(t.errors().empty());
 }
 

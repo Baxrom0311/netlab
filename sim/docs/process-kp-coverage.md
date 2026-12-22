@@ -41,7 +41,7 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | intrpt | `op_intrpt_port_deregister` | implemented | yes | 2 |  |
 | intrpt | `op_intrpt_type_register` | implemented | yes | 25 | a port registration wins over a type one |
 | intrpt | `op_intrpt_clear_self` | implemented | yes | 1 | cancels the pending self interrupts of the current process |
-| ev | `op_ev_valid` | implemented | yes | 1037 |  |
+| ev | `op_ev_valid` | implemented | yes | 1037 | pending or executing; false once executed or cancelled (measured, K56) |
 | ev | `op_ev_pending` | partial | yes | 329 | cross-partition: pending while the kernel can still revoke it |
 | ev | `op_ev_cancel` | partial | yes | 631 | cross-partition: only while a cancellation can overtake the event |
 | ev | `op_ev_cancel_if_pending` | implemented | yes | 95 |  |
@@ -108,7 +108,7 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | pk | `op_pk_encap_pk_get` | implemented | yes | 0 | removes and returns the payload (our op_pk_decap) |
 | pk | `op_pk_encap_pk_access` | implemented | yes | 41 |  |
 | pk | `op_pk_encap_flag_set` | implemented | yes | 30 | bit index 0..31, on this layer |
-| pk | `op_pk_encap_flag_is_set` | implemented | yes | 153 | true for this layer or any it encapsulates (oms_rr.h:132) |
+| pk | `op_pk_encap_flag_is_set` | implemented | yes | 153 | true for this layer or any it encapsulates, through the payload or a packet-valued field (oms_rr.h:132) |
 | pk | `op_pk_ici_set` | implemented | yes | 117 |  |
 | pk | `op_pk_ici_get` | implemented | yes | 301 |  |
 | pk | `op_pk_priority_set` | implemented | yes | 23 |  |

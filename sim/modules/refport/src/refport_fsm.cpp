@@ -31,6 +31,7 @@
 
 #include "netlab/process/kp.hpp"
 #include "netlab/process/module.hpp"
+#include "netlab/refport/ref_state.hpp"
 #include "netlab/refport/unimplemented.hpp"
 
 extern "C" {
@@ -212,6 +213,14 @@ void RefProcess::run_invocation(std::size_t state_index, bool entering) {
     dflt_index_ = -1;
     // Finding K50: decided from the network as built, not from who ran first, so the refusal is
     // the same in every partitioning that would have needed it and at every thread count.
+    // Finding K50, the lifetime half: the reference's statics are one set per process and belong
+    // to the Network that began while no other was alive (src/ref_state.cpp).
+    if (calls_ == 0 && !owns_reference_state(module().network())) {
+        static thread_local std::string what;
+        what = std::string(model_.name) +
+               " in a second Network while another is alive (the reference library's state is one per process)";
+        unimplemented(what.c_str());
+    }
     if (calls_ == 0 && model_.network_wide_state) {
         const process::ProcessorModule& self = module();
         for (const auto& other : self.network().modules()) {

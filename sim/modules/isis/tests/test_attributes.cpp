@@ -410,7 +410,7 @@ TEST_CASE("T-33: the simulation-efficiency guard stops the periodic timers befor
         REQUIRE(!csnps.empty());
         CHECK_THAT(csnps.back(), Catch::Matchers::WithinAbs(80.0, 1e-9));
         // The PSNP tick has no guard at all, so it is still armed at the end of the run.
-        CHECK(netlab::process::kp::op_ev_valid(t.fsm("A", 0, Level::L1)->psnp_timer));
+        CHECK(t.ev_armed(t.fsm("A", 0, Level::L1)->psnp_timer));
         CHECK(t.errors().empty());
     }
     SECTION("on a LAN the chain is re-armed by the election, so the phase is 25 + k x 10") {
@@ -433,7 +433,7 @@ TEST_CASE("T-33: the simulation-efficiency guard stops the periodic timers befor
         // Whatever the phase, no PDU goes out at or after the stop time.
         for (const double at : iihs) CHECK(at < 100.0);
         for (const double at : t.sent_times("A", PduType::L1Csnp)) CHECK(at < 100.0);
-        CHECK(netlab::process::kp::op_ev_valid(t.fsm("A", 0, Level::L1)->psnp_timer));
+        CHECK(t.ev_armed(t.fsm("A", 0, Level::L1)->psnp_timer));
         CHECK(t.errors().empty());
     }
 }
