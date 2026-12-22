@@ -123,6 +123,22 @@ extern "C" const char* __lsan_default_suppressions() {
            // each, per pool and per buffer destroyed. The reference's own defect (finding K67).
            "leak:oms_buffer_pool_create_storage\n"
            "leak:oms_buffer_create_storage\n"
+           // oms_bgutil_attr_definer decomposes the packet-size string (ref/src/
+           // oms_bgutil_attr_definer.pr.c:176) and never frees the list
+           "leak:attr_def_bgutil_traf_config_parse\n"
+           // oms_buffer_pool_demo: a packet the insertion criterion refuses is neither queued nor
+           // destroyed (ref/src/oms_buffer_pool_demo.pr.c:326-333), and the end state destroys
+           // buffers while the pool holds packets, not buffers (:462-467), so each buffer's
+           // processing flag (:232) outlives it: finding K93
+           "leak:oms_buffer_pool_demo.pr.c\n"
+           // smart_mac_config's contention table and sets (ref/src/smart_mac_config.pr.c:133-136,
+           // :426-434): the model has no termination block
+           "leak:smart_mac_config.pr.c\n"
+           // docsis_attribute_definer's profile names: each table's default entry allocates one
+           // and, for PHS, overwrites it with a literal at once (ref/src/
+           // docsis_attribute_definer.pr.c:254-255); a modulation row's overhead names (:1031)
+           // are looked up and dropped. No termination block frees the rest.
+           "leak:docsis_attribute_definer.pr.c\n"
            ;
 }
 

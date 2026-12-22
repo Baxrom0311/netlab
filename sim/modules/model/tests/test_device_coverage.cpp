@@ -22,10 +22,14 @@
 #include <set>
 #include <sstream>
 #include <variant>
+#include <cstdio>
 #include <string>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+
+#include <fcntl.h>
+#include <unistd.h>
 
 #include "json_codec.hpp"
 #include "netlab/model/coverage.hpp"
@@ -338,12 +342,21 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     // 82 -> 74. one_short_txfree 36 -> 31 IS THE CONTROL MOVING, AND BY EXACTLY ITS OWN MEMBERS:
     // five of the eight devices are transceiver-free configuration objects that were on that list,
     // and they left it by becoming complete; no device joined it. 36 - 5 = 31.
-    CHECK(have.size() == 110);          // process models in the assembled registry
-    CHECK(c.model_complete == 73);      // D1
-    CHECK(c.buildable == 67);           // D2
-    CHECK(one_short == 68);             // devices exactly one process model short
-    CHECK(one_short_txfree == 31);      // ...of which transceiver-free (the pre-mapping D2 route)
-    CHECK(one_short_d2 == 54);          // ...of which D2 the moment that model lands, under the mapping
+    // Moved 2026-12-23 by the tail's second round: five more generated models, each the only model
+    // one device lacked -- oms_bgutil_attr_definer (oms_bgutil_attrib_definer_adv),
+    // oms_buffer_pool_demo (oms_buffer_pool_demo, whose three simple_source modules were already
+    // here), starburst_end_sim_info (its own device), smart_mac_config (smac_config) and
+    // docsis_attribute_definer (DOCSIS_Attribute_Config). Registry 110 -> 115, D1 73 -> 78, D2
+    // 67 -> 72, one short 68 -> 63, one_short_d2 54 -> 49, partial 254 -> 253 (the buffer-pool
+    // demo, which had its sources), uncovered 74 -> 70. one_short_txfree 31 -> 26: THE CONTROL
+    // MOVES AGAIN BY EXACTLY ITS OWN MEMBERS -- all five devices are transceiver-free and were on
+    // that list, and none joined it.
+    CHECK(have.size() == 115);          // process models in the assembled registry
+    CHECK(c.model_complete == 78);      // D1
+    CHECK(c.buildable == 72);           // D2
+    CHECK(one_short == 63);             // devices exactly one process model short
+    CHECK(one_short_txfree == 26);      // ...of which transceiver-free (the pre-mapping D2 route)
+    CHECK(one_short_d2 == 49);          // ...of which D2 the moment that model lands, under the mapping
     // The relationships, which must hold whatever those three become.
     CHECK(c.devices == 401);
     CHECK(c.module_less == 4);
@@ -352,8 +365,8 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     CHECK(c.model_complete + c.partial + c.uncovered == c.devices);
     // The two remaining rows of the census table in node-models.md. The identity above fixes
     // their sum and not the split, so the table was published with two rows nothing asserted.
-    CHECK(c.partial == 254);
-    CHECK(c.uncovered == 74);
+    CHECK(c.partial == 253);
+    CHECK(c.uncovered == 70);
     // Every model-complete device has an empty missing list and every other device has a non-empty
     // one: the predicate and the list say the same thing.
     std::size_t complete = 0;
@@ -584,7 +597,7 @@ TEST_CASE("every buildable device instantiates", "[devices][coverage]") {
     // The figure the document publishes for D2. It moves only when a transceiver mapping or a new
     // model lands, and when it moves this line is what makes somebody say so.
     CHECK(buildable.size() == c.buildable);
-    CHECK(c.buildable == 67);  // pinned with the census above and with node-models.md 2a
+    CHECK(c.buildable == 72);  // pinned with the census above and with node-models.md 2a
 }
 
 TEST_CASE("a buildable device is exercised, not merely constructed", "[devices][coverage]") {
@@ -769,7 +782,8 @@ struct TailRun {
 };
 TailRun run_tail_device(const char* device, const char* module_name, const char* model, double seconds,
                         const std::function<void(process::Network&, process::ObjId)>& before,
-                        const std::function<void(process::Network&, const TailRun&)>& after) {
+                        const std::function<void(process::Network&, const TailRun&)>& after,
+                        bool final = false) {
     const auto lib = load_library();
     const NodeModel* nm = nullptr;
     for (const auto* x : devices_of(lib))
@@ -784,7 +798,7 @@ TailRun run_tail_device(const char* device, const char* module_name, const char*
     r.module = inst->module(module_name);
     REQUIRE(net.attr(r.module, "process model") == process::AttrValue{std::string(model)});
     if (before) before(net, r.module);
-    (void)net.run_until(SimTime::from_seconds(seconds), false);
+    (void)net.run_until(SimTime::from_seconds(seconds), final);
     r.ended = net.sim_ended();
     r.end_message = net.end_message();
     for (const auto& e : net.errors()) r.errors.push_back(e.message);
@@ -796,6 +810,35 @@ TailRun run_tail_device(const char* device, const char* module_name, const char*
     r.invocations = root->engine().invocations();
     if (after) after(net, r);
     return r;
+}
+}  // namespace
+
+// oms_data_def's lookup, from the reference's utilities/oms/oms_data_def.ex.c in refport. Declared
+// here rather than included: the header reaches vos.h, which C++ cannot compile, and the entry is
+// only compared with null.
+extern "C" void* oms_data_def_entry_access(const char* category_name, const char* entry_name);
+
+namespace {
+// What `fn` writes to standard output (file descriptor 1): starburst_end_sim_info's printf.
+std::string tail_stdout(const std::function<void()>& fn) {
+    const auto path = std::filesystem::temp_directory_path() /
+                      ("netlab_cov_stdout_" + std::to_string(::getpid()) + ".txt");
+    std::fflush(stdout);
+    const int saved = ::dup(1);
+    const int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    REQUIRE(saved >= 0);
+    REQUIRE(fd >= 0);
+    ::dup2(fd, 1);
+    ::close(fd);
+    fn();
+    std::fflush(stdout);
+    ::dup2(saved, 1);
+    ::close(saved);
+    std::ifstream in(path);
+    std::stringstream ss;
+    ss << in.rdbuf();
+    std::filesystem::remove(path);
+    return ss.str();
 }
 }  // namespace
 
@@ -866,6 +909,71 @@ TEST_CASE("the library devices the tail models completed run, and do what their 
         CHECK(r.errors.empty());
         CHECK(r.state == "WAIT");
         CHECK(r.invocations == 1);
+    }
+    // Round 2 (2026-12-23): five more, each the only model its device lacked.
+    SECTION("oms_bgutil_attrib_definer_adv: publishes its background-traffic configuration in oms_data_def") {
+        void* entry = nullptr;
+        const auto r = run_tail_device("oms_bgutil_attrib_definer_adv", "bgutil_attr_def", "oms_bgutil_attr_definer",
+                                       1.0, {}, [&](process::Network&, const TailRun&) {
+                                           entry = oms_data_def_entry_access("Bgutil Traffic Config",
+                                                                             "Bgutil Traffic Config");
+                                       });
+        CHECK(r.errors.empty());
+        CHECK(r.state == "parse");
+        CHECK(entry != nullptr);
+    }
+    SECTION("DOCSIS_Attribute_Config: registers as the profile object and publishes the profile tables") {
+        bool registered = false;
+        void* fallback = nullptr;
+        void* pmd = nullptr;
+        const auto r = run_tail_device(
+            "DOCSIS_Attribute_Config", "attribute_definer", "docsis_attribute_definer", 1.0, {},
+            [&](process::Network& net, const TailRun& t) {
+                for (const auto& e : net.registry().entries_of(net.object(t.module).parent))
+                    if (e.module == t.module)
+                        if (auto it = e.attrs.find("protocol"); it != e.attrs.end())
+                            registered = it->second == process::AttrValue{std::string("docsis_profile_attribute_object")};
+                fallback = oms_data_def_entry_access("PHS Profiles", "DefaultPHS#");
+                pmd = oms_data_def_entry_access("Physical Media Overhead Profiles", "Long Data Frames Overhead");
+            });
+        CHECK(r.errors.empty());
+        CHECK(r.end_message.empty());
+        CHECK(r.state == "parse");
+        CHECK(registered);
+        CHECK(fallback != nullptr);  // the entry the definer adds for a name no row has
+        CHECK(pmd != nullptr);       // a declared default row
+    }
+    SECTION("smac_config: alone, it finds no SMART MAC module and ends the run in the reference's words") {
+        const auto r = run_tail_device("smac_config", "smac_config", "smart_mac_config", 1.0, {}, {});
+        CHECK(r.ended);
+        CHECK(r.end_message.find("No Smart MAC modules/nodes located in the network.") != std::string::npos);
+        CHECK(r.state == "idle");
+    }
+    SECTION("starburst_end_sim_info: prints its benchmark line at the end of the run") {
+        // Elapsed time 0 (a run reads no wall clock), one executed event -- the endsim interrupt
+        // itself, which the reference's count includes -- and the model's own rate of 0 for an
+        // elapsed time of 0. Neither `bench_title` nor `net_name` is set, so the title is empty.
+        TailRun r;
+        const std::string out = tail_stdout([&] {
+            r = run_tail_device("starburst_end_sim_info", "proc", "starburst_end_sim_info", 1.0, {}, {}, true);
+        });
+        CHECK(r.errors.empty());
+        CHECK(r.invocations == 1);
+        CHECK(out == "BENCHMARK\t\t0\t1\t0\n");
+    }
+    SECTION("oms_buffer_pool_demo: three simple sources into the pool, each stream's delay recorded") {
+        std::vector<std::size_t> samples;
+        const auto r = run_tail_device("oms_buffer_pool_demo", "buffer_pool_demo", "oms_buffer_pool_demo", 10.0, {},
+                                       [&](process::Network& net, const TailRun& t) {
+                                           for (int k = 0; k < 3; ++k) {
+                                               const auto* st = net.local_stat(t.module, "Strm Queuing Delay", k);
+                                               samples.push_back(st ? st->size() : 0);
+                                           }
+                                       });
+        INFO("samples " << samples[0] << " " << samples[1] << " " << samples[2]);
+        CHECK(r.errors.empty());
+        CHECK(r.state == "wait");
+        CHECK(samples == std::vector<std::size_t>{10, 10, 10});
     }
 }
 
