@@ -378,6 +378,7 @@ GENERATED = [
     'utilities/oms/oms_bgutil_attr_definer.pr.m',
     'utilities/oms/oms_buffer_pool_demo.pr.m',
     'tcp/tcp_traffic_analyzer.pr.m',
+    'example_networks/parallel_simulations/starburst_end_sim_info.pr.m',
 ]
 
 # The files the decoder does not read through, by name: every one is a large protocol model's

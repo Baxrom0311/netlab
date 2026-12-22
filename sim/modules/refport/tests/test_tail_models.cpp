@@ -13,6 +13,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -24,6 +28,9 @@
 #include "netlab/process/module.hpp"
 #include "netlab/refport/ref_process.hpp"
 #include "tail_c_probe.h"
+
+#include <fcntl.h>
+#include <unistd.h>
 
 using namespace netlab;
 using namespace netlab::process;
@@ -942,4 +949,77 @@ TEST_CASE("oms_buffer_pool_demo serves the same at every thread count",
             INFO("partitions " << partitions << ", threads " << threads);
             CHECK(delays(partitions, threads) == base);
         }
+}
+
+// ---- starburst_end_sim_info ---------------------------------------------------------------------
+
+namespace {
+// What `fn` writes to standard output (file descriptor 1), the model's printf included.
+std::string captured_stdout(const std::function<void()>& fn) {
+    const auto path = std::filesystem::temp_directory_path() /
+                      ("netlab_tail_stdout_" + std::to_string(::getpid()) + ".txt");
+    std::fflush(stdout);
+    const int saved = ::dup(1);
+    const int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    REQUIRE(saved >= 0);
+    REQUIRE(fd >= 0);
+    ::dup2(fd, 1);
+    ::close(fd);
+    fn();
+    std::fflush(stdout);
+    ::dup2(saved, 1);
+    ::close(saved);
+    std::ifstream in(path);
+    std::stringstream ss;
+    ss << in.rdbuf();
+    std::filesystem::remove(path);
+    return ss.str();
+}
+}  // namespace
+
+TEST_CASE("starburst_end_sim_info prints its benchmark line at the end of the run, and only then",
+          "[refport][tail][starburst_end_sim_info]") {
+    // `begsim intrpt` is off, so the first invocation, which runs the initial state's enter
+    // executives, is the endsim interrupt. The Catcher's begsim is an event the kernel executes
+    // before it. The line: title, elapsed 0 (a run reads no wall clock), the executed events --
+    // the Catcher's begsim and the endsim itself, which the reference's count includes -- and a
+    // rate of 0, the model's own guard for an elapsed time of 0.
+    Run r;
+    const std::string out = captured_stdout([&] {
+        r = run({.model = "starburst_end_sim_info",
+                 .seconds = 5.0,
+                 .catcher = true,
+                 .setup = [](Network& net, ObjId) { net.set_sim_attr("bench_title", AttrValue{std::string("star")}); }});
+    });
+    INFO(out << " | " << joined(r.errors) << " | " << joined(r.driver_errors));
+    CHECK(r.errors.empty());
+    CHECK(r.invocations == 1);
+    CHECK(out == "BENCHMARK\tstar\t0\t2\t0\n");
+}
+
+TEST_CASE("starburst_end_sim_info falls back on net_name, and prints the same however it is run",
+          "[refport][tail][starburst_end_sim_info][determinism]") {
+    const std::string a = captured_stdout([] {
+        (void)run({.model = "starburst_end_sim_info",
+                   .seconds = 5.0,
+                   .setup = [](Network& net, ObjId) { net.set_sim_attr("net_name", AttrValue{std::string("hub")}); }});
+    });
+    CHECK(a.rfind("BENCHMARK\thub\t0\t", 0) == 0);
+    for (std::uint32_t threads : {1u, 2u, 4u, 8u}) {
+        INFO("threads " << threads);
+        CHECK(captured_stdout([&] {
+                  (void)run({.model = "starburst_end_sim_info",
+                             .seconds = 5.0,
+                             .threads = threads,
+                             .setup = [](Network& net, ObjId) {
+                                 net.set_sim_attr("net_name", AttrValue{std::string("hub")});
+                             }});
+              }) == a);
+    }
+}
+
+// Two partitions: the executed-event count read at one partition's endsim depends on how far the
+// other has got, so op_sim_info_get refuses it by name (ctest netlab_refport_refuses_starburst_two).
+TEST_CASE("starburst_end_sim_info in a run of two partitions is refused by name", "[.starburst_two_abort]") {
+    (void)run({.model = "starburst_end_sim_info", .seconds = 1.0, .partitions = 2, .threads = 2});
 }

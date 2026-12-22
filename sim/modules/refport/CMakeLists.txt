@@ -42,6 +42,7 @@ add_library(netlab_refport
   ref/src/pnni_overload_proc.pr.c
   ref/src/oms_bgutil_attr_definer.pr.c
   ref/src/oms_buffer_pool_demo.pr.c
+  ref/src/starburst_end_sim_info.pr.c
   ref/src/oms_stat_support.ex.c
   ref/src/oms_gw.ex.c
   ref/src/isakmp_support.ex.c
@@ -376,6 +377,7 @@ set(NETLAB_REFPORT_TAIL_MODELS
   ref/src/oms_packet_discarder.pr.c
   ref/src/oms_bgutil_attr_definer.pr.c
   ref/src/oms_buffer_pool_demo.pr.c
+  ref/src/starburst_end_sim_info.pr.c
 )
 set_source_files_properties(${NETLAB_REFPORT_TAIL_MODELS}
   TARGET_DIRECTORY netlab_refport
@@ -844,6 +846,12 @@ add_test(NAME netlab_refport_refuses_cpu_two_partitions
           "-DNETLAB_MESSAGE=oms_resource_manager in more than one partition (it keeps network-wide state in file-scope variables)"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_cpu_two_partitions PROPERTIES TIMEOUT 120)
+add_test(NAME netlab_refport_refuses_starburst_two_partitions
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.starburst_two_abort]
+          "-DNETLAB_MESSAGE=op_sim_info_get (OPC_SIM_INFO_EXECUTED_EVENTS) with more than one partition"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_starburst_two_partitions PROPERTIES TIMEOUT 120)
 set_tests_properties(netlab_refport_oma_ot_refusal PROPERTIES TIMEOUT 120)
 
 # Requires EVERY object in this library to resolve. An ordinary link does not: a static archive

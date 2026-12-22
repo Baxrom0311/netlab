@@ -208,7 +208,8 @@ const std::vector<KpCoverageRow> kRows = {
     {"sim", "op_sim_error", I, true, 136, "abort ends the simulation; others log/report"},
     {"sim", "op_sim_debug", A, true, 336, "SimE_Debug, as a Network flag rather than a -debug option; off by default"},
     {"sim", "op_sim_at_end", I, true, 2, "endsim phase or the termination blocks"},
-    {"sim", "op_sim_info_get", A, true, 17, "only OPC_SIM_INFO_OUTPUT_FILE_NAME, from the simulation attribute of that name"},
+    {"sim", "op_sim_info_get", A, true, 17, "OPC_SIM_INFO_OUTPUT_FILE_NAME, from the simulation attribute of that name; the numeric kinds are op_sim_info_get_dbl"},
+    {"sim", "op_sim_info_get_dbl", A, false, 0, "our addition: the numeric kinds of op_sim_info_get. ELAPSED_TIME is the fixed 0.0 (no run reads the wall clock); EXECUTED_EVENTS the kernel's count, Unimplemented with more than one partition, as the reference's parallel kernel refuses its event counts"},
     {"sim", "op_sim_base_time_get", I, true, 2, "`base time` simulation attribute; negative when unset"},
     {"sim", "op_sim_anim", I, true, 33, "`animation` simulation attribute"},
     // prg

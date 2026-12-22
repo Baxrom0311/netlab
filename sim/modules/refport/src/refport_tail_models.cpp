@@ -108,6 +108,13 @@ void* _op_tcp_traffic_analyzer_alloc(::VosT_Poolmem_Class_Desc* obtype, int init
 void _op_tcp_traffic_analyzer_terminate(void);
 void _op_tcp_traffic_analyzer_diag(void);
 void _op_tcp_traffic_analyzer_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+// The entry points ref/src/starburst_end_sim_info.pr.c defines.
+void starburst_end_sim_info(void);
+::VosT_Poolmem_Class_Desc* _op_starburst_end_sim_info_init(int* init_block_ptr);
+void* _op_starburst_end_sim_info_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_starburst_end_sim_info_terminate(void);
+void _op_starburst_end_sim_info_diag(void);
+void _op_starburst_end_sim_info_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
 }  // extern "C"
 
 namespace netlab::refport {
@@ -195,6 +202,35 @@ const FsmDef& oms_buffer_pool_demo_table() {
         from_prm(d, prm::index_of("oms_buffer_pool_demo"));
         d.doc = "The reference's own oms_buffer_pool_demo, generated from utilities/oms/oms_buffer_pool_demo.pr.m "
                 "by the reference's op_mko: a shared oms buffer pool serving one buffer per input stream.";
+        return d;
+    }();
+    return def;
+}
+
+// example_networks/parallel_simulations/starburst_end_sim_info: the one process of its own
+// device, a measuring object. `endsim intrpt` is on and `begsim intrpt` off, so its one state
+// `init` is first entered at the end of the run, where it reads the elapsed time and the executed
+// events and prints `BENCHMARK <title> <elapsed> <events> <events per second>` to standard output
+// (ref/src/starburst_end_sim_info.pr.c:104-121). Elapsed time is the fixed 0.0 here, which its
+// own code guards ("unlikely but better safe": the rate is then 0); the executed events are the
+// kernel's, and with more than one partition the read is refused by name
+// (kp::op_sim_info_get_dbl says why).
+const FsmDef& starburst_end_sim_info_table() {
+    static const FsmDef def = [] {
+        // Read from ref/src/starburst_end_sim_info.pr.c by sim/tools/opnet/pr_fsm_table.py.
+        FsmDef d;
+        d.model = "starburst_end_sim_info";
+        d.initial = "init";
+        d.states = {
+            {"init", false, "e0", "x0", ""},
+        };
+        d.transitions = {
+        };
+        // The .pr.m's interrupt settings and declared defaults (ref_prm_defaults.inc).
+        from_prm(d, prm::index_of("starburst_end_sim_info"));
+        d.doc = "The reference's own starburst_end_sim_info, generated from "
+                "example_networks/parallel_simulations/starburst_end_sim_info.pr.m by the reference's op_mko: prints "
+                "a benchmark line at the end of the run.";
         return d;
     }();
     return def;
@@ -460,6 +496,7 @@ NETLAB_REF_MODEL(kOmsPacketDiscarder, oms_packet_discarder);
 NETLAB_REF_MODEL(kPnniOverloadProc, pnni_overload_proc);
 NETLAB_REF_MODEL(kOmsBgutilAttrDefiner, oms_bgutil_attr_definer);
 NETLAB_REF_MODEL(kOmsBufferPoolDemo, oms_buffer_pool_demo);
+NETLAB_REF_MODEL(kStarburstEndSimInfo, starburst_end_sim_info);
 #undef NETLAB_REF_MODEL
 
 // A model's compound attributes, with the default rows its .pr.m declares, on a module that does
@@ -478,7 +515,7 @@ process::KpStatus register_tail_models(process::ProcessModelRegistry& reg) {
     process::KpStatus first_failure{};
     for (const RefModel* m : {&kTestFlowParameters, &kNoAttributes, &kAtAttributeDefiner, &kDistSource,
                               &kJamPulseProc, &kSimpleJammerSource, &kOmsPacketDiscarder, &kPnniOverloadProc,
-                              &kOmsBgutilAttrDefiner, &kOmsBufferPoolDemo}) {
+                              &kOmsBgutilAttrDefiner, &kOmsBufferPoolDemo, &kStarburstEndSimInfo}) {
         auto r = reg.add(m->name, [m] { return std::unique_ptr<process::Process>(std::make_unique<RefProcess>(*m)); });
         if (!r && first_failure) first_failure = r;
     }

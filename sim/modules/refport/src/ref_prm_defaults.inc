@@ -156,3 +156,8 @@ NETLAB_PRM_MODEL("tcp_traffic_analyzer", true, false,
     {Op::Symbol, 0, "Enabled", nullptr, 0, 1.0, nullptr},
     {Op::Symbol, 0, "Disabled", nullptr, 0, 0.0, nullptr},
 )
+
+// example_networks/parallel_simulations/starburst_end_sim_info.pr.m
+NETLAB_PRM_MODEL("starburst_end_sim_info", false, true,
+    // no model attributes
+)

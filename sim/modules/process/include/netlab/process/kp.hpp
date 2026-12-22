@@ -449,11 +449,21 @@ bool op_sim_debug();
 // True while the kernel is in the end-of-simulation phase: an endsim interrupt is being
 // delivered, or the run has finished and the termination blocks are running.
 bool op_sim_at_end();
-// What op_sim_info_get can be asked for. Only OPC_SIM_INFO_OUTPUT_FILE_NAME is evidenced in the
-// studied installation (8 call sites, every one of them building a report file name), so nothing
-// else of the reference's OPC_SIM_INFO_* list is named here.
-enum class SimInfo : std::uint8_t { OutputFileName };
+// What op_sim_info_get can be asked for. OPC_SIM_INFO_OUTPUT_FILE_NAME has 8 call sites in the
+// studied installation, every one of them building a report file name; ELAPSED_TIME and
+// EXECUTED_EVENTS are asked for by example_networks/parallel_simulations/starburst_end_sim_info.
+// Nothing else of the reference's OPC_SIM_INFO_* list is named here.
+enum class SimInfo : std::uint8_t { OutputFileName, ElapsedTime, ExecutedEvents };
 KpResult<std::string> op_sim_info_get(SimInfo which);
+// The numeric kinds. ElapsedTime is the wall-clock time the run has taken, and no run reads the
+// wall clock (sim/CONTRACT.md, "Engineering rules": no wall-clock in anything that affects
+// results): it is the fixed 0.0. There is deliberately no switch that answers the real clock --
+// the value goes to a model, which may write it anywhere or branch on it, so nothing here could
+// keep it out of the results. ExecutedEvents is the kernel's count of executed events, the one
+// executing included as the reference's is, with one partition; with more, the partitions run concurrently and the count at the moment of the call
+// depends on the threads, so it is Unimplemented, as the reference's own parallel kernel does
+// not support its event-count procedures (kernel_include/ev_prim_prototypes.h:109-114).
+KpResult<double> op_sim_info_get_dbl(SimInfo which);
 // The network's base (calendar) time in seconds, from the `base time` simulation attribute.
 // Negative means undefined, which is what the reference's callers test for.
 double op_sim_base_time_get();

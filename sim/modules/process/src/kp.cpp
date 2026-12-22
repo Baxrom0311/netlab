@@ -1362,6 +1362,21 @@ bool op_sim_at_end() {
 }
 // `utilities/oms/oms_ext_file_support.ex.c:83` asks for OPC_SIM_INFO_OUTPUT_FILE_NAME and builds a
 // file name from it; the value is a simulation attribute here, as it is there.
+KpResult<double> op_sim_info_get_dbl(SimInfo which) {
+    NETLAB_KP_CTX(m);
+    switch (which) {
+        case SimInfo::ElapsedTime: return 0.0;  // kp.hpp says why it is fixed
+        case SimInfo::ExecutedEvents:
+            if (m->network().config().partitions > 1) return kp_fail(KpError::Unimplemented);
+            // The kernel counts an event once it has run (scheduler.cpp), and the reference's
+            // count includes the one executing: oms_sim_stat_collect corrects for exactly that
+            // ("This event is being double counted as it is included both in op_sim_info_get and
+            // in op_ev_count", utilities/oms/oms_sim_stat_collect.pr.c:176-180).
+            return static_cast<double>(m->network().sim().events_executed() + 1);
+        case SimInfo::OutputFileName: break;
+    }
+    return kp_fail(KpError::InvalidArgument);
+}
 KpResult<std::string> op_sim_info_get(SimInfo which) {
     NETLAB_KP_CTX(m);
     if (which != SimInfo::OutputFileName) return kp_fail(KpError::InvalidArgument);
