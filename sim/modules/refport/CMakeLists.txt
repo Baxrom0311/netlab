@@ -61,7 +61,19 @@ add_library(netlab_refport
   ref/src/ams_basetraf_supp.ex.c
   ref/src/oms_basetraf.ex.c
   ref/src/oms_bgutil.ex.c
-  ref/src/oms_pipeline.ex.c)
+  ref/src/oms_pipeline.ex.c
+  ref/src/ip_higher_layer_proto_reg_sup.ex.c
+  ref/src/ip_mcast_support.ex.c
+  ref/src/ip_rte_slot.ex.c
+  ref/src/ip_sim_attr_cache.ex.c
+  ref/src/umts_gtp_support.ex.c
+  ref/src/oms_buffer.ex.c
+  ref/src/oms_dim_stat_support.ex.c
+  ref/src/oms_dl.ex.c
+  ref/src/oms_log_support.ex.c
+  ref/src/oms_path_support.ex.c
+  ref/src/oms_ptree.ex.c
+  ref/src/oms_rr.ex.c)
 
 target_include_directories(netlab_refport PUBLIC include ref/include)
 # vos.h:31 is `#error ** Missing host type definition **` unless one host macro is set; of the
@@ -240,6 +252,45 @@ set_source_files_properties(ref/src/oms_bgutil.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS
     "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:GNU>:-Wno-pedantic>;$<$<C_COMPILER_ID:Clang>:-Wno-format-pedantic>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+
+# The support tier, 2026-12-22: twelve files that sit in every remaining model's link closure. Nine
+# need nothing beyond the block above. Counts are from a syntax-only pass on this machine, GCC 15.2
+# and Clang 21.1.8, with the target's own include path and defines.
+#
+# ref/src/oms_buffer.ex.c -- -Wswitch, 3 switches (:589, :1231, :1359), both compilers. The first
+#   two are over OmsT_Buffer_Stat_Type and leave out the standard-deviation statistic and the
+#   enumeration's own count; the third is over the insert procedure's verdict and leaves out the
+#   three values the loop above it has already acted on. The reference's code, correct as written.
+# ref/src/oms_dl.ex.c -- 6 sites (:108 .. :184), GCC alone, under -Wpedantic: the result of
+#   prg_dl_sym_get, a `void*`, cast to a procedure type. That is what a symbol lookup is, and ISO C
+#   has no other spelling for it. GCC has no narrower switch than -Wno-pedantic for this class;
+#   measured, it hides these six sites in the file and nothing else.
+# ref/src/oms_ptree.ex.c -- 1 site (:2753), both compilers under different names: a `void*`
+#   printed with `%x` through a cast to `unsigned int`. On the 32-bit host the reference was
+#   written for that is the whole pointer; here it is half of one, in a debugging print
+#   (oms_ptree_print) that returns nothing. The reference's defect, finding K61.
+set_source_files_properties(
+  ref/src/ip_higher_layer_proto_reg_sup.ex.c
+  ref/src/ip_mcast_support.ex.c
+  ref/src/ip_rte_slot.ex.c
+  ref/src/ip_sim_attr_cache.ex.c
+  ref/src/umts_gtp_support.ex.c
+  ref/src/oms_dim_stat_support.ex.c
+  ref/src/oms_log_support.ex.c
+  ref/src/oms_path_support.ex.c
+  ref/src/oms_rr.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+set_source_files_properties(ref/src/oms_buffer.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-switch")
+set_source_files_properties(ref/src/oms_dl.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-pedantic>")
+set_source_files_properties(ref/src/oms_ptree.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-pointer-to-int-cast>;$<$<C_COMPILER_ID:Clang>:-Wno-void-pointer-to-int-cast>")
 
 # ref/src/oms_tan.ex.c needs one class the block above does not cover, and it is a DEFECT in the
 # reference rather than a style the relaxation was written for. oms_tan.ex.c:687 tests
@@ -504,7 +555,8 @@ add_executable(netlab_refport_tests
   tests/test_pr_pointer.cpp
   tests/test_placeholder_models.cpp
   tests/test_oms_resource.cpp
-  tests/test_kp_wired.cpp)
+  tests/test_kp_wired.cpp
+  tests/test_oms_ptree.cpp)
 target_link_libraries(netlab_refport_tests PRIVATE netlab_refport Catch2::Catch2WithMain)
 add_test(NAME netlab_refport_tests COMMAND netlab_refport_tests)
 
