@@ -361,7 +361,7 @@ With tests, in the same commit, and all of it Qt-free:
 `tests/test_selection.cpp`, `tests/test_commands.cpp` and `tests/test_hostile.cpp` carry the cases;
 `netlab_ui_core_tests` is 131 cases / 6822 assertions after them, up from 125 / 6658 before
 this branch - 128 / 6770 after the editor's own three additions, then one case from the fidelity
-review (the subnet's hit shape) and two from the cost review (`DeleteObjects`, `scope_chain_of`).
+review (the subnet's hit shape) and two from the cost review (`DeleteObjects`, `scope_chain_of`). (Count recorded 2026-12-11 in `4509b778`.)
 
 One function was added to the frame: `DocumentHost::submit_coalescing` (section 3.5), with
 `Editor::submit_coalescing` beside `Editor::submit`.
@@ -371,7 +371,7 @@ One function was added to the frame: `DocumentHost::submit_coalescing` (section 
 `netlab_ui_canvas_tests`, Catch2 with its own `main()` (a `QApplication` has to exist before the
 first widget), `QT_QPA_PLATFORM=offscreen`. **47 test cases, 1540 assertions**,
 measured by running the binary at this revision - 25 cases / 617 assertions when this section
-was written, the rest added by the two reviews of section 8.2 and 8.3.
+was written, the rest added by the two reviews of section 8.2 and 8.3. (Counts recorded 2026-12-11 in `4509b778`.)
 
 Gestures are **real Qt events** - `QMouseEvent`, `QWheelEvent`, `QKeyEvent` sent to the view's
 viewport through `QApplication::sendEvent`, which is where a `QAbstractScrollArea` receives them.
@@ -439,16 +439,16 @@ and `Up` walking round a cycle for ever (3.9) were both found by the test that n
 
 | what was broken | what failed |
 |---|---|
-| the drag never coalesces (every move its own `submit`) | 3 cases, 7 assertions, in `netlab_ui_canvas_tests` |
-| the 3-pixel drag threshold removed | 1 case, 2 assertions (the trembling hand) |
-| `MoveNode` no longer answers `NothingToDo` | 1 case, 5 assertions, in `netlab_ui_core_tests` - and **nothing** in the canvas's |
+| the drag never coalesces (every move its own `submit`) | 3 cases, 7 assertions, in `netlab_ui_canvas_tests` (Count recorded 2026-12-11 in `20753fca`.) |
+| the 3-pixel drag threshold removed | 1 case, 2 assertions (the trembling hand) (Count recorded 2026-12-11 in `20753fca`.) |
+| `MoveNode` no longer answers `NothingToDo` | 1 case, 5 assertions, in `netlab_ui_core_tests` - and **nothing** in the canvas's (Count recorded 2026-12-11 in `20753fca`.) |
 | a subnet measured as a circle again | 13 assertions in 1 canvas case, 3 in 1 `netlab_ui_core_tests` case |
 | the half-drawn link's end not dropped | 5 assertions, 1 canvas case |
 | the delete line counting commands instead of links, and the breadcrumb's count off by one | 3 assertions, 2 canvas cases |
 | the far-coordinate guard removed (both halves of it) | 5 assertions, 1 canvas case, two of them "another object is still clickable" |
 | a scope fallback keeping the old sheet's origin | 4 assertions, 1 canvas case |
 | `Place from palette` live for a current-but-unselected row | 1 assertion, 1 canvas case |
-| a delete submits one command per object again | 5 assertions in 2 cases: the counting editor was told 100 times instead of once, the undo menu read `delete node_9`, and one undo no longer brought the sheet back |
+| a delete submits one command per object again | 5 assertions in 2 cases: the counting editor was told 100 times instead of once, the undo menu read `delete node_9`, and one undo no longer brought the sheet back (Count recorded 2026-12-11 in `0a4c9e22`.) |
 | the name search scans the document per candidate again | 1 case, 1 assertion - and the figure in it: a placement into 4000 nodes went from 36 ms to **575 ms** |
 | the parent chain is walked with a linear search per step again | 1 case, 1 assertion - an edit at 4000 subnets deep went from 39 ms to **1631 ms** |
 
@@ -511,7 +511,7 @@ at night, and a test that fails for a reason that is not in the code gets switch
 
 - `netlab_ui_canvas_tests`: 37 cases, 958 assertions, leak-free under LeakSanitizer (widgets are
   parented or on the stack). 20 consecutive runs, plus `--order rand` and `--order decl`: no
-  failure, no flake.
+  failure, no flake. (Count recorded 2026-12-11 in `4b87cf7b`.)
 - **Clang 21**, same options, separate build directory: all four UI targets build with **no
   warning**, and `netlab_ui_canvas_tests`, `netlab_ui_core_tests` and `netlab_ui_frame_tests` all
   pass there. Re-run after the fidelity review on Ubuntu clang 21.1.8: no warning, and
@@ -519,11 +519,11 @@ at night, and a test that fails for a reason that is not in the code gets switch
 - `-DNETLAB_BUILD_UI=OFF` (the default), clean build directory, re-checked after the fidelity
   review because it changed `sim/ui/core`: configures with no mention of Qt in the log, `ui/app`
   is not added to the build at all, and `netlab_ui_core_tests` builds and passes there - 129
-  cases, 6778 assertions.
+  cases, 6778 assertions. (Count recorded 2026-12-11 in `4b87cf7b`.)
 - `netlab_ui_core_tests` after the changes of section 6: 128 cases, 6770 assertions, pass - and
-  **129 cases, 6778 assertions** after the fidelity review's subnet-shape case, re-measured here.
+  **129 cases, 6778 assertions** after the fidelity review's subnet-shape case, re-measured here. (Counts recorded 2026-12-11 in `4b87cf7b`.)
 - `netlab_ui_frame_tests` after `submit_coalescing`: 41 cases, 4509 assertions, pass - re-measured
-  unchanged after the fidelity review, which touched nothing the frame reads.
+  unchanged after the fidelity review, which touched nothing the frame reads. (Count recorded 2026-12-11 in `4b87cf7b`.)
 - The whole tree, `-DNETLAB_BUILD_UI=ON`, GCC 15 with ASan and UBSan and
   `-Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror`: **35 of 35 suites pass**, no warning,
   1102 s wall with `ctest -j4` (the two Ethernet validation gates are 719 s and 1102 s of that and
@@ -718,7 +718,7 @@ The first wave's list, plus what this review added:
   assertions in the first wave), leak-free under LeakSanitizer (widgets are parented or on the
   stack), in **both** builds. The first wave ran it 20 times consecutively; this review ran it 12
   times consecutively, four times with `--order rand` and once with `--order decl`, all green - no
-  failure, no flake. The suite is 38 s in `ctest`, most of that the measurements of 8.4 to 8.6.
+  failure, no flake. The suite is 38 s in `ctest`, most of that the measurements of 8.4 to 8.6. (Counts recorded 2026-12-11 in `06f9aeb0`.)
 - **Clang 21** (21.1.8), same options, separate build directory: all four UI targets build with
   **no warning**, and `netlab_ui_canvas_tests`, `netlab_ui_core_tests` and
   `netlab_ui_frame_tests` all pass there. Re-run at this revision: 305 targets, no warning, and
@@ -727,10 +727,10 @@ The first wave's list, plus what this review added:
   `FETCHCONTENT_FULLY_DISCONNECTED=ON`; a fresh configure tries to clone them and this machine has
   no network.)
 - `netlab_ui_core_tests` after the changes of section 6: 128 cases, 6770 assertions, pass; **130
-  cases and 6814 assertions** after this review's two additions to that layer.
+  cases and 6814 assertions** after this review's two additions to that layer. (Counts recorded 2026-12-11 in `0a4c9e22`.)
 - `netlab_ui_frame_tests` after `submit_coalescing`: 41 cases, 4509 assertions, pass; **43 cases
   and 4533 assertions** after the sheet fix of 8.3 and its two cases, pass in both builds and in
-  `--order rand`.
+  `--order rand`. (Counts recorded 2026-12-11 in `e5109da7`.)
 - The whole tree, `-DNETLAB_BUILD_UI=ON`, GCC 15 with ASan and UBSan and
   `-Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror`: **35 of 35 suites pass**, no warning,
   1102 s wall with `ctest -j4` (the two Ethernet validation gates are 719 s and 1102 s of that and

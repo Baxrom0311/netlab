@@ -6,6 +6,8 @@ the real OPNET 14.5.A standard model library on this machine (`~/opnet_std/std/`
 notes in `docs/opnet-study/`. No OPNET code, comments or documentation text is reproduced; only names,
 numbers, orderings and behaviour described in my own words.
 
+UNREPRODUCIBLE (2026-12-08, `1bac784c`): the "small Python tokenizer for the binary attribute tables" was not committed.
+
 Verification legend used on every fact:
 
 - `[F: <file>]` the fact was read in that file (generated C `.pr.c`, `.ex.c`, `.h`, or the strings /

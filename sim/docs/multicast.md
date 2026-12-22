@@ -323,7 +323,7 @@ installed, before anything in it has been used.
 
 ## 11. Tests
 
-`netlab_multicast_tests`, 173 cases:
+`netlab_multicast_tests`, 173 cases: (Count recorded 2026-12-10 in `b478a49a`.)
 
 | File | Covers |
 |---|---|

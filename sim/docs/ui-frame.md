@@ -327,7 +327,7 @@ cases when this section was written, the rest added by the robustness review tha
 then by the canvas's cost review, which found the attribute sheet quadratic in the SIZE OF THE
 SCHEMA and, worth more than the fix, found that this suite's own cost case could not have seen
 it: it built a document wide in the wrong dimension. Both the fix and a case that fails without
-it are here.
+it are here. (Count recorded 2026-12-11 in `4509b778`.)
 
 They drive the frame the way a user does - find the `QAction`, trigger it, look at what the
 document and the widgets then say - rather than calling internal helpers:
@@ -377,7 +377,7 @@ tabs and no menus. Write your editor's tests the same way.
 
 One check worth repeating when you touch the frame: the tests were confirmed non-vacuous by
 mutation - replacing the undo menu's text with a constant `"Undo"` fails 3 assertions in 2 test
-cases.
+cases. (Count recorded 2026-12-11 in `25d371e3`.)
 
 UNREPRODUCIBLE (2026-12-11, `25d371e3`): a hand mutation that is not in the tree.
 

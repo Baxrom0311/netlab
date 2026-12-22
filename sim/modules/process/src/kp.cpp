@@ -281,6 +281,10 @@ KpResult<Evhandle> op_intrpt_schedule_call(SimTime at, int code, std::function<v
 KpResult<Evhandle> op_intrpt_schedule_call(double at_seconds, int code, std::function<void(void*)> fn, void* arg) {
     return op_intrpt_schedule_call(SimTime::from_seconds(at_seconds), code, std::move(fn), arg);
 }
+KpStatus schedule_call_at_endsim(int code, std::function<void(void*)> fn, void* arg) {
+    NETLAB_KP_CTX(m);
+    return m->schedule_call_at_end(code, std::move(fn), arg);
+}
 KpStatus op_intrpt_force_remote(int code, ObjId module) {
     NETLAB_KP_CTX(m);
     return m->force_remote(code, module);
@@ -1281,7 +1285,7 @@ bool op_sim_at_end() {
     ProcessorModule* m = cur();
     if (!m) return false;
     const Interrupt* in = m->current_interrupt();
-    return (in && in->type == IntrptType::EndSim) || m->network().finished();
+    return (in && in->type == IntrptType::EndSim) || m->in_end_call() || m->network().finished();
 }
 // `utilities/oms/oms_ext_file_support.ex.c:83` asks for OPC_SIM_INFO_OUTPUT_FILE_NAME and builds a
 // file name from it; the value is a simulation attribute here, as it is there.

@@ -837,7 +837,7 @@ configuration for as long as it needs it.
 
 Every figure above came from a test in `sim/modules/atm/tests/`, built with GCC 15 and Clang at
 `-O0` with ASan and UBSan on, and the whole module is 100 test cases and 3782 assertions -
-the builder's, plus both reviews' own suites, measured on the merged tree:
+the builder's, plus both reviews' own suites, measured on the merged tree: (Count recorded 2026-12-11 in `4e659332`.)
 
 | Figure | Where |
 |---|---|
@@ -879,7 +879,7 @@ an assertion, and nothing a test checks was changed.
 ThreadSanitizer` lines in the output. That build was itself warning-free. The determinism tests
 in the suite run the four-thread, four-partition path, so the race check has real threads to look
 at and not only single-threaded code. This closes open item 18, which the first version of this
-document left open.
+document left open. (Count recorded 2026-12-11 in `576e9068`.)
 
 ### 14.1 Cost, measured
 
@@ -969,7 +969,7 @@ determinism work in section 13.1. The module's suite is 85 test cases and 3 571 
 hidden `[.cost]` and `[.wide]` tests are additional and run on request. The module's own suite
 was run again at the final commit of the review in all three configurations - 85 cases and 3 571
 assertions passing under GCC with ASan and UBSan, under Clang with ASan and UBSan, and under
-ThreadSanitizer with no race.
+ThreadSanitizer with no race. (Counts recorded 2026-12-11 in `b647c24f`.)
 
 ## 15. Confirmed against the real install
 

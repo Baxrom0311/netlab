@@ -66,8 +66,19 @@ std::string read_file(const fs::path& p) {
 
 // Measured by the D3 case below and pinned here so that a device gaining or losing a transceiver
 // object is a change somebody has to make on purpose.
-constexpr std::size_t kPtTxObjects = 1264;
-constexpr std::size_t kPtRxObjects = 1264;
+// 1264 -> 1266 on 2026-12-22: ethernet_lan_probe_adv and tr_pkt_analyzer_adv, one of each apiece.
+constexpr std::size_t kPtTxObjects = 1266;
+constexpr std::size_t kPtRxObjects = 1266;
+
+// The reference's CPU never frees what a CPU is made of (finding K53 (f)): 610 bytes in 12
+// allocations over the two devices below that carry one, measured in this binary on 2026-12-22.
+// sim/modules/refport/tests/test_ip_encap_v4.cpp says why these are suppressed by the reference's
+// own procedure names rather than fixed; the same two names, for the same reason.
+extern "C" const char* __lsan_default_suppressions();
+extern "C" const char* __lsan_default_suppressions() {
+    return "leak:oms_simple_cpu\n"
+           "leak:oms_resource_manager\n";
+}
 
 std::vector<model::Model> load_library() {
     std::vector<fs::path> files;
@@ -252,18 +263,33 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     // 91 -> 92. It is the only one of the six that moves, because that model is not a reference
     // node model and so makes no device model-complete - D1, D2 and the three "one short" figures
     // are properties of the 404 reference models and this is not one of them.
-    CHECK(have.size() == 92);           // process models in the assembled registry
-    CHECK(c.model_complete == 47);      // D1
-    CHECK(c.buildable == 44);           // D2
-    CHECK(one_short == 87);             // devices exactly one process model short
+    // Moved 2026-12-22 by the resource tier: `oms_resource_manager` and the `oms_simple_cpu` it
+    // spawns, with the three placeholder models `ip_system_management`, `legacy_protocols` and
+    // `router_security`. Registry 92 -> 97. D1 47 -> 50: `ethernet_lan_probe_adv`,
+    // `ethernet_pkt_analyzer_adv` and `tr_pkt_analyzer_adv`, each of which lacked only the manager.
+    // D2 44 -> 46, not 47: `ethernet_pkt_analyzer_adv` has four-channel transceivers and is
+    // refused with the station (the refusal case below names it). one_short 87 -> 91 is the net of
+    // three devices leaving the list and seven joining it -- devices that were two short and
+    // named one of the five. one_short_d2 72 -> 75.
+    // one_short_txfree DID NOT MOVE and is the control: not one of the 36 transceiver-free
+    // one-short devices names any of the five models, so a change here that moved it would be
+    // counting something else.
+    CHECK(have.size() == 97);           // process models in the assembled registry
+    CHECK(c.model_complete == 50);      // D1
+    CHECK(c.buildable == 46);           // D2
+    CHECK(one_short == 91);             // devices exactly one process model short
     CHECK(one_short_txfree == 36);      // ...of which transceiver-free (the pre-mapping D2 route)
-    CHECK(one_short_d2 == 72);          // ...of which D2 the moment that model lands, under the mapping
+    CHECK(one_short_d2 == 75);          // ...of which D2 the moment that model lands, under the mapping
     // The relationships, which must hold whatever those three become.
     CHECK(c.devices == 401);
     CHECK(c.module_less == 4);
     CHECK(c.model_complete >= c.module_less);   // D1 contains D0
     CHECK(c.buildable <= c.model_complete);     // D2 is a subset of D1
     CHECK(c.model_complete + c.partial + c.uncovered == c.devices);
+    // The two remaining rows of the census table in node-models.md. The identity above fixes
+    // their sum and not the split, so the table was published with two rows nothing asserted.
+    CHECK(c.partial == 255);
+    CHECK(c.uncovered == 96);
     // Every model-complete device has an empty missing list and every other device has a non-empty
     // one: the predicate and the list say the same thing.
     std::size_t complete = 0;
@@ -408,7 +434,11 @@ TEST_CASE("what the mapping refuses, it refuses by name", "[devices][coverage][t
     std::map<std::string, std::vector<std::string>, std::less<>> refused;
     for (const auto& d : c.per_device)
         if (d.model_complete() && !d.buildable()) refused.emplace(d.name, d.unbuildable);
-    REQUIRE(refused.size() == 3);
+    // Four since 2026-12-22: `ethernet_pkt_analyzer_adv` became model-complete with
+    // `oms_resource_manager` and has the station's four-channel transceivers.
+    REQUIRE(refused.size() == 4);
+    CHECK(refused.count("ethernet_pkt_analyzer_adv") == 1);
+    CHECK(refused["ethernet_pkt_analyzer_adv"].front().find("4 channels") != std::string::npos);
     CHECK(refused.count("ethernet_station_adv") == 1);
     CHECK(refused.count("ethernet8_switched_pkt_analyzer_adv") == 1);
     CHECK(refused.count("ethernet2_bridge_adv") == 1);
@@ -481,7 +511,7 @@ TEST_CASE("every buildable device instantiates", "[devices][coverage]") {
     // The figure the document publishes for D2. It moves only when a transceiver mapping or a new
     // model lands, and when it moves this line is what makes somebody say so.
     CHECK(buildable.size() == c.buildable);
-    CHECK(c.buildable == 44);  // pinned with the census above and with node-models.md 2a
+    CHECK(c.buildable == 46);  // pinned with the census above and with node-models.md 2a
 }
 
 TEST_CASE("a buildable device is exercised, not merely constructed", "[devices][coverage]") {
@@ -576,10 +606,68 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
     // so every one of them is instantiated and RUN here -- the reference's own token-ring MAC
     // through this kernel in fourteen devices of the library, for a simulated second each, with the
     // live point-to-point transmitter and receiver statistics asked of the running modules.
-    CHECK(ran == 36);
+    // 38 since 2026-12-22: `ethernet_lan_probe_adv` and `tr_pkt_analyzer_adv`, whose CPU the case
+    // after this one looks inside.
+    CHECK(ran == 38);
     // The point transmitter and receiver objects those 36 devices hold between them.
     CHECK(pttx == kPtTxObjects);
     CHECK(ptrx == kPtRxObjects);
+}
+
+// D3 for the two devices the resource tier made buildable is not "the run returned". Each carries
+// a `cpu` module running the reference's oms_resource_manager, and what the reference's source
+// says must hold after begsim is asserted of the running device:
+//   * the manager ran its forced `Spawn` state once and is blocked in `Wait`
+//     (utilities/oms/oms_resource_manager.pr.c:146-182);
+//   * the oms_simple_cpu child it created registered ONE process on the node under protocol
+//     "resource", type "CPU" (utilities/oms/oms_simple_cpu.pr.c:346-355), which is what
+//     Oms_Resource_Handle_Get looks for (utilities/oms/oms_resource_support.ex.c:213-217);
+//   * with a `resource handle` pointer in it, i.e. Oms_Resource_Handle_Create returned -- which it
+//     does only with the `Resource Parameters` the model's attribute declarer built, since the
+//     device document gives the module no attributes.
+TEST_CASE("the devices oms_resource_manager completed run the reference's CPU",
+          "[devices][coverage][resource]") {
+    const auto lib = load_library();
+    const auto devices = devices_of(lib);
+    for (const char* name : {"ethernet_lan_probe_adv", "tr_pkt_analyzer_adv"}) {
+        INFO("device " << name);
+        const NodeModel* nm = nullptr;
+        for (const auto* x : devices)
+            if (x->name == name) nm = x;
+        REQUIRE(nm != nullptr);
+        process::Network net(process::NetworkConfig{});
+        auto env = std::make_shared<apps::AppsEnv>();
+        register_everything(net, env);
+        ethernet::EthShared shared;
+        ethernet::EthShared::install(net, shared);
+        auto inst = model::instantiate_device(net, *nm);
+        REQUIRE(inst.has_value());
+        const process::ObjId cpu = inst->module("cpu");
+        REQUIRE(net.attr(cpu, "process model") == process::AttrValue{std::string("oms_resource_manager")});
+        CHECK_FALSE(net.attr_exists(cpu, "Resource Parameters"));  // the document gave it none
+        REQUIRE(net.run_until(SimTime::from_ms(10)));
+        CHECK(net.attr_exists(cpu, "Resource Parameters"));        // the declarer did
+
+        process::ProcessorModule* m = net.module(cpu);
+        REQUIRE(m != nullptr);
+        process::Process* root = m->process(m->root());
+        REQUIRE(root != nullptr);
+        CHECK(root->engine().state_name() == "Wait");
+        CHECK(root->engine().invocations() == 1);
+
+        const process::ObjId node = net.object(cpu).parent;
+        const auto found = net.registry().discover(
+            node, "",
+            {{"protocol", process::AttrValue{std::string("resource")}},
+             {"resource type", process::AttrValue{std::string("CPU")}}});
+        REQUIRE(found.size() == 1);
+        const auto entry = net.registry().entry(found.front());
+        REQUIRE(entry.has_value());
+        CHECK(entry->module == cpu);
+        const auto handle = entry->pointers.find("resource handle");
+        REQUIRE(handle != entry->pointers.end());
+        CHECK(handle->second != nullptr);
+    }
 }
 
 // ---- two library devices joined by a link (finding K43) ----------------------------------------

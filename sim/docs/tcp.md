@@ -484,7 +484,7 @@ obvious next one and needs no new tooling.
 
 ## Tests
 
-`netlab_tcp_tests` (Catch2), 76 cases:
+`netlab_tcp_tests` (Catch2), 76 cases: (Count recorded 2026-12-10 in `a5bfba40`.)
 
 | file | what it pins |
 |---|---|

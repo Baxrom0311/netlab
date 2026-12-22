@@ -26,6 +26,10 @@ struct ProcessorModule::Envelope {
     double stat_value = 0;
     std::function<void(void*)> fn;   // Procedure interrupts
     void* arg = nullptr;
+    // A procedure scheduled for the end of the simulation (ProcessorModule::schedule_call_at_end).
+    // Delivered in the end-of-simulation phase with the endsim interrupts, so the rule that drops
+    // an event later than op_sim_end's cutoff does not apply to it.
+    bool at_end = false;
 };
 
 namespace detail {

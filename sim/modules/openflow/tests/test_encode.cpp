@@ -185,7 +185,9 @@ TEST_CASE("the round-trip comparison can fail: one corrupted byte is caught",
         CHECK_FALSE(compare(v.bytes, lengthened).equal);
     }
     UNSCOPED_INFO("single-byte mutations: " << mutated << ", caught: " << caught);
-    CHECK(mutated > 10000);
+    // sim/docs/openflow.md publishes this count; it is the total length of the 143 vectors, so it
+    // moves when a vector is added, and then the document's figure has to move with it.
+    CHECK(mutated == 31690);
     CHECK(caught == mutated);  // every single-byte flip must be detected
 }
 

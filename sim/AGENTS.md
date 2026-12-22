@@ -77,7 +77,8 @@ producer in the tree - two cost harnesses kept outside the repository, "throwawa
 1000-seed sweep, scratch copies - and one published MD5 that 17 later commits to the module had
 made stale without anything noticing. The repair round committed producers for the widest of them
 (`netlab-validate sweep`, and `[.][measure]` cases in the wireless and framerelay suites); the
-ledger now holds 73 such rows in 29 documents, and every one is labelled in place
+ledger held 73 such rows in 29 documents after that round and 76 in 32 after the next (three
+uncommitted tokenizers found by reading the rows nobody had read), every one labelled in place
 (`python3 sim/tools/audit/figure_provenance.py` prints the current count). Put the harness in a `[.][measure]` case or `bench/`, record
 the command, and never publish a hash that no test asserts and no committed program prints.
 
@@ -102,9 +103,13 @@ may be used in full. The one condition is marking the provenance.**
   defects are already recorded: `docsis_msg_support.ex.c:771`, `tpal.h:58`, `isakmp_support.ex.c:80`.
 - **Anything with no analogue aborts by name.** Never a silent no-op, never a plausible zero. A green
   build must not be readable as working behaviour.
-- **Do not port a model that cannot work.** `oms_resource_manager` clears every bar and its whole
-  body creates a model that does not compile; porting it publishes something that looks like it
-  unblocks 158 devices and does nothing. Same for `tpal_v3` while its interfaces do not build.
+- **Do not port a model that cannot work.** `tpal_v3` clears every bar and is refused while the
+  interfaces it dispatches to do not build; porting it publishes something that looks like it
+  unblocks 214 devices and does nothing. **And measure "cannot work" before writing it down.**
+  This rule named `oms_resource_manager` as its example until 2026-12-22, on the grounds that the
+  model it spawns "does not compile". `oms_simple_cpu.pr.c` compiles under both compilers with no
+  diagnostic; what it needed was five more files in its link closure, which
+  `sim/tools/opnet/port_rank.py` reports for any model. Both are ported now (finding K52).
 
 ## 7a. Both compilers, or the bar is not the bar (added 2026-12-21)
 

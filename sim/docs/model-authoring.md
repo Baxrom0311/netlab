@@ -210,7 +210,7 @@ job, and doing it here would mean writing a second C++ front end that disagrees 
 Separately and by hand — not as a test, because it needs a toolchain — the unit emitted for a model
 with something in all six blocks was compiled by GCC 15.2.0 against the real headers with
 `-Wall -Wextra -Werror`, to confirm that the text is not merely as expected but is C++. It compiles
-clean.
+clean. (Count recorded 2026-12-17 in `09e733f8`.)
 
 UNREPRODUCIBLE (2026-12-14, `c377ce3d`): done by hand, as the text says; no command was recorded.
 
@@ -361,17 +361,17 @@ from the diagnostic block only when asked, is answered from the cache the second
 first, produces a different key for one changed character, refuses to load over a name the registry
 already holds, and gives bit-identical results at 1/2 partitions and 1/2/4 threads. A deliberate
 syntax error in one state's exit block is reported by the compiler as `test.nlm/idle.exit:...`,
-which is the input 3.4 needs.
+which is the input 3.4 needs. (Count recorded 2026-12-17 in `00c8a796`.)
 
 The same suite passes in the **optimised build** (Release, `-DNETLAB_SANITIZE=OFF`), where the
-artefact is built with `-O2` and no sanitizers: 97 cases / 4123 assertions.
+artefact is built with `-O2` and no sanitizers: 97 cases / 4123 assertions. (Count recorded 2026-12-17 in `00c8a796`.)
 
 It was also run in the **ThreadSanitizer** build
 (`-DNETLAB_SANITIZE=OFF -DNETLAB_TSAN=ON`), where `NETLAB_MODEL_HOST_FLAGS` becomes
 `-fsanitize=thread` and the artefact is built with it: 97 cases / 4123 assertions, no race
 reported, the authored model's cross-partition determinism case included. Those two builds are the
 only thing that exercises the flag-tracking machinery, which is why they were run rather than
-reasoned about.
+reasoned about. (Count recorded 2026-12-17 in `00c8a796`.)
 
 The cases that need a compiler ask for one first and **skip** rather than fail, so the suite passes
 on a machine with no toolchain. The cases that need none — which models carry code, what happens
@@ -620,7 +620,7 @@ cases are this work's, in four new files: 11 for the buffer, 8 for the lexer, 12
 and their commit, 14 for the diagnostics) and `netlab_ui_process_tests` **73 cases / 1548
 assertions**
 (14 of those cases are this work's). All 38 ctest suites pass on this branch, the two long gates
-included.
+included. (Counts recorded 2026-12-17 in `57bec25b`.)
 
 ## 4. What this costs, stated before it is paid
 
