@@ -196,6 +196,10 @@ KpStatus op_intrpt_force_remote(int code, ObjId module);
 KpStatus op_intrpt_disable(IntrptType type, int index, bool discard_pending = false);
 KpStatus op_intrpt_enable(IntrptType type, int index);
 KpStatus op_intrpt_enable_all();
+// The priority of a self interrupt of the current module by code; higher runs first among the
+// module's events of one instant, after node and module priority (measured, finding K72). Any
+// other interrupt type is refused: ProcessorModule::set_intrpt_priority says why.
+KpStatus op_intrpt_priority_set(IntrptType type, int code, std::int32_t priority);
 // Cancels the pending self interrupts of the current process (every one of the module when the
 // handle is invalid); returns how many were cancelled.
 KpResult<std::size_t> op_intrpt_clear_self();

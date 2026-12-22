@@ -106,7 +106,43 @@ PolicerVerdict Policer::offer(SimTime now, std::uint64_t bits) {
     }
 
     advance_to(now, /*count_efficient=*/true);
+    return count(bits);
+}
 
+PolicerVerdict Policer::offer_lazy(SimTime now, std::uint64_t bits, std::optional<ClosedInterval>& closed) {
+    closed.reset();
+    c_.frames_offered += 1;
+    c_.bits_offered += bits;
+    if (mode_ == RateMode::ZeroCir) {
+        c_.frames_tagged += 1;
+        c_.bits_forwarded += bits;
+        return PolicerVerdict::Excess;
+    }
+    // PORTED from frms_frad_conn_v2.pr.c:1181-1197 and :1318-1363 (the reference's source, used
+    // with permission; see sim/CONTRACT.md). The three statements are its own, in its order:
+    // write the counter dated at the boundary that has gone by, recompute the boundary, reset.
+    const SimTime next = next_interval_start();
+    if (next != SimTime::max() && now > next) {
+        closed = ClosedInterval{counter_, next};
+        // `total_meas_intvls_elapsed = ceil (total_time_elapsed / Tc)` and
+        // `next = total_meas_intvls_elapsed * Tc + conn_process_start_time`. The reference takes
+        // that branch only when more than one Tc has gone by since the old boundary and adds one
+        // Tc otherwise; for `now` in (next, next + Tc] the two give the same lattice point, so
+        // one form serves. `since > 0` here, because `now > next >= start_`.
+        const std::int64_t t = interval_.ps();
+        const std::int64_t since = now.ps() - start_.ps();
+        const std::int64_t k = since / t + (since % t != 0 ? 1 : 0);
+        const std::int64_t was = (interval_start_.ps() - start_.ps()) / t;
+        interval_start_ = SimTime::from_ps(start_.ps() + (k - 1) * t);
+        counter_ = 0;
+        const auto crossed = static_cast<std::uint64_t>(k - 1 - was);
+        c_.intervals_closed += crossed;
+        c_.efficient_intervals += crossed;
+    }
+    return count(bits);
+}
+
+PolicerVerdict Policer::count(std::uint64_t bits) {
     // The whole frame is counted first, and the counted value is what is tested. A frame that
     // is discarded keeps its bits in the counter.
     counter_ += bits;

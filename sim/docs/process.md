@@ -399,6 +399,39 @@ and scalars in module order. Bucketing and the OPNET collection modes (`sum`, `s
 `sample mean`) are the reader's job (`results::BucketCollector`). The paired writes of the sink
 (`v` then `0.0` for the `/sec` statistics) are reproduced as written.
 
+**Registration is a lookup, not a walk** (2026-12-22). `ProcessorModule::stat_reg`,
+`stat_obj_reg`, `find_stat` and `find_obj_stat` used to find an existing registration by walking
+the module's statistics and comparing owner, name, index and scope, which made registering n
+statistics on one module cost n^2 / 2 string comparisons: 454 ms for the 16 864 a 992-PVC Frame
+Relay access module registers, against 16.0 ms now (Release, GCC 15.2.0, medians of five, load
+average 37 and 23; `sim/docs/framerelay.md` section 7.1 has the whole table and the command).
+The index is an `unordered_map` from those four to the record's position. It is only ever looked
+up, never iterated: the vector is still the one order there is, a handle's index is still the
+position of the first registration (`a statistic's handle is its first registration's position,
+whatever else is registered` in `tests/test_processes.cpp`), and the results file and every determinism digest came out byte-identical before and
+after.
+
+The same shape elsewhere in this module, counted on `b87c9b6c` and **left alone** because none of
+them shows in that measurement (start-up is linear in the statistic count after the fix) - nine
+sites in `sim/modules/process/src` find something by walking a container and comparing a name:
+
+| where | walks | once per |
+|---|---|---|
+| `ProcessorModule::stat_reg`, binding waiting statistic wires | the module's outgoing statwires | registration |
+| `ProcessorModule::add_out_statwire` | the module's statistics, for the first of that name | statwire added |
+| `ProcessorModule::declared_stat_dim` (two loops) | the module's declarations, then each running model's | `op_stat_dim_size_get` / dimensioned registration |
+| `Network::declared_stat_dim` | the network's declarations, then every module | the same, when the module has none |
+| `Network::statistic_collected` (`listed`, twice) | the suppressed and the requested selections | registration |
+| `Network::find_child` | the parent's children | topology lookup by name |
+| `op_prg_pmo_define` and `op_prg_cmo_define` (`kp.cpp`, two) | the pooled / categorised memory definitions, process-wide | definition |
+
+Six of the nine are on a statistic path. **Attribute lookup by name is not among them**: the
+attribute store is a `std::map` keyed by (object, name) and the simulation attributes are a
+`std::map` by name, so both are logarithmic. Across all of `sim/modules/*/src` and `include` a
+grep for the same shape (`if (x.name == name)` inside a loop) finds 55 lines in 15 modules - model
+11, process 8, netmodel 7, apps 5, ip and multicast 4 each - which is a count of candidates and
+not an audit: most are over a handful of interfaces or table rows.
+
 **What a series opens with (the E-V8 family, 2026-12-12).** A model's statistic is attached to an
 object - the module that registered it, or the topology object of an `op_stat_obj_reg` - and such a
 statistic's vector opens with exactly one row at the run's start carrying **no value**, which the
@@ -1116,7 +1149,15 @@ than the lookahead being refused deterministically while the event still fires.
   the reference, with consequences** (finding K72): the reference runs the events of one instant
   in the order they were scheduled, whichever module owns them, and its token-ring MAC is written
   to that. A shared ring's timing is wrong here because of it, and a network of token-ring
-  bridges on more than one ring is refused by name.
+  bridges on more than one ring is refused by name. The reference's order is built in the kernel
+  as `EventOrder::Lineage` and measured, but is not the default (`sim/docs/kernel.md`, "The
+  reference's order of one instant, measured"). What this module does by default since
+  2026-12-22: an interrupt carries its destination's node, module and interrupt priority, in
+  that order (`ProcessorModule::kernel_priority`; `op_intrpt_priority_set` for self interrupts
+  only), and begin-simulation interrupts go out by node priority, module priority, processors
+  before queues, then object id -- the measured order. A transceiver that runs a model starts
+  after the queues, which is ours: the reference's has no process. `Network::post_remote` and
+  the failure and recovery interrupts are posted from outside and take priority 0.
 * `StateDef::x`, `::y` and `::has_position` (added 2026-12-17, `sim/docs/model-authoring.md` 4a)
   are **where the process editor draws the state**, and nothing in this module reads them. They
   live on `StateDef` rather than beside it because the editor's commands, the state-table encoding

@@ -8,9 +8,9 @@ Status: **implemented** = same name and observable semantics; **adapted** = C++-
 |---|---|
 | implemented | 243 |
 | adapted | 67 |
-| partial | 3 |
+| partial | 4 |
 | unimplemented | 17 |
-| total | 330 |
+| total | 331 |
 
 Provenance (so that name fidelity is not taken on trust): `kernel name` is yes when the simulation kernel of the studied installation exports that name (704 of them); `model uses` counts the call sites in the shipped model library. A procedure that is not a kernel name is ours, and its note says so.
 
@@ -35,6 +35,7 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | intrpt | `op_intrpt_schedule_call` | implemented | yes | 437 | runs as the scheduling process; no FSM transition; the ENDSIM marker is schedule_call_at_endsim |
 | intrpt | `op_intrpt_force_remote` | implemented | yes | 98 | nested; same partition only |
 | intrpt | `op_intrpt_disable` | adapted | yes | 32 | third argument (discard pending) ignored |
+| intrpt | `op_intrpt_priority_set` | partial | yes | 0 | self interrupts only; any other type is refused by name (K72) |
 | intrpt | `op_intrpt_enable` | implemented | yes | 35 |  |
 | intrpt | `op_intrpt_enable_all` | implemented | yes | 2 |  |
 | intrpt | `op_intrpt_port_register` | implemented | yes | 31 | stream ports only (the only OPC_PORT_TYPE_* the library uses) |

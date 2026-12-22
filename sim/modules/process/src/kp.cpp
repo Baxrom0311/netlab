@@ -295,6 +295,10 @@ KpStatus op_intrpt_disable(IntrptType type, int index, bool /*discard_pending*/)
     m->set_intrpt_enabled(type, index, false);
     return {};
 }
+KpStatus op_intrpt_priority_set(IntrptType type, int code, std::int32_t priority) {
+    NETLAB_KP_CTX(m);
+    return m->set_intrpt_priority(type, code, priority);
+}
 KpStatus op_intrpt_enable(IntrptType type, int index) {
     NETLAB_KP_CTX(m);
     m->set_intrpt_enabled(type, index, true);

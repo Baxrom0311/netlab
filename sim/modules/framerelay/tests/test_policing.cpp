@@ -56,6 +56,9 @@ TEST_CASE("a source above CIR is tagged and then dropped, exactly where the arit
     // 0.5 s: five whole measurement intervals of 20 frames each.
     const AccessPvc p = pvc(16, 64'000, 6400, 3200, 0, "policed");
     Rig r(p, {SendSpec{1.0, 100, 0.005, 928, 0}});
+    // This case is about the Tc TIMER, so it asks for one: the reference's default, timer
+    // management efficiency, runs none on a policing PVC (finding F13, tests/test_sim_efficiency.cpp).
+    set_sim_efficiency(r.net.network(), SimEfficiency::None);
     REQUIRE(r.net.run(sec(2.0)));
 
     const FrAccess* acc = r.acc();
@@ -119,23 +122,40 @@ TEST_CASE("the measurement interval is a hard boundary, not a sliding window",
     // Bc = 6400, Be = 0, T = 0.1 s. Seven frames of 1000 bits at 0.099 s and seven at 0.101 s.
     // A sliding window of 0.1 s would drop most of the second burst; a hard boundary does not.
     //
-    // **Rewritten on 2026-12-20 for finding F4.** This case used to assert 12 conforming and 2
-    // discarded, which is what comes out when each frame is charged the moment it is handed down:
-    // seven at 0.099 against one interval and seven at 0.101 against the next. The reference
+    // **Rewritten on 2026-12-20 for finding F4, and again on 2026-12-22 for F14.** The reference
     // charges a frame when the line is given to it, not when it arrives, and the line is a T1, so
-    // the fourteen frames are tested 647.7 us apart and fall where that puts them - two in the
-    // interval ending at 0.1, six in the next (the seventh of those is the one dropped, which
-    // leaves the port free and stalls the queue until the timer at 0.2), and the remaining five
-    // in the one after. The hard boundary is still what this case is about: a sliding window
-    // would not have let the frames after the stall through either.
+    // the fourteen frames are tested 647.7 us apart and fall where that puts them: two in the
+    // interval ending at 0.1 and six in the next. The seventh of those is the one dropped, and the
+    // reference's handler ends there with the port free -- so the five frames behind it stay
+    // queued, uncharged, until something calls the handler again. Nothing in a policing
+    // connection does that but a frame from above or a transmission completing: its measurement
+    // timer, where it has one, only resets the counter (frms_frad_conn_v2.pr.c:2614-2629). The
+    // 2026-12-20 version of this case had the timer at 0.2 move the five on; here a fifteenth
+    // frame at 0.25 does, and it and the five are the six that fit the interval it arrives in.
+    // The hard boundary is still what the case is about.
     const AccessPvc p = pvc(16, 64'000, 6400, 0);
-    Rig r(p, {SendSpec{0.099, 7, 0, 928, 0}, SendSpec{0.101, 7, 0, 928, 0}});
-    REQUIRE(r.net.run(sec(1.0)));
-    const PolicerCounters& pc = r.acc()->policer_counters(0);
-    CHECK(pc.frames_offered == 14);
-    CHECK(pc.frames_conforming == 13);
-    CHECK(pc.frames_tagged == 0);
-    CHECK(pc.frames_discarded == 1);
+    for (const SimEfficiency mode : {SimEfficiency::TimerManagement, SimEfficiency::None}) {
+        INFO(to_string(mode));
+        Rig stalled(p, {SendSpec{0.099, 7, 0, 928, 0}, SendSpec{0.101, 7, 0, 928, 0}});
+        set_sim_efficiency(stalled.net.network(), mode);
+        REQUIRE(stalled.net.run(sec(1.0)));
+        const PolicerCounters& sc = stalled.acc()->policer_counters(0);
+        CHECK(sc.frames_offered == 9);  // what was TESTED: five are still queued at the end
+        CHECK(sc.frames_conforming == 8);
+        CHECK(sc.frames_discarded == 1);
+        CHECK(stalled.far().rx.size() == 8);
+
+        Rig r(p, {SendSpec{0.099, 7, 0, 928, 0}, SendSpec{0.101, 7, 0, 928, 0}, SendSpec{0.25, 1, 0, 928, 0}});
+        set_sim_efficiency(r.net.network(), mode);
+        REQUIRE(r.net.run(sec(1.0)));
+        const PolicerCounters& pc = r.acc()->policer_counters(0);
+        CHECK(pc.frames_offered == 15);
+        CHECK(pc.frames_conforming == 14);
+        CHECK(pc.frames_tagged == 0);
+        CHECK(pc.frames_discarded == 1);
+        REQUIRE(r.far().rx.size() == 14);
+        CHECK(r.far().rx[8].time > sec(0.25));  // nothing between the drop and the frame at 0.25
+    }
 }
 
 TEST_CASE("a dropped frame's bits are not refunded inside the interval", "[framerelay][policing]") {
@@ -173,6 +193,9 @@ TEST_CASE("the Bit Usage Counter statistic is the value each interval reached",
     // at the end of each interval it runs in.
     const AccessPvc p = pvc(16, 64'000, 6400, 3200);
     Rig r(p, {SendSpec{0.0, 100, 0.005, 928, 0}});
+    // This case is about the Tc TIMER, so it asks for one: the reference's default, timer
+    // management efficiency, runs none on a policing PVC (finding F13, tests/test_sim_efficiency.cpp).
+    set_sim_efficiency(r.net.network(), SimEfficiency::None);
     // 0.65 s and not 0.6: the interval timer due at exactly the duration never runs (the
     // reference never executes an event there, finding K60), and the sample this case ends on
     // is the one written at 0.6. Until 2026-12-22 the run was 0.6 s long and relied on it.
@@ -294,29 +317,47 @@ TEST_CASE("F4 a frame is charged to the interval the line is given to it, not th
     //
     // Bc = 6400, Be = 0, T = 0.1 s, frames of 1000 bits, and ten of them handed down at the same
     // instant, 1.05 s, half way through an interval. The line is a T1, so each frame holds it for
-    // 647.7 us and the ten cannot all be tested at 1.05.
+    // 647.7 us and the ten cannot all be tested at 1.05. An eleventh is handed down at 1.15, in the
+    // next interval.
     const AccessPvc p = pvc(16, 64'000, 6400, 0, 0, "policed");
-    Rig r(p, {SendSpec{1.05, 10, 0, 928, 0}});
-    REQUIRE(r.net.run(sec(2.0)));
-    const PolicerCounters& pc = r.acc()->policer_counters(0);
-    CHECK(pc.frames_offered == 10);
-    // Six fit the interval that was current at 1.05 (6000 <= 6400) and the seventh does not. The
-    // other three are not charged to it at all: they are still queued when it closes, and the
-    // interval that opens at 1.1 has the full allowance for them.
-    CHECK(pc.frames_conforming == 9);
-    CHECK(pc.frames_tagged == 0);
-    CHECK(pc.frames_discarded == 1);
-    REQUIRE(r.far().rx.size() == 9);
+    for (const SimEfficiency mode : {SimEfficiency::TimerManagement, SimEfficiency::None}) {
+        INFO(to_string(mode));
+        Rig r(p, {SendSpec{1.05, 10, 0, 928, 0}, SendSpec{1.15, 1, 0, 928, 0}});
+        set_sim_efficiency(r.net.network(), mode);
+        REQUIRE(r.net.run(sec(2.0)));
+        const PolicerCounters& pc = r.acc()->policer_counters(0);
+        CHECK(pc.frames_offered == 11);
+        // Six fit the interval that was current at 1.05 (6000 <= 6400) and the seventh does not.
+        // The other three are not charged to it at all: they are still queued when it closes, and
+        // they are tested, with the eleventh, in the interval the eleventh arrives in.
+        CHECK(pc.frames_conforming == 10);
+        CHECK(pc.frames_tagged == 0);
+        CHECK(pc.frames_discarded == 1);
+        REQUIRE(r.far().rx.size() == 10);
 
-    // And the shape of it on the line: six frames back to back from 1.05, then nothing until the
-    // interval rolls over, because the reference's handler ends at the discard -- the port is left
-    // free and the queue waits for the next thing that calls it, which here is the measurement
-    // timer (`:2612`).
-    CHECK(r.far().rx[0].time.seconds() == Approx(1.051295).epsilon(1e-5));
-    CHECK(r.far().rx[5].time.seconds() == Approx(1.054534).epsilon(1e-5));
-    CHECK(r.far().rx[6].time.seconds() == Approx(1.101295).epsilon(1e-5));
-    CHECK(r.far().rx[8].time.seconds() == Approx(1.102591).epsilon(1e-5));
-    CHECK(r.far().rx[6].time - r.far().rx[5].time > sec(0.04));
+        // And the shape of it on the line: six frames back to back from 1.05, then nothing,
+        // because the reference's handler ends at the discard -- the port is left free and the
+        // queue waits for the next thing that calls the handler. **That is not the measurement
+        // timer** (finding F14, 2026-12-22): `frms_frame_transmit_handler ()` at `:2612` is inside
+        // the shaping branch of `timer_reset`, and a policing connection's timer only resets the
+        // counter (`:2614-2629`). This case used to assert the seventh arrival at 1.101295, one
+        // T1 frame time after the boundary at 1.1; the three wait for the frame at 1.15 instead,
+        // with a timer running or without one.
+        CHECK(r.far().rx[0].time.seconds() == Approx(1.051295).epsilon(1e-5));
+        CHECK(r.far().rx[5].time.seconds() == Approx(1.054534).epsilon(1e-5));
+        CHECK(r.far().rx[6].time.seconds() == Approx(1.151295).epsilon(1e-5));
+        CHECK(r.far().rx[9].time.seconds() == Approx(1.153239).epsilon(1e-5));
+        CHECK(r.far().rx[6].time - r.far().rx[5].time > sec(0.09));
+    }
+
+    // Without the eleventh frame nothing ever calls the handler again, and the three are still
+    // queued at the end of the run.
+    Rig stalled(p, {SendSpec{1.05, 10, 0, 928, 0}});
+    set_sim_efficiency(stalled.net.network(), SimEfficiency::None);
+    REQUIRE(stalled.net.run(sec(2.0)));
+    CHECK(stalled.acc()->policer_counters(0).frames_offered == 7);
+    CHECK(stalled.acc()->policer_counters(0).frames_conforming == 6);
+    CHECK(stalled.far().rx.size() == 6);
 }
 
 TEST_CASE("F8 two PVCs on one port arbitrate for it, they do not share one queue",
@@ -330,8 +371,15 @@ TEST_CASE("F8 two PVCs on one port arbitrate for it, they do not share one queue
     // For most traffic the two agree, because a PVC registers once per frame it could not send and
     // the registrations are therefore in the same order as the frames. They part company where the
     // port stalls: the reference's handler ends on a discard with the port free and nothing
-    // retrying, and the next thing to call a handler is a measurement timer - which belongs to ONE
+    // retrying, and the next thing to call a handler is a frame from above - which belongs to ONE
     // PVC and transmits that PVC's own head, not the port's oldest frame.
+    //
+    // **Rewritten on 2026-12-22 for finding F14.** This case had a measurement timer do the
+    // restarting. A policing connection's timer does not call the transmit handler
+    // (frms_frad_conn_v2.pr.c:2614-2629), so with the twenty frames below and nothing else the port
+    // stays stalled to the end of the run with fourteen frames queued; the last block asserts
+    // that. An extra frame for PVC 0 at 1.23 s is what moves it. (Not at 1.2 s: that is a boundary of
+    // the interval lattice, where the two modes decide a frame differently; test_sim_efficiency.cpp.)
     //
     // Two policed PVCs on one port, Bc 6400 and T 0.1 s each, so six 1000-bit frames fit an
     // interval and the seventh does not. PVC 1 is handed ten frames at 1.05 s and PVC 0 ten
@@ -346,6 +394,47 @@ TEST_CASE("F8 two PVCs on one port arbitrate for it, they do not share one queue
     cs.port_count = 2;
     cs.default_rate_bps = kRateT1;
     cs.table = {{0, 16, 1, 100}, {0, 17, 1, 101}, {1, 100, 0, 16}, {1, 101, 0, 17}};
+
+    for (const SimEfficiency mode : {SimEfficiency::TimerManagement, SimEfficiency::None}) {
+        INFO(to_string(mode));
+        Net net;
+        const ObjId a = net.add_access("a", ca, 1,
+                                       {SendSpec{1.05, 10, 0, 928, 1}, SendSpec{1.05, 10, 0, 928, 0},
+                                        SendSpec{1.23, 1, 0, 928, 0}}).fr;
+        const ObjId b = net.add_access("b", cb, 1).fr;
+        const ObjId s = net.add_switch("s", cs);
+        REQUIRE(net.link(a, 0, s, 0, SimTime{}));
+        REQUIRE(net.link(s, 1, b, 0, SimTime{}));
+        set_sim_efficiency(net.network(), mode);
+        REQUIRE(net.run(sec(2.0)));
+
+        // PVC 1: six, the seventh dropped, and the three behind it sent after the restart. PVC 0:
+        // its own first six, the seventh dropped at the second stall, and four still queued.
+        const FrAccess* pa = net.access_process("a");
+        REQUIRE(pa != nullptr);
+        CHECK(pa->counters(1).frames_sent == 9);
+        CHECK(pa->counters(1).frames_discarded == 1);
+        CHECK(pa->counters(0).frames_sent == 6);
+        CHECK(pa->counters(0).frames_discarded == 1);
+
+        const std::vector<Rx>& rx = net.access("b").hooks->rx;
+        REQUIRE(rx.size() == 15);
+        std::string order;
+        for (const Rx& x : rx) order += static_cast<char>('0' + (x.dlci - 100));
+        // Six of PVC 1, then ONE of PVC 0 - its own head, sent by its own handler when its frame
+        // at 1.23 s arrived, while three frames of PVC 1 that are older than every frame of PVC 0
+        // were still queued - then those three, granted the port in the order they registered
+        // for it, then five more of PVC 0. Serving one queue in arrival order gives
+        // "111111111000000" instead.
+        CHECK(order == "111111011100000");
+        CHECK(rx[5].time.seconds() == Approx(1.054534).epsilon(1e-5));   // the last before the stall
+        CHECK(rx[6].dlci == 100);
+        CHECK(rx[6].time.seconds() == Approx(1.231295).epsilon(1e-5));   // the frame at 1.23 s
+        CHECK(rx[7].dlci == 101);
+    }
+
+    // The twenty frames alone: the port stalls at PVC 1's seventh and nothing ever restarts it.
+    // PVC 0 has a whole interval's allowance and a free line, and sends nothing.
     Net net;
     const ObjId a = net.add_access("a", ca, 1,
                                    {SendSpec{1.05, 10, 0, 928, 1}, SendSpec{1.05, 10, 0, 928, 0}}).fr;
@@ -353,29 +442,14 @@ TEST_CASE("F8 two PVCs on one port arbitrate for it, they do not share one queue
     const ObjId s = net.add_switch("s", cs);
     REQUIRE(net.link(a, 0, s, 0, SimTime{}));
     REQUIRE(net.link(s, 1, b, 0, SimTime{}));
+    set_sim_efficiency(net.network(), SimEfficiency::None);
     REQUIRE(net.run(sec(2.0)));
-
-    // Both PVCs get nine frames through and lose one to the policer either way: what differs is
-    // the order on the line.
     const FrAccess* pa = net.access_process("a");
     REQUIRE(pa != nullptr);
-    CHECK(pa->counters(0).frames_sent == 9);
-    CHECK(pa->counters(0).frames_discarded == 1);
-    CHECK(pa->counters(1).frames_sent == 9);
+    CHECK(pa->counters(1).frames_sent == 6);
     CHECK(pa->counters(1).frames_discarded == 1);
-
-    const std::vector<Rx>& rx = net.access("b").hooks->rx;
-    REQUIRE(rx.size() == 18);
-    std::string order;
-    for (const Rx& x : rx) order += static_cast<char>('0' + (x.dlci - 100));
-    // Six of PVC 1, then ONE of PVC 0 - the frame the measurement timer let in while three frames
-    // of PVC 1 were still queued ahead of it - then those three, then PVC 0's remaining eight.
-    // Serving one queue in arrival order gives "111111111000000000" instead.
-    CHECK(order == "111111011100000000");
-    CHECK(rx[5].time.seconds() == Approx(1.054534).epsilon(1e-5));   // the last before the stall
-    CHECK(rx[6].dlci == 100);
-    CHECK(rx[6].time.seconds() == Approx(1.101295).epsilon(1e-5));   // the timer's grant
-    CHECK(rx[7].dlci == 101);
+    CHECK(pa->counters(0).frames_sent == 0);
+    CHECK(net.access("b").hooks->rx.size() == 6);
 }
 
 TEST_CASE("U3: Delay Variance divides by n, not n-1", "[framerelay][stats]") {
