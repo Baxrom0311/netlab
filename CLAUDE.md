@@ -114,6 +114,14 @@ way to skip it is to skip that whole suite.
 
 - **A GCC internal compiler error on this machine is most likely the machine.** It has logged
   hardware machine-check events. Retry once before investigating.
+- **A one-off SIGSEGV in a test under GCC ASan is not yet attributed, and its report misleads.**
+  Measured 2026-12-22: 5 failures in 319 full runs of `netlab_kernel_tests`, `netlab_apps_tests`
+  and `netlab_validate_tests` (1.6 %, 95 % interval 0.5-3.6 %), every one on the main thread, four
+  of them while the simulation had one thread; TSan under both compilers reported nothing in 363
+  runs. The line `SEGV on unknown address 0x03e8…` is not the fault address: Catch2's handler
+  re-raises the signal, so ASan prints `si_uid`/`si_pid` (0x3e8 is uid 1000, the low half is the
+  pid). To get the real one, configure with `-DCATCH_CONFIG_NO_POSIX_SIGNALS=ON` or run under
+  `gdb -batch`. Save `Testing/Temporary/LastTest.log` before rerunning.
 - **A branch's own green suite is not evidence.** Four times across two waves, a defect appeared
   only on the *merged* tree while both branches passed — twice from git merging plausibly and
   wrongly, once from one review's optimisation undoing another's fix, once from a resolution of

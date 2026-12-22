@@ -209,6 +209,10 @@ ninja -C <your-own-dir> && ctest --test-dir <your-own-dir>
   Skip with `-E "collisions|validate_suite"` while iterating; run them before merging anything that
   touches a module or reference file.
 - **Disk fills.** Other agents share it. Remove your build directory when you finish.
+- A one-off test SIGSEGV under GCC ASan: save the output before rerunning, and do not read the
+  address. `SEGV on unknown address 0x03e8…` is `si_uid`/`si_pid` from Catch2 re-raising the signal
+  (measured 2026-12-22). `-DCATCH_CONFIG_NO_POSIX_SIGNALS=ON` or `gdb -batch` gives the real fault.
+  Rate measured that day: 5 in 319 runs of the kernel, apps and validate suites; cause not attributed.
 - A GCC internal compiler error is most likely the machine — retry once. But two `ar` failures with
   no diagnostic turned out to be two `ninja` runs in one build directory, so check that first.
 
