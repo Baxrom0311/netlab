@@ -398,6 +398,16 @@ set_source_files_properties(ref/src/tr_mac_op_v2.pr.c
   PROPERTIES COMPILE_OPTIONS
     "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
 
+# ref/src/tr_mac_interface.pr.c: -Wsometimes-uninitialized at :558, Clang alone, and the same shape
+# as the file above: when reading `low dest address` fails, `high dest address` is not read (`||`
+# short-circuits) and tr_gen_error is called, which ends the simulation through op_sim_end behind a
+# wrapper the compiler cannot see is final; :568 then appears to read `high_dest_addr` unwritten.
+# It is not reached in a run. Diagnostic kept by the flow gate's baseline, which carries the site.
+set_source_files_properties(ref/src/tr_mac_interface.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+
 # ref/src/oms_dist_support.ex.c: `dist_handle` is genuinely read uninitialised. In the "scripted"
 # branch it is assigned only inside `if (dist_arg_count == 1)` (:191 and :305), and the branch falls
 # through to use it when that condition is false. Clang reports it as -Wsometimes-uninitialized at
