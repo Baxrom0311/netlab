@@ -352,6 +352,24 @@ ported caller that does). The twelve files add file-scope state of their own -- 
 table, the route-record callback table, the path tables, the first-call caches in
 `ip_sim_attr_cache` -- which is K50's subject and was left to the change that owns it.
 
+**The flow gate caught what a `-Werror` compile line does not.** Three
+`-Wconditional-uninitialized` sites in the twelve files, found by `netlab_refport_flow_gate` on
+its first run and not by the build. Each was read: `oms_buffer_dequeue` writes a delay deviation
+it never computed to a pool that collects the statistic over a buffer that does not (K68, the
+reference's own, open); the two in `oms_ptree.ex.c` cannot be reached, and
+`tests/flow_gate_baseline.txt` says why. The same first Clang build refused `opnet.h`'s open
+parameter list for the packet-field copy procedure under `-Wstrict-prototypes`, which GCC does
+not enable; the list is open on purpose and the diagnostic is silenced at that one typedef.
+
+**Each test was turned red before it counted.** Thirty-one edits in five batches -- one per
+tier case, one per wired procedure's case, and the end-order, `op_ev_valid`, `prg_mem_copy`,
+keys and encapsulation-search fixes undone one at a time -- each run in its own process. Two
+cases stayed green on the first pass and were strengthened rather than excused: `oms_buffer`'s
+only case never reached the insertion search (a buffer made with the pool's criteria procedure
+has none), so a second case now drives it with a criteria procedure of its own; and the
+segmentation-buffer case's mutation was replaced by one that changes the unit its size argument
+is read in.
+
 ## Status (2026-12-21, after 213 merged pull requests)
 
 **The simulator.** 28 modules on `main`: core, kernel, rng, results, model, packet, netaddr,
