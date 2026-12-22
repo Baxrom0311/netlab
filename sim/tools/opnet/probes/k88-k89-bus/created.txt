@@ -1,0 +1,40 @@
+What the one VM run of nlbu_capture.sh created, and what was removed (2026-12-23).
+PROVENANCE: ours. Listings are ~/netlab-oracles/opnet/ema/refroot/bus-k88-k89/*.txt, written by
+the run itself into \\172.30.0.1\Data\export\nlbu\ (mod_before / mod_after / mod_cleaned of
+C:\Users\Docker\op_models, admin_before / admin_after of C:\Users\Docker\op_admin, the file count
+of the installation's models\ tree before and after, and a search of that tree for NLBU*).
+
+Created in C:\Users\Docker\op_models (mod_after.txt less mod_before.txt), all fifteen deleted by
+exact name in the same submission (mod_cleaned.txt equals mod_before.txt, line for line):
+  NLBU0.dev32.i0.nt.dll
+  NLBU0.dev32.i0.nt.dll.manifest
+  NLBU0.dev32.i0.nt.exp
+  NLBU0.dev32.i0.nt.lib
+  NLBU0.dev32.i0.nt.pdb
+  NLBU0.nt.m
+  NLBU0N.nd.m
+  NLBU0P.dev32.i0.pr.obj
+  NLBU0P.pr.c
+  NLBU0P.pr.m
+  NLBUmk.dev32.i0.em.obj
+  NLBUmk.dev32.i0.em.pdb
+  NLBUmk.dev32.i0.em.x
+  NLBUmk.dev32.i0.em.x.manifest
+  NLBUmk.em.c
+
+Created in C:\Users\Docker\op_admin\tmp (admin_after.txt less admin_before.txt), the compilers'
+temporary copies; deleted by exact name in a second submission that ran nothing else
+(`del` of the two, then `dir NLBU*` there: "File Not Found"):
+  NLBU0P.pr.tmp.c
+  NLBUmk.em.tmp.c
+
+The installation: 12277 files under C:\Program Files\OPNET\14.5.A\models before and after, and no
+NLBU* anywhere under it (inst_nlbu.txt is empty). Nothing else differs between the listings.
+
+The run: op_mkema built NLBUmk; it wrote NLBU0P.pr.m, NLBU0N.nd.m (ethcoax_station_adv with its
+five modules given NLBU0P) and NLBU0; op_runsim ran it 7 s at seed 11, 72 events, 18 min 57 s of
+wall clock. Two recoverable errors at write time are EMA's own and did not stop anything
+("Invalid port assignment" from Vos_Tfile_Sec_Fl_Init; "missing model files" for NLBU0N, eth_coax
+and eth_tap, which op_runsim then found). The recoverable errors during the run are the probe's
+own questions: op_stat_local_read (7) on an input index with no wire, `name` asked of a channel,
+and the association types a reference object does not support.
