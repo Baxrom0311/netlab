@@ -364,3 +364,49 @@ fddi_notif_log_support.ex.c	log_message_written.0	network	this run already wrote
 fddi_notif_log_support.ex.c	log_message_written.1	network	this run already wrote that log message: the other of :362 and :478
 fddi_support.ex.c	Fddi_Tx_Accelerate	config	the simulation attribute "FDDI Transmission Efficiency", written at :27 and nowhere else; default OPC_TRUE (:17)
 fddi_support.ex.c	first_time.0	constant	meant as a once-flag and never cleared: :21 initialises it OPC_TRUE, :24 reads it and nothing writes it, so every call re-reads the attribute
+ams_atm_gw.ex.c	final_objid	network	the result slot of the graph walk: cleared at :81, :162 and :243, written by the collection handler at :662 and returned by the same call at :144, :225 and :306; nothing is kept between calls, but two partitions walking at once write and read the one slot
+ams_atm_ima_support.ex.c	IMA_Sim_Log_Handle	handle	a log handle from the kernel shim, created once at :296 behind error_log_initialized and only passed to op_prg_log_entry_write (:337, :401)
+ams_atm_ima_support.ex.c	IMA_Port_Lptr	network	every IMA logical port of the network: created at :369, one entry inserted per merged group at :259, and walked across all nodes' ports by ams_atm_ima_sup_global_check (:699-712)
+ams_atm_ima_support.ex.c	atm_qos_class_string	constant	the five service-class names, initialised at :33-34 and only read (:314); nothing writes it
+ams_atm_ima_support.ex.c	error_log_initialized.0	handle	once-flag: the log handle at :296 was created (:292-294)
+ams_atm_sim_attr_cache.ex.c	sim_attr_val.12	config	the "ATM Routing Stop Time" simulation attribute, read once (:38-59); its own sentinel -1.0 is the once-flag
+ams_atm_sim_attr_cache.ex.c	sim_attr_val.10	config	the "ATM VC Routes Export" simulation attribute, read once (:89-112)
+ams_atm_sim_attr_cache.ex.c	val_already_obtained.11	handle	once-flag guarding the read at :89-112
+ams_atm_sim_attr_cache.ex.c	sim_attr_val.8	config	the "ATM Address Information" simulation attribute, read once (:118-141)
+ams_atm_sim_attr_cache.ex.c	val_already_obtained.9	handle	once-flag guarding the read at :118-141
+ams_atm_sim_attr_cache.ex.c	sim_attr_val.6	config	the "ATM SSCOP Sim Efficiency Mode" simulation attribute, read once (:148-171)
+ams_atm_sim_attr_cache.ex.c	val_already_obtained.7	handle	once-flag guarding the read at :148-171
+ams_atm_sim_attr_cache.ex.c	sim_attr_val.4	config	the "ATM Dynamic Routing Protocol" simulation attribute, read once (:178-201)
+ams_atm_sim_attr_cache.ex.c	val_already_obtained.5	handle	once-flag guarding the read at :178-201
+ams_atm_sim_attr_cache.ex.c	sim_attr_val.2	config	the "ATM_Sim_Efficiency" simulation attribute, read once (:207-230)
+ams_atm_sim_attr_cache.ex.c	val_already_obtained.3	handle	once-flag guarding the read at :207-230
+ams_atm_sim_attr_cache.ex.c	sim_attr_val.0	config	the "compound_cell_enabled" simulation attribute, read once (:237-260)
+ams_atm_sim_attr_cache.ex.c	val_already_obtained.1	handle	once-flag guarding the read at :237-260
+ams_pk_support.ex.c	pk_fdstruct_pmo_defined	handle	once-flag: the "ATM packet fields" pool was defined (:52-55)
+ams_pk_support.ex.c	atm_pk_fdstruct_pmh	handle	a pooled-memory handle from the kernel shim, defined once at :57 and only passed to op_prg_pmo_alloc (:63, :100)
+ams_pk_support.ex.c	ams_atm_cell_fdstruct_pmo_defined	handle	once-flag: the "ATM cell fields" pool was defined (:195-198)
+ams_pk_support.ex.c	ams_atm_cell_fdstruct_pmh	handle	a pooled-memory handle from the kernel shim, defined once at :200 and only passed to op_prg_pmo_alloc (:207, :240)
+ams_qm_support.ex.c	queue_config_pmh.2	handle	a pooled-memory handle, defined on first use in ams_qm_queue_config_mem_alloc (:295-306) and only passed to op_prg_pmo_alloc (:321)
+ams_qm_support.ex.c	vc_id_pmh.1	handle	a pooled-memory handle, defined on first use in ams_qm_vc_id_array_update (:352-363) and only passed to op_prg_pmo_alloc (:384)
+ams_qm_support.ex.c	functions_registered.0	handle	once-flag: the ATM row of oms_qm's procedure table was written (:441-449 and the assignments beneath); the row holds procedure addresses, the same for every network
+ams_sscop_support.ex.c	ams_sscop_sd_pdu_params_pmh	handle	a pooled-memory handle from the kernel shim, defined once in ams_sscop_sup_init (:62) and only passed to op_prg_pmo_alloc
+ams_sscop_support.ex.c	ams_sscop_poll_pdu_params_pmh	handle	a pooled-memory handle from the kernel shim, defined once in ams_sscop_sup_init (:64) and only passed to op_prg_pmo_alloc
+ams_sscop_support.ex.c	ams_sscop_stat_pdu_params_pmh	handle	a pooled-memory handle from the kernel shim, defined once in ams_sscop_sup_init (:66) and only passed to op_prg_pmo_alloc
+ams_sscop_support.ex.c	ams_sscop_ustat_pdu_params_pmh	handle	a pooled-memory handle from the kernel shim, defined once in ams_sscop_sup_init (:68) and only passed to op_prg_pmo_alloc
+ams_sscop_support.ex.c	sup_initialized.2	handle	once-flag: the print procedure and the four pools were set up (:42-55)
+ams_sscop_support.ex.c	pdu_name.0	network	the buffer ams_sscop_sup_pdu_type_to_name_convert copies a PDU name into and RETURNS (:161, :188-195): the caller reads it after the call, so two partitions converting at once read each other's name
+ams_sscop_support.ex.c	sscop_pdu_names_array.1	constant	the sixteen PDU names, initialised at :162-180 and only read (:188)
+oms_atm_pvc_notif_log_support.ex.c	oms_atm_pvc_log_handle	handle	a log handle from the kernel shim, created once in oms_atm_pvc_notif_log_init (:66-72) and only passed to op_prg_log_entry_write after
+oms_atm_pvc_notif_log_support.ex.c	oms_atm_results_log_handle	handle	a log handle from the kernel shim, created once in oms_atm_pvc_notif_log_init (:66-72) and only passed to op_prg_log_entry_write after
+oms_atm_pvc_notif_log_support.ex.c	oms_atm_pvc_log_initialized.2	handle	once-flag: the two log handles were created (:43-55)
+oms_atm_pvc_notif_log_support.ex.c	message_buffer.1	network	the text of every provisioned SPVx of the network, appended to by each call with flag true (:594-696) and written to the log by the one call with flag false (:707); never emptied
+oms_atm_pvc_notif_log_support.ex.c	msg_buffer_len.0	network	the allocated length of message_buffer, grown with it (:591, :606)
+pnni_gbl_support.ex.c	global_end_station_address_map_lptr	network	the address-to-port map of every end station of the network, created on first request (:61-62) and filled by the models that call for it
+pnni_gbl_support.ex.c	gbl_node_name_hash_tbl_ptr	network	ATM node id to node name for every node of the network, created on first request (:73-74)
+pnni_gbl_support.ex.c	gbl_djk_tdb_hash_tbl_ptr	network	one Dijkstra topology database per node, keyed by the node's object id (:130-145)
+pnni_gbl_support.ex.c	gbl_load_balancing_hash_tbl_ptr	network	the load-balancing scheme of every node, keyed by its ATM node id (:90-95, :109-110)
+pnni_gbl_support.ex.c	hello_eff_mode_log_flag	handle	once-flag kept for the hello-efficiency log entry: set at :159 and read at :172, written once a run
+pnni_rte_notif_log_support.ex.c	pnni_conf_log_handle	handle	a log handle from the kernel shim, created once in pnni_rte_notification_log_init (:74-80) and only passed to op_prg_log_entry_write after
+pnni_rte_notif_log_support.ex.c	pnni_prot_log_handle	handle	a log handle from the kernel shim, created once in pnni_rte_notification_log_init (:74-80) and only passed to op_prg_log_entry_write after
+pnni_rte_notif_log_support.ex.c	pnni_notif_log_initialized.1	handle	once-flag: the log handles were created (:47-59)
+pnni_rte_notif_log_support.ex.c	first_time.0	handle	once-flag: the unsupported-load-balancing entry is written once a run (:367-385); a second network in one process gets no entry

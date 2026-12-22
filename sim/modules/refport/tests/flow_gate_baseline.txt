@@ -228,3 +228,30 @@ fddi_hub_proc.pr.c
 telecom_switch.pr.c
 fddi_notif_log_support.ex.c
 fddi_support.ex.c
+
+# The ATM family's first tier, 2026-12-22 (sim/tools/opnet/census/atm_closure.py; finding K86).
+# Six sites in two files, each read:
+#   ams_atm_ima_support.ex.c:811 `num_active_ports` -- REAL, finding K86 (a).
+#                        ams_atm_ima_num_active_ports_get assigns it only when the member port
+#                        bandwidth is above zero (:811-814) and returns it either way (:817).
+#   ams_atm_ima_support.ex.c:184 `tmp_entry_ptr` -- not reachable. :152 assigns it when the cache
+#                        list is new, the loop at :160-172 on a match, and :177 when there is
+#                        none.
+#   ams_atm_ima_support.ex.c:391 `tmp_lead_port_id`, :399 `port_drate`, :413 `lead_port_index` --
+#                        not reachable. All three are assigned in the loop's first iteration
+#                        (:384-386), and a group's member list is never empty: :184 inserts a port
+#                        into every entry it creates.
+#   ams_qm_support.ex.c:274 `q_index` -- not reachable from the reference's callers. The inner
+#                        loop at :265-272 assigns it for any label at or above `max`, which is -1,
+#                        and :278 sets a used label to -1; it would stay unassigned only if every
+#                        label were below -1.
+ams_atm_gw.ex.c
+ams_atm_sim_attr_cache.ex.c
+ams_pk_support.ex.c
+ams_qm_support.ex.c        conditional-uninitialized=1
+ams_sscop_support.ex.c
+oms_atm_pvc_notif_log_support.ex.c
+pnni_gbl_support.ex.c
+pnni_rte_notif_log_support.ex.c
+ams_atm_ima_support.ex.c   conditional-uninitialized=4 sometimes-uninitialized=1
+ams_atm_rte_support.ex.c

@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 49
+    open findings: 50
 
 ## Settled by a reading, and NOT a finding
 
@@ -11159,3 +11159,40 @@ should not spend it again.
   two objects, each writing its own zero. `netlab_refport_flow_gate` counts the sites of (d) and
   (e) and fails if the count moves. (b) and (c) have no test: the case here registers no queue
   statistics and asks for no convergence file.
+
+### K86 — what the ATM family's support files get wrong in their own code
+
+- **Module:** refport (atm, pnni)
+- **Status:** open 2026-12-22, VERIFIED -- the reference's, compiled and not patched; (b), (c) and
+  (d) by running them under ASan, (a) by the flow gate and a reading, (e) by LeakSanitizer
+- **Reference:** line numbers are our copies' under `sim/modules/refport/ref/src`, four ahead of
+  the reference's own.
+  (a) `atm/ams_atm_ima_support.ex.c:806-817` -- `ams_atm_ima_num_active_ports_get` assigns
+  `num_active_ports` only when the member port bandwidth is above zero (`:811-814`) and returns it
+  either way (`:817`).
+  (b) `pnni/pnni_gbl_support.ex.c:109-114` -- `pnni_gbl_support_load_balancing_scheme_get`, once
+  the table exists, takes the item for the node (`:110`) and dereferences it (`:114`) without a
+  nil test, so a node nobody set reads address zero.
+  (c) `pnni/pnni_gbl_support.ex.c:93-95` -- `pnni_gbl_support_load_balancing_scheme_set`
+  allocates a new `int` on every call and hands `prg_string_hash_table_item_insert` an
+  `old_contents` it never reads or frees: setting a node's scheme twice loses the first.
+  (d) `atm/ams_sscop_support.ex.c:608` and `:541` -- copying a STAT PDU's parameters copies its
+  element list with `op_prg_list_elems_copy`, which puts the SAME element pointers in the copy's
+  list, and destroying a STAT frees its list's elements with `op_prg_list_free`; destroying a STAT
+  and its copy frees every element twice.
+  (e) `atm/ams_atm_gw.ex.c:296`, `:301` and `:699` -- every graph walk frees the records it
+  visited, then frees the collection LIST with `op_prg_mem_free`, which leaves the list's cells:
+  24 bytes per module walked, per walk.
+- **Ours:** the ten files verbatim; `sim/modules/refport/tests/flow_gate_baseline.txt` (the site of
+  (a), counted and read); `sim/modules/refport/tests/test_ip_encap_v4.cpp` (the LeakSanitizer
+  suppression for (e), which is global to the test executable)
+- **What differs:** nothing between the two sides in the text. Whether the reference's kernel
+  behaves differently on (b) -- a read of address zero -- was not measured.
+- **Observable:** (a) a caller that asks an IMA group with a zero member bandwidth gets whatever
+  was on the stack. (b) a PNNI node that asks its load-balancing scheme before any was set for it,
+  after another node set one, ends the run with a SEGV here (run: `pnni_gbl_support.ex.c:114`).
+  (c) 4 bytes per repeated set (run: LeakSanitizer, allocated at `:93`). (d) a double free (run:
+  ASan, `attempting double-free` from `prg_list_free`). (e) 168 bytes in seven cells over the
+  `[atmgw]` case.
+- **Tests:** `netlab_refport_tests "[atm]"` drives all ten files (ten cases, 150 assertions) and
+  stays off (a)-(d) on purpose, saying so at each site; `netlab_refport_flow_gate` counts (a).

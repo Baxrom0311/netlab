@@ -89,7 +89,17 @@ add_library(netlab_refport
   ref/src/fddi_hub_proc.pr.c
   ref/src/fddi_notif_log_support.ex.c
   ref/src/fddi_support.ex.c
-  ref/src/telecom_switch.pr.c)
+  ref/src/telecom_switch.pr.c
+  ref/src/ams_atm_gw.ex.c
+  ref/src/ams_atm_sim_attr_cache.ex.c
+  ref/src/ams_pk_support.ex.c
+  ref/src/ams_qm_support.ex.c
+  ref/src/ams_sscop_support.ex.c
+  ref/src/oms_atm_pvc_notif_log_support.ex.c
+  ref/src/pnni_gbl_support.ex.c
+  ref/src/pnni_rte_notif_log_support.ex.c
+  ref/src/ams_atm_ima_support.ex.c
+  ref/src/ams_atm_rte_support.ex.c)
 
 target_include_directories(netlab_refport PUBLIC include ref/include)
 
@@ -349,6 +359,50 @@ set_source_files_properties(
   ref/src/fddi_support.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+# The ATM family's first tier, 2026-12-22: the ten support files sim/tools/opnet/census/
+# atm_closure.py says need nothing but the product as it stood (its "landing order", tier 1).
+# Six need nothing beyond the relaxation block. Counts are from this machine's GCC 15.2 and
+# Clang 21.1 builds of the target; none of the three below is patched (sim/AGENTS.md section 7).
+#
+# ref/src/ams_pk_support.ex.c -- 1 site (:271), both compilers, -Wpointer-to-int-cast: a
+#   structure pointer printed with `%x` through a cast to `unsigned int`, in a debugging print
+#   (ams_atm_cell_fdstruct_print) nothing in the library calls. Half a pointer on this host; the
+#   shape of finding K61.
+# ref/src/ams_qm_support.ex.c -- 1 site (:651), GCC alone, -Wmisleading-indentation: an `else`
+#   whose one statement is followed by a line indented as if it were a second. Read: the second
+#   line runs on both branches and is meant to. Style.
+# ref/src/ams_atm_ima_support.ex.c -- -Wsometimes-uninitialized, 1 site, Clang alone. Recorded
+#   in tests/flow_gate_baseline.txt and read there.
+# ref/src/ams_sscop_support.ex.c, GCC alone:
+#   * -Wformat-overflow, 2 sites (:440, :483): `sprintf (temp_str, "List Elem#%d", elem_index)`
+#     into `char temp_str [20]`. Ten bytes of literal, so an index of ten digits (or a negative
+#     one of nine) writes the terminating nul one past the end. The index counts the elements of
+#     one STAT or USTAT PDU's list, in a packet-print procedure.
+#   * -Wstringop-overread, 4 sites (:134, :147, :560, :625): the file's own ams_sscop_sup_fatal_error declares
+#     its parameters `const char msg_str1 [80]` (:495) and is handed shorter literals; it passes
+#     them to op_sim_end as strings. The shape of oms_resource_support.ex.c:1371.
+set_source_files_properties(
+  ref/src/ams_atm_gw.ex.c
+  ref/src/ams_atm_sim_attr_cache.ex.c
+  ref/src/oms_atm_pvc_notif_log_support.ex.c
+  ref/src/pnni_gbl_support.ex.c
+  ref/src/pnni_rte_notif_log_support.ex.c
+  ref/src/ams_atm_rte_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+set_source_files_properties(ref/src/ams_sscop_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>")
+set_source_files_properties(ref/src/ams_pk_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-pointer-to-int-cast")
+set_source_files_properties(ref/src/ams_qm_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-misleading-indentation>")
+set_source_files_properties(ref/src/ams_atm_ima_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
 set_source_files_properties(
   ref/src/mpls_notif_log_support.ex.c
   ref/src/oms_buffer_pk.ex.c
@@ -667,7 +721,9 @@ add_executable(netlab_refport_tests
   tests/test_tier4_support.cpp
   tests/igrp_tier_c_probe.c
   tests/test_igrp_tier_support.cpp
-  tests/test_tr_hub.cpp)
+  tests/test_tr_hub.cpp
+  tests/atm_tier1_c_probe.c
+  tests/test_atm_tier1.cpp)
 # tests/tier4_c_probe.c is OURS and is C because it has to include ref/include/ip_rte_support.h,
 # which no C++ file can (tests/tier4_c_probe.h says why). It gets the reference's relaxation for
 # the same reason a ref/src file does: the diagnostics it would raise are all in the reference
@@ -677,6 +733,10 @@ set_source_files_properties(tests/tier4_c_probe.c
 # tests/igrp_tier_c_probe.c is OURS and is C for the same reason (tests/igrp_tier_c_probe.h), and
 # gets the same relaxation for the same reason.
 set_source_files_properties(tests/igrp_tier_c_probe.c
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+# tests/atm_tier1_c_probe.c is OURS and is C for the same reason (tests/atm_tier1_c_probe.h), and
+# gets the same relaxation for the same reason.
+set_source_files_properties(tests/atm_tier1_c_probe.c
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 target_link_libraries(netlab_refport_tests PRIVATE netlab_refport Catch2::Catch2WithMain)
 add_test(NAME netlab_refport_tests COMMAND netlab_refport_tests)
