@@ -9754,6 +9754,32 @@ should not spend it again.
   **none** (the only `runtime error` left in that binary is K16's `255 << 24`, which both compilers
   report and which is the reference's). `netlab_cli_tests` passes under Clang: 8720 assertions in
   129 cases.
+- **And it is now gated, which is the part that stops it coming back.**
+  `netlab_refport_entry_point_types` (`sim/modules/refport/tests/entry_point_types.py`) reads the
+  two typedefs out of `ref/include/vos.h` and each entry point's signature out of the generated
+  `.pr.c` that defines it, then requires every one of the **30** declarations and function-pointer
+  members in our C++ to resolve to the same type. It asserts no type of its own: `vos.h` became the
+  layout authority in `e4d5059c`, and this is what makes that answerable rather than conventional.
+  It is a script, so it gives the same verdict under both compilers -- which is the point, because
+  the defect it catches is one **GCC cannot see at all**.
+  **Proved by planting the defect back, one place at a time:** `ref_process.hpp:57` (`init`),
+  `:58` (`alloc`'s obtype parameter), `refport_models.cpp:28` and `test_chain_mode.cpp:48` each
+  made it exit 1 naming that file and line, and the tree restored clean between every one. Its four
+  "could not run" paths exit **3**, not 0 and not 1: an unreadable `vos.h`, a `vos.h` whose
+  `VosT_Obtype` reads as `void*` (the defect itself, in the authority), no generated entry point
+  found, and a `RefModel` member it cannot locate. The first draft let a missing `vos.h` escape as
+  an `OSError` traceback with exit **1**, which an operator reads as a real finding -- the same
+  "did not run" versus "nothing wrong" confusion as AGENTS.md section 7a's third rule, committed
+  once more by the tool written to enforce it.
+- **Issue #261 is this finding.** It was filed from another agent's report of the same family, naming
+  `refport_fsm.cpp:101` and `:133` calling through `void* (*)(int*)` and `void* (*)(void*, int)`.
+  Both lines are the ones this fix retyped, and they now go through
+  `::VosT_Poolmem_Class_Desc*`. #261 spells the correct types `VosT_Obtype (*)(int*)` and
+  `VosT_Address (*)(VosT_Obtype, int)`; ours spell the same two types as
+  `::VosT_Poolmem_Class_Desc*` and `void*`, which `vos.h:1491` and `:1147` make **identical**, not
+  merely equivalent -- our C++ has to use the resolved spelling because `vos.h` will not compile as
+  C++ at all (`vos.h:1771`, `:1779`). The gate is what checks that, by resolving both spellings
+  through the header rather than trusting either. **Nothing in #261 is left to do.**
 
 ### K47 — netlab_process_tests cannot pass under Clang: an authored model's .so and ASan
 
