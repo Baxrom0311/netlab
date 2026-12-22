@@ -178,8 +178,14 @@ bool Record::strip_sparse(std::size_t index) {
 
 std::uint64_t Record::size_bits() const {
     std::uint64_t total = 0;
-    if (fmt_)
-        for (std::size_t i = 0; i < values_.size(); ++i) total += field_bits(fmt_->fields()[i], values_[i]);
+    // A format that carries the reference's set/unset tokens charges only the fields that are SET
+    // (finding K73, FormatDef::unset_fields_are_free has the measurement); every other format
+    // charges each declared field, as all of them did until K73.
+    if (fmt_) {
+        const bool set_only = fmt_->unset_fields_are_free();
+        for (std::size_t i = 0; i < values_.size(); ++i)
+            if (!set_only || set_[i] != 0) total += field_bits(fmt_->fields()[i], values_[i]);
+    }
     // A numbered field is charged what its setter declared, which for every reference call site
     // this project has read is nothing. Finding K7.
     for (const auto& s : sparse_) total += field_bits(s.def, s.value);

@@ -43,8 +43,10 @@
 // per-module includes left here, and each is used by a case that is making a point about that one
 // module rather than about the assembly.
 #include "netlab/apps/register.hpp"
+#include "netlab/ethernet/bridge.hpp"
 #include "netlab/ethernet/builder.hpp"
 #include "netlab/ethernet/shared.hpp"
+#include "netlab/ethernet/stp.hpp"
 #include "netlab/process/models.hpp"
 
 namespace fs = std::filesystem;
@@ -67,8 +69,9 @@ std::string read_file(const fs::path& p) {
 // Measured by the D3 case below and pinned here so that a device gaining or losing a transceiver
 // object is a change somebody has to make on purpose.
 // 1264 -> 1266 on 2026-12-22: ethernet_lan_probe_adv and tr_pkt_analyzer_adv, one of each apiece.
-constexpr std::size_t kPtTxObjects = 1266;
-constexpr std::size_t kPtRxObjects = 1266;
+// 1266 -> 1267 the same day: tr_station_adv, one of each.
+constexpr std::size_t kPtTxObjects = 1267;
+constexpr std::size_t kPtRxObjects = 1267;
 
 // The reference's CPU never frees what a CPU is made of (finding K53 (f)): 610 bytes in 12
 // allocations over the two devices below that carry one, measured in this binary on 2026-12-22.
@@ -276,12 +279,17 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     // counting something else.
     // Moved 2026-12-22 once more by `tr_llc_interface_v2`, the token-ring MAC's child: 97 -> 98, and
     // nothing else, because no device names it -- the MAC creates it by name at run time.
-    CHECK(have.size() == 98);           // process models in the assembled registry
-    CHECK(c.model_complete == 50);      // D1
-    CHECK(c.buildable == 46);           // D2
-    CHECK(one_short == 91);             // devices exactly one process model short
+    // Moved 2026-12-22 by `tr_mac_interface`, the layer above the MAC in `tr_station_adv` and the
+    // only model that device lacked: registry 98 -> 99, D1 50 -> 51, D2 46 -> 47, and the device
+    // leaves the three lists it was on -- one_short 91 -> 90, one_short_d2 75 -> 74, partial
+    // 255 -> 254. No other device names the model. one_short_txfree is the control again and did
+    // not move: tr_station_adv has a transmitter and a receiver.
+    CHECK(have.size() == 99);           // process models in the assembled registry
+    CHECK(c.model_complete == 51);      // D1
+    CHECK(c.buildable == 47);           // D2
+    CHECK(one_short == 90);             // devices exactly one process model short
     CHECK(one_short_txfree == 36);      // ...of which transceiver-free (the pre-mapping D2 route)
-    CHECK(one_short_d2 == 75);          // ...of which D2 the moment that model lands, under the mapping
+    CHECK(one_short_d2 == 74);          // ...of which D2 the moment that model lands, under the mapping
     // The relationships, which must hold whatever those three become.
     CHECK(c.devices == 401);
     CHECK(c.module_less == 4);
@@ -290,7 +298,7 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     CHECK(c.model_complete + c.partial + c.uncovered == c.devices);
     // The two remaining rows of the census table in node-models.md. The identity above fixes
     // their sum and not the split, so the table was published with two rows nothing asserted.
-    CHECK(c.partial == 255);
+    CHECK(c.partial == 254);
     CHECK(c.uncovered == 96);
     // Every model-complete device has an empty missing list and every other device has a non-empty
     // one: the predicate and the list say the same thing.
@@ -513,7 +521,7 @@ TEST_CASE("every buildable device instantiates", "[devices][coverage]") {
     // The figure the document publishes for D2. It moves only when a transceiver mapping or a new
     // model lands, and when it moves this line is what makes somebody say so.
     CHECK(buildable.size() == c.buildable);
-    CHECK(c.buildable == 46);  // pinned with the census above and with node-models.md 2a
+    CHECK(c.buildable == 47);  // pinned with the census above and with node-models.md 2a
 }
 
 TEST_CASE("a buildable device is exercised, not merely constructed", "[devices][coverage]") {
@@ -609,8 +617,9 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
     // through this kernel in fourteen devices of the library, for a simulated second each, with the
     // live point-to-point transmitter and receiver statistics asked of the running modules.
     // 38 since 2026-12-22: `ethernet_lan_probe_adv` and `tr_pkt_analyzer_adv`, whose CPU the case
-    // after this one looks inside.
-    CHECK(ran == 38);
+    // after this one looks inside. 39 with `tr_station_adv`, which runs alone here on its
+    // unconnected branch and joined to another in the [tr][links] cases at the end of this file.
+    CHECK(ran == 39);
     // The point transmitter and receiver objects those 36 devices hold between them.
     CHECK(pttx == kPtTxObjects);
     CHECK(ptrx == kPtRxObjects);
@@ -710,11 +719,8 @@ TEST_CASE("a link between two library devices is what each port's MAC finds", "[
     // Port 1 of each device has no link and is still the unconnected port.
     CHECK(net.associations(a->module("mac_1"), out, process::ObjType::PtTx) == V{a->module("phy_tx_1")});
     CHECK(net.associations(a->module("phy_tx_1"), out, process::ObjType::MetaLink).empty());
-    // NOT RUN, and that is the honest limit of this case. It is no longer the model that stops it:
-    // tr_llc_interface_v2 is ported and a hand-built ring carries a frame from one station's
-    // higher layer to the next (refport/tests/test_tr_ring.cpp, the K69 case). What has not been
-    // done is to run THESE library devices on this link, with their own higher layers above the
-    // MAC. D3 does not move.
+    // This case builds and asks; it does not run. The cases tagged [tr][links] at the end of this
+    // file run these devices on this link.
 }
 
 TEST_CASE("a frame reaches a library hub through its own receiver", "[devices][coverage][transceiver]") {
@@ -761,4 +767,398 @@ TEST_CASE("a frame reaches a library hub through its own receiver", "[devices][c
     const auto* received = net.local_stat(inst->module("hub"), "Ethernet.Traffic Received (packets/sec)");
     REQUIRE(received != nullptr);
     CHECK_FALSE(received->empty());
+}
+
+// ---- token-ring library devices on links -------------------------------------------------------
+namespace {
+
+// What one run of a token-ring LAN of library devices left behind, in a form two runs can be
+// compared by.
+struct TrLanResult {
+    bool ok = false, ended = false;
+    std::string end_message;
+    std::vector<std::string> errors;
+    // per station, in station order: the sink's End-to-End Delay samples as (time ns, delay ns)
+    std::vector<std::vector<std::pair<std::int64_t, std::int64_t>>> delivered;
+    // per bridge, in bridge order
+    struct Bridge {
+        std::int64_t address = 0;
+        bool root = false;
+        int root_port = 0;
+        double root_path_cost = 0;
+        std::uint64_t bpdus_sent = 0, bpdus_received = 0;
+        std::vector<int> port_cost, port_state;  // by port number
+        std::vector<std::int64_t> port_address;
+        bool operator==(const Bridge&) const = default;
+    };
+    std::vector<Bridge> bridges;
+    std::vector<std::string> mac_states;  // every tr_mac_op_v2 of every device, in creation order
+    bool operator==(const TrLanResult&) const = default;
+};
+
+struct TrLanCfg {
+    std::string bridge = "tr2_switch_adv";
+    bool bridges = true;   // false: the two stations are joined to each other by one link
+    // with bridges and stations: 0 = st_a - sw_a - sw_b - st_b, 1 = st_a - sw_a - sw_b (st_b on no
+    // link), 2 = st_a - sw_a alone (sw_b and st_b on no link)
+    int shape = 0;
+    bool two_links = false;  // without stations: both ports of each bridge joined to the other's
+    bool stations = true;
+    bool presets = true;  // library/devices/module_attr_presets.tsv applied
+    // "high dest address" of each station's tr_mac_interface; -2 is the model's default, "Maximum
+    // Dest Address"
+    std::int64_t high_dest = -2;
+    double rate = 1.6e7;
+    double until = 2.0;
+    std::uint32_t partitions = 1, threads = 1;
+};
+
+// st_a -- [port 0] sw_a [port 1] -- [port 1] sw_b [port 0] -- st_b, every node a library device
+// instantiated from its own document, every link a 16 Mbit/s duplex link of 1 us. Each station's
+// source is configured the way a user would: one 1000-bit packet every 10 ms from t = 0.5 s.
+// Nothing else is set; in particular no address, ring, mode or bridge parameter.
+TrLanResult run_tr_lan(const TrLanCfg& c) {
+    TrLanResult out;
+    auto lib = load_library();
+    if (c.presets)
+        REQUIRE(model::apply_module_attr_presets(lib, read_file(library_dir() / "module_attr_presets.tsv")).has_value());
+    const NodeModel* bridge = nullptr;
+    const NodeModel* station = nullptr;
+    for (const auto* x : devices_of(lib)) {
+        if (x->name == c.bridge) bridge = x;
+        if (x->name == "tr_station_adv") station = x;
+    }
+    REQUIRE(bridge != nullptr);
+    REQUIRE(station != nullptr);
+
+    process::NetworkConfig nc{};
+    nc.partitions = c.partitions;
+    nc.threads = c.threads;
+    process::Network net(nc);
+    auto env = std::make_shared<apps::AppsEnv>();
+    register_everything(net, env);
+    ethernet::EthShared shared;
+    ethernet::EthShared::install(net, shared);
+
+    std::vector<model::DeviceInstance> sw, st;
+    if (c.bridges)
+        for (const char* n : {"sw_a", "sw_b"}) {
+            auto d = model::instantiate_device(net, *bridge, n);
+            REQUIRE(d.has_value());
+            sw.push_back(*d);
+        }
+    if (c.stations)
+        for (const char* n : {"st_a", "st_b"}) {
+            auto d = model::instantiate_device(net, *station, n);
+            REQUIRE(d.has_value());
+            net.set_attr(d->module("bursty_gen"), "Start Time", process::AttrValue{std::string("constant (0.5)")});
+            net.set_attr(d->module("bursty_gen"), "ON State Time", process::AttrValue{std::string("constant (1000)")});
+            net.set_attr(d->module("bursty_gen"), "OFF State Time", process::AttrValue{std::string("constant (0)")});
+            net.set_attr(d->module("bursty_gen"), "Interarrival Time", process::AttrValue{std::string("constant (0.01)")});
+            net.set_attr(d->module("bursty_gen"), "Packet Size", process::AttrValue{std::string("constant (125)")});
+            if (c.high_dest != -2)
+                net.set_attr(d->module("tr_mac_interface"), "high dest address", process::AttrValue{c.high_dest});
+            st.push_back(*d);
+        }
+    // A device's ports, in the order its document lists its transmitters and receivers.
+    const auto ports = [](const NodeModel& nm, const model::DeviceInstance& d) {
+        std::vector<std::pair<process::ObjId, process::ObjId>> p;
+        std::vector<process::ObjId> tx, rx;
+        for (const auto& m : nm.modules) {
+            if (m.kind == netlab::model::ModuleKind::Transmitter) tx.push_back(d.module(m.name));
+            if (m.kind == netlab::model::ModuleKind::Receiver) rx.push_back(d.module(m.name));
+        }
+        REQUIRE(tx.size() == rx.size());
+        for (std::size_t i = 0; i < tx.size(); ++i) p.emplace_back(tx[i], rx[i]);
+        return p;
+    };
+    process::LinkAttrs la;
+    la.data_rate = c.rate;
+    la.delay = SimTime::from_us(1);
+    if (c.bridges) {
+        const auto pa = ports(*bridge, sw[0]);
+        const auto pb = ports(*bridge, sw[1]);
+        REQUIRE(pa.size() >= 2);
+        if (!(c.stations && c.shape == 2))
+            REQUIRE(net.add_link("a_b", process::LinkEnds{pa[1].first, pa[1].second, pb[1].first, pb[1].second}, la).has_value());
+        if (c.two_links)  // a second link between the same two bridges: two rings, and a loop
+            REQUIRE(net.add_link("a_b2", process::LinkEnds{pa[0].first, pa[0].second, pb[0].first, pb[0].second}, la).has_value());
+        if (c.stations) {
+            const auto sa = ports(*station, st[0]);
+            const auto sb = ports(*station, st[1]);
+            REQUIRE(net.add_link("sta_a", process::LinkEnds{sa[0].first, sa[0].second, pa[0].first, pa[0].second}, la).has_value());
+            if (c.shape == 0)
+                REQUIRE(net.add_link("stb_b", process::LinkEnds{sb[0].first, sb[0].second, pb[0].first, pb[0].second}, la).has_value());
+        }
+    } else {
+        const auto sa = ports(*station, st[0]);
+        const auto sb = ports(*station, st[1]);
+        REQUIRE(net.add_link("sta_stb", process::LinkEnds{sa[0].first, sa[0].second, sb[0].first, sb[0].second}, la).has_value());
+    }
+
+    out.ok = net.run_until(SimTime::from_seconds(c.until), false).has_value();
+    out.ended = net.sim_ended();
+    out.end_message = net.end_message();
+    for (const auto& e : net.errors()) out.errors.push_back(e.message);
+    if (!out.ok) return out;  // refused before anything ran: there is no process to look inside
+
+    const auto ns = [](double s) { return static_cast<std::int64_t>(std::llround(s * 1e9)); };
+    for (const auto& d : st) {
+        std::vector<std::pair<std::int64_t, std::int64_t>> got;
+        const auto* s = net.local_stat(d.module("sink"), "Traffic Sink.End-to-End Delay (seconds)");
+        if (s == nullptr) s = net.local_stat(d.module("sink"), "End-to-End Delay (seconds)");
+        if (s != nullptr)
+            for (const auto& x : *s) got.emplace_back(ns(x.time.seconds()), ns(x.value));
+        out.delivered.push_back(std::move(got));
+    }
+    for (const auto& d : sw) {
+        TrLanResult::Bridge b;
+        // The bridge is the module that runs bridge_dispatch_v2, whatever the device calls it
+        // (`stb_bridge_functions`, `tr_switch`, `switch`).
+        process::ObjId id = process::kInvalidObjId;
+        for (const auto& [name, mid] : d.modules) {
+            const auto model = net.attr(mid, "process model");
+            if (model && std::holds_alternative<std::string>(*model) && std::get<std::string>(*model) == "bridge_dispatch_v2")
+                id = mid;
+        }
+        auto* m = net.module(id);
+        REQUIRE(m != nullptr);
+        auto* disp = dynamic_cast<ethernet::BridgeDispatch*>(m->process(m->root()));
+        REQUIRE(disp != nullptr);
+        auto* bpe = dynamic_cast<ethernet::BridgeProtocolEntity*>(m->process(disp->bpe()));
+        REQUIRE(bpe != nullptr);
+        b.address = disp->shared().bridge_address;
+        b.root = bpe->is_root();
+        b.root_port = bpe->root_port();
+        b.root_path_cost = bpe->root_path_cost();
+        b.bpdus_sent = bpe->bpdus_sent();
+        b.bpdus_received = bpe->bpdus_received();
+        for (int no = 1; no <= disp->shared().num_ports; ++no) {
+            const auto* pi = disp->shared().port_by_number(no);
+            REQUIRE(pi != nullptr);
+            b.port_cost.push_back(pi->cost);
+            b.port_state.push_back(static_cast<int>(bpe->state_of(no)));
+            b.port_address.push_back(pi->mac_address);
+        }
+        out.bridges.push_back(std::move(b));
+    }
+    for (const auto* group : {&sw, &st})
+        for (const auto& d : *group)
+            for (const auto& [name, id] : d.modules) {
+                const auto model = net.attr(id, "process model");
+                if (!model || !std::holds_alternative<std::string>(*model) || std::get<std::string>(*model) != "tr_mac_op_v2")
+                    continue;
+                auto* m = net.module(id);
+                auto* p = m != nullptr ? m->process(m->root()) : nullptr;
+                out.mac_states.push_back(name + "=" + (p != nullptr ? std::string(p->engine().state_name()) : std::string("?")));
+            }
+    return out;
+}
+
+}  // namespace
+
+// THE FOURTEEN TOKEN-RING BRIDGES AND SWITCHES OF THE LIBRARY, EACH JOINED TO ITS TWIN BY ONE
+// LINK. Nothing is configured: both devices come from their documents, the link is 16 Mbit/s, and
+// the only thing stated besides is which of each MAC's two presets its node model chose
+// (module_attr_presets.tsv, read from the .nd.m files). What has to work for the assertions below
+// to hold: each linked port's tr_mac_op_v2 takes its connected branch, registers, resolves ring and
+// address and settles in `switched` with its tr_llc_interface_v2 child; the bridge above it (OUR
+// bridge_dispatch_v2 and spanning-tree entity, not the reference's) finds that MAC as a port,
+// takes the port's address from the MAC's registry record and its path cost from the link's rate;
+// a BPDU handed down with a `mac_request` ICI is framed by the LLC child and delivered to the far
+// MAC, which hands it up with `tr_mac_ind`; and the spanning tree converges on it.
+//
+// Compared with the reference: NOT. No reference run of two token-ring switches exists; the
+// reference figures this file can cite are the station pair's below. What is asserted here is
+// that frames cross the link in both directions and are understood, device by device.
+TEST_CASE("each of the fourteen token-ring bridges and switches exchanges BPDUs with its twin over a link",
+          "[devices][coverage][tr][links]") {
+    const char* const fourteen[] = {
+        "tr2_bridge_adv",        "tr4_bridge_adv",        "tr8_bridge_adv",         "tr16_bridge_adv",
+        "tr2_switch_adv",        "tr4_switch_adv",        "tr8_switch_adv",         "tr16_switch_adv",
+        "tr64_switch_adv",       "tr4_layer4_switch_adv", "tr8_layer4_switch_adv",  "tr16_layer4_switch_adv",
+        "tr64_layer4_switch_adv", "tr8_switched_pkt_analyzer_adv"};
+    for (const char* name : fourteen) {
+        INFO(name);
+        TrLanCfg c;
+        c.bridge = name;
+        c.stations = false;
+        c.until = 1.0;
+        const TrLanResult r = run_tr_lan(c);
+        CHECK(r.ok);
+        CHECK_FALSE(r.ended);
+        CHECK(r.errors.empty());
+        REQUIRE(r.bridges.size() == 2);
+        const auto& a = r.bridges[0];
+        const auto& b = r.bridges[1];
+        // The device created first has the lower address and is the root; the other reaches it
+        // through its one connected port at the cost of a 16 Mbit/s link.
+        CHECK(a.address < b.address);
+        CHECK(a.root);
+        CHECK_FALSE(b.root);
+        CHECK(b.root_port == 1);
+        CHECK(b.root_path_cost == 62.0);
+        for (const auto* x : {&a, &b}) {
+            REQUIRE(x->port_cost.size() == 1);  // a bridge's ports are its CONNECTED MACs
+            CHECK(x->port_cost[0] == 62);
+            CHECK(x->port_state[0] == static_cast<int>(ethernet::PortState::Forwarding));
+        }
+        CHECK(a.port_address[0] != b.port_address[0]);
+        // Frames in both directions: the root's hellos reach the other, and the other's first
+        // configuration BPDU (sent while it still believes itself root) reaches the root.
+        // Three each way are sent in the first second. All three of the second bridge's reach
+        // the root; two of the root's three are counted at the second bridge. Which one is not,
+        // and why, was not looked into -- it is recorded as measured, not as right.
+        CHECK(a.bpdus_sent == 3);
+        CHECK(b.bpdus_sent == 3);
+        CHECK(a.bpdus_received == 3);
+        CHECK(b.bpdus_received == 2);
+        // One MAC of each device is on the link, in `switched`; every other is the unconnected port.
+        std::size_t switched = 0, unused = 0;
+        for (const std::string& s : r.mac_states) {
+            if (s.ends_with("=switched")) ++switched;
+            if (s.ends_with("=mac_not_used")) ++unused;
+        }
+        CHECK(switched == 2);
+        CHECK(switched + unused == r.mac_states.size());
+        CHECK(r.mac_states.size() >= 4);
+    }
+}
+
+// What the two things this branch changed for those devices are worth, each taken away.
+TEST_CASE("a token-ring port's cost follows the link's rate and its mode follows the node model's preset",
+          "[devices][coverage][tr][links]") {
+    TrLanCfg c;
+    c.stations = false;
+    c.until = 1.0;
+    // The transceivers of a library device state no rate; the link does (Network::add_link). At
+    // 4 Mbit/s the cost is the 4 Mbit/s cost, and it was 19 -- the cost of the transceiver model's
+    // own 100 Mbit/s default -- whatever the link said, before the link's rate reached its ends.
+    c.rate = 4.0e6;
+    const TrLanResult slow = run_tr_lan(c);
+    REQUIRE(slow.bridges.size() == 2);
+    CHECK(slow.bridges[1].root_path_cost == 250.0);
+    CHECK(slow.bridges[0].port_cost[0] == 250);
+    c.rate = 1.6e7;
+    const TrLanResult fast = run_tr_lan(c);
+    REQUIRE(fast.bridges.size() == 2);
+    CHECK(fast.bridges[1].root_path_cost == 62.0);
+    // Without the presets every MAC is a host's: not promiscuous. A BPDU is addressed to the
+    // bridge group address, which no host MAC accepts, so none is received and both bridges stay root.
+    c.presets = false;
+    const TrLanResult hosts = run_tr_lan(c);
+    REQUIRE(hosts.bridges.size() == 2);
+    CHECK(hosts.ok);
+    CHECK(hosts.bridges[0].bpdus_received == 0);
+    CHECK(hosts.bridges[1].bpdus_received == 0);
+    CHECK(hosts.bridges[0].root);
+    CHECK(hosts.bridges[1].root);
+}
+
+// TWO tr_station_adv ON ONE LINK, AGAINST THE REFERENCE. The reference run is
+// ~/netlab-oracles/opnet/ema/src/NLTRmk.em.c mode 4: two tr_station_adv with the installation's
+// own tr_mac_interface and tr_mac, the source and the sink replaced by a process that sends
+// 1000 bits (s0 at 0.1 s, s1 at 0.2 s) and prints what arrives; a 16 Mbit/s link; output in
+// ~/netlab-oracles/opnet/ema/refroot/tr-k43-k72/tr-mode4-high*.txt. Measured 2026-12-22:
+//
+//   destination range left at the model's default        both send, NOTHING arrives
+//   "Highest Destination Address" 1 on both stations     s1 receives at 0.100073 s, s0 at 0.200073 s
+//
+// The first line is the reference's own defect and is reproduced, not repaired (finding K76):
+// tr_mac_interface.pr.c:409-411 assigns the chosen destination and then overwrites it with a
+// variable initialised to OMSC_AA_NO_ATTR, -4, which no station's MAC accepts.
+// The second is 73 us after the send: 1168 bits at 16 Mbit/s, which is what each sample of the
+// sink's delay statistic is here.
+TEST_CASE("two library token-ring stations on a link deliver what the reference's deliver", "[devices][coverage][tr][links]") {
+    TrLanCfg c;
+    c.bridges = false;
+    c.until = 2.0;
+    const TrLanResult dflt = run_tr_lan(c);
+    CHECK(dflt.ok);
+    CHECK_FALSE(dflt.ended);
+    CHECK(dflt.errors.empty());
+    REQUIRE(dflt.delivered.size() == 2);
+    CHECK(dflt.delivered[0].empty());
+    CHECK(dflt.delivered[1].empty());
+    CHECK(dflt.mac_states == std::vector<std::string>{"tr_mac=switched", "tr_mac=switched"});
+
+    c.high_dest = 1;
+    const TrLanResult r = run_tr_lan(c);
+    CHECK(r.ok);
+    CHECK_FALSE(r.ended);
+    CHECK(r.errors.empty());
+    REQUIRE(r.delivered.size() == 2);
+    for (const auto& got : r.delivered) {
+        // One packet every 10 ms from 0.5 s; the one due at exactly 2.0 s is not run (finding K60).
+        REQUIRE(got.size() == 150);
+        CHECK(got.front().first == 500073000);
+        CHECK(got.back().first == 1990073000);
+        for (const auto& [at, delay] : got) CHECK(delay == 73000);
+    }
+}
+
+// More than one ring with a bridge or a switch among them is refused by name, where each of
+// these took a segmentation fault inside the reference's address package before the refusal
+// existed (finding K72; the refusal and the measurements are at declare_tr_mac_attributes in
+// refport/src/refport_models.cpp).
+TEST_CASE("token-ring bridges on more than one ring are refused by the finding's name", "[devices][coverage][tr][links][k72]") {
+    TrLanCfg lan;  // st_a -- sw_a -- sw_b -- st_b: three links, three rings
+    lan.until = 1.0;
+    TrLanCfg two = lan;  // st_a -- sw_a -- sw_b
+    two.shape = 1;
+    TrLanCfg loop;  // sw_a == sw_b: two links between two switches, no station
+    loop.stations = false;
+    loop.two_links = true;
+    loop.until = 1.0;
+    int n = 3;
+    for (const TrLanCfg* c : {&lan, &two, &loop}) {
+        const TrLanResult r = run_tr_lan(*c);
+        const std::string rings = std::to_string(n) + " token rings";
+        INFO(rings);
+        CHECK_FALSE(r.ok);
+        REQUIRE_FALSE(r.errors.empty());
+        CHECK(r.errors.front().find(rings) != std::string::npos);
+        CHECK(r.errors.front().find("finding K72") != std::string::npos);
+        n = 2;
+    }
+}
+
+// RECORDED AS A DEFECT, NOT AS A RESULT: a station and a switch port on ONE link. It is one ring,
+// so it is not refused, and it does not crash; the station's MAC accepts the first BPDU the switch
+// sends and ends the run from tr_send_packet_to_llc. Whether a reference station accepts a BPDU
+// was not measured and where ours goes wrong was not looked into. Pinned so that the day it
+// changes somebody sees it.
+TEST_CASE("a token-ring station on a switch port ends the run at the first BPDU", "[devices][coverage][tr][links]") {
+    TrLanCfg c;
+    c.shape = 2;  // st_a -- sw_a, and nothing else joined
+    c.until = 1.0;
+    const TrLanResult r = run_tr_lan(c);
+    CHECK(r.ok);
+    CHECK(r.ended);
+    CHECK(r.end_message.find("Unable to extract data from frame") != std::string::npos);
+}
+
+// Every token-ring MAC keeps network-wide C state, so all of a network's are in one partition
+// (finding K50); what is checked is that declaring a second partition and running on 1, 2, 4 and
+// 8 threads changes nothing a test can see.
+TEST_CASE("the token-ring device runs are the same at every thread count", "[devices][coverage][tr][links][determinism]") {
+    TrLanCfg sw;
+    sw.stations = false;
+    sw.until = 1.0;
+    TrLanCfg st;
+    st.bridges = false;
+    st.high_dest = 1;
+    st.until = 1.0;
+    const TrLanResult base_sw = run_tr_lan(sw);
+    const TrLanResult base_st = run_tr_lan(st);
+    REQUIRE(base_sw.bridges.size() == 2);
+    REQUIRE(base_st.delivered.size() == 2);
+    REQUIRE_FALSE(base_st.delivered[0].empty());
+    for (unsigned threads : {1u, 2u, 4u, 8u}) {
+        INFO("threads " << threads);
+        sw.partitions = st.partitions = 2;
+        sw.threads = st.threads = threads;
+        CHECK(run_tr_lan(sw) == base_sw);
+        CHECK(run_tr_lan(st) == base_st);
+    }
 }

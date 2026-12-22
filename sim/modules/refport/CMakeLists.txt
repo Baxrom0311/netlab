@@ -60,6 +60,7 @@ add_library(netlab_refport
   ref/src/oms_resource_manager.pr.c
   ref/src/oms_simple_cpu.pr.c
   ref/src/tr_llc_interface_v2.pr.c
+  ref/src/tr_mac_interface.pr.c
   ref/src/oms_vlan_support.ex.c
   ref/src/oms_resource_support.ex.c
   ref/src/ams_basetraf_supp.ex.c
@@ -221,6 +222,7 @@ set_source_files_properties(
   ref/src/oms_resource_manager.pr.c
   ref/src/oms_simple_cpu.pr.c
   ref/src/tr_llc_interface_v2.pr.c
+  ref/src/tr_mac_interface.pr.c
   ref/src/oms_vlan_support.ex.c
   ref/src/ams_basetraf_supp.ex.c
   ref/src/oms_pipeline.ex.c

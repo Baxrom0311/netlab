@@ -303,6 +303,23 @@ KpResult<ObjId> Network::add_link(std::string name, LinkEnds e, LinkAttrs attrs)
     // is in sim/docs/process.md): `name` is answered by Network::attr for every object.
     const auto end_name = [this](ObjId o) { return AttrValue{hname(o)}; };
     if (attrs.data_rate > 0) attrs_->set(id, "data rate", AttrValue{attrs.data_rate});
+    // A transceiver whose rate nobody stated takes the link's. 9735 of the device library's 9987
+    // transceiver modules state none (model/src/device_instance.cpp), and the reference's models
+    // read the rate off the transmitter's CHANNEL, not off the link (tr/tr_mac_op_v2.pr.c:2721),
+    // so without this a 16 Mbit/s token-ring link between two library devices ran at whatever the
+    // transceiver's process model defaults to. "Stated" means Network::set_attr was called for it;
+    // the process model's declared default (add_module) is not a statement. That an unstated
+    // channel rate follows the link is MEASURED on the reference twice: the validated case
+    // ptp-link-throughput-delay leaves both channels unspecified and runs at the link's rate, and
+    // NLTRmk.em.c mode 3 (2026-12-22) joins two tr_station_adv, whose channels the node model
+    // leaves unspecified, by a 16 Mbit/s link and measures 1168 bits in 73 us. A rate that was
+    // stated is left alone, matching the link's or not -- that half is not measured.
+    if (attrs.data_rate > 0)
+        for (ObjId o : {e.tx_a, e.rx_a, e.tx_b, e.rx_b})
+            if (o != kInvalidObjId && !rate_stated_.contains(o)) {
+                attrs_->set(o, "data rate", AttrValue{attrs.data_rate});
+                apply_channel_attr(o, "data rate", AttrValue{attrs.data_rate});
+            }
     attrs_->set(id, "condition", AttrValue{static_cast<std::int64_t>(attrs.condition ? 1 : 0)});
     attrs_->set(id, "delay", AttrValue{attrs.delay.seconds()});
     attrs_->set(id, "channel count", AttrValue{static_cast<std::int64_t>(attrs.channel_count)});
@@ -356,6 +373,7 @@ KpResult<ObjId> Network::add_row(ObjId compound) {
 void Network::set_attr(ObjId obj, std::string_view name, AttrValue v) {
     attrs_->set(obj, name, v);
     if (!valid(obj)) return;
+    if (name == "data rate") rate_stated_.insert(obj);  // see add_link
     if (objects_[obj].type == ObjType::Statwire) apply_statwire_attr(obj, name, v);
     if (objects_[obj].type == ObjType::Stream) apply_stream_attr(obj, name, v);
     apply_channel_attr(obj, name, v);
@@ -1048,7 +1066,13 @@ std::vector<ObjId> Network::associations(ObjId obj, TopoAssoc assoc, ObjType typ
                 add(l->second);
                 add(obj == rec.ends.tx_a ? rec.ends.rx_b : rec.ends.rx_a);  // the far receiver
             }
-            if (self == ObjType::PtRx && want_in) add(l->second);
+            // MEASURED (finding K43, NLTRmk.em.c mode 0): a receiver's IN associations are its link
+            // AND the transmitter at the far end -- `rx IN PTTX` is one object, where this answered
+            // none until the measurement.
+            if (self == ObjType::PtRx && want_in) {
+                add(l->second);
+                add(obj == rec.ends.rx_a ? rec.ends.tx_b : rec.ends.tx_a);  // the far transmitter
+            }
         }
     } else if (const auto* s = stream(obj)) {
         if (want_in) add(s->from);
@@ -1057,17 +1081,23 @@ std::vector<ObjId> Network::associations(ObjId obj, TopoAssoc assoc, ObjType typ
         if (want_in) add(w->from);
         if (want_out) add(w->to);
     } else if (const auto* l = link(obj)) {
-        if (want_in) {
-            add(l->ends.tx_a);
-            add(l->ends.tx_b);
-        }
-        if (want_out) {
-            add(l->ends.rx_a);
-            add(l->ends.rx_b);
-        }
+        // MEASURED (finding K43, NLTRmk.em.c mode 0, link l1 whose `a` end is the node created
+        // later): a link's two ends come in OBJECT ID order, not `a` first -- transmitters, receivers
+        // and nodes alike. Until the measurement the `a` end was index 0 here.
+        const auto add2 = [&](ObjId x, ObjId y) {
+            if (x != kInvalidObjId && y != kInvalidObjId && y < x) std::swap(x, y);
+            add(x);
+            add(y);
+        };
+        if (want_in) add2(l->ends.tx_a, l->ends.tx_b);
+        if (want_out) add2(l->ends.rx_a, l->ends.rx_b);
         // A duplex link's two nodes are each both of its ends; a simplex link runs a -> b.
-        if (want_in || l->duplex) add(l->node_a);
-        if (want_out || l->duplex) add(l->node_b);
+        if (l->duplex) {
+            add2(l->node_a, l->node_b);
+        } else {
+            if (want_in) add(l->node_a);
+            if (want_out) add(l->node_b);
+        }
     } else if (self == ObjType::Node) {
         for (const auto& [id, rec] : links_) {
             const bool a = rec.node_a == obj, b = rec.node_b == obj;

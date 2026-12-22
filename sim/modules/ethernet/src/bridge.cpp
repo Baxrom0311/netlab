@@ -25,6 +25,26 @@ std::int64_t attr_int(ObjId obj, std::string_view name, std::int64_t fallback) {
     if (auto r = op_ima_obj_attr_get(obj, name, v); !r) return fallback;
     return v;
 }
+// The one row of a compound `MAC Parameters` attribute, or invalid when the module has none.
+ObjId mac_parameters_row(ObjId module) {
+    auto* m = op_kp_module();
+    if (m == nullptr) return process::kInvalidObjId;
+    const process::Network& net = m->network();
+    const auto comp = net.attr(module, "MAC Parameters");
+    if (!comp || !std::holds_alternative<ObjId>(*comp)) return process::kInvalidObjId;
+    const auto& rows = net.object(std::get<ObjId>(*comp)).children;
+    return rows.size() == 1 ? rows.front() : process::kInvalidObjId;
+}
+// The "address" a process of `module` registered in the process registry, or kUninitAddr.
+std::int64_t registered_address_of(ObjId module) {
+    auto found = op_pro_registry_discover("", {{"module objid", process::AttrValue{module}}});
+    if (!found) return kUninitAddr;
+    for (const process::ProHandle& h : *found) {
+        auto v = op_pro_registry_attr_get(h, "address");
+        if (v && std::holds_alternative<std::int64_t>(*v)) return std::get<std::int64_t>(*v);
+    }
+    return kUninitAddr;
+}
 std::string attr_str(ObjId obj, std::string_view name) {
     std::string v;
     if (auto r = op_ima_obj_attr_get(obj, name, v); !r) return {};
@@ -261,6 +281,11 @@ void BridgeDispatch::register_enter() {
     shared_->eth = EthShared::of(module().network());
     (void)op_pro_registry_register("bridge");
     (void)op_pro_registry_attr_set(self(), "protocol", process::AttrValue{std::string("bridge")});
+    // As the reference's dispatch registers itself (bridges/bridge_dispatch_v2.pr.c:1442-1445):
+    // a port MAC that is not this module's own finds the streams to and from its higher layer by
+    // discovering a neighbour at "mac_if" (tr/tr_mac_op_v2.pr.c:2843-2864). Our Ethernet MAC does
+    // not look, so until a token-ring MAC sat under this bridge nothing missed the attribute.
+    (void)op_pro_registry_attr_set(self(), "location", process::AttrValue{std::string("mac_if")});
     (void)op_pro_registry_attr_set(self(), "module objid", process::AttrValue{std::int64_t{self_}});
     (void)op_intrpt_schedule_self(op_sim_time().value_or(SimTime{}), 0);
 }
@@ -325,7 +350,11 @@ void BridgeDispatch::build_port_map() {
         p.stream = s.index;
         p.mac = s.module;
         const auto has_mac = op_ima_obj_attr_exists(s.module, "MAC Parameters.Address");
-        if (!has_mac || !*has_mac) continue;  // not a MAC: unconnected or an RSM port
+        // A port MAC of the reference's (tr_mac_op_v2) carries `MAC Parameters` as a compound
+        // attribute with one row, not as dotted scalars; its address and duplex mode are read
+        // from where that model publishes them (below).
+        const ObjId ref_row = has_mac && *has_mac ? process::kInvalidObjId : mac_parameters_row(s.module);
+        if ((!has_mac || !*has_mac) && ref_row == process::kInvalidObjId) continue;  // not a MAC: unconnected or an RSM port
         auto tx = out_stream_to_transceiver(s.module);
         const bool connected = tx && peer_receiver_of(tx->module) != process::kInvalidObjId;
         if (tx) p.peer_node = node_of(peer_receiver_of(tx->module));
@@ -353,10 +382,17 @@ void BridgeDispatch::build_port_map() {
         std::int64_t duplex = attr_int(s.module, "effective operational mode", -1);
         if (duplex < 0)  // the MAC has not published it yet: fall back to the configured value
             duplex = attr_int(s.module, "MAC Parameters.Operational Mode", 1);
+        // The reference's token-ring MAC writes the mode it settled on back onto its row
+        // (Switched = 1, Shared = 0; tr/tr_mac_op_v2.pr.c:2379-2383).
+        if (ref_row != process::kInvalidObjId) duplex = attr_int(ref_row, "Operational Mode", 1);
         p.full_duplex = duplex != 0;
         if (tx) p.link_speed = attr_dbl(tx->module, "data rate", 0.0);
         if (shared_->eth != nullptr)
             p.mac_address = cfg_addr >= 0 ? cfg_addr : shared_->eth->addresses().address_of(s.module).value_or(kUninitAddr);
+        // A reference MAC is not in this module's address registry. It publishes the address its
+        // ring gave it in its own process-registry record (tr/tr_mac_op_v2.pr.c:2669-2672), which
+        // is where the reference's bridge reads a port's address from as well.
+        if (ref_row != process::kInvalidObjId && cfg_addr < 0) p.mac_address = registered_address_of(s.module);
         if (!connected) continue;
         p.used = true;
         p.port_no = ++port_no;
@@ -641,6 +677,17 @@ void BridgeRelay::process_pkt(packet::Packet pk) {
     const int port_no = static_cast<int>(op_ici_attr_get_int64(*ind, "port_no").value_or(0));
     const int pvid = static_cast<int>(op_ici_attr_get_int64(*ind, "pvid").value_or(1));
     const int user_priority = static_cast<int>(op_ici_attr_get_int64(*ind, "user_priority").value_or(0));
+    // A port MAC of the reference's token ring hands up the frame's PAYLOAD with the addresses in
+    // its indication (tr/tr_mac_op_v2.pr.c:1208-1262), where this module's Ethernet MAC hands a
+    // bridge the whole frame. The dispatch copied the indication's three values onto this record
+    // either way; they are what a payload is relayed by.
+    relayed_ = Addressing{};
+    relayed_.whole_frame = pk.format() != nullptr && pk.format()->name() == fmt_name::kEthernetV2;
+    if (!relayed_.whole_frame) {
+        relayed_.src = op_ici_attr_get_int64(*ind, "src_addr").value_or(0);
+        relayed_.dst = op_ici_attr_get_int64(*ind, "dest_addr").value_or(kBroadcastAddr);
+        relayed_.type = op_ici_attr_get_int64(*ind, "protocol_type").value_or(0);
+    }
     pk.clear_ici();
 
     PortInfo* in_port = shared_->port_by_number(port_no);
@@ -662,7 +709,7 @@ void BridgeRelay::process_pkt(packet::Packet pk) {
         (void)op_stat_write(vlan_stat(vid, 1), static_cast<double>(pk.size_bits()));
     }
 
-    const std::int64_t src = pk.get_int(eth_fd::kSrcAddr).value_or(0);
+    const std::int64_t src = relayed_.whole_frame ? pk.get_int(eth_fd::kSrcAddr).value_or(0) : relayed_.src;
     const SimTime now = op_sim_time().value_or(SimTime{});
     const bool early = shared_->current_aging == shared_->cfg.forward_delay;
     switch (in_port->state) {
@@ -689,7 +736,7 @@ void BridgeRelay::forward(packet::Packet pk, const PortInfo& in_port, int vid, i
         (void)op_pk_destroy(pk);
         return;
     }
-    const std::int64_t dst = pk.get_int(eth_fd::kDstAddr).value_or(kBroadcastAddr);
+    const std::int64_t dst = relayed_.whole_frame ? pk.get_int(eth_fd::kDstAddr).value_or(kBroadcastAddr) : relayed_.dst;
     const SimTime now = op_sim_time().value_or(SimTime{});
     const FilteringDatabase::Entry* e =
         shared_->fdb.search(dst, vid, true, now, shared_->current_aging, shared_->cfg.forward_delay,
@@ -769,9 +816,10 @@ void BridgeRelay::send_to_port(packet::Packet pk, PortInfo& out, int vid, int us
     (void)op_stat_write(fwd_bitsec_, 0.0);
 
     if (req_) {
-        (void)op_ici_attr_set_int64(*req_, "dest_addr", pk.get_int(eth_fd::kDstAddr).value_or(kBroadcastAddr));
-        (void)op_ici_attr_set_int64(*req_, "src_addr", pk.get_int(eth_fd::kSrcAddr).value_or(0));
-        (void)op_ici_attr_set_int64(*req_, "protocol_type", pk.get_int(eth_fd::kType).value_or(0));
+        const bool wf = relayed_.whole_frame;
+        (void)op_ici_attr_set_int64(*req_, "dest_addr", wf ? pk.get_int(eth_fd::kDstAddr).value_or(kBroadcastAddr) : relayed_.dst);
+        (void)op_ici_attr_set_int64(*req_, "src_addr", wf ? pk.get_int(eth_fd::kSrcAddr).value_or(0) : relayed_.src);
+        (void)op_ici_attr_set_int64(*req_, "protocol_type", wf ? pk.get_int(eth_fd::kType).value_or(0) : relayed_.type);
         (void)op_ici_install(*req_);
     }
     (void)op_pk_send_forced(std::move(pk), out.stream);

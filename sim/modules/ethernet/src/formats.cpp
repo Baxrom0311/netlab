@@ -62,16 +62,27 @@ FormatDef tcn_def() {
     return d;
 }
 
-// mac_request (higher layer -> MAC). Defaults are the ICI template's values.
+// mac_request (higher layer -> MAC). The defaults are the ones base/mac_request.ic.m declares
+// (`dest_addr@integer@0@ protocol_type@integer@-1@ src_addr@integer@0@ pri@integer@0@
+// svc_class@integer@0@ tk_class@integer@0@ vlan_tag@structure@0@ src_mac_addr@integer@-1@
+// total_packet_size@double@0.0@ arrival_time@double@-1.0@`). Until 2026-12-22 the format declared
+// none; `create_ici` below wrote five of them by hand and left `pri`, `svc_class`, `tk_class`,
+// `vlan_tag` and `total_packet_size` unset, which every reader in this module copes with. The
+// reference's own token-ring LLC does not: sat under this module's bridge it reads `vlan_id` --
+// which exists here and not in the reference's file -- into an uninitialised `int` and builds a
+// VLAN tag from whatever the stack held (tr/tr_llc_interface_v2.pr.c:168-172; finding K71).
+// `vlan_id`, `vlan_tag_set` and `vlan_tag_pri` are OURS, as is carrying `vlan_tag` as an integer
+// where the reference carries a structure; each starts at 0, "no tag", which is what
+// EthernetMac::accept_from_llc has always taken an unset one to mean.
 FormatDef mac_request_def() {
     FormatDef d;
     d.name = std::string(fmt_name::kMacRequest);
     d.fields = {
-        FieldDef::int_("dest_addr", 64),   FieldDef::int_("protocol_type", 32), FieldDef::int_("src_addr", 64),
-        FieldDef::int_("pri", 32),         FieldDef::int_("svc_class", 32),     FieldDef::int_("tk_class", 32),
-        FieldDef::int_("vlan_tag", 32),    FieldDef::int_("src_mac_addr", 64),  FieldDef::real("total_packet_size"),
-        FieldDef::int_("vlan_id", 32),
-        FieldDef::real("arrival_time"),    FieldDef::uint_("vlan_tag_set", 1),   FieldDef::uint_("vlan_tag_pri", 8),
+        FieldDef::int_("dest_addr", 64, 0),   FieldDef::int_("protocol_type", 32, -1), FieldDef::int_("src_addr", 64, 0),
+        FieldDef::int_("pri", 32, 0),         FieldDef::int_("svc_class", 32, 0),      FieldDef::int_("tk_class", 32, 0),
+        FieldDef::int_("vlan_tag", 32, 0),    FieldDef::int_("src_mac_addr", 64, -1),  FieldDef::real("total_packet_size", 0.0),
+        FieldDef::int_("vlan_id", 32, 0),
+        FieldDef::real("arrival_time", -1.0), FieldDef::uint_("vlan_tag_set", 1, 0),   FieldDef::uint_("vlan_tag_pri", 8, 0),
     };
     return d;
 }
