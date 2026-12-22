@@ -98,6 +98,33 @@ how the command construction is tested without a VM
 * Nothing from the VM except numbers may enter this repository: no model, no project, no result
   container, no documentation text.
 
+## `port_rank.py` — which model to port next, by what it does to the device census
+
+`port_gap.py` below says how much of the reference compiles. It does not say what compiling a
+given file is worth, and "blocks 187 devices" is not that either (`sim/docs/node-models.md`
+section 2a). `port_rank.py` measures both halves:
+
+```sh
+python3 -I sim/tools/opnet/port_rank.py ~/opnet_std/std \
+    --include sim/modules/refport/include:sim/modules/refport/ref/include \
+    --index sim/modules/model/library/devices/index.tsv \
+    --registry registry.txt --build build --objdir /some/scratch --top 15
+```
+
+`registry.txt` is the `registry:` line `netlab_device_coverage_tests` prints, so the ranking is
+against the product's assembled registry and not against a list. `--build` names a build
+directory whose `libnetlab_*.a` say what the product already defines. For every missing model it
+prints how many devices name it, how many it would complete alone, how many it would bring to one
+short, whether it ships as `.pr.c`, whether that compiles, and -- from `nm` over all 555 objects --
+how many more reference files its link closure needs and how many symbols nothing defines. A
+second table ranks unported support files the same way. `--land a,b` replays the census with
+those models added; `--closure-of name` lists one model's closure.
+
+Two limits, both met the hard way. It cannot see a model created by name (`op_pro_create`), so a
+spawner reads "+0 files" whatever its child needs. And it resolves a symbol against the product
+first, so a procedure this product supplies as an abort-by-name body counts as resolved: a clean
+row means "links", never "runs".
+
 ## `port_gap.py` — how much reference model source compiles against our kernel header
 
 The reference installation ships its model sources and all 485 model headers but **none of its
@@ -167,7 +194,16 @@ measured per file over all 555 sources, zero timeouts:
 | pass | clear of 555 |
 |---|---|
 | `syntax` | **475** -- 316 of 383 `.ex.c`, 159 of 172 `.pr.c` |
-| ported -- compiled in **and** exercised by a test | **20** |
+| ported -- compiled in **and** exercised by a test | **27** (20 until 2026-12-22) |
+
+**The seven added on 2026-12-22**, tree `45f26471`: the models `oms_resource_manager`,
+`oms_simple_cpu`, `ip_system_management`, `legacy_protocols` and `router_security`, and the support
+files `oms_resource_support.ex.c` and `oms_bgutil.ex.c`. `syntax` is unchanged at 475 / 316 / 159,
+re-measured on that tree. **Read `oms_bgutil` as partly ported:** `tests/test_oms_resource.cpp`
+runs the seven procedures on the CPU's static background-utilisation path, and the rest of its
+12 000 lines -- links, tracer packets, the ATM and IP reports -- needs a link object and is unrun.
+**Three more are compiled in for that closure and NOT counted**, for the reason the five below
+are not: `oms_basetraf.ex.c`, `oms_pipeline.ex.c` and `ams_basetraf_supp.ex.c`.
 
 The history of this figure, each step measured rather than inferred. It was 473 (315 `.ex.c`, 158
 `.pr.c`) when this section was first written. **#224 took it to 474** by correcting

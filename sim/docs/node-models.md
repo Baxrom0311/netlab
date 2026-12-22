@@ -180,7 +180,7 @@ configuration models and a dozen others.
 ### The census (2026-12-22)
 
 Measured by `netlab_device_coverage_tests` on this machine, GCC 15.2.0, the development build
-(`-DCMAKE_BUILD_TYPE=Debug`, ASan and UBSan on), tree at `f0e99f64`. The test prints the whole
+(`-DCMAKE_BUILD_TYPE=Debug`, ASan and UBSan on), tree at `45f26471`. The test prints the whole
 census, so these figures are reproduced by running it.
 
 | | devices | on 2026-12-21, tree `21cbca89` |
@@ -438,7 +438,7 @@ else did* - the devices that are **exactly one model short**:
 | 44 further models | 1 each | 34 of the 44 | 37 of the 44 |
 
 **That table is the list as it stood before `tr_mac_op_v2` landed, and it is kept as the record of
-what was predicted.** Re-measured on 2026-12-22 at `f0e99f64`, after both that model and the
+what was predicted.** Re-measured on 2026-12-22 at `45f26471`, after both that model and the
 resource tier, `netlab_device_coverage_tests` prints: `fddi_mac_v4` 12 (12 of them D2 at once),
 `telecom_switch` 6 (6), `eth_mac_v2` 5 (0), `fddi_hub_proc` 4 (4), `serial_hub` 4 (4),
 `tr_hub_proc` 4 (4), `rpg_dispatcher` 3 (2), `ip_traf_gen` 2 (2), `ip_vpn_config` 2 (2),

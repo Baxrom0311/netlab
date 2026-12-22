@@ -253,6 +253,55 @@ Commit messages in this repository carry no attribution trailer and no co-author
 unpushed history was rewritten once to remove them, and `.git/hooks/commit-msg` strips them from
 every future commit, including those made by agents in worktrees of this repository.
 
+## The resource tier (2026-12-22): five reference models, and four things our headers had invented
+
+Branch `sim/tier-components-3`. Figures are from this machine, GCC 15.2.0, Debug with ASan and
+UBSan, tree `45f26471`, produced by `netlab_device_coverage_tests` and
+`sim/tools/opnet/port_rank.py`.
+
+**What landed.** The reference's `oms_resource_manager`, the `oms_simple_cpu` it spawns, and
+`ip_system_management`, `legacy_protocols` and `router_security`, with `oms_resource_support` and
+`oms_bgutil` behind the CPU. Registry 92 -> 97, **D1 47 -> 50, D2 44 -> 46, D3 44 -> 46**, one
+short 87 -> 91; the transceiver-free one-short figure is the control and stayed at 36.
+`sim/docs/node-models.md` section 2a has the devices by name.
+
+**How it was chosen.** `port_rank.py` is new: it compiles all 555 reference sources to objects,
+takes each missing model's LINK closure from `nm` against the product's own archives, and ranks by
+devices completed and brought to one short. Of 136 missing models only 18 shipped as `.pr.c`; one
+completed any device and three more linked with nothing added. That was the tier. The tool's own
+blind spot is a model created by name: `oms_resource_manager` read "+0 files" and needed six.
+
+**What it cost, which is the part worth reading.** The first run of the CPU found four values or
+declarations in OUR headers that were never the reference's, each of which every file ported
+before had compiled against without noticing:
+
+- `OPC_COMPCODE_SUCCESS`/`FAILURE` were 0/1 and `PrgC_Compcode_*` likewise. The kernel has -1/0 and
+  1/0: failure is zero, success is not, and the reference tests a code as a condition. K55.
+- `OPC_INTRPT_SCHED_CALL_ENDSIM` was infinity and nothing looked for it, so every procedure a
+  ported model scheduled for the end of the run logged an error and never ran. K54. The process
+  module has `schedule_call_at_endsim` now; **the order it runs them in is ours and unmeasured.**
+- `op_ev_valid` answered true for an event that had already executed. The reference's CPU frees a
+  block twice if that is so, and under ASan it did. K56, fixed at the C boundary only.
+- Three declarations disagreed with the kernel's prototypes, and 52 procedures the shim refuses
+  "for want of an analogue" have one in `kp.cpp`. K52;
+  `sim/tools/opnet/census/no_analogue_vs_kp.py` lists them and they have not been read one by one.
+
+**What is refused, by name.** A CPU in each of two partitions
+(`netlab_refport_refuses_cpu_two_partitions`): four first-call caches in function statics, K50's
+subject. Eight more `Oma_Ot_*` procedures, reached by `oms_bgutil.ex.c`'s report code. And
+`oms_basetraf`, `oms_pipeline` and `ams_basetraf_supp` are compiled in for the link and are not
+counted as ported: nothing runs them, and what they model needs a link or a demand object.
+
+**What the CPU is not yet worth.** No client of it is ported. In the reference the jobs come from
+`server_mgr`, the `gna_*` clients and `ip_dispatch`'s own CPU path; here they come from a test.
+
+**Next by the same ranking**, re-measured after this tier: every remaining `.pr.c` model needs 40
+or more files and the same 8 `Oma_Ot_*` names (`igrp` 43 files, completes 1 and brings 10 to one
+short; `dhcp_mgr` 41, brings 35 to one short). 24 support files link against the product as it
+stands with nothing added, twelve of them inside every one of those closures
+(`oms_log_support`, `oms_rr`, `oms_dl`, `oms_buffer`, `oms_ptree`, `ip_rte_slot`, ...). Those
+twelve are the next tier, and each needs a test that runs it before it counts.
+
 ## Status (2026-12-21, after 213 merged pull requests)
 
 **The simulator.** 28 modules on `main`: core, kernel, rng, results, model, packet, netaddr,
