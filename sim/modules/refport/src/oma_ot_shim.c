@@ -1,4 +1,6 @@
-/* oma_ot_shim.c -- the five Oma_Ot_* procedures ref/src/oms_ot_support.ex.c reaches.
+/* oma_ot_shim.c -- the Oma_Ot_* procedures the reference files compiled into this product reach:
+ * five from ref/src/oms_ot_support.ex.c and, since 2026-12-22, eight more from
+ * ref/src/oms_bgutil.ex.c.
  *
  * PROVENANCE: ours. The signatures come from ref/include/oma_ot.h, which is the reference's own
  * and is included here rather than restated; no reference code is in this file.
@@ -10,8 +12,16 @@
  * exists on this machine, so a writer here would either write nothing, which is a plausible zero,
  * or invent a format, which is worse. That refusal also says each procedure gets a body aborting
  * in its own name when the first of its callers is ported, and not before. oms_ot_support.ex.c is
- * that caller, and these are exactly the five procedures its text names. The other sixteen stay
- * undeclared and unlinked.
+ * that caller, and the first five below are exactly the five procedures its text names.
+ *
+ * ref/src/oms_bgutil.ex.c is the second caller (2026-12-22) and names eight more, at 141 call
+ * sites between :2689 and :11648: the table, row, cell and hot-link half of the writer. Every one
+ * of those sites is handed a table that came from Oma_Ot_Writer_Table_Add on a writer that came
+ * from Oms_Ot_File_Get -- so in this product none is reachable without first passing
+ * Oma_Ot_Writer_Open, which aborts. They get bodies anyway, each aborting in its own name, because
+ * netlab_refport_whole_archive_link requires every object in the library to resolve and a body
+ * that returned would be the plausible zero. The remaining eight of the 21 stay undeclared and
+ * unlinked.
  *
  * This is C and not C++ because oma_ot.h includes the reference's own vos.h, which cannot be
  * compiled as C++ at all (vos.h:1779 is a dynamic exception specification). Declaring these five
@@ -70,4 +80,81 @@ Oma_Ot_Template_Column_Add (OmaT_Ot_Template* template_ptr, const char* column_t
 	(void) options;
 	netlab_refport_unimplemented ("Oma_Ot_Template_Column_Add");
 	return 0;
+	}
+
+/* ---- reached by ref/src/oms_bgutil.ex.c -------------------------------------------------------- */
+
+OmaT_Ot_Table*
+Oma_Ot_Writer_Table_Add (OmaT_Ot_Writer* ot_writer_ptr, OmaT_Ot_Table_Type type,
+	const char* report_name, const char* obj_path, const char* category_and_table_name,
+	OmaT_Ot_Template* template_ptr)
+	{
+	(void) ot_writer_ptr;
+	(void) type;
+	(void) report_name;
+	(void) obj_path;
+	(void) category_and_table_name;
+	(void) template_ptr;
+	netlab_refport_unimplemented ("Oma_Ot_Writer_Table_Add");
+	return (OmaT_Ot_Table*) 0;
+	}
+
+PrgT_Compcode
+Oma_Ot_Table_Cell_Value_Set (OmaT_Ot_Table* ot_table_ptr, const char* column_tag, ...)
+	{
+	(void) ot_table_ptr;
+	(void) column_tag;
+	netlab_refport_unimplemented ("Oma_Ot_Table_Cell_Value_Set");
+	return (PrgT_Compcode) 0;
+	}
+
+PrgT_Compcode
+Oma_Ot_Table_Cell_Hot_Link_Set (OmaT_Ot_Table* ot_table_ptr, const char* column_tag,
+	OmaT_Ot_Hot_Link* hot_link_ptr)
+	{
+	(void) ot_table_ptr;
+	(void) column_tag;
+	(void) hot_link_ptr;
+	netlab_refport_unimplemented ("Oma_Ot_Table_Cell_Hot_Link_Set");
+	return (PrgT_Compcode) 0;
+	}
+
+PrgT_Compcode
+Oma_Ot_Table_Row_Write (OmaT_Ot_Table* ot_table_ptr)
+	{
+	(void) ot_table_ptr;
+	netlab_refport_unimplemented ("Oma_Ot_Table_Row_Write");
+	return (PrgT_Compcode) 0;
+	}
+
+OmaT_Ot_Hot_Link*
+Oma_Ot_Hot_Link_Create (void)
+	{
+	netlab_refport_unimplemented ("Oma_Ot_Hot_Link_Create");
+	return (OmaT_Ot_Hot_Link*) 0;
+	}
+
+void
+Oma_Ot_Hot_Link_Destroy (OmaT_Ot_Hot_Link* hot_link_ptr)
+	{
+	(void) hot_link_ptr;
+	netlab_refport_unimplemented ("Oma_Ot_Hot_Link_Destroy");
+	}
+
+PrgT_Compcode
+Oma_Ot_Hot_Link_Object_Set (OmaT_Ot_Hot_Link* hot_link_ptr, const char* obj_path)
+	{
+	(void) hot_link_ptr;
+	(void) obj_path;
+	netlab_refport_unimplemented ("Oma_Ot_Hot_Link_Object_Set");
+	return (PrgT_Compcode) 0;
+	}
+
+PrgT_Compcode
+Oma_Ot_Hot_Link_Table_Set (OmaT_Ot_Hot_Link* hot_link_ptr, const char* category_and_table_name)
+	{
+	(void) hot_link_ptr;
+	(void) category_and_table_name;
+	netlab_refport_unimplemented ("Oma_Ot_Hot_Link_Table_Set");
+	return (PrgT_Compcode) 0;
 	}

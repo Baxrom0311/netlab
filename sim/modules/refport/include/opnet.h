@@ -865,8 +865,17 @@ extern Compcode     op_pk_format (const Packet* pkptr, char* format_name);
  * casts as `void (const void*, PrgT_List*)` -- it appends one list element per line of output,
  * which ip_icmp_pk_support.ex.c:204-209 then walks and prints. */
 typedef void (*Pk_Fd_Struct_Print_Proc) (const void* field_ptr, PrgT_List* dest_lptr);
+/* The third parameter is a FUNCTION pointer, not `void*`: kernel_include/pk_prim_prototypes.h:383-385
+ * declares it `SimT_Pk_Fd_Struct_Print_Meth print_proc`, and kernel_include/p_pk_type.h:75 is
+ * `typedef void (*SimT_Pk_Fd_Struct_Print_Meth) (void *structure_ptr, PrgT_List *dest_lptr);`.
+ * It said `void*` here until 2026-12-22, which made utilities/oms/oms_basetraf.ex.c:1820-1821 --
+ * a call that passes a procedure of exactly the reference's type, with no cast -- an ISO C
+ * violation under -Wpedantic. The two older call sites cast to Pk_Fd_Struct_Print_Proc above,
+ * whose `const void*` first parameter is their own spelling and not the kernel's; converting
+ * that to this type is the reference's own mismatch and is theirs to carry. Finding K52. */
+typedef void (*SimT_Pk_Fd_Struct_Print_Meth) (void* structure_ptr, PrgT_List* dest_lptr);
 extern Compcode     op_pk_format_print_proc_set (const char* format_name, const char* field_name,
-                                                 void* print_proc);
+                                                 SimT_Pk_Fd_Struct_Print_Meth print_proc);
 extern void         op_pk_print (const Packet* pkptr);
 /* Named fields.
  *
@@ -1147,7 +1156,12 @@ extern Compcode     op_ima_obj_pos_notification_register (Objid objid, OpT_Int32
 extern Compcode     op_ima_obj_command (Objid objid, const char* command_name);
 extern Compcode     op_ima_obj_event_notify (Objid objid, int event_type, double begin_time,
                                              double end_time, double size, double load);
-extern int          op_ima_obj_state_get (Objid objid);
+/* Returns VosT_Address, NOT int: kernel_include/ima_prim_prototypes.h:81-82 is
+ * `SIM_EXPORT VosT_Address prim_ima_obj_state_get (SimT_Objid objid);`. This line said `int`
+ * until 2026-12-22, which on this host is half a pointer; nothing ported called it, so nothing
+ * noticed until utilities/oms/oms_bgutil.ex.c, whose nine call sites each cast the result to a
+ * structure pointer and so each raised -Wint-to-pointer-cast (:736 is the first). Finding K52. */
+extern VosT_Address op_ima_obj_state_get (Objid objid);
 extern Compcode     op_ima_obj_state_set (Objid objid, VosT_Address state);
 extern void*        op_ima_obj_svar_get (Objid objid, const char* name);
 extern Compcode     op_ima_obj_selfdesc_characteristic_get (Objid objid, const char* characteristic_name,

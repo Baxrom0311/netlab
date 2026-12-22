@@ -8,8 +8,13 @@
 // the two against each other at run time (the initial block, the transition targets and the
 // address of the state block).
 
+#include <cstdint>
 #include <memory>
+#include <string>
+#include <variant>
 
+#include "netlab/packet/format.hpp"
+#include "netlab/process/module.hpp"
 #include "netlab/refport/ref_process.hpp"
 
 extern "C" {
@@ -38,6 +43,46 @@ void* _op_tr_mac_op_v2_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
 void _op_tr_mac_op_v2_terminate(void);
 void _op_tr_mac_op_v2_diag(void);
 void _op_tr_mac_op_v2_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+
+// The entry points ref/src/ip_system_management.pr.c defines.
+void ip_system_management(void);
+::VosT_Poolmem_Class_Desc* _op_ip_system_management_init(int* init_block_ptr);
+void* _op_ip_system_management_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_ip_system_management_terminate(void);
+void _op_ip_system_management_diag(void);
+void _op_ip_system_management_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+
+// The entry points ref/src/legacy_protocols.pr.c defines.
+void legacy_protocols(void);
+::VosT_Poolmem_Class_Desc* _op_legacy_protocols_init(int* init_block_ptr);
+void* _op_legacy_protocols_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_legacy_protocols_terminate(void);
+void _op_legacy_protocols_diag(void);
+void _op_legacy_protocols_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+
+// The entry points ref/src/router_security.pr.c defines.
+void router_security(void);
+::VosT_Poolmem_Class_Desc* _op_router_security_init(int* init_block_ptr);
+void* _op_router_security_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_router_security_terminate(void);
+void _op_router_security_diag(void);
+void _op_router_security_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+
+// The entry points ref/src/oms_resource_manager.pr.c defines.
+void oms_resource_manager(void);
+::VosT_Poolmem_Class_Desc* _op_oms_resource_manager_init(int* init_block_ptr);
+void* _op_oms_resource_manager_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_oms_resource_manager_terminate(void);
+void _op_oms_resource_manager_diag(void);
+void _op_oms_resource_manager_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+
+// The entry points ref/src/oms_simple_cpu.pr.c defines.
+void oms_simple_cpu(void);
+::VosT_Poolmem_Class_Desc* _op_oms_simple_cpu_init(int* init_block_ptr);
+void* _op_oms_simple_cpu_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_oms_simple_cpu_terminate(void);
+void _op_oms_simple_cpu_diag(void);
+void _op_oms_simple_cpu_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
 
 }
 
@@ -284,11 +329,161 @@ const RefModel kTrMacOpV2{"tr_mac_op_v2",
 const RefModel kSink{"sink",          &sink_table(),  &sink,         &_op_sink_init,
                      &_op_sink_alloc, &_op_sink_terminate, &_op_sink_diag, &_op_sink_svar};
 
+// ---- the three placeholders: ip/ip_system_management, ip/legacy_protocols, ip/router_security --
+//
+// Each is a 200-line generated file with ONE unforced state, no state variables, no function
+// block and no executives: the reference's node models carry a module under these names (145, 134
+// and 18 of the library's 401 devices) and the process model behind it does nothing. They are
+// ported rather than re-drawn because "does nothing" comes in two different shapes here, and the
+// difference is the reference's, not something to be tidied away:
+//
+//   * ip_system_management and router_security: state `st_0` with a `default` transition back to
+//     itself (FSM_TRANSIT_FORCE at :109 of each). Every interrupt is absorbed, for ever.
+//   * legacy_protocols: state `n/a` with NO transition at all -- FSM_TRANSIT_MISSING ("n/a") at
+//     legacy_protocols.pr.c:109, which kernel_include/p_fsm_dec.h:297-298 expands to
+//     `sim_pro_err_transit (st_name_str, 0)`. Its FIRST interrupt runs the enter executives and
+//     blocks; a SECOND one has nowhere to go and the reference stops the run. So a node that
+//     wires anything into `legacy_protocols` is a node the reference refuses to run, which is a
+//     property of the device and has to survive the port. tests/test_placeholder_models.cpp
+//     drives both shapes.
+//
+// `begsim intrpt` is OFF for all three, read from the .pr.m: the sixteen bytes after the attribute
+// name end `00000002 00000000` where sink, ip_encap_v4 and tr_mac_op_v2 (all begsim) carry
+// `0000000a 00000001`. So in a device none of them is entered at t=0, and since no stream or
+// statistic wire reaches them they are never entered at all.
+FsmDef placeholder_table(const char* model, const char* state, bool self_loop, const char* doc) {
+    FsmDef d;
+    d.model = model;
+    d.initial = state;
+    d.states = {{state, false, "e0", "x0", "the model's only state; it has no executives"}};
+    if (self_loop) d.transitions = {{state, state, "default", "", "tr_-1"}};
+    d.intrpts.begsim = false;
+    d.doc = doc;
+    return d;
+}
+
+const FsmDef& ip_system_management_table() {
+    static const FsmDef def = placeholder_table(
+        "ip_system_management", "st_0", true,
+        "The reference's own ip_system_management, generated from ip/ip_system_management.pr.m: one "
+        "state that absorbs every interrupt.");
+    return def;
+}
+const FsmDef& router_security_table() {
+    static const FsmDef def = placeholder_table(
+        "router_security", "st_0", true,
+        "The reference's own router_security, generated from ip/router_security.pr.m: one state that "
+        "absorbs every interrupt.");
+    return def;
+}
+const FsmDef& legacy_protocols_table() {
+    static const FsmDef def = placeholder_table(
+        "legacy_protocols", "n/a", false,
+        "The reference's own legacy_protocols, generated from ip/legacy_protocols.pr.m: one state "
+        "with no way out, so a second interrupt is a missing transition.");
+    return def;
+}
+
+// utilities/oms/oms_resource_manager.pr.c: the module 158 devices carry as `CPU`. Two states. Its
+// whole job is `Spawn`: read the module's `Resource Type`, create an `oms_simple_cpu` child with
+// op_pro_create and invoke it once (:153-154). It then waits in `Wait`, which has NO outgoing
+// transition (FSM_TRANSIT_MISSING at :182) -- "the primary process instance associated with the
+// module, hence stay alive". The child is what the resource is; this model only owns it.
+//
+// It was refused until 2026-12-22 on the grounds that oms_simple_cpu "does not compile". That was
+// re-measured and is no longer true: the file compiles against this tree's headers, and its link
+// closure is five reference sources, all of which are now in ref/src.
+const FsmDef& oms_resource_manager_table() {
+    static const FsmDef def = [] {
+        FsmDef d;
+        d.model = "oms_resource_manager";
+        d.initial = "Spawn";
+        d.states = {
+            {"Spawn", true, "e0", "x0", "read `Resource Type`; create and invoke the oms_simple_cpu child"},
+            {"Wait", false, "e1", "x1", "stay alive; NO outgoing transition"},
+        };
+        d.transitions = {{"Spawn", "Wait", "default", "", "tr_22"}};
+        d.state_vars = {"Objid my_mod_id", "Prohandle simple_cpu_pro_handle", "char* resource_type"};
+        // The one SCALAR model attribute the .pr.m declares, with its declared default: `Resource
+        // Type`, a string, default "CPU". Network::add_module gives a module every attribute its
+        // model declares, so the read at :130 always finds it -- which matters, because that read
+        // is unchecked and the next line is strlen() of the buffer it was meant to fill. The two
+        // COMPOUND attributes the .pr.m declares cannot be stated here (an AttrDef default is a
+        // scalar); declare_model_attributes below supplies those.
+        d.attributes = {{"Resource Type", process::AttrValue{std::string("CPU")}, "",
+                         "the type of resource this module signifies", {}}};
+        // utilities/oms/oms_resource_manager.pr.m sets `begsim intrpt` (the same sixteen bytes as
+        // base/sink.pr.m), which is what makes the CPU exist before anything asks for it.
+        d.intrpts.begsim = true;
+        d.doc = "The reference's own oms_resource_manager, generated from "
+                "utilities/oms/oms_resource_manager.pr.m, driven by this engine.";
+        return d;
+    }();
+    return def;
+}
+
+// utilities/oms/oms_simple_cpu.pr.c: the CPU itself, a CHILD process -- no node model names it and
+// only oms_resource_manager creates it. `Init` reads the module's `Resource Parameters` row,
+// builds the background-utilisation state (oms_bgutil_static_state_create), creates the resource
+// (Oms_Resource_Handle_Create, ref/src/oms_resource_support.ex.c) and publishes its handle in the
+// process registry under protocol "resource". After that it is a trampoline: the resource package
+// schedules a process interrupt with code OMSC_SIMPLE_CPU_SCHEDULE_CALL and an event state naming
+// a procedure, and `call_func` calls it (:434-436). That is how a job's completion callback runs
+// in the CPU's context rather than the requester's.
+//
+// `EndInit` has ONE conditional transition and no default (FSM_TRANSIT_ONLY at :402), so an
+// interrupt that is not SCHEDULE_CALL is a missing transition and the reference stops.
+const FsmDef& oms_simple_cpu_table() {
+    static const FsmDef def = [] {
+        FsmDef d;
+        d.model = "oms_simple_cpu";
+        d.initial = "Init";
+        d.states = {
+            {"Init", true, "e0", "x0", "parse the resource, create it, register it"},
+            {"EndInit", false, "e1", "x1", "wait for a scheduled call -- NO DEFAULT"},
+            {"call_func", true, "e2", "x2", "call the procedure the event state names"},
+        };
+        d.transitions = {
+            {"Init", "EndInit", "default", "", "tr_22"},
+            {"EndInit", "call_func", "SCHEDULE_CALL", "", "tr_5"},
+            {"call_func", "EndInit", "default", "", "tr_6"},
+        };
+        d.state_vars = {
+            "Objid my_mod_id", "Objid my_node_id", "Prohandle my_prohandle", "int my_pro_id",
+            "char* my_proc_model_name", "OmsT_Pr_Handle my_proc_reg_handle",
+            "OmsT_Resource_Handle my_resource_handle", "int num_resources", "int contention_modeling",
+            "double proc_speed_multiplier", "OmsT_Multi_Task_Info* multi_tasking_info",
+            "OmsT_Bgutil_Static_State* bgutil_state_ptr", "int intrpt_code", "int intrpt_type",
+        };
+        d.temp_vars = {"OmsT_Resource_Function_Call_Info* call_info_ptr"};
+        d.intrpts.begsim = true;
+        d.doc = "The reference's own oms_simple_cpu, generated from utilities/oms/oms_simple_cpu.pr.m, "
+                "driven by this engine.";
+        return d;
+    }();
+    return def;
+}
+
+#define NETLAB_REF_MODEL(ident, name)                                                           \
+    const RefModel ident{#name,           &name##_table(),        &name,            &_op_##name##_init, \
+                         &_op_##name##_alloc, &_op_##name##_terminate, &_op_##name##_diag, &_op_##name##_svar}
+NETLAB_REF_MODEL(kIpSystemManagement, ip_system_management);
+NETLAB_REF_MODEL(kLegacyProtocols, legacy_protocols);
+NETLAB_REF_MODEL(kRouterSecurity, router_security);
+NETLAB_REF_MODEL(kOmsResourceManager, oms_resource_manager);
+NETLAB_REF_MODEL(kOmsSimpleCpu, oms_simple_cpu);
+#undef NETLAB_REF_MODEL
+
 }  // namespace
 
 const RefModel& sink_model() { return kSink; }
 const RefModel& ip_encap_v4_model() { return kIpEncapV4; }
 const RefModel& tr_mac_op_v2_model() { return kTrMacOpV2; }
+const RefModel& ip_system_management_model() { return kIpSystemManagement; }
+const RefModel& legacy_protocols_model() { return kLegacyProtocols; }
+const RefModel& router_security_model() { return kRouterSecurity; }
+const RefModel& oms_resource_manager_model() { return kOmsResourceManager; }
+const RefModel& oms_simple_cpu_model() { return kOmsSimpleCpu; }
 
 process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
     // Every model's status is reported. ProcessModelRegistry::add REFUSES a duplicate rather than
@@ -305,10 +500,63 @@ process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
     // NEVER REGISTERED -- leaving the 213 devices that name it blocked while the registry looked
     // as though it held the model. A duplicate of one model must not be able to hide the rest.
     process::KpStatus first_failure{};
-    for (const RefModel* m : {&kSink, &kIpEncapV4, &kTrMacOpV2}) {
+    for (const RefModel* m : {&kSink, &kIpEncapV4, &kTrMacOpV2, &kIpSystemManagement, &kLegacyProtocols,
+                              &kRouterSecurity, &kOmsResourceManager, &kOmsSimpleCpu}) {
         if (auto r = add(*m); !r && first_failure) first_failure = r;
     }
     return first_failure;
+}
+
+process::KpStatus declare_model_attributes(process::Network& net, process::ObjId module) {
+    const auto model = net.attr(module, "process model");
+    if (!model || !std::holds_alternative<std::string>(*model)) return process::kp_fail(process::KpError::InvalidObject);
+    if (std::get<std::string>(*model) != "oms_resource_manager") return {};
+    // utilities/oms/oms_resource_manager.pr.m declares three model attributes. `Resource Type` is
+    // a scalar and is in the table above. The other two are compound, and their declared defaults
+    // are symbols, decoded from the .pr.m:
+    //   `Resource Parameters`     default "Single Processor": one row --
+    //        Number of Resources            1     (the symbol's own value string is "1";
+    //                                              "Multi Processor (3)" carries "3")
+    //        Task Contention Mode           1     "Simulate Contention"; the symbol map is
+    //                                              Simulate Contention = 1, Contention Already
+    //                                              Modeled = 0, which is the order of
+    //                                              OmsT_Resource_Contention_Modeling
+    //                                              (ref/include/oms_resource_defs.h:65-69)
+    //        Processing Speed Multiplier    1.0
+    //        Multi-tasking Performance Table      "No Entries": no rows
+    //   `background utilization`  default "None": no rows
+    // Each is created only if the module does not already carry it, so a caller that set its own
+    // -- a test, or a device document once the library carries attributes -- keeps it.
+    if (!net.attr_exists(module, "Resource Parameters")) {
+        auto params = net.add_compound(module, "Resource Parameters");
+        if (!params) return process::kp_fail(params.error());
+        auto row = net.add_row(*params);
+        if (!row) return process::kp_fail(row.error());
+        net.set_attr(*row, "Number of Resources", process::AttrValue{std::int64_t{1}});
+        net.set_attr(*row, "Task Contention Mode", process::AttrValue{std::int64_t{1}});
+        net.set_attr(*row, "Processing Speed Multiplier", process::AttrValue{1.0});
+        if (auto table = net.add_compound(*row, "Multi-tasking Performance Table"); !table)
+            return process::kp_fail(table.error());
+    }
+    if (!net.attr_exists(module, "background utilization")) {
+        if (auto bg = net.add_compound(module, "background utilization"); !bg)
+            return process::kp_fail(bg.error());
+    }
+    return {};
+}
+
+process::KpStatus register_ref_formats(packet::FormatRegistry& reg) {
+    // utilities/oms/oms_job_data.ic.m, the ICI oms_resource_job_completed installs on the
+    // OMSC_JOB_COMPLETE interrupt (ref/src/oms_resource_support.ex.c:739-742). The format file
+    // declares two attributes, `job data@structure@@` and `job id@structure@@` -- both structures,
+    // both with an EMPTY default -- and the model stores a pointer in each. A pointer attribute is
+    // a 64-bit integer here (kp::op_ici_attr_set_ptr), which is what the transports' own handle
+    // attributes are (udp/src/formats.cpp). Neither value can reach a result: the receiver uses
+    // them to find its own job and to free the id.
+    using packet::FieldDef;
+    auto r = reg.add_shared({"oms_job_data", {FieldDef::int_("job data", 64, 0), FieldDef::int_("job id", 64, 0)}});
+    if (!r) return process::kp_fail(process::KpError::InvalidArgument);
+    return {};
 }
 
 }  // namespace netlab::refport

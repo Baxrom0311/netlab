@@ -1542,7 +1542,8 @@ NETLAB_NO_ANALOGUE(::Compcode, op_intrpt_type_register, (int, ::Prohandle))
 NETLAB_NO_ANALOGUE(void*, op_ev_state, (::Evhandle))
 NETLAB_NO_ANALOGUE(::Objid, op_ev_src_id, (::Evhandle))
 NETLAB_NO_ANALOGUE(::Ici*, op_ev_ici, (::Evhandle))
-NETLAB_NO_ANALOGUE(::Compcode, op_pk_format_print_proc_set, (const char*, const char*, void*))
+NETLAB_NO_ANALOGUE(::Compcode, op_pk_format_print_proc_set,
+                   (const char*, const char*, ::SimT_Pk_Fd_Struct_Print_Meth))
 NETLAB_NO_ANALOGUE(::Compcode, op_pk_nfd_size_set, (::Packet*, const char*, int))
 NETLAB_NO_ANALOGUE(::Compcode, op_pk_nfd_set_ptr, (::Packet*, const char*, void*, void*, void*, unsigned))
 NETLAB_NO_ANALOGUE(::Compcode, op_pk_nfd_get_ptr, (const ::Packet*, const char*, void**))
@@ -1586,8 +1587,19 @@ NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_pos_get,
 NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_pos_notification_register, (::Objid, ::OpT_Int32, int))
 NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_command, (::Objid, const char*))
 NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_event_notify, (::Objid, int, double, double, double, double))
-NETLAB_NO_ANALOGUE(int, op_ima_obj_state_get, (::Objid))
-NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_state_set, (::Objid, ::VosT_Address))
+// op_ima_obj_state_get / _set: one opaque pointer a model hangs off a topology object. These two
+// stood in this list as "no analogue" until 2026-12-22 while kp.cpp implemented both
+// (Network::object_state / set_object_state, written for exactly the call sites
+// utilities/oms/oms_bgutil.ex.c:736 and :775 that now reach them). The same shape as finding K35;
+// finding K52 records it and the other 57 names in this list that the KP layer also implements.
+// A failed get answers OPC_NIL, which is what the reference's kernel hands back for an object
+// with no state installed and what every one of oms_bgutil's call sites tests for.
+::VosT_Address op_ima_obj_state_get(::Objid objid) {
+    return kp::op_ima_obj_state_get(oid(objid)).value_or(nullptr);
+}
+::Compcode op_ima_obj_state_set(::Objid objid, ::VosT_Address state) {
+    return ok_fail(kp::op_ima_obj_state_set(oid(objid), state).has_value());
+}
 NETLAB_NO_ANALOGUE(void*, op_ima_obj_svar_get, (::Objid, const char*))
 NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_selfdesc_characteristic_get,
                   (::Objid, const char*, int, char*, OpT_Sim_Selfdesc_Characteristic_Type*))
