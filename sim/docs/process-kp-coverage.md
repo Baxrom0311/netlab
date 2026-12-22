@@ -7,10 +7,10 @@ Status: **implemented** = same name and observable semantics; **adapted** = C++-
 | status | count |
 |---|---|
 | implemented | 243 |
-| adapted | 66 |
+| adapted | 67 |
 | partial | 3 |
 | unimplemented | 18 |
-| total | 330 |
+| total | 331 |
 
 Provenance (so that name fidelity is not taken on trust): `kernel name` is yes when the simulation kernel of the studied installation exports that name (704 of them); `model uses` counts the call sites in the shipped model library. A procedure that is not a kernel name is ours, and its note says so.
 
@@ -189,7 +189,8 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | sim | `op_sim_error` | implemented | yes | 136 | abort ends the simulation; others log/report |
 | sim | `op_sim_debug` | adapted | yes | 336 | SimE_Debug, as a Network flag rather than a -debug option; off by default |
 | sim | `op_sim_at_end` | implemented | yes | 2 | endsim phase or the termination blocks |
-| sim | `op_sim_info_get` | adapted | yes | 17 | only OPC_SIM_INFO_OUTPUT_FILE_NAME, from the simulation attribute of that name |
+| sim | `op_sim_info_get` | adapted | yes | 17 | OPC_SIM_INFO_OUTPUT_FILE_NAME, from the simulation attribute of that name; the numeric kinds are op_sim_info_get_dbl |
+| sim | `op_sim_info_get_dbl` | adapted | no | 0 | our addition: the numeric kinds of op_sim_info_get. ELAPSED_TIME is the fixed 0.0 (no run reads the wall clock); EXECUTED_EVENTS the kernel's count, Unimplemented with more than one partition, as the reference's parallel kernel refuses its event counts |
 | sim | `op_sim_base_time_get` | implemented | yes | 2 | `base time` simulation attribute; negative when unset |
 | sim | `op_sim_anim` | implemented | yes | 33 | `animation` simulation attribute |
 | prg | `op_prg_list_create` | implemented | yes | 1818 | kp::List of void* elements |
