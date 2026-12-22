@@ -5,11 +5,13 @@
 #include <cstdint>
 #include <deque>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "netlab/packet/packet.hpp"
 #include "netlab/process/process.hpp"
+#include "netlab/tcp/cc.hpp"
 #include "netlab/tcp/formats.hpp"
 #include "netlab/tcp/tcb.hpp"
 
@@ -154,6 +156,11 @@ private:
     void fast_retransmit();
     void newreno_partial_ack();
     void ecn_ack_process(const SegFields& f);
+    // The congestion-control hook (cc.hpp): refresh what the algorithm reads, change state.
+    cc::Sock& sync_sk();
+    void set_ca_state(cc::CaState s);
+    void cc_tx_record(Seq start, std::uint32_t len, bool retransmission);
+    std::optional<SimTime> cc_rtt_sample(Seq ack);
 
     // ---- SACK
     bool in_sack_recovery() const;
@@ -229,7 +236,6 @@ private:
     Seq snd_recover_ = 0, max_retrans_seq_ = 0;
     std::uint32_t snd_wnd_ = 0, rcv_wnd_ = 0;
     std::uint32_t snd_mss_ = 0, rcv_buff_ = 0, initial_window_ = 0;
-    std::uint32_t cwnd_ = 0, ssthresh_ = 0;
     std::uint32_t dup_ack_cnt_ = 0;
     std::uint32_t snd_scale_ = 0, rcv_scale_ = 0;
     // The receive scale offered in our SYN/SYN-ACK. It is computed once, when that segment is
@@ -246,6 +252,19 @@ private:
     SimTime max_ack_delay_{};
     SimTime conn_start_{};
     SimTime last_snd_time_{};
+
+    // Congestion control: the window and threshold live in `sk_`, which the algorithm owns.
+    cc::Sock sk_{};
+    std::unique_ptr<cc::CongestionOps> cc_ = cc::make_congestion_ops(cc::Algorithm::reference);
+    // Linux `high_seq`: SND.MAX when the connection left CA_Open; reaching it returns there.
+    Seq cc_high_seq_ = 0;
+    // Send times for `AckSample::rtt`, kept only when the algorithm asks for them.
+    struct TxStamp {
+        Seq start = 0, end = 0;
+        SimTime sent{};
+        bool retransmitted = false;
+    };
+    std::deque<TxStamp> cc_tx_;
 
     // RTT / RTO
     bool rtt_active_ = false;
