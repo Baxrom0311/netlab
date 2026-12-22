@@ -514,8 +514,9 @@ join them; and a receiver asked for `IN, PTTX` gets nothing, because no referenc
 probe process model run in the reference installation would settle all three and has not been
 written.
 
-**Attributes.** Counted over the 555 sources: `op_ima_obj_attr_*` calls whose object argument is
-named for a transceiver, channel or link (the classification is by variable name, so it is a
+**Attributes.** Counted over the 555 sources by `python3 sim/tools/opnet/census/topo_attrs.py`
+(the association rows above by `topo_patterns.py` beside it): `op_ima_obj_attr_*` calls whose
+object argument is named for a transceiver, channel or link (the classification is by variable name, so it is a
 ranking and not a census).
 
 | attribute | read (sites / files) | written | on | here |
@@ -544,10 +545,78 @@ as the error it is; none answers a default nobody stated.
 * Nothing checks a link's `data rate` or `channel count` against its transceivers' (the reference's
   "link consistency"); only channel 0 has a rate at all.
 * `ethernet::EthBuilder` and the wireless and frame-relay builders still join their transceivers
-  with streams of their own and create no link object, and `registry::instantiate` - the graph
+  with streams of their own and create no link object. Tried for `EthBuilder` on 2026-12-22 and
+  taken back out: with its transceivers made `PtTx` / `PtRx` and `connect` calling `add_link`,
+  `netlab_ethernet_tests` passed 953 of 955 assertions (GCC 15.2.0, Debug), the two failures both
+  in `tests/test_hub_nonmac.cpp` (:88 and :118, a hub repeating 0 of 20 frames to its far port);
+  not debugged, and the validation suites were not run on it. It also moves every object id after
+  the first transceiver, and a module's random stream is keyed by its object id
+  (`process/src/module.cpp`), so every stochastic Ethernet figure would have to be measured again.
+  UNREPRODUCIBLE (2026-12-22, 8f43e919): the edit was reverted. Also, and `registry::instantiate` - the graph
   `netlab run` uses - still refuses a node model that carries a transmitter or a receiver. The
   objects are reachable from `process::Network` and from `model::instantiate_device`, which no
   product code calls yet (`node-models.md` 2a, "What these figures measure").
+
+### 8.2 Pointer attributes in the process registry, and what one partition may touch of another (findings K49, K50; 2026-12-22)
+
+The reference's registry (`utilities/oms/oms_pr.ex.c`) carries `OMSC_PR_POINTER`: a process
+publishes an address and another reads it and dereferences it. Counted by
+`python3 sim/tools/opnet/census/pr_pointer_triples.py`, `pr_pointer_scope.py` and
+`pr_pointer_devices.py` over the 555 sources:
+
+| | |
+|---|---|
+| `OMSC_PR_POINTER` / `OMSC_PR_ADDRESS` triples in calls | **116** in 50 files; 7 further occurrences are `oms_pr.ex.c`'s own implementation |
+| sets | **48**, in 26 files, every one a `.pr.c` |
+| gets | **68**, in 37 files (24 `.pr.c`, 13 `.ex.c`) |
+| as an `oms_pr_process_discover` filter | **0** |
+| what a set stores | 30 pointers to a heap structure, list or table; 9 addresses of a variable or field the publisher owns (`&module_data`, `ip/ip_dispatch.pr.c:766`); 8 opaque handles from a support package (`oms_aa_handle`); 1 function pointer (`cspf_rte_compute`, `ospf/ospf_v2.pr.c:2968`) |
+| most read | `"module data"` 16 gets of 1 set, `"routing information"` 8 of 7, `"ip route table"` 6 of 1 |
+| devices | 37 process models carry a triple; **289 of the 401** library devices name at least one (`ip_dispatch` 213, `tcp_manager_v3` 203, `rsvp` 180, `ip_arp_v4` 173, `rip_v3` 171) |
+
+**Who reads whose.** Of the 68 gets, read from the discovery that precedes each:
+
+* **49** follow a discovery filtered on a node, which is the caller's own in every one read
+  (`rip/rip_v3.pr.c:3534-3553`, `"node objid", own_node_objid`). The variable's name was read, not
+  every caller of every function, so this is "own node unless shown otherwise".
+* **11** take a handle the file did not discover (`ip/ip_cmn_rte_table.ex.c:3328-3386` reads the
+  routing protocols' records IP found on its own node).
+* **8 cross nodes by construction**, in 6 files: `ip/ip_auto_addr_sup_v4.ex.c:1142` and `:2223`
+  (every IP module in the network, no node filter), `wimax/wimax_mobility_support.ex.c:359` (every
+  base station), `atm/ams_atm_sw_v3.pr.c:4059` and `pnni/pnni_rte_support.ex.c:460` (a
+  neighbour's `atm_state`), `atm/ams_atm_support_v3.ex.c:1361` and `:1390` (the node of an arbitrary
+  module), `utilities/oms/oms_load_balancer.ex.c:969` (the node an IP address resolves to).
+
+**The rule.** A pointer attribute is stored as the address and nothing else
+(`ProcessRegistry::Entry::pointers`), apart from the scalar attributes: it is never compared,
+ordered, matched by `discover` or printed, because its value differs from run to run and nothing
+that reaches a result may depend on it. `oms::oms_pr_pointer_set` and `oms_pr_pointer_get` require
+**the caller and the record's node to be in the same partition**, and answer
+`KpError::CrossPartition` otherwise; the C procedures abort naming themselves. A node's modules
+are always in one partition, so the 60 same-node uses work under every partitioning. The 8
+cross-node ones work when the two nodes are placed together - where the kernel already runs them
+one after the other in a fixed order - and are refused when they are not, because two threads
+reading and writing one object with nothing ordering them have no deterministic answer to give.
+A refusal is an abort, never a different result.
+
+**Two more refusals on the same ground (K50).** The registry is not the only way reference code
+reaches another node's memory:
+
+* `op_ima_obj_attr_set` on an object whose node is in another partition is refused
+  (`tr/tr_addr_resolve_sup.ex.c:304` writes `"Ring ID"` on every MAC of a ring from whichever
+  station registers first). A **read** is not refused, and an object under no node - a link - is
+  not covered.
+* `RefModel::network_wide_state` marks a ported model that keeps network-wide state in file-scope
+  C variables. Such a model may be placed in one partition of a network; with modules of it in two,
+  the first to run refuses in the model's name, decided from the network as built. `tr_mac_op_v2`
+  is marked. **No other ported model has been examined for this**, and the mark is by hand.
+
+**What is not solved.** The reference's file-scope state also outlives a `Network`: a second
+token-ring network built in the same process inherits the first one's address pools and ends in
+`init` (measured; `refport/tests/test_tr_ring.cpp` runs every ring in a process of its own for that
+reason). Nothing of ours can reset a static in a file we do not edit. A product that runs two
+such simulations in one process - a parameter sweep, the interface - is affected, and K50 is open
+for it.
 
 ## 9. Distributions and utilities
 

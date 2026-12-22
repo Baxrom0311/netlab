@@ -59,6 +59,13 @@ struct RefModel {
     void (*terminate)() = nullptr;
     void (*diagnostic)() = nullptr;
     void (*svar)(void* state, const char* name, void** out) = nullptr;
+    // The model, or a reference file it calls straight into, keeps NETWORK-WIDE state in
+    // file-scope variables: every instance in the run reads and writes the same C objects, with
+    // nothing of ours in between to order them. Such a model may run in ONE partition of a
+    // network and no more; RefProcess refuses, by the model's name and before its first
+    // executive, when the network holds modules of this model in two (finding K50). Last, so the
+    // positional initialisers of models without it keep their meaning.
+    bool network_wide_state = false;
 };
 
 class RefProcess final : public process::Process {

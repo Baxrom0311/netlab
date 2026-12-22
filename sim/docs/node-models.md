@@ -262,12 +262,17 @@ with one channel under a `channel` compound, which the D3 case asserts for all o
 link on port 0 are built by the `[links]` case: port 0's MAC reaches its transmitter, the link, the
 far receiver and the far MAC by the reference's own walk, and port 1 of each is still the
 unconnected port. The case **does not run them**, and says so: with a link attached,
-`tr_mac_op_v2`'s `init` takes its connected branch and stops at the process registry's pointer
-attribute (finding K49). So the fourteen Token Ring devices are D3 exactly as before - they build
-and run, each alone, on their unconnected branch - and a ring still does not form. The obstacle
-has moved from "no link can exist" to one named attribute type.
+`tr_mac_op_v2`'s `init` takes its connected branch. On 2026-12-22 it stopped at the process
+registry's pointer attribute (finding K49); that is answered, and a ring of test stations now
+registers and reaches `shared` or `switched` before it stops at
+`op_pro_create ("tr_llc_interface_v2", ...)` (`tr/tr_mac_op_v2.pr.c:423`), a second process model
+that is not ported. So the fourteen Token Ring devices are D3 exactly as before - they build and
+run, each alone, on their unconnected branch - and a ring still does not form. What stands in the
+way now is one model of 1021 lines, three packet formats no module declares, and a placement rule:
+every token-ring MAC of a network in one partition, and one such network per process (K50).
 
-**How much of the library this sits under.** Counted over the 555 reference sources on 2026-12-22:
+**How much of the library this sits under.** Counted over the 555 reference sources on 2026-12-22
+by `python3 sim/tools/opnet/census/topo_calls.py` and `topo_devices.py`:
 209 `op_topo_*` calls name a point transceiver, a channel or a point-to-point link type, in 34
 files, 13 of them process models; **302 of the 401 devices** name at least one of those 13
 (`tpal_v3` 214, `ip_dispatch` 213, `rsvp` 180, `igrp` 148, `ethernet_mac_v2` 118,

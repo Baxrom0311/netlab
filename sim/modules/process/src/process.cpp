@@ -48,8 +48,27 @@ bool ProcessRegistry::set_attr(ProHandle h, std::string_view attr, AttrValue v) 
     std::lock_guard lk(mu_);
     auto it = entries_.find(h);
     if (it == entries_.end()) return false;
+    if (auto p = it->second.pointers.find(attr); p != it->second.pointers.end()) it->second.pointers.erase(p);
     it->second.attrs[std::string(attr)] = std::move(v);
     return true;
+}
+
+bool ProcessRegistry::set_pointer(ProHandle h, std::string_view attr, void* p) {
+    std::lock_guard lk(mu_);
+    auto it = entries_.find(h);
+    if (it == entries_.end()) return false;
+    if (auto a = it->second.attrs.find(attr); a != it->second.attrs.end()) it->second.attrs.erase(a);
+    it->second.pointers[std::string(attr)] = p;
+    return true;
+}
+
+std::optional<void*> ProcessRegistry::get_pointer(ProHandle h, std::string_view attr) const {
+    std::lock_guard lk(mu_);
+    auto it = entries_.find(h);
+    if (it == entries_.end()) return std::nullopt;
+    auto a = it->second.pointers.find(attr);
+    if (a == it->second.pointers.end()) return std::nullopt;
+    return a->second;
 }
 
 std::optional<AttrValue> ProcessRegistry::get_attr(ProHandle h, std::string_view attr) const {

@@ -627,6 +627,12 @@ KpResult<int> op_topo_connect_count(ObjId stream_or_wire);  // always 1 for stre
 // the reference's names for a different question (finding K26): the objects matching `type` that
 // run from `from` to `to` -- streams between two modules, links between two nodes.
 KpResult<std::vector<ObjId>> topo_connecting(ObjId from, ObjId to, ObjType type);
+// Whether `obj` lives in the calling module's partition: its nearest node ancestor is a node of
+// that partition. An object under no node -- a link, the network -- belongs to no partition and
+// answers true; that case is not covered (sim/docs/process.md 8.2). Not a reference procedure:
+// it is what the refport shim asks before it lets reference code WRITE an attribute of an object
+// it does not own (finding K50).
+KpResult<bool> object_in_callers_partition(ObjId obj);
 KpResult<ObjId> op_topo_object(ObjType type, int index);
 KpResult<int> op_topo_object_count(ObjType type);
 
@@ -770,6 +776,18 @@ KpResult<std::vector<ProHandle>> oms_pr_process_discover(
     ObjId neighbour, std::string_view name, const std::vector<std::pair<std::string, AttrValue>>& match = {});
 KpStatus oms_pr_attr_set(ProHandle h, std::string_view attr, AttrValue v);
 KpResult<AttrValue> oms_pr_attr_get(ProHandle h, std::string_view attr, PrAttrType type = PrAttrType::Invalid);
+// OMSC_PR_POINTER (finding K49): a process publishes the address of something it owns, and another
+// process reads it and dereferences it. 48 sets and 68 gets in the 555 reference sources; never a
+// discover filter. THE RULE: the caller and the record's node must be in the SAME PARTITION, for a
+// set and for a get alike, and otherwise the answer is KpError::CrossPartition. A node's modules
+// are always in one partition, so every same-node use is allowed under every partitioning; a
+// cross-node use is allowed exactly when the two nodes were placed together, where the kernel
+// already runs them one after the other in a fixed order. What is refused is the one case with no
+// deterministic answer: two partitions on two threads reading and writing the same memory with
+// nothing ordering them. The registry never looks at the address (process.hpp), so no result can
+// depend on its value.
+KpStatus oms_pr_pointer_set(ProHandle h, std::string_view attr, void* p);
+KpResult<void*> oms_pr_pointer_get(ProHandle h, std::string_view attr);
 KpStatus oms_pr_print_registry(ObjId node);  // writes one log line per registered process
 
 }  // namespace netlab::process::oms

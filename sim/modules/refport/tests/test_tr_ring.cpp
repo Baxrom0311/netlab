@@ -3,7 +3,11 @@
 // by line: OUR COPY's lines, which run four later than the extraction's.
 #include <catch2/catch_test_macros.hpp>
 
+#include <sys/wait.h>
+#include <unistd.h>
+
 #include <cstdint>
+#include <cstdlib>
 #include <memory>
 #include <string>
 #include <utility>
@@ -59,6 +63,8 @@ struct StationState {
     int mode = -1;
     std::uint64_t invocations = 0, ends = 0;
     std::vector<std::string> driver_errors;
+    // What the model wrote back onto its own "MAC Parameters" row, which outlives the process.
+    std::int64_t row_mode = -99, ring_id = -99, address = -99;
 };
 
 struct Ran {
@@ -78,6 +84,12 @@ struct Cfg {
     std::string mac_model = "tr_mac_op_v2";
     std::uint32_t partitions = 1, threads = 1;
     double until = 1.0;
+    // Whole rings of `stations` each. A ring is never split: ring r goes to partition
+    // r % partitions when `split` is false, and station i to partition i % partitions when true.
+    int rings = 1;
+    bool split = false;
+    bool one_partition = false;  // every station in partition 0, however many are declared
+    bool ring_row = true;        // false leaves "Ring ID" off the MAC's row
 };
 
 Station add_station(Network& net, const std::string& name, const Cfg& c, kernel::PartitionId part) {
@@ -100,30 +112,79 @@ Station add_station(Network& net, const std::string& name, const Cfg& c, kernel:
         const ObjId comp = *net.add_compound(s.mac, "MAC Parameters");
         s.row = *net.add_row(comp);
         net.set_attr(s.row, "Operational Mode", AttrValue{std::int64_t{c.mode == kSwitched ? 1 : 0}});
+        // The rest of the row the reference's ring-operating half reads (its own
+        // op_ima_obj_attr_get calls at ref/src/tr_mac_op_v2.pr.c:2207-2245, :2456, :2618, :2729,
+        // :3224-3225). The reference's defaults for these live in tr_mac_op_v2.pr.m, which this
+        // project cannot read; the values here are THIS TEST'S, chosen to be legal: both -2 are
+        // the reference's own "assign it for me" (RING_NUMBER_DYNAMIC, tr_addr_resolve_sup.h:24;
+        // OMSC_AA_AUTO_ASSIGN, oms_auto_addr_support.h:24).
+        if (c.ring_row) net.set_attr(s.row, "Ring ID", AttrValue{std::int64_t{-2}});
+        net.set_attr(s.row, "Address", AttrValue{std::int64_t{-2}});
+        net.set_attr(s.row, "Promiscuous Mode", AttrValue{std::int64_t{0}});
+        net.set_attr(s.row, "Station Latency", AttrValue{std::int64_t{0}});  // read into an int, :1909
+        net.set_attr(s.row, "Hop Propagation Delay", AttrValue{3.3e-6});
+        net.set_attr(s.row, "Spawn Station Offset", AttrValue{std::int64_t{0}});
+        net.set_attr(s.row, "THT Duration", AttrValue{0.01});
+        net.set_attr(s.row, "Stack Modification Time", AttrValue{1.0e-5});
     }
     return s;
 }
 
-Ran run_ring(const Cfg& c) {
+// The three formats the ring-operating half creates (ref/src/tr_mac_op_v2.pr.c:2276 the token,
+// :2706 the indication to the LLC, and the frame). NO MODULE OF THIS PRODUCT DECLARES THEM -- there
+// is no token-ring module -- so they are declared here, field for field from the reference's own
+// tr/tr_mac_tk.pk.m, tr/tr_mac_fr.pk.m and tr/tr_mac_ind.ic.m (`strings -n 1`: name, type, size,
+// default, set flag). A library device carrying this MAC needs them from the product.
+void add_tr_formats(packet::FormatRegistry& reg) {
+    using packet::FieldDef;
+    using packet::FormatDef;
+    FormatDef tk;
+    tk.name = "tr_mac_tk";
+    tk.fields = {FieldDef::int_("priority", 0, 0), FieldDef::int_("reserve", 0, 0), FieldDef::int_("type", 24, 0),
+                 FieldDef::int_("src_addr", 0, -98)};
+    REQUIRE(reg.add(std::move(tk)).has_value());
+    FormatDef fr;
+    fr.name = "tr_mac_fr";
+    fr.fields = {FieldDef::int_("priority", 0, 0),  FieldDef::int_("reserve", 0, 0),
+                 FieldDef::int_("dest_addr", 0, 0), FieldDef::int_("src_addr", 0, 0),
+                 FieldDef::int_("protocol_type", 0, 0), FieldDef::packet("data"),
+                 FieldDef::int_("type", 64, 1),     FieldDef::int_("last_sent_MAC_ID", 0),
+                 FieldDef::bytes("tag", 80)};
+    REQUIRE(reg.add(std::move(fr)).has_value());
+    FormatDef ind;
+    ind.name = "tr_mac_ind";
+    ind.fields = {FieldDef::int_("src_addr", 0, 0), FieldDef::int_("dest_addr", 0, 0),
+                  FieldDef::int_("protocol_type", 0, -1), FieldDef::int_("vlan_id", 0, 0)};
+    REQUIRE(reg.add(std::move(ind)).has_value());
+}
+
+Ran run_ring_here(const Cfg& c) {
     Ran r;
     Network net({.seed = 1, .partitions = c.partitions, .threads = c.threads});
     REQUIRE(refport::register_ref_models(net.models()).has_value());
     REQUIRE(net.models().add("test_relay", [] { return std::unique_ptr<Process>(std::make_unique<Relay>()); }).has_value());
+    add_tr_formats(net.formats());
     std::vector<Station> st;
-    for (int i = 0; i < c.stations; ++i)
-        st.push_back(add_station(net, "s" + std::to_string(i), c,
-                                 static_cast<kernel::PartitionId>(static_cast<std::uint32_t>(i) % c.partitions)));
-    if (c.link) {
+    for (int ring = 0; ring < c.rings; ++ring) {
+        const std::size_t base = st.size();
+        for (int i = 0; i < c.stations; ++i) {
+            const auto idx = c.one_partition ? 0u : static_cast<std::uint32_t>(c.split ? i : ring);
+            st.push_back(add_station(net, "r" + std::to_string(ring) + "s" + std::to_string(i), c,
+                                     static_cast<kernel::PartitionId>(idx % c.partitions)));
+        }
+        if (!c.link) continue;
         LinkAttrs la;
         la.data_rate = 1.6e7;
         la.delay = SimTime::from_us(1);
+        const std::string ln = "r" + std::to_string(ring) + "l";
         if (c.stations == 2) {
-            REQUIRE(net.add_link("l0", LinkEnds{st[0].tx, st[0].rx, st[1].tx, st[1].rx}, la).has_value());
+            REQUIRE(net.add_link(ln + "0", LinkEnds{st[base].tx, st[base].rx, st[base + 1].tx, st[base + 1].rx}, la)
+                        .has_value());
         } else {
-            for (std::size_t i = 0; i < st.size(); ++i) {
-                const Station& a = st[i];
-                const Station& b = st[(i + 1) % st.size()];
-                REQUIRE(net.add_link("l" + std::to_string(i), LinkEnds{.tx_a = a.tx, .rx_b = b.rx}, la).has_value());
+            for (int i = 0; i < c.stations; ++i) {
+                const Station& a = st[base + static_cast<std::size_t>(i)];
+                const Station& b = st[base + static_cast<std::size_t>((i + 1) % c.stations)];
+                REQUIRE(net.add_link(ln + std::to_string(i), LinkEnds{.tx_a = a.tx, .rx_b = b.rx}, la).has_value());
             }
         }
     }
@@ -139,6 +200,18 @@ Ran run_ring(const Cfg& c) {
         x.invocations = p->engine().invocations();
         x.ends = rp->generated_ends();
         x.driver_errors = rp->driver_errors();
+        if (s.row != kInvalidObjId) {
+            auto rd = [&](const char* n) {
+                auto v = net.attr(s.row, n);
+                if (!v) return std::int64_t{-99};
+                if (const auto* i = std::get_if<std::int64_t>(&*v)) return *i;
+                if (const auto* d = std::get_if<double>(&*v)) return static_cast<std::int64_t>(*d);
+                return std::int64_t{-98};
+            };
+            x.row_mode = rd("Operational Mode");
+            x.ring_id = rd("Ring ID");
+            x.address = rd("Address");
+        }
         r.st.push_back(std::move(x));
     }
     for (const auto& e : net.errors()) r.net_errors.push_back(e.message);
@@ -149,9 +222,142 @@ Ran run_ring(const Cfg& c) {
     return r;
 }
 
+// ONE RING NETWORK PER PROCESS, and this is why (finding K50). The reference keeps its address
+// pools at file scope (ref/src/oms_auto_addr_support.ex.c) and they outlive the network that
+// filled them: measured, the second ring network built in one process ends in `init` with "Error
+// reported by the OMS Auto-Addressing Support (oms_aa) package" whatever it is, because the first
+// one's addresses are still registered. The reference never meets this -- it runs one simulation
+// per process -- and nothing of ours can reset a static in a file we do not edit. So every run
+// here is made in a NEW process -- this binary executed again with the hidden case
+// [.tr_ring_child], the configuration in the environment -- and its result read back through a
+// pipe. A fork alone is not enough: measured, a forked child inherits whatever the cases before it
+// left in those statics, and the same case passed alone and aborted after the others.
+void put(std::string& o, const std::string& s) { o += std::to_string(s.size()) + ":" + s; }
+void put(std::string& o, std::int64_t v) { put(o, std::to_string(v)); }
+struct Reader {
+    const std::string& s;
+    std::size_t at = 0;
+    std::string str() {
+        const std::size_t colon = s.find(':', at);
+        REQUIRE(colon != std::string::npos);
+        const std::size_t n = static_cast<std::size_t>(std::stoull(s.substr(at, colon - at)));
+        std::string v = s.substr(colon + 1, n);
+        at = colon + 1 + n;
+        return v;
+    }
+    std::int64_t num() { return std::stoll(str()); }
+    std::vector<std::string> list() {
+        std::vector<std::string> v(static_cast<std::size_t>(num()));
+        for (auto& x : v) x = str();
+        return v;
+    }
+};
+void put(std::string& o, const std::vector<std::string>& v) {
+    put(o, static_cast<std::int64_t>(v.size()));
+    for (const auto& x : v) put(o, x);
+}
+
+std::string cfg_text(const Cfg& c) {
+    std::string o;
+    for (std::int64_t v : {std::int64_t{c.stations}, std::int64_t{c.link}, std::int64_t{c.mac_parameters},
+                           std::int64_t{c.mode}, std::int64_t{c.partitions}, std::int64_t{c.threads},
+                           std::int64_t{c.rings}, std::int64_t{c.split}, std::int64_t{c.one_partition},
+                           std::int64_t{c.ring_row}})
+        put(o, v);
+    put(o, c.mac_model);
+    return o;
+}
+Cfg cfg_from(const std::string& s) {
+    Reader rd{s};
+    Cfg c;
+    c.stations = static_cast<int>(rd.num());
+    c.link = rd.num() != 0;
+    c.mac_parameters = rd.num() != 0;
+    c.mode = static_cast<int>(rd.num());
+    c.partitions = static_cast<std::uint32_t>(rd.num());
+    c.threads = static_cast<std::uint32_t>(rd.num());
+    c.rings = static_cast<int>(rd.num());
+    c.split = rd.num() != 0;
+    c.one_partition = rd.num() != 0;
+    c.ring_row = rd.num() != 0;
+    c.mac_model = rd.str();
+    return c;
+}
+
+std::string ran_text(const Ran& r) {
+    std::string o;
+    put(o, static_cast<std::int64_t>(r.st.size()));
+    for (const StationState& s : r.st) {
+        put(o, s.state);
+        put(o, static_cast<std::int64_t>(s.mode));
+        put(o, static_cast<std::int64_t>(s.invocations));
+        put(o, static_cast<std::int64_t>(s.ends));
+        put(o, s.driver_errors);
+        put(o, s.row_mode);
+        put(o, s.ring_id);
+        put(o, s.address);
+    }
+    put(o, r.net_errors);
+    put(o, r.logs);
+    put(o, static_cast<std::int64_t>(r.ended ? 1 : 0));
+    put(o, r.end_message);
+    return o;
+}
+
+Ran run_ring(const Cfg& c) {
+    int fd[2];
+    REQUIRE(::pipe(fd) == 0);
+    const std::string cfg = cfg_text(c);
+    const std::string out_fd = std::to_string(fd[1]);
+    const ::pid_t pid = ::fork();
+    REQUIRE(pid >= 0);
+    if (pid == 0) {
+        ::close(fd[0]);
+        ::setenv("NETLAB_TR_RING_CFG", cfg.c_str(), 1);
+        ::setenv("NETLAB_TR_RING_FD", out_fd.c_str(), 1);
+        char self[] = "/proc/self/exe";
+        char tag[] = "[.tr_ring_child]";
+        char* const argv[] = {self, tag, nullptr};
+        ::execv(self, argv);
+        ::_exit(5);
+    }
+    ::close(fd[1]);
+    std::string in;
+    char buf[4096];
+    for (;;) {
+        const ::ssize_t n = ::read(fd[0], buf, sizeof buf);
+        if (n <= 0) break;
+        in.append(buf, static_cast<std::size_t>(n));
+    }
+    ::close(fd[0]);
+    int status = 0;
+    REQUIRE(::waitpid(pid, &status, 0) == pid);
+    INFO("child status " << status);
+    REQUIRE(WIFEXITED(status));
+    REQUIRE(WEXITSTATUS(status) == 0);
+    Ran r;
+    Reader rd{in};
+    r.st.resize(static_cast<std::size_t>(rd.num()));
+    for (StationState& s : r.st) {
+        s.state = rd.str();
+        s.mode = static_cast<int>(rd.num());
+        s.invocations = static_cast<std::uint64_t>(rd.num());
+        s.ends = static_cast<std::uint64_t>(rd.num());
+        s.driver_errors = rd.list();
+        s.row_mode = rd.num();
+        s.ring_id = rd.num();
+        s.address = rd.num();
+    }
+    r.net_errors = rd.list();
+    r.logs = rd.list();
+    r.ended = rd.num() != 0;
+    r.end_message = rd.str();
+    return r;
+}
+
 // What the reference's own walk reads, through the C procedures its code calls, from inside an
 // invocation. One per station, in a module of its own so that the MAC need not be the reference's
-// (whose `init` cannot finish yet -- see the last case).
+// (whose run ends at its missing LLC child -- see the K49 cases).
 struct Walk {
     Objid tx = OPC_OBJID_INVALID, link = OPC_OBJID_INVALID, next_node = OPC_OBJID_INVALID;
     Objid rx = OPC_OBJID_INVALID, far_mac = OPC_OBJID_INVALID, tx_channel = OPC_OBJID_INVALID;
@@ -331,15 +537,185 @@ TEST_CASE("K43 the walk answers the same in every partitioning and thread count"
     }
 }
 
-// Hidden: it ends in an abort, on purpose. `init` on a CONNECTED station takes the branch K43 made
-// unreachable -- ref/src/tr_mac_op_v2.pr.c:3091-3128 -- and runs it as far as the registration at
-// :3123-3127, whose third triple is `"auto address handle", OMSC_PR_POINTER, oms_aa_handle`. Our
-// process registry has no pointer attribute (src/ref_ip_support.cpp, oms_pr_attr_set), and refuses
-// by name -- finding K49. Run by the ctest entry netlab_refport_tr_ring_next_blocker, which requires that message
-// and no other: op_sar_buf_create (:3102) and op_pro_root (:3111) are on the way and each aborted
-// in its own name before this change answered it.
-TEST_CASE("K43 init on a connected station runs its connected branch up to the pointer attribute",
-          "[.tr_ring_abort]") {
-    (void)run_ring(Cfg{});
-    FAIL("init returned; the registry now takes a pointer attribute and this case has to be rewritten");
+// ---- finding K49: with a pointer attribute in the registry, `init` finishes ----------------------
+//
+// How far the reference's MAC gets on a ring, asserted state by state. Lines are OUR COPY's.
+//   init         :3091-3128 the connected branch, whose registration at :3123-3127 publishes
+//                "auto address handle" as OMSC_PR_POINTER -- where K43's proof stopped
+//   ring_reg     enter :2345-2908: the walk round the ring, tr_ring_id_resolve (:2578, which
+//                writes "Ring ID" on EVERY station's row), the address pool, the second
+//                registration with "mc_address" as a pointer (:2673)
+//   ring_reg     exit, and the transition: SHARED_MODE to shared_init, SWITCHED_MODE to switched
+//   shared_init  :3218-3270, forced on to
+//   shared       enter :2202-2231, which blocks on a self interrupt, then its exit executives
+// and there it stops, in both modes, at the same procedure: tr_child_process_create's
+// `op_pro_create ("tr_llc_interface_v2", share)` at :427. The LLC interface is a second process
+// model (tr/tr_llc_interface_v2.pr.c, 1021 lines) that has not been ported, so op_pro_create
+// answers invalid and the reference ends the run through tr_mac_error (:430). That is the next
+// blocker, and it is a missing model rather than a missing procedure.
+const char* const kNoLlcChild =
+    "Error in token ring MAC model (tr_mac_op_v2): Unable to create child tr_llc_interface_v2 process.";
+
+TEST_CASE("K49 a shared-mode ring registers, takes SHARED_MODE and stops creating its LLC child",
+          "[refport][pr][tr][k49]") {
+    for (int n : {2, 3}) {
+        Cfg c;
+        c.stations = n;
+        const Ran r = run_ring(c);
+        INFO("stations " << n);
+        REQUIRE(r.st.size() == static_cast<std::size_t>(n));
+        for (const StationState& s : r.st) {
+            CHECK(s.state == "shared");
+            CHECK(s.invocations == 5);
+            CHECK(s.row_mode == kShared);
+            // One ring: tr_ring_id_resolve gave every station the id the first one drew. The
+            // VALUE is not asserted -- `max_ring_id` is a function-static of the reference's
+            // (ref/src/tr_addr_resolve_sup.ex.c:86) and keeps counting across the networks of one
+            // test binary, which is finding K50's subject.
+            CHECK(s.ring_id == r.st[0].ring_id);
+            CHECK(s.ring_id >= 0);
+            CHECK(s.driver_errors.empty());
+        }
+        // Auto-assigned (-2 on the way in), distinct on the way out.
+        for (std::size_t i = 0; i < r.st.size(); ++i) {
+            CHECK(r.st[i].address >= 0);
+            for (std::size_t j = i + 1; j < r.st.size(); ++j) CHECK(r.st[i].address != r.st[j].address);
+        }
+        CHECK(r.ended);
+        CHECK(r.end_message == kNoLlcChild);
+    }
+}
+
+TEST_CASE("K49 a switched-mode pair takes SWITCHED_MODE and stops at the same child", "[refport][pr][tr][k49]") {
+    Cfg c;
+    c.mode = kSwitched;
+    const Ran r = run_ring(c);
+    REQUIRE(r.st.size() == 2);
+    for (const StationState& s : r.st) {
+        // ring_reg's transition action SW_MODE_INIT creates the child, so the machine is in
+        // `switched` after three invocations and never reaches `shared`.
+        CHECK(s.state == "switched");
+        CHECK(s.invocations == 3);
+        CHECK(s.row_mode == kSwitched);
+        CHECK(s.ring_id == r.st[0].ring_id);
+    }
+    CHECK(r.st[0].address != r.st[1].address);
+    CHECK(r.ended);
+    CHECK(r.end_message == kNoLlcChild);
+}
+
+// K43's note, now live: ring_reg evaluates SWITCHED_MODE then SHARED_MODE and has no default,
+// tr_support.h declares FOUR modes, and what makes the pair exhaustive is that ring_reg's own enter
+// block assigns one of the two unconditionally (:2383) -- TrC_Mac_Connected_To_Hub is assigned
+// nowhere in the 555 sources. The danger named there was a port that leaves that enter block early.
+// This port can: op_sim_end does not return (K42), so an error inside ring_reg's enter executives
+// unwinds out of them. Checked here with a station whose row has no "Ring ID": tr_ring_id_resolve
+// ends the run from inside the enter block (ref/src/tr_addr_resolve_sup.ex.c:309), and the machine
+// must then be left IN ring_reg with no transition evaluated -- not reported as a missing
+// transition, and not sent down ordinal 0, which is the switched-mode path.
+TEST_CASE("K49 leaving ring_reg's enter block early does not reach its defaultless transition",
+          "[refport][pr][tr][k49]") {
+    Cfg c;
+    c.ring_row = false;
+    const Ran r = run_ring(c);
+    REQUIRE(r.st.size() == 2);
+    for (const StationState& s : r.st) {
+        CHECK(s.state == "ring_reg");
+        CHECK(s.invocations == 2);
+        CHECK(s.driver_errors.empty());
+    }
+    for (const std::string& e : r.net_errors) {
+        INFO(e);
+        CHECK(e.find("transition") == std::string::npos);
+    }
+    CHECK(r.ended);
+    CHECK(r.end_message == "Unable to update ring ID attribute.");
+}
+
+namespace {
+bool same_ring(const Ran& a, const Ran& b) {
+    if (a.st.size() != b.st.size() || a.ended != b.ended || a.end_message != b.end_message) return false;
+    if (a.net_errors != b.net_errors || a.logs != b.logs) return false;
+    for (std::size_t i = 0; i < a.st.size(); ++i) {
+        const StationState& x = a.st[i];
+        const StationState& y = b.st[i];
+        // Ring ids and addresses relative to the first station's, for the reason given above.
+        if (x.state != y.state || x.invocations != y.invocations || x.row_mode != y.row_mode) return false;
+        if (x.ring_id - a.st[0].ring_id != y.ring_id - b.st[0].ring_id) return false;
+        if (x.address - a.st[0].address != y.address - b.st[0].address) return false;
+    }
+    return true;
+}
+}  // namespace
+
+// The placement this model is allowed: every station of every ring in ONE partition. Then the
+// answer may not depend on how many partitions the network declares or how many threads run them.
+TEST_CASE("K49 rings kept in one partition answer the same in every partitioning and thread count",
+          "[refport][pr][tr][k49][determinism]") {
+    for (int mode : {static_cast<int>(kShared), static_cast<int>(kSwitched)}) {
+        Cfg c;
+        c.mode = mode;
+        c.rings = 2;
+        // Three stations on simplex links in shared mode; a duplex pair in switched mode, which is
+        // what switched mode is for. Three SWITCHED stations in a simplex ring are not asserted on:
+        // measured, the reference overruns `addr_ptr_array` there
+        // (ref/src/oms_auto_addr_support.ex.c:499, sized at :631), and whether its own editor
+        // would let that topology be built is not known.
+        c.stations = mode == kShared ? 3 : 2;
+        c.one_partition = true;
+        const Ran base = run_ring(c);
+        REQUIRE(base.st.size() == static_cast<std::size_t>(2 * c.stations));
+        CHECK(base.end_message == kNoLlcChild);
+        for (auto [parts, threads] :
+             {std::pair{1u, 4u}, std::pair{2u, 1u}, std::pair{2u, 2u}, std::pair{2u, 4u}, std::pair{2u, 8u}}) {
+            c.partitions = parts;
+            c.threads = threads;
+            INFO("mode " << mode << " partitions " << parts << " threads " << threads);
+            CHECK(same_ring(base, run_ring(c)));
+        }
+    }
+}
+
+// Hidden: each ends in an abort, on purpose, and each has a ctest entry that requires its message.
+//
+// A ring split over two partitions, and two WHOLE rings in a partition each, are both refused
+// before the model's first executive (RefModel::network_wide_state, finding K50). Measured before
+// the refusal existed, at this tip: the split three-station ring ended in `init` on one station
+// with "Error reported by the OMS Auto-Addressing" where the unsplit ring reached `shared` on all
+// three; switched, it overran a heap block in oms_aa_address_verify_ring
+// (ref/src/oms_auto_addr_support.ex.c:499); and two whole rings in two partitions ended three
+// different ways in six runs at 2 and 8 threads.
+TEST_CASE("K50 a ring split over two partitions is refused by the model's name", "[.tr_ring_split_abort]") {
+    Cfg c;
+    c.stations = 3;
+    c.partitions = 2;
+    c.split = true;
+    (void)run_ring_here(c);
+    FAIL("the split ring ran");
+}
+
+TEST_CASE("K50 two whole rings in two partitions are refused by the model's name", "[.tr_ring_two_abort]") {
+    Cfg c;
+    c.rings = 2;
+    c.partitions = 2;
+    c.threads = 2;
+    (void)run_ring_here(c);
+    FAIL("two rings in two partitions ran");
+}
+
+// The child half of run_ring: one ring network in a process that has built nothing else.
+TEST_CASE("one ring network, run for run_ring in a process of its own", "[.tr_ring_child]") {
+    const char* cfg = std::getenv("NETLAB_TR_RING_CFG");
+    const char* fd_text = std::getenv("NETLAB_TR_RING_FD");
+    REQUIRE(cfg != nullptr);
+    REQUIRE(fd_text != nullptr);
+    const std::string o = ran_text(run_ring_here(cfg_from(cfg)));
+    const int fd = std::atoi(fd_text);
+    std::size_t done = 0;
+    while (done < o.size()) {
+        const ::ssize_t n = ::write(fd, o.data() + done, o.size() - done);
+        REQUIRE(n > 0);
+        done += static_cast<std::size_t>(n);
+    }
+    ::close(fd);
 }

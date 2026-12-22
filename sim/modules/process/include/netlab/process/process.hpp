@@ -157,10 +157,17 @@ public:
         ObjId module = kInvalidObjId;
         std::string name;
         std::map<std::string, AttrValue, std::less<>> attrs;
+        // OMSC_PR_POINTER attributes (finding K49). An address in the publishing process's own
+        // memory, kept apart from `attrs` on purpose: it is never compared, ordered, matched by
+        // discover() or printed, because its value differs from run to run and nothing that
+        // reaches a result may depend on it. A name is in one map or the other, never both.
+        std::map<std::string, void*, std::less<>> pointers;
     };
     void register_process(ObjId node, ObjId module, ProHandle h, std::string name);
     bool set_attr(ProHandle h, std::string_view attr, AttrValue v);
     std::optional<AttrValue> get_attr(ProHandle h, std::string_view attr) const;
+    bool set_pointer(ProHandle h, std::string_view attr, void* p);
+    std::optional<void*> get_pointer(ProHandle h, std::string_view attr) const;
     // All handles of `node` (kInvalidObjId = every node) whose name matches (empty = any) and
     // which carry every (attr, value) pair.
     std::vector<ProHandle> discover(ObjId node, std::string_view name,
