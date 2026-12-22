@@ -1618,10 +1618,11 @@ should not spend it again.
   start time, in whole picoseconds where the reference divides doubles), and the sample is written
   with `op_stat_write_t` at the boundary that went by. "No Sim Efficiency" stays selectable.
   Measured 2026-12-22, GCC 15.2.0, one run each:
-  * **"No Sim Efficiency" was not changed by this**: with the default forced to it, the suite as
-    it stood passed (118 151 assertions in 102 cases) and the two-cell digest was byte-identical
-    to the one taken on `afcd41ae` before the change (485 885 bytes; Release build). F14, below,
-    then changed that mode on purpose.
+  * **"No Sim Efficiency" was not changed by this**, checked once and
+    UNREPRODUCIBLE (2026-12-22, `53f7046e`): with the default forced to it by a one-line edit that
+    was reverted, the suite as it stood passed (118 151 assertions in 102 cases) and the two-cell
+    digest was byte-identical to the one taken on `afcd41ae` (485 885 bytes; Release build). F14,
+    below, then changed that mode on purpose, so no later tree can re-take it.
   * **What differs between the two modes is `Bit Usage Counter` and nothing else**, provided no
     frame is tested exactly on a boundary: `F13 the two modes differ in the Bit Usage Counter of
     a policing PVC and in nothing else` in `sim/modules/framerelay/tests/test_sim_efficiency.cpp`

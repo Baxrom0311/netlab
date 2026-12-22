@@ -20,6 +20,9 @@ double thread_cpu_ms() {
     clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
     return static_cast<double>(ts.tv_sec) * 1e3 + static_cast<double>(ts.tv_nsec) / 1e6;
 }
+
+// The most reading a model back may cost, as a multiple of writing it out in the same run.
+constexpr double kLoadOverWriteLimit = 2.5;
 }  // namespace
 
 TEST_CASE("5000-node generated topology loads in well under 100 ms", "[model][scale]") {
@@ -85,5 +88,33 @@ TEST_CASE("5000-node generated topology loads in well under 100 ms", "[model][sc
     //    reading ran from 287 ms to 875 ms; 0.60 to 0.65 optimised. A `load` made five times slower
     //    reads 4.7 to 5.0 (3.2 optimised) and fails, loaded or not. So, be warned, does a `write`
     //    made three times FASTER -- that is a reason to re-measure this figure, not a defect.
-    CHECK(ratio < 2.5);
+    CHECK(ratio < kLoadOverWriteLimit);
+}
+
+TEST_CASE("the load/write bound still bites: a load five times slower is over it", "[model][scale]") {
+    // A bound is worth what it would catch. This is the planted regression kept as a case: the
+    // "load" timed here is five loads, and it has to be OVER the limit the case above holds one
+    // load under. Measured 4.8 to 5.4 under AddressSanitizer (GCC and Clang) and 3.8 to 4.7 optimised.
+    // If `write` ever becomes so much slower that a fivefold `load` hides under it, this fails and
+    // says the yardstick has gone soft, which the case above cannot notice.
+    const Model m = nlmtest::make_big_model(5000, 50);
+    auto bytes = write(m);
+    REQUIRE(bytes.has_value());
+    double load5_best = 1e9, write_best = 1e9;
+    for (int i = 0; i < 3; ++i) {
+        const double w0 = thread_cpu_ms();
+        auto again = write(m);
+        write_best = std::min(write_best, thread_cpu_ms() - w0);
+        REQUIRE(again.has_value());
+        const double c0 = thread_cpu_ms();
+        for (int k = 0; k < 5; ++k) {
+            auto r = load(*bytes);
+            REQUIRE(r.has_value());
+        }
+        load5_best = std::min(load5_best, thread_cpu_ms() - c0);
+    }
+    const double ratio = load5_best / write_best;
+    std::cerr << "[model.scale] five loads " << load5_best << " ms, write " << write_best
+              << " ms processor time, ratio " << ratio << "\n";
+    CHECK(ratio > kLoadOverWriteLimit);
 }

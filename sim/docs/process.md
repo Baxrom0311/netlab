@@ -391,8 +391,7 @@ average 37 and 23; `sim/docs/framerelay.md` section 7.1 has the whole table and 
 The index is an `unordered_map` from those four to the record's position. It is only ever looked
 up, never iterated: the vector is still the one order there is, a handle's index is still the
 position of the first registration (`a statistic's handle is its first registration's position,
-whatever else is registered` in `tests/test_processes.cpp`, which passes on the walk as on the
-index), and the results file and every determinism digest came out byte-identical before and
+whatever else is registered` in `tests/test_processes.cpp`), and the results file and every determinism digest came out byte-identical before and
 after.
 
 The same shape elsewhere in this module, counted on `b87c9b6c` and **left alone** because none of

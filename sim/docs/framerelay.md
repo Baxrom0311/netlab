@@ -1314,9 +1314,12 @@ and 22 010 lines. The fast-math build differs from the ordinary one in 126 lines
 mode's file and 132 of the other's, every one of them in a `Delay Variance` series.
 
 What moved the "No Sim Efficiency" value from the table above, since it is the same mode: F14
-only. With F13 alone and the default forced to that mode the file was byte-identical to the old
-one (485 885 bytes, Release build, 2026-12-22); F14 then stopped the timer restarting a stalled
-policing queue, and the scenario has one.
+only. F14 stopped the timer restarting a stalled policing queue, and the scenario has one.
+
+UNREPRODUCIBLE (2026-12-22, `53f7046e`): that F13 alone left this mode's file byte-identical to the
+old one (485 885 bytes, Release build) was checked with a one-line edit forcing the default to "No
+Sim Efficiency", which was reverted and never committed; on that commit the digest case could not
+select the mode, and on any later one F14 is in.
 
 SUPERSEDED (published 2026-12-10 in `63d99926`, from a standalone program that was never
 committed; the text from here to the end of the fast-math discussion is that reading):

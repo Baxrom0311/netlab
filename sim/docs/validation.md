@@ -1302,6 +1302,11 @@ same loop. The ratio is 0.60-0.65 in a Release build (planted: 3.15-3.19, fails)
 under ThreadSanitizer, five runs each. Its known cost is stated in the test: a `write` made three
 times faster trips it.
 
+The planted regression in the last column was an edit to `loader.cpp` that was reverted, which is
+not a producer. What it showed is therefore kept as a case beside the bound: `the load/write bound
+still bites: a load five times slower is over it` times five loads against one write and requires
+the ratio to be over the same 2.5, in every run of the suite.
+
 **Class (a), timing only, is the rest** - the duration is printed and never asserted on. Four files
 that had no assertion of any kind now say so at the clock-read site, so the next audit does not
 re-derive it: `atm/tests/test_cost.cpp`, `ui/app/run/tests/cost_fixture.hpp`,
