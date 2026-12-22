@@ -67,18 +67,18 @@ OPC_APPTRACK_APP_INSTANCE_INVALID	p_apptrack_const.h:23	int 4294967295	int 42949
 OPC_APPTRACK_APP_TYPE_INVALID	p_apptrack_const.h:22	int 4294967295	int 4294967295	-	ref 2 shim 0 kp 0 native 0 tests 0	same	
 OPC_BOOLINT_DISABLED	p_attr_const.h:24	int 0	int 0	-	ref 3 shim 0 kp 0 native 0 tests 0	same	
 OPC_BOOLINT_ENABLED	p_attr_const.h:23	int 1	int 1	-	ref 1 shim 0 kp 0 native 0 tests 0	same	
-OPC_COMPCODE_FAILURE	p_kp_type.h:28	int 0	int 0	int 1	ref 135 shim 124 kp 1 native 2 tests 5	intentionally-ours	KpStatus is a std::expected; the C boundary's ok_fail() produces the kernel's two numbers (K55)
-OPC_COMPCODE_SUCCESS	p_kp_type.h:27	int -1	int -1	int 0	ref 27 shim 53 kp 0 native 2 tests 26	intentionally-ours	KpStatus is a std::expected; the C boundary's ok_fail() produces the kernel's two numbers (K55)
+OPC_COMPCODE_FAILURE	p_kp_type.h:28	int 0	int 0	int 1	ref 237 shim 125 kp 1 native 2 tests 6	intentionally-ours	KpStatus is a std::expected; the C boundary's ok_fail() produces the kernel's two numbers (K55)
+OPC_COMPCODE_SUCCESS	p_kp_type.h:27	int -1	int -1	int 0	ref 33 shim 58 kp 0 native 2 tests 29	intentionally-ours	KpStatus is a std::expected; the C boundary's ok_fail() produces the kernel's two numbers (K55)
 OPC_COND_DISABLED	p_attr_const.h:29	int 0	int 0	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
 OPC_COND_ENABLED	p_attr_const.h:30	int 1	int 1	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
-OPC_DBL_INFINITY	p_kp_const.h:37	double 1e+100	double 1e+100	double 1e+100	ref 30 shim 3 kp 2 native 2 tests 4	same	
-OPC_DBL_INVALID	p_kp_const.h:36	double 3.0000000000000002e+100	double 3.0000000000000002e+100	double 3.0000000000000002e+100	ref 11 shim 29 kp 4 native 2 tests 18	same	
-OPC_DBL_NEG_INFINITY	p_kp_const.h:38	double -2e+100	double -2e+100	double -2e+100	ref 2 shim 3 kp 0 native 0 tests 4	same	
-OPC_DBL_UNDEF	p_kp_const.h:35	double 2e+100	double 2e+100	double 2e+100	ref 0 shim 4 kp 0 native 0 tests 4	same	
-OPC_FALSE	p_kp_const.h:31	int 0	int 0	-	ref 339 shim 14 kp 3 native 14 tests 59	same	
+OPC_DBL_INFINITY	p_kp_const.h:37	double 1e+100	double 1e+100	double 1e+100	ref 46 shim 3 kp 2 native 2 tests 5	same	
+OPC_DBL_INVALID	p_kp_const.h:36	double 3.0000000000000002e+100	double 3.0000000000000002e+100	double 3.0000000000000002e+100	ref 14 shim 29 kp 4 native 2 tests 20	same	
+OPC_DBL_NEG_INFINITY	p_kp_const.h:38	double -2e+100	double -2e+100	double -2e+100	ref 2 shim 3 kp 0 native 0 tests 5	same	
+OPC_DBL_UNDEF	p_kp_const.h:35	double 2e+100	double 2e+100	double 2e+100	ref 3 shim 4 kp 0 native 0 tests 5	same	
+OPC_FALSE	p_kp_const.h:31	int 0	int 0	-	ref 484 shim 14 kp 3 native 14 tests 61	same	
 OPC_FIELD_INDEX_INVALID	p_pk_const.h:46	int -2147483647	int -2147483647	-	ref 0 shim 5 kp 0 native 0 tests 0	same	
 OPC_FIELD_SIZE_INVALID	p_pk_const.h:49	int 9223372036854775805	int 9223372036854775805	-	ref 0 shim 4 kp 0 native 0 tests 0	same	
-OPC_FIELD_SIZE_UNCHANGED	p_pk_const.h:50	int 9223372036854775806	int 9223372036854775806	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
+OPC_FIELD_SIZE_UNCHANGED	p_pk_const.h:50	int 9223372036854775806	int 9223372036854775806	-	ref 0 shim 4 kp 0 native 0 tests 3	same	
 OPC_FIELD_TYPE_COUNT	p_pk_const.h:33	int 8	int 8	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
 OPC_FIELD_TYPE_DOUBLE	p_pk_const.h:26	int 1	int 1	-	ref 0 shim 3 kp 0 native 0 tests 0	same	
 OPC_FIELD_TYPE_FLOATING_POINT	p_pk_const.h:25	int 1	int 1	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
@@ -90,22 +90,22 @@ OPC_FIELD_TYPE_PACKET	p_pk_const.h:29	int 4	int 4	-	ref 0 shim 3 kp 0 native 0 t
 OPC_FIELD_TYPE_PACKET_ID	p_pk_const.h:31	int 6	int 6	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
 OPC_FIELD_TYPE_STRUCT	p_pk_const.h:27	int 2	int 2	-	ref 0 shim 1 kp 0 native 0 tests 0	same	
 OPC_FIELD_TYPE_UNSPEC	p_pk_const.h:23	int 16777215	int 16777215	-	ref 0 shim 3 kp 0 native 0 tests 0	same	
-OPC_IMA_DOUBLE	p_ima_const.h:25	int 1	int 1	-	ref 6 shim 1 kp 0 native 0 tests 0	same	
-OPC_IMA_INTEGER	p_ima_const.h:26	int 0	int 0	-	ref 11 shim 1 kp 0 native 0 tests 0	same	
+OPC_IMA_DOUBLE	p_ima_const.h:25	int 1	int 1	-	ref 9 shim 1 kp 0 native 0 tests 0	same	
+OPC_IMA_INTEGER	p_ima_const.h:26	int 0	int 0	-	ref 23 shim 1 kp 0 native 0 tests 0	same	
 OPC_IMA_NOTIFY_ONLY_WHEN_CHANGED	p_ima_const.h:33	int 1	int 1	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
 OPC_IMA_PTTXCH_EVENT_PK_DEQUEUE	p_ima_type.h:28	int 0	int 0	-	ref 6 shim 0 kp 0 native 0 tests 0	same	
 OPC_IMA_STRING	p_ima_const.h:27	int 2	int 2	-	ref 2 shim 1 kp 0 native 0 tests 0	same	
 OPC_IMA_TOGGLE	p_ima_const.h:28	int 3	int 3	-	ref 8 shim 1 kp 0 native 0 tests 0	same	
-OPC_INT64_FMT	opnet_types.h:57	string %ld	string %ld	-	ref 7 shim 0 kp 0 native 0 tests 0	same	
+OPC_INT64_FMT	opnet_types.h:57	string %ld	string %ld	-	ref 11 shim 0 kp 0 native 0 tests 0	same	
 OPC_INT64_MIN	opnet_types.h:37	int -9223372036854775808	int -9223372036854775808	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
 OPC_INTRPT_ACCESS	p_irpt_const.h:35	int 11	int 11	int 8	ref 0 shim 2 kp 1 native 0 tests 1	intentionally-ours	IntrptType is an enum class; opnet_c_shim.cpp intrpt_type_of() and its inverse translate all fourteen (K57, first round)
-OPC_INTRPT_BEGSIM	p_irpt_const.h:32	int 8	int 8	int 1	ref 0 shim 2 kp 0 native 0 tests 1	intentionally-ours	IntrptType is an enum class; opnet_c_shim.cpp intrpt_type_of() and its inverse translate all fourteen (K57, first round)
+OPC_INTRPT_BEGSIM	p_irpt_const.h:32	int 8	int 8	int 1	ref 0 shim 2 kp 0 native 0 tests 2	intentionally-ours	IntrptType is an enum class; opnet_c_shim.cpp intrpt_type_of() and its inverse translate all fourteen (K57, first round)
 OPC_INTRPT_ENDSIM	p_irpt_const.h:33	int 9	int 9	int 2	ref 0 shim 2 kp 0 native 0 tests 1	intentionally-ours	IntrptType is an enum class; opnet_c_shim.cpp intrpt_type_of() and its inverse translate all fourteen (K57, first round)
 OPC_INTRPT_ESYS_DIRECT	p_irpt_const.h:34	int 10	int 10	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
 OPC_INTRPT_ESYS_INTERFACE	p_irpt_const.h:38	int 14	int 14	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
 OPC_INTRPT_ESYS_INTERFACE_EXT	p_irpt_const.h:39	int 15	int 15	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
 OPC_INTRPT_FAIL	p_irpt_const.h:25	int 1	int 1	int 9	ref 0 shim 2 kp 0 native 8 tests 1	intentionally-ours	IntrptType is an enum class; opnet_c_shim.cpp intrpt_type_of() and its inverse translate all fourteen (K57, first round)
-OPC_INTRPT_INVALID	p_irpt_const.h:55	int -2147483647	int -2147483647	int 0	ref 0 shim 2 kp 0 native 0 tests 1	intentionally-ours	IntrptType is an enum class; opnet_c_shim.cpp intrpt_type_of() and its inverse translate all fourteen (K57, first round)
+OPC_INTRPT_INVALID	p_irpt_const.h:55	int -2147483647	int -2147483647	int 0	ref 1 shim 2 kp 0 native 0 tests 1	intentionally-ours	IntrptType is an enum class; opnet_c_shim.cpp intrpt_type_of() and its inverse translate all fourteen (K57, first round)
 OPC_INTRPT_LOCAL_ONLY	p_irpt_const.h:72	int 1	int 1	-	ref 0 shim 0 kp 0 native 0 tests 1	same	
 OPC_INTRPT_MCAST	p_irpt_const.h:36	int 12	int 12	int 13	ref 0 shim 2 kp 0 native 0 tests 1	intentionally-ours	IntrptType is an enum class; opnet_c_shim.cpp intrpt_type_of() and its inverse translate all fourteen (K57, first round)
 OPC_INTRPT_NETWORK_WIDE	p_irpt_const.h:73	int 2	int 2	-	ref 0 shim 0 kp 0 native 0 tests 1	same	
@@ -113,111 +113,111 @@ OPC_INTRPT_PROCEDURE	p_irpt_const.h:26	int 2	int 2	int 12	ref 0 shim 2 kp 0 nati
 OPC_INTRPT_PROCESS	p_irpt_const.h:37	int 13	int 13	int 6	ref 1 shim 2 kp 0 native 0 tests 3	intentionally-ours	IntrptType is an enum class; opnet_c_shim.cpp intrpt_type_of() and its inverse translate all fourteen (K57, first round)
 OPC_INTRPT_RECOVER	p_irpt_const.h:24	int 0	int 0	int 10	ref 0 shim 2 kp 0 native 8 tests 1	intentionally-ours	IntrptType is an enum class; opnet_c_shim.cpp intrpt_type_of() and its inverse translate all fourteen (K57, first round)
 OPC_INTRPT_REGULAR	p_irpt_const.h:29	int 5	int 5	int 11	ref 0 shim 2 kp 0 native 0 tests 1	intentionally-ours	IntrptType is an enum class; opnet_c_shim.cpp intrpt_type_of() and its inverse translate all fourteen (K57, first round)
-OPC_INTRPT_REMOTE	p_irpt_const.h:31	int 7	int 7	int 5	ref 4 shim 2 kp 0 native 1 tests 7	intentionally-ours	IntrptType is an enum class; opnet_c_shim.cpp intrpt_type_of() and its inverse translate all fourteen (K57, first round)
+OPC_INTRPT_REMOTE	p_irpt_const.h:31	int 7	int 7	int 5	ref 6 shim 2 kp 0 native 1 tests 9	intentionally-ours	IntrptType is an enum class; opnet_c_shim.cpp intrpt_type_of() and its inverse translate all fourteen (K57, first round)
 OPC_INTRPT_REMOTE_END_RCV	p_irpt_const.h:41	int 17	int 17	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
 OPC_INTRPT_REMOTE_START_RCV	p_irpt_const.h:40	int 16	int 16	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
 OPC_INTRPT_REMOTE_START_XMT	p_irpt_const.h:42	int 18	int 18	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
-OPC_INTRPT_SCHED_CALL_ENDSIM	p_irpt_const.h:52	int -1	int -1	-	ref 8 shim 2 kp 3 native 0 tests 4	same	
-OPC_INTRPT_SELF	p_irpt_const.h:27	int 3	int 3	int 4	ref 3 shim 2 kp 1 native 0 tests 8	intentionally-ours	IntrptType is an enum class; opnet_c_shim.cpp intrpt_type_of() and its inverse translate all fourteen (K57, first round)
+OPC_INTRPT_SCHED_CALL_ENDSIM	p_irpt_const.h:52	int -1	int -1	-	ref 12 shim 2 kp 3 native 0 tests 4	same	
+OPC_INTRPT_SELF	p_irpt_const.h:27	int 3	int 3	int 4	ref 6 shim 2 kp 1 native 0 tests 16	intentionally-ours	IntrptType is an enum class; opnet_c_shim.cpp intrpt_type_of() and its inverse translate all fourteen (K57, first round)
 OPC_INTRPT_SELF_END_XMT	p_irpt_const.h:43	int 19	int 19	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
 OPC_INTRPT_STAT	p_irpt_const.h:30	int 6	int 6	int 7	ref 0 shim 2 kp 0 native 0 tests 3	intentionally-ours	IntrptType is an enum class; opnet_c_shim.cpp intrpt_type_of() and its inverse translate all fourteen (K57, first round)
-OPC_INTRPT_STRM	p_irpt_const.h:28	int 4	int 4	int 3	ref 6 shim 2 kp 2 native 0 tests 8	intentionally-ours	IntrptType is an enum class; opnet_c_shim.cpp intrpt_type_of() and its inverse translate all fourteen (K57, first round)
+OPC_INTRPT_STRM	p_irpt_const.h:28	int 4	int 4	int 3	ref 18 shim 2 kp 2 native 0 tests 12	intentionally-ours	IntrptType is an enum class; opnet_c_shim.cpp intrpt_type_of() and its inverse translate all fourteen (K57, first round)
 OPC_INT_INFINITY	p_kp_const.h:43	int 2147483647	int 2147483647	-	ref 2 shim 0 kp 0 native 4 tests 1	same	
 OPC_INT_INVALID	p_kp_const.h:42	int -2147483645	int -2147483645	-	ref 6 shim 3 kp 0 native 0 tests 1	same	
-OPC_INT_UNDEF	p_kp_const.h:41	int 2147483646	int 2147483646	-	ref 13 shim 1 kp 0 native 3 tests 2	same	
-OPC_LISTPOS_HEAD	p_prg_const.h:27	int -2	int -2	int -2	ref 77 shim 3 kp 3 native 0 tests 10	same	
-OPC_LISTPOS_TAIL	p_prg_const.h:26	int -1	int -1	int -1	ref 57 shim 3 kp 1 native 1 tests 12	same	
-OPC_LOG_ENTRY_OPTION_NO_EVENT	p_prg_const.h:54	int 4	int 4	int 4	ref 1 shim 2 kp 0 native 0 tests 1	same	
-OPC_LOG_ENTRY_OPTION_NO_NODE	p_prg_const.h:55	int 8	int 8	int 8	ref 1 shim 2 kp 1 native 0 tests 4	same	
+OPC_INT_UNDEF	p_kp_const.h:41	int 2147483646	int 2147483646	-	ref 28 shim 1 kp 0 native 3 tests 2	same	
+OPC_LISTPOS_HEAD	p_prg_const.h:27	int -2	int -2	int -2	ref 92 shim 3 kp 3 native 0 tests 15	same	
+OPC_LISTPOS_TAIL	p_prg_const.h:26	int -1	int -1	int -1	ref 66 shim 3 kp 1 native 1 tests 15	same	
+OPC_LOG_ENTRY_OPTION_NO_EVENT	p_prg_const.h:54	int 4	int 4	int 4	ref 1 shim 2 kp 0 native 0 tests 2	same	
+OPC_LOG_ENTRY_OPTION_NO_NODE	p_prg_const.h:55	int 8	int 8	int 8	ref 1 shim 2 kp 1 native 0 tests 5	same	
 OPC_LOG_ENTRY_OPTION_NO_SEVERITY	p_prg_const.h:52	int 1	int 1	-	ref 0 shim 0 kp 0 native 0 tests 1	same	
-OPC_LOG_ENTRY_OPTION_NO_TIME	p_prg_const.h:53	int 2	int 2	int 2	ref 1 shim 2 kp 0 native 0 tests 1	same	
-OPC_NIL	opnet_constants.h:21	int 0	int 0	-	ref 1638 shim 20 kp 3 native 18 tests 130	same	
-OPC_OBJID_INVALID	p_objid_const.h:23	int -2147483647	int -2147483647	int 2147483649	ref 74 shim 11 kp 2 native 3 tests 17	intentionally-ours	ObjId is uint32_t and Objid is int: the same 32 bits, asserted in opnet_c_shim.cpp (K46)
+OPC_LOG_ENTRY_OPTION_NO_TIME	p_prg_const.h:53	int 2	int 2	int 2	ref 1 shim 2 kp 0 native 0 tests 2	same	
+OPC_NIL	opnet_constants.h:21	int 0	int 0	-	ref 2414 shim 19 kp 3 native 18 tests 170	same	
+OPC_OBJID_INVALID	p_objid_const.h:23	int -2147483647	int -2147483647	int 2147483649	ref 82 shim 11 kp 2 native 3 tests 21	intentionally-ours	ObjId is uint32_t and Objid is int: the same 32 bits, asserted in opnet_c_shim.cpp (K46)
 OPC_OBJID_KERNEL	p_objid_const.h:25	int -2	int -2	-	ref 0 shim 1 kp 0 native 0 tests 0	same	
 OPC_OBJID_NULL	p_objid_const.h:26	int -3	int -3	-	ref 6 shim 1 kp 2 native 0 tests 1	same	
 OPC_OBJID_UNIVERSAL	p_objid_const.h:24	int -1	int -1	-	ref 0 shim 1 kp 1 native 0 tests 0	same	
-OPC_OBJMTYPE_ALL	p_obj_mtype_const.h:39	int 59	int 59	int 48	ref 6 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJMTYPE_CONN	p_obj_mtype_const.h:36	int 56	int 56	int 45	ref 2 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJMTYPE_DEMAND	p_obj_mtype_const.h:38	int 58	int 58	int 47	ref 0 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJMTYPE_LINK	p_obj_mtype_const.h:31	int 51	int 51	int 40	ref 16 shim 1 kp 0 native 0 tests 10	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJMTYPE_MODULE	p_obj_mtype_const.h:32	int 52	int 52	int 41	ref 8 shim 1 kp 0 native 0 tests 3	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJMTYPE_NODE	p_obj_mtype_const.h:30	int 50	int 50	int 39	ref 1 shim 1 kp 0 native 0 tests 2	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJMTYPE_QPS	p_obj_mtype_const.h:33	int 53	int 53	int 42	ref 3 shim 1 kp 0 native 0 tests 1	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJMTYPE_RECV	p_obj_mtype_const.h:35	int 55	int 55	int 44	ref 0 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJMTYPE_SITE	p_obj_mtype_const.h:29	int 49	int 49	int 38	ref 0 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJMTYPE_SUBNET	p_obj_mtype_const.h:37	int 57	int 57	int 46	ref 0 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJMTYPE_XMIT	p_obj_mtype_const.h:34	int 54	int 54	int 43	ref 1 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJTYPE_ANT	p_objtype_const.h:60	int 23	int 23	int 30	ref 1 shim 1 kp 0 native 0 tests 1	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJTYPE_BURX	p_objtype_const.h:57	int 20	int 20	int 27	ref 2 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJTYPE_BURXCH	p_objtype_const.h:68	int 29	int 29	int 29	ref 0 shim 1 kp 0 native 0 tests 0	same	
-OPC_OBJTYPE_BUTX	p_objtype_const.h:56	int 19	int 19	int 26	ref 2 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJTYPE_BUTXCH	p_objtype_const.h:69	int 30	int 30	int 28	ref 0 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJTYPE_CGEN	p_objtype_const.h:53	int 16	int 16	int 36	ref 1 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJTYPE_COMP	p_objtype_const.h:85	int 44	int 44	int 31	ref 2 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJTYPE_DEMAND_CONN	p_objtype_const.h:47	int 11	int 11	int 34	ref 7 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJTYPE_DEMAND_FLOW	p_objtype_const.h:48	int 12	int 12	int 33	ref 6 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJTYPE_GENERIC	p_objtype_const.h:86	int 45	int 45	int 8	ref 49 shim 1 kp 0 native 15 tests 3	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJTYPE_IGEN	p_objtype_const.h:52	int 15	int 15	int 37	ref 1 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJMTYPE_ALL	p_obj_mtype_const.h:39	int 59	int 59	int 47	ref 6 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJMTYPE_CONN	p_obj_mtype_const.h:36	int 56	int 56	int 44	ref 2 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJMTYPE_DEMAND	p_obj_mtype_const.h:38	int 58	int 58	int 46	ref 0 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJMTYPE_LINK	p_obj_mtype_const.h:31	int 51	int 51	int 39	ref 26 shim 1 kp 0 native 0 tests 10	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJMTYPE_MODULE	p_obj_mtype_const.h:32	int 52	int 52	int 40	ref 8 shim 1 kp 0 native 0 tests 3	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJMTYPE_NODE	p_obj_mtype_const.h:30	int 50	int 50	int 38	ref 1 shim 1 kp 0 native 0 tests 3	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJMTYPE_QPS	p_obj_mtype_const.h:33	int 53	int 53	int 41	ref 3 shim 1 kp 0 native 0 tests 1	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJMTYPE_RECV	p_obj_mtype_const.h:35	int 55	int 55	int 43	ref 0 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJMTYPE_SITE	p_obj_mtype_const.h:29	int 49	int 49	int 37	ref 0 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJMTYPE_SUBNET	p_obj_mtype_const.h:37	int 57	int 57	int 45	ref 0 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJMTYPE_XMIT	p_obj_mtype_const.h:34	int 54	int 54	int 42	ref 1 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJTYPE_ANT	p_objtype_const.h:60	int 23	int 23	int 29	ref 1 shim 1 kp 0 native 0 tests 1	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJTYPE_BURX	p_objtype_const.h:57	int 20	int 20	int 26	ref 2 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJTYPE_BURXCH	p_objtype_const.h:68	int 29	int 29	int 28	ref 0 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJTYPE_BUTX	p_objtype_const.h:56	int 19	int 19	int 25	ref 2 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJTYPE_BUTXCH	p_objtype_const.h:69	int 30	int 30	int 27	ref 0 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJTYPE_CGEN	p_objtype_const.h:53	int 16	int 16	int 35	ref 1 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJTYPE_COMP	p_objtype_const.h:85	int 44	int 44	int 30	ref 2 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJTYPE_DEMAND_CONN	p_objtype_const.h:47	int 11	int 11	int 33	ref 7 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJTYPE_DEMAND_FLOW	p_objtype_const.h:48	int 12	int 12	int 32	ref 6 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJTYPE_GENERIC	p_objtype_const.h:86	int 45	int 45	int 7	ref 68 shim 1 kp 0 native 15 tests 3	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJTYPE_IGEN	p_objtype_const.h:52	int 15	int 15	int 36	ref 1 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
 OPC_OBJTYPE_INVALID	p_objtype_const.h:128	int 2147483647	int 2147483647	int 0	ref 2 shim 3 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJTYPE_LKBUS	p_objtype_const.h:43	int 8	int 8	int 16	ref 0 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJTYPE_LKDUP	p_objtype_const.h:42	int 7	int 7	int 15	ref 1 shim 1 kp 0 native 1 tests 2	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJTYPE_LKSIMP	p_objtype_const.h:41	int 6	int 6	int 14	ref 0 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJTYPE_LKTAP	p_objtype_const.h:44	int 9	int 9	int 17	ref 0 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJTYPE_NDFIX	p_objtype_const.h:37	int 3	int 3	int 2	ref 14 shim 2 kp 0 native 0 tests 3	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJTYPE_NDMOB	p_objtype_const.h:38	int 4	int 4	int 9	ref 2 shim 2 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJTYPE_NDSAT	p_objtype_const.h:39	int 5	int 5	int 10	ref 2 shim 2 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJTYPE_NODE_FIX	p_objtype_const.h:33	int 3	int 3	int 2	ref 1 shim 1 kp 0 native 0 tests 2	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJTYPE_NODE_MOB	p_objtype_const.h:34	int 4	int 4	int 9	ref 1 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJTYPE_NODE_SAT	p_objtype_const.h:35	int 5	int 5	int 10	ref 1 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJTYPE_PATH	p_objtype_const.h:46	int 10	int 10	int 32	ref 4 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJTYPE_PROC	p_objtype_const.h:50	int 13	int 13	int 3	ref 5 shim 1 kp 0 native 0 tests 2	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJTYPE_PTRX	p_objtype_const.h:55	int 18	int 18	int 19	ref 12 shim 1 kp 0 native 0 tests 7	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJTYPE_PTRXCH	p_objtype_const.h:66	int 27	int 27	int 21	ref 0 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJTYPE_PTTX	p_objtype_const.h:54	int 17	int 17	int 18	ref 18 shim 1 kp 0 native 0 tests 7	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJTYPE_PTTXCH	p_objtype_const.h:67	int 28	int 28	int 20	ref 5 shim 1 kp 1 native 0 tests 3	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJTYPE_QUEUE	p_objtype_const.h:51	int 14	int 14	int 4	ref 5 shim 1 kp 0 native 0 tests 4	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJTYPE_RARX	p_objtype_const.h:59	int 22	int 22	int 23	ref 2 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJTYPE_RARXCH	p_objtype_const.h:70	int 31	int 31	int 25	ref 0 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJTYPE_RATX	p_objtype_const.h:58	int 21	int 21	int 22	ref 2 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJTYPE_RATXCH	p_objtype_const.h:71	int 32	int 32	int 24	ref 0 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJTYPE_STATWIRE	p_objtype_const.h:63	int 25	int 25	int 6	ref 0 shim 1 kp 0 native 0 tests 1	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJTYPE_STRM	p_objtype_const.h:62	int 24	int 24	int 5	ref 22 shim 1 kp 0 native 15 tests 9	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJTYPE_SUBNET_FIX	p_objtype_const.h:27	int 0	int 0	int 11	ref 4 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJTYPE_SUBNET_MOB	p_objtype_const.h:28	int 1	int 1	int 12	ref 4 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJTYPE_SUBNET_SAT	p_objtype_const.h:29	int 2	int 2	int 13	ref 4 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJTYPE_SUBQ	p_objtype_const.h:65	int 26	int 26	int 7	ref 0 shim 1 kp 0 native 0 tests 1	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
-OPC_OBJTYPE_WDOMAIN	p_objtype_const.h:91	int 48	int 48	int 35	ref 0 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJTYPE_LKBUS	p_objtype_const.h:43	int 8	int 8	int 15	ref 0 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJTYPE_LKDUP	p_objtype_const.h:42	int 7	int 7	int 14	ref 5 shim 1 kp 0 native 1 tests 2	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJTYPE_LKSIMP	p_objtype_const.h:41	int 6	int 6	int 13	ref 0 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJTYPE_LKTAP	p_objtype_const.h:44	int 9	int 9	int 16	ref 0 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJTYPE_NDFIX	p_objtype_const.h:37	int 3	int 3	int 1	ref 18 shim 2 kp 0 native 0 tests 4	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJTYPE_NDMOB	p_objtype_const.h:38	int 4	int 4	int 8	ref 2 shim 2 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJTYPE_NDSAT	p_objtype_const.h:39	int 5	int 5	int 9	ref 2 shim 2 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJTYPE_NODE_FIX	p_objtype_const.h:33	int 3	int 3	int 1	ref 1 shim 1 kp 0 native 0 tests 2	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJTYPE_NODE_MOB	p_objtype_const.h:34	int 4	int 4	int 8	ref 1 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJTYPE_NODE_SAT	p_objtype_const.h:35	int 5	int 5	int 9	ref 1 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJTYPE_PATH	p_objtype_const.h:46	int 10	int 10	int 31	ref 4 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJTYPE_PROC	p_objtype_const.h:50	int 13	int 13	int 2	ref 7 shim 1 kp 0 native 0 tests 3	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJTYPE_PTRX	p_objtype_const.h:55	int 18	int 18	int 18	ref 19 shim 1 kp 0 native 0 tests 7	same	
+OPC_OBJTYPE_PTRXCH	p_objtype_const.h:66	int 27	int 27	int 20	ref 0 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJTYPE_PTTX	p_objtype_const.h:54	int 17	int 17	int 17	ref 32 shim 1 kp 0 native 0 tests 7	same	
+OPC_OBJTYPE_PTTXCH	p_objtype_const.h:67	int 28	int 28	int 19	ref 5 shim 1 kp 1 native 0 tests 3	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJTYPE_QUEUE	p_objtype_const.h:51	int 14	int 14	int 3	ref 8 shim 1 kp 0 native 0 tests 6	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJTYPE_RARX	p_objtype_const.h:59	int 22	int 22	int 22	ref 2 shim 1 kp 0 native 0 tests 0	same	
+OPC_OBJTYPE_RARXCH	p_objtype_const.h:70	int 31	int 31	int 24	ref 0 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJTYPE_RATX	p_objtype_const.h:58	int 21	int 21	int 21	ref 2 shim 1 kp 0 native 0 tests 0	same	
+OPC_OBJTYPE_RATXCH	p_objtype_const.h:71	int 32	int 32	int 23	ref 0 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJTYPE_STATWIRE	p_objtype_const.h:63	int 25	int 25	int 5	ref 0 shim 1 kp 0 native 0 tests 1	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJTYPE_STRM	p_objtype_const.h:62	int 24	int 24	int 4	ref 26 shim 1 kp 0 native 15 tests 9	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJTYPE_SUBNET_FIX	p_objtype_const.h:27	int 0	int 0	int 10	ref 4 shim 1 kp 2 native 0 tests 2	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJTYPE_SUBNET_MOB	p_objtype_const.h:28	int 1	int 1	int 11	ref 4 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJTYPE_SUBNET_SAT	p_objtype_const.h:29	int 2	int 2	int 12	ref 4 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJTYPE_SUBQ	p_objtype_const.h:65	int 26	int 26	int 6	ref 0 shim 1 kp 0 native 0 tests 1	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
+OPC_OBJTYPE_WDOMAIN	p_objtype_const.h:91	int 48	int 48	int 34	ref 0 shim 1 kp 0 native 0 tests 0	intentionally-ours	ObjType is a dense uint8_t enum class with a member the kernel has no name for; opnet_c_shim.cpp objtype_of()/objtype_c() are the only crossing (K57)
 OPC_PACKET_ID_FMT	p_pk_base_type.h:38	string %lu	string %lu	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
 OPC_PACKET_SIZE_FMT	p_pk_base_type.h:37	string %ld	string %ld	-	ref 3 shim 0 kp 0 native 0 tests 0	same	
-OPC_PMO_INVALID	p_prg_const.h:34	int 0	int 0	-	ref 9 shim 2 kp 0 native 0 tests 0	same	
+OPC_PMO_INVALID	p_prg_const.h:34	int 0	int 0	-	ref 50 shim 3 kp 0 native 0 tests 0	same	
 OPC_PORT_TYPE_STAT	p_objtype_const.h:133	int 1	int 1	-	ref 0 shim 2 kp 0 native 0 tests 0	same	
-OPC_PORT_TYPE_STRM	p_objtype_const.h:132	int 0	int 0	int 0	ref 2 shim 2 kp 1 native 0 tests 6	same	
+OPC_PORT_TYPE_STRM	p_objtype_const.h:132	int 0	int 0	int 0	ref 2 shim 2 kp 1 native 0 tests 7	same	
 OPC_PROINV_DIRECT	p_pro_const.h:27	int 0	int 0	int 1	ref 0 shim 0 kp 0 native 5 tests 0	intentionally-ours	InvokeMode is an enum class with no C caller: op_pro_invmode is not wired through the C boundary
 OPC_PROINV_ERROR	p_pro_const.h:26	int -1	int -1	int 2	ref 0 shim 0 kp 0 native 0 tests 0	intentionally-ours	InvokeMode is an enum class with no C caller: op_pro_invmode is not wired through the C boundary
 OPC_PROINV_INDIRECT	p_pro_const.h:28	int 1	int 1	int 0	ref 0 shim 0 kp 0 native 4 tests 0	intentionally-ours	InvokeMode is an enum class with no C caller: op_pro_invmode is not wired through the C boundary
 OPC_PRO_DESTROY_OPT_NONE	p_pro_const.h:31	int 0	int 0	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
 OPC_PRO_ID_INVALID	p_pro_const.h:22	int -1	int -1	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
-OPC_QINS_FAIL	p_q_const.h:66	int 1	int 1	int 1	ref 0 shim 3 kp 1 native 0 tests 1	same	
-OPC_QINS_OK	p_q_const.h:65	int 0	int 0	int 0	ref 0 shim 1 kp 1 native 4 tests 5	same	
-OPC_QPOS_HEAD	p_q_const.h:74	int -2	int -2	int -2	ref 2 shim 2 kp 3 native 6 tests 6	same	
-OPC_QPOS_PRIO	p_q_const.h:75	int -3	int -3	int -3	ref 0 shim 2 kp 1 native 0 tests 3	same	
-OPC_QPOS_TAIL	p_q_const.h:73	int -1	int -1	int -1	ref 0 shim 2 kp 2 native 4 tests 6	same	
-OPC_QSTAT_BITSIZE	p_q_const.h:88	int 3	int 3	int 1	ref 0 shim 1 kp 0 native 3 tests 2	intentionally-ours	QStat is a dense enum class indexing the subqueue's statistic array; opnet_c_shim.cpp qstat_of() maps the kernel's numbers to it
+OPC_QINS_FAIL	p_q_const.h:66	int 1	int 1	int 1	ref 0 shim 3 kp 1 native 0 tests 2	same	
+OPC_QINS_OK	p_q_const.h:65	int 0	int 0	int 0	ref 6 shim 1 kp 1 native 4 tests 6	same	
+OPC_QPOS_HEAD	p_q_const.h:74	int -2	int -2	int -2	ref 9 shim 2 kp 3 native 6 tests 9	same	
+OPC_QPOS_PRIO	p_q_const.h:75	int -3	int -3	int -3	ref 0 shim 2 kp 1 native 0 tests 4	same	
+OPC_QPOS_TAIL	p_q_const.h:73	int -1	int -1	int -1	ref 6 shim 2 kp 2 native 4 tests 9	same	
+OPC_QSTAT_BITSIZE	p_q_const.h:88	int 3	int 3	int 1	ref 0 shim 1 kp 0 native 3 tests 3	intentionally-ours	QStat is a dense enum class indexing the subqueue's statistic array; opnet_c_shim.cpp qstat_of() maps the kernel's numbers to it
 OPC_QSTAT_DELAY	p_q_const.h:91	int 6	int 6	int 8	ref 0 shim 1 kp 0 native 0 tests 0	intentionally-ours	QStat is a dense enum class indexing the subqueue's statistic array; opnet_c_shim.cpp qstat_of() maps the kernel's numbers to it
 OPC_QSTAT_FREE_BITSIZE	p_q_const.h:90	int 5	int 5	int 11	ref 0 shim 1 kp 0 native 0 tests 0	intentionally-ours	QStat is a dense enum class indexing the subqueue's statistic array; opnet_c_shim.cpp qstat_of() maps the kernel's numbers to it
-OPC_QSTAT_FREE_PKSIZE	p_q_const.h:87	int 2	int 2	int 10	ref 0 shim 1 kp 0 native 0 tests 0	intentionally-ours	QStat is a dense enum class indexing the subqueue's statistic array; opnet_c_shim.cpp qstat_of() maps the kernel's numbers to it
+OPC_QSTAT_FREE_PKSIZE	p_q_const.h:87	int 2	int 2	int 10	ref 0 shim 1 kp 0 native 0 tests 1	intentionally-ours	QStat is a dense enum class indexing the subqueue's statistic array; opnet_c_shim.cpp qstat_of() maps the kernel's numbers to it
 OPC_QSTAT_IN_BITSIZE	p_q_const.h:89	int 4	int 4	-	ref 0 shim 3 kp 0 native 0 tests 0	same	
-OPC_QSTAT_IN_PKSIZE	p_q_const.h:86	int 1	int 1	-	ref 0 shim 3 kp 0 native 0 tests 0	same	
+OPC_QSTAT_IN_PKSIZE	p_q_const.h:86	int 1	int 1	-	ref 0 shim 3 kp 0 native 0 tests 2	same	
 OPC_QSTAT_MAX	p_q_const.h:80	int 7	int 7	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
 OPC_QSTAT_MIN	p_q_const.h:81	int 0	int 0	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
 OPC_QSTAT_OVERFLOWS	p_q_const.h:92	int 7	int 7	int 6	ref 0 shim 1 kp 0 native 0 tests 1	intentionally-ours	QStat is a dense enum class indexing the subqueue's statistic array; opnet_c_shim.cpp qstat_of() maps the kernel's numbers to it
-OPC_QSTAT_PKSIZE	p_q_const.h:85	int 0	int 0	int 0	ref 1 shim 1 kp 0 native 0 tests 3	same	
-OPC_SAR_BUF_OPT_DEFAULT	p_sr_const.h:31	int 0	int 0	int 0	ref 1 shim 0 kp 1 native 0 tests 6	same	
-OPC_SAR_BUF_OPT_FLUSH_AUTO	p_sr_const.h:34	int 4	int 4	int 4	ref 0 shim 2 kp 1 native 0 tests 1	same	
-OPC_SAR_BUF_OPT_FLUSH_TIMED	p_sr_const.h:35	int 8	int 8	int 8	ref 0 shim 2 kp 1 native 0 tests 2	same	
-OPC_SAR_BUF_OPT_PK_BNDRY	p_sr_const.h:32	int 1	int 1	int 1	ref 0 shim 3 kp 1 native 0 tests 2	same	
-OPC_SAR_BUF_OPT_SEG_PAD	p_sr_const.h:33	int 2	int 2	int 2	ref 0 shim 3 kp 1 native 0 tests 1	same	
-OPC_SAR_BUF_TYPE_REASSEMBLY	p_sr_const.h:27	int 2	int 2	-	ref 1 shim 2 kp 0 native 0 tests 2	same	
+OPC_QSTAT_PKSIZE	p_q_const.h:85	int 0	int 0	int 0	ref 7 shim 1 kp 0 native 0 tests 5	same	
+OPC_SAR_BUF_OPT_DEFAULT	p_sr_const.h:31	int 0	int 0	int 0	ref 2 shim 0 kp 1 native 0 tests 7	same	
+OPC_SAR_BUF_OPT_FLUSH_AUTO	p_sr_const.h:34	int 4	int 4	int 4	ref 0 shim 2 kp 1 native 0 tests 2	same	
+OPC_SAR_BUF_OPT_FLUSH_TIMED	p_sr_const.h:35	int 8	int 8	int 8	ref 0 shim 2 kp 1 native 0 tests 3	same	
+OPC_SAR_BUF_OPT_PK_BNDRY	p_sr_const.h:32	int 1	int 1	int 1	ref 0 shim 3 kp 1 native 0 tests 3	same	
+OPC_SAR_BUF_OPT_SEG_PAD	p_sr_const.h:33	int 2	int 2	int 2	ref 0 shim 3 kp 1 native 0 tests 2	same	
+OPC_SAR_BUF_TYPE_REASSEMBLY	p_sr_const.h:27	int 2	int 2	-	ref 2 shim 2 kp 0 native 0 tests 2	same	
 OPC_SAR_BUF_TYPE_RESEGMENT	p_sr_const.h:26	int 1	int 1	-	ref 0 shim 2 kp 0 native 0 tests 1	same	
 OPC_SAR_BUF_TYPE_SEGMENT	p_sr_const.h:25	int 0	int 0	-	ref 0 shim 1 kp 0 native 0 tests 2	same	
 OPC_SAR_SIZE_FMT	p_sr_type.h:41	string %ld	string %ld	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
@@ -227,9 +227,9 @@ OPC_SIM_ERROR_DIAGNOSTIC	sim_prim_prototypes.h:45	int 4	int 4	int 3	ref 2 shim 1
 OPC_SIM_ERROR_RECOVER	sim_prim_prototypes.h:43	int 2	int 2	int 2	ref 1 shim 1 kp 0 native 1 tests 0	same	
 OPC_SIM_ERROR_WARNING	sim_prim_prototypes.h:44	int 3	int 3	int 1	ref 8 shim 1 kp 0 native 14 tests 0	intentionally-ours	SimErrorKind is an enum class; opnet_c_shim.cpp error_kind() maps the kernel's four numbers to it
 OPC_SIM_INFO_OUTPUT_FILE_NAME	sim_prim_prototypes.h:36	int 8	int 8	-	ref 4 shim 2 kp 3 native 0 tests 2	same	
-OPC_STAT_GLOBAL	p_stat_const.h:34	int 1	int 1	int 1	ref 8 shim 2 kp 6 native 63 tests 11	same	
-OPC_STAT_INDEX_NONE	p_stat_const.h:23	int -1	int -1	int -1	ref 17 shim 0 kp 5 native 126 tests 36	same	
-OPC_STAT_LOCAL	p_stat_const.h:33	int 0	int 0	int 0	ref 15 shim 1 kp 10 native 151 tests 63	same	
+OPC_STAT_GLOBAL	p_stat_const.h:34	int 1	int 1	int 1	ref 12 shim 2 kp 6 native 63 tests 12	same	
+OPC_STAT_INDEX_NONE	p_stat_const.h:23	int -1	int -1	int -1	ref 40 shim 0 kp 5 native 126 tests 41	same	
+OPC_STAT_LOCAL	p_stat_const.h:33	int 0	int 0	int 0	ref 35 shim 1 kp 10 native 151 tests 64	same	
 OPC_STRING	p_kp_type.h:58	int 2	int 2	-	ref 4 shim 1 kp 0 native 0 tests 0	same	
 OPC_STRM_ALL	p_strm_const.h:22	int -1	int -1	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
 OPC_STRM_INVALID	p_ev_const.h:33	int -2147483647	int -2147483647	-	ref 0 shim 1 kp 0 native 0 tests 0	same	
@@ -244,16 +244,17 @@ OPC_TDA_RA_MATCH_STATUS	p_td_const.h:98	int 15	int 15	-	ref 0 shim 0 kp 0 native
 OPC_TDA_RA_MATCH_VALID	p_td_const.h:159	int 0	int 0	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
 OPC_TDA_RA_RX_OBJID	p_td_const.h:149	int 64	int 64	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
 OPC_TDA_RA_TX_CH_OBJID	p_td_const.h:153	int 68	int 68	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
-OPC_TOPO_ASSOC_IN	p_topo_const.h:23	int 0	int 0	int 0	ref 24 shim 0 kp 0 native 6 tests 4	same	
-OPC_TOPO_ASSOC_OUT	p_topo_const.h:24	int 1	int 1	int 1	ref 59 shim 0 kp 0 native 7 tests 31	same	
-OPC_TOPO_ASSOC_THROUGH	p_topo_const.h:25	int 2	int 2	int 2	ref 2 shim 0 kp 0 native 2 tests 1	same	
-OPC_TRUE	p_kp_const.h:30	int 1	int 1	-	ref 345 shim 7 kp 2 native 7 tests 77	same	
+OPC_TIME_INVALID	p_ev_const.h:36	double -1e+100	double -1e+100	-	ref 1 shim 3 kp 0 native 0 tests 1	same	
+OPC_TOPO_ASSOC_IN	p_topo_const.h:23	int 0	int 0	int 0	ref 36 shim 0 kp 0 native 6 tests 5	same	
+OPC_TOPO_ASSOC_OUT	p_topo_const.h:24	int 1	int 1	int 1	ref 87 shim 0 kp 0 native 7 tests 32	same	
+OPC_TOPO_ASSOC_THROUGH	p_topo_const.h:25	int 2	int 2	int 2	ref 2 shim 0 kp 0 native 2 tests 2	same	
+OPC_TRUE	p_kp_const.h:30	int 1	int 1	-	ref 494 shim 7 kp 2 native 7 tests 80	same	
 OPC_UINT64_FMT	opnet_types.h:58	string %lu	string %lu	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
 OPC_UINT64_INVALID	opnet_types.h:40	int -1	int -1	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
-OpC_Log_Category_Configuration	p_prg_type.h:48	int 0	int 0	-	ref 3 shim 0 kp 0 native 0 tests 0	same	
+OpC_Log_Category_Configuration	p_prg_type.h:48	int 0	int 0	-	ref 11 shim 0 kp 0 native 0 tests 0	same	
 OpC_Log_Category_Lowlevel	p_prg_type.h:50	int 2	int 2	-	ref 1 shim 0 kp 0 native 0 tests 1	same	
-OpC_Log_Category_Protocol	p_prg_type.h:49	int 1	int 1	-	ref 4 shim 0 kp 0 native 0 tests 2	same	
-OpC_Log_Category_Results	p_prg_type.h:51	int 3	int 3	-	ref 6 shim 0 kp 0 native 0 tests 1	same	
+OpC_Log_Category_Protocol	p_prg_type.h:49	int 1	int 1	-	ref 9 shim 0 kp 0 native 0 tests 2	same	
+OpC_Log_Category_Results	p_prg_type.h:51	int 3	int 3	-	ref 9 shim 0 kp 0 native 0 tests 1	same	
 OpC_Log_Category_Unknown	p_prg_type.h:52	int 4	int 4	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
 PRGC_DATE_OPT_INCLUDE_TIMEZONE_STR_USE_PREF	prg_date.h:48	int 4	int 4	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
 PRGC_DATE_OPT_USE_TIMEZONE_PREF	prg_date.h:46	int 1	int 1	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
@@ -270,7 +271,7 @@ PRGC_LOG_OPEN_OPT_WRITE	prg_log.h:41	int 2	int 2	-	ref 0 shim 0 kp 0 native 0 te
 PRGC_LOG_SIZE_NO_LIMIT	prg_log.h:57	int 2147483647	int 2147483647	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
 PRGC_LOG_WRITE_OPT_COLUMN_NAME	prg_log.h:53	int 1	int 1	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
 PRGC_MEM_DONT_CLEAR	prg.h:490	int 1	int 1	-	ref 0 shim 1 kp 0 native 0 tests 0	same	
-PRGC_MT_SPINLOCK_INIT	prg_mt.h:59	int 0	int 0	-	ref 7 shim 0 kp 0 native 0 tests 0	same	
+PRGC_MT_SPINLOCK_INIT	prg_mt.h:59	int 0	int 0	-	ref 8 shim 0 kp 0 native 0 tests 0	same	
 PRGC_PATH_SEPARATOR_CHAR	prg.h:103	int 47	int 47	-	ref 2 shim 0 kp 0 native 0 tests 0	same	
 PRGC_PREFERENCE_OPT_DIR	prg.h:465	int 16	int 16	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
 PRGC_PREFERENCE_OPT_FILE	prg.h:464	int 8	int 8	-	ref 0 shim 0 kp 0 native 0 tests 0	same	
@@ -347,4 +348,4 @@ PrgC_Unit_Meters_Type	prg.h:521	int 2	int 2	-	ref 0 shim 0 kp 0 native 0 tests 0
 SIMC_DIST_QWAIT_HANDLE_INVALID	p_dist_type.h:52	int 77777	int 77777	-	ref 0 shim 1 kp 2 native 0 tests 1	same	
 SIMC_DIST_QWAIT_HANDLE_NEW	p_dist_type.h:53	int 88888	int 88888	-	ref 4 shim 2 kp 0 native 0 tests 2	same	
 SIMC_DIST_QWAIT_HANDLE_USED	p_dist_type.h:54	int 99999	int 99999	-	ref 2 shim 2 kp 0 native 0 tests 0	same	
-SIMC_PK_ID_FMT	p_pk_base_type.h:45	string %lu	string %lu	-	ref 17 shim 0 kp 0 native 0 tests 0	same	
+SIMC_PK_ID_FMT	p_pk_base_type.h:45	string %lu	string %lu	-	ref 19 shim 0 kp 0 native 0 tests 0	same	

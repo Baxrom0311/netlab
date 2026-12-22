@@ -130,9 +130,6 @@ inline constexpr ObjType OPC_OBJMTYPE_CONN = ObjType::MetaConn;
 inline constexpr ObjType OPC_OBJMTYPE_SUBNET = ObjType::MetaSubnet;
 inline constexpr ObjType OPC_OBJMTYPE_DEMAND = ObjType::MetaDemand;
 inline constexpr ObjType OPC_OBJMTYPE_ALL = ObjType::MetaAll;
-// our addition: the top-level object. UNVERIFIED as OPNET vocabulary -- neither the kernel's
-// name list nor the model library has OPC_OBJTYPE_NETWORK.
-inline constexpr ObjType OPC_OBJTYPE_NETWORK = ObjType::Network;
 inline constexpr ObjType OPC_OBJTYPE_INVALID = ObjType::Invalid;
 inline constexpr SimErrorKind OPC_SIM_ERROR_ABORT = SimErrorKind::Abort;
 inline constexpr SimErrorKind OPC_SIM_ERROR_WARNING = SimErrorKind::Warning;

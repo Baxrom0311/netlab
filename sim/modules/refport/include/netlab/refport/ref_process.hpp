@@ -163,6 +163,8 @@ process::KpStatus register_ref_models(process::ProcessModelRegistry& reg);
 // tr_mac_ind -- field for field from the reference's format files (src/tr_formats.cpp). Shared:
 // an identical declaration by someone else is accepted, a different one is the refusal returned.
 packet::Status register_tr_formats(packet::FormatRegistry& reg);
+// The same for the ported FDDI MAC: fddi_mac_fr, fddi_mac_tk, fddi_mac_ind (src/fddi_formats.cpp).
+packet::Status register_fddi_formats(packet::FormatRegistry& reg);
 
 // Declares the ICI formats the ported models create and no other module of this product owns.
 // Today that is one: `oms_job_data`, which ref/src/oms_resource_support.ex.c installs on the
@@ -200,5 +202,13 @@ const RefModel& oms_simple_cpu_model();
 const RefModel& tr_llc_interface_v2_model();
 // tr/tr_mac_interface.pr.m, the layer above the MAC in tr_station_adv (C form made by op_mko).
 const RefModel& tr_mac_interface_model();
+// tr/tr_hub_proc, generated from the reference's .pr.m by the reference's op_mko: the token-ring hub.
+const RefModel& tr_hub_proc_model();
+// fddi/fddi_hub_proc and pricing/telecom_switch, generated the same way: the FDDI hub, and the
+// empty process of the six telecom_* devices.
+const RefModel& fddi_hub_proc_model();
+const RefModel& telecom_switch_model();
+// fddi/fddi_mac_v4.pr.m, the FDDI MAC (C form made by op_mko).
+const RefModel& fddi_mac_v4_model();
 
 }  // namespace netlab::refport

@@ -358,12 +358,63 @@ name with its kernel header and line, both values, who names it and a class; `--
 and `--emit-kp-asserts` generate the two blocks of static assertions that hold the values. The
 KP layer keeps `enum class` numbering of its own for seven families and the shim translates
 each by name; nothing crosses by cast any more. Do not add a constant to those headers by
-writing a number: run the tool. The object above a node is a Network here and has no kernel
-type (K70, open).
+writing a number: run the tool. The object above a node is a fixed subnet named "top", as the
+reference's is (K70, closed the same day after a count and a measurement; `ObjType::Network` is
+gone).
 
-**Open, and worth knowing before the next tier.** An installed ICI reaches the receiver as a copy, so a model that leaves the
-receiver to destroy it leaks one block per packet here (K58; `ip_rte_slot_forward` is the first
-ported caller that does). The twelve files add file-scope state of their own -- the protocol
+**An installed ICI is the sender's object** (K58, closed 2026-12-22): 149 reference sites in
+63 files destroy what `op_intrpt_ici ()` answered and 173 in 23 write to it, and inside a
+partition both now reach the block the sender created. Across partitions the copy is a snapshot,
+and a destroy or a write through it -- or a sender's write while the copy is in flight -- is
+refused by name. A native C++ receiver under a ported sender still cannot destroy the sender's
+block, and a `Packet*` handed over inside an ICI is still a copy (K77, open).
+
+**Six files of `igrp`'s closure, and how far the rest is** (2026-12-22, branch
+`sim/k58-and-igrp`): `oms_qm`, `oms_buffer_pk`, `oms_micro_sim`, `oms_routing_convergence`,
+`igrp_notif_log_support` and `mpls_notif_log_support` are in `ref/src`, verbatim. Five are run by
+`netlab_refport_tests [igrp_tier]` through a process -- a queuing system built the way the
+reference's client builds one, FIFO and priority, with a pool that fills and drops; a
+convergence that a second trigger extends; the two notification logs. `oms_micro_sim` is linked
+because `oms_qm` calls it and is NOT counted as ported: all of it is behind background traffic
+on a queue. No census figure moves. `igrp` now needs 27 files and 7 `Oma_Ot_*` names, and those
+27 were compiled and linked outside the tree to find out what they cost
+(`sim/docs/node-models.md` section 2a): they compile, and the link wants seven refusals and the
+retirement of nine stand-ins of ours in `ref_ip_support.cpp`. Finding K78 holds what the six
+files' own code gets wrong. Nothing in their tests leaned on the end-of-run order or a constant
+that K60 and K57 changed: the one end-of-run dependence is the MPLS summary entry, written from
+an `OPC_INTRPT_SCHED_CALL_ENDSIM` call, and it is asserted as it runs today.
+
+**The 181 models that ship without C can be ported now** (2026-12-22, same branch). The
+reference's own `op_mko -type pr` turns a `.pr.m` into its C form; 175 of the 181 were generated
+in the VM (six have no states and the tool refuses them), and eight models that do ship a
+`.pr.c` came out identical but for the stamp line. The files and their manifest are OUTSIDE the
+repository, at `~/netlab-oracles/opnet/generated-pr/`, pending the owner's decision on the probe
+sources; `port_rank.py --generated` reads them, and 125 of the 132 missing models now have C to
+port (`sim/docs/node-models.md` section 2a has the top fifteen). Three are in: `tr_hub_proc`,
+`fddi_hub_proc` (with `fddi_notif_log_support` and `fddi_support`) and `telecom_switch`.
+D1 50 -> 64, D2 46 -> 60, one short 91 -> 77, transceiver-free one short still 36, registry 101.
+Of the fourteen devices, the eight hubs are D3 on frames a test follows from one client through
+the library hub to the next; the six telecom devices run and take a frame in and do nothing
+with it, because their one process is empty in the reference.
+On the merge with the token-ring devices' work (`tr_mac_interface`, one device) the census was
+measured again, not added: registry 102, D1 65, D2 61, one short 76, control 36. The hub cases'
+arrival pin went from 160 us to the link's 1 ms on that merge, because `Network::add_link` now
+gives the link's rate to a transceiver that states none (finding K79, closed; the branch had
+numbered it K73, which is main's); and the generator's driver now refuses
+a batch the VM did not finish instead of recording its models as having no output, which is how
+its first run lost 36.
+
+`fddi_mac_v4`, the FDDI MAC, followed (generated the same way; it wanted `OPC_TIME_INVALID`,
+added through the constants tool): registry 103, D1 77, D2 73, one short 65, control 36 --
+the eight FDDI bridges and switches and the four `eth*_fddi*_tr*_switch_adv`. The MAC is run on
+rings of its own and behind the reference's FDDI hub (`refport/tests/test_fddi_ring.cpp`); the
+twelve devices joined to their twins bring their linked MACs up and do NOT complete a spanning
+tree (finding K81: our packet layer refuses the bridge identifier in FDDI's 16-bit address
+field; the four FDDI switches stop earlier in our bridge, not looked into). Findings K80 (what
+the MAC keeps at file scope, and `op_ev_time` now answering `OPC_TIME_INVALID` for a handle
+`op_ev_valid` rejects -- read, not measured) and K81 are open.
+
+**Open, and worth knowing before the next tier.** The twelve files add file-scope state of their own -- the protocol
 table, the route-record callback table, the path tables, the first-call caches in
 `ip_sim_attr_cache` -- which is K50's subject and was left to the change that owns it.
 

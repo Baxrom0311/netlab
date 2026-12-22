@@ -42,7 +42,6 @@ inline constexpr ObjId kInvalidObjId = static_cast<ObjId>(-2147483647);  // 0x80
 // accepted. `matches` below is the membership test. No object ever HAS a meta type.
 enum class ObjType : std::uint8_t {
     Invalid = 0,
-    Network,  // our addition: the top-level object (the kernel has no OPC_OBJTYPE_NETWORK)
     Node,     // NODE_FIX / NDFIX
     Processor,
     Queue,

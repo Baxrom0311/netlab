@@ -158,3 +158,12 @@ Oma_Ot_Hot_Link_Table_Set (OmaT_Ot_Hot_Link* hot_link_ptr, const char* category_
 	netlab_refport_unimplemented ("Oma_Ot_Hot_Link_Table_Set");
 	return (PrgT_Compcode) 0;
 	}
+
+/* ref/src/oms_routing_convergence.ex.c is the third caller (2026-12-22) and names one more.
+ * Its table comes from Oms_Ot_Table_Create, which passes Oma_Ot_Writer_Open first. */
+void
+Oma_Ot_Table_Destroy (OmaT_Ot_Table* ot_table_ptr)
+	{
+	(void) ot_table_ptr;
+	netlab_refport_unimplemented ("Oma_Ot_Table_Destroy");
+	}
