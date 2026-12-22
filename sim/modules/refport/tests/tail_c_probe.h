@@ -42,6 +42,41 @@ typedef struct TailBgutilSeen {
 
 void tail_bgutil_probe(TailBgutilSeen* out);
 
+/* A SMART MAC contention record, as a smart_mac process would register it under "contention
+ * record" (smart_mac_support.h's SmacT_Contention_Member_Info), owned by the test. */
+void* tail_smac_member_new(unsigned mac_addr_objid, const char* name);
+void tail_smac_member_free(void* member);
+
+enum { TAIL_SMAC_MAX = 8 };
+
+/* What smart_mac_config published under "contention_domain_info". */
+typedef struct TailSmacSeen {
+    int total_nodes;
+    int fix_count;
+    int mobile_count;
+    unsigned fix_mac[TAIL_SMAC_MAX];
+    int fix_index[TAIL_SMAC_MAX];
+    unsigned mobile_mac[TAIL_SMAC_MAX];
+    int mobile_index[TAIL_SMAC_MAX];
+    int bitmap_segments_count;
+    int last_fix_nodes_segment_index;
+    unsigned long long last_fix_nodes_segment_mask;
+    int avg_num_contenders;
+    int table_rows;
+    int row0_nodes;
+    double row0_rate_bps;
+    double row5_unicast_drop;
+    double row5_retx_avg;
+    double reach_update_time;
+    int hidden_node_check_flag;
+    int phy_overhead;
+    int ack_overhead;
+    int max_retransmission_count;
+    double phy_chnl_data_rate;
+} TailSmacSeen;
+
+void tail_smac_domain_probe(const void* domain, TailSmacSeen* out);
+
 #if defined(__cplusplus)
 }
 #endif

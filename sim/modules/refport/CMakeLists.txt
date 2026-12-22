@@ -43,6 +43,8 @@ add_library(netlab_refport
   ref/src/oms_bgutil_attr_definer.pr.c
   ref/src/oms_buffer_pool_demo.pr.c
   ref/src/starburst_end_sim_info.pr.c
+  ref/src/smart_mac_config.pr.c
+  ref/src/smart_mac_support.ex.c
   ref/src/oms_stat_support.ex.c
   ref/src/oms_gw.ex.c
   ref/src/isakmp_support.ex.c
@@ -378,6 +380,7 @@ set(NETLAB_REFPORT_TAIL_MODELS
   ref/src/oms_bgutil_attr_definer.pr.c
   ref/src/oms_buffer_pool_demo.pr.c
   ref/src/starburst_end_sim_info.pr.c
+  ref/src/smart_mac_config.pr.c
 )
 set_source_files_properties(${NETLAB_REFPORT_TAIL_MODELS}
   TARGET_DIRECTORY netlab_refport

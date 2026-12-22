@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -1022,4 +1023,168 @@ TEST_CASE("starburst_end_sim_info falls back on net_name, and prints the same ho
 // other has got, so op_sim_info_get refuses it by name (ctest netlab_refport_refuses_starburst_two).
 TEST_CASE("starburst_end_sim_info in a run of two partitions is refused by name", "[.starburst_two_abort]") {
     (void)run({.model = "starburst_end_sim_info", .seconds = 1.0, .partitions = 2, .threads = 2});
+}
+
+// ---- smart_mac_config ---------------------------------------------------------------------------
+
+namespace {
+// Where a SMART MAC module would be: registered as the reference's smart_mac registers
+// ("mac_type" wireless_smac, "protocol" mac, "mobile node", and its contention record by address),
+// with the MAC address and mobility its module's test attributes give. The one marked "test
+// reader" reads, at 1 s, the domain the configuration object published.
+std::vector<void*> g_smac_members;
+std::optional<TailSmacSeen> g_smac_seen;
+class SmacMember final : public Process {
+public:
+    const FsmDef& fsm() const override {
+        static const FsmDef def = [] {
+            FsmDef d;
+            d.model = "test_tail_smac";
+            d.initial = "init";
+            d.states = {{"init", true, "init", "", "register as a SMART MAC"}, {"idle", false, "", "", "read"}};
+            d.transitions = {{"init", "idle", "", "", "tr_0"}, {"idle", "idle", "", "read", "tr_1"}};
+            d.intrpts.begsim = true;
+            return d;
+        }();
+        return def;
+    }
+    void bind(Binder& b) override {
+        b.exec("init", &SmacMember::init);
+        b.exec("read", &SmacMember::read);
+    }
+
+private:
+    std::int64_t own(std::string_view name) {
+        auto v = kp::op_ima_obj_attr_get(*kp::op_id_self(), name);
+        return v ? std::get<std::int64_t>(*v) : 0;
+    }
+    void init() {
+        const ObjId module = *kp::op_id_self();
+        const ObjId node = *kp::op_id_parent(module);
+        auto h = oms::oms_pr_process_register(node, module, self(), "smart_mac");
+        REQUIRE(h.has_value());
+        void* rec = tail_smac_member_new(static_cast<unsigned>(own("test mac")), "member");
+        g_smac_members.push_back(rec);
+        (void)oms::oms_pr_attr_set(*h, "mac_type", AttrValue{std::string("wireless_smac")});
+        (void)oms::oms_pr_attr_set(*h, "protocol", AttrValue{std::string("mac")});
+        (void)oms::oms_pr_attr_set(*h, "mobile node", AttrValue{own("test mobile")});
+        (void)oms::oms_pr_pointer_set(*h, "contention record", rec);
+        if (own("test reader") != 0) (void)kp::op_intrpt_schedule_self(1.0, 0);
+    }
+    void read() {
+        auto found = oms::oms_pr_process_discover(kInvalidObjId, "smart_mac_config",
+                                                  {{"protocol", AttrValue{std::string("smart_mac_config")}}});
+        REQUIRE(found.has_value());
+        REQUIRE(found->size() == 1);
+        auto p = oms::oms_pr_pointer_get(found->front(), "contention_domain_info");
+        REQUIRE(p.has_value());
+        TailSmacSeen s;
+        tail_smac_domain_probe(*p, &s);
+        g_smac_seen = s;
+    }
+};
+
+// The configuration object on its own node and, on the same node so that every partitioning
+// keeps them together (the K49 rule), one member per (MAC address, mobile) pair.
+Run smac_run(const std::vector<std::pair<unsigned, int>>& members, std::uint32_t partitions = 1,
+             std::uint32_t threads = 1, const std::function<void(Network&, ObjId)>& extra = {}) {
+    g_smac_seen.reset();
+    Run r = run({.model = "smart_mac_config", .seconds = 5.0, .partitions = partitions, .threads = threads,
+                 .setup = [&](Network& net, ObjId mod) {
+                     REQUIRE(net.models()
+                                 .add("test_tail_smac",
+                                      [] { return std::unique_ptr<Process>(std::make_unique<SmacMember>()); })
+                                 .has_value());
+                     const ObjId node = net.object(mod).parent;
+                     ModuleAttrs a;
+                     a.process_model = "test_tail_smac";
+                     int k = 0;
+                     for (const auto& [mac, mobile] : members) {
+                         const ObjId m = *net.add_module(node, "smac_" + std::to_string(k), ModuleKind::Processor, a);
+                         net.set_attr(m, "test mac", AttrValue{std::int64_t{mac}});
+                         net.set_attr(m, "test mobile", AttrValue{std::int64_t{mobile}});
+                         net.set_attr(m, "test reader", AttrValue{std::int64_t{k == 0}});
+                         ++k;
+                     }
+                     if (extra) extra(net, mod);
+                 }});
+    for (void* m : g_smac_members) tail_smac_member_free(m);
+    g_smac_members.clear();
+    return r;
+}
+}  // namespace
+
+TEST_CASE("smart_mac_config builds the contention domain: each set sorted by MAC address, fixed first",
+          "[refport][tail][smart_mac_config]") {
+    Run r = smac_run({{40, 0}, {7, 1}, {12, 0}, {3, 1}, {25, 0}});
+    INFO(joined(r.errors) << " | " << joined(r.driver_errors) << " | " << r.end_message);
+    CHECK(r.errors.empty());
+    CHECK(r.state == "idle");
+    REQUIRE(g_smac_seen.has_value());
+    const TailSmacSeen& s = *g_smac_seen;
+    CHECK(s.total_nodes == 5);
+    REQUIRE(s.fix_count == 3);
+    REQUIRE(s.mobile_count == 2);
+    // ref/src/smart_mac_support.ex.c's comparator puts the lower address nearer the head.
+    CHECK(std::vector<unsigned>(s.fix_mac, s.fix_mac + 3) == std::vector<unsigned>{12, 25, 40});
+    CHECK(std::vector<int>(s.fix_index, s.fix_index + 3) == std::vector<int>{0, 1, 2});
+    CHECK(std::vector<unsigned>(s.mobile_mac, s.mobile_mac + 2) == std::vector<unsigned>{3, 7});
+    CHECK(std::vector<int>(s.mobile_index, s.mobile_index + 2) == std::vector<int>{3, 4});
+    // :318-357: three fixed nodes are bits 0-2 of segment 0; five nodes fill one segment.
+    CHECK(s.last_fix_nodes_segment_index == 0);
+    CHECK(s.last_fix_nodes_segment_mask == 7u);
+    CHECK(s.bitmap_segments_count == 1);
+    // The .pr.m's declared defaults, read by smac_sv_init: 19 rows, the table's own drop
+    // probabilities because the global ones are -1, and Mbps turned into bits per second.
+    CHECK(s.avg_num_contenders == -1);
+    CHECK(s.table_rows == 19);
+    CHECK(s.row0_nodes == 1);
+    CHECK(s.row0_rate_bps == Catch::Approx(782508.0));
+    CHECK(s.row5_unicast_drop == Catch::Approx(4.48e-05));
+    CHECK(s.row5_retx_avg == Catch::Approx(0.2584));
+    CHECK(s.reach_update_time == 10.0);
+    CHECK(s.hidden_node_check_flag == 0);
+    CHECK(s.phy_overhead == 416);
+    CHECK(s.ack_overhead == 112);
+    CHECK(s.max_retransmission_count == 7);
+    CHECK(s.phy_chnl_data_rate == 1000000.0);
+}
+
+TEST_CASE("smart_mac_config with only mobile nodes marks no fixed segment, and a global drop probability wins",
+          "[refport][tail][smart_mac_config]") {
+    Run r = smac_run({{9, 1}, {4, 1}}, 1, 1, [](Network& net, ObjId mod) {
+        // :162-168: a global probability other than -1 replaces every row's. The declared default
+        // is created here, ahead of the run, so that one value of it can be changed.
+        REQUIRE((*net.models().declarer("smart_mac_config"))(net, mod).has_value());
+        const ObjId c =
+            net.object(std::get<ObjId>(*net.attr(mod, "Contention Configuration Parameters"))).children.front();
+        net.set_attr(c, "Unicast Dropping Probability", AttrValue{0.25});
+    });
+    INFO(joined(r.errors) << " | " << joined(r.driver_errors));
+    REQUIRE(g_smac_seen.has_value());
+    CHECK(g_smac_seen->fix_count == 0);
+    CHECK(g_smac_seen->mobile_count == 2);
+    CHECK(std::vector<int>(g_smac_seen->mobile_index, g_smac_seen->mobile_index + 2) == std::vector<int>{0, 1});
+    CHECK(g_smac_seen->last_fix_nodes_segment_index == -1);
+    CHECK(g_smac_seen->row5_unicast_drop == 0.25);
+}
+
+TEST_CASE("smart_mac_config ends the run when the network has no SMART MAC module", "[refport][tail][smart_mac_config]") {
+    Run r = smac_run({});
+    CHECK(r.end_message.find("No Smart MAC modules/nodes located in the network.") != std::string::npos);
+}
+
+TEST_CASE("smart_mac_config builds the same domain at every partitioning and thread count",
+          "[refport][tail][smart_mac_config][determinism]") {
+    const std::vector<std::pair<unsigned, int>> members{{40, 0}, {7, 1}, {12, 0}, {3, 1}, {25, 0}};
+    (void)smac_run(members);
+    REQUIRE(g_smac_seen.has_value());
+    const TailSmacSeen base = *g_smac_seen;
+    for (std::uint32_t partitions : {1u, 2u})
+        for (std::uint32_t threads : {1u, 2u, 4u, 8u}) {
+            INFO("partitions " << partitions << ", threads " << threads);
+            (void)smac_run(members, partitions, threads);
+            REQUIRE(g_smac_seen.has_value());
+            CHECK(std::memcmp(&*g_smac_seen, &base, sizeof base) == 0);
+        }
 }

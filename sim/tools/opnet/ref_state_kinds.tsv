@@ -366,3 +366,16 @@ fddi_support.ex.c	Fddi_Tx_Accelerate	config	the simulation attribute "FDDI Trans
 fddi_support.ex.c	first_time.0	constant	meant as a once-flag and never cleared: :21 initialises it OPC_TRUE, :24 reads it and nothing writes it, so every call re-reads the attribute
 pnni_overload_proc.pr.c	start_time.1	network	a row's overload start, read into a function static (:128) and used in the same row; a row whose read fails keeps the previous row's value, and two instances in two partitions would share it
 pnni_overload_proc.pr.c	stop_time.0	network	a row's overload stop, read into a function static (:129) and used in the same row; a row whose read fails keeps the previous row's value, and two instances in two partitions would share it
+smart_mac_support.ex.c	global_contenders_count_handle	handle	a global statistic handle; written only by smart_mac (not ported), never by smart_mac_config
+smart_mac_support.ex.c	global_delay_handle	handle	a global statistic handle; written only by smart_mac (not ported), never by smart_mac_config
+smart_mac_support.ex.c	global_dropped_data_handle	handle	a global statistic handle; written only by smart_mac (not ported), never by smart_mac_config
+smart_mac_support.ex.c	global_hidden_node_bps_handle	handle	a global statistic handle; written only by smart_mac (not ported), never by smart_mac_config
+smart_mac_support.ex.c	global_hidden_node_ps_handle	handle	a global statistic handle; written only by smart_mac (not ported), never by smart_mac_config
+smart_mac_support.ex.c	global_load_handle	handle	a global statistic handle; written only by smart_mac (not ported), never by smart_mac_config
+smart_mac_support.ex.c	global_reachable_set_size_handle	handle	a global statistic handle; written only by smart_mac (not ported), never by smart_mac_config
+smart_mac_support.ex.c	global_retx_handle	handle	a global statistic handle; written only by smart_mac (not ported), never by smart_mac_config
+smart_mac_support.ex.c	global_throughput_handle	handle	a global statistic handle; written only by smart_mac (not ported), never by smart_mac_config
+smart_mac_support.ex.c	higher_layer_buffer_entries_pmh	handle	a pool handle from the kernel shim; created only by smart_mac (not ported)
+smart_mac_support.ex.c	higher_layer_buffer_entries_ready_flag	handle	once-flag: the pool handle was created; set only by smart_mac (not ported)
+smart_mac_support.ex.c	sim_perfomance_log_handle	handle	a log handle from the kernel shim; created only by smart_mac (not ported)
+smart_mac_support.ex.c	sim_perfomance_log_handle_ready_flag	handle	once-flag: the log handle was created; set only by smart_mac (not ported)

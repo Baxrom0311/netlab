@@ -115,6 +115,13 @@ void* _op_starburst_end_sim_info_alloc(::VosT_Poolmem_Class_Desc* obtype, int in
 void _op_starburst_end_sim_info_terminate(void);
 void _op_starburst_end_sim_info_diag(void);
 void _op_starburst_end_sim_info_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+// The entry points ref/src/smart_mac_config.pr.c defines.
+void smart_mac_config(void);
+::VosT_Poolmem_Class_Desc* _op_smart_mac_config_init(int* init_block_ptr);
+void* _op_smart_mac_config_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_smart_mac_config_terminate(void);
+void _op_smart_mac_config_diag(void);
+void _op_smart_mac_config_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
 }  // extern "C"
 
 namespace netlab::refport {
@@ -202,6 +209,38 @@ const FsmDef& oms_buffer_pool_demo_table() {
         from_prm(d, prm::index_of("oms_buffer_pool_demo"));
         d.doc = "The reference's own oms_buffer_pool_demo, generated from utilities/oms/oms_buffer_pool_demo.pr.m "
                 "by the reference's op_mko: a shared oms buffer pool serving one buffer per input stream.";
+        return d;
+    }();
+    return def;
+}
+
+// wireless/smac/smart_mac_config: the one process of the smac_config device, the network's
+// SMART MAC contention domain. Its `init` reads the contention table and the hidden-node
+// parameters, registers itself in the process registry with the address of its domain
+// (ref/src/smart_mac_config.pr.c:195-206), and waits one self interrupt for the SMART MAC modules
+// to register; leaving `init`, it discovers them, fixed and mobile, sorts each set by MAC address
+// with smac_list_elem_add_comp (ref/src/smart_mac_support.ex.c) and numbers them, fixed first
+// (:399-461), and ends the run if there are none (:378-379). `idle` does nothing. The smart_mac
+// process that reads the domain is not ported.
+const FsmDef& smart_mac_config_table() {
+    static const FsmDef def = [] {
+        // Read from ref/src/smart_mac_config.pr.c by sim/tools/opnet/pr_fsm_table.py.
+        FsmDef d;
+        d.model = "smart_mac_config";
+        d.initial = "init";
+        d.states = {
+            {"init", false, "e0", "x0", ""},
+            {"idle", false, "e1", "x1", ""},
+        };
+        d.transitions = {
+            {"init", "idle", "default", "", "tr_6"},
+            {"idle", "idle", "default", "", "tr_5"},
+        };
+        d.state_vars = {"SmacT_Contention_Domain_Info cont_domain"};
+        // The .pr.m's interrupt settings and declared defaults (ref_prm_defaults.inc).
+        from_prm(d, prm::index_of("smart_mac_config"));
+        d.doc = "The reference's own smart_mac_config, generated from wireless/smac/smart_mac_config.pr.m by the "
+                "reference's op_mko: the SMART MAC contention domain of the network.";
         return d;
     }();
     return def;
@@ -497,6 +536,7 @@ NETLAB_REF_MODEL(kPnniOverloadProc, pnni_overload_proc);
 NETLAB_REF_MODEL(kOmsBgutilAttrDefiner, oms_bgutil_attr_definer);
 NETLAB_REF_MODEL(kOmsBufferPoolDemo, oms_buffer_pool_demo);
 NETLAB_REF_MODEL(kStarburstEndSimInfo, starburst_end_sim_info);
+NETLAB_REF_MODEL(kSmartMacConfig, smart_mac_config);
 #undef NETLAB_REF_MODEL
 
 // A model's compound attributes, with the default rows its .pr.m declares, on a module that does
@@ -515,7 +555,8 @@ process::KpStatus register_tail_models(process::ProcessModelRegistry& reg) {
     process::KpStatus first_failure{};
     for (const RefModel* m : {&kTestFlowParameters, &kNoAttributes, &kAtAttributeDefiner, &kDistSource,
                               &kJamPulseProc, &kSimpleJammerSource, &kOmsPacketDiscarder, &kPnniOverloadProc,
-                              &kOmsBgutilAttrDefiner, &kOmsBufferPoolDemo, &kStarburstEndSimInfo}) {
+                              &kOmsBgutilAttrDefiner, &kOmsBufferPoolDemo, &kStarburstEndSimInfo,
+                              &kSmartMacConfig}) {
         auto r = reg.add(m->name, [m] { return std::unique_ptr<process::Process>(std::make_unique<RefProcess>(*m)); });
         if (!r && first_failure) first_failure = r;
     }
@@ -529,6 +570,7 @@ process::KpStatus register_tail_models(process::ProcessModelRegistry& reg) {
         {"oms_packet_discarder", &declare_from_prm<prm::index_of("oms_packet_discarder")>},
         {"pnni_overload_proc", &declare_from_prm<prm::index_of("pnni_overload_proc")>},
         {"oms_bgutil_attr_definer", &declare_from_prm<prm::index_of("oms_bgutil_attr_definer")>},
+        {"smart_mac_config", &declare_from_prm<prm::index_of("smart_mac_config")>},
     };
     for (const Declarer& dc : kDeclarers)
         if (auto r = reg.add_declarer(dc.model, dc.fn); !r && first_failure) first_failure = r;
