@@ -120,8 +120,8 @@ way to skip it is to skip that whole suite.
   of them while the simulation had one thread; TSan under both compilers reported nothing in 363
   runs. The line `SEGV on unknown address 0x03e8…` is not the fault address: Catch2's handler
   re-raises the signal, so ASan prints `si_uid`/`si_pid` (0x3e8 is uid 1000, the low half is the
-  pid). To get the real one, configure with `-DCATCH_CONFIG_NO_POSIX_SIGNALS=ON` or run under
-  `gdb -batch`. Save `Testing/Temporary/LastTest.log` before rerunning.
+  pid). `sim/CMakeLists.txt` now builds Catch2 with `CATCH_CONFIG_NO_POSIX_SIGNALS`, so a tree
+  configured after 2026-12-22 reports the real one. Save `Testing/Temporary/LastTest.log` before rerunning.
 - **A branch's own green suite is not evidence.** Four times across two waves, a defect appeared
   only on the *merged* tree while both branches passed — twice from git merging plausibly and
   wrongly, once from one review's optimisation undoing another's fix, once from a resolution of
