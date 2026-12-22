@@ -790,7 +790,10 @@ process::KpStatus declare_tr_mac_attributes(process::Network& net, process::ObjI
     // What is NOT refused, because it runs: one ring of any devices, and several rings of
     // single-MAC stations (refport/tests/test_tr_ring.cpp builds two and three). That the
     // boundary is the multi-MAC node is what those measurements fit, not something derived.
-    if (const std::size_t rings = token_rings(net); rings > 1 && has_multi_mac_node(net)) {
+    // Under the reference's own order of one instant (EventOrder::Lineage, or Bounded, which
+    // agrees with it on this) the registration runs as written and nothing is refused.
+    if (const std::size_t rings = token_rings(net);
+        kernel::default_event_order() == kernel::EventOrder::Source && rings > 1 && has_multi_mac_node(net)) {
         net.report(process::RunError{process::RunError::Kind::Kp, module,
                                      "tr_mac_op_v2: this network has " + std::to_string(rings) +
                                          " token rings and a node with more than one token-ring MAC, which is "
