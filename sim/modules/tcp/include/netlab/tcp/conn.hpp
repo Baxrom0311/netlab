@@ -158,6 +158,10 @@ private:
     void ecn_ack_process(const SegFields& f);
     // The congestion-control hook (cc.hpp): refresh what the algorithm reads, change state.
     cc::Sock& sync_sk();
+    bool newreno_arith() const;
+    void prr_ack(std::uint32_t delivered, bool dupack, bool safe);
+    void dctcp_receive_ce();
+    bool dctcp_ack_now_ = false;
     void set_ca_state(cc::CaState s);
     void cc_tx_record(Seq start, std::uint32_t len, bool retransmission);
     std::optional<SimTime> cc_rtt_sample(Seq ack);
@@ -284,6 +288,11 @@ private:
     Seq recovery_end_ = 0, last_retran_end_ = 0;
     bool more_retran_ = false;
     std::int64_t pipe_ = 0;
+    // PRR (p_.prr): the state of the current SACK recovery, and the delivered bytes of the ACK
+    // being processed (RFC 6937 DeliveredData), handed to the fast retransmit that enters it.
+    cc::PrrRecovery prr_;
+    bool prr_active_ = false;
+    std::uint32_t ack_delivered_ = 0;
 
     // send-delay stopwatches
     SimTime nagle_watch_ = SimTime::max();

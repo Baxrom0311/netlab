@@ -8,9 +8,13 @@ std::uint32_t CongestionOps::cwnd_on_ece(const Sock& sk, std::uint32_t new_ssthr
     return std::max(new_ssthresh, sk.mss);
 }
 
+std::unique_ptr<CongestionOps> make_cubic(const Options& o);
+std::unique_ptr<CongestionOps> make_dctcp(const Options& o);
+
 bool is_cwnd_limited(const Sock& sk) {
-    if (sk.cwnd < sk.ssthresh) return sk.cwnd < 2 * static_cast<std::uint64_t>(sk.prior_in_flight);
-    return static_cast<std::uint64_t>(sk.prior_in_flight) + sk.mss >= sk.cwnd;
+    if (sk.is_cwnd_limited) return true;
+    if (sk.cwnd < sk.ssthresh) return sk.cwnd < 2 * static_cast<std::uint64_t>(sk.max_in_flight);
+    return false;
 }
 
 namespace {
@@ -52,9 +56,11 @@ public:
 
 }  // namespace
 
-std::unique_ptr<CongestionOps> make_congestion_ops(Algorithm a) {
+std::unique_ptr<CongestionOps> make_congestion_ops(Algorithm a, const Options& o) {
     switch (a) {
         case Algorithm::reference: break;
+        case Algorithm::cubic: return make_cubic(o);
+        case Algorithm::dctcp: return make_dctcp(o);
     }
     return std::make_unique<Reference>();
 }

@@ -21,7 +21,12 @@ enum class CaState : std::uint8_t { open, disorder, cwr, recovery, loss };
 // Linux `enum tcp_ca_event` / ns-3 `TcpSocketState::TcpCAEvent_t` (the ones a sender raises).
 enum class CaEvent : std::uint8_t { tx_start, cwnd_restart, complete_cwr, loss, ecn_no_ce, ecn_is_ce };
 
-enum class Algorithm : std::uint8_t { reference };
+enum class Algorithm : std::uint8_t { reference = 0, cubic = 1, dctcp = 2 };
+
+struct Options {
+    bool hystart = true;  // CUBIC: Linux `hystart`
+    std::uint32_t dctcp_alpha_on_init = 1024;  // DCTCP: Linux `dctcp_alpha_on_init`, in 1/1024
+};
 
 // What an algorithm sees of the connection, and the two variables it owns. A subset of Linux's
 // `struct tcp_sock` plus the receiver-side requests DCTCP makes (`ece_echo`, `ack_now`,
@@ -37,11 +42,18 @@ struct Sock {
     // The reference's SACK recovery epoch (`scoreboard_ptr->recovery_end > seg_ack`), during
     // which it does slow start but no congestion avoidance.
     bool in_recovery = false;
+    // Linux `is_cwnd_limited`, `max_packets_out` (in bytes) and `cwnd_usage_seq`, maintained by
+    // the connection after every transmission of new data (`tcp_cwnd_validate`).
+    bool is_cwnd_limited = false;
+    std::uint32_t max_in_flight = 0;
+    Seq cwnd_usage_seq = 0;
     CaState ca_state = CaState::open;
     // DCTCP's counters, in bytes: everything newly acknowledged, and the part of it that an
     // acknowledgement carrying ECE covered. Linux counts segments (`delivered`, `delivered_ce`).
     std::uint64_t delivered = 0, delivered_ce = 0;
     // Receiver side, written by `cwnd_event(ecn_is_ce / ecn_no_ce)`.
+    bool ecn_ok = false;         // ECN was negotiated on this connection
+    bool ack_pending = false;    // the receiver holds a delayed acknowledgement
     bool ece_echo = false;       // echo ECE on every acknowledgement from now on
     bool ack_now = false;        // acknowledge this segment at once
     bool ack_prior_now = false;  // first send the delayed acknowledgement with the previous ECE
@@ -83,10 +95,50 @@ public:
     virtual bool needs_ecn() const { return false; }
 };
 
-std::unique_ptr<CongestionOps> make_congestion_ops(Algorithm a);
+std::unique_ptr<CongestionOps> make_congestion_ops(Algorithm a, const Options& o = {});
 
-// Linux `tcp_is_cwnd_limited` in bytes: in slow start, cwnd below twice the flight; otherwise
-// the flight filled the window to within one segment.
+// Linux `tcp_is_cwnd_limited`, in bytes.
 bool is_cwnd_limited(const Sock& sk);
+
+// Proportional Rate Reduction (RFC 6937, revised as RFC 9937), ported from ns-3's
+// TcpPrrRecovery (src/cc_prr.cpp carries the provenance). The connection calls `enter` on the
+// fast retransmit, `on_ack` on every later acknowledgement of the recovery and `bytes_sent` for
+// everything it transmits in it; each of the first two sets `st.cwnd` to `bytes_in_flight +
+// sndcnt`, the window the send loop then fills.
+struct RecoveryState {
+    std::uint32_t cwnd = 0, ssthresh = 0, mss = 0;
+    std::uint32_t bytes_in_flight = 0;  // the RFC 6675 pipe, after this ACK
+    bool sack = true;
+    bool safe_ack = false;  // RFC 9937 safeACK: this ACK advanced SND.UNA (see sim/docs/tcp.md)
+};
+class PrrRecovery {
+public:
+    // ns-3 EnterRecovery(tcb, dupAckCount, unAckDataCount, deliveredBytes, bytesSacked).
+    void enter(RecoveryState& st, std::uint32_t unack, std::uint32_t delivered, std::uint32_t sacked);
+    // ns-3 DoRecovery(tcb, deliveredBytes, isDupAck).
+    void on_ack(RecoveryState& st, std::uint32_t delivered, bool is_dupack);
+    // ns-3 UpdateBytesSent.
+    void bytes_sent(std::uint32_t n) { prr_out_ += n; }
+    std::uint32_t prr_delivered() const { return prr_delivered_; }
+    std::uint32_t prr_out() const { return prr_out_; }
+    std::uint32_t recover_fs() const { return recover_fs_; }
+
+private:
+    std::uint32_t prr_delivered_ = 0, prr_out_ = 0, recover_fs_ = 0;
+};
+
+// Linux's `cubic_root` (tcp_cubic.c), exposed for its known-answer test.
+std::uint32_t cubic_root_for_test(std::uint64_t a);
+// CUBIC's W_max and K (in 1/1024 s) and origin, for the tests; nullopt for another algorithm.
+struct CubicProbe {
+    std::uint32_t last_max_cwnd = 0, bic_K = 0, origin = 0, epoch_start = 0, tcp_cwnd = 0;
+};
+std::optional<CubicProbe> cubic_probe_for_test(const CongestionOps& ops);
+// DCTCP's alpha (in 1/1024), loss_cwnd (segments) and receiver CE state, for the tests.
+struct DctcpProbe {
+    std::uint32_t alpha = 0, loss_cwnd = 0;
+    bool ce_state = false;
+};
+std::optional<DctcpProbe> dctcp_probe_for_test(const CongestionOps& ops);
 
 }  // namespace netlab::tcp::cc

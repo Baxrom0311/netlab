@@ -6,6 +6,9 @@ add_library(netlab_tcp
   src/manager.cpp
   src/conn.cpp
   src/cc.cpp
+  src/cc_cubic.cpp
+  src/cc_prr.cpp
+  src/cc_dctcp.cpp
   src/tcp.cpp)
 target_include_directories(netlab_tcp PUBLIC include)
 target_link_libraries(netlab_tcp PUBLIC
@@ -23,7 +26,16 @@ add_executable(netlab_tcp_tests
   tests/test_stats.cpp
   tests/test_determinism.cpp
   tests/test_regress.cpp
-  tests/test_cc_neutrality.cpp)
+  tests/test_cc_neutrality.cpp
+  tests/dumbbell.cpp
+  tests/test_cubic.cpp
+  tests/test_prr.cpp
+  tests/test_dctcp.cpp
+  tests/test_cc_oracle.cpp)
 target_include_directories(netlab_tcp_tests PRIVATE tests)
 target_link_libraries(netlab_tcp_tests PRIVATE netlab_tcp Catch2::Catch2WithMain)
+target_compile_definitions(netlab_tcp_tests PRIVATE
+  NETLAB_TCP_REFERENCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../validation/reference")
 add_test(NAME netlab_tcp_tests COMMAND netlab_tcp_tests)
+# The congestion-control oracle comparison and determinism runs (hidden from the default run).
+add_test(NAME netlab_tcp_cc_oracle COMMAND netlab_tcp_tests "[oracle]")
