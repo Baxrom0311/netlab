@@ -418,3 +418,101 @@ TEST_CASE("K43 link associations and carriage are identical across partitions an
         CHECK(same(base, r));
     }
 }
+
+// THE MEASURED ANSWERS (finding K43, 2026-12-22). The probe
+// ~/netlab-oracles/opnet/ema/src/NLTRmk.em.c, mode 0, was run in the reference: six nodes of one
+// model (processor `pa`, queue `q`, a point transmitter and a point receiver; TWO streams pa -> q
+// and one back), duplex link l0 with a = n0, duplex link l1 with a = n3 and b = n2 -- its `a' end
+// is the node created LATER -- and a simplex link n4 -> n5. Its output is
+// ~/netlab-oracles/opnet/ema/refroot/tr-k43-k72/q-mode0.txt; every assertion below is one line of
+// it, rebuilt here with the same shape. Three of them were choices of ours until the measurement,
+// and two of the three were wrong: a link's ends come in object-id order and not `a' first, and a
+// receiver's IN associations include the transmitter at the far end.
+TEST_CASE("K43 the association answers measured on the reference", "[links][k43]") {
+    Network net({.seed = 1});
+    add_scripted(net, "mac");
+    add_scripted(net, "trx");
+    struct N {
+        ObjId node, pa, q, tx, rx;
+    };
+    std::vector<N> n;
+    for (int i = 0; i < 6; ++i) {
+        N x{};
+        x.node = *net.add_node("n" + std::to_string(i));
+        ModuleAttrs a;
+        a.process_model = "mac";
+        x.pa = *net.add_module(x.node, "pa", ModuleKind::Processor, a);
+        x.q = *net.add_module(x.node, "q", ModuleKind::Queue, a);
+        a.process_model = "trx";
+        x.rx = *net.add_module(x.node, "pt_rx", ModuleKind::PtRx, a);
+        x.tx = *net.add_module(x.node, "pt_tx", ModuleKind::PtTx, a);
+        REQUIRE(net.add_stream(x.pa, x.q, StreamAttrs{.src_index = 0, .dest_index = 0}).has_value());
+        REQUIRE(net.add_stream(x.pa, x.q, StreamAttrs{.src_index = 1, .dest_index = 1}).has_value());
+        REQUIRE(net.add_stream(x.q, x.pa, StreamAttrs{.src_index = 0, .dest_index = 0}).has_value());
+        REQUIRE(net.add_stream(x.q, x.tx, StreamAttrs{.src_index = 1, .dest_index = 0}).has_value());
+        REQUIRE(net.add_stream(x.rx, x.q, StreamAttrs{.src_index = 0, .dest_index = 2}).has_value());
+        n.push_back(x);
+    }
+    const ObjId l0 = *net.add_link("l0", LinkEnds{n[0].tx, n[0].rx, n[1].tx, n[1].rx});
+    const ObjId l1 = *net.add_link("l1", LinkEnds{n[3].tx, n[3].rx, n[2].tx, n[2].rx});  // a = n3
+    const ObjId l2 = *net.add_link("l2", LinkEnds{.tx_a = n[4].tx, .rx_b = n[5].rx});
+    const auto in = TopoAssoc::In, out = TopoAssoc::Out;
+
+    // "link(10:net.l1) dir=IN type=PTTX count=2 : [0]=48:n2.pt_tx [1]=63:n3.pt_tx": object-id order,
+    // and n2 is the `b' end.
+    CHECK(net.associations(l1, in, ObjType::PtTx) == V{n[2].tx, n[3].tx});
+    CHECK(net.associations(l1, in, ObjType::MetaXmit) == V{n[2].tx, n[3].tx});
+    CHECK(net.associations(l1, out, ObjType::PtRx) == V{n[2].rx, n[3].rx});
+    CHECK(net.associations(l1, out, ObjType::MetaRecv) == V{n[2].rx, n[3].rx});
+    CHECK(net.associations(l1, in, ObjType::Node) == V{n[2].node, n[3].node});
+    CHECK(net.associations(l1, out, ObjType::MetaNode) == V{n[2].node, n[3].node});
+    CHECK(net.associations(l0, in, ObjType::PtTx) == V{n[0].tx, n[1].tx});
+    CHECK(net.associations(l1, in, ObjType::PtRx).empty());   // "dir=IN type=PTRX count=0"
+    CHECK(net.associations(l1, out, ObjType::PtTx).empty());  // "dir=OUT type=PTTX count=0"
+    // the simplex link: "dir=IN type=NDFIX count=1 : [0]=6:net.n4", "dir=OUT ... [0]=7:net.n5"
+    CHECK(net.associations(l2, in, ObjType::Node) == V{n[4].node});
+    CHECK(net.associations(l2, out, ObjType::Node) == V{n[5].node});
+    CHECK(net.associations(l2, in, ObjType::PtTx) == V{n[4].tx});
+    CHECK(net.associations(l2, out, ObjType::PtRx) == V{n[5].rx});
+
+    // "rx(15:n0.pt_rx) dir=IN type=PTTX count=1 : [0]=33:n1.pt_tx", and the same object for
+    // MTYPE_XMIT and MTYPE_MODULE; the link for MTYPE_LINK.
+    CHECK(net.associations(n[0].rx, in, ObjType::PtTx) == V{n[1].tx});
+    CHECK(net.associations(n[0].rx, in, ObjType::MetaXmit) == V{n[1].tx});
+    CHECK(net.associations(n[0].rx, in, ObjType::MetaModule) == V{n[1].tx});
+    CHECK(net.associations(n[0].rx, in, ObjType::MetaLink) == V{l0});
+    CHECK(net.associations(n[5].rx, in, ObjType::PtTx) == V{n[4].tx});  // across the simplex link
+    CHECK(net.associations(n[4].rx, in, ObjType::PtTx).empty());        // no link feeds it
+    // "tx(18:n0.pt_tx) dir=OUT type=MTYPE_MODULE count=1 : [0]=30:n1.pt_rx"
+    CHECK(net.associations(n[0].tx, out, ObjType::MetaModule) == V{n[1].rx});
+    CHECK(net.associations(n[0].tx, out, ObjType::MetaRecv) == V{n[1].rx});
+    CHECK(net.associations(n[0].tx, out, ObjType::LinkDuplex) == V{l0});
+    CHECK(net.associations(n[4].tx, out, ObjType::LinkSimplex) == V{l2});
+    CHECK(net.associations(n[4].tx, out, ObjType::LinkDuplex).empty());
+
+    // A NEIGHBOUR IS REPORTED ONCE: "pa(11:n0.pa) dir=OUT type=MTYPE_MODULE count=1 : [0]=12:n0.q"
+    // with "dir=OUT type=STRM count=2".
+    CHECK(net.associations(n[0].pa, out, ObjType::MetaModule) == V{n[0].q});
+    CHECK(net.associations(n[0].pa, out, ObjType::Stream).size() == 2);
+    CHECK(net.associations(n[0].pa, in, ObjType::Stream).size() == 1);
+    CHECK(net.associations(n[0].q, in, ObjType::Stream).size() == 3);
+
+    // WHAT THE META TYPES TAKE IN. MODULE: processors, queues AND transceivers --
+    // "q(12:n0.q) dir=IN type=MTYPE_MODULE count=2 : [0]=11:n0.pa [1]=15:n0.pt_rx".
+    CHECK(net.associations(n[0].q, in, ObjType::MetaModule) == V{n[0].pa, n[0].rx});
+    CHECK(net.associations(n[0].q, out, ObjType::MetaModule) == V{n[0].pa, n[0].tx});
+    // QPS: the processor and the queue, and no transceiver --
+    // "q(12:n0.q) dir=IN type=MTYPE_QPS count=1 : [0]=11:n0.pa", "pa ... MTYPE_QPS count=1 : [0]=12:n0.q".
+    CHECK(net.associations(n[0].q, in, ObjType::MetaQps) == V{n[0].pa});
+    CHECK(net.associations(n[0].q, out, ObjType::MetaQps) == V{n[0].pa});
+    CHECK(net.associations(n[0].pa, in, ObjType::MetaQps) == V{n[0].q});
+    CHECK(net.associations(n[0].tx, in, ObjType::MetaQps) == V{n[0].q});
+    CHECK(net.associations(n[0].rx, out, ObjType::MetaQps) == V{n[0].q});
+    // a queue is a QUEUE and not a PROC, a processor the reverse
+    CHECK(net.associations(n[0].pa, out, ObjType::Queue) == V{n[0].q});
+    CHECK(net.associations(n[0].pa, out, ObjType::Processor).empty());
+    CHECK(net.associations(n[0].q, in, ObjType::Processor) == V{n[0].pa});
+    CHECK(net.associations(n[0].q, in, ObjType::Queue).empty());
+    CHECK(net.associations(n[0].q, in, ObjType::MetaRecv) == V{n[0].rx});
+    CHECK(net.associations(n[0].q, out, ObjType::MetaXmit) == V{n[0].tx});
+}

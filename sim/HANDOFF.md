@@ -367,7 +367,7 @@ gone).
 partition both now reach the block the sender created. Across partitions the copy is a snapshot,
 and a destroy or a write through it -- or a sender's write while the copy is in flight -- is
 refused by name. A native C++ receiver under a ported sender still cannot destroy the sender's
-block, and a `Packet*` handed over inside an ICI is still a copy (K71, open).
+block, and a `Packet*` handed over inside an ICI is still a copy (K77, open).
 
 **Six files of `igrp`'s closure, and how far the rest is** (2026-12-22, branch
 `sim/k58-and-igrp`): `oms_qm`, `oms_buffer_pk`, `oms_micro_sim`, `oms_routing_convergence`,
@@ -379,7 +379,7 @@ because `oms_qm` calls it and is NOT counted as ported: all of it is behind back
 on a queue. No census figure moves. `igrp` now needs 27 files and 7 `Oma_Ot_*` names, and those
 27 were compiled and linked outside the tree to find out what they cost
 (`sim/docs/node-models.md` section 2a): they compile, and the link wants seven refusals and the
-retirement of nine stand-ins of ours in `ref_ip_support.cpp`. Finding K72 holds what the six
+retirement of nine stand-ins of ours in `ref_ip_support.cpp`. Finding K78 holds what the six
 files' own code gets wrong. Nothing in their tests leaned on the end-of-run order or a constant
 that K60 and K57 changed: the one end-of-run dependence is the MPLS summary entry, written from
 an `OPC_INTRPT_SCHED_CALL_ENDSIM` call, and it is asserted as it runs today.
@@ -395,9 +395,13 @@ port (`sim/docs/node-models.md` section 2a has the top fifteen). Three are in: `
 D1 50 -> 64, D2 46 -> 60, one short 91 -> 77, transceiver-free one short still 36, registry 101.
 Of the fourteen devices, the eight hubs are D3 on frames a test follows from one client through
 the library hub to the next; the six telecom devices run and take a frame in and do nothing
-with it, because their one process is empty in the reference. It also found K73 (a library transceiver that leaves its
-rate to the link runs at 100 Mbit/s here whatever the link says), which every delay through a
-linked library device depends on and which wants a measurement on the reference first.
+with it, because their one process is empty in the reference.
+On the merge with the token-ring devices' work (`tr_mac_interface`, one device) the census was
+measured again, not added: registry 102, D1 65, D2 61, one short 76, control 36. The hub cases'
+arrival pin went from 160 us to the link's 1 ms on that merge, because `Network::add_link` now
+gives the link's rate to a transceiver that states none; and the generator's driver now refuses
+a batch the VM did not finish instead of recording its models as having no output, which is how
+its first run lost 36.
 
 **Open, and worth knowing before the next tier.** The twelve files add file-scope state of their own -- the protocol
 table, the route-record callback table, the path tables, the first-call caches in

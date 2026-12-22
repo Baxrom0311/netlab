@@ -1133,6 +1133,22 @@ KpStatus op_ici_install(std::optional<packet::Ici> ici) {
     m->install_ici(std::move(ici));
     return {};
 }
+KpStatus ici_install_from(const packet::Ici& ici, const void* origin) {
+    NETLAB_KP_CTX(m);
+    m->install_ici(ici, origin);
+    return {};
+}
+void ici_refresh_installed(const void* origin, const packet::Ici& now) {
+    ProcessorModule* m = cur();
+    if (m == nullptr || origin == nullptr || m->installed_ici_origin() != origin) return;
+    m->install_ici(now, origin);
+}
+void ici_forget_origin(const void* origin) {
+    ProcessorModule* m = cur();
+    if (m == nullptr || origin == nullptr || m->installed_ici_origin() != origin) return;
+    // The copy stays installed, as it was before K75; only the link to the freed object goes.
+    m->install_ici(m->installed_ici(), nullptr);
+}
 KpStatus op_ici_attr_set(packet::Ici& ici, std::string_view attr, packet::Value v) { return rec_set(ici, attr, std::move(v)); }
 KpStatus op_ici_attr_set_int32(packet::Ici& ici, std::string_view attr, std::int32_t v) { return rec_set_number(ici, attr, v); }
 KpStatus op_ici_attr_set_int64(packet::Ici& ici, std::string_view attr, std::int64_t v) { return rec_set_number(ici, attr, v); }

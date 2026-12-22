@@ -167,7 +167,7 @@ TEST_CASE("oms_routing_convergence: a quiet period after the last trigger ends a
         // :353-362 an object that has seen no trigger has converged; no object is "in progress".
         s.before = oms_routing_convergence_status_check(h);
         s.nil_status = oms_routing_convergence_status_check(OPC_NIL);
-        // Finding K72 (a): :934 has no case for OmsC_Protocol_ISIS, so its table is nil, the
+        // Finding K78 (a): :934 has no case for OmsC_Protocol_ISIS, so its table is nil, the
         // object :254-266 creates is stored nowhere (:851 hands the nil table to the hash
         // package, which refuses it here), and the same router registering again is handed a
         // SECOND object -- where every protocol with a case gets the one it had. The two are

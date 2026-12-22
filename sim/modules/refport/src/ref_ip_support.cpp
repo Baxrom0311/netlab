@@ -581,6 +581,11 @@ void ipnl_protwarn_mcast_no_major_port_specified(::Packet*, ::InetT_Address dest
             auto* out = va_arg(ap, ::Objid*);
             if (r && out != nullptr) {
                 if (const auto* o = std::get_if<np::ObjId>(&*r)) { *out = cid(*o); rc = OPC_COMPCODE_SUCCESS; }
+                // A native record keeps its object ids as integers; see oms_pr_process_discover.
+                else if (const auto* i = std::get_if<std::int64_t>(&*r); i != nullptr && *i >= 0) {
+                    *out = cid(static_cast<np::ObjId>(*i));
+                    rc = OPC_COMPCODE_SUCCESS;
+                }
             }
             break;
         }
@@ -648,6 +653,7 @@ void ipnl_protwarn_mcast_no_major_port_specified(::Packet*, ::InetT_Address dest
     if (neighbor_objid != OPC_OBJID_INVALID)
         node = kp::op_topo_parent(oid(neighbor_objid)).value_or(np::kInvalidObjId);
     std::vector<std::pair<std::string, np::AttrValue>> match;
+    std::vector<std::pair<std::string, np::ObjId>> objids;
     va_list ap;
     va_start(ap, attr0_name);
     for (const char* name = attr0_name; name != nullptr; name = va_arg(ap, const char*)) {
@@ -658,7 +664,14 @@ void ipnl_protwarn_mcast_no_major_port_specified(::Packet*, ::InetT_Address dest
                 break;
             case OMSC_PR_OBJID: {
                 const auto id = static_cast<np::ObjId>(va_arg(ap, ::Objid));
-                match.emplace_back(name, np::AttrValue{id});
+                // Matched below, not by the registry: a record a NATIVE process of this product
+                // made holds its object ids as integers ("module objid" in ethernet/src/bridge.cpp,
+                // mac.cpp, hub.cpp; udp, rip, ip the same) and often has no "node objid"
+                // attribute at all -- the registry keeps the node beside the attributes. A
+                // reference model discovering "node objid" = its node, "protocol" = "bridge"
+                // (tr/tr_mac_op_v2.pr.c:2622-2625) must find our bridge, so an object id matches
+                // an attribute of either type, and "node objid" matches the record's node.
+                objids.emplace_back(name, id);
                 if (node == np::kInvalidObjId) {
                     if (std::strcmp(name, "node objid") == 0)
                         node = id;
@@ -682,6 +695,24 @@ void ipnl_protwarn_mcast_no_major_port_specified(::Packet*, ::InetT_Address dest
     va_end(ap);
     auto r = oms::oms_pr_process_discover(node, std::string_view{}, match);
     if (!r) return OPC_COMPCODE_FAILURE;
+    std::erase_if(*r, [&objids](const np::ProHandle& h) {
+        for (const auto& [name, id] : objids) {
+            const auto v = oms::oms_pr_attr_get(h, name);
+            if (!v) {
+                // No such attribute: only "node objid" may be absent, and then the record's node
+                // decides -- which the `node` filter above has already applied when it was set
+                // from this very attribute.
+                if (name == "node objid" && kp::op_topo_parent(h.module).value_or(np::kInvalidObjId) == id)
+                    continue;
+                return true;
+            }
+            if (std::holds_alternative<np::ObjId>(*v) && std::get<np::ObjId>(*v) == id) continue;
+            if (std::holds_alternative<std::int64_t>(*v) && std::get<std::int64_t>(*v) == static_cast<std::int64_t>(id))
+                continue;
+            return true;
+        }
+        return false;
+    });
     for (const np::ProHandle& h : *r) {
         ::OmsT_Pr_Handle b = box(h);
         if (b == nullptr) return OPC_COMPCODE_FAILURE;

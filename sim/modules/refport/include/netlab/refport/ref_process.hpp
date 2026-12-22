@@ -198,6 +198,8 @@ const RefModel& oms_resource_manager_model();
 const RefModel& oms_simple_cpu_model();
 // tr/tr_llc_interface_v2.pr.c, the child tr_mac_op_v2 creates for the layer above it.
 const RefModel& tr_llc_interface_v2_model();
+// tr/tr_mac_interface.pr.m, the layer above the MAC in tr_station_adv (C form made by op_mko).
+const RefModel& tr_mac_interface_model();
 // tr/tr_hub_proc, generated from the reference's .pr.m by the reference's op_mko: the token-ring hub.
 const RefModel& tr_hub_proc_model();
 // fddi/fddi_hub_proc and pricing/telecom_switch, generated the same way: the FDDI hub, and the

@@ -375,6 +375,16 @@ KpResult<int> op_strm_max_index_out();
 KpResult<packet::Ici> op_ici_create(std::string_view format);
 KpStatus op_ici_destroy(packet::Ici& ici);
 KpStatus op_ici_install(std::optional<packet::Ici> ici);  // nullopt uninstalls
+// The same, remembering which object of the caller's the installed copy was taken from.
+KpStatus ici_install_from(const packet::Ici& ici, const void* origin);
+// A write to the caller's object `origin` has happened: if the calling module's installed ICI was
+// taken from it, the installed copy is taken again. In the reference an installed ICI is the
+// caller's object itself, so what a later interrupt carries is what the object holds when the
+// interrupt is SCHEDULED, not what it held when it was installed (finding K75). No effect, and no
+// error, outside a process context or when something else is installed.
+void ici_refresh_installed(const void* origin, const packet::Ici& now);
+// The caller's object is gone: stop comparing against its address.
+void ici_forget_origin(const void* origin);
 KpStatus op_ici_attr_set(packet::Ici& ici, std::string_view attr, packet::Value v);
 KpStatus op_ici_attr_set_int32(packet::Ici& ici, std::string_view attr, std::int32_t v);
 KpStatus op_ici_attr_set_int64(packet::Ici& ici, std::string_view attr, std::int64_t v);

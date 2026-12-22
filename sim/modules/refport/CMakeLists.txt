@@ -60,6 +60,7 @@ add_library(netlab_refport
   ref/src/oms_resource_manager.pr.c
   ref/src/oms_simple_cpu.pr.c
   ref/src/tr_llc_interface_v2.pr.c
+  ref/src/tr_mac_interface.pr.c
   ref/src/oms_vlan_support.ex.c
   ref/src/oms_resource_support.ex.c
   ref/src/ams_basetraf_supp.ex.c
@@ -232,6 +233,7 @@ set_source_files_properties(
   ref/src/oms_resource_manager.pr.c
   ref/src/oms_simple_cpu.pr.c
   ref/src/tr_llc_interface_v2.pr.c
+  ref/src/tr_mac_interface.pr.c
   ref/src/oms_vlan_support.ex.c
   ref/src/ams_basetraf_supp.ex.c
   ref/src/oms_pipeline.ex.c
@@ -313,29 +315,29 @@ set_source_files_properties(ref/src/oms_buffer.ex.c
 # The first six files of igrp's 33-file link closure, 2026-12-22: the ones sim/tools/opnet/
 # port_rank.py says link as the product stands. Three need nothing beyond the block above. Counts
 # are from this machine's GCC 15.2 build of the target; each class below is the reference's code,
-# not patched (sim/AGENTS.md section 7), and the ones that are defects are finding K72.
+# not patched (sim/AGENTS.md section 7), and the ones that are defects are finding K78.
 #
 # ref/src/oms_routing_convergence.ex.c -- -Wswitch, 1 switch (:934): oms_routing_convergence_
 #   hash_init has a case for ten of OmsT_Convergence_Object_Type's twelve values and none for
 #   OmsC_Protocol_ISIS or OmsC_Protocol_IGRP, and no default; for those two it falls out of the
-#   switch to the FRET (OPC_NIL) beneath. K72 (a).
+#   switch to the FRET (OPC_NIL) beneath. K78 (a).
 #   -Wsometimes-uninitialized, 1 site (:1045), Clang alone. Recorded in
-#   tests/flow_gate_baseline.txt and K72 (e).
+#   tests/flow_gate_baseline.txt and K78 (e).
 # ref/src/oms_qm.ex.c
 #   * -Wimplicit-fallthrough, 1 site (:3651): in oms_qm_statistics_update's switch the
 #     OmsC_Qm_Dropped_Packet case has no break and runs on into OmsC_Qm_Queued_Packet, so a
-#     dropped packet is written to the received statistics too. Kept as it runs. K72 (b).
+#     dropped packet is written to the received statistics too. Kept as it runs. K78 (b).
 #   * -Wlogical-not-parentheses, 1 site (:1817), Clang alone: `if (!qpool_ptr->
 #     total_active_weight == 0)`. It parses as `(!w) == 0`, which is `w != 0`, which is what the
 #     division beneath it needs. Style.
 #   * -Wsometimes-uninitialized, 3 sites (:1334, :4754, :4810), Clang alone. Recorded in
-#     tests/flow_gate_baseline.txt, each read there; :4810 is K72 (d).
+#     tests/flow_gate_baseline.txt, each read there; :4810 is K78 (d).
 #   * -Wformat-security, 1 site (:3501): a line this file has just sprintf'd from its own literal
 #     format and a double is handed to fprintf as the format. No percent sign can be in it.
 # ref/src/oms_micro_sim.ex.c
 #   * -Wformat-security, 4 sites (:593, :1120, :1133, :1146): the same shape as oms_qm.ex.c:3501.
 #   * -Wformat-overflow, 1 site (:205), GCC alone: sprintf of a node name of up to 255 bytes and a
-#     suffix of 25 or more into `char fname_ext [256]`. K72 (c).
+#     suffix of 25 or more into `char fname_ext [256]`. K78 (c).
 # Process models GENERATED from the reference's .pr.m by the reference's own op_mko (each file's
 # header names its manifest row), 2026-12-22. They are the same generated form as a shipped
 # .pr.c and take the same relaxation.
@@ -461,6 +463,16 @@ set_source_files_properties(ref/src/tr_mac_op_v2.pr.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS
     "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+
+# ref/src/tr_mac_interface.pr.c: -Wsometimes-uninitialized at :558, Clang alone, and the same shape
+# as the file above: when reading `low dest address` fails, `high dest address` is not read (`||`
+# short-circuits) and tr_gen_error is called, which ends the simulation through op_sim_end behind a
+# wrapper the compiler cannot see is final; :568 then appears to read `high_dest_addr` unwritten.
+# It is not reached in a run. Diagnostic kept by the flow gate's baseline, which carries the site.
+set_source_files_properties(ref/src/tr_mac_interface.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
 
 # ref/src/oms_dist_support.ex.c: `dist_handle` is genuinely read uninitialised. In the "scripted"
 # branch it is assigned only inside `if (dist_arg_count == 1)` (:191 and :305), and the branch falls

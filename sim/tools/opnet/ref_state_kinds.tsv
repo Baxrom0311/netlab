@@ -321,8 +321,8 @@ oms_qm.ex.c	convergence_info_read	handle	once-flag: the three convergence tolera
 oms_qm.ex.c	gbl_cnvg_interval_incr_limit	config	the micro-simulation's interval-increment limit, read once from the traffic configuration (:231) and kept
 oms_qm.ex.c	gbl_mean_value_tolerance	config	the micro-simulation's mean tolerance, read once from the traffic configuration (:227) and kept
 oms_qm.ex.c	gbl_std_dev_value_tolerance	config	the micro-simulation's deviation tolerance, read once from the traffic configuration (:228) and kept
-oms_qm.ex.c	loghndl_initialized.5	handle	once-flag: one of this file's two of the name (:4754-4760, :4810-4816) saying a log handle was created -- and the handle it guards is an AUTOMATIC variable (:4744, :4802), finding K72 (d)
-oms_qm.ex.c	loghndl_initialized.6	handle	once-flag: one of this file's two of the name (:4754-4760, :4810-4816) saying a log handle was created -- and the handle it guards is an AUTOMATIC variable (:4744, :4802), finding K72 (d)
+oms_qm.ex.c	loghndl_initialized.5	handle	once-flag: one of this file's two of the name (:4754-4760, :4810-4816) saying a log handle was created -- and the handle it guards is an AUTOMATIC variable (:4744, :4802), finding K78 (d)
+oms_qm.ex.c	loghndl_initialized.6	handle	once-flag: one of this file's two of the name (:4754-4760, :4810-4816) saying a log handle was created -- and the handle it guards is an AUTOMATIC variable (:4744, :4802), finding K78 (d)
 oms_qm.ex.c	q_pool_pmh.2	handle	a pool handle from the kernel shim: defined on first use and passed only to op_prg_pmo_alloc
 oms_qm.ex.c	qinfo_pmh.1	handle	a pool handle from the kernel shim: defined on first use and passed only to op_prg_pmo_alloc
 oms_qm.ex.c	qm_info_pmh.16	handle	a pool handle from the kernel shim: defined on first use and passed only to op_prg_pmo_alloc

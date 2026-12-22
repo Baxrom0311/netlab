@@ -130,6 +130,10 @@ std::expected<DeviceInstance, DeviceError> instantiate_device(process::Network& 
             for (const NamedValue& nv : m.attrs)
                 if (nv.name == "data rate" && nv.value.kind == ValueKind::Double)
                     net.set_attr(*id, "data rate", process::AttrValue{nv.value.d});
+        // A preset named by library/devices/module_attr_presets.tsv (apply_module_attr_presets).
+        for (const NamedValue& nv : m.attrs)
+            if (nv.value.kind == ValueKind::String && nv.name.ends_with(" preset"))
+                net.set_attr(*id, nv.name, process::AttrValue{nv.value.s});
     }
     const auto src_mod = [&nm](std::string_view name) -> const Module* {
         for (const Module& m : nm.modules)
@@ -174,6 +178,38 @@ std::expected<DeviceInstance, DeviceError> instantiate_device(process::Network& 
     }
     inst.modules.assign(by_name.begin(), by_name.end());
     return inst;
+}
+
+
+std::expected<std::size_t, std::string> apply_module_attr_presets(std::vector<Model>& library,
+                                                                  std::string_view tsv_text) {
+    std::size_t applied = 0;
+    while (!tsv_text.empty()) {
+        const std::size_t nl = tsv_text.find('\n');
+        std::string_view line = tsv_text.substr(0, nl);
+        tsv_text = nl == std::string_view::npos ? std::string_view{} : tsv_text.substr(nl + 1);
+        if (line.empty() || line.front() == '#') continue;
+        std::string_view f[4];
+        for (int i = 0; i < 4; ++i) {
+            const std::size_t tab = line.find('\t');
+            if ((tab == std::string_view::npos) != (i == 3)) return std::unexpected("malformed row: " + std::string(line));
+            f[i] = line.substr(0, tab);
+            if (i < 3) line = line.substr(tab + 1);
+        }
+        Module* found = nullptr;
+        for (Model& doc : library)
+            for (NodeModel& nm : doc.node_models)
+                if (nm.name == f[0])
+                    for (Module& m : nm.modules)
+                        if (m.name == f[1]) found = &m;
+        if (found == nullptr)
+            return std::unexpected("no module '" + std::string(f[1]) + "' in device '" + std::string(f[0]) + "'");
+        const std::string name = std::string(f[2]) + " preset";
+        std::erase_if(found->attrs, [&name](const NamedValue& nv) { return nv.name == name; });
+        found->attrs.push_back(NamedValue{name, Value::string(std::string(f[3]))});
+        ++applied;
+    }
+    return applied;
 }
 
 }  // namespace netlab::model

@@ -6,6 +6,12 @@ Depends only on `core` (SimTime). Behaviour requirements only were taken from th
 - `FormatDef` / `Format` / `FormatRegistry` (format.hpp): plain-data format definitions. Field kinds: UInt (0..64 bits), Int (0..64 bits, or wider: the width is charged, the value stays an int64, and the format is not serializable - finding K51), Double (64, or narrower, or 0), String/Bytes (a multiple of 8 bits, or variable), Packet (nested). An Int may also be marked as the reference's `integer (64 bit)` type (`FieldDef::int64_type`, built by `FieldDef::int64_`): nothing in this module reads the mark - the value is an int64 either way - and it exists for ported reference C, whose untyped accessors pass four bytes or eight by that type and not by the width (finding K69). How much each contributes to the packet's size is `FieldDef::sizing`, not a per-kind reading of the width — see **Field sizing** below. `Format::make` validates; the registry is a value type (not global) iterating in registration order.
 - `Record` (record.hpp): typed values for one format, validated on every set. Shared by packet headers and ICI.
 - `Packet` (packet.hpp): COW handle. `size_bits()` = own size + payload size; own size = sum of field sizes, or the abstract override (replaces this layer's sum only). Encapsulation via `encapsulate/payload/decapsulate/depth`. Optional trace, optional attached `Ici`.
+- **Which fields a packet is charged for** (finding K73, measured on the reference 2026-12-22): the
+  reference charges only the fields that are *set*. `Record::size_bits` does the same for a format
+  whose `FormatDef::unset_fields_are_free` is true -- a format whose per-field `initially_set`
+  flags are the reference file's own set/unset tokens -- and charges every declared field for
+  any other, as all formats were until then. Only `tr_mac_fr` and `tr_mac_tk` have been moved
+  over (`sim/modules/refport/src/tr_formats.cpp`); the finding is open for the rest.
 - `Ici` (ici.hpp): typed bag with COW copy, attachable to packets (and later interrupts).
 - `PacketPool` (pool.hpp): size-class free-list arena used as a `pmr::memory_resource` for packet bodies and their value vectors.
 - `BitWriter/BitReader` (bitio.hpp): big-endian, MSB-first bit packing.

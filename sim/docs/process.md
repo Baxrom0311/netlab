@@ -508,9 +508,9 @@ delay, owned by the link and **not** reported as a stream of either transceiver.
 
 **Object meta types.** `OPC_OBJMTYPE_SITE/NODE/LINK/MODULE/QPS/XMIT/RECV/CONN/SUBNET/DEMAND/ALL`
 (`kernel_include/p_obj_mtype_const.h:29-39`) are `ObjType::Meta*`, accepted wherever a type is
-(`matches (actual, wanted)` in `types.hpp`). `MODULE` is taken to be every node-domain module and
-`QPS` the processor and the queue; the header gives the names and not the membership, so those two
-are a reading (**UNVERIFIED** against a run).
+(`matches (actual, wanted)` in `types.hpp`). `MODULE` is every node-domain module -- processors,
+queues and transceivers -- and `QPS` the processor and the queue. The header gives the names and
+not the membership; both were a reading until 2026-12-22 and are **measured** now (below).
 
 **What `op_topo_assoc (obj, direction, type)` answers** (`Network::associations`). Each row is one
 the reference's code asks, with the site it was read from; each is asserted in
@@ -536,13 +536,30 @@ the reference's code asks, with the site it was read from; each is asserted in
 `b` - streams between two modules, and links between two **nodes**
 (`tr_mac_op_v2.pr.c:1617`, `:1785-1791`, which asks one direction and then the other).
 
-**Read from usage, not measured.** Every row above is what reference code *expects*; none was
-obtained by running the reference and printing the answer. Three things in particular are choices:
-a duplex link's `a` end is index 0 (every caller found tests both indices, so no call site
-depends on it); a module asked for neighbour modules gets each **once** however many connections
-join them; and a receiver asked for `IN, PTTX` gets nothing, because no reference source asks. A
-probe process model run in the reference installation would settle all three and has not been
-written.
+**Measured on the reference, 2026-12-22.** The rows above were read from what reference code
+*expects*. A probe process was then run in the reference installation
+(`~/netlab-oracles/opnet/ema/src/NLTRmk.em.c`, mode 0; its output is
+`~/netlab-oracles/opnet/ema/refroot/tr-k43-k72/q-mode0.txt`): six nodes of one model -- a
+processor `pa`, a queue `q`, a point transmitter and a point receiver, **two** streams from `pa`
+to `q` and one back -- with a duplex link whose `a` end is the node created first, a duplex link
+whose `a` end is the node created **later**, and a simplex link. Every module printed
+`op_topo_assoc_count` and each `op_topo_assoc` for a list of directions and types.
+`netlab_process_tests "[k43]"` rebuilds the same shape and asserts the printed lines.
+
+| question | it was | measured | so |
+|---|---|---|---|
+| a duplex link's two transmitters (receivers, nodes): which is index 0 | a choice: the `a` end | **object-id order.** The link whose `a` end is `n3` answers `n2.pt_tx` then `n3.pt_tx` | changed |
+| a neighbour joined by two streams | a choice: reported once | **once**: `pa OUT MODULE` is 1 with `pa OUT STRM` 2 | kept |
+| a receiver asked `IN, PTTX` | a choice: nothing | **the transmitter at the far end of its link**, and the same object for `XMIT` and `MODULE` | changed |
+| what `MODULE` takes in | a reading | processors, queues **and transceivers**: `q IN MODULE` is `pa` and `pt_rx` | kept |
+| what `QPS` takes in | a reading | processors and queues, **no transceiver**: `q IN QPS` is `pa` alone | kept |
+| a transmitter asked `OUT, MODULE` | read from `fc_supp.ex.c:2350` | the far receiver, and nothing else | kept |
+
+**One difference is left.** For a pairing that cannot exist for the object -- a transmitter's
+`IN` link, a transmitter's `OUT` transmitter or `OUT` QPS, a receiver's `IN` receiver or `IN`
+QPS, a receiver's `OUT` link -- the reference's `op_topo_assoc_count` returns -2147483645 and
+logs the recoverable error "Assoc. type (...) is not supported by ref. object". Ours returns 0.
+No reference source read so far tests for that value.
 
 **Attributes.** Counted over the 555 sources by `python3 sim/tools/opnet/census/topo_attrs.py`
 (the association rows above by `topo_patterns.py` beside it): `op_ima_obj_attr_*` calls whose
@@ -1004,7 +1021,11 @@ than the lookahead being refused deterministically while the event still fires.
   both are accepted, the second because OPNET's positional semantics (FIFO among equals, explicit
   indices) are what a heap would lose.
 * Event ordering within one time is the kernel key `(time, priority, source, seq)`, i.e. FIFO per
-  source rather than globally; accepted per `CONTRACT.md`.
+  source rather than globally; accepted per `CONTRACT.md`. **Measured 2026-12-22 to differ from
+  the reference, with consequences** (finding K72): the reference runs the events of one instant
+  in the order they were scheduled, whichever module owns them, and its token-ring MAC is written
+  to that. A shared ring's timing is wrong here because of it, and a network of token-ring
+  bridges on more than one ring is refused by name.
 * `StateDef::x`, `::y` and `::has_position` (added 2026-12-17, `sim/docs/model-authoring.md` 4a)
   are **where the process editor draws the state**, and nothing in this module reads them. They
   live on `StateDef` rather than beside it because the editor's commands, the state-table encoding

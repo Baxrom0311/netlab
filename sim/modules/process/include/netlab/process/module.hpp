@@ -278,7 +278,14 @@ public:
     // the current invocation
     const Interrupt* current_interrupt() const { return cur_intrpt_; }
     bool executing() const { return kctx_ != nullptr; }
-    void install_ici(std::optional<packet::Ici> ici) { installed_ici_ = std::move(ici); }
+    // `origin` names the caller's own object the copy was taken from, or is null. It is compared
+    // for equality and never dereferenced: kp::ici_refresh_installed uses it to tell whether a
+    // later write to that object has to reach the installed copy (finding K75).
+    void install_ici(std::optional<packet::Ici> ici, const void* origin = nullptr) {
+        installed_ici_ = std::move(ici);
+        installed_ici_origin_ = installed_ici_ ? origin : nullptr;
+    }
+    const void* installed_ici_origin() const { return installed_ici_origin_; }
     const std::optional<packet::Ici>& installed_ici() const { return installed_ici_; }
     // The installed ICI, writable: the receiver of a synchronous delivery answers through it
     // (see Interrupt::ici_owner). nullptr when nothing is installed.
@@ -456,6 +463,7 @@ private:
     const Interrupt* cur_intrpt_ = nullptr;
     Process* cur_proc_ = nullptr;
     std::optional<packet::Ici> installed_ici_;
+    const void* installed_ici_origin_ = nullptr;
     void* installed_state_ = nullptr;
     struct Pending {
         kernel::EventHandle handle{};
@@ -813,6 +821,7 @@ private:
     std::map<ObjId, WireRec> wires_;
     std::map<ObjId, LinkRec> links_;
     std::map<ObjId, ObjId> link_of_;  // transceiver -> link
+    std::set<ObjId> rate_stated_;     // objects whose `data rate` set_attr was called for (add_link)
     std::map<std::pair<kernel::ModuleId, kernel::ModuleId>, SimTime> lookahead_;
     std::vector<packet::PacketIdGenerator> pk_ids_;
     // Statistic collection policy (findings U1/K5). Two ordered lists rather than a set, because
