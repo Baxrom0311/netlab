@@ -3,6 +3,8 @@
 //   cmake -S sim -B sim/build-rel -DCMAKE_BUILD_TYPE=Release -DNETLAB_SANITIZE=OFF
 // Usage: netlab_kernel_bench [-b N] [scenario ...]   scenarios: work raw hetero cancel (default: all)
 //   -b N  override Config::max_events_per_window (0 = unlimited)
+//   -p N  override the number of partitions (1 = one queue)
+//   -o R  the order of one time and priority: source, bounded or lineage (default: the kernel's)
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -24,6 +26,9 @@ struct Scenario {
 void run_scenario(const Scenario& sc) {
     RingConfig cfg = sc.cfg;
     std::printf("== %s: %s\n", sc.name, sc.what);
+    std::printf("   order=%s\n", cfg.order == netlab::kernel::EventOrder::Source    ? "source"
+                                 : cfg.order == netlab::kernel::EventOrder::Bounded ? "bounded"
+                                                                                    : "lineage");
     std::printf("   %u modules, %u partitions, %u tokens/module, work=%u, lookahead=%s%s%s\n", cfg.modules, cfg.partitions,
                 cfg.tokens_per_module, cfg.work, to_string(cfg.lookahead).c_str(), cfg.hetero_lookahead ? " (x1..5 per link)" : "",
                 cfg.cancel_tokens ? ", with cancellations" : "");
@@ -50,11 +55,25 @@ void run_scenario(const Scenario& sc) {
 int main(int argc, char** argv) {
     std::uint64_t budget = netlab::kernel::Config{}.max_events_per_window;
     bool budget_set = false;
-    for (int i = 1; i + 1 < argc; ++i)
+    std::uint32_t partitions = 0;
+    netlab::kernel::EventOrder order = netlab::kernel::default_event_order();
+    for (int i = 1; i + 1 < argc; ++i) {
         if (std::strcmp(argv[i], "-b") == 0) {
             budget = std::strtoull(argv[i + 1], nullptr, 10);
             budget_set = true;
         }
+        if (std::strcmp(argv[i], "-p") == 0) partitions = static_cast<std::uint32_t>(std::strtoul(argv[i + 1], nullptr, 10));
+        if (std::strcmp(argv[i], "-o") == 0) {
+            const std::string o = argv[i + 1];
+            if (o == "source") order = netlab::kernel::EventOrder::Source;
+            else if (o == "bounded") order = netlab::kernel::EventOrder::Bounded;
+            else if (o == "lineage") order = netlab::kernel::EventOrder::Lineage;
+            else {
+                std::printf("unknown order %s; choose from: source bounded lineage\n", o.c_str());
+                return 2;
+            }
+        }
+    }
     RingConfig work;
     work.modules = 2048;
     work.partitions = 64;
@@ -93,6 +112,8 @@ int main(int argc, char** argv) {
         any = true;
         Scenario s2 = sc;
         s2.cfg.max_events_per_window = budget;
+        s2.cfg.order = order;
+        if (partitions != 0) s2.cfg.partitions = partitions;
         if (budget_set) std::printf("   (max_events_per_window = %llu)\n", static_cast<unsigned long long>(budget));
         run_scenario(s2);
     }
