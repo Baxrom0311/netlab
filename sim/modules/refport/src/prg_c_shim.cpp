@@ -328,8 +328,13 @@ void* prg_mem_realloc(void* ptr, size_t size) {
 
 void prg_mem_free(void* ptr) { std::free(ptr); }
 
-void prg_mem_copy(void* dest, const void* src, size_t size) {
-    if (dest != nullptr && src != nullptr && size != 0u) std::memcpy(dest, src, size);
+// The reference's order, source first (kernel prg_mem_funcs.h:71). Finding K65: this had the
+// destination first until 2026-12-22, and the callers that were already in the build --
+// ip_addr_v4.ex.c:1119, :1944, :4836, :4848 and oms_dt.ex.c:187-188 -- each copied backwards. None
+// of their tests reached those lines; oms_ptree.ex.c, whose every insertion past the second goes
+// through one, did.
+void prg_mem_copy(void* from_ptr, void* to_ptr, size_t size) {
+    if (to_ptr != nullptr && from_ptr != nullptr && size != 0u) std::memcpy(to_ptr, from_ptr, size);
 }
 
 void* prg_mem_copy_create(const void* src, size_t size) {
@@ -713,14 +718,22 @@ int prg_string_hash_table_num_items_get(const PrgT_String_Hash_Table* htable_ptr
     return t != nullptr ? t->live_count : 0;
 }
 
-// The keys are the table's OWN key storage, not copies: ip/ip_acl_support.ex.c:2818 hands one
-// straight back to prg_string_hash_table_item_get, and no reference site frees one.
+// The keys are COPIES, each a block of its own that the caller frees. The kernel's header says so
+// in as many words (prg_string_hash_funcs.h:46-50: "The elements in the list are copies of the
+// original strings. Therefore, when freeing the returned list, the client should also free the
+// strings themselves"), and the reference does: oms_rr.ex.c:249 and :325 free one key at a time,
+// oms_rr.ex.c:256 and oms_sv.ex.c:759 destroy the list with its contents. Until 2026-12-22 this
+// handed out the table's own key storage, on a comment that said no reference site frees one;
+// the first site to run, oms_rr_info_update, freed the inside of a std::string (finding K66).
 PrgT_List* prg_string_hash_table_keys_get(const PrgT_String_Hash_Table* htable_ptr) {
     auto* t = const_cast<HashTable*>(reinterpret_cast<const HashTable*>(htable_ptr));
     PrgT_List* out = new_list();
     if (t == nullptr) return out;
     for (auto& e : t->entries) {
-        if (e.live) (void) prg_list_insert(out, const_cast<char*>(e.key.c_str()), PRGC_LISTPOS_TAIL);
+        if (!e.live) continue;
+        char* copy = static_cast<char*>(mem_alloc(e.key.size() + 1));
+        std::memcpy(copy, e.key.c_str(), e.key.size() + 1);
+        (void) prg_list_insert(out, copy, PRGC_LISTPOS_TAIL);
     }
     return out;
 }

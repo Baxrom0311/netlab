@@ -279,12 +279,15 @@ before had compiled against without noticing:
   1/0: failure is zero, success is not, and the reference tests a code as a condition. K55.
 - `OPC_INTRPT_SCHED_CALL_ENDSIM` was infinity and nothing looked for it, so every procedure a
   ported model scheduled for the end of the run logged an error and never ran. K54. The process
-  module has `schedule_call_at_endsim` now; **the order it runs them in is ours and unmeasured.**
+  module has `schedule_call_at_endsim` now. The order was ours and wrong; it has since been
+  measured on the reference and adopted (procedures first, as scheduled; then the interrupts).
 - `op_ev_valid` answered true for an event that had already executed. The reference's CPU frees a
-  block twice if that is so, and under ASan it did. K56, fixed at the C boundary only.
+  block twice if that is so, and under ASan it did. K56, first fixed at the C boundary only and
+  then in `kp::op_ev_valid` itself, to the meaning measured on the reference.
 - Three declarations disagreed with the kernel's prototypes, and 52 procedures the shim refuses
   "for want of an analogue" have one in `kp.cpp`. K52;
-  `sim/tools/opnet/census/no_analogue_vs_kp.py` lists them and they have not been read one by one.
+  `sim/tools/opnet/census/no_analogue_vs_kp.py` lists them. They have since been read one by
+  one: 33 wired, 17 refused each with its reason, 2 never the reference's.
 
 **What is refused, by name.** A CPU in each of two partitions
 (`netlab_refport_refuses_cpu_two_partitions`): four first-call caches in function statics, K50's
@@ -300,7 +303,72 @@ or more files and the same 8 `Oma_Ot_*` names (`igrp` 43 files, completes 1 and 
 short; `dhcp_mgr` 41, brings 35 to one short). 24 support files link against the product as it
 stands with nothing added, twelve of them inside every one of those closures
 (`oms_log_support`, `oms_rr`, `oms_dl`, `oms_buffer`, `oms_ptree`, `ip_rte_slot`, ...). Those
-twelve are the next tier, and each needs a test that runs it before it counts.
+twelve are the next tier, and each needs a test that runs it before it counts. (They landed the
+same day; the next section.)
+
+## The support tier (2026-12-22, second round): twelve files, and three more things our shim had wrong
+
+Branch `sim/tier-components-4`. Figures are from this machine, Debug with ASan and UBSan,
+produced by `netlab_device_coverage_tests`, `netlab_refport_tests` and
+`sim/tools/opnet/port_rank.py`; the pull request names the compiler and the tree for each.
+
+**What landed.** The twelve support files that sat in every remaining model's link closure,
+verbatim, each run by a test through a process (`sim/modules/refport/tests/test_tier4_support.cpp`,
+`test_oms_ptree.cpp`, and `script_process.hpp`, a harness whose process runs a test's closures).
+**No census figure moves** -- D1 50, D2 46, D3 46, one short 91, control 36 -- because none of the
+twelve is a process model. `igrp`'s closure went from 43 files to 33 and is not within reach
+(`sim/docs/node-models.md` section 2a has what is left).
+
+**What the first callers found in OUR shim**, each a defect every earlier port had linked against:
+
+- `prg_mem_copy` had the destination first. The kernel has the source first (K65; K33 fixed the
+  `op_` spelling and left this one). `ip_addr_v4.ex.c` and `oms_dt.ex.c` were already calling it.
+- `prg_string_hash_table_keys_get` handed out the table's own strings. The kernel's header says
+  copies, and the callers free them (K66).
+- `op_pk_encap_pk_access` took its second argument for a field name. It is a format name (K62,
+  open for two things only the reference's kernel can answer).
+
+**What is kept on purpose.** `ip_higher_layer_proto_id_find` asks the reference's table first and
+this product's own for a label nobody registered, because the native transports do not register
+(K63). `oms_dl` loads a vendor library that ships as a binary; `prg_dl_shobj_load` is refused by
+name and a test checks that this is what a caller gets.
+
+**The end of a run is now the reference's, measured** (K54, closed): end-of-simulation procedures
+first, in the order they were scheduled across the whole network, then the endsim interrupts;
+scheduling one from inside an endsim interrupt is the reference's recoverable error. Two things
+the same probe measured are NOT reproduced and are open: the reference loses an endsim interrupt
+per procedure scheduled during the end phase (K59), and it never executes an event scheduled for
+exactly the duration, where this product does (K60). `kp::op_ev_valid` means pending or executing
+(K56, closed); a test that asks from outside a process asks the module instead.
+
+**K52 is closed by reading**: of the 52 procedures the shim refused although a KP of that name
+existed, 33 are wired, 17 are refused each with its reason, 2 were never the reference's.
+`sim/tools/opnet/census/no_analogue_vs_kp.py` prints all of them.
+
+**Open, and worth knowing before the next tier.** The reference's constants and ours differ in
+157 places (K57). An installed ICI reaches the receiver as a copy, so a model that leaves the
+receiver to destroy it leaks one block per packet here (K58; `ip_rte_slot_forward` is the first
+ported caller that does). The twelve files add file-scope state of their own -- the protocol
+table, the route-record callback table, the path tables, the first-call caches in
+`ip_sim_attr_cache` -- which is K50's subject and was left to the change that owns it.
+
+**The flow gate caught what a `-Werror` compile line does not.** Three
+`-Wconditional-uninitialized` sites in the twelve files, found by `netlab_refport_flow_gate` on
+its first run and not by the build. Each was read: `oms_buffer_dequeue` writes a delay deviation
+it never computed to a pool that collects the statistic over a buffer that does not (K68, the
+reference's own, open); the two in `oms_ptree.ex.c` cannot be reached, and
+`tests/flow_gate_baseline.txt` says why. The same first Clang build refused `opnet.h`'s open
+parameter list for the packet-field copy procedure under `-Wstrict-prototypes`, which GCC does
+not enable; the list is open on purpose and the diagnostic is silenced at that one typedef.
+
+**Each test was turned red before it counted.** Thirty-one edits in five batches -- one per
+tier case, one per wired procedure's case, and the end-order, `op_ev_valid`, `prg_mem_copy`,
+keys and encapsulation-search fixes undone one at a time -- each run in its own process. Two
+cases stayed green on the first pass and were strengthened rather than excused: `oms_buffer`'s
+only case never reached the insertion search (a buffer made with the pool's criteria procedure
+has none), so a second case now drives it with a criteria procedure of its own; and the
+segmentation-buffer case's mutation was replaced by one that changes the unit its size argument
+is read in.
 
 ## Status (2026-12-21, after 213 merged pull requests)
 

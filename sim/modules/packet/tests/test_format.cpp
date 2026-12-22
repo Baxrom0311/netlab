@@ -1,5 +1,8 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <cstdint>
+#include <limits>
+
 #include "netlab/packet/format.hpp"
 #include "netlab/packet/record.hpp"
 
@@ -436,4 +439,33 @@ TEST_CASE("field_bits is the one definition of a field's contribution", "[format
     std::uint64_t sum = 0;
     for (std::size_t i = 0; i < fields.size(); ++i) sum += field_bits(fields[i], r.at(i));
     CHECK(sum == r.size_bits());
+}
+
+TEST_CASE("K51 a signed integer field may be declared wider than 64 bits", "[format][sizing][k51]") {
+    // The reference's tr/tr_mac_fr.pk.m: `type`, an integer of 168 bits with default 1. What the
+    // field HOLDS is an integer; what it ADDS to the packet is 168 bits.
+    auto f = Format::make({"wide", {FieldDef::int_("priority", 0, 0), FieldDef::int_("type", 168, 1)}});
+    REQUIRE(f);
+    CHECK_FALSE((*f)->serializable());  // there is no rule for the bits above the 64th
+    REQUIRE((*f)->fixed_bits().has_value());
+    CHECK(*(*f)->fixed_bits() == 168);
+    Record r(*f);
+    CHECK(r.size_bits() == 168);
+    CHECK(std::get<1>(r.at(1)) == 1);  // the declared default
+    // The value's range is int64's, not narrowed and not widened.
+    REQUIRE(r.set_int("type", std::numeric_limits<std::int64_t>::min()));
+    CHECK(std::get<1>(r.at(1)) == std::numeric_limits<std::int64_t>::min());
+    REQUIRE(r.set_int("type", std::numeric_limits<std::int64_t>::max()));
+    CHECK(std::get<1>(r.at(1)) == std::numeric_limits<std::int64_t>::max());
+    CHECK(field_bits((*f)->fields()[1], r.at(1)) == 168);
+    CHECK(r.size_bits() == 168);
+
+    // 65 is wide too, and 64 is still an ordinary serializable field.
+    CHECK(Format::make({"x", {FieldDef::int_("a", 65)}}).has_value());
+    auto narrow = Format::make({"x", {FieldDef::int_("a", 64)}});
+    REQUIRE(narrow);
+    CHECK((*narrow)->serializable());
+    // The unsigned kind is this product's own and keeps its bound, as do reals.
+    CHECK(Format::make({"x", {FieldDef::uint_("a", 65)}}).error().code == Errc::invalid_format);
+    CHECK(Format::make({"x", {FieldDef{"d", FieldKind::Double, 65, {}}}}).error().code == Errc::invalid_format);
 }

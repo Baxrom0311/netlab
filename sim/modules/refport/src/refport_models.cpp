@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <variant>
 
 #include "netlab/packet/format.hpp"
@@ -77,6 +78,14 @@ void* _op_oms_resource_manager_alloc(::VosT_Poolmem_Class_Desc* obtype, int init
 void _op_oms_resource_manager_terminate(void);
 void _op_oms_resource_manager_diag(void);
 void _op_oms_resource_manager_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+
+// The entry points ref/src/tr_llc_interface_v2.pr.c defines.
+void tr_llc_interface_v2(void);
+::VosT_Poolmem_Class_Desc* _op_tr_llc_interface_v2_init(int* init_block_ptr);
+void* _op_tr_llc_interface_v2_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_tr_llc_interface_v2_terminate(void);
+void _op_tr_llc_interface_v2_diag(void);
+void _op_tr_llc_interface_v2_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
 
 // The entry points ref/src/oms_simple_cpu.pr.c defines.
 void oms_simple_cpu(void);
@@ -196,6 +205,20 @@ const FsmDef& ip_encap_v4_table() {
     return def;
 }
 
+// Whether a model may run in one partition only is NOT written here by hand (finding K50). It is
+// what sim/tools/opnet/ref_state_audit.py found: the model's entry point reaches, through the
+// functions it names, at least one static object that holds something about the simulated
+// network. The audit writes ref_network_wide_models.inc, the ctest entry
+// netlab_refport_state_audit fails when that file is stale, and a model the audit has no row for
+// does not compile -- the throw below is not a constant expression.
+consteval bool keeps_network_wide_state(std::string_view model) {
+#define NETLAB_REF_MODEL_STATE(name, objects) \
+    if (model == name) return (objects) > 0;
+#include "ref_network_wide_models.inc"
+#undef NETLAB_REF_MODEL_STATE
+    throw "this model has no row in ref_network_wide_models.inc: run ref_state_audit.py --write";
+}
+
 const RefModel kIpEncapV4{"ip_encap_v4",
                           &ip_encap_v4_table(),
                           &ip_encap_v4,
@@ -203,7 +226,8 @@ const RefModel kIpEncapV4{"ip_encap_v4",
                           &_op_ip_encap_v4_alloc,
                           &_op_ip_encap_v4_terminate,
                           &_op_ip_encap_v4_diag,
-                          &_op_ip_encap_v4_svar};
+                          &_op_ip_encap_v4_svar,
+                          keeps_network_wide_state("ip_encap_v4")};
 
 // tr/tr_mac_op_v2.pr.c, the token-ring MAC: twelve states, and the model 214 of the library's 401
 // device models would need before a token ring runs. The table below was read out of the generated
@@ -327,15 +351,16 @@ const RefModel kTrMacOpV2{"tr_mac_op_v2",
                           &_op_tr_mac_op_v2_terminate,
                           &_op_tr_mac_op_v2_diag,
                           &_op_tr_mac_op_v2_svar,
-                          // tr_addr_resolve_sup.ex.c keeps the table of rings and `max_ring_id`
-                          // (:86), oms_auto_addr_support.ex.c the address pools, and tr_support
-                          // the per-ring attribute blocks, all at file scope. Measured before
-                          // this flag: two whole rings in two partitions ended three different
-                          // ways in six runs at 2 and 8 threads.
-                          true};
+                          // From the audit: the table of rings, `max_ring_id` and `max_address`
+                          // in tr_addr_resolve_sup.ex.c, the address pools of
+                          // oms_auto_addr_support.ex.c, and more. Measured before this
+                          // flag existed: two whole rings in two partitions ended three
+                          // different ways in six runs at 2 and 8 threads.
+                          keeps_network_wide_state("tr_mac_op_v2")};
 
 const RefModel kSink{"sink",          &sink_table(),  &sink,         &_op_sink_init,
-                     &_op_sink_alloc, &_op_sink_terminate, &_op_sink_diag, &_op_sink_svar};
+                     &_op_sink_alloc, &_op_sink_terminate, &_op_sink_diag, &_op_sink_svar,
+                     keeps_network_wide_state("sink")};
 
 // ---- the three placeholders: ip/ip_system_management, ip/legacy_protocols, ip/router_security --
 //
@@ -472,29 +497,80 @@ const FsmDef& oms_simple_cpu_table() {
     return def;
 }
 
+// tr/tr_llc_interface_v2.pr.c: the token-ring MAC's interface to the layer above, a CHILD process --
+// tr_mac_op_v2 creates one at ref/src/tr_mac_op_v2.pr.c:427 with a TrT_Share block as parent
+// memory and invokes it for every interrupt that is not the ring's own. Five states, read off the
+// generated FSM_ macros (ref/src/tr_llc_interface_v2.pr.c:476-869, four lines on from the
+// reference's own numbering):
+//   init      forced     reads the share block, registers five statistics; SHARED_MODE / SWITCHED_MODE
+//   shared    unforced   its EXIT execs take a higher-layer packet and queue it as a tr_mac_fr
+//   switched  unforced   PKT_ARRIVAL / TXN_END -- NO DEFAULT
+//   pkt_arr   forced     build the frame and send it to the peer MAC, or queue it
+//   txn_end   forced     the transmission ended: send the next queued frame
+// `init`'s pair is exhaustive only while the parent's mode is one of the two, which the parent
+// guarantees by creating the child in `shared_init` or `switched` only. `switched` has no default:
+// an interrupt that is neither a stream nor a self interrupt stops the model, as in the reference.
+const FsmDef& tr_llc_interface_v2_table() {
+    static const FsmDef def = [] {
+        FsmDef d;
+        d.model = "tr_llc_interface_v2";
+        d.initial = "init";
+        d.states = {
+            {"init", true, "e0", "x0", "read the parent's share block, register the statistics"},
+            {"shared", false, "e1", "x1", "shared mode: queue what the higher layer sends"},
+            {"switched", false, "e2", "x2", "switched mode: wait for a packet or the end of a transmission -- NO DEFAULT"},
+            {"pkt_arr", true, "e3", "x3", "frame the packet and send or queue it"},
+            {"txn_end", true, "e4", "x4", "the channel is free: send the next queued frame"},
+        };
+        d.transitions = {
+            {"init", "shared", "SHARED_MODE", "", "tr_1"},
+            {"init", "switched", "SWITCHED_MODE", "", "tr_19"},
+            {"shared", "shared", "default", "", "tr_2"},
+            {"switched", "pkt_arr", "PKT_ARRIVAL", "", "tr_23"},
+            {"switched", "txn_end", "TXN_END", "", "tr_27"},
+            {"pkt_arr", "switched", "default", "", "tr_25"},
+            {"txn_end", "switched", "default", "", "tr_29"},
+        };
+        d.state_vars = {
+            "TrT_Share* Tr_Share", "Stathandle packet_load_handle", "Stathandle bit_load_handle",
+            "Stathandle packet_sec_load_handle", "Stathandle bit_sec_load_handle", "Stathandle comp_ind_handle",
+            "double txn_channel_idle_time", "Evhandle txn_channel_idle_time_evh",
+            "TrT_Sim_Eff_Mode tr_sim_eff_mode", "Objid dest_mac_objid", "int dest_strm_index",
+        };
+        d.temp_vars = {
+            "char pk_format[255]", "Packet* pdu_pkt_ptr", "Packet* mac_frame_ptr", "Evhandle evh",
+            "double bit_load", "double current_time", "int intrpt_type",
+        };
+        d.doc = "The reference's own tr_llc_interface_v2, generated from tr/tr_llc_interface_v2.pr.m, "
+                "driven by this engine.";
+        return d;
+    }();
+    return def;
+}
+
 #define NETLAB_REF_MODEL(ident, name)                                                           \
     const RefModel ident{#name,           &name##_table(),        &name,            &_op_##name##_init, \
-                         &_op_##name##_alloc, &_op_##name##_terminate, &_op_##name##_diag, &_op_##name##_svar}
+                         &_op_##name##_alloc, &_op_##name##_terminate, &_op_##name##_diag, &_op_##name##_svar, \
+                         keeps_network_wide_state(#name)}
 NETLAB_REF_MODEL(kIpSystemManagement, ip_system_management);
 NETLAB_REF_MODEL(kLegacyProtocols, legacy_protocols);
 NETLAB_REF_MODEL(kRouterSecurity, router_security);
 NETLAB_REF_MODEL(kOmsSimpleCpu, oms_simple_cpu);
+NETLAB_REF_MODEL(kTrLlcInterfaceV2, tr_llc_interface_v2);
 #undef NETLAB_REF_MODEL
 
-// oms_resource_manager is flagged as keeping network-wide state (finding K50), on behalf of the
-// child it spawns: RefProcess checks the flag against a module's ROOT model, and oms_simple_cpu is
-// never a root. What is shared is not a table but four "first call" caches, each a function-scope
-// `static` written by whichever CPU in the network initialises first and read by all of them:
-//   oms_bgutil.ex.c:8099-8102   pmohandle_defined, pmohandle, dummy_state_ptr
-//   oms_bgutil.ex.c:4338-4339   already_called, traffic_growth_factor
-//   oms_resource_support.ex.c:1186-1187   are_intervals_fixed, update_intv_length
-//   oms_simple_cpu.pr.c:247     message_logged
+// oms_resource_manager keeps network-wide state (finding K50) on behalf of the child it spawns:
+// RefProcess checks the mark against a module's ROOT model, and oms_simple_cpu is never a root.
+// The mark is the audit's, not a hand's: sim/tools/opnet/ref_state_audit.py charges a model with
+// what the children it creates reach, and oms_simple_cpu reaches three objects of kind `network`
+// -- its own `message_logged` (oms_simple_cpu.pr.c:247), the shared `dummy_state_ptr`
+// (oms_bgutil.ex.c:8102) and the once-per-run warning flag at oms_bgutil.ex.c:8750 -- beside the
+// "first call" caches the port first named (oms_bgutil.ex.c:8099-8102 and :4338-4339,
+// oms_resource_support.ex.c:1186-1187), which the audit classes as handles and configuration.
 // Every CPU initialises at t=0, and two partitions run t=0 on two threads, so with a CPU in each
-// those are unsynchronised writes to one C object. The values written do not depend on who writes
-// them, so this is NOT K50's order-dependent result; it is a data race, which is undefined, and
-// the refusal is by name for the same reason. tests/test_oms_resource.cpp runs both sides: CPUs
-// together in either partition of two give identical results at 1/2/4/8 threads, and a CPU in
-// each is refused.
+// those are unsynchronised writes to one C object: a data race, refused by name.
+// tests/test_oms_resource.cpp runs both sides: CPUs together in either partition of two give
+// identical results at 1/2/4/8 threads, and a CPU in each is refused.
 const RefModel kOmsResourceManager{"oms_resource_manager",
                                    &oms_resource_manager_table(),
                                    &oms_resource_manager,
@@ -503,7 +579,7 @@ const RefModel kOmsResourceManager{"oms_resource_manager",
                                    &_op_oms_resource_manager_terminate,
                                    &_op_oms_resource_manager_diag,
                                    &_op_oms_resource_manager_svar,
-                                   true};
+                                   keeps_network_wide_state("oms_resource_manager")};
 
 }  // namespace
 
@@ -515,6 +591,7 @@ const RefModel& legacy_protocols_model() { return kLegacyProtocols; }
 const RefModel& router_security_model() { return kRouterSecurity; }
 const RefModel& oms_resource_manager_model() { return kOmsResourceManager; }
 const RefModel& oms_simple_cpu_model() { return kOmsSimpleCpu; }
+const RefModel& tr_llc_interface_v2_model() { return kTrLlcInterfaceV2; }
 
 process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
     // Every model's status is reported. ProcessModelRegistry::add REFUSES a duplicate rather than
@@ -532,7 +609,8 @@ process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
     // as though it held the model. A duplicate of one model must not be able to hide the rest.
     process::KpStatus first_failure{};
     for (const RefModel* m : {&kSink, &kIpEncapV4, &kTrMacOpV2, &kIpSystemManagement, &kLegacyProtocols,
-                              &kRouterSecurity, &kOmsResourceManager, &kOmsSimpleCpu}) {
+                              &kRouterSecurity, &kOmsResourceManager, &kOmsSimpleCpu,
+                              &kTrLlcInterfaceV2}) {
         if (auto r = add(*m); !r && first_failure) first_failure = r;
     }
     // oms_resource_manager's two compound model attributes: see declare_model_attributes.

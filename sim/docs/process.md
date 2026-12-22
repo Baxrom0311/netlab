@@ -191,11 +191,17 @@ a procedure of its own, `kp::schedule_call_at_endsim`, so that a time and the ma
 taken for each other; the C shim maps the one onto the other. `Network::run_until(end, final)`
 runs such procedures in its end phase, at the end time, as the process that scheduled them, with
 `op_intrpt_type()` = procedure and `op_sim_at_end()` true; one that is never reached because the
-run is not final stays scheduled. **The order is ours:** every module's endsim interrupt first,
-then the procedures in module creation order and, within a module, the order they were scheduled;
-a procedure that schedules another for the end gets a further round, and 64 rounds is reported as
-an error. Nothing in the reference's sources states its kernel's order and it has not been
-measured on the reference. No event handle is returned, because none of the 52 sites keeps one.
+run is not final stays scheduled. **The order is the reference kernel's, measured** (2026-12-22,
+OPNET Modeler 14.5.A, the probe `~/netlab-oracles/opnet/ema/src/NLENDmk.em.c`; finding K54 has
+the captures): the procedures first, one at a time, in the order they were scheduled over the
+whole run and not grouped by module; one scheduled from inside a procedure behind all of those;
+then every module's endsim interrupt; and one scheduled from inside an endsim interrupt is
+refused with the kernel's own sentence and never runs. Until that measurement the interrupts ran
+first here. Three things remain ours and are named: two modules scheduling at the same instant
+are ordered by module creation; 64 rounds of procedures scheduling procedures is reported as an
+error; and the reference loses one endsim interrupt per procedure scheduled during the end,
+which is not reproduced (K59). An event at exactly the duration is K60. No event handle is
+returned, because none of the 52 sites keeps one.
 
 `op_intrpt_disable(type, index, ...)` / `op_intrpt_enable` / `op_intrpt_enable_all` (the Ethernet
 deference model disables its statistic-wire interrupts during the interframe gap): a disabled
@@ -620,19 +626,137 @@ reaches another node's memory:
 
 * `op_ima_obj_attr_set` on an object whose node is in another partition is refused
   (`tr/tr_addr_resolve_sup.ex.c:304` writes `"Ring ID"` on every MAC of a ring from whichever
-  station registers first). A **read** is not refused, and an object under no node - a link - is
-  not covered.
+  station registers first). An object under no node - a link - is not covered.
+* A **read** of another partition's object is allowed exactly when nothing writes that object
+  during the run. The value was then fixed when the network was built, every partition reads the
+  same one in whatever order, and the reference's topology discovery depends on it on every
+  device. A read and a run-time write of one object exclude each other for the whole run, in
+  whichever order they come (`Network::note_foreign_read`, `Network::note_runtime_write`): the
+  read aborts with `op_ima_obj_attr_get (object of another partition, written during the run)`,
+  the write with `op_ima_obj_attr_set (object another partition has read during the run)`, and a
+  native process's `kp::op_ima_obj_attr_set` answers `KpError::CrossPartition`. Refusing by
+  order instead - "a read after a write" only - would have let the read win a race against a
+  write the other thread had not yet made, which is the partition-dependent answer this rule
+  exists to prevent. Under one partition both orders are allowed, as in the reference.
 * `RefModel::network_wide_state` marks a ported model that keeps network-wide state in file-scope
   C variables. Such a model may be placed in one partition of a network; with modules of it in two,
-  the first to run refuses in the model's name, decided from the network as built. `tr_mac_op_v2`
-  is marked. **No other ported model has been examined for this**, and the mark is by hand.
+  the first to run refuses in the model's name, decided from the network as built. The mark is
+  not written by hand: it is what the audit of section 8.3 finds, a model with no row in the
+  generated table does not compile, and a model is charged with what the children it creates by
+  name reach. Four models are marked today: `tr_mac_op_v2`, its child `tr_llc_interface_v2`,
+  `oms_resource_manager` and `oms_simple_cpu`.
 
-**What is not solved.** The reference's file-scope state also outlives a `Network`: a second
-token-ring network built in the same process inherits the first one's address pools and ends in
-`init` (measured; `refport/tests/test_tr_ring.cpp` runs every ring in a process of its own for that
-reason). Nothing of ours can reset a static in a file we do not edit. A product that runs two
-such simulations in one process - a parameter sweep, the interface - is affected, and K50 is open
-for it.
+### 8.3 The reference's static state: the audit, and what happens to it between networks (finding K50; 2026-12-22)
+
+**The audit.** `python3 sim/tools/opnet/ref_state_audit.py` compiles every file under
+`sim/modules/refport/ref/src` and reads the objects rather than the C: `nm` lists every object in
+a writable data section - file-scope variables and function statics alike - and the relocations
+of each function say which functions and objects it names, so which ported model reaches which
+object is the closure of that over all the files. What an object *holds* is a judgement and is
+declared, one row per object, in `sim/tools/opnet/ref_state_kinds.tsv`; the script fails for an
+object with no row, so a newly ported file cannot join the build unclassified. The full table,
+one row per object with file, line, declaration, section, size, kind, the two observability
+answers and the models that reach it, is the committed `sim/tools/opnet/ref_state_audit.tsv`, and
+the ctest entry `netlab_refport_state_audit` fails when it is not what the script prints.
+
+Counted by that script on 2026-12-22 (host `cc`, GCC 15.2.0, no optimiser, no sanitizer), after
+both component tiers' files and the token-ring LLC interface joined the build: **287 objects in 37
+of the 50 files**, 145 at file scope and 142 function statics. (The first count, over 26 files,
+was 137 objects, 82 and 55.)
+
+| kind | objects | what it is | a second `Network` in the process saw it | a second partition sees it |
+|---|---|---|---|---|
+| `network` | 51 | state about the simulated network: a table of rings, an address pool, a counter that hands out identifiers | yes | **yes** - unordered reads and writes |
+| `config` | 50 | a value read once from the scenario and kept: a simulation attribute, a model name, a parsed file | yes - the first network's value | no - one value |
+| `handle` | 135 | a once-flag, or a handle to a pool, category or log the kernel shim hands out | yes - stale | only as a race on the flag |
+| `constant` | 46 | written while a package initialises, with values that do not depend on the network | no | no |
+| `lock` | 3 | the reference's own spinlock | no | yes, on purpose |
+| `guarded` | 2 | `network` state reached only through procedures of ours that refuse it | yes | **refused by name** once it has been written during the run and used from two partitions |
+
+`guarded` exists for one table today: the higher-layer protocol table of
+`ip_higher_layer_proto_reg_sup.ex.c` and the counter beside it. As `network` it would have marked
+`ip_encap_v4`, and so refused every partitioned run with an IP node, for a table nothing in this
+product writes yet. Its three procedures are renamed in that one translation unit and reached
+through `sim/modules/refport/src/ref_ip_support.cpp`, which asks
+`Network::note_shared_state_use`: a table nobody registers in may be read from every partition;
+once a process registers, the table belongs to that partition, and a use from another aborts in
+the procedure's name, whichever came first. A `guarded` row does not mark a model, and the script
+fails unless the row names a guard file that exists and mentions the object.
+
+**A kind is a judgement, and the judgements were read, not ruled.** The first 137 rows were
+assigned by a rule over the declaration and the name; the 55 of them that came out `network` or
+`config` were then read use by use, and 6 changed: three `config` and one `network` that are the
+once-flag guarding a value rather than the value (`handle`), and two `network` in `oms_tan.ex.c`
+that are a name prefix worked out once from the scenario (`config`). The tier's 101 objects were
+classified by reading from the start, and so were the second tier's 47. Every row's reason cites
+the lines it rests on.
+
+By file, `network` objects: `oms_bgutil.ex.c` 11, `oms_basetraf.ex.c` 7, `oms_ot_support.ex.c` 6,
+3 each in `tr_addr_resolve_sup.ex.c`, `tr_notif_log_support.ex.c` and `tr_support.ex.c`, 2 each in
+`apptrack_support.ex.c`, `nato.ex.c` and `oms_pr.ex.c` (which is in `ref/src` and not compiled
+in), and one each in twelve more. By model: `tr_mac_op_v2` reaches 53 objects, 9 of them
+`network`; `tr_llc_interface_v2` 10 and 3; `oms_resource_manager` and `oms_simple_cpu` 13 and 3
+each; `ip_encap_v4` 5, none `network` and one `guarded`; the other four models none. The reachability is static and errs in both
+directions, and the script says how: a function whose address is taken counts as reached; a
+procedure reached only through a pointer held in data, or an object reached only through a
+pointer another function stored, is not seen.
+
+**The lifetime half, and the mechanism.** A reset procedure per ported file was the obvious
+design and the audit rules it out: 142 of the 287 objects are function statics, which no code
+outside their function can name, so such a procedure could not be written without editing the
+reference files. What is done instead names nothing. Every C object of `netlab_refport` has its
+`.data` and `.bss` moved into two sections of its own after it is compiled
+(`sim/modules/refport/cmake/cc_ref_state_sections.sh`, a compiler launcher running `objcopy`);
+the linker defines the bounds of both; `sim/modules/refport/src/ref_state.cpp` copies the two
+ranges aside before `main` and copies them back when a `Network` begins while no other is alive
+(`Network::observe_lifetimes`, which the process module offers and knows nothing more about).
+The audit fails if an object that holds state sits in any other section; 14 objects do sit
+elsewhere (`.data.rel.local`, `.data.rel.ro.local`), every one a constant table of addresses.
+One thing of ours had to follow: `ip_addr_pkg_ready` remembered "initialised" once per process and
+now remembers it per image.
+
+**What it costs.** Measured by `netlab_refport_tests "K50 measure*"` (the hidden case in
+`refport/tests/test_tr_ring.cpp`), Debug with ASan and UBSan, one run each, 2026-12-22, on the tree that carries both component tiers (commit `2353710b`):
+
+| | GCC 15.2.0 | Clang 21.1.8 |
+|---|---|---|
+| initialised statics saved at load, bytes | 31 456 | 75 072 |
+| zero-initialised statics saved at load, bytes | 17 312 | 10 624 |
+| an empty `Network`, built and destroyed, microseconds (bounds the reset from above) | 13.7 | 31.0 |
+| kept after ten three-station rings, bytes (nine copies of the two ranges) | 438 912 | 771 264 |
+
+The sizes are the sanitizers' as much as the reference's: the 287 objects themselves are 7 209
+bytes by the audit's size column, the rest is redzone and padding. A range nothing has written since the last image is compared and
+left alone, so a `Network` that runs no reference code pays one comparison.
+**And memory that is never given back:** for every network that ran reference code, a copy of the
+ranges as it left them and every block its reference code allocated and did not free. The copies
+are kept so that those blocks stay reachable; the reference frees none of them either, its
+process ends. One run costs what it always did; a sweep of N runs in one process holds N runs'
+worth. Reclaiming it needs the kernel shim to track every block and handle it gives reference
+code, which it does not.
+
+**The two compilers lay the objects out differently, and the launcher follows both.** GCC puts a
+file's objects in `.data` and `.bss`. Clang with ASan gives each global a section of its own and
+keeps in the plain `.data` what is the sanitizers' - UBSan's record of which source locations it
+has reported. Measured on the way: with the plain sections moved under Clang as well, every
+network rewound that record, one shift at `ip_addr_v4.ex.c:1561` was reported once per network,
+and `netlab_refport_tests` took 125 s under ctest. So when an object has per-object sections the
+plain two are left, and the launcher fails the compile, by name, for any data object found in
+them that is not a sanitizer's.
+
+**What it does not do.** There is one set of statics in the address space, so two networks that
+are alive *at the same time* cannot have one each. The first to begin while none was alive owns
+them; a reference process in any other refuses in its model's name, before its first executive
+(`netlab_refport_refuses_second_live_network`). An interface that keeps one network open while it
+runs another meets that refusal.
+
+**Proof.** `netlab_refport_tests "[k50]"`: three ring configurations are each run in a process
+that has built nothing else (the binary executed again), then six networks are built one after
+another in one process, every configuration after a different one and one after itself, and each
+equals its own process's result; the ring identifiers of a second network equal the first's. The
+determinism case of the same file (1 partition at 4 threads; 2 partitions at 1, 2, 4 and 8) now
+builds its twelve networks in one process as well. Without the two `restore` calls, 5 of the 6
+comparisons fail.
 
 **The CPU resource is marked too, for a different reason (2026-12-22).** `oms_resource_manager`
 carries the same mark on behalf of the `oms_simple_cpu` it spawns. What those files share is not a

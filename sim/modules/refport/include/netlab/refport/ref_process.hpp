@@ -159,6 +159,11 @@ private:
 // same name, this would otherwise do nothing at all and say nothing.
 process::KpStatus register_ref_models(process::ProcessModelRegistry& reg);
 
+// The packet and ICI formats the ported token-ring MAC creates -- tr_mac_tk, tr_mac_fr,
+// tr_mac_ind -- field for field from the reference's format files (src/tr_formats.cpp). Shared:
+// an identical declaration by someone else is accepted, a different one is the refusal returned.
+packet::Status register_tr_formats(packet::FormatRegistry& reg);
+
 // Declares the ICI formats the ported models create and no other module of this product owns.
 // Today that is one: `oms_job_data`, which ref/src/oms_resource_support.ex.c installs on the
 // interrupt that tells a process its job on the CPU has completed. A network that runs
@@ -191,5 +196,7 @@ const RefModel& router_security_model();
 // utilities/oms/oms_resource_manager.pr.c and the child it spawns, utilities/oms/oms_simple_cpu.pr.c.
 const RefModel& oms_resource_manager_model();
 const RefModel& oms_simple_cpu_model();
+// tr/tr_llc_interface_v2.pr.c, the child tr_mac_op_v2 creates for the layer above it.
+const RefModel& tr_llc_interface_v2_model();
 
 }  // namespace netlab::refport

@@ -367,7 +367,14 @@ KpStatus ProcessorModule::schedule_call_at_end(int code, std::function<void(void
     if (!fn) return kp_fail(KpError::InvalidArgument);
     // Once the run has finished nothing will ever deliver it; saying so is better than keeping it.
     if (net_->finished()) return kp_fail(KpError::SimEnded);
-    end_calls_.push_back(EndCall{code, std::move(fn), arg, cur_proc_ ? cur_proc_->self() : root_});
+    if (net_->delivering_endsim()) {
+        // The reference kernel's own words, and its behaviour: a recoverable error, the procedure
+        // never runs, the run goes on (measured; Network::run_until has the provenance).
+        net_->report(RunError{RunError::Kind::Kp, self_,
+                              "Cannot schedule endsim procedure call during delivery of ENDSIM interrupts", now()});
+        return kp_fail(KpError::SimEnded);
+    }
+    end_calls_.push_back(EndCall{code, std::move(fn), arg, cur_proc_ ? cur_proc_->self() : root_, now()});
     return {};
 }
 
