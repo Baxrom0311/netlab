@@ -192,7 +192,7 @@ TEST_CASE("the bus medium recycles its boundary interrupt codes", "[bus]") {
     CHECK(medium->boundary_ids_allocated() <= 2 * b.bus.taps * 2);
 }
 
-// Finding K79: the reference's objects for a coax segment built here -- a bus link per medium, and
+// Finding K88: the reference's objects for a coax segment built here -- a bus link per medium, and
 // per station a bus transmitter, a bus receiver and the tap between them -- exist once the run has
 // started, and are added after everything else so that no module's object id moves.
 TEST_CASE("a coax segment is a bus link with a tap per station once the run starts", "[bus][k79]") {

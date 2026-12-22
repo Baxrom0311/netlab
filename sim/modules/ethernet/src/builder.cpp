@@ -220,10 +220,12 @@ BusNode EthBuilder::add_bus(const std::string& name, int taps, double rate, kern
                 for (const PendingBus::Tap& t : b.taps) {
                     if (auto r = n.make_bus_transceiver(t.tx, process::ModuleKind::BuTx); !r) return r;
                     if (auto r = n.make_bus_transceiver(t.rx, process::ModuleKind::BuRx); !r) return r;
+                    // A station in another partition than its bus is refused here and the run does
+                    // not start (KpError::CrossPartition). Its zero-delay streams to the medium were
+                    // already refused by Network::add_stream, so nothing else would say so: the
+                    // medium's own check (BusMedium::init_enter) never sees a stream that was not made.
                     auto tap = n.add_tap(std::format("{}_tap_{}", b.name, t.index), *id, process::TapEnds{t.tx, t.rx});
-                    // A station in another partition gets no tap, and the medium ends the run
-                    // saying so when it starts (BusMedium::init_enter).
-                    if (!tap && tap.error() != process::KpError::CrossPartition) return process::kp_fail(tap.error());
+                    if (!tap) return process::kp_fail(tap.error());
                 }
             }
             return {};

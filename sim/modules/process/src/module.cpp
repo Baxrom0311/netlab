@@ -518,7 +518,7 @@ bool ProcessorModule::intrpt_enabled(IntrptType t, int index) const {
 
 // A statistic interrupt that is disabled: nothing is invoked. For a module whose root process
 // runs the reference's own code the wire's level is still written, because that code polls wires
-// it has masked (Process::polls_masked_stat_wires, finding K80); for every other module the level
+// it has masked (Process::polls_masked_stat_wires, finding K89); for every other module the level
 // stays what the last DELIVERED interrupt left, as it always has here.
 void ProcessorModule::note_masked_stat(int index, double value) {
     if (index < 0 || static_cast<std::size_t>(index) >= instat_.size()) return;
@@ -897,7 +897,11 @@ const ProcessorModule::StatRec* ProcessorModule::find_stat(std::string_view name
 KpResult<double> ProcessorModule::instat(int index) const {
     if (index < 0 || static_cast<std::size_t>(index) >= instat_.size()) return kp_fail(KpError::InvalidStat);
     const InStatwire& w = instat_[static_cast<std::size_t>(index)];
-    if (!w.written) return kp_fail(KpError::NotFound);
+    if (!w.written) {
+        const Process* p = process(root_);
+        if (p && p->unwritten_instat_reads_zero()) return 0.0;
+        return kp_fail(KpError::NotFound);
+    }
     return w.value;
 }
 

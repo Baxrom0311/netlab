@@ -73,8 +73,13 @@ public:
     // disabled statistic interrupt is dropped before the level behind it is written, which this
     // product's own models are built around (sim/docs/ethernet.md, tr_13). So the reference's
     // behaviour is what a process running the reference's code asks for, here, and the root
-    // process of a module answers for the module. Finding K80.
+    // process of a module answers for the module. Finding K89.
     virtual bool polls_masked_stat_wires() const { return false; }
+    // Whether an input statistic no interrupt has written yet reads 0.0 (the reference's code
+    // needs it: ethcoax/eth_mac_v2 tests `== 0.0` on a deference wire nothing has written,
+    // eth_defer_v2 aborts on OPC_DBL_INVALID from either of its wires on its first invocation)
+    // rather than OPC_DBL_INVALID, which this product's own models are built around. Finding K89.
+    virtual bool unwritten_instat_reads_zero() const { return false; }
 
     // The three entry points the MODULE calls rather than the state machine. They exist for the
     // authoring path (sim/docs/model-authoring.md 3.3): a generated model overrides them, every

@@ -33,7 +33,7 @@ inline constexpr ObjId kInvalidObjId = static_cast<ObjId>(-2147483647);  // 0x80
 
 // Object types. Network creates Network, Node, Processor, Queue, Stream, Statwire, Subqueue,
 // Generic, since finding K43 PtTx, PtRx, PtTxCh, PtRxCh, LinkSimplex and LinkDuplex, and since
-// finding K79 BusTx, BusRx, BusTxCh, BusRxCh, LinkBus and LinkTap. The rest exist so that a ported
+// finding K88 BusTx, BusRx, BusTxCh, BusRxCh, LinkBus and LinkTap. The rest exist so that a ported
 // model can name the topology objects the real kernel knows; nothing creates the radio, antenna,
 // subnet, path, demand or wireless-domain types.
 //

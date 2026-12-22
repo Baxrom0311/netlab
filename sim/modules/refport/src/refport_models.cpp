@@ -783,7 +783,7 @@ const FsmDef& tr_mac_interface_table() {
 //   0  INIT       unforced  ENTER: the `MAC Parameters` row, the address handle, fourteen
 //                           statistics, a self interrupt for now. EXIT: the address, the process
 //                           registry, THE BUS TRANSMITTER on output stream 0 and its channel's
-//                           data rate (:758-790, finding K79), the LLC ICI, promiscuous mode,
+//                           data rate (:768-800, finding K88), the LLC ICI, promiscuous mode,
 //                           bridge / IPX / ARP neighbours, a second self interrupt for now
 //   10 start      unforced  EXIT: the address again (auto-addressing may have moved it), the
 //                           registry record (`mac_type` "eth_coax")

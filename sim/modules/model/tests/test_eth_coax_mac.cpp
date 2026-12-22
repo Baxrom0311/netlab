@@ -14,7 +14,9 @@
 #include <memory>
 #include <optional>
 #include <sstream>
+#include <set>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -109,19 +111,24 @@ constexpr const char* kRef = "eth_mac_v2";       // the reference's, ported
 constexpr const char* kOurs = "ethernet_mac_v2"; // this product's
 
 SimTime us(double v) { return SimTime::from_ps(static_cast<std::int64_t>(std::llround(v * 1e6))); }
+SimTime at(double us_after_one_second) { return SimTime::from_seconds(1.0) + us(us_after_one_second); }
 
-// `n` stations on one 10 Mbit/s coax segment, station i at `i * spacing` from the origin, address
-// 100 + i unless `auto_address`.
+// `segments` coax segments of `n` stations at 10 Mbit/s, segment s in partition s % partitions,
+// station i of a segment at `offsets[i]` (or i * spacing) from the origin, segments after the
+// first running `other_mac` when it is given, address
+// 100 * (s + 1) + i: the reference's address pool is the network's, and a static address used
+// twice ends the run (ref/src/oms_auto_addr_support.ex.c:322-332).
 struct Coax {
     process::NetworkConfig cfg;
     std::unique_ptr<process::Network> net;
     std::unique_ptr<ethernet::EthShared> shared;
     std::unique_ptr<ethernet::EthBuilder> build;
-    ethernet::BusNode bus;
-    std::vector<ethernet::CoaxStation> st;
+    std::vector<ethernet::BusNode> bus;
+    std::vector<ethernet::CoaxStation> st;  // segment-major
 
-    Coax(const std::string& mac, int n, SimTime spacing, bool auto_address = false, std::uint64_t seed = 1,
-         std::uint32_t partitions = 1, std::uint32_t threads = 1, kernel::PartitionId where = 0) {
+    Coax(const std::string& mac, int n, SimTime spacing, std::uint64_t seed = 1, std::uint32_t partitions = 1,
+         std::uint32_t threads = 1, int segments = 1, std::vector<SimTime> offsets = {},
+         const std::string& other_mac = "") {
         cfg.seed = seed;
         cfg.partitions = partitions;
         cfg.threads = threads;
@@ -134,97 +141,307 @@ struct Coax {
         REQUIRE(net->models().find("eth_mac_v2"));
         REQUIRE(refport::register_ethcoax_formats(net->formats()).has_value());
         REQUIRE(net->models().add<CoaxLlc>("coax_test_llc").has_value());
-        bus = build->add_bus("coax", n, ethernet::kRate10M, where);
-        for (int i = 0; i < n; ++i) {
-            build->set_tap_offset(bus, i, SimTime::from_ps(static_cast<std::int64_t>(i) * spacing.ps()));
-            ethernet::StationOptions opt;
-            opt.mac_model = mac;
-            opt.with_traffic_stack = false;
-            opt.higher_model = "coax_test_llc";
-            opt.address = auto_address ? ethernet::kAutoAssignAddr : 100 + i;
-            st.push_back(build->add_coax_station("S" + std::to_string(i), bus, i, opt, where));
+        for (int s = 0; s < segments; ++s) {
+            const auto where = static_cast<kernel::PartitionId>(static_cast<std::uint32_t>(s) % partitions);
+            bus.push_back(build->add_bus("coax" + std::to_string(s), n, ethernet::kRate10M, where));
+            for (int i = 0; i < n; ++i) {
+                const SimTime off = offsets.empty() ? SimTime::from_ps(static_cast<std::int64_t>(i) * spacing.ps())
+                                                    : offsets[static_cast<std::size_t>(i)];
+                build->set_tap_offset(bus.back(), i, off);
+                ethernet::StationOptions opt;
+                opt.mac_model = s > 0 && !other_mac.empty() ? other_mac : mac;
+                opt.with_traffic_stack = false;
+                opt.higher_model = "coax_test_llc";
+                opt.address = 100 * (s + 1) + i;
+                st.push_back(build->add_coax_station("S" + std::to_string(s) + "_" + std::to_string(i), bus.back(), i,
+                                                     opt, where));
+            }
         }
     }
-    void inject(int station, SimTime at, std::int64_t dest, std::int64_t bits = 1000, int count = 1) {
+    const ethernet::CoaxStation& at_(int i) const { return st[static_cast<std::size_t>(i)]; }
+    void inject(int station, SimTime when, std::int64_t dest, std::int64_t bits = 1000, int count = 1) {
         // The attributes are read when the interrupt is delivered, so one setting per station.
-        net->set_attr(st[static_cast<std::size_t>(station)].mac_if, "packet size", process::AttrValue{bits});
-        net->set_attr(st[static_cast<std::size_t>(station)].mac_if, "dest addr", process::AttrValue{dest});
-        REQUIRE(net->post_remote(st[static_cast<std::size_t>(station)].mac_if, at, count).has_value());
+        net->set_attr(at_(station).mac_if, "packet size", process::AttrValue{bits});
+        net->set_attr(at_(station).mac_if, "dest addr", process::AttrValue{dest});
+        REQUIRE(net->post_remote(at_(station).mac_if, when, count).has_value());
+    }
+    void run(double seconds = 2.0) {
+        REQUIRE(net->run_until(SimTime::from_seconds(seconds)).has_value());
+        REQUIRE(net->errors().empty());
+        REQUIRE(!net->sim_ended());
     }
     std::vector<process::Sample> stat(ObjId m, std::string_view name) const {
         const auto* s = net->local_stat(m, name);
         return s ? *s : std::vector<process::Sample>{};
     }
-    // Times the transmitter of station i went busy, and idle again.
+    // Times the transmitter of station i went busy (level 1), and idle again (level 0; the 0 the
+    // transmitter writes at the start of the run is left out).
     std::vector<SimTime> edges(int i, double level) const {
         std::vector<SimTime> out;
-        for (const auto& s : stat(st[static_cast<std::size_t>(i)].tx, ethernet::stat_name::kTxBusy))
-            if (s.value == level) out.push_back(s.time);
+        for (const auto& s : stat(at_(i).tx, ethernet::stat_name::kTxBusy))
+            if (s.value == level && s.time > SimTime{}) out.push_back(s.time);
         return out;
     }
-    std::vector<SimTime> times(int i, std::string_view name) const {
+    std::vector<SimTime> times(int i, std::string_view name, std::optional<double> value = std::nullopt) const {
         std::vector<SimTime> out;
-        for (const auto& s : stat(st[static_cast<std::size_t>(i)].mac, name)) out.push_back(s.time);
+        for (const auto& s : stat(at_(i).mac, name))
+            if (!value || s.value == *value) out.push_back(s.time);
+        return out;
+    }
+    std::vector<double> values(int i, std::string_view name) const {
+        std::vector<double> out;
+        for (const auto& s : stat(at_(i).mac, name)) out.push_back(s.value);
         return out;
     }
     const std::vector<CoaxLlc::Rx>& rx(int i) const {
-        auto* m = net->module(st[static_cast<std::size_t>(i)].mac_if);
+        auto* m = net->module(at_(i).mac_if);
         return dynamic_cast<CoaxLlc&>(*m->process(m->root())).received();
     }
-    refport::RefProcess* ref(int i) const {
-        auto* m = net->module(st[static_cast<std::size_t>(i)].mac);
-        return dynamic_cast<refport::RefProcess*>(m->process(m->root()));
-    }
-    template <class T>
-    T sv(int i, const char* name) const {
-        auto* rp = ref(i);
-        REQUIRE(rp != nullptr);
-        void* p = rp->svar(name);
-        REQUIRE(p != nullptr);
-        return *static_cast<T*>(p);
-    }
     std::string state(int i) const {
-        auto* m = net->module(st[static_cast<std::size_t>(i)].mac);
+        auto* m = net->module(at_(i).mac);
         return std::string(m->process(m->root())->engine().state_name());
     }
     // Everything a run produced that a second run must reproduce.
     std::string digest() const {
         std::ostringstream os;
         for (std::size_t i = 0; i < st.size(); ++i) {
+            const int k = static_cast<int>(i);
             os << "S" << i << " up";
-            for (const SimTime t : edges(static_cast<int>(i), 1.0)) os << ' ' << t.ps();
+            for (const SimTime t : edges(k, 1.0)) os << ' ' << t.ps();
             os << " down";
-            for (const SimTime t : edges(static_cast<int>(i), 0.0)) os << ' ' << t.ps();
-            os << " coll";
-            for (const SimTime t : times(static_cast<int>(i), "Ethcoax.Collision Count")) os << ' ' << t.ps();
-            os << " rx";
-            for (const auto& r : rx(static_cast<int>(i))) os << ' ' << r.time.ps() << ':' << r.bits << ':' << r.src;
+            for (const SimTime t : edges(k, 0.0)) os << ' ' << t.ps();
+            for (const char* n : {"Ethcoax.Collision Count", "Ethcoax.Frame Waiting", "Ethcoax.Transmission Attempts"}) {
+                os << " | " << n;
+                for (const auto& s : stat(at_(k).mac, n)) os << ' ' << s.time.ps() << '=' << s.value;
+            }
+            os << " | rx";
+            for (const auto& r : rx(k)) os << ' ' << r.time.ps() << ':' << r.bits << ':' << r.src << ':' << r.type;
             os << '\n';
         }
         return os.str();
     }
 };
 
+constexpr double kBit = 0.1;          // us at 10 Mbit/s
+constexpr double kJam = 32 * kBit;    // JAM_SIZE (ref/src/eth_mac_v2.pr.c:71), 3.2 us
+constexpr double kSlot = 512 * kBit;  // SLOT_TIME (:62), 51.2 us
+constexpr double kGap = 9.6;          // the deference process's interframe spacing
+// A 1000-bit payload in the reference's `ethernet` frame: 1000 + 208 header bits (:557-559
+// pads a frame below 576 bits; this one is above it).
+constexpr double kFrame = 1208 * kBit;
+
 }  // namespace
+
+// ethcoax/eth_mac_v2's FRM_START goes to TX_START only on DEFERENCE_OFF (ref/src/eth_mac_v2.pr.c
+// :1103) and otherwise waits in DEF_WAIT for DEFERENCE_LOW (:1169); TX_START records the start
+// time and sends (:1189-1222). So a station handed a frame while another's carrier is at its tap
+// starts one interframe gap after that carrier has passed, and nobody collides.
+TEST_CASE("eth_mac_v2 on a bus defers to a carrier and starts one gap after it", "[eth_mac_v2][bus]") {
+    for (const char* mac : {kRef, kOurs}) {
+        INFO(mac);
+        Coax c(mac, 3, us(2));
+        c.inject(0, at(0), 102);
+        c.inject(2, at(50), 100);  // S0's carrier is at S2's tap from 4 us to 124.8 us
+        c.run();
+        CHECK(c.edges(0, 1.0) == std::vector<SimTime>{at(0)});
+        CHECK(c.edges(0, 0.0) == std::vector<SimTime>{at(kFrame)});
+        const double start = 4 + kFrame + kGap;
+        CHECK(c.edges(2, 1.0) == std::vector<SimTime>{at(start)});
+        CHECK(c.edges(2, 0.0) == std::vector<SimTime>{at(start + kFrame)});
+        // Frame Waiting rises when FRM_START takes the frame (:1088) and falls at TX_START (:1202).
+        CHECK(c.times(2, "Ethcoax.Frame Waiting", 1.0) == std::vector<SimTime>{at(50)});
+        CHECK(c.times(2, "Ethcoax.Frame Waiting", 0.0).back() == at(start));
+        for (int i : {0, 2}) {
+            CHECK(c.times(i, "Ethcoax.Collision Count").empty());
+            CHECK(c.values(i, "Ethcoax.Transmission Attempts") == std::vector<double>{1.0});
+        }
+        // Each frame reaches the station it was for when its last bit passes that tap, with the
+        // ICI the MAC builds (:349-369): the sender's address and the type the layer above gave.
+        REQUIRE(c.rx(2).size() == 1);
+        CHECK(c.rx(2)[0] == CoaxLlc::Rx{at(4 + kFrame), 1000, 100, 102, 0x800});
+        REQUIRE(c.rx(0).size() == 1);
+        CHECK(c.rx(0)[0] == CoaxLlc::Rx{at(start + kFrame + 4), 1000, 102, 100, 0x800});
+        CHECK(c.rx(1).empty());  // addressed to neither, and the MAC is not promiscuous (:321)
+        CHECK(c.state(0) == "TX_WAIT");
+        CHECK(c.state(2) == "TX_WAIT");
+    }
+}
+
+// TXEV_WAIT -> COLLISION on the collision-detect wire going to 1 (:1291); COLLISION counts it and
+// jams for JAM_SIZE bits (:1316-1317); TX_ABORT sends `abort` to the transmitter's channel
+// (:1397) and, the fragment being shorter than a slot and the attempts under the limit, goes to
+// BACKOFF (:1405-1410), which draws (int) uniform(0, 2) slots on the first collision (:1452-1469)
+// and, on the backoff's end, sends at once if deference is off or raises Frame Waiting and waits
+// for it otherwise (:1518-1519).
+TEST_CASE("eth_mac_v2 on a bus detects a collision, jams, aborts and backs off in slots", "[eth_mac_v2][bus]") {
+    std::set<int> slots_seen;
+    int repeats = 0;
+    for (std::uint64_t seed = 1; seed <= 12; ++seed) {
+        INFO("seed " << seed);
+        Coax c(kRef, 2, us(2), seed);
+        c.inject(0, at(0), 101);
+        c.inject(1, at(0), 100);
+        c.run();
+        const double abort_at = 2 + kJam;  // the other's carrier arrives after 2 us; 32 bits of jam
+        for (int i : {0, 1}) {
+            INFO("station " << i);
+            const auto up = c.edges(i, 1.0);
+            const auto down = c.edges(i, 0.0);
+            const auto coll = c.times(i, "Ethcoax.Collision Count");
+            REQUIRE(up.size() >= 2);
+            REQUIRE(down.size() == up.size());
+            CHECK(up[0] == at(0));
+            CHECK(coll[0] == at(2));
+            CHECK(down[0] == at(abort_at));  // the abort, not the frame's end
+            // A second collision when both drew the same slot count; every transmission but the
+            // last ended in one, and the attempts are the transmissions.
+            CHECK(coll.size() == up.size() - 1);
+            CHECK(c.values(i, "Ethcoax.Transmission Attempts").back() == static_cast<double>(up.size()));
+            repeats += up.size() > 2 ? 1 : 0;
+            // The first backoff ended on a whole slot after the abort -- either straight to
+            // TX_START, or through DEF_WAIT, raising Frame Waiting at that instant.
+            const auto waiting = c.times(i, "Ethcoax.Frame Waiting", 1.0);
+            REQUIRE(waiting.size() >= 1);
+            const SimTime backoff_end = waiting.size() >= 2 ? std::min(waiting[1], up[1]) : up[1];
+            const double slots = (backoff_end - at(abort_at)).seconds() * 1e6 / kSlot;
+            CHECK(std::abs(slots - std::round(slots)) < 1e-9);
+            CHECK((std::lround(slots) == 0 || std::lround(slots) == 1));
+            slots_seen.insert(static_cast<int>(std::lround(slots)));
+            CHECK(c.state(i) == "TX_WAIT");
+        }
+        // Whoever went second heard the first and received it; the first received the second.
+        CHECK(c.rx(0).size() == 1);
+        CHECK(c.rx(1).size() == 1);
+    }
+    CHECK(slots_seen == std::set<int>{0, 1});  // both draws of uniform(0, 2) occur over 12 seeds
+    CHECK(repeats > 0);                        // and so does the same draw at both stations
+}
+
+// TX_ABORT: `if (frag_time > SLOT_TIME) tx_comp_status = STATUS_ERR_LATE_COLL` (:1405-1406), and
+// a late collision goes to FRM_END (:1423), which destroys the frame (:1542) -- no backoff, no
+// second attempt, and nothing written to Transmission Attempts, which only XMITTING_LOW writes
+// (:1283).
+// Stations 60 us apart: S1 starts 55 us after S0, before S0's carrier reaches it; S1 hears S0 at
+// 60 us (a 5 us fragment, retried) and S0 hears S1 at 115 us (a 115 us fragment, late).
+TEST_CASE("eth_mac_v2 on a bus gives up a frame after a late collision", "[eth_mac_v2][bus]") {
+    Coax c(kRef, 2, us(60));
+    c.inject(0, at(0), 101);
+    c.inject(1, at(55), 100);
+    c.run();
+    CHECK(c.times(0, "Ethcoax.Collision Count") == std::vector<SimTime>{at(115)});
+    CHECK(c.times(1, "Ethcoax.Collision Count") == std::vector<SimTime>{at(60)});
+    CHECK(c.edges(0, 1.0) == std::vector<SimTime>{at(0)});
+    CHECK(c.edges(0, 0.0) == std::vector<SimTime>{at(115 + kJam)});
+    CHECK(c.values(0, "Ethcoax.Transmission Attempts").empty());
+    CHECK(c.rx(1).empty());  // S0's frame is gone
+    REQUIRE(c.edges(1, 1.0).size() == 2);
+    CHECK(c.values(1, "Ethcoax.Transmission Attempts") == std::vector<double>{2.0});
+    REQUIRE(c.rx(0).size() == 1);
+    CHECK(c.rx(0)[0].src == 101);
+}
+
+// The comparison. Each scenario is run with the reference's MAC and with this product's on the
+// same bus, deference process and transceivers; sim/docs/ethernet.md section 9 lists each result.
+TEST_CASE("eth_mac_v2 and ethernet_mac_v2 on the same bus", "[eth_mac_v2][bus][compare]") {
+    struct Scenario {
+        const char* name;
+        int n;
+        double spacing;
+        std::vector<std::tuple<int, double, std::int64_t, std::int64_t>> frames;  // station, us, dest, bits
+    };
+    const std::vector<Scenario> scenarios = {
+        {"deference", 3, 2, {{0, 0, 102, 1000}, {2, 50, 100, 1000}}},
+        {"collision", 2, 2, {{0, 0, 101, 1000}, {1, 0, 100, 1000}}},
+        {"three-way", 3, 1, {{0, 0, 101, 400}, {1, 0, 102, 1000}, {2, 0, 100, 12000}}},
+        {"late collision", 2, 60, {{0, 0, 101, 1000}, {1, 55, 100, 1000}}},
+        {"short frame padded", 2, 2, {{0, 0, 101, 8}}},
+        {"broadcast", 3, 2, {{1, 0, -1, 1000}}},
+        {"backlog", 4, 3, {{0, 0, 101, 1000}, {0, 0, 102, 1000}, {1, 0, 103, 1000}, {2, 0, 100, 1000}, {3, 1, 101, 1000}}},
+    };
+    for (const Scenario& sc : scenarios)
+        for (std::uint64_t seed : {1u, 2u, 3u}) {
+            std::string d[2];
+            for (int k = 0; k < 2; ++k) {
+                Coax c(k == 0 ? kRef : kOurs, sc.n, us(sc.spacing), seed);
+                for (const auto& [s, t, dest, bits] : sc.frames) c.inject(s, at(t), dest, bits);
+                c.run();
+                d[k] = c.digest();
+            }
+            INFO(sc.name << " seed " << seed << "\neth_mac_v2:\n" << d[0] << "ethernet_mac_v2:\n" << d[1]);
+            CHECK(d[0] == d[1]);
+        }
+}
+
+// Two segments, one per partition: the reference's MAC on one, this product's on the other, which
+// is as far as the reference's MAC may be spread -- it keeps the network's address pool in a
+// file-scope variable (ref/src/oms_auto_addr_support.ex.c:92, finding K50), so modules of it in
+// two partitions are refused (the case after this one). Every statistic sample and every delivery
+// is the same under 1 partition and under 2 at 1, 2, 4 and 8 threads.
+TEST_CASE("eth_mac_v2 on a bus: identical across partitions and threads", "[eth_mac_v2][bus][determinism]") {
+    const auto run = [](std::uint32_t parts, std::uint32_t threads) {
+        Coax c(kRef, 3, us(2), 7, parts, threads, 2, {}, kOurs);
+        for (int s = 0; s < 2; ++s) {
+            const std::int64_t base = 100 * (s + 1);
+            c.inject(3 * s + 0, at(0), base + 1, 1000, 3);
+            c.inject(3 * s + 1, at(0), base + 2, 600, 2);
+            c.inject(3 * s + 2, at(1), -1, 1500, 2);
+        }
+        c.run();
+        return c.digest();
+    };
+    const std::string base = run(1, 1);
+    CHECK(base.find("rx ") != std::string::npos);
+    for (std::uint32_t threads : {1u, 2u, 4u, 8u}) {
+        INFO("2 partitions, " << threads << " threads");
+        CHECK(run(2, threads) == base);
+    }
+}
+
+// Hidden: it aborts, by design, naming the model. ctest's netlab_device_refuses_eth_mac_v2_split
+// runs it and requires the message (sim/modules/model/CMakeLists.txt).
+TEST_CASE("eth_mac_v2 on two buses in two partitions is refused by name", "[.eth_mac_v2_split_abort]") {
+    Coax c(kRef, 2, us(2), 1, 2, 1, 2);
+    c.inject(0, at(0), 101);
+    (void)c.net->run_until(SimTime::from_seconds(2.0));
+}
+
+// A bus and everything on it share a partition (sim/docs/process.md 8.1a); a station placed in
+// another is refused when the run starts. Until 2026-12-22 it was silently cut off instead: the
+// builder ignored the refusal of its streams, and the medium's partition check never fired.
+TEST_CASE("eth_mac_v2 on a bus: a station in another partition is refused", "[eth_mac_v2][bus]") {
+    process::NetworkConfig cfg;
+    cfg.partitions = 2;
+    process::Network net(cfg);
+    ethernet::EthShared shared;
+    ethernet::EthBuilder build(net, shared);
+    (void)refport::register_ref_models(net.models());
+    REQUIRE(refport::register_ethcoax_formats(net.formats()).has_value());
+    REQUIRE(net.models().add<CoaxLlc>("coax_test_llc").has_value());
+    const auto bus = build.add_bus("coax", 2, ethernet::kRate10M, 0);
+    for (int i = 0; i < 2; ++i) {
+        ethernet::StationOptions opt;
+        // The reference's MAC with the bus, this product's in the other partition: two modules of
+        // eth_mac_v2 in two partitions would be refused before the bus is (the case below).
+        opt.mac_model = i == 0 ? kRef : kOurs;
+        opt.with_traffic_stack = false;
+        opt.higher_model = "coax_test_llc";
+        opt.address = 100 + i;
+        (void)build.add_coax_station("S" + std::to_string(i), bus, i, opt, static_cast<kernel::PartitionId>(i));
+    }
+    // Its zero-delay streams to the medium are refused when they are made, so the tap is what says
+    // so: the run does not start.
+    const auto r = net.run_until(SimTime::from_seconds(0.01));
+    REQUIRE(!r.has_value());
+    CHECK(r.error() == process::KpError::CrossPartition);
+    CHECK(net.objects_of(process::ObjType::LinkTap).size() == 1);  // the station in partition 0 has one
+}
 
 TEST_CASE("explore", "[.explore]") {
     for (const char* mac : {kRef, kOurs}) {
         Coax c(mac, 3, us(2));
         c.inject(0, SimTime::from_seconds(1.0), 101, 1000);
         c.inject(1, SimTime::from_seconds(1.0), 100, 1000);
-        const bool ok = static_cast<bool>(c.net->run_until(SimTime::from_seconds(2.0)));
-        std::cout << mac << " ok=" << ok << " ended=" << c.net->sim_ended() << " msg=" << c.net->end_message() << '\n'
-                  << c.digest();
-        for (int i = 0; i < 3; ++i) {
-            std::cout << " state " << c.state(i);
-            for (const char* n : {"Ethcoax.Transmission Attempts", "Ethcoax.Frame Waiting", "Ethcoax.Load (bits)",
-                                  "Ethcoax.Traffic Received (bits)", "Ethcoax.Delay (sec)"}) {
-                std::cout << " | " << n << ':';
-                for (const auto& s : c.stat(c.st[static_cast<std::size_t>(i)].mac, n))
-                    std::cout << ' ' << s.time.ps() << '=' << s.value;
-            }
-            std::cout << '\n';
-        }
-        for (const auto& e : c.net->errors()) std::cout << " error: " << e.message << '\n';
+        (void)c.net->run_until(SimTime::from_seconds(2.0));
+        std::cout << mac << " ended=" << c.net->sim_ended() << " msg=" << c.net->end_message() << '\n' << c.digest();
     }
 }

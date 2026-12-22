@@ -128,7 +128,7 @@ public:
 private:
     Port add_transceivers(ObjId node, const std::string& prefix, int index);
 
-    // What the bus and tap objects of finding K79 will be made from when the run starts. They are
+    // What the bus and tap objects of finding K88 will be made from when the run starts. They are
     // not made as the builder goes: a module's random stream is keyed by its object id, so an
     // object added between two stations would move every stochastic figure of every case built
     // here. Network::before_start adds them after everything else has its id.

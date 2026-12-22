@@ -88,8 +88,10 @@ public:
     void diagnostic() override;
     void terminate() override;
     void* svar(std::string_view name) override;
-    // The reference's code polls statistic wires it has masked (finding K80).
+    // The reference's code polls statistic wires it has masked (finding K89).
     bool polls_masked_stat_wires() const override { return true; }
+    // ... and reads 0.0 from an input statistic nothing has written yet (finding K89).
+    bool unwritten_instat_reads_zero() const override { return true; }
 
     // The generated model's state-variable block, as _op_<model>_alloc returned it. The engine
     // hands it to the generated code through op_sim_context_ptr()->_op_mod_state_ptr.
@@ -207,7 +209,7 @@ const RefModel& tr_llc_interface_v2_model();
 // tr/tr_mac_interface.pr.m, the layer above the MAC in tr_station_adv (C form made by op_mko).
 const RefModel& tr_mac_interface_model();
 // ethcoax/eth_mac_v2, generated the same way: the coax Ethernet MAC (CSMA/CD on a bus). It needs
-// a bus transmitter on its output stream 0 (finding K79) and the two formats below.
+// a bus transmitter on its output stream 0 (finding K88) and the two formats below.
 const RefModel& eth_mac_v2_model();
 // tr/tr_hub_proc, generated from the reference's .pr.m by the reference's op_mko: the token-ring hub.
 const RefModel& tr_hub_proc_model();

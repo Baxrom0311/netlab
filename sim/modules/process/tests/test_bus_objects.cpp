@@ -1,4 +1,4 @@
-// Finding K79: bus transmitters and receivers, their channels, the bus link and its taps, as
+// Finding K88: bus transmitters and receivers, their channels, the bus link and its taps, as
 // objects -- and what op_topo_assoc, op_topo_child and the reference's op_topo_connect answer
 // between them. Every association asserted here names the reference call site it was read from, in
 // the numbering of the extraction at ~/opnet_std/std/ (or of the op_mko output staged at
@@ -61,7 +61,7 @@ BusAttrs carried_by(ObjId medium) {
 
 }  // namespace
 
-TEST_CASE("K79 a bus transceiver is its own object type with channel children", "[bus]") {
+TEST_CASE("K88 a bus transceiver is its own object type with channel children", "[bus]") {
     Network net({.seed = 1});
     add_scripted(net, "m");
     const ObjId node = *net.add_node("n");
@@ -95,7 +95,7 @@ TEST_CASE("K79 a bus transceiver is its own object type with channel children", 
     CHECK(net.add_module(node, "bus_tx1", ModuleKind::BuTx, a).error() == KpError::InvalidArgument);
 }
 
-TEST_CASE("K79 a bus, its taps and what each is associated with", "[bus]") {
+TEST_CASE("K88 a bus, its taps and what each is associated with", "[bus]") {
     Network net({.seed = 1});
     add_scripted(net, "mac");
     add_scripted(net, "trx");
@@ -189,7 +189,7 @@ TEST_CASE("K79 a bus, its taps and what each is associated with", "[bus]") {
     CHECK(net.objects_of(ObjType::MetaLink) == V{bus, ta, tb, tm});
 }
 
-TEST_CASE("K79 what add_bus and add_tap refuse, and that a refusal leaves nothing behind", "[bus]") {
+TEST_CASE("K88 what add_bus and add_tap refuse, and that a refusal leaves nothing behind", "[bus]") {
     Network net({.seed = 1, .partitions = 2, .threads = 1});
     add_scripted(net, "mac");
     add_scripted(net, "trx");
@@ -225,7 +225,7 @@ TEST_CASE("K79 what add_bus and add_tap refuse, and that a refusal leaves nothin
     CHECK(net.add_tap("t4", bus1, TapEnds{far.tx, far.rx}).has_value());
 }
 
-TEST_CASE("K79 a processor becomes a bus transceiver at the start of the run without moving an id", "[bus]") {
+TEST_CASE("K88 a processor becomes a bus transceiver at the start of the run without moving an id", "[bus]") {
     // What a builder that predates these objects does (ethernet::EthBuilder): its transceivers are
     // processors, and the bus objects are added by a hook when the run starts, so that every
     // module keeps the object id -- and with it the random stream -- it has always had.
@@ -360,7 +360,7 @@ Walked run_walk(std::uint32_t parts, std::uint32_t threads) {
 
 }  // namespace
 
-TEST_CASE("K79 a model's walk to its bus, and the bus's carriage, across partitions and threads",
+TEST_CASE("K88 a model's walk to its bus, and the bus's carriage, across partitions and threads",
           "[bus][determinism]") {
     const Walked base = run_walk(1, 1);
     REQUIRE(base.errors == 0);
@@ -391,7 +391,7 @@ TEST_CASE("K79 a model's walk to its bus, and the bus's carriage, across partiti
     }
 }
 
-TEST_CASE("K79 op_ima_obj_command reaches the transceiver whose model declares the command", "[bus]") {
+TEST_CASE("K88 op_ima_obj_command reaches the transceiver whose model declares the command", "[bus]") {
     Network net({.seed = 1});
     std::vector<Event> log;
     Tally tally;

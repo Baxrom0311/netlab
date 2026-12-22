@@ -105,7 +105,7 @@ struct LinkEnds {
     ObjId rx_b = kInvalidObjId;
 };
 
-// A bus (finding K79). `medium` is the module that carries its traffic -- this product's bus
+// A bus (finding K88). `medium` is the module that carries its traffic -- this product's bus
 // pipeline is a process -- and may be left invalid for a bus that is topology only. A stream
 // between the medium and a tapped transceiver is the bus's carrier and is NOT reported as a stream
 // association of either (the reference's bus transmitter has no output stream).
@@ -544,7 +544,7 @@ public:
     // A simplex or duplex point-to-point link between PtTx / PtRx modules: an object of type
     // LinkSimplex / LinkDuplex under the top-level object. Each transceiver joins at most one link.
     KpResult<ObjId> add_link(std::string name, LinkEnds ends, LinkAttrs attrs = {});
-    // A bus link and a tap onto it (finding K79; the table is sim/docs/process.md 8.1a). A bus and
+    // A bus link and a tap onto it (finding K88; the table is sim/docs/process.md 8.1a). A bus and
     // everything tapped onto it share ONE partition: a tap whose node is in another is refused
     // with KpError::CrossPartition.
     KpResult<ObjId> add_bus(std::string name, BusAttrs attrs = {});

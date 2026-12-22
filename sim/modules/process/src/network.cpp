@@ -1198,7 +1198,7 @@ std::vector<ObjId> Network::associations(ObjId obj, TopoAssoc assoc, ObjType typ
                 add(obj == rec.ends.rx_a ? rec.ends.tx_b : rec.ends.tx_a);  // the far transmitter
             }
         }
-        // A bus transceiver, finding K79: its tap and the bus the tap joins. Read from
+        // A bus transceiver, finding K88: its tap and the bus the tap joins. Read from
         // bridges/bridge_dispatch_v2.pr.c:1933 (tx OUT LKTAP), bridges/bridge_gw.ex.c:170
         // (IN LKTAP of what it took from an IN association) and docsis/docsis_support.ex.c:338-342
         // (tx OUT LKBUS).
