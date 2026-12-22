@@ -267,7 +267,16 @@ def section_attributes(data, k):
 
 
 def model_attributes(data):
-    return section_attributes(data, 0)
+    """The model attributes, each by the name its C asks for. A record may be named
+    `group\x07name` -- `ATM\x07ATM Parameters` in ams_atm_layer_v3, 42 of the library's files --
+    where the group is the folder the attribute is shown in and `name` is what
+    `op_ima_obj_attr_get` is called with (atm/ams_atm_layer_v3.pr.c:250 asks for "ATM
+    Parameters"); the group is kept under 'group'."""
+    attrs = section_attributes(data, 0)
+    for a in attrs:
+        if '\x07' in a['name']:
+            a['group'], a['name'] = a['name'].rsplit('\x07', 1)
+    return attrs
 
 
 def simulation_attributes(data):
@@ -367,6 +376,9 @@ def settings(data):
 # The models whose defaults the product takes from this decoder, written to
 # sim/modules/refport/src/ref_prm_defaults.inc by --write and checked current by --check.
 GENERATED = [
+    # First, so that a branch appending its own models below does not touch these lines: the
+    # ATM layer's `ATM Parameters` tree, for the ATM branch.
+    'atm/ams_atm_layer_v3.pr.m',
     'base/test_flow_parameters.pr.m',
     'utilities/import/vnes/no_attributes.pr.m',
     'atv/at_attribute_definer.pr.m',
@@ -520,6 +532,27 @@ KNOWN = [
      {'Packet Size Variability': 'exponential (Auto_Calculated, Not_Used)'}),
 ]
 
+# Leaves deep inside a compound default: (file, path, value), a path of attribute names and row
+# indices. ams_atm_layer_v3's `ATM Parameters` is a tree five levels deep (processing, per-port
+# QoS for five service classes, policing, queues and buffers, the address). The first two leaves
+# were also read out of the bytes by hand, and both are symbols: `Size` stores the value 0 and
+# the symbol "10000" (units "cells"), and the CBR objective's `ppCDV` the value 0.0 and the symbol
+# "5 microsecs"; each attribute's symbol map gives 10000 and 0.005 (the double 3f747ae147ae147b).
+# Sic: `ppCDV`'s units are "millisec" and its symbols say microsecs, "1 microsecs" being 0.001.
+KNOWN_LEAVES = [
+    ('atm/ams_atm_layer_v3.pr.m', ('ATM Parameters', 0, 'Queue Configuration', 0, 'Queue Parameters', 0, 'Size'), 10000),
+    ('atm/ams_atm_layer_v3.pr.m', ('ATM Parameters', 0, 'Per-Port Configuration', 0, 'QoS Parameters', 0, 'CBR', 0,
+                                   'ppCDV'), 0.005),
+    ('atm/ams_atm_layer_v3.pr.m', ('ATM Parameters', 0, 'Queue Configuration', 4, 'Category'), 'UBR'),
+    ('atm/ams_atm_layer_v3.pr.m', ('ATM Parameters', 0, 'Processing Parameters', 0, 'VC Lookup Delay'), 1e-10),
+    ('atm/ams_atm_layer_v3.pr.m', ('ATM Parameters', 0, 'Policing Parameters', 0, 'VBR traffic', 0, 'UPC Scheme'), 3),
+    ('atm/ams_atm_layer_v3.pr.m', ('ATM Parameters', 0, 'Address'), -2),
+    ('utilities/oms/oms_bgutil_attr_definer.pr.m',
+     ('Congestion Areas', 0, 'Congestion Thresholds', 0, 'Number of Flows'), 10),
+    ('utilities/oms/oms_bgutil_attr_definer.pr.m', ('Convergence Detection', 0, 'Number of Attempts'), 17),
+]
+
+
 
 def check(root):
     bad = 0
@@ -530,13 +563,24 @@ def check(root):
             bad += not ok
             if not ok:
                 print('FAIL %s: %r = %r, want %r' % (rel, k, got.get(k), v))
+    for rel, path, want in KNOWN_LEAVES:
+        got = summary(model_attributes(open(os.path.join(root, rel), 'rb').read()))
+        try:
+            for step in path:
+                got = got[step]
+        except (KeyError, IndexError, TypeError):
+            got = KeyError(step)
+        ok = got == want
+        bad += not ok
+        if not ok:
+            print('FAIL %s: %s = %r, want %r' % (rel, '/'.join(map(str, path)), got, want))
     n, undecoded = sweep(root)
     if undecoded != UNDECODED:
         bad += 1
         print('FAIL the sweep: newly undecoded %s, newly decoded %s'
               % (sorted(set(undecoded) - set(UNDECODED)), sorted(set(UNDECODED) - set(undecoded))))
     print('%d of %d process models decode (attributes, simulation attributes, settings); %d known answers'
-          % (n - len(undecoded), n, sum(len(w) for _, w in KNOWN)))
+          % (n - len(undecoded), n, sum(len(w) for _, w in KNOWN) + len(KNOWN_LEAVES)))
     want = generate(root)
     have = open(INC).read() if os.path.exists(INC) else ''
     if have != want:

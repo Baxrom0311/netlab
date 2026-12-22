@@ -729,7 +729,8 @@ add_executable(netlab_refport_tests
   tests/test_igrp_tier_support.cpp
   tests/test_tr_hub.cpp
   tests/tail_c_probe.c
-  tests/test_tail_models.cpp)
+  tests/test_tail_models.cpp
+  tests/test_prm_defaults.cpp)
 # tests/tier4_c_probe.c is OURS and is C because it has to include ref/include/ip_rte_support.h,
 # which no C++ file can (tests/tier4_c_probe.h says why). It gets the reference's relaxation for
 # the same reason a ref/src file does: the diagnostics it would raise are all in the reference
