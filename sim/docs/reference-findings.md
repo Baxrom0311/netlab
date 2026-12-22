@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 46
+    open findings: 49
 
 ## Settled by a reading, and NOT a finding
 
@@ -9737,9 +9737,16 @@ should not spend it again.
   the transmitter and `op_topo_assoc_count (tx, OUT, OPC_OBJMTYPE_LINK)` is 1, so `init`'s test at
   `:3082` is false and the reference's MAC takes its connected branch; without the link the same
   stations count 0 and go to `mac_not_used` as before. Identical across 2 partitions and 1/2/4/8
-  threads. **Read from usage, not measured:** every association is what reference code expects, and
-  none was obtained by running the reference -- a duplex link's end order and whether a neighbour
-  module is reported once per connection are choices, recorded as such in `process.md` 8.1.
+  threads. **Measured since (2026-12-22,** `~/netlab-oracles/opnet/ema/src/NLTRmk.em.c` mode 0,
+  output `~/netlab-oracles/opnet/ema/refroot/tr-k43-k72/q-mode0.txt`**):** the three answers that
+  were choices of ours. A neighbour module is reported **once** however many streams join the
+  two -- as chosen. A link's ends come in **object-id order**, not `a` first -- the choice was
+  wrong and is changed. A receiver asked `IN, PTTX` gets **the transmitter at the far end of its
+  link** -- the choice (nothing) was wrong and is changed. `MODULE` takes in processors, queues
+  and transceivers, `QPS` processors and queues only -- as read. One difference is left: for a
+  pairing that cannot exist (a transmitter's `IN` link, a receiver's `IN` receiver or `IN` QPS,
+  a transmitter's `OUT` QPS) the reference's `op_topo_assoc_count` answers -2147483645 and logs
+  the recoverable error "Assoc. type (...) is not supported by ref. object", and ours answers 0. `sim/docs/process.md` 8.1 has the table.
 - **Census:** D1 47, D2 44 and the 36 devices that run are unchanged -- a link is not part of a
   device. What changed inside them: 1264 transmitters and 1264 receivers are `PtTx` / `PtRx`
   objects rather than processors.
@@ -10847,3 +10854,201 @@ should not spend it again.
   inside one, so that the kernel's 0 is the true answer.
 - **Tests:** `netlab_refport_tests "[constants]"` pins `type_top == 1000` beside a comment naming
   this finding.
+
+### K71 — OUR `mac_request` is not the reference's: no defaults were declared, and three attributes differ
+
+- **Module:** ethernet, found from refport
+- **Status:** open 2026-12-22, VERIFIED BY RUNNING IT -- the defaults are declared and the abort is
+  gone; the three attributes that are not the reference's are still not
+- **Reference:** `tr/tr_llc_interface_v2.pr.c:168-187` reads `vlan_id` into an `int` it has not
+  initialised when the attribute exists, and `vlan_tag` into a structure pointer otherwise; the
+  format is `base/mac_request.ic.m`, read with `strings -n 1`: `dest_addr` 0, `protocol_type` -1,
+  `src_addr` 0, `pri` 0, `svc_class` 0, `tk_class` 0, `vlan_tag` (structure, nil), `src_mac_addr`
+  -1, `total_packet_size` 0.0, `arrival_time` -1.0, `hsrp_info` (structure)
+- **Ours:** `sim/modules/ethernet/src/formats.cpp` (`mac_request_def`)
+- **What differs:** ours. (1) Fixed: the format declared no default for any attribute, so an
+  attribute nobody had written was *unset* and `op_ici_attr_get` on it failed (findings K1, K2).
+  The reference's LLC interface ignores that return for `vlan_id`, so its `vid` kept whatever the
+  stack held, the test against the null VLAN failed, a tag structure was created for a frame that
+  carries none, and the run aborted in the shim at "op_pk_nfd_set (struct form)". Every attribute
+  now carries the reference file's default. (2) Not fixed: `vlan_id`, `vlan_tag_set` and
+  `vlan_tag_pri` are attributes of ours that the reference file does not have; `vlan_tag` is an
+  integer here and a structure pointer there; `hsrp_info` is absent. The token-ring LLC takes its
+  `vlan_id` branch because the attribute exists, which is the branch the reference takes for an
+  ICI built by ARP, not by a bridge.
+- **Observable:** before (1), two library switches joined by a link aborted on the first BPDU.
+  After it they exchange BPDUs (`netlab_device_coverage_tests "[tr][links]"`). (2) has no
+  observable yet: no ported model sets a VLAN tag on a token-ring frame.
+- **Closes when:** `mac_request` is the reference file's eleven attributes and our Ethernet
+  modules carry their VLAN state the way `ethernet_mac_v2` does.
+
+### K72 — the reference runs the events of one instant in the order they were scheduled; this kernel orders them by source module
+
+- **Module:** kernel, process; found from refport
+- **Status:** open 2026-12-22, VERIFIED BY RUNNING IT -- measured on the reference, three
+  consequences measured here, one of them refused by name; the kernel is not changed
+- **Reference:** `tr/tr_mac_op_v2.pr.c:2229`, `:2605`, `:3132`, `:3244` are the shape -- a state
+  that ends with `op_intrpt_schedule_self (op_sim_time (), 0)` to reach the next step of the
+  initialisation "after everybody else has done this one"; `:1478-1497` sums what every station
+  stored in the step before. The behaviour is the kernel's and was measured with
+  `~/netlab-oracles/opnet/ema/src/NLTRmk.em.c` mode 0 (output
+  `~/netlab-oracles/opnet/ema/refroot/tr-k43-k72/q-mode0.txt`): twelve modules each schedule a
+  self interrupt for the current instant from begsim, and each of those schedules another, twice
+- **Ours:** `sim/modules/kernel/include/netlab/kernel/event.hpp` (`EventKey`: time, priority,
+  source, seq), `sim/docs/kernel.md` ("Same-time ordering"), `sim/docs/process.md` section 13
+- **What differs:** the reference ran all twelve first-round interrupts, then all twelve
+  second-round, then all twelve third-round: an event scheduled for the current instant runs
+  after every event already scheduled for it, whichever module owns it. Two modules that had
+  scheduled an event for t = 0.5 at t = 0 ran before ten that scheduled theirs for 0.5 at
+  t = 0.25, and those ten ran in the order they had been scheduled. That is one queue in
+  insertion order. Here one instant is ordered by `(priority, source, seq)`: the module with the
+  lowest id runs its whole chain of zero-delay steps before the next module runs its first.
+  The begsim interrupts themselves are not in object-id order in the reference either: the six
+  processors ran first and then the six queues (mode 0), and in mode 4 two processors of one
+  node ran before either of the next node's -- consistent with processors before queues, each in
+  object order, on those two networks and no more than that.
+- **Observable:** (1) **A shared token ring's timing.** `Round_Trip_Time` is the sum of every
+  station's hop delay, computed by the token-spawning station one zero-delay step after all have
+  stored theirs. In the reference that is 8.1 us for two stations and 11.4 us for three (3.3 us a
+  hop, plus the token's 24 bits at 16 Mbit/s for the spawner); here the spawner runs first and
+  sums its own 4.8 us alone (read with a debugger at `tr_forward_token`). A 1000-bit packet
+  handed to station 0 at 0.1 s reaches the layer above station 1 at 0.100017899375 s (two
+  stations) and 0.100016099375 s (three) in the reference, and at 0.100021799 s and 0.100025099 s
+  here. With the reference's sums the walk of `tr_forward_token` gives the reference's figures
+  exactly: two stations, the token is 5.5 us into its 8.1 us lap at 0.1 s, reaches station 0
+  2.6 us later, the frame's first bit reaches station 1 after 4.8 us more, and the MAC hands the
+  packet up (168 - 0.01) / 16e6 s after that -- 17.899375 us; three stations, 0.8 + 4.8 +
+  10.499375 = 16.099375 us. (2) **A segmentation fault**, before the refusal: the address
+  package the MACs share sizes its array from the MACs counted when the first of them resolves
+  (`utilities/oms/oms_auto_addr_support.ex.c:190-198`), and a later MAC reads through a nil entry
+  at `:859`. Measured with two switches joined by two links, with a station, two switches and a
+  station in a row, and with the same less its last link. (3) **Refused by name** in place of
+  (2): a network with more than one ring and a node holding several token-ring MACs
+  (`declare_tr_mac_attributes`). One ring of any devices runs, and so do several rings of
+  single-MAC stations; that the boundary is the multi-MAC node is what the measurements fit, not
+  something derived.
+- **What closing it needs:** an order of one instant that puts an event scheduled *for now*
+  behind everything already scheduled for now, and that is still the same for every partitioning.
+  A key of `(time, priority, time it was scheduled at, round, source, seq)` -- `round` being one
+  more than the scheduling event's when both are at the same instant, else zero -- gives the
+  rounds and stays a property of an event's causal history, so it does not depend on where the
+  partitions are cut; inside one round it still orders by source, where the reference orders by
+  insertion. It was NOT prototyped: it moves the order of every same-instant pair in every
+  module, and every pinned figure and validation case has to be run against it.
+- **Tests:** `netlab_device_coverage_tests "[k72]"` (the three refused topologies);
+  `netlab_refport_tests "[k69]"` pins the two shared-ring figures as known-wrong, with the
+  reference's beside them.
+
+### K73 — the reference charges a packet only for the fields that are set; here every declared field was charged
+
+- **Module:** packet, found from refport
+- **Status:** open 2026-12-22, VERIFIED BY RUNNING IT -- measured on the reference; applied to the
+  two token-ring formats, and to no other format in this tree
+- **Reference:** `tr/tr_mac_op_v2.pr.c:3018` (`tr_pk_size / BPS`, the delay a switched MAC waits
+  before handing a frame up) is where the size became a time; the formats are `tr/tr_mac_fr.pk.m`
+  (`type`: integer, 168 bits, set; `tag`: 80 bits, unset) and `tr/tr_mac_tk.pk.m`. Measured with
+  `~/netlab-oracles/opnet/ema/src/NLTRmk.em.c` (the `NLTU SIZE` lines of
+  `~/netlab-oracles/opnet/ema/refroot/tr-k43-k72/tr-mode3.txt`): `op_pk_total_size_get` of a fresh
+  `tr_mac_fr` is 168, after `op_pk_nfd_strip (pk, "type")` it is 0, after setting `type` again it
+  is 168; a fresh `tr_mac_tk` is 24
+- **Ours:** `sim/modules/packet/src/record.cpp` (`Record::size_bits`),
+  `sim/modules/packet/include/netlab/packet/format.hpp` (`FormatDef::unset_fields_are_free`),
+  `sim/modules/refport/src/tr_formats.cpp`
+- **What differs:** ours. `Record::size_bits` summed every declared field whether it was set or
+  not, so a `tr_mac_fr` weighed 248 bits: its unset `tag` was charged. The rule is now the
+  reference's **for a format that says its `initially_set` flags are the reference file's
+  tokens**, and only the two token-ring formats say so. Every other format is charged as before.
+  Applying the rule everywhere was tried and taken back the same day: the formats written before
+  the per-field flag existed declare no defaults, and under the reference's rule a UDP datagram,
+  an ARP packet and a RIP entry weigh nothing until each field is written (the arp, bgp,
+  netaddr, packet, rip and udp suites and two validation tests failed on it). Finding K3 counted 377 `unset` and 699 `set` tokens in the reference's `*/*.pk.m`;
+  transcribing them per format is what moving a format over takes.
+- **Observable:** a 1000-bit packet across a switched token-ring pair arrived 78 us after it was
+  sent; it arrives after 73 us now, which is the reference's measured figure (0.100073 s for a
+  send at 0.1 s). For every format that has not opted in: a packet whose format declares a sized
+  field that the model leaves unset is heavier here than in the reference by that field.
+- **Closes when:** every format carries its file's tokens and the flag is gone.
+- **Tests:** `netlab_packet_tests "[k73]"`; `netlab_refport_tests "[k69]"` (the switched figure).
+
+### K74 — OUR shim moved four bytes through the untyped ICI accessors whatever the attribute held
+
+- **Module:** refport
+- **Status:** closed 2026-12-22, VERIFIED BY RUNNING IT -- the interface-control analogue of K69,
+  looked for because K69 was the same defect in the packet accessors
+- **Reference:** `ip/ip_encap_v4.pr.c:485` and `:494` pass `RSVP Packet Route Info`, a structure
+  pointer, through `op_ici_attr_get` and `op_ici_attr_set`; `atm/ams_support_v2.ex.c:503` and
+  `:670` do the same with `data ptr`, `utilities/oms/oms_resource_support.ex.c:748` with
+  `job data`. The reference is a 32-bit product (`sys/pc_intel_win32`): an `int`, a pointer and
+  the argument slot of either are four bytes there, so one untyped procedure serves both
+- **Ours:** `sim/modules/refport/src/opnet_c_shim.cpp` (`ici_wide_value`, used by
+  `op_ici_attr_set` and `op_ici_attr_get`)
+- **What differs:** ours. Both procedures read and wrote an `int` for every integer attribute.
+  A pointer passed in was cut to its low half; a pointer read out had its low half written and
+  kept whatever the caller's variable held above it. The ICI format's declared width decides
+  now, as a packet format's does for `op_pk_nfd_get`: 33 to 64 bits, or `integer (64 bit)`, is
+  eight bytes. Surveyed 2026-12-22: 24 untyped `op_ici_attr_get` and 43 untyped
+  `op_ici_attr_set` call sites in the ported sources. The ones that pass a pointer through an
+  attribute this tree declares 64 bits wide are right now; `ip_encap_v4.pr.c:339`, `:349`,
+  `:807`, `:818` and `:829` pass an IPv6 address pointer through `dest_addr`, `src_addr` and
+  `interface_received`, which are declared as plain integers because the same attributes carry
+  an IPv4 address as an `int` at `:315`, `:322`, `:840`-`:848` -- **one attribute, two C types by
+  IP version, and only the IPv4 one is served.** `tr_llc_interface_v2.pr.c:186` reads `vlan_tag`
+  into a pointer and it is an integer here (finding K71); that line is not reached, because
+  `vlan_id` exists.
+- **Observable:** none measured in a run before the fix -- no test took the RSVP or ATM path --
+  which is why it was looked for rather than found.
+- **Tests:** `netlab_refport_tests "[k74]"`: a pointer survives the round trip and an `int`
+  beside a 32-bit read is untouched. With `ici_wide_value` answering false the first assertion
+  fails.
+
+### K75 — an installed ICI carried what it held when it was installed, not when the interrupt was scheduled
+
+- **Module:** refport, process
+- **Status:** closed 2026-12-22, VERIFIED BY RUNNING IT -- found by running `tr_station_adv`; the
+  half of finding K58 that is still open is a different one
+- **Reference:** `tr/tr_mac_interface.pr.m`, as the C the reference's own `op_mko` generates from
+  it (`sim/modules/refport/ref/src/tr_mac_interface.pr.c`): `:271-272` creates a `mac_request` and
+  installs it once, in the init state; `:430` and `:437` write `dest_addr` and `pri` into it
+  before every `op_pk_send`, and nothing installs it again
+- **Ours:** `sim/modules/refport/src/opnet_c_shim.cpp` (`op_ici_install`, `ici_written`),
+  `sim/modules/process/src/kp.cpp` (`ici_install_from`, `ici_refresh_installed`)
+- **What differs:** ours. In the reference the installed ICI is the model's own object, so an
+  interrupt carries whatever the object holds. Here an install takes a copy, and the copy was
+  never taken again: every frame that process sent carried the attribute values of the moment of
+  the install, which are the format's defaults. A write through the shim to the object the
+  calling module's installed copy came from now takes the copy again. Still different, and K58's
+  open half: the receiver gets a copy made when the interrupt was *scheduled*, so two sends in
+  one instant each carry their own values here, where the reference's receiver would read the
+  last-written values for both; and what a receiver writes does not reach the sender.
+- **Observable:** two `tr_station_adv` on a link: every frame was addressed to 0, the default,
+  so the station whose address is 0 received all of the other's and the other received none.
+- **Tests:** `netlab_refport_tests "[k75]"` (1 written before the install, 2 after: the event
+  carries 2; with the refresh removed it carries 1).
+
+### K76 — the reference's `tr_mac_interface` sends to address -4 unless a destination RANGE is stated
+
+- **Module:** refport
+- **Status:** closed 2026-12-22, VERIFIED BY RUNNING IT -- a defect of the reference's own model,
+  measured in the reference and reproduced here, not repaired
+- **Reference:** `tr/tr_mac_interface.pr.m`; in the generated C,
+  `sim/modules/refport/ref/src/tr_mac_interface.pr.c:251` initialises `integer_mac_address` to
+  `OMSC_AA_NO_ATTR` (-4) on every invocation, and `:409-411` assigns the chosen destination to
+  `dest_addr`, calls `oms_aa_dest_addr_get` with the address of `integer_mac_address` -- which
+  that procedure changes only when it holds `OMSC_AA_AUTO_ASSIGN` -- and overwrites `dest_addr`
+  with it. Only the branch at `:402-405`, taken when a range of two different bounds is
+  configured, chooses a station
+- **Ours:** `sim/modules/refport/src/refport_models.cpp` (`tr_mac_interface_table`); the model
+  runs as the reference's C
+- **What differs:** nothing; the reference's behaviour is kept. With "Lowest" and "Highest
+  Destination Address" at their defaults, or set to one and the same address, every frame is
+  addressed to -4, which is `TRC_PVST_BPE_MCAST_ADDR` (`tr/tr_mac_op_v2.pr.c:95`) and which no
+  station's MAC accepts.
+- **Observable:** measured in the reference with `~/netlab-oracles/opnet/ema/src/NLTRmk.em.c`
+  mode 4 (two `tr_station_adv` with the installation's own `tr_mac_interface` and MAC; output
+  `~/netlab-oracles/opnet/ema/refroot/tr-k43-k72/tr-mode4-highdefault.txt` and
+  `tr-mode4-high1.txt`): at the default both stations send and **nothing arrives**; with
+  "Highest Destination Address" 1 on both, a packet sent at 0.1 s arrives at 0.100073 s and one
+  sent the other way at 0.2 s at 0.200073 s. Here: nothing at the default, and every one of 150
+  packets each way 73 us after it was sent with the range stated.
+- **Tests:** `netlab_device_coverage_tests "[tr][links]"` ("two library token-ring stations on a
+  link deliver what the reference's deliver").
