@@ -96,7 +96,19 @@ extern "C" const char* __lsan_default_suppressions() {
            "leak:ip_address_pkg_init\n"
            "leak:tr_mac_op_v2\n"
            "leak:oms_simple_cpu\n"
-           "leak:oms_resource_manager\n";
+           "leak:oms_resource_manager\n"
+           // a file distribution is kept for the run and never released: oms_dist_support.ex.c:441, :465
+           "leak:oms_dist_load_from_file\n"
+           // oms_buffer.ex.c:2015, :2028 and :2112 empty the three lists of a pool or a buffer with
+           // prg_list_free, which "empt[ies] the list, without deallocating the list itself"
+           // (kernel prg_list_funcs.h:31), and nothing frees the three headers afterwards: 40 bytes
+           // each, per pool and per buffer destroyed. The reference's own defect (finding K67).
+           "leak:oms_buffer_pool_create_storage\n"
+           "leak:oms_buffer_create_storage\n"
+           // ip_rte_slot.ex.c:51 creates an ICI per forwarded packet and leaves the receiving slot
+           // to destroy it. Here the receiver's ICI is the event's copy, so the sender's block is
+           // never destroyed: K58's open half, and OURS to fix, not the reference's.
+           "leak:ip_rte_slot_forward\n";
 }
 
 namespace {

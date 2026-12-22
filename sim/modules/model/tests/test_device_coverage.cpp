@@ -274,7 +274,9 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     // one_short_txfree DID NOT MOVE and is the control: not one of the 36 transceiver-free
     // one-short devices names any of the five models, so a change here that moved it would be
     // counting something else.
-    CHECK(have.size() == 97);           // process models in the assembled registry
+    // Moved 2026-12-22 once more by `tr_llc_interface_v2`, the token-ring MAC's child: 97 -> 98, and
+    // nothing else, because no device names it -- the MAC creates it by name at run time.
+    CHECK(have.size() == 98);           // process models in the assembled registry
     CHECK(c.model_complete == 50);      // D1
     CHECK(c.buildable == 46);           // D2
     CHECK(one_short == 91);             // devices exactly one process model short

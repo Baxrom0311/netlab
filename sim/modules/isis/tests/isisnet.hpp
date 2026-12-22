@@ -351,6 +351,13 @@ public:
     }
 
     Network& net() { return net_; }
+    // "Is this timer armed?", asked from a test body. kp::op_ev_valid answers that for a process
+    // (pending or executing, finding K56) and needs a process to answer; outside one nothing is
+    // executing, so armed is pending, asked of the module that scheduled the event.
+    bool ev_armed(const netlab::process::Evhandle& h) const {
+        const auto* m = net_.module(h.module);
+        return m != nullptr && m->ev_pending(h);
+    }
 
     Router& add(const std::string& name, const RouterSpec& spec) {
         Router r;

@@ -35,6 +35,12 @@ join the build unclassified. The kinds:
             and the FIRST network's for every later one
   network   state ABOUT the simulated network: a table of rings, an address pool, a counter that
             hands out identifiers, a cache keyed by object id
+  guarded   `network` state that reference code cannot reach except through procedures of OURS
+            that refuse, by name, a second partition's use of it once it has been written during
+            the run. The row's reason must name the guard as `guard: <sim/ path>`, and the script
+            fails if that file does not exist or does not mention the object's name. A model that
+            reaches only guarded objects is not marked network-wide: the refusal is made when the
+            hazard arises instead of for every placement.
 
 What each kind means for the two questions of finding K50, which the table spells out per row:
                  a second Network in the process sees it?     a second partition sees it?
@@ -43,6 +49,7 @@ What each kind means for the two questions of finding K50, which the table spell
   handle         yes unless the state is reset per network    only as a race on the once-flag
   config         YES -- the first network's value             no (one value)
   network        YES                                          YES -- unordered reads and writes
+  guarded        YES                                          refused by name once written
 
 A file that is in ref/src and not in the product's build (the add_library list of
 sim/modules/refport/CMakeLists.txt) is audited all the same and marked `no` under `in build`; it
@@ -57,7 +64,8 @@ KINDS = os.path.join(here, "ref_state_kinds.tsv")
 TABLE = os.path.join(here, "ref_state_audit.tsv")
 RESTORED = (".data", ".bss")
 OBSERVES = {"lock": ("no", "yes, on purpose"), "constant": ("no", "no"),
-            "handle": ("unless reset", "once-flag race only"), "config": ("YES", "no"), "network": ("YES", "YES")}
+            "handle": ("unless reset", "once-flag race only"), "config": ("YES", "no"), "network": ("YES", "YES"),
+            "guarded": ("YES", "refused by name once written")}
 
 
 def compiled_in():
@@ -146,6 +154,14 @@ def main():
             if l.strip() and not l.startswith("#"):
                 p = l.rstrip("\n").split("\t")
                 kinds[(p[0], p[1])] = (p[2], p[3] if len(p) > 3 else "")
+                if p[2] == "guarded":
+                    g = re.search(r"guard: (sim/\S+)", p[3] if len(p) > 3 else "")
+                    root = os.path.normpath(os.path.join(here, "..", "..", ".."))
+                    name = re.sub(r"\.\d+$", "", p[1])
+                    if not g or not os.path.exists(os.path.join(root, g.group(1))) \
+                            or name not in open(os.path.join(root, g.group(1)), errors="replace").read():
+                        sys.exit(f"ref_state_audit: {p[0]} {p[1]} is `guarded` and its reason names no "
+                                 f"`guard: sim/...` file that exists and mentions {name}")
     built = compiled_in()
     with tempfile.TemporaryDirectory() as tmp:
         objs = build(tmp)

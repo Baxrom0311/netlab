@@ -318,7 +318,7 @@ TEST_CASE("T-39: a Holding Time above the field width is clamped, and the hold t
         // The timer is armed, at the clamped holding time rather than at a value no SimTime can
         // represent.
         const Evhandle& timer = f->neighbors.front()->hold_timer;
-        REQUIRE(netlab::process::kp::op_ev_valid(timer));
+        REQUIRE(t.ev_armed(timer));
         // Armed at the clamped holding time counted from the IIH, not at a value no SimTime can
         // represent (and not in the past, which is what the overflow produced here).
         CHECK(secs(netlab::process::kp::op_ev_time(timer)) == 12.0 + static_cast<double>(kMaxHoldingTime));

@@ -186,8 +186,8 @@ KpResult<Evhandle> op_intrpt_schedule_call(double at_seconds, int code, std::fun
 // `op_intrpt_schedule_call (OPC_INTRPT_SCHED_CALL_ENDSIM, code, proc, state)`. The reference
 // spells it as a TIME ARGUMENT of -1 (kernel_include/p_irpt_const.h:52); here it is its own
 // procedure, so that a time and the marker cannot be mistaken for each other. Not an op_* name
-// because the reference has none for it. ProcessorModule::schedule_call_at_end says what the
-// ordering is and that it is ours.
+// because the reference has none for it. Network::run_until says what the ordering is and how
+// it was measured on the reference.
 KpStatus schedule_call_at_endsim(int code, std::function<void(void*)> fn, void* arg);
 KpStatus op_intrpt_force_remote(int code, ObjId module);
 KpStatus op_intrpt_disable(IntrptType type, int index, bool discard_pending = false);
@@ -649,6 +649,8 @@ KpResult<bool> attr_read_allowed(ObjId obj);
 // The other side: records a write during the run and answers false when another partition has
 // already read the object. op_ima_obj_attr_set asks it itself; the shim asks first to refuse by name.
 KpResult<bool> attr_write_allowed(ObjId obj);
+// Network::note_shared_state_use for the calling process's partition. Not a reference procedure.
+KpResult<bool> shared_state_use_allowed(std::string_view name, bool write);
 KpResult<ObjId> op_topo_object(ObjType type, int index);
 KpResult<int> op_topo_object_count(ObjType type);
 

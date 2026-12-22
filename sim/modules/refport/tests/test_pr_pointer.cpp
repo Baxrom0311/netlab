@@ -23,6 +23,7 @@
 extern "C" {
 #include "opnet.h"
 #include "oms_pr.h"
+#include "ip_higher_layer_proto_reg_sup.h"
 }
 
 using namespace netlab;
@@ -386,4 +387,95 @@ TEST_CASE("K50 writing an attribute another partition has read during the run is
           "[.attr_write_after_read_abort]") {
     (void)run_read_write(2.0, 1.0, 2, 1);
     FAIL("the write after a cross-partition read returned");
+}
+
+// ---- finding K50: the reference's higher-layer protocol table, a C static every partition shares --
+namespace {
+int g_proto_found = -99;
+class ProtoTable final : public Process {
+public:
+    const FsmDef& fsm() const override {
+        static const FsmDef def = [] {
+            FsmDef d;
+            d.model = "test_proto_table";
+            d.initial = "init";
+            d.states = {{"init", true, "init", "", "schedule the one thing this module does"},
+                        {"idle", false, "", "act", "do it"}};
+            d.transitions = {{"init", "idle", "default", "", "tr_0"}, {"idle", "idle", "default", "", "tr_1"}};
+            d.intrpts.begsim = true;
+            return d;
+        }();
+        return def;
+    }
+    void bind(Binder& b) override {
+        b.exec("init", &ProtoTable::init);
+        b.exec("act", &ProtoTable::act);
+    }
+
+private:
+    void init() {
+        const bool owner = static_cast<Objid>(g_owner) == ::op_id_self();
+        const double at = owner ? g_write_at : g_read_at;
+        if (at >= 0.0) ::op_intrpt_schedule_self(at, owner ? 1 : 2);
+    }
+    void act() {
+        if (::op_intrpt_type() != OPC_INTRPT_SELF) return;
+        if (::op_intrpt_code() == 1) {
+            int id = 77;
+            Ip_Higher_Layer_Protocol_Register("k50_proto", &id);
+        } else {
+            Boolean inet = OPC_FALSE;
+            g_proto_found = ::ip_higher_layer_proto_id_find("k50_proto", &inet);
+        }
+    }
+};
+
+// A module in partition 0 registers a protocol at `write_at` (never, when negative); one in the
+// last partition looks the label up at `read_at`. Returns what the lookup answered.
+int run_proto_table(double write_at, double read_at, std::uint32_t partitions, unsigned threads) {
+    Network net({.seed = 1, .partitions = partitions, .threads = threads});
+    REQUIRE(net.models()
+                .add("test_proto_table", [] { return std::unique_ptr<Process>(std::make_unique<ProtoTable>()); })
+                .has_value());
+    ModuleAttrs a;
+    a.process_model = "test_proto_table";
+    const ObjId n0 = *net.add_node("n0", 0);
+    const ObjId n1 = *net.add_node("n1", static_cast<kernel::PartitionId>(partitions - 1));
+    const ObjId owner = *net.add_module(n0, "owner", ModuleKind::Processor, a);
+    (void)*net.add_module(n1, "reader", ModuleKind::Processor, a);
+    g_owner = owner;
+    g_write_at = write_at;
+    g_read_at = read_at;
+    g_proto_found = -99;
+    (void)net.run_until(SimTime::from_seconds(10.0), false);
+    g_owner = kInvalidObjId;
+    return g_proto_found;
+}
+}  // namespace
+
+TEST_CASE("K50 the protocol table nobody registers in is asked from any partition; one partition may do both",
+          "[refport][pr][k50]") {
+    // Nobody registers: the table is empty for the whole run and every partition gets the same
+    // answer, which for a label this product does not know either is the reference's "unspecified".
+    const int unknown = run_proto_table(-1.0, 2.0, 1, 1);
+    for (unsigned threads : {1u, 2u, 4u, 8u}) {
+        INFO("threads " << threads);
+        CHECK(run_proto_table(-1.0, 2.0, 2, threads) == unknown);
+    }
+    // One partition: registration and lookup are ordered by the event list, and both are allowed.
+    CHECK(run_proto_table(1.0, 2.0, 1, 1) == 77);
+    CHECK(run_proto_table(3.0, 2.0, 1, 1) == unknown);
+    CHECK(unknown != 77);
+}
+
+TEST_CASE("K50 a lookup in the protocol table from another partition after a registration is refused",
+          "[.proto_table_read_abort]") {
+    (void)run_proto_table(1.0, 2.0, 2, 1);
+    FAIL("the cross-partition lookup in a written protocol table returned");
+}
+
+TEST_CASE("K50 a registration in the protocol table another partition has asked is refused",
+          "[.proto_table_write_abort]") {
+    (void)run_proto_table(2.0, 1.0, 2, 1);
+    FAIL("the registration after a cross-partition lookup returned");
 }

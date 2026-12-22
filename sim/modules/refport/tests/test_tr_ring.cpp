@@ -142,6 +142,8 @@ private:
             ::op_ici_install(ici);
             ::op_pk_send(pk, 0);
             ::op_ici_install(OPC_NIL);
+            // The ICI stays its creator's (finding K58): the kernel took the value at the install.
+            ::op_ici_destroy(ici);
             ++g_upper_seen.at(static_cast<std::size_t>(me)).sent;
         } else if (::op_intrpt_type() == OPC_INTRPT_STRM) {
             UpperSeen& s = g_upper_seen.at(static_cast<std::size_t>(me));

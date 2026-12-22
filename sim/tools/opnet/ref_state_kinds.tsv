@@ -240,3 +240,50 @@ oms_resource_support.ex.c	update_intv_length.0	config	simulation duration over v
 oms_simple_cpu.pr.c	message_logged.0	network	this run already logged the message (:251-269)
 oms_vlan_support.ex.c	pk_tagstruct_pmh	handle	a pool handle from the kernel shim
 oms_vlan_support.ex.c	pk_tagstruct_pmo_defined	handle	once-flag: the pool was defined and the tag print procedure registered (:54-57)
+ip_higher_layer_proto_reg_sup.ex.c	Higher_Layer_Cust_Proto_Id.0	guarded	the next custom protocol number, handed out in the order protocols register (:180-190, :206-221, :238-240); a function static of the one procedure that writes the table; guard: sim/modules/refport/src/ref_ip_support.cpp
+ip_higher_layer_proto_reg_sup.ex.c	ip_higher_layer_notif_log_handles_init.1	handle	once-flag: the log handle and the table were initialised (:71-87)
+ip_higher_layer_proto_reg_sup.ex.c	ip_higher_layer_prot_register_warning_loghndl	handle	a log handle from the kernel shim (:80-84)
+ip_higher_layer_proto_reg_sup.ex.c	ip_higher_layer_protocol_id_table	guarded	the table of higher-layer protocols registered in this run, label to number (:94-100, :186, :217, :233); static, reached only through the file's three procedures, each renamed and wrapped; guard: sim/modules/refport/src/ref_ip_support.cpp
+ip_mcast_support.ex.c	mcast_addr_info_pmh.0	handle	a pool handle from the kernel shim (:244-249)
+ip_mcast_support.ex.c	mcast_addr_info_pmo_defined.1	handle	once-flag: the pool was defined (:237-241)
+ip_sim_attr_cache.ex.c	sim_attr_val.0	config	the "ARP Sim Efficiency" simulation attribute, read once (:133-150)
+ip_sim_attr_cache.ex.c	sim_attr_val.2	config	the route import/export simulation attribute, read once (:104-121)
+ip_sim_attr_cache.ex.c	sim_attr_val.4	config	the "IGMP Sim Efficiency" simulation attribute, read once (:74-90)
+ip_sim_attr_cache.ex.c	val_already_obtained.1	handle	once-flag guarding the read at :133-150
+ip_sim_attr_cache.ex.c	val_already_obtained.3	handle	once-flag guarding the read at :104-121
+ip_sim_attr_cache.ex.c	val_already_obtained.5	handle	once-flag guarding the read at :74-90
+oms_buffer.ex.c	line.0	handle	scratch for one trace line, rewritten by every call and returned to the caller that prints it (:2597); holds nothing between calls, and no kind here names that -- two partitions tracing at once could garble an ODB line and nothing else
+oms_buffer.ex.c	line.1	handle	scratch for one trace line, rewritten by every call and returned to the caller that prints it (:2564); holds nothing between calls, and no kind here names that -- two partitions tracing at once could garble an ODB line and nothing else
+oms_buffer.ex.c	line.2	handle	scratch for one trace line, rewritten by every call and returned to the caller that prints it (:2505); holds nothing between calls, and no kind here names that -- two partitions tracing at once could garble an ODB line and nothing else
+oms_buffer.ex.c	line.3	handle	scratch for one trace line, rewritten by every call and returned to the caller that prints it (:2472); holds nothing between calls, and no kind here names that -- two partitions tracing at once could garble an ODB line and nothing else
+oms_buffer.ex.c	omsi_buffer_element_pmohandle	handle	a pool handle from the kernel shim
+oms_buffer.ex.c	omsi_buffer_pmohandle	handle	a pool handle from the kernel shim
+oms_buffer.ex.c	omsi_buffer_pmohandles_defined	handle	once-flag: the three pools were defined
+oms_buffer.ex.c	omsi_buffer_pool_pmohandle	handle	a pool handle from the kernel shim
+oms_dim_stat_support.ex.c	dim_stat_desc_hash_table_ptr	network	the dimensioned statistics registered in this run, by name, one table per statistic type (:106-109, :130, :163)
+oms_dim_stat_support.ex.c	dim_stat_desc_poolmem_handle.1	handle	a pool handle from the kernel shim, defined on first use (:328-334)
+oms_dim_stat_support.ex.c	dim_stat_poolmem_handle.0	handle	a pool handle from the kernel shim, defined on first use (:433-438)
+oms_dl.ex.c	Oms_Dl_Default_Bandwidth_Get	constant	the address of a procedure looked up by name once (:170); the same whatever the network
+oms_dl.ex.c	Oms_Dl_Default_Bw_Delay_Cache	constant	the address of a procedure looked up by name once (:125); the same whatever the network
+oms_dl.ex.c	Oms_Dl_Default_Delay_Get	constant	the address of a procedure looked up by name once (:184); the same whatever the network
+oms_dl.ex.c	Oms_Dl_Default_Metric_Cache	constant	the address of a procedure looked up by name once (:108); the same whatever the network
+oms_dl.ex.c	Oms_Dl_Default_Metric_Get	constant	the address of a procedure looked up by name once (:156); the same whatever the network
+oms_dl.ex.c	Oms_Dl_Vendor_From_String_Get	constant	the address of a procedure looked up by name once (:142); the same whatever the network
+oms_dl.ex.c	dci_redist_dl_load.0	handle	once-flag: the six procedures were looked up (:91, :105)
+oms_path_support.ex.c	OmsC_Path_Table_Handle	network	the path tables of this network, one per path type: the LSPs read from the network's objects and its path file (:64-72, read at :108-255)
+oms_ptree.ex.c	initialization_complete.0	handle	once-flag: the pools, categories and mask table were set up (:231-237)
+oms_ptree.ex.c	oms_ptree_32_bit_masks	constant	the 33 prefix masks, filled by the package initialisation (:257-260)
+oms_ptree.ex.c	oms_ptree_128bit_entry_pmh	handle	a pool or category handle from the kernel shim
+oms_ptree.ex.c	oms_ptree_32bit_entry_pmh	handle	a pool or category handle from the kernel shim
+oms_ptree.ex.c	oms_ptree_generic_entry_cmh	handle	a pool or category handle from the kernel shim
+oms_ptree.ex.c	oms_ptree_node_array_cmh	handle	a pool or category handle from the kernel shim
+oms_ptree.ex.c	oms_ptree_node_pmh	handle	a pool or category handle from the kernel shim
+oms_ptree.ex.c	oms_ptree_pmh	handle	a pool or category handle from the kernel shim
+oms_ptree.ex.c	oms_ptree_route_array_cmh	handle	a pool or category handle from the kernel shim
+oms_ptree.ex.c	oms_ptree_stack_pmh	handle	a pool or category handle from the kernel shim
+oms_rr.ex.c	OmsC_Rr_Callback_Hash_Table_Ptr	network	the record-route callbacks registered in this run, by packet format, each with a process's state pointer (:159, :172-182, read at :229, :294)
+oms_rr.ex.c	first_time.1	handle	once-flag guarding the pool definition at :200-203
+oms_rr.ex.c	init_done	handle	once-flag: the table and the pool were created (:149-170)
+oms_rr.ex.c	pmh.0	handle	a pool handle from the kernel shim (:203-205)
+oms_rr.ex.c	rr_callback_info_pmh	handle	a pool handle from the kernel shim (:160)
+umts_gtp_support.ex.c	hlr_dbase_hash_table	network	the HLR database of this network's subscribers, by address (read at :266; filled by a model not ported)

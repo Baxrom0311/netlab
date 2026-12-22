@@ -298,11 +298,10 @@ public:
     // through schedule_call, which would refuse it as a time in the past. 52 call sites in the
     // 555 sources, none of which keeps the event handle, so none is returned.
     //
-    // WHAT IS OURS AND NOT MEASURED AGAINST THE REFERENCE: the order. Network::run_until delivers
-    // every module's endsim interrupt first and then these calls, each module's in the order it
-    // scheduled them, modules in creation order within a partition. A call scheduled DURING the
-    // end phase runs in a further round of the same phase. Nothing in the reference's sources
-    // states its kernel's order, and no model ported so far depends on it (finding K54).
+    // The order they run in is the reference kernel's, measured: before the endsim interrupts,
+    // in the order scheduled over the whole run. Network::run_until carries the measurement and
+    // what remains ours. Scheduling one while the endsim interrupts are being delivered is
+    // refused, with the reference's sentence as a run error (finding K54).
     KpStatus schedule_call_at_end(int code, std::function<void(void*)> fn, void* arg);
     // True while one of those procedures is running: it is the end-of-simulation phase although
     // the interrupt in hand is a procedure and not an endsim (what op_sim_at_end asks).
@@ -474,6 +473,7 @@ private:
         std::function<void(void*)> fn;
         void* arg = nullptr;
         ProHandle target{};
+        SimTime at{};  // when it was scheduled: the first key of the order they run in
     };
     std::vector<EndCall> end_calls_;  // schedule_call_at_end, in the order scheduled
     bool in_end_call_ = false;
@@ -536,6 +536,12 @@ public:
     // cost one set insertion per object and are never refused.
     bool note_foreign_read(ObjId obj);
     bool note_runtime_write(ObjId obj);
+    // The same exclusion for state that is not an attribute: a table some ported reference code
+    // keeps in a C static and reaches from every partition (finding K50). `name` is the table's;
+    // the answer is false once the table has been WRITTEN during the run and used from more than
+    // one partition, whichever of the two came first -- so a table nobody writes may be read from
+    // everywhere, and one that is written belongs to the partition that writes it.
+    bool note_shared_state_use(std::string_view name, kernel::PartitionId partition, bool write);
     void set_sim_attr(std::string_view name, AttrValue v);
     std::optional<AttrValue> sim_attr(std::string_view name) const;
     // Numeric value of a symbolic attribute value ("Infinity" -> -1.0 for the source's Start
@@ -602,6 +608,9 @@ public:
     SimTime now() const { return sim_->now(); }
     bool started() const { return started_; }
     bool finished() const { return finished_; }
+    // True while the endsim interrupts are being delivered: an end-of-simulation procedure cannot
+    // be scheduled from inside one (Network::run_until says what the reference does).
+    bool delivering_endsim() const { return delivering_endsim_.load(std::memory_order_relaxed); }
     // Ask a module's live processes (or every module's) to run their diagnostic block. This is
     // the caller that the reference's debugger is: the block says what the model wants to say
     // about itself, through the log. Nothing in a run calls it.
@@ -787,6 +796,11 @@ private:
     std::mutex attr_cross_mu_;
     std::set<ObjId> attr_foreign_read_;
     std::set<ObjId> attr_runtime_written_;
+    struct SharedUse {
+        std::set<kernel::PartitionId> partitions;
+        bool written = false;
+    };
+    std::map<std::string, SharedUse, std::less<>> shared_state_use_;
     std::vector<Object> objects_;
     std::vector<std::unique_ptr<ProcessorModule>> mods_;
     std::map<ObjId, std::size_t> mod_index_;
@@ -834,6 +848,7 @@ private:
     std::atomic<std::int64_t> end_ps_{SimTime::max().ps()};
     bool started_ = false;
     bool finished_ = false;
+    std::atomic<bool> delivering_endsim_{false};
     // The instant the run began, which is where every object-attached statistic's series opens.
     SimTime run_start_{};
 };

@@ -14,11 +14,17 @@ extern "C" {
 
 typedef struct PrgT_Log_Store*  PrgT_Log_Store_Handle;
 
+/* kernel_include/prg_log.h:84-94, all eight and in its order. Debug was missing here until
+ * 2026-12-22, which put every other severity one below the reference's (finding K57). */
 typedef enum PrgT_Log_Severity_Type {
-    PrgC_Log_Severity_Information = 0,
-    PrgC_Log_Severity_Notice = 1,
-    PrgC_Log_Severity_Warning = 2,
-    PrgC_Log_Severity_Error = 3
+    PrgC_Log_Severity_Debug = 0,
+    PrgC_Log_Severity_Information,
+    PrgC_Log_Severity_Notice,
+    PrgC_Log_Severity_Warning,
+    PrgC_Log_Severity_Error,
+    PrgC_Log_Severity_Critical,
+    PrgC_Log_Severity_Alert,
+    PrgC_Log_Severity_Emergency
 } PrgT_Log_Severity_Type;
 
 typedef enum PrgT_Log_Value_Type {
