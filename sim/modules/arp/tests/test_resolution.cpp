@@ -149,8 +149,9 @@ TEST_CASE("a resolved entry sends immediately and is refreshed by every use", "[
     CHECK(a->counters().requests_sent == 1);  // no second request
     REQUIRE(a->cache().size() == 1);
     // The entry was created at t = 1, refreshed to 600 by the send at t = 400.5, and then aged
-    // by the two sweeps at t = 405 and t = 410.
-    CHECK(a->cache().at(0).age == 590);
+    // by the sweep at t = 405. The sweep at t = 410 is at exactly the duration and never runs:
+    // the reference never executes an event at exactly the duration (finding K60). Until 2026-12-22 this was 590.
+    CHECK(a->cache().at(0).age == 595);
     REQUIRE(t.a->mac_hooks->sent.size() == 3);
     CHECK(t.a->mac_hooks->sent[2].at == sec(400.5));  // sent in the same event, no extra delay
     CHECK(t.a->mac_hooks->sent[2].dest_addr == 2);

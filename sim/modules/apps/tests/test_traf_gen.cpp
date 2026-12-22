@@ -59,7 +59,9 @@ TEST_CASE("simple_source with the shipped defaults", "[trafgen]") {
     g.run(20);
     CHECK(g.net.errors().empty());
     const auto times = g.send_times();
-    REQUIRE(times.size() == 11);  // t = 10, 11, ... 20
+    // t = 10, 11, ... 19. The packet due at t = 20 is at exactly the duration and is never
+    // generated: the reference never executes an event at exactly the duration (finding K60). 11 until 2026-12-22.
+    REQUIRE(times.size() == 10);
     for (std::size_t i = 0; i < times.size(); ++i) CHECK_THAT(times[i], WithinAbs(10.0 + static_cast<double>(i), 1e-9));
     for (const auto& s : g.stat("Generator.Packet Size (bits)")) CHECK(s.value == 1024);
     // The interarrival statistic is written by the transition executive from the value the

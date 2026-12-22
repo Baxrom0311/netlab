@@ -1472,7 +1472,22 @@ Result<void> Network::run(kernel::Simulation& sim, SimTime until, SimTime progre
             on_progress(t);
         }
     }
-    if (auto r = sim.run_until(until); !r) return fail(Errc::Kernel, std::string(kernel::to_string(r.error())));
+    // The last step stops short of `until`: the reference ends a run when its clock would have
+    // to ADVANCE to a time at or past the duration, so an event at exactly the duration is never
+    // executed (finding K60). MEASURED on the reference kernel with the probe
+    // ~/netlab-oracles/opnet/ema/src/NLENDmk.em.c: a self interrupt for t = 1.0 under
+    // -duration 1, for 0.5 under -duration 0.5 and for 0.25 under -duration 0.25 produce no line,
+    // while the one before each does. Whatever is still queued for that instant is left
+    // unexecuted.
+    // A run of NO duration is the same rule and looks like the opposite: the clock never has to
+    // advance, so everything at the starting instant runs -- under -duration 0 both begsim
+    // interrupts and a self interrupt one of them scheduled for the current time all printed
+    // (mode 9), and then the end.
+    if (until == I.run_start) {
+        if (auto r = sim.run_until(until); !r) return fail(Errc::Kernel, std::string(kernel::to_string(r.error())));
+    } else if (auto r = sim.run_before(until); !r) {
+        return fail(Errc::Kernel, std::string(kernel::to_string(r.error())));
+    }
     if (progress_interval.ps() > 0 && on_progress) on_progress(until);
     for (NodeIndex n = 0; n < I.nodes.size(); ++n)
         for (ModuleIndex m = 0; m < I.nodes[n].modules.size(); ++m)
