@@ -191,11 +191,17 @@ a procedure of its own, `kp::schedule_call_at_endsim`, so that a time and the ma
 taken for each other; the C shim maps the one onto the other. `Network::run_until(end, final)`
 runs such procedures in its end phase, at the end time, as the process that scheduled them, with
 `op_intrpt_type()` = procedure and `op_sim_at_end()` true; one that is never reached because the
-run is not final stays scheduled. **The order is ours:** every module's endsim interrupt first,
-then the procedures in module creation order and, within a module, the order they were scheduled;
-a procedure that schedules another for the end gets a further round, and 64 rounds is reported as
-an error. Nothing in the reference's sources states its kernel's order and it has not been
-measured on the reference. No event handle is returned, because none of the 52 sites keeps one.
+run is not final stays scheduled. **The order is the reference kernel's, measured** (2026-12-22,
+OPNET Modeler 14.5.A, the probe `~/netlab-oracles/opnet/ema/src/NLENDmk.em.c`; finding K54 has
+the captures): the procedures first, one at a time, in the order they were scheduled over the
+whole run and not grouped by module; one scheduled from inside a procedure behind all of those;
+then every module's endsim interrupt; and one scheduled from inside an endsim interrupt is
+refused with the kernel's own sentence and never runs. Until that measurement the interrupts ran
+first here. Three things remain ours and are named: two modules scheduling at the same instant
+are ordered by module creation; 64 rounds of procedures scheduling procedures is reported as an
+error; and the reference loses one endsim interrupt per procedure scheduled during the end,
+which is not reproduced (K59). An event at exactly the duration is K60. No event handle is
+returned, because none of the 52 sites keeps one.
 
 `op_intrpt_disable(type, index, ...)` / `op_intrpt_enable` / `op_intrpt_enable_all` (the Ethernet
 deference model disables its statistic-wire interrupts during the interframe gap): a disabled

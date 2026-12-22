@@ -279,12 +279,15 @@ before had compiled against without noticing:
   1/0: failure is zero, success is not, and the reference tests a code as a condition. K55.
 - `OPC_INTRPT_SCHED_CALL_ENDSIM` was infinity and nothing looked for it, so every procedure a
   ported model scheduled for the end of the run logged an error and never ran. K54. The process
-  module has `schedule_call_at_endsim` now; **the order it runs them in is ours and unmeasured.**
+  module has `schedule_call_at_endsim` now. The order was ours and wrong; it has since been
+  measured on the reference and adopted (procedures first, as scheduled; then the interrupts).
 - `op_ev_valid` answered true for an event that had already executed. The reference's CPU frees a
-  block twice if that is so, and under ASan it did. K56, fixed at the C boundary only.
+  block twice if that is so, and under ASan it did. K56, first fixed at the C boundary only and
+  then in `kp::op_ev_valid` itself, to the meaning measured on the reference.
 - Three declarations disagreed with the kernel's prototypes, and 52 procedures the shim refuses
   "for want of an analogue" have one in `kp.cpp`. K52;
-  `sim/tools/opnet/census/no_analogue_vs_kp.py` lists them and they have not been read one by one.
+  `sim/tools/opnet/census/no_analogue_vs_kp.py` lists them. They have since been read one by
+  one: 33 wired, 17 refused each with its reason, 2 never the reference's.
 
 **What is refused, by name.** A CPU in each of two partitions
 (`netlab_refport_refuses_cpu_two_partitions`): four first-call caches in function statics, K50's

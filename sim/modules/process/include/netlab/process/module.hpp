@@ -298,11 +298,10 @@ public:
     // through schedule_call, which would refuse it as a time in the past. 52 call sites in the
     // 555 sources, none of which keeps the event handle, so none is returned.
     //
-    // WHAT IS OURS AND NOT MEASURED AGAINST THE REFERENCE: the order. Network::run_until delivers
-    // every module's endsim interrupt first and then these calls, each module's in the order it
-    // scheduled them, modules in creation order within a partition. A call scheduled DURING the
-    // end phase runs in a further round of the same phase. Nothing in the reference's sources
-    // states its kernel's order, and no model ported so far depends on it (finding K54).
+    // The order they run in is the reference kernel's, measured: before the endsim interrupts,
+    // in the order scheduled over the whole run. Network::run_until carries the measurement and
+    // what remains ours. Scheduling one while the endsim interrupts are being delivered is
+    // refused, with the reference's sentence as a run error (finding K54).
     KpStatus schedule_call_at_end(int code, std::function<void(void*)> fn, void* arg);
     // True while one of those procedures is running: it is the end-of-simulation phase although
     // the interrupt in hand is a procedure and not an endsim (what op_sim_at_end asks).
@@ -474,6 +473,7 @@ private:
         std::function<void(void*)> fn;
         void* arg = nullptr;
         ProHandle target{};
+        SimTime at{};  // when it was scheduled: the first key of the order they run in
     };
     std::vector<EndCall> end_calls_;  // schedule_call_at_end, in the order scheduled
     bool in_end_call_ = false;
@@ -584,6 +584,9 @@ public:
     SimTime now() const { return sim_->now(); }
     bool started() const { return started_; }
     bool finished() const { return finished_; }
+    // True while the endsim interrupts are being delivered: an end-of-simulation procedure cannot
+    // be scheduled from inside one (Network::run_until says what the reference does).
+    bool delivering_endsim() const { return delivering_endsim_.load(std::memory_order_relaxed); }
     // Ask a module's live processes (or every module's) to run their diagnostic block. This is
     // the caller that the reference's debugger is: the block says what the model wants to say
     // about itself, through the log. Nothing in a run calls it.
@@ -803,6 +806,7 @@ private:
     std::atomic<std::int64_t> end_ps_{SimTime::max().ps()};
     bool started_ = false;
     bool finished_ = false;
+    std::atomic<bool> delivering_endsim_{false};
     // The instant the run began, which is where every object-attached statistic's series opens.
     SimTime run_start_{};
 };

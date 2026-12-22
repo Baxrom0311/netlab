@@ -721,7 +721,12 @@ void* op_intrpt_state_ptr_get(void) { return kp::op_intrpt_state_ptr_get().value
     // run ends, so the handle returned is the invalid one; none of the reference's 52 sites keeps
     // it. A refusal is NOT swallowed: the procedure would silently never run.
     if (time == static_cast<double>(OPC_INTRPT_SCHED_CALL_ENDSIM)) {
-        if (!kp::schedule_call_at_endsim(code, [proc, code](void* a) { if (proc) proc(a, code); }, state_ptr))
+        // One refusal IS the reference's: from inside an endsim interrupt its kernel logs
+        // `Cannot schedule endsim procedure call during delivery of ENDSIM interrupts` and goes
+        // on (measured; Network::run_until has the provenance). The process layer has recorded
+        // that as a run error, so it is not swallowed here either.
+        if (!kp::schedule_call_at_endsim(code, [proc, code](void* a) { if (proc) proc(a, code); }, state_ptr) &&
+            !kp::op_sim_at_end())
             unimplemented("op_intrpt_schedule_call (OPC_INTRPT_SCHED_CALL_ENDSIM outside a running simulation)");
         return out_ev(np::Evhandle{});
     }
@@ -747,20 +752,10 @@ void* op_intrpt_state_ptr_get(void) { return kp::op_intrpt_state_ptr_get().value
 int op_intrpt_clear_self(void) { return static_cast<int>(kp::op_intrpt_clear_self().value_or(0)); }
 
 // ---- op_ev_* ----------------------------------------------------------------------------------
-// op_ev_valid is FALSE for an event that has already executed or been cancelled, and for the one
-// executing now. kp::op_ev_valid answers "was this handle ever issued", which stays true for
-// ever, and until 2026-12-22 this procedure passed that through. The reference's own source
-// settles which it is: utilities/oms/oms_resource_support.ex.c keeps the handle of a CPU's next
-// completion and never clears it, and on the next job it runs (:390-394)
-//     if (op_ev_valid (next_due_evhandle)) { op_ev_cancel (...); op_prg_mem_free (..._infoptr); }
-// where `_infoptr` is the block utilities/oms/oms_simple_cpu.pr.c:426 ALREADY freed when that
-// completion executed. Were the handle of an executed event still valid, every server in the
-// reference would free that block twice on its second job; here it did, under ASan, the first
-// time a job followed a completed one (finding K56). So: issued AND still pending.
-::Boolean op_ev_valid(::Evhandle h) {
-    const auto e = in_ev(h);
-    return kp::op_ev_valid(e) && kp::op_ev_pending(e).value_or(false);
-}
+// kp::op_ev_valid carries the meaning and the measurement behind it (finding K56). Between
+// 2026-12-22's two rounds this procedure had its own, "issued AND still pending", which was
+// wrong for the event being executed: the reference answers TRUE for that one.
+::Boolean op_ev_valid(::Evhandle h) { return kp::op_ev_valid(in_ev(h)); }
 ::Boolean op_ev_pending(::Evhandle h) { const auto e = in_ev(h); return kp::op_ev_pending(e).value_or(false); }
 ::Compcode op_ev_cancel(::Evhandle h) { const auto e = in_ev(h); return ok_fail(kp::op_ev_cancel(e).has_value()); }
 ::Compcode op_ev_cancel_if_pending(::Evhandle h) {
@@ -1095,19 +1090,74 @@ int op_pk_fd_size(const ::Packet* p, int i) {
                          : OPC_COMPCODE_FAILURE;
 }
 
+// The second argument of both procedures is a packet FORMAT name, not a field name:
+// pk_prim_prototypes.h:116-122 calls it `format_name`, and of the 24 call sites of the access form
+// in the 555 sources 20 pass "bgutil_tracer", 2 "demand_info" and oms_rr.ex.c:239 a format a
+// callback was registered for. Until 2026-12-22 both took it for the name of a packet-valued
+// FIELD; the first reference caller to reach either was oms_rr_route_pkt_get, and it found
+// nothing (finding K62).
+//
+// The 24th site is ip/ip_qos_support.ex.c:1146, which passes "data". There is a FIELD of that
+// name in ip_dgram_v4 and no format of that name in the installation (`find ~/opnet_std/std
+// -iname data.pk.m` is empty, where bgutil_tracer.pk.m and demand_info.pk.m exist). Read with the
+// kernel's prototype that call always fails and the `&&` it stands in skips the tracer's port
+// information without a word; whether the kernel is more forgiving than its header is
+// UNVERIFIED, and that file is not ported.
+//
+// "Encapsulated" in the reference is "carried in a packet-valued field, at any depth"; here it is
+// that or this product's own payload chain. The search is depth first: the packet's payload, its
+// format's packet fields in declaration order, then its numbered packet fields in index order.
+namespace {
+const npk::Packet* encapsulated_of_format(const npk::Packet& outer, std::string_view format) {
+    const auto matches = [format](const npk::Packet& candidate) {
+        return candidate.valid() && candidate.format() && candidate.format()->name() == format;
+    };
+    const auto descend = [&](const npk::Packet& inner) -> const npk::Packet* {
+        if (!inner.valid()) return nullptr;
+        return matches(inner) ? &inner : encapsulated_of_format(inner, format);
+    };
+    if (!outer.valid()) return nullptr;
+    if (const npk::Packet* inner = outer.payload(); inner != nullptr)
+        if (const npk::Packet* found = descend(*inner)) return found;
+    const auto in_value = [&](const npk::Value& v) -> const npk::Packet* {
+        if (v.index() != 5) return nullptr;
+        const auto& nested = std::get<5>(v);
+        return nested ? descend(*nested) : nullptr;
+    };
+    if (outer.format()) {
+        const std::size_t count = outer.format()->fields().size();
+        for (std::size_t i = 0; i < count; ++i)
+            if (outer.format()->fields()[i].kind == npk::FieldKind::Packet)
+                if (const npk::Packet* found = in_value(outer.rec().at(i))) return found;
+    }
+    for (const auto& s : outer.rec().sparse())
+        if (const npk::Packet* found = in_value(s.value)) return found;
+    return nullptr;
+}
+}  // namespace
+
+// REMOVING an encapsulated packet by format has no call site in the 555 sources, and what it
+// should leave behind in the field it came out of is not something a header settles. With a
+// format name it is refused by name; with none it is this product's own payload form.
 ::Compcode op_pk_encap_pk_get(::Packet* p, const char* f, ::Packet** out) {
     if (!p) return OPC_COMPCODE_FAILURE;
-    auto r = (f && *f) ? kp::op_pk_nfd_get_pkt(*pk(p), f) : kp::op_pk_encap_pk_get(*pk(p));
+    if (f && *f)
+        unimplemented("op_pk_encap_pk_get (with a format name) -- no reference source calls it, and what the "
+                      "outer packet's field holds afterwards is unknown");
+    auto r = kp::op_pk_encap_pk_get(*pk(p));
     if (!r) return OPC_COMPCODE_FAILURE;
     if (out) *out = cpk(new npk::Packet(std::move(*r)));
     return OPC_COMPCODE_SUCCESS;
 }
+// What comes back is a COPY of the encapsulated packet, as it is for op_pk_nfd_access_pkt: a
+// nested packet is immutable here (packet/value.hpp), so what a model writes through this handle
+// does not reach the outer packet. In the reference it does. Part of K62, and open.
 ::Compcode op_pk_encap_pk_access(const ::Packet* p, const char* f, ::Packet** out) {
     if (!p) return OPC_COMPCODE_FAILURE;
     if (f && *f) {
-        auto r = kp::op_pk_nfd_access_pkt(*pk(p), f);
-        if (!r) return OPC_COMPCODE_FAILURE;
-        if (out) *out = cpk(new npk::Packet(std::move(*r)));
+        const npk::Packet* found = encapsulated_of_format(*pk(p), f);
+        if (found == nullptr) return OPC_COMPCODE_FAILURE;
+        if (out) *out = cpk(new npk::Packet(*found));
         return OPC_COMPCODE_SUCCESS;
     }
     auto r = kp::op_pk_encap_pk_access(*pk(p));
@@ -1651,6 +1701,15 @@ void* op_pro_modmem_access(void) { return kp::op_pro_modmem_access().value_or(nu
         rc = ok_fail(kp::op_ici_attr_set_str(*ici(i), sv(attr_name), sv(s)).has_value());
     } else if (*kind == npk::FieldKind::UInt || *kind == npk::FieldKind::Int) {
         rc = ok_fail(kp::op_ici_attr_set_int32(*ici(i), sv(attr_name), va_arg(ap, int)).has_value());
+    } else if (*kind == npk::FieldKind::Packet) {
+        // A `structure` attribute the product declares as a packet: ip/ip_rte_slot.ex.c:44 hands a
+        // Packet* from one slot process to another this way (the installation's ip_rte_slot.ic.m
+        // declares `packet` as structure, default OPC_NIL). The ICI takes a COPY and the caller's
+        // handle stays the caller's: in the reference the receiver gets the very pointer and
+        // destroys it, so here the sender's handle is never destroyed -- K58's open half, one
+        // handle per forwarded packet.
+        const ::Packet* p = va_arg(ap, const ::Packet*);
+        rc = p ? ok_fail(ici(i)->set_packet(sv(attr_name), *pk(p)).has_value()) : OPC_COMPCODE_FAILURE;
     } else {
         va_end(ap);
         unimplemented("op_ici_attr_set (structure attribute)");
@@ -1689,6 +1748,10 @@ void* op_pro_modmem_access(void) { return kp::op_pro_modmem_access().value_or(nu
     } else if (const auto* u = std::get_if<std::uint64_t>(&*current)) {
         auto* out = va_arg(ap, int*);
         if (out) { *out = static_cast<int>(*u); rc = OPC_COMPCODE_SUCCESS; }
+    } else if (const auto* nested = std::get_if<npk::NestedPacket>(&*current)) {
+        // The receiving side of the packet attribute above: a handle of the receiver's own.
+        auto** out = va_arg(ap, ::Packet**);
+        if (out && *nested && (*nested)->valid()) { *out = cpk(new npk::Packet(**nested)); rc = OPC_COMPCODE_SUCCESS; }
     } else {
         va_end(ap);
         unimplemented("op_ici_attr_get (structure attribute)");
@@ -1771,7 +1834,8 @@ void* op_pro_modmem_access(void) { return kp::op_pro_modmem_access().value_or(nu
 // and the reference's call sites. Thirty-three are wired below. Seventeen stay refused, each with
 // the reason in the message it aborts with, because the KP of that name does NOT do what the
 // reference's prototype requires -- a body existing was never the question. Two were never the
-// reference's procedures at all and are gone from opnet.h. sim/docs/refport.md has the table.
+// reference's procedures at all and are gone from opnet.h. Finding K52 in
+// sim/docs/reference-findings.md has the table.
 #define NETLAB_REFUSED(_ret, _name, _params, _why) \
     _ret _name _params { unimplemented(#_name " -- " _why); }
 
@@ -2045,10 +2109,13 @@ void op_sar_rsmbuf_pk_flush(::Sbhandle buf, double flush_time) {
 // -- the seventeen that stay refused. The KP of each name has a body; it is the wrong body for
 // the reference's prototype, and the reason is what the abort prints.
 #define NETLAB_K6 "finding K6: the reference's field owns the block through the copy and dealloc procedures it is given; the KP of this name stores a bare pointer and has neither, so a copied packet would share the block and two destroys would free it twice"
-NETLAB_REFUSED(::Compcode, op_pk_nfd_set_ptr, (::Packet*, const char*, void*, void*, void*, unsigned), NETLAB_K6)
+NETLAB_REFUSED(::Compcode, op_pk_nfd_set_ptr,
+               (::Packet*, const char*, void*, ::SimT_Pk_Fd_Struct_Copy_Proc, ::SimT_Pk_Fd_Struct_Dealloc_Proc, int), NETLAB_K6)
 NETLAB_REFUSED(::Compcode, op_pk_nfd_get_ptr, (const ::Packet*, const char*, void**), NETLAB_K6)
 NETLAB_REFUSED(::Compcode, op_pk_nfd_access_read_only_ptr, (const ::Packet*, const char*, const void**), NETLAB_K6)
-NETLAB_REFUSED(::Compcode, op_pk_fd_set_ptr, (::Packet*, int, void*, int, void*, void*, unsigned), NETLAB_K6)
+NETLAB_REFUSED(::Compcode, op_pk_fd_set_ptr,
+               (::Packet*, int, void*, OpT_Packet_Size, ::SimT_Pk_Fd_Struct_Copy_Proc, ::SimT_Pk_Fd_Struct_Dealloc_Proc, int),
+               NETLAB_K6)
 NETLAB_REFUSED(::Compcode, op_pk_fd_get_ptr, (const ::Packet*, int, void**), NETLAB_K6)
 NETLAB_REFUSED(::Compcode, op_pk_fd_access_ptr, (const ::Packet*, int, void**), NETLAB_K6)
 NETLAB_REFUSED(::Compcode, op_pk_fd_access_read_only_ptr, (const ::Packet*, int, const void**), NETLAB_K6)

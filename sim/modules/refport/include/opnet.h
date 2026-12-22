@@ -84,7 +84,20 @@ typedef OpT_Int64       OpT_Sar_Size;    /* p_sr_type.h:37 */
 typedef int             Anmid;
 typedef int             Andid;
 typedef OpT_Sar_Size    SimT_Sar_Size;
+/* The kernel's type is `void* (*) (void* org_ptr, size_t size)` (p_pk_type.h:79). The reference's
+ * own copy procedures are NOT of that type on this host: oms_rr.ex.c:399 is
+ * `(void*, unsigned)`, as are gna_apptrack_id_copy, wlan_pk_dhstruct_copy and tdma_pk_dhstruct_copy,
+ * and sip_call_info_fdstruct_copy_proc takes no size at all. On the 32-bit host they were written
+ * for `size_t` IS `unsigned`; here it is not, and with the prototype spelled out five reference
+ * sources stop compiling (port_gap --mode syntax 475 -> 471, measured 2026-12-22). So in C the
+ * parameter list is left open, which is what the reference's sources actually require of it.
+ * Nothing calls through this type yet (finding K6); whatever does must know which of the three
+ * shapes it was handed. */
+#ifdef __cplusplus
 typedef void*           (*SimT_Pk_Fd_Struct_Copy_Proc) (void* org_ptr, size_t size);
+#else
+typedef void*           (*SimT_Pk_Fd_Struct_Copy_Proc) ();
+#endif
 typedef struct SimT_Apptrack_State* Apptrackhandle;
 typedef void*           Modulation_Handle;
 typedef void*           Pattern_Handle;
@@ -944,8 +957,12 @@ extern Compcode     op_pk_nfd_set_dbl (Packet* pkptr, const char* field_name, do
 extern Compcode     op_pk_nfd_set_objid (Packet* pkptr, const char* field_name, Objid value);
 extern Compcode     op_pk_nfd_set_pkid (Packet* pkptr, const char* field_name, OpT_Packet_Id value);
 extern Compcode     op_pk_nfd_set_pkt (Packet* pkptr, const char* field_name, Packet* value);
+/* pk_prim_prototypes.h:291-294. The two procedures were `void*` here until 2026-12-22, which no
+ * caller noticed because the callers ported so far use the variadic form; oms_rr.ex.c:352 passes
+ * functions, and ISO C does not convert those to `void*` (finding K52). */
 extern Compcode     op_pk_nfd_set_ptr (Packet* pkptr, const char* field_name, void* value,
-                                       void* copy_proc, void* destroy_proc, unsigned size_bytes);
+                                       SimT_Pk_Fd_Struct_Copy_Proc copy_proc,
+                                       SimT_Pk_Fd_Struct_Dealloc_Proc dealloc_proc, int alloc_size);
 extern Compcode     op_pk_nfd_get_int32 (const Packet* pkptr, const char* field_name, OpT_Int32* value_ptr);
 extern Compcode     op_pk_nfd_get_int64 (const Packet* pkptr, const char* field_name, OpT_Int64* value_ptr);
 extern Compcode     op_pk_nfd_get_dbl (const Packet* pkptr, const char* field_name, double* value_ptr);
@@ -971,8 +988,10 @@ extern Compcode     op_pk_fd_set_dbl (Packet* pkptr, int index, double value, in
 extern Compcode     op_pk_fd_set_objid (Packet* pkptr, int index, Objid value, int size_bits);
 extern Compcode     op_pk_fd_set_pkid (Packet* pkptr, int index, OpT_Packet_Id value, int size_bits);
 extern Compcode     op_pk_fd_set_pkt (Packet* pkptr, int index, Packet* value, int size_bits);
-extern Compcode     op_pk_fd_set_ptr (Packet* pkptr, int index, void* value, int size_bits,
-                                      void* copy_proc, void* destroy_proc, unsigned size_bytes);
+/* pk_prim_prototypes.h:188-191. */
+extern Compcode     op_pk_fd_set_ptr (Packet* pkptr, int index, void* value, OpT_Packet_Size field_size,
+                                      SimT_Pk_Fd_Struct_Copy_Proc copy_proc,
+                                      SimT_Pk_Fd_Struct_Dealloc_Proc dealloc_proc, int alloc_size);
 /* The third argument is a SIZE, not a value: pk_prim_prototypes.h:180-181 is
  * `prim_pk_fd_set_info (SimT_Packet*, int field_index, OpT_Packet_Size field_size)`, and the one
  * call site passes 0 (ip/ip_rte_support.ex.c:2140). It was `void* value` here (finding K52). */

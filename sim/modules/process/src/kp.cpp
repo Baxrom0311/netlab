@@ -4,6 +4,7 @@
 #include <cctype>
 #include <charconv>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -324,7 +325,29 @@ KpStatus op_intrpt_type_register(IntrptType type, ProHandle p) {
 
 // ---- events ----------------------------------------------------------------------------------
 
-bool op_ev_valid(const Evhandle& h) { return h.valid(); }
+// "Does this handle name an event the kernel still holds": true while the event is pending and
+// while it is the one being executed, false once it has executed or been cancelled, false for a
+// handle that was never assigned. MEASURED 2026-12-22 on OPNET Modeler 14.5.A with the probe
+// ~/netlab-oracles/opnet/ema/src/NLENDmk.em.c (every mode prints the same five lines):
+//     never-assigned 0, pending 1, executing 1 (asked of the stored handle and of
+//     op_ev_current ()), executed 0, cancelled 0.
+// Until then this answered `h.valid()` -- "was this handle ever issued", true for ever -- and
+// the reference's own source already said that was wrong: utilities/oms/oms_resource_support.ex.c
+// :390-394 guards the cancel-and-free of an executed event's record with it (finding K56).
+//
+// It needs the kernel, so it needs a process context. Asked outside one it cannot answer, and
+// it does not guess: a test that wants to know asks the module (ProcessorModule::ev_pending).
+bool op_ev_valid(const Evhandle& h) {
+    if (!h.valid()) return false;
+    ProcessorModule* m = cur();
+    if (m == nullptr) {
+        std::fputs("netlab: op_ev_valid asked about an issued handle outside a process context; only the kernel "
+                   "knows whether its event still exists\n", stderr);
+        std::abort();
+    }
+    if (m->current_interrupt() != nullptr && m->current_evhandle() == h) return true;
+    return m->ev_pending(h);
+}
 KpResult<bool> op_ev_pending(const Evhandle& h) {
     NETLAB_KP_CTX(m);
     return m->ev_pending(h);
