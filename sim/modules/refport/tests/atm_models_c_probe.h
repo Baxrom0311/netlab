@@ -32,6 +32,21 @@ typedef struct AmSelfdescSeen {
 
 void am_selfdesc_probe(AmSelfdescSeen* s);
 
+/* The VC table as the stand-in for call control's hard-PVC set-up on a transit switch left it. */
+typedef struct AmPvcSeen {
+    int state_found;
+    int out_vc_allocated, in_vp_was_free, in_vp_allocated, in_vc_was_free, in_vp_supported, in_vc_allocated;
+    int in_next_port, in_next_vpi, in_next_vci, in_forward;
+    int out_next_port, out_next_vpi, out_next_vci, out_forward;
+    int in_conn_type, out_conn_type, in_call_status;
+    int out_port_calls, in_port_calls;
+} AmPvcSeen;
+
+/* Cross-connects (in_port, in_vpi, in_vci) to (out_port, AMSC_ATM_DEFAULT_VPI, out_vci) for one
+ * UBR PVC with the given peak cell rate, the way ams_atm_call_control.pr.c does on a transit node.
+ * Called from a process on the switch's node, after the ATM layer has registered its state. */
+void am_pvc_crossconnect(int in_port, int in_vpi, int in_vci, int out_port, int out_vci, double pcr, AmPvcSeen* s);
+
 #if defined(__cplusplus)
 }
 #endif

@@ -1,6 +1,6 @@
 // The formats the reference's ATM translator, switch and layer create, declared for the product.
 // PROVENANCE: the code is ours; every field name, type, size and default is the reference's, read
-// from atm/ams_atm_cell.pk.m, atm/ams_neighbor_notify.ic.m and atm/ams_qos.ic.m of OPNET Modeler
+// from atm/ams_atm_cell.pk.m, atm/ams_neighbor_notify.ic.m, atm/ams_qos.ic.m and atm/ams_atm_handle.ic.m of OPNET Modeler
 // 14.5 (`strings -n 1`: name, type, size, default, set flag).
 //
 // `ams_atm_cell` is the reference's and NOT this product's `atm_cell` (sim/modules/atm,
@@ -52,9 +52,15 @@ packet::Status register_atm_formats(packet::FormatRegistry& reg) {
     FormatDef qos;
     qos.name = "ams_qos";
     qos.fields = {FieldDef::real("arrival_time", 0.0), FieldDef::real("virtual_arrival_time", 0.0)};
+    // atm/ams_atm_handle.ic.m: `call desc pointer` and `AAL prohandle` are structures, held as
+    // pointers the way `data ptr` is; `Payload Type` an integer, default 0.
+    FormatDef handle;
+    handle.name = "ams_atm_handle";
+    handle.fields = {FieldDef::uint_("call desc pointer", 64), FieldDef::uint_("AAL prohandle", 64),
+                     FieldDef::int_("Payload Type", 0, 0)};
     register_pk_carried_struct("ams_atm_cell", "header fields", kCellHeaderStructBytes);
     packet::Status first;
-    for (FormatDef* d : {&cell, &notify, &qos})
+    for (FormatDef* d : {&cell, &notify, &qos, &handle})
         if (auto r = reg.add_shared(std::move(*d)); !r && first) first = std::unexpected(r.error());
     return first;
 }

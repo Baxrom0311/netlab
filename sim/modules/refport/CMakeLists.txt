@@ -826,7 +826,7 @@ set_source_files_properties(tests/atm_tier2_c_probe.c
 set_source_files_properties(tests/atm_models_c_probe.c
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 # netlab_atm: tests/test_atm_tier2.cpp runs the reference's GCRA and ours on one cell sequence.
-target_link_libraries(netlab_refport_tests PRIVATE netlab_refport netlab_atm netlab_model_json Catch2::Catch2WithMain)
+target_link_libraries(netlab_refport_tests PRIVATE netlab_refport netlab_atm netlab_model_json netlab_ethernet Catch2::Catch2WithMain)
 target_compile_definitions(netlab_refport_tests PRIVATE
   NLM_DEVICE_LIB_DIR="${CMAKE_SOURCE_DIR}/modules/model/library/devices")
 add_test(NAME netlab_refport_tests COMMAND netlab_refport_tests)

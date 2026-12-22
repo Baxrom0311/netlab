@@ -11,6 +11,8 @@
 #include "json_codec.hpp"
 #include "netlab/refport/ref_process.hpp"
 #include "script_process.hpp"
+#include "../src/ref_prm_defaults.hpp"
+#include "netlab/ethernet/transceiver.hpp"
 extern "C" {
 #include "atm_models_c_probe.h"
 }
@@ -124,4 +126,168 @@ TEST_CASE("ams_atm_cell: the header is carried, written through in place, and co
     // left to access.
     CHECK(s.bits_after_get == 384);
     CHECK(s.access_after_get_rc == 0);
+}
+
+namespace {
+// atm/atm4_crossconn_adv.nd.m, as the device library holds it: ATM_layer, ATM_switch and
+// ATM_trans with their stream indices, pr_0..3 into ATM_trans 0..3 and ATM_switch 0..3 out to
+// pt_0..3. The AAL, signalling, routing and call-control modules are left out; the script module
+// stands in for call control.
+struct SwitchNode {
+    process::ObjId layer{}, sw{}, trans{};
+    process::ObjId pr[4]{}, pt[4]{};
+    process::ObjId end[4]{};  // the far end of port i: an end station's processor
+};
+
+// An end station: sends what its script gives it, counts what arrives. PROVENANCE: ours.
+struct EndSeen {
+    int arrived[4]{};
+    std::vector<std::pair<int, int>> vpi_vci[4];
+    std::vector<std::int64_t> at_ps[4];
+};
+EndSeen* g_end_seen = nullptr;
+class AtmEnd final : public process::Process {
+public:
+    const process::FsmDef& fsm() const override {
+        static const process::FsmDef def = [] {
+            process::FsmDef d;
+            d.model = "test_atm_end";
+            d.initial = "idle";
+            d.states = {{"idle", false, "", "take", "count an arriving cell"}};
+            d.transitions = {{"idle", "idle", "", "", "tr_0"}};
+            d.intrpts.begsim = true;
+            return d;
+        }();
+        return def;
+    }
+    void bind(process::Binder& b) override { b.exec("take", &AtmEnd::take); }
+
+private:
+    void take() {
+        namespace kp = process::kp;
+        const process::Interrupt& in = intrpt();
+        if (in.type != process::IntrptType::Stream) return;
+        auto pk = kp::op_pk_get(in.strm);
+        if (!pk || !g_end_seen) return;
+        const auto self = *kp::op_id_self();
+        const auto name = *kp::op_ima_obj_hname_get(self);
+        const int port = name[1] - '0';  // node "e<port>"
+        g_end_seen->arrived[port] += 1;
+        g_end_seen->at_ps[port].push_back(kp::op_sim_time()->ps());
+    }
+};
+
+SwitchNode build_switch_node(process::Network& net, process::ObjId node) {
+    using process::ModuleKind;
+    auto add = [&](std::string name, const char* pm, ModuleKind k) {
+        process::ModuleAttrs a;
+        if (pm) a.process_model = pm;
+        auto m = net.add_module(node, std::move(name), k, a);
+        REQUIRE(m.has_value());
+        return *m;
+    };
+    auto strm = [&](process::ObjId a, int ai, process::ObjId b, int bi) {
+        process::StreamAttrs s;
+        s.src_index = ai;
+        s.dest_index = bi;
+        REQUIRE(net.add_stream(a, b, s).has_value());
+    };
+    SwitchNode n;
+    n.layer = add("ATM_layer", "ams_atm_layer_v3", ModuleKind::Processor);
+    n.sw = add("ATM_switch", "ams_atm_sw_v3", ModuleKind::Processor);
+    n.trans = add("ATM_trans", "ams_atm_trans_v3", ModuleKind::Processor);
+    for (int i = 0; i < 4; ++i) {
+        n.pr[i] = add("pr_" + std::to_string(i), "eth_pt_rx", ModuleKind::PtRx);
+        n.pt[i] = add("pt_" + std::to_string(i), "eth_pt_tx", ModuleKind::PtTx);
+    }
+    for (int i = 0; i < 4; ++i) strm(n.pr[i], 0, n.trans, i);
+    strm(n.trans, 0, n.layer, 0);
+    strm(n.trans, 2, n.sw, 1);
+    strm(n.layer, 0, n.sw, 0);
+    for (int i = 0; i < 4; ++i) strm(n.sw, i, n.pt[i], 0);
+    // The far ends, one per port, on 155.52 Mbit/s duplex links of 1 us.
+    process::LinkAttrs la;
+    la.data_rate = 155.52e6;
+    la.delay = netlab::SimTime::from_us(1);
+    for (int i = 0; i < 4; ++i) {
+        const auto e = net.add_node("e" + std::to_string(i));
+        REQUIRE(e.has_value());
+        process::ModuleAttrs a;
+        a.process_model = "test_atm_end";
+        auto end = net.add_module(*e, "end", ModuleKind::Processor, a);
+        a.process_model = "eth_pt_tx";
+        auto tx = net.add_module(*e, "pt_0", ModuleKind::PtTx, a);
+        a.process_model = "eth_pt_rx";
+        auto rx = net.add_module(*e, "pr_0", ModuleKind::PtRx, a);
+        REQUIRE((end && tx && rx));
+        n.end[i] = *end;
+        strm(*end, 0, *tx, 0);
+        strm(*rx, 0, *end, 0);
+        net.set_attr(n.pt[i], "data rate", process::AttrValue{la.data_rate});
+        net.set_attr(n.pr[i], "data rate", process::AttrValue{la.data_rate});
+        net.set_attr(*tx, "data rate", process::AttrValue{la.data_rate});
+        net.set_attr(*rx, "data rate", process::AttrValue{la.data_rate});
+        REQUIRE(net.add_link("l" + std::to_string(i), process::LinkEnds{n.pt[i], n.pr[i], *tx, *rx}, la).has_value());
+    }
+    constexpr auto layer_prm = netlab::refport::prm::index_of("ams_atm_layer_v3");
+    REQUIRE(netlab::refport::prm::declare_compounds_at(net, n.layer, layer_prm).has_value());
+    return n;
+}
+}  // namespace
+
+TEST_CASE("the reference switch node configures", "[refport][atm][atmrun]") {
+    Script script;
+    script.setup = [](process::Network& net, process::ObjId node, process::ObjId) {
+        REQUIRE(netlab::refport::register_atm_formats(net.formats()).has_value());
+        netlab::ethernet::register_transceiver_models(net.models());
+        REQUIRE(net.models().add("test_atm_end", [] { return std::unique_ptr<process::Process>(std::make_unique<AtmEnd>()); }));
+        (void)build_switch_node(net, node);
+    };
+    script.seconds = 1.0;
+    const ScriptRun run = run_script(script);
+    INFO("run errors: " << joined(run.errors));
+    INFO("logs: " << joined(run.logs));
+    CHECK(run.errors.empty());
+}
+
+// Item: the stand-in for call control's PVC cross-connect (tests/atm_models_c_probe.c, which cites
+// atm/ams_atm_call_control.pr.c line by line). Port 0, VPI 2, VCI 33 in; port 2, VPI 0, VCI 44 out.
+TEST_CASE("the call-control stand-in cross-connects a PVC in the switch's VC table", "[refport][atm][atmpvc]") {
+    AmPvcSeen s{};
+    Script script;
+    script.setup = [](process::Network& net, process::ObjId node, process::ObjId) {
+        REQUIRE(netlab::refport::register_atm_formats(net.formats()).has_value());
+        netlab::ethernet::register_transceiver_models(net.models());
+        REQUIRE(net.models().add("test_atm_end", [] { return std::unique_ptr<process::Process>(std::make_unique<AtmEnd>()); }));
+        (void)build_switch_node(net, node);
+    };
+    // The layer registers its state at begsim and finishes neighbour notification within the
+    // first instant; the cross-connect runs 1 ms in, as a configuration-time PVC would.
+    script.begin = [] { (void)process::kp::op_intrpt_schedule_self(0.001, 0); };
+    script.intrpt = [&s] { am_pvc_crossconnect(0, 2, 33, 2, 44, 1000.0, &s); };
+    const ScriptRun run = run_script(script);
+    INFO("run errors: " << joined(run.errors));
+    CHECK(run.errors.empty());
+    REQUIRE(s.state_found == 1);
+    CHECK(s.out_vc_allocated == 1);
+    CHECK(s.in_vp_was_free == 1);
+    CHECK(s.in_vp_allocated == 1);
+    CHECK(s.in_vc_was_free == 1);
+    CHECK(s.in_vp_supported == 1);
+    CHECK(s.in_vc_allocated == 1);
+    // :1283-1286: the incoming VC forwards to the outgoing port, VPI and VCI.
+    CHECK(s.in_next_port == 2);
+    CHECK(s.in_next_vpi == 0);
+    CHECK(s.in_next_vci == 44);
+    CHECK(s.in_forward == 1);
+    // :3176-3180: the outgoing VC forwards back to the incoming one.
+    CHECK(s.out_next_port == 0);
+    CHECK(s.out_next_vpi == 2);
+    CHECK(s.out_next_vci == 33);
+    CHECK(s.out_forward == 1);
+    CHECK(s.in_conn_type == 2);  // AtmC_Conn_Type_PVC, ams_atm_interfaces_v3.h:441
+    CHECK(s.out_conn_type == 2);
+    CHECK(s.in_call_status == 10);  // AMSC_ATM_CALL_STATUS_ACTIVE, :115
+    CHECK(s.in_port_calls == 1);
+    CHECK(s.out_port_calls == 1);
 }
