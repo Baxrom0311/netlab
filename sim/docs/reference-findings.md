@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 51
+    open findings: 52
 
 ## Settled by a reading, and NOT a finding
 
@@ -4130,6 +4130,34 @@ should not spend it again.
   either mode and resends immediately in both, identically to Nagle switched off.** There is no
   observable, and therefore nothing for this module to reproduce.
 
+
+### T20 — New Reno deflates the window of a SACK recovery that it never inflated, and wraps it
+
+- **Module:** tcp
+- **Status:** open 2026-12-23, VERIFIED BY RUNNING IT -- a defect of the reference's own model,
+  reproduced here on purpose: both sides do the same thing, and the entry records that they do
+- **Reference:** `tcp_conn_v3.pr.c:1700-1713` (`tcp_cwnd_update`: under New Reno, while
+  `tcp_seq_lt (snd_una, snd_recover)`, `cwnd = cwnd - acked_bytes + snd_mss` on the unsigned
+  `TcpT_Size`, with no SACK test), `:1418` (called on every advancing ACK, SACK or not), `:2821-2824`
+  (`tcp_fast_retrans` sets `snd_recover = snd_max` under New Reno whether or not SACK is on),
+  `:2949` (`cwnd = ssthresh`) and `:2954-2956` (the inflation by `dup_ack_cnt * snd_mss` is skipped
+  `if (SACK_RECOVERY)`), `:1978-1984` (so is the per-duplicate inflation), `:77` (`SACK_RECOVERY`).
+- **Ours:** `sim/modules/tcp/src/conn.cpp` `cwnd_update` (the same deflation, kept for the
+  reference algorithm) and `newreno_arith()` (which keeps it off behind the congestion-control
+  hook).
+- **What differs:** nothing between the two sides. This is T15's subtraction reached without a
+  timeout: in a SACK recovery the window starts at ssthresh and is never inflated, so the first
+  partial ACK that fills a hole in front of SACKed data acknowledges more than the window, and
+  the window wraps to just under 2^32. T15's bound -- the inflation grows the window as fast as a
+  partial ACK can jump -- does not exist when SACK is on.
+- **Observable:** measured on the issue #294 dumbbell (`tests/dumbbell.cpp`: 10 Mbit/s, 20 ms,
+  50-packet drop-tail, MSS 1460, IW 10): the reference algorithm with New Reno and SACK wraps the
+  window inside the recovery from the slow-start overshoot, between 1.3 s and 2.5 s, and the
+  rest of that recovery is governed by the receiver's window alone. With CUBIC behind the hook,
+  same flavour rows, the largest window is under 300 000 bytes. The `Default` preset is Reno, not
+  New Reno, so a default configuration does not reach it; any preset or override with New Reno
+  and SACK does.
+- **Tests:** `netlab_tcp_tests "T20*"` (`tests/test_cubic.cpp`).
 ### R1 — the convergence statistics are written per event here and per convergence cycle in the reference
 
 - **Module:** rip, eigrp, ospf
