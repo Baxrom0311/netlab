@@ -485,8 +485,8 @@ TEST_CASE("every ready case has a runner, every pending case names the module it
 }
 
 TEST_CASE("each case compares the number of statistics the documents say it does", "[validate][cases]") {
-    // netlab_validate_suite pins a TOTAL (--require-pass 141) and that nothing fails. A total does
-    // not pin its terms: a statistic moved from one case to another leaves 141 where it was. The
+    // netlab_validate_suite pinned a TOTAL (--require-pass 141) until 2026-12-23, when it became one
+    // test per case, each passing that case's count to --require-pass. A total does not pin its terms: a statistic moved from one case to another leaves 141 where it was. The
     // per-case counts are what sim/docs/validation.md section 6 and every case document publish
     // ("9 pass", "72 pass"), so they are pinned here, and a count that moves has to move those
     // documents in the same commit. Together with the gate - every listed case, every statistic,

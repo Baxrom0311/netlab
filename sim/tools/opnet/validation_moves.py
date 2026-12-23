@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Say which validation statistics moved between two reports, and whether toward the reference.
 
-PROVENANCE: ours. Reads two `--json` reports of `netlab-validate run` (the suite's is
-build/modules/validate/validation-report.json, the loaded coax case's collisions-report.json) and
+PROVENANCE: ours. Reads two `--json` reports of `netlab-validate run` (the suite's are
+build/modules/validate/validation-report-<case>.json, one per case since 2026-12-23 - pass the
+directory and every `validation-report-*.json` in it is read; the loaded coax case's collisions-report.json) and
 compares, statistic by statistic, the per-seed values this simulator produced. A statistic "moved"
 when any seed's value differs at all -- the reports are produced by a deterministic simulator, so
 an unchanged kernel gives identical values, not merely close ones.
@@ -14,15 +15,22 @@ from the reference, and `toward`, `away` or `same distance`; the verdict before 
 changed. `--all` also lists the unmoved ones by count per case. Exit status is 0 always: this
 describes a change, it does not judge one.
 """
+import glob
 import json
+import os
 import sys
 
 
 def load(path):
+    """A report file, or a directory whose `validation-report-*.json` files are read together."""
+    paths = sorted(glob.glob(os.path.join(path, "validation-report-*.json"))) if os.path.isdir(path) else [path]
+    if not paths:
+        sys.exit(f"validation_moves: no validation-report-*.json in {path}")
     out = {}
-    for case in json.load(open(path))["cases"]:
-        for c in case.get("comparisons", []):
-            out[(case["id"], c["statistic"])] = c
+    for p in paths:
+        for case in json.load(open(p))["cases"]:
+            for c in case.get("comparisons", []):
+                out[(case["id"], c["statistic"])] = c
     return out
 
 

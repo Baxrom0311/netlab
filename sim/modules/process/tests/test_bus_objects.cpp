@@ -189,6 +189,119 @@ TEST_CASE("K88 a bus, its taps and what each is associated with", "[bus]") {
     CHECK(net.objects_of(ObjType::MetaLink) == V{bus, ta, tb, tm});
 }
 
+// The reference's own answers, MEASURED 2026-12-23 with one VM run of
+// sim/tools/opnet/probes/k88-k89-bus/NLBUmk.em.c (output: run.txt beside it): three
+// ethcoax_station_adv nodes s0, s1, s2 on one eth_coax bus, the taps made s1's first, then s0's,
+// then s2's with a receiver only; bus_tx0 wired to the MAC (`[0].bus transmitter.busy`). Every
+// CHECK below is a line of run.txt, by name in place of object id. What the reference answered as
+// "not supported" (-2147483645) is not asserted, and nor is what THROUGH answers for a module.
+TEST_CASE("K88 the bus objects answer what the reference answered", "[bus][k88-probe]") {
+    Network net({.seed = 1});
+    add_scripted(net, "mac");
+    add_scripted(net, "trx");
+    const Station s0 = add_station(net, "s0");
+    const Station s1 = add_station(net, "s1");
+    const Station s2 = add_station(net, "s2");
+    for (const Station* s : {&s0, &s1, &s2})
+        REQUIRE(net.add_statwire(s->tx, s->mac, StatwireAttrs{"bus transmitter.busy", 2}).has_value());
+    const ObjId bus = *net.add_bus("coax", with_rate(1e7));
+    const ObjId t1 = *net.add_tap("tap1", bus, TapEnds{s1.tx, s1.rx});
+    const ObjId t0 = *net.add_tap("tap0", bus, TapEnds{s0.tx, s0.rx});
+    const ObjId t2 = *net.add_tap("tap2", bus, TapEnds{kInvalidObjId, s2.rx});
+    const auto out = [&](ObjId o, ObjType t) { return net.associations(o, TopoAssoc::Out, t); };
+    const auto in = [&](ObjId o, ObjType t) { return net.associations(o, TopoAssoc::In, t); };
+    const auto thr = [&](ObjId o, ObjType t) { return net.associations(o, TopoAssoc::Through, t); };
+
+    // "NLBU TRX", "NLBU CHAN": each transceiver's parent is its node, each channel's the `channel`
+    // compound whose parent is the transceiver -- the receiver's too, which was a reading.
+    for (const Station* s : {&s0, &s1, &s2})
+        for (const ObjId trx : {s->tx, s->rx}) {
+            CHECK(net.object(trx).parent == s->node);
+            const ObjId comp = std::get<ObjId>(*net.attr(trx, "channel"));
+            CHECK(net.object(comp).parent == trx);
+            REQUIRE(net.object(comp).children.size() == 1);
+            CHECK(net.object(net.object(comp).children[0]).type ==
+                  (trx == s->tx ? ObjType::BusTxCh : ObjType::BusRxCh));
+        }
+    // "NLBU BUS", "NLBU TAP": the parent of a bus and of a tap is the subnet that holds them --
+    // there `seg`, here the one top-level subnet this product has.
+    CHECK(net.object(bus).parent == net.object(s0.node).parent);
+    CHECK(net.object(t0).parent == net.object(s0.node).parent);
+
+    // from=mac
+    CHECK(out(s0.mac, ObjType::BusTx) == V{s0.tx});
+    CHECK(in(s0.mac, ObjType::BusTx) == V{s0.tx});  // over the wire
+    CHECK(in(s0.mac, ObjType::BusRx) == V{s0.rx});
+    // from=tx: every receiver on the bus, its own included; the bus, its tap; no wire it sources.
+    CHECK(out(s0.tx, ObjType::BusRx) == V{s0.rx, s1.rx, s2.rx});
+    CHECK(out(s0.tx, ObjType::MetaRecv) == V{s0.rx, s1.rx, s2.rx});
+    CHECK(out(s0.tx, ObjType::MetaModule) == V{s0.rx, s1.rx, s2.rx});
+    CHECK(out(s0.tx, ObjType::LinkBus) == V{bus});
+    CHECK(out(s0.tx, ObjType::LinkTap) == V{t0});
+    CHECK(out(s0.tx, ObjType::MetaLink) == V{bus});
+    CHECK(out(s0.tx, ObjType::Statwire).empty());
+    CHECK(in(s0.tx, ObjType::MetaModule) == V{s0.mac});
+    CHECK(thr(s0.tx, ObjType::BusRx).empty());
+    CHECK(thr(s0.tx, ObjType::LinkBus).empty());
+    // from=rx: every transmitter on the bus.
+    for (const Station* s : {&s0, &s2}) {
+        CHECK(in(s->rx, ObjType::BusTx) == V{s0.tx, s1.tx});
+        CHECK(in(s->rx, ObjType::MetaXmit) == V{s0.tx, s1.tx});
+        CHECK(in(s->rx, ObjType::MetaModule) == V{s0.tx, s1.tx});
+        CHECK(in(s->rx, ObjType::LinkBus) == V{bus});
+        CHECK(in(s->rx, ObjType::MetaLink) == V{bus});
+        CHECK(out(s->rx, ObjType::MetaModule) == V{s->mac});
+        CHECK(thr(s->rx, ObjType::LinkBus).empty());
+    }
+    CHECK(in(s0.rx, ObjType::LinkTap) == V{t0});
+    CHECK(in(s2.rx, ObjType::LinkTap) == V{t2});
+    // from=node: the bus both ways, and the nodes it reaches over it.
+    CHECK(out(s0.node, ObjType::LinkBus) == V{bus});
+    CHECK(out(s0.node, ObjType::MetaLink) == V{bus});
+    CHECK(in(s0.node, ObjType::LinkBus) == V{bus});
+    CHECK(out(s0.node, ObjType::Node) == V{s1.node, s2.node});
+    CHECK(in(s0.node, ObjType::Node) == V{s1.node});
+    CHECK(out(s1.node, ObjType::Node) == V{s0.node, s2.node});
+    CHECK(in(s1.node, ObjType::Node) == V{s0.node});
+    CHECK(out(s2.node, ObjType::Node).empty());
+    CHECK(out(s2.node, ObjType::LinkBus).empty());
+    CHECK(in(s2.node, ObjType::Node) == V{s0.node, s1.node});
+    CHECK(in(s2.node, ObjType::LinkBus) == V{bus});
+    CHECK(thr(s0.node, ObjType::Node).empty());
+    CHECK(thr(s0.node, ObjType::LinkBus).empty());
+    // from=bus
+    CHECK(out(bus, ObjType::BusRx) == V{s0.rx, s1.rx, s2.rx});
+    CHECK(out(bus, ObjType::MetaRecv) == V{s0.rx, s1.rx, s2.rx});
+    CHECK(out(bus, ObjType::LinkTap) == V{t1, t0, t2});  // object-id order: creation order
+    CHECK(out(bus, ObjType::Node) == V{s0.node, s1.node, s2.node});
+    CHECK(in(bus, ObjType::BusTx) == V{s0.tx, s1.tx});
+    CHECK(in(bus, ObjType::LinkTap) == V{t1, t0});
+    CHECK(in(bus, ObjType::Node) == V{s0.node, s1.node});
+    CHECK(thr(bus, ObjType::LinkTap) == V{t1, t0, t2});
+    CHECK(thr(bus, ObjType::Node) == V{s1.node, s0.node, s2.node});  // in the order of their taps
+    CHECK(thr(bus, ObjType::BusTx).empty());
+    CHECK(thr(bus, ObjType::BusRx).empty());
+    // from=tap
+    CHECK(out(t1, ObjType::BusRx) == V{s1.rx});
+    CHECK(out(t1, ObjType::LinkBus) == V{bus});
+    CHECK(out(t1, ObjType::MetaModule) == V{s1.rx});
+    CHECK(in(t1, ObjType::BusTx) == V{s1.tx});
+    CHECK(in(t1, ObjType::LinkBus) == V{bus});
+    CHECK(out(t2, ObjType::BusRx) == V{s2.rx});
+    CHECK(out(t2, ObjType::LinkBus).empty());  // a receive-only tap: nothing goes from it to the bus
+    CHECK(in(t2, ObjType::LinkBus) == V{bus});
+    CHECK(in(t2, ObjType::BusTx).empty());
+    // "NLBU CONNECT"
+    CHECK(net.connections(s0.node, s1.node, ObjType::MetaLink) == V{bus});
+    CHECK(net.connections(s0.node, s2.node, ObjType::MetaLink) == V{bus});
+    CHECK(net.connections(s1.node, s0.node, ObjType::MetaLink) == V{bus});
+    CHECK(net.connections(s2.node, s0.node, ObjType::MetaLink).empty());
+    CHECK(net.connections(s2.node, s1.node, ObjType::MetaLink).empty());
+    CHECK(net.connections(s0.node, s1.node, ObjType::LinkBus) == V{bus});
+    CHECK(net.connections(s0.tx, bus, ObjType::LinkTap) == V{t0});
+    CHECK(net.connections(bus, s0.rx, ObjType::LinkTap) == V{t0});
+}
+
 TEST_CASE("K88 what add_bus and add_tap refuse, and that a refusal leaves nothing behind", "[bus]") {
     Network net({.seed = 1, .partitions = 2, .threads = 1});
     add_scripted(net, "mac");

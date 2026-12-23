@@ -1196,6 +1196,11 @@ std::vector<ObjId> Network::associations(ObjId obj, TopoAssoc assoc, ObjType typ
         if (std::find(out.begin(), out.end(), x) == out.end()) out.push_back(x);
     };
     const ObjType self = objects_[obj].type;
+    // MEASURED 2026-12-23 on the reference (finding K88, sim/tools/opnet/probes/k88-k89-bus/run.txt):
+    // a tapped bus transceiver answers no statistic wire it is the source of (`tx OUT STATWIRE` is 0
+    // and `tx OUT MODULE` is the bus's receivers only, though the node model wires bus_tx0 to the
+    // MAC), and THROUGH asks a transceiver for nothing on the bus side.
+    const bool bus_trx = (self == ObjType::BusTx || self == ObjType::BusRx) && tap_of_.contains(obj);
     if (module(obj) != nullptr) {
         // Its connections and the module at the far end of each; a link's own carrier is neither.
         for (const auto& [id, rec] : streams_) {
@@ -1214,7 +1219,7 @@ std::vector<ObjId> Network::associations(ObjId obj, TopoAssoc assoc, ObjType typ
                 add(id);
                 add(rec.from);
             }
-            if (want_out && rec.from == obj) {
+            if (want_out && rec.from == obj && !bus_trx) {
                 add(id);
                 add(rec.to);
             }
@@ -1233,14 +1238,27 @@ std::vector<ObjId> Network::associations(ObjId obj, TopoAssoc assoc, ObjType typ
                 add(obj == rec.ends.rx_a ? rec.ends.tx_b : rec.ends.tx_a);  // the far transmitter
             }
         }
-        // A bus transceiver, finding K88: its tap and the bus the tap joins. Read from
-        // bridges/bridge_dispatch_v2.pr.c:1933 (tx OUT LKTAP), bridges/bridge_gw.ex.c:170
-        // (IN LKTAP of what it took from an IN association) and docsis/docsis_support.ex.c:338-342
-        // (tx OUT LKBUS).
-        if (auto tp = tap_of_.find(obj); tp != tap_of_.end()) {
+        // A bus transceiver, finding K88: its tap, the bus the tap joins, and the transceivers at
+        // the bus's other ends. Read from bridges/bridge_dispatch_v2.pr.c:1933 (tx OUT LKTAP),
+        // bridges/bridge_gw.ex.c:170 (IN LKTAP of what it took from an IN association) and
+        // docsis/docsis_support.ex.c:338-342 (tx OUT LKBUS); and MEASURED 2026-12-23
+        // (probes/k88-k89-bus/run.txt): a transmitter's OUT receivers are EVERY receiver tapped
+        // onto its bus, its own included, and a receiver's IN transmitters every transmitter, in
+        // object-id order; its links of the LINK meta type are the bus and not the tap (`tx OUT
+        // MTYPE_LINK` is the bus alone, `tx OUT LKTAP` the tap); THROUGH answers none of these.
+        if (auto tp = tap_of_.find(obj); tp != tap_of_.end() && assoc != TopoAssoc::Through) {
             if ((self == ObjType::BusTx && want_out) || (self == ObjType::BusRx && want_in)) {
-                add(tp->second);
-                add(taps_.at(tp->second).bus);
+                if (type != ObjType::MetaLink) add(tp->second);
+                const ObjId b = taps_.at(tp->second).bus;
+                add(b);
+                std::vector<ObjId> far;
+                for (ObjId t : buses_.at(b).taps) {
+                    const TapRec& r = taps_.at(t);
+                    const ObjId end = self == ObjType::BusTx ? r.ends.rx : r.ends.tx;
+                    if (end != kInvalidObjId) far.push_back(end);
+                }
+                std::sort(far.begin(), far.end());
+                for (ObjId x : far) add(x);
             }
         }
     } else if (const auto* s = stream(obj)) {
@@ -1268,21 +1286,34 @@ std::vector<ObjId> Network::associations(ObjId obj, TopoAssoc assoc, ObjType typ
             if (want_out) add(l->node_b);
         }
     } else if (const auto* tp = tap(obj)) {
-        // A READING: no reference source asks anything of a tap.
+        // MEASURED 2026-12-23 (probes/k88-k89-bus/run.txt): a tap lies on the path transmitter ->
+        // tap -> bus -> tap -> receiver, so its IN ends are its transmitter and -- when it has a
+        // receiver -- the bus, and its OUT ends its receiver and -- when it has a transmitter --
+        // the bus. A receive-only tap answers `OUT LKBUS` with 0. THROUGH: not measured, the union.
         if (want_in) add(tp->ends.tx);
         if (want_out) add(tp->ends.rx);
-        add(tp->bus);
+        if ((want_in && tp->ends.rx != kInvalidObjId) || (want_out && tp->ends.tx != kInvalidObjId)) add(tp->bus);
     } else if (const auto* bu = bus(obj)) {
         // Taps, transceivers and nodes, each in object-id order: transmitting ones IN, receiving
         // ones OUT. `op_topo_connect_count (tx, bus, LKTAP)` and `(bus, rx, LKTAP)` at
-        // ip/ip_auto_addr_sup_v4.ex.c:1877 and :1892 are the two the sources ask.
+        // ip/ip_auto_addr_sup_v4.ex.c:1877 and :1892 are the two the sources ask; every one of these
+        // was MEASURED 2026-12-23 (probes/k88-k89-bus/run.txt). THROUGH, measured too, is not their
+        // union: the taps in object-id order and the nodes in the order of their taps, and no
+        // transceiver at all (`bus THROUGH NDFIX` answered s1, s0, s2 for taps made s1's first).
         std::vector<ObjId> found;
-        for (ObjId t : bu->taps) {
-            const TapRec& r = taps_.at(t);
-            if (want_in && r.ends.tx != kInvalidObjId) found.insert(found.end(), {t, r.ends.tx, r.node});
-            if (want_out && r.ends.rx != kInvalidObjId) found.insert(found.end(), {t, r.ends.rx, r.node});
+        if (assoc == TopoAssoc::Through) {
+            std::vector<ObjId> taps(bu->taps.begin(), bu->taps.end());
+            std::sort(taps.begin(), taps.end());
+            found = taps;
+            for (ObjId t : taps) found.push_back(taps_.at(t).node);
+        } else {
+            for (ObjId t : bu->taps) {
+                const TapRec& r = taps_.at(t);
+                if (want_in && r.ends.tx != kInvalidObjId) found.insert(found.end(), {t, r.ends.tx, r.node});
+                if (want_out && r.ends.rx != kInvalidObjId) found.insert(found.end(), {t, r.ends.rx, r.node});
+            }
+            std::sort(found.begin(), found.end());
         }
-        std::sort(found.begin(), found.end());
         for (ObjId x : found) add(x);
     } else if (self == ObjType::Node) {
         for (const auto& [id, rec] : links_) {
@@ -1291,14 +1322,28 @@ std::vector<ObjId> Network::associations(ObjId obj, TopoAssoc assoc, ObjType typ
         }
         // Its buses and NOT its taps: ip/ip_auto_addr_sup_v4.ex.c:4876-4899 ("this finds all types
         // of links except taps") and :1971, which expects a bus among what that walk returned.
-        std::vector<ObjId> found;
-        for (const auto& [id, rec] : taps_) {
-            if (rec.node != obj) continue;
-            if ((want_out && rec.ends.tx != kInvalidObjId) || (want_in && rec.ends.rx != kInvalidObjId))
+        // MEASURED 2026-12-23 (probes/k88-k89-bus/run.txt), with the nodes it reaches over them:
+        // OUT, every OTHER node tapped with a receiver onto a bus this one transmits onto; IN, every
+        // other node tapped with a transmitter onto a bus this one listens to; object-id order. A
+        // node's THROUGH answered nothing at all, so none of this is added for it.
+        if (assoc != TopoAssoc::Through) {
+            std::vector<ObjId> found, peers;
+            for (const auto& [id, rec] : taps_) {
+                if (rec.node != obj) continue;
+                const bool o = want_out && rec.ends.tx != kInvalidObjId, i = want_in && rec.ends.rx != kInvalidObjId;
+                if (!o && !i) continue;
                 found.push_back(rec.bus);
+                for (ObjId t : buses_.at(rec.bus).taps) {
+                    const TapRec& r = taps_.at(t);
+                    if (r.node == obj) continue;
+                    if ((o && r.ends.rx != kInvalidObjId) || (i && r.ends.tx != kInvalidObjId)) peers.push_back(r.node);
+                }
+            }
+            std::sort(found.begin(), found.end());
+            std::sort(peers.begin(), peers.end());
+            for (ObjId x : found) add(x);
+            for (ObjId x : peers) add(x);
         }
-        std::sort(found.begin(), found.end());
-        for (ObjId x : found) add(x);
     }
     return out;
 }

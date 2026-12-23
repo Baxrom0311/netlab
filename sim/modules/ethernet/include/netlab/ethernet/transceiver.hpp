@@ -34,8 +34,14 @@ using process::Stathandle;
 namespace stat_name {
 inline constexpr std::string_view kTxBusy = "point-to-point transmitter.busy";
 inline constexpr std::string_view kRxBusy = "point-to-point receiver.busy";
+// The bus transmitter's own, under the reference's name: every coax node model of the library
+// wires `[0].bus transmitter.busy` to its MAC's instat 2 (ethcoax/*.nd.m). Until 2026-12-23
+// `eth_bus_tx` registered kTxBusy, the point-to-point name, which no device document names.
+inline constexpr std::string_view kBusTxBusy = "bus transmitter.busy";
 inline constexpr std::string_view kBusBusy = "bus receiver.busy";
 inline constexpr std::string_view kBusCollision = "bus receiver.collision status";
+// `eth_defer_v2`'s output statistic, the level the coax MAC reads on its instat 0.
+inline constexpr std::string_view kDeference = "Ethcoax.Deference Variable";
 }  // namespace stat_name
 
 // Interrupt codes of the transceivers (self and remote).
