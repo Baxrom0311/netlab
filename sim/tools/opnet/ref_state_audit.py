@@ -74,7 +74,12 @@ def compiled_in():
     block = block[:block.index(")")]
     return set(re.findall(r"ref/src/(\S+\.c)", block))
 INC = os.path.join(refport, "src", "ref_network_wide_models.inc")
-CC = os.environ.get("CC", "cc")
+# The compiler is pinned, not taken from $CC: the object names this audit keys on are the
+# compiler's. GCC names a function-local static `name.N`; Clang names it `function.name`. The kinds
+# table (ref_state_kinds.tsv) was made with GCC, so under CC=clang every local static read as an
+# undeclared one, and ctest under a Clang tree failed for a reason that had nothing to do with the
+# tree. The gate means the same thing whichever compiler built the tree around it.
+CC = "gcc"
 
 
 def build(tmp):
