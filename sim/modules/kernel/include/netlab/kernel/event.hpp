@@ -30,12 +30,12 @@ struct EventKey {
 
 // Which rule orders events of one time and priority (scheduler.hpp says what each is).
 enum class EventOrder : std::uint8_t { Source, Bounded, Lineage };
-inline constexpr EventOrder kDefaultEventOrder = EventOrder::Source;
-// The order a Scheduler or a Config starts with: kDefaultEventOrder, unless the environment
-// variable NETLAB_EVENT_ORDER is `source`, `bounded` or `lineage` (read once per process; any
-// other value aborts). The variable is the K72 measuring switch -- it lets one build run every
-// suite under each rule -- and goes when one rule has landed.
-EventOrder default_event_order();
+inline constexpr EventOrder kDefaultEventOrder = EventOrder::Lineage;
+// The order a Scheduler or a Config starts with: the reference's, since 2026-12-23 (finding K72).
+// Until then this read the environment variable NETLAB_EVENT_ORDER, the switch one build ran
+// every suite under each rule with; it went when the rule landed. The other two remain values of
+// Config::order for the kernel's own tests and benchmark, and nothing above the kernel sets them.
+constexpr EventOrder default_event_order() { return kDefaultEventOrder; }
 
 // An event's place among those of its time and priority, under EventOrder::Bounded or ::Lineage.
 // Bounded: a = the instant it was scheduled at (ps), b = its round within that instant.

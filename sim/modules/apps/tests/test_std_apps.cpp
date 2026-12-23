@@ -161,6 +161,9 @@ TEST_CASE("Email send and receive groups", "[apps][email]") {
     Options o = options({email_app("mail", "constant (1000)", "constant (1000)", "constant (500)", "constant (3)",
                                    "constant (3)")},
                         {profile_for("mail")}, {"P"});
+    // The send group and the receive group start in one instant, each on its own session: see
+    // `SpacedDelivery` in appnet.hpp.
+    o.transport = kProtoSpaced;
     AppScenario sc(o);
     sc.run(300);
     CHECK(sc.net().errors().empty());
@@ -446,12 +449,17 @@ TEST_CASE("the Default transport row registers a custom application twice", "[ap
 TEST_CASE("Server Performance.Load (tasks/sec) is a gauge of the open server sessions",
           "[apps][server]") {
     // acceptance test 21d
-    Options o = options({ftp_app("ftp", "constant (0.5)", "constant (100000)", 1.0)}, {profile_for("ftp", 1.2)},
+    // 0.6 s apart, not 0.5: at 0.5 the third session would open in the very instant the first
+    // closes, and which of the two the gauge sees first is then the order of one instant
+    // (finding K72: 1 2 1 2 1 0 under (source, seq), 1 2 3 2 1 0 in the reference's order,
+    // where the open - two events from its arrival - precedes the close - three from the timer).
+    // The subject here is the gauge, so the scenario has no such tie.
+    Options o = options({ftp_app("ftp", "constant (0.6)", "constant (100000)", 1.0)}, {profile_for("ftp", 1.3)},
                         {"P"});
     o.services = {ServiceRow{"All Services", true, 100000, 0.0}};  // 1 s per file: sessions overlap
     AppScenario sc(o);
     sc.run(400);
-    // Three transfers of 1 s each, started 0.5 s apart: the gauge rises to 2, and falls back as
+    // Three transfers of 1 s each, started 0.6 s apart: the gauge rises to 2, and falls back as
     // each session closes (the server's TPAL closes it when the server sends CLOSE_CONFIRM, so
     // the close is recorded at the moment the job completes).
     const auto load = sc.values(sc.server.app, "Server Performance.Load (tasks/sec)");

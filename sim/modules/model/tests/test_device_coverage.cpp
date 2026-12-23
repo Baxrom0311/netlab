@@ -681,19 +681,10 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
         // Instantiating is not the claim. The claim is that the device's own models run: begsim
         // reaches every module, the transceivers register their statistics, the statistic wires
         // the document describes deliver, and the run completes without the FSM engine aborting.
-        // A coax device under this kernel's default order of one instant is refused by name before
-        // it runs (finding K72, refport/src/refport_models.cpp, eth_mac_v2_order_refusal): the
-        // reference's coax MAC initialises in zero-delay steps that need the reference's order.
-        // tests/test_coax_devices.cpp runs all five on buses under that order.
-        const bool coax = std::any_of(nm->modules.begin(), nm->modules.end(),
-                                      [](const auto& m) { return model::medium_of(m) == model::Medium::Bus; });
-        if (coax && kernel::default_event_order() == kernel::EventOrder::Source) {
-            CHECK_FALSE(net.run_until(SimTime::from_ms(10)).has_value());
-            REQUIRE_FALSE(net.errors().empty());
-            CHECK(net.errors().front().message.find("finding K72") != std::string::npos);
-            ++ran;
-            continue;
-        }
+        // (The five coax devices were refused by name here until finding K72 closed: the
+        // reference's coax MAC initialises in zero-delay steps that need the reference's order of
+        // one instant, which is the kernel's since 2026-12-23. tests/test_coax_devices.cpp runs
+        // all five on buses.)
         REQUIRE(net.run_until(SimTime::from_ms(10)));
         if (net.sim_ended()) ended.emplace_back(d.name, net.end_message());
         // Every transceiver registered the statistic its document's wires name. `add_out_statwire`
@@ -1769,13 +1760,13 @@ TEST_CASE("each of the fourteen token-ring bridges and switches exchanges BPDUs 
         CHECK(a.port_address[0] != b.port_address[0]);
         // Frames in both directions: the root's hellos reach the other, and the other's first
         // configuration BPDU (sent while it still believes itself root) reaches the root.
-        // Three each way are sent in the first second. All three of the second bridge's reach
-        // the root; two of the root's three are counted at the second bridge. Which one is not,
-        // and why, was not looked into -- it is recorded as measured, not as right.
+        // Three each way are sent in the first second, and every one is received. (Until
+        // 2026-12-23 two of the root's three were counted at the second bridge, pinned "as
+        // measured, not as right": it was the kernel's old order of one instant, finding K72.)
         CHECK(a.bpdus_sent == 3);
         CHECK(b.bpdus_sent == 3);
         CHECK(a.bpdus_received == 3);
-        CHECK(b.bpdus_received == 2);
+        CHECK(b.bpdus_received == 3);
         // One MAC of each device is on the link, in `switched`; every other is the unconnected port.
         std::size_t switched = 0, unused = 0;
         for (const std::string& s : r.mac_states) {
@@ -1805,21 +1796,16 @@ TEST_CASE("each of the fourteen token-ring bridges and switches exchanges BPDUs 
 // auto-addressed 0, the other's 1, and a bridge's address is its first port's plus the 16
 // "unknown OUI" bits (ethernet/src/bridge.cpp, choose_bridge_address).
 //
-// The four fddi*_switch_adv and fddi*_layer4_switch_adv still end the run before any BPDU, in OUR
-// bridge, "Bridge: duplicate bridge address": both bridges choose -3 (kUninitAddr) because neither
-// has read a port address when it chooses. That is finding K72, the order of one instant: in those
-// four node models the bridge module comes BEFORE the MACs, and here a module's chain of zero-delay
-// self interrupts runs ahead of every higher-numbered module's, so the dispatch reaches its `init`
-// exit (its fourth invocation at t = 0, ethernet/src/bridge.cpp, as bridge_dispatch_v2.pr.c:1423-1507)
-// before any MAC reaches the REG exit that registers its "address" (its third,
-// ref/src/fddi_mac_v4.pr.c:4436-4508 then :3708-3982, the record at :4050). The reference runs
-// the rounds of one instant in turn, every MAC's third before the dispatch's fourth. Pinned as
-// known wrong under this kernel's default order -- and the diagnosis is measured, not argued:
-// under NETLAB_EVENT_ORDER=lineage and =bounded (finding K72's two orders that run the rounds of
-// an instant in turn) the four complete the same spanning tree as the eight, every assertion
-// below, and nothing in the eight changes. The ctest entries
-// netlab_device_coverage_fddi_twins_lineage and netlab_device_coverage_fddi_twins_bounded run
-// this case under each.
+// The four fddi*_switch_adv and fddi*_layer4_switch_adv ended the run before any BPDU, in OUR
+// bridge, "Bridge: duplicate bridge address", until finding K72 closed (2026-12-23): both bridges
+// chose -3 (kUninitAddr) because neither had read a port address when it chose. In those four
+// node models the bridge module comes BEFORE the MACs, and under the kernel's old order a module's
+// chain of zero-delay self interrupts ran ahead of every higher-numbered module's, so the dispatch
+// reached its `init` exit (its fourth invocation at t = 0, ethernet/src/bridge.cpp, as
+// bridge_dispatch_v2.pr.c:1423-1507) before any MAC reached the REG exit that registers its
+// "address" (its third, ref/src/fddi_mac_v4.pr.c:4436-4508 then :3708-3982, the record at :4050).
+// The reference runs the rounds of one instant in turn, every MAC's third before the dispatch's
+// fourth, and so does this kernel now: the four complete the same spanning tree as the eight.
 TEST_CASE("each of the twelve FDDI bridges and switches brings up the MAC its twin is linked to",
           "[devices][coverage][fddi][links]") {
     struct Twin {
@@ -1860,14 +1846,6 @@ TEST_CASE("each of the twelve FDDI bridges and switches brings up the MAC its tw
         CHECK(fddi >= 4);
         const auto& a = r.bridges[0];
         const auto& b = r.bridges[1];
-        if (t.switch_dev && kernel::default_event_order() == kernel::EventOrder::Source) {
-            // Pinned, KNOWN WRONG (finding K72, above): the run ends at the first bridge's choice.
-            CHECK(r.ended);
-            CHECK(r.end_message == "Bridge: duplicate bridge address");
-            CHECK(a.address == -3);
-            CHECK(a.bpdus_received == 0);
-            continue;
-        }
         CHECK_FALSE(r.ended);
         CHECK(r.errors.empty());
         CHECK(a.address == 0x0000FFFF00000000LL);
@@ -1880,8 +1858,8 @@ TEST_CASE("each of the twelve FDDI bridges and switches brings up the MAC its tw
         CHECK(b.root_path_cost == 19.0);
         for (const auto* x : {&a, &b}) {
             CHECK(x->port_state[0] == static_cast<int>(ethernet::PortState::Forwarding));
-            // Three hellos each way in the first second, every one received: unlike the
-            // token-ring twins above (two of three), nothing is lost on a switched FDDI port.
+            // Three hellos each way in the first second, every one received, as on the
+            // token-ring twins above.
             CHECK(x->bpdus_sent == 3);
             CHECK(x->bpdus_received == 3);
         }
@@ -1996,45 +1974,70 @@ TEST_CASE("two library FDDI stations on a link deliver to each other", "[devices
     }
 }
 
-// More than one ring with a bridge or a switch among them is refused by name, where each of
-// these took a segmentation fault inside the reference's address package before the refusal
-// existed (finding K72; the refusal and the measurements are at declare_tr_mac_attributes in
-// refport/src/refport_models.cpp).
-TEST_CASE("token-ring bridges on more than one ring are refused by the finding's name", "[devices][coverage][tr][links][k72]") {
+// More than one ring with a bridge or a switch among them. Each of these took a segmentation
+// fault inside the reference's address package under the kernel's old order of one instant, and
+// was then refused by name, until finding K72 closed (2026-12-23): the kernel runs one instant in
+// the order the reference does, and the ring registration runs as written. What they do now is
+// pinned as measured here; none of it has been run in the reference.
+TEST_CASE("token-ring switches on more than one ring run and build one spanning tree", "[devices][coverage][tr][links][k72]") {
     TrLanCfg lan;  // st_a -- sw_a -- sw_b -- st_b: three links, three rings
     lan.until = 1.0;
-    TrLanCfg two = lan;  // st_a -- sw_a -- sw_b
-    two.shape = 1;
     TrLanCfg loop;  // sw_a == sw_b: two links between two switches, no station
     loop.stations = false;
     loop.two_links = true;
     loop.until = 1.0;
-    int n = 3;
-    for (const TrLanCfg* c : {&lan, &two, &loop}) {
+    for (const TrLanCfg* c : {&lan, &loop}) {
         const TrLanResult r = run_tr_lan(*c);
-        const std::string rings = std::to_string(n) + " token rings";
-        INFO(rings);
-        CHECK_FALSE(r.ok);
-        REQUIRE_FALSE(r.errors.empty());
-        CHECK(r.errors.front().find(rings) != std::string::npos);
-        CHECK(r.errors.front().find("finding K72") != std::string::npos);
-        n = 2;
+        INFO((c == &lan ? "st - sw - sw - st" : "sw = sw"));
+        CHECK(r.ok);
+        CHECK_FALSE(r.ended);
+        CHECK(r.errors.empty());
+        REQUIRE(r.bridges.size() == 2);
+        // One root, the device created first; the other reaches it at the cost of a 16 Mbit/s link.
+        CHECK(r.bridges[0].root);
+        CHECK_FALSE(r.bridges[1].root);
+        CHECK(r.bridges[1].root_path_cost == 62.0);
+        // Every MAC is on a link, and in `switched`.
+        for (const std::string& s : r.mac_states) CHECK(s.ends_with("=switched"));
     }
+    // A station on a switch port stays up through the switch's BPDUs for the whole second. (Under
+    // the old order one station and one switch port, the third shape below, ended the run at the
+    // first BPDU with "Unable to extract data from frame"; that defect was the order's.)
+    const TrLanResult r = run_tr_lan(lan);
+    CHECK(r.mac_states.size() == 6);
+    CHECK(r.bridges[1].root_port == 2);
+    CHECK(r.bridges[0].bpdus_sent == 4);
+    CHECK(r.bridges[0].bpdus_received == 3);
+    CHECK(r.bridges[1].bpdus_sent == 5);
+    CHECK(r.bridges[1].bpdus_received == 3);
+    const TrLanResult l = run_tr_lan(loop);
+    CHECK(l.mac_states.size() == 4);
+    CHECK(l.bridges[1].root_port == 1);
+    CHECK(l.bridges[0].bpdus_sent == 6);
+    CHECK(l.bridges[0].bpdus_received == 5);
+    CHECK(l.bridges[1].bpdus_sent == 5);
+    CHECK(l.bridges[1].bpdus_received == 6);
 }
 
-// RECORDED AS A DEFECT, NOT AS A RESULT: a station and a switch port on ONE link. It is one ring,
-// so it is not refused, and it does not crash; the station's MAC accepts the first BPDU the switch
-// sends and ends the run from tr_send_packet_to_llc. Whether a reference station accepts a BPDU
-// was not measured and where ours goes wrong was not looked into. Pinned so that the day it
-// changes somebody sees it.
-TEST_CASE("a token-ring station on a switch port ends the run at the first BPDU", "[devices][coverage][tr][links]") {
-    TrLanCfg c;
-    c.shape = 2;  // st_a -- sw_a, and nothing else joined
-    c.until = 1.0;
-    const TrLanResult r = run_tr_lan(c);
-    CHECK(r.ok);
-    CHECK(r.ended);
-    CHECK(r.end_message.find("Unable to extract data from frame") != std::string::npos);
+// RECORDED AS MEASURED, NOT AS RIGHT: a station left without a link ends the run. In the two
+// shapes that leave st_b (and in the second, sw_b too) on no link, st_b's MAC goes to
+// `mac_not_used`, and its tr_mac_interface then ends the run at t = 0: "Either zero or several
+// Token Ring MAC processes found in the interface". Whether the reference ends a run for an
+// unconnected token-ring station was not measured. Under the kernel's old order the first shape
+// was refused before it ran and the second ran on to the first BPDU.
+TEST_CASE("a token-ring station on no link ends the run from its interface", "[devices][coverage][tr][links]") {
+    for (const int shape : {1, 2}) {  // st_a -- sw_a -- sw_b, and st_a -- sw_a alone
+        TrLanCfg c;
+        c.shape = shape;
+        c.until = 1.0;
+        const TrLanResult r = run_tr_lan(c);
+        INFO("shape " << shape);
+        CHECK(r.ok);
+        CHECK(r.ended);
+        CHECK(r.end_message.find("Either zero or several Token Ring MAC processes found") != std::string::npos);
+        REQUIRE_FALSE(r.mac_states.empty());
+        CHECK(r.mac_states.back() == "tr_mac=mac_not_used");  // st_b, created last
+    }
 }
 
 // Every token-ring MAC keeps network-wide C state, so all of a network's are in one partition
