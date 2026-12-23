@@ -120,6 +120,17 @@ habits that break it, both now fixed and both invisible to a model:
   `PacketSocketServer` starting, for one. Across worlds on several threads that order is a race;
   each address type has a fixed number now. Nothing in the subset orders addresses by type.
 
+A third was ours, found by `sim/modules/ns3dev`'s determinism case (**finding T22**, 2026-12-23;
+kept here and not in `reference-findings.md`, which registers disagreements with the reference
+and has no side for it): the buffer free list made per thread above is, upstream, a pointer made
+on the first `Buffer::Create`, and `Buffer::Recycle` assumed it existed. A world runs on whichever
+thread runs its partition, so a packet made on one thread can be freed on a worker that has never
+made one, and read through a null list - `AddressSanitizer: SEGV` in `Buffer::Recycle` on a
+kernel worker, from a `WifiMpdu` freeing its packet, on 4 partitions and 4 threads, once in four
+runs (GCC 15.2 Debug). The gate's multi-thread cases had passed because each worker happened to
+make a packet first. Such a buffer is deallocated directly now; `test_seam.cpp` frees a packet on
+a fresh thread (SEGV without the change, passes with it).
+
 The reference count of `SimpleRefCount` is atomic: what the shared registries hold (attribute
 values, checkers, accessors, constructor callbacks) is reference counted and copied by worlds on
 different threads at once.

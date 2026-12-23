@@ -4236,29 +4236,6 @@ should not spend it again.
   (`refport/tests/test_ip_encap_v4.cpp`); `netlab_ns3dev_tests "[native]"`, whose IP host receives
   every datagram the radio delivers.
 
-### T22 — a hosted ns-3 packet freed on a thread that had never made one read through a null free list
-
-- **Module:** ns3host (the vendored ns-3.46, `sim/third_party/ns3`; filed under the T block issued
-  for this wave, and it may be re-filed in the K series)
-- **Status:** closed 2026-12-23, VERIFIED BY RUNNING IT -- the defect is ours (a change of the
-  #297 seam), not ns-3's
-- **Reference:** none; ns-3.46 `src/network/model/buffer.cc` `Buffer::Recycle`, which asserts the
-  free list exists (`NS_ASSERT(!IS_UNINITIALIZED(g_freeList))`, compiled out in a release build)
-  and then calls `g_freeList->size()`. Upstream has one thread, so a buffer is always freed where
-  one was made.
-- **Ours:** the seam made that list per thread (`thread_local`, `sim/docs/ns3host.md`, "Shared
-  state"), and a world runs on whichever thread runs its partition. A thread that frees a packet
-  before it has made one has a null list.
-- **Observable:** `AddressSanitizer: SEGV on unknown address 0x000000000008` in
-  `ns3::Buffer::Recycle` (`buffer.cc:98`) on a kernel worker thread, from a `WifiMpdu` freeing its
-  packet, in `netlab_ns3dev_tests "[determinism]"` on 4 partitions and 4 threads, GCC 15.2 Debug,
-  2026-12-23: once in four runs alone, both of two runs side by side. The ns3host gate's
-  multi-thread cases had passed because every worker thread there happened to make a packet first.
-  Now a buffer freed on such a thread is deallocated directly.
-- **Tests:** `netlab_ns3host_tests "ns3host: a packet made on one thread is freed on a thread that never made one (finding T22)"`
-  (`ns3host/tests/test_seam.cpp`: SEGV without the change, passes with it);
-  `netlab_ns3dev_tests "[determinism]"`.
-
 ### R1 — the convergence statistics are written per event here and per convergence cycle in the reference
 
 - **Module:** rip, eigrp, ospf
