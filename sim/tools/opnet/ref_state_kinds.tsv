@@ -385,3 +385,8 @@ ip_vpn_conf_log_support.ex.c	ip_vpn_tunneling_log_handle	handle	a log handle fro
 ip_vpn_conf_log_support.ex.c	ip_vpn_conf_log_initialized.2	handle	once-flag of ip_vpn_conf_notif_log_init (:41, :49-52)
 ip_vpn_conf_log_support.ex.c	ip_vpn_tunneling_log_initialized.1	handle	once-flag of ip_vpn_tunneling_log_init (:245, :253-256)
 ip_vpn_conf_log_support.ex.c	warning_written.0	handle	once-flag: the segmented-packet warning is written once a run (:300, :307-340)
+rpg_dispatcher.pr.c	rpg_sim_attrs_read	handle	once-flag: the first rpg_dispatcher of a run reads RPG Start Time (:375-386)
+rpg_dispatcher.pr.c	rpg_start_time	config	the simulation attribute RPG Start Time, default 100 s, read once by the first rpg_dispatcher (:379-380) and handed to every rpg_mgr through the dispatch record (:597, :629)
+rpg_flow.pr.c	rpg_flow_sim_attrs_read	handle	once-flag: the first rpg_flow of a run reads the flow-recording simulation attribute (:370-409)
+rpg_flow.pr.c	rpg_flow_info_file	config	whether the run records every flow to a file, from that simulation attribute (:383, :525, :631-638)
+rpg_flow.pr.c	rpg_flow_file_ptr	handle	the flow-record file the first rpg_flow opens (:395) and the termination block closes (:634); holds nothing about the network

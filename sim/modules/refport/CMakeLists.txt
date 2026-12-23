@@ -66,6 +66,11 @@ add_library(netlab_refport
   ref/src/Plane.pr.c
   ref/src/ip_traf_gen.pr.c
   ref/src/ip_vpn_config.pr.c
+  ref/src/rpg_dispatcher.pr.c
+  ref/src/rpg_mgr.pr.c
+  ref/src/rpg_flow.pr.c
+  ref/src/rpg_source.pr.c
+  ref/src/rpg_onoff_source.pr.c
   ref/src/ip_vpn_support.ex.c
   ref/src/ip_vpn_conf_log_support.ex.c
   ref/src/oms_vlan_support.ex.c
@@ -250,6 +255,11 @@ set_source_files_properties(
   ref/src/Plane.pr.c
   ref/src/ip_traf_gen.pr.c
   ref/src/ip_vpn_config.pr.c
+  ref/src/rpg_dispatcher.pr.c
+  ref/src/rpg_mgr.pr.c
+  ref/src/rpg_flow.pr.c
+  ref/src/rpg_source.pr.c
+  ref/src/rpg_onoff_source.pr.c
   ref/src/ip_vpn_support.ex.c
   ref/src/ip_vpn_conf_log_support.ex.c
   ref/src/oms_vlan_support.ex.c
@@ -735,7 +745,8 @@ add_executable(netlab_refport_tests
   tests/test_k81_field_width.cpp
   tests/test_plane.cpp
   tests/test_ip_traf_gen.cpp
-  tests/test_ip_vpn_config.cpp)
+  tests/test_ip_vpn_config.cpp
+  tests/test_rpg.cpp)
 # tests/tier4_c_probe.c is OURS and is C because it has to include ref/include/ip_rte_support.h,
 # which no C++ file can (tests/tier4_c_probe.h says why). It gets the reference's relaxation for
 # the same reason a ref/src file does: the diagnostics it would raise are all in the reference

@@ -216,6 +216,13 @@ const RefModel& fddi_mac_interface_model();
 const RefModel& Plane_model();
 // ip/ip_traf_gen.pr.m, the raw-IP source and sink of ethernet_ip_station_adv and ppp_ip_station_adv.
 const RefModel& ip_traf_gen_model();
+// traf_gen/rpg_dispatcher.pr.m, the Raw Packet Generator of ethernet_rpg_station_adv,
+// ethernet_rpg_wkstn_adv and ppp_rpg_wkstn_adv, and the four models below it.
+const RefModel& rpg_dispatcher_model();
+const RefModel& rpg_mgr_model();
+const RefModel& rpg_flow_model();
+const RefModel& rpg_source_model();
+const RefModel& rpg_onoff_source_model();
 // ip/ip_vpn_config.pr.m, the process of the VPN configuration object (`ip_vpn_config`, `IP VPN Config`).
 const RefModel& ip_vpn_config_model();
 
