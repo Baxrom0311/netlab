@@ -460,11 +460,13 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     // dhcp_mgr and server_mgr (refport/src/refport_host_models.cpp) complete 18 devices -- the
     // workstations, servers and printers of Ethernet, FDDI, PPP, token ring and coax, and Host_adv
     // -- so registry 121 -> 123, D1 101 -> 119, D2 95 -> 113 (all 18 have mapped transceivers),
-    // partial 233 -> 215. one short 41 -> 79 and one_short_d2 32 -> 67: 38 devices that lacked
-    // two or more models now lack one, igrp (19) the largest, so the 18 leaving are fewer than the
-    // devices arriving. one_short_txfree DID NOT MOVE, 23: the control, every one of the 18 having
-    // transceivers. uncovered unchanged at 67. What each model moves on its own is in
-    // node-models.md, "The host models".
+    // partial 233 -> 215. one short 41 -> 79 and one_short_d2 32 -> 67: none of the 41 leaves
+    // (the 18 lacked both models, so none was one short), and 38 devices that lacked one of the
+    // two and one other model arrive, igrp (19) the largest. one_short_txfree DID NOT MOVE, 23:
+    // the control, every one of the 18 having transceivers. uncovered unchanged at 67. Neither
+    // model completes a device on its own, measured with the other left out: D1 stays 101 both
+    // ways, one short 81 with dhcp_mgr alone and 61 with server_mgr alone (node-models.md, "The
+    // host models").
     CHECK(have.size() == 123);          // process models in the assembled registry
     CHECK(c.model_complete == 119);     // D1
     CHECK(c.buildable == 113);          // D2

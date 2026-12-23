@@ -177,7 +177,118 @@ device in the library - it raises D1 by nothing at all. **28** was D1 of its day
 list of nine registered names that was itself incomplete; the list omitted the three `apps`
 configuration models and a dozen others.
 
+### The host models (2026-12-23)
+
+**Two are ported, `dhcp_mgr` and `server_mgr`** (`src/refport_host_models.cpp`, run by
+`netlab_refport_tests [host]`): the `dhcp` and `CPU` modules of the library's workstations and
+servers, named by 187 and 69 devices. Both ship as `.pr.c` and are in `ref/src` verbatim, with the
+four support files their own text calls -- `dhcp/dhcp_pk_support.ex.c`,
+`servers/server_support.ex.c`, `servers/server_log_support.ex.c`,
+`utilities/oms/oms_tps_ia_support.ex.c` -- and four headers. The link closure `port_rank.py`
+measures for them is 28 and 36 files, because it follows `dhcp_client`, `dhcp_server` and the
+advanced server's children by name. Measured per file instead, the six need exactly two
+procedures this product does not carry, both of the IP support layer that section 2a says lands
+together or not at all. `src/ref_host_shim.c` refuses each in its own name, and neither is
+reachable here: `inet_rte_is_local_intf_name` (called only on the DHCP client's and server's
+paths) and `ip_qos_tos_value_to_tos_name_convert` (`ref/src/server_mgr.pr.c:693`, a trace print in
+the `Detailed` mode).
+
+| model | what it does with the `.pr.m`'s defaults, asserted | refused, by name |
+|---|---|---|
+| `dhcp_mgr` | both `Status` attributes off: no child, and `Idle` absorbs every interrupt | `dhcp_client` or `dhcp_server` when a status is on (`ctest -R refuses_dhcp_`) |
+| `server_mgr` | `Simple` mode: creates the `oms_simple_cpu` child that is the module's CPU, yields once to its own self interrupt, and publishes "server process function" = "manager"; `register` has no way out | `mframe_base` in `Mainframe` mode; a second partition (`ctest -R refuses_server_mgr`) |
+
+The defaults are what a library device runs here, because the device documents carry no module
+attribute values. The reference's node files promote the DHCP parameter sets to the node
+(`dhcp.DHCPv6 Client Parameters` and `dhcp.DHCPv6 Server Parameters` in
+`ethernet/ethernet_wkstn_adv.nd.m`). So a scenario that turns either on reaches the refusal by
+name, not a silent default.
+
+**`op_pro_create` now refuses a model the registry does not hold, in that model's name**
+(`src/opnet_c_shim.cpp`). None of the 555 reference sources tests the handle it returns
+(`op_prohandle_valid` within three lines of an `op_pro_create`: 0 sites), so an invalid handle
+only moved the abort one call on and into another procedure's name -- `op_intrpt_type_register`,
+for `dhcp_client`. What the reference's kernel does for an unknown name was not measured (no VM
+this round).
+
+**The census move**, measured by `netlab_device_coverage_tests` (GCC 15.2.0, Debug, ASan and
+UBSan, branch `sim/host-models` on `sim/bus-k83`):
+
+| | before, the merge of `sim/bus-devices` with #308 | `dhcp_mgr` alone | `server_mgr` alone | **both, this branch** |
+|---|---|---|---|---|
+| process models in the registry | 121 | 122 | 122 | **123** |
+| **D1** model-complete | 101 | 101 | 101 | **119** |
+| **D2** buildable today | 95 | 95 | 95 | **113** |
+| **D3** exercised by a test | 95 | 95 | 95 | **113**; the two coax hosts only under the reference's order of one instant |
+| partially covered | 233 | 233 | 233 | **215** |
+| no model at all | 67 | 67 | 67 | 67 |
+| exactly one model short | 41 | 81 | 61 | **79** |
+| ...of which D2 the moment that model lands | 32 | 69 | 52 | **67** |
+| ...of which transceiver-free | **23** | 23 | 23 | **23** |
+
+**Neither model completes a device on its own**, measured with the other left out of
+`register_host_models` in a build that was not committed: the 18 lack both, so each alone moves only
+"one short" -- 18 devices short of the other model, and 22 (`dhcp_mgr`) or 2 (`server_mgr`) short
+of one model elsewhere, `igrp` first. Together they complete the 18: Ethernet's
+`ethernet_wkstn_adv`, `ethernet_server_adv`, `ethernet_cache_server_adv`, `ethernet_printer_adv` and
+`ethernet_ace_wkstn_adv`; FDDI's `fddi_wkstn_adv`, `fddi_server_adv` and `fddi_cache_server_adv`;
+PPP's `ppp_wkstn_adv`, `ppp_server_adv`, `ppp_printer_adv` and `ppp_ace_wkstn_adv`; token ring's
+`tr_wkstn_adv`, `tr_server_adv` and `tr_printer_adv`; `Host_adv`; and coax's `ethcoax_wkstn_adv`
+and `ethcoax_server_adv`. All 18 carry transceivers that map, so D2 moves with D1. None of the 41
+devices that were one short leaves, and 38 arrive, 19 of them short of `igrp` alone. The control
+does not move: every one of the 18 has transceivers. Measured by `netlab_device_coverage_tests`,
+GCC 15.2.0 Debug ASan/UBSan, on this branch at `103edc59` and its parent.
+
+**The coax hosts found a gap in the registry.** `eth_mac_v2` asks the `arp` record it discovers
+for its "module objid" (`ref/src/eth_mac_v2.pr.c:946-951`) and ends the run when the record
+lacks one. `utilities/oms/oms_pr.ex.c:129-134` sets that attribute, with "node objid", "process
+handle" and "process name", on every record. This product set them only for records that reference
+code registered (`src/ref_ip_support.cpp`), and `ip_arp_v4` is ours, so the two coax hosts, the
+first devices to put the reference's coax MAC beside this product's ARP, ended at their MAC's
+`INIT` exit. `oms_pr_process_register` (`sim/modules/process/src/kp.cpp`) now sets three of the four
+for every caller; "process handle" stays unset, because a handle is not a value this registry's
+attributes hold. `netlab_process_tests` "oms_pr_* process registry is scoped to a node" asserts
+it and was shown red without it.
+
+**D3.** `netlab_device_coverage_tests` "the devices dhcp_mgr and server_mgr completed run them
+as their sources say" runs each of the 16 with no coax MAC alone for one simulated second, with IP,
+TCP and the applications beside the two models. It asserts each model's state, the CPU child
+alive, both process-registry entries, and no error. The two coax hosts, `ethcoax_server_adv` and
+`ethcoax_wkstn_adv`, run the same assertions under the reference's order
+(`netlab_coax_devices_lineage_tests`), since their `eth_mac_v2` is refused under the default
+(finding K83).
+
+**Finding K98** has three parts:
+- `server_mgr.pr.c:2136` and `:2394` can `sprintf` past a 512-byte message.
+- `server_support.ex.c`'s `update_server_benchmark_string` builds a 1024-byte result with
+  `strncat` bounds that bound nothing.
+- A trace procedure at `server_mgr.pr.c:517` prints through a stale or uninitialised pointer. It is
+  the flow gate's one new site, and the baseline lists it.
+
+None of the three paths runs here. GCC's two warning classes are off for those two files alone
+(`refport/CMakeLists.txt`).
+
+**Not ported, by name.** Each was measured before it was recorded: the file was compiled against
+this tree, and its needs were read against what the tree defines.
+
+| model | devices | why | where |
+|---|---:|---|---|
+| `igrp` | 148 | its own text needs some fifty procedures of the IP routing layer -- the common route table, route maps, ACLs, `ip_support_module_data_get` -- and its link closure is section 2a's 27 files and 7 `Oma_Ot_*` | `~/opnet_std/std/igrp/igrp.pr.c:609`, `:4076`, `:4850` |
+| `rrp_mgr` | 105 | its `init` creates `hsrp` unconditionally; `hsrp` calls `ip_support_dual_msfc_devices_exist` and then `ip_support_module_data_get` (`ip/ip_support.ex.c`) while it parses its interfaces, and `ip_observer_client_register` (`ip/ip_observer.ex.c`) once a group is configured; its first-time setup calls `hsrp_log_handles_init` and sets `HsrpI_Mcast_Address` (`rrp/hsrp_support.ex.c`); `rrp_mgr` itself calls `ip_rte_is_local_address` (`ip/ip_rte_support.ex.c`). A stand-in for `ip_support_module_data_get` is on `sim/tail-models-2`, not merged | `~/opnet_std/std/rrp/rrp_mgr.pr.c:363`, `:156`, `:213`; `rrp/hsrp.pr.c:343-345`, `:171`, `:188-191` |
+| `frms_frad_mgr_v2`, `frms_fr_ipif_v3` | 35, 29 | complete no device without `igrp` and `rrp_mgr`, which every one of the six `fr4_*` gateways also lacks; their own text needs 18 and 13 names of `frms_support`, `frms_topo`, the frame-relay notification log and the IP layer, and the FRAD creates `fr_pvc_conf`, `frms_frad_conn_v2` and `oms_basetraf_src` | `~/opnet_std/std/frelay/frms_frad_mgr_v2.pr.c:914`, `:1861`, `:1923` |
+
+The ATM pieces of the six `atm4_*` gateways are the ATM branch's (`sim/atm-closure`). **Of the 19
+bus devices that map but lacked models** ("The bus-devices column" below), this round completes
+the two coax hosts. The remaining 17, read from `sim/modules/model/library/devices/ethcoax.json`
+against this registry:
+- the five `ethcoax*_slip*_gtwy_adv` now lack `igrp` and `rrp_mgr` only;
+- the six `fr4_ethcoax*` lack those two and the two frame-relay models;
+- the six `atm4_ethcoax*` lack those two, the six `ams_atm_*` models and `ams_ipif_v4`.
+
 ### The census (2026-12-23)
+
+The current figures are the right-hand column of "The host models" above; what follows is the
+census before them, kept as it was measured.
 
 **The merge of branch `sim/bus-devices` (bus transceivers in device documents) with `main` at
 `1fb33b5d` (#308, the tail),** measured on the merged tree on 2026-12-23 by
