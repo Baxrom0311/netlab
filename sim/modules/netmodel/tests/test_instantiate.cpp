@@ -344,3 +344,35 @@ TEST_CASE("instantiate: receiver-module attributes are scalars; radio modulation
         REQUIRE(inst->network->tx_channel(h1, tx, ch).attrs.modulation == "bpsk");
     }
 }
+
+TEST_CASE("instantiate: W29 a receiver channel's processing gain is disabled unless it is a number", "[instantiate][w29]") {
+    // The reference's attribute is a toggle-double, disabled by default; its shipped files store a
+    // disabled one as -1e100. Disabled means the kernel's 10 log10 (bandwidth / data rate).
+    auto gains = [](std::optional<Value> v) {
+        Model m = make_model();
+        set_module_attr(m, 2, "channel count", Value::integer(2));
+        set_module_attr(m, 1, "channel count", Value::integer(2));
+        set_module_attr(m, 2, "transceiver", Value::enumerated("radio"));
+        set_module_attr(m, 1, "transceiver", Value::enumerated("radio"));
+        if (v) set_module_attr(m, 2, "processing gain", *v);
+        m.links.clear();
+        auto inst = instantiate(m, make_registry());
+        REQUIRE(inst.has_value());
+        auto h1 = *inst->network->find_node("h1");
+        auto rx = *inst->network->find_module(h1, "rx");
+        return std::pair{inst->network->rx_channel(h1, rx, 0).attrs.processing_gain_db,
+                         inst->network->rx_channel(h1, rx, 1).attrs.processing_gain_db};
+    };
+    auto absent = gains(std::nullopt);
+    CHECK_FALSE(absent.first.has_value());
+    CHECK_FALSE(absent.second.has_value());
+    auto listed = gains(Value::list({Value::real(3.0), Value::real(-1e100)}));
+    REQUIRE(listed.first.has_value());
+    CHECK(*listed.first == 3.0);
+    CHECK_FALSE(listed.second.has_value());
+    auto word = gains(Value::enumerated("disabled"));
+    CHECK_FALSE(word.first.has_value());
+    auto zero = gains(Value::real(0.0));
+    REQUIRE(zero.first.has_value());
+    CHECK(*zero.first == 0.0);
+}

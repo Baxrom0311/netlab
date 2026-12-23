@@ -3,7 +3,10 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <cmath>
+#include <fstream>
+#include <map>
 #include <numbers>
+#include <string>
 
 #include "test_helpers.hpp"
 
@@ -111,7 +114,16 @@ TEST_CASE("radio: low SNR produces bit errors via the modulation curve", "[radio
     REQUIRE(nf > 1.0);
     auto a = add_radio(net, "A", {0, 0, 0}, std::make_unique<PeriodicSource>(SimTime{}, SimTime::from_ms(10), 8000, 100), tx_attrs(pt),
                        rx_attrs());
-    auto b = add_radio(net, "B", {d, 0, 0}, std::make_unique<Sink>(), tx_attrs(pt), rx_attrs(1e6, 2.4e9, 20e6, "bpsk", nf));
+    // REWRITTEN for findings W28 and W29 (2026-12-23). This case relied on two defaults that were
+    // ours: a receiver's processing gain of 0 dB and the textbook bpsk curve. The reference's
+    // disabled gain is 10 log10 (20 MHz / 1 Mbit/s) = 13.0 dB, which lifts 4 dB to 17 dB, where
+    // its bpsk table is exactly 0 (the case "W29: a receiver left at the default ..." below runs
+    // this link with the default). Here the gain is set, enabled, to 0 dB, so the effective SNR
+    // stays at 4 dB, and the BER the case expects is the network's own table there - the
+    // reference's bpsk sample at 3.68 dB, 0.01554 - instead of 0.5 erfc (sqrt (2.512)) = 0.0125.
+    auto rxa = rx_attrs(1e6, 2.4e9, 20e6, "bpsk", nf);
+    rxa.processing_gain_db = 0.0;
+    auto b = add_radio(net, "B", {d, 0, 0}, std::make_unique<Sink>(), tx_attrs(pt), rxa);
     RadioDefaults rd;
     rd.include_same_node = false;
     REQUIRE(net.set_radio_pipeline(default_radio_pipeline(rd)));
@@ -119,11 +131,84 @@ TEST_CASE("radio: low SNR produces bit errors via the modulation curve", "[radio
     const auto& rx = net.rx_channel(b.node, b.rx, 0);
     REQUIRE(rx.packets_received == 100);
     REQUIRE(rx.packets_rejected == 100);
-    // expected errors: 8e5 bits * BER(4 dB) with BER = 0.5 erfc(sqrt(2.512)) = 0.01250; sigma = sqrt(n p) ~ 100
-    const double ber = 0.5 * std::erfc(std::sqrt(target_snr_lin));
+    // expected errors: 8e5 bits * BER(4 dB); sigma = sqrt(n p (1 - p)) ~ 111
+    const double ber = net.modulations().find("bpsk")->ber(10.0 * std::log10(target_snr_lin));
+    REQUIRE(ber > 0.0155);
+    REQUIRE(ber < 0.0156);
     const double expected = 8e5 * ber, sigma = std::sqrt(8e5 * ber * (1 - ber));
     REQUIRE(std::abs(static_cast<double>(rx.bit_errors) - expected) < 5 * sigma);
     (void)a;
+}
+
+TEST_CASE("W29: a receiver left at the default processing gain gets the reference's 10 log10 (bandwidth / rate)",
+          "[radio][w29]") {
+    // The link of the case above, with the receiver's processing gain left disabled (the default
+    // here and in the reference). 20 MHz over 1 Mbit/s is 13.0103 dB; 4 dB + 13.0103 dB is
+    // above 14.32 dB, where the reference's bpsk table is 0: no bit errors, every packet accepted.
+    Network net(32);
+    const double pt = 1e-2, d = 1000.0;
+    const double centre = 2.41e9, lambda = kReferencePropagationVelocity / centre;
+    const double prx = pt * std::pow(lambda / (4 * std::numbers::pi * d), 2);
+    const double noise_w = prx / std::pow(10.0, 0.4);
+    const double nf = (noise_w - 1e-26 * 20e6) / (290.0 * 1.379e-23 * 20e6);
+    auto rxa = rx_attrs(1e6, 2.4e9, 20e6, "bpsk", nf);
+    REQUIRE_FALSE(rxa.processing_gain_db.has_value());
+    REQUIRE(stages::processing_gain_db(rxa) == 10.0 * std::log10(20.0));
+    add_radio(net, "A", {0, 0, 0}, std::make_unique<PeriodicSource>(SimTime{}, SimTime::from_ms(10), 8000, 100), tx_attrs(pt), rx_attrs());
+    auto b = add_radio(net, "B", {d, 0, 0}, std::make_unique<Sink>(), tx_attrs(pt), rxa);
+    RadioDefaults rd;
+    rd.include_same_node = false;
+    REQUIRE(net.set_radio_pipeline(default_radio_pipeline(rd)));
+    REQUIRE(run_network(net, SimTime::from_seconds(2)));
+    const auto& rx = net.rx_channel(b.node, b.rx, 0);
+    REQUIRE(rx.packets_received == 100);
+    REQUIRE(rx.packets_accepted == 100);
+    REQUIRE(rx.bit_errors == 0);
+}
+
+namespace {
+// sim/validation/reference/netmodel-processing-gain/opnet.ref: what one OPNET 14.5.A simulation's
+// radio pipeline wrote (its meta lines say how): per configuration the receiver channel's
+// bandwidth (Hz) and data rate; per packet the SNR, OPC_TDA_RA_PROC_GAIN and the BER.
+std::map<std::string, double> proc_gain_capture() {
+    std::map<std::string, double> out;
+    std::ifstream in(NETLAB_NETMODEL_OPNET_PROC_GAIN_REF);
+    std::string line;
+    while (std::getline(in, line)) {
+        if (line.rfind("value \"", 0) != 0) continue;
+        const auto q = line.find('"', 7);
+        out[line.substr(7, q - 7)] = std::stod(line.substr(q + 1));
+    }
+    return out;
+}
+}  // namespace
+
+TEST_CASE("W28/W29: the processing gain and the BER the reference's pipeline wrote, packet for packet", "[radio][w29][oracle]") {
+    const auto ref = proc_gain_capture();
+    REQUIRE(ref.size() == 1830);
+    const ModulationTable table = ModulationTable::defaults();
+    const ModulationCurve* bpsk = table.find("bpsk");
+    REQUIRE(bpsk != nullptr);
+    int checked = 0, nonzero_distinct = 0;
+    for (int cfg = 1; cfg <= 6; ++cfg) {
+        RxChannelAttrs rx;
+        rx.bandwidth_hz = ref.at("cfg" + std::to_string(cfg) + "|bandwidth_hz");
+        rx.data_rate_bps = ref.at("cfg" + std::to_string(cfg) + "|data_rate");
+        if (cfg == 4) rx.processing_gain_db = 3.0;  // the control: the attribute enabled at 3 dB
+        // cfg 6's model said 1000 kHz; the process set 22000 kHz at begsim, and the pipeline's
+        // bandwidth TDA (the value read here) and its gain both follow that.
+        for (int k = 0; k < 101; ++k) {
+            const std::string key = "cfg" + std::to_string(cfg) + "|k" + std::to_string(k) + "|";
+            const double snr = ref.at(key + "snr"), pg = ref.at(key + "proc_gain"), ber = ref.at(key + "ber");
+            INFO(key);
+            CHECK(stages::processing_gain_db(rx) == pg);  // bit-identical
+            CHECK(bpsk->ber(snr + stages::processing_gain_db(rx)) == ber);
+            if (bpsk->ber(snr + pg) != bpsk->ber(snr)) ++nonzero_distinct;
+            ++checked;
+        }
+    }
+    CHECK(checked == 606);
+    CHECK(nonzero_distinct > 100);  // packets where the gain changed the BER, so the BER check bites
 }
 
 TEST_CASE("radio: interference lowers SNR of overlapping receptions (segments)", "[radio]") {

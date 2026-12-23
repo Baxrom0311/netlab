@@ -148,12 +148,9 @@ double free_space_pathloss_db(double distance_m, double frequency_hz) {
 
 ModulationTable standard_modulations() {
     // The reference's own shipped curves, plus any name of netmodel's textbook set the reference
-    // does not ship (only `fsk`), so that a scenario naming one still attaches.
-    ModulationTable t = ModulationTable::reference();
-    for (const char* n : {"bpsk", "qpsk", "msk", "dpsk", "fsk", "qam16", "qam64"})
-        if (!t.find(n))
-            if (auto c = netmodel::ModulationCurve::theoretical(n)) t.add(n, std::move(*c));
-    return t;
+    // does not ship (only `fsk`), so that a scenario naming one still attaches. netmodel's
+    // Network starts with the same table (finding W28).
+    return ModulationTable::defaults();
 }
 
 // ---- wlan_ber ----------------------------------------------------------------------------------

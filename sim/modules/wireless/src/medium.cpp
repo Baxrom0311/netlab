@@ -394,7 +394,11 @@ void WirelessShared::write_tda(packet::Packet& pk, const TransmissionData& td) c
         set(kRxBw, rx->bandwidth_hz / 1e3);
         set(kRxDrate, rx->data_rate_bps);
         set(kRxNoisefig, rx->noise_figure);
-        set(kProcGain, rx->processing_gain_db);
+        // `processing gain` is a toggle-double (W29). Disabled, the reference's kernel puts the
+        // quotient 10 log10 (bandwidth / data rate) in this slot: MEASURED, the W29 probe printed
+        // OPC_TDA_RA_PROC_GAIN itself (sim/tools/opnet/probes/w29-proc-gain/), and
+        // netmodel::stages::processing_gain_db is that measured rule.
+        set(kProcGain, netmodel::stages::processing_gain_db(*rx));
         set(kEccThresh, rx->ecc_threshold);
     }
     set(kTxAlt, td.tx_pos.altitude);

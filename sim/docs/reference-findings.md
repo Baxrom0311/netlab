@@ -4080,10 +4080,10 @@ should not spend it again.
 ### W28 — netmodel's default modulation table is textbook formulas, interpolated; the reference's kernel reads its shipped tables, stepped
 
 - **Module:** netmodel
-- **Status:** open 2026-12-23, VERIFIED. The tables were read from the installation and the lookup
-  rule was measured in a reference simulation. Not fixed: switching netmodel's default moves every
-  netmodel radio result, and the brief that found this (W27) fixed the WLAN stage only. The fix is
-  in the tree, `ModulationTable::reference()`.
+- **Status:** closed 2026-12-23 by fix (branch `sim/w28-w29`), VERIFIED. The tables were read from
+  the installation and the lookup rule was measured in a reference simulation. Filed open by W27,
+  which fixed the WLAN stage only; the next brief made the reference's table netmodel's default
+  as well. The fix moved two tests' expected numbers and no validation statistic (see Tests).
 - **Reference:** `~/opnet_std/pipeline_stages/dra_ber.ps.c:32` (`OPC_TDA_RA_RX_MOD`) and `:41`
   (`op_tbl_mod_ber`): the radio pipeline's default `ber` stage reads the receiver channel's curve
   through the kernel's table lookup. The curves are the shipped `models/std/wireless/<name>.md.m`. The lookup is the sample at
@@ -4091,9 +4091,13 @@ should not spend it again.
   lookups (`sim/docs/netmodel.md` section 1.4,
   `sim/validation/reference/netmodel-modulation/opnet.ref`).
 - **Ours:** `sim/modules/netmodel/src/network.cpp:165` gives every `Network` the table
-  `ModulationTable::standard()` (`sim/modules/netmodel/src/pipeline.cpp`, `standard()`). That
-  table is `ModulationCurve::theoretical()` for bpsk, qpsk, msk, dpsk, fsk, qam16 and qam64: closed
-  forms sampled every 0.5 dB from -20 to 40 dB and interpolated log-linearly.
+  `ModulationTable::defaults()` (`sim/modules/netmodel/src/pipeline.cpp`): `reference()`, the
+  nineteen shipped tables read with the kernel's stepped lookup, plus `fsk` from `standard()`, the
+  one textbook name the reference does not ship. The wireless medium's `standard_modulations()`
+  returns the same table (it built the same thing itself since W27). Before the fix the default
+  was `ModulationTable::standard()`, `ModulationCurve::theoretical()` for bpsk, qpsk, msk, dpsk,
+  fsk, qam16 and qam64: closed forms sampled every 0.5 dB from -20 to 40 dB and interpolated
+  log-linearly.
 - **What differs:** the numbers, the zero, the interpolation and one name.
   - **The numbers.** Over the reference's own sample points the largest gap is 0.049 decades for
     bpsk, qpsk and msk, 0.26 for dpsk, 1.01 for qam16 and 1.31 for qam64.
@@ -4107,17 +4111,26 @@ should not spend it again.
   of effective SNR, and with it the error and accept counts there. Above the reference's zero, a
   receiver's RNG stream position. The WLAN is not affected: its table has been the reference's
   since W27.
-- **Tests:** `netlab_netmodel_tests "[modulation]"` checks the reference table against the kernel.
-  netmodel's `"standard modulation curves match committed reference values"` pins the textbook
-  set, and a fix moves it.
+- **Tests:** `netlab_netmodel_tests "[modulation]"` checks the reference table against the kernel,
+  and `"W28: a Network starts with the reference's tables, ..."` checks a new `Network`'s table
+  (sampled, the same points as `reference()`, and `fsk` still there, textbook). `"standard
+  modulation curves match committed reference values"` still pins the textbook set, which is no
+  longer anyone's default and did not move. Falsified on 2026-12-23 (Debug, GCC 15.2.0): with
+  `standard()` put back as the default, the new case fails 13 assertions (six tables textbook, two checks each, then no `fsk_ncoh`) and
+  the low-SNR radio case fails with its BER at 4 dB 0.012500818 instead of the reference's
+  0.015543867; restored, all 76 netmodel cases pass. Moved figures: the low-SNR radio case's
+  expected BER, from the textbook 0.0125 to the reference table's 0.01554, toward the reference.
+  The wireless defaults fingerprint (`netlab_wireless_tests "[measure][defaults]"`, 2 371 510
+  bytes) is byte-identical before and after. No validation case drives a netmodel radio.
 
 ### W29 — a receiver's processing gain defaults to 0 dB here; the reference's, when the attribute is left disabled, is the channel's bandwidth over its data rate
 
 - **Module:** netmodel
-- **Status:** open 2026-12-23, PLAUSIBLE. The reference's documentation and stage source were
-  read, and our side too. The reasoning stops at one point: whether the kernel writes the ratio or
-  its decibel value into `OPC_TDA_RA_PROC_GAIN` is not documented and needs a probe. Not fixed for
-  that reason.
+- **Status:** closed 2026-12-23 by fix (branch `sim/w28-w29`), VERIFIED. The reference's
+  documentation and stage source were read, and our side too; the one point they left open -
+  ratio or decibels in `OPC_TDA_RA_PROC_GAIN` - was MEASURED by one VM probe the same day
+  (`sim/tools/opnet/probes/w29-proc-gain/`, `sim/docs/netmodel.md` section 1.5). It is the
+  decibels: `10 log10(bandwidth_Hz / data_rate)`, bit for bit in that quotient form.
 - **Reference:** `~/opnet_std/pipeline_stages/dra_ber.ps.c:35` and `:38`, with the
   documentation: the radio receiver channel's `processing gain` is a toggle-double, disabled by
   default (Wireless-07-07, the EMA attribute table: `processing gain`, `toggle double`,
@@ -4127,16 +4140,35 @@ should not spend it again.
   TDA table documents in dB (Wireless-11-03), and `:38` adds it to the SNR.
   `wlan_ber.ps.c:2-16` refers to the same thing: the kernel's processing gain "uses the
   receiver's data rate setting".
-- **Ours:** `sim/modules/netmodel/src/instantiate.cpp:356` reads `processing gain` with a default
-  of 0.0, and `RxChannelAttrs::processing_gain_db` defaults to 0
-  (`sim/modules/netmodel/include/netlab/netmodel/pipeline.hpp`). `radio_ber` adds it as it stands.
-- **What differs:** a receiver that leaves the attribute at its default gets 0 dB here and the
-  bandwidth-to-rate gain there. For a 22 MHz channel at 1 Mbit/s that is 13.4 dB if the kernel
-  writes decibels, or 22 added to a decibel SNR if it writes the ratio. Either way it is a large
-  shift of the curve, and the shift varies with the rate.
+- **Ours:** `RxChannelAttrs::processing_gain_db` is a `std::optional<double>`, empty (disabled) by
+  default (`sim/modules/netmodel/include/netlab/netmodel/pipeline.hpp`).
+  `stages::processing_gain_db` (`sim/modules/netmodel/src/pipeline.cpp`) gives the value when set
+  and otherwise `10.0 * std::log10(bandwidth_hz / data_rate_bps)` of the receiver channel, at the
+  `ber` stage; 0 dB when either is not positive is ours, as the reference's attributes allow
+  neither. `sim/modules/netmodel/src/instantiate.cpp` reads a number as enabled and an absent
+  attribute, a word or the shipped -1e100 as disabled. Before the fix the attribute defaulted to
+  0.0 dB and `radio_ber` added it as it stood.
+- **What differs:** nothing now. Before the fix, a receiver that left the attribute at its
+  default got 0 dB here and the bandwidth-to-rate gain there. The probe (OPNET 14.5.A, 1212
+  receptions over six configurations) measured 20 dB at 1 MHz / 10 kbit/s, 13.424226808222063 at
+  22 MHz / 1 Mbit/s, -20 at 10 kHz / 1 Mbit/s, 33.42422680822206 after a run-time change of the
+  bandwidth to 22 MHz at 10 kbit/s, and 3 with the attribute enabled at 3; the unset attribute
+  read back -1e100 and behaved as disabled. The BER the stage wrote was the bpsk table at SNR plus
+  that gain on all 1212; with the ratio itself taken as decibels it matched 694.
 - **Observable:** every netmodel radio receiver with the default processing gain and a bandwidth
   above its data rate. The WLAN is not affected, because `wlan_ber.ps.c` computes its own gain and
   never reads this one (W27).
+- **Tests:** `netlab_netmodel_tests "[w29]"`: the probe's 606 distinct packets
+  (`sim/validation/reference/netmodel-processing-gain/opnet.ref`) checked for gain and BER, both
+  bit-identical; a 20 MHz / 1 Mbit/s link at 4 dB with the default gain (13.0 dB: no errors, all
+  100 accepted); `instantiate()` reading a number, a list with -1e100, `disabled` and absence.
+  The low-SNR radio case relied on the 0 dB default and was rewritten to enable 0 dB, saying so
+  in the file. Falsified on 2026-12-23 (Debug, GCC 15.2.0): with the disabled gain put back to
+  0 dB, the probe case fails 733 assertions (505 gains, `0.0 == 20.0`, `0.0 == 13.4242268082220626`,
+  `0.0 == -20.0`, `0.0 == 33.42422680822205905`; 228 BERs, e.g. `0.015543867222 == 0.0`) and the
+  default-gain case fails its gain check; restored, all pass. Moved figures: none outside those
+  two tests; no validation case drives a netmodel radio, and the wireless defaults fingerprint is
+  byte-identical.
 
 ### W30 — a station holding a CTS whose receiver is busy again at the SIFS point reschedules its deference in the same picosecond for ever; the reference's DEFER waits for the receiver
 
@@ -11735,6 +11767,15 @@ should not spend it again.
   `netlab_device_coverage_fddi_twins_lineage` and `netlab_device_coverage_fddi_twins_bounded`
   run the FDDI twins under each order,
   and the same case under the default pins the four switches at -3 as known-wrong.
+- **A fifth observable, 2026-12-23: `serial_hub`.** The switch waits four zero-time self
+  interrupts for IP to finish initialising (`refport/ref/src/serial_hub.pr.c:806-836`) and then
+  reads every linked router's interface table. Under the default order a switch whose module has
+  the lower id runs all four before IP's first: it finds three empty tables, learns no address,
+  and destroys every datagram as having no next hop. Under `NETLAB_EVENT_ORDER=lineage` the waits
+  interleave with IP's and the same network delivers (GCC 15.2.0 Debug, one run each). Pinned as
+  known-wrong by `netlab_refport_tests "[serial_hub][K72]"` under the default; the other cases,
+  and the four library switches in `netlab_device_coverage_tests "[serial_hub]"`, create the
+  switch after its routers.
 
 ### K73 — the reference charges a packet only for the fields that are set; here every declared field was charged
 
@@ -12502,3 +12543,79 @@ should not spend it again.
   only one that hears; a delivered packet answers its transmitter channel's object id.
   Identical at 1, 2 and 4 threads.
 - **Tests:** `netlab_wireless_tests [radio_objects]` (`wireless/tests/test_radio_objects.cpp`).
+
+### K97 — serial_hub records the first switch's name for every switch, and keeps what a duplicate address replaces
+
+- **Module:** refport (ip)
+- **Status:** open 2026-12-23, VERIFIED BY READING -- the reference's own generated code, run here
+  and not patched; (a) is on a path this product refuses before it is reached
+- **Reference:** `ip/serial_hub.pr.m`, as generated by `op_mko` (no `.pr.c` ships). Line numbers are
+  our copy's, `sim/modules/refport/ref/src/serial_hub.pr.c`.
+  (a) `ip_hub_record_route_in_rsvp_packet`, `:673`: `static char node_name [...] = "\0"`, filled
+  once, the first time any switch records itself into an RSVP Path message that sets up an LSP
+  (`:689-696`), and passed to `rsvp_hop_in_record_route_set` by every switch after it (`:701`).
+  The other statics of the file (`init_flag` and the two log handles, `:459-460`, `:495-496`;
+  the pool and categorised-memory handles, `:75`, `:78`, `:640-656`) are one per simulation by
+  intent.
+  (b) `ip_hub_interface_ip_addrs_add`: a stream table is created for every physical interface
+  before its subinterfaces are looked at (`:377`), and is never freed when none has an address
+  (`:393`); an address already in the table is replaced by the new interface's stream table
+  (`:405-424`, `prg_string_hash_table_item_insert` with no old-value pointer), and the old table
+  is dropped, not freed, after the duplicate-address log entry (`:456-488`).
+  (c) The model attribute `Lookup Table Size` (default 256, symbols 32 to 1024, `serial_hub.pr.m`)
+  is read nowhere in the file: the forwarding table is sized from the node's link count
+  (`:191-192`).
+- **Ours:** the model verbatim; `sim/modules/refport/src/ref_ip_rte_view.c` and
+  `sim/modules/refport/src/ref_ip_support.cpp` (`ip_support_module_data_get`) give it our IP's
+  interface table; `sim/tools/opnet/ref_state_kinds.tsv` says
+  `node_name.0` is network-wide, which makes `RefProcess` refuse switches in two partitions.
+- **What differs:** nothing in the text. (a) is not reached here: an RSVP datagram through the
+  switch aborts by name at `op_pk_nfd_access (..., "fields", ...)` on our RSVP packet
+  (`:683`), and `rsvp_hop_in_record_route_set` is itself refused by name
+  (`src/ref_ip_rte_view.c`). In the reference, a network of two switches on one LSP's path would
+  record the first switch's name twice; not measured (no VM this round).
+- **Observable:** (a) the RSVP record-route object of an LSP through two serial switches. (b)
+  memory: one stream table per unaddressed interface and per replaced address, for the rest of
+  the run; and a duplicate address forwards to the LAST interface read (receiver order), not the
+  first. (c) none: setting the attribute changes nothing.
+- **Tests:** `netlab_refport_tests [serial_hub]` and `netlab_device_coverage_tests [serial_hub]`
+  run the switch; LeakSanitizer reports (b)'s tables until `leak:serial_hub.pr.c` names them
+  (`tests/test_ip_encap_v4.cpp`, `model/tests/test_device_coverage.cpp`).
+
+### K130 — oms_failrec's information record leaves the next event's handle and the node failure mode unset
+
+- **Module:** refport (utilities)
+- **Status:** open 2026-12-23, VERIFIED BY READING -- the reference's own support file, run here
+  and not patched; on this product's allocator neither field is read uninitialised
+- **Reference:** `utilities/oms/oms_failrec_support.ex.c`, verbatim at
+  `sim/modules/refport/ref/src/oms_failrec_support.ex.c`, its header at
+  `sim/modules/refport/ref/include/oms_failrec_support.h`.
+  (a) `oms_failrec_info_record_create` (`:320-341`) allocates the record with `op_prg_mem_alloc`
+  (`:329`) and sets the list, `current_size` and `next_action_time`, but not `next_action_evh`
+  (header `:81`). The first row earlier than the schedule's earliest time -- every first row,
+  since that time starts at `OPC_DBL_INFINITY` (`:124`, `:359`) -- asks
+  `op_ev_valid (next_action_evh)` and cancels it if valid (`:275-279`, `:427-431`), before anything
+  has set it.
+  (b) The same record's `node_failure_mode` (header `:74`) is read from the node's `Node Failure
+  Mode` only on the attribute path (`:89`); the file path (`oms_failrec_info_record_init_from_file`,
+  `:162`) never reads it, and `oms_failrec_object_status_update` reads it for every action
+  (`:547`, `:563`).
+  (c) The two paths keep two records (two function statics named `oms_failrec_info_ptr`, `:69`
+  and `:109`) and two earliest times (`:124`, `:359`), so a network with both attribute rows and a
+  configuration file runs two independent schedules.
+- **Ours:** `op_prg_mem_alloc` is `calloc` (`sim/modules/process/src/kp.cpp:1481`), so (a) reads an
+  all-zero `Evhandle`, which is not valid (`id == 0`,
+  `sim/modules/process/include/netlab/process/types.hpp:187`), and (b) reads 0,
+  `OmsC_Failrec_Failure_Mode_Node_Only` (header `:46`).
+- **What differs:** nothing in the text. In the reference, (a) asks the kernel about whatever bytes
+  the allocator returned, and (b) fails a node read from a file by whatever mode those bytes
+  spell; this product answers "not valid" and "node only" every time. Whether the reference's
+  allocator zeroes is not measured (no VM this round). Every action is refused here before it
+  takes effect anyway: it writes `condition` (`:549`, `:567`, `:656-695`), which the C shim
+  refuses by name for nodes and links.
+- **Observable:** (a) a spurious cancel of an unrelated event, if the garbage spells one that is
+  pending. (b) a node failed from a configuration file fails with its links, or without the node,
+  depending on memory. (c) two rows, one in each source, at times out of order still each act.
+- **Tests:** `netlab_refport_tests [oms_failrec]` schedules a first row through (a) and sees
+  nothing happen before its time; `ctest -R refuses_failrec_condition` runs past it and sees the
+  action, at its time, refused by name.
