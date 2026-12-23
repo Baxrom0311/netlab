@@ -531,6 +531,116 @@ with one; a /32 loopback; two static routes):
 Each was shown red once: the order by creation instead of begsim order (both order cases), and
 the mirror unfiltered (the mapping case).
 
+### IGRP (2026-12-24)
+
+**`igrp` runs as itself.** `igrp/igrp.pr.c`, `igrp/igrp_support.ex.c` and
+`igrp/igrp_ot_support.ex.c` are copied verbatim with the provenance header into `ref/src`, with
+`igrp_ot_support.h`. Its machine is read from its `.pr.c` by `pr_fsm_table.py`, and its
+interrupt settings and attribute defaults from `igrp.pr.m` by `prm_attrs.py`
+(`src/refport_igrp_models.cpp`). It is a client of the bridge, so it runs on this product's IP:
+it reads the node's reference module data and the mirror route table, and its routes reach
+ip::Fib through the mirror. It reaches 20 objects of the reference's network-wide state
+(`ref_state_audit.tsv`), so it is refused in more than one partition (finding K50).
+
+What igrp needed that is ours:
+- **Its packet and ICI formats** (`src/igrp_formats.cpp`), from `igrp_message.pk.m` and
+  `igrp_timer.ic.m`. Without them `op_pk_create_fmt` answered no packet, and igrp counted every
+  update it sent and sent none.
+- **A structure field.** igrp sets and gets `routing information` in the struct form of
+  `op_pk_nfd_set`/`_get`, which the shim refused. A field may now register a store and a take
+  (`struct_fields.hpp`): the store takes the model's `IgrpT_Rte_Update_Set` apart into the
+  packet's content, and the take builds the struct again for the model's own destroy procedure
+  (`src/igrp_struct.c`). A copied packet carries the same content. Any other struct field is
+  still refused by name.
+- **Its delay table.** The reference's `igrp_metric_compute_support.gdf` was read once from the
+  installation with `winrun 'type ...'` (2026-12-24, approved, read-only) and is in `ref/data`
+  with its provenance. `op_prg_gdf_read` now finds a file in that directory and with its `.gdf`
+  suffix, as the reference resolves names against its model directories.
+- **IP's "ip route table" pointer**, which igrp reads from IP's process record
+  (`igrp.pr.c:4073`): the mirror route table.
+- **Its attribute tree, decoded.** `igrp.pr.m`'s compound rows close with a list of key columns
+  (one, `Name`), which `prm_attrs.py` read as the end of the record. It reads them now, and with
+  that 349 of the library's 353 process models decode, 17 more than before, with 25 known answers
+  (`--check`); the four that do not are named in the script.
+
+**Refused by name:** an igrp with an `Interface Information` row in a network whose delay table
+has no row. Every interface the bridge builds has the delay "Default", which igrp looks up in the
+table by the interface's speed, reading its first row unchecked (`igrp.pr.c:1592`). The network
+is refused before the run (`igrp_delay_table_check`), not read out of bounds.
+
+**What the tests assert** (`netlab_refport_tests "[igrp]"`; H1 - R1 - R2 - R3 - H3, every link its
+own classful network, because igrp installs every destination with its natural mask: R1-R2
+10.0.0.0/8 at 10 Mbit/s, R2-R3 172.16.0.0/16 on a T1, the host links at 100 Mbit/s):
+- **Every network, at the reference's metric.** Each router's IGRP routes are exactly the
+  networks it is not on, at administrative distance 100, through the right neighbour, at the
+  metric `igrp_metric_compute` gives with the default coefficients: 10^7 over the slowest link's
+  kbit/s, fraction dropped, plus the delays from the reference's table -- 10, 100 and 2000 for
+  100 Mbit/s, 10 Mbit/s and the T1. R1 reaches 192.168.4.0 at 6476 + 2110 = 8586.
+- **The determinism gate.** The three routers in partition 0, the hosts in partition 1, and each
+  host sending 40 datagrams to the other, which only IGRP's routes carry. Both hosts receive all
+  40. The route tables, sampled every 10 s, and every IP packet statistic of every node, sample by
+  sample, are the same at one thread and two, and at two partitions on one thread.
+- **The structure field** round-trips a copied packet, is emptied by the get, and is charged
+  nothing (the packet stays 96 bits), outside igrp, so the leak checker sees our half alone.
+- igrp in two partitions, and a missing delay table, are refused by name
+  (`netlab_refport_refuses_igrp_split`, `netlab_refport_refuses_igrp_no_delay_table`).
+
+Each was shown red once, with breaks made on purpose and then removed. In one build, the
+bridge's interface delays set to 0 instead of "Default" and the structure's hop count rebuilt one
+too high: the metric case (R2's route to 192.168.1.0 at 1000, the bandwidth term alone), the
+round trip (the hop counts), and the gate, where R1 learned no route and no datagram arrived --
+which of the two breaks emptied R1 was not separated. In another, the delay-table check removed:
+the refusal case, where the run then stops in AddressSanitizer's heap-buffer-overflow at
+`igrp.pr.c:1592`, the read the refusal names.
+
+igrp keeps its run-long allocations, as the reference does; the leak suppression names its file,
+with what was measured. Clang's flow analysis finds eight sites in `igrp.pr.c` (finding K116).
+Link failures are not exercised: igrp detects them through link objects, and this product's
+topology has streams, not links. Node failure is.
+
+**The census move**, measured by `netlab_device_coverage_tests` (GCC 15.2.0, Debug, ASan and
+UBSan, branch `sim/ip-support`), from the router redundancy models' figures:
+
+| | before (`rrp_mgr`, `hsrp`, `hsrp_group`) | **`igrp`, this branch** |
+|---|---|---|
+| process models in the registry | 126 | **127** |
+| **D1** model-complete | 119 | **170** |
+| **D2** buildable today | 113 | **164** |
+| partially covered | 215 | **164** |
+| no model at all | 67 | 67 |
+| exactly one model short | 111 | **74** |
+| ...of which D2 the moment that model lands | 99 | **57** |
+| ...of which transceiver-free | **23** | **23** |
+
+**`igrp` completes the 51 devices that were exactly one model short of it**, and no other: the
+97 other devices that name it lack two models or more, so none arrives in "one short". All 51 have
+mapped transceivers, so D2 moves with D1, and the control does not move. They are:
+- gateways: `ethernet2_gtwy_adv`, `ethernet_fddi_gtwy_adv`, `slip2_gtwy_adv`, `slip4_gtwy_adv`,
+  `slip8_gtwy_adv`, `slip16_gtwy_adv`, and the `*_slip*_gtwy_adv` of Ethernet, FDDI and token ring
+  (`ethernet2_slip8`, `ethernet4_slip8`, `ethernet_slip8`, `ethernet_fddi_slip8`,
+  `ethernet_fddi_tr_slip4`, `ethernet_tr_slip8`, `fddi2_slip8`, `fddi_slip8`, `fddi_tr_slip8`,
+  `tr2_slip8`, `tr_slip8`);
+- the five coax gateways, `ethcoax2_slip8_gtwy_adv`, `ethcoax_slip8_gtwy_adv`,
+  `ethcoax_fddi_slip8_gtwy_adv`, `ethcoax_fddi_tr_slip4_gtwy_adv` and
+  `ethcoax_tr_slip8_gtwy_adv`;
+- firewalls: `ethernet2_slip8_firewall_adv`, `ethernet8_slip2_firewall_adv`,
+  `ethernet_slip_firewall_adv`, `fddi2_slip8_firewall_adv`, `tr2_slip8_firewall_adv`;
+- clouds: `eth64_sl64_cloud_adv`, `ethernet4_slip8_cloud_adv`, `tr4_slip8_cloud_adv`,
+  `ip8_cloud_adv`, `ip32_cloud_adv`, `ip64_cloud_adv`;
+- one-armed routers (`ethernet_`, `fddi_`, `tr_one_armed_router_adv`), the four
+  `ethernet*_switch_with_layer3_adv`, the two `eth4_slip4_multihomed_*_adv`;
+- the four LLMs (`sl16_llm_adv`, `sl16_shared_llm_adv`, `sl64_llm_adv`, `sl64_shared_llm_adv`),
+  the two serial hubs (`serial4_hub_adv`, `serial64_hub_adv`), `load_balancer_e16`,
+  `xDSL_modem_adv` and `WLAN-NY_hot_spots_ISP_router_adv`.
+
+They are D3 by the case that runs every D2 device: each is instantiated with its transceivers --
+881 point transmitters and as many receivers, and six bus transmitters and receivers on the coax
+five -- and run for 10 ms, and the statistics of its transceivers are asked of the running
+modules. The five coax gateways are counted for their refusal under this kernel's default order
+of one instant (finding K72), as the other coax devices are; the 46 others run. In 10 ms igrp runs
+its begsim and initial states and sends nothing (its first update is at 5 s), so in those devices
+it is started, not exercised; the igrp cases above are its test.
+
 ### The census (2026-12-23)
 
 The current figures are the right-hand column of "The host models" above; what follows is the
