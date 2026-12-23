@@ -15,6 +15,9 @@
 #include "script_process.hpp"
 #include "../src/ref_prm_defaults.hpp"
 #include "netlab/ethernet/transceiver.hpp"
+#include "netlab/atm/scenario.hpp"
+#include "netlab/atm/stats.hpp"
+#include "netlab/atm/processes.hpp"
 extern "C" {
 #include "atm_models_c_probe.h"
 }
@@ -286,6 +289,20 @@ SwitchNode build_switch_node(process::Network& net, process::ObjId node) {
     n.sw = add("ATM_switch", "ams_atm_sw_v3", ModuleKind::Processor);
     n.trans = add("ATM_trans", "ams_atm_trans_v3", ModuleKind::Processor);
     n.layer = add("ATM_layer", "ams_atm_layer_v3", ModuleKind::Processor);
+    // The statistics ams_atm_sw_v3.pr.m declares, with the dimension each is declared with (the
+    // int32 after the name in the declaration record, fsm.hpp StatDef): Cell Latency undimensioned,
+    // the other ten 1000.
+    for (const char* name : {"Buffer Usage (bytes)", "Buffer Usage (packets)", "Cell Latency (secs)",
+                             "Queue Delay Deviation (sec)", "Queuing Delay (sec)", "Traffic Dropped (bits/sec)",
+                             "Traffic Dropped (packets/sec)", "Traffic Received (bits/sec)",
+                             "Traffic Received (packets/sec)", "Traffic Sent (bits/sec)", "Traffic Sent (packets/sec)"}) {
+        process::StatDef d;
+        d.group = "ATM Switch";
+        d.name = name;
+        d.scope = process::StatScope::Local;
+        d.dimension = std::string_view(name) == "Cell Latency (secs)" ? 0 : 1000;
+        net.module(n.sw)->declare_statistic(d);
+    }
     for (int i = 0; i < 4; ++i) {
         n.pr[i] = add("pr_" + std::to_string(i), "eth_pt_rx", ModuleKind::PtRx);
         n.pt[i] = add("pt_" + std::to_string(i), "eth_pt_tx", ModuleKind::PtTx);
@@ -479,7 +496,7 @@ CellRun run_cells(std::uint32_t threads) {
     };
     script.after = [&r, &n](process::Network& net) {
         for (const char* name : kSwStats)
-            for (int d = 0; d < 16; ++d) {
+            for (int d = 0; d < 64; ++d) {
                 if (const auto* v = net.object_stat(n.sw, n.sw, name, d); v && !v->empty())
                     r.sw_stats[std::string(name) + "[" + std::to_string(d) + "]"] = *v;
                 if (const auto* v = net.local_stat(n.sw, name, d); v && !v->empty())
@@ -527,4 +544,62 @@ TEST_CASE("cells cross the reference switch on three PVCs, queue at the shared p
     { std::ofstream("/home/user/.cache/buildtmp/atmcells-dump.txt") << dump; }
     CHECK(r.seen.arrived[2] == 20);
     CHECK(r.seen.arrived[3] == 5);
+}
+
+namespace {
+// The same three PVCs and the same bursts through sim/modules/atm: one 472-byte PDU (ten cells
+// with the AAL5 trailer) from e0 on A and from e1 on B at 2 ms, one 232-byte PDU (five cells)
+// from e1 on C at 3 ms.
+constexpr std::string_view kSameCells = R"(
+seed 1
+duration 0.01
+switch sw ports=4 rate=155.52M buffer=10000
+host e0 rate=155.52M buffer=10000
+host e1 rate=155.52M buffer=10000
+host e2 rate=155.52M buffer=10000
+host e3 rate=155.52M buffer=10000
+link e0:0 sw:0 delay=1us
+link e1:0 sw:1 delay=1us
+link e2:0 sw:2 delay=1us
+link e3:0 sw:3 delay=1us
+vc A host=e0 vpi=2 vci=33 category=ubr pcr=100000
+vc B host=e1 vpi=1 vci=40 category=ubr pcr=100000
+vc C host=e1 vpi=1 vci=41 category=ubr pcr=100000
+xc sw in=0/2/33 out=2/0/44 category=ubr pcr=100000
+xc sw in=1/1/40 out=2/0/45 category=ubr pcr=100000
+xc sw in=1/1/41 out=3/0/46 category=ubr pcr=100000
+term e2 vpi=0 vci=44 category=ubr
+term e2 vpi=0 vci=45 category=ubr
+term e3 vpi=0 vci=46 category=ubr
+source e0 vc=A interarrival=1 size=3776 start=0.002 stop=0.0025
+source e1 vc=B interarrival=1 size=3776 start=0.002 stop=0.0025
+source e1 vc=C interarrival=1 size=1856 start=0.003 stop=0.0035
+sink e2
+sink e3
+)";
+}  // namespace
+
+TEST_CASE("the same cells through sim/modules/atm", "[refport][atm][atmcompare]") {
+    auto parsed = netlab::atm::Scenario::parse(kSameCells);
+    if (!parsed) FAIL(parsed.error().str());
+    auto& s = **parsed;
+    CHECK(s.run() == 0);
+    std::string dump;
+    const auto swm = s.switch_process("sw")->module().objid();
+    for (const char* name : kSwStats)
+        for (int d = 0; d < 8; ++d)
+            if (const auto* v = s.net().local_stat(swm, name, d); v && !v->empty()) {
+                dump += std::string(name) + "[" + std::to_string(d) + "]:";
+                for (const auto& smp : *v) dump += " (" + std::to_string(smp.time.ps()) + "," + std::to_string(smp.value) + ")";
+                dump += "\n";
+            }
+    for (const char* h : {"e2", "e3"}) {
+        const auto m = s.host_process(h)->module().objid();
+        if (const auto* v = s.net().local_stat(m, std::string(netlab::atm::stat::cell_delay))) {
+            dump += std::string(h) + " cell delay:";
+            for (const auto& smp : *v) dump += " (" + std::to_string(smp.time.ps()) + "," + std::to_string(smp.value) + ")";
+            dump += "\n";
+        }
+    }
+    { std::ofstream("/home/user/.cache/buildtmp/atmcompare-dump.txt") << dump; }
 }
