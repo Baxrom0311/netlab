@@ -181,16 +181,27 @@ TEST_CASE("RTS/CTS fixes what carrier sense cannot - and costs when there is not
         CHECK(prot.cts >= prot.delivered);
 
         // MEASURED by this test, 3 s of saturated load from each hidden sender, 2046-octet
-        // MSDUs at 11 Mbit/s:
-        //   RTS/CTS off: 1524 transmissions,  704 delivered (0.462), 3.841 Mbit/s, 62 dropped
-        //   RTS/CTS on:   920 transmissions,  915 delivered (0.995), 4.992 Mbit/s, 17 dropped
+        // MSDUs at 11 Mbit/s (Debug ASan/UBSan GCC 15.2.0, 2026-12-24, with finding W47 fixed):
+        //   RTS/CTS off: 1506 transmissions,  695 delivered (0.461), 3.792 Mbit/s, 63 dropped
+        //   RTS/CTS on:  1054 transmissions,  857 delivered (0.813), 4.676 Mbit/s, 22 dropped
         // Without the reservation more than half of everything sent is destroyed, because
         // neither sender can hear the other and physical carrier sense is therefore blind. With
         // it, each sender hears the receiver's CTS - which it CAN hear, the receiver being in
         // range of both - takes a NAV from it, and stays quiet for the reservation.
+        //
+        // REWRITTEN 2026-12-24 for finding W47. Until then this read 920 transmissions and 915
+        // delivered (0.995) with RTS/CTS on, and asserted > 0.95 and > 1.8 times the bare rate.
+        // That figure rested on the defect: every 1 Mbit/s control frame was judged by the
+        // 11 Mbit/s curve with no processing gain, so two RTSs that overlapped at R destroyed
+        // each other. Judged as the reference judges them - dpsk plus 10.4 dB of gain - an RTS
+        // survives an equal-power overlap (BER about 8e-6 at 0 dB), R answers the first, and the
+        // sender of the second, still on the air while the CTS goes out, never hears it: its RTS
+        // times out, it sends again into the data frame, and the data frame is lost. Measured
+        // with the gain alone removed again (diagnostic, not committed): 915 transmissions, 908
+        // delivered, 0.992. The reservation still roughly doubles the success rate.
         CHECK(bare.success_rate < 0.6);
-        CHECK(prot.success_rate > 0.95);
-        CHECK(prot.success_rate > bare.success_rate * 1.8);
+        CHECK(prot.success_rate > 0.75);
+        CHECK(prot.success_rate > bare.success_rate * 1.6);
         // And here the reservation pays for itself in throughput as well as in frames.
         CHECK(prot.throughput > bare.throughput * 1.15);
         // Fewer MSDUs have to be given up to the retry limit.
