@@ -65,6 +65,9 @@ const Symbols& symbols_of(std::string_view row) {
         {"Connection Information", {{"Print", 1}, {"Do Not Print", 0}}},
         {"Acceleration.Accelerated Open", {{"Disabled", 0}, {"Enabled", 1}}},
         {"Acceleration.Send FIN with Data", {{"Disabled", 0}, {"Enabled", 1}}},
+        {"Congestion Control Algorithm", {{"Reference", 0}, {"CUBIC", 1}, {"DCTCP", 2}}},
+        {"CUBIC.HyStart", {{"Enabled", 1}, {"Disabled", 0}}},
+        {"Recovery Algorithm", {{"Reference", 0}, {"PRR", 1}}},
     };
     static const Symbols kEmpty{};
     auto it = kMap.find(row);
@@ -325,6 +328,10 @@ std::vector<std::string_view> tcp_attr_rows() {
             "Version/Flavor"};
 }
 
+std::vector<std::string_view> tcp_extension_rows() {
+    return {"Congestion Control Algorithm", "CUBIC.HyStart", "Recovery Algorithm"};
+}
+
 std::optional<std::string> apply_tcp_attr(TcpParams& p, std::string_view row, const process::AttrValue& v) {
     if (row == "Version/Flavor") {
         if (const auto* s = std::get_if<std::string>(&v)) {
@@ -435,6 +442,16 @@ std::optional<std::string> apply_tcp_attr(TcpParams& p, std::string_view row, co
         p.accelerated_open = to_int(d) != 0;
     } else if (row == "Acceleration.Send FIN with Data") {
         p.send_fin_with_data = to_int(d) != 0;
+    } else if (row == "Congestion Control Algorithm") {
+        const std::int64_t i = to_int(d);
+        if (i < 0 || i > 2) return "Congestion Control Algorithm out of range";
+        p.cc_algorithm = static_cast<cc::Algorithm>(i);
+    } else if (row == "CUBIC.HyStart") {
+        p.cc_options.hystart = to_int(d) != 0;
+    } else if (row == "Recovery Algorithm") {
+        const std::int64_t i = to_int(d);
+        if (i < 0 || i > 1) return "Recovery Algorithm out of range";
+        p.prr = i == 1;
     } else {
         return "unknown TCP Parameters row '" + std::string(row) + "'";
     }

@@ -119,6 +119,11 @@ extern "C" const char* __lsan_default_suppressions() {
            // each, per pool and per buffer destroyed. The reference's own defect (finding K67).
            "leak:oms_buffer_pool_create_storage\n"
            "leak:oms_buffer_create_storage\n"
+           // ip_traf_gen creates its ip_encap_req_v4 ICI once, in its state-variable initialiser
+           // (ref/src/ip_traf_gen.pr.c:139), reuses it for every packet and never destroys it;
+           // the model has no termination block. Measured 2026-12-23 with this line off: 160 bytes
+           // in 4 direct allocations under this line, 14216 bytes in all beneath them.
+           "leak:ip_traf_gen_dispatcher_sv_init\n"
            ;
 }
 

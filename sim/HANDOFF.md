@@ -408,11 +408,30 @@ its first run lost 36.
 added through the constants tool): registry 103, D1 77, D2 73, one short 65, control 36 --
 the eight FDDI bridges and switches and the four `eth*_fddi*_tr*_switch_adv`. The MAC is run on
 rings of its own and behind the reference's FDDI hub (`refport/tests/test_fddi_ring.cpp`); the
-twelve devices joined to their twins bring their linked MACs up and do NOT complete a spanning
-tree (finding K81: our packet layer refuses the bridge identifier in FDDI's 16-bit address
-field; the four FDDI switches stop earlier in our bridge, not looked into). Findings K80 (what
-the MAC keeps at file scope, and `op_ev_time` now answering `OPC_TIME_INVALID` for a handle
-`op_ev_valid` rejects -- read, not measured) and K81 are open.
+twelve devices joined to their twins bring their linked MACs up. Eight complete a spanning
+tree since 2026-12-23 (finding K81, closed: one VM probe, `sim/tools/opnet/probes/k81-field-width/`,
+measured that the reference stores an integer wider than its field whole, and the six reference
+formats of the refport now do); the four FDDI switches stop earlier in our bridge at a duplicate
+address -3, which is finding K72 (the bridge module precedes the MACs in those node models).
+Findings K80 (what the MAC keeps at file scope, and `op_ev_time` now answering `OPC_TIME_INVALID`
+for a handle `op_ev_valid` rejects -- read, not measured) and K82 (a 32-bit read of a 64-bit field,
+found by the same probe) are open.
+
+Four more on 2026-12-23, generated the same way: `fddi_mac_interface` completes `fddi_station_adv`
+(registry 104, D1 78, D2 74, control 36; two stations on a link deliver each other's packets
+after 14.9 us, the source's arithmetic), and `Plane` completes the HLA tutorial's `Plane` node
+(registry 105, D1 79, D2 75, uncovered 81, **control 35** -- the first move of that figure: the
+device has no transceiver). `Plane` runs until its first regular interrupt at 1 s, whose one
+action, `op_ima_obj_pos_get`, is refused by name (`docs/node-models.md` 2a). Then
+`ip_traf_gen` completes `ethernet_ip_station_adv` and `ppp_ip_station_adv` (registry 106, D1 81,
+D2 77, control 35); with its default of no flows it registers and sinks what IP hands up, and a
+configured flow is refused by name at `prg_tfile_name_list_get`, the first call of the
+reference's `oms_dist_load` (`refport/ref/src/oms_dist_support.ex.c:525`).
+And `ip_vpn_config` completes the two VPN configuration objects (registry 107, D1 83, D2 79,
+uncovered 79, control 33); with no tunnel it publishes the per-router tunnel maximum and stops in
+`parse`. `rpg_dispatcher` and `wlan_dispatch` were not reached this round: each needs a child
+model as well (`rpg_mgr`; `wlan_mac_hcf`, and `wlan_mac`, of which this product has its own
+and not the reference's).
 
 **Open, and worth knowing before the next tier.** The twelve files add file-scope state of their own -- the protocol
 table, the route-record callback table, the path tables, the first-call caches in

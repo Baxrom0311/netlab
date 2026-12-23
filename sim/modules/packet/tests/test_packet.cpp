@@ -407,3 +407,20 @@ TEST_CASE("K7: a packet carrying a numbered field is not serializable", "[packet
     REQUIRE_FALSE(r);
     CHECK(r.error().code == Errc::not_serializable);
 }
+
+// Finding K81: a format under the reference's rule may hold an integer its field cannot carry
+// (FormatDef::integers_hold_any_value). Such a value has no wire form, so serialising refuses it
+// instead of cutting it to the field's width; a value that fits still serialises.
+TEST_CASE("K81 a value wider than its field is refused by serialisation, not truncated", "[packet][k81]") {
+    PacketIdGenerator ids;
+    FormatDef d{"k81_wire", {FieldDef::int_("a", 8), FieldDef::int_("b", 8)}};
+    d.integers_hold_any_value = true;
+    auto p = Packet::create(ids, SimTime{}, fmt(d));
+    REQUIRE(p.set_int("a", -1));
+    REQUIRE(p.set_int("b", 127));
+    auto ok = p.to_bytes();
+    REQUIRE(ok);
+    CHECK(ok->size() == 2);
+    REQUIRE(p.set_int("b", 300));
+    CHECK(p.to_bytes().error().code == Errc::not_serializable);
+}

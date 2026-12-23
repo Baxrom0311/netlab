@@ -87,6 +87,7 @@ WirelessShared::~WirelessShared() {
 
 std::expected<void, std::string> WirelessShared::install_standard_pipeline(PipelineDefaults d) {
     if (auto v = propagation::validate(d.propagation); !v) return v;
+    if (auto v = error_rate::validate(d.error_rate); !v) return v;
     if (!d.propagation_run) d.propagation_run = [this] { return &prop_run_; };
     d.antennas = &antennas_;
     // The reception-power threshold is the RECEIVER's, not the network's (fact 7): the reference

@@ -46,6 +46,10 @@ packet::Status register_tr_formats(packet::FormatRegistry& reg) {
     // Every one is attempted and the first refusal returned, as register_ref_models does: a
     // caller that stops at the first would leave the others undeclared and say nothing.
     packet::Status first;
+    // An integer wider than its field is held whole, which is the reference KERNEL's rule (finding
+    // K81, measured on fddi_mac_fr; FormatDef::integers_hold_any_value). Every sized integer here
+    // is 24 or 168 bits, so nothing a token-ring model writes was refused before either.
+    for (FormatDef* d : {&tk, &fr, &ind}) d->integers_hold_any_value = true;
     for (FormatDef* d : {&tk, &fr, &ind})
         if (auto r = reg.add_shared(std::move(*d)); !r && first) first = std::unexpected(r.error());
     return first;

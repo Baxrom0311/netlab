@@ -179,7 +179,16 @@ Status Packet::serialize_into(BitWriter& w) const {
             const Value& v = b.rec.at(i);
             switch (fd.kind) {
                 case FieldKind::UInt: w.put(std::get<0>(v), fd.bits); break;
-                case FieldKind::Int: w.put(static_cast<std::uint64_t>(std::get<1>(v)), fd.bits); break;
+                case FieldKind::Int: {
+                    // A format under the reference's rule may hold a value its field cannot carry
+                    // (finding K81); such a value has no wire form, so it is refused, not cut.
+                    const auto x = std::get<1>(v);
+                    if (f.integers_hold_any_value() && fd.bits != 0 && fd.bits < 64 &&
+                        (x < -(std::int64_t{1} << (fd.bits - 1)) || x >= (std::int64_t{1} << (fd.bits - 1))))
+                        return fail(Errc::not_serializable, "field '" + fd.name + "' holds a value wider than its size");
+                    w.put(static_cast<std::uint64_t>(x), fd.bits);
+                    break;
+                }
                 case FieldKind::Double: {
                     std::uint64_t u;
                     double d = std::get<2>(v);
