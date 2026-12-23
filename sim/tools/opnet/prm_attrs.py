@@ -393,6 +393,7 @@ GENERATED = [
     'example_networks/parallel_simulations/starburst_end_sim_info.pr.m',
     'wireless/smac/smart_mac_config.pr.m',
     'docsis/docsis_attribute_definer.pr.m',
+    'ip/serial_hub.pr.m',
 ]
 
 # The files the decoder does not read through, by name: every one is a large protocol model's

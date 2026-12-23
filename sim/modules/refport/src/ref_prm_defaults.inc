@@ -939,3 +939,13 @@ NETLAB_PRM_MODEL("docsis_attribute_definer", true, false,
     {Op::Int, 6, "J (Increment)", nullptr, 4, 0.0, nullptr},
     {Op::Dbl, 6, "Latency", nullptr, 0, 0.0, nullptr},
 )
+
+// ip/serial_hub.pr.m
+NETLAB_PRM_MODEL("serial_hub", true, false,
+    {Op::Int, 0, "Lookup Table Size", nullptr, 256, 0.0, nullptr},
+    {Op::Symbol, 0, "32", nullptr, 0, 32.0, nullptr},
+    {Op::Symbol, 0, "64", nullptr, 0, 64.0, nullptr},
+    {Op::Symbol, 0, "128", nullptr, 0, 128.0, nullptr},
+    {Op::Symbol, 0, "256", nullptr, 0, 256.0, nullptr},
+    {Op::Symbol, 0, "1024", nullptr, 0, 1024.0, nullptr},
+)

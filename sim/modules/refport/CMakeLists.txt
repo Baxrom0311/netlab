@@ -31,6 +31,7 @@ add_library(netlab_refport
   src/tr_formats.cpp
   src/fddi_formats.cpp
   src/oma_ot_shim.c
+  src/ref_ip_rte_view.c
   src/struct_fields.cpp
   # the tail, src/refport_tail_models.cpp: models that each complete one or two devices
   ref/src/test_flow_parameters.pr.c
@@ -48,6 +49,7 @@ add_library(netlab_refport
   ref/src/docsis_attribute_definer.pr.c
   ref/src/smart_mac_support.ex.c
   ref/src/docsis_log_support.ex.c
+  ref/src/serial_hub.pr.c
   ref/src/oms_stat_support.ex.c
   ref/src/oms_gw.ex.c
   ref/src/isakmp_support.ex.c
@@ -387,6 +389,7 @@ set(NETLAB_REFPORT_TAIL_MODELS
   ref/src/starburst_end_sim_info.pr.c
   ref/src/smart_mac_config.pr.c
   ref/src/docsis_attribute_definer.pr.c
+  ref/src/serial_hub.pr.c
 )
 set_source_files_properties(${NETLAB_REFPORT_TAIL_MODELS}
   TARGET_DIRECTORY netlab_refport

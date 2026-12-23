@@ -101,6 +101,14 @@ void _op_oms_buffer_pool_demo_terminate(void);
 void _op_oms_buffer_pool_demo_diag(void);
 void _op_oms_buffer_pool_demo_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
 
+// The entry points ref/src/serial_hub.pr.c defines.
+void serial_hub(void);
+::VosT_Poolmem_Class_Desc* _op_serial_hub_init(int* init_block_ptr);
+void* _op_serial_hub_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_serial_hub_terminate(void);
+void _op_serial_hub_diag(void);
+void _op_serial_hub_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+
 // The entry points ref/src/tcp_traffic_analyzer.pr.c defines.
 void tcp_traffic_analyzer(void);
 ::VosT_Poolmem_Class_Desc* _op_tcp_traffic_analyzer_init(int* init_block_ptr);
@@ -276,6 +284,43 @@ const FsmDef& smart_mac_config_table() {
         from_prm(d, prm::index_of("smart_mac_config"));
         d.doc = "The reference's own smart_mac_config, generated from wireless/smac/smart_mac_config.pr.m by the "
                 "reference's op_mko: the SMART MAC contention domain of the network.";
+        return d;
+    }();
+    return def;
+}
+
+// ip/serial_hub: the one process of the four serial switches (serial_switch, serial16_switch,
+// serial32_switch, serial64_switch), an IP-aware hub. It waits four zero-time interrupts for the
+// IP of every node linked to it to initialise (`init_wait`), then reads each linked router's
+// interface addresses -- through ip_support_module_data_get, which here is a view of OUR IP's
+// interface table (src/ref_ip_support.cpp says what it fills and where it differs) -- into a
+// table from next-hop address to output streams, and in `pkt_fwd` sends each IP datagram to the
+// stream(s) its next-hop address names, destroying it when none does
+// (ref/src/serial_hub.pr.c:147-236, :237-336).
+const FsmDef& serial_hub_table() {
+    static const FsmDef def = [] {
+        // Read from ref/src/serial_hub.pr.c by sim/tools/opnet/pr_fsm_table.py.
+        FsmDef d;
+        d.model = "serial_hub";
+        d.initial = "init_wait";
+        d.states = {
+            {"init_start", false, "e0", "x0", ""},
+            {"init_wait", false, "e1", "x1", ""},
+            {"pkt_fwd", false, "e2", "x2", ""},
+        };
+        d.transitions = {
+            {"init_start", "pkt_fwd", "default", "", "tr_28"},
+            {"init_wait", "init_start", "c1_0", "", "tr_113"},  // IP_INIT_COMPLETE
+            {"init_wait", "init_wait", "c1_1", "", "tr_115"},  // INIT_WAIT
+            {"pkt_fwd", "pkt_fwd", "default", "", "tr_15"},
+        };
+        d.state_vars = {"int ip_init_intrpt_count", "PrgT_String_Hash_Table* local_htable_ptr"};
+        d.temp_vars = {"Evhandle evh", "int intrpt_type", "int intrpt_code", "int intrpt_strm",
+                       "Packet* pkt_ptr"};
+        // The .pr.m's interrupt settings and declared defaults (ref_prm_defaults.inc).
+        from_prm(d, prm::index_of("serial_hub"));
+        d.doc = "The reference's own serial_hub, generated from ip/serial_hub.pr.m by the reference's op_mko: "
+                "forwards each IP datagram to the linked node whose interface address is its next hop.";
         return d;
     }();
     return def;
@@ -573,6 +618,7 @@ NETLAB_REF_MODEL(kOmsBufferPoolDemo, oms_buffer_pool_demo);
 NETLAB_REF_MODEL(kStarburstEndSimInfo, starburst_end_sim_info);
 NETLAB_REF_MODEL(kSmartMacConfig, smart_mac_config);
 NETLAB_REF_MODEL(kDocsisAttributeDefiner, docsis_attribute_definer);
+NETLAB_REF_MODEL(kSerialHub, serial_hub);
 #undef NETLAB_REF_MODEL
 
 // A model's compound attributes, with the default rows its .pr.m declares, on a module that does
@@ -592,7 +638,7 @@ process::KpStatus register_tail_models(process::ProcessModelRegistry& reg) {
     for (const RefModel* m : {&kTestFlowParameters, &kNoAttributes, &kAtAttributeDefiner, &kDistSource,
                               &kJamPulseProc, &kSimpleJammerSource, &kOmsPacketDiscarder, &kPnniOverloadProc,
                               &kOmsBgutilAttrDefiner, &kOmsBufferPoolDemo, &kStarburstEndSimInfo,
-                              &kSmartMacConfig, &kDocsisAttributeDefiner}) {
+                              &kSmartMacConfig, &kDocsisAttributeDefiner, &kSerialHub}) {
         auto r = reg.add(m->name, [m] { return std::unique_ptr<process::Process>(std::make_unique<RefProcess>(*m)); });
         if (!r && first_failure) first_failure = r;
     }
