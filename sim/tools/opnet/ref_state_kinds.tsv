@@ -401,3 +401,11 @@ fddi_mac_v4.pr.c	str1	handle	scratch for one trace line, written and printed wit
 fddi_mac_v4.pr.c	token_wait_start_time	network	when that one measurement began (:1917, :1931)
 fddi_mac_v4.pr.c	total_packets_in_system	network	frames queued at every FDDI MAC of every ring in the run, one count (:3241, :3372, :3518): file scope in the reference, not per ring
 fddi_mac_v4.pr.c	val_already_obtained.1	handle	once-flag for sim_attr_val (:1947-1950)
+serial_hub.pr.c	dup_addr_log_handle.4	handle	a log handle from the kernel shim, created once a run behind init_flag.5 (:464-467)
+serial_hub.pr.c	init_flag.5	handle	once-flag: dup_addr_log_handle has been created (:459, :464-466)
+serial_hub.pr.c	ip_switch_log_handle.2	handle	a log handle from the kernel shim, created once a run behind init_flag.3 (:502-505)
+serial_hub.pr.c	init_flag.3	handle	once-flag: ip_switch_log_handle has been created (:495, :502-504)
+serial_hub.pr.c	initialization_complete.1	handle	once-flag: the two memory-object handles below have been defined (:640, :648-653)
+serial_hub.pr.c	ip_hub_strm_index_table_pmh	handle	a pooled-memory handle from the kernel shim, defined once a run by ip_hub_pmh_cmh_init (:656)
+serial_hub.pr.c	ip_hub_strm_index_array_cmh	handle	a categorised-memory handle from the kernel shim, defined once a run by ip_hub_pmh_cmh_init (:655)
+serial_hub.pr.c	node_name.0	network	the hierarchical name of the FIRST serial hub to record an RSVP route in the run, kept and recorded by every other hub too (:673, filled once at :689-696, passed at :701); one object for every hub of the run

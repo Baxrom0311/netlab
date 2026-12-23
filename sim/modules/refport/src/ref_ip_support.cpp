@@ -31,7 +31,6 @@
 #include "netlab/udp/formats.hpp"
 #include "netlab/refport/ref_state.hpp"
 #include "netlab/refport/unimplemented.hpp"
-#include "ref_ip_rte_view.h"
 #include "struct_fields.hpp"
 
 extern "C" {
@@ -46,6 +45,7 @@ extern "C" {
 #include "oms_tan.h"
 #include "nato.h"
 #include "ip_support.h"
+#include "ref_ip_rte_view.h"
 }
 
 namespace kp = netlab::process::kp;
