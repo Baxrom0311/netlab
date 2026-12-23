@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 59
+    open findings: 60
 
 ## Settled by a reading, and NOT a finding
 
@@ -11929,3 +11929,34 @@ should not spend it again.
 - **Tests:** `netlab_refport_tests [oms_buffer_pool_demo]` feeds a 12000-bit packet against the
   10000-bit limit and reaches the end state with the pool empty; LeakSanitizer reports both
   until the suppression names them.
+
+### K98 — server_mgr and its support file write past two buffers, where only a misconfiguration or another model reaches them
+
+- **Module:** refport (servers)
+- **Status:** open 2026-12-23, VERIFIED -- the reference's own code, compiled here and not
+  patched; found by GCC 15.2's flow warnings on this tree's Debug build and read by hand
+- **Reference:** `servers/server_mgr.pr.c` and `servers/server_support.ex.c`, as the installation
+  ships them. Line numbers are our copies' (the reference's plus four).
+  (a) `server_mgr.pr.c:2136` and `:2394`: `sprintf` of a name read into a 512-byte `attr_string`
+  (an attribute value: `Disk Name`, and a storage partition's `Name`) into a 512-byte message
+  buffer behind fixed text of 55 and 24 characters -- and at `:2136` behind the partition's own
+  name as well. A name longer than 457 or 488 characters runs past the buffer, as GCC computes. Both are the error paths of `Detailed`-mode parsing: an invalid disk, a
+  partition name given twice.
+  (b) `server_support.ex.c:2586-2596`, `update_server_benchmark_string`: eleven `strncat` calls
+  whose bound is the source's own length (`strlen (x)`, or 1 for `","`), which bounds nothing;
+  GCC names the four of `","`. They build a 1024-byte `result` out of the pieces of a 1024-byte copy of the server type string
+  plus the 22-character `" 1 Thread(s) Per Core,"` and four commas. So a server type of more than
+  about 998 characters without "Thread" in it runs past `result`. The copy itself is
+  `strncpy (spec_str, orig_string, sizeof (spec_str))` (`:2573`), unterminated at 1024 characters.
+  Its one caller is `server_lookup_server_type` (`:2613`), which `server_mgr` does not call.
+- **Ours:** `sim/modules/refport/ref/src/server_mgr.pr.c`, `sim/modules/refport/ref/src/server_support.ex.c`
+  (verbatim); `sim/modules/refport/CMakeLists.txt` (the two GCC warning classes, switched off
+  for those two files alone, with this finding named)
+- **What differs:** nothing in the text. Neither path runs in this product: (a) needs the
+  `Detailed` compatibility mode, whose dispatcher, CPU and disk children are not in the registry,
+  and a misconfigured name over 457 characters; (b) needs a caller this product does not carry.
+- **Observable:** none in a run this product can make. Under the reference, a write past a stack
+  buffer (a) or past a 1024-byte heap block (b), on input no library model supplies.
+- **Tests:** none runs either path. `netlab_refport_tests [host]` runs `server_mgr` in its `Simple`
+  mode, and `netlab_refport_refuses_server_mgr_mainframe` the creation that the `Mainframe` mode
+  attempts.

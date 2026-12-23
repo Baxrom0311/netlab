@@ -445,9 +445,9 @@ set_source_files_properties(
 # ref/src/server_mgr.pr.c -- also -Wformat-overflow, 2 sites (:2136, :2394), GCC alone: sprintf of a
 #   512-byte attribute string into a 512-byte message behind a fixed prefix. The reference's defect,
 #   recorded as finding K98 (a); both are on `Detailed`-mode configuration errors.
-# ref/src/server_support.ex.c -- -Wstringop-overflow, 4 sites (:2588-:2595), GCC alone: strncat
-#   with a bound equal to the source's own length, which bounds nothing, building a 1024-byte result
-#   out of a 1024-byte copy plus a 22-byte separator. The reference's defect, finding K98 (b); its
+# ref/src/server_support.ex.c -- -Wstringop-overflow, 4 sites (:2588-:2595), GCC alone: the four of
+#   eleven strncat calls whose bound is the source's own length that GCC can see, building a
+#   1024-byte result out of a 1024-byte copy plus a 22-byte separator. The reference's defect, finding K98 (b); its
 #   only caller, server_lookup_server_type, is not called by server_mgr.
 set_source_files_properties(ref/src/server_mgr.pr.c
   TARGET_DIRECTORY netlab_refport

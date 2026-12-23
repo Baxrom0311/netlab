@@ -133,6 +133,10 @@ extern "C" const char* __lsan_default_suppressions() {
            "leak:oms_buffer_pool_create_storage\n"
            "leak:oms_buffer_create_storage\n"
            "leak:smart_mac_config.pr.c\n"
+           // server_mgr's copy of its process model's name, never freed (the reason is at the same
+           // line of refport/tests/test_ip_encap_v4.cpp): 11 bytes per CPU module, 176 in the 16
+           // devices of the [host] case, measured.
+           "leak:server_mgr_sv_init\n"
            "leak:docsis_attribute_definer.pr.c\n"
            // fddi_mac_interface keeps its `mac_request` ICI installed for the whole run and never
            // destroys it (fddi_mac_interface.pr.c:280-283, as tr_mac_interface does), nor the
@@ -803,7 +807,9 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
         if (coax && kernel::default_event_order() == kernel::EventOrder::Source) {
             CHECK_FALSE(net.run_until(SimTime::from_ms(10)).has_value());
             REQUIRE_FALSE(net.errors().empty());
-            CHECK(net.errors().front().message.find("finding K72") != std::string::npos);
+            // K72 for a bridge and for a MAC behind an interface; K83 for any other coax MAC.
+            const std::string& why = net.errors().front().message;
+            CHECK((why.find("finding K72") != std::string::npos || why.find("finding K83") != std::string::npos));
             ++ran;
             continue;
         }
@@ -1234,6 +1240,86 @@ TEST_CASE("the library devices the tail models completed run, and do what their 
         CHECK(samples == std::vector<std::size_t>{10, 10, 10});
         CHECK(worst == 0.0);
     }
+}
+
+// ---- D3 for the devices dhcp_mgr and server_mgr completed (2026-12-23) -------------------------
+// Each holds a `dhcp` module running the reference's dhcp_mgr and a `CPU` module running its
+// server_mgr (refport/src/refport_host_models.cpp), at the .pr.m's defaults, which no library
+// device overrides. What is asserted is what those two sources say they do with them: dhcp_mgr
+// reads both statuses off, creates no child and idles (ref/src/dhcp_mgr.pr.c:201-205, :219);
+// server_mgr creates its oms_simple_cpu (ref/src/server_mgr.pr.c:2837), yields once to its own
+// self interrupt, and in `register` publishes itself with "server process function" = "manager"
+// (:289-291), while the child publishes the CPU as protocol "resource". The rest of each device --
+// IP, TCP, the applications -- runs too, and the run must finish without an error. The two coax
+// hosts hold eth_mac_v2, which this kernel's default order refuses (finding K83), so they are
+// asserted under the reference's order, in netlab_coax_devices_lineage_tests ([coax]).
+namespace {
+const std::vector<std::string> kHostDevices = {
+    "Host_adv",           "ethernet_ace_wkstn_adv", "ethernet_cache_server_adv", "ethernet_printer_adv",
+    "ethernet_server_adv", "ethernet_wkstn_adv",    "fddi_cache_server_adv",     "fddi_server_adv",
+    "fddi_wkstn_adv",     "ppp_ace_wkstn_adv",      "ppp_printer_adv",           "ppp_server_adv",
+    "ppp_wkstn_adv",      "tr_printer_adv",         "tr_server_adv",             "tr_wkstn_adv"};
+const std::vector<std::string> kCoaxHostDevices = {"ethcoax_server_adv", "ethcoax_wkstn_adv"};
+
+void check_host_device(const std::string& device) {
+    INFO("device " << device);
+    const auto lib = load_library();
+    const NodeModel* nm = nullptr;
+    for (const auto* x : devices_of(lib))
+        if (x->name == device) nm = x;
+    REQUIRE(nm != nullptr);
+    process::Network net(process::NetworkConfig{});
+    auto env = std::make_shared<apps::AppsEnv>();
+    register_everything(net, env);
+    ethernet::EthShared shared;
+    ethernet::EthShared::install(net, shared);
+    auto inst = model::instantiate_device(net, *nm);
+    REQUIRE(inst.has_value());
+    process::ObjId dhcp = process::kInvalidObjId, cpu = process::kInvalidObjId;
+    for (const auto& [name, id] : inst->modules) {
+        const auto pm = net.attr(id, "process model");
+        if (pm == process::AttrValue{std::string("dhcp_mgr")}) dhcp = id;
+        if (pm == process::AttrValue{std::string("server_mgr")}) cpu = id;
+    }
+    REQUIRE(dhcp != process::kInvalidObjId);
+    REQUIRE(cpu != process::kInvalidObjId);
+    const auto ran = net.run_until(SimTime::from_seconds(1));
+    std::string errs;
+    for (const auto& e : net.errors()) errs += e.message + " | ";
+    INFO("errors: " << errs);
+    REQUIRE(ran.has_value());
+    CHECK(net.errors().empty());
+    const auto state_of = [&](process::ObjId id) {
+        process::ProcessorModule* m = net.module(id);
+        REQUIRE(m != nullptr);
+        return std::pair{std::string(m->process(m->root())->engine().state_name()), m->live_processes()};
+    };
+    CHECK(state_of(dhcp) == std::pair{std::string("Idle"), std::size_t{1}});
+    CHECK(state_of(cpu) == std::pair{std::string("register"), std::size_t{2}});
+    bool manager = false, resource = false;
+    for (const auto& e : net.registry().entries_of(net.object(cpu).parent)) {
+        if (e.module != cpu) continue;
+        const auto f = e.attrs.find("server process function");
+        if (f != e.attrs.end() && f->second == process::AttrValue{std::string("manager")}) manager = true;
+        const auto p = e.attrs.find("protocol");
+        if (p != e.attrs.end() && p->second == process::AttrValue{std::string("resource")}) resource = true;
+    }
+    CHECK(manager);
+    CHECK(resource);
+}
+}  // namespace
+
+TEST_CASE("the devices dhcp_mgr and server_mgr completed run them as their sources say",
+          "[devices][coverage][host]") {
+    for (const auto& d : kHostDevices) check_host_device(d);
+}
+
+TEST_CASE("the two coax hosts dhcp_mgr and server_mgr completed run them, under the reference's order",
+          "[devices][coverage][host][coax]") {
+    if (kernel::default_event_order() == kernel::EventOrder::Source)
+        SKIP("eth_mac_v2 is refused under the default order of one instant (finding K83); "
+             "netlab_coax_devices_lineage_tests runs this case");
+    for (const auto& d : kCoaxHostDevices) check_host_device(d);
 }
 
 // ---- two library devices joined by a link (finding K43) ----------------------------------------
