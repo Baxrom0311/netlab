@@ -82,8 +82,10 @@ std::string read_file(const fs::path& p) {
 // 1848 -> 1849 by `fddi_mac_interface`: fddi_station_adv, one of each.
 // 1849 -> 1851 by `ip_traf_gen`: ethernet_ip_station_adv and ppp_ip_station_adv, one of each apiece.
 // Merged 2026-12-23 with main at 0a688ca3, measured on the merged tree: 1851 + 2 = 1853.
-constexpr std::size_t kPtTxObjects = 1853;
-constexpr std::size_t kPtRxObjects = 1853;
+// 1853 -> 1869 by `dhcp_mgr` and `server_mgr` (2026-12-23): the sixteen hosts with no coax MAC,
+// one of each apiece.
+constexpr std::size_t kPtTxObjects = 1869;
+constexpr std::size_t kPtRxObjects = 1869;
 
 // The reference's CPU never frees what a CPU is made of (finding K53 (f)): 610 bytes in 12
 // allocations over the two devices below that carry one, measured in this binary on 2026-12-22.
@@ -454,12 +456,21 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     // ON THE MERGE OF sim/bus-devices WITH main at 1fb33b5d (#308, the tail), measured, not added:
     // the tail's figures just above with D2 90 -> 95 -- the five coax devices, whose bus
     // transceivers sim/bus-devices maps -- and nothing else moving; the control 23.
-    CHECK(have.size() == 121);          // process models in the assembled registry
-    CHECK(c.model_complete == 101);     // D1
-    CHECK(c.buildable == 95);           // D2
-    CHECK(one_short == 41);             // devices exactly one process model short
+    // THE HOST MODELS, branch sim/host-models (2026-12-23), measured from 121 / 101 / 95 / 41:
+    // dhcp_mgr and server_mgr (refport/src/refport_host_models.cpp) complete 18 devices -- the
+    // workstations, servers and printers of Ethernet, FDDI, PPP, token ring and coax, and Host_adv
+    // -- so registry 121 -> 123, D1 101 -> 119, D2 95 -> 113 (all 18 have mapped transceivers),
+    // partial 233 -> 215. one short 41 -> 79 and one_short_d2 32 -> 67: 38 devices that lacked
+    // two or more models now lack one, igrp (19) the largest, so the 18 leaving are fewer than the
+    // devices arriving. one_short_txfree DID NOT MOVE, 23: the control, every one of the 18 having
+    // transceivers. uncovered unchanged at 67. What each model moves on its own is in
+    // node-models.md, "The host models".
+    CHECK(have.size() == 123);          // process models in the assembled registry
+    CHECK(c.model_complete == 119);     // D1
+    CHECK(c.buildable == 113);          // D2
+    CHECK(one_short == 79);             // devices exactly one process model short
     CHECK(one_short_txfree == 23);      // ...of which transceiver-free (the pre-mapping D2 route)
-    CHECK(one_short_d2 == 32);          // ...of which D2 the moment that model lands, under the mapping
+    CHECK(one_short_d2 == 67);          // ...of which D2 the moment that model lands, under the mapping
     // The relationships, which must hold whatever those three become.
     CHECK(c.devices == 401);
     CHECK(c.module_less == 4);
@@ -468,7 +479,7 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     CHECK(c.model_complete + c.partial + c.uncovered == c.devices);
     // The two remaining rows of the census table in node-models.md. The identity above fixes
     // their sum and not the split, so the table was published with two rows nothing asserted.
-    CHECK(c.partial == 233);
+    CHECK(c.partial == 215);
     CHECK(c.uncovered == 67);
     // Every model-complete device has an empty missing list and every other device has a non-empty
     // one: the predicate and the list say the same thing.
@@ -716,7 +727,7 @@ TEST_CASE("every buildable device instantiates", "[devices][coverage]") {
     // The figure the document publishes for D2. It moves only when a transceiver mapping or a new
     // model lands, and when it moves this line is what makes somebody say so.
     CHECK(buildable.size() == c.buildable);
-    CHECK(c.buildable == 95);  // pinned with the census above and with node-models.md 2a
+    CHECK(c.buildable == 113);  // pinned with the census above and with node-models.md 2a
 }
 
 TEST_CASE("a buildable device is exercised, not merely constructed", "[devices][coverage]") {
@@ -806,9 +817,10 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
                                       [](const auto& m) { return model::medium_of(m) == model::Medium::Bus; });
         if (coax && kernel::default_event_order() == kernel::EventOrder::Source) {
             CHECK_FALSE(net.run_until(SimTime::from_ms(10)).has_value());
-            REQUIRE_FALSE(net.errors().empty());
+            const auto errors = net.errors();  // a copy: errors() returns by value
+            REQUIRE_FALSE(errors.empty());
             // K72 for a bridge and for a MAC behind an interface; K83 for any other coax MAC.
-            const std::string& why = net.errors().front().message;
+            const std::string& why = errors.front().message;
             CHECK((why.find("finding K72") != std::string::npos || why.find("finding K83") != std::string::npos));
             ++ran;
             continue;
@@ -857,13 +869,17 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
     // 74 on the merge with sim/bus-devices (2026-12-23): the five coax devices, once a bus
     // transceiver maps (src/coverage.cpp); under the default order of one instant those five are
     // counted for the refusal asserted above.
-    CHECK(ran == 74);
-    // The point transmitter and receiver objects those 36 devices hold between them.
+    // 92 since `dhcp_mgr` and `server_mgr` (2026-12-23): the eighteen hosts they complete, of
+    // which ethcoax_server_adv and ethcoax_wkstn_adv are the coax two and are counted for the
+    // refusal; the sixteen others each hold one point transmitter and receiver, 1853 -> 1869.
+    CHECK(ran == 92);
+    // The point transmitter and receiver objects those devices hold between them.
     CHECK(pttx == kPtTxObjects);
     CHECK(ptrx == kPtRxObjects);
-    // And the bus ones the five hold: the station's one port and the bridges' 2 + 4 + 8 + 16.
-    CHECK(butx == 31);
-    CHECK(burx == 31);
+    // And the bus ones the seven hold: the station's one port and the bridges' 2 + 4 + 8 + 16,
+    // and the two coax hosts' one apiece.
+    CHECK(butx == 33);
+    CHECK(burx == 33);
 }
 
 // D3 for the two devices the resource tier made buildable is not "the run returned". Each carries

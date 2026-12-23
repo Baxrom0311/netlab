@@ -2242,6 +2242,19 @@ KpResult<ProHandle> oms_pr_process_register(ObjId node, ObjId module_id, ProHand
     if (name.empty() || !h.valid()) return kp_fail(KpError::InvalidArgument);
     if (!m->network().valid(node) || !m->network().valid(module_id)) return kp_fail(KpError::InvalidObject);
     m->network().registry().register_process(node, module_id, h, std::string(name));
+    // The reference's utilities/oms/oms_pr.ex.c:129-134 sets four attributes on every record it
+    // creates, and the reference's models read them back from records that are not their own:
+    // eth_mac_v2 asks the `arp` record it discovers for its "module objid"
+    // (refport/ref/src/eth_mac_v2.pr.c:946-951) and ends the run when it is not there. The
+    // registry keeps node, module and name as members of the record, so until 2026-12-23 a record a
+    // native model registered had none of the four as attributes, and the reference's coax MAC
+    // could not find this product's ARP. Three are set here, as refport's oms_pr_process_register
+    // sets them for reference callers; "process handle" is not, there or here: a Prohandle is not
+    // an attribute value of this registry.
+    auto& reg = m->network().registry();
+    (void)reg.set_attr(h, "node objid", AttrValue{node});
+    (void)reg.set_attr(h, "module objid", AttrValue{module_id});
+    (void)reg.set_attr(h, "process name", AttrValue{std::string(name)});
     return h;
 }
 

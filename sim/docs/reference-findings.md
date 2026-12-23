@@ -11930,7 +11930,7 @@ should not spend it again.
   10000-bit limit and reaches the end state with the pool empty; LeakSanitizer reports both
   until the suppression names them.
 
-### K98 — server_mgr and its support file write past two buffers, where only a misconfiguration or another model reaches them
+### K98 — server_mgr and its support file write past two buffers and print through a stale pointer, where only a misconfiguration, a trace or another model reaches them
 
 - **Module:** refport (servers)
 - **Status:** open 2026-12-23, VERIFIED -- the reference's own code, compiled here and not
@@ -11949,14 +11949,25 @@ should not spend it again.
   about 998 characters without "Thread" in it runs past `result`. The copy itself is
   `strncpy (spec_str, orig_string, sizeof (spec_str))` (`:2573`), unterminated at 1024 characters.
   Its one caller is `server_lookup_server_type` (`:2613`), which `server_mgr` does not call.
+  (c) `server_mgr.pr.c:517`, `server_mgr_print_advanced_server_configuration`, found by Clang's
+  `-Wconditional-uninitialized` (`netlab_refport_flow_gate`): the loop over the server's
+  `number_interfaces` prints `temp_iface`, which nothing in that loop assigns. It is whatever the
+  disk-interface loop above (`:478-480`) left there -- its last interface, printed once for every
+  interface -- or, when the local storage has no disk interface, an uninitialised pointer that is
+  then dereferenced. The procedure is a trace: it is called in `Detailed` mode with the `job_mgr`
+  trace on (`:876`) and from the process's diagnostic block (`:2897`).
 - **Ours:** `sim/modules/refport/ref/src/server_mgr.pr.c`, `sim/modules/refport/ref/src/server_support.ex.c`
   (verbatim); `sim/modules/refport/CMakeLists.txt` (the two GCC warning classes, switched off
   for those two files alone, with this finding named)
 - **What differs:** nothing in the text. Neither path runs in this product: (a) needs the
   `Detailed` compatibility mode, whose dispatcher, CPU and disk children are not in the registry,
-  and a misconfigured name over 457 characters; (b) needs a caller this product does not carry.
+  and a misconfigured name over 457 characters; (b) needs a caller this product does not carry;
+  (c) needs `Detailed` mode as well, or a diagnostic block run, which nothing outside the tests
+  asks for (`Network::diagnose`, `sim/modules/process/src/network.cpp:896`).
 - **Observable:** none in a run this product can make. Under the reference, a write past a stack
-  buffer (a) or past a 1024-byte heap block (b), on input no library model supplies.
+  buffer (a) or past a 1024-byte heap block (b), on input no library model supplies; and (c) a
+  wrong trace, or a read through an uninitialised pointer, when a traced server has interfaces and
+  no disk interface.
 - **Tests:** none runs either path. `netlab_refport_tests [host]` runs `server_mgr` in its `Simple`
   mode, and `netlab_refport_refuses_server_mgr_mainframe` the creation that the `Mainframe` mode
   attempts.
