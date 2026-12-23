@@ -116,6 +116,7 @@ void WirelessShared::reset() {
     rx_states_.clear();
     rx_rngs_.clear();
     prop_run_.shadow_memo.clear();
+    prop_run_.o2i_memo.clear();
     medium_ = process::kInvalidObjId;
     installed_in_ = nullptr;
     reception_counter_ = 0;
