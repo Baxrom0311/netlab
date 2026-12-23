@@ -38,6 +38,9 @@ const FsmDef& BusTransmitter::table() {
             {"transceiver", process::AttrValue{std::string("bus tx")}, "", "marks the module as a bus transmitter", {}},
         };
         d.intrpts.begsim = true;
+        // op_ima_obj_command (<this transmitter's channel>, "abort") arrives as the interrupt this
+        // module's own MAC sends it.
+        d.commands = {{"abort", kTrxAbort}};
         d.doc = "Bus transmitter: transmission delay, busy statistic, abort command.";
         return d;
     }();
