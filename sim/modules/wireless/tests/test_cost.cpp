@@ -129,7 +129,7 @@ Cost run_ring(const Ring& r, bool measure_memory) {
 
 // The counts once, the wall time five times: min / median / max, because one timing on a shared
 // machine is not a figure.
-void report(const std::string& what, const Ring& r) {
+Cost report(const std::string& what, const Ring& r) {
     std::vector<double> rate;
     Cost first;
     for (int i = 0; i < 5; ++i) {
@@ -156,6 +156,7 @@ void report(const std::string& what, const Ring& r) {
     // that is going to be copied into a table has to stay a line.
     std::printf("MEASURE %s\n", line);
     std::fflush(stdout);
+    return first;
 }
 
 }  // namespace
@@ -169,11 +170,22 @@ TEST_CASE("MEASURE: wireless cost against the station count", "[.][measure][cost
 }
 
 TEST_CASE("MEASURE: wireless cost when nobody can decode", "[.][measure][cost]") {
+    // Every reception begins and none decodes: each station's nearest neighbour is 1600 m away,
+    // beyond the 1244 m at which 5 mW falls to the -95 dBm reception threshold, so every frame is
+    // received, segmented and rejected. The radius is the one that makes the chord
+    // 2 R sin(pi / n) 1600 m. REBUILT 2026-12-23: the ring was 2000 m for every n, which at 32
+    // stations put neighbours 392 m apart, well inside range - that run delivered 1 323 MSDUs
+    // before finding W27 was fixed and 1 768 after, so it never measured what its name says.
     for (const int n : {8, 32}) {
         Ring r;
         r.stations = n;
-        r.radius_m = 2000.0;  // the ring spread over 4 km
-        report(std::to_string(n) + " stations, ring of 2000 m, 5 ms, 1 s", r);
+        r.radius_m = 800.0 / std::sin(3.141592653589793 / static_cast<double>(n));
+        char what[96];
+        std::snprintf(what, sizeof what, "%d stations, ring of %.0f m (neighbours 1600 m apart), 5 ms, 1 s", n,
+                      r.radius_m);
+        const Cost c = report(what, r);
+        CHECK(c.receptions > 0);
+        CHECK(c.delivered == 0);
     }
 }
 
