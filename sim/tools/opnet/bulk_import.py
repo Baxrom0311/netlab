@@ -72,6 +72,10 @@ REFPORT = os.path.join(SIM, 'modules', 'refport')
 REF_SRC = os.path.join(REFPORT, 'ref', 'src')
 REF_INCLUDE = os.path.join(REFPORT, 'ref', 'include')
 DATA = os.path.join(HERE, 'bulk_import.tsv')
+# The same measurement against the full export of the reference's models/std (2026-12-24: the
+# data files, every .m, and the .c the first export lacked), with measure --data and
+# NETLAB_OPNET_STD pointing at it. render compares the two when it exists.
+FULL_DATA = os.path.join(HERE, 'bulk_import_full_export.tsv')
 DOC = os.path.join(SIM, 'docs', 'bulk-import.md')
 INDEX = os.path.join(SIM, 'modules', 'model', 'library', 'devices', 'index.tsv')
 HARNESS = os.path.join(HERE, 'bulk', 'harness_main.cpp')
@@ -211,23 +215,35 @@ NAMED_DATA = (
 _EXPORTED = None
 
 
+CODE_EXT = ('.c', '.h', '.cpp', '.m', '.o', '.obj', '.lib', '.dll', '.so', '.a')
+
+
 def exported_names():
-    """Every file name in the exported reference tree, with and without its extension."""
+    """(code, data): every file name of the reference tree in use (NETLAB_OPNET_STD), with and
+    without its extension, split into its code (.c/.h/.m) and its data files (everything else:
+    .gdf, .ets, tables). The first export held code only; the full export of 2026-12-24 holds both."""
     global _EXPORTED
     if _EXPORTED is None:
-        _EXPORTED = set()
-        for root, _d, fs in os.walk(os.path.dirname(STD)):
+        code, data = set(), {}
+        for root, _d, fs in os.walk(STD):
             for f in fs:
-                _EXPORTED.add(f)
-                _EXPORTED.add(f.split('.', 1)[0])
+                if f.lower().endswith(CODE_EXT):
+                    code.add(f)
+                    code.add(f.split('.', 1)[0])
+                else:
+                    rel = os.path.relpath(os.path.join(root, f), STD)
+                    data.setdefault(f, rel)
+                    data.setdefault(f.split('.', 1)[0], rel)
+        _EXPORTED = (code, data)
     return _EXPORTED
 
 
 def named_data_files(paths):
-    """Data-file names the sources spell out as literals -- a heuristic, read off the text: a
-    literal with a data extension, a literal assigned to a `*file*` variable, or the first argument
-    of a file-reading procedure -- that the export does not hold."""
-    have = exported_names()
+    """(missing, present): data-file names the sources spell out as literals -- a heuristic, read
+    off the text: a literal with a data extension, a literal assigned to a `*file*` variable, or the
+    first argument of a file-reading procedure -- split by whether the reference tree in use holds
+    a data file of that name. A name that is a code file's is not a data file and is dropped."""
+    code, data = exported_names()
     out, stems = [], set()
     for path in paths:
         text = open(path, encoding='latin-1').read()
@@ -235,7 +251,7 @@ def named_data_files(paths):
             for m in pat.finditer(text):
                 n = m.group(1)
                 stem = n.split('.', 1)[0]
-                if n in have or stem in have or len(n) < 4:
+                if len(n) < 4 or ((n in code or stem in code) and n not in data and stem not in data):
                     continue
                 if stem in stems:
                     if '.' in n:  # the spelling with its extension is the more useful one
@@ -243,7 +259,13 @@ def named_data_files(paths):
                     continue
                 stems.add(stem)
                 out.append(n)
-    return sorted(out)
+    present = sorted(n for n in out if n in data or n.split('.', 1)[0] in data)
+    return sorted(n for n in out if n not in present), present
+
+
+def data_file_present(name):
+    _code, data = exported_names()
+    return name in data or name.split('.', 1)[0] in data
 
 
 def missing_data_files(trace):
@@ -1095,14 +1117,18 @@ def measure(args):
         if not c['ok']:
             row['stage'] = 'compile'
             row['causes'] = [('compile: %s' % c['error'], c['error_text'])]
-            named = named_data_files([e['src']])
+            named, present = named_data_files([e['src']])
             if named:
                 row['facts']['data-files-named'] = ' '.join(named)
+            if present:
+                row['facts']['data-files-present'] = ' '.join(present)
             continue
         files, blockers, kids = closure(model)
-        named = named_data_files([e['src']] + files)
+        named, present = named_data_files([e['src']] + files)
         if named:
             row['facts']['data-files-named'] = ' '.join(named)
+        if present:
+            row['facts']['data-files-present'] = ' '.join(present)
         foreign = closure.foreign
         row['support'] = [rel_std(f) for f in files if not f.endswith('.pr.c')]
         row['children'] = kids[1:]
@@ -1220,8 +1246,12 @@ def measure(args):
             row['facts']['data-files-missing'] = ' '.join(missing)
             symptom = causes[0][1] if causes else 'with it missing, the model still reached its wait'
             row['stage'] = 'run'
-            row['causes'] = [('missing reference data file: %s' % f, 'opened from the run directory and not there; '
-                              'then: %s' % symptom) for f in missing]
+            # In the tree in use or not: present, the product does not yet wire it (the KP opens
+            # a name as given, where the reference searches its model directories).
+            row['causes'] = [(('reference data file present, not yet wired: %s' if data_file_present(f)
+                               else 'missing reference data file: %s') % f,
+                              'opened from the run directory and not there; then: %s' % symptom)
+                             for f in missing]
             return model
         if not ok:
             row['stage'] = 'run'
@@ -1314,6 +1344,7 @@ def write_data(results, registry, in_refport, product, support_rows):
              '# measured %s on %s%s, %s, build type Debug with ASan and UBSan'
              % (datetime.date.today().isoformat(), commit.strip(), ' (with uncommitted changes)' if dirty.strip() else '',
                 tool_versions(product)),
+             '# reference tree %s' % STD.replace(os.path.expanduser('~'), '~'),
              '# refport %s' % ' '.join(sorted(in_refport)),
              '# the registry it was measured against, less the models this tool had already landed:',
              '# registry %s' % ' '.join(sorted(registry))]
@@ -1338,7 +1369,8 @@ def write_data(results, registry, in_refport, product, support_rows):
 # ---------------------------------------------------------------------------------------------
 # render
 
-def read_data(path=DATA):
+def read_data(path=None):
+    path = path or DATA
     meta = {'support': {}}
     rows = {}
     header = None
@@ -1347,6 +1379,8 @@ def read_data(path=DATA):
             line = line.rstrip('\n')
             if line.startswith('# measured '):
                 meta['measured'] = line[len('# measured '):]
+            elif line.startswith('# reference tree '):
+                meta['tree'] = line[len('# reference tree '):]
             elif line.startswith('# refport '):
                 meta['refport'] = set(line[len('# refport '):].split())
             elif line.startswith('# registry '):
@@ -1404,6 +1438,90 @@ def complete(devices, registry):
     return set(d for d, (ms, _t) in devices.items() if ms <= registry)
 
 
+def rank_causes(rows, devices, after):
+    """Per cause: the models whose first failing stage includes it, the ones it is the only cause
+    of, and the devices those would complete on top of `after` (the registry with this landing)."""
+    d1_after = complete(devices, after)
+    by_cause = collections.defaultdict(list)
+    for m, r in rows.items():
+        for key, _detail in r['causes']:
+            by_cause[key].append(m)
+    cause_rows = []
+    for key, models in by_cause.items():
+        freed = sorted(m for m in models if len(rows[m]['causes']) == 1 and not rows[m]['native'])
+        gained = complete(devices, after | set(freed)) - d1_after
+        touched = set(d for d, (ms, _t) in devices.items() if ms & set(models))
+        cause_rows.append((len(gained), len(freed), len(models), len(touched), key, sorted(models), sorted(gained)))
+    cause_rows.sort(key=lambda r: (-r[0], -r[1], -r[2], -r[3], r[4]))
+    return cause_rows
+
+
+# A cause that names something the first export did not carry: what the full export can change.
+ABSENT_CAUSE = re.compile(r'^(defined nowhere|defined and declared nowhere|child model has no C|no C|'
+                          r'missing reference data file|compile: missing header)')
+
+
+def render_full_export(meta, rows, fmeta, frows, devices, after):
+    """The before/after view: the first export's measurement against the full export's."""
+    out = []
+    w = out.append
+    w('## Against the full export of the reference tree')
+    w('')
+    w('The same measurement, made again with `NETLAB_OPNET_STD` at the full export of `models/std`')
+    w('(`sim/tools/opnet/bulk_import_full_export.tsv`), which carries the reference\'s data files and the')
+    w('`.c` the first export lacked. Above: %s, against `%s`. Here: %s, against `%s`.'
+      % (meta.get('measured', '?'), meta.get('tree', '~/opnet_std/std'), fmeta.get('measured', '?'),
+         fmeta.get('tree', '?')))
+    w('')
+    w('| first failing stage | first export | full export |')
+    w('|---|---|---|')
+    sb = collections.Counter(r['stage'] for r in rows.values())
+    sa = collections.Counter(r['stage'] for m, r in frows.items())
+    for st in STAGES:
+        w('| %s | %d | %d |' % (st, sb.get(st, 0), sa.get(st, 0)))
+    w('| candidates | %d | %d |' % (len(rows), len(frows)))
+    w('')
+    moved = collections.defaultdict(list)
+    for m, r in sorted(rows.items()):
+        hits = [k for k, _d in r['causes'] if ABSENT_CAUSE.match(k)]
+        if not hits and r['stage'] != 'source':
+            continue
+        b = hits[0] if hits else (r['causes'][0][0] if r['causes'] else r['stage'])
+        fr = frows.get(m)
+        a = (fr['causes'][0][0] if fr['causes'] else 'passes') if fr else 'not a candidate'
+        moved[b].append((m, a))
+    w('Every model with a cause in the first export that names something it did not carry (no C, a')
+    w('symbol defined nowhere, a missing data file), by the first such cause, and its first cause')
+    w('against the full export:')
+    w('')
+    w('| first export | models | full export, by model |')
+    w('|---|---|---|')
+    for b in sorted(moved, key=lambda k: (-len(moved[k]), k)):
+        w('| %s | %d | %s |' % (md(b), len(moved[b]), '; '.join('`%s`: %s' % (m, md(a)) for m, a in moved[b])))
+    w('')
+    present = collections.defaultdict(list)
+    for m, r in sorted(frows.items()):
+        for f in r['facts'].get('data-files-present', '').split():
+            present[f].append(m)
+    w('Data files the sources name and the full export holds -- present, not yet wired (the KP opens a')
+    w('name as given; the reference searches its model directories) -- %d:' % len(present))
+    w('')
+    for f in sorted(present):
+        w('- `%s` -- %s' % (f, ', '.join('`%s`' % m for m in present[f])))
+    still = sorted(set(f for r in frows.values() for f in r['facts'].get('data-files-named', '').split()))
+    w('')
+    w('Named and absent from the full export too: %s.' % (', '.join('`%s`' % f for f in still) or 'none'))
+    w('')
+    w('The causes against the full export, ranked as above (top 15):')
+    w('')
+    w('| # | cause | devices unblocked | models it alone stops | models it stops |')
+    w('|---|---|---|---|---|')
+    for i, (g, fr, n, _t, key, _ms, _gd) in enumerate(rank_causes(frows, devices, after)[:15], 1):
+        w('| %d | %s | %d | %d | %d |' % (i, md(key), g, fr, n))
+    w('')
+    return out
+
+
 def render(meta, rows, devices):
     registry = meta['registry']
     landed = landed_models(meta, rows)
@@ -1420,19 +1538,7 @@ def render(meta, rows, devices):
             alone[next(iter(lack))] += 1
 
     stage_count = collections.Counter(r['stage'] for r in rows.values())
-    # Per cause: the models whose first failing stage includes it, the ones it is the only cause
-    # of, and the devices those would complete on top of the registry after this landing.
-    by_cause = collections.defaultdict(list)
-    for m, r in rows.items():
-        for key, _detail in r['causes']:
-            by_cause[key].append(m)
-    cause_rows = []
-    for key, models in by_cause.items():
-        freed = sorted(m for m in models if len(rows[m]['causes']) == 1 and not rows[m]['native'])
-        gained = complete(devices, after | set(freed)) - d1_after
-        touched = set(d for d, (ms, _t) in devices.items() if ms & set(models))
-        cause_rows.append((len(gained), len(freed), len(models), len(touched), key, sorted(models), sorted(gained)))
-    cause_rows.sort(key=lambda r: (-r[0], -r[1], -r[2], -r[3], r[4]))
+    cause_rows = rank_causes(rows, devices, after)
 
     out = []
     w = out.append
@@ -1560,6 +1666,9 @@ def render(meta, rows, devices):
         w(f)
     w('```')
     w('')
+    if os.path.exists(FULL_DATA):
+        fmeta, frows = read_data(FULL_DATA)
+        out.extend(render_full_export(meta, rows, fmeta, frows, devices, after))
     w('## Each model')
     w('')
     w('`names`: devices whose node model names it. `alone`: devices it would make model-complete if it')
@@ -2078,6 +2187,8 @@ def main(argv=None):
     p.add_argument('--jobs', type=int, default=8)
     p.add_argument('--link-jobs', type=int, default=0, help='parallel harness links (default: half of --jobs)')
     p.add_argument('--only', default='')
+    p.add_argument('--data', default='', help='write the measurement here, not bulk_import.tsv '
+                   '(bulk_import_full_export.tsv for the full export)')
     p = sub.add_parser('land')
     p.add_argument('--build', required=True, help='a configured build tree: its C flags, for the Clang pass')
     p.add_argument('--exclude', default='')
@@ -2085,6 +2196,9 @@ def main(argv=None):
     p.add_argument('--check', action='store_true')
     args = parser.parse_args(argv)
     if args.cmd == 'measure':
+        if args.data:
+            global DATA
+            DATA = os.path.abspath(args.data)
         return measure(args)
     if args.cmd == 'land':
         return land(args)
