@@ -30,11 +30,23 @@
 #include <stdio.h>
 
 #include <opnet.h>
+/* The reference's headers below declare nineteen procedures with an open parameter list
+ * (ip_dgram_sup.h:284-304, mpls_support.h, oms_basetraf_ext.h, llm_support.h, oms_bgutil.h,
+ * udp_dgram_sup.h). Clang has -Wstrict-prototypes on for this module's own C and GCC does not, so
+ * the warning is silenced for these includes alone, as include/opnet.h does for its one typedef:
+ * the code of this file keeps the full bar, and the headers are not edited. */
+#if defined(__clang__)
+#  pragma clang diagnostic push
+#  pragma clang diagnostic ignored "-Wstrict-prototypes"
+#endif
 #include <ip_addr_v4.h>
 #include <ip_rte_v4.h>
 #include <ip_rte_support.h>
 #include <ip_grouping.h>
 #include <rsvp.h>
+#if defined(__clang__)
+#  pragma clang diagnostic pop
+#endif
 
 #include "ref_ip_rte_view.h"
 
