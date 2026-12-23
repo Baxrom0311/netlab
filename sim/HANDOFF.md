@@ -443,7 +443,9 @@ reference model that loads an `oms_dist` distribution gets past `oms_dist_suppor
 `rpg_mgr`, `rpg_flow`, `rpg_source`, `rpg_onoff_source` -- completes three devices (on the
 branch: registry 112, D1 86, D2 81, one short 56, partial 236, control 33, `ran` 70 and 1853;
 measured on its merge with main at `1b2e0c4f`: registry 126, D1 104, D2 92, one short 38, partial
-230, uncovered 67, control 23, refused 12, `ran` 71 and 1855). And
+230, uncovered 67, control 23, refused 12, `ran` 71 and 1855; and on its merge with main at
+`eb39edd2`, after #312 mapped the coax bus transceivers: D2 97, refused 7, `ran` 76, the rest
+unchanged). And
 **`op_ima_obj_pos_get` is no longer refused** in the C shim: it answers the reference's six
 results, measured on the reference by the same probe, from the position the registry now copies
 from the document onto each node (finding K84). `wlan_dispatch` stays blocked: the reference's

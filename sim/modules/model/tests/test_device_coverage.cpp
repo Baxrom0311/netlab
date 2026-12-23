@@ -454,6 +454,17 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     // THE TWO PARAGRAPHS ABOVE WERE MEASURED ON TWO BRANCHES, the Raw Packet Generator's from 107 /
     // 83 / 79 / 59 and eth_mac_v2's as it says, and the figures below were measured on the merge of
     // sim/dist-and-dispatch with origin/main 33f1a1ae (2026-12-23), not added.
+    // Then, on branch sim/bus-devices, measured from 103 / 70 / 61 / 71 before that merge, it
+    // moved 2026-12-23 by the bus transceiver mapping (src/coverage.cpp, the Medium::Bus case:
+    // one channel carrying `ethernet` maps to eth_bus_tx / eth_bus_rx, and the medium comes from a
+    // network document, src/device_instance.cpp instantiate_network): D2 61 -> 66, exactly the five
+    // coax devices, and nothing else -- the other 26 devices with bus transceivers are not D1 (19
+    // of them now short of models only, the 7 DOCSIS ones refused for their channels and formats).
+    // D1, one_short, one_short_d2, partial and uncovered unchanged: no model landed.
+    // one_short_txfree DID NOT MOVE, 36: the control.
+    // ON THE MERGE OF sim/bus-devices WITH sim/bus-objects (itself merged with origin/main
+    // 0a688ca3), measured, not added: D2 79 -> 84, the five coax devices on top of the merged
+    // tree's figures, and nothing else moving.
     // MERGED AGAIN 2026-12-23 (sim/tail-models with main at 0a688ca3, after #304-#306), MEASURED
     // on the merged tree: main's four models (fddi_mac_interface, Plane, ip_traf_gen,
     // ip_vpn_config; six devices) and the tail's thirteen share no device, and no device lacked a
@@ -471,9 +482,15 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     // RPG move above -- registry +5, D1 +3, D2 +2, one short -3, one_short_d2 -2, partial -3 --
     // gives 126 / 104 / 92 / 38 / 23 / 30, partial 230, uncovered 67; that it is the sum was found
     // by running this case. The control, one_short_txfree, did not move.
+    // ON THE MERGE OF sim/bus-devices WITH main at 1fb33b5d (#308, the tail), measured, not added:
+    // the tail's figures just above with D2 90 -> 95 -- the five coax devices, whose bus
+    // transceivers sim/bus-devices maps -- and nothing else moving; the control 23.
+    // MERGED 2026-12-23 (sim/dist-and-dispatch with main at eb39edd2, after #311-#312), MEASURED on
+    // the merged tree, not added: the five coax devices are not the Raw Packet Generator's, so
+    // from this branch's 126 / 104 / 92 / 38 / 23 / 30, D2 92 -> 97 and nothing else moving.
     CHECK(have.size() == 126);          // process models in the assembled registry
     CHECK(c.model_complete == 104);     // D1
-    CHECK(c.buildable == 92);           // D2
+    CHECK(c.buildable == 97);           // D2
     CHECK(one_short == 38);             // devices exactly one process model short
     CHECK(one_short_txfree == 23);      // ...of which transceiver-free (the pre-mapping D2 route)
     CHECK(one_short_d2 == 30);          // ...of which D2 the moment that model lands, under the mapping
@@ -638,17 +655,22 @@ TEST_CASE("what the mapping refuses, it refuses by name", "[devices][coverage][t
     // sim/dist-and-dispatch): `ethernet_rpg_station_adv` has the station's four channels too.
     // Eleven on the merge of the tail with eth_mac_v2: the two jammers below, whose transmitters
     // are radios. Twelve on the merge of sim/dist-and-dispatch with main at 1b2e0c4f: the sum, measured.
-    REQUIRE(refused.size() == 12);
+    // Six on main's merge with sim/bus-devices (2026-12-23), where a bus transceiver maps
+    // (src/coverage.cpp, the Medium::Bus case): the five coax devices are D2, and
+    // tests/test_coax_devices.cpp runs each on a bus. Seven on the merge of sim/dist-and-dispatch
+    // with main at eb39edd2: twelve less the five, measured.
+    REQUIRE(refused.size() == 7);
     CHECK(refused.count("ethernet_rpg_station_adv") == 1);
     CHECK(refused["ethernet_rpg_station_adv"].front().find("4 channels") != std::string::npos);
     for (const char* coax : {"ethcoax_station_adv", "ethcoax2_bridge_adv", "ethcoax4_bridge_adv",
                              "ethcoax8_bridge_adv", "ethcoax16_bridge_adv"}) {
         INFO(coax);
-        REQUIRE(refused.count(coax) == 1);
-        const auto& why = refused[coax];
-        INFO(why.front());
-        CHECK(std::any_of(why.begin(), why.end(),
-                          [](const std::string& w) { return w.find("is on a bus") != std::string::npos; }));
+        CHECK(refused.count(coax) == 0);
+        const auto it = std::find_if(c.per_device.begin(), c.per_device.end(),
+                                     [coax](const auto& d) { return d.name == coax; });
+        REQUIRE(it != c.per_device.end());
+        CHECK(it->buildable());
+        CHECK(it->transceiver_models == std::vector<std::string>{"eth_bus_rx", "eth_bus_tx"});
     }
     for (const char* jammer : {"jam_pulsed_adv", "jam_sb_adv"}) {
         REQUIRE(refused.count(jammer) == 1);
@@ -685,9 +707,10 @@ TEST_CASE("what the mapping refuses, it refuses by name", "[devices][coverage][t
         CHECK(net.add_node(name).has_value());  // nothing was created
     }
 
-    // Bus and radio devices are refused for a reason the document itself gives: the medium object
-    // lives outside the device. Checked on one of each so the reason cannot quietly become a guess.
-    for (const char* name : {"ethcoax_station_adv", "wlan_station_adv"}) {
+    // Radio devices are refused for a reason the document itself gives: the medium object lives
+    // outside the device. Bus devices were too until 2026-12-23; a bus is now built from the
+    // network document (instantiate_network), and a radio is not.
+    for (const char* name : {"wlan_station_adv"}) {
         const NodeModel* nm = nullptr;
         for (const auto* x : devices)
             if (x->name == name) nm = x;
@@ -732,7 +755,7 @@ TEST_CASE("every buildable device instantiates", "[devices][coverage]") {
     // The figure the document publishes for D2. It moves only when a transceiver mapping or a new
     // model lands, and when it moves this line is what makes somebody say so.
     CHECK(buildable.size() == c.buildable);
-    CHECK(c.buildable == 92);  // pinned with the census above and with node-models.md 2a
+    CHECK(c.buildable == 97);  // pinned with the census above and with node-models.md 2a
 }
 
 TEST_CASE("a buildable device is exercised, not merely constructed", "[devices][coverage]") {
@@ -769,7 +792,7 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
     const auto have = product_models();
     const auto c = model::census(devices, have);
 
-    std::size_t ran = 0, pttx = 0, ptrx = 0;
+    std::size_t ran = 0, pttx = 0, ptrx = 0, butx = 0, burx = 0;
     std::vector<std::pair<std::string, std::string>> ended;  // devices whose run a model ended
     for (const auto& d : c.per_device) {
         if (!d.buildable() || d.shape.transceivers == 0) continue;  // the 8 already covered above
@@ -794,6 +817,14 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
             if (model::medium_of(m) == model::Medium::None) continue;
             const process::ObjId id = inst->module(m.name);
             const bool is_tx = m.kind == netlab::model::ModuleKind::Transmitter;
+            if (model::medium_of(m) == model::Medium::Bus) {
+                // A coax device's (since 2026-12-23): the bus objects, on no bus. What they do on
+                // one is tests/test_coax_devices.cpp.
+                REQUIRE(net.object(id).type == (is_tx ? process::ObjType::BusTx : process::ObjType::BusRx));
+                REQUIRE(net.tap_of(id) == std::nullopt);
+                ++(is_tx ? butx : burx);
+                continue;
+            }
             REQUIRE(net.object(id).type == (is_tx ? process::ObjType::PtTx : process::ObjType::PtRx));
             const auto comp = net.attr(id, "channel");
             REQUIRE(comp.has_value());
@@ -807,6 +838,19 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
         // Instantiating is not the claim. The claim is that the device's own models run: begsim
         // reaches every module, the transceivers register their statistics, the statistic wires
         // the document describes deliver, and the run completes without the FSM engine aborting.
+        // A coax device under this kernel's default order of one instant is refused by name before
+        // it runs (finding K72, refport/src/refport_models.cpp, eth_mac_v2_order_refusal): the
+        // reference's coax MAC initialises in zero-delay steps that need the reference's order.
+        // tests/test_coax_devices.cpp runs all five on buses under that order.
+        const bool coax = std::any_of(nm->modules.begin(), nm->modules.end(),
+                                      [](const auto& m) { return model::medium_of(m) == model::Medium::Bus; });
+        if (coax && kernel::default_event_order() == kernel::EventOrder::Source) {
+            CHECK_FALSE(net.run_until(SimTime::from_ms(10)).has_value());
+            REQUIRE_FALSE(net.errors().empty());
+            CHECK(net.errors().front().message.find("finding K72") != std::string::npos);
+            ++ran;
+            continue;
+        }
         REQUIRE(net.run_until(SimTime::from_ms(10)));
         if (net.sim_ended()) ended.emplace_back(d.name, net.end_message());
         // Every transceiver registered the statistic its document's wires name. `add_out_statwire`
@@ -816,9 +860,12 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
         for (const auto& m : nm->modules) {
             const auto med = model::medium_of(m);
             if (med == model::Medium::None) continue;
-            const char* stat = m.kind == netlab::model::ModuleKind::Transmitter
-                                   ? "point-to-point transmitter.busy"
-                                   : "point-to-point receiver.busy";
+            const bool is_tx = m.kind == netlab::model::ModuleKind::Transmitter;
+            // A bus receiver registers nothing: its carrier and collision state are the medium's.
+            if (med == model::Medium::Bus && !is_tx) continue;
+            const char* stat = med == model::Medium::Bus ? "bus transmitter.busy"
+                               : is_tx                   ? "point-to-point transmitter.busy"
+                                                         : "point-to-point receiver.busy";
             INFO("  module " << m.name << " statistic " << stat);
             CHECK(net.local_stat(inst->module(m.name), stat) != nullptr);
         }
@@ -848,7 +895,11 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
     // 1853 since `rpg_dispatcher`: ethernet_rpg_wkstn_adv and ppp_rpg_wkstn_adv, one of each apiece.
     // 69 and 1853 on the tail's merge with main at 0a688ca3. 71 and 1855 on the merge of
     // sim/dist-and-dispatch with main at 1b2e0c4f: the sum, measured.
-    CHECK(ran == 71);
+    // 74 on main's merge with sim/bus-devices (2026-12-23): the five coax devices, once a bus
+    // transceiver maps (src/coverage.cpp); under the default order of one instant those five are
+    // counted for the refusal asserted above. 76 on the merge of sim/dist-and-dispatch with main
+    // at eb39edd2: the sum, measured.
+    CHECK(ran == 76);
     // Which of them a model ended inside the 10 ms, and why, measured 2026-12-23 on the merge with
     // origin/main 33f1a1ae, and the same six on the merge with 1b2e0c4f. Four by OUR ip_arp_v4, which does not know the module-data record our
     // ip_dispatch publishes, so every device holding both ends at t = 0 on ARP's diagnosis (finding
@@ -872,6 +923,9 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
     // The point transmitter and receiver objects those 36 devices hold between them.
     CHECK(pttx == kPtTxObjects);
     CHECK(ptrx == kPtRxObjects);
+    // And the bus ones the five hold: the station's one port and the bridges' 2 + 4 + 8 + 16.
+    CHECK(butx == 31);
+    CHECK(burx == 31);
 }
 
 // D3 for the two devices the resource tier made buildable is not "the run returned". Each carries

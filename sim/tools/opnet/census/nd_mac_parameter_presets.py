@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Which preset each token-ring and FDDI MAC of each reference node model is given for `MAC Parameters`.
+"""Which preset each token-ring, FDDI or coax MAC of each reference node model is given for `MAC Parameters`.
 
 WHY: tr/tr_mac_op_v2.pr.m declares `MAC Parameters` with two symbols, "Default (Host)" (the
 model's own default) and "Default (Switch)" (the same row with Promiscuous Mode enabled), and
@@ -17,7 +17,7 @@ node attribute as
 (there: "Token Ring Parameters (P0)" then "Default (Switch)"). This script pairs the two by the
 node attribute's name. It REFUSES, rather than guesses, when a promotion has no assignment, when
 the assigned string is not one of the two symbols the process model declares, or when a module
-running tr_mac_op_v2 or fddi_mac_v4 in our library document has no promotion in the .nd.m. It reads only
+running one of MODELS in our library document has no promotion in the .nd.m. It reads only
 strings; it does not decode the file's structure, and says so.
 
     python3 sim/tools/opnet/census/nd_mac_parameter_presets.py            # print the table
@@ -36,7 +36,9 @@ STD = os.environ.get("NETLAB_OPNET_STD", os.path.expanduser("~/opnet_std/std"))
 SYMBOLS = ("Default (Host)", "Default (Switch)")
 # fddi/fddi_mac_v4.pr.m declares the same attribute with the same two symbols and the same single
 # difference between them (2026-12-22; its row has other fields, which is the model's business).
-MODELS, ATTR = ("tr_mac_op_v2", "fddi_mac_v4"), "MAC Parameters"
+# ethcoax/eth_mac_v2.pr.m carries the same pair ("Default (Switch)" = Promiscuous Mode Enabled),
+# added 2026-12-23 when the coax bridges became buildable.
+MODELS, ATTR = ("eth_mac_v2", "fddi_mac_v4", "tr_mac_op_v2"), "MAC Parameters"
 
 
 def strings(path):

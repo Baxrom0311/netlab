@@ -29,7 +29,7 @@ struct BusNet {
 
 std::vector<SimTime> tx_starts(process::Network& net, ObjId tx) {
     std::vector<SimTime> out;
-    for (const auto& sm : stat(net, tx, stat_name::kTxBusy))
+    for (const auto& sm : stat(net, tx, stat_name::kBusTxBusy))
         if (sm.value == 1.0) out.push_back(sm.time);
     return out;
 }

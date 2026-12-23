@@ -152,20 +152,57 @@ add_test(NAME netlab_doc_citation_tests COMMAND netlab_doc_citation_tests)
 # it has a gate of its own below, on its exact disagreement. Naming the cases also means no case
 # can join or leave this gate silently: adding one is a reviewer deciding what its expected
 # outcome is, and raising the number by the statistics it contributes.
-add_test(NAME netlab_validate_suite
-  COMMAND netlab-validate run
-          ptp-link-throughput-delay mm1-queue aloha-bus-collisions eth-coax-bus-csmacd
-          eth-switched-lan ip-forward-chain tcp-transfer udp-app-throughput rip-convergence
-          ospf-convergence
-          --reference-root "${NETLAB_VALIDATE_REFERENCE_DIR}"
-          --work-dir "${CMAKE_CURRENT_BINARY_DIR}/suite-work"
-          --json "${CMAKE_CURRENT_BINARY_DIR}/validation-report.json"
-          --ci "${CMAKE_CURRENT_BINARY_DIR}/validation-report.ci"
-          # Of the 141, rip-convergence contributes 72 - the first case compared against the
-          # reference simulator through two channels (probes and the OT routing-table report),
-          # and 60 of its 72 are metrics in a forwarding table, read at three instants:
-          # converged, mid-break with the poisoned routes still held, and final.
-          --require-pass 141)
+# ONE TEST PER CASE since 2026-12-23. The ten cases used to run in one `netlab-validate run`
+# process, one after another, so ctest could not spread them over cores: under `ctest -j 6` this
+# single test was the last to finish in every full run (2013-3959 s that week). Each case is now its
+# own test, named `netlab_validate_suite_<case>` so that `-E "collisions|validate_suite"` still
+# excludes all of them, and each passes its own count to --require-pass. `run` demands AT LEAST
+# that many passes, and test_cases.cpp pins each case's number of statistics to the same figure
+# against the case documents ("each case compares the number of statistics the documents say it
+# does"), so together each test demands that every statistic of its case passes. That is a stronger
+# gate than the total it replaces: a statistic moved from one case to another used to leave 141
+# where it was, and now fails the case it left. The counts still sum to 141; configure stops if
+# they do not, and test_cases.cpp asserts the same sum. Each case keeps
+# its own work directory and report (`validation-report-<case>.json`, read by
+# sim/tools/opnet/validation_moves.py, which accepts the directory). What is run, with which seeds,
+# partitions and threads, is unchanged: the same command, once per case.
+#
+# Of the 141, rip-convergence contributes 72 - the first case compared against the reference
+# simulator through two channels (probes and the OT routing-table report), and 60 of its 72 are
+# metrics in a forwarding table, read at three instants: converged, mid-break with the poisoned
+# routes still held, and final.
+set(NETLAB_VALIDATE_SUITE_CASES
+    ptp-link-throughput-delay 9
+    mm1-queue 6
+    aloha-bus-collisions 12
+    eth-coax-bus-csmacd 4
+    eth-switched-lan 6
+    ip-forward-chain 7
+    tcp-transfer 8
+    udp-app-throughput 9
+    rip-convergence 72
+    ospf-convergence 8)
+set(NETLAB_VALIDATE_SUITE_TESTS)
+set(_netlab_suite_total 0)
+list(LENGTH NETLAB_VALIDATE_SUITE_CASES _netlab_suite_len)
+math(EXPR _netlab_suite_last "${_netlab_suite_len} - 1")
+foreach(_i RANGE 0 ${_netlab_suite_last} 2)
+  math(EXPR _j "${_i} + 1")
+  list(GET NETLAB_VALIDATE_SUITE_CASES ${_i} _case)
+  list(GET NETLAB_VALIDATE_SUITE_CASES ${_j} _count)
+  math(EXPR _netlab_suite_total "${_netlab_suite_total} + ${_count}")
+  add_test(NAME netlab_validate_suite_${_case}
+    COMMAND netlab-validate run ${_case}
+            --reference-root "${NETLAB_VALIDATE_REFERENCE_DIR}"
+            --work-dir "${CMAKE_CURRENT_BINARY_DIR}/suite-work/${_case}"
+            --json "${CMAKE_CURRENT_BINARY_DIR}/validation-report-${_case}.json"
+            --ci "${CMAKE_CURRENT_BINARY_DIR}/validation-report-${_case}.ci"
+            --require-pass ${_count})
+  list(APPEND NETLAB_VALIDATE_SUITE_TESTS netlab_validate_suite_${_case})
+endforeach()
+if(NOT _netlab_suite_total EQUAL 141)
+  message(FATAL_ERROR "validate suite: the per-case counts sum to ${_netlab_suite_total}, not 141")
+endif()
 
 # `eth-coax-collisions` has its own gate, and it is still not a gate on success. The loaded coaxial
 # case compares ten numbers against twenty runs of the reference simulator. Until 2026-12-10 four
@@ -262,7 +299,9 @@ set_tests_properties(netlab_validate_case_eth_coax_collisions PROPERTIES
 # suite at the same time: 731 s under GCC + ASan/UBSan through ctest. The two statistics the gate
 # gained are two reductions of a series the case already recorded, so they cost no simulation at
 # all; the spread between 572 s, 731 s and 2285 s is this machine's load and nothing else.
-set_tests_properties(netlab_validate_suite PROPERTIES TIMEOUT 5400)
+# The 5400 s budget below was set for all ten cases in one process; it is kept per case, which is
+# generous for every case but measured, after the split, in sim/docs/validation.md.
+set_tests_properties(${NETLAB_VALIDATE_SUITE_TESTS} PROPERTIES TIMEOUT 5400)
 
 # A runner may publish a DERIVED value that its case deliberately does not compare -
 # rip-convergence publishes the install time of the poisoned snapshot, which is the evidence for
