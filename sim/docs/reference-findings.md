@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 53
+    open findings: 61
 
 ## Settled by a reading, and NOT a finding
 
@@ -4279,6 +4279,34 @@ should not spend it again.
   either mode and resends immediately in both, identically to Nagle switched off.** There is no
   observable, and therefore nothing for this module to reproduce.
 
+
+### T20 — New Reno deflates the window of a SACK recovery that it never inflated, and wraps it
+
+- **Module:** tcp
+- **Status:** open 2026-12-23, VERIFIED BY RUNNING IT -- a defect of the reference's own model,
+  reproduced here on purpose: both sides do the same thing, and the entry records that they do
+- **Reference:** `tcp_conn_v3.pr.c:1700-1713` (`tcp_cwnd_update`: under New Reno, while
+  `tcp_seq_lt (snd_una, snd_recover)`, `cwnd = cwnd - acked_bytes + snd_mss` on the unsigned
+  `TcpT_Size`, with no SACK test), `:1418` (called on every advancing ACK, SACK or not), `:2821-2824`
+  (`tcp_fast_retrans` sets `snd_recover = snd_max` under New Reno whether or not SACK is on),
+  `:2949` (`cwnd = ssthresh`) and `:2954-2956` (the inflation by `dup_ack_cnt * snd_mss` is skipped
+  `if (SACK_RECOVERY)`), `:1978-1984` (so is the per-duplicate inflation), `:77` (`SACK_RECOVERY`).
+- **Ours:** `sim/modules/tcp/src/conn.cpp` `cwnd_update` (the same deflation, kept for the
+  reference algorithm) and `newreno_arith()` (which keeps it off behind the congestion-control
+  hook).
+- **What differs:** nothing between the two sides. This is T15's subtraction reached without a
+  timeout: in a SACK recovery the window starts at ssthresh and is never inflated, so the first
+  partial ACK that fills a hole in front of SACKed data acknowledges more than the window, and
+  the window wraps to just under 2^32. T15's bound -- the inflation grows the window as fast as a
+  partial ACK can jump -- does not exist when SACK is on.
+- **Observable:** measured on the issue #294 dumbbell (`tests/dumbbell.cpp`: 10 Mbit/s, 20 ms,
+  50-packet drop-tail, MSS 1460, IW 10): the reference algorithm with New Reno and SACK wraps the
+  window inside the recovery from the slow-start overshoot, between 1.3 s and 2.5 s, and the
+  rest of that recovery is governed by the receiver's window alone. With CUBIC behind the hook,
+  same flavour rows, the largest window is under 300 000 bytes. The `Default` preset is Reno, not
+  New Reno, so a default configuration does not reach it; any preset or override with New Reno
+  and SACK does.
+- **Tests:** `netlab_tcp_tests "T20*"` (`tests/test_cubic.cpp`).
 ### R1 — the convergence statistics are written per event here and per convergence cycle in the reference
 
 - **Module:** rip, eigrp, ospf
@@ -11307,6 +11335,20 @@ should not spend it again.
   phase, a voice CLOSE, one TPAL count), `netlab_wireless_tests` finding W7's three measured
   counts. None was diagnosed. The reference's own BGP and applications run under the reference's
   order, so each is an assumption of ours about which same-instant event runs first.
+- **A fourth observable, found 2026-12-23 (branch `sim/fddi-stp`): the four FDDI switches choose
+  bridge address -3.** In `fddi16_switch_adv`, `fddi64_switch_adv`, `fddi16_layer4_switch_adv`
+  and `fddi64_layer4_switch_adv` the bridge's dispatch module precedes the MACs. It reads its
+  ports' addresses in its `init` exit, its fourth invocation at t = 0
+  (`bridges/bridge_dispatch_v2.pr.c:1423-1507`; ours `sim/modules/ethernet/src/bridge.cpp`,
+  `choose_bridge_address`), and a MAC registers its address at its third
+  (`sim/modules/refport/ref/src/fddi_mac_v4.pr.c:4436-4508`, then `:3708-3982`, the record at
+  `:4050`). Under the default order the dispatch's four zero-delay steps all run before any
+  higher-numbered module's third, so both twins choose -3 and our bridge ends the run, "Bridge: duplicate bridge address". The
+  token-ring switches of #291 escaped only because their node models put the bridge after the
+  MACs. Measured under GCC 15.2.0 Debug: under `lineage` and under `bounded` the four complete
+  the same spanning tree as the eight FDDI bridges (bridge addresses 0xFFFF00000000 and ...01,
+  root path cost 19, both ports forwarding, three BPDUs each way in a second), and nothing else
+  in that case moves.
 - **What closing it needs:** the repairs of (g); the kernel cases that pin `(source, seq)` and
   the feed-forward window count rewritten; the default changed and the switch, `Bounded` and the
   conditional refusal deleted; every pin of (b)-(e) moved to the reference's figure.
@@ -11315,6 +11357,9 @@ should not spend it again.
   the reference's); `netlab_device_coverage_tests "[k72]"` (the three refused topologies);
   `netlab_refport_tests "[k69]"` pins the two shared-ring figures as known-wrong, with the
   reference's beside them.
+  `netlab_device_coverage_fddi_twins_lineage` and `netlab_device_coverage_fddi_twins_bounded`
+  run the FDDI twins under each order,
+  and the same case under the default pins the four switches at -3 as known-wrong.
 
 ### K73 — the reference charges a packet only for the fields that are set; here every declared field was charged
 
@@ -11556,7 +11601,11 @@ should not spend it again.
   conditional-uninitialized at :295, :331, :595, :599 and :707, the five of
   `tr_addr_resolve_sup.ex.c` in the same procedures. One of them is reached: `fddi_trace_active`
   is assigned only under `op_sim_debug ()` (:3716) and read at :3775 and :3802 on the paths that
-  change a MAC's operational mode.
+  change a MAC's operational mode. And in `fddi_mac_interface.pr.c` (ported 2026-12-23, the layer
+  above the MAC in `fddi_station_adv`), sometimes-uninitialized at :575: `high_dest_addr` is the
+  second operand of an `||` whose first call failing skips it, and the branch taken on that failure
+  is `fddi_gen_error`, which is `op_sim_end`, which does not return here (finding K42) -- the
+  site of `tr_mac_interface.pr.c:558`, in the same procedure of the twin model. Not reached.
 - **Ours:** `sim/modules/refport/ref/src/fddi_mac_v4.pr.c` and
   `sim/modules/refport/ref/include/fddi_addr_resolve_sup_v4.h` (verbatim);
   `sim/modules/refport/CMakeLists.txt` (the warning classes of (b) and (c), silenced for the two
@@ -11591,31 +11640,285 @@ should not spend it again.
   sends on both rings and asserts delivery, not the global statistic; the refusal of two rings in
   two partitions is the ctest entry `netlab_refport_refuses_fddi_ring_two_partitions`.
 
-### K81 — OUR packet layer refuses an integer wider than its field's declared size, and an FDDI bridge's first BPDU ends the run on it
+### K81 — OUR packet layer refused an integer wider than its field's declared size, and an FDDI bridge's first BPDU ended the run on it
 
 - **Module:** packet (field values), refport (fddi), ethernet (our bridge)
-- **Status:** open 2026-12-22, VERIFIED on our side by running it; the reference's side is READ,
-  not measured
+- **Status:** closed 2026-12-23, VERIFIED on both sides: the reference's behaviour MEASURED by one
+  VM probe, ours made to match it and run against the probe's own code. Opened 2026-12-22 with the
+  reference's side read and not measured.
 - **Reference:** `fddi_mac_v4.pr.c:1436-1456` (our copy's lines): a MAC that is a bridge port
   takes `src_addr` from the request ICI and sets it into the frame with `op_pk_nfd_set`, and ends
   the simulation with "Unable to set field in new MAC frame." if any of six sets fails.
-  `fddi/fddi_mac_fr.pk.m` declares `src_addr` and `dest_addr` as `integer`, 16 bits
-  (`sim/modules/refport/src/fddi_formats.cpp`). Nothing in the reference's headers says a set fails for a value wider
-  than the field's size, and no reference model observed here relies on one failing; that the
-  reference STORES such a value (the size being what the packet is charged, not a range) is read,
-  not measured.
+  `fddi/fddi_mac_fr.pk.m` declares `src_addr` and `dest_addr` as `integer (64 bit)`, 16 bits, and
+  `fc` as `integer`, 8 bits (`sim/modules/refport/src/fddi_formats.cpp`). The bridge above it puts
+  its identifier there, priority in the top 16 bits (`bridges/bridge_dispatch_v2.pr.c:1610`,
+  `bridges/bridge_protocol_entity.pr.c:1169`), as ours does. MEASURED 2026-12-23 with
+  `sim/tools/opnet/probes/k81-field-width/NLFDmk.em.c`, one submission, output `run.txt` beside it:
+  the variadic `op_pk_nfd_set` and `op_pk_nfd_set_int64` stored 0x8000ffff00000003, 32768, 65535,
+  65536 and -40000 in `src_addr`, `op_pk_nfd_set_int32` stored 256, 70000 and -200 in `fc`, and
+  numbered fields of an unformatted packet stored 300 in 8 bits and the bridge identifier in 16;
+  every set returned success, every value read back unchanged, and the packet was charged the
+  declared sizes and no more (120 bits fresh, 136, 152, 160). The size is what a field is
+  charged, not a range. What the run created and removed in the VM is
+  `sim/tools/opnet/probes/k81-field-width/created.txt`.
 - **Ours:** `sim/modules/packet/src/record.cpp` (`Record::set_at`: an `Int` field of 1-63 bits
-  refuses a value outside its signed range, `Errc::out_of_range`); `sim/modules/ethernet/src/stp.cpp`
-  (the BPDU request's `src_addr` is the bridge identifier, priority in the top 16 bits).
-- **What differs:** an FDDI bridge or switch whose bridge sends a BPDU through `fddi_mac_v4` ends
-  the run at the first one. Which of the six sets fails was established by elimination, not by a
-  probe: `svc_class`, `type` and `last_sent_MAC_ID` are 0-bit fields (no range), `data` a packet,
-  `dest_addr` is -2 (`kBridgeBroadcastAddr`), which fits, and `src_addr` is the bridge identifier,
-  which does not fit 16 bits. The token-ring formats declare their addresses 0 bits wide, which is
-  why the same bridge works over `tr_mac_op_v2`.
-- **Observable:** yes: no FDDI bridge or switch of the library completes a spanning tree here.
-- **Tests:** `netlab_device_coverage_tests`, "each of the twelve FDDI bridges and switches brings
-  up the MAC its twin is linked to", pins the end message for the eight devices that reach the
-  first BPDU, as known wrong. The four `fddi*_switch_adv`/`fddi*_layer4_switch_adv` stop earlier,
-  in our bridge ("Bridge: duplicate bridge address", both bridges at -3); that is not this
-  finding and was not looked into.
+  refuses a value outside its signed range, `Errc::out_of_range`, unless its format says
+  `integers_hold_any_value`); `sim/modules/packet/include/netlab/packet/format.hpp`
+  (`FormatDef::integers_hold_any_value`, the measurement); `sim/modules/packet/src/packet.cpp`
+  (serialising refuses a value its field cannot carry rather than cutting it);
+  `sim/modules/refport/src/fddi_formats.cpp` and `sim/modules/refport/src/tr_formats.cpp` (the
+  six reference formats declared there say so).
+- **What differs:** nothing for the six formats the refport declares. Until 2026-12-23 an FDDI
+  bridge or switch whose bridge sent a BPDU through `fddi_mac_v4` ended the run at the first one
+  (which of the six sets failed was established by elimination: `src_addr`, the bridge
+  identifier). Every OTHER format of this tree still refuses an integer outside its declared
+  width; that is deliberate -- they are this tree's wire codecs, and a value that does not fit has
+  no wire form -- and a format that is the reference's moves over by setting the flag. No
+  reference model observed here relies on a set failing.
+- **Observable:** no longer. The eight FDDI bridges and mixed switches now complete a spanning
+  tree with their twins: root the device created first, the other's root port its one FDDI port
+  at cost 19, both ports forwarding, three BPDUs each way in the first second, all received.
+- **Tests:** `netlab_refport_tests`, "K81 an integer wider than its field is stored whole, as the
+  reference's kernel stores it" (`sim/modules/refport/tests/test_k81_field_width.cpp`): the probe's
+  process code compiled against our kernel (`sim/modules/refport/tests/k81_field_width_probe.c`),
+  every one of its 18 `NLFD` lines compared with the reference's `run.txt`; red without the fix
+  (11 lines differ). `netlab_packet_tests`, "K81 a format under the reference's rule holds an
+  integer wider than its field" and "K81 a value wider than its field is refused by
+  serialisation, not truncated" (both red without the fix). `netlab_device_coverage_tests`, "each
+  of the twelve FDDI bridges and switches brings up the MAC its twin is linked to": the spanning
+  tree of the eight, and the four `fddi*_switch_adv`/`fddi*_layer4_switch_adv`, which stop earlier
+  (finding K72, below that case's comment).
+
+### K82 — a 32-bit read of a 64-bit integer field: the reference refuses it by the field's type and raises a recoverable error; ours refuses only a value that does not fit, silently
+
+- **Module:** process (KP), refport (C shim)
+- **Status:** open 2026-12-23, VERIFIED on the reference by running it (one case); ours read and run
+- **Reference:** `pk_prim_prototypes.h:244` (`prim_pk_nfd_get_int32`, an `int *` target, behind
+  `op_kp_cover.h:1262`). Measured with the K81 probe, `sim/tools/opnet/probes/k81-field-width/NLFDmk.em.c` line E:
+  `op_pk_nfd_get_int32` of `fddi_mac_fr`'s `src_addr` (`integer (64 bit)`) holding
+  0x8000ffff00000003 returned failure, left its target unchanged, and printed the recoverable
+  error "Field (src_addr) of packet (0) is of type (OPC_FIELD_TYPE_INT64); can't get its value as
+  int." (`run.txt`). The message names the TYPE; that a value which fits 32 bits is refused the
+  same way is read from it, not measured.
+- **Ours:** `sim/modules/process/src/kp.cpp` (`op_pk_nfd_get_int32`: refuses a value outside the
+  32-bit range, whatever the field's type, and raises nothing); `FieldDef::int64_type` in
+  `sim/modules/packet/include/netlab/packet/format.hpp` is the type, and this accessor does not
+  read it.
+- **What differs:** for the measured value, only the recoverable error (failure code and the
+  untouched target agree). For a value that fits, ours answers it and, as read, the reference
+  refuses.
+- **Observable:** a reference model reading an `integer (64 bit)` field with the 32-bit accessor;
+  none is known among the ported models, and the recoverable error has no counterpart here.
+- **Tests:** `netlab_refport_tests`, "K81 an integer wider than its field is stored whole, as the
+  reference's kernel stores it": its E line agrees with the reference's and the run's error list
+  is pinned EMPTY, as known different.
+
+### K85 — the list of loadable distributions is the model files' symbol maps, not the installation's directory
+
+- **Module:** refport (utilities/oms)
+- **Status:** open 2026-12-22, PLAUSIBLE -- the 22 names are read from the reference's own model
+  files; the directory the reference actually lists was not readable here
+- **Reference:** `utilities/oms/oms_dist_support.ex.c`
+  `:525-526` and `:557-576` -- `oms_dist_load` asks `prg_tfile_name_list_get
+  (PrgC_Tfile_Type_Pdf_Sim)` for the installation's loadable distributions and sends a name that
+  is not on it to "Unable to load specified distribution"; `:156-158` removes the blanks first,
+  so "power function" arrives as "powerfunction".
+- **Ours:** `sim/modules/refport/src/prg_c_shim.cpp` (`prg_tfile_name_list_get` answers the one
+  kind with the 22 names the 31 `.pr.m` symbol maps (counted 2026-12-22 by `strings -n 3`) of distribution-valued attributes enumerate,
+  for example `Packet Interarrival Time` in `jammers/simple_jammer_source.pr.m`, and refuses every
+  other kind by name); `sim/modules/refport/src/opnet_c_shim.cpp` (`op_dist_load` takes
+  "powerfunction" as `power_function`)
+- **What differs:** the reference lists the `.pd.s` files of its model directories. None is in the
+  extraction at `~/opnet_std` (searched 2026-12-22: no file matches `*.pd*`), so the list cannot
+  be compared. A distribution a user added as a `.pd.s` file loads in the reference and is refused
+  here by `oms_dist_load`'s own message.
+- **Observable:** a model attribute naming a distribution other than the 22 (or `scripted`,
+  which `:184-196` routes elsewhere) -- in the reference it loads if the installation has the
+  file, here it does not. The order of the list changes only where the reference's search starts.
+- **Tests:** `netlab_refport_tests [dist_source]` and `[simple_jammer_source]` load through it;
+  `uniform`, `constant` and `exponential` by name. No test holds a name outside the 22.
+
+### K86 — oms_packet_discarder sorts its discard windows only against the first one
+
+- **Module:** refport (utilities/oms)
+- **Status:** open 2026-12-22, VERIFIED -- the reference's own generated code, run here and not
+  patched; found by `netlab_refport_flow_gate` and read by hand
+- **Reference:** `utilities/oms/oms_packet_discarder.pr.m`, as generated by `op_mko` (no `.pr.c`
+  ships). Line numbers are our copy's, ten ahead of the generated file's.
+  (a) `oms_pkt_discard_record_init`, `:217-233`: each row's start is compared with
+  `previous_start_time`, which only the FIRST kept row assigns; the `else` arm never advances it.
+  So rows starting at 1, 5, 3 are not sorted, and `:240` sorts only when some row starts before
+  the first.
+  (b) `:240` reads `list_reordering_required`, assigned only inside the loop. When no row is
+  kept (no rows, or every row ends before it starts, `:203-207`) it is read uninitialised; the
+  list is then empty, so whichever way it reads the sort does nothing.
+  (c) a row skipped at `:203-207` has had its record allocated at `:191`, and it is not freed;
+  nor is any record taken off the list at `:300`.
+- **Ours:** `sim/modules/refport/ref/src/oms_packet_discarder.pr.c` (verbatim, generated);
+  `sim/modules/refport/tests/flow_gate_baseline.txt` (the site of (b), counted);
+  `sim/modules/refport/tests/test_ip_encap_v4.cpp` (the leak suppression for (c))
+- **What differs:** nothing in the text; it is the reference's code. What is NOT known is what the
+  reference's kernel does when, as in (a), a window's interrupts are scheduled for a time already
+  past: here `op_intrpt_schedule_self` refuses it and the network records "interrupt scheduled in
+  the past". Not measured in the reference (the VM was not used this round).
+- **Observable:** (a) a `Packet Discard Configuration` whose rows are out of order but whose first
+  row starts earliest: a later window is opened only after the windows given before it close, so
+  a packet inside it crosses instead of being destroyed, and that window's two interrupts land in
+  the past. With rows (1-2), (5-6), (3-4) and one packet in each window, the packets at 1.5 and
+  5.5 are destroyed and the one at 3.5 crosses. (b) none. (c) memory, one record per row.
+- **Tests:** `netlab_refport_tests "*K86*"` pins (a) as it runs here: the 3.5 s packet arrives on
+  stream 1 and the network holds two "interrupt scheduled in the past" errors. An expectation of
+  sorted windows fails it (measured 2026-12-22, GCC 15.2 Debug: two arrivals where one was
+  expected). `netlab_refport_flow_gate` counts (b).
+
+### K87 — pnni_overload_proc reads two variables it may not have set, and leaks two lists
+
+- **Module:** refport (pnni)
+- **Status:** open 2026-12-22, VERIFIED -- the reference's own generated code, compiled and not
+  patched; (a) and (b) found by `netlab_refport_flow_gate` and read by hand, (c) by LeakSanitizer
+- **Reference:** `pnni/pnni_overload_proc.pr.m`, as generated by `op_mko` (no `.pr.c` ships).
+  Line numbers are our copy's, ten ahead of the generated file's.
+  (a) `:424-434` -- the temporary `rte_protocol` is assigned only if the simulation attribute
+  `ATM Dynamic Routing Protocol` exists, and compared with `AmsC_Rte_Protocol_Exp_PNNI` either way.
+  (b) `:335-357` -- `pnni_overload_obtain_pnni_pr_handle` assigns `pnni_pr_handle` only when
+  `oms_pr_process_discover` finds exactly one process with protocol "pnni" on the node, and
+  returns it either way; its error procedure (`:360-366`) does nothing. `:175-177` then reads the
+  handle's "module objid".
+  (c) `:341-347` frees the discovered list with `op_prg_mem_free`, which leaves its cells; `:115`
+  and `:155` empty the overload list with `op_prg_list_free`, which leaves the list itself.
+- **Ours:** `sim/modules/refport/ref/src/pnni_overload_proc.pr.c` (verbatim, generated);
+  `sim/modules/refport/tests/flow_gate_baseline.txt` (the two sites of (a) and (b), counted);
+  `sim/modules/refport/tests/test_ip_encap_v4.cpp` (the leak suppressions for (c))
+- **What differs:** nothing in the text. What the two sides do with (b) when discovery fails may
+  differ: here the uninitialised handle reached our `oms_pr_attr_get`, which refused it and left
+  the module objid invalid, so nothing was scheduled (measured 2026-12-22, GCC 15.2 Debug, with
+  the target registered under another protocol). The reference's registry was not measured.
+- **Observable:** (a) a network with a `PNNI Overload` object and no ATM routing attribute: whether
+  the rows are read depends on what was on the stack. (b) a row naming a node with no PNNI process,
+  or with two: here nothing is scheduled; in the reference, whatever the stale handle names.
+  (c) memory only.
+- **Tests:** `netlab_refport_tests [pnni_overload_proc]` always sets the simulation attribute, so
+  (a) is not exercised; `netlab_refport_flow_gate` counts (a) and (b).
+
+### K88 — no bus link, tap or bus transceiver object existed in this product
+
+- **Module:** process, found from refport (`ethcoax/eth_mac_v2`)
+- **Status:** open 2026-12-22, PLAUSIBLE -- the objects exist and the reference's own MAC finds
+  its bus transmitter and channel through them and runs; the parents of a bus and a tap, a
+  receiver's bus, and everything a bus or a tap answers about its own ends are readings no
+  source settles, and a VM probe (described in `sim/docs/process.md` 8.1a) has not been run
+- **Reference:** `ethcoax/eth_mac_v2.pr.m` as the reference's op_mko generates it, `:758-784`
+  (`op_topo_assoc (op_id_self (), OUT, BUTX, 0)`, `channel`, `op_topo_child (comp, BUTXCH, 0)`,
+  `data rate`) and `:1387` (`op_ima_obj_command (tx_channel_objid, "abort")`);
+  `bridges/bridge_dispatch_v2.pr.c:1906-1933`, `bridges/bridge_gw.ex.c:145` and `:170`,
+  `docsis/docsis_support.ex.c:329-342`, `ip/ip_auto_addr_sup_v4.ex.c:1868-1892`, `:4876-4899`,
+  `:1971`, `:4323`
+- **Ours:** `sim/modules/process/src/network.cpp` (`Network::add_bus`, `add_tap`,
+  `make_bus_transceiver`, `before_start`, `command`, `associations`, `is_carrier`),
+  `sim/modules/ethernet/src/builder.cpp` (the bus and taps registered from a start hook),
+  `sim/modules/process/src/kp.cpp` (`op_ima_obj_command`)
+- **What differs:** it was ours, a gap: section 8.1 of `process.md` refused bus links, taps and
+  bus transceivers by name, and `ethcoax/eth_mac_v2`'s INIT exit takes its bus transmitter by
+  `op_topo_assoc` and aborts the run without one. Now created, with the associations the sources
+  ask (`process.md` 8.1a has the table, each row with its call site and the readings marked).
+  Found on the way, also ours: a coax station built in another partition from its bus was
+  silently disconnected -- `Network::add_stream` refused its zero-delay streams, `EthBuilder`
+  ignored that, and the medium's partition check never saw a stream. The tap's refusal now stops
+  the run before it starts.
+- **Blast radius, counted 2026-12-22** (`python3 sim/tools/opnet/census/bus_calls.py --generated
+  ~/netlab-oracles/opnet/generated-pr`)**:** 16 `op_topo_*` calls name a bus type in 5 of the 555
+  sources and 16 more in 8 of the 175 generated models; 276 of the 401 devices name a model that
+  names one (`tpal_v3` 214, `ospf_v2` 148, `isis` 145, `bridge_dispatch_v2` 57, `eth_mac_v2` 24),
+  a lower bound since a type passed through a variable is not seen.
+- **Observable:** `ethcoax/eth_mac_v2` runs on this product's bus: it finds `bus_tx`, its channel
+  and the channel's 10 Mbit/s, and its `abort` reaches the transmitter as a forced interrupt.
+  Identical across 2 partitions and 1/2/4/8 threads. A station in another partition than its bus:
+  `run_until` answers `KpError::CrossPartition`.
+- **Tests:** `netlab_process_tests [bus]` (`process/tests/test_bus_objects.cpp`: every row of the
+  table, the refusals, a processor made a bus transceiver without moving an id, the walk across
+  partitions and threads, `op_ima_obj_command`); `netlab_ethernet_tests [k88]`
+  (`ethernet/tests/test_bus.cpp`); `netlab_device_coverage_tests [eth_mac_v2]`
+  (`model/tests/test_eth_coax_mac.cpp`).
+
+### K89 — under the reference's code, an input statistic nobody wrote reads 0.0, and a masked wire still moves the level
+
+- **Module:** process, found from refport (`ethcoax/eth_mac_v2`)
+- **Status:** open 2026-12-22, PLAUSIBLE -- read from what two of the reference's own models need
+  in order to run at all; not measured on the reference's kernel (the probe is described in
+  `sim/docs/process.md` 8.1a)
+- **Reference:** `ethcoax/eth_mac_v2.pr.m` as op_mko generates it: (a) FRM_START tests
+  `DEFERENCE_OFF`, `op_stat_local_read (DEFERENCE_INSTAT) == 0.0` (our copy `:1103`, macro
+  `:84`), when a station's first frame arrives and nothing has yet written the deference wire --
+  the deference process writes its first value only after its first interrupt, which this very
+  frame's `Frame Waiting` causes, and that first value is 0, which a wire whose last value was 0
+  carries no edge for; and `ethcoax/eth_defer_v2.pr.m` (generated, `:112-115` and `:137-140`)
+  reads BOTH its input statistics on its first invocation, which one of them caused, and ends the
+  simulation on `OPC_DBL_INVALID` from either. (b) TX_WAIT, COLLISION and so BACKOFF run with all
+  three statistic interrupts disabled (`eth_mac_phys_layer_ignore`, our copy `:258-260`), and
+  BACKOFF's exit tests `DEFERENCE_ON` / `DEFERENCE_OFF` (`:1518-1519`): the level must follow
+  the wire while its interrupt is off
+- **Ours:** `sim/modules/process/src/module.cpp` (`ProcessorModule::instat`,
+  `ProcessorModule::note_masked_stat`), `sim/modules/process/include/netlab/process/process.hpp`
+  (`Process::unwritten_instat_reads_zero`, `Process::polls_masked_stat_wires`),
+  `sim/modules/refport/include/netlab/refport/ref_process.hpp`
+- **What differs:** this layer answered `OPC_DBL_INVALID` for a wire not yet written and dropped a
+  disabled statistic interrupt before writing the level behind it; this product's own Ethernet
+  models are built around both (`sim/docs/ethernet.md` section 2, the deference process's tr_13).
+  A module whose root process is a ported reference model now gets the reading above in both
+  respects, and every other module what it always got, so no statistic of this product's own
+  models moves.
+- **Observable:** without (a), the ported MAC stops in DEF_WAIT on its first frame for ever;
+  without (b), it reads a stale deference level at the end of a backoff. Falsified 2026-12-22,
+  GCC 15.2.0 Debug: `netlab_device_coverage_tests "[eth_mac_v2]"` fails 36 of 491 assertions in
+  5 of 7 cases with (a) switched off and 19 of 641 in 3 of 7 with (b) switched off, and passes
+  with both.
+- **Tests:** `netlab_device_coverage_tests [eth_mac_v2]` (`model/tests/test_eth_coax_mac.cpp`).
+
+### K92 — docsis_attribute_definer's "Suppress Ethernet" symbol has the value of "Not Suppressed"
+
+- **Module:** refport (docsis)
+- **Status:** open 2026-12-23, VERIFIED -- read out of the reference's model file by
+  `sim/tools/opnet/prm_attrs.py`, and the bytes read by hand
+- **Reference:** `docsis/docsis_attribute_definer.pr.m`: in `PHS Profiles`, the row compound
+  `Suppression Details` has a toggle `Ethernet Header` whose two symbols are "Suppress Ethernet"
+  and "Not Suppressed", and both are stored with the value 0. The two neighbouring fields do
+  differ: `Internet Protocol Header` has "Suppress IP" 1 and "Not Suppressed" 0, `Transport
+  Protocol Header` "Suppress TCP" 1, "Suppress UDP" 2, "Not Suppressed" 3. The definer's C adds
+  the 14-byte Ethernet header only when the toggle reads true
+  (`sim/modules/refport/ref/src/docsis_attribute_definer.pr.c:236-239`).
+- **Ours:** `sim/modules/refport/ref/src/docsis_attribute_definer.pr.c` (verbatim, generated);
+  `sim/modules/refport/src/ref_prm_defaults.inc` (the defaults, generated from the .pr.m)
+- **What differs:** nothing; both sides read the same value. What is NOT known is whether the
+  reference's attribute editor writes "Suppress Ethernet" as 0 in a scenario too, or only in this
+  model file's own symbol table and the profiles built from it. Not measured in the reference (the
+  VM was not used this round).
+- **Observable:** every PHS profile that selects "Suppress Ethernet", among them the declared
+  default row "Suppress All", suppresses no Ethernet header: "Suppress All" is 320 bits (TCP and
+  IP), not 432.
+- **Tests:** `netlab_refport_tests "docsis_attribute_definer publishes its declared profiles*"`
+  pins "Suppress All" at 320 bits.
+
+### K93 — oms_buffer_pool_demo keeps a refused packet, and destroys its buffers by the wrong count
+
+- **Module:** refport (utilities/oms)
+- **Status:** open 2026-12-23, VERIFIED -- the reference's own generated code, run here and not
+  patched; found by LeakSanitizer and read by hand
+- **Reference:** `utilities/oms/oms_buffer_pool_demo.pr.m`, as generated by `op_mko` (no `.pr.c`
+  ships). Line numbers are our copy's.
+  (a) `enqueue`, `:326-333`: a packet the pool's insertion criterion refuses
+  (`OmsC_Buffer_Enqueue_Insert_Criteria_Ignore`, larger than `Maximum Packet Size`) is reported
+  with `op_sim_message` and the procedure returns; the packet is neither queued nor destroyed.
+  (b) the `end` state, `:462-467`, destroys buffer 0 for as long as
+  `oms_buffer_pool_num_packets_get` is above zero: it counts the pool's packets, not its buffers.
+  With the pool empty no buffer is destroyed and each buffer's processing flag (`:232`) is lost;
+  with packets queued, buffer 0 is destroyed and asked for again.
+- **Ours:** `sim/modules/refport/ref/src/oms_buffer_pool_demo.pr.c` (verbatim, generated);
+  `sim/modules/refport/tests/test_ip_encap_v4.cpp` (the leak suppression)
+- **What differs:** nothing in the text. What the reference's kernel does with (b) when packets are
+  queued at the end -- whether `oms_buffer_pool_buffer_get` hands back a destroyed buffer -- is not
+  measured here or there (the VM was not used this round); the tests end with the pool empty.
+- **Observable:** (a) memory, one packet per refused packet, for the rest of the run. (b) memory
+  at the end, one flag per buffer.
+- **Tests:** `netlab_refport_tests [oms_buffer_pool_demo]` feeds a 12000-bit packet against the
+  10000-bit limit and reaches the end state with the pool empty; LeakSanitizer reports both
+  until the suppression names them.

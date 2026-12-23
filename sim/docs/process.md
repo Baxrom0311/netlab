@@ -324,7 +324,12 @@ kernel's external source, so at the end time every model event runs before endsi
   them, and the node-model records store the edge triggers explicitly, so the stored files do not
   settle the default). Delivery is scheduled after the wire delay or forced (nested).
   `op_stat_local_read(index)` returns the last delivered value, `OPC_DBL_INVALID` = **-1e100**
-  before the first delivery (the deference model tests for exactly that value).
+  before the first delivery (the deference model tests for exactly that value). **Except under
+  the reference's own code (finding K89, 2026-12-22):** a module whose root process is a ported
+  reference model reads **0.0** from a wire nothing has written, and a statistic interrupt it
+  has disabled still updates the level it reads (`Process::unwritten_instat_reads_zero`,
+  `Process::polls_masked_stat_wires`). `ethcoax/eth_mac_v2` needs both; this product's own
+  models are built around the other answer and keep it.
   **Sentinels:** OPNET's doubles for "disabled"/"no value" and "unlimited"/"infinite" are the
   exact numbers -1e100 and +1e100 (`OPC_DBL_INVALID`, `OPC_DBL_INFINITY` — 235 call sites,
   against one `OPC_INFINITY` inside a comment), not the IEEE infinities; routing models define
@@ -502,7 +507,7 @@ own name list has `OPC_OBJTYPE_NODE_FIX`; both are offered, together with the mo
 node and subnet types, `LKSIMP/LKDUP/LKBUS/LKTAP`, `PTTX/PTRX/PTTXCH/PTRXCH`,
 `RATX/RARX/RATXCH/RARXCH`, `BUTX/BURX/BUTXCH/BURXCH`, `ANT`, `COMP`, `PATH`,
 `DEMAND_FLOW/DEMAND_CONN` and `WDOMAIN`, so a ported model can name them. Of those, the
-point-to-point family is created (section 8.1); nothing creates the rest.
+point-to-point and bus families are created (sections 8.1, 8.1a); nothing creates the rest.
 The top object is a fixed subnet named `top` (`OPC_OBJTYPE_SUBNET_FIX`), as the reference's is --
 measured on the reference kernel, finding K70; the `OPC_OBJTYPE_NETWORK` of our own that stood
 here until 2026-12-22 is gone.
@@ -516,7 +521,7 @@ reference's meaning, which is `topo_connecting(from, to, type)`; finding K26), `
 
 Until this section, `Network` created nodes, modules, streams, statistic wires and compound
 attributes, and every inter-node object the reference's models walk was a name with nothing behind
-it. It now creates the point-to-point family. Bus (`LKBUS`, `LKTAP`, `BUTX/BURX`), radio
+it. It now creates the point-to-point family, and since 8.1a the bus family. Radio
 (`RATX/RARX`, `ANT`), subnets, paths and demands are **not** created; a walk that asks for one
 gets the empty answer.
 
@@ -636,6 +641,92 @@ as the error it is; none answers a default nobody stated.
   `netlab run` uses - still refuses a node model that carries a transmitter or a receiver. The
   objects are reachable from `process::Network` and from `model::instantiate_device`, which no
   product code calls yet (`node-models.md` 2a, "What these figures measure").
+
+### 8.1a Bus links, taps and bus transceivers (finding K88, 2026-12-22)
+
+Section 8.1 refused these by name; they are created now, beside the point-to-point family and
+in the same shape. `ModuleKind::BuTx` / `BuRx` make `OPC_OBJTYPE_BUTX` (19) / `BURX` (20) modules
+with `BUTXCH` (30) / `BURXCH` (29) channels under a `channel` compound;
+`Network::add_bus (name, BusAttrs)` makes an `LKBUS` (8) and `Network::add_tap (name, bus,
+TapEnds{tx, rx})` an `LKTAP` (9), either end of a tap optional (a receive-only tap is a
+listener). `Network::make_bus_transceiver` turns an existing processor into a bus transceiver,
+for a builder that must not move object ids: `ethernet::EthBuilder` registers a bus per
+`add_bus` and a tap per `add_coax_station` from a `Network::before_start` hook, so the new
+objects take ids after every module and no module's random stream (keyed by its object id)
+moves. A stream between a tapped transceiver and its bus's `BusAttrs::medium` is the bus's
+carrier and, like a point link's, is not reported as a stream association of either end.
+`op_ima_obj_command (channel or transceiver, "abort")` reaches the transceiver whose process
+model declares the command in `FsmDef::commands`; `eth_bus_tx` declares `abort`.
+
+**How much reference code names them.** `python3 sim/tools/opnet/census/bus_calls.py
+[--generated ~/netlab-oracles/opnet/generated-pr] [--sites]`, run 2026-12-22 on this branch:
+
+| over | `op_topo_*` calls naming a bus type | other uses (comparisons, case labels) | attribute and command calls on a bus-typed variable | devices naming a model that names one |
+|---|---|---|---|---|
+| the 555 sources | **16** in 5 files | 13 in 6 files | 0 | 269 of 401 (`tpal_v3` 214, `ospf_v2` 148, `isis` 145, `bridge_dispatch_v2` 57) |
+| the 175 generated models | **16** in 8 files | 0 | 3, all in `eth_mac_v2` (`channel`, `data rate`, `abort`) | 276 with those added (`eth_mac_v2` 24, `docsis_cmts` 4, `docsis_cm` 3, five `ovis_anim_*` 1 each) |
+
+A type passed through a variable is not seen, so every figure is a lower bound.
+
+**The object model.** Extraction line numbers (`~/opnet_std/std/`), or the op_mko output
+(`~/netlab-oracles/opnet/generated-pr/`) where it says "generated".
+
+| object | parent | reached by | read from |
+|---|---|---|---|
+| bus transmitter `BUTX` | the node | `op_topo_assoc (mac, OUT, BUTX, 0)`; `op_topo_child (node, BUTX, i)` | `ethcoax/eth_mac_v2.pr.c:758` (generated), `bridges/bridge_dispatch_v2.pr.c:1906-1918`, `ip/ip_auto_addr_sup_v4.ex.c:1868-1874` |
+| bus receiver `BURX` | the node | `op_topo_child (node, BURX, i)` | `ip/ip_auto_addr_sup_v4.ex.c:1883-1889` |
+| transmitter channel `BUTXCH` | the `channel` compound | `op_ima_obj_attr_get (tx, "channel", &comp)`, `op_topo_child (comp, BUTXCH, 0)`, then its `data rate` | `ethcoax/eth_mac_v2.pr.c:768-784` (generated) |
+| receiver channel `BURXCH` | the `channel` compound | nothing in the sources asks | **a reading**, by symmetry with the transmitter |
+| bus `LKBUS` | the top-level subnet | `op_topo_assoc (tx, OUT, LKBUS, 0)` | `docsis/docsis_support.ex.c:338-342`; `docsis_cm.pr.c:225` (generated). The parent is **a reading**, as a point link's |
+| tap `LKTAP` | the top-level subnet | `op_topo_assoc_count (tx, OUT, LKTAP)`; `(rx, IN, LKTAP)` | `bridges/bridge_dispatch_v2.pr.c:1933`, `bridges/bridge_gw.ex.c:145`, `:170`. The parent is **a reading** |
+
+| question | answer here | from |
+|---|---|---|
+| a MAC's bus transmitter | its out stream's far end, `BUTX`, `XMIT` | `eth_mac_v2.pr.c:758` (generated) |
+| a stream's bus transmitter | its destination | `docsis/docsis_support.ex.c:329-334` |
+| a transmitter's tap / bus (OUT) | its tap / the tap's bus | `bridge_dispatch_v2.pr.c:1933`, `docsis_support.ex.c:338` |
+| a receiver's tap (IN) | its tap | `bridge_gw.ex.c:170` |
+| a receiver's bus (IN) | the tap's bus | **a reading**, the mirror of the row above |
+| `op_topo_connect (tx, bus, LKTAP)` / `(bus, rx, LKTAP)` | the tap | `ip/ip_auto_addr_sup_v4.ex.c:1877`, `:1892` |
+| a node's links (OUT / IN, `LINK` meta type) | its buses and **not** its taps: OUT if it transmits onto one, IN if it listens | `ip_auto_addr_sup_v4.ex.c:4876-4899` ("finds all types of links except taps"), `:1971` |
+| `op_topo_connect (node_a, node_b, LINK)` | the bus, from a node that transmits onto it to one that listens | `ip_auto_addr_sup_v4.ex.c:4323` |
+| a bus's or a tap's own ends (transceivers, nodes, taps) | transmitting ends IN, receiving ends OUT, object-id order | **a reading**: no source asks; by analogy with the point link measured in 8.1 |
+
+`process/tests/test_bus_objects.cpp` asserts every row. `bridges/bridge_gw.ex.c:139-145` deserves
+a note: for a tap-connected port it asks a transmitter found as `OUT, PTTX` -- a point
+transmitter -- for `OUT, LKTAP`, so read as written it finds no bus transmitter at all; that walk
+is the fallback after `bridge_dispatch_v2.pr.c:1906` found none directly, and no ported model
+reaches it.
+
+**One partition per bus.** A bus and every transceiver tapped onto it are in one partition:
+`add_tap` answers `KpError::CrossPartition` for a node in another. The product's bus medium
+exchanges zero-delay events with its taps, which `Network::add_stream` already refuses across
+partitions; until this section a coax station built in another partition from its bus was
+silently left with no stream to the medium, because `EthBuilder` ignored that refusal and the
+medium's own check never saw the stream. The tap refusal now ends `run_until` before anything
+runs. Asserted by `model/tests/test_eth_coax_mac.cpp`; determinism of the walk and the carriage
+at 1 and 2 partitions, 1/2/4/8 threads, by `test_bus_objects.cpp` `[determinism]`.
+
+**What a VM probe would settle (not run; the VM is not used this round).** The rows marked as
+readings, and the parents. The probe is `NLTRmk.em.c`'s mode 0 extended
+(`~/netlab-oracles/opnet/ema/src/`): a node model with a queue `mac`, a bus transmitter and a bus
+receiver (streams `mac -> bus_tx`, `bus_rx -> mac`), a second node of the same model, a
+receive-only third node, one bus link and three taps -- the first node's `a` end created after
+the second's, as 8.1's probe did for duplex links. Each module prints `op_topo_parent` of
+itself, of its channels and of every link object; `op_topo_assoc_count` and each
+`op_topo_assoc` for OUT, IN and THROUGH against `BUTX`, `BURX`, `BUTXCH`, `LKBUS`, `LKTAP`,
+`LINK`, `NDFIX`, `STRM`, `XMIT`, `RECV`; and `op_topo_connect_count` for every ordered pair of
+{each node, each transceiver, the bus} against `LKTAP` and `LINK`. It also prints
+`op_stat_local_read` of an input statistic nothing has written yet (finding K89), and, with
+that wire's interrupt disabled, its value after the source writes it.
+
+**Not done, by name.** A device document still cannot carry a bus transceiver:
+`model/src/coverage.cpp` (`transceiver_model`, the `Medium::Bus` case) refuses it, because the
+medium is a network object the document has no way to hold, so the five coax devices
+`eth_mac_v2` completes are D1 and not D2 (`node-models.md`). A bus registers no statistics of its
+own, cannot be failed, and its `condition` is stored and not acted on, as for point links.
+`op_topo_object (OPC_OBJTYPE_BUTXCH, i)`, which five generated `ovis_anim_*` models call, is not
+tested here.
 
 ### 8.2 Pointer attributes in the process registry, and what one partition may touch of another (findings K49, K50; 2026-12-22)
 
@@ -1001,9 +1092,14 @@ than the lookahead being refused deterministically while the event still fires.
 
 ## 13. Known limits
 
-* 22 declared KPs return `KpError::Unimplemented`: `op_anim_*`, `op_apptrack_*`, `op_radio_*`,
-  `op_tbl_*`, `op_td_*`, `op_rte_topo_print`, the three `op_dist_qwait_*`, `op_pk_nfd_size_set`,
-  `op_pk_bcast_unique`, `op_ici_id`, `op_prg_gdf_read` and four `op_ima_obj_*`. Each row of
+* 25 declared KPs return `KpError::Unimplemented` (the count is the `unimplemented` line of
+  `process-kp-coverage.md`, which `netlab_process_tests` holds to `coverage.cpp`): two
+  `op_anim_*`, two `op_apptrack_*`, two `op_radio_*`, two `op_tbl_*`, two `op_td_*`,
+  `op_rte_topo_print`, `op_pk_nfd_size_set`, `op_pk_bcast_unique`, `op_ici_id`, four
+  `op_ima_obj_*`, and the seven of the External System Interface, which are a refusal rather than
+  a backlog (section 13.1). This sentence said 22 until 2026-12-22 and still listed the three
+  `op_dist_qwait_*` and `op_prg_gdf_read`, which had been implemented; it was 18 before the seven
+  were declared. Each row of
   `process-kp-coverage.md` carries its own reason; most want a subsystem this module may not
   depend on (netmodel's radios and tables, a packet's transmission data attributes, the ACE
   application tracker) or a slot in `packet::Record` / `packet::Ici` that only the packet module
@@ -1073,6 +1169,69 @@ than the lookahead being refused deterministically while the event still fires.
   and `FsmEngine::compile` all address a state the same way and a side-car keyed by name would be
   the only one of the three that a rename could get wrong. `FsmEngine` ignores them, and a machine
   that differs from another only in them compiles to the same program.
+
+### 13.1 The External System Interface is refused by name (issue #249, 2026-12-22)
+
+OPNET's External System Interface lets a process exchange values with co-simulated software
+through an `esys` module: six `op_esys_interface_*` procedures (`value`, `array` and `vector`,
+each `_get` and `_set`), the interrupt-side accessor `op_intrpt_esys_interface()` that tells a
+process which interface an event arrived from, three interrupt types, and a node-model object
+kind. It is what SITL is built on. **This product does not implement it and says so at every door
+it could come in by.** It was a choice between implementing and refusing, and the counts decided
+it.
+
+**Nothing in the studied installation uses it.** All figures below are from 2026-12-22, on the
+extracted installation at `~/opnet_std` and the node-model extraction at
+`~/netlab-oracles/opnet/ema` (both outside the tree; `sim/tools/opnet/README.md` and `sim/docs/node-models.md` say how they
+were made), with the command that produced each:
+
+| what was counted | result | command |
+|---|---|---|
+| shipped sources that name any part of the family | **0 of 555** | `grep -rlaE 'op_esys\|OPC_ESYS\|OPC_INTRPT_ESYS\|op_intrpt_esys\|Esys_\|esys_interface' std pipeline_stages \| wc -l` in `~/opnet_std`; the 555 is `find std -type f \( -name '*.pr.c' -o -name '*.ex.c' -o -name '*.ps.c' \) \| wc -l` |
+| files of any kind under `std` and `pipeline_stages` (2180 and 105, binary models included) containing `esys` in any case | 3, and **none of them is the word**: all three are the letter `E` followed by the attribute name `System Management` (`ip/ip_system_management.pr.m` and the two `umts/umts_node_b_6sector_*_adv.nd.m`) | `grep -rlai esys std pipeline_stages`, then `grep -rlaiP 'esys(?!tem)' std pipeline_stages \| wc -l`, which prints 0 |
+| node models holding an esys module (`OBJ_ND_ESYS`, `opnet_emadefs.h:91`) | **0 of the 402** that the reference's own extractor can read | `grep -l OBJ_ND_ESYS nodes/*.em.c \| wc -l` in `~/netlab-oracles/opnet/ema` |
+| the two of the 404 it cannot read (`pstn_switch_adv`, `pstn_traffic_region`; `node-models.md`) | 0 occurrences in either binary | `grep -caiP 'esys(?!tem)'` on each `.nd.m` |
+| kernel headers that declare it | 13 of 200 | `grep -rli esys kernel_include \| wc -l` |
+
+So the interface exists in the kernel's headers and nowhere else: no process model calls it, no
+node model holds the module it needs, and no scenario this project validates against can reach
+it. The count of module objects in the 402 extracted models, for scale, is 6374 processors, 1862
+queues, 9991 transceivers and 50 antennas, and no object of any other module kind (the tally of
+`modules[].kind` over the 402 files of `nd-json/`, which is what `nodelib_import.py` reads).
+
+**Why that means refuse, not implement.** This project's method is to read what the reference's
+own models do with a procedure and match it, then measure the match. Here there is no caller to
+read and no run to measure against: whoever implemented it would write the first caller and the
+only test, and both would be this project's guess at the behaviour. The far side of the interface
+is a co-simulator that is not on this machine. An implementation nobody can check against the
+reference is exactly what `sim/CONTRACT.md` forbids presenting as fidelity, and a stub that
+answered a default would be worse - the ODB trace predicates in section 13 are the worked example
+of what a silent default costs.
+
+**Where the refusal stands.** Each is a named answer, and each is run by a test:
+
+| door | what it answers | test |
+|---|---|---|
+| the KP layer, `kp.hpp` | the seven are declared and return `KpError::Unimplemented`; seven `esys` rows in `process-kp-coverage.md` | `netlab_process_tests` ("KPs outside an invocation report NoContext; unimplemented ones say so", and the coverage bijection) |
+| reference C, `sim/modules/refport/include/opnet.h` | the seven, their two types and their constants are declared with the reference's own signatures, so a file that mentions them compiles; each definition aborts naming itself. It does not return a failure code: a C caller that ignored one would carry on with an invalid `Evhandle` or an unwritten value | `netlab_refport_tests` ("each of the seven External System Interface procedures aborts in its own name"): seven child processes, one per procedure |
+| the three interrupt types | `OPC_INTRPT_ESYS_DIRECT`, `_ESYS_INTERFACE` and `_ESYS_INTERFACE_EXT` are defined, with the kernel's own numbers 10, 14 and 15 (finding K57 gave the whole list its reference values), so that code testing for them compiles. `op_intrpt_type()` never returns one: an interrupt of those types comes from an esys module and none can be loaded, and in the other direction a procedure handed one (`op_intrpt_enable`, `op_intrpt_disable`, `op_intrpt_type_register`) aborts in its own name with "an interrupt type this product never raises" | the same suite ("the External System Interface names compile with the reference's values") |
+| a model document, `sim/modules/model/tools/json_codec.cpp` | a module of kind `esys` is refused as "an External System (esys) module needs the External System Interface, which this product refuses by name", at the path of its `kind` field, not as one more unknown string | `netlab_model_tests` ("json refuses an External System module in its own name") |
+| the device library importer, `sim/tools/opnet/nodelib_import.py` | a node model holding one is left out and `skipped.tsv` gives that reason. Before this it would have stopped on a Python `KeyError` | `netlab_nodelib_import_refuses_esys` (`sim/tools/opnet/test_nodelib_import.py`) |
+
+Three places need nothing, and are listed so that nobody looks for a refusal in them:
+`process::ModuleKind` is `{Processor, Queue}` and `model::ModuleKind` has no esys member, so no
+esys module can be constructed through the API; the binary `.nlm` reader takes the kind as an
+enumeration with the same members; and the node editor offers only the kinds that enumeration
+has.
+
+**What implementing it would take**, for whoever reopens this with a caller in hand: an esys
+module kind in both `ModuleKind` enumerations and the `.nlm` schema, with its interface
+declarations (direction, type and dimension - the `OPC_ESYS_DIR_*` and `OPC_ESYS_TYPE_*` constants
+are already in `opnet.h`); the three interrupt types in `IntrptType` and in the kernel's ordering
+key; the value-vector type behind `SimT_Vvec_Vector`, of which only the handle is declared; a
+co-simulation boundary that is deterministic under partitioning, which is the hard part, since an
+external value arriving at a wall-clock moment is precisely what the determinism contract does
+not allow; and a reference run to measure it against, which means a co-simulation on the VM.
 
 ## 14. Open items from the validation captures
 

@@ -15,16 +15,20 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <map>
 #include <memory>
-#include <set>
 #include <sstream>
 #include <variant>
+#include <cstdio>
 #include <string>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+
+#include <fcntl.h>
+#include <unistd.h>
 
 #include "json_codec.hpp"
 #include "netlab/model/coverage.hpp"
@@ -47,6 +51,7 @@
 #include "netlab/ethernet/builder.hpp"
 #include "netlab/ethernet/shared.hpp"
 #include "netlab/ethernet/stp.hpp"
+#include "netlab/kernel/event.hpp"
 #include "netlab/process/models.hpp"
 
 namespace fs = std::filesystem;
@@ -72,8 +77,13 @@ std::string read_file(const fs::path& p) {
 // 1267 -> 1552 on the merge of the same day: the four token-ring hubs (60 of each), the four
 // FDDI hubs (60) and the six telecom devices (165).
 // 1552 -> 1848 by `fddi_mac_v4`: the twelve FDDI bridges and switches, 296 of each between them.
-constexpr std::size_t kPtTxObjects = 1848;
-constexpr std::size_t kPtRxObjects = 1848;
+// 1552 -> 1554 with the tail: `Packet Discarder`'s two of each.
+// Both on the merge of 2026-12-23, measured on the merged tree: 1848 + 2 = 1850.
+// 1848 -> 1849 by `fddi_mac_interface`: fddi_station_adv, one of each.
+// 1849 -> 1851 by `ip_traf_gen`: ethernet_ip_station_adv and ppp_ip_station_adv, one of each apiece.
+// Merged 2026-12-23 with main at 0a688ca3, measured on the merged tree: 1851 + 2 = 1853.
+constexpr std::size_t kPtTxObjects = 1853;
+constexpr std::size_t kPtRxObjects = 1853;
 
 // The reference's CPU never frees what a CPU is made of (finding K53 (f)): 610 bytes in 12
 // allocations over the two devices below that carry one, measured in this binary on 2026-12-22.
@@ -100,11 +110,41 @@ extern "C" const char* __lsan_default_suppressions() {
            "leak:oms_resource_manager\n"
            "leak:tr_mac_op_v2\n"
            "leak:tr_mac_interface\n"
+           // The coax MAC's `eth_mac_ind` ICI, created once at ref/src/eth_mac_v2.pr.c:804 and kept
+           // for the run; the model has no termination block (:1630-1641 frees the state block and
+           // nothing else). Measured in this binary 2026-12-22 (tests/test_eth_coax_mac.cpp, the
+           // late-collision case alone): 712 bytes in 10 blocks for its two MACs, 356 bytes in 5
+           // blocks per MAC counting what each ICI holds.
+           "leak:eth_mac_v2\n"
            // The FDDI MAC frees nothing it allocates for the life of the run (the reasons are at
-           // the same line of refport/tests/test_ip_encap_v4.cpp), and in the FDDI twin case it
-           // also ends the run holding the frame it could not complete (fddi_mac_v4.pr.c:1448,
-           // finding K81) and with it the bridge's BPDU inside.
-           "leak:fddi_mac_v4\n";
+           // the same line of refport/tests/test_ip_encap_v4.cpp).
+           "leak:fddi_mac_v4\n"
+           // the tail models' tables, kept for the run; the same names as
+           // refport/tests/test_ip_encap_v4.cpp, which says where each is allocated
+           "leak:dist_source_sv_init\n"
+           "leak:oms_pkt_discard_sv_init\n"
+           "leak:oms_pkt_discard_record_init\n"
+           "leak:pnni_overload_obtain_pnni_pr_handle\n"
+           "leak:pnni_overload_comp_attr_obtain\n"
+           // the second round's, the same as refport/tests/test_ip_encap_v4.cpp, which says why
+           // (finding K93 for the buffer-pool demo); the pool's own storage is kept for the run
+           "leak:attr_def_bgutil_traf_config_parse\n"
+           "leak:oms_buffer_pool_demo.pr.c\n"
+           "leak:oms_buffer_pool_create_storage\n"
+           "leak:oms_buffer_create_storage\n"
+           "leak:smart_mac_config.pr.c\n"
+           "leak:docsis_attribute_definer.pr.c\n"
+           // fddi_mac_interface keeps its `mac_request` ICI installed for the whole run and never
+           // destroys it (fddi_mac_interface.pr.c:280-283, as tr_mac_interface does), nor the
+           // list its MAC discovery creates (:520). Measured in this binary on 2026-12-23 by the
+           // FDDI station pair with the suppression off: 4062 bytes in 32 allocations, every one
+           // under one of those two lines.
+           "leak:fddi_mac_interface\n"
+           // ip_traf_gen creates its ip_encap_req_v4 ICI once, in its state-variable initialiser
+           // (ref/src/ip_traf_gen.pr.c:139), reuses it for every packet and never destroys it;
+           // the model has no termination block. Measured 2026-12-23 with this line off: 160 bytes
+           // in 4 direct allocations under this line, 14216 bytes in all beneath them.
+           "leak:ip_traf_gen_dispatcher_sv_init\n";
 }
 
 std::vector<model::Model> load_library() {
@@ -333,12 +373,75 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     // one_short_d2 60 -> 49, partial 254 -> 242, uncovered 82 unchanged: every device that moved
     // had some model before. one_short_txfree DID NOT MOVE, 36: the control again, every one of
     // the twelve has transceivers.
-    CHECK(have.size() == 103);          // process models in the assembled registry
-    CHECK(c.model_complete == 77);      // D1
-    CHECK(c.buildable == 73);           // D2
-    CHECK(one_short == 65);             // devices exactly one process model short
-    CHECK(one_short_txfree == 36);      // ...of which transceiver-free (the pre-mapping D2 route)
-    CHECK(one_short_d2 == 49);          // ...of which D2 the moment that model lands, under the mapping
+    // Moved 2026-12-22 by the tail (refport/src/refport_tail_models.cpp): eight generated models,
+    // each the only model one device lacked -- test_flow_parameters, no_attributes (lightweight_node),
+    // at_attribute_definer (Reachability_Info_Config), dist_source (Dist Outcome Visualizer),
+    // jam_pulse_proc (jam_pulsed_adv), simple_jammer_source (jam_sb_adv), oms_packet_discarder
+    // (Packet Discarder) and pnni_overload_proc (PNNI Overload). Registry 102 -> 110, D1 65 -> 73,
+    // D2 61 -> 67 (the jammers have radio transmitters and are refused by name below), one short
+    // 76 -> 68 and one_short_d2 60 -> 54, the same devices leaving and none joining, uncovered
+    // 82 -> 74. one_short_txfree 36 -> 31 IS THE CONTROL MOVING, AND BY EXACTLY ITS OWN MEMBERS:
+    // five of the eight devices are transceiver-free configuration objects that were on that list,
+    // and they left it by becoming complete; no device joined it. 36 - 5 = 31.
+    // Moved 2026-12-23 by the tail's second round: five more generated models, each the only model
+    // one device lacked -- oms_bgutil_attr_definer (oms_bgutil_attrib_definer_adv),
+    // oms_buffer_pool_demo (oms_buffer_pool_demo, whose three simple_source modules were already
+    // here), starburst_end_sim_info (its own device), smart_mac_config (smac_config) and
+    // docsis_attribute_definer (DOCSIS_Attribute_Config). Registry 110 -> 115, D1 73 -> 78, D2
+    // 67 -> 72, one short 68 -> 63, one_short_d2 54 -> 49, partial 254 -> 253 (the buffer-pool
+    // demo, which had its sources), uncovered 74 -> 70. one_short_txfree 31 -> 26: THE CONTROL
+    // MOVES AGAIN BY EXACTLY ITS OWN MEMBERS -- all five devices are transceiver-free and were on
+    // that list, and none joined it.
+    // MERGED 2026-12-23 (sim/tail-models with main after #301-#303), MEASURED on the merged tree:
+    // the FDDI MAC's twelve devices and the tail's thirteen share no device, and no device lacked
+    // both, so the merge is the sum of the two moves -- registry 116, D1 90, D2 84, one short 52,
+    // one_short_d2 38, partial 241, uncovered 70, one_short_txfree 26 -- and that it is the sum
+    // was found by running this case, not assumed.
+    // Moved 2026-12-23 by two models, both generated by op_mko. `fddi_mac_interface`: registry
+    // 103 -> 104, D1 77 -> 78 and D2 73 -> 74 -- fddi_station_adv, the one device that names it,
+    // which lacked nothing else; one_short 65 -> 64, one_short_d2 49 -> 48, partial 242 -> 241.
+    // `Plane`: registry -> 105, D1 -> 79 and D2 -> 75 -- the tutorial's `Plane` node, whose one
+    // module is that process and which had no model at all, so uncovered 82 -> 81; one_short
+    // -> 63, one_short_d2 -> 47. AND THE CONTROL MOVES, 36 -> 35, for the first time: `Plane` has
+    // no transceiver, so it was one of the 36 transceiver-free one-short devices, and completing
+    // it is the only change to that set (measured: each model on its own moved the census by the
+    // figures above, on the merge of this branch with origin/main of 2026-12-23).
+    // Then `ip_traf_gen`, the raw-IP source and sink: registry -> 106, D1 -> 81, D2 -> 77 --
+    // ethernet_ip_station_adv and ppp_ip_station_adv, which lacked only it; one_short -> 61,
+    // one_short_d2 -> 45, partial -> 239, uncovered 81, the control 35 (both have transceivers).
+    // Then `ip_vpn_config`, the VPN configuration object: registry -> 107, D1 -> 83, D2 -> 79 --
+    // `ip_vpn_config` and `IP VPN Config`, one module each, so they had no model at all:
+    // uncovered 81 -> 79, partial 239 unchanged, one_short -> 59, one_short_d2 -> 43, and the
+    // control 35 -> 33 (neither has a transceiver).
+    // Moved 2026-12-22 by `eth_mac_v2`, the coax MAC generated from the reference's .pr.m by its
+    // op_mko (branch sim/bus-objects): registry 102 -> 103, D1 65 -> 70 -- `ethcoax_station_adv`
+    // and the four `ethcoax<N>_bridge_adv`, whose last missing model it was -- and D2 unchanged
+    // at 61, because every one of the five carries bus transceivers and a bus device cannot be
+    // instantiated on its own (src/coverage.cpp, transceiver_model, the Medium::Bus case). That is
+    // the 0/5 the "by model" line printed for it. one_short 76 -> 71 and partial 254 -> 249, the
+    // same five leaving; one_short_d2 unchanged at 60 for the same reason as D2. one_short_txfree
+    // DID NOT MOVE, 36: the control, every one of the five having transceivers.
+    // THE TWO PARAGRAPHS ABOVE WERE MEASURED ON TWO BRANCHES, each from 103 / 77 / 73 / 65 (the
+    // eth_mac_v2 one from 102 / 65 / 61 / 76 and the merge of that with fddi_mac_v4), and the
+    // figures below were measured on the merge with origin/main 0a688ca3 (2026-12-23), not added:
+    // the four models above and eth_mac_v2 share no device.
+    // MERGED AGAIN 2026-12-23 (sim/tail-models with main at 0a688ca3, after #304-#306), MEASURED
+    // on the merged tree: main's four models (fddi_mac_interface, Plane, ip_traf_gen,
+    // ip_vpn_config; six devices) and the tail's thirteen share no device, and no device lacked a
+    // model of each, so the merge is the sum of the two moves from 116 / 90 / 84 -- registry 120,
+    // D1 96, D2 90, one short 46, one_short_d2 32, partial 238, uncovered 67, one_short_txfree 23
+    // (26 less main's three: Plane and the two VPN configuration objects) -- and that it is the sum
+    // was found by running this case, not assumed.
+    // MERGED A THIRD TIME 2026-12-23 (sim/tail-models with main at 33f1a1ae, after #307), MEASURED
+    // on the merged tree: eth_mac_v2's five coax devices are not among the tail's, so from the
+    // figures just above registry 120 -> 121, D1 96 -> 101, one short 46 -> 41, partial 238 -> 233,
+    // and D2, one_short_d2, one_short_txfree and uncovered unchanged (bus transceivers).
+    CHECK(have.size() == 121);          // process models in the assembled registry
+    CHECK(c.model_complete == 101);     // D1
+    CHECK(c.buildable == 90);           // D2
+    CHECK(one_short == 41);             // devices exactly one process model short
+    CHECK(one_short_txfree == 23);      // ...of which transceiver-free (the pre-mapping D2 route)
+    CHECK(one_short_d2 == 32);          // ...of which D2 the moment that model lands, under the mapping
     // The relationships, which must hold whatever those three become.
     CHECK(c.devices == 401);
     CHECK(c.module_less == 4);
@@ -347,8 +450,8 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     CHECK(c.model_complete + c.partial + c.uncovered == c.devices);
     // The two remaining rows of the census table in node-models.md. The identity above fixes
     // their sum and not the split, so the table was published with two rows nothing asserted.
-    CHECK(c.partial == 242);
-    CHECK(c.uncovered == 82);
+    CHECK(c.partial == 233);
+    CHECK(c.uncovered == 67);
     // Every model-complete device has an empty missing list and every other device has a non-empty
     // one: the predicate and the list say the same thing.
     std::size_t complete = 0;
@@ -494,8 +597,28 @@ TEST_CASE("what the mapping refuses, it refuses by name", "[devices][coverage][t
     for (const auto& d : c.per_device)
         if (d.model_complete() && !d.buildable()) refused.emplace(d.name, d.unbuildable);
     // Four since 2026-12-22: `ethernet_pkt_analyzer_adv` became model-complete with
-    // `oms_resource_manager` and has the station's four-channel transceivers.
-    REQUIRE(refused.size() == 4);
+    // `oms_resource_manager` and has the station's four-channel transceivers. Nine since
+    // `eth_mac_v2` landed the same day (branch sim/bus-objects): the five coax devices it
+    // completed, every one refused for its bus transceivers.
+    // Eleven on the merge of the tail with that: the two jammers below, whose transmitters are radios.
+    REQUIRE(refused.size() == 11);
+    for (const char* coax : {"ethcoax_station_adv", "ethcoax2_bridge_adv", "ethcoax4_bridge_adv",
+                             "ethcoax8_bridge_adv", "ethcoax16_bridge_adv"}) {
+        INFO(coax);
+        REQUIRE(refused.count(coax) == 1);
+        const auto& why = refused[coax];
+        INFO(why.front());
+        CHECK(std::any_of(why.begin(), why.end(),
+                          [](const std::string& w) { return w.find("is on a bus") != std::string::npos; }));
+    }
+    for (const char* jammer : {"jam_pulsed_adv", "jam_sb_adv"}) {
+        REQUIRE(refused.count(jammer) == 1);
+        // jam_pulsed_adv is refused twice: the radio, and the statistic wire from it to the
+        // source (`radio transmitter.busy`, which jam_pulse_proc waits for). jam_sb_adv once.
+        bool radio = false;
+        for (const auto& why : refused[jammer]) radio = radio || why.find("is a radio") != std::string::npos;
+        CHECK(radio);
+    }
     CHECK(refused.count("ethernet_pkt_analyzer_adv") == 1);
     CHECK(refused["ethernet_pkt_analyzer_adv"].front().find("4 channels") != std::string::npos);
     CHECK(refused.count("ethernet_station_adv") == 1);
@@ -570,7 +693,7 @@ TEST_CASE("every buildable device instantiates", "[devices][coverage]") {
     // The figure the document publishes for D2. It moves only when a transceiver mapping or a new
     // model lands, and when it moves this line is what makes somebody say so.
     CHECK(buildable.size() == c.buildable);
-    CHECK(c.buildable == 73);  // pinned with the census above and with node-models.md 2a
+    CHECK(c.buildable == 90);  // pinned with the census above and with node-models.md 2a
 }
 
 TEST_CASE("a buildable device is exercised, not merely constructed", "[devices][coverage]") {
@@ -673,9 +796,16 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
     // this file; here it only starts, finds no link behind any port and waits.
     // 52 since `fddi_hub_proc` and `telecom_switch`: four FDDI hubs with 60 ports and six telecom
     // devices with 165, which is the 1326 -> 1551. 53 and 1552 on the merge of the two branches.
+    // 54 since the tail: `Packet Discarder`, two point-to-point transmitters and two receivers,
+    // which is the 1552 -> 1554.
     // 65 and 1848 since `fddi_mac_v4`: the twelve FDDI bridges and switches. Here each runs its
     // unconnected branch on every port; joined to its twin, the case at the end of this file.
-    CHECK(ran == 65);
+    // 66 and 1850 on the merge of the two, 2026-12-23: the sum, measured.
+    // 66 and 1849 since `fddi_mac_interface`: fddi_station_adv, one point transmitter and receiver.
+    // `Plane` has no transceiver and is exercised by the case after the next. 68 and 1851 since
+    // `ip_traf_gen`: ethernet_ip_station_adv and ppp_ip_station_adv, one of each apiece.
+    // 69 and 1853 on the merge with main at 0a688ca3: the sum, measured.
+    CHECK(ran == 69);
     // The point transmitter and receiver objects those 36 devices hold between them.
     CHECK(pttx == kPtTxObjects);
     CHECK(ptrx == kPtRxObjects);
@@ -692,6 +822,102 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
 //   * with a `resource handle` pointer in it, i.e. Oms_Resource_Handle_Create returned -- which it
 //     does only with the `Resource Parameters` the model's attribute declarer built, since the
 //     device document gives the module no attributes.
+// D3 for the tutorial's `Plane` node, which the reference's own Plane completed (2026-12-23). Its
+// one module runs refport/ref/src/Plane.pr.c: the forced `init` keeps the node's object id, and
+// the process blocks in `wait` (:121-139). The .pr.m also asks for a regular interrupt every
+// second, whose one action is refused here by name (refport/tests/test_plane.cpp runs that); this
+// runs the device to just before it.
+TEST_CASE("the tutorial's Plane device keeps its node and waits", "[devices][coverage]") {
+    const auto lib = load_library();
+    const NodeModel* nm = nullptr;
+    for (const auto* x : devices_of(lib))
+        if (x->name == "Plane") nm = x;
+    REQUIRE(nm != nullptr);
+    process::Network net(process::NetworkConfig{});
+    auto env = std::make_shared<apps::AppsEnv>();
+    register_everything(net, env);
+    auto inst = model::instantiate_device(net, *nm);
+    REQUIRE(inst.has_value());
+    REQUIRE(inst->modules.size() == 1);
+    const process::ObjId plane = inst->module("plane");
+    // Not the final run_until: that one runs the termination block, which frees the state block.
+    REQUIRE(net.run_until(SimTime::from_ms(999), false));
+    process::ProcessorModule* m = net.module(plane);
+    REQUIRE(m != nullptr);
+    process::Process* root = m->process(m->root());
+    REQUIRE(root != nullptr);
+    CHECK(root->engine().state_name() == "wait");
+    CHECK(root->engine().invocations() == 1);  // begsim; the first regular interrupt is due at 1 s
+    void* parent = root->svar("parent_id");
+    REQUIRE(parent != nullptr);
+    CHECK(static_cast<process::ObjId>(*static_cast<const int*>(parent)) == net.object(plane).parent);
+}
+
+// D3 for the two devices the reference's own ip_traf_gen completed (2026-12-23). Standing alone,
+// with the model's default of no flows, its `init` registers it with IP and the process registry
+// and it blocks in `wait` (refport/ref/src/ip_traf_gen.pr.c:418-447); nothing is sent, so no
+// statistic of it is written. A flow is refused by name (refport/tests/test_ip_traf_gen.cpp).
+TEST_CASE("the two IP stations ip_traf_gen completed run it to its wait state", "[devices][coverage]") {
+    const auto lib = load_library();
+    for (const char* name : {"ethernet_ip_station_adv", "ppp_ip_station_adv"}) {
+        INFO(name);
+        const NodeModel* nm = nullptr;
+        for (const auto* x : devices_of(lib))
+            if (x->name == name) nm = x;
+        REQUIRE(nm != nullptr);
+        process::Network net(process::NetworkConfig{});
+        auto env = std::make_shared<apps::AppsEnv>();
+        register_everything(net, env);
+        ethernet::EthShared shared;
+        ethernet::EthShared::install(net, shared);
+        auto inst = model::instantiate_device(net, *nm);
+        REQUIRE(inst.has_value());
+        const process::ObjId tg = inst->module("traf_gen");
+        REQUIRE(net.run_until(SimTime::from_seconds(1), false));
+        CHECK(net.errors().empty());
+        process::ProcessorModule* m = net.module(tg);
+        REQUIRE(m != nullptr);
+        process::Process* root = m->process(m->root());
+        REQUIRE(root != nullptr);
+        CHECK(root->engine().state_name() == "wait");
+        CHECK(root->engine().invocations() == 1);
+        const auto* sent = net.local_stat(tg, "IP Traffic Generator.Traffic Sent (packets/sec)");
+        CHECK((sent == nullptr || sent->empty()));
+    }
+}
+
+// D3 for the two VPN configuration objects the reference's own ip_vpn_config completed
+// (2026-12-23), `ip_vpn_config` and `IP VPN Config`, one module each. With the model's default of
+// no tunnel, the process waits five times for IP at t = 0 and settles in `parse`, which has no
+// transition (refport/ref/src/ip_vpn_config.pr.c:902-992); refport/tests/test_ip_vpn_config.cpp
+// asserts what it publishes there.
+TEST_CASE("the two VPN configuration objects run to their parse state", "[devices][coverage]") {
+    const auto lib = load_library();
+    for (const char* name : {"ip_vpn_config", "IP VPN Config"}) {
+        INFO(name);
+        const NodeModel* nm = nullptr;
+        for (const auto* x : devices_of(lib))
+            if (x->name == name) nm = x;
+        REQUIRE(nm != nullptr);
+        REQUIRE(nm->modules.size() == 1);
+        process::Network net(process::NetworkConfig{});
+        auto env = std::make_shared<apps::AppsEnv>();
+        register_everything(net, env);
+        auto inst = model::instantiate_device(net, *nm);
+        REQUIRE(inst.has_value());
+        REQUIRE(inst->modules.size() == 1);
+        const process::ObjId id = inst->modules[0].second;
+        REQUIRE(net.run_until(SimTime::from_seconds(1), false));
+        CHECK(net.errors().empty());
+        process::ProcessorModule* m = net.module(id);
+        REQUIRE(m != nullptr);
+        process::Process* root = m->process(m->root());
+        REQUIRE(root != nullptr);
+        CHECK(root->engine().state_name() == "parse");
+        CHECK(root->engine().invocations() == 6);
+    }
+}
+
 TEST_CASE("the devices oms_resource_manager completed run the reference's CPU",
           "[devices][coverage][resource]") {
     const auto lib = load_library();
@@ -734,6 +960,230 @@ TEST_CASE("the devices oms_resource_manager completed run the reference's CPU",
         const auto handle = entry->pointers.find("resource handle");
         REQUIRE(handle != entry->pointers.end());
         CHECK(handle->second != nullptr);
+    }
+}
+
+// ---- D3 for the devices the tail models completed (2026-12-22) ---------------------------------
+// Each is one process from refport/src/refport_tail_models.cpp, the reference's own generated C.
+// What each case asserts is what that model's source says it does; four of the six are
+// configuration objects with one state and no traffic, and the cases say so rather than claim
+// an exchange. The two jammers (`jam_pulsed_adv`, `jam_sb_adv`) are D1 and not D2: their radio
+// transmitters are radios, which the transceiver mapping refuses by name (the case above).
+
+namespace {
+struct TailRun {
+    process::ObjId module = process::kInvalidObjId;
+    std::string state;
+    std::uint64_t invocations = 0;
+    bool ended = false;
+    std::string end_message;
+    std::vector<std::string> errors;
+};
+TailRun run_tail_device(const char* device, const char* module_name, const char* model, double seconds,
+                        const std::function<void(process::Network&, process::ObjId)>& before,
+                        const std::function<void(process::Network&, const TailRun&)>& after,
+                        bool final = false) {
+    const auto lib = load_library();
+    const NodeModel* nm = nullptr;
+    for (const auto* x : devices_of(lib))
+        if (x->name == device) nm = x;
+    REQUIRE(nm != nullptr);
+    process::Network net(process::NetworkConfig{});
+    auto env = std::make_shared<apps::AppsEnv>();
+    register_everything(net, env);
+    auto inst = model::instantiate_device(net, *nm);
+    REQUIRE(inst.has_value());
+    TailRun r;
+    r.module = inst->module(module_name);
+    REQUIRE(net.attr(r.module, "process model") == process::AttrValue{std::string(model)});
+    if (before) before(net, r.module);
+    (void)net.run_until(SimTime::from_seconds(seconds), final);
+    r.ended = net.sim_ended();
+    r.end_message = net.end_message();
+    for (const auto& e : net.errors()) r.errors.push_back(e.message);
+    process::ProcessorModule* m = net.module(r.module);
+    REQUIRE(m != nullptr);
+    process::Process* root = m->process(m->root());
+    REQUIRE(root != nullptr);
+    r.state = std::string(root->engine().state_name());
+    r.invocations = root->engine().invocations();
+    if (after) after(net, r);
+    return r;
+}
+}  // namespace
+
+// oms_data_def's lookup, from the reference's utilities/oms/oms_data_def.ex.c in refport. Declared
+// here rather than included: the header reaches vos.h, which C++ cannot compile, and the entry is
+// only compared with null.
+extern "C" void* oms_data_def_entry_access(const char* category_name, const char* entry_name);
+
+namespace {
+// What `fn` writes to standard output (file descriptor 1): starburst_end_sim_info's printf.
+std::string tail_stdout(const std::function<void()>& fn) {
+    const auto path = std::filesystem::temp_directory_path() /
+                      ("netlab_cov_stdout_" + std::to_string(::getpid()) + ".txt");
+    std::fflush(stdout);
+    const int saved = ::dup(1);
+    const int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    REQUIRE(saved >= 0);
+    REQUIRE(fd >= 0);
+    ::dup2(fd, 1);
+    ::close(fd);
+    fn();
+    std::fflush(stdout);
+    ::dup2(saved, 1);
+    ::close(saved);
+    std::ifstream in(path);
+    std::stringstream ss;
+    ss << in.rdbuf();
+    std::filesystem::remove(path);
+    return ss.str();
+}
+}  // namespace
+
+TEST_CASE("the library devices the tail models completed run, and do what their model says",
+          "[devices][coverage][tail]") {
+    SECTION("test_flow_parameters: one state, begsim off, nothing ever enters it") {
+        const auto r = run_tail_device("test_flow_parameters", "p_0", "test_flow_parameters", 1.0, {}, {});
+        CHECK(r.errors.empty());
+        CHECK(r.invocations == 0);
+    }
+    SECTION("lightweight_node: no_attributes ends the run at time zero, in the reference's words") {
+        const auto r = run_tail_device("lightweight_node", "no_attrs", "no_attributes", 1.0, {}, {});
+        CHECK(r.ended);
+        CHECK(r.invocations == 1);
+        CHECK(r.end_message.find("This network contains special nodes that do not support discrete event simulations.") !=
+              std::string::npos);
+    }
+    SECTION("Reachability_Info_Config: publishes `RA Export Status` 0, the .pr.m's default") {
+        std::optional<process::AttrValue> status;
+        const auto r = run_tail_device(
+            "Reachability_Info_Config", "attribute_definer", "at_attribute_definer", 1.0, {},
+            [&](process::Network& net, const TailRun& t) {
+                for (const auto& e : net.registry().entries_of(net.object(t.module).parent))
+                    if (e.name == "Reachability Analysis" && e.module == t.module)
+                        if (auto it = e.attrs.find("RA Export Status"); it != e.attrs.end()) status = it->second;
+            });
+        CHECK(r.errors.empty());
+        CHECK(r.state == "Init");
+        REQUIRE(status.has_value());
+        CHECK(*status == process::AttrValue{0.0});
+    }
+    SECTION("Dist Outcome Visualizer: ten thousand outcomes of uniform (10, 100), its declared default") {
+        std::size_t n = 0;
+        double lo = 1e9, hi = -1e9;
+        const auto r = run_tail_device("Dist Outcome Visualizer", "dist_source", "dist_source", 1.0, {},
+                                       [&](process::Network& net, const TailRun& t) {
+                                           if (const auto* s = net.local_stat(t.module, "Distribution.Distribution Outcomes", 0)) {
+                                               n = s->size();
+                                               for (const auto& x : *s) {
+                                                   lo = std::min(lo, x.value);
+                                                   hi = std::max(hi, x.value);
+                                               }
+                                           }
+                                       });
+        CHECK(r.errors.empty());
+        CHECK(n == 10000);
+        CHECK(lo >= 10.0);
+        CHECK(hi < 100.0);
+    }
+    SECTION("PNNI Overload: with PNNI routing and no rows it reaches `Init` and schedules nothing") {
+        // The simulation attribute is set because the model reads it uninitialised when it is
+        // absent (finding K87 (a)).
+        const auto r = run_tail_device("PNNI Overload", "overload_config", "pnni_overload_proc", 1.0,
+                                       [](process::Network& net, process::ObjId) {
+                                           net.set_sim_attr("ATM Dynamic Routing Protocol", process::AttrValue{std::int64_t{1}});
+                                       },
+                                       {});
+        CHECK(r.errors.empty());
+        CHECK(r.state == "Init");
+        CHECK(r.invocations == 2);  // begsim into `wait`, its own self interrupt into `Init`
+    }
+    SECTION("Packet Discarder: alone, it runs INIT and waits for a packet") {
+        // INIT makes the channel of each of its transmitters that is attached to a link infinitely
+        // fast (ref/src/oms_packet_discarder.pr.c:150-160, the test at :153). Alone the device's
+        // two transmitters are attached to none, so nothing changes; what it does with packets is
+        // netlab_refport_tests [oms_packet_discarder].
+        const auto r = run_tail_device("Packet Discarder", "pkt_dropper", "oms_packet_discarder", 1.0, {}, {});
+        CHECK(r.errors.empty());
+        CHECK(r.state == "WAIT");
+        CHECK(r.invocations == 1);
+    }
+    // Round 2 (2026-12-23): five more, each the only model its device lacked.
+    SECTION("oms_bgutil_attrib_definer_adv: publishes its background-traffic configuration in oms_data_def") {
+        void* entry = nullptr;
+        const auto r = run_tail_device("oms_bgutil_attrib_definer_adv", "bgutil_attr_def", "oms_bgutil_attr_definer",
+                                       1.0, {}, [&](process::Network&, const TailRun&) {
+                                           entry = oms_data_def_entry_access("Bgutil Traffic Config",
+                                                                             "Bgutil Traffic Config");
+                                       });
+        CHECK(r.errors.empty());
+        CHECK(r.state == "parse");
+        CHECK(entry != nullptr);
+    }
+    SECTION("DOCSIS_Attribute_Config: registers as the profile object and publishes the profile tables") {
+        bool registered = false;
+        void* fallback = nullptr;
+        void* pmd = nullptr;
+        const auto r = run_tail_device(
+            "DOCSIS_Attribute_Config", "attribute_definer", "docsis_attribute_definer", 1.0, {},
+            [&](process::Network& net, const TailRun& t) {
+                for (const auto& e : net.registry().entries_of(net.object(t.module).parent))
+                    if (e.module == t.module)
+                        if (auto it = e.attrs.find("protocol"); it != e.attrs.end())
+                            registered = it->second == process::AttrValue{std::string("docsis_profile_attribute_object")};
+                fallback = oms_data_def_entry_access("PHS Profiles", "DefaultPHS#");
+                pmd = oms_data_def_entry_access("Physical Media Overhead Profiles", "Long Data Frames Overhead");
+            });
+        CHECK(r.errors.empty());
+        CHECK(r.end_message.empty());
+        CHECK(r.state == "parse");
+        CHECK(registered);
+        CHECK(fallback != nullptr);  // the entry the definer adds for a name no row has
+        CHECK(pmd != nullptr);       // a declared default row
+    }
+    SECTION("smac_config: alone, it finds no SMART MAC module and ends the run in the reference's words") {
+        // The search is init's exit executive (ref/src/smart_mac_config.pr.c:548-549), so the run
+        // ends while the process is leaving `init`, after its one self interrupt.
+        const auto r = run_tail_device("smac_config", "smac_config", "smart_mac_config", 1.0, {}, {});
+        CHECK(r.ended);
+        CHECK(r.end_message.find("No Smart MAC modules/nodes located in the network.") != std::string::npos);
+        CHECK(r.state == "init");
+        CHECK(r.invocations == 2);
+    }
+    SECTION("starburst_end_sim_info: prints its benchmark line at the end of the run") {
+        // Elapsed time 0 (a run reads no wall clock), one executed event -- the endsim interrupt
+        // itself, which the reference's count includes -- and the model's own rate of 0 for an
+        // elapsed time of 0. Neither `bench_title` nor `net_name` is set, so the title is empty.
+        TailRun r;
+        const std::string out = tail_stdout([&] {
+            r = run_tail_device("starburst_end_sim_info", "proc", "starburst_end_sim_info", 1.0, {}, {}, true);
+        });
+        CHECK(r.errors.empty());
+        CHECK(r.invocations == 1);
+        CHECK(out == "BENCHMARK\t\t0\t1\t0\n");
+    }
+    SECTION("oms_buffer_pool_demo: three simple sources into the pool, each stream's delay recorded") {
+        // The sources' declared defaults: a 1024-bit packet a second from 10 s. Each stream has a
+        // buffer of its own and is served at `Byte Processing Rate` (10000 bytes a second), 12.8
+        // ms a packet, well inside a second: so every packet is served on arrival, delay 0, and
+        // ten arrive on each stream between 10 s and 19.5 s.
+        std::vector<std::size_t> samples;
+        double worst = -1.0;
+        const auto r = run_tail_device("oms_buffer_pool_demo", "buffer_pool_demo", "oms_buffer_pool_demo", 19.5, {},
+                                       [&](process::Network& net, const TailRun& t) {
+                                           for (int k = 0; k < 3; ++k) {
+                                               const auto* st = net.local_stat(t.module, "Strm Queuing Delay", k);
+                                               samples.push_back(st ? st->size() : 0);
+                                               if (st)
+                                                   for (const auto& x : *st) worst = std::max(worst, x.value);
+                                           }
+                                       });
+        INFO("samples " << samples[0] << " " << samples[1] << " " << samples[2] << ", worst " << worst);
+        CHECK(r.errors.empty());
+        CHECK(r.state == "wait");
+        CHECK(samples == std::vector<std::size_t>{10, 10, 10});
+        CHECK(worst == 0.0);
     }
 }
 
@@ -1127,6 +1577,9 @@ struct TrLanCfg {
     // "high dest address" of each station's tr_mac_interface; -2 is the model's default, "Maximum
     // Dest Address"
     std::int64_t high_dest = -2;
+    // the station device, and the name its document gives the module between source and MAC
+    std::string station = "tr_station_adv";
+    std::string station_intf = "tr_mac_interface";
     double rate = 1.6e7;
     double until = 2.0;
     std::uint32_t partitions = 1, threads = 1;
@@ -1145,7 +1598,7 @@ TrLanResult run_tr_lan(const TrLanCfg& c) {
     const NodeModel* station = nullptr;
     for (const auto* x : devices_of(lib)) {
         if (x->name == c.bridge) bridge = x;
-        if (x->name == "tr_station_adv") station = x;
+        if (x->name == c.station) station = x;
     }
     REQUIRE(bridge != nullptr);
     REQUIRE(station != nullptr);
@@ -1176,7 +1629,7 @@ TrLanResult run_tr_lan(const TrLanCfg& c) {
             net.set_attr(d->module("bursty_gen"), "Interarrival Time", process::AttrValue{std::string("constant (0.01)")});
             net.set_attr(d->module("bursty_gen"), "Packet Size", process::AttrValue{std::string("constant (125)")});
             if (c.high_dest != -2)
-                net.set_attr(d->module("tr_mac_interface"), "high dest address", process::AttrValue{c.high_dest});
+                net.set_attr(d->module(c.station_intf), "high dest address", process::AttrValue{c.high_dest});
             st.push_back(*d);
         }
     // A device's ports, in the order its document lists its transmitters and receivers.
@@ -1354,15 +1807,31 @@ TEST_CASE("each of the fourteen token-ring bridges and switches exchanges BPDUs 
 // .pr.m default), settles in SWITCHED; every other FDDI port is UNCONN; our bridge finds the
 // linked MAC as its one port at the cost of a 100 Mbit/s link (19).
 //
-// What does NOT hold, and is pinned so that it moves when it is fixed: the exchange. In the
-// eight bridges and the four mixed switches the bridge's first BPDU ends the run in the MAC's
-// own words, "Unable to set field in new MAC frame." (:1448-1456): the bridge hands down
-// `src_addr` = its bridge identifier, the MAC copies it into fddi_mac_fr's 16-bit `src_addr`,
-// and OUR packet layer refuses a value that does not fit the declared width (finding K81). In
-// the four fddi*_switch_adv and fddi*_layer4_switch_adv the run ends before that, in OUR bridge,
-// "Bridge: duplicate bridge address": both bridges choose -3 (kUninitAddr) because no port of
-// either has a non-negative MAC address when the bridge chooses. Why the FDDI switches differ
-// from the FDDI bridges there was not looked into.
+// The eight bridges and mixed switches complete a spanning tree with their twin. Until finding
+// K81 was closed they could not: the bridge hands down `src_addr` = its bridge identifier,
+// priority in the top 16 bits (as the reference's does, bridges/bridge_protocol_entity.pr.c:1169),
+// the MAC copies it into fddi_mac_fr's 16-bit `src_addr` (ref/src/fddi_mac_v4.pr.c:1451), and our
+// packet layer refused the value, so the first BPDU ended the run with "Unable to set field in new
+// MAC frame.". The reference stores it whole (measured, sim/tools/opnet/probes/k81-field-width/),
+// and so does fddi_mac_fr here now. The root is the device created first: its port MAC is
+// auto-addressed 0, the other's 1, and a bridge's address is its first port's plus the 16
+// "unknown OUI" bits (ethernet/src/bridge.cpp, choose_bridge_address).
+//
+// The four fddi*_switch_adv and fddi*_layer4_switch_adv still end the run before any BPDU, in OUR
+// bridge, "Bridge: duplicate bridge address": both bridges choose -3 (kUninitAddr) because neither
+// has read a port address when it chooses. That is finding K72, the order of one instant: in those
+// four node models the bridge module comes BEFORE the MACs, and here a module's chain of zero-delay
+// self interrupts runs ahead of every higher-numbered module's, so the dispatch reaches its `init`
+// exit (its fourth invocation at t = 0, ethernet/src/bridge.cpp, as bridge_dispatch_v2.pr.c:1423-1507)
+// before any MAC reaches the REG exit that registers its "address" (its third,
+// ref/src/fddi_mac_v4.pr.c:4436-4508 then :3708-3982, the record at :4050). The reference runs
+// the rounds of one instant in turn, every MAC's third before the dispatch's fourth. Pinned as
+// known wrong under this kernel's default order -- and the diagnosis is measured, not argued:
+// under NETLAB_EVENT_ORDER=lineage and =bounded (finding K72's two orders that run the rounds of
+// an instant in turn) the four complete the same spanning tree as the eight, every assertion
+// below, and nothing in the eight changes. The ctest entries
+// netlab_device_coverage_fddi_twins_lineage and netlab_device_coverage_fddi_twins_bounded run
+// this case under each.
 TEST_CASE("each of the twelve FDDI bridges and switches brings up the MAC its twin is linked to",
           "[devices][coverage][fddi][links]") {
     struct Twin {
@@ -1391,7 +1860,6 @@ TEST_CASE("each of the twelve FDDI bridges and switches brings up the MAC its tw
         for (const auto& b : r.bridges) {
             REQUIRE(b.port_cost.size() == 1);  // the one connected FDDI MAC is the bridge's one port
             CHECK(b.port_cost[0] == 19);
-            CHECK(b.bpdus_received == 0);
         }
         std::size_t switched = 0, unconn = 0, fddi = 0;
         for (const std::string& s : r.mac_states) {
@@ -1402,14 +1870,32 @@ TEST_CASE("each of the twelve FDDI bridges and switches brings up the MAC its tw
         CHECK(switched == 2);
         CHECK(unconn == fddi - 2);
         CHECK(fddi >= 4);
-        // Pinned, KNOWN WRONG (see above): the run ends.
-        CHECK(r.ended);
-        if (t.switch_dev) {
+        const auto& a = r.bridges[0];
+        const auto& b = r.bridges[1];
+        if (t.switch_dev && kernel::default_event_order() == kernel::EventOrder::Source) {
+            // Pinned, KNOWN WRONG (finding K72, above): the run ends at the first bridge's choice.
+            CHECK(r.ended);
             CHECK(r.end_message == "Bridge: duplicate bridge address");
-            CHECK(r.bridges[0].address == -3);
-        } else {
-            CHECK(r.end_message.find("Unable to set field in new MAC frame.") != std::string::npos);
-            CHECK(r.bridges[0].address != r.bridges[1].address);
+            CHECK(a.address == -3);
+            CHECK(a.bpdus_received == 0);
+            continue;
+        }
+        CHECK_FALSE(r.ended);
+        CHECK(r.errors.empty());
+        CHECK(a.address == 0x0000FFFF00000000LL);
+        CHECK(b.address == 0x0000FFFF00000001LL);
+        CHECK(a.port_address[0] == 0);
+        CHECK(b.port_address[0] == 1);
+        CHECK(a.root);
+        CHECK_FALSE(b.root);
+        CHECK(b.root_port == 1);
+        CHECK(b.root_path_cost == 19.0);
+        for (const auto* x : {&a, &b}) {
+            CHECK(x->port_state[0] == static_cast<int>(ethernet::PortState::Forwarding));
+            // Three hellos each way in the first second, every one received: unlike the
+            // token-ring twins above (two of three), nothing is lost on a switched FDDI port.
+            CHECK(x->bpdus_sent == 3);
+            CHECK(x->bpdus_received == 3);
         }
     }
 }
@@ -1483,6 +1969,42 @@ TEST_CASE("two library token-ring stations on a link deliver what the reference'
         CHECK(got.front().first == 500073000);
         CHECK(got.back().first == 1990073000);
         for (const auto& [at, delay] : got) CHECK(delay == 73000);
+    }
+}
+
+// TWO fddi_station_adv ON ONE 100 Mbit/s LINK, the library's own station with the reference's own
+// fddi_mac_interface (ported 2026-12-23) between its source and its fddi_mac_v4. Configured as the
+// token-ring pair above: one 1000-bit packet every 10 ms from 0.5 s, nothing else; in particular
+// the destination range stays at the model's default, -2..-2, "any end-station MAC".
+//
+// What the source says and this asserts: each interface discovers its node's one MAC and asks the
+// address package for a destination per packet, again until it is not its own
+// (ref/src/fddi_mac_interface.pr.c:396-418), which with two stations is the other one -- where
+// the token-ring twin of this model overwrites the answer with -4 and delivers nothing (finding
+// K76; here the variable is seeded with the destination before the call, :409-413). Both MACs see a MAC at the far
+// end and settle in SWITCHED. A switched FDDI MAC delivers its frame after size / 1e8 plus the
+// hop delay (ref/src/fddi_mac_v4.pr.c:1560-1590): 1000 bits + 160 of frame overhead at
+// 100 Mbit/s is 11.6 us, plus 3.3 us, = 14.9 us, which is every sample of each sink's delay.
+// Compared with the reference: NOT (no reference run of two FDDI stations exists).
+TEST_CASE("two library FDDI stations on a link deliver to each other", "[devices][coverage][fddi][links]") {
+    TrLanCfg c;
+    c.bridges = false;
+    c.station = "fddi_station_adv";
+    c.station_intf = "fddi_mac_intf";
+    c.rate = 1e8;
+    c.until = 2.0;
+    const TrLanResult r = run_tr_lan(c);
+    CHECK(r.ok);
+    CHECK_FALSE(r.ended);
+    CHECK(r.errors.empty());
+    CHECK(r.mac_states == std::vector<std::string>{"fddi_mac=SWITCHED", "fddi_mac=SWITCHED"});
+    REQUIRE(r.delivered.size() == 2);
+    for (const auto& got : r.delivered) {
+        // One packet every 10 ms from 0.5 s; the one due at exactly 2.0 s is not run (finding K60).
+        REQUIRE(got.size() == 150);
+        CHECK(got.front().first == 500014900);
+        CHECK(got.back().first == 1990014900);
+        for (const auto& [at, delay] : got) CHECK(delay == std::llround((1160 / 1e8 + 3.3e-6) * 1e9));
     }
 }
 

@@ -14,7 +14,13 @@ execute_process(
   RESULT_VARIABLE result)
 set(all "${out}${err}")
 
-string(FIND "${all}" "reference code called ${NETLAB_MESSAGE}, which this product has no analogue for" at)
+# -DNETLAB_MESSAGE_IS_PREFIX=1: the message is the start of the refusal's text (for a reason that
+# holds a `;`, which a ctest argument cannot carry intact).
+if(NETLAB_MESSAGE_IS_PREFIX)
+  string(FIND "${all}" "reference code called ${NETLAB_MESSAGE}" at)
+else()
+  string(FIND "${all}" "reference code called ${NETLAB_MESSAGE}, which this product has no analogue for" at)
+endif()
 if(at EQUAL -1)
   message(FATAL_ERROR
     "the refusal did not name '${NETLAB_MESSAGE}'.\nresult: ${result}\noutput:\n${all}")

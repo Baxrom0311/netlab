@@ -51,6 +51,8 @@ RegisterResult register_all_process_models(process::Network& net, apps::EnvPtr e
     atm::register_models(net);
     eigrp::register_models(net);
     ethernet::register_models(net);
+    // After the Ethernet module, whose `eth_mac_ind` this leaves alone.
+    note(r.refusals, "refport::register_ethcoax_formats", refport::register_ethcoax_formats(net.formats()));
     framerelay::register_models(net);
     ip::register_models(net);
     isis::register_models(net);

@@ -453,11 +453,21 @@ bool op_sim_debug();
 // True while the kernel is in the end-of-simulation phase: an endsim interrupt is being
 // delivered, or the run has finished and the termination blocks are running.
 bool op_sim_at_end();
-// What op_sim_info_get can be asked for. Only OPC_SIM_INFO_OUTPUT_FILE_NAME is evidenced in the
-// studied installation (8 call sites, every one of them building a report file name), so nothing
-// else of the reference's OPC_SIM_INFO_* list is named here.
-enum class SimInfo : std::uint8_t { OutputFileName };
+// What op_sim_info_get can be asked for. OPC_SIM_INFO_OUTPUT_FILE_NAME has 8 call sites in the
+// studied installation, every one of them building a report file name; ELAPSED_TIME and
+// EXECUTED_EVENTS are asked for by example_networks/parallel_simulations/starburst_end_sim_info.
+// Nothing else of the reference's OPC_SIM_INFO_* list is named here.
+enum class SimInfo : std::uint8_t { OutputFileName, ElapsedTime, ExecutedEvents };
 KpResult<std::string> op_sim_info_get(SimInfo which);
+// The numeric kinds. ElapsedTime is the wall-clock time the run has taken, and no run reads the
+// wall clock (sim/CONTRACT.md, "Engineering rules": no wall-clock in anything that affects
+// results): it is the fixed 0.0. There is deliberately no switch that answers the real clock --
+// the value goes to a model, which may write it anywhere or branch on it, so nothing here could
+// keep it out of the results. ExecutedEvents is the kernel's count of executed events, the one
+// executing included as the reference's is, with one partition; with more, the partitions run concurrently and the count at the moment of the call
+// depends on the threads, so it is Unimplemented, as the reference's own parallel kernel does
+// not support its event-count procedures (kernel_include/ev_prim_prototypes.h:109-114).
+KpResult<double> op_sim_info_get_dbl(SimInfo which);
 // The network's base (calendar) time in seconds, from the `base time` simulation attribute.
 // Negative means undefined, which is what the reference's callers test for.
 double op_sim_base_time_get();
@@ -617,7 +627,11 @@ struct ObjPos {
 };
 KpResult<ObjPos> op_ima_obj_pos_get(ObjId obj);
 KpStatus op_ima_obj_pos_notification_register();    // Unimplemented
-KpStatus op_ima_obj_command();                      // Unimplemented
+// `command` on a transceiver or one of its channels, delivered to the transceiver's process as a
+// forced remote interrupt with the code the transceiver's process model declares for it
+// (FsmDef::commands). The reference's `abort` on a transmitter channel is the one this tree
+// declares. NotFound otherwise.
+KpStatus op_ima_obj_command(ObjId obj, std::string_view command);
 KpStatus op_ima_obj_event_notify();                 // Unimplemented
 // One opaque pointer per topology object, for state a model keeps outside the module that owns the
 // object (a transceiver channel's pipeline state, a receiver's). Not owned by the kernel.
@@ -865,5 +879,22 @@ KpStatus op_tbl_modulation_get();
 KpStatus op_tbl_pat_gain();
 KpStatus op_td_get_dbl();
 KpStatus op_td_get_int();
+
+// The External System Interface: REFUSED, by name (issue #249, decided 2026-12-22).
+// Seven kernel procedures -- six `op_esys_interface_*` cover macros at the reference's
+// sys/include/op_kp_cover.h:332-341 and the interrupt-side accessor `op_intrpt_esys_interface` at
+// :652 -- that let a process exchange values with co-simulated software through an `esys` module.
+// Nothing in the studied installation calls any of them (0 of the 555 shipped sources) and none of
+// its node models holds an esys module (0 of 404), so there is no behaviour here to match and no
+// caller to serve. They are declared so that the refusal has a name and a row in the coverage
+// table; each returns KpError::Unimplemented and does nothing else. sim/docs/process.md section 13.1 says what
+// implementing them would take.
+KpStatus op_esys_interface_value_get();
+KpStatus op_esys_interface_value_set();
+KpStatus op_esys_interface_array_get();
+KpStatus op_esys_interface_array_set();
+KpStatus op_esys_interface_vector_get();
+KpStatus op_esys_interface_vector_set();
+KpStatus op_intrpt_esys_interface();
 
 }  // namespace netlab::process::kp

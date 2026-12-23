@@ -551,6 +551,18 @@ bool ProcessorModule::intrpt_enabled(IntrptType t, int index) const {
            !disabled_intrpts_.contains({static_cast<int>(t), -1});
 }
 
+// A statistic interrupt that is disabled: nothing is invoked. For a module whose root process
+// runs the reference's own code the wire's level is still written, because that code polls wires
+// it has masked (Process::polls_masked_stat_wires, finding K89); for every other module the level
+// stays what the last DELIVERED interrupt left, as it always has here.
+void ProcessorModule::note_masked_stat(int index, double value) {
+    if (index < 0 || static_cast<std::size_t>(index) >= instat_.size()) return;
+    const Process* p = process(root_);
+    if (!p || !p->polls_masked_stat_wires()) return;
+    instat_[static_cast<std::size_t>(index)].value = value;
+    instat_[static_cast<std::size_t>(index)].written = true;
+}
+
 void ProcessorModule::schedule_regular() {
     if (intrpts_.interval <= SimTime{} || !kctx_) return;
     (void)post(*this, kctx_->now() + intrpts_.interval, make_envelope(IntrptType::Regular, 0, -1, ProHandle{}));
@@ -573,7 +585,10 @@ KpStatus ProcessorModule::deliver_now(ProcessorModule& dest, Interrupt in, packe
     // A disabled interrupt is not delivered, but a packet still belongs in the input stream (the
     // destination reads it later with op_pk_get); anything else loses it.
     const bool enabled = dest.intrpt_enabled(in.type, index);
-    if (!enabled && !pk) return {};
+    if (!enabled && !pk) {
+        if (in.type == IntrptType::Stat) dest.note_masked_stat(in.stat, in.stat_value);
+        return {};
+    }
     if (pk) {
         if (in.strm < 0 || static_cast<std::size_t>(in.strm) >= dest.in_.size()) return kp_fail(KpError::InvalidStream);
     }
@@ -621,7 +636,10 @@ void ProcessorModule::handle(kernel::Context& ctx, const kernel::Message& msg) {
     if (env->type != IntrptType::EndSim && !env->at_end && net_->after_end(ctx.now())) return;
     // A disabled interrupt is dropped, but a packet is still deposited in its input stream.
     const bool enabled = intrpt_enabled(env->type, env->index);
-    if (!enabled && env->type != IntrptType::Stream) return;
+    if (!enabled && env->type != IntrptType::Stream) {
+        if (env->type == IntrptType::Stat) note_masked_stat(env->index, env->stat_value);
+        return;
+    }
 
     Interrupt in;
     in.type = env->type;
@@ -933,7 +951,11 @@ const ProcessorModule::StatRec* ProcessorModule::find_stat(std::string_view name
 KpResult<double> ProcessorModule::instat(int index) const {
     if (index < 0 || static_cast<std::size_t>(index) >= instat_.size()) return kp_fail(KpError::InvalidStat);
     const InStatwire& w = instat_[static_cast<std::size_t>(index)];
-    if (!w.written) return kp_fail(KpError::NotFound);
+    if (!w.written) {
+        const Process* p = process(root_);
+        if (p && p->unwritten_instat_reads_zero()) return 0.0;
+        return kp_fail(KpError::NotFound);
+    }
     return w.value;
 }
 
