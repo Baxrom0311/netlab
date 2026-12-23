@@ -100,7 +100,8 @@ Off<fb::NodeModel> w_node_model(FBB& b, const NodeModel& n) {
         auto dm = str(b, c.dst_module);
         auto ss = str(b, c.src_stat);
         auto ds = str(b, c.dst_stat);
-        cons.push_back(fb::CreateConnection(b, cn, static_cast<fb::ConnKind>(c.kind), sm, c.src_index, dm, c.dst_index, ss, ds));
+        auto at = w_named(b, c.attrs);
+        cons.push_back(fb::CreateConnection(b, cn, static_cast<fb::ConnKind>(c.kind), sm, c.src_index, dm, c.dst_index, ss, ds, at));
     }
     auto cons_off = b.CreateVector(cons);
     return fb::CreateNodeModel(b, name, desc, attrs, mods_off, cons_off);
@@ -226,8 +227,9 @@ std::expected<std::vector<std::uint8_t>, Error> write(const Model& m) {
         auto sm = str(b, st.src_module);
         auto dn = str(b, st.dst_node);
         auto dm = str(b, st.dst_module);
+        auto at = w_named(b, st.attrs);
         streams.push_back(fb::CreateStream(b, nm, sn, sm, st.src_index, dn, dm, st.dst_index,
-                                           st.delay.ps(), st.forced));
+                                           st.delay.ps(), st.forced, at));
     }
     auto streams_off = b.CreateVector(streams);
 

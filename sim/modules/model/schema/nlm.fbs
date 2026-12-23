@@ -76,6 +76,8 @@ table Connection {
   dst_index:int;
   src_stat:string;
   dst_stat:string;
+  // The stream object's own attributes, e.g. IP's `ip addr index`. Appended at format minor 3.
+  attrs:[NamedValue];
 }
 
 table NodeModel {
@@ -165,6 +167,8 @@ table Stream {
   dst_index:int;
   delay_ps:long;
   forced:bool = false;
+  // As Connection.attrs. Appended at format minor 3.
+  attrs:[NamedValue];
 }
 
 table Override {

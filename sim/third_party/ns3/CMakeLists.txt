@@ -31,10 +31,21 @@ elseif(NETLAB_SANITIZE)
     -fsanitize=address,undefined -fno-sanitize=vptr -fno-omit-frame-pointer -g)
 endif()
 
-# What a library built on ns-3 links: the headers and definitions. The objects reach only
-# the executables that link such a library (sim/modules/ns3host attaches them as its interface
-# sources), and all of them are linked, as from upstream's shared libraries, because most of ns-3
-# is reached only through static registrars (TypeIds looked up by name).
+# One shared library of all of them, as upstream ships ns-3: most of ns-3 is reached only through
+# static registrars (TypeIds looked up by name), so every object has to be in, and since the
+# product's process-model registry (sim/modules/registry) reaches the hosted devices
+# (sim/modules/ns3dev), every executable that links the registry would otherwise carry its own
+# static copy of all of ns-3 (sim/docs/ns3dev.md, "Build").
+set_target_properties(netlab_ns3_objects PROPERTIES POSITION_INDEPENDENT_CODE ON)
+add_library(netlab_ns3_shared SHARED $<TARGET_OBJECTS:netlab_ns3_objects>)
+set_target_properties(netlab_ns3_shared PROPERTIES OUTPUT_NAME netlab_ns3)
+if(NETLAB_TSAN)
+  target_link_options(netlab_ns3_shared PRIVATE -fsanitize=thread)
+elseif(NETLAB_SANITIZE)
+  target_link_options(netlab_ns3_shared PRIVATE -fsanitize=address,undefined)
+endif()
+
+# What a library built on ns-3 compiles against: the headers and definitions.
 add_library(netlab_ns3 INTERFACE)
 target_include_directories(netlab_ns3 SYSTEM INTERFACE ${NETLAB_NS3_FWD} ${CMAKE_CURRENT_SOURCE_DIR}/generated)
 target_compile_definitions(netlab_ns3 INTERFACE NS3_BUILD_PROFILE_RELEASE)

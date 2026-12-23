@@ -17,7 +17,7 @@ target_link_libraries(netlab_registry PUBLIC
   netlab_apps netlab_arp netlab_atm netlab_bgp netlab_eigrp netlab_ethernet netlab_framerelay
   netlab_ip netlab_isis netlab_mpls netlab_multicast netlab_openflow_model netlab_ospf
   netlab_refport netlab_rip
-  netlab_rtesupport netlab_tcp netlab_udp netlab_wireless)
+  netlab_rtesupport netlab_tcp netlab_udp netlab_wireless netlab_ns3dev)
 
 # ORDER AMONG CLI PLUGINS IS LOAD-BEARING and is pinned by a test rather than by hope.
 # netlab_cli_finalize() sorts the plugin list as "<target>:<function>" strings, so

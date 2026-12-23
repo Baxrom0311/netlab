@@ -276,9 +276,14 @@ std::string to_json(const Model& m, int indent) {
                              {"x", x.x}, {"y", x.y}, {"has_position", x.has_position}});
         o["modules"] = std::move(mods);
         J cons = J::array();
-        for (const auto& c : n.connections)
-            cons.push_back(J{{"name", c.name}, {"kind", to_name(c.kind, kConnKinds)}, {"src_module", c.src_module}, {"src_index", c.src_index},
-                             {"dst_module", c.dst_module}, {"dst_index", c.dst_index}, {"src_stat", c.src_stat}, {"dst_stat", c.dst_stat}});
+        for (const auto& c : n.connections) {
+            J cj{{"name", c.name}, {"kind", to_name(c.kind, kConnKinds)}, {"src_module", c.src_module}, {"src_index", c.src_index},
+                 {"dst_module", c.dst_module}, {"dst_index", c.dst_index}, {"src_stat", c.src_stat}, {"dst_stat", c.dst_stat}};
+            // Format minor 3. Written only when there are some, so a document without any reads as
+            // it did before the field existed.
+            if (!c.attrs.empty()) cj["attrs"] = named_j(c.attrs);
+            cons.push_back(std::move(cj));
+        }
         o["connections"] = std::move(cons);
         nms.push_back(std::move(o));
     }
@@ -335,16 +340,19 @@ std::string to_json(const Model& m, int indent) {
     r["scenarios"] = std::move(scs);
 
     J streams = J::array();
-    for (const auto& st : m.streams)
-        streams.push_back(J{{"name", st.name},
-                            {"src_node", st.src_node},
-                            {"src_module", st.src_module},
-                            {"src_index", st.src_index},
-                            {"dst_node", st.dst_node},
-                            {"dst_module", st.dst_module},
-                            {"dst_index", st.dst_index},
-                            {"delay_ps", st.delay.ps()},
-                            {"forced", st.forced}});
+    for (const auto& st : m.streams) {
+        J sj{{"name", st.name},
+             {"src_node", st.src_node},
+             {"src_module", st.src_module},
+             {"src_index", st.src_index},
+             {"dst_node", st.dst_node},
+             {"dst_module", st.dst_module},
+             {"dst_index", st.dst_index},
+             {"delay_ps", st.delay.ps()},
+             {"forced", st.forced}};
+        if (!st.attrs.empty()) sj["attrs"] = named_j(st.attrs);
+        streams.push_back(std::move(sj));
+    }
     r["streams"] = std::move(streams);
     r["extensions"] = named_j(m.extensions);
     return r.dump(indent);
@@ -413,7 +421,7 @@ std::expected<Model, Error> from_json(std::string_view text) {
             const J& cons = get_arr(n, "connections", ip, empty);
             for (std::size_t k = 0; k < cons.size(); ++k) {
                 const auto cp = idx(sub(ip, "connections"), k);
-                const J& x = as_obj(cons[k], cp, {"name", "kind", "src_module", "src_index", "dst_module", "dst_index", "src_stat", "dst_stat"});
+                const J& x = as_obj(cons[k], cp, {"name", "kind", "src_module", "src_index", "dst_module", "dst_index", "src_stat", "dst_stat", "attrs"});
                 Connection c;
                 c.name = get_str(x, "name", cp);
                 c.kind = get_enum(x, "kind", cp, kConnKinds, ConnKind::Stream);
@@ -423,6 +431,10 @@ std::expected<Model, Error> from_json(std::string_view text) {
                 c.dst_index = get_i32(x, "dst_index", cp);
                 c.src_stat = get_str(x, "src_stat", cp);
                 c.dst_stat = get_str(x, "dst_stat", cp);
+                c.attrs = parse_named(get_arr(x, "attrs", cp, empty), sub(cp, "attrs"), 0);
+                if (!c.attrs.empty() && m.format_minor < kStreamAttrsMinor)
+                    throw JErr{sub(cp, "attrs"), "a connection carries attributes in a document that declares format minor " +
+                                                     std::to_string(m.format_minor) + ", which predates them"};
                 nm.connections.push_back(std::move(c));
             }
             m.node_models.push_back(std::move(nm));
@@ -527,7 +539,7 @@ std::expected<Model, Error> from_json(std::string_view text) {
             const auto ip = idx("streams", i);
             const J& n = as_obj(sts[i], ip,
                                 {"name", "src_node", "src_module", "src_index", "dst_node", "dst_module",
-                                 "dst_index", "delay_ps", "forced"});
+                                 "dst_index", "delay_ps", "forced", "attrs"});
             Stream st;
             st.name = get_str(n, "name", ip);
             st.src_node = get_str(n, "src_node", ip);
@@ -538,6 +550,10 @@ std::expected<Model, Error> from_json(std::string_view text) {
             st.dst_index = static_cast<std::int32_t>(get_i64(n, "dst_index", ip, 0));
             st.delay = SimTime::from_ps(get_i64(n, "delay_ps", ip, 0));
             st.forced = get_bool(n, "forced", ip, false);
+            st.attrs = parse_named(get_arr(n, "attrs", ip, empty), sub(ip, "attrs"), 0);
+            if (!st.attrs.empty() && m.format_minor < kStreamAttrsMinor)
+                throw JErr{sub(ip, "attrs"), "a stream carries attributes in a document that declares format minor " +
+                                                 std::to_string(m.format_minor) + ", which predates them"};
             m.streams.push_back(std::move(st));
         }
 

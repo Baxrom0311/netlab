@@ -62,8 +62,7 @@ bool kinds_agree(const process::AttrValue& declared, const process::AttrValue& g
 
 // A model::Value as the process layer's AttrValue. The process layer has four kinds -- int64,
 // double, string and ObjId -- and a compound attribute is an object that exists only in a live
-// network, so a Compound or List default has nothing to become here and is skipped rather than
-// flattened into something it is not.
+// network, so a Compound or List has no AttrValue: `write_compound` below makes the object.
 std::optional<process::AttrValue> to_attr(const Value& v) {
     switch (v.kind) {
         case ValueKind::Int: return process::AttrValue{v.i};
@@ -72,6 +71,54 @@ std::optional<process::AttrValue> to_attr(const Value& v) {
         case ValueKind::String: return process::AttrValue{v.s};
         default: return std::nullopt;
     }
+}
+
+// A Compound or List value, written as the objects the process layer keeps a compound attribute
+// in -- the shape `ip::apply_config` and `op_ima_obj_attr_get` on a compound both use (spec 16 of
+// sim/docs/spec-ip-icmp.md): a Compound is one compound object `name` under `owner` whose fields are
+// its attributes; a List is one compound object `name` whose ROWS are its elements, each element a
+// Compound whose fields are the row's attributes. Either may nest. A list of plain values has no
+// such object and is refused by name, as is anything deeper than the model format allows.
+// Until format minor 3 this was skipped, and with it every configuration the IP layer reads.
+std::optional<std::string> write_compound(process::Network& net, process::ObjId owner, const std::string& name,
+                                          const Value& v, const std::string& where, int depth = 0) {
+    if (depth > model::kMaxValueDepth) return where + ": attribute '" + name + "' nests too deeply";
+    auto fields = [&](process::ObjId obj, const std::vector<model::NamedValue>& fs) -> std::optional<std::string> {
+        for (const model::NamedValue& f : fs) {
+            if (f.value.kind == ValueKind::Compound || f.value.kind == ValueKind::List) {
+                if (auto why = write_compound(net, obj, f.name, f.value, where, depth + 1)) return why;
+            } else if (auto a = to_attr(f.value)) {
+                net.set_attr(obj, f.name, *a);
+            } else {
+                return where + ": attribute '" + name + "' field '" + f.name + "' has a kind the process layer has no value for";
+            }
+        }
+        return std::nullopt;
+    };
+    auto comp = net.add_compound(owner, name);
+    if (!comp) return where + ": the engine refused compound attribute '" + name + "'";
+    if (v.kind == ValueKind::Compound) return fields(*comp, v.fields);
+    for (std::size_t i = 0; i < v.items.size(); ++i) {
+        const Value& e = v.items[i];
+        if (e.kind != ValueKind::Compound)
+            return where + ": attribute '" + name + "' is a list of plain values; the process layer keeps a list " +
+                   "attribute as rows of compounds, so each element has to be a compound";
+        auto row = net.add_row(*comp);
+        if (!row) return where + ": the engine refused row " + std::to_string(i) + " of attribute '" + name + "'";
+        if (auto why = fields(*row, e.fields)) return why;
+    }
+    return std::nullopt;
+}
+
+// A stream's own attributes (format minor 3), e.g. IP's `ip addr index`: plain values only.
+std::optional<std::string> write_stream_attrs(process::Network& net, process::ObjId strm,
+                                              const std::vector<model::NamedValue>& attrs, const std::string& where) {
+    for (const model::NamedValue& nv : attrs) {
+        auto a = to_attr(nv.value);
+        if (!a) return where + ": stream attribute '" + nv.name + "' is not a plain value (bool, int, double or string)";
+        net.set_attr(strm, nv.name, *a);
+    }
+    return std::nullopt;
 }
 
 // ---- partitioning -----------------------------------------------------------------------------
@@ -225,10 +272,24 @@ std::expected<Instance, std::string> instantiate(const model::Model& m, const st
                 net.set_attr(*id, name, a);
                 return std::nullopt;
             };
+            // A Compound or List value becomes the compound object the model reads (format minor
+            // 3). A model that declares the attribute as a plain value does not get one.
+            auto put_compound = [&](const std::string& name, const Value& v) -> std::optional<std::string> {
+                auto d = declared.find(name);
+                if (d != declared.end() && !std::holds_alternative<process::ObjId>(d->second))
+                    return "node '" + node.name + "' module '" + mo.name + "': attribute '" + name +
+                           "' is declared as " + std::string(kind_name(d->second)) + " by process model '" +
+                           mo.process_model + "' and the model file gives a compound";
+                return write_compound(net, *id, name, v, "node '" + node.name + "' module '" + mo.name + "'");
+            };
+            auto apply = [&](const std::string& name, const Value& v) -> std::optional<std::string> {
+                if (v.kind == ValueKind::Compound || v.kind == ValueKind::List) return put_compound(name, v);
+                if (auto a = to_attr(v)) return put(name, *a);
+                return std::nullopt;
+            };
             for (const model::NamedValue& nv : mo.attrs) {
                 auto v = netmodel::effective_module_attr(m, node, mo, sc, nv.name);
-                if (auto a = to_attr(v ? *v : nv.value))
-                    if (auto why = put(nv.name, *a)) return std::unexpected(*why);
+                if (auto why = apply(nv.name, v ? *v : nv.value)) return std::unexpected(*why);
                 done.insert(nv.name);
             }
             // Then anything the scenario or the node instance promotes that the module did not
@@ -241,8 +302,7 @@ std::expected<Instance, std::string> instantiate(const model::Model& m, const st
                     for (const process::AttrDef& d : probe->fsm().attributes) {
                         if (done.count(d.name) != 0) continue;
                         if (auto v = netmodel::effective_module_attr(m, node, mo, sc, d.name))
-                            if (auto a = to_attr(*v))
-                                if (auto why = put(d.name, *a)) return std::unexpected(*why);
+                            if (auto why = apply(d.name, *v)) return std::unexpected(*why);
                     }
         }
     }
@@ -258,9 +318,12 @@ std::expected<Instance, std::string> instantiate(const model::Model& m, const st
             if (a == byname.end() || b == byname.end()) continue;  // an inert module's wires go too
             if (c.kind == model::ConnKind::Stream) {
                 process::StreamAttrs sa{c.src_index, c.dst_index, SimTime{}, process::IntrptMethod::Scheduled};
-                if (!net.add_stream(a->second, b->second, sa))
+                auto strm = net.add_stream(a->second, b->second, sa);
+                if (!strm)
                     return std::unexpected("node '" + node.name + "' connection '" + c.name +
                                            "' was refused by the engine");
+                if (auto why = write_stream_attrs(net, *strm, c.attrs, "node '" + node.name + "' connection '" + c.name + "'"))
+                    return std::unexpected(*why);
                 ++out.streams;
             } else {
                 process::StatwireAttrs wa{c.src_stat, c.dst_index, SimTime{}, process::IntrptMethod::Scheduled, {}};
@@ -282,9 +345,11 @@ std::expected<Instance, std::string> instantiate(const model::Model& m, const st
         if (a == sn->second.end() || b == dn->second.end()) continue;  // inert endpoint
         process::StreamAttrs sa{st.src_index, st.dst_index, st.delay,
                                 st.forced ? process::IntrptMethod::Forced : process::IntrptMethod::Scheduled};
-        if (!net.add_stream(a->second, b->second, sa))
+        auto strm = net.add_stream(a->second, b->second, sa);
+        if (!strm)
             return std::unexpected("stream '" + st.name + "' was refused by the engine: " + st.src_node + "." +
                                    st.src_module + " -> " + st.dst_node + "." + st.dst_module);
+        if (auto why = write_stream_attrs(net, *strm, st.attrs, "stream '" + st.name + "'")) return std::unexpected(*why);
         ++out.streams;
     }
 

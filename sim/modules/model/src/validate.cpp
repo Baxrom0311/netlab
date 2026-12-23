@@ -385,6 +385,7 @@ Res check_node_model(const Path& p, const NodeModel& nm, const Index& proc_idx) 
         if (d == mod_idx.end()) return fail(dot(cp, "dst_module"), "unknown module '" + c.dst_module + "'");
         if (c.kind == ConnKind::Stream) {
             if (!c.src_stat.empty() || !c.dst_stat.empty()) return fail(cp, "stream must not name statistics");
+            if (auto e = check_named_values(cp, "attrs", c.attrs)) return e;
             if (c.src_index < 0 || c.src_index > 65535) return fail(dot(cp, "src_index"), "index out of range 0..65535");
             if (c.dst_index < 0 || c.dst_index > 65535) return fail(dot(cp, "dst_index"), "index out of range 0..65535");
             if (!is_source(nm.modules[s->second].kind))
@@ -397,6 +398,7 @@ Res check_node_model(const Path& p, const NodeModel& nm, const Index& proc_idx) 
             if (auto e = check_name(dot(cp, "src_stat"), c.src_stat)) return e;
             if (auto e = check_name(dot(cp, "dst_stat"), c.dst_stat)) return e;
             if (c.src_index != 0 || c.dst_index != 0) return fail(cp, "statwire indices must be 0");
+            if (!c.attrs.empty()) return fail(dot(cp, "attrs"), "a statwire carries no attributes in this format");
         }
     }
     return std::nullopt;
@@ -645,6 +647,7 @@ std::expected<void, Error> validate(const Model& m) {
                 if (st.delay.ps() < 0) return fail(dot(p, "delay_ps"), "delay must not be negative");
                 if (st.src_index < 0) return fail(dot(p, "src_index"), "stream index must not be negative");
                 if (st.dst_index < 0) return fail(dot(p, "dst_index"), "stream index must not be negative");
+                if (auto e = check_named_values(p, "attrs", st.attrs)) return e;
                 auto end = [&](const char* nfield, const char* mfield, const std::string& node,
                                const std::string& module, std::int32_t index, bool out) -> Res {
                     auto n = node_idx.find(std::string_view(node));

@@ -205,6 +205,13 @@ Model convert(Ctx& c, const fb::Model* root) {
                     co.dst_index = y->dst_index();
                     co.src_stat = cvt_str(c, y->src_stat());
                     co.dst_stat = cvt_str(c, y->dst_stat());
+                    co.attrs = cvt_named(c, "attrs", y->attrs(), 0);
+                    if (!co.attrs.empty() && m.format_minor < kStreamAttrsMinor) {
+                        P pf(c, "attrs");
+                        c.fail(ErrorCode::UnsupportedVersion,
+                               "a connection carries attributes in a document that declares format minor " +
+                                   std::to_string(m.format_minor) + ", which predates them");
+                    }
                     n.connections.push_back(std::move(co));
                 }
             }
@@ -336,6 +343,13 @@ Model convert(Ctx& c, const fb::Model* root) {
             st.dst_index = x->dst_index();
             st.delay = SimTime::from_ps(x->delay_ps());
             st.forced = x->forced();
+            st.attrs = cvt_named(c, "attrs", x->attrs(), 0);
+            if (!st.attrs.empty() && m.format_minor < kStreamAttrsMinor) {
+                P pf(c, "attrs");
+                c.fail(ErrorCode::UnsupportedVersion,
+                       "a stream carries attributes in a document that declares format minor " +
+                           std::to_string(m.format_minor) + ", which predates them");
+            }
             m.streams.push_back(std::move(st));
         }
         // The same rule `kModulePositionMinor` lives by: a document that declares a minor older
