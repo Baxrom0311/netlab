@@ -6,7 +6,7 @@
 | commit | `55c3553324cec2a93c5910957b9fd1bc03e49f60` (2026-12-22, "Merge pull request #2488 from private-octopus/signal-failed-path") |
 | licence | MIT, `LICENSE` here, verbatim ("Copyright (c) 2017 Private Octopus") |
 | imported | 2026-12-23, for `sim/modules/quic` (issue #298) |
-| used by | `sim/modules/quic` only, through `picoquic.h` and `picoquic_internal.h` (`src/endpoint.cpp`) |
+| used by | `sim/modules/quic` only, through `picoquic.h`, `picoquic_internal.h` and `tls_api.h` (included by `src/endpoint.cpp` and nothing else) |
 
 ## What was taken
 
