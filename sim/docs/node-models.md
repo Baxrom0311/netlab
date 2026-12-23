@@ -276,7 +276,9 @@ test prints the whole census, so these figures are reproduced by running it.
 
 On the merge of that tree with branch `sim/atm-k94-k95` (the ATM family's three models,
 2026-12-23, measured): registry 124, partially covered **251**, no model at all **49**, and every
-other row of the left-hand column unchanged. The ATM paragraph below has the move.
+other row of the left-hand column unchanged. Merged again with `main` at `eb39edd2` (#310-#312,
+`sim/bus-devices` among them), measured: the same, and D2 **95** from `sim/bus-devices`' five coax
+devices, which share none with the ATM family's seventy. The ATM paragraph below has the move.
 
 The census of branch `sim/bus-devices` before this merge, measured on that branch and its merges
 with `sim/bus-objects` (kept as it was written):
@@ -383,6 +385,8 @@ Debug, ASan and UBSan), from the left-hand column above:
   measured on the merged tree, not added:** registry 121 -> 124, partially covered 233 -> 251, no
   model at all 67 -> 49 -- the same eighteen devices again -- and D1 101, D2 90, one short 41,
   one-short D2 32 and the control **23** where main left them.
+- **On the merge with `origin/main` `eb39edd2` (#310-#312), measured on the merged tree:** the
+  same figures, and D2 95 from `sim/bus-devices`; the control **23**.
 
 Seventy devices name the three models, each of them all three:
 - the ATM switches, clouds, stations and gateways;

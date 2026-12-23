@@ -464,7 +464,10 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     // ON THE MERGE OF sim/bus-devices WITH main at 1fb33b5d (#308, the tail), measured, not added:
     // the tail's figures just above with D2 90 -> 95 -- the five coax devices, whose bus
     // transceivers sim/bus-devices maps -- and nothing else moving; the control 23.
-    // MERGED AGAIN 2026-12-23 (origin/main eb39edd2, #310-#312, into sim/atm-k94-k95): TBD.
+    // MERGED AGAIN 2026-12-23 (origin/main eb39edd2, #310-#312, into sim/atm-k94-k95), MEASURED on
+    // the merged tree: the two paragraphs above together, registry 124, D1 101, D2 95, partial 251,
+    // uncovered 49, one short 41, one_short_d2 32 and the control 23. The five coax devices
+    // sim/bus-devices made D2 and the seventy ATM devices share none.
     CHECK(have.size() == 124);          // process models in the assembled registry
     CHECK(c.model_complete == 101);     // D1
     CHECK(c.buildable == 95);           // D2
