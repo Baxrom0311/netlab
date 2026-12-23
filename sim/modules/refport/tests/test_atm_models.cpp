@@ -520,6 +520,12 @@ CellRun run_cells(std::uint32_t threads) {
 }
 }  // namespace
 
+// A vector element by a signed index, for the loops below that count cells.
+template <class V>
+const auto& at(const V& v, int i) {
+    return v[static_cast<std::size_t>(i)];
+}
+
 // The cell time on every port: 53 octets at 155.52 Mbit/s.
 constexpr double kCellT = 424.0 / 155.52e6;
 
@@ -556,8 +562,8 @@ TEST_CASE("cells cross the reference switch on three PVCs, queue at the shared p
     CHECK(r.seen.arrived[1] == 0);
     REQUIRE(r.seen.arrived[2] == 20);
     REQUIRE(r.seen.arrived[3] == 5);
-    for (int k = 0; k < 20; ++k) CHECK(r.seen.vpi_vci[2][k] == std::pair{0, k % 2 == 0 ? 44 : 45});
-    for (int k = 0; k < 5; ++k) CHECK(r.seen.vpi_vci[3][k] == std::pair{0, 46});
+    for (int k = 0; k < 20; ++k) CHECK(at(r.seen.vpi_vci[2], k) == std::pair{0, k % 2 == 0 ? 44 : 45});
+    for (int k = 0; k < 5; ++k) CHECK(at(r.seen.vpi_vci[3], k) == std::pair{0, 46});
     // The switch dequeues on its port's cell-slot grid, counted from t = 0
     // (atm/ams_qm_support.ex.c:594-651; atm/ams_atm_sw_v3.pr.c:3176-3236): every cell
     // leaves at a whole number of cell times and reaches its sink one cell time (the transmitter)
@@ -572,8 +578,8 @@ TEST_CASE("cells cross the reference switch on three PVCs, queue at the shared p
     const auto slot_of = [](std::int64_t at) {
         return std::lround((static_cast<double>(at) * 1e-12 - kCellT - 1e-6) / kCellT);
     };
-    for (int k = 0; k < 20; ++k) CHECK(slot_of(r.seen.at_ps[2][k]) == 735 + k);
-    for (int k = 0; k < 5; ++k) CHECK(slot_of(r.seen.at_ps[3][k]) == 1102 + k);
+    for (int k = 0; k < 20; ++k) CHECK(slot_of(at(r.seen.at_ps[2], k)) == 735 + k);
+    for (int k = 0; k < 5; ++k) CHECK(slot_of(at(r.seen.at_ps[3], k)) == 1102 + k);
     // Statistics, one dimension per queue in the order the queues were first used: P2's UBR
     // queue is 0, P3's is 1 (ams_atm_sw_v3.pr.c:4599-4718).
     const auto& buf = stat_of(r, "ATM Switch.Buffer Usage (packets)[0]");
@@ -697,7 +703,7 @@ TEST_CASE("the same cells through sim/modules/atm, and every difference from the
     // ours adds a cell time rounded to a whole picosecond (2726337 ps for 2726337.4486 ps) once
     // a cell, so ours gains 0.4486 ps a cell on the reference.
     constexpr double kDrift = 424.0 / 155.52e6 * 1e12 - 2726337.0;
-    const auto lag = [&](int p, int k) { return ref.seen.at_ps[p][k] - ours_at[p][k]; };
+    const auto lag = [&](int p, int k) { return at(ref.seen.at_ps[p], k) - at(ours_at[p], k); };
     CHECK(lag(2, 0) == 131688);
     CHECK(lag(3, 0) == 697531);
     for (int k = 0; k < 20; ++k) CHECK(std::abs(static_cast<double>(lag(2, k) - lag(2, 0)) - kDrift * k) <= 1.0);
@@ -749,8 +755,8 @@ TEST_CASE("the same cells through sim/modules/atm, and every difference from the
     REQUIRE((ref_sent.size() == 40 && ours_sent.size() == 40));  // a 1 and a 0 a cell
     CHECK(ref_sent[0].time.ps() == 2003726337 + 100);
     for (int k = 1; k < 20; ++k)
-        CHECK(std::abs(ref.seen.at_ps[2][k] - ref_sent[2 * k].time.ps() - 3726337) <= 1);
-    for (int k = 0; k < 20; ++k) CHECK(ours_at[2][k] - ours_sent[2 * k].time.ps() == 1000000);
+        CHECK(std::abs(at(ref.seen.at_ps[2], k) - at(ref_sent, 2 * k).time.ps() - 3726337) <= 1);
+    for (int k = 0; k < 20; ++k) CHECK(at(ours_at[2], k) - at(ours_sent, 2 * k).time.ps() == 1000000);
     // (e) The dimension: per queue in the order queues are first used there (P2's is 0, P3's is
     // 1), per port here, with every port's buffer statistics written 0 at t = 0.
     CHECK(stat_of(ref, "ATM Switch.Buffer Usage (packets)[2]").empty());
