@@ -9,6 +9,8 @@ add_library(netlab_tcp
   src/cc_cubic.cpp
   src/cc_prr.cpp
   src/cc_dctcp.cpp
+  src/cc_rate.cpp
+  src/cc_bbr.cpp
   src/tcp.cpp)
 target_include_directories(netlab_tcp PUBLIC include)
 target_link_libraries(netlab_tcp PUBLIC
@@ -31,7 +33,10 @@ add_executable(netlab_tcp_tests
   tests/test_cubic.cpp
   tests/test_prr.cpp
   tests/test_dctcp.cpp
-  tests/test_cc_oracle.cpp)
+  tests/test_cc_oracle.cpp
+  tests/test_rate.cpp
+  tests/test_bbr.cpp
+  tests/test_bbr_oracle.cpp)
 target_include_directories(netlab_tcp_tests PRIVATE tests)
 target_link_libraries(netlab_tcp_tests PRIVATE netlab_tcp Catch2::Catch2WithMain)
 target_compile_definitions(netlab_tcp_tests PRIVATE
