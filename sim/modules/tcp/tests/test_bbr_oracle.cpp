@@ -156,7 +156,17 @@ TEST_CASE("BBR against ns-3.46 TcpBbr: two flows, the second from 10 s", "[.orac
     // three times as often and fill 7 % less of the link than in ns-3. Pinned as measured, not
     // as agreement.
     const double ns3_sum = ref.at("2flow-sack|flow 0|goodput_bps") + ref.at("2flow-sack|flow 1|goodput_bps");
-    CHECK(jain > 0.9);
+    // The fairness index of ONE run of this scenario is not a stable quantity, and the bound says
+    // so. With the second flow started between 9.90 and 10.20 s it is 0.92, 0.94, 0.80, 0.93, 0.99
+    // and 0.86 (the case below prints them; ns-3: 0.998 at 10.00). The bound was 0.9 while this
+    // run gave 0.943 under the kernel's old order of one instant. The order became the
+    // reference's on 2026-12-23 (finding K72) and this run, alone of the six, changed with it:
+    // the other five give the same goodputs under both orders, and 0.86 at 10.20 was below 0.9
+    // under the old order too (measured with a switch that is not committed; why only the
+    // 10.00 s start is touched was not traced). So this is a floor against a flow being starved,
+    // set under the lowest of the six, and not an agreement with ns-3's 0.998: that
+    // disagreement is finding BBR-4, and at 10.00 s it is now larger than it was.
+    CHECK(jain > 0.75);
     CHECK(sum > 0.88 * ns3_sum);
     CHECK(sum < ns3_sum);
     CHECK(a.f.rtos + b.f.rtos > ref.at("2flow-sack|flow 0|rtos") + ref.at("2flow-sack|flow 1|rtos"));
@@ -208,3 +218,22 @@ TEST_CASE("BBR with pacing: bit-identical at 1, 2 and 4 partitions and 1, 2, 4 a
         }
 }
 
+
+// The producer of the six fairness figures quoted above: the same two flows with the second
+// flow's start varied. Not an oracle comparison (ns-3 was run at 10.00 only) and not run by ctest.
+//   netlab_tcp_tests "[bbr-sweep]"
+TEST_CASE("two BBR flows: the fairness index against the second flow's start", "[.bbr-sweep]") {
+    for (double s2 : {9.90, 9.95, 10.00, 10.05, 10.10, 10.20}) {
+        DumbbellOpts o = bbr(2, true);
+        o.starts = {sec(1), SimTime::from_seconds(s2)};
+        auto d = make_dumbbell(o);
+        REQUIRE(d->b->run(o.stop));
+        const auto a = summarise(*d, 0, 20, 60);
+        const auto b = summarise(*d, 1, 20, 60);
+        const double sum = a.goodput_bps + b.goodput_bps;
+        const double jain = sum * sum / (2 * (a.goodput_bps * a.goodput_bps + b.goodput_bps * b.goodput_bps));
+        std::printf("second flow from %.2f s: goodput %.0f and %.0f, jain %.4f, sum %.0f, rtos %d\n", s2, a.goodput_bps,
+                    b.goodput_bps, jain, sum, a.rtos + b.rtos);
+        CHECK(jain > 0.75);
+    }
+}
