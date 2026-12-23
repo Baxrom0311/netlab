@@ -569,7 +569,7 @@ BBR paces whatever `Pacing` says (Linux sets `sk_pacing_status = SK_PACING_NEEDE
 `bbr_init`; `CongestionOps::needs_pacing()`). `Pacing = Enabled` with any other algorithm paces
 at Linux's `tcp_update_pacing_rate`. The reference algorithm with `Pacing = Disabled` - the
 default - runs none of this: `rate_on_` is false, the sampler is never fed, no pacing timer is
-armed, and the six statistics below are not registered.
+armed, and the statistics below are not registered.
 
 | statistic (per connection) | registered for | written |
 |---|---|---|
