@@ -264,12 +264,21 @@ int NetBuilder::add_node(const std::string& name, netaddr::Ipv4Address addr, App
                          const std::string& preset,
                          const std::vector<std::pair<std::string, AttrValue>>& tcp_attrs,
                          kernel::PartitionId partition) {
+    auto ip_script = ip_;
+    return add_node_with_ip(name, addr, std::move(script), preset, tcp_attrs, partition, [ip_script] {
+        return std::unique_ptr<Process>(std::make_unique<TestIp>(ip_script));
+    });
+}
+
+int NetBuilder::add_node_with_ip(const std::string& name, netaddr::Ipv4Address addr, AppScript script,
+                                 const std::string& preset,
+                                 const std::vector<std::pair<std::string, AttrValue>>& tcp_attrs,
+                                 kernel::PartitionId partition, std::function<std::unique_ptr<Process>()> ip) {
     Endpoint e;
     e.addr = addr;
     e.node = *net_->add_node(name, partition);
     e.script = std::make_shared<AppScript>(std::move(script));
     if (e.script->local_addr.is_unspecified()) e.script->local_addr = addr;
-
     // The TCP module is created first so that its objid (and therefore its event order at time 0)
     // comes before the application's.
     ModuleAttrs tcp_attrs_m;
@@ -277,10 +286,7 @@ int NetBuilder::add_node(const std::string& name, netaddr::Ipv4Address addr, App
     e.tcp = *net_->add_module(e.node, "tcp", ModuleKind::Processor, tcp_attrs_m);
     net_->set_attr(e.tcp, "TCP Parameters", AttrValue{preset});
     for (const auto& [n, v] : tcp_attrs) net_->set_attr(e.tcp, n, v);
-
-    auto ip_script = ip_;
-    (void)net_->models().add("tcp_test_ip_" + name,
-                             [ip_script] { return std::unique_ptr<Process>(std::make_unique<TestIp>(ip_script)); });
+    (void)net_->models().add("tcp_test_ip_" + name, std::move(ip));
     ModuleAttrs ip_attrs;
     ip_attrs.process_model = "tcp_test_ip_" + name;
     e.ip = *net_->add_module(e.node, "ip", ModuleKind::Processor, ip_attrs);

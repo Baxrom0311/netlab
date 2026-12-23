@@ -152,6 +152,12 @@ public:
                  const std::string& preset = "Default",
                  const std::vector<std::pair<std::string, process::AttrValue>>& tcp_attrs = {},
                  kernel::PartitionId partition = 0);
+    // The same with another IP-layer process in place of TestIp (the congestion-control tests'
+    // dumbbell, tests/dumbbell.hpp).
+    int add_node_with_ip(const std::string& name, netaddr::Ipv4Address addr, AppScript script,
+                         const std::string& preset,
+                         const std::vector<std::pair<std::string, process::AttrValue>>& tcp_attrs,
+                         kernel::PartitionId partition, std::function<std::unique_ptr<process::Process>()> ip);
     void link(int a, int b, SimTime delay);
     process::Network& net() { return *net_; }
     const Endpoint& at(int i) const { return ends_[static_cast<std::size_t>(i)]; }
