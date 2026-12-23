@@ -32,6 +32,7 @@ add_library(netlab_refport
   src/tr_formats.cpp
   src/fddi_formats.cpp
   src/oma_ot_shim.c
+  src/ip_rte_bridge.c
   src/struct_fields.cpp
   # the tail, src/refport_tail_models.cpp: models that each complete one or two devices
   ref/src/test_flow_parameters.pr.c
@@ -509,7 +510,6 @@ set_source_files_properties(
   ref/src/ip_cmn_rte_table.ex.c
   ref/src/ip_qos_notif_log_support.ex.c
   ref/src/ip_rte_table_v4.ex.c
-  ref/src/ip_support.ex.c
   ref/src/ip_te_support.ex.c
   ref/src/ip_vrf_table.ex.c
   ref/src/ipv6_extension_headers_sup.ex.c
@@ -554,6 +554,14 @@ set_source_files_properties(ref/src/mpls_path_support.ex.c
 set_source_files_properties(ref/src/mpls_support.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;-Wno-empty-body;-Wno-misleading-indentation")
+# ref/src/ip_support.ex.c -- two definitions renamed, on this file alone: the node-from-address
+# lookups, which read the reference's network-wide address table, and this product's IP does not
+# build it. src/ip_rte_bridge.c answers "absent" while the table does not exist and calls these
+# otherwise. The file itself is byte for byte the reference's.
+set_source_files_properties(ref/src/ip_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}"
+  COMPILE_DEFINITIONS "inet_support_node_id_from_ip_address_get=netlab_ref_inet_support_node_id_from_ip_address_get;inet_address_to_nodename=netlab_ref_inet_address_to_nodename")
 # ref/src/ip_dgram_sup.ex.c -- six of its definitions renamed, on this file alone, exactly as
 # ip_higher_layer_proto_reg_sup.ex.c is above, and for a measured reason. The reference's
 # ip_dgram_v4 carries its whole header in ONE structure field, `fields`, and ip_dgram_fields_set
@@ -951,6 +959,8 @@ add_executable(netlab_refport_tests
   tests/test_host_models.cpp
   tests/test_prm_defaults.cpp
   tests/k81_field_width_probe.c
+  tests/ip_bridge_c_probe.c
+  tests/test_ip_bridge.cpp
   tests/test_k81_field_width.cpp
   tests/test_plane.cpp
   tests/test_ip_traf_gen.cpp
@@ -968,6 +978,10 @@ set_source_files_properties(tests/igrp_tier_c_probe.c
 # tests/tail_c_probe.c is OURS and is C for the same reason (tests/tail_c_probe.h), and gets the
 # same relaxation for the same reason.
 set_source_files_properties(tests/tail_c_probe.c
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+# tests/ip_bridge_c_probe.c is OURS and is C for the same reason (tests/ip_bridge_c_probe.h), and
+# gets the same relaxation for the same reason.
+set_source_files_properties(tests/ip_bridge_c_probe.c
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 # tests/k81_field_width_probe.c is OURS: the process code of the K81 VM probe, compiled against
 # our kernel (tests/k81_field_width_probe.h). Same relaxation, same reason: what it would raise

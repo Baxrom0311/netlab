@@ -1,0 +1,28 @@
+/* The probes of src/ip_rte_bridge.c that have to be C: the procedures it wraps take InetT_Address,
+ * declared in ref/include/ip_addr_v4.h, which reaches vos.h, and a C++ translation unit cannot
+ * include it (tests/tier4_c_probe.h says why). test_ip_bridge.cpp asserts on what these return.
+ *
+ * PROVENANCE: ours. */
+#ifndef NETLAB_TESTS_IP_BRIDGE_C_PROBE_H
+#define NETLAB_TESTS_IP_BRIDGE_C_PROBE_H
+
+#if defined(__cplusplus)
+extern "C" {
+#endif
+
+/* inet_support_node_id_from_ip_address_get and inet_address_to_nodename for the IPv4 address
+ * `v4` (host order). The object id is written to `objid_out`; the name to `name_out`, which must
+ * hold 256 bytes, only when `want_name` is non-zero (a name needs the node's `name` attribute, so
+ * a Network). */
+void ipb_probe_lookup (unsigned int v4, int want_name, long long* objid_out, char* name_out);
+
+/* Gives the reference's `ip_table_handle` a table of its own, holding `v4` for `node_objid`, as
+ * ip_dispatch would; ipb_probe_table_remove puts the handle back to OPC_NIL. */
+void ipb_probe_table_install (unsigned int v4, long long node_objid);
+void ipb_probe_table_remove (void);
+
+#if defined(__cplusplus)
+}
+#endif
+
+#endif

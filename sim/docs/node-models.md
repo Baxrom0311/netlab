@@ -301,8 +301,16 @@ as `.pr.c`: by file, `ip_rte_support` is named by 64, `ip_support` by 35, `ip_cm
 layer. Five retire and the reference's own definitions run: `inet_support_node_id_from_ip_address_get`
 and `inet_address_to_nodename` (`ip_support.ex.c`), `ipnl_protwarn_mcast_no_major_port_specified`
 (`ip_notif_log_support.ex.c`), and the two our deleted `ref_host_shim.c` refused by name,
-`inet_rte_is_local_intf_name` and `ip_qos_tos_value_to_tos_name_convert`. Six stay ours on the
-outside: the datagram constructors of `ip_dgram_sup.ex.c` (`ip_dgram_create`,
+`inet_rte_is_local_intf_name` and `ip_qos_tos_value_to_tos_name_convert`. The first two read the
+reference's network-wide address table, `ip_table_handle`, which the reference's `ip_dispatch`
+builds and this product's IP does not, and the reference's lookup dereferences it unchecked. So
+`src/ip_rte_bridge.c` answers "absent" (`OPC_OBJID_INVALID`, and the reference's own "Unknown"
+from `ip_support.ex.c:95`) while the table does not exist, which is what the stand-ins answered,
+and calls the reference's otherwise. This was missed in the first commit of the layer and found
+by reading the bridge's needs: no test reaches either name, and the one caller in a ported file
+(`oms_pkt_analyzer.ex.c:453`) runs only with a packet capture configured. `netlab_refport_tests
+[ip_bridge]` drives both outcomes, and without the guard the first case fails with an ASan SEGV in
+`nato_table_inet_address_to_index`. Six stay ours on the outside: the datagram constructors of `ip_dgram_sup.ex.c` (`ip_dgram_create`,
 `ip_dgram_fdstruct_create`, `ip_dgram_fields_set`, `ip_dgram_option_name_find`,
 `ip_rte_ind_ici_fdstruct_create`, `_destroy`). The reference stores the header in one structure field
 (`ip_dgram_sup.ex.c:155`) where this product's `ip_dgram_v4` declares the members as named fields
