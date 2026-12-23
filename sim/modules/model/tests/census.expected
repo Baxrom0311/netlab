@@ -3,21 +3,21 @@
 # netlab_device_coverage_tests compares what it measures with every count here, exactly, and
 # ctest netlab_census_current fails when this file or the block in sim/docs/node-models.md is stale.
 # A merge conflict in this file: take either side, run `netlab_census --write`, review, commit.
-registry 126
+registry 128
 devices 401
 library_models 165
 d0 4
-d1 104
-d2 97
+d1 109
+d2 102
 partial 230
-uncovered 67
-one_short 38
-one_short_d2 30
-one_short_txfree 23
+uncovered 62
+one_short 33
+one_short_d2 25
+one_short_txfree 22
 refused 7
-run_with_transceivers 76
-pt_tx 1855
-pt_rx 1855
+run_with_transceivers 80
+pt_tx 1983
+pt_rx 1983
 bus_tx 31
 bus_rx 31
 # the registry, by name
@@ -106,6 +106,7 @@ model no_attributes
 model of_datapath_v13
 model oms_bgutil_attr_definer
 model oms_buffer_pool_demo
+model oms_failrec
 model oms_packet_discarder
 model oms_resource_manager
 model oms_simple_cpu
@@ -126,6 +127,7 @@ model rpg_mgr
 model rpg_onoff_source
 model rpg_source
 model rsvp
+model serial_hub
 model simple_jammer_source
 model simple_source
 model sink
@@ -150,6 +152,7 @@ model wlan_radio_tx
 # model-complete (D1) devices, by name; D2 = also buildable
 device DOCSIS_Attribute_Config D2
 device Dist Outcome Visualizer D2
+device Failure Recovery D2
 device IP VPN Config D2
 device PNNI Overload D2
 device Packet Discarder D2
@@ -223,6 +226,10 @@ device ppp_ip_station_adv D2
 device ppp_rpg_wkstn_adv D2
 device pricing_preference D2
 device pstn_flan_config D2
+device serial16_switch D2
+device serial32_switch D2
+device serial64_switch D2
+device serial_switch D2
 device smac_config D2
 device starburst_end_sim_info D2
 device telecom_cell_site D2
@@ -261,7 +268,6 @@ refusal ethernet_station_adv -- transceiver 'hub_rx0' declares 4 channels and ou
 refusal jam_pulsed_adv -- statistic wire from 'tx' names 'radio transmitter.busy', which our transceiver models do not register
 refusal jam_sb_adv -- transceiver 'rt_0' is a radio, which needs a wlan_radio_medium the device document cannot carry (the reference holds the 14 dra_* stages on the channel)
 # exactly one model short, by the model: devices, of which D2 the moment it lands
-short serial_hub 4 4
 short tdma_mac 2 0
 short wlan_dispatch 2 0
 short Starburst_hub 1 0
@@ -273,7 +279,6 @@ short ip_attribute_definer 1 1
 short jam_sweep_proc 1 0
 short mframe_definition 1 1
 short oms_atm_spvx_conf 1 1
-short oms_failrec 1 1
 short oms_fr_pvc_conf 1 1
 short oms_memory_usage_print 1 1
 short oms_sim_stat_collect 1 1
