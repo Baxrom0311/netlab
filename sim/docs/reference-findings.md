@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 52
+    open findings: 53
 
 ## Settled by a reading, and NOT a finding
 
@@ -3962,6 +3962,57 @@ should not spend it again.
   differ by exactly the propagation constant", "the imported Friis in the pipeline differs from the
   reference's stage by the constant only") and "ns-3 FriisPropagationLossModelTestCase: received
   power at 100, 500, 1000, 2000 m".
+
+### W27 — the WLAN ber stage reads the receiver's curve at no processing gain; the reference picks the curve by the transmission's rate and adds 10 log10(11e6 / rate)
+
+- **Module:** wireless
+- **Status:** open 2026-12-23, VERIFIED. Both sides were read by hand: `wlan_ber.ps.c` in full,
+  and our stage, its caller and the station builder. The disagreement was measured on this
+  machine. Nothing was changed: the brief for the ns-3 error-model import keeps the reference's
+  ber stage the default as it stands, and fixing this moves every WLAN result near the reception
+  threshold.
+- **Reference:** `~/opnet_std/pipeline_stages/wlan_ber.ps.c`:
+  - `:56-57`: the TRANSMISSION's data rate (`OPC_TDA_RA_TX_DRATE`, which `wlan_txdel` sets per
+    packet) chooses the modulation through `wlan_modulation_get`;
+  - `:116-133` and `:145`: that table is `dpsk` for every rate, overridden with `cck_55` at
+    5 Mbit/s, `cck_11` at 11, and `bpsk`, `qpsk`, `qam16`, `qam64` at the eight OFDM rates,
+    indexed by `(int)(rate / 1e6)`;
+  - `:61-72`: for rates below 6 Mbit/s or equal to 11 it adds a processing gain of
+    `10 * log10 (WLANC_11b_CHIP_RATE / data_rate)`, with the chip rate 11e6
+    (`std/include/wlan_support.h:96`), and 0 for OFDM;
+  - `:76-79`: the curve is read at `snr + proc_gain`.
+
+  The header comment (`:2-16`) says why: the kernel's own processing gain uses the receiver's
+  data-rate setting, which is not the rate a WLAN packet was sent at.
+- **Ours:** `sim/modules/wireless/src/pipeline.cpp:70`: the standard pipeline's `ber` is
+  `error_rate::ber_stage(d.error_rate)`, which for the default `Model::Reference` is
+  `sim/modules/netmodel/src/pipeline.cpp:344` (`radio_ber`). That stage reads the RECEIVER
+  channel's modulation at `snr_db + rx_attrs->processing_gain_db`.
+  `sim/modules/wireless/src/builder.cpp:166` gives every station's receiver
+  `StationOptions::modulation`, default `dpsk`
+  (`sim/modules/wireless/include/netlab/wireless/pipeline.hpp:328`, fact 4). Nothing in the
+  wireless module sets `processing_gain_db`, so it is 0.
+- **What differs:** the curve, the gain, or both, at every rate.
+  - At 1, 2 and 5.5 Mbit/s ours reads its curve 10.41, 7.40 and 3.01 dB lower than the
+    reference.
+  - At 5.5 and 11 Mbit/s ours reads `dpsk` where the reference reads `cck_55` and `cck_11`.
+    Those two curves are the reference's modulation files and are not in this tree.
+  - At the OFDM rates ours reads `dpsk` where the reference reads bpsk..qam64.
+  - At 1 Mbit/s and 6.6 dB ours gives `0.5 exp(-10^0.66)` = 5.2e-3 per bit; the reference gives
+    dpsk at 17.0 dB, below 1e-12. MEASURED 2026-12-23, Debug build with ASan and UBSan, GCC
+    15.2.0, branch `sim/ns3-mobility-errors`: two stations 1110 m apart at 5 mW (about -94 dBm,
+    1 dB above the -95 dBm threshold) offered 198 MSDUs at 1 Mbit/s. Our default delivered 0 of
+    them with 300 retries. ns-3's YANS model in the same seam delivered all 198 with no retry,
+    and so, by the curve, would the reference (`sim/docs/wireless.md` section 13.6).
+- **Observable:** any WLAN reception between the reception threshold and about 13 dB SNR at 1, 2
+  or 5.5 Mbit/s. There ours drops frames, and `Wireless Lan.Retransmission Attempts (packets)`
+  and the data dropped rise where the reference's do not. Above that band both bit error ratios are
+  negligible and the two agree, which is why no validation case has shown it.
+- **Tests:** `netlab_wireless_tests "[W27]"` ("W27: the default ber stage takes the receiver's
+  processing gain, 0 dB, where the reference computes 10 log10(11e6 / rate)") records the
+  stage-level fact. "under ns-3's model a link near the reception threshold loses frames at 11
+  Mbit/s and none at 1" records the scenario. Both assert what the default does NOW, so a fix
+  must change them.
 
 ### T17 — the go-back-N resend does not write the retransmission count here
 
