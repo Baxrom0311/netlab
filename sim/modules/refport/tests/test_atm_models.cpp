@@ -523,10 +523,9 @@ CellRun run_cells(std::uint32_t threads) {
 // The cell time on every port: 53 octets at 155.52 Mbit/s.
 constexpr double kCellT = 424.0 / 155.52e6;
 
-const std::vector<process::Sample>& stat_of(const CellRun& r, const std::string& key) {
-    static const std::vector<process::Sample> none;
+std::vector<process::Sample> stat_of(const CellRun& r, const std::string& key) {
     const auto it = r.sw_stats.find(key);
-    return it == r.sw_stats.end() ? none : it->second;
+    return it == r.sw_stats.end() ? std::vector<process::Sample>{} : it->second;
 }
 double max_of(const std::vector<process::Sample>& v) {
     double m = -1.0;
