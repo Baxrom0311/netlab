@@ -163,6 +163,129 @@ positions, m/s for speeds. `.nlm` attributes are read in SI units as well (docum
 position, between waypoints it moves linearly, after the last it stays there. Positions are
 sampled at `start_tx` (and at `end_tx` for the radio `end_dist`).
 
+`Trajectory::at` finds the leg by binary search (it was a linear scan until 2026-12-23). The leg
+and the arithmetic on it are unchanged, and `netlab_netmodel_tests` ("Trajectory::at by binary
+search is the linear scan it replaced, bit for bit") compares the two on more than 10 000 times,
+including every waypoint time and one picosecond either side of it.
+
+### 2.4 Mobility models imported from ns-3
+
+The reference's mobility is a trajectory, and so is ours. On top of it, `netlab/netmodel/mobility.hpp`
+(our code) builds a trajectory from one of ns-3's mobility models, imported in
+`sim/modules/netmodel/include/netlab/netmodel/ns3_mobility.hpp` and
+`sim/modules/netmodel/src/ns3_mobility.cpp`. Their provenance header names
+ns-3-dev commit `8e24dcab`, every original file under `src/mobility/model`, the licence
+(GPL-2.0-only) and what was changed. The models:
+
+| model | ns-3 class | what it draws, in ns-3's order |
+|---|---|---|
+| `ConstantVelocity` | ConstantVelocityMobilityModel | nothing |
+| `RandomWaypoint` | RandomWaypointMobilityModel with a RandomRectanglePositionAllocator | pause; destination x, y; speed |
+| `SteadyStateRandomWaypoint` | SteadyStateRandomWaypointMobilityModel | its initial state from the stationary distribution, then as random waypoint |
+| `RandomWalk2d` | RandomWalk2dMobilityModel (both modes) | speed, direction per walk; rebounds draw nothing |
+| `GaussMarkov` | GaussMarkovMobilityModel | the three means once, then three bounded normals per step |
+| `ns3::WaypointModel` | WaypointMobilityModel | nothing: replays AddWaypoint and SetPosition made at time 0 |
+
+**A position is still a function of time.** ns-3's models schedule every course change as an
+event and advance a helper lazily from `Simulator::Now()`. Here each model runs once, when the
+network is built. It is a plain loop over the same course changes, with ns-3's arithmetic, up to
+a horizon (`mobility::place(model, initial, seed, node_key, horizon)`). The result is a
+`Trajectory`, so at run time mobility puts no events in the queue and no state in any partition:
+every partition and every thread asks the same function. Past the horizon a node stays where its
+last leg ended, so the horizon should be at least the run's end.
+
+**Draws.** Each random variable of a model has its own stream, `rng::Rng(seed, H(salt, node key),
+variable)`, mirroring ns-3's AssignStreams. Values are consumed in ns-3's order. A node's motion
+depends on (seed, node key, model, initial position, horizon) and on nothing else.
+`mobility::key_of(name)` gives a key from a node name, for callers whose node indices depend on
+build order. The test "a node's motion depends on (seed, node key) and on nothing else" builds 49
+other nodes between two builds of one node and requires the same bits.
+
+**Partitions.** Nothing changes. A moving node's links get the constraints any trajectory gets
+(§5.1, and the constraints listed in §7): only a fixed-delay point-to-point link lets two moving nodes sit in
+different partitions.
+The test "moving nodes in different partitions" places eight nodes on such a chain, each moving
+under one of the models above. Each node samples every node's position (its own partition's and
+the others') every 7 ms and forwards a packet down the chain. Every sample of every series, and
+the event count, are bit-identical over 1, 2 and 4 partitions on 1, 2, 4 and 8 threads.
+
+**What is not ns-3's, and why** (none of these would fail a test, so they are listed):
+* Times are this simulator's picoseconds; ns-3 rounds to nanoseconds. With different generators
+  (ours against ns-3's MRG32k3a) the two agree in distribution, never draw for draw.
+* An instantaneous jump becomes a one-picosecond leg, because a trajectory is continuous. ns-3
+  jumps in two places: the waypoint model holds a SetPosition until the next waypoint time and
+  then jumps, and Gauss-Markov clamps the position into its box at the start of each step.
+* A position query changes nothing. In ns-3 it can: RandomWalk2d's GetPosition calls
+  `UpdateWithBounds`, which writes the clamped position back into the helper. Ours is the
+  unobserved motion.
+* ns-3 aborts in some cases. Here `mobility::validate` refuses what ns-3 asserts on (a speed of
+  zero, an empty area, Alpha outside [0, 1], a random walk started outside its bounds). Where
+  ns-3 would divide by zero or schedule into the past, the loop instead takes no time: a
+  stationary random walk, a rebound left with a negative delay, and a zero-length steady-state
+  first leg. AddWaypoint also refuses a first queued waypoint that is not after the initial one;
+  ns-3 checks only against the back of its queue, and Update would then divide by a zero span.
+* SetPosition and AddWaypoint are honoured at time 0 only, which is when a trajectory is made.
+  Course-change notifications and their trace sources do not exist.
+
+**Validation.** ns-3's own tests are ported in `sim/modules/netmodel/tests/test_mobility_ns3.cpp`:
+* the rectangle closest-side suite, all 25 cases (its diagram numbers positions to 26, but
+  position 6 has no case);
+* the position checks of WaypointLazyNotifyFalse/True, the five WaypointInitialPositionIsWaypoint
+  cases and WaypointMobilityModelViaHelper (tolerance 0.001 m), each asked of the replayed model
+  and of the trajectory built from it;
+* the steady-state random waypoint test.
+
+The steady-state test has one departure. ns-3's window for the mean speed is 2.6 +- 0.13. The
+stationary value is (20 - 0.01) / ln 2000 = 2.6300, with a standard error of 0.044 over 10 000
+nodes. ns-3's window is therefore centred 0.03 low, and a correct model leaves it upwards about
+1.4 % of the time per instant. ns-3's seed (123) at 1000 s is such a draw here: 2.740, 2.5
+standard errors high. Over eight seeds at three instants (0.001, 250 and 1000 s) the mean was
+2.632. These figures come from a scratch program built from the same sources at -O2 (g++ 15.2) on
+2026-12-23. Rather than choose a seed that passes, the test runs seeds 123 to 126. It holds every
+other statistic to ns-3's tolerance on each seed, and the mean speed pooled over the four (40 000
+nodes) both to ns-3's window and to 4 standard errors of the analytic value.
+
+`sim/modules/netmodel/tests/test_mobility.cpp` adds checks of our own:
+* random waypoint's speed decay: with no pause, the time-average speed is (b - a) / ln(b / a)
+  (2.4853 m/s for U[1, 5]; the mean speed drawn is 3), held to 1 % over 200 nodes;
+* plain random waypoint at 1500 s against the steady-state model at time 0;
+* the bounds of the random walk and Gauss-Markov models;
+* constant velocity and the one-picosecond jump;
+* the refusals.
+
+**The ns-3.46 oracle.** Producer: `~/netlab-oracles/ns3/mobility/rwp_probe.cc`, outside this
+tree. It was built with `g++ -std=c++20 -O2 rwp_probe.cc -lns3-core -lns3-network -lns3-mobility`
+against the installed ns-3.46 (libns3-dev) and run on 2026-12-23. It runs 20 000 nodes per
+configuration from the centre of a 100 m square: random waypoint with speed U[1, 5] m/s and
+pause 0 or 2 s, and the steady-state model with no pause. At ten times from 0.5 s to 1280 s it
+reports the ensemble mean and variance of the speed, of x and of the distance from the centre.
+The numbers are committed as `sim/validation/reference/netmodel-mobility/ns3.ref`.
+`netlab_netmodel_tests "[oracle]"` rebuilds the same ensembles and holds all 120 statistics to 4
+standard errors of the difference of the two independent estimates. Ours in the table below come
+from the scratch program above, on the same date:
+
+| model | t (s) | mean speed, ours | ns-3.46 | sd of x (m), ours | ns-3.46 |
+|---|---|---|---|---|---|
+| random waypoint, no pause | 0.5 | 2.9953 | 2.9843 | 1.137 | 1.133 |
+| | 10 | 2.7295 | 2.7223 | 19.887 | 19.803 |
+| | 80 | 2.4828 | 2.4808 | 23.051 | 23.054 |
+| | 1280 | 2.4860 | 2.4690 | 23.151 | 22.974 |
+| random waypoint, pause 2 s | 0.5 | 0 | 0 | 0 | 0 |
+| | 20 | 2.2731 | 2.2593 | 24.697 | 24.719 |
+| | 1280 | 2.2793 | 2.2777 | 23.530 | 23.652 |
+| steady-state, no pause | 0.5 | 2.4854 | 2.4906 | 23.153 | 23.154 |
+| | 1280 | 2.4893 | 2.4948 | 23.198 | 23.197 |
+
+The transient and its end agree:
+* The ensemble leaves the centre at the mean drawn speed, 3 m/s.
+* By 80 s it has decayed to the time-average speed 2.485 (2.4853 analytic).
+* x spreads to a stationary standard deviation of 0.231 of the side. That is well below the
+  0.289 of a uniform distribution: random waypoint's known crowding towards the centre.
+* The steady-state model starts there and stays there.
+
+Over the 60 speed and variance-of-x comparisons the largest gap is 2.63 standard errors (pause 2
+s, variance of x at 40 s).
+
 ## 3. Standard statistics **[names verified from the kernel string table and node models]**
 
 Owner strings: links use the link name; transceiver channel statistics use
@@ -406,6 +529,10 @@ than a sequential one in practically every scenario.
   options and errors; bus and radio kinds from link model / `transceiver` attribute; `channel
   count` validation (1e300, 0, 1.5, strings rejected; 2.0 accepted); the 1e15 delay sentinel,
   out-of-range delays and `Propagation Speed`; receiver-module scalars and the `bpsk` default.
+* Mobility (§2.4): ns-3's own rectangle, waypoint and steady-state random waypoint tests; the
+  speed decay of random waypoint; the binary-search trajectory against the linear scan, bit for
+  bit; keyed draws; moving nodes across 1/2/4 partitions on 1/2/4/8 threads; and the ns-3.46
+  oracle over time.
 * Statistic names registered for a ptp duplex link, a 2-channel bus tap and a radio
   transceiver equal the table in §3 exactly; statistic kinds, vectors and results writing
   through `results::RunWriter` / `RunReader`; duplex low-level statistics merge both directions

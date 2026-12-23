@@ -210,6 +210,11 @@ const std::map<std::string, Digest> kDigests = {
     {"0690526e26c876d8f69a981df742c95d", {Kind::Superseded, "c34d7ad9b0446bd05b15422dc0784541"}},
     {"7921d9c6924b8934ea1de9481891ac1172649280", {Kind::NotADigest, "Open vSwitch upstream commit id"}},
     {"d6cda4f427ff8de82b94c58aa826824a106014c2", {Kind::NotADigest, "Ryu upstream commit id"}},
+    // Provenance of the congestion-control imports, sim/docs/tcp.md (issue #294).
+    {"a88e4bf86150f06eb3c0d3da99761e5d45c8f6a3", {Kind::NotADigest, "Linux net/ipv4/tcp_cubic.c git blob id"}},
+    {"526f6ef12a4b2bf3d22c8eae14f48eaef07215aa", {Kind::NotADigest, "Linux net/ipv4/tcp_cong.c git blob id"}},
+    {"5b457f68a581ba9bfa2687a13fa6f1fd4a3f115b", {Kind::NotADigest, "Linux net/ipv4/tcp_dctcp.c git blob id"}},
+    {"8e24dcabcfe202dd00184eb362b56cfc3064fcd9", {Kind::NotADigest, "ns-3-dev upstream commit id"}},
     {"bff0000000000000", {Kind::NotADigest, "the bit pattern of the double -1.0"}},
 };
 

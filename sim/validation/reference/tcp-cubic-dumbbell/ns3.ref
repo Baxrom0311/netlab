@@ -1,0 +1,202 @@
+# netlab validation reference numbers - see sim/docs/validation.md and sim/docs/tcp.md, "Oracle comparison".
+# ns-3 numbers: produced by an oracle program kept outside the repository (an oracle, not an
+# import), named by its full path below. Numbers only.
+version 1
+case tcp-cubic-dumbbell
+source ns3
+meta producer ~/netlab-oracles/ns3/tcp-cubic-dumbbell/cubic_dumbbell.cc via make_ref.sh in the same directory
+meta ns3 libns3-dev 3.46-2 (Ubuntu package, headers /usr/include/ns3)
+meta build g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0, g++ -std=c++20 -O2, linked against the packaged libns3.46 (release build)
+meta sha256 0ec67851d8d253a18f174167c8358d0efa168085a38dcd1934d7d151c34a301f  cubic_dumbbell.cc
+meta date 2026-12-22
+meta topology sender_i --10 Gbit/s, 1 ms-- router --10 Mbit/s, 20 ms, DropTail 50 packets on the device, no queue disc-- sink; the sink's ACKs leave at 10 Gbit/s. MSS 1460, IW 10, delayed ACK 2 segments / 200 ms, no timestamps, window scaling, MinRto 1 s, limited transmit off, HyStart on. Bulk send from 1 s (flow 1 from 10 s) to 60 s; goodput, mean and max cwnd over [20, 60) s; counts over the whole run.
+meta run.1flow-sack-classic ./cubic_dumbbell --flows=1 --sack=1 --recovery=ns3::TcpClassicRecovery -> producer ns-3.46 cubic_dumbbell.cc cc=ns3::TcpCubic recovery=ns3::TcpClassicRecovery flows=1 queue=50 btl=10 btlDelay=20 access=10000 accessDelay=1 mss=1460 iw=10 sack=1 lt=0 hystart=1 window=[20,60)
+value "1flow-sack-classic|flow 0|goodput_bps" 9720388.000000
+value "1flow-sack-classic|flow 0|rx_total" 71321000
+value "1flow-sack-classic|flow 0|mean_cwnd" 112202.742
+value "1flow-sack-classic|flow 0|max_cwnd" 125560
+value "1flow-sack-classic|flow 0|recoveries" 21
+value "1flow-sack-classic|flow 0|rtos" 1
+value "1flow-sack-classic|flow 0|retrans" 142
+value "1flow-sack-classic|flow 0|mean_loss_period" 2.820155
+value "1flow-sack-classic|flow 0|mean_cwnd_at_loss" 125560.000
+value "1flow-sack-classic|flow 0|first_recovery" 1.335099
+value "1flow-sack-classic|jain" 1.000000
+meta run.1flow-sack-prr ./cubic_dumbbell --flows=1 --sack=1 --recovery=ns3::TcpPrrRecovery -> producer ns-3.46 cubic_dumbbell.cc cc=ns3::TcpCubic recovery=ns3::TcpPrrRecovery flows=1 queue=50 btl=10 btlDelay=20 access=10000 accessDelay=1 mss=1460 iw=10 sack=1 lt=0 hystart=1 window=[20,60)
+value "1flow-sack-prr|flow 0|goodput_bps" 9720388.000000
+value "1flow-sack-prr|flow 0|rx_total" 70833360
+value "1flow-sack-prr|flow 0|mean_cwnd" 98166.561
+value "1flow-sack-prr|flow 0|max_cwnd" 134112
+value "1flow-sack-prr|flow 0|recoveries" 19
+value "1flow-sack-prr|flow 0|rtos" 1
+value "1flow-sack-prr|flow 0|retrans" 185
+value "1flow-sack-prr|flow 0|mean_loss_period" 2.927425
+value "1flow-sack-prr|flow 0|mean_cwnd_at_loss" 108040.000
+value "1flow-sack-prr|flow 0|first_recovery" 1.335099
+value "1flow-sack-prr|jain" 1.000000
+meta run.1flow-nosack-classic ./cubic_dumbbell --flows=1 --sack=0 --recovery=ns3::TcpClassicRecovery -> producer ns-3.46 cubic_dumbbell.cc cc=ns3::TcpCubic recovery=ns3::TcpClassicRecovery flows=1 queue=50 btl=10 btlDelay=20 access=10000 accessDelay=1 mss=1460 iw=10 sack=0 lt=0 hystart=1 window=[20,60)
+value "1flow-nosack-classic|flow 0|goodput_bps" 4713756.000000
+value "1flow-nosack-classic|flow 0|rx_total" 36059080
+value "1flow-nosack-classic|flow 0|mean_cwnd" 6403.947
+value "1flow-nosack-classic|flow 0|max_cwnd" 26280
+value "1flow-nosack-classic|flow 0|recoveries" 560
+value "1flow-nosack-classic|flow 0|rtos" 9
+value "1flow-nosack-classic|flow 0|retrans" 15048
+value "1flow-nosack-classic|flow 0|mean_loss_period" 0.099792
+value "1flow-nosack-classic|flow 0|mean_cwnd_at_loss" 5173.716
+value "1flow-nosack-classic|flow 0|first_recovery" 1.336297
+value "1flow-nosack-classic|jain" 1.000000
+meta run.2flow-sack-classic ./cubic_dumbbell --flows=2 --sack=1 --recovery=ns3::TcpClassicRecovery -> producer ns-3.46 cubic_dumbbell.cc cc=ns3::TcpCubic recovery=ns3::TcpClassicRecovery flows=2 queue=50 btl=10 btlDelay=20 access=10000 accessDelay=1 mss=1460 iw=10 sack=1 lt=0 hystart=1 window=[20,60)
+value "2flow-sack-classic|flow 0|goodput_bps" 5268848.000000
+value "2flow-sack-classic|flow 0|rx_total" 45495060
+value "2flow-sack-classic|flow 0|mean_cwnd" 62022.860
+value "2flow-sack-classic|flow 0|max_cwnd" 93440
+value "2flow-sack-classic|flow 0|recoveries" 26
+value "2flow-sack-classic|flow 0|rtos" 1
+value "2flow-sack-classic|flow 0|retrans" 155
+value "2flow-sack-classic|flow 0|mean_loss_period" 2.329452
+value "2flow-sack-classic|flow 0|mean_cwnd_at_loss" 69307.059
+value "2flow-sack-classic|flow 0|first_recovery" 1.335099
+value "2flow-sack-classic|flow 1|goodput_bps" 4451540.000000
+value "2flow-sack-classic|flow 1|rx_total" 25825940
+value "2flow-sack-classic|flow 1|mean_cwnd" 52333.920
+value "2flow-sack-classic|flow 1|max_cwnd" 73000
+value "2flow-sack-classic|flow 1|recoveries" 22
+value "2flow-sack-classic|flow 1|rtos" 0
+value "2flow-sack-classic|flow 1|retrans" 36
+value "2flow-sack-classic|flow 1|mean_loss_period" 2.079758
+value "2flow-sack-classic|flow 1|mean_cwnd_at_loss" 58075.556
+value "2flow-sack-classic|flow 1|first_recovery" 10.346844
+value "2flow-sack-classic|jain" 0.992980
+meta run.2flow-sack-classic-s9.90 ./cubic_dumbbell --flows=2 --sack=1 --recovery=ns3::TcpClassicRecovery --start2=9.90 -> producer ns-3.46 cubic_dumbbell.cc cc=ns3::TcpCubic recovery=ns3::TcpClassicRecovery flows=2 queue=50 btl=10 btlDelay=20 access=10000 accessDelay=1 mss=1460 iw=10 sack=1 lt=0 hystart=1 window=[20,60)
+value "2flow-sack-classic-s9.90|flow 0|goodput_bps" 5708600.000000
+value "2flow-sack-classic-s9.90|flow 0|rx_total" 49083740
+value "2flow-sack-classic-s9.90|flow 0|mean_cwnd" 66585.462
+value "2flow-sack-classic-s9.90|flow 0|max_cwnd" 102200
+value "2flow-sack-classic-s9.90|flow 0|recoveries" 24
+value "2flow-sack-classic-s9.90|flow 0|rtos" 1
+value "2flow-sack-classic-s9.90|flow 0|retrans" 152
+value "2flow-sack-classic-s9.90|flow 0|mean_loss_period" 2.284081
+value "2flow-sack-classic-s9.90|flow 0|mean_cwnd_at_loss" 75007.500
+value "2flow-sack-classic-s9.90|flow 0|first_recovery" 1.335099
+value "2flow-sack-classic-s9.90|flow 1|goodput_bps" 4011788.000000
+value "2flow-sack-classic-s9.90|flow 1|rx_total" 22237260
+value "2flow-sack-classic-s9.90|flow 1|mean_cwnd" 47140.894
+value "2flow-sack-classic-s9.90|flow 1|max_cwnd" 78840
+value "2flow-sack-classic-s9.90|flow 1|recoveries" 26
+value "2flow-sack-classic-s9.90|flow 1|rtos" 1
+value "2flow-sack-classic-s9.90|flow 1|retrans" 45
+value "2flow-sack-classic-s9.90|flow 1|mean_loss_period" 1.905674
+value "2flow-sack-classic-s9.90|flow 1|mean_cwnd_at_loss" 52852.000
+value "2flow-sack-classic-s9.90|flow 1|first_recovery" 12.402782
+value "2flow-sack-classic-s9.90|jain" 0.970429
+meta run.2flow-sack-classic-s9.95 ./cubic_dumbbell --flows=2 --sack=1 --recovery=ns3::TcpClassicRecovery --start2=9.95 -> producer ns-3.46 cubic_dumbbell.cc cc=ns3::TcpCubic recovery=ns3::TcpClassicRecovery flows=2 queue=50 btl=10 btlDelay=20 access=10000 accessDelay=1 mss=1460 iw=10 sack=1 lt=0 hystart=1 window=[20,60)
+value "2flow-sack-classic-s9.95|flow 0|goodput_bps" 5263592.000000
+value "2flow-sack-classic-s9.95|flow 0|rx_total" 45433740
+value "2flow-sack-classic-s9.95|flow 0|mean_cwnd" 62017.334
+value "2flow-sack-classic-s9.95|flow 0|max_cwnd" 93440
+value "2flow-sack-classic-s9.95|flow 0|recoveries" 26
+value "2flow-sack-classic-s9.95|flow 0|rtos" 1
+value "2flow-sack-classic-s9.95|flow 0|retrans" 155
+value "2flow-sack-classic-s9.95|flow 0|mean_loss_period" 2.329452
+value "2flow-sack-classic-s9.95|flow 0|mean_cwnd_at_loss" 69307.059
+value "2flow-sack-classic-s9.95|flow 0|first_recovery" 1.335099
+value "2flow-sack-classic-s9.95|flow 1|goodput_bps" 4456796.000000
+value "2flow-sack-classic-s9.95|flow 1|rx_total" 25887260
+value "2flow-sack-classic-s9.95|flow 1|mean_cwnd" 52365.235
+value "2flow-sack-classic-s9.95|flow 1|max_cwnd" 73000
+value "2flow-sack-classic-s9.95|flow 1|recoveries" 22
+value "2flow-sack-classic-s9.95|flow 1|rtos" 0
+value "2flow-sack-classic-s9.95|flow 1|retrans" 36
+value "2flow-sack-classic-s9.95|flow 1|mean_loss_period" 2.079758
+value "2flow-sack-classic-s9.95|flow 1|mean_cwnd_at_loss" 58075.556
+value "2flow-sack-classic-s9.95|flow 1|first_recovery" 10.296377
+value "2flow-sack-classic-s9.95|jain" 0.993158
+meta run.2flow-sack-classic-s10.00 ./cubic_dumbbell --flows=2 --sack=1 --recovery=ns3::TcpClassicRecovery --start2=10.00 -> producer ns-3.46 cubic_dumbbell.cc cc=ns3::TcpCubic recovery=ns3::TcpClassicRecovery flows=2 queue=50 btl=10 btlDelay=20 access=10000 accessDelay=1 mss=1460 iw=10 sack=1 lt=0 hystart=1 window=[20,60)
+value "2flow-sack-classic-s10.00|flow 0|goodput_bps" 5268848.000000
+value "2flow-sack-classic-s10.00|flow 0|rx_total" 45495060
+value "2flow-sack-classic-s10.00|flow 0|mean_cwnd" 62022.860
+value "2flow-sack-classic-s10.00|flow 0|max_cwnd" 93440
+value "2flow-sack-classic-s10.00|flow 0|recoveries" 26
+value "2flow-sack-classic-s10.00|flow 0|rtos" 1
+value "2flow-sack-classic-s10.00|flow 0|retrans" 155
+value "2flow-sack-classic-s10.00|flow 0|mean_loss_period" 2.329452
+value "2flow-sack-classic-s10.00|flow 0|mean_cwnd_at_loss" 69307.059
+value "2flow-sack-classic-s10.00|flow 0|first_recovery" 1.335099
+value "2flow-sack-classic-s10.00|flow 1|goodput_bps" 4451540.000000
+value "2flow-sack-classic-s10.00|flow 1|rx_total" 25825940
+value "2flow-sack-classic-s10.00|flow 1|mean_cwnd" 52333.920
+value "2flow-sack-classic-s10.00|flow 1|max_cwnd" 73000
+value "2flow-sack-classic-s10.00|flow 1|recoveries" 22
+value "2flow-sack-classic-s10.00|flow 1|rtos" 0
+value "2flow-sack-classic-s10.00|flow 1|retrans" 36
+value "2flow-sack-classic-s10.00|flow 1|mean_loss_period" 2.079758
+value "2flow-sack-classic-s10.00|flow 1|mean_cwnd_at_loss" 58075.556
+value "2flow-sack-classic-s10.00|flow 1|first_recovery" 10.346844
+value "2flow-sack-classic-s10.00|jain" 0.992980
+meta run.2flow-sack-classic-s10.05 ./cubic_dumbbell --flows=2 --sack=1 --recovery=ns3::TcpClassicRecovery --start2=10.05 -> producer ns-3.46 cubic_dumbbell.cc cc=ns3::TcpCubic recovery=ns3::TcpClassicRecovery flows=2 queue=50 btl=10 btlDelay=20 access=10000 accessDelay=1 mss=1460 iw=10 sack=1 lt=0 hystart=1 window=[20,60)
+value "2flow-sack-classic-s10.05|flow 0|goodput_bps" 6252888.000000
+value "2flow-sack-classic-s10.05|flow 0|rx_total" 52539560
+value "2flow-sack-classic-s10.05|flow 0|mean_cwnd" 73044.400
+value "2flow-sack-classic-s10.05|flow 0|max_cwnd" 105120
+value "2flow-sack-classic-s10.05|flow 0|recoveries" 25
+value "2flow-sack-classic-s10.05|flow 0|rtos" 1
+value "2flow-sack-classic-s10.05|flow 0|retrans" 153
+value "2flow-sack-classic-s10.05|flow 0|mean_loss_period" 2.218679
+value "2flow-sack-classic-s10.05|flow 0|mean_cwnd_at_loss" 80557.647
+value "2flow-sack-classic-s10.05|flow 0|first_recovery" 1.335099
+value "2flow-sack-classic-s10.05|flow 1|goodput_bps" 3467500.000000
+value "2flow-sack-classic-s10.05|flow 1|rx_total" 18781440
+value "2flow-sack-classic-s10.05|flow 1|mean_cwnd" 40734.284
+value "2flow-sack-classic-s10.05|flow 1|max_cwnd" 71540
+value "2flow-sack-classic-s10.05|flow 1|recoveries" 27
+value "2flow-sack-classic-s10.05|flow 1|rtos" 0
+value "2flow-sack-classic-s10.05|flow 1|retrans" 47
+value "2flow-sack-classic-s10.05|flow 1|mean_loss_period" 1.871913
+value "2flow-sack-classic-s10.05|flow 1|mean_cwnd_at_loss" 44842.857
+value "2flow-sack-classic-s10.05|flow 1|first_recovery" 13.397707
+value "2flow-sack-classic-s10.05|jain" 0.924119
+meta run.2flow-sack-classic-s10.10 ./cubic_dumbbell --flows=2 --sack=1 --recovery=ns3::TcpClassicRecovery --start2=10.10 -> producer ns-3.46 cubic_dumbbell.cc cc=ns3::TcpCubic recovery=ns3::TcpClassicRecovery flows=2 queue=50 btl=10 btlDelay=20 access=10000 accessDelay=1 mss=1460 iw=10 sack=1 lt=0 hystart=1 window=[20,60)
+value "2flow-sack-classic-s10.10|flow 0|goodput_bps" 5271476.000000
+value "2flow-sack-classic-s10.10|flow 0|rx_total" 45566600
+value "2flow-sack-classic-s10.10|flow 0|mean_cwnd" 62035.932
+value "2flow-sack-classic-s10.10|flow 0|max_cwnd" 93440
+value "2flow-sack-classic-s10.10|flow 0|recoveries" 26
+value "2flow-sack-classic-s10.10|flow 0|rtos" 1
+value "2flow-sack-classic-s10.10|flow 0|retrans" 155
+value "2flow-sack-classic-s10.10|flow 0|mean_loss_period" 2.329452
+value "2flow-sack-classic-s10.10|flow 0|mean_cwnd_at_loss" 69307.059
+value "2flow-sack-classic-s10.10|flow 0|first_recovery" 1.335099
+value "2flow-sack-classic-s10.10|flow 1|goodput_bps" 4448912.000000
+value "2flow-sack-classic-s10.10|flow 1|rx_total" 25754400
+value "2flow-sack-classic-s10.10|flow 1|mean_cwnd" 52273.748
+value "2flow-sack-classic-s10.10|flow 1|max_cwnd" 73000
+value "2flow-sack-classic-s10.10|flow 1|recoveries" 22
+value "2flow-sack-classic-s10.10|flow 1|rtos" 0
+value "2flow-sack-classic-s10.10|flow 1|retrans" 36
+value "2flow-sack-classic-s10.10|flow 1|mean_loss_period" 2.079758
+value "2flow-sack-classic-s10.10|flow 1|mean_cwnd_at_loss" 58075.556
+value "2flow-sack-classic-s10.10|flow 1|first_recovery" 10.445375
+value "2flow-sack-classic-s10.10|jain" 0.992890
+meta run.2flow-sack-classic-s10.20 ./cubic_dumbbell --flows=2 --sack=1 --recovery=ns3::TcpClassicRecovery --start2=10.20 -> producer ns-3.46 cubic_dumbbell.cc cc=ns3::TcpCubic recovery=ns3::TcpClassicRecovery flows=2 queue=50 btl=10 btlDelay=20 access=10000 accessDelay=1 mss=1460 iw=10 sack=1 lt=0 hystart=1 window=[20,60)
+value "2flow-sack-classic-s10.20|flow 0|goodput_bps" 5264760.000000
+value "2flow-sack-classic-s10.20|flow 0|rx_total" 47001780
+value "2flow-sack-classic-s10.20|flow 0|mean_cwnd" 62319.148
+value "2flow-sack-classic-s10.20|flow 0|max_cwnd" 99280
+value "2flow-sack-classic-s10.20|flow 0|recoveries" 28
+value "2flow-sack-classic-s10.20|flow 0|rtos" 1
+value "2flow-sack-classic-s10.20|flow 0|retrans" 163
+value "2flow-sack-classic-s10.20|flow 0|mean_loss_period" 2.021597
+value "2flow-sack-classic-s10.20|flow 0|mean_cwnd_at_loss" 67087.000
+value "2flow-sack-classic-s10.20|flow 0|first_recovery" 1.335099
+value "2flow-sack-classic-s10.20|flow 1|goodput_bps" 4455628.000000
+value "2flow-sack-classic-s10.20|flow 1|rx_total" 24319220
+value "2flow-sack-classic-s10.20|flow 1|mean_cwnd" 53268.557
+value "2flow-sack-classic-s10.20|flow 1|max_cwnd" 90520
+value "2flow-sack-classic-s10.20|flow 1|recoveries" 22
+value "2flow-sack-classic-s10.20|flow 1|rtos" 1
+value "2flow-sack-classic-s10.20|flow 1|retrans" 43
+value "2flow-sack-classic-s10.20|flow 1|mean_loss_period" 2.227686
+value "2flow-sack-classic-s10.20|flow 1|mean_cwnd_at_loss" 56848.750
+value "2flow-sack-classic-s10.20|flow 1|first_recovery" 13.915596
+value "2flow-sack-classic-s10.20|jain" 0.993119

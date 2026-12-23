@@ -180,35 +180,40 @@ configuration models and a dozen others.
 ### The census (2026-12-23)
 
 Measured by `netlab_device_coverage_tests` on this machine, GCC 15.2.0, the development build
-(`-DCMAKE_BUILD_TYPE=Debug`, ASan and UBSan on). The second column is the MERGE of `main` at
-`e1029afa` (which carries `fddi_mac_v4`, the fifth 2026-12-22 move below) with branch
-`sim/bus-objects` (`eth_mac_v2`), measured on the merged tree on 2026-12-23 and not added up; the
-third column is `main` before that merge, the fifth the branch before it. The left-hand column
-is branch `sim/bus-devices` merged with the second, the fourth that branch before the merge.
-The test prints the whole census, so these figures are reproduced by running it.
+(`-DCMAKE_BUILD_TYPE=Debug`, ASan and UBSan on). The left-hand column is branch
+`sim/bus-devices` (bus transceivers in device documents) merged with the second column, which is
+the MERGE of `main` at `0a688ca3` (`fddi_mac_v4`, then `fddi_mac_interface`, `Plane`,
+`ip_traf_gen` and `ip_vpn_config`) with branch `sim/bus-objects` (`eth_mac_v2`); both were
+measured on their merged trees on 2026-12-23 and not added up. The third column is `main` at
+`0a688ca3`; the fourth `sim/bus-devices` merged with the previous `main`, `e1029afa`, earlier the
+same day; the fifth and sixth the two branches on their own. The test prints the whole census,
+so these figures are reproduced by running it.
 
-| | devices | `sim/bus-objects` merged with `main` | `main` with `fddi_mac_v4`, before that merge | bus transceivers in device documents, branch `sim/bus-devices`, before the merge | with `eth_mac_v2`, branch `sim/bus-objects`, before the merge | earlier on 2026-12-22, tree `3e82bf15` | on 2026-12-21, tree `21cbca89` |
-|---|---|---|---|---|---|---|---|
-| in the library | **401** | 401 | 401 | 401 | 401 | 401 | 401 |
-| **D0** module-less | **4** | 4 | 4 | 4 | 4 | 4 | 4 |
-| **D1** model-complete | **82** | 82 | 77 | 70 | 70 | 50 | 47 (33 before `tr_mac_op_v2`) |
-| **D2** buildable today | **78** | 73 | 73 | 66 | 61 | 46 | 44 (30; 8 before the transceiver mapping, below) |
-| **D3** exercised by a test | **78**, of which 6 have no exchange to make and the five coax devices are exercised only under the reference's order of one instant (below) | 73 | 73 | 66 | 61 | 46 | 44 |
-| partially covered | 237 | 237 | 242 | 249 | 249 | 255 | 257 |
-| no model at all | 82 | 82 | 82 | 82 | 82 | 96 | 97 |
-| exactly one model short | 60 | 60 | 65 | 71 | 71 | 91 | 87 |
-| ...of which D2 the moment that model lands | 49 | 49 | 49 | 60 | 60 | 75 | - |
-| ...of which transceiver-free | **36** | **36** | **36** | **36** | **36** | **36** | **36** |
+| | devices | `sim/bus-objects` merged with `main` at `0a688ca3` | `main` at `0a688ca3` | `sim/bus-devices` merged with `main` at `e1029afa` | bus transceivers in device documents, branch `sim/bus-devices`, alone | with `eth_mac_v2`, branch `sim/bus-objects`, alone | earlier on 2026-12-22, tree `3e82bf15` | on 2026-12-21, tree `21cbca89` |
+|---|---|---|---|---|---|---|---|---|
+| process models in the registry | **108** | 108 | 107 | 104 | 103 | 103 | 98 | - |
+| in the library | **401** | 401 | 401 | 401 | 401 | 401 | 401 | 401 |
+| **D0** module-less | **4** | 4 | 4 | 4 | 4 | 4 | 4 | 4 |
+| **D1** model-complete | **88** | 88 | 83 | 82 | 70 | 70 | 50 | 47 (33 before `tr_mac_op_v2`) |
+| **D2** buildable today | **84** | 79 | 79 | 78 | 66 | 61 | 46 | 44 (30; 8 before the transceiver mapping, below) |
+| **D3** exercised by a test | **84**, of which 6 have no exchange to make and the five coax devices are exercised only under the reference's order of one instant (below) | 79 | 79 | 78 | 66 | 61 | 46 | 44 |
+| partially covered | 234 | 234 | 239 | 237 | 249 | 249 | 255 | 257 |
+| no model at all | 79 | 79 | 79 | 82 | 82 | 82 | 96 | 97 |
+| exactly one model short | 54 | 54 | 59 | 60 | 71 | 71 | 91 | 87 |
+| ...of which D2 the moment that model lands | 43 | 43 | 43 | 49 | 60 | 60 | 75 | - |
+| ...of which transceiver-free | **33** | **33** | **33** | **36** | **36** | **36** | **36** | **36** |
 
 **The left-hand column is `sim/bus-devices` merged with the second, measured on the merged tree
-(2026-12-23), not added.** It is the second column with D2 and D3 73 -> 78, the five coax
-devices, and nothing else moving; the control 36.
+(2026-12-23), not added.** It is the second column with D2 and D3 79 -> 84, the five coax
+devices, and nothing else moving; the control 33, as on `main` (moved there by `Plane` and
+`ip_vpn_config`, which have no transceivers; the five coax devices have bus transceivers).
 
-**The second column, `main` and `sim/bus-objects`, is the sum of the two moves, and that it is was found by running it.** Registry
-102 -> 104; D1 65 -> 82 (the twelve FDDI devices and the five coax devices, which share no
-device); D2 61 -> 73, the twelve FDDI devices alone, because every one of the five coax devices
-carries bus transceivers; one short 76 -> 60 and partially covered 254 -> 237, seventeen leaving
-and `fddi_station_adv` joining; one-short D2 49 as on `main`. **The control did not move: 36.**
+**The second column is `main`'s figures and the five coax devices, and that it is was found by
+running it.** Against `main` at `0a688ca3`: registry 107 -> 108, D1 83 -> 88, one short 59 -> 54 and
+partially covered 239 -> 234 -- `ethcoax_station_adv` and the four `ethcoax<N>_bridge_adv`, which
+share no device with the models `main` added -- and D2, one-short D2, no model at all and the
+control (33, moved on `main` by `Plane` and `ip_vpn_config`) unchanged, because all five coax
+devices carry bus transceivers.
 
 **The bus-devices column (branch `sim/bus-devices`, 2026-12-23, measured on that branch from the
 `eth_mac_v2` column, before the merge, by `netlab_device_coverage_tests`, GCC 15.2.0 Debug ASan/UBSan; the
@@ -322,12 +327,16 @@ alone. It brought one support file with it, `fddi_addr_resolve_sup_v4`.
 - **What D3 means for the twelve.** Each is instantiated and run through the kernel with its
   transceiver statistics asked of the running modules (`ran` 53 -> 65, 1552 -> 1848 point
   transmitters and receivers), and each is joined to its twin by a link on its first FDDI port,
-  where the linked MAC of both settles in `SWITCHED` and becomes its bridge's one port. **They
-  do not complete a spanning tree**, and the case pins why: in the eight that reach it, the
-  bridge's first BPDU ends the run in the MAC's own words ("Unable to set field in new MAC
-  frame.") because our packet layer refuses the bridge identifier in a 16-bit address field
-  (finding K81); in the four `fddi*_switch_adv`/`fddi*_layer4_switch_adv` our bridge stops first
-  with two bridges at the same address, not looked into.
+  where the linked MAC of both settles in `SWITCHED` and becomes its bridge's one port. **Eight
+  complete a spanning tree** with their twin (root, root port, cost 19, both ports forwarding,
+  three BPDUs each way in the first second) since 2026-12-23: until then the bridge's first BPDU
+  ended the run in the MAC's own words ("Unable to set field in new MAC frame.") because our
+  packet layer refused the bridge identifier in a 16-bit address field, which the reference
+  stores whole (finding K81, closed, measured by one VM probe). The four
+  `fddi*_switch_adv`/`fddi*_layer4_switch_adv` still stop first, in our bridge, with both bridges
+  at -3: their node models put the bridge module before the MACs, and under this kernel's order
+  of one instant (finding K72) the bridge reads its ports before any MAC has registered an
+  address.
 - **The FDDI hubs are now evidence about FDDI.** `refport/tests/test_fddi_ring.cpp` puts
   stations running the reference's MAC on the reference's hub, one duplex link per port: every
   MAC sees no `MAC Parameters` at the far end, turns itself Shared as the source says a MAC
@@ -338,6 +347,56 @@ alone. It brought one support file with it, `fddi_addr_resolve_sup_v4`.
   and pins the refusal of two rings in two partitions (the model keeps network-wide state at
   file scope, finding K80). Times there are regression pins of this build, not reference figures,
   except the switched-mode delivery, which is the source's arithmetic.
+
+**Four moves on 2026-12-23, all models generated by `op_mko`, and the control moves for the
+first time.** Measured one at a time on the merge of `sim/fddi-stp` with `origin/main` of that
+day, by `netlab_device_coverage_tests` under GCC 15 Debug:
+
+- **`fddi_mac_interface`**, the layer between `fddi_station_adv`'s source and its MAC and the one
+  model that device lacked (`refport/ref/src/fddi_mac_interface.pr.c`, the same FSM as
+  `tr_mac_interface`): registry 103 -> 104, **D1 77 -> 78, D2 73 -> 74**, one short 65 -> 64,
+  one-short D2 49 -> 48, partial 242 -> 241, uncovered 82, the control 36 -> 36. D3: the device
+  runs through the kernel with its transceivers (`ran` 65 -> 66, 1848 -> 1849 point
+  transmitters and receivers), and two of them on a 100 Mbit/s link deliver to each other: 150
+  packets each in 0.5-2.0 s, every one after 14.9 us, which is (1000 + 160 bits) / 1e8 plus the
+  3.3 us the switched MAC adds (`fddi_mac_v4.pr.c`). Unlike its token-ring twin it picks the other
+  station as the destination -- the line that leaves `tr_mac_interface` at -4 (finding K76) seeds
+  its variable first here (`fddi_mac_interface.pr.c:409-413`). No reference run of two FDDI
+  stations exists; the delay is the source's arithmetic.
+- **`Plane`**, the one process of the HLA tutorial's `Plane` node (`refport/ref/src/Plane.pr.c`):
+  registry -> 105, **D1 -> 79, D2 -> 75**, one short -> 63, one-short D2 -> 47, partial 241,
+  uncovered 82 -> 81, and **the control 36 -> 35**: `Plane` has no transceiver, so it was one of
+  the 36 transceiver-free one-short devices, and completing it is that set's only change. D3 is
+  what the model does before its first regular interrupt: `init` keeps the node's object id and
+  the process waits. Its `.pr.m` asks for a regular interrupt every 1.0 s, whose one action,
+  `op_ima_obj_pos_get` (`Plane.pr.c:153`), is refused by name in this product (the reference's
+  last three results are geocentric coordinates, `refport/src/opnet_c_shim.cpp`), so a run past
+  1 s stops there, by name; `netlab_refport_refuses_plane_position` pins that.
+- **`ip_traf_gen`**, the raw-IP source and sink above `ip_encap_v4` (`refport/ref/src/ip_traf_gen.pr.c`):
+  registry -> 106, **D1 -> 81, D2 -> 77** -- `ethernet_ip_station_adv` and `ppp_ip_station_adv`,
+  which lacked only it -- one short -> 61, one-short D2 -> 45, partial -> 239, uncovered 81, the
+  control 35 (both have transceivers; `ran` -> 68, 1851 point transmitters and receivers). D3:
+  each device runs with the model in its `wait` state after registering, and
+  `refport/tests/test_ip_traf_gen.cpp` asserts what it does with what IP hands up (one delay
+  sample per packet, creation to arrival; the size, then 0). Its default is no flows, and **a flow
+  is refused by name**: reading one loads two distributions through `oms_dist_load`, whose first
+  call asks the kernel for the installation's PDF file names, `prg_tfile_name_list_get`
+  (`refport/ref/src/oms_dist_support.ex.c:525`), which this product does not have
+  (`netlab_refport_refuses_ip_traf_gen_flow`). Every model that loads an `oms_dist` distribution
+  through the reference's own `oms_dist_support` meets the same refusal.
+- **`ip_vpn_config`**, the VPN configuration object (`refport/ref/src/ip_vpn_config.pr.c`, with the
+  reference's `ip_vpn_support.ex.c` and `ip_vpn_conf_log_support.ex.c` taken verbatim): registry
+  -> 107, **D1 -> 83, D2 -> 79** -- the utility nodes `ip_vpn_config` and `IP VPN Config`, one
+  module each, so uncovered 81 -> 79 -- one short -> 59, one-short D2 -> 43, partial 239, and
+  **the control 35 -> 33** (no transceivers). D3: each runs to `parse` after five self
+  interrupts at t = 0, and `refport/tests/test_ip_vpn_config.cpp` asserts the maximum number of
+  tunnels it publishes (32, or the simulation attribute) and the empty tunnel list. A tunnel is
+  not exercised: its notification goes to the IP modules of the two end nodes, which is
+  `ip_rte_v4`'s VPN child and not in this product.
+
+The control's first moves, 36 -> 35 -> 33, are the three transceiver-free devices among these
+five models' (`Plane`, `ip_vpn_config`, `IP VPN Config`); it moved because those devices were
+completed, not because the transceiver mapping changed.
 
 **The last move, 2026-12-22, is one model and one device.** `tr_mac_interface`, the layer above
 the MAC in `tr_station_adv` and the only model that device lacked, is ported (how is in "The
@@ -864,7 +923,8 @@ mapping bought: it did not only move D2 from 8 to 30, it moved what the *next* m
 4/4 for each of the three hub models, 2/2 `ip_vpn_config`, 1/2 `oms_resource_manager`, and **0/5
 `eth_mac_v2`, 0/2 `wlan_dispatch`** - those last two are the devices whose transceivers the mapping
 still refuses, so their model landing would move D1 and not D2. The test prints this breakdown and
-pins the three totals.)
+pins the three totals. The five `eth_mac_v2` devices are D2 since branch `sim/bus-devices` mapped
+a bus transceiver, above; the ranking is that of the day it was taken.)
 The 36 transceiver-free ones are still the cheapest - single-processor configuration,
 attribute-definer and visualisation nodes (`ip_attribute_definer`, `qos_attribute_definer`,
 `oms_failrec`, the eight `ovis_anim_*`) with one small model each and no media at all. Note what the two
