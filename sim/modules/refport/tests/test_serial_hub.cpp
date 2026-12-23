@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <utility>
 #include <string>
 #include <vector>
@@ -37,7 +38,31 @@ namespace {
 constexpr double kRate = 1e6;           // bits/s on every link
 constexpr double kDelay = 0.001;        // s, each way
 constexpr std::uint64_t kPayload = 8000;
-constexpr std::uint64_t kDgramBits = kPayload + 160;  // the IP header, 20 bytes
+
+// A transceiver, as tests/test_tr_hub.cpp has it: what arrives on a stream leaves on output 0.
+class Relay final : public Process {
+public:
+    const FsmDef& fsm() const override {
+        static const FsmDef def = [] {
+            FsmDef d;
+            d.model = "test_serial_relay";
+            d.initial = "idle";
+            d.states = {{"idle", false, "", "pass", "pass a packet on"}};
+            d.transitions = {{"idle", "idle", "", "", "tr_0"}};
+            d.intrpts.begsim = true;
+            return d;
+        }();
+        return def;
+    }
+    void bind(Binder& b) override { b.exec("pass", &Relay::pass); }
+
+private:
+    void pass() {
+        const Interrupt& in = intrpt();
+        if (in.type != IntrptType::Stream) return;
+        if (auto pk = kp::op_pk_get(in.strm)) (void)kp::op_pk_send(std::move(*pk), 0);
+    }
+};
 
 // One scripted transmission from a router's transport.
 it::SendSpec send(double at, std::string dest, int count = 1, double interval = 0) {
@@ -70,24 +95,43 @@ struct HubRun {
 // The hub's node as the library's serial switches have it: the hub process between a receiver and
 // a transmitter per port, receiver p on the hub's input stream p and the hub's output stream p on
 // transmitter p (sim/modules/model/library/devices/ip.json, serial_switch).
+//
+// `hub_first` creates the hub's node before the routers'. Under the kernel's default event order
+// (EventOrder::Source: same-time events by the id of the module that scheduled them) that decides
+// whether the hub's four zero-time waits come before or after IP's own five -- finding K72.
 HubRun run_hub(const std::vector<Router>& routers, std::uint32_t partitions = 1, std::uint32_t threads = 1,
-               kernel::PartitionId hub_partition = 0) {
+               kernel::PartitionId hub_partition = 0, bool hub_first = false) {
     it::Topology topo(NetworkConfig{.seed = 1, .partitions = partitions, .threads = threads});
     Network& net = topo.net();
-    REQUIRE(refport::register_ref_models(net.models()).has_value());
+    // The harness has registered this product's IP, whose `ip_encap_v4` the reference's of the same
+    // name cannot replace: register_ref_models reports that one refusal and adds everything else.
+    (void)refport::register_ref_models(net.models());
+    REQUIRE(net.models().find("serial_hub") != nullptr);
+    REQUIRE(net.models().add("test_serial_relay", [] { return std::unique_ptr<Process>(std::make_unique<Relay>()); }));
 
-    const ObjId hub_node = *net.add_node("switch", hub_partition);
-    ModuleAttrs a;
-    a.process_model = "serial_hub";
-    const ObjId hub = *net.add_module(hub_node, "hub", ModuleKind::Processor, a);
-    std::vector<ObjId> hub_tx, hub_rx;
     ModuleAttrs t;
-    for (int p = 0; p < 4; ++p) {
-        hub_tx.push_back(*net.add_module(hub_node, "pt_" + std::to_string(p), ModuleKind::PtTx, t));
-        hub_rx.push_back(*net.add_module(hub_node, "pr_" + std::to_string(p), ModuleKind::PtRx, t));
-        REQUIRE(net.add_stream(hub, hub_tx.back(), StreamAttrs{.src_index = p, .dest_index = 0}).has_value());
-        REQUIRE(net.add_stream(hub_rx.back(), hub, StreamAttrs{.src_index = 0, .dest_index = p}).has_value());
-    }
+    t.process_model = "test_serial_relay";
+    ObjId hub = kInvalidObjId;
+    std::vector<ObjId> hub_tx, hub_rx;
+    const auto add_hub = [&] {
+        const ObjId hub_node = *net.add_node("switch", hub_partition);
+        ModuleAttrs a;
+        a.process_model = "serial_hub";
+        hub = *net.add_module(hub_node, "hub", ModuleKind::Processor, a);
+        for (int p = 0; p < 4; ++p) {
+            hub_tx.push_back(*net.add_module(hub_node, "pt_" + std::to_string(p), ModuleKind::PtTx, t));
+            hub_rx.push_back(*net.add_module(hub_node, "pr_" + std::to_string(p), ModuleKind::PtRx, t));
+            REQUIRE(net.add_stream(hub, hub_tx.back(), StreamAttrs{.src_index = p, .dest_index = 0}).has_value());
+            REQUIRE(net.add_stream(hub_rx.back(), hub, StreamAttrs{.src_index = 0, .dest_index = p}).has_value());
+        }
+    };
+    if (hub_first) add_hub();
+    struct Ends {
+        ObjId tx, rx;
+        int port;
+        std::string name;
+    };
+    std::vector<Ends> ends;
     LinkAttrs la;
     la.data_rate = kRate;
     la.delay = SimTime::from_seconds(kDelay);
@@ -106,8 +150,12 @@ HubRun run_hub(const std::vector<Router>& routers, std::uint32_t partitions = 1,
         REQUIRE(in.has_value());
         net.set_attr(*out, "ip addr index", AttrValue{std::int64_t{0}});
         net.set_attr(*in, "ip addr index dest", AttrValue{std::int64_t{0}});
-        const auto at = static_cast<std::size_t>(r.port);
-        REQUIRE(net.add_link("l_" + r.name, LinkEnds{tx, rx, hub_tx[at], hub_rx[at]}, la).has_value());
+        ends.push_back({tx, rx, r.port, r.name});
+    }
+    if (!hub_first) add_hub();
+    for (const Ends& e : ends) {
+        const auto at = static_cast<std::size_t>(e.port);
+        REQUIRE(net.add_link("l_" + e.name, LinkEnds{e.tx, e.rx, hub_tx[at], hub_rx[at]}, la).has_value());
     }
     HubRun out;
     out.ran = static_cast<bool>(topo.run(SimTime::from_seconds(5.0)));
@@ -133,8 +181,11 @@ std::vector<Router> three_routers() {
     };
 }
 
-// One hop: the datagram's bits at the link's rate, then the link's delay.
-constexpr double kHop = static_cast<double>(kDgramBits) / kRate + kDelay;
+// One hop is the link's delay and nothing else. This product's link carries a packet with its
+// propagation delay only (process/tests/test_links.cpp, "a duplex link carries..."); the time a
+// transmitter takes is its process model's, and the transceivers here are Relay, which takes none.
+// The serial hub itself spends no time either: it sends at once (:305-326).
+constexpr double kHop = kDelay;
 
 }  // namespace
 
@@ -147,9 +198,10 @@ TEST_CASE("serial_hub sends a datagram to the one linked router whose interface 
     INFO("errors: " << joined(r.errors));
     REQUIRE(r.ran);
     CHECK(r.errors.empty());
-    // :796-830 four zero-time waits, then init_start reads the routers' tables and moves to pkt_fwd.
+    // :806-836 four zero-time waits, then init_start reads the routers' tables (ip_hub_initialize,
+    // :146-234) and moves to pkt_fwd.
     CHECK(r.hub_state == "pkt_fwd");
-    // :270-287 the next hop is the destination's own address (each is on the hub's /24), whose
+    // :256-281 the next hop is the destination's own address (each is on the hub's /24), whose
     // table has ONE stream, the port of the router that owns it; the datagram leaves on it alone.
     REQUIRE(r.rx.at("r2").size() == 1);
     CHECK(r.rx.at("r2")[0].src.to_string() == "10.0.0.1");
@@ -168,7 +220,7 @@ TEST_CASE("serial_hub copies a subnet broadcast to every linked router but the s
     INFO("errors: " << joined(r.errors));
     REQUIRE(r.ran);
     CHECK(r.errors.empty());
-    // :376-391 every interface adds its port to its subnet's broadcast entry; :273-286 a copy goes
+    // :429-450 every interface adds its port to its subnet's broadcast entry; :302-326 a copy goes
     // to each entry that is not the input stream, so r1 and r3 each get one and r2 none back.
     CHECK(r.rx.at("r1").size() == 1);
     CHECK(r.rx.at("r3").size() == 1);
@@ -190,7 +242,7 @@ TEST_CASE("serial_hub destroys a datagram whose next hop no linked router owns, 
     REQUIRE(r.ran);
     CHECK(r.errors.empty());
     for (const char* n : {"r1", "r2", "r3"}) CHECK(r.rx.at(n).empty());
-    // :258-264 no table for the next hop: ip_hub_no_route_log_write (:493-526), then destroyed.
+    // :283-291 no table for the next hop: ip_hub_no_route_log_write (:493-526), then destroyed.
     const auto logged = std::count_if(r.logs.begin(), r.logs.end(), [](const std::string& l) {
         return l.find("destined to (20.0.0.1)") != std::string::npos &&
                l.find("next hop address of (10.0.0.9)") != std::string::npos;
@@ -222,6 +274,29 @@ TEST_CASE("serial_hub forwards the same way at every thread count and partitioni
         REQUIRE(r.ran);
         CHECK(key(r) == key(base));
     }
+}
+
+TEST_CASE("serial_hub created before its routers reads their tables before IP has built them (K72)",
+          "[refport][pr][generated][serial_hub][K72]") {
+    auto routers = three_routers();
+    routers[0].sends = {send(1.0, "10.0.0.2")};
+    const HubRun r = run_hub(routers, 1, 1, 0, /*hub_first=*/true);
+    INFO("errors: " << joined(r.errors));
+    REQUIRE(r.ran);
+    CHECK(r.errors.empty());
+    CHECK(r.hub_state == "pkt_fwd");
+    // KNOWN WRONG, pinned: the same exchange as the first case, with only the order of creation
+    // changed. The hub's module has the lower id, so under EventOrder::Source every one of its
+    // zero-time self interrupts runs before any of IP's, ip_support_module_data_get finds three
+    // empty interface tables and answers OPC_NIL (src/ref_ip_support.cpp), and the hub knows no
+    // address: the datagram is destroyed at :283-291 with the no-route log line. Under
+    // NETLAB_EVENT_ORDER=lineage, the reference's order, the waits interleave with IP's and the
+    // case delivers; this test is run under the default order only.
+    CHECK(r.rx.at("r2").empty());
+    const auto logged = std::count_if(r.logs.begin(), r.logs.end(), [](const std::string& l) {
+        return l.find("destined to (10.0.0.2)") != std::string::npos;
+    });
+    CHECK(logged == 1);
 }
 
 // Run by ctest through tests/expect_abort.cmake (netlab_refport_refuses_serial_hub_cross_partition).

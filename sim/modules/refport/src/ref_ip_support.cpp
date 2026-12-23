@@ -801,6 +801,10 @@ struct IpRteViews {
     std::mutex m;
     std::uint64_t epoch = 0;
     std::map<::Objid, ::IpT_Rte_Module_Data*> by_node;
+    // The last run's views are released with the cache at exit, not left to the sanitiser.
+    ~IpRteViews() {
+        for (auto& [node, view] : by_node) netlab_ref_ip_rte_view_destroy(view);
+    }
 };
 IpRteViews& ip_rte_views() {
     static IpRteViews v;

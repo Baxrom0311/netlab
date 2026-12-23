@@ -148,6 +148,10 @@ extern "C" const char* __lsan_default_suppressions() {
            // docsis_attribute_definer.pr.c:254-255); a modulation row's overhead names (:1031)
            // are looked up and dropped. No termination block frees the rest.
            "leak:docsis_attribute_definer.pr.c\n"
+           // serial_hub's forwarding table, its stream tables (ref/src/serial_hub.pr.c:192, :592)
+           // and every one a duplicate address replaces (:404-421): the model has no termination
+           // block and nothing removes an entry
+           "leak:serial_hub.pr.c\n"
            ;
 }
 
