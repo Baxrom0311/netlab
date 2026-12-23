@@ -167,6 +167,37 @@ TEST_CASE("op_ev_state, op_ev_src_id and op_ev_ici read the event's own record")
     CHECK(failed.empty());
 }
 
+TEST_CASE("op_ev_state of a forced interrupt, read through op_ev_current, is the state installed for it") {
+    // The IP observer's idiom (ip/ip_observer.pr.c:314-316) and rrp_mgr's reading of it
+    // (refport/ref/src/rrp_mgr.pr.c:267-270).
+    Network net({.seed = 1});
+    auto a = add_scripted(net, "a");
+    auto b = add_scripted(net, "b");
+    (void)add_proc(net, "n", "a", "a");
+    const ObjId bm = add_proc(net, "n", "b", "b");
+    int state_object = 7;
+    void* seen = nullptr;
+    KpError other = KpError::NotFound;
+    bool forced_ok = false;
+    // From a self interrupt after begsim, so that b has left its initial state.
+    a->on_init = [&](Process&) { REQUIRE(op_intrpt_schedule_self(ms(500), 1)); };
+    a->on_intrpt = [&](Process&, const Interrupt& in) {
+        if (in.type != IntrptType::Self) return;
+        REQUIRE(op_ev_state_install(&state_object));
+        forced_ok = op_intrpt_force_remote(-9001, bm).has_value();
+        REQUIRE(op_ev_state_install(nullptr));
+    };
+    b->on_intrpt = [&](Process&, const Interrupt& in) {
+        if (in.type != IntrptType::Remote) return;
+        seen = op_ev_state(*op_ev_current()).value_or(nullptr);
+        other = op_ev_state(Evhandle{}).error();
+    };
+    REQUIRE(net.run_until(sec(1)));
+    CHECK(forced_ok);
+    CHECK(seen == &state_object);
+    CHECK(other == KpError::InvalidHandle);  // only the current event's own handle answers
+}
+
 TEST_CASE("op_intrpt_port_register and op_intrpt_type_register route to a child process") {
     // A process created with op_pro_create enters its own forced initial state on its first
     // invocation, so each child here is invoked once before the routed interrupts arrive.

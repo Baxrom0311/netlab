@@ -396,6 +396,17 @@ struct EvRecord {
 // op_ev_current, `rip/rip_ng.pr.c:1183` reads the ICI of a timer it scheduled earlier; both forms
 // resolve here.
 KpResult<EvRecord> ev_record(ProcessorModule& m, const Evhandle& h) {
+    // A forced interrupt is delivered inside the call that raised it and has no event record of
+    // the scheduler's, so op_ev_current hands back a handle with no id. It is still the current
+    // event, and the reference reads its state through it: the IP observer forces a remote
+    // interrupt on each client with the client's record installed as the event state
+    // (ip/ip_observer.pr.c:314-316), and rrp_mgr reads it as `op_ev_state (op_ev_current ())`
+    // (ref/src/rrp_mgr.pr.c:267-270). Answered for exactly the current forced interrupt's handle.
+    if (const Interrupt* in = m.current_interrupt(); in && in->ev_id == 0 && !h.valid()) {
+        const Evhandle cur = m.current_evhandle();
+        if (cur == h && cur.time == h.time && cur.type == h.type && cur.code == h.code)
+            return EvRecord{in->state, in->source, in->ici ? &*in->ici : nullptr};
+    }
     if (!h.valid()) return kp_fail(KpError::InvalidHandle);
     if (const Interrupt* in = m.current_interrupt(); in && m.current_evhandle() == h)
         return EvRecord{in->state, in->source, in->ici ? &*in->ici : nullptr};
