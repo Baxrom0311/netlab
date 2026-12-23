@@ -4049,8 +4049,10 @@ should not spend it again.
   - **A case that never tested its name:** "MEASURE: wireless cost when nobody can decode"
     delivered 1 323 MSDUs at 32 stations before the fix and 1 768 after. It was rebuilt with every
     neighbour 1600 m away, and now asserts 0 delivered.
-  - **Validation:** no case with a reference column runs a radio. `wlan-dcf-two-station` is
-    `Pending`, and `netlab_validate_suite` was run to confirm nothing else moved (section 13.7).
+  - **Validation:** no case with a reference column runs a radio: `wlan-dcf-two-station` is
+    `Pending`, and no registered case drives the wireless pipeline, so no validation statistic
+    can depend on the ber stage. `netlab_validate_suite` and the collisions gate passed on the
+    fixed tree (section 13.7).
 - **Tests:** `netlab_wireless_tests "[W27]"` ("W27: the default ber stage is wlan_ber.ps.c - the
   curve by the transmission's rate, plus 10 log10(11e6 / rate) below 6 Mbit/s and at 11") checks
   the curve, the gain and the ber at 161 SNRs for each of 18 rates, including the degenerate ones.

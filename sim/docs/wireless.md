@@ -2078,6 +2078,12 @@ SNR of about 8.4 to 8.6 dB. There the textbook `dpsk` gave about 5e-4 per bit an
 `cck_11` gives 4.8e-6 to 2.1e-6 (its 8.25 and 8.5 dB samples), so a 1500-byte frame goes from
 almost always lost to almost always received.
 
+**Validation cases.** No validation case moved, and none could: the one wireless case,
+`wlan-dcf-two-station`, is `Pending` with no runner, and no registered case drives the wireless
+pipeline. `netlab_validate_suite` passed in 2 382 s and `netlab_validate_case_eth_coax_collisions`
+in 2 816 s, in the full GCC ctest of `c048ada8` (W27 merged with origin/main `1fb33b5d`, Debug with
+ASan and UBSan, GCC 15.2.0, 2026-12-23, at a load average of 30 to 50).
+
 ### 13.8 Tests and cost
 
 `netlab_wireless_tests "[error-rate]"`: **11 test cases, 31 158 assertions, all passing** in
