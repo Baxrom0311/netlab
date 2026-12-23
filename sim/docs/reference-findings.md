@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 63
+    open findings: 71
 
 ## Settled by a reading, and NOT a finding
 
@@ -4120,6 +4120,222 @@ should not spend it again.
 - **Observable:** every netmodel radio receiver with the default processing gain and a bandwidth
   above its data rate. The WLAN is not affected, because `wlan_ber.ps.c` computes its own gain and
   never reads this one (W27).
+
+### W40 — no contention window follows an acknowledged frame when the queue is empty; the reference backs off after every one
+
+- **Module:** wireless
+- **Status:** open 2026-12-23, VERIFIED. Both sides were read and both were measured, at two
+  operating points: the validation case `wlan-dcf-two-station` (twenty runs of the reference) and
+  one probe run with the interarrival shortened to 800 us. Not fixed: it changes the timing of
+  every station that is offered traffic faster than about one MSDU a millisecond, and the brief
+  that found it was to compare, not to change the MAC.
+- **Reference:** `wireless_lan/wlan_mac.pr.c` (the generated C, kept at
+  `~/netlab-oracles/opnet/generated-pr/`):
+  - `:229-231`: `FRAME_TO_TRANSMIT` is true while `wlan_flags->cw_required` is, so
+    `FRM_END_TO_DEFER` (`:333`) is taken with nothing queued;
+  - `:5647-5648`: the ACK of an MSDU's last fragment sets `cw_required` ("we need to back-off for
+    a contention window period"); `:3106` does so for a broadcast frame and `:6590` for a dropped
+    one, with the comment that this "prevents us going to IDLE state (if higher layer data queue
+    is empty) and then may attempt to transmit a packet without waiting for a full backoff
+    period";
+  - `:6467-6474`: the deference then sets `perform_cw` and waits `nav_duration + difs_time`;
+  - `:7738-7780`: BKOFF_NEEDED draws `floor (op_dist_uniform (cw_min + 1))` slots, schedules
+    `WlanC_CW_Elapsed` and writes `Backoff Slots (slots)`;
+  - `:8045-8052`: `CW_COMPLETED` clears both flags, and only then can the station be IDLE.
+- **Ours:** `sim/modules/wireless/src/mac.cpp:1581` sets `need_backoff_` in `on_success`, and
+  nothing waits on it: `:1720` (`c_frm_end_defer`) leaves FRM_END for DEFER only when
+  `c_frame_to_transmit()` (`:1682`) sees a frame, a response or a beacon. With the queue empty the
+  station takes the default arc to IDLE, and `:90` sends the next MSDU from IDLE at once if the
+  medium has been idle for a DIFS (`:167`).
+- **What differs:** the reference owes a contention window after every successful, broadcast or
+  dropped frame and pays it immediately; ours pays it only when the next frame is already waiting
+  at the end of the exchange. An MSDU that arrives during the window the reference is counting
+  waits for the rest of it there, and is sent at once here.
+- **Observable:** `Wireless Lan.Backoff Slots (slots)`, `Media Access Delay (sec)`, `Delay (sec)`
+  and the saturation throughput of any station whose queue empties between frames. MEASURED
+  2026-12-23, Debug build with ASan and UBSan, GCC 15.2.0, against the reference's runs of the
+  same day:
+  - one MSDU every 10 ms (the validation case, 90 s windows, twenty runs): the reference writes
+    `Backoff Slots` 100.0011 times a second with a mean of 15.48 slots, and ours 0.0033 times a
+    second - only after its six retransmissions. Everything else agrees, because 10 ms is longer
+    than any window;
+  - one MSDU every 800 us (probe, seed 1415, 2 s): the reference wrote `Backoff Slots` 1944
+    times, sent the second MSDU 327.339 us after it arrived (it arrived 132.7 us into a window of
+    23 slots), reached a media access delay of 0.2532 s and delivered 1945 of 2376 MSDUs. Ours
+    wrote it 0 times, has a media access delay of 0 on every frame and delivered 2375.
+- **Tests:** `netlab_wireless_tests "[w40]"` pins our side of the 800 us probe, with the
+  reference's figure beside each number; the case's `Backoff Slots (slots)|count-per-time` line
+  fails for this reason and is counted in the case's gate.
+
+### W41 — the Sent statistics are written with the MAC frame's bits; the reference's packet carries the PLCP overhead as bits, and that total is what it writes
+
+- **Module:** wireless
+- **Status:** open 2026-12-23, VERIFIED, both sides read and measured. This also corrects a
+  statement shipped with finding W2's fix, which is why it is not fixed in passing: see the last
+  paragraph of **What differs**.
+- **Reference:** `wireless_lan/wlan_mac.pr.c` (the generated C, function `wlan_frame_transmit`):
+  - `:3084-3085`: `total_plcp_overhead = PLCP_OVERHEAD_DATA (...)` and `bulk_size =
+    total_plcp_overhead * operational_speed - WLANC_DEFAULT_PLCP_OVERHEAD` - the preamble and PLCP
+    header, a TIME, are put into the packet as bits at the frame's own rate;
+  - `:3383`: the same for an ACK at its own `tx_data_rate`, `:3525` for an RTS, `:3574` and
+    `:3691` for a CTS;
+  - `:3138-3145`: `total_pk_size = op_pk_total_size_get (...)` is the value written to `Data
+    Traffic Sent (bits/sec)`, and `total_pk_size / operational_speed` is the span to the zero.
+- **Ours:** `sim/modules/wireless/src/mac.cpp:1015` (`note_sent`) is called with `mac_bits` at
+  `:1266`, with `kAckBits` or `kCtsBits` at `:1193`, with `kRtsBits` at `:1238` and with the bare
+  beacon and association sizes at `:1203` and `:1212`.
+- **What differs:** the value. A 1000-bit MSDU at 11 Mbit/s with the long preamble is 1000 + 224 +
+  192e-6 x 11e6 = 3336 bits in the reference and 1224 here; an ACK at 1 Mbit/s is 112 + 192 = 304
+  there and 112 here. The span is the same on both sides, the frame's whole air time.
+  **Correction to W2.** The deviation recorded with W2's fix, and repeated in the comment above
+  `note_sent`, says the reference's span "excludes the PLCP preamble" because its packet "carries
+  only the 57-bit `WLANC_DEFAULT_PLCP_OVERHEAD`". The capture says otherwise: the reference's
+  rectangle is 303.273 us long for the data frame and 304 us for the ACK, which is the whole air
+  time, and its height is the total above. The 57 bits are what `bulk_size` is reduced by, not
+  what the packet carries.
+- **Observable:** `Data Traffic Sent (bits/sec)`, `Control Traffic Sent (bits/sec)` and
+  `Management Traffic Sent (bits/sec)` on every station. MEASURED 2026-12-23 (same builds as W40),
+  twenty runs a side: data sent by `a` 333 604 bit/s in the reference and 122 404 here; control
+  sent by `b` 30 400 and 11 200.
+- **Tests:** `netlab_wireless_tests "[w41]"`; two lines of the case fail for this reason.
+
+### W42 — a received frame is counted at the size the medium charged it, which for a frame sent below the channel's rate is its air time at the channel's rate
+
+- **Module:** wireless
+- **Status:** open 2026-12-23, VERIFIED, both sides read and measured. Not fixed: the charged size
+  is how this module's medium keeps a slow frame on the air for the right time (fact 10 of
+  `sim/docs/wireless.md`), so the fix is to carry the frame's own size beside it, and W41 wants
+  the same number.
+- **Reference:** `wireless_lan/wlan_mac.pr.c:4848-4849` (the generated C): `rcvd_pk_size =
+  op_pk_total_size_get (wlan_rcvd_frame_ptr)` and `rx_start_time = current_time - rcvd_pk_size /
+  rcvd_frame_drate`. The packet's total is the sender's (finding W41): 304 bits for an ACK sent at
+  1 Mbit/s.
+- **Ours:** `sim/modules/wireless/src/mac.cpp:690` passes `pk.size_bits()` to `note_rcvd`, and
+  that size was set by `charge_air_time` (`sim/modules/wireless/src/frames.cpp:157`, called from
+  `sim/modules/wireless/src/mac.cpp:1272`) to the frame's air time multiplied by the station's CHANNEL rate.
+- **What differs:** for a frame sent at the channel's rate, nothing: 3336 on both sides. For one
+  sent slower - every control frame of an 11 Mbit/s station, at the 1 Mbit/s control rate - ours
+  is the air time at the wrong rate: 304 us x 11e6 = 3344 bits where the reference has 304.
+- **Observable:** `Control Traffic Rcvd (bits/sec)` and `Management Traffic Rcvd (bits/sec)`
+  wherever the control rate is below the data rate, by the ratio of the two rates. MEASURED
+  2026-12-23, twenty runs a side: control received by `a` 30 400 bit/s in the reference and
+  334 400 here, a factor of 11.
+- **Tests:** `netlab_wireless_tests "[w42]"`; one line of the case fails for this reason.
+
+### W43 — AP Connectivity is 0 or 1 here; the reference writes -1 for an ad-hoc station and the BSS identifier for an infrastructure one
+
+- **Module:** wireless
+- **Status:** open 2026-12-23, VERIFIED for the ad-hoc value, which was measured on both sides;
+  the infrastructure value was read from the reference's source and not measured.
+- **Reference:** `wireless_lan/wlan_mac.pr.c:8580` (the generated C) writes `bss_id` when the
+  station belongs to an infrastructure BSS, `:8598` writes `WLANC_AP_UNCONNECTED` when it belongs
+  to an independent one, `:6912` writes it again when a roaming station loses its access point and
+  `:8979` writes the new BSS identifier when it finds another. `include/wlan_support.h:143`
+  defines `WLANC_AP_UNCONNECTED` as -1.
+- **Ours:** `sim/modules/wireless/src/mac.cpp:327` writes 1 for an access point and 0 for
+  anything else at initialisation, and `:767` writes 1 when a station hears its access point's
+  beacon.
+- **What differs:** the statistic is a flag here and an identifier there, and the value that means
+  "none" is 0 here and -1 there. BSS 0 is a legal identifier in the reference.
+- **Observable:** `Wireless Lan.AP Connectivity` on every station. MEASURED 2026-12-23: one sample
+  at t = 0 on both sides, -1 in each of the reference's twenty runs and 0 in each of ours.
+- **Tests:** `netlab_wireless_tests "[w43]"`; one line of the case fails for this reason.
+
+### W44 — the WLAN transceivers produce four of the reference's thirteen channel statistics
+
+- **Module:** wireless
+- **Status:** open 2026-12-23, VERIFIED by the capture on the reference's side and by the
+  registrations on ours. Nothing is wrong in what is produced; nine statistics are missing.
+- **Reference:** `wlan_station_adv.nd.m`, the node model: channel 0 of its `wlan_port_rx0` and
+  `wlan_port_tx0`. The statistics are the kernel's own for any radio channel, not the MAC's. The
+  result file of one run of the capture holds, per receiver channel, `received power (W)`,
+  `signal/noise ratio (dB)`, `bit error rate`, `bit errors per packet`, `packet loss ratio`,
+  `collision status`, `busy`, `throughput (bits/sec)` and `throughput (packets/sec)` under `radio
+  receiver.`, and per transmitter channel `busy`, `throughput (bits/sec)`, `throughput
+  (packets/sec)` and `utilization` under `radio transmitter.`. (A receiver `utilization` was
+  probed too and the result file holds none.)
+- **Ours:** `sim/modules/wireless/src/medium.cpp:300` registers `radio transmitter.busy` and
+  `:531-540` register `radio receiver.received power (W)`, `busy` and `signal/noise ratio (dB)`.
+  netmodel's own radio pipeline has the rest (`sim/docs/netmodel.md`, the statistics table); this
+  module's transceivers do not go through it.
+- **What differs:** nine statistics a reference WLAN node produces have no counterpart: the
+  receiver's bit error rate, bit errors per packet, packet loss ratio, collision status and two
+  throughputs, and the transmitter's two throughputs and utilization.
+- **Observable:** those nine names, on every WLAN node. In the capture they are the only direct
+  evidence of where an error fell - `bit errors per packet` is what showed that both of the
+  reference's retransmissions were data frames and none an ACK (finding W47). The values, for
+  whoever adds them: the throughputs are the rectangles of findings W2 and W41 (3336 and 304 bits,
+  1 packet), utilization is 100 while the transmitter is busy, bit error rate is the errors
+  drawn over the packet's bits, 1/3336 on the two frames that had one, and collision status is a
+  single 0 at t = 0 where nothing ever overlapped.
+- **Tests:** `netlab_wireless_tests "[w44]"` pins the nine as absent.
+
+### W45 — the reference's SNR and bit-error-rate vectors return to undefined at the end of each reception; ours holds the last value
+
+- **Module:** wireless
+- **Status:** open 2026-12-23, VERIFIED by measurement on both sides. Low consequence, recorded
+  because a time-average of the two vectors differs by a factor of thirty.
+- **Reference:** `wlan_station_adv.nd.m`, channel 0 of `wlan_port_rx0`, statistic `radio
+  receiver.signal/noise ratio (dB)`, as the capture's export shows it: a value at the instant a
+  reception starts and an `Undefined` entry at the instant it ends (0.10000003333333334 s
+  47.456521479187998, 0.10030330606060606 s Undefined, and so on: two entries a frame).
+  `bit error rate` has the same shape.
+- **Ours:** `sim/modules/wireless/src/medium.cpp:658` writes one sample a reception and nothing at
+  its end.
+- **What differs:** the reference's vector is defined only while a packet is being received.
+  `netlab-validate`'s reader drops `Undefined` entries, so a sample mean agrees (47.4565 dB on
+  both sides, a line of the case) and anything weighted by time does not.
+- **Observable:** the time-average of `radio receiver.signal/noise ratio (dB)`: 1.4392 dB in the
+  reference at `b` over the case's window, the value weighted by the 3.03 % of the time a frame is
+  arriving, and 47.4565 dB here. Also what a plot of the vector looks like.
+- **Tests:** `netlab_wireless_tests "[w45]"` pins one sample a frame.
+
+### W46 — Management Traffic Sent is registered on every station here, and only on access points in the reference
+
+- **Module:** wireless
+- **Status:** open 2026-12-23, VERIFIED, read and measured on both sides.
+- **Reference:** `wireless_lan/wlan_mac.pr.c:1388-1392` (the generated C): "Register management
+  traffic sent statistics only for APs", inside `if (ap_flag == OPC_BOOLINT_ENABLED)`. The two
+  Rcvd statistics are registered unconditionally at `:1376-1377`.
+- **Ours:** `sim/modules/wireless/src/mac.cpp:302` and `:303` register both on every MAC.
+- **What differs:** a station that is not an access point has no `Management Traffic Sent`
+  statistic in the reference, so a probe on it collects nothing and its result file holds no such
+  vector; here it holds an empty one.
+- **Observable:** the list of statistics of a non-AP station. MEASURED 2026-12-23: the reference's
+  result files hold `Management Traffic Rcvd` (empty) for both stations and no `Management Traffic
+  Sent` at all, with both probed; ours holds all four names.
+- **Tests:** `netlab_wireless_tests "[w46]"`.
+
+### W47 — the WLAN ber stage judges a frame by the channel's rate; the reference judges it by the rate the frame was sent at, so its control frames never see the 11 Mbit/s curve's floor
+
+- **Module:** wireless
+- **Status:** open 2026-12-23, VERIFIED. The reference's two stages and ours were read; ours was
+  measured losing ACKs and the reference measured losing none. Not fixed: `sim/w27-wlan-ber`
+  closed the curve and the gain the same day, and this is the argument that stage is called with.
+- **Reference:** `~/opnet_std/pipeline_stages/wlan_txdel.ps.c:50` reads the frame's `Tx Data
+  Rate` field and `:66` writes it to `OPC_TDA_RA_TX_DRATE`; `wlan_ber.ps.c:56-57` picks the curve
+  from that, and `:63` the processing gain. An ACK of an 11 Mbit/s station goes out at
+  1 Mbit/s (MEASURED: 304 bits in 304 us), so it is read off `dpsk` at SNR + 10.4 dB, and that
+  curve is exactly 0 from 14.8 dB.
+- **Ours:** `sim/modules/wireless/src/pipeline.cpp:206` takes `td.tx_attrs->data_rate_bps`, the
+  transmitter CHANNEL's rate, with the comment that "the MAC sends every frame at its station's
+  channel rate". It does not: `sim/modules/wireless/src/mac.cpp:1192` sends a response at
+  `control_rate_`.
+- **What differs:** every frame sent below the channel's rate - ACK, RTS, CTS, beacon - is judged
+  here by the channel rate's curve and gain. On an 11 Mbit/s station that is `cck_11` at no gain,
+  whose last sample, 5.6e-9, is held for every higher SNR; the reference reads `dpsk`, which is
+  zero there. The error draw is then made over the charged size (finding W42), 3344 bits for an
+  ACK.
+- **Observable:** control frames are lost at about 1.9e-5 each at ANY signal strength, where the
+  reference loses none; each lost ACK costs a retransmission and a duplicate reception. MEASURED
+  2026-12-23, twenty 90 s windows a side at 47.46 dB: the reference lost 0 ACKs of 180 000 (`bit
+  errors per packet` at `a` is 0 in every run) and retransmitted twice, both after a bit error in
+  a data frame; ours lost 5 ACKs of 180 005 and retransmitted six times, once after a data-frame
+  error. With the reference's rule the chance of losing five or more would be nil, and with ours
+  the chance of the reference's zero is 3.4 %.
+- **Tests:** the case's `b ... Control Traffic Sent (packets/sec)` and `Data Traffic Rcvd
+  (bits/sec)` lines, exactly 100 and 333 600 in the reference, are the ones this moves. There is
+  no unit test: the event is one in 53 000 frames.
 
 ### T17 — the go-back-N resend does not write the retransmission count here
 

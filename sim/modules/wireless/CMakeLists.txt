@@ -34,6 +34,7 @@ add_executable(netlab_wireless_tests
   tests/test_review_fidelity.cpp
   tests/test_determinism_review.cpp
   tests/test_wireless_findings.cpp
+  tests/test_wlan_dcf_findings.cpp
   tests/test_propagation.cpp
   tests/test_propagation_ns3.cpp
   tests/test_propagation_jakes_o2i.cpp
