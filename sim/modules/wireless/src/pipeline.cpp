@@ -55,7 +55,7 @@ RadioPipeline RadioPipeline::standard(const PipelineDefaults& d) {
     p.rxgroup_ = stages::rxgroup(d.group);
     // The stages whose behaviour netmodel already implements and tests are taken from there
     // rather than written a second time; the four this module changes or adds are its own.
-    p.stages_[stage_order(StageId::TxDel)] = netmodel::stages::radio_txdel();
+    p.stages_[stage_order(StageId::TxDel)] = stages::txdel();
     p.stages_[stage_order(StageId::Closure)] = stages::closure(d.max_range_m, d.earth_line_of_sight);
     p.stages_[stage_order(StageId::ChanMatch)] = stages::chanmatch();
     p.stages_[stage_order(StageId::TaGain)] = stages::tagain(d.antennas);
@@ -266,7 +266,11 @@ RxGroupStage rxgroup(RxGroupCriteria crit) {
     };
 }
 
-Stage txdel() { return netmodel::stages::radio_txdel(); }
+Stage txdel() {
+    return [](TransmissionData& td, const StageContext& c) {
+        td.tx_delay = netmodel::stages::transmission_delay(td.size_bits, frame_rate_bps(td, c));
+    };
+}
 
 Stage closure(double max_range_m, bool earth_line_of_sight) {
     return netmodel::stages::radio_closure(max_range_m, earth_line_of_sight);

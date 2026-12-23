@@ -187,7 +187,8 @@ private:
     void prepare_next_frame();
     void fragment_current();
     void report_fragment_overflow(std::uint64_t wanted);
-    void send_frame(packet::Packet pk, bool control, std::uint64_t mac_bits, double rate);
+    // Returns the charged size, which is what the Sent statistics are written with (W41).
+    std::uint64_t send_frame(packet::Packet pk, bool control, std::uint64_t mac_bits, double rate);
     packet::Packet build_data_frame(const packet::Packet& body, std::int64_t dest, std::int64_t final_dest,
                                     bool more_frag, int frag_number, bool retry, SimTime duration);
     packet::Packet build_control_frame(FrameType type, std::int64_t rx_addr, SimTime duration);

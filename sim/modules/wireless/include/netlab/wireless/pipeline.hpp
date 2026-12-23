@@ -257,8 +257,11 @@ namespace stages {
 // ChannelRef.
 RxGroupStage rxgroup(RxGroupCriteria crit);
 
-// size / transmitter data rate, in exact picoseconds (netmodel's 128-bit integer arithmetic for
-// integral rates). Writes tx_delay.
+// size / the frame's own rate (`frame_rate_bps`: the rate the frame carries, else the transmitter
+// channel's), in exact picoseconds (netmodel's 128-bit integer arithmetic for integral rates).
+// Writes tx_delay. ADAPTED FROM THE REFERENCE, `pipeline_stages/wlan_txdel.ps.c:50-61`: `Tx Data
+// Rate` from the packet, `op_pk_total_size_get`, `tx_delay = pklen / tx_drate`; its congestion
+// area branch is not taken here. Findings W41 and W42: the charged size is at the frame's rate.
 Stage txdel();
 
 // closure == distance <= max_range, and when `earth_line_of_sight` and both altitudes are above

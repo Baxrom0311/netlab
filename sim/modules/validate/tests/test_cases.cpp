@@ -562,8 +562,8 @@ TEST_CASE("each case compares the number of statistics the documents say it does
         REQUIRE(it != published.end());
         CHECK(c.stats.size() == it->second);
         // eth-coax-collisions has a gate of its own (4 pass, 0 fail, 6 inconclusive of these 10).
-        // wlan-dcf-two-station has one too (25 pass, 4 fail, 0 inconclusive of its 29): three open
-        // findings, W41 to W43.
+        // wlan-dcf-two-station has one too (28 pass, 1 fail, 0 inconclusive of its 29): one open
+        // finding, W43.
         if (c.id != "eth-coax-collisions" && c.id != "wlan-dcf-two-station") in_the_suite += c.stats.size();
     }
     CHECK(in_the_suite == 141);  // the number CMakeLists.txt passes to --require-pass

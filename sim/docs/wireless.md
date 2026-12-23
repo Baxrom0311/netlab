@@ -866,12 +866,18 @@ belongs in a binary that links the `ip` module (open item 7).
 
 ### 7.1 Air time charged for the whole frame
 
-The reference charges only the preamble as bits, through a 57-bit `PLCP_Preamble_and_Header`
-field plus a bulk-size correction (fact 10). This module charges the whole frame's air time as
-bits at the channel rate. The difference shows up for a control frame sent at 1 Mbit/s on an
-11 Mbit/s channel: 3344 bits here, where the reference's preamble-only correction does not cover
-the body's rate difference. That is a deliberate improvement and `test_phy.cpp` pins both the
-reference's documented case and this one.
+The reference charges the preamble as bits, through a 57-bit `PLCP_Preamble_and_Header` field
+plus a bulk-size correction at the frame's own rate (fact 10), and its txdel stage divides the
+packet's total by the rate the frame carries (`wlan_txdel.ps.c:50-61`). This module charges the
+whole frame's air time as bits at the frame's own rate, which is the same total - 3336 bits for a
+1000-bit MSDU at 11 Mbit/s, 304 for an ACK at 1 Mbit/s - and its txdel stage (`stages::txdel`)
+divides by the rate the frame carries, `tx_data_rate`. `test_phy.cpp` pins both.
+
+Until 2026-12-24 the bits were counted at the CHANNEL's rate, so an ACK of an 11 Mbit/s station
+was 3344 bits, which this section called a deliberate improvement on the reference. The first
+capture of the reference's WLAN runs showed it was not: the reference's ACK is 304 bits and its
+traffic statistics, and ours since, are written with that (findings W41 and W42 of
+`sim/docs/reference-findings.md`). The air time is the same either way.
 
 The PLCP overhead itself is a CONSTANT per technology only on 802.11b, FHSS and infra-red. On
 802.11a and 802.11g the reference computes it per frame (`wlan_non_11b_plcp_overhead_compute`,
@@ -2096,14 +2102,15 @@ DSSS through the table model's fallback. Not ported: the MIMO case and the HE MC
 ### 13.4 Where this differs from ns-3
 
 None of these would fail a test, so they are stated here.
-* **One mode per frame.** This module charges a frame's whole air time as bits at the channel
-  rate (`charge_air_time`, fact 10): the PLCP preamble and header, and a control frame's longer
-  time at the control rate. So a segment covers channel-rate bits, and S is evaluated over all of
-  them at the channel rate's mode. ns-3 decodes the DSSS preamble and header at 1 Mbit/s DBPSK
+* **One mode per frame.** This module charges a frame's whole air time as bits at the frame's
+  own rate (`charge_air_time`, fact 10; the channel rate until findings W41 and W42 were fixed on
+  2026-12-24): the PLCP preamble and header with the rest. So a segment covers bits at the
+  frame's rate, and S is evaluated over all of them at that rate's mode (finding W47). ns-3 decodes the DSSS preamble and header at 1 Mbit/s DBPSK
   (OFDM's SIGNAL field at 6 Mbit/s) and only the payload at the data rate. A 1078-byte data frame
   on an 11 Mbit/s long-preamble station is therefore 10 736 CCK 11 bits here, against 192 DBPSK
   plus 8 624 CCK 11 bits in ns-3. Near the waterfall that makes this module the more pessimistic
-  of the two, and an 11 Mbit/s station's ACKs are charged at CCK 11 too.
+  of the two. An 11 Mbit/s station's ACKs were charged at CCK 11 too until findings W47, W41 and
+  W42 were fixed; they are now 304 bits judged at 1 Mbit/s DSSS, as in ns-3 and the reference.
 * **1 and 2 Mbit/s are DSSS.** An FHSS or infra-red station at those rates is given DSSS's curves.
 * **The SINR is this module's** (sections 3 and 12): the noise is the channel bandwidth's kT0B
   times the noise figure, which a station defaults to 0 dB, and the interference is the

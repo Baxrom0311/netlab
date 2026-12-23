@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 69
+    open findings: 67
 
 ## Settled by a reading, and NOT a finding
 
@@ -4281,9 +4281,9 @@ should not spend it again.
 ### W41 — the Sent statistics are written with the MAC frame's bits; the reference's packet carries the PLCP overhead as bits, and that total is what it writes
 
 - **Module:** wireless
-- **Status:** open 2026-12-23, VERIFIED, both sides read and measured. This also corrects a
-  statement shipped with finding W2's fix, which is why it is not fixed in passing: see the last
-  paragraph of **What differs**.
+- **Status:** closed 2026-12-24 on branch `sim/wlan-dcf-fixes`, with W42, VERIFIED, both sides
+  read and measured. This also corrected a statement shipped with finding W2's fix: see the last
+  paragraph of **What differs**, and **Fixed** below.
 - **Reference:** `wireless_lan/wlan_mac.pr.c` (the generated C, function `wlan_frame_transmit`):
   - `:3084-3085`: `total_plcp_overhead = PLCP_OVERHEAD_DATA (...)` and `bulk_size =
     total_plcp_overhead * operational_speed - WLANC_DEFAULT_PLCP_OVERHEAD` - the preamble and PLCP
@@ -4308,15 +4308,27 @@ should not spend it again.
   `Management Traffic Sent (bits/sec)` on every station. MEASURED 2026-12-23 (same builds as W40),
   twenty runs a side: data sent by `a` 333 604 bit/s in the reference and 122 404 here; control
   sent by `b` 30 400 and 11 200.
-- **Tests:** `netlab_wireless_tests "[w41]"`; two lines of the case fail for this reason.
+- **Fixed:** with W42, by charging each frame at its own rate (W42's **Fixed**), and `send_frame`
+  returns that charged total, which is what `note_sent` now writes. The comment above `note_sent`
+  that W2 left is corrected in place.
+  MEASURED 2026-12-24, `netlab-validate run wlan-dcf-two-station`, Debug build with ASan and
+  UBSan, GCC 15.2.0: the case moved from 25 pass, 4 fail to **28 pass, 1 fail, 0 inconclusive**.
+  Exactly three lines moved, the three W41 and W42 owned, and no other figure of any of the twenty
+  runs changed: `a` Data Traffic Sent 122 400.68 -> 333 601.85 bit/s (reference 333 603.71; the
+  difference is our one retransmission against the reference's two), `b` Control Traffic Sent
+  11 200 -> 30 400 (30 400) and `a` Control Traffic Rcvd 334 400 -> 30 400 (30 400).
+- **Tests:** `netlab_wireless_tests "[w41]"` and `"[W2]"`, rewritten to the fixed behaviour
+  (they pinned 1224 and 112, and 8408 and 112). Falsified with W42's change: all of it reverted,
+  the two tests fail 6 of 48 assertions - 1224 for 3336, 112 for 304 twice, 8408 for 10 520,
+  3344 for 304 twice - and pass restored. Both lines of the case pass.
 
 ### W42 — a received frame is counted at the size the medium charged it, which for a frame sent below the channel's rate is its air time at the channel's rate
 
 - **Module:** wireless
-- **Status:** open 2026-12-23, VERIFIED, both sides read and measured. Not fixed: the charged size
-  is how this module's medium keeps a slow frame on the air for the right time (fact 10 of
-  `sim/docs/wireless.md`), so the fix is to carry the frame's own size beside it, and W41 wants
-  the same number.
+- **Status:** closed 2026-12-24 on branch `sim/wlan-dcf-fixes`, with W41, VERIFIED, both sides
+  read and measured. The charged size is how this module's medium keeps a frame on the air for
+  the right time (fact 10 of `sim/docs/wireless.md`); the fix keeps that and does it as the
+  reference does, not by carrying a second size beside it: see **Fixed**.
 - **Reference:** `wireless_lan/wlan_mac.pr.c:4848-4849` (the generated C): `rcvd_pk_size =
   op_pk_total_size_get (wlan_rcvd_frame_ptr)` and `rx_start_time = current_time - rcvd_pk_size /
   rcvd_frame_drate`. The packet's total is the sender's (finding W41): 304 bits for an ACK sent at
@@ -4331,7 +4343,24 @@ should not spend it again.
   wherever the control rate is below the data rate, by the ratio of the two rates. MEASURED
   2026-12-23, twenty runs a side: control received by `a` 30 400 bit/s in the reference and
   334 400 here, a factor of 11.
-- **Tests:** `netlab_wireless_tests "[w42]"`; one line of the case fails for this reason.
+- **Fixed:** `charge_air_time` counts the air time in bits at the FRAME's rate, not the channel's
+  (its channel-rate argument is gone), which is the reference's packet total; and the wireless
+  pipeline's txdel stage (`stages::txdel`, adapted from `wlan_txdel.ps.c:50-61`) divides that size
+  by the rate the frame carries (`tx_data_rate`, added for W47) where netmodel's `radio_txdel`
+  divided by the transmitter channel's. The air time is unchanged: an ACK is 304 bits over
+  1 Mbit/s where it was 3344 over 11. Everything that reads the size now sees the reference's
+  number - the Rcvd statistics, and the bits the error draw is made over (W47 noted 3344 for an
+  ACK).
+  MEASURED 2026-12-24, `netlab-validate run wlan-dcf-two-station`, Debug build with ASan and
+  UBSan, GCC 15.2.0: the case moved from 25 pass, 4 fail to **28 pass, 1 fail, 0 inconclusive**.
+  Exactly three lines moved, the three W41 and W42 owned, and no other figure of any of the twenty
+  runs changed: `a` Data Traffic Sent 122 400.68 -> 333 601.85 bit/s (reference 333 603.71; the
+  difference is our one retransmission against the reference's two), `b` Control Traffic Sent
+  11 200 -> 30 400 (30 400) and `a` Control Traffic Rcvd 334 400 -> 30 400 (30 400).
+- **Tests:** `netlab_wireless_tests "[w42]"` and `"[W2]"`, rewritten (3344 was pinned on receive),
+  and `"[phy]"`, whose ACK case asserted 3344 bits and the 11 Mbit/s delay and now asserts 304,
+  the carried 1 Mbit/s and the txdel stage's 304 us. Falsified with W41's change, above. One line
+  of the case passes for this reason.
 
 ### W43 — AP Connectivity is 0 or 1 here; the reference writes -1 for an ad-hoc station and the BSS identifier for an infrastructure one
 

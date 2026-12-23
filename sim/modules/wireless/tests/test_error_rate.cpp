@@ -329,9 +329,9 @@ TEST_CASE("W47: a frame is judged by the rate it was sent at, which the frame ca
     packet::PacketIdGenerator ids;
     const PhyParams phy = phy_params(PhyType::DsssLong, 11e6);
     packet::Packet ack = packet::Packet::create(ids, SimTime{}, reg.find(fmt_name::kWlanControl));
-    charge_air_time(ack, phy, kAckBits, 1e6, 11e6, true);
+    charge_air_time(ack, phy, kAckBits, 1e6, true);
     packet::Packet data = packet::Packet::create(ids, SimTime{}, reg.find(fmt_name::kWlanMac));
-    charge_air_time(data, phy, 1224, 11e6, 11e6, false);
+    charge_air_time(data, phy, 1224, 11e6, false);
     const ModulationTable mods = stages::standard_modulations();
     netmodel::TxChannelAttrs tx;
     tx.data_rate_bps = 11e6;  // the CHANNEL's rate, which judged both before the fix

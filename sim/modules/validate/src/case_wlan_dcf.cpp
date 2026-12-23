@@ -171,14 +171,14 @@ ValidationCase wlan_dcf_two_station() {
              "1 from the arrival to the end of the ACK, 617.339 us in every 10 ms."),
         stat(am, L("Data Traffic Sent (bits/sec)"), Reduction::SumPerTime, "a: data sent", "bit/s", rare,
              pa + "Data Traffic Sent (bits/sec)",
-             "FAILS, finding W41: the reference writes 3336 a frame, the preamble counted as bits "
-             "at the frame's rate, and ours writes the 1224 bits of the MAC frame."),
+             "Finding W41 (closed): the reference writes 3336 a frame, the preamble counted as "
+             "bits at the frame's rate; ours wrote the 1224 bits of the MAC frame."),
         stat(am, L("Data Traffic Sent (packets/sec)"), Reduction::SumPerTime, "a: data frames sent", "frame/s",
              rare, pa + "Data Traffic Sent (packets/sec)", ""),
         stat(am, L("Control Traffic Rcvd (bits/sec)"), Reduction::SumPerTime, "a: control received", "bit/s",
              exact, pa + "Control Traffic Rcvd (bits/sec)",
-             "FAILS, finding W42: the reference writes the ACK's 304 bits, ours 3344 - the ACK's "
-             "air time counted at the channel's 11 Mbit/s and not at the 1 Mbit/s it was sent at."),
+             "Finding W42 (closed): the reference writes the ACK's 304 bits; ours wrote 3344, the "
+             "ACK's air time counted at the channel's 11 Mbit/s and not at the 1 Mbit/s it was sent at."),
         stat(am, L("Control Traffic Rcvd (packets/sec)"), Reduction::SumPerTime, "a: ACKs received", "frame/s",
              exact, pa + "Control Traffic Rcvd (packets/sec)", ""),
         stat(am, L("Backoff Slots (slots)"), Reduction::CountPerTime, "a: backoffs armed", "1/s", rare,
@@ -207,7 +207,7 @@ ValidationCase wlan_dcf_two_station() {
              "ACKs judged by the 11 Mbit/s curve, and the frame sent again was counted twice."),
         stat(bm, L("Control Traffic Sent (bits/sec)"), Reduction::SumPerTime, "b: control sent", "bit/s", exact,
              pb + "Control Traffic Sent (bits/sec)",
-             "FAILS, finding W41: 304 a frame in the reference, the 112 bits of the ACK here."),
+             "Finding W41 (closed): 304 a frame in the reference; the 112 bits of the ACK here."),
         stat(bm, L("Control Traffic Sent (packets/sec)"), Reduction::SumPerTime, "b: ACKs sent", "frame/s",
              exact, pb + "Control Traffic Sent (packets/sec)",
              "Finding W47 (closed): exactly 100 a second in all twenty reference runs. Ours judged "

@@ -6,7 +6,7 @@
 // and says, next to the number, what the reference does. A fix therefore fails the test that
 // describes it, and moves the number to the reference's - which is what makes the register entry
 // and the code impossible to change apart. A fixed finding's test is rewritten to the fixed
-// behaviour, and says so: W40 on 2026-12-24 (W47's test is in test_error_rate.cpp).
+// behaviour, and says so: W40, W41 and W42 on 2026-12-24 (W47's test is in test_error_rate.cpp).
 //
 // The reference figures are the capture's: sim/validation/reference/wlan-dcf-two-station/opnet.ref
 // and sim/validation/cases/wlan-dcf-two-station.md section 3.
@@ -86,7 +86,9 @@ TEST_CASE("W40: a contention window follows every acknowledged frame, queue empt
     CHECK(std::abs(static_cast<double>(delivered) - 1945.0) < 0.01 * 1945.0);
 }
 
-TEST_CASE("W41, W42: what the traffic statistics count as a frame's size", "[findings][w41][w42]") {
+TEST_CASE("W41, W42: the traffic statistics count a frame at its packet's total, PLCP overhead "
+          "included and at the frame's own rate",
+          "[findings][w41][w42]") {
     Scenario s(1415);
     auto a = s.b().add_station("a", dcf_station(0.0, 1, 2, "constant (0.01)", 0.1));
     auto b = s.b().add_station("b", dcf_station(10.0, 2, 1, "constant (1)", 1000.0));
@@ -97,14 +99,13 @@ TEST_CASE("W41, W42: what the traffic statistics count as a frame's size", "[fin
     // The reference's packet carries the PLCP preamble and header as bits at the frame's own rate,
     // and that total is what every one of these statistics is written with:
     //   data  1000 + 224 + 192e-6 x 11e6 = 3336        ACK  112 + 192e-6 x 1e6 = 304
-    // W41: on transmit this module writes the MAC frame alone.
-    CHECK(largest(s.stat_values(a.mac, stat::kDataTrafficSentBits)) == 1224.0);     // reference: 3336
-    CHECK(largest(s.stat_values(b.mac, stat::kControlTrafficSentBits)) == 112.0);   // reference: 304
-    // On receive it writes the size the medium charged, which is the air time in bits at the
-    // CHANNEL's rate. For a frame sent at that rate the two agree ...
+    // REWRITTEN 2026-12-24 when W41 and W42 were fixed. Until then this pinned 1224 and 112 on
+    // transmit (the MAC frame alone, W41) and 3344 for the ACK on receive (its air time at the
+    // CHANNEL's 11 Mbit/s, W42).
+    CHECK(largest(s.stat_values(a.mac, stat::kDataTrafficSentBits)) == 3336.0);     // reference: 3336
+    CHECK(largest(s.stat_values(b.mac, stat::kControlTrafficSentBits)) == 304.0);   // reference: 304
     CHECK(largest(s.stat_values(b.mac, stat::kDataTrafficRcvdBits)) == 3336.0);     // reference: 3336
-    // ... W42: and for the ACK, sent at 1 Mbit/s on an 11 Mbit/s channel, 304 us x 11e6 = 3344.
-    CHECK(largest(s.stat_values(a.mac, stat::kControlTrafficRcvdBits)) == 3344.0);  // reference: 304
+    CHECK(largest(s.stat_values(a.mac, stat::kControlTrafficRcvdBits)) == 304.0);   // reference: 304
 }
 
 TEST_CASE("W43, W46: AP Connectivity's value and Management Traffic Sent's registration",

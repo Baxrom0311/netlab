@@ -1015,14 +1015,14 @@ void WlanMac::deliver_to_higher(packet::Packet body, SimTime arrival, std::uint6
 // instant, as this did, leaves every one of the twelve statistics a zero-width impulse, so a
 // time-average over them integrates nothing.
 //
-// DEVIATION, stated rather than hidden: the reference's span is `total_pk_size / rate`, which
-// excludes the PLCP preamble, because the reference charges the preamble as pipeline-stage TIME
-// and carries only the 57-bit `WLANC_DEFAULT_PLCP_OVERHEAD` in the packet
-// (`include/wlan_support.h:58-60`). This module charges the whole air time as bits instead
-// (`charge_air_time`, fact 10), so the frame's own charged size divided by its channel rate is
-// its full air time, and that is the span used here. The two differ by the preamble - 192 us on
-// a long-preamble DSSS frame - and the quantity this module can state truthfully is the one its
-// own medium actually occupies.
+// The value is the frame's charged size, PLCP overhead included (finding W41): `total_pk_size =
+// op_pk_total_size_get (...)`, and the packet carries its preamble and header as bits at its own
+// rate (`wlan_mac.pr.c:3084-3086`, `:3383-3384`) - 3336 for a 1000-bit MSDU at 11 Mbit/s, 304
+// for an ACK at 1 Mbit/s. The span, `total_pk_size / rate`, is therefore the whole air time on
+// both sides. (Correction, 2026-12-24: this comment said, from finding W2's fix, that the
+// reference's span excludes the preamble because its packet carries only the 57-bit
+// `WLANC_DEFAULT_PLCP_OVERHEAD`. The capture showed otherwise: 303.273 us and 304 us rectangles.
+// The 57 bits are what `bulk_size` is reduced by, not what the packet carries.)
 void WlanMac::note_sent(FrameType t, std::uint64_t bits, SimTime air) {
     const SimTime end = module().now() + air;
     auto pair = [bits, end](Stathandle& b, Stathandle& p) {
@@ -1200,8 +1200,8 @@ void WlanMac::transmit_enter() {
         packet::Packet pk = build_control_frame(t, response_to_, dur);
         const std::uint64_t bits = t == FrameType::Cts ? kCtsBits : kAckBits;
         sending_response_ = true;
-        send_frame(std::move(pk), true, bits, control_rate_);
-        note_sent(t, bits, air_time(phy_, bits, control_rate_, true));
+        const std::uint64_t total = send_frame(std::move(pk), true, bits, control_rate_);
+        note_sent(t, total, air_time(phy_, bits, control_rate_, true));
         return;
     }
 
@@ -1214,8 +1214,8 @@ void WlanMac::transmit_enter() {
         packet::Packet pk = build_beacon();
         ++beacons_sent_;
         const std::uint64_t bits = kDataHeaderBits + kBeaconDsParamSetBits + kBeaconSupportedRatesBits;
-        send_frame(std::move(pk), false, bits, control_rate_);
-        note_sent(FrameType::Beacon, bits, air_time(phy_, bits, control_rate_, false));
+        const std::uint64_t total = send_frame(std::move(pk), false, bits, control_rate_);
+        note_sent(FrameType::Beacon, total, air_time(phy_, bits, control_rate_, false));
         return;
     }
 
@@ -1223,8 +1223,8 @@ void WlanMac::transmit_enter() {
         sending_association_ = false;
         packet::Packet pk = build_association();
         const std::uint64_t bits = kDataHeaderBits + 8;
-        send_frame(std::move(pk), false, bits, control_rate_);
-        note_sent(FrameType::Action, bits, air_time(phy_, bits, control_rate_, false));
+        const std::uint64_t total = send_frame(std::move(pk), false, bits, control_rate_);
+        note_sent(FrameType::Action, total, air_time(phy_, bits, control_rate_, false));
         return;
     }
 
@@ -1249,8 +1249,8 @@ void WlanMac::transmit_enter() {
         rts_in_flight_ = true;
         expected_ = FrameType::Cts;
         ++rts_sent_;
-        send_frame(std::move(pk), true, kRtsBits, control_rate_);
-        note_sent(FrameType::Rts, kRtsBits, air_time(phy_, kRtsBits, control_rate_, true));
+        const std::uint64_t total = send_frame(std::move(pk), true, kRtsBits, control_rate_);
+        note_sent(FrameType::Rts, total, air_time(phy_, kRtsBits, control_rate_, true));
         return;
     }
 
@@ -1277,14 +1277,14 @@ void WlanMac::transmit_enter() {
 
     expected_ = current_->dest == kBroadcastAddr ? FrameType::None : FrameType::Ack;
     ++fragments_sent_;
-    send_frame(std::move(pk), false, mac_bits, data_rate_);
-    note_sent(FrameType::Data, mac_bits, air_time(phy_, mac_bits, data_rate_, false));
+    const std::uint64_t total = send_frame(std::move(pk), false, mac_bits, data_rate_);
+    note_sent(FrameType::Data, total, air_time(phy_, mac_bits, data_rate_, false));
 }
 
 void WlanMac::transmit_exit() { handle_common_interrupt(); }
 
-void WlanMac::send_frame(packet::Packet pk, bool control, std::uint64_t mac_bits, double rate) {
-    charge_air_time(pk, phy_, mac_bits, rate, channel_rate_, control);
+std::uint64_t WlanMac::send_frame(packet::Packet pk, bool control, std::uint64_t mac_bits, double rate) {
+    const std::uint64_t charged = charge_air_time(pk, phy_, mac_bits, rate, control);
     tx_busy_ = true;
     tx_complete_seen_ = false;
     // Finding W18: one reception may be marked bad per transmission, as the reference's own guard
@@ -1292,6 +1292,7 @@ void WlanMac::send_frame(packet::Packet pk, bool control, std::uint64_t mac_bits
     self_overlap_armable_ = true;
     ++frames_sent_;
     (void)op_pk_send(std::move(pk), kStrmToPhy);
+    return charged;
 }
 
 void WlanMac::prepare_next_frame() {

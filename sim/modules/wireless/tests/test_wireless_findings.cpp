@@ -589,10 +589,13 @@ TEST_CASE("W2: a traffic-volume sample pair spans the frame's air time",
         return std::pair<process::Sample, process::Sample>{(*series)[0], (*series)[1]};
     };
 
-    // Transmit: the value NOW, the zero at the end of the transmission.
+    // Transmit: the value NOW, the zero at the end of the transmission. The value is the frame's
+    // charged total, PLCP overhead included: 8408 + 192e-6 x 11e6 = 10 520 for the data frame and
+    // 112 + 192 = 304 for the ACK. REWRITTEN 2026-12-24 for finding W41, which corrected what W2's
+    // fix had said about the reference: these were 8408 and 112, the MAC frame alone.
     {
         const auto [first, second] = pair_of(a.mac, stat::kDataTrafficSentBits);
-        CHECK(first.value == 8408.0);
+        CHECK(first.value == 10'520.0);
         CHECK(first.time == air_a[0].first);
         CHECK(second.value == 0.0);
         CHECK(second.time == air_a[0].second);
@@ -606,18 +609,17 @@ TEST_CASE("W2: a traffic-volume sample pair spans the frame's air time",
     }
     {
         const auto [first, second] = pair_of(b.mac, stat::kControlTrafficSentBits);
-        CHECK(first.value == 112.0);
+        CHECK(first.value == 304.0);
         CHECK(first.time == air_b[0].first);
         CHECK(second.value == 0.0);
         CHECK(second.time == air_b[0].second);
     }
 
     // Receive: the value in the PAST, at the instant the frame's first bit arrived, and the zero
-    // now. The written value is the frame's CHARGED size, because that is what this module's
-    // packet carries - the air time divided back out of it is the same span either way.
+    // now. The written value is the frame's charged size, the same total the sender wrote.
     {
         const auto [first, second] = pair_of(b.mac, stat::kDataTrafficRcvdBits);
-        CHECK(first.value > 8408.0);        // charged bits include the preamble
+        CHECK(first.value == 10'520.0);     // charged bits include the preamble
         CHECK(first.time.ps() == air_a[0].first.ps() + prop);
         CHECK(second.value == 0.0);
         CHECK(second.time.ps() == air_a[0].second.ps() + prop);
@@ -631,6 +633,7 @@ TEST_CASE("W2: a traffic-volume sample pair spans the frame's air time",
     }
     {
         const auto [first, second] = pair_of(a.mac, stat::kControlTrafficRcvdBits);
+        CHECK(first.value == 304.0);        // finding W42: at the ACK's 1 Mbit/s, not 3344
         CHECK(first.time.ps() == air_b[0].first.ps() + prop);
         CHECK(second.value == 0.0);
         CHECK(second.time.ps() == air_b[0].second.ps() + prop);
