@@ -58,7 +58,9 @@ attempt- and interval-based limits, the max-retransmission RST, Basic/Tahoe/Reno
 congestion control, the SACK scoreboard with hole retransmission and the Fall-Floyd pipe
 accounting, ECN negotiation and reaction, the persist timer, MSS negotiation and auto-assignment,
 PUSH/urgent, the close paths including TIME_WAIT with its restart, passive reset, and every
-statistic of §10.1/§10.2.
+statistic of §10.1/§10.2. Beyond the reference, behind a congestion-control hook and off by default: CUBIC
+with HyStart, DCTCP and PRR (issue #294), and delivery-rate sampling, pacing and BBRv1 (issue
+#298) - see the sections of those names below.
 
 ## Deviations and gaps
 
