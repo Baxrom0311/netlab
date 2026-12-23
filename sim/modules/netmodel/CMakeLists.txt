@@ -23,7 +23,7 @@ add_executable(netlab_netmodel_tests
   tests/test_modulation_reference.cpp)
 target_include_directories(netlab_netmodel_tests PRIVATE tests)
 # The ns-3.46 oracle numbers the mobility "[oracle]" case compares against (sim/docs/netmodel.md),
-# and the reference kernel's own modulation-table lookups (sim/docs/netmodel.md section 1.1).
+# and the reference kernel's own modulation-table lookups (sim/docs/netmodel.md section 1.4).
 target_compile_definitions(netlab_netmodel_tests PRIVATE
   NETLAB_NETMODEL_NS3_MOBILITY_ORACLE="${CMAKE_CURRENT_SOURCE_DIR}/../../validation/reference/netmodel-mobility/ns3.ref"
   NETLAB_NETMODEL_OPNET_MODULATION_REF="${CMAKE_CURRENT_SOURCE_DIR}/../../validation/reference/netmodel-modulation/opnet.ref")

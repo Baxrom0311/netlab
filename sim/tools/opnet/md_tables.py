@@ -4,7 +4,7 @@
 usage: md_tables.py <dir holding the .md.m files> > sim/modules/netmodel/src/modulation_reference_tables.cpp
 
 The files are OPNET Modeler 14.5.A's own, `models/std/wireless/*.md.m` in the installation, copied
-out of the VM on 2026-12-23 (sim/docs/netmodel.md section 1.1 says how). A file is a 512-byte text
+out of the VM on 2026-12-23 (sim/docs/netmodel.md section 1.4 says how). A file is a 512-byte text
 header (`MIL_3_Tfile_Hdr_ ...`, space padded, NUL terminated) followed by big-endian data: four
 doubles - the Eb/No of the first sample (dB), the spacing (dB), and the lower and upper bounds of the
 curve editor's BER axis, which only the editor reads - then a 32-bit sample count, that many doubles

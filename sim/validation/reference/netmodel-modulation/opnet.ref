@@ -1,4 +1,4 @@
-# netlab reference numbers - see sim/docs/netmodel.md section 1.1
+# netlab reference numbers - see sim/docs/netmodel.md section 1.4
 # Numbers only: what the reference simulator's kernel returned. No model or result file of it is in
 # this directory; the meta lines below are the provenance of these numbers.
 version 1
