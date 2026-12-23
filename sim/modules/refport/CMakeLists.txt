@@ -764,7 +764,8 @@ add_executable(netlab_refport_tests
   tests/test_tr_hub.cpp
   tests/tail_c_probe.c
   tests/test_tail_models.cpp
-  tests/test_prm_defaults.cpp)
+  tests/test_prm_defaults.cpp
+  tests/test_serial_hub.cpp)
 # tests/tier4_c_probe.c is OURS and is C because it has to include ref/include/ip_rte_support.h,
 # which no C++ file can (tests/tier4_c_probe.h says why). It gets the reference's relaxation for
 # the same reason a ref/src file does: the diagnostics it would raise are all in the reference
@@ -913,6 +914,15 @@ add_test(NAME netlab_refport_refuses_starburst_two_partitions
           "-DNETLAB_MESSAGE=op_sim_info_get (OPC_SIM_INFO_EXECUTED_EVENTS) with more than one partition"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_starburst_two_partitions PROPERTIES TIMEOUT 120)
+# serial_hub reads each linked router's IP interface table at its initialisation, which in another
+# partition that partition's thread is building concurrently: ip_support_module_data_get refuses it
+# by name (src/ref_ip_support.cpp).
+add_test(NAME netlab_refport_refuses_serial_hub_cross_partition
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.serial_hub_cross_partition_abort]
+          "-DNETLAB_MESSAGE=ip_support_module_data_get (node of another partition)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_serial_hub_cross_partition PROPERTIES TIMEOUT 120)
 set_tests_properties(netlab_refport_oma_ot_refusal PROPERTIES TIMEOUT 120)
 
 # Requires EVERY object in this library to resolve. An ordinary link does not: a static archive
