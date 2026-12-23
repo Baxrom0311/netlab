@@ -14,6 +14,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <map>
@@ -373,13 +374,13 @@ TEST_CASE("O2I below 6 GHz is the import commit's Table 7.4.3-3 form, which ns-3
     // it carries their rounding (20.000000000000007 here).
     for (const double l : o2i_run(inh, 2000, {0, 0, 3}, {3, 0, 1.5}).loss) CHECK(within(l, 20.0, 1e-9));
     {
-        const ThreeGppModel m(inh);
+        const ThreeGppModel model(inh);
         RunContext ctx;
         for (std::uint64_t i = 1; i <= 100; ++i) {
-            const LinkCondition lc = m.link_condition(ctx, 0, i, SimTime{}, {0, 0, 3}, {3, 0, 1.5}, 3.5e9);
+            const LinkCondition lc = model.link_condition(ctx, 0, i, SimTime{}, {0, 0, 3}, {3, 0, 1.5}, 3.5e9);
             REQUIRE(lc.o2i);
             CHECK(!lc.d_in);
-            CHECK(m.o2i_loss_db(ctx, 0, i, SimTime{}, {0, 0, 3}, {3, 0, 1.5}, 3.5e9, lc) == 20.0);
+            CHECK(model.o2i_loss_db(ctx, 0, i, SimTime{}, {0, 0, 3}, {3, 0, 1.5}, 3.5e9, lc) == 20.0);
         }
     }
     CHECK(20.0 - at(ref, "o2i|inh-3.5-low|mean") > 7);
@@ -674,4 +675,39 @@ TEST_CASE("O2I: a static link keeps its loss across condition updates while its 
     }
     std::sort(first.begin(), first.end());
     CHECK(std::adjacent_find(first.begin(), first.end()) == first.end());
+}
+
+TEST_CASE("[.][measure][oracle] print our side of the ns-3.46 Jakes and O2I comparisons", "[.][measure][oracle]") {
+    // The figures of sim/docs/wireless.md section 12.11. Run:
+    // netlab_wireless_tests "[measure][oracle]" -s | grep MEASURE
+    const auto ref = read_oracle();
+    std::vector<double> g;
+    for (std::uint64_t i = 1; i <= 20000; ++i)
+        g.push_back(std::pow(10.0, ns3::jakes_gain_db(stage_oscillators(1, 0, i, prop::Jakes{}), 1.0) / 10));
+    const Moments j = moments(g);
+    std::printf("MEASURE jakes links 20000: mean %.6f (ns-3.46 %.6f) var %.6f (ns-3.46 %.6f) median %.6f (ns-3.46 %.6f)\n",
+                j.mean, at(ref, "jakes-links|mean"), j.var, at(ref, "jakes-links|var"), j.sorted[10000],
+                at(ref, "jakes-links|q0.50"));
+    for (const O2iCase& c : o2i_cases()) {
+        ThreeGpp cfg;
+        cfg.scenario = c.sc;
+        cfg.frequency_hz = c.f;
+        cfg.o2i_threshold = c.o2i_threshold;
+        cfg.o2i_low_loss_threshold = c.low_threshold;
+        const O2iRun r = o2i_run(cfg, 20000, c.bs, c.ut);
+        const Moments m = moments(r.loss);
+        const std::string k = std::string("o2i|") + c.name + "|";
+        const double shift = c.sigma * c.sigma - c.sigma_346 * c.sigma_346;
+        std::printf("MEASURE o2i %s: share %.4f (ns-3.46 %.4f) mean %.4f (ns-3.46 %.4f) var %.4f, less %.4f = %.4f "
+                    "(ns-3.46 %.4f)\n",
+                    c.name, r.o2i_fraction, at(ref, k + "o2i_fraction"), m.mean, at(ref, k + "mean"), m.var, shift,
+                    m.var - shift, at(ref, k + "var"));
+    }
+    ThreeGpp uma;
+    uma.scenario = ThreeGppScenario::UMa;
+    uma.frequency_hz = 3.5e9;
+    uma.o2i_threshold = 1;
+    const Moments s = moments(o2i_run(uma, 20000, {0, 0, 25}, {10, 0, 1.5}).loss);
+    std::printf("MEASURE o2i uma-3.5-low: mean %.4f var %.4f (ns-3.46 mean %.4f var %.4f)\n", s.mean, s.var,
+                at(ref, "o2i|uma-3.5-low|mean"), at(ref, "o2i|uma-3.5-low|var"));
 }
