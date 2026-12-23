@@ -11781,8 +11781,9 @@ should not spend it again.
   (c) The model attribute `Lookup Table Size` (default 256, symbols 32 to 1024, `serial_hub.pr.m`)
   is read nowhere in the file: the forwarding table is sized from the node's link count
   (`:191-192`).
-- **Ours:** the model verbatim; `src/ref_ip_rte_view.c` and `src/ref_ip_support.cpp`
-  (`ip_support_module_data_get`) give it our IP's interface table; `src/ref_state_kinds.tsv` says
+- **Ours:** the model verbatim; `sim/modules/refport/src/ref_ip_rte_view.c` and
+  `sim/modules/refport/src/ref_ip_support.cpp` (`ip_support_module_data_get`) give it our IP's
+  interface table; `sim/tools/opnet/ref_state_kinds.tsv` says
   `node_name.0` is network-wide, which makes `RefProcess` refuse switches in two partitions.
 - **What differs:** nothing in the text. (a) is not reached here: an RSVP datagram through the
   switch aborts by name at `op_pk_nfd_access (..., "fields", ...)` on our RSVP packet
