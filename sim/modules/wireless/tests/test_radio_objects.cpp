@@ -127,6 +127,7 @@ TEST_CASE("a power written on the transmitter channel is the power the medium tr
 }
 
 TEST_CASE("a receiver group set on a transmitter channel is the one the medium uses", "[wireless][radio_objects]") {
+    double heard_at_c[2] = {0.0, 0.0};
     for (bool prune : {false, true}) {
         INFO("prune " << prune);
         Scenario s;
@@ -152,12 +153,13 @@ TEST_CASE("a receiver group set on a transmitter channel is the one the medium u
         // The stage's group: every receiver but a's own (wlan_rxgroup.ps.c:116-120), object order.
         CHECK(got == std::vector<ObjId>{channel_of(s.n(), b.rx), channel_of(s.n(), c.rx)});
         CHECK(max_of(s.stat_values(b.rx, stat::kRadioRxPower)) > 0.0);
-        // c is as far from a as b is; it hears a only while it is in a's group.
-        if (prune)
-            CHECK(max_of(s.stat_values(c.rx, stat::kRadioRxPower)) == 0.0);
-        else
-            CHECK(max_of(s.stat_values(c.rx, stat::kRadioRxPower)) > 0.0);
+        heard_at_c[prune ? 1 : 0] = max_of(s.stat_values(c.rx, stat::kRadioRxPower));
     }
+    // c is as far from a as b is, and twice as far from b. In a's group it hears a; pruned out of
+    // it, the strongest thing it hears is b's acknowledgements, from twice the distance -- which
+    // under the free-space loss is a quarter of the power (measured: 1.22e-11 W pruned).
+    CHECK(heard_at_c[1] > 0.0);
+    CHECK(heard_at_c[1] == Catch::Approx(heard_at_c[0] / 4.0).epsilon(1e-6));
 }
 
 TEST_CASE("a delivered packet carries the reference's transmission data attributes", "[wireless][radio_objects][td]") {
