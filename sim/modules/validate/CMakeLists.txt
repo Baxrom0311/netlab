@@ -254,23 +254,20 @@ set_tests_properties(netlab_validate_case_eth_coax_collisions PROPERTIES
   # rather than doubling it.
   TIMEOUT 7200)
 
-# `wlan-dcf-two-station` has a gate of its own for the same reason, and its expected line holds
-# FAILURES: it is the first comparison of the wireless module against runs of the reference
-# simulator's own WLAN models (captured 2026-12-23), and of its 29 numbers 28 agree. The other
-# is finding W43 of sim/docs/reference-findings.md, open, and section 5 of
-# sim/validation/cases/wlan-dcf-two-station.md says which line is which:
-#
-#   fail          a AP Connectivity                                                         W43
+# `wlan-dcf-two-station` has a gate of its own, made for the same reason: its expected line held
+# FAILURES at the capture. It is the first comparison of the wireless module against runs of the
+# reference simulator's own WLAN models (captured 2026-12-23), and since the fixes of 2026-12-24
+# all 29 of its numbers agree; whether it now joins the suite's gate is left to the merge. Section 5 of sim/validation/cases/wlan-dcf-two-station.md lists the seven
+# lines that did not at the capture and the findings behind them, all closed:
 #
 # (W47, which made `b` Control Traffic Sent (packets/sec) and Data Traffic Rcvd (bits/sec)
 # inconclusive, was closed on sim/wlan-dcf-fixes: 22 pass, 5 fail, 2 inconclusive became 24, 5, 0.
 # W40, which failed `a` Backoff Slots (slots) count per second, was closed next: 25, 4, 0.
 # W41 and W42, which failed `a` Data Traffic Sent (bits/sec), `b` Control Traffic Sent (bits/sec)
-# and `a` Control Traffic Rcvd (bits/sec), were closed together: 28, 1, 0.)
+# and `a` Control Traffic Rcvd (bits/sec), were closed together: 28, 1, 0. W43, `a` AP
+# Connectivity, last: 29, 0, 0.)
 #
-# So this test demands THAT EXACT OUTCOME. A fix to the one moves the line and fails the test
-# until the line, the register and the case document are moved with it; a regression in one of
-# the 28 fails it too.
+# So this test demands THAT EXACT OUTCOME: a regression in any of the 29 fails it.
 #
 # MEASURED 2026-12-23, GCC 15.2 Debug with ASan and UBSan, `netlab-validate run
 # wlan-dcf-two-station` alone with its work directory in memory: 198.68 s wall, 192.42 s of user
@@ -282,7 +279,7 @@ add_test(NAME netlab_validate_case_wlan_dcf_two_station
           --work-dir "${CMAKE_CURRENT_BINARY_DIR}/wlan-dcf-work"
           --json "${CMAKE_CURRENT_BINARY_DIR}/wlan-dcf-report.json")
 set_tests_properties(netlab_validate_case_wlan_dcf_two_station PROPERTIES
-  PASS_REGULAR_EXPRESSION "summary: 28 pass, 1 fail, 0 inconclusive, 0 without reference, 0 error"
+  PASS_REGULAR_EXPRESSION "summary: 29 pass, 0 fail, 0 inconclusive, 0 without reference, 0 error"
   TIMEOUT 1800)
 
 # The server is shared by many agents, so the wall-clock budget is generous - but the figure has to

@@ -188,8 +188,8 @@ ValidationCase wlan_dcf_two_station() {
              "(mean 15.48 slots over the twenty runs); ours went straight to IDLE and wrote none."),
         stat(am, L("AP Connectivity"), Reduction::TimeAverage, "a: AP connectivity", "id", zero_s,
              pa + "AP Connectivity",
-             "FAILS, finding W43: the reference writes -1 for a station of an ad-hoc BSS (and the "
-             "BSS identifier for one of an infrastructure BSS); ours writes 0 (and 1)."),
+             "Finding W43 (closed): the reference writes -1 for a station of an ad-hoc BSS (and the "
+             "BSS identifier for one of an infrastructure BSS); ours wrote 0 (and 1)."),
         // ---- the receiver's MAC ----
         stat(bm, L("Throughput (bits/sec)"), Reduction::SumPerTime, "b: throughput", "bit/s", exact,
              pb + "Throughput (bits/sec)", "Every MSDU is delivered, once."),

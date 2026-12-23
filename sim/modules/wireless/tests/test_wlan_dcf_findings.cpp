@@ -6,7 +6,7 @@
 // and says, next to the number, what the reference does. A fix therefore fails the test that
 // describes it, and moves the number to the reference's - which is what makes the register entry
 // and the code impossible to change apart. A fixed finding's test is rewritten to the fixed
-// behaviour, and says so: W40, W41 and W42 on 2026-12-24 (W47's test is in test_error_rate.cpp).
+// behaviour, and says so: W40 to W43 and W46 on 2026-12-24 (W47's test is in test_error_rate.cpp).
 //
 // The reference figures are the capture's: sim/validation/reference/wlan-dcf-two-station/opnet.ref
 // and sim/validation/cases/wlan-dcf-two-station.md section 3.
@@ -108,26 +108,59 @@ TEST_CASE("W41, W42: the traffic statistics count a frame at its packet's total,
     CHECK(largest(s.stat_values(a.mac, stat::kControlTrafficRcvdBits)) == 304.0);   // reference: 304
 }
 
-TEST_CASE("W43, W46: AP Connectivity's value and Management Traffic Sent's registration",
+TEST_CASE("W43, W46: AP Connectivity is the BSS identifier or -1, and Management Traffic Sent "
+          "exists on access points only",
           "[findings][w43][w46]") {
-    Scenario s(1415);
-    auto a = s.b().add_station("a", dcf_station(0.0, 1, 2, "constant (0.01)", 0.1));
-    auto b = s.b().add_station("b", dcf_station(10.0, 2, 1, "constant (1)", 1000.0));
-    REQUIRE(s.n().run_until(SimTime::from_seconds(0.2)).has_value());
+    // REWRITTEN 2026-12-24 when W43 and W46 were fixed. Until then this pinned the defects: AP
+    // Connectivity 0 for an ad-hoc station, and both Management Traffic Sent statistics present on
+    // a station that is not an access point.
+    {
+        Scenario s(1415);
+        auto a = s.b().add_station("a", dcf_station(0.0, 1, 2, "constant (0.01)", 0.1));
+        auto b = s.b().add_station("b", dcf_station(10.0, 2, 1, "constant (1)", 1000.0));
+        REQUIRE(s.n().run_until(SimTime::from_seconds(0.2)).has_value());
 
-    // W43: the reference writes WLANC_AP_UNCONNECTED, -1, for a station of an independent BSS
-    // (and the BSS identifier for one of an infrastructure BSS).
-    const auto conn = s.stat_values(a.mac, stat::kApConnectivity);
-    REQUIRE(conn.size() == 1);
-    CHECK(conn[0] == 0.0);                                                   // reference: -1
+        // W43: the reference writes WLANC_AP_UNCONNECTED, -1, for a station of an independent BSS.
+        const auto conn = s.stat_values(a.mac, stat::kApConnectivity);
+        REQUIRE(conn.size() == 1);
+        CHECK(conn[0] == -1.0);                                                  // reference: -1
 
-    // W46: the reference registers the two Management Traffic Sent statistics on access points
-    // only - the result file of a station holds no such vector at all, where it holds an empty one
-    // for Management Traffic Rcvd.
-    CHECK(s.n().local_stat(a.mac, stat::kMgmtTrafficSentBits) != nullptr);      // reference: absent
-    CHECK(s.n().local_stat(a.mac, stat::kMgmtTrafficSentPackets) != nullptr);   // reference: absent
-    CHECK(s.n().local_stat(a.mac, stat::kMgmtTrafficRcvdBits) != nullptr);
-    (void)b;
+        // W46: the reference registers the two Management Traffic Sent statistics on access points
+        // only - the result file of a station holds no such vector at all, where it holds an empty
+        // one for Management Traffic Rcvd.
+        for (const auto& st : {a, b}) {
+            CHECK(s.n().local_stat(st.mac, stat::kMgmtTrafficSentBits) == nullptr);     // reference: absent
+            CHECK(s.n().local_stat(st.mac, stat::kMgmtTrafficSentPackets) == nullptr);  // reference: absent
+            CHECK(s.n().local_stat(st.mac, stat::kMgmtTrafficRcvdBits) != nullptr);
+            CHECK(s.n().local_stat(st.mac, stat::kMgmtTrafficRcvdPackets) != nullptr);
+        }
+    }
+    {
+        // An infrastructure BSS: the BSS identifier, written once at initialisation by the access
+        // point and by its member (`wlan_mac.pr.c:8580`), and not again when the member hears its
+        // first beacon - the reference writes it again only on finding a new access point
+        // (`:8979`). Read from the reference's source; the capture has no infrastructure run.
+        Scenario s(1415);
+        StationOptions ap = dcf_station(0.0, 100, 1, "constant (1000)", 1000.0);
+        ap.bss_id = 7;
+        ap.access_point = true;
+        ap.beacon_interval = SimTime::from_seconds(0.02);
+        StationOptions m = dcf_station(10.0, 1, 100, "constant (1000)", 1000.0);
+        m.bss_id = 7;
+        auto a = s.b().add_station("ap", ap);
+        auto b = s.b().add_station("m", m);
+        REQUIRE(s.n().run_until(SimTime::from_seconds(0.2)).has_value());
+        CHECK(s.n().errors().empty());
+        REQUIRE(s.mac_of(b)->associated());
+        for (const auto& st : {a, b}) {
+            const auto conn = s.stat_values(st.mac, stat::kApConnectivity);
+            REQUIRE(conn.size() == 1);
+            CHECK(conn[0] == 7.0);
+        }
+        CHECK(s.n().local_stat(a.mac, stat::kMgmtTrafficSentBits) != nullptr);
+        CHECK(s.n().local_stat(b.mac, stat::kMgmtTrafficSentBits) == nullptr);
+        CHECK(largest(s.stat_values(a.mac, stat::kMgmtTrafficSentPackets)) == 1.0);  // its beacons
+    }
 }
 
 TEST_CASE("W44, W45: the transceivers' statistics", "[findings][w44][w45]") {

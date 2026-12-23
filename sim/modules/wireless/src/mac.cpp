@@ -306,8 +306,14 @@ void WlanMac::register_statistics() {
     if (auto h = local(stat::kControlTrafficSentPackets)) ctrl_sent_pk_ = *h;
     if (auto h = local(stat::kControlTrafficRcvdBits)) ctrl_rcvd_bits_ = *h;
     if (auto h = local(stat::kControlTrafficRcvdPackets)) ctrl_rcvd_pk_ = *h;
-    if (auto h = local(stat::kMgmtTrafficSentBits)) mgmt_sent_bits_ = *h;
-    if (auto h = local(stat::kMgmtTrafficSentPackets)) mgmt_sent_pk_ = *h;
+    // Finding W46: "Register management traffic sent statistics only for APs" (`wlan_mac.pr.c:
+    // 1388-1392`, inside `if (ap_flag == OPC_BOOLINT_ENABLED)`); the two Rcvd ones are registered
+    // on every station (`:1376-1377`). A station's association request still counts nowhere, as
+    // in the reference.
+    if (role_ == BssRole::AccessPoint) {
+        if (auto h = local(stat::kMgmtTrafficSentBits)) mgmt_sent_bits_ = *h;
+        if (auto h = local(stat::kMgmtTrafficSentPackets)) mgmt_sent_pk_ = *h;
+    }
     if (auto h = local(stat::kMgmtTrafficRcvdBits)) mgmt_rcvd_bits_ = *h;
     if (auto h = local(stat::kMgmtTrafficRcvdPackets)) mgmt_rcvd_pk_ = *h;
     if (auto h = local(stat::kDroppedRetryBits)) drop_retry_bits_ = *h;
@@ -331,7 +337,11 @@ void WlanMac::register_statistics() {
     if (auto h = op_stat_reg(stat::kGlobalNetworkLoad, static_cast<int>(bss_id_), StatScope::Global))
         g_network_load_ = *h;
     if (queue_size_.valid()) op_stat_write(queue_size_, 0.0);
-    if (ap_conn_.valid()) op_stat_write(ap_conn_, role_ == BssRole::AccessPoint ? 1.0 : 0.0);
+    // Finding W43: the BSS identifier for a member of an infrastructure BSS, access point
+    // included, and WLANC_AP_UNCONNECTED (-1, `include/wlan_support.h:143`) for an independent one
+    // (`wlan_mac.pr.c:8576-8598`). It was 1 for an access point and 0 otherwise.
+    if (ap_conn_.valid())
+        op_stat_write(ap_conn_, role_ == BssRole::AdHoc ? -1.0 : static_cast<double>(bss_id_));
 }
 
 void WlanMac::bss_init_enter() {
@@ -774,8 +784,13 @@ void WlanMac::process_data_frame(packet::Packet& pk, FrameType type) {
     if (type == FrameType::Beacon) {
         const std::int64_t bss = a3;
         if (role_ == BssRole::Station && bss == bss_id_ && ap_address_ != a2) {
+            // Finding W43: the reference writes the statistic at initialisation and again only on
+            // finding a NEW access point while roaming (`wlan_mac.pr.c:8979`, the new BSS id), not
+            // on the first beacon; a station here that moves to another access point of its BSS
+            // writes the identifier again, as that line does.
+            if (ap_address_ != kApUnconnected && ap_conn_.valid())
+                op_stat_write(ap_conn_, static_cast<double>(bss_id_));
             ap_address_ = a2;
-            if (ap_conn_.valid()) op_stat_write(ap_conn_, 1.0);
             sending_association_ = true;
         }
         op_pk_destroy(pk);

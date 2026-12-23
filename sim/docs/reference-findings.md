@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 67
+    open findings: 65
 
 ## Settled by a reading, and NOT a finding
 
@@ -4365,8 +4365,9 @@ should not spend it again.
 ### W43 — AP Connectivity is 0 or 1 here; the reference writes -1 for an ad-hoc station and the BSS identifier for an infrastructure one
 
 - **Module:** wireless
-- **Status:** open 2026-12-23, VERIFIED for the ad-hoc value, which was measured on both sides;
-  the infrastructure value was read from the reference's source and not measured.
+- **Status:** closed 2026-12-24 on branch `sim/wlan-dcf-fixes`, VERIFIED for the ad-hoc value,
+  which was measured on both sides; the infrastructure value was read from the reference's source
+  and not measured, and is now what that source says. See **Fixed**.
 - **Reference:** `wireless_lan/wlan_mac.pr.c:8580` (the generated C) writes `bss_id` when the
   station belongs to an infrastructure BSS, `:8598` writes `WLANC_AP_UNCONNECTED` when it belongs
   to an independent one, `:6912` writes it again when a roaming station loses its access point and
@@ -4379,7 +4380,17 @@ should not spend it again.
   "none" is 0 here and -1 there. BSS 0 is a legal identifier in the reference.
 - **Observable:** `Wireless Lan.AP Connectivity` on every station. MEASURED 2026-12-23: one sample
   at t = 0 on both sides, -1 in each of the reference's twenty runs and 0 in each of ours.
-- **Tests:** `netlab_wireless_tests "[w43]"`; one line of the case fails for this reason.
+- **Fixed:** at initialisation the MAC writes -1 for an ad-hoc station and its BSS identifier for
+  any member of an infrastructure BSS, access point included (`:8576-8598`); the write on the first
+  beacon is gone, and a station that later takes a different access point of its BSS writes the
+  identifier again, as `:8979` does on roaming. MEASURED 2026-12-24, `netlab-validate run
+  wlan-dcf-two-station`, Debug build with ASan and UBSan, GCC 15.2.0: the line moved from 0 to -1
+  and the case from 28 pass, 1 fail to **29 pass, 0 fail, 0 inconclusive**; no other figure of any
+  of the twenty runs changed.
+- **Tests:** `netlab_wireless_tests "[w43]"`, rewritten to the fixed behaviour (it pinned 0), with
+  an infrastructure BSS added: 7 at initialisation on the access point and its member, one sample
+  each. Falsified: with the MAC change reverted it fails 7 of 17 assertions - 0 for -1, the
+  management statistics present (four), 1 for 7, two samples for one - and passes restored.
 
 ### W44 — the WLAN transceivers produce four of the reference's thirteen channel statistics
 
@@ -4433,7 +4444,8 @@ should not spend it again.
 ### W46 — Management Traffic Sent is registered on every station here, and only on access points in the reference
 
 - **Module:** wireless
-- **Status:** open 2026-12-23, VERIFIED, read and measured on both sides.
+- **Status:** closed 2026-12-24 on branch `sim/wlan-dcf-fixes`, VERIFIED, read and measured on
+  both sides. See **Fixed**.
 - **Reference:** `wireless_lan/wlan_mac.pr.c:1388-1392` (the generated C): "Register management
   traffic sent statistics only for APs", inside `if (ap_flag == OPC_BOOLINT_ENABLED)`. The two
   Rcvd statistics are registered unconditionally at `:1376-1377`.
@@ -4444,7 +4456,13 @@ should not spend it again.
 - **Observable:** the list of statistics of a non-AP station. MEASURED 2026-12-23: the reference's
   result files hold `Management Traffic Rcvd` (empty) for both stations and no `Management Traffic
   Sent` at all, with both probed; ours holds all four names.
-- **Tests:** `netlab_wireless_tests "[w46]"`.
+- **Fixed:** the two Sent statistics are registered only when the MAC is an access point; the two
+  Rcvd ones on every MAC. A station's association request, a management frame, is therefore
+  counted nowhere, as in the reference. Nothing the case compares moved (2026-12-24, the run
+  under W43).
+- **Tests:** `netlab_wireless_tests "[w46]"` (the same test as W43), rewritten: both stations of
+  the ad-hoc pair lack both Sent statistics and hold both Rcvd ones; an access point has them.
+  Falsified with W43's change, above.
 
 ### W47 — the WLAN ber stage judges a frame by the channel's rate; the reference judges it by the rate the frame was sent at, so its control frames never see the 11 Mbit/s curve's floor
 

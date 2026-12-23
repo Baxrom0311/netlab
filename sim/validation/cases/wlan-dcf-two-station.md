@@ -1,8 +1,8 @@
 # Case notes: `wlan-dcf-two-station`
 
-Status: **measured 2026-12-23. 28 of 29 numbers agree and 1 fails, a named open finding**
-(22 agreed, 5 failed and 2 were inconclusive at the capture; findings W47, W40, W41 and W42 have
-been fixed since, on branch `sim/wlan-dcf-fixes`). `state = CaseState::Ready`, with a gate of its own
+Status: **measured 2026-12-23. All 29 numbers agree** (22 agreed, 5 failed and 2 were
+inconclusive at the capture; findings W47, W40, W41, W42 and W43 have been fixed since, on branch
+`sim/wlan-dcf-fixes`, measured there 2026-12-24 on the Debug build with ASan and UBSan). `state = CaseState::Ready`, with a gate of its own
 (`netlab_validate_case_wlan_dcf_two_station`) that demands exactly that outcome.
 
 This file was a specification until that day, written before any reference data existed. The
@@ -116,7 +116,8 @@ All MEASURED in the capture; times are those of the reference's vectors.
   higher SNR: 3336 x 5.6e-9 = 1.9e-5 a frame, 3.4 expected in 180 000. **No ACK carried one**: an
   ACK is judged by the 1 Mbit/s curve, which is exactly zero here (finding W47).
 * **`AP Connectivity`** is one sample, -1, at t = 0.
-* **`Management Traffic Sent`** does not exist on either station (finding W46).
+* **`Management Traffic Sent`** does not exist on either station (finding W46, closed: ours now
+  registers it on access points only).
 * 100.005 s is about 260 000 events.
 
 ## 4. The twenty-nine numbers
@@ -143,7 +144,7 @@ its band by more than twenty times the move.
 | `a.wireless_lan_mac` | `Wireless Lan.Control Traffic Rcvd (bits/sec)` | sum-per-time | 30400 | 334400 -> 30400 (W42) | 3.04e-05 | pass (failed before W42's fix) |
 | `a.wireless_lan_mac` | `Wireless Lan.Control Traffic Rcvd (packets/sec)` | sum-per-time | 100 | 100 | 1e-07 | pass |
 | `a.wireless_lan_mac` | `Wireless Lan.Backoff Slots (slots)` | count-per-time | 100.0011111 | 0.003333333333 -> 0.0005555555556 (W47) -> 100.0005556 (W40) | 0.1000011111 | pass (failed before W40's fix) |
-| `a.wireless_lan_mac` | `Wireless Lan.AP Connectivity` | time-average | -1 | 0 | 1e-09 | **fail** (W43) |
+| `a.wireless_lan_mac` | `Wireless Lan.AP Connectivity` | time-average | -1 | 0, now -1 | 1e-09 | pass since W43 (fail at the capture) |
 | `b.wireless_lan_mac` | `Wireless Lan.Throughput (bits/sec)` | sum-per-time | 100000 | 100000 | 0.0001 | pass |
 | `b.wireless_lan_mac` | `Wireless Lan.Delay (sec)` | min | 0.0003033060606 | 0.00030330606 | 2e-12 | pass |
 | `b.wireless_lan_mac` | `Wireless Lan.Delay (sec)` | mean | 0.0003033244748 | 0.0003033163226 -> 0.0003033112115 (W40) | 3.033244748e-07 | pass |
@@ -182,8 +183,8 @@ so in the case, in the file and in the test.
 
 ## 5. The lines that do not pass, and the findings behind them
 
-Seven at the capture; one since W47, W40, W41 and W42 were fixed. The closed rows are kept below,
-marked so.
+Seven at the capture; none since W47, W40, W41, W42 and W43 were fixed (2026-12-24). The rows are
+kept below, marked closed.
 
 | line | reference | ours | finding |
 |---|---|---|---|
@@ -191,14 +192,15 @@ marked so.
 | `b` Control Traffic Sent (bits/sec) | 30 400 | 11 200, now 30 400 | **W41, closed** |
 | `a` Control Traffic Rcvd (bits/sec) | 30 400 | 334 400, now 30 400 | **W42, closed**: a received frame was counted at the size the medium charged, which for an ACK was its air time at the channel's 11 Mbit/s |
 | `a` Backoff Slots, samples a second | 100.001 | 0.0033, now 100.0006 | **W40, closed**: no contention window followed an acknowledged frame when the queue was empty |
-| `a` AP Connectivity | -1 | 0 | **W43**: a flag here, an identifier there |
+| `a` AP Connectivity | -1 | 0, now -1 | **W43, closed**: it was a flag here and an identifier there |
 | `b` Control Traffic Sent (packets/sec) | 100 exactly | 100.003, now 100 | **W47, closed**: ours judged an ACK by the 11 Mbit/s curve and lost five in 180 005; it now reads the 1 Mbit/s rate the ACK carries |
 | `b` Data Traffic Rcvd (bits/sec) | 333 600 exactly | 333 609, now 333 600 | **W47, closed**: the frame retransmitted after a lost ACK was received twice |
 
 Three more findings came out of the capture and are not lines of the case, because there is
 nothing on our side to reduce: **W44** (nine of the thirteen statistics a reference radio channel
 produces do not exist on our transceivers), **W45** (the reference's SNR vector is undefined
-between receptions) and **W46** (`Management Traffic Sent` is registered on access points only).
+between receptions) and **W46** (`Management Traffic Sent` is registered on access points only;
+closed 2026-12-24).
 
 **W40 is the one that changes behaviour**, and this operating point hides it: 10 ms is longer
 than any contention window, so apart from the statistic the two sides agree. The probe - the same
