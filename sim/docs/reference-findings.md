@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 63
+    open findings: 64
 
 ## Settled by a reading, and NOT a finding
 
@@ -8438,6 +8438,14 @@ should not spend it again.
   the callback then runs exactly as it did before -- no new failure mode. The second argument the
   reference's callbacks take (`(void* input_ptr, int code)`) is still absent from our signature,
   and is still compensated: `op_intrpt_code()` works inside the callback.
+- **The reference's own C, 2026-12-24.** The fix above made the scheduling process current for the
+  process module, and refport's procedure interrupts did not follow it. A ported model reads its
+  state through `op_sv_ptr`, which is the current reference process's, and refport ran the
+  function with none set. `ams_traf_gen_v3`'s call start (`ams_traf_gen_v3.pr.c:617`, scheduled as
+  a procedure interrupt) faulted on a nil state pointer. `run_scheduled_call` now runs it as the
+  module's current process (`netlab::refport::run_as_current_process`,
+  `sim/modules/refport/src/refport_fsm.cpp`). Shown by the ATM D3 case in
+  `sim/modules/model/tests/test_atm_devices.cpp`, which faulted there before it.
 
 ### K9 — op_pk_tree_id returns the immediate parent's id, not the root of the copy tree
 
@@ -11312,6 +11320,14 @@ should not spend it again.
   say which type their integers are, so one of them that is `integer (64 bit)` at 32 bits or
   fewer, or at more than 64, is still passed as four bytes. The same question for an ICI
   attribute read through the untyped `op_ici_attr_get` has not been looked at.
+  **2026-12-24: the width rule was wrong for a format that states its types.** The UNI SETUP's
+  `called party address` (`atm/ams_atm_setup_v2.pk.m`) is a plain `integer` of 40 bits, and the
+  rule passed it as eight bytes into an `int`. ASan stopped it (stack-buffer-overflow in
+  `op_pk_nfd_get`). A format can now say its integer types are all stated
+  (`packet::FormatDef::integer_types_stated`), and then only `int64_type` is wide. The six ATM
+  signalling formats say so (`sim/modules/refport/src/atm_formats.cpp`). The same rule decides
+  the untyped `op_pk_nfd_access` and `op_pk_fd_get`, which until this date decided by width alone
+  and by a field type no reference source passes.
 - **Tests:** `netlab_refport_tests "[k69]"` in `tests/test_tr_ring.cpp`; the determinism case
   there, which now carries a frame across each ring and compares its arrival to the nanosecond.
 
@@ -11948,6 +11964,37 @@ should not spend it again.
   (f) after a reroute, a SETUP not sent when the stale code happens to be T303 and the count is one.
   (g) a call admitted at the destination switch toward a port that was not found.
 - **Tests:** `netlab_refport_flow_gate` counts (b)-(f). (a) and (g) are read, not run.
+
+### K121 — an ICI's structure attribute with an empty default reads as nil in the reference; K2 made ours fail
+
+- **Module:** refport (atm), process
+- **Status:** open 2026-12-24, PLAUSIBLE by a reading of the reference's code; ours measured. Not
+  measured on the reference's kernel. Changed for the twelve ATM ICIs only.
+- **Reference:** `atm/ams_aal_disp_v3.pr.c:919-924` (our copy's line numbers, four ahead of the
+  shipped file), `:1154-1170`; `atm/ams_aal_handle.ic.m` (`aal prohandle@structure@@`,
+  `sscop prohandle@structure@@`); the only writes of `sscop prohandle` are
+  `atm/ams_aal_sscop.pr.c:308`, when an SSCOP child is created, and `ams_aal5_conn_v3.pr.c:1024`,
+  which writes another ICI.
+- **Ours:** `sim/modules/refport/src/atm_formats.cpp` (`ptr`, the structure attributes of the ATM
+  ICIs); `sim/modules/process/src/kp.cpp` (`ici_get`, finding K2)
+- **What differs:** at every connection interrupt (`conn irpt`, `:919-924`) and at every release
+  (`:1154-1160`), the AAL dispatcher reads both `aal prohandle` and `sscop prohandle` of the
+  connection's `ams_aal_handle`. It ends the run if either get fails. A data VC has no SSCOP, and
+  nothing writes its `sscop prohandle`, so the reference's get must succeed on an attribute that
+  holds no value. The code then tests the pointer it read against OPC_NIL (`:1166-1170`). K2 made
+  every attribute with an empty default fail the get, a rule read off the `.ic.m` files and the
+  ICI call sites, not measured. For a structure attribute, this code says the reference answers
+  nil.
+- **Observable:** measured on ours. With K2's rule, the source's dispatcher ends the run at the
+  data VC's first connection interrupt with "Unable to get AAL process handle from ICI.", and
+  no packet reaches the sink by 300 ms (0 of 3; `netlab_atm_devices_lineage_tests`, the D3 case,
+  shown failing with the default removed on 2026-12-24, GCC 15.2.0 Debug ASan/UBSan). The ATM
+  ICIs' structure attributes now default to nil. Every other format's structure attribute with an
+  empty default still fails the get. Which is right for those depends on whether this reading
+  holds for every structure attribute. **What would settle it:** one `op_ici_attr_get` of a
+  structure attribute that was never set, on the reference's kernel.
+- **Tests:** `netlab_atm_devices_lineage_tests`, "an ATM UNI source's call through the switch
+  completes and its packets reach the destination".
 
 ### K79 — a library transceiver that leaves its rate to the link ran at our model's 100 Mbit/s whatever the link said
 

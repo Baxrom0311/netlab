@@ -185,3 +185,66 @@ TEST_CASE("K6 the struct form of op_pk_fd_set sets the field's size in the packe
     CHECK(g_block_frees == 3);
     CHECK(g_list_frees == 3);
 }
+
+namespace {
+int g_null_frees = 0;
+void* null_copy(void* p, size_t) { return p; }
+void null_free(void*) { ++g_null_frees; }
+struct UntypedSeen {
+    int struct_rc = 0, int_rc = 0, wide_rc = 0;
+    void* got_ptr = nullptr;
+    int port = -1;
+    long long address = -1;
+    int after_get_set = -1;
+};
+}  // namespace
+
+// op_pk_fd_get is (pkptr, fd_index, value_ptr): the field's own type says what value_ptr holds
+// (op_kp_cover.h:1161-1163). The two shapes the ATM devices use: the generator's numbered
+// structure fields, read back by the sink (ref/src/ams_traf_gen_v3.pr.c:1175-1179,
+// ams_traf_sink_v3.pr.c:238-240), and the port value signalling appends to a SETUP and the call
+// process reads at the last index (ams_atm_signaling.pr.c:1071-1072, ams_atm_call_src_v3.pr.c:2817).
+// A declared integer of 33 to 64 bits in a format whose integers are typed `integer` is an int.
+TEST_CASE("op_pk_fd_get is the reference's untyped form, and the field says what the pointer holds",
+          "[refport][k6][packet]") {
+    g_null_frees = 0;
+    UntypedSeen seen;
+    int delay_handle = 7;
+    Script script;
+    std::string format_error;
+    script.setup = [&format_error](netlab::process::Network& net, netlab::process::ObjId, netlab::process::ObjId) {
+        if (auto st = netlab::refport::register_atm_formats(net.formats()); !st) format_error = st.error().message;
+    };
+    script.begin = [&seen, &delay_handle] {
+        Packet* data = op_pk_create(0);
+        op_pk_fd_set(data, 0, OPC_FIELD_TYPE_STRUCT, &delay_handle, 0, null_copy, null_free, 0);
+        seen.struct_rc = op_pk_fd_get(data, 0, &seen.got_ptr) == OPC_COMPCODE_SUCCESS ? 1 : 0;
+        seen.after_get_set = op_pk_fd_is_set(data, 0) ? 1 : 0;
+        op_pk_destroy(data);
+
+        Packet* setup = op_pk_create_fmt("ams_atm_setup_v2");
+        op_pk_nfd_set(setup, "called party address", 5);
+        const int last = op_pk_fd_max_index(setup) + 1;
+        op_pk_fd_set(setup, last, OPC_FIELD_TYPE_INTEGER, 3, 0);
+        seen.int_rc = op_pk_fd_get(setup, op_pk_fd_max_index(setup), &seen.port) == OPC_COMPCODE_SUCCESS ? 1 : 0;
+        int address = -1;
+        seen.wide_rc = op_pk_fd_get(setup, op_pk_nfd_name_to_index(setup, "called party address"), &address) ==
+                               OPC_COMPCODE_SUCCESS
+                           ? 1
+                           : 0;
+        seen.address = address;
+        op_pk_destroy(setup);
+    };
+    const auto run = run_script(script);
+    CHECK(format_error.empty());
+    INFO("run errors:" << joined(run.errors));
+    CHECK(run.errors.empty());
+    CHECK(seen.struct_rc == 1);
+    CHECK(seen.got_ptr == &delay_handle);
+    CHECK(seen.after_get_set == 0);
+    CHECK(g_null_frees == 0);  // a get hands the block over; nothing frees it
+    CHECK(seen.int_rc == 1);
+    CHECK(seen.port == 3);
+    CHECK(seen.wide_rc == 1);
+    CHECK(seen.address == 5);
+}

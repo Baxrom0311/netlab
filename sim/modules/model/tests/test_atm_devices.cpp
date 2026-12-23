@@ -5,6 +5,8 @@
 // each case expects is read off those models' code and cited by file and line.
 
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -23,6 +25,10 @@
 #include "netlab/model/model.hpp"
 #include "netlab/process/module.hpp"
 #include "netlab/registry/all_models.hpp"
+
+// ref/src/ams_atm_global_support.ex.c:143: what atm_spvx_conf's "ATM VC Record Routes" attribute
+// sets (atm/atm_spvx_conf.pr.c:782-788 of the installation).
+extern "C" void ams_atm_record_routes_set(int export_flag);
 
 namespace fs = std::filesystem;
 using namespace netlab;
@@ -64,12 +70,35 @@ struct AtmRun {
     std::string end_message;
     std::vector<std::string> errors;
     std::vector<ModuleState> modules;
+    // The samples of the two statistics that say a call completed and a packet arrived:
+    // `ATM.Call Setup Time (sec)` of the source's call control (ref/src/ams_atm_call_control.pr.c,
+    // op_stat_write at its CONNECT) and `ATM.Throughput (pkts)` of the destination's sink
+    // (ref/src/ams_traf_sink_v3.pr.c, one per packet it takes).
+    std::vector<process::Sample> call_setups, sink_pkts;
 };
 
 struct AtmCfg {
     double until = 0.04;
     std::uint32_t partitions = 1, threads = 1;
+    // The source's `Call Start Time`, when not the .pr.m's `constant (250)`.
+    std::string call_start;
 };
+
+// Writes `value` to `name` in the first row of every compound on the way down `path` from `obj`,
+// the way a user edits one leaf of a compound attribute.
+void set_compound_leaf(process::Network& net, process::ObjId obj, const std::vector<std::string>& path,
+                       const std::string& name, process::AttrValue value) {
+    for (const auto& comp : path) {
+        const auto c = net.attr(obj, comp);
+        REQUIRE(c.has_value());
+        REQUIRE(std::holds_alternative<process::ObjId>(*c));
+        const auto& rows = net.object(std::get<process::ObjId>(*c)).children;
+        REQUIRE_FALSE(rows.empty());
+        obj = rows.front();
+    }
+    REQUIRE(net.attr(obj, name).has_value());
+    net.set_attr(obj, name, std::move(value));
+}
 
 // atm_uni_src_adv -- atm4_crossconn_adv -- atm_uni_dest_adv, each from its own document, on
 // 155.52 Mbit/s duplex links of 1 us between pt_0/pr_0 and the switch's ports 0 and 1.
@@ -97,11 +126,40 @@ AtmRun run_atm_uni(const AtmCfg& c) {
     REQUIRE(net.add_link("sw_dst", process::LinkEnds{sw->module("pt_1"), sw->module("pr_1"), dst->module("pt_0"),
                                                       dst->module("pr_0")}, la).has_value());
 
+    if (!c.call_start.empty()) {
+        // The generator's compound defaults are declared at the start of the run on a module that
+        // does not carry them; declared here first, its one row's start time is then the case's.
+        const process::ObjId gen = src->module("traf_src");
+        const auto* decl = net.models().declarer("ams_traf_gen_v3");
+        REQUIRE(decl != nullptr);
+        REQUIRE((*decl)(net, gen).has_value());
+        set_compound_leaf(net, gen, {"ATM Application Parameters", "Arrival Parameters"}, "Call Start Time",
+                          c.call_start);
+    }
+
+    // A call that completes records its route for the reference's route display, a GDF the
+    // destination's call process writes into the network model's directory
+    // (ams_atm_call_dst_v3.pr.c:959, oms_ext_file_support.ex.c:140); a run of this product has
+    // none, and prg_tfile_path_get refuses that kind by name. The reference turns recording off with
+    // atm_spvx_conf's "ATM VC Record Routes" attribute, a configuration node these three devices do
+    // not include; this is that setting, put back after the run.
+    struct RecordRoutes {
+        bool off;
+        explicit RecordRoutes(bool o) : off(o) {
+            if (off) ams_atm_record_routes_set(0);
+        }
+        ~RecordRoutes() {
+            if (off) ams_atm_record_routes_set(1);
+        }
+    } record_routes{!c.call_start.empty()};
+
     AtmRun out;
     out.ok = net.run_until(SimTime::from_seconds(c.until), false).has_value();
     out.ended = net.sim_ended();
     out.end_message = net.end_message();
     for (const auto& e : net.errors()) out.errors.push_back(e.message);
+    if (const auto* v = net.local_stat(src->module("ATM_call_control"), "ATM.Call Setup Time (sec)")) out.call_setups = *v;
+    if (const auto* v = net.local_stat(dst->module("traf_sink"), "ATM.Throughput (pkts)")) out.sink_pkts = *v;
     const std::pair<const char*, const model::DeviceInstance*> devs[] = {{"src", &*src}, {"sw", &*sw}, {"dst", &*dst}};
     for (const auto& [dev, inst] : devs)
         for (const auto& [name, id] : inst->modules) {
@@ -118,11 +176,9 @@ AtmRun run_atm_uni(const AtmCfg& c) {
     return out;
 }
 
-// What the three do in their first 40 ms. At 50 ms the source's call control asks its AAL for the
-// signalling channel, and the SSCOP child's first BGN sets `PDU Parameters` with op_pk_fd_set's
-// struct form (ref/src/ams_aal_sscop.pr.c:1383-1385), which is refused by name
-// (refport/src/opnet_c_shim.cpp, op_pk_fd_set) and aborts; so no cell and no call yet. Measured
-// 2026-12-23 under NETLAB_EVENT_ORDER=lineage, GCC 15.2.0 Debug ASan/UBSan.
+// What the three do in their first 40 ms, before the source's call control asks its AAL for the
+// signalling channel at 50 ms. Measured 2026-12-23 under NETLAB_EVENT_ORDER=lineage, GCC 15.2.0
+// Debug ASan/UBSan.
 const std::vector<ModuleState>& expected_at_40ms() {
     static const std::vector<ModuleState> v = [] {
         std::vector<ModuleState> out;
@@ -190,13 +246,62 @@ TEST_CASE("the ATM UNI device run is the same at every thread count", "[devices]
     // One partition: every ATM device model keeps network-wide state, and a second partition is
     // refused by name (refport/src/refport_fsm.cpp, finding K50).
     if (kernel::default_event_order() == kernel::EventOrder::Source) SKIP("finding K72: the case above");
-    const AtmRun one = run_atm_uni(AtmCfg{.until = 0.04, .partitions = 1, .threads = 1});
+    const AtmRun one = run_atm_uni(AtmCfg{.until = 0.04, .partitions = 1, .threads = 1, .call_start = {}});
     for (std::uint32_t t : {2u, 4u}) {
         INFO("threads " << t);
-        const AtmRun r = run_atm_uni(AtmCfg{.until = 0.04, .partitions = 1, .threads = t});
+        const AtmRun r = run_atm_uni(AtmCfg{.until = 0.04, .partitions = 1, .threads = t, .call_start = {}});
         CHECK(r.ok == one.ok);
         CHECK(r.errors == one.errors);
         CHECK(r.modules == one.modules);
     }
     CHECK(one.modules == expected_at_40ms());
+}
+
+// The source's one application starts its call at 100 ms instead of 250 s. Its call control
+// signals SETUP through the switch, and on CONNECT writes the call's setup time
+// (ref/src/ams_atm_call_control.pr.c:2419); the generator then sends over the VC, and the
+// destination's sink writes one throughput sample per packet it takes, each the AAL5 PDU its
+// cells were reassembled into (ref/src/ams_traf_sink_v3.pr.c:252). Measured 2026-12-24 under
+// NETLAB_EVENT_ORDER=lineage, GCC 15.2.0 Debug ASan/UBSan: the call completes at 100.043705 ms,
+// 43.705 us after it starts, and the first packet arrives at 164.968706 ms, then two more to 300 ms.
+const AtmCfg kCallAt100ms{.until = 0.3, .partitions = 1, .threads = 1, .call_start = "constant (0.1)"};
+
+TEST_CASE("an ATM UNI source's call through the switch completes and its packets reach the destination",
+          "[devices][atm][d3]") {
+    if (kernel::default_event_order() == kernel::EventOrder::Source) SKIP("finding K72: the first case");
+    const AtmRun r = run_atm_uni(kCallAt100ms);
+    INFO("end: " << r.end_message);
+    for (const auto& e : r.errors) INFO("error: " << e);
+    REQUIRE(r.ok);
+    CHECK_FALSE(r.ended);
+    CHECK(r.errors.empty());
+
+    REQUIRE(r.call_setups.size() == 1);
+    CHECK(std::abs(r.call_setups[0].time.seconds() - 0.100043705) < 1e-9);
+    CHECK(std::abs(r.call_setups[0].value - 43.705e-6) < 1e-9);
+
+    REQUIRE(r.sink_pkts.size() == 3);
+    CHECK(std::abs(r.sink_pkts[0].time.seconds() - 0.164968706) < 1e-9);
+    for (const auto& x : r.sink_pkts) {
+        CHECK(x.time > r.call_setups[0].time);
+        CHECK(x.value == 1.0);
+    }
+}
+
+TEST_CASE("the ATM UNI call and its packets are the same at every thread count", "[devices][atm][d3][determinism]") {
+    if (kernel::default_event_order() == kernel::EventOrder::Source) SKIP("finding K72: the first case");
+    const AtmRun one = run_atm_uni(kCallAt100ms);
+    REQUIRE_FALSE(one.call_setups.empty());
+    REQUIRE_FALSE(one.sink_pkts.empty());
+    for (std::uint32_t t : {2u, 4u}) {
+        INFO("threads " << t);
+        AtmCfg c = kCallAt100ms;
+        c.threads = t;
+        const AtmRun r = run_atm_uni(c);
+        CHECK(r.ok == one.ok);
+        CHECK(r.errors == one.errors);
+        CHECK(r.modules == one.modules);
+        CHECK(r.call_setups == one.call_setups);
+        CHECK(r.sink_pkts == one.sink_pkts);
+    }
 }

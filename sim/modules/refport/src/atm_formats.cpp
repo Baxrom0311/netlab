@@ -31,13 +31,18 @@
 // ams_aal2_parms, ams_aal34_parms, ams_ipif_handle and pnni/pnni_change_ici.ic.m) are read the
 // same way. A `structure` attribute holds a pointer the setting module passes to another module
 // of its own node, so it is declared as `data ptr` is. `atm_conn_ici` was undeclared here until
-// sim/modules/atm's own format of that name was renamed (finding K91).
+// sim/modules/atm's own format of that name was renamed (finding K91). A structure attribute of
+// these ICIs with an empty default reads as nil, not as a failure, which is what the reference's
+// own code needs: a data VC's `sscop prohandle` is never written, there being no SSCOP on it, and
+// ams_aal_disp_v3 ends the run if reading it fails (ref/src/ams_aal_disp_v3.pr.c:919-924). That
+// is finding K121; an integer attribute with an empty default still fails (finding K2). The first
+// attribute of each .ic.m is read off its header line, where `strings` joins the two.
 //
 // Three of their packet formats: atm/ams_aal5_cpcs_pdu.pk.m, ams_sscop_pdu.pk.m and
 // ams_atm_dr.pk.m. `payload` of the CPCS PDU is `packet, 0`: the model sets the PDU's size itself.
 // `PDU Parameters` of the SSCOP PDU is a structure the model sets with op_pk_fd_set at a size per
-// PDU type (ref/src/ams_aal_sscop.pr.c:1383-1385), so it is declared as a structure of its default
-// 56 bits and NOT carried: op_pk_fd_set's struct form is refused by name (src/opnet_c_shim.cpp).
+// PDU type (ref/src/ams_aal_sscop.pr.c:1383-1385), declared as a structure of its default 56 bits;
+// the packet charges the size each PDU sets (packet::Record::resize_at, finding K6).
 #include <optional>
 #include <vector>
 
@@ -68,7 +73,7 @@ packet::Status register_atm_formats(packet::FormatRegistry& reg) {
     handle.name = "ams_atm_handle";
     handle.fields = {FieldDef::uint_("call desc pointer", 64), FieldDef::uint_("AAL prohandle", 64),
                      FieldDef::int_("Payload Type", 0, 0)};
-    const auto ptr = [](const char* name) { return FieldDef::uint_(name, 64); };
+    const auto ptr = [](const char* name) { return FieldDef::uint_(name, 64, 0); };  // finding K121
     const auto num = [](const char* name, std::optional<std::int64_t> init) { return FieldDef::int_(name, 0, init); };
     // OPC_INT_INVALID and OPC_INT_UNDEF (ref/include/opnet.h:402-403).
     constexpr std::int64_t kIntInvalid = -2147483645;
@@ -77,16 +82,16 @@ packet::Status register_atm_formats(packet::FormatRegistry& reg) {
     icis.push_back({"atm_conn_ici", {num("primitive", -1), ptr("atm conn handle"), num("payload type", {}),
                                      num("failed port", -1), num("failed link", kIntInvalid)}});
     icis.push_back({"ams_aal_handle",
-                    {ptr("sscop prohandle"), num("sscop connection exists", 0), ptr("aal connection info")}});
-    icis.push_back({"ams_aal_request", {ptr("interface ICI"), num("object ID", -1)}});
+                    {ptr("aal prohandle"), ptr("sscop prohandle"), num("sscop connection exists", 0), ptr("aal connection info")}});
+    icis.push_back({"ams_aal_request", {num("code", -1), ptr("interface ICI"), num("object ID", -1)}});
     icis.push_back({"ams_if_ici_v2",
-                    {ptr("upper layer handle"), ptr("lower layer handle"), num("address", -1),
+                    {num("primitive", -1), ptr("upper layer handle"), ptr("lower layer handle"), num("address", -1),
                      num("called party SAP", -1), num("QoS class", -1), num("AAL type", -1), ptr("traffic contract"),
                      num("calling party address", -1), ptr("AAL parameters"), ptr("QoS parameters")}});
-    icis.push_back({"ams_saal_ici", {ptr("signal packet")}});
+    icis.push_back({"ams_saal_ici", {ptr("saal prohandle"), ptr("signal packet")}});
     icis.push_back({"ams_sscop_ici", {ptr("sscop pdu"), ptr("sscop prohandle"), FieldDef::uint_("ptc memptr", 64, 0)}});
-    icis.push_back({"ams_traf_src_handle", {ptr("session ID")}});
-    icis.push_back({"ams_aal1_parms", {FieldDef::real("CBR rate"), num("SDT block size", 0), num("PFC payload size", 47),
+    icis.push_back({"ams_traf_src_handle", {num("dest_addr", -1), ptr("session ID")}});
+    icis.push_back({"ams_aal1_parms", {num("subtype", 0), FieldDef::real("CBR rate"), num("SDT block size", 0), num("PFC payload size", 47),
                                        num("FEC enable", 0)}});
     icis.push_back({"ams_aal2_parms", {FieldDef::real("max bit rate")}});
     icis.push_back({"ams_aal34_parms", {num("MID range", 1)}});
@@ -117,7 +122,8 @@ packet::Status register_atm_formats(packet::FormatRegistry& reg) {
     // ams_atm_release_complete.pk.m; their names are the macros of
     // ref/include/ams_atm_interfaces_v3.h:138-148). An `information` field is set and has no
     // default: an integer of its width holding 0 (finding K51 for the 72-bit `connection ID`). An
-    // `object id` field is an integer. The structure fields hold the models' blocks.
+    // `object id` field is an integer. The structure fields hold the models' blocks. Every
+    // integer is the reference's plain `integer`, and holds any value (findings K69, K81).
     const auto information = [](const char* name, unsigned bits) { return FieldDef::int_(name, bits, 0); };
     std::vector<FormatDef> signalling;
     {
@@ -155,6 +161,8 @@ packet::Status register_atm_formats(packet::FormatRegistry& reg) {
             FieldDef::structure("called party egress port", 0),
         };
         d.unset_fields_are_free = true;
+        d.integers_hold_any_value = true;
+        d.integer_types_stated = true;
         signalling.push_back(std::move(d));
     }
     {
@@ -172,6 +180,8 @@ packet::Status register_atm_formats(packet::FormatRegistry& reg) {
             FieldDef::int_("conn_type", 0, 0),
         };
         d.unset_fields_are_free = true;
+        d.integers_hold_any_value = true;
+        d.integer_types_stated = true;
         signalling.push_back(std::move(d));
     }
     {
@@ -191,6 +201,8 @@ packet::Status register_atm_formats(packet::FormatRegistry& reg) {
             FieldDef::int_("dest node objid", 0, 0),
         };
         d.unset_fields_are_free = true;
+        d.integers_hold_any_value = true;
+        d.integer_types_stated = true;
         signalling.push_back(std::move(d));
     }
     {
@@ -204,6 +216,8 @@ packet::Status register_atm_formats(packet::FormatRegistry& reg) {
             FieldDef::int_("call retry count", 0, 0),
         };
         d.unset_fields_are_free = true;
+        d.integers_hold_any_value = true;
+        d.integer_types_stated = true;
         signalling.push_back(std::move(d));
     }
     {
@@ -218,6 +232,8 @@ packet::Status register_atm_formats(packet::FormatRegistry& reg) {
             FieldDef::int_("call retry count", 0, 0),
         };
         d.unset_fields_are_free = true;
+        d.integers_hold_any_value = true;
+        d.integer_types_stated = true;
         signalling.push_back(std::move(d));
     }
     {
@@ -233,6 +249,8 @@ packet::Status register_atm_formats(packet::FormatRegistry& reg) {
             FieldDef::int_("call retry count", 0, 0),
         };
         d.unset_fields_are_free = true;
+        d.integers_hold_any_value = true;
+        d.integer_types_stated = true;
         signalling.push_back(std::move(d));
     }
     packet::Status first;

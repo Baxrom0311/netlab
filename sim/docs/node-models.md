@@ -267,7 +267,10 @@ paragraph below names. A change that makes a device D2 without a test that runs 
 **the nine ATM devices are D2 and three of them are D3.** Under the default order the case the
 table names counts all nine for their refusal by name (finding K72), and under the reference's
 order `netlab_atm_devices_lineage_tests` runs `atm_uni_src_adv`, `atm4_crossconn_adv` and
-`atm_uni_dest_adv` linked, and asserts where each of their modules stands. The other six
+`atm_uni_dest_adv` linked, and asserts where each of their modules stands at 40 ms. Since
+2026-12-24 it also asserts what they do. The source's call goes through the switch and completes,
+and its packets reach the destination's sink: one call setup sample at 100.043705 ms, and three
+packets by 300 ms (`sim/docs/atm.md`, "A call completes and its packets arrive"). The other six
 (`atm8_crossconn_adv`, `atm16_crossconn_adv`, the three clouds and `atm_station_adv`) are not run.
 
 #### How the census moved (by hand)

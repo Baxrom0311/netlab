@@ -917,7 +917,7 @@ void* op_intrpt_state_ptr_get(void) { return kp::op_intrpt_state_ptr_get().value
 void run_scheduled_call(OpT_Sched_Call_Proc proc, void* a, int code) {
     if (!proc) return;
     try {
-        proc(a, code);
+        netlab::refport::run_as_current_process(proc, a, code);
     } catch (const netlab::refport::SimEnded&) {
     }
 }
@@ -1785,6 +1785,7 @@ namespace {
 bool wide_value(const npk::Packet& p, const char* field_name, std::uint64_t bits) {
     for (const npk::FieldDef& fd : p.format()->fields())
         if (fd.name == field_name && fd.int64_type) return true;
+    if (p.format()->integer_types_stated()) return false;
     return bits > 32 && bits <= 64;
 }
 // A structure field's value as the reference's setters hand it over (finding K6): the block, its
@@ -1965,7 +1966,7 @@ bool set_struct_sized(npk::Packet& p, std::size_t index, npk::StructRef v, ::OpT
         auto r = kp::op_pk_nfd_get_dbl(*pk(p), sv(field_name));
         auto* out = va_arg(ap, double*);
         if (r && out) { *out = *r; rc = OPC_COMPCODE_SUCCESS; }
-    } else if (bits > 32) {
+    } else if (wide_value(*pk(p), field_name, bits)) {  // as the get form decides (finding K69)
         auto r = kp::op_pk_nfd_get_int64(*pk(p), sv(field_name));
         auto* out = va_arg(ap, long long*);
         if (r && out) { *out = *r; rc = OPC_COMPCODE_SUCCESS; }
@@ -2043,56 +2044,66 @@ bool set_struct_sized(npk::Packet& p, std::size_t index, npk::StructRef v, ::OpT
     return rc;
 }
 
+// The reference's op_pk_fd_get is (pkptr, fd_index, value_ptr): untyped, the field's own type
+// says what value_ptr points to (op_kp_cover.h:1161-1163), as op_pk_nfd_get's does. A packet or
+// structure field is handed over and stripped. Until 2026-12-24 this read a field type first, a
+// signature no reference source uses: `ams_traf_sink_v3.pr.c` gets the three structure fields the
+// generator set (ref/src/ams_traf_sink_v3.pr.c:238-240) and the call processes the port value
+// signalling appended (ams_atm_call_src_v3.pr.c:2817).
 ::Compcode op_pk_fd_get(const ::Packet* p, int index, ...) {
     if (!p || index < 0) return OPC_COMPCODE_FAILURE;
+    const auto i = static_cast<size_t>(index);
+    auto kind = kp::op_pk_fd_type(*pk(p), i);
+    if (!kind) return OPC_COMPCODE_FAILURE;
     std::va_list ap;
     va_start(ap, index);
-    const int field_type = va_arg(ap, int);
-    const auto i = static_cast<size_t>(index);
-    ::Compcode rc = OPC_COMPCODE_FAILURE;
-    switch (field_type) {
-        case OPC_FIELD_TYPE_INTEGER: {
-            auto r = kp::op_pk_fd_get_int32(*pk(p), i);
-            auto* out = va_arg(ap, int*);
-            if (r && out) { *out = *r; rc = OPC_COMPCODE_SUCCESS; }
-            break;
-        }
-        case OPC_FIELD_TYPE_INT64: {
-            auto r = kp::op_pk_fd_get_int64(*pk(p), i);
-            auto* out = va_arg(ap, long long*);
-            if (r && out) { *out = *r; rc = OPC_COMPCODE_SUCCESS; }
-            break;
-        }
-        case OPC_FIELD_TYPE_DOUBLE: {
-            auto r = kp::op_pk_fd_get_dbl(*pk(p), i);
-            auto* out = va_arg(ap, double*);
-            if (r && out) { *out = *r; rc = OPC_COMPCODE_SUCCESS; }
-            break;
-        }
-        case OPC_FIELD_TYPE_OBJECT_ID: {
-            auto r = kp::op_pk_fd_get_objid(*pk(p), i);
-            auto* out = va_arg(ap, ::Objid*);
-            if (r && out) { *out = cid(*r); rc = OPC_COMPCODE_SUCCESS; }
-            break;
-        }
-        case OPC_FIELD_TYPE_PACKET: {
-            auto r = kp::op_pk_fd_get_pkt(*const_cast<npk::Packet*>(pk(p)), i);
-            auto** out = va_arg(ap, ::Packet**);
-            if (r && out) { *out = cpk(new npk::Packet(std::move(*r))); rc = OPC_COMPCODE_SUCCESS; }
-            break;
-        }
-        case OPC_FIELD_TYPE_STRUCT: {
-            auto r = kp::op_pk_fd_get_struct(*const_cast<npk::Packet*>(pk(p)), i);
-            auto** out = va_arg(ap, void**);
-            if (r && out) { *out = *r; rc = OPC_COMPCODE_SUCCESS; }
-            break;
-        }
-        default:
-            va_end(ap);
-            unimplemented("op_pk_fd_get (a field type this product has no kind for)");
-    }
+    void* out = va_arg(ap, void*);
     va_end(ap);
-    return rc;
+    if (out == nullptr) return OPC_COMPCODE_FAILURE;
+    switch (*kind) {
+        case npk::FieldKind::UInt:
+        case npk::FieldKind::Int: {
+            bool wide = false;
+            const auto& fmt = pk(p)->format();
+            if (fmt && i < fmt->fields().size()) {
+                wide = wide_value(*pk(p), fmt->fields()[i].name.c_str(), kp::op_pk_fd_size(*pk(p), i).value_or(32));
+            } else if (const auto* sp = pk(p)->rec().find_sparse(i)) {
+                wide = sp->def.int64_type || (sp->def.bits > 32 && sp->def.bits <= 64);
+            }
+            if (wide) {
+                auto r = kp::op_pk_fd_get_int64(*pk(p), i);
+                if (!r) return OPC_COMPCODE_FAILURE;
+                *static_cast<long long*>(out) = *r;
+            } else {
+                auto r = kp::op_pk_fd_get_int32(*pk(p), i);
+                if (!r) return OPC_COMPCODE_FAILURE;
+                *static_cast<int*>(out) = *r;
+            }
+            return OPC_COMPCODE_SUCCESS;
+        }
+        case npk::FieldKind::Double: {
+            auto r = kp::op_pk_fd_get_dbl(*pk(p), i);
+            if (!r) return OPC_COMPCODE_FAILURE;
+            *static_cast<double*>(out) = *r;
+            return OPC_COMPCODE_SUCCESS;
+        }
+        case npk::FieldKind::Packet: {
+            auto r = kp::op_pk_fd_get_pkt(*const_cast<npk::Packet*>(pk(p)), i);
+            if (!r) return OPC_COMPCODE_FAILURE;
+            *static_cast<::Packet**>(out) = cpk(new npk::Packet(std::move(*r)));
+            return OPC_COMPCODE_SUCCESS;
+        }
+        case npk::FieldKind::Struct: {
+            auto r = kp::op_pk_fd_get_struct(*const_cast<npk::Packet*>(pk(p)), i);
+            if (!r) return OPC_COMPCODE_FAILURE;
+            *static_cast<void**>(out) = *r;
+            return OPC_COMPCODE_SUCCESS;
+        }
+        case npk::FieldKind::String:
+        case npk::FieldKind::Bytes:
+            break;
+    }
+    unimplemented("op_pk_fd_get (a field this product declares as a string or bytes)");
 }
 
 // Whether the untyped op_ici_attr_set / op_ici_attr_get pass EIGHT bytes for this integer

@@ -74,6 +74,10 @@ struct RefModel {
     bool network_wide_state = false;
 };
 
+// Calls `fn (arg, code)` as the current module's current process when that is a reference
+// process, so a procedure interrupt reads the state block of the process that scheduled it.
+void run_as_current_process(void (*fn)(void*, int), void* arg, int code);
+
 class RefProcess final : public process::Process {
 public:
     explicit RefProcess(const RefModel& model);

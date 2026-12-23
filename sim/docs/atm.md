@@ -1652,21 +1652,63 @@ joins them by two 155.52 Mbit/s links, and runs them.
   ICIs and three of its packet formats (`ams_aal5_cpcs_pdu`, `ams_sscop_pdu`, `ams_atm_dr`). Our
   own connection ICI is renamed "netlab_atm_conn_ici", which closes K91.
 
-**Where it stops: no cell or call is delivered yet.** At 50 ms the source's call control asks its
-AAL for the signalling channel. The SSCOP child's first BGN sets `PDU Parameters` with
-`op_pk_fd_set`'s struct form (`ams_aal_sscop.pr.c:1383-1385`), which is refused by name
-(`sim/modules/refport/src/opnet_c_shim.cpp`, `op_pk_fd_set`). Getting past it needed three things
-this product did not have, and has since 2026-12-24:
-- a structure field whose size is set per packet: the SSCOP parameters are 56 bits by default and
-  sized per PDU type. `op_pk_fd_set`'s struct form now sets the field's size in the packet, and
-  `op_pk_nfd_size_set` is implemented (`packet::Record::resize_at`; finding K6);
-- a struct held with its pointers: STAT and USTAT hold a list, which their own copy procedure
-  deep-copies (`ams_sscop_sup_pdu_params_copy`). A structure field is the model's block, copied
-  and freed through the model's procedures (K6), and `PDU Parameters` is declared as one;
-- the UNI signalling packet formats: `ams_atm_setup_v2`, `ams_atm_call_proceeding`,
-  `ams_atm_connect_v2`, `ams_atm_connect_ack`, `ams_atm_release` and `ams_atm_release_complete`,
-  declared in `sim/modules/refport/src/atm_formats.cpp` from their `.pk.m`, with their traffic
-  contract, AAL and QoS parameters, DTL and node identifiers as structure fields. The other four
-  names of `ams_atm_interfaces_v3.h:145-148` (status enquiry, status, restart and its
-  acknowledgement) have no `.pk.m` in the installation's `atm` directory, and no source compiled
-  here creates them.
+**A call completes and its packets arrive (2026-12-24).** With the source's one application
+starting its call at 100 ms instead of 250 s, the three now run to 300 ms and the call goes end to
+end. At 50 ms the source's call control opens the signalling channel through SSCOP; at 100 ms it
+signals SETUP through the switch, and the destination answers. Call control writes the call's
+`ATM.Call Setup Time (sec)` at its CONNECT (`ams_atm_call_control.pr.c:2419`). The generator then
+sends over the VC, and the destination's sink writes one `ATM.Throughput (pkts)` sample per AAL5
+PDU its cells are reassembled into (`ams_traf_sink_v3.pr.c:252`). Measured under
+`NETLAB_EVENT_ORDER=lineage`, GCC 15.2.0 Debug with ASan and UBSan: the call completes at
+100.043705 ms, 43.705 us after it starts. The first packet arrives at 164.968706 ms, and two more
+arrive by 300 ms. The run is the same at one, two and four threads. These are this build's
+figures, pinned for regression. **No run of the reference's own ATM network has been compared**,
+so nothing here says they are the reference's. The case is `netlab_atm_devices_lineage_tests`,
+"an ATM UNI source's call through the switch completes and its packets reach the destination".
+
+What it took, in the order the run met it:
+- **SSCOP's first BGN** sets `PDU Parameters` with `op_pk_fd_set`'s struct form
+  (`ams_aal_sscop.pr.c:1383-1385`), which was refused by name. Getting past it needed three things
+  this product did not have:
+  - a structure field whose size is set per packet. The SSCOP parameters are 56 bits by default
+    and sized per PDU type. `op_pk_fd_set`'s struct form now sets the field's size in the packet,
+    and `op_pk_nfd_size_set` is implemented (`packet::Record::resize_at`; finding K6).
+  - a struct held with its pointers. STAT and USTAT hold a list, which their own copy procedure
+    deep-copies (`ams_sscop_sup_pdu_params_copy`). A structure field is the model's block, copied
+    and freed through the model's procedures (K6), and `PDU Parameters` is declared as one.
+  - the UNI signalling packet formats. `ams_atm_setup_v2`, `ams_atm_call_proceeding`,
+    `ams_atm_connect_v2`, `ams_atm_connect_ack`, `ams_atm_release` and `ams_atm_release_complete`
+    are declared in `sim/modules/refport/src/atm_formats.cpp` from their `.pk.m`. Their traffic
+    contract, AAL and QoS parameters, DTL and node identifiers are structure fields. The other
+    four names of `ams_atm_interfaces_v3.h:145-148` (status enquiry, status, restart and its
+    acknowledgement) have no `.pk.m` in the installation's `atm` directory, and no source
+    compiled here creates them.
+- **The first attribute of six ATM ICIs was missing**, which was our mistake. `strings` prints an
+  `.ic.m`'s first attribute on its header line, and the declarations were read from the lines
+  after it. The six are `aal prohandle` of `ams_aal_handle`, `code` of `ams_aal_request`,
+  `primitive` of `ams_if_ici_v2`, `saal prohandle` of `ams_saal_ici`, `dest_addr` of
+  `ams_traf_src_handle` and `subtype` of `ams_aal1_parms`. SSCOP sent its first PDU through a
+  nil AAL process handle (`ams_aal_sscop.pr.c:1634`).
+- **The generator starts a call from a procedure interrupt** (`ams_traf_gen_v3.pr.c:617`), which
+  reads its state through `op_sv_ptr`. A refport procedure interrupt ran with no current
+  reference process, so `op_sv_ptr` was nil. It now runs as the scheduling process, as finding K8
+  says the reference's does (`netlab::refport::run_as_current_process`).
+- **`called party address` is a 40-bit plain `integer`** (`atm/ams_atm_setup_v2.pk.m`). The shim
+  took 33 to 64 bits as the 64-bit type, which is finding K69's rule for a format that does not
+  say, and wrote eight bytes into an `int`. ASan stopped it. The six signalling formats now say
+  their integer types (`packet::FormatDef::integer_types_stated`), and the shim believes them.
+- **`op_pk_fd_get` had the wrong signature in our shim.** The reference's is untyped, `(pkptr,
+  fd_index, value_ptr)` (`op_kp_cover.h:1161-1163`). The field's own type says what `value_ptr`
+  points to, as with `op_pk_nfd_get`. Ours read a field type first, which no reference source
+  passes, and aborted on the sink's first get of the generator's structure fields
+  (`ams_traf_sink_v3.pr.c:238-240`). It now takes the kind from the field.
+- **A data VC's `sscop prohandle` is never written**, there being no SSCOP on it. The dispatcher
+  ends the run if reading it fails (`ams_aal_disp_v3.pr.c:919-924`). A structure attribute of the
+  ATM ICIs with an empty default now reads as nil rather than failing, which is finding K121.
+- **The destination's call process records the call's route** for the reference's route display
+  (`ams_atm_call_dst_v3.pr.c:959`). That is a GDF written into the network model's directory
+  (`oms_ext_file_support.ex.c:140`). A run of this product has no such directory, and
+  `prg_tfile_path_get` refuses that kind by name (`sim/modules/refport/src/prg_c_shim.cpp`). The
+  reference turns recording off with `atm_spvx_conf`'s `ATM VC Record Routes`, a configuration
+  node these three devices do not include. The case sets the same flag
+  (`ams_atm_record_routes_set`, `ams_atm_global_support.ex.c:143`) and puts it back after.

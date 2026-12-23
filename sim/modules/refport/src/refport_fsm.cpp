@@ -423,6 +423,21 @@ void RefProcess::terminate() {
     g_frame = saved;
 }
 
+void run_as_current_process(void (*fn)(void*, int), void* arg, int code) {
+    // A procedure interrupt runs as the process that scheduled it (finding K8): the process layer
+    // makes that process current, and a reference model's procedure then reads its state block
+    // through op_sv_ptr, as ams_traf_gen_v3's ams_traf_gen_call_start does
+    // (ref/src/ams_traf_gen_v3.pr.c:617). Not an invocation, so the FSM does not advance.
+    struct Restore {
+        Frame saved;
+        ~Restore() { g_frame = saved; }
+    } restore{g_frame};
+    if (g_frame.proc == nullptr)
+        if (process::ProcessorModule* m = process::kp::op_kp_module())
+            g_frame.proc = dynamic_cast<RefProcess*>(m->current());
+    fn(arg, code);
+}
+
 void* RefProcess::svar(std::string_view name) {
     if (!model_.svar || !sv_) return nullptr;
     const std::string key(name);

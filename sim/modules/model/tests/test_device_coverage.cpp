@@ -142,6 +142,11 @@ extern "C" const char* __lsan_default_suppressions() {
            // ams_traf_sink_v3.pr.c:481) and call control's is empty (ams_atm_call_control.pr.c:3379-3385).
            // Measured in this binary 2026-12-23 with these lines off, by the UNI source, switch and
            // destination to 40 ms: 16562 bytes in 372 allocations, every stack under one of the nine.
+           // The switch's distance-vector routing child, ams_atm_dr_v3, from its first update on:
+           // its interface and connection tables (ams_atm_dr_v3.pr.c:1897, :1901), the list a UNI
+           // neighbour's lookup returns without freeing (:342, :349-352), and the graph walk's
+           // collection (ams_atm_gw.ex.c:377); it has no termination block (:2248). Measured
+           // 2026-12-24 by the same three with a call at 100 ms, to 600 ms: 336 bytes in 10.
            "leak:ams_atm_layer_v3\n"
            "leak:ams_atm_sw_v3\n"
            "leak:ams_atm_trans_v3\n"
@@ -149,6 +154,7 @@ extern "C" const char* __lsan_default_suppressions() {
            "leak:ams_atm_call_control\n"
            "leak:ams_atm_signaling\n"
            "leak:ams_atm_rte\n"
+           "leak:ams_atm_dr_v3\n"
            "leak:ams_traf_gen_v3\n"
            "leak:ams_traf_sink_v3\n"
            // A configured ip_traf_gen flow's table, allocated when the flows are read
