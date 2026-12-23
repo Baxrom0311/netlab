@@ -285,14 +285,14 @@ CoaxStation EthBuilder::add_coax_station(const std::string& name, const BusNode&
     // Statistic wires: deference -> instat 0, collision -> instat 1, transmitting -> instat 2;
     // the medium's carrier sense feeds the deference process on its instat 1.
     (void)net_->add_statwire(st.defer, st.mac,
-                             process::StatwireAttrs{"deference", kBusDeferenceInstat, SimTime{},
+                             process::StatwireAttrs{std::string(stat_name::kDeference), kBusDeferenceInstat, SimTime{},
                                                     process::IntrptMethod::Scheduled, {}});
     (void)net_->add_statwire(bus.medium, st.mac,
                              process::StatwireAttrs{std::format("{} {}", stat_name::kBusCollision, tap),
                                                     kBusCollisionInstat, SimTime{},
                                                     process::IntrptMethod::Scheduled, {}});
     (void)net_->add_statwire(st.tx, st.mac,
-                             process::StatwireAttrs{std::string(stat_name::kTxBusy), kBusTransmittingInstat,
+                             process::StatwireAttrs{std::string(stat_name::kBusTxBusy), kBusTransmittingInstat,
                                                     SimTime{}, process::IntrptMethod::Scheduled, {}});
     (void)net_->add_statwire(bus.medium, st.defer,
                              process::StatwireAttrs{std::format("{} {}", stat_name::kBusBusy, tap),

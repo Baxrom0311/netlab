@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <iostream>
 #include <memory>
 #include <optional>
@@ -128,7 +129,8 @@ struct Coax {
 
     Coax(const std::string& mac, int n, SimTime spacing, std::uint64_t seed = 1, std::uint32_t partitions = 1,
          std::uint32_t threads = 1, int segments = 1, std::vector<SimTime> offsets = {},
-         const std::string& other_mac = "") {
+         const std::string& other_mac = "",
+         const std::function<void(int, ethernet::StationOptions&)>& tweak = {}) {
         cfg.seed = seed;
         cfg.partitions = partitions;
         cfg.threads = threads;
@@ -153,6 +155,7 @@ struct Coax {
                 opt.with_traffic_stack = false;
                 opt.higher_model = "coax_test_llc";
                 opt.address = 100 * (s + 1) + i;
+                if (tweak) tweak(i, opt);
                 st.push_back(build->add_coax_station("S" + std::to_string(s) + "_" + std::to_string(i), bus.back(), i,
                                                      opt, where));
             }
@@ -178,7 +181,7 @@ struct Coax {
     // transmitter writes at the start of the run is left out).
     std::vector<SimTime> edges(int i, double level) const {
         std::vector<SimTime> out;
-        for (const auto& s : stat(at_(i).tx, ethernet::stat_name::kTxBusy))
+        for (const auto& s : stat(at_(i).tx, ethernet::stat_name::kBusTxBusy))
             if (s.value == level && s.time > SimTime{}) out.push_back(s.time);
         return out;
     }
@@ -377,6 +380,71 @@ TEST_CASE("eth_mac_v2 and ethernet_mac_v2 on the same bus", "[eth_mac_v2][bus][c
             }
             INFO(sc.name << " seed " << seed << "\neth_mac_v2:\n" << d[0] << "ethernet_mac_v2:\n" << d[1]);
             CHECK(d[0] == d[1]);
+        }
+}
+
+// Two of the comparisons section 9 of sim/docs/ethernet.md listed as not made (2026-12-23), the
+// same way: every statistic sample, every transmitter edge and every delivery, seeds 1-3.
+//  * Auto-assigned addresses: every station's `Address` is Auto Assigned (-2), so the reference's
+//    MAC takes its address from oms_aa (ref/src/eth_mac_v2.pr.c:740) and ours from this
+//    module's pool; two broadcasts, whose deliveries carry the source address each pool gave.
+//  * Promiscuous mode: a third station with `Promiscuous Mode` enabled hears a unicast exchange
+//    between the other two (ref/src/eth_mac_v2.pr.c:319-321 accepts a frame not sent by itself).
+TEST_CASE("eth_mac_v2 and ethernet_mac_v2: auto-assigned addresses and promiscuous mode", "[eth_mac_v2][bus][compare]") {
+    struct Scenario {
+        const char* name;
+        std::function<void(int, ethernet::StationOptions&)> tweak;
+        std::vector<std::tuple<int, double, std::int64_t>> frames;  // station, us, dest
+        int listener;     // the station whose deliveries are asserted besides the digest
+        std::size_t heard;
+    };
+    const std::vector<Scenario> scenarios = {
+        {"auto-assigned addresses", [](int, ethernet::StationOptions& o) { o.address = -2; },
+         {{1, 0, -1}, {0, 500, -1}}, 2, 2},
+        {"promiscuous", [](int i, ethernet::StationOptions& o) { o.promiscuous = (i == 2); },
+         {{0, 0, 101}, {1, 500, 100}}, 2, 2},
+    };
+    for (const Scenario& sc : scenarios)
+        for (std::uint64_t seed : {1u, 2u, 3u}) {
+            std::string d[2];
+            for (int k = 0; k < 2; ++k) {
+                Coax c(k == 0 ? kRef : kOurs, 3, us(2), seed, 1, 1, 1, {}, "", sc.tweak);
+                for (const auto& [s, t, dest] : sc.frames) c.inject(s, at(t), dest);
+                c.run();
+                CHECK(c.rx(sc.listener).size() == sc.heard);
+                d[k] = c.digest();
+            }
+            INFO(sc.name << " seed " << seed << "\neth_mac_v2:\n" << d[0] << "ethernet_mac_v2:\n" << d[1]);
+            CHECK(d[0] == d[1]);
+        }
+}
+
+// A comparison that does NOT agree, pinned as measured (2026-12-23, finding K83). Six stations
+// 1 us apart are each handed 8 frames at the same instant. Every station of either MAC sends
+// all 8 -- no frame reaches the sixteen attempts of ATTEMPT_LIMIT (ref/src/eth_mac_v2.pr.c:54,
+// :1407) -- but with the reference's MAC on this bus most of them are never received: the
+// medium does not deliver a frame that overlapped another at the receiving tap
+// (ethernet/src/bus.cpp, carrier_off), and the reference's MAC finished those transmissions as
+// successful. With this product's MAC every one of the 48 arrives. Which side is wrong is not
+// established; that the counts cannot change unnoticed is what this case is for.
+TEST_CASE("eth_mac_v2 under a burst on six stations loses frames ethernet_mac_v2 delivers (K83)", "[eth_mac_v2][bus][compare][k83]") {
+    const std::size_t ref_received[] = {15, 3, 4};
+    for (std::uint64_t seed : {1u, 2u, 3u})
+        for (int k = 0; k < 2; ++k) {
+            INFO((k == 0 ? kRef : kOurs) << " seed " << seed);
+            Coax c(k == 0 ? kRef : kOurs, 6, us(1), seed);
+            for (int i = 0; i < 6; ++i) c.inject(i, at(0), 100 + (i + 1) % 6, 1000, 8);
+            c.run(4.0);
+            std::size_t got = 0, sent = 0;
+            for (int i = 0; i < 6; ++i) {
+                got += c.rx(i).size();
+                const auto attempts = c.values(i, "Ethcoax.Transmission Attempts");
+                sent += attempts.size();  // one sample per frame finished without an error
+                for (double a : attempts) CHECK(a < 16.0);
+                CHECK(c.state(i) == "TX_WAIT");
+            }
+            CHECK(sent == 48);
+            CHECK(got == (k == 0 ? ref_received[seed - 1] : 48u));
         }
 }
 

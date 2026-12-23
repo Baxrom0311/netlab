@@ -11300,7 +11300,19 @@ should not spend it again.
   (2): a network with more than one ring and a node holding several token-ring MACs
   (`declare_tr_mac_attributes`). One ring of any devices runs, and so do several rings of
   single-MAC stations; that the boundary is the multi-MAC node is what the measurements fit, not
-  something derived.
+  something derived. (4) **The reference's coax MAC, refused by name (2026-12-23, branch
+  `sim/bus-devices`).** `ethcoax/eth_mac_v2` resolves its address in the same package, and in a
+  library coax bridge -- two or more `eth_mac_v2` in one node -- a port MAC leaves its start state
+  before every MAC has resolved, and `oms_aa_dest_status_set` (called at
+  `ref/src/eth_mac_v2.pr.c:1603`) reads through a nil entry at
+  `ref/src/oms_auto_addr_support.ex.c:860`: a segmentation fault, measured with
+  `ethcoax2_bridge_adv` built from its device document between two segments. And in the
+  library station `ethcoax_station_adv` the `eth_mac_intf` module precedes `mac` in object order,
+  so the interface runs its zero-delay start to the end before the MAC registers in its INIT exit
+  (`eth_mac_v2.pr.c:757-763`), finds no MAC, and ends the run ("the node must contain exactly one
+  MAC process"). Both are refused before the run starts, under the default order only
+  (`eth_mac_v2_order_refusal`, `sim/modules/refport/src/refport_models.cpp`); under `lineage` all
+  five coax devices run, and `netlab_coax_devices_lineage_tests` is that run.
 - **The rule, pinned down (2026-12-22, second probe,** `NLTRmk.em.c` mode 5, output
   `~/netlab-oracles/opnet/ema/refroot/tr-k43-k72/o-mode5.txt`**):** eleven shapes -- one future
   instant scheduled from five earlier ones against object order, `op_intrpt_priority_set`, a
@@ -11360,12 +11372,14 @@ should not spend it again.
   in that case moves.
 - **What closing it needs:** the repairs of (g); the kernel cases that pin `(source, seq)` and
   the feed-forward window count rewritten; the default changed and the switch, `Bounded` and the
-  conditional refusal deleted; every pin of (b)-(e) moved to the reference's figure.
+  two conditional refusals deleted; every pin of (b)-(e) moved to the reference's figure.
 - **Tests:** `netlab_kernel_tests "[order]"` (each order on one queue, and one result at every
   partitioning and thread count); `netlab_process_tests "[k72]"` (the measured shapes, ours beside
   the reference's); `netlab_device_coverage_tests "[k72]"` (the three refused topologies);
   `netlab_refport_tests "[k69]"` pins the two shared-ring figures as known-wrong, with the
-  reference's beside them.
+  reference's beside them; `netlab_device_coverage_tests "[coax]"` asserts the coax refusal of
+  (4) under the default order, and `netlab_coax_devices_lineage_tests` (the same cases, under
+  `NETLAB_EVENT_ORDER=lineage`) what the five devices do.
   `netlab_device_coverage_fddi_twins_lineage` and `netlab_device_coverage_fddi_twins_bounded`
   run the FDDI twins under each order,
   and the same case under the default pins the four switches at -3 as known-wrong.
@@ -11812,24 +11826,40 @@ should not spend it again.
 ### K88 — no bus link, tap or bus transceiver object existed in this product
 
 - **Module:** process, found from refport (`ethcoax/eth_mac_v2`)
-- **Status:** open 2026-12-22, PLAUSIBLE -- the objects exist and the reference's own MAC finds
-  its bus transmitter and channel through them and runs; the parents of a bus and a tap, a
-  receiver's bus, and everything a bus or a tap answers about its own ends are readings no
-  source settles, and a VM probe (described in `sim/docs/process.md` 8.1a) has not been run
+- **Status:** closed 2026-12-23, VERIFIED BY RUNNING IT -- every reading the first version of this
+  entry marked was put to the reference's kernel in one VM run, and five of them were wrong
+  and are corrected here; what is still unlike the reference is named in `sim/docs/process.md`
+  8.1a "Not done", none of it reached by a ported model
 - **Reference:** `ethcoax/eth_mac_v2.pr.m` as the reference's op_mko generates it, `:758-784`
   (`op_topo_assoc (op_id_self (), OUT, BUTX, 0)`, `channel`, `op_topo_child (comp, BUTXCH, 0)`,
   `data rate`) and `:1387` (`op_ima_obj_command (tx_channel_objid, "abort")`);
   `bridges/bridge_dispatch_v2.pr.c:1906-1933`, `bridges/bridge_gw.ex.c:145` and `:170`,
   `docsis/docsis_support.ex.c:329-342`, `ip/ip_auto_addr_sup_v4.ex.c:1868-1892`, `:4876-4899`,
-  `:1971`, `:4323`
+  `:1971`, `:4323`. The kernel's answers: `sim/tools/opnet/probes/k88-k89-bus/NLBUmk.em.c`, run
+  once 2026-12-23 on `ethcoax_station_adv` x 3 on one `eth_coax` bus, output `run.txt` beside it
+  and what the run created and removed `created.txt`
 - **Ours:** `sim/modules/process/src/network.cpp` (`Network::add_bus`, `add_tap`,
   `make_bus_transceiver`, `before_start`, `command`, `associations`, `is_carrier`),
   `sim/modules/ethernet/src/builder.cpp` (the bus and taps registered from a start hook),
   `sim/modules/process/src/kp.cpp` (`op_ima_obj_command`)
 - **What differs:** it was ours, a gap: section 8.1 of `process.md` refused bus links, taps and
   bus transceivers by name, and `ethcoax/eth_mac_v2`'s INIT exit takes its bus transmitter by
-  `op_topo_assoc` and aborts the run without one. Now created, with the associations the sources
-  ask (`process.md` 8.1a has the table, each row with its call site and the readings marked).
+  `op_topo_assoc` and aborts the run without one. Created on 2026-12-22 with the associations
+  the sources ask; the readings the sources do not settle measured on 2026-12-23. **Corrected by
+  the measurement:** (1) a bus transmitter's OUT is every receiver tapped onto its bus, its own
+  included, and not only its tap and bus -- `BURX`, `RECV` and `MODULE` all answer the three
+  receivers, in object order, and `MTYPE_LINK` answers the bus alone; a receiver's IN is every
+  transmitter likewise; and a transmitter is OUT-associated with none of the statistic wires it
+  sources; (2) a tap reaches the bus only in a direction it has an end for -- a receive-only tap
+  has the bus IN and nothing OUT; (3) a bus's THROUGH is its taps in object order and then their
+  nodes in tap order, and no transceiver; (4) a node reaches over a bus the other nodes it can
+  send to (OUT, those with a receiver on a bus it transmits onto) or hear (IN), and a node's
+  THROUGH answers nothing; (5) the parent of a bus and of a tap is the subnet that holds them,
+  not the top level -- here one subnet, there `seg`. **Confirmed:** a transceiver's parent is
+  its node; a channel's is the `channel` compound, receiver's included; `op_topo_connect
+  (tx, bus, LKTAP)` and `(bus, rx, LKTAP)` are the tap; `op_topo_connect (node_a, node_b,
+  LINK)` is the bus from a transmitting node to a listening one, and nothing the other way;
+  object ids are nodes, the bus, the taps in creation order, then the modules.
   Found on the way, also ours: a coax station built in another partition from its bus was
   silently disconnected -- `Network::add_stream` refused its zero-delay streams, `EthBuilder`
   ignored that, and the medium's partition check never saw a stream. The tap's refusal now stops
@@ -11842,19 +11872,21 @@ should not spend it again.
 - **Observable:** `ethcoax/eth_mac_v2` runs on this product's bus: it finds `bus_tx`, its channel
   and the channel's 10 Mbit/s, and its `abort` reaches the transmitter as a forced interrupt.
   Identical across 2 partitions and 1/2/4/8 threads. A station in another partition than its bus:
-  `run_until` answers `KpError::CrossPartition`.
+  `run_until` answers `KpError::CrossPartition`. The corrections: 26 of the 99 assertions of the
+  probe's network reproduced here fail on the associations as they stood.
 - **Tests:** `netlab_process_tests [bus]` (`process/tests/test_bus_objects.cpp`: every row of the
-  table, the refusals, a processor made a bus transceiver without moving an id, the walk across
-  partitions and threads, `op_ima_obj_command`); `netlab_ethernet_tests [k88]`
-  (`ethernet/tests/test_bus.cpp`); `netlab_device_coverage_tests [eth_mac_v2]`
-  (`model/tests/test_eth_coax_mac.cpp`).
+  table, the probe's network answer for answer (`[k88-probe]`), the refusals, a processor made a
+  bus transceiver without moving an id, the walk across partitions and threads,
+  `op_ima_obj_command`); `netlab_ethernet_tests [k88]` (`ethernet/tests/test_bus.cpp`);
+  `netlab_device_coverage_tests [eth_mac_v2]` (`model/tests/test_eth_coax_mac.cpp`).
 
 ### K89 — under the reference's code, an input statistic nobody wrote reads 0.0, and a masked wire still moves the level
 
 - **Module:** process, found from refport (`ethcoax/eth_mac_v2`)
-- **Status:** open 2026-12-22, PLAUSIBLE -- read from what two of the reference's own models need
-  in order to run at all; not measured on the reference's kernel (the probe is described in
-  `sim/docs/process.md` 8.1a)
+- **Status:** open 2026-12-23, VERIFIED BY RUNNING IT -- (a) and (b) were read from what two of
+  the reference's own models need in order to run, and the one VM run of 2026-12-23 confirmed
+  both on the reference's kernel; the same run measured a third rule, (c) below, which this
+  kernel does not follow, and that is why the entry stays open
 - **Reference:** `ethcoax/eth_mac_v2.pr.m` as op_mko generates it: (a) FRM_START tests
   `DEFERENCE_OFF`, `op_stat_local_read (DEFERENCE_INSTAT) == 0.0` (our copy `:1103`, macro
   `:84`), when a station's first frame arrives and nothing has yet written the deference wire --
@@ -11881,7 +11913,60 @@ should not spend it again.
   GCC 15.2.0 Debug: `netlab_device_coverage_tests "[eth_mac_v2]"` fails 36 of 491 assertions in
   5 of 7 cases with (a) switched off and 19 of 641 in 3 of 7 with (b) switched off, and passes
   with both.
-- **Tests:** `netlab_device_coverage_tests [eth_mac_v2]` (`model/tests/test_eth_coax_mac.cpp`).
+- **Measured on the reference (2026-12-23,** `sim/tools/opnet/probes/k88-k89-bus/NLBUmk.em.c`,
+  output `run.txt` beside it, three `ethcoax_station_adv` nodes whose five modules run the
+  probe's process**):** (a) at begsim, before anything is written, `op_stat_local_read` of the two
+  wired input statistics reads 0 and 0 (`NLBU K89 ... begsim`), and of an index no wire reaches
+  (7) `OPC_DBL_INVALID` with the recoverable error "Local statistic index (7) is out-of-range";
+  (b) with `op_intrpt_disable (OPC_INTRPT_STAT, 0, OPC_FALSE)` at 2.5 s, a 1 written at 3.0 reads
+  1 at 3.1 and a 0 written at 3.2 reads 0 at 3.5, and no interrupt is delivered for either; the
+  interrupts suppressed are discarded, not deferred -- re-enabling at 4.0 delivers nothing, and
+  the next one is the falling edge of 5.5, delivered with level 0. (c) **The level moves on a
+  write whose edge the wire does not trigger on.** `stat_0` (`Ethcoax.Frame Waiting`, mac to
+  defer) has `rising edge trigger` 0 and `falling edge trigger` 1 in the reference's node
+  model; a 1 written at 1.0 s delivers no interrupt and reads 1 at 1.5 s.
+- **What remains, (c):** here a level is written only by a delivered interrupt or, for a module
+  running reference code, by a masked one (`ProcessorModule::stat_wires_evaluate` posts nothing
+  when no trigger fires). Nothing reached by a test depends on it: `EthBuilder` enables both
+  edges on that wire for this reason (`sim/modules/ethernet/src/builder.cpp`, the `Frame
+  Waiting` wire, and `sim/docs/ethernet.md` section 2), and a device document carries no trigger
+  attributes, so every wire built from one has both edges as well -- which is itself unlike the
+  reference's node model for that one wire. Closing it needs the level written on every write
+  for a reference-code destination, and the node library carrying the trigger attributes.
+- **Tests:** `netlab_device_coverage_tests [eth_mac_v2]` (`model/tests/test_eth_coax_mac.cpp`);
+  the measurement itself is the probe's output, not a test of ours.
+
+### K83 — under a burst, the reference's coax MAC on this bus finishes as sent frames that never arrive
+
+- **Module:** ethernet (the bus medium), refport (`ethcoax/eth_mac_v2`)
+- **Status:** open 2026-12-23, VERIFIED BY RUNNING IT on this product only -- measured and pinned;
+  the cause is not established and nothing has been changed for it
+- **Reference:** `ref/src/eth_mac_v2.pr.c` (generated by the reference's op_mko): a transmission
+  ends in TXEV_WAIT on `XMITTING_LOW`, and is aborted only on `COLL_DET_HIGH` (`:1299-1300`), an EDGE of the
+  collision-status wire (`:90-92`), with all three statistic interrupts disabled in TX_WAIT,
+  COLLISION and BACKOFF (`eth_mac_phys_layer_ignore`, `:252-261`); `ATTEMPT_LIMIT` 16 (`:54`,
+  `:1407`)
+- **Ours:** `sim/modules/ethernet/src/bus.cpp` (`BusMedium::carrier_on`, `carrier_off`: a tap's
+  collision status is a level that stays 1 until the tap is idle, and a frame that overlapped
+  another at a receiving tap is not delivered there), `sim/modules/ethernet/src/mac.cpp` (this
+  product's MAC)
+- **What differs:** six stations 1 us apart on one 10 Mbit/s bus, each handed 8 frames of 1000
+  bits to the next station at the same instant, 4 s. With `ethernet_mac_v2` every station sends
+  all 8 and all 48 arrive, at seeds 1, 2 and 3. With `eth_mac_v2` every station also finishes all
+  8 -- each has 8 `Transmission Attempts` samples, none of 16 attempts, and ends in TX_WAIT with
+  nothing left in its input stream -- but 15, 3 and 4 of the 48 arrive. At seed 1 station 0
+  started 14 transmissions, 6 of them counted as collisions: 8 it took for successes, and of the
+  frames sent to it only 0 of 8 arrived. So about two thirds of the transmissions the reference's
+  MAC completed had overlapped another at the receiver, and it saw no collision for them. The
+  leading reading, NOT tested: a station that starts into a tap whose collision status is
+  already 1 gets no rising edge, and the reference's MAC knows a collision only by its edge; this
+  product's MAC does not depend on that edge. Whether the reference's own bus pipeline gives an
+  edge there is what would settle it, and only a run of the reference would.
+- **Observable:** frame loss of the reference's coax MAC under contention, on this product's bus.
+  The seven light scenarios of `sim/docs/ethernet.md` section 9 agree sample for sample; this
+  load does not. Nothing in `netlab_validate_case_eth_coax_collisions` runs the reference's MAC.
+- **Tests:** `netlab_device_coverage_tests "[k83]"` (`model/tests/test_eth_coax_mac.cpp`) pins the
+  counts for both MACs.
 
 ### K92 — docsis_attribute_definer's "Suppress Ethernet" symbol has the value of "Not Suppressed"
 
