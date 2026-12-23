@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 51
+    open findings: 53
 
 ## Settled by a reading, and NOT a finding
 
@@ -11254,3 +11254,73 @@ should not spend it again.
   ATM layer, and no ported model drives that side.
 - **Tests:** none. The format is undeclared on our side, so there is nothing to run.
 
+### K94 — the reference's switch sends on a cell-slot grid; ours sends the moment a port is free
+
+- **Module:** atm
+- **Status:** open 2026-12-23, VERIFIED -- the reference's switch run through our kernel and ours
+  run on the same cells, both asserted
+- **Reference:** `atm/ams_qm_support.ex.c:594-651` (`ams_qm_dequeue_time_get`,
+  `ams_qm_delta_slots_get`) puts each dequeue `delta_num_slots + 1` cell times after the previous
+  departure, and `atm/ams_atm_sw_v3.pr.c:3176-3236` (`ams_atm_sw_cell_dequeue_schedule`) starts the
+  previous departure at 0. So a port's departures fall on whole multiples of its cell time
+  counted from t = 0, and a cell that finds the port idle still waits for the next one. The cell
+  is then handed to the point-to-point transmitter, which clocks it out.
+- **Ours:** `sim/modules/atm/src/proc_switch.cpp:191-207` (`start_port_if_idle`) dequeues on
+  arrival when the port is idle and holds the cell for one cell time;
+  `sim/modules/atm/src/switch.cpp:52-56` rounds that cell time to a whole picosecond.
+- **What differs:** (a) the wait for the slot. On the test's 155.52 Mbit/s ports (T =
+  2.7263374 us), every cell reaches its sink later through the reference by the time from its
+  arrival to the next slot: 131688 ps for each of the twenty cells of two bursts sharing a port,
+  and 697531 ps for each of five cells on a port of their own. A cell that finds the port idle is
+  dequeued on arrival and sent with that wait as its send delay (`atm/ams_atm_sw_v3.pr.c:2575`);
+  later cells are dequeued at their slots. (b) The cell time. Ours adds 2726337 ps once per cell,
+  while the reference's slot is k * T in double, so ours gains 0.4486 ps per cell. (c) The lookup.
+  The reference's translator charges `VC Lookup Delay` before the queue
+  (`atm/ams_atm_trans_v3.pr.c:218` reads it, `:492` charges it), and its declared default is 1e-10
+  s, decoded from `atm/ams_atm_layer_v3.pr.m`. Ours defaults `vc_lookup` to 0
+  (`sim/docs/atm.md` section 5), so its cells reach the queue 100 ps earlier.
+- **Observable:** cell arrival times at every sink; `ATM Switch.Buffer Usage`, because the
+  reference holds a cell until its slot (the shared queue peaks at 11 there and 10 here, and an
+  unshared port shows 1 there and never more than 0 here); and `ATM Switch.Queuing Delay`, which is
+  never 0 there for a cell arriving off the grid.
+- **Tests:** `sim/modules/refport/tests/test_atm_models.cpp` `[atmcells]` asserts the grid on the
+  reference: every departure is a whole slot, slots 735-754 and 1102-1106. `[atmcompare]` asserts
+  (a), (b), (c) and the buffer peaks against `sim/modules/atm` on the same cells. Debug build, ASan and
+  UBSan, GCC 15.2.
+
+### K95 — the switch's queue statistics share the reference's names and not its meaning
+
+- **Module:** atm
+- **Status:** open 2026-12-23, VERIFIED -- both sides run on the same cells and asserted
+- **Reference:** `utilities/oms/oms_qm.ex.c:2877-2919` writes them at a cell's dequeue:
+  `Traffic Sent` 1 then 0, `Queuing Delay` that cell's own wait, and `Queue Delay Deviation` the
+  value of `oms_stat_point_deviance_obtain` (`utilities/oms/oms_stat_support.ex.c:216-241`). That
+  value is the distance of the wait from the mean of the waits before it, and `OPC_DBL_INVALID`
+  (3e100) when there are none. The deviation is written before the sample is added, so the first
+  sample a queue writes is the sentinel. `atm/ams_atm_sw_v3.pr.c:4599-4718` registers all ten per
+  queue, and `Oms_Dim_Stat_Reg` (`utilities/oms/oms_dim_stat_support.ex.c:87-186`) numbers the
+  dimensions in the order the queues register, which is the order they are first used. `Traffic
+  Received` is counted as a cell joins the output queue.
+- **Ours:** `sim/modules/atm/src/proc_switch.cpp:198-199` writes the running mean
+  (`sim/modules/atm/include/netlab/atm/queueing.hpp:189`) and the running standard deviation
+  (`sim/modules/atm/src/queueing.cpp:33-39`) at the dequeue.
+  `sim/modules/atm/src/proc_switch.cpp:268-272` counts `Traffic Received` on the input port,
+  `sim/modules/atm/src/proc_switch.cpp:210-235` writes `Traffic Sent` when the last bit leaves the
+  port, and `sim/modules/atm/src/proc_switch.cpp:108-117` registers all of them per port; the
+  buffer statistics write 0 at t = 0.
+- **What differs:** (a) `Queuing Delay` is a per-cell sample there and a running mean here: the
+  shared queue's last sample is its worst wait there (27.395 us) and under 0.6 of it here. (b)
+  `Queue Delay Deviation` is the point deviance with the sentinel first there, and a standard
+  deviation starting at 0 here. (c) `Traffic Received` is counted per output queue there (twenty
+  on the shared queue) and per input port here (ten, ten and five). (d) `Traffic Sent` is written
+  at the dequeue there. That is at the cell's arrival for a cell that finds the port idle, and
+  T + 1 us before the sink for a queued one. Here it is written 1 us before the sink for every
+  cell. (e) The dimension is per
+  queue, by first use, there, and per port here. `sim/docs/atm.md` section 9.3 described (e) and
+  left (b) open as open item 21; (b) is now read and run.
+- **Observable:** every series under `ATM Switch.` other than `Cell Latency`, for any switch with
+  traffic.
+- **Tests:** `sim/modules/refport/tests/test_atm_models.cpp` `[atmcompare]` asserts (a)-(e) on
+  the same cells, including the reference's deviation sample by sample against the formula.
+  `[atmcells]` asserts the sentinel and the per-queue counts on the reference. Debug build, ASan
+  and UBSan, GCC 15.2.

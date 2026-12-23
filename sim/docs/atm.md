@@ -584,7 +584,10 @@ what it computes can be read and this is an open finding rather than an unknown.
 followed instead of guessing, which may still turn out to be right. The AAL's `Delay
 Variation` names, which carry no unit, are the variance - see 9.1.
 
-Open item 21.
+Open item 21. The reference's "jitter" was read and run on 2026-12-23. It is the distance of each
+wait from the mean of the waits before it, and its first sample is the sentinel `OPC_DBL_INVALID`.
+So it is not a standard deviation. That is finding K95 (b), next to four other differences of
+meaning in this group, all measured on the same cells.
 
 ### 9.4 Per VC
 
@@ -1456,28 +1459,60 @@ exactly that way (`ams_atm_trans_v3.pr.c:454-486`, copy lines). `tests/test_atm_
 - copies: a write lands in the field, and a copy taken before a later write does not see that write;
 - the get form: it strips the field.
 
-**What does not run yet, and why.** A device built on these three models stops before its first
-cell, for reasons that are on our side:
+**What runs (2026-12-23, round 3).** One reference switch carries cells through our kernel. The
+node is `atm4_crossconn_adv`'s: `ATM_switch`, `ATM_trans` and `ATM_layer`, four receivers and four
+transmitters, and four `Per-Port Configuration` rows named P0-P3. Its far ends are four end
+stations on 155.52 Mbit/s duplex links of 1 us. In `sim/modules/refport/tests/test_atm_models.cpp`:
+- `[atmrun]`: the node configures.
+- `[atmpvc]`: a test process standing in for call control fills the VC table. It is
+  `am_pvc_crossconnect` in `tests/atm_models_c_probe.c`, following
+  `ams_atm_call_control.pr.c:1225-1304` and the hard-PVX path line by line. Ten cells then cross,
+  P0 2/33 to P2 0/44.
+- `[atmcells]`: three PVCs, two sources and two sinks. The translation, the slot grid, the
+  queueing, ten statistics and the reference's own statistic sentinel are asserted.
+- `[atmcells][determinism]`: the same under 1, 2 and 4 threads. The models keep network-wide
+  state, so they are refused across partitions.
+- `[atmcompare]`: the same cells through this module. Every difference became K94 or K95.
 
-1. `ams_atm_layer_v3.pr.c:258` asks the node's `Vendor` self-description characteristic, and
-   `op_ima_obj_selfdesc_characteristic_get` is refused by name (`src/opnet_c_shim.cpp:2537`). Every
-   layer instance stops at t=0. The answer it needs is narrow: of the installation's 384 node
-   models, only four carry a `Vendor` or `vendor` characteristic, all `Cisco Systems` and all in
-   `srp/`. The layer only tests for `Nortel` (`:260`).
-2. The models read the compound `ATM Parameters` attribute of the layer module (`:254`) and
-   their own children of it. That tree takes in `Processing Parameters`, `Per-Port Configuration`
-   with each port's `QoS Parameters` for five classes, `Policing Parameters`, `Queue
-   Configuration`, `Buffer Configuration` and `Address`. Its defaults sit in
-   `atm/ams_atm_layer_v3.pr.m`, and no part of the product declares them yet. For example,
-   `Switching Speed` defaults to the symbol `Infinity`, which is -1.0, and `VC Lookup Delay`
-   defaults to 1e-10 s. Both were read from the .pr.m bytes.
-3. A cell is switched along the VC table that call control fills in: the PVC cross-connect at
-   `atm/ams_atm_call_control.pr.c:1225-1304` (reference lines) allocates both legs and sets
-   `next_output_port/vpi/vci`. Call control is not ported (it needs the IP group, below). A
-   scenario would need a test process to make those calls in its place.
+What it took, each piece on our side:
+1. `op_ima_obj_selfdesc_characteristic_get` is implemented, no longer refused. The node model's
+   self description is carried through the model format at minor 3 (`sim/docs/node-models.md`
+   1b), copied onto the node by `instantiate_device`, and answered by
+   `kp::op_ima_obj_selfdesc_characteristic_get`. The layer's `Vendor` question (`:258`) gets
+   FAILURE on a node with no such characteristic. That is what every caller is written for, and
+   none reads the buffers after it.
+2. `ATM Parameters` is declared by the general `.pr.m` defaults decoder
+   (`src/ref_prm_defaults.{hpp,cpp,inc}`, from the tail-models branch, commit `7bde4ddf`). The test
+   adds the node model's three further port rows from the same decoded ops.
+3. The layer is created after the switch. It waits for the switch by rescheduling itself for the
+   current instant (`ams_atm_layer_v3.pr.c:326-368`), and this kernel orders an instant by source
+   module (K72), so a layer with the lower id never leaves t = 0. This is K72's fourth
+   consequence.
+4. The switch accepts a port only if the far receiver leads, one module on, to a module
+   registered as `atm_layer` with an `atm_state` (`ams_atm_sw_nbr_atm_address_find`). Otherwise
+   it skips the port without a word. The test's end stations register that way
+   (`am_end_register`, as `ams_atm_layer_v3.pr.c:867-878` does).
+5. With ports, the switch merges any whose `IMA Group Name` is assigned. A second IMA check is
+   scheduled with `op_intrpt_schedule_call` and ends the simulation from inside the scheduled
+   procedure, outside any process invocation. That `SimEnded` used to escape the kernel, so the
+   shim now stops it there (`run_scheduled_call` in `src/opnet_c_shim.cpp`).
+6. Its statistics exist only if declared. The ten per-queue statistics are dimension 1000 and
+   `Cell Latency` is undimensioned, both read from `ams_atm_sw_v3.pr.m`'s declaration records. The
+   test declares them, because no decoder of `.pr.m` statistic declarations exists yet.
 
-So the comparison of one reference switch with `sim/modules/atm`'s, cell for cell, has not been
-run. Every difference such a run finds becomes a finding against ours.
+What the stand-in does not reproduce, refused rather than imitated:
+- It cross-connects one PVC, not a hard-PVX list.
+- It takes the traffic contract as given, not built by `ams_tm_traffic_contract_create`.
+- Its QoS is `atm_spvx_conf.pr.c`'s UBR "default" row (`:1163-1228`, `:1708-1840`).
+- A port name that is not found is refused, where the reference logs it and skips the row
+  (`ams_atm_call_control.pr.c:2759-2770`).
+- The switch numbers its ports in reverse discovery order (`ams_atm_sw_v3.pr.c:1271`), so P0 is
+  port 3 here. Whether the reference kernel's `op_topo_assoc` order matches ours is not measured.
+  No result depends on it, because a PVC names its ports.
+
+`ppCDV`'s units (millisec in the attribute, microsecs in its symbols, seconds in its values) do not
+reach this run. The PVC's default request is 1000 and the switch's UBR level holds 0.02, so the
+admission test `>=` passes whichever unit is meant. The units are not registered as a finding.
 
 **What supplying the IP group would cost** (measured from `sim/tools/opnet/census/atm_closure/`):
 - The two TSVs differ by 25 files and 74,681 lines: 16 in `ip/`, 5 in `mobile_ip/`, 3 in `mpls/`

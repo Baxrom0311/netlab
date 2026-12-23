@@ -584,9 +584,10 @@ TEST_CASE("cells cross the reference switch on three PVCs, queue at the shared p
     CHECK(buf.back().value == 0.0);
     CHECK(max_of(stat_of(r, "ATM Switch.Buffer Usage (packets)[1]")) == 1.0);
     // Queuing delay is written per cell at its dequeue (utilities/oms/oms_qm.ex.c:2899-2905):
-    // B's tenth cell joins at 2 ms + 10 T + 1 us + 1e-10 s and
+    // B's tenth cell leaves its end's transmitter after ten of that transmitter's cell times
+    // (2726337 ps each in this kernel), joins the queue 1 us and the 1e-10 s VC lookup later, and
     // leaves at slot 754.
-    const double last_wait = 754 * kCellT - (0.002 + 10 * kCellT + 1e-6 + 1e-10);
+    const double last_wait = 754 * kCellT - (0.002 + 10 * 2726337e-12 + 1e-6 + 1e-10);
     CHECK(std::abs(max_of(stat_of(r, "ATM Switch.Queuing Delay (sec)[0]")) - last_wait) < 1e-12);
     // The deviation's first sample is the sentinel oms_stat_point_deviance_obtain answers with
     // no earlier sample (utilities/oms/oms_stat_support.ex.c:216-241), written as a value
@@ -678,13 +679,15 @@ TEST_CASE("the same cells through sim/modules/atm, and every difference from the
     REQUIRE(ours_at[2].size() == 20);
     REQUIRE(ours_at[3].size() == 5);
 
-    // The same cells reach the switch at the same instants: the first at 2 ms + T + 1 us on
-    // both, and so on one cell time apart.
+    // The same cells reach the switch at the same instants, the first at 2 ms + T + 1 us. The
+    // reference's translator then charges its VC Lookup Delay, 1e-10 s by the declared default
+    // (ams_atm_trans_v3.pr.c:218 reads it, :492 charges it), before the cell reaches
+    // the queue; ours defaults `vc_lookup` to 0 (sim/docs/atm.md section 5). K94 (c).
     const auto first_rcvd = [](const std::vector<process::Sample>& v) {
         return v.empty() ? std::int64_t{-1} : v.front().time.ps();
     };
-    CHECK(first_rcvd(ours_stat("ATM Switch.Traffic Received (packets/sec)", 0)) ==
-          first_rcvd(stat_of(ref, "ATM Switch.Traffic Received (packets/sec)[0]")));
+    CHECK(first_rcvd(ours_stat("ATM Switch.Traffic Received (packets/sec)", 0)) == 2003726337);
+    CHECK(first_rcvd(stat_of(ref, "ATM Switch.Traffic Received (packets/sec)[0]")) == 2003726337 + 100);
 
     // K94. Ours sends a cell the moment its port is free; the reference waits for the port's next
     // cell slot. So every cell is later in the reference by the wait to the next slot boundary,
@@ -736,13 +739,18 @@ TEST_CASE("the same cells through sim/modules/atm, and every difference from the
     CHECK(ones_in(ours_stat("ATM Switch.Traffic Received (packets/sec)", 0)) == 10);
     CHECK(ones_in(ours_stat("ATM Switch.Traffic Received (packets/sec)", 1)) == 10);
     CHECK(ones_in(ours_stat("ATM Switch.Traffic Received (packets/sec)", 2)) == 5);
-    // (d) Traffic Sent: the reference writes at the dequeue, before the transmitter clocks the
-    // cell; ours when the last bit has left the port, one cell time after it started.
-    const auto& ref_sent = stat_of(ref, "ATM Switch.Traffic Sent (packets/sec)[0]");
+    // (d) Traffic Sent: the reference writes it at the dequeue. A cell that finds the port idle
+    // is dequeued on arrival and sent with the wait to its slot as the send delay
+    // (ams_atm_sw_v3.pr.c:2575, `op_pk_send_delayed (..., deq_delay)`), so its sample is at its
+    // arrival; a queued cell is dequeued at its slot, T + 1 us before it reaches the sink. Ours
+    // writes it when the last bit has left the port, 1 us before the sink, for every cell.
+    const auto ref_sent = stat_of(ref, "ATM Switch.Traffic Sent (packets/sec)[0]");
     const auto ours_sent = ours_stat("ATM Switch.Traffic Sent (packets/sec)", 2);
-    REQUIRE((!ref_sent.empty() && !ours_sent.empty()));
-    CHECK(std::abs(ref.seen.at_ps[2][0] - ref_sent.front().time.ps() - 3726337) <= 1);  // T + 1 us after
-    CHECK(ours_at[2][0] - ours_sent.front().time.ps() == 1000000);        // 1 us after
+    REQUIRE((ref_sent.size() == 40 && ours_sent.size() == 40));  // a 1 and a 0 a cell
+    CHECK(ref_sent[0].time.ps() == 2003726337 + 100);
+    for (int k = 1; k < 20; ++k)
+        CHECK(std::abs(ref.seen.at_ps[2][k] - ref_sent[2 * k].time.ps() - 3726337) <= 1);
+    for (int k = 0; k < 20; ++k) CHECK(ours_at[2][k] - ours_sent[2 * k].time.ps() == 1000000);
     // (e) The dimension: per queue in the order queues are first used there (P2's is 0, P3's is
     // 1), per port here, with every port's buffer statistics written 0 at t = 0.
     CHECK(stat_of(ref, "ATM Switch.Buffer Usage (packets)[2]").empty());
