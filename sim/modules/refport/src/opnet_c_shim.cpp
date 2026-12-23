@@ -1743,6 +1743,7 @@ void* op_pro_modmem_access(void) { return kp::op_pro_modmem_access().value_or(nu
 // eight bytes into the four of `value`, and `dest_addr` -- `integer (64 bit)` of 0 bits -- was
 // written as four bytes into an eight-byte local whose upper half stayed stack garbage, so no
 // station ever recognised its own address.
+extern "C++" {  // helpers returning C++ types: C++ language linkage inside the extern "C" block
 namespace {
 bool wide_value(const npk::Packet& p, const char* field_name, std::uint64_t bits) {
     for (const npk::FieldDef& fd : p.format()->fields())
@@ -1768,6 +1769,7 @@ unsigned struct_bits(const npk::Packet& p, std::size_t index, ::OpT_Packet_Size 
     return 0;
 }
 }  // namespace
+}  // extern "C++"
 
 ::Compcode op_pk_nfd_set(::Packet* p, const char* field_name, ...) {
     if (!p) return OPC_COMPCODE_FAILURE;
