@@ -468,9 +468,10 @@ constexpr const char* kSwStats[] = {
     "ATM Switch.Traffic Sent (bits/sec)", "ATM Switch.Traffic Received (packets/sec)",
     "ATM Switch.Traffic Received (bits/sec)"};
 
-// Two sources and two sinks across the reference switch: e0 -> e2 on A, e1 -> e2 on B and
-// e1 -> e3 on C. At 2 ms e0 and e1 each hand their transmitter a burst of ten cells, so P2 is
-// offered twice its line rate; C's five cells follow at 3 ms.
+// Two sources and two sinks across the reference switch: e0 -> e2 on A and e1 -> e2 on B, and
+// e2 -> e3 on C. At 2 ms e0 and e1 each hand their transmitter a burst of ten cells, so P2 is
+// offered twice its line rate; C's five cells follow at 3 ms. (C leaves e2 rather than a second
+// VC from e1 because sim/modules/atm's scenario takes one source a host.)
 CellRun run_cells(std::uint32_t threads) {
     CellRun r;
     SwitchNode n{};
@@ -487,12 +488,12 @@ CellRun run_cells(std::uint32_t threads) {
         if (process::kp::op_sim_time_sec().value_or(0.0) > 0.0015) return;
         am_pvc_crossconnect("P0", 2, 33, "P2", 44, 100000.0, &r.a);
         am_pvc_crossconnect("P1", 1, 40, "P2", 45, 100000.0, &r.b);
-        am_pvc_crossconnect("P1", 1, 41, "P3", 46, 100000.0, &r.c);
+        am_pvc_crossconnect("P2", 1, 41, "P3", 46, 100000.0, &r.c);
         for (int k = 0; k < 10; ++k) {
             (void)process::kp::op_intrpt_schedule_remote(0.002, 2 << 16 | 33, n.elayer[0]);
             (void)process::kp::op_intrpt_schedule_remote(0.002, 1 << 16 | 40, n.elayer[1]);
         }
-        for (int k = 0; k < 5; ++k) (void)process::kp::op_intrpt_schedule_remote(0.003, 1 << 16 | 41, n.elayer[1]);
+        for (int k = 0; k < 5; ++k) (void)process::kp::op_intrpt_schedule_remote(0.003, 1 << 16 | 41, n.elayer[2]);
     };
     script.after = [&r, &n](process::Network& net) {
         for (const char* name : kSwStats)
@@ -549,7 +550,7 @@ TEST_CASE("cells cross the reference switch on three PVCs, queue at the shared p
 namespace {
 // The same three PVCs and the same bursts through sim/modules/atm: one 472-byte PDU (ten cells
 // with the AAL5 trailer) from e0 on A and from e1 on B at 2 ms, one 232-byte PDU (five cells)
-// from e1 on C at 3 ms.
+// from e2 on C at 3 ms.
 constexpr std::string_view kSameCells = R"(
 seed 1
 duration 0.01
@@ -564,16 +565,16 @@ link e2:0 sw:2 delay=1us
 link e3:0 sw:3 delay=1us
 vc A host=e0 vpi=2 vci=33 category=ubr pcr=100000
 vc B host=e1 vpi=1 vci=40 category=ubr pcr=100000
-vc C host=e1 vpi=1 vci=41 category=ubr pcr=100000
+vc C host=e2 vpi=1 vci=41 category=ubr pcr=100000
 xc sw in=0/2/33 out=2/0/44 category=ubr pcr=100000
 xc sw in=1/1/40 out=2/0/45 category=ubr pcr=100000
-xc sw in=1/1/41 out=3/0/46 category=ubr pcr=100000
+xc sw in=2/1/41 out=3/0/46 category=ubr pcr=100000
 term e2 vpi=0 vci=44 category=ubr
 term e2 vpi=0 vci=45 category=ubr
 term e3 vpi=0 vci=46 category=ubr
 source e0 vc=A interarrival=1 size=3776 start=0.002 stop=0.0025
 source e1 vc=B interarrival=1 size=3776 start=0.002 stop=0.0025
-source e1 vc=C interarrival=1 size=1856 start=0.003 stop=0.0035
+source e2 vc=C interarrival=1 size=1856 start=0.003 stop=0.0035
 sink e2
 sink e3
 )";
