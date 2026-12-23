@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <map>
+#include <utility>
 #include <string>
 #include <vector>
 
@@ -37,6 +38,17 @@ constexpr double kRate = 1e6;           // bits/s on every link
 constexpr double kDelay = 0.001;        // s, each way
 constexpr std::uint64_t kPayload = 8000;
 constexpr std::uint64_t kDgramBits = kPayload + 160;  // the IP header, 20 bytes
+
+// One scripted transmission from a router's transport.
+it::SendSpec send(double at, std::string dest, int count = 1, double interval = 0) {
+    it::SendSpec s;
+    s.at = at;
+    s.dest = std::move(dest);
+    s.payload_bits = kPayload;
+    s.count = count;
+    s.interval = interval;
+    return s;
+}
 
 struct Router {
     std::string name;
@@ -129,8 +141,8 @@ constexpr double kHop = static_cast<double>(kDgramBits) / kRate + kDelay;
 TEST_CASE("serial_hub sends a datagram to the one linked router whose interface address is its next hop",
           "[refport][pr][generated][serial_hub]") {
     auto routers = three_routers();
-    routers[0].sends = {{.at = 1.0, .dest = "10.0.0.2", .payload_bits = kPayload}};
-    routers[2].sends = {{.at = 2.0, .dest = "10.0.0.1", .payload_bits = kPayload}};
+    routers[0].sends = {send(1.0, "10.0.0.2")};
+    routers[2].sends = {send(2.0, "10.0.0.1")};
     const HubRun r = run_hub(routers);
     INFO("errors: " << joined(r.errors));
     REQUIRE(r.ran);
@@ -151,7 +163,7 @@ TEST_CASE("serial_hub sends a datagram to the one linked router whose interface 
 TEST_CASE("serial_hub copies a subnet broadcast to every linked router but the sender",
           "[refport][pr][generated][serial_hub]") {
     auto routers = three_routers();
-    routers[1].sends = {{.at = 1.0, .dest = "10.0.0.255", .payload_bits = kPayload}};
+    routers[1].sends = {send(1.0, "10.0.0.255")};
     const HubRun r = run_hub(routers);
     INFO("errors: " << joined(r.errors));
     REQUIRE(r.ran);
@@ -167,8 +179,12 @@ TEST_CASE("serial_hub destroys a datagram whose next hop no linked router owns, 
           "[refport][pr][generated][serial_hub]") {
     auto routers = three_routers();
     // r1 reaches 20/8 through 10.0.0.9, an address on the hub's subnet that nothing owns.
-    routers[0].routes = {{.destination = "20.0.0.0", .subnet_mask = "255.0.0.0", .next_hop = "10.0.0.9"}};
-    routers[0].sends = {{.at = 1.0, .dest = "20.0.0.1", .payload_bits = kPayload}};
+    ip::StaticRouteConfig via_nobody;
+    via_nobody.destination = "20.0.0.0";
+    via_nobody.subnet_mask = "255.0.0.0";
+    via_nobody.next_hop = "10.0.0.9";
+    routers[0].routes = {via_nobody};
+    routers[0].sends = {send(1.0, "20.0.0.1")};
     const HubRun r = run_hub(routers);
     INFO("errors: " << joined(r.errors) << " | logs: " << joined(r.logs));
     REQUIRE(r.ran);
@@ -185,9 +201,9 @@ TEST_CASE("serial_hub destroys a datagram whose next hop no linked router owns, 
 TEST_CASE("serial_hub forwards the same way at every thread count and partitioning that keeps it with its routers",
           "[refport][pr][generated][serial_hub][determinism]") {
     auto routers = three_routers();
-    routers[0].sends = {{.at = 1.0, .dest = "10.0.0.2", .payload_bits = kPayload, .count = 5, .interval = 0.01}};
-    routers[1].sends = {{.at = 1.0, .dest = "10.0.0.255", .payload_bits = kPayload, .count = 3, .interval = 0.02}};
-    routers[2].sends = {{.at = 1.005, .dest = "10.0.0.1", .payload_bits = kPayload, .count = 4, .interval = 0.01}};
+    routers[0].sends = {send(1.0, "10.0.0.2", 5, 0.01)};
+    routers[1].sends = {send(1.0, "10.0.0.255", 3, 0.02)};
+    routers[2].sends = {send(1.005, "10.0.0.1", 4, 0.01)};
     const auto key = [](const HubRun& r) {
         std::vector<std::string> out;
         for (const auto& [name, rx] : r.rx)
