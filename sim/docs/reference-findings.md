@@ -8165,10 +8165,26 @@ should not spend it again.
   `op_pk_nfd_get`, `op_pk_nfd_access`, `op_pk_fd_set` and `op_pk_fd_get`. The bare-pointer
   `kp::op_pk_*_ptr` overloads stay, for this product's own models that store an address in an
   unsigned field. A model's copy procedure runs inside `op_pk_copy` and draws from no stream.
+- **Measured on the reference, 2026-12-23** (`sim/tools/opnet/probes/k6-struct-fields/`, one run
+  in the VM; `run.txt`; the first submission did not link, because the probe called
+  `op_pk_nfd_access_ptr`, a name the reference does not have -- its named form is
+  `op_pk_nfd_access`, `op_kp_cover.h:1290` -- and `run1-unresolved.txt` keeps that): on
+  `wlan_mac`'s `Wlan Header` (index 2, structure, 186 bits, unset) a fresh packet is 95 bits and
+  281 once the field is set with `OPC_FIELD_SIZE_UNCHANGED`; setting calls neither procedure;
+  `op_pk_fd_access_ptr` and `_read_only_ptr` hand out the stored block; `op_pk_copy` calls the copy
+  procedure once, and the copy's block is its own; `op_pk_fd_get_ptr` hands out the stored block
+  itself, strips the field (95 bits again) and frees nothing, and destroying that packet frees
+  nothing; setting a field that holds a block frees the old block; destroying a packet frees each
+  block it holds once; a numbered field of 100 bits is charged 100 and typed
+  `OPC_FIELD_TYPE_STRUCT`. And `op_prg_mt_mutex_create` returned `(PrgT_Mutex *) 0x1`: a model is
+  compiled with the sequential definitions (`op_kp_cover.h:1505-1516`), which are the ones the C
+  shim now gives.
 - **Tests (closure):** `netlab_process_tests [k6]` (`process/tests/test_struct_fields.cpp`): the
   copy procedure is called once per `op_pk_copy` and the copy is independent; a destroy frees once;
   a write access after a COW copy leaves the other copy alone; a get hands the block over and
   strips the field; a numbered structure field is charged its size; serialization refuses one.
+  `netlab_refport_tests [k6]` (`refport/tests/test_k6_struct_fields.cpp`) runs the probe's process
+  code against this kernel and compares its 19 lines with the reference's, one by one.
 
 
 ### K7 — numbered fields outside the format are legal; ours rejects any index past the field count
