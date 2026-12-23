@@ -50,9 +50,10 @@ def main():
         rules.append((cls, re.compile(rx), why[0] if why else ""))
     counts, bad = {}, []
     for obj in sys.argv[2:]:
-        short = re.sub(r".*/netlab_ns3_objects\.dir/src/", "", obj)
+        short = re.sub(r".*/netlab_ns3_objects\.dir/(\./)?src/", "", obj)
         for typ, s, name in symbols(obj):
-            key = f"{short}: {name}"
+            # GCC and Clang spell the same symbol differently: Clang tags variables too.
+            key = f"{short}: {name.replace('[abi:cxx11]', '')}"
             for cls, rx, _ in rules:
                 if rx.search(key):
                     if cls == "thread" and typ != "TLS":

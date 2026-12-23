@@ -1,6 +1,6 @@
 # Rules for static_inventory.py: <class> TAB <regex on "<object>: <symbol>"> TAB <why>. First match wins.
 # sim/docs/ns3host.md, "Shared state", explains the classes.
-tool	__odr_asan\.|__tls_guard$|DW\.ref\.|: __(asan|ubsan)	sanitizer and exception-handling bookkeeping
+tool	__odr_asan|__tls_guard$|DW\.ref\.|: __(asan|ubsan)	sanitizer and exception-handling bookkeeping
 tool	: guard variable for 	the ABI's guard of a function-local static: thread-safe one-time initialisation
 tool	std::_Sp_make_shared_tag|std::__throw_bad_variant_access|std::__ioinit|std::piecewise_construct	standard library
 host	core/model/netlab-world\.cc\.o: ns3::host::\(anonymous namespace\)::g_dispatching$	netlab's count of executing hosted events (atomic)

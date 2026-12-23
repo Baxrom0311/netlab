@@ -68,8 +68,10 @@ equal line for line.
 ns-3 keeps one simulation per process in globals. Each global of the subset is one of five
 kinds, and `netlab_ns3_static_inventory` (ctest) checks every writable or thread-local static
 object of the 249 objects against `sim/third_party/ns3/tools/static-inventory.tsv`; one that no
-rule classifies fails it, so a new global is a decision, not an accident. On this commit (GCC 15.2
-Debug build): 2 591 symbols, none unclassified.
+rule classifies fails it, so a new global is a decision, not an accident. Measured 2026-12-23 in
+the Debug builds (ASan, UBSan): GCC 15.2, 2 591 symbols; Clang 21.1.8, 3 372 (Clang's sanitizer
+emits more bookkeeping symbols, and tags variable names with `[abi:cxx11]`, which the check
+ignores); none unclassified.
 
 | kind | what | examples |
 |---|---|---|
