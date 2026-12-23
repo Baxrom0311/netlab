@@ -376,7 +376,7 @@ TEST_CASE("the call-control stand-in cross-connects a PVC in the switch's VC tab
     // e0 sends ten cells on VPI 2 / VCI 33, 10 us apart, from 2 ms.
     script.begin = [] { (void)process::kp::op_intrpt_schedule_self(0.001, 0); };
     script.intrpt = [&s, &n] {
-        am_pvc_crossconnect(0, 2, 33, 2, 44, 1000.0, &s);
+        am_pvc_crossconnect("P0", 2, 33, "P2", 44, 1000.0, &s);
         for (int k = 0; k < 10; ++k)
             (void)process::kp::op_intrpt_schedule_remote(0.002 + 1e-5 * k, 33, n.elayer[0]);
     };
@@ -391,6 +391,15 @@ TEST_CASE("the call-control stand-in cross-connects a PVC in the switch's VC tab
     CHECK(seen.ended == "");
     CHECK(run.errors.empty());
     REQUIRE(s.state_found == 1);
+    CHECK(s.port_count == 4);
+    // The switch numbers its ports in the reverse of the order op_topo_assoc gives their
+    // transmitters (each is put at the list's head, ams_atm_sw_v3.pr.c:1271, and the array is
+    // filled from the list, :844-849), so P0, behind pt_0, is port 3 here. The VC tables use
+    // these numbers; a PVC names its ports.
+    CHECK(s.in_port == 3);
+    CHECK(s.out_port == 1);
+    CHECK(s.out_vp_count > 0);
+    CHECK(s.out_vp_supported == 1);
     CHECK(s.out_vc_allocated == 1);
     CHECK(s.in_vp_was_free == 1);
     CHECK(s.in_vp_allocated == 1);
@@ -398,12 +407,12 @@ TEST_CASE("the call-control stand-in cross-connects a PVC in the switch's VC tab
     CHECK(s.in_vp_supported == 1);
     CHECK(s.in_vc_allocated == 1);
     // :1283-1286: the incoming VC forwards to the outgoing port, VPI and VCI.
-    CHECK(s.in_next_port == 2);
+    CHECK(s.in_next_port == s.out_port);
     CHECK(s.in_next_vpi == 0);
     CHECK(s.in_next_vci == 44);
     CHECK(s.in_forward == 1);
     // :3176-3180: the outgoing VC forwards back to the incoming one.
-    CHECK(s.out_next_port == 0);
+    CHECK(s.out_next_port == s.in_port);
     CHECK(s.out_next_vpi == 2);
     CHECK(s.out_next_vci == 33);
     CHECK(s.out_forward == 1);

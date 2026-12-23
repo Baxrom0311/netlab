@@ -118,6 +118,9 @@ static AtmT_Connection_Handle am_pvc_out_half(AtmT_ATM_State* atm_state_ptr, int
     if (vp_supported)
         vc_desc_ptr = ams_atm_vp_vc_alloc (atm_state_ptr, out_port, outg_vpi, out_vci, AMSC_QOS_CLASS_UBR,
             traf_cont_ptr, qos_parms_ptr, OPC_FALSE);
+    s->port_count = atm_state_ptr->port_data.port_count;
+    s->out_vp_count = (out_port < s->port_count) ? atm_state_ptr->port_data.port_array [out_port].vp_data.vp_count : -1;
+    s->out_vp_supported = (vp_supported != OPC_FALSE);
     s->out_vc_allocated = (vc_desc_ptr != OPC_NIL);
     if (vc_desc_ptr == OPC_NIL)
         return OPC_NIL;
@@ -269,8 +272,9 @@ static void am_pvc_in_half(AtmT_ATM_State* atm_state_ptr, AtmT_Connection_Handle
     vc_desc_ptr->call_desc_ptr = call_desc_ptr;
 }
 
-void am_pvc_crossconnect(int in_port, int in_vpi, int in_vci, int out_port, int out_vci, double pcr, AmPvcSeen* s)
+void am_pvc_crossconnect(const char* in_port_name_cfg, int in_vpi, int in_vci, const char* out_port_name_cfg, int out_vci, double pcr, AmPvcSeen* s)
 {
+    int in_port, out_port;
     AtmT_ATM_State* atm_state_ptr;
     AmsT_Traf_Contract* traf_cont_ptr;
     AmsT_QoS_Parms* qos_parms_ptr;
@@ -283,6 +287,15 @@ void am_pvc_crossconnect(int in_port, int in_vpi, int in_vci, int out_port, int 
     s->state_found = (atm_state_ptr != OPC_NIL);
     if (atm_state_ptr == OPC_NIL)
         return;
+    /* :2755-2756: the hard-PVX row names its ports; the VC tables are indexed by the switch's own
+     * port numbering, which is not the port name's. */
+    out_port = ams_atm_obtain_int_port_from_port_name (atm_state_ptr, (char*) out_port_name_cfg);
+    in_port = ams_atm_obtain_int_port_from_port_name (atm_state_ptr, (char*) in_port_name_cfg);
+    s->in_port = in_port;
+    s->out_port = out_port;
+    /* :2759-2770 log and skip a row whose port is not found; this refuses it instead. */
+    if (in_port < 0 || out_port < 0)
+        return;
     /* The contract and QoS parameters the hard-PVX table would give (:2800-2830 read them from the
      * ATM PVC configuration); here one UBR contract, the same in both directions. */
     traf_cont_ptr = (AmsT_Traf_Contract*) op_prg_mem_alloc (sizeof (AmsT_Traf_Contract));
@@ -293,7 +306,11 @@ void am_pvc_crossconnect(int in_port, int in_vpi, int in_vci, int out_port, int 
     traf_cont_ptr->connection_name = (char*) "pvc";
     traf_cont_ptr->vc_objid = OPC_OBJID_INVALID;
     qos_parms_ptr = (AmsT_QoS_Parms*) op_prg_mem_alloc (sizeof (AmsT_QoS_Parms));
-    memset (qos_parms_ptr, 0, sizeof (AmsT_QoS_Parms));
+    /* A PVC row whose QoS fields say "default" (atm_spvx_conf.pr.c:1163-1228), for UBR
+     * (oms_atm_pvx_conf_obtain_default_ppCDV/_maxCTD/_CLR, :1708-1840). */
+    qos_parms_ptr->in_ppCDV = qos_parms_ptr->out_ppCDV = 1000.0;
+    qos_parms_ptr->in_maxCTD = qos_parms_ptr->out_maxCTD = 5000.0;
+    qos_parms_ptr->in_CLR = qos_parms_ptr->out_CLR = 1.0E-05;
 
     out_hndl = am_pvc_out_half (atm_state_ptr, in_port, in_vpi, in_vci, out_port, out_vci, traf_cont_ptr, qos_parms_ptr, s);
     if (out_hndl == OPC_NIL)
