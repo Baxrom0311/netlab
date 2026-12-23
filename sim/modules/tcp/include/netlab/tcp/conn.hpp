@@ -29,6 +29,7 @@ public:
     static constexpr int kTimerAck = 2;
     static constexpr int kTimerPersist = 3;
     static constexpr int kTimerMaxRetrans = 4;
+    static constexpr int kTimerPacing = 5;
 
 private:
     // One application packet in the send store; bytes [start, start+len) of the sequence space.
@@ -164,6 +165,18 @@ private:
     bool dctcp_ack_now_ = false;
     void set_ca_state(cc::CaState s);
     void cc_tx_record(Seq start, std::uint32_t len, bool retransmission);
+    // Delivery-rate sampling and pacing (issue #298).
+    void rate_setup();
+    void rate_ack_begin(const SegFields& f);
+    void rate_ack_end();
+    void rate_sync_sk();
+    void update_pacing_rate();
+    bool pacing_blocked();
+    void pacing_after_send(std::uint32_t len, std::uint64_t prior_wstamp);
+    void on_pacing_timer();
+    void write_rate_stats();
+    std::uint64_t now_us() const;
+    std::uint64_t now_ns() const;
     std::optional<SimTime> cc_rtt_sample(Seq ack);
 
     // ---- SACK
@@ -269,6 +282,19 @@ private:
         bool retransmitted = false;
     };
     std::deque<TxStamp> cc_tx_;
+    bool rate_on_ = false;    // a RateSampler is kept: the algorithm has cong_control, or pacing is on
+    bool pacing_on_ = false;
+    cc::RateSampler rate_;
+    bool rate_in_ack_ = false;            // between rate_ack_begin and rate_ack_end
+    std::uint32_t rate_prior_packets_ = 0;  // packets_out when the ACK arrived
+    std::uint32_t rate_ack_rtx_ = 0;      // packets retransmitted while this ACK was processed
+    std::uint32_t data_segs_out_ = 0;     // Linux tp->data_segs_out
+    SimTime syn_tx_time_{};
+    int syn_tx_count_ = 0;
+    process::Evhandle pace_evh_{};
+    bool cc_inited_ = false;
+    std::uint64_t stat_pacing_ = ~std::uint64_t{0};
+    std::optional<cc::BbrProbe> stat_bbr_;
 
     // RTT / RTO
     bool rtt_active_ = false;
