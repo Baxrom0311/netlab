@@ -1252,7 +1252,30 @@ NETLAB_NO_ANALOGUE(::PrgT_Compcode, prg_file_typed_file_prepare_write,
                    (const char*, PrgT_Tfile_Type, char**))
 NETLAB_NO_ANALOGUE(::PrgT_Boolean, prg_path_name_is_dir, (const char*))
 NETLAB_NO_ANALOGUE(::PrgT_Compcode, prg_tfile_path_get, (const char*, PrgT_Tfile_Type, char*, int))
-NETLAB_NO_ANALOGUE(PrgT_List*, prg_tfile_name_list_get, (PrgT_Tfile_Type))
+// prg_tfile_name_list_get: the names of the typed files of one kind the installation holds. The
+// typed-file tree as a whole has no analogue here and every kind but one is refused by name. The
+// one answered is PrgC_Tfile_Type_Pdf_Sim, the loadable distributions, because that list has
+// exactly one use in the reference -- oms_dist_load keeps it to decide whether a name goes to
+// op_dist_load or to its own "Unable to load specified distribution" path
+// (ref/src/oms_dist_support.ex.c:525-526 and :562-576) -- and because this product does have a
+// table of loadable distributions. The names are the twenty-two the reference's own model files
+// enumerate for every attribute of its distribution kind (the symbol map of `Packet Interarrival
+// Time` in jammers/simple_jammer_source.pr.m; 31 of the 353 .pr.m files carry such a map, counted
+// 2026-12-22 by `strings -n 3` for a power-function symbol, and no other name appears in them), in that order, spelled as oms_dist_load_from_string hands them on: blanks removed, so
+// "power function" is "powerfunction" (:156-158). "scripted", the twenty-third symbol, is not a
+// file of this kind -- :184-196 routes it elsewhere before any list is consulted.
+// THE INSTALLATION'S OWN DIRECTORY OF .pd.s FILES WAS NOT READ (finding K85): it is not in the
+// extraction. Order affects nothing but where the reference's search starts (:557-571).
+PrgT_List* prg_tfile_name_list_get(PrgT_Tfile_Type type) {
+    if (type != PrgC_Tfile_Type_Pdf_Sim) unimplemented("prg_tfile_name_list_get (a kind other than PrgC_Tfile_Type_Pdf_Sim)");
+    static const char* const names[] = {
+        "bernoulli", "binomial",  "chi_square", "constant",   "erlang",       "exponential", "extreme",    "fast_normal",
+        "gamma",     "geometric", "laplace",    "logistic",   "lognormal",    "normal",      "pareto",     "poisson",
+        "powerfunction", "rayleigh", "triangular", "uniform", "uniform_int", "weibull"};
+    PrgT_List* out = new_list();
+    for (const char* n : names) (void) prg_list_insert(out, const_cast<char*>(n), PRGC_LISTPOS_TAIL);
+    return out;
+}
 NETLAB_NO_ANALOGUE(PrgT_List*, prg_dir_contents, (const char*))
 NETLAB_NO_ANALOGUE(PrgT_List*, prg_gdf_read, (const char*))
 NETLAB_NO_ANALOGUE(::PrgT_Compcode, prg_fl_permit_status_get, (const char*, int*))

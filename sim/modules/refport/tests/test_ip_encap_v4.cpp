@@ -100,6 +100,19 @@ extern "C" const char* __lsan_default_suppressions() {
            "leak:tr_hub_proc\n"
            // the same table in the FDDI hub, ref/src/fddi_hub_proc.pr.c:411
            "leak:fddi_hub_proc\n"
+           // dist_source's table of distributions, allocated once at ref/src/dist_source.pr.c:137; the
+           // model has no termination block
+           "leak:dist_source_sv_init\n"
+           // oms_packet_discarder's list of discard windows (ref/src/oms_packet_discarder.pr.c:126) and
+           // each window's record (:191): no termination block, and a record taken off the list at
+           // :300 is not freed either
+           "leak:oms_pkt_discard_sv_init\n"
+           "leak:oms_pkt_discard_record_init\n"
+           // pnni_overload_proc frees the list of discovered processes with op_prg_mem_free, which
+           // leaves its cells (ref/src/pnni_overload_proc.pr.c:341-347), and its overload list with
+           // op_prg_list_free, which leaves the list itself (:115, :155): finding K87 (c)
+           "leak:pnni_overload_obtain_pnni_pr_handle\n"
+           "leak:pnni_overload_comp_attr_obtain\n"
            // The FDDI MAC frees nothing it allocates for the life of the run. Measured by
            // tests/test_fddi_ring.cpp with this line removed (GCC 15 Debug, 2026-12-22): 36572 bytes
            // in 490 allocations over its seven cases, every direct one under fddi_mac_v4 -- its
@@ -119,11 +132,30 @@ extern "C" const char* __lsan_default_suppressions() {
            // each, per pool and per buffer destroyed. The reference's own defect (finding K67).
            "leak:oms_buffer_pool_create_storage\n"
            "leak:oms_buffer_create_storage\n"
+           // oms_bgutil_attr_definer decomposes the packet-size string (ref/src/
+           // oms_bgutil_attr_definer.pr.c:176) and never frees the list
+           "leak:attr_def_bgutil_traf_config_parse\n"
+           // oms_buffer_pool_demo: a packet the insertion criterion refuses is neither queued nor
+           // destroyed (ref/src/oms_buffer_pool_demo.pr.c:326-333), and the end state destroys
+           // buffers while the pool holds packets, not buffers (:462-467), so each buffer's
+           // processing flag (:232) outlives it: finding K93
+           "leak:oms_buffer_pool_demo.pr.c\n"
+           // smart_mac_config's contention table and sets (ref/src/smart_mac_config.pr.c:133-136,
+           // :426-434): the model has no termination block
+           "leak:smart_mac_config.pr.c\n"
+           // docsis_attribute_definer's profile names: each table's default entry allocates one
+           // and, for PHS, overwrites it with a literal at once (ref/src/
+           // docsis_attribute_definer.pr.c:254-255); a modulation row's overhead names (:1031)
+           // are looked up and dropped. No termination block frees the rest.
+           "leak:docsis_attribute_definer.pr.c\n"
            // ip_traf_gen creates its ip_encap_req_v4 ICI once, in its state-variable initialiser
            // (ref/src/ip_traf_gen.pr.c:139), reuses it for every packet and never destroys it;
            // the model has no termination block. Measured 2026-12-23 with this line off: 160 bytes
            // in 4 direct allocations under this line, 14216 bytes in all beneath them.
            "leak:ip_traf_gen_dispatcher_sv_init\n"
+           // and its flow table (ref/src/ip_traf_gen.pr.c:214), read once at init and kept for the
+           // run, with no termination block to free it
+           "leak:ip_traf_gen_packet_flow_info_read\n"
            ;
 }
 
