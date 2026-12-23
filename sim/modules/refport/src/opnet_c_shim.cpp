@@ -310,6 +310,10 @@ np::ProHandle in_ph(::Prohandle h) { return np::ProHandle{h.module, h.slot, h.ge
 // tell the compiler this is a byte copy of a type whose layout the static_asserts above pin.
 np::Evhandle in_ev(::Evhandle h) {
     np::Evhandle o{};
+    // All zero is OPC_EV_HANDLE_INVALID (opnet.h): the default handle, which names no event.
+    bool zero = true;
+    for (unsigned char b : h._opaque.bytes) zero = zero && b == 0;
+    if (zero) return o;
     std::memcpy(static_cast<void*>(&o), static_cast<const void*>(h._opaque.bytes), sizeof o);
     return o;
 }
@@ -2321,10 +2325,10 @@ struct PrgT_MutexToken {
 // with op_prg_mem_free (wireless_lan/wlan_support.ex.c:695 gets it, :802 frees it), and
 // op_radio_txch_rxgroup_set copies what it is given (the same caller frees its array at :804
 // straight after the set).
-::Compcode op_radio_txch_rxgroup_get(::Objid txch, int* count, ::Objid** objids) {
+::Compcode op_radio_txch_rxgroup_get(::Objid txch, unsigned int* count, ::Objid** objids) {
     auto g = kp::op_radio_txch_rxgroup_get(static_cast<np::ObjId>(txch));
     if (!g) unimplemented("op_radio_txch_rxgroup_get (an object that is not a radio transmitter channel of this product's radio medium)");
-    if (count) *count = static_cast<int>(g->size());
+    if (count) *count = static_cast<unsigned int>(g->size());
     if (objids) {
         *objids = nullptr;
         if (!g->empty()) {
@@ -2335,9 +2339,9 @@ struct PrgT_MutexToken {
     }
     return OPC_COMPCODE_SUCCESS;
 }
-::Compcode op_radio_txch_rxgroup_set(::Objid txch, int count, ::Objid* objids) {
+::Compcode op_radio_txch_rxgroup_set(::Objid txch, unsigned int count, const ::Objid* objids) {
     std::vector<np::ObjId> g;
-    for (int i = 0; i < count && objids != nullptr; ++i) g.push_back(static_cast<np::ObjId>(objids[i]));
+    for (unsigned int i = 0; i < count && objids != nullptr; ++i) g.push_back(static_cast<np::ObjId>(objids[i]));
     if (!kp::op_radio_txch_rxgroup_set(static_cast<np::ObjId>(txch), g))
         unimplemented("op_radio_txch_rxgroup_set (an object that is not a radio transmitter channel, or a list naming one that is not a receiver channel, of this product's radio medium)");
     return OPC_COMPCODE_SUCCESS;

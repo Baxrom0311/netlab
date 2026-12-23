@@ -279,6 +279,9 @@ typedef struct {
         long long       _align_l;
     } _opaque;
 } Evhandle;
+/* p_ev_const.h:43 spells it { OPC_EV_ID_INVALID, OPC_NIL }; here the all-zero blob, which the shim
+ * reads as the default handle, naming no event (wlan_mac.pr.c:883 initialises a local with it). */
+#define OPC_EV_HANDLE_INVALID   { { { 0 } } }
 
 /* Log_Handle, Pmohandle and Cmohandle are value types in reference code too, but ours own
  * std::strings, so the C side carries an id into a registry the shim keeps. ADAPTED.
@@ -399,6 +402,9 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
 #define OPC_TIME_INVALID        (-OPC_DBL_INFINITY)
 
 #define OPC_INT_INFINITY        2147483647
+/* p_attr_const.h:25: a double attribute's "disabled" value (wlan_mac.pr.c:1612 compares a
+ * statistic wire's threshold with it). */
+#define OPC_BOOLDBL_DISABLED    (-OPC_DBL_INFINITY)
 #define OPC_INT_INVALID         (-2147483645)
 #define OPC_INT_UNDEF           2147483646
 #define OPC_INT64_MIN           (-9223372036854775807LL - 1)
@@ -1400,8 +1406,9 @@ extern Anvid        op_anim_lprobe_anvid (const char* label);
 extern void         op_anim_macro_close (int macro_id);
 extern Apptrackhandle op_apptrack_create (const char* dir_path_name, const char* base_file_name);
 extern Compcode     op_apptrack_destroy (Apptrackhandle apptrack_hndl);
-extern Compcode     op_radio_txch_rxgroup_get (Objid txch_objid, int* count_ptr, Objid** objid_arr_ptr);
-extern Compcode     op_radio_txch_rxgroup_set (Objid txch_objid, int count, Objid* objid_arr);
+/* radio_prim_prototypes.h:28-34: the count is unsigned and the set takes a const array. */
+extern Compcode     op_radio_txch_rxgroup_get (Objid txch_objid, unsigned int* count_ptr, Objid** objid_arr_ptr);
+extern Compcode     op_radio_txch_rxgroup_set (Objid txch_objid, unsigned int count, const Objid* objid_arr);
 extern void         op_rte_topo_print (Topology* topology_ptr);
 /* pnni/pnni_rte_support.ex.c:39,84 assigns the result to a `static Topology*` initialised to
  * OPC_NIL, and passes a protocol name and a state mask. */
