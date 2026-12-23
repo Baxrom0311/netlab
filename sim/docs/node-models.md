@@ -680,9 +680,11 @@ library carries structure and no attribute values, so every MAC was a host's; wh
 presets each of the 304 token-ring MACs in 53 node models is given is now read from the `.nd.m`
 files by `sim/tools/opnet/census/nd_mac_parameter_presets.py` and committed as
 `sim/modules/model/library/devices/module_attr_presets.tsv` (46 host, 258 switch, one refused;
-`netlab_device_mac_presets_current` checks it). Since 2026-12-23 it reads the coax MAC
-`eth_mac_v2`'s as well: 359 MACs in 71 node models, 71 host and 288 switch, the one refusal
-unchanged. And an installed ICI carried what it held when
+`netlab_device_mac_presets_current` checks it). It reads `fddi_mac_v4`'s as well since
+2026-12-22 (597 MACs in 84 node models, 117 host, 480 switch, two refused) and the coax MAC
+`eth_mac_v2`'s since 2026-12-23: 652 MACs in 97 node models, 142 host and 510 switch, the two
+refusals (`fddi_cache_server_adv`, `tr_pkt_analyzer_adv`, whose parameters are assigned no symbol
+the script recognises) unchanged. And an installed ICI carried what it held when
 it was installed (finding K75).
 
 **`.pr.m` is not the end of the road: the reference's own `op_mko` turns one into C.** This
