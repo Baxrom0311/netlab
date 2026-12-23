@@ -1,0 +1,37 @@
+# Rules for static_inventory.py: <class> TAB <regex on "<object>: <symbol>"> TAB <why>. First match wins.
+# sim/docs/ns3host.md, "Shared state", explains the classes.
+tool	__odr_asan|__tls_guard$|DW\.ref\.|: __(asan|ubsan)	sanitizer and exception-handling bookkeeping
+tool	: guard variable for 	the ABI's guard of a function-local static: thread-safe one-time initialisation
+tool	std::_Sp_make_shared_tag|std::__throw_bad_variant_access|std::__ioinit|std::piecewise_construct	standard library
+host	core/model/netlab-world\.cc\.o: ns3::host::\(anonymous namespace\)::g_dispatching$	netlab's count of executing hosted events (atomic)
+thread	core/model/netlab-world\.cc\.o: ns3::host::\(anonymous namespace\)::t_(world|dispatch)$	the world selected on a thread
+host	core/model/netlab-world\.cc\.o: ns3::host::CurrentWorld\(\)::process$	the process's own world (static initialisation, plain ns-3 use)
+world	ns3::Simulator::m_stopEvent$|ns3::g_nextStreamIndex$|ns3::Packet::m_globalUid$|ns3::PacketMetadata::m_chunkUid$|ns3::SpectrumModel::m_uidCount$|ns3::PhyEntity::m_globalPpduUid$	upstream's definition, left unused: the counter is ns3::host::World's
+thread	ns3::Buffer::g_(freeList|maxSize|recommendedStart|localStaticDestructor)$	buffer free list
+thread	byte-tag-list\.cc\.o: ns3::g_(freeList|maxSize|freeListGone)$	byte-tag free list
+thread	ns3::PacketMetadata::m_(freeList|freeListGone|maxSize|metadataSkipped)$	metadata free list
+thread	ns3::GetStaticHash\(\)::g_hasher$|ns3::IidManager::Hasher\(.*\)::hasher$	hashers (stateful between clear() and the hash)
+thread	ns3::EmptyAttributeChecker::Create\(\) const::t$	a value whose reference count every Create touches
+setup	::GetTypeId\(\)::tid$	a TypeId: its first call registers it (IidManager writes call AssertSetup)
+setup	::DoGetTypeid(\[abi:cxx11\])?\(\)::(id|vec)$	a callback signature's name, computed once, immutable after
+setup	(: |::)g_log$	a LogComponent: registered at static initialisation; NS_LOG is compiled out
+setup	Object\w+RegistrationVariable$|\(anonymous namespace\)::g_constructor_\w+$|g_TimeStaticInit	a static registrar: runs at static initialisation
+setup	ns3::Singleton<ns3::IidManager>::Get\(\)::object$	the TypeId registry: every write calls AssertSetup
+setup	ns3::GlobalValue::GetVector\(\)::vector$|ns3::g_(rngSeed|rngRun|simTypeImpl|schedTypeImpl|checksumEnabled)$	GlobalValues: SetValue/ResetInitialValue call AssertSetup
+setup	ns3::PacketMetadata::m_enable(Checking)?$	Enable/EnableChecking call AssertSetup
+setup	ns3::LogComponent::GetComponentList.*::components$|ns3::g_printList$|ns3::g_log(Time|Node)Printer$|LOG_(LABEL_LEVELS|LEVEL_LABELS)$	logging: filled at static initialisation; the simulator no longer sets the printers
+setup	ns3::EnvironmentVariable::Instance.*::instance$	read at static initialisation (log and GlobalValue environment)
+setup	ns3::FatalImpl::.*PeekStreamList\(\)::streams$	Register/UnregisterStream call AssertSetup
+setup	ns3::WifiModeFactory::GetFactory\(\)::(factory|isFirstTime)$	WifiModes: created at static initialisation; CreateWifiMode/Mcs call AssertSetup
+setup	ns3::WifiPhy::GetStaticPhyEntities\(\)::g_staticPhyEntities$	filled by the PHY registrars at static initialisation
+setup	ns3::Address::Register\(\)::type$	calls AssertSetup; no longer called (fixed address types)
+setup	ns3::Time::(PeekResolution|SetDefaultNsResolution)\(\)::resolution$	the time resolution: SetResolution calls AssertSetup
+setup	ns3::Time::StaticInit\(\)::(firstTime|markingTimes)$|ns3::Time::g_markingTimes$|ns3::g_markingMutex$	marked times: cleared by host::PrepareProcess before any world; nothing is marked after
+const	Address::GetType\(\)::type$	a fixed address type number
+const	::(mcs|mode)$	a WifiMode, made once at static initialisation
+const	ns3::Get(Ack|Cts|Rts)Size\(\)::size$|ns3::Ipv[46](Address|Mask|Prefix)::\w+\(\)( const)?::\w+$|ns3::Mac(16|48)Address::Get\w+\(\)::(broadcast|multicast)$	an immutable value, made once
+const	MRG32k3a::PowerOfTwoMatrix\(.*\)::constants$	MRG32k3a's matrix powers, computed once
+const	ns3::\(anonymous namespace\)::(InitUnitValue\(\)::values|UNIT_VALUE)$	time-unit factors, computed once
+const	::m_\w+PpduFormats$|LookupTable(\[abi:cxx11\])?$|Ru::m_\w+$|::m_frequencyChannels$|::m_exceptionsMap$|s_ofdmRatesBpsList$|::wifiAcList$|::wifiStandards|SecondaryChannels$|channelTypeToScalingFactor$|channelization320MHzMap$|WIFI_STANDARDS_NAME_MAP$|AwgnErrorTable\w+$	a const table with a dynamic initialiser
+const	DEFAULT_N_SLOTS_LEFT_MIN_DELAY$|(DSSS|OFDM)_\w+_TIME\w*$|EMLSR_RX_PHY_START_DELAY$|MAX_PROPAGATION_DELAY$|MEDIUM_SYNC_THRESHOLD$|ns3::WIFI_TU$|WLAN_SIR_\w+$|NormalRandomVariable::INFINITE_VALUE$	a const value with a dynamic initialiser
+const	\(anonymous namespace\)::(g_zeroes|printFrequencies)$	a zero buffer; a stateless lambda

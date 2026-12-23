@@ -1,18 +1,21 @@
 #include "dumbbell.hpp"
 
+#include "netlab/testing/bottleneck_router.hpp"
+
 #include <algorithm>
 #include <deque>
 #include <map>
 
 using namespace netlab::process;
 using namespace netlab::process::kp;
+using netlab::testing::bottleneck::kEct0;
+using netlab::testing::bottleneck::Port;
+using netlab::testing::bottleneck::Router;
+using netlab::testing::bottleneck::RouterConfig;
 
 namespace netlab::tcp::testing {
 namespace {
 
-constexpr std::uint64_t kFrameOverhead = 20 + 2;  // IPv4 header + PPP, as ns-3's point-to-point
-constexpr int kEct0 = 2;                          // the ECN field of the ToS byte: ECT(0)
-constexpr int kCe = 3;
 
 // A host's IP layer: TCP <-> the router. It stamps the datagram ECT when TCP asks for it.
 class HostIp final : public Process {
@@ -78,85 +81,6 @@ private:
     }
 
     std::string self_;
-};
-
-struct Port {
-    std::int64_t rate_bps = 0;  // 0: no serialisation
-    int limit = -1;             // frames waiting behind the one on the wire; -1 unlimited
-    int ecn_k = 0;
-    SimTime busy_until{};
-    std::deque<SimTime> starts;  // start of transmission of every frame not yet on the wire
-};
-
-struct RouterConfig {
-    std::map<std::string, int> port_of;  // destination address -> output stream
-    std::map<int, int> group_of;  // output stream -> FIFO it is transmitted through
-    std::map<int, Port> groups;
-    std::shared_ptr<RouterCounters> counters;
-};
-
-class Router final : public Process {
-public:
-    explicit Router(std::shared_ptr<RouterConfig> c) : cfg_(std::move(c)) {}
-    static const FsmDef& table() {
-        static const FsmDef def = [] {
-            FsmDef d;
-            d.model = "tcp_test_router";
-            d.initial = "init";
-            d.states = {{"init", true, "", "", ""}, {"wait", false, "", "rt_event", ""}};
-            d.transitions = {{"init", "wait", "default", "", "tr_0"}, {"wait", "wait", "", "", "tr_1"}};
-            d.intrpts.begsim = true;  // or the first packet's interrupt is spent leaving `init`
-            return d;
-        }();
-        return def;
-    }
-    const FsmDef& fsm() const override { return table(); }
-    void bind(Binder& b) override { b.exec("rt_event", &Router::event_exit); }
-
-private:
-    void event_exit() {
-        const Interrupt& in = intrpt();
-        if (in.type != IntrptType::Stream) return;
-        auto pk = op_pk_get(in.strm);
-        if (!pk || !in.ici) return;
-        const auto it = cfg_->port_of.find(in.ici->get_string("dest_addr").value_or(""));
-        if (it == cfg_->port_of.end()) {
-            (void)op_pk_destroy(*pk);
-            return;
-        }
-        Port& port = cfg_->groups[cfg_->group_of[it->second]];
-        const SimTime now = module().now();
-        while (!port.starts.empty() && port.starts.front() <= now) port.starts.pop_front();
-        const auto waiting = static_cast<int>(port.starts.size());
-        packet::Ici ici = *in.ici;  // copy-on-write: the sender's ICI is not touched
-        const bool ect = ici.get_int("Type of Service").value_or(0) == kEct0;
-        if (port.ecn_k > 0 && ect && waiting >= port.ecn_k) {
-            (void)ici.set_int("congestion_experienced", 1);
-            (void)ici.set_int("Type of Service", kCe);
-            cfg_->counters->marks.fetch_add(1, std::memory_order_relaxed);
-        }
-        if (port.limit >= 0 && waiting >= port.limit) {
-            cfg_->counters->drops.fetch_add(1, std::memory_order_relaxed);
-            (void)op_pk_destroy(*pk);
-            return;
-        }
-        SimTime extra{};
-        if (port.rate_bps > 0) {
-            const auto bits = static_cast<std::int64_t>(((pk->size_bits() + 7) / 8 + kFrameOverhead) * 8);
-            const SimTime start = std::max(now, port.busy_until);
-            port.busy_until = start + SimTime::from_ps(bits * 1'000'000'000'000 / port.rate_bps);
-            if (start > now) port.starts.push_back(start);
-            extra = port.busy_until - now;
-        }
-        (void)op_ici_install(ici);
-        if (extra > SimTime{})
-            (void)op_pk_send_delayed(std::move(*pk), it->second, extra);
-        else
-            (void)op_pk_send(std::move(*pk), it->second);
-        (void)op_ici_install(std::nullopt);
-    }
-
-    std::shared_ptr<RouterConfig> cfg_;
 };
 
 }  // namespace

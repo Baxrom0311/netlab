@@ -1,0 +1,123 @@
+/*
+ * Copyright (c) 2012 Mathieu Lacage
+ *
+ * SPDX-License-Identifier: GPL-2.0-only
+ *
+ */
+
+#include "rng-seed-manager.h"
+
+#include "netlab-world.h" // NETLAB MODIFICATION (ns3host): per-world state
+
+#include "attribute-helper.h"
+#include "config.h"
+#include "global-value.h"
+#include "log.h"
+#include "uinteger.h"
+
+/**
+ * @file
+ * @ingroup randomvariable
+ * ns3::RngSeedManager implementation.
+ */
+
+namespace ns3
+{
+
+NS_LOG_COMPONENT_DEFINE("RngSeedManager");
+
+/**
+ * @relates RngSeedManager
+ * The next random number generator stream number to use
+ * for automatic assignment.
+ */
+static uint64_t g_nextStreamIndex = 0;
+/**
+ * @relates RngSeedManager
+ * @anchor GlobalValueRngSeed
+ * The random number generator seed number global value.  This is used to
+ * generate an new master PRNG sequence.  It is typically not modified
+ * by user programs; the variable RngRun is preferred for independent
+ * replications.
+ *
+ * This is accessible as "--RngSeed" from CommandLine.
+ */
+static ns3::GlobalValue g_rngSeed("RngSeed",
+                                  "The global seed of all rng streams",
+                                  ns3::UintegerValue(1),
+                                  ns3::MakeUintegerChecker<uint32_t>());
+/**
+ * @relates RngSeedManager
+ * @anchor GlobalValueRngRun
+ * The random number generator substream index.  This is used to generate
+ * new PRNG sequences for all streams (random variables) in such a manner
+ * that the streams remain uncorrelated.  Incrementing this variable can
+ * be used for independent replications.
+ *
+ * This is accessible as "--RngRun" from CommandLine.
+ */
+static ns3::GlobalValue g_rngRun("RngRun",
+                                 "The substream index used for all streams",
+                                 ns3::UintegerValue(1),
+                                 ns3::MakeUintegerChecker<uint64_t>());
+
+uint32_t
+RngSeedManager::GetSeed()
+{
+    NS_LOG_FUNCTION_NOARGS();
+    // NETLAB MODIFICATION (ns3host): the selected world's seed, if SetSeed gave it one.
+    if (const auto& s = host::CurrentWorld().rngSeed)
+    {
+        return *s;
+    }
+    UintegerValue seedValue;
+    g_rngSeed.GetValue(seedValue);
+    return static_cast<uint32_t>(seedValue.Get());
+}
+
+void
+RngSeedManager::SetSeed(uint32_t seed)
+{
+    NS_LOG_FUNCTION(seed);
+    // NETLAB MODIFICATION (ns3host): sets the selected world's seed, not the global value.
+    host::CurrentWorld().rngSeed = seed;
+}
+
+void
+RngSeedManager::SetRun(uint64_t run)
+{
+    NS_LOG_FUNCTION(run);
+    // NETLAB MODIFICATION (ns3host): sets the selected world's run, not the global value.
+    host::CurrentWorld().rngRun = run;
+}
+
+uint64_t
+RngSeedManager::GetRun()
+{
+    NS_LOG_FUNCTION_NOARGS();
+    // NETLAB MODIFICATION (ns3host): the selected world's run, if SetRun gave it one.
+    if (const auto& r = host::CurrentWorld().rngRun)
+    {
+        return *r;
+    }
+    UintegerValue value;
+    g_rngRun.GetValue(value);
+    uint64_t run = value.Get();
+    return run;
+}
+
+uint64_t
+RngSeedManager::GetNextStreamIndex()
+{
+    NS_LOG_FUNCTION_NOARGS();
+    // NETLAB MODIFICATION (ns3host): the selected world's stream counter.
+    return host::CurrentWorld().nextStreamIndex++;
+}
+
+void
+RngSeedManager::ResetNextStreamIndex()
+{
+    host::CurrentWorld().nextStreamIndex = 0; // NETLAB MODIFICATION (ns3host): per world
+}
+
+} // namespace ns3
