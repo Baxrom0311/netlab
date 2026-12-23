@@ -108,6 +108,15 @@ std::expected<void, std::string> validate(const Config& c) {
             // "PercType3Vehicles"'s checker (three-gpp-v2v-propagation-loss-model.cc:30-35).
             if (!(t.perc_type3_vehicles >= 0.0 && t.perc_type3_vehicles <= 100.0))
                 return std::unexpected("3GPP V2V: the percentage of type-3 vehicles must be between 0 and 100");
+            if (t.condition == ConditionMode::Buildings) {
+                if (t.o2i_threshold > 0.0 || t.o2i_from_antenna_height)
+                    return std::unexpected("3GPP: the buildings condition decides O2I itself; leave the O2I threshold "
+                                           "at 0 and o2i_from_antenna_height off");
+                for (const ns3::Building& b : t.buildings)
+                    if (!(b.bounds.x_min <= b.bounds.x_max && b.bounds.y_min <= b.bounds.y_max &&
+                          b.bounds.z_min <= b.bounds.z_max))
+                        return std::unexpected("3GPP: a building's bounds must have min <= max on every axis");
+            }
             return {};
         }
         std::expected<void, std::string> operator()(const ThreeLogDistance& t) const {
@@ -148,7 +157,7 @@ std::expected<void, std::string> validate(const Config& c) {
         std::expected<void, std::string> operator()(const ItuR1238& m) const {
             if (!m.frequency_from_channel && !(m.frequency_hz > 0.0))
                 return std::unexpected("ITU-R P.1238: the frequency must be positive");
-            if (m.building.floors < 1 || !(m.building.z_max_m > m.building.z_min_m))
+            if (m.building.floors < 1 || !(m.building.bounds.z_max > m.building.bounds.z_min))
                 return std::unexpected("ITU-R P.1238: the building needs a floor and a positive height");
             return {};
         }
@@ -218,6 +227,12 @@ double ThreeGppModel::plos(const Position& a, const Position& b, double d_in) co
     return 1.0;
 }
 
+namespace {
+// ThreeGppPropagationLossModel::DoCalcRxPower's test for the building penetration loss
+// (three-gpp-propagation-loss-model.cc:535-538): O2I, or I2I and NLOS.
+bool pays_penetration(const LinkCondition& c) { return c.o2i || (c.i2i && c.los == LosCondition::Nlos); }
+}  // namespace
+
 LinkCondition ThreeGppModel::link_condition(RunContext& ctx, std::uint64_t na, std::uint64_t nb, SimTime t,
                                             const Position& pa, const Position& pb, double f) const {
     LinkCondition lc;
@@ -233,6 +248,18 @@ LinkCondition ThreeGppModel::link_condition(RunContext& ctx, std::uint64_t na, s
     if (cfg_.condition == ConditionMode::Custom) {
         const auto [lo, hi] = unordered(na, nb);
         lc.los = cfg_.custom_condition ? cfg_.custom_condition(lo, hi, t) : LosCondition::Los;
+        return lc;
+    }
+    if (cfg_.condition == ConditionMode::Buildings && !is_v2v(cfg_.scenario)) {
+        // BuildingsChannelConditionModel is not a ThreeGppChannelConditionModel: it keeps nothing and
+        // has no update period, so the condition is the geometry's at the query's time.
+        const Position a = ctx.position ? ctx.position(na, t) : pa;
+        const Position b = ctx.position ? ctx.position(nb, t) : pb;
+        const ns3::BuildingsCondition bc = ns3::buildings_condition(cfg_.buildings, a, b);
+        lc.los = bc.los;
+        lc.o2i = bc.o2i == ns3::O2iCondition::O2I;
+        lc.i2i = bc.o2i == ns3::O2iCondition::I2I;
+        lc.low_loss = bc.low_loss.value_or(true);
         return lc;
     }
     const std::uint64_t e = epoch_of(t, cfg_.condition_update_period);
@@ -269,10 +296,26 @@ LinkCondition ThreeGppModel::link_condition(RunContext& ctx, std::uint64_t na, s
     if (is_v2v(cfg_.scenario) && !lc.d_in) {
         // The vehicular models' ComputePnlos (probabilistic-v2v-channel-condition-model.cc:81-119,
         // :195-229) and the third branch, NLOSv, for what is left.
-        const double p_los = plos(a, b);
-        const double p_nlos = cfg_.scenario == ThreeGppScenario::V2vUrban
-                                  ? ns3::v2v_urban_pnlos(a, b, cfg_.vehicle_density)
-                                  : ns3::v2v_highway_pnlos(a, b, cfg_.vehicle_density);
+        double p_los = 0.0;
+        double p_nlos = 0.0;
+        if (cfg_.condition == ConditionMode::Buildings) {
+            // ThreeGppV2v{Urban,Highway}ChannelConditionModel::ComputePlos/ComputePnlos
+            // (three-gpp-v2v-channel-condition-model.cc:44-83, :114-160): NLOS with certainty when a
+            // building blocks the link. ns-3 asserts both ends are outdoor; an indoor end is taken
+            // as blocked here. ns-3's highway model with an empty building list is always LOS
+            // before the draw, which an empty list here gives too.
+            const ns3::BuildingsCondition bc = ns3::buildings_condition(cfg_.buildings, a, b);
+            const bool clear = bc.o2i == ns3::O2iCondition::O2O && bc.los == LosCondition::Los;
+            const double d2 = std::hypot(a.x - b.x, a.y - b.y);
+            p_los = !clear ? 0.0
+                    : cfg_.scenario == ThreeGppScenario::V2vUrban ? ns3::v2v_buildings_urban_plos(d2)
+                                                                  : ns3::v2v_buildings_highway_plos(d2);
+            p_nlos = clear ? 0.0 : 1.0;
+        } else {
+            p_los = plos(a, b);
+            p_nlos = cfg_.scenario == ThreeGppScenario::V2vUrban ? ns3::v2v_urban_pnlos(a, b, cfg_.vehicle_density)
+                                                                 : ns3::v2v_highway_pnlos(a, b, cfg_.vehicle_density);
+        }
         lc.los = p_ref <= p_los ? LosCondition::Los : p_ref <= p_los + p_nlos ? LosCondition::Nlos : LosCondition::Nlosv;
         return lc;
     }
@@ -287,7 +330,7 @@ LosCondition ThreeGppModel::condition(RunContext& ctx, std::uint64_t na, std::ui
 
 double ThreeGppModel::o2i_loss_db(RunContext& ctx, std::uint64_t na, std::uint64_t nb, SimTime t, const Position& pa,
                                   const Position& pb, double f, const LinkCondition& now) const {
-    if (!now.o2i) return 0.0;
+    if (!pays_penetration(now)) return 0.0;
     // ThreeGppPropagationLossModel::DoCalcRxPower (three-gpp-propagation-loss-model.cc:534-556).
     const auto key = unordered(na, nb);
     // The condition's indoor distance, or the loss model's own draw when it has none (:641-642,
@@ -325,7 +368,7 @@ double ThreeGppModel::o2i_loss_db(RunContext& ctx, std::uint64_t na, std::uint64
         const LinkCondition c = j == e ? now
                                        : link_condition(ctx, key.first, key.second,
                                                         SimTime::from_ps(static_cast<std::int64_t>(j) * period), qa, qb, f);
-        if (c.o2i) {
+        if (pays_penetration(c)) {
             const bool l = cfg_.scenario == ThreeGppScenario::RMa ? true : c.low_loss;
             if (!st.seen || c.los != st.cond || l != st.low_loss) st = O2iLossState{j, true, c.los, l, j};
         }
@@ -513,12 +556,12 @@ double ThreeGppModel::shadowing_db(RunContext& ctx, std::uint64_t na, std::uint6
 double ThreeGppModel::rx_dbm(RunContext& ctx, double tx_dbm, std::uint64_t na, std::uint64_t nb, SimTime t,
                              const Position& pa, const Position& pb, double f) const {
     // three-gpp-propagation-loss-model.cc:513-561, without the vehicular term (GetO2iVehicularLoss).
-    // ns-3 also applies the penetration loss to an I2I NLOS link, which none of these condition
-    // models produces.
+    // The penetration loss is paid by an O2I link and by an I2I NLOS one (:535-538), which only
+    // the buildings condition produces.
     const LinkCondition c = link_condition(ctx, na, nb, t, pa, pb, f);
     double rx = tx_dbm - path_loss_db(ctx, na, nb, pa, pb, c.los, f);
     if (cfg_.shadowing) rx -= shadowing_db(ctx, na, nb, t, pa, pb, f);
-    if (cfg_.building_penetration_losses && c.o2i) rx -= o2i_loss_db(ctx, na, nb, t, pa, pb, f, c);
+    if (cfg_.building_penetration_losses && pays_penetration(c)) rx -= o2i_loss_db(ctx, na, nb, t, pa, pb, f, c);
     return rx;
 }
 

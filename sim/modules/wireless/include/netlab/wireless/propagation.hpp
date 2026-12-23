@@ -43,6 +43,7 @@
 #include <string>
 #include <utility>
 #include <variant>
+#include <vector>
 
 #include "netlab/core/time.hpp"
 #include "netlab/netmodel/geometry.hpp"
@@ -94,6 +95,12 @@ enum class ConditionMode : std::uint8_t {
     NeverLos,           // NeverLosChannelConditionModel
     Custom,             // ThreeGpp::custom_condition, the counterpart of a user's own ChannelConditionModel
     NeverLosVehicle,    // NeverLosVehicleChannelConditionModel: always NLOSv (V2V scenarios only)
+    // ThreeGpp::buildings decide it. Non-V2V scenarios: BuildingsChannelConditionModel, the LOS,
+    // O2I/I2I and building type from the geometry at the query's time, no draw and no update
+    // period. V2V scenarios: ThreeGppV2v{Urban,Highway}ChannelConditionModel, NLOS when a building
+    // blocks the link, otherwise LOS with TR 37.885's buildings-model probability and NLOSv for
+    // the rest, drawn per update epoch like Probabilistic.
+    Buildings,
 };
 
 struct ThreeGpp {
@@ -128,6 +135,10 @@ struct ThreeGpp {
     // vehicles that block a NLOSv link (0 to 100, default 0).
     ns3::VehicleDensity vehicle_density = ns3::VehicleDensity::Low;
     double perc_type3_vehicles = 0.0;
+    // ConditionMode::Buildings: ns-3's BuildingList. A node is inside the first building whose
+    // bounds contain it. Refused with the probabilistic O2I settings above, which ns-3's
+    // buildings-aware models do not have.
+    std::vector<ns3::Building> buildings;
 };
 
 // The rest of ns-3's catalogue (ns3_propagation_catalogue.hpp). A model with an ns-3 "Frequency"
@@ -280,12 +291,16 @@ struct RunContext {
 
 // ns-3's ChannelCondition, as far as these models read it: the LOS state, whether the link is O2I,
 // its building type (low or high loss) and the indoor part of its 2D distance, which ns-3 sets
-// only for O2I links of RMa, UMa and UMi-Street Canyon.
+// only for O2I links of RMa, UMa and UMi-Street Canyon under its probabilistic condition models.
 struct LinkCondition {
     LosCondition los = LosCondition::Los;
     bool o2i = false;
     bool low_loss = true;
     std::optional<double> d_in;
+    // Indoor to indoor (O2iConditionValue::I2I), which only ConditionMode::Buildings produces: an
+    // I2I NLOS link pays the penetration loss, with `low_loss`, but keeps the O2O shadowing. Last,
+    // so that the positional initialisers written before it keep their meaning.
+    bool i2i = false;
 };
 
 class ThreeGppModel {

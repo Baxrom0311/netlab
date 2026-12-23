@@ -10,6 +10,10 @@
 //     Copyright (c) 2011,2012 Centre Tecnologic de Telecomunicacions de Catalunya (CTTC), Marco Miozzo
 //   src/buildings/test/buildings-pathloss-test.cc (its ITU-R P.1238 vector)
 //     Copyright (c) 2011 CTTC, Marco Miozzo
+//   src/buildings/test/buildings-channel-condition-model-test.cc
+//     Copyright (c) 2019 SIGNET Lab, Department of Information Engineering, University of Padova
+//   src/buildings/test/three-gpp-v2v-channel-condition-model-test.cc
+//     Copyright (c) 2020 SIGNET Lab, University of Padova; 2020 CTTC
 // Each case names the ns-3 test case and lines it ports; vectors and tolerances are ns-3's,
 // unchanged, and NS_TEST_EXPECT_MSG_EQ_TOL(a, b, tol) is written CHECK(|a - b| <= tol). What
 // changed is what test_propagation_ns3.cpp says: explicit times for Simulator::Schedule, keyed
@@ -440,8 +444,8 @@ TEST_CASE("ns-3 BuildingsPathlossTestCase #6, ITU-R P.1238: two nodes two floors
     ns3::Building b;
     b.type = ns3::BuildingType::Residential;
     b.floors = 3;
-    b.z_min_m = 0;
-    b.z_max_m = 12;
+    b.bounds.z_min = 0;
+    b.bounds.z_max = 12;
     const Position p5{-5, 0, 1}, p6{-5, 30, 10};
     CHECK(ns3::building_floor(b, 1) == 1);
     CHECK(ns3::building_floor(b, 10) == 3);
@@ -711,8 +715,8 @@ TEST_CASE("the deterministic catalogue agrees with ns-3.46 term for term",
         ns3::Building bd;
         bd.type = types[t];
         bd.floors = 10;
-        bd.z_min_m = 0;
-        bd.z_max_m = 30;
+        bd.bounds.z_min = 0;
+        bd.bounds.z_max = 30;
         for (const double f : {900e6, 2.4e9, 5.2e9})
             for (const double za : {1.0, 3.0, 30.0}) {
                 std::snprintf(cfg, sizeof cfg, "itu1238|%s-f%g-za%g|", tnames[t], f, za);
@@ -806,7 +810,7 @@ TEST_CASE("the catalogue models in the power stage: tx power less the model's lo
         CHECK(within(rx_dbm_of(stage_of(propagation::Range{}), l), dist <= 250 ? tx_dbm : -1000.0, 1e-9));
         propagation::ItuR1238 indoor;
         indoor.building.floors = 12;
-        indoor.building.z_max_m = 36;
+        indoor.building.bounds.z_max = 36;
         CHECK(within(rx_dbm_of(stage_of(indoor), l), tx_dbm - ns3::itu_r1238_loss(indoor.building, centre, a, b, dist), 1e-9));
     }
     // MatrixPropagationLossModelTestCase's matrix through the stage: the lookup is by the ORDERED
@@ -896,4 +900,238 @@ TEST_CASE("the catalogue models: what ns-3 refuses is refused", "[wireless][prop
           propagation::PathLoss{propagation::Kun2600{}}, propagation::PathLoss{propagation::OkumuraHata{}},
           propagation::PathLoss{propagation::Cost231{}}})
         CHECK_FALSE(refused(ok));
+}
+
+// ---- buildings: the condition models ----------------------------------------------------------------
+
+namespace {
+ns3::Building building(ns3::Box b, ns3::ExtWallsType w = ns3::ExtWallsType::ConcreteWithWindows) {
+    ns3::Building x;
+    x.bounds = b;
+    x.ext_walls = w;
+    return x;
+}
+// The probe's four buildings and 18 points (catalogue_probe.cc, MakeBuildings and kPoints).
+std::vector<ns3::Building> probe_buildings() {
+    return {building({0, 10, 0, 10, 0, 5}, ns3::ExtWallsType::Wood),
+            building({30, 50, -10, 10, 0, 20}, ns3::ExtWallsType::ConcreteWithoutWindows),
+            building({70, 80, 20, 40, 0, 30}, ns3::ExtWallsType::StoneBlocks),
+            building({-40, -20, -40, -20, 0, 10}, ns3::ExtWallsType::ConcreteWithWindows)};
+}
+const Position kPoints[] = {{-5, 5, 1.5},   {20, 5, 1.5},   {0, 11, 1.5},   {4, 11, 1.5},   {5, 5, 1.5},
+                            {4, 5, 1.5},    {40, 0, 10},    {40, 0, 25},    {60, 0, 1.5},   {75, 30, 1.5},
+                            {75, 30, 29},   {-30, -30, 5},  {-30, -30, 12}, {100, 100, 2},  {-60, 0, 1.5},
+                            {10, 10, 5},    {25, -15, 1.5}, {90, 35, 40}};
+}  // namespace
+
+TEST_CASE("ns-3 BuildingsChannelConditionModelTestCase: four vectors around one building",
+          "[wireless][propagation][3gpp][buildings]") {
+    // buildings-channel-condition-model-test.cc:56-121: Box(0, 10, 0, 10, 0, 5), Wood.
+    const std::vector<ns3::Building> bs = {building({0, 10, 0, 10, 0, 5}, ns3::ExtWallsType::Wood)};
+    struct V {
+        Position a, b;
+        LosCondition los;
+    };
+    const V vs[] = {{{0, 5, 1.5}, {20, 5, 1.5}, LosCondition::Nlos},
+                    {{0, 11, 1.5}, {20, 11, 1.5}, LosCondition::Los},
+                    {{5, 5, 1.5}, {20, 5, 1.5}, LosCondition::Nlos},
+                    {{4, 5, 1.5}, {5, 5, 1.5}, LosCondition::Los}};
+    ThreeGpp cfg;
+    cfg.condition = ConditionMode::Buildings;
+    cfg.buildings = bs;
+    REQUIRE(propagation::validate(propagation::Config{cfg, {}, {}}).has_value());
+    const ThreeGppModel m(cfg);
+    for (const V& v : vs) {
+        INFO("(" << v.a.x << ", " << v.a.y << ") to (" << v.b.x << ", " << v.b.y << ")");
+        CHECK(ns3::buildings_condition(bs, v.a, v.b).los == v.los);
+        RunContext ctx;
+        CHECK(m.condition(ctx, 0, 1, SimTime::from_ms(5), v.a, v.b) == v.los);
+    }
+}
+
+TEST_CASE("ns-3 ThreeGppV2vBuildingsChCondModelTestCase: blocked, clear and far links, urban and highway",
+          "[wireless][propagation][3gpp][v2v][buildings]") {
+    // three-gpp-v2v-channel-condition-model-test.cc:88-176: Box(0, 10, 0, 10, 0, 5). The far
+    // vector is NLOSv by a draw: its LOS probability is 1.2e-5 (urban) and 0.015 (highway), so
+    // ns-3's one draw (seed 1, run 1) and ours (seed 1, link 0-1) agree on it.
+    for (const ThreeGppScenario sc : {ThreeGppScenario::V2vUrban, ThreeGppScenario::V2vHighway}) {
+        ThreeGpp cfg;
+        cfg.scenario = sc;
+        cfg.condition = ConditionMode::Buildings;
+        cfg.buildings = {building({0, 10, 0, 10, 0, 5})};
+        const ThreeGppModel m(cfg);
+        RunContext ctx;
+        INFO((sc == ThreeGppScenario::V2vUrban ? "urban" : "highway"));
+        CHECK(m.condition(ctx, 0, 1, SimTime{}, {-5, 5, 1.5}, {20, 5, 1.5}) == LosCondition::Nlos);
+        CHECK(m.condition(ctx, 0, 1, SimTime{}, {0, 11, 1.5}, {4, 11, 1.5}) == LosCondition::Los);
+        CHECK(m.condition(ctx, 0, 1, SimTime{}, {0, 11, 1.5}, {1000, 11, 1.5}) == LosCondition::Nlosv);
+    }
+}
+
+TEST_CASE("ns-3 ThreeGppV2v{Urban,Highway}LosNlosvChCondModelTestCase: the LOS share with no buildings",
+          "[wireless][propagation][3gpp][v2v][buildings]") {
+    // three-gpp-v2v-channel-condition-model-test.cc:255-340 and :420-505: 500 000 evaluations,
+    // each a new channel condition, LOS share within 2e-3 of TR 37.885's buildings-model pLOS.
+    for (const ThreeGppScenario sc : {ThreeGppScenario::V2vUrban, ThreeGppScenario::V2vHighway})
+        for (const double d : {10.0, 100.0, 1000.0}) {
+            const bool urban = sc == ThreeGppScenario::V2vUrban;
+            const double p = urban ? std::min(1.0, 1.05 * std::exp(-0.0114 * d))
+                                   : d <= 475 ? std::min(1.0, 0.0000021013 * d * d - 0.002 * d + 1.0193)
+                                              : std::max(0.0, 0.54 - 0.001 * (d - 475));
+            ThreeGpp cfg;
+            cfg.scenario = sc;
+            cfg.condition = ConditionMode::Buildings;
+            const ThreeGppModel m(cfg);
+            RunContext ctx;
+            const int reps = 500000;
+            int los = 0, nlos = 0;
+            for (std::uint64_t i = 0; i < reps; ++i) {
+                const LosCondition c = m.condition(ctx, 2 * i, 2 * i + 1, SimTime{}, {0, 0, 1.6}, {d, 0, 1.6});
+                los += c == LosCondition::Los;
+                nlos += c == LosCondition::Nlos;
+            }
+            INFO((urban ? "urban " : "highway ") << d << " m: LOS share " << los / double(reps) << " against " << p);
+            CHECK(within(los / double(reps), p, 2e-3));
+            CHECK(nlos == 0);  // with nothing in the way, only LOS and NLOSv
+        }
+}
+
+TEST_CASE("the buildings conditions agree with ns-3.46: every point pair, the V2V shares and the penetration loss",
+          "[wireless][propagation][3gpp][buildings][oracle]") {
+    const auto ref = read_oracle();
+    const std::vector<ns3::Building> bs = probe_buildings();
+    constexpr int n = sizeof(kPoints) / sizeof(kPoints[0]);
+    int o2i = 0, i2i = 0, blocked = 0;
+    for (int i = 0; i < n; ++i)
+        for (int j = 0; j < n; ++j) {
+            const ns3::BuildingsCondition c = ns3::buildings_condition(bs, kPoints[i], kPoints[j]);
+            const int code = 100 * static_cast<int>(c.los) + 10 * static_cast<int>(c.o2i) +
+                             (c.low_loss ? (*c.low_loss ? 0 : 1) : 2);
+            const std::string k = "bcond|p" + std::to_string(i) + "|p" + std::to_string(j);
+            INFO(k << ": " << code);
+            CHECK(code == static_cast<int>(at(ref, k)));
+            o2i += c.o2i == ns3::O2iCondition::O2I;
+            i2i += c.o2i == ns3::O2iCondition::I2I;
+            blocked += c.o2i == ns3::O2iCondition::O2O && c.los == LosCondition::Nlos;
+            // reciprocal
+            const ns3::BuildingsCondition r = ns3::buildings_condition(bs, kPoints[j], kPoints[i]);
+            CHECK((r.los == c.los && r.o2i == c.o2i && r.low_loss == c.low_loss));
+        }
+    // The grid reaches every branch.
+    CHECK(o2i > 0);
+    CHECK(i2i > 0);
+    CHECK(blocked > 0);
+    // V2V with buildings: 100 000 links per pair.
+    const std::pair<int, int> pairs[] = {{0, 1}, {2, 3}, {2, 13}, {14, 8}, {13, 17}, {8, 13}};
+    for (const ThreeGppScenario sc : {ThreeGppScenario::V2vUrban, ThreeGppScenario::V2vHighway})
+        for (const auto& [i, j] : pairs) {
+            ThreeGpp cfg;
+            cfg.scenario = sc;
+            cfg.condition = ConditionMode::Buildings;
+            cfg.buildings = bs;
+            const ThreeGppModel m(cfg);
+            RunContext ctx;
+            ctx.seed = 29;
+            const int links = 100000;
+            double count[3] = {0, 0, 0};
+            for (std::uint64_t k = 0; k < links; ++k)
+                count[static_cast<int>(m.condition(ctx, 2 * k, 2 * k + 1, SimTime{}, kPoints[i], kPoints[j]))] += 1;
+            char key[64];
+            std::snprintf(key, sizeof key, "v2vb-cond|%s-p%d-p%d|", sc == ThreeGppScenario::V2vUrban ? "urban" : "highway",
+                          i, j);
+            const char* states[] = {"los", "nlos", "nlosv"};
+            for (int c = 0; c < 3; ++c) {
+                const double p = at(ref, std::string(key) + states[c]) / at(ref, std::string(key) + "links");
+                INFO(key << states[c] << ": " << count[c] / links << " against " << p);
+                CHECK(within(count[c] / links, p, 4 * std::sqrt(2 * std::max(p * (1 - p), 1.0 / links) / links)));
+            }
+        }
+    // The UMa penetration loss at 28 GHz under the buildings' condition, as the probe takes it.
+    struct L {
+        const char* name;
+        int a, b;
+        double sigma;  // the deviation's (low 4.4, high 6.5; 0 when nothing is paid)
+    };
+    const L ls[] = {{"o2i-wood", 13, 4, 4.4},
+                    {"o2i-cwow", 13, 6, 6.5},
+                    {"i2i-stone-cww", 10, 11, 6.5},
+                    {"i2i-same", 4, 5, 0},
+                    {"o2o-blocked", 0, 1, 0}};
+    for (const L& l : ls) {
+        ThreeGpp cfg;
+        cfg.scenario = ThreeGppScenario::UMa;
+        cfg.frequency_hz = 28e9;
+        cfg.shadowing = false;
+        cfg.condition = ConditionMode::Buildings;
+        cfg.buildings = bs;
+        ThreeGpp base = cfg;
+        base.condition = std::string(l.name) == "i2i-same" ? ConditionMode::AlwaysLos : ConditionMode::NeverLos;
+        const ThreeGppModel m(cfg), mb(base);
+        RunContext ctx;
+        ctx.seed = 31;
+        std::vector<double> x;
+        for (std::uint64_t k = 0; k < 20000; ++k)
+            x.push_back(mb.rx_dbm(ctx, 0, 2 * k, 2 * k + 1, SimTime{}, kPoints[l.a], kPoints[l.b], 28e9) -
+                        m.rx_dbm(ctx, 0, 2 * k, 2 * k + 1, SimTime{}, kPoints[l.a], kPoints[l.b], 28e9));
+        const Moments mo = moments(x);
+        const std::string k = std::string("bloss|") + l.name + "|";
+        INFO(l.name << ": mean " << mo.mean << " against " << at(ref, k + "mean") << ", var " << mo.var << " against "
+                    << at(ref, k + "var"));
+        if (l.sigma == 0) {
+            CHECK(mo.mean == 0.0);
+            CHECK(at(ref, k + "mean") == 0.0);
+            continue;
+        }
+        const double nn = at(ref, k + "n");
+        CHECK(within(mo.mean, at(ref, k + "mean"), 4 * std::sqrt(mo.var / mo.n + at(ref, k + "var") / nn)));
+        // ns-3.46's deviation had variance sigma where TR 38.901's has sigma^2 (section 12.11).
+        const double shift = l.sigma * l.sigma - l.sigma;
+        const double se = std::sqrt((mo.m4 - mo.var * mo.var) / mo.n + (at(ref, k + "m4") - std::pow(at(ref, k + "var"), 2)) / nn);
+        CHECK(within(mo.var - shift, at(ref, k + "var"), 4 * se));
+    }
+}
+
+TEST_CASE("the buildings condition: O2I shadowing only for O2I, I2I NLOS pays the penetration loss, and the refusals",
+          "[wireless][propagation][3gpp][buildings]") {
+    const std::vector<ns3::Building> bs = probe_buildings();
+    ThreeGpp cfg;
+    cfg.scenario = ThreeGppScenario::UMa;
+    cfg.frequency_hz = 28e9;
+    cfg.condition = ConditionMode::Buildings;
+    cfg.buildings = bs;
+    const ThreeGppModel m(cfg);
+    RunContext ctx;
+    // p10 (stone building) to p11 (concrete-with-windows building): I2I, NLOS, high loss
+    const propagation::LinkCondition c = m.link_condition(ctx, 0, 1, SimTime{}, kPoints[10], kPoints[11], 28e9);
+    CHECK(c.i2i);
+    CHECK_FALSE(c.o2i);
+    CHECK(c.los == LosCondition::Nlos);
+    CHECK_FALSE(c.low_loss);
+    CHECK(m.o2i_loss_db(ctx, 0, 1, SimTime{}, kPoints[10], kPoints[11], 28e9, c) > 0.0);
+    // its shadowing is the O2O NLOS sigma, not the O2I one (ns-3's isO2i is O2I only)
+    CHECK(m.shadowing_std(LosCondition::Nlos, 28e9, kPoints[10], kPoints[11]) !=
+          m.o2i_shadowing_std(LosCondition::Nlos, 28e9, kPoints[10], kPoints[11]));
+    // the same building: I2I LOS, no penetration
+    const propagation::LinkCondition same = m.link_condition(ctx, 0, 1, SimTime{}, kPoints[4], kPoints[5], 28e9);
+    CHECK(same.i2i);
+    CHECK(same.los == LosCondition::Los);
+    CHECK(m.o2i_loss_db(ctx, 0, 1, SimTime{}, kPoints[4], kPoints[5], 28e9, same) == 0.0);
+    // the condition follows the nodes at the query's time, with no update period
+    RunContext moving;
+    moving.position = [](std::uint64_t node, SimTime t) {
+        return node == 0 ? Position{-5, 12, 1.5} : Position{20, 5 + 10 * t.seconds(), 1.5};
+    };
+    CHECK(m.condition(moving, 0, 1, SimTime{}, {}, {}) == LosCondition::Nlos);  // (-5, 12) to (20, 5) crosses building 0
+    CHECK(m.condition(moving, 0, 1, SimTime::from_seconds(1.0), {}, {}) == LosCondition::Los);  // to (20, 15): above it
+    auto refused = [](ThreeGpp t) { return !propagation::validate(propagation::Config{t, {}, {}}).has_value(); };
+    ThreeGpp bad = cfg;
+    bad.o2i_threshold = 0.5;
+    CHECK(refused(bad));
+    bad = cfg;
+    bad.o2i_from_antenna_height = true;
+    CHECK(refused(bad));
+    bad = cfg;
+    bad.buildings.push_back(building({5, 1, 0, 1, 0, 1}));
+    CHECK(refused(bad));
+    CHECK_FALSE(refused(cfg));
 }

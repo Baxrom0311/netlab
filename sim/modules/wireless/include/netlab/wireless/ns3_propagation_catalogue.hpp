@@ -16,8 +16,15 @@
 //     Copyright (c) 2007,2008, 2009 INRIA, UDcast; author Mohamed Amine Ismail
 //   src/buildings/model/itu-r-1238-propagation-loss-model.{h,cc}
 //     Copyright (c) 2011, 2012 CTTC; author Marco Miozzo
-//   src/buildings/model/building.cc (Building::GetFloor)
+//   src/buildings/model/building.cc (Building::GetFloor), mobility-building-info.cc (MakeConsistent)
 //     Copyright (c) 2011 CTTC; author Marco Miozzo
+//   src/buildings/model/buildings-channel-condition-model.{h,cc}
+//     Copyright (c) 2015 NYU WIRELESS, Tandon School of Engineering; 2019 SIGNET Lab, Padova
+//   src/buildings/model/three-gpp-v2v-channel-condition-model.{h,cc}
+//     Copyright (c) 2020 SIGNET Lab, Department of Information Engineering, University of Padova;
+//     2020 Centre Tecnologic de Telecomunicacions de Catalunya (CTTC)
+//   src/mobility/model/box.cc (Box::IsInside, Box::IsIntersect)
+//     Copyright (c) 2009 Dan Broyles; author Dan Broyles
 // SPDX-License-Identifier: GPL-2.0-only (the licence of every file above). Used under the
 // third-party rule of sim/CONTRACT.md (2026-12-21), which permits copying with provenance marked.
 //
@@ -29,11 +36,16 @@
 // building is a parameter (its type, floors and vertical extent) that every node is inside, and
 // the floor of a node is Building::GetFloor of its altitude. RandomPropagationLossModel's
 // RandomVariableStream becomes a value drawn by the caller; MatrixPropagationLossModel's map of
-// node ids is the caller's. The functions name the ns-3 function and lines each one replaces;
+// node ids is the caller's. ns-3's global BuildingList becomes a list the caller passes, and
+// MobilityBuildingInfo's "inside which building" is the first building of that list that contains
+// the position (ns-3 aborts when a node is inside two). The functions name the ns-3 function and lines each one replaces;
 // sim/docs/wireless.md section 12.12 is the account.
 #include <cstdint>
+#include <optional>
+#include <span>
 
 #include "netlab/netmodel/geometry.hpp"
+#include "netlab/wireless/ns3_propagation.hpp"
 
 namespace netlab::wireless::ns3 {
 
@@ -103,18 +115,46 @@ struct Cost231Params {
 // minimum distance; DoCalcRxPower adds it to the transmit power.
 double cost231_get_loss(const Cost231Params& p, double distance_m);
 
-// ---- ItuR1238PropagationLossModel (src/buildings) ---------------------------------------------------
+// ---- Box (src/mobility/model/box.cc) and Building (src/buildings) -------------------------------
+struct Box {  // ns-3's Box: x, y, z bounds, inclusive
+    double x_min = 0.0, x_max = 0.0, y_min = 0.0, y_max = 0.0, z_min = 0.0, z_max = 0.0;
+};
+bool box_is_inside(const Box& b, const Position& p);                            // Box::IsInside
+bool box_is_intersect(const Box& b, const Position& l1, const Position& l2);  // Box::IsIntersect
+
 enum class BuildingType : std::uint8_t { Residential = 0, Office, Commercial };
+enum class ExtWallsType : std::uint8_t { Wood = 0, ConcreteWithWindows, ConcreteWithoutWindows, StoneBlocks };
 struct Building {
-    BuildingType type = BuildingType::Residential;  // Building "Type"
-    unsigned floors = 1;                            // Building "NFloors"
-    double z_min_m = 0.0;                           // Building "Boundaries" zMin
-    double z_max_m = 3.0;                           // zMax. ns-3's default Box() is empty; ours.
+    BuildingType type = BuildingType::Residential;            // Building "Type"
+    ExtWallsType ext_walls = ExtWallsType::ConcreteWithWindows;  // "ExternalWallsType"
+    unsigned floors = 1;                                       // "NFloors"
+    // "Boundaries". ns-3's default Box() is empty; ours is a one-floor, 3 m tall footprint of
+    // zero area, which only ITU-R P.1238 (which reads z alone) can use as it stands.
+    Box bounds{0.0, 0.0, 0.0, 0.0, 0.0, 3.0};
 };
 // Building::GetFloor (building.cc:259-277) of a node at altitude z, inside the building.
 unsigned building_floor(const Building& b, double z);
-// ItuR1238PropagationLossModel::GetLoss: two nodes in the same building.
+// ItuR1238PropagationLossModel::GetLoss: two nodes in the same building. Only the altitudes are
+// read (for the floors), so every node is taken to be inside `b`.
 double itu_r1238_loss(const Building& b, double frequency_hz, const Position& a, const Position& b_pos,
                       double distance_m);
+
+// ---- BuildingsChannelConditionModel ---------------------------------------------------------------
+enum class O2iCondition : std::uint8_t { O2O = 0, O2I, I2I };  // ChannelCondition::O2iConditionValue
+struct BuildingsCondition {
+    LosCondition los = LosCondition::Los;
+    O2iCondition o2i = O2iCondition::O2O;
+    std::optional<bool> low_loss;  // O2iLowHighConditionValue: set for O2I, and for I2I across buildings
+};
+// The index in `buildings` of the first one containing p (MobilityBuildingInfo::MakeConsistent), if any.
+std::optional<std::size_t> building_of(std::span<const Building> buildings, const Position& p);
+// GetChannelCondition (buildings-channel-condition-model.cc:45-157), with IsLineOfSightBlocked
+// (:160-176): no update period, no random draw.
+BuildingsCondition buildings_condition(std::span<const Building> buildings, const Position& a, const Position& b);
+
+// ---- ThreeGppV2v{Urban,Highway}ChannelConditionModel (the buildings-aware V2V models) --------------
+// ComputePlos of a link the buildings do not block, from the 2D distance (TR 37.885 Table 6.2-1).
+double v2v_buildings_urban_plos(double distance_2d);
+double v2v_buildings_highway_plos(double distance_2d);
 
 }  // namespace netlab::wireless::ns3

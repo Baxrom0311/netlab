@@ -210,11 +210,11 @@ double cost231_get_loss(const Cost231Params& p, double distance) {
 unsigned building_floor(const Building& b, double z) {
     // building.cc:259-277, Building::GetFloor
     unsigned n;
-    if (z == b.z_max_m) {
+    if (z == b.bounds.z_max) {
         n = b.floors;
     } else {
-        const double z_length = b.z_max_m - b.z_min_m;
-        const double zz = z - b.z_min_m;
+        const double z_length = b.bounds.z_max - b.bounds.z_min;
+        const double zz = z - b.bounds.z_min;
         n = static_cast<unsigned>(std::floor(b.floors * zz / z_length) + 1);
     }
     return n;
@@ -236,6 +236,89 @@ double itu_r1238_loss(const Building& bd, double frequency_hz, const Position& a
         if (n >= 1) lf = 6 + (3 * (n - 1));
     }
     return 20 * std::log10(frequency_hz / 1e6 /*MHz*/) + nn * std::log10(distance) + lf - 28.0;
+}
+
+bool box_is_inside(const Box& b, const Position& p) {
+    // box.cc:43-47
+    return p.x <= b.x_max && p.x >= b.x_min && p.y <= b.y_max && p.y >= b.y_min && p.altitude <= b.z_max &&
+           p.altitude >= b.z_min;
+}
+
+bool box_is_intersect(const Box& b, const Position& l1, const Position& l2) {
+    // box.cc:133-189, Box::IsIntersect: the separating-axis test of a segment against the box.
+    if (box_is_inside(b, l1) || box_is_inside(b, l2)) return true;
+    const double sx = 0.5 * (b.x_max - b.x_min), sy = 0.5 * (b.y_max - b.y_min), sz = 0.5 * (b.z_max - b.z_min);
+    const double cx = b.x_min + sx, cy = b.y_min + sy, cz = b.z_min + sz;
+    const double b1x = l1.x - cx, b1y = l1.y - cy, b1z = l1.altitude - cz;
+    const double b2x = l2.x - cx, b2y = l2.y - cy, b2z = l2.altitude - cz;
+    const double mx = 0.5 * (b1x + b2x), my = 0.5 * (b1y + b2y), mz = 0.5 * (b1z + b2z);
+    const double lx = b1x - mx, ly = b1y - my, lz = b1z - mz;
+    const double ex = std::abs(lx), ey = std::abs(ly), ez = std::abs(lz);
+    if (std::abs(mx) > sx + ex) return false;
+    if (std::abs(my) > sy + ey) return false;
+    if (std::abs(mz) > sz + ez) return false;
+    if (std::abs(my * lz - mz * ly) > (sy * ez + sz * ey)) return false;
+    if (std::abs(mx * lz - mz * lx) > (sx * ez + sz * ex)) return false;
+    if (std::abs(mx * ly - my * lx) > (sx * ey + sy * ex)) return false;
+    return true;
+}
+
+std::optional<std::size_t> building_of(std::span<const Building> buildings, const Position& p) {
+    // mobility-building-info.cc:156-185 (MakeConsistent), the first match instead of an abort on two
+    for (std::size_t i = 0; i < buildings.size(); ++i)
+        if (box_is_inside(buildings[i].bounds, p)) return i;
+    return std::nullopt;
+}
+
+namespace {
+// Low losses for Wood or ConcreteWithWindows, high for ConcreteWithoutWindows and StoneBlocks
+// (buildings-channel-condition-model.cc:86-99).
+bool low_loss_walls(const Building& b) {
+    return b.ext_walls == ExtWallsType::Wood || b.ext_walls == ExtWallsType::ConcreteWithWindows;
+}
+}  // namespace
+
+BuildingsCondition buildings_condition(std::span<const Building> buildings, const Position& a, const Position& b) {
+    // buildings-channel-condition-model.cc:45-157 (GetChannelCondition)
+    BuildingsCondition c;
+    const auto ia = building_of(buildings, a);
+    const auto ib = building_of(buildings, b);
+    if (!ia && !ib) {
+        c.o2i = O2iCondition::O2O;
+        // :160-176, IsLineOfSightBlocked: blocked when the segment intersects any building.
+        bool blocked = false;
+        for (const Building& x : buildings)
+            if (box_is_intersect(x.bounds, a, b)) {
+                blocked = true;
+                break;
+            }
+        c.los = blocked ? LosCondition::Nlos : LosCondition::Los;
+    } else if (ia && ib) {
+        c.o2i = O2iCondition::I2I;
+        if (*ia == *ib) {
+            c.los = LosCondition::Los;
+        } else {
+            c.los = LosCondition::Nlos;
+            // HIGH when either building is high loss
+            c.low_loss = low_loss_walls(buildings[*ia]) && low_loss_walls(buildings[*ib]);
+        }
+    } else {
+        c.o2i = O2iCondition::O2I;
+        c.los = LosCondition::Nlos;
+        c.low_loss = low_loss_walls(buildings[ia ? *ia : *ib]);
+    }
+    return c;
+}
+
+double v2v_buildings_urban_plos(double distance_2d) {
+    // three-gpp-v2v-channel-condition-model.cc:44-64 (ThreeGppV2vUrbanChannelConditionModel::ComputePlos)
+    return std::min(1.0, 1.05 * std::exp(-0.0114 * distance_2d));
+}
+
+double v2v_buildings_highway_plos(double distance_2d) {
+    // three-gpp-v2v-channel-condition-model.cc:114-141 (ThreeGppV2vHighwayChannelConditionModel::ComputePlos)
+    if (distance_2d <= 475.0) return std::min(1.0, 2.1013e-6 * distance_2d * distance_2d - 0.002 * distance_2d + 1.0193);
+    return std::max(0.0, 0.54 - 0.001 * (distance_2d - 475.0));
 }
 
 }  // namespace netlab::wireless::ns3
