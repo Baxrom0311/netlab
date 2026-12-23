@@ -11,7 +11,12 @@
 #include <string_view>
 
 #include "netlab/core/time.hpp"
+#include "netlab/tcp/cc_rate.hpp"
 #include "netlab/tcp/seq.hpp"
+
+namespace netlab::rng {
+class Rng;
+}
 
 namespace netlab::tcp::cc {
 
@@ -21,7 +26,7 @@ enum class CaState : std::uint8_t { open, disorder, cwr, recovery, loss };
 // Linux `enum tcp_ca_event` / ns-3 `TcpSocketState::TcpCAEvent_t` (the ones a sender raises).
 enum class CaEvent : std::uint8_t { tx_start, cwnd_restart, complete_cwr, loss, ecn_no_ce, ecn_is_ce };
 
-enum class Algorithm : std::uint8_t { reference = 0, cubic = 1, dctcp = 2 };
+enum class Algorithm : std::uint8_t { reference = 0, cubic = 1, dctcp = 2, bbr = 3 };
 
 struct Options {
     bool hystart = true;  // CUBIC: Linux `hystart`
@@ -57,6 +62,25 @@ struct Sock {
     bool ece_echo = false;       // echo ECE on every acknowledgement from now on
     bool ack_now = false;        // acknowledge this segment at once
     bool ack_prior_now = false;  // first send the delayed acknowledgement with the previous ECE
+    // Delivery-rate state and pacing (issue #298), Linux's `tcp_sock`/`sock` fields of the same
+    // names, maintained by the connection's RateSampler. Valid only while the connection keeps
+    // one: the algorithm has `has_cong_control()`, or pacing is on.
+    std::uint32_t delivered_pkts = 0;     // tp->delivered (packets)
+    std::uint64_t delivered_mstamp = 0;   // tp->delivered_mstamp (us)
+    std::uint64_t mstamp_us = 0;          // tp->tcp_mstamp: the time of this event (us)
+    std::uint64_t clock_ns = 0;           // tp->tcp_clock_cache (ns)
+    std::uint64_t wstamp_ns = 0;          // tp->tcp_wstamp_ns: the pacing release time (ns)
+    std::uint32_t app_limited = 0;        // tp->app_limited; an algorithm may write it
+    std::uint32_t lost_pkts = 0;          // tp->lost
+    std::uint32_t packets_out = 0;        // tp->packets_out
+    std::uint32_t packets_in_flight = 0;  // tcp_packets_in_flight()
+    std::uint32_t srtt_us = 0;            // tp->srtt_us, <<3 as Linux keeps it; 0 = no sample
+    std::uint32_t min_rtt_us = ~0u;       // tcp_min_rtt()
+    std::uint64_t pacing_rate = 0;        // sk->sk_pacing_rate, bytes per second; written by the algorithm
+    std::uint64_t max_pacing_rate = ~std::uint64_t{0};  // sk->sk_max_pacing_rate
+    std::uint32_t pacing_shift = 10;      // sk->sk_pacing_shift
+    std::uint32_t cwnd_clamp_pkts = ~0u;  // tp->snd_cwnd_clamp
+    rng::Rng* rng = nullptr;              // the connection's random stream (Linux get_random_u32)
 };
 
 // Linux `struct ack_sample`: one ACK that advanced SND.UNA.
@@ -93,6 +117,14 @@ public:
     virtual bool wants_rtt_samples() const { return false; }
     // Linux `TCP_CONG_NEEDS_ECN`.
     virtual bool needs_ecn() const { return false; }
+    // Linux `.cong_control` / ns-3 `HasCongControl` + `CongControl` (issue #298): the algorithm
+    // sets the window and the pacing rate itself on every acknowledgement, from the delivery-rate
+    // sample, and the connection's own window arithmetic - slow start, the flavour's recovery
+    // arithmetic, PRR, the ECN reduction - stands aside (sim/docs/tcp.md says where).
+    virtual bool has_cong_control() const { return false; }
+    virtual void cong_control(Sock&, const RateSample&) {}
+    // Linux `SK_PACING_NEEDED`, which BBR's `init` sets: the connection paces its transmissions.
+    virtual bool needs_pacing() const { return false; }
 };
 
 std::unique_ptr<CongestionOps> make_congestion_ops(Algorithm a, const Options& o = {});
@@ -140,5 +172,28 @@ struct DctcpProbe {
     bool ce_state = false;
 };
 std::optional<DctcpProbe> dctcp_probe_for_test(const CongestionOps& ops);
+
+// BBRv1's state (Linux `struct bbr`), for the tests and the statistics.
+enum class BbrMode : std::uint8_t { startup = 0, drain = 1, probe_bw = 2, probe_rtt = 3 };
+struct BbrProbe {
+    BbrMode mode = BbrMode::startup;
+    std::uint32_t pacing_gain = 0, cwnd_gain = 0;  // in 1/256 (BBR_UNIT)
+    std::uint32_t cycle_idx = 0;
+    bool full_bw_reached = false;
+    std::uint32_t full_bw_cnt = 0;
+    std::uint32_t max_bw = 0;  // packets per us << 24 (BW_UNIT)
+    std::uint32_t bw = 0;      // the one in use: lt_bw when lt_use_bw
+    std::uint32_t min_rtt_us = 0;
+    std::uint32_t rtt_cnt = 0;
+    bool lt_use_bw = false;
+    std::uint32_t prior_cwnd = 0;
+    bool packet_conservation = false;
+};
+std::optional<BbrProbe> bbr_probe_for_test(const CongestionOps& ops);
+// Linux `bbr_reset_startup_mode` / the DRAIN transition of `bbr_check_drain` /
+// `bbr_reset_probe_bw_mode` / the PROBE_RTT transition of `bbr_update_min_rtt`, followed by
+// `bbr_update_gains`: what ns-3's tcp-bbr-test.cc drives through EnterStartup, EnterDrain,
+// EnterProbeBW and EnterProbeRTT.
+void bbr_enter_mode_for_test(CongestionOps& ops, Sock& sk, BbrMode m);
 
 }  // namespace netlab::tcp::cc

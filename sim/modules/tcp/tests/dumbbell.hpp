@@ -73,4 +73,23 @@ struct FlowSummary {
 };
 FlowSummary summarise(const Dumbbell& d, int flow, double t0, double t1);
 
+// The BBR quantities ~/netlab-oracles/ns3/tcp-bbr-dumbbell/bbr_dumbbell.cc prints (issue #298):
+// mode transition times and counts over the whole run, the rest over [t0, t1).
+struct BbrSummary {
+    double t_drain = -1, t_probe_bw = -1;
+    int probe_rtts = 0;
+    double cycle_mean = 0;  // between successive starts of the 1.25 phase
+    int cycles = 0;         // 1.25 phase starts
+    double mean_rtt = 0, min_rtt = 0, max_rtt = 0;
+    int rtt_samples = 0;
+    double mean_pacing = 0;          // bit/s, time-weighted
+    double cruise_pacing = 0;        // bit/s, time-weighted while PROBE_BW is at gain 1
+    double mean_pacing_startup = 0;  // over [start, start + 1)
+    double mean_pacing_2_5 = 0;      // over [start + 1, start + 4)
+};
+BbrSummary bbr_summarise(const Dumbbell& d, int flow, double start, double t0, double t1);
+// Time-weighted mean of a step series over [t0, t1).
+double step_mean(const std::vector<std::pair<double, double>>& v, double t0, double t1);
+std::vector<std::pair<double, double>> sender_series(const Dumbbell& d, int flow, const std::string& name);
+
 }  // namespace netlab::tcp::testing

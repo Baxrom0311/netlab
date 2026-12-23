@@ -68,6 +68,9 @@ struct TcpParams {
     // Ours: Proportional Rate Reduction (RFC 6937) in place of the reference's SACK recovery
     // window. It applies to a SACK recovery only (sim/docs/tcp.md, "Refused, by name").
     bool prr = false;
+    // Ours (issue #298): pace transmissions at the Linux pacing rate. An algorithm that needs
+    // pacing (BBR) turns it on whatever this says, as Linux's SK_PACING_NEEDED does.
+    bool pacing = false;
 
     // Internal congestion-control flavour (section 4.5). `sack_negotiated` forces Reno when the
     // flavour would otherwise be Basic or Tahoe.

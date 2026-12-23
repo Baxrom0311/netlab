@@ -29,6 +29,8 @@ struct ConnStats {
     // Ours, not the reference's: registered only for an algorithm behind the congestion-control
     // hook other than the reference, so a reference connection publishes exactly its set.
     process::Stathandle cc_state, ssthresh;
+    // Issue #298: registered only when the connection samples delivery rate or paces.
+    process::Stathandle pacing_rate, delivery_rate, rtt_sample, bbr_mode, bbr_pacing_gain, bbr_bw, bbr_min_rtt;
 };
 
 // Node-level statistics the children also write ("TCP" group).

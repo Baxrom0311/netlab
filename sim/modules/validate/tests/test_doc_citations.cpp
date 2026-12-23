@@ -215,6 +215,12 @@ const std::map<std::string, Digest> kDigests = {
     {"526f6ef12a4b2bf3d22c8eae14f48eaef07215aa", {Kind::NotADigest, "Linux net/ipv4/tcp_cong.c git blob id"}},
     {"5b457f68a581ba9bfa2687a13fa6f1fd4a3f115b", {Kind::NotADigest, "Linux net/ipv4/tcp_dctcp.c git blob id"}},
     {"8e24dcabcfe202dd00184eb362b56cfc3064fcd9", {Kind::NotADigest, "ns-3-dev upstream commit id"}},
+    {"adc218676eef25575469234709c2d87185ca223a", {Kind::NotADigest, "Linux stable tag v6.12 commit id"}},
+    {"a8f6d9d06f2eb1893c65dec678edb92211fee52f", {Kind::NotADigest, "Linux v6.12 net/ipv4/tcp_rate.c git blob id"}},
+    {"2d844e1f867f0a67187fcd7f5eed2e30156f2bd7", {Kind::NotADigest, "Linux v6.12 net/ipv4/tcp_input.c git blob id"}},
+    {"ec10506834b6291ad189381c7cbf544ebe5fc4ec", {Kind::NotADigest, "Linux v6.12 lib/win_minmax.c git blob id"}},
+    {"68804fd01dafc48101ca8c3f15991dbe02a0dd6f", {Kind::NotADigest, "Linux v6.12 net/ipv4/tcp_output.c git blob id"}},
+    {"760941e55153e6614e1043f674a720ad46fa9169", {Kind::NotADigest, "Linux v6.12 net/ipv4/tcp_bbr.c git blob id"}},
     {"bff0000000000000", {Kind::NotADigest, "the bit pattern of the double -1.0"}},
 };
 
