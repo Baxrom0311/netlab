@@ -130,9 +130,6 @@ inline constexpr ObjType OPC_OBJMTYPE_CONN = ObjType::MetaConn;
 inline constexpr ObjType OPC_OBJMTYPE_SUBNET = ObjType::MetaSubnet;
 inline constexpr ObjType OPC_OBJMTYPE_DEMAND = ObjType::MetaDemand;
 inline constexpr ObjType OPC_OBJMTYPE_ALL = ObjType::MetaAll;
-// our addition: the top-level object. UNVERIFIED as OPNET vocabulary -- neither the kernel's
-// name list nor the model library has OPC_OBJTYPE_NETWORK.
-inline constexpr ObjType OPC_OBJTYPE_NETWORK = ObjType::Network;
 inline constexpr ObjType OPC_OBJTYPE_INVALID = ObjType::Invalid;
 inline constexpr SimErrorKind OPC_SIM_ERROR_ABORT = SimErrorKind::Abort;
 inline constexpr SimErrorKind OPC_SIM_ERROR_WARNING = SimErrorKind::Warning;
@@ -868,5 +865,22 @@ KpStatus op_tbl_modulation_get();
 KpStatus op_tbl_pat_gain();
 KpStatus op_td_get_dbl();
 KpStatus op_td_get_int();
+
+// The External System Interface: REFUSED, by name (issue #249, decided 2026-12-22).
+// Seven kernel procedures -- six `op_esys_interface_*` cover macros at the reference's
+// sys/include/op_kp_cover.h:332-341 and the interrupt-side accessor `op_intrpt_esys_interface` at
+// :652 -- that let a process exchange values with co-simulated software through an `esys` module.
+// Nothing in the studied installation calls any of them (0 of the 555 shipped sources) and none of
+// its node models holds an esys module (0 of 404), so there is no behaviour here to match and no
+// caller to serve. They are declared so that the refusal has a name and a row in the coverage
+// table; each returns KpError::Unimplemented and does nothing else. sim/docs/process.md section 13.1 says what
+// implementing them would take.
+KpStatus op_esys_interface_value_get();
+KpStatus op_esys_interface_value_set();
+KpStatus op_esys_interface_array_get();
+KpStatus op_esys_interface_array_set();
+KpStatus op_esys_interface_vector_get();
+KpStatus op_esys_interface_vector_set();
+KpStatus op_intrpt_esys_interface();
 
 }  // namespace netlab::process::kp

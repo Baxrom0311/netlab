@@ -32,7 +32,14 @@ Network::Network(NetworkConfig cfg) : cfg_(cfg) {
     kc.max_run_ahead = cfg_.end_lookahead;
     sim_ = std::make_unique<kernel::Simulation>(kc);
     attrs_ = std::make_shared<MapAttrStore>();
-    objects_.push_back(Object{ObjType::Network, "top", kInvalidObjId, {}});
+    // The top object is a fixed subnet named "top", as the reference's is. MEASURED on OPNET
+    // Modeler 14.5.A (the probe ~/netlab-oracles/opnet/ema/src/NLENDmk.em.c, mode 10): object 0
+    // answers OPC_OBJTYPE_SUBNET_FIX to op_id_to_type, so does the subnet a node sits in, and
+    // op_topo_object_count (OPC_OBJTYPE_SUBNET_FIX) counts the top one with the rest. Until
+    // finding K70 this was an object type of our own, ObjType::Network, which no kernel constant
+    // names; the sources that ask (applications/gna_sup_lib.ex.c:696-716 climbs from a node until
+    // the name is "top") found a parent of a type they could not match.
+    objects_.push_back(Object{ObjType::SubnetFix, "top", kInvalidObjId, {}});
     for (std::uint32_t p = 0; p < cfg_.partitions; ++p) pk_ids_.emplace_back(static_cast<std::uint16_t>(p + 1));
 }
 

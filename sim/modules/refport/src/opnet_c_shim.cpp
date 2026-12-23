@@ -26,6 +26,7 @@
 #include <memory>
 #include <new>
 #include <optional>
+#include <unordered_map>
 #include <unordered_set>
 #include <string>
 #include <tuple>
@@ -146,16 +147,13 @@ static_assert(static_cast<np::ObjId>(OPC_OBJID_NULL) != np::kInvalidObjId);
     X(OPC_OBJMTYPE_SUBNET, MetaSubnet) \
     X(OPC_OBJMTYPE_DEMAND, MetaDemand) \
     X(OPC_OBJMTYPE_ALL, MetaAll)
-// ObjType::Network is this product's top object. The kernel has no such type (its top object is
-// a subnet), so it is given a number no kernel constant has rather than one of theirs: a ported
-// model that asks the type of the top object matches nothing, as it did before (finding K70).
-constexpr int kObjTypeNetworkC = 1000;
+// Every object type here has a kernel number since finding K70: the top object is a fixed subnet,
+// as the reference's is, and the object type of our own that it used to be is gone.
 np::ObjType objtype_of(int c) {
     switch (c) {
 #define X(c_name, e) case c_name: return np::ObjType::e;
         NETLAB_OBJTYPES(X)
 #undef X
-        case kObjTypeNetworkC: return np::ObjType::Network;
         default: return np::ObjType::Invalid;
     }
 }
@@ -164,7 +162,6 @@ int objtype_c(np::ObjType t) {
 #define X(c_name, e) case np::ObjType::e: return c_name;
         NETLAB_OBJTYPES(X)
 #undef X
-        case np::ObjType::Network: return kObjTypeNetworkC;
         case np::ObjType::Invalid: break;
     }
     return OPC_OBJTYPE_INVALID;
@@ -214,8 +211,16 @@ std::optional<npk::FieldKind> ici_attr_kind(const npk::Ici& ic, std::string_view
     return fmt->fields()[*i].kind;
 }
 
-// Which ICI handles this translation unit allocated. Membership only: nothing iterates it and no
-// result depends on a pointer value.
+// Which ICI handles this translation unit allocated, and for each the object it is (finding K58).
+//
+// An ICI the C side creates is an OBJECT (packet::Ici::Identity): the copy an event or a packet
+// carries shares its record. The second table goes back from that record to the block, so that
+// op_intrpt_ici (), op_ev_ici () and op_pk_ici_get () answer with the very pointer op_ici_create
+// returned -- which is what the reference's receiver holds, writes through and destroys.
+// Membership and lookup only: nothing iterates either table and no result depends on a pointer
+// value. One lock, because blocks are created and destroyed from every partition's thread; a
+// block is only ever FOUND from the partition that made it, since a copy that leaves a partition
+// is severed from its record first (ProcessorModule::post).
 std::mutex& c_owned_ici_mutex() {
     static std::mutex m;
     return m;
@@ -224,18 +229,56 @@ std::unordered_set<const void*>& c_owned_icis() {
     static std::unordered_set<const void*> s;
     return s;
 }
-void note_c_owned_ici(const void* p) {
+std::unordered_map<const void*, npk::Ici*>& c_ici_by_object() {
+    static std::unordered_map<const void*, npk::Ici*> m;
+    return m;
+}
+void note_c_owned_ici(npk::Ici* p) {
     const std::lock_guard lk(c_owned_ici_mutex());
     c_owned_icis().insert(p);
+    c_ici_by_object()[p->object_key()] = p;
 }
-bool forget_c_owned_ici(const void* p) {
+bool forget_c_owned_ici(const npk::Ici* p) {
     const std::lock_guard lk(c_owned_ici_mutex());
-    return c_owned_icis().erase(p) != 0;
+    if (c_owned_icis().erase(p) == 0) return false;
+    c_ici_by_object().erase(p->object_key());
+    return true;
+}
+// The block a carried copy stands for, or the copy itself when it stands for none (an ICI a
+// native module installed, or one severed on its way from another partition).
+npk::Ici* c_block_of(npk::Ici* carried) {
+    if (carried == nullptr || carried->identity() != npk::Ici::Identity::Object) return carried;
+    const std::lock_guard lk(c_owned_ici_mutex());
+    const auto it = c_ici_by_object().find(carried->object_key());
+    return it == c_ici_by_object().end() ? carried : it->second;
 }
 
 
 // One definition, shared with the prg shim; see netlab/refport/unimplemented.hpp.
 using netlab::refport::unimplemented;
+
+// A write or a destroy through an ICI that arrived from another partition. In the reference it
+// reaches the sender's object; here the sender's object is in another thread's hands, the copy
+// that arrived is a snapshot, and answering as if the write had happened -- or leaving the
+// sender's block allocated for ever -- would be a silent default. Refused by name.
+//
+// The other half of the same rule is on the SENDER'S side: a write to an object while a snapshot
+// of it is still on its way to another partition. In the reference the receiver would read the
+// new value; here it reads the old one, and in one partition it reads the new one -- two answers
+// by partitioning. Refused by name too, for a write at or before the snapshot's arrival.
+void refuse_severed(const npk::Ici* i, const char* who) {
+    static thread_local std::string name;
+    if (i->identity() == npk::Ici::Identity::Severed) {
+        name = std::string(who) + " (an ICI that arrived from another partition; finding K58)";
+        unimplemented(name.c_str());
+    }
+    if (i->identity() != npk::Ici::Identity::Object) return;
+    const auto now = kp::op_sim_time();
+    if (now && i->in_flight_until() >= now->ps() && std::strncmp(who, "op_ici_destroy", 14) != 0) {
+        name = std::string(who) + " (an ICI with a copy on its way to another partition; finding K58)";
+        unimplemented(name.c_str());
+    }
+}
 
 // The same abort, reachable from C. src/oma_ot_shim.c has to be C -- oma_ot.h includes the
 // reference's own vos.h, which does not compile as C++ -- so it cannot call the inline C++ one.
@@ -794,10 +837,12 @@ double op_intrpt_stat_value(void) { return kp::op_intrpt_stat_value().value_or(O
     // The writable form: the reference installs an ICI by pointer and the callee writes its
     // answer into the caller's own ICI. op_intrpt_ici_mut is the pointer that does that; the
     // read-only snapshot would silently drop those writes.
+    // Either way the answer is the sender's OWN block when the sender made one with
+    // op_ici_create (finding K58): the receiver may destroy it, as 149 reference sites do.
     auto r = kp::op_intrpt_ici_mut();
-    if (r) return reinterpret_cast<::Ici*>(*r);
+    if (r) return reinterpret_cast<::Ici*>(c_block_of(*r));
     auto ro = kp::op_intrpt_ici();
-    return ro ? reinterpret_cast<::Ici*>(const_cast<npk::Ici*>(*ro)) : nullptr;
+    return ro ? reinterpret_cast<::Ici*>(c_block_of(const_cast<npk::Ici*>(*ro))) : nullptr;
 }
 void* op_intrpt_state_ptr_get(void) { return kp::op_intrpt_state_ptr_get().value_or(nullptr); }
 ::Evhandle op_intrpt_schedule_self(double time, int code) {
@@ -862,7 +907,17 @@ int op_intrpt_clear_self(void) { return static_cast<int>(kp::op_intrpt_clear_sel
     const auto e = in_ev(h);
     return ok_fail(kp::op_ev_cancel_if_valid(e).has_value());
 }
-double op_ev_time(::Evhandle h) { const auto e = in_ev(h); return kp::op_ev_time(e).seconds(); }
+// A handle that names no event the kernel holds answers OPC_TIME_INVALID, which is what the
+// constant is for (kernel_include/p_ev_const.h:36) and what fddi_mac_v4's fddi_tk_block tests
+// for before it cancels a station's timer. "Holds" is op_ev_valid's meaning (finding K56).
+// READ FROM THE HEADER AND THE CALLER, NOT MEASURED on the reference: no probe has asked
+// op_ev_time about an executed or cancelled event. Until this the answer was the time the handle
+// was issued for, whatever had become of the event.
+double op_ev_time(::Evhandle h) {
+    const auto e = in_ev(h);
+    if (!kp::op_ev_valid(e)) return OPC_TIME_INVALID;
+    return kp::op_ev_time(e).seconds();
+}
 int op_ev_code(::Evhandle h) { const auto e = in_ev(h); return kp::op_ev_code(e); }
 int op_ev_type(::Evhandle h) { const auto e = in_ev(h); return c_intrpt(kp::op_ev_type(e)); }
 OpT_uInt64 op_ev_id(::Evhandle h) { const auto e = in_ev(h); return kp::op_ev_id(e); }
@@ -1327,7 +1382,7 @@ const npk::Packet* encapsulated_of_format(const npk::Packet& outer, std::string_
 ::Ici* op_pk_ici_get(const ::Packet* p) {
     if (!p) return nullptr;
     auto r = kp::op_pk_ici_get(*pk(p));
-    return (r && *r) ? reinterpret_cast<::Ici*>(const_cast<npk::Ici*>(*r)) : nullptr;
+    return (r && *r) ? reinterpret_cast<::Ici*>(c_block_of(const_cast<npk::Ici*>(*r))) : nullptr;
 }
 ::Compcode op_pk_priority_set(::Packet* p, double priority) {
     return p ? ok_fail(kp::op_pk_priority_set(*pk(p), priority).has_value()) : OPC_COMPCODE_FAILURE;
@@ -1442,6 +1497,7 @@ int op_sar_rsmbuf_pk_count(::Sbhandle buf) {
     auto r = kp::op_ici_create(sv(format_name));
     if (!r) return nullptr;
     auto* made = new npk::Ici(std::move(*r));
+    made->make_object();
     note_c_owned_ici(made);
     return reinterpret_cast<::Ici*>(made);
 }
@@ -1452,40 +1508,38 @@ int op_sar_rsmbuf_pk_count(::Sbhandle buf) {
 // C side allocated and leaves a borrowed ICI to the packet that holds it, which frees it in turn.
 void op_ici_destroy(::Ici* i) {
     if (!i) return;
-    if (!forget_c_owned_ici(ici(i))) return;
+    if (!forget_c_owned_ici(ici(i))) {
+        // Not a block of ours, so `i` is a live copy an event or a packet holds.
+        refuse_severed(ici(i), "op_ici_destroy");
+        return;
+    }
     kp::ici_forget_origin(i);  // its address may be handed out again (finding K75)
     std::unique_ptr<npk::Ici> owned(ici(i));
     (void) kp::op_ici_destroy(*owned);
 }
 // The reference's kernel takes the installed ICI by pointer and it stays the MODEL'S object:
-// whoever holds the pointer may write through it, install it again, and destroy it.
-// kp::op_ici_install copies the value in instead (Ici is copy-on-write, so it is cheap), which
-// leaves the C block exactly as the model left it.
+// whoever holds the pointer may write through it, install it again, and destroy it -- the sender
+// or the receiver. kp::op_ici_install takes a copy of the handle, and since finding K58 was
+// closed that copy shares the block's record (packet::Ici::Identity::Object), so the event carries
+// the object and op_intrpt_ici () maps it back to this very block (c_block_of).
 //
-// Until 2026-12-22 this procedure also took the block: it was freed at the next op_ici_install on
-// the same thread, on the argument that this was "the first moment nothing can be reading it".
-// That is false for the commonest shape in the reference -- an ICI created ONCE and installed for
-// every packet. tr/tr_mac_op_v2.pr.c:2706 creates Tr_To_Llc_Ici_Ptr in its init state and :1161
-// and :1267 install it on every frame, with `op_ici_install (OPC_NIL)` after each; the first NIL
-// freed the block and the second frame wrote through a dangling pointer. Re-installing the same
-// pointer freed it too. No test reached either line because the LLC interface those frames go to
-// is not ported, and the first test that did install, clear and destroy one ICI was a
-// heap-use-after-free under AddressSanitizer (finding K58).
+// The block is freed by op_ici_destroy and by nothing else. Until 2026-12-22 the first half of
+// K58 was that this procedure freed it at the next install -- false for the commonest shape, an
+// ICI created ONCE and installed for every packet (tr/tr_mac_op_v2.pr.c:2706, :1161, :1267) --
+// and the second half was that the receiver's ICI was the event's own copy, so a model that
+// creates one per packet and leaves the RECEIVER to destroy it (ip_encap_v4.pr.c:429-435; 149
+// sites in 63 of the 555 sources, sim/tools/opnet/census/ici_identity.py) never had it destroyed.
 //
-// So the block is freed by op_ici_destroy and by nothing else. What that costs: a model that
-// creates an ICI per packet and leaves the RECEIVER to destroy it (ip_encap_v4.pr.c:429-435 does)
-// never has it destroyed here, because the receiver's ICI is the event's copy and destroying
-// that is a no-op. One small block per such install stays allocated until the process exits. It
-// is reachable from the set above, so a leak checker does not report it; K58 stays open for it.
 // AN INSTALLED ICI IS THE MODEL'S OWN OBJECT IN THE REFERENCE (finding K75). tr_mac_interface
 // creates its `mac_request` once and installs it once, in its init state
 // (ref/src/tr_mac_interface.pr.c:271-272), and then writes `dest_addr` and `pri` into it before
-// every send (:430, :437) without installing again. Here an install takes a copy, so until K75
+// every send (:430, :437) without installing again. Until K75 an install took a private copy, so
 // every frame that process sent carried the values the ICI had when it was installed -- the
-// format's defaults. Each write through this file to the object the calling module's installed
-// copy came from now takes the copy again, so an interrupt carries what the object holds when it
-// is scheduled. What a RECEIVER writes into the ICI it was handed still does not reach the sender
-// (finding K58's open half).
+// format's defaults. K75 made each write through this file take the installed copy again. Since
+// K58 was closed the same day the installed copy SHARES the block's record
+// (packet::Ici::Identity::Object), so a write is seen without being copied, by the installed
+// copy and by a copy an event already carries inside the partition; the re-install below is
+// kept because it costs nothing and holds for an ICI that is not an object.
 namespace {
 ::Compcode ici_written(::Ici* i, ::Compcode rc) {
     if (i != nullptr && rc == OPC_COMPCODE_SUCCESS) kp::ici_refresh_installed(i, *ici(i));
@@ -1497,18 +1551,23 @@ namespace {
              : ok_fail(kp::op_ici_install(std::nullopt).has_value());
 }
 ::Compcode op_ici_attr_set_int32(::Ici* i, const char* a, OpT_Int32 v) {
+    if (i) refuse_severed(ici(i), "op_ici_attr_set_int32");
     return i ? ici_written(i, ok_fail(kp::op_ici_attr_set_int32(*ici(i), sv(a), v).has_value())) : OPC_COMPCODE_FAILURE;
 }
 ::Compcode op_ici_attr_set_int64(::Ici* i, const char* a, OpT_Int64 v) {
+    if (i) refuse_severed(ici(i), "op_ici_attr_set_int64");
     return i ? ici_written(i, ok_fail(kp::op_ici_attr_set_int64(*ici(i), sv(a), v).has_value())) : OPC_COMPCODE_FAILURE;
 }
 ::Compcode op_ici_attr_set_dbl(::Ici* i, const char* a, double v) {
+    if (i) refuse_severed(ici(i), "op_ici_attr_set_dbl");
     return i ? ici_written(i, ok_fail(kp::op_ici_attr_set_dbl(*ici(i), sv(a), v).has_value())) : OPC_COMPCODE_FAILURE;
 }
 ::Compcode op_ici_attr_set_ptr(::Ici* i, const char* a, void* v) {
+    if (i) refuse_severed(ici(i), "op_ici_attr_set_ptr");
     return i ? ici_written(i, ok_fail(kp::op_ici_attr_set_ptr(*ici(i), sv(a), v).has_value())) : OPC_COMPCODE_FAILURE;
 }
 ::Compcode op_ici_attr_set_str(::Ici* i, const char* a, const char* v) {
+    if (i) refuse_severed(ici(i), "op_ici_attr_set_str");
     return i ? ici_written(i, ok_fail(kp::op_ici_attr_set_str(*ici(i), sv(a), sv(v)).has_value())) : OPC_COMPCODE_FAILURE;
 }
 ::Compcode op_ici_attr_get_int32(const ::Ici* i, const char* a, OpT_Int32* out) {
@@ -1907,6 +1966,7 @@ bool ici_wide_value(const npk::Ici& ic, std::string_view attr) {
     // An ICI attribute carries a DECLARED type and a declared default (finding K1), so reading it
     // back is what says which argument the caller pushed.
     if (!i) return OPC_COMPCODE_FAILURE;
+    refuse_severed(ici(i), "op_ici_attr_set");
     // A structure attribute FIRST, before the declared type decides: ip_rte_ind_v4 declares
     // `rte_info_fields` as a 64-bit integer handle (ip/formats.cpp), so the integer branch below
     // would match it and would read the caller's IpT_Rte_Ind_Ici_Fields* as an int.
@@ -1934,10 +1994,11 @@ bool ici_wide_value(const npk::Ici& ic, std::string_view attr) {
     } else if (*kind == npk::FieldKind::Packet) {
         // A `structure` attribute the product declares as a packet: ip/ip_rte_slot.ex.c:44 hands a
         // Packet* from one slot process to another this way (the installation's ip_rte_slot.ic.m
-        // declares `packet` as structure, default OPC_NIL). The ICI takes a COPY and the caller's
-        // handle stays the caller's: in the reference the receiver gets the very pointer and
-        // destroys it, so here the sender's handle is never destroyed -- K58's open half, one
-        // handle per forwarded packet.
+        // declares `packet` as structure, default OPC_NIL). The ICI takes a COPY of the packet
+        // and the caller's handle stays the caller's: in the reference the receiver gets the
+        // very pointer and destroys it, so here the sender's PACKET handle is never destroyed.
+        // That is not K58 (the ICI itself is the sender's object now) but the same kind of
+        // thing one level down, and it is recorded as finding K77.
         const ::Packet* p = va_arg(ap, const ::Packet*);
         rc = p ? ok_fail(ici(i)->set_packet(sv(attr_name), *pk(p)).has_value()) : OPC_COMPCODE_FAILURE;
     } else {
@@ -2107,10 +2168,8 @@ void op_intrpt_type_register(int intrpt_type, ::Prohandle prohandle) {
 // -- what a pending or current event carries (ev_prim_prototypes.h:54, :69, :81). OPC_NIL and
 // OPC_OBJID_INVALID for a handle that names no event, which is what the reference's macro form
 // would dereference and its function form answers.
-// The ICI is the EVENT'S OWN COPY: this product installs an ICI by value (see op_ici_install), so
-// the pointer is not the one the scheduler passed to op_ici_install, and a write through it
-// reaches the handler of that event and nobody else. op_ici_destroy on it is a no-op, because it
-// is not in the set of ICIs the C side allocated.
+// The ICI is the scheduler's own block when the scheduler made one with op_ici_create and the
+// event stayed in its partition (finding K58); otherwise it is the copy the event carries.
 void* op_ev_state(::Evhandle h) { const auto e = in_ev(h); return kp::op_ev_state(e).value_or(nullptr); }
 ::Objid op_ev_src_id(::Evhandle h) {
     const auto e = in_ev(h);
@@ -2119,7 +2178,7 @@ void* op_ev_state(::Evhandle h) { const auto e = in_ev(h); return kp::op_ev_stat
 ::Ici* op_ev_ici(::Evhandle h) {
     const auto e = in_ev(h);
     auto r = kp::op_ev_ici(e);
-    return r ? reinterpret_cast<::Ici*>(const_cast<npk::Ici*>(*r)) : nullptr;
+    return r ? reinterpret_cast<::Ici*>(c_block_of(const_cast<npk::Ici*>(*r))) : nullptr;
 }
 
 // -- encapsulation flags (pk_prim_prototypes.h:125-131). The kernel's inline form is
@@ -2424,6 +2483,17 @@ NETLAB_NO_ANALOGUE(double, op_td_get_dbl, (const ::Packet*, int))
 NETLAB_NO_ANALOGUE(int, op_td_get_int, (const ::Packet*, int))
 NETLAB_NO_ANALOGUE(void, op_td_set_dbl, (::Packet*, int, double))
 NETLAB_NO_ANALOGUE(void, op_td_set_int, (::Packet*, int, int))
+// The External System Interface, refused by name (issue #249): no caller and no esys module in the
+// studied installation. opnet.h says where the signatures came from; kp:: declares the same seven
+// as KpError::Unimplemented, and these do not forward to them because a C caller that ignores a
+// failure code would carry on with an invalid Evhandle or an unwritten value.
+NETLAB_NO_ANALOGUE(::Esys_Compcode, op_esys_interface_array_get, (::Esys_Interface, void*, int))
+NETLAB_NO_ANALOGUE(::Evhandle, op_esys_interface_array_set, (::Esys_Interface, double, void*, int))
+NETLAB_NO_ANALOGUE(::Esys_Compcode, op_esys_interface_value_get, (::Esys_Interface, void*, int))
+NETLAB_NO_ANALOGUE(::Evhandle, op_esys_interface_value_set, (::Esys_Interface, double, ...))
+NETLAB_NO_ANALOGUE(::Esys_Compcode, op_esys_interface_vector_get, (::Esys_Interface, ::SimT_Vvec_Vector, int))
+NETLAB_NO_ANALOGUE(::Evhandle, op_esys_interface_vector_set, (::Esys_Interface, double, ::SimT_Vvec_Vector, int))
+NETLAB_NO_ANALOGUE(::Esys_Interface, op_intrpt_esys_interface, (void))
 
 // Animation, apptrack, segmentation-and-reassembly, antenna pattern: declared in opnet.h from the
 // reference's own *_prim_prototypes.h so that reference sources compile. None has an analogue.
@@ -2463,3 +2533,10 @@ NETLAB_NO_ANALOGUE(::Pattern_Handle, op_tbl_pattern_get, (::Objid))
 #undef NETLAB_NO_ANALOGUE
 
 }  // extern "C"
+
+// How many ICI blocks the C side has created and not destroyed. For tests: the tables keep every
+// block reachable, so a leak checker cannot report one that a receiver should have destroyed.
+extern "C" std::size_t netlab_refport_live_ici_blocks(void) {
+    const std::lock_guard lk(c_owned_ici_mutex());
+    return c_owned_icis().size();
+}

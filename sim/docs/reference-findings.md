@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 50
+    open findings: 52
 
 ## Settled by a reading, and NOT a finding
 
@@ -3930,6 +3930,38 @@ should not spend it again.
   mechanism most likely to be sensitive to exactly when a medium change is observed, which is what
   the propagation velocity changes. If this divergence turns out to be a defect in our DCF rather
   than in the scenario, that is where it will be.
+
+### W26 — the imported ns-3 Friis model computes lambda at 299 792 458 m/s; the reference's power stage at 3.0e8
+
+- **Module:** wireless
+- **Status:** closed 2026-12-23, VERIFIED by measurement on this machine. Nothing was changed to
+  make the two agree, deliberately: the reference's Friis stays the default and is untouched, and
+  the imported model is held to ns-3's own known answers, which it can only meet with ns-3's
+  constant. Selecting `propagation::Friis` is choosing ns-3's model over the reference's, and
+  section 12.3 of `sim/docs/wireless.md` says so where the option is described.
+- **Reference:** `~/opnet_std/pipeline_stages/dra_power.ps.c:25`
+  (`#define C 3.0E+08`, used at `:94` for `lambda = C / tx_center_freq`), the same constant W21
+  settled; `wlan_power.ps.c` uses the same expression. The ns-3 side is
+  ns-3-dev/src/propagation/model/propagation-loss-model.cc, FriisPropagationLossModel, which divides
+  299792458.0 by the frequency (commit 8e24dcab, and the installed ns-3.46 agrees).
+- **Ours:** `sim/modules/wireless/src/ns3_propagation.cpp` (`friis_rx_dbm`, the imported model,
+  ns-3's constant) against `sim/modules/netmodel/src/pipeline.cpp` (`friis_power_w`, the
+  reference's, used by the default power stage). The two-ray ground model's Friis branch and every
+  3GPP breakpoint distance imported with them use ns-3's constant as well.
+- **What differs:** at the same frequency, gains and distance the reference's received power is
+  (3.0e8 / 299 792 458)^2 = 1.001385 times ns-3's, **0.006011035834703193 dB**, at every distance.
+  Over ns-3's four Friis known answers (propagation-loss-model-test-suite.cc:96-118, 2.398 GHz,
+  100 m to 2 km) the reference's stage misses each by about 1.385e-3 relative, against ns-3's
+  tolerances of 1e-6 to 4e-6 relative; the imported model meets all four. MEASURED 2026-12-23,
+  Debug build with ASan and UBSan, GCC 15.2.0, branch `sim/ns3-propagation`: the ratio holds to
+  1e-12 relative and the dB difference to 1e-9 at all four distances and through the pipeline at
+  1, 10, 100 and 1000 m.
+- **Observable:** `rcvd_power_w` out of the power stage with `propagation::Friis` selected, against
+  the default. Nothing changes at the default.
+- **Tests:** `netlab_wireless_tests "[propagation][friis]"` ("ns-3's Friis and the reference's
+  differ by exactly the propagation constant", "the imported Friis in the pipeline differs from the
+  reference's stage by the constant only") and "ns-3 FriisPropagationLossModelTestCase: received
+  power at 100, 500, 1000, 2000 m".
 
 ### T17 — the go-back-N resend does not write the retransmission count here
 
@@ -10640,42 +10672,68 @@ should not spend it again.
   red (a header value, a KP value, the type translation back to a cast, a statistic mapped to
   its old neighbour, each refusal removed, the copy in K62's get form removed).
 
-### K58 — OUR shim freed a model's ICI at the next install, and an ICI is still a copy here
+### K58 — OUR shim freed a model's ICI at the next install, and an ICI was a copy here
 
-- **Module:** refport
-- **Status:** open 2026-12-22, VERIFIED BY RUNNING IT -- the use-after-free is fixed; an installed
-  ICI reaching its receiver as a copy, not as the sender's object, is not
+- **Module:** refport, process and packet
+- **Status:** closed 2026-12-22, VERIFIED BY RUNNING IT -- an installed ICI reaches its receiver
+  as the sender's own object inside a partition; across partitions it is a snapshot and the
+  three things that would need the object are refused by name. What is left is named below and
+  one part of it is K77
 - **Reference:** `tr/tr_mac_op_v2.pr.c:2706` (an ICI created once, in the init state), `:1161` and
   `:1267` (installed for every frame, `op_ici_install (OPC_NIL)` after each);
   `ip/ip_encap_v4.pr.c:429-435` (an ICI created per packet and left to the receiver to destroy)
-- **Ours:** `sim/modules/refport/src/opnet_c_shim.cpp` (`op_ici_install`, `op_ici_destroy`),
-  `sim/modules/process/src/kp.cpp` (`op_ici_install`)
-- **What differs:** ours, twice. (1) The shim freed the C block of an installed ICI at the next
-  `op_ici_install` on the same thread, on the argument that nothing could be reading it by
-  then. The reference's commonest shape is an ICI created once and installed for every packet:
-  the first `op_ici_install (OPC_NIL)` freed it and the next frame wrote through the dangling
-  pointer. No test reached those lines of the token-ring MAC because the interface the frames
-  go to is not ported. Fixed: the block is freed by `op_ici_destroy` and by nothing else.
-  (2) Not fixed: in the reference the receiver's `op_intrpt_ici ()` IS the object the sender
-  created, so the receiver can destroy it and the sender can see what the receiver wrote. Here
-  the event carries a copy. A model that creates one per packet and leaves the receiver to
-  destroy it therefore never has its block destroyed -- one small allocation per packet for the
-  length of the run, reachable, so no leak checker reports it.
-- **Observable:** (1) AddressSanitizer, `heap-use-after-free` on the first test that installed,
-  cleared and destroyed one ICI. (2) is growth, not a wrong figure, until a ported model reads
-  back through an ICI its peer wrote; none does yet.
-- **What (2) needs** (looked at 2026-12-22 and not started, because it is not a change to the
-  shim): the kernel message that carries an interrupt owns a COPY of the ICI's attributes, so
-  that an event crossing to another partition carries no pointer into the sender's memory. For
-  the receiver's `op_intrpt_ici ()` to be the sender's object, the event has to carry the object
-  -- a shared handle, with the block destroyed by whoever calls `op_ici_destroy` -- and the two
-  partitions' threads then read and write one block inside a window, which the determinism
-  contract does not allow without a rule. The honest shape is: share the object when sender and
-  receiver are in one partition, and refuse by name when a model destroys or writes an ICI that
-  arrived from another. That is a change to `sim/modules/process/src/kp.cpp`, the event
-  envelope and the shim's block table together, with its own determinism test.
-- **Tests:** `netlab_refport_tests "[wired]"` ("a pending event answers for its state, source and
-  ICI" installs, clears, writes and installs the same ICI again).
+  and `:491` (the receiving side destroying one)
+- **Ours:** `sim/modules/refport/src/opnet_c_shim.cpp` (`op_ici_create`, `op_ici_destroy`,
+  `op_intrpt_ici`, `op_ev_ici`, `op_pk_ici_get`, `c_block_of`, `refuse_severed`),
+  `sim/modules/packet/include/netlab/packet/ici.hpp` (`Ici::Identity`, `sever`),
+  `sim/modules/process/src/module.cpp` (`ProcessorModule::post`),
+  `sim/tools/opnet/census/ici_identity.py`
+- **What differs:** ours, twice, and both are fixed. (1) The shim freed the C block of an
+  installed ICI at the next `op_ici_install` on the same thread; the reference's commonest shape
+  is an ICI created once and installed for every packet, so the first `op_ici_install (OPC_NIL)`
+  freed it and the next frame wrote through the dangling pointer. The block is freed by
+  `op_ici_destroy` and by nothing else. (2) In the reference the receiver's `op_intrpt_ici ()`
+  IS the object the sender created. Here the event carried a copy, so a receiver's destroy was a
+  no-op and its writes reached nobody. **How many sites depend on that**
+  (`python3 -I sim/tools/opnet/census/ici_identity.py`, over the 555 sources, lower bounds
+  because names are not followed through calls): a receiver destroys what `op_intrpt_ici ()` or
+  `op_ev_ici ()` answered at **149 sites in 63 files**; it writes an attribute of it at **173
+  sites in 23 files**; a function reads back an ICI it created and installed at 19 sites in 10
+  files; the pointer is compared with something other than `OPC_NIL` at **0**. One destroy site
+  is in a file compiled here (`ip_encap_v4.pr.c:491`).
+  Now an ICI the C side creates is an object (`packet::Ici::Identity::Object`): the copy an
+  event or a packet carries shares its record, a write through any of them is a write to all,
+  and `op_intrpt_ici ()`, `op_ev_ici ()` and `op_pk_ici_get ()` answer with the very pointer
+  `op_ici_create` returned, which the receiver may destroy.
+- **Across partitions** that cannot be: two threads would hold one block. A copy leaving its
+  partition is severed on the sender's thread (a record of its own, marked `Severed`), the
+  receiver reads what was sent, and three things are refused by name, each an abort a test
+  expects: `op_ici_destroy` and `op_ici_attr_set*` through an ICI that arrived from another
+  partition, and a sender's `op_ici_attr_set*` on an object while a copy of it is still on its
+  way (at or before the copy's arrival time) -- the reference's receiver would read the new
+  value, a one-partition run here does, and a two-partition run would read the old one, so
+  answering would make the result depend on the partitioning. Modules of one node are always in
+  one partition, so this only meets an ICI on a remote interrupt or a stream between nodes.
+- **Observable:** a model that creates an ICI per packet and leaves the receiver to destroy it
+  no longer grows by one block per packet; a receiver's answer written into a command ICI is
+  read by the sender. **Still ours:** (a) a NATIVE receiver (a C++ process of this product
+  under a ported sender) reads the ICI as a value and has no procedure that destroys the
+  sender's block, so that pairing still keeps one block per packet -- 118 blocks in
+  `netlab_refport_tests`, all from `ip_encap_v4.pr.c:467`, `:795` and `:835` under the test
+  file's own native receivers; (b) only the packet an event carries has its ICI severed, not
+  packets nested in its fields; (c) a `Packet*` stored in a structure attribute of an ICI is
+  K77. Of the suppressions in `sim/modules/refport/tests/test_ip_encap_v4.cpp`,
+  `leak:ip_rte_slot_forward` is removed; `leak:ip_encap_v4` and `leak:tr_mac_op_v2` stay,
+  because each also covers the reference's own never-freed memory (the interface table; the ICI
+  `tr_mac_op_v2.pr.c:2706` creates once and never destroys) and, for the first, (a).
+- **Tests:** `netlab_refport_tests "[k58]"` -- the same pointer on a scheduled interrupt, in a
+  packet and on a forced interrupt; a value written after scheduling is the one read; the
+  sender reads the receiver's answer; no block is left (counted, because the tables keep every
+  block reachable and a leak checker cannot see one); two partitions at 1, 2 and 4 threads read
+  the same. `netlab_refport_refuses_ici_destroy_cross_partition`,
+  `netlab_refport_refuses_ici_write_cross_partition` and
+  `netlab_refport_refuses_ici_write_in_flight` are the refusals. One existing assertion pinned
+  the old behaviour ("it is the event's own copy here") and was changed.
 
 ### K59 — the reference kernel loses one endsim interrupt for every procedure scheduled during the end
 
@@ -10977,30 +11035,40 @@ should not spend it again.
 - **Tests:** `netlab_refport_tests "[k69]"` in `tests/test_tr_ring.cpp`; the determinism case
   there, which now carries a frame across each ring and compares its arrival to the nanosecond.
 
-### K70 — the object above a node is a Network here, and a subnet in the reference
+### K70 — the object above a node was a Network here, and is a subnet in the reference
 
 - **Module:** process and refport
-- **Status:** open 2026-12-22, VERIFIED -- found while replacing the object-type cast of K57;
-  answered with a number no kernel constant has, not with a guess
+- **Status:** closed 2026-12-22, VERIFIED BY RUNNING IT -- counted, measured on the reference
+  kernel, and changed: the top object is a fixed subnet named "top"
 - **Reference:** `kernel_include/p_objtype_const.h:27-29` (`OPC_OBJTYPE_SUBNET_FIX` 0,
-  `OPC_OBJTYPE_SUBNET_MOB` 1, `OPC_OBJTYPE_SUBNET_SAT` 2) and `:128` (`OPC_OBJTYPE_INVALID`); the
-  kernel has no object type for a network -- the top of every model is a subnet
-- **Ours:** `sim/modules/process/include/netlab/process/types.hpp` (`ObjType::Network`, "our
-  addition"), `sim/modules/refport/src/opnet_c_shim.cpp` (`kObjTypeNetworkC`, `objtype_c`)
-- **What differs:** ours. A node added to a `process::Network` without a subnet has the Network
-  as its parent, and `op_id_to_type (op_topo_parent (node))` has to answer something. Until K57
-  it answered `static_cast<int> (ObjType::Network)`, which was 1 -- the kernel's
-  `OPC_OBJTYPE_SUBNET_MOB`. It now answers 1000, which is no kernel constant, so that a
-  reference source comparing the answer with one cannot pass by accident; the header no longer
-  declares the invented `OPC_OBJTYPE_NETWORK`.
-- **Observable:** reference code that walks up from a node and tests for
-  `OPC_OBJTYPE_SUBNET_FIX` does not find one at the top here unless the model was built with a
-  subnet. `oms_tan` and the topology walks of `ip_rte_support` do this; none compiled so far
-  runs it against a top-level node in a test.
-- **Closes when:** the top object of a network is a fixed subnet, or every node is created
-  inside one, so that the kernel's 0 is the true answer.
-- **Tests:** `netlab_refport_tests "[constants]"` pins `type_top == 1000` beside a comment naming
-  this finding.
+  `OPC_OBJTYPE_SUBNET_MOB` 1, `OPC_OBJTYPE_SUBNET_SAT` 2); `applications/gna_sup_lib.ex.c:696-716`
+  (from a module to its node to the node's parent, then upward until the parent's "name" is
+  `"top"`); `utilities/oms/oms_tan.ex.c:440-450` and `:721-755` (subnets found by type)
+- **Ours:** `sim/modules/process/src/network.cpp` (the first object a `Network` creates),
+  `sim/modules/process/include/netlab/process/types.hpp` (`ObjType`),
+  `sim/tools/opnet/census/subnet_asks.py`
+- **What differs:** ours, until this date. The top object had a type of our own,
+  `ObjType::Network`, that no kernel constant names; K57 had made `op_id_to_type` answer 1000
+  for it instead of the kernel's number for a mobile subnet. **What the sources ask**
+  (`python3 -I sim/tools/opnet/census/subnet_asks.py`, 555 sources): a subnet type is named at
+  22 sites in 4 files; the parent of a node is taken at 24 sites in 20 files and
+  `op_topo_parent (op_topo_parent (...))` at 7 in 5; that parent's "name" is read at 7 sites in
+  5 files; 24 files in all, among them `ip_dispatch`, `ip_icmp`, `ip_arp_v4`, `tcp_manager_v3`,
+  `ethernet_mac_v2`, `rsvp`, `mpls_lsp_mgr` and `tpal_v3`. None compares a type for equality
+  except a `switch` in `oms_tan`; what they need is an object with a name, a subnet's type and
+  nodes as children. **What the reference answers** (OPNET Modeler 14.5.A, the probe
+  `~/netlab-oracles/opnet/ema/src/NLENDmk.em.c` mode 10, capture
+  `refroot/endsim-order-k54-k56/mode10-top-object-k70.txt`): a node's parent has type 0, so
+  does object 0, and `op_topo_object_count (OPC_OBJTYPE_SUBNET_FIX)` is 2 for the top subnet
+  and the one inside it -- the top one is counted. **What it cost:** the object was already
+  named "top" and already the parent of every node; the change is its type, and
+  `ObjType::Network` with its `OPC_OBJTYPE_NETWORK` is removed from the product.
+- **Observable:** `op_id_to_type (op_topo_parent (node))` is `OPC_OBJTYPE_SUBNET_FIX`, a count of
+  fixed subnets includes the top one, and the climb in `gna_sup_lib` ends at "top" on an object
+  whose type the caller can name. No existing assertion depended on the old type except the one
+  K57 added to pin it.
+- **Tests:** `netlab_refport_tests "[constants]"` -- the type, the name, one fixed subnet in a
+  flat network, and the node among its children, through the C boundary.
 
 ### K71 — OUR `mac_request` is not the reference's: no defaults were declared, and three attributes differ
 
@@ -11240,3 +11308,193 @@ should not spend it again.
   packets each way 73 us after it was sent with the range stated.
 - **Tests:** `netlab_device_coverage_tests "[tr][links]"` ("two library token-ring stations on a
   link deliver what the reference's deliver").
+
+### K77 — a packet handed over in an ICI's structure attribute is a copy here, and the sender's handle is never destroyed
+
+- **Module:** refport
+- **Status:** open 2026-12-22, VERIFIED -- split from K58 when the ICI itself became the sender's
+  object; not started
+- **Reference:** `ip/ip_rte_slot.ex.c:44-55` (`op_ici_attr_set (iciptr, "packet", pkptr)`, install,
+  schedule the slot; nothing in the sender touches the packet again, the receiving slot reads
+  the attribute and owns the packet)
+- **Ours:** `sim/modules/refport/src/opnet_c_shim.cpp` (`op_ici_attr_set`, the branch for an
+  attribute this product declares as a packet; `op_ici_attr_get` for the same)
+- **What differs:** ours. The reference stores the pointer, so the receiver gets the sender's
+  packet. Here the ICI stores a COPY of the packet and the receiver is handed a new handle to
+  it; the handle the sender passed stays the sender's, and reference code never destroys it.
+- **Observable:** one packet handle per packet forwarded through a rate-limited slot stays
+  allocated for the length of the run. No figure is wrong. Taking the sender's handle at the
+  set would free it while the sender may still legitimately read it before the interrupt is
+  delivered, so the remedy is to carry the handle itself inside a partition and to refuse the
+  attribute across partitions, as K58 does for the ICI.
+- **Tests:** `netlab_refport_tests [tier4]` (the slot case) destroys the handle itself and says
+  why in a comment.
+
+### K78 — five things the reference's queue manager and convergence package get wrong in their own code
+
+- **Module:** refport (utilities/oms)
+- **Status:** open 2026-12-22, VERIFIED -- the reference's, compiled and not patched; (a) by
+  running it, (d) and (e) found by the flow gate and read by hand, (b) and (c) from the compiler
+- **Reference:** `utilities/oms/oms_routing_convergence.ex.c` and `utilities/oms/oms_qm.ex.c`,
+  `utilities/oms/oms_micro_sim.ex.c`. Line numbers below are our copies', four ahead of the
+  reference's own.
+  (a) `oms_routing_convergence.ex.c:934` -- `oms_routing_convergence_hash_init` has a case for
+  ten of the twelve `OmsT_Convergence_Object_Type` values and none for `OmsC_Protocol_ISIS` or
+  `OmsC_Protocol_IGRP`, so for those it answers a nil table; `:266` then stores the new object
+  through `prg_string_hash_table_item_insert` on that nil table. `isis/isis.pr.c:256` registers
+  with `OmsC_Protocol_ISIS`.
+  (b) `oms_qm.ex.c:3640-3656` -- in `oms_qm_statistics_update` the `OmsC_Qm_Dropped_Packet` case
+  has no `break` and runs on into `OmsC_Qm_Queued_Packet`.
+  (c) `oms_micro_sim.ex.c:205` -- `sprintf (fname_ext, "%s-convergence_data_IF%d.gdf", ...)`
+  into `char fname_ext [256]` from `char node_name [256]` (`:183`), which `:247` has itself
+  filled by `strcpy` from a buffer of `OMSC_HNAME_MAX_LEN`, 1024 bytes.
+  (d) `oms_qm.ex.c:4802-4816` -- `oms_qm_nl_static_bgutil_queue_not_found` keeps its log handle
+  in an AUTOMATIC variable and the flag that says it was created in a STATIC one.
+  (e) `oms_routing_convergence.ex.c:1045-1073` --
+  `oms_routing_convg_stathandles_from_statnames_get` fills its local handle only for a statistic
+  name that is not `""` and copies it into the caller's array either way; the caller tests
+  `.used` at `:250` and `:301`.
+- **Ours:** `sim/modules/refport/ref/src/oms_routing_convergence.ex.c`,
+  `sim/modules/refport/ref/src/oms_qm.ex.c`, `sim/modules/refport/ref/src/oms_micro_sim.ex.c`
+  (all verbatim); `sim/modules/refport/tests/flow_gate_baseline.txt` (the sites of (d) and (e),
+  counted and explained); `sim/modules/refport/CMakeLists.txt` (the warning classes of (a), (b)
+  and (c), each silenced for its one file with the reason)
+- **What differs:** nothing between the two sides in the text; it is the reference's own code.
+  What is NOT known is what the reference's kernel does with (a): our
+  `prg_string_hash_table_item_insert` refuses a nil table and returns, and the reference's was
+  not measured. If it refuses too, the two sides agree; if it does anything else they differ,
+  and only on IS-IS.
+- **Observable:** (a) here, an IS-IS router's convergence object is stored nowhere, so a second
+  registration from the same router makes a second object and no two routers ever share the
+  network-level parent: "ISIS.Network Convergence Duration" is written once per ROUTER where
+  every other protocol writes it once per network. (b) a dropped packet is also counted in the
+  queue's "traffic received" statistics, in packets and in bits. (c) when the convergence data file is
+  asked for, a hierarchical node name of 230 bytes or more overruns `fname_ext`, and one of 256
+  or more has already overrun `node_name`. (d) the
+  second queuing system that has link background load and no default queue writes its warning
+  through whatever was on the stack. (e) a caller that passes an empty statistic name has an
+  indeterminate `.used` decide whether an object is created; none of the reference's six
+  callers passes one.
+- **Tests:** `netlab_refport_tests [convergence]` pins (a) as it runs here -- two registrations,
+  two objects, each writing its own zero. `netlab_refport_flow_gate` counts the sites of (d) and
+  (e) and fails if the count moves. (b) and (c) have no test: the case here registers no queue
+  statistics and asks for no convergence file.
+
+### K79 — a library transceiver that leaves its rate to the link ran at our model's 100 Mbit/s whatever the link said
+
+- **Module:** process (link set-up), model (device instantiation)
+- **Status:** closed 2026-12-22, VERIFIED on the merge of this branch with `origin/main` (#291):
+  the token-ring devices' work fixed the same defect in `Network::add_link` independently, and
+  measured the reference's side twice (see there). Taken on `sim/k58-and-igrp` as "K73" before
+  main's K71-K76 existed; that number is main's ("the reference charges a packet only for the
+  fields that are set"), the merge dropped this entry, and it is recorded here under its own id.
+  The commit that found it (`589441b9`) still says K73 in its message; that commit message is the
+  only place the old number survives.
+- **Reference:** `pipeline_stages/dpt_txdel.ps.c:39-45` -- a point-to-point transmission takes the
+  packet's length divided by the TRANSMITTER CHANNEL's data rate (`OPC_TDA_PT_TX_DRATE`). The
+  node models leave that rate unset on most transceivers: all 120 of the four `tr*_hub_adv`
+  devices' do, and 9735 of the library's 9987 transceivers state none.
+- **Ours:** `sim/modules/process/src/network.cpp` (`Network::add_link`: a transceiver whose rate
+  nobody stated takes the link's, `rate_stated_`); `sim/modules/model/src/device_instance.cpp`
+  (copies a rate only when the document has one).
+- **What differs:** nothing since the merge. Until it, on a 16 Mbit/s link a 16000-bit frame reached a library token-ring hub's
+  process 160 us after its first bit -- the receiver model's 100 Mbit/s default -- where
+  16000 / 1.6e7 is 1 ms.
+- **Observable:** every delay through a library device whose transceivers state no rate, on a link
+  whose rate is not 100 Mbit/s. Nothing published depended on it.
+- **Tests:** `netlab_device_coverage_tests`, "each library token-ring and FDDI hub passes a frame
+  from one client to the next connected port": the hop is the link's 1 us plus 1 ms, and was
+  160 us on this branch before the merge. "a token-ring port's cost follows the link's rate"
+  (main's) pins the same fix through the spanning-tree cost.
+
+### K80 — what the FDDI MAC keeps at file scope, promises in its header, prints and reads uninitialised, and one answer of ours that was read and not measured
+
+- **Module:** refport (fddi)
+- **Status:** open 2026-12-22, VERIFIED for (a)-(c) and (e) -- the reference's own code, compiled
+  and not patched, (e) as Clang reports it; (d) is ours and UNMEASURED
+- **Reference:** `fddi/fddi_mac_v4.pr.m` (shipped as a `.pr.m` only; the line numbers below are
+  those of `sim/modules/refport/ref/src/fddi_mac_v4.pr.c`, the reference's own `op_mko` output
+  with a ten-line provenance header) and `include/fddi_addr_resolve_sup_v4.h` (our copy's lines,
+  five on from the reference's).
+  (a) `fddi_mac_v4.pr.c:222-224` -- `mac_delay_measurement`, `token_wait_start_time` and
+  `total_packets_in_system` are `static` at FILE scope, where everything else the MACs of a ring
+  share sits in one `FddiT_Ring_Attrs` per ring (`:151-214`). `:1914-1931` starts and ends one
+  media-access-delay measurement with them and `:3241`, `:3372`, `:3518` count queued frames.
+  (b) `fddi_addr_resolve_sup_v4.h:118`, `:121`, `:122` declare `const char attr_name [256]` for
+  `fddi_ring_id_resolve`, `fddi_address_resolve` and `fddi_sync_bandwidth_assign`; every caller
+  passes a literal (`fddi_mac_v4.pr.c:3935`, `:3940`, `:3952`). Finding K40's defect in a second
+  header.
+  (c) `fddi_mac_v4.pr.c:832` -- `sprintf (str0, "adjusting state of station (%d)",
+  FDDI_ADDR_DENORM (i))`; the macro (`:196`) adds `Fddi_Min_Station`, an `OpT_Int64`.
+  (d) `fddi_mac_v4.pr.c:789-792` -- `fddi_tk_block` asks `op_ev_time` for each station's TRT
+  expiry and ends the simulation if the answer is `OPC_TIME_INVALID`
+  (`kernel_include/p_ev_const.h:36`).
+  (e) The flow gate's sites (`netlab_refport_flow_gate`, Clang 21): in `fddi_mac_v4.pr.c`,
+  conditional-uninitialized at :1473, :1474, :2417, :2448, :2549, :2801, :3155, :3156, :3775 and
+  :3891 (twice), sometimes-uninitialized at :2438 and :2492; in `fddi_addr_resolve_sup_v4.ex.c`,
+  conditional-uninitialized at :295, :331, :595, :599 and :707, the five of
+  `tr_addr_resolve_sup.ex.c` in the same procedures. One of them is reached: `fddi_trace_active`
+  is assigned only under `op_sim_debug ()` (:3716) and read at :3775 and :3802 on the paths that
+  change a MAC's operational mode.
+- **Ours:** `sim/modules/refport/ref/src/fddi_mac_v4.pr.c` and
+  `sim/modules/refport/ref/include/fddi_addr_resolve_sup_v4.h` (verbatim);
+  `sim/modules/refport/CMakeLists.txt` (the warning classes of (b) and (c), silenced for the two
+  files with the reason); `sim/tools/opnet/ref_state_kinds.tsv` (the three objects of (a), kind
+  `network`); `sim/modules/refport/src/opnet_c_shim.cpp` (`op_ev_time`, for (d));
+  `sim/modules/refport/include/opnet.h` (`OPC_TIME_INVALID`, -1e100, checked against the kernel's
+  header by `sim/tools/opnet/census/constants_vs_kernel.py`)
+- **What differs:** for (a)-(c) nothing; it is the reference's code and it runs here as it is
+  written. For (d): our `op_ev_time` answers `OPC_TIME_INVALID` for a handle `op_ev_valid` calls
+  invalid -- never assigned, executed, or cancelled (finding K56's measurement) -- and the time
+  otherwise. That the reference's kernel draws the line in the same place was READ from the
+  constant's name and this one caller, not measured: no probe has asked the reference's
+  `op_ev_time` about an executed or a cancelled event. Until 2026-12-22 ours answered the time
+  the handle was issued for, whatever had become of the event.
+- **Observable:** (a) with two FDDI rings in one network the reference itself mixes them: a
+  frame queued on ring A starts the measurement, a token captured on ring B ends it, and
+  "FDDI.Media Access Delay (sec)" -- a GLOBAL statistic -- records the difference; with one ring
+  it is exact. (e) at :3775/:3802 whether the "Changing operational mode" trace is printed when
+  not debugging depends on what the stack held; nothing else depends on it. :1473-1474 and
+  :3155-3156 are read under the test they were assigned under; :2438 and :2492 are entry labels
+  of forced states the FSM is never resumed at; the other six were not read. Here the three objects also make the model one that keeps network-wide state, so
+  it is refused in more than one partition. (b) nothing at run time: the procedures read to the
+  terminator. (c) under the `fddi_tk` trace the station number printed is the low 32 bits of the
+  address. (d) if the reference answers a time for an executed TRT event where we answer
+  invalid, a ring whose token is blocked in the instant a TRT has just expired ends here with
+  "Unable to retrieve time of TRT expiration." and continues there.
+- **Tests:** `netlab_refport_tests [fddi]` (`tests/test_fddi_ring.cpp`) runs a ring whose token is
+  blocked and re-injected three times and none ends, which exercises (d)'s valid side only; the
+  invalid side has no test, and taking the `op_ev_valid` line out of `op_ev_time` leaves every
+  case green (tried 2026-12-22). `tests/kernel_constants.inc`, static assertions compiled into
+  `netlab_refport_tests`, pins the constant. (a) has no test of the mixing: the two-ring case
+  sends on both rings and asserts delivery, not the global statistic; the refusal of two rings in
+  two partitions is the ctest entry `netlab_refport_refuses_fddi_ring_two_partitions`.
+
+### K81 — OUR packet layer refuses an integer wider than its field's declared size, and an FDDI bridge's first BPDU ends the run on it
+
+- **Module:** packet (field values), refport (fddi), ethernet (our bridge)
+- **Status:** open 2026-12-22, VERIFIED on our side by running it; the reference's side is READ,
+  not measured
+- **Reference:** `fddi_mac_v4.pr.c:1436-1456` (our copy's lines): a MAC that is a bridge port
+  takes `src_addr` from the request ICI and sets it into the frame with `op_pk_nfd_set`, and ends
+  the simulation with "Unable to set field in new MAC frame." if any of six sets fails.
+  `fddi/fddi_mac_fr.pk.m` declares `src_addr` and `dest_addr` as `integer`, 16 bits
+  (`sim/modules/refport/src/fddi_formats.cpp`). Nothing in the reference's headers says a set fails for a value wider
+  than the field's size, and no reference model observed here relies on one failing; that the
+  reference STORES such a value (the size being what the packet is charged, not a range) is read,
+  not measured.
+- **Ours:** `sim/modules/packet/src/record.cpp` (`Record::set_at`: an `Int` field of 1-63 bits
+  refuses a value outside its signed range, `Errc::out_of_range`); `sim/modules/ethernet/src/stp.cpp`
+  (the BPDU request's `src_addr` is the bridge identifier, priority in the top 16 bits).
+- **What differs:** an FDDI bridge or switch whose bridge sends a BPDU through `fddi_mac_v4` ends
+  the run at the first one. Which of the six sets fails was established by elimination, not by a
+  probe: `svc_class`, `type` and `last_sent_MAC_ID` are 0-bit fields (no range), `data` a packet,
+  `dest_addr` is -2 (`kBridgeBroadcastAddr`), which fits, and `src_addr` is the bridge identifier,
+  which does not fit 16 bits. The token-ring formats declare their addresses 0 bits wide, which is
+  why the same bridge works over `tr_mac_op_v2`.
+- **Observable:** yes: no FDDI bridge or switch of the library completes a spanning tree here.
+- **Tests:** `netlab_device_coverage_tests`, "each of the twelve FDDI bridges and switches brings
+  up the MAC its twin is linked to", pins the end message for the eight devices that reach the
+  first BPDU, as known wrong. The four `fddi*_switch_adv`/`fddi*_layer4_switch_adv` stop earlier,
+  in our bridge ("Bridge: duplicate bridge address", both bridges at -3); that is not this
+  finding and was not looked into.

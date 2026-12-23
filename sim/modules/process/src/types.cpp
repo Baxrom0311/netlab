@@ -8,7 +8,6 @@ namespace netlab::process {
 std::string_view to_string(ObjType t) {
     switch (t) {
         case ObjType::Invalid: return "invalid";
-        case ObjType::Network: return "network";
         case ObjType::Node: return "node";
         case ObjType::Processor: return "processor";
         case ObjType::Queue: return "queue";

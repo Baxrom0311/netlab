@@ -232,7 +232,7 @@ TEST_CASE("ip_rte_slot_forward: a direct invocation, or a process interrupt afte
         op_pk_nfd_set(later, "n", 41);
         ip_rte_slot_forward(later, 0, &mem);
         // In the reference the receiving slot gets this very pointer and destroys it. Here the
-        // ICI took a copy (opnet_c_shim.cpp, op_ici_attr_set; K58's open half), so the sender's
+        // ICI took a copy (opnet_c_shim.cpp, op_ici_attr_set; finding K77), so the sender's
         // handle is still the sender's and nothing else will free it.
         op_pk_destroy(later);
     };
