@@ -1676,8 +1676,20 @@ void op_ici_print(const ::Ici* i) { if (i) (void) kp::op_ici_print(*ici(i)); }
 }
 
 // ---- op_pro_* ---------------------------------------------------------------------------------
+// The name-resolution rule for reference code (sim/docs/refport.md, "Reference names that this
+// product also uses"): a process model the reference creates BY NAME is looked up first as
+// `ref:<name>`, then as `<name>`. Only reference C calls this shim, so the rule is "reference code
+// sees the reference's models first": wlan_dispatch.pr.c:157-158 creates "wlan_mac_hcf" or
+// "wlan_mac", and this product's own wireless module already registers a `wlan_mac` of its own
+// (wireless/src/mac.cpp); the reference's is registered as `ref:wlan_mac` (src/refport_models.cpp)
+// so that both can be in one registry, and a reference parent gets the reference's child.
 ::Prohandle op_pro_create(const char* model_name, void* parmem) {
-    auto r = kp::op_pro_create(sv(model_name), parmem);
+    std::string name = model_name ? model_name : "";
+    if (auto* m = kp::op_kp_module(); m != nullptr && !name.empty()) {
+        const std::string ref = "ref:" + name;
+        if (m->network().models().find(ref) != nullptr) name = ref;
+    }
+    auto r = kp::op_pro_create(name, parmem);
     return r ? out_ph(*r) : out_ph(np::ProHandle{});
 }
 ::Compcode op_pro_invoke(::Prohandle h, void* argmem) {

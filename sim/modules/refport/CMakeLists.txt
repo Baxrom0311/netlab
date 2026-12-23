@@ -25,6 +25,7 @@ add_library(netlab_refport
   src/refport_fsm.cpp
   src/refport_models.cpp
   src/refport_tail_models.cpp
+  src/refport_wlan_models.cpp
   src/ref_prm_defaults.cpp
   src/ref_ip_support.cpp
   src/ref_state.cpp
@@ -90,6 +91,10 @@ add_library(netlab_refport
   ref/src/rpg_flow.pr.c
   ref/src/rpg_source.pr.c
   ref/src/rpg_onoff_source.pr.c
+  ref/src/wlan_support.ex.c
+  ref/src/wlan_mac.pr.c
+  ref/src/wlan_mac_hcf.pr.c
+  ref/src/wlan_dispatch.pr.c
   ref/src/ip_vpn_support.ex.c
   ref/src/ip_vpn_conf_log_support.ex.c
   ref/src/oms_vlan_support.ex.c
@@ -280,6 +285,10 @@ set_source_files_properties(
   ref/src/rpg_flow.pr.c
   ref/src/rpg_source.pr.c
   ref/src/rpg_onoff_source.pr.c
+  ref/src/wlan_support.ex.c
+  ref/src/wlan_mac.pr.c
+  ref/src/wlan_mac_hcf.pr.c
+  ref/src/wlan_dispatch.pr.c
   ref/src/ip_vpn_support.ex.c
   ref/src/ip_vpn_conf_log_support.ex.c
   ref/src/oms_vlan_support.ex.c

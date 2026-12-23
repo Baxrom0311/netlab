@@ -239,5 +239,11 @@ const RefModel& rpg_source_model();
 const RefModel& rpg_onoff_source_model();
 // ip/ip_vpn_config.pr.m, the process of the VPN configuration object (`ip_vpn_config`, `IP VPN Config`).
 const RefModel& ip_vpn_config_model();
+// wireless_lan/wlan_dispatch.pr.m, the process of every WLAN MAC module, and the two MACs it creates
+// by name: wlan_mac.pr.m (registered as `ref:wlan_mac`, src/refport_wlan_models.cpp) and
+// wlan_mac_hcf.pr.m (C forms made by op_mko).
+const RefModel& wlan_dispatch_model();
+const RefModel& wlan_mac_model();
+const RefModel& wlan_mac_hcf_model();
 
 }  // namespace netlab::refport
