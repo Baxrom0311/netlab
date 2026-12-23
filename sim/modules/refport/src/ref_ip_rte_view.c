@@ -33,6 +33,7 @@
 #include <ip_addr_v4.h>
 #include <ip_rte_v4.h>
 #include <ip_rte_support.h>
+#include <ip_grouping.h>
 #include <rsvp.h>
 
 #include "ref_ip_rte_view.h"
