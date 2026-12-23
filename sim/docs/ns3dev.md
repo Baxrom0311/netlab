@@ -147,7 +147,44 @@ by name through static registrars, so all of its objects would have had to go in
 
 ## The test
 
-TODO(measure)
+`tests/test_wifi_ax_doc.cpp`. The document goes through the file format before it runs: written,
+loaded (format minor 3), built by `registry::instantiate`, run on `process::Network`.
+
+**Against native ns-3.46, on the radio.** `hostA`'s traffic generator sends 1480-byte payloads
+every 40 us; its IP layer makes 1500-byte datagrams of them, which reach the access point at
+0.5 s and every 40 us after, as the #297 802.11ax gate's packet-socket client offers them; the
+station is at 5, 20 or 40 m. The access point's `ns-3 Trace File` records every PSDU put on the
+air and every MSDU handed up, in the gate's format. The test requires that trace to be, line for
+line, the trace of the same BSS (`src/bss.hpp`, unchanged) built natively with the gate's
+packet sockets (`tests/native_bss.hpp`) in a `NativeWorld`, and both to be the gate's native
+ns-3.46 model trace (`sim/docs/ns3host.md`, "802.11ax": 14 693, 9 072 and 5 663 lines, digests
+`c015a7e9cb6d1bc0`, `aa2ba0fe92684aea`, `ffa3dc140e467d92`). The native oracle is
+`~/netlab-oracles/ns3/ns3dev-wifi/bss_native`, which compiles the same two headers against
+upstream's ns-3.46 shared libraries and gives the same three digests.
+
+Measured 2026-12-23, GCC 15.2 Debug (ASan, UBSan), `netlab_ns3dev_tests "[native]"`; goodput in
+[1, 2) s from the product's statistics:
+
+| station | station's `Data Received` (MAC) | `hostB`'s `IP Traffic Generator.Traffic Received` | MCS (AP `Tx MCS`, station `Rx MCS`) | native ns-3.46 |
+|---|---|---|---|---|
+| 5 m | 112.008 Mbit/s | 110.515 Mbit/s | 11 | 112.008 Mbit/s, MCS 11 |
+| 20 m | 68.100 Mbit/s | 67.192 Mbit/s | 7 | 68.100 Mbit/s, MCS 7 |
+| 40 m | 40.788 Mbit/s | 40.244 Mbit/s | 4 | 40.788 Mbit/s, MCS 4 |
+
+The MAC figure is the datagrams, 1500 bytes each, the IP-host figure their 1480-byte payloads:
+the same packets, 1480/1500 of the rate. The test requires both exactly (station bits = native
+bytes x 8; IP-host bits = native packets x 1480 x 8). The wireless leg is ns-3's, so the goodput
+is native ns-3's to the packet, not near it.
+
+**Across partitions and threads.** The document with the receiving host's traffic generator
+left out (`receiver_traf_gen = false`; the reference's `ip_traf_gen` runs in one partition only,
+finding K50) runs on 1, 2 and 4 partitions and 1, 2 and 4 threads: `hostA` in one partition, the
+access point and `hostB` (pinned together by the association's zero-delay streams) in the other.
+Every statistic sample of every module, the radio's trace and the kernel's event count are the
+same in all nine runs, and `hostB`'s IP counts what it received.
+
+**Refusals.** A station whose SSID is not the access point's, and a rate manager this build does
+not have, each end the run with their message.
 
 ## Not done
 

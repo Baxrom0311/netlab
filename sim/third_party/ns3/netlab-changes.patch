@@ -1613,8 +1613,8 @@ diff -ruN a/wifi/model/phy-entity.cc b/wifi/model/phy-entity.cc
  
  Time
 diff -ruN a/wifi/model/wifi-mode.cc b/wifi/model/wifi-mode.cc
---- a/wifi/model/wifi-mode.cc	2026-12-23 15:24:20.055868362 +0500
-+++ b/wifi/model/wifi-mode.cc	2026-12-23 15:24:20.056910552 +0500
+--- a/wifi/model/wifi-mode.cc	2026-12-23 19:11:21.373446576 +0500
++++ b/wifi/model/wifi-mode.cc	2026-12-23 19:11:21.375049269 +0500
 @@ -9,6 +9,8 @@
  
  #include "wifi-mode.h"
@@ -1624,18 +1624,54 @@ diff -ruN a/wifi/model/wifi-mode.cc b/wifi/model/wifi-mode.cc
  #include "wifi-tx-vector.h"
  
  #include "ns3/log.h"
-@@ -263,6 +265,7 @@
+@@ -263,6 +265,25 @@
                                  DataRateCallback dataRateCallback,
                                  AllowedCallback isAllowedCallback)
  {
++    // NETLAB MODIFICATION (ns3dev): a mode that exists is returned as it is, unwritten.
++    // Every PHY entity rebuilds its mode list on construction (HePhy::BuildModeList), so
++    // upstream rewrites each item with the values it already holds whenever a device is
++    // made; a device built while worlds run (sim/docs/ns3dev.md, "Shared state") must only
++    // read. Names are unique per definition upstream, so the item is the one it would
++    // have rewritten.
++    {
++        const WifiModeFactory* existing = GetFactory();
++        uint32_t j = 0;
++        for (const auto& item : existing->m_itemList)
++        {
++            if (item.uniqueUid == uniqueName)
++            {
++                return WifiMode(j);
++            }
++            j++;
++        }
++    }
 +    host::AssertSetup("WifiMode registry write"); // NETLAB MODIFICATION (ns3host):
      WifiModeFactory* factory = GetFactory();
      uint32_t uid = factory->AllocateUid(uniqueName);
      WifiModeItem* item = factory->Get(uid);
-@@ -313,6 +316,7 @@
+@@ -313,6 +334,25 @@
                                 NonHtReferenceRateCallback nonHtReferenceRateCallback,
                                 AllowedCallback isAllowedCallback)
  {
++    // NETLAB MODIFICATION (ns3dev): a mode that exists is returned as it is, unwritten.
++    // Every PHY entity rebuilds its mode list on construction (HePhy::BuildModeList), so
++    // upstream rewrites each item with the values it already holds whenever a device is
++    // made; a device built while worlds run (sim/docs/ns3dev.md, "Shared state") must only
++    // read. Names are unique per definition upstream, so the item is the one it would
++    // have rewritten.
++    {
++        const WifiModeFactory* existing = GetFactory();
++        uint32_t j = 0;
++        for (const auto& item : existing->m_itemList)
++        {
++            if (item.uniqueUid == uniqueName)
++            {
++                return WifiMode(j);
++            }
++            j++;
++        }
++    }
 +    host::AssertSetup("WifiMode registry write"); // NETLAB MODIFICATION (ns3host):
      WifiModeFactory* factory = GetFactory();
      uint32_t uid = factory->AllocateUid(uniqueName);

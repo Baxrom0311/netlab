@@ -450,7 +450,10 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     // ON THE MERGE OF sim/bus-devices WITH main at 1fb33b5d (#308, the tail), measured, not added:
     // the tail's figures just above with D2 90 -> 95 -- the five coax devices, whose bus
     // transceivers sim/bus-devices maps -- and nothing else moving; the control 23.
-    CHECK(have.size() == 121);          // process models in the assembled registry
+    // sim/ns3-devices (2026-12-23): ns3dev's two ns-3 models, ns3_wifi_ax_ap and ns3_wifi_ax_sta,
+    // registry 121 -> 123. No device of the reference's library names either, so nothing below
+    // moves -- measured on that branch by this case, not added.
+    CHECK(have.size() == 123);          // process models in the assembled registry
     CHECK(c.model_complete == 101);     // D1
     CHECK(c.buildable == 95);           // D2
     CHECK(one_short == 41);             // devices exactly one process model short

@@ -82,7 +82,11 @@ the closure has (the inventory is `sim/docs/ns3host.md`, "Shared state"):
    (`time.cc`), the fatal-stream list (`fatal-impl.cc`), the address-type registry
    (`network/model/address.cc`), the WifiMode factory (`wifi/model/wifi-mode.cc`),
    `PacketMetadata::Enable`: every write calls `host::AssertSetup`, which aborts while any
-   hosted event is executing.
+   hosted event is executing. One change makes a write that upstream repeats a read
+   (2026-12-23, for `sim/modules/ns3dev`, marked `NETLAB MODIFICATION (ns3dev)`):
+   `WifiModeFactory::CreateWifiMode`/`CreateWifiMcs` return a mode whose name exists without
+   rewriting it, since every PHY rebuilds its mode list on construction and a device may be
+   built while other worlds run.
 
 And two that serve the above:
 

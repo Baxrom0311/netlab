@@ -203,6 +203,7 @@ TEST_CASE("ns3dev: the document's run is the same across partitions and threads"
     DocParams p;
     p.duration_s = 1.0;
     p.trace_file = temp_path("ns3dev-det.trace");
+    p.receiver_traf_gen = false;  // one ip_traf_gen, so that the network can be partitioned (K50)
     const Hosted base = run_document(p);
     REQUIRE(base.errors.empty());
     REQUIRE(base.partitions == 1);
@@ -217,6 +218,8 @@ TEST_CASE("ns3dev: the document's run is the same across partitions and threads"
             REQUIRE(r.partitions == std::min(parts, 2u));
             REQUIRE(r.threads == std::min(threads, r.partitions));
             CHECK(r.stats == base.stats);
+            // The receiving IP host's own count, so the comparison is not vacuous above the radio.
+            CHECK(r.stat("hostB.ip", "IP.Traffic Received (packets/sec)").size() > 1000);
             CHECK(r.trace == base.trace);
             CHECK(r.events == base.events);
             ++compared;

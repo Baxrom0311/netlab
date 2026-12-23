@@ -27,6 +27,7 @@
 #include "ns3/nr-channel-helper.h"
 #include "ns3/nr-eps-bearer-tag.h"
 #include "ns3/nr-eps-bearer.h"
+#include "ns3/nr-epc-helper.h"
 #include "ns3/nr-gnb-net-device.h"
 #include "ns3/nr-helper.h"
 #include "ns3/nr-phy-mac-common.h"
@@ -40,6 +41,8 @@
 #include "ns3/three-gpp-channel-model.h"
 #include "ns3/uinteger.h"
 #include "ns3/boolean.h"
+#include "ns3/enum.h"
+#include "ns3/nr-gnb-rrc.h"
 #include "ns3/pointer.h"
 #include "ns3/vector.h"
 
@@ -83,6 +86,9 @@ struct NrCtx {
     TraceRecorder* rec = nullptr;
     NrResult* res = nullptr;
     ns3::Ptr<ns3::NetDevice> gnb, ue;
+    // The helpers live as long as the run: the beamforming helper schedules its own updates
+    // against itself, as 5G-LENA's examples keep theirs alive in main.
+    ns3::Ptr<ns3::Object> helper, beamforming, channel;
 };
 
 inline void NrSendOne(NrCtx* c) {
@@ -133,9 +139,11 @@ inline void BuildNr(const NrParams& p, TraceRecorder& rec, NrResult& res, NrCtx&
 
     Ptr<NrChannelHelper> channel = CreateObject<NrChannelHelper>();
     channel->ConfigureFactories("UMi", "LOS", "ThreeGpp");
-    channel->SetChannelConditionModelAttribute("UpdatePeriod", TimeValue(MilliSeconds(0)));
     channel->SetPathlossAttribute("ShadowingEnabled", BooleanValue(false));
     Config::SetDefault("ns3::ThreeGppChannelModel::UpdatePeriod", TimeValue(MilliSeconds(0)));
+    // Without an EPC the gNB's default bearer mapping is RLC saturation mode, which has no PDCP
+    // and carries no packets; NrHelper sets UM when it has an EPC, and so does this.
+    Config::SetDefault("ns3::NrGnbRrc::EpsBearerToRlcMapping", EnumValue(NrGnbRrc::RLC_UM_ALWAYS));
 
     CcBwpCreator bwps;
     CcBwpCreator::SimpleOperationBandConf conf(p.frequency_hz, p.bandwidth_hz, 1);
@@ -156,9 +164,14 @@ inline void BuildNr(const NrParams& p, TraceRecorder& rec, NrResult& res, NrCtx&
     std::int64_t stream = 1;
     stream += nr->AssignStreams(gnbDev, stream);
     stream += nr->AssignStreams(ueDev, stream);
-    stream += channel->AssignStreams(stream);
     ctx.gnb = gnbDev.Get(0);
     ctx.ue = ueDev.Get(0);
+    // The UE's side of the same choice: NrHelper turns RLC saturation mode off at the UE only
+    // when it has an EPC (it would generate uplink filler the gNB cannot hand up).
+    DynamicCast<NrUeNetDevice>(ctx.ue)->GetRrc()->SetUseRlcSm(false);
+    ctx.helper = nr;
+    ctx.beamforming = beamforming;
+    ctx.channel = channel;
 
     nr->AttachToGnb(ueDev.Get(0), gnbDev.Get(0));
     nr->ActivateDataRadioBearer(ueDev, NrEpsBearer(NrEpsBearer::NGBR_VIDEO_TCP_DEFAULT));

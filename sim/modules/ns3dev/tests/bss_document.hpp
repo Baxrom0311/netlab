@@ -31,6 +31,12 @@ struct DocParams {
     std::string sta_ssid;                 // empty: the access point's
     std::string trace_file;               // the access point's "ns-3 Trace File"
     std::string rate_control = "ns3::IdealWifiManager";
+    // false: the receiving host is IP alone, with no traffic generator above it. The reference's
+    // ip_traf_gen keeps network-wide state in file-scope variables (finding K50; it reaches
+    // oms_dist_support.ex.c's distribution cache), so it runs in one partition only, and a
+    // network with two of them can not be spread over partitions. With this the sender's is the
+    // only one, and the receiver's IP still counts what it receives.
+    bool receiver_traf_gen = true;
 };
 
 inline m::Value vs(std::string v) { return m::Value::string(std::move(v)); }
@@ -52,17 +58,21 @@ inline std::vector<m::NamedValue> ip_host_attrs(const std::string& address) {
 }
 
 inline m::NodeModel ip_host(std::string name, const std::string& address, std::vector<m::NamedValue> traf_gen_attrs,
-                            bool with_station, const DocParams& p) {
+                            bool with_station, const DocParams& p, bool upper = true) {
     m::NodeModel nm;
     nm.name = std::move(name);
-    nm.modules.push_back(m::Module{"traf_gen", m::ModuleKind::Processor, "ip_traf_gen", std::move(traf_gen_attrs)});
-    nm.modules.push_back(m::Module{"ip_encap", m::ModuleKind::Processor, "ip_encap_v4", {}});
+    if (upper) {
+        nm.modules.push_back(m::Module{"traf_gen", m::ModuleKind::Processor, "ip_traf_gen", std::move(traf_gen_attrs)});
+        nm.modules.push_back(m::Module{"ip_encap", m::ModuleKind::Processor, "ip_encap_v4", {}});
+    }
     nm.modules.push_back(m::Module{"ip", m::ModuleKind::Processor, "ip_dispatch", ip_host_attrs(address)});
     // ppp_ip_station_adv's wiring (sim/modules/model/library/devices/ip.json).
-    nm.connections.push_back(m::Connection{"ip_to_encap", m::ConnKind::Stream, "ip", 0, "ip_encap", 0, "", ""});
-    nm.connections.push_back(m::Connection{"encap_to_ip", m::ConnKind::Stream, "ip_encap", 0, "ip", 0, "", ""});
-    nm.connections.push_back(m::Connection{"encap_to_gen", m::ConnKind::Stream, "ip_encap", 1, "traf_gen", 0, "", ""});
-    nm.connections.push_back(m::Connection{"gen_to_encap", m::ConnKind::Stream, "traf_gen", 0, "ip_encap", 1, "", ""});
+    if (upper) {
+        nm.connections.push_back(m::Connection{"ip_to_encap", m::ConnKind::Stream, "ip", 0, "ip_encap", 0, "", ""});
+        nm.connections.push_back(m::Connection{"encap_to_ip", m::ConnKind::Stream, "ip_encap", 0, "ip", 0, "", ""});
+        nm.connections.push_back(m::Connection{"encap_to_gen", m::ConnKind::Stream, "ip_encap", 1, "traf_gen", 0, "", ""});
+        nm.connections.push_back(m::Connection{"gen_to_encap", m::ConnKind::Stream, "traf_gen", 0, "ip_encap", 1, "", ""});
+    }
     if (with_station) {
         std::vector<m::NamedValue> sta{{"Position X (m)", vd(p.distance_m)}};
         if (!p.sta_ssid.empty()) sta.push_back({"SSID", vs(p.sta_ssid)});
@@ -94,7 +104,7 @@ inline m::Model bss_document(const DocParams& p) {
     for (const char* pm : {"ip_dispatch", "ip_encap_v4", "ip_traf_gen", "ns3_wifi_ax_ap", "ns3_wifi_ax_sta"})
         doc.process_models.push_back(m::ProcessModel{pm, "", {}, m::Value::compound({}), {}, {}});
     doc.node_models.push_back(ip_host("wired_ip_host", "10.0.0.1", std::move(flows), false, p));
-    doc.node_models.push_back(ip_host("wifi_ip_station", "10.0.0.2", {}, true, p));
+    doc.node_models.push_back(ip_host("wifi_ip_station", "10.0.0.2", {}, true, p, p.receiver_traf_gen));
     m::NodeModel ap;
     ap.name = "wifi_ax_access_point";
     // Attributes in name order, which is the order the file keeps them in.

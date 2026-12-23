@@ -197,6 +197,11 @@ devices, whose bus transceivers that branch maps -- and nothing else moving.
 | ...of which D2 the moment that model lands | 32 | 32 |
 | ...of which transceiver-free | **23** | **23** |
 
+**Branch `sim/ns3-devices` (2026-12-23)** adds two process models that are not the reference's,
+`ns3_wifi_ax_ap` and `ns3_wifi_ax_sta` (`sim/docs/ns3dev.md`): the registry holds **123**, measured
+by `netlab_device_coverage_tests` on that branch. No device of the library names either, so no
+other figure in the table moves.
+
 The left-hand column is the MERGE of the tail branch with main at `33f1a1ae` (after #307,
 `sim/bus-objects` and `eth_mac_v2`), measured on the merged tree on 2026-12-23 and not added up:
 the five coax devices `eth_mac_v2` completes are none of the tail's, so registry, D1, one short
