@@ -2091,9 +2091,10 @@ TEST_CASE("the token-ring device runs are the same at every thread count", "[dev
 // port, by duplex links to its own transceivers. The routers are the test's; the switch, its
 // wiring, its transceivers and its process are the library's, unchanged.
 //
-// The switch is instantiated AFTER the routers. Under this kernel's default order of one instant
-// a switch created first runs all four of its zero-time waits before IP builds a single interface
-// table and learns no address (finding K72; refport/tests/test_serial_hub.cpp pins that case).
+// The switch is instantiated after the routers and, in a second run, before them, and does the
+// same in both. Until finding K72 closed (2026-12-23) only the first was run: under the kernel's
+// old order of one instant a switch created first ran all four of its zero-time waits before IP
+// built a single interface table, and learned no address.
 
 namespace {
 
@@ -2112,7 +2113,8 @@ ip::testing::SendSpec serial_send(double at, std::string dest) {
     return s;
 }
 
-SerialRun run_serial_switch(const NodeModel& nm, int ports, std::uint32_t partitions = 1, std::uint32_t threads = 1) {
+SerialRun run_serial_switch(const NodeModel& nm, int ports, std::uint32_t partitions = 1, std::uint32_t threads = 1,
+                            bool switch_first = false) {
     namespace it = ip::testing;
     it::Topology topo(process::NetworkConfig{.seed = 1, .partitions = partitions, .threads = threads});
     process::Network& net = topo.net();
@@ -2138,7 +2140,7 @@ SerialRun run_serial_switch(const NodeModel& nm, int ports, std::uint32_t partit
     std::vector<Ends> ends;
     // The router's transceivers run what the switch's own do: the models the mapping gives the
     // library's point-to-point transmitter and receiver. They are read off a throwaway copy of the
-    // device, because the switch itself must come after the routers.
+    // device, because the switch itself may come after the routers.
     std::string tx_model, rx_model;
     {
         process::Network probe(process::NetworkConfig{});
@@ -2147,6 +2149,12 @@ SerialRun run_serial_switch(const NodeModel& nm, int ports, std::uint32_t partit
         REQUIRE(pi.has_value());
         tx_model = std::get<std::string>(*probe.attr(pi->module("pt_0"), "process model"));
         rx_model = std::get<std::string>(*probe.attr(pi->module("pr_0"), "process model"));
+    }
+    std::optional<model::DeviceInstance> first;
+    if (switch_first) {
+        auto made = model::instantiate_device(net, nm);
+        REQUIRE(made.has_value());
+        first = std::move(*made);
     }
     for (const Router& r : routers) {
         it::Node& n = topo.add(r.name, it::router({it::iface(r.addr, "255.255.255.0")}));
@@ -2165,8 +2173,12 @@ SerialRun run_serial_switch(const NodeModel& nm, int ports, std::uint32_t partit
         net.set_attr(*in, "ip addr index dest", process::AttrValue{std::int64_t{0}});
         ends.push_back({tx, rx, r.port, r.name});
     }
-    auto inst = model::instantiate_device(net, nm);
-    REQUIRE(inst.has_value());
+    if (!first) {
+        auto made = model::instantiate_device(net, nm);
+        REQUIRE(made.has_value());
+        first = std::move(*made);
+    }
+    const model::DeviceInstance* inst = &*first;
     const process::ObjId hub = inst->module("ip_switch");
     REQUIRE(net.attr(hub, "process model") == process::AttrValue{std::string("serial_hub")});
     process::LinkAttrs la;
@@ -2206,7 +2218,9 @@ TEST_CASE("each library serial switch forwards by next hop to the router that ow
         INFO("device " << name);
         const NodeModel* nm = serial_device(devices, name);
         REQUIRE(nm != nullptr);
-        const SerialRun r = run_serial_switch(*nm, ports);
+      for (const bool switch_first : {false, true}) {
+        INFO("switch created " << (switch_first ? "before" : "after") << " its routers");
+        const SerialRun r = run_serial_switch(*nm, ports, 1, 1, switch_first);
         for (const auto& e : r.errors) UNSCOPED_INFO("error: " << e);
         REQUIRE(r.ran);
         CHECK(r.errors.empty());
@@ -2230,6 +2244,7 @@ TEST_CASE("each library serial switch forwards by next hop to the router that ow
         REQUIRE(r.rx.at("rl").size() == 1);
         CHECK(r.rx.at("rl")[0].src.to_string() == "10.0.0.2");
         CHECK(r.rx.at("rl")[0].time == SimTime::from_seconds(3.0) + two_hops);
+      }
     }
 }
 

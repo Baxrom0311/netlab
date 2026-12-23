@@ -1095,17 +1095,17 @@ first request and kept for the run, which is what the switch needs: it reads eve
 | an interface whose IP stream reaches anything but a point-to-point transmitter | refused: the link is found only through that transmitter | the same |
 | an RSVP datagram through the switch | aborts at `op_pk_nfd_access (struct form, no materialiser for this field)` on our RSVP packet, `serial_hub.pr.c:683`; `rsvp_hop_in_record_route_set` is refused too | `src/ref_ip_rte_view.c` |
 | a node with no IP process | `OPC_NIL`, which the switch skips (`serial_hub.pr.c:221-226`), as the reference's does | -- |
-| an IP whose interface table is still empty | `OPC_NIL`, not kept: finding K72 (below) | -- |
+| an IP whose interface table is still empty | `OPC_NIL`, not kept; a switch created before its routers met this under the kernel's old order of one instant and no longer does (finding K72, closed; below) | -- |
 
 **What the tests assert.** `netlab_refport_tests [serial_hub]`, a four-port switch between three
 routers: a datagram goes only to the router whose interface address is its next hop; a subnet
 broadcast reaches every linked router but the sender; a next hop nobody owns destroys the datagram
 with the reference's log entry; the run is the same on 1, 2 and 4 threads with a second partition
-declared; and the switch's module created BEFORE its routers' learns no address and destroys
-everything, which is pinned as known-wrong under finding K72 -- with
-`NETLAB_EVENT_ORDER=lineage`, the reference's order of one instant, the same network delivers.
-`netlab_device_coverage_tests [serial_hub]` runs the library's four switches, created after their
-routers: each hop is the 8160-bit datagram at the link's 1 Mbit/s and its 1 ms, 18.32 ms for two,
+declared; and the switch's module created BEFORE its routers' delivers as one created after them.
+(Until finding K72 closed, 2026-12-23, that last case pinned a known wrong: under the kernel's
+old order of one instant such a switch learned no address and destroyed everything.)
+`netlab_device_coverage_tests [serial_hub]` runs the library's four switches, each created after
+its routers and again before them, with the same result: each hop is the 8160-bit datagram at the link's 1 Mbit/s and its 1 ms, 18.32 ms for two,
 on the library's own transceivers, and the 16-port switch is the same on 1, 2 and 4 threads.
 Shown red once each, by a temporary commit that put every address in the view one above its
 value. The flow gate finds no site in the generated file, or in the three reference procedures
