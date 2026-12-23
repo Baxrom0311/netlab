@@ -903,7 +903,10 @@ KpResult<packet::Packet> op_sar_rsmbuf_pk_remove(const Sbhandle& h);
 KpResult<std::size_t> op_sar_rsmbuf_pk_count(const Sbhandle& h);
 // Drops the incomplete SDUs at least `age_seconds` old; 0 drops every one of them.
 KpResult<std::size_t> op_sar_rsmbuf_pk_flush(const Sbhandle& h, double age_seconds);
-KpStatus op_anim_macro_create();
+// Animation: as the reference's kernel built without animation (op_kp_cover.h:172-184), a macro
+// is OPC_ANIM_ID_NIL and closing one does nothing. This product has no animation subsystem.
+inline constexpr int OPC_ANIM_ID_NIL = -2;
+KpResult<int> op_anim_macro_create();
 KpStatus op_anim_macro_close();
 KpStatus op_apptrack_create();
 KpStatus op_apptrack_destroy();

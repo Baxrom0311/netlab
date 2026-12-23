@@ -393,6 +393,8 @@ GENERATED = [
     'example_networks/parallel_simulations/starburst_end_sim_info.pr.m',
     'wireless/smac/smart_mac_config.pr.m',
     'docsis/docsis_attribute_definer.pr.m',
+    'ip/serial_hub.pr.m',
+    'utilities/oms/oms_failrec.pr.m',
     # The models the bulk import landed (sim/tools/opnet/bulk_import.py land, sim/docs/bulk-import.md).
     'zigbee/802_15_4_mac.pr.m',
     'base/acb_fifo_ms.pr.m',

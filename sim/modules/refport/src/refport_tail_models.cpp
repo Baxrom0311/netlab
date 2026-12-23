@@ -101,6 +101,14 @@ void _op_oms_buffer_pool_demo_terminate(void);
 void _op_oms_buffer_pool_demo_diag(void);
 void _op_oms_buffer_pool_demo_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
 
+// The entry points ref/src/serial_hub.pr.c defines.
+void serial_hub(void);
+::VosT_Poolmem_Class_Desc* _op_serial_hub_init(int* init_block_ptr);
+void* _op_serial_hub_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_serial_hub_terminate(void);
+void _op_serial_hub_diag(void);
+void _op_serial_hub_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+
 // The entry points ref/src/tcp_traffic_analyzer.pr.c defines.
 void tcp_traffic_analyzer(void);
 ::VosT_Poolmem_Class_Desc* _op_tcp_traffic_analyzer_init(int* init_block_ptr);
@@ -108,6 +116,14 @@ void* _op_tcp_traffic_analyzer_alloc(::VosT_Poolmem_Class_Desc* obtype, int init
 void _op_tcp_traffic_analyzer_terminate(void);
 void _op_tcp_traffic_analyzer_diag(void);
 void _op_tcp_traffic_analyzer_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+// The entry points ref/src/oms_failrec.pr.c defines.
+void oms_failrec(void);
+::VosT_Poolmem_Class_Desc* _op_oms_failrec_init(int* init_block_ptr);
+void* _op_oms_failrec_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_oms_failrec_terminate(void);
+void _op_oms_failrec_diag(void);
+void _op_oms_failrec_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+
 // The entry points ref/src/starburst_end_sim_info.pr.c defines.
 void starburst_end_sim_info(void);
 ::VosT_Poolmem_Class_Desc* _op_starburst_end_sim_info_init(int* init_block_ptr);
@@ -276,6 +292,78 @@ const FsmDef& smart_mac_config_table() {
         from_prm(d, prm::index_of("smart_mac_config"));
         d.doc = "The reference's own smart_mac_config, generated from wireless/smac/smart_mac_config.pr.m by the "
                 "reference's op_mko: the SMART MAC contention domain of the network.";
+        return d;
+    }();
+    return def;
+}
+
+// ip/serial_hub: the one process of the four serial switches (serial_switch, serial16_switch,
+// serial32_switch, serial64_switch), an IP-aware hub. It waits four zero-time interrupts for the
+// IP of every node linked to it to initialise (`init_wait`), then reads each linked router's
+// interface addresses -- through ip_support_module_data_get, which here is a view of OUR IP's
+// interface table (src/ref_ip_support.cpp says what it fills and where it differs) -- into a
+// table from next-hop address to output streams, and in `pkt_fwd` sends each IP datagram to the
+// stream(s) its next-hop address names, destroying it when none does
+// (ref/src/serial_hub.pr.c:146-234, :236-334).
+const FsmDef& serial_hub_table() {
+    static const FsmDef def = [] {
+        // Read from ref/src/serial_hub.pr.c by sim/tools/opnet/pr_fsm_table.py.
+        FsmDef d;
+        d.model = "serial_hub";
+        d.initial = "init_wait";
+        d.states = {
+            {"init_start", false, "e0", "x0", ""},
+            {"init_wait", false, "e1", "x1", ""},
+            {"pkt_fwd", false, "e2", "x2", ""},
+        };
+        d.transitions = {
+            {"init_start", "pkt_fwd", "default", "", "tr_28"},
+            {"init_wait", "init_start", "c1_0", "", "tr_113"},  // IP_INIT_COMPLETE
+            {"init_wait", "init_wait", "c1_1", "", "tr_115"},  // INIT_WAIT
+            {"pkt_fwd", "pkt_fwd", "default", "", "tr_15"},
+        };
+        d.state_vars = {"int ip_init_intrpt_count", "PrgT_String_Hash_Table* local_htable_ptr"};
+        d.temp_vars = {"Evhandle evh", "int intrpt_type", "int intrpt_code", "int intrpt_strm",
+                       "Packet* pkt_ptr"};
+        // The .pr.m's interrupt settings and declared defaults (ref_prm_defaults.inc).
+        from_prm(d, prm::index_of("serial_hub"));
+        d.doc = "The reference's own serial_hub, generated from ip/serial_hub.pr.m by the reference's op_mko: "
+                "forwards each IP datagram to the linked node whose interface address is its next hop.";
+        return d;
+    }();
+    return def;
+}
+
+// utilities/oms/oms_failrec: the one process of the `Failure Recovery` utility node. One unforced
+// state `init`, entered once at the start of the run (`begsim intrpt` on), with no transition
+// out (FSM_TRANSIT_MISSING). If `Failure/Recovery Modeling` is enabled it hands both of its
+// configuration compounds to the reference's own oms_failrec_info_record_init and, for a file
+// name other than NOT_USED, the file to oms_failrec_info_record_init_from_file
+// (ref/src/oms_failrec.pr.c:109-167), which schedule a call for each row's time and write the
+// named node's or link's `condition` when it comes. With no rows, its default, nothing is
+// scheduled; a row that names an object is refused by name at its time (src/opnet_c_shim.cpp,
+// refuse_condition_write). The animation probe it asks for is the no-animation kernel's
+// OPC_ANIM_ANVID_NONE, so the custom-animation branch (oms_failrec_support.ex.c:504-508) is
+// never taken.
+const FsmDef& oms_failrec_table() {
+    static const FsmDef def = [] {
+        // Read from ref/src/oms_failrec.pr.c by sim/tools/opnet/pr_fsm_table.py.
+        FsmDef d;
+        d.model = "oms_failrec";
+        d.initial = "init";
+        d.states = {
+            {"init", false, "e0", "x0", ""},
+        };
+        d.transitions = {
+        };
+        d.temp_vars = {"Objid my_objid", "Boolean failrec_modeling", "Objid node_objid", "Objid subnet_objid",
+                       "Objid node_failrec_comp_attr_objid", "Objid link_failrec_comp_attr_objid",
+                       "char link_failrec_file_str[128]"};
+        // The .pr.m's interrupt settings and declared defaults (ref_prm_defaults.inc).
+        from_prm(d, prm::index_of("oms_failrec"));
+        d.doc = "The reference's own oms_failrec, generated from utilities/oms/oms_failrec.pr.m by the "
+                "reference's op_mko: reads the node and link failure/recovery schedules and fails or "
+                "recovers each named object at its time.";
         return d;
     }();
     return def;
@@ -573,6 +661,8 @@ NETLAB_REF_MODEL(kOmsBufferPoolDemo, oms_buffer_pool_demo);
 NETLAB_REF_MODEL(kStarburstEndSimInfo, starburst_end_sim_info);
 NETLAB_REF_MODEL(kSmartMacConfig, smart_mac_config);
 NETLAB_REF_MODEL(kDocsisAttributeDefiner, docsis_attribute_definer);
+NETLAB_REF_MODEL(kSerialHub, serial_hub);
+NETLAB_REF_MODEL(kOmsFailrec, oms_failrec);
 #undef NETLAB_REF_MODEL
 
 // A model's compound attributes, with the default rows its .pr.m declares, on a module that does
@@ -592,7 +682,7 @@ process::KpStatus register_tail_models(process::ProcessModelRegistry& reg) {
     for (const RefModel* m : {&kTestFlowParameters, &kNoAttributes, &kAtAttributeDefiner, &kDistSource,
                               &kJamPulseProc, &kSimpleJammerSource, &kOmsPacketDiscarder, &kPnniOverloadProc,
                               &kOmsBgutilAttrDefiner, &kOmsBufferPoolDemo, &kStarburstEndSimInfo,
-                              &kSmartMacConfig, &kDocsisAttributeDefiner}) {
+                              &kSmartMacConfig, &kDocsisAttributeDefiner, &kSerialHub, &kOmsFailrec}) {
         auto r = reg.add(m->name, [m] { return std::unique_ptr<process::Process>(std::make_unique<RefProcess>(*m)); });
         if (!r && first_failure) first_failure = r;
     }

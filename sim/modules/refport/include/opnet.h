@@ -670,7 +670,8 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
 
 /* ------------------------------------------------------------------------------------------
  * Animation. This product has no animation subsystem; the constants exist so that a model which
- * only mentions them still compiles, and every op_anim_* below aborts if actually called.
+ * only mentions them still compiles, and every op_anim_* below answers as the reference's own
+ * kernel built without animation does (op_kp_cover.h:172-226; src/opnet_c_shim.cpp says more).
  * ---------------------------------------------------------------------------------------- */
 #define OPC_ANIM_ANVID_NONE     -4
 #define OPC_ANIM_ID_NIL         (-2)
@@ -709,8 +710,8 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
  * register ids of adp_pub.h:448-473. The integer registers are bit-encoded and the string
  * registers are POINTERS into the reference's own alias array, not small integers: four sources
  * pass OPC_ANIM_REG_*_STR where a const char* is wanted, which a plain integer cannot be. The
- * array is the reference's global; nothing in this build defines it, and nothing can reach it
- * because every op_anim_* entry point aborts by name. */
+ * array is the reference's global; nothing in this build defines it, and nothing reads it
+ * because every op_anim_* entry point ignores its arguments, as the no-animation kernel does. */
 #define OPC_ANIM_REG_TYPE_INT   ((int)(0xDE870000))
 #define OPC_ANIM_REG_TYPE_STR   ((int)(0xDE880000))
 extern char AdpS_String_Reg_Alias[];

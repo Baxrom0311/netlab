@@ -2107,11 +2107,17 @@ KpResult<ObjType> op_id_to_type(ObjId obj) {
     if (!m->network().valid(obj)) return kp_fail(KpError::InvalidObject);
     return m->network().object(obj).type;
 }
+// The type may be a metatype, as in op_topo_child: oms_failrec_support.ex.c:238 and :1026 and
+// oms_tan.ex.c:493 look nodes and links up by OPC_OBJMTYPE_NODE / OPC_OBJMTYPE_LINK. Until
+// 2026-12-23 this compared the type exactly, so every such lookup answered NotFound; the first
+// child of that name whose type the metatype covers is the answer, as for an exact type.
 KpResult<ObjId> op_id_from_name(ObjId parent, ObjType type, std::string_view name) {
     NETLAB_KP_CTX(m);
-    auto c = m->network().find_child(parent, type, name);
-    if (!c) return kp_fail(KpError::NotFound);
-    return *c;
+    const Network& net = m->network();
+    if (!net.valid(parent)) return kp_fail(KpError::NotFound);
+    for (ObjId c : net.object(parent).children)
+        if (matches(net.object(c).type, type) && net.object(c).name == name) return c;
+    return kp_fail(KpError::NotFound);
 }
 KpResult<bool> op_id_check(ObjId obj) {
     NETLAB_KP_CTX(m);
@@ -3161,8 +3167,8 @@ KpResult<std::size_t> op_sar_rsmbuf_pk_flush(const Sbhandle& h, double age_secon
     if (!b) return kp_fail(b.error());
     return (*b)->pk_flush(SimTime::from_seconds(age_seconds), m->now());
 }
-KpStatus op_anim_macro_create() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_anim_macro_close() { return kp_fail(KpError::Unimplemented); }
+KpResult<int> op_anim_macro_create() { return OPC_ANIM_ID_NIL; }
+KpStatus op_anim_macro_close() { return {}; }
 KpStatus op_apptrack_create() { return kp_fail(KpError::Unimplemented); }
 KpStatus op_apptrack_destroy() { return kp_fail(KpError::Unimplemented); }
 KpStatus op_radio_txch_rxgroup_get() { return kp_fail(KpError::Unimplemented); }
