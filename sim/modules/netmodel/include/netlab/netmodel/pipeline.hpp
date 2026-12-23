@@ -117,24 +117,42 @@ struct TransmissionData {
 
 // ---- modulation curves ------------------------------------------------------------------------
 
-// BER as a function of SNR (dB). Points sorted by snr; log-linear interpolation inside, clamped
-// outside (BER of the first point below, of the last point above).
+// BER as a function of SNR (dB). Two kinds, chosen by how the curve was made:
+//  * from_points / theoretical (ours): points sorted by snr; log-linear interpolation inside,
+//    clamped outside (BER of the first point below, of the last point above).
+//  * sampled (the reference's): a BER at each of n Eb/No values starting at `ebno_min_db` and
+//    `ebno_spacing_db` apart, as a `.md.m` file holds one, looked up as the reference kernel's
+//    op_tbl_mod_ber does - NO interpolation: the sample at or below the SNR, the first sample
+//    below the table, the last above it. MEASURED 2026-12-23 inside an OPNET 14.5.A simulation,
+//    11 827 lookups (sim/validation/reference/netmodel-modulation/opnet.ref).
 class ModulationCurve {
 public:
     ModulationCurve() = default;
     static std::expected<ModulationCurve, std::string> from_points(std::vector<std::pair<double, double>> pts);
+    static std::expected<ModulationCurve, std::string> sampled(double ebno_min_db, double ebno_spacing_db,
+                                                               std::vector<double> ber);
     // Textbook curves sampled on a grid: bpsk, qpsk, dpsk, fsk, msk, qam16, qam64.
     static std::optional<ModulationCurve> theoretical(std::string_view name);
     double ber(double snr_db) const;
+    // (snr_db, ber) of every point; for a sampled curve the Eb/No of sample i is
+    // ebno_min_db + i * ebno_spacing_db.
     const std::vector<std::pair<double, double>>& points() const { return pts_; }
+    bool is_sampled() const { return spacing_db_ > 0.0; }
 
 private:
     std::vector<std::pair<double, double>> pts_;
+    double min_db_ = 0.0;
+    double spacing_db_ = 0.0;  // > 0 only for a sampled curve
 };
 
 class ModulationTable {
 public:
     static ModulationTable standard();  // all theoretical curves
+    // The reference's nineteen shipped curves (models/std/wireless/*.md.m), sampled, under their
+    // own names: bpsk bpsk_phc cck_11 cck_55 dpsk fsk2 fsk2_ncoh fsk2_phc fsk_ncoh gmsk jammod
+    // msk msk_phc psk8 psk8_phc qam16 qam64 qpsk qpsk_phc. Provenance in
+    // src/modulation_reference_tables.cpp.
+    static ModulationTable reference();
     void add(std::string name, ModulationCurve c) { curves_[std::move(name)] = std::move(c); }
     const ModulationCurve* find(std::string_view name) const;
 

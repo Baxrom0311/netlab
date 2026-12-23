@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 60
+    open findings: 61
 
 ## Settled by a reading, and NOT a finding
 
@@ -3843,6 +3843,14 @@ should not spend it again.
   `radio_ecc`) and **per segment** there (`num_errs / seg_size` in the error stage), so the two
   are not the same quantity even when every error count agrees. The degenerate cases agree:
   `sample_bit_errors` returns 0 for no bits or no BER and `bits` for `ber >= 1.0`.
+- **The WLAN override, read 2026-12-23.** `wlan_error.ps.c` is `dra_error.ps.c` with one change:
+  `:107` takes the segment's rate from `OPC_TDA_RA_TX_DRATE`, the rate the frame was sent at,
+  where `dra_error` takes `OPC_TDA_RA_RX_DRATE`. Both then size the segment as
+  `round (elap_time * data_rate)`. Ours (`sim/modules/wireless/src/medium.cpp`, `bits_arrived`)
+  counts a segment's bits from the frame's own reception span, `size_bits * elapsed / span`, so
+  the rate is the transmission's, as `wlan_error`'s is. It floors a running total instead of
+  rounding each segment, so our segments always add up to the frame and theirs can be one bit out
+  per segment. That is a fourth difference of this entry's kind, not W27's.
 - **Observable:** The verdict does not move -- both reach the same accept decision -- so what
   moves is the published `Actual BER`, the RNG stream position, and the work done. Not measured:
   the honest statement is that (3) is a wrong number wherever `actual_ber` is read, and (1) and
@@ -3966,11 +3974,12 @@ should not spend it again.
 ### W27 — the WLAN ber stage reads the receiver's curve at no processing gain; the reference picks the curve by the transmission's rate and adds 10 log10(11e6 / rate)
 
 - **Module:** wireless
-- **Status:** open 2026-12-23, VERIFIED. Both sides were read by hand: `wlan_ber.ps.c` in full,
-  and our stage, its caller and the station builder. The disagreement was measured on this
-  machine. Nothing was changed: the brief for the ns-3 error-model import keeps the reference's
-  ber stage the default as it stands, and fixing this moves every WLAN result near the reception
-  threshold.
+- **Status:** closed 2026-12-23 by fix (branch `sim/w27-wlan-ber`), VERIFIED. Both sides were
+  read by hand: `wlan_ber.ps.c` in full, and our stage, its caller and the station builder. The
+  disagreement was measured on this machine, and so was the fix. Filed open the same day on
+  `sim/ns3-mobility-errors`, where the brief for the ns-3 error-model import kept the default as
+  it stood. The owner's coordinator then ruled that a 1:1 deviation in the default is a defect,
+  whatever it does to pinned numbers.
 - **Reference:** `~/opnet_std/pipeline_stages/wlan_ber.ps.c`:
   - `:56-57`: the TRANSMISSION's data rate (`OPC_TDA_RA_TX_DRATE`, which `wlan_txdel` sets per
     packet) chooses the modulation through `wlan_modulation_get`;
@@ -3996,7 +4005,7 @@ should not spend it again.
   - At 1, 2 and 5.5 Mbit/s ours reads its curve 10.41, 7.40 and 3.01 dB lower than the
     reference.
   - At 5.5 and 11 Mbit/s ours reads `dpsk` where the reference reads `cck_55` and `cck_11`.
-    Those two curves are the reference's modulation files and are not in this tree.
+    Those two curves are the reference's modulation files and were not in this tree.
   - At the OFDM rates ours reads `dpsk` where the reference reads bpsk..qam64.
   - At 1 Mbit/s and 6.6 dB ours gives `0.5 exp(-10^0.66)` = 5.2e-3 per bit; the reference gives
     dpsk at 17.0 dB, below 1e-12. MEASURED 2026-12-23, Debug build with ASan and UBSan, GCC
@@ -4008,11 +4017,109 @@ should not spend it again.
   or 5.5 Mbit/s. There ours drops frames, and `Wireless Lan.Retransmission Attempts (packets)`
   and the data dropped rise where the reference's do not. Above that band both bit error ratios are
   negligible and the two agree, which is why no validation case has shown it.
-- **Tests:** `netlab_wireless_tests "[W27]"` ("W27: the default ber stage takes the receiver's
-  processing gain, 0 dB, where the reference computes 10 log10(11e6 / rate)") records the
-  stage-level fact. "under ns-3's model a link near the reception threshold loses frames at 11
-  Mbit/s and none at 1" records the scenario. Both assert what the default does NOW, so a fix
-  must change them.
+- **Fixed.** `sim/modules/wireless/src/pipeline.cpp` (`stages::wlan_ber`,
+  `wlan_modulation_name`, `wlan_processing_gain_db`) ports the stage, citing its lines, and
+  `error_rate::ber_stage` installs it for `Model::Reference`. Every rate it handles is ported: the
+  slot `(int) (rate / 1e6) % 55`, the dpsk default, `cck_55` at 5 and `cck_11` at 11, the eight
+  OFDM rates, the gain below 6 Mbit/s and at exactly 11 Mbit/s. It reads the curves by name from
+  the scenario's table, as `op_tbl_modulation_get` does. That table is now the reference's own:
+  the nineteen shipped `models/std/wireless/*.md.m`, decoded by `sim/tools/opnet/md_tables.py`
+  into `sim/modules/netmodel/src/modulation_reference_tables.cpp` with a provenance header, and
+  looked up without interpolation. That lookup is the kernel's `op_tbl_mod_ber` rule, MEASURED in
+  a reference simulation over 11 147 lookups (`sim/docs/netmodel.md` section 1.4). Our textbook
+  `fsk` is kept beside them, the one name of the old set the reference does not ship.
+  What it moved, all measured 2026-12-23 in the Debug build with ASan and UBSan, GCC 15.2.0:
+  - **The 1110 m / 1 Mbit/s case: 0 of 198 delivered with 300 retries -> 198 of 198 with 0**,
+    which is what the reference's curve gives (its `dpsk` at 17.0 dB is exactly 0). At 11 Mbit/s,
+    0 with 690 retries -> 5 with 701 (`sim/docs/wireless.md` section 13.6).
+  - **Unit pins, each moved towards the reference and annotated where it stands.** In
+    `test_pipeline.cpp`, the ber case's SNR goes 4 dB -> -6 dB so that the reference's curve still
+    gives a countable ratio. In `test_medium.cpp`, the distance cliff is now the -95 dBm threshold
+    at 1244 m: 40 of 40 to 1200 m and 0 from 1300 m, where it was the SNR's at about 900 m. The
+    interference case runs at 11 Mbit/s, and a new section pins that a 1 Mbit/s frame survives an
+    equal-power interferer under the 10.41 dB gain; W19's missing receiver lock is why both frames
+    survive here. In `test_error_rate.cpp`, the two cases below assert the port.
+  - **Doc figures.** The Rayleigh scenario goes 152 retries -> 69 and the sweep fingerprint
+    595 477 -> 600 206 bytes (`sim/docs/wireless.md` sections 12.8 and 12.5). The default
+    fingerprints go 2 057 782 -> 2 371 510 bytes, and edge-of-range delivery 148 -> 1 072 MSDUs
+    (section 13.7). The 8-station window-structure run goes 103 155 -> 103 981 events
+    (section 5). The section 11 cost counts move by up to 1.9 % in events and 4.3 % in MSDUs
+    delivered, tabulated there. Section 6.1's DCF figures do not move (0.859557, 0.857576 and
+    0.819286 on both sides).
+  - **A case that never tested its name:** "MEASURE: wireless cost when nobody can decode"
+    delivered 1 323 MSDUs at 32 stations before the fix and 1 768 after. It was rebuilt with every
+    neighbour 1600 m away, and now asserts 0 delivered.
+  - **Validation:** no case with a reference column runs a radio: `wlan-dcf-two-station` is
+    `Pending`, and no registered case drives the wireless pipeline, so no validation statistic
+    can depend on the ber stage. `netlab_validate_suite` and the collisions gate passed on the
+    fixed tree (section 13.7).
+- **Tests:** `netlab_wireless_tests "[W27]"` ("W27: the default ber stage is wlan_ber.ps.c - the
+  curve by the transmission's rate, plus 10 log10(11e6 / rate) below 6 Mbit/s and at 11") checks
+  the curve, the gain and the ber at 161 SNRs for each of 18 rates, including the degenerate ones.
+  "under ns-3's model a link near the reception threshold loses frames at 11 Mbit/s and none at
+  1" asserts the 1110 m case. `netlab_netmodel_tests "[modulation]"` checks the tables against the
+  kernel, bit for bit.
+
+### W28 — netmodel's default modulation table is textbook formulas, interpolated; the reference's kernel reads its shipped tables, stepped
+
+- **Module:** netmodel
+- **Status:** open 2026-12-23, VERIFIED. The tables were read from the installation and the lookup
+  rule was measured in a reference simulation. Not fixed: switching netmodel's default moves every
+  netmodel radio result, and the brief that found this (W27) fixed the WLAN stage only. The fix is
+  in the tree, `ModulationTable::reference()`.
+- **Reference:** `~/opnet_std/pipeline_stages/dra_ber.ps.c:32` (`OPC_TDA_RA_RX_MOD`) and `:41`
+  (`op_tbl_mod_ber`): the radio pipeline's default `ber` stage reads the receiver channel's curve
+  through the kernel's table lookup. The curves are the shipped `models/std/wireless/<name>.md.m`. The lookup is the sample at
+  `(int) ((snr - ebno_min) / ebno_spacing)`, clamped, with no interpolation, MEASURED over 11 147
+  lookups (`sim/docs/netmodel.md` section 1.4,
+  `sim/validation/reference/netmodel-modulation/opnet.ref`).
+- **Ours:** `sim/modules/netmodel/src/network.cpp:165` gives every `Network` the table
+  `ModulationTable::standard()` (`sim/modules/netmodel/src/pipeline.cpp`, `standard()`). That
+  table is `ModulationCurve::theoretical()` for bpsk, qpsk, msk, dpsk, fsk, qam16 and qam64: closed
+  forms sampled every 0.5 dB from -20 to 40 dB and interpolated log-linearly.
+- **What differs:** the numbers, the zero, the interpolation and one name.
+  - **The numbers.** Over the reference's own sample points the largest gap is 0.049 decades for
+    bpsk, qpsk and msk, 0.26 for dpsk, 1.01 for qam16 and 1.31 for qam64.
+  - **The zero.** The reference's tables are exactly 0 from 14.32 dB (bpsk, qpsk, msk), 14.8 dB
+    (dpsk), 18.5 dB (qam16) and 22 dB (qam64). Ours stay positive to 40 dB. A positive ratio
+    spends a binomial draw on every segment, and a zero spends none (`sample_bit_errors`).
+  - **The interpolation.** Ours is log-linear and theirs steps.
+  - **The name.** `fsk` is ours alone; the reference ships `fsk2`, `fsk2_ncoh` and `fsk_ncoh`
+    (non-coherent `fsk_ncoh` is within 0.005 decades of our `fsk`).
+- **Observable:** the bit error ratio of every netmodel radio reception between about 0 and 25 dB
+  of effective SNR, and with it the error and accept counts there. Above the reference's zero, a
+  receiver's RNG stream position. The WLAN is not affected: its table has been the reference's
+  since W27.
+- **Tests:** `netlab_netmodel_tests "[modulation]"` checks the reference table against the kernel.
+  netmodel's `"standard modulation curves match committed reference values"` pins the textbook
+  set, and a fix moves it.
+
+### W29 — a receiver's processing gain defaults to 0 dB here; the reference's, when the attribute is left disabled, is the channel's bandwidth over its data rate
+
+- **Module:** netmodel
+- **Status:** open 2026-12-23, PLAUSIBLE. The reference's documentation and stage source were
+  read, and our side too. The reasoning stops at one point: whether the kernel writes the ratio or
+  its decibel value into `OPC_TDA_RA_PROC_GAIN` is not documented and needs a probe. Not fixed for
+  that reason.
+- **Reference:** `~/opnet_std/pipeline_stages/dra_ber.ps.c:35` and `:38`, with the
+  documentation: the radio receiver channel's `processing gain` is a toggle-double, disabled by
+  default (Wireless-07-07, the EMA attribute table: `processing gain`, `toggle double`,
+  `EMAC_DISABLED`). The channel-attribute documentation (Wireless-06-11) states: "When disabled,
+  the value of this attribute is assigned the channel's bandwidth divided by the channel's data
+  rate (bandwidth / data rate)." `dra_ber.ps.c:35` reads it as `OPC_TDA_RA_PROC_GAIN`, which the
+  TDA table documents in dB (Wireless-11-03), and `:38` adds it to the SNR.
+  `wlan_ber.ps.c:2-16` refers to the same thing: the kernel's processing gain "uses the
+  receiver's data rate setting".
+- **Ours:** `sim/modules/netmodel/src/instantiate.cpp:356` reads `processing gain` with a default
+  of 0.0, and `RxChannelAttrs::processing_gain_db` defaults to 0
+  (`sim/modules/netmodel/include/netlab/netmodel/pipeline.hpp`). `radio_ber` adds it as it stands.
+- **What differs:** a receiver that leaves the attribute at its default gets 0 dB here and the
+  bandwidth-to-rate gain there. For a 22 MHz channel at 1 Mbit/s that is 13.4 dB if the kernel
+  writes decibels, or 22 added to a decibel SNR if it writes the ratio. Either way it is a large
+  shift of the curve, and the shift varies with the rate.
+- **Observable:** every netmodel radio receiver with the default processing gain and a bandwidth
+  above its data rate. The WLAN is not affected, because `wlan_ber.ps.c` computes its own gain and
+  never reads this one (W27).
 
 ### T17 — the go-back-N resend does not write the retransmission count here
 
