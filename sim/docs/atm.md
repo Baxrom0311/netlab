@@ -65,7 +65,7 @@ and conditions are bound by name:
 
 | Process model | Role |
 |---|---|
-| `atm_switch` (`AtmSwitchProcess`) | the switch: one `AtmSwitch` fabric, one server per port |
+| `atm_switch` (`AtmSwitchProcess`) | the switch: one `AtmSwitch` fabric, one queue processor and transmitter per port, on the reference's cell-slot grid |
 | `atm_uni` (`AtmUniProcess`) | the ATM-attached host's AAL5 entity and line port |
 
 Everything else is a plain class, callable and testable without a simulation. That split is
@@ -425,19 +425,35 @@ half of open item 22.
 
 ### 8.1 `atm_switch`
 
-States `init` (forced), `idle`, `arrival` (forced), `lookup` (forced), `transmit` (forced).
-`init` reads the `SwitchSetup` installed for this module, adds the ports and cross-connects, and
-registers the per-port and per-class statistics with their dimensions and annotations. `lookup`
-is where a cell waits out its VP/VC lookup delay when the switch has one configured.
+States `init` (forced), `idle`, `arrival` (forced), `lookup` (forced), `dequeue` (forced),
+`transmit` (forced). `init` reads the `SwitchSetup` installed for this module, adds the ports and
+cross-connects, and registers the cell latency and the per-class cell loss ratios; the ten queue
+statistics are registered later, one queue at a time (section 9.3). `lookup` is where a cell waits
+out its VP/VC lookup delay, by default the reference's 1e-10 s for a VC-switched cell and 1e-11 s
+for a VP-switched one.
 
-Each port is a server. When it is idle and the queue is not empty it takes one cell, holds it for
-one cell time (424 bits over the port rate), and hands it to the link when the last bit has
-gone. So a hop costs one cell serialisation plus the link's propagation delay, plus the switch's
-lookup delay when it is configured. Measured over a three-switch PVC at OC-3 with 100 µs links
-and no lookup delay: the minimum cell delay is 410.905 µs, which is 4 × 100 µs + 4 × 2.726 µs,
-and the maximum is exactly one more cell time, the second cell of each two-cell PDU waiting
-behind the first. Measured again over the same three switches with `vc_lookup` at 6 µs: the floor
-is 428.905 µs, exactly 18 µs more, which is the delay once per hop and nothing else.
+**Each port sends on the reference's cell-slot grid (finding K94, closed 2026-12-23).** A port is
+the reference's queue processor in front of a point-to-point transmitter. A cell that joins the
+queue of an idle processor is taken at once, and handed to the transmitter at the next whole cell
+time counted from the previous departure (`ams_qm_dequeue_time_get`,
+`atm/ams_qm_support.ex.c:594-651`; `ams_atm_sw_extract_and_send_immediate`,
+`atm/ams_atm_sw_v3.pr.c:5002-5050`). Each dequeue schedules the next at its own service
+completion, one cell time later, which becomes the previous departure
+(`ams_atm_sw_cell_dequeue_schedule`, `:3176-3236`); a cell queued before it leaves at it, and an
+empty queue makes the processor idle (`utilities/oms/oms_qm.ex.c:3437-3459`, `:1211-1216`). The
+slot arithmetic is the reference's, in double seconds counted from t = 0, so a port's departures
+fall on whole multiples of its cell time and do not accumulate the kernel's picosecond rounding of
+2726337 ps a cell; the transmitter then clocks the cell out in that rounded cell time, as it does
+for the reference's own switch run through this kernel. Until 2026-12-23 a port took a cell the
+moment it was free and the cell left one rounded cell time later.
+
+So a hop costs the lookup, the wait for the next slot, one cell serialisation and the link's
+propagation delay. Measured over a three-switch PVC at OC-3 with 100 µs links and the default
+lookup: the smallest cell delay is 412.706 µs and the largest 418.107 µs, where the bare
+journey, 4 × 100 µs + 4 × 2.726 µs, is 410.905 µs, and every cell's delay is the one the slot grid
+predicts for it to 5 ns. With `vc_lookup` at 6 µs the smallest rises by 16.770 µs and not by
+3 × 6 µs, because the slot wait each cell then has is different (both were 410.905 µs and exactly
+18 µs more before the grid, with no lookup by default).
 
 **The fabric delay (A7).** On top of whichever lookup delay applies, the reference charges every
 cell `1 / Switching Speed` seconds, the switching speed being an attribute in cells per second
@@ -448,7 +464,9 @@ and agreed with ours before the attribute existed; a configured one did not. `Sw
 carries it and `switch_delay()` is the whole time a cell is held. Measured on the same
 three-switch scenario the lookup-delay figures above come from, with `Switching Speed` at
 250 000 cells/s and no lookup delay at all: the floor rises by exactly 12 µs, which is 3 × 4 µs,
-the delay once per switch and nothing else (Debug build, ASan+UBSan, GCC 15, 2026-12-20).
+the delay once per switch and nothing else (Debug build, ASan+UBSan, GCC 15, 2026-12-20). On the
+slot grid and over the default lookup it rises by 14.712 µs, each cell's delay again the one the
+grid predicts (Debug build, ASan+UBSan, GCC 15.2, 2026-12-23, branch `sim/atm-k94-k95`).
 
 `arrive` does, in order: bounds and format check; count received, 424 bits; resolve the
 connection (unknown or released → drop, no CLR change); count the cell as offered to its class;
@@ -553,7 +571,7 @@ per-class names); and its global counters are process-wide rather than per node.
 Indexed in the order CBR, RT_VBR, NRT_VBR, ABR, UBR: `ATM.<TAG> Cell Delay (sec)`,
 `ATM.<TAG> Cell Delay Variation`, `ATM.<TAG> Cell Loss Ratio`.
 
-### 9.3 Per switch port (F14)
+### 9.3 Per switch queue (F14)
 
 `ATM Switch.Cell Latency (secs)` — note "secs", not "sec" —
 `ATM Switch.Traffic Sent (packets/sec)`, `... Sent (bits/sec)`, `... Received (packets/sec)`,
@@ -561,14 +579,26 @@ Indexed in the order CBR, RT_VBR, NRT_VBR, ABR, UBR: `ATM.<TAG> Cell Delay (sec)
 `ATM Switch.Buffer Usage (packets)`, `... (bytes)`, `ATM Switch.Queuing Delay (sec)`,
 `ATM Switch.Queue Delay Deviation (sec)`.
 
-The names are the reference's, letter for letter. The **dimension** is not, and the title of this
-section overstates what was reproduced:
+The names are the reference's, letter for letter, and since 2026-12-23 so are the meanings and
+the dimension of the ten other than `Cell Latency` (findings K94 and K95, closed):
 
-* In the reference the ten statistics other than `Cell Latency` are registered per **queue** —
-  the dimension string names the port, the buffer pool and the queue index — so a port with ten
-  per-VC queues has ten instances of each. Ours are registered per **port**, with the port as the
-  dimension and an annotation of our own. A reader looking for one queue's buffer occupancy will
-  not find it.
+* They are registered per **queue**, a port's queue of one service category -- the reference's
+  per-class buffer -- when a cell is first offered to it (`ams_atm_sw_v3.pr.c:4139`, `:4599-4718`),
+  so the dimensions are numbered in the order the queues were first used. Each is annotated
+  `Port [<port>] : Per Class Buffer : <CLASS> Queue` and renamed `<scheme> <name> <annotation>`, as
+  the reference does. A queue nothing has reached writes nothing; until 2026-12-23 they were per
+  port, and every port's buffer statistics wrote 0 at t = 0.
+* `Queuing Delay` is each cell's own wait, from joining the queue to its dequeue slot, and `Queue
+  Delay Deviation` is that wait's distance from the mean of the waits before it, with
+  `OPC_DBL_INVALID` as the first sample (`oms_stat_point_deviance_obtain`). Both are written at the
+  dequeue, beside `Traffic Sent`; `Traffic Received` and `Buffer Usage` are written as a cell joins
+  the queue. A cell the queue drops is counted as dropped and as received there; one lost before
+  any queue (unknown or released VC, the policer, a port the switch lacks) is in no queue
+  statistic, only in its class's cell loss ratio, as in the reference, whose policer is in its
+  translator.
+* `[atmcompare]` in `sim/modules/refport/tests/test_atm_models.cpp` runs the reference's switch and
+  this one on the same cells and asserts all ten series of both queues identical, sample for
+  sample.
 * `Traffic Sent`, `Traffic Received`, `Traffic Dropped` and `Cell Latency` also exist in the
   reference as *undimensioned* whole-device statistics of its ATM **cloud** node (registered at
   index 0), which is a different device from a switch with ports. Ours at index 0 is port 0 only.
@@ -577,19 +607,10 @@ section overstates what was reproduced:
   measurement, from the cell's arrival on an input port to its last bit leaving an output port.
   A comparison of the two series is meaningless whatever the name says.
 
-One thing in this group is deliberately **not** the variance: `Queue Delay Deviation (sec)` is a
-standard deviation, because its name carries the unit `(sec)` and a variance of a delay is not in
-seconds. The reference hands this series to its shared queue-manager library under a "queuing
-delay jitter" selector. **That library is NOT a header and a binary** -- corrected 2026-12-18:
-`~/opnet_std/std/utilities/oms/oms_qm.ex.c` is 185 KB of source and "jitter" appears in it, so
-what it computes can be read and this is an open finding rather than an unknown. The name was
-followed instead of guessing, which may still turn out to be right. The AAL's `Delay
-Variation` names, which carry no unit, are the variance - see 9.1.
-
-Open item 21. The reference's "jitter" was read and run on 2026-12-23. It is the distance of each
-wait from the mean of the waits before it, and its first sample is the sentinel `OPC_DBL_INVALID`.
-So it is not a standard deviation. That is finding K95 (b), next to four other differences of
-meaning in this group, all measured on the same cells.
+Open item 21, narrowed to `Cell Latency`. `Queue Delay Deviation (sec)` was a running standard
+deviation here until 2026-12-23, chosen from the name. The reference's "queuing delay jitter" was
+read and run that day: the point deviance above, not a standard deviation (finding K95 (b)). The
+AAL's `Delay Variation` names, which carry no unit, are the variance - see 9.1.
 
 ### 9.4 Per VC
 
@@ -849,9 +870,9 @@ the builder's, plus both reviews' own suites, measured on the merged tree: (Coun
 | padding table, length-check invariants, loss scenarios | `test_aal5.cpp` |
 | 0.081 vs 0.082 burst tolerance, `ADADADAD`, period-3 trace, MBS edge | `test_gcra.cpp` |
 | 0 CBR waits over one slot in 300 slots | `test_queueing.cpp` |
-| 410.905 µs floor over three switches, 428.905 µs with a 6 µs VC lookup | `test_endtoend.cpp` |
+| 412.706 µs smallest and 418.107 µs largest over three switches, + 16.770 µs with a 6 µs VC lookup (410.905 µs and + 18 µs before the slot grid, K94) | `test_endtoend.cpp` |
 | the smallest and largest SDU, a zero-length run, a port with no rate, a switch with no ports, the parser's value bounds, a next hop on an ICI | `test_edges.cpp` |
-| CBR worst 412 µs, UBR worst 237 ms, CLR 0 vs > 0.3 | `test_endtoend.cpp` |
+| CBR worst 626.000 µs under RR and 520.000 µs under PQ (626.726 and 520.726 µs before the slot grid, K94), UBR worst 237 ms, CLR 0 vs > 0.3 | `test_endtoend.cpp` |
 | 100 kB signature identical over 6 partition/thread combinations | `test_endtoend.cpp` |
 | 22 cells for a 1020-octet datagram, 23 when fragmented | `test_ipoveratm.cpp` |
 | 22 cells for a 1028-octet UDP/IP datagram, `UDP.Session Delay (sec)` to 5 ns | `test_udpoveratm.cpp` |
@@ -1198,7 +1219,11 @@ Said as plainly as what is.
     reference's letter for letter, but ten of the eleven are registered per queue there, with a
     dimension string naming the port, the buffer pool and the queue index. `Cell Latency (secs)`
     is worse than a dimension mismatch: in the reference it is a latency drawn from a configured
-    distribution, an input, and ours is a measurement. Section 9.3.
+    distribution, an input, and ours is a measurement. Section 9.3. **Narrowed 2026-12-23:** the
+    ten are per queue now, with the reference's meanings, and agree with its switch sample for
+    sample (findings K94 and K95, closed). `Cell Latency (secs)` is what remains: the reference
+    registers it only on a cloud node (`ams_atm_sw_v3.pr.c:3910`), and ours writes it on every
+    switch.
 22. **The discard thresholds are fractions of the port, not cell counts on the queue.** The
     reference compares an absolute cell count, strictly greater-than, against the occupancy of
     the VC's own queue; we compare a fraction, at-or-above, against the whole port's occupancy.
@@ -1288,10 +1313,11 @@ were found by both reviews and are recorded there once.
     the per-cell `std::map` insert and erase is one allocation each on the hot path. A small
     ring indexed by a per-cell slot would cost nothing. Related: now that a configured lookup
     delay really is charged, a cell waiting for its lookup when the run ends is in neither a
-    queue nor `in_flight_`, so `AtmSwitchProcess::cells_in_flight()` does not see it and the
+    queue nor on a port's wire, so `AtmSwitchProcess::cells_in_flight()` does not see it and the
     per-port identity `cells_in == cells_sent + cells_dropped` can be short by the cells in
-    lookup. With the default zero lookup delay there are none, which is why the end-to-end
-    conservation test still balances exactly.
+    lookup. The default lookup is the reference's 1e-10 s since 2026-12-23, so only a cell that
+    arrived in the last 100 ps of the run can be missed; the end-to-end conservation tests still
+    balance exactly.
 33. **The input port of an arriving cell is found by a linear scan of the port table.**
     `arrival_enter` walks `setup_->in_strm` looking for the stream the interrupt came in on, so a
     32-port switch compares up to 32 entries per cell. Measured per-cell cost does not blow up
@@ -1332,7 +1358,8 @@ were found by both reviews and are recorded there once.
     differs. The reference dimensions the ten statistics other than `Cell Latency` per **queue**;
     ours are per **port**. And `Cell Latency (secs)` is still a different quantity on each side —
     an input drawn from a distribution there, a measurement here. Section 9.3 states both, with
-    the evidence, and is the entry to trust.
+    the evidence, and is the entry to trust. **Narrowed 2026-12-23:** the dimension is per queue
+    now (finding K95, closed), and only `Cell Latency` survives (item 21).
 
     The lesson for the next fidelity check: **a statistic name that is assembled from parts at
     registration cannot be found by searching for the assembled name.** Grepping the install for
@@ -1474,7 +1501,13 @@ stations on 155.52 Mbit/s duplex links of 1 us. In `sim/modules/refport/tests/te
   queueing, ten statistics and the reference's own statistic sentinel are asserted.
 - `[atmcells][determinism]`: the same under 1, 2 and 4 threads. The models keep network-wide
   state, so they are refused across partitions.
-- `[atmcompare]`: the same cells through this module. Every difference became K94 or K95.
+- `[atmcompare]`: the same cells through this module. Every difference became K94 or K95, and
+  since both were fixed here (2026-12-23) the case asserts agreement: every cell reaches its sink
+  at the same picosecond on both sides, and all ten queue statistics of both queues are the same
+  series, sample for sample in time and value, the reference's deviation sentinel first. Run
+  against this module as it was before the fix, it fails 24 of its checks.
+- `[atmcompare][determinism]`: our side of that comparison, across 1, 2 and 4 partitions at 1,
+  2 and 4 threads, gives the serial run's arrivals and series.
 
 What it took, each piece on our side:
 1. `op_ima_obj_selfdesc_characteristic_get` is implemented, no longer refused. The node model's

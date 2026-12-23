@@ -11556,9 +11556,14 @@ should not spend it again.
   previous departure at 0. So a port's departures fall on whole multiples of its cell time
   counted from t = 0, and a cell that finds the port idle still waits for the next one. The cell
   is then handed to the point-to-point transmitter, which clocks it out.
-- **Ours:** `sim/modules/atm/src/proc_switch.cpp:191-207` (`start_port_if_idle`) dequeues on
-  arrival when the port is idle and holds the cell for one cell time;
-  `sim/modules/atm/src/switch.cpp:52-56` rounds that cell time to a whole picosecond.
+- **Ours:** `sim/modules/atm/src/proc_switch.cpp:238-292` (`extract_and_send`) is the
+  reference's extract handler and dequeue schedule, with `dequeue_time_get` at `:30-42` its slot
+  arithmetic, in double seconds; `:296-302` (`hand_to_transmitter`) clocks the cell out;
+  `:423-431` takes a cell at once when the port's processor is idle.
+  `sim/modules/atm/include/netlab/atm/switch.hpp:60-62` defaults the lookups to the reference's
+  1e-10 s and 1e-11 s. Until 2026-12-23 `start_port_if_idle` dequeued on arrival and held the
+  cell for one cell time, rounded to a whole picosecond (`sim/modules/atm/src/switch.cpp:52-56`),
+  and `vc_lookup` was 0.
 - **What differs:** (a) the wait for the slot. On the test's 155.52 Mbit/s ports (T =
   2.7263374 us), every cell reaches its sink later through the reference by the time from its
   arrival to the next slot: 131688 ps for each of the twenty cells of two bursts sharing a port,
@@ -11575,9 +11580,22 @@ should not spend it again.
   unshared port shows 1 there and never more than 0 here); and `ATM Switch.Queuing Delay`, which is
   never 0 there for a cell arriving off the grid.
 - **Tests:** `sim/modules/refport/tests/test_atm_models.cpp` `[atmcells]` asserts the grid on the
-  reference: every departure is a whole slot, slots 735-754 and 1102-1106. `[atmcompare]` asserts
-  (a), (b), (c) and the buffer peaks against `sim/modules/atm` on the same cells. Debug build, ASan and
-  UBSan, GCC 15.2.
+  reference: every departure is a whole slot, slots 735-754 and 1102-1106. `[atmcompare]`
+  asserted (a), (b), (c) and the buffer peaks against `sim/modules/atm` on the same cells; it now
+  asserts that both sides agree, and fails 24 of its checks against the module as it was.
+  `[atmcompare][determinism]` runs our side over 1, 2 and 4 partitions and threads. Debug build,
+  ASan and UBSan, GCC 15.2.
+- **Closed:** every pin the fix moved in `sim/modules/atm/tests` moved toward the reference's
+  column, and none away. Each now asserts every cell's delay against what the reference's slot
+  grid gives those cells (`slotted_chain_delays` in `sim/modules/atm/tests/atmnet.hpp`), where it
+  used to assert the bare journey. Smallest and largest over three switches 410.905 and 413.632 us
+  before, 412.706 and 418.107 us now. A 6 us VC lookup adds 16.770 us there (18 us before), 20 us
+  and 6 us on one switch add 20.113 and 6.070 us, and a 4 us fabric delay on three switches adds
+  14.712 us (12 us). The worst CBR cell behind a UBR backlog is 626.000 us under RR and 520.000 us
+  under PQ (626.726 and 520.726 us). IP over ATM takes 163.272 us (162.706), and UDP over ATM
+  164.763 us (162.706). The `vc_lookup` attribute's declared default is now 1e-10 s, so writing 0
+  over a configured lookup overrides it. No ATM case exists in `netlab_validate_suite`, so no
+  validation statistic moved (`sim/tools/opnet/validation_moves.py`, both reports, 0 moved).
 
 ### K95 — the switch's queue statistics share the reference's names and not its meaning
 
@@ -11594,13 +11612,14 @@ should not spend it again.
   queue, and `Oms_Dim_Stat_Reg` (`utilities/oms/oms_dim_stat_support.ex.c:87-186`) numbers the
   dimensions in the order the queues register, which is the order they are first used. `Traffic
   Received` is counted as a cell joins the output queue.
-- **Ours:** `sim/modules/atm/src/proc_switch.cpp:198-199` writes the running mean
-  (`sim/modules/atm/include/netlab/atm/queueing.hpp:189`) and the running standard deviation
-  (`sim/modules/atm/src/queueing.cpp:33-39`) at the dequeue.
-  `sim/modules/atm/src/proc_switch.cpp:268-272` counts `Traffic Received` on the input port,
-  `sim/modules/atm/src/proc_switch.cpp:210-235` writes `Traffic Sent` when the last bit leaves the
-  port, and `sim/modules/atm/src/proc_switch.cpp:108-117` registers all of them per port; the
-  buffer statistics write 0 at t = 0.
+- **Ours:** `sim/modules/atm/src/proc_switch.cpp:142-173` (`queue_stats`) registers the ten per
+  queue on first use, annotated and renamed as the reference does; `:255-278` writes the cell's
+  own wait, the point deviance with `OPC_DBL_INVALID` first, `Traffic Sent` and the buffer at the
+  dequeue; `:408-421` writes `Traffic Received`, `Traffic Dropped` and the buffer as a cell is
+  offered to its output queue. Until 2026-12-23 they were registered per port and the buffer
+  statistics wrote 0 at t = 0; the delay was the running mean and the deviation the running
+  standard deviation, both at the dequeue; `Traffic Received` was counted on the input port and
+  `Traffic Sent` when the last bit left the port.
 - **What differs:** (a) `Queuing Delay` is a per-cell sample there and a running mean here: the
   shared queue's last sample is its worst wait there (27.395 us) and under 0.6 of it here. (b)
   `Queue Delay Deviation` is the point deviance with the sentinel first there, and a standard
@@ -11615,8 +11634,16 @@ should not spend it again.
   traffic.
 - **Tests:** `sim/modules/refport/tests/test_atm_models.cpp` `[atmcompare]` asserts (a)-(e) on
   the same cells, including the reference's deviation sample by sample against the formula.
-  `[atmcells]` asserts the sentinel and the per-queue counts on the reference. Debug build, ASan
-  and UBSan, GCC 15.2.
+  `[atmcells]` asserts the sentinel and the per-queue counts on the reference. `[atmcompare]`
+  now asserts all ten series equal on both sides. Debug build, ASan and UBSan, GCC 15.2.
+- **Closed:** the pins the fix moved in `sim/modules/atm/tests` moved toward the reference. The
+  buffer statistics no longer write 0 at t = 0 (`test_edges.cpp`, citing `:4139`), and the
+  collected switch series are per queue (`atmnet.cpp`). A cell the policer or an unknown VC
+  loses no longer reaches a queue statistic, only its class's cell loss ratio, as in the
+  reference, whose policer is in its translator (`atm/ams_atm_trans_v3.pr.c:1173-1182`). The one
+  meaning not taken is `Cell Latency`: the reference registers it on a cloud node only
+  (`atm/ams_atm_sw_v3.pr.c:3910`), and ours writes it on every switch (`sim/docs/atm.md` open item
+  21).
 
 ### K79 — a library transceiver that leaves its rate to the link ran at our model's 100 Mbit/s whatever the link said
 
