@@ -1,6 +1,6 @@
 {
  "format_major": 1,
- "format_minor": 1,
+ "format_minor": 3,
  "name": "opnet_h323_devices",
  "description": "Device structures of the OPNET Modeler 14.5 h323 node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
  "node_models": [
@@ -699,7 +699,15 @@
      "src_module": "eth_tx_0_0",
      "dst_module": "mac_0_0",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_0_0_to_mac_0_0_stat",
@@ -707,7 +715,15 @@
      "src_module": "eth_rx_0_0",
      "dst_module": "mac_0_0",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_tx_1_0_to_mac_1_0_stat",
@@ -715,7 +731,15 @@
      "src_module": "eth_tx_1_0",
      "dst_module": "mac_1_0",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_1_0_to_mac_1_0_stat",
@@ -723,7 +747,15 @@
      "src_module": "eth_rx_1_0",
      "dst_module": "mac_1_0",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "IP Router"
@@ -1423,7 +1455,15 @@
      "src_module": "eth_tx_0_0",
      "dst_module": "mac_0_0",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_0_0_to_mac_0_0_stat",
@@ -1431,7 +1471,15 @@
      "src_module": "eth_rx_0_0",
      "dst_module": "mac_0_0",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_tx_1_0_to_mac_1_0_stat",
@@ -1439,7 +1487,15 @@
      "src_module": "eth_tx_1_0",
      "dst_module": "mac_1_0",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_1_0_to_mac_1_0_stat",
@@ -1447,7 +1503,15 @@
      "src_module": "eth_rx_1_0",
      "dst_module": "mac_1_0",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "IP Router"

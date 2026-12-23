@@ -76,6 +76,38 @@ TEST_CASE("regenerate sample.json", "[.][regen]") {
     REQUIRE(f.good());
 }
 
+TEST_CASE("json carries a statistic wire's triggers, and refuses them where the version cannot hold them",
+          "[model][json]") {
+    Model m = nlmtest::make_sample_model();
+    Connection& w = m.node_models[0].connections[2];
+    REQUIRE(w.kind == ConnKind::StatWire);
+    w.triggers = WireTriggers{.rising = false, .falling = false, .repeated = true, .zero_crossing = true,
+                              .low = 0.0, .high = 3.16e-13};
+    const auto back = json::from_json(json::to_json(m));
+    REQUIRE(back.has_value());
+    CHECK(*back == m);
+
+    // A wire that says nothing about its triggers is a minor-2 wire: both edges, nothing else.
+    const auto old = json::from_json(R"({"format_major": 1, "format_minor": 2, "name": "old",
+        "node_models": [{"name": "n",
+            "modules": [{"name": "a", "kind": "processor", "process_model": "p"},
+                        {"name": "z", "kind": "processor", "process_model": "p"}],
+            "connections": [{"name": "w", "kind": "statwire", "src_module": "a", "dst_module": "z",
+                             "src_stat": "s", "dst_stat": "0"}]}],
+        "process_models": [{"name": "p"}]})");
+    REQUIRE(old.has_value());
+    CHECK(old->node_models[0].connections[0].triggers == WireTriggers{});
+
+    m.format_minor = 2;
+    const auto refused = json::from_json(json::to_json(m));
+    REQUIRE_FALSE(refused.has_value());
+    CHECK(refused.error().path == "node_models[0].connections[2].triggers");
+    CHECK(refused.error().message.find("predates them") != std::string::npos);
+    // The same document with default triggers at minor 2 is an ordinary old document.
+    w.triggers = {};
+    CHECK(json::from_json(json::to_json(m)).has_value());
+}
+
 TEST_CASE("json carries a module's position, and refuses one the version cannot hold",
           "[model][json]") {
     Model m = nlmtest::make_sample_model();

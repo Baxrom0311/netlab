@@ -205,6 +205,21 @@ Model convert(Ctx& c, const fb::Model* root) {
                     co.dst_index = y->dst_index();
                     co.src_stat = cvt_str(c, y->src_stat());
                     co.dst_stat = cvt_str(c, y->dst_stat());
+                    co.triggers.rising = y->trig_rising();
+                    co.triggers.falling = y->trig_falling();
+                    co.triggers.repeated = y->trig_repeated();
+                    co.triggers.zero_crossing = y->trig_zero_crossing();
+                    if (y->trig_has_low()) co.triggers.low = y->trig_low();
+                    if (y->trig_has_high()) co.triggers.high = y->trig_high();
+                    // The position rule again: triggers other than the default in a document that
+                    // declares a minor before them were not written by this product.
+                    if (!co.triggers.is_default() && m.format_minor < kStatwireTriggerMinor) {
+                        P pf(c, "triggers");
+                        c.fail(ErrorCode::UnsupportedVersion,
+                               "a connection carries statistic-wire triggers in a document that declares "
+                               "format minor " + std::to_string(m.format_minor) +
+                               ", which predates them");
+                    }
                     n.connections.push_back(std::move(co));
                 }
             }

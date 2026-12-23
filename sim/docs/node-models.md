@@ -20,7 +20,7 @@ The driver and the extractor live outside this repository, under `~/netlab-oracl
 because the generated program is the reference's own output and may not enter the product. What
 enters the product is what the extractor prints: the module list, the process model each module
 runs, the stream wiring with its source and destination indices, the statistic wires with their
-source statistic and destination instat index, the transmitter and receiver channel counts, and
+source statistic, destination instat index and triggers, the transmitter and receiver channel counts, and
 the number of promoted attributes. Those are structural facts of the same kind as the packet field
 layouts and pipeline-stage orderings that `CONTRACT.md` already admits, and they are
 re-implemented in our own code, never copied.

@@ -217,6 +217,53 @@ TEST_CASE("the same document at format minor 1 loads", "[model][hostile][version
     CHECK(r->node_models[0].modules[0].y == 9.0);
 }
 
+// The same rule for a statistic wire's triggers (format minor 3, finding K115): a wire that says it
+// fires on its falling edge only is refused in a document that declares minor 2, and the same
+// wire with no trigger fields -- what a minor-2 writer produced -- reads as both edges.
+namespace {
+std::vector<std::uint8_t> one_wire_document(std::uint16_t minor, bool falling_only) {
+    flatbuffers::FlatBufferBuilder b;
+    auto pm = fb::CreateProcessModel(b, b.CreateString("p"));
+    std::vector<flatbuffers::Offset<fb::ProcessModel>> pms{pm};
+    std::vector<flatbuffers::Offset<fb::Module>> mods{
+        fb::CreateModule(b, b.CreateString("a"), fb::ModuleKind::Processor, b.CreateString("p")),
+        fb::CreateModule(b, b.CreateString("z"), fb::ModuleKind::Processor, b.CreateString("p"))};
+    const auto cn = b.CreateString("w");
+    const auto sm = b.CreateString("a");
+    const auto dm = b.CreateString("z");
+    const auto ss = b.CreateString("s");
+    const auto ds = b.CreateString("0");
+    std::vector<flatbuffers::Offset<fb::Connection>> cons{
+        falling_only ? fb::CreateConnection(b, cn, fb::ConnKind::StatWire, sm, 0, dm, 0, ss, ds, /*rising=*/false)
+                     : fb::CreateConnection(b, cn, fb::ConnKind::StatWire, sm, 0, dm, 0, ss, ds)};
+    auto nm = fb::CreateNodeModel(b, b.CreateString("n"), 0, 0, b.CreateVector(mods), b.CreateVector(cons));
+    std::vector<flatbuffers::Offset<fb::NodeModel>> nms{nm};
+    auto root = fb::CreateModel(b, kFormatMajor, minor, b.CreateString("doc"), 0, b.CreateVector(nms),
+                                b.CreateVector(pms));
+    return finish(b, root);
+}
+}  // namespace
+
+TEST_CASE("a statistic wire's triggers in a document that predates them are refused", "[model][hostile][version]") {
+    const auto r = load(one_wire_document(2, true));
+    REQUIRE_FALSE(r.has_value());
+    CHECK(r.error().code == ErrorCode::UnsupportedVersion);
+    CHECK(r.error().path == "node_models[0].connections[0].triggers");
+    CHECK(r.error().message.find("predates them") != std::string::npos);
+    const auto ok = load(one_wire_document(kStatwireTriggerMinor, true));
+    REQUIRE(ok.has_value());
+    CHECK_FALSE(ok->node_models[0].connections[0].triggers.rising);
+    CHECK(ok->node_models[0].connections[0].triggers.falling);
+}
+
+TEST_CASE("a minor-2 statistic wire reads as both edges", "[model][hostile][version]") {
+    const auto r = load(one_wire_document(2, false));
+    REQUIRE(r.has_value());
+    CHECK(r->node_models[0].connections[0].triggers == WireTriggers{});
+    CHECK(r->node_models[0].connections[0].triggers.rising);
+    CHECK(r->node_models[0].connections[0].triggers.falling);
+}
+
 // A minor-0 document whose modules carry NO position is an ordinary old document and opens.
 TEST_CASE("a document that predates positions opens with its modules unplaced",
           "[model][hostile][version]") {

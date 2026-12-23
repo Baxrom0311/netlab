@@ -1,6 +1,7 @@
 #pragma once
 // In-memory representation of a NetLab model (.nlm). Plain value types; no FlatBuffers here.
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -20,7 +21,11 @@ inline constexpr std::uint16_t kFormatMajor = 1;
 // minor-0 document (its modules simply carry no position) and an older build opens one of ours
 // (it does not see the two coordinates). The writer always stamps the CURRENT minor, which is
 // what "read the old, write the new" means here - see sim/docs/model-authoring.md 4a.
-inline constexpr std::uint16_t kFormatMinor = 2;
+//
+// Raised to 3 when a statistic wire learnt to carry its triggers (`Connection::triggers`, finding
+// K115): which changes of the source statistic interrupt the destination. Before it every wire
+// fired on both edges, which is what a minor-2 document still reads as.
+inline constexpr std::uint16_t kFormatMinor = 3;
 // The first minor in which `Module::has_position` means anything. A document that declares a
 // minor below this and carries a placed module is REFUSED by the loader rather than patched: the
 // version and the fields have to agree, which is the rule `kFsmEncodingVersion` lives by.
@@ -28,6 +33,10 @@ inline constexpr std::uint16_t kModulePositionMinor = 1;
 // The first minor in which `Model::streams` means anything, by the same rule: a document that
 // declares a lower minor and carries an inter-node stream is refused rather than patched.
 inline constexpr std::uint16_t kInterNodeStreamMinor = 2;
+// The first minor in which a statistic wire's `triggers` mean anything. A document that declares a
+// lower minor and carries a wire whose triggers are not the default (both edges, nothing else) is
+// refused rather than patched, by the same rule.
+inline constexpr std::uint16_t kStatwireTriggerMinor = 3;
 
 // Hard limits enforced by validator/loader (hostile-input protection).
 inline constexpr int kMaxValueDepth = 32;
@@ -126,6 +135,23 @@ struct Module {
     bool operator==(const Module&) const = default;
 };
 
+// What a statistic wire fires on: the reference's six statistic-wire triggers, as its node editor
+// and `op_ima_obj_attr_get` name them ("rising edge trigger" ... "high threshold trigger"). A
+// threshold is a value when its trigger is enabled and absent when it is disabled
+// (OPC_BOOLDBL_DISABLED at run time). The default is a new wire's: both edges and nothing else.
+// The reference stores the six as one bit set, OPC_TRIG_* in opnet_constants.h:141-147;
+// sim/tools/opnet/nodelib_import.py decodes it.
+struct WireTriggers {
+    bool rising = true;
+    bool falling = true;
+    bool repeated = false;
+    bool zero_crossing = false;
+    std::optional<double> low;   // low threshold trigger
+    std::optional<double> high;  // high threshold trigger
+    bool is_default() const { return *this == WireTriggers{}; }
+    bool operator==(const WireTriggers&) const = default;
+};
+
 struct Connection {
     std::string name;
     ConnKind kind = ConnKind::Stream;
@@ -135,6 +161,9 @@ struct Connection {
     std::int32_t dst_index = 0;
     std::string src_stat;  // StatWire only
     std::string dst_stat;  // StatWire only
+    // StatWire only (format minor 3, finding K115). Last, so that the positional initialisers of
+    // the fields above keep their meaning.
+    WireTriggers triggers{};
     bool operator==(const Connection&) const = default;
 };
 

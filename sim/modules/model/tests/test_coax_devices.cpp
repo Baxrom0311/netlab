@@ -244,6 +244,42 @@ TEST_CASE("each coax device is built with the reference's bus transceiver object
         CHECK(inst->bus_wires.size() == 2 * rx);
         for (const auto& pw : inst->bus_wires)
             CHECK((pw.stat == "bus receiver.busy" || pw.stat == "bus receiver.collision status"));
+        // Each wire fires on what the .nd.m says it does (finding K115). Collision status reaches
+        // the MAC by its high threshold of 1 alone (trigger bit set 0x10, OPC_TRIG_HIGH_THRESH),
+        // the carrier reaches the deference process on both edges (0x3), and the MAC's `Frame
+        // Waiting` and the deference process's `Deference Variable` on their falling edge only
+        // (0x2) -- the decoding the K88 probe checked for stat_0 (sim/tools/opnet/probes/
+        // k88-k89-bus/run.txt: "rising=0 falling=1").
+        for (const auto& pw : inst->bus_wires) {
+            INFO(pw.name << " " << pw.stat);
+            if (pw.stat == "bus receiver.collision status") {
+                CHECK_FALSE(pw.triggers.rising);
+                CHECK_FALSE(pw.triggers.falling);
+                CHECK(pw.triggers.high == 1.0);
+                CHECK_FALSE(pw.triggers.low_enabled());
+            } else {
+                CHECK(pw.triggers.rising);
+                CHECK(pw.triggers.falling);
+                CHECK_FALSE(pw.triggers.high_enabled());
+            }
+        }
+        std::size_t falling_only = 0;
+        for (const auto& c : nm.connections) {
+            if (c.kind != model::ConnKind::StatWire || c.src_stat.starts_with("[")) continue;
+            const process::ProcessorModule* src = w.net->module(inst->module(c.src_module));
+            REQUIRE(src != nullptr);
+            for (const auto& ow : src->out_statwires()) {
+                if (ow.src_stat != c.src_stat || ow.dest_module != inst->module(c.dst_module)) continue;
+                INFO(c.name << " " << c.src_stat);
+                CHECK((c.src_stat == "Ethcoax.Frame Waiting" || c.src_stat == "Ethcoax.Deference Variable"));
+                CHECK_FALSE(ow.trig.rising);
+                CHECK(ow.trig.falling);
+                CHECK(w.net->attr(ow.wire, "rising edge trigger") == process::AttrValue{std::string("disabled")});
+                CHECK(w.net->attr(ow.wire, "falling edge trigger") == process::AttrValue{std::string("enabled")});
+                ++falling_only;
+            }
+        }
+        CHECK(falling_only == 2 * rx);
     }
 }
 

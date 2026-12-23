@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <limits>
+#include <string_view>
 
 #include <nlohmann/json.hpp>
 
@@ -276,9 +277,18 @@ std::string to_json(const Model& m, int indent) {
                              {"x", x.x}, {"y", x.y}, {"has_position", x.has_position}});
         o["modules"] = std::move(mods);
         J cons = J::array();
-        for (const auto& c : n.connections)
-            cons.push_back(J{{"name", c.name}, {"kind", to_name(c.kind, kConnKinds)}, {"src_module", c.src_module}, {"src_index", c.src_index},
-                             {"dst_module", c.dst_module}, {"dst_index", c.dst_index}, {"src_stat", c.src_stat}, {"dst_stat", c.dst_stat}});
+        for (const auto& c : n.connections) {
+            J cj{{"name", c.name}, {"kind", to_name(c.kind, kConnKinds)}, {"src_module", c.src_module}, {"src_index", c.src_index},
+                 {"dst_module", c.dst_module}, {"dst_index", c.dst_index}, {"src_stat", c.src_stat}, {"dst_stat", c.dst_stat}};
+            // A statistic wire always says what it fires on; a stream has no triggers to say.
+            if (c.kind == ConnKind::StatWire) {
+                const WireTriggers& tr = c.triggers;
+                cj["triggers"] = J{{"rising", tr.rising}, {"falling", tr.falling}, {"repeated", tr.repeated},
+                                   {"zero_crossing", tr.zero_crossing}, {"low", tr.low ? J(*tr.low) : J(nullptr)},
+                                   {"high", tr.high ? J(*tr.high) : J(nullptr)}};
+            }
+            cons.push_back(std::move(cj));
+        }
         o["connections"] = std::move(cons);
         nms.push_back(std::move(o));
     }
@@ -413,7 +423,8 @@ std::expected<Model, Error> from_json(std::string_view text) {
             const J& cons = get_arr(n, "connections", ip, empty);
             for (std::size_t k = 0; k < cons.size(); ++k) {
                 const auto cp = idx(sub(ip, "connections"), k);
-                const J& x = as_obj(cons[k], cp, {"name", "kind", "src_module", "src_index", "dst_module", "dst_index", "src_stat", "dst_stat"});
+                const J& x = as_obj(cons[k], cp, {"name", "kind", "src_module", "src_index", "dst_module", "dst_index", "src_stat", "dst_stat",
+                                                  "triggers"});
                 Connection c;
                 c.name = get_str(x, "name", cp);
                 c.kind = get_enum(x, "kind", cp, kConnKinds, ConnKind::Stream);
@@ -423,6 +434,24 @@ std::expected<Model, Error> from_json(std::string_view text) {
                 c.dst_index = get_i32(x, "dst_index", cp);
                 c.src_stat = get_str(x, "src_stat", cp);
                 c.dst_stat = get_str(x, "dst_stat", cp);
+                // Absent: a document written before minor 3, whose wires all fired on both edges.
+                if (const J* tj = find(x, "triggers")) {
+                    const auto tp = sub(cp, "triggers");
+                    const J& to = as_obj(*tj, tp, {"rising", "falling", "repeated", "zero_crossing", "low", "high"});
+                    c.triggers.rising = get_bool(to, "rising", tp, true);
+                    c.triggers.falling = get_bool(to, "falling", tp, true);
+                    c.triggers.repeated = get_bool(to, "repeated", tp, false);
+                    c.triggers.zero_crossing = get_bool(to, "zero_crossing", tp, false);
+                    for (const char* k : {"low", "high"}) {
+                        const J* v = find(to, k);
+                        if (v == nullptr || v->is_null()) continue;
+                        if (!v->is_number()) throw JErr{sub(tp, k), "expected number or null"};
+                        (std::string_view(k) == "low" ? c.triggers.low : c.triggers.high) = v->get<double>();
+                    }
+                    if (!c.triggers.is_default() && m.format_minor < kStatwireTriggerMinor)
+                        throw JErr{tp, "a connection carries statistic-wire triggers in a document that declares "
+                                       "format minor " + std::to_string(m.format_minor) + ", which predates them"};
+                }
                 nm.connections.push_back(std::move(c));
             }
             m.node_models.push_back(std::move(nm));

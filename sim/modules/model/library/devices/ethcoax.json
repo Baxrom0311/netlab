@@ -1,6 +1,6 @@
 {
  "format_major": 1,
- "format_minor": 1,
+ "format_minor": 3,
  "name": "opnet_ethcoax_devices",
  "description": "Device structures of the OPNET Modeler 14.5 ethcoax node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
  "node_models": [
@@ -1715,7 +1715,15 @@
      "src_module": "mac0",
      "dst_module": "defer0",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_40",
@@ -1723,7 +1731,15 @@
      "src_module": "bus_rx_0_0",
      "dst_module": "defer0",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_01",
@@ -1731,7 +1747,15 @@
      "src_module": "mac1",
      "dst_module": "defer1",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_41",
@@ -1739,7 +1763,15 @@
      "src_module": "bus_rx_1_0",
      "dst_module": "defer1",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_10",
@@ -1747,7 +1779,15 @@
      "src_module": "defer0",
      "dst_module": "mac0",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_30",
@@ -1755,7 +1795,15 @@
      "src_module": "bus_rx_0_0",
      "dst_module": "mac0",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_20",
@@ -1763,7 +1811,15 @@
      "src_module": "bus_tx_0_0",
      "dst_module": "mac0",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_11",
@@ -1771,7 +1827,15 @@
      "src_module": "defer1",
      "dst_module": "mac1",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_31",
@@ -1779,7 +1843,15 @@
      "src_module": "bus_rx_1_0",
      "dst_module": "mac1",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_21",
@@ -1787,7 +1859,15 @@
      "src_module": "bus_tx_1_0",
      "dst_module": "mac1",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "IP Router"
@@ -4191,7 +4271,15 @@
      "src_module": "mac0",
      "dst_module": "defer0",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_40",
@@ -4199,7 +4287,15 @@
      "src_module": "bus_rx_0_0",
      "dst_module": "defer0",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_01",
@@ -4207,7 +4303,15 @@
      "src_module": "mac1",
      "dst_module": "defer1",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_41",
@@ -4215,7 +4319,15 @@
      "src_module": "bus_rx_1_0",
      "dst_module": "defer1",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_10",
@@ -4223,7 +4335,15 @@
      "src_module": "defer0",
      "dst_module": "mac0",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_30",
@@ -4231,7 +4351,15 @@
      "src_module": "bus_rx_0_0",
      "dst_module": "mac0",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_20",
@@ -4239,7 +4367,15 @@
      "src_module": "bus_tx_0_0",
      "dst_module": "mac0",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_11",
@@ -4247,7 +4383,15 @@
      "src_module": "defer1",
      "dst_module": "mac1",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_31",
@@ -4255,7 +4399,15 @@
      "src_module": "bus_rx_1_0",
      "dst_module": "mac1",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_21",
@@ -4263,7 +4415,15 @@
      "src_module": "bus_tx_1_0",
      "dst_module": "mac1",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "IP Router"
@@ -5923,7 +6083,15 @@
      "src_module": "mac0",
      "dst_module": "defer0",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_40",
@@ -5931,7 +6099,15 @@
      "src_module": "bus_rx_0_0",
      "dst_module": "defer0",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_10",
@@ -5939,7 +6115,15 @@
      "src_module": "defer0",
      "dst_module": "mac0",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_30",
@@ -5947,7 +6131,15 @@
      "src_module": "bus_rx_0_0",
      "dst_module": "mac0",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_20",
@@ -5955,7 +6147,15 @@
      "src_module": "bus_tx_0_0",
      "dst_module": "mac0",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "IP Router"
@@ -8303,7 +8503,15 @@
      "src_module": "mac0",
      "dst_module": "defer0",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_40",
@@ -8311,7 +8519,15 @@
      "src_module": "bus_rx_0_0",
      "dst_module": "defer0",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_10",
@@ -8319,7 +8535,15 @@
      "src_module": "defer0",
      "dst_module": "mac0",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_30",
@@ -8327,7 +8551,15 @@
      "src_module": "bus_rx_0_0",
      "dst_module": "mac0",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_20",
@@ -8335,7 +8567,15 @@
      "src_module": "bus_tx_0_0",
      "dst_module": "mac0",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "IP Router"
@@ -9995,7 +10235,15 @@
      "src_module": "mac0",
      "dst_module": "defer0",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_40",
@@ -10003,7 +10251,15 @@
      "src_module": "bus_rx_0_0",
      "dst_module": "defer0",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_10",
@@ -10011,7 +10267,15 @@
      "src_module": "defer0",
      "dst_module": "mac0",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_30",
@@ -10019,7 +10283,15 @@
      "src_module": "bus_rx_0_0",
      "dst_module": "mac0",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_20",
@@ -10027,7 +10299,15 @@
      "src_module": "bus_tx_0_0",
      "dst_module": "mac0",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "IP Router"
@@ -12375,7 +12655,15 @@
      "src_module": "mac0",
      "dst_module": "defer0",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_40",
@@ -12383,7 +12671,15 @@
      "src_module": "bus_rx_0_0",
      "dst_module": "defer0",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_10",
@@ -12391,7 +12687,15 @@
      "src_module": "defer0",
      "dst_module": "mac0",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_30",
@@ -12399,7 +12703,15 @@
      "src_module": "bus_rx_0_0",
      "dst_module": "mac0",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_20",
@@ -12407,7 +12719,15 @@
      "src_module": "bus_tx_0_0",
      "dst_module": "mac0",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "IP Router"
@@ -14703,7 +15023,15 @@
      "src_module": "mac_0",
      "dst_module": "defer_0",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_4",
@@ -14711,7 +15039,15 @@
      "src_module": "bus_rx_0",
      "dst_module": "defer_0",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_5",
@@ -14719,7 +15055,15 @@
      "src_module": "mac_1",
      "dst_module": "defer_1",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_9",
@@ -14727,7 +15071,15 @@
      "src_module": "bus_rx_1",
      "dst_module": "defer_1",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_010",
@@ -14735,7 +15087,15 @@
      "src_module": "mac_10",
      "dst_module": "defer_10",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_410",
@@ -14743,7 +15103,15 @@
      "src_module": "bus_rx_10",
      "dst_module": "defer_10",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_011",
@@ -14751,7 +15119,15 @@
      "src_module": "msc_11",
      "dst_module": "defer_11",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_411",
@@ -14759,7 +15135,15 @@
      "src_module": "bus_rx_11",
      "dst_module": "defer_11",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_08898",
@@ -14767,7 +15151,15 @@
      "src_module": "mac_12",
      "dst_module": "defer_12",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_48898",
@@ -14775,7 +15167,15 @@
      "src_module": "bus_rx_12",
      "dst_module": "defer_12",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_09998",
@@ -14783,7 +15183,15 @@
      "src_module": "mac_13",
      "dst_module": "defer_13",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_49998",
@@ -14791,7 +15199,15 @@
      "src_module": "bus_rx_13",
      "dst_module": "defer_13",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_01098",
@@ -14799,7 +15215,15 @@
      "src_module": "mac_14",
      "dst_module": "defer_14",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_41098",
@@ -14807,7 +15231,15 @@
      "src_module": "bus_rx_14",
      "dst_module": "defer_14",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_01198",
@@ -14815,7 +15247,15 @@
      "src_module": "mac_15",
      "dst_module": "defer_15",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_41198",
@@ -14823,7 +15263,15 @@
      "src_module": "bus_rx_15",
      "dst_module": "defer_15",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_0m",
@@ -14831,7 +15279,15 @@
      "src_module": "mac_2",
      "dst_module": "defer_2",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_4m",
@@ -14839,7 +15295,15 @@
      "src_module": "bus_rx_2",
      "dst_module": "defer_2",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_0mm",
@@ -14847,7 +15311,15 @@
      "src_module": "mac_3",
      "dst_module": "defer_3",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_4mm",
@@ -14855,7 +15327,15 @@
      "src_module": "bus_rx_3",
      "dst_module": "defer_3",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_044",
@@ -14863,7 +15343,15 @@
      "src_module": "mac_4",
      "dst_module": "defer_4",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_444",
@@ -14871,7 +15359,15 @@
      "src_module": "bus_rx_4",
      "dst_module": "defer_4",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_04455",
@@ -14879,7 +15375,15 @@
      "src_module": "mac_5",
      "dst_module": "defer_5",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_44455",
@@ -14887,7 +15391,15 @@
      "src_module": "bus_rx_5",
      "dst_module": "defer_5",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_04466",
@@ -14895,7 +15407,15 @@
      "src_module": "mac_6",
      "dst_module": "defer_6",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_44466",
@@ -14903,7 +15423,15 @@
      "src_module": "bus_rx_6",
      "dst_module": "defer_6",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_04477",
@@ -14911,7 +15439,15 @@
      "src_module": "mac_7",
      "dst_module": "defer_7",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_44477",
@@ -14919,7 +15455,15 @@
      "src_module": "bus_rx_7",
      "dst_module": "defer_7",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_088",
@@ -14927,7 +15471,15 @@
      "src_module": "mac_8",
      "dst_module": "defer_8",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_488",
@@ -14935,7 +15487,15 @@
      "src_module": "bus_rx_8",
      "dst_module": "defer_8",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_099",
@@ -14943,7 +15503,15 @@
      "src_module": "mac_9",
      "dst_module": "defer_9",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_499",
@@ -14951,7 +15519,15 @@
      "src_module": "bus_rx_9",
      "dst_module": "defer_9",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_1",
@@ -14959,7 +15535,15 @@
      "src_module": "defer_0",
      "dst_module": "mac_0",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_3",
@@ -14967,7 +15551,15 @@
      "src_module": "bus_rx_0",
      "dst_module": "mac_0",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_2",
@@ -14975,7 +15567,15 @@
      "src_module": "bus_tx_0",
      "dst_module": "mac_0",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_6",
@@ -14983,7 +15583,15 @@
      "src_module": "defer_1",
      "dst_module": "mac_1",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_8",
@@ -14991,7 +15599,15 @@
      "src_module": "bus_rx_1",
      "dst_module": "mac_1",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_7",
@@ -14999,7 +15615,15 @@
      "src_module": "bus_tx_1",
      "dst_module": "mac_1",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_110",
@@ -15007,7 +15631,15 @@
      "src_module": "defer_10",
      "dst_module": "mac_10",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_310",
@@ -15015,7 +15647,15 @@
      "src_module": "bus_rx_10",
      "dst_module": "mac_10",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_210",
@@ -15023,7 +15663,15 @@
      "src_module": "bus_tx_10",
      "dst_module": "mac_10",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_18898",
@@ -15031,7 +15679,15 @@
      "src_module": "defer_12",
      "dst_module": "mac_12",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_38898",
@@ -15039,7 +15695,15 @@
      "src_module": "bus_rx_12",
      "dst_module": "mac_12",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_28898",
@@ -15047,7 +15711,15 @@
      "src_module": "bus_tx_12",
      "dst_module": "mac_12",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_19998",
@@ -15055,7 +15727,15 @@
      "src_module": "defer_13",
      "dst_module": "mac_13",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_39998",
@@ -15063,7 +15743,15 @@
      "src_module": "bus_rx_13",
      "dst_module": "mac_13",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_29998",
@@ -15071,7 +15759,15 @@
      "src_module": "bus_tx_13",
      "dst_module": "mac_13",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_11098",
@@ -15079,7 +15775,15 @@
      "src_module": "defer_14",
      "dst_module": "mac_14",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_31098",
@@ -15087,7 +15791,15 @@
      "src_module": "bus_rx_14",
      "dst_module": "mac_14",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_21098",
@@ -15095,7 +15807,15 @@
      "src_module": "bus_tx_14",
      "dst_module": "mac_14",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_11198",
@@ -15103,7 +15823,15 @@
      "src_module": "defer_15",
      "dst_module": "mac_15",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_31198",
@@ -15111,7 +15839,15 @@
      "src_module": "bus_rx_15",
      "dst_module": "mac_15",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_21198",
@@ -15119,7 +15855,15 @@
      "src_module": "bus_tx_15",
      "dst_module": "mac_15",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_1m",
@@ -15127,7 +15871,15 @@
      "src_module": "defer_2",
      "dst_module": "mac_2",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_3m",
@@ -15135,7 +15887,15 @@
      "src_module": "bus_rx_2",
      "dst_module": "mac_2",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_2m",
@@ -15143,7 +15903,15 @@
      "src_module": "bus_tx_2",
      "dst_module": "mac_2",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_1mm",
@@ -15151,7 +15919,15 @@
      "src_module": "defer_3",
      "dst_module": "mac_3",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_3mm",
@@ -15159,7 +15935,15 @@
      "src_module": "bus_rx_3",
      "dst_module": "mac_3",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_2mm",
@@ -15167,7 +15951,15 @@
      "src_module": "bus_tx_3",
      "dst_module": "mac_3",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_144",
@@ -15175,7 +15967,15 @@
      "src_module": "defer_4",
      "dst_module": "mac_4",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_344",
@@ -15183,7 +15983,15 @@
      "src_module": "bus_rx_4",
      "dst_module": "mac_4",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_244",
@@ -15191,7 +15999,15 @@
      "src_module": "bus_tx_4",
      "dst_module": "mac_4",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_14455",
@@ -15199,7 +16015,15 @@
      "src_module": "defer_5",
      "dst_module": "mac_5",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_34455",
@@ -15207,7 +16031,15 @@
      "src_module": "bus_rx_5",
      "dst_module": "mac_5",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_24455",
@@ -15215,7 +16047,15 @@
      "src_module": "bus_tx_5",
      "dst_module": "mac_5",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_14466",
@@ -15223,7 +16063,15 @@
      "src_module": "defer_6",
      "dst_module": "mac_6",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_34466",
@@ -15231,7 +16079,15 @@
      "src_module": "bus_rx_6",
      "dst_module": "mac_6",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_24466",
@@ -15239,7 +16095,15 @@
      "src_module": "bus_tx_6",
      "dst_module": "mac_6",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_14477",
@@ -15247,7 +16111,15 @@
      "src_module": "defer_7",
      "dst_module": "mac_7",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_34477",
@@ -15255,7 +16127,15 @@
      "src_module": "bus_rx_7",
      "dst_module": "mac_7",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_24477",
@@ -15263,7 +16143,15 @@
      "src_module": "bus_tx_7",
      "dst_module": "mac_7",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_188",
@@ -15271,7 +16159,15 @@
      "src_module": "defer_8",
      "dst_module": "mac_8",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_388",
@@ -15279,7 +16175,15 @@
      "src_module": "bus_rx_8",
      "dst_module": "mac_8",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_288",
@@ -15287,7 +16191,15 @@
      "src_module": "bus_tx_8",
      "dst_module": "mac_8",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_199",
@@ -15295,7 +16207,15 @@
      "src_module": "defer_9",
      "dst_module": "mac_9",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_399",
@@ -15303,7 +16223,15 @@
      "src_module": "bus_rx_9",
      "dst_module": "mac_9",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_299",
@@ -15311,7 +16239,15 @@
      "src_module": "bus_tx_9",
      "dst_module": "mac_9",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_111",
@@ -15319,7 +16255,15 @@
      "src_module": "defer_11",
      "dst_module": "msc_11",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_311",
@@ -15327,7 +16271,15 @@
      "src_module": "bus_rx_11",
      "dst_module": "msc_11",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_211",
@@ -15335,7 +16287,15 @@
      "src_module": "bus_tx_11",
      "dst_module": "msc_11",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "Ethcoax Bridge"
@@ -15643,7 +16603,15 @@
      "src_module": "mac_0",
      "dst_module": "defer_0",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50008",
@@ -15651,7 +16619,15 @@
      "src_module": "bus_rx_0",
      "dst_module": "defer_0",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50010",
@@ -15659,7 +16635,15 @@
      "src_module": "mac_1",
      "dst_module": "defer_1",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50013",
@@ -15667,7 +16651,15 @@
      "src_module": "bus_rx_1",
      "dst_module": "defer_1",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50004",
@@ -15675,7 +16667,15 @@
      "src_module": "defer_0",
      "dst_module": "mac_0",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50005",
@@ -15683,7 +16683,15 @@
      "src_module": "bus_rx_0",
      "dst_module": "mac_0",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_50006",
@@ -15691,7 +16699,15 @@
      "src_module": "bus_tx_0",
      "dst_module": "mac_0",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50009",
@@ -15699,7 +16715,15 @@
      "src_module": "defer_1",
      "dst_module": "mac_1",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50011",
@@ -15707,7 +16731,15 @@
      "src_module": "bus_rx_1",
      "dst_module": "mac_1",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_50012",
@@ -15715,7 +16747,15 @@
      "src_module": "bus_tx_1",
      "dst_module": "mac_1",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "Ethcoax Bridge"
@@ -17135,7 +18175,15 @@
      "src_module": "mac_8",
      "dst_module": "defer_8_0",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_41_113",
@@ -17143,7 +18191,15 @@
      "src_module": "bus_rx_8_0",
      "dst_module": "defer_8_0",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_01_11_23",
@@ -17151,7 +18207,15 @@
      "src_module": "mac_9",
      "dst_module": "defer_9_0",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_41_11_23",
@@ -17159,7 +18223,15 @@
      "src_module": "bus_rx_9_0",
      "dst_module": "defer_9_0",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_11_113",
@@ -17167,7 +18239,15 @@
      "src_module": "defer_8_0",
      "dst_module": "mac_8",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_31_113",
@@ -17175,7 +18255,15 @@
      "src_module": "bus_rx_8_0",
      "dst_module": "mac_8",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_21_113",
@@ -17183,7 +18271,15 @@
      "src_module": "bus_tx_8_0",
      "dst_module": "mac_8",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_11_11_23",
@@ -17191,7 +18287,15 @@
      "src_module": "defer_9_0",
      "dst_module": "mac_9",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_31_11_23",
@@ -17199,7 +18303,15 @@
      "src_module": "bus_rx_9_0",
      "dst_module": "mac_9",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_21_11_23",
@@ -17207,7 +18319,15 @@
      "src_module": "bus_tx_9_0",
      "dst_module": "mac_9",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "IP Router"
@@ -17799,7 +18919,15 @@
      "src_module": "mac_0",
      "dst_module": "defer_0",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50020",
@@ -17807,7 +18935,15 @@
      "src_module": "bus_rx_0",
      "dst_module": "defer_0",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50018",
@@ -17815,7 +18951,15 @@
      "src_module": "mac_1",
      "dst_module": "defer_1",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50022",
@@ -17823,7 +18967,15 @@
      "src_module": "bus_rx_1",
      "dst_module": "defer_1",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50017",
@@ -17831,7 +18983,15 @@
      "src_module": "mac_2",
      "dst_module": "defer_2",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50021",
@@ -17839,7 +18999,15 @@
      "src_module": "bus_rx_2",
      "dst_module": "defer_2",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50019",
@@ -17847,7 +19015,15 @@
      "src_module": "mac_3",
      "dst_module": "defer_3",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50023",
@@ -17855,7 +19031,15 @@
      "src_module": "bus_rx_3",
      "dst_module": "defer_3",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50004",
@@ -17863,7 +19047,15 @@
      "src_module": "defer_0",
      "dst_module": "mac_0",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50008",
@@ -17871,7 +19063,15 @@
      "src_module": "bus_rx_0",
      "dst_module": "mac_0",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_50012",
@@ -17879,7 +19079,15 @@
      "src_module": "bus_tx_0",
      "dst_module": "mac_0",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50006",
@@ -17887,7 +19095,15 @@
      "src_module": "defer_1",
      "dst_module": "mac_1",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50010",
@@ -17895,7 +19111,15 @@
      "src_module": "bus_rx_1",
      "dst_module": "mac_1",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_50014",
@@ -17903,7 +19127,15 @@
      "src_module": "bus_tx_1",
      "dst_module": "mac_1",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50005",
@@ -17911,7 +19143,15 @@
      "src_module": "defer_2",
      "dst_module": "mac_2",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50009",
@@ -17919,7 +19159,15 @@
      "src_module": "bus_rx_2",
      "dst_module": "mac_2",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_50013",
@@ -17927,7 +19175,15 @@
      "src_module": "bus_tx_2",
      "dst_module": "mac_2",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50007",
@@ -17935,7 +19191,15 @@
      "src_module": "defer_3",
      "dst_module": "mac_3",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50011",
@@ -17943,7 +19207,15 @@
      "src_module": "bus_rx_3",
      "dst_module": "mac_3",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_50015",
@@ -17951,7 +19223,15 @@
      "src_module": "bus_tx_3",
      "dst_module": "mac_3",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "Ethcoax Bridge"
@@ -19111,7 +20391,15 @@
      "src_module": "mac_0",
      "dst_module": "defer_0",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50045",
@@ -19119,7 +20407,15 @@
      "src_module": "bus_rx_0",
      "dst_module": "defer_0",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50031",
@@ -19127,7 +20423,15 @@
      "src_module": "mac_1",
      "dst_module": "defer_1",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50043",
@@ -19135,7 +20439,15 @@
      "src_module": "bus_rx_1",
      "dst_module": "defer_1",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50037",
@@ -19143,7 +20455,15 @@
      "src_module": "mac_2",
      "dst_module": "defer_2",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50046",
@@ -19151,7 +20471,15 @@
      "src_module": "bus_rx_2",
      "dst_module": "defer_2",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50034",
@@ -19159,7 +20487,15 @@
      "src_module": "mac_3",
      "dst_module": "defer_3",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50044",
@@ -19167,7 +20503,15 @@
      "src_module": "bus_rx_3",
      "dst_module": "defer_3",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50023",
@@ -19175,7 +20519,15 @@
      "src_module": "mac_4",
      "dst_module": "defer_4",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50039",
@@ -19183,7 +20535,15 @@
      "src_module": "bus_rx_4",
      "dst_module": "defer_4",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50025",
@@ -19191,7 +20551,15 @@
      "src_module": "mac_5",
      "dst_module": "defer_5",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50040",
@@ -19199,7 +20567,15 @@
      "src_module": "bus_rx_5",
      "dst_module": "defer_5",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50027",
@@ -19207,7 +20583,15 @@
      "src_module": "mac_6",
      "dst_module": "defer_6",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50041",
@@ -19215,7 +20599,15 @@
      "src_module": "bus_rx_6",
      "dst_module": "defer_6",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50029",
@@ -19223,7 +20615,15 @@
      "src_module": "mac_7",
      "dst_module": "defer_7",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50042",
@@ -19231,7 +20631,15 @@
      "src_module": "bus_rx_7",
      "dst_module": "defer_7",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50008",
@@ -19239,7 +20647,15 @@
      "src_module": "defer_0",
      "dst_module": "mac_0",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50022",
@@ -19247,7 +20663,15 @@
      "src_module": "bus_rx_0",
      "dst_module": "mac_0",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_50036",
@@ -19255,7 +20679,15 @@
      "src_module": "bus_tx_0",
      "dst_module": "mac_0",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50010",
@@ -19263,7 +20695,15 @@
      "src_module": "defer_1",
      "dst_module": "mac_1",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50020",
@@ -19271,7 +20711,15 @@
      "src_module": "bus_rx_1",
      "dst_module": "mac_1",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_50032",
@@ -19279,7 +20727,15 @@
      "src_module": "bus_tx_1",
      "dst_module": "mac_1",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50007",
@@ -19287,7 +20743,15 @@
      "src_module": "defer_2",
      "dst_module": "mac_2",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50015",
@@ -19295,7 +20759,15 @@
      "src_module": "bus_rx_2",
      "dst_module": "mac_2",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_50038",
@@ -19303,7 +20775,15 @@
      "src_module": "bus_tx_2",
      "dst_module": "mac_2",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50009",
@@ -19311,7 +20791,15 @@
      "src_module": "defer_3",
      "dst_module": "mac_3",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50021",
@@ -19319,7 +20807,15 @@
      "src_module": "bus_rx_3",
      "dst_module": "mac_3",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_50033",
@@ -19327,7 +20823,15 @@
      "src_module": "bus_tx_3",
      "dst_module": "mac_3",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50014",
@@ -19335,7 +20839,15 @@
      "src_module": "defer_4",
      "dst_module": "mac_4",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50016",
@@ -19343,7 +20855,15 @@
      "src_module": "bus_rx_4",
      "dst_module": "mac_4",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_50024",
@@ -19351,7 +20871,15 @@
      "src_module": "bus_tx_4",
      "dst_module": "mac_4",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50013",
@@ -19359,7 +20887,15 @@
      "src_module": "defer_5",
      "dst_module": "mac_5",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50017",
@@ -19367,7 +20903,15 @@
      "src_module": "bus_rx_5",
      "dst_module": "mac_5",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_50026",
@@ -19375,7 +20919,15 @@
      "src_module": "bus_tx_5",
      "dst_module": "mac_5",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50012",
@@ -19383,7 +20935,15 @@
      "src_module": "defer_6",
      "dst_module": "mac_6",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50018",
@@ -19391,7 +20951,15 @@
      "src_module": "bus_rx_6",
      "dst_module": "mac_6",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_50028",
@@ -19399,7 +20967,15 @@
      "src_module": "bus_tx_6",
      "dst_module": "mac_6",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50011",
@@ -19407,7 +20983,15 @@
      "src_module": "defer_7",
      "dst_module": "mac_7",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_50019",
@@ -19415,7 +20999,15 @@
      "src_module": "bus_rx_7",
      "dst_module": "mac_7",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_50030",
@@ -19423,7 +21015,15 @@
      "src_module": "bus_tx_7",
      "dst_module": "mac_7",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "Ethcoax Bridge"
@@ -20787,7 +22387,15 @@
      "src_module": "mac_8",
      "dst_module": "defer_8",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_4",
@@ -20795,7 +22403,15 @@
      "src_module": "bus_rx_8_0",
      "dst_module": "defer_8",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_11_11",
@@ -20803,7 +22419,15 @@
      "src_module": "defer_8",
      "dst_module": "mac_8",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_31_11",
@@ -20811,7 +22435,15 @@
      "src_module": "bus_rx_8_0",
      "dst_module": "mac_8",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_21_11",
@@ -20819,7 +22451,15 @@
      "src_module": "bus_tx_8_0",
      "dst_module": "mac_8",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "IP Router"
@@ -21949,7 +23589,15 @@
      "src_module": "mac0",
      "dst_module": "defer",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_4",
@@ -21957,7 +23605,15 @@
      "src_module": "bus_rx_0_0",
      "dst_module": "defer",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_11_11",
@@ -21965,7 +23621,15 @@
      "src_module": "defer",
      "dst_module": "mac0",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_31_11",
@@ -21973,7 +23637,15 @@
      "src_module": "bus_rx_0_0",
      "dst_module": "mac0",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_21_11",
@@ -21981,7 +23653,15 @@
      "src_module": "bus_tx_0_0",
      "dst_module": "mac0",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "IP Router"
@@ -22363,7 +24043,15 @@
      "src_module": "mac",
      "dst_module": "defer",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_41_1",
@@ -22371,7 +24059,15 @@
      "src_module": "bus_rx_0_0",
      "dst_module": "defer",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_11_1",
@@ -22379,7 +24075,15 @@
      "src_module": "defer",
      "dst_module": "mac",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_31_1",
@@ -22387,7 +24091,15 @@
      "src_module": "bus_rx_0_0",
      "dst_module": "mac",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_21_1",
@@ -22395,7 +24107,15 @@
      "src_module": "bus_tx_0_0",
      "dst_module": "mac",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "Ethcoax Server"
@@ -23649,7 +25369,15 @@
      "src_module": "mac",
      "dst_module": "defer",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_41_11",
@@ -23657,7 +25385,15 @@
      "src_module": "bus_rx_8_0",
      "dst_module": "defer",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_11_11",
@@ -23665,7 +25401,15 @@
      "src_module": "defer",
      "dst_module": "mac",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_31_11",
@@ -23673,7 +25417,15 @@
      "src_module": "bus_rx_8_0",
      "dst_module": "mac",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_21_11",
@@ -23681,7 +25433,15 @@
      "src_module": "bus_tx_8_0",
      "dst_module": "mac",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "IP Router"
@@ -23879,7 +25639,15 @@
      "src_module": "mac",
      "dst_module": "defer",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_4",
@@ -23887,7 +25655,15 @@
      "src_module": "bus_rx0",
      "dst_module": "defer",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_1",
@@ -23895,7 +25671,15 @@
      "src_module": "defer",
      "dst_module": "mac",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_3",
@@ -23903,7 +25687,15 @@
      "src_module": "bus_rx0",
      "dst_module": "mac",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_2",
@@ -23911,7 +25703,15 @@
      "src_module": "bus_tx0",
      "dst_module": "mac",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "Ethcoax Station"
@@ -25275,7 +27075,15 @@
      "src_module": "mac_0",
      "dst_module": "defer",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_41_11",
@@ -25283,7 +27091,15 @@
      "src_module": "bus_rx_0_0",
      "dst_module": "defer",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_11_11",
@@ -25291,7 +27107,15 @@
      "src_module": "defer",
      "dst_module": "mac_0",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_31_11",
@@ -25299,7 +27123,15 @@
      "src_module": "bus_rx_0_0",
      "dst_module": "mac_0",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_21_11",
@@ -25307,7 +27139,15 @@
      "src_module": "bus_tx_0_0",
      "dst_module": "mac_0",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "IP Router"
@@ -25689,7 +27529,15 @@
      "src_module": "mac",
      "dst_module": "defer",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_41_1",
@@ -25697,7 +27545,15 @@
      "src_module": "bus_rx_0_0",
      "dst_module": "defer",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_11_1",
@@ -25705,7 +27561,15 @@
      "src_module": "defer",
      "dst_module": "mac",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_31_1",
@@ -25713,7 +27577,15 @@
      "src_module": "bus_rx_0_0",
      "dst_module": "mac",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_21_1",
@@ -25721,7 +27593,15 @@
      "src_module": "bus_tx_0_0",
      "dst_module": "mac",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "Ethcoax Workstation"
@@ -26749,7 +28629,15 @@
      "src_module": "mac0",
      "dst_module": "defer0",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_40",
@@ -26757,7 +28645,15 @@
      "src_module": "bus_rx_0_0",
      "dst_module": "defer0",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_01",
@@ -26765,7 +28661,15 @@
      "src_module": "mac1",
      "dst_module": "defer1",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_41",
@@ -26773,7 +28677,15 @@
      "src_module": "bus_rx_1_0",
      "dst_module": "defer1",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_10",
@@ -26781,7 +28693,15 @@
      "src_module": "defer0",
      "dst_module": "mac0",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_30",
@@ -26789,7 +28709,15 @@
      "src_module": "bus_rx_0_0",
      "dst_module": "mac0",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_20",
@@ -26797,7 +28725,15 @@
      "src_module": "bus_tx_0_0",
      "dst_module": "mac0",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_11",
@@ -26805,7 +28741,15 @@
      "src_module": "defer1",
      "dst_module": "mac1",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_31",
@@ -26813,7 +28757,15 @@
      "src_module": "bus_rx_1_0",
      "dst_module": "mac1",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_21",
@@ -26821,7 +28773,15 @@
      "src_module": "bus_tx_1_0",
      "dst_module": "mac1",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "IP Router"
@@ -28537,7 +30497,15 @@
      "src_module": "mac0",
      "dst_module": "defer0",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_40",
@@ -28545,7 +30513,15 @@
      "src_module": "bus_rx_0_0",
      "dst_module": "defer0",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_01",
@@ -28553,7 +30529,15 @@
      "src_module": "mac1",
      "dst_module": "defer1",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_41",
@@ -28561,7 +30545,15 @@
      "src_module": "bus_rx_1_0",
      "dst_module": "defer1",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_10",
@@ -28569,7 +30561,15 @@
      "src_module": "defer0",
      "dst_module": "mac0",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_30",
@@ -28577,7 +30577,15 @@
      "src_module": "bus_rx_0_0",
      "dst_module": "mac0",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_20",
@@ -28585,7 +30593,15 @@
      "src_module": "bus_tx_0_0",
      "dst_module": "mac0",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_11",
@@ -28593,7 +30609,15 @@
      "src_module": "defer1",
      "dst_module": "mac1",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_31",
@@ -28601,7 +30625,15 @@
      "src_module": "bus_rx_1_0",
      "dst_module": "mac1",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_21",
@@ -28609,7 +30641,15 @@
      "src_module": "bus_tx_1_0",
      "dst_module": "mac1",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "IP Router"
@@ -29581,7 +31621,15 @@
      "src_module": "mac0",
      "dst_module": "defer0",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_40",
@@ -29589,7 +31637,15 @@
      "src_module": "bus_rx_0_0",
      "dst_module": "defer0",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_10",
@@ -29597,7 +31653,15 @@
      "src_module": "defer0",
      "dst_module": "mac0",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_30",
@@ -29605,7 +31669,15 @@
      "src_module": "bus_rx_0_0",
      "dst_module": "mac0",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_20",
@@ -29613,7 +31685,15 @@
      "src_module": "bus_tx_0_0",
      "dst_module": "mac0",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "IP Router"
@@ -31273,7 +33353,15 @@
      "src_module": "mac0",
      "dst_module": "defer0",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_40",
@@ -31281,7 +33369,15 @@
      "src_module": "bus_rx_0_0",
      "dst_module": "defer0",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_10",
@@ -31289,7 +33385,15 @@
      "src_module": "defer0",
      "dst_module": "mac0",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_30",
@@ -31297,7 +33401,15 @@
      "src_module": "bus_rx_0_0",
      "dst_module": "mac0",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_20",
@@ -31305,7 +33417,15 @@
      "src_module": "bus_tx_0_0",
      "dst_module": "mac0",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "IP Router"
@@ -32277,7 +34397,15 @@
      "src_module": "mac0",
      "dst_module": "defer0",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_40",
@@ -32285,7 +34413,15 @@
      "src_module": "bus_rx_0_0",
      "dst_module": "defer0",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_10",
@@ -32293,7 +34429,15 @@
      "src_module": "defer0",
      "dst_module": "mac0",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_30",
@@ -32301,7 +34445,15 @@
      "src_module": "bus_rx_0_0",
      "dst_module": "mac0",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_20",
@@ -32309,7 +34461,15 @@
      "src_module": "bus_tx_0_0",
      "dst_module": "mac0",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "IP Router"
@@ -33969,7 +36129,15 @@
      "src_module": "mac0",
      "dst_module": "defer0",
      "src_stat": "Ethcoax.Frame Waiting",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_40",
@@ -33977,7 +36145,15 @@
      "src_module": "bus_rx_0_0",
      "dst_module": "defer0",
      "src_stat": "[0].bus receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_10",
@@ -33985,7 +36161,15 @@
      "src_module": "defer0",
      "dst_module": "mac0",
      "src_stat": "Ethcoax.Deference Variable",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_30",
@@ -33993,7 +36177,15 @@
      "src_module": "bus_rx_0_0",
      "dst_module": "mac0",
      "src_stat": "[0].bus receiver.collision status",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": 1.0
+     }
     },
     {
      "name": "stat_20",
@@ -34001,7 +36193,15 @@
      "src_module": "bus_tx_0_0",
      "dst_module": "mac0",
      "src_stat": "[0].bus transmitter.busy",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "IP Router"

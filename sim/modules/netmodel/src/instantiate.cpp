@@ -408,6 +408,13 @@ Result<void> build_node(Ctx& c, const model::Node& node, const ProcessRegistry& 
             StreamSpec s{*src, static_cast<unsigned>(conn.src_index), *dst, static_cast<unsigned>(conn.dst_index)};
             if (auto r = c.net.add_stream(n, s); !r) return fail(Errc::Model, "node '" + node.name + "': connection '" + conn.name + "': " + r.error().message);
         } else {
+            // netmodel's wires have no triggers: a wire whose document says it fires on something
+            // other than both edges (format minor 3, finding K115) is refused by name rather than
+            // run as if it fired on every change. model::instantiate_device honours them.
+            if (!conn.triggers.is_default())
+                return fail(Errc::Model, "node '" + node.name + "': connection '" + conn.name +
+                                             "': netmodel's statistic wires carry no triggers, and this one's are not "
+                                             "both edges (finding K115); model::instantiate_device builds them");
             StatWireSpec w;
             w.src = *src;
             w.src_stat = conn.src_stat;

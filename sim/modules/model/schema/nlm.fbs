@@ -1,4 +1,4 @@
-// NetLab model file (.nlm) schema. Format 1.1.
+// NetLab model file (.nlm) schema. Format 1.3.
 // Evolution rules (see sim/docs/model.md): fields are only ever APPENDED to a table,
 // never removed, reordered or retyped; enum values are only appended.
 file_identifier "NLM1";
@@ -76,6 +76,17 @@ table Connection {
   dst_index:int;
   src_stat:string;
   dst_stat:string;
+  // Minor 3 (finding K115): a statistic wire's triggers. The two edge defaults are true so that a
+  // file written before them, which carries none of these fields, reads as both edges, which is
+  // what every wire was. A threshold is meaningful only with its has_ flag (the has_range idiom).
+  trig_rising:bool = true;
+  trig_falling:bool = true;
+  trig_repeated:bool;
+  trig_zero_crossing:bool;
+  trig_has_low:bool;
+  trig_low:double;
+  trig_has_high:bool;
+  trig_high:double;
 }
 
 table NodeModel {

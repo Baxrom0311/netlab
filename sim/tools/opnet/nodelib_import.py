@@ -4,7 +4,7 @@
 Input: the staging directory written by ~/netlab-oracles/opnet/ema/tools/nd-json.py, one JSON
 file per reference node model holding the structural facts `ndstruct.py` prints -- the module
 list, the process model each module runs, the stream wiring with its source and destination
-indices, the statistic wires with their source statistic and destination instat index, the
+indices, the statistic wires with their source statistic, destination instat index and triggers, the
 transceiver channel counts, and the promoted attributes.  The extractor and the generated EMA
 sources it reads stay outside this repository (sim/docs/node-models.md section 1).
 
@@ -34,6 +34,42 @@ REFUSED_KIND = {
     'esys': 'an External System (esys) module needs the External System Interface, which this '
             'product refuses by name (sim/docs/process.md section 13.1)',
 }
+# A statistic wire's triggers. The reference stores them as one bit set, the node model's `trigger`,
+# with the two thresholds beside it; the bits are its own OPC_TRIG_* constants
+# (opnet_constants.h:141-147, PROVENANCE: the reference's values, copied). A threshold is stated
+# only when its bit is set: the value beside a clear bit is what the editor left there, not a
+# trigger (finding K115).
+OPC_TRIG_RISING_EDGE = 0x1
+OPC_TRIG_FALLING_EDGE = 0x2
+OPC_TRIG_REPEAT = 0x4
+OPC_TRIG_ZERO_CROSSING = 0x8
+OPC_TRIG_HIGH_THRESH = 0x10
+OPC_TRIG_LOW_THRESH = 0x20
+OPC_TRIG_ALL = 0x3F
+
+
+def wire_triggers(w):
+    """The `triggers` object of a statistic wire, or a string saying why it cannot be read."""
+    bits = w.get('trigger')
+    if not isinstance(bits, int) or isinstance(bits, bool):
+        return f'its trigger bit set is {bits!r}, not an integer'
+    if bits & ~OPC_TRIG_ALL:
+        return f'its trigger bit set {bits:#x} holds a bit no OPC_TRIG_* constant names'
+
+    def thresh(bit, key):
+        if not bits & bit:
+            return None
+        v = w.get(key)
+        return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else key
+    low, high = thresh(OPC_TRIG_LOW_THRESH, 'low thresh'), thresh(OPC_TRIG_HIGH_THRESH, 'high thresh')
+    for v in (low, high):
+        if isinstance(v, str):
+            return f'its {v} is enabled and carries no number'
+    return {'rising': bool(bits & OPC_TRIG_RISING_EDGE), 'falling': bool(bits & OPC_TRIG_FALLING_EDGE),
+            'repeated': bool(bits & OPC_TRIG_REPEAT), 'zero_crossing': bool(bits & OPC_TRIG_ZERO_CROSSING),
+            'low': low, 'high': high}
+
+
 TRANSCEIVER = ('transmitter', 'receiver')
 STREAM_SOURCE = ('receiver', 'processor', 'queue', 'generator')
 STREAM_SINK = ('transmitter', 'processor', 'queue', 'sink')
@@ -108,6 +144,11 @@ def connections_json(r, problems, name, omitted):
         if not w['stat']:
             problems.append(f'{name}: statistic wire {i} names no source statistic')
             continue
+        trig = wire_triggers(w)
+        if isinstance(trig, str):
+            problems.append(f'{name}: statistic wire {i}: {trig}')
+            continue
+        w = dict(w, triggers=trig)
         wires.append((w['dst'], int(w['dest stat'] or 0), i, w))
     for dst, idxs in sorted(group(wires).items()):
         if sorted(i for i, _, _ in idxs) != list(range(len(idxs))):
@@ -116,7 +157,7 @@ def connections_json(r, problems, name, omitted):
     for dst, index, i, w in sorted(wires, key=lambda t: (t[0], t[1], t[2])):
         out.append({'name': w['name'] or f'stat_{i}', 'kind': 'statwire',
                     'src_module': w['src'], 'dst_module': dst,
-                    'src_stat': w['stat'], 'dst_stat': str(index)})
+                    'src_stat': w['stat'], 'dst_stat': str(index), 'triggers': w['triggers']})
     return out
 
 
@@ -197,7 +238,8 @@ def main():
         procs = sorted({m['process_model'] for nm in nms for m in nm['modules']
                         if m.get('process_model')})
         doc = {
-            'format_major': 1, 'format_minor': 1,
+            # Minor 3: the first that carries a statistic wire's triggers (model.hpp).
+            'format_major': 1, 'format_minor': 3,
             'name': f'opnet_{family}_devices',
             'description': f'Device structures of the OPNET Modeler 14.5 {family} node models, '
                            f'extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).',
