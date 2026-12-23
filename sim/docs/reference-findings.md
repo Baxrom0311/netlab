@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 57
+    open findings: 58
 
 ## Settled by a reading, and NOT a finding
 
@@ -11748,3 +11748,30 @@ should not spend it again.
   5 of 7 cases with (a) switched off and 19 of 641 in 3 of 7 with (b) switched off, and passes
   with both.
 - **Tests:** `netlab_device_coverage_tests [eth_mac_v2]` (`model/tests/test_eth_coax_mac.cpp`).
+
+### I23 — OUR ip_arp_v4 does not know the module-data record OUR ip_dispatch publishes, and ends every run that holds both
+
+- **Module:** ip, arp (both ours)
+- **Status:** open 2026-12-23, VERIFIED by running the library's devices -- four of them end at
+  t = 0 on ARP's diagnosis
+- **Reference:** `ip/ip_dispatch.pr.m` registers its process with `"module data", OMSC_PR_POINTER,
+  &module_data` -- the one IP module-data record of the node -- and `ip/ip_arp_v4.pr.m` reads the
+  same attribute back as that record (`oms_pr_attr_get (process_record_handle, "module data",
+  OMSC_PR_POINTER, &ip_module_data_ptr)`; `ip/ip_auto_addr_sup_v4.ex.c:1142` reads it the same
+  way). One record, one type, on both sides.
+- **Ours:** `sim/modules/ip/src/dispatch.cpp:192` publishes `module data` as the IP module's object
+  id with no type tag; `sim/modules/arp/src/interface.cpp:137-148` (`ip_module_data`) accepts only
+  an `IpInterfaceTable` tagged `module data kind` = `netlab::arp::IpInterfaceTable/1`, which only
+  `publish_ip_module_data` (`:122-135`) writes and no model calls; and
+  `sim/modules/arp/src/ip_arp_v4.cpp:302-321` (`connected_ip_find`) ends the run when the tag is
+  absent. The diagnosis is deliberate (`sim/docs/spec-ethernet-arp.md` item 26): it was written for
+  "the future ip module", which is now `ip_dispatch`, and nothing joins the two.
+- **What differs:** in the reference ARP finds the node's IP and runs; here a node with our IP and
+  our ARP stops at t = 0. Measured on the merge of `sim/dist-and-dispatch` with origin/main
+  `33f1a1ae`: `ethernet_ip_station_adv`, `ethernet_lan_probe_adv`, `ethernet_rpg_wkstn_adv` and
+  `tr_pkt_analyzer_adv`, four of the 70 devices `netlab_device_coverage_tests` runs.
+- **Observable:** every one of those four devices' D3 is claimed from what its models do at t = 0,
+  before the end; no IP traffic over Ethernet or token ring through our ARP is possible in a
+  library device until IP publishes the record ARP knows (or ARP reads IP's).
+- **Tests:** `netlab_device_coverage_tests`, "every device the transceiver mapping unlocked runs
+  through the kernel", which pins the four devices and the message.

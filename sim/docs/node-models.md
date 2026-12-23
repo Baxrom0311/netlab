@@ -365,7 +365,7 @@ day, by `netlab_device_coverage_tests` under GCC 15 Debug:
   transmitters and receivers). D3: each workstation runs the dispatcher to `sink` over its one
   `ip_encap_v4` in four invocations at t = 0 (`model/tests/test_device_coverage.cpp`). The
   Ethernet one's run then ends at t = 0, by our own ARP, which does not know the module data
-  record our `ip_dispatch` publishes (`spec-ethernet-arp.md` item 26) -- ours, not the
+  record our `ip_dispatch` publishes (finding I23; `spec-ethernet-arp.md` item 26) -- ours, not the
   reference's. `refport/tests/test_rpg.cpp` runs a Sup-FRP arrival process: rpg_mgr spawns its M
   sources (M from the reference's formula), the packets go to IP from the start time with the
   configured size, destination and ToS, and what comes back is sunk with its delay.

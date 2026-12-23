@@ -13,6 +13,7 @@
 // rather than by listing it, and asserts each figure, so the next person to publish one has to
 // move a test to move it.
 #include <algorithm>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -693,6 +694,7 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
     const auto c = model::census(devices, have);
 
     std::size_t ran = 0, pttx = 0, ptrx = 0;
+    std::vector<std::pair<std::string, std::string>> ended;  // devices whose run a model ended
     for (const auto& d : c.per_device) {
         if (!d.buildable() || d.shape.transceivers == 0) continue;  // the 8 already covered above
         const NodeModel* nm = nullptr;
@@ -730,6 +732,7 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
         // reaches every module, the transceivers register their statistics, the statistic wires
         // the document describes deliver, and the run completes without the FSM engine aborting.
         REQUIRE(net.run_until(SimTime::from_ms(10)));
+        if (net.sim_ended()) ended.emplace_back(d.name, net.end_message());
         // Every transceiver registered the statistic its document's wires name. `add_out_statwire`
         // accepts a source statistic that matches nothing and the wire then carries no value, so
         // this is the check that the mapping produced live wiring and not a device that merely
@@ -765,6 +768,26 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
     // `ip_traf_gen`: ethernet_ip_station_adv and ppp_ip_station_adv, one of each apiece. 70 and
     // 1853 since `rpg_dispatcher`: ethernet_rpg_wkstn_adv and ppp_rpg_wkstn_adv, one of each apiece.
     CHECK(ran == 70);
+    // Which of them a model ended inside the 10 ms, and why, measured 2026-12-23 on the merge with
+    // origin/main 33f1a1ae. Four by OUR ip_arp_v4, which does not know the module-data record our
+    // ip_dispatch publishes, so every device holding both ends at t = 0 on ARP's diagnosis (finding
+    // I23). Two by the reference's interface layer standing alone, its MAC discovery finding no
+    // MAC process: not investigated here, and pinned so that a change to it is seen.
+    std::map<std::string, std::string, std::less<>> got_ended(ended.begin(), ended.end());
+    const std::map<std::string, std::string, std::less<>> want_ended{
+        {"ethernet_ip_station_adv", "module data record this model does not know"},
+        {"ethernet_lan_probe_adv", "module data record this model does not know"},
+        {"ethernet_rpg_wkstn_adv", "module data record this model does not know"},
+        {"tr_pkt_analyzer_adv", "module data record this model does not know"},
+        {"fddi_station_adv", "either zero or several FDDI MAC processes found in the interface"},
+        {"tr_station_adv", "Either zero or several Token Ring MAC processes found in the interface"},
+    };
+    CHECK(got_ended.size() == want_ended.size());
+    for (const auto& [name, why] : want_ended) {
+        INFO(name);
+        REQUIRE(got_ended.count(name) == 1);
+        CHECK(got_ended[name].find(why) != std::string::npos);
+    }
     // The point transmitter and receiver objects those 36 devices hold between them.
     CHECK(pttx == kPtTxObjects);
     CHECK(ptrx == kPtRxObjects);
