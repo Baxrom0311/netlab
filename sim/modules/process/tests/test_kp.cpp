@@ -952,7 +952,8 @@ TEST_CASE("typed indexed-field KPs, queue timestamps, stream indices and the new
         check(mem != nullptr);
         check(op_prg_mem_realloc(mem, 0) == nullptr);
         check(op_ima_obj_attr_get_color().error() == KpError::Unimplemented);
-        check(op_anim_macro_create().error() == KpError::Unimplemented);
+        // as the reference's no-animation kernel answers (op_kp_cover.h:182-184)
+        check(op_anim_macro_create().value() == OPC_ANIM_ID_NIL && op_anim_macro_close().has_value());
         check(op_pk_bcast_unique().error() == KpError::Unimplemented);
         net.set_sim_attr("duration", AttrValue{std::string("2.5")});
         check(*op_ima_sim_attr_get_dbl("duration") == 2.5 && !op_ima_sim_attr_get_dbl("x").has_value());

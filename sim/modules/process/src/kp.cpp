@@ -3003,8 +3003,8 @@ KpResult<std::size_t> op_sar_rsmbuf_pk_flush(const Sbhandle& h, double age_secon
     if (!b) return kp_fail(b.error());
     return (*b)->pk_flush(SimTime::from_seconds(age_seconds), m->now());
 }
-KpStatus op_anim_macro_create() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_anim_macro_close() { return kp_fail(KpError::Unimplemented); }
+KpResult<int> op_anim_macro_create() { return OPC_ANIM_ID_NIL; }
+KpStatus op_anim_macro_close() { return {}; }
 KpStatus op_apptrack_create() { return kp_fail(KpError::Unimplemented); }
 KpStatus op_apptrack_destroy() { return kp_fail(KpError::Unimplemented); }
 KpStatus op_radio_txch_rxgroup_get() { return kp_fail(KpError::Unimplemented); }

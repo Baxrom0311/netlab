@@ -2499,10 +2499,6 @@ NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_event_notify, (::Objid, int, double, d
 NETLAB_NO_ANALOGUE(::Qwhandle, op_dist_qwait_mg1_handle_create,
                   (double, SimT_Qwait_Job_Work_Proc, SimT_Qwait_Long_Interval_Work_Proc, double,
                    int, int))
-NETLAB_NO_ANALOGUE(void, op_anim_ime_nobj_update, (int, ...))
-NETLAB_NO_ANALOGUE(int, op_anim_macro_create, (const char*))
-NETLAB_NO_ANALOGUE(::Anvid, op_anim_lprobe_anvid, (const char*))
-NETLAB_NO_ANALOGUE(void, op_anim_macro_close, (int))
 NETLAB_NO_ANALOGUE(::Apptrackhandle, op_apptrack_create, (const char*, const char*))
 NETLAB_NO_ANALOGUE(::Compcode, op_apptrack_destroy, (::Apptrackhandle))
 NETLAB_NO_ANALOGUE(::Compcode, op_radio_txch_rxgroup_get, (::Objid, int*, ::Objid**))
@@ -2530,20 +2526,40 @@ NETLAB_NO_ANALOGUE(::Esys_Compcode, op_esys_interface_vector_get, (::Esys_Interf
 NETLAB_NO_ANALOGUE(::Evhandle, op_esys_interface_vector_set, (::Esys_Interface, double, ::SimT_Vvec_Vector, int))
 NETLAB_NO_ANALOGUE(::Esys_Interface, op_intrpt_esys_interface, (void))
 
-// Animation, apptrack, segmentation-and-reassembly, antenna pattern: declared in opnet.h from the
+// Animation: the reference's own kernel built WITHOUT animation support. op_kp_cover.h:172-226 is
+// the `#else /* !defined (SUPPORT_ANIMATION) */` arm of the kernel's cover header, and in it every
+// op_anim_* is a macro that does nothing: a viewer or probe is OPC_ANIM_ANVID_NONE (:175-176, :185),
+// a macro and every igp drawing OPC_ANIM_ID_NIL (:182, :187-202), and the rest expand to nothing
+// (:179-184, :204-224) -- op_anim_ime_gen_pos included, which therefore leaves the two positions
+// it is handed UNWRITTEN (:223). Each function below is that macro, as a function so that a call
+// through opnet.h's prototype links. Approved 2026-12-23 over refusing them by name: fifteen
+// reference sources call these, and Failure Recovery (oms_failrec_support.ex.c:90, :163) was
+// blocked by nothing else. Two are not macros there: op_anim_igp_macro_draw and
+// op_anim_igp_macro_redraw are the kernel's prim_anim_dummy_vararg_proc_andid / _void
+// (anim_prim_prototypes.h:166-170), whose bodies are not in the headers. _void is a no-op by its
+// type; _andid's value is NOT KNOWN, and OPC_ANIM_ID_NIL is taken from every other drawing of the
+// same arm. Its one caller (frelay/frms_frad_conn_v2.pr.c:717-726) only hands the value back to
+// op_anim_igp_macro_redraw (:2337-2363), which ignores it, so no caller can tell. op_sim_anim is
+// not this arm's constant OPC_FALSE (:1808-1812) when a run sets its `animation` attribute; these
+// answer the same either way, as a kernel without animation would.
+::Anvid op_anim_lprobe_anvid(const char*) { return OPC_ANIM_ANVID_NONE; }
+int op_anim_macro_create(const char*) { return OPC_ANIM_ID_NIL; }
+void op_anim_macro_close(int) {}
+void op_anim_ime_nobj_update(int, ...) {}
+::Andid op_anim_igp_circle_draw(::Anvid, int, int, int, int) { return OPC_ANIM_ID_NIL; }
+void op_anim_igp_drawing_erase(::Anvid, ::Andid, int) {}
+::Andid op_anim_igp_line_draw(::Anvid, int, int, int, int, int) { return OPC_ANIM_ID_NIL; }
+::Andid op_anim_igp_rect_draw(::Anvid, int, int, int, int, int) { return OPC_ANIM_ID_NIL; }
+::Andid op_anim_igp_text_draw(::Anvid, int, int, int, const char*) { return OPC_ANIM_ID_NIL; }
+::Andid op_anim_igp_macro_draw(int, ...) { return OPC_ANIM_ID_NIL; }
+void op_anim_igp_macro_redraw(int, int, int, ...) {}
+void op_anim_ime_gen_pos(::Anvid, double, double, int*, int*) {}
+void op_anim_ime_nmod_draw(::Anvid, ::OpT_Anim_Modtype, const char*, const char*, int, int) {}
+void op_anim_mgp_text_draw(::Anmid, int, int, int, const char*) {}
+void op_anim_mgp_reg_set(int, ...) {}
+
+// Apptrack, segmentation-and-reassembly, antenna pattern: declared in opnet.h from the
 // reference's own *_prim_prototypes.h so that reference sources compile. None has an analogue.
-NETLAB_NO_ANALOGUE(::Andid, op_anim_igp_circle_draw, (::Anvid, int, int, int, int))
-NETLAB_NO_ANALOGUE(void, op_anim_igp_drawing_erase, (::Anvid, ::Andid, int))
-NETLAB_NO_ANALOGUE(::Andid, op_anim_igp_line_draw, (::Anvid, int, int, int, int, int))
-NETLAB_NO_ANALOGUE(::Andid, op_anim_igp_rect_draw, (::Anvid, int, int, int, int, int))
-NETLAB_NO_ANALOGUE(::Andid, op_anim_igp_text_draw, (::Anvid, int, int, int, const char*))
-NETLAB_NO_ANALOGUE(::Andid, op_anim_igp_macro_draw, (int, ...))
-NETLAB_NO_ANALOGUE(void, op_anim_igp_macro_redraw, (int, int, int, ...))
-NETLAB_NO_ANALOGUE(void, op_anim_ime_gen_pos, (::Anvid, double, double, int*, int*))
-NETLAB_NO_ANALOGUE(void, op_anim_ime_nmod_draw,
-                   (::Anvid, ::OpT_Anim_Modtype, const char*, const char*, int, int))
-NETLAB_NO_ANALOGUE(void, op_anim_mgp_text_draw, (::Anmid, int, int, int, const char*))
-NETLAB_NO_ANALOGUE(void, op_anim_mgp_reg_set, (int, ...))
 NETLAB_NO_ANALOGUE(::OpT_uInt32, op_apptrack_type_register, (::Apptrackhandle, const char*))
 NETLAB_NO_ANALOGUE(char*, op_apptrack_type_name_get, (::Apptrackhandle, ::OpT_uInt32))
 NETLAB_NO_ANALOGUE(::OpT_uInt32, op_apptrack_instance_create,
