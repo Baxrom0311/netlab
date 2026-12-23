@@ -1080,7 +1080,8 @@ def measure(args):
             return model
         exe = os.path.join(mdir, 'harness')
         # objects first, then the product's own link line (its flags and its archives)
-        lc = [product.cxx_cmd[0], '-o', exe, hobj, robj] + objs + product.link_cmd
+        lc = [product.cxx_cmd[0], '-o', exe, '-Wl,--compress-debug-sections=zlib', hobj, robj] + objs + \
+            product.link_cmd
         rc, out, err = sh(lc, timeout=900)
         if rc != 0:
             und = sorted(set(re.findall(r"undefined reference to `([^']+)'", out + err)))
@@ -1099,6 +1100,14 @@ def measure(args):
             row['stage'] = 'link'
             row['causes'] = causes
             return model
+        try:
+            return run_harness(model, row, mdir, exe)
+        finally:
+            # 0.7 GB apiece with its debug information: 93 of them would fill the disk.
+            if os.path.exists(exe):
+                os.remove(exe)
+
+    def run_harness(model, row, mdir, exe):
         env = {'ASAN_OPTIONS': 'detect_leaks=1:allocator_may_return_null=1',
                'UBSAN_OPTIONS': 'print_stacktrace=1', 'NETLAB_EVENT_ORDER': ''}
         try:
@@ -1336,6 +1345,7 @@ def render(meta, rows, devices):
     for st in STAGES:
         label = {'source': 'source -- no C to compile', 'compile': 'compile', 'link': 'link',
                  'run': 'run alone for 10 ms', 'det': 'determinism at 1 and 2 threads',
+                 'land': 'passes, but its closure needs a product module refport does not link',
                  'pass': '**passes all four**'}[st]
         w('| %s | %d |' % (label, stage_count.get(st, 0)))
     w('| **candidates** (not in refport) | **%d** |' % len(rows))
