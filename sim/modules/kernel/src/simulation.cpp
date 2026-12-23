@@ -23,6 +23,9 @@ constexpr std::int64_t kInf = INT64_MAX;  // "no event" / unreachable (== SimTim
 // Partition counts up to this use exact all-pairs lookahead distances (Floyd-Warshall, P^3 once per
 // link change); above it the global minimum lookahead is used for every pair (always a valid bound).
 constexpr std::uint32_t kExactDistanceLimit = 512;
+// Below this many events a barrier pass of the lineage order runs on the calling thread and not
+// in the pool (rank_before, settle_handed). It decides only who does the work.
+constexpr std::size_t kInlineBarrierEvents = 1024;
 
 SimTime sat_add(SimTime a, SimTime b) {
     if (b.ps() > SimTime::max().ps() - a.ps()) return SimTime::max();
@@ -488,7 +491,20 @@ struct Partition {
 void Simulation::Impl::rank_before(std::int64_t limit_ps) {
     const std::size_t P = parts.size();
     rk_segs.resize(P);
-    pool->run(P, [&](std::size_t i) {
+    // A pass over a handful of events does not go to the pool: handing a job to the workers and
+    // waiting for them costs more than the pass (measured on the loaded coax case of
+    // sim/validation: 13.9 million passes for 70 million events, three hand-overs each). The
+    // steps are the same and each touches the same data, so the ranks are the same numbers.
+    std::size_t pending = 0;
+    for (const auto& p : parts) pending += p->sched.log_pending();
+    const bool inline_pass = pending < kInlineBarrierEvents;
+    const auto each = [&](std::size_t n, const std::function<void(std::size_t)>& fn) {
+        if (inline_pass)
+            for (std::size_t i = 0; i < n; ++i) fn(i);
+        else
+            pool->run(n, fn);
+    };
+    each(P, [&](std::size_t i) {
         rk_segs[i].clear();
         parts[i]->sched.log_scan(limit_ps, rk_segs[i]);
     });
@@ -617,10 +633,10 @@ void Simulation::Impl::rank_before(std::int64_t limit_ps) {
     std::vector<std::uint32_t> free_tasks;
     for (std::uint32_t k = 0; k < tasks.size(); ++k)
         if (tasks[k].free) free_tasks.push_back(k);
-    pool->run(free_tasks.size(), [&](std::size_t k) { run_task(tasks[free_tasks[k]]); });
+    each(free_tasks.size(), [&](std::size_t k) { run_task(tasks[free_tasks[k]]); });
     for (const Task& t : tasks)
         if (!t.free) run_task(t);
-    pool->run(P, [&](std::size_t i) {
+    each(P, [&](std::size_t i) {
         std::size_t n = 0;
         for (const Scheduler::Segment& s : rk_segs[i]) n += s.count;
         if (n == 0) return;
@@ -633,7 +649,10 @@ void Simulation::Impl::rank_before(std::int64_t limit_ps) {
 // earlier one, gets its scheduling event's rank if that exists now. What is left decides how far
 // its destination may run. The first loop is per sender and touches only the sender's records.
 void Simulation::Impl::settle_handed(std::uint32_t prev) {
-    pool->run(parts.size(), [&](std::size_t i) {
+    std::size_t handed = 0;  // few enough to do here: see rank_before
+    for (const auto& q : parts)
+        for (const auto& bufs : q->out_buf) handed += bufs[prev].events.size();
+    const auto per_sender = [&](std::size_t i) {
         Partition& q = *parts[i];
         q.settle_min.assign(q.out_buf.size(), kInf);
         for (std::size_t k = 0; k < q.out_buf.size(); ++k)
@@ -641,7 +660,11 @@ void Simulation::Impl::settle_handed(std::uint32_t prev) {
                 ++q.handed_total;
                 if (!q.sched.settle(o.ord) && !o.dead) q.settle_min[k] = std::min(q.settle_min[k], o.key.time.ps());
             }
-    });
+    };
+    if (handed < kInlineBarrierEvents)
+        for (std::size_t i = 0; i < parts.size(); ++i) per_sender(i);
+    else
+        pool->run(parts.size(), per_sender);
     hold_min.assign(parts.size(), kInf);
     for (auto& q : parts)
         for (std::size_t k = 0; k < q->out_buf.size(); ++k) {

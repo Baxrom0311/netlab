@@ -326,7 +326,23 @@ The change also costs wall time outside the benchmark. UNREPRODUCIBLE (2026-12-2
 (`netlab-validate run eth-coax-collisions`) took 836 s under `Source` and 1387 s under `Lineage`,
 1.66 times, GCC 15.2.0 RelWithDebInfo, one run of each side by side on a machine at load 30 to
 60 -- taken from the timestamps of the two runs' output files, with the environment switch that
-no longer exists, and not profiled.
+no longer exists.
+
+**Profiled, and most of it taken back (2026-12-23).** That case runs two partitions on two
+threads, stations alternating between them, and its windows are short: 13.9 million barriers for
+70 million events (gprof call counts). `perf record -F 199 -g` of
+`netlab-validate run eth-coax-collisions` at `1a69013e` (GCC 15.2.0 RelWithDebInfo built with
+`-pg`, so 18 % of the samples are the profiler's own `mcount`): 56.6 % of the samples in the
+operating system's kernel, 28.1 % in libc -- `mcount`, then `pthread_cond_wait`,
+`pthread_mutex_lock`/`unlock`, `pthread_cond_broadcast`/`signal` -- and 12.7 % in the simulator.
+The time was going into handing jobs to the worker pool: under `Lineage` a barrier made four
+hand-overs (three in `rank_before`, one in `settle_handed`) besides the window's own, where
+`Source` made one, each for a few events. A pass over fewer than 1024 events
+(`kInlineBarrierEvents`, `sim/modules/kernel/src/simulation.cpp`) now runs on the calling thread.
+It decides only who does the work: the same build before and after, the case run side by side at
+load 39 to 51, took 531 s and 314 s, the two `--json` reports are byte-identical, and
+`sim/tools/opnet/validation_moves.py` says 0 of 10 moved. The threshold was chosen, not tuned;
+the window's own hand-over, which `Source` pays too, is untouched.
 
 **What is left open by name.** Not measured in the reference and so not modelled: whether node,
 module and interrupt priority combine lexicographically (every probe had at most one of them
