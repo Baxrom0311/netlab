@@ -6,7 +6,7 @@
 
 #include "netlab/udp/constants.hpp"
 #include "netlab/udp/formats.hpp"
-#include "netlab/udp/tpal.hpp"
+#include "netlab/apps/register.hpp"
 
 #define REQUIRE_BUILT(expr)        \
     do {                           \
@@ -221,7 +221,9 @@ ObjId add_module(Network& net, ObjId node, const std::string& name, const std::s
 }
 }  // namespace
 
-QuicNet::QuicNet(process::NetworkConfig cfg) : net_(std::make_unique<Network>(cfg)) {
+QuicNet::QuicNet(process::NetworkConfig cfg, std::shared_ptr<apps::AppsEnv> apps_env)
+    : net_(std::make_unique<Network>(cfg)) {
+    if (apps_env) apps::register_models(*net_, std::move(apps_env));
     REQUIRE_BUILT(register_quic(*net_));
     REQUIRE_BUILT(net_->formats().add(packet::FormatDef{
         "quic_test_msg", {packet::FieldDef::int_("command", 0)}}));
@@ -248,6 +250,30 @@ Node& QuicNet::add_node(const std::string& name, const std::string& addr, std::v
     join(*net_, n->app, n->quic, 0, 0, 0, 0);  // app <-> quic on 0
     join(*net_, n->quic, n->udp, 1, 0, 0, 1);  // quic's 1 <-> udp's 0
     join(*net_, n->udp, n->ip, 1, 0, 0, 1);    // udp's 1 <-> ip's 0
+    nodes_.push_back(std::move(n));
+    return *nodes_.back();
+}
+
+Node& QuicNet::add_tpal_node(const std::string& name, const std::string& addr, const std::string& app_model,
+                             const std::vector<std::pair<std::string, AttrValue>>& app_attrs,
+                             const std::vector<std::pair<std::string, AttrValue>>& quic_attrs, kernel::PartitionId part) {
+    auto n = std::make_unique<Node>();
+    n->addr = addr;
+    n->node = *net_->add_node(name, part);
+    net_->set_attr(n->node, "Primary IP Address", AttrValue{addr});
+    // udp first (its begsim registers it before quic's setup and TPAL's first open), the
+    // application last; the layer order is in the streams.
+    n->udp = add_module(*net_, n->node, "udp", udp::kUdpModel);
+    n->ip = add_module(*net_, n->node, "ip", "quic_test_ip");
+    n->quic = add_module(*net_, n->node, "quic", kQuicModel);
+    for (const auto& [k, v] : quic_attrs) net_->set_attr(n->quic, k, v);
+    n->tpal = add_module(*net_, n->node, "tpal", "tpal_v3");
+    n->app = add_module(*net_, n->node, "application", app_model);
+    for (const auto& [k, v] : app_attrs) net_->set_attr(n->app, k, v);
+    join(*net_, n->app, n->tpal, 0, 0, 0, 0);   // TPAL's stream 0 is the application
+    join(*net_, n->tpal, n->quic, 1, 0, 0, 1);  // tpal's 1 <-> quic's 0
+    join(*net_, n->quic, n->udp, 1, 0, 0, 1);   // quic's 1 <-> udp's 0
+    join(*net_, n->udp, n->ip, 1, 0, 0, 1);     // udp's 1 <-> ip's 0
     nodes_.push_back(std::move(n));
     return *nodes_.back();
 }

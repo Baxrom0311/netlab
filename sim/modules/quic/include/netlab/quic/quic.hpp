@@ -143,6 +143,7 @@ private:
     std::string refuse_what_;
     int setup_tries_ = 0;
     ObjId listener_ = process::kInvalidObjId;
+    bool listener_indications_ = true;
     std::vector<std::unique_ptr<Conn>> conns_;  // index id - 1, as the endpoint numbers them
     process::Evhandle wake_{};
     SimTime wake_at_ = SimTime::max();

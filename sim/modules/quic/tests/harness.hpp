@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "netlab/apps/config.hpp"
 #include "netlab/process/kp.hpp"
 #include "netlab/process/module.hpp"
 #include "netlab/process/process.hpp"
@@ -105,7 +106,7 @@ private:
 
 struct Node {
     ObjId node = process::kInvalidObjId, app = process::kInvalidObjId, quic = process::kInvalidObjId,
-          udp = process::kInvalidObjId, ip = process::kInvalidObjId;
+          udp = process::kInvalidObjId, ip = process::kInvalidObjId, tpal = process::kInvalidObjId;
     std::string addr;
 };
 
@@ -124,7 +125,8 @@ struct LinkSpec {
 
 class QuicNet {
 public:
-    explicit QuicNet(process::NetworkConfig cfg);
+    // With `apps_env`, the apps module's models (TPAL among them) are registered too.
+    explicit QuicNet(process::NetworkConfig cfg, std::shared_ptr<apps::AppsEnv> apps_env = nullptr);
     Network& net() { return *net_; }
     const Network& net() const { return *net_; }
     std::vector<AppEvent>& log() { return log_; }
@@ -133,6 +135,13 @@ public:
     Node& add_node(const std::string& name, const std::string& addr, std::vector<Action> actions,
                    const std::vector<std::pair<std::string, AttrValue>>& quic_attrs = {},
                    kernel::PartitionId part = 0);
+    // An end node whose quic module serves the apps module's TPAL: app -> tpal -> quic -> udp ->
+    // ip, the application's process model `app_model` with `app_attrs`. The TPAL transport is
+    // not attached here (the caller attaches a TpalQuicTransport).
+    Node& add_tpal_node(const std::string& name, const std::string& addr, const std::string& app_model,
+                        const std::vector<std::pair<std::string, AttrValue>>& app_attrs,
+                        const std::vector<std::pair<std::string, AttrValue>>& quic_attrs = {},
+                        kernel::PartitionId part = 0);
     // client -> router -> server through the bottleneck, and back. The router is in `part`.
     void dumbbell(const Node& client, const Node& server, const LinkSpec& l, kernel::PartitionId part = 0);
     const ::netlab::testing::bottleneck::RouterCounters& counters() const { return *counters_; }

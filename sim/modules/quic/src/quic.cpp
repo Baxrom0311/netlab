@@ -10,7 +10,7 @@
 #include "netlab/netaddr/ipv4.hpp"
 #include "netlab/udp/constants.hpp"
 #include "netlab/udp/formats.hpp"
-#include "netlab/udp/tpal.hpp"
+#include "netlab/udp/udp.hpp"
 
 namespace netlab::quic {
 
@@ -115,7 +115,7 @@ std::vector<packet::FormatDef> all_formats() {
         {std::string(kCommandIci),
          {num("conn_id", 0), str("rem_addr"), num("rem_port", -1), num("status", 0), str("error"),
           num("app src port", -1), num("app dest port", -1), num("zero_rtt", 0), num("migration", 0),
-          num("multipath", 0), num("datagrams", 0)}},
+          num("multipath", 0), num("datagrams", 0), num("indications", 1)}},
         {std::string(kIndIci),
          {num("conn_id", 0), str("rem_addr"), num("rem_port", -1), num("local_port", -1), num("app src port", -1),
           num("app dest port", -1), num("error", 0)}},
@@ -123,8 +123,15 @@ std::vector<packet::FormatDef> all_formats() {
 }
 
 packet::Status register_quic(process::Network& net) {
-    // The module runs over udp: its formats and process models come with it.
-    if (auto r = udp::register_udp(net); !r) return r;
+    // The module runs over udp: the UDP process and its formats come with it - and only those.
+    // udp::register_udp would also register that module's own `tpal_v3`, the name the apps
+    // module's TPAL holds, and QUIC is meant to run under the apps module's TPAL too
+    // (tpal_quic.hpp); the validation harness's UDP case registers the same two things for the
+    // same reason (sim/modules/validate/src/case_udp_app_throughput.cpp).
+    if (auto r = udp::formats::register_all(net.formats()); !r) return r;
+    if (net.models().find(udp::kUdpModel) == nullptr &&
+        !net.models().add<udp::UdpProcess>(std::string(udp::kUdpModel)))
+        return packet::fail(packet::Errc::duplicate_format, "unable to register the udp process model");
     for (auto& d : all_formats())
         if (auto r = net.formats().add_shared(std::move(d)); !r) return std::unexpected(r.error());
     message_board(net).clear();
@@ -166,6 +173,7 @@ struct QuicProcess::Conn {
     bool closed = false;
     std::uint64_t close_error = 0;
     ObjId app = process::kInvalidObjId;
+    bool indications = true;  // ESTABLISHED / OPEN / CLOSED as remote interrupts to `app`
     std::uint32_t peer_ip = 0;
     std::uint16_t peer_port = 0;
     std::uint64_t send_stream = 0;
@@ -406,6 +414,7 @@ void QuicProcess::on_command(int code) {
         c->id = id;
         c->client = true;
         c->app = app;
+        c->indications = in == nullptr || ici_int(*in, "indications", 1) != 0;
         c->peer_ip = ip;
         c->peer_port = port;
         c->send_stream = 0;  // the client's first bidirectional stream
@@ -417,6 +426,7 @@ void QuicProcess::on_command(int code) {
     }
     case QUICC_CMD_LISTEN:
         listener_ = app;
+        listener_indications_ = in == nullptr || ici_int(*in, "indications", 1) != 0;
         reply(QUICC_STATUS_OK, 0, "");
         return;
     case QUICC_CMD_CLOSE:
@@ -563,7 +573,7 @@ void QuicProcess::arm(bool sent_any) {
 }
 
 void QuicProcess::indicate(const Conn& c, int code, std::uint64_t error) {
-    if (c.app == process::kInvalidObjId) return;
+    if (c.app == process::kInvalidObjId || !c.indications) return;
     auto ind = op_ici_create(kIndIci);
     if (!ind) return;
     (void)op_ici_attr_set_int64(*ind, "conn_id", c.id);
@@ -584,6 +594,7 @@ void QuicProcess::ev_new_connection(std::int32_t id) {
     c->id = id;
     c->client = false;
     c->app = listener_;
+    c->indications = listener_indications_;
     c->send_stream = 1;  // the server's first bidirectional stream
     (void)ep_->peer(id, c->peer_ip, c->peer_port);
     if (conns_.size() < static_cast<std::size_t>(id)) conns_.resize(static_cast<std::size_t>(id));

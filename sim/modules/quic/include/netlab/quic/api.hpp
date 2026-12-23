@@ -23,6 +23,9 @@ public:
         int rem_port = static_cast<int>(kDefaultPort);
         // Asked for, refused by name (sim/docs/quic.md, "Refused").
         bool zero_rtt = false, migration = false, multipath = false, datagrams = false;
+        // false: no ESTABLISHED / CLOSED remote interrupts for this connection (a caller such as
+        // TPAL that has no use for them); arriving messages are delivered either way.
+        bool indications = true;
     };
     struct Result {
         std::int32_t conn_id = 0;
@@ -37,7 +40,7 @@ public:
     process::ObjId module() const { return quic_; }
 
     Result open(const OpenOptions& o);
-    Result listen();
+    Result listen(bool indications = true);
     Result close(std::int32_t conn_id);
     Result abort(std::int32_t conn_id);
     // Queues `pk` on the connection's stream; `app_src_port` / `app_dest_port` travel with it to
@@ -47,7 +50,7 @@ public:
                            std::int32_t app_dest_port = -1);
 
 private:
-    Result command(int code, std::int32_t conn_id, const OpenOptions* o);
+    Result command(int code, std::int32_t conn_id, const OpenOptions* o, bool indications = true);
     process::ObjId quic_ = process::kInvalidObjId;
     int out_strm_ = -1;
 };

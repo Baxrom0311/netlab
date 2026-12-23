@@ -31,7 +31,7 @@ process::KpStatus QuicApi::attach() {
     return {};
 }
 
-QuicApi::Result QuicApi::command(int code, std::int32_t conn_id, const OpenOptions* o) {
+QuicApi::Result QuicApi::command(int code, std::int32_t conn_id, const OpenOptions* o, bool indications) {
     Result r;
     if (!attached()) {
         r.error = "not attached to a quic module";
@@ -43,6 +43,7 @@ QuicApi::Result QuicApi::command(int code, std::int32_t conn_id, const OpenOptio
         return r;
     }
     (void)op_ici_attr_set_int64(*ici, "conn_id", conn_id);
+    (void)op_ici_attr_set_int64(*ici, "indications", (o != nullptr ? o->indications : indications) ? 1 : 0);
     if (o != nullptr) {
         (void)op_ici_attr_set_str(*ici, "rem_addr", o->rem_addr);
         (void)op_ici_attr_set_int64(*ici, "rem_port", o->rem_port);
@@ -67,7 +68,7 @@ QuicApi::Result QuicApi::command(int code, std::int32_t conn_id, const OpenOptio
 }
 
 QuicApi::Result QuicApi::open(const OpenOptions& o) { return command(QUICC_CMD_OPEN, 0, &o); }
-QuicApi::Result QuicApi::listen() { return command(QUICC_CMD_LISTEN, 0, nullptr); }
+QuicApi::Result QuicApi::listen(bool indications) { return command(QUICC_CMD_LISTEN, 0, nullptr, indications); }
 QuicApi::Result QuicApi::close(std::int32_t conn_id) { return command(QUICC_CMD_CLOSE, conn_id, nullptr); }
 QuicApi::Result QuicApi::abort(std::int32_t conn_id) { return command(QUICC_CMD_ABORT, conn_id, nullptr); }
 
