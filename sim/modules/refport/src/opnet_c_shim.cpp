@@ -18,6 +18,7 @@
 //     already make. The shim owns heap blocks for Packet/Ici/Distribution handles, which is
 //     ordinary malloc traffic and does not reach the event ordering or the rng streams.
 
+#include <cmath>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -34,6 +35,7 @@
 #include <variant>
 #include <vector>
 
+#include "netlab/netmodel/geometry.hpp"
 #include "netlab/process/kp.hpp"
 #include "netlab/refport/ref_process.hpp"
 #include "netlab/refport/unimplemented.hpp"
@@ -2398,7 +2400,126 @@ void op_sar_rsmbuf_pk_flush(::Sbhandle buf, double flush_time) {
     if (buf != nullptr) (void) kp::op_sar_rsmbuf_pk_flush(sb(buf), flush_time);
 }
 
-// -- the seventeen that stay refused. The KP of each name has a body; it is the wrong body for
+// ---- op_ima_obj_pos_get ------------------------------------------------------------------------
+// PROVENANCE: ours, from a measurement of the reference (2026-12-23, one run of
+// sim/tools/opnet/probes/geo-pdf/NLGQmk.em.c; output in that directory's run.txt).
+//
+// What the reference answers, measured:
+//   * a NODE or a SUBNET: latitude, longitude and altitude, then the geocentric x, y, z of that
+//     point (ima_prim_prototypes.h:26-28 names the last three geo_xptr, geo_yptr, geo_zptr). The
+//     three are prg_geo_lat_long_alt_to_geoxyz of the first three, to every printed digit, and that
+//     is a SPHERE of radius 6378137 m (VOSC_EARTH_RADIUS_METERS, vos.h:339) plus the altitude:
+//     (R + alt) cos(lat) cos(lon), (R + alt) cos(lat) sin(lon), (R + alt) sin(lat), within 5e-6 m
+//     of all eight nodes' figures.
+//   * anything else, a module for one: "Object (N) has incorrect type (processor); node objects
+//     are expected", a recoverable error, OPC_COMPCODE_FAILURE, and nothing written through the
+//     six pointers.
+//   * in a subnet whose grid unit is DEGREES, the latitude is the object's `y position` and the
+//     longitude its `x position`.
+//   * in a subnet whose grid unit is METRES, placed in a degree subnet: the subnet's `x position`,
+//     `y position` are its CENTRE and its `x span`, `y span` are in the PARENT's units; a child's
+//     x and y are metres east and SOUTH of the subnet's upper-left corner. The latitude is the
+//     corner's less y / (R pi / 180), and the longitude the corner's plus
+//     x / (R pi / 180 cos(latitude)) -- the cosine of the point's own latitude, which is how
+//     (100, 100) m from a corner at the pole comes out at longitude 37.2957795157.
+// What this product does with that. Our network document has no grid unit and no span: its x and
+// y are metres (sim/docs/netmodel.md 2.3), its y grows downward as the reference's metre grid
+// does, and a node's position is the document's (registry::instantiate copies `x position`,
+// `y position` and `altitude` onto the node, and its trajectory as the compound `trajectory`).
+// So the top of our network is read as a metre grid, and THE ONE CHOICE HERE THAT IS OURS AND NOT
+// THE REFERENCE'S: its upper-left corner is latitude 0, longitude 0. Two nodes 100 m apart are then
+// 100 m apart in geocentric x, y, z as well, to the curvature of the earth, which is what every
+// caller that measures a distance needs. An object whose parent carries a `grid unit` of 5
+// (OPC_GRID_UNIT_DEG, opnet_constants.h:35) or "degrees" is read the reference's other way.
+// A node that moves is where its trajectory puts it at the current time, by the rule
+// netmodel::Trajectory states (linear between waypoints, at its own position before the first).
+// Not reproduced: a point AT a pole, where the reference's longitude is whatever its libm makes
+// of a division by cos(90 degrees) (m1 in run.txt); ours is the same formula on this machine's.
+namespace {
+constexpr double kRefEarthRadius = 6378137.0;  // VOSC_EARTH_RADIUS_METERS, vos.h:339
+constexpr double kPi = 3.14159265358979323846;
+double pos_attr(np::ObjId o, const char* name) { return kp::op_ima_obj_attr_get_dbl(o, name).value_or(0.0); }
+bool grid_is_degrees(np::ObjId subnet) {
+    if (auto s = kp::op_ima_obj_attr_get_str(subnet, "grid unit")) return *s == "degrees" || *s == "5";
+    if (auto i = kp::op_ima_obj_attr_get_int32(subnet, "grid unit")) return *i == OPC_GRID_UNIT_DEG;
+    return false;
+}
+bool is_position_object(np::ObjType t) {
+    return t == np::ObjType::Node || t == np::ObjType::NodeMobile || t == np::ObjType::NodeSat ||
+           t == np::ObjType::SubnetFix || t == np::ObjType::SubnetMobile || t == np::ObjType::SubnetSat;
+}
+// x, y, altitude of `o` in its parent's grid, at the current time.
+netlab::netmodel::Position local_position(np::ObjId o) {
+    netlab::netmodel::Position p{pos_attr(o, "x position"), pos_attr(o, "y position"), pos_attr(o, "altitude")};
+    auto traj = kp::op_ima_obj_attr_get_objid(o, "trajectory");
+    if (!traj) return p;
+    std::vector<netlab::netmodel::Waypoint> wps;
+    const int n = kp::op_topo_child_count(*traj, np::ObjType::Generic).value_or(0);
+    for (int i = 0; i < n; ++i) {
+        auto row = kp::op_topo_child(*traj, np::ObjType::Generic, i);
+        if (!row) continue;
+        wps.push_back(netlab::netmodel::Waypoint{netlab::SimTime::from_seconds(pos_attr(*row, "time")),
+                                         netlab::netmodel::Position{pos_attr(*row, "x"), pos_attr(*row, "y"),
+                                                            pos_attr(*row, "altitude")}});
+    }
+    auto t = netlab::netmodel::Trajectory::make(std::move(wps));
+    if (!t) unimplemented("op_ima_obj_pos_get (a trajectory netmodel::Trajectory refuses)");
+    return t->at(kp::op_sim_time().value_or(netlab::SimTime{}), p);
+}
+// Latitude and longitude of `o`: see above.
+void lat_long(np::ObjId o, double& lat, double& lon) {
+    const netlab::netmodel::Position p = local_position(o);
+    const np::ObjId parent = kp::op_topo_parent(o).value_or(np::kInvalidObjId);
+    if (parent != np::kInvalidObjId && grid_is_degrees(parent)) {
+        lat = p.y;
+        lon = p.x;
+        return;
+    }
+    // A metre grid. Its upper-left corner: the reference's rule for a subnet that has a degree
+    // parent and spans, else ours (0, 0).
+    double corner_lat = 0.0, corner_lon = 0.0;
+    if (parent != np::kInvalidObjId) {
+        const np::ObjId grand = kp::op_topo_parent(parent).value_or(np::kInvalidObjId);
+        if (grand != np::kInvalidObjId && grid_is_degrees(grand) &&
+            kp::op_ima_obj_attr_exists(parent, "x span").value_or(false)) {
+            double c_lat = 0.0, c_lon = 0.0;
+            lat_long(parent, c_lat, c_lon);
+            corner_lat = c_lat + pos_attr(parent, "y span") / 2.0;
+            corner_lon = c_lon - pos_attr(parent, "x span") / 2.0;
+        }
+    }
+    const double metres_per_degree = kRefEarthRadius * kPi / 180.0;
+    lat = corner_lat - p.y / metres_per_degree;
+    lon = corner_lon + p.x / (metres_per_degree * std::cos(lat * kPi / 180.0));
+}
+}  // namespace
+
+::Compcode op_ima_obj_pos_get(::Objid objid, double* lat_ptr, double* long_ptr, double* alt_ptr, double* geo_xptr,
+                              double* geo_yptr, double* geo_zptr) {
+    const np::ObjId o = oid(objid);
+    auto type = kp::op_id_to_type(o);
+    if (!type || !is_position_object(*type)) {
+        char line[128];
+        std::snprintf(line, sizeof line, "Object (%d) has incorrect type; node objects are expected.",
+                      static_cast<int>(objid));
+        (void)kp::op_sim_error(np::SimErrorKind::Recover, line, "KP (op_ima_obj_pos_get)");
+        return OPC_COMPCODE_FAILURE;
+    }
+    double lat = 0.0, lon = 0.0;
+    lat_long(o, lat, lon);
+    const double alt = local_position(o).altitude;
+    const double r = kRefEarthRadius + alt;
+    const double la = lat * kPi / 180.0, lo = lon * kPi / 180.0;
+    if (lat_ptr) *lat_ptr = lat;
+    if (long_ptr) *long_ptr = lon;
+    if (alt_ptr) *alt_ptr = alt;
+    if (geo_xptr) *geo_xptr = r * std::cos(la) * std::cos(lo);
+    if (geo_yptr) *geo_yptr = r * std::cos(la) * std::sin(lo);
+    if (geo_zptr) *geo_zptr = r * std::sin(la);
+    return OPC_COMPCODE_SUCCESS;
+}
+
+// -- the fifteen that stay refused. The KP of each name has a body; it is the wrong body for
 // the reference's prototype, and the reason is what the abort prints.
 #define NETLAB_K6 "finding K6: the reference's field owns the block through the copy and dealloc procedures it is given; the KP of this name stores a bare pointer and has neither, so a copied packet would share the block and two destroys would free it twice"
 NETLAB_REFUSED(::Compcode, op_pk_nfd_set_ptr,
@@ -2419,8 +2540,6 @@ NETLAB_REFUSED(::Compcode, op_pk_fd_set_info, (::Packet*, int, OpT_Packet_Size),
 // registers a print procedure the first time a tag is created (ref/src/oms_vlan_support.ex.c:43);
 // the registration is recorded above and the procedure is never called, because nothing in this
 // product prints a structure field.
-NETLAB_REFUSED(::Compcode, op_ima_obj_pos_get, (::Objid, double*, double*, double*, double*, double*, double*),
-               "the reference's last three results are GEOCENTRIC x, y, z (ima_prim_prototypes.h:26-28 names them geo_xptr, geo_yptr, geo_zptr); the KP of this name answers the subnet x and y positions and repeats the altitude as z")
 NETLAB_REFUSED(::Compcode, op_ima_obj_selfdesc_characteristic_get,
                (::Objid, const char*, int, char*, OpT_Sim_Selfdesc_Characteristic_Type*),
                "the reference writes the characteristic's TYPE through its fifth argument (p_ima_const.h:49-56, four kinds); the KP of this name reads an attribute and knows no type, and two of the five call sites keep what is written")

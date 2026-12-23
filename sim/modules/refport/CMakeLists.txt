@@ -129,6 +129,9 @@ set_target_properties(netlab_refport PROPERTIES
 # configuration in which they silently do nothing.
 target_compile_definitions(netlab_refport PUBLIC HOST_PC_INTEL_LINUX OPD_PARALLEL)
 target_link_libraries(netlab_refport PUBLIC netlab_process netlab_packet netlab_rng netlab_core)
+# netlab_netmodel: op_ima_obj_pos_get samples a node's trajectory by netmodel::Trajectory's own rule
+# (src/opnet_c_shim.cpp). netlab_netmodel does not link netlab_refport, so there is no cycle.
+target_link_libraries(netlab_refport PUBLIC netlab_netmodel)
 # netlab_ip: ref/src/ip_encap_v4.pr.c is an IP model, and src/ref_ip_support.cpp satisfies the
 # reference's own ip support library over this module's formats and protocol table rather than
 # over a second copy of them. netlab_ip does not link netlab_refport, so there is no cycle.
@@ -845,15 +848,6 @@ add_test(NAME netlab_refport_refuses_tr_ring_two_partitions
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_tr_ring_two_partitions PROPERTIES TIMEOUT 120)
 # fddi_mac_v4 keeps network-wide state too (finding K80 (a)): two FDDI rings in two partitions.
-# Plane's first regular interrupt, at 1 s, reaches op_ima_obj_pos_get, which is refused by name
-# (src/opnet_c_shim.cpp); the refusal aborts, so it runs from a hidden case.
-add_test(NAME netlab_refport_refuses_plane_position
-  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
-          -DNETLAB_CASE=[.plane_abort]
-          "-DNETLAB_MESSAGE=op_ima_obj_pos_get -- the reference's last three results are GEOCENTRIC x, y, z"
-          -DNETLAB_MESSAGE_IS_PREFIX=1
-          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
-set_tests_properties(netlab_refport_refuses_plane_position PROPERTIES TIMEOUT 120)
 add_test(NAME netlab_refport_refuses_fddi_ring_two_partitions
   COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
           -DNETLAB_CASE=[.fddi_two_abort]
