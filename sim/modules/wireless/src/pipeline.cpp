@@ -65,7 +65,9 @@ RadioPipeline RadioPipeline::standard(const PipelineDefaults& d) {
     p.stages_[stage_order(StageId::BkgNoise)] = netmodel::stages::radio_bkgnoise();
     p.stages_[stage_order(StageId::INoise)] = stages::inoise();
     p.stages_[stage_order(StageId::Snr)] = netmodel::stages::radio_snr();
-    p.stages_[stage_order(StageId::Ber)] = netmodel::stages::radio_ber();
+    // error_rate::ber_stage returns netmodel::stages::radio_ber() itself for the default
+    // (reference) configuration, as power_stage does for the power stage.
+    p.stages_[stage_order(StageId::Ber)] = error_rate::ber_stage(d.error_rate);
     p.stages_[stage_order(StageId::Error)] = netmodel::stages::radio_error();
     p.stages_[stage_order(StageId::Ecc)] = stages::ecc(d.rx_power_threshold_w, d.rx_power_threshold_of);
     return p;

@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "netlab/process/types.hpp"
+#include "netlab/tcp/cc.hpp"
 #include "netlab/tcp/constants.hpp"
 
 namespace netlab::tcp {
@@ -60,6 +61,13 @@ struct TcpParams {
     bool accelerated_open = false;
     bool send_fin_with_data = false;
     std::string version_flavor = "Unspecified";
+    // Not rows of the reference's compound (issue #294): the congestion-control algorithm behind
+    // the hook, and its options. The default is the reference's own arithmetic.
+    cc::Algorithm cc_algorithm = cc::Algorithm::reference;
+    cc::Options cc_options{};
+    // Ours: Proportional Rate Reduction (RFC 6937) in place of the reference's SACK recovery
+    // window. It applies to a SACK recovery only (sim/docs/tcp.md, "Refused, by name").
+    bool prr = false;
 
     // Internal congestion-control flavour (section 4.5). `sack_negotiated` forces Reno when the
     // flavour would otherwise be Basic or Tahoe.
@@ -83,5 +91,7 @@ std::optional<std::string> apply_tcp_attr(TcpParams& p, std::string_view row, co
 
 // Row names of the compound, in the order of section 7.1 (used by the loader and by tests).
 std::vector<std::string_view> tcp_attr_rows();
+// Rows this product adds to the compound, which the reference does not have (issue #294).
+std::vector<std::string_view> tcp_extension_rows();
 
 }  // namespace netlab::tcp

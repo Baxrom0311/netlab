@@ -26,6 +26,9 @@ struct ConnStats {
     process::Stathandle traffic_bytes, traffic_pkts, traffic_bytes_sec, traffic_pkts_sec;
     process::Stathandle delay_nagle, delay_rcvwnd, delay_cwnd;
     process::Stathandle retrans;
+    // Ours, not the reference's: registered only for an algorithm behind the congestion-control
+    // hook other than the reference, so a reference connection publishes exactly its set.
+    process::Stathandle cc_state, ssthresh;
 };
 
 // Node-level statistics the children also write ("TCP" group).

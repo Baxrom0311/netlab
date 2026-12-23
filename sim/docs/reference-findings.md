@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 53
+    open findings: 57
 
 ## Settled by a reading, and NOT a finding
 
@@ -3963,6 +3963,57 @@ should not spend it again.
   reference's stage by the constant only") and "ns-3 FriisPropagationLossModelTestCase: received
   power at 100, 500, 1000, 2000 m".
 
+### W27 — the WLAN ber stage reads the receiver's curve at no processing gain; the reference picks the curve by the transmission's rate and adds 10 log10(11e6 / rate)
+
+- **Module:** wireless
+- **Status:** open 2026-12-23, VERIFIED. Both sides were read by hand: `wlan_ber.ps.c` in full,
+  and our stage, its caller and the station builder. The disagreement was measured on this
+  machine. Nothing was changed: the brief for the ns-3 error-model import keeps the reference's
+  ber stage the default as it stands, and fixing this moves every WLAN result near the reception
+  threshold.
+- **Reference:** `~/opnet_std/pipeline_stages/wlan_ber.ps.c`:
+  - `:56-57`: the TRANSMISSION's data rate (`OPC_TDA_RA_TX_DRATE`, which `wlan_txdel` sets per
+    packet) chooses the modulation through `wlan_modulation_get`;
+  - `:116-133` and `:145`: that table is `dpsk` for every rate, overridden with `cck_55` at
+    5 Mbit/s, `cck_11` at 11, and `bpsk`, `qpsk`, `qam16`, `qam64` at the eight OFDM rates,
+    indexed by `(int)(rate / 1e6)`;
+  - `:61-72`: for rates below 6 Mbit/s or equal to 11 it adds a processing gain of
+    `10 * log10 (WLANC_11b_CHIP_RATE / data_rate)`, with the chip rate 11e6
+    (`std/include/wlan_support.h:96`), and 0 for OFDM;
+  - `:76-79`: the curve is read at `snr + proc_gain`.
+
+  The header comment (`:2-16`) says why: the kernel's own processing gain uses the receiver's
+  data-rate setting, which is not the rate a WLAN packet was sent at.
+- **Ours:** `sim/modules/wireless/src/pipeline.cpp:70`: the standard pipeline's `ber` is
+  `error_rate::ber_stage(d.error_rate)`, which for the default `Model::Reference` is
+  `sim/modules/netmodel/src/pipeline.cpp:344` (`radio_ber`). That stage reads the RECEIVER
+  channel's modulation at `snr_db + rx_attrs->processing_gain_db`.
+  `sim/modules/wireless/src/builder.cpp:166` gives every station's receiver
+  `StationOptions::modulation`, default `dpsk`
+  (`sim/modules/wireless/include/netlab/wireless/pipeline.hpp:328`, fact 4). Nothing in the
+  wireless module sets `processing_gain_db`, so it is 0.
+- **What differs:** the curve, the gain, or both, at every rate.
+  - At 1, 2 and 5.5 Mbit/s ours reads its curve 10.41, 7.40 and 3.01 dB lower than the
+    reference.
+  - At 5.5 and 11 Mbit/s ours reads `dpsk` where the reference reads `cck_55` and `cck_11`.
+    Those two curves are the reference's modulation files and are not in this tree.
+  - At the OFDM rates ours reads `dpsk` where the reference reads bpsk..qam64.
+  - At 1 Mbit/s and 6.6 dB ours gives `0.5 exp(-10^0.66)` = 5.2e-3 per bit; the reference gives
+    dpsk at 17.0 dB, below 1e-12. MEASURED 2026-12-23, Debug build with ASan and UBSan, GCC
+    15.2.0, branch `sim/ns3-mobility-errors`: two stations 1110 m apart at 5 mW (about -94 dBm,
+    1 dB above the -95 dBm threshold) offered 198 MSDUs at 1 Mbit/s. Our default delivered 0 of
+    them with 300 retries. ns-3's YANS model in the same seam delivered all 198 with no retry,
+    and so, by the curve, would the reference (`sim/docs/wireless.md` section 13.6).
+- **Observable:** any WLAN reception between the reception threshold and about 13 dB SNR at 1, 2
+  or 5.5 Mbit/s. There ours drops frames, and `Wireless Lan.Retransmission Attempts (packets)`
+  and the data dropped rise where the reference's do not. Above that band both bit error ratios are
+  negligible and the two agree, which is why no validation case has shown it.
+- **Tests:** `netlab_wireless_tests "[W27]"` ("W27: the default ber stage takes the receiver's
+  processing gain, 0 dB, where the reference computes 10 log10(11e6 / rate)") records the
+  stage-level fact. "under ns-3's model a link near the reception threshold loses frames at 11
+  Mbit/s and none at 1" records the scenario. Both assert what the default does NOW, so a fix
+  must change them.
+
 ### T17 — the go-back-N resend does not write the retransmission count here
 
 - **Module:** tcp
@@ -4130,6 +4181,34 @@ should not spend it again.
   either mode and resends immediately in both, identically to Nagle switched off.** There is no
   observable, and therefore nothing for this module to reproduce.
 
+
+### T20 — New Reno deflates the window of a SACK recovery that it never inflated, and wraps it
+
+- **Module:** tcp
+- **Status:** open 2026-12-23, VERIFIED BY RUNNING IT -- a defect of the reference's own model,
+  reproduced here on purpose: both sides do the same thing, and the entry records that they do
+- **Reference:** `tcp_conn_v3.pr.c:1700-1713` (`tcp_cwnd_update`: under New Reno, while
+  `tcp_seq_lt (snd_una, snd_recover)`, `cwnd = cwnd - acked_bytes + snd_mss` on the unsigned
+  `TcpT_Size`, with no SACK test), `:1418` (called on every advancing ACK, SACK or not), `:2821-2824`
+  (`tcp_fast_retrans` sets `snd_recover = snd_max` under New Reno whether or not SACK is on),
+  `:2949` (`cwnd = ssthresh`) and `:2954-2956` (the inflation by `dup_ack_cnt * snd_mss` is skipped
+  `if (SACK_RECOVERY)`), `:1978-1984` (so is the per-duplicate inflation), `:77` (`SACK_RECOVERY`).
+- **Ours:** `sim/modules/tcp/src/conn.cpp` `cwnd_update` (the same deflation, kept for the
+  reference algorithm) and `newreno_arith()` (which keeps it off behind the congestion-control
+  hook).
+- **What differs:** nothing between the two sides. This is T15's subtraction reached without a
+  timeout: in a SACK recovery the window starts at ssthresh and is never inflated, so the first
+  partial ACK that fills a hole in front of SACKed data acknowledges more than the window, and
+  the window wraps to just under 2^32. T15's bound -- the inflation grows the window as fast as a
+  partial ACK can jump -- does not exist when SACK is on.
+- **Observable:** measured on the issue #294 dumbbell (`tests/dumbbell.cpp`: 10 Mbit/s, 20 ms,
+  50-packet drop-tail, MSS 1460, IW 10): the reference algorithm with New Reno and SACK wraps the
+  window inside the recovery from the slow-start overshoot, between 1.3 s and 2.5 s, and the
+  rest of that recovery is governed by the receiver's window alone. With CUBIC behind the hook,
+  same flavour rows, the largest window is under 300 000 bytes. The `Default` preset is Reno, not
+  New Reno, so a default configuration does not reach it; any preset or override with New Reno
+  and SACK does.
+- **Tests:** `netlab_tcp_tests "T20*"` (`tests/test_cubic.cpp`).
 ### R1 — the convergence statistics are written per event here and per convergence cycle in the reference
 
 - **Module:** rip, eigrp, ospf
@@ -11595,3 +11674,77 @@ should not spend it again.
   could be entered on its own, which the generated FSM does not do.
 - **Tests:** `netlab_refport_flow_gate` and `netlab_refport_flow_gate_cxx`, which fail if any count
   moves.
+
+### K88 — no bus link, tap or bus transceiver object existed in this product
+
+- **Module:** process, found from refport (`ethcoax/eth_mac_v2`)
+- **Status:** open 2026-12-22, PLAUSIBLE -- the objects exist and the reference's own MAC finds
+  its bus transmitter and channel through them and runs; the parents of a bus and a tap, a
+  receiver's bus, and everything a bus or a tap answers about its own ends are readings no
+  source settles, and a VM probe (described in `sim/docs/process.md` 8.1a) has not been run
+- **Reference:** `ethcoax/eth_mac_v2.pr.m` as the reference's op_mko generates it, `:758-784`
+  (`op_topo_assoc (op_id_self (), OUT, BUTX, 0)`, `channel`, `op_topo_child (comp, BUTXCH, 0)`,
+  `data rate`) and `:1387` (`op_ima_obj_command (tx_channel_objid, "abort")`);
+  `bridges/bridge_dispatch_v2.pr.c:1906-1933`, `bridges/bridge_gw.ex.c:145` and `:170`,
+  `docsis/docsis_support.ex.c:329-342`, `ip/ip_auto_addr_sup_v4.ex.c:1868-1892`, `:4876-4899`,
+  `:1971`, `:4323`
+- **Ours:** `sim/modules/process/src/network.cpp` (`Network::add_bus`, `add_tap`,
+  `make_bus_transceiver`, `before_start`, `command`, `associations`, `is_carrier`),
+  `sim/modules/ethernet/src/builder.cpp` (the bus and taps registered from a start hook),
+  `sim/modules/process/src/kp.cpp` (`op_ima_obj_command`)
+- **What differs:** it was ours, a gap: section 8.1 of `process.md` refused bus links, taps and
+  bus transceivers by name, and `ethcoax/eth_mac_v2`'s INIT exit takes its bus transmitter by
+  `op_topo_assoc` and aborts the run without one. Now created, with the associations the sources
+  ask (`process.md` 8.1a has the table, each row with its call site and the readings marked).
+  Found on the way, also ours: a coax station built in another partition from its bus was
+  silently disconnected -- `Network::add_stream` refused its zero-delay streams, `EthBuilder`
+  ignored that, and the medium's partition check never saw a stream. The tap's refusal now stops
+  the run before it starts.
+- **Blast radius, counted 2026-12-22** (`python3 sim/tools/opnet/census/bus_calls.py --generated
+  ~/netlab-oracles/opnet/generated-pr`)**:** 16 `op_topo_*` calls name a bus type in 5 of the 555
+  sources and 16 more in 8 of the 175 generated models; 276 of the 401 devices name a model that
+  names one (`tpal_v3` 214, `ospf_v2` 148, `isis` 145, `bridge_dispatch_v2` 57, `eth_mac_v2` 24),
+  a lower bound since a type passed through a variable is not seen.
+- **Observable:** `ethcoax/eth_mac_v2` runs on this product's bus: it finds `bus_tx`, its channel
+  and the channel's 10 Mbit/s, and its `abort` reaches the transmitter as a forced interrupt.
+  Identical across 2 partitions and 1/2/4/8 threads. A station in another partition than its bus:
+  `run_until` answers `KpError::CrossPartition`.
+- **Tests:** `netlab_process_tests [bus]` (`process/tests/test_bus_objects.cpp`: every row of the
+  table, the refusals, a processor made a bus transceiver without moving an id, the walk across
+  partitions and threads, `op_ima_obj_command`); `netlab_ethernet_tests [k88]`
+  (`ethernet/tests/test_bus.cpp`); `netlab_device_coverage_tests [eth_mac_v2]`
+  (`model/tests/test_eth_coax_mac.cpp`).
+
+### K89 — under the reference's code, an input statistic nobody wrote reads 0.0, and a masked wire still moves the level
+
+- **Module:** process, found from refport (`ethcoax/eth_mac_v2`)
+- **Status:** open 2026-12-22, PLAUSIBLE -- read from what two of the reference's own models need
+  in order to run at all; not measured on the reference's kernel (the probe is described in
+  `sim/docs/process.md` 8.1a)
+- **Reference:** `ethcoax/eth_mac_v2.pr.m` as op_mko generates it: (a) FRM_START tests
+  `DEFERENCE_OFF`, `op_stat_local_read (DEFERENCE_INSTAT) == 0.0` (our copy `:1103`, macro
+  `:84`), when a station's first frame arrives and nothing has yet written the deference wire --
+  the deference process writes its first value only after its first interrupt, which this very
+  frame's `Frame Waiting` causes, and that first value is 0, which a wire whose last value was 0
+  carries no edge for; and `ethcoax/eth_defer_v2.pr.m` (generated, `:112-115` and `:137-140`)
+  reads BOTH its input statistics on its first invocation, which one of them caused, and ends the
+  simulation on `OPC_DBL_INVALID` from either. (b) TX_WAIT, COLLISION and so BACKOFF run with all
+  three statistic interrupts disabled (`eth_mac_phys_layer_ignore`, our copy `:258-260`), and
+  BACKOFF's exit tests `DEFERENCE_ON` / `DEFERENCE_OFF` (`:1518-1519`): the level must follow
+  the wire while its interrupt is off
+- **Ours:** `sim/modules/process/src/module.cpp` (`ProcessorModule::instat`,
+  `ProcessorModule::note_masked_stat`), `sim/modules/process/include/netlab/process/process.hpp`
+  (`Process::unwritten_instat_reads_zero`, `Process::polls_masked_stat_wires`),
+  `sim/modules/refport/include/netlab/refport/ref_process.hpp`
+- **What differs:** this layer answered `OPC_DBL_INVALID` for a wire not yet written and dropped a
+  disabled statistic interrupt before writing the level behind it; this product's own Ethernet
+  models are built around both (`sim/docs/ethernet.md` section 2, the deference process's tr_13).
+  A module whose root process is a ported reference model now gets the reading above in both
+  respects, and every other module what it always got, so no statistic of this product's own
+  models moves.
+- **Observable:** without (a), the ported MAC stops in DEF_WAIT on its first frame for ever;
+  without (b), it reads a stale deference level at the end of a backoff. Falsified 2026-12-22,
+  GCC 15.2.0 Debug: `netlab_device_coverage_tests "[eth_mac_v2]"` fails 36 of 491 assertions in
+  5 of 7 cases with (a) switched off and 19 of 641 in 3 of 7 with (b) switched off, and passes
+  with both.
+- **Tests:** `netlab_device_coverage_tests [eth_mac_v2]` (`model/tests/test_eth_coax_mac.cpp`).

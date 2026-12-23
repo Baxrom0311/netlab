@@ -200,7 +200,9 @@ void TcpManager::init_enter() {
         if (auto v = op_ima_obj_attr_get(m->objid(), "TCP Parameters.Retransmission Thresholds"))
             if (auto err = apply_tcp_attr(shared_->params, "Retransmission Thresholds", *v)) log(*err);
     }
-    for (std::string_view row : tcp_attr_rows()) {
+    std::vector<std::string_view> rows = tcp_attr_rows();
+    for (std::string_view row : tcp_extension_rows()) rows.push_back(row);
+    for (std::string_view row : rows) {
         const std::string name = "TCP Parameters." + std::string(row);
         if (!op_ima_obj_attr_exists(m->objid(), name).value_or(false)) continue;
         auto v = op_ima_obj_attr_get(m->objid(), name);
@@ -381,6 +383,10 @@ void TcpManager::register_conn_stats(TcpTcb& tcb, bool passive) {
     s->delay_rcvwnd = reg_local("TCP Connection.Send Delay (RCV-WND) (sec)", i);
     s->delay_cwnd = reg_local("TCP Connection.Send Delay (CWND) (sec)", i);
     s->retrans = reg_local("TCP Connection.Retransmission Count", i);
+    if (shared_->params.cc_algorithm != cc::Algorithm::reference) {
+        s->cc_state = reg_local("TCP Connection.Congestion Control State", i);
+        s->ssthresh = reg_local("TCP Connection.Slow Start Threshold (bytes)", i);
+    }
     const int app_port = passive ? tcb.local_port : tcb.rem_port;
     const std::string annotation =
         std::format("Conn {} [{}]: (Port {}) <-> {} (Port {})", tcb.conn_id, appl_name_from_port(app_port),

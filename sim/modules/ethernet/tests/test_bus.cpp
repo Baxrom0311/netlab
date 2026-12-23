@@ -191,3 +191,82 @@ TEST_CASE("the bus medium recycles its boundary interrupt codes", "[bus]") {
     // At most the boundaries of the transmissions in flight at one instant.
     CHECK(medium->boundary_ids_allocated() <= 2 * b.bus.taps * 2);
 }
+
+// Finding K88: the reference's objects for a coax segment built here -- a bus link per medium, and
+// per station a bus transmitter, a bus receiver and the tap between them -- exist once the run has
+// started, and are added after everything else so that no module's object id moves.
+TEST_CASE("a coax segment is a bus link with a tap per station once the run starts", "[bus][k88]") {
+    using process::ObjType;
+    using process::TopoAssoc;
+    BusNet b(3, us(1));
+    process::Network& net = b.s.n();
+    const std::size_t built = net.object_count();
+    CHECK(net.objects_of(ObjType::LinkBus).empty());
+    CHECK(net.object(b.st[0].tx).type == ObjType::Processor);
+    set_injector(net, b.st[0].mac_if, 1000, 1, kProtoIp);
+    inject(net, b.st[0].mac_if, SimTime::from_seconds(1.0), 1);
+    REQUIRE(net.run_until(SimTime::from_seconds(2.0)));
+    CHECK(llc_of(net, b.st[1].mac_if)->received().size() == 1);
+
+    // One bus; per station two `channel` compounds, two channels and a tap. All of them after
+    // every object the builder made.
+    REQUIRE(net.object_count() == built + 1 + 3 * 5);
+    const auto buses = net.objects_of(ObjType::LinkBus);
+    REQUIRE(buses.size() == 1);
+    const ObjId bus = buses[0];
+    CHECK(bus == built);
+    CHECK(net.object(bus).name == "coax");
+    CHECK(net.bus(bus)->medium == b.bus.medium);
+    CHECK(std::get<double>(*net.attr(bus, "data rate")) == kRate10M);
+    for (const CoaxStation& s : b.st) {
+        CHECK(net.object(s.tx).type == ObjType::BusTx);
+        CHECK(net.object(s.rx).type == ObjType::BusRx);
+        // What ethcoax/eth_mac_v2.pr.m asks at INIT's exit, in op_mko's C :758-784: the MAC's bus
+        // transmitter on output stream 0, its `channel` compound, the channel and its rate.
+        const auto tx = net.associations(s.mac, TopoAssoc::Out, ObjType::BusTx);
+        REQUIRE(tx == std::vector<ObjId>{s.tx});
+        const ObjId comp = std::get<ObjId>(*net.attr(s.tx, "channel"));
+        REQUIRE(net.object(comp).children.size() == 1);
+        const ObjId ch = net.object(comp).children[0];
+        CHECK(net.object(ch).type == ObjType::BusTxCh);
+        CHECK(std::get<double>(*net.attr(ch, "data rate")) == kRate10M);
+        CHECK(net.command(ch, "abort") == std::pair{s.tx, static_cast<int>(kTrxAbort)});
+        // bridges/bridge_dispatch_v2.pr.c:1933, docsis/docsis_support.ex.c:338.
+        const auto taps = net.associations(s.tx, TopoAssoc::Out, ObjType::LinkTap);
+        REQUIRE(taps.size() == 1);
+        CHECK(net.associations(s.rx, TopoAssoc::In, ObjType::LinkTap) == taps);
+        CHECK(net.associations(s.tx, TopoAssoc::Out, ObjType::LinkBus) == std::vector<ObjId>{bus});
+        // ip/ip_auto_addr_sup_v4.ex.c:1877, :1892 and :4877.
+        CHECK(net.connections(s.tx, bus, ObjType::LinkTap) == taps);
+        CHECK(net.connections(bus, s.rx, ObjType::LinkTap) == taps);
+        CHECK(net.associations(s.node, TopoAssoc::Out, ObjType::MetaLink) == std::vector<ObjId>{bus});
+        // The streams to and from the medium are the bus's own, as a point link's are the link's.
+        CHECK(net.associations(s.tx, TopoAssoc::Out, ObjType::Stream).empty());
+        CHECK(net.associations(s.rx, TopoAssoc::In, ObjType::Stream).empty());
+    }
+    CHECK(net.connections(b.st[0].node, b.st[2].node, ObjType::MetaLink) == std::vector<ObjId>{bus});
+    // OURS, and still there: the medium is a module in a node of its own, so the segment is also
+    // a node object, which the reference's network does not hold.
+    CHECK(net.object(b.bus.node).type == ObjType::Node);
+}
+
+TEST_CASE("two coax segments in two partitions are two buses", "[bus][k88]") {
+    Scenario s(1, 2, 1);
+    auto bus0 = s.build->add_bus("coax0", 2, kRate10M, 0);
+    auto bus1 = s.build->add_bus("coax1", 2, kRate10M, 1);
+    StationOptions opt;
+    opt.with_traffic_stack = false;
+    auto a = s.build->add_coax_station("A", bus0, 0, opt, 0);
+    auto b = s.build->add_coax_station("B", bus0, 1, opt, 0);
+    auto c = s.build->add_coax_station("C", bus1, 0, opt, 1);
+    auto d = s.build->add_coax_station("D", bus1, 1, opt, 1);
+    REQUIRE(s.n().run_until(SimTime::from_seconds(0.01)));
+    CHECK(!s.n().sim_ended());
+    const auto buses = s.n().objects_of(process::ObjType::LinkBus);
+    REQUIRE(buses.size() == 2);
+    CHECK(s.n().bus(buses[0])->taps.size() == 2);
+    CHECK(s.n().bus(buses[1])->taps.size() == 2);
+    CHECK(s.n().associations(a.tx, process::TopoAssoc::Out, process::ObjType::LinkBus) == std::vector<ObjId>{buses[0]});
+    CHECK(s.n().associations(d.tx, process::TopoAssoc::Out, process::ObjType::LinkBus) == std::vector<ObjId>{buses[1]});
+    CHECK(s.n().connections(b.node, c.node, process::ObjType::MetaLink).empty());
+}

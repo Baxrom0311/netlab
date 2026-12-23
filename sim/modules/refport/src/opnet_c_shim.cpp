@@ -2575,7 +2575,17 @@ NETLAB_NO_ANALOGUE(double, op_prg_random_double_gen, (void*))
 NETLAB_NO_ANALOGUE(::List*, op_prg_tfile_name_list_get, (int))
 NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_attr_get_color, (::Objid, int*))
 NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_pos_notification_register, (::Objid, ::OpT_Int32, int))
-NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_command, (::Objid, const char*))
+// op_ima_obj_command: a command the transmitter's process model declares (FsmDef::commands) is
+// delivered; any other has nothing to act on it here and aborts naming itself, because the
+// reference's callers only warn on a failure (ethcoax/eth_mac_v2.pr.m, TX_ABORT) and a collided
+// frame left on the wire would then read as a working abort.
+::Compcode op_ima_obj_command(::Objid objid, const char* command_name) {
+    if (command_name == nullptr) unimplemented("op_ima_obj_command (nil command)");
+    if (!kp::op_ima_obj_command(oid(objid), command_name).has_value())
+        unimplemented((std::string("op_ima_obj_command (\"") + command_name +
+                       "\") on an object whose model declares no such command").c_str());
+    return OPC_COMPCODE_SUCCESS;
+}
 NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_event_notify, (::Objid, int, double, double, double, double))
 // op_ima_obj_state_get / _set: one opaque pointer a model hangs off a topology object. These two
 // stood in this list as "no analogue" until 2026-12-22 while kp.cpp implemented both
