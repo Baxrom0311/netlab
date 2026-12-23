@@ -4,6 +4,8 @@
 //   src/propagation/model/three-gpp-propagation-loss-model.cc
 //   src/propagation/model/channel-condition-model.cc      Copyright (c) 2019 SIGNET Lab, University of Padova
 //   src/propagation/model/jakes-process.cc                Copyright (c) 2012 Telum (www.telum.ru)
+//   src/propagation/model/three-gpp-v2v-propagation-loss-model.cc, probabilistic-v2v-channel-condition-model.cc
+//                                                         Copyright (c) 2020 SIGNET Lab, University of Padova
 // SPDX-License-Identifier: GPL-2.0-only. Not our work except for the changes listed in
 // ns3_propagation.hpp; each function names the ns-3 function and line it was taken from.
 #include "netlab/wireless/ns3_propagation.hpp"
@@ -269,6 +271,120 @@ double inh_open_office_plos(const Position& a, const Position& b) {
     if (d <= 5.0) return 1.0;
     if (d > 5.0 && d <= 49.0) return std::exp(-(d - 5.0) / 70.8);
     return std::exp(-(d - 49.0) / 211.7) * 0.54;
+}
+
+// ---- V2V: three-gpp-v2v-propagation-loss-model.cc ----------------------------------------------------
+
+double v2v_urban_loss_los(double frequency_hz, double distance_3d) {
+    // :58-66 (TR 37.885 Table 6.2.1-1)
+    return 38.77 + 16.7 * std::log10(distance_3d) + 18.2 * std::log10(frequency_hz / 1e9);
+}
+
+double v2v_highway_loss_los(double frequency_hz, double distance_3d) {
+    // :271-279
+    return 32.4 + 20 * std::log10(distance_3d) + 20 * std::log10(frequency_hz / 1e9);
+}
+
+double v2v_loss_nlos(double frequency_hz, double distance_3d) {
+    // :165-172
+    return 36.85 + 30 * std::log10(distance_3d) + 18.9 * std::log10(frequency_hz / 1e9);
+}
+
+double v2v_additional_nlosv_loss(double h_a, double h_b, double distance_3d, double perc_type3,
+                                 double blocker_draw, double normal_draw) {
+    // :99-162, GetAdditionalNlosvLoss; GetLossNlosv (:90-96) adds it to GetLossLos, the per-link draws supplied by the caller.
+    const double h_bs = std::max(h_a, h_b);
+    const double h_ut = std::min(h_a, h_b);
+    double additional_loss = 0;
+    double blocker_height = 0;
+    double mu_a = 0;
+    double sigma_a = 0;
+    // vehicles of type 3 have height 3 meters; of type 1 and 2, 1.6 meters
+    blocker_height = blocker_draw < perc_type3 ? 3.0 : 1.6;
+    // The additional blockage loss is max {0 dB, a log-normal random variable}
+    if (std::min(h_ut, h_bs) > blocker_height) {
+        // Case 1: Minimum antenna height value of TX and RX > Blocker height
+        return 0;
+    } else if (std::max(h_ut, h_bs) < blocker_height) {
+        // Case 2: Maximum antenna height value of TX and RX < Blocker height
+        mu_a = 9.0 + std::max(0.0, 15 * std::log10(distance_3d) - 41.0);
+        sigma_a = 4.5;
+    } else {
+        // Case 3: Otherwise
+        mu_a = 5.0 + std::max(0.0, 15 * std::log10(distance_3d) - 41.0);
+        sigma_a = 4.0;
+    }
+    // log-normal variable with mean mu_a and standard deviation sigma_a
+    const double mu = std::log(std::pow(mu_a, 2) / std::sqrt(std::pow(sigma_a, 2) + std::pow(mu_a, 2)));
+    const double sigma = std::sqrt(std::log(std::pow(sigma_a, 2) / std::pow(mu_a, 2) + 1));
+    additional_loss = std::max(0.0, std::exp(mu + sigma * normal_draw));
+    return additional_loss;
+}
+
+double v2v_shadowing_std(LosCondition c) {
+    // :177-200
+    return c == LosCondition::Nlos ? 4.0 : 3.0;
+}
+
+double v2v_shadowing_correlation_distance(LosCondition c) {
+    // :203-226 (TR 37.885 Table 6.2.3-1)
+    return c == LosCondition::Los ? 10 : 13;
+}
+
+// ---- V2V: probabilistic-v2v-channel-condition-model.cc ---------------------------------------------
+
+double v2v_urban_plos(const Position& a, const Position& b, VehicleDensity d) {
+    // :55-78
+    const double distance2d = distance_2d(a, b);
+    switch (d) {
+        case VehicleDensity::Low: return std::min(1.0, std::max(0.0, 0.8548 * std::exp(-0.0064 * distance2d)));
+        case VehicleDensity::Medium: return std::min(1.0, std::max(0.0, 0.8372 * std::exp(-0.0114 * distance2d)));
+        case VehicleDensity::High: return std::min(1.0, std::max(0.0, 0.8962 * std::exp(-0.017 * distance2d)));
+    }
+    return 0.0;
+}
+
+double v2v_urban_pnlos(const Position& a, const Position& b, VehicleDensity d) {
+    // :81-119: the NLOSv probability, then pNlos = 1 - pLos - pNlosv.
+    const double distance2d = distance_2d(a, b);
+    const double l = std::log(distance2d);
+    double p_nlosv = 0.0;
+    switch (d) {
+        case VehicleDensity::Low:
+            p_nlosv = std::min(1.0, std::max(0.0, 1 / (0.0396 * distance2d) * std::exp(-(l - 5.2718) * (l - 5.2718) / 3.4827)));
+            break;
+        case VehicleDensity::Medium:
+            p_nlosv = std::min(1.0, std::max(0.0, 1 / (0.0312 * distance2d) * std::exp(-(l - 5.0063) * (l - 5.0063) / 2.4544)));
+            break;
+        case VehicleDensity::High:
+            p_nlosv = std::min(1.0, std::max(0.0, 1 / (0.0242 * distance2d) * std::exp(-(l - 5.0115) * (l - 5.0115) / 2.2092)));
+            break;
+    }
+    return 1 - v2v_urban_plos(a, b, d) - p_nlosv;
+}
+
+double v2v_highway_plos(const Position& a, const Position& b, VehicleDensity d) {
+    // :158-192
+    const double distance2d = distance_2d(a, b);
+    double a_los = 0.0, b_los = 0.0, c_los = 0.0;
+    switch (d) {
+        case VehicleDensity::Low: a_los = 1.5e-6; b_los = -0.0015; c_los = 1.0; break;
+        case VehicleDensity::Medium: a_los = 2.7e-6; b_los = -0.0025; c_los = 1.0; break;
+        case VehicleDensity::High: a_los = 3.2e-6; b_los = -0.003; c_los = 1.0; break;
+    }
+    return std::min(1.0, std::max(0.0, a_los * distance2d * distance2d + b_los * distance2d + c_los));
+}
+
+double v2v_highway_pnlos(const Position& a, const Position& b, VehicleDensity d) {
+    // :195-229
+    const double distance2d = distance_2d(a, b);
+    double a_nlos = 0.0, b_nlos = 0.0, c_nlos = 0.0;
+    switch (d) {
+        case VehicleDensity::Low: a_nlos = -2.9e-7; b_nlos = 0.00059; c_nlos = 0.0017; break;
+        case VehicleDensity::Medium: a_nlos = -3.7e-7; b_nlos = 0.00061; c_nlos = 0.015; break;
+        case VehicleDensity::High: a_nlos = -4.1e-7; b_nlos = 0.00067; c_nlos = 0.0; break;
+    }
+    return std::min(1.0, std::max(0.0, a_nlos * std::pow(distance2d, 2) + b_nlos * distance2d + c_nlos));
 }
 
 // ---- O2I building penetration loss: three-gpp-propagation-loss-model.cc ---------------------------

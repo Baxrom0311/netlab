@@ -9,6 +9,9 @@
 //     Copyright (c) 2019 SIGNET Lab, Department of Information Engineering, University of Padova
 //   src/propagation/model/jakes-process.{h,cc}, jakes-propagation-loss-model.{h,cc}
 //     Copyright (c) 2012 Telum (www.telum.ru); authors Kirill Andreev, Alexander Sofronov
+//   src/propagation/model/three-gpp-v2v-propagation-loss-model.{h,cc}
+//   src/propagation/model/probabilistic-v2v-channel-condition-model.{h,cc}
+//     Copyright (c) 2020 SIGNET Lab, Department of Information Engineering, University of Padova
 // SPDX-License-Identifier: GPL-2.0-only (the licence of every file above). Used under the
 // third-party rule of sim/CONTRACT.md (2026-12-21), which permits copying with provenance marked.
 //
@@ -21,8 +24,9 @@
 // propagation.hpp for how that stream is keyed), the caches (m_shadowingMap,
 // m_channelConditionMap, m_environmentHeightMap, m_o2iLossMap, JakesPropagationLossModel's
 // m_propagationCache), the vehicular O2I loss, NLOSv, the inter-UE spatial-consistency fields
-// and every NTN and V2V model. The O2I building penetration loss and the Jakes process were added
-// on 2026-12-23 (task 5): the arithmetic below is ns-3's, the draws are the caller's. The
+// and every NTN model. The O2I building penetration loss and the Jakes process were added
+// on 2026-12-23 (task 5), and the V2V models and the NLOSv state on 2026-12-24 (the catalogue
+// branch): the arithmetic below is ns-3's, the draws are the caller's. The
 // per-function comments name the ns-3 function each one replaces. sim/docs/wireless.md section 12
 // is the account.
 #include <complex>
@@ -92,7 +96,9 @@ double nakagami_m(const NakagamiParams& p, double distance_m);
 double nakagami_rx_w(const NakagamiParams& p, double mean_rx_w, double distance_m, rng::Rng& r);
 
 // ---- 3GPP TR 38.901 ----------------------------------------------------------------------------
-enum class LosCondition : std::uint8_t { Los = 0, Nlos };
+// ChannelCondition::LosConditionValue. NLOSv (a link blocked by vehicles) comes only from the
+// vehicular condition models, and only the V2V loss models can take it.
+enum class LosCondition : std::uint8_t { Los = 0, Nlos, Nlosv };
 
 // ThreeGppPropagationLossModel::GetBsUtDistancesAndHeights, with ns-3's fallback of
 // ChannelConditionModel::GetBsAndUt for a link that is not known to be BS-UT: the higher node is
@@ -145,6 +151,29 @@ double uma_plos(const Position& a, const Position& b, double d_in = 0.0);  // Th
 double umi_plos(const Position& a, const Position& b, double d_in = 0.0);  // ...UmiStreetCanyon...
 double inh_mixed_office_plos(const Position& a, const Position& b);  // ...IndoorMixedOffice...
 double inh_open_office_plos(const Position& a, const Position& b);   // ...IndoorOpenOffice...
+
+// ---- 3GPP TR 37.885 V2V (three-gpp-v2v-propagation-loss-model.cc) -------------------------------
+// ThreeGppV2vUrbanPropagationLossModel and ThreeGppV2vHighwayPropagationLossModel (which
+// overrides GetLossLos only). Both take the 3D distance; the NLOSv loss is the LOS loss plus the
+// vehicle blockage loss.
+double v2v_urban_loss_los(double frequency_hz, double distance_3d);    // Urban GetLossLos
+double v2v_highway_loss_los(double frequency_hz, double distance_3d);  // Highway GetLossLos
+double v2v_loss_nlos(double frequency_hz, double distance_3d);         // GetLossNlos (both)
+// GetAdditionalNlosvLoss. `blocker_draw` is ns-3's uniform times 100 and `normal_draw` its
+// standard normal, both drawn once per link and kept (m_nlosvBlockageMap); `perc_type3` is
+// "PercType3Vehicles". The heights are the two altitudes.
+double v2v_additional_nlosv_loss(double h_a, double h_b, double distance_3d, double perc_type3,
+                                 double blocker_draw, double normal_draw);
+double v2v_shadowing_std(LosCondition c);                   // GetShadowingStd
+double v2v_shadowing_correlation_distance(LosCondition c);  // GetShadowingCorrelationDistance
+
+// ProbabilisticV2vUrbanChannelConditionModel / ...Highway... (TR 37.885 Table 6.2-1): the LOS
+// probability and ComputePnlos, the NLOS one; NLOSv is the rest. "Density" Low, Medium, High.
+enum class VehicleDensity : std::uint8_t { Low = 0, Medium, High };
+double v2v_urban_plos(const Position& a, const Position& b, VehicleDensity d);
+double v2v_urban_pnlos(const Position& a, const Position& b, VehicleDensity d);
+double v2v_highway_plos(const Position& a, const Position& b, VehicleDensity d);
+double v2v_highway_pnlos(const Position& a, const Position& b, VehicleDensity d);
 
 // ---- O2I building penetration loss (TR 38.901 section 7.4.3) -------------------------------------
 // three-gpp-propagation-loss-model.cc:50-80: the external-wall loss of the low-loss and high-loss

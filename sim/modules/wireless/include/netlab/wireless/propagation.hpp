@@ -29,7 +29,9 @@
 //    link's LOS state or building type last changed while it was O2I (ns-3 keeps its
 //    m_o2iLossMap entry until then) + the state it changed to;
 //  - Jakes oscillators: link = the unordered node pair, epoch 0 (ns-3 builds one JakesProcess per
-//    path and keeps it); the process is then evaluated at start_tx.
+//    path and keeps it); the process is then evaluated at start_tx;
+//  - V2V NLOSv blockage (the blocker type and the log-normal's normal draw): link = the unordered
+//    node pair, epoch 0 (ns-3 draws them once per link and keeps them, m_nlosvBlockageMap).
 #include <cstdint>
 #include <expected>
 #include <functional>
@@ -77,12 +79,17 @@ enum class ThreeGppScenario : std::uint8_t {
     UMiStreetCanyon,
     InHOfficeOpen,   // ThreeGppIndoorOfficePropagationLossModel + IndoorOpenOffice condition (ns-3's default)
     InHOfficeMixed,  // the same loss + IndoorMixedOffice condition
+    // TR 37.885 sidelink: ThreeGppV2vUrbanPropagationLossModel / ...Highway..., whose
+    // probabilistic condition is ProbabilisticV2vUrban/HighwayChannelConditionModel.
+    V2vUrban,
+    V2vHighway,
 };
 enum class ConditionMode : std::uint8_t {
     Probabilistic = 0,  // the scenario's TR 38.901 LOS probability (ns-3's default condition model)
     AlwaysLos,          // AlwaysLosChannelConditionModel
     NeverLos,           // NeverLosChannelConditionModel
     Custom,             // ThreeGpp::custom_condition, the counterpart of a user's own ChannelConditionModel
+    NeverLosVehicle,    // NeverLosVehicleChannelConditionModel: always NLOSv (V2V scenarios only)
 };
 
 struct ThreeGpp {
@@ -112,6 +119,11 @@ struct ThreeGpp {
     double o2i_low_loss_threshold = 1.0;
     bool o2i_from_antenna_height = false;
     bool building_penetration_losses = true;
+    // V2V scenarios: ProbabilisticV2v*ChannelConditionModel "Density" (default Low), and
+    // ThreeGppV2vUrbanPropagationLossModel "PercType3Vehicles", the percentage of trucks among the
+    // vehicles that block a NLOSv link (0 to 100, default 0).
+    ns3::VehicleDensity vehicle_density = ns3::VehicleDensity::Low;
+    double perc_type3_vehicles = 0.0;
 };
 
 using PathLoss = std::variant<ReferenceFriis, Friis, TwoRayGround, LogDistance, ThreeGpp>;
@@ -143,7 +155,9 @@ struct Config {
 // Refuses a configuration the imported models do not define: a 3GPP frequency outside 0.5 to
 // 100 GHz (RMa: 30 GHz), a non-positive shadowing grid, a system loss below 1, a non-positive
 // Nakagami m, a non-positive reference distance, an O2I threshold outside [0, 1], a Jakes
-// oscillator count outside [4, 1000] or a Doppler frequency outside (0, 1e4].
+// oscillator count outside [4, 1000] or a Doppler frequency outside (0, 1e4], an NLOSv condition
+// mode on a scenario whose loss has no NLOSv form (ns-3 aborts there), or a share of trucks
+// outside [0, 100].
 std::expected<void, std::string> validate(const Config& c);
 
 // ---- keyed draws ----------------------------------------------------------------------------------
@@ -157,6 +171,7 @@ enum class Salt : std::uint64_t {
     O2iDistance = 0x7072'6f70'6f32'6964ULL,  // "propo2id"
     O2iLoss = 0x7072'6f70'6f32'696cULL,    // "propo2il"
     Jakes = 0x7072'6f70'6a61'6b65ULL,      // "propjake"
+    V2vBlockage = 0x7072'6f70'7632'7662ULL,  // "propv2vb"
 };
 
 // Rng(seed, H(salt, a, b), epoch). H is a splitmix chain over its three inputs.

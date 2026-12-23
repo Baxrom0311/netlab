@@ -29,10 +29,16 @@ double o2i_distance_2d_in_max(ThreeGppScenario s) {
         case ThreeGppScenario::UMa:
         case ThreeGppScenario::UMiStreetCanyon: return 25;
         case ThreeGppScenario::InHOfficeOpen:
-        case ThreeGppScenario::InHOfficeMixed: return 0;
+        case ThreeGppScenario::InHOfficeMixed:
+        // The V2V condition models keep the base class's 0, and the V2V loss models'
+        // GetO2iDistance2dIn is 0 (three-gpp-v2v-propagation-loss-model.cc:69-74).
+        case ThreeGppScenario::V2vUrban:
+        case ThreeGppScenario::V2vHighway: return 0;
     }
     return 0;
 }
+
+bool is_v2v(ThreeGppScenario s) { return s == ThreeGppScenario::V2vUrban || s == ThreeGppScenario::V2vHighway; }
 
 // ThreeGppPropagationLossModel::UseO2iSub6GhzPenetrationLoss (three-gpp-propagation-loss-model.cc
 // :470-473): below 6 GHz, unless the model overrides HasO2iSub6GhzPenetrationLoss to false, which
@@ -95,6 +101,13 @@ std::expected<void, std::string> validate(const Config& c) {
                 return std::unexpected("3GPP: the O2I threshold must be between 0 and 1");
             if (!(t.o2i_low_loss_threshold >= 0.0 && t.o2i_low_loss_threshold <= 1.0))
                 return std::unexpected("3GPP: the O2I low-loss threshold must be between 0 and 1");
+            // ThreeGppPropagationLossModel::GetLossNlosv is NS_FATAL_ERROR except in the V2V models
+            // (three-gpp-propagation-loss-model.cc:853-857).
+            if (t.condition == ConditionMode::NeverLosVehicle && !is_v2v(t.scenario))
+                return std::unexpected("3GPP: NLOSv (never-LOS-vehicle) needs a V2V scenario");
+            // "PercType3Vehicles"'s checker (three-gpp-v2v-propagation-loss-model.cc:30-35).
+            if (!(t.perc_type3_vehicles >= 0.0 && t.perc_type3_vehicles <= 100.0))
+                return std::unexpected("3GPP V2V: the percentage of type-3 vehicles must be between 0 and 100");
             return {};
         }
     };
@@ -146,6 +159,8 @@ double ThreeGppModel::plos(const Position& a, const Position& b, double d_in) co
         case ThreeGppScenario::UMiStreetCanyon: return ns3::umi_plos(a, b, d_in);
         case ThreeGppScenario::InHOfficeOpen: return ns3::inh_open_office_plos(a, b);
         case ThreeGppScenario::InHOfficeMixed: return ns3::inh_mixed_office_plos(a, b);
+        case ThreeGppScenario::V2vUrban: return ns3::v2v_urban_plos(a, b, cfg_.vehicle_density);
+        case ThreeGppScenario::V2vHighway: return ns3::v2v_highway_plos(a, b, cfg_.vehicle_density);
     }
     return 1.0;
 }
@@ -156,6 +171,10 @@ LinkCondition ThreeGppModel::link_condition(RunContext& ctx, std::uint64_t na, s
     if (cfg_.condition == ConditionMode::AlwaysLos) return lc;
     if (cfg_.condition == ConditionMode::NeverLos) {
         lc.los = LosCondition::Nlos;
+        return lc;
+    }
+    if (cfg_.condition == ConditionMode::NeverLosVehicle) {
+        lc.los = LosCondition::Nlosv;
         return lc;
     }
     if (cfg_.condition == ConditionMode::Custom) {
@@ -194,6 +213,16 @@ LinkCondition ThreeGppModel::link_condition(RunContext& ctx, std::uint64_t na, s
     // ThreeGppChannelConditionModel::ComputeChannelCondition (channel-condition-model.cc:756-795):
     // pLos with the indoor part taken off when there is one; LOS when pRef <= pLos, NLOS when
     // pRef <= pLos + pNlos, and pNlos = 1 - pLos.
+    if (is_v2v(cfg_.scenario) && !lc.d_in) {
+        // The vehicular models' ComputePnlos (probabilistic-v2v-channel-condition-model.cc:81-119,
+        // :195-229) and the third branch, NLOSv, for what is left.
+        const double p_los = plos(a, b);
+        const double p_nlos = cfg_.scenario == ThreeGppScenario::V2vUrban
+                                  ? ns3::v2v_urban_pnlos(a, b, cfg_.vehicle_density)
+                                  : ns3::v2v_highway_pnlos(a, b, cfg_.vehicle_density);
+        lc.los = p_ref <= p_los ? LosCondition::Los : p_ref <= p_los + p_nlos ? LosCondition::Nlos : LosCondition::Nlosv;
+        return lc;
+    }
     lc.los = p_ref <= (lc.d_in ? plos(a, b, *lc.d_in) : plos(a, b)) ? LosCondition::Los : LosCondition::Nlos;
     return lc;
 }
@@ -250,8 +279,13 @@ double ThreeGppModel::o2i_loss_db(RunContext& ctx, std::uint64_t na, std::uint64
         st.k = j;
     }
     if (use_memo) ctx.o2i_memo[key] = st;
-    const std::uint64_t state = (st.cond == LosCondition::Los ? 0 : 2) + (st.low_loss ? 0 : 1);
-    rng::Rng r = keyed_stream(ctx.seed, Salt::O2iLoss, key.first, key.second, st.start * 4 + state);
+    // The epoch the deviation is keyed by: 4 x start + state for LOS and NLOS, as before NLOSv was
+    // imported, and a disjoint range for NLOSv (top bit set), so no existing value moved.
+    const std::uint64_t low_bit = st.low_loss ? 0 : 1;
+    const std::uint64_t key_epoch = st.cond == LosCondition::Nlosv
+                                        ? (std::uint64_t{1} << 63) | (st.start * 2 + low_bit)
+                                        : st.start * 4 + (st.cond == LosCondition::Los ? 0 : 2) + low_bit;
+    rng::Rng r = keyed_stream(ctx.seed, Salt::O2iLoss, key.first, key.second, key_epoch);
     return ns3::o2i_low_high_loss(low, f, d_in, rng::normal(r, 0.0, 1.0));
 }
 
@@ -282,6 +316,22 @@ double ThreeGppModel::path_loss_db(RunContext& ctx, std::uint64_t na, std::uint6
             const double d3 = ns3::distance_3d(pa, pb);
             return los ? ns3::inh_loss_los(f, d3) : ns3::inh_loss_nlos(f, d3);
         }
+        case ThreeGppScenario::V2vUrban:
+        case ThreeGppScenario::V2vHighway: {
+            // ThreeGppV2v*PropagationLossModel: GetLossLos, GetLossNlos, and GetLossNlosv = the LOS
+            // loss plus the blockage loss of the link's two kept draws (:90-162).
+            const double d3 = ns3::distance_3d(pa, pb);
+            const double los_loss = cfg_.scenario == ThreeGppScenario::V2vUrban ? ns3::v2v_urban_loss_los(f, d3)
+                                                                                : ns3::v2v_highway_loss_los(f, d3);
+            if (c == LosCondition::Los) return los_loss;
+            if (c == LosCondition::Nlos) return ns3::v2v_loss_nlos(f, d3);
+            const auto [lo, hi] = unordered(na, nb);
+            rng::Rng r = keyed_stream(ctx.seed, Salt::V2vBlockage, lo, hi, 0);
+            const double blocker = r.uniform01() * 100.0;
+            const double normal = rng::normal(r, 0.0, 1.0);
+            return los_loss + ns3::v2v_additional_nlosv_loss(pa.altitude, pb.altitude, d3, cfg_.perc_type3_vehicles,
+                                                             blocker, normal);
+        }
     }
     return 0.0;
 }
@@ -293,6 +343,8 @@ double ThreeGppModel::shadowing_std(LosCondition c, double f, const Position& pa
         case ThreeGppScenario::UMiStreetCanyon: return ns3::umi_shadowing_std(c);
         case ThreeGppScenario::InHOfficeOpen:
         case ThreeGppScenario::InHOfficeMixed: return ns3::inh_shadowing_std(c);
+        case ThreeGppScenario::V2vUrban:
+        case ThreeGppScenario::V2vHighway: return ns3::v2v_shadowing_std(c);
     }
     return 0.0;
 }
@@ -303,7 +355,10 @@ double ThreeGppModel::o2i_shadowing_std(LosCondition c, double f, const Position
         case ThreeGppScenario::UMa: return ns3::kUmaO2iShadowingStd;
         case ThreeGppScenario::UMiStreetCanyon: return ns3::kUmiO2iShadowingStd;
         case ThreeGppScenario::InHOfficeOpen:
-        case ThreeGppScenario::InHOfficeMixed: return shadowing_std(c, f, pa, pb);
+        case ThreeGppScenario::InHOfficeMixed:
+        // The V2V models keep the base class's as well.
+        case ThreeGppScenario::V2vUrban:
+        case ThreeGppScenario::V2vHighway: return shadowing_std(c, f, pa, pb);
     }
     return 0.0;
 }
@@ -314,7 +369,9 @@ double ThreeGppModel::o2i_shadowing_correlation_distance() const {
         case ThreeGppScenario::UMa: return ns3::kUmaO2iShadowingCorrelationDistance;
         case ThreeGppScenario::UMiStreetCanyon: return ns3::kUmiO2iShadowingCorrelationDistance;
         case ThreeGppScenario::InHOfficeOpen:
-        case ThreeGppScenario::InHOfficeMixed: return shadowing_correlation_distance(LosCondition::Nlos);
+        case ThreeGppScenario::InHOfficeMixed:
+        case ThreeGppScenario::V2vUrban:
+        case ThreeGppScenario::V2vHighway: return shadowing_correlation_distance(LosCondition::Nlos);
     }
     return 1.0;
 }
@@ -326,6 +383,8 @@ double ThreeGppModel::shadowing_correlation_distance(LosCondition c) const {
         case ThreeGppScenario::UMiStreetCanyon: return ns3::umi_shadowing_correlation_distance(c);
         case ThreeGppScenario::InHOfficeOpen:
         case ThreeGppScenario::InHOfficeMixed: return ns3::inh_shadowing_correlation_distance(c);
+        case ThreeGppScenario::V2vUrban:
+        case ThreeGppScenario::V2vHighway: return ns3::v2v_shadowing_correlation_distance(c);
     }
     return 1.0;
 }
