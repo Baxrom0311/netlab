@@ -132,10 +132,13 @@ kernel's statistic wires are not the reference's - and none of them is a choice 
   "latent defect 1" of issue E-V6, in the machine that replaced the one it was found in.
 * **tr_5.** The reference enables only the falling edge on the frame-waiting wire, so a rising
   edge never reaches it and `!FRAME WAITING LOW` can only be about carrier sense. Our kernel
-  updates an input statistic's level when an interrupt is delivered over the wire rather than when
-  the source writes it, so a wire with the rising edge switched off would never show a 1 at all;
-  the wire carries both edges and tr_5 ignores the rising one instead, which leaves exactly the
-  reference's set of transitions live.
+  updated an input statistic's level only when an interrupt was delivered over the wire, so a
+  wire with the rising edge switched off would never have shown a 1 at all; `EthBuilder`'s wire
+  carries both edges and tr_5 ignores the rising one instead, which leaves exactly the
+  reference's set of transitions live. Since 2026-12-24 the level also moves on a write the wire
+  does not trigger on (finding K89 (c)), and a library device's wire has the falling edge only,
+  as its node model says (`sim/docs/node-models.md`, statistic-wire triggers); `EthBuilder` keeps
+  both edges, so the validated cases built by it are unchanged.
 * **tr_13.** The reference switches both statistic wires off for the whole of `SPACING` and on
   again on the way out, so nothing but the gap's own interrupt can happen there. In our kernel a
   disabled statistic interrupt is dropped *before* the level behind it is updated, and `DEF_OFF`

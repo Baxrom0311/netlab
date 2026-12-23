@@ -324,7 +324,12 @@ kernel's external source, so at the end time every model event runs before endsi
   them, and the node-model records store the edge triggers explicitly, so the stored files do not
   settle the default). Delivery is scheduled after the wire delay or forced (nested).
   `op_stat_local_read(index)` returns the last delivered value, `OPC_DBL_INVALID` = **-1e100**
-  before the first delivery (the deference model tests for exactly that value). **Except under
+  before the first delivery (the deference model tests for exactly that value). A write that none
+  of the wire's triggers fires on delivers nothing and still moves that value, at once on a wire
+  without delay and after the delay otherwise (finding K89 (c), measured on the reference,
+  2026-12-24 here); each value carries the wire's count of changes, so an interrupt still in
+  flight never sets an older one over it. A wire with both edges on -- the default, and every
+  wire this product's own builders make -- interrupts on every change, so this never arises there. **Except under
   the reference's own code (finding K89, 2026-12-22):** a module whose root process is a ported
   reference model reads **0.0** from a wire nothing has written, and a statistic interrupt it
   has disabled still updates the level it reads (`Process::unwritten_instat_reads_zero`,
