@@ -87,7 +87,6 @@ set(NETLAB_TEST_COSTS
     quic netlab_quic_oracle 1780
     refport netlab_refport_flow_gate_cxx 990
     validate netlab_validate_suite_eth-coax-bus-csmacd 980
-    validate netlab_validate_tests 970
     wireless netlab_wireless_tests 870
     validate netlab_validate_suite_eth-switched-lan 760
     validate netlab_validate_suite_mm1-queue 480

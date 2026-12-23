@@ -1471,6 +1471,84 @@ with reduced variants of the cases) and `netlab_validate_suite`, which runs the 
 its full seed lists against the checked-in reference numbers. The second one is the test that would
 notice a protocol regression, so it is in `ctest` and not only in a human's terminal.
 
+**`netlab_validate_tests` is four ctest entries and a fifth that checks them (2026-12-23).** As one
+entry it was among the three longest tests of every full run, 970 to 2160 s, and where that time
+went was not where it looked. All figures: GCC 15.2.0, Debug with ASan and UBSan, this machine,
+main at `707f5d52` for "before" and this change on top of it for "after", one run each unless
+stated, with the load average and the I/O pressure (`/proc/pressure/io`, "some", 10 s average) at
+the start of the run because both moved a great deal that day and neither was under our control.
+
+| | wall | user + system CPU | load | I/O pressure |
+|---|---|---|---|---|
+| before: the one entry, alone (`netlab_validate_tests --durations yes`) | 770 s | 357 + 27 s | 51 | not recorded |
+| after: the four entries one after another, temporary directory in memory | 201 + 19 + 59 + 47 = 326 s | 210 + 20 + 68 + 47 s | 40 to 59 | 21 to 59 % |
+| after: `ctest -j 4 -R '^netlab_validate_tests'` | **125 s** | not recorded | 30 | 42 % |
+
+Three things were done, and no assertion was removed or loosened by any of them.
+
+1. **The time was mostly waiting for the disk, not computing.** Before, the binary used 384 s of
+   CPU in 770 s of wall time; on a busier hour the entry that needs 15 s of CPU took 183 s. The
+   machine's CPU pressure read 0 while its I/O pressure read 26 % "full": eight build trees were
+   sharing one NVMe. These tests write a run directory per simulated seed and read it back - little
+   data in many small files - under `TMPDIR`, which on this machine is on that disk. Each entry
+   run five times with its temporary directory on the disk and five times in `/dev/shm`,
+   alternating, min / median / max of five (`sim/tools/audit/test_scratch_cost.sh`; load 27 to 87
+   and I/O pressure 38 to 93 % over the 70 minutes it took, 40 runs, every one passing):
+
+   | entry (Catch2 specification) | on the NVMe: wall, s | wall / CPU | in memory: wall, s | wall / CPU | largest directory held at once |
+   |---|---|---|---|---|---|
+   | `[e2e]~[determinism]` | 144.2 / 279.7 / 453.6 | 1.48 / 2.75 / 3.74 | 66.3 / 98.7 / 163.4 | 0.93 / 0.93 / 1.20 | 24 260 kB |
+   | `[e2e][determinism]` | 119.2 / 166.4 / 238.6 | 2.11 / 2.41 / 3.74 | 40.3 / 49.0 / 97.4 | 0.87 / 0.88 / 1.26 | 1 916 kB |
+   | `[collisions]~[e2e]` | 58.9 / 99.1 / 250.4 | 1.30 / 1.92 / 6.73 | 29.9 / 31.6 / 54.3 | 0.98 / 0.99 / 1.02 | 2 440 kB |
+   | `~[e2e]~[collisions]` | 28.7 / 44.3 / 110.2 | 1.62 / 2.68 / 7.33 | 17.9 / 29.3 / 55.6 | 0.93 / 2.11 / 4.12 | 988 kB |
+
+   For the three entries that simulate, the wall time in memory is the CPU time (median 0.88 to
+   0.99; the tests run up to eight threads, which is how wall can be the smaller) and on the disk
+   it is about twice to three times that, with a worst case of 6.7. **The fourth entry is not
+   cured**: its median is still 2.1 times its CPU time in memory. It is the entry of parsers,
+   reference files and the VM-script test doubles. What it waits for was NOT measured; it reads
+   the reference tree and the case documents from the source checkout and starts child processes,
+   none of which the temporary directory moves, and that is a guess at the cause, not a finding.
+   It is also the cheapest of the four (14 s of CPU), so it was left at that.
+
+   So the entries now run through `tests/run_in_scratch.cmake`, which gives the
+   program a temporary directory of its own in `/dev/shm` and removes it afterwards. The largest
+   directory any entry held at once was 24 MB (sampled every 0.5 s, over all 40 runs), and what the
+   tests left behind was empty directories, 39 at most; the script asks for 256 MiB free, falls back to the
+   environment's own temporary directory when `/dev/shm` is absent, unwritable or short, and obeys
+   `NETLAB_TEST_SCRATCH` when that is set. Memory written there is charged to the test's own
+   process group, which is why the size was measured before this became the default.
+2. **Seven identical runs were three.** "reproduces its exact reference numbers", "can take its
+   model from an .nlm file" and "run directories are cleaned up" each made their own run of the
+   shipped point-to-point case with its ten seeds - the second of them twice over, because it had
+   two leaf `SECTION`s and Catch2 executes a test case from its first line once per leaf. The two
+   distinct calls (run directories discarded, run directories kept) are now made once per process
+   and shared, and the two sections are plain blocks: four runs of about 17 CPU seconds each are
+   gone (`netlab-validate run ptp-link-throughput-delay`, 17.1 s user). **No before-and-after CPU
+   figure is offered for this**, because CPU time did not hold still either: the same entry,
+   `[e2e]~[determinism]`, used 112, 175 and 202 s of user time in three runs that evening, with
+   the load between 28 and 60 on 32 hardware threads. The assertion count went from 25 538 to 25 529, and the
+   nine are accounted for one by one: 14 executions that existed only because one body ran twice
+   and 4 `REQUIRE`s of a lookup helper no longer called, against 9 new ones (the shared runs'
+   preconditions, and that the kept run really covers ten seeds).
+3. **One entry became four**, by tag, so that `ctest -j` can spread them: everything that is
+   neither `[e2e]` nor `[collisions]` keeps the name `netlab_validate_tests`, and
+   `netlab_validate_tests_e2e`, `_e2e_determinism` and `_collisions` are the rest.
+   `netlab_validate_tests_partition` lists the cases each specification selects and fails unless
+   every one of the binary's 146 cases is selected exactly once, so a case cannot fall between the
+   entries or run in two.
+
+What was not done, and why: the two partition-and-thread matrices (`[e2e][determinism]`, and the
+coax one inside `[collisions]`) are about a third of what CPU time is left (68 and 47 s of 345 in
+the in-memory runs above), and they are already reduced variants whose seven configurations are the assertion. The cases that break one statistic of the
+point-to-point case on purpose still run its ten seeds each; two would do for what they assert,
+but nothing in them says a reduced list was intended, so they were left alone.
+
+**Neither wall-clock nor CPU figures here are comparable across rows taken at different hours** -
+the load ran from 24 to 60 and the I/O pressure from 0 to 72 % while these were measured. What can
+be relied on is the ratio of wall to CPU within one run, the paired disk-against-memory rows, and
+the count of runs removed.
+
 The suite target passes `--require-pass 141`, and that number is load-bearing. A missing reference
 file is not an error - the statistic becomes `no-reference`, which is the normal state of a case
 whose scenario has not been captured yet - so without the gate a rename, a deletion, a typo under
